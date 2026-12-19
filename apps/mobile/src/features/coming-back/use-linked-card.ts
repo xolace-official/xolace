@@ -28,6 +28,7 @@ export function useLinkedCard(
 	const markShown = useMutation(api.followUps.markShown);
 	const [returned, setReturned] = useState(false);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: marks the return on the server (Convex) before a linked card shows.
 	useEffect(() => {
 		if (!cardId) {
 			return;
@@ -66,6 +67,7 @@ export function useLinkedCard(
 	const shownId = card?._id;
 	const tier = card?.tier;
 	const escalationDerived = card?.escalationDerived ?? false;
+	// biome-ignore lint/plugin/no-unreasoned-effect: marks the linked card shown (Convex, PostHog) once it's shown.
 	useEffect(() => {
 		if (!(shownId && tier)) {
 			return;

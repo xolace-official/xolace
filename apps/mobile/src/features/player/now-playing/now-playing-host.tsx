@@ -25,9 +25,12 @@ export function NowPlayingHost() {
 	const piece = useNowPlayingPiece();
 	const pieceAttempt = useNowPlayingPieceAttempt();
 	const lapsed = usePlusEntitlement().status === "free";
+	// biome-ignore lint/plugin/no-unreasoned-effect: clears the now-playing track (its store) on unmount.
 	useEffect(() => clearNowPlaying, []);
+	// biome-ignore lint/plugin/no-unreasoned-effect: clears the now-playing piece (its store) on unmount.
 	useEffect(() => clearNowPlayingPiece, []);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: np retriggers the clear: a track opened while lapsed is cleared too.
+	// biome-ignore lint/plugin/no-unreasoned-effect: clears the now-playing track (its store) once Xolace+ has lapsed.
 	useEffect(() => {
 		if (lapsed) {
 			clearNowPlaying();

@@ -23,6 +23,7 @@ export function useAttentionPulse() {
 	const reduced = useEffectiveReducedMotion();
 	const [atMount] = useState(attention);
 	const t = useSharedValue(0);
+	// biome-ignore lint/plugin/no-unreasoned-effect: pulses the mini player (a Reanimated shared value) when something asks for attention.
 	useEffect(() => {
 		if (attention === atMount) {
 			return;
@@ -53,6 +54,7 @@ const REST_MS = 1800;
 
 function useAppActive() {
 	const [active, setActive] = useState(AppState.currentState === "active");
+	// biome-ignore lint/plugin/no-unreasoned-effect: follows whether the app is in front (AppState).
 	useEffect(() => {
 		const sub = AppState.addEventListener("change", (s) =>
 			setActive(s === "active")
@@ -79,6 +81,7 @@ export function MarqueeTitle({
 	const x = useSharedValue(0);
 
 	// biome-ignore lint/correctness/useExhaustiveDependencies: a new title restarts the marquee from the left even at the same width.
+	// biome-ignore lint/plugin/no-unreasoned-effect: runs the title's marquee (a Reanimated shared value) while it overflows.
 	useEffect(() => {
 		cancelAnimation(x);
 		x.set(0);

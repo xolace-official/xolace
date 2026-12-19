@@ -44,9 +44,11 @@ export function usePiecePlayerData(
 	clock: PlayerClock;
 } {
 	const piece = useQuery(api.pieces.pieces.listen, { pieceId });
+	// biome-ignore lint/plugin/no-unreasoned-effect: opens the piece in the now-playing store.
 	useEffect(() => {
 		playPiece({ pieceId, stepId });
 	}, [pieceId, stepId]);
+	// biome-ignore lint/plugin/no-unreasoned-effect: releases the mini player's attention (its store) on unmount.
 	useEffect(() => releaseMiniPlayerAttention, []);
 
 	const playback = usePiecePlayback(pieceId);

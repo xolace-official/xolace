@@ -15,6 +15,7 @@ export function useTickPose({ tickKey, glad, rest, gladMs }: Args) {
 	const seen = useRef(tickKey);
 	const onTick = useEffectEvent(glad);
 	const onRest = useEffectEvent(rest);
+	// biome-ignore lint/plugin/no-unreasoned-effect: poses the Xolace face (its engine) for a new tick, and a timer rests it.
 	useEffect(() => {
 		if (tickKey === seen.current) {
 			return;

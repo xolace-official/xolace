@@ -3,7 +3,7 @@ import type { Id } from "@xolace/backend/dataModel";
 import { useConvex, useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { usePostHog } from "posthog-react-native";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useListenMarks } from "@/lib/audio/use-listen-marks";
 import { usePlayback } from "@/lib/audio/use-playback";
 import { MINUTE_MS, queryNow } from "@/lib/convex/use-query-now";
@@ -69,13 +69,16 @@ export function usePieceSound(
 		}),
 		{ gain: sleepGain(timer), stopAtEnd: timer.choice === "end" }
 	);
+	// biome-ignore lint/plugin/no-unreasoned-effect: publishes the piece's playback to the now-playing store each render.
 	useEffect(() => publishPiecePlayback(p));
+	// biome-ignore lint/plugin/no-unreasoned-effect: clears the piece's published playback (the now-playing store) on unmount.
 	useEffect(() => () => publishPiecePlayback(null), []);
 	useSleepCountdown(p, piecePlayback);
 	useTendOnFinish(p, stepId);
 	useListenEvents(p, piece, stepId);
 
 	// The timer was the piece's: it goes with it, as when it's dismissed.
+	// biome-ignore lint/plugin/no-unreasoned-effect: clears the now-playing piece and its sleep timer (their stores) when the piece goes.
 	useEffect(() => {
 		if (piece === null) {
 			clearNowPlayingPiece();
@@ -87,6 +90,7 @@ export function usePieceSound(
 	// if it was; any other opening plays from the top.
 	const startedFor = useRef<number | null>(null);
 	const resume = useRef<{ at: number; play: boolean } | null>(null);
+	// biome-ignore lint/plugin/no-unreasoned-effect: plays the piece (the audio player) once its sound loads, unless it resumes.
 	useEffect(() => {
 		if (!p.track || startedFor.current === attempt) {
 			return;
@@ -98,6 +102,7 @@ export function usePieceSound(
 		}
 	}, [p.track, p.toggle, attempt, pieceId]);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: runs once the restored sound loads.
+	// biome-ignore lint/plugin/no-unreasoned-effect: seeks a restored piece (the audio player) to where it was, once loaded.
 	useEffect(() => {
 		const back = resume.current;
 		if (!(back && p.isLoaded)) {
@@ -126,16 +131,14 @@ function useListenEvents(
 	stepId: Id<"path_steps"> | undefined
 ) {
 	const posthog = usePostHog();
-	const wasNew = useRef<boolean | null>(null);
-	useEffect(() => {
-		if (piece && wasNew.current === null) {
-			wasNew.current = piece.isNew === true;
-		}
-	}, [piece]);
+	const [wasNew, setWasNew] = useState<boolean | null>(null);
+	if (piece && wasNew === null) {
+		setWasNew(piece.isNew === true);
+	}
 	const playedOn = useRef<ListenSurface | null>(null);
 	const surface = (): ListenSurface => (stepId ? "kindling" : "player");
 	const listen = (first: boolean, on: ListenSurface) =>
-		piece ? listenOf(piece, on, first && wasNew.current === true) : null;
+		piece ? listenOf(piece, on, first && wasNew === true) : null;
 	useListenMarks(playback, {
 		finished: (first) => {
 			const heard = listen(first, playedOn.current ?? surface());
@@ -166,10 +169,12 @@ function useTendOnFinish(
 	const armedLaps = useRef(playback.laps);
 	// The sound outlives an opening: a finish heard before this twig isn't its.
 	// biome-ignore lint/correctness/useExhaustiveDependencies: re-arm on the twig only, never on the finish itself.
+	// biome-ignore lint/plugin/no-unreasoned-effect: re-arms the finish watch on the sound (the audio player) for a new twig.
 	useEffect(() => {
 		tended.current = playback.didJustFinish;
 		armedLaps.current = playback.laps;
 	}, [stepId]);
+	// biome-ignore lint/plugin/no-unreasoned-effect: tends the twig on the server (Convex) when the sound finishes.
 	useEffect(() => {
 		const finished =
 			playback.didJustFinish || playback.laps > armedLaps.current;

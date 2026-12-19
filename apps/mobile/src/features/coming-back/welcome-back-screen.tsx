@@ -19,8 +19,10 @@ export function WelcomeBackScreen() {
 	const { enter } = state;
 
 	const closed = useEffectEvent(actions.closed);
+	// biome-ignore lint/plugin/no-unreasoned-effect: closes the greeting (the episode store, Convex) on unmount.
 	useEffect(() => () => closed(), []);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: a timer that plays the settle tap (haptics) once the sheet is in.
 	useEffect(() => {
 		if (!enter) {
 			return;
@@ -30,6 +32,7 @@ export function WelcomeBackScreen() {
 	}, [enter]);
 
 	const { landDeferred } = actions;
+	// biome-ignore lint/plugin/no-unreasoned-effect: lands a row tick held while the screen was covered (the episode store), once it's in front.
 	useEffect(() => {
 		if (focused) {
 			landDeferred();

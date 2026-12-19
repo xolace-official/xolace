@@ -65,6 +65,7 @@ export function AnswerChip({
 	const chip = useSharedValue(picked ? 1 : 0);
 	const chipFade = useSharedValue(picked ? 1 : 0);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: plays the picked answer's chip in (Reanimated shared values).
 	useEffect(() => {
 		if (!picked) {
 			return;

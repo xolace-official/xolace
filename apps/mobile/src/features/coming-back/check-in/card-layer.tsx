@@ -50,6 +50,7 @@ export function Layer({ j, picked, chosen, reduced, children }: LayerProps) {
 	const scale = useSharedValue(1);
 	const h = useSharedValue(0);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: rises the card in (Reanimated shared values).
 	useEffect(() => {
 		if (reduced) {
 			return;
@@ -60,6 +61,7 @@ export function Layer({ j, picked, chosen, reduced, children }: LayerProps) {
 		opacity.set(withDelay(at, withTiming(1, t)));
 	}, [j, reduced, y, opacity]);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: lifts the chosen card and drops the others (Reanimated shared values) once an answer is picked.
 	useEffect(() => {
 		if (!picked) {
 			return;

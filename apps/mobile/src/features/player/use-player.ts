@@ -47,6 +47,7 @@ export function usePlayerData(): { player: Player; clock: PlayerClock } {
 	const posthog = usePostHog();
 	const lapsed = plus === "free";
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: clears the now-playing track (its store) once Xolace+ has lapsed.
 	useEffect(() => {
 		if (lapsed) {
 			clearNowPlaying();
@@ -59,6 +60,7 @@ export function usePlayerData(): { player: Player; clock: PlayerClock } {
 	const focused = useIsFocused();
 	const held = useNavigationHeld();
 	const paywallPending = useRef(false);
+	// biome-ignore lint/plugin/no-unreasoned-effect: opens the paywall (the router, after unlock) when Xolace+ has lapsed on a focused player.
 	useEffect(() => {
 		if (!(lapsed && focused) || held || paywallPending.current) {
 			return;
@@ -80,11 +82,13 @@ export function usePlayerData(): { player: Player; clock: PlayerClock } {
 		});
 	}, [lapsed, focused, held, slug, from, posthog]);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: sets the now-playing track (its store) for Xolace+.
 	useEffect(() => {
 		if (isPlus) {
 			setNowPlaying({ from, slug, stepId });
 		}
 	}, [isPlus, slug, stepId, from]);
+	// biome-ignore lint/plugin/no-unreasoned-effect: releases the mini player's attention (its store) on unmount.
 	useEffect(() => releaseMiniPlayerAttention, []);
 
 	const p = useNowPlayingPlayback(slug);

@@ -36,6 +36,7 @@ const timezone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 function useFrozenDays(active: boolean): number | null {
 	const settle = useMutation(api.streaks.state.settle);
 	const [days, setDays] = useState<number | null>(null);
+	// biome-ignore lint/plugin/no-unreasoned-effect: settles the days away on the server (Convex) now and each time the app comes back (AppState).
 	useEffect(() => {
 		if (!active) {
 			return;
@@ -69,6 +70,7 @@ function useMonthEvent(active: boolean) {
 	const choose = useMutation(api.monthlyEvents.prompt.choose);
 	const v1Seen = !!event && seen.some((e) => e.slug === event.slug);
 	const migrated = useRef<string | null>(null);
+	// biome-ignore lint/plugin/no-unreasoned-effect: carries a month event seen in the old app over to the server (Convex) once.
 	useEffect(() => {
 		if (!(event && v1Seen) || migrated.current === event._id) {
 			return;
@@ -93,6 +95,7 @@ export function useComingBackHost(): {
 	const markReturn = useMutation(api.followUps.markReturn);
 	const pending = ctx?.hasPendingFollowUp ?? false;
 	const returned = useRef<boolean>(false);
+	// biome-ignore lint/plugin/no-unreasoned-effect: marks the return on the server (Convex) once a pending one is in front.
 	useEffect(() => {
 		if (!(active && pending)) {
 			returned.current = false;
@@ -133,6 +136,7 @@ export function useComingBackHost(): {
 
 	const name = ctx?.preferences?.displayName ?? null;
 	const { setLive } = ep;
+	// biome-ignore lint/plugin/no-unreasoned-effect: hands the greeting's live content to the episode store.
 	useEffect(() => {
 		setLive({
 			away,
@@ -163,6 +167,7 @@ export function useComingBackHost(): {
 	// `due` turns true on a cold start or a return, just when the app lock may be up: the
 	// greeting waits for unlock, and opens through the gate in case it locks meanwhile (#1140).
 	const held = useNavigationHeld();
+	// biome-ignore lint/plugin/no-unreasoned-effect: a timer that opens the greeting once it's due and nothing holds it.
 	useEffect(() => {
 		if (!(focused && due) || held) {
 			return;
@@ -173,9 +178,11 @@ export function useComingBackHost(): {
 
 	const setBlocking = useAppStore((s) => s.setHomeSheetBlocking);
 	const setOpen = useAppStore((s) => s.setHomeSheetOpen);
+	// biome-ignore lint/plugin/no-unreasoned-effect: tells the app store a home sheet is blocking while the greeting is due or open.
 	useEffect(() => {
 		setBlocking(due || ep.open);
 	}, [due, ep.open, setBlocking]);
+	// biome-ignore lint/plugin/no-unreasoned-effect: tells the app store whether the greeting (a home sheet) is open, and closed on unmount.
 	useEffect(() => {
 		setOpen(ep.open);
 		return () => setOpen(false);
@@ -201,6 +208,7 @@ export function useWelcomeBack(): WelcomeBack {
 	const { card, event, freeze } = ep.items;
 
 	const cardId = card?._id;
+	// biome-ignore lint/plugin/no-unreasoned-effect: marks the card shown (Convex, PostHog) once it's shown.
 	useEffect(() => {
 		if (!cardId) {
 			return;

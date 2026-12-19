@@ -61,6 +61,7 @@ export function CheckInScreen({ offer }: Props) {
 	const [stepH, setStepH] = useState<number | null>(null);
 
 	const missing = state.card === null && !state.loading;
+	// biome-ignore lint/plugin/no-unreasoned-effect: leaves the check-in (the router) when its card is gone.
 	useEffect(() => {
 		if (missing) {
 			leaveCheckIn();
@@ -68,6 +69,7 @@ export function CheckInScreen({ offer }: Props) {
 	}, [missing]);
 
 	const leaving = useEffectEvent(actions.leaving);
+	// biome-ignore lint/plugin/no-unreasoned-effect: tells the check-in it's leaving when the native stack starts closing it, or it unmounts.
 	useEffect(() => {
 		// Native stack's own event (not in the generic navigation's event map).
 		const off = navigation.addListener(

@@ -72,6 +72,7 @@ function FixturePlayer({
 	const lastSeek = useRef<Seek | null>(null);
 	const landing = useRef<ReturnType<typeof setTimeout> | null>(null);
 	const tickMs = seekLatencyMs > 0 ? SLOW_TICK_MS : TICK_MS;
+	// biome-ignore lint/plugin/no-unreasoned-effect: clears the landing timer on unmount.
 	useEffect(
 		() => () => {
 			if (landing.current) {
@@ -81,6 +82,7 @@ function FixturePlayer({
 		[]
 	);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: a dev-state interval that plays the fixture's clock and sleep timer.
 	useEffect(() => {
 		if (!playing || still) {
 			return;

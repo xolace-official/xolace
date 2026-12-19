@@ -18,7 +18,7 @@ import {
 	presentationDragIndicator,
 } from "@expo/ui/swift-ui/modifiers";
 import { useIsFocused } from "expo-router";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { ThemedHost } from "@/components/shared/themed-host";
 import { useCheckIn } from "@/features/coming-back/check-in-data";
 import { CHECK_IN } from "@/features/coming-back/copy";
@@ -39,11 +39,9 @@ export function MoveDaySheet() {
 	const focused = useIsFocused();
 	const open = Boolean(move?.open) && state.picked === null && focused;
 	const [day, setDay] = useState<string | null>(null);
-	useEffect(() => {
-		if (!open) {
-			setDay(null);
-		}
-	}, [open]);
+	if (!open && day !== null) {
+		setDay(null);
+	}
 	if (!move) {
 		return null;
 	}

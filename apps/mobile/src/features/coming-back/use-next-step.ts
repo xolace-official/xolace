@@ -36,6 +36,7 @@ export function useNextStep(
 	const cantReach = useCantReachXolace();
 	const [talking, setTalking] = useState(false);
 	const waiting = useRef<symbol | null>(null);
+	// biome-ignore lint/plugin/no-unreasoned-effect: drops a Talk still waiting for the answer when the check-in unmounts.
 	useEffect(
 		() => () => {
 			waiting.current = null;
