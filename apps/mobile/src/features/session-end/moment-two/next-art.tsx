@@ -148,6 +148,7 @@ export function Shimmer({
 	const well = useTokenColor("surface-secondary");
 	const card = useTokenColor("surface");
 	const u = useSharedValue(0);
+	// biome-ignore lint/plugin/no-unreasoned-effect: runs the art's shimmer (a Reanimated shared value).
 	useEffect(() => {
 		if (reduced) {
 			return;

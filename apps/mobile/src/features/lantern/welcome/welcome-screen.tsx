@@ -25,6 +25,7 @@ export function WelcomeScreen({ onBegin }: { onBegin: () => void }) {
 		"lantern-welcome-3",
 		"lantern-welcome-glow",
 	]);
+	// biome-ignore lint/plugin/no-unreasoned-effect: blocks Android's back button (BackHandler) on the welcome.
 	useEffect(() => {
 		const sub = BackHandler.addEventListener("hardwareBackPress", () => true);
 		return () => sub.remove();

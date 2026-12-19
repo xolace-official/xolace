@@ -303,10 +303,8 @@
         "src/**",
         "!**/*.test.*",
         "!src/features/coming-back/**",
-        "!src/features/lantern/**",
         "!src/features/player/**",
         "!src/features/reflect/**",
-        "!src/features/session-end/**",
         "!src/features/talk/**",
         "!src/features/today/**"
       ],

@@ -32,6 +32,7 @@ export function useCardHold(a: Args) {
 	const edge = useSharedValue(0);
 	const ready = useSharedValue(0);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: lifts, lights and edges the held card (Reanimated shared values).
 	useEffect(() => {
 		lift.set(
 			withTiming(hold && !reduced ? 1 : 0, {

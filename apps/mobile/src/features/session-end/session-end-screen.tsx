@@ -83,6 +83,7 @@ export function SessionEndScreen({ scene }: { scene?: Scene }) {
 			applyScene(scene, { clocks, face, flow, send, slider });
 		}
 	});
+	// biome-ignore lint/plugin/no-unreasoned-effect: starts the arrival (clocks, face and timers) once the screen is ready.
 	useEffect(() => {
 		if (!live || started.current) {
 			return;

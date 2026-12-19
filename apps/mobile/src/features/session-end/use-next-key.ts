@@ -19,6 +19,7 @@ export function useNextKey({
 		setKept(live);
 	}
 	const shown = useEffectEvent(session.actions.nextShown);
+	// biome-ignore lint/plugin/no-unreasoned-effect: reports the kept next step as shown (PostHog, Convex), once it's kept.
 	useEffect(() => {
 		if (kept !== null) {
 			shown(kept);

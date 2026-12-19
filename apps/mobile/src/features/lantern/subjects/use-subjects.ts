@@ -9,6 +9,7 @@ export function useSubjects(letter?: string): Subjects {
 	const subjects = useQuery(api.library.home.getSubjects, {});
 	const posthog = usePostHog();
 	// biome-ignore lint/correctness/useExhaustiveDependencies: tracked once per open, with the letter it opened at.
+	// biome-ignore lint/plugin/no-unreasoned-effect: tells PostHog the subjects opened, once per open.
 	useEffect(() => {
 		trackLibrary(posthog, "library_subjects_opened", {
 			letter: letter ?? null,

@@ -73,6 +73,7 @@ export function MomentOne(p: Props) {
 		opacity: appear(c1.get(), T1.notSure.at, T1.notSure.ms, reduced).opacity,
 	}));
 	const unsureA = useSharedValue(unsure ? 1 : 0);
+	// biome-ignore lint/plugin/no-unreasoned-effect: fades the unsure state (a Reanimated shared value).
 	useEffect(() => {
 		unsureA.set(
 			withTiming(unsure ? 1 : 0, { duration: SLIDER.dimMs, ...PLAY_AS_CHOSEN })

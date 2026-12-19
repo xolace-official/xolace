@@ -70,6 +70,7 @@ export function useEntryAudio(
 		setEndedUrl(p.track.url);
 	}
 	const previewEnded = !!p.track && endedUrl === p.track.url;
+	// biome-ignore lint/plugin/no-unreasoned-effect: tells PostHog the audio preview ended and the paywall showed.
 	useEffect(() => {
 		if (!endedUrl) {
 			return;
@@ -86,6 +87,7 @@ export function useEntryAudio(
 	if (p.didJustFinish && p.track && !p.track.preview && !listened) {
 		setListened(true);
 	}
+	// biome-ignore lint/plugin/no-unreasoned-effect: tells PostHog the entry was listened to the end.
 	useEffect(() => {
 		if (listened) {
 			trackLibrary(posthog, "library_audio_completed", { slug });
@@ -93,6 +95,7 @@ export function useEntryAudio(
 	}, [listened, posthog, slug]);
 	const { isAuthenticated } = useConvexAuth();
 	const sentFinish = useRef<boolean>(false);
+	// biome-ignore lint/plugin/no-unreasoned-effect: records the listened entry as finished on the server (Convex), once.
 	useEffect(() => {
 		if (!listened || sentFinish.current || !isAuthenticated) {
 			return;
@@ -107,6 +110,7 @@ export function useEntryAudio(
 	const preview = p.track?.preview ?? false;
 	const once = usePushOnce();
 	const live = useRef({ isPlus, p, previewEnded });
+	// biome-ignore lint/plugin/no-unreasoned-effect: keeps the audio actions, made once in state, reading this render's player before paint; they're tap handlers, which an effect event can't serve.
 	useLayoutEffect(() => {
 		live.current = { isPlus, p, previewEnded };
 	});

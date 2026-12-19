@@ -27,6 +27,7 @@ export function useListenerMatch(
 		sessionId ? undefined : null
 	);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: asks the server (Convex) for a listener to suggest.
 	useEffect(() => {
 		if (!(sessionId && isAuthenticated)) {
 			return;
@@ -42,6 +43,7 @@ export function useListenerMatch(
 		};
 	}, [sessionId, isAuthenticated, fetchSuggestion]);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: a timer that stops waiting for the listener suggestion.
 	useEffect(() => {
 		const timer = setTimeout(
 			() => setSuggestion((prev) => prev ?? null),

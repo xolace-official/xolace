@@ -1,4 +1,10 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+	useEffect,
+	useEffectEvent,
+	useLayoutEffect,
+	useRef,
+	useState,
+} from "react";
 import { AppState } from "react-native";
 import type Animated from "react-native-reanimated";
 import {
@@ -44,6 +50,7 @@ function useOpenAt(
 	scroll: Scroll
 ) {
 	const done = useRef<boolean>(false);
+	// biome-ignore lint/plugin/no-unreasoned-effect: scrolls the reader (a native scroll view) back to where it was left, once the fonts and layout are ready.
 	useEffect(() => {
 		if (done.current || share === null || !fontsReady || maxScroll <= 0) {
 			return;
@@ -56,6 +63,7 @@ function useOpenAt(
 const SETTLE_MS = 450;
 function useStartAt(at: number | undefined, maxScroll: number, scroll: Scroll) {
 	const done = useRef<boolean>(false);
+	// biome-ignore lint/plugin/no-unreasoned-effect: a timer that scrolls the reader (a native scroll view) to the asked-for place, once.
 	useEffect(() => {
 		if (done.current || at === undefined || maxScroll <= 0) {
 			return;
@@ -81,6 +89,7 @@ function useKeepPlace(
 ) {
 	const was = useRef(layout);
 	const [keeper] = useState(placeKeeper);
+	// biome-ignore lint/plugin/no-unreasoned-effect: holds the reading place (the scroll view) through a reflow before paint, and a timer settles it.
 	useLayoutEffect(() => {
 		if (was.current === layout) {
 			return;
@@ -90,6 +99,7 @@ function useKeepPlace(
 		const t = setTimeout(keeper.settle, REFLOW_MS);
 		return () => clearTimeout(t);
 	}, [layout, maxScroll, y, keeper]);
+	// biome-ignore lint/plugin/no-unreasoned-effect: scrolls the reader (a native scroll view) back to its held place once the new height is known.
 	useEffect(() => {
 		const to = keeper.sized(maxScroll);
 		if (to !== null) {
@@ -103,14 +113,9 @@ function useLeaveAt(
 	maxScroll: number,
 	leaveAt: (share: number | null) => void
 ) {
-	const max = useRef(maxScroll);
-	const leave = useRef(leaveAt);
+	const keep = useEffectEvent(() => leaveAt(leaveShare(y.get(), maxScroll)));
+	// biome-ignore lint/plugin/no-unreasoned-effect: saves where the reader left the entry when the app goes to the background (AppState) or the reader closes.
 	useEffect(() => {
-		max.current = maxScroll;
-		leave.current = leaveAt;
-	});
-	useEffect(() => {
-		const keep = () => leave.current(leaveShare(y.get(), max.current));
 		const sub = AppState.addEventListener("change", (next) => {
 			if (next === "background") {
 				keep();
@@ -120,7 +125,7 @@ function useLeaveAt(
 			sub.remove();
 			keep();
 		};
-	}, [y]);
+	}, []);
 }
 
 function useReachEnd(

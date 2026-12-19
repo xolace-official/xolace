@@ -50,12 +50,14 @@ export function useMomentFlow({
 	const position = useSharedValue(SAME);
 	const asked = useRef(false);
 	const current = useRef(answer);
+	// biome-ignore lint/plugin/no-unreasoned-effect: keeps the flow's timers (set in earlier renders) and the slider's handlers reading this render's answer; neither is an effect, so no effect event.
 	useEffect(() => {
 		current.current = answer;
 	});
 	const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
 	const at = (ms: number, fn: () => void) =>
 		timers.current.push(setTimeout(fn, ms));
+	// biome-ignore lint/plugin/no-unreasoned-effect: clears the flow's timers on unmount.
 	useEffect(
 		() => () => {
 			for (const t of timers.current) {
@@ -171,6 +173,7 @@ export function useMomentFlow({
 		},
 	};
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: hands the slider this render's handlers; its worklets call them through `scheduleOnRN`, so they can't be effect events.
 	useEffect(() => slider.listen(slide));
 
 	const done = () => {

@@ -80,6 +80,7 @@ export function useSessionEndData({
 	const left = useRef<boolean>(false);
 
 	const missing = sessionId === null || session === null;
+	// biome-ignore lint/plugin/no-unreasoned-effect: leaves for home (the router) when the session is missing.
 	useEffect(() => {
 		if (missing && !left.current) {
 			left.current = true;
@@ -90,6 +91,7 @@ export function useSessionEndData({
 	const unseenUnlock =
 		session?.domainUnlock !== undefined &&
 		session.domainUnlock.seenAt === undefined;
+	// biome-ignore lint/plugin/no-unreasoned-effect: marks the unlock seen on the server (Convex).
 	useEffect(() => {
 		if (sessionId && unseenUnlock) {
 			markUnlockSeen({ sessionId, whenBadged: true }).catch(() => undefined);
@@ -197,6 +199,7 @@ export function useSessionEndData({
 	};
 
 	const [waited, setWaited] = useState(false);
+	// biome-ignore lint/plugin/no-unreasoned-effect: a timer that stops waiting for the screen to be ready.
 	useEffect(() => {
 		const timer = setTimeout(() => setWaited(true), READY_WAIT_MS);
 		return () => clearTimeout(timer);

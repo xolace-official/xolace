@@ -64,6 +64,7 @@ export function FaceStage(p: Props) {
 
 	const period = late ? FOLLOW.bob.lateMs : FOLLOW.bob.ms;
 	const bobbing = p.bobbing && !reduced;
+	// biome-ignore lint/plugin/no-unreasoned-effect: bobs the face (a Reanimated shared value) while it bobs.
 	useEffect(() => {
 		if (!bobbing) {
 			bob.set(withTiming(0, { duration: REDUCED_MS, ...PLAY_AS_CHOSEN }));
