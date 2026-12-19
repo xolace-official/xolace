@@ -4,6 +4,8 @@ Researched 2026-11-19, with follow-up sections the same day (voice/video, scale,
 
 Sample-app findings came from reading their source this session; line numbers are approximate and a sample of them was re-opened and confirmed. Paths under "sample apps" are relative to `/Users/nathan/Developer/XolaceInc/sample apps/`.
 
+Which features to build into the chat, and which sample-app files to read for the thread UI: [in-house-chat-features.md](in-house-chat-features.md).
+
 ## TL;DR
 
 **Recommendation: build it on Convex, in stages, and switch off Stream only once the in-house version matches today's surface.** Do it now, while chat is dark and barely used, rather than later. Don't run a long-lived hybrid.
