@@ -181,7 +181,7 @@ export function useReflectionMachine() {
 		}
 	});
 	// biome-ignore lint/correctness/useExhaustiveDependencies: serverState and mirrorText are the triggers; the effect event reads the rest fresh.
-	// biome-ignore lint/plugin/no-unreasoned-effect: moves the session's screen (and PostHog, observe) to the server's state (Convex).
+	// biome-ignore lint/plugin/no-unreasoned-effect: moves the screen to the session's state on the server (Convex), and logs a new mirror (PostHog).
 	useEffect(() => {
 		projectServerState();
 	}, [serverState, mirrorText]);

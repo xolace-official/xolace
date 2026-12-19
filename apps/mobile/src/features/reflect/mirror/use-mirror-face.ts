@@ -41,7 +41,7 @@ export function useMirrorFace(tl: Timeline, running: boolean) {
 	});
 
 	// biome-ignore lint/correctness/useExhaustiveDependencies: landN and heavy retrigger the arrival timeline; the effect event reads the rest fresh.
-	// biome-ignore lint/plugin/no-unreasoned-effect: timers that play the Xolace face's (its engine) arrival each time a mirror lands.
+	// biome-ignore lint/plugin/no-unreasoned-effect: timers that play the Xolace face's arrival (its engine) each time a mirror lands.
 	useEffect(() => {
 		const timers = arrive();
 		return () => {
