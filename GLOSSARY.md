@@ -344,6 +344,22 @@ Xolace (make tea, go outside, call someone). A kit's items are a set to pick fro
 steps in order. Installing a kit makes each one a tool for the user.
 _Avoid_: card, entry, step (for one item)
 
+**installed kit**:
+A user's own copy of a support kit, linked to the kit and the version they installed so
+a newer version can be offered. Its items are their tools: changing one changes only
+their copy, never the maker's kit.
+_Avoid_: subscription, saved kit
+
+**takedown**:
+Xolace removing a support kit, or one item of it, for breaking its rules. It reaches
+every installed copy. Not a **withdrawal**.
+_Avoid_: ban, removal (alone)
+
+**withdrawal**:
+A maker taking their support kit off the shelf, ending its link, or leaving Xolace.
+Installed copies stay with the people who installed them. Not a **takedown**.
+_Avoid_: unpublish, delete (for a kit)
+
 **stress experiment**:
 One support kit item Xolace offers a user on its own to try, with a check-in afterwards
 asking whether it worked for them. A way of offering a kit item, not a separate thing.
