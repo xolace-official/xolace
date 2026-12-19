@@ -48,7 +48,7 @@ export function LateRiskHost({
 			.catch((error: unknown) => captureException(error));
 	});
 
-	// biome-ignore lint/plugin/no-unreasoned-effect: a timer that tells PostHog the late-risk sheet showed, once it has slid in.
+	// biome-ignore lint/plugin/no-unreasoned-effect: a timer that tells the server (Convex) the late-risk sheet showed, once it has slid in.
 	useEffect(() => {
 		if (showing === null || heard.current) {
 			return;

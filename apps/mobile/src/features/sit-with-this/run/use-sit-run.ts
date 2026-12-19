@@ -102,13 +102,13 @@ export function useSitRun({
 	}, [cfg, run, beat]);
 
 	const { stop } = breath;
-	// biome-ignore lint/plugin/no-unreasoned-effect: stops the run (its clock and audio) when no feeling is picked.
+	// biome-ignore lint/plugin/no-unreasoned-effect: stops the breath haptics (the native haptic player) while they can't be felt.
 	useEffect(() => {
 		if (!feel) {
 			stop();
 		}
 	}, [feel, stop]);
-	// biome-ignore lint/plugin/no-unreasoned-effect: stops the run (its clock and audio) on unmount.
+	// biome-ignore lint/plugin/no-unreasoned-effect: stops the breath haptics (the native haptic player) on unmount.
 	useEffect(() => stop, [stop]);
 
 	const said =

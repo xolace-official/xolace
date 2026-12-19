@@ -207,7 +207,7 @@ export function useSitClock({
 	}, false);
 
 	const { setActive } = frame;
-	// biome-ignore lint/plugin/no-unreasoned-effect: runs the clock's frame callback (Reanimated) while the sit runs.
+	// biome-ignore lint/plugin/no-unreasoned-effect: runs the clock's frame callback (Reanimated) while the sit is in front.
 	useEffect(() => {
 		setActive(running);
 		return () => setActive(false);

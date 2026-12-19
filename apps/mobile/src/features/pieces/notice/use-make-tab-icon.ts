@@ -1,4 +1,5 @@
 import type { NativeTabsTriggerIconProps } from "expo-router/native-tabs";
+import { useMemo } from "react";
 import { useScheme } from "@/design/scheme";
 import { useTokenColors } from "@/lib/use-token-color";
 import { plusWithDot } from "./tab-icon";
@@ -25,13 +26,15 @@ export function useMakeTabIcon(
 ): NativeTabsTriggerIconProps | null {
 	const scheme = useScheme();
 	const [accent, danger] = useTokenColors(["accent", "danger"]);
-	if (!dot) {
-		return null;
-	}
-	// Drawn while rendering: the compiler redraws it only when an input changes.
-	const plain = plusWithDot(SYSTEM_GLYPH_INK[scheme], danger);
-	const selected = plusWithDot(accent, danger);
-	return plain && selected
-		? { renderingMode: "original", src: { default: plain, selected } }
-		: null;
+	// biome-ignore lint/plugin/no-manual-memo: two PNG encodes, and a new source makes the native tabs reload the icon; this must not hang on the compiler.
+	return useMemo(() => {
+		if (!dot) {
+			return null;
+		}
+		const plain = plusWithDot(SYSTEM_GLYPH_INK[scheme], danger);
+		const selected = plusWithDot(accent, danger);
+		return plain && selected
+			? { renderingMode: "original", src: { default: plain, selected } }
+			: null;
+	}, [dot, scheme, accent, danger]);
 }
