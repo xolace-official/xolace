@@ -14,8 +14,9 @@ import { View } from "react-native";
 import type { SharedValue } from "react-native-reanimated";
 import type { Directness } from "@/lib/talk/use-talk-style";
 import type { CreditsLeft, Phase } from "./talk-model";
+import { useReopenedThread } from "./use-reopened-thread";
 import type { Presence } from "./use-talk";
-import { useReopenedThread, useTalkScreenData } from "./use-talk-screen";
+import { useTalkScreenData } from "./use-talk-screen";
 import type { ThreadLine, Turn } from "./use-thread";
 
 export type TalkHelp = FunctionReturnType<typeof api.talk.safety.help>;
