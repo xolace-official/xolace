@@ -347,8 +347,14 @@ _Avoid_: card, entry, step (for one item)
 **installed kit**:
 A user's own copy of a support kit, linked to the kit and the version they installed so
 a newer version can be offered. Its items are their tools: changing one changes only
-their copy, never the maker's kit.
+their copy, never the maker's kit. A maker has one of their own kit.
 _Avoid_: subscription, saved kit
+
+**remix**:
+A new support kit a user makes starting from an installed kit. It always credits the
+kit it came from, however much it changes, and the original is untouched. Not editing an
+**installed kit**, which changes only the user's copy and keeps it the same kit.
+_Avoid_: fork, copy, clone
 
 **takedown**:
 Xolace removing a support kit, or one item of it, for content its rules ban. It reaches
