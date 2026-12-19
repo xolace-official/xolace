@@ -126,8 +126,8 @@ current activity are confirmed. See the longlist.
     free to students, plus psychiatric sessions on Wednesdays and Thursdays [S].
   - Offices: the main office is beside Sociology, with **satellite offices in Akuafo,
     Volta and Jubilee Halls** and at the City Campus [S]. This is the hall welfare route.
-  - It ran a **peer-counselling training** in January 2026 [S]. In 2024 it ran peer
-    counsellor training with the Zomujo foundation [S].
+  - It ran a **peer-counselling training** in January 2026 [S]. UG has also hosted a
+    peer-counsellor training with the Zomujo foundation (date not seen) [S].
 - **Contact route.** `careers@ug.edu.gh`, the address a June 2025 UG notice gave for
   booking sessions [S]. The general UG line is `pad@ug.edu.gh` [V].
   - Director: Rev. Dr Bridget Ben-Naimah [V], who confirmed the Directorate's part in
