@@ -14,6 +14,11 @@ task needs a backend, its own Convex dev deployment.
   worktree's file (`.agents/rules/env-and-secrets.md`);
 - writes `.xolace/ports.json` and a `.xolace/setup-{running,done,failed}` marker.
 
+`setup-running` names the PID of the run in progress. Another `setup:worktree` in the
+same worktree waits for it (up to 15 minutes); a PID that no longer runs is cleared.
+Before your own `bun install`, check the marker: wait while `setup-running` names a live
+process, and read `setup-failed` for why the last run stopped.
+
 ## A Convex dev deployment, and stacking on a branch
 
 When the task needs a backend or stacks on another branch:
