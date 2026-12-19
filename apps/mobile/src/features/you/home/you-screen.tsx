@@ -1,5 +1,5 @@
 import Settings from "@expo/material-symbols/settings.xml";
-import { Stack } from "expo-router";
+import { router, Stack } from "expo-router";
 import { useHeaderHeight } from "expo-router/react-navigation";
 import { View } from "react-native";
 import { Tabs } from "react-native-collapsible-tab";
@@ -49,6 +49,12 @@ export function YouScreen() {
 				}}
 			/>
 			<Stack.Toolbar placement="right">
+				{/* PROTOTYPE (#1191): way into "Your kits". Throwaway. */}
+				<Stack.Toolbar.Button
+					accessibilityLabel="Your kits"
+					icon="square.stack.3d.up"
+					onPress={() => router.push("/kits-prototype")}
+				/>
 				<Stack.Toolbar.Button
 					accessibilityLabel={COPY.screen.settings}
 					icon={process.env.EXPO_OS === "ios" ? "gearshape" : Settings}
