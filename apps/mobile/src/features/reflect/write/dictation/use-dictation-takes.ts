@@ -10,7 +10,7 @@ export function useDictationTakes(m: Machine, text: string) {
 	const before = useRef<string>("");
 	const cancelled = useRef<boolean>(false);
 	const starting = useRef<boolean>(false);
-	const stopOnStart = useRef<boolean>(false);
+	const [stopOnStart, setStopOnStart] = useState(false);
 	const [takeN, setTakeN] = useState(0);
 	const [wasListening, setWasListening] = useState(m.isRecording);
 	if (m.isRecording !== wasListening) {
@@ -20,21 +20,25 @@ export function useDictationTakes(m: Machine, text: string) {
 		}
 	}
 
+	// The upsell opening drops a stop that waited for the take to start.
 	const upsellOpen = m.dictationUpsell.isOpen;
-	useEffect(() => {
+	const [wasUpsellOpen, setWasUpsellOpen] = useState(upsellOpen);
+	if (upsellOpen !== wasUpsellOpen) {
+		setWasUpsellOpen(upsellOpen);
 		if (upsellOpen) {
-			stopOnStart.current = false;
+			setStopOnStart(false);
 		}
-	}, [upsellOpen]);
+	}
 
 	const stopReleasedTake = useEffectEvent(() => {
 		starting.current = false;
-		if (stopOnStart.current) {
-			stopOnStart.current = false;
+		if (stopOnStart) {
+			setStopOnStart(false);
 			m.startVoiceFromTyping();
 		}
 	});
 	const { isRecording } = m;
+	// biome-ignore lint/plugin/no-unreasoned-effect: stops a take (the speech recognizer) released before it started, once it's recording.
 	useEffect(() => {
 		if (isRecording) {
 			stopReleasedTake();
@@ -44,7 +48,7 @@ export function useDictationTakes(m: Machine, text: string) {
 	return {
 		cancel: () => {
 			cancelled.current = true;
-			stopOnStart.current = false;
+			setStopOnStart(false);
 			m.abortRecording();
 			m.dispatch({ text: before.current, type: "TEXT_CHANGE" });
 			toast(COPY.write.cancelled);
@@ -55,7 +59,7 @@ export function useDictationTakes(m: Machine, text: string) {
 			}
 			before.current = text;
 			cancelled.current = false;
-			stopOnStart.current = false;
+			setStopOnStart(false);
 			starting.current = true;
 			m.startVoiceFromTyping()
 				.catch(reportFailure)
@@ -67,7 +71,7 @@ export function useDictationTakes(m: Machine, text: string) {
 			if (m.isRecording) {
 				m.startVoiceFromTyping();
 			} else if (starting.current) {
-				stopOnStart.current = true;
+				setStopOnStart(true);
 			}
 		},
 		takeN,

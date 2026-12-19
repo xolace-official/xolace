@@ -16,6 +16,7 @@ export function useTypingPause(onPause: () => void, delay = 8000) {
 		timerRef.current = setTimeout(onPause, delay);
 	};
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: clears the typing-pause timer on unmount.
 	useEffect(() => clearTimer, [clearTimer]);
 
 	return { clearTimer, resetTimer };

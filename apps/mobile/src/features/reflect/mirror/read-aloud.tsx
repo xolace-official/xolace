@@ -39,6 +39,7 @@ export function ReadAloud({ landN }: { landN: number }) {
 	const on = audio.ready && !heavy;
 
 	// biome-ignore lint/correctness/useExhaustiveDependencies: landN retriggers this each time a mirror lands, even when nothing else changed.
+	// biome-ignore lint/plugin/no-unreasoned-effect: brings in the read-aloud button (Reanimated shared values) each time a mirror lands.
 	useEffect(() => {
 		shown.set(0);
 		scale.set(IN.from);

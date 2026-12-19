@@ -62,9 +62,11 @@ export function MirrorLine(props: Props) {
 	const sel = useSharedValue(selected ? 1 : 0);
 	const dim = useSharedValue(soft ? 1 : 0);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: marks the line selected (a Reanimated shared value).
 	useEffect(() => {
 		sel.set(withTiming(selected ? 1 : 0, { duration: SEL_MS }));
 	}, [selected, sel]);
+	// biome-ignore lint/plugin/no-unreasoned-effect: softens the line (a Reanimated shared value).
 	useEffect(() => {
 		dim.set(withTiming(soft ? 1 : 0, { duration: SOFT_MS }));
 	}, [soft, dim]);

@@ -97,6 +97,7 @@ export function useFixtureReflect(
 		timers.current = [];
 	};
 	// biome-ignore lint/correctness/useExhaustiveDependencies: unmount-only cleanup; clear reads only the timers ref.
+	// biome-ignore lint/plugin/no-unreasoned-effect: clears the fixture's timers on unmount.
 	useEffect(() => clear, []);
 
 	const runWait = (waitAnswer: Answer) => {

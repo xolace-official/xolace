@@ -33,6 +33,7 @@ export function useDictationUpsell(
 		}
 	});
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: starts dictation for a new Xolace+ member on the way back from the paywall (navigation focus).
 	useEffect(() => {
 		if (!isFocused) {
 			if (tripRef.current === "opened") {

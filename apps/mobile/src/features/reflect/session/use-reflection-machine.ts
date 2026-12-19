@@ -79,6 +79,7 @@ export function useReflectionMachine() {
 		}
 	);
 	usePersistReflectDraft(userId, state.entryText, state.screen);
+	// biome-ignore lint/plugin/no-unreasoned-effect: listens for the draft being wiped (the draft store).
 	useEffect(
 		() => onReflectDraftWiped(() => dispatch({ type: "DISCARD_DRAFT" })),
 		[dispatch]
@@ -180,6 +181,7 @@ export function useReflectionMachine() {
 		}
 	});
 	// biome-ignore lint/correctness/useExhaustiveDependencies: serverState and mirrorText are the triggers; the effect event reads the rest fresh.
+	// biome-ignore lint/plugin/no-unreasoned-effect: moves the screen to the session's state on the server (Convex), and logs a new mirror (PostHog).
 	useEffect(() => {
 		projectServerState();
 	}, [serverState, mirrorText]);
@@ -190,6 +192,7 @@ export function useReflectionMachine() {
 			dispatch({ type: "RESET" });
 		}
 	});
+	// biome-ignore lint/plugin/no-unreasoned-effect: resets the mirror when its session is gone from the server (Convex).
 	useEffect(() => {
 		if (sessionId) {
 			shownSessionRef.current = sessionId;

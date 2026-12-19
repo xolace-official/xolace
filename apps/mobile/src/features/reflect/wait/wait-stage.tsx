@@ -43,16 +43,19 @@ export function WaitStage() {
 	const stuck = (slow && !kept) || unreachable !== null || error !== null;
 
 	const failed = error !== null;
+	// biome-ignore lint/plugin/no-unreasoned-effect: plays the error haptic when the session fails.
 	useEffect(() => {
 		if (failed) {
 			playErrorNotice();
 		}
 	}, [failed]);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: plays the processing breath (haptics).
 	useEffect(() => {
 		breath();
 	}, [breath]);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: poses the Xolace face (its engine) for the wait's state.
 	useEffect(() => {
 		if (landed) {
 			to(PRESETS.nod);

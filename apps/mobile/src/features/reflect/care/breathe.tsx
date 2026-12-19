@@ -117,6 +117,7 @@ export function Breathe({ onBack }: { onBack: () => void }) {
 		() => (reduced ? 0 : breath(s.get())),
 		(b) => light.tide.set(TIDE.rest + (TIDE.top - TIDE.rest) * b)
 	);
+	// biome-ignore lint/plugin/no-unreasoned-effect: stops the breath (a Reanimated shared value) on unmount.
 	useEffect(() => () => cancelAnimation(s), [s]);
 
 	const ringStyle = useAnimatedStyle(() => ({

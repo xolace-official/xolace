@@ -67,6 +67,7 @@ export function ListenPill({
 	const locked = phase === "locked" && !writing;
 	const pill = useSharedValue(0);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: raises or lowers the pill (a Reanimated shared value).
 	useEffect(() => {
 		pill.set(
 			withTiming(up ? 1 : 0, { duration: LISTEN_MS, ...PLAY_AS_CHOSEN })
@@ -165,6 +166,7 @@ function LockMark({ armed }: { armed: boolean }) {
 	const ink = useTokenColor("foreground");
 	const pop = useSharedValue(1);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: pops the lock (a Reanimated shared value) when it's armed.
 	useEffect(() => {
 		pop.set(reduced ? 1 : spring("pop", armed ? LOCK_POP : 1, false));
 	}, [armed, reduced, pop]);

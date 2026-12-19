@@ -36,10 +36,12 @@ export function HeardStage() {
 	const { to, hop, hold } = face;
 	const rest = useSharedValue(0);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: plays the session-complete haptic once the heard stage shows.
 	useEffect(() => {
 		playSessionComplete();
 	}, []);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: a timer that poses the Xolace face (its engine) or rests it (a Reanimated shared value).
 	useEffect(() => {
 		const id = setTimeout(() => {
 			if (!late) {
