@@ -13,6 +13,7 @@ export function useReflectBridge(
 	hasDraft: boolean
 ) {
 	const setComposing = useAppStore((s) => s.setHomeComposing);
+	// biome-ignore lint/plugin/no-unreasoned-effect: tells the app store the home screen is composing, and not on unmount.
 	useEffect(() => {
 		setComposing(composing);
 		return () => setComposing(false);
@@ -26,11 +27,13 @@ export function useReflectBridge(
 			toast(COPY.write.draftStillHere);
 		}
 	});
+	// biome-ignore lint/plugin/no-unreasoned-effect: keeps a draft (the app store's reply seed, a toast) when a reply arrives while writing.
 	useEffect(() => {
 		if (replySeed) {
 			keepDraft();
 		}
 	}, [replySeed]);
+	// biome-ignore lint/plugin/no-unreasoned-effect: drops the app store's reply seed once the session has moved past writing.
 	useEffect(() => {
 		if (replySeed && !isWriting(screen) && screen !== "processing") {
 			clearReplySeed();
@@ -41,5 +44,6 @@ export function useReflectBridge(
 			clearReplySeed();
 		}
 	});
+	// biome-ignore lint/plugin/no-unreasoned-effect: drops the app store's reply seed on unmount while still writing.
 	useEffect(() => () => leave(), []);
 }

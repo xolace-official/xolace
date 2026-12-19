@@ -25,6 +25,7 @@ export function useComposeFace(
 	const pause = useRef<ReturnType<typeof setTimeout>>(undefined);
 	const steps = text.length > 0 ? leanSteps(text.length) : null;
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: poses the Xolace face (its engine) for the writing and listening.
 	useEffect(() => {
 		let base: Pose = NEUTRAL;
 		if (listening) {
@@ -37,10 +38,12 @@ export function useComposeFace(
 		);
 	}, [face, steps, listening, late]);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: moves the face's listen (a Reanimated shared value).
 	useEffect(() => {
 		face.listen.set(withSpring(listening ? LISTEN_REST : 0, LISTEN_SPRING));
 	}, [face, listening]);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: clears the pause timer on unmount.
 	useEffect(() => () => clearTimeout(pause.current), []);
 
 	const onWriting = (writing: Writing) => {

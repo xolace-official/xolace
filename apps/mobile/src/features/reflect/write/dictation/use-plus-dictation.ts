@@ -186,6 +186,7 @@ export function usePlusDictation(onTranscript: (text: string) => void) {
 
 	// A full take stops itself and is transcribed. Timed from the start: durationMs
 	// still holds the last take's length just after the next one starts.
+	// biome-ignore lint/plugin/no-unreasoned-effect: a timer that ends a take at its longest.
 	useEffect(() => {
 		if (phase !== "listening") {
 			return;
@@ -197,6 +198,7 @@ export function usePlusDictation(onTranscript: (text: string) => void) {
 	const tickCountdown = useEffectEvent(() =>
 		setRemainingMs(Math.max(0, DICTATION_MAX_TAKE_MS - getDurationMs()))
 	);
+	// biome-ignore lint/plugin/no-unreasoned-effect: an interval that counts the take down.
 	useEffect(() => {
 		if (phase !== "listening") {
 			return;
@@ -208,12 +210,14 @@ export function usePlusDictation(onTranscript: (text: string) => void) {
 		};
 	}, [phase]);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: ends a take when the screen loses focus (navigation).
 	useEffect(() => {
 		if (!isFocused && phase === "listening") {
 			endTake();
 		}
 	}, [isFocused, phase]);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: ends a take when the app goes to the background (AppState).
 	useEffect(() => {
 		const sub = AppState.addEventListener("change", (next) => {
 			// Not 'inactive': Control Center or a call banner shouldn't end a take.

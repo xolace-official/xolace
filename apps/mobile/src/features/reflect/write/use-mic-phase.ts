@@ -1,5 +1,5 @@
 import { useIsFocused } from "expo-router/react-navigation";
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import { AppState } from "react-native";
 import { tap } from "@/lib/haptics";
 import { useReflect } from "../reflect-data";
@@ -33,12 +33,14 @@ export function useMicPhase(onTap: () => void) {
 		setPhase("idle");
 	});
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: lets a locked take (the speech recognizer) go when the screen loses focus (navigation).
 	useEffect(() => {
 		if (locked && !focused) {
 			letGo();
 		}
 	}, [locked, focused]);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: a timer that lets go of a lock whose take never started.
 	useEffect(() => {
 		if (!locked || listening) {
 			return;
@@ -47,6 +49,7 @@ export function useMicPhase(onTap: () => void) {
 		return () => clearTimeout(t);
 	}, [locked, listening]);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: lets a locked take (the speech recognizer) go when the app goes to the background (AppState).
 	useEffect(() => {
 		if (!locked) {
 			return;
@@ -60,11 +63,13 @@ export function useMicPhase(onTap: () => void) {
 		return () => sub.remove();
 	}, [locked]);
 
-	const onUnmount = useRef<() => void>(() => undefined);
-	useEffect(() => {
-		onUnmount.current = locked ? actions.stopSpeaking : () => undefined;
+	const stopIfLocked = useEffectEvent(() => {
+		if (locked) {
+			actions.stopSpeaking();
+		}
 	});
-	useEffect(() => () => onUnmount.current(), []);
+	// biome-ignore lint/plugin/no-unreasoned-effect: stops a locked take (the speech recognizer) on unmount.
+	useEffect(() => () => stopIfLocked(), []);
 
 	const release = (kind: MicRelease) => {
 		setPhase(kind === "lock" ? "locked" : "idle");

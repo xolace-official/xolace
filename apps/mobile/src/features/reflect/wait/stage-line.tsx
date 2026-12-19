@@ -49,6 +49,7 @@ export function StageLine({
 	const sweeping = running && !reduced;
 	const run = useLoopRun(sweeping);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: announces the line to the screen reader and brings it in (a Reanimated shared value).
 	useEffect(() => {
 		announce(text);
 		enter.set(0);

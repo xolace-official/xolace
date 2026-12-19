@@ -46,6 +46,7 @@ export function MirrorActions({ startMs }: { startMs: number }) {
 		landN,
 		outOfTalkTime,
 	} = state;
+	// biome-ignore lint/plugin/no-unreasoned-effect: plays the compassionate-hold haptic when the rewrites run out.
 	useEffect(() => {
 		if (atCap) {
 			playCompassionateHold();
@@ -53,6 +54,7 @@ export function MirrorActions({ startMs }: { startMs: number }) {
 	}, [atCap]);
 	const hidden = nq || sayMore;
 	const away = useSharedValue(hidden ? 1 : 0);
+	// biome-ignore lint/plugin/no-unreasoned-effect: hides or shows the actions (a Reanimated shared value).
 	useEffect(() => {
 		away.set(
 			withTiming(hidden ? 1 : 0, { duration: HIDE.ms, ...PLAY_AS_CHOSEN })

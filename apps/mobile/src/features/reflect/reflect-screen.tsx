@@ -71,6 +71,7 @@ export function ReflectScreen() {
 
 	const dimmed =
 		stage === "wait" || stage === "land" || (heavy && stage === "mirror");
+	// biome-ignore lint/plugin/no-unreasoned-effect: dims the screen (a Reanimated shared value) while waiting, landing or on a heavy mirror.
 	useEffect(() => {
 		dim.set(
 			withTiming(dimmed ? 1 : 0, { duration: DIM_MS, ...PLAY_AS_CHOSEN })
@@ -78,6 +79,7 @@ export function ReflectScreen() {
 	}, [dimmed, dim]);
 
 	const [stageUp, setStageUp] = useState(() => VIEW_OF[stage] === "write");
+	// biome-ignore lint/plugin/no-unreasoned-effect: raises the stage on the next frame (requestAnimationFrame) once the session is ready.
 	useEffect(() => {
 		if (stageUp || !ready) {
 			return;
@@ -90,11 +92,13 @@ export function ReflectScreen() {
 	const gating = firstReflect && stageUp && ready && view === "wait" && live;
 	const gateLow = useQualityGate(gating);
 	const low = lowBefore || gateLow;
+	// biome-ignore lint/plugin/no-unreasoned-effect: remembers that the quality gate ran (module state, for the app's life).
 	useEffect(() => {
 		if (gating) {
 			gateRan = true;
 		}
 	}, [gating]);
+	// biome-ignore lint/plugin/no-unreasoned-effect: remembers that the device is low-end (module state, for the app's life).
 	useEffect(() => {
 		if (gateLow) {
 			lowDevice = true;

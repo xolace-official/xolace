@@ -52,6 +52,7 @@ export function MirrorWord(p: Props) {
 	const { wordIn } = tl;
 	const tap = useSharedValue(0);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: flashes the word (a Reanimated shared value) each time it's tapped.
 	useEffect(() => {
 		if (!(flashN && lights)) {
 			return;

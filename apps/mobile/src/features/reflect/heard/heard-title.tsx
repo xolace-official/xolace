@@ -28,6 +28,7 @@ export function HeardTitle({
 	const halo = useTokenColor("reflect-heard-halo");
 	const word = useSharedValue(reduced ? 1 : 0);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: brings in the title's word (a Reanimated shared value).
 	useEffect(() => {
 		if (reduced) {
 			word.set(1);

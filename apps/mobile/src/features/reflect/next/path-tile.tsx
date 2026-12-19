@@ -66,6 +66,7 @@ export function PathTile({
 	const mark = MARKS[index] ?? MARKS[0];
 	const age = useSharedValue(0);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: runs the chosen tile's age (a Reanimated shared value).
 	useEffect(() => {
 		if (!chosen) {
 			age.set(0);

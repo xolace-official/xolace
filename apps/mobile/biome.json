@@ -299,7 +299,7 @@
       "plugins": ["../../tools/biome/no-shared-value-dot-value.grit"]
     },
     {
-      "includes": ["src/**", "!**/*.test.*", "!src/features/reflect/**"],
+      "includes": ["src/**", "!**/*.test.*"],
       "plugins": ["../../tools/biome/no-unreasoned-effect.grit"]
     },
     {

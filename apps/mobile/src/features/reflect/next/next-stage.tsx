@@ -42,9 +42,11 @@ export function NextStage() {
 	const { nextPick, mirror, mv, heavy } = state;
 	const pick = COPY.next.paths.findIndex((p) => p.id === nextPick);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: poses the Xolace face (its engine) for the picked path.
 	useEffect(() => {
 		face.to(pick >= 0 ? FACE.tile(pick) : FACE.tiles);
 	}, [pick, face]);
+	// biome-ignore lint/plugin/no-unreasoned-effect: clears the stage's timers on unmount.
 	useEffect(
 		() => () => {
 			for (const t of timers.current) {
@@ -59,6 +61,7 @@ export function NextStage() {
 			actions.patch({ nextPick: null });
 		}
 	});
+	// biome-ignore lint/plugin/no-unreasoned-effect: drops a pick that opened another screen (solo, peers) once the stage is back in focus (navigation).
 	useEffect(() => {
 		if (focused) {
 			dropLeftPick();

@@ -60,6 +60,7 @@ export function MicButton({ phase, onPhase, onRelease, reach }: Props) {
 	const glowX = useSharedValue(0);
 	const stopShown = useSharedValue(0);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: moves the button between its phases (Reanimated shared values).
 	useEffect(() => {
 		if (phase === "idle" || phase === "locked") {
 			at.set(phase);
@@ -67,6 +68,7 @@ export function MicButton({ phase, onPhase, onRelease, reach }: Props) {
 		stopShown.set(withTiming(phase === "locked" ? 1 : 0, HELD));
 	}, [phase, at, stopShown]);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: powers and holds the button (Reanimated shared values) while listening.
 	useEffect(() => {
 		power.set(withTiming(listening ? 1 : 0, POWER));
 		held.set(withTiming(listening && !locked && !reduced ? 1 : 0, HELD));

@@ -29,6 +29,7 @@ export function HeardStreak({
 	const clock = useClock(live);
 	const ignite = useSharedValue(1);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: lights the streak chip (a Reanimated shared value).
 	useEffect(() => {
 		if (reduced) {
 			ignite.set(1);

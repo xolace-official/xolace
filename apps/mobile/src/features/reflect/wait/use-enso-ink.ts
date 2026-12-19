@@ -74,17 +74,20 @@ export function useEnsoInk({
 		}
 	}, false);
 	const { setActive } = frame;
+	// biome-ignore lint/plugin/no-unreasoned-effect: runs the enso's ink (a Reanimated frame callback) while it paints.
 	useEffect(() => {
 		setActive(painting && running && !reduced);
 		return () => setActive(false);
 	}, [painting, running, reduced, setActive]);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: sets the enso's head (a Reanimated shared value) without motion when motion is reduced.
 	useEffect(() => {
 		if (painting && reduced) {
 			head.set(ENSO.cap * length);
 		}
 	}, [painting, reduced, head, length]);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: blots and dries the ink (Reanimated shared values).
 	useEffect(() => {
 		if (closed) {
 			return;
@@ -113,6 +116,7 @@ export function useEnsoInk({
 		);
 	}, [closed, reduced, blot, dry]);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: draws the enso's head (a Reanimated shared value) partway when offline.
 	useEffect(() => {
 		if (mode !== "offline" || landed) {
 			return;
@@ -129,6 +133,7 @@ export function useEnsoInk({
 		);
 	}, [mode, landed, reduced, head, length]);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: closes the enso (Reanimated shared values) and centres the Xolace face's gaze (its engine) once the mirror lands.
 	useEffect(() => {
 		if (!landed || closed) {
 			return;
@@ -156,6 +161,7 @@ export function useEnsoInk({
 
 	const bleedDelay = bleedOnce?.delayMs ?? -1;
 	const bleedMs = bleedOnce?.ms ?? 0;
+	// biome-ignore lint/plugin/no-unreasoned-effect: bleeds the ink (a Reanimated shared value).
 	useEffect(() => {
 		if (bleedDelay < 0 || low) {
 			return;

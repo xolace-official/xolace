@@ -22,6 +22,7 @@ export function useLanding(stage: ReflectStage): ReflectStage {
 		}
 	}
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: timers that hold the wait for its minimum and then the landing.
 	useEffect(() => {
 		if (hold === "wait") {
 			const left = Math.max(0, MIN_WAIT_MS - (Date.now() - waitStarted));

@@ -33,6 +33,7 @@ export function TextureBand({ lift, boxTop, away, blur }: Props) {
 	const { height: screenH, fontScale } = useWindowDimensions();
 	const line = FIELD_TEXT.lineHeight * Math.min(fontScale, BODY_MAX_SCALE);
 	const band = useSharedValue(away ? 0 : 1);
+	// biome-ignore lint/plugin/no-unreasoned-effect: moves the band away or back (a Reanimated shared value).
 	useEffect(() => {
 		band.set(
 			withTiming(away ? 0 : 1, { duration: TEXTURE_OUT.ms, ...PLAY_AS_CHOSEN })

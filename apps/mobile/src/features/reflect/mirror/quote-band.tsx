@@ -37,6 +37,7 @@ interface BandProps {
 
 export function MarkBand({ band, e, at, flashN, flashColor }: BandProps) {
 	const flash = useSharedValue(0);
+	// biome-ignore lint/plugin/no-unreasoned-effect: flashes the quote band (a Reanimated shared value) each time it's tapped.
 	useEffect(() => {
 		if (!flashN) {
 			return;

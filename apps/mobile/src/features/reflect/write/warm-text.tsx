@@ -82,6 +82,7 @@ export function WarmText({
 		setSeen(warm.stamp);
 		setLayers((l) => (warm.stamp % 2 === 0 ? [warm, l[1]] : [l[0], warm]));
 	}
+	// biome-ignore lint/plugin/no-unreasoned-effect: warms the text (Reanimated shared values) each time it changes.
 	useEffect(() => {
 		if (!warm) {
 			return;
@@ -99,6 +100,7 @@ export function WarmText({
 		other.set(withTiming(0, fade(WARM.fadeMs)));
 	}, [warm, tintA, tintB]);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: drops the spoken words in (Reanimated shared values).
 	useEffect(() => {
 		if (drop.n === 0) {
 			return;

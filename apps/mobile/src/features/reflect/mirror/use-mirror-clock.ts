@@ -33,12 +33,14 @@ export function useMirrorClock(
 	const { setActive } = frame;
 
 	// biome-ignore lint/correctness/useExhaustiveDependencies: landN retriggers this each time a mirror lands, even when nothing else changed.
+	// biome-ignore lint/plugin/no-unreasoned-effect: rewinds the mirror's clock (Reanimated shared values) each time a mirror lands.
 	useEffect(() => {
 		e.set(reduced ? cap : 0);
 		done.set(reduced);
 	}, [landN, cap, reduced, e, done]);
 
 	// biome-ignore lint/correctness/useExhaustiveDependencies: landN retriggers this each time a mirror lands, even when nothing else changed.
+	// biome-ignore lint/plugin/no-unreasoned-effect: runs the mirror's clock (a Reanimated frame callback) while it's playing.
 	useEffect(() => {
 		setActive(running && !reduced);
 		return () => setActive(false);

@@ -38,6 +38,7 @@ export function useMirrorAudio(
 
 	const isReady = !!audioUrl;
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: claims the audio session and plays the mirror (the audio player) once it's loaded, and releases it on cleanup.
 	useEffect(() => {
 		if (!(awaitingFirstPlay.current && status.isLoaded)) {
 			return;
@@ -58,6 +59,7 @@ export function useMirrorAudio(
 	}, [status.isLoaded, player]);
 
 	// `background`, not `inactive`, so Control Center or a banner doesn't cut it off.
+	// biome-ignore lint/plugin/no-unreasoned-effect: pauses the mirror (the audio player) when the app goes to the background (AppState).
 	useEffect(() => {
 		const sub = AppState.addEventListener("change", (state) => {
 			if (state === "background") {

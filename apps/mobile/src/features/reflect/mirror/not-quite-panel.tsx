@@ -50,6 +50,7 @@ export function NotQuitePanel({ line }: { line: string }) {
 	const h = useSharedValue(UNMEASURED);
 	const shown = useSharedValue(open ? 1 : 0);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: opens or closes the panel (a Reanimated shared value), and blurs its field (the native input) on close.
 	useEffect(() => {
 		shown.set(
 			withTiming(open ? 1 : 0, {

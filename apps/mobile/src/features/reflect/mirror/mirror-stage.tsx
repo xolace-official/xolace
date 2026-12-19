@@ -72,6 +72,7 @@ export function MirrorStage() {
 			);
 		}
 	);
+	// biome-ignore lint/plugin/no-unreasoned-effect: drops the light's surge (a Reanimated shared value) on unmount.
 	useEffect(() => () => light.surge.set(0), [light.surge]);
 
 	const arrive = useEffectEvent(() => {
@@ -85,6 +86,7 @@ export function MirrorStage() {
 		}, tl.writeEnd * MS_PER_S);
 	});
 	// biome-ignore lint/correctness/useExhaustiveDependencies: landN retriggers this each time a mirror lands, even when nothing else changed.
+	// biome-ignore lint/plugin/no-unreasoned-effect: a timer that moves the screen reader's focus to the first line once a mirror lands.
 	useEffect(() => {
 		const id = arrive();
 		return () => clearTimeout(id);

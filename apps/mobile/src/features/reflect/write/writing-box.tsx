@@ -42,6 +42,7 @@ export function WritingBox({ running, reduced, onWriting, inputRef }: Props) {
 	const stamp = useRef(0);
 
 	const { sheetOpen } = state;
+	// biome-ignore lint/plugin/no-unreasoned-effect: focuses the field (the native input) after a moment, or blurs it while a sheet is open.
 	useEffect(() => {
 		if (sheetOpen) {
 			inputRef.current?.blur();

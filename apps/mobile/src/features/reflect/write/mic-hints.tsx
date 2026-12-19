@@ -48,6 +48,7 @@ export function CancelHint({ phase, reach }: Props) {
 	const up = phase === "holding" || armed;
 	const shown = useSharedValue(0);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: shows or hides the hints (a Reanimated shared value).
 	useEffect(() => {
 		shown.set(withTiming(up ? 1 : 0, { duration: SHOW_MS, ...PLAY_AS_CHOSEN }));
 	}, [up, shown]);

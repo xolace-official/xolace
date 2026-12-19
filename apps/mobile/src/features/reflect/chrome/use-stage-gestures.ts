@@ -25,6 +25,7 @@ export function useStageGestures() {
 	const mirror = state.stage === "mirror";
 	const heard = state.stage === "heard";
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: sets the native stack's swipe-back gestures (navigation options) for the stage.
 	useEffect(() => {
 		navigation.setOptions({
 			fullScreenSwipeEnabled: !mirror,
@@ -39,6 +40,7 @@ export function useStageGestures() {
 	);
 
 	const { finish } = actions;
+	// biome-ignore lint/plugin/no-unreasoned-effect: listens for Android's back button (BackHandler) on the heard stage.
 	useEffect(() => {
 		if (!heard) {
 			return;

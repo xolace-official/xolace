@@ -50,6 +50,7 @@ export function CareCard({ onHeight }: { onHeight?: (h: number) => void }) {
 	const after = (timeline(lines, true).writeEnd + CARE_IN.after) * S_MS;
 
 	// biome-ignore lint/correctness/useExhaustiveDependencies: landN retriggers this each time a mirror lands, even when nothing else changed.
+	// biome-ignore lint/plugin/no-unreasoned-effect: raises the light's tide and the card (Reanimated shared values) each time a mirror lands, and a timer plays the peal (haptics).
 	useEffect(() => {
 		const { tide } = light;
 		tide.set(

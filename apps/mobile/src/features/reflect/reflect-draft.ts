@@ -73,7 +73,9 @@ export function usePersistReflectDraft(
 	screen: ReflectionStateName
 ) {
 	const composing = COMPOSE_SCREENS.includes(screen);
+	// biome-ignore lint/plugin/no-unreasoned-effect: saves a draft still waiting for its write (device storage) on unmount.
 	useEffect(() => () => pendingSave?.(), []);
+	// biome-ignore lint/plugin/no-unreasoned-effect: saves the draft (device storage) after a pause, or when the app leaves the foreground (AppState).
 	useEffect(() => {
 		if (!(composing && userId)) {
 			return;
@@ -112,6 +114,7 @@ export function usePersistReflectDraft(
 
 export function ReflectDraftGuard() {
 	const { isLoaded, userId } = useAuth();
+	// biome-ignore lint/plugin/no-unreasoned-effect: clears another account's draft (device storage) once Clerk has loaded.
 	useEffect(() => {
 		if (!isLoaded) {
 			return;
