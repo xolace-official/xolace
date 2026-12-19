@@ -1,7 +1,8 @@
 /**
  * Idempotent setup for a fresh git worktree. Safe to re-run.
  *
- *   1. Writes `.xolace/setup-running`, then `setup-done` or `setup-failed`.
+ *   1. Writes `.xolace/setup-running`, then `setup-done` or `setup-failed`
+ *      (scripts/lib/setup-marker.ts); waits first while another run holds it.
  *   2. `bun install --frozen-lockfile`.
  *   3. Symlinks gitignored env files (`.env`, `.env.local` at the root and in
  *      every workspace package) from the main worktree when missing here.
@@ -45,6 +46,7 @@ import {
 	readBackendEnv,
 	setupConvex,
 } from "./lib/convex-worktree";
+import { holdWorktree, writeMarker } from "./lib/setup-marker";
 import {
 	findRepoRoot,
 	fnv1a,
@@ -54,9 +56,6 @@ import {
 	SAVED_BASE_FILE,
 	STATE_DIR,
 } from "./lib/workspace";
-
-const MARKERS = ["setup-running", "setup-done", "setup-failed"] as const;
-type Marker = (typeof MARKERS)[number];
 
 export const ENV_FILE_NAMES = [".env", ".env.local"] as const;
 
@@ -252,15 +251,6 @@ const log = (message: string) => {
 	process.stdout.write(`${message}\n`);
 };
 
-const writeMarker = (root: string, marker: Marker, body: string) => {
-	const dir = join(root, STATE_DIR);
-	mkdirSync(dir, { recursive: true });
-	for (const other of MARKERS) {
-		rmSync(join(dir, other), { force: true });
-	}
-	writeFileSync(join(dir, marker), `${new Date().toISOString()}\n${body}\n`);
-};
-
 const pathPresent = (path: string): boolean => {
 	try {
 		lstatSync(path);
@@ -366,7 +356,22 @@ const printNextSteps = (
 
 const main = () => {
 	const root = findRepoRoot(process.cwd());
-	writeMarker(root, "setup-running", `pid ${process.pid}`);
+	try {
+		holdWorktree(root, log);
+	} catch (error) {
+		const message = error instanceof Error ? error.message : String(error);
+		process.stderr.write(`setup:worktree failed: ${message}\n`);
+		process.exitCode = 1;
+		return;
+	}
+	// A cancelled run must not leave `setup-running`, or the next one waits on it.
+	// The handler runs once a synchronous step (the install) returns.
+	for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) {
+		process.on(signal, () => {
+			writeMarker(root, "setup-failed", `cancelled by ${signal}`);
+			process.exit(1);
+		});
+	}
 	try {
 		const mainRoot = parseMainWorktree(
 			git(["worktree", "list", "--porcelain"], root)
