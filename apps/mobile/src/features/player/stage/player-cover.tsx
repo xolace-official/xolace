@@ -31,6 +31,7 @@ export function PlayerCover({
 	const { state } = usePlayer();
 	const shadow = useTokenColor("player-shadow");
 	const on = useSharedValue(state.playing ? 1 : 0);
+	// biome-ignore lint/plugin/no-unreasoned-effect: grows the cover (a Reanimated shared value) while it plays.
 	useEffect(() => {
 		const to = state.playing ? 1 : 0;
 		on.set(reduced ? withTiming(to, REDUCED) : withSpring(to, MOTION.cover));

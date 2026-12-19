@@ -24,6 +24,7 @@ export function LyricLine({
 	children: ReactNode;
 }) {
 	const opacity = useSharedValue(focusOpacity(distance));
+	// biome-ignore lint/plugin/no-unreasoned-effect: fades the line (a Reanimated shared value) by its distance from the one sung.
 	useEffect(() => {
 		const to = focusOpacity(distance);
 		opacity.set(reduced ? to : withTiming(to, FADE));

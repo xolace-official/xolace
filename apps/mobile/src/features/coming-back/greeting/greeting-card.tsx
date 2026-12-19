@@ -37,6 +37,7 @@ export function GreetingCard() {
 	const fade = useSharedValue(onPrompt ? 1 : 0);
 
 	const target = Math.min(onPrompt ? PAGE_H : listH, maxH);
+	// biome-ignore lint/plugin/no-unreasoned-effect: moves the card's height (a Reanimated shared value) to the list's or the prompt's.
 	useEffect(() => {
 		if (!target) {
 			return;
@@ -52,6 +53,7 @@ export function GreetingCard() {
 					})
 		);
 	}, [target, reduced, h]);
+	// biome-ignore lint/plugin/no-unreasoned-effect: slides the card between the list and the prompt (Reanimated shared values).
 	useEffect(() => {
 		const to = onPrompt ? 1 : 0;
 		slide.set(

@@ -71,6 +71,7 @@ export function GreetingRow({
 	const press = useRowPress(reduced);
 
 	const seen = useRef(tick);
+	// biome-ignore lint/plugin/no-unreasoned-effect: plays the row's tick (Reanimated shared values), or sets it without motion.
 	useEffect(() => {
 		const fresh = tick !== seen.current;
 		seen.current = tick;

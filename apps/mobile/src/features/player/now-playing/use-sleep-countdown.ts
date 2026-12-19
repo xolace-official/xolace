@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useEffectEvent } from "react";
 import {
 	clearSlept,
 	endOfTrack,
@@ -28,17 +28,16 @@ export function useSleepCountdown(
 ) {
 	const { isPlaying, didJustFinish } = sound;
 	const timed = useSleepTimer((t) => typeof t.choice === "number");
-	const latestLive = useRef(live);
-	useEffect(() => {
-		latestLive.current = live;
-	});
+	const liveNow = useEffectEvent(() => live());
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: clears 'paused by the sleep timer' (its store) once it plays again.
 	useEffect(() => {
 		if (isPlaying) {
 			clearSlept();
 		}
 	}, [isPlaying]);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: counts the sleep timer (its store) down while it plays, and pauses the sound at zero.
 	useEffect(() => {
 		if (!(timed && isPlaying)) {
 			return;
@@ -53,7 +52,7 @@ export function useSleepCountdown(
 		const id = setInterval(() => {
 			const { next, pause } = count();
 			setSleepTimer(next);
-			const now = latestLive.current();
+			const now = liveNow();
 			if (pause && now.isPlaying) {
 				now.toggle();
 			}
@@ -67,6 +66,7 @@ export function useSleepCountdown(
 		};
 	}, [timed, isPlaying]);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: ends the sleep timer (its store) at the end of the track when it finishes.
 	useEffect(() => {
 		if (didJustFinish) {
 			setSleepTimer(endOfTrack(sleepTimer()));

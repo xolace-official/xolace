@@ -56,11 +56,13 @@ export function useTrackPlayback(
 	const armedLaps = useRef(p.laps);
 
 	// biome-ignore lint/correctness/useExhaustiveDependencies: re-arm on identity only, never on the finish itself.
+	// biome-ignore lint/plugin/no-unreasoned-effect: re-arms the finish watch on the track (the audio player) for a new track or twig.
 	useEffect(() => {
 		completed.current = p.didJustFinish;
 		armedLaps.current = p.laps;
 	}, [slug, options.stepId]);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: tends the twig on the server (Convex) when the track finishes.
 	useEffect(() => {
 		const finished = p.didJustFinish || p.laps > armedLaps.current;
 		if (!finished || completed.current || !options.stepId) {
@@ -75,6 +77,7 @@ export function useTrackPlayback(
 	}, [p.didJustFinish, p.laps, options.stepId, completeStep]);
 
 	const listen = useRef(startListen());
+	// biome-ignore lint/plugin/no-unreasoned-effect: logs a listen to the server (Convex) as the track plays.
 	useEffect(() => {
 		const next = tickListen(listen.current, {
 			currentTime: p.currentTime,
@@ -108,6 +111,7 @@ export function useTrackPlayback(
 	const progress = useRef(startProgress());
 	const family = p.track?.family;
 	const trackId = p.track?.trackId;
+	// biome-ignore lint/plugin/no-unreasoned-effect: saves the track's progress to the server (Convex) as it plays.
 	useEffect(() => {
 		if (!family) {
 			return;
@@ -135,6 +139,7 @@ export function useTrackPlayback(
 		options.preview,
 	]);
 	const preview = options.preview === true;
+	// biome-ignore lint/plugin/no-unreasoned-effect: saves the last progress to the server (Convex) on unmount.
 	useEffect(
 		() => () => {
 			const at = flushProgress(progress.current, family);

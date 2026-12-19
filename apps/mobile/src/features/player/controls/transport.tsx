@@ -70,6 +70,7 @@ function PlayDisc({ reduced }: { reduced: boolean }) {
 	const scale = useSharedValue(1);
 	const morph = useSharedValue(playing ? 1 : 0);
 	const fade = useSharedValue(playing ? 1 : 0);
+	// biome-ignore lint/plugin/no-unreasoned-effect: morphs the play glyph (Reanimated shared values).
 	useEffect(() => {
 		const on = playing ? 1 : 0;
 		fade.set(withTiming(on, GLYPH_FADE));

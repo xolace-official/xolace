@@ -28,6 +28,7 @@ export function VolumeRow() {
 	const w = useSharedValue(0);
 	const sent = useSharedValue(Math.round(state.volume * LIVE_STEP));
 	const dragging = useSharedValue(false);
+	// biome-ignore lint/plugin/no-unreasoned-effect: moves the slider (Reanimated shared values) to the player's volume, unless it's being dragged.
 	useEffect(() => {
 		if (!dragging.get()) {
 			v.set(state.volume);

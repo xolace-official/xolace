@@ -65,6 +65,7 @@ export function GreetingList() {
 	const ckRef = useRef<ComponentRef<typeof View>>(null);
 	const pmRef = useRef<ComponentRef<typeof View>>(null);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: a timer that moves the screen reader's focus to the row just ticked.
 	useEffect(() => {
 		if (!just || tickKey === 0) {
 			return;
@@ -73,6 +74,7 @@ export function GreetingList() {
 		return () => clearTimeout(id);
 	}, [tickKey, just]);
 	const wasOpen = useRef(ciOpen);
+	// biome-ignore lint/plugin/no-unreasoned-effect: a timer that moves the screen reader's focus back to the check-in row when the check-in closes.
 	useEffect(() => {
 		const closedNow = wasOpen.current && !ciOpen;
 		wasOpen.current = ciOpen;

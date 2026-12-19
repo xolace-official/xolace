@@ -24,11 +24,14 @@ export function useNowPlayingAudio(
 		stopAtEnd: timer.choice === "end",
 	});
 	const posthog = usePostHog();
+	// biome-ignore lint/plugin/no-unreasoned-effect: publishes the playback to the now-playing store each render.
 	useEffect(() => publishPlayback(p));
+	// biome-ignore lint/plugin/no-unreasoned-effect: clears the published playback (the now-playing store) on unmount.
 	useEffect(() => () => publishPlayback(null), []);
 
 	const startAt = useRef<{ at: number; play: boolean } | null>(null);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: runs once per loaded track; p and posthog are read as they are then.
+	// biome-ignore lint/plugin/no-unreasoned-effect: plays a track (the audio player) once it loads, when it was asked to, or keeps where to resume.
 	useEffect(() => {
 		if (!p.track) {
 			return;
@@ -44,6 +47,7 @@ export function useNowPlayingAudio(
 		togglePlayback(p, posthog);
 	}, [p.track, slug]);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: runs once the restored track loads.
+	// biome-ignore lint/plugin/no-unreasoned-effect: seeks a restored track (the audio player) to where it was, once loaded.
 	useEffect(() => {
 		const start = startAt.current;
 		if (start === null || !p.isLoaded) {

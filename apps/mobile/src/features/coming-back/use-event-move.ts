@@ -1,6 +1,6 @@
 import { api } from "@xolace/backend/convex/_generated/api";
 import { useMutation } from "convex/react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { toast } from "@/components/shared/toast";
 import { useOffline } from "@/lib/connection/use-connection";
 import { playAffirmativePress, playErrorNotice } from "@/lib/haptics";
@@ -43,11 +43,9 @@ export function useEventMove(
 			card.anchor.date === mine.anchor.date &&
 			card.anchor.question === mine.anchor.question
 	);
-	useEffect(() => {
-		if (caughtUp) {
-			setOver(null);
-		}
-	}, [caughtUp]);
+	if (caughtUp) {
+		setOver(null);
+	}
 	const shown =
 		card && mine?.anchor && !caughtUp ? { ...card, anchor: mine.anchor } : card;
 	const offer = mine && !mine.anchor ? null : moveOf(shown, new Date());

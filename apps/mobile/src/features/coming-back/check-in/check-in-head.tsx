@@ -53,6 +53,7 @@ export function CheckInHead() {
 	const p = useSharedValue(picked ? 1 : 0);
 	const move = useSharedValue(picked ? 1 : 0);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: plays the head's change (Reanimated shared values) once an answer is picked.
 	useEffect(() => {
 		if (!picked) {
 			return;

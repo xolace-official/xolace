@@ -14,6 +14,7 @@ const EASE = Easing.bezier(0.2, 0.85, 0.25, 1);
 
 export function usePanelRise(open: boolean, reduced: boolean, height: number) {
 	const panel = useSharedValue(0);
+	// biome-ignore lint/plugin/no-unreasoned-effect: rises the panel in (a Reanimated shared value) when it opens.
 	useEffect(() => {
 		if (!open) {
 			return;

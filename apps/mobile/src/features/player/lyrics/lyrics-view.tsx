@@ -80,9 +80,11 @@ export function LyricsView({ reduced }: { reduced: boolean }) {
 		}, RESUME_FOLLOW_MS);
 	};
 	// biome-ignore lint/correctness/useExhaustiveDependencies: unmount-only cleanup; stopTimer reads only the resume ref.
+	// biome-ignore lint/plugin/no-unreasoned-effect: clears the resume timer on unmount.
 	useEffect(() => stopTimer, []);
 
 	const focusKey = rows[Math.max(active, 0)]?.key;
+	// biome-ignore lint/plugin/no-unreasoned-effect: scrolls the lyrics (the scroll view) to the line sung.
 	useEffect(() => {
 		const spot = focusKey ? spots.current.get(focusKey) : undefined;
 		if (browsing || !spot || laidOut === 0 || viewH === 0) {

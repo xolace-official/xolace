@@ -33,6 +33,7 @@ export function useToolSheetData(): ToolSheet {
 	// Not now, or a swipe down, while I'll do it saves: the write still lands,
 	// but nothing it brings back moves or speaks over the screen now showing.
 	const open = useRef<boolean>(true);
+	// biome-ignore lint/plugin/no-unreasoned-effect: tells the save's async answer whether the sheet is still open.
 	useEffect(() => {
 		open.current = true;
 		return () => {

@@ -37,6 +37,7 @@ export function FixtureGreeting({
 	tick,
 }: Props) {
 	const [ticked, setTicked] = useState(false);
+	// biome-ignore lint/plugin/no-unreasoned-effect: a dev-state timer that ticks the row.
 	useEffect(() => {
 		if (!tick) {
 			return;

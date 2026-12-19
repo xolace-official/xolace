@@ -37,6 +37,7 @@ export function GreetingFace({ running }: { running: boolean }) {
 	const opacity = useSharedValue(enter && reduced ? 0 : 1);
 	const sunk = useSharedValue(page === "prompt" ? sink.by : 0);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: rises the face in (Reanimated shared values).
 	useEffect(() => {
 		if (!enter) {
 			return;
@@ -66,6 +67,7 @@ export function GreetingFace({ running }: { running: boolean }) {
 	}, [enter, reduced, acute, y, opacity]);
 
 	const { to, nod } = face;
+	// biome-ignore lint/plugin/no-unreasoned-effect: a timer that rests the Xolace face (its engine) after it arrives.
 	useEffect(() => {
 		if (!arriving) {
 			return;
@@ -84,6 +86,7 @@ export function GreetingFace({ running }: { running: boolean }) {
 		tickKey,
 	});
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: sinks the face for the prompt page (a Reanimated shared value).
 	useEffect(() => {
 		const by = page === "prompt" ? sink.by : 0;
 		sunk.set(
