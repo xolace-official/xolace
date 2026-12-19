@@ -307,6 +307,28 @@ Anywhere someone other than the user may see what Xolace shows: widgets, the loc
 screen, notification previews. Telegram counts too, at a stricter bar, since its
 history outlives the lock screen. Not a **surface** (something that ships).
 
+### Kindling and support kits
+
+**kindling**:
+The 2 or 3 next steps Xolace puts together for a Plus user after a session that
+qualifies, shown on Today: an exercise, a read, a track, a Xolacer to talk to. A new
+one replaces the last. Not the free next step offered after the mirror.
+_Avoid_: path (the code's name for it), next steps (alone)
+
+**twig**:
+One step in a kindling.
+_Avoid_: path step (the code's name for it)
+
+**support kit**:
+A named bundle of what helps with one situation (exams, a breakup, can't sleep), made
+by a person. A user who installs one gets their own copy. "Kit" alone is fine in copy.
+_Avoid_: toolkit, pack, playbook
+
+**stress experiment**:
+One support kit item Xolace offers a user on its own to try, with a check-in afterwards
+asking whether it worked for them. A way of offering a kit item, not a separate thing.
+_Avoid_: challenge, tip, hack
+
 ### Pieces and gifts
 
 **piece**:
