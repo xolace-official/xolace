@@ -4,298 +4,139 @@ import { ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppText } from "@/components/shared/app-text";
 import { CtaButton } from "@/components/shared/cta-button";
-import { Icon } from "@/components/shared/icon";
 import { PressScale } from "@/components/shared/press-scale";
 import { cn } from "@/lib/cn";
-import { useTokenColor } from "@/lib/use-token-color";
-import {
-	COPY,
-	COVERS,
-	type MakePath,
-	MY_TOOL_CHOICES,
-	NEEDS,
-	type ProtoDraft,
-	type ProtoItem,
-	seedDraft,
-	XOLACE_CONTENT,
-} from "./fixtures";
-import {
-	applyFlag,
-	Chip,
-	Field,
-	finishKit,
-	ItemLine,
-	KitCover,
-	pickItemToAdd,
-} from "./parts";
+import { type MakePath, type ProtoDraft, seedDraft } from "./fixtures";
+import { finishKit, KindIcon } from "./parts";
+import { StepPick } from "./step-pick";
+import { StepTidy } from "./step-tidy";
+import { StepForWhen, StepName } from "./steps-basic";
+import { type Picks, usePicks } from "./use-picks";
 
 const STEPS = ["For when", "Pick", "Tidy", "Name"] as const;
+/** What Xolace picks once a from-scratch maker says what the kit is for. */
+const SCRATCH_PICKS = ["t-walk", "t-call", "t-reset", "x-vent", "x-read"];
 
-function Check({ on }: { on: boolean }) {
-	const ink = useTokenColor("accent-foreground");
+export function Progress({ step }: { step: number }) {
 	return (
 		<View
-			className={cn(
-				"h-6 w-6 items-center justify-center rounded-full border",
-				on ? "border-accent bg-accent" : "border-border"
-			)}
+			accessibilityLabel={`Step ${step + 1} of ${STEPS.length}`}
+			accessibilityRole="progressbar"
+			className="flex-row gap-1.5 px-4 pt-1 pb-3"
 		>
-			{on ? (
-				<Icon
-					color={ink}
-					name={{ android: "check", ios: "checkmark" }}
-					size={12}
-					weight="bold"
-				/>
-			) : null}
+			{STEPS.map((s, i) => (
+				<View className="flex-1 gap-1" key={s}>
+					<View
+						className={cn(
+							"h-1 rounded-full",
+							i <= step ? "bg-accent" : "bg-surface-secondary"
+						)}
+					/>
+					<AppText
+						color={i === step ? "foreground" : "subtle"}
+						variant="caption"
+					>
+						{s}
+					</AppText>
+				</View>
+			))}
+		</View>
+	);
+}
+
+/** Bluesky's starter-pack footer: what's in the kit so far, and what's still needed. */
+export function InKit({ picks }: { picks: Picks }) {
+	const n = picks.items.length;
+	return (
+		<View className="flex-row items-center gap-2 pb-2">
+			<View className="flex-row">
+				{picks.items.slice(0, 6).map((i) => (
+					<View
+						className="-mr-2 rounded-full border-2 border-background"
+						key={i.key}
+					>
+						<KindIcon item={i} />
+					</View>
+				))}
+			</View>
+			<AppText
+				className="flex-1 pl-3"
+				color={n < 3 ? "emberInk" : "muted"}
+				numberOfLines={1}
+				variant="footnote"
+			>
+				{n < 3 ? `Add ${3 - n} more to continue` : `${n} in your kit`}
+			</AppText>
 		</View>
 	);
 }
 
 export function MakeB({ from }: { from: MakePath }) {
 	const insets = useSafeAreaInsets();
-	const seed = seedDraft(from);
-	const [kit, setKit] = useState<ProtoDraft>(seed);
+	const [kit, setKit] = useState<Omit<ProtoDraft, "items">>(seedDraft(from));
+	const picks = usePicks(from);
 	const [step, setStep] = useState(0);
-	const [tidyAt, setTidyAt] = useState(0);
-	const pool: ProtoItem[] = [
-		...(from === "remix" ? seed.items : MY_TOOL_CHOICES),
-		...XOLACE_CONTENT.filter(
-			(x) => !seed.items.some((s) => s.kind === x.kind && s.name === x.name)
-		),
-	];
-	const picked = (i: ProtoItem) => kit.items.some((k) => k.key === i.key);
-	const toggle = (i: ProtoItem) =>
-		setKit({
-			...kit,
-			items: picked(i)
-				? kit.items.filter((k) => k.key !== i.key)
-				: [...kit.items, { ...i }].slice(0, 8),
-		});
-	const toTidy = kit.items.filter((i) => i.flag);
-	const current = toTidy[Math.min(tidyAt, toTidy.length - 1)];
-	const resolve = (next: ProtoItem) => {
-		setKit({
-			...kit,
-			items: kit.items.map((k) => (k.key === next.key ? next : k)),
-		});
-		setTidyAt(0);
-	};
+	const flagsLeft = picks.items.some((i) => i.flag);
 	const canNext = [
 		kit.forWhen.length > 0 && kit.needs.length > 0,
-		kit.items.length >= 3,
+		picks.items.length >= 3,
 		true,
 		kit.name.length > 0,
 	][step];
+	const next = () => {
+		if (step === 3) {
+			finishKit({ ...kit, items: picks.items });
+			return;
+		}
+		if (step === 0 && from === "scratch" && picks.items.length === 0) {
+			picks.pickKeys(SCRATCH_PICKS);
+			setKit({ ...kit, name: kit.name || `${kit.needs[0]} kit` });
+		}
+		setStep(step + 1);
+	};
 
 	return (
 		<View className="flex-1">
-			<View className="flex-row gap-1.5 px-4 pt-1 pb-3">
-				{STEPS.map((s, i) => (
-					<View className="flex-1 gap-1" key={s}>
-						<View
-							className={cn(
-								"h-1 rounded-full",
-								i <= step ? "bg-accent" : "bg-surface-secondary"
-							)}
-						/>
-						<AppText
-							color={i === step ? "foreground" : "subtle"}
-							variant="caption"
-						>
-							{s}
-						</AppText>
-					</View>
-				))}
-			</View>
+			<Progress step={step} />
 			<ScrollView
 				contentContainerClassName="gap-4 px-5"
-				contentContainerStyle={{ paddingBottom: insets.bottom + 160 }}
+				contentContainerStyle={{ paddingBottom: insets.bottom + 200 }}
+				key={`step-${step}`}
 				keyboardShouldPersistTaps="handled"
 			>
-				{step === 0 ? (
-					<>
-						<AppText variant="title">When is this kit for?</AppText>
-						<View className="rounded-card bg-surface p-3">
-							<Field
-								onChange={(forWhen) => setKit({ ...kit, forWhen })}
-								placeholder="The night before an exam, when…"
-								value={kit.forWhen}
-							/>
-						</View>
-						<AppText color="muted" variant="callout">
-							Pick up to three
-						</AppText>
-						<View className="flex-row flex-wrap gap-2">
-							{NEEDS.map((n) => (
-								<Chip
-									key={n}
-									label={n}
-									on={kit.needs.includes(n)}
-									onPress={() =>
-										setKit({
-											...kit,
-											needs: kit.needs.includes(n)
-												? kit.needs.filter((x) => x !== n)
-												: [...kit.needs, n].slice(-3),
-										})
-									}
-								/>
-							))}
-						</View>
-					</>
-				) : null}
+				{step === 0 ? <StepForWhen kit={kit} onChange={setKit} /> : null}
 				{step === 1 ? (
-					<>
-						<AppText variant="title">What goes in it?</AppText>
-						<AppText
-							color="muted"
-							variant="callout"
-						>{`${kit.items.length} picked · 3 to 8`}</AppText>
-						<AppText variant="overline">
-							{from === "remix" ? "FROM THE KIT" : "THINGS THAT HELP YOU"}
-						</AppText>
-						{pool
-							.slice(
-								0,
-								from === "remix" ? seed.items.length : MY_TOOL_CHOICES.length
-							)
-							.map((i) => (
-								<PressScale key={i.key} onPress={() => toggle(i)}>
-									<ItemLine item={i} right={<Check on={picked(i)} />} />
-								</PressScale>
-							))}
-						<AppText variant="overline">FROM XOLACE</AppText>
-						{pool
-							.slice(
-								from === "remix" ? seed.items.length : MY_TOOL_CHOICES.length
-							)
-							.map((i) => (
-								<PressScale key={i.key} onPress={() => toggle(i)}>
-									<ItemLine item={i} right={<Check on={picked(i)} />} />
-								</PressScale>
-							))}
-						<PressScale
-							onPress={() =>
-								pickItemToAdd((it) =>
-									setKit({ ...kit, items: [...kit.items, it] })
-								)
-							}
-						>
-							<AppText color="accent" variant="callout" weight="semibold">
-								Write your own, or make a piece…
-							</AppText>
-						</PressScale>
-					</>
+					<StepPick from={from} picks={picks} prepicked={from === "scratch"} />
 				) : null}
-				{step === 2 ? (
-					<>
-						<AppText variant="title">Tidy the words</AppText>
-						{current ? (
-							<View className="gap-3 rounded-card bg-surface p-4">
-								<AppText
-									color="muted"
-									variant="footnote"
-								>{`${toTidy.length} to look at`}</AppText>
-								<AppText variant="headline">{current.name}</AppText>
-								<AppText color="muted" variant="callout">
-									{current.flag?.reason}
-								</AppText>
-								<View className="gap-1 rounded-row bg-surface-secondary p-3">
-									<AppText color="subtle" variant="caption">
-										YOURS
-									</AppText>
-									<AppText variant="callout">
-										{current.flag?.field === "name"
-											? current.name
-											: current.whenToUse}
-									</AppText>
-								</View>
-								<View className="gap-1 rounded-row bg-accent-wash p-3">
-									<AppText color="accentInk" variant="caption">
-										XOLACE SUGGESTS
-									</AppText>
-									<AppText variant="callout">
-										{current.flag?.suggestion}
-									</AppText>
-								</View>
-								<View className="flex-row gap-2">
-									<Chip
-										label="Use Xolace's"
-										on
-										onPress={() => resolve(applyFlag(current))}
-									/>
-									<Chip
-										label="Keep mine"
-										onPress={() => resolve({ ...current, flag: undefined })}
-									/>
-								</View>
-							</View>
-						) : (
-							<AppText color="muted" variant="callout">
-								All tidy. Every item makes sense to someone who isn't you.
-							</AppText>
-						)}
-					</>
-				) : null}
-				{step === 3 ? (
-					<>
-						<AppText variant="title">Name it</AppText>
-						<View className="rounded-card bg-surface p-3">
-							<Field
-								big
-								onChange={(name) => setKit({ ...kit, name })}
-								placeholder="Name your kit"
-								value={kit.name}
-							/>
-						</View>
-						<View className="flex-row flex-wrap gap-2">
-							{COPY.nameIdeas.map((n) => (
-								<Chip
-									key={n}
-									label={n}
-									on={kit.name === n}
-									onPress={() => setKit({ ...kit, name: n })}
-								/>
-							))}
-						</View>
-						<View className="flex-row flex-wrap gap-3">
-							{COVERS.map((c, i) => (
-								<PressScale
-									className={cn(
-										"rounded-tile p-0.5",
-										kit.cover === i && "border-2 border-accent"
-									)}
-									key={c.join()}
-									onPress={() => setKit({ ...kit, cover: i })}
-								>
-									<KitCover cover={i} size={56} />
-								</PressScale>
-							))}
-						</View>
-						<AppText color="subtle" variant="caption">
-							{COPY.disclaimer}
-						</AppText>
-					</>
-				) : null}
+				{step === 2 ? <StepTidy picks={picks} /> : null}
+				{step === 3 ? <StepName kit={kit} onChange={setKit} /> : null}
 			</ScrollView>
 			<View
-				className="absolute inset-x-0 bottom-0 flex-row items-center gap-3 bg-background px-4 pt-3"
+				className="absolute inset-x-0 bottom-0 rounded-t-hero border-border border-t bg-background px-4 pt-3"
 				style={{ paddingBottom: insets.bottom + 72 }}
 			>
-				{step > 0 ? (
-					<PressScale className="px-3" onPress={() => setStep(step - 1)}>
-						<AppText color="muted" variant="callout">
-							Back
-						</AppText>
-					</PressScale>
-				) : null}
-				<View className="flex-1">
-					<CtaButton
-						disabled={!canNext}
-						label={step === 3 ? "Save kit" : "Next"}
-						onPress={() => (step === 3 ? finishKit(kit) : setStep(step + 1))}
-					/>
+				{step > 0 ? <InKit picks={picks} /> : null}
+				<View className="flex-row items-center gap-3">
+					{step > 0 ? (
+						<PressScale className="px-3" onPress={() => setStep(step - 1)}>
+							<AppText color="muted" variant="callout">
+								Back
+							</AppText>
+						</PressScale>
+					) : null}
+					<View className="flex-1">
+						<CtaButton
+							disabled={!canNext}
+							label={
+								step === 3
+									? "Save kit"
+									: step === 2 && flagsLeft
+										? "Skip for now"
+										: "Next"
+							}
+							onPress={next}
+						/>
+					</View>
 				</View>
 			</View>
 		</View>

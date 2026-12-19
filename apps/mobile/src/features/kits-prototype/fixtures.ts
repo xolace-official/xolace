@@ -31,6 +31,8 @@ export interface ProtoItem {
 	drafted: boolean;
 	flag?: ItemFlag;
 	howToTell: string;
+	/** The maker chose their own words over Xolace's suggestion. */
+	keptMine?: boolean;
 	key: string;
 	kind: ItemKind;
 	name: string;

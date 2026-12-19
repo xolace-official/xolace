@@ -26,7 +26,9 @@ export function FlagNote({
 						Use that
 					</AppText>
 				</PressScale>
-				<PressScale onPress={() => onChange({ ...item, flag: undefined })}>
+				<PressScale
+					onPress={() => onChange({ ...item, flag: undefined, keptMine: true })}
+				>
 					<AppText color="emberInk" variant="footnote">
 						Keep mine
 					</AppText>

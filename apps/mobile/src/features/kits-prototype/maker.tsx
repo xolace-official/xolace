@@ -7,6 +7,7 @@ import type { MakePath } from "./fixtures";
 import { MakeA } from "./make-a";
 import { MakeB } from "./make-b";
 import { MakeC } from "./make-c";
+import { MakeD } from "./make-d";
 import { PrototypeSwitcher } from "./switcher";
 import { useProto } from "./variant-store";
 
@@ -36,6 +37,7 @@ export function Maker() {
 			{variant === "A" ? <MakeA from={from} key={`A-${from}`} /> : null}
 			{variant === "B" ? <MakeB from={from} key={`B-${from}`} /> : null}
 			{variant === "C" ? <MakeC from={from} key={`C-${from}`} /> : null}
+			{variant === "D" ? <MakeD from={from} key={`D-${from}`} /> : null}
 			<PrototypeSwitcher bottom={8} />
 		</View>
 	);
