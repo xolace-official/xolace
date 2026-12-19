@@ -41,9 +41,17 @@ export function useMirrorAudio(sessionId: Id<"sessions"> | null) {
 			.catch((e) => console.error("[useMirrorAudio] first play failed:", e));
 		return () => {
 			cancelled = true;
-			releaseAudioFocus(focus);
 		};
 	}, [status.isLoaded, player]);
+
+	// Only on unmount: a reload re-runs the effect above without claiming focus again.
+	// biome-ignore lint/plugin/no-unreasoned-effect: hands the audio session back when the mirror closes.
+	useEffect(
+		() => () => {
+			releaseAudioFocus(focus);
+		},
+		[]
+	);
 
 	// Stop once they lock the phone or leave the app: the shared session keeps background play on
 	// for Explore, and the mirror has no lock-screen control. `background`, not `inactive`, so
