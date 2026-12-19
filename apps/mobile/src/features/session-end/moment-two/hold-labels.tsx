@@ -61,7 +61,7 @@ function Label({
 	first: boolean;
 }) {
 	const shown = useSharedValue(at === 0 ? 1 : 0);
-	const dy = useSharedValue(riseFor(at));
+	const dy = useSharedValue(reduced ? 0 : riseFor(at));
 	// biome-ignore lint/plugin/no-unreasoned-effect: fades and lifts the hold labels (Reanimated shared values).
 	useEffect(() => {
 		shown.set(
