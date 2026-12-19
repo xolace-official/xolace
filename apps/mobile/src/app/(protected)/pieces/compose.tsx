@@ -31,7 +31,8 @@ export default function ComposePieceRoute() {
 	return (
 		<TwigWords twig={twig as Id<"path_steps"> | undefined}>
 			<HelpMenu {...help} />
-			<PiecesData place="thread">
+			{/* A new twig is a new visit: remount, so the left one is counted with its own words. */}
+			<PiecesData key={twig ?? "make"} place="thread">
 				<ComposerScreen focus={piece} />
 			</PiecesData>
 		</TwigWords>
