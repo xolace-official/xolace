@@ -63,6 +63,7 @@ export function Row({
 	const line = openLine(part, now);
 	const opens = part.value !== null;
 	const chev = useSharedValue(open ? 1 : 0);
+	// biome-ignore lint/plugin/no-unreasoned-effect: turns the chevron (a Reanimated shared value).
 	useEffect(() => {
 		const to = open ? 1 : 0;
 		chev.set(

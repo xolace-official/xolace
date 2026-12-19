@@ -12,11 +12,13 @@ export function useAmbientSound(url: string | undefined, plays: boolean) {
 	const player = useAudioPlayer(url ? { uri: url } : null);
 	const focus = useRef(null);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: sets the native player's looping and volume.
 	useEffect(() => {
 		player.loop = true;
 		player.volume = VOLUME;
 	}, [player]);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: plays or pauses the ambient sound (the native player and audio session).
 	useEffect(() => {
 		if (!(plays && url)) {
 			player.pause();
@@ -37,6 +39,7 @@ export function useAmbientSound(url: string | undefined, plays: boolean) {
 		};
 	}, [plays, url, player]);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: releases the audio focus on unmount.
 	useEffect(
 		() => () => {
 			releaseAudioFocus(focus);

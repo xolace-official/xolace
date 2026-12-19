@@ -162,6 +162,7 @@ export function useQuotes(tappedQuoteId?: string): QuotesScreenValue {
 		waiting,
 	});
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: tells PostHog the quote was viewed, once.
 	useEffect(() => {
 		if (!raw || tracked.current.viewed) {
 			return;
@@ -172,6 +173,7 @@ export function useQuotes(tappedQuoteId?: string): QuotesScreenValue {
 			quote_type: raw.type,
 		});
 	}, [raw, today?.hasSessionToday, posthog]);
+	// biome-ignore lint/plugin/no-unreasoned-effect: marks each quote opened on the server (Convex), once.
 	useEffect(() => {
 		for (const id of [raw?._id, tappedQuoteId]) {
 			if (!id || opened.current.has(id)) {
@@ -183,6 +185,7 @@ export function useQuotes(tappedQuoteId?: string): QuotesScreenValue {
 			);
 		}
 	}, [raw?._id, tappedQuoteId, markOpened]);
+	// biome-ignore lint/plugin/no-unreasoned-effect: tells PostHog the premium gate was hit, once.
 	useEffect(() => {
 		if (!today?.sessionLocked || tracked.current.gate) {
 			return;
@@ -205,6 +208,7 @@ export function useQuotes(tappedQuoteId?: string): QuotesScreenValue {
 	const settledRow = backgroundSettled
 		? (catalogue?.find((r) => r.key === background.key) ?? null)
 		: undefined;
+	// biome-ignore lint/plugin/no-unreasoned-effect: remembers the settled background row in the device store (zustand, persisted).
 	useEffect(() => {
 		if (
 			settledRow !== undefined &&

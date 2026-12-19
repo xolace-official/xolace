@@ -33,6 +33,7 @@ export function RevealLayer({
 		onRevealed();
 	});
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: reveals the new background (a Reanimated shared value), then reports it revealed.
 	useEffect(() => {
 		reveal.set(
 			withTiming(

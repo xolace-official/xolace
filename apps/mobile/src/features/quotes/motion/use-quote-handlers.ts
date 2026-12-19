@@ -241,6 +241,7 @@ export function useQuoteHandlers(
 	store: QuoteUiStore
 ): QuoteHandlers {
 	const live = useRef(value);
+	// biome-ignore lint/plugin/no-unreasoned-effect: keeps the handlers, made once in state, reading this render's screen value before paint; they're event handlers, not effects, so no effect event.
 	useLayoutEffect(() => {
 		live.current = value;
 	});

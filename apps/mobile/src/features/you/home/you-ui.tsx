@@ -55,6 +55,7 @@ export function YouUiProvider({
 	});
 	const tabs = useRef<CollapsingTabsRef | null>(null);
 	const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+	// biome-ignore lint/plugin/no-unreasoned-effect: clears the pending timer on unmount.
 	useEffect(() => () => clearTimeout(timer.current), []);
 
 	const value: YouUi = {

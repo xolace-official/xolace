@@ -50,6 +50,7 @@ export function BackgroundSheet(p: Props) {
 	const [inView, setInView] = useState(() =>
 		tileWindow(0, count, rowFor(viewport))
 	);
+	// biome-ignore lint/plugin/no-unreasoned-effect: re-windows the tiles to the scroll view's offset when the grid or viewport changes.
 	useEffect(() => {
 		setInView(tileWindow(offset.current, count, rowFor(viewport)));
 	}, [count, viewport]);

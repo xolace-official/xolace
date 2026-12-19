@@ -83,6 +83,7 @@ export function useTrail(
 		waiting: shown.includes("wait"),
 	});
 	const latest = useRef({ now, shown, view });
+	// biome-ignore lint/plugin/no-unreasoned-effect: keeps the schedule's timers, the focus listener and handlers made once reading this render's trail; none of them is an effect, so no effect event.
 	useEffect(() => {
 		latest.current = { now, shown, view };
 	});
@@ -112,6 +113,7 @@ export function useTrail(
 		})
 	);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: view.id is the trigger (a new kindling); schedule is useState-stable and stopUndoTimer only touches a ref.
+	// biome-ignore lint/plugin/no-unreasoned-effect: resets the play schedule (its timers) for a new kindling.
 	useEffect(() => {
 		stopUndoTimer();
 		schedule.newKindling();
@@ -131,6 +133,7 @@ export function useTrail(
 			landed();
 		});
 	};
+	// biome-ignore lint/plugin/no-unreasoned-effect: keeps the play schedule, made once in state, calling this render's play and tend; its timers aren't effects, so no effect event.
 	useEffect(() => {
 		playRef.current = play;
 		tendRef.current = tend;
@@ -143,6 +146,7 @@ export function useTrail(
 
 	const key = `${view.id}:${now.join()}`;
 	// biome-ignore lint/correctness/useExhaustiveDependencies: the plays read the latest through refs; key and focus are the triggers.
+	// biome-ignore lint/plugin/no-unreasoned-effect: plays the fresh tends on the schedule's timers while the trail is in focus, and pauses them on blur.
 	useEffect(() => {
 		if (!focused) {
 			schedule.blur();
@@ -179,10 +183,12 @@ export function useTrail(
 		sendSkip(step.skip);
 	};
 	const commitRef = useRef(commit);
+	// biome-ignore lint/plugin/no-unreasoned-effect: keeps the close handler, an event handler, committing with this render's trail, so it can't be an effect event; the blur cleanup and the AppState listener below read the same ref.
 	useEffect(() => {
 		commitRef.current = commit;
 	});
 	useFocusEffect(useCallback(() => () => commitRef.current("left"), []));
+	// biome-ignore lint/plugin/no-unreasoned-effect: commits the trail when the app goes to the background (AppState).
 	useEffect(() => {
 		const sub = AppState.addEventListener("change", (next) => {
 			if (next === "background") {
@@ -191,6 +197,7 @@ export function useTrail(
 		});
 		return () => sub.remove();
 	}, []);
+	// biome-ignore lint/plugin/no-unreasoned-effect: disposes the play schedule (its timers) on unmount.
 	useEffect(() => schedule.dispose, [schedule.dispose]);
 
 	const twigAt = (i: number) => latest.current.view.twigs[i];

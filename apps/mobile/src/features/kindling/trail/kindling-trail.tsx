@@ -49,6 +49,7 @@ export function KindlingTrail({
 	const fireGlow = useSharedValue(
 		caught ? 1 : (FIRE_GLOW[Math.min(n, FIRE_GLOW.length - 1)] ?? 0)
 	);
+	// biome-ignore lint/plugin/no-unreasoned-effect: glows the fire (a Reanimated shared value) as twigs land or it catches.
 	useEffect(() => {
 		const to = caught ? 1 : (FIRE_GLOW[Math.min(n, FIRE_GLOW.length - 1)] ?? 0);
 		let duration: number = caught ? KMOTION.fireCatchMs : KMOTION.fireGlowMs;

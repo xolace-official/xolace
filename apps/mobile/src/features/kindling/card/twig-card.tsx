@@ -103,6 +103,7 @@ export function TwigCard({ open, reduced, bottom, render, onHeight }: Props) {
 		}
 	});
 	// A new front card crossfades in; the first one is already shown.
+	// biome-ignore lint/plugin/no-unreasoned-effect: crossfades a new front card in (Reanimated shared values).
 	useEffect(() => {
 		if (first.current) {
 			first.current = false;

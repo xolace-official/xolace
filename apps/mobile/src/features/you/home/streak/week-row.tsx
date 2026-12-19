@@ -114,6 +114,7 @@ function TodayRing() {
 	const ember = useTokenColor("ember");
 	const reduced = useEffectiveReducedMotion();
 	const drawn = useSharedValue(reduced ? 1 : 0);
+	// biome-ignore lint/plugin/no-unreasoned-effect: draws the rings in (a Reanimated shared value).
 	useEffect(() => {
 		if (!reduced) {
 			drawn.set(

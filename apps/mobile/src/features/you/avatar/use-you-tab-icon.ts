@@ -14,6 +14,7 @@ export function useYouTabIcon(): NativeTabsTriggerIconProps | null {
 	const url = resolveAvatar(avatars, summary?.avatarId)?.url;
 	const [icon, setIcon] = useState<NativeTabsTriggerIconProps | null>(null);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: draws the avatar's tab icons (async, Skia) for each photo and accent.
 	useEffect(() => {
 		if (!url) {
 			return;

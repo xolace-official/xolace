@@ -26,17 +26,20 @@ export function ViewFade({
 }) {
 	const reduced = useEffectiveReducedMotion();
 	const o = useSharedValue(active ? 1 : 0);
+	// biome-ignore lint/plugin/no-unreasoned-effect: fades the view (a Reanimated shared value) on and off.
 	useEffect(() => {
+		if (!active) {
+			o.set(0);
+			return;
+		}
 		o.set(
-			active && !reduced
-				? withTiming(1, {
+			reduced
+				? 1
+				: withTiming(1, {
 						duration: FADE_MS,
 						easing: Easing.linear,
 						...PLAY_AS_CHOSEN,
 					})
-				: active
-					? 1
-					: 0
 		);
 	}, [active, reduced, o]);
 	const style = useAnimatedStyle(() => ({ opacity: o.get() }));

@@ -41,6 +41,7 @@ export function KeptCard({
 	const ink = q.inks[background.ink];
 	const gradient = scrimOf(background);
 	const pos = useSharedValue(d);
+	// biome-ignore lint/plugin/no-unreasoned-effect: moves the kept card to its place in the stack (a Reanimated shared value).
 	useEffect(() => {
 		pos.set(
 			withTiming(d, {

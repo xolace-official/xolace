@@ -81,6 +81,7 @@ export function Gauge({
 	const { to, hold } = face;
 	const filled = useRef<boolean>(false);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: fills the dial (a Reanimated shared value), plays its haptic and moves the Xolace face to the score's pose.
 	useEffect(() => {
 		if (score === null) {
 			return;

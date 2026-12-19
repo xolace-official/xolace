@@ -69,6 +69,7 @@ export function useTrailScroll({
 			scrollToY(y - max, animated);
 		}
 	});
+	// biome-ignore lint/plugin/no-unreasoned-effect: scrolls the open stop into view (a native scroll view).
 	useEffect(() => {
 		if (openY !== null) {
 			reveal(openY, viewMax, !reduced);
@@ -77,6 +78,7 @@ export function useTrailScroll({
 
 	// The first scroll to the fire, once the trail and card are measured, jumps; later ones glide.
 	const arrived = useRef(false);
+	// biome-ignore lint/plugin/no-unreasoned-effect: scrolls the trail to the fire (a native scroll view) once it's measured.
 	useEffect(() => {
 		if (!(trailTop && cardH)) {
 			return;
