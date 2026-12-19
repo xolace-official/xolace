@@ -1,5 +1,6 @@
 // PROTOTYPE (#1191): a pickable item row for B and D. The circle picks; the row opens the
-// item's details (when to use it, steps, how you can tell it worked). Throwaway.
+// item's details (when to use it, steps, how you can tell it worked); Edit opens the sheet.
+// Throwaway.
 import { useState } from "react";
 import { View } from "react-native";
 import { AppText } from "@/components/shared/app-text";
@@ -9,7 +10,7 @@ import { cn } from "@/lib/cn";
 import { useTokenColor } from "@/lib/use-token-color";
 import type { ProtoItem } from "./fixtures";
 import { FlagNote } from "./flag-note";
-import { actionLine, Field, KindIcon } from "./parts";
+import { actionLine, KindIcon } from "./parts";
 
 function Check({ on, onPress }: { on: boolean; onPress: () => void }) {
 	const ink = useTokenColor("accent-foreground");
@@ -46,17 +47,41 @@ function Label({ children }: { children: string }) {
 	);
 }
 
+/** A filled field reads as text; an empty one is a prompt you can tap. */
+function Value({
+	value,
+	prompt,
+	onEdit,
+}: {
+	value: string;
+	prompt: string;
+	onEdit: () => void;
+}) {
+	if (value) {
+		return <AppText variant="footnote">{value}</AppText>;
+	}
+	return (
+		<PressScale onPress={onEdit}>
+			<AppText color="accent" variant="footnote" weight="semibold">
+				{`+ ${prompt}`}
+			</AppText>
+		</PressScale>
+	);
+}
+
 export function PickRow({
 	item,
 	picked,
 	onToggle,
 	onChange,
+	onEdit,
 	showFlag,
 }: {
 	item: ProtoItem;
 	picked: boolean;
 	onToggle: () => void;
 	onChange: (i: ProtoItem) => void;
+	onEdit: (i: ProtoItem) => void;
 	showFlag?: boolean;
 }) {
 	const [open, setOpen] = useState(false);
@@ -113,21 +138,11 @@ export function PickRow({
 				</View>
 			) : null}
 			{open ? (
-				<View className="mt-2 border-border border-t pl-12">
-					{item.kind === "plain" ? (
-						<>
-							<Label>WHAT TO DO</Label>
-							<Field
-								onChange={(name) => onChange({ ...item, name })}
-								placeholder="Do this…"
-								value={item.name}
-							/>
-						</>
-					) : null}
+				<View className="mt-2 gap-1 border-border border-t pt-1 pl-12">
 					<Label>WHEN TO USE IT</Label>
-					<Field
-						onChange={(whenToUse) => onChange({ ...item, whenToUse })}
-						placeholder="When…"
+					<Value
+						onEdit={() => onEdit(item)}
+						prompt="Add when to use it"
 						value={item.whenToUse}
 					/>
 					{item.steps.length > 0 ? (
@@ -139,9 +154,9 @@ export function PickRow({
 						</>
 					) : null}
 					<Label>HOW YOU CAN TELL IT WORKED</Label>
-					<Field
-						onChange={(howToTell) => onChange({ ...item, howToTell })}
-						placeholder="You'll know because…"
+					<Value
+						onEdit={() => onEdit(item)}
+						prompt="Add how you can tell it worked"
 						value={item.howToTell}
 					/>
 					{item.note ? (
@@ -152,6 +167,19 @@ export function PickRow({
 							</AppText>
 						</>
 					) : null}
+					<PressScale
+						className="mt-2 flex-row items-center gap-1.5 self-start rounded-full bg-surface-secondary px-3 py-1.5"
+						onPress={() => onEdit(item)}
+					>
+						<Icon
+							color={muted}
+							name={{ android: "edit", ios: "pencil" }}
+							size={12}
+						/>
+						<AppText variant="footnote" weight="semibold">
+							Edit
+						</AppText>
+					</PressScale>
 				</View>
 			) : null}
 		</View>

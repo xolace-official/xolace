@@ -1,6 +1,6 @@
 // PROTOTYPE (#1191): rough parts the three makers share. Throwaway.
 import { router } from "expo-router";
-import { Alert, TextInput, View } from "react-native";
+import { ActionSheetIOS, Alert, Platform, TextInput, View } from "react-native";
 import { AppText } from "@/components/shared/app-text";
 import { Icon } from "@/components/shared/icon";
 import { PressScale } from "@/components/shared/press-scale";
@@ -186,28 +186,71 @@ const ADDABLE: ProtoItem[] = [
 ];
 
 /** The add-an-item menu every variant shares. */
-export function pickItemToAdd(onPick: (item: ProtoItem) => void) {
-	const pick = (key: string) => () => {
+const MAKE_A_PIECE =
+	"Opens Make, prefilled from the kit's \u201cfor when\u2026\u201d line. Asks for consent to put your piece in a shared kit. Link-shared kits only until ElevenLabs clears the shelf.";
+
+/**
+ * The add-an-item menu every variant shares: a native action sheet on iOS. With
+ * onWriteOwn, "Your own step" opens the item sheet instead of adding a blank step.
+ */
+export function pickItemToAdd(
+	onPick: (item: ProtoItem) => void,
+	onWriteOwn?: (item: ProtoItem) => void
+) {
+	const fresh = (key: string) => {
 		const found = ADDABLE.find((i) => i.key === key);
-		if (found) {
-			onPick({ ...found, key: `${found.key}-${Date.now()}` });
-		}
+		return found ? { ...found, key: `${found.key}-${Date.now()}` } : null;
 	};
+	const choices: { key: string; text: string }[] = [
+		{ key: "new-plain", text: "Your own step" },
+		{ key: "x-reset", text: "An exercise" },
+		{ key: "x-vent", text: "A vent" },
+		{ key: "x-reflect", text: "A reflection" },
+		{ key: "x-read", text: "A Lantern read" },
+		{ key: "x-xolacer", text: "A Xolacer by specialty" },
+		{ key: "piece", text: "Make a piece for this kit" },
+	];
+	const choose = (key: string) => {
+		if (key === "piece") {
+			Alert.alert("Make a piece for this kit", MAKE_A_PIECE);
+			return;
+		}
+		const item = fresh(key);
+		if (!item) {
+			return;
+		}
+		if (key === "new-plain" && onWriteOwn) {
+			onWriteOwn({
+				...item,
+				action: undefined,
+				howToTell: "",
+				name: "",
+				whenToUse: "",
+			});
+			return;
+		}
+		onPick(item);
+	};
+	if (Platform.OS === "ios") {
+		ActionSheetIOS.showActionSheetWithOptions(
+			{
+				cancelButtonIndex: choices.length,
+				options: [...choices.map((c) => c.text), "Cancel"],
+				title: "Add to this kit",
+			},
+			(i) => {
+				const c = choices[i];
+				if (c) {
+					choose(c.key);
+				}
+			}
+		);
+		return;
+	}
 	Alert.alert("Add to this kit", undefined, [
-		{ onPress: pick("x-reset"), text: "An exercise" },
-		{ onPress: pick("x-vent"), text: "A vent" },
-		{ onPress: pick("x-reflect"), text: "A reflection" },
-		{ onPress: pick("x-read"), text: "A Lantern read" },
-		{ onPress: pick("x-xolacer"), text: "A Xolacer by specialty" },
-		{ onPress: pick("new-plain"), text: "Your own step" },
-		{
-			onPress: () =>
-				Alert.alert(
-					"Make a piece for this kit",
-					"Opens Make, prefilled from the kit's \u201cfor when\u2026\u201d line. Asks for consent to put your piece in a shared kit. Link-shared kits only until ElevenLabs clears the shelf."
-				),
-			text: "Make a piece for this kit",
-		},
-		{ style: "cancel", text: "Cancel" },
+		...choices
+			.slice(0, 2)
+			.map((c) => ({ onPress: () => choose(c.key), text: c.text })),
+		{ style: "cancel" as const, text: "Cancel" },
 	]);
 }

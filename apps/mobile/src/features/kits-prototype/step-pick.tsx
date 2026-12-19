@@ -1,8 +1,10 @@
 // PROTOTYPE (#1191): the "what goes in it" step, shared by B and D. Throwaway.
+import { useState } from "react";
 import { View } from "react-native";
 import { AppText } from "@/components/shared/app-text";
 import { PressScale } from "@/components/shared/press-scale";
-import type { MakePath } from "./fixtures";
+import type { MakePath, ProtoItem } from "./fixtures";
+import { ItemSheet } from "./item-sheet";
 import { pickItemToAdd } from "./parts";
 import { PickRow } from "./pick-row";
 import type { Picks } from "./use-picks";
@@ -19,11 +21,17 @@ export function StepPick({
 	showFlags?: boolean;
 }) {
 	const n = picks.items.length;
+	const [sheet, setSheet] = useState<{
+		item: ProtoItem;
+		isNew: boolean;
+	} | null>(null);
+	const edit = (item: ProtoItem) => setSheet({ isNew: false, item });
 	const row = (i: Picks["mine"][number]) => (
 		<PickRow
 			item={i}
 			key={i.key}
 			onChange={picks.update}
+			onEdit={edit}
 			onToggle={() => picks.toggle(i)}
 			picked={picks.isPicked(i)}
 			showFlag={showFlags && picks.isPicked(i)}
@@ -62,11 +70,29 @@ export function StepPick({
 				FROM XOLACE
 			</AppText>
 			<View className="-mx-3">{picks.xolace.map(row)}</View>
-			<PressScale className="py-2" onPress={() => pickItemToAdd(picks.add)}>
+			<PressScale
+				className="py-2"
+				onPress={() =>
+					pickItemToAdd(picks.add, (item) => setSheet({ isNew: true, item }))
+				}
+			>
 				<AppText color="accent" variant="callout" weight="semibold">
 					+ Your own step, or make a piece…
 				</AppText>
 			</PressScale>
+			<ItemSheet
+				isNew={sheet?.isNew ?? false}
+				item={sheet?.item ?? null}
+				onCancel={() => setSheet(null)}
+				onSave={(item) => {
+					if (sheet?.isNew) {
+						picks.add(item);
+					} else {
+						picks.update(item);
+					}
+					setSheet(null);
+				}}
+			/>
 		</>
 	);
 }
