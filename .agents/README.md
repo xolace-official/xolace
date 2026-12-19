@@ -22,6 +22,15 @@ in `.agents/skills/<name>/`, and Claude Code finds it through a symlink in
 | `convex-optimize` | `convex/agent-skills` | auditing the Convex backend for security, scale, upgrades and observability |
 | `music` | `elevenlabs/skills` | generating music with the ElevenLabs Music API (needs `ELEVENLABS_API_KEY`) |
 
+## Subagents
+
+Claude Code subagents for narrow, repeated jobs live in `.claude/agents/`: each runs
+one script and reports, and none commits.
+
+| Subagent | Use when |
+|---|---|
+| `convex-codegen` | backend `convex/` changed, check:changed reports codegen drift, or a merge leaves `convex/_generated` conflicted |
+
 ## Keeping this lean
 
 Each rule file is short and single-topic, and listed in the root `AGENTS.md` "Read
