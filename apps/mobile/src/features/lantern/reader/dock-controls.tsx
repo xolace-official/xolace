@@ -48,7 +48,7 @@ export function Progress({
 	reduced: boolean;
 }) {
 	const v = useSharedValue(share);
-	// biome-ignore lint/plugin/no-unreasoned-effect: moves the progress bar (a Reanimated shared value) to the share read.
+	// biome-ignore lint/plugin/no-unreasoned-effect: moves the audio progress bar (a Reanimated shared value) to how much has played.
 	useEffect(() => {
 		v.set(reduced ? share : withTiming(share, TICK));
 	}, [share, reduced, v]);
