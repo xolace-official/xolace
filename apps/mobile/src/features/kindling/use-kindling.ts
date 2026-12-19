@@ -53,6 +53,7 @@ export function useKindlingData(): Kindling {
 	const xolacer = useXolacerMatch();
 
 	const opened = useRef<string | null>(null);
+	// biome-ignore lint/plugin/no-unreasoned-effect: tells PostHog the path opened and which library twigs it shows, once per path.
 	useEffect(() => {
 		if (!last || opened.current === last._id) {
 			return;

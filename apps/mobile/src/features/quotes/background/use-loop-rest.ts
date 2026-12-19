@@ -15,6 +15,7 @@ const battery = loadBattery();
 
 function useLowPower(): boolean {
 	const [low, setLow] = useState(false);
+	// biome-ignore lint/plugin/no-unreasoned-effect: follows Low Power Mode (expo-battery).
 	useEffect(() => {
 		if (!battery) {
 			return;

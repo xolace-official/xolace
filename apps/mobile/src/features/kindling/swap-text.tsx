@@ -66,6 +66,7 @@ export function SwapText({
 		ms = KMOTION.swapMs;
 	}
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: crossfades the new line in (a Reanimated shared value).
 	useEffect(() => {
 		if (lines.now === lines.was) {
 			return;

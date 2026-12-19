@@ -27,6 +27,7 @@ export function RowSwap<Id extends string>({
 		setRows({ id, was: rows.id });
 	}
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: crossfades the swapped rows (a Reanimated shared value).
 	useEffect(() => {
 		if (rows.was === null) {
 			return;

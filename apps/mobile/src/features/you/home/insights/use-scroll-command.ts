@@ -11,6 +11,7 @@ export function useScrollCommand(
 	scroll: (target: ScrollTarget) => void
 ) {
 	const scrollNow = useEffectEvent(scroll);
+	// biome-ignore lint/plugin/no-unreasoned-effect: a timer that scrolls to the asked-for card (a native scroll view).
 	useEffect(() => {
 		if (!command) {
 			return;

@@ -47,6 +47,7 @@ export function useQuoteChoreo(o: {
 		setShownSheet(view);
 	}
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: runs the quote's arrival clock (a Reanimated shared value), once.
 	useEffect(() => {
 		if (!arrive || arrived) {
 			return;
@@ -59,6 +60,7 @@ export function useQuoteChoreo(o: {
 		);
 	}, [arrive, arrived, reduced, words, clock]);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: lifts the stage and slides the sheet (Reanimated shared values) for each view.
 	useEffect(() => {
 		if (open && view !== "share") {
 			const to = isWriteView(view) ? LIFT.write : LIFT.pick;
@@ -103,6 +105,7 @@ export function useQuoteChoreo(o: {
 		);
 	}, [view, open, reduced, sheet, soft, stage, acts, liftY, liftScale]);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: fades the chrome (a Reanimated shared value) for a clear view.
 	useEffect(() => {
 		chrome.set(
 			withTiming(clear ? 0 : 1, {

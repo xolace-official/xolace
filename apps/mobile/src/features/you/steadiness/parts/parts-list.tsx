@@ -16,6 +16,7 @@ export function PartsList({ parts, active, ...row }: ListProps) {
 	const reduced = useEffectiveReducedMotion();
 	const total = meterTotalMs(parts.length);
 	const clock = useSharedValue(reduced ? total : 0);
+	// biome-ignore lint/plugin/no-unreasoned-effect: runs the list's reveal clock (a Reanimated shared value).
 	useEffect(() => {
 		if (!active) {
 			return;

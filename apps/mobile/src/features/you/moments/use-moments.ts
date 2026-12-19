@@ -32,6 +32,7 @@ export function useMoments(): MomentsScreenData {
 	const seen = useRef<boolean>(false);
 	const loading = status === "LoadingFirstPage";
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: marks the screen interactive (expo-observe) once it has loaded.
 	useEffect(() => {
 		if (!loading) {
 			markInteractive();

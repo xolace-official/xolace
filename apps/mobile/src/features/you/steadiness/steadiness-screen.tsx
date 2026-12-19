@@ -64,6 +64,7 @@ export function SteadinessScreen() {
 
 	const ready = state !== undefined;
 	const rings = useSharedValue(reduced ? RINGS_MS : 0);
+	// biome-ignore lint/plugin/no-unreasoned-effect: runs the rings (a Reanimated shared value) once ready.
 	useEffect(() => {
 		if (ready && !reduced) {
 			rings.set(

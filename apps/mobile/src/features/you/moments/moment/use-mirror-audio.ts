@@ -25,6 +25,7 @@ export function useMirrorAudio(sessionId: Id<"sessions"> | null) {
 	const focus = useRef(null);
 	const ready = !!audioUrl;
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: plays the mirror (the native player and audio session) once it first loads.
 	useEffect(() => {
 		if (!(awaitingFirstPlay.current && status.isLoaded)) {
 			return;
@@ -47,6 +48,7 @@ export function useMirrorAudio(sessionId: Id<"sessions"> | null) {
 	// Stop once they lock the phone or leave the app: the shared session keeps background play on
 	// for Explore, and the mirror has no lock-screen control. `background`, not `inactive`, so
 	// Control Center or a banner doesn't cut it off.
+	// biome-ignore lint/plugin/no-unreasoned-effect: pauses the mirror when the app goes to the background (AppState).
 	useEffect(() => {
 		const sub = AppState.addEventListener("change", (state) => {
 			if (state === "background") {

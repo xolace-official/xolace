@@ -15,6 +15,7 @@ export function useHiddenCards(): readonly ProfileCard[] | undefined {
 	const setHidden = useMutation(api.preferences.profileCards.setHidden);
 	const sending = useRef(new Set<ProfileCard>());
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: uploads cards hidden on this device to the server (Convex) once it has answered.
 	useEffect(() => {
 		if (server === undefined) {
 			return;

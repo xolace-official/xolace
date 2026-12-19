@@ -41,6 +41,7 @@ export function HeartBurst({
 	const { height } = useWindowDimensions();
 	const { resonate } = useQuoteInk();
 	const t = useSharedValue(1);
+	// biome-ignore lint/plugin/no-unreasoned-effect: plays the burst (a Reanimated shared value) each time it's asked for.
 	useEffect(() => {
 		if (burstKey === 0 || reduced) {
 			return;
@@ -98,6 +99,7 @@ export function QuoteToast({
 	reduced: boolean;
 }) {
 	const t = useSharedValue(1);
+	// biome-ignore lint/plugin/no-unreasoned-effect: plays the toast's flourish (a Reanimated shared value).
 	useEffect(() => {
 		if (!toast) {
 			return;

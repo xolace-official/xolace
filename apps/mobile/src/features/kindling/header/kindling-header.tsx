@@ -64,6 +64,7 @@ function Segment({ state, reduced }: { state: TwigState; reduced: boolean }) {
 	const done = state === "done";
 	const passed = state === "passed" || state === "undo";
 	const fill = useSharedValue(done ? 1 : 0);
+	// biome-ignore lint/plugin/no-unreasoned-effect: fills the header's flame (a Reanimated shared value) once the kindling is done.
 	useEffect(() => {
 		if (!done) {
 			fill.set(0);

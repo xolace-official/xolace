@@ -29,6 +29,7 @@ export function WeekCard({ week }: { week: IntensityWeek }) {
 	const [info, setInfo] = useState(false);
 	const [held, setHeld] = useState<number | null>(weekHeld);
 	const seen = useEffectEvent(actions.weekSeen);
+	// biome-ignore lint/plugin/no-unreasoned-effect: tells PostHog the week teaser was seen, on mount.
 	useEffect(() => {
 		seen();
 	}, []);

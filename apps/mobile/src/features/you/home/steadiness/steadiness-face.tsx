@@ -16,6 +16,7 @@ export function SteadinessFace({
 	const face = useFace(PRESETS.waiting, useIsFocused());
 	const { to } = face;
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: a timer that moves the Xolace face (its engine) to the score's pose.
 	useEffect(() => {
 		if (score === null) {
 			return;

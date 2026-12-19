@@ -25,6 +25,7 @@ export function FreezeTip() {
 	const shown = Boolean(tip.open && tip.top > 0 && streak && freeze);
 	const explanation = useRef<ViewInstance | null>(null);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: a timer that moves the screen reader's focus to the tip once it's shown.
 	useEffect(() => {
 		if (!shown) {
 			return;

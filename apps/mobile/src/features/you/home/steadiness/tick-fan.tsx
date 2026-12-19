@@ -30,6 +30,7 @@ export function TickFan({ lit }: { lit: number }) {
 	const swelled = useRef(false);
 	const [accent = "", separator = ""] = useTokenColors(TOKENS);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: fills the ticks (a Reanimated shared value) and plays the first fill's haptic.
 	useEffect(() => {
 		if (lit > 0 && !swelled.current) {
 			swelled.current = true;

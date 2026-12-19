@@ -35,6 +35,7 @@ export function WindowDoor({
 	const { bottom } = useSafeAreaInsets();
 	const reduced = useEffectiveReducedMotion();
 	const seen = useEffectEvent(onSeen);
+	// biome-ignore lint/plugin/no-unreasoned-effect: tells the caller's tracking the door was seen, on mount.
 	useEffect(() => {
 		seen();
 	}, []);

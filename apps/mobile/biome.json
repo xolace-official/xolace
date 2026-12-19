@@ -303,15 +303,12 @@
         "src/**",
         "!**/*.test.*",
         "!src/features/coming-back/**",
-        "!src/features/kindling/**",
         "!src/features/lantern/**",
         "!src/features/player/**",
-        "!src/features/quotes/**",
         "!src/features/reflect/**",
         "!src/features/session-end/**",
         "!src/features/talk/**",
-        "!src/features/today/**",
-        "!src/features/you/**"
+        "!src/features/today/**"
       ],
       "plugins": ["../../tools/biome/no-unreasoned-effect.grit"]
     },

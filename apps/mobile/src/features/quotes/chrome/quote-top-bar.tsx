@@ -44,6 +44,7 @@ export function QuoteTopBar(p: Props) {
 	const gone = useSharedValue(p.hidden ? 1 : 0);
 	const star = useSharedValue(1);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: hides and shows the top bar (a Reanimated shared value).
 	useEffect(() => {
 		gone.set(
 			withTiming(p.hidden ? 1 : 0, { duration: T.chrome, ...PLAY_AS_CHOSEN })
@@ -63,6 +64,7 @@ export function QuoteTopBar(p: Props) {
 			)
 		);
 	});
+	// biome-ignore lint/plugin/no-unreasoned-effect: pops the star (a Reanimated shared value) each time it's kept.
 	useEffect(() => {
 		if (p.starKey > 0) {
 			pop();

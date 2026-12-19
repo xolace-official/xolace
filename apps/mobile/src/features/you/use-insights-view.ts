@@ -13,6 +13,7 @@ const hour = () => Math.floor(Date.now() / HOUR) * HOUR;
 
 function useHour(): number {
 	const [now, setNow] = useState(hour);
+	// biome-ignore lint/plugin/no-unreasoned-effect: a timer that ticks the hour over.
 	useEffect(() => {
 		const id = setTimeout(() => setNow(hour()), now + HOUR - Date.now());
 		return () => clearTimeout(id);

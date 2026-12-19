@@ -55,6 +55,7 @@ export function ShareSheet(p: Props) {
 		note = p.making ? QUOTE_COPY.makingVideo : QUOTE_COPY.shareVideoNote;
 	}
 	const h = useSharedValue<number>(CARD_H[p.fmt]);
+	// biome-ignore lint/plugin/no-unreasoned-effect: sizes the share card (a Reanimated shared value) to its format.
 	useEffect(() => {
 		h.set(
 			withTiming(CARD_H[p.fmt], {

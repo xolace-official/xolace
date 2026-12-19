@@ -56,6 +56,7 @@ export function CardContent({
 	const row = (r: CardRow): ReactNode => rowFor(r, { h, id, matching, twig });
 	const offering = text.row === "offer" ? twig?.id : undefined;
 	const { onOfferShown } = h;
+	// biome-ignore lint/plugin/no-unreasoned-effect: tells PostHog the card offered Make, once per twig on this device.
 	useEffect(() => {
 		if (offering) {
 			onOfferShown(offering);

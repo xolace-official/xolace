@@ -29,6 +29,7 @@ export function useFixtureKindling({
 	refuses,
 }: FixtureProps): Kindling {
 	const [loaded, setLoaded] = useState(!loadsMs);
+	// biome-ignore lint/plugin/no-unreasoned-effect: a dev-state timer that finishes loading.
 	useEffect(() => {
 		if (!loadsMs) {
 			return;
@@ -45,6 +46,7 @@ export function useFixtureKindling({
 	const mark = (id: string, s: TwigState) =>
 		setStates((now) => set(now, indexOf(id), s));
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: a dev-state timer that lands the arriving twigs.
 	useEffect(() => {
 		if (!arrive?.length) {
 			return;

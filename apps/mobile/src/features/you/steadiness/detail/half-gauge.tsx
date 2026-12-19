@@ -73,6 +73,7 @@ export function HalfGauge({
 		);
 		return p.build();
 	});
+	// biome-ignore lint/plugin/no-unreasoned-effect: fills the gauge to its value and usual (Reanimated shared values).
 	useEffect(() => {
 		const ease = {
 			duration: REFILL_MS,

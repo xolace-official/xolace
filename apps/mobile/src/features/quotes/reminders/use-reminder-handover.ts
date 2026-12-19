@@ -40,6 +40,7 @@ export function useReminderHandover(): void {
 	// It also keeps this effect's dependencies plain mutation refs.
 	const updatePreferences = useMutation(api.preferences.update);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: hands the old local reminders over to server reminders (notifications, Convex) once signed in.
 	useEffect(() => {
 		let cancelled = false;
 		const run = async () => {

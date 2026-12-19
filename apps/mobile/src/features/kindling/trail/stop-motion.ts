@@ -17,6 +17,20 @@ const DIM_LABEL = 0.45;
 const PASSED_LABEL = 0.6;
 const EMBER_HALO = 0.1;
 
+function toneFor(passed: boolean, dim: boolean): number {
+	if (passed) {
+		return PASSED_TONE;
+	}
+	return dim ? DIM_TONE : 1;
+}
+
+function labelFor(dim: boolean, passed: boolean): number {
+	if (dim) {
+		return DIM_LABEL;
+	}
+	return passed ? PASSED_LABEL : 1;
+}
+
 export function useStopMotion(
 	state: TwigState,
 	open: boolean,
@@ -28,11 +42,12 @@ export function useStopMotion(
 	const lit = useSharedValue(done ? 1 : 0);
 	const badge = useSharedValue(done ? 1 : 0);
 	const opened = useSharedValue(open ? 1 : 0);
-	const tone = useSharedValue(passed ? PASSED_TONE : dim ? DIM_TONE : 1);
+	const tone = useSharedValue(toneFor(passed, dim));
 	const alpha = useSharedValue(passed ? PASSED_ALPHA : 1);
 	const veil = useSharedValue(dim ? DIM_VEIL : 0);
-	const label = useSharedValue(dim ? DIM_LABEL : passed ? PASSED_LABEL : 1);
+	const label = useSharedValue(labelFor(dim, passed));
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: lights the stop and springs its badge (Reanimated shared values) when it's done.
 	useEffect(() => {
 		const fade = { duration: REDUCED_FADE_MS, ...PLAY_AS_CHOSEN };
 		lit.set(
@@ -52,6 +67,7 @@ export function useStopMotion(
 		}
 	}, [badge, done, lit, reduced]);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: dims, veils or passes the stop (Reanimated shared values).
 	useEffect(() => {
 		let ms: number = KMOTION.liftMs;
 		if (reduced) {
@@ -69,9 +85,10 @@ export function useStopMotion(
 			alpha.set(withTiming(1, ease));
 		}
 		veil.set(withTiming(veiled ? DIM_VEIL : 0, ease));
-		label.set(withTiming(veiled ? DIM_LABEL : passed ? PASSED_LABEL : 1, ease));
+		label.set(withTiming(labelFor(veiled, passed), ease));
 	}, [alpha, dim, label, passed, reduced, tone, veil]);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: opens and closes the stop (a Reanimated shared value).
 	useEffect(() => {
 		opened.set(
 			withTiming(open ? 1 : 0, {

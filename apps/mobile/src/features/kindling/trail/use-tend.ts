@@ -47,6 +47,7 @@ export function useTend({ trail, live, reduced, waiting }: Args) {
 	const motion = live && !reduced;
 	const front = useLive(false);
 	const frontRef = useRef(front);
+	// biome-ignore lint/plugin/no-unreasoned-effect: keeps the alarms reading whether the screen is in front; a worklet rings them through `scheduleOnRN`, so they can't be effect events.
 	useEffect(() => {
 		frontRef.current = front;
 	});
@@ -83,6 +84,7 @@ export function useTend({ trail, live, reduced, waiting }: Args) {
 		}
 	);
 	const fades = useRef(new Map<number, ReturnType<typeof setTimeout>>());
+	// biome-ignore lint/plugin/no-unreasoned-effect: clears the fade timers on unmount.
 	useEffect(
 		() => () => {
 			for (const id of fades.current.values()) {

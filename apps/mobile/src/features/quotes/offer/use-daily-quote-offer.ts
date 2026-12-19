@@ -16,6 +16,7 @@ import { useOfferMemory } from "./offer-memory";
 
 function useOsBlocked(): boolean | undefined {
 	const [blocked, setBlocked] = useState<boolean | undefined>(undefined);
+	// biome-ignore lint/plugin/no-unreasoned-effect: reads the push permission (expo-notifications) once.
 	useEffect(() => {
 		let mounted = true;
 		const settle = (next: boolean) => {

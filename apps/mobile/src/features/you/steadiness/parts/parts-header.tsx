@@ -55,6 +55,7 @@ function ViewToggle({
 }) {
 	const reduced = useEffectiveReducedMotion();
 	const at = useSharedValue(value === "list" ? 1 : 0);
+	// biome-ignore lint/plugin/no-unreasoned-effect: slides the pill (a Reanimated shared value) to the chosen view.
 	useEffect(() => {
 		const to = value === "list" ? 1 : 0;
 		at.set(
@@ -102,6 +103,7 @@ function ToggleIcon({ on, view }: { on: boolean; view: PartsView }) {
 	const ink = useTokenColor("accent-foreground");
 	const reduced = useEffectiveReducedMotion();
 	const o = useSharedValue(on ? 1 : 0);
+	// biome-ignore lint/plugin/no-unreasoned-effect: fades the icon (a Reanimated shared value) on and off.
 	useEffect(() => {
 		const to = on ? 1 : 0;
 		o.set(

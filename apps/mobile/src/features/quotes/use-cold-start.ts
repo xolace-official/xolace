@@ -20,12 +20,14 @@ export function useColdStart({ waiting, start }: Args) {
 		});
 	};
 	const kickOnDisplay = useEffectEvent(kick);
+	// biome-ignore lint/plugin/no-unreasoned-effect: asks the server (Convex) for a first quote the first time the screen waits for one.
 	useEffect(() => {
 		if (waiting && !issued.current) {
 			kickOnDisplay();
 		}
 	}, [waiting]);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: a timer that shows the cold-start error when the first quote takes too long.
 	useEffect(() => {
 		if (!waiting || coldError) {
 			return;
