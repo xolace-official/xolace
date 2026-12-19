@@ -46,17 +46,17 @@ export function usePackSale(surface?: PackSurface): PackSale {
 	const [purchase, dispatch] = useReducer(packPurchase, IDLE);
 	const [claims, setClaims] = useState(0);
 	const packs = creditPacksFrom(offerings);
+	// Arrived as soon as the grant shows, also one that landed while the store
+	// sheet was up. The reducer leaves the wait, so this runs once.
+	if (
+		isWaiting(purchase) &&
+		granted !== undefined &&
+		granted >= purchase.target
+	) {
+		dispatch({ total: granted, type: "granted" });
+	}
 	const processing = purchase.step === "processing";
 	const waiting = isWaiting(purchase);
-
-	// Also on the step: the credits may have landed while the store sheet was up.
-	// biome-ignore lint/correctness/useExhaustiveDependencies: purchase.step is a trigger: it re-reads `granted` after the store sheet closes.
-	// biome-ignore lint/plugin/no-unreasoned-effect: feeds the server's granted credits into the purchase reducer, also when the store sheet closes.
-	useEffect(() => {
-		if (granted !== undefined) {
-			dispatch({ total: granted, type: "granted" });
-		}
-	}, [granted, purchase.step]);
 
 	// biome-ignore lint/plugin/no-unreasoned-effect: a timeout for a purchase stuck processing.
 	useEffect(() => {
