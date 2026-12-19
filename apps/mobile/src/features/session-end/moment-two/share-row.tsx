@@ -41,6 +41,7 @@ export function ShareRow({
 }: Props) {
 	const buttons = useSharedValue(share ? 0 : 1);
 	const kept = useSharedValue(share === "no" ? 1 : 0);
+	// biome-ignore lint/plugin/no-unreasoned-effect: swaps the share buttons for their status (Reanimated shared values).
 	useEffect(() => {
 		buttons.set(
 			withTiming(share ? 0 : 1, { duration: TS.buttons, ...PLAY_AS_CHOSEN })

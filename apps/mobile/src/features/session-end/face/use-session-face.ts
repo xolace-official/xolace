@@ -54,6 +54,7 @@ export function useSessionFace({ running, late, reduced, pos, driving }: Args) {
 	);
 
 	const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
+	// biome-ignore lint/plugin/no-unreasoned-effect: clears the face's timers on unmount.
 	useEffect(() => () => timers.current.forEach(clearTimeout), []);
 
 	const to = (p: Pose) => {

@@ -13,6 +13,14 @@ import { EASE, HOLD, LAYOUT } from "../session-look";
 const C = LAYOUT.card;
 const LABEL_MAX = 1.4;
 
+/** How far a label sits from its rest: up above the held card, down below it. */
+function riseFor(at: number): number {
+	if (at === 0) {
+		return 0;
+	}
+	return at > 0 ? HOLD.label.rise : -HOLD.label.rise;
+}
+
 const LABELS = [
 	COPY.share.leave,
 	COPY.share.holding,
@@ -53,9 +61,8 @@ function Label({
 	first: boolean;
 }) {
 	const shown = useSharedValue(at === 0 ? 1 : 0);
-	const dy = useSharedValue(
-		at === 0 ? 0 : at > 0 ? HOLD.label.rise : -HOLD.label.rise
-	);
+	const dy = useSharedValue(riseFor(at));
+	// biome-ignore lint/plugin/no-unreasoned-effect: fades and lifts the hold labels (Reanimated shared values).
 	useEffect(() => {
 		shown.set(
 			withTiming(at === 0 ? 1 : 0, {
@@ -63,8 +70,7 @@ function Label({
 				...PLAY_AS_CHOSEN,
 			})
 		);
-		const to =
-			at === 0 || reduced ? 0 : at > 0 ? HOLD.label.rise : -HOLD.label.rise;
+		const to = reduced ? 0 : riseFor(at);
 		dy.set(
 			withTiming(to, {
 				duration: HOLD.label.move,

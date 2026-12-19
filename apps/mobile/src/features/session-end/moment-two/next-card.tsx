@@ -54,6 +54,7 @@ export function NextCard({
 	const subtle = useTokenColor("subtle");
 	const empty = slotEmpty(k);
 	const gone = useSharedValue(empty ? 1 : 0);
+	// biome-ignore lint/plugin/no-unreasoned-effect: fades the card out (a Reanimated shared value) when it's empty.
 	useEffect(() => {
 		gone.set(
 			withTiming(empty ? 1 : 0, {

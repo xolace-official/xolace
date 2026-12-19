@@ -48,6 +48,7 @@ export function Progress({
 	reduced: boolean;
 }) {
 	const v = useSharedValue(share);
+	// biome-ignore lint/plugin/no-unreasoned-effect: moves the progress bar (a Reanimated shared value) to the share read.
 	useEffect(() => {
 		v.set(reduced ? share : withTiming(share, TICK));
 	}, [share, reduced, v]);
@@ -143,6 +144,7 @@ export function KeepListening({ onPress }: { onPress: () => void }) {
 	const reduced = useEffectiveReducedMotion();
 	const [onAccent] = useTokenColors(["accent-foreground"]);
 	const ref = useRef<ViewInstance>(null);
+	// biome-ignore lint/plugin/no-unreasoned-effect: a timer that moves the screen reader's focus to the ended preview and announces it.
 	useEffect(() => {
 		const t = setTimeout(() => {
 			const node = findNodeHandle(ref.current);

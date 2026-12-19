@@ -2,7 +2,7 @@ import { api } from "@xolace/backend/api";
 import { useMutation, useQuery } from "convex/react";
 import { router } from "expo-router";
 import { usePostHog } from "posthog-react-native";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { Presets } from "react-native-pulsar";
 import { toast } from "@/components/shared/toast";
 import { COPY } from "@/features/lantern/copy";
@@ -36,6 +36,7 @@ export function useHome(): Home {
 	const arrival = useArrival();
 
 	// biome-ignore lint/correctness/useExhaustiveDependencies: tracked once per open of the screen.
+	// biome-ignore lint/plugin/no-unreasoned-effect: tells PostHog the Lantern home opened, once per open.
 	useEffect(() => {
 		trackLibrary(posthog, "library_home_opened");
 	}, []);
@@ -69,18 +70,19 @@ export function useHome(): Home {
 function useArrival() {
 	const introSeen = useAppStore((s) => s.libraryIntroSeen);
 	const [arrival, setArrival] = useState(0);
-	const was = useRef(introSeen);
+	const [was, setWas] = useState(introSeen);
+	if (was !== introSeen) {
+		setWas(introSeen);
+		if (introSeen) {
+			setArrival((n) => n + 1);
+		}
+	}
 	// biome-ignore lint/correctness/useExhaustiveDependencies: checked once on open: the welcome shows only on a first visit.
+	// biome-ignore lint/plugin/no-unreasoned-effect: opens the welcome (the router) on a first visit.
 	useEffect(() => {
 		if (!introSeen) {
 			router.push(WELCOME_HREF);
 		}
 	}, []);
-	useEffect(() => {
-		if (!was.current && introSeen) {
-			setArrival((n) => n + 1);
-		}
-		was.current = introSeen;
-	}, [introSeen]);
 	return arrival;
 }

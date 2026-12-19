@@ -32,7 +32,9 @@ export function FollowUpSheet() {
 			actions.answer(null);
 		}
 	});
+	// biome-ignore lint/plugin/no-unreasoned-effect: answers the follow-up with nothing when the sheet is dismissed without an answer (unmount).
 	useEffect(() => () => dismissed(), []);
+	// biome-ignore lint/plugin/no-unreasoned-effect: closes the sheet (the router) once it's no longer open.
 	useEffect(() => {
 		if (!(open || answered.current)) {
 			answered.current = true;

@@ -65,6 +65,7 @@ export function useReadSignals(n: {
 
 	const trackedFor = useRef<EntryId | null>(null);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: tracked once per entry; from and slug are read as they were on open.
+	// biome-ignore lint/plugin/no-unreasoned-effect: tells PostHog the entry opened, once per entry.
 	useEffect(() => {
 		if (isPreview || trackedFor.current === entryId) {
 			return;
@@ -77,6 +78,7 @@ export function useReadSignals(n: {
 	}, [entryId, isPreview]);
 
 	const openedFor = useRef<EntryId | null>(null);
+	// biome-ignore lint/plugin/no-unreasoned-effect: records the entry as opened on the server (Convex), once per entry.
 	useEffect(() => {
 		if (isPreview || openedFor.current === entryId || !isAuthenticated) {
 			return;
@@ -89,6 +91,7 @@ export function useReadSignals(n: {
 	}, [record, entryId, isAuthenticated, isPreview]);
 
 	const finished = state?.finished;
+	// biome-ignore lint/plugin/no-unreasoned-effect: a timer that records the entry as finished on the server (Convex) once the reader has stayed long enough.
 	useEffect(() => {
 		if (isPreview || !reachedEnd || finished !== false || !isAuthenticated) {
 			return;
@@ -110,6 +113,7 @@ export function useReadSignals(n: {
 	]);
 
 	const wasFinished = useRef(finished);
+	// biome-ignore lint/plugin/no-unreasoned-effect: tells PostHog the entry was finished, when it turns finished.
 	useEffect(() => {
 		if (!isPreview && wasFinished.current === false && finished === true) {
 			trackLibrary(posthog, "library_entry_finished", { slug });
@@ -121,6 +125,7 @@ export function useReadSignals(n: {
 	const connected = !useCantReachXolace();
 	const tended = useRef(false);
 	const tendAttempts = useRef(0);
+	// biome-ignore lint/plugin/no-unreasoned-effect: completes the path step on the server (Convex) once the entry is finished.
 	useEffect(() => {
 		if (
 			isPreview ||

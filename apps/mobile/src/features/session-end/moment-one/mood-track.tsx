@@ -51,6 +51,7 @@ export function MoodTrack(p: Props) {
 	const { slider, clock, touched, colors, reduced, unsure, word, step } = p;
 	const { pos, width, grab, gesture } = slider;
 	const dim = useSharedValue(unsure ? SLIDER.dim : 1);
+	// biome-ignore lint/plugin/no-unreasoned-effect: dims the track (a Reanimated shared value) while unsure.
 	useEffect(() => {
 		dim.set(
 			withTiming(unsure ? SLIDER.dim : 1, {

@@ -52,6 +52,7 @@ export function useNextStep(
 ): NextStep {
 	const listener = useListenerMatch(sessionId);
 	const [waitedOut, setWaitedOut] = useState(false);
+	// biome-ignore lint/plugin/no-unreasoned-effect: a timer that stops waiting for the next step.
 	useEffect(() => {
 		const timer = setTimeout(() => setWaitedOut(true), SLOT_WAIT_MS);
 		return () => clearTimeout(timer);

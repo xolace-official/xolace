@@ -51,6 +51,7 @@ export function SessionFooter({
 		}
 	);
 	const filled = useSharedValue(label === 0 ? 0 : 1);
+	// biome-ignore lint/plugin/no-unreasoned-effect: fills the footer button (a Reanimated shared value) once there's a label.
 	useEffect(() => {
 		filled.set(withTiming(label === 0 ? 0 : 1, FILL));
 	}, [label, filled]);
@@ -146,6 +147,7 @@ interface LabelProps {
 
 function Label({ text, on, first, onInk }: LabelProps) {
 	const k = useSharedValue(on ? 1 : 0);
+	// biome-ignore lint/plugin/no-unreasoned-effect: moves the footer label (a Reanimated shared value).
 	useEffect(() => {
 		k.set(
 			withTiming(on ? 1 : 0, {

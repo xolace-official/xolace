@@ -73,6 +73,7 @@ function usePastEmptyPages(
 ) {
 	const askedAt = useRef<number | null>(0);
 	const { results, status, loadMore } = saved;
+	// biome-ignore lint/plugin/no-unreasoned-effect: keeps asking Convex for pages past empty ones until the list grows.
 	useEffect(() => {
 		if (!on || status !== "CanLoadMore" || askedAt.current === null) {
 			return;
@@ -102,6 +103,7 @@ function useOpened(of: ListOf) {
 	const key = listKey(of);
 	const trackedFor = useRef<string | null>(null);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: key is the identity of `of`, a new object each render; tracked once per list.
+	// biome-ignore lint/plugin/no-unreasoned-effect: tells PostHog the list opened, once per list.
 	useEffect(() => {
 		if (isPreview || trackedFor.current === key) {
 			return;

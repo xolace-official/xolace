@@ -14,6 +14,7 @@ export function useHub(slug: string, listen: HubListen): Hub {
 	const posthog = usePostHog();
 	const isPreview = useIsPreview();
 	const trackedFor = useRef<string | null>(null);
+	// biome-ignore lint/plugin/no-unreasoned-effect: tells PostHog the hub opened, once per hub.
 	useEffect(() => {
 		if (isPreview || trackedFor.current === slug) {
 			return;

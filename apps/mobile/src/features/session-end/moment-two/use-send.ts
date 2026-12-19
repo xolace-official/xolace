@@ -37,6 +37,7 @@ export function useSend({ face, clocks, reduced, onShare }: Args) {
 		timers.current = [];
 	};
 	// biome-ignore lint/correctness/useExhaustiveDependencies: unmount-only cleanup; clear reads nothing but the timers ref.
+	// biome-ignore lint/plugin/no-unreasoned-effect: clears the send timers on unmount.
 	useEffect(() => clear, []);
 	const at = (ms: number, fn: () => void) =>
 		timers.current.push(setTimeout(fn, ms));
