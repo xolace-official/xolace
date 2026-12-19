@@ -99,9 +99,7 @@ useEffect(() => { … }, [toggleSidebar]);
 
 Each suppression names one rule on one line. `scripts/check-suppressions.ts`
 (in `check:changed` and CI) rejects `biome-ignore lint:`, `biome-ignore
-lint/plugin:` and file-wide or range suppressions of a plugin. Mobile code from
-before the rule is listed as debt in `apps/mobile/biome.json`
-(`docs/plan/lint-debt.md`).
+lint/plugin:` and file-wide or range suppressions of a plugin.
 
 ## Organization
 
