@@ -44,6 +44,7 @@ export function ArcsStage({
 	const y = useSharedValue(target.y);
 	const scale = useSharedValue(target.scale);
 	const opacity = useSharedValue(target.opacity);
+	// biome-ignore lint/plugin/no-unreasoned-effect: springs the arcs to their target (Reanimated shared values).
 	useEffect(() => {
 		y.set(withSpring(target.y, { ...SIZE_SPRING, ...PLAY_AS_CHOSEN }));
 		scale.set(withSpring(target.scale, { ...SIZE_SPRING, ...PLAY_AS_CHOSEN }));

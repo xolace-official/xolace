@@ -45,6 +45,7 @@ export function useFixtureBackend(
 		burnt: false,
 	});
 	const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+	// biome-ignore lint/plugin/no-unreasoned-effect: clears the dev backend's timer on unmount.
 	useEffect(
 		() => () => {
 			if (timer.current) {

@@ -8,6 +8,7 @@ const BACK_AFTER_MS = 3000;
 
 export function SitLoading({ onBack }: { onBack: () => void }) {
 	const [late, setLate] = useState(false);
+	// biome-ignore lint/plugin/no-unreasoned-effect: a timer that offers a way back when loading runs long.
 	useEffect(() => {
 		const id = setTimeout(() => setLate(true), BACK_AFTER_MS);
 		return () => clearTimeout(id);

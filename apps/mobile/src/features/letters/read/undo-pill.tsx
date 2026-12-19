@@ -27,6 +27,7 @@ export function UndoPill({
 	onUndo: () => void;
 }) {
 	const left = useSharedValue(1);
+	// biome-ignore lint/plugin/no-unreasoned-effect: runs the undo pill's countdown bar (a Reanimated shared value).
 	useEffect(() => {
 		if (!reduced) {
 			left.set(

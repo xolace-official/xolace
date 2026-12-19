@@ -43,6 +43,7 @@ export function useLetterFold(phase: LetterPhase, reduced: boolean) {
 	const spark2 = useSharedValue(0);
 	const sparks = [spark0, spark1, spark2];
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: folds, sends and glows the letter (Reanimated shared values) for each write phase.
 	useEffect(() => {
 		const all = [spark0, spark1, spark2];
 		const reset = () => {

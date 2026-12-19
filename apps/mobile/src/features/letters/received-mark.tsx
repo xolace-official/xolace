@@ -38,6 +38,7 @@ export function ReceivedMark({
 	const opacity = useSharedValue(play ? 0 : 1);
 	const scale = useSharedValue(play && !reduced ? FROM_SCALE : 1);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: ignites the received mark (Reanimated shared values).
 	useEffect(() => {
 		if (!play) {
 			return;

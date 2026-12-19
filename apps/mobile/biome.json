@@ -305,17 +305,12 @@
         "!src/features/coming-back/**",
         "!src/features/kindling/**",
         "!src/features/lantern/**",
-        "!src/features/letters/**",
-        "!src/features/peer-reflection/**",
-        "!src/features/pieces/**",
         "!src/features/player/**",
         "!src/features/quotes/**",
         "!src/features/reflect/**",
         "!src/features/session-end/**",
-        "!src/features/sit-with-this/**",
         "!src/features/talk/**",
         "!src/features/today/**",
-        "!src/features/vent/**",
         "!src/features/you/**"
       ],
       "plugins": ["../../tools/biome/no-unreasoned-effect.grit"]

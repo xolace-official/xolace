@@ -3,6 +3,7 @@ import type { ClockEvents } from "./clock-config";
 
 export function useEmit(events: ClockEvents): ClockEvents {
 	const latest = useRef(events);
+	// biome-ignore lint/plugin/no-unreasoned-effect: keeps the clock's events reading this render's handlers; the clock's worklets run them through `scheduleOnRN`, so they can't be effect events.
 	useEffect(() => {
 		latest.current = events;
 	});

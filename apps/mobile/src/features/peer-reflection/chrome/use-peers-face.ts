@@ -43,6 +43,7 @@ export function usePeersFace({ running, loading, waiting, reduced }: Args) {
 		rest.current = p;
 		to(p);
 	};
+	// biome-ignore lint/plugin/no-unreasoned-effect: moves the Xolace face (its engine) to waiting while peers load.
 	useEffect(() => {
 		to(waiting || loading ? PRESETS.waiting : rest.current);
 	}, [waiting, loading, to]);

@@ -21,6 +21,7 @@ export function useDropErasedWords() {
 	);
 	const erased = erasedAt ?? null;
 	const offset = useServerClock(useReach(), erased !== null && !placed);
+	// biome-ignore lint/plugin/no-unreasoned-effect: drops the kept words (device storage) the maker erased.
 	useEffect(() => {
 		if (erased !== null) {
 			dropIfErased(erased, offset);

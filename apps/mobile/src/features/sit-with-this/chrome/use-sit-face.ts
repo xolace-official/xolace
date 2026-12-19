@@ -58,9 +58,11 @@ export function useSitFace({ stage, kind, waiting, running }: Args) {
 	const face = useFace(SIT_FACE.watch, running);
 	const next = poseFor(stage, kind, waiting);
 	const { to, hop } = face;
+	// biome-ignore lint/plugin/no-unreasoned-effect: moves the Xolace face (its engine) to the stage's preset.
 	useEffect(() => {
 		to(next);
 	}, [next, to]);
+	// biome-ignore lint/plugin/no-unreasoned-effect: makes the Xolace face hop (its engine) at the close.
 	useEffect(() => {
 		if (stage === "close") {
 			hop();

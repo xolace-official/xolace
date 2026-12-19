@@ -22,6 +22,7 @@ interface Props {
 
 export function RollingDigits({ value, play, style }: Props) {
 	const p = useSharedValue(play ? 0 : 1);
+	// biome-ignore lint/plugin/no-unreasoned-effect: rolls the digits (a Reanimated shared value).
 	useEffect(() => {
 		if (!play) {
 			p.set(1);

@@ -66,6 +66,7 @@ export function ParticleField() {
 	}, false);
 
 	const { setActive } = frame;
+	// biome-ignore lint/plugin/no-unreasoned-effect: runs the field's frame callback (Reanimated) while it moves.
 	useEffect(() => {
 		setActive(running);
 		return () => setActive(false);

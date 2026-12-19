@@ -37,6 +37,7 @@ export function FeltChip({
 }: Props) {
 	const [bg, edge, shadow] = colors.chip;
 	const k = useSharedValue(on ? 1 : 0);
+	// biome-ignore lint/plugin/no-unreasoned-effect: fades the felt chip (a Reanimated shared value) on and off.
 	useEffect(() => {
 		k.set(
 			withTiming(on ? 1 : 0, {

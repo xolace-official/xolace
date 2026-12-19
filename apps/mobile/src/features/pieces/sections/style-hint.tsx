@@ -35,6 +35,7 @@ export function StyleHint({ reduced }: { reduced: boolean }) {
 	// A style for the singing only where there is singing.
 	const examples = state.sung ? [...says.examples, says.sung] : says.examples;
 	const { closeHint } = actions;
+	// biome-ignore lint/plugin/no-unreasoned-effect: a timer that moves the screen reader's focus to the hint once it has slid in.
 	useEffect(() => {
 		if (!open) {
 			return;
@@ -51,6 +52,7 @@ export function StyleHint({ reduced }: { reduced: boolean }) {
 		return () => clearTimeout(t);
 	}, [open, reduced]);
 	// Android's back closes the hint, not the Sections sheet under it.
+	// biome-ignore lint/plugin/no-unreasoned-effect: takes Android's back to close the hint while it's open.
 	useEffect(() => {
 		if (!open) {
 			return;

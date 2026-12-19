@@ -33,11 +33,13 @@ export function ArcLabel({ W, clock, shown, paused, reduced }: Props) {
 	const { geo, lab, labE } = clock;
 	const visible = useSharedValue(shown ? 1 : 0);
 	const pausedSv = useSharedValue(paused ? 1 : 0);
+	// biome-ignore lint/plugin/no-unreasoned-effect: fades the arc's label (a Reanimated shared value).
 	useEffect(() => {
 		visible.set(
 			withTiming(shown ? 1 : 0, { duration: FADE.labelMs, ...PLAY_AS_CHOSEN })
 		);
 	}, [shown, visible]);
+	// biome-ignore lint/plugin/no-unreasoned-effect: hands the paused flag to the UI thread (a Reanimated shared value).
 	useEffect(() => {
 		pausedSv.set(paused ? 1 : 0);
 	}, [paused, pausedSv]);

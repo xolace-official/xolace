@@ -19,6 +19,7 @@ export interface Fade {
 export function useFade(on: boolean, fade: Fade) {
 	const o = useSharedValue(0);
 	const { inMs, delayMs = 0, outMs, easing, to = 1 } = fade;
+	// biome-ignore lint/plugin/no-unreasoned-effect: fades the element (a Reanimated shared value) in and out.
 	useEffect(() => {
 		if (!on) {
 			o.set(withTiming(0, { duration: outMs, ...PLAY_AS_CHOSEN }));

@@ -18,6 +18,7 @@ export function useReportSheetData(): ReportSheet {
 	const leave = useGoneStore((s) => s.leave);
 	const sent = useRef(false);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: closes the report sheet (navigation) when it has no reflection to report.
 	useEffect(() => {
 		if (!reflectionId) {
 			router.back();

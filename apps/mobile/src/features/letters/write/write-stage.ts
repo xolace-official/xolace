@@ -42,6 +42,7 @@ export function useWriteStage({
 	const later = (delay: number, fn: () => void) => {
 		timers.current.push(setTimeout(fn, delay));
 	};
+	// biome-ignore lint/plugin/no-unreasoned-effect: clears the stage's timers on unmount, so none sets state after it.
 	useEffect(() => {
 		alive.current = true;
 		const list = timers.current;
@@ -62,6 +63,7 @@ export function useWriteStage({
 		});
 	};
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: plays a send answer that arrived after the writer left (from the server), and announces it to the screen reader.
 	useEffect(() => {
 		if (!late || own.current) {
 			return;

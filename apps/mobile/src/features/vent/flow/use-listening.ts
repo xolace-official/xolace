@@ -26,6 +26,7 @@ export function useListening(
 	const atCeiling = useEffectEvent(onCeiling);
 
 	// A new take or a new ceiling re-plans.
+	// biome-ignore lint/plugin/no-unreasoned-effect: timers that warn near the recording's ceiling and release it at the ceiling.
 	useEffect(() => {
 		if (!listening) {
 			return;

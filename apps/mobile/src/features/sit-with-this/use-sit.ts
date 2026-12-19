@@ -2,9 +2,14 @@ import { captureException } from "@sentry/react-native";
 import { api } from "@xolace/backend/api";
 import type { Id } from "@xolace/backend/dataModel";
 import { useMutation, useQuery } from "convex/react";
-import { useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
+import {
+	useFocusEffect,
+	useIsFocused,
+	useLocalSearchParams,
+	useRouter,
+} from "expo-router";
 import { usePostHog } from "posthog-react-native";
-import { useEffect, useEffectEvent, useRef } from "react";
+import { useCallback, useEffect, useEffectEvent, useRef } from "react";
 import { BackHandler } from "react-native";
 import { useSessionMode } from "@/context/session-mode-context";
 import { goHome } from "@/lib/landing";
@@ -53,13 +58,16 @@ export function useSitData(): Sit {
 	const focused = useIsFocused();
 	useSwapOptions(standalone ? null : sessionId);
 
-	useEffect(() => {
-		if (focused) {
+	// Lifts the swap sheet's double-tap latch once navigation brings focus back.
+	useFocusEffect(
+		// biome-ignore lint/plugin/no-manual-memo: useFocusEffect reruns its callback whenever that callback's identity changes.
+		useCallback(() => {
 			opening.current = false;
-		}
-	}, [focused]);
+		}, [])
+	);
 
 	const exerciseTitle = result?.exercise.title;
+	// biome-ignore lint/plugin/no-unreasoned-effect: tells PostHog the sit opened, once.
 	useEffect(() => {
 		if (!exerciseTitle || announced.current) {
 			return;
@@ -68,6 +76,7 @@ export function useSitData(): Sit {
 		posthog.capture("sit_opened", { exercise: exerciseTitle, from });
 	}, [exerciseTitle, from, posthog]);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: starts the session's path on the server (Convex) once it's selected.
 	useEffect(() => {
 		if (standalone || started.current || !sessionId || !session) {
 			return;
@@ -116,6 +125,7 @@ export function useSitData(): Sit {
 	};
 
 	const back = useEffectEvent(() => finish(false));
+	// biome-ignore lint/plugin/no-unreasoned-effect: takes Android's back while the sit is in focus.
 	useEffect(() => {
 		if (!focused) {
 			return;

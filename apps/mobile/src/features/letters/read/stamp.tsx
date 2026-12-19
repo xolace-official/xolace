@@ -34,6 +34,7 @@ export function Stamp({ on, reduced }: { on: boolean; reduced: boolean }) {
 	const rotate = useSharedValue<number>(S.rotateTo);
 	const [landed] = useState(on);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: drops the stamp in (Reanimated shared values) and plays its landing haptic.
 	useEffect(() => {
 		if (!on) {
 			opacity.set(t(0, M.reducedMs));

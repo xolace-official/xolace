@@ -38,6 +38,7 @@ export function Fade({
 	hiddenFromA11y = true,
 }: Props) {
 	const shown = useSharedValue(on && !appear ? 1 : 0);
+	// biome-ignore lint/plugin/no-unreasoned-effect: fades the content in and out (a Reanimated shared value).
 	useEffect(() => {
 		const to = on ? 1 : 0;
 		const timing = withTiming(to, {

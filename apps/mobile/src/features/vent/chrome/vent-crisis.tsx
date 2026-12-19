@@ -37,6 +37,7 @@ function CrisisActions({
 }) {
 	const pill = useRef<ComponentRef<typeof Pressable>>(null);
 	const cream = useTokenColor("vent-cream");
+	// biome-ignore lint/plugin/no-unreasoned-effect: a timer that moves the screen reader's focus to the crisis pill once it's in.
 	useEffect(() => {
 		const id = setTimeout(() => {
 			const node = findNodeHandle(pill.current);

@@ -94,6 +94,7 @@ export function useSitRun({
 	});
 
 	const { cfg } = clock;
+	// biome-ignore lint/plugin/no-unreasoned-effect: hands the beat's clock settings to the UI thread (a Reanimated shared value).
 	useEffect(() => {
 		if (beat) {
 			cfg.set(clockCfg(run, beat));
@@ -101,11 +102,13 @@ export function useSitRun({
 	}, [cfg, run, beat]);
 
 	const { stop } = breath;
+	// biome-ignore lint/plugin/no-unreasoned-effect: stops the breath haptics (the native haptic player) while they can't be felt.
 	useEffect(() => {
 		if (!feel) {
 			stop();
 		}
 	}, [feel, stop]);
+	// biome-ignore lint/plugin/no-unreasoned-effect: stops the breath haptics (the native haptic player) on unmount.
 	useEffect(() => stop, [stop]);
 
 	const said =
@@ -113,6 +116,7 @@ export function useSitRun({
 	const spoken =
 		beat && typeof beat.t === "string" && !isBreathing(beat.k) ? beat.t : null;
 	const line = run.stage === "play" ? spoken : null;
+	// biome-ignore lint/plugin/no-unreasoned-effect: announces the beat's line to the screen reader.
 	useEffect(() => {
 		const text = said ?? line;
 		if (text) {

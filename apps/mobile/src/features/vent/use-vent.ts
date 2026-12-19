@@ -62,6 +62,7 @@ export function useVent(): VentBackend {
 	const consent = useRef<Promise<void> | null>(null);
 	const [startFlight] = useState(createSingleFlight);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: rechecks the microphone permission each time the app comes to the front (AppState).
 	useEffect(() => {
 		if (!micOff) {
 			return;

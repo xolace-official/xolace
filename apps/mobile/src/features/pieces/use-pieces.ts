@@ -406,6 +406,7 @@ function useTwigOpening({
 	const draftForTwig = useAction(api.pieces.kindling.draft);
 	const seeded = useTwigSeeded(twig);
 	const asked = useRef<string | null>(null);
+	// biome-ignore lint/plugin/no-unreasoned-effect: asks the server (Convex) for a draft from the twig the composer opened from.
 	useEffect(() => {
 		if (!twig || seeded || reach !== "reachable" || asked.current === twig) {
 			return;

@@ -50,6 +50,7 @@ export function useCardMotion({ arrive, start, on, gone, reduced, h }: Args) {
 	const lit = useSharedValue(on ? 1 : 0);
 	const edgeOn = useSharedValue(on ? 1 : 0);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: lights the card and its edge (Reanimated shared values).
 	useEffect(() => {
 		const L = CARD_LIGHT;
 		const to = on ? 1 : 0;
@@ -60,6 +61,7 @@ export function useCardMotion({ arrive, start, on, gone, reduced, h }: Args) {
 			withTiming(to, timed(reduced ? REDUCED_FADE_MS : outer, EASE.easeOut))
 		);
 	}, [on, reduced, lit, edgeOn]);
+	// biome-ignore lint/plugin/no-unreasoned-effect: plays the card out (Reanimated shared values) once it's gone.
 	useEffect(() => {
 		if (!gone) {
 			return;

@@ -99,6 +99,7 @@ function LivePlayer({
 		played: (first) => actions.listened("played", piece, firstPlay && first),
 	});
 	const started = useRef(false);
+	// biome-ignore lint/plugin/no-unreasoned-effect: starts the native player once the piece's track has loaded.
 	useEffect(() => {
 		if (p.track && !started.current) {
 			started.current = true;

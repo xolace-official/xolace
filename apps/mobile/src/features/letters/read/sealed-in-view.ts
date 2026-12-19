@@ -23,6 +23,7 @@ export function useSealedInView(sealed: boolean, top: number) {
 	};
 	// On mount nothing is measured yet, so this only moves the letter when it seals in view.
 	const placeNow = useEffectEvent(place);
+	// biome-ignore lint/plugin/no-unreasoned-effect: scrolls the letter into place (a native scroll view) when it seals in view.
 	useEffect(() => {
 		if (sealed) {
 			placeNow();

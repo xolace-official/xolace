@@ -34,6 +34,7 @@ export function usePieceList(place: MenuPlace, pieceId?: PieceId) {
 	const [wanted, setWanted] = useState(PAGE);
 	const list = listedSoFar(status, results, wanted);
 	const { short } = list;
+	// biome-ignore lint/plugin/no-unreasoned-effect: asks Convex for another page while the list holds fewer cards than it wants.
 	useEffect(() => {
 		if (short) {
 			loadMore(PAGE);

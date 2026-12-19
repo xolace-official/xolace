@@ -28,6 +28,7 @@ export function Block({
 	children,
 }: Props) {
 	const o = useSharedValue(on ? 1 : 0);
+	// biome-ignore lint/plugin/no-unreasoned-effect: fades the block (a Reanimated shared value) on and off.
 	useEffect(() => {
 		o.set(
 			withTiming(on ? 1 : 0, {
