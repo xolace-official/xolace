@@ -38,11 +38,13 @@ export function ReflectCard() {
 	const [mic, setMic] = useState<Frame | null>(null);
 
 	const { chosen, unchoose, release, rest } = hold;
+	// biome-ignore lint/plugin/no-unreasoned-effect: puts the chosen card down (its hold animation) when Today loses focus or the card leaves idle.
 	useEffect(() => {
 		if (!(focused && idle) && chosen) {
 			unchoose();
 		}
 	}, [focused, idle, chosen, unchoose]);
+	// biome-ignore lint/plugin/no-unreasoned-effect: rests the card's hold animation while Today is in front, and releases it when it isn't.
 	useEffect(() => {
 		if (focused) {
 			rest();
@@ -53,6 +55,7 @@ export function ReflectCard() {
 
 	const cardRef = useRef<ComponentRef<typeof View>>(null);
 	const refocus = useRef<ReturnType<typeof setTimeout>>(undefined);
+	// biome-ignore lint/plugin/no-unreasoned-effect: clears the refocus timer on unmount.
 	useEffect(() => () => clearTimeout(refocus.current), []);
 	const writeInstead = () => {
 		unchoose();

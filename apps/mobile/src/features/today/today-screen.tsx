@@ -120,6 +120,7 @@ function TodayBody({ flameClock, pill, revealed, ...frame }: BodyProps) {
 	const { state } = useToday();
 	const [intro, setIntro] = useState(state.intro);
 	const waiting = intro && !revealed;
+	// biome-ignore lint/plugin/no-unreasoned-effect: a timer that ends the intro window.
 	useEffect(() => {
 		if (!intro || waiting) {
 			return;

@@ -29,6 +29,7 @@ export function TalkLeave({ reduced, onMirror, onJustEnd, onKeep }: Props) {
 	const scheme = useScheme();
 	const { leave, justEnd } = TALK_COPY.live;
 	const keep = useEffectEvent(() => onKeep());
+	// biome-ignore lint/plugin/no-unreasoned-effect: keeps the talk open on Android's back button (BackHandler).
 	useEffect(() => {
 		const sub = BackHandler.addEventListener("hardwareBackPress", () => {
 			keep();

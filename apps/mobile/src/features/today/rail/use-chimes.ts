@@ -120,6 +120,7 @@ export function useChimes(count: number, reduced: boolean) {
 		}
 	}, false);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: hands `stop` the frame callback, which is made after it because its worklet calls `stop` through `scheduleOnRN`; it also stops the loop on unmount.
 	useEffect(() => {
 		loopRef.current = loop;
 		return () => loop.setActive(false);

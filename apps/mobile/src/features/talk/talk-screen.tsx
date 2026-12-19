@@ -79,6 +79,7 @@ export function TalkScreen() {
 	const frame = useStageFrame(geo, keyboard);
 
 	const stopSample = useEffectEvent(() => actions.stopSample());
+	// biome-ignore lint/plugin/no-unreasoned-effect: stops the voice sample (the audio player) when the start screen loses focus or gives way to the talk.
 	useEffect(() => {
 		if (focused && before) {
 			return () => stopSample();

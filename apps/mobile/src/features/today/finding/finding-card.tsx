@@ -22,6 +22,7 @@ export function FindingCard() {
 		setShowing(true);
 	}
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: a timer that hides the card once the thanks has shown.
 	useEffect(() => {
 		if (!thanked) {
 			return;

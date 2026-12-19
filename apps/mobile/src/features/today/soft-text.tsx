@@ -45,6 +45,7 @@ export function SoftText({
 	const foreground = useTokenColor("foreground");
 	const p = useSharedValue(play ? 0 : 1);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: plays the text in (a Reanimated shared value).
 	useEffect(() => {
 		if (!play) {
 			return;

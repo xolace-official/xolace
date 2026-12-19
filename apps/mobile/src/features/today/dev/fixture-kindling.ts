@@ -18,6 +18,7 @@ export interface FixtureKindling {
 
 function useAfter(on: boolean, ms: number): boolean {
 	const [done, setDone] = useState(false);
+	// biome-ignore lint/plugin/no-unreasoned-effect: a dev-state timer that finishes the kindling.
 	useEffect(() => {
 		if (!on) {
 			return;

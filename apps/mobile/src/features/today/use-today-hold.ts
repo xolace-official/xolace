@@ -7,6 +7,7 @@ export function useTodayHolds(ready: boolean): boolean {
 	// `isConnected` is null until NetInfo's first read: only a definite false is offline.
 	const offline = useNetInfo().isConnected === false;
 	const [over, setOver] = useState(false);
+	// biome-ignore lint/plugin/no-unreasoned-effect: a timer that stops holding the launch cover for Today.
 	useEffect(() => {
 		const id = setTimeout(() => setOver(true), TODAY_HOLD_MS);
 		return () => clearTimeout(id);

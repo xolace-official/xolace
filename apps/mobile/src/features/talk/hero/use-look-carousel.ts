@@ -62,6 +62,7 @@ export function useLookCarousel({
 		);
 	};
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: snaps the carousel (a Reanimated shared value) to a voice picked from outside it.
 	useEffect(() => {
 		if (index === landed.current) {
 			return;

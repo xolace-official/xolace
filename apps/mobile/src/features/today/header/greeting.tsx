@@ -75,6 +75,7 @@ function Word({
 	const color = night ? "nightInk" : "foreground";
 	const p = useSharedValue(play ? 0 : 1);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: plays the greeting's word in (a Reanimated shared value).
 	useEffect(() => {
 		if (!play || waiting) {
 			return;

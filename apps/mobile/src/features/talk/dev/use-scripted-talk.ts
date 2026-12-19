@@ -109,6 +109,7 @@ export function useScriptedTalk(seed: Seed | undefined, credits: number) {
 		}
 	});
 	const stop = useEffectEvent(() => clear());
+	// biome-ignore lint/plugin/no-unreasoned-effect: starts the scripted talk's timers and clears them on unmount.
 	useEffect(() => {
 		hold();
 		return () => stop();

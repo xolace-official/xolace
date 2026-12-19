@@ -28,5 +28,6 @@ export function usePhaseMotion(
 			}
 		}
 	});
+	// biome-ignore lint/plugin/no-unreasoned-effect: plays the move between the start and talk screens (Reanimated shared values).
 	useEffect(() => play(before), [before]);
 }

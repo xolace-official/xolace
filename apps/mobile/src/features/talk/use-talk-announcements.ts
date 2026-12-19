@@ -15,18 +15,21 @@ export function useTalkAnnouncements(state: TalkScreen["state"]) {
 			announce(`${who}: ${latest.text}`);
 		}
 	});
+	// biome-ignore lint/plugin/no-unreasoned-effect: announces each finished line to the screen reader.
 	useEffect(() => {
 		if (finished >= 0) {
 			sayLine();
 		}
 	}, [finished]);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: announces the error to the screen reader.
 	useEffect(() => {
 		if (state.error) {
 			announce(state.error);
 		}
 	}, [state.error]);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: announces the help line to the screen reader in a crisis.
 	useEffect(() => {
 		if (crisis) {
 			announce(TALK_COPY.live.helpPeople);

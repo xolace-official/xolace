@@ -4,6 +4,7 @@ import { useEffect } from "react";
 const TAG = "talk";
 
 export function useKeepAwakeWhile(on: boolean) {
+	// biome-ignore lint/plugin/no-unreasoned-effect: keeps the screen awake (expo-keep-awake) while on.
 	useEffect(() => {
 		if (!on) {
 			return;

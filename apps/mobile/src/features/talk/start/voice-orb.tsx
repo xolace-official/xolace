@@ -90,6 +90,7 @@ export function VoiceOrb({ voice, size, running }: Props) {
 	const sheenClear = useTokenColor("orb-sheen-clear");
 	const blobs = BLOBS[voice];
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: spins the orb (a Reanimated shared value) while it runs.
 	useEffect(() => {
 		if (!running) {
 			return;

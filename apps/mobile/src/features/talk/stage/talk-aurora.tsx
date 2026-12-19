@@ -124,6 +124,7 @@ export function TalkAurora({
 	} else if (inTalk) {
 		target = LEVEL.talk;
 	}
+	// biome-ignore lint/plugin/no-unreasoned-effect: moves the aurora (a Reanimated shared value) to the voice level.
 	useEffect(() => {
 		level.set(withTiming(target, timing(LEVEL_MS)));
 	}, [target, level]);

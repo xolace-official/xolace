@@ -64,10 +64,12 @@ export function useFollowBottom({ live, reduced, inset }: Options) {
 		scrollTo(scrollRef, 0, y.get(), false);
 	}, false);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: hands reduced motion to the follow worklet (a Reanimated shared value).
 	useEffect(() => {
 		jump.set(reduced);
 	}, [jump, reduced]);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: runs the follow-the-bottom frame callback while the line is live, and a timer stops it after.
 	useEffect(() => {
 		if (!live) {
 			return;
@@ -80,6 +82,7 @@ export function useFollowBottom({ live, reduced, inset }: Options) {
 		};
 	}, [live, loop, offset, y]);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: clears the tail timer on unmount.
 	useEffect(() => () => clearTimeout(tail.current), []);
 
 	const settle = () => {
