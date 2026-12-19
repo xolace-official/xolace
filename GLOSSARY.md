@@ -351,13 +351,20 @@ their copy, never the maker's kit.
 _Avoid_: subscription, saved kit
 
 **takedown**:
-Xolace removing a support kit, or one item of it, for breaking its rules. It reaches
-every installed copy. Not a **withdrawal**.
+Xolace removing a support kit, or one item of it, for content its rules ban. It reaches
+every installed copy. Not a **delisting** or a **withdrawal**.
 _Avoid_: ban, removal (alone)
+
+**delisting**:
+Xolace taking a support kit off the shelf and closing its link until the maker fixes
+it, for wording that breaks its rules without being banned content. Installed copies
+stay, and the maker can submit it again. Not a **takedown** or a **withdrawal**.
+_Avoid_: suspension, hiding
 
 **withdrawal**:
 A maker taking their support kit off the shelf, ending its link, or leaving Xolace.
-Installed copies stay with the people who installed them. Not a **takedown**.
+Installed copies stay with the people who installed them. Not a **takedown** or a
+**delisting**.
 _Avoid_: unpublish, delete (for a kit)
 
 **stress experiment**:
