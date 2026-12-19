@@ -52,6 +52,7 @@ export function useGivenScroll(tap: string | undefined) {
 		seen.current.held = false;
 		follow();
 	});
+	// biome-ignore lint/plugin/no-unreasoned-effect: scrolls the native ScrollView to the given gifts for each new tap on the claimed notice.
 	useEffect(() => {
 		if (tap !== undefined) {
 			followAgain();

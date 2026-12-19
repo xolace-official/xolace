@@ -26,6 +26,7 @@ function useSearchShape(
 ) {
 	const posthog = usePostHog();
 	const reported = useRef<string | null>(null);
+	// biome-ignore lint/plugin/no-unreasoned-effect: tells PostHog a query's result counts, once per query.
 	useEffect(() => {
 		if (!counts || reported.current === query) {
 			return;

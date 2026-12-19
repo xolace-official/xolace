@@ -75,6 +75,7 @@ export function useGive(): Give {
 	const waiting = isWaiting(purchase);
 
 	// While this screen is up it signs its own gift; the host takes over after.
+	// biome-ignore lint/plugin/no-unreasoned-effect: marks in the pending-signature store that this screen signs its own gift while mounted.
 	useEffect(() => {
 		setGiving(true);
 		return () => setGiving(false);
@@ -82,12 +83,14 @@ export function useGive(): Give {
 
 	// Also on the step: the gift may have landed while the store sheet was up.
 	// biome-ignore lint/correctness/useExhaustiveDependencies: purchase.step is a trigger: it re-reads `given` after the store sheet closes.
+	// biome-ignore lint/plugin/no-unreasoned-effect: feeds Convex's given gifts into the purchase reducer, so a wait ends when the bought gift shows.
 	useEffect(() => {
 		if (given) {
 			dispatch({ gifts: given, type: "given" });
 		}
 	}, [given, purchase.step]);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: a timer that gives up waiting for the store's purchase to record.
 	useEffect(() => {
 		if (!recording) {
 			return;
@@ -100,6 +103,7 @@ export function useGive(): Give {
 	}, [recording]);
 
 	// Sign the gift just recorded, once.
+	// biome-ignore lint/plugin/no-unreasoned-effect: signs the gift through Convex once it shows, and drops the kept signature.
 	useEffect(() => {
 		// The id as the server listed it, typed, rather than the reducer's string.
 		const gift = signing && given?.find((g) => g.id === signing.giftId);
@@ -115,6 +119,7 @@ export function useGive(): Give {
 	}, [signing, given, signer, userId]);
 
 	// Record until the gift shows: at once, then a few retries further apart.
+	// biome-ignore lint/plugin/no-unreasoned-effect: a retry timer that asks the server to record the purchase until the gift shows.
 	useEffect(() => {
 		const delay = waiting ? claimDelay(tries) : null;
 		if (delay === null) {

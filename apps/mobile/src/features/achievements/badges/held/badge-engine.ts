@@ -126,6 +126,7 @@ export function useBadgeEngine({
 	const later = useLater();
 	const focus = (node: ViewInstance | TextInstance | null) =>
 		later(() => focusNow(node), FOCUS_MS);
+	// biome-ignore lint/plugin/no-unreasoned-effect: keeps the frame callback's events, which the UI thread schedules, reading this render's badge; no effect starts them, so no effect event.
 	useEffect(() => {
 		cur.current = { badge, out };
 	});
@@ -175,6 +176,7 @@ export function useBadgeEngine({
 		}
 	}, false);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: runs the engine's frame callback (Reanimated) while a badge moves.
 	useEffect(() => {
 		clock.setActive(running);
 	}, [running, clock]);
@@ -192,6 +194,7 @@ export function useBadgeEngine({
 		}
 	);
 	// A new held badge, or a new layout or motion setting, starts a fresh engine.
+	// biome-ignore lint/plugin/no-unreasoned-effect: builds a fresh engine (a Reanimated shared value) and focuses the title after a beat.
 	useEffect(() => {
 		if (!(n && build(geo(top, width), reduced))) {
 			return;

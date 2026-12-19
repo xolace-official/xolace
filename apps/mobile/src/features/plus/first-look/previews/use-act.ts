@@ -14,6 +14,7 @@ export function useAct(
 	ms: number
 ): SharedValue<number> {
 	const act = useSharedValue(reduced ? SETTLED : 0);
+	// biome-ignore lint/plugin/no-unreasoned-effect: plays the preview's act (a Reanimated shared value) while open.
 	useEffect(() => {
 		if (!open) {
 			return;

@@ -38,6 +38,7 @@ export function ProgressRing({
 	const reduced = useEffectiveReducedMotion();
 	const size = HOME_S.cont.ring;
 	const p = useSharedValue(reduced ? share : 0);
+	// biome-ignore lint/plugin/no-unreasoned-effect: animates the ring (a Reanimated shared value) to its share.
 	useEffect(() => {
 		p.set(
 			reduced

@@ -33,6 +33,7 @@ export function DetachedSheet({
 	const y = useSharedValue(reduced ? 0 : height);
 	const shown = useSharedValue(0);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: springs the sheet in (Reanimated shared values) on mount.
 	useEffect(() => {
 		shown.set(
 			withTiming(1, {

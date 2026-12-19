@@ -62,6 +62,7 @@ export function ArrivalOverlay({ still }: { still?: Still }) {
 		shown.set(withTiming(1, fade));
 	});
 	const back = useEffectEvent(leave);
+	// biome-ignore lint/plugin/no-unreasoned-effect: plays the arrival in, marks it open in the store, and takes Android's back while open.
 	useEffect(() => {
 		if (!open) {
 			return;

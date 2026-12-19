@@ -51,6 +51,7 @@ export function CareSheet({
 	const insets = useSafeAreaInsets();
 	const faces = useThemeFaces();
 	const title = useRef<ComponentRef<typeof AppText>>(null);
+	// biome-ignore lint/plugin/no-unreasoned-effect: moves screen-reader focus to the title once the sheet has opened.
 	useEffect(() => {
 		if (!open) {
 			return;

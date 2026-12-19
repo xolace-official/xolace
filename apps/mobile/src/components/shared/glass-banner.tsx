@@ -52,6 +52,7 @@ export function GlassBanner({
 
 	// Mount only: re-running on a `reduced` flip would cancel a dismiss mid-fade.
 	const enter = useEffectEvent(() => shown.set(spring("settle", 1, reduced)));
+	// biome-ignore lint/plugin/no-unreasoned-effect: springs the banner in (a Reanimated shared value) on mount.
 	useEffect(() => enter(), []);
 
 	const dismiss = () => {
@@ -72,6 +73,7 @@ export function GlassBanner({
 		);
 	};
 	const timedOut = useEffectEvent(dismiss);
+	// biome-ignore lint/plugin/no-unreasoned-effect: a timer that dismisses the banner after its stay.
 	useEffect(() => {
 		const id = setTimeout(timedOut, T.stay);
 		return () => clearTimeout(id);

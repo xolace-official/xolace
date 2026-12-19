@@ -47,6 +47,7 @@ export function useTalkDemo({ onSafety }: { onSafety: () => void }) {
 	const reply = useTypedLine(state.reply ?? "");
 
 	const openedOnSafety = useEffectEvent(onSafety);
+	// biome-ignore lint/plugin/no-unreasoned-effect: opens the talk demo through Convex, retrying while it settles.
 	useEffect(() => {
 		let live = true;
 		let retry: ReturnType<typeof setTimeout> | undefined;
@@ -101,6 +102,7 @@ export function useTalkDemo({ onSafety }: { onSafety: () => void }) {
 			dispatch({ reason: refusalOf(error), type: "REPLY_REFUSED" });
 		}
 	});
+	// biome-ignore lint/plugin/no-unreasoned-effect: sends the words to Convex when the demo starts thinking.
 	useEffect(() => {
 		if (state.phase === "thinking") {
 			send();
@@ -120,6 +122,7 @@ export function useTalkDemo({ onSafety }: { onSafety: () => void }) {
 		}
 		setHeard(true);
 	});
+	// biome-ignore lint/plugin/no-unreasoned-effect: plays the reply's audio when it arrives.
 	useEffect(() => {
 		if (state.phase !== "reply") {
 			return;
@@ -135,6 +138,7 @@ export function useTalkDemo({ onSafety }: { onSafety: () => void }) {
 		setHeard(true);
 	}
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: a grace timer before the reply counts as said.
 	useEffect(() => {
 		if (state.phase !== "reply" || !reply.done) {
 			return;
@@ -153,6 +157,7 @@ export function useTalkDemo({ onSafety }: { onSafety: () => void }) {
 			player.pause();
 		}
 	});
+	// biome-ignore lint/plugin/no-unreasoned-effect: stops the reply's audio and releases audio focus on unmount.
 	useEffect(
 		() => () => {
 			stopSound();

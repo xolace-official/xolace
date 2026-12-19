@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useEffectEvent, useRef } from "react";
 
 /** What a player says about how far a play got. */
 interface Heard {
@@ -24,10 +24,8 @@ export function useListenMarks(
 	}
 ) {
 	// The latest callbacks, so a new render's don't count as a new play.
-	const latest = useRef(marks);
-	useEffect(() => {
-		latest.current = marks;
-	});
+	const played = useEffectEvent((first: boolean) => marks.played(first));
+	const finished = useEffectEvent((first: boolean) => marks.finished(first));
 	const armed = useRef(true);
 	const plays = useRef(0);
 	const lastLaps = useRef(heard.laps);
@@ -35,25 +33,27 @@ export function useListenMarks(
 	// Read by the lap effect without re-running it when playing changes.
 	const playing = useRef(isPlaying);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: counts a play each time the native player starts, and reports it to the caller's tracking (PostHog).
 	useEffect(() => {
 		playing.current = isPlaying;
 		if (isPlaying && armed.current) {
 			armed.current = false;
 			plays.current += 1;
-			latest.current.played(plays.current === 1);
+			played(plays.current === 1);
 		}
 	}, [isPlaying]);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: reports a finish each time the native player ends or loops, to the caller's tracking (PostHog).
 	useEffect(() => {
 		const lapped = laps > lastLaps.current;
 		lastLaps.current = laps;
 		if (!(didJustFinish || lapped)) {
 			return;
 		}
-		latest.current.finished(plays.current <= 1);
+		finished(plays.current <= 1);
 		if (lapped && playing.current) {
 			plays.current += 1;
-			latest.current.played(false);
+			played(false);
 		} else {
 			armed.current = true;
 		}

@@ -59,6 +59,7 @@ export function useFirstLookScene(
 	const later = (ms: number, fn: () => void) => {
 		timers.current.push(setTimeout(fn, ms));
 	};
+	// biome-ignore lint/plugin/no-unreasoned-effect: clears the scene's timers on unmount.
 	useEffect(() => () => timers.current.forEach(clearTimeout), []);
 
 	const show = (id: RowId) =>
@@ -84,8 +85,10 @@ export function useFirstLookScene(
 			show("talk");
 		});
 	});
+	// biome-ignore lint/plugin/no-unreasoned-effect: starts the arrival (Reanimated clock and timers) on mount.
 	useEffect(() => arrive(), []);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: snaps the scene clock and face (Reanimated) to the end when motion is reduced.
 	useEffect(() => {
 		if (reduced) {
 			clock.set(SETTLED);

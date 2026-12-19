@@ -29,6 +29,7 @@ export function SheetFade({
 	children: ReactNode;
 }) {
 	const shown = useSharedValue(on ? 1 : 0);
+	// biome-ignore lint/plugin/no-unreasoned-effect: fades the sheet (a Reanimated shared value) in and out.
 	useEffect(() => {
 		shown.set(
 			withTiming(on ? 1 : 0, {

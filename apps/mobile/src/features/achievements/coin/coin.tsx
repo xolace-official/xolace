@@ -52,6 +52,7 @@ export function Coin({ pose, art, lit, back, n, greyAfterMs, dark }: Props) {
 		};
 	});
 	const [drawn, setDrawn] = useState(0);
+	// biome-ignore lint/plugin/no-unreasoned-effect: a timer that greys the coin's count after a pause.
 	useEffect(() => {
 		if (lit || drawn === n) {
 			return;

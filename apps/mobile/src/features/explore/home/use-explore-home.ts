@@ -75,6 +75,7 @@ export function useExploreHome(): Home {
 	const listen = useListen("explore-hour");
 	const [hearing, setHearing] = useState<string | null>(null);
 	const heard = useRef<string | null>(null);
+	// biome-ignore lint/plugin/no-unreasoned-effect: ends a running audio preview when Explore unmounts.
 	useEffect(
 		() => () => {
 			if (heard.current) {
@@ -85,6 +86,7 @@ export function useExploreHome(): Home {
 		[]
 	);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: tells PostHog Explore opened.
 	useEffect(() => {
 		posthog.capture("browse_opened");
 	}, [posthog]);

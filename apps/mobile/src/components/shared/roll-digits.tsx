@@ -92,6 +92,7 @@ function Digit({
 }) {
 	const reduced = useEffectiveReducedMotion();
 	const at = useSharedValue(reduced || !rollIn ? digit : 0);
+	// biome-ignore lint/plugin/no-unreasoned-effect: rolls the digit (a Reanimated shared value) to its new value.
 	useEffect(() => {
 		at.set(
 			reduced

@@ -62,6 +62,7 @@ export function useFirstLook({
 	const purchased = useRef<boolean>(false);
 	const shown = useRef<boolean>(false);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: leaves once RevenueCat reports Plus, and tells PostHog the first look was shown.
 	useEffect(() => {
 		if (status === "loading") {
 			return;

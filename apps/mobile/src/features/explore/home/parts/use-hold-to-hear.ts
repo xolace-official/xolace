@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useEffectEvent, useRef } from "react";
 import type { AccessibilityActionEvent, PressableProps } from "react-native";
 import { type SharedValue, useSharedValue } from "react-native-reanimated";
 import { press } from "@/design/springs";
@@ -28,7 +28,6 @@ export function useHoldToHear(
 	const pressed = useSharedValue(0);
 	const cap = useRef<ReturnType<typeof setTimeout> | null>(null);
 	const on = slug !== null && state.canPreview;
-	const ending = useRef<() => void>(() => undefined);
 
 	const end = () => {
 		if (cap.current) {
@@ -37,9 +36,7 @@ export function useHoldToHear(
 		}
 		actions.hearEnd(key);
 	};
-	useEffect(() => {
-		ending.current = end;
-	});
+	const endOnLeave = useEffectEvent(end);
 	const start = () => {
 		if (slug === null) {
 			return;
@@ -51,10 +48,11 @@ export function useHoldToHear(
 		}
 		cap.current = setTimeout(end, HOME_TIMING.previewCapMs);
 	};
+	// biome-ignore lint/plugin/no-unreasoned-effect: ends a running preview (audio) if the card unmounts mid-hold.
 	useEffect(
 		() => () => {
 			if (cap.current) {
-				ending.current();
+				endOnLeave();
 			}
 		},
 		[]

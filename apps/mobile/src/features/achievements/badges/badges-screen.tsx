@@ -37,6 +37,7 @@ export function BadgesScreen({ open }: { open?: OpenOnArrival }) {
 	const loaded = state.view !== undefined;
 	const known = open ? state.view?.byId.has(open.id) : undefined;
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: resets the held-badge store on entering and leaving the screen.
 	useEffect(() => {
 		resetHeld();
 		return resetHeld;
@@ -51,6 +52,7 @@ export function BadgesScreen({ open }: { open?: OpenOnArrival }) {
 		}
 	});
 	// A deep link opens its badge once the list has loaded.
+	// biome-ignore lint/plugin/no-unreasoned-effect: a timer that opens a deep-linked badge once the list has loaded.
 	useEffect(() => {
 		if (!(openId && loaded)) {
 			return;
@@ -63,6 +65,7 @@ export function BadgesScreen({ open }: { open?: OpenOnArrival }) {
 		return () => clearTimeout(id);
 	}, [openId, loaded, known, delay]);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: returns the pose (a Reanimated shared value) to rest when no badge is held.
 	useEffect(() => {
 		if (!out) {
 			pose.set(REST_POSE);

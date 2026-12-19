@@ -28,6 +28,7 @@ export function useTopic(): Topic {
 	const tracks = useQuery(api.browse.topics.getTopic, { slug });
 	const listen = useListen(fromOf(from));
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: tells PostHog which topic opened.
 	useEffect(() => {
 		posthog.capture("browse_topic_opened", { topic: slug });
 	}, [posthog, slug]);

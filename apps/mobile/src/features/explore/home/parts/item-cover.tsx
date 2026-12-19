@@ -47,6 +47,7 @@ export function ItemCover({
 	const reduced = useEffectiveReducedMotion();
 	const mark = useMark(it);
 	const held = useSharedValue(hearing ? 1 : 0);
+	// biome-ignore lint/plugin/no-unreasoned-effect: springs the cover's press (a Reanimated shared value) while hearing.
 	useEffect(() => {
 		held.set(press(hearing ? 1 : 0, reduced));
 	}, [hearing, held, reduced]);
@@ -81,6 +82,7 @@ export function ItemCover({
 
 function useHearingLabel(hearing: boolean) {
 	const v = useSharedValue(hearing ? 1 : 0);
+	// biome-ignore lint/plugin/no-unreasoned-effect: fades the veil (a Reanimated shared value) while hearing.
 	useEffect(() => {
 		v.set(
 			withTiming(hearing ? 1 : 0, {

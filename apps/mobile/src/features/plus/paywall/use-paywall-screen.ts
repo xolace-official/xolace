@@ -88,6 +88,7 @@ export function usePaywallScreen({
 		// biome-ignore lint/suspicious/noUnnecessaryConditions: payments is a feature flag (appConfig); the check keeps the payments-off build right.
 		appConfig.features.payments && !annualPkg && !monthlyPkg;
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: asks RevenueCat for the offerings again when none came back.
 	useEffect(() => {
 		if (!plansUnavailable || isLoading) {
 			return;
@@ -101,6 +102,7 @@ export function usePaywallScreen({
 	};
 
 	// biome-ignore lint/correctness/useExhaustiveDependencies: fire once on mount; summary is attribution detail, not a re-fire trigger.
+	// biome-ignore lint/plugin/no-unreasoned-effect: tells PostHog the paywall opened.
 	useEffect(() => {
 		posthog.capture("paywall_opened", {
 			session_count: summary?.sessionCount ?? null,

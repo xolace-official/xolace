@@ -13,6 +13,7 @@ import { releaseNativeAppearance } from "@/lib/native-appearance";
 export function RouteError({ error, retry }: ErrorBoundaryProps) {
 	const insets = useSafeAreaInsets();
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: reports the error to Sentry and EAS Observe, and lets go of the splash and native appearance.
 	useEffect(() => {
 		captureException(error);
 		Observe.reportError(error);

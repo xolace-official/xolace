@@ -1,5 +1,5 @@
 import { usePathname } from "expo-router";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { sendRoute } from "@/lib/navigation-gate";
 import { GiftOfferCard } from "./gift-offer-card";
 import { offerMayStay, offerPathOpen } from "./gift-offer-model";
@@ -33,12 +33,9 @@ export function GiftOfferHost({
 	const { due, safeguardActive } = state;
 	const mayStay = offerMayStay(open, safeguardActive);
 	/** Read when the record lands, which may be after they left. */
-	const mayStayNow = useRef(mayStay);
+	const mayStayNow = useEffectEvent(() => mayStay);
 
-	useEffect(() => {
-		mayStayNow.current = mayStay;
-	}, [mayStay]);
-
+	// biome-ignore lint/plugin/no-unreasoned-effect: asks the server to record the offer's show once it's due here, then draws or dismisses it.
 	useEffect(() => {
 		if (!(open && due) || offered) {
 			return;
@@ -48,7 +45,7 @@ export function GiftOfferHost({
 			if (!offer) {
 				return;
 			}
-			if (mayStayNow.current) {
+			if (mayStayNow()) {
 				setShowing(offer);
 			} else {
 				actions.dismiss(offer);
@@ -56,6 +53,7 @@ export function GiftOfferHost({
 		});
 	}, [open, due, offered, actions]);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: dismisses a shown offer with the server once they leave or a safeguard turns on.
 	useEffect(() => {
 		if (!showing || mayStay) {
 			return;

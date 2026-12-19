@@ -21,6 +21,7 @@ export const useLoaderAnimation = (config: UseLoaderAnimationConfig) => {
 		autoPlay = true,
 	} = config;
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: runs the loader's repeating Reanimated animation.
 	useEffect(() => {
 		if (!autoPlay) {
 			return;
