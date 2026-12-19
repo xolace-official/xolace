@@ -182,7 +182,7 @@ export function useComingBackHost(): {
 	useEffect(() => {
 		setBlocking(due || ep.open);
 	}, [due, ep.open, setBlocking]);
-	// biome-ignore lint/plugin/no-unreasoned-effect: tells the app store the home sheet is open.
+	// biome-ignore lint/plugin/no-unreasoned-effect: tells the app store whether the greeting (a home sheet) is open, and closed on unmount.
 	useEffect(() => {
 		setOpen(ep.open);
 		return () => setOpen(false);
