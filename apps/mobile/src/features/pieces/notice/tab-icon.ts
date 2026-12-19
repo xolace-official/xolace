@@ -63,9 +63,10 @@ export function plusWithDot(ink: string, dot: string): TabIconSource | null {
 	canvas.drawCircle(DOT_X * SCALE, DOT_Y * SCALE, DOT_R * SCALE, fill);
 
 	surface.flush();
-	const png = surface
-		.makeImageSnapshot()
-		.encodeToBase64(ImageFormat.PNG, PNG_QUALITY);
+	const image = surface.makeImageSnapshot();
+	const png = image.encodeToBase64(ImageFormat.PNG, PNG_QUALITY);
+	image.dispose();
+	surface.dispose();
 	return {
 		height: BOX,
 		scale: SCALE,
