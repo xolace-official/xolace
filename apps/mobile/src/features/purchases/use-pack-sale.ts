@@ -7,6 +7,7 @@ import { creditPacksFrom, type PackForSale } from "./credit-packs";
 import type { PackSurface } from "./pack-purchase";
 import {
 	claimDelay,
+	hasArrived,
 	IDLE,
 	isBusy,
 	isWaiting,
@@ -47,12 +48,8 @@ export function usePackSale(surface?: PackSurface): PackSale {
 	const [claims, setClaims] = useState(0);
 	const packs = creditPacksFrom(offerings);
 	// Arrived as soon as the grant shows, also one that landed while the store
-	// sheet was up. The reducer leaves the wait, so this runs once.
-	if (
-		isWaiting(purchase) &&
-		granted !== undefined &&
-		granted >= purchase.target
-	) {
+	// sheet was up. The reducer leaves the wait on the same test, so this runs once.
+	if (granted !== undefined && hasArrived(purchase, granted)) {
 		dispatch({ total: granted, type: "granted" });
 	}
 	const processing = purchase.step === "processing";
