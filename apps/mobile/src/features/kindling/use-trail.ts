@@ -183,7 +183,7 @@ export function useTrail(
 		sendSkip(step.skip);
 	};
 	const commitRef = useRef(commit);
-	// biome-ignore lint/plugin/no-unreasoned-effect: keeps the focus listener's cleanup and the close handler committing with this render's trail; neither is an effect, so no effect event.
+	// biome-ignore lint/plugin/no-unreasoned-effect: keeps the close handler, an event handler, committing with this render's trail, so it can't be an effect event; the blur cleanup and the AppState listener below read the same ref.
 	useEffect(() => {
 		commitRef.current = commit;
 	});
