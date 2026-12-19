@@ -81,6 +81,19 @@ staff granted them as goodwill. They never expire, survive Plus starting or endi
 and belong to the Xolace account that holds them: they never move to another account
 and are forfeited when the account is deleted.
 
+### Reflecting and venting
+
+**reflection**:
+A session in which a user writes or dictates what's on their mind and Xolace answers
+with a mirror of it. It is kept: its words can become memory, and one that ends
+unresolved leaves a follow-up. Not a vent, which keeps nothing, and not a Talk.
+_Avoid_: vent, journal entry
+
+**vent**:
+A user saying aloud, for a couple of minutes, what's weighing on them and letting it
+go: Xolace answers in a few spoken words and keeps nothing they said. Not a reflection.
+_Avoid_: reflection, voice note, rant
+
 ### Memory
 
 **memory**:
