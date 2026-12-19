@@ -324,6 +324,13 @@ A named bundle of what helps with one situation (exams, a breakup, can't sleep),
 by a person. A user who installs one gets their own copy. "Kit" alone is fine in copy.
 _Avoid_: toolkit, pack, playbook
 
+**kit item**:
+One thing in a support kit that helps. Either a **Xolace item**, which opens something in
+Xolace (an exercise, a track, a read), or a **plain item**, something done away from
+Xolace (make tea, go outside, call someone). A kit's items are a set to pick from, not
+steps in order. Installing a kit makes each one a tool for the user.
+_Avoid_: card, entry, step (for one item)
+
 **stress experiment**:
 One support kit item Xolace offers a user on its own to try, with a check-in afterwards
 asking whether it worked for them. A way of offering a kit item, not a separate thing.
