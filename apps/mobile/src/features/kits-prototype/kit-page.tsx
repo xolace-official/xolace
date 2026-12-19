@@ -6,9 +6,11 @@ import { AppText } from "@/components/shared/app-text";
 import { CtaButton } from "@/components/shared/cta-button";
 import { PressScale } from "@/components/shared/press-scale";
 import { useHeaderOptions } from "@/lib/header-options";
+import { KitMenuNative } from "./kit-menu-native";
 import { KitPage1 } from "./kit-page-1";
 import { KitPage2 } from "./kit-page-2";
 import { KitPage3 } from "./kit-page-3";
+import { KitPage4 } from "./kit-page-4";
 import { kitById } from "./shelf-fixtures";
 import { kitMenu, SafetyFooter } from "./shelf-parts";
 import { toggleInstall, useShelf } from "./shelf-store";
@@ -77,13 +79,17 @@ export function KitPage() {
 	return (
 		<View className="flex-1 bg-background">
 			<Stack.Screen options={{ ...header, headerShown: true, title: "" }} />
-			<Stack.Toolbar placement="right">
-				<Stack.Toolbar.Button
-					accessibilityLabel="More"
-					icon="ellipsis"
-					onPress={() => kitMenu(kit, () => router.back())}
-				/>
-			</Stack.Toolbar>
+			{page === "4" ? (
+				<KitMenuNative kit={kit} />
+			) : (
+				<Stack.Toolbar placement="right">
+					<Stack.Toolbar.Button
+						accessibilityLabel="More"
+						icon="ellipsis"
+						onPress={() => kitMenu(kit, () => router.back())}
+					/>
+				</Stack.Toolbar>
+			)}
 			<ScrollView
 				contentContainerStyle={{ paddingBottom: insets.bottom + 200 }}
 				contentInsetAdjustmentBehavior="automatic"
@@ -91,11 +97,12 @@ export function KitPage() {
 				{page === "1" ? <KitPage1 kit={kit} /> : null}
 				{page === "2" ? <KitPage2 kit={kit} /> : null}
 				{page === "3" ? <KitPage3 kit={kit} /> : null}
+				{page === "4" ? <KitPage4 kit={kit} /> : null}
 				<View className="px-4 pt-8">
 					<SafetyFooter />
 				</View>
 			</ScrollView>
-			<InstallBar id={kit.id} name={kit.name} />
+			{page === "4" ? null : <InstallBar id={kit.id} name={kit.name} />}
 			<ShelfSwitcher bottom={8} dim="page" />
 		</View>
 	);

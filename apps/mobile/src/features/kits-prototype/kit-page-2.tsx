@@ -23,7 +23,7 @@ function initial(m: Maker): string {
 	return m.kind === "partner" ? m.partner[0] : "X";
 }
 
-function PersonCard({ kit }: { kit: ShelfKit }) {
+export function PersonCard({ kit }: { kit: ShelfKit }) {
 	const ink = useTokenColor("accent-ink");
 	return (
 		<View className="gap-3 rounded-card bg-surface p-4">

@@ -7,6 +7,8 @@ import { PressScale } from "@/components/shared/press-scale";
 import { playSoftPress } from "@/lib/haptics";
 import { useTokenColor } from "@/lib/use-token-color";
 import { KIND_ICON } from "./fixtures";
+import { KitLink } from "./kit-link";
+import { addKit } from "./kit-page-4";
 import { KitCover } from "./parts";
 import {
 	isVouched,
@@ -98,10 +100,11 @@ export function KitCard({
 	width?: number;
 }) {
 	const remix = remixLine(kit);
-	return (
+	const { page } = useShelf();
+	const card = (
 		<PressScale
 			className="gap-2"
-			onPress={() => openKit(kit.id)}
+			onPress={page === "4" ? undefined : () => openKit(kit.id)}
 			style={{ width }}
 		>
 			<KitCover cover={kit.cover} size={width} />
@@ -118,6 +121,18 @@ export function KitCard({
 				<KindStrip kit={kit} />
 			</View>
 		</PressScale>
+	);
+	if (page !== "4") {
+		return card;
+	}
+	return (
+		<KitLink
+			kit={kit}
+			onAdd={() => addKit(kit)}
+			onReport={() => reportKit(kit)}
+		>
+			{card}
+		</KitLink>
 	);
 }
 

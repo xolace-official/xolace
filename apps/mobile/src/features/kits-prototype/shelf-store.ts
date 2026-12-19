@@ -15,6 +15,8 @@
  *   1  Page: the kit, its items to look through, the maker below.
  *   2  Person first: who made it and why, then the items one card at a time.
  *   3  Mix (asked for after the first look): page 1's top, page 2's item cards.
+ *   4  Album: references from the sample apps (Apple Music album page, Bluesky's starter
+ *      pack, amber's pile cover and zoom). Add in the top block, no dialog.
  *
  * In memory only: installed kits, blocked makers, hidden (reported) kits.
  */
@@ -30,6 +32,7 @@ export const PAGE_VARIANTS = [
 	{ key: "1", name: "Page" },
 	{ key: "2", name: "Person first" },
 	{ key: "3", name: "Mix: 1's top, 2's cards" },
+	{ key: "4", name: "Album · from the sample apps" },
 ] as const;
 
 export type ShelfVariant = (typeof SHELF_VARIANTS)[number]["key"];
@@ -48,7 +51,7 @@ let state: State = {
 	blocked: [],
 	hidden: [],
 	installed: ["sunday-efua"],
-	page: "3",
+	page: "4",
 	shelf: "A",
 };
 const listeners = new Set<() => void>();
