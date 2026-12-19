@@ -1,5 +1,11 @@
 import { router } from "expo-router";
-import { createContext, type ReactNode, use, useEffect } from "react";
+import {
+	createContext,
+	type ReactNode,
+	use,
+	useEffect,
+	useEffectEvent,
+} from "react";
 import { Pressable, useWindowDimensions, View } from "react-native";
 import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
 import Animated, {
@@ -33,8 +39,8 @@ export function DetachedSheet({
 	const y = useSharedValue(reduced ? 0 : height);
 	const shown = useSharedValue(0);
 
-	// biome-ignore lint/plugin/no-unreasoned-effect: springs the sheet in (Reanimated shared values) on mount.
-	useEffect(() => {
+	// Mount only: re-running on a `reduced` flip would cancel a close mid-fade.
+	const enter = useEffectEvent(() => {
 		shown.set(
 			withTiming(1, {
 				duration: reduced ? REDUCED_FADE_MS : SCRIM_IN_MS,
@@ -44,7 +50,9 @@ export function DetachedSheet({
 		if (!reduced) {
 			y.set(spring("settle", 0, false));
 		}
-	}, [y, shown, reduced]);
+	});
+	// biome-ignore lint/plugin/no-unreasoned-effect: springs the sheet in (Reanimated shared values) on mount.
+	useEffect(() => enter(), []);
 
 	const close = () => {
 		onClosed?.();

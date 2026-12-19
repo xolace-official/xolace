@@ -31,11 +31,10 @@ export function useListenMarks(
 	const lastLaps = useRef(heard.laps);
 	const { isPlaying, didJustFinish, laps } = heard;
 	// Read by the lap effect without re-running it when playing changes.
-	const playing = useRef(isPlaying);
+	const playingNow = useEffectEvent(() => isPlaying);
 
 	// biome-ignore lint/plugin/no-unreasoned-effect: counts a play each time the native player starts, and reports it to the caller's tracking (PostHog).
 	useEffect(() => {
-		playing.current = isPlaying;
 		if (isPlaying && armed.current) {
 			armed.current = false;
 			plays.current += 1;
@@ -51,7 +50,7 @@ export function useListenMarks(
 			return;
 		}
 		finished(plays.current <= 1);
-		if (lapped && playing.current) {
+		if (lapped && playingNow()) {
 			plays.current += 1;
 			played(false);
 		} else {

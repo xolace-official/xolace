@@ -126,7 +126,7 @@ export function useBadgeEngine({
 	const later = useLater();
 	const focus = (node: ViewInstance | TextInstance | null) =>
 		later(() => focusNow(node), FOCUS_MS);
-	// biome-ignore lint/plugin/no-unreasoned-effect: keeps the frame callback's events, which the UI thread schedules, reading this render's badge; no effect starts them, so no effect event.
+	// biome-ignore lint/plugin/no-unreasoned-effect: keeps the frame callback's events reading this render's badge; the frame-callback worklet captures `onEvent` and runs it through `scheduleOnRN`, so it can't be an effect event.
 	useEffect(() => {
 		cur.current = { badge, out };
 	});

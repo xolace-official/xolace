@@ -52,7 +52,7 @@ export function Coin({ pose, art, lit, back, n, greyAfterMs, dark }: Props) {
 		};
 	});
 	const [drawn, setDrawn] = useState(0);
-	// biome-ignore lint/plugin/no-unreasoned-effect: a timer that greys the coin's count after a pause.
+	// biome-ignore lint/plugin/no-unreasoned-effect: a timer that mounts the grey coin art (Skia) once the coin is on screen, since a hidden canvas never draws.
 	useEffect(() => {
 		if (lit || drawn === n) {
 			return;
