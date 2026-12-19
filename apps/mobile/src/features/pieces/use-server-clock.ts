@@ -30,6 +30,7 @@ export function useServerClock(reach: Reach, needed = true): number | null {
 	const [offset, setOffset] = useState(known);
 	const [failed, setFailed] = useState(0);
 	const [fronts, setFronts] = useState(0);
+	// biome-ignore lint/plugin/no-unreasoned-effect: forgets the server clock offset each time the app comes to the front (AppState).
 	useEffect(() => {
 		const sub = AppState.addEventListener("change", (next) => {
 			if (next === "active") {
@@ -42,6 +43,7 @@ export function useServerClock(reach: Reach, needed = true): number | null {
 		return () => sub.remove();
 	}, []);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: fronts is a trigger: each return to the front asks again, even when offset was already null.
+	// biome-ignore lint/plugin/no-unreasoned-effect: measures the server clock's offset (Convex), retrying until it can.
 	useEffect(() => {
 		if (!needed || reach !== "reachable" || offset !== null) {
 			return;

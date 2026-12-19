@@ -55,6 +55,7 @@ export function EmberGlyph({ on, presses, reduced, colors, lit }: Props) {
 	const core = useSharedValue(on ? 1 : 0);
 	const beatMs = useSharedValue<number>(CHIP.beatMs);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: fades the ember's core (a Reanimated shared value) on and off.
 	useEffect(() => {
 		core.set(
 			withTiming(on ? 1 : 0, {
@@ -64,6 +65,7 @@ export function EmberGlyph({ on, presses, reduced, colors, lit }: Props) {
 			})
 		);
 	}, [on, reduced, core]);
+	// biome-ignore lint/plugin/no-unreasoned-effect: plays the ember's beat (a Reanimated shared value) on each press.
 	useEffect(() => {
 		if (!presses || reduced) {
 			return;

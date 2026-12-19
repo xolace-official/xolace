@@ -30,6 +30,7 @@ export function EmberSeal({ size = 34, split = false }: Props) {
 	const move = useSharedValue(split && !reduced ? 1 : 0);
 	const fade = useSharedValue(split ? 1 : 0);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: splits or rejoins the seal (Reanimated shared values).
 	useEffect(() => {
 		const to = split ? 1 : 0;
 		if (reduced) {

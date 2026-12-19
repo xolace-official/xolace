@@ -26,6 +26,7 @@ export function SentRow({
 	const focused = useIsFocused();
 	const fresh = !letter.seen;
 	const shown = sentShown(letter, focused);
+	// biome-ignore lint/plugin/no-unreasoned-effect: marks a fresh sent letter seen on the server (Convex) once its row is on screen.
 	useEffect(() => {
 		if (focused && fresh) {
 			onSeen(letter.id);
@@ -34,11 +35,13 @@ export function SentRow({
 
 	const status = LETTERS.status[letter.status] ?? LETTERS.status.waiting;
 	const waiting = letter.status === "waiting";
-	const act = waiting
-		? { label: LETTERS.withdraw.action, name: WITHDRAW, run: onWithdraw }
-		: sentDismissable(letter.status)
-			? { label: LETTERS.dismiss, name: DISMISS, run: onDismiss }
-			: null;
+	let act: { label: string; name: string; run: (id: string) => void } | null =
+		null;
+	if (waiting) {
+		act = { label: LETTERS.withdraw.action, name: WITHDRAW, run: onWithdraw };
+	} else if (sentDismissable(letter.status)) {
+		act = { label: LETTERS.dismiss, name: DISMISS, run: onDismiss };
+	}
 	return (
 		<View
 			accessibilityActions={

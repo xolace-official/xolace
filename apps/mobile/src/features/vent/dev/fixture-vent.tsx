@@ -44,6 +44,7 @@ export function FixtureVent({ fixture, seed, play = "none", reduced }: Props) {
 	});
 
 	// Scripts the visit once; a new `play` scripts it again.
+	// biome-ignore lint/plugin/no-unreasoned-effect: dev-state timers that script the visit.
 	useEffect(() => {
 		const ids: ReturnType<typeof setTimeout>[] = [];
 		const at = (ms: number, go: (s: Steps) => unknown) =>

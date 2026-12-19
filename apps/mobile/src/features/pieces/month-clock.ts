@@ -17,6 +17,7 @@ function msToNextUtcMonth(now: number) {
  */
 export function useUtcMonthNow() {
 	const [now, setNow] = useState(Date.now);
+	// biome-ignore lint/plugin/no-unreasoned-effect: a timer that ticks the clock over at the next UTC month.
 	useEffect(() => {
 		const id = setTimeout(() => setNow(Date.now()), msToNextUtcMonth(now));
 		return () => clearTimeout(id);

@@ -1,5 +1,4 @@
 import type { NativeTabsTriggerIconProps } from "expo-router/native-tabs";
-import { useEffect, useState } from "react";
 import { useScheme } from "@/design/scheme";
 import { useTokenColors } from "@/lib/use-token-color";
 import { plusWithDot } from "./tab-icon";
@@ -26,21 +25,13 @@ export function useMakeTabIcon(
 ): NativeTabsTriggerIconProps | null {
 	const scheme = useScheme();
 	const [accent, danger] = useTokenColors(["accent", "danger"]);
-	const [icon, setIcon] = useState<NativeTabsTriggerIconProps | null>(null);
-
-	useEffect(() => {
-		if (!dot) {
-			setIcon(null);
-			return;
-		}
-		const plain = plusWithDot(SYSTEM_GLYPH_INK[scheme], danger);
-		const selected = plusWithDot(accent, danger);
-		setIcon(
-			plain && selected
-				? { renderingMode: "original", src: { default: plain, selected } }
-				: null
-		);
-	}, [dot, scheme, accent, danger]);
-
-	return icon;
+	if (!dot) {
+		return null;
+	}
+	// Drawn while rendering: the compiler redraws it only when an input changes.
+	const plain = plusWithDot(SYSTEM_GLYPH_INK[scheme], danger);
+	const selected = plusWithDot(accent, danger);
+	return plain && selected
+		? { renderingMode: "original", src: { default: plain, selected } }
+		: null;
 }

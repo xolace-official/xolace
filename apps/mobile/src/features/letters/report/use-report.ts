@@ -22,6 +22,7 @@ export function useReport(id: string): LetterReport {
 		}
 	}, []);
 	const gone = letter === null;
+	// biome-ignore lint/plugin/no-unreasoned-effect: leaves the report sheet (navigation) once the letter is gone.
 	useEffect(() => {
 		if (gone) {
 			leave();

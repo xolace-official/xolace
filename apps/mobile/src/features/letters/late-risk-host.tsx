@@ -25,6 +25,7 @@ export function LateRiskHost({
 	const [showing, setShowing] = useState<LateRisk | null>(null);
 	const heard = useRef(false);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: arms the late-risk sheet each time the app comes to the front (AppState).
 	useEffect(() => {
 		const sub = AppState.addEventListener("change", (state) => {
 			if (state === "active") {
@@ -47,6 +48,7 @@ export function LateRiskHost({
 			.catch((error: unknown) => captureException(error));
 	});
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: a timer that tells PostHog the late-risk sheet showed, once it has slid in.
 	useEffect(() => {
 		if (showing === null || heard.current) {
 			return;
@@ -58,6 +60,7 @@ export function LateRiskHost({
 		return () => clearTimeout(t);
 	}, [showing, reduced]);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: a timer that disarms the late-risk sheet a while after the app came to the front.
 	useEffect(() => {
 		if (!armed) {
 			return;

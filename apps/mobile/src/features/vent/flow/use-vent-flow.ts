@@ -73,6 +73,7 @@ export function useVentFlow(
 			});
 		})
 	);
+	// biome-ignore lint/plugin/no-unreasoned-effect: hands the loaded typeface to the field's layers (Skia).
 	useEffect(() => {
 		if (typeface) {
 			layers.faceLoaded(typeface);
@@ -87,12 +88,14 @@ export function useVentFlow(
 		setPhaseState(next);
 	};
 	const latest = useRef(backend);
+	// biome-ignore lint/plugin/no-unreasoned-effect: keeps the vent clock's timers, set in earlier renders, reading this render's backend; they aren't effects, so no effect event.
 	useEffect(() => {
 		latest.current = backend;
 	});
 	const act = () => latest.current.actions;
 	const [clock] = useState(ventClock);
 	const { at, clear } = clock;
+	// biome-ignore lint/plugin/no-unreasoned-effect: starts the vent clock on mount and stops it on unmount.
 	useEffect(() => {
 		clock.start();
 		return () => clock.stop();
@@ -217,6 +220,7 @@ export function useVentFlow(
 		}
 	});
 	// Only a new stage moves the burn on.
+	// biome-ignore lint/plugin/no-unreasoned-effect: moves the burn (the field's animation) on at each new stage.
 	useEffect(() => {
 		onStage(stage);
 	}, [stage]);

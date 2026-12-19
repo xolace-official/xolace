@@ -46,6 +46,7 @@ export function ComposerScreen({ focus }: { focus?: string }) {
 	// When the newest card was asked for: a later one is a new piece joining.
 	const newest = thread[0]?.requestedAt;
 	const seenNewest = useRef(newest);
+	// biome-ignore lint/plugin/no-unreasoned-effect: scrolls the list (a native scroll view) to the top when a new piece joins.
 	useEffect(() => {
 		if (newPieceJoined(seenNewest.current, newest)) {
 			scroll.current?.scrollTo({ animated: !reduced, y: 0 });

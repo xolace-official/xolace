@@ -18,11 +18,13 @@ export function useReplyVoice() {
 	const voiceMs =
 		status.isLoaded && status.duration > 0 ? status.duration * MS_PER_S : null;
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: hands the native player's loaded length to a waiting speak().
 	useEffect(() => {
 		if (voiceMs !== null) {
 			onLoaded.current?.(voiceMs);
 		}
 	}, [voiceMs]);
+	// biome-ignore lint/plugin/no-unreasoned-effect: releases the audio focus on unmount.
 	useEffect(() => () => releaseAudioFocus(focus), []);
 
 	const waitForLength = () =>

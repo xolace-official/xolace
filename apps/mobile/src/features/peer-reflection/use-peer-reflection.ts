@@ -39,6 +39,7 @@ export function usePeerReflectionData(): PeerReflection {
 	const gone = useGoneStore((s) => s.gone);
 	const leave = useGoneStore((s) => s.leave);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: starts the session's path on the server (Convex) once it's selected.
 	useEffect(() => {
 		if (started.current || !sessionId || !session) {
 			return;
@@ -54,6 +55,7 @@ export function usePeerReflectionData(): PeerReflection {
 		}
 	}, [sessionId, session, startPath]);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: goes home (navigation) when there's no session to show.
 	useEffect(() => {
 		if (!(isLoading || sessionId || finishing.current)) {
 			goHome();

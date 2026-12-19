@@ -21,6 +21,7 @@ export function ReadScreen({ fromPush = false }: { fromPush?: boolean }) {
 	const letter = live ?? kept;
 	const gone = live === null;
 	const hadIt = kept !== null;
+	// biome-ignore lint/plugin/no-unreasoned-effect: tells the screen reader the letter has gone and leaves the reader (navigation).
 	useEffect(() => {
 		if (gone) {
 			announce(readerGoneLine(hadIt));

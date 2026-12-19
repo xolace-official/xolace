@@ -107,6 +107,7 @@ export function useStage(
 			seen.current.set(c.id, { gone: c.gone !== null, on });
 		});
 	});
+	// biome-ignore lint/plugin/no-unreasoned-effect: lights the cards' stars (Reanimated shared values) once the stage is lit.
 	useEffect(() => {
 		if (lit) {
 			syncStars();

@@ -41,6 +41,7 @@ export function LitWord({
 	onLayout,
 }: Props) {
 	const p = useSharedValue(0);
+	// biome-ignore lint/plugin/no-unreasoned-effect: lights the word (a Reanimated shared value) at its start.
 	useEffect(() => {
 		if (startMs === null) {
 			return;

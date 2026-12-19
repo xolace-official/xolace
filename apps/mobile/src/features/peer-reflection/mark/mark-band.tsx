@@ -34,6 +34,7 @@ export function MarkBand({ W, breath, ui, ...mark }: Props) {
 	const oy = none ? LAYOUT.band.noneShift : 0;
 	const ld = useSharedValue(0);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: runs the loading sweep (a Reanimated shared value) while marks load.
 	useEffect(() => {
 		if (!loading || reduced) {
 			cancelAnimation(ld);
@@ -93,6 +94,7 @@ interface RingsProps {
 
 function AloneRings({ ui, reduced, ...at }: RingsProps) {
 	const [second, setSecond] = useState(false);
+	// biome-ignore lint/plugin/no-unreasoned-effect: a timer that adds the second ring halfway through the first.
 	useEffect(() => {
 		if (!ui || reduced) {
 			return;

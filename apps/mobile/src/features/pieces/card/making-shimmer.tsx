@@ -15,6 +15,7 @@ const SWING = 0.4;
 export function MakingShimmer({ height }: { height: number }) {
 	const reduced = useEffectiveReducedMotion();
 	const x = useSharedValue(0);
+	// biome-ignore lint/plugin/no-unreasoned-effect: runs the making shimmer (a Reanimated shared value).
 	useEffect(() => {
 		if (!reduced) {
 			x.set(withRepeat(withTiming(1, { duration: PULSE_MS }), -1, true));

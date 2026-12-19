@@ -207,19 +207,24 @@ export function useSitClock({
 	}, false);
 
 	const { setActive } = frame;
+	// biome-ignore lint/plugin/no-unreasoned-effect: runs the clock's frame callback (Reanimated) while the sit runs.
 	useEffect(() => {
 		setActive(running);
 		return () => setActive(false);
 	}, [running, setActive]);
+	// biome-ignore lint/plugin/no-unreasoned-effect: hands the frozen flag to the UI thread (a Reanimated shared value).
 	useEffect(() => {
 		frozenSv.set(frozen);
 	}, [frozen, frozenSv]);
+	// biome-ignore lint/plugin/no-unreasoned-effect: hands the settle flag to the UI thread (a Reanimated shared value).
 	useEffect(() => {
 		settleSv.set(settle);
 	}, [settle, settleSv]);
+	// biome-ignore lint/plugin/no-unreasoned-effect: hands Reduce Motion to the UI thread (a Reanimated shared value).
 	useEffect(() => {
 		reducedSv.set(reduced);
 	}, [reduced, reducedSv]);
+	// biome-ignore lint/plugin/no-unreasoned-effect: hands the stage's size to the UI thread (a Reanimated shared value).
 	useEffect(() => {
 		size.set({ H, W });
 	}, [W, H, size]);

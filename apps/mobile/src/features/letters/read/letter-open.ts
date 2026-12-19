@@ -50,6 +50,7 @@ export function useLetterOpen({
 	const drift = useSharedValue(hiding ? 1 : 0);
 	const [dragSplit, setDragSplit] = useState(false);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: seals the letter or unfolds it open (Reanimated shared values).
 	useEffect(() => {
 		if (sealed) {
 			top.set(1);
@@ -77,6 +78,7 @@ export function useLetterOpen({
 		);
 	}, [sealed, reduced, top, bottom, crease, progress, split]);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: drifts the letter out of sight and back (a Reanimated shared value).
 	useEffect(() => {
 		drift.set(t(hiding ? 1 : 0, reduced ? M.reducedMs : M.hide.ms, DRIFT));
 	}, [hiding, reduced, drift]);

@@ -34,6 +34,7 @@ export function ArrivalLetter({
 	const rotate = useSharedValue(fresh ? A.from.rotate : 0);
 	const opacity = useSharedValue(fresh ? 0 : 1);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: flies the arriving letter in (Reanimated shared values) the first time it's on screen.
 	useEffect(() => {
 		if (!focused || played.has(id)) {
 			return;

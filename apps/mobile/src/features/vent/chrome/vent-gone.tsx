@@ -21,6 +21,7 @@ export function VentGone() {
 	const gone = state.phase === "gone";
 	const { capAfter } = state;
 	const o = useSharedValue(0);
+	// biome-ignore lint/plugin/no-unreasoned-effect: shows and fades the gone line (a Reanimated shared value).
 	useEffect(() => {
 		if (!gone) {
 			return;

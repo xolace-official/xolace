@@ -22,6 +22,7 @@ export function usePretendVoice(
 		level.set(voiceLevel(f.timeSinceFirstFrame, loud));
 	}, false);
 	const { setActive } = frame;
+	// biome-ignore lint/plugin/no-unreasoned-effect: runs the dev voice's frame callback (Reanimated) while it speaks.
 	useEffect(() => {
 		setActive(speaking);
 		if (!speaking) {

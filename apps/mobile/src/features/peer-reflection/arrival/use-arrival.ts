@@ -29,10 +29,12 @@ export function useArrival({ ready, n, words, hold, events }: Args) {
 	const end = arrivalEnd(words, n);
 	const arrive = useSharedValue(0);
 	const ev = useRef(events);
+	// biome-ignore lint/plugin/no-unreasoned-effect: keeps the arrival's events reading this render's handlers; the animated reactions' worklets capture them and run them through `scheduleOnRN`, so they can't be effect events.
 	useEffect(() => {
 		ev.current = events;
 	});
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: runs the cards' arrival clock (a Reanimated shared value).
 	useEffect(() => {
 		if (!ready) {
 			arrive.set(0);

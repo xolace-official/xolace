@@ -12,6 +12,7 @@ export function useReaderUndo({ state, actions }: LetterReader) {
 	const [undo, setUndo] = useState<Undo | null>(state.opens.undo);
 	const [acknowledgedHere, setAcknowledgedHere] = useState(false);
 	const [timer] = useState(() => createUndoTimer(UNDO_MS, setUndo));
+	// biome-ignore lint/plugin/no-unreasoned-effect: settles a pending undo with the server when the reader unmounts.
 	useEffect(() => () => timer.leave(), [timer]);
 
 	const begin = (kind: Undo, commit: () => void, after: () => void) => {

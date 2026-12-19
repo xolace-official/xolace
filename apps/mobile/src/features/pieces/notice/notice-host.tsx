@@ -51,6 +51,7 @@ export function PieceNoticeHost({
 		setWasActive(active);
 		setSettling(active);
 	}
+	// biome-ignore lint/plugin/no-unreasoned-effect: a timer that ends the grace after the app resumes.
 	useEffect(() => {
 		if (!settling) {
 			return;

@@ -1,5 +1,5 @@
 import { usePostHog } from "posthog-react-native";
-import { useEffect, useRef } from "react";
+import { useEffect, useEffectEvent } from "react";
 import { usePlusEntitlement } from "@/features/purchases/use-plus-entitlement";
 import {
 	trackComposerLeft,
@@ -39,16 +39,11 @@ export function useComposerVisit({
 }) {
 	const posthog = usePostHog();
 	const { status } = usePlusEntitlement();
-	const latest = useRef(words);
-	useEffect(() => {
-		latest.current = words;
-	}, [words]);
+	const wroteAny = useEffectEvent(() => hadWords(words));
 	// The plan when the visit opens, without reopening it when it loads.
-	const planAtOpen = useRef(status);
-	useEffect(() => {
-		planAtOpen.current = status;
-	}, [status]);
+	const planNow = useEffectEvent(() => status);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: tells PostHog the composer opened, and on leaving that it was left.
 	useEffect(() => {
 		if (!active) {
 			return;
@@ -56,16 +51,17 @@ export function useComposerVisit({
 		trackComposerOpened(
 			posthog,
 			enterComposer(kindling ? "kindling" : "make_tab"),
-			planAtOpen.current
+			planNow()
 		);
 		return () => {
 			if (leaveComposer()) {
-				trackComposerLeft(posthog, hadWords(latest.current));
+				trackComposerLeft(posthog, wroteAny());
 			}
 		};
 	}, [active, kindling, posthog]);
 
 	const { lengthS } = words;
+	// biome-ignore lint/plugin/no-unreasoned-effect: tells PostHog the first time a visit is short of credits.
 	useEffect(() => {
 		if (!active || short === null || status === "loading") {
 			return;

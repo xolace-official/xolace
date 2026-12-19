@@ -24,6 +24,7 @@ interface Props {
 
 export function FeltLabel({ on, others, reduced }: Props) {
 	const lab = useSharedValue(on ? 1 : 0);
+	// biome-ignore lint/plugin/no-unreasoned-effect: fades the felt label (a Reanimated shared value) on and off.
 	useEffect(() => {
 		lab.set(
 			withTiming(on ? 1 : 0, {

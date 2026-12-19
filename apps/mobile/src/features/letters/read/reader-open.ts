@@ -39,6 +39,7 @@ export function useReaderOpen({
 		focus.current = null;
 	};
 	// biome-ignore lint/correctness/useExhaustiveDependencies: unmount-only cleanup; stopFocus reads nothing but the focus ref.
+	// biome-ignore lint/plugin/no-unreasoned-effect: stops the pending accessibility focus timer on unmount.
 	useEffect(() => stopFocus, []);
 
 	const open = () => {

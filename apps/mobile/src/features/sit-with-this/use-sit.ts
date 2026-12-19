@@ -53,6 +53,7 @@ export function useSitData(): Sit {
 	const focused = useIsFocused();
 	useSwapOptions(standalone ? null : sessionId);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: lifts the swap sheet's double-tap latch once navigation brings focus back.
 	useEffect(() => {
 		if (focused) {
 			opening.current = false;
@@ -60,6 +61,7 @@ export function useSitData(): Sit {
 	}, [focused]);
 
 	const exerciseTitle = result?.exercise.title;
+	// biome-ignore lint/plugin/no-unreasoned-effect: tells PostHog the sit opened, once.
 	useEffect(() => {
 		if (!exerciseTitle || announced.current) {
 			return;
@@ -68,6 +70,7 @@ export function useSitData(): Sit {
 		posthog.capture("sit_opened", { exercise: exerciseTitle, from });
 	}, [exerciseTitle, from, posthog]);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: starts the session's path on the server (Convex) once it's selected.
 	useEffect(() => {
 		if (standalone || started.current || !sessionId || !session) {
 			return;
@@ -116,6 +119,7 @@ export function useSitData(): Sit {
 	};
 
 	const back = useEffectEvent(() => finish(false));
+	// biome-ignore lint/plugin/no-unreasoned-effect: takes Android's back while the sit is in focus.
 	useEffect(() => {
 		if (!focused) {
 			return;

@@ -32,6 +32,7 @@ export function Rise({
 	children: ReactNode;
 }) {
 	const y = useSharedValue<number>(reduced ? 0 : REVEAL.dy);
+	// biome-ignore lint/plugin/no-unreasoned-effect: slides the line in (a Reanimated shared value), staggered by its order.
 	useEffect(() => {
 		if (reduced) {
 			y.set(0);

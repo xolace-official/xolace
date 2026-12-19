@@ -13,6 +13,7 @@ export function useDrop(
 		onDrop(reason);
 	};
 	const dropFromSystem = useEffectEvent(drop);
+	// biome-ignore lint/plugin/no-unreasoned-effect: drops a recording when the app goes to the background (AppState) or Android's back closes it.
 	useEffect(() => {
 		const sub = AppState.addEventListener("change", (next) => {
 			if (next === "background" && phaseRef.current === "rec") {

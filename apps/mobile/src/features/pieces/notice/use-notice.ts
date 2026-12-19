@@ -19,6 +19,7 @@ export function useNoticeShown(shown: Unseen | null) {
 	const posthog = usePostHog();
 	const id = shown?._id;
 	const outcome = shown?.state;
+	// biome-ignore lint/plugin/no-unreasoned-effect: tells PostHog a notice showed.
 	useEffect(() => {
 		if (id && outcome) {
 			trackNoticeShown(posthog, outcome);
@@ -37,6 +38,7 @@ export function useNoticeOpened(
 ) {
 	const posthog = usePostHog();
 	const counted = useRef<string | null>(null);
+	// biome-ignore lint/plugin/no-unreasoned-effect: tells PostHog a notice was opened from a push or the banner, once per notice.
 	useEffect(() => {
 		const via = from === "push" || from === "banner" ? from : null;
 		const outcome = notice === "ready" || notice === "failed" ? notice : null;
@@ -69,6 +71,7 @@ export function useSeeingPieces(focused: boolean) {
 	);
 	const active = useAppActive();
 	const pending = focused && active && (unseen?.length ?? 0) > 0;
+	// biome-ignore lint/plugin/no-unreasoned-effect: marks the unseen pieces seen on the server (Convex) while Make is on screen.
 	useEffect(() => {
 		if (pending) {
 			markSeen().catch(report);

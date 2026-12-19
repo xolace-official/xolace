@@ -45,6 +45,7 @@ export function useFixturePeers({
 	};
 
 	const reportId = reportAfter === undefined ? null : given?.[reportAfter]?._id;
+	// biome-ignore lint/plugin/no-unreasoned-effect: a dev-state timer that plays a report landing and its toast.
 	useEffect(() => {
 		if (!reportId) {
 			return;
