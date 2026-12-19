@@ -26,6 +26,7 @@ import {
 	ShortShelf,
 	TileShelf,
 } from "@/features/explore/home/parts/shelves";
+import { ExploreKits } from "@/features/kits-prototype/explore-kits";
 import { useMiniPlayerInset } from "@/lib/now-playing/now-playing-store";
 
 const DOORS_TOP = 8;
@@ -46,6 +47,8 @@ export function HomeScreen() {
 			<HomeSection top={DOORS_TOP}>
 				<Doors />
 			</HomeSection>
+			{/* PROTOTYPE (#1192): where the kit shelf shows on Explore. Throwaway. */}
+			<ExploreKits />
 			{/* The shelves still loading step aside for one message once Xolace can't be reached. */}
 			{shelvesLoading(state) ? <Loading>{null}</Loading> : null}
 			{cont && cont.length > 0 ? (

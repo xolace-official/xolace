@@ -8,7 +8,11 @@ import { PressScale } from "@/components/shared/press-scale";
 import { useTokenColor } from "@/lib/use-token-color";
 import { COPY, INSTALLED_KIT, type ProtoDraft } from "./fixtures";
 import { Chip, KitCover, openMaker } from "./parts";
-import { PrototypeSwitcher } from "./switcher";
+import { ForWhatsComing, NeedGrid } from "./shelf-b";
+import { SHELF } from "./shelf-fixtures";
+import { KitRowWide, openShelf } from "./shelf-parts";
+import { useShelf } from "./shelf-store";
+import { ShelfSwitcher } from "./shelf-switcher";
 import { setDay, useProto } from "./variant-store";
 
 function KitRow({
@@ -55,6 +59,7 @@ const shareLater = (kit: ProtoDraft) =>
 export function KitsHome() {
 	const insets = useSafeAreaInsets();
 	const { day, saved } = useProto();
+	const { installed, shelf } = useShelf();
 	const accentInk = useTokenColor("accent-ink");
 	return (
 		<View className="flex-1 bg-background">
@@ -144,6 +149,9 @@ export function KitsHome() {
 
 				<View>
 					<AppText variant="headline">Installed</AppText>
+					{SHELF.filter((k) => installed.includes(k.id)).map((k) => (
+						<KitRowWide key={k.id} kit={k} />
+					))}
 					<KitRow
 						action="Remix"
 						by={INSTALLED_KIT.maker}
@@ -151,8 +159,28 @@ export function KitsHome() {
 						onAction={() => openMaker("remix")}
 					/>
 				</View>
+
+				{/* PROTOTYPE (#1192): in B the shelf lives here; elsewhere one way to it. */}
+				{shelf === "B" ? (
+					<>
+						<ForWhatsComing />
+						<NeedGrid />
+					</>
+				) : (
+					<PressScale
+						className="flex-row items-center gap-3 rounded-card bg-surface p-4"
+						onPress={openShelf}
+					>
+						<AppText className="flex-1" variant="body" weight="semibold">
+							Find a kit
+						</AppText>
+						<AppText color="muted" variant="footnote">
+							The shelf
+						</AppText>
+					</PressScale>
+				)}
 			</ScrollView>
-			<PrototypeSwitcher />
+			<ShelfSwitcher dim="shelf" />
 		</View>
 	);
 }

@@ -13,4 +13,7 @@ export const kitsPrototypeScreens: readonly RootScreen[] = [
 		name: "kits-prototype-saved",
 		options: { presentation: "modal" },
 	},
+	{ capture: "allowed", name: "kits-prototype-shelf" },
+	{ capture: "allowed", name: "kits-prototype-need" },
+	{ capture: "allowed", name: "kits-prototype-kit" },
 ];
