@@ -25,6 +25,7 @@ export function usePendingGiftSignature() {
 	/** The signature being signed: one call for it, whatever re-renders. */
 	const signing = useRef<PendingSignature | null>(null);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: signs a kept gift through Convex once it shows in the given list.
 	useEffect(() => {
 		const gift = due && given && arrived(given, due.productId, due.known);
 		if (!(userId && due && gift) || signing.current === due) {

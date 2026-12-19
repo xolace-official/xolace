@@ -19,10 +19,12 @@ export function useFamilyList(): FamilyList {
 	const musicIntroSeen = useAppStore((s) => s.musicIntroSeen);
 	const supportAudioIntroSeen = useAppStore((s) => s.supportAudioIntroSeen);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: tells PostHog which family list opened.
 	useEffect(() => {
 		posthog.capture("browse_family_opened", { family });
 	}, [family, posthog]);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: opens the family's intro (expo-router) until it has been seen.
 	useEffect(() => {
 		const seen = family === "music" ? musicIntroSeen : supportAudioIntroSeen;
 		if (!seen) {

@@ -302,18 +302,13 @@
       "includes": [
         "src/**",
         "!**/*.test.*",
-        "!src/components/shared/**",
-        "!src/features/achievements/**",
         "!src/features/coming-back/**",
-        "!src/features/explore/**",
-        "!src/features/gifts/**",
         "!src/features/kindling/**",
         "!src/features/lantern/**",
         "!src/features/letters/**",
         "!src/features/peer-reflection/**",
         "!src/features/pieces/**",
         "!src/features/player/**",
-        "!src/features/plus/**",
         "!src/features/quotes/**",
         "!src/features/reflect/**",
         "!src/features/session-end/**",
@@ -321,8 +316,7 @@
         "!src/features/talk/**",
         "!src/features/today/**",
         "!src/features/vent/**",
-        "!src/features/you/**",
-        "!src/lib/audio/**"
+        "!src/features/you/**"
       ],
       "plugins": ["../../tools/biome/no-unreasoned-effect.grit"]
     },

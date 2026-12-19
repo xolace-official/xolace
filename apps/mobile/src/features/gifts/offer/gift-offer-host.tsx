@@ -1,5 +1,5 @@
 import { usePathname } from "expo-router";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { sendRoute } from "@/lib/navigation-gate";
 import { GiftOfferCard } from "./gift-offer-card";
 import { offerMayStay, offerPathOpen } from "./gift-offer-model";
@@ -12,7 +12,7 @@ import { type ShownGiftOffer, useGiftOffer } from "./use-gift-offer";
  * one moment and the server's own checks (age, safeguard) have the last word.
  * The card stays until it leaves, or until they leave those places or a
  * safeguard turns on, when it goes at once (a dismissal unless they tapped
- * it); a show recorded after they left is dismissed without drawing. Once per
+ * it); a show recorded after they left, or after the host unmounted, is dismissed without drawing. Once per
  * mount, so a refused or failed record never brings it back. In the app only:
  * nothing here reaches push, email or Telegram.
  */
@@ -33,12 +33,19 @@ export function GiftOfferHost({
 	const { due, safeguardActive } = state;
 	const mayStay = offerMayStay(open, safeguardActive);
 	/** Read when the record lands, which may be after they left. */
-	const mayStayNow = useRef(mayStay);
+	const mayStayNow = useEffectEvent(() => mayStay);
+	/** The host unmounted (they signed out) while a show was being recorded. */
+	const gone = useRef<boolean>(false);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: marks the host gone on unmount, so a show the server records after that is dismissed with it.
 	useEffect(() => {
-		mayStayNow.current = mayStay;
-	}, [mayStay]);
+		gone.current = false;
+		return () => {
+			gone.current = true;
+		};
+	}, []);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: asks the server to record the offer's show once it's due here, then draws or dismisses it.
 	useEffect(() => {
 		if (!(open && due) || offered) {
 			return;
@@ -48,7 +55,7 @@ export function GiftOfferHost({
 			if (!offer) {
 				return;
 			}
-			if (mayStayNow.current) {
+			if (!gone.current && mayStayNow()) {
 				setShowing(offer);
 			} else {
 				actions.dismiss(offer);
@@ -56,6 +63,7 @@ export function GiftOfferHost({
 		});
 	}, [open, due, offered, actions]);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: dismisses a shown offer with the server once they leave or a safeguard turns on.
 	useEffect(() => {
 		if (!showing || mayStay) {
 			return;

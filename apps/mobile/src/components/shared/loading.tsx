@@ -39,6 +39,7 @@ export function Loading({
 	const focused = useIsFocused();
 	// Kept here, not in the message, which remounts each time the connection drops again.
 	const speech = useRef(cantLoadStart);
+	// biome-ignore lint/plugin/no-unreasoned-effect: announces to the screen reader (VoiceOver, TalkBack) when this screen can't load.
 	useEffect(() => {
 		const step = cantLoadStep(speech.current, { focused, stalled });
 		speech.current = step.next;

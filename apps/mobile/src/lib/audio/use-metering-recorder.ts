@@ -40,6 +40,7 @@ export function useMeteringRecorder(
 		}
 	};
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: clears the metering poll interval on unmount.
 	useEffect(
 		() => () => {
 			if (pollRef.current) {

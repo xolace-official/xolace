@@ -95,6 +95,7 @@ export function usePlayback<T extends Playable>(
 	};
 
 	// biome-ignore lint/correctness/useExhaustiveDependencies: `key` names exactly what mint fetches; a new fetchTrack identity each render isn't a new track.
+	// biome-ignore lint/plugin/no-unreasoned-effect: fetches the track's signed URL from the server for each new track.
 	useEffect(() => {
 		let cancelled = false;
 		mint()
@@ -124,6 +125,7 @@ export function usePlayback<T extends Playable>(
 		eventStatus.id === player.id ? eventStatus : player.currentStatus;
 
 	// biome-ignore lint/correctness/useExhaustiveDependencies: track and lockScreen are read for lock-screen metadata only, not resume triggers.
+	// biome-ignore lint/plugin/no-unreasoned-effect: resumes a new native player once it loads: seek, audio session, lock-screen controls.
 	useEffect(() => {
 		if (!(pending.current && status.isLoaded)) {
 			return;
@@ -149,10 +151,12 @@ export function usePlayback<T extends Playable>(
 		})().catch((e) => console.error("[usePlayback] resume failed:", e));
 	}, [status.isLoaded, player]);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: sets the native player's volume.
 	useEffect(() => {
 		player.volume = nativeVolume(volume, gain);
 	}, [player, volume, gain]);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: sets the native player's looping.
 	useEffect(() => {
 		player.loop = nativeLoop(loop, stopAtEnd);
 	}, [player, loop, stopAtEnd]);
@@ -160,12 +164,14 @@ export function usePlayback<T extends Playable>(
 	// A new player (another track, or a fresh link) starts with nothing run
 	// dry: an old track's offline pause mustn't carry over to it (#1009).
 	// biome-ignore lint/correctness/useExhaustiveDependencies: player is the trigger: each new player starts from nothing played.
+	// biome-ignore lint/plugin/no-unreasoned-effect: resets run-dry tracking for each new native player.
 	useEffect(() => {
 		lastTime.current = 0;
 		reached.current = 0;
 		setDry(false);
 	}, [player]);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: pauses the native player when it runs dry offline.
 	useEffect(() => {
 		if (!status.isBuffering) {
 			wantsToPlay.current = status.playing;
@@ -185,6 +191,7 @@ export function usePlayback<T extends Playable>(
 
 	// Native looping wraps to 0 without a finish event; spot the wrap instead.
 	// biome-ignore lint/correctness/useExhaustiveDependencies: a wrap shows up only as a time change; loop and the status flags are read as they are then.
+	// biome-ignore lint/plugin/no-unreasoned-effect: counts a lap when the native player's time wraps while looping.
 	useEffect(() => {
 		const prev = lastTime.current;
 		lastTime.current = status.currentTime;
@@ -202,12 +209,14 @@ export function usePlayback<T extends Playable>(
 
 	// A lock-screen play command resumes the native player without passing
 	// through `toggle`, so claim focus from the status too.
+	// biome-ignore lint/plugin/no-unreasoned-effect: claims audio focus when the native player starts from the lock screen.
 	useEffect(() => {
 		if (status.playing) {
 			claimAudioFocus(focus, () => player.pause());
 		}
 	}, [status.playing, player]);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: drops the lock-screen controls when the native player finishes.
 	useEffect(() => {
 		if (status.didJustFinish) {
 			player.setActiveForLockScreen(false);

@@ -74,6 +74,7 @@ export function useArrivalFlow({
 		}
 	};
 	const clock = useArrivalClock({ eng, fa, onEvent });
+	// biome-ignore lint/plugin/no-unreasoned-effect: stops the arrival's frame callback (Reanimated) on unmount.
 	useEffect(() => () => clock.setActive(false), [clock]);
 
 	const wake = () => {

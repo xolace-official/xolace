@@ -128,6 +128,7 @@ export function SparksCard({ sparks }: { sparks: SparksView }) {
 function FillBar({ share, label }: { share: number; label: string }) {
 	const reduced = useEffectiveReducedMotion();
 	const fill = useSharedValue(reduced ? share : 0);
+	// biome-ignore lint/plugin/no-unreasoned-effect: fills the bar (a Reanimated shared value) to its share.
 	useEffect(() => {
 		fill.set(
 			reduced

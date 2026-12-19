@@ -95,6 +95,7 @@ function Chip({
 	const ringOff = clearOf(separator);
 	const reduced = useEffectiveReducedMotion();
 	const p = useSharedValue(on ? 1 : 0);
+	// biome-ignore lint/plugin/no-unreasoned-effect: fades the chip (a Reanimated shared value) on and off.
 	useEffect(() => {
 		p.set(
 			withTiming(on ? 1 : 0, {

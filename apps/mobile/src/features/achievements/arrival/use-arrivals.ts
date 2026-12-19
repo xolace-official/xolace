@@ -67,6 +67,7 @@ export function useArrivals(
 		setPlan(next);
 	}
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: a settle timer before the arrival opens.
 	useEffect(() => {
 		if (!plan || open) {
 			return;

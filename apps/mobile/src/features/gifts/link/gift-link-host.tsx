@@ -31,11 +31,13 @@ export function GiftLinkHost({ isPresented, uncovered }: Props) {
 	const pathname = usePathname();
 	const { code, promptDue, referrerRead } = usePendingGiftState();
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: marks in the gift-link store that a claim can open while mounted.
 	useEffect(() => {
 		setCanClaim(true);
 		return () => setCanClaim(false);
 	}, []);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: reads Android's Play install referrer for a gift code, once.
 	useEffect(() => {
 		if (Platform.OS !== "android" || !referrerUnread()) {
 			return;
@@ -52,6 +54,7 @@ export function GiftLinkHost({ isPresented, uncovered }: Props) {
 	}, []);
 
 	// biome-ignore lint/correctness/useExhaustiveDependencies: code, promptDue and referrerRead are triggers: the store's fields re-run this once the referrer is read, or a code kept.
+	// biome-ignore lint/plugin/no-unreasoned-effect: opens a kept gift link (expo-router) once nothing covers the app.
 	useEffect(() => {
 		// "/" is the landing hand-off to Today: open over Today, not under it.
 		if (

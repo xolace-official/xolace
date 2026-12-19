@@ -40,6 +40,7 @@ export function useClaim(code: string): Claim {
 	// again): the app's Plus comes from RevenueCat. Never a waiting month.
 	const started = step.step === "claimed" && step.gift.kind === "plus_month";
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: refreshes RevenueCat's customer info once a claim starts.
 	useEffect(() => {
 		if (started) {
 			refreshCustomerInfo().catch(() => undefined);
@@ -52,6 +53,7 @@ export function useClaim(code: string): Claim {
 
 	// Asked once per attempt, and its answer kept even if the connection
 	// flickers on the way: each lookup costs a try against the rate limit.
+	// biome-ignore lint/plugin/no-unreasoned-effect: asks Convex what the code holds, once per attempt.
 	useEffect(() => {
 		if (!looking || asked.current === attempt) {
 			return;

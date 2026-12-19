@@ -90,6 +90,7 @@ export function Tipped({
 		};
 	};
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: springs the tip into its seat (a Reanimated shared value).
 	useEffect(() => {
 		if (!seat || reduced) {
 			return;

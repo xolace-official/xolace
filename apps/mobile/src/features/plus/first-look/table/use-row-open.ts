@@ -28,6 +28,7 @@ export function useRowOpen({ focus, free, height, open, reduced }: Options) {
 	const o = useSharedValue(open ? 1 : 0);
 	const natural = useSharedValue<number>(height);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: opens and closes the row (Reanimated shared values).
 	useEffect(() => {
 		if (free) {
 			return;
@@ -48,6 +49,7 @@ export function useRowOpen({ focus, free, height, open, reduced }: Options) {
 		o.set(withTiming(to, { duration: OPEN_FADE_MS, ...PLAY_AS_CHOSEN }));
 	}, [free, o, open, p, reduced]);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: moves screen-reader focus to the opened row's body.
 	useEffect(() => {
 		if (!focus) {
 			return;

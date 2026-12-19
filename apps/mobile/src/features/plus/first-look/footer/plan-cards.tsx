@@ -27,6 +27,7 @@ export function PlanCards({ reduced }: { reduced: boolean }) {
 	const half = sellable.length > 1 ? (w - GAP) / 2 : w;
 	const x = sellable.indexOf(state.plan) > 0 ? half + GAP : 0;
 	const tx = useSharedValue(-1);
+	// biome-ignore lint/plugin/no-unreasoned-effect: slides the selection (a Reanimated shared value) to the picked plan.
 	useEffect(() => {
 		if (w === 0) {
 			return;

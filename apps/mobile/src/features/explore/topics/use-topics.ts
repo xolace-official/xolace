@@ -11,6 +11,7 @@ export function useTopics(): Topics {
 	const posthog = usePostHog();
 	const topics = useQuery(api.browse.topics.getTopics, {});
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: tells PostHog the topics list opened.
 	useEffect(() => {
 		posthog.capture("browse_topics_opened");
 	}, [posthog]);

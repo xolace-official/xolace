@@ -31,6 +31,7 @@ export function RotatingPlaceholder({ items, running, reduced }: Props) {
 	const subtle = useTokenColor("subtle");
 	const [swaps, setSwaps] = useState(0);
 	const count = items.length;
+	// biome-ignore lint/plugin/no-unreasoned-effect: an interval that rotates the placeholder while running.
 	useEffect(() => {
 		if (!running || count < 2) {
 			return;

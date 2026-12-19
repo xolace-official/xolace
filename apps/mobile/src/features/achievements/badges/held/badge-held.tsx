@@ -61,6 +61,7 @@ export function BadgeHeld({ pose }: { pose: SharedValue<Pose> }) {
 	const o = shown?.o ?? { r: 0, x: 0, y: 0 };
 	const reach = useSharedValue(0);
 	const glowSv = useSharedValue(glow);
+	// biome-ignore lint/plugin/no-unreasoned-effect: sets the glow's reach and colour (Reanimated shared values).
 	useEffect(() => {
 		reach.set(
 			Math.hypot(Math.max(o.x, W - o.x), Math.max(o.y, H - o.y)) + REACH_PAD
@@ -71,6 +72,7 @@ export function BadgeHeld({ pose }: { pose: SharedValue<Pose> }) {
 	// Only while Achievements is on top: a screen pushed from the badge (the
 	// share card, Settings › Widget) takes Back for itself.
 	const focused = useIsFocused();
+	// biome-ignore lint/plugin/no-unreasoned-effect: takes Android's back to close the held badge while Achievements is on top.
 	useEffect(() => {
 		if (!(open && focused)) {
 			return;

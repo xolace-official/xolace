@@ -39,6 +39,7 @@ export const useLayerPortal = () => use(LayerPortalContext)?.name ?? null;
 /** Inside a layer, back closes this first while it's open. Outside one, nothing. */
 export function useCloseOnLayerBack(open: boolean, close: () => void) {
 	const back = use(LayerPortalContext)?.back;
+	// biome-ignore lint/plugin/no-unreasoned-effect: registers close with the back-handler stack while the layer is open.
 	useEffect(() => {
 		if (!(open && back)) {
 			return;

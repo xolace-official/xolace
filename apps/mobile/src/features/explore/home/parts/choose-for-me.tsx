@@ -24,6 +24,7 @@ export function ChooseForMe({ pool }: { pool: readonly HomeItem[] }) {
 	const [turn, setTurn] = useState(0);
 	const [dim, setDim] = useState(false);
 	const swap = useRef<ReturnType<typeof setTimeout> | null>(null);
+	// biome-ignore lint/plugin/no-unreasoned-effect: clears the swap timer on unmount.
 	useEffect(
 		() => () => {
 			if (swap.current) {
@@ -49,12 +50,12 @@ export function ChooseForMe({ pool }: { pool: readonly HomeItem[] }) {
 			setTurn((t) => t + 1);
 		}, HOME_TIMING.anotherMs / 2);
 	};
-	const go =
-		it.kind === "entry"
-			? HOME.read
-			: isLocked(it, state.locked)
-				? HOME.plus
-				: HOME.play;
+	let go: string = HOME.play;
+	if (it.kind === "entry") {
+		go = HOME.read;
+	} else if (isLocked(it, state.locked)) {
+		go = HOME.plus;
+	}
 
 	return (
 		<View

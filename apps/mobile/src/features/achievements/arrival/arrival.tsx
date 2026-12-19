@@ -60,6 +60,7 @@ export function Arrival({ badges, milestone, still, onDone, ref }: Props) {
 	const { eng, phase } = flow;
 	useImperativeHandle(ref, () => ({ start: flow.start }));
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: prefetches the badges' art into the image cache.
 	useEffect(() => {
 		for (const b of badges) {
 			if (typeof b.art.source === "string") {
