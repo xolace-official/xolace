@@ -1083,7 +1083,7 @@ const main = async (): Promise<number> => {
 	const root = findRepoRoot(process.cwd());
 	const base = resolveBase(root, options.base);
 	if (options.clean) {
-		return runClean(root, base.ref, process.argv.slice(2));
+		return await runClean(root, base.ref, process.argv.slice(2));
 	}
 	const untracked = listUntrackedFiles(root);
 	const changed = listChangedFiles(root, base.sha, untracked);
