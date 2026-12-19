@@ -24,6 +24,7 @@ export function useStreakIgnite({
 	const [shown, setShown] = useState(count);
 	const ignite = useEffectEvent(play);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: timers that ignite the streak and roll its count once Today is in front.
 	useEffect(() => {
 		if (!focused) {
 			return;

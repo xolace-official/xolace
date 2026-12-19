@@ -62,6 +62,7 @@ export function KindlingLive({ kindling, width, onScreen }: Props) {
 
 	const lit = kin.shown.filter((s) => s === "done").length;
 	const wash = useSharedValue(washWidth(lit));
+	// biome-ignore lint/plugin/no-unreasoned-effect: widens the wash (a Reanimated shared value) as twigs light.
 	useEffect(() => {
 		wash.set(
 			withTiming(washWidth(lit), {

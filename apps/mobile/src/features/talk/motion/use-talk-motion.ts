@@ -37,6 +37,7 @@ export function useTalkMotion({
 	const glowScale = useSharedValue(1);
 	const reducedSV = useSharedValue(reduced);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: hands reduced motion to the worklets (a Reanimated shared value).
 	useEffect(() => reducedSV.set(reduced), [reduced, reducedSV]);
 
 	const playIntro = () => {
@@ -82,6 +83,7 @@ export function useTalkMotion({
 		conversation.set(opens === "conversation" ? 1 : 0);
 	};
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: crossfades the companion and conversation views (Reanimated shared values).
 	useEffect(() => {
 		if (phase !== "talk" && phase !== "ending") {
 			return;
@@ -92,6 +94,7 @@ export function useTalkMotion({
 	}, [phase, view, reduced, stage, conversation]);
 
 	const before = phase === "start";
+	// biome-ignore lint/plugin/no-unreasoned-effect: breathes the glow (Reanimated shared values) while the companion talks, and rests it otherwise.
 	useEffect(() => {
 		cancelAnimation(glowOpacity);
 		cancelAnimation(glowScale);

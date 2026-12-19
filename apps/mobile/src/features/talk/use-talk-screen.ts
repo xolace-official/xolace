@@ -1,6 +1,6 @@
 import { api } from "@xolace/backend/convex/_generated/api";
 import type { Id } from "@xolace/backend/convex/_generated/dataModel";
-import { useConvex, useQuery } from "convex/react";
+import { useQuery } from "convex/react";
 import {
 	getRecordingPermissionsAsync,
 	requestRecordingPermissionsAsync,
@@ -21,36 +21,8 @@ import { useSingleFlight } from "@/lib/use-single-flight";
 import { TALK_COPY } from "./copy";
 import type { TalkScreen } from "./talk-data";
 import { isLow, phaseOf, resourceUrl } from "./talk-model";
+import type { Reopen } from "./use-reopened-thread";
 import { useTalk } from "./use-talk";
-import type { ThreadLine } from "./use-thread";
-
-interface Reopen {
-	sessionId: Id<"sessions">;
-	thread: ThreadLine[];
-}
-
-export function useReopenedThread(): Reopen | "loading" | undefined {
-	const { reopen } = useLocalSearchParams<{ reopen?: string }>();
-	const sessionId = reopen as Id<"sessions"> | undefined;
-	const convex = useConvex();
-	const [thread, setThread] = useState<ThreadLine[] | Error | undefined>(
-		undefined
-	);
-	useEffect(() => {
-		if (sessionId) {
-			convex
-				.query(api.talk.turns.thread, { sessionId })
-				.then(setThread, setThread);
-		}
-	}, [convex, sessionId]);
-	if (thread instanceof Error) {
-		throw thread;
-	}
-	if (!sessionId) {
-		return;
-	}
-	return thread ? { sessionId, thread } : "loading";
-}
 
 export function useTalkScreenData(reopen?: Reopen): TalkScreen {
 	// Talk it through on a check-in (#1108) names the card it came from.
@@ -70,6 +42,7 @@ export function useTalkScreenData(reopen?: Reopen): TalkScreen {
 	const [startError, setStartError] = useState<string | null>(null);
 	const justEnded = useRef<boolean>(false);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: reads the mic permission (expo-audio) once.
 	useEffect(() => {
 		getRecordingPermissionsAsync()
 			.then((p) => setMicAsk(p.status === "undetermined"))
@@ -80,10 +53,12 @@ export function useTalkScreenData(reopen?: Reopen): TalkScreen {
 			talk.start();
 		}
 	});
+	// biome-ignore lint/plugin/no-unreasoned-effect: starts the talk (the voice session) on mount when reopened.
 	useEffect(() => startReopened(), []);
 	// The server's refusal, when the app couldn't tell first (credits still
 	// loading, or spent elsewhere): offer the way to more, as a low start does.
 	// It can land after the app lock locks, so it waits for unlock (#1140).
+	// biome-ignore lint/plugin/no-unreasoned-effect: opens More talk time (the router, after unlock) when the server refuses for time used.
 	useEffect(() => {
 		if (talk.error === TALK_COPY.start.timeUsed) {
 			sendRoute({ action: "push", href: "/more-talk-time" });
@@ -97,6 +72,7 @@ export function useTalkScreenData(reopen?: Reopen): TalkScreen {
 			toast(TALK_COPY.live.ended);
 		}
 	});
+	// biome-ignore lint/plugin/no-unreasoned-effect: shows the ended toast on unmount when the talk just ended.
 	useEffect(() => () => leave(), []);
 
 	return {

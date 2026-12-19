@@ -34,6 +34,7 @@ export function useHold(reduced: boolean, holdable: boolean) {
 	const holding = useSharedValue(false);
 	const swept = useRef<boolean>(false);
 	const bloom = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+	// biome-ignore lint/plugin/no-unreasoned-effect: clears the bloom timer on unmount.
 	useEffect(() => () => clearTimeout(bloom.current), []);
 	const touch = useRef(HOLD_REST);
 	const step = (e: HoldEvent) => {

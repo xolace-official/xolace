@@ -37,13 +37,16 @@ export function useHeroFace({
 	const glad = useRef<ReturnType<typeof setTimeout>>(undefined);
 	const smiling = useRef<boolean>(false);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: moves the Xolace face (its engine) to the pose, cancelling a pending smile.
 	useEffect(() => {
 		clearTimeout(glad.current);
 		smiling.current = false;
 		to(pose);
 	}, [to, pose]);
+	// biome-ignore lint/plugin/no-unreasoned-effect: clears the smile timer on unmount.
 	useEffect(() => () => clearTimeout(glad.current), []);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: nods the Xolace face (its engine) each time a new line is heard.
 	useEffect(() => {
 		if (heard > heardBefore.current) {
 			nod();

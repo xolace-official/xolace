@@ -73,6 +73,7 @@ export function useSkyMotion(
 	};
 
 	// biome-ignore lint/correctness/useExhaustiveDependencies: m's fields are shared values (stable), but m is a new object each render; phase, reduced and dark are the triggers.
+	// biome-ignore lint/plugin/no-unreasoned-effect: moves the sky to the phase (Reanimated shared values).
 	useEffect(() => {
 		const r = reduced;
 		const t = (ms: number, easing = EASE_CSS) =>

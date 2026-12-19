@@ -42,6 +42,7 @@ export function SwapLayer({ out, fadeIn, reduced, children }: Props) {
 		});
 		opacity.set(reduced ? rise : withDelay(SWAP.inAt, rise));
 	});
+	// biome-ignore lint/plugin/no-unreasoned-effect: fades the leaving card (a Reanimated shared value).
 	useEffect(() => {
 		fade(leaving);
 	}, [leaving]);

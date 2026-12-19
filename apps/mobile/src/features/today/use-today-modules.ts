@@ -39,6 +39,7 @@ function useCampfireStatsOnce(wanted: boolean): {
 		stats: CampfireStats | null;
 		settled: boolean;
 	}>({ settled: false, stats: null });
+	// biome-ignore lint/plugin/no-unreasoned-effect: reads the campfire stats from the server (Convex) once wanted.
 	useEffect(() => {
 		if (!wanted) {
 			return;
@@ -106,6 +107,7 @@ const utcClock = () => {
 
 function useUtcClock() {
 	const [clock, setClock] = useState(utcClock);
+	// biome-ignore lint/plugin/no-unreasoned-effect: re-reads the clock when the app comes back (AppState).
 	useEffect(() => {
 		const sub = AppState.addEventListener("change", (state) => {
 			if (state === "active") {

@@ -57,6 +57,7 @@ export function Door({
 	]);
 	const copy = COPY.doors[id];
 	const p = useSharedValue(reduced ? 1 : 0);
+	// biome-ignore lint/plugin/no-unreasoned-effect: bursts the door in (a Reanimated shared value).
 	useEffect(() => {
 		if (reduced) {
 			return;

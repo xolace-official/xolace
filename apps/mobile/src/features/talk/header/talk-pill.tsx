@@ -44,7 +44,9 @@ export function TalkPill({ top, before, motion, running }: Props) {
 	const line = pillLine(state.presence, secondsLeft, state.clockFromS);
 
 	const { to, nod } = face;
+	// biome-ignore lint/plugin/no-unreasoned-effect: moves the Xolace face (its engine) to the presence's pose.
 	useEffect(() => to(poseForPresence(state.presence)), [to, state.presence]);
+	// biome-ignore lint/plugin/no-unreasoned-effect: nods the Xolace face (its engine) each time a new line is heard.
 	useEffect(() => {
 		if (heard > heardBefore.current) {
 			nod();

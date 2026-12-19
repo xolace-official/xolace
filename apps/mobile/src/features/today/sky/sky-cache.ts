@@ -16,6 +16,7 @@ const SETTLE_MARGIN_MS = 150;
 
 export function useSkySettled(phase: TodayPhase, reduced: boolean): boolean {
 	const [settledPhase, setSettledPhase] = useState(phase);
+	// biome-ignore lint/plugin/no-unreasoned-effect: a timer that settles the sky's phase once the change has drawn.
 	useEffect(() => {
 		if (settledPhase === phase) {
 			return;
@@ -67,6 +68,7 @@ export function useSkyBake(
 	const ridgesImage = useSharedValue<SkImage | null>(null);
 	const [readyKey, setReadyKey] = useState<string | null>(null);
 	const layers = useEffectEvent(() => ({ backdrop, ridges }));
+	// biome-ignore lint/plugin/no-unreasoned-effect: bakes the sky's layers into images (Skia, async) for each look.
 	useEffect(() => {
 		let alive = true;
 		const layer = layers();

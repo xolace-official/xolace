@@ -30,6 +30,7 @@ export function useSimulatedLevel(listening: boolean, speaking: boolean) {
 	}, false);
 
 	const { setActive } = frame;
+	// biome-ignore lint/plugin/no-unreasoned-effect: runs the simulated mic level (a frame callback and a Reanimated shared value) while listening.
 	useEffect(() => {
 		setActive(listening);
 		if (!listening) {
@@ -38,6 +39,7 @@ export function useSimulatedLevel(listening: boolean, speaking: boolean) {
 		return () => setActive(false);
 	}, [listening, setActive, level]);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: raises the simulated voice level (a Reanimated shared value) while speaking.
 	useEffect(() => {
 		loud.set(withTiming(speaking ? 1 : 0, REST));
 	}, [speaking, loud]);

@@ -26,6 +26,7 @@ function FadeUp({ delay, children }: { delay: number; children: ReactNode }) {
 
 export function Choices({ onBack }: { onBack: () => void }) {
 	const titleRef = useRef<ComponentRef<typeof AppText>>(null);
+	// biome-ignore lint/plugin/no-unreasoned-effect: a timer that moves the screen reader's focus to the choices' title once they've burst in.
 	useEffect(() => {
 		const id = setTimeout(() => {
 			if (titleRef.current) {

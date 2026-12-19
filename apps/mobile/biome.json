@@ -304,9 +304,7 @@
         "!**/*.test.*",
         "!src/features/coming-back/**",
         "!src/features/player/**",
-        "!src/features/reflect/**",
-        "!src/features/talk/**",
-        "!src/features/today/**"
+        "!src/features/reflect/**"
       ],
       "plugins": ["../../tools/biome/no-unreasoned-effect.grit"]
     },

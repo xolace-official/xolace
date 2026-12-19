@@ -41,6 +41,7 @@ function useSwap(
 		setShown(layer);
 		setSwapped(true);
 	}
+	// biome-ignore lint/plugin/no-unreasoned-effect: a timer that ends the swap once the new card is in.
 	useEffect(() => {
 		if (leaving === null) {
 			return;

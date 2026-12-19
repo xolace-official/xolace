@@ -31,6 +31,7 @@ export function InkReveal({ w, h, cover, onCovered, onDone }: Props) {
 
 	const done = useEffectEvent(onDone);
 	const covered = useEffectEvent(onCovered);
+	// biome-ignore lint/plugin/no-unreasoned-effect: waits two frames (requestAnimationFrame) for the cover to draw, then reports it covered.
 	useEffect(() => {
 		let second = 0;
 		const first = requestAnimationFrame(() => {
@@ -42,6 +43,7 @@ export function InkReveal({ w, h, cover, onCovered, onDone }: Props) {
 		};
 	}, []);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: plays the ink reveal (a Reanimated shared value), then reports it done.
 	useEffect(() => {
 		const finish = () => done();
 		r.set(

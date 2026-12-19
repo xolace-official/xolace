@@ -83,6 +83,7 @@ export function useTalk(
 	const [ending, setEnding] = useState(false);
 	const mirrorLater = useRef<boolean>(false);
 	const mounted = useRef<boolean>(true);
+	// biome-ignore lint/plugin/no-unreasoned-effect: tells the voice session's async callbacks whether the hook is still mounted.
 	useEffect(() => {
 		mounted.current = true;
 		return () => {
@@ -187,6 +188,7 @@ export function useTalk(
 	} = convo;
 	const connected = status === "connected";
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: polls the voice session's mic and speaker volume into the levels (Reanimated shared values) while connected.
 	useEffect(() => {
 		if (!connected) {
 			return;

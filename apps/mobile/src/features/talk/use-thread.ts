@@ -96,6 +96,7 @@ export function useThread(earlier: ThreadLine[] = []) {
 		);
 	};
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: clears the live line's timers on unmount.
 	useEffect(() => () => live.current?.timers.forEach(clearTimeout), []);
 
 	return {

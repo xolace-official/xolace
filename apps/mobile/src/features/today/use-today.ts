@@ -60,6 +60,7 @@ function useStreak(
 		setShown(step.shown);
 		setToKeep({ ...step.keep, userId });
 	}
+	// biome-ignore lint/plugin/no-unreasoned-effect: remembers the streak on the device (unified storage).
 	useEffect(() => {
 		if (toKeep) {
 			keep(STREAK_KEY, toKeep);
@@ -79,6 +80,7 @@ function useIntro(day: string, userId: string | null | undefined): boolean {
 	if (intro.day !== day || intro.userId !== userId) {
 		setIntro({ day, due: due(), userId });
 	}
+	// biome-ignore lint/plugin/no-unreasoned-effect: remembers the intro was shown today on the device (unified storage).
 	useEffect(() => {
 		if (intro.due && intro.userId) {
 			keep(INTRO_KEY, { day: intro.day, userId: intro.userId });
@@ -93,6 +95,7 @@ function useMonthPrompt(now: Date): string | null {
 	const carried = useQuery(api.monthlyEvents.prompt.getCarried);
 	const [ended, setEnded] = useState(0);
 	const until = carried?.carryUntil;
+	// biome-ignore lint/plugin/no-unreasoned-effect: a timer that drops the carried month prompt when its carry window ends.
 	useEffect(() => {
 		const ms = until === undefined ? 0 : until - Date.now();
 		if (until === undefined || ms <= 0 || ms > MAX_TIMER_MS) {

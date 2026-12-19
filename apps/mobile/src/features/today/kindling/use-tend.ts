@@ -54,6 +54,7 @@ export function useTend(kindlingId: string, now: States, reduced: boolean) {
 			setResetN((n) => n + 1);
 		}
 	}
+	// biome-ignore lint/plugin/no-unreasoned-effect: clears the tend's timers and beat (a Reanimated shared value) on a reset.
 	useEffect(() => {
 		if (resetN === 0) {
 			return;
@@ -66,6 +67,7 @@ export function useTend(kindlingId: string, now: States, reduced: boolean) {
 
 	const { shown } = tend;
 	const i = newlyTended(shown, now);
+	// biome-ignore lint/plugin/no-unreasoned-effect: timers that play a tend (its beat, haptic and count) once Today is in front.
 	useEffect(() => {
 		if (!focused || i < 0) {
 			return;
@@ -108,6 +110,7 @@ export function useTend(kindlingId: string, now: States, reduced: boolean) {
 		return () => clearTimeout(settle);
 	}, [beat, focused, i, reduced, shown]);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: clears the tend's timers on unmount.
 	useEffect(
 		() => () => {
 			clearAll(peekTimer.current);

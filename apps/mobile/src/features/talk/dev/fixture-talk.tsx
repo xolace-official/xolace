@@ -131,6 +131,7 @@ export function FixtureTalk(p: FixtureTalkProps) {
 			steps[p.step]();
 		}
 	});
+	// biome-ignore lint/plugin/no-unreasoned-effect: a dev-state timer that plays the state's scripted step.
 	useEffect(() => {
 		const id = setTimeout(playStep, STEP_AT_MS);
 		return () => clearTimeout(id);

@@ -28,6 +28,7 @@ const PHASES: readonly TodayPhase[] = ["dawn", "day", "evening", "late"];
 
 function usePhase(start: TodayPhase, cycle: boolean): TodayPhase {
 	const [index, setIndex] = useState(() => PHASES.indexOf(start));
+	// biome-ignore lint/plugin/no-unreasoned-effect: a dev-state timer that cycles the day's phases.
 	useEffect(() => {
 		if (!cycle) {
 			return;
@@ -87,6 +88,7 @@ export function FixtureToday({
 	const noData = offline || loading;
 	const covers = useFixtureCovers();
 	const [wordIn, setWordIn] = useState(!lateWord);
+	// biome-ignore lint/plugin/no-unreasoned-effect: a dev-state timer that brings the word in.
 	useEffect(() => {
 		if (wordIn) {
 			return;
@@ -96,6 +98,7 @@ export function FixtureToday({
 	}, [wordIn]);
 	const phase = usePhase(start, cycle);
 	const [grown, setGrown] = useState(false);
+	// biome-ignore lint/plugin/no-unreasoned-effect: a dev-state timer that grows the ignited streak.
 	useEffect(() => {
 		if (!ignite) {
 			return;
