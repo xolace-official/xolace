@@ -4,9 +4,24 @@ import { router, Stack } from "expo-router";
 import { Alert } from "react-native";
 import type { ShelfKit } from "./shelf-fixtures";
 import { confirmBlock, reportKit } from "./shelf-parts";
+import { toggleInstall, useShelf } from "./shelf-store";
 
 export function KitMenuNative({ kit }: { kit: ShelfKit }) {
 	const gone = () => router.back();
+	const { installed } = useShelf();
+	const remove = () =>
+		Alert.alert(
+			`Remove ${kit.name}?`,
+			"Its items stop being your tools. Anything you changed in them goes too.",
+			[
+				{ style: "cancel", text: "Keep it" },
+				{
+					onPress: () => toggleInstall(kit.id),
+					style: "destructive",
+					text: "Remove",
+				},
+			]
+		);
 	return (
 		<Stack.Toolbar placement="right">
 			<Stack.Toolbar.Menu accessibilityLabel="More" icon="ellipsis">
@@ -24,6 +39,15 @@ export function KitMenuNative({ kit }: { kit: ShelfKit }) {
 				>
 					Make your own from this
 				</Stack.Toolbar.MenuAction>
+				{installed.includes(kit.id) ? (
+					<Stack.Toolbar.MenuAction
+						destructive
+						icon="minus.circle"
+						onPress={remove}
+					>
+						Remove from my kits
+					</Stack.Toolbar.MenuAction>
+				) : null}
 				<Stack.Toolbar.MenuAction
 					destructive
 					icon="flag"
