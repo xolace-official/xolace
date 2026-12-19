@@ -8,6 +8,7 @@ import { PressScale } from "@/components/shared/press-scale";
 import { useHeaderOptions } from "@/lib/header-options";
 import { KitPage1 } from "./kit-page-1";
 import { KitPage2 } from "./kit-page-2";
+import { KitPage3 } from "./kit-page-3";
 import { kitById } from "./shelf-fixtures";
 import { kitMenu, SafetyFooter } from "./shelf-parts";
 import { toggleInstall, useShelf } from "./shelf-store";
@@ -87,7 +88,9 @@ export function KitPage() {
 				contentContainerStyle={{ paddingBottom: insets.bottom + 200 }}
 				contentInsetAdjustmentBehavior="automatic"
 			>
-				{page === "1" ? <KitPage1 kit={kit} /> : <KitPage2 kit={kit} />}
+				{page === "1" ? <KitPage1 kit={kit} /> : null}
+				{page === "2" ? <KitPage2 kit={kit} /> : null}
+				{page === "3" ? <KitPage3 kit={kit} /> : null}
 				<View className="px-4 pt-8">
 					<SafetyFooter />
 				</View>

@@ -60,9 +60,41 @@ function PersonCard({ kit }: { kit: ShelfKit }) {
 	);
 }
 
-export function KitPage2({ kit }: { kit: ShelfKit }) {
+/** Page 2's items: one card each, swiped sideways. */
+export function ItemCards({ kit }: { kit: ShelfKit }) {
 	const { width } = useWindowDimensions();
 	const card = width - 56;
+	return (
+		<ScrollView
+			contentContainerClassName="gap-3 px-4"
+			decelerationRate="fast"
+			horizontal
+			showsHorizontalScrollIndicator={false}
+			snapToInterval={card + 12}
+		>
+			{kit.items.map((i, n) => (
+				<View
+					className="gap-3 rounded-card border border-border p-4"
+					key={i.key}
+					style={{ width: card }}
+				>
+					<View className="flex-row items-center gap-3">
+						<KindIcon item={i} />
+						<AppText color="muted" variant="caption">
+							{`${n + 1} of ${kit.items.length} · ${
+								i.kind === "plain" ? actionLine(i) : KIND_LABEL[i.kind]
+							}`}
+						</AppText>
+					</View>
+					<AppText variant="headline">{i.name}</AppText>
+					<ItemDetails item={i} />
+				</View>
+			))}
+		</ScrollView>
+	);
+}
+
+export function KitPage2({ kit }: { kit: ShelfKit }) {
 	const remix = remixLine(kit);
 	return (
 		<View className="gap-6 pt-2">
@@ -87,32 +119,7 @@ export function KitPage2({ kit }: { kit: ShelfKit }) {
 				<AppText className="px-4" variant="headline">
 					{`${kit.items.length} things to try`}
 				</AppText>
-				<ScrollView
-					contentContainerClassName="gap-3 px-4"
-					decelerationRate="fast"
-					horizontal
-					showsHorizontalScrollIndicator={false}
-					snapToInterval={card + 12}
-				>
-					{kit.items.map((i, n) => (
-						<View
-							className="gap-3 rounded-card border border-border p-4"
-							key={i.key}
-							style={{ width: card }}
-						>
-							<View className="flex-row items-center gap-3">
-								<KindIcon item={i} />
-								<AppText color="muted" variant="caption">
-									{`${n + 1} of ${kit.items.length} · ${
-										i.kind === "plain" ? actionLine(i) : KIND_LABEL[i.kind]
-									}`}
-								</AppText>
-							</View>
-							<AppText variant="headline">{i.name}</AppText>
-							<ItemDetails item={i} />
-						</View>
-					))}
-				</ScrollView>
+				<ItemCards kit={kit} />
 			</View>
 		</View>
 	);

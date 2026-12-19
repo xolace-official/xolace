@@ -67,10 +67,11 @@ function ItemRow({ item }: { item: ProtoItem }) {
 	);
 }
 
-export function KitPage1({ kit }: { kit: ShelfKit }) {
+/** Page 1's top: cover beside name and maker, then "For when" and the need pill. */
+export function KitTop({ kit }: { kit: ShelfKit }) {
 	const remix = remixLine(kit);
 	return (
-		<View className="gap-6 px-4 pt-2">
+		<>
 			<View className="flex-row gap-4">
 				<KitCover cover={kit.cover} size={104} />
 				<View className="flex-1 justify-center gap-1">
@@ -96,6 +97,28 @@ export function KitPage1({ kit }: { kit: ShelfKit }) {
 					))}
 				</View>
 			</View>
+		</>
+	);
+}
+
+export function MakerNote({ kit }: { kit: ShelfKit }) {
+	if (!kit.note) {
+		return null;
+	}
+	return (
+		<View className="gap-1 rounded-card bg-surface p-4">
+			<AppText color="muted" variant="overline">
+				{`FROM ${makerLine(kit.maker).split(" ·")[0].toUpperCase()}`}
+			</AppText>
+			<AppText variant="quote">{kit.note}</AppText>
+		</View>
+	);
+}
+
+export function KitPage1({ kit }: { kit: ShelfKit }) {
+	return (
+		<View className="gap-6 px-4 pt-2">
+			<KitTop kit={kit} />
 			<View>
 				<AppText variant="headline">{`What's inside · ${kit.items.length}`}</AppText>
 				<AppText color="muted" variant="footnote">
@@ -105,14 +128,7 @@ export function KitPage1({ kit }: { kit: ShelfKit }) {
 					<ItemRow item={i} key={i.key} />
 				))}
 			</View>
-			{kit.note ? (
-				<View className="gap-1 rounded-card bg-surface p-4">
-					<AppText color="muted" variant="overline">
-						{`FROM ${makerLine(kit.maker).split(" ·")[0].toUpperCase()}`}
-					</AppText>
-					<AppText variant="quote">{kit.note}</AppText>
-				</View>
-			) : null}
+			<MakerNote kit={kit} />
 		</View>
 	);
 }
