@@ -121,6 +121,9 @@ has today, the suggestion, then effort and impact.
 
 ## C. Peer chat (Stream), Talk and Vent
 
+Peer chat is moving off Stream. The chat ideas below still apply to the in-house version;
+the full feature list is [in-house-chat-features.md](../in-house-chat-features.md).
+
 ### C1. Turn on Stream's accessibility layer
 
 - **Xolace:** `lib/stream-chat/stream-chat-provider.tsx` renders
