@@ -45,7 +45,7 @@ export function useStopMotion(
 	const tone = useSharedValue(toneFor(passed, dim));
 	const alpha = useSharedValue(passed ? PASSED_ALPHA : 1);
 	const veil = useSharedValue(dim ? DIM_VEIL : 0);
-	const label = useSharedValue(labelFor(dim, passed));
+	const label = useSharedValue(labelFor(dim && !passed, passed));
 
 	// biome-ignore lint/plugin/no-unreasoned-effect: lights the stop and springs its badge (Reanimated shared values) when it's done.
 	useEffect(() => {
