@@ -133,11 +133,30 @@ function questionsOf(
 }
 
 /**
+ * Whether the card is still on the day its outreach's check-in asks about.
+ * "It got moved" re-dates a session's card in place, so a send that settles
+ * after the move is about a day the card no longer holds. An outreach with
+ * no check-in day (a nudge) always is.
+ */
+export function onCheckInDay(
+	card: Doc<"follow_up_cards">,
+	outreach: Doc<"outreach">
+): boolean {
+	const { moment } = outreach;
+	return (
+		moment?.kind !== "memory_item" ||
+		moment.checkIn === undefined ||
+		card.anchorDate === moment.checkIn.date
+	);
+}
+
+/**
  * Marks the card an event check-in names once it was sent (`checkInSentAt`),
  * on every channel's success and never at claim: a failed send leaves the
  * card as it was. Sent means the provider accepted it (Expo, Telegram), not
  * that it reached the phone: that is the rule. Only the first send marks it;
- * "It got moved" clears it.
+ * "It got moved" clears it, and a send that settles after the move, about the
+ * old day, leaves it cleared.
  */
 export async function markCheckInSent(
 	ctx: MutationCtx,
@@ -148,7 +167,12 @@ export async function markCheckInSent(
 		outreach?.intent === "event_check_in" && outreach.followUpId
 			? await ctx.db.get("follow_up_cards", outreach.followUpId)
 			: null;
-	if (card && card.checkInSentAt === undefined) {
+	if (
+		outreach &&
+		card &&
+		card.checkInSentAt === undefined &&
+		onCheckInDay(card, outreach)
+	) {
 		await ctx.db.patch("follow_up_cards", card._id, {
 			checkInSentAt: Date.now(),
 		});

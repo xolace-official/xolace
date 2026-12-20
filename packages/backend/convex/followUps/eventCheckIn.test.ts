@@ -488,6 +488,30 @@ describe("an event check-in's card (#1249)", () => {
 		expect(cancels).toEqual([]);
 	});
 
+	it("stays unmarked when a send about the old day settles after It got moved (#1279 review)", async () => {
+		const itemId = await toldOfInterview();
+		const sessionCard = await sessionCardOn(itemId, "pending", "standard", {
+			createdAt: THURSDAY_9AM - 10 * MINUTE,
+		});
+		await sweepAt(THURSDAY_9AM);
+		await user.t.mutation(api.followUps.eventMove.moveEvent, {
+			cardId: sessionCard,
+			date: "2026-12-19",
+		});
+
+		// Another channel's send of the same check-in settles late.
+		const { markCheckInSent } = await import("./eventCheckIn");
+		const [outreach] = await user.root.run((ctx) =>
+			ctx.db.query("outreach").collect()
+		);
+		if (!outreach) {
+			throw new Error("no outreach");
+		}
+		await user.root.run((ctx) => markCheckInSent(ctx, outreach._id));
+
+		expect(await cardOf(sessionCard)).not.toHaveProperty("checkInSentAt");
+	});
+
 	it("is the return a shipped build's open makes, only once its check-in was sent", async () => {
 		const itemId = await toldOfInterview();
 		const sessionCard = await sessionCardOn(itemId, "pending", "standard", {

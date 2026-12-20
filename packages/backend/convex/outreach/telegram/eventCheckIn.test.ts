@@ -345,6 +345,38 @@ describe("an event check-in on Telegram (#1249)", () => {
 		expect(sent("editMessageText")).toEqual([]);
 	});
 
+	it("takes no answers when the send settles after It got moved re-dated its card (#1279 review)", async () => {
+		const { user } = await linked();
+		await checkIn(user, await interview(user));
+		const card = await onlyCard(user);
+		const [delivery] = await user.root.run((ctx) =>
+			ctx.db.query("outreach_deliveries").collect()
+		);
+		if (!delivery) {
+			throw new Error("no delivery");
+		}
+		// A session's card is re-dated in place, left open: as if the move
+		// landed between the claim and this send's settling.
+		await user.root.run(async (ctx) => {
+			await ctx.db.patch("follow_up_cards", card._id, {
+				anchorDate: "2026-11-20",
+			});
+			await ctx.db.patch("outreach_deliveries", delivery._id, {
+				checkInOpen: undefined,
+			});
+		});
+
+		const { telegramAdapter } = await import("./adapter");
+		await user.root.run(async (ctx) => {
+			await telegramAdapter.afterSent?.(ctx, delivery._id);
+		});
+
+		const after = await user.root.run((ctx) =>
+			ctx.db.get("outreach_deliveries", delivery._id)
+		);
+		expect(after?.checkInOpen).toBeUndefined();
+	});
+
 	it("redirects Open Xolace to the app's check-in on the card, and refuses anything else", async () => {
 		const t = backend();
 		const cardId = "k57abc123def456ghi789jkl0mn12pq3";

@@ -2,6 +2,7 @@ import { internal } from "../../_generated/api";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { ActionCtx, MutationCtx } from "../../_generated/server";
 import { DAILY_QUOTE_COPY } from "../../dailyQuotes/copy";
+import { onCheckInDay } from "../../followUps/eventCheckIn";
 import type { ActionAdapter } from "../adapters";
 import { ChannelError } from "../channelError";
 import { quietWindowEndsAt } from "../quietWindow";
@@ -193,8 +194,12 @@ async function afterSent(
 	}
 	const card = await cardOfOutreach(ctx, outreach);
 	const identity = await identityOfChat(ctx, chatId);
+	// A card "It got moved" re-dated since the claim keeps no answers from a
+	// message about the old day.
 	const live =
 		isCardOpen(card) &&
+		card !== null &&
+		onCheckInDay(card, outreach) &&
 		identity !== null &&
 		isLive(identity) &&
 		identity.emotionalProfileId === outreach.emotionalProfileId;
