@@ -60,8 +60,8 @@ against prod or staging.
 ## Data access
 
 - Read with `.withIndex("by_x", (q) => q.eq(...))`. Don't `.filter()` a table scan;
-  add an index to `schema.ts` instead. `.collect()` only on bounded results;
-  paginate or `.take(n)` otherwise.
+  add an index to the table in its feature's `tables.ts` instead. `.collect()` only on
+  bounded results; paginate or `.take(n)` otherwise.
 - `.take(n)` before a JS filter cuts rows the filter would keep: filter in the index
   range, or page until n rows survive (`CODING_STANDARDS.md`, "Bugs review keeps
   catching").
