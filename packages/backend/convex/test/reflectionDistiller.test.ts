@@ -1,16 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * `reflectionDistiller.distill` executed for real (design: issue #251) — the
- * one downstream job the pipeline tests deliberately do not run, covered here
- * instead so the distillation chain has real coverage at least once.
- *
- * Lives in its own file because `mirrorPipeline.test.ts` must stub this action
- * out to assert the enqueue without running it, and a module cannot be both
- * mocked and real in one file.
- *
- * Only the `action-cache` component is faked — the LLM call. The kept guard,
- * the NULL contract and the write all run against a seeded backend.
- */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";

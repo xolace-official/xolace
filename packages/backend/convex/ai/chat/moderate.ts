@@ -34,9 +34,6 @@ import {
 // biome-ignore lint/performance/noBarrelFile: CRISIS_RESOURCES_KIND moved to lib/shared and stays importable here under its old name (packages/backend/AGENTS.md, Public surface).
 export { CRISIS_RESOURCES_KIND } from "../../lib/shared";
 
-/** Which resource set a level earns in a DM. `elevated` gets the support set —
- * the same threshold at which the reflect flow shows resources. `country` is
- * the sender's, whose words earned the card; unknown gets the fallback. */
 export function crisisResourcesFor(
 	level: SafeguardLevel,
 	country?: string | null
@@ -47,7 +44,6 @@ export function crisisResourcesFor(
 	return null;
 }
 
-/** The country of the side that sent the moderated message. */
 export const senderCountry = internalQuery({
 	args: {
 		conversationId: v.id("xolacer_conversations"),
@@ -70,12 +66,6 @@ export const senderCountry = internalQuery({
 	returns: v.union(v.null(), v.string()),
 });
 
-/**
- * The post-delivery lane (#344). Scheduled by the Stream webhook after the
- * push has been scheduled, so a failure here can never delay a notification.
- * One model call per qualifying message; the verdict row is the only thing
- * written, and the message text is never stored.
- */
 export const moderateChatMessage = internalAction({
 	args: {
 		conversationId: v.id("xolacer_conversations"),
@@ -85,8 +75,6 @@ export const moderateChatMessage = internalAction({
 		text: v.string(),
 	},
 	handler: async (ctx, args) => {
-		// A redelivered webhook that slipped past the `x-webhook-id` guard (header
-		// dropped) still costs nothing here.
 		const seen: boolean = await ctx.runQuery(
 			internal.ai.chat.moderate.hasVerdict,
 			{
@@ -140,18 +128,9 @@ const deliveryArgs = {
 };
 type DeliveryArgs = ObjectType<typeof deliveryArgs>;
 
-/** Attempts 0..MAX-1; backoff doubles from this base between them. */
 const MAX_DELIVERY_ATTEMPTS = 5;
 const DELIVERY_BACKOFF_MS = 30_000;
 
-/**
- * Effects before the row: the verdict is recorded only once the card and the
- * flag have landed, so a Stream outage never leaves a row that says "done"
- * over a card that never arrived. A failed attempt reschedules itself through
- * the scheduler (durable) a bounded number of times; the card carries a
- * message id derived from the moderated message, so a retry that lands twice
- * is a Stream duplicate — accepted as delivered — not a second card.
- */
 async function deliverVerdict(
 	ctx: ActionCtx,
 	args: DeliveryArgs
@@ -172,7 +151,6 @@ async function deliverVerdict(
 				kind: CRISIS_RESOURCES_KIND,
 				level: args.level,
 				resources,
-				// Fallback for a client without the card override.
 				text: "Support is available — see the resources below.",
 			});
 		}
@@ -223,7 +201,6 @@ export const hasVerdict = internalQuery({
 	returns: v.boolean(),
 });
 
-/** Inserts once per message — a row already there is left alone. */
 export const recordVerdict = internalMutation({
 	args: {
 		categories: v.array(chatModerationCategoryValidator),

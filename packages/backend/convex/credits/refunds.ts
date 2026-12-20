@@ -1,32 +1,3 @@
-/**
- * Refunded credit packs (#969). RevenueCat sends a store refund of a
- * one-time purchase to the pack webhook as a CANCELLATION ("A subscription or
- * non-renewing purchase was canceled or refunded", its webhook docs), which
- * `oneTimePurchases.asOneTimeRefund` reads; `transaction_id` is the store
- * transaction the grant was keyed by. A pack can't be unsubscribed, so every
- * CANCELLATION of one is a refund or a revocation (CUSTOMER_SUPPORT for a
- * store or support refund; Google's DEVELOPER_INITIATED; Apple's UNKNOWN)
- * except the reasons only a subscription can have. A subscription's own
- * cancellation never matches a pack grant, so it changes nothing.
- *
- * The refund takes the pack's credits back from whoever it was granted to,
- * not whoever the event names (a TRANSFER may have moved the purchase since),
- * from purchased credits only and never below zero. Credits a talk in
- * progress holds are taken when it gives them back (`owed` on the row). It
- * is recorded once per transaction, so a redelivery or a second event for it
- * takes nothing more,
- * and a refund seen before any grant keeps the transaction from ever being
- * granted. A second refunded pack on one profile flags it for admin (#971);
- * nothing is blocked.
- *
- * A credit gift's refund (#1030) arrives the same way, on its giver's
- * transaction. Unclaimed, the gift turns "refunded" and its code stops
- * working; claimed, its credits are taken back from its claimer as a
- * pack's are from its buyer (`gifts/refunds.ts`). It counts toward the
- * giver's flag, never the claimer's. A Plus-month gift's refund (#1031)
- * cancels it the same way before it's claimed; after, the month is revoked
- * or leaves the queue, and its row names no one, since no credits moved.
- */
 import { type ObjectType, v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import {
@@ -47,13 +18,8 @@ const refundArgs = {
 	transactionId: v.string(),
 };
 
-/**
- * What one refund took, as its row in `credit_pack_refunds` keeps it, and
- * who asked the store for it: the flag counts it on them.
- */
 interface Taken {
 	askedBy: ProfileId | undefined;
-	/** Whose purchased credits it took back. */
 	from: ProfileId | undefined;
 	giftId?: Id<"gifts">;
 	owed: number;
@@ -62,29 +28,18 @@ interface Taken {
 	takenBack: number;
 }
 
-/**
- * Refunds that flag a profile for admin: their own packs, each once
- * granted, and gifts they gave, each once recorded (#1030).
- */
 const REFUNDS_TO_FLAG = 2;
-/** The refund recorded for a store transaction, if any. */
 export const refundOf = (ctx: QueryCtx, transactionId: string) =>
 	ctx.db
 		.query("credit_pack_refunds")
 		.withIndex("by_transactionId", (q) => q.eq("transactionId", transactionId))
 		.first();
 
-/**
- * How many refunds this profile asked the store for, counted up to `cap`:
- * of their own packs, and of gifts they gave (#1030). A refunded gift they
- * claimed is its giver's refund, not theirs, though its row names them.
- */
 export async function refundsAskedBy(
 	ctx: QueryCtx,
 	profileId: ProfileId,
 	cap: number
 ) {
-	// Rows of their own packs only: a gift's row (`giftId`) names its claimer.
 	const packs = (
 		await ctx.db
 			.query("credit_pack_refunds")
@@ -105,7 +60,6 @@ export async function refundsAskedBy(
 	return packs + gifts.length;
 }
 
-/** Flags a profile once it asked for `REFUNDS_TO_FLAG` refunds. */
 async function flagIfRepeated(
 	ctx: MutationCtx,
 	profileId: ProfileId,
@@ -124,11 +78,6 @@ async function flagIfRepeated(
 	}
 }
 
-/**
- * Which one-time family a refunded product not recorded here belongs to:
- * a refund before its purchase still blocks it. Undefined for anything
- * else (a subscription).
- */
 const familyOf = (productId: string) => {
 	if (packCredits(productId) !== undefined) {
 		return "pack";
@@ -140,18 +89,11 @@ const familyOf = (productId: string) => {
 	return gift.kind === "credits" ? "credit gift" : "Plus-month gift";
 };
 
-/**
- * A pack's refund, or a refund matching nothing recorded. No grant:
- * nothing to take, but its row keeps the transaction from ever being
- * recorded (`recordPurchaseOnce` checks it), as a pack or a gift.
- */
 async function takeBackGrant(
 	ctx: MutationCtx,
 	args: ObjectType<typeof refundArgs>,
 	grant: Doc<"credit_pack_grants"> | null
 ): Promise<Taken> {
-	// A grant whose account was deleted kept no owner (#1008): its credits
-	// were forfeited with the account.
 	const owner = grant?.emotionalProfileId;
 	const profile = owner ? await ctx.db.get("emotional_profiles", owner) : null;
 	const { owed, takenBack } =
@@ -173,12 +115,6 @@ async function takeBackGrant(
 	};
 }
 
-/**
- * Applies a store refund of a credit pack or a gift (#1030, #1031) once per
- * transaction, logs it, and flags whoever asked for it once it's their
- * second. Returns the credits taken back now (0 for a redelivery, a gift
- * not claimed, or a purchase never recorded).
- */
 export const refund = internalMutation({
 	args: refundArgs,
 	handler: async (ctx, args) => {
@@ -206,12 +142,9 @@ export const refund = internalMutation({
 		} else {
 			const family = grant ? "pack" : familyOf(args.productId);
 			if (!family) {
-				return { takenBack: 0 }; // a subscription's refund
+				return { takenBack: 0 };
 			}
 			if (!grant) {
-				// Rare when ids line up (a refund ahead of its grant). Loud, because
-				// it is also what a refund keyed by a different id than its grant
-				// looks like (#972), and that one takes nothing from anyone.
 				console.error(
 					`[credits] ${family} refund matches no purchase: transaction ${args.transactionId}, product ${args.productId}, event ${args.eventId}`
 				);

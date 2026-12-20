@@ -1,19 +1,7 @@
 /**
- * The Stream app configuration as code: what the `messaging` channel type and
- * our blocklists should look like, and the pure diff that turns what Stream
- * currently returns into the PUT that gets there. `streamSetup.setup` reads,
- * plans, prints, and (on `--apply`) submits — this file never does I/O.
- *
- * The pre-delivery moderation lane lives here in its entirety (#344): Stream's
- * own regex/blocklist rules flag contact-sharing and URLs for dashboard review
- * without blocking or slowing a single message. Automod stays disabled and the
- * profanity list stays unattached — "I feel like shit" has to reach the person
- * listening.
- *
  * The lists attach through the Moderation v2 policy for the channel type
  * (`chat:messaging`, `block_list_config`), not the channel type's legacy
- * `blocklists` field — this app is on v2 and that field is inert here
- * (verified: a bare phone number sailed through with it set).
+ * `blocklists` field — this app is on v2 and that field is inert here.
  */
 
 import { CONTACT_PATTERNS, streamRegexOf } from "./contactPatterns";
@@ -37,7 +25,6 @@ export interface BlockListPolicy {
 	rules: BlockListRule[];
 }
 
-/** The v2 moderation policy fields this plan reads or writes. */
 export interface ModerationPolicy {
 	block_list_config?: BlockListPolicy | null;
 	key: string;
@@ -52,9 +39,7 @@ export interface BlockListConfig {
 
 /**
  * Regex rules, RE2 syntax (Stream's matcher — no lookaround). Each is one
- * "word" of a `type: "regex"` blocklist. Flagged, never blocked: a phone
- * number can be a step someone chose, and a human decides that, not a regex.
- * The patterns live in `contactPatterns`, which letters read too.
+ * "word" of a `type: "regex"` blocklist.
  */
 export const CONTACT_LEAK_BLOCKLIST: BlockListConfig = {
 	name: "contact_leak",
@@ -63,13 +48,11 @@ export const CONTACT_LEAK_BLOCKLIST: BlockListConfig = {
 };
 
 export const DESIRED_MESSAGING = {
-	// The resources card must not move the conversation up anyone's list.
 	skip_last_msg_update_for_system_msgs: true,
 };
 
 export type DesiredMessaging = typeof DESIRED_MESSAGING;
 
-/** The v2 policy key for the `messaging` channel type. */
 export const MESSAGING_POLICY_KEY = "chat:messaging";
 
 export const DESIRED_BLOCK_LIST_POLICY: BlockListPolicy = {
@@ -110,8 +93,7 @@ export function planChannelTypeUpdate(
 const ruleKey = (r: BlockListRule) => `${r.name}:${r.action}`;
 
 /**
- * Order-insensitive compare of the policy's block-list rules. Returns the
- * upsert body or null when converged. Upsert REPLACES the policy (docs:
+ * Returns the upsert body or null when converged. Upsert REPLACES the policy (docs:
  * "If a configuration with the specified key already exists, it will be
  * replaced"), so every other engine's `*_config` rides along unchanged;
  * read-only fields (`created_at`, …) do not.
@@ -147,25 +129,13 @@ export function planModerationPolicy(
 	return { body, from: existing };
 }
 
-// ============================================================
-// `xolace-broadcast` channel type (#373) — the app-wide Xolace channel.
-// One well-known channel type, one fixed singleton channel, one designated
-// sender. `channel_member` gets read + reactions only; a purpose-built
-// custom role (`XOLACE_BROADCASTER_ROLE`) carries the one `create-message`
-// grant, assigned to exactly one member — never a channel-type default —
-// via Stream's per-member `assign_roles`. A channel type's `grants` is a
+// A channel type's `grants` is a
 // role → permissions map, and Stream requires a role be registered with
 // `CreateRole` before it can appear as a `grants` key — that's why setup
-// registers the role before creating/updating the channel type. This is the
-// resolved answer to "custom role vs. per-member override": a custom role,
-// recorded here per #373 rather than as an ADR (implementation detail, not
-// a hard-to-reverse product decision — see
-// docs/adr/0013-the-xolace-channel-is-stream-not-convex-native.md).
-// ============================================================
+// registers the role before creating/updating the channel type.
 
 export const XOLACE_BROADCAST_CHANNEL_TYPE = "xolace-broadcast";
 
-/** Fixed constant, not derived from any row — contrast `xolacerChannelId()`. */
 export const XOLACE_CHANNEL_ID = "xolace-announcements";
 
 export const XOLACE_BROADCASTER_ROLE = "xolace_broadcaster";
@@ -191,14 +161,8 @@ export const DESIRED_XOLACE_BROADCAST: {
 	},
 	// Stream tracks per-user read state — and therefore `countUnread()` and
 	// the channel's share of `total_unread_count` — only when read events are
-	// on. Off, the row and the Connect-tab badge never light for a new
-	// announcement (ADR 0013 assumed otherwise). Typing stays off: nobody but
-	// the broadcaster can type, and the member list is the whole user base.
-	// ponytail: `message.read` fans out to watchers only (Connect-tab users
-	// warming the channel), not members; revisit if that fan-out shows up in
-	// Stream's usage.
+	// on.
 	read_events: true,
-	// No threads/replies — matches xolacer chat, which doesn't use them either.
 	replies: false,
 	typing_events: false,
 };
@@ -227,8 +191,7 @@ export type XolaceBroadcastPlan =
 /**
  * Grants merge by role key onto Stream's full built-in defaults — a create/update submitting
  * only `{channel_member: [...], xolace_broadcaster: [...]}` leaves `admin`/`moderator`/etc.
- * untouched (confirmed against the dev app's real response). So the diff only ever looks at
- * the roles this plan manages, never at every key Stream happens to return.
+ * untouched (confirmed against the dev app's real response).
  */
 function sameGrants(
 	current: Record<string, string[]> | undefined,
@@ -292,8 +255,7 @@ export function planXolaceBroadcastType(
 }
 
 /**
- * Roles are app-wide and registered once (`CreateRole`), not per channel type —
- * this is the plan's "does it already exist" check ahead of that call.
+ * Roles are app-wide and registered once (`CreateRole`), not per channel type.
  */
 export function needsBroadcasterRole(existingRoles: string[]): boolean {
 	return !existingRoles.includes(XOLACE_BROADCASTER_ROLE);

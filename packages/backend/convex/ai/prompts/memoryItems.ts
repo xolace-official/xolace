@@ -1,15 +1,3 @@
-/**
- * Memory item extraction prompt (#1078, ADR 0013): one Haiku call over a
- * user's new sessions, proposing small sentences about them (facts,
- * preferences, people, tools, upcoming events, anticipated moments), each
- * with the words it rests on.
- *
- * The extraction policy (`memory/itemPolicy.ts`) has the last word: what the
- * prompt asks for, the policy enforces after the call. Negative examples
- * only, per feedback_prompt_examples_cause_fixation: positive examples make
- * the model fixate on them.
- */
-
 import { dateInWords } from "../../memory/eventPolicy";
 import type { ProposedItem } from "../../memory/itemPolicy";
 import type {
@@ -22,28 +10,15 @@ import type {
 } from "../../memory/itemValidators";
 import { momentOf } from "../../memory/momentPolicy";
 
-/** One session's words to extract from, numbered from 1 in the prompt. */
 export interface ExtractionSession {
-	/**
-	 * Their answer to a check-in's question (#1109: "What helped?"): the
-	 * words are theirs alone, read as an answer to it.
-	 */
 	asked?: string;
-	/** The session's calendar day, "YYYY-MM-DD", where they are. */
 	day?: string;
-	/**
-	 * An elevated Talk: only who is in their life and what is coming up for
-	 * them (#1084) may be kept.
-	 */
 	peopleOnly: boolean;
 	text: string;
 }
 
-/** An item already kept, shown so a repeat is a sighting and a change a version. */
 export interface KnownItem {
-	/** An upcoming event's day (#1084), so a change of day is a new version. */
 	event?: MemoryItemEvent;
-	/** When an anticipated moment comes round (#1087), so a repeat is a sighting. */
 	moment?: MemoryItemMoment;
 	origin: MemoryItemOrigin;
 	ref: string;
@@ -58,7 +33,6 @@ export interface ExtractionInput {
 	sessions: ExtractionSession[];
 }
 
-/** The item types extraction may write; later tickets add theirs. */
 const EXTRACTED_TYPES = [
 	"fact",
 	"preference",
@@ -68,13 +42,11 @@ const EXTRACTED_TYPES = [
 	"anticipated_moment",
 ] as const;
 
-/** Steps kept of a tool: what fits on a card, not a manual. */
 const MAX_TOOL_STEPS = 6;
 type ExtractedType = (typeof EXTRACTED_TYPES)[number];
 
 const IMPORTANCE = { high: 0.9, low: 0.3, medium: 0.6 } as const;
 const DEFAULT_IMPORTANCE = IMPORTANCE.medium;
-/** A reply's importance as a weight; anything but the three words is medium. */
 const importanceOf = (value: unknown): number =>
 	typeof value === "string" && Object.hasOwn(IMPORTANCE, value)
 		? IMPORTANCE[value as keyof typeof IMPORTANCE]
@@ -111,8 +83,6 @@ Prefer few, specific items. Record nothing rather than guess. Reply with JSON on
 {"items":[{"session":1,"type":"fact","text":"...","origin":"stated","quote":"...","importance":"medium","same_as":"i1","updates":"i2","corrects":"i3","tool":{"name":"...","when_to_use":"...","steps":["..."],"how_to_tell":"..."},"event":{"date":"YYYY-MM-DD","yearly":true,"name":"..."},"moment":{"every":"week","on":0,"part":"evening"}}]}
 Leave out same_as, updates, corrects and quote when they don't apply, tool on anything but a tool, event on anything but an upcoming_event, and moment on anything but an anticipated_moment. {"items":[]} when there is nothing to keep.`;
 
-/** Build the system and user prompt for one extraction call. */
-/** One extraction call's prompt. */
 export interface ExtractionPrompt {
 	system: string;
 	user: string;
@@ -144,29 +114,21 @@ export function buildExtractionPrompt(
 	};
 }
 
-/** A known upcoming event's day, as the model is shown it. */
 const eventNote = (event: MemoryItemEvent | undefined) =>
 	event
 		? ` (on ${event.date}${event.recurs === "yearly" ? ", every year" : ""})`
 		: "";
 
-/** When a known anticipated moment comes round, as the model is shown it. */
 const momentNote = (moment: MemoryItemMoment | undefined) =>
 	moment
 		? ` (comes round: every ${moment.every}, on ${moment.on}${moment.part ? `, ${moment.part}` : ""})`
 		: "";
 
-/** One proposed item and the session (1-based) it came from. */
 export interface ParsedItem {
 	item: ProposedItem;
 	session: number;
 }
 
-/**
- * The items a reply proposes, each checked against the shape: a type
- * extraction may write, a session it was given, a known ref for a link.
- * Anything else is dropped, never guessed at.
- */
 export function parseExtractionReply(
 	raw: string,
 	known: { sessions: number; refs: string[] }
@@ -182,7 +144,6 @@ export function parseExtractionReply(
 		const e = entry as Record<string, unknown>;
 		const text = typeof e.text === "string" ? e.text.trim() : "";
 		const session = typeof e.session === "number" ? e.session : 0;
-		// A correction of a known item is kept as one (#1082), never as an item.
 		if (ref(e.corrects)) {
 			return [];
 		}
@@ -208,17 +169,14 @@ export function parseExtractionReply(
 			...(ref(e.updates) ? { updates: ref(e.updates) } : {}),
 		};
 		if (e.type === "tool") {
-			// A tool no one could find a moment for is no tool (#1079).
 			const tool = toolOf(e.tool);
 			return tool ? [{ item: { ...item, tool }, session }] : [];
 		}
 		if (e.type === "upcoming_event") {
-			// An event with no day is no upcoming event (#1084).
 			const event = eventOf(e.event);
 			return event ? [{ item: { ...item, event }, session }] : [];
 		}
 		if (e.type === "anticipated_moment") {
-			// A moment that never comes round can't be checked in on (#1087).
 			const moment = momentOf(e.moment);
 			return moment ? [{ item: { ...item, moment }, session }] : [];
 		}
@@ -226,7 +184,6 @@ export function parseExtractionReply(
 	});
 }
 
-/** A known item the person said is wrong (#1082), and what is true instead. */
 export interface ParsedCorrection {
 	quote: string;
 	ref: string;
@@ -234,12 +191,6 @@ export interface ParsedCorrection {
 	text: string;
 }
 
-/**
- * The corrections a reply proposes (#1082): each names a known item by ref,
- * a session it was given, the true sentence and their words saying so.
- * Anything short of that is dropped. Two may name one item: the caller keeps
- * the first its own checks admit.
- */
 export function parseExtractionCorrections(
 	raw: string,
 	known: { sessions: number; refs: string[] }
@@ -265,11 +216,6 @@ export function parseExtractionCorrections(
 	});
 }
 
-/**
- * A tool's details from a reply: when to use it (required: it is what recall
- * finds it by), its steps, how to tell it worked and its name (#1108), left
- * out when missing or too long. Null without a moment.
- */
 function toolOf(value: unknown): MemoryItemTool | null {
 	if (typeof value !== "object" || value === null) {
 		return null;
@@ -293,20 +239,13 @@ function toolOf(value: unknown): MemoryItemTool | null {
 	};
 }
 
-/** The longest event or tool name kept: a few words, never a sentence. */
 const EVENT_NAME_MAX = 40;
 
-/** A name from a reply, on one line, or undefined when missing or too long. */
 function nameOf(value: unknown): string | undefined {
 	const name = trimmed(value)?.replace(/\s+/g, " ");
 	return name && name.length <= EVENT_NAME_MAX ? name : undefined;
 }
 
-/**
- * An upcoming event's day from a reply, whether it is yearly and its name
- * (left out when missing or too long). Null without a day; whether it is one
- * on the calendar is the policy's call.
- */
 function eventOf(value: unknown): MemoryItemEvent | null {
 	if (typeof value !== "object" || value === null) {
 		return null;
@@ -324,19 +263,12 @@ function eventOf(value: unknown): MemoryItemEvent | null {
 	};
 }
 
-/** A string, trimmed, or undefined when it is anything else or empty. */
 const trimmed = (value: unknown): string | undefined =>
 	typeof value === "string" && value.trim() ? value.trim() : undefined;
 
 const isExtractedType = (value: unknown): value is ExtractedType =>
 	EXTRACTED_TYPES.includes(value as ExtractedType);
 
-/** The `items` array of the first JSON object in a reply, or none. */
-/**
- * Whether a reply is a whole extraction answer, an `items` list (#1082
- * review): an empty one is an answer, a truncated or unreadable one is not,
- * and must not mark its sessions read.
- */
 export function isExtractionReply(raw: string): boolean {
 	const start = raw.indexOf("{");
 	const end = raw.lastIndexOf("}");

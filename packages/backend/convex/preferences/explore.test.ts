@@ -1,17 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * What someone turned off on Explore home (redesign B7): "Remove from here"
- * on a Continue card, and "Don't use my sessions here".
- *
- * Failure modes:
- *  1. An account that never chose reads anything but "nothing hidden,
- *     sessions used".
- *  2. A removed card comes back, is listed twice, or a track and an entry
- *     are confused.
- *  3. The list grows without bound on one row.
- *  4. Another person's Explore changes.
- *  5. Signed out, it answers instead of refusing.
- */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";

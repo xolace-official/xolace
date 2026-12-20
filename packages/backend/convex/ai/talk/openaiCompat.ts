@@ -1,9 +1,3 @@
-/**
- * The request half of the Custom LLM relay (#591): ElevenLabs' OpenAI chat
- * completions request in, Anthropic Messages request out. Pure; the
- * response half is openaiSse.ts.
- */
-
 type OpenAIContent = string | null | { type: string; text?: string }[];
 
 export interface OpenAIToolCall {
@@ -71,7 +65,6 @@ function parseArgs(raw: string | undefined): unknown {
 const blocksOf = (c: AnthropicTurn["content"]): AnthropicBlock[] =>
 	typeof c === "string" ? [{ text: c, type: "text" }] : c;
 
-/** Same-role neighbours merge; pure text stays a plain string. */
 function append(
 	turns: AnthropicTurn[],
 	role: AnthropicTurn["role"],
@@ -125,11 +118,6 @@ function answerToolCalls(turns: AnthropicTurn[]) {
 	}
 }
 
-/**
- * Split an OpenAI request into Anthropic's `system`, alternating turns and
- * tools. System messages join into `system`; tool calls and results become
- * tool_use / tool_result blocks (the agent's `end_call` is one).
- */
 export function toAnthropicRequest(
 	messages: OpenAIMessage[],
 	tools: OpenAITool[] = []

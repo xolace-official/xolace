@@ -7,11 +7,9 @@ import { cardItemValidator } from "./cards";
 import { coverOf, toListItem } from "./entries";
 import { cardSignals } from "./reads";
 
-/** Library hubs (#405): editorial, ordered reading lists (ADR 0015). */
-
 export const hubValidator = v.object({
 	_id: v.id("library_hubs"),
-	coverThumbhash: v.optional(v.string()), // base64 ThumbHash placeholder (#508)
+	coverThumbhash: v.optional(v.string()),
 	coverUrl: v.optional(v.string()),
 	intro: v.string(),
 	slug: v.string(),
@@ -40,7 +38,7 @@ export const listHubs = query({
 	returns: v.array(hubValidator),
 });
 
-/** One active hub with its items resolved in editorial order; inactive items drop out (#404). */
+/** One active hub with its items resolved in editorial order; inactive items drop out. */
 export const getHub = query({
 	args: { slug: v.string() },
 	handler: async (ctx, args) => {

@@ -1,14 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * `dailyQuotes.reply` (#313) — the quote path's first crossing of the
- * metadata-only boundary (docs/adr/0006).
- *
- * What can silently go wrong: a reply landing on someone else's row, the
- * 500-char cap living only in the client, a flagged reply being dropped
- * instead of stored, an `escalation_events` row appearing on a path that was
- * ruled to have no verdict to record — and the wipe/deletion parity that is
- * supposed to be free, which is exactly the kind of freeness worth asserting.
- */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import { asNewUser, type SeededUser } from "./harness.helpers";
@@ -16,7 +6,6 @@ import { aggregatesMock, ragMock, rateLimiterMock } from "./mocks.helpers";
 import { must } from "./must.helpers";
 
 const stub = vi.hoisted(() => ({ flagged: false, unavailable: false }));
-/** Keys handed to `rag.deleteByKeyAsync` — the reply purge's only evidence. */
 const ragDeletes = vi.hoisted(() => [] as string[]);
 
 vi.mock("../lib/aggregates", () => aggregatesMock());
@@ -113,7 +102,6 @@ describe("replying to a quote", () => {
 
 		expect(result).toEqual({ flagged: true });
 		const quote = await readQuote(user, quoteId);
-		// Stored, not dropped — the client answers it with crisis resources.
 		expect(quote?.reply).toBe("i do not want to be here");
 		expect(quote?.replyModeration?.flagged).toBe(true);
 		expect(quote?.replyModeration?.categories).toContain("self-harm");
@@ -136,8 +124,6 @@ describe("reply parity with the erasure loops", () => {
 		});
 
 		expect(await readQuote(user, quoteId)).toBeNull();
-		// The row dying is only half of it — the embedding must die with it,
-		// and this loop touches no vector on its own (ADR 0007).
 		expect(ragDeletes).toContain(`reply:${quoteId}`);
 	});
 
@@ -146,8 +132,6 @@ describe("reply parity with the erasure loops", () => {
 		const quoteId = await seedQuote(user);
 		await user.t.action(api.dailyQuotes.reply, { quoteId, text: "mine" });
 
-		// Imported here, not at the top: a static import of the deletion steps
-		// pulls lib/aggregates in ahead of the hoisted vi.mock above it.
 		const { drainQuotes } = await import("../jobs/accountDeletionSteps");
 		await user.root.run(async (ctx) => drainQuotes(ctx, user.profileId));
 
@@ -194,7 +178,6 @@ describe("loadRecentReplies (#314)", () => {
 		await seedReplied("2026-01-06", "flagged one", now - 2 * day, true);
 		await seedReplied("2026-01-05", "three days back", now - 3 * day);
 		await seedReplied("2026-01-04", undefined);
-		// Outside the 7-day date window entirely.
 		await seedReplied("2025-12-20", "long ago", now - 19 * day);
 
 		const replies = await user.root.query(
@@ -214,8 +197,6 @@ describe("loadRecentReplies (#314)", () => {
 	it("keeps a reply written while moderation was down, but withholds it from the prompt", async () => {
 		stub.unavailable = true;
 		const user = await asNewUser();
-		// Dated today so the row is inside loadRecentReplies' window — the
-		// exclusion under test has to be the moderation state, not the date.
 		const quoteId = await user.root.run(async (ctx) =>
 			ctx.db.insert("daily_quotes", {
 				createdAt: Date.now(),

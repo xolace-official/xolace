@@ -1,14 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * The compounding upsell (#524, #496 §4): a free user learns a named domain
- * has been heavier than their usual, in the app only, once per stretch.
- *
- * Failure modes: a Xolace+ user or an easing domain getting it; it naming a
- * number; it showing while an elevated, crisis or burned session is recent
- * (#530: any session in the stretch or the past week, whichever reaches
- * further back); it showing twice in one stretch, or
- * never again in the next; marking another person's stretch; it pushing.
- */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../_generated/api";
 import type { Doc } from "../_generated/dataModel";
@@ -63,7 +53,6 @@ async function seedReading(
 	});
 }
 
-/** A settled work usual (intensity 4), a heavy last week, and its open stretch. */
 async function compoundingWork(user: SeededUser, startedDaysAgo = 20) {
 	for (let i = 0; i < 50; i++) {
 		await seedReading(user, 120 - i * 2, ["work"], 4);
@@ -90,7 +79,6 @@ type Tonight = Partial<
 	metaLevel?: Doc<"emotional_metadata">["safeguardLevel"];
 };
 
-/** A completed session, just now or `daysAgo`. */
 async function tonight(user: SeededUser, over: Tonight = {}, daysAgo = 0) {
 	const { metaLevel, ...session } = over;
 	const sessionId = await seedSession(user.root, user.profileId, {
@@ -146,7 +134,6 @@ describe("the compounding upsell (#524)", () => {
 				await user.t.query(api.compounding.upsell.get, { sessionId })
 			).toBeNull();
 			expect(await user.t.query(api.compounding.upsell.get, {})).toBeNull();
-			// Still blocked by the next ordinary session (#530), and nothing spent.
 			expect(
 				await user.t.query(api.compounding.upsell.get, {
 					sessionId: await tonight(user),
@@ -159,7 +146,6 @@ describe("the compounding upsell (#524)", () => {
 		}
 	);
 
-	// #530: one calm session tonight mustn't hide this morning's crisis.
 	it.each<[string, Tonight, number, number, boolean]>([
 		[
 			"crisis 3 days ago, 1-day stretch",
@@ -209,7 +195,6 @@ describe("the compounding upsell (#524)", () => {
 		).toBeNull();
 		expect(await user.t.query(api.compounding.upsell.get, {})).toBeNull();
 
-		// The stretch ends; a new one opens.
 		await user.root.run(async (ctx) => {
 			for (const r of await ctx.db.query("compounding_stretches").take(5)) {
 				await ctx.db.patch("compounding_stretches", r._id, {

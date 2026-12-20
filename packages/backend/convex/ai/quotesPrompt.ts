@@ -1,11 +1,3 @@
-// =============================================================
-// SESSION-DERIVED QUOTE PROMPT — pure assembly logic (Cognition Layer
-// transition, additive/fallback design).
-//
-// Kept free of Convex ctx and the Anthropic client so it stays
-// unit-testable; the action/orchestration side lives in quotesDistiller.ts.
-// =============================================================
-
 import type { DayShape } from "../memory/gate";
 
 export interface QuoteSession {
@@ -17,29 +9,16 @@ export interface QuoteSession {
 	thematicTags: string[];
 }
 
-/**
- * A reply the user wrote back to one of their quotes. Raw user text — the one
- * place it reaches this prompt, bounded by the constants below and guarded by
- * the NEVER line plus `validateQuote`'s overlap check
- * (docs/adr/0006-replies-cross-the-quote-metadata-boundary.md).
- */
 export interface QuoteReply {
 	flagged: boolean;
 	repliedAt: number;
 	text: string;
 }
 
-/** Tunable aperture. The query and the block are identical at 1. */
 export const REPLY_CONTEXT_COUNT = 3;
 export const REPLY_CONTEXT_WINDOW_DAYS = 7;
 export const REPLY_CONTEXT_MAX_CHARS = 280;
 
-/**
- * The aperture, as one pure pass: drop flagged replies, drop anything older
- * than the window, newest first, at most `REPLY_CONTEXT_COUNT`, each truncated
- * to `REPLY_CONTEXT_MAX_CHARS`. Called by `loadRecentReplies` so the bounds are
- * tested here rather than against the database.
- */
 export function selectReplyContext(
 	replies: QuoteReply[],
 	now: number
@@ -64,11 +43,6 @@ export function selectReplyContext(
 		});
 }
 
-/**
- * What each day-shape says to the writer (#1105): fixed words that name
- * nothing, with the register it leans toward. The only way a day-shape reaches
- * the prompt, so no item's words can.
- */
 const DAY_SHAPE_WORDS: Record<DayShape, string> = {
 	after_big: "the day after something big (lean toward rest and steadiness)",
 	after_good:
@@ -91,7 +65,6 @@ const DAY_SHAPE_WORDS: Record<DayShape, string> = {
 		"the day before one that may sit tender (lean toward gentleness and company)",
 };
 
-/** The quote's entry point: where their day is when it has a shape, else the day's lens. */
 const entryLine = (angleSeed: string, dayShape: DayShape | undefined) =>
 	dayShape
 		? `Enter through where the reader's day is: ${DAY_SHAPE_WORDS[dayShape]}. Let it set the register only; never name, hint at, or guess what the day holds`
@@ -102,16 +75,8 @@ function recencyLabel(now: number, at: number): string {
 	return daysAgo === 1 ? "1 day ago" : `${daysAgo} days ago`;
 }
 
-/**
- * Assembles the system/user prompt for a session-derived quote. Drives off
- * the semantic profile (recurring themes + trajectory) when one exists, with
- * the 2-session summary folded in as a recency signal. Falls back to the
- * recency-only summary verbatim for cold-start users with no profile yet
- * (see docs/cognition-layer-architecture.md).
- */
 export function buildQuotePrompt(params: {
 	angleSeed: string;
-	/** Where their day is (#1105): replaces `angleSeed` when set. */
 	dayShape?: DayShape;
 	now: number;
 	sessions: QuoteSession[];
@@ -205,13 +170,6 @@ NEVER (these produce a reflection of the reader, not a quote):
 	return { systemPrompt, userPrompt };
 }
 
-/**
- * Parses the seed-and-write JSON response. Tolerates the model wrapping the
- * object in prose or a ```json fence by slicing to the outermost braces.
- * Returns null when there is no usable quote — the caller retries or skips.
- * A missing or non-string `title` is not a parse failure: the title is soft and
- * the quote still stands without it (#310).
- */
 export function parseQuoteResponse(
 	raw: string
 ): { quote: string; seeds: string[]; title?: string } | null {

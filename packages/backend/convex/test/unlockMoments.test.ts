@@ -1,18 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * Unlock moments (#523, #490 §5, #513), driven through the real
- * completeSession path.
- *
- * Failure modes: a session that isn't the domain's third distinct day (a
- * second session the same day, the fourth day, settling) stamping an unlock;
- * a session that opens two domains naming only one; "first" when another
- * domain was already open; free users left out; the push naming the domain;
- * the push firing after the beat was seen, with notifications or milestones
- * off, or twice in a week; the quiet window dropping it rather than deferring
- * it to the window's end (#764); and the push landing anywhere but the next
- * day in the person's usual hour. Retention:
- * unlockRetention.test.ts.
- */
 import workpoolTest from "@convex-dev/workpool/test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import rateLimiterSchema from "../../node_modules/@convex-dev/rate-limiter/src/component/schema";
@@ -53,7 +39,6 @@ vi.mock("../ai/providers/anthropic", async (orig) => ({
 	...anthropicMock("A check-in."),
 }));
 vi.mock("../lib/pushNotifications", () => ({
-	// Only this file's push: the session also earns badges, whose push is #700's.
 	sendPushToProfile: (_ctx: unknown, args: Sent) => {
 		const { data } = args.notification;
 		if (
@@ -104,7 +89,6 @@ async function seedReading(user: SeededUser, daysAgo: number, tags: string[]) {
 	});
 }
 
-/** Complete tonight's session for real; its unlock stamp, if any. */
 async function tonight(user: SeededUser, tags: string[]) {
 	const sessionId = await seedSession(user.root, user.profileId, {
 		state: "confirmed",
@@ -147,7 +131,6 @@ const setPrefs = (
 		});
 	});
 
-/** Work on two distinct days already: tonight's work session is its third. */
 async function workWarming(user: SeededUser) {
 	await seedReading(user, 2, ["work"]);
 	await seedReading(user, 1, ["work"]);
@@ -170,7 +153,6 @@ describe("the unlock beat (#523)", () => {
 		expect(again.unlock).toBeUndefined();
 		expect(await pushFor(user, again.sessionId)).toHaveLength(0);
 
-		// Settling: 5+ days, first reading 21+ days old, already unlocked.
 		const settler = await asNewUser(2);
 		for (const d of [30, 25, 20, 15]) {
 			await seedReading(settler, d, ["family"]);
@@ -192,7 +174,6 @@ describe("the unlock beat (#523)", () => {
 });
 
 describe("the missed-unlock push (#523)", () => {
-	// Fake timers, so the next-day push and the schedule it enqueues really run.
 	beforeEach(() => vi.useFakeTimers());
 	afterEach(() => vi.useRealTimers());
 
@@ -244,7 +225,6 @@ describe("the missed-unlock push (#523)", () => {
 		const seenAt = async (sessionId: Id<"sessions">) =>
 			(await user.root.run((ctx) => ctx.db.get("sessions", sessionId)))
 				?.domainUnlock?.seenAt;
-		// The first area: understanding-1, which Badges' arrival announces.
 		const first = await tonight(user, ["work"]);
 		await user.t.mutation(api.compounding.unlocks.markSeen, {
 			sessionId: first.sessionId,
@@ -252,7 +232,6 @@ describe("the missed-unlock push (#523)", () => {
 		});
 		expect(await seenAt(first.sessionId)).toBeDefined();
 
-		// The second area earns no badge: it stays unseen, so its push still goes.
 		vi.setSystemTime(Date.now() + HOUR);
 		await seedReading(user, 2, ["family"]);
 		await seedReading(user, 1, ["family"]);
@@ -281,7 +260,6 @@ describe("the missed-unlock push (#523)", () => {
 	});
 
 	it("defers through the quiet window to its end instead of dropping it", async () => {
-		// Open only in the hour three hours after now, so tomorrow's send is quiet.
 		const openHour = (new Date().getUTCHours() + 3) % 24;
 		const user = await notifiable(1, {
 			quietWindow: { dontReachAfter: openHour, dontReachBefore: openHour },
@@ -290,7 +268,6 @@ describe("the missed-unlock push (#523)", () => {
 		await tonight(user, ["work"]);
 		await nextDay(user);
 		expect(sentPushes).toHaveLength(1);
-		// One outreach, deferred by the layer: no caller-side hourly re-checks.
 		const outreach = await user.root.run((ctx) =>
 			ctx.db
 				.query("outreach")
@@ -310,7 +287,6 @@ describe("the missed-unlock push (#523)", () => {
 			timezone: "UTC",
 		});
 		const { sessionId } = await tonight(user, ["work"]);
-		// Past tomorrow's missed-beat check, still inside the quiet window.
 		vi.advanceTimersByTime(25 * HOUR);
 		for (let hop = 0; hop < 10; hop++) {
 			await user.root.finishInProgressScheduledFunctions();
@@ -326,7 +302,6 @@ describe("the missed-unlock push (#523)", () => {
 					.take(10)
 			);
 		expect(await outreachRows()).toHaveLength(1);
-		// Opened the app before the window ended: the beat showed.
 		await user.t.mutation(api.compounding.unlocks.markSeen, { sessionId });
 
 		await nextDay(user);
@@ -345,13 +320,12 @@ describe("the missed-unlock push (#523)", () => {
 		await seedReading(user, 2, ["romance"]);
 		await seedReading(user, 1, ["romance"]);
 		expect((await tonight(user, ["work"])).unlock?.domains).toEqual(["work"]);
-		vi.advanceTimersByTime(60_000); // a frozen clock would put both sessions in one millisecond
+		vi.advanceTimersByTime(60_000);
 		expect((await tonight(user, ["romance"])).unlock?.domains).toEqual([
 			"love",
 		]);
 		await nextDay(user);
 		expect(sentPushes).toHaveLength(1);
-		// One log row per push; the suppression is recorded on the outreach.
 		expect(await logs(user)).toHaveLength(1);
 		const outreach = await user.root.run((ctx) =>
 			ctx.db
@@ -369,7 +343,7 @@ describe("the missed-unlock push (#523)", () => {
 });
 
 describe("missedPushAt (#523)", () => {
-	const unlockAt = Date.UTC(2026, 9, 9, 21); // 21:00 UTC
+	const unlockAt = Date.UTC(2026, 9, 9, 21);
 
 	it("is this time tomorrow without a usual hour", () => {
 		expect(missedPushAt(unlockAt)).toBe(unlockAt + DAY);

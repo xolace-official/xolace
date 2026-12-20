@@ -4,17 +4,11 @@ import { requireAuth } from "../lib/auth";
 import { findAchievement } from "./catalog";
 import { earnedRows, SHELF_BADGES } from "./display";
 
-/**
- * Pinning earned badges to the profile's row (#688, #699). A pin is the user's
- * own choice of what stands for them there; badges stay private.
- */
-
-/** As many pins as the row has slots. */
 export const PIN_LIMIT = SHELF_BADGES;
 
 /**
  * Pins or unpins one earned badge. Idempotent. A pin past the limit is refused
- * rather than replacing one, so nothing the user chose is lost.
+ * rather than replacing one.
  */
 export const setPinned = mutation({
 	args: { achievementId: v.string(), pinned: v.boolean() },
@@ -40,11 +34,9 @@ export const setPinned = mutation({
 			});
 			return null;
 		}
-		// A row on an id the catalog retired can't show, so it pins as not earned.
 		if (!findAchievement(achievementId)) {
 			throw new ConvexError({ code: "not_earned" });
 		}
-		// Only pins the row can show count: one left on a retired id can't be unpinned.
 		const pins = (await earnedRows(ctx, profile._id)).filter(
 			(r) => r.pinnedAt !== undefined && findAchievement(r.achievementId)
 		);

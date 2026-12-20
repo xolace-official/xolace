@@ -1,8 +1,3 @@
-/**
- * `planChannelTypeUpdate` against the dev app's `messaging` channel type as
- * captured on 2026-09-11 (`getstream api GetChannelType --name messaging`,
- * permissions/grants/commands elided — the plan never touches them).
- */
 import { describe, expect, it } from "vitest";
 import { must } from "../test/must.helpers";
 import {
@@ -57,8 +52,6 @@ describe("planChannelTypeUpdate", () => {
 	});
 });
 
-/** `getstream api GetConfig --key chat:messaging`, dev, 2026-09-11 — the
- * dashboard-seeded default: an LLM policy present but disabled, no lists. */
 const DEV_POLICY_2026_09_11 = {
 	ai_text_config: null,
 	async: false,
@@ -153,9 +146,6 @@ describe("planXolaceBroadcastType", () => {
 		).toBeNull();
 	});
 
-	/** Grants merge onto Stream's full built-in defaults (`admin`, `moderator`, `user`, …) —
-	 * confirmed against the dev app's real `GetChannelType` response, 2026-09-18. The diff must
-	 * ignore every role it doesn't manage, or it would try to "fix" roles it never touched. */
 	it("is a no-op alongside every built-in role Stream returns untouched", () => {
 		const withBuiltins = {
 			...APPLIED,
@@ -246,8 +236,6 @@ describe("planBlockList", () => {
 });
 
 describe("CONTACT_LEAK_BLOCKLIST", () => {
-	// Stream's list as it shipped before `contactPatterns` (#344). Moving the
-	// patterns must not change a byte of what Stream is sent.
 	it("sends Stream the same four regexes", () => {
 		expect(CONTACT_LEAK_BLOCKLIST.words).toEqual([
 			String.raw`\+?\d[\d\s().-]{7,}\d`,

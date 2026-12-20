@@ -1,16 +1,3 @@
-// @vitest-environment edge-runtime
-/**
- * Nothing of a maker's survives a data wipe or account deletion (#1008),
- * through `jobs.dataWipe.wipe`, `jobs.accountDeletion.purgeUser`,
- * `users.requestDataWipe`, `pieces.erasure.erasedAt` and retention's
- * `jobs.dataRetention.enforce`, with ElevenLabs faked at `fetch` and R2 in
- * memory. Failure modes: a piece row or its audio outlives a wipe or
- * deletion; someone else's piece goes with it; a piece still waiting or
- * being made keeps its credits held, or keeps the month's minutes; a making
- * job that finishes after the wipe writes the piece back or leaves its
- * audio; more pieces than one pass takes are left behind; the app never
- * learns a wipe happened; retention deletes a piece.
- */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
@@ -57,20 +44,16 @@ vi.mock("../lib/rateLimits", async (orig) => ({
 	...rateLimiterMock(),
 }));
 vi.mock("../revenuecat", () => revenuecatMock(() => false));
-// Account deletion's push teardown: the component isn't registered in tests.
 vi.mock("../lib/pushNotifications", async (orig) => ({
 	...(await orig<typeof import("../lib/pushNotifications")>()),
 	profilePushDevices: async () => [],
 	pushNotifications: { removeToken: async () => null },
 }));
 
-// Wednesday 2026-10-21, noon UTC (test users have no timezone → UTC).
 const MID_OCT = Date.UTC(2026, 9, 21, 12);
-/** A free user's monthly allotment. */
 const FREE = 300;
 const DESCRIPTION = "soft rain on a window, slow piano";
 
-/** A detailed-compose response: JSON, then an MP3 as long as asked. */
 function detailed(ms: number) {
 	const boundary = "b0undary42";
 	const enc = new TextEncoder();
@@ -136,7 +119,6 @@ async function maker(n = 1, root?: SeededUser["root"]) {
 const total = async (user: SeededUser) =>
 	(await user.t.query(api.credits.balance.mine, { now: Date.now() })).total;
 
-/** A piece asked for, its making scheduled but not run. */
 async function started(user: SeededUser, lengthS = 60) {
 	const result = await user.t.action(api.pieces.make.generate, {
 		description: DESCRIPTION,
@@ -153,7 +135,6 @@ async function started(user: SeededUser, lengthS = 60) {
 const makeAll = (user: SeededUser) =>
 	user.root.finishAllScheduledFunctions(vi.runAllTimers);
 
-/** A piece made and ready, its audio in R2. */
 async function readyPiece(user: SeededUser) {
 	const pieceId = await started(user);
 	await makeAll(user);
@@ -185,7 +166,6 @@ const openHolds = (user: SeededUser) =>
 
 const SEEDED_BEFORE_MS = 1000;
 
-/** Every making slot taken by someone else's pieces, so the next one waits. */
 const fillSlots = (user: SeededUser) =>
 	user.root.run(async (ctx) => {
 		for (let i = 0; i < MAKING_SLOTS; i++) {
@@ -205,7 +185,6 @@ const fillSlots = (user: SeededUser) =>
 		}
 	});
 
-/** Requested seconds held or charged this UTC month, for the ceiling. */
 const monthSeconds = (user: SeededUser) =>
 	user.root.run(
 		async (ctx) =>
@@ -217,10 +196,6 @@ const monthSeconds = (user: SeededUser) =>
 			)?.seconds ?? 0
 	);
 
-/**
- * Ready pieces with audio, written straight in: past the daily cap, and
- * asked for before anything the test starts.
- */
 async function seedReady(user: SeededUser, count: number) {
 	await user.root.run(async (ctx) => {
 		for (let i = 0; i < count; i++) {
@@ -282,7 +257,6 @@ describe("a data wipe (#1008)", () => {
 	it("takes a piece on its way first, ahead of older pieces, so its making can't charge between passes", async () => {
 		const user = await maker();
 		const pieceId = await started(user);
-		// A full batch of older pieces, which oldest-first would take instead.
 		await seedReady(user, PIECE_ERASE_BATCH);
 
 		const more = await user.root.run((ctx) => drainPieces(ctx, user.profileId));
@@ -291,10 +265,8 @@ describe("a data wipe (#1008)", () => {
 		expect(await row(user, pieceId)).toBeNull();
 		expect(await openHolds(user)).toEqual([]);
 		expect(await total(user)).toBe(FREE);
-		// The rest of the batch was the oldest pieces.
 		expect(await piecesOf(user)).toHaveLength(1);
 
-		// Its making comes back between passes: nothing is charged.
 		await makeAll(user);
 		expect(await total(user)).toBe(FREE);
 		expect(await row(user, pieceId)).toBeNull();
@@ -305,7 +277,6 @@ describe("a data wipe (#1008)", () => {
 		const pieceId = await started(user, 120);
 		expect(await total(user)).toBe(FREE - 200);
 
-		// The wipe lands before the making job runs.
 		await user.root.mutation(internal.jobs.dataWipe.wipe, {
 			emotionalProfileId: user.profileId,
 		});
@@ -326,7 +297,6 @@ describe("a data wipe (#1008)", () => {
 		await user.root.mutation(internal.jobs.dataWipe.wipe, {
 			emotionalProfileId: user.profileId,
 		});
-		// What the action stored before it settled.
 		const audioKey = `piece/${pieceId}/audio.mp3`;
 		bucket.set(audioKey, new Uint8Array(8));
 
@@ -370,7 +340,6 @@ describe("a data wipe (#1008)", () => {
 	});
 });
 
-/** Account deletion past its grace period, drained to the end. */
 async function deleteAccount(user: SeededUser) {
 	await user.root.run((ctx) =>
 		ctx.db.patch("users", user.userId, { accountStatus: "purging" })
@@ -395,7 +364,6 @@ describe("account deletion (#1008)", () => {
 		expect(await row(user, making)).toBeNull();
 		expect(await piecesOf(user)).toEqual([]);
 		expect(await openHolds(user)).toEqual([]);
-		// Two ready pieces and one being made, which ElevenLabs may be billing.
 		expect(await monthSeconds(user)).toBe(180);
 		expect((await row(other, theirs))?.state).toBe("ready");
 		expect([...bucket.keys()]).toEqual([`piece/${theirs}/audio.mp3`]);
@@ -435,7 +403,6 @@ describe("telling the app its words are older than a wipe (#1008)", () => {
 		const user = await maker();
 		await user.t.mutation(api.users.requestDeletion, {});
 		vi.setSystemTime(MID_OCT + 7000);
-		// The sweep claims the account; its drain hasn't run yet.
 		await user.root.mutation(internal.jobs.accountDeletion.purge, {});
 
 		await user.t.mutation(api.users.getOrCreate, { authProvider: "email" });

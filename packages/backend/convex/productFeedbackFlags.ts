@@ -7,11 +7,8 @@ import { contextValidator } from "./productFeedback";
 
 /**
  * Flag one message from a conversation the caller is in. Lighter than a
- * concern: no text, no budget — pointing at evidence is never rationed. The
- * subject is always the counterpart, derived here rather than accepted from
- * the client. The client flags the same message in Stream with its own token,
- * so the dashboard queue names the flagger. No inbox alert: Stream's queue
- * already has it (#1066).
+ * concern: no text, no budget. The subject is always the counterpart, derived
+ * here rather than accepted from the client.
  */
 export const flagMessage = mutation({
 	args: {
@@ -53,7 +50,6 @@ export const flagMessage = mutation({
 	returns: v.null(),
 });
 
-/** Stream user ids are profile ids (see `upsertStreamUsers`). Best-effort. */
 export const flagSubjectOnStream = internalAction({
 	args: {
 		reporterProfileId: v.id("emotional_profiles"),
@@ -63,8 +59,6 @@ export const flagSubjectOnStream = internalAction({
 		try {
 			await flagStreamUser(args.subjectProfileId, args.reporterProfileId);
 		} catch (error) {
-			// A reporter who never opened chat has no Stream user to flag from; the
-			// tray row is the record either way.
 			console.warn("[concern] Stream flagUser failed", error);
 		}
 		return null;

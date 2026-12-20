@@ -1,15 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * Hidden You cards (redesign B7), set in Settings › Appearance › Profile.
- *
- * Failure modes:
- *  1. An account that never chose reads anything but "none hidden".
- *  2. A toggle is lost or doubled: hiding twice lists a card twice, showing
- *     one card shows the others too.
- *  3. Another person's choice changes.
- *  4. Signed out, it answers instead of refusing.
- *  5. An id outside the set is stored.
- */
 import { describe, expect, it, vi } from "vitest";
 import { api } from "../_generated/api";
 import { expectCode } from "../test/fixtures.helpers";

@@ -10,8 +10,6 @@ import { scheduleFeedbackAlert } from "./productFeedback/alert";
 const THROTTLE_MS = 24 * 60 * 60 * 1000;
 
 export const canAskContextual = query({
-	// The client's clock, by the hour; the throttle counts a day from it.
-	// Builds before it omit it.
 	args: { now: queryNowArg },
 	handler: async (ctx, args) => {
 		const { profile } = await requireAuth(ctx);
@@ -33,8 +31,6 @@ export const canAskContextual = query({
 /** @deprecated Only the old session end's "not sure" questionnaire read it; Not sure no longer opens a sheet. */
 // DEPRECATED(remove-after: app >= first version with the redesigned session end (S3)): Only the old session end's "not sure" questionnaire read it; Not sure no longer opens a sheet.
 export const canAskUnsureContextual = query({
-	// The client's clock, by the hour; the throttle counts a day from it.
-	// Builds before it omit it.
 	args: { now: queryNowArg },
 	handler: async (ctx, args) => {
 		const { profile } = await requireAuth(ctx);
@@ -112,7 +108,6 @@ export const submit = mutation({
 			return "ok";
 		}
 
-		// Per-type required field validation
 		if (args.type === "mirror_miss") {
 			if (!args.sessionId) {
 				throw new Error("sessionId is required for mirror_miss feedback");
@@ -147,7 +142,6 @@ export const submit = mutation({
 			throw new Error("Text exceeds 300 character limit");
 		}
 
-		// Server-side throttle for mood_unsure — silent no-op on race condition
 		if (args.type === "mood_unsure") {
 			const last = await ctx.db
 				.query("feedback")
@@ -161,7 +155,6 @@ export const submit = mutation({
 			}
 		}
 
-		// Server-side throttle for mood_heavier — silent no-op on race condition
 		if (args.type === "mood_heavier") {
 			const last = await ctx.db
 				.query("feedback")

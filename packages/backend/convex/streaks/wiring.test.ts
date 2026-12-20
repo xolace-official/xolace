@@ -1,10 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * #433: every streak-qualifying action writes its activity_log row through
- * recordActivity. What can go wrong: an action site forgets the call (no row),
- * logs the wrong action type, or a non-qualifying completion (a non-breathing
- * twig, a re-finish) sneaks a row in.
- */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Doc } from "../_generated/dataModel";

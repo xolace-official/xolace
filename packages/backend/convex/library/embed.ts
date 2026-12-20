@@ -1,11 +1,6 @@
 import { v } from "convex/values";
 import { internalQuery } from "../_generated/server";
 
-/**
- * What the meaning index (`ai/library/embed.indexEntry`, #568) embeds for an
- * entry: title, dek and body. Null when it must not be in the index (retired
- * or gone), which the index job turns into a removal.
- */
 export const textForIndex = internalQuery({
 	args: { entryId: v.id("library_entries") },
 	handler: async (ctx, { entryId }) => {

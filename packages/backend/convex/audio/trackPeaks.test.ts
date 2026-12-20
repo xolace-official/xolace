@@ -1,13 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * `audio_tracks.peaks` end to end: every upload path schedules a measure for
- * a support track (never music), the measure writes peaks for the audio it
- * fetched (and only that audio, at its stated length), a track that won't
- * decode is logged and skipped, R2 trouble gets one retry, and the backfill
- * and Measure again measure only what's missing. R2 is faked at the `r2` seam and its files at `fetch`;
- * scheduled measures are run by hand, so the index jobs uploads also
- * schedule never run.
- */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
@@ -19,7 +10,6 @@ import { PEAK_BARS } from "./peaks";
 const NOT_MP3_OR_WAV = /isn't an MP3 or WAV/;
 const SIXTY_PEAKS_IN_RANGE = /60 numbers from 0 to 1/;
 
-// `migrations.ts` imports the aggregate, so the mock loads before the helpers would.
 vi.mock("../lib/aggregates", async () =>
 	(await import("../test/mocks.helpers")).aggregatesMock()
 );
@@ -29,10 +19,6 @@ const OTHER_SHA = "b".repeat(64);
 const THUMB = { sha256: SHA, thumbhash: "1QcSHQRnh493V4dIh4eXh1h4kJUI" };
 const MEASURE = "audio/measurePeaks:measure";
 
-/**
- * A WAV that's loud for its first half and half as loud for its second, the
- * step on a slice boundary that's also a block boundary (160 frames a slice).
- */
 const STEP_WAV = makeWav(
 	Array.from({ length: 9600 }, (_, i) => [
 		(i < 4800 ? 0.8 : 0.4) * (i % 2 ? 1 : -1),
@@ -40,13 +26,10 @@ const STEP_WAV = makeWav(
 	{ bits: 16 }
 );
 const STEP_PEAKS = [...new Array(30).fill(1), ...new Array(30).fill(0.5)];
-/** STEP_WAV lasts 1.2 s: a track stating 1 s is within the length check's slack. */
 const STEP_SEC = 1;
 const FLAT_PEAKS = new Array(PEAK_BARS).fill(0.5);
 
-/** key → what R2 serves for it; anything else is a 404. */
 let files: Map<string, Uint8Array<ArrayBuffer>>;
-/** key → an HTTP status R2 answers with instead of the file. */
 let failing: Map<string, number>;
 const fetchSpy = vi.fn((url: string | URL | Request) => {
 	const key = String(url).replace("https://r2.test/", "");
@@ -79,7 +62,6 @@ afterEach(() => {
 	fetchSpy.mockClear();
 });
 
-/** Signed in as an admin or not: both can `run`, `mutation` and `action`. */
 type Root = Pick<ReturnType<typeof asAdmin>, "action" | "mutation" | "run">;
 
 function insertTrack(
@@ -113,7 +95,6 @@ interface MeasureArgs {
 	trackId: Id<"audio_tracks">;
 }
 
-/** The measures scheduled so far, in order, with their args. */
 async function scheduledMeasureArgs(t: Root) {
 	const jobs = await t.run((ctx) =>
 		ctx.db.system.query("_scheduled_functions").collect()
@@ -124,7 +105,6 @@ async function scheduledMeasureArgs(t: Root) {
 		.map((j) => j.args[0] as MeasureArgs);
 }
 
-/** The track ids measures are scheduled for, in order. */
 const scheduledMeasures = async (t: Root) =>
 	(await scheduledMeasureArgs(t)).map((a) => a.trackId);
 
@@ -163,7 +143,6 @@ describe("the upload paths", () => {
 				topic: "audio_topic_grief",
 			},
 		});
-		// The same file uploaded again is not new audio.
 		await t.mutation(api.admin.audio.replaceAudio, {
 			durationSec: 300,
 			key: "support/grounding/again.wav",
@@ -202,7 +181,6 @@ describe("the upload paths", () => {
 			ctx.db.patch("audio_tracks", trackId, { peaks: FLAT_PEAKS })
 		);
 
-		// Same audio, new title: the peaks stay and nothing is measured.
 		await upsert({
 			...record,
 			key: "support/breathe/2.wav",
@@ -211,7 +189,6 @@ describe("the upload paths", () => {
 		expect((await track(t, trackId))?.peaks).toEqual(FLAT_PEAKS);
 		expect(await scheduledMeasures(t)).toEqual([trackId]);
 
-		// New audio: the old peaks go and it's measured again.
 		await upsert({
 			...record,
 			key: "support/breathe/3.wav",
@@ -220,7 +197,6 @@ describe("the upload paths", () => {
 		expect((await track(t, trackId))?.peaks).toBeUndefined();
 		expect(await scheduledMeasures(t)).toEqual([trackId, trackId]);
 
-		// That measure failed: the same audio again tries once more.
 		await upsert({
 			...record,
 			key: "support/breathe/4.wav",
@@ -252,7 +228,6 @@ describe("the upload paths", () => {
 			"support/old/1.m4a"
 		);
 
-		// A track stored with an M4A before the rule: a metadata edit still lands.
 		await insertTrack(t, {
 			key: "support/old/1.m4a",
 			sha256: SHA,
@@ -280,7 +255,6 @@ describe("audio/measurePeaks:measure", () => {
 			await expect(measure(t, id)).resolves.toBeNull();
 			expect((await track(t, id))?.peaks).toBeUndefined();
 		}
-		// The M4A is never downloaded.
 		expect(fetchSpy).toHaveBeenCalledTimes(2);
 	});
 
@@ -300,11 +274,9 @@ describe("audio/measurePeaks:measure", () => {
 			9 * 60 * 1000
 		);
 
-		// Still down on the retry: logged, and no third try.
 		await measure(t, id, true);
 		expect(await scheduledMeasureArgs(t)).toHaveLength(1);
 
-		// Back up: the retry measures it.
 		failing.clear();
 		files.set("support/grounding/old.wav", STEP_WAV);
 		await measure(t, id, true);
@@ -386,7 +358,6 @@ describe("migrations:backfillTrackPeaks", () => {
 		const scheduled = await scheduledMeasures(t);
 		expect(scheduled.sort()).toEqual([live, draft, broken].sort());
 
-		// The scheduler would run these; one that won't decode doesn't stop the others.
 		for (const id of scheduled) {
 			await measure(t, id);
 		}
@@ -396,7 +367,6 @@ describe("migrations:backfillTrackPeaks", () => {
 		expect((await track(t, done))?.peaks).toEqual(FLAT_PEAKS);
 		expect((await track(t, music))?.peaks).toBeUndefined();
 
-		// Re-running schedules only the one still missing them.
 		await runBackfill(t);
 		expect((await scheduledMeasures(t)).slice(scheduled.length)).toEqual([
 			broken,

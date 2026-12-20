@@ -1,8 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * The Xolacer-chat age gate (#716): who may ask for a chat, publish a Xolacer
- * profile, or accept a request, read from the effective age status.
- */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../_generated/api";
 import { V1_ANSWERS } from "../intake/fixtures.helpers";
@@ -26,7 +22,6 @@ vi.mock("../integrations/stream", async (orig) => ({
 	upsertStreamUsers: () => Promise.resolve(),
 }));
 
-// 2026-11-04 12:00 UTC.
 const NOW = Date.UTC(2026, 10, 4, 12);
 const ADULT = "1990-05-01";
 const TEEN = "2010-05-01";
@@ -48,7 +43,6 @@ const declare = (user: SeededUser, dateOfBirth: string) =>
 		surface: "xolacer_chat",
 	});
 
-/** A published, active Xolacer on `root`'s backend. */
 async function aXolacer(seeker: SeededUser, n = 2) {
 	const xolacer = await asNewUser(n, seeker.root);
 	await seeker.root.run(async (ctx) => {
@@ -68,14 +62,12 @@ async function aXolacer(seeker: SeededUser, n = 2) {
 	return xolacer;
 }
 
-/** A current client: it sends its version, so it can show the date-of-birth step. */
 const request = (seeker: SeededUser, xolacer: SeededUser) =>
 	seeker.t.mutation(api.xolacerChat.requestConversation, {
 		clientVersion: CLIENT_VERSION,
 		xolacerProfileId: xolacer.profileId,
 	});
 
-/** A shipped binary from before the gate: no `clientVersion`. */
 const requestFromOldClient = (seeker: SeededUser, xolacer: SeededUser) =>
 	seeker.t.mutation(api.xolacerChat.requestConversation, {
 		xolacerProfileId: xolacer.profileId,
@@ -141,7 +133,6 @@ describe("requestConversation's age gate", () => {
 		const xolacer = await aXolacer(seeker);
 		const conversationId = await requestFromOldClient(seeker, xolacer);
 
-		// Updated, still no date of birth: the request they already sent stands.
 		expect(await request(seeker, xolacer)).toBe(conversationId);
 	});
 
@@ -166,7 +157,6 @@ describe("requestConversation's age gate", () => {
 });
 
 describe("resumeConversation's age gate", () => {
-	/** A resting conversation between them, from before the gate. */
 	async function resting(seeker: SeededUser, xolacer: SeededUser) {
 		const conversationId = await requestFromOldClient(seeker, xolacer);
 		await seeker.root.run((ctx) =>

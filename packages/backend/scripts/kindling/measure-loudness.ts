@@ -1,13 +1,3 @@
-// Measure each track's loudness (EBU R128) so the player can even out volume
-// from one track to the next: integrated loudness in LUFS and the true peak in
-// dBTP, written into the manifest as `loudness`. ingest.ts carries it to Convex.
-//
-// Usage (from packages/backend; needs ffmpeg on PATH):
-//   bun scripts/kindling/measure-loudness.ts --prod          # tracks not yet measured
-//   bun scripts/kindling/measure-loudness.ts --prod --force  # every track again
-//
-// The audio hash is kept beside the numbers, so a replaced file is measured again.
-
 import { execFile } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";

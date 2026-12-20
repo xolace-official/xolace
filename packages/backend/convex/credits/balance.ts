@@ -1,9 +1,3 @@
-/**
- * The signed-in user's credits (#966), for every client that shows a
- * balance: the Settings card today, "Plus & credits" (#970) and talk (#967)
- * next. `allotted` refills monthly; `purchased` (#968) came from credit
- * packs and never expires; `total` is their sum, what to show as the balance.
- */
 import { v } from "convex/values";
 import { query } from "../_generated/server";
 import { requireAuth } from "../lib/auth";

@@ -12,7 +12,6 @@ export const drainSessions: DrainStep = async (ctx, profileId) => {
 	return sessions.length === BATCH_SIZE;
 };
 
-/** Anonymize escalation events — preserved for safety audit. */
 export const drainEscalations: DrainStep = async (ctx, profileId) => {
 	const escalations = await ctx.db
 		.query("escalation_events")
@@ -61,7 +60,6 @@ export const drainResonances: DrainStep = async (ctx, profileId) => {
 	return resonances.length === BATCH_SIZE;
 };
 
-/** Reports this user filed on others' reflections. */
 export const drainReports: DrainStep = async (ctx, profileId) => {
 	const reports = await ctx.db
 		.query("reflection_reports")
@@ -75,10 +73,6 @@ export const drainReports: DrainStep = async (ctx, profileId) => {
 	return reports.length === BATCH_SIZE;
 };
 
-/**
- * Anonymize emotional feedback (mirror_miss / gave_up / mood). Retained for
- * product signal, stripped of both the owner link and the user's own words.
- */
 export const drainFeedback: DrainStep = async (ctx, profileId) => {
 	const records = await ctx.db
 		.query("feedback")
@@ -93,10 +87,6 @@ export const drainFeedback: DrainStep = async (ctx, profileId) => {
 	return records.length === BATCH_SIZE;
 };
 
-/**
- * Anonymize product feedback (bug / idea). `text` is deliberately RETAINED —
- * see CONTEXT.md "Feedback retention"; it must never surface user-facing.
- */
 export const drainProductFeedback: DrainStep = async (ctx, profileId) => {
 	const records = await ctx.db
 		.query("product_feedback")
@@ -117,8 +107,6 @@ export const drainQuotes: DrainStep = async (ctx, profileId) => {
 		.query("daily_quotes")
 		.withIndex("by_profile_date", (q) => q.eq("emotionalProfileId", profileId))
 		.take(BATCH_SIZE);
-	// Same parity as dataWipe: the vector dies with the row (ADR 0007), and
-	// only a replied row ever had a key.
 	await purgeReplyEntries(
 		ctx,
 		profileId,
@@ -127,7 +115,6 @@ export const drainQuotes: DrainStep = async (ctx, profileId) => {
 	for (const quote of quotes) {
 		await ctx.db.delete("daily_quotes", quote._id);
 	}
-	// The daily quote push's schedule goes with them (B19).
 	await deleteDailyQuotePush(ctx, profileId);
 	return quotes.length === BATCH_SIZE;
 };
@@ -145,7 +132,6 @@ export const drainWaitlist: DrainStep = async (ctx, profileId) => {
 	return rows.length === BATCH_SIZE;
 };
 
-/** Private Library rows; public totals stay up (ADR 0016). */
 export const drainLibraryReads: DrainStep = async (ctx, profileId) => {
 	const reads = await ctx.db
 		.query("library_reads")
@@ -185,7 +171,6 @@ export const drainFrozenDays: DrainStep = async (ctx, profileId) => {
 	return rows.length === BATCH_SIZE;
 };
 
-/** Compounding stretches (ADR 0020): every row, open or closed. */
 export const drainStretches: DrainStep = async (ctx, profileId) => {
 	const rows = await ctx.db
 		.query("compounding_stretches")
@@ -199,7 +184,6 @@ export const drainStretches: DrainStep = async (ctx, profileId) => {
 	return rows.length === BATCH_SIZE;
 };
 
-/** Steadiness insights (#525): every row. */
 export const drainInsights: DrainStep = async (ctx, profileId) => {
 	const rows = await ctx.db
 		.query("steadiness_insights")
@@ -213,7 +197,6 @@ export const drainInsights: DrainStep = async (ctx, profileId) => {
 	return rows.length === BATCH_SIZE;
 };
 
-/** Earned achievements (#685). A data wipe keeps them; only deletion drops them. */
 export const drainAchievements: DrainStep = async (ctx, profileId) => {
 	const rows = await ctx.db
 		.query("user_achievements")
@@ -227,7 +210,6 @@ export const drainAchievements: DrainStep = async (ctx, profileId) => {
 	return rows.length === BATCH_SIZE;
 };
 
-/** Sparks spent (#698). A data wipe keeps them with the counters; only deletion drops them. */
 export const drainSparkSpends: DrainStep = async (ctx, profileId) => {
 	const rows = await ctx.db
 		.query("spark_spends")
@@ -241,7 +223,6 @@ export const drainSparkSpends: DrainStep = async (ctx, profileId) => {
 	return rows.length === BATCH_SIZE;
 };
 
-/** Intake v2's Talk demo (#714): one row, no words. */
 export const drainTalkDemos: DrainStep = async (ctx, profileId) => {
 	const rows = await ctx.db
 		.query("talk_demos")

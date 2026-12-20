@@ -1,15 +1,3 @@
-/**
- * Memory profile prompt (#1083): one Haiku call that sorts a user's memory
- * items into the memory profile's sections, each line citing the items it
- * rests on, and folds a section's older entries into one summary entry when
- * it grows.
- *
- * Code has the last word (`memory/profile.ts`): it shows the model only the
- * items a line may rest on, drops a line citing anything else, and holds the
- * profile under its cap. Negative examples only, per
- * feedback_prompt_examples_cause_fixation.
- */
-
 import type { MemoryItemType } from "../../memory/itemValidators";
 import {
 	BUCKET_ENTRIES,
@@ -19,19 +7,15 @@ import {
 	type ProfileSection,
 } from "../../memory/profileValidators";
 
-/** An item a line may rest on, as the model sees it. */
 interface ProfileItem {
-	/** "2026-10-02": when it was last seen. */
 	lastSeen: string;
 	ref: string;
 	sightings: number;
 	text: string;
-	/** They said or confirmed it; otherwise Xolace's guess, seen twice or more. */
 	told: boolean;
 	type: MemoryItemType;
 }
 
-/** A line of the current memory profile, its citations as refs. */
 interface CurrentLine {
 	cites: string[];
 	section: ProfileSection;
@@ -69,7 +53,6 @@ Rules:
 Reply with JSON only:
 {"lines":[{"section":"people","text":"...","cites":["i1"],"summary":false}]}`;
 
-/** The prompt for one user's memory profile. */
 export function buildProfilePrompt(input: {
 	items: ProfileItem[];
 	current: CurrentLine[];
@@ -95,7 +78,6 @@ export function buildProfilePrompt(input: {
 	};
 }
 
-/** A line the model wrote, its citations still refs. */
 export interface ParsedLine {
 	cites: string[];
 	section: ProfileSection;
@@ -103,18 +85,12 @@ export interface ParsedLine {
 	text: string;
 }
 
-/** Longest line kept, in characters: a line is a few words, not a paragraph. */
 const MAX_LINE_CHARS = 240;
 
 const isSection = (value: unknown): value is ProfileSection =>
 	typeof value === "string" &&
 	(PROFILE_SECTIONS as readonly string[]).includes(value);
 
-/**
- * The lines of a reply, or null when it is not a profile reply at all. A line
- * citing a ref it was not shown, or none, is dropped: its words may rest on
- * something it was not given.
- */
 export function parseProfileReply(
 	raw: string,
 	refs: readonly string[]

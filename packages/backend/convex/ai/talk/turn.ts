@@ -1,7 +1,3 @@
-/**
- * The pieces of one talk turn that chatCompletions.ts orchestrates: reading
- * the request, the model call, relaying it, and answering our own tools.
- */
 import type Anthropic from "@anthropic-ai/sdk";
 import { internal } from "../../_generated/api";
 import type { ActionCtx } from "../../_generated/server";
@@ -23,26 +19,18 @@ import {
 	type OpenAIDelta,
 } from "./openaiSse";
 
-// The agent's Custom LLM `model_id` picks one of these; anything else gets
-// the first. Both are listed so the prototype can measure TTFT on each (#591).
 const TALK_MODELS = ["claude-haiku-5-5", "claude-sonnet-5-5"] as const;
-// A spoken turn is a few sentences.
 const TALK_MAX_TOKENS = 400;
 
 export const talkModel = (id: string | undefined) =>
 	TALK_MODELS.find((m) => m === id) ?? TALK_MODELS[0];
 
-// Stamped on each talk's mirror (#606), "{writer}-v{N}-{model}" like mirrorModelVersion.
-// Bump N on any change the talk eval (#605) gates: the companion prompt, the
-// safety skill or crisis line, turn assembly, or the ElevenLabs agent's own prompt.
 const COMPANION_VERSION = "companion-v2";
 const CLAUDE_PREFIX = /^claude-/;
-/** A model id's trailing "-5-5", rewritten as "-5.5". */
 const VERSION_SUFFIX = /-(\d+)-(\d+)$/;
 export const companionVersion = (model: (typeof TALK_MODELS)[number]) =>
 	`${COMPANION_VERSION}-${model.replace(CLAUDE_PREFIX, "").replace(VERSION_SUFFIX, "-$1.$2")}`;
 
-// Digests first so the compare is fixed-length and leaks nothing of the secret.
 async function sha256Hex(s: string): Promise<string> {
 	const digest = await crypto.subtle.digest(
 		"SHA-256",
@@ -60,7 +48,6 @@ export interface TurnBody {
 	tools?: OpenAITool[];
 }
 
-/** The authorized, bound turn, or the response that refuses it. */
 export async function readTurn(
 	request: Request,
 	now: number,
@@ -68,7 +55,6 @@ export async function readTurn(
 ) {
 	const secret = process.env.TALK_LLM_SECRET;
 	const auth = request.headers.get("authorization") ?? "";
-	// Fail closed: an unset secret must not open the endpoint.
 	if (
 		!(
 			secret &&
@@ -132,15 +118,11 @@ export const streamTurn = (
 			model: req.model,
 			thinking: thinkingOff(req.model),
 			...(req.system.length ? { system: req.system } : {}),
-			// The agent's system tools (end_call) and our rename — the model decides to use them.
 			tools: req.tools,
 			...(req.noTools ? { tool_choice: { type: "none" as const } } : {}),
-			// From eu-west-1, "us" cut Haiku's median TTFT by 140–290 ms over
-			// "global" in three A/Bs; Sonnet within noise (#591).
 			inference_geo: "us",
 			messages: req.messages,
 		},
-		// One attempt: a retried turn would land long after the person stopped waiting.
 		{ maxRetries: 0, signal }
 	);
 
@@ -156,7 +138,6 @@ export interface RelaySink {
 	usage: Usage | null;
 }
 
-/** Relays one model call; a call to one of our tools is held back and returned. */
 export async function relayTurn(events: TalkStream, sink: RelaySink) {
 	const translate = createEventTranslator();
 	const tags = createTagFilter();
@@ -205,14 +186,12 @@ export async function relayTurn(events: TalkStream, sink: RelaySink) {
 		}
 		const { content, ...rest } = out.delta;
 		if (content !== undefined) {
-			// Held while a "[" is open; stripped if it isn't one of our tags.
 			const kept = tags.push(content);
 			if (kept) {
 				emit({ ...rest, content: kept });
 			}
 			continue;
 		}
-		// Text held before a tool call goes first.
 		const held = tags.flush();
 		if (held) {
 			emit({ content: held });
@@ -231,7 +210,6 @@ export async function relayTurn(events: TalkStream, sink: RelaySink) {
 	return { finish, own, text };
 }
 
-/** Saves one of our tools' calls (#601 rename, #602 the person's name, #603 slow down). */
 export async function runOwnTool(
 	ctx: ActionCtx,
 	tool: string,

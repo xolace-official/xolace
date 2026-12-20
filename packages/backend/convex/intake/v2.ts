@@ -10,12 +10,12 @@ import {
 } from "./save";
 
 /**
- * Completes a v2 (one-answer) intake (#704, #715): Q1 plus whichever of the
+ * Completes a v2 (one-answer) intake: Q1 plus whichever of the
  * four fields the first answer told us, every one optional. Stamps
  * {@link INTAKE_V2_VERSION}; the deferred questions are asked later by the
  * feature that needs them (`intake/deferred`).
  *
- * Same single transaction and gate as v1's `api.intake.complete`. A retry
+ * A retry
  * overwrites the four fields it owns, including clearing one the user tapped
  * off since, and leaves any deferred answer already on the row alone.
  */
@@ -41,7 +41,6 @@ export const complete = mutation({
 			emotionAwareness: args.emotionAwareness,
 			intakeVersion: INTAKE_V2_VERSION,
 			intent: args.intent,
-			// Every chip tapped off reads as "not told", same as never sent.
 			weighingOn: args.weighingOn?.length ? args.weighingOn : undefined,
 		};
 

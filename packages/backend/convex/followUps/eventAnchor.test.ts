@@ -1,15 +1,3 @@
-// @vitest-environment edge-runtime
-/**
- * A follow-up anchored on an upcoming event (#1107): told in its session and
- * dated before its second nudge, the event is asked about ahead of a tool,
- * before it through its day and after it once that day is over where they
- * are. An answer after it marks the event as asked, and the mirror, Talk and
- * Telegram carry how it went instead of asking. Driven through the real
- * path: the follow-up's start, extraction, the rewrite, the check-in's read,
- * the answer and a reader's turn (the nudge: `eventNudge.test.ts`). The model is the only stand-in
- * (the workflow's start and cancel are faked, as its sleeps aren't under
- * test); RAG is the in-memory fake.
- */
 import batchWorkerTest from "@convex-dev/batch-worker/test";
 import workpoolTest from "@convex-dev/workpool/test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -54,12 +42,7 @@ const BEFORE =
 const AFTER = "How did the interview go?";
 const TOOL_QUESTION = "The walk helped last time. Did it help now?";
 
-/**
- * The model: extraction gets `items`, the card writer `CARD_TEXT`, the
- * anchor's writer the event's two questions, or the tool's one.
- */
 const model = vi.hoisted(() => ({
-	/** The event writer's reply in place of its two questions, when set. */
 	eventReply: null as string | null,
 	items: '{"items":[]}',
 	prompts: [] as { system: string; user: string }[],
@@ -88,7 +71,6 @@ vi.mock("../ai/providers/anthropic", async (orig) => ({
 		},
 	}),
 }));
-// The workflow's sleeps aren't under test: only its start and cancel.
 vi.mock("@convex-dev/workflow", async (orig) => {
 	const real = await orig<typeof import("@convex-dev/workflow")>();
 	let n = 0;
@@ -105,16 +87,10 @@ vi.mock("@convex-dev/workflow", async (orig) => {
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 
-/** Monday 14 December 2026, noon in London. A standard card's second nudge
- * goes four days on: Friday 18 December, noon. */
 const MONDAY = Date.UTC(2026, 11, 14, 12);
-/** Thursday 17 December, the interview's day: eight in the evening, UTC. */
 const THURSDAY_EVENING = Date.UTC(2026, 11, 17, 20);
-/** 03:00 UTC on Friday: still Thursday evening in Los Angeles. */
 const LA_THURSDAY_EVENING = Date.UTC(2026, 11, 18, 3);
-/** Just past midnight on Friday in Los Angeles. */
 const LA_JUST_PAST_MIDNIGHT = Date.UTC(2026, 11, 18, 8, 30);
-/** Just past midnight on Friday 18 December in London. */
 const FRIDAY_LONDON = Date.UTC(2026, 11, 18, 0, 30);
 
 const VENT =
@@ -146,7 +122,6 @@ const BEFORE_ANSWERS = [
 	{ answer: "steady_enough", label: "Steady enough", response: "lighter" },
 	{ answer: "nervous", label: "Nervous", response: "still_here" },
 	{ answer: "dreading_it", label: "Dreading it", response: "heavier" },
-	// Not an answer: it opens the day picker (#1111).
 	{ answer: "moved", label: "It got moved" },
 ];
 const AFTER_ANSWERS = [
@@ -197,10 +172,6 @@ async function setTimezone(timezone: string) {
 	});
 }
 
-/**
- * A finished session that earned a follow-up, told what the model replies,
- * and memory's read of it, which queues the rewrite. Returns its card.
- */
 async function toldAndRewritten(
 	...items: Record<string, unknown>[]
 ): Promise<Doc<"follow_up_cards">> {
@@ -225,19 +196,13 @@ async function toldAndRewritten(
 	return cardOf(sessionId);
 }
 
-/** Run what is scheduled, keeping the test's time. */
 async function drain() {
 	const now = Date.now();
 	await user.root.finishAllScheduledFunctions(vi.runAllTimers);
 	vi.setSystemTime(now);
 }
 
-/**
- * Cancel what the seeded session scheduled for itself (achievements, days
- * out): draining would run it and move the clock past the event.
- */
 async function cancelPending() {
-	// Clearing the timers resets the fake clock: keep the test's time.
 	const now = Date.now();
 	vi.clearAllTimers();
 	vi.setSystemTime(now);
@@ -280,7 +245,6 @@ const eventItem = async () => {
 	return event;
 };
 
-/** The person comes back at `at`, and the check-in waits for them. */
 async function backAt(at: number) {
 	vi.setSystemTime(at);
 	await user.t.mutation(api.followUps.markReturn, {});
@@ -288,7 +252,6 @@ async function backAt(at: number) {
 
 const waiting = () => user.t.query(api.followUps.waiting.getWaitingCard, {});
 
-/** Answer in the app at `at`, as a build sends it, and let what it scheduled run. */
 async function answerAt(
 	at: number,
 	cardId: Id<"follow_up_cards">,
@@ -304,7 +267,6 @@ async function answerAt(
 	await drain();
 }
 
-/** What a reader carries for a turn now. */
 const turn = async (reader: "mirror" | "talk" | "telegram") =>
 	(
 		await user.root.query(internal.memory.gate.readForTurn, {
@@ -323,7 +285,6 @@ describe("the event rung (#1107)", () => {
 			anchorKind: "event",
 			anchorQuestion: BEFORE,
 			anchorQuestionAfter: AFTER,
-			// Old builds, the nudge and the widget still read a feeling question.
 			cardText: CARD_TEXT,
 			status: "pending",
 		});
@@ -360,8 +321,6 @@ describe("the event rung (#1107)", () => {
 	});
 
 	it("reads the window in their own time zone", async () => {
-		// Saturday 19 December starts at 11:00 UTC on Friday in Auckland, an
-		// hour before the second nudge; in London it starts after it.
 		await setTimezone("Pacific/Auckland");
 		const card = await toldAndRewritten(
 			{ ...INTERVIEW, event: { date: "2026-12-19" } },
@@ -375,7 +334,6 @@ describe("the event rung (#1107)", () => {
 	});
 
 	it("keeps the card as it was when the writer leaves a question empty", async () => {
-		// An empty "Before:" must not take the After line as its question.
 		model.eventReply = `Before:\nAfter: ${AFTER}`;
 		const card = await toldAndRewritten(INTERVIEW);
 
@@ -413,13 +371,11 @@ describe("before and after (#1107)", () => {
 		expect(after).toMatchObject({
 			anchor: { answers: AFTER_ANSWERS, kind: "event", question: AFTER },
 		});
-		// Still a feeling question for old builds, never naming the event.
 		expect(after?.cardText).toBe(EVENT_AFTER_CARD_TEXT);
 		expect(after?.cardText).not.toMatch(INTERVIEW_WORD);
 		expect(
 			await user.t.query(api.followUps.waiting.getAnchor, { cardId: card._id })
 		).toMatchObject({ answers: AFTER_ANSWERS, question: AFTER });
-		// A build from before `now` passed its local day, unused.
 		const day = "2026-12-18";
 		expect(
 			await user.t.query(api.followUps.waiting.getWaitingCard, { day })
@@ -433,8 +389,6 @@ describe("before and after (#1107)", () => {
 	});
 
 	it("turns over at the client's now crossing their midnight, not at the clock", async () => {
-		// A query can't read the clock: Convex reruns it only when its rows
-		// change, so the version must come from the `now` the client moves.
 		const card = await toldAndRewritten(INTERVIEW);
 		await backAt(THURSDAY_EVENING);
 		const asked = async (now: number) => ({
@@ -449,7 +403,6 @@ describe("before and after (#1107)", () => {
 			)?.anchor?.question,
 		});
 
-		// The clock stays on Thursday evening; only the client's now moves.
 		expect(await asked(THURSDAY_EVENING)).toEqual({
 			anchor: BEFORE,
 			waiting: BEFORE,
@@ -459,7 +412,6 @@ describe("before and after (#1107)", () => {
 			waiting: AFTER,
 		});
 
-		// And past midnight on the clock, a client still on Thursday reads Thursday's.
 		vi.setSystemTime(FRIDAY_LONDON);
 		expect(await asked(THURSDAY_EVENING)).toEqual({
 			anchor: BEFORE,
@@ -470,7 +422,6 @@ describe("before and after (#1107)", () => {
 	it("switches at the end of the day in their own time zone", async () => {
 		await setTimezone("America/Los_Angeles");
 		await toldAndRewritten(INTERVIEW);
-		// 03:00 UTC Friday is still Thursday evening in Los Angeles.
 		await backAt(LA_THURSDAY_EVENING);
 		expect((await waiting())?.anchor?.question).toBe(BEFORE);
 
@@ -585,8 +536,6 @@ describe("the asked mark (#1107)", () => {
 
 	it("marks it by the version answered, even if their time zone moves before the mark runs", async () => {
 		const card = await toldAndRewritten(INTERVIEW);
-		// Answered just past midnight in London, then a move to Los Angeles,
-		// where Thursday is not over yet, before the scheduled mark runs.
 		vi.setSystemTime(FRIDAY_LONDON);
 		await user.t.mutation(api.followUps.resolveCard, {
 			anchorAnswer: "went_well",

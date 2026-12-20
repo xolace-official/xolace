@@ -1,9 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * The eval's Talk reader hears a recall as a real Talk's next turn does
- * (`talk/remember.ts`, `storeRecall`), what they set right since included
- * (#1082): a correction question is scored on what the companion is told.
- */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { internal } from "../_generated/api";
 import { seedSession } from "../test/fixtures.helpers";

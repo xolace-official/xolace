@@ -1,15 +1,3 @@
-/**
- * Telling a maker their piece is ready, or that it didn't come through
- * (#1005). A notification, not outreach: the maker asked for the piece a
- * minute ago, so it goes straight to their devices with none of outreach's
- * checks, and ignores quiet hours. Only the Pieces switch and the main
- * switch stop it. The app suppresses it in the foreground and shows its own
- * banner instead.
- *
- * Never the lyrics or the description's words: the lock screen is a public
- * surface. A ready piece is named by a title someone chose for it, the
- * maker's or ElevenLabs', else just "Your piece".
- */
 import { v } from "convex/values";
 import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
@@ -28,27 +16,15 @@ import type { PieceNoticeType } from "../lib/shared";
 import { capturePiece } from "./analytics";
 import { isCleared, newestOf, readyOwn } from "./pieces";
 
-/** The push's `data.type`s, in `lib/shared.ts` for the app's tap handling. */
 const READY = "piece_ready" satisfies PieceNoticeType;
 const FAILED = "piece_failed" satisfies PieceNoticeType;
 
-/** A ready piece's name when no one chose a title for it. */
 const UNTITLED = "Your piece";
 
-/**
- * The title a ready piece goes by on a public surface (the push) and in the
- * app's banner: the maker's, else ElevenLabs', else "Your piece". Never the
- * card's fallback, the description's first words (`titleFrom`).
- */
 function publicTitle(piece: Doc<"pieces">): string {
 	return piece.renamedTitle ?? (piece.songMetadata?.title?.trim() || UNTITLED);
 }
 
-/**
- * What the push says: a ready piece by its `publicTitle`; a failed or
- * refused one (ElevenLabs turned the words away) by the credits it gave
- * back. Null for a piece still on its way.
- */
 function pushFor(piece: Doc<"pieces">) {
 	const data = { pieceId: piece._id };
 	if (piece.state === "ready") {
@@ -68,11 +44,6 @@ function pushFor(piece: Doc<"pieces">) {
 	return null;
 }
 
-/**
- * Scheduled with `runAfter(0)` when a piece settles, so a push that fails
- * never rolls the piece back. Re-reads the piece: one deleted since says
- * nothing.
- */
 export const push = internalMutation({
 	args: { pieceId: v.id("pieces") },
 	handler: async (ctx, { pieceId }) => {
@@ -83,7 +54,6 @@ export const push = internalMutation({
 		}
 		const to = piece.emotionalProfileId;
 		const gate = await featurePushGate(ctx, to, "pieces");
-		// An account on its way out is no one to tell, or to measure.
 		if (!gate.open && gate.why === "account_inactive") {
 			return null;
 		}
@@ -109,15 +79,12 @@ export const push = internalMutation({
 	returns: v.null(),
 });
 
-/** Tells the maker, once the piece's own write has landed. */
 export async function tellMaker(ctx: MutationCtx, pieceId: Id<"pieces">) {
 	await ctx.scheduler.runAfter(0, internal.pieces.notice.push, { pieceId });
 }
 
-/** Ready, failed or refused: what the maker is told about, and sees once. */
 const settled = (p: Doc<"pieces">) => p.state === "ready" || isCleared(p);
 
-/** The maker's settled pieces they haven't seen since, newest first. */
 async function unseenOf(ctx: QueryCtx, profileId: Id<"emotional_profiles">) {
 	const pieces = await newestOf(ctx, profileId);
 	return pieces.filter((p) => settled(p) && p.seenAt === undefined);
@@ -125,7 +92,7 @@ async function unseenOf(ctx: QueryCtx, profileId: Id<"emotional_profiles">) {
 
 /**
  * The maker's pieces that became ready, failed or were refused since they
- * last opened Your pieces or the thread, newest first (#1005): the Make
+ * last opened Your pieces or the thread, newest first: the Make
  * tab's dot while there are any, and the in-app banner for one that
  * arrives. A ready one carries the title its push shows (`publicTitle`);
  * a failed or refused one, the credits it gave back.

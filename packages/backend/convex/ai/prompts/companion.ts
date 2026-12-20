@@ -1,9 +1,3 @@
-/**
- * Who the companion is in a talk (#601, decisions in #583). One character,
- * named by the person (their spaceName, Ember when unnamed). Leads the
- * cached system prefix; memory changes what it says, never who it is.
- */
-
 import type { TalkDirectness } from "../../lib/voices";
 import { AUDIO_TAGS } from "../talk/audioTags";
 import type { AnthropicTurn } from "../talk/openaiCompat";
@@ -11,13 +5,10 @@ import type { AnthropicTurn } from "../talk/openaiCompat";
 // biome-ignore lint/performance/noBarrelFile: COMPANION_FALLBACK_NAME moved to lib/shared and stays importable here under its old name (packages/backend/AGENTS.md, Public surface).
 export { COMPANION_FALLBACK_NAME } from "../../lib/shared";
 
-/** Our endpoint's own tool: saves a new name; never relayed to ElevenLabs. */
 export const RENAME_TOOL = "rename_companion";
 
-/** Our endpoint's own tool (#602): what to call the person; never relayed either. */
 export const PERSON_NAME_TOOL = "set_person_name";
 
-/** Our endpoint's own tool (#603): they asked it to slow down; never relayed either. */
 export const SLOW_TOOL = "slow_down";
 
 export const OWN_TOOLS: readonly string[] = [
@@ -69,7 +60,6 @@ export type OwnToolResult =
 	| { ok: true; name?: string }
 	| { ok: false; message: string };
 
-/** What the follow-up call hears from one of our tools. */
 export function ownToolAnswer(
 	tool: string,
 	result: OwnToolResult,
@@ -90,7 +80,6 @@ export function ownToolAnswer(
 		: `Not saved (${result.message}). Keep your name, ${name}, and tell them warmly.`;
 }
 
-/** One of our tool calls as said, and its answer: the follow-up call speaks to it. */
 export function ownToolTurns(
 	text: string,
 	id: string,
@@ -119,7 +108,6 @@ export function ownToolTurns(
 	];
 }
 
-/** What to call them (#602): asked in their first talk only, never Clerk's name. */
 function personSection(
 	person: { name: string; ask: boolean } | undefined
 ): string {
@@ -137,7 +125,6 @@ function personSection(
 - Once it's settled, if they haven't started yet, ask what's on their mind.`;
 }
 
-/** The first talk's name question (#602), said in the greeting itself. */
 export const nameQuestion = (name: string) =>
 	`Should I call you ${name}, or something else?`;
 
@@ -153,7 +140,6 @@ const DIRECTNESS: Record<TalkDirectness, string> = {
 		"- Be straight with them: say what you notice plainly, without cushioning. Still warm, never blunt for its own sake.",
 };
 
-/** How it sounds (#603): audio tags, directness, and a "slow down" mid-talk. */
 function styleSection(style: TalkStyle | undefined): string {
 	const lines = [
 		`- You may use these audio tags, sparingly, in square brackets: ${AUDIO_TAGS.map((t) => `[${t}]`).join(" ")}. Never any other bracketed text.`,

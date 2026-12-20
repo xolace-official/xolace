@@ -8,10 +8,6 @@ import { asV2User, readContext, V1_ANSWERS } from "./fixtures.helpers";
 
 vi.mock("../lib/aggregates", () => aggregatesMock());
 
-/**
- * Deferred answers (#715): each fills only its own field, once, and
- * `missing` tells a client which are still owed.
- */
 describe("intake/deferred.record", () => {
 	it("fills only its own field", async () => {
 		const user = await asV2User();

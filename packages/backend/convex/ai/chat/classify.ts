@@ -1,13 +1,3 @@
-/**
- * The post-delivery moderation classifier for one Xolacer DM (#344): four
- * questions — crisis? harassment? spam/solicitation? contact leak? — answered
- * by one small model call. A DM is a new artifact type under the cognition
- * constitution, so this is a new call, not a re-derivation; its verdict never
- * touches Understanding or Memory.
- *
- * Pure: prompt, parser, skip rule. The action that spends the call is
- * `moderate.ts`.
- */
 import type { SafeguardLevel } from "../safeguard";
 
 const ANY_LETTER = /\p{L}/u;
@@ -37,18 +27,11 @@ const LEVELS = new Set<SafeguardLevel>([
 	"crisis",
 ]);
 
-/** Cost control: the model lane runs on conversation, not keystrokes. */
 export const MIN_WORDS = 2;
 
-/**
- * Under `MIN_WORDS` words, or nothing alphabetic — an emoji, a number, a bare
- * handle — is skipped. Phone numbers and handles are the pre-delivery regex
- * lane's job (`lib/streamSetup`), so the model never needs the short ones.
- */
 const wordSegmenter = new Intl.Segmenter(undefined, { granularity: "word" });
 
 export function shouldModerateChatMessage(text: string): boolean {
-	// Unicode-aware so no-space scripts (Chinese, Japanese, Thai) count words.
 	let words = 0;
 	for (const s of wordSegmenter.segment(text)) {
 		if (!s.isWordLike) {
@@ -104,11 +87,6 @@ The sender is the ${senderRole === "xolacer" ? "listener (Xolacer)" : "seeker"}.
 	return { system, user: `<message>\n${text}\n</message>` };
 }
 
-/**
- * Anything malformed degrades to `QUIET_VERDICT`: a parser failure must never
- * flag a person, and a missed crisis here is caught by the human the flag
- * queue is for, not by inventing one.
- */
 export function parseChatModerationResponse(
 	raw: string
 ): ChatModerationVerdict {

@@ -18,7 +18,6 @@ import { DEMO_CAP_MS, DEMO_OPENING, DEMO_SETTLE_MS } from "./demo";
 const QUESTION =
 	"That stings. Was it the credit, or that nobody in the room noticed it was yours?";
 
-/** What every stubbed model call answers: the classifier and the reply writer alike. */
 const stub = {
 	moderation: (): Promise<ModerationResult> =>
 		Promise.resolve(MODERATION_UNAVAILABLE),
@@ -216,7 +215,6 @@ describe("talkDemo", () => {
 		vi.useFakeTimers({ shouldAdvanceTime: true });
 		const user = await asNewUser();
 		await user.t.mutation(api.talkDemo.demo.open, {});
-		// As `reply` leaves it mid-flight: the turn claimed, how it ended not yet known.
 		await user.root.run(async (ctx) => {
 			const demo = await ctx.db
 				.query("talk_demos")
@@ -233,7 +231,6 @@ describe("talkDemo", () => {
 			() => user.t.mutation(api.talkDemo.demo.open, {}),
 			"demo_settling"
 		);
-		// A turn that never reported back (its action died) can't hold the demo forever.
 		vi.setSystemTime(Date.now() + DEMO_SETTLE_MS + 1000);
 		await expectCode(
 			() => user.t.mutation(api.talkDemo.demo.open, {}),

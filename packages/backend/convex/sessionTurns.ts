@@ -5,10 +5,8 @@ import { requireSessionOwnership } from "./lib/auth";
 import { REFINEMENT_MAX_TURNS } from "./lib/shared";
 import { userFeedbackValidator } from "./lib/validators";
 
-/** The refinement cap. Exported so the clarify action agrees on the ceiling. */
 export const MAX_TURNS = REFINEMENT_MAX_TURNS;
 
-// Full `session_turns` document shape, mirroring schema.ts exactly.
 const sessionTurnDocValidator = v.object({
 	_creationTime: v.number(),
 	_id: v.id("session_turns"),
@@ -22,8 +20,8 @@ const sessionTurnDocValidator = v.object({
 });
 
 /**
- * Submit refinement feedback ("Not quite" / "Say more").
- * Creates a turn, transitions session back to processing, schedules AI.
+ * Submit refinement feedback ("Not quite" / "Say more"). Creates a turn,
+ * transitions session back to processing, schedules AI.
  */
 export const submitFeedback = mutation({
 	args: {
@@ -39,7 +37,6 @@ export const submitFeedback = mutation({
 			throw new Error(`Cannot submit feedback in state "${session.state}"`);
 		}
 
-		// Check turn count
 		const existingTurns = await ctx.db
 			.query("session_turns")
 			.withIndex("by_session", (q) => q.eq("sessionId", args.sessionId))
@@ -57,25 +54,22 @@ export const submitFeedback = mutation({
 		const turnNumber = existingTurns.length + 1;
 		const now = Date.now();
 
-		// Create the turn record (revisedMirrorText will be filled by AI)
 		await ctx.db.insert("session_turns", {
 			createdAt: now,
 			modelVersion: "",
-			revisedMirrorText: "", // Placeholder until AI delivers
+			revisedMirrorText: "",
 			sessionId: args.sessionId,
 			turnNumber,
 			userFeedback: args.userFeedback,
 			userInput: args.userInput,
 		});
 
-		// Transition session back to processing
 		await ctx.db.patch("sessions", args.sessionId, {
 			processingStage: undefined,
 			state: "processing",
 			updatedAt: now,
 		});
 
-		// Schedule AI clarification
 		await ctx.scheduler.runAfter(0, internal.ai.clarify.handleClarification, {
 			additionalRawText: args.additionalRawText,
 			sessionId: args.sessionId,
@@ -87,9 +81,6 @@ export const submitFeedback = mutation({
 	returns: v.null(),
 });
 
-/**
- * AI delivers the revised mirror text for a turn.
- */
 export const deliverRevisedMirror = internalMutation({
 	args: {
 		modelVersion: v.string(),
@@ -103,7 +94,6 @@ export const deliverRevisedMirror = internalMutation({
 			throw new Error("Session not found");
 		}
 
-		// Find the turn and update it
 		const turn = await ctx.db
 			.query("session_turns")
 			.withIndex("by_session", (q) =>
@@ -122,9 +112,7 @@ export const deliverRevisedMirror = internalMutation({
 	},
 });
 
-/**
- * List all turns for a session (with ownership check).
- */
+/** List all turns for a session (with ownership check). */
 export const listBySession = query({
 	args: {
 		sessionId: v.id("sessions"),

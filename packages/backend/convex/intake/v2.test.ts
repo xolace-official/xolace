@@ -8,10 +8,6 @@ import { readContext } from "./fixtures.helpers";
 
 vi.mock("../lib/aggregates", () => aggregatesMock());
 
-/**
- * v2 completion (#715): a partial row is a valid row, and the name and
- * onboarding gate land with it in one transaction, as in v1.
- */
 describe("intake/v2.complete", () => {
 	it("completes with only the answers it has, stamped as v2", async () => {
 		const user = await asNewUser();

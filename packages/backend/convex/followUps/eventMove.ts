@@ -1,24 +1,3 @@
-/**
- * "It got moved" (#1111, spec #1102): an event-anchored follow-up's choice
- * that moves the event to the day they pick. Not an answer: the follow-up
- * stays open, asking about the event on its new day.
- *
- * The move is a correction of the event, a new version on the day picked
- * (`memory/items.moveEventOnScreen`), which plans that day's event check-ins
- * in place of the old day's. The card follows it: it anchors on the new
- * version (`heldAnchor` holds only the exact version its question was
- * written from), its `anchorDate` is the new day, so its version switch and
- * its one nudge (`followUps/nudgePlan.ts`) follow, and its questions become
- * ones that name no day (`movedEventQuestions`), since the writer's may name
- * the old one (rewriting a shown card would break the writer's
- * never-after-shown rule).
- *
- * The new version has source `user`, the old words with "(moved to <day>)"
- * (`movedEventText`) and no quote, and is refused by the do-not-record and
- * identifier rules as extraction would be. The old version's event
- * check-ins are deleted. A move past the card's expiry keeps a nudge plan
- * that sends none; the day-after event check-in asks instead.
- */
 import { ConvexError, v } from "convex/values";
 import type { Doc } from "../_generated/dataModel";
 import { type MutationCtx, mutation } from "../_generated/server";
@@ -36,10 +15,8 @@ import { anchorVersion } from "./eventVersion";
 import { planEventNudge, plannedNudgeGoes } from "./nudgePlan";
 import { heldAnchor } from "./rewrite";
 
-/** How far ahead an event may move: a year, as a day picker offers. */
 const MOVE_AHEAD_DAYS = 365;
 
-/** A follow-up still waiting for its answer: one a move keeps open. */
 const OPEN_STATUSES = new Set<Doc<"follow_up_cards">["status"]>([
 	"pending",
 	"ready",
@@ -97,8 +74,6 @@ export const moveEvent = mutation({
 				message: "Pick a day from today to a year ahead.",
 			});
 		}
-		// The very version its question was written from, as `heldAnchor`
-		// holds it: a correction since, or a forget, and there's nothing to move.
 		const access = await memoryAccess(ctx, profile._id, "followUp");
 		const held = await anchoredEvent(ctx, access, card.anchorItemId, at);
 		if (
@@ -131,8 +106,6 @@ export const moveEvent = mutation({
 		};
 		await ctx.db.patch("follow_up_cards", card._id, patch);
 		const now = { ...card, ...patch };
-		// Its one nudge, the morning after the new day; only a pending card
-		// nudges at all. Past its expiry the plan is kept and sends none.
 		if (card.status === "pending") {
 			await planEventNudge(ctx, card, date);
 		}
@@ -148,7 +121,6 @@ export const moveEvent = mutation({
 	returns: moveOutcomeValidator,
 });
 
-/** `check_in_event_moved` for a moved event: no event text, no day. */
 async function captureMoved(
 	ctx: MutationCtx,
 	card: Doc<"follow_up_cards">,
@@ -159,7 +131,6 @@ async function captureMoved(
 		"check_in_event_moved",
 		card.emotionalProfileId,
 		async () => {
-			// What the nudge plan now says: read back, as `planEventNudge` left it.
 			const planned = await ctx.db.get("follow_up_cards", card._id);
 			return {
 				days_moved: daysMoved,

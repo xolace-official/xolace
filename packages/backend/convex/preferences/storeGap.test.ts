@@ -1,15 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * The redesign's preference fields (B7) against the store-gap rule: shipped
- * builds keep calling `preferences.get`, `preferences.update`,
- * `getQuotePreferences`/`updateQuotePreferences` and `users.getFullContext`
- * for weeks, against rows written before these fields existed.
- *
- * Failure modes:
- *  1. A row with none of the new fields stops reading or updating.
- *  2. The new fields, once set, fail a shipped query's `returns` validator.
- *  3. A shipped write erases them (an update that rebuilds the row).
- */
 import { describe, expect, it, vi } from "vitest";
 import { api } from "../_generated/api";
 import type { Doc } from "../_generated/dataModel";
@@ -40,7 +29,6 @@ const row = (user: SeededUser) =>
 		return prefs;
 	});
 
-/** Every redesign field set, through the new mutations. */
 async function setAll(user: SeededUser) {
 	await seedQuoteBackgrounds(user.root);
 	await user.t.mutation(api.preferences.profileCards.setHidden, {

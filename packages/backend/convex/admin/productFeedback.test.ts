@@ -1,14 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * Admin's product feedback (#1066): the list, one item, its sender's email
- * when they agreed to be contacted, and resolve / reopen. Feedback is sent
- * through the functions the app calls. Failure modes: a non-admin gets in;
- * an old build's submit (no `mayContact`, no build or channel) is refused or
- * reads as consent; an old row without a status drops out of "new"; the list
- * is out of order, filters wrongly or loses rows across pages; the email is
- * read without consent, or stored on the row; a status change leaves no
- * record of who and when.
- */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
@@ -43,7 +33,6 @@ const DEC_10 = Date.UTC(2026, 11, 10, 12);
 const MINUTE = 60_000;
 const ADDRESS = "maker@example.com";
 
-/** What a build before #1066 sends: no build, update or channel. */
 const OLD_CONTEXT = {
 	appVersion: "1.17.0",
 	platform: "ios",
@@ -97,7 +86,6 @@ const admin = (user: SeededUser) => asAdmin(ADMIN, user.root);
 
 type Kind = "bug" | "idea" | "concern";
 
-/** Sends feedback as `user` and returns the newest row's id. */
 async function send(
 	user: SeededUser,
 	over: {
@@ -175,7 +163,6 @@ describe("productFeedback.submit, read back by admin", () => {
 	});
 });
 
-/** Sends one of each kind a minute apart, then a flag; oldest first. */
 async function mixedFeedback() {
 	const maker = await asNewUser();
 	const other = await asNewUser(2, maker.root);
@@ -198,7 +185,6 @@ async function mixedFeedback() {
 		messageId: "msg_1",
 	});
 	vi.setSystemTime(Date.now() + MINUTE);
-	// Settings' old feedback, as #1068's migration writes it: no status.
 	const general = await maker.root.run((ctx) =>
 		ctx.db.insert("product_feedback", {
 			context: { ...OLD_CONTEXT, appVersion: "unknown", route: "settings" },

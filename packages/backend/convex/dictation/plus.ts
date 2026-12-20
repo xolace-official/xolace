@@ -8,12 +8,11 @@ import { hasPremium } from "../lib/premium";
 import { DICTATION_BIT_RATE } from "../lib/shared";
 import { startOfTodayUTC } from "../lib/timeOfDay";
 
-// Plus dictation (#557). A take is capped at DICTATION_MAX_TAKE_MS on the client
+// A take is capped at DICTATION_MAX_TAKE_MS on the client
 // and recorded as mono AAC at DICTATION_BIT_RATE; this leaves room for container
 // overhead while staying under Convex's 1MB v.bytes() ceiling.
 export const MAX_DICTATION_BYTES = 900_000;
 const BITS_PER_BYTE = 8;
-// Floors the charge so a client can't under-report.
 const AUDIO_BYTES_PER_SECOND = DICTATION_BIT_RATE / BITS_PER_BYTE;
 const DEFAULT_DAILY_CAP_MINUTES = 30;
 
@@ -26,7 +25,6 @@ function dailyCapSeconds(): number {
 	return minutes * 60;
 }
 
-/** Seconds dictated today, with the same lazy daily reset as vent's counter. */
 function secondsUsedToday(profile: Doc<"emotional_profiles">): number {
 	const fresh = (profile.dictationDailyResetAt ?? 0) >= startOfTodayUTC();
 	return fresh ? (profile.dictationDailySecondsUsed ?? 0) : 0;
@@ -55,12 +53,6 @@ export const status = query({
 	returns: v.object({ cappedOn: v.union(v.number(), v.null()) }),
 });
 
-/**
- * Auth, Plus and today's cap for the action, which can't read the db itself —
- * and, when the take is admitted, reserves its seconds in the same transaction
- * so concurrent takes see each other's spend. Returns the UTC day the
- * reservation landed on, for `release`.
- */
 export const reserve = internalMutation({
 	args: { seconds: v.number() },
 	handler: async (ctx, args) => {
@@ -68,7 +60,6 @@ export const reserve = internalMutation({
 		if (!(await hasPremium(ctx, profile))) {
 			return { ok: false as const, reason: "plus_required" as const };
 		}
-		// Admits a take while under the cap; the last one may overshoot by itself.
 		if (capReached(profile)) {
 			return { ok: false as const, reason: "dictation_cap_reached" as const };
 		}
@@ -92,7 +83,6 @@ export const reserve = internalMutation({
 	),
 });
 
-/** Hands a failed take's reservation back, unless the day has since rolled over. */
 export const release = internalMutation({
 	args: { day: v.number(), seconds: v.number() },
 	handler: async (ctx, args) => {
@@ -125,7 +115,6 @@ export const release = internalMutation({
  * @throws ConvexError `audio_too_large` for a take over the 3-minute ceiling
  */
 export const transcribe = action({
-	// durationMs is optional for the #557 client, which charges by payload alone.
 	args: { audioBytes: v.bytes(), durationMs: v.optional(v.number()) },
 	handler: async (ctx, args): Promise<string | null> => {
 		if (args.audioBytes.byteLength > MAX_DICTATION_BYTES) {

@@ -1,11 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * Submit's rate limits stay as they were when #1066 added the alert and the
- * consent: 10 problems or ideas a day, and a concern on its own budget of 2,
- * so feedback never uses up the way to report someone. Runs against the
- * real limiter component. Failure modes: a limit is lost or loosened; the
- * budgets merge; a refused submit still saves a row.
- */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import rateLimiterSchema from "../../node_modules/@convex-dev/rate-limiter/src/component/schema";
 import { api } from "../_generated/api";
@@ -36,7 +29,6 @@ afterEach(() => {
 	vi.useRealTimers();
 });
 
-/** A user on a backend with the rate limiter mounted. */
 async function aMaker() {
 	const maker = await asNewUser();
 	maker.root.registerComponent(

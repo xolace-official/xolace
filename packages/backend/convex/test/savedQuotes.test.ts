@@ -1,21 +1,10 @@
 // @vitest-environment edge-runtime
-/**
- * `dailyQuotes.save` / `unsave` / `listSaved` (#311).
- *
- * The three things that can silently go wrong here: `savedQuoteCount` drifting
- * off the number of saved rows, unsaved rows leaking into the archive (the
- * index range is what excludes them, not a filter), and one user reaching
- * another's quote.
- */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../_generated/api";
 import { asNewUser, type SeededUser } from "./harness.helpers";
 import { aggregatesMock, revenuecatMock } from "./mocks.helpers";
 
 vi.mock("../lib/aggregates", () => aggregatesMock());
-// Saving is Xolace+ (#317). Default the suite to a subscriber so the count /
-// ordering / ownership cases still exercise the write path; the gate case
-// below flips it.
 let isPlus = true;
 vi.mock("../revenuecat", () => revenuecatMock(() => isPlus));
 beforeEach(() => {
@@ -59,14 +48,11 @@ describe("saved quotes", () => {
 		const user = await asNewUser();
 		const first = await seedQuote(user, "2026-01-01");
 		const second = await seedQuote(user, "2026-01-02");
-		await seedQuote(user, "2026-01-03"); // never saved
+		await seedQuote(user, "2026-01-03");
 
 		await user.t.mutation(api.dailyQuotes.save, { quoteId: first });
 		await user.t.mutation(api.dailyQuotes.save, { quoteId: second });
 
-		// Both saves land in the same millisecond, so the assertion above would
-		// pass on creation order alone. Spread them, oldest quote kept LAST, and
-		// the order can only come from `savedAt`.
 		await user.root.run(async (ctx) => {
 			await ctx.db.patch("daily_quotes", second, { savedAt: 1000 });
 			await ctx.db.patch("daily_quotes", first, { savedAt: 2000 });
@@ -100,7 +86,6 @@ describe("saved quotes", () => {
 		).rejects.toThrow("Xolace+ required");
 		expect(await savedCount(user)).toBe(0);
 
-		// Kept while subscribed, then lapsed: letting go must never be gated.
 		isPlus = true;
 		await user.t.mutation(api.dailyQuotes.save, { quoteId });
 		isPlus = false;
@@ -141,7 +126,6 @@ describe("saved quotes", () => {
 		);
 		expect(row?.keptBackground).toBeUndefined();
 
-		// A shipped build sends no background; a malformed one is dropped, not refused.
 		await user.t.mutation(api.dailyQuotes.save, { quoteId });
 		expect(await kept()).toBeUndefined();
 		await user.t.mutation(api.dailyQuotes.unsave, { quoteId });

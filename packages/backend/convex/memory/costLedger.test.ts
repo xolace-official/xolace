@@ -1,12 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * The memory cost ledger (#1076), recorded through its one seam and read
- * the way admin reads it. Failure modes: a cost in the wrong unit, tier,
- * feature or month; a duplicate event counted twice; totals that miss a
- * user; the monthly rollups dying with the request log; a wipe or
- * account deletion leaving the user's rows, or a call that started before
- * one bringing them back when it reports late.
- */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import { asAdmin, asNewUser, type SeededUser } from "../test/harness.helpers";
@@ -20,15 +12,12 @@ vi.mock("../rag", async () => (await mocks()).ragMock());
 vi.mock("../revenuecat", async () =>
 	(await mocks()).revenuecatMock(() => plus.on)
 );
-// Account deletion's push-device step calls a component convex-test doesn't
-// register; the ledger is what's under test.
 vi.mock("../lib/pushNotifications", async (orig) => ({
 	...(await orig<typeof import("../lib/pushNotifications")>()),
 	profilePushDevices: async () => [],
 	pushNotifications: { removeToken: async () => null },
 }));
 
-// Wednesday 2026-10-21, noon UTC.
 const MID_OCT = Date.UTC(2026, 9, 21, 12);
 const NOV_2 = Date.UTC(2026, 10, 2, 12);
 const ADMIN = 9;
@@ -48,7 +37,6 @@ afterEach(() => {
 const admin = (user: SeededUser) => asAdmin(ADMIN, user.root);
 
 let events = 0;
-/** One memory call, recorded the way a call site records it. */
 const record = (user: SeededUser, event: Partial<MemoryCostEvent> = {}) => {
 	events += 1;
 	return user.root.mutation(internal.memory.costLedger.record, {
@@ -70,11 +58,11 @@ const userCost = (user: SeededUser, lookup: string = user.profileId) =>
 describe("one user's memory cost per month", () => {
 	it("prices each call in nanodollars, tagged with tier, feature and model", async () => {
 		const user = await asNewUser();
-		await record(user); // Sonnet 1,000 in + 200 out = $0.004
+		await record(user);
 		await record(user, {
 			feature: "episode",
 			model: "text-embedding-3-small",
-			usage: { inputTokens: 500 }, // $0.00001
+			usage: { inputTokens: 500 },
 		});
 
 		const cost = await userCost(user);
@@ -215,7 +203,6 @@ describe("everyone's memory cost by tier and feature", () => {
 	});
 });
 
-/** The user's rows in the request log and the monthly rollup. */
 const ledgerRows = (user: SeededUser) =>
 	user.root.run(async (ctx) => ({
 		events: (
@@ -288,13 +275,11 @@ describe("erasure", () => {
 		expect(await ledgerRows(user)).toEqual({ events: 0, months: 0 });
 		expect(await totals(user)).toMatchObject([{ calls: 1 }]);
 
-		// A call still running when the profile went reports to no one.
 		await record(user);
 		expect(await totals(user)).toMatchObject([{ calls: 1 }]);
 	});
 });
 
-/** A data wipe asked for now (as `requestDataWipe` marks it) and run to the end. */
 const wipeNow = async (user: SeededUser) => {
 	await user.root.run((ctx) =>
 		ctx.db.patch("emotional_profiles", user.profileId, {

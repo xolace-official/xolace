@@ -1,11 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * The insights screen's free view (#517). Failure modes: a per-domain number
- * (steadiness, baseline, raw means, readings) reaching the client; the overall
- * dial lighting up before two domains are unlocked; a texture-only user seeing
- * a domain; quiet domains sorted among the live ones or warming ones ahead of
- * them; a quiet domain without the date it was last seen.
- */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
@@ -94,15 +87,6 @@ describe("compounding/insights.freeView", () => {
 	});
 });
 
-/**
- * plusView (#518). Failure modes: numbers reaching a free (or lapsed) user;
- * a baseline before settled or a number while warming; a trend chip for a
- * domain warming a week ago; upgrade needing a backfill before history shows.
- * #520: a compounding domain not ranked first, or a steady one marked; its
- * usual shown live instead of the anchor it's judged against; the
- * hand-off offered for a kindling lit before the stretch began; the
- * Kindling hand-off offered for a domain tonight's kindling never touched.
- */
 describe("compounding/insights.plusView", () => {
 	const readPlus = (user: SeededUser) =>
 		user.t.query(api.compounding.insights.plusView, { now: Date.now() });
@@ -117,7 +101,7 @@ describe("compounding/insights.plusView", () => {
 		expect(await readPlus(user)).not.toBeNull();
 		plus = false;
 		expect(await readPlus(user)).toBeNull();
-		expect((await read(user)).domains).toHaveLength(1); // nothing deleted
+		expect((await read(user)).domains).toHaveLength(1);
 	});
 
 	it("shows numbers, the usual once settled, and last week's trend straight after upgrading", async () => {
@@ -153,12 +137,10 @@ describe("compounding/insights.plusView", () => {
 			steadiness: null,
 			trend: null,
 		});
-		// Only work was unlocked a week ago.
 		expect(out.overallTrend).toBeNull();
 		expect(out.overall).toBe((await read(user)).overall);
 	});
 
-	/** A settled work usual (intensity 4), then a heavy last week (10). */
 	async function compoundingWork(user: SeededUser) {
 		for (let i = 0; i < 50; i++) {
 			await seed(user, 120 - i * 2, ["work"], 4);
@@ -204,9 +186,8 @@ describe("compounding/insights.plusView", () => {
 			["work", "compounding"],
 			["self", null],
 		]);
-		// "Your usual" is the anchor the stretch is judged against, not the sinking live one.
 		expect(out.domains[0].baseline).toBe(67);
-		expect(out.domains[1].baseline).toBe(67); // steady Self keeps its live usual
+		expect(out.domains[1].baseline).toBe(67);
 	});
 
 	it("offers Kindling only for a compounding domain the active kindling's session touched", async () => {
@@ -247,7 +228,7 @@ describe("compounding/insights.plusView", () => {
 
 	it("offers no hand-off for a kindling lit before the stretch began", async () => {
 		const user = await asNewUser();
-		await compoundingWork(user); // the stretch started 5 days ago
+		await compoundingWork(user);
 		plus = true;
 		await activeKindling(user, await seed(user, 6, ["work"], 4), NOW - 6 * DAY);
 		expect(

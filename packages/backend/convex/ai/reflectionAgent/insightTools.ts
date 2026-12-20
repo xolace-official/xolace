@@ -13,17 +13,6 @@ import {
 import { DOMAINS } from "../../lib/understandingVocab";
 import { recall } from "../../memory/gate";
 
-// =============================================================
-// Reflection Agent — STEADINESS INSIGHT TOOLS (#525, #526, ADR 0019).
-//
-// get_domain_steadiness hands the agent the counted facts, the citable
-// sessions and the raw material code found (RAG thread candidates and relief
-// recurrence, say vs after, crowding out, absence); write_insight goes
-// through compounding/insightStore.save, which rebuilds the evidence itself
-// and runs the quality gate before storing.
-// =============================================================
-
-/** Xolace+ with personal memory on only: the steadiness-insight pair (#525). */
 export const INSIGHT_TOOLS: Anthropic.Tool[] = [
 	{
 		description:
@@ -99,7 +88,6 @@ interface Evidence {
 	today: string;
 }
 
-/** What get_domain_steadiness returns: the evidence plus its raw material, minus the search text. */
 export async function steadinessView(
 	{ raw, timezone, ...view }: Evidence,
 	{ now, search }: { now: number; search: (text: string) => Promise<string[]> }
@@ -114,14 +102,12 @@ export async function steadinessView(
 	};
 }
 
-/** The insight tools' dispatch; null for any other name. */
 export async function dispatchInsightTool(
 	ctx: ActionCtx,
 	emotionalProfileId: Id<"emotional_profiles">,
 	name: string,
 	input: Record<string, unknown>,
 	runAt: number,
-	/** The memory generation the run read under (memory/gate.ts). */
 	memoryGeneration?: number
 ): Promise<string | null> {
 	switch (name) {
@@ -133,8 +119,6 @@ export async function dispatchInsightTool(
 					now: Date.now(),
 				}
 			);
-			// Neighbours in their own namespace only, through the memory gate; a
-			// failed search just finds nothing.
 			const { access } = await ctx.runQuery(internal.memory.gate.readForTurn, {
 				now: Date.now(),
 				profileId: emotionalProfileId,

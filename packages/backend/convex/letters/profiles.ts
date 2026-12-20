@@ -1,7 +1,3 @@
-/**
- * The `letter_profiles` row: one per person who answered the offer or sent a
- * letter. Helpers only; no client function returns the row.
- */
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { localDayKey } from "../streaks/activityLog";
@@ -23,7 +19,6 @@ export function letterProfileOf(
 		.unique();
 }
 
-/** The row, made with everything off if this person has none yet. */
 export async function ensureLetterProfile(
 	ctx: MutationCtx,
 	emotionalProfileId: Id<"emotional_profiles">
@@ -45,7 +40,6 @@ export async function ensureLetterProfile(
 	return made;
 }
 
-/** `"en-GB"` → `"en"`; anything unreadable → undefined. */
 export function languageOfLocale(
 	locale: string | undefined
 ): string | undefined {
@@ -53,7 +47,6 @@ export function languageOfLocale(
 	return code && LANGUAGE_CODE.test(code) ? code : undefined;
 }
 
-/** The day `now` falls on in the sender's own calendar, as streaks count it. */
 export async function senderToday(
 	ctx: QueryCtx,
 	profile: Doc<"emotional_profiles">,
@@ -62,7 +55,6 @@ export async function senderToday(
 	return localDayKey(now, await profileTimezone(ctx, profile));
 }
 
-/** Letters this sender has waiting or unchecked, counted up to the cap. */
 async function waitingCount(
 	ctx: QueryCtx,
 	senderProfileId: Id<"emotional_profiles">
@@ -80,11 +72,6 @@ async function waitingCount(
 	return count;
 }
 
-/**
- * Why this sender can't write now, if they can't: one already today (their
- * local day; a withdraw doesn't give it back), else three waiting. A pause
- * never shows here (#750: silent).
- */
 export async function writeLimitOf(
 	ctx: QueryCtx,
 	profile: Doc<"emotional_profiles">,

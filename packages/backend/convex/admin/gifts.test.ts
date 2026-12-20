@@ -1,13 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * Admin's gift tools (#1034): look a gift up by its code, list a profile's
- * gifts given and received, cancel an unclaimed gift. Gifts are bought and
- * claimed through the functions the app calls, with RevenueCat stubbed.
- * Failure modes: a non-admin gets in; staff read the giver's name or note;
- * a cancelled gift can still be claimed; a claimed, refunded or held gift
- * is cancelled out from under its claimer; cancelling moves credits or
- * leaves no record of who did it.
- */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import rateLimiterSchema from "../../node_modules/@convex-dev/rate-limiter/src/component/schema";
 import { api } from "../_generated/api";
@@ -59,7 +50,6 @@ afterEach(() => {
 	vi.unstubAllEnvs();
 });
 
-/** A giver and a recipient on one backend, with the rate limiter mounted. */
 async function giverAndRecipient() {
 	const giver = await asNewUser();
 	giver.root.registerComponent(
@@ -71,7 +61,6 @@ async function giverAndRecipient() {
 	return { giver, recipient };
 }
 
-/** The giver buys a gift; resolves to its code. */
 async function buyGift(
 	giver: SeededUser,
 	transactionId = "txn_1",
@@ -101,7 +90,6 @@ const claim = (user: SeededUser, code: string) =>
 const purchased = async (user: SeededUser) =>
 	(await user.t.query(api.credits.balance.mine, { now: Date.now() })).purchased;
 
-/** Sets fields on the gift with this code, as the code that owns them would. */
 const patchGift = (
 	user: SeededUser,
 	code: string,
@@ -117,7 +105,6 @@ const patchGift = (
 		}
 	});
 
-/** The giver signs it, as `gifts/sign.ts` would once the note passed. */
 const sign = (user: SeededUser, code: string) =>
 	patchGift(user, code, { name: "Ama", note: "For the hard weeks" });
 

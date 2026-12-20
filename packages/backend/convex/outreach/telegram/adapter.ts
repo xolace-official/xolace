@@ -31,17 +31,8 @@ import {
 	rememberSent,
 } from "./lifecycle";
 
-/**
- * Telegram, the outreach layer's second channel (#768). A follow-up nudge
- * goes out as a check-in with answer buttons; a gentle return or pattern
- * nudge as push's text with one `Open Xolace` button. Every message is
- * `protect_content`; only an acute nudge inside the quiet window is silent.
- * A 403 revokes the link `unreachable`; a 429 waits Telegram's `retry_after`.
- */
-
 const SERVER_ERROR = 500;
 
-/** The `sendMessage` a delivery makes, decided when it's claimed. */
 // biome-ignore lint/style/useConsistentTypeDefinitions: stored as a Convex Value, which needs an index signature an interface lacks.
 type TelegramSend = {
 	chat_id: string;
@@ -70,7 +61,6 @@ async function prepare(
 	delivery: Doc<"outreach_deliveries">,
 	outreach: Doc<"outreach">
 ): Promise<TelegramSend> {
-	// The link can end, or pause, between routing and sending.
 	const identity = (
 		await identitiesOf(ctx, outreach.emotionalProfileId, "telegram")
 	).find((i) => i.status === "active");
@@ -101,7 +91,6 @@ async function prepare(
 		firstLine: firstLineOf(outreach),
 		tier,
 	});
-	// Only an acute nudge goes out inside the quiet window; it arrives silently.
 	const silent =
 		tier === "acute" &&
 		quietWindowEndsAt(
@@ -116,12 +105,6 @@ async function prepare(
 	};
 }
 
-/**
- * The daily quote (B19): a general first line, the curated quote under it as
- * a blockquote, and a button to Quotes. A personalised quote's variant has no
- * `quote`, so only the line goes. The backoff's last line has no moment and
- * opens the app.
- */
 export function dailyQuoteMessage(
 	outreach: Doc<"outreach">
 ): Pick<TelegramSend, "entities" | "reply_markup" | "text"> {
@@ -154,14 +137,12 @@ export function dailyQuoteMessage(
 	};
 }
 
-/** A Bot API failure as the delivery runner's `ChannelError`. */
 async function channelError(
 	ctx: ActionCtx,
 	error: unknown,
 	chatId: string
 ): Promise<ChannelError> {
 	if (!(error instanceof TelegramApiError)) {
-		// The network, not Telegram: try again.
 		return new ChannelError("retry", { code: "network" });
 	}
 	const code =
@@ -189,11 +170,6 @@ async function channelError(
 	return new ChannelError("permanent", { code });
 }
 
-/**
- * A check-in is live once it's sent, unless its follow-up closed or its link
- * ended while it was on its way: then it collapses straight away. Only the
- * newest check-in in a chat is live.
- */
 async function afterSent(
 	ctx: MutationCtx,
 	deliveryId: Id<"outreach_deliveries">,
@@ -204,7 +180,6 @@ async function afterSent(
 		delivery && (await ctx.db.get("outreach", delivery.outreachId));
 	const chatId = delivery?.providerChatId;
 	if (chatId && delivery.providerMessageId) {
-		// A wipe while it was sent leaves it off the erase list: deleted now.
 		await rememberSent(ctx, chatId, delivery.providerMessageId, {
 			forLink: true,
 			...(sentSince !== undefined && { sentSince }),
@@ -229,7 +204,6 @@ async function afterSent(
 }
 
 export const telegramAdapter: Omit<ActionAdapter<TelegramSend>, "pool"> = {
-	/** Its delivery was drained while it was sent: delete it from the chat. */
 	afterLost: async (ctx, receipt, sentSince) => {
 		if (receipt.providerChatId && receipt.providerMessageId) {
 			await rememberSent(

@@ -1,10 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * Removing a deleted account from Clerk. Failure modes: the purge finishes and
- * nothing ever deletes the Clerk user; a failed call loses the only record of
- * who to delete; a legacy placeholder is sent instead of the real id; an account
- * that was reactivated, or made afresh, loses its Clerk user.
- */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
@@ -22,7 +16,6 @@ import { must } from "../test/must.helpers";
 const ACCOUNT_DELETING = /account_deleting/;
 
 vi.mock("../lib/aggregates", () => aggregatesMock());
-// Account deletion's push teardown: the component isn't registered in tests.
 vi.mock("../lib/pushNotifications", async (orig) => ({
 	...(await orig<typeof import("../lib/pushNotifications")>()),
 	profilePushDevices: async () => [],
@@ -62,7 +55,6 @@ const purge = (user: SeededUser) =>
 const attempt = (user: SeededUser, deletionId: Id<"clerk_user_deletions">) =>
 	user.root.action(internal.jobs.clerkUserDeletion.attempt, { deletionId });
 
-/** A purged account, with its queue row. */
 async function purged() {
 	const user = await asUserWithStatus("purging");
 	await purge(user);
@@ -116,7 +108,6 @@ describe("attempt", () => {
 			signIn = user.t.mutation(api.users.getOrCreate, {
 				authProvider: "google",
 			});
-			// The rejection is asserted below, once the request has returned.
 			signIn.catch(() => undefined);
 			return Promise.resolve(new Response(null, { status: 200 }));
 		});

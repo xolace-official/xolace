@@ -1,14 +1,3 @@
-/**
- * Picking a recipient (spec §5.2). Reads the ready pool in index order (the
- * longest since a letter first, then a random tiebreak) and gives the letter
- * to the first candidate who passes the live checks. Never places an
- * unchecked or held letter, and never a paused sender's (silently, #750).
- *
- * A candidate turned away for something about them (quiet hours, an open hard
- * follow-up, an account being deleted) is refreshed out of the pool until it
- * clears, so the next letter doesn't read them again. One turned away only for
- * this sender (their own letter, a block) stays for other senders.
- */
 import { v } from "convex/values";
 import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
@@ -27,26 +16,11 @@ import {
 const BANDS = ["heavier", "lighter"] as const;
 
 export type PlaceResult =
-	/** Placed with a recipient; both pushes are scheduled. */
 	| "placed"
-	/**
-	 * No candidate passed; still waiting. `aimOnly`: only the letter's aim was
-	 * read (inside its aim window), so this says nothing about other letters.
-	 * `anyone`: every candidate tried was turned away for themselves, and the
-	 * walk reached the end of the pool, so another sender's letter in the same
-	 * language would find no one either. False when someone was turned away
-	 * only for this sender (their own row, a block) or the walk stopped early.
-	 */
 	| { none: true; aimOnly: boolean; anyone: boolean }
-	/** The sender is paused; still waiting, skipped silently. */
 	| "paused"
-	/** Not a waiting letter (any more). */
 	| "gone";
 
-/**
- * Why a candidate can't have this letter now: `"pair"` for this sender only
- * (their own letter, a block), `"person"` for anyone's (see the module doc).
- */
 async function turnedAway(
 	ctx: MutationCtx,
 	candidate: Doc<"letter_profiles">,
@@ -68,8 +42,6 @@ async function turnedAway(
 	if (block) {
 		return "pair";
 	}
-	// Live, not just as of the last refresh: an account deleted or wiped a
-	// minute ago never receives, and its sender is never told it did.
 	if (!(await mayReceive(ctx, candidate))) {
 		return "person";
 	}
@@ -78,7 +50,6 @@ async function turnedAway(
 		: "person";
 }
 
-/** The ready rows, in the order matching takes them, read as they're tried. */
 function readyCandidates(
 	ctx: MutationCtx,
 	letter: Doc<"letters">,
@@ -104,7 +75,6 @@ function readyCandidates(
 		);
 }
 
-/** Give the letter to its recipient and tell both sides. */
 async function give(
 	ctx: MutationCtx,
 	letter: Doc<"letters">,
@@ -120,12 +90,10 @@ async function give(
 	await ctx.db.patch("letter_profiles", recipient._id, {
 		lastReceivedAt: now,
 		pool: "out",
-		// Back in after they open it (which refreshes the pool).
 		poolCheckAt: undefined,
 		tiebreak: Math.random(),
 		unopenedLetterId: letter._id,
 	});
-	// Later, at random, so the two pushes can't be matched up (spec §6).
 	await ctx.scheduler.runAfter(
 		recipientPushDelay(),
 		internal.letters.push.send,
@@ -146,10 +114,6 @@ async function give(
 	});
 }
 
-/**
- * Whether this transaction is down to the reserve it keeps for its writes and
- * the `refreshes` it still owes after the walk.
- */
 async function nearBudget(
 	ctx: MutationCtx,
 	refreshes: number
@@ -164,7 +128,6 @@ async function nearBudget(
 	);
 }
 
-/** Try to place one letter now. Reads its own writes, so a sweep can loop. */
 export async function placeLetter(
 	ctx: MutationCtx,
 	letterId: Id<"letters">,
@@ -187,7 +150,6 @@ export async function placeLetter(
 	const inAimWindow = now < letter.checkedAt + AIM_WINDOW_MS;
 	const away: Id<"emotional_profiles">[] = [];
 	let chosen: Doc<"letter_profiles"> | null = null;
-	// Whether the pool, not this sender, is why no one was found.
 	let anyone = true;
 	for (const band of BANDS) {
 		let tried = 0;
@@ -197,7 +159,6 @@ export async function placeLetter(
 			band,
 			inAimWindow
 		)) {
-			// Room for this try's refresh too, should it turn them away.
 			if (
 				tried >= CANDIDATES_TRIED_MAX ||
 				(await nearBudget(ctx, away.length + 1))
@@ -221,7 +182,6 @@ export async function placeLetter(
 			break;
 		}
 	}
-	// After the reads, so no row moves under the index walk.
 	for (const id of away) {
 		await refreshPool(ctx, id, now);
 	}

@@ -9,15 +9,6 @@ import { reserveTalk } from "./openings";
 import { talkPreload } from "./remember";
 import { limitTalkStart, MAX_TALK_LINES, TALK_IDLE_MS } from "./session";
 
-/**
- * "Say more" on a talk's mirror (#604): the same talk opens again for up to
- * 5 more minutes, limited by the credits left. Credits gate it as they do
- * a talk (#967), not Plus. It's a new ElevenLabs
- * conversation, so it gets its own key, clock and reservation; its lines
- * continue the session's `talk_turns` from `talkFromSeq`. The companion
- * hears the earlier thread in its cached prefix, fixed for the reopening.
- * Closing it remakes the mirror through the pipeline (finalizeTalk).
- */
 export const start = internalMutation({
 	args: {
 		secret: v.string(),
@@ -26,13 +17,11 @@ export const start = internalMutation({
 	},
 	handler: async (ctx, { sessionId, startedAt, secret }) => {
 		const { profile, session } = await requireSessionOwnership(ctx, sessionId);
-		// From its mirror only: before it the talk is still open, past it the mirror is kept.
 		if (session.entryType !== "talk" || session.state !== "mirror_delivered") {
 			throw new ConvexError({ code: "not_reopenable" });
 		}
 		const plus = await hasPremium(ctx, profile);
 		await limitTalkStart(ctx, profile._id, plus);
-		// Throws `talk_time_used` under the minimum.
 		const { ceilingS, talkKey } = await reserveTalk(
 			ctx,
 			profile._id,
@@ -62,11 +51,9 @@ export const start = internalMutation({
 			talkFromSeq: (lines.at(-1)?.seq ?? -1) + 1,
 			talkKey,
 			...setup.session,
-			// Still the talk it was with, even if the space was renamed since.
 			...(session.companionName
 				? { companionName: session.companionName }
 				: {}),
-			// Their name was asked in the talk itself, answered or not.
 			askPersonName: false,
 			talkMemory: [talkMemory, renderEarlier(lines)].join("\n\n"),
 			talkMemoryGeneration: generation,

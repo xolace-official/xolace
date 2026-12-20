@@ -1,9 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * #915: the links in an email go through this deployment's site into the
- * app. What can go wrong: a link opens the wrong screen, loses `from=email`,
- * or the route redirects anywhere a stranger asks it to.
- */
 import { describe, expect, it } from "vitest";
 import { asUnauthed } from "../../test/harness.helpers";
 

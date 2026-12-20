@@ -1,9 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * The letters contract, slice 5 (spec: docs/plan/letters.md §10, decision B):
- * what account deletion, a data wipe, the retention setting and the daily
- * letters retention do to letters, reviews, blocks, strikes and pauses.
- */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
@@ -19,14 +14,12 @@ import { DAY_MS, ERASE_BATCH } from "./rules";
 
 vi.mock("../lib/aggregates", () => aggregatesMock());
 vi.mock("../posthog", () => posthogMock());
-// Account deletion's push teardown: the component isn't registered in tests.
 vi.mock("../lib/pushNotifications", async (orig) => ({
 	...(await orig<typeof import("../lib/pushNotifications")>()),
 	profilePushDevices: async () => [],
 	pushNotifications: { removeToken: async () => null },
 }));
 
-// 2026-11-19 12:00 UTC.
 const NOW = Date.UTC(2026, 10, 19, 12);
 const TEXT =
 	"I don't know what you're carrying tonight, but the night ends. Be gentle with yourself.";
@@ -46,7 +39,6 @@ async function pair(root = asUnauthed()) {
 	return { reader, root, sender };
 }
 
-/** A letter row; received ones need a `recipientProfileId`. */
 function letter(
 	root: Root,
 	fields: Partial<Doc<"letters">> & Pick<Doc<"letters">, "status">
@@ -141,7 +133,6 @@ const allBlocks = (root: Root) =>
 const allStrikes = (root: Root) =>
 	root.run((ctx) => ctx.db.query("letter_strikes").take(20));
 
-/** Which ends of a letter row still hold it (a field `undefined` is absent). */
 async function ends(root: Root, id: Id<"letters">) {
 	const row = await get(root, "letters", id);
 	return (
@@ -163,7 +154,6 @@ const wipe = (user: SeededUser) =>
 		emotionalProfileId: user.profileId,
 	});
 
-/** The Clerk id an audit row names: the token's subject (`harness.helpers`). */
 const clerkIdOf = async (user: SeededUser) =>
 	(
 		await user.root.run((ctx) => ctx.db.get("users", user.userId))
@@ -217,8 +207,6 @@ describe("account deletion", () => {
 		for (const id of [waiting, unchecked, returned]) {
 			expect(await get(root, "letters", id)).toBeNull();
 		}
-		// Under review: kept for the decided clock, cut from the sender, and
-		// closed as dismissed by no one (owner, 19 Nov 2026).
 		for (const [id, reviewId] of [
 			[held, heldReview],
 			[reported, reportReview],
@@ -229,7 +217,6 @@ describe("account deletion", () => {
 			expect(closed?.decidedBy).toBeUndefined();
 			expect(closed?.senderProfileId).toBeUndefined();
 		}
-		// 30 days after that dismissal, their text goes.
 		vi.setSystemTime(NOW + 31 * DAY_MS);
 		await root.mutation(internal.letters.retention.run, {});
 		for (const id of [held, reported]) {
@@ -284,7 +271,6 @@ describe("account deletion", () => {
 		const closed = await get(root, "letter_reviews", open);
 		expect(closed).toMatchObject({ decidedAt: NOW, state: "dismissed" });
 		expect(closed?.senderProfileId).toBeUndefined();
-		// An admin can tell this from a person's dismissal.
 		expect(
 			await asAdmin(9, root).mutation(api.admin.letters.openReview, {
 				reviewId: open,
@@ -330,7 +316,6 @@ describe("account deletion", () => {
 			reason: "selling",
 			reporterProfileId: reader.profileId,
 		});
-		// Its sender already deleted their account: nobody holds it now.
 		const orphan = await letter(root, {
 			recipientProfileId: reader.profileId,
 			status: "received",
@@ -348,7 +333,6 @@ describe("account deletion", () => {
 			(await get(root, "letters", acknowledged))?.hiddenAt
 		).toBeUndefined();
 		expect(await get(root, "letters", orphan)).toBeNull();
-		// The report stays for review, cut from the reporter.
 		const kept = await get(root, "letter_reviews", report);
 		expect(kept?.state).toBe("open");
 		expect(kept?.reporterProfileId).toBeUndefined();
@@ -399,7 +383,6 @@ describe("data wipe", () => {
 			sender: sender.profileId,
 		});
 		expect(await reader.t.query(api.letters.received.list, {})).toEqual([]);
-		// The sender they hid stays hidden from them (owner, 19 Nov 2026).
 		expect(await allBlocks(root)).toHaveLength(1);
 		const row = await profileRow(root, reader.profileId);
 		expect(row).toMatchObject({
@@ -434,7 +417,6 @@ describe("data wipe", () => {
 
 		await wipe(sender);
 
-		// Decided already: nothing left to keep it for.
 		expect(await get(root, "letters", held)).toBeNull();
 		expect(await allStrikes(root)).toHaveLength(1);
 		expect(await allBlocks(root)).toHaveLength(1);
@@ -532,7 +514,6 @@ describe("a wipe and an open review", () => {
 			reviewId: heldReview,
 		});
 
-		// Only this review's strike goes; the wipe kept the sender's strikes.
 		expect(await allStrikes(root)).toMatchObject([
 			{ reviewId: otherReview, senderProfileId: sender.profileId },
 		]);
@@ -599,7 +580,6 @@ describe("a wipe and the recipient's hide or report", () => {
 		expect(row?.recipientProfileId).toBe(reader.profileId);
 		expect(row?.senderProfileId).toBeUndefined();
 		expect(row?.wipedSenderProfileId).toBeUndefined();
-		// A hide now blocks no one: the sender is unreachable.
 		await reader.t.mutation(api.letters.received.hide, { id: received });
 		expect(await allBlocks(root)).toEqual([]);
 	});
@@ -652,7 +632,6 @@ describe("batches", () => {
 
 		await wipe(reader);
 		expect(await left()).toBe(5);
-		// Not reset until its letters are gone.
 		expect((await profileRow(root, reader.profileId))?.pool).toBe("ready");
 
 		await wipe(reader);
@@ -746,7 +725,6 @@ describe("the retention setting", () => {
 
 		expect(await get(root, "letters", oldReturned)).toBeNull();
 		expect(await get(root, "letters", recent)).not.toBeNull();
-		// Still the reader's: their own setting keeps it.
 		expect(await ends(root, oldReceived)).toEqual({
 			recipient: reader.profileId,
 			sender: undefined,
@@ -825,8 +803,6 @@ describe("letters.retention.run", () => {
 			kind: "held",
 			state: "dismissed",
 		});
-		// A report on a letter its sender still has in Sent: its text goes too
-		// (owner, 19 Nov 2026).
 		const sendersOwn = await letter(root, {
 			recipientProfileId: reader.profileId,
 			reportedAt: NOW,
@@ -838,7 +814,6 @@ describe("letters.retention.run", () => {
 			kind: "report",
 			state: "confirmed",
 		});
-		// A report on a letter whose sender is gone: nobody holds it.
 		const orphan = await letter(root, {
 			recipientProfileId: reader.profileId,
 			reportedAt: NOW,

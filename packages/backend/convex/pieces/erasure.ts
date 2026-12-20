@@ -1,11 +1,3 @@
-/**
- * What a data wipe and account deletion do to a maker's pieces (#1008):
- * every piece goes, with its audio in R2. Both jobs call `drainPieces` once
- * a pass; it takes one bounded batch and says whether it was full, the shape
- * every step in `convex/jobs` has. Retention and Plus never reach here.
- * `erasedAt` tells the app when, so it drops the composer's words it kept
- * from before.
- */
 import { v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import { type MutationCtx, query } from "../_generated/server";
@@ -18,24 +10,8 @@ import { startNext } from "./queue";
 
 type ProfileId = Id<"emotional_profiles">;
 
-/**
- * Pieces one pass erases. Each can be an R2 delete and a credit release, so
- * fewer than the jobs' 100 rows.
- */
 export const PIECE_ERASE_BATCH = 25;
 
-/**
- * One batch of the maker's pieces, each with its audio, then, once none are
- * left, any piece hold still open and the count of pieces deleted today. A piece still waiting or being made goes
- * first, ahead of older ones, so it is never made: its whole hold goes
- * back, anything already uploaded under its key goes, and a making job that
- * finishes later finds no row, so it charges nothing and deletes what it
- * stored (`making.settle`). Taken in a later pass, its job could settle in
- * between and charge for a piece the drain then deletes. A waiting piece's
- * minutes go back too; one being made keeps them counted toward the
- * month's ceiling, since ElevenLabs may already be making it. True when a
- * batch was full.
- */
 export async function drainPieces(
 	ctx: MutationCtx,
 	profileId: ProfileId
@@ -45,8 +21,6 @@ export async function drainPieces(
 	for (const piece of onTheirWay) {
 		await erasePiece(ctx, piece, now);
 	}
-	// Its slot goes to the next maker's waiting piece, as the stuck-piece
-	// sweep does.
 	if (onTheirWay.length > 0) {
 		await startNext(ctx, now);
 	}
@@ -65,8 +39,6 @@ export async function drainPieces(
 	if (onTheirWay.length + rest.length === PIECE_ERASE_BATCH) {
 		return true;
 	}
-	// With every piece gone, a hold still open has no piece on its way (the
-	// sweep's case, or one left mid-flight): released whole.
 	const holds = await ctx.db
 		.query("credit_holds")
 		.withIndex("by_emotionalProfileId", (q) =>
@@ -80,7 +52,6 @@ export async function drainPieces(
 	if (holds.length === PIECE_ERASE_BATCH) {
 		return true;
 	}
-	// The count of today's deleted pieces (#1007): one row at most.
 	const removals = await ctx.db
 		.query("piece_removals")
 		.withIndex("by_emotionalProfileId", (q) =>
@@ -93,7 +64,6 @@ export async function drainPieces(
 	return false;
 }
 
-/** The maker's pieces still waiting or being made, at most one batch. */
 async function piecesOnTheirWay(ctx: MutationCtx, profileId: ProfileId) {
 	const pieces: Doc<"pieces">[] = [];
 	for (const state of ["waiting", "making"] as const) {
@@ -109,7 +79,6 @@ async function piecesOnTheirWay(ctx: MutationCtx, profileId: ProfileId) {
 	return pieces;
 }
 
-/** One piece and its audio; one on its way gives its hold back first. */
 async function erasePiece(ctx: MutationCtx, piece: Doc<"pieces">, now: number) {
 	const onItsWay = piece.state === "waiting" || piece.state === "making";
 	if (onItsWay) {
@@ -118,8 +87,6 @@ async function erasePiece(ctx: MutationCtx, piece: Doc<"pieces">, now: number) {
 	if (piece.state === "waiting") {
 		await giveBackPiece(ctx, piece);
 	}
-	// A failed or refused piece's audio went when it did; one on its way
-	// may have some already, under the key it would be kept at.
 	const audioKey = piece.audioKey ?? (onItsWay && audioKeyOf(piece._id));
 	if (audioKey) {
 		await r2.deleteObject(ctx, audioKey);

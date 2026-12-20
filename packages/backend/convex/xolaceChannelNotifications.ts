@@ -3,18 +3,6 @@ import { internal } from "./_generated/api";
 import { internalAction, internalMutation } from "./_generated/server";
 import { getStreamUnreadCount } from "./integrations/stream";
 
-/**
- * The `xolace_message` push dispatch (#378), one recipient at a time — same
- * shape as `chatNotifications.sendMessagePush`, minus the counterpart name
- * and conversation id, neither of which the broadcast channel has.
- * `broadcastXolaceChannelPush` schedules one of these per member. Split out
- * of `chatNotifications.ts` to keep that file small (`CODING_STANDARDS.md`,
- * "Small files").
- *
- * ponytail: one Stream unread-count request per member per broadcast message
- * — O(membership), not O(message volume). Batch through Stream's bulk query
- * API if the member count ever makes that a real cost.
- */
 export const sendXolaceChannelPush = internalAction({
 	args: {
 		emotionalProfileId: v.id("emotional_profiles"),
@@ -44,12 +32,6 @@ export const sendXolaceChannelPush = internalAction({
 	returns: v.null(),
 });
 
-/**
- * Fan `sendXolaceChannelPush` out to every profile but the sender's own,
- * paginated the same way `jobs/notificationTriggers.ts` walks the whole
- * profile table — one event reaches the entire membership, so this has to
- * cover it all rather than one recipient.
- */
 export const broadcastXolaceChannelPush = internalMutation({
 	args: {
 		cursor: v.optional(v.union(v.string(), v.null())),

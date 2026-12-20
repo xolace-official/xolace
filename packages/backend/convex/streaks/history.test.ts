@@ -1,9 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * #438: contribution-graph history. What can go wrong: breadth counts repeats
- * or zero-weight actions, a quotes-only day inflates "days showed up", frozen
- * days go missing, or the grid starts after history that predates the profile.
- */
 import { describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import { asNewUser, type SeededUser } from "../test/harness.helpers";
@@ -14,7 +9,7 @@ vi.mock("../lib/aggregates", () => aggregatesMock());
 vi.mock("../revenuecat", () => revenuecatMock(false));
 
 const DAY = 24 * 60 * 60 * 1000;
-const BASE = Date.UTC(2026, 0, 5, 12); // noon UTC; test users have no timezone → UTC
+const BASE = Date.UTC(2026, 0, 5, 12);
 
 const record = (
 	user: SeededUser,
@@ -60,7 +55,6 @@ describe("streak history (#438)", () => {
 			},
 		]);
 		expect(history.daysShowedUp).toBe(2);
-		// History older than the profile row moves the grid's first day back.
 		expect(history.joinDay).toBe("2026-01-05");
 	});
 

@@ -1,11 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * #695: the Exploring and Understanding badges, each earned at its write site.
- * What can go wrong: a write site forgets the award, awards on the wrong
- * action (any session for First talk, a re-read for the Read ladder), a
- * ladder skips a rung when a count jumps, or an undo (unsaving a quote, an
- * area going cold) takes a badge back.
- */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
@@ -49,7 +42,6 @@ vi.mock("../followUps", async (orig) => ({
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
 
-/** Every achievement the user holds except Joined, oldest first. */
 const earned = async (user: SeededUser) =>
 	(
 		await user.root.run((ctx) =>
@@ -67,8 +59,6 @@ const profile = (user: SeededUser) =>
 	user.root.run((ctx) =>
 		ctx.db.get("emotional_profiles", user.profileId)
 	) as Promise<Doc<"emotional_profiles">>;
-
-// ── Library ──────────────────────────────────────────────────────
 
 async function seedEntries(user: SeededUser, count: number) {
 	return await user.root.run(async (ctx) => {
@@ -108,7 +98,6 @@ describe("Read ladder", () => {
 
 		await finish(user, pieces[4]);
 		expect(await earned(user)).toEqual(["first-read", "read-5"]);
-		// Joined 10 + First read 10 + Read 5 25.
 		expect((await profile(user)).sparksEarned).toBe(45);
 	});
 
@@ -128,8 +117,6 @@ describe("Read ladder", () => {
 		expect(await earned(user)).toEqual(["first-read"]);
 	});
 });
-
-// ── Quotes ───────────────────────────────────────────────────────
 
 const seedQuote = (user: SeededUser, date: string) =>
 	user.root.run((ctx) =>
@@ -159,8 +146,6 @@ describe("First quote saved", () => {
 		expect((await profile(user)).sparksEarned).toBe(20);
 	});
 });
-
-// ── Kindling ─────────────────────────────────────────────────────
 
 async function seedTwigs(user: SeededUser, kinds: string[]) {
 	return await user.root.run(async (ctx) => {
@@ -225,8 +210,6 @@ describe("Kindling", () => {
 		expect((await profile(user)).sparksEarned).toBe(20);
 	});
 });
-
-// ── Sessions ─────────────────────────────────────────────────────
 
 const sorted = async (user: SeededUser) => (await earned(user)).sort();
 
@@ -310,11 +293,8 @@ describe("Shared a reflection", () => {
 	});
 });
 
-// ── Understanding ────────────────────────────────────────────────
-
 const DAY = 86_400_000;
 
-/** A reading on `tags`, `daysAgo` days back; tonight's (0) completes for real. */
 async function reading(user: SeededUser, daysAgo: number, tags: string[]) {
 	const tonight = daysAgo === 0;
 	const sessionId = await seedSession(user.root, user.profileId, {
@@ -331,7 +311,6 @@ async function reading(user: SeededUser, daysAgo: number, tags: string[]) {
 		await runEvaluations(user.root);
 	}
 }
-/** A third distinct day on `tags` unlocks each one's area. */
 async function unlock(user: SeededUser, tags: string[]) {
 	await reading(user, 2, tags);
 	await reading(user, 1, tags);

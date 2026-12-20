@@ -1,21 +1,6 @@
 /**
- * `bun run codegen`: regenerate convex/_generated when a deployment is set.
- *
  * `convex codegen` has to evaluate the app (components, auth config) against a
- * deployment, so it fails on a fresh clone with no CONVEX_DEPLOYMENT. Turbo
- * runs `codegen` before every `check-types` and `test`, and convex/_generated
- * is committed, so without a deployment this skips instead of failing.
- *
- * Pass `--require` (the CI codegen-drift check does) to fail rather than skip.
- *
- * Pass `--local` to run, when no deployment is set, against a throwaway local
- * backend instead: no account, nothing in the cloud, state in the gitignored
- * `.convex/`. It gets placeholder values for the variables auth.config.ts
- * reads (`PLACEHOLDERS`; add one when codegen names a new one), and
- * `.env.local`, which the CLI rewrites, is put back as it was, so
- * setup:worktree and check:changed still see no deployment here.
- *
- * A prod deployment is refused: agents never run commands against it.
+ * deployment, so it fails on a fresh clone with no CONVEX_DEPLOYMENT.
  */
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -26,13 +11,11 @@ const envLocalPath = new URL(".env.local", packageDir);
 const required = process.argv.includes("--require");
 const local = process.argv.includes("--local");
 
-/** Only for the throwaway local backend; never set on a real deployment. */
 const PLACEHOLDERS = {
 	CLERK_JWT_ISSUER_DOMAIN: "https://codegen.invalid",
 	CLERK_OAUTH_CLIENT_ID: "codegen-placeholder",
 };
 
-/** The file's text, or undefined when there is none. */
 const readEnvLocal = () =>
 	existsSync(envLocalPath) ? readFileSync(envLocalPath, "utf8") : undefined;
 
@@ -61,7 +44,6 @@ if (deployment?.startsWith("prod:")) {
 	process.exit(1);
 }
 
-/** Codegen against a throwaway local backend; returns the exit code. */
 const codegenLocally = () => {
 	const env = { ...process.env, CONVEX_AGENT_MODE: "anonymous" };
 	try {

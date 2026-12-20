@@ -31,9 +31,6 @@ describe("suggestedSpecialty", () => {
 		).toBe("family");
 	});
 
-	// The taxonomies are keyed on model output, so a tag naming an Object
-	// prototype member must miss. On a plain-object lookup these resolve to a
-	// truthy inherited function that would be returned as a Specialty.
 	it.each(["constructor"])("returns null for the prototype key %s", (key) => {
 		expect(suggestedSpecialty({ ...base, thematicTags: [key] })).toBeNull();
 		expect(
@@ -111,8 +108,6 @@ describe("suggestedSpecialty", () => {
 		).toBeNull();
 	});
 
-	// A tapped word-cloud session is a tap rather than a sentence, so it never
-	// routes someone, even when a theme did get tagged.
 	it("returns null for word_cloud even when a theme did get tagged", () => {
 		expect(
 			suggestedSpecialty({
@@ -123,8 +118,6 @@ describe("suggestedSpecialty", () => {
 		).toBeNull();
 	});
 
-	// The other direction: a typed session keeps the emotion fallback the map
-	// deliberately includes, even when the classifier tagged no life domain.
 	it("still suggests for a typed session with no thematic tags", () => {
 		expect(
 			suggestedSpecialty({
@@ -149,9 +142,6 @@ describe("meetsRatingFloor", () => {
 		).toBe(true);
 	});
 
-	// Both counters are optional on the profile and are maintained separately by
-	// rateConversation, so a row can carry a count with no sum. That reads as an
-	// average of 0 and must exclude — the app is vouching for this person.
 	it("excludes a rated xolacer whose sum is missing", () => {
 		expect(meetsRatingFloor({ ratingCount: MIN_RATINGS_TO_JUDGE })).toBe(false);
 	});
@@ -176,9 +166,6 @@ describe("rankSuggestionCandidates", () => {
 		expect(ranked.map((c) => c.xolacerProfileId)).toEqual(["b", "c", "a"]);
 	});
 
-	// Presence is the sort's first key: a present candidate outranks an absent
-	// one even carrying more open conversations — reaching someone now is the
-	// point of the feature, and MAX_OPEN_CONVERSATIONS is what still caps them.
 	it("ranks a present candidate with more open conversations above an idle absent one", () => {
 		const ranked = rankSuggestionCandidates(
 			[load("absent", 0, false), load("present", 3, true)],
@@ -210,9 +197,6 @@ describe("isInSuggestionCooldown", () => {
 		expect(isInSuggestionCooldown([row], now)).toBe(false);
 	});
 
-	// The real shape of the argument: a week of sessions, most carrying no
-	// suggestion, the one that does sitting somewhere in the middle. Every other
-	// case here passes a single row, which never exercises the walk.
 	it("finds a suggestion that is not the first row", () => {
 		const history = [
 			{ createdAt: now - 6000 },
@@ -253,9 +237,6 @@ describe("retainedSuggestion", () => {
 		expect(retainedSuggestion("grief", "burnout", "none")).toBe("grief");
 	});
 
-	// The stored field is the cooldown record, so this is the case that used to
-	// reopen the 7-day window: a re-classify whose resolve declined because the
-	// user had, in the meantime, acted on the suggestion.
 	it("survives a gentle re-classify", () => {
 		expect(retainedSuggestion(undefined, "family", "gentle")).toBe("family");
 	});

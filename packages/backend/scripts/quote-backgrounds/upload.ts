@@ -1,26 +1,3 @@
-// Quote backgrounds upload (B18): makes one deployment's `quote_backgrounds`
-// match manifest.json, and puts each loop's files (made by process.ts into
-// `media/`, gitignored) in its file storage. Storage ids differ per
-// deployment, so each deployment runs it for itself.
-//
-// Idempotent: a file whose SHA-256 is unchanged isn't re-uploaded, a changed
-// one replaces the old blob, and a key dropped from the manifest is retired
-// (off the sheet, row kept) rather than deleted. A loop with no files yet gets
-// its row, which the app's list leaves out until the video and poster land.
-//
-// Usage (from packages/backend):
-//   bun run quote-backgrounds:upload                  # your dev deployment (.env.local)
-//   bun run quote-backgrounds:upload --dry-run        # say what would change
-//   bun run quote-backgrounds:upload --only rain-window,hearth
-//   bun run quote-backgrounds:upload --no-push        # `convex dev` is already running
-//   bun run quote-backgrounds:upload --prod           # release owner only
-//   bun run quote-backgrounds:upload --deploy-key     # release owner: staging or a preview
-//
-// A bare run never reaches prod or staging (../target.ts) and first
-// pushes this checkout's functions to your dev deployment. `--prod` and
-// `--deploy-key` are the release owner's, run after that deployment is live,
-// with the final art only; agents never pass them.
-
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
@@ -97,7 +74,6 @@ async function put(file: LoopFile, bytes: Buffer): Promise<string> {
 	return body.storageId;
 }
 
-/** The loop's changed files, uploaded: `{ video: { sha256, storageId } … }`. */
 async function changedFiles(entry: ManifestEntry, live: Live | undefined) {
 	const files: Partial<
 		Record<LoopFile, { sha256: string; storageId: string }>

@@ -1,13 +1,3 @@
-/**
- * Steadiness insights in and out (#525, #526). `save` is the write_insight
- * tool: it rebuilds the evidence from the database (never trusting the
- * model's copy), runs the gate, and stores what passes with each named
- * domain's score at that moment. `endRun` then drops every older run's rows,
- * so a run that finds nothing leaves nothing behind, and two overlapping runs
- * can't delete each other's (#531). `insightsFor` is the
- * read: an insight whose cited session has gone (retention, wipe) or burned
- * is never shown, and shownNow holds back one that waits or has gone stale.
- */
 import { type Infer, v } from "convex/values";
 import type { Id } from "../_generated/dataModel";
 import { internalMutation, type QueryCtx } from "../_generated/server";
@@ -29,7 +19,6 @@ import { loadReadings } from "./readings";
 import { computeSteadiness } from "./steadiness";
 
 const PER_RUN = 4;
-/** "One, at most two" under the overall dial. */
 const OVERALL_PER_RUN = 2;
 const ROWS = 50;
 
@@ -43,7 +32,6 @@ const rowsOf = (ctx: QueryCtx, profileId: Id<"emotional_profiles">) =>
 		)
 		.take(ROWS);
 
-/** Insights are model memory: hidden and unwritable while personal memory is off, even mid-run. */
 async function memoryOff(ctx: QueryCtx, profileId: Id<"emotional_profiles">) {
 	return !(await personalMemoryOn(ctx, profileId));
 }
@@ -91,7 +79,6 @@ export const save = internalMutation({
 		domains: v.array(domainValidator),
 		emotionalProfileId: v.id("emotional_profiles"),
 		kind: kindValidator,
-		/** The memory generation the run read under (memory/gate.ts). */
 		memoryGeneration: v.optional(v.number()),
 		runAt: v.number(),
 		text: v.string(),
@@ -110,7 +97,6 @@ export const save = internalMutation({
 		if (await memoryOff(ctx, profileId)) {
 			return "Not saved: personal memory is off.";
 		}
-		// A run that read before memory went off can't save once it is back on.
 		if (!(await memoryUnchanged(ctx, profileId, memoryGeneration))) {
 			return "Not saved: personal memory was turned off or on during this run.";
 		}
@@ -156,7 +142,6 @@ export const save = internalMutation({
 		}
 
 		const cited = [...sessions.values()];
-		// The gate refused any named domain without a score.
 		const scoresAt = draft.domains.map((d) => {
 			const live = domains.get(d);
 			if (!live) {
@@ -181,13 +166,6 @@ export const save = internalMutation({
 	returns: v.string(),
 });
 
-/**
- * An insight-enabled run finished: its set replaces every older run's. Only
- * older — an overlapping run that started later keeps its set when this one
- * ends late, and its own endRun then clears this one's (#531). The newest
- * finished runAt is recorded so an older run ending after it clears its own
- * rows and `save` refuses its late writes.
- */
 export const endRun = internalMutation({
 	args: { emotionalProfileId: v.id("emotional_profiles"), runAt: v.number() },
 	handler: async (ctx, { emotionalProfileId, runAt }) => {
@@ -225,7 +203,6 @@ export const insightValidator = v.object({
 	writtenAt: v.number(),
 });
 
-/** Newest first; only current kinds, shown now, whose every cited session is still here and kept. None while personal memory is off. */
 export async function insightsFor(
 	ctx: QueryCtx,
 	profileId: Id<"emotional_profiles">,

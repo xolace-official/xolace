@@ -1,15 +1,3 @@
-// @vitest-environment edge-runtime
-/**
- * A maker keeping their pieces (#1007): rename, delete and Make again,
- * through `pieces.pieces.{rename,remove,minePage,thread,listen}` and
- * `pieces.make.generate`, with ElevenLabs faked at `fetch` and R2 in
- * memory. Failure modes: a title past 60 characters, a blank one, or
- * someone else's piece gets renamed; a rename loses what ElevenLabs
- * returned; a piece still being made, or someone else's, gets deleted;
- * deleting leaves its audio in R2, gives credits back or drops the
- * activity line; a remade piece costs less, skips the caps or the words
- * check, or loses `madeFrom`; deleting one piece touches the other.
- */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
@@ -61,13 +49,10 @@ vi.mock("../lib/rateLimits", async (orig) => ({
 }));
 vi.mock("../revenuecat", () => revenuecatMock(() => false));
 
-// Wednesday 2026-10-21, noon UTC (test users have no timezone → UTC).
 const MID_OCT = Date.UTC(2026, 9, 21, 12);
-/** A free user's monthly allotment. */
 const FREE = 300;
 const DESCRIPTION = "soft rain on a window, slow piano";
 
-/** A detailed-compose response: JSON, then an MP3 as long as asked. */
 function detailed(json: unknown, ms: number) {
 	const boundary = "b0undary42";
 	const enc = new TextEncoder();
@@ -85,7 +70,6 @@ function detailed(json: unknown, ms: number) {
 	});
 }
 
-/** What ElevenLabs returned: its own title and plan, never the maker's. */
 const RETURNED = {
 	composition_plan: {
 		negative_global_styles: [],
@@ -155,7 +139,6 @@ const generate = (user: SeededUser, extra: { madeFrom?: Id<"pieces"> } = {}) =>
 const makeAll = (user: SeededUser) =>
 	user.root.finishAllScheduledFunctions(vi.runAllTimers);
 
-/** A piece made and ready. */
 async function readyPiece(
 	user: SeededUser,
 	extra: { madeFrom?: Id<"pieces"> } = {}

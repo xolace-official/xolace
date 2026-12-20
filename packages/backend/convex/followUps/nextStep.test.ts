@@ -1,12 +1,3 @@
-// @vitest-environment edge-runtime
-/**
- * The check-in's next step (#1108): after a not-good answer the user's own
- * tool comes first, read through the memory gate; I'll do it marks it used,
- * so a later answer credits it; and Talk opened from the check-in starts
- * knowing what it asked and the answer. Driven through the public functions,
- * with tools kept by real extraction (the model is the only stand-in; RAG is
- * the in-memory fake).
- */
 import batchWorkerTest from "@convex-dev/batch-worker/test";
 import type { WorkflowId } from "@convex-dev/workflow";
 import workpoolTest from "@convex-dev/workpool/test";
@@ -35,7 +26,6 @@ vi.mock("../lib/rateLimits", async (orig) => ({
 	...rateLimiterMock(),
 }));
 
-/** What the model "returns". */
 const model = vi.hoisted(() => ({ reply: '{"items":[]}' }));
 vi.mock("../ai/providers/anthropic", async (orig) => ({
 	...(await orig<typeof import("../ai/providers/anthropic")>()),
@@ -53,7 +43,6 @@ vi.mock("../ai/providers/anthropic", async (orig) => ({
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
 
-/** They said the walk helped when work got loud. */
 const WALK = {
 	importance: "medium",
 	origin: "stated",
@@ -69,7 +58,6 @@ const WALK = {
 	type: "tool",
 };
 
-/** They said box breathing helped when panic hit before an exam. */
 const BREATHING = {
 	importance: "medium",
 	origin: "stated",
@@ -103,7 +91,6 @@ afterEach(() => {
 	vi.unstubAllEnvs();
 });
 
-/** A finished session, as the mirror pipeline leaves it. */
 async function finished(
 	mirrorText: string,
 	session: Partial<Doc<"sessions">> = {}
@@ -118,7 +105,6 @@ async function finished(
 	return sessionId;
 }
 
-/** A tool they told in a session of its own, extracted and kept. */
 async function told(
 	proposed: Record<string, unknown>
 ): Promise<Id<"memory_items">> {
@@ -137,7 +123,6 @@ async function told(
 	return tool.id;
 }
 
-/** Their newest items, as extraction kept them. */
 const remembered = () =>
 	user.root.run(async (ctx) =>
 		(await ctx.db.query("memory_items").collect())
@@ -145,7 +130,6 @@ const remembered = () =>
 			.map((i) => ({ id: i._id, text: i.text }))
 	);
 
-/** A follow-up card waiting on a session, as its workflow leaves it. */
 const cardFor = (
 	sessionId: Id<"sessions">,
 	fields: Partial<Doc<"follow_up_cards">> = {}
@@ -164,7 +148,6 @@ const cardFor = (
 		})
 	);
 
-/** A check-in about whether the walk helped. */
 const walkCheckIn = (sessionId: Id<"sessions">, walk: Id<"memory_items">) =>
 	cardFor(sessionId, {
 		anchorItemId: walk,
@@ -172,13 +155,11 @@ const walkCheckIn = (sessionId: Id<"sessions">, walk: Id<"memory_items">) =>
 		anchorQuestion: "Did your walk round the block help?",
 	});
 
-/** Show the check-in in the app, and let what it scheduled run. */
 async function show(cardId: Id<"follow_up_cards">) {
 	await user.t.mutation(api.followUps.markShown, { cardId });
 	await user.root.finishAllScheduledFunctions(vi.runAllTimers);
 }
 
-/** Answer a check-in in the app, and let what it scheduled run. */
 async function answer(
 	cardId: Id<"follow_up_cards">,
 	response: Doc<"follow_up_cards">["userResponse"] & string,
@@ -261,16 +242,12 @@ describe("the tool a not-good answer offers", () => {
 				await ctx.db.patch("memory_items", item._id, { status: "declined" });
 			}
 		});
-		// Nothing but the tool asked about: no tool, Talk it through still leads.
 		expect(await nextStep(cardId, "not_this_time")).toEqual({});
-		// Didn't get to it still offers the walk again.
 		expect(await offered(cardId, "didnt_get_to_it")).toBe(
 			"your walk round the block"
 		);
 		expect(await nextStep(cardId, "helped")).toBeNull();
 		expect(await nextStep(cardId, "a_little")).toBeNull();
-		// A mirror's answer, on a check-in about the walk: the mirror's next
-		// step, never the walk not helping.
 		expect(await nextStep(cardId, "heavier")).toMatchObject({
 			tool: { askedAbout: false, id: walk },
 		});
@@ -281,14 +258,12 @@ describe("the tool a not-good answer offers", () => {
 		const breathing = await told(BREATHING);
 		const cardId = await walkCheckIn(await finished("Work got loud."), walk);
 		await show(cardId);
-		// Tapped Got heavier before What was this about?: no anchor answer.
 		await answer(cardId, "heavier");
 		expect((await card(cardId))?.anchorAnswer).toBeUndefined();
 
 		const step = await nextStep(cardId, "heavier");
 		expect(step?.tool?.askedAbout).toBe(false);
 		expect([walk, breathing]).toContain(step?.tool?.id);
-		// Read as the app opens it from Telegram's link.
 		const answered = await user.t.query(api.followUps.waiting.getAnswered, {
 			cardId,
 		});
@@ -308,7 +283,6 @@ describe("the tool a not-good answer offers", () => {
 			)?.text;
 		expect(await fitText()).toContain("Did your walk round the block help?");
 
-		// Forgotten, as `forgetItems` marks it; the card keeps its question.
 		await user.root.run(async (ctx) => {
 			const forgetId = await ctx.db.insert("memory_forgets", {
 				createdAt: Date.now(),
@@ -347,7 +321,6 @@ describe("the tool a not-good answer offers", () => {
 
 	it("is never a tool they declined, nor one Xolace only guessed at", async () => {
 		const walk = await told(WALK);
-		// Xolace's guess: it seems to help, they never said so.
 		await user.root.run((ctx) =>
 			ctx.db.insert("memory_items", {
 				createdAt: Date.now(),
@@ -416,7 +389,6 @@ describe("I'll do it", () => {
 		});
 		const before = (await toolDoc(breathing))?.importance ?? 0;
 
-		// Two days on, a session that tells no tool, and its check-in.
 		vi.advanceTimersByTime(2 * DAY);
 		const second = await cardFor(await finished("Still the exams."));
 		await answer(second, "lighter");
@@ -431,7 +403,6 @@ describe("I'll do it", () => {
 		expect((await toolDoc(breathing))?.importance).toBeGreaterThan(before);
 		expect((await card(first))?.toolStarted?.creditedAt).toBeDefined();
 
-		// The check-in after that credits it no more.
 		vi.advanceTimersByTime(DAY);
 		await answer(await cardFor(await finished("Exams again.")), "heavier");
 		expect(await outcomes()).toHaveLength(1);
@@ -447,7 +418,6 @@ describe("I'll do it", () => {
 			toolId: breathing,
 		});
 
-		// A day on they walk instead: the walk is the tool last used.
 		vi.advanceTimersByTime(DAY);
 		await user.root.run((ctx) =>
 			ctx.db.patch("memory_items", walk, { usedAt: Date.now() })
@@ -518,7 +488,6 @@ describe("I'll do it", () => {
 		expect((await card(mine))?.toolStarted).toBeUndefined();
 		expect((await toolDoc(breathing))?.usedAt).toBe(usedAt);
 
-		// Their own answered check-in, with the first user's tool.
 		const theirSession = await seedSession(user.root, other.profileId, {
 			mirrorText: "Exam panic.",
 			rawInput: "Exam panic.",
@@ -562,7 +531,6 @@ describe("I'll do it", () => {
 			cardId,
 			toolId: breathing,
 		});
-		// Written, so what follows is clearing, not never writing.
 		const before = await card(cardId);
 		expect(before?.toolStarted).toBeDefined();
 		expect(before?.fittingTools).toBeDefined();
@@ -570,7 +538,6 @@ describe("I'll do it", () => {
 		vi.advanceTimersByTime(MINUTE);
 		await memoryOff();
 		const after = await card(cardId);
-		// The check-in stays; only what memory added goes.
 		expect(after?._id).toBe(cardId);
 		expect(after?.toolStarted).toBeUndefined();
 		expect(after?.fittingTools).toBeUndefined();
@@ -584,7 +551,6 @@ const talkFrom = async (checkIn: Id<"follow_up_cards">) => {
 		startedAt: Date.now(),
 	});
 	const talk = await user.root.run((ctx) => ctx.db.get("sessions", sessionId));
-	// Gives its reserved time back, for the next.
 	await user.root.mutation(internal.talk.session.abandon, { sessionId });
 	return talk?.talkMemory;
 };

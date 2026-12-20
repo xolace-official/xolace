@@ -1,14 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * Buying a credit gift (#1024): RevenueCat's pack webhook and the app's
- * post-purchase action, with RevenueCat's REST API stubbed. Failure modes:
- * a gift is recorded twice (a redelivered webhook, a second event, the action
- * then the webhook or the other way round); the giver's own balance is
- * credited; a transaction RevenueCat doesn't list for that customer, an
- * unknown product or a sandbox purchase in prod is recorded; the pack
- * catalogue grants a gift product to its giver; the giver can't find the
- * code and link again.
- */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import { packEvent, postPack, stubRevenueCat } from "../credits/packs.helpers";
@@ -96,7 +86,6 @@ describe("recording a gift once per store transaction (#1024)", () => {
 		expect((await postPack(user, event(user, "evt_2"))).status).toBe(200);
 
 		expect(await given(user)).toEqual([gift]);
-		// The redelivery didn't ask RevenueCat again.
 		expect(rc.asked).toHaveLength(2);
 	});
 
@@ -222,9 +211,7 @@ describe("purchases that aren't recorded as gifts (#1024)", () => {
 			transactionId: "txn_2",
 		});
 
-		// Not this customer's: maybe not listed yet, so RevenueCat retries.
 		expect((await postPack(user, event(user, "evt_1"))).status).toBe(503);
-		// Listed but refunded: settled, no retry.
 		expect((await postPack(user, event(user, "evt_2", "txn_2"))).status).toBe(
 			200
 		);
@@ -272,13 +259,11 @@ describe("purchases that aren't recorded as gifts (#1024)", () => {
 			transactionId: "txn_1",
 		});
 
-		// Prod: no flag. TestFlight and App Review buy in the sandbox.
 		expect((await postPack(user, sandbox)).status).toBe(200);
 		expect(await given(user)).toHaveLength(1);
 		expect(await record(user)).toEqual({ recorded: 0 });
 		expect(await given(user)).toHaveLength(1);
 
-		// Staging and dev.
 		vi.stubEnv("REVENUECAT_ALLOW_TEST_STORE", "true");
 		expect(await record(user)).toEqual({ recorded: 1 });
 		expect(await given(user)).toHaveLength(2);
@@ -332,7 +317,6 @@ describe("gift codes (#1024)", () => {
 	it("never gives two gifts the same code, even when the random draw repeats", async () => {
 		const user = await asNewUser();
 		const real = crypto.getRandomValues.bind(crypto);
-		// The first three draws are identical: the second gift's first code clashes.
 		let draws = 0;
 		vi.spyOn(crypto, "getRandomValues").mockImplementation((array) => {
 			draws += 1;
@@ -355,7 +339,6 @@ describe("gift codes (#1024)", () => {
 });
 
 describe("a giver's account deletion (#1024; the rest is #1033)", () => {
-	/** Account deletion past its grace period, until the drain is done. */
 	async function deleteAccount(user: SeededUser) {
 		await user.root.run((ctx) =>
 			ctx.db.patch("users", user.userId, { accountStatus: "purging" })
@@ -392,9 +375,7 @@ describe("a giver's account deletion (#1024; the rest is #1033)", () => {
 		const kept = await giftByCode(user, mine.code);
 		expect(kept).toMatchObject({ status: "unclaimed", transactionId: "txn_1" });
 		expect(kept?.giverProfileId).toBeUndefined();
-		// Someone else's gifts are untouched.
 		expect(await given(other)).toEqual([theirs]);
-		// The same store transaction is never recorded again, for anyone.
 		const next = await asNewUser(3, user.root);
 		rc.buy(next.profileId, { productId: GIFT, transactionId: "txn_1" });
 		expect(await record(next)).toEqual({ recorded: 0 });

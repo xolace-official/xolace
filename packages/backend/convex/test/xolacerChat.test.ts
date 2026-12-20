@@ -1,8 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * `myConversations` (#377): the discriminated union that adds the synthetic
- * Xolace-channel row alongside ordinary `xolacer_conversations` rows.
- */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../_generated/api";
 import {
@@ -28,8 +24,6 @@ afterEach(() => {
 describe("myConversations (#377)", () => {
 	it("returns a normal conversation row and the Xolace channel row, tagged, in last-activity order", async () => {
 		const user = await asNewUser();
-		// "resting" so the row never touches presence (`presenceDisclosed` is
-		// false for it) — not under test here.
 		const conversationId = await seedConversation(
 			user.root,
 			user.profileId,

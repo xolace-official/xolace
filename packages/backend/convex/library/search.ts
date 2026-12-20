@@ -21,15 +21,7 @@ import { asWords } from "./searchText";
 
 const WHITESPACE_RUN = /\s+/;
 
-/**
- * Browse search (#549, #550, CONTEXT.md "Browse search"). Lantern entries and
- * tracks match the `searchText` ingest writes (the `migrations:backfill*SearchText`
- * migrations fill older rows) — active rows only, never a retired one. Each
- * section is ranked on its own; the `*Page` queries back a section's See all (#551).
- */
-
 const MAX_QUERY = 100;
-// The results screen shows 5 per section; the 6th only tells it to offer See all.
 const MAX_RESULTS = 6;
 
 const queryWords = (asked: string) => asWords(asked.slice(0, MAX_QUERY));
@@ -132,14 +124,6 @@ const placeValidator = v.object({
 	title: v.string(),
 });
 
-/**
- * Hubs & topics matching a query. Hubs and topics are small, bounded tables, so
- * they're matched in memory on title — a topic only while it has an active
- * track (the topic grid's own rule). Every query word a prefix of some title
- * word, any order ("sa" finds "Sad days", "a" does not list every title); a
- * title that starts with the query ranks first. Punctuation is dropped so
- * "sad?" still matches.
- */
 async function placesMatching(ctx: QueryCtx, text: string) {
 	const words = titleWords(text);
 	const matches = (title: string) => {
@@ -155,7 +139,7 @@ async function placesMatching(ctx: QueryCtx, text: string) {
 		ctx.db
 			.query("library_hubs")
 			.withIndex("by_active", (q) => q.eq("active", true))
-			.take(50), // ponytail: same ceiling as listHubs; page if hubs ever pass 50
+			.take(50),
 		activeTopics(ctx),
 	]);
 
@@ -197,7 +181,7 @@ export const searchPlaces = query({
 
 /**
  * The Support audio, Music, and Hubs & topics sections, plus whether the query
- * gets the Need someone now? row (#552).
+ * gets the Need someone now? row.
  */
 export const searchCatalogue = query({
 	args: { query: v.string() },
@@ -217,7 +201,6 @@ export const searchCatalogue = query({
 		const toItem = trackItems(ctx);
 		return {
 			music: await Promise.all(music.map(toItem)),
-			// Full raw query: the index cap must not hide a crisis term past it.
 			needSomeone: isCrisisQuery(args.query),
 			places,
 			support: await Promise.all(support.map(toItem)),
@@ -225,7 +208,7 @@ export const searchCatalogue = query({
 	},
 	returns: v.object({
 		music: v.array(trackItemValidator),
-		/** The query matched a crisis term: show the Need someone now? row (#552). */
+		/** The query matched a crisis term: show the Need someone now? row. */
 		needSomeone: v.boolean(),
 		places: v.array(placeValidator),
 		support: v.array(trackItemValidator),

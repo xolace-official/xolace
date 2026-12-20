@@ -1,11 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * #694: the Streak and Showing up ladders, earned through recordActivity and
- * reviveStreak. What can go wrong: a rung is missed (reached by a revive, or
- * skipped over on the open-ended ladder), awarded twice, or taken back when
- * the streak breaks; days showed up counts a day twice, counts a quotes-only
- * day, or is lost in a data wipe.
- */
 import { describe, expect, it, vi } from "vitest";
 import { internal } from "../_generated/api";
 import type { Doc } from "../_generated/dataModel";
@@ -20,7 +13,7 @@ vi.mock("../lib/aggregates", () => aggregatesMock());
 vi.mock("../revenuecat", () => revenuecatMock(false));
 
 const DAY = 24 * 60 * 60 * 1000;
-const BASE = Date.UTC(2026, 0, 5, 12); // noon UTC; test users have no timezone → UTC
+const BASE = Date.UTC(2026, 0, 5, 12);
 const at = (day: number) => BASE + day * DAY;
 
 const record = (
@@ -62,7 +55,6 @@ describe("Streak ladder", () => {
 		await recordDays(user, 0, 5);
 		expect(await earned(user, "streak-")).toEqual(["streak-3", "streak-5"]);
 
-		// Day 5 and 6 missed: the streak resets to 1 and climbs past 3 and 5 again.
 		await recordDays(user, 7, 12);
 		expect((await profile(user)).currentStreak).toBe(5);
 		expect(await earned(user, "streak-")).toEqual(["streak-3", "streak-5"]);
@@ -91,7 +83,6 @@ describe("Streak ladder", () => {
 		await user.root.run((ctx) =>
 			ctx.db.patch("emotional_profiles", user.profileId, { streakSavers: 1 })
 		);
-		// Day 6 missed; acting on day 7 resets to 1, the revive restores 6 + today.
 		await record(user, 7);
 		expect(await earned(user, "streak-")).toEqual(["streak-3", "streak-5"]);
 
@@ -116,7 +107,6 @@ describe("Streak ladder", () => {
 	it("one step that crosses several rungs earns every one of them", async () => {
 		const user = await asNewUser();
 		await record(user, 0);
-		// A legacy row whose longestStreak lags the run it's on.
 		await user.root.run((ctx) =>
 			ctx.db.patch("emotional_profiles", user.profileId, {
 				currentStreak: 20,
@@ -138,7 +128,6 @@ describe("Streak ladder", () => {
 	it("earns the open-ended rungs (230, 260, 365, 730) and nothing between", async () => {
 		const user = await asNewUser();
 		await record(user, 0);
-		/** Put a run of `days - 1` behind yesterday, then act today: the streak reaches `days`. */
 		const stepOnto = async (days: number, day: number) => {
 			await user.root.run((ctx) =>
 				ctx.db.patch("emotional_profiles", user.profileId, {
@@ -204,7 +193,6 @@ describe("days showed up", () => {
 
 	it("the fifth day showed up earns 5 days showing up, once", async () => {
 		const user = await asNewUser();
-		// Gaps between every day, so no streak rung muddies the sparks.
 		for (const day of [0, 2, 4, 6]) {
 			await record(user, day);
 		}

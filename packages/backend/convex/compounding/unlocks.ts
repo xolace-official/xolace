@@ -1,11 +1,3 @@
-/**
- * Unlock moments (#523; #490 §5, #513): the session whose reading moves a
- * domain out of warming gets a quiet session-end beat — a bigger one for the
- * first unlock. If the beat goes unseen, one generic push the next day in the
- * person's usual hour, at most one a week, through the usual preferences.
- * Every user, free too (signal unlocks, payment gates viewing). Settling
- * never pushes.
- */
 import { v } from "convex/values";
 import { internal } from "../_generated/api";
 import type { Doc } from "../_generated/dataModel";
@@ -21,13 +13,6 @@ import { missedPushAt } from "../lib/missedBeat";
 import { loadReadings } from "./readings";
 import { computeSteadiness } from "./steadiness";
 
-/**
- * Stamp the domains this session unlocked and schedule the missed-beat push.
- * Replays state just before the session against state at it, so only the
- * session that brought a domain's third distinct day counts — whenever it's
- * evaluated. A domain already recorded unlocked stays so (#535), so it never
- * counts twice. Idempotent.
- */
 export async function recordUnlock(
 	ctx: MutationCtx,
 	session: Doc<"sessions">,
@@ -44,8 +29,6 @@ export async function recordUnlock(
 		([, state]) => state !== "warming"
 	);
 
-	// Every open domain gets a stamp, not only this session's: one unlocked
-	// before stamps existed is recorded the next time anyone comes back.
 	const fresh = at
 		.filter(([domain]) => !unlocked.some((u) => u.domain === domain))
 		.map(([domain]) => ({ at: session.createdAt, domain }));
@@ -53,7 +36,6 @@ export async function recordUnlock(
 		await ctx.db.patch("emotional_profiles", session.emotionalProfileId, {
 			unlockedDomains: [...unlocked, ...fresh],
 		});
-		// dropColdUnlocks takes a stamp, never the badge (#695).
 		await awardLadderRungs(
 			ctx,
 			session.emotionalProfileId,
@@ -88,11 +70,6 @@ export async function recordUnlock(
 	);
 }
 
-/**
- * Retention just purged sessions: a domain left no readings goes cold, so its
- * stamp goes and a return unlocks it afresh (CONTEXT.md). Its own transaction,
- * one per profile, so a page of retention stays within read limits.
- */
 export const dropColdUnlocks = internalMutation({
 	args: { profileId: v.id("emotional_profiles") },
 	handler: async (ctx, { profileId }) => {
@@ -104,8 +81,6 @@ export const dropColdUnlocks = internalMutation({
 			ctx,
 			profileId
 		);
-		// ponytail: past the read window a domain may still have older readings;
-		// keep every stamp rather than replay an unlock. Exact once readings roll up.
 		if (truncated) {
 			return null;
 		}
@@ -122,11 +97,6 @@ export const dropColdUnlocks = internalMutation({
 	returns: v.null(),
 });
 
-/**
- * Whether a session's unlock earned an area badge (the catalogue's
- * `areas_unlocked` ladder): a rung lies above the areas stamped before the
- * session and at or below those stamped by it, as `recordUnlock` awards them.
- */
 export function unlockEarnsBadge(
 	unlocked: readonly { at: number }[],
 	sessionAt: number
@@ -138,13 +108,7 @@ export function unlockEarnsBadge(
 	);
 }
 
-/**
- * The unlock was seen: the missed-beat push stands down. The old session end
- * called it when its unlock beat showed. The redesigned one shows no beat and
- * passes `whenBadged`: only an unlock that earned an area badge is marked,
- * since Badges' arrival tells the person about it and the push would repeat
- * it; any other unlock stays unseen, so the next-day push still tells them.
- */
+/** The unlock was seen: the missed-beat push stands down. */
 export const markSeen = mutation({
 	args: {
 		sessionId: v.id("sessions"),
@@ -169,12 +133,6 @@ export const markSeen = mutation({
 	returns: v.null(),
 });
 
-/**
- * The beat went unseen. Generic text: the lock screen isn't private, so the
- * domain never leaves the app. Milestone family; the outreach layer applies
- * the toggle, the quiet window (deferred to its end) and the weekly
- * `domainUnlock` bucket (#764).
- */
 export const sendMissedPush = internalMutation({
 	args: {
 		/**
@@ -200,7 +158,6 @@ export const sendMissedPush = internalMutation({
 			dedupeKey: `domain_unlock:${sessionId}`,
 			emotionalProfileId: session.emotionalProfileId,
 			intent: "domain_unlock",
-			// A beat seen while this waits out the quiet window never pushes.
 			moment: { kind: "domain_unlock", sessionId },
 			provenance: { triggerReason: "domain_unlock_missed" },
 		});

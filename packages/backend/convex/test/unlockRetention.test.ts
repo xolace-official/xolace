@@ -1,12 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * An unlock survives retention (#535), through the real completeSession path
- * and the real retention job.
- *
- * Failure modes: retention leaving a recorded domain fewer days, so it re-locks
- * and the next session replays its beat and push; a domain retention left with
- * no readings keeping its stamp, so it never goes cold (CONTEXT.md).
- */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
@@ -65,7 +57,6 @@ async function seedReading(user: SeededUser, daysAgo: number) {
 	});
 }
 
-/** Complete tonight's work session for real; its unlock stamp, if any. */
 async function tonight(user: SeededUser) {
 	const sessionId = await seedSession(user.root, user.profileId, {
 		state: "confirmed",
@@ -96,7 +87,6 @@ const stamps = (user: SeededUser) =>
 				?.unlockedDomains ?? []
 	);
 
-/** Work unlocked tonight; six months and five days on, retention runs (and its prune). */
 async function unlockedThenRetained(
 	between: (user: SeededUser) => Promise<void> = () => Promise.resolve()
 ) {

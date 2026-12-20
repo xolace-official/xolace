@@ -1,21 +1,3 @@
-// Turns the owner's generated art into what ships (B18):
-//
-//   <in>/stills/<key>.{png,jpg,jpeg,webp}  →  apps/mobile/assets/quotes/stills/<key>.webp
-//       1080 × 1920 cover crop, WebP q90 + sharp YUV, under 450 KB (bundled in the app)
-//   <in>/loops/<key>.{mp4,mov}             →  media/<key>.mp4, .webp, .m4a
-//       the video with its seam crossfaded, H.264 720 × 1280, ~1–1.5 MB, silent;
-//       its first frame as a WebP poster; its sound as a ~30 s seamless
-//       ambient track, AAC 96 kbps (the three are hosted: upload.ts)
-//
-// Keys come from manifest.json; a key with no art file is skipped and named.
-// Extensions match in any case (`hearth.MP4`); the owner's files are never renamed.
-// Needs ffmpeg and ffprobe on PATH. Repeatable: it overwrites its outputs.
-//
-// Usage (from packages/backend):
-//   bun run quote-backgrounds:process --in ~/Developer/XolaceInc/quote-art
-//   bun run quote-backgrounds:process --in <dir> --only rain-window,first-light
-//   ... --stills-out <dir> --media-out <dir>   (default: the app's assets, media/)
-
 import { execFileSync, spawnSync } from "node:child_process";
 import {
 	existsSync,
@@ -72,7 +54,6 @@ const run = (bin: string, argv: string[]) =>
 
 const ffmpeg = (argv: string[]) => run("ffmpeg", ["-hide_banner", ...argv]);
 
-/** Seconds a stream (or the file) runs, from ffprobe. */
 function durationOf(file: string, stream: "v:0" | "a:0"): number {
 	const out = run("ffprobe", [
 		"-v",
@@ -211,11 +192,9 @@ function processAudio(source: string, tmp: string, out: string): string {
 	return `sound ${durationOf(out, "a:0").toFixed(1)} s → ${kb(out)}`;
 }
 
-/** A WAV's length in samples (at SAMPLE_RATE, as src.wav is written). */
 const samplesOf = (wav: string) =>
 	Math.round(durationOf(wav, "a:0") * SAMPLE_RATE);
 
-/** Integrated loudness (LUFS) and true peak (dBTP), from ffmpeg's ebur128. */
 function loudnessOf(file: string): { loudness: number; truePeak: number } {
 	const { status, stderr } = spawnSync(
 		"ffmpeg",

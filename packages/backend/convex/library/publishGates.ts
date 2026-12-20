@@ -1,11 +1,6 @@
 import { ConvexError } from "convex/values";
 import type { Doc } from "../_generated/dataModel";
 
-/**
- * Hard publish gates (#392, #404), shared with the one-off `setActive`:
- * a first-hand story needs recorded consent to exist at all; an explainer
- * needs a safety review of its current body to be active.
- */
 export function assertPublishable(
 	e: Pick<
 		Doc<"library_entries">,

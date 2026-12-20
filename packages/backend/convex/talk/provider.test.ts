@@ -1,10 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * Deleting ElevenLabs' copy of a talk (#595). Failure modes: an unsigned or
- * replayed-stale request triggers a DELETE; a delivered talk is never
- * stamped, or is re-deleted forever; a lost webhook is never retried; a wipe
- * purges the session and with it the only record of the id to DELETE.
- */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";

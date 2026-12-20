@@ -1,13 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * #774: usage analytics for outreach channels, sent to PostHog from the
- * server. Driven through the real link, revoke, routing, delivery, answer and
- * inbound paths, with PostHog replaced by a recorder. What can go wrong: an
- * event carries a key outside its allowlist (text, a Telegram id, an
- * outreach id, a raw error); a crisis text reaches PostHog; an answer names
- * the wrong surface or nudge channel; a routing outcome is sent twice or not
- * at all.
- */
 import {
 	afterEach,
 	beforeEach,
@@ -45,11 +36,9 @@ interface Captured {
 	properties?: Record<string, unknown>;
 }
 
-/** What the mocks record and return. */
 const h = vi.hoisted(() => ({
 	captured: [] as Captured[],
 	moderation: null as unknown,
-	/** The reply writer fails. */
 	replyDown: false,
 }));
 
@@ -124,10 +113,6 @@ const isOutreachEvent = (
 ): event is keyof typeof OUTREACH_EVENT_KEYS =>
 	Object.hasOwn(OUTREACH_EVENT_KEYS, event);
 
-/**
- * Every event the test produced: a known event, only allowlisted keys, and
- * nothing that names the chat, an id or what anyone wrote.
- */
 function expectOnlyAllowed() {
 	for (const { event, properties } of h.captured) {
 		if (!isOutreachEvent(event)) {
@@ -150,7 +135,6 @@ function expectOnlyAllowed() {
 	}
 }
 
-/** `it`, then the allowlist check over everything it captured. */
 const it = (name: string, body: () => Promise<void>) =>
 	vitestIt(name, async () => {
 		await body();
@@ -159,7 +143,6 @@ const it = (name: string, body: () => Promise<void>) =>
 
 async function linkable() {
 	const user = await asNewUser();
-	// These tests move the clock days on; the sign-up's welcome isn't theirs.
 	await cancelWelcome(user.root);
 	backend(user.root);
 	const secret = await configure(user.root);
@@ -169,7 +152,6 @@ async function linkable() {
 	return { secret, user };
 }
 
-/** A linked chat (Telegram first), push on too, nothing captured yet. */
 async function linked() {
 	const { secret, user } = await linkable();
 	await linkChat(user, secret);

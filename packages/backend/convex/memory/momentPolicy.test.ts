@@ -18,7 +18,6 @@ const SUNDAY_EVENINGS: MemoryItemMoment = {
 	on: 0,
 	part: "evening",
 };
-/** Monday 14 December 2026. */
 const MONDAY = "2026-12-14";
 
 describe("an anticipated moment needs three sightings (#1087)", () => {
@@ -41,7 +40,6 @@ describe("an anticipated moment needs three sightings (#1087)", () => {
 		const sundays = { every: "week", on: 0 } as const;
 		const first = seenAgain(sundays, undefined, "2026-12-13");
 		expect(first).toEqual({ counts: true, seenOn: ["2026-12-13"] });
-		// Sunday's dread again on Monday, Tuesday and Wednesday: the same week.
 		expect(seenAgain(sundays, ["2026-12-07"], "2026-12-09")).toEqual({
 			counts: false,
 			seenOn: ["2026-12-09"],
@@ -120,7 +118,6 @@ describe("when an anticipated moment comes round", () => {
 	});
 
 	it("never checks in for a recurrence not seen lately", () => {
-		// Last seen seven weeks before the next Sunday.
 		expect(
 			momentEventCheckInDate(
 				{ moment: SUNDAY_EVENINGS, seenOn: ["2026-11-01"] },
@@ -168,7 +165,6 @@ describe("when an anticipated moment comes round", () => {
 	});
 });
 
-/** What the wording rule forbids: a prediction, a diagnosis, knowing how they feel. */
 const PREDICTS =
 	/\b(?:knew|know you|you'll|you will|always|going to|bound to|struggle|hard|depress|anxi|trigger)/i;
 

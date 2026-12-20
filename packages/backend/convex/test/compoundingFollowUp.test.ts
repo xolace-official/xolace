@@ -1,14 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * The compounding follow-up trigger (#522, #492 §3–4), driven through the real
- * completeSession → startFollowUpWorkflow → createAndStart path.
- *
- * Failure modes: easing, an untouched domain, or a free user firing it; a
- * second session in the same stretch re-firing it; an elevated, crisis or
- * burned session (or a supersede-blocked start) spending it; a compounding-
- * only follow-up above standard; the domain reaching the lock screen; and any
- * change to an ordinary follow-up.
- */
 import workpoolTest from "@convex-dev/workpool/test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import rateLimiterSchema from "../../node_modules/@convex-dev/rate-limiter/src/component/schema";
@@ -57,8 +47,6 @@ vi.mock("../ai/providers/anthropic", async (orig) => {
 		}),
 	};
 });
-// The workflow's own sleeps aren't under test, and its body deletes
-// globalThis.process when convex-test runs it inline. Only start/cancel faked.
 vi.mock("@convex-dev/workflow", async (orig) => {
 	const real = await orig<typeof import("@convex-dev/workflow")>();
 	let n = 0;
@@ -106,7 +94,6 @@ async function seedReading(
 	});
 }
 
-/** A settled work usual (intensity 4) and a heavy last week. */
 async function heavyWork(user: SeededUser) {
 	for (let i = 0; i < 50; i++) {
 		await seedReading(user, 120 - i * 2, ["work"], 4);
@@ -116,7 +103,6 @@ async function heavyWork(user: SeededUser) {
 	}
 }
 
-/** heavyWork, and its open stretch. */
 async function compoundingWork(user: SeededUser) {
 	await heavyWork(user);
 	await user.root.run((ctx) =>
@@ -135,7 +121,6 @@ type Tonight = Partial<Pick<Doc<"sessions">, "kept" | "requiresFollowUp">> & {
 	primaryEmotion?: string;
 };
 
-/** Complete tonight's session for real, then run the follow-up start it scheduled. */
 async function tonight(user: SeededUser, tags: string[], over: Tonight = {}) {
 	const sessionId = await seedSession(user.root, user.profileId, {
 		kept: over.kept ?? true,
@@ -195,7 +180,6 @@ describe("the compounding follow-up trigger (#522)", () => {
 			tier: "standard",
 		});
 		expect((await workStretch(user))?.followUpStartedAt).toBeTypeOf("number");
-		// The close said none; the start records that compounding decided it.
 		const session = await user.root.run((ctx) =>
 			ctx.db.get("sessions", card?.sessionId as Id<"sessions">)
 		);
@@ -214,7 +198,6 @@ describe("the compounding follow-up trigger (#522)", () => {
 			thematicTags: ["work"],
 		});
 		await user.t.mutation(api.sessions.completeSession, { sessionId });
-		// Nothing compounding ran in the completion, and the start waits on it.
 		expect(await workStretch(user)).toBeNull();
 		const calls = await scheduledCalls(user.root);
 		expect(scheduled(calls, "followUps:startFollowUpWorkflow")).toBeUndefined();
@@ -249,7 +232,6 @@ describe("the compounding follow-up trigger (#522)", () => {
 		expect(await tonight(user, ["studies"])).toBeNull();
 	});
 
-	/** Start a follow-up for a fresh session, as if getStartContext had picked work before a sibling spent it. */
 	async function lateStart(
 		user: SeededUser,
 		over: Partial<Doc<"sessions">> = {}
@@ -261,7 +243,6 @@ describe("the compounding follow-up trigger (#522)", () => {
 			...over,
 		});
 		await user.root.run(async (ctx) => {
-			// The sibling's card is retired so supersede doesn't decide this.
 			for (const c of await ctx.db.query("follow_up_cards").take(10)) {
 				await ctx.db.patch("follow_up_cards", c._id, { status: "expired" });
 			}
@@ -303,7 +284,6 @@ describe("the compounding follow-up trigger (#522)", () => {
 			requiresFollowUp: true,
 		});
 		expect(card).toMatchObject({ compoundingDomain: "work", tier: "elevated" });
-		// Compounding only rode along: the session's own flag decided it.
 		const session = await user.root.run((ctx) =>
 			ctx.db.get("sessions", card?.sessionId as Id<"sessions">)
 		);
@@ -313,7 +293,6 @@ describe("the compounding follow-up trigger (#522)", () => {
 	it("never fires on easing", async () => {
 		const user = await asNewUser();
 		await compoundingWork(user);
-		// Two days of lighter readings, above the current ~36 but still well below the usual.
 		await seedReading(user, 1.2, ["work"], 5);
 		await seedReading(user, 0.1, ["work"], 5);
 		const live = await user.root.run((ctx) =>
@@ -343,7 +322,6 @@ describe("the compounding follow-up trigger (#522)", () => {
 		const first = await tonight(user, ["work"], over);
 		expect(first?.compoundingDomain).toBeUndefined();
 		expect((await workStretch(user))?.followUpStartedAt).toBeUndefined();
-		// Retire the safety card so the next ordinary session isn't blocked by it.
 		if (first) {
 			await user.root.run((ctx) =>
 				ctx.db.patch("follow_up_cards", first._id, { status: "expired" })
@@ -354,7 +332,6 @@ describe("the compounding follow-up trigger (#522)", () => {
 
 	it("keeps the push generic", async () => {
 		const user = await asNewUser();
-		// The nudge goes through the outreach layer in its own transaction (#764).
 		user.root.registerComponent(
 			"rateLimiter",
 			rateLimiterSchema,

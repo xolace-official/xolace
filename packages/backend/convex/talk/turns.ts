@@ -14,32 +14,24 @@ const talkLineValidator = v.object({
 });
 
 /**
- * The Custom LLM endpoint's write (#588): binds a served turn to its talk and
- * keeps `talk_turns` in step with it. Returns false when the turn isn't this
- * talk's (wrong key, or the talk has closed): the endpoint serves nothing.
- *
- * Two calls per turn, because an interruption kills the endpoint mid-stream
- * (#591), so nothing that must land can wait for the end:
+ * Two calls per turn, because an interruption kills the endpoint mid-stream,
+ * so nothing that must land can wait for the end:
  * - as the turn starts, `lines`: the whole talk as ElevenLabs resent it. The
  *   last two stored rows are revised from it (a person line a speculative
  *   turn sent half-finished; the reply as actually spoken), then new lines
  *   are appended.
  * - after the stream, `reply`: the companion's turn we just served, stored
- *   provisionally at `reply.seq` until a resend says what was spoken. Stays
- *   when the talk ends on it.
+ *   provisionally at `reply.seq` until a resend says what was spoken.
  *
- * A "Say more" reopening (#604) is a new conversation numbering its lines
+ * A "Say more" reopening is a new conversation numbering its lines
  * from 0: they land from `talkFromSeq`, and the earlier thread is never revised.
  *
  * `sessionId` is a string: it arrives from ElevenLabs, untrusted.
  */
 export const syncLines = internalMutation({
 	args: {
-		// The companion serving this turn (#606), stamped on the talk.
 		companionVersion: v.optional(v.string()),
 		lines: v.optional(v.array(talkLineValidator)),
-		// A phrase-check crisis (#599), known as the turn starts: here so help
-		// is on screen before the crisis line is said.
 		peak: v.optional(talkPeakValidator),
 		reply: v.optional(v.object({ seq: v.number(), text: v.string() })),
 		sessionId: v.string(),
@@ -64,7 +56,7 @@ export const syncLines = internalMutation({
 			.take(2);
 		const stored = recent.length ? recent[0].seq + 1 : 0;
 		// ElevenLabs resends the companion's lines as the model wrote them, audio
-		// tags and all; the thread under the mirror shows them, so they go.
+		// tags and all.
 		const lines = args.lines?.map((l) =>
 			l.role === "companion" ? { ...l, text: stripAudioTags(l.text) } : l
 		);
@@ -95,7 +87,6 @@ export const syncLines = internalMutation({
 				});
 				changed = true;
 			}
-			// The person said something new: recall in the background for the next turn (#598).
 			const recall = changed && session.talkRecall ? recallQuery(lines) : null;
 			if (recall) {
 				await ctx.scheduler.runAfter(0, internal.talk.remember.recall, {
@@ -114,7 +105,6 @@ export const syncLines = internalMutation({
 		};
 		if (reply?.text) {
 			const at = recent.find((r) => r.seq === reply.seq);
-			// A later turn's resend already holds this position: it wins.
 			if (at?.provisional) {
 				await ctx.db.patch("talk_turns", at._id, { text: reply.text });
 			} else if (!at && reply.seq === stored) {
@@ -128,8 +118,6 @@ export const syncLines = internalMutation({
 			}
 		}
 
-		// Only a resend is activity: the reply-only call lands seconds after it.
-		// The idle check scheduled at talk start reads this and reschedules itself.
 		if (args.lines) {
 			await ctx.db.patch("sessions", session._id, {
 				updatedAt: Date.now(),
@@ -145,7 +133,7 @@ export const syncLines = internalMutation({
 
 /**
  * A talk's thread, read-only: under its mirror on the timeline, and as the
- * talk screen opens again on "Say more" (#604).
+ * talk screen opens again on "Say more".
  */
 export const thread = query({
 	args: { sessionId: v.id("sessions") },

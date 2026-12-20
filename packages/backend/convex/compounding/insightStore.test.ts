@@ -1,8 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * Overlapping consolidation runs (#531). Failure mode: each run's endRun
- * deletes the other's rows, leaving no insights after two paid runs.
- */
 import { describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import { seedSession } from "../test/fixtures.helpers";
@@ -13,7 +9,6 @@ import { insightsFor } from "./insightStore";
 
 vi.mock("../lib/aggregates", () => aggregatesMock());
 
-// Stands in for a save that passed the gate; endRun is what's under test.
 async function save(user: SeededUser, runAt: number, text: string) {
 	const sessionId = await seedSession(user.root, user.profileId, {
 		state: "completed",
@@ -75,7 +70,7 @@ describe("compounding/insightStore.endRun", () => {
 			}
 		);
 		expect(late).toMatch("newer run");
-		await save(user, A, "a2"); // a write that raced past the check
+		await save(user, A, "a2");
 		await endRun(user, A);
 		expect(await texts(user)).toEqual(["b"]);
 	});
@@ -88,10 +83,6 @@ describe("compounding/insightStore.endRun", () => {
 	});
 });
 
-/**
- * Personal memory off. Failure modes: model-written insights still shown, or
- * a run already in flight saving one after the setting flipped.
- */
 describe("compounding/insightStore with personal memory off", () => {
 	it("hides saved insights and refuses new ones", async () => {
 		const user = await asNewUser();

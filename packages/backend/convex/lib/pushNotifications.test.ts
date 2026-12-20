@@ -1,10 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * `sendPushToProfile`'s reach, against the real push component. What can go
- * wrong: a profile with nowhere to receive a push (no token at all, or every
- * device reaped) reads as reached, so the outreach layer never falls back
- * from push (outreach-layer.md §3, `no_device`).
- */
 import pushNotificationsTest from "@convex-dev/expo-push-notifications/test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Id } from "../_generated/dataModel";

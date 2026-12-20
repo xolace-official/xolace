@@ -1,15 +1,3 @@
-/**
- * Test-only: a second one-time product family (#1023), standing in for
- * gifts, run through the seam in `oneTimePurchases.ts` with no pack code.
- * The double-dot name keeps this file out of every Convex deploy and out of
- * `_generated/api`, so tests reach these with
- * `makeFunctionReference("credits/oneTimePurchases.probes:<name>")`.
- *
- * Its one product is "xolace_probe_thing". Having no table of its own, it
- * records a transaction as a `credit_pack_events` row whose event id is
- * `probe:<transactionId>:<profileId>`: per test backend, and rolled back
- * with its mutation like a real record.
- */
 import { makeFunctionReference } from "convex/server";
 import { v } from "convex/values";
 import {
@@ -30,7 +18,6 @@ import {
 const THING = "xolace_probe_thing";
 const key = (transactionId: string) => `probe:${transactionId}`;
 
-/** Who the probe recorded a transaction for, as `probe:<txn>:<profile>`. */
 const recordOf = (ctx: QueryCtx, transactionId: string) =>
 	ctx.db
 		.query("credit_pack_events")
@@ -61,7 +48,6 @@ const probeProducts: OneTimeProducts<string, string | null> = {
 	},
 };
 
-/** The family's step: the entry when this call recorded it, else null. */
 export const record = internalMutation({
 	args: verifiedPurchaseValidator,
 	handler: async (ctx, args) =>
@@ -69,14 +55,12 @@ export const record = internalMutation({
 	returns: v.union(v.null(), v.string()),
 });
 
-/** The pack webhook's purchase path, with only the probe family in it. */
 export const webhook = internalAction({
 	args: { body: v.any() },
 	handler: (ctx, { body }) => verifyWebhookPurchase(ctx, body, [probeProducts]),
 	returns: v.union(v.literal("done"), v.literal("retry")),
 });
 
-/** The claim's path for the probe family. */
 export const claim = internalAction({
 	args: { profileId: v.id("emotional_profiles") },
 	handler: (ctx, { profileId }) =>
@@ -84,7 +68,6 @@ export const claim = internalAction({
 	returns: v.array(v.union(v.null(), v.string())),
 });
 
-/** The profile the probe recorded a transaction for, or null. */
 export const recordedFor = internalQuery({
 	args: { transactionId: v.string() },
 	handler: async (ctx, { transactionId }) => {

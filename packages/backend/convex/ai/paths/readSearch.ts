@@ -7,7 +7,6 @@ import { bestScoreByKey } from "../helpers/namespaceIndex";
 import { LIBRARY_NAMESPACE } from "../library/embed";
 import { type BindEntry, SIMILARITY_FLOOR } from "./bind";
 
-/** Chunks, not entries: a long entry can fill several slots with its own chunks. */
 const SEARCH_LIMIT = 30;
 
 export interface ReadHit {
@@ -15,13 +14,6 @@ export interface ReadHit {
 	similarity: number;
 }
 
-/**
- * The Library entries closest in meaning to tonight's text (#568, ADR 0021),
- * each scored by its best chunk, against the session vector generation
- * embeds once and never stores. Null = the search failed, which the caller
- * treats as "fall back to facets", never as "nothing close". Unfiltered:
- * retired and finished entries are dropped when the hits resolve.
- */
 export async function searchReads(
 	ctx: ActionCtx,
 	vector: number[]
@@ -42,7 +34,6 @@ export async function searchReads(
 	}
 }
 
-/** Hits as bindable entries: retired, deleted and already-finished ones dropped. */
 export const resolveHits = internalQuery({
 	args: {
 		emotionalProfileId: v.id("emotional_profiles"),
@@ -82,14 +73,6 @@ export const resolveHits = internalQuery({
 	),
 });
 
-/**
- * The read twig's candidates: the facet join's, plus every entry close in
- * meaning, each carrying its similarity. Best-effort — a failed embed
- * (`vector` null) or search keeps the facet candidates, logs, and generation
- * carries on. `search` says whether it ran (`skipped` = `vector` undefined,
- * no read may bind tonight); `fallback` says nothing cleared the floor, so
- * the binder ran on facets.
- */
 export async function readCandidates(
 	ctx: ActionCtx,
 	emotionalProfileId: Id<"emotional_profiles">,
@@ -134,7 +117,6 @@ export async function readCandidates(
 			similarity: e.similarity,
 		});
 	}
-	// resolveHits sets a similarity on every entry it returns.
 	const closeScores = close.flatMap((e) =>
 		e.similarity === undefined ? [] : [e.similarity]
 	);

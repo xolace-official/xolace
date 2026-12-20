@@ -13,13 +13,6 @@ import {
 import { adminMutation, adminQuery } from "../lib/adminAuth";
 import schema from "../schema";
 
-/**
- * Bulk imports for the admin (admin v1 step 6c). Compare stores a run and
- * mints upload URLs for the media it needs; the browser PUTs them and calls
- * `uploaded`; the reviewer leaves items out, then applies or discards it.
- * Apply runs one workflow per item (`imports/apply.ts`).
- */
-
 const RECENT_RUNS = 50;
 const MAX_FILES_LABEL = 200;
 
@@ -162,7 +155,6 @@ export const get = adminQuery({
  */
 export const compare = adminMutation({
 	args: {
-		/** What was dropped, for the list: "4 JSON, 6 markdown, 6 media". */
 		files: v.string(),
 		records: v.array(dropRecord),
 		target: importTarget,

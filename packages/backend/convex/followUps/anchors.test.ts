@@ -1,15 +1,3 @@
-// @vitest-environment edge-runtime
-/**
- * #1103: the server, not the app, says what a follow-up asks and which
- * answers it offers. Every follow-up carries its anchor (the mirror, for now),
- * the anchor's question and its answers, each with how it reads.
- *
- * What can go wrong: an acute follow-up offers the four answers meant for a
- * gentler one; the question drifts from `cardText`, which old builds, the
- * nudge and the widget still read; another person's card is readable by id; a
- * resolve with an anchor answer stores it beside the wrong response, or
- * stores an answer the follow-up never offered; resolving the old way breaks.
- */
 import type { WorkflowId } from "@convex-dev/workflow";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../_generated/api";
@@ -19,7 +7,6 @@ import { asNewUser, type SeededUser } from "../test/harness.helpers";
 import { aggregatesMock, revenuecatMock } from "../test/mocks.helpers";
 
 vi.mock("../lib/aggregates", () => aggregatesMock());
-// The resolve event reads the plan.
 vi.mock("../revenuecat", () => revenuecatMock(false));
 
 const h = vi.hoisted(() => ({
@@ -37,8 +24,6 @@ vi.mock("../posthog", () => ({
 	},
 }));
 
-// Resolving schedules the stretch evaluation and the tool credit; fake timers
-// keep them from firing after the test (they have their own coverage).
 beforeEach(() => {
 	vi.useFakeTimers();
 	h.captured = [];
@@ -103,7 +88,6 @@ describe("a waiting follow-up's anchor", () => {
 			kind: "mirror",
 			question: "How's the thing with your sister sitting now?",
 		});
-		// Old builds keep reading the feeling question.
 		expect(card?.cardText).toBe(
 			"How's the thing with your sister sitting now?"
 		);

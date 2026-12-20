@@ -18,17 +18,8 @@ import { listenMin } from "./audio";
 import { cardItemValidator } from "./cards";
 import { toListItem } from "./entries";
 
-/**
- * What a reader leaves behind on an entry (#410, CONTEXT.md "Library:
- * finished, helped, saved"). The row is private; only the totals in
- * `library_entry_totals` are ever shown to others (ADR 0016).
- */
-
-/** "N found this helpful" stays hidden below this, so a small count can't point at anyone. */
 export const HELPED_FLOOR = LIBRARY_HELPED_FLOOR;
-// Unfinished reads walked to find Continue; past this many retracted/unstarted in a row, there's none.
 const CONTINUE_SCAN = 50;
-// Saved rows read per page, whatever the client asks for.
 const SAVED_PAGE_MAX = 100;
 
 type EntryId = Id<"library_entries">;
@@ -68,8 +59,6 @@ async function bumpTotals(
 }
 
 interface CardSignals {
-	// Optional in the type, as in `cardItemValidator`, so client types built on
-	// a card still accept the list items that carry no read mark (`getNext`).
 	finished?: boolean;
 	listenMin: number | undefined;
 	position?: number | undefined;
@@ -77,12 +66,6 @@ interface CardSignals {
 	views: number;
 }
 
-/**
- * Views, listen time (#411), and this reader's saved state and read mark, for
- * every entry card. `finished` and `position` come off the same read row as
- * `saved`, so the mark costs no extra read. Pass the row when the caller
- * already has it (Saved walks them) to skip that read too.
- */
 export async function cardSignals(
 	ctx: QueryCtx,
 	profileId: ProfileId,
@@ -103,7 +86,6 @@ export async function cardSignals(
 	};
 }
 
-/** Attaches `cardSignals` to already-shaped list items. */
 export const withCardSignals = <T extends { _id: EntryId }>(
 	ctx: QueryCtx,
 	profileId: ProfileId,
@@ -116,7 +98,6 @@ export const withCardSignals = <T extends { _id: EntryId }>(
 		}))
 	);
 
-/** An entry the caller already checked is in `active`; throws if it is not. */
 export function activeEntry(
 	active: Map<EntryId, Doc<"library_entries">>,
 	id: EntryId
@@ -128,17 +109,11 @@ export function activeEntry(
 	return entry;
 }
 
-/**
- * Continue reading (#419): the most recently read entry that's in progress
- * and still listed. Drops out on finish; rows from before `lastReadAt` wait
- * until they're next read.
- */
 export async function continueReading(
 	ctx: QueryCtx,
 	profileId: ProfileId,
 	active: Map<EntryId, Doc<"library_entries">>
 ) {
-	// Finished rows are outside the index range, so they can't crowd out an older in-progress read.
 	const reads = await ctx.db
 		.query("library_reads")
 		.withIndex("by_emotionalProfileId_and_finishedAt_and_lastReadAt", (q) =>
@@ -152,7 +127,6 @@ export async function continueReading(
 	const r = reads.find(
 		(read) => (read.position ?? 0) > 0 && active.has(read.entryId)
 	);
-	// The find above took only a read with a position and a live entry.
 	if (r?.position === undefined) {
 		return null;
 	}
@@ -225,7 +199,7 @@ export const getReaderState = query({
 	returns: v.object({
 		finished: v.boolean(),
 		helped: v.boolean(),
-		helpedCount: v.union(v.null(), v.number()), // null below HELPED_FLOOR
+		helpedCount: v.union(v.null(), v.number()),
 		position: v.union(v.null(), v.number()),
 		saved: v.boolean(),
 	}),
@@ -259,7 +233,6 @@ export const record = mutation({
 			args.entryId
 		);
 		if (!row) {
-			// A retracted entry only stays open to its existing readers — a new row would unlock it in getEntry.
 			if (!entry.active) {
 				throw new Error("Library entry not found");
 			}
@@ -275,9 +248,6 @@ export const record = mutation({
 			}
 		}
 
-		// Read-only once retracted (#404): no new view, save or helped — only the
-		// reader's private progress, and unsaving. Dropped, not thrown: the reader
-		// sends `opened` on every open.
 		const change: typeof args = entry.active
 			? args
 			: {
@@ -295,7 +265,6 @@ export const record = mutation({
 		if (change.position !== undefined) {
 			patch.position = Math.min(Math.max(change.position, 0), 1);
 		}
-		// Only in-progress opens count, so quick peeks can't push Continue out of CONTINUE_SCAN.
 		const inProgress = (row.position ?? 0) > 0 && row.finishedAt === undefined;
 		if (change.position !== undefined || (change.opened && inProgress)) {
 			patch.lastReadAt = Date.now();
@@ -309,7 +278,6 @@ export const record = mutation({
 		}
 		if (change.saved !== undefined) {
 			patch.saved = change.saved;
-			// Saving again keeps its place in Saved; unsaving clears it.
 			if (change.saved && !row.saved) {
 				patch.savedAt = Date.now();
 			} else if (!change.saved && row.savedAt !== undefined) {
@@ -323,7 +291,6 @@ export const record = mutation({
 		if (Object.keys(patch).length > 0) {
 			await ctx.db.patch("library_reads", row._id, patch);
 		}
-		// Counted once the finish is written, so this piece is in the count.
 		if (patch.finishedAt !== undefined) {
 			await awardReadRungs(ctx, profile._id, patch.finishedAt);
 		}

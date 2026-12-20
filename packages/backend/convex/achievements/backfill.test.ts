@@ -1,12 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * #701: the one-off backfill. What can go wrong: an award dated by run time
- * when a source has a real date, sparks not matching the rows, a day counted
- * twice (logged and pre-log), a re-run awarding or crediting again, a backfill
- * row reaching the push or the unlock moment, an award from before the stamp
- * keeping a later date or splitting the summary, or the Stream pass overriding
- * a live award or awarding on a failed call.
- */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
@@ -26,7 +18,7 @@ vi.mock("../integrations/stream", async (orig) => ({
 }));
 
 const DAY = 24 * 60 * 60 * 1000;
-const NOW = Date.UTC(2026, 9, 1, 12); // noon UTC; test users have no timezone → UTC
+const NOW = Date.UTC(2026, 9, 1, 12);
 const ago = (days: number) => NOW - days * DAY;
 
 beforeEach(() => {
@@ -36,7 +28,6 @@ beforeEach(() => {
 });
 afterEach(() => vi.useRealTimers());
 
-/** A profile from before achievements: no rows, no counters, not stamped. */
 async function existingUser(n = 1, root?: SeededUser["root"]) {
 	const user = await asNewUser(n, root);
 	await user.root.run(async (ctx) => {
@@ -159,7 +150,6 @@ describe("backfillProfile", () => {
 			expect(r.seenAt).toBeUndefined();
 			expect(r.pushedAt).toBeUndefined();
 		}
-		// Never a push check, and never in the unlock moment.
 		expect((await profile(user)).achievementPushCheck).toBeUndefined();
 		expect(await user.t.query(api.achievements.unlock.unseen, {})).toEqual([]);
 	});
@@ -205,7 +195,6 @@ describe("backfillProfile", () => {
 
 	it("counts logged days by their dayKey and pre-log sessions once each", async () => {
 		const user = await existingUser();
-		// The user has since moved from UTC to Tokyo (UTC+9).
 		await user.root.run(async (ctx) => {
 			const prefs = await ctx.db
 				.query("preferences")
@@ -219,15 +208,12 @@ describe("backfillProfile", () => {
 				});
 			}
 		});
-		// Pre-log, bucketed in Tokyo: two sessions on 08-01, one on 08-02.
 		await completedSession(user, Date.UTC(2026, 7, 1, 1));
 		await completedSession(user, Date.UTC(2026, 7, 1, 5));
 		await completedSession(user, Date.UTC(2026, 7, 2, 1));
-		// Logged in UTC: two days, plus a quotes-only day that doesn't count.
 		await logged(user, "2026-08-10", Date.UTC(2026, 7, 10, 9));
 		await logged(user, "2026-08-11", Date.UTC(2026, 7, 11, 23, 30));
 		await logged(user, "2026-08-12", Date.UTC(2026, 7, 12, 9), "quotes");
-		// The logged 08-11 session: 08-12 in Tokyo, but its day is the logged one.
 		await completedSession(user, Date.UTC(2026, 7, 11, 23, 30));
 
 		await backfill(user);
@@ -245,7 +231,6 @@ describe("backfillProfile", () => {
 		await backfill(user);
 
 		expect((await profile(user)).daysShowedUp).toBe(6);
-		// The rung it reaches has no day to date it by past the one known day.
 		expect((await row(user, "showing-up-5"))?.earnedAt).toBe(NOW);
 	});
 
@@ -257,7 +242,6 @@ describe("backfillProfile", () => {
 		const before = await rows(user);
 		expect(stamped.achievementsBackfilledAt).toBe(NOW);
 
-		// New history after the stamp is live counting's, not the backfill's.
 		await finishedReads(user, [ago(1)]);
 		vi.setSystemTime(NOW + DAY);
 		await backfill(user);
@@ -343,13 +327,11 @@ describe("backfillProfile", () => {
 
 		await backfill(user);
 
-		// One summary, counting the early award with the rest.
 		expect((await summary())?.badges).toBe((await rows(user)).length);
 	});
 });
 
 describe("backfillXolacerChats", () => {
-	/** An accepted conversation with a Stream channel, seeker `user`. */
 	const accepted = (
 		user: SeededUser,
 		xolacerProfileId: Id<"emotional_profiles">,

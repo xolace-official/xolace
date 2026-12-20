@@ -1,11 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * The memory profile built from memory items (#1083), through the memory
- * module: items are kept, a build is queued and claimed off the critical
- * path, a model whose reply each test sets writes the lines, and every reader
- * gets the result through the gate (`openMemory`). The model is the only
- * stand-in; the store, the gate and the ledger are real.
- */
 import workpoolTest from "@convex-dev/workpool/test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
@@ -28,7 +21,6 @@ const store = vi.hoisted(() => new Map<string, FakeRagEntry>());
 vi.mock("../rag", () => ragFake(store));
 vi.mock("../lib/aggregates", () => aggregatesMock());
 vi.mock("../posthog", () => posthogMock());
-// Account deletion ends by dropping push tokens: not memory's.
 vi.mock("../lib/pushNotifications", async (orig) => ({
 	...(await orig<typeof import("../lib/pushNotifications")>()),
 	pushNotifications: { removeToken: async () => null },
@@ -36,7 +28,6 @@ vi.mock("../lib/pushNotifications", async (orig) => ({
 const plus = vi.hoisted(() => ({ on: false }));
 vi.mock("../revenuecat", () => revenuecatMock(() => plus.on));
 
-/** The forget workflow's start (#1080): its purge runs here by hand. */
 vi.mock("@convex-dev/workflow", async (orig) => {
 	const real = await orig<typeof import("@convex-dev/workflow")>();
 	class WorkflowManager extends real.WorkflowManager {
@@ -46,12 +37,7 @@ vi.mock("@convex-dev/workflow", async (orig) => {
 	return { ...real, WorkflowManager };
 });
 
-/**
- * What the model "returns": a reply written from the prompt it was sent, so
- * a test can cite the items it was shown by their text (`cite`).
- */
 const model = vi.hoisted(() => ({
-	/** The consolidation agent's turns, in order: tool calls, then a stop. */
 	agent: [] as { name: string; input: Record<string, unknown> }[][],
 	calls: [] as { system: string; user: string }[],
 	reply: (_user: string): string | Error | Promise<string> => '{"lines":[]}',
@@ -65,7 +51,6 @@ vi.mock("../ai/providers/anthropic", async (orig) => ({
 				messages: { content: string }[];
 				tools?: unknown[];
 			}) => {
-				// The consolidation agent: the next scripted turn, else done.
 				if (args.tools) {
 					const turn = model.agent.shift();
 					return {
@@ -97,7 +82,6 @@ vi.mock("../ai/providers/anthropic", async (orig) => ({
 	}),
 }));
 
-/** A line the model writes: its section, its words, the item texts it cites. */
 interface Written {
 	cites: string[];
 	section: string;
@@ -105,15 +89,12 @@ interface Written {
 	text: string;
 }
 
-/** The ref the prompt gave the item whose sentence is `text`. */
 function cite(prompt: string, text: string): string {
 	const line = prompt.split("\n").find((l) => l.includes(text));
 	const ref = line?.match(ITEM_REF)?.[1];
-	// An item the model was not shown: a ref it made up.
 	return ref ?? "i999";
 }
 
-/** Have the model write these lines, citing items by their sentence. */
 const writes = (lines: Written[]) => {
 	model.reply = (prompt) =>
 		JSON.stringify({
@@ -142,7 +123,6 @@ afterEach(() => {
 	vi.useRealTimers();
 });
 
-/** A kept session of theirs, finished. */
 async function session(
 	overrides: Partial<Doc<"sessions">> = {}
 ): Promise<Id<"sessions">> {
@@ -155,7 +135,6 @@ async function session(
 	return sessionId;
 }
 
-/** A memory item, as extraction keeps it: stated, with their words, seen once. */
 async function item(
 	text: string,
 	overrides: Partial<Doc<"memory_items">> = {}
@@ -163,7 +142,6 @@ async function item(
 	const sessionId = overrides.sessionId ?? (await session());
 	const now = Date.now();
 	return await user.root.run(async (ctx) => {
-		// Extraction marks the session it kept the item from as read.
 		const read = await ctx.db
 			.query("memory_item_extractions")
 			.withIndex("by_sessionId", (q) => q.eq("sessionId", sessionId))
@@ -195,7 +173,6 @@ async function item(
 	});
 }
 
-/** Queue a build, as kept items do, and let the queue be claimed and run. */
 async function build() {
 	await user.root.mutation(internal.memory.profile.queueBuild, {
 		profileId: user.profileId,
@@ -204,7 +181,6 @@ async function build() {
 	await user.root.finishAllScheduledFunctions(vi.runAllTimers);
 }
 
-/** The memory profile a reader carries into a turn. */
 const profileFor = async (reader: "mirror" | "talk" = "mirror") =>
 	(
 		await user.root.run((ctx) =>
@@ -238,7 +214,6 @@ describe("the memory profile", () => {
 	});
 });
 
-/** The lines stored for them, as the purges leave them. */
 const storedLines = () =>
 	user.root.run(
 		async (ctx) =>
@@ -254,7 +229,6 @@ const storedLines = () =>
 
 const DAY = 24 * 60 * 60 * 1000;
 
-/** They keep six months, and retention runs: older sessions go, with their cascade. */
 async function retainSixMonths() {
 	await user.root.run(async (ctx) => {
 		const prefs = await ctx.db
@@ -378,7 +352,6 @@ describe("an inference", () => {
 		]);
 		await build();
 		expect(await profileFor()).toBeNull();
-		// It was never shown to the model as something a line may rest on.
 		expect(model.calls).toHaveLength(0);
 
 		await user.root.run((ctx) =>
@@ -415,7 +388,6 @@ describe("an inference", () => {
 	});
 });
 
-/** A semantic profile version, as the Reflection Agent writes one. */
 const semanticProfile = (sections: {
 	calibration?: string;
 	emotionalSignatures?: string;
@@ -435,7 +407,6 @@ describe("the cap", () => {
 		const texts = Array.from({ length: 40 }, (_, n) => long(n));
 		for (const [n, text] of texts.entries()) {
 			await item(text, {
-				// Corrected facts ride after the profile too (#1082).
 				...(n < 8 ? { status: "confirmed", version: 2 } : {}),
 				type: n % 2 ? "person" : "fact",
 			});
@@ -462,12 +433,10 @@ describe("the cap", () => {
 
 		for (const reader of ["mirror", "talk"] as const) {
 			const profile = (await profileFor(reader)) ?? "";
-			// About four characters a token: 800 tokens is 3,200 characters.
 			expect(profile.length).toBeLessThanOrEqual(3200);
 			expect(profile).toContain("What they have set right since");
 			expect(profile).toContain("People:");
 		}
-		// What is kept is held to each section's size as well.
 		expect((await storedLines())?.length).toBeLessThanOrEqual(30);
 	});
 });
@@ -504,7 +473,6 @@ describe("how to talk to them", () => {
 		]);
 		await build();
 
-		// Loaded late: it reaches the mocked rag module.
 		const { writeCalibrationInternal } = await import("../semanticProfiles");
 		await user.root.run((ctx) =>
 			writeCalibrationInternal(ctx, {
@@ -520,13 +488,11 @@ describe("how to talk to them", () => {
 	});
 });
 
-/** Whether the Reflection Agent has stopped writing their semantic profile. */
 const retired = () =>
 	user.root.query(internal.memory.profile.hasMemoryProfile, {
 		profileId: user.profileId,
 	});
 
-/** A first memory profile, built from the one session read since memory items. */
 async function firstBuild() {
 	await item("Their sister is Ama.", { type: "person" });
 	writes([
@@ -539,7 +505,6 @@ async function firstBuild() {
 	await build();
 }
 
-/** A memory backfill that finished with them. */
 const backfilled = (state: "done" | "waiting" = "done") =>
 	user.root.run(async (ctx) => {
 		const backfillId = await ctx.db.insert("memory_backfills", {
@@ -572,7 +537,6 @@ const backfilled = (state: "done" | "waiting" = "done") =>
 
 describe("while sessions from before memory items wait for a backfill", () => {
 	it("readers keep the semantic profile, and the Reflection Agent goes on writing it", async () => {
-		// Months of history nothing has read, then one session since.
 		await session();
 		await semanticProfile({ recurringThemes: "Work pressure." });
 		await firstBuild();
@@ -620,7 +584,6 @@ describe("while sessions from before memory items wait for a backfill", () => {
 	});
 
 	it("a backfill that has not finished with them keeps the semantic profile, whatever it has read", async () => {
-		// Their only old session is one memory never reads: nothing looks unread.
 		await session({ safeguardLevel: "crisis" });
 		await semanticProfile({ recurringThemes: "Work pressure." });
 		await firstBuild();
@@ -646,7 +609,6 @@ describe("while sessions from before memory items wait for a backfill", () => {
 		});
 		expect(await profileFor()).toBeNull();
 
-		// Past the undo window, and the do-not-record entry cleared.
 		await user.root.mutation(internal.memory.forget.purgeForgotten, {
 			forgetId,
 		});
@@ -722,7 +684,6 @@ describe("while a user has no memory profile yet (store-gap)", () => {
 	});
 });
 
-/** What the memory profile keeps about them, row by table. */
 const keptRows = () =>
 	user.root.run(async (ctx) => ({
 		profiles: (await ctx.db.query("memory_profiles").collect()).length,
@@ -802,7 +763,6 @@ describe("nothing is left behind", () => {
 			},
 		]);
 		model.reply = async (prompt) => {
-			// The wipe lands while the model is writing.
 			await user.root.mutation(internal.jobs.dataWipe.wipe, {
 				emotionalProfileId: user.profileId,
 			});
@@ -823,7 +783,6 @@ describe("nothing is left behind", () => {
 });
 
 describe("emotional signatures", () => {
-	/** A consolidation pass whose agent writes one signature citing these sessions. */
 	async function consolidateWriting(text: string, sessions: Id<"sessions">[]) {
 		model.agent = [
 			[
@@ -911,7 +870,6 @@ describe("updates are batched off the critical path", () => {
 				profileId: user.profileId,
 			});
 		}
-		// Nothing is built until the cron claims the queue.
 		expect(await storedLines()).toBeNull();
 
 		await user.root.mutation(internal.memory.profile.claimBuilds, {});
@@ -989,8 +947,6 @@ describe("review fixes (PR #1093)", () => {
 		});
 		expect(await profileFor()).toBeNull();
 
-		// Past the undo window: the item, the forget and (if they clear it) the
-		// do-not-record entry are gone, and a build has run with nothing left.
 		await build();
 		await user.root.mutation(internal.memory.forget.purgeForgotten, {
 			forgetId,

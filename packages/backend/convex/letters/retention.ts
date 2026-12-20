@@ -1,15 +1,3 @@
-/**
- * How long letters are kept (letters spec §10, decision B).
- *
- * - Each person's retention setting applies to their own side: Sent rows and
- *   received letters past their cutoff (`purgeLettersPastCutoff`, called from
- *   `jobs/dataRetention.purgeProfilePastCutoff`).
- * - Reviewed text goes `REVIEW_KEEP_DAYS` after the decision, and an
- *   undecided review's at most `REVIEW_OPEN_MAX_DAYS` after it opened.
- * - Strikes go after `STRIKE_KEEP_DAYS`, when they can't pause anyone.
- * - `letter_viewed` audit rows go after `LETTER_VIEW_AUDIT_KEEP_DAYS`.
- */
-
 import { v } from "convex/values";
 import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
@@ -26,13 +14,6 @@ import {
 	STRIKE_KEEP_DAYS,
 } from "./rules";
 
-/**
- * One bounded pass of a profile's letters past `cutoff`: what they sent
- * before it, and what they received before it. A letter that held their
- * unopened slot frees it.
- *
- * @returns whether another pass may delete more.
- */
 export async function purgeLettersPastCutoff(
 	ctx: MutationCtx,
 	profileId: Id<"emotional_profiles">,
@@ -54,13 +35,6 @@ export async function purgeLettersPastCutoff(
 	return moreSent || moreReceived;
 }
 
-/**
- * A review's time is up, and its letter's text goes with it (decision B):
- * the recipient lost a reported letter when they reported it, and a held one
- * was never placed. That holds even while the sender still has the reported
- * letter in Sent. Only another review of the same letter, still open, keeps
- * the text for itself.
- */
 async function expireReview(
 	ctx: MutationCtx,
 	review: Doc<"letter_reviews">
@@ -80,7 +54,6 @@ async function expireReview(
 	await ctx.db.delete("letter_reviews", review._id);
 }
 
-/** Daily: reviewed text, strikes and `letter_viewed` audit rows past their time. */
 export const run = internalMutation({
 	args: {},
 	handler: async (ctx) => {
@@ -100,7 +73,6 @@ export const run = internalMutation({
 			)
 			.take(RUN_BATCH);
 		for (const review of [...decided, ...undecided]) {
-			// Deleting a letter takes its other reviews with it.
 			if (await ctx.db.get("letter_reviews", review._id)) {
 				await expireReview(ctx, review);
 			}

@@ -1,10 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * The memory generation fence (#1075): a write built from memory read before
- * personal memory went off can't land after it is turned back on and put
- * back what the purge took out. Each test turns memory off (purge run) and
- * on again while a writer is mid-flight: inside its model call or its embed.
- */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
@@ -19,10 +13,8 @@ const NOT_SAVED_MEMORY_TOGGLED =
 const TOBI_OR_HEAVY = /Tobi|That sounds heavy/;
 
 const store = vi.hoisted(() => new Map<string, FakeRagEntry>());
-// Run once, mid-call, then cleared: what happens while the call is out.
 const during = vi.hoisted(() => ({
 	add: null as null | (() => Promise<void>),
-	// How many deletes of an episode's versions still fail.
 	deleteFails: 0,
 	model: null as null | (() => Promise<void>),
 	reply: null as null | (() => unknown),
@@ -111,7 +103,6 @@ async function setMemory(on: boolean) {
 	await settle();
 }
 
-/** Off, purged, and back on: what the person does while a writer is out. */
 async function offAndOn() {
 	await setMemory(false);
 	vi.advanceTimersByTime(1000);
@@ -197,7 +188,6 @@ describe("a memory profile pass that read before memory went off", () => {
 			internal.ai.reflectionAgent.consolidation.runConsolidation,
 			{ emotionalProfileId: user.profileId }
 		);
-		// The workflow's next step, which runs only on a write.
 		if (wrote) {
 			await user.root.mutation(
 				internal.ai.reflectionAgent.consolidation.markConsolidated,
@@ -273,7 +263,6 @@ describe("an episode embed whose redo fails after a late add", () => {
 		const sessionId = await remembered("Tobi cancelled on me again");
 		during.add = async () => {
 			await setMemory(false);
-			// The redo's delete of the late add fails once.
 			during.deleteFails = 1;
 		};
 
@@ -312,7 +301,6 @@ describe("a talk's recall that read before memory went off", () => {
 		);
 		await offAndOn();
 		vi.advanceTimersByTime(1000);
-		// A talk started after memory came back on.
 		const talk = await liveTalk();
 
 		await user.root.mutation(internal.talk.remember.storeRecall, {
@@ -355,7 +343,6 @@ describe("a talk's recall that read before memory went off", () => {
 		vi.advanceTimersByTime(1000);
 		const talk = await liveTalk();
 
-		// No generation, as a recall scheduled by an older deploy sends.
 		await user.root.mutation(internal.talk.remember.storeRecall, {
 			matches: [{ key: past, text: "Tobi cancelled on me again" }],
 			sessionId: talk,

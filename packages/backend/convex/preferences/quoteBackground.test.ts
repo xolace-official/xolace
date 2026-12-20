@@ -1,20 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * The daily quote's background, kept on the account (redesign B7), chosen
- * from the `quote_backgrounds` catalogue (B18).
- *
- * Failure modes:
- *  1. An account that never chose reads anything but Poster.
- *  2. A choice doesn't hold, or lands on someone else's account.
- *  3. Choosing a background writes `preferences.quotes`, whose presence
- *     opts the account into the nightly quote generator.
- *  4. The shipped quote-setup path (`updateQuotePreferences`) erases it, or
- *     it erases what setup saved.
- *  5. Signed out, it answers instead of refusing.
- *  6. A free account saves a Xolace+ background (the fence is the server's,
- *     not the sheet's), or a key the catalogue doesn't offer.
- *  7. Going back to Poster fails because the catalogue isn't filled yet.
- */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "../_generated/api";
 import { expectCode } from "../test/fixtures.helpers";
@@ -118,7 +102,6 @@ describe("preferences/quoteBackground", () => {
 			await choose(user, "deep-forest");
 			isPlus = false;
 			expect(await background(user)).toBe("deep-forest");
-			// Going back to a free background is never gated.
 			await choose(user, "night");
 			expect(await background(user)).toBe("night");
 		});

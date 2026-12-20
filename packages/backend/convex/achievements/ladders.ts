@@ -10,12 +10,6 @@ import {
 	showingUpRungAt,
 } from "./catalog";
 
-/**
- * Award every rung of `counter`'s ladder that `count` has reached (#695).
- * Every rung up to it, not only the one it lands on, because a count can jump
- * (one session unlocking three areas). Rungs already held are skipped, and a
- * count that later drops (an area going cold, a data wipe) takes nothing back.
- */
 export async function awardLadderRungs(
 	ctx: MutationCtx,
 	emotionalProfileId: Id<"emotional_profiles">,
@@ -28,11 +22,6 @@ export async function awardLadderRungs(
 	}
 }
 
-/**
- * The Read ladder after a piece is finished (#695): counts the different
- * pieces the user has finished, one `library_reads` row each, so a re-read
- * never counts twice. Call after the finish is written.
- */
 export async function awardReadRungs(
 	ctx: MutationCtx,
 	emotionalProfileId: Id<"emotional_profiles">,
@@ -53,10 +42,6 @@ export async function awardReadRungs(
 	);
 }
 
-/**
- * Award the Showing up rung at `daysShowedUp`, if it lands on one (#694). The
- * counter only ever steps up by one, so it can't skip a rung.
- */
 export async function awardShowingUpRung(
 	ctx: MutationCtx,
 	emotionalProfileId: Id<"emotional_profiles">,
@@ -69,18 +54,11 @@ export async function awardShowingUpRung(
 	}
 }
 
-/**
- * Award every streak rung `longestStreak` crossed going from `from` to `to`
- * (#694): rung N is earned once `longestStreak ≥ N`. Only the newly crossed
- * range is checked, so a long run costs nothing on days it doesn't grow; the
- * rungs below `from` were earned live then, or come from the backfill (#686).
- */
 export async function awardStreakRungs(
 	ctx: MutationCtx,
 	emotionalProfileId: Id<"emotional_profiles">,
 	longestStreak: { from: number; to: number },
 	earnedAt: number,
-	/** The rung this day reached, with what it added (B14); others get none. */
 	milestone?: { rung: number; detail: MilestoneDetail }
 ): Promise<void> {
 	for (

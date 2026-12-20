@@ -4,14 +4,6 @@ import { internalAction } from "../_generated/server";
 import { distillerCache } from "../ai/cached";
 import { buildDistillerPrompt } from "../ai/prompts/distiller";
 
-/**
- * Speculatively distill a session's raw input into an anonymous,
- * voice-preserving first-person reflection.
- *
- * Scheduled immediately after mirror delivery. The result is stored
- * on the session so it's ready when the user reaches the contribution
- * prompt. If the user never contributes, the distillation is unused.
- */
 export const distill = internalAction({
 	args: {
 		granularLabel: v.optional(v.string()),
@@ -50,7 +42,6 @@ export const distill = internalAction({
 				userPrompt: prompt.user,
 			});
 
-			// Model returned NULL — input not suitable for the pool
 			if (!result || result === "NULL") {
 				return;
 			}
@@ -60,8 +51,6 @@ export const distill = internalAction({
 				sessionId: args.sessionId,
 			});
 		} catch (error) {
-			// Distillation is speculative — failures are non-critical.
-			// The anonymizer will fall back to mirror text if no distilledText exists.
 			console.error("Distillation failed:", error);
 		}
 	},

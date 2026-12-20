@@ -5,10 +5,6 @@ import { rankReplace } from "../lib/aggregates";
 import { gateUnderstandings, memoryAccess } from "../memory/gate";
 import { attributeSession } from "../outreach/attribution";
 
-/**
- * Update emotional profile stats after a session completes.
- * Updates sessionCount, dominantEmotionTags, averageSessionDuration.
- */
 export const updateAfterSession = internalMutation({
 	args: {
 		emotionalProfileId: v.id("emotional_profiles"),
@@ -31,11 +27,9 @@ export const updateAfterSession = internalMutation({
 		const now = Date.now();
 		const newSessionCount = profile.sessionCount + 1;
 
-		// Update average duration
 		let newAvgDuration = profile.averageSessionDuration;
 		if (session.sessionDuration) {
 			if (profile.averageSessionDuration) {
-				// Incremental average
 				newAvgDuration =
 					profile.averageSessionDuration +
 					(session.sessionDuration - profile.averageSessionDuration) /
@@ -45,11 +39,6 @@ export const updateAfterSession = internalMutation({
 			}
 		}
 
-		// Streak + lastSessionAt moved to recordActivity, called in the same
-		// transaction as the completion (sessions.ts finalizeCompletion, #433).
-
-		// Update dominant emotion tags + frequent words from recent metadata.
-		// One bounded scan feeds both — words ride along on the emotion loop.
 		const recentMetadata = await ctx.db
 			.query("emotional_metadata")
 			.withIndex("by_profile_theme", (q) =>
@@ -58,14 +47,10 @@ export const updateAfterSession = internalMutation({
 			.order("desc")
 			.take(50);
 
-		// Their words only as the memory gate lets them be recited: none with
-		// personal memory off, none of a crisis session, none from before memory
-		// was last turned back on (#1075). How each session felt counts as is.
 		const access = await memoryAccess(ctx, args.emotionalProfileId, "insights");
 		const gated = await gateUnderstandings(ctx, access, recentMetadata);
 
 		const emotionCounts: Record<string, number> = {};
-		// Normalized word frequency: lowercase+trim key so "Stuck"/"stuck" merge.
 		const wordCounts = new Map<string, number>();
 		for (const m of gated) {
 			emotionCounts[m.primaryEmotion] =
@@ -83,16 +68,12 @@ export const updateAfterSession = internalMutation({
 			.slice(0, 5)
 			.map(([emotion]) => emotion);
 
-		// Top 10 by count; store extras beyond the teaser's 4 for future use.
-		// Only persist genuinely recurring words — singletons (count 1) aren't
-		// repetition, so the teaser stays empty until a word actually repeats.
 		const frequentWords = [...wordCounts.entries()]
 			.filter(([, count]) => count > 1)
 			.sort(([, a], [, b]) => b - a)
 			.slice(0, 10)
 			.map(([word, count]) => ({ count, word }));
 
-		// Compute typicalUsagePattern after 5+ sessions
 		let { typicalUsagePattern } = profile;
 		if (newSessionCount >= 5) {
 			const allRecent = await ctx.db
@@ -140,9 +121,6 @@ export const updateAfterSession = internalMutation({
 			}
 		}
 
-		// Recomputed whole each run, never the last list kept: an older one may
-		// hold words the gate now screens out (a crisis session's, or words from
-		// before memory was turned back on).
 		const keptWords = frequentWords.length > 0 ? frequentWords : undefined;
 		await ctx.db.patch("emotional_profiles", args.emotionalProfileId, {
 			averageSessionDuration: newAvgDuration,
@@ -157,16 +135,10 @@ export const updateAfterSession = internalMutation({
 			updatedAt: now,
 		});
 
-		// sessionCount just moved — keep the percentile aggregate in step.
 		await rankReplace(ctx, profile);
 
-		// Attribute this session to the latest push or message the layer
-		// delivered in the last 24h, if nothing has claimed it yet: covers
-		// organic returns (no tap required). Read from the layer (#764); the
-		// push's `notification_log` row is marked too, for shipped builds.
 		await attributeSession(ctx, args.emotionalProfileId, now);
 
-		// Check for milestone notification
 		const milestoneMessages: Record<number, string> = {
 			1: "You showed up. That's the hardest part.",
 			7: "A week of showing up for yourself. That takes something real.",
@@ -176,7 +148,6 @@ export const updateAfterSession = internalMutation({
 
 		const milestoneMessage = milestoneMessages[newSessionCount];
 		if (milestoneMessage) {
-			// The layer applies the milestone toggle and the push switch (#764).
 			await ctx.runMutation(internal.outreach.enqueue.enqueue, {
 				content: { body: milestoneMessage },
 				dedupeKey: `milestone:${args.emotionalProfileId}:${newSessionCount}`,

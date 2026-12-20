@@ -1,16 +1,3 @@
-/**
- * `bun run test:local`: integration checks against a LOCAL Convex backend.
- *
- * Refuses to run unless packages/backend/.env.local points at an anonymous or
- * local deployment on 127.0.0.1 and no deploy key or self-hosted URL is in
- * play, so it can never push to or mutate a cloud deployment.
- *
- * One-time setup (no Convex account needed):
- *   CONVEX_AGENT_MODE=anonymous bunx convex dev --once
- *   bunx convex env set CLERK_JWT_ISSUER_DOMAIN https://test.clerk.accounts.dev
- *
- * Modelled on convex-credits' example-backend/scripts/test-local.mjs.
- */
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { readFile } from "node:fs/promises";
@@ -67,13 +54,9 @@ const convex = (args) =>
 		}
 	);
 
-// Push the current functions to the local backend, then exercise them.
 await convex(["dev", "--once", "--typecheck", "disable"]);
 
 const { stdout } = await convex(["run", "healthCheck:get"]);
 assert.equal(JSON.parse(stdout), "OK");
-
-// Phase 2: add real integration cases here (concurrency, idempotency, quota
-// races), in the style of convex-credits' local suite.
 
 process.stdout.write(`Local Convex passed against ${convexUrl}.\n`);

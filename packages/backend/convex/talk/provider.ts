@@ -9,19 +9,10 @@ import {
 } from "../_generated/server";
 import { timingSafeEqual } from "../lib/timingSafeEqual";
 
-/**
- * Deleting ElevenLabs' copy of a talk (#595, decided in #588). Ours is built
- * turn by turn by the Custom LLM endpoint, so by the time the post-call
- * webhook arrives it is already committed: the webhook only triggers the
- * DELETE. Nothing from its transcript or `analysis` is stored.
- */
-
 // ElevenLabs' own SDK tolerance for the signed timestamp.
 const SIGNATURE_TOLERANCE_S = 30 * 60;
-// Webhook retries stop after ~40.5 min; past this, a talk's webhook is lost.
 const SWEEP_AFTER_MS = 60 * 60 * 1000;
 const SWEEP_BATCH = 100;
-// Backoff doubles from 2 min: ~17 h of retries before giving up.
 const PURGE_DELETE_ATTEMPTS = 10;
 
 /** `ElevenLabs-Signature: t=<unix s>,v0=<hex HMAC-SHA256 of "t.body">`. */
@@ -64,7 +55,6 @@ async function verifySignature(
 /** True once their copy is gone: deleted now, or already (404). */
 async function deleteConversation(conversationId: string): Promise<boolean> {
 	const apiKey = process.env.ELEVENLABS_AGENTS_API_KEY;
-	// A failure, not a throw: callers retry, and a throw would skip that.
 	if (!apiKey) {
 		console.error("[talk] provider delete: ELEVENLABS_AGENTS_API_KEY not set");
 		return false;
@@ -121,8 +111,6 @@ export const postCallWebhook = httpAction(async (ctx, request) => {
 	) {
 		return new Response(null, { status: 200 });
 	}
-	// Charge talk time from the connected duration (#596), before the DELETE
-	// stamps the talk. Idempotent on its own.
 	const durationS = event.data?.metadata?.call_duration_secs;
 	if (typeof durationS === "number") {
 		const extra =
@@ -137,9 +125,6 @@ export const postCallWebhook = httpAction(async (ctx, request) => {
 			talk,
 		});
 	}
-	// Idempotent: only a talk still awaiting deletion gets a DELETE, so a
-	// redelivery does nothing. settle attaches an unattached talk from the
-	// echoed key, so it is pending by now.
 	if (
 		!(await ctx.runQuery(internal.talk.provider.isPending, { conversationId }))
 	) {
@@ -153,7 +138,6 @@ export const postCallWebhook = httpAction(async (ctx, request) => {
 	return new Response(null, { status: 200 });
 });
 
-/** Sessions holding this conversation id whose provider copy isn't deleted yet. */
 function pendingSessions(ctx: QueryCtx, conversationId: string) {
 	return ctx.db
 		.query("sessions")
@@ -164,7 +148,6 @@ function pendingSessions(ctx: QueryCtx, conversationId: string) {
 		);
 }
 
-/** The same, per conversation of a talk (#604): a reopening's live only here. */
 function pendingConversations(ctx: QueryCtx, conversationId: string) {
 	return ctx.db
 		.query("talk_conversations")
@@ -186,7 +169,6 @@ export const markProviderDeleted = internalMutation({
 	handler: async (ctx, { conversationIds }) => {
 		const now = Date.now();
 		for (const conversationId of conversationIds) {
-			// attachConversation writes an id once per talk: one row, in practice.
 			for (const s of await pendingSessions(ctx, conversationId).take(10)) {
 				await ctx.db.patch("sessions", s._id, { providerDeletedAt: now });
 			}
@@ -203,15 +185,10 @@ export const markProviderDeleted = internalMutation({
 	returns: v.null(),
 });
 
-/** Unstamped talks older than SWEEP_AFTER_MS. */
 export const listUnstamped = internalQuery({
 	args: { now: v.number() },
 	handler: async (ctx, { now }) => {
 		const cutoff = now - SWEEP_AFTER_MS;
-		// ponytail: ordered by conversation id, not age, so >100 young or
-		// persistently failing talks can crowd out older ones; add a createdAt
-		// index (and a give-up stamp) then. Talks end by the agent's 26-min
-		// backstop, so createdAt + 1 h is always past the call.
 		const pending = await ctx.db
 			.query("sessions")
 			.withIndex("by_providerDeletedAt_and_elevenLabsConversationId", (q) =>
@@ -226,7 +203,6 @@ export const listUnstamped = internalQuery({
 			.take(SWEEP_BATCH);
 		return [
 			...new Set([
-				// The index range above only reads talks with a conversation id.
 				...pending.flatMap((s) =>
 					s.createdAt < cutoff && s.elevenLabsConversationId !== undefined
 						? [s.elevenLabsConversationId]
@@ -241,7 +217,6 @@ export const listUnstamped = internalQuery({
 	returns: v.array(v.string()),
 });
 
-/** Cron: retries talks whose webhook was lost or whose DELETE failed. */
 export const sweep = internalAction({
 	args: {},
 	handler: async (ctx) => {
@@ -264,10 +239,6 @@ export const sweep = internalAction({
 	returns: v.null(),
 });
 
-/**
- * Scheduled by purgeSessions in the purge's own transaction: once the session
- * is gone these args are the only record of the id, so failures retry here.
- */
 export const deleteConversations = internalAction({
 	args: {
 		attempt: v.optional(v.number()),

@@ -39,7 +39,6 @@ async function readShare(ctx: QueryCtx, responseId: Id<"follow_up_responses">) {
 	};
 }
 
-/** The response's text, whether it may still share, and its source session. */
 export const loadForShare = internalQuery({
 	args: { responseId: v.id("follow_up_responses") },
 	handler: async (ctx, args) => readShare(ctx, args.responseId),
@@ -55,10 +54,6 @@ export const loadForShare = internalQuery({
 	),
 });
 
-/**
- * Re-check the gate in the same transaction as the pool write: consent can be
- * revoked (or the text edited) while moderation/distillation run.
- */
 export const contributeIfShareable = internalMutation({
 	args: {
 		displayText: v.string(),
@@ -86,7 +81,6 @@ export const contributeIfShareable = internalMutation({
 const MAX_SHARE_ATTEMPTS = 3;
 const RETRY_BASE_MS = 60_000;
 
-/** Clear the once-only marker so a later opt-in can schedule a fresh attempt. */
 export const releaseShare = internalMutation({
 	args: { responseId: v.id("follow_up_responses") },
 	handler: async (ctx, args) => {
@@ -101,16 +95,6 @@ export const releaseShare = internalMutation({
 	returns: v.null(),
 });
 
-/**
- * Share a follow-up "what helped?" reflection (#449) into the peer pool the
- * way session text gets there: moderated, then through the same voice-
- * preserving anonymizer, then `reflections.contribute` (an author tag, never
- * the author's id; ADR 0002).
- * Gates are re-read at run time so a revoked share never lands. Fails closed:
- * a flagged text or a NULL distillation shares nothing. A thrown error
- * (outage) retries with backoff, then releases the marker so a re-submit can
- * try again.
- */
 export const share = internalAction({
 	args: {
 		attempt: v.optional(v.number()),
@@ -126,7 +110,6 @@ export const share = internalAction({
 			return null;
 		}
 		const { text, mirrorText, sessionId } = loaded;
-		// The matching fingerprint is the source session's Understanding.
 		const metadata = await ctx.runQuery(
 			internal.understanding.getUnderstanding,
 			{ sessionId }

@@ -1,8 +1,3 @@
-/**
- * Letters' server-side analytics (spec decision D). Never the text, a letter
- * id, or anything that links a sender's event to a recipient's; a failed
- * capture never fails the write.
- */
 import type { Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { posthog } from "../posthog";
@@ -24,7 +19,6 @@ type LetterEvent =
 
 type WaitBucket = "under_1h" | "1h_1d" | "1d_3d" | "3d_7d" | "over_7d";
 
-/** How long a letter waited from passing to placement, coarsely. */
 export function waitBucketOf(waitedMs: number): WaitBucket {
 	if (waitedMs < HOUR_MS) {
 		return "under_1h";

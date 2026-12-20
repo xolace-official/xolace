@@ -1,9 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * #698: what the profile's spark card reads. What can go wrong: the counters
- * or freeze stock disagree with what buyFreeze checks, the badge row shows
- * old badges first or more than three, or the count misses badges.
- */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import { FREEZE_CAP } from "../lib/streakFreezes";
@@ -93,7 +88,7 @@ describe("shelf around a missed day", () => {
 	afterEach(() => vi.useRealTimers());
 
 	const DAY = 24 * 60 * 60 * 1000;
-	const BASE = Date.UTC(2026, 0, 5, 12); // test users have no timezone → UTC
+	const BASE = Date.UTC(2026, 0, 5, 12);
 	const showUp = (user: SeededUser, day: number) =>
 		user.t.mutation(internal.streaks.manual.recordActivityManual, {
 			actionType: "vent",
@@ -108,7 +103,6 @@ describe("shelf around a missed day", () => {
 		vi.setSystemTime(BASE + 2 * DAY);
 		expect((await shelfOf(user)).streakLapsed).toBe(false);
 
-		// Days 2 and 3 missed with no freeze.
 		vi.setSystemTime(BASE + 4 * DAY);
 
 		expect((await shelfOf(user)).streakLapsed).toBe(true);

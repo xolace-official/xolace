@@ -1,16 +1,3 @@
-/**
- * Draft for me (#1000): Xolace drafts a description, or lyrics, that the
- * maker can keep, edit or throw away. Free, and not a generate: nothing is
- * held and nothing is stored. Any failure hands back `kept`, and the
- * maker's words stay as they were. Lyrics are drafted only from words
- * that pass the words check (#999): a song shouldn't be written around a
- * crisis or around words Xolace wouldn't make a piece from. Words turned
- * away here are turned away as generate would: counted for staff, and a
- * crisis raises the escalation.
- *
- * The Sections sheet (#1001) drafts a piece's parts the same way, from the
- * same daily drafts: free, nothing held or stored until generate.
- */
 import { ConvexError, v } from "convex/values";
 import { internal } from "../_generated/api";
 import { action, internalMutation } from "../_generated/server";
@@ -65,7 +52,6 @@ const sectionsResult = v.union(
 
 const KEPT = { outcome: "kept" } as const;
 const SPENT = { outcome: "spent" } as const;
-/** What the app hears when the words check turns the lyrics draft away. */
 const TURNED_AWAY = {
 	content: { outcome: "refused" },
 	crisis: { outcome: "crisis" },
@@ -79,7 +65,6 @@ function invalid(): never {
 	});
 }
 
-/** Spends one of the maker's drafts for today; false once they're spent. */
 export const spend = internalMutation({
 	args: {},
 	handler: async (ctx) => {

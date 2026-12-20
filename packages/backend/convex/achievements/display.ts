@@ -19,20 +19,10 @@ import {
 } from "./catalog";
 import { streakLapsed } from "./sparks";
 
-/**
- * What the achievements screen and badge detail page show (#692). The server
- * sends every title, copy line and art URL, so the app bundles no catalog and
- * new badges reach old builds without a release.
- */
-
-/** Far above the catalog's ~60 rungs a profile can have earned. */
 const EARNED_LIMIT = 500;
-/** The streak row always reaches the first year, then one rung past the user's best. */
 const STREAK_SHOWN_THROUGH = 365;
-/** The Read ladder's top rung: counting finished reads stops here. */
 const PIECES_READ_CAP = 50;
 
-/** "N of M {unit}", singular when M is 1. */
 const UNITS: Record<GoalCounter, readonly [one: string, many: string]> = {
 	areas_unlocked: ["area unlocked", "areas unlocked"],
 	days_showed_up: ["day showing up", "days showing up"],
@@ -61,10 +51,8 @@ const achievementViewValidator = v.object({
 type AchievementView = typeof achievementViewValidator.type;
 type Earned = Map<string, Doc<"user_achievements">>;
 
-/** Widened once, so filtering by category needs no cast. */
 const FIXED: readonly Achievement[] = FIXED_ACHIEVEMENTS;
 
-/** The fixed rungs per category, with the streak ladder listed far enough to show what's next. */
 function catalogFor(category: AchievementCategory, bestStreak: number) {
 	if (category !== "streak") {
 		return FIXED.filter((a) => a.category === category);
@@ -74,7 +62,6 @@ function catalogFor(category: AchievementCategory, bestStreak: number) {
 	);
 }
 
-/** Each counter read at most once per query, and only if a next rung needs it. */
 function counterReader(
 	ctx: QueryCtx,
 	profile: Doc<"emotional_profiles">,
@@ -107,7 +94,6 @@ function counterReader(
 	};
 }
 
-/** A profile's earned rows, latest first. */
 export function earnedRows(
 	ctx: QueryCtx,
 	emotionalProfileId: Id<"emotional_profiles">
@@ -121,7 +107,6 @@ export function earnedRows(
 		.take(EARNED_LIMIT);
 }
 
-/** The whole shelf: categories in screen order, each earned → next rungs → locked. */
 async function buildShelf(
 	ctx: QueryCtx,
 	profile: Doc<"emotional_profiles">,
@@ -129,7 +114,6 @@ async function buildShelf(
 ) {
 	const rows = await earnedRows(ctx, profile._id);
 	const earned: Earned = new Map(rows.map((r) => [r.achievementId, r]));
-	// The best streak the rows or the profile record, whichever is further.
 	const bestStreak = Math.max(
 		profile.longestStreak ?? 0,
 		...rows.map((r) => {
@@ -172,7 +156,6 @@ async function buildShelf(
 			const all = catalogFor(category, bestStreak);
 			const done = all.filter((a) => earned.has(a.achievementId));
 			const locked = all.filter((a) => !earned.has(a.achievementId));
-			// A ladder's next rung is its first one not yet earned.
 			const next = locked.filter(
 				(a, i) =>
 					a.goal &&
@@ -193,7 +176,6 @@ async function buildShelf(
 	return { categories, rows, view };
 }
 
-/** The rung closest to done by share of its target; the earliest on screen wins a tie. */
 function nextUp(all: AchievementView[]) {
 	let best: AchievementView | undefined;
 	const share = (a: AchievementView) =>
@@ -211,7 +193,6 @@ const categoryValidator = v.union(
 );
 
 export const overview = query({
-	// When the streak is read: it lapses at their midnight.
 	args: { now: queryNowArg },
 	handler: async (ctx, args) => {
 		const { profile } = await requireAuth(ctx);
@@ -255,10 +236,8 @@ export const overview = query({
 	}),
 });
 
-/** The badges the profile card shows. */
 export const SHELF_BADGES = BADGE_PIN_LIMIT;
 
-/** The rows the profile card shows: pins in the order pinned, then the latest earned. */
 function shelfOrder<T extends { row: Doc<"user_achievements"> }>(
 	latestFirst: T[]
 ): T[] {
@@ -271,11 +250,9 @@ function shelfOrder<T extends { row: Doc<"user_achievements"> }>(
 
 /**
  * The profile's spark card (#698): the counters, the freeze terms buyFreeze
- * checks, and the badges to show. The server picks those, pins first (#699),
- * so the fill can change without an app release.
+ * checks, and the badges to show. The server picks those, pins first (#699).
  */
 export const shelf = query({
-	// When the streak's stock is read: a missed day shows at their midnight.
 	args: { now: queryNowArg },
 	handler: async (ctx, args) => {
 		const { profile } = await requireAuth(ctx);
@@ -297,7 +274,6 @@ export const shelf = query({
 				})
 			)
 		);
-		// The stock as the profile and buyFreeze see it, after any missed day.
 		const state = await streakState(ctx, profile, clientNow(args.now));
 		return {
 			badgeCount: earned.length,
@@ -335,7 +311,6 @@ export const get = query({
 		if (shown) {
 			return shown;
 		}
-		// A streak rung past the listed ladder (an old link): no progress to show.
 		const achievement = findAchievement(achievementId);
 		return achievement ? await view(achievement, false) : null;
 	},

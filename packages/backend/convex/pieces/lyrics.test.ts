@@ -1,16 +1,3 @@
-// @vitest-environment edge-runtime
-/**
- * A piece with lyrics (#1000), through `pieces.make.generate`, the
- * scheduled making and `pieces.pieces.thread`, with the words check
- * mocked, ElevenLabs faked at `fetch` and R2 in memory. Failure modes:
- * lyrics go unchecked, or are checked apart from the description, or after
- * a hold; lyrics the check turns away still hold credits or store a piece;
- * a song is stored or made as an instrumental, or blank lyrics make a song;
- * the lyrics never reach ElevenLabs, or lose their words to the
- * instrumental plan; word timestamps go unasked or unkept; a failed or
- * refused card loses the lyrics "Use these words" puts back; lyrics past
- * the limit are accepted.
- */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
@@ -57,14 +44,11 @@ vi.mock("../lib/rateLimits", async (orig) => ({
 }));
 vi.mock("../revenuecat", () => revenuecatMock(() => false));
 
-// Wednesday 2026-10-21, noon UTC (test users have no timezone → UTC).
 const MID_OCT = Date.UTC(2026, 9, 21, 12);
-/** A free user's monthly allotment. */
 const FREE = 300;
 const DESCRIPTION = "warm acoustic guitar, gentle and hopeful";
 const LYRICS = "Morning finds the window first\nLight comes in before I do";
 
-/** A detailed-compose response: JSON, then an MP3 as long as asked. */
 function detailed(json: unknown, ms: number) {
 	const boundary = "b0undary42";
 	const enc = new TextEncoder();
@@ -82,7 +66,6 @@ function detailed(json: unknown, ms: number) {
 	});
 }
 
-/** ElevenLabs' plan for a song, its lyrics laid out as it did when probed. */
 const SONG_PLAN = {
 	chunks: [
 		{
@@ -94,7 +77,6 @@ const SONG_PLAN = {
 	],
 };
 
-/** The JSON part of a song's detailed compose, as probed on 2026-12-04. */
 const SONG_JSON = {
 	song_metadata: { genres: [], is_explicit: null, languages: [], title: null },
 	words_timestamps: [
@@ -146,7 +128,6 @@ const generate = (user: SeededUser, lyrics?: string) =>
 const makeAll = (user: SeededUser) =>
 	user.root.finishAllScheduledFunctions(vi.runAllTimers);
 
-/** The making only: not the 7 days that clear a failed or refused card. */
 async function makeOnce(user: SeededUser) {
 	vi.advanceTimersByTime(0);
 	await user.root.finishInProgressScheduledFunctions();
@@ -194,7 +175,6 @@ describe("making a piece with lyrics (#1000)", () => {
 			instrumental: false,
 			lyrics: LYRICS,
 			state: "ready",
-			// No title came back with a plan: the description's first words.
 			title: "warm acoustic guitar, gentle and hopeful",
 			wordTimestamps: [
 				{ endMs: 11_060, startMs: 10_000, word: "Morning" },

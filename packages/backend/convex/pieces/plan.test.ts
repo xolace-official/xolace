@@ -1,11 +1,3 @@
-/**
- * Fitting ElevenLabs' composition plan to the length the maker paid for
- * (#997). `music_length_ms` alone came back 20 s short on a 2-minute piece;
- * a plan's section durations are enforced on `music_v2_5`, so the plan must
- * add up to the length exactly. Failure modes: the sections sum to anything
- * else; a section leaves 3–120 s; an instrumental keeps lyric lines (no
- * `force_instrumental` goes with a plan); a plan we can't fit is sent anyway.
- */
 import { describe, expect, it } from "vitest";
 import { fitPlan } from "./plan";
 

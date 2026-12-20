@@ -1,12 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * Follow-up responses feed consolidation passively (issue #453): the Reflection
- * Agent's `get_recent_sessions` read carries each session's check-in answer.
- *
- * Failure modes this guards: a stored response not reaching the agent, one
- * user's check-in leaking into another's consolidation, and a session with no
- * check-in rendering as a fake answer instead of null.
- */
 import type { WorkflowId } from "@convex-dev/workflow";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { internal } from "../_generated/api";

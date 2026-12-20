@@ -18,10 +18,6 @@ export const SPACE_NAME_CRISIS_BLOCKLIST = [
 	"bleed",
 ] as const;
 
-// The space name is also the companion's name (#601): it never passes for
-// another AI or a clinician. Matched against the whole name (letters only)
-// and each hyphen/camel-case part, so "ChatGPT", "Dr-Maya" and "DrJones" are
-// caught but "Drew" and "Claudette" are not.
 export const SPACE_NAME_DENYLIST = new Set([
 	"chatgpt",
 	"gpt",

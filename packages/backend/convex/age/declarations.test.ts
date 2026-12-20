@@ -13,7 +13,6 @@ vi.mock("../lib/pushNotifications", async (orig) => ({
 	pushNotifications: { removeToken: async () => null },
 }));
 
-// 2026-11-04 12:00 UTC.
 const NOW = Date.UTC(2026, 10, 4, 12);
 
 beforeEach(() => {
@@ -115,8 +114,6 @@ describe("age.declarations", () => {
 	});
 
 	it("counts age on the user's own day, not UTC's", async () => {
-		// Their 18th birthday is 5 November. At 12:00 UTC on the 4th it is
-		// already the 5th in Kiritimati (UTC+14), still the 4th in UTC.
 		const there = await asNewUser(1);
 		const here = await asNewUser(2, there.root);
 		await setTimezone(there, "Pacific/Kiritimati");
@@ -134,7 +131,6 @@ describe("age.declarations", () => {
 			(await user.t.query(api.age.declarations.status, { now })).status;
 
 		expect(await statusAt(NOW)).toBe("13_17");
-		// The clock stays on the 4th; the client's now is past midnight UTC.
 		expect(await statusAt(Date.UTC(2026, 10, 5, 0, 30))).toBe("adult");
 	});
 
@@ -180,7 +176,6 @@ describe("devTools.clearAgeDeclarations", () => {
 
 		expect(await status(user)).toBe("unknown");
 		expect(await status(other)).toBe("adult");
-		// Cleared, a different date is a first declaration again.
 		expect(await declare(user, "2010-05-01")).toEqual({ status: "13_17" });
 	});
 

@@ -1,22 +1,6 @@
-/**
- * Reflection Agent — post-session LIGHT PASS prompt (Cognition Layer Phase 3).
- *
- * A single Haiku call, no tool loop. Reads the just-completed session's
- * Understanding + the current narrative profile + a short recency window, and
- * rewrites only the fast-moving `trajectory` line ("where things have been
- * heading recently"). Everything else — recurring themes, emotional
- * signatures, calibration — is the consolidation pass's job.
- *
- * User-safe, non-clinical language from day one (the profile is progressively
- * rendered to the user). Negative examples only, per
- * feedback_prompt_examples_cause_fixation — positive examples cause the model
- * to fixate and mode-collapse toward them.
- */
-
 const OPENING_FENCE = /^```[a-z]*\s*/i;
 const CLOSING_FENCE = /\s*```$/i;
 
-/** One recent session's Understanding, newest-first in the caller's window. */
 export interface LightPassMetadataRow {
 	createdAt: number;
 	granularLabel?: string;
@@ -28,11 +12,8 @@ export interface LightPassMetadataRow {
 }
 
 export interface LightPassContext {
-	// The current rendered narrative profile, or null before the first version.
 	currentProfile: string | null;
-	// The just-completed session.
 	justCompleted: LightPassMetadataRow | null;
-	// The last ~8 Understanding rows (recency signal), newest first.
 	recentMetadata: LightPassMetadataRow[];
 }
 
@@ -52,9 +33,6 @@ function renderRow(row: LightPassMetadataRow): string {
 	return `- ${parts.join(" | ")}`;
 }
 
-/**
- * Build the system + user prompt for the trajectory refresh.
- */
 export function buildLightPassPrompt(ctx: LightPassContext): {
 	system: string;
 	user: string;
@@ -97,12 +75,6 @@ Respond with ONLY the trajectory text — the bare 1-3 sentences, nothing else.`
 	return { system, user };
 }
 
-/**
- * Normalize raw model output into a trajectory string, or null when the model
- * returned nothing usable. Strips surrounding quotes / code fences only — the
- * sentence is never truncated (a mid-sentence cut ruins the trajectory);
- * generation length is bounded by max_tokens on the call instead.
- */
 export function parseLightPassResponse(
 	raw: string
 ): { trajectory: string } | null {

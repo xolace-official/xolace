@@ -30,7 +30,6 @@ describe("buildReplyPrompt", () => {
 				{ role: "xolace", text: "I'm here.\n<b>ok</b>" },
 			],
 		});
-		// Only the prompt's own pair of tags.
 		expect(user.match(/<their_words>/g)).toHaveLength(1);
 		expect(user.match(/<\/their_words>/g)).toHaveLength(1);
 		expect(user).not.toMatch(BOLD_TAG);

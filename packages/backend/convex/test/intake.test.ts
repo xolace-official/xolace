@@ -1,12 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * `intake.complete` — the terminal mutation of the v1 intake flow (#262).
- * v2's save path is tested beside it in `convex/intake/`.
- *
- * What matters here is the single transaction: the answers row, the Q1
- * display name, and the `onboardingComplete` gate all land together or not at
- * all, and the multi-select cap a validator can't express holds.
- */
 import { describe, expect, it, vi } from "vitest";
 import { api } from "../_generated/api";
 import { V1_ANSWERS as ANSWERS } from "../intake/fixtures.helpers";
@@ -82,7 +74,6 @@ describe("intake.complete", () => {
 			intent: "just_looking",
 		});
 
-		// `.unique()` throws if a second row exists.
 		expect(await readIntake(user)).toMatchObject({ intent: "just_looking" });
 		expect(await readState(user)).toEqual({
 			displayName: "Cedar",

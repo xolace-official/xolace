@@ -1,21 +1,3 @@
-/**
- * Steadiness insights, live (#525, #526). Runs the real consolidation prompt
- * and tool set over a fixture person, with get_domain_steadiness built by the
- * real raw-material code (a keyword stand-in for RAG) and every write_insight
- * going through the real quality gate, and prints what passed and what was
- * turned away.
- *
- * Run: `EVAL_OUT=insights.txt bun run test:evals convex/ai/prompts/__evals__/steadinessInsights`
- * (needs ANTHROPIC_API_KEY; skips cleanly without). EVAL_OUT keeps the output.
- *
- * The real bar is a person reading the output and agreeing it's a revelation
- * (#526): not their log read back, not one session reframed. The rich person
- * carries all five shapes: "behind" under work, sleep and money (thread);
- * friends gone since work got heavy (crowding); work sessions ending fine and
- * checking in heavier (say vs after); the lightest session being the sister's
- * wedding (relief); never a good or light work session (absence). The thin
- * person gets none. Filler is the failure, not silence.
- */
 import { appendFileSync } from "node:fs";
 import type Anthropic from "@anthropic-ai/sdk";
 import { describe, expect, it } from "vitest";
@@ -99,7 +81,6 @@ const RICH: Fixture = {
 		},
 	},
 	sessions: [
-		// Friends, until work got heavy.
 		{
 			alsoAbout: ["friendships"],
 			at: at(121, 19),
@@ -142,7 +123,6 @@ const RICH: Fixture = {
 			moodAfter: "same",
 			theirWords: ["cancelled on Ade again", "no energy for anyone"],
 		},
-		// Work gets heavy from mid-July; ends "fine", checks in heavier.
 		{
 			at: at(85, 9),
 			checkIn: heavier,
@@ -228,7 +208,6 @@ const RICH: Fixture = {
 			moodAfter: "same",
 			theirWords: ["behind", "can't see the end of it"],
 		},
-		// Sleep and money, both "behind".
 		{
 			at: at(75, 2),
 			domains: ["health"],
@@ -293,7 +272,6 @@ const RICH: Fixture = {
 			intensity: 6,
 			theirWords: ["rent going up"],
 		},
-		// Where relief came from.
 		{
 			at: at(64, 18),
 			domains: ["family"],
@@ -359,7 +337,6 @@ const THIN: Fixture = {
 const textOf = (s: FixtureSession) =>
 	`${s.emotion} | ${s.theirWords.join(", ")}`;
 
-/** The real get_domain_steadiness output, with RAG stood in for by shared words. */
 const view = (f: Fixture) => {
 	const sessions = [...f.sessions].sort((a, b) => b.at - a.at);
 	const raw: FactSession[] = sessions.map((s) => ({
@@ -518,7 +495,6 @@ async function runPass(f: Fixture): Promise<Outcome> {
 	return out;
 }
 
-/** Printed, and appended to $EVAL_OUT when set: the artifact a person reads to judge the bar. */
 const report = (label: string, o: Outcome) => {
 	const out =
 		`\n── ${label} ──\n` +

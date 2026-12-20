@@ -8,11 +8,6 @@ import { isTryThis, TRY_THIS } from "./tryThis";
 
 const TRY_THIS_ACTION_TYPE = /^try_[a-z0-9_]+$/;
 
-/**
- * Safety wording (#567): a try-this card may never point at medication, diet,
- * crisis help, cost or quitting, and an emotion outside the Understanding's
- * words would silently never match.
- */
 const FORBIDDEN =
 	/\b(medication|medicine|pills?|doctor|gp|therap(y|ist)|diagnos\w*|crisis|helpline|hotline|emergency|call|phone (him|her|them)|text (him|her|them)|alcohol|drink|caffeine|coffee|diet|eat|meal|buy|pay|subscribe|quit)\b/i;
 

@@ -1,9 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * The admin content API (admin v1 step 6): every public `convex/admin/*`
- * function rejects anyone without the admin role, and the editors' writes
- * keep the ingest's publish gates.
- */
 import { makeFunctionReference } from "convex/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../_generated/api";
@@ -44,11 +39,6 @@ const THUMB = { sha256: SHA, thumbhash: "1QcSHQRnh493V4dIh4eXh1h4kJUI" };
 const NOT_AUTHENTICATED = /not_authenticated|Not authenticated/;
 const FORBIDDEN = /forbidden|Admin role required/;
 
-/**
- * Valid args for every public admin function. The guard runs after argument
- * validation, so each needs real-shaped args; the coverage test below fails
- * when a new function has no entry here.
- */
 const EVENT = {
 	body: "x",
 	endDate: "2026-06-30",
@@ -206,9 +196,7 @@ interface Registered {
 	isQuery?: boolean;
 }
 
-/** Every public function exported from `convex/admin/*`, as `admin/<file>:<name>`. */
 function publicAdminFunctions() {
-	// Eager imports run a module, so other test files stay out of the glob.
 	const modules = import.meta.glob<Record<string, unknown>>(
 		["./*.ts", "!./*.test.ts"],
 		{ eager: true }
@@ -222,7 +210,6 @@ function publicAdminFunctions() {
 			.replace(LEADING_DOT_SLASH, "admin/")
 			.replace(TS_EXTENSION, "");
 		for (const [name, fn] of Object.entries(exports)) {
-			// A module exports values too, not only registered functions.
 			const f = fn as Registered | null | undefined;
 			if (!f?.isPublic) {
 				continue;
@@ -298,7 +285,6 @@ async function entryRow(t: Admin, slug: string) {
 	return row;
 }
 
-/** An admin with the NHS source and a draft explainer, saved with copy, a credit and a body. */
 async function withExplainer() {
 	const t = asAdmin();
 	await t.mutation(api.admin.sources.create, { slug: "nhs", source: source() });
@@ -377,7 +363,7 @@ describe("admin/library", () => {
 				slug: "what-is-panic",
 			});
 
-		await save("Panic is a rush of fear."); // same body: the review stands
+		await save("Panic is a rush of fear.");
 		expect((await entryRow(t, "what-is-panic")).dek).toBe("A new dek");
 		await expect(save("A rewritten body.")).rejects.toThrow("safetyReviewedAt");
 	});
@@ -413,7 +399,6 @@ describe("admin/library", () => {
 		await t.mutation(api.admin.library.publish, { slug: "first-term" });
 		expect((await entryRow(t, "first-term")).active).toBe(true);
 
-		// A live original keeps its Xolace credit.
 		await expect(
 			t.mutation(api.admin.library.save, {
 				credits: [],
@@ -497,7 +482,6 @@ describe("admin/audio", () => {
 		expect(
 			(await t.query(api.admin.audio.list, {}))[0].licence?.licenceRef
 		).toBe("receipt-1");
-		// The client echoes the old proof back from the read: a new licence still drops it.
 		await save({ ...licence, artist: "Someone else", licenceRef: "receipt-1" });
 		expect(
 			(await t.query(api.admin.audio.list, {}))[0].licence?.licenceRef
@@ -588,7 +572,6 @@ describe("admin media", () => {
 			thumbSha256: SHA,
 		});
 		await expect(create("music/rain/b.mp3")).rejects.toThrow("already exists");
-		// Only audio its waveform can be measured from.
 		await expect(create("music/rain/c.m4a")).rejects.toThrow(
 			"isn't an MP3 or WAV"
 		);

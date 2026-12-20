@@ -8,31 +8,9 @@ import {
 } from "../validators";
 import { markEmailState } from "./state";
 
-/**
- * Resend's events, after the webhook's signature check (#916). Only two
- * matter: a hard bounce marks the person `unreachable`, a spam complaint
- * marks them `complained`, and either stops their email. Everything else,
- * opens and clicks included, closes nothing: tracking is off and nothing
- * about reading an email is recorded.
- *
- * Two ways in, both idempotent (`markEmailState`):
- * - `onEmailEvent`, the component's callback, while it still holds its copy
- *   of the email. Finds the delivery by the component's id
- *   (`providerMessageId`) and copies Resend's id onto it from the first
- *   event (`email.sent`, seconds after sending).
- * - `closeByResendId`, from the webhook route itself, for every closing
- *   event. Finds the delivery by Resend's id, so a bounce or complaint that
- *   arrives after the daily cleanup deleted the component's copy (7 or 28
- *   days on) still closes email for that person.
- *
- * An id no delivery has (another sender's email, an account since erased,
- * or a first event the callback hasn't copied yet) is ignored.
- */
-
 /** Resend's bounce type for an address that will never accept mail. */
 const HARD_BOUNCE = "Permanent";
 
-/** A verified event that closes email: whose, by Resend's id, and how. */
 export interface ClosingEvent {
 	resendEmailId: string;
 	status: ClosedEmailStatus;
@@ -41,11 +19,6 @@ export interface ClosingEvent {
 const isRecord = (value: unknown): value is Record<string, unknown> =>
 	typeof value === "object" && value !== null;
 
-/**
- * The closing event a Resend payload carries, or null for every other event
- * (and anything malformed). Takes the raw webhook body as well as the
- * component's parsed event.
- */
 export function closingEvent(payload: unknown): ClosingEvent | null {
 	if (!(isRecord(payload) && isRecord(payload.data))) {
 		return null;

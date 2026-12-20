@@ -1,15 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * Refunded credit packs and account rules (#969), with RevenueCat's REST API
- * stubbed. Failure modes: a refund takes credits twice (a redelivery, a new
- * event for the same transaction); it takes allotted credits, or more than
- * is left; it spares goodwill credits while the pack's own are spent; it
- * takes from whoever the event names rather than whoever was
- * granted; a refund seen before its grant lets the grant through later; a
- * refund lowers `bought` and strands the app's pack sheet; the repeated-
- * refund flag is set on the first refund, or by a redelivery; a TRANSFER
- * moves credits, or lets a second profile claim a pack already granted.
- */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import { asNewUser, type SeededUser } from "../test/harness.helpers";
@@ -63,7 +52,6 @@ const credits = async (user: SeededUser) => {
 	return { allotted, purchased, total };
 };
 
-/** Buys `productId` as `transactionId` and grants it through the webhook. */
 async function buy(user: SeededUser, transactionId: string, productId = PACK) {
 	rc.buy(user.profileId, { productId, transactionId });
 	const res = await postPack(
@@ -177,8 +165,8 @@ describe("a refund floored at zero (#969)", () => {
 
 	it("takes only what is left once some was spent, and never allotted credits", async () => {
 		const user = await asNewUser();
-		await buy(user, "txn_1", BIG_PACK); // 300 allotted + 1200 purchased
-		await settle(user, await startTalk(user), 700); // 300 allotted, 400 purchased
+		await buy(user, "txn_1", BIG_PACK);
+		await settle(user, await startTalk(user), 700);
 		expect(await credits(user)).toEqual({
 			allotted: 0,
 			purchased: 800,
@@ -200,16 +188,15 @@ describe("a refund floored at zero (#969)", () => {
 		const user = await asNewUser();
 		await buy(user, "txn_1", BIG_PACK);
 		await buy(user, "txn_2");
-		await settle(user, await startTalk(user), 900); // 300 + 600 purchased
+		await settle(user, await startTalk(user), 900);
 		await refund(user, "evt_r1", "txn_1", { productId: BIG_PACK });
-		// 840 left, 1200 asked: all of it goes, the other pack's included.
 		expect(await credits(user)).toMatchObject({ purchased: 0 });
 	});
 
 	it("takes goodwill credits for a pack already spent: purchased credits are one balance", async () => {
 		const user = await asNewUser();
-		await buy(user, "txn_1"); // 300 allotted + 240 purchased
-		await settle(user, await startTalk(user), 500); // 300 allotted, 200 purchased
+		await buy(user, "txn_1");
+		await settle(user, await startTalk(user), 500);
 		await user.root.run((ctx) =>
 			grantGoodwill(ctx, {
 				credits: 600,
@@ -220,7 +207,6 @@ describe("a refund floored at zero (#969)", () => {
 		expect(await credits(user)).toMatchObject({ purchased: 640 });
 
 		await refund(user, "evt_r1", "txn_1");
-		// 40 of the pack left, 240 asked: the other 200 comes out of the grant.
 		expect(await credits(user)).toMatchObject({ purchased: 400 });
 		expect(await refundsOf(user, "txn_1")).toEqual([
 			expect.objectContaining({ requested: 240, takenBack: 240 }),
@@ -230,7 +216,7 @@ describe("a refund floored at zero (#969)", () => {
 	it("takes what a talk in progress held once it gives it back", async () => {
 		const user = await asNewUser();
 		await buy(user, "txn_1", BIG_PACK);
-		const opening = await startTalk(user); // holds 300 allotted + 600 purchased
+		const opening = await startTalk(user);
 		expect(await credits(user)).toMatchObject({ purchased: 600 });
 
 		await refund(user, "evt_r1", "txn_1", { productId: BIG_PACK });
@@ -239,13 +225,12 @@ describe("a refund floored at zero (#969)", () => {
 			expect.objectContaining({ owed: 600, requested: 1200, takenBack: 600 }),
 		]);
 
-		await settle(user, opening, 400); // 300 allotted, 100 purchased used
+		await settle(user, opening, 400);
 		expect(await credits(user)).toEqual({
 			allotted: 0,
 			purchased: 0,
 			total: 0,
 		});
-		// The 100 the talk used were spent: nothing more is owed.
 		expect(await refundsOf(user, "txn_1")).toEqual([
 			expect.objectContaining({ owed: 0, requested: 1200, takenBack: 1100 }),
 		]);
@@ -253,16 +238,15 @@ describe("a refund floored at zero (#969)", () => {
 
 	it("owes nothing a talk in progress couldn't give back, and leaves later packs", async () => {
 		const user = await asNewUser();
-		await buy(user, "txn_1"); // 300 allotted + 240 purchased
-		const opening = await startTalk(user); // holds all 540
+		await buy(user, "txn_1");
+		const opening = await startTalk(user);
 		await refund(user, "evt_r1", "txn_1");
 		expect(await refundsOf(user, "txn_1")).toEqual([
 			expect.objectContaining({ owed: 240, requested: 240, takenBack: 0 }),
 		]);
 
 		await buy(user, "txn_2");
-		await settle(user, opening, 500); // 300 allotted, 200 purchased used
-		// 40 given back and taken; the second pack's 240 stay.
+		await settle(user, opening, 500);
 		expect(await credits(user)).toMatchObject({ purchased: 240 });
 		expect(await refundsOf(user, "txn_1")).toEqual([
 			expect.objectContaining({ owed: 0, takenBack: 40 }),
@@ -504,14 +488,12 @@ describe("the repeated-refund flag (#969)", () => {
 
 		expect(await flaggedAt(user)).toBe(Date.now());
 		expect(await flagged(user)).toEqual([user.profileId]);
-		// Still buys and is granted.
 		await buy(user, "txn_3");
 		expect(await credits(user)).toMatchObject({ purchased: 240 });
 	});
 
 	it("counts their own packs past any number of refunded gifts they claimed", async () => {
 		const user = await asNewUser();
-		// Rows of gifts they claimed name them, but were never theirs to refund.
 		await user.root.run(async (ctx) => {
 			const giftId = await ctx.db.insert("gifts", {
 				code: "GIFTROWS",
@@ -571,8 +553,6 @@ describe("transfers move no credits (#969)", () => {
 		const user = await asNewUser();
 		const other = await asNewUser(2, user.root);
 		await buy(user, "txn_1");
-		// The same store account signs into another Xolace account: RevenueCat
-		// now lists the purchase for that customer.
 		rc.buy(other.profileId, { productId: PACK, transactionId: "txn_1" });
 
 		expect(await other.t.action(api.credits.packs.claim, {})).toEqual({

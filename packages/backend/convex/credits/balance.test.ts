@@ -1,14 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * The monthly allotment (#966), seen through the user's credits query and
- * talk. Failure modes: a new user has nothing to spend, or gets the wrong
- * tier's allotment; a month boundary refills twice, or past the allotment,
- * or a timezone moved west refills the same month again; a hold open across
- * the boundary gives last month's leftover into the new one; Plus starting
- * mid-month adds nothing, or ending leaves Plus's credits behind (a talk
- * open at the time included); an existing weekly Plus user loses this
- * week's time at the switch-over, or a lapsed one keeps Plus's.
- */
 
 import { Credits } from "@clipin/convex-credits";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -33,9 +23,7 @@ vi.mock("../lib/rateLimits", async (orig) => ({
 }));
 vi.mock("../revenuecat", () => revenuecatMock(() => plus.on));
 
-// Wednesday 2026-10-21, noon UTC (test users have no timezone → UTC).
 const MID_OCT = Date.UTC(2026, 9, 21, 12);
-// 2026-11-01 00:30 UTC: still October 31 (EDT) in New York.
 const NOV_1 = Date.UTC(2026, 10, 1, 0, 30);
 
 const HOUR = 60 * 60 * 1000;
@@ -62,14 +50,12 @@ const credits = (user: SeededUser) =>
 
 const total = async (user: SeededUser) => (await credits(user)).total;
 
-/** A talk opening: holds up to 15 min of credits, or the balance if smaller. */
 const startTalk = (user: SeededUser) =>
 	user.t.mutation(internal.talk.session.start, {
 		secret: crypto.randomUUID(),
 		startedAt: Date.now(),
 	});
 
-/** The post-call webhook's charge for an opening. */
 const settle = (
 	user: SeededUser,
 	{ sessionId, talkKey }: { sessionId: string; talkKey: string },
@@ -81,7 +67,6 @@ const settle = (
 		talk: { sessionId, talkKey },
 	});
 
-/** Talks `seconds` (at most 15 min) and settles it. */
 async function talk(user: SeededUser, seconds: number) {
 	await settle(user, await startTalk(user), seconds);
 }
@@ -92,7 +77,6 @@ const ENTITLEMENT = {
 	sourceEventType: "INITIAL_PURCHASE",
 };
 
-/** RevenueCat says Plus started: the component's state flips, then the hook fires. */
 async function plusStarts(user: SeededUser) {
 	plus.on = true;
 	await user.root.mutation(internal.premium.onEntitlementActivated, {
@@ -101,7 +85,6 @@ async function plusStarts(user: SeededUser) {
 	});
 }
 
-/** RevenueCat says Plus ended (a lapse or a refund). */
 async function plusEnds(user: SeededUser) {
 	plus.on = false;
 	await user.root.mutation(internal.premium.onEntitlementDeactivated, {
@@ -164,7 +147,6 @@ describe("refilling at the month boundary (#966)", () => {
 			refillsOn: "2026-12-01",
 			total: 1800,
 		});
-		// A second read (and write) the same month adds nothing.
 		await talk(user, 60);
 		expect(await total(user)).toBe(1740);
 		vi.setSystemTime(NOV_1 + 24 * HOUR);
@@ -175,10 +157,9 @@ describe("refilling at the month boundary (#966)", () => {
 		plus.on = true;
 		const user = await asNewUser();
 		vi.setSystemTime(NOV_1);
-		await talk(user, 600); // refills UTC's November
+		await talk(user, 600);
 		expect(await total(user)).toBe(1200);
 
-		// In New York it's still October 31: no refill, no step back.
 		await moveTo(user, "America/New_York");
 		await talk(user, 0);
 		expect(await credits(user)).toMatchObject({
@@ -186,7 +167,6 @@ describe("refilling at the month boundary (#966)", () => {
 			total: 1200,
 		});
 
-		// New York's November is the month already refilled.
 		vi.setSystemTime(NOV_1 + 5 * HOUR);
 		await talk(user, 0);
 		expect(await total(user)).toBe(1200);
@@ -195,14 +175,13 @@ describe("refilling at the month boundary (#966)", () => {
 	it("a hold open across the boundary forfeits its unused part", async () => {
 		plus.on = true;
 		const user = await asNewUser();
-		vi.setSystemTime(NOV_1 - 2 * HOUR); // October 31, 22:30
-		const open = await startTalk(user); // holds 900 of October's 1800
+		vi.setSystemTime(NOV_1 - 2 * HOUR);
+		const open = await startTalk(user);
 		expect(await total(user)).toBe(900);
 
 		vi.setSystemTime(NOV_1);
 		expect(await total(user)).toBe(1800);
 		await settle(user, open, 100);
-		// Its unused 800 was October's: forfeited, not added to November's.
 		expect(await total(user)).toBe(1800);
 	});
 });
@@ -210,7 +189,7 @@ describe("refilling at the month boundary (#966)", () => {
 describe("Plus starting and ending (#966)", () => {
 	it("Plus starting mid-month tops allotted credits up to the Plus allotment", async () => {
 		const user = await asNewUser();
-		await plusEnds(user); // a free user whose month is already refilled
+		await plusEnds(user);
 		expect(await total(user)).toBe(300);
 		await plusStarts(user);
 		expect(await credits(user)).toMatchObject({ talkMinutes: 30, total: 1800 });
@@ -222,7 +201,6 @@ describe("Plus starting and ending (#966)", () => {
 		await talk(user, 600);
 		await plusEnds(user);
 		expect(await total(user)).toBe(300);
-		// Back the same month: the new start has its own key, so it lands.
 		await plusStarts(user);
 		expect(await total(user)).toBe(1800);
 	});
@@ -231,7 +209,7 @@ describe("Plus starting and ending (#966)", () => {
 		plus.on = true;
 		const user = await asNewUser();
 		await talk(user, 900);
-		await talk(user, 700); // 200 left
+		await talk(user, 700);
 		expect(await total(user)).toBe(200);
 		await plusEnds(user);
 		expect(await total(user)).toBe(200);
@@ -240,10 +218,10 @@ describe("Plus starting and ending (#966)", () => {
 	it("Plus ending during a talk: what the talk gives back doesn't lift credits past the free allotment", async () => {
 		plus.on = true;
 		const user = await asNewUser();
-		const open = await startTalk(user); // holds 900, 900 left
+		const open = await startTalk(user);
 		await plusEnds(user);
-		expect(await total(user)).toBe(0); // the open hold counts toward the 300
-		await settle(user, open, 100); // 800 comes back
+		expect(await total(user)).toBe(0);
+		await settle(user, open, 100);
 		expect(await total(user)).toBe(300);
 	});
 
@@ -263,7 +241,6 @@ describe("existing users at the switch-over (#966)", () => {
 	it("a weekly Plus user's first read keeps this week's time and moves to the Plus allotment", async () => {
 		plus.on = true;
 		const user = await asNewUser();
-		// Before #966: 600 of the week's 900 left, marked by the weekly marker.
 		await user.root.run(async (ctx) => {
 			await new Credits(components.credits).grant(ctx, {
 				amount: 600,
@@ -283,7 +260,6 @@ describe("existing users at the switch-over (#966)", () => {
 
 	it("a user who lapsed from Plus before the switch-over drops to the free allotment", async () => {
 		const user = await asNewUser();
-		// Before #966: 900 left from a Plus week; Plus ended without a clamp.
 		await user.root.run(async (ctx) => {
 			await new Credits(components.credits).grant(ctx, {
 				amount: 900,
@@ -297,7 +273,7 @@ describe("existing users at the switch-over (#966)", () => {
 			});
 		});
 		expect(await credits(user)).toMatchObject({ allotted: 300, total: 300 });
-		await plusEnds(user); // a write: the refill lands at 300 too
+		await plusEnds(user);
 		expect(await total(user)).toBe(300);
 	});
 

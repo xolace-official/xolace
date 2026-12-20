@@ -1,9 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * The letters contract, slice 2 (spec: docs/plan/letters.md): send and its
- * gates and caps, the Sent and received reads, opt-in and the push switch.
- * The check's model calls are stubbed; its decisions are `decide.test.ts`.
- */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
@@ -60,7 +55,6 @@ vi.mock("../ai/letters/run", () => ({
 	},
 }));
 
-// 2026-11-19 12:00 UTC.
 const NOW = Date.UTC(2026, 10, 19, 12);
 
 const KIND_LETTER =
@@ -93,7 +87,6 @@ const declareAge = (user: SeededUser, dateOfBirth = "1990-05-01") =>
 		surface: "letters",
 	});
 
-/** An adult who has finished a session: someone who may write. */
 async function writer(n = 1, root = asUnauthed()): Promise<SeededUser> {
 	const user = await asNewUser(n, root);
 	await declareAge(user);
@@ -125,7 +118,6 @@ const HOSTILE: LetterVerdict = {
 	language: "en",
 };
 
-/** Places `letterId` with `recipient`, as matching will (slice 3). */
 const place = (
 	root: SeededUser["root"],
 	letterId: Id<"letters">,
@@ -251,9 +243,6 @@ describe("letters.send outcomes", () => {
 		expect(JSON.stringify(events[0])).not.toContain("carrying");
 	});
 
-	// Review of #857: a floor cut must never lower crisis to elevated. The
-	// safety half is what the engine gives these with moderation clean and the
-	// safeguard down: the letters floor's elevated on what's left after the cut.
 	it.each([
 		"I survived today wanting to kill myself. I want to die.",
 		"I tried to kill myself and I want to die.",
@@ -415,7 +404,6 @@ describe("letters caps", () => {
 			(await user.t.query(api.letters.status.get, { now })).writeLimit;
 
 		expect(await limitAt(NOW)).toBe("today");
-		// The clock stays put; the client's now is the sender's next day.
 		expect(await limitAt(NOW + DAY_MS)).toBeNull();
 	});
 
@@ -472,7 +460,6 @@ describe("letters caps", () => {
 			ctx.db.query("letter_reviews").collect()
 		);
 		expect(reviews).toHaveLength(1);
-		// A held letter doesn't hold a waiting slot.
 		nextDay();
 		stub.verdict = { ...HOSTILE, hostile: false };
 		expect(await send(user, OTHER_LETTER)).toEqual({ kind: "pass" });
@@ -607,7 +594,6 @@ describe("letters.sent", () => {
 			await sender.t.mutation(api.letters.sent.withdraw, { id: second._id })
 		).toBe("received");
 		expect((await lettersOf(sender)).map((l) => l._id)).toEqual([second._id]);
-		// Gone already reads ok.
 		expect(
 			await sender.t.mutation(api.letters.sent.withdraw, { id: first._id })
 		).toBe("ok");
@@ -721,8 +707,6 @@ describe("letters.optIn", () => {
 	});
 
 	it("generic consent.grant and consent.revoke refuse letters_receive", async () => {
-		// Only `optIn.set` writes it: `consentTypeValidator` leaves it out, so
-		// a revoke can't record a withdrawal while optIn stays yes.
 		const user = await writer();
 		await expect(
 			user.t.mutation(api.consent.grant, {

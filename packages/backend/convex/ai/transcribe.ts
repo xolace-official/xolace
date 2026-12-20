@@ -1,12 +1,3 @@
-/**
- * The single place that calls ElevenLabs Scribe v2 speech-to-text. Shared by
- * vent and dictation. Audio bytes in, transcript out — never stored here.
- *
- * `taggedText` is Scribe's text as sent, sound tags inline ("[sighs] I'm…");
- * `text` is the same with the tags stripped. Returns null on any failure
- * (non-2xx, network error, 30s timeout) so callers can degrade softly; both
- * are "" when Scribe heard nothing.
- */
 export async function transcribeAudio(
 	apiKey: string,
 	audioBytes: ArrayBuffer

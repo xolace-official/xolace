@@ -1,7 +1,3 @@
-/**
- * `auth.config.ts` reads env when Convex loads it. Re-imported per case with the
- * env a deployment would have.
- */
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const ISSUER = "https://test.clerk.accounts.dev";

@@ -7,16 +7,7 @@ import { hasPremium, requirePremium } from "../lib/premium";
 import { clientNow, queryNowArg } from "../lib/queryClock";
 import { coversOf } from "./entries";
 
-/**
- * Per-entry audio (#411, decision in #390). A free reader only ever gets the
- * separate 30s preview blob; the full blob is minted only for Plus — a
- * client-side cutoff against the full file would leak it through the signed
- * URL and the lock-screen scrubber.
- */
-
-/** Same window as `paths.getBoundAudioTrack`: covers a whole listen plus a pause. */
 const AUDIO_URL_TTL_SEC = 3600;
-/** Length of the preview blob `scripts/library/ingest.ts` cuts (#390). */
 const PREVIEW_SEC = 30;
 
 export const activeAudio = async (
@@ -30,7 +21,6 @@ export const activeAudio = async (
 	return a?.active ? a : null;
 };
 
-/** The card's "M min listen", or undefined when the entry has no audio. */
 export const listenMin = async (
 	ctx: QueryCtx,
 	entryId: Id<"library_entries">
@@ -47,8 +37,6 @@ export const listenMin = async (
 export const getEntryAudio = query({
 	args: {
 		entryId: v.id("library_entries"),
-		// When the client asks, rounded to the minute so a fresh ask gets a
-		// freshly signed link; `expiresAt` counts from it.
 		now: queryNowArg,
 	},
 	handler: async (ctx, args) => {
@@ -62,7 +50,7 @@ export const getEntryAudio = query({
 		return {
 			durationSec: preview
 				? Math.min(PREVIEW_SEC, audio.durationSec)
-				: audio.durationSec, // of what `url` plays
+				: audio.durationSec,
 			expiresAt: clientNow(args.now) + AUDIO_URL_TTL_SEC * 1000,
 			preview,
 			title: audio.title ?? entry.title,
@@ -106,12 +94,6 @@ export const getTranscript = query({
 	returns: v.union(v.null(), v.string()),
 });
 
-/**
- * Audio manifest pass (`scripts/library/ingest.ts`), keyed on `entrySlug`.
- * Keys are unique per upload attempt (the script mints fresh ones), so on an
- * unchanged `sha256` the just-uploaded blobs are deleted, and on a change the
- * old ones are. Script-only, same trust model as `audioTracks.mintUploadUrl`.
- */
 export const upsertEntryAudio = internalMutation({
 	args: {
 		audio: v.object({
@@ -136,7 +118,6 @@ export const upsertEntryAudio = internalMutation({
 			.query("library_entries")
 			.withIndex("by_slug", (q) => q.eq("slug", entrySlug))
 			.unique();
-		// A throw rolls back any delete here; the fresh upload is left as a harmless orphan.
 		if (!entry) {
 			throw new ConvexError(`library audio: unknown entry "${entrySlug}"`);
 		}
@@ -147,7 +128,6 @@ export const upsertEntryAudio = internalMutation({
 			.unique();
 		if (existing?.sha256 === fields.sha256) {
 			await dropUpload();
-			// Title and active are metadata, outside the hash: patch them in place.
 			if (
 				existing.active === fields.active &&
 				existing.title === fields.title

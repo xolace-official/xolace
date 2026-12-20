@@ -1,11 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * Correcting memory by talking (#1082) through the memory module: a user's
- * words in a vent or a Talk are read for corrections of what Xolace keeps, by
- * a model whose reply each test sets, and what is kept is read back through
- * the gate. The model is the only stand-in; the policy, the store, the item
- * lane and the ledger are real.
- */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
@@ -26,14 +19,11 @@ const store = vi.hoisted(() => new Map<string, FakeRagEntry>());
 vi.mock("../rag", () => ragFake(store));
 vi.mock("../lib/aggregates", () => aggregatesMock());
 vi.mock("../posthog", () => posthogMock());
-/** Whether the user has Xolace Plus: the correction read is tiered. */
 const tier = vi.hoisted(() => ({ plus: false }));
 vi.mock("../revenuecat", () => revenuecatMock(() => tier.plus));
 
-/** What the model "returns", and every prompt it was sent. */
 const model = vi.hoisted(() => ({
 	calls: [] as { system: string; user: string }[],
-	/** Runs while the model "thinks": what happens meanwhile. */
 	during: undefined as undefined | (() => Promise<unknown>),
 	reply: '{"corrections":[]}' as string | Error,
 }));
@@ -86,7 +76,6 @@ afterEach(() => {
 	vi.useRealTimers();
 });
 
-/** A finished session, as the mirror pipeline leaves it. */
 async function finished(
 	rawInput: string,
 	session: Partial<Doc<"sessions">> = {}
@@ -103,7 +92,6 @@ async function finished(
 	return sessionId;
 }
 
-/** An item kept from an earlier session, as extraction leaves it. */
 async function kept(
 	item: Pick<Doc<"memory_items">, "text" | "type"> &
 		Partial<Doc<"memory_items">>
@@ -127,7 +115,6 @@ async function kept(
 	);
 }
 
-/** Say something in a new session and let memory read it for corrections. */
 async function say(
 	words: string,
 	session: Partial<Doc<"sessions">> = {}
@@ -212,7 +199,6 @@ describe("the read, by tier", () => {
 		text: "Their dad shouted at them at Christmas.",
 		type: "fact" as const,
 	};
-	// No cue in it: it reads like news, not a correction.
 	const PLAIN = "My brother shouted at me at Christmas.";
 	const ledger = async () =>
 		(
@@ -288,7 +274,6 @@ describe("feelings and moods", () => {
 		const corrected = await say("This Sunday actually felt fine, not heavy.");
 
 		expect(corrected).toEqual([]);
-		// Not even asked: a feeling is no item a correction may change.
 		expect(model.calls).toEqual([]);
 		expect(await texts()).toEqual(["Sunday evenings feel heavy to them."]);
 	});
@@ -517,7 +502,6 @@ describe("what a correction may rest on", () => {
 
 describe("a correction's session, deleted", () => {
 	it("gives the chain back its previous version, in the item lane too", async () => {
-		// Seen again lately: the item rests on a recent session.
 		await kept({
 			quote: "my dad shouted at me at Christmas",
 			text: "Their dad shouted at them at Christmas.",
@@ -530,7 +514,6 @@ describe("a correction's session, deleted", () => {
 				text: "Their brother shouted at them at Christmas.",
 			},
 		]);
-		// The correction rests on a session past their retention.
 		await say(SAID, { createdAt: Date.now() - 400 * DAY });
 		await keepFor("6_months");
 

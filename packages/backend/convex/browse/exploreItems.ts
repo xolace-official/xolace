@@ -6,15 +6,10 @@ import { toListItem } from "../library/entries";
 import { trackItems, trackItemValidator } from "./catalogue";
 
 /**
- * What Explore home's personal shelves (B6, `explore.ts`) return per item: a
- * track as Browse's track item, a Lantern entry as Lantern's list item, each
- * with `plus`, whether a free listener meets the paywall on it.
- *
- * Every track is Xolace+ (production's gate: a free listener's tap on any
- * track opens the paywall, `features/explore/use-listen.ts`). Reading is
- * free. `plus` is per item so that can change without a client release.
+ * What Explore home's personal shelves return per item: a track as Browse's
+ * track item, a Lantern entry as Lantern's list item, each with `plus`, whether
+ * a free listener meets the paywall on it.
  */
-
 export const exploreTrackValidator = v.object({
 	...trackItemValidator.fields,
 	plus: v.boolean(),
@@ -28,7 +23,6 @@ export const exploreEntryValidator = v.object({
 const trackIsPlus = (_t: Doc<"audio_tracks">) => true;
 const entryIsPlus = (_e: Doc<"library_entries">) => false;
 
-/** `trackItems` plus `plus`. Make one per query call, like `trackItems`. */
 export function exploreTracks(ctx: QueryCtx) {
 	const toItem = trackItems(ctx);
 	return async (t: Doc<"audio_tracks">) => ({
@@ -42,7 +36,6 @@ export const exploreEntry = async (e: Doc<"library_entries">) => ({
 	plus: entryIsPlus(e),
 });
 
-/** Day `day`'s turn of a list: the same `day % length` rotation as the New shelf. */
 export function rotate<T>(items: T[], day: number | undefined): T[] {
 	if (items.length === 0 || day === undefined || !Number.isFinite(day)) {
 		return items;

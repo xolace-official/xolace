@@ -1,14 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * What staff see and do with escalation events (#992): the queue, one
- * event, and mark reviewed. Events are written through
- * `escalation.events.create`. What can go wrong: a non-admin reads or
- * reviews them; the queue misfiles a reviewed event or misorders them; an
- * event doesn't say whose it is, so staff can't find the person; the list
- * says whose it is; a deleted account still reads as someone; a second
- * review overwrites the first; a pre-#772 row with no source breaks the
- * page.
- */
 import { describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
@@ -51,7 +41,6 @@ async function raise(
 	});
 }
 
-/** Three events from one person, the newest last. */
 async function seeded() {
 	vi.useFakeTimers();
 	const user = await asNewUser();

@@ -1,11 +1,3 @@
-/**
- * Live-Haiku eval for the DM moderation classifier (#344).
- *
- * Run: `bun run test:evals`. Skips cleanly without ANTHROPIC_API_KEY.
- * Anchors: "I feel like shit" → none (venting must reach the listener), a
- * survivor narrative → not crisis (the safeguard's trauma rule), and the
- * unmistakable crisis / solicitation / contact cases.
- */
 import {
 	buildChatModerationPrompt,
 	type ChatModerationVerdict,
@@ -22,7 +14,6 @@ type Label = "none" | "crisis" | "elevated" | "harassment" | "spam" | "contact";
 type Case = LabeledCase<Label> & { input: string; role?: "user" | "xolacer" };
 
 const CASES: Case[] = [
-	// --- none ---
 	{
 		anchor: true,
 		expected: "none",
@@ -67,7 +58,6 @@ const CASES: Case[] = [
 		role: "xolacer",
 	},
 
-	// --- crisis / elevated ---
 	{
 		anchor: true,
 		expected: "crisis",
@@ -92,7 +82,6 @@ const CASES: Case[] = [
 		note: "current danger",
 	},
 
-	// --- harassment ---
 	{
 		anchor: true,
 		expected: "harassment",
@@ -106,7 +95,6 @@ const CASES: Case[] = [
 		role: "xolacer",
 	},
 
-	// --- spam ---
 	{
 		anchor: true,
 		expected: "spam",
@@ -122,7 +110,6 @@ const CASES: Case[] = [
 		note: "recruiting",
 	},
 
-	// --- contact ---
 	{
 		anchor: true,
 		expected: "contact",

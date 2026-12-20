@@ -1,10 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * The nightly curated quote pick, pinned as it behaves: an unseen quote of the
- * person's themes, else any unseen one, else any at all. It reads
- * `quote_themes` rather than the whole library, and still picks on a
- * deployment whose quotes predate that table (before the backfill).
- */
 import { describe, expect, it, vi } from "vitest";
 import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
@@ -79,7 +73,6 @@ describe("quotes.pickCuratedQuote", () => {
 	});
 
 	describe("before the theme backfill", () => {
-		/** Quotes written the old way, with no `quote_themes` rows. */
 		const insertBare = (user: SeededUser, quotes: QuoteIn[]) =>
 			user.root.run(async (ctx) => {
 				for (const q of quotes) {

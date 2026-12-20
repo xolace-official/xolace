@@ -1,10 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * `ai/slotFill.fillSlots` and user_phrase. Sit with this quotes the phrase
- * back as the person's own ("You said: “…”"), so it is kept only when they
- * wrote or said it; otherwise the slot stays empty and the step's default
- * line plays. Haiku is faked: each test sets what it "extracts".
- */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";

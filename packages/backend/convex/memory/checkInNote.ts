@@ -30,41 +30,18 @@ import {
 import { memoryPool } from "./pools";
 import { teaches } from "./readMarks";
 
-// =============================================================
-// A CHECK-IN'S NOTE (#1109): what they typed under What helped? (after a
-// lighter answer) or What got you there? (after I worked through it) is
-// read by memory extraction as their own words, by the same rules as a
-// session's, so a tool they name is kept as stated, with their quote.
-//
-// Sent once per check-in (`followUps/whatHelped.tell`), and read on the
-// memory pool off their path. Never from an acute check-in, a session whose
-// words stay private (crisis, an elevated Talk), with memory off, or for an
-// answer that isn't good. What it keeps rests on the session the check-in
-// asked about, and goes with it; the new items' ids go on the card, so the
-// check-in can say "I'll remember that…" once they are kept, and Undo
-// forgets exactly those. Keeping nothing shows nothing and is no error.
-// =============================================================
-
-/** A note's words read, at most: a few sentences, never a session. */
 export const NOTE_MAX_CHARS = 500;
 
-/** What the check-in asked, after each good answer, as the model is told. */
 const ASKED = {
 	lighter: "What helped?",
 	processed: "What got you there?",
 } as const;
 
-/** The question a good answer asked for their words, or null for any other. */
 export const askedOf = (card: Pick<Doc<"follow_up_cards">, "userResponse">) =>
 	card.userResponse === "lighter" || card.userResponse === "processed"
 		? ASKED[card.userResponse]
 		: null;
 
-/**
- * Whether memory may read a note on this check-in: not acute, and about a
- * session whose words may teach memory (never a crisis, nor an elevated
- * Talk). Its answer is checked apart (`askedOf`): it may not be saved yet.
- */
 export async function noteMayTeach(
 	ctx: QueryCtx,
 	card: Doc<"follow_up_cards">
@@ -76,7 +53,6 @@ export async function noteMayTeach(
 	return Boolean(session && teaches(session) && !isCrisisSession(session));
 }
 
-/** Read a check-in's note on the memory pool. `at` names the note sent. */
 export async function queueNote(
 	ctx: MutationCtx,
 	cardId: Id<"follow_up_cards">,
@@ -88,17 +64,10 @@ export async function queueNote(
 	});
 }
 
-/**
- * What reading the note takes, in one transaction, or null when there is
- * nothing memory may read: the note gone or sent again, memory off, or a
- * check-in or session it may not learn from (checked again here: it may
- * have changed since it was sent).
- */
 export const noteInput = internalQuery({
 	args: {
 		at: v.number(),
 		cardId: v.id("follow_up_cards"),
-		// The action's clock, for which events are over (lib/queryClock.ts).
 		now: queryNowArg,
 	},
 	handler: async (ctx, { at, cardId, now }) => {
@@ -135,8 +104,6 @@ export const noteInput = internalQuery({
 			profileId,
 			session: {
 				asked,
-				// The day the note was said (`at`), so "Thursday" dates from it,
-				// however late the pool reads it.
 				day: calendarDay(at, await timezoneOf(ctx, profileId)),
 				peopleOnly: false,
 				sessionId: session._id,
@@ -161,15 +128,9 @@ export const noteInput = internalQuery({
 	),
 });
 
-/**
- * Read a check-in's note: one model call through the extraction policy,
- * then the store and the item lane. An unreadable reply throws, so the pool
- * tries the same words again.
- */
 export const extractNote = internalAction({
 	args: { at: v.number(), cardId: v.id("follow_up_cards") },
 	handler: async (ctx, { at, cardId }) => {
-		// Read before the words: a wipe after this leaves the reply nothing.
 		const readAt = Date.now();
 		const input = await ctx.runQuery(internal.memory.checkInNote.noteInput, {
 			at,
@@ -185,8 +146,6 @@ export const extractNote = internalAction({
 			known: input.known,
 			sessions: [input.session],
 		});
-		// A few sentences never run past the reply's limit; if they did,
-		// nothing is kept.
 		const items = (reply?.items ?? []).map(({ day, item }) => ({
 			...(day ? { day } : {}),
 			item,
@@ -210,11 +169,6 @@ export const extractNote = internalAction({
 	returns: v.null(),
 });
 
-/**
- * Keep what the note's read admitted, if memory and the note are still as
- * they were read, and put the new items' ids on the check-in. Returns the
- * items to embed.
- */
 export const saveNote = internalMutation({
 	args: {
 		at: v.number(),
@@ -237,9 +191,6 @@ export const saveNote = internalMutation({
 		) {
 			return [];
 		}
-		// Saved already (a retry of this read): what it kept stands, so the
-		// check-in still says "I'll remember that…" and Undo still finds it;
-		// only its embeds are tried again.
 		if (card.helpedNote.kept !== undefined) {
 			return await keptToEmbed(ctx, profileId, [
 				...card.helpedNote.kept,

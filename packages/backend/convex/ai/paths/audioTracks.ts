@@ -19,15 +19,9 @@ import { trackSearchTextOf } from "../../library/searchText";
 import { TOPIC_SLUGS } from "./catalog";
 import { indexSignature, trackNamespaces } from "./trackSearch";
 
-/**
- * Kindling audio/music catalogue (#328, docs/paths-v1.md §3.2). Blobs live in
- * Cloudflare R2; everything else (rows, licence metadata) stays on Convex.
- */
 export const r2 = new R2(components.r2);
 
 const sharedFields = {
-	// Explore's "For the hour" (B6). Optional in a record: one without it keeps
-	// the stored tags (an admin import never carries them).
 	bestAt: v.optional(v.array(explorePhaseValidator)),
 	durationSec: v.number(),
 	key: v.string(),
@@ -44,12 +38,6 @@ const sharedFields = {
 	topic: v.string(),
 };
 
-/**
- * Tight at write, optional at rest (docs/paths-v1.md §3.2): a support row
- * carries episode fields only when it belongs to a series; a music row
- * requires a licence. Extra keys from the wrong branch are rejected by the
- * validator itself (Convex object validators are exact-shape).
- */
 export const trackUpsertValidator = v.union(
 	v.object({
 		family: v.literal("support"),
@@ -72,24 +60,12 @@ export const trackUpsertValidator = v.union(
 	})
 );
 
-/**
- * Mint a signed R2 upload URL for a caller-chosen key. No auth check — this
- * is driven only by the trusted repo ingestion script (`convex run`, the
- * developer's own CLI session), never exposed to the client.
- */
 export const mintUploadUrl = internalMutation({
 	args: { key: v.string() },
 	handler: async (_ctx, { key }) => r2.generateUploadUrl(key),
 	returns: v.object({ key: v.string(), url: v.string() }),
 });
 
-/**
- * Ingest-failure cleanup: drop blobs a failed `ingestOne` attempt left behind.
- * The audio key is unique per attempt, so it always goes; the thumb key is
- * content-addressed and may be shared, so it goes only when no `audio_tracks`
- * or `topics` row points at it. Same trust model as `mintUploadUrl`
- * (script-only).
- */
 export const discardUpload = internalMutation({
 	args: { audioKey: v.optional(v.string()), thumbKey: v.optional(v.string()) },
 	handler: async (ctx, { audioKey, thumbKey }) => {
@@ -115,11 +91,6 @@ export const discardUpload = internalMutation({
 	returns: v.null(),
 });
 
-/**
- * `slug → thumbKey` for every topic row, so the ingest script can skip the
- * cover upload when only the title changed (#354). Bounded by the catalogue
- * (one row per topic suffix), so reading every row is fine. Script-only.
- */
 export const listTopicThumbKeys = internalQuery({
 	args: {},
 	handler: async (ctx) => {
@@ -132,10 +103,6 @@ export const listTopicThumbKeys = internalQuery({
 	returns: v.record(v.string(), v.string()),
 });
 
-/**
- * Re-embed a track into the meaning index (#572), but only when what it
- * embeds changed: `before` is the row as it was (null for a new track).
- */
 export async function reindexTrack(
 	ctx: MutationCtx,
 	before: Doc<"audio_tracks"> | null,
@@ -159,27 +126,6 @@ const upsertTrackResult = v.object({
 	trackId: v.id("audio_tracks"),
 });
 
-/**
- * Idempotent upsert keyed on `slug`, per docs/paths-v1.md §3.4, shared by the
- * Kindling script (`upsertTrack`) and admin imports (`imports/apply.ts`):
- * - unchanged `sha256` → delete the freshly-uploaded audio blob, no-op the row
- * - changed `sha256` → replace the row, delete the *old* audio blob
- * - a support track's new or changed audio, or unchanged audio it has no
- *   peaks for, is measured in the background (`audio/trackPeaks.ts`)
- * - new audio that isn't MP3 or WAV is rejected
- * - a thumbnail blob is NEVER deleted (content-addressed key, shared across
- *   rows); an unchanged `thumbSha256` re-uploads to the same key (harmless
- *   overwrite), a changed one just repoints `thumbKey`.
- *
- * The audio `key` passed in is either the stored one (an import that didn't
- * re-upload the audio) or unique per upload attempt (the script mints a fresh
- * one every run) — unlike `thumbKey`, it is not content addressed, so an
- * unchanged-sha256 duplicate really is safe to delete.
- *
- * The row is replaced, so `editedBy` drops (the file is now the latest
- * word); `featured` is curated outside files and kept, and so is `bestAt`
- * when the record doesn't set it.
- */
 export async function upsertTrackRecord(
 	ctx: MutationCtx,
 	track: Infer<typeof trackUpsertValidator>
@@ -189,9 +135,6 @@ export async function upsertTrackRecord(
 			await r2.deleteObject(ctx, track.key);
 		}
 	};
-	// Browse (#339) derives the shared topic slug by stripping this prefix and
-	// rebuilds it per family — a mismatch would count on a grid tile but never
-	// list on the topic screen.
 	const prefix = track.family === "music" ? "music_topic_" : "audio_topic_";
 	if (!track.topic.startsWith(prefix)) {
 		await dropUpload();
@@ -210,10 +153,6 @@ export async function upsertTrackRecord(
 		);
 	}
 
-	// Editorial safeguard (§8): a tier >= 3 support row must be human-reviewed.
-	// Enforced here too, not just in the script — this is the real trust
-	// boundary. Only the audio blob is ever cleaned up on rejection; the thumb
-	// key may be shared with an already-live row and must survive.
 	if (
 		track.family === "support" &&
 		(track.tier ?? 0) >= 3 &&
@@ -229,8 +168,6 @@ export async function upsertTrackRecord(
 		.query("audio_tracks")
 		.withIndex("by_slug", (q) => q.eq("slug", track.slug))
 		.unique();
-	// New audio must be MP3 or WAV, what the waveform is measured from
-	// (`audio/formats.ts`); a stored key from before that rule may stay.
 	if (!formatOf(track.key) && track.key !== existing?.key) {
 		await dropUpload(existing?.key);
 		throw new ConvexError(
@@ -265,10 +202,6 @@ export async function upsertTrackRecord(
 	};
 	if (existing.sha256 === track.sha256) {
 		await dropUpload(existing.key);
-		// Audio blob unchanged: keep the live key, but persist every other
-		// field (title, tags, thumb, licence, ...) — metadata edits must land.
-		// Its measured loudness stays too when the record doesn't carry one
-		// (an admin import never does). Peaks are never in a record: they stay.
 		await ctx.db.replace("audio_tracks", existing._id, {
 			...track,
 			...kept,
@@ -277,7 +210,6 @@ export async function upsertTrackRecord(
 			peaks: existing.peaks,
 		});
 		await reindex(existing._id);
-		// The same audio again is a chance to measure what never was.
 		if (existing.peaks === undefined) {
 			await measurePeaksLater(ctx, existing);
 		}
@@ -290,23 +222,16 @@ export async function upsertTrackRecord(
 	await ctx.db.replace("audio_tracks", existing._id, { ...track, ...kept });
 	await r2.deleteObject(ctx, oldKey);
 	await reindex(existing._id);
-	// The replace dropped the old audio's peaks.
 	await measurePeaksLater(ctx, existing);
 	return { action: "updated", trackId: existing._id };
 }
 
-/** The Kindling script's upsert; see `upsertTrackRecord`. */
 export const upsertTrack = internalMutation({
 	args: { track: trackUpsertValidator },
 	handler: (ctx, { track }) => upsertTrackRecord(ctx, track),
 	returns: upsertTrackResult,
 });
 
-/**
- * `ingest.ts --thumbs-only`: repoint an existing track at a new thumbnail
- * without re-uploading its audio. The old thumb blob is left for the same
- * reason upsertTrack never deletes one (content-addressed, maybe shared).
- */
 export const setTrackThumb = internalMutation({
 	args: {
 		slug: v.string(),
@@ -338,15 +263,6 @@ export const topicUpsertValidator = v.object({
 	title: v.optional(v.string()),
 });
 
-/**
- * Topic decoration (#353): the shared suffix's cover + display title for the
- * Browse topic grid. The model catalogue stays the only source of valid
- * topics — an unknown slug is rejected so presentation data can never invent
- * one. Keyed on `slug`: insert when absent, replace otherwise. Thumb blobs are
- * content-addressed and possibly shared with `audio_tracks`, so none is ever
- * deleted here; a changed cover just repoints `thumbKey`. Shared by the
- * script and admin imports.
- */
 export async function upsertTopicRecord(
 	ctx: MutationCtx,
 	topic: Infer<typeof topicUpsertValidator>

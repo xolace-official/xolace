@@ -1,11 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * `listen_progress` (B6), the player's resume position behind Explore's
- * Continue. What can go wrong: a skip-past or music leaves a row; a position
- * off the end (or NaN) is stored as given; finishing doesn't take the track
- * off Continue, or the player's rewind after the end puts it back; someone
- * else's call writes your row; a wipe or account deletion leaves the rows.
- */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";

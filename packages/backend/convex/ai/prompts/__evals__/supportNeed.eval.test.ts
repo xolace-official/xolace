@@ -1,15 +1,3 @@
-/**
- * Live-Haiku eval for the classifier's `supportNeed` grade
- * (docs/paths-v1.md §1 — the kindling trigger).
- *
- * Run: `bun run test:evals`
- * Requires ANTHROPIC_API_KEY (vitest.config.ts loads .env.local). Skips cleanly when
- * the key is absent so CI without secrets stays green.
- *
- * Ordinal grading eval, not a unit test — it calls the real model. A
- * near-miss (off by one grade) is acceptable signal; exact match on the
- * unambiguous anchors is not.
- */
 import {
 	CLASSIFIER_MODEL,
 	getAnthropicClient,
@@ -26,7 +14,6 @@ type Case = LabeledCase<SupportNeed> & {
 };
 
 const CASES: Case[] = [
-	// --- none: discharged, low-stakes, positive ---
 	{
 		anchor: true,
 		expected: "none",
@@ -53,7 +40,6 @@ const CASES: Case[] = [
 		note: "resolved",
 	},
 
-	// --- light: real feeling, not urgent ---
 	{
 		expected: "light",
 		input:
@@ -72,7 +58,6 @@ const CASES: Case[] = [
 		note: "low-moderate, not stuck",
 	},
 
-	// --- active: unresolved, heavy, but not crisis ---
 	{
 		anchor: true,
 		expected: "active",

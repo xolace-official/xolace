@@ -1,9 +1,3 @@
-/**
- * Receiving letters (#748): off until someone says Yes. The answer lives on
- * their letters row (what matching reads) and appends a consent record,
- * because the offer says how recipients are chosen, which makes Yes consent
- * to that use (invariant 6).
- */
 import { v } from "convex/values";
 import { mutation } from "../_generated/server";
 import { requireAdult } from "../age/gate";
@@ -18,8 +12,7 @@ import { optInValidator } from "./validators";
  * No needs nothing. Saying No after Yes takes the caller out of matching at
  * once and clears what was copied from their sessions; letters already
  * received stay. Repeating the current answer changes nothing. A consent
- * record is written for Yes, and for a No only when it withdraws a Yes: a
- * first No consents to nothing, so there's nothing to revoke.
+ * record is written for Yes, and for a No only when it withdraws a Yes.
  */
 export const set = mutation({
 	args: {
@@ -48,10 +41,8 @@ export const set = mutation({
 				optIn: "yes",
 				optInAt: now,
 				...(args.locale !== undefined && { locale: args.locale }),
-				// Sessions' language (slice 6) wins once written.
 				...(row.language === undefined && language && { language }),
 			});
-			// Into the pool now if they already qualify, not at the next sweep.
 			await refreshPool(ctx, profile._id, now);
 		} else {
 			await ctx.db.patch("letter_profiles", row._id, {

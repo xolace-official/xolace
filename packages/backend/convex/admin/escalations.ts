@@ -1,19 +1,3 @@
-/**
- * Admin's escalation events (#992): the review queue, one event, and mark
- * reviewed. Every public function is an admin function: Convex refuses
- * anyone without the admin role.
- *
- * Staff see what the safeguard recorded and never the person's words: an
- * event holds categories, scores and the resources shown, nothing they
- * wrote. One event (`get`) also says whose it is: the profile, the Clerk
- * user id and the session, so staff can find the person when a life may
- * depend on it. The list shows none of that. Account deletion strips the
- * profile from the event, so a deleted account reads as no one. The returns
- * validators are the allow-list; don't widen them for a view.
- *
- * A review is final: it records which admin, when, and their notes. Rows
- * from before #772 have no `source` and read as "session".
- */
 import {
 	paginationOptsValidator,
 	paginationResultValidator,
@@ -32,7 +16,6 @@ import {
 } from "../lib/validators";
 import schema from "../schema";
 
-/** Bad input from the admin app: no `ERROR_CODES` entry fits an admin-only refusal. */
 const invalid = (message: string) =>
 	new ConvexError({ code: "invalid_args", message });
 
@@ -63,18 +46,13 @@ const rowOf = (row: Doc<"escalation_events">) => ({
 
 const eventValidator = v.object({
 	...rowValidator.fields,
-	/** The person's Clerk user id: their account, and how to reach them. */
 	clerkUserId: v.optional(v.string()),
-	/** The person; absent once they deleted their account. */
 	profileId: v.optional(v.id("emotional_profiles")),
-	/** The resources' labels: what the person was shown, not how to reach them. */
 	resourcesPresented: v.array(v.string()),
 	reviewedAt: v.optional(v.number()),
 	reviewedBy: v.optional(v.string()),
 	reviewerNotes: v.optional(v.string()),
-	/** The session it was raised in; absent for a channel, letter, piece or gift. */
 	sessionId: v.optional(v.id("sessions")),
-	/** Scores and categories only, never the person's words (schema policy). */
 	triggerEvidence: v.string(),
 	userResponse: userResponseValidator,
 });
@@ -127,7 +105,6 @@ export const get = adminQuery({
 
 type Review = typeof reviewValidator.type;
 
-/** Every event under the filter, newest first. */
 function eventStream(ctx: QueryCtx, review: Review | undefined) {
 	const db = stream(ctx.db, schema);
 	const flags = review === undefined ? [false, true] : [review === "reviewed"];

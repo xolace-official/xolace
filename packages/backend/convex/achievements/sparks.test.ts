@@ -1,9 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * #698: spending sparks on a streak freeze. What can go wrong: a purchase
- * touches sparks earned, overdraws the balance, pushes freezes past the cap,
- * or buys a freeze that reaches back and bridges a streak already broken.
- */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Doc } from "../_generated/dataModel";
@@ -108,7 +103,7 @@ describe("buyFreeze", () => {
 		afterEach(() => vi.useRealTimers());
 
 		const DAY = 24 * 60 * 60 * 1000;
-		const BASE = Date.UTC(2026, 0, 5, 12); // test users have no timezone → UTC
+		const BASE = Date.UTC(2026, 0, 5, 12);
 		const showUp = (user: SeededUser, day: number) =>
 			user.t.mutation(internal.streaks.manual.recordActivityManual, {
 				actionType: "vent",
@@ -125,7 +120,6 @@ describe("buyFreeze", () => {
 				sparksEarned: 100,
 				streakFreezes: FREEZE_CAP,
 			});
-			// Day 2 missed: a freeze covers it, leaving room for one more.
 			vi.setSystemTime(BASE + 3 * DAY);
 
 			await buy(user);
@@ -144,7 +138,6 @@ describe("buyFreeze", () => {
 				sparksEarned: 100,
 				streakFreezes: 1,
 			});
-			// Days 2 and 3 missed with one freeze: the streak has lapsed.
 			vi.setSystemTime(BASE + 4 * DAY);
 
 			await expectCode(() => buy(user), "streak_lapsed");

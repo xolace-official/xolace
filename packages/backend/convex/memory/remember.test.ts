@@ -1,13 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * What Xolace remembers (#1080, ADR 0012), through the screen's public
- * functions: a user sees their memory items, grouped and marked as theirs or
- * a guess, and confirms, declines, corrects or forgets one. Each test asserts
- * on what the screen or another reader gets back. Episodes are ingested for
- * real; RAG is the in-memory fake, whose "meaning" is shared words. The
- * forget workflow's start and cancel are faked: its steps run here as it
- * would run them.
- */
 import workpoolTest from "@convex-dev/workpool/test";
 import type { FunctionReturnType } from "convex/server";
 import { ConvexError } from "convex/values";
@@ -36,13 +27,11 @@ vi.mock("../rag", () => ragFake(store));
 vi.mock("../lib/aggregates", () => aggregatesMock());
 vi.mock("../posthog", () => posthogMock());
 vi.mock("../revenuecat", () => revenuecatMock(false));
-// Account deletion forgets their push tokens; that component isn't mounted here.
 vi.mock("../lib/pushNotifications", async (orig) => ({
 	...(await orig<typeof import("../lib/pushNotifications")>()),
 	pushNotifications: { removeToken: async () => null },
 }));
 
-/** The forget workflow's starts and cancels: its body runs below, by hand. */
 const flows = vi.hoisted(() => ({ cancelled: [] as string[], started: 0 }));
 vi.mock("@convex-dev/workflow", async (orig) => {
 	const real = await orig<typeof import("@convex-dev/workflow")>();
@@ -59,7 +48,6 @@ vi.mock("@convex-dev/workflow", async (orig) => {
 	return { ...real, WorkflowManager };
 });
 
-/** What the extraction model "returns". */
 const model = vi.hoisted(() => ({ reply: '{"items":[]}' }));
 vi.mock("../ai/providers/anthropic", async (orig) => ({
 	...(await orig<typeof import("../ai/providers/anthropic")>()),
@@ -97,7 +85,6 @@ afterEach(() => {
 	vi.useRealTimers();
 });
 
-/** A finished session, embedded as an episode. */
 async function moment(
 	rawInput: string,
 	session: Partial<Doc<"sessions">> = {},
@@ -116,7 +103,6 @@ async function moment(
 	return sessionId;
 }
 
-/** A memory item resting on `sessionId`, in the store and the item lane. */
 async function taught(
 	sessionId: Id<"sessions">,
 	text: string,
@@ -151,7 +137,6 @@ async function taught(
 	return id;
 }
 
-/** A guess: Xolace inferred it, and nobody asked them yet. */
 const guess = (sessionId: Id<"sessions">, text: string) =>
 	taught(sessionId, text, {
 		origin: "inferred",
@@ -161,7 +146,6 @@ const guess = (sessionId: Id<"sessions">, text: string) =>
 
 const screen = () => user.t.query(api.memory.remember.list, {});
 
-/** What another reader (the mirror) holds of their items. */
 const heldByReaders = () =>
 	user.root.run(async (ctx) =>
 		rememberedItems(
@@ -179,11 +163,9 @@ const recalled = async (query: string) => {
 		.matches;
 };
 
-/** The episode text the store holds for a session. */
 const episodeText = (sessionId: Id<"sessions">) =>
 	store.get(`${user.profileId}|${sessionId}`)?.text ?? "";
 
-/** Run the forget workflow's rebuild, as its steps do. */
 const rebuild = (sessionIds: Id<"sessions">[]) =>
 	user.root.action(internal.memory.purge.retryEpisodes, {
 		failedTries: 0,
@@ -296,7 +278,6 @@ describe("the screen", () => {
 });
 
 describe("the screen past its first hundred items", () => {
-	/** Every item the screen can page to, as the app reads it. */
 	async function everyPage() {
 		const ids: Id<"memory_items">[] = [];
 		let cursor: string | null = null;
@@ -327,7 +308,6 @@ describe("the screen past its first hundred items", () => {
 		expect(ids).toHaveLength(130);
 		expect(ids).toContain(oldest);
 		expect(ids).not.toContain(forgotten);
-		// Old builds still read only the newest hundred, as before.
 		expect((await screen()).items.map((i) => i.id)).not.toContain(oldest);
 		const overview = await user.t.query(api.memory.remember.overview, {});
 		expect(overview.personalMemory).toBe(true);
@@ -629,7 +609,6 @@ describe("forget", () => {
 		expect(await forgotten(NOW + 6 * DAY)).toEqual([
 			expect.objectContaining({ text: KOFI }),
 		]);
-		// The clock stays put; a client a week on can no longer undo it.
 		expect(await forgotten(NOW + 7 * DAY)).toEqual([]);
 	});
 
@@ -675,7 +654,6 @@ describe("forget", () => {
 		expect(left.doNotRecord).toEqual([
 			expect.objectContaining({ itemText: KOFI, text: KOFI_SAID }),
 		]);
-		// No longer undoable: it stays on the list for good.
 		expect(left.doNotRecord[0]?.forgetId).toBeUndefined();
 		expect([...store.keys()].some((k) => k.includes("item:"))).toBe(false);
 		expect(episodeText(session)).not.toContain("Kofi");
@@ -720,7 +698,6 @@ describe("forget", () => {
 		const session = await moment(VENT);
 		const id = await taught(session, KOFI);
 		await user.t.mutation(api.memory.remember.forget, { itemId: id });
-		// The session read again, as a backfill would read it.
 		await user.root.run(async (ctx) => {
 			for (const mark of await ctx.db
 				.query("memory_item_extractions")
@@ -756,7 +733,6 @@ const EX_SAID = "My ex Jamie texted me again";
 const EX = "Jamie is their ex-partner.";
 const EX_DOG = "They miss their ex's dog.";
 
-/** Three items, two of them about their ex, from one vent. */
 async function aboutTheirEx() {
 	const session = await moment(
 		`${EX_SAID}. I miss my ex's dog. ${KOFI_SAID}. The bus was late.`
@@ -803,7 +779,6 @@ describe("forget a topic", () => {
 	it("forgets exactly the items they confirmed from the preview, as one forget", async () => {
 		const { dog, ex, session } = await aboutTheirEx();
 		await preview("my ex");
-		// Said after the preview: on the topic, but never shown to them.
 		const later = await taught(session, "Their ex moved to Leeds.", {
 			quote: undefined,
 		});
@@ -944,7 +919,6 @@ describe("forget a topic", () => {
 			text: "my ex",
 		});
 
-		// The stored episode still holds them: nothing has rebuilt it yet.
 		expect(episodeText(session)).toContain("Jamie");
 		const matches = await recalled("Jamie texted me again, the bus was late");
 		const said = matches.map((m) => m.text).join("\n");
@@ -1026,7 +1000,6 @@ describe("forget a topic", () => {
 			await user.t.mutation(api.memory.remember.undoForget, { forgetId })
 		).toBe(false);
 
-		// A later vent on the same topic, and the session read again.
 		await relearnFrom(session, "Their ex Jamie keeps texting them.");
 		const later = await moment("My ex sent a long message today.");
 		await relearnFrom(
@@ -1122,7 +1095,6 @@ describe("the do-not-record list", () => {
 });
 
 describe("a do-not-record list longer than any one read", () => {
-	/** Entries between the oldest and the newest: more than the old cap of 200 read. */
 	async function manyForgotten(count: number) {
 		await user.root.run(async (ctx) => {
 			for (let n = 0; n < count; n++) {
@@ -1171,7 +1143,6 @@ describe("a do-not-record list longer than any one read", () => {
 });
 
 describe("a topic forget goes with everything else", () => {
-	/** A topic forgotten and still undoable, with one entry of its own. */
 	async function forgottenTopic() {
 		const { dog, ex } = await aboutTheirEx();
 		await user.t.mutation(api.memory.remember.forgetTopic, {
@@ -1218,10 +1189,8 @@ describe("a topic forget goes with everything else", () => {
 	});
 });
 
-/** Their do-not-record list as the screen shows it. */
 const doNotRecord = () => user.t.query(api.memory.remember.doNotRecord, {});
 
-/** The model proposes `text` from `session`, read (again) by extraction. */
 async function relearnFrom(
 	session: Id<"sessions">,
 	text: string,
@@ -1256,11 +1225,6 @@ async function relearnFrom(
 describe("forget reaches every session that mentions it", () => {
 	const B_SAID = `Rang home tonight. ${KOFI_SAID}. Felt far away.`;
 
-	/**
-	 * Run what the forget queued: the scan for mentions and its rebuilds. The
-	 * fake clock runs to every timer on the way; it goes back after, so the
-	 * undo window is where it was.
-	 */
 	const settle = async () => {
 		const now = Date.now();
 		await user.root.finishAllScheduledFunctions(vi.runAllTimers);
@@ -1284,8 +1248,6 @@ describe("forget reaches every session that mentions it", () => {
 		expect(episodeText(b)).not.toContain("Kofi");
 		expect(episodeText(b)).toContain("Felt far away.");
 		expect((await forgetRow(forgetId))?.sessionIds).toContain(b);
-		// Re-indexed: the stored text its embedding and keyword score come
-		// from holds none of it.
 		expect(episodeText(b)).not.toContain("Accra");
 
 		const rebuilt = await user.root.mutation(

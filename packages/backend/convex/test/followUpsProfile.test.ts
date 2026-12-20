@@ -1,12 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * The profile Follow-ups tab queries: `profileOpenCards` (pinned groups) and
- * `listForProfilePage` (paginated history).
- *
- * Failure modes this guards: another user's cards leaking in, an open card
- * landing in the wrong group, groups or pages out of newest-first order, and
- * internal fields (workflowId, sessionId) reaching the client.
- */
 import type { WorkflowId } from "@convex-dev/workflow";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../_generated/api";

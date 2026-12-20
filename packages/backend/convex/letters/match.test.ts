@@ -1,10 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * The letters contract, slice 3 (spec: docs/plan/letters.md §5, §6): the
- * recipient pool, placement and its live checks, the three pushes, the
- * background re-check and the hourly sweep. Model calls and pushes are
- * stubbed.
- */
 import type { WorkflowId } from "@convex-dev/workflow";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
@@ -91,7 +85,6 @@ vi.mock("../lib/pushNotifications", () => ({
 	},
 }));
 
-// 2026-11-19 12:00 UTC.
 const NOW = Date.UTC(2026, 10, 19, 12);
 const HOUR_MS = 60 * 60 * 1000;
 
@@ -130,7 +123,6 @@ async function adult(n: number, root: SeededUser["root"]): Promise<SeededUser> {
 	return user;
 }
 
-/** A session's understanding for `user`, as the pipeline stores it. */
 async function session(
 	user: SeededUser,
 	metadata: Partial<Doc<"emotional_metadata">> = {},
@@ -157,7 +149,6 @@ const optIn = (user: SeededUser) =>
 		promptVersion: "letters.offer.v1",
 	});
 
-/** An adult with a fresh, matchable session who said Yes. */
 async function recipient(
 	n: number,
 	root: SeededUser["root"],
@@ -179,7 +170,6 @@ const rowOf = (user: SeededUser) =>
 			.unique()
 	);
 
-/** Out of the pool, with nothing copied from a session left behind. */
 function expectOut(row: Doc<"letter_profiles"> | null) {
 	expect(row?.pool).toBe("out");
 	expect(row?.aim).toBeUndefined();
@@ -191,7 +181,6 @@ const refresh = (user: SeededUser) =>
 		emotionalProfileId: user.profileId,
 	});
 
-/** A letter that passed the check `checkedAgoMs` ago. */
 const waitingLetter = (
 	sender: SeededUser,
 	extra: Partial<Doc<"letters">> = {},
@@ -212,10 +201,6 @@ const waitingLetter = (
 const place = (root: SeededUser["root"], letterId: Id<"letters">) =>
 	root.mutation(internal.letters.match.place, { letterId });
 
-/**
- * One sweep's placement pass: `placeWaiting` and every run it schedules
- * after itself, in order. Returns how many mutations the pass took.
- */
 async function sweepPlace(root: SeededUser["root"]): Promise<number> {
 	const MAX_RUNS = 500;
 	let args = {};
@@ -290,14 +275,12 @@ describe("letters aims", () => {
 		expect(
 			letterAimOf({ primaryEmotion: "exhaustion", thematicTags: [] })
 		).toBe("sleep");
-		// A theme beats the emotion's broad family…
 		expect(
 			letterAimOf({
 				primaryEmotion: "homesickness",
 				thematicTags: ["isolation"],
 			})
 		).toBe("loneliness");
-		// …and the family is the last resort.
 		expect(
 			letterAimOf({ primaryEmotion: "disappointment", thematicTags: ["work"] })
 		).toBe("low");
@@ -354,7 +337,6 @@ describe("letters.pool", () => {
 
 	it("keeps out anyone who isn't a confirmed adult", async () => {
 		const root = asUnauthed();
-		// Opted in as an adult; support later corrected the date of birth.
 		const user = await recipient(1, root);
 		await root.run(async (ctx) => {
 			const declaration = await ctx.db
@@ -521,15 +503,12 @@ describe("letters.match.place", () => {
 		await root.mutation(internal.jobs.dataWipe.wipe, {
 			emotionalProfileId: sender.profileId,
 		});
-		// The letter no longer names its sender anywhere a client reads.
 		expect((await letter(root, first))?.senderProfileId).toBeUndefined();
 		expect(
 			JSON.stringify(await reader.t.query(api.letters.received.list, {}))
 		).not.toContain(sender.profileId);
 		await reader.t.mutation(api.letters.received.hide, { id: first });
 
-		// Past the reader's week of rest, they're ready again, but never for
-		// this sender.
 		vi.setSystemTime(NOW + 8 * DAY_MS);
 		await refresh(reader);
 		expect((await rowOf(reader))?.pool).toBe("ready");
@@ -542,13 +521,11 @@ describe("letters.match.place", () => {
 		const root = asUnauthed();
 		const sender = await adult(1, root);
 		const sleeping = await recipient(2, root);
-		// 12:00 UTC is before 13:00: quiet.
 		await setNotifications(sleeping, {
 			quietWindow: { dontReachAfter: 22, dontReachBefore: 13 },
 			timezone: "UTC",
 		});
 		const awake = await recipient(3, root);
-		// The sleeper comes first in the pool, so they're tried and skipped.
 		for (const [user, tiebreak] of [
 			[sleeping, 0],
 			[awake, 0.9],
@@ -563,7 +540,6 @@ describe("letters.match.place", () => {
 		const id = await waitingLetter(sender);
 		expect(await place(root, id)).toBe(true);
 		expect((await letter(root, id))?.recipientProfileId).toBe(awake.profileId);
-		// Out until the window ends, so the next letter doesn't read them again.
 		expect(await rowOf(sleeping)).toMatchObject({
 			pool: "out",
 			poolCheckAt: Date.UTC(2026, 10, 19, 13),
@@ -589,7 +565,6 @@ describe("letters.match.place", () => {
 		const sessionId = await seedSession(root, reader.profileId);
 		await openFollowUp(reader, sessionId, card);
 		expect(await place(root, await waitingLetter(sender))).toBe(false);
-		// Out of the pool while it's open, and a refresh keeps them out.
 		expect(await rowOf(reader)).toMatchObject({
 			pool: "out",
 			poolCheckAt: NOW + HOUR_MS,
@@ -607,7 +582,6 @@ describe("letters.match.place", () => {
 			timezone: "UTC",
 		});
 		const id = await waitingLetter(sender);
-		/** `ctx` with this many queries left in the transaction. */
 		const withQueriesLeft = (ctx: MutationCtx, remaining: number) =>
 			({
 				...ctx,
@@ -623,12 +597,10 @@ describe("letters.match.place", () => {
 			root.run((ctx) =>
 				placeLetter(withQueriesLeft(ctx, remaining), id, Date.now())
 			);
-		// The reserve plus one refresh: no room to try even the first.
 		expect(
 			await placeWith(PLACE_BUDGET_RESERVE.queries + REFRESH_BUDGET.queries)
 		).toEqual({ aimOnly: false, anyone: false, none: true });
 		expect((await rowOf(sleeping))?.pool).toBe("ready");
-		// With room the same walk tries them: the pool is why, not the budget.
 		expect(await placeWith(4096)).toEqual({
 			aimOnly: false,
 			anyone: true,
@@ -744,7 +716,6 @@ describe("letters.match.place", () => {
 		});
 		const heavierAimed = await recipient(4, root);
 		const longestAimed = await recipient(5, root);
-		// heavierAimed had a letter long ago; longestAimed never has.
 		const row = await rowOf(heavierAimed);
 		await root.run((ctx) =>
 			ctx.db.patch("letter_profiles", must(row, "the letter profile")._id, {
@@ -866,9 +837,7 @@ describe("letters.push.send", () => {
 		const { id, reader, root, sender } = await placed();
 		await root.run((ctx) => ctx.db.patch("letters", id, { openedAt: NOW }));
 		await push(root, id, reader, "letter_for_you");
-		// Not acknowledged: nothing to say.
 		await push(root, id, sender, "letter_acknowledged");
-		// Not theirs.
 		await push(root, id, reader, "letter_received");
 		await root.run((ctx) =>
 			ctx.db.patch("letters", id, { acknowledgedAt: NOW, reportedAt: NOW })
@@ -983,12 +952,10 @@ describe("letters.check.recheck", () => {
 		await recheck(root, id);
 		const lateRisk = async () =>
 			(await sender.t.query(api.letters.status.get, {})).lateRisk;
-		// Raised to crisis while the client was showing support resources.
 		await sender.t.mutation(api.letters.status.lateRiskShown, {
 			shown: "elevated",
 		});
 		expect(await lateRisk()).toBe("crisis");
-		// A call that doesn't say what it showed counts as elevated care.
 		await sender.t.mutation(api.letters.status.lateRiskShown, {});
 		expect(await lateRisk()).toBe("crisis");
 		await sender.t.mutation(api.letters.status.lateRiskShown, {
@@ -1044,7 +1011,6 @@ describe("letters.check.recheck", () => {
 		]);
 		await sender.t.mutation(api.letters.sent.dismiss, { id });
 		expect(await sender.t.query(api.letters.sent.list, {})).toEqual([]);
-		// Still kept for its review.
 		expect((await letter(root, id))?.status).toBe("held");
 	});
 
@@ -1068,8 +1034,6 @@ describe("letters.check.recheck", () => {
 			language: "en",
 		};
 		await recheck(root, id);
-		// The held copy stands for both: no second copy of the words, and
-		// nothing in Sent to go stale once that copy's review is decided.
 		expect(await letter(root, id)).toBeNull();
 		expect((await letter(root, first))?.status).toBe("held");
 		const [reviews, strikes] = await root.run(async (ctx) => [
@@ -1105,7 +1069,6 @@ describe("letters.check.recheck", () => {
 	it("still unavailable: tries again later, then leaves it to the sweep", async () => {
 		const { id, root } = await unchecked();
 		stub.verdict = null;
-		// One re-check per scheduled delay.
 		for (const _delay of RECHECK_DELAYS_MS) {
 			await recheck(root, id);
 		}
@@ -1131,7 +1094,6 @@ describe("letters.check.recheck", () => {
 					ctx.db.system.query("_scheduled_functions").collect()
 				)
 			).filter((j) => j.name.includes("letters/check")).length;
-		// The 5-minute re-check never wrote its outcome; not overdue yet.
 		vi.setSystemTime(NOW + RECHECK_DELAYS_MS[0]);
 		await root.mutation(internal.letters.sweep.uncheckedDue, {});
 		expect(await rechecksScheduled()).toBe(1);
@@ -1139,7 +1101,6 @@ describe("letters.check.recheck", () => {
 		vi.setSystemTime(NOW + RECHECK_DELAYS_MS[0] + RECHECK_OVERDUE_MS);
 		await root.mutation(internal.letters.sweep.uncheckedDue, {});
 		expect(await rechecksScheduled()).toBe(2);
-		// An overlapping sweep doesn't start a second.
 		await root.mutation(internal.letters.sweep.uncheckedDue, {});
 		expect(await rechecksScheduled()).toBe(2);
 		expect((await letter(root, id))?.status).toBe("unchecked");
@@ -1242,14 +1203,12 @@ describe("letters.sweep", () => {
 		expect(count("returned")).toBe(expired);
 		expect(count("received")).toBe(2);
 		expect(count("waiting")).toBe(live.length - 2);
-		// The two oldest live letters, one to each recipient.
 		expect(
 			new Set([
 				(await rowOf(first))?.unopenedLetterId,
 				(await rowOf(second))?.unopenedLetterId,
 			])
 		).toEqual(new Set([live[0], live[1]]));
-		// Two placements, one search that found no one, then cheap skips.
 		expect(runs).toBeLessThanOrEqual(
 			3 + Math.ceil((expired + live.length) / SWEEP_BATCH) + 1
 		);
@@ -1311,7 +1270,6 @@ describe("letters.sweep", () => {
 
 	it("places another sender's letter when only its own sender stood in the way", async () => {
 		const root = asUnauthed();
-		// The only ready recipient also wrote the oldest letter.
 		const reader = await recipient(2, root);
 		const other = await adult(3, root);
 		const own = await waitingLetter(reader, {}, 2 * HOUR_MS);

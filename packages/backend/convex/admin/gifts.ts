@@ -1,48 +1,25 @@
-/**
- * Admin's gift tools (#1034, spec #1022 "Admin and support"): look a gift up
- * by its code, list a profile's gifts given and received, and cancel an
- * unclaimed gift. Every function is an admin function: Convex refuses
- * anyone without the admin role.
- *
- * Facts only. A gift's typed name and note are its giver's words to whoever
- * holds the code, and no support case in the spec needs them, so staff see
- * only whether it was signed (`signed`, `noted`); the returns validator
- * refuses the words themselves. Staff goodwill grants stay
- * `admin/credits.grantGoodwill`: a gift always means a user paid for it.
- */
 import { ConvexError, v } from "convex/values";
 import type { Doc } from "../_generated/dataModel";
 import { giftByCode } from "../gifts/claim";
 import { adminMutation, adminQuery } from "../lib/adminAuth";
 
-/** Gifts each list on a profile shows, newest bought first. */
 const LIST_LIMIT = 50;
 
-/** Bad input from the admin app: no `ERROR_CODES` entry fits an admin-only refusal. */
 const invalid = (message: string) =>
 	new ConvexError({ code: "invalid_args", message });
 
 const adminGiftValidator = v.object({
 	_id: v.id("gifts"),
-	/** When staff cancelled it, and which admin (Clerk user id). */
 	cancelledAt: v.optional(v.number()),
 	cancelledBy: v.optional(v.string()),
 	claimedAt: v.optional(v.number()),
-	/**
-	 * Who claimed it. On an "unclaimed" Plus month, who it's held for while
-	 * its grant is tried.
-	 */
 	claimerProfileId: v.optional(v.id("emotional_profiles")),
 	code: v.string(),
 	createdAt: v.number(),
-	/** A credit gift's size; absent on a Plus month (one month). */
 	credits: v.optional(v.number()),
-	/** Absent once the giver deleted their account. */
 	giverProfileId: v.optional(v.id("emotional_profiles")),
 	kind: v.union(v.literal("credits"), v.literal("plus_month")),
-	/** Whether the giver added a note. Never the note. */
 	noted: v.boolean(),
-	/** A Plus month's grant, as `gifts/plusMonth.ts` keeps it. */
 	plusGrant: v.optional(
 		v.object({
 			endsAt: v.optional(v.number()),
@@ -58,9 +35,7 @@ const adminGiftValidator = v.object({
 		})
 	),
 	productId: v.string(),
-	/** When the store refunded it to the giver; a claimed gift stays "claimed". */
 	refundedAt: v.optional(v.number()),
-	/** Whether the giver signed it with a name. Never the name. */
 	signed: v.boolean(),
 	source: v.union(v.literal("webhook"), v.literal("app")),
 	status: v.union(
@@ -72,7 +47,6 @@ const adminGiftValidator = v.object({
 	transactionId: v.string(),
 });
 
-/** What staff see of a gift: everything but the giver's name and note. */
 const adminViewOf = (gift: Doc<"gifts">) => ({
 	_id: gift._id,
 	...(gift.cancelledAt !== undefined && { cancelledAt: gift.cancelledAt }),
@@ -122,7 +96,7 @@ export const byCode = adminQuery({
  * The gifts a profile gave and the gifts it received (claimed, or a Plus
  * month held for it), newest bought first, the latest 50 of each by when
  * they were bought (received ones too, not by when claimed); `moreGiven` /
- * `moreReceived` say a list was cut. Both through an index.
+ * `moreReceived` say a list was cut.
  */
 export const ofProfile = adminQuery({
 	args: { profileId: v.id("emotional_profiles") },
@@ -159,11 +133,9 @@ export const ofProfile = adminQuery({
  * working (a claim answers `gift_cancelled`). Records when and which admin.
  *
  * Not a refund: no store call, no credits move, and the giver isn't paid
- * back; a refund stays the store's (`credits/refunds.ts`). Refuses a
- * claimed or refunded gift, and a Plus month held for its claimer while
- * RevenueCat grants it (still "unclaimed", but theirs: a grant may already
- * be landing). Cancelling a gift already cancelled changes nothing and
- * answers `already: true`, so a double click is harmless.
+ * back. Refuses a claimed or refunded gift, and a Plus month held for its
+ * claimer while RevenueCat grants it. Cancelling a gift already cancelled
+ * changes nothing and answers `already: true`.
  */
 export const cancel = adminMutation({
 	args: { giftId: v.id("gifts") },

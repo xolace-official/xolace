@@ -1,15 +1,3 @@
-// @vitest-environment edge-runtime
-/**
- * An event-anchored follow-up's nudge (#1110): once the rewrite anchors it
- * on an event, it nudges once, at 10:00 the morning after the event where
- * they are, past their quiet window, in place of the workflow's cadence, and
- * not at all past the card's expiry. It asks the after version, and the
- * day-after event check-in stands down for it. Driven through the real path:
- * the follow-up's start, extraction, the rewrite, the scheduled nudge, the
- * cadence's nudge and the event check-in sweep. The model is the only
- * stand-in (the workflow's start and cancel are faked: its sleeps aren't
- * under test, its nudge is called as it would be); RAG is the in-memory fake.
- */
 import batchWorkerTest from "@convex-dev/batch-worker/test";
 import workpoolTest from "@convex-dev/workpool/test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -47,10 +35,6 @@ const BEFORE =
 const AFTER = "How did the interview go?";
 const TOOL_QUESTION = "The walk helped last time. Did it help now?";
 
-/**
- * The model: extraction gets `items`, the card writer `CARD_TEXT`, the
- * anchor's writer the event's two questions, or the tool's one.
- */
 const model = vi.hoisted(() => ({ items: '{"items":[]}' }));
 vi.mock("../ai/providers/anthropic", async (orig) => ({
 	...(await orig<typeof import("../ai/providers/anthropic")>()),
@@ -92,10 +76,7 @@ const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
-/** Monday 14 December 2026, noon in London (GMT, UTC+0). A standard card
- * expires 18 days on: Friday 1 January 2027, noon. */
 const MONDAY = Date.UTC(2026, 11, 14, 12);
-/** Friday 18 December, 10:00 in London: the morning after Thursday's event. */
 const FRIDAY_TEN_LONDON = Date.UTC(2026, 11, 18, 10);
 
 const VENT =
@@ -141,7 +122,6 @@ afterEach(() => {
 	vi.useRealTimers();
 });
 
-/** Set their notification settings: time zone, quiet window. */
 async function notify(
 	set: Partial<Doc<"preferences">["notifications"]>
 ): Promise<void> {
@@ -161,10 +141,6 @@ async function notify(
 	});
 }
 
-/**
- * Run what is due within the next hours (extraction, the rewrite), keeping
- * the test's time: a nudge planned days on stays planned.
- */
 async function settle() {
 	const now = Date.now();
 	await user.root.finishAllScheduledFunctions(() =>
@@ -173,7 +149,6 @@ async function settle() {
 	vi.setSystemTime(now);
 }
 
-/** The nudges planned for a card: when each goes, and what it is called with. */
 const plannedFor = async (card: Doc<"follow_up_cards">) =>
 	(
 		await user.root.run((ctx) =>
@@ -192,7 +167,6 @@ const plannedFor = async (card: Doc<"follow_up_cards">) =>
 			id: job._id,
 		}));
 
-/** Run each nudge planned for the card, at the time it was planned for. */
 async function runPlanned(card: Doc<"follow_up_cards">) {
 	const now = Date.now();
 	for (const job of await plannedFor(card)) {
@@ -203,7 +177,6 @@ async function runPlanned(card: Doc<"follow_up_cards">) {
 	vi.setSystemTime(now);
 }
 
-/** Cancel what the seeded session scheduled for itself (achievements, days out). */
 async function cancelPending() {
 	const now = Date.now();
 	vi.clearAllTimers();
@@ -219,10 +192,6 @@ async function cancelPending() {
 	});
 }
 
-/**
- * A finished session that earned a follow-up, told what the model replies,
- * and memory's read of it, which queues the rewrite. Returns its card.
- */
 async function toldAndRewritten(
 	...items: Record<string, unknown>[]
 ): Promise<Doc<"follow_up_cards">> {
@@ -262,7 +231,6 @@ async function cardOf(
 	return card;
 }
 
-/** The card's nudges, oldest first: when each was queued and what it says. */
 const nudgesOf = async (card: Doc<"follow_up_cards">) =>
 	(
 		await user.root.run((ctx) =>
@@ -273,7 +241,6 @@ const nudgesOf = async (card: Doc<"follow_up_cards">) =>
 		)
 	).map((n) => ({ at: n.createdAt, body: n.content.body }));
 
-/** The workflow's cadence nudge, as it calls it at `at`. */
 async function cadenceNudgeAt(card: Doc<"follow_up_cards">, at: number) {
 	vi.setSystemTime(at);
 	await user.root.mutation(internal.followUps.sendFollowUpNudge, {
@@ -281,7 +248,6 @@ async function cadenceNudgeAt(card: Doc<"follow_up_cards">, at: number) {
 	});
 }
 
-/** The day-after event check-ins queued for them. */
 const dayAfterCheckIns = async () =>
 	(
 		await user.root.run((ctx) =>
@@ -294,7 +260,6 @@ const dayAfterCheckIns = async () =>
 		)
 	).filter((o) => o.dedupeKey?.startsWith("event_check_in:day_after:"));
 
-/** The event check-in sweep, as its cron runs it at `at`. */
 async function sweepAt(at: number) {
 	vi.setSystemTime(at);
 	await user.root.mutation(internal.memory.checkIns.sweep, {});
@@ -312,7 +277,6 @@ describe("the morning-after nudge (#1110)", () => {
 			FRIDAY_TEN_LONDON,
 		]);
 
-		// The workflow's stage 1 (Tuesday) and stage 2 (Friday noon) nudges.
 		await cadenceNudgeAt(card, MONDAY + DAY);
 		await cadenceNudgeAt(card, MONDAY + 4 * DAY);
 		expect(await nudgesOf(card)).toEqual([]);
@@ -324,9 +288,7 @@ describe("the morning-after nudge (#1110)", () => {
 	});
 
 	it.each([
-		// 10:00 Friday in Los Angeles (UTC-8) is 18:00 UTC.
 		["America/Los_Angeles", Date.UTC(2026, 11, 18, 18)],
-		// 10:00 Friday in Auckland (UTC+13) is still Thursday, 21:00 UTC.
 		["Pacific/Auckland", Date.UTC(2026, 11, 17, 21)],
 	])(
 		"goes at 10:00 their time in %s, the after version there",
@@ -365,12 +327,9 @@ describe("the morning-after nudge (#1110)", () => {
 			).toMatchObject({ outcome: "moved" });
 		};
 
-		// Moved to Tuesday 22nd: the 23rd's morning, and Friday's plan stands down.
 		await moveTo("2026-12-22");
 		const wednesday = Date.UTC(2026, 11, 23, 10);
 		expect((await cardOf(card.sessionId)).nudgeAt).toBe(wednesday);
-		// Moved again, to Monday 4 January: its morning is past the card's
-		// expiry (1 January, noon), so no nudge goes, the cadence's neither.
 		await moveTo("2027-01-04");
 		expect((await cardOf(card.sessionId)).nudgeAt).toBe(
 			Date.UTC(2027, 0, 5, 10)
@@ -388,24 +347,20 @@ describe("the morning-after nudge (#1110)", () => {
 	it("moves with them when their time zone or quiet window changes", async () => {
 		await notify({ timezone: "Pacific/Auckland" });
 		const card = await toldAndRewritten(INTERVIEW);
-		// 10:00 Friday in Auckland (UTC+13) is Thursday, 21:00 UTC.
 		const auckland = Date.UTC(2026, 11, 17, 21);
 		expect(card.nudgeAt).toBe(auckland);
 
-		// They move to Los Angeles: 10:00 Friday there is 18:00 UTC.
 		await user.t.mutation(api.preferences.update, {
 			notificationTimezone: "America/Los_Angeles",
 		});
 		const losAngeles = Date.UTC(2026, 11, 18, 18);
 		expect((await cardOf(card.sessionId)).nudgeAt).toBe(losAngeles);
 
-		// A reach change moves nothing.
 		await user.t.mutation(api.preferences.update, {
 			notificationReach: "quiet",
 		});
 		expect((await cardOf(card.sessionId)).nudgeAt).toBe(losAngeles);
 
-		// Quiet until 11:00 there: the nudge waits for it.
 		await user.t.mutation(api.preferences.update, {
 			notificationQuietWindow: { dontReachAfter: 22, dontReachBefore: 11 },
 		});
@@ -417,7 +372,6 @@ describe("the morning-after nudge (#1110)", () => {
 			eleven,
 		]);
 
-		// Only the plan standing sends.
 		await runPlanned(card);
 		expect(await nudgesOf(card)).toEqual([
 			{ at: eleven, body: EVENT_AFTER_CARD_TEXT },
@@ -436,7 +390,6 @@ describe("the morning-after nudge (#1110)", () => {
 			});
 		}
 		expect((await cardOf(card.sessionId)).nudgeAt).toBe(auckland);
-		// Auckland's time is planned twice, and both are still the plan.
 		expect((await plannedFor(card)).map((j) => j.at)).toEqual([
 			auckland,
 			Date.UTC(2026, 11, 18, 18),
@@ -484,7 +437,6 @@ describe("the morning-after nudge (#1110)", () => {
 
 		await cadenceNudgeAt(card, MONDAY + DAY);
 		await runPlanned(card);
-		// The cadence's nudge, as written: the planned one stood down.
 		expect(await nudgesOf(card)).toEqual([
 			{ at: MONDAY + DAY, body: CARD_TEXT },
 		]);
@@ -515,7 +467,6 @@ describe("one push about the event the morning after (#1110)", () => {
 
 	it("sends the day-after event check-in once the follow-up nudges no more", async () => {
 		await toldAndRewritten(INTERVIEW);
-		// Back on Thursday morning: the card waits in the app, unnudged.
 		vi.setSystemTime(Date.UTC(2026, 11, 17, 8));
 		await user.t.mutation(api.followUps.markReturn, {});
 

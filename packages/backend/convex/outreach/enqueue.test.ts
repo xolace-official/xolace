@@ -1,16 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * #763: the outreach layer, shipped dark. Driven through `enqueue`, the one
- * way in, with `sendPushToProfile` mocked and the real rate limiter and
- * workpool registered. What can go wrong: a gate runs out of order and the
- * wrong reason is recorded (or a bucket is spent on an outreach a toggle
- * stopped); a repeat call sends twice; an escalation-derived card's own nudge
- * is held with everything else, or another intent slips past it; the 72 h
- * hold or 30-day dormancy leaks; the quiet window drops instead of deferring,
- * or defers an acute nudge; the kill switch or plan gate is ignored; a failed
- * delivery falls back more than once, or not at all; the push payload or its
- * `notification_log` row drifts from today's.
- */
 import workpoolTest from "@convex-dev/workpool/test";
 import type { FunctionArgs } from "convex/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -39,7 +27,6 @@ const h = vi.hoisted(() => ({
 	plus: false,
 	pushes: [] as Sent[],
 	pushFailures: [] as Error[],
-	/** Devices `sendPushToProfile` reaches; 0 = none left to receive it. */
 	pushReach: 1,
 	telegram: {
 		configured: false,
@@ -64,8 +51,6 @@ vi.mock("../streamSetup", async (orig) => ({
 	...(await orig<typeof import("../streamSetup")>()),
 	addToXolaceChannel: noopJob(),
 }));
-// A stand-in second channel, so routing and the one fallback can be seen:
-// Telegram itself has no adapter until rollout stage 3.
 vi.mock("./adapters", async (orig) => {
 	const real = await orig<typeof import("./adapters")>();
 	const { push } = real.ADAPTERS;
@@ -141,7 +126,6 @@ const setNotifications = (
 		});
 	});
 
-/** A user with every outreach toggle on and push enabled. */
 async function reachable(n = 1, root?: SeededUser["root"]) {
 	const user = await asNewUser(n, root);
 	if (!root) {
@@ -224,7 +208,6 @@ async function seedEscalation(user: SeededUser, createdAt: number) {
 	);
 }
 
-/** Link the stand-in Telegram and open its config row. */
 async function linkTelegram(user: SeededUser, order: ("push" | "telegram")[]) {
 	h.telegram.configured = true;
 	await asAdmin(9, user.root).mutation(
@@ -338,7 +321,6 @@ describe("gates", () => {
 			ctx.db.patch("users", user.userId, { accountStatus: "purging" })
 		);
 		const deleted = await enqueue(user, personal);
-		// The purge's last step: the profile itself is gone.
 		await user.root.run((ctx) =>
 			ctx.db.delete("emotional_profiles", user.profileId)
 		);
@@ -361,7 +343,6 @@ describe("gates", () => {
 			tier: "acute",
 		});
 		const otherCard = await seedCard(user);
-		// A crisis event raised the card; the hold does not stop its own nudge.
 		await seedEscalation(user, NOW - HOUR);
 
 		expect(await enqueue(user)).toMatchObject({
@@ -387,7 +368,6 @@ describe("gates", () => {
 		"stops holding once a %s escalation-derived card would have expired",
 		async (status) => {
 			const user = await reachable();
-			// Acute stays pending 45 min + 4 h + 48 h; this one is past that.
 			await seedCard(user, {
 				createdAt: NOW - 60 * HOUR,
 				escalationDerived: true,
@@ -413,7 +393,6 @@ describe("gates", () => {
 
 	it("finds a live escalation-derived card behind a newer lapsed one", async () => {
 		const user = await reachable();
-		// Elevated holds the full 72 h; acute lapses with its own window, under 53 h.
 		await seedCard(user, {
 			createdAt: NOW - 70 * HOUR,
 			escalationDerived: true,
@@ -435,8 +414,6 @@ describe("gates", () => {
 		"holds a %s standard escalation-derived card for 72 h at most",
 		async (status) => {
 			const user = await reachable();
-			// Standard stays pending 18 days, but the hold ends at 72 h, as an
-			// escalation event's does.
 			const cardId = await seedCard(user, {
 				createdAt: NOW - 71 * HOUR,
 				escalationDerived: true,
@@ -507,11 +484,9 @@ describe("gates", () => {
 	it("rate-limits per type bucket", async () => {
 		const user = await reachable();
 		expect(await enqueue(user)).toMatchObject({ outcome: "queued" });
-		// `notification` is shared by gentle returns and pattern nudges.
 		expect(await enqueue(user, { intent: "pattern_nudge" })).toMatchObject({
 			suppressedReason: "rate_limit",
 		});
-		// Its own bucket, so still room.
 		expect(await enqueue(user, { intent: "achievement" })).toMatchObject({
 			outcome: "queued",
 		});
@@ -548,9 +523,6 @@ describe("gates", () => {
 			timezone: "UTC",
 		});
 		const { outreachId } = await enqueue(user);
-		// Gates 2 and 3 run again at send time. A deletion request is used here
-		// rather than a crisis: the workpool's idle loop moves the fake clock
-		// past any 72 h hold before the delivery runs.
 		await user.root.run((ctx) =>
 			ctx.db.patch("users", user.userId, { accountStatus: "deleted" })
 		);
@@ -578,7 +550,6 @@ describe("gates", () => {
 			intent: "nudge",
 			tier: "standard",
 		});
-		// Answered in the app overnight.
 		await user.root.run((ctx) =>
 			ctx.db.patch("follow_up_cards", cardId, { status: "resolved" })
 		);
@@ -608,8 +579,6 @@ describe("gates", () => {
 				intent: "nudge",
 				tier: "standard",
 			});
-			// Opened the app at 07:30: `markReturn` made the card ready, and
-			// the sheet may have shown it since.
 			await user.root.run((ctx) =>
 				ctx.db.patch("follow_up_cards", cardId, { status })
 			);
@@ -722,7 +691,6 @@ describe("gates", () => {
 
 	it.each([
 		{
-			// 23:30 EDT on the night clocks fall back: 08:00 the next day is EST.
 			at: Date.UTC(2026, 10, 1, 3, 30),
 			ends: Date.UTC(2026, 10, 1, 13, 0),
 			name: "fall back",
@@ -964,7 +932,6 @@ describe("fallback", () => {
 	it("falls back when push reaches no device, and logs nothing as delivered", async () => {
 		const user = await reachable();
 		await linkTelegram(user, ["push", "telegram"]);
-		// No token at all, or every device reaped: nothing to receive it.
 		h.pushReach = 0;
 		const { outreachId } = await enqueue(user);
 		await drain(user);
@@ -1053,9 +1020,7 @@ describe("rollout stage 2: the push cutover (#764)", () => {
 		const callers = Object.entries(sources).filter(([, text]) =>
 			reachesOut(text)
 		);
-		// The seven `schedule` call sites, the crons and the deprecated wrapper.
 		expect(callers.length).toBeGreaterThanOrEqual(8);
-		// What each of them used to read to gate itself.
 		const gate = SAFETY_GATE_REFERENCE;
 		const gating = callers
 			.filter(([, text]) => gate.test(text))

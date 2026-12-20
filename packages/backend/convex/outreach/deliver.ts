@@ -31,21 +31,11 @@ import {
 	type SuppressedReason,
 } from "./validators";
 
-/**
- * Delivery (#760): one `outreach_deliveries` row per attempt on a channel,
- * run on that channel's workpool. A failed or unreachable delivery gets one
- * fallback to the next eligible channel, at most once per outreach. No answer
- * is not a failure.
- */
-
-/** An outreach has one delivery, plus at most one fallback. */
 const MAX_DELIVERIES_PER_OUTREACH = 10;
 
-/** Tries per delivery for `retry` errors before it counts as failed. */
 const MAX_ATTEMPTS = 5;
 const DEFAULT_RETRY_MS = 30_000;
 
-/** Write a delivery and put it on its channel's workpool. */
 export async function startDelivery(
 	ctx: MutationCtx,
 	args: {
@@ -114,7 +104,6 @@ const attemptErrorValidator = v.object({
 	kind: channelErrorKindValidator,
 });
 
-/** How one try went: a receipt, or the `ChannelError` it threw. */
 const attemptValidator = v.union(
 	v.object({ ok: v.literal(true), receipt: receiptValidator }),
 	v.object({ error: attemptErrorValidator, ok: v.literal(false) })
@@ -132,11 +121,6 @@ function failedAttempt(error: ChannelError): Attempt {
 	};
 }
 
-/**
- * Whether the in-app moment a missed-beat push stands in for was shown (or
- * is gone): "a moment the app showed never pushes". A badge push stands down
- * once any badge it names was seen; a daily quote push once its quote is open.
- */
 async function momentSeen(
 	ctx: MutationCtx,
 	moment: Exclude<OutreachMoment, { kind: "memory_item" }>
@@ -164,17 +148,6 @@ type Recheck =
 	/** The person may still be reached, but not on this delivery's channel. */
 	| { kind: "closed"; reason: IneligibilityReason };
 
-/**
- * Why a queued delivery may no longer go, if it may not. A nudge invites the
- * user back to its follow-up: once they're back (the card is ready or shown)
- * or it's answered, dismissed or gone, nothing is left to nudge (a deferral
- * or a retry can outlive it). A missed-beat push stands down once the app
- * showed its moment. A deletion request stops every try. A quiet-window
- * deferral can sit for hours, and what
- * changed in that time still counts: on its first try gates 2–4 run again
- * (a deletion request, a crisis, a toggle turned off), and so does the
- * channel check (push turned off, a kill switch, a lost plan).
- */
 async function heldSince(
 	ctx: MutationCtx,
 	delivery: Doc<"outreach_deliveries">,
@@ -190,9 +163,6 @@ async function heldSince(
 			return { kind: "held", reason: "card_closed" };
 		}
 	}
-	// An event check-in whose time passed while it waited (#1094), or whose
-	// item left memory's reach meanwhile (#1084): forgotten, changed,
-	// expired, or memory turned off.
 	if (outreach.moment?.kind === "memory_item") {
 		const now = Date.now();
 		if (outreach.moment.until !== undefined && now > outreach.moment.until) {
@@ -219,9 +189,6 @@ async function heldSince(
 	} else if (outreach.moment && (await momentSeen(ctx, outreach.moment))) {
 		return { kind: "held", reason: "moment_seen" };
 	}
-	// Every try, retries and undeferred sends included: a deletion request
-	// can land between attempts, and the purge that drains this delivery
-	// runs later, so nothing may go once it's made (#918 review).
 	if (await accountDeleted(ctx, outreach.emotionalProfileId)) {
 		return { kind: "held", reason: "account_deleted" };
 	}
@@ -242,10 +209,6 @@ async function heldSince(
 	return closed ? { kind: "closed", reason: closed } : null;
 }
 
-/**
- * Take a queued delivery for a try: the deferred gates run again and the
- * attempt is counted. Null when there's nothing to send.
- */
 async function claim(
 	ctx: MutationCtx,
 	deliveryId: Id<"outreach_deliveries">
@@ -271,7 +234,6 @@ async function claim(
 			finishedAt: Date.now(),
 			status: "canceled",
 		});
-		// A channel that closed meanwhile is cancelled and rerouted (spec §3).
 		if (recheck.kind === "closed" && (await fallBackOnce(ctx, delivery))) {
 			return null;
 		}
@@ -294,7 +256,6 @@ async function claim(
 	};
 }
 
-/** Record a try: sent, retried on the channel's pool, or failed for good. */
 async function settle(
 	ctx: MutationCtx,
 	delivery: Doc<"outreach_deliveries">,
@@ -333,7 +294,6 @@ async function settle(
 	);
 }
 
-/** Run one delivery through its channel's adapter, in one transaction. */
 export const deliver = internalMutation({
 	args: { deliveryId: v.id("outreach_deliveries") },
 	handler: async (ctx, { deliveryId }) => {
@@ -343,7 +303,6 @@ export const deliver = internalMutation({
 		}
 		const { adapter, delivery, outreach } = claimed;
 		if (adapter.runtime === "action") {
-			// Scheduled before its adapter changed runtime: send it the other way.
 			await ctx.db.patch("outreach_deliveries", deliveryId, {
 				status: "queued",
 			});
@@ -357,8 +316,6 @@ export const deliver = internalMutation({
 				receipt: await adapter.send(ctx, delivery, outreach),
 			};
 		} catch (error) {
-			// Anything else is a bug: let the mutation roll back, and
-			// `onDeliveryComplete` records the failure.
 			if (!(error instanceof ChannelError)) {
 				throw error;
 			}
@@ -370,11 +327,6 @@ export const deliver = internalMutation({
 	returns: v.null(),
 });
 
-/**
- * An action adapter's first half: claim the delivery and decide what to send.
- * Null when nothing is to be sent (including a `prepare` that refused, which
- * is recorded here).
- */
 export const claimForAction = internalMutation({
 	args: { deliveryId: v.id("outreach_deliveries") },
 	handler: async (ctx, { deliveryId }) => {
@@ -400,7 +352,6 @@ export const claimForAction = internalMutation({
 			return null;
 		}
 	},
-	// What `prepare` returns is the adapter's own shape.
 	returns: v.union(
 		v.null(),
 		v.object({ channel: outreachChannelValidator, prepared: v.any() })
@@ -410,10 +361,8 @@ export const claimForAction = internalMutation({
 export const settleAttempt = internalMutation({
 	args: {
 		attempt: attemptValidator,
-		/** Which adapter sent it, for a delivery drained while it was sent. */
 		channel: v.optional(outreachChannelValidator),
 		deliveryId: v.id("outreach_deliveries"),
-		/** When the send began. */
 		sentSince: v.optional(v.number()),
 	},
 	handler: async (ctx, { attempt, channel, deliveryId, sentSince }) => {
@@ -428,11 +377,9 @@ export const settleAttempt = internalMutation({
 	returns: v.null(),
 });
 
-/** Run one delivery through an action adapter: claim, send, record. */
 export const deliverAction = internalAction({
 	args: { deliveryId: v.id("outreach_deliveries") },
 	handler: async (ctx, { deliveryId }) => {
-		// Before the claim: a wipe from here on overtakes the send.
 		const sentSince = Date.now();
 		const claimed = await ctx.runMutation(
 			internal.outreach.deliver.claimForAction,
@@ -452,7 +399,6 @@ export const deliverAction = internalAction({
 				receipt: await adapter.send(ctx, claimed.prepared),
 			};
 		} catch (error) {
-			// Anything else is a bug: `onDeliveryComplete` records the failure.
 			if (!(error instanceof ChannelError)) {
 				throw error;
 			}
@@ -469,7 +415,6 @@ export const deliverAction = internalAction({
 	returns: v.null(),
 });
 
-/** The workpool's verdict, for what the runner couldn't record itself. */
 export const onDeliveryComplete = internalMutation({
 	args: vOnCompleteArgs(v.object({ deliveryId: v.id("outreach_deliveries") })),
 	handler: async (ctx, { context, result }) => {
@@ -477,9 +422,6 @@ export const onDeliveryComplete = internalMutation({
 			"outreach_deliveries",
 			context.deliveryId
 		);
-		// A mutation that threw rolled back to `queued`. An action that threw
-		// after its claim left `sending`, and may already have sent: it fails
-		// without the fallback, so nobody gets the same outreach twice.
 		if (delivery?.status === "sending" && result.kind === "failed") {
 			await ctx.db.patch("outreach_deliveries", delivery._id, {
 				error: { kind: "permanent" },
@@ -529,10 +471,6 @@ async function finish(
 	}
 }
 
-/**
- * The one fallback per outreach: the next eligible channel, sent now. Whether
- * one was started.
- */
 async function fallBackOnce(
 	ctx: MutationCtx,
 	failed: Doc<"outreach_deliveries">

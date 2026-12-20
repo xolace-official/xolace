@@ -5,38 +5,21 @@ import { describe, expect, it } from "vitest";
 const TOP_LEVEL_DECLARATION = /^(export |async |function |const |let )/;
 const DECLARED_NAME = /(?:function|const|let)\s+(\w+)/;
 
-/**
- * Every memory model or embedding call is counted in the cost ledger (#1076):
- * the function that makes it records it through `recordMemoryCost` (or
- * `recordEmbedding` / `recordAnthropicCall`) itself, unless it hands the
- * tokens back to a caller that does. And every reader that blocks by the
- * do-not-record list reads it whole, through `doNotRecordOf`. This scans
- * convex/memory/ for both. Lexical: a function is a top-level declaration
- * that must record once per paid call it makes (or per handed-back search),
- * and a call made through a helper outside the lists below is not seen.
- */
 const SPENDS =
 	/(?<!function )\b(?:request[A-Z]\w*|embedQuery|embed|embedMany|generateText|generateObject|search(?:Episodes|Items|Tools))\(|\brag\.(?:add|addAsync|search)\(|\.messages\.(?:create|stream)\(/g;
 const RECORDS = /\brecord(?:MemoryCost|Embedding|AnthropicCall)\(/g;
 
-/** Functions that return the tokens they spent for their caller to record. */
 const HANDS_BACK: Record<string, string> = {
 	searchEpisodes: "returns embedTokens; recall (memory/gate.ts) records them",
 	searchItems: "returns embedTokens; recall (memory/gate.ts) records them",
 	searchTools: "returns embedTokens; recall and fittingTools record them",
 };
 
-/** Functions whose one record sums several paid calls' tokens, and how. */
 const ONE_RECORD_FOR_ALL: Record<string, string> = {
 	recall:
 		"one recordEmbedding adds the query embed to the three lanes' embedTokens",
 };
 
-/**
- * Reads of the do-not-record table other than `doNotRecordOf`, per file, and
- * why none of them blocks by the list. A new read changes the count: route it
- * through `doNotRecordOf`, or add it here if it doesn't block.
- */
 const LIST_READS: Record<string, [number, string]> = {
 	"memory/doNotRecord.ts": [1, "doNotRecordOf itself"],
 	"memory/forget.ts": [2, "one forget's own entries, to rebuild or undo it"],
@@ -61,7 +44,6 @@ function sources(dir = path.join(ROOT, "memory")): string[] {
 	});
 }
 
-/** The source cut at each top-level declaration, with its first line. */
 function declarations(src: string) {
 	const lines = src.split("\n");
 	const starts = lines.flatMap((line, i) =>
@@ -74,7 +56,6 @@ function declarations(src: string) {
 	}));
 }
 
-/** Declarations that make more paid calls than they record, unless they hand the tokens back. */
 function unrecorded(file: string, src: string): string[] {
 	return declarations(src).flatMap(({ body, line, name }) => {
 		const paid = [...body.matchAll(SPENDS)].length;

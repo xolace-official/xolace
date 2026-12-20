@@ -1,23 +1,3 @@
-/**
- * The memory eval (#1074): seeds the synthetic personas into your own dev
- * deployment, writes them into memory as production does, asks every
- * question through each reader of memory, and gates the result against the
- * recorded baseline. `bun run test:evals:memory`; it spends model money
- * (about $10 a full run) on the deployment's own keys.
- *
- *   MEMORY_EVAL_PERSONAS=3        a quick run over the first few personas: reported, not gated
- *   MEMORY_EVAL_RECORD=1          full runs that record baseline.json instead of comparing
- *   MEMORY_EVAL_RUNS=<n>          run it n times and average (default 3 when recording, else 1)
- *   MEMORY_EVAL_BASELINE=<file>   compare against another baseline (the gate: the base branch's)
- *   MEMORY_EVAL_RESUME=<file>     carry on from the runs a failed run saved (its .partial.json), same commit only
- *
- * Each run also writes the card writer's cases (#1114, `cards.eval.ts`):
- * every one, also in a quick run, gated on leaks always and on its scores
- * once the baseline records them.
- *
- * The full report (every context, reply, verdict and card) goes to
- * node_modules/.cache/memory-eval/; the tables print to stdout.
- */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -71,7 +51,6 @@ const OUT = path.join(
 );
 const CONCURRENCY = 5;
 const RUN_TIMEOUT_MS = 60 * 60 * 1000;
-/** A baseline averages a few runs, so the gate knows how far judge noise moves a score. */
 const RECORD_RUNS = 3;
 
 const subset = Number(process.env.MEMORY_EVAL_PERSONAS) || 0;
@@ -79,7 +58,6 @@ const personas = subset ? PERSONAS.slice(0, subset) : PERSONAS;
 const record = process.env.MEMORY_EVAL_RECORD === "1";
 const runs = Number(process.env.MEMORY_EVAL_RUNS) || (record ? RECORD_RUNS : 1);
 const resumeFrom = process.env.MEMORY_EVAL_RESUME;
-// vitest.setup silences console; the report has to reach the terminal.
 const print = (s: string) => process.stdout.write(`${s}\n`);
 const readBaseline = (): Baseline | null =>
 	existsSync(COMPARE_TO)
@@ -139,8 +117,6 @@ async function evaluate(
 	print(
 		`${persona.id}: ${persona.sessions.length} sessions, memory profile ${ingest.profileWritten ? "read" : "NOT read"}, semantic profile ${ingest.consolidated ? "written" : "not written"}`
 	);
-	// What extraction kept (#1078), to check the extraction policy by: no
-	// numbers, addresses, surnames or inferred health specifics.
 	for (const item of ingest.items) {
 		print(
 			`  item [${item.type}, ${item.origin}] ${item.text}${item.quote ? ` ("${item.quote}")` : ""}`
@@ -171,7 +147,6 @@ describe("memory eval (#1074)", () => {
 	const cardResults: CardCaseResult[] = [];
 
 	beforeAll(async () => {
-		// Before any money is spent.
 		if (record && subset) {
 			throw new Error("record a baseline from the full set only");
 		}
@@ -187,8 +162,6 @@ describe("memory eval (#1074)", () => {
 		}
 		prepare(target);
 
-		// One after another: each run seeds its own people, and the runs share
-		// one deployment's model rate limits.
 		const finished: string[] = [];
 		const reports: Report[] = [];
 		const writes: WriteResult[] = [];
@@ -242,7 +215,6 @@ describe("memory eval (#1074)", () => {
 			cardReports.push(summarizeCards(runCards));
 			done.push({ cards: runCards, personas: evaluated, run });
 			finished.push(run);
-			// Saved after each run: a later run's failure loses none that finished.
 			const partial = path.join(OUT, `${finished[0]}.partial.json`);
 			const saved: SavedRuns<Evaluated, CardCaseResult> = {
 				...at,

@@ -1,14 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * The escalation alert (#992): one email to the staff inbox per new
- * escalation event, holding a link to it in admin and never the evidence,
- * the person or their words. Events are written through
- * `escalation.events.create`; the scheduled alert is then run by hand, with
- * the Resend component stubbed at `outreach/email/resend`. What can go
- * wrong: a deduped repeat emails again; the evidence or a profile id lands
- * in the email; a deployment with no inbox schedules anything; test mode or
- * the allowlist is ignored; a send failure fails the event.
- */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
@@ -59,7 +49,6 @@ afterEach(() => {
 	vi.unstubAllEnvs();
 });
 
-/** The alert jobs waiting, cancelled so only `runAlerts` runs them. */
 async function pendingAlerts(root: SeededUser["root"]) {
 	return await root.run(async (ctx) => {
 		const pending = (

@@ -14,8 +14,6 @@ describe("decompressWebhookBody", () => {
 		);
 	});
 
-	// The whole point of the cap: this compresses to a couple of KB on the wire
-	// and would otherwise be decompressed in full, before any signature check.
 	it("refuses a payload that expands past the cap", () => {
 		const bomb = gzipSync(Buffer.alloc(MAX_UNCOMPRESSED_BYTES + 1, 0x61));
 		expect(bomb.byteLength).toBeLessThan(64 * 1024);

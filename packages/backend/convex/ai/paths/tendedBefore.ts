@@ -3,11 +3,6 @@ import { type Domain, domainOf } from "../../lib/understandingVocab";
 import { slugKey } from "./bind";
 import { kindlingsIn, type ProfileId, slugOf, stepsOf } from "./history";
 
-/**
- * What was tended during this domain's previous stretch, on kindlings whose
- * session touched the domain — read for a returning stretch only. `types`
- * goes to the prompt (#565); `slugs` (as `slugKey`s) are what the binder re-offers (#566).
- */
 export async function tendedBefore(
 	ctx: QueryCtx,
 	profileId: ProfileId,

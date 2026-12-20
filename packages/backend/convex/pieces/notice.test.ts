@@ -1,13 +1,3 @@
-// @vitest-environment edge-runtime
-/**
- * Telling a maker their piece is ready (#1005), through `pieces.make.generate`
- * with ElevenLabs faked at `fetch`, R2 in memory and the push caught where it
- * leaves for the maker's devices (`sendPushToProfile`). Failure modes: the
- * push carries the lyrics or the description, or nothing of the title; a
- * failed or refused piece goes untold, or names the wrong credits; the push
- * follows outreach's quiet hours, or ignores the Pieces switch or the main
- * one.
- */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../_generated/api";
 import { cancelWelcome } from "../test/fixtures.helpers";
@@ -63,12 +53,10 @@ vi.mock("../lib/rateLimits", async (orig) => ({
 }));
 vi.mock("../revenuecat", () => revenuecatMock(() => false));
 
-// Wednesday 2026-10-21, noon UTC (test users have no timezone → UTC).
 const MID_OCT = Date.UTC(2026, 9, 21, 12);
 const DESCRIPTION = "soft rain on a window, slow piano, a little hope";
 const LYRICS = "I kept the light on for you";
 
-/** A detailed-compose response: JSON, then an MP3 as long as asked. */
 function detailed(json: unknown, ms: number) {
 	const boundary = "b0undary42";
 	const enc = new TextEncoder();
@@ -108,7 +96,6 @@ interface Body {
 	music_length_ms?: number;
 }
 
-/** ElevenLabs as the test sets it: a piece with this title, or an answer. */
 const elevenlabs = vi.hoisted(() => ({
 	answer: null as (() => Response) | null,
 	title: "Morning Glass" as string | undefined,
@@ -147,7 +134,6 @@ afterEach(() => {
 	vi.unstubAllEnvs();
 });
 
-/** A maker who allowed notifications: the main switch is on. */
 async function maker(n = 1) {
 	const user = await asNewUser(n);
 	await cancelWelcome(user.root);
@@ -178,7 +164,6 @@ async function make(user: SeededUser, lyrics?: string) {
 	if (started.outcome !== "started") {
 		throw new Error(`expected a start, got ${started.outcome}`);
 	}
-	// The making and the push it schedules; never the 7-day expiry.
 	vi.advanceTimersByTime(0);
 	await user.root.finishInProgressScheduledFunctions();
 	vi.advanceTimersByTime(0);
@@ -217,7 +202,6 @@ describe("the ready push (#1005)", () => {
 	});
 });
 
-/** Merges into the maker's notification preferences, as the app's writes do. */
 const setNotifications = (user: SeededUser, partial: Record<string, unknown>) =>
 	user.root.run(async (ctx) => {
 		const prefs = await ctx.db
@@ -278,7 +262,6 @@ describe("the Pieces switch (#1005)", () => {
 
 	it("ignores quiet hours: the push goes at once", async () => {
 		const user = await maker();
-		// Reachable 17:00 to 23:59 only: noon UTC is quiet.
 		await setNotifications(user, {
 			quietWindow: { dontReachAfter: 23, dontReachBefore: 17 },
 			timezone: "UTC",

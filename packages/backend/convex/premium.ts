@@ -9,12 +9,6 @@ import { hasPremium, PLUS_ENTITLEMENT_ID } from "./lib/premium";
 import { queueKindling } from "./paths/settingUp";
 import { posthog } from "./posthog";
 
-// =============================================================
-// PREMIUM — client entitlement query + RevenueCat lifecycle hooks.
-// The query is the client counterpart of hasPremium(); the hooks are
-// fired by the webhook ingestion in convex/revenuecat.ts.
-// =============================================================
-
 // Mirror the component's Store / OwnershipType literal unions so the
 // hook signatures satisfy EntitlementActivatedHook / *DeactivatedHook.
 const storeValidator = v.union(
@@ -40,9 +34,9 @@ const ownershipTypeValidator = v.union(
 );
 
 /**
- * Reactive server truth for the client. Flips the instant a webhook
- * lands. Returns appUserId so the client passes the same id to
- * Purchases.logIn() — RC appUserId must match what the server checks.
+ * Reactive server truth for the client. Returns appUserId so the client passes
+ * the same id to Purchases.logIn() — RC appUserId must match what the server
+ * checks.
  */
 export const getEntitlement = query({
 	args: {},
@@ -62,11 +56,6 @@ export const getEntitlement = query({
 	}),
 });
 
-/**
- * Actions can't call hasPremium() directly (it needs QueryCtx | MutationCtx).
- * This lets an internalAction check premium status via ctx.runQuery when it
- * only holds a profile id, not the ctx to load one itself.
- */
 export const checkPremiumForProfile = internalQuery({
 	args: { emotionalProfileId: v.id("emotional_profiles") },
 	handler: async (ctx, args) => {
@@ -81,18 +70,6 @@ export const checkPremiumForProfile = internalQuery({
 	},
 });
 
-// Hook payloads carry appUserId = emotionalProfileId = PostHog distinctId,
-// so entitlement funnels stitch with zero aliasing. Hooks retry on failure,
-// so these must be idempotent — a duplicate capture is harmless, and the one
-// DB write (clearing `pendingKindlingSessionId`) happens in the same
-// transaction as the schedule it fulfils, so a retry finds nothing to do.
-
-/**
- * Fired when the component marks an entitlement active (purchase, renewal,
- * trial start, uncancel). Server-side PostHog signal, allotted credits
- * topped up to the Plus allotment (#966), plus fulfilment of a kindling
- * bought at session-end (`paths.requestKindling`).
- */
 export const onEntitlementActivated = internalMutation({
 	args: {
 		appUserId: v.string(),
@@ -130,8 +107,6 @@ export const onEntitlementActivated = internalMutation({
 		if (profile) {
 			await applyPlusChange(ctx, profile._id, "started", Date.now());
 		}
-		// Steadiness insights never ran while free (#525): one run now. This hook
-		// fires only on inactive → active (an upgrade or a return), never on a renewal.
 		if (
 			profile?.firstSessionAt !== undefined &&
 			!(await hasInsights(ctx, profile._id))
@@ -154,14 +129,6 @@ export const onEntitlementActivated = internalMutation({
 	},
 });
 
-/**
- * Fired when the component marks an entitlement inactive (expiration,
- * refund, cancellation past expiry). Server-side PostHog signal, allotted
- * credits clamped to the free allotment (#966), and the next gifted Plus
- * month waiting for this Plus to end started (#1029). Plus that simply runs
- * out doesn't fire this (RevenueCat's webhook lands after the end, when the
- * component already counts it inactive): an hourly sweep starts those.
- */
 export const onEntitlementDeactivated = internalMutation({
 	args: {
 		appUserId: v.string(),

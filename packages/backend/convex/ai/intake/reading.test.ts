@@ -8,7 +8,6 @@ import {
 
 const SAFE: SafetyVerdict = { level: "none", resources: [] };
 
-/** What the reader model says, as JSON text. */
 const said = (body: object) => JSON.stringify(body);
 
 const deps = (overrides: Partial<ReadingDeps> = {}): ReadingDeps => ({

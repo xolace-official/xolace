@@ -1,13 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * A fixed-price hold for a spend that isn't talk (#996), so a piece can
- * hold credits the way talk does. Failure modes: it takes purchased credits
- * while allotted ones are left; completing it charges anything but the
- * price, or the wrong bucket first; releasing it keeps some back; holding
- * the same thing twice sets credits aside twice; it and a talk's hold don't
- * add up against the one balance, so together they spend credits that
- * aren't there; its ledger movements carry talk's key or reason.
- */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
@@ -43,7 +34,6 @@ vi.mock("../lib/rateLimits", async (orig) => ({
 const plus = vi.hoisted(() => ({ on: false }));
 vi.mock("../revenuecat", () => revenuecatMock(() => plus.on));
 
-// Wednesday 2026-10-21, noon UTC (test users have no timezone → UTC).
 const MID_OCT = Date.UTC(2026, 9, 21, 12);
 const OCT_31_LATE = Date.UTC(2026, 9, 31, 23, 59);
 const NOV_1 = Date.UTC(2026, 10, 1, 0, 1);
@@ -65,7 +55,6 @@ const credits = async (user: SeededUser) => {
 	return { allotted, purchased, total };
 };
 
-/** Gives the user `amount` purchased credits, as staff goodwill. */
 const givePurchased = (user: SeededUser, amount: number) =>
 	user.root.run((ctx) =>
 		grantGoodwill(ctx, {
@@ -75,7 +64,6 @@ const givePurchased = (user: SeededUser, amount: number) =>
 		})
 	);
 
-/** Holds `amount` credits for a piece, refilling first as a caller must. */
 const holdPiece = (user: SeededUser, subject: string, amount: number) =>
 	user.root.run(async (ctx) => {
 		await refill(ctx, user.profileId, Date.now());
@@ -88,7 +76,6 @@ const holdPiece = (user: SeededUser, subject: string, amount: number) =>
 		});
 	});
 
-/** Reads a piece's open hold back, to complete or release it. */
 const openHold = async (ctx: QueryCtx, holdId: Id<"credit_holds">) => {
 	const row = await ctx.db.get("credit_holds", holdId);
 	if (!row) {
@@ -97,13 +84,11 @@ const openHold = async (ctx: QueryCtx, holdId: Id<"credit_holds">) => {
 	return row;
 };
 
-/** Completes a piece's hold: charged its whole price. */
 const completePiece = (user: SeededUser, holdId: Id<"credit_holds">) =>
 	user.root.run(async (ctx) =>
 		completeHold(ctx, await openHold(ctx, holdId), Date.now())
 	);
 
-/** Releases a piece's hold: every credit given back. */
 const releasePiece = (user: SeededUser, holdId: Id<"credit_holds">) =>
 	user.root.run(async (ctx) =>
 		releaseHold(ctx, await openHold(ctx, holdId), Date.now())
@@ -114,7 +99,7 @@ describe("a fixed-price hold (#996)", () => {
 		const user = await asNewUser();
 		await givePurchased(user, 500);
 
-		const holdId = await holdPiece(user, "piece_a", 400); // 300 allotted + 100 purchased
+		const holdId = await holdPiece(user, "piece_a", 400);
 		expect(await credits(user)).toEqual({
 			allotted: 0,
 			purchased: 400,
@@ -174,7 +159,7 @@ describe("a fixed-price hold across a month's end (#996)", () => {
 		vi.setSystemTime(OCT_31_LATE);
 		const user = await asNewUser();
 		await givePurchased(user, 500);
-		const holdId = await holdPiece(user, "piece_a", 400); // 300 allotted + 100 purchased
+		const holdId = await holdPiece(user, "piece_a", 400);
 
 		vi.setSystemTime(NOV_1);
 		await releasePiece(user, holdId);
@@ -204,7 +189,7 @@ describe("a fixed-price hold across a month's end (#996)", () => {
 describe("holds of every kind add up against the one balance (#996)", () => {
 	it("a talk can't hold what a piece already holds", async () => {
 		const user = await asNewUser();
-		await holdPiece(user, "piece_a", 200); // 100 of the 300 left: under talk's 2-minute minimum
+		await holdPiece(user, "piece_a", 200);
 
 		await expect(
 			user.t.mutation(internal.talk.session.start, {
@@ -216,13 +201,12 @@ describe("holds of every kind add up against the one balance (#996)", () => {
 
 	it("Plus starting counts a piece's allotted hold toward the Plus allotment", async () => {
 		const user = await asNewUser();
-		await holdPiece(user, "piece_a", 300); // all 300 allotted
+		await holdPiece(user, "piece_a", 300);
 
 		plus.on = true;
 		await user.root.run((ctx) =>
 			applyPlusChange(ctx, user.profileId, "started", Date.now())
 		);
-		// 1800 less the 300 the piece holds; released, it brings the rest.
 		expect((await credits(user)).allotted).toBe(1500);
 	});
 });

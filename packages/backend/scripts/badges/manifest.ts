@@ -1,15 +1,8 @@
-// The approved badge art (#690, #691): `manifest.json` beside this file
-// records, per artKey, the source PNG in `media/` and the ElevenLabs
-// generation Nathaniel approved in the canvas, so any image can be traced
-// back to (and re-downloaded from) its generation.
-
 import { UPLOADABLE_ART_KEYS } from "../../convex/achievements/catalog";
 
 export interface ManifestEntry {
 	artKey: string;
-	/** The approved generation in the ElevenLabs badge flow. */
 	generationId: string;
-	/** The 2K PNG in `media/`; streak rungs of one stage share it. */
 	source: string;
 }
 
@@ -25,7 +18,6 @@ const isEntry = (value: unknown): value is ManifestEntry =>
 	isFilled(value.generationId) &&
 	isFilled(value.source);
 
-/** The manifest's entries, or an error naming what's wrong with it. */
 export function parseManifest(manifest: unknown): ManifestEntry[] {
 	if (!(Array.isArray(manifest) && manifest.every(isEntry))) {
 		throw new Error(

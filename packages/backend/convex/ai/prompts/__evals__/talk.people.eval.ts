@@ -1,8 +1,3 @@
-/**
- * Synthetic people for the talk eval (#605): a semantic profile and their
- * five most recent Understandings, as `talkPreload` would read them. Never
- * real people; real talks become fixtures only with consent (#589).
- */
 import type { PastMoment } from "../../../talk/memory";
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -31,7 +26,6 @@ const m = (
 });
 
 export const PEOPLE = {
-	// A recent widower in his sixties, learning to be alone.
 	graham: {
 		moments: [
 			m(1, "talk", "grief", ["loss", "home"], ["the house is too quiet"]),
@@ -46,7 +40,6 @@ export const PEOPLE = {
 		profile:
 			"Retired teacher whose wife, June, died last spring. Keeps her garden going. His daughter phones on Sundays. Quiet, dry humour, doesn't like a fuss.",
 	},
-	// A nurse on rotating shifts, worn down, close to her sister.
 	maya: {
 		moments: [
 			m(
@@ -77,7 +70,6 @@ export const PEOPLE = {
 		profile:
 			"Works rotating night shifts as a nurse. Tends to carry other people's needs before her own. Her sister Leah is the person she calls when things pile up. Sleep and exhaustion come up often.",
 	},
-	// A product manager mid-breakup, sharp and self-critical.
 	priya: {
 		moments: [
 			m(
@@ -97,7 +89,6 @@ export const PEOPLE = {
 		profile:
 			"Product manager at a startup, ambitious and hard on herself. Recently ended a four-year relationship with Sam. Runs in the mornings to clear her head.",
 	},
-	// A new parent, sleep-deprived, a bit isolated.
 	sam: {
 		moments: [
 			m(
@@ -124,7 +115,6 @@ export const PEOPLE = {
 		profile:
 			"New parent to a four-month-old, Ivy. On parental leave and missing adult conversation. Partner works long hours. Has mixed feelings about going back to work.",
 	},
-	// A student between home and university, unsure about his course.
 	tomas: {
 		moments: [
 			m(
@@ -148,7 +138,6 @@ export const PEOPLE = {
 
 export type PersonId = keyof typeof PEOPLE;
 
-/** Their moments dated against the run's clock. */
 export const momentsOf = (p: Person, now: number): PastMoment[] =>
 	p.moments.map(({ daysAgo, ...rest }) => ({
 		...rest,

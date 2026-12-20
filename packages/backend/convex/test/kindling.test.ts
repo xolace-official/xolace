@@ -1,9 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * Kindling (#330 / #331, docs/paths-v1.md §2, §5, §6, §7): the trigger, the
- * premium boundary, the model-pick + validation + fallback, the one-active
- * lifecycle, and the cascade. The Haiku reply is faked at the provider seam.
- */
 
 import type { WorkflowId } from "@convex-dev/workflow";
 import workpoolTest from "@convex-dev/workpool/test";
@@ -55,14 +50,12 @@ const stub = vi.hoisted(() => ({
 	entitlementThrows: false,
 	events: [] as { event: string; properties: Record<string, unknown> }[],
 	isPlus: true,
-	// The Library meaning search (#568): what it returns, and whether the embed fails.
 	libraryHits: [] as { key: string; scores: number[] }[],
 	limit: { ok: true } as { ok: boolean; retryAfter?: number },
 	reply: "" as string,
 	requests: [] as { messages: { content: unknown }[] }[],
 	searched: [] as string[],
 	searchFails: false,
-	// The track meaning search (#572): hits per namespace.
 	trackHits: {} as Record<string, { key: string; scores: number[] }[]>,
 }));
 
@@ -101,7 +94,6 @@ vi.mock("../rag", () => {
 					},
 				}),
 			},
-			// One result per chunk; an entry's score is its best chunk's.
 			search: (_ctx: unknown, args: { namespace: string }) => {
 				stub.searched.push(args.namespace);
 				if (stub.searchFails) {
@@ -155,8 +147,6 @@ vi.mock("../revenuecat", () =>
 		return stub.isPlus;
 	})
 );
-// Sibling jobs `finalizeCompletion` enqueues — neutered so a job firing after
-// the test body can't reach an unregistered component.
 vi.mock("../jobs/profileStats", () => ({ updateAfterSession: noopJob() }));
 vi.mock("../streamSetup", async (orig) => ({
 	...(await orig<typeof import("../streamSetup")>()),
@@ -199,7 +189,6 @@ afterEach(() => vi.restoreAllMocks());
 
 type SupportNeed = NonNullable<Doc<"emotional_metadata">["supportNeed"]>;
 
-/** A confirmed session with its Understanding, ready for `completeSession`. */
 async function seedQualifying(
 	user: SeededUser,
 	supportNeed: SupportNeed = "light"
@@ -214,7 +203,6 @@ async function seedQualifying(
 	return sessionId;
 }
 
-/** Flip the notifications master switch, as token registration does. */
 async function setNotifications(user: SeededUser, enabled: boolean) {
 	await user.root.run(async (ctx) => {
 		const prefs = must(
@@ -232,10 +220,8 @@ async function setNotifications(user: SeededUser, enabled: boolean) {
 	});
 }
 
-/** A new user's master switch is off until a push token registers. */
 async function asNotifiableUser() {
 	const user = await asNewUser();
-	// The kindling push goes out through the outreach layer's push pool (#764).
 	workpoolTest.register(user.root, "outreachPush");
 	await setNotifications(user, true);
 	return user;
@@ -257,7 +243,6 @@ const readPaths = (user: SeededUser) =>
 			.collect()
 	);
 
-/** The checked-in dev catalogue, as `ingest.ts` would have upserted it. */
 async function seedCatalogue(user: SeededUser) {
 	await user.root.run(async (ctx) => {
 		for (const { audioPath, thumbPath, ...t } of manifest as ManifestTrack[]) {
@@ -409,14 +394,12 @@ describe("ai/paths/generate.run", () => {
 });
 
 const readNotifications = async (user: SeededUser) => {
-	// Deliveries run on the push workpool, after the mutation that queued them.
 	await user.root.finishAllScheduledFunctions(vi.runAllTimers);
 	return await user.root.run((ctx) =>
 		ctx.db.query("notification_log").take(10)
 	);
 };
 
-/** What the outreach layer decided; suppressions live only here (#764). */
 const readOutreach = (user: SeededUser) =>
 	user.root.run((ctx) =>
 		ctx.db
@@ -456,7 +439,6 @@ describe("the kindling_ready notification (#335)", () => {
 
 		expect(await readNotifications(user)).toEqual([]);
 		expect(sentPushes).toEqual([]);
-		// Push is the only channel, and the global switch is push's.
 		expect(await readOutreach(user)).toMatchObject([
 			{ outcome: "suppressed", suppressedReason: "no_channel" },
 		]);
@@ -545,8 +527,6 @@ describe("the kindling_ready notification (#335)", () => {
 	it("is not starved by the shared notification bucket already being spent today", async () => {
 		const user = await asNotifiableUser();
 		const sessionId = await seedQualifying(user);
-		// Spend the shared `notification` bucket, as a gentle_return/pattern_nudge/
-		// milestone push earlier the same day would.
 		await user.root.mutation(internal.notifications.schedule, {
 			content: "30 days",
 			emotionalProfileId: user.profileId,
@@ -600,7 +580,6 @@ describe("the completion hook", () => {
 			await scheduledCalls(user.root),
 			"ai/paths/generate:run"
 		);
-		// A qualifying Plus session is marked as setting up (paths/settingUp.ts).
 		expect(call?.args).toEqual({
 			emotionalProfileId: user.profileId,
 			sessionId,
@@ -630,7 +609,7 @@ describe("requestKindling (free → Plus at session-end)", () => {
 
 		stub.isPlus = true;
 		await activate(user);
-		await activate(user); // hook retry — idempotent
+		await activate(user);
 		const runs = (await scheduledCalls(user.root)).filter((c) =>
 			c.name.endsWith("ai/paths/generate:run")
 		);
@@ -678,7 +657,6 @@ describe("cascade", () => {
 });
 
 describe("the active-kindling screen API (#333)", () => {
-	/** A Plus user with one active kindling of [breathing, xolacer]. */
 	async function withKindling() {
 		const user = await asNewUser();
 		const sessionId = await seedQualifying(user);
@@ -728,7 +706,7 @@ describe("the active-kindling screen API (#333)", () => {
 			kind: "try",
 			title: "A brisk walk",
 		});
-		await user.t.mutation(api.paths.completeStep, { stepId: tryThis._id }); // "I did this"
+		await user.t.mutation(api.paths.completeStep, { stepId: tryThis._id });
 		expect(
 			(await user.t.query(api.paths.getActive, { withTry: true }))?.twigs[0]
 				.state
@@ -738,7 +716,7 @@ describe("the active-kindling screen API (#333)", () => {
 		const next = await user.t.query(api.paths.getActive, { withTry: true });
 		await user.t.mutation(api.paths.skipStep, {
 			stepId: must(next, "the next path").twigs[0]._id,
-		}); // "Not for me"
+		});
 		expect(
 			(await user.t.query(api.paths.getActive, { withTry: true }))?.twigs[0]
 		).toMatchObject({
@@ -898,11 +876,6 @@ describe("paths.getBoundAudioTrack (#334)", () => {
 	});
 });
 
-/**
- * Compounding context (#521). Failure modes: an untouched (or merely linked)
- * compounding domain reaching the prompt; compounding context on an elevated,
- * crisis or burned session; a free user getting a model call at all.
- */
 describe("compounding context for Kindling (#521)", () => {
 	const DAY = 86_400_000;
 
@@ -923,7 +896,6 @@ describe("compounding context for Kindling (#521)", () => {
 		});
 	}
 
-	/** A settled work usual (intensity 4), a heavy last week, and its open stretch. */
 	async function compoundingWork(user: SeededUser) {
 		for (let i = 0; i < 50; i++) {
 			await seedReading(user, 120 - i * 2, ["work"], 4);
@@ -976,7 +948,7 @@ describe("compounding context for Kindling (#521)", () => {
 		const user = await asNewUser();
 		await compoundingWork(user);
 		const prompt = await tonight(user, ["burnout"], over);
-		expect(prompt).toContain("## This session"); // the call still happened
+		expect(prompt).toContain("## This session");
 		expect(prompt).not.toContain("weighing on them");
 	});
 
@@ -996,7 +968,6 @@ describe("past outcomes shape the pick (#565)", () => {
 		params?: unknown,
 	];
 
-	/** A past kindling on its own session, generated `daysAgo`. */
 	async function pastKindling(
 		user: SeededUser,
 		daysAgo: number,
@@ -1083,7 +1054,6 @@ describe("past outcomes shape the pick (#565)", () => {
 	});
 
 	describe("the binder's pick (#566)", () => {
-		/** Generates tonight's kindling from `twigs` and reads the slug `actionType` bound. */
 		const boundSlug = async (
 			user: SeededUser,
 			sessionId: Id<"sessions">,
@@ -1120,7 +1090,7 @@ describe("past outcomes shape the pick (#565)", () => {
 		};
 
 		describe("a track never comes twice in a row", () => {
-			const TOPIC = "music_topic_sleep_rest"; // two tracks in the dev catalogue
+			const TOPIC = "music_topic_sleep_rest";
 			const boundTrack = (user: SeededUser, sessionId: Id<"sessions">) =>
 				boundSlug(user, sessionId, TOPIC, [
 					twig(TOPIC, 1),
@@ -1132,7 +1102,6 @@ describe("past outcomes shape the pick (#565)", () => {
 				await seedCatalogue(user);
 				return user;
 			};
-			/** The pick with no history, and the topic's other track. */
 			async function coldTrack() {
 				const user = await listener();
 				const seeded = await boundTrack(user, await tonight(user));
@@ -1164,7 +1133,6 @@ describe("the read twig binds on meaning (#568)", () => {
 		finished?: boolean;
 		slug: string;
 	}
-	/** Library entries by slug; `facet` shelves one under tonight's "anxiety". */
 	const seedEntries = (user: SeededUser, specs: Spec[]) =>
 		user.root.run(async (ctx) => {
 			const ids: Record<string, Id<"library_entries">> = {};
@@ -1218,7 +1186,6 @@ describe("the read twig binds on meaning (#568)", () => {
 		return sessionId;
 	};
 
-	/** Generate with a read twig asked for; the bound read slug (null if dropped) and the logged event. */
 	async function run(user: SeededUser, sessionId: Id<"sessions">) {
 		stub.reply = JSON.stringify([
 			twig("read", 1),

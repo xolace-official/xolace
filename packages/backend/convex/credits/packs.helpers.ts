@@ -1,10 +1,3 @@
-/**
- * Credit pack test support (#968): a stand-in for RevenueCat's REST API v2
- * behind a stubbed `fetch`, and the pack webhook's body and post. Two dots in
- * the name keep it out of the Convex bundle (see test/harness.helpers.ts).
- * Call `stubRevenueCat()` in `beforeEach`; `vi.unstubAllGlobals()` and
- * `vi.unstubAllEnvs()` in `afterEach` undo it.
- */
 import { vi } from "vitest";
 import type { SeededUser } from "../test/harness.helpers";
 import { PACKS_WEBHOOK_PATH } from "./packs";
@@ -13,40 +6,29 @@ export const PACKS_AUTH = "packs-webhook-secret-for-tests-0123456789";
 const SECRET_KEY = "sk_test_v2";
 const PROJECT = "proj_test";
 
-/** One purchase as v2 lists it (trimmed to the fields a grant reads). */
 interface Listed {
 	environment: string;
 	id: string;
 	object: "purchase";
-	/** RevenueCat's own product id ("prod…"), not the store identifier. */
 	product_id: string;
 	status: string;
 	store: string;
 	store_purchase_identifier: string;
 }
 
-/** RevenueCat's product id for a store identifier, as the stub hands them out. */
 export const rcProductId = (storeIdentifier: string) =>
 	`prod${storeIdentifier.replaceAll("_", "")}`;
 
 const PAGE_SIZE_DEFAULT = 20;
 const TWO_HOURS_MS = 2 * 60 * 60 * 1000;
-/** RevenueCat's own id for the Plus entitlement, as the stub lists it. */
 export const PLUS_ENTITLEMENT_RC_ID = "entl_plus";
 
-/** A promotional entitlement grant, as RevenueCat was asked for it. */
 interface Grant {
 	customer: string;
 	entitlementId: string;
 	expiresAt: number;
 }
 
-/**
- * Stubs `fetch` with RevenueCat's v2 shapes: the customer purchases list
- * answers from `buy`'s records, a page at a time with a `next_page` path;
- * the product endpoint maps RevenueCat's product id back to its store
- * identifier. Any other URL gets an empty 200 (talk's ElevenLabs calls).
- */
 export function stubRevenueCat() {
 	vi.stubEnv("REVENUECAT_PACKS_WEBHOOK_AUTH", PACKS_AUTH);
 	vi.stubEnv("REVENUECAT_SECRET_KEY", SECRET_KEY);
@@ -57,17 +39,13 @@ export function stubRevenueCat() {
 	const state = {
 		down: 0,
 		grantFails: { applied: false, count: 0, status: 0 },
-		/** Runs while a grant is on its way to RevenueCat, before it lands. */
 		onGrant: undefined as (() => Promise<void>) | undefined,
-		/** Runs while a revoke is on its way to RevenueCat, before it lands. */
 		onRevoke: undefined as (() => Promise<void>) | undefined,
 		pageSize: PAGE_SIZE_DEFAULT,
 		revokeFails: { count: 0, status: 0 },
 	};
-	/** Promotional grants RevenueCat applied, and every grant it was asked for. */
 	const grants: Grant[] = [];
 	const grantRequests: Grant[] = [];
-	/** Every revoke of a promotional entitlement RevenueCat was asked for. */
 	const revokes: Omit<Grant, "expiresAt">[] = [];
 	const base = `/v2/projects/${PROJECT}`;
 	const api = "https://api.revenuecat.com";
@@ -107,11 +85,6 @@ export function stubRevenueCat() {
 			: new Response(null, { status: 404 });
 	};
 
-	/**
-	 * A promotional grant, as v2 handles one: another grant of the same
-	 * entitlement whose end is within two hours of this one's is ignored as
-	 * a duplicate. Fails as `failGrants` says, after applying it or not.
-	 */
 	const grant = async (customer: string, body: BodyInit | null | undefined) => {
 		const during = state.onGrant;
 		state.onGrant = undefined;
@@ -145,10 +118,6 @@ export function stubRevenueCat() {
 			: Response.json({ id: customer, object: "customer" }, { status: 201 });
 	};
 
-	/**
-	 * A revoke, as v2 handles one: every active promotional grant of the
-	 * entitlement for that customer ends. Fails as `failRevokes` says.
-	 */
 	const revoke = async (
 		customer: string,
 		body: BodyInit | null | undefined
@@ -219,7 +188,6 @@ export function stubRevenueCat() {
 				return revoke(id, init.body);
 			}
 			if (kind === "customers" && id && sub === "subscriptions") {
-				// Promotional grants, over or not, as the subscriptions they are.
 				return Promise.resolve(
 					Response.json({
 						items: grants
@@ -266,12 +234,7 @@ export function stubRevenueCat() {
 		})
 	);
 	return {
-		/** The customers RevenueCat was asked about, one entry per page. */
 		asked,
-		/**
-		 * RevenueCat lists a one-time purchase for `customer`; `productId` is
-		 * the store identifier, which v2 only gives through the product.
-		 */
 		buy(
 			customer: string,
 			purchase: {
@@ -296,49 +259,30 @@ export function stubRevenueCat() {
 			});
 			customers.set(customer, list);
 		},
-		/** RevenueCat answers every request with `status` until set back to 0. */
 		down(status: number) {
 			state.down = status;
 		},
-		/**
-		 * The next `count` grants answer `status`; with `applied`, RevenueCat
-		 * applies each one first, as when its answer is lost on the way back.
-		 */
 		failGrants(count: number, status = 503, applied = false) {
 			state.grantFails = { applied, count, status };
 		},
-		/** The next `count` revokes answer `status` and revoke nothing (#1031). */
 		failRevokes(count: number, status = 503) {
 			state.revokeFails = { count, status };
 		},
-		/** Every promotional grant RevenueCat was asked for, duplicates too. */
 		grantRequests,
-		/** The promotional grants RevenueCat applied (#1028), less those revoked. */
 		grants,
-		/**
-		 * Runs `during` once, while the next grant is on its way to
-		 * RevenueCat: what happens before a grant in flight lands.
-		 */
 		onNextGrant(during: () => Promise<void>) {
 			state.onGrant = during;
 		},
-		/**
-		 * Runs `during` once, while the next revoke is on its way to
-		 * RevenueCat: what happens before a revoke in flight lands (#1031).
-		 */
 		onNextRevoke(during: () => Promise<void>) {
 			state.onRevoke = during;
 		},
-		/** RevenueCat pages its lists at most `size` items at a time. */
 		pageSize(size: number) {
 			state.pageSize = size;
 		},
-		/** Every revoke RevenueCat was asked for (#1031). */
 		revokes,
 	};
 }
 
-/** A NON_RENEWING_PURCHASE webhook body, as RevenueCat sends it. */
 export function packEvent(e: {
 	id: string;
 	appUserId: string;
@@ -365,10 +309,6 @@ export function packEvent(e: {
 	};
 }
 
-/**
- * A CANCELLATION webhook body (#969): RevenueCat's refund of a one-time
- * purchase, `cancel_reason` CUSTOMER_SUPPORT unless given.
- */
 export function refundEvent(e: {
 	id: string;
 	appUserId: string;
@@ -391,7 +331,6 @@ export function refundEvent(e: {
 	};
 }
 
-/** A TRANSFER webhook body: only who it moved from and to. */
 export const transferEvent = (e: { id: string; from: string; to: string }) => ({
 	api_version: "1.0",
 	event: {
@@ -406,7 +345,6 @@ export const transferEvent = (e: { id: string; from: string; to: string }) => ({
 	},
 });
 
-/** Posts a body to the pack webhook with an Authorization header (none for null). */
 export const postPack = (
 	user: SeededUser,
 	body: unknown,

@@ -24,16 +24,6 @@ import {
 	PREVIEW_URL_TTL_SEC,
 } from "./uploads";
 
-/**
- * Audio tracks and topics for the admin (admin v1 step 6). Media arrives
- * already in R2 (`./uploads.ts`); these mutations point rows at it. The rules
- * match `ai/paths/audioTracks.ts upsertTrack`: the topic prefix fits the
- * family, music carries a licence, and a support track at tier 3 or above
- * needs a safety review. The last two are enforced once it's live, so a draft
- * can wait for its licence and its reviewer.
- */
-
-/** Support tiers from here up are acute enough to need a human safety review (§8). */
 export const SAFETY_REVIEW_TIER = 3;
 
 const { family: familyValidator } = schema.tables.audio_tracks.validator.fields;
@@ -55,7 +45,6 @@ const trackRow = v.object({
 	licence: v.optional(licenceValidator),
 	narrators: v.optional(v.array(v.string())),
 	newUntil: v.optional(v.number()),
-	/** The player's waveform; absent until measured, or when the audio can't be. */
 	peaks: v.optional(trackPeaksValidator),
 	retiredAt: v.optional(v.number()),
 	safetyReviewedAt: v.optional(v.number()),
@@ -76,7 +65,6 @@ const trackRow = v.object({
 
 const topicRow = v.object({
 	coverUrl: v.optional(v.string()),
-	/** The families with a catalogue entry for this topic: the only ones a track can use it in. */
 	families: v.array(familyValidator),
 	hasCover: v.boolean(),
 	slug: v.string(),
@@ -137,9 +125,7 @@ type TrackRules = Pick<
 	| "topic"
 >;
 
-/** Rules that hold for every saved row, live or not. */
 export function assertTrackShape(t: TrackRules) {
-	// The catalogue entry itself, not just the suffix: some topics exist for one family only.
 	const prefix = TOPIC_PREFIX_BY_FAMILY[t.family];
 	if (!(t.topic.startsWith(prefix) && CATALOG_BY_KEY.has(t.topic))) {
 		throw trackError(t, `topic "${t.topic}" is not a ${t.family} topic`);
@@ -167,7 +153,6 @@ export function assertTrackShape(t: TrackRules) {
 	}
 }
 
-/** What a live track needs on top of its shape. A draft can wait for its licence. */
 export function assertTrackLive(t: TrackRules) {
 	if (!t.title.trim()) {
 		throw trackError(t, "needs a title");
@@ -196,12 +181,6 @@ export function assertTrackLive(t: TrackRules) {
 
 type Licence = Infer<typeof licenceValidator>;
 
-/**
- * The editor doesn't show a licence's proof upload or ref, so a save keeps the
- * stored ones, but only while it's the same licence (same source, artist and
- * licence name). A different licence starts without the old proof, even when
- * the client echoes it back from the read.
- */
 export function withStoredProof(
 	incoming: Licence,
 	stored: Licence | undefined
@@ -222,7 +201,6 @@ export function withStoredProof(
 		: licence;
 }
 
-/** Write `next` over `before`, refresh its search text and, if what it embeds changed, its index entry. */
 async function writeTrack(
 	ctx: MutationCtx,
 	identity: UserIdentity,
@@ -230,8 +208,6 @@ async function writeTrack(
 	next: Doc<"audio_tracks">,
 	{ check = true }: { check?: boolean } = {}
 ) {
-	// Retire skips the checks: taking a track down must work even when its
-	// stored row predates a rule (a topic dropped from the catalogue).
 	if (check) {
 		assertTrackShape(next);
 		if (next.active) {
@@ -242,14 +218,13 @@ async function writeTrack(
 	await ctx.db.replace("audio_tracks", before._id, {
 		...fields,
 		...adminStamp(identity),
-		// `sha256` is the audio's hash on tracks, not the record's: keep it.
 		searchText: trackSearchTextOf(next),
 		sha256: next.sha256,
 	});
 	await reindexTrack(ctx, before, before._id);
 }
 
-/** Every track, live or not. 442 in prod: one read until the catalogue nears the cap. */
+/** Every track, live or not. */
 export const list = adminQuery({
 	args: {},
 	handler: async (ctx) =>
@@ -261,7 +236,6 @@ export const list = adminQuery({
 
 /** Every catalogued topic, with its cover and title where a `topics` row has them. */
 export const topics = adminQuery({
-	// Only keys the cache: see `linkWindow`.
 	args: { linkWindow },
 	handler: async (ctx) => {
 		const rows = new Map(
@@ -424,7 +398,6 @@ function assertDuration(durationSec: number) {
 	}
 }
 
-/** The audio key must be one `audioUploadUrl` minted for this track, in a format its waveform can be measured from. */
 function assertAudioKey(family: string, slug: string, key: string) {
 	if (!key.startsWith(audioKeyPrefix(family, slug))) {
 		throw new ConvexError(`"${key}" wasn't uploaded for ${family}/${slug}`);
@@ -501,10 +474,10 @@ export const create = adminMutation({
 });
 
 /**
- * Point a track at newly uploaded audio and drop the old file, as the ingest
- * does. New audio is new content, so a support track's safety review goes
- * with it: a live track that needs one can't take new audio until retired.
- * Its peaks are measured again in the background (`audio/trackPeaks.ts`).
+ * Point a track at newly uploaded audio and drop the old file. New audio is
+ * new content, so a support track's safety review goes with it: a live track
+ * that needs one can't take new audio until retired. Its peaks are measured
+ * again in the background.
  */
 export const replaceAudio = adminMutation({
 	args: {
@@ -519,11 +492,9 @@ export const replaceAudio = adminMutation({
 		assertSha256(sha256);
 		assertAudioKey(t.family, t.slug, key);
 		if (sha256 === t.sha256) {
-			// The same file again: keep the stored copy, and never delete it.
 			if (key !== t.key) {
 				await r2.deleteObject(ctx, key);
 			}
-			// A chance to measure the waveform if it never was.
 			if (t.peaks === undefined) {
 				await measurePeaksLater(ctx, t);
 			}
@@ -533,9 +504,7 @@ export const replaceAudio = adminMutation({
 			...t,
 			durationSec,
 			key,
-			// Measured for the old audio; measure-loudness.ts fills it again.
 			loudness: undefined,
-			// The same, measured again below.
 			peaks: undefined,
 			safetyReviewedAt: t.family === "support" ? undefined : t.safetyReviewedAt,
 			sha256,
@@ -549,8 +518,8 @@ export const replaceAudio = adminMutation({
 
 /**
  * The editor's Measure again, for a support track with no waveform: measures
- * its stored audio in the background (`audio/measurePeaks.ts`). Nothing to
- * do once it has peaks; music never draws a waveform.
+ * its stored audio in the background. Nothing to do once it has peaks; music
+ * never draws a waveform.
  */
 export const measureWaveform = adminMutation({
 	args: { slug: v.string() },

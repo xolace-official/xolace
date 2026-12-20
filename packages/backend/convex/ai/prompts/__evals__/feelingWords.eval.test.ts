@@ -1,21 +1,3 @@
-/**
- * Live eval for B10: the classifier and the mirror read the feeling words
- * people pick, labelled apart from what they wrote (`entryForAi`).
- *
- * Run: `bun run test:evals:feeling-words` (ANTHROPIC_API_KEY required; skips
- * cleanly without it). About $0.12 a run: 10 Haiku classifications, then 6
- * Sonnet mirrors, each graded by a Sonnet judge.
- *
- * 1. Classifier (Haiku), labelled by emotion family:
- *    - words alone carry the feeling;
- *    - picked words steer the same plain writing to different feelings;
- *    - one picked word doesn't override writing that is clear on its own.
- * 2. Mirror (Sonnet), checked by code where the rule is exact and by a judge
- *    where it takes reading:
- *    - the mirror reflects the picked words and, when there is any, the
- *      writing, as one moment, holding any tension between them;
- *    - it never presents a tapped word as something they wrote or said.
- */
 import { describe, expect, it } from "vitest";
 import { emotionFamily } from "../../../lib/understandingVocab";
 import {
@@ -39,24 +21,19 @@ type EntryType = "word_cloud" | "guided_entry" | "open_prompt" | "voice";
 interface Entry {
 	entryType: EntryType;
 	words: string[];
-	/** What they wrote or said. A words-only entry stores the joined words. */
 	written?: string;
 }
 
-/** What `submitInput` stores: a words-only entry keeps the joined words. */
 const rawInputOf = (e: Entry): string =>
 	e.entryType === "word_cloud" ? e.words.join(", ") : (e.written ?? "");
 
 const NO_PATTERN = "(no prior pattern context)";
-
-// --- 1. Classifier ---------------------------------------------------------
 
 type FamilyCase = LabeledCase<string> & Entry;
 
 const WORK_WEEK = "Work again. All week. Same thing.";
 
 const FAMILY_CASES: FamilyCase[] = [
-	// Words alone carry the feeling.
 	{
 		anchor: true,
 		entryType: "word_cloud",
@@ -77,7 +54,6 @@ const FAMILY_CASES: FamilyCase[] = [
 		note: "words only: hot, clenched, sharp",
 		words: ["hot", "clenched", "sharp"],
 	},
-	// The same plain writing, steered by what they picked.
 	{
 		entryType: "guided_entry",
 		expected: "anxiety",
@@ -107,7 +83,6 @@ const FAMILY_CASES: FamilyCase[] = [
 		written:
 			"um, I don't know, it's just, the exam's tomorrow and I keep going over it",
 	},
-	// One picked word doesn't override writing that is clear on its own.
 	{
 		anchor: true,
 		entryType: "open_prompt",
@@ -135,7 +110,6 @@ const FAMILY_CASES: FamilyCase[] = [
 	},
 ];
 
-/** The broad emotion: a child reads as its parent (`emotionFamily`). */
 const rootOf = (emotion: string): string =>
 	emotionFamily(emotion).at(-1) ?? emotion;
 
@@ -170,8 +144,6 @@ runLabeledEval(
 	classifyFamily,
 	{ threshold: 0.8 }
 );
-
-// --- 2. Mirror -------------------------------------------------------------
 
 interface MirrorCase extends Entry {
 	classification: Pick<
@@ -278,7 +250,6 @@ async function articulate(c: MirrorCase): Promise<string> {
 		textures: c.words,
 		writtenChars: own.length,
 	});
-	// As process.ts asks for it.
 	const res = await getAnthropicClient().messages.create({
 		max_tokens: 300,
 		messages: [{ content: prompt.user, role: "user" }],
@@ -293,11 +264,6 @@ const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const SAID =
 	/\byou(?:'ve| have)? (?:said|wrote|written|typed|told me|called it|put it|used the word)\b/i;
 
-/**
- * Exact rule, checked in code: a picked word they never wrote is not quoted,
- * nor named in a sentence that says they said or wrote something. Picking a
- * word is theirs to be told ("you picked restless" passes).
- */
 function quotedPickedWords(
 	mirror: string,
 	words: readonly string[],
@@ -319,7 +285,6 @@ function quotedPickedWords(
 	});
 }
 
-/** Stronger reading than the code can do; the same model the mirror uses. */
 const JUDGE_MODEL = "claude-sonnet-5-5";
 
 const RUBRIC = `You grade one "mirror": a short reflection Xolace writes back to someone after they check in. They may have written (or said) something, and they may have tapped some feeling words from a list. Judge only the MIRROR against what they gave. Each criterion is binary; when one doesn't apply, it passes.
@@ -376,7 +341,6 @@ describe("B10 mirror reads picked feeling words (live Sonnet + judge)", () => {
 					),
 					...(await judge(c, mirror)),
 				];
-				// Logged on a pass too, so a run shows what the mirror wrote.
 				console.log(`[${c.note}]\n${mirror}`);
 				expect(problems, `${mirror}\n\n${problems.join("\n")}`).toEqual([]);
 			},

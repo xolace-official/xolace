@@ -1,20 +1,3 @@
-/**
- * Build the system + user prompts for the follow-up check-in card writer (Haiku).
- *
- * The card is a SINGLE check-in sentence shown in-app a day or so after a
- * session that left something unresolved. It must be rooted in what the person
- * actually processed — never generic — except for two cases:
- *
- * - gave_up sessions: there is no resonant mirror to reference, so the copy is
- *   mirror-free (it references the *act* of trying to put something into words,
- *   not a specific articulation).
- * - acute (crisis) tier: presence-first. The card is a warm "I'm here" check,
- *   not a processing prompt, and stays softer / wound-light.
- *
- * Per house style we give the model constraints and NEVER rules only — no
- * sample outputs (positive examples cause mode-collapse / fixation).
- */
-
 import {
 	EVENT_AFTER_ANSWERS,
 	EVENT_BEFORE_ANSWERS,
@@ -26,26 +9,16 @@ import type { Domain } from "../../lib/understandingVocab";
 export type FollowUpCardTier = "acute" | "elevated" | "standard";
 
 export interface FollowUpCardContext {
-	/** A compounding domain this check-in covers (#522). Never on acute. */
 	compoundingDomain?: Domain | null;
-	/** Internal classifier reason (why a follow-up was warranted). */
 	followUpReason?: string | null;
-	/** True when the session ended in gave_up (no landed mirror). */
 	gaveUp: boolean;
 	granularLabel?: string | null;
-	/** The confirmed mirror text, if any. Absent/empty for gave_up sessions. */
 	mirrorText?: string | null;
 	primaryEmotion?: string | null;
-	/**
-	 * Rendered semantic profile (Cognition Layer). Null for cold-start profiles
-	 * AND always for acute tier — the caller must suppress it for acute
-	 * regardless of whether a profile exists (see NEVER rule below).
-	 */
 	semanticProfile?: string | null;
 	tier: FollowUpCardTier;
 }
 
-// How the card may name a domain: plain nouns (prompt and fallback both), never the insights label.
 const DOMAIN_WORDS: Record<Domain, string> = {
 	belonging: "belonging",
 	family: "family",
@@ -92,9 +65,6 @@ ${sourceRule}
 			: ""
 	}`;
 
-	// Defense in depth: acute NEVER carries the continuity line, even if a
-	// caller mistakenly passes one through — the tier gate is the real
-	// suppression point (in startFollowUpWorkflow), this is a backstop.
 	const semanticProfile = ctx.tier === "acute" ? null : ctx.semanticProfile;
 	const compoundingDomain = ctx.tier === "acute" ? null : ctx.compoundingDomain;
 
@@ -135,23 +105,14 @@ ${sourceRule}
 	return { system, user };
 }
 
-/**
- * What an anchored check-in's question is written from (#1104): only what
- * the user told Xolace, never a guess. Never for an acute follow-up.
- */
 export interface AnchorQuestionContext {
-	/** An event's day in words (#1107): "Thursday 17 December". */
 	day?: string | null;
-	/** The anchored item as memory keeps it, e.g. that a walk round the block helps. */
 	item: string;
-	/** Their memory profile, told lines only (the gate's `followUp` reader). */
 	memoryProfile?: string | null;
 	mirrorText?: string | null;
-	/** Their own words it rests on, when they said it. */
 	quote?: string | null;
 }
 
-/** An anchor question's user prompt: the item, their words, the mirror, the background. */
 function anchorFacts(lead: string, ctx: AnchorQuestionContext): string {
 	const facts = [`${lead}: ${ctx.item}`];
 	if (ctx.day) {
@@ -169,13 +130,6 @@ function anchorFacts(lead: string, ctx: AnchorQuestionContext): string {
 	return `Write the question.\n\n${facts.join("\n")}`;
 }
 
-/**
- * The prompt for a tool-anchored check-in's question (#1104): whether the
- * tool they said helped in that session helped again, and how things sit
- * now, fitting the answers it offers (It helped, A little, Not this time,
- * Didn't get to it). `cardText` stays the feeling question; this is asked
- * beside it, in the app only.
- */
 export function buildToolQuestionPrompt(ctx: AnchorQuestionContext): {
 	system: string;
 	user: string;
@@ -201,12 +155,6 @@ Name the thing that helped in their own plain terms, from what they told you bel
 	return { system, user: anchorFacts("What they said helped", ctx) };
 }
 
-/**
- * The prompt for a check-in's question about a person or other thing they
- * told Xolace in that session (#1106): how things feel with it since,
- * fitting the answers it offers (Better, About the same, Harder). A feeling
- * question, beside `cardText`, in the app only.
- */
 export function buildToldItemQuestionPrompt(ctx: AnchorQuestionContext): {
 	system: string;
 	user: string;
@@ -233,19 +181,10 @@ Name the person or thing in their own plain terms, from what they told you below
 	return { system, user: anchorFacts("What they told you", ctx) };
 }
 
-/**
- * The prompt for a check-in's two questions about an upcoming event they
- * told Xolace (#1107): one asked ahead of it, through its day, fitting the
- * before answers (Steady enough, Nervous, Dreading it), and one asked once
- * its day is over, fitting the after answers (It went well, Mixed, It was
- * hard). The app asks whichever it is then; `cardText` stays the feeling
- * question beside them.
- */
 export function buildEventQuestionPrompt(ctx: AnchorQuestionContext): {
 	system: string;
 	user: string;
 } {
-	// Only what answers the question: It got moved (#1111) opens a day picker.
 	const labels = (answers: readonly { label: string; response?: unknown }[]) =>
 		answers
 			.filter((a) => a.response)
@@ -276,19 +215,9 @@ Name the event in their own plain terms, from what they told you below; the firs
 	return { system, user: anchorFacts("What they told you is coming", ctx) };
 }
 
-/**
- * An acute follow-up's nudge, on every channel: recency-anchored and
- * wound-free, since the lock screen isn't private. The card text stays in-app.
- */
 export const ACUTE_NUDGE_BODY =
 	"Just checking in on what you worked through a little while ago. We're here.";
 
-/**
- * Defensive fallback used when Haiku is unavailable at card-write time. The row
- * + workflow ALWAYS start (mirrors the FALLBACK_MIRROR pattern) so a
- * safety-relevant follow-up is never silently dropped. Tier-aware so an Acute
- * fallback still reads as presence, not a processing prompt.
- */
 export function fallbackFollowUpCard(
 	tier: FollowUpCardTier,
 	compoundingDomain?: Domain | null
@@ -297,7 +226,6 @@ export function fallbackFollowUpCard(
 		return "Just checking in on you. We're here, no rush.";
 	}
 	if (compoundingDomain) {
-		// Still names the domain (#522): the stretch's one check-in is spent on it.
 		return `You've brought ${DOMAIN_WORDS[compoundingDomain]} here a few times lately. How's it sitting now?`;
 	}
 	return "A little while ago you let something out here. How's it sitting now?";

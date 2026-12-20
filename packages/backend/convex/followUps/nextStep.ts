@@ -1,41 +1,3 @@
-/**
- * The check-in's next step (#1108): after a not-good answer, what to do next
- * comes from the user's own memory, read through the gate.
- *
- * Not good: an answer that reads as still sitting with it or heavier
- * (`ANCHOR_RULES`' responses), never one that reads as nothing (It got
- * moved). A feeling answer on an anchored card (Telegram before the reveal,
- * an older build) gets the mirror's next step. The tool offered is a told
- * one (they said it helped, or confirmed it), never an inferred or declined
- * one, ranked by the card's `fittingTools` (fit with what the check-in is
- * about, times the weight their answers moved), else by weight. `fit` embeds
- * the anchor question (only while `heldAnchor` holds it) and the mirror
- * once, queued by `markShown`, and records as `follow_up_fit`. On a tool
- * check-in, Didn't get to it offers that tool again (`askedAbout`: there's
- * still time to try it), and Not this time the next best one: offering
- * again what just didn't help would not be listening. When that tool is
- * their only one, `get` returns `{}` (no `tool`) and Talk it through leads.
- *
- * None for an acute check-in or a crisis session, with memory off, or when
- * they have no told tool: the app keeps today's steps. Shipped builds never
- * call this and keep them too.
- *
- * I'll do it (`startTool`) sets the tool's `usedAt` and the card's
- * `toolStarted`. The next answer on another card within
- * `STARTED_TOOL_WINDOW_MS` (7 days) reaches back to it and spends it
- * (`creditedAt`) only when that tool is the one credited
- * (`memory/tools.creditAnswer`).
- *
- * Talk's `start` takes an optional `checkIn` card, which the app sends only
- * when `resolveCard` returned `accepted` (its answer, not one given
- * elsewhere first). `checkInForTalk` adds its question and the answer label
- * to the preload; `sessions.talkCheckIn` keeps the card, so each turn checks
- * again (`talk/remember.forTurn`) and drops those lines once it fails.
- *
- * Extraction gives each tool a short `tool.name` said to them; tools kept
- * before #1108 have none, and one named in a check-in's note gets no
- * `usedAt` from its session.
- */
 import { type Infer, v } from "convex/values";
 import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
@@ -96,17 +58,8 @@ export const nextStepValidator = v.object({
 });
 export type NextStep = Infer<typeof nextStepValidator>;
 
-/** Responses that make an answer not good: the next step offers help. */
 const NOT_GOOD = new Set(["still_here", "heavier"]);
 
-/**
- * The anchor a check-in's answer was given to, when the answer is one it
- * takes and reads as not good, or null. Read as `resolveCardCore` reads it:
- * the held anchor, an event's answers in either version. A feeling answer
- * on an anchored card (Telegram's buttons before the reveal, an older
- * build) was given to the mirror, as `waiting.getAnswered` reads it: never
- * the anchored tool not helping.
- */
 async function notGoodAnswer(
 	ctx: QueryCtx,
 	card: Doc<"follow_up_cards">,
@@ -124,11 +77,6 @@ async function notGoodAnswer(
 	return offered?.response && NOT_GOOD.has(offered.response) ? anchor : null;
 }
 
-/**
- * The gate's decision for offering a check-in tools, or null: never an
- * acute check-in or a crisis session (as `creditAnswer` never credits one),
- * and only with memory on.
- */
 export async function toolAccess(
 	ctx: QueryCtx,
 	card: Doc<"follow_up_cards">
@@ -144,7 +92,6 @@ export async function toolAccess(
 	return access.personalMemory ? access : null;
 }
 
-/** The caller's own follow-up, or null. */
 export async function ownCard(
 	ctx: QueryCtx,
 	cardId: Id<"follow_up_cards">
@@ -154,12 +101,6 @@ export async function ownCard(
 	return card?.emotionalProfileId === profile._id ? card : null;
 }
 
-/**
- * What memory adds to the next step after this answer to a check-in, or
- * null: today's steps. The card's owner is the caller's to check. Also asked
- * by Telegram's reply to a not-good answer (#1112), which links to this step
- * in the app only when there is one.
- */
 export async function memoryNextStep(
 	ctx: QueryCtx,
 	card: Doc<"follow_up_cards">,
@@ -173,7 +114,6 @@ export async function memoryNextStep(
 	}
 	const asked =
 		anchor.kind === "tool" && card.anchorItemId ? card.anchorItemId : null;
-	// The tool asked about, as its newest version.
 	const askedTool = asked ? await anchoredTool(ctx, access, asked, now) : null;
 	const again = asked !== null && answer === "didnt_get_to_it";
 	const fitting = card.fittingTools ?? [];
@@ -183,7 +123,6 @@ export async function memoryNextStep(
 		again && asked ? [asked, ...fitting] : fitting,
 		now
 	);
-	// No told tool at all: today's steps.
 	if (tools.length === 0) {
 		return null;
 	}
@@ -252,10 +191,6 @@ export const startTool = mutation({
 	returns: v.union(v.literal("started"), v.literal("refused")),
 });
 
-/**
- * Rank their tools against a check-in when it is first shown (`markShown`),
- * so its next step offers the best fit. Never for an acute check-in.
- */
 export async function queueFit(
 	ctx: MutationCtx,
 	card: Doc<"follow_up_cards">
@@ -267,10 +202,6 @@ export async function queueFit(
 	}
 }
 
-/**
- * What a check-in's tools are fitted against, or null when it has none to
- * rank: what it asks, and the session's mirror while a reader may recite it.
- */
 export const fitInput = internalQuery({
 	args: { cardId: v.id("follow_up_cards"), now: queryNowArg },
 	handler: async (ctx, { cardId, ...args }) => {
@@ -278,7 +209,6 @@ export const fitInput = internalQuery({
 		const card = await ctx.db.get("follow_up_cards", cardId);
 		const access = card && (await toolAccess(ctx, card));
 		const session = card && (await ctx.db.get("sessions", card.sessionId));
-		// No told tool to rank: no search to pay for.
 		const tools = access && (await toolsToOffer(ctx, access, [], now));
 		if (!(card && access && session && tools?.length)) {
 			return null;
@@ -287,8 +217,6 @@ export const fitInput = internalQuery({
 			recitable(access, session) && session.confirmationState !== "gave_up"
 				? session.mirrorText
 				: undefined;
-		// The question only while its anchor is still held: a forgotten item's
-		// words never go to the embedder (`anchorQuestion` outlives a forget).
 		const anchor = await heldAnchor(ctx, card, now);
 		const question = anchor.kind === "mirror" ? undefined : anchor.question;
 		const text = [question, mirror ?? card.cardText]
@@ -302,7 +230,6 @@ export const fitInput = internalQuery({
 	),
 });
 
-/** Rank a check-in's tools (`fittingTools`) and keep the order on it. */
 export const fit = internalAction({
 	args: { cardId: v.id("follow_up_cards") },
 	handler: async (ctx, { cardId }) => {
@@ -324,7 +251,6 @@ export const fit = internalAction({
 	returns: v.null(),
 });
 
-/** Keep a check-in's ranked tools, unless memory was turned off or on since. */
 export const saveFit = internalMutation({
 	args: {
 		cardId: v.id("follow_up_cards"),
@@ -344,13 +270,6 @@ export const saveFit = internalMutation({
 	returns: v.null(),
 });
 
-/**
- * What a Talk opened from one of their answered check-ins starts knowing
- * (#1108): what it asked, as they saw it, and the answer they gave, or null.
- * Nothing of an anchor no longer theirs to ask about (forgotten, corrected,
- * memory off), of an acute check-in, or of a session a reader may not
- * recite.
- */
 export async function checkInForTalk(
 	ctx: QueryCtx,
 	profileId: Id<"emotional_profiles">,

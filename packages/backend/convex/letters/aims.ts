@@ -1,11 +1,3 @@
-/**
- * Which letter aim a session points to (spec §5.5): the one place the
- * writing screen's "For" list meets the session vocabulary. Pure.
- *
- * The most specific signal wins: the session's own emotion, then its themes,
- * then the emotion's broad family (so `homesickness` with `isolation` reads
- * as loneliness, and `disappointment` alone as low).
- */
 import {
 	emotionFamily,
 	type PrimaryEmotion,

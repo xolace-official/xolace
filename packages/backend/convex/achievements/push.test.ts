@@ -1,17 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * #700: badge pushes, which replace the streak-milestone push. What can go
- * wrong: a badge seen in-app still buzzes the phone; several unlocks send
- * several pushes; a second batch inside a day gets through; the quiet window
- * drops the push instead of the outreach layer deferring it to the window's
- * end (#764); gentle reminders off still pushes;
- * a backfilled badge pushes; a push names sparks; a streak day with no rung
- * (400) still pushes the old milestone; a check already waiting names a
- * badge earned moments ago, while its unlock moment is still held; the push
- * lands while the user is in the app, where the moment can still show; a
- * badge that folded into the summary still pushes; or a badge whose own check
- * came and went is swept into a later push, days after it was earned.
- */
 import presenceTest from "@convex-dev/presence/test";
 import workpoolTest from "@convex-dev/workpool/test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -31,7 +18,6 @@ interface Sent {
 	notification: { title?: string; body?: string; data?: unknown };
 }
 const sentPushes = vi.hoisted(() => [] as Sent[]);
-/** Holds the user in the app across retries without hourly heartbeats. */
 const presence = vi.hoisted(() => ({ stuckInApp: false }));
 
 vi.mock("../lib/aggregates", () => aggregatesMock());
@@ -64,7 +50,6 @@ const MINUTE = 60 * SECOND;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
-// Fake timers, so the next-day check and the schedule it enqueues really run.
 beforeEach(() => {
 	vi.useFakeTimers();
 	sentPushes.length = 0;
@@ -91,7 +76,6 @@ const setPrefs = (
 		});
 	});
 
-/** A new user with gentle reminders on, the Joined moment already seen. */
 async function notifiable(
 	notifications: Partial<Doc<"preferences">["notifications"]> = {}
 ) {
@@ -115,7 +99,6 @@ const earn = (user: SeededUser, ...ids: AchievementId[]) =>
 		}
 	});
 
-/** The unlock sheet showed everything waiting. */
 async function seeAll(user: SeededUser) {
 	const unseen = await user.t.query(api.achievements.unlock.unseen, {});
 	await user.t.mutation(api.achievements.unlock.markSeen, {
@@ -148,10 +131,8 @@ const pendingChecks = (user: SeededUser) =>
 const pushes = () =>
 	sentPushes.map(({ notification: { title, body } }) => ({ body, title }));
 
-/** Hops a push takes after the check: enqueue, the workpool's loop, the send. */
 const DELIVERY_HOPS = 10;
 
-/** Moves the clock, then runs what came due and what that enqueued. */
 async function advance(user: SeededUser, ms: number) {
 	vi.advanceTimersByTime(ms);
 	await user.root.finishInProgressScheduledFunctions();
@@ -174,14 +155,8 @@ const stampedPushed = (user: SeededUser, achievementId: AchievementId) =>
 		return row?.pushedAt !== undefined;
 	});
 
-/**
- * Past a check with no usual hour, which lands this time tomorrow. Not
- * `runAllTimers`: that also fires the week-out fold, and every job then runs
- * with the clock at the end of that week.
- */
 const nextDay = (user: SeededUser) => advance(user, 25 * HOUR);
 
-/** The app's heartbeat: the user has it open. */
 const openApp = (user: SeededUser) =>
 	user.t.mutation(api.presence.heartbeat, {
 		interval: 30 * SECOND,
@@ -231,15 +206,13 @@ describe("the missed-badge push (#700)", () => {
 		vi.setSystemTime(Date.UTC(2026, 10, 3, 8));
 		const user = await notifiable();
 		await earn(user, "first-session");
-		vi.advanceTimersByTime(HOUR); // one check covers a later unlock too
+		vi.advanceTimersByTime(HOUR);
 		await earn(user, "first-listen");
-		await advance(user, 23 * HOUR); // 08:00 tomorrow
+		await advance(user, 23 * HOUR);
 		expect(pushes()).toEqual([
 			{ body: "You earned 2 badges.", title: "Xolace" },
 		]);
 
-		// A third just after: with a 21:00 UTC usual hour its check lands at
-		// 21:00 today, 13h after the first push.
 		await user.root.run((ctx) =>
 			ctx.db.patch("emotional_profiles", user.profileId, {
 				typicalUsagePattern: { dayOfWeek: 3, hourOfDay: 21 },
@@ -249,7 +222,6 @@ describe("the missed-badge push (#700)", () => {
 		await earn(user, "sat-with-it");
 		await advance(user, 13 * HOUR);
 		expect(sentPushes).toHaveLength(1);
-		// One log row per push; the suppression is recorded on the outreach.
 		expect(await logs(user)).toHaveLength(1);
 		expect((await outreach(user)).map((o) => o.suppressedReason)).toEqual([
 			undefined,
@@ -333,7 +305,6 @@ describe("the missed-badge push (#700)", () => {
 	});
 
 	it("defers through the quiet window to its end instead of dropping it", async () => {
-		// The check lands this time tomorrow; open only three hours after that.
 		const openHour = (new Date().getUTCHours() + 3) % 24;
 		const user = await notifiable({
 			quietWindow: { dontReachAfter: openHour, dontReachBefore: openHour },
@@ -359,7 +330,6 @@ describe("the missed-badge push (#700)", () => {
 		await earn(user, "first-session");
 		await nextDay(user);
 		expect(await outreach(user)).toHaveLength(1);
-		// Opened the app before the window ended: the unlock moment showed it.
 		await seeAll(user);
 
 		await advance(user, 3 * HOUR);
@@ -382,7 +352,6 @@ describe("the missed-badge push (#700)", () => {
 	});
 
 	describe("a check already waiting, and a badge earned just before it", () => {
-		// `notifiable` saw Joined, whose check still lands 24h after signup.
 		const justBeforeTheCheck = 24 * HOUR - 5 * MINUTE;
 		const pastTheCheck = 6 * MINUTE;
 
@@ -435,8 +404,6 @@ describe("the missed-badge push (#700)", () => {
 			await advance(user, pastTheCheck);
 			expect(sentPushes).toEqual([]);
 
-			// The retry an hour on: first-listen is past the hour now, but not
-			// past the hour before the check it was held back from.
 			await user.t.mutation(api.presence.disconnect, { sessionToken });
 			await advance(user, HOUR);
 			expect(pushes()).toEqual([FIRST_SESSION_PUSH]);
@@ -470,7 +437,7 @@ describe("the missed-badge push (#700)", () => {
 		it("isn't swept into the push after notifications come back on", async () => {
 			const user = await notifiable({ enabled: false });
 			await earn(user, "first-session");
-			await advance(user, 25 * HOUR); // Its check: not allowed, so no push.
+			await advance(user, 25 * HOUR);
 
 			await advance(user, 4 * DAY);
 			await setPrefs(user, { enabled: true });
@@ -478,7 +445,6 @@ describe("the missed-badge push (#700)", () => {
 			await advance(user, 25 * HOUR);
 
 			expect(pushes()).toEqual([pushOf("first-listen")]);
-			// The push let it go; the moment hasn't.
 			const unseen = await user.t.query(api.achievements.unlock.unseen, {});
 			expect(unseen.map((a) => a.achievementId)).toContain("first-session");
 		});
@@ -504,14 +470,12 @@ describe("the missed-badge push (#700)", () => {
 		it("still pushes on the last retry of the latest check", async () => {
 			vi.setSystemTime(Date.UTC(2026, 10, 3, 12));
 			const user = await notifiable();
-			await advance(user, 25 * HOUR); // Past Joined's check, so ours is fresh.
+			await advance(user, 25 * HOUR);
 			await user.root.run((ctx) =>
 				ctx.db.patch("emotional_profiles", user.profileId, {
 					typicalUsagePattern: { dayOfWeek: 3, hourOfDay: 12 },
 				})
 			);
-			// 12:00 tomorrow is the far end of the 12-36h a check can wait, less a
-			// minute: earning at 00:01 lands it 35h59m out at the latest.
 			vi.setSystemTime(Date.UTC(2026, 10, 5, 0, 1));
 			await earn(user, "first-session");
 			presence.stuckInApp = true;
@@ -528,7 +492,6 @@ describe("the missed-badge push (#700)", () => {
 	});
 
 	describe("while the user is in the app", () => {
-		// The check lands 24h after `notifiable`; 5s either side of it.
 		const justBeforeTheCheck = 24 * HOUR - 5 * SECOND;
 		const pastTheCheck = 10 * SECOND;
 
@@ -563,7 +526,6 @@ describe("the missed-badge push (#700)", () => {
 		it("doesn't wait on a client that dropped without saying so", async () => {
 			const user = await notifiable();
 			await earn(user, "first-session");
-			// Past the component's timeout (2.5 heartbeats) by the check.
 			vi.advanceTimersByTime(24 * HOUR - 5 * MINUTE);
 			await openApp(user);
 

@@ -1,16 +1,3 @@
-/**
- * The signed-in user's recent credit activity (#970), for "Plus & credits":
- * each talk, pack, refund, monthly refill, Plus change and goodwill grant,
- * newest first, across both buckets. Only the caller's own ledger, plus
- * the refunds that took nothing (the pack was already spent): the ledger
- * has no movement for those, so they come from the refund's own record.
- *
- * A talk is one entry however it moved: its hold, the unused part given
- * back and a release are summed (in both buckets) into what it cost. Until
- * it settles it reads as `pending`, with what it holds. A settled talk that
- * cost nothing (a call under the minimum) is left out for the user; admin's
- * credits view keeps it.
- */
 import { type Infer, v } from "convex/values";
 import type { Id } from "../_generated/dataModel";
 import { type QueryCtx, query } from "../_generated/server";
@@ -24,20 +11,9 @@ import {
 
 const DEFAULT_LIMIT = 20;
 const MAX_LIMIT = 50;
-/**
- * Movements first read per bucket for each entry asked for: a talk is at
- * most two movements in each bucket, so three per entry usually leaves
- * room. Calls under the minimum (two movements each, then left out) can
- * use it up, so the read doubles until it holds enough, up to this many.
- */
 const MOVEMENTS_PER_ENTRY = 3;
 const MAX_MOVEMENTS = 1000;
 
-/**
- * What a ledger movement was, named for the user: the validator `mine`
- * returns. Add a kind here and in `KIND_OF_REASON`; clients show one they
- * don't know as an adjustment.
- */
 const movementKind = v.union(
 	v.literal("gift"),
 	v.literal("goodwill"),
@@ -69,19 +45,11 @@ const KIND_OF_REASON: Record<string, MovementKind> = {
 
 const kindOf = (m: LedgerMovement) => KIND_OF_REASON[m.reason] ?? "other";
 
-/** Kinds whose hold, charge, give-back and release are one entry. */
 const HELD_KINDS = new Set<MovementKind>(["piece", "talk"]);
 
-/**
- * What joins a hold's movements in both buckets: their shared key stem
- * (`talk:<session>[:<opening>]`, `piece:<piece>`), the key without its last
- * step (`:reserve`, `:refund`, `:release`). Any other movement is its own
- * group.
- */
 const groupOf = (m: LedgerMovement) =>
 	HELD_KINDS.has(kindOf(m)) ? m.key.slice(0, m.key.lastIndexOf(":")) : m.id;
 
-/** A piece entry's piece id: its group's key stem is `piece:<id>`. */
 const PIECE_STEM = "piece:";
 
 /** One activity entry, as `mine` and admin's credits view return it. */
@@ -96,16 +64,8 @@ export const activityEntry = v.object({
 });
 
 export type ActivityEntry = Infer<typeof activityEntry>;
-/** An entry and what sorts it: its movement's or row's creation time. */
 type SortableEntry = ActivityEntry & { createdAt: number };
 
-/**
- * The profile's refunds that have taken nothing back (so far): nothing was
- * left of the pack, and the ledger can't record a movement of 0. Each is an
- * entry of 0 credits, so the refund still shows. Once a talk open at the
- * refund gives some back, the ledger's own movement replaces it. Among the
- * latest `limit` refunds: an older one is behind `limit` newer entries.
- */
 async function emptyRefunds(
 	ctx: QueryCtx,
 	profileId: Id<"emotional_profiles">,
@@ -130,14 +90,6 @@ async function emptyRefunds(
 		}));
 }
 
-/**
- * Groups movements into entries, newest first, at most `limit`. Only what
- * happened after `since` counts: before it one bucket wasn't read, so an
- * older entry could show in place of a newer one that wasn't, or a talk
- * as part of what it moved. A talk without its hold is dropped too, and
- * a settled talk that cost nothing unless `freeTalks` keeps it. `extra`
- * are entries the ledger doesn't hold (`emptyRefunds`).
- */
 function entriesFrom(
 	{ movements, since }: LedgerHistory,
 	extra: SortableEntry[],
@@ -156,7 +108,6 @@ function entriesFrom(
 	}
 	const entries = extra.filter((e) => since === null || e.at > since);
 	for (const [id, group] of groups) {
-		// The group's earliest movement: a talk is when it started.
 		const start = group.reduce((a, b) => (b.createdAt < a.createdAt ? b : a));
 		if (since !== null && start.at <= since) {
 			continue;
@@ -170,7 +121,6 @@ function entriesFrom(
 		if (kind === "talk" && credits === 0 && !(pending || freeTalks)) {
 			continue;
 		}
-		// A released piece took nothing (#995 story 37): only real spending shows.
 		if (kind === "piece" && credits === 0 && !pending) {
 			continue;
 		}
@@ -189,10 +139,6 @@ function entriesFrom(
 		.map(({ createdAt: _, ...entry }) => entry);
 }
 
-/**
- * Links each piece entry to its piece while the maker still has it; a
- * deleted piece's entry stays, unlinked (#985).
- */
 async function withPieces(
 	ctx: QueryCtx,
 	profileId: Id<"emotional_profiles">,
@@ -212,12 +158,6 @@ async function withPieces(
 	);
 }
 
-/**
- * A profile's latest `limit` entries (1–50), newest first: reads more of
- * the ledger until it has them or the ledger ends. Read-only. Admin's
- * credits view (#971) asks for `freeTalks`: the user's entries plus the
- * settled talks that cost nothing (0 credits), which the user doesn't see.
- */
 export async function recentActivity(
 	ctx: QueryCtx,
 	profileId: Id<"emotional_profiles">,

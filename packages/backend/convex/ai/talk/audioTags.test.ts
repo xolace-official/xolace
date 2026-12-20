@@ -1,8 +1,3 @@
-/**
- * The endpoint's audio-tag filter (#603). Failure modes: a tag split across
- * deltas leaks; an unknown tag ("[pause]", "[gasps]") reaches the TTS; an
- * allowed tag is dropped; an unclosed "[" swallows the rest of the reply.
- */
 import { describe, expect, it } from "vitest";
 import { createTagFilter } from "./audioTags";
 

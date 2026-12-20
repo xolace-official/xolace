@@ -6,15 +6,9 @@ import schema from "../schema";
 import { assertSlug } from "./edits";
 
 /**
- * Signed R2 upload URLs for the admin's media (admin v1 step 6b). The browser
- * processes images itself (Lanczos3 resize, WebP q78 effort 6 and a
- * ThumbHash, the ingest scripts' settings) and PUTs the bytes; attaching an
- * upload to a row is a mutation in that row's module.
- *
- * The server picks every key, so a client can't write over another object or
- * outside these prefixes. Not `r2.clientApi`: its keys are random, while the
- * scripts and readers share content-addressed image keys
- * (`thumb/<sha256>.webp`), and it exports public read and delete functions.
+ * Not `r2.clientApi`: its keys are random, while the scripts and readers
+ * share content-addressed image keys (`thumb/<sha256>.webp`), and it exports
+ * public read and delete functions.
  */
 
 const SHA256 = /^[0-9a-f]{64}$/;
@@ -25,7 +19,6 @@ export function assertSha256(sha256: string) {
 	}
 }
 
-// Base64 of a ThumbHash: at most 25 bytes, so 36 characters.
 const THUMBHASH = /^[A-Za-z0-9+/]{1,40}={0,2}$/;
 
 export function assertThumbhash(thumbhash: string) {
@@ -34,7 +27,6 @@ export function assertThumbhash(thumbhash: string) {
 	}
 }
 
-/** Track thumbnails and topic covers share `thumb/`, as in the Kindling ingest; hubs use `hub-cover/`. */
 const IMAGE_PREFIX = { hubCover: "hub-cover", thumb: "thumb" } as const;
 
 export type ImageUse = keyof typeof IMAGE_PREFIX;
@@ -48,7 +40,6 @@ const imageUse = v.union(v.literal("hubCover"), v.literal("thumb"));
 
 const { family: familyValidator } = schema.tables.audio_tracks.validator.fields;
 
-/** Audio keys are unique per upload, like the script's: `<family>/<slug>/<uuid>.<ext>`. */
 export const audioKeyPrefix = (family: string, slug: string) =>
 	`${family}/${slug}/`;
 
@@ -75,7 +66,6 @@ export const imageUploadUrl = adminMutation({
 
 /** Upload URL for a track's audio file, under a fresh key. */
 export const audioUploadUrl = adminMutation({
-	// MP3 or WAV: what the player's waveform can be measured from.
 	args: {
 		ext: audioFormatValidator,
 		family: familyValidator,
@@ -90,7 +80,6 @@ export const audioUploadUrl = adminMutation({
 	returns: uploadUrl,
 });
 
-/** Exactly what `audioUploadUrl` mints (and once minted for M4A), so nothing else can be named for deletion. */
 const UPLOADED_AUDIO_KEY =
 	/^(?:support|music)\/([a-z0-9]+(?:-[a-z0-9]+)*)\/[0-9a-f-]{36}\.(?:mp3|m4a|wav)$/;
 

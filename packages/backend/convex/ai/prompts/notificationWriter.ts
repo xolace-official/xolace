@@ -12,20 +12,14 @@ export interface NotificationContext {
 		| null;
 	lastSessionMood: "lighter" | "same" | "heavier" | "unsure" | null;
 	notificationType: "gentle_return" | "pattern_nudge" | "affirmation";
-	/**
-	 * A gentle return's told event that passed (#1113): what the push may
-	 * call it and how many days ago its day was. The one question allowed.
-	 */
 	passedEvent?: { daysAgo: number; name: string } | null;
 	reach: NotificationReach;
-	/** Rendered semantic profile (Cognition Layer). Null pre-v1 / cold-start. */
 	semanticProfile: string | null;
 	sessionCount: number;
 	typicalUsagePattern: { dayOfWeek: number; hourOfDay: number } | null;
 	userLanguageTags: string[];
 }
 
-/** What each notification is, as the writer is told. */
 const TYPE_DESCRIPTIONS: Record<
 	NotificationContext["notificationType"],
 	string
@@ -90,8 +84,6 @@ export function buildNotificationPrompt(ctx: NotificationContext): {
 		? `Longitudinal profile:\n${ctx.semanticProfile}\n\nRecent signal (last few days):\n${recencySignal}`
 		: recencySignal;
 
-	// The one exception to the no-questions rule (#1113): a gentle return
-	// asking how a told event went, by the name a push may say.
 	const questionRule = ctx.passedEvent
 		? `- Ask how ${ctx.passedEvent.name} went, in one short, warm question that names it as written. This is the one question allowed: no other
 - Never add any detail about it beyond its name, and never guess how it went`

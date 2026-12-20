@@ -1,9 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * `getActive` (B2): bounded and validated, answering the same shape at the
- * old path (`monthlyEvents:getActive`, still called by shipped builds) and
- * the new one. The upload → `imageUrl` handout is in admin/monthlyEvents.test.ts.
- */
 import { describe, expect, it, vi } from "vitest";
 import { api } from "../_generated/api";
 import {
@@ -56,8 +51,6 @@ describe("monthlyEvents/events.getActive", () => {
 			const imageStorageId = await ctx.storage.store(
 				new Blob(["img"], { type: "image/webp" })
 			);
-			// Every field of `monthlyEvents` in schema.ts. A new column belongs
-			// here too, and in `toAppEvent` only if users should see it.
 			return ctx.db.insert("monthlyEvents", {
 				body: "Body",
 				ctaLabel: "Find support",
@@ -93,7 +86,6 @@ describe("monthlyEvents/events.getActive", () => {
 			"updatedAt",
 		]);
 		expect(event?._id).toBe(eventId);
-		// The upload wins over the stored URL.
 		expect(event?.imageUrl).not.toBe("https://example.com/old.webp");
 	});
 

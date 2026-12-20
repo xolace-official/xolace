@@ -51,7 +51,6 @@ Reply ONLY with the enhanced text — no labels, no explanation, no preamble.`;
 	return { system, user: transcript };
 }
 
-/** The model call (model calls live under convex/ai/). Throws on API failure. */
 export async function writeVentAcknowledgement(
 	transcript: string,
 	semanticProfile: string | null

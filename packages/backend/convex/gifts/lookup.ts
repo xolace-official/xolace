@@ -1,15 +1,3 @@
-/**
- * The public gift lookup (#1037): what xolaceinc.com's gift page shows for
- * a gift link (`/gift/<code>`) to someone who may not have the app or be
- * signed in. What the gift gives, the name and note its giver signed it
- * with, and whether it can still be claimed. Never an account, the store
- * transaction or a timestamp: the returns validator is the allow-list.
- *
- * Only the website calls it: it sends the secret it shares with this
- * deployment (`GIFT_LOOKUP_SECRET`) and the visitor's address, so each
- * visitor gets their own budget and one person's guesses never lock the
- * page for everyone. The address is kept only as a keyed hash.
- */
 import { v } from "convex/values";
 import { internal } from "../_generated/api";
 import { httpAction, internalMutation } from "../_generated/server";
@@ -22,7 +10,6 @@ const LEADING_ZEROS = /^0+(?=.)/;
 
 export const GIFT_LOOKUP_PATH = "/gifts/lookup";
 
-/** Where the website puts the visitor's address. */
 export const VISITOR_HEADER = "X-Visitor-Ip";
 
 const UNAUTHORIZED = 401;
@@ -31,7 +18,6 @@ const NOT_FOUND = "not_found";
 
 const NOT_FOUND_ANSWER = { error: NOT_FOUND, ok: false } as const;
 
-/** The HTTP status for each refusal. */
 const HTTP_STATUS = {
 	[ERROR_CODES.rateLimited]: 429,
 	[NOT_FOUND]: 404,
@@ -42,16 +28,8 @@ const giftPageValidator = v.object({
 	claimable: v.boolean(),
 });
 
-/**
- * The gift with this code as its page shows it, `not_found` for any miss
- * (unknown, malformed or empty alike), or `rate_limited`. A mutation so
- * each look counts before the code is read, first in the visitor's own
- * bucket, then in the backstop every visitor shares: a refusal says
- * nothing about the code. Refusals are returned, not thrown, so the count
- * isn't rolled back.
- */
+/** Refusals are returned, not thrown, so the count isn't rolled back. */
 export const byCode = internalMutation({
-	// `visitor`: the keyed hash of the visitor's address, never the address.
 	args: { code: v.string(), visitor: v.string() },
 	handler: async (ctx, { code, visitor }) => {
 		const limited = { error: ERROR_CODES.rateLimited, ok: false as const };
@@ -67,8 +45,6 @@ export const byCode = internalMutation({
 		if (!gift) {
 			return NOT_FOUND_ANSWER;
 		}
-		// A Plus month held for the claimer it is starting for stays
-		// "unclaimed", but nobody else can claim it.
 		const claimable =
 			gift.status === "unclaimed" && gift.claimerProfileId === undefined;
 		return {
@@ -94,7 +70,6 @@ const json = (body: unknown, status: number) =>
 		status,
 	});
 
-/** The `code` in a JSON body, or "" (a miss like any other). */
 async function codeIn(request: Request) {
 	try {
 		const body: unknown = await request.json();
@@ -117,18 +92,11 @@ const IPV6_NETWORK_GROUPS = 4;
 const MAPPED_PREFIX = ["0", "0", "0", "0", "0", "ffff"];
 const BYTE = 256;
 
-/** Two hex groups as the dotted IPv4 address they carry. */
 function dottedOf(high: string, low: string) {
 	const words = [Number.parseInt(high, 16), Number.parseInt(low, 16)];
 	return words.flatMap((w) => [Math.floor(w / BYTE), w % BYTE]).join(".");
 }
 
-/**
- * Who an address stands for: an IPv4 address itself (IPv4-mapped IPv6
- * too, dotted or in hex, and with any port dropped), but an IPv6 address's
- * /64, since one visitor can use any address in theirs. Written any way
- * (case, leading zeros, `::`), the same network is the same visitor.
- */
 function visitorOf(address: string) {
 	const a = address.trim().toLowerCase();
 	if (!a.includes(":") || a.includes(".")) {
@@ -154,7 +122,6 @@ function visitorOf(address: string) {
 		.join(":")}::/64`;
 }
 
-/** HMAC-SHA256 of `value` under `key`, as hex. */
 async function hmacHex(key: string, value: string) {
 	const encoder = new TextEncoder();
 	const cryptoKey = await crypto.subtle.importKey(
@@ -185,8 +152,6 @@ async function hmacHex(key: string, value: string) {
 export const giftLookup = httpAction(async (ctx, request) => {
 	const secret = process.env.GIFT_LOOKUP_SECRET;
 	const auth = request.headers.get("Authorization") ?? "";
-	// Fail closed: an unset secret must not open the route. Compared as
-	// digests, so the comparison takes the same time whatever was sent.
 	if (
 		!(
 			secret &&
@@ -198,8 +163,6 @@ export const giftLookup = httpAction(async (ctx, request) => {
 	) {
 		return new Response(null, { status: UNAUTHORIZED });
 	}
-	// Keyed with the secret, so the stored key can't be turned back into
-	// an address by hashing every IPv4 one.
 	const visitor = await hmacHex(
 		secret,
 		`visitor:${visitorOf(request.headers.get(VISITOR_HEADER) ?? "")}`

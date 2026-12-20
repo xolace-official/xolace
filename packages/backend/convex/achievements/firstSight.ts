@@ -4,20 +4,7 @@ import { requireAuth } from "../lib/auth";
 import { badgeArt, badgeArtValidator } from "./art";
 import { findAchievement } from "./catalog";
 
-/**
- * First sight of the backfill (#686, #701): one quiet summary of what the user
- * had already earned, shown once on the first open after it lands. Its own
- * route, never the one-at-a-time unlock moment. Dismissing it stamps every row
- * it counted seen; a row backfilled later (a new catalog entry) brings it back.
- * Held until the profile is stamped: quiet awards can land before the backfill
- * (award.ts), and the summary should count them along with the rest. It also
- * counts live badges left unseen for a week (unlock.ts), which can reach someone
- * who already knows badges; `firstSight` tells the screen which one it's talking to.
- */
-
-/** Far above any backfill: every rung of a long streak plus every one-off. */
 const SUMMARY_LIMIT = 200;
-/** "A few thumbnails." */
 const THUMBNAIL_COUNT = 4;
 
 export const summary = query({
@@ -57,7 +44,6 @@ export const summary = query({
 			)
 		);
 
-		// The biggest first, one per image: open-ended streak rungs share art.
 		const ranked = [...rows].sort(
 			(a, b) => b.sparks - a.sparks || b.earnedAt - a.earnedAt
 		);
@@ -83,7 +69,6 @@ export const summary = query({
 			badges: rows.length,
 			firstSight: !(seenLive || seenQuiet),
 			ids: rows.map((row) => row._id),
-			// What they awarded at the time, not today's catalog values.
 			sparks: rows.reduce((sum, row) => sum + row.sparks, 0),
 			thumbnails: await Promise.all(
 				picked.map(async ({ achievementId, artKey, title }) => ({

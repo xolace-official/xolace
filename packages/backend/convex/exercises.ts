@@ -20,7 +20,6 @@ import { requireAuth, requireSessionOwnership } from "./lib/auth";
 import { ERROR_CODES, EXERCISE_MAX_SWAPS } from "./lib/shared";
 import { recordActivity } from "./streaks/activityLog";
 
-/** A session with no metadata yet: nothing known but what the session says. */
 const UNKNOWN: MatchInput = {
 	confirmationState: "confirmed",
 	entryType: "open_prompt",
@@ -29,7 +28,6 @@ const UNKNOWN: MatchInput = {
 	userLanguageTags: [],
 };
 
-/** What the matcher reads from a finished session and its metadata. */
 function matchInputFor(
 	session: Doc<"sessions">,
 	metadata: Doc<"emotional_metadata">
@@ -49,11 +47,6 @@ function matchInputFor(
 	};
 }
 
-/**
- * Compute allowed swap target IDs for a session: the reset exercise + the
- * next-best recommendation (excluding the currently active exercise).
- * Shared by getSwapOptions (client hint) and recordSwap (server validation).
- */
 async function computeSwapOptions(
 	ctx: QueryCtx | MutationCtx,
 	session: Doc<"sessions">
@@ -133,7 +126,6 @@ const stepValidator = v.object({
 	),
 });
 
-// Full `exercises` document shape, mirroring schema.ts's `exercises` table.
 const exerciseDocValidator = v.object({
 	_creationTime: v.number(),
 	_id: v.id("exercises"),
@@ -186,11 +178,7 @@ export const getForSession = query({
 		if (exerciseId && !exercise) {
 			return null;
 		}
-		// A session flagged after it matched (clarify raised the risk or the
-		// intensity) still plays only grounding; a grounding swap it chose stays.
 		if (!exercise || (flagged && !isGroundingTitle(exercise.title))) {
-			// Let it land, or for a flagged session the first grounding exercise
-			// there is.
 			const titles: string[] = flagged
 				? matchExercise(input ?? { ...UNKNOWN, atRisk: true })
 				: ["let_it_land"];
@@ -243,8 +231,6 @@ export const matchForSession = query({
 			.take(50);
 
 		const input = matchInputFor(session, metadata);
-		// A flagged session's list is the grounding four whatever its feeling
-		// or intensity, so their target emotions and ranges don't narrow it.
 		const matching = isFlagged(input)
 			? exercises
 			: exercises.filter((e) => {
@@ -302,10 +288,9 @@ export const getById = query({
 });
 
 /**
- * An exercise that runs on its own, outside a session: Sit with this opened from Today
- * (Three breaths, `reset`). Looked up by its stable internal title, since ids differ per
- * deployment; null unless the row is active. Only the titles Today offers are accepted,
- * so the catalogue can't be listed through it. Free, as `getById` is.
+ * An exercise that runs on its own, outside a session. Looked up by its stable
+ * internal title; null unless the row is active. Only the titles Today offers
+ * are accepted. Free, as `getById` is.
  */
 export const getStandalone = query({
 	args: { title: v.literal("reset") },
@@ -321,10 +306,9 @@ export const getStandalone = query({
 });
 
 /**
- * Three breaths from Today ran to its end: the same streak credit as a tended breathing
- * twig (`paths.completeStep`), through the same helper, so it's a day showed up and can
- * unlock "sat-with-it" once. Several the same day are still one day and one award; no
- * sparks beyond the achievement's. Nothing for a missing or inactive exercise.
+ * Three breaths from Today ran to its end: the same streak credit as a tended
+ * breathing twig (`paths.completeStep`). Several the same day are still one day
+ * and one award. Nothing for a missing or inactive exercise.
  */
 export const completeStandalone = mutation({
 	args: { title: v.literal("reset") },
@@ -385,9 +369,6 @@ export const recordSwap = mutation({
 	returns: v.object({ swapsUsed: v.number() }),
 });
 
-/**
- * Look up an exercise by internal title.
- */
 export const getByTitle = internalQuery({
 	args: { title: v.string() },
 	handler: async (ctx, args) =>
@@ -397,9 +378,6 @@ export const getByTitle = internalQuery({
 			.unique(),
 });
 
-/**
- * Set the matched exercise on a session (called from generateMirror).
- */
 export const setMatched = internalMutation({
 	args: {
 		exerciseSimilarity: v.optional(v.record(v.string(), v.number())),
@@ -418,10 +396,6 @@ export const setMatched = internalMutation({
 	},
 });
 
-/**
- * Refresh a session's exercise scores after refinement adds text
- * (undefined clears them).
- */
 export const setExerciseSimilarity = internalMutation({
 	args: {
 		exerciseSimilarity: v.optional(v.record(v.string(), v.number())),
@@ -438,9 +412,6 @@ export const setExerciseSimilarity = internalMutation({
 	},
 });
 
-/**
- * Seed exercises into the library (upserts by title).
- */
 export const seed = internalMutation({
 	args: {
 		exercises: v.array(

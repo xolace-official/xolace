@@ -1,12 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * A correction overrides the old claim in every reader (#1082 review): the
- * episode that said "dad" and a memory profile built before the correction
- * still exist, so every reader also hears what is true now, through the gate.
- * The mirror's context and the Talk preload carry the corrected facts; a
- * recalled moment that taught the old claim carries its correction; the
- * memory profile writer reads them. Facts only, told only.
- */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
@@ -59,7 +51,6 @@ afterEach(() => {
 	vi.useRealTimers();
 });
 
-/** A classified, embedded session, as the mirror pipeline leaves it. */
 async function remembered(rawInput: string): Promise<Id<"sessions">> {
 	const sessionId = await seedSession(user.root, user.profileId, {
 		mirrorText: "That sounds heavy.",
@@ -71,7 +62,6 @@ async function remembered(rawInput: string): Promise<Id<"sessions">> {
 	return sessionId;
 }
 
-/** An item and the version that corrected it, as a kept correction leaves them. */
 async function chain(
 	was: { sessionId: Id<"sessions">; text: string },
 	now: { sessionId: Id<"sessions">; text: string } & Partial<
@@ -228,7 +218,6 @@ describe("a recalled moment that taught the old claim", () => {
 			state: "initiated",
 			talkKey: "key",
 			talkMemory: "",
-			// The correcting talk itself was heard already: the old moment is next.
 			talkRecall: { lines: [], surfaced: [laterSession] },
 		});
 

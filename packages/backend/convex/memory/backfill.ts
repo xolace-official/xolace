@@ -19,88 +19,33 @@ import { extractSessions, queueNextParts, SESSIONS_PER_CALL } from "./items";
 import { memoryPool } from "./pools";
 import { backfillable } from "./readMarks";
 
-// =============================================================
-// THE MEMORY BACKFILL (#1086, spec #1073).
-//
-// Gives the sessions people had before memory items what new sessions get:
-// an episode with its keyword text, memory items through the extraction
-// policy, and a memory profile built from them. An ops step, run by hand on
-// one deployment at a time, never on deploy, and never by an agent against
-// staging or prod; try it against a dev deployment:
-//
-// 1. `plan` finds the users (everyone with a session in the last 90 days, or
-//    the users named, over their whole history if asked) and counts what
-//    reading them would take and cost. Nothing is spent; `status` shows it.
-// 2. `start` reads them, one user and up to `SESSIONS_PER_CALL` sessions a
-//    step, one step at a time on the low-priority memory pool, `PACE_MS`
-//    apart, so live work never waits behind it. `pause` and `resume` stop
-//    and go on; a step that fails past its retries stalls the run until
-//    `resume`, which goes on from where each user was left.
-//
-// Each step reads only what the live path would and has not: never a crisis
-// or burned session, nothing with memory off or before it was turned back
-// on, nothing marked read or waiting in the live queue (`awaitsExtraction`),
-// nothing newer than the run's `until`. It goes through the live path's own
-// extraction and episode ingest, so the do-not-record list, the read marks
-// and every check against a forget or memory off since the read hold as they
-// do for new sessions. Every call it makes is recorded as `backfill`. A long
-// Talk's parts past the tenth (`MAX_TALK_PARTS`) go to the live extraction
-// queue, still as its cost (`backfill` on the queue row). One run at a time.
-//
-// Runbook:
-// - `bunx convex run memory/backfill:plan '{}'` plans everyone with a
-//   session in the last 90 days; `'{"profileIds": [...], "fullHistory":
-//   true}'` plans the users named, over their whole history.
-// - Wait for `memory/backfill:status '{"backfillId": "..."}'` to show
-//   `ready` with its `sessions`, `calls` and `estimate.dollars`, then
-//   `memory/backfill:start`.
-// - `memory/backfill:pause` and `:resume`; a `stalled` run shows its
-//   `lastError` until `resume`, and `resume` with `'{"backfillId": "...",
-//   "skipUser": true}'` leaves that user out.
-// Admins do the same from admin/memoryBackfill.ts, audited, on the admin
-// app's Memory backfill screen (`/memory/backfill`).
-// =============================================================
-
 const DAY = 24 * 60 * 60 * 1000;
 
-/** How far back the backfill reads, unless asked for a full history. */
 const BACKFILL_DAYS = 90;
 
-/** Sessions newer than this are left to the live path, which may be reading them. */
 const SETTLE_MS = 60 * 60 * 1000;
 
-/** The wait between one step's end and the next one's start. */
 const PACE_MS = 2000;
 
-/** Sessions one find or count transaction reads. */
 const SCAN_PAGE = 200;
 
-/** Sessions one step looks through for up to `SESSIONS_PER_CALL` to read. */
 const STEP_SCAN = 100;
 
-/** A long Talk's parts one step reads; the live queue reads the rest. */
 const MAX_TALK_PARTS = 10;
 
-/** Users one plan may name; the admin app checks the same limit. */
 export const MAX_NAMED_USERS = MEMORY_BACKFILL_MAX_NAMED_USERS;
 
-/** A refusal the admin app can show: a code and words. */
 const refusal = (code: string, message: string) =>
 	new ConvexError({ code, message });
 
-/** Characters of one session extraction reads at most (`MAX_SESSION_CHARS`). */
 const SESSION_CHARS = 6000;
 
-/** About four characters a token. */
 const CHARS_PER_TOKEN = 4;
 
-/** The estimate's guess at one extraction call beyond its sessions' words. */
 const CALL_OVERHEAD = { input: 2500, output: 400 };
 
-/** The estimate's guess at one memory profile build. */
 const BUILD_CALL = { input: 3000, output: 800 };
 
-/** The estimate's guess at the items one session keeps, each embedded. */
 const ITEM_TOKENS_PER_SESSION = 60;
 
 const stateValidator = v.union(
@@ -113,7 +58,6 @@ const stateValidator = v.union(
 	v.literal("done")
 );
 
-/** What `status` shows of a run. */
 export const backfillStatusValidator = v.object({
 	backfillId: v.id("memory_backfills"),
 	calls: v.number(),
@@ -136,13 +80,11 @@ export const backfillStatusValidator = v.object({
 	until: v.number(),
 	users: v.number(),
 	usersDone: v.number(),
-	/** Users left out by `resume` with `skipUser`, their steps failing. */
 	usersSkipped: v.number(),
 });
 
 const NANOS_PER_DOLLAR = 1e9;
 
-/** A run as `status` shows it. */
 export function backfillStatus(run: Doc<"memory_backfills">) {
 	const { estimate } = run;
 	return {
@@ -171,16 +113,6 @@ export function backfillStatus(run: Doc<"memory_backfills">) {
 	};
 }
 
-// ---------------------------------------------------------------
-// Planning: find, count, estimate. Nothing is spent.
-// ---------------------------------------------------------------
-
-/**
- * Plan a backfill and start counting it. Everyone with a session in the last
- * `BACKFILL_DAYS` days, or the users named (`fullHistory`: all their
- * sessions). Returns the run's id; `status` shows its size and cost once its
- * state is `ready`, and nothing is read until `start`.
- */
 export async function planRun(
 	ctx: MutationCtx,
 	args: {
@@ -259,7 +191,6 @@ async function addUser(
 	}
 }
 
-/** The active scope: everyone with a session in the window, a page a call. */
 export const find = internalMutation({
 	args: { backfillId: v.id("memory_backfills") },
 	handler: async (ctx, { backfillId }) => {
@@ -299,7 +230,6 @@ export const find = internalMutation({
 	returns: v.null(),
 });
 
-/** A run's user's sessions in its window, after `after`, oldest first. */
 const sessionsOf = (
 	ctx: QueryCtx,
 	run: Doc<"memory_backfills">,
@@ -314,11 +244,6 @@ const sessionsOf = (
 		).lt("createdAt", run.until);
 	});
 
-/**
- * The estimate's guess at what reading a session takes: its words in tokens
- * and its parts. A Talk's rawInput is the person's lines, read a part of
- * `SESSION_CHARS` at a time; any other session is read once, cut to a part.
- */
 function sizeOf(session: Doc<"sessions">): { words: number; parts: number } {
 	const chars =
 		(session.rawInput?.length ?? 0) + (session.mirrorText?.length ?? 0);
@@ -331,10 +256,6 @@ function sizeOf(session: Doc<"sessions">): { words: number; parts: number } {
 	};
 }
 
-/**
- * Count one user's sessions to read and what reading them would cost, a page
- * a call, then the next user; once all are counted the run is `ready`.
- */
 export const count = internalMutation({
 	args: { backfillId: v.id("memory_backfills") },
 	handler: async (ctx, { backfillId }) => {
@@ -358,7 +279,6 @@ export const count = internalMutation({
 			: [];
 		let found = 0;
 		let words = 0;
-		// A long Talk's parts past its first: a call each.
 		let laterParts = 0;
 		for (const session of page) {
 			if (await backfillable(ctx, session, setting.since)) {
@@ -370,14 +290,12 @@ export const count = internalMutation({
 		}
 		const sessions = user.sessions + found;
 		const more = page.length === SCAN_PAGE;
-		// Counted: one extraction call per `SESSIONS_PER_CALL` and a build.
 		const counted = !more && sessions > 0;
 		let state: Doc<"memory_backfill_users">["state"] = "counting";
 		if (!more) {
 			state = counted ? "waiting" : "done";
 		}
 		await ctx.db.patch("memory_backfill_users", user._id, {
-			// Read from the start of the window again once started.
 			after: more ? page.at(-1)?.createdAt : undefined,
 			sessions,
 			state,
@@ -403,7 +321,6 @@ export const count = internalMutation({
 	returns: v.null(),
 });
 
-/** The estimate with these calls, sessions and builds added. */
 function addEstimate(
 	estimate: Doc<"memory_backfills">["estimate"],
 	add: { calls: number; sessions: number; words: number; builds: number }
@@ -416,7 +333,6 @@ function addEstimate(
 		inputTokens: add.builds * BUILD_CALL.input,
 		outputTokens: add.builds * BUILD_CALL.output,
 	};
-	// Each session's episode is embedded again, and the items it keeps.
 	const embeddingTokens = add.words + add.sessions * ITEM_TOKENS_PER_SESSION;
 	const nanos =
 		(costNanos(MEMORY_ITEMS_MODEL, extraction) ?? 0) +
@@ -432,7 +348,6 @@ function addEstimate(
 	};
 }
 
-/** A run's size, cost and progress. */
 export const status = internalQuery({
 	args: { backfillId: v.id("memory_backfills") },
 	handler: async (ctx, { backfillId }) => {
@@ -442,11 +357,6 @@ export const status = internalQuery({
 	returns: v.union(v.null(), backfillStatusValidator),
 });
 
-// ---------------------------------------------------------------
-// Running: one step at a time on the memory pool.
-// ---------------------------------------------------------------
-
-/** Queue the run's next step, `runAfter` from now, under its chain. */
 async function queueStep(
 	ctx: MutationCtx,
 	run: Pick<Doc<"memory_backfills">, "_id" | "chain">,
@@ -461,7 +371,6 @@ async function queueStep(
 	});
 }
 
-/** Whether another run is reading: two would read the same users twice over. */
 async function anotherRunning(
 	ctx: QueryCtx,
 	backfillId: Id<"memory_backfills">
@@ -473,10 +382,6 @@ async function anotherRunning(
 	return running !== null && running._id !== backfillId;
 }
 
-/**
- * Go on with a run: from `ready` (start) or from `paused` or `stalled`
- * (resume), under a new chain so no step of an older one goes on.
- */
 export async function startOrResume(
 	ctx: MutationCtx,
 	backfillId: Id<"memory_backfills">,
@@ -502,31 +407,19 @@ export async function startOrResume(
 		...(run.startedAt === undefined ? { startedAt: Date.now() } : {}),
 		state: "running",
 	});
-	// A step of an older chain still reading hands over when it is done
-	// (`stepDone`), so two never read the same user at once.
 	if (run.stepChain === undefined) {
 		await queueStep(ctx, { _id: backfillId, chain }, 0);
 	}
 }
 
-/**
- * Whether a step of `chain` holds the run: the one queued or reading. A run
- * from before the claim was kept goes by its chain alone.
- */
 const holdsRun = (run: Doc<"memory_backfills">, chain: number) =>
 	(run.stepChain ?? run.chain) === chain;
 
-/** What `resume` takes. */
 export const resumeArgs = {
 	backfillId: v.id("memory_backfills"),
-	/**
-	 * Leave out the user a stalled run is stuck on (the first still waiting),
-	 * whose step failed past its retries, and go on with the rest.
-	 */
 	skipUser: v.optional(v.boolean()),
 };
 
-/** Go on with a paused or stalled run, past its stuck user if asked. */
 export async function resumeRun(
 	ctx: MutationCtx,
 	{
@@ -554,7 +447,6 @@ export async function resumeRun(
 	await startOrResume(ctx, backfillId, ["paused", "stalled"]);
 }
 
-/** Stop a running run after the step in hand; `resume` goes on from there. */
 export async function pauseRun(
 	ctx: MutationCtx,
 	backfillId: Id<"memory_backfills">
@@ -569,7 +461,6 @@ export async function pauseRun(
 	});
 }
 
-/** Start reading a planned run. Check its `status` first: its size and cost. */
 export const start = internalMutation({
 	args: { backfillId: v.id("memory_backfills") },
 	handler: async (ctx, { backfillId }) => {
@@ -579,7 +470,6 @@ export const start = internalMutation({
 	returns: v.null(),
 });
 
-/** Stop a running run after the step in hand. */
 export const pause = internalMutation({
 	args: { backfillId: v.id("memory_backfills") },
 	handler: async (ctx, { backfillId }) => {
@@ -589,7 +479,6 @@ export const pause = internalMutation({
 	returns: v.null(),
 });
 
-/** Go on with a paused or stalled run from where each user was left. */
 export const resume = internalMutation({
 	args: resumeArgs,
 	handler: async (ctx, args) => {
@@ -604,12 +493,6 @@ const chainArgs = {
 	chain: v.number(),
 };
 
-/**
- * What one step reads: the first user still waiting and up to
- * `SESSIONS_PER_CALL` of their sessions to read, looking through
- * `STEP_SCAN` from where they were left. Null once the run has stopped or
- * moved to another chain; `user: null` once nobody is waiting.
- */
 export const nextWork = internalQuery({
 	args: chainArgs,
 	handler: async (ctx, { backfillId, chain }) => {
@@ -646,7 +529,6 @@ export const nextWork = internalQuery({
 		return {
 			user: {
 				...(after === undefined ? {} : { after }),
-				// Nothing past this page: the user is done once it is read.
 				done:
 					page.length < STEP_SCAN &&
 					(page.length === 0 || after === page.at(-1)?.createdAt),
@@ -665,7 +547,6 @@ export const nextWork = internalQuery({
 				v.object({
 					after: v.optional(v.number()),
 					done: v.boolean(),
-					/** Where the user was left when this step read them. */
 					from: v.union(v.number(), v.null()),
 					id: v.id("memory_backfill_users"),
 					profileId: v.id("emotional_profiles"),
@@ -676,11 +557,6 @@ export const nextWork = internalQuery({
 	),
 });
 
-/**
- * One step: the user's next sessions get their episode again (with the
- * keyword text an older ingest lacked) and are read for memory items, by
- * the live path's own code, every call recorded as `backfill`.
- */
 export const step = internalAction({
 	args: chainArgs,
 	handler: async (ctx, args) => {
@@ -699,16 +575,12 @@ export const step = internalAction({
 			let more = await extractSessions(ctx, profileId, sessionIds, {
 				backfill: true,
 			});
-			// A long Talk's next parts: read here up to a point, then queued
-			// for the live path as it queues its own, so none is left unread.
 			for (let part = 1; more.length > 0 && part < MAX_TALK_PARTS; part++) {
 				try {
 					more = await extractSessions(ctx, profileId, more, {
 						backfill: true,
 					});
 				} catch (error) {
-					// Marked read through their last part, these Talks are not
-					// found again by a retry of this step: the queue reads on.
 					await queueNextParts(ctx, more, true);
 					throw error;
 				}
@@ -728,13 +600,11 @@ export const step = internalAction({
 	returns: v.null(),
 });
 
-/** Record how far a step read its user. */
 export const advance = internalMutation({
 	args: {
 		...chainArgs,
 		after: v.optional(v.number()),
 		done: v.boolean(),
-		/** Where the user was left when the step read them; null, the start. */
 		from: v.optional(v.union(v.number(), v.null())),
 		read: v.number(),
 		userId: v.id("memory_backfill_users"),
@@ -744,7 +614,6 @@ export const advance = internalMutation({
 		const user = await ctx.db.get("memory_backfill_users", args.userId);
 		if (
 			!(run && user && user.state === "waiting" && holdsRun(run, args.chain)) ||
-			// Progress from a stale read: someone moved the user on since.
 			(args.from !== undefined && (user.after ?? null) !== args.from)
 		) {
 			return null;
@@ -763,14 +632,8 @@ export const advance = internalMutation({
 	returns: v.null(),
 });
 
-/** Longest error a stalled run keeps. */
 const ERROR_CHARS = 500;
 
-/**
- * The pool's word on a step: queue the next, finish the run, or stall it on
- * a step that failed past its retries. A step of a paused or older chain
- * queues nothing.
- */
 export const stepDone = internalMutation({
 	args: vOnCompleteArgs(v.object(chainArgs)),
 	handler: async (ctx, { context, result }) => {
@@ -783,7 +646,6 @@ export const stepDone = internalMutation({
 			return null;
 		}
 		if (run.chain !== context.chain) {
-			// Resumed while this step read: the new chain goes on from here.
 			await queueStep(ctx, run, 0);
 			return null;
 		}

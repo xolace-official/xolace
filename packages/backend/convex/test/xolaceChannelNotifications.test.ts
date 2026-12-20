@@ -1,9 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * The Xolace-channel push fan-out (#378): same badge behavior as any other
- * chat push, titled "Xolace" since there is no counterpart, sent to every
- * member but the sender.
- */
 import { describe, expect, it, vi } from "vitest";
 import { internal } from "../_generated/api";
 import { asNewUser } from "./harness.helpers";

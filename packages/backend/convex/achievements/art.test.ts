@@ -1,10 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * #690: badge art per deployment. What can go wrong: a re-run of the upload
- * script duplicates a row or leaves the old image behind, a typo'd artKey
- * lands a row nothing reads, or a badge with no art yet shows a broken image
- * instead of the locked silhouette.
- */
 import { describe, expect, it } from "vitest";
 import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";

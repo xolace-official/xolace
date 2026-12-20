@@ -15,8 +15,6 @@ import {
 	voiceSlugValidator,
 } from "./voices";
 
-/** One of the 8 scored domains (CONTEXT.md). */
-/** The client platform a row came from. */
 /** How a person asked Xolace to sound (`notifications.reach`). */
 export const reachValidator = v.union(
 	v.literal("warm"),
@@ -40,17 +38,14 @@ export const sessionErrorCodeValidator = v.union(
 export const resourceValidator = v.object({
 	description: v.optional(v.string()),
 	label: v.string(),
-	// Lower number = shown first. Xolace contact is always 1.
 	priority: v.number(),
-	// Distinguishes origin for rendering priority and future feature flags
 	source: v.union(
-		v.literal("crisis_line"), // External 24/7 crisis hotline
-		v.literal("xolace_support"), // First-party Xolace contact
-		v.literal("text_support"), // SMS/WhatsApp support service
-		v.literal("local_service"), // Local NGO / government service
-		v.literal("online_resource") // Web resource / directory
+		v.literal("crisis_line"),
+		v.literal("xolace_support"),
+		v.literal("text_support"),
+		v.literal("local_service"),
+		v.literal("online_resource")
 	),
-	// How the value is opened: phone → tel:, url → browser, email → mailto:, text → display only
 	type: v.union(
 		v.literal("phone"),
 		v.literal("url"),
@@ -117,7 +112,6 @@ export const mirrorToneValidator = v.union(
  *   "system"  — follow the phone's reduce-motion setting (default)
  *   "reduced" — force reduced motion, ignore the OS
  *   "full"    — force full motion, ignore the OS
- * Mirrors the light/dark/system shape of `theme`. See `use-effective-reduced-motion`.
  */
 export const motionPreferenceValidator = v.union(
 	v.literal("system"),
@@ -132,22 +126,16 @@ export const safeguardLevelValidator = v.union(
 	v.literal("crisis")
 );
 
-// Kindling trigger (docs/paths-v1.md §1). Graded from the classifier;
-// forced to "none" server-side whenever safeguard escalates (crisis/elevated)
-// regardless of what the model said.
 export const supportNeedValidator = v.union(
 	v.literal("none"),
 	v.literal("light"),
 	v.literal("active")
 );
 
-// Which rubric line the classifier applied to requiresFollowUp (internal,
-// never shown). lib/followUpCadence.ts has the codes and what each means.
 export const followUpReasonCodeValidator = v.union(
 	...FOLLOW_UP_REASON_CODES.map((c) => v.literal(c))
 );
 
-// What decided a session's follow-up at close (internal, never shown).
 export const followUpDecisionSourceValidator = v.union(
 	...FOLLOW_UP_DECISION_SOURCES.map((s) => v.literal(s))
 );
@@ -160,7 +148,6 @@ export const triggerTypeValidator = v.union(
 	v.literal("user_requested")
 );
 
-/** A live talk's peak (#599), `TalkPeak` in ai/safeguard.ts. */
 export const talkPeakValidator = v.object({
 	fromHistory: v.optional(v.boolean()),
 	level: v.union(v.literal("elevated"), v.literal("crisis")),
@@ -169,26 +156,18 @@ export const talkPeakValidator = v.object({
 	triggerType: triggerTypeValidator,
 });
 
-// What the after-talk check found (#606): a provider or model name in a
-// companion line (`seq`, `match`), or a crisis talk without the fixed line verbatim.
 export const talkIssueValidator = v.object({
 	kind: v.union(v.literal("provider_name"), v.literal("crisis_line")),
 	match: v.optional(v.string()),
 	seq: v.optional(v.number()),
 });
 
-/** Where an escalation was raised (#772). */
+/** Where an escalation was raised. */
 export const escalationSourceValidator = v.union(
 	v.literal("session"),
 	v.literal("telegram"),
-	// The check at send found the letter's writer may be at risk (#750). No
-	// sessionId, and never the letter's words.
 	v.literal("letter"),
-	// A piece's words read as a crisis at generate (#999): no piece was made.
-	// No sessionId, and never the words.
 	v.literal("piece"),
-	// A gift's name or note read as a crisis before payment (#1026): it
-	// wasn't signed. No sessionId, and never the words.
 	v.literal("gift")
 );
 
@@ -221,42 +200,28 @@ export const postSessionMoodValidator = v.union(
 	v.literal("unsure")
 );
 
-// Premium insight teasers a user can join the waitlist for. Mirrors the
-// client-side TeaserFeature union (src/features/profile/hooks/use-insight-waitlist.ts).
 export const insightFeatureValidator = v.union(
 	v.literal("intensity_history"),
 	v.literal("words_language")
 );
 
-// ===========================================================
-// INTAKE (post-signup segmentation questionnaire, T3 / #234)
-// ===========================================================
-
 /**
  * Questionnaire revision stamped onto every `intake_responses` row. A
  * capture-time stamp, NOT a re-prompt gate — bumping it never re-interrogates
- * anyone (T3, issue #234). Server-owned: the client never sends a version, but
- * it does read this one to stamp the `intake_version` person property (T7).
- * It lives here, beside the answers, so the client can read it without
- * importing a server module.
+ * anyone. Server-owned: the client never sends a version.
  */
 export const INTAKE_VERSION = 1;
 
 /**
- * Stamp for an intake completed through the one-answer flow (intake v2,
- * #704): only what the first answer could tell, the rest asked later by the
- * feature that needs it. Same rules as {@link INTAKE_VERSION}.
+ * Stamp for an intake completed through the one-answer flow: only what the
+ * first answer could tell, the rest asked later by the feature that needs it.
+ * Same rules as {@link INTAKE_VERSION}.
  */
 export const INTAKE_V2_VERSION = 2;
 
-// ===========================================================
-// KINDLING — audio_tracks (#328, spec docs/paths-v1.md §3.2)
-// ===========================================================
-
 /**
  * Music-family licence terms. `attributionText` is stored verbatim (not
- * derived from the other fields at read time) so the credit shown to users
- * can never drift from what was captured at curation.
+ * derived from the other fields at read time).
  */
 export const licenceValidator = v.object({
 	acquiredAt: v.number(),
@@ -272,9 +237,9 @@ export const licenceValidator = v.object({
 });
 
 /**
- * A track's measured loudness (EBU R128, scripts/kindling/measure-loudness.ts),
- * so a player can even out volume between tracks. It belongs to the audio:
- * new audio drops it until it is measured again.
+ * A track's measured loudness (EBU R128), so a player can even out volume
+ * between tracks. It belongs to the audio: new audio drops it until it is
+ * measured again.
  */
 export const trackLoudnessValidator = v.object({
 	/** Integrated loudness, LUFS. */
@@ -285,18 +250,14 @@ export const trackLoudnessValidator = v.object({
 
 /**
  * A track's waveform for the player's scrubber: `PEAK_BARS` (60) numbers, 0–1,
- * one per equal slice of the audio, measured on the server
- * (`audio/measurePeaks.ts`; the maths in `audio/peaks.ts`). Like loudness it
- * belongs to the audio: new audio drops it until it is measured again. The
- * length and range are checked where it's written (`audio/trackPeaks.ts`).
+ * one per equal slice of the audio. Like loudness it belongs to the audio: new
+ * audio drops it until it is measured again.
  */
 export const trackPeaksValidator = v.array(v.number());
 
 /**
- * Music-family: what a listening review heard in the track
- * (scripts/kindling/describe-music.ts), kept for features to come: filters,
- * a mood map, safer sleep picks. Reviews from before the facts were asked
- * for carry only `heard`, `vocals` and `energy`.
+ * Music-family: what a listening review heard in the track. Reviews from before
+ * the facts were asked for carry only `heard`, `vocals` and `energy`.
  */
 export const trackSoundValidator = v.object({
 	/** Other music topic slugs it also serves (`overthinking`), the model's suggestion. */
@@ -337,13 +298,6 @@ export const trackSoundValidator = v.object({
 	),
 });
 
-//
-// The answer columns of `intake_responses`, shared by the schema and by the
-// `intake.complete` mutation args so the two can never drift.
-//
-// Q1 (username) is absent on purpose — it writes `preferences.displayName`.
-// "prefer_not_to_say" is a real value, never an absent field; Q5 and Q7 omit
-// it because they have a native neutral option.
 export const intakeAnswerValidators = {
 	acquisitionSource: v.union(
 		v.literal("friend_family"),
@@ -370,7 +324,6 @@ export const intakeAnswerValidators = {
 		v.literal("45_plus"),
 		v.literal("prefer_not_to_say")
 	),
-	// Q6 multi-select, max 3 — capped in the mutation.
 	copingStyle: v.array(
 		v.union(
 			v.literal("dont_know_how"),
@@ -403,9 +356,6 @@ export const intakeAnswerValidators = {
 		v.literal("just_looking"),
 		v.literal("prefer_not_to_say")
 	),
-	// Series branch (Q10/Q11) — optional ONLY because the branch may not have
-	// fired. Absent = acquisitionSource !== "short_form_video". Never
-	// "declined".
 	seriesSeen: v.optional(
 		v.union(
 			v.literal("loved_it"),
@@ -443,7 +393,7 @@ export const intakeAnswerValidators = {
 /**
  * The same answer columns as stored on an `intake_responses` row, every one
  * optional: a v2 intake saves only what the first answer told us, and the
- * deferred questions fill the rest later, if ever (#715). A widening of
+ * deferred questions fill the rest later, if ever. A widening of
  * {@link intakeAnswerValidators}, so every v1 row still validates. Absent
  * means "not asked yet" (or, for the series pair, "the branch never fired"),
  * never "declined".
@@ -451,8 +401,6 @@ export const intakeAnswerValidators = {
 export const intakeRowAnswerValidators = v
 	.object(intakeAnswerValidators)
 	.partial().fields;
-
-// --- Xolacer chat (#344) ---
 
 /** Which seat of a conversation a profile holds. */
 export const conversationRoleValidator = v.union(
@@ -474,27 +422,20 @@ export const dataRetentionPreferenceValidator = v.union(
 	v.literal("1_year")
 );
 
-// The redesign's preferences (B7). Each closed set is a literal union so
-// clients get typed values. Only ever add a literal: the schema validates
-// every stored row against it, so dropping one would fail the push while a
-// row still holds it, and the backend deploys before the client that sends a
-// new value, so a widened union is always live first. Clients should skip a
-// value they don't know (a newer build may have written it).
+// Only ever add a literal: the schema validates every stored row against it, so
+// dropping one would fail the push while a row still holds it, and the backend
+// deploys before the client that sends a new value, so a widened union is
+// always live first. Clients should skip a value they don't know (a newer build
+// may have written it).
 
-/** A You card someone can take off their profile (Settings › Appearance › Profile).
- * Production's ids, so the device-local choice carries over unchanged. */
+/** A You card someone can take off their profile (Settings › Appearance › Profile). */
 export const profileCardValidator = v.union(
 	v.literal("calendar"),
 	v.literal("rank"),
 	v.literal("week")
 );
 
-/**
- * The background behind the daily quote: a key in the `quote_backgrounds`
- * catalogue (B18). Widened from B7's fixed list of ten so backgrounds can be
- * added, retired or moved between free and Xolace+ without a release; every
- * key that list accepted is still a string, so the change is additive.
- */
+/** The background behind the daily quote: a key in the `quote_backgrounds` catalogue. */
 export const quoteBackgroundValidator = v.string();
 
 /** A background is a photo (`still`) or a hosted video loop (`loop`). */
@@ -516,9 +457,8 @@ export const quoteBackgroundFileValidator = v.object({
 });
 
 /**
- * Explore's time of day (B6, `explore.md` §7), the same four phases as
- * Today's clock (`useTodayPhase`): dawn 4–9, day 9–17, evening 17–22, late
- * 22–4. Also what an `audio_tracks.bestAt` tag holds.
+ * Explore's time of day: dawn 4–9, day 9–17, evening 17–22, late 22–4. Also
+ * what an `audio_tracks.bestAt` tag holds.
  */
 export const explorePhaseValidator = v.union(
 	v.literal("dawn"),
@@ -540,8 +480,6 @@ export const exploreHiddenContinueValidator = v.object({
 	item: exploreContinueItemValidator,
 });
 
-// Full `preferences` document shape, mirroring schema.ts's `preferences` table.
-// Shared by preferences.ts and users.ts so the two return validators can never drift.
 export const preferencesDocValidator = v.object({
 	_creationTime: v.number(),
 	_id: v.id("preferences"),
@@ -608,8 +546,6 @@ export const preferencesDocValidator = v.object({
 	voice: v.optional(voiceSlugValidator),
 });
 
-// activity_log.actionType (#426). One list: schema, manual entry and the
-// history query all read it.
 export const activityActionTypeValidator = v.union(
 	v.literal("reflect"),
 	v.literal("vent"),

@@ -1,10 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * The flat `browse.ts` paths shipped builds still call answer exactly what
- * the `browse/` paths do, for the same catalogue and the same args, and
- * refuse a signed-out caller the same way. `getTopicTitle` has no `browse/`
- * path (`getTopicHeader` replaces it in S8), so it is only checked as is.
- */
 import type { FunctionArgs, FunctionReturnType } from "convex/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "../_generated/api";
@@ -28,7 +22,6 @@ type Track = Omit<Doc<"audio_tracks">, "_id" | "_creationTime">;
 type FamilyPageArgs = FunctionArgs<typeof api.browse.family.listByFamily>;
 type FamilyPage = FunctionReturnType<typeof api.browse.family.listByFamily>;
 
-/** Far enough ahead that `Date.now()` between two calls can't cross it. */
 const FAR_FUTURE = Date.UTC(2100, 0, 1);
 const DAY = 20_400;
 const HOUR = DAY * 24 + 5;
@@ -69,7 +62,6 @@ const track = (
 	...extra,
 });
 
-/** Both families, a series, a retired row, a secondary topic, a curated topic and fresh tracks. */
 async function seedCatalogue(user: SeededUser) {
 	await user.root.run(async (ctx) => {
 		for (const t of [
@@ -176,8 +168,6 @@ describe("the old browse paths", () => {
 				rows
 			);
 		}
-		// getTopicTitle stays only at the flat path (S8 replaces it with
-		// getTopicHeader); it still answers the curated title, else the slug's.
 		expect(
 			await user.t.query(api.browse.getTopicTitle, { slug: "sleep" })
 		).toBe("Sleep & rest");

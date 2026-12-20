@@ -14,18 +14,6 @@ import { rag } from "../rag";
 import type schema from "../schema";
 import { ADMIN_LIST_LIMIT } from "./edits";
 
-/**
- * The meaning indexes (ADR 0021) for the admin's Search index page: each
- * namespace's source rows against the keys indexed in it, and a button per
- * index that starts its backfill. Until someone runs these on a deployment,
- * its namespaces stay empty and Kindling binds on nothing.
- *
- * Library and tracks backfill through the migrations runner (their searchText
- * step first, then the index step, which schedules one embed per row); the
- * exercises and xolacers re-index in one action each, recorded in
- * `search_index_jobs`. Every start only schedules and returns.
- */
-
 const indexName = v.union(
 	v.literal("tracks"),
 	v.literal("library"),
@@ -37,13 +25,10 @@ type JobIndex = Infer<
 	typeof schema.tables.search_index_jobs.validator.fields.index
 >;
 
-/** Missing or stale keys listed per namespace; the counts stay whole. */
 const KEY_SAMPLE = 50;
 
-/** Exercises are a seeded handful (`exercises/embed.ts` reads 100). */
 const EXERCISE_LIMIT = 100;
 
-/** Each runs its searchText step, then the index step. Both are safe to re-run. */
 const MIGRATION_SERIES = {
 	library: [
 		internal.migrations.backfillLibrarySearchText,
@@ -63,18 +48,13 @@ const JOB_FUNCTION = {
 const keyRow = v.object({ key: v.string(), label: v.string() });
 
 const namespaceRow = v.object({
-	/** Ready keys in the namespace. */
 	indexed: v.number(),
-	/** Rows that belong in it but aren't there, up to KEY_SAMPLE. */
 	missing: v.array(keyRow),
 	missingCount: v.number(),
 	namespace: v.string(),
-	/** Active rows that belong in it. */
 	source: v.number(),
-	/** Keys in it whose row is gone or retired, up to KEY_SAMPLE. */
 	stale: v.array(keyRow),
 	staleCount: v.number(),
-	/** The index or its source had more rows than were read: missing and stale are unreliable. */
 	truncated: v.boolean(),
 });
 type NamespaceRow = Infer<typeof namespaceRow>;
@@ -101,7 +81,6 @@ const jobState = v.union(
 	v.literal("success"),
 	v.literal("failed"),
 	v.literal("canceled"),
-	// The scheduled function's record has been cleaned up.
 	v.literal("unknown")
 );
 
@@ -115,25 +94,13 @@ const jobRow = v.object({
 type JobRow = Infer<typeof jobRow>;
 
 const indexRow = v.object({
-	/**
-	 * When the last index migration's spread-out embeds should all have run
-	 * (its end + BACKFILL_SPREAD_MS); until then counts are still climbing.
-	 */
 	embedsUntil: v.optional(v.number()),
 	index: indexName,
-	/** The latest action re-index (exercises, xolacers); null if none was started here. */
 	job: v.union(jobRow, v.null()),
-	/** The migrations component's status of this index's series (library, tracks). */
 	migrations: v.array(migrationRow),
 	namespaces: v.array(namespaceRow),
 });
 
-/**
- * One namespace against its source. `source` holds the keys that belong in it;
- * `labels` names every key a row still has (retired ones too), so a stale key
- * reads as a slug rather than an id where it can. `truncated`: either side was
- * cut at its read cap, so missing and stale can't be trusted.
- */
 interface Comparison {
 	indexed: Set<string>;
 	labels: ReadonlyMap<string, string>;
@@ -201,17 +168,11 @@ function toRow(c: Comparison): NamespaceRow {
 	};
 }
 
-/**
- * Every namespace a track can live in: each catalog topic and the reframe
- * series, plus any topic a stored track names. A namespace a track moved out
- * of still shows while its key lingers.
- */
 const CATALOG_TRACK_NAMESPACES = [
 	...CATALOG.map((e) => namespaceFor(e.actionType)),
 	namespaceFor("episode_reframe"),
 ].filter((ns) => ns !== null);
 
-/** `track:<topic>` per topic, plus `track:reality-not-false-hope`; keyed on the slug. */
 async function trackComparisons(ctx: QueryCtx) {
 	const tracks = await ctx.db.query("audio_tracks").take(ADMIN_LIST_LIMIT);
 	const cut = tracks.length === ADMIN_LIST_LIMIT;
@@ -219,7 +180,6 @@ async function trackComparisons(ctx: QueryCtx) {
 	const source = new Map<string, Set<string>>(
 		CATALOG_TRACK_NAMESPACES.map((ns) => [ns, new Set<string>()])
 	);
-	// Retired tracks' namespaces too, so a topic that lost every track still shows its leftovers.
 	const named = new Set<string>();
 	for (const t of tracks) {
 		for (const namespace of trackNamespaces(t)) {
@@ -238,11 +198,9 @@ async function trackComparisons(ctx: QueryCtx) {
 				compare(ctx, namespace, source.get(namespace) ?? new Set(), labels, cut)
 			)
 	);
-	// A catalog topic no track has ever used, with nothing indexed, is noise.
 	return all.filter((c) => named.has(c.namespace) || c.indexed.size > 0);
 }
 
-/** Keyed on the entry id; labelled with its slug. */
 async function libraryComparison(ctx: QueryCtx) {
 	const entries = await ctx.db.query("library_entries").take(ADMIN_LIST_LIMIT);
 	return await compare(
@@ -254,7 +212,6 @@ async function libraryComparison(ctx: QueryCtx) {
 	);
 }
 
-/** Keyed on the title. */
 async function exerciseComparison(ctx: QueryCtx) {
 	const exercises = await ctx.db.query("exercises").take(EXERCISE_LIMIT);
 	return await compare(
@@ -266,10 +223,6 @@ async function exerciseComparison(ctx: QueryCtx) {
 	);
 }
 
-/**
- * Keyed on the emotional profile id. Belongs = what `xolacers/embed.textForIndex`
- * indexes: complete, active, with a bio.
- */
 async function xolacerComparison(ctx: QueryCtx) {
 	const xolacers = await ctx.db
 		.query("xolacer_profiles")
@@ -364,7 +317,6 @@ export const status = adminQuery({
 				latestJob(ctx, "exercises"),
 				latestJob(ctx, "xolacers"),
 			]);
-		// The index step is last in each series; its embeds trail it by up to the spread.
 		const embedsUntil = (series: Infer<typeof migrationRow>[]) => {
 			const end = series.at(-1)?.latestEnd;
 			return end === undefined ? undefined : end + BACKFILL_SPREAD_MS;

@@ -253,7 +253,6 @@ describe("decideLetterCheck", () => {
 			).toEqual({ category: "medical", kind: "fixable" });
 		});
 
-		// Each of the four conditions, dropped in turn, is risk.
 		it("1: never at crisis", () => {
 			expect(
 				flagged({ safety: { ...FLAGGED, level: "crisis", peak: PEAK } })

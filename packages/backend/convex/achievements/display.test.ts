@@ -1,10 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * #692: what the achievements screen and badge detail page read. What can go
- * wrong: a locked rung shows progress it isn't next for, the shelf order
- * hides the next rung among the locked ones, a badge with no art breaks the
- * row, or one user sees another's badges.
- */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../_generated/api";
 import { localDayKey } from "../streaks/activityLog";
@@ -23,7 +17,6 @@ type Shelf = Awaited<ReturnType<typeof overviewOf>>;
 const overviewOf = (user: SeededUser) =>
 	user.t.query(api.achievements.display.overview, {});
 
-/** Earned badges by id, through the one write path. */
 const earn = (user: SeededUser, ...ids: AchievementId[]) =>
 	user.root.run(async (ctx) => {
 		for (const id of ids) {
@@ -31,10 +24,6 @@ const earn = (user: SeededUser, ...ids: AchievementId[]) =>
 		}
 	});
 
-/**
- * A user four days into a streak, seven days showed up, two pieces read and
- * two areas unlocked, holding the first rung of each ladder.
- */
 async function midLadderUser() {
 	const user = await asNewUser();
 	await earn(user, "streak-3", "showing-up-5", "first-read", "understanding-1");
@@ -72,7 +61,6 @@ async function midLadderUser() {
 			await ctx.db.insert("library_reads", {
 				emotionalProfileId: user.profileId,
 				entryId,
-				// "c" was opened but never finished: it doesn't count.
 				finishedAt: slug === "c" ? undefined : now,
 				helped: false,
 				saved: false,
@@ -128,7 +116,6 @@ describe("overview", () => {
 				progress: { current: 2, target: 5, unit: "pieces read" },
 			},
 		]);
-		// One-offs have nothing to count, so no progress anywhere else.
 		expect(exploring.filter((a) => a.progress)).toHaveLength(1);
 		expect(row(shelf, "understanding")).toEqual([
 			{ earned: true, id: "understanding-1" },
@@ -138,7 +125,6 @@ describe("overview", () => {
 			},
 			{ id: "understanding-8" },
 		]);
-		// streak-5 at 4 of 5 is closest to done.
 		expect(shelf.sparks.nextUp?.achievementId).toBe("streak-5");
 		expect(shelf.sparks.badgeCount).toBe(5);
 	});

@@ -18,30 +18,8 @@ import {
 } from "../providers/anthropic";
 import { workflow } from "./consolidation";
 
-// =============================================================
-// Reflection Agent — ORCHESTRATOR / TRIGGER (Cognition Layer Phase 3).
-//
-// Scheduled off the critical path from sessions.completePath /
-// completeSession (a sibling of profileStats.updateAfterSession). Runs the
-// post-session LIGHT PASS (single Haiku call, refreshes trajectory; skipped
-// once the user has a memory profile, #1086), then
-// checks the activity gate and, if due, starts the durable CONSOLIDATION
-// workflow. Every step is best-effort — this is background work and must
-// never throw into a completion path or block a live mirror.
-//
-// The backing internalQueries (light-pass context, consolidation gate) live
-// in triggerQueries.ts.
-//
-// No "use node": the Anthropic SDK is fetch-based (same as followUps.ts).
-// =============================================================
-
 const LIGHT_MAX_TOKENS = 256;
 
-/**
- * Entry point scheduled from the completion mutations. Light pass first, then
- * conditional consolidation. Both wrapped so a failure in one never blocks the
- * other and nothing ever throws back into the scheduler.
- */
 export const onSessionComplete = internalAction({
 	args: {
 		emotionalProfileId: v.id("emotional_profiles"),
@@ -49,7 +27,6 @@ export const onSessionComplete = internalAction({
 	},
 	handler: async (ctx, args) => {
 		const key = args.emotionalProfileId;
-		// Personal memory off: no memory profile is written at all (#1075).
 		const { access } = await ctx.runQuery(internal.memory.gate.readForTurn, {
 			now: Date.now(),
 			profileId: args.emotionalProfileId,
@@ -59,9 +36,6 @@ export const onSessionComplete = internalAction({
 			return;
 		}
 
-		// ── Light pass: refresh the trajectory line ──────────────────
-		// Not once their readers get the memory profile (#1086): none sees
-		// the semantic profile's trajectory then, so the call would buy nothing.
 		try {
 			const retired: boolean = await ctx.runQuery(
 				internal.memory.profile.hasMemoryProfile,
@@ -81,7 +55,6 @@ export const onSessionComplete = internalAction({
 				);
 				const prompt = buildLightPassPrompt(lightCtx);
 				const anthropic = getAnthropicClient();
-				// Read before the call: the ledger keeps a call after a wipe by it.
 				const startedAt = Date.now();
 				const response = await anthropic.messages.create({
 					max_tokens: LIGHT_MAX_TOKENS,
@@ -101,7 +74,6 @@ export const onSessionComplete = internalAction({
 					extractTextFromResponse(response)
 				);
 				if (parsed) {
-					// Dropped if memory was turned off or on since it was read.
 					await ctx.runMutation(internal.semanticProfiles.updateTrajectory, {
 						emotionalProfileId: args.emotionalProfileId,
 						memoryGeneration: access.generation,
@@ -122,7 +94,6 @@ export const onSessionComplete = internalAction({
 			});
 		}
 
-		// ── Consolidation gate: maybe start the deep pass ────────────
 		try {
 			const { due } = await ctx.runQuery(
 				internal.ai.reflectionAgent.triggerQueries.getConsolidationGate,
@@ -142,7 +113,6 @@ export const onSessionComplete = internalAction({
 	},
 });
 
-/** Start the deep pass, within the per-user token budget. */
 async function startConsolidation(
 	ctx: ActionCtx,
 	emotionalProfileId: Id<"emotional_profiles">
@@ -151,7 +121,7 @@ async function startConsolidation(
 		key: emotionalProfileId,
 	});
 	if (!ok) {
-		return; // per-user token budget spent for today
+		return;
 	}
 
 	await workflow.start(
@@ -166,10 +136,6 @@ async function startConsolidation(
 	);
 }
 
-/**
- * Upgrading to Xolace+ runs the pass once, so insights arrive without waiting
- * for the activity gate (#525). Scheduled by premium.onEntitlementActivated.
- */
 export const runOnUpgrade = internalAction({
 	args: { emotionalProfileId: v.id("emotional_profiles") },
 	handler: async (ctx, { emotionalProfileId }) => {

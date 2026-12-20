@@ -31,8 +31,6 @@ export function generateDisplayName(): string {
 	return NAMES[Math.floor(Math.random() * NAMES.length)];
 }
 
-// Deterministic fallback name for users created before displayName existed.
-// Consistent per-profile so the same user always sees the same name.
 export function seededDisplayName(profileId: string): string {
 	let hash = 0;
 	for (const ch of profileId) {

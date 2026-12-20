@@ -1,11 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * #435: streak-saver revive. What can go wrong: savers never get earned, earn
- * off-milestone, or pile past the cap of 1; revive restores the wrong count,
- * works outside its window, without a saver, or while a freeze covers the gap;
- * revive writes a log/frozen row for the missed day (the gap must stay honest);
- * or the next read lapses the revived streak again because the gap still counts.
- */
 import { describe, expect, it, vi } from "vitest";
 import { internal } from "../_generated/api";
 import type { Doc } from "../_generated/dataModel";
@@ -19,7 +12,7 @@ vi.mock("../lib/aggregates", () => aggregatesMock());
 vi.mock("../revenuecat", () => revenuecatMock(false));
 
 const DAY = 24 * 60 * 60 * 1000;
-const BASE = Date.UTC(2026, 0, 5, 12); // noon UTC; test users have no timezone → UTC
+const BASE = Date.UTC(2026, 0, 5, 12);
 const at = (day: number) => BASE + day * DAY;
 
 const record = (user: SeededUser, day: number) =>
@@ -90,7 +83,7 @@ describe("streak revive (#435)", () => {
 		await recordDays(user, 0, 5);
 		await patch(user, { streakSavers: 1 });
 
-		const broken = await stateAt(user, 6); // day 5 missed
+		const broken = await stateAt(user, 6);
 		expect(broken.streak).toBe(0);
 		expect(broken.revive).toEqual({ gapDay: "2026-01-10", streak: 5 });
 
@@ -101,7 +94,6 @@ describe("streak revive (#435)", () => {
 		expect(rows.logDays).not.toContain("2026-01-10");
 		expect(rows.frozen).toBe(0);
 
-		// Acting today continues from the restored count.
 		await record(user, 6);
 		expect((await profile(user)).currentStreak).toBe(6);
 	});
@@ -110,7 +102,7 @@ describe("streak revive (#435)", () => {
 		const user = await asNewUser();
 		await recordDays(user, 0, 5);
 		await patch(user, { streakSavers: 1 });
-		await record(user, 6); // resets to 1
+		await record(user, 6);
 		expect((await profile(user)).currentStreak).toBe(1);
 		expect((await stateAt(user, 6)).revive).toEqual({
 			gapDay: "2026-01-10",
@@ -127,19 +119,19 @@ describe("streak revive (#435)", () => {
 		const user = await asNewUser();
 		await recordDays(user, 0, 6);
 		await patch(user, { streakSavers: 1 });
-		await record(user, 7); // day 6 missed; restores 6 + today = 7
+		await record(user, 7);
 		await reviveAt(user, 7);
 		const p = await profile(user);
 		expect(p.currentStreak).toBe(7);
-		expect(p.streakSavers).toBe(1); // spent one, earned one at 7
+		expect(p.streakSavers).toBe(1);
 	});
 
 	it("a revived day restarts the freeze count, like a frozen day", async () => {
 		const user = await asNewUser();
 		await recordDays(user, 0, 4);
 		await patch(user, { streakSavers: 1 });
-		await reviveAt(user, 5); // day 4 revived
-		await recordDays(user, 5, 8); // streak 7, but only 3 real days since the gap
+		await reviveAt(user, 5);
+		await recordDays(user, 5, 8);
 		expect((await profile(user)).currentStreak).toBe(7);
 		expect((await profile(user)).streakFreezes ?? 0).toBe(0);
 	});

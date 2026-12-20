@@ -1,9 +1,3 @@
-/**
- * Splitting detailed compose's `multipart/mixed` body (`parseDetailed`).
- * Failure modes: a title in UTF-8 (`Café`, Japanese) comes back mangled
- * because the JSON part was read one byte per character; the MP3 bytes
- * shift when the JSON before them holds multi-byte characters.
- */
 import { describe, expect, it } from "vitest";
 import { mp3DurationMs, parseDetailed, wordTimestampsOf } from "./provider";
 
@@ -34,16 +28,9 @@ describe("parseDetailed", () => {
 	});
 });
 
-/**
- * A piece's length (`mp3DurationMs`): what it is charged by and what the
- * player shows. Failure mode: ElevenLabs sends a bitrate other than the one
- * asked for (128 kbps for 192), and a full 3-minute piece reads as 2
- * minutes, charged two thirds of its price.
- */
 describe("mp3DurationMs", () => {
 	const SECOND_AT_192 = 24_000;
 	const SECOND_AT_128 = 16_000;
-	/** A stream of `bytes` whose first frame's header is `header`. */
 	const mp3 = (bytes: number, header: number[] = []) => {
 		const out = new Uint8Array(bytes);
 		out.set(header);
@@ -74,12 +61,6 @@ describe("mp3DurationMs", () => {
 	});
 });
 
-/**
- * Word timestamps (#1000), as detailed compose sent them on 2026-12-04:
- * `words_timestamps: [{ word, start_ms, end_ms }]`. Failure modes: a
- * malformed item breaks the whole piece; an instrumental with none stores
- * an empty list instead of nothing.
- */
 describe("wordTimestampsOf", () => {
 	it("drops an item it can't read and keeps the rest", () => {
 		expect(

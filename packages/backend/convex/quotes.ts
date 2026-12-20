@@ -28,11 +28,6 @@ export const THEME_SLUGS = [
 	"inspiration",
 ] as const;
 
-/**
- * The `quote_themes` bucket for a quote that carries none of `THEME_SLUGS`
- * (`seed` accepts any theme names, or none), so the fallback pick still
- * reaches it. Never a person's preference.
- */
 const UNLISTED_THEME = "_unlisted";
 const LISTED = new Set<string>(THEME_SLUGS);
 
@@ -46,9 +41,7 @@ const quoteDocValidator = v.object({
 	title: v.optional(v.string()),
 });
 
-/** Bounds one theme's read; the largest holds 58 of 426 quotes today. */
 const MAX_PER_THEME = 1000;
-/** Bounds the whole-library read, only before the theme backfill has run. */
 const LIBRARY_MAX = 1000;
 
 const randomOf = <T>(items: readonly T[]) =>
@@ -63,12 +56,6 @@ function shuffled<T>(items: readonly T[]) {
 	return out;
 }
 
-/**
- * Writes the `quote_themes` rows a quote is missing, so the curated pick can
- * reach it by theme: one per theme, plus `UNLISTED_THEME` when none of them is
- * listed, so every quote has at least one row. Idempotent: `seed` calls it for
- * each new quote and `migrations:backfillQuoteThemes` for every older one.
- */
 export async function addQuoteThemes(
 	ctx: MutationCtx,
 	quote: Pick<Doc<"quotes">, "_id" | "themes">
@@ -92,27 +79,6 @@ export async function addQuoteThemes(
 	}
 }
 
-/**
- * Pick a curated quote for a user today.
- * Respects theme preferences and avoids already-shown IDs.
- * Falls back to any quote if nothing matches preferences.
- *
- * Runs once per person every night, so it reads `quote_themes` rows (a quote
- * id and a theme) for a few themes and then the one quote it picks, instead
- * of the whole library each time (426 quotes, ~108 KB).
- *
- * 1. An unseen quote from the person's themes, as before.
- * 2. Else an unseen quote from the first theme, in random order, that still
- *    has one. Every quote has a row under a `THEME_SLUGS` theme or
- *    `UNLISTED_THEME`, so all are reachable; a quote is less evenly likely
- *    than in the old pick over the whole library, which nobody can tell apart
- *    in a daily quote.
- * 3. All seen: any quote of a random theme (the cycle resets).
- * 4. Theme backfill not done on this deployment (the oldest quote has no
- *    `quote_themes` row): the old read of every quote. A quote seeded before
- *    the backfill has rows, so an empty table isn't the test. The migration
- *    walks quotes oldest first, so this holds until it starts.
- */
 export const pickCuratedQuoteArgs = {
 	emotionalProfileId: v.id("emotional_profiles"),
 	shownQuoteIds: v.array(v.id("quotes")),
@@ -148,7 +114,6 @@ export async function pickCuratedQuoteFor(
 		return await pickFromLibrary(ctx, args, shownSet);
 	}
 
-	// 1. Preference-matching quotes first
 	if (args.themes.length > 0) {
 		const matching = unseenOf(
 			(await Promise.all(args.themes.map(idsFor))).flat()
@@ -158,7 +123,6 @@ export async function pickCuratedQuoteFor(
 		}
 	}
 
-	// 2. Fallback: any unseen quote, one theme at a time
 	let anyIds: Id<"quotes">[] = [];
 	for (const theme of shuffled([...THEME_SLUGS, UNLISTED_THEME])) {
 		const ids = await idsFor(theme);
@@ -171,11 +135,9 @@ export async function pickCuratedQuoteFor(
 		}
 	}
 
-	// 3. All quotes seen — pick random (reset cycle)
 	return anyIds.length > 0 ? await get(randomOf(anyIds)) : null;
 }
 
-/** 4. Not backfilled yet: every quote, as before quote_themes. */
 async function pickFromLibrary(
 	ctx: QueryCtx,
 	args: ObjectType<typeof pickCuratedQuoteArgs>,
@@ -204,9 +166,6 @@ export const pickCuratedQuote = internalQuery({
 	returns: v.union(quoteDocValidator, v.null()),
 });
 
-/**
- * Get total count of quotes in library (for health checks).
- */
 export const count = internalQuery({
 	args: {},
 	handler: async (ctx) => {
@@ -215,10 +174,6 @@ export const count = internalQuery({
 	},
 });
 
-/**
- * Seed the quote library. Idempotent — skips if count ≥ minCount.
- * Run this once on prod deployment before enabling the cron.
- */
 export const seed = internalMutation({
 	args: {
 		force: v.optional(v.boolean()),

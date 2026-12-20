@@ -1,13 +1,3 @@
-/**
- * Making a piece (#997), scheduled by generate: ask the provider, store the
- * MP3 unchanged in R2 under the piece's own prefix with its sha256, then
- * settle: charge the held price (less, for a piece that came back short)
- * and mark the piece ready. Any error
- * releases the whole hold instead; so does ElevenLabs refusing the words
- * (#999), which isn't a failure. Both made and failed pieces are counted
- * for staff (./usage, #1004). Scheduled actions run at most once, so a
- * piece stuck past a deadline needs the sweep (#998).
- */
 import { v } from "convex/values";
 import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
@@ -43,15 +33,9 @@ import {
 
 const WHITESPACE_RUN = /\s+/;
 
-/** How short of its length a piece may come back and still cost its price. */
 const SHORT_GRACE_MS = 1000;
 const MS_PER_S = 1000;
 
-/**
- * What a piece costs once made: its price, or, more than a second short of
- * its length, the share of the price it delivered (rounded, as `piecePrice`
- * rounds). Never more than the price.
- */
 function chargeFor(
 	piece: { price: number; lengthS: number },
 	durationMs: number
@@ -63,9 +47,7 @@ function chargeFor(
 	return Math.round((piece.price * Math.max(0, durationMs)) / lengthMs);
 }
 
-/** A title from the description when ElevenLabs sends none (#985). */
 const FALLBACK_TITLE_WORDS = 6;
-/** A piece's title, at its longest (#985: renames are 60 characters too). */
 const TITLE_MAX_CHARS = 60;
 
 export const titleFrom = (description: string) =>
@@ -76,7 +58,6 @@ export const titleFrom = (description: string) =>
 		.join(" ")
 		.slice(0, TITLE_MAX_CHARS);
 
-/** Where a piece's MP3 lives: its own prefix, so deleting it is one prefix. */
 export const audioKeyOf = (pieceId: Id<"pieces">) =>
 	`piece/${pieceId}/audio.mp3`;
 
@@ -87,13 +68,6 @@ async function sha256Of(bytes: Uint8Array<ArrayBuffer>) {
 	).join("");
 }
 
-/**
- * The making begins: what to ask for, for a piece the queue started
- * (`queue.startNext`), or null when it isn't being made any more (the sweep
- * failed it). Stamps `makingAt` again, so the sweep's deadline runs from
- * here, where the provider's own does, and never from the queue's start
- * however late the scheduler got to this.
- */
 export const begin = internalMutation({
 	args: { pieceId: v.id("pieces") },
 	handler: async (ctx, { pieceId }) => {
@@ -129,7 +103,6 @@ export const make = internalAction({
 		if (!job) {
 			return null;
 		}
-		// Where it got to, so a failure says which kind it was.
 		let stage: "provider" | "storage" = "provider";
 		try {
 			const composed = await composePiece(job);
@@ -171,10 +144,6 @@ export const make = internalAction({
 	returns: v.null(),
 });
 
-/**
- * Charges the held price, or what a short piece delivered of it
- * (`chargeFor`), and marks the piece ready. Once only.
- */
 export const settle = internalMutation({
 	args: {
 		audioKey: v.string(),
@@ -192,8 +161,6 @@ export const settle = internalMutation({
 	handler: async (ctx, { pieceId, ...made }) => {
 		const piece = await ctx.db.get("pieces", pieceId);
 		if (!piece || piece.state === "failed") {
-			// The sweep failed it while the action ran on: nothing to charge,
-			// and nothing of it kept.
 			await r2.deleteObject(ctx, made.audioKey);
 			return null;
 		}
@@ -223,7 +190,6 @@ export const settle = internalMutation({
 			"piece_ready",
 			piece.emotionalProfileId,
 			async () => ({
-				// Charged less than its price: it came back over a second short.
 				duration_short:
 					made.durationMs < piece.lengthS * MS_PER_S - SHORT_GRACE_MS,
 				length_s: piece.lengthS,
@@ -238,7 +204,6 @@ export const settle = internalMutation({
 	returns: v.null(),
 });
 
-/** Gives a piece's whole hold back, refilling first as a release must. */
 export async function releasePieceHold(
 	ctx: MutationCtx,
 	holdId: Id<"credit_holds"> | undefined,
@@ -251,16 +216,8 @@ export async function releasePieceHold(
 	}
 }
 
-/** How long a failed piece's card stays, unless the maker clears it first. */
 export const FAILED_KEPT_MS = 7 * 24 * 60 * 60 * 1000;
 
-/**
- * Fails a piece still waiting or being made: the whole hold back, the
- * piece's audio deleted at once (by its key, so a partial upload goes too),
- * the piece failed with its kind, and its card set to go in 7 days. A ready
- * or failed piece is left as it is. Starts no queued piece: the sweep fails
- * many and fills the free slots once, after (`failPiece` does it for one).
- */
 export async function failWithoutStarting(
 	ctx: MutationCtx,
 	piece: Doc<"pieces">,
@@ -287,7 +244,6 @@ export async function failWithoutStarting(
 	await tellMaker(ctx, piece._id);
 }
 
-/** `failWithoutStarting`, then the freed slot goes to the next queued piece. */
 export async function failPiece(
 	ctx: MutationCtx,
 	piece: Doc<"pieces">,
@@ -298,10 +254,6 @@ export async function failPiece(
 	await startNext(ctx, now);
 }
 
-/**
- * Any error, timeout or storage failure, from the making action:
- * `failPiece`. Once only.
- */
 export const fail = internalMutation({
 	args: {
 		kind: v.optional(pieceFailureValidator),
@@ -317,12 +269,6 @@ export const fail = internalMutation({
 	returns: v.null(),
 });
 
-/**
- * ElevenLabs turned the words away (#999): not a failure. The whole hold
- * goes back, the refusal is counted by kind, and the card shows why (with
- * ElevenLabs' suggested words, if it sent some) until Use this, Edit mine,
- * ✕ or 7 days. Only a piece still waiting or being made; once only.
- */
 export const refuse = internalMutation({
 	args: { pieceId: v.id("pieces"), refusal: pieceRefusalValidator },
 	handler: async (ctx, { pieceId, refusal }) => {

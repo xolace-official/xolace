@@ -1,7 +1,3 @@
-/**
- * The memory item extractor's reply (#1078): what a model's answer becomes,
- * however it is wrapped, and what is dropped when it strays from the shape.
- */
 import { describe, expect, it } from "vitest";
 import { buildExtractionPrompt, parseExtractionReply } from "./memoryItems";
 

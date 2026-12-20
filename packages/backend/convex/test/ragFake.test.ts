@@ -1,8 +1,3 @@
-/**
- * The in-memory RAG fake that convex-test runs memory through (#1077): it
- * searches the way `@convex-dev/rag` does, by meaning (vector) or by keyword
- * (full text), so recall tests exercise both lanes.
- */
 import { embed } from "ai";
 import { describe, expect, it } from "vitest";
 import { type FakeRagEntry, ragFake } from "./mocks.helpers";

@@ -1,10 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * B14: a streak milestone's badge remembers what that day added (a saver, a
- * freeze, or nothing) and its week, and `unlock.unseen` serves both, so the
- * arrival's card and week strip say what really happened. Driven through
- * recordActivity, day by day, as the ladder tests are.
- */
 import { describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Doc } from "../_generated/dataModel";
@@ -15,9 +9,9 @@ vi.mock("../lib/aggregates", () => aggregatesMock());
 vi.mock("../revenuecat", () => revenuecatMock(false));
 
 const DAY = 24 * 60 * 60 * 1000;
-const BASE = Date.UTC(2026, 0, 5, 12); // noon UTC; test users have no timezone → UTC
+const BASE = Date.UTC(2026, 0, 5, 12);
 const at = (day: number) => BASE + day * DAY;
-const SEVENTH = "2026-01-11"; // day 6: the seventh day of a run from day 0
+const SEVENTH = "2026-01-11";
 
 const record = (user: SeededUser, day: number) =>
 	user.t.mutation(internal.streaks.manual.recordActivityManual, {

@@ -1,17 +1,3 @@
-/**
- * Giving a gift (#1024, ADR 0009): a giver buys a gift product in the store,
- * and Xolace records it as a gift the giver owns, with a code to send. It
- * arrives the two ways a credit pack does, and each store transaction is
- * recorded once whichever lands first:
- *
- * - RevenueCat's pack webhook (`credits/packs.packWebhook`), which hands a
- *   gift product to `giftProducts`;
- * - `recordPurchases`, which the app calls right after a gift purchase.
- *
- * Gifts are a product family of `credits/oneTimePurchases.ts`: verified the
- * same way as packs, but recording a gift never credits the giver. Claiming
- * one is #1025.
- */
 import { ConvexError, v } from "convex/values";
 import { internal } from "../_generated/api";
 import type { QueryCtx } from "../_generated/server";
@@ -27,9 +13,7 @@ import { rateLimiter } from "../lib/rateLimits";
 import { ERROR_CODES, type GiftProduct, giftProductOf } from "../lib/shared";
 import { giftLink, newGiftCode } from "./code";
 
-/** A fresh code clashing with a gift's is all but impossible; a few tries settle it. */
 const CODE_TRIES = 3;
-/** The most gifts the giver's list shows, newest first. */
 const GIVEN_LIMIT = 100;
 
 const isRecorded = async (ctx: QueryCtx, transactionId: string) =>
@@ -38,11 +22,6 @@ const isRecorded = async (ctx: QueryCtx, transactionId: string) =>
 		.withIndex("by_transactionId", (q) => q.eq("transactionId", transactionId))
 		.first()) !== null;
 
-/**
- * Gifts as a one-time product family, as the webhook and `recordPurchases`
- * use it. Resolves to whether this call recorded the gift. The code is made
- * here, in the action, then recorded by `record`.
- */
 export const giftProducts: Pick<
 	OneTimeProducts<GiftProduct, boolean>,
 	"catalogue" | "onVerified"
@@ -62,7 +41,6 @@ export const giftProducts: Pick<
 	},
 };
 
-/** The family's recording half, for one purchase's fresh `code`. */
 const recordingWith = (
 	code: string
 ): Pick<
@@ -87,13 +65,6 @@ const recordingWith = (
 	},
 });
 
-/**
- * Records a verified gift purchase once per store transaction, as a gift
- * the buyer gives. A transaction recorded already (for anyone), not a
- * catalogue gift or whose profile is gone records nothing, and nor does
- * a gift's transaction refunded before it was recorded (#1030, #1031);
- * "code_taken" when `code` is another gift's, so the caller tries a new one.
- */
 export const record = internalMutation({
 	args: { ...verifiedPurchaseValidator, code: v.string() },
 	handler: async (ctx, { code, ...purchase }) => {
@@ -145,7 +116,6 @@ export const recordPurchases = action({
 	returns: v.object({ recorded: v.number() }),
 });
 
-/** `recordPurchases`'s caller and its rate limit: a mutation, since the limiter writes. */
 export const beginRecord = internalMutation({
 	args: {},
 	handler: async (ctx) => {
@@ -161,7 +131,7 @@ export const beginRecord = internalMutation({
 /**
  * The caller's gifts given, newest first: what each gives, when it was
  * bought, its code and link, and whether it has been claimed. Never who
- * claimed it, when, or anything about their account (#1022).
+ * claimed it, when, or anything about their account.
  */
 export const given = query({
 	args: {},

@@ -25,14 +25,6 @@ import {
 } from "./lifecycle";
 import type { Line } from "./lines";
 
-/**
- * Linking a Telegram chat to a Xolace account (#766). The app mints a
- * one-use link (`createLink`); the chat redeems it with `/start <token>`
- * (`redeemLinkToken`, from the inbound pool). Only the token's SHA-256 is
- * ever stored: the webhook hashes it before the update is kept.
- */
-
-/** How long a minted link works. */
 export const LINK_TOKEN_TTL_MS = TELEGRAM_LINK_TTL_MS;
 const TOKEN_BYTES = 32;
 const BASE64_PADDING = /[=]+$/;
@@ -54,12 +46,6 @@ function generateLinkToken(): string {
 		.replace(BASE64_PADDING, "");
 }
 
-/**
- * Store a minted token's hash for the signed-in user. Throws
- * `telegram_unavailable` (with the reason) when Telegram isn't open to them
- * and `rate_limited` past `telegramLinkMint`. Minting retires the user's
- * older live token, so only the newest link works.
- */
 export const storeLinkToken = internalMutation({
 	args: {
 		consentLanguageVersion: v.string(),
@@ -86,7 +72,6 @@ export const storeLinkToken = internalMutation({
 			throw new ConvexError({ code: "rate_limited", retryAfter });
 		}
 		const now = Date.now();
-		// Each mint retires the one before, so at most the newest is live.
 		const previous = await ctx.db
 			.query("channel_link_tokens")
 			.withIndex("by_profile_channel", (q) =>
@@ -135,21 +120,6 @@ export const createLink = action({
 	returns: v.string(),
 });
 
-/**
- * Redeem a `/start <token>` in a private chat, in the caller's transaction,
- * and return the lines to send; null when the token isn't good (unknown,
- * expired, used, an account no longer active), with nothing changed.
- *
- * A good token is marked used, the chat's one row is made `active` for the
- * token's account (inserted, reactivated or moved), Telegram goes first in
- * the channel order, a `telegram_outreach` consent is granted and gentle
- * return is turned on (by merge; nothing else changes).
- *
- * Latest link wins both ways (#767): a chat live for another account is
- * revoked `relinked` there and moves here (the chat is told it moved); this
- * account's other live chats are revoked `relinked` and told. A chat that
- * was the other account's leaves its history with it (`handOverChat`).
- */
 export async function redeemLinkToken(
 	ctx: MutationCtx,
 	args: {
@@ -185,7 +155,6 @@ export async function redeemLinkToken(
 
 	const lines: Line[] = [];
 	const ownRows = await identitiesOf(ctx, emotionalProfileId, "telegram");
-	// This account's other chats: the newest link is its only one.
 	for (const other of ownRows) {
 		if (
 			other.externalId !== args.chatId &&
@@ -198,8 +167,6 @@ export async function redeemLinkToken(
 	}
 
 	const existing = await identityOfChat(ctx, args.chatId);
-	// The link's generation: a reply or a line in flight checks it before it
-	// sends, so every link of this chat gets its own, even within a millisecond.
 	const linkedAt = existing ? Math.max(now, existing.linkedAt + 1) : now;
 	const fields = {
 		emotionalProfileId,
@@ -210,19 +177,15 @@ export async function redeemLinkToken(
 		...(args.displayHandle && { displayHandle: args.displayHandle }),
 		...(args.telegramUserId && { telegramUserId: args.telegramUserId }),
 	};
-	// This chat, live for another account: it leaves that account.
 	const otherAccount =
 		existing !== null && existing.emotionalProfileId !== emotionalProfileId;
 	const moved =
 		otherAccount && (await revokeIdentity(ctx, existing, "relinked"));
 	if (otherAccount) {
-		// Live or revoked there: what the bot sent under that account stays
-		// that account's to erase, not this one's.
 		await handOverChat(ctx, existing, now);
 	}
 	if (existing) {
 		await ctx.db.patch("channel_identities", existing._id, {
-			// A handle removed since the last link goes with it.
 			displayHandle: undefined,
 			...fields,
 			revokedAt: undefined,
@@ -253,7 +216,6 @@ export async function redeemLinkToken(
 			$set: { telegram_linked: true },
 			channel: "telegram",
 			plan: await planOf(ctx, emotionalProfileId),
-			// Linked on Telegram before, this chat or another.
 			relink: ownRows.length > 0,
 			source: token.source ?? "settings",
 		})

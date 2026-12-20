@@ -1,13 +1,7 @@
 // @vitest-environment edge-runtime
 /**
- * "Setting up" for Today's kindling card (B13): when a session is marked, that
- * every way its run ends clears exactly that session's mark, and what
- * `paths.settingUp.get` answers at each step.
- *
  * Fake timers: `convex-test` runs scheduled work on real timers, so without
  * them the queued `generate.run` (and its clear) would race each assertion.
- * Each test runs the run or the backstop itself, from the args that were
- * actually scheduled.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -51,13 +45,9 @@ const goodReply = JSON.stringify([
 const stub = vi.hoisted(() => ({
 	isPlus: true,
 	notifyThrows: false,
-	// The real rate-limiter component instead of the stubs below; the test
-	// registers it.
 	realLimiter: false,
 	reply: "" as string | Error,
 	slotCheckThrows: false,
-	// The day's kindling slot, read (`check`) and spent (`limit`) separately,
-	// so a test can open the gate and still lose the slot at write.
 	slotOpen: true,
 	slotSpendable: true,
 }));
@@ -91,8 +81,6 @@ vi.mock("../lib/rateLimits", async (orig) => {
 		},
 	};
 });
-// The kindling_ready push is outreach's (its own tests); here it only needs
-// to be able to fail after the kindling is written.
 vi.mock("../ai/paths/notify", async () => {
 	const { v } = await import("convex/values");
 	return {
@@ -132,7 +120,6 @@ afterEach(() => {
 	vi.restoreAllMocks();
 });
 
-/** A confirmed session with a qualifying (light) Understanding. */
 async function seedQualifying(
 	user: SeededUser,
 	supportNeed: NonNullable<Doc<"emotional_metadata">["supportNeed"]> = "light"
@@ -147,7 +134,6 @@ async function seedQualifying(
 	return sessionId;
 }
 
-/** End a qualifying session the way the app does. */
 async function complete(user: SeededUser, sessionId: Id<"sessions">) {
 	await user.t.mutation(api.sessions.completeSession, { sessionId });
 }
@@ -159,7 +145,6 @@ type RunArgs = {
 	settingUpAt?: number;
 };
 
-/** Every `generate.run` queued for this session, oldest first. */
 async function queuedRuns(
 	user: SeededUser,
 	sessionId: Id<"sessions">
@@ -173,7 +158,6 @@ async function queuedRuns(
 		.map((c) => c.args as RunArgs);
 }
 
-/** The `generate.run` queued for this session, with the args it carries. */
 async function queuedRun(
 	user: SeededUser,
 	sessionId: Id<"sessions">
@@ -185,7 +169,6 @@ async function queuedRun(
 	return run;
 }
 
-/** Run the queued `generate.run` now, as the scheduler would. */
 async function runQueued(user: SeededUser, sessionId: Id<"sessions">) {
 	await user.root.action(
 		internal.ai.paths.generate.run,
@@ -193,7 +176,6 @@ async function runQueued(user: SeededUser, sessionId: Id<"sessions">) {
 	);
 }
 
-/** The backstops queued for a session, with when they fire. */
 async function backstops(user: SeededUser, sessionId: Id<"sessions">) {
 	const jobs = await user.root.run((ctx) =>
 		ctx.db.system.query("_scheduled_functions").collect()
@@ -210,7 +192,6 @@ async function backstops(user: SeededUser, sessionId: Id<"sessions">) {
 		}));
 }
 
-/** The session's mark, or null without one (`run` returns undefined as null). */
 const markOf = (user: SeededUser, sessionId: Id<"sessions">) =>
 	user.root.run(
 		async (ctx) =>
@@ -322,7 +303,6 @@ describe("when a session is marked", () => {
 
 		expect(await markOf(user, sessionId)).toBeNull();
 		expect(await settingUp(user)).toBeNull();
-		// The run is still queued as before; it just carries no mark.
 		expect(await queuedRun(user, sessionId)).toEqual({
 			emotionalProfileId: user.profileId,
 			sessionId,
@@ -359,7 +339,6 @@ describe("when a session is marked", () => {
 });
 
 describe("every way a run ends clears its session", () => {
-	/** A marked, completed session whose run hasn't started yet. */
 	async function marked() {
 		const user = await asNewUser();
 		const sessionId = await seedQualifying(user);
@@ -444,10 +423,8 @@ describe("clears go to the exact session and mark", () => {
 		await complete(user, b);
 		const bMark = await markOf(user, b);
 
-		// Newest first.
 		expect(await settingUp(user)).toEqual({ sessionId: b, startedAt: bMark });
 
-		// A's run no-ships; A's backstop fires later. B is untouched by both.
 		stub.reply = JSON.stringify([twig("breathing", 1)]);
 		await runQueued(user, a);
 		const [aBackstop] = await backstops(user, a);
@@ -455,7 +432,6 @@ describe("clears go to the exact session and mark", () => {
 		expect(await markOf(user, a)).toBeNull();
 		expect(await settingUp(user)).toEqual({ sessionId: b, startedAt: bMark });
 
-		// B's run lands its kindling.
 		stub.reply = goodReply;
 		await runQueued(user, b);
 		expect(await settingUp(user)).toBeNull();
@@ -471,7 +447,6 @@ describe("clears go to the exact session and mark", () => {
 		const [first] = await backstops(user, sessionId);
 		vi.setSystemTime(Date.now() + 1000);
 
-		// Queued again for the same session (session end's "get my kindling").
 		await user.t.mutation(api.paths.requestKindling, { sessionId });
 		const newer = await markOf(user, sessionId);
 		expect(newer).toBeGreaterThan(first.args.settingUpAt);
@@ -494,7 +469,6 @@ describe("clears go to the exact session and mark", () => {
 			sessionId,
 		});
 
-		// Left to its own run or the backstop.
 		expect(await markOf(user, sessionId)).toBe(mark);
 	});
 });
@@ -513,7 +487,6 @@ describe("the mark never gets in the way", () => {
 		expect(session?.state).toBe("completed");
 		expect(await markOf(user, sessionId)).toBeNull();
 		expect(await backstops(user, sessionId)).toEqual([]);
-		// The run is still queued, exactly as before B13.
 		expect(await queuedRun(user, sessionId)).toEqual({
 			emotionalProfileId: user.profileId,
 			sessionId,
@@ -531,15 +504,12 @@ describe("the mark never gets in the way", () => {
 
 		await user.root.action(internal.ai.paths.generate.run, older);
 
-		// The kindling is live, so Today shows it, never "setting up"; the newer
-		// mark is still there, for the run still in flight.
 		expect(await user.t.query(api.paths.getActive, {})).toMatchObject({
 			sessionId,
 		});
 		expect(await settingUp(user)).toBeNull();
 		expect(await markOf(user, sessionId)).toBe(newer.settingUpAt);
 
-		// That run finds the day's slot spent and clears its own mark.
 		stub.slotOpen = false;
 		await user.root.action(internal.ai.paths.generate.run, newer);
 		expect(await markOf(user, sessionId)).toBeNull();
@@ -576,8 +546,6 @@ describe("with the real rate limiter", () => {
 		);
 		const first = await seedQualifying(user);
 
-		// Marking checked the slot twice (queue + the run's gate); only the
-		// write spends it, so the kindling still lands.
 		await complete(user, first);
 		expect(await markOf(user, first)).toEqual(expect.any(Number));
 		await runQueued(user, first);
@@ -586,13 +554,11 @@ describe("with the real rate limiter", () => {
 		});
 		expect(await markOf(user, first)).toBeNull();
 
-		// Same day: the slot is spent, so the second session is never marked.
 		const second = await seedQualifying(user);
 		await complete(user, second);
 		expect(await markOf(user, second)).toBeNull();
 		expect((await queuedRun(user, second)).settingUpAt).toBeUndefined();
 
-		// Another member's slot is their own.
 		const other = await asNewUser(2, user.root);
 		const theirs = await seedQualifying(other);
 		await complete(other, theirs);

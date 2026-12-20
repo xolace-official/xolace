@@ -24,24 +24,9 @@ import {
 } from "./reply";
 import { asUpdate, strippedPayload } from "./webhook";
 
-/**
- * Inbound Telegram updates (#765), one at a time on the `telegramInbound`
- * pool. Handled so far: `/start <token>` in a private chat links it (#766);
- * blocking the bot revokes the link, and a linked chat's `/stop` and `/help`
- * (#767). A chat with no linked identity gets one fixed reply per 24 h, a
- * revoked one its own; no safeguard, no escalation and no text kept. A
- * check-in's "What was this about?" edits it in place (#768), and an answer
- * button resolves its follow-up (#769), an anchored one's with its anchor's
- * answer once revealed (#1112). The answer and any other text from
- * a linked chat get an AI reply (#770), scheduled by the claim itself so the
- * pool's one slot is never held by screening or the model; texts wait out a
- * burst first, and replies are capped per day (#771).
- */
-
 /** `/stop` or `/help`, bare or as `/stop@bot`, with anything after it. */
 const LINKED_COMMAND = /^\/(stop|help)(?:@\w+)?(?:\s|$)/;
 
-/** What a person can send that may carry no words the bot can read. */
 const WORDLESS_MEDIA = [
 	"animation",
 	"audio",
@@ -53,9 +38,7 @@ const WORDLESS_MEDIA = [
 	"voice",
 ] as const;
 
-/** What an update needs sent once it's claimed. */
 const replyValidator = v.object({
-	/** A tap's `answerCallbackQuery`, with its toast if any. */
 	callback: v.optional(
 		v.object({ id: v.string(), toast: v.optional(v.string()) })
 	),
@@ -64,14 +47,6 @@ const replyValidator = v.object({
 });
 type Reply = Infer<typeof replyValidator>;
 
-/**
- * Decide what an update needs and close it, in one transaction: the payload
- * shrinks to its id and the link token's hash is dropped. Links are made and
- * revoked here, and a once-a-day reply takes its slot before it is sent.
- * The lines are sent after this commits and never retried, so no line is
- * ever sent twice. An AI reply is scheduled in the same transaction, so it
- * runs exactly when the claim commits, outside the inbound pool.
- */
 export const claimUpdate = internalMutation({
 	args: { eventId: v.id("inbound_events") },
 	handler: async (ctx, { eventId }): Promise<Reply> => {
@@ -106,7 +81,6 @@ export const claimUpdate = internalMutation({
 			};
 		};
 
-		// A button tap, on a linked chat's own check-in: an answer or a reveal.
 		const tap = update?.callback_query;
 		if (tap) {
 			const identity = await identityOfChat(ctx, chatId);
@@ -133,7 +107,6 @@ export const claimUpdate = internalMutation({
 			const { answered } = reply;
 			let job: ReplyJob | undefined;
 			if (identity && answered) {
-				// Lighter opens the "what helped" window; any other answer closes it.
 				await ctx.db.patch("channel_identities", identity._id, {
 					awaitingReflection: reflectionWindow(
 						answered.response,
@@ -153,7 +126,6 @@ export const claimUpdate = internalMutation({
 					},
 				};
 			}
-			// A toast is a refusal: the check-in it was on has closed.
 			if (identity && reply.toast !== undefined) {
 				const profileId = identity.emotionalProfileId;
 				await captureOutreach(ctx, "telegram_inbound", profileId, async () => ({
@@ -162,7 +134,6 @@ export const claimUpdate = internalMutation({
 					plan: await planOf(ctx, profileId),
 				}));
 			}
-			// Forged, foreign or repeated taps change nothing: `ignored`.
 			const acted =
 				job !== undefined ||
 				reply.toast !== undefined ||
@@ -181,7 +152,7 @@ export const claimUpdate = internalMutation({
 			);
 		}
 
-		// Blocking the bot. Unblocking changes nothing: it never relinks.
+		// Blocking the bot.
 		const member = update?.my_chat_member;
 		if (member) {
 			const identity =
@@ -218,7 +189,6 @@ export const claimUpdate = internalMutation({
 
 		const identity = await identityOfChat(ctx, chatId);
 		if (identity && isLive(identity)) {
-			// Paused still answers: pausing means "don't reach out".
 			const command = message.text?.match(LINKED_COMMAND)?.[1];
 			if (command === "stop") {
 				await revokeIdentity(ctx, identity, "user_telegram");
@@ -229,11 +199,8 @@ export const claimUpdate = internalMutation({
 					{ chatId, kind: "help", linkedAt: identity.linkedAt },
 				]);
 			}
-			// A photo's or a file's caption is their words too, screened the same.
 			const text = (message.text ?? message.caption)?.trim();
 			if (!text) {
-				// Something they sent that has no words: say it can't be read, once
-				// a day. A service message (a pin, say) gets nothing.
 				const sentMedia = WORDLESS_MEDIA.some(
 					(media) => message[media] !== undefined
 				);
@@ -248,7 +215,6 @@ export const claimUpdate = internalMutation({
 						])
 					: await close("ignored", []);
 			}
-			// Only the next text inside a Lighter's window can be what helped.
 			const now = Date.now();
 			const window = identity.awaitingReflection;
 			await ctx.db.patch("channel_identities", identity._id, {
@@ -271,7 +237,6 @@ export const claimUpdate = internalMutation({
 			});
 		}
 
-		// A stranger, or a chat whose link was revoked: one line a day.
 		const [kind, bucket] = identity
 			? (["revoked", "telegramRevokedReply"] as const)
 			: (["stranger", "telegramStrangerReply"] as const);
@@ -279,7 +244,6 @@ export const claimUpdate = internalMutation({
 		if (!ok) {
 			return await close("ignored", []);
 		}
-		// No live link, so no person to count it under.
 		await captureOutreach(ctx, "telegram_inbound", "telegram_stranger", {
 			kind: "text",
 			outcome: "stranger",
@@ -289,7 +253,6 @@ export const claimUpdate = internalMutation({
 	returns: replyValidator,
 });
 
-/** Never retried: a lost toast is harmless. */
 async function answerTap(callback: NonNullable<Reply["callback"]>) {
 	try {
 		await botApi.answerCallbackQuery({
@@ -308,8 +271,6 @@ export const processUpdate = internalAction({
 			internal.outreach.telegram.inbound.claimUpdate,
 			{ eventId }
 		);
-		// The claim has committed and stripped the payload, so a pool retry
-		// would find nothing to do: from here no step may throw past the next.
 		const steps: [string, () => Promise<void>][] = [
 			// The toast first, so the button stops spinning.
 			[
@@ -335,12 +296,6 @@ export const processUpdate = internalAction({
 	returns: v.null(),
 });
 
-/**
- * A claimed tap's or text's AI reply (#770), scheduled by its claim. Off the
- * inbound pool: screening and the model can take seconds to minutes, and
- * the pool's one slot is every chat's. Never throws (see `respond`), and a
- * scheduled action is never retried, so nothing is sent twice.
- */
 export const respondTo = internalAction({
 	args: { job: replyJobValidator },
 	handler: async (ctx, { job }) => {

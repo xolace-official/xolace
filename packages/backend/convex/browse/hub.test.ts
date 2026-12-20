@@ -1,10 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * The Browse hub's New shelf and hero (#338), pinned as they behave: the
- * pool (fresh tracks by `newUntil`, topped up with the newest active ones,
- * at most 12), its daily rotation, the `hour` clock for `newUntil`, and the
- * hero's fallback. R2 URL minting is faked at the `r2` seam.
- */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "../_generated/api";
 import type { Doc } from "../_generated/dataModel";
@@ -28,7 +22,6 @@ type Track = Omit<Doc<"audio_tracks">, "_id" | "_creationTime">;
 
 const HOUR_MS = 3_600_000;
 const DAY_MS = 24 * HOUR_MS;
-/** Still fresh whatever the real clock says. */
 const FAR_FUTURE = Date.UTC(2100, 0, 1);
 
 const track = (
@@ -65,7 +58,6 @@ const track = (
 	...extra,
 });
 
-/** Inserted in order, so each row's `_creationTime` is newer than the last. */
 async function seed(user: SeededUser, tracks: Track[]) {
 	await user.root.run(async (ctx) => {
 		for (const t of tracks) {
@@ -79,7 +71,6 @@ const shelf = async (
 	args: { day?: number; hour?: number } = {}
 ) => (await user.t.query(api.browse.hub.getNewShelf, args)).map((t) => t.slug);
 
-/** Five fresh tracks; f1's window ends last, so it leads the pool. */
 const fiveFresh = () =>
 	[1, 2, 3, 4, 5].map((n) =>
 		track(`f${n}`, { newUntil: FAR_FUTURE - n * HOUR_MS })
@@ -104,7 +95,6 @@ describe("browse.hub.getNewShelf", () => {
 		const user = await asNewUser();
 		await seed(user, fiveFresh());
 
-		// Pool [f1..f5]: the offset is `day % 5`.
 		expect(await shelf(user)).toEqual(["f1", "f2", "f3", "f4"]);
 		expect(await shelf(user, { day: 20_400 })).toEqual([
 			"f1",

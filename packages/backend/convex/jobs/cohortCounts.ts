@@ -9,25 +9,6 @@ import {
 	weekStartUtc,
 } from "../lib/cohortCard";
 
-/**
- * Materializes last week's per-emotion cohort counts for the Discovery card.
- *
- * Runs Monday 04:00 UTC (crons.ts) over the calendar week that just closed,
- * writing one small row the card can read in O(1). See ADR 0004 for why this
- * is precomputed rather than counted per request.
- *
- * Counts DISTINCT campers, not sessions: the copy says "22 campers", so one
- * person with three sad sessions has to be one. The viewer is not excluded
- * here — the row is shared by everyone carrying that emotion — the read side
- * subtracts them (see cohort.ts).
- *
- * Idempotent: re-running for the same week overwrites the row.
- */
-
-// One transaction, so the scan is bounded. Comfortably above current weekly
-// volume; if it ever saturates the job says so instead of quietly under-counting.
-// ponytail: single-transaction scan, rewrite as a scheduled batch fold if a
-// week's sessions ever approach this.
 const SCAN_CAP = 8000;
 
 export async function computeCohortCounts(
@@ -45,7 +26,6 @@ export async function computeCohortCounts(
 		.withIndex("by_createdAt", (q) =>
 			q.gte("createdAt", weekStart).lt("createdAt", weekEnd)
 		)
-		// One over the cap so saturation is detectable before anything is written.
 		.take(SCAN_CAP + 1);
 
 	if (rows.length > SCAN_CAP) {
@@ -54,12 +34,9 @@ export async function computeCohortCounts(
 				"Rewrite as a batched fold before trusting these numbers.",
 			{ cap: SCAN_CAP, weekStart }
 		);
-		// A partial count would be indistinguishable from a quiet week on the
-		// card, so leave last week's row (or no row) alone.
 		return { counts: {}, saturated: true, scanned: rows.length, weekStart };
 	}
 
-	// emotion → distinct emotionalProfileIds carrying it that week.
 	const campers = new Map<CohortEmotion, Set<string>>(
 		COHORT_EMOTIONS.map((e) => [e, new Set<string>()])
 	);
@@ -100,8 +77,6 @@ export async function computeCohortCounts(
 
 export const compute = internalMutation({
 	args: {
-		// Any timestamp inside the week to count. Omitted by the cron, which
-		// counts the week that just closed; passed when backfilling by hand.
 		weekOf: v.optional(v.number()),
 	},
 	handler: computeCohortCounts,

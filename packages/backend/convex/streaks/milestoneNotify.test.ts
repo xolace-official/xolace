@@ -1,10 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * #439, #700: streak milestones. Badge pushes replaced their push, so what can
- * go wrong now: a milestone still pushes on its own, a milestone day with no
- * badge rung (400) pushes anything, savers stop earning, or the copy the
- * 7/30/100 badges carry drifts.
- */
 import { describe, expect, it, vi } from "vitest";
 import { internal } from "../_generated/api";
 import type { Doc } from "../_generated/dataModel";

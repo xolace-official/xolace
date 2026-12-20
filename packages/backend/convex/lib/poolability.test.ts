@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import { isPoolable } from "./poolability";
 
 describe("isPoolable", () => {
-	// kept | contributed | safeguard → poolable
 	const cases: {
 		kept?: boolean;
 		contributed?: boolean;
@@ -12,11 +11,9 @@ describe("isPoolable", () => {
 		{ contributed: true, expected: true, kept: true, safeguard: "none" },
 		{ contributed: true, expected: true, kept: true, safeguard: "gentle" },
 		{ contributed: true, expected: true, kept: true, safeguard: "elevated" },
-		// safety row: crisis never enters the pool
 		{ contributed: true, expected: false, kept: true, safeguard: "crisis" },
 		{ contributed: true, expected: false, kept: false, safeguard: "none" },
 		{ contributed: true, expected: false, kept: undefined, safeguard: "none" },
-		// consent row: only a contributed reflection enters the pool
 		{ contributed: false, expected: false, kept: true, safeguard: "none" },
 		{ contributed: undefined, expected: false, kept: true, safeguard: "none" },
 	];

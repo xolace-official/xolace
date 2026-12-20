@@ -2,51 +2,25 @@ import type { Doc } from "../_generated/dataModel";
 import { isTold } from "./itemPolicy";
 import { PROFILE_SECTIONS, type ProfileSection } from "./profileValidators";
 
-// =============================================================
-// RENDERING THE MEMORY PROFILE (#1083): pure. What a reader carries into a
-// turn, built from the lines the gate let through, never more than the cap.
-// =============================================================
-
-/**
- * The most a memory profile may cost a reader, in tokens, whatever it holds:
- * the lines, how to talk to them, their insights and what they set right.
- */
 export const PROFILE_TOKEN_CAP = 800;
 
-/**
- * Tokens a text costs, estimated: about four characters a token in English
- * prose, rounded up. No tokenizer runs in a query.
- */
 export const estimateTokens = (text: string) =>
 	Math.ceil(text.length / CHARS_PER_TOKEN);
 
-/** About four characters a token in English prose. */
 const CHARS_PER_TOKEN = 4;
 
-/** What the blank line between two blocks of the memory profile costs. */
 export const BLOCK_GAP_TOKENS = 1;
 
-/** Sightings an inference needs before a memory profile line may rest on it. */
 const SECOND_SIGHTING = 2;
 
-/**
- * Whether a memory profile line may rest on an item: they said or confirmed
- * it, or Xolace inferred it and has seen it a second time since. One bad day
- * never defines them.
- */
 export const mayCite = (
 	item: Pick<Doc<"memory_items">, "origin" | "quote" | "sightings" | "status">
 ) => isTold(item) || item.sightings >= SECOND_SIGHTING;
 
-/** A line as the gate lets a reader see it. */
 export interface ShownLine {
 	at: number;
 	section: ProfileSection;
 	text: string;
-	/**
-	 * Everything it rests on they said or confirmed. A line that rests on an
-	 * inference is marked a guess: it steers, it is never voiced as theirs.
-	 */
 	told: boolean;
 }
 
@@ -80,7 +54,6 @@ const MONTHS = [
 	"Nov",
 	"Dec",
 ];
-/** "3 Oct": when a `lately` line's evidence was last seen. */
 const dated = (at: number) => {
 	const d = new Date(at);
 	return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`;
@@ -89,11 +62,6 @@ const dated = (at: number) => {
 const lineText = (line: ShownLine) =>
 	`- ${line.section === "lately" ? `(${dated(line.at)}) ` : ""}${line.told ? "" : GUESS}${line.text}`;
 
-/**
- * The memory profile as a reader carries it, within `budget` tokens (the cap
- * unless the caller keeps some back). Sections go in a fixed order, and a
- * line that would pass the budget is left out. Null when nothing is left.
- */
 export function renderMemoryProfile(
 	{
 		calibration,
@@ -124,7 +92,6 @@ export function renderMemoryProfile(
 
 	const guessed = lines.some((l) => !l.told);
 	const out: string[] = [];
-	// What the text costs so far: the note first, when a guess may be shown.
 	let used = guessed ? estimateTokens(GUESS_NOTE) + 1 : 0;
 	for (const { heading, entries } of blocks) {
 		const kept: string[] = [];
@@ -148,11 +115,6 @@ export function renderMemoryProfile(
 	return [...(shownGuess ? [GUESS_NOTE] : []), ...out].join("\n\n");
 }
 
-/**
- * A text cut to `budget` tokens at its last full sentence or line that fits:
- * the semantic profile, read while a user has no memory profile yet, held to
- * the same cap. Null when nothing fits.
- */
 export function fitText(text: string, budget: number): string | null {
 	if (estimateTokens(text) <= budget) {
 		return text;

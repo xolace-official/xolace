@@ -1,12 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * What the companion calls the person (#602). Failure modes: the ask runs on
- * a later talk too, or never on the first; a Clerk name is offered instead
- * of displayName; the tool touches the public displayName (only Settings
- * may, #602 review); a bad name is saved; a
- * name is saved through someone else's talk or a closed one; the private
- * name outlives a data wipe.
- */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { internal } from "../_generated/api";
 import { asNewUser, type SeededUser } from "../test/harness.helpers";
@@ -73,7 +65,6 @@ describe("the person's name in a talk", () => {
 		await setDisplayName(user, "Fern");
 		const first = await startTalk(user);
 		expect(await person(user, first)).toEqual({ ask: true, name: "Fern" });
-		// A talk that dropped before a word doesn't use up the ask.
 		await user.t.mutation(internal.talk.session.abandon, {
 			sessionId: first.sessionId,
 		});
@@ -92,7 +83,6 @@ describe("the person's name in a talk", () => {
 
 	describe("a first talk that ends", () => {
 		beforeEach(() => {
-			// The mirror it schedules waits; these only read the ask.
 			vi.useFakeTimers({ toFake: ["Date", "setTimeout"] });
 			return () => vi.useRealTimers();
 		});
@@ -111,7 +101,6 @@ describe("the person's name in a talk", () => {
 			});
 		};
 
-		// Read off preferences: a second talk would need talk time this one spent.
 		it("has used up the ask once the question was said", async () => {
 			const user = await asNewUser();
 			await setDisplayName(user, "Fern");

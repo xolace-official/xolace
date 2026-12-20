@@ -47,7 +47,6 @@ function base64url(bytes: Uint8Array): string {
 		.replace(TRAILING_BASE64_PADDING, "");
 }
 
-/** The one HMAC-SHA256 key import — shared by JWT signing and webhook verification. */
 function hmacKey(secret: string): Promise<CryptoKey> {
 	return crypto.subtle.importKey(
 		"raw",
@@ -76,11 +75,8 @@ async function signJwt(
 }
 
 /**
- * Is this webhook really from Stream?
- *
  * Stream signs the **raw** request body with the app secret — hex HMAC-SHA256,
- * in the `X-Signature` header — which is the same secret and the same primitive
- * the JWTs above use, so no new environment variable exists for the webhook.
+ * in the `X-Signature` header.
  * Mirrors `verifySignature` in the `stream-chat` package's signing.ts.
  */
 export async function verifyStreamWebhookSignature(
@@ -102,25 +98,12 @@ export async function verifyStreamWebhookSignature(
 	return timingSafeEqual(hex, signature);
 }
 
-/**
- * The publishable Stream key, handed to the client alongside its token. The
- * client deliberately does not keep its own copy: a token signed with this
- * app's secret is only valid against this app's key, so any drift between two
- * env vars fails as an unreadable WS signature error at connect time.
- */
 export function getStreamApiKey(): string {
 	return getStreamEnv().apiKey;
 }
 
-/**
- * The client persists this token on-device so a returning chat user skips the
- * mint on cold start (#342). The `exp` is what bounds that: a lost phone's
- * copy stops working on its own, and a live client refreshes silently through
- * its `tokenProvider` when Stream rejects the stale one.
- */
 export const USER_TOKEN_TTL_SECONDS = 30 * 24 * 60 * 60;
 
-/** Client-facing Stream user token. userId is always a pseudonymous profile id. */
 export function mintUserToken(userId: string): Promise<string> {
 	const { apiSecret } = getStreamEnv();
 	const exp = Math.floor(Date.now() / 1000) + USER_TOKEN_TTL_SECONDS;
@@ -163,22 +146,6 @@ export interface StreamUser {
 	name?: string;
 }
 
-/**
- * Batch upsert Stream users (id = emotionalProfileId, display data only).
- *
- * **The record is deliberately pseudonymous, always.** There is one global,
- * mutable Stream user per profile id, and the same person is a named xolacer in
- * one conversation and an anonymous seeker in another — so no single record can
- * be right, and a real name written here would render wherever their anonymous
- * side is shown. Every caller passes the generic "Camper" placeholder and the
- * catalog avatar, whether or not the person is a published xolacer — a name
- * that identifies nobody, so a surface that ever escapes the client-side
- * override fails safe instead of leaking a correlatable one (see
- * lib/camperTag). Real identity is resolved
- * per-conversation and per-role by `getConversation`, and the client overrides
- * every Stream surface that renders a name or image with it — see
- * COMPONENT_OVERRIDES in `thread-messages.tsx`.
- */
 export async function upsertStreamUsers(users: StreamUser[]): Promise<void> {
 	const userMap: Record<string, StreamUser> = {};
 	for (const user of users) {
@@ -195,7 +162,7 @@ export async function upsertStreamUsers(users: StreamUser[]): Promise<void> {
  */
 export async function ensureStreamUsers(users: StreamUser[]): Promise<void> {
 	const missing: StreamUser[] = [];
-	// ponytail: $in and query limit cap at 100 ids per call
+	// $in and query limit cap at 100 ids per call
 	for (let i = 0; i < users.length; i += 100) {
 		const chunk = users.slice(i, i + 100);
 		const result = await streamRequest("GET", "/users", {
@@ -220,7 +187,6 @@ export async function ensureStreamUsers(users: StreamUser[]): Promise<void> {
 	}
 }
 
-/** Partial update — touches only the given fields of an existing user. */
 export async function setStreamUserFields(
 	id: string,
 	set: Omit<StreamUser, "id">
@@ -228,10 +194,6 @@ export async function setStreamUserFields(
 	await streamRequest("PATCH", "/users", { body: { users: [{ id, set }] } });
 }
 
-/**
- * Create (or return) the 1:1 messaging channel for a conversation.
- * Channel id is deterministic per conversation row, so accept is idempotent.
- */
 export async function createXolacerChannel(
 	channelId: string,
 	memberIds: string[],
@@ -272,7 +234,6 @@ export interface StreamEventHook {
 	[key: string]: unknown;
 }
 
-/** Every event hook currently registered on this Stream app. */
 export async function listStreamEventHooks(): Promise<StreamEventHook[]> {
 	const response = await streamRequest("GET", "/app");
 	const app = response.app as { event_hooks?: StreamEventHook[] } | undefined;
@@ -291,19 +252,12 @@ export async function setStreamEventHooks(
 	await streamRequest("PATCH", "/app", { body: { event_hooks: hooks } });
 }
 
-/** Hard-delete a Stream user and their messages (account-deletion path). */
 export async function deleteStreamUser(userId: string): Promise<void> {
 	await streamRequest("DELETE", `/users/${encodeURIComponent(userId)}`, {
 		query: { hard_delete: "true", mark_messages_deleted: "true" },
 	});
 }
 
-/**
- * The user's unread total as Stream holds it — the same number the client
- * derives from its event stream (`badgeFromEvents`), read here so a push can
- * set the icon badge to it. GET /unread?user_id= is the server-side form of the
- * client's `getUnreadCount`.
- */
 export async function getStreamUnreadCount(userId: string): Promise<number> {
 	const response = await streamRequest("GET", "/unread", {
 		query: { user_id: userId },
@@ -315,11 +269,6 @@ export async function getStreamUnreadCount(userId: string): Promise<number> {
 	return total;
 }
 
-/**
- * When `userId` first posted in a messaging channel, or null if they never
- * have. GET /search?payload= with the channel's cid and the sender as filters,
- * oldest first, one result: the server-side form of the client's `search`.
- */
 export async function firstStreamMessageAt(
 	channelId: string,
 	userId: string
@@ -356,12 +305,6 @@ export async function firstStreamMessageAt(
 	return createdAt;
 }
 
-/**
- * Flag a user in Stream's moderation queue on the reporter's behalf, so a
- * Report filed in the concern tray also shows in the dashboard the maintainer
- * already watches for message flags. Mirrors the client's `flagUser` with the
- * server-side `user_id` option naming who is flagging.
- */
 export async function flagStreamUser(
 	targetId: string,
 	reporterId: string
@@ -371,15 +314,10 @@ export async function flagStreamUser(
 	});
 }
 
-// ============================================================
-// Moderation lanes (#344)
-// ============================================================
-
 /**
  * The Stream user the resources card is sent as and the flag is filed by.
  * Stream requires a user on both, and neither participant is the right one —
- * it is the app speaking. Upserted before every use: cheap, idempotent, and
- * it spares a one-time setup step per environment.
+ * it is the app speaking.
  */
 export const XOLACE_SYSTEM_USER_ID = "xolace";
 
@@ -387,11 +325,6 @@ async function ensureSystemUser(): Promise<void> {
 	await upsertStreamUsers([{ id: XOLACE_SYSTEM_USER_ID, name: "Xolace" }]);
 }
 
-/**
- * Flag a message into the dashboard queue on the app's own behalf — the
- * post-delivery lane's answer to harassment, spam and contact leaks. Same
- * endpoint as `flagStreamUser`; the queue names the system user as flagger.
- */
 export async function flagStreamMessage(
 	messageId: string,
 	reason: string
@@ -449,7 +382,6 @@ function isStreamDuplicateMessage(error: unknown): boolean {
 	return error instanceof Error && ALREADY_EXISTS_400.test(error.message);
 }
 
-/** The `messaging` channel type as Stream holds it, every field. */
 export function getStreamChannelType(
 	name: string
 ): Promise<Record<string, unknown>> {
@@ -466,11 +398,6 @@ export async function updateStreamChannelType(
 	});
 }
 
-/**
- * Same lookup as `getStreamChannelType`, but returns null instead of throwing when the type
- * doesn't exist yet — how `streamSetup`'s plan tells "needs update" from "needs creation" for a
- * channel type that isn't guaranteed to exist on every Stream app (unlike the built-in `messaging`).
- */
 export async function tryGetStreamChannelType(
 	name: string
 ): Promise<Record<string, unknown> | null> {
@@ -507,10 +434,6 @@ export async function createStreamRole(name: string): Promise<void> {
 	await streamRequest("POST", "/roles", { body: { name } });
 }
 
-/**
- * Create (or return) a channel under an arbitrary channel type — the general form of
- * `createXolacerChannel`, which hardcodes `messaging`. Used for the fixed Xolace singleton.
- */
 export async function upsertStreamChannel(
 	channelType: string,
 	channelId: string,

@@ -14,15 +14,6 @@ import {
 } from "../memory/backfill";
 import { userByClerkId } from "./userLookup";
 
-// =============================================================
-// THE ADMIN MEMORY BACKFILL (#1086): plan, start, pause and resume the memory
-// backfill (memory/backfill.ts) for everyone active in the last 90 days, or
-// for users named by Clerk user id, over their full history if asked. A plan
-// spends nothing: `backfill` shows its size and estimated cost once it is
-// `ready`, and only `startBackfill` reads. Every step writes an audit row.
-// =============================================================
-
-/** Runs `recentBackfills` lists. */
 const RECENT = 10;
 
 type BackfillAction = Extract<

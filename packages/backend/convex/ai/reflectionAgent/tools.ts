@@ -6,21 +6,6 @@ import { recall } from "../../memory/gate";
 import { REFLECTION_CONSOLIDATION_VERSION } from "../providers/anthropic";
 import { dispatchInsightTool } from "./insightTools";
 
-// =============================================================
-// Reflection Agent — TOOL SET (Cognition Layer Phase 3).
-//
-// Read tools resolve to bounded internalQueries (toolQueries.ts).
-// search_episodic_memory queries RAG inline in the user's personal namespace.
-// The single write tool, update_profile_section, is restricted to the four
-// narrative sections and always goes through the sanctioned createVersion
-// path (which is itself wipe-guarded and versioned).
-//
-// The steadiness-insight tools (#525) are offered only to Xolace+ with
-// personal memory on (INSIGHT_TOOLS). The other strangler write-tools
-// (queue_follow_up / propose_notification) are deliberately NOT here yet —
-// doc §3 mandates absorbing them one at a time behind a comparison period.
-// =============================================================
-
 export const REFLECTION_TOOLS: Anthropic.Tool[] = [
 	{
 		description:
@@ -93,30 +78,17 @@ export const REFLECTION_TOOLS: Anthropic.Tool[] = [
 	},
 ];
 
-/** Names the loop treats as the terminal write step. */
 export const WRITE_TOOL = "update_profile_section";
 
-/**
- * The read tools alone: a user with a memory profile gets no semantic profile
- * version (#1086), so their pass is offered no write tool but the insights'.
- */
 export const READ_TOOLS = REFLECTION_TOOLS.filter((t) => t.name !== WRITE_TOOL);
 
-/** The write tool's result in a pass that writes no profile version (#1086). */
 const PROFILE_WRITE_RETIRED =
 	"No profile version is written for this person; write insights and emotional signatures only.";
 
-/** The write tool's result when a new profile version landed. */
 export const PROFILE_WRITTEN = "New profile version written.";
-/** The write tool's result when the write was refused: retrying can't land it. */
 export const PROFILE_WRITE_SKIPPED =
 	"Write skipped (a data wipe is in progress, or personal memory was turned off or on during this pass).";
 
-/**
- * Execute one tool call and return the string that becomes the tool_result.
- * Read tools JSON-stringify their query output; the write tool commits a new
- * profile version through createVersion and returns a short confirmation.
- */
 export async function dispatchTool(
 	ctx: ActionCtx,
 	emotionalProfileId: Id<"emotional_profiles">,
@@ -130,12 +102,7 @@ export async function dispatchTool(
 	}: {
 		runAt: number;
 		insights: boolean;
-		/** The memory generation the pass read under (memory/gate.ts). */
 		memoryGeneration?: number;
-		/**
-		 * Whether this pass may write a semantic profile version: not once they
-		 * have a memory profile (#1086), whatever the model asks for.
-		 */
 		writesVersion?: boolean;
 	}
 ): Promise<string> {
@@ -185,8 +152,6 @@ export async function dispatchTool(
 			if (!query.trim()) {
 				return JSON.stringify({ matches: [] });
 			}
-			// Through the memory gate: replies in reach, never a crisis session.
-			// An outage finds nothing — memory can never block.
 			const { access } = await ctx.runQuery(internal.memory.gate.readForTurn, {
 				now: Date.now(),
 				profileId: emotionalProfileId,
@@ -238,7 +203,6 @@ export async function dispatchTool(
 		}
 
 		default:
-			// Only an insight-enabled run may reach them, whatever the model asks for.
 			return (
 				(insights &&
 					(await dispatchInsightTool(

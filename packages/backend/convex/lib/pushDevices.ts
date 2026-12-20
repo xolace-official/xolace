@@ -1,41 +1,13 @@
-/**
- * Pure rules for the app-owned push device registry: which row a registration
- * reuses, when a device is past saving, and when its notification history is
- * safe to clear.
- *
- * The Expo push token *is* the device key — it is already a stable
- * per-device identifier, so no separate device id is stored. The
- * consequence is that a token rotation looks like a brand new device and
- * orphans the old row; that orphan holds a token Expo would reject, and is
- * reaped by the 180-day `lastRegisteredAt` clock rather than by a delivery
- * failure, because nothing is ever successfully sent to it. See
- * docs/adr/0001-no-expo-receipts.md.
- *
- * Kept free of Convex imports so it can be covered by Vitest, which is how
- * every other piece of notification logic in this repo is tested.
- */
-
 export interface PushDeviceRow<TId extends string> {
 	_id: TId;
 	emotionalProfileId: string;
 }
 
 export interface PushDeviceReconciliation<TId extends string> {
-	/**
-	 * Rows to delete along with their component recipients: any row holding this
-	 * token under a different profile (ownership transfer — a reinstalled or
-	 * handed-down device must never inherit the previous account's
-	 * notifications), plus any duplicate row under this profile.
-	 */
 	deleteIds: TId[];
-	/** Row to reuse for this registration, or null when one must be inserted. */
 	keepId: TId | null;
 }
 
-/**
- * Decide what to do with every registry row currently holding an incoming
- * token, given the profile that is registering it.
- */
 export function reconcilePushDevice<TId extends string>(
 	rowsForToken: PushDeviceRow<TId>[],
 	emotionalProfileId: string
@@ -67,32 +39,14 @@ export type PushNotificationState =
 	| "maybe_delivered"
 	| "unable_to_deliver";
 
-/**
- * How long a device may go without registering before it is assumed gone.
- *
- * Far clear of the 30-day inactivity cap both nudge families already apply
- * (`convex/jobs/notificationTriggers.ts`), so the only thing this can cost is a
- * chat notification to someone who has not opened the app in half a year.
- */
 export const PUSH_DEVICE_MAX_AGE_MS = 180 * 24 * 60 * 60 * 1000;
 
 export type PushDeviceVerdict = "keep" | "dead" | "expired";
 
 /**
- * Decide whether a device is still worth sending to.
- *
- * Both reap rules live here so the two callers cannot drift, and so the one
- * distinction that matters is enforced in a tested place: **dead is not
- * dormant.** A device with no delivery history and a recent clock is someone
- * who simply has not opened the app, which is precisely who the return nudge
- * exists to reach — see CONTEXT.md.
- *
- * `latestStates` is the device's notification history newest-first, passed
- * through untouched from the component. Only the head decides: reading it here
- * rather than at the call site keeps "most recent" part of what the tests pin
- * down. `unable_to_deliver` alone means dead — it is five consecutive Expo
+ * `unable_to_deliver` alone means dead — it is five consecutive Expo
  * rejections, not one failure, and every other state is either mid-retry or
- * the watchdog's ambiguous bucket. See docs/adr/0001-no-expo-receipts.md.
+ * the watchdog's ambiguous bucket.
  */
 export function classifyPushDevice(args: {
 	latestStates: PushNotificationState[];
@@ -145,11 +99,9 @@ export interface PushHistoryRow {
  * mutation touches — `awaiting_delivery`, `needs_retry` — is safe from that
  * angle, because Convex serializes it against our delete either way.
  *
- * They are refused anyway, for the other reason: they are pushes that have not
- * been delivered yet, and pruning at registration must not silently drop the
- * user's queued notifications. `failed` never persists (it is the argument
- * written as `needs_retry`) and is refused so a component version that does
- * store it cannot quietly become prunable.
+ * `failed` never persists (it is the argument written as `needs_retry`) and is
+ * refused so a component version that does store it cannot quietly become
+ * prunable.
  */
 const PUSH_STATE_QUIET_MS: Partial<Record<PushNotificationState, number>> = {
 	delivered: PUSH_SEND_SETTLE_MS,
@@ -159,10 +111,6 @@ const PUSH_STATE_QUIET_MS: Partial<Record<PushNotificationState, number>> = {
 	unable_to_deliver: PUSH_SEND_SETTLE_MS,
 };
 
-/**
- * What we remember about a device's history between registrations: when we last
- * saw it in a shape that could be pruned, and what that shape was.
- */
 export interface PushHistoryWatch {
 	fingerprint: string;
 	since: number;
@@ -170,26 +118,19 @@ export interface PushHistoryWatch {
 
 export interface PushHistoryPruneDecision {
 	prune: boolean;
-	/** Watch to store back on the device row; `undefined` clears it. */
 	watch: PushHistoryWatch | undefined;
 }
 
-/** Identity of a history read: any write by anyone changes this. */
 function fingerprintPushHistory(rows: PushHistoryRow[]): string {
 	return rows.map((row) => `${row._creationTime}:${row.state}`).join("|");
 }
 
 /**
- * Whether a device's stored notifications can be deleted, and what to remember
- * for next time.
- *
  * The component's delete is all-or-nothing for the device, so one unfinished row
  * anywhere in the window vetoes it: deleting a row a sender or the 10-second
  * watchdog still holds makes its state patch hit a missing document and throw,
  * taking the bookkeeping for up to 99 other users in the same batch down with
- * it. On registration refusing costs nothing — the next one tries again. On
- * device removal it strands that device's bodies permanently, and that is still
- * the better trade.
+ * it.
  *
  * The quiet window is measured from *our previous observation*, not from
  * `_creationTime`. `_creationTime` is when a row was queued, and the write we
@@ -199,14 +140,6 @@ function fingerprintPushHistory(rows: PushHistoryRow[]): string {
  * watchdog is still pending. An unchanged fingerprint across the window is the
  * only evidence available here that nothing is still writing — the component
  * stores no per-state timestamp.
- *
- * The cost is that pruning takes two registrations: the first stamps, the second
- * clears. App launches supply those, and a device that never launches again is
- * a device whose history nobody is reading.
- *
- * ponytail: an unfinished row older than the read window is invisible here. It
- * would have to sit behind a full window of newer notifications, and the
- * component retries `needs_retry` continuously, so that means genuinely stuck.
  */
 export function decidePushHistoryPrune(args: {
 	rows: PushHistoryRow[];

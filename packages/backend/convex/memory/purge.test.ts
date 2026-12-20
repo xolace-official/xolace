@@ -1,11 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * Personal memory off means off (#1075): turning it off purges what was kept,
- * leaves how sessions felt, and turning it back on starts fresh. Driven
- * through `preferences.update`, what the app calls, with episodes written by
- * real ingestion into an in-memory RAG fake that, like @convex-dev/rag, keeps
- * a replaced version's text until its key is deleted.
- */
 import type { WorkflowId } from "@convex-dev/workflow";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
@@ -29,11 +22,9 @@ const TOBI_OR_LET_DOWN = /Tobi|let down/;
 const TOBI_LET_DOWN_OR_SWAMPED = /Tobi|let down|swamped/;
 
 const store = vi.hoisted(() => new Map<string, FakeRagEntry>());
-// Episode keys whose next embed fails, and how many times each still will.
 const failing = vi.hoisted(() => new Map<string, number>());
 vi.mock("../rag", () => {
 	const fake = ragFake(store);
-	// Every version of a key: the live one and the ones it replaced.
 	const dropKey = (
 		_ctx: unknown,
 		args: { key: string; namespaceId: string }
@@ -153,7 +144,6 @@ describe("turning personal memory off", () => {
 		expect(left.versions).toEqual([]);
 		expect(left.understandings).toHaveLength(1);
 		expect(left.understandings[0]?.userLanguageTags).toEqual([]);
-		// How the session felt stays; its words are gone from the episode.
 		expect(left.understandings[0]?.primaryEmotion).toBeDefined();
 		expect(stored()).toContain("emotion:");
 		expect(stored()).not.toMatch(TOBI_LET_DOWN_OR_HEAVY);
@@ -161,7 +151,6 @@ describe("turning personal memory off", () => {
 
 	it("keeps no earlier version of an episode, which still held their words", async () => {
 		const sessionId = await remembered("Tobi cancelled on me again", []);
-		// Re-embedded once already, as importance feedback does.
 		await user.root.action(internal.episodicMemory.ingestSession, {
 			sessionId,
 		});
@@ -174,7 +163,6 @@ describe("turning personal memory off", () => {
 
 	it("rebuilds every episode, past one whose embed fails, on later pages too", async () => {
 		const first = await remembered("Tobi cancelled on me again", ["let down"]);
-		// Past one rebuild page.
 		for (let i = 0; i < 25; i++) {
 			vi.advanceTimersByTime(1);
 			await remembered(`Tobi cancelled again, day ${i}`, ["let down"]);
@@ -195,7 +183,6 @@ describe("turning personal memory off", () => {
 		const first = await remembered("Tobi cancelled on me again", ["let down"]);
 		vi.advanceTimersByTime(1);
 		await remembered("Work was a lot", ["swamped"]);
-		// Past the quick tries, into the slow ones.
 		failing.set(first, 7);
 
 		await setMemory(false);
@@ -298,7 +285,6 @@ describe("turning personal memory back on", () => {
 	it("serves no memory profile from before, even before the purge has run", async () => {
 		await writeProfile();
 
-		// Off and straight back on: the purge's background steps haven't run.
 		await user.t.mutation(api.preferences.update, {
 			personalMemoryEnabled: false,
 		});
@@ -340,8 +326,6 @@ describe("turning personal memory back on", () => {
 		});
 		vi.advanceTimersByTime(1000);
 
-		// Off and back on before the purge's pages run; then, on the older
-		// card and a new one, What helped? words kept under the new memory.
 		await user.t.mutation(api.preferences.update, {
 			personalMemoryEnabled: false,
 		});
@@ -370,7 +354,6 @@ describe("turning personal memory back on", () => {
 			helpedNote: note,
 		});
 
-		// A page scheduled before the cutoff existed clears every card.
 		await user.root.mutation(internal.memory.purge.clearFollowUpAnchors, {
 			emotionalProfileId: user.profileId,
 		});
@@ -399,8 +382,6 @@ describe("turning personal memory back on", () => {
 	});
 
 	it("brings back nothing a reopened talk knew, behind 50 newer live sessions", async () => {
-		// Memory was turned off and on once already: the copy is stamped with
-		// the generation it was made under, not left unstamped.
 		await setMemory(false);
 		await setMemory(true);
 		const talk = await seedSession(user.root, user.profileId, {
@@ -442,7 +423,6 @@ describe("turning personal memory back on", () => {
 				})
 			);
 		await setMemory(false);
-		// Back on without settling, so the clock stays where the reply was.
 		await user.t.mutation(api.preferences.update, {
 			personalMemoryEnabled: true,
 		});
@@ -458,8 +438,6 @@ describe("turning personal memory back on", () => {
 	});
 
 	it("recites nothing from before: their words and mirrors stay behind", async () => {
-		// Words written straight to the row, as a write already running when
-		// memory went off might have left them.
 		const before = await seedSession(user.root, user.profileId, {
 			mirrorText: "That sounds heavy.",
 			state: "completed",
@@ -499,7 +477,6 @@ describe("turning personal memory back on", () => {
 		const before = await remembered("Tobi cancelled on me again", []);
 		await setMemory(false);
 		await setMemory(true);
-		// Something re-embeds the old session, as importance feedback does.
 		await user.root.action(internal.episodicMemory.ingestSession, {
 			sessionId: before,
 		});

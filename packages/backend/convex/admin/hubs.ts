@@ -12,13 +12,6 @@ import {
 	PREVIEW_URL_TTL_SEC,
 } from "./uploads";
 
-/**
- * Library hubs for the admin (admin v1 step 6): an editor's ordered reading
- * list of entries and audio. Items are named by slug here, as in files, and
- * resolved to ids on save. A hub may hold items that aren't live (readers
- * skip them), so only copy and "at least one item" gate Publish.
- */
-
 const MAX_HUB_ITEMS = 100;
 
 const hubItem = v.object({
@@ -183,8 +176,8 @@ export const cover = adminQuery({
 });
 
 /**
- * Point a hub at an uploaded 1280 WebP cover, as `--cover-variants` does.
- * It wins over an older `coverKey` or `coverUrl`, which stay as they were.
+ * Point a hub at an uploaded 1280 WebP cover. It wins over an older
+ * `coverKey` or `coverUrl`, which stay as they were.
  */
 export const replaceCover = adminMutation({
 	args: { sha256: v.string(), slug: v.string(), thumbhash: v.string() },

@@ -1,12 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * Every memory model and embedding call that exists today reaches the
- * memory cost ledger (#1076), read back the way admin reads it. Failure
- * mode: a memory call that costs money and is never counted, or one counted
- * under the wrong feature. The providers are fakes that report usage the
- * way the real ones do: RAG's embed tokens, Anthropic's message id and
- * token counts.
- */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import { seedMetadata, seedSession } from "../test/fixtures.helpers";
@@ -15,7 +7,6 @@ import { fittingTools, type MemoryReader, openMemory, recall } from "./gate";
 
 const provider = vi.hoisted(() => ({
 	embeds: 0,
-	/** The next search fails, as a RAG outage would. */
 	failSearch: false,
 	messages: 0,
 }));
@@ -27,8 +18,6 @@ vi.mock("../lib/rateLimits", async (orig) => ({
 	...(await orig<typeof import("../lib/rateLimits")>()),
 	...(await mocks()).rateLimiterMock(),
 }));
-// RAG as an in-memory store whose add and text search report the tokens
-// they embedded; a search given a vector embeds nothing.
 vi.mock("../rag", async () => {
 	const { MockEmbeddingModelV3 } = await import("ai/test");
 	const fake = (await mocks()).ragFake();
@@ -41,7 +30,6 @@ vi.mock("../rag", async () => {
 				provider.embeds += 1;
 				return { entryId: `entry_${provider.embeds}`, usage: { tokens: 42 } };
 			},
-			// Recall embeds a text query itself, once for every lane (#1078).
 			options: {
 				...fake.rag.options,
 				textEmbeddingModel: new MockEmbeddingModelV3({
@@ -87,7 +75,6 @@ vi.mock("../ai/providers/anthropic", async (orig) => ({
 		},
 	}),
 }));
-// Consolidation is started by the light pass; only start is faked.
 vi.mock("@convex-dev/workflow", async (orig) => {
 	const real = await orig<typeof import("@convex-dev/workflow")>();
 	class WorkflowManager extends real.WorkflowManager {
@@ -105,7 +92,6 @@ afterEach(() => {
 	vi.useRealTimers();
 });
 
-/** This month's ledger rows for the user, as admin reads them. */
 const ledger = async (user: SeededUser) => {
 	const cost = await asAdmin(9, user.root).query(
 		api.admin.memoryCost.userMemoryCost,
@@ -122,7 +108,6 @@ const ledger = async (user: SeededUser) => {
 	);
 };
 
-/** A classified session, as the mirror pipeline leaves it. */
 const completedSession = async (user: SeededUser) => {
 	const sessionId = await seedSession(user.root, user.profileId, {
 		mirrorText: "That sounds heavy.",
@@ -172,7 +157,7 @@ describe("memory calls reach the ledger", () => {
 
 		await recalled(user, "Tobi cancelled", "talk");
 		await recalled(user, "Tobi cancelled", "memoryProfileWriter");
-		await recalled(user, [0.1], "mirror"); // a vector: nothing embedded
+		await recalled(user, [0.1], "mirror");
 
 		expect(await ledger(user)).toEqual([
 			{

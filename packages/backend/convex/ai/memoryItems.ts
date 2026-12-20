@@ -6,18 +6,10 @@ import {
 	thinkingOff,
 } from "./providers/anthropic";
 
-/** The model that extracts memory items (#1078): a quick, cheap pass. */
 export const MEMORY_ITEMS_MODEL = CLASSIFIER_MODEL;
 
-/** Output budget of one extraction call. */
 const MEMORY_ITEMS_MAX_TOKENS = 2000;
 
-/**
- * Ask the model which memory items a user's sessions hold
- * (`buildExtractionPrompt`); the caller parses the reply, applies the
- * extraction policy and records the call in the memory cost ledger. `roomy`
- * doubles the output budget: for one session whose reply was cut short.
- */
 export async function requestMemoryItems(
 	prompt: ExtractionPrompt,
 	opts: { roomy?: boolean } = {}

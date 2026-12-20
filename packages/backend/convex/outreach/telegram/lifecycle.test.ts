@@ -1,14 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * #767: every way a Telegram link ends or moves, from either side. Driven
- * through the public `reachMe` mutations, the real webhook route and the
- * `telegramInbound` pool, and checked on `listChannels`, the consent rows
- * and the recorded Bot API calls. What can go wrong: a revoke leaves no
- * `revoked` consent row, or the wrong reason; a paused or revoked chat still
- * looks linked; a 403 or a block leaves the link standing; a relink makes a
- * second row instead of reactivating the one; the old side of a relink isn't
- * told; revoked rows outlive their 30 days, or go early.
- */
 import { describe, expect, it, vi } from "vitest";
 import { api, internal } from "../../_generated/api";
 import { expectCode } from "../../test/fixtures.helpers";
@@ -52,7 +42,6 @@ stubTelegramEachTest();
 
 const CHAT = String(STRANGER_CHAT);
 
-/** A signed-in user with a linked Telegram chat. */
 async function linked() {
 	const user = await asNewUser();
 	backend(user.root);
@@ -106,7 +95,6 @@ describe("unlinkChannel", () => {
 		backend(user.root);
 		const secret = await configure(user.root);
 		await setTelegram(user, { enabled: true, plan: "free" });
-		// Eleven older chats, all unlinked inside the 30-day purge window.
 		await user.root.run(async (ctx) => {
 			for (let n = 1; n <= 11; n++) {
 				await ctx.db.insert("channel_identities", {
@@ -186,13 +174,11 @@ describe("setChannelPaused", () => {
 	});
 });
 
-/** A text from the linked chat, through the webhook and the pool. */
 async function say(user: SeededUser, secret: string, text: string) {
 	await post(user.root, messageUpdate(STRANGER_CHAT, text), secret);
 	await processSoon(user.root);
 }
 
-/** Telegram's `my_chat_member` for a private chat: the person blocked (or unblocked) the bot. */
 let memberUpdateId = 9000;
 function memberUpdate(status: "kicked" | "member") {
 	memberUpdateId += 1;
@@ -316,7 +302,6 @@ describe("the 30-day purge", () => {
 			{}
 		);
 		expect(await identities(user)).toEqual([]);
-		// The consent rows outlive the purge: still not someone to offer it to.
 		expect(await telegramEntry(user)).toMatchObject({
 			everLinked: true,
 			status: "not_linked",
@@ -327,7 +312,6 @@ describe("the 30-day purge", () => {
 	});
 });
 
-/** Sent Telegram deliveries in `chatId`, one outreach row behind them. */
 const seedSent = (user: SeededUser, chatId: string, count: number) =>
 	user.root.run(async (ctx) => {
 		const outreachId = await ctx.db.insert("outreach", {
@@ -476,8 +460,6 @@ describe("relinks", () => {
 	it("same chat, second account: the row moves, the old account is revoked relinked", async () => {
 		const { secret, user: first } = await linked();
 		const [row] = await identities(first);
-		// The old link's generation at or past the clock: a relink in the same
-		// millisecond must still get a new one, or a reply in flight would pass.
 		const oldGeneration = Date.now() + 60_000;
 		await first.root.run((ctx) =>
 			ctx.db.patch(
@@ -503,13 +485,11 @@ describe("relinks", () => {
 				status: "active",
 			}),
 		]);
-		// Nothing of the first account's time stays on the row: its messages
-		// moved aside with it (only the relinked line is the second's).
 		const [moved] = await identities(second);
 		expect(moved?.lastCrisisAt).toBeUndefined();
 		expect(moved?.lastInboundAt).toBeUndefined();
-		expect(row?.sentMessages).toHaveLength(1); // the first one's welcome
-		expect(moved?.sentMessages).toHaveLength(1); // only the relinked line
+		expect(row?.sentMessages).toHaveLength(1);
+		expect(moved?.sentMessages).toHaveLength(1);
 		expect(await identities(first)).toEqual([]);
 		expect(await telegramEntry(first)).toMatchObject({
 			linked: false,

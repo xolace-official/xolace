@@ -5,16 +5,10 @@ import { requirePremium } from "./lib/premium";
 
 const tierValidator = v.union(v.literal("free"), v.literal("premium"));
 
-/**
- * The curated avatar catalog, free tier first (tier "free" < "premium").
- * `url` is denormalized on the row, so this is a plain bounded read —
- * no per-request storage URL resolution.
- */
+/** The curated avatar catalog, free tier first (tier "free" < "premium"). */
 export const listAvatars = query({
 	args: {},
 	handler: async (ctx) => {
-		// Parity with setAvatar / the rest of the API — the catalog isn't secret,
-		// but every function reads auth; no reason this one is the exception.
 		await requireAuth(ctx);
 		const rows = await ctx.db
 			.query("avatars")
@@ -76,17 +70,6 @@ export const setAvatar = mutation({
 	returns: v.null(),
 });
 
-/**
- * Seed (or update) one catalog row. INTERNAL — run from the dashboard
- * Functions panel / `npx convex run`, once per avatar, per environment.
- *
- * Flow: upload the image in the dashboard Files tab → copy its storage
- * id → call this with that id + metadata. The URL is resolved here from
- * the storageId so the denormalized `url` always matches the file.
- *
- * Upserts by `key`, so swapping an avatar's image later = re-run with the
- * new storageId; no duplicate rows.
- */
 export const seedAvatar = internalMutation({
 	args: {
 		isDefault: v.boolean(),

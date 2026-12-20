@@ -1,11 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * The public Lantern preview (`GET /lantern/preview?slug=`), read by
- * xolaceinc.com for a shared link. What can go wrong: a draft or retired entry
- * previews; the body, audio or a curator-only field leaks; the cover is signed
- * for the app's hour and dies in the website's cache; a malformed slug reaches
- * the db; the response is cacheable by anyone or not at all.
- */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Doc } from "../_generated/dataModel";
 import { asUnauthed } from "../test/harness.helpers";
@@ -32,7 +25,6 @@ type Entry = Omit<Doc<"library_entries">, "_id" | "_creationTime">;
 
 const DAY_SEC = 24 * 60 * 60;
 
-/** A live first-hand story carrying every curator-only field, so a leak shows. */
 const story = (slug: string, extra: Partial<Entry> = {}): Entry => ({
 	active: true,
 	consentRecordedAt: 1,
@@ -99,7 +91,6 @@ describe("GET /lantern/preview", () => {
 		expect(res.headers.get("Access-Control-Allow-Origin")).toBeNull();
 
 		const text = await res.text();
-		// The allow-list, exactly: nothing curator-only, no body, no audio.
 		expect(JSON.parse(text)).toEqual({
 			coverUrl: "https://r2.test/library-thumb/losing-my-dad-1280.webp",
 			dek: "Dek losing-my-dad",

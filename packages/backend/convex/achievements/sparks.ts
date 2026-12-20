@@ -5,15 +5,6 @@ import { requireAuth } from "../lib/auth";
 import { FREEZE_CAP, FREEZE_SPARK_PRICE } from "../lib/streakFreezes";
 import { settleStreak } from "../streaks/state";
 
-/**
- * Spending sparks (#680, #698). Only `sparkBalance` goes down: sparks earned
- * is lifetime and only grows.
- */
-
-/**
- * A gap that outran the freeze stock stays open until the next action resets
- * the count; a freeze bought now would bridge it after the fact, so none sells.
- */
 export function streakLapsed(
 	{ streak }: { streak: number },
 	{ currentStreak }: Doc<"emotional_profiles">
@@ -27,7 +18,6 @@ export const buyFreeze = mutation({
 	handler: async (ctx) => {
 		const { profile } = await requireAuth(ctx);
 		const now = Date.now();
-		// Settle first, so the stock counts freezes a missed day already spent.
 		const state = await settleStreak(ctx, profile, now);
 		const { freezes } = state;
 		if (streakLapsed(state, profile)) {

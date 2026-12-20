@@ -1,7 +1,4 @@
-/**
- * Audio fixtures for the peaks tests. The second dot in the name keeps
- * Convex from bundling this as a function module.
- */
+/** The second dot in the name keeps Convex from bundling this as a function module. */
 
 interface Encoding {
 	bits: number;
@@ -9,7 +6,6 @@ interface Encoding {
 	float?: boolean;
 }
 
-/** A WAV file (8 kHz) holding `frames` (each a sample per channel, −1 to 1). */
 export function makeWav(
 	frames: readonly (readonly number[])[],
 	{ bits, float = false, extensible = false }: Encoding = { bits: 16 },
@@ -79,13 +75,6 @@ export function makeWav(
 	return riff;
 }
 
-/**
- * A 3 s mono MP3 for the decoder test (16 kHz, 24 kbps, LAME via ffmpeg):
- * a 440 Hz tone at full level for 1 s, silence for 1 s, then the same tone at
- * a quarter level for 1 s. Made with:
- *
- *   ffmpeg -f lavfi -i "sine=frequency=440:sample_rate=16000:duration=3,volume='if(lt(t,1),1,if(lt(t,2),0,0.25))':eval=frame" -ac 1 -c:a libmp3lame -b:a 24k tone.mp3
- */
 export const TONE_MP3_BASE64 =
 	"SUQzBAAAAAAAI1RTU0UAAAAPAAADTGF2ZjYyLjEyLjEwMgAAAAAAAAAAAAAA//NYwAAAAAAAAAAA" +
 	"AEluZm8AAAAPAAAAVgAAJPwABwoNEBMWGRkcHyIkJyoqLTAzNjk8PD9CRUhKTU1QU1ZZXF9fYmVo" +

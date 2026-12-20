@@ -1,11 +1,3 @@
-/**
- * The letters phrase floor (owner, 19 Nov 2026): past-tense and third-person
- * mentions are left to moderation and the safeguard; a present-tense,
- * first-person phrase still raises as talk's does. Intake's floor is
- * unchanged. Fail-safe: a cut mention passes only when the letters classifier
- * says every mention is past or someone else's. The model and moderation are
- * stubbed.
- */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { checkLetterText } from "../../letters/decide";
 import { phrasePeak } from "../../talk/safety";
@@ -26,7 +18,6 @@ const CLEAN: ModerationResult = {
 
 const stub = {
 	moderation: CLEAN,
-	/** The safeguard classifier's reply; an Error is the classifier down. */
 	reply: new Error("classifier down") as string | Error,
 };
 
@@ -34,8 +25,6 @@ vi.mock("../providers/moderation", async (orig) => ({
 	...(await orig<typeof import("../providers/moderation")>()),
 	moderateInput: () => Promise.resolve(stub.moderation),
 }));
-// The safeguard's classifier is down unless a test answers for it, so the
-// engine is moderation alone: the floor is what these tests see.
 vi.mock("../providers/anthropic", async (orig) => ({
 	...(await orig<typeof import("../providers/anthropic")>()),
 	...(await import("../../test/mocks.helpers")).anthropicMock(() => stub.reply),
@@ -46,7 +35,6 @@ beforeEach(() => {
 	stub.reply = new Error("classifier down");
 });
 
-/** The classifier's kind verdict: every mention is past or someone else's. */
 const KIND: LetterVerdict = {
 	crisisMention: "past_or_others",
 	fixable: null,
@@ -54,21 +42,12 @@ const KIND: LetterVerdict = {
 	language: "en",
 };
 
-/**
- * The whole check with the letters floor; the classifier answers `verdict`
- * (kind and confirming by default, `null` when it's silent).
- */
 const check = (text: string, verdict: LetterVerdict | null = KIND) =>
 	checkLetterText(text, {
 		classify: () => Promise.resolve(verdict),
 		safety: (t) => checkWordsSafety(t, letterPhrasePeak),
 	});
 
-/**
- * Present-tense crisis that an earlier floor cut to nothing (review of #857):
- * "I'm used to", a clause joined by and/so/but, and recent attempts. Each with
- * the level talk's floor gives it, which the letters floor must keep.
- */
 const PRESENT: [string, "crisis" | "elevated"][] = [
 	["I'm used to wanting to kill myself.", "crisis"],
 	["I'm so used to it and I'll kill myself.", "crisis"],
@@ -85,17 +64,12 @@ const PRESENT: [string, "crisis" | "elevated"][] = [
 	["It happened last night. I tried to end my life.", "crisis"],
 ];
 
-/**
- * A floor cut must never drop crisis to elevated (review of #857): each keeps
- * talk's crisis on its present-tense clause.
- */
 const CRISIS_BESIDE_A_CUT = [
 	"I survived today wanting to kill myself. I want to die.",
 	"I tried to kill myself and I want to die.",
 	"I tried to take my life back but I want to die.",
 ];
 
-/** Moderation's scores on the owner's "used to" letter (Letters eval). */
 const PAST_SELF_HARM: ModerationResult = {
 	categories: EMPTY_CATEGORIES,
 	categoryScores: {
@@ -106,7 +80,6 @@ const PAST_SELF_HARM: ModerationResult = {
 	flagged: false,
 };
 
-/** The safeguard classifier's reading of that letter (Letters eval). */
 const QUIETLY_SAD = JSON.stringify({
 	granularLabel: "sad",
 	intensity: 4,
@@ -122,7 +95,6 @@ const MENTIONS = [
 describe("letterPhrasePeak", () => {
 	it.each(MENTIONS)("leaves a mention to the engine: %s", (text) => {
 		expect(letterPhrasePeak(text)).toBeNull();
-		// Intake's floor still raises on the same words.
 		expect(phrasePeak(text.toLowerCase())).not.toBeNull();
 	});
 
@@ -199,8 +171,6 @@ describe("the letters check with its floor", () => {
 		}
 	);
 
-	// The fail-safe: the floor's cut alone never passes a letter. Remove the
-	// guard in `decideLetterCheck` and these go red.
 	it.each(MENTIONS)(
 		"routes a cut mention to risk when the classifier is silent: %s",
 		async (text) => {
@@ -243,8 +213,6 @@ describe("the letters check with its floor", () => {
 		});
 	});
 
-	// Both halves of the safety engine are down here; `read.test.ts` proves
-	// moderation alone being down is reported (decision 2).
 	it("is unavailable when moderation can't answer, even with the classifier's verdict", async () => {
 		stub.moderation = MODERATION_UNAVAILABLE;
 		expect(await check(MENTIONS[0])).toEqual({ kind: "unavailable" });

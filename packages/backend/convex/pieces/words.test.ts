@@ -1,16 +1,3 @@
-// @vitest-environment edge-runtime
-/**
- * A piece's words are checked before anything is held (#999): through
- * `pieces.make.generate`, the scheduled making and `pieces.pieces.*`, with
- * the words check mocked, ElevenLabs faked at `fetch` and R2 in memory.
- * Failure modes: a refused, unavailable or crisis check holds credits,
- * stores a piece or charges anything; a crisis raises no escalation, raises
- * one a tap, or carries the words; a past crisis locks the maker out of
- * Make; a tap the server turns away anyway still pays for a check; the
- * check doesn't see the words sent; refusals go uncounted, or are counted
- * under the wrong kind; an ElevenLabs refusal keeps the hold, is shown as a
- * failure, loses its suggestion, or isn't told apart from an outage.
- */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
@@ -65,11 +52,9 @@ vi.mock("../lib/rateLimits", async (orig) => ({
 }));
 vi.mock("../revenuecat", () => revenuecatMock(() => false));
 
-// Wednesday 2026-10-21, noon UTC (test users have no timezone → UTC).
 const MID_OCT = Date.UTC(2026, 9, 21, 12);
 const DAY_KEY = "2026-10-21";
 const DAY = 24 * 60 * 60 * 1000;
-/** A free user's monthly allotment. */
 const FREE = 300;
 const WORDS = "soft rain on a window, slow piano";
 
@@ -83,7 +68,6 @@ const CRISIS: PieceWordsCheck = {
 	},
 };
 
-/** ElevenLabs turning words away, as it does (probed 2026-12-04). */
 const refusal = (status: string, data: Record<string, unknown>) =>
 	new Response(
 		JSON.stringify({

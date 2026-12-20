@@ -1,12 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * #915: the welcome, driven from `users.getOrCreate` with the real scheduler
- * and workpools. Clerk is faked at its HTTP boundary (`fetch`), the Resend
- * component at `./email/resend`. What can go wrong: the welcome goes out
- * mid-onboarding, twice, to an existing user, or after the account was
- * deleted; the subject or preview gives away what Xolace is for; the links
- * don't open the app; the footer loses its crisis resources.
- */
 import workpoolTest from "@convex-dev/workpool/test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
@@ -92,7 +84,6 @@ afterEach(() => {
 	vi.unstubAllGlobals();
 });
 
-/** A new user signing up, with email switched on by an admin. */
 async function signsUp(): Promise<SeededUser> {
 	const user = await asNewUser();
 	workpoolTest.register(user.root, "outreachEmail");
@@ -106,7 +97,6 @@ async function signsUp(): Promise<SeededUser> {
 const signsInAgain = (user: SeededUser) =>
 	user.t.mutation(api.users.getOrCreate, { authProvider: "apple" });
 
-/** Run everything scheduled up to `ms` from now, and no further. */
 async function after(user: SeededUser, ms: number) {
 	vi.advanceTimersByTime(ms);
 	await user.root.finishInProgressScheduledFunctions();
@@ -140,7 +130,6 @@ describe("the welcome after sign-up", () => {
 		await after(user, 29 * MINUTE);
 		expect(await welcomesOf(user)).toEqual([]);
 		await after(user, MINUTE);
-		// Enqueued when the scheduled welcome ran: 30 minutes after sign-up.
 		expect(await welcomesOf(user)).toMatchObject([
 			{ createdAt: NOW + 30 * MINUTE, intent: "welcome" },
 		]);
@@ -186,7 +175,6 @@ describe("the welcome after sign-up", () => {
 				expect(part).toContain(link);
 			}
 		}
-		// The one image, served by this deployment, not anyone else's host.
 		expect(email?.html).toContain(`src="${SITE}/email/logo.png"`);
 		expect(email?.html.match(/<img /g)).toHaveLength(1);
 		const preview = email?.html
@@ -209,7 +197,6 @@ describe("the welcome after sign-up", () => {
 
 	it("sends nothing to someone who signed up before the welcome existed", async () => {
 		const user = await signsUp();
-		// What a sign-up from before #915 looks like: no welcome waiting.
 		await cancelWelcome(user.root);
 
 		await signsInAgain(user);
@@ -244,7 +231,6 @@ describe("resending welcomes that crashed before they were recorded", () => {
 		args: { dryRun?: boolean; since: number }
 	) => user.root.mutation(internal.outreach.welcome.resendMissedWelcomes, args);
 
-	/** A sign-up whose scheduled welcome threw: nothing was recorded. */
 	async function signsUpAndWelcomeCrashes(): Promise<SeededUser> {
 		const user = await signsUp();
 		await cancelWelcome(user.root);

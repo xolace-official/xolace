@@ -1,15 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * What account deletion does to a person's credits records (#1008's guard
- * gap), through `jobs.accountDeletion.purgeUser`, with RevenueCat's REST API
- * stubbed. Failure modes: an open talk hold outlives its profile, or a
- * connected one goes uncounted in admin's usage; a pack grant or refund
- * keeps naming its owner, or goes, so the same store transaction can be
- * claimed again on a new account or its refund matches no grant; staff's
- * goodwill reason stays; someone else's records go too; the records lose
- * their owner while a hold could still pay a refund owed; more rows than
- * one pass takes are left behind.
- */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
@@ -38,7 +27,6 @@ vi.mock("../lib/rateLimits", async (orig) => ({
 	...rateLimiterMock(),
 }));
 vi.mock("../revenuecat", () => revenuecatMock(false));
-// Account deletion's push teardown: the component isn't registered in tests.
 vi.mock("../lib/pushNotifications", async (orig) => ({
 	...(await orig<typeof import("../lib/pushNotifications")>()),
 	profilePushDevices: async () => [],
@@ -61,7 +49,6 @@ afterEach(() => {
 	vi.unstubAllEnvs();
 });
 
-/** Buys `PACK` as `transactionId` and grants it through the webhook. */
 async function buy(user: SeededUser, transactionId: string) {
 	rc.buy(user.profileId, { productId: PACK, transactionId });
 	const res = await postPack(
@@ -111,7 +98,6 @@ const goodwill = (user: SeededUser, credits: number, requestId: string) =>
 		return grantId;
 	});
 
-/** Account deletion past its grace period: one pass of the drain. */
 async function deleteAccount(user: SeededUser) {
 	await user.root.run((ctx) =>
 		ctx.db.patch("users", user.userId, { accountStatus: "purging" })
@@ -266,7 +252,7 @@ describe("account deletion and credits records", () => {
 	it("waits while a hold is open, so a refund still owed is paid first", async () => {
 		const user = await asNewUser();
 		await buy(user, "txn_1");
-		const opening = await startTalk(user); // holds every credit, the pack's included
+		const opening = await startTalk(user);
 		await refund(user, "evt_r1", "txn_1");
 		expect(await rowsOf(user, "credit_pack_refunds")).toEqual([
 			expect.objectContaining({ owed: 240, takenBack: 0 }),
@@ -277,7 +263,6 @@ describe("account deletion and credits records", () => {
 		).toBe(true);
 		expect(await rowsOf(user, "credit_pack_refunds")).toHaveLength(1);
 
-		// The talk settles unused: the refund takes its 240 from what comes back.
 		await user.root.mutation(internal.talk.time.settle, {
 			conversationId: `conv_${opening.talkKey}`,
 			durationS: 0,

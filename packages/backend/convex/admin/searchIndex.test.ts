@@ -1,11 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * The admin Search index page's backend: each meaning namespace's source rows
- * against the keys indexed in it, and the backfill buttons, which only
- * schedule. The rag and migrations components aren't registered in the test
- * backend, so both are faked at their client seams: a namespace is a list of
- * ready keys, a migration a status row.
- */
 import type { MigrationStatus } from "@convex-dev/migrations";
 import type { EntryId } from "@convex-dev/rag";
 import { getFunctionName } from "convex/server";
@@ -29,13 +22,9 @@ vi.mock("../lib/aggregates", async () =>
 	(await import("../test/mocks.helpers")).aggregatesMock()
 );
 
-/** namespace → its ready keys. */
 let indexed: Map<string, string[]>;
-/** Namespaces whose read hits the cap. */
 let capped: Set<string>;
-/** Keys `deleteByKeyAsync` was asked to drop, as `namespace/key`. */
 let deleted: string[];
-/** migration name → status; anything unset has never run. */
 let migrationState: Map<string, Partial<MigrationStatus>>;
 
 beforeEach(() => {
@@ -138,7 +127,6 @@ async function seed() {
 		await track("calm-two", "audio_topic_grief", {
 			series: "reality-not-false-hope",
 		});
-		// Retired: belongs nowhere, but its topic's namespace still shows.
 		await track("old", "audio_topic_anger", { active: false });
 
 		const entry = (slug: string, active: boolean) =>

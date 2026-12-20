@@ -10,11 +10,6 @@ import {
 	trackItemValidator,
 } from "./catalogue";
 
-/**
- * Topic reads: the topic grid (#339), one topic's tracks, and the topic
- * page's header (redesign B5, explore-doors §4 and §13).
- */
-
 export const topicTileValidator = v.object({
 	musicCount: v.number(),
 	slug: v.string(),
@@ -24,7 +19,6 @@ export const topicTileValidator = v.object({
 	title: v.string(),
 });
 
-/** Topic grid — one tile per shared topic with ≥ 1 active track in either family. */
 export async function getTopicsCore(ctx: QueryCtx) {
 	await requireSignedIn(ctx);
 	return await Promise.all(
@@ -43,13 +37,6 @@ export const getTopics = query({
 
 export const topicSlugArgs = { slug: v.string() };
 
-/**
- * Topic screen header: the curated `topics` title (#353), else the slug-derived one the grid uses.
- * Always returns a title, even for an unknown slug. Registered only at the
- * old flat path (`browse:getTopicTitle`), for the topic screen and shipped
- * builds: S8 moves the screen to `getTopicHeader`, which also returns the
- * cover and counts and is `null` for an unpublished topic.
- */
 export async function getTopicTitleCore(
 	ctx: QueryCtx,
 	args: ObjectType<typeof topicSlugArgs>
@@ -62,7 +49,6 @@ export async function getTopicTitleCore(
 	return row?.title || topicTitle(args.slug);
 }
 
-/** Topic screen — both families' active tracks for one shared topic slug. */
 export async function getTopicCore(
 	ctx: QueryCtx,
 	args: ObjectType<typeof topicSlugArgs>
@@ -95,11 +81,6 @@ export const topicHeaderValidator = v.object({
  * line ("12 spoken · 8 music"). Same fields and rules as the topic's
  * `getTopics` tile: the `topics` row's curated title and cover, else the
  * slug-derived title and the first active track's art.
- *
- * Counts come from `topicTracks`, the same three indexed reads of this
- * topic's rows that `getTopic` lists, so the cover always matches the rows.
- * No maintained count exists and none is needed: a topic holds a few dozen
- * tracks at most, and there is no table scan.
  *
  * `null` when the topic has no active track (unknown slug, or every track
  * retired): the grid doesn't show it either, and `getTopic` returns no rows.

@@ -1,41 +1,24 @@
 import type { SupportNeed } from "../providers/anthropic";
 import { TRY_THIS } from "./tryThis";
 
-/**
- * Kindling action catalog (docs/paths-v1.md §3.1, #331). Action TYPES in
- * code, not a table. The generation model sees `modelDescription` and picks
- * a key; the binder (§2.3, #332) turns a key into concrete content.
- *
- * Audio and music are FAMILIES: one entry per topic, never per track. The
- * `topic` on each entry matches `audio_tracks.topic` — it is the join key the
- * binder uses. "The Spectrum" episodes ride the `audio_topic_*` entries and
- * compete with standalones on tags — `tier` is editorial, never a binding
- * gate; only Track 2 gets its own cross-topic key, `episode_reframe`.
- */
 export interface CatalogEntry {
 	actionType: string;
-	alwaysAvailable: boolean; // breathing = true; content-bound = false
+	alwaysAvailable: boolean;
 	detail?: string;
-	emotions: string[]; // binder tag axis
-	humanContact: boolean; // true only for xolacer
-	modelDescription: string; // what the generation model sees
-	premium: boolean; // always true in v1
+	emotions: string[];
+	humanContact: boolean;
+	modelDescription: string;
+	premium: boolean;
 	supportNeedFit: Exclude<SupportNeed, "none">[];
-	themes: string[]; // binder tag axis
-	/** Try-this only (#567): the card's short name, and the curated step as offered. */
+	themes: string[];
 	title?: string;
 }
 
 const BOTH: Exclude<SupportNeed, "none">[] = ["light", "active"];
 
-/**
- * `audio_topic_<slug>` / `music_topic_<slug>` — the suffix is the axis both
- * families share; Browse tiles and `topic/[slug]` route on it (#339, #353).
- */
 export const TOPIC_PREFIX = /^(audio|music)_topic_/;
 export const topicSlug = (topic: string) => topic.replace(TOPIC_PREFIX, "");
 
-/** A topic's display title when its `topics` row has none: `sleep_rest` → "Sleep rest". */
 export const topicTitle = (slug: string) => {
 	const words = slug.replace(/_/g, " ");
 	return words.charAt(0).toUpperCase() + words.slice(1);
@@ -112,7 +95,6 @@ export const CATALOG: readonly CatalogEntry[] = [
 		themes: [],
 	},
 	{
-		// Binds by facet overlap with the Library (#412), not by these tag axes.
 		actionType: "read",
 		alwaysAvailable: false,
 		emotions: [],
@@ -230,7 +212,6 @@ export const CATALOG: readonly CatalogEntry[] = [
 		["rumination", "insecurity", "vigilance", "perspective"],
 		"Spoken support audio on replaying an awkward moment — perspective on how little the room actually noticed."
 	),
-	// Music topics mirror the curated Pixabay shelves exactly (20 topics).
 	musicTopic(
 		"anxiety_relief",
 		["anxiety", "fear"],
@@ -370,7 +351,6 @@ export const CATALOG_BY_KEY: ReadonlyMap<string, CatalogEntry> = new Map(
 	CATALOG.map((entry) => [entry.actionType, entry])
 );
 
-/** Every shared topic suffix the catalogue knows — the only valid `topics.slug` values. */
 export const TOPIC_SLUGS: ReadonlySet<string> = new Set(
 	CATALOG.filter((e) => TOPIC_PREFIX.test(e.actionType)).map((e) =>
 		topicSlug(e.actionType)

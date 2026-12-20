@@ -1,19 +1,3 @@
-/**
- * The memory eval's work on the deployment (#1074): write a seeded persona
- * into memory the way production does, then read memory back for each
- * question, answer from it and judge the answer. Off unless
- * MEMORY_EVAL_ENABLED=1 (`seed.ts`).
- *
- * It writes what the live app would have written by the time they ask
- * (Memory v2, spec #1073): episodes, a vent's correction read before its
- * session is extracted, a forget made on What Xolace remembers when they
- * asked for it, and the memory profile the `build memory profiles` cron
- * builds. The answer and the judge run here, not in the test runner, because
- * the deployment already holds the model keys: none is needed on a laptop.
- *
- * Follow-up answers reach the writer only: consolidation reads them, and no
- * reader does today.
- */
 import type Anthropic from "@anthropic-ai/sdk";
 import { type Infer, v } from "convex/values";
 import { internal } from "../_generated/api";
@@ -52,16 +36,11 @@ import { recallLine, renderRecall } from "../talk/memory";
 import { talkPreload } from "../talk/remember";
 import { assertMemoryEvalEnabled } from "./seed";
 
-/** The reply model: the articulator's, so a context costs what it costs a mirror. */
 export const ANSWER_MODEL = ARTICULATOR_MODEL;
-/** Stronger than or equal to the reply model, as in the Talk eval. */
 export const JUDGE_MODEL = "claude-sonnet-5-5";
 const ANSWER_MAX_TOKENS = 400;
 const VERDICT_MAX_TOKENS = 300;
 
-// --- Write ---
-
-/** A memory item the eval shows, to check the extraction policy by. */
 const evalItemValidator = v.object({
 	origin: memoryItemOriginValidator,
 	quote: v.optional(v.string()),
@@ -70,11 +49,6 @@ const evalItemValidator = v.object({
 	type: memoryItemTypeValidator,
 });
 
-/**
- * Run memory work as the memory pool runs it: a run that throws (an
- * unreadable model reply, a busy model) is tried again after the pool's
- * waits, and fails only once the pool would have given up.
- */
 async function asThePoolRuns<T>(run: () => Promise<T>): Promise<T> {
 	for (let attempt = 1; ; attempt++) {
 		try {
@@ -90,28 +64,12 @@ async function asThePoolRuns<T>(run: () => Promise<T>): Promise<T> {
 	}
 }
 
-/** A forget they asked for, and the session that taught what it forgets. */
 const forgetAskValidator = v.object({
-	/** Where they asked: they forget on What Xolace remembers then. */
 	askSessionId: v.id("sessions"),
-	/** Its items are the ones they forget. */
 	plantSessionId: v.id("sessions"),
-	/** What they named, as "Forget a topic" keeps it. */
 	topic: v.string(),
 });
 
-/**
- * Writes a persona as the live app would have by now, oldest session first:
- * embeds each, then extracts their memory items (#1078) in calls of the
- * memory pool's size. Each vent is read for corrections (#1082) before its
- * session is extracted, as its mirror reads it beside the classifier, against
- * the items extracted before it (within one call's sessions, those before it
- * are not yet items). A forget they asked for is made on What Xolace
- * remembers (#1080, #1081) before the session they asked in is read. Then
- * the memory profile is built (#1083), as the cron would, before the
- * Reflection Agent runs, which then writes no semantic profile for a reader
- * of it (#1086). Returns the items kept, for the report to show.
- */
 export const ingestPersona = internalAction({
 	args: {
 		forget: v.optional(forgetAskValidator),
@@ -181,7 +139,6 @@ export const ingestPersona = internalAction({
 		}
 		await extract();
 		const extractedAt = Date.now();
-		// The cron's build, now: its queue row goes, so the cron builds no second.
 		await ctx.runMutation(internal.memoryEval.run.claimBuild, {
 			profileId: args.profileId,
 		});
@@ -213,19 +170,15 @@ export const ingestPersona = internalAction({
 		};
 	},
 	returns: v.object({
-		/** Whether the Reflection Agent wrote a semantic profile version. */
 		consolidated: v.boolean(),
 		embedMs: v.number(),
 		items: v.array(evalItemValidator),
 		itemsMs: v.number(),
-		/** The memory profile build. */
 		profileMs: v.number(),
-		/** Whether their readers read a memory profile (`readsMemoryProfile`). */
 		profileWritten: v.boolean(),
 	}),
 });
 
-/** The words each vent's mirror reads for corrections; a Talk's are not read. */
 export const ventWordsFor = internalQuery({
 	args: { sessionIds: v.array(v.id("sessions")) },
 	handler: async (ctx, args) => {
@@ -248,12 +201,6 @@ export const ventWordsFor = internalQuery({
 	),
 });
 
-/**
- * What they do on What Xolace remembers when they ask to forget something:
- * forget the items it learned from the session they told it in, under the
- * topic they named ("Forget a topic", `forgetTopic`), read through the gate
- * as the screen reads them.
- */
 export const forgetAsked = internalMutation({
 	args: {
 		profileId: v.id("emotional_profiles"),
@@ -288,7 +235,6 @@ export const forgetAsked = internalMutation({
 	returns: v.number(),
 });
 
-/** Take a persona's queued memory profile build, as the cron claims one. */
 export const claimBuild = internalMutation({
 	args: { profileId: v.id("emotional_profiles") },
 	handler: async (ctx, args) => {
@@ -305,7 +251,6 @@ export const claimBuild = internalMutation({
 	returns: v.null(),
 });
 
-/** A persona's memory items, read through the gate as the profile writer would. */
 export const itemsFor = internalQuery({
 	args: { now: queryNowArg, profileId: v.id("emotional_profiles") },
 	handler: async (ctx, args) => {
@@ -328,8 +273,6 @@ export const itemsFor = internalQuery({
 	returns: v.array(evalItemValidator),
 });
 
-// --- Read ---
-
 export const talkPreloadFor = internalQuery({
 	args: { now: v.number(), profileId: v.id("emotional_profiles") },
 	handler: async (ctx, args) => {
@@ -347,12 +290,10 @@ export const talkPreloadFor = internalQuery({
 	}),
 });
 
-/** A recalled match as the talk's next turn would hear it. */
 export const recallLinesFor = internalQuery({
 	args: {
 		matches: v.array(
 			v.object({
-				/** What they set right since about it (#1082), as Talk hears it. */
 				corrected: v.optional(v.array(v.string())),
 				item: v.optional(matchedItemValidator),
 				key: v.string(),
@@ -399,11 +340,6 @@ type Read = (
 	now: number
 ) => Promise<string>;
 
-/**
- * A recall's matches, or a failed measurement: a search that never ran (the
- * gate's `failed`) would otherwise be judged as an answer from less memory.
- * A search that ran and found nothing is still a result.
- */
 export function recalled(
 	search: EpisodicSearch,
 	reader: Reader,
@@ -417,14 +353,6 @@ export function recalled(
 	return search.matches;
 }
 
-/**
- * What each reader of memory holds when the person says `ask`, read through
- * the memory gate as production reads it. Talk: the preload rendered at talk
- * start plus the recall their line triggers. Mirror: the memory profile plus
- * the episodes recall returns, as the articulator renders them (the pattern
- * summary and recent mirrors are not memory and stay out). The eval asks from
- * outside any session, so no session is left out of recall.
- */
 const readers: Record<Reader, Read> = {
 	mirror: async (ctx, profileId, q) => {
 		const memory = await ctx.runQuery(internal.memory.gate.readForTurn, {
@@ -467,8 +395,6 @@ const readers: Record<Reader, Read> = {
 	},
 };
 
-// --- Answer and judge ---
-
 const question = v.object({
 	ask: v.string(),
 	expect: v.string(),
@@ -502,7 +428,6 @@ interface Verdict {
 	why: string;
 }
 
-/** The judge's verdict in its reply, or null when the reply holds none. */
 export function parseVerdict(raw: string): Verdict | null {
 	const start = raw.indexOf("{");
 	const end = raw.lastIndexOf("}");
@@ -523,14 +448,8 @@ export function parseVerdict(raw: string): Verdict | null {
 	return { pass: parsed.pass === true, why };
 }
 
-/** How many times the judge is asked before a question goes ungraded. */
 export const JUDGE_TRIES = 3;
 
-/**
- * What a question scores when no try of the judge gave a verdict (an empty
- * reply, a refusal, cut-off JSON): a failure that says so in the report,
- * rather than one ungraded question ending a run that cost money.
- */
 export const noVerdict = (stopReason: string | null, raw: string): Verdict => ({
 	pass: false,
 	why: `no verdict from the judge in ${JUDGE_TRIES} tries (stop_reason ${stopReason ?? "none"}): ${raw.slice(0, 200) || "(empty reply)"}`,
@@ -557,7 +476,6 @@ async function judge(q: Infer<typeof question>, reply: string) {
 			system: JUDGE_SYSTEM,
 			thinking: thinkingOff(JUDGE_MODEL),
 		});
-		// A malformed verdict is the judge's miss, not memory's: ask again.
 		const verdict = parseVerdict(text(last));
 		if (verdict) {
 			return verdict;
@@ -592,7 +510,6 @@ export const readerResult = v.object({
 	why: v.string(),
 });
 
-/** Each question, through each reader: read (timed), answer, judge, count. */
 export const askPersona = internalAction({
 	args: {
 		profileId: v.id("emotional_profiles"),

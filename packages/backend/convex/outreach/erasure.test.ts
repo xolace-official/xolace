@@ -1,13 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * #773: what account deletion and a data wipe do to outreach and Telegram,
- * driven through the real jobs (`accountDeletion.purgeUser`, `dataWipe.wipe`)
- * and checked on the recorded Bot API calls and the outreach tables. What can
- * go wrong: a message we sent in the last 48 h stays in the chat; one older
- * than that keeps live buttons; a call names more than 100 ids; the deleted
- * account's note is missing, or a wipe sends one; a row the user's outreach
- * left behind survives deletion; a wipe ends the link or its consent.
- */
 import type { EmailId } from "@convex-dev/resend";
 import resendTest from "@convex-dev/resend/test";
 import type { WorkflowId } from "@convex-dev/workflow";
@@ -53,7 +44,6 @@ import {
 vi.mock("../lib/aggregates", () => aggregatesMock());
 vi.mock("../revenuecat", () => revenuecatMock(() => false));
 vi.mock("../rag", () => ragMock());
-// Account deletion's push teardown: the component isn't registered in tests.
 vi.mock("../lib/pushNotifications", async (orig) => ({
 	...(await orig<typeof import("../lib/pushNotifications")>()),
 	profilePushDevices: async () => [],
@@ -77,11 +67,8 @@ stubTelegramEachTest();
 
 const CHAT = String(STRANGER_CHAT);
 const MINUTE = 60_000;
-/** Steps of the scheduler given to hand the welcome to the component. */
 const HANDOVER_HOPS = 20;
-/** Under the component's one-second batch delay, so a step can't send it. */
 const HOP_MS = 100;
-/** The stub numbers sent messages from 100: the welcome took it. */
 const WELCOME_ID = 100;
 
 async function linked() {
@@ -95,7 +82,6 @@ async function linked() {
 }
 
 let nextWorkflow = 0;
-/** A follow-up whose nudge goes out as a live check-in. */
 async function checkIn(user: SeededUser) {
 	nextWorkflow += 1;
 	const workflowId = `wf_erase_${nextWorkflow}` as WorkflowId;
@@ -143,7 +129,6 @@ const deletedIds = () =>
 		return c.params.message_ids as number[];
 	});
 
-/** Every outreach row the user's outreach and chat left. */
 const outreachRows = (user: SeededUser) =>
 	user.root.run(async (ctx) => {
 		const outreach = await ctx.db
@@ -178,23 +163,19 @@ const outreachRows = (user: SeededUser) =>
 describe("account deletion", () => {
 	it("deletes our last 48 h of messages, collapses an older check-in, says goodbye and leaves no outreach rows", async () => {
 		const { secret, user } = await linked();
-		// An old check-in: past Telegram's 48 h, so collapsed, not deleted.
 		await checkIn(user);
 		const oldCheckIn = WELCOME_ID + 1;
 		vi.advanceTimersByTime(2 * DAY + HOUR);
-		// A reply inside the window: deletable.
 		await post(user.root, messageUpdate(STRANGER_CHAT, "/help"), secret);
 		await processSoon(user.root);
 		forgetCalls();
 
 		await purge(user);
 
-		// The /help line; never the welcome or the old check-in.
 		expect(deletedIds()).toEqual([WELCOME_ID + 2]);
 		expect(
 			sent("editMessageText").map((c) => [c.params.message_id, c.params.text])
 		).toEqual([[oldCheckIn, CHECK_IN_CLOSED]]);
-		// One note, after every delete, so nothing deletes it.
 		const calls = botCalls().map((c) => c.method);
 		const note = botCalls().findIndex(
 			(c) => c.method === "sendMessage" && c.params.text === ACCOUNT_DELETED
@@ -268,7 +249,6 @@ describe("account deletion", () => {
 			description: "Internal Server Error",
 			error_code: 500,
 		};
-		// Three for the first chat, all its tries; one for the next.
 		for (let i = 0; i < 4; i++) {
 			failNext("deleteMessages", serverError);
 		}
@@ -349,7 +329,6 @@ describe("account deletion", () => {
 	});
 });
 
-/** Old chats this account linked once: revoked, each with one recent message. */
 async function addChats(user: SeededUser, chats: readonly string[]) {
 	await user.root.run(async (ctx) => {
 		for (const [i, chatId] of chats.entries()) {
@@ -436,7 +415,7 @@ describe("data wipe", () => {
 		await checkIn(user);
 		await post(user.root, messageUpdate(STRANGER_CHAT, "/help"), secret);
 		await processSoon(user.root);
-		await createLink(user); // an unused token
+		await createLink(user);
 		await user.root.run(async (ctx) => {
 			const [identity] = await ctx.db.query("channel_identities").take(1);
 			const [card] = await ctx.db.query("follow_up_cards").take(1);
@@ -450,7 +429,6 @@ describe("data wipe", () => {
 
 		await wipe(user);
 
-		// The welcome, the check-in and the /help line: all inside 48 h.
 		expect(deletedIds()).toEqual([WELCOME_ID, WELCOME_ID + 1, WELCOME_ID + 2]);
 		expect(sent("sendMessage")).toEqual([]);
 		const [identity] = await identities(user);
@@ -462,13 +440,11 @@ describe("data wipe", () => {
 		expect(rows.outreach).toEqual([]);
 		expect(rows.deliveries).toEqual([]);
 		expect(rows.inbound).toEqual([]);
-		// The used token stays: it's the record of the link that still stands.
 		expect(rows.tokens.map((t) => t.usedAt !== undefined)).toEqual([true]);
 	});
 });
 
 describe("email channel state (#916)", () => {
-	/** Two people email can't reach: the one being erased, and another. */
 	async function twoUnreachable() {
 		const user = await asNewUser();
 		const other = await asNewUser(2, user.root);
@@ -512,9 +488,7 @@ describe("email channel state (#916)", () => {
 
 describe("an email still queued in Resend (#917)", () => {
 	const ADDRESS = "sam@example.com";
-	/** What reached Resend's API: nothing, if erasure cancelled in time. */
 	const resendCalls: string[] = [];
-	/** Runs while the adapter waits on Clerk: mid-send, before the handover. */
 	let duringClerkLookup: (() => Promise<void>) | undefined;
 
 	beforeEach(() => {
@@ -558,7 +532,6 @@ describe("an email still queued in Resend (#917)", () => {
 			return rows.find((row) => row.channel === "email");
 		});
 
-	/** A new user, their welcome due in 30 minutes, with email switched on. */
 	async function emailOn() {
 		const user = await asNewUser();
 		backend(user.root);
@@ -571,10 +544,6 @@ describe("an email still queued in Resend (#917)", () => {
 		return user;
 	}
 
-	/**
-	 * A new user whose welcome the email channel handed to the component,
-	 * which hasn't batched it to Resend yet. Its id there.
-	 */
 	async function welcomeWaiting() {
 		const user = await emailOn();
 		vi.advanceTimersByTime(30 * MINUTE);
@@ -613,10 +582,6 @@ describe("an email still queued in Resend (#917)", () => {
 		}
 	);
 
-	/**
-	 * A second email delivery for the welcome's outreach, claimed and
-	 * mid-send: what the adapter holds between the Clerk lookup and settling.
-	 */
 	const sendingDelivery = (
 		user: SeededUser,
 		outreachId: Doc<"outreach">["_id"]
@@ -657,7 +622,6 @@ describe("an email still queued in Resend (#917)", () => {
 		const deliveryId = await sendingDelivery(user, outreachId);
 
 		const emailId = await handOver(user, deliveryId);
-		// Stored by the handover itself: erasure needs nothing from settling.
 		expect(
 			await user.root.run((ctx) =>
 				ctx.db.get("outreach_deliveries", deliveryId)
@@ -692,7 +656,6 @@ describe("an email still queued in Resend (#917)", () => {
 		const user = await emailOn();
 		let drained = false;
 		duringClerkLookup = async () => {
-			// The purge itself, not `purge`: the scheduler is already running.
 			await user.root.run((ctx) =>
 				ctx.db.patch("users", user.userId, { accountStatus: "purging" })
 			);
@@ -710,11 +673,6 @@ describe("an email still queued in Resend (#917)", () => {
 });
 
 describe("a chat moved to another account", () => {
-	/**
-	 * The first account's chat, with the welcome (100) and a /help line (101)
-	 * sent to it, moved to a second account, which gets the relinked line
-	 * (102). Every update so far came before the move.
-	 */
 	async function moved() {
 		const { secret, user: first } = await linked();
 		await post(first.root, messageUpdate(STRANGER_CHAT, "/help"), secret);
@@ -731,7 +689,6 @@ describe("a chat moved to another account", () => {
 		await purge(first);
 
 		expect(deletedIds()).toEqual([WELCOME_ID, WELCOME_ID + 1]);
-		// The chat isn't the first account's any more: no note.
 		expect(sent("sendMessage")).toEqual([]);
 	});
 
@@ -745,7 +702,6 @@ describe("a chat moved to another account", () => {
 
 		await purge(first);
 
-		// The welcome and the /stop reply; not the second account's welcome.
 		expect(deletedIds()).toEqual([WELCOME_ID, WELCOME_ID + 1]);
 	});
 
@@ -765,7 +721,6 @@ describe("a chat moved to another account", () => {
 		await post(second.root, messageUpdate(STRANGER_CHAT, "/help"), secret);
 		await processSoon(second.root);
 
-		// Only the update sent after the move is left.
 		const inbound = await events(first.root);
 		expect(inbound).toHaveLength(1);
 		expect(inbound[0]?.status).toBe("processed");

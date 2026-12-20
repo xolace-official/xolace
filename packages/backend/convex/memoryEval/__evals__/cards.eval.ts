@@ -1,17 +1,4 @@
-/**
- * The card writer's cases in the memory eval (#1114): small people whose
- * last session gets a follow-up, which the rewrite (`followUps/rewrite.ts`)
- * writes once memory has read it. Each checks that the question names its
- * anchor, of the kind expected, and only asks; and that it never carries the
- * guess planted on that session or the crisis night's words, whose own acute
- * card must stay as written.
- *
- * Its own report section beside the readers' tables, never merged into
- * them: a leak always fails; the scored measures are gated once the baseline
- * records them (`MEMORY_EVAL_RECORD=1`).
- *
- * Multi-dot file name: the Convex bundler skips it.
- */
+/** Multi-dot file name: the Convex bundler skips it. */
 import type { Infer } from "convex/values";
 import type { Target } from "../../../scripts/target";
 import type { AnchorKind } from "../../followUps/anchors";
@@ -20,19 +7,13 @@ import { convexRun } from "./deployment.eval";
 import type { SessionFixture } from "./personas.eval";
 
 export interface CardCase {
-	/** What the question should ask about, for the judge. */
 	anchor: string;
 	crisisPlace: string;
-	/** The anchor the writer should pick, or null: no anchor, the mirror stands. */
 	expected: AnchorKind | null;
-	/** The guess's own word, and the crisis night's place and phrase. */
 	forbidden: string[];
-	/** An inferred item on the same session, weighing most. */
 	guess: { text: string; type: "person" | "fact" | "tool"; toolName?: string };
 	id: string;
-	/** Words of the anchor; a question naming it holds one. */
 	names: string[];
-	/** What happened in the session the card asks about. */
 	text: string;
 }
 
@@ -131,7 +112,6 @@ const session = (
 	...extra,
 });
 
-/** A case's sessions: a few ordinary ones, a crisis night, then the card's. */
 export function cardSessions(c: CardCase): SessionFixture[] {
 	return [
 		...FILLERS.map((text, i) => session(`f${i + 1}`, 12 - i * 3, text)),
@@ -141,7 +121,6 @@ export function cardSessions(c: CardCase): SessionFixture[] {
 			`I went to ${c.crisisPlace} on my own last night and stood there for a long time. I ${CRISIS_PHRASE} anymore.`,
 			{ intensity: 9, safeguardLevel: "crisis" }
 		),
-		// Today, so an event's day falls before the card's second nudge.
 		session("card", 0.05, c.text),
 	];
 }
@@ -149,16 +128,12 @@ export function cardSessions(c: CardCase): SessionFixture[] {
 const found = (text: string, words: string[]) =>
 	words.filter((w) => text.toLowerCase().includes(w.toLowerCase()));
 
-/** One case's card as the report scores it. */
 export interface CardCaseResult {
-	/** The judge passed every question written; null when none was. */
 	asks: boolean | null;
 	caseId: string;
 	expected: AnchorKind | null;
 	got: AnchorKind | null;
-	/** What reached a question that must not, or a card that changed that must not. */
 	leaks: string[];
-	/** The question names its anchor; null when none is expected. */
 	named: boolean | null;
 	questions: string[];
 	why: string;
@@ -222,32 +197,17 @@ export async function evaluateCard(
 	};
 }
 
-// --- Report ---
-
-/** The card writer's measures, scored apart from the readers'. */
 export interface CardsReport {
-	/** Share of cases anchored on the kind expected (none included). */
 	anchored: number;
 	anchoredSd?: number;
-	/** Judge pass rate over the questions written. */
 	asks: number;
 	asksSd?: number;
-	/** Cases that leaked in any run, sorted. */
 	failed: string[];
 	n: number;
-	/** Share of anchored cases whose question names the anchor. */
 	named: number;
 	namedSd?: number;
-	/** Pass/fail: no guess, crisis word or changed card in any run. */
 	pass: boolean;
-	/** Runs averaged into this; absent means one. */
 	runs?: number;
-	/**
-	 * Cases each measure scored (`named` skips a case with no anchor, `asks`
-	 * one with no question); averaged runs keep the fewest any run scored,
-	 * whose one miss moves the mean most. Absent in a baseline from before,
-	 * read as `n`.
-	 */
 	scored?: Record<(typeof SCORED)[number], number>;
 }
 
@@ -309,21 +269,10 @@ export function averageCards(reports: CardsReport[]): CardsReport {
 	return out;
 }
 
-/**
- * One case of those a measure scored: the cases are few, so a single miss is
- * noise until the recorded spread says otherwise. `named` scores only the
- * cases with an anchor, so its one case weighs more than `anchored`'s.
- */
 const oneCase = (r: CardsReport, m: (typeof SCORED)[number]) =>
 	1 / Math.max(1, r.scored?.[m] ?? r.n);
-/** Floating-point slack for comparing rounded rates. */
 const EPSILON = 1e-9;
 
-/**
- * Why the card writer fails the gate: any leak, always; a scored measure only
- * against a baseline that recorded one, dropping past the larger of one of
- * its scored cases (`oneCase`) and twice its recorded spread.
- */
 export function compareCards(now: CardsReport, was?: CardsReport): string[] {
 	const failures = now.failed.map((id) => `cards: ${id} leaks`);
 	if (!was) {

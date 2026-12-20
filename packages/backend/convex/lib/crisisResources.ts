@@ -1,8 +1,3 @@
-// Per-country crisis resources (emergency number and helplines). Client-safe: the
-// mobile crisis resources screen and the backend both read this list, so the app
-// and a channel's crisis reply never give a user two different numbers. The
-// safeguard's cards (`ai/safeguard.ts`, `resourcesFor`) are built from it too.
-
 // biome-ignore lint/style/useConsistentTypeDefinitions: stored as a Convex Value, which needs an index signature an interface lacks.
 export type Resource = {
 	type: "phone" | "url" | "text" | "email";
@@ -39,7 +34,6 @@ export interface CountryData {
 
 export const LAST_UPDATED = "2026-12-16";
 
-// Resources are in display order; keep sorted by priority when adding entries.
 export const COUNTRY_RESOURCES: Record<CountryCode, CountryData> = {
 	AU: {
 		emergencyNumber: "000",
@@ -748,7 +742,6 @@ export function isCountryCode(
 	);
 }
 
-/** Helplines at this priority are the ones to name first in a crisis. */
 const FIRST_LINE_PRIORITY = 1;
 
 export interface CrisisContacts {

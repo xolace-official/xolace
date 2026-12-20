@@ -1,9 +1,3 @@
-/**
- * Readings from what a person already gave us (#488): the session's
- * Understanding, its mood check, and later follow-up answers. Burned and
- * crisis sessions count like any other — burn takes a session off the
- * timeline, not out of the Understanding.
- */
 import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
 import {
@@ -16,12 +10,6 @@ import {
 import type { Reading, UnlockStamp } from "./steadiness";
 
 const VALENCE_FLOOR = 75;
-/**
- * Root emotions whose family makes a secondary feeling heavy enough to stand
- * the valence guard down (#532). Children count through `emotionFamily`, and
- * common free-text words through `freeEmotionFamily` (#536).
- * Left out: surprise and confusion (not heavy), joy and love (the guarded side).
- */
 const HEAVY_ROOTS = new Set<string>([
 	"anger",
 	"sadness",
@@ -35,17 +23,9 @@ const HEAVY_ROOTS = new Set<string>([
 ] satisfies PrimaryEmotion[]);
 const UNCONFIRMED_WEIGHT = 0.5;
 
-/**
- * How much hotter each classifier version scores intensity than the reference
- * (`classifier-v1-haiku-4.5`), as measured by the intensity release gate
- * (`convex/ai/prompts/__evals__/intensity.eval.test.ts`). Subtracted at read
- * time, so stored intensity stays raw and baselines carry across a classifier
- * change instead of resetting. A version ships only with its entry here (0 when
- * the gate finds no shift); unlisted versions (seeds, tests) read as 0.
- */
 export const INTENSITY_OFFSET: Record<string, number> = {
 	"classifier-v1-haiku-4.5": 0,
-	"classifier-v2-haiku-5.5": -0.3, // #537: measured -0.33
+	"classifier-v2-haiku-5.5": -0.3,
 };
 
 const MOOD_STEP: Partial<
@@ -65,13 +45,11 @@ const FOLLOW_UP_STEP: Partial<
 	still_here: 0,
 };
 
-/** The fields of one session (and its answered follow-ups) a reading needs. */
 export interface SessionEvidence {
 	at: number;
 	confirmationState?: Doc<"sessions">["confirmationState"];
 	followUps: { response: string; at: number }[];
 	intensity: number;
-	/** INTENSITY_OFFSET for the version that scored `intensity`. */
 	intensityOffset?: number;
 	postSessionMood?: Doc<"sessions">["postSessionMood"];
 	primaryEmotion: string;
@@ -95,12 +73,9 @@ export function readingsFromSession(s: SessionEvidence): Reading[] {
 	const heavySecondary =
 		s.secondaryEmotion !== undefined &&
 		freeEmotionFamily(s.secondaryEmotion).some((e) => HEAVY_ROOTS.has(e));
-	// Stands down for heartbreak labelled love, desperate hope (CONTEXT.md → valence guard).
 	const guarded =
 		(family.includes("joy") || family.includes("love")) && !heavySecondary;
 	const value = guarded ? Math.max(linear, VALENCE_FLOOR) : linear;
-	// Confirmation says how far to trust the Understanding — and so every
-	// reading built on it, self-reports included.
 	const weight =
 		s.confirmationState === "confirmed" || s.confirmationState === "refined"
 			? 1
@@ -131,15 +106,8 @@ export function readingsFromSession(s: SessionEvidence): Reading[] {
 	);
 }
 
-// ponytail: newest 1000 metadata rows and 1000 cards per read (at most one card
-// per session, so the cards cover those sessions). At a 90-day half-life older
-// ones barely move the baseline; replace with a stored rollup if a heavy user nears it.
 const MAX_SESSIONS = 1000;
 
-/**
- * Every reading that remains for a profile, plus the timezone days are cut in
- * and the domains recorded unlocked — the rest of computeSteadiness's clock.
- */
 export async function loadReadings(
 	ctx: QueryCtx,
 	profileId: Id<"emotional_profiles">
@@ -186,14 +154,13 @@ export async function loadReadings(
 		]);
 	}
 
-	// One metadata row per session (emotionalMetadata.store upserts).
 	const sessions = await Promise.all(
 		metadata.map((m) => ctx.db.get("sessions", m.sessionId))
 	);
 	const readings = metadata.flatMap((meta, i) => {
 		const session = sessions[i];
 		if (!session) {
-			return []; // purged by retention or a wipe
+			return [];
 		}
 		return readingsFromSession({
 			at: session.createdAt,
@@ -210,7 +177,6 @@ export async function loadReadings(
 	return {
 		readings,
 		timezone: preferences?.notifications.timezone ?? "UTC",
-		/** Hit MAX_SESSIONS: older readings exist that this read didn't see. */
 		truncated: metadata.length === MAX_SESSIONS,
 		unlocked: profile?.unlockedDomains ?? [],
 	};

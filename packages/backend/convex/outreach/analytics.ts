@@ -25,17 +25,6 @@ import type {
 	SuppressedReason,
 } from "./validators";
 
-/**
- * Usage analytics for outreach channels (#774): the one way outreach talks
- * to PostHog. `distinctId` is the emotional profile id; an event about no
- * person (a stranger's text, the webhook drift) goes personless.
- *
- * Never sent: any text a person wrote or was sent, safeguard results,
- * domains, Telegram ids or usernames, tokens, raw errors, outreach or
- * follow-up ids. A crisis stays out of PostHog entirely. Each event's keys
- * are allowlisted below, and anything else is dropped before it leaves.
- */
-
 type Plan = "free" | "plus";
 type RevokedReason = Infer<typeof revokedReasonValidator>;
 
@@ -48,26 +37,20 @@ interface OutreachEvents {
 		source: LinkSource;
 	};
 	channel_unlinked: {
-		/** Left out when the account still has another live link. */
 		$set?: { telegram_linked: false };
 		channel: OutreachChannel;
 		days_linked: number;
 		reason: RevokedReason;
 	};
-	/** It got moved on an event's follow-up (#1111): never the event or its day. */
 	check_in_event_moved: {
-		/** Whole days from the event's old day to its new one (negative: earlier). */
 		days_moved: number;
 		escalation_derived: boolean;
-		/** Whether the follow-up's one nudge now goes (before its expiry). */
 		nudge_planned: boolean;
 		plan: Plan;
 		tier: FollowUpTier;
-		/** Which version of the question was shown when they moved it. */
 		version: AnchorVersion;
 	};
 	follow_up_resolved: {
-		/** The anchor's answer, when the client sent one it offers (#1103). */
 		anchor_answer?: AnchorAnswer;
 		anchor_kind: AnchorKind;
 		escalation_derived: boolean;
@@ -88,10 +71,6 @@ interface OutreachEvents {
 		channel?: OutreachChannel;
 		intent: OutreachIntent;
 		outcome: "routed" | "deferred" | "suppressed" | "no_channel";
-		/**
-		 * A gentle return asking how a told event went (#1113), the push
-		 * naming it or not: never the event, its words or its day.
-		 */
 		passed_event?: "named" | "unnamed";
 		suppressed_by?: "escalation" | "dormancy" | "rate_limit";
 		tier?: FollowUpTier;
@@ -99,7 +78,6 @@ interface OutreachEvents {
 	telegram_inbound: {
 		kind: Infer<typeof inboundKindValidator>;
 		outcome: "ai_reply" | "cap_reached" | "stale_card" | "stranger";
-		/** Left out for a stranger, who has no account. */
 		plan?: Plan;
 	};
 	telegram_webhook_drift: {
@@ -109,16 +87,10 @@ interface OutreachEvents {
 }
 export type OutreachEvent = keyof OutreachEvents;
 
-/** Where a link was started in the app. */
 type LinkSource = Infer<typeof linkSourceValidator>;
 
-/** PostHog's flag for an event that belongs to no person. */
 const PERSONLESS = "$process_person_profile";
 
-/**
- * Every key each event may carry. The `satisfies` keeps it in step with the
- * types above: a key added there and not here fails to compile.
- */
 export const OUTREACH_EVENT_KEYS = {
 	channel_linked: ["$set", "channel", "plan", "relink", "source"],
 	channel_unlinked: ["$set", "channel", "days_linked", "reason"],
@@ -164,16 +136,10 @@ export const OUTREACH_EVENT_KEYS = {
 	)[];
 };
 
-/** Who an event is about: a profile, or no person at all. */
 type Subject = Id<"emotional_profiles"> | "telegram_stranger" | "xolace_server";
 
 type SchedulerCtx = Parameters<typeof posthog.capture>[0];
 
-/**
- * Send one outreach event. `properties` may be a function, so reading what
- * an event needs (the plan, say) fails with the event, never with the
- * transaction it rides in: analytics never rolls back what it measures.
- */
 export async function captureOutreach<E extends OutreachEvent>(
 	ctx: SchedulerCtx,
 	event: E,
@@ -203,7 +169,6 @@ export async function captureOutreach<E extends OutreachEvent>(
 	}
 }
 
-/** The person's plan, as analytics names it. */
 export async function planOf(
 	ctx: QueryCtx | MutationCtx,
 	emotionalProfileId: Id<"emotional_profiles">
@@ -212,7 +177,6 @@ export async function planOf(
 	return profile && (await hasPremium(ctx, profile)) ? "plus" : "free";
 }
 
-/** What routing's suppression reasons look like on the dashboard. */
 const SUPPRESSED_BY: Partial<
 	Record<SuppressedReason, OutreachEvents["outreach_routed"]["suppressed_by"]>
 > = {
@@ -221,10 +185,6 @@ const SUPPRESSED_BY: Partial<
 	user_inactive: "dormancy",
 };
 
-/**
- * `outreach_routed` for one `enqueue` outcome. An account being deleted
- * sends nothing: it is no longer anyone to measure.
- */
 export async function captureRouted(
 	ctx: MutationCtx,
 	input: {
@@ -261,7 +221,6 @@ export async function captureRouted(
 	});
 }
 
-/** `outreach_delivery` for a delivery that landed or failed for good. */
 export async function captureDelivery(
 	ctx: MutationCtx,
 	delivery: Doc<"outreach_deliveries">,
@@ -280,12 +239,9 @@ export async function captureDelivery(
 	});
 }
 
-/** An outreach has one delivery, plus at most one fallback. */
 const MAX_DELIVERIES_PER_OUTREACH = 10;
-/** A card is nudged a handful of times at most. */
 const MAX_NUDGES_PER_CARD = 20;
 
-/** The channel the card's latest delivered nudge landed on, if any did. */
 async function nudgeChannelOf(
 	ctx: QueryCtx,
 	cardId: Id<"follow_up_cards">
@@ -316,7 +272,6 @@ async function nudgeChannelOf(
 	return latest?.channel ?? "none";
 }
 
-/** `follow_up_resolved` for a card that just got its response. */
 export async function captureResolved(
 	ctx: MutationCtx,
 	card: Doc<"follow_up_cards">,
@@ -347,14 +302,12 @@ export async function captureResolved(
 
 const DAY_MS = 24 * 3_600_000;
 
-/** `channel_unlinked` for a link that just ended. */
 export async function captureUnlinked(
 	ctx: MutationCtx,
 	identity: Doc<"channel_identities">,
 	reason: RevokedReason,
 	stillLinked: boolean
 ): Promise<void> {
-	// A deleted account is no longer anyone to measure.
 	if (reason === "account_deleted") {
 		return;
 	}

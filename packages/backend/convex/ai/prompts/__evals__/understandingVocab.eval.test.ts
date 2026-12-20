@@ -1,11 +1,3 @@
-/**
- * Live-Haiku eval for the classifier's widened vocabulary (ADR 0018): run
- * before AND after a vocabulary change. The gate is the first suite — the
- * original thirteen emotions must not regress. The other two report how well
- * the new emotions and life areas fire.
- *
- * Run: `bun run test:evals` (needs ANTHROPIC_API_KEY; skips cleanly without).
- */
 import {
 	CLASSIFIER_MODEL,
 	getAnthropicClient,
@@ -44,7 +36,6 @@ const c = (
 	anchor = false
 ): Case => ({ anchor, expected, input, note });
 
-// GATE — the original thirteen must keep landing where they did.
 const ROOT: Case[] = [
 	c(
 		"anger",
@@ -118,7 +109,6 @@ const ROOT: Case[] = [
 	),
 ];
 
-// New emotions — strict: the model must pick the finer word, not its parent.
 const NEW: Case[] = [
 	c(
 		"stress",
@@ -226,7 +216,6 @@ const t = (tag: string, input: string): TagCase => ({
 	tag,
 });
 
-// New life areas — the tag must appear among the classifier's thematicTags.
 const TAGS: TagCase[] = [
 	t("studies", "My dissertation is due in a week and I've barely started."),
 	t(

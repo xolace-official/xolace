@@ -1,10 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * A Talk's corrections (#1082): nothing is read for them while the Talk
- * runs (the companion takes one in from its own prompt); once it ends,
- * extraction reads the whole talk and keeps them as new versions, through
- * the correction policy. The model is the only stand-in, as in items.test.ts.
- */
 import batchWorkerTest from "@convex-dev/batch-worker/test";
 import workpoolTest from "@convex-dev/workpool/test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -28,10 +22,8 @@ vi.mock("../lib/aggregates", () => aggregatesMock());
 vi.mock("../posthog", () => posthogMock());
 vi.mock("../revenuecat", () => revenuecatMock(false));
 
-/** What the model "returns", and every prompt it was sent. */
 const model = vi.hoisted(() => ({
 	calls: [] as { system: string; user: string }[],
-	/** Runs while the model "thinks": what happens meanwhile. */
 	during: undefined as undefined | (() => Promise<unknown>),
 	reply: '{"items":[]}',
 }));
@@ -61,7 +53,6 @@ vi.mock("../ai/providers/anthropic", async (orig) => ({
 const SAID = "It was my brother who shouted at me at Christmas, not my dad.";
 const DAD = "Their dad shouted at them at Christmas.";
 const BROTHER = "Their brother shouted at them at Christmas.";
-/** Extraction's reply: the talk corrects known item i1. */
 const CORRECTING = {
 	corrects: "i1",
 	importance: "medium",
@@ -94,7 +85,6 @@ const replyWith = (extracted: Record<string, unknown>[]) => {
 	model.reply = JSON.stringify({ items: extracted });
 };
 
-/** An item kept from an earlier vent, as extraction leaves it. */
 async function kept(text: string, quote: string): Promise<Id<"memory_items">> {
 	const sessionId = await seedSession(user.root, user.profileId, {
 		mirrorText: "That sounds like a lot.",
@@ -122,7 +112,6 @@ async function kept(text: string, quote: string): Promise<Id<"memory_items">> {
 	);
 }
 
-/** A finished Talk in which the person said these lines. */
 async function talked(
 	said: string[],
 	session: Partial<Doc<"sessions">> = {}
@@ -150,7 +139,6 @@ async function talked(
 	return sessionId;
 }
 
-/** Queue a session for extraction, as ingesting it does, and let it all run. */
 async function extract(sessionId: Id<"sessions">) {
 	await user.root.mutation(internal.memory.items.enqueueExtraction, {
 		sessionId,
@@ -217,9 +205,7 @@ describe("a correction said in a Talk", () => {
 			status: "confirmed",
 			version: 2,
 		});
-		// Kept as a correction only, never also as an item of its own.
 		expect(all).toHaveLength(2);
-		// Shown to the model among what is kept, to correct by ref.
 		expect(model.calls[0]?.user).toContain("i1 [fact");
 		expect(model.calls[0]?.system).toContain("corrects");
 	});
@@ -339,7 +325,6 @@ describe("a correction said in a Talk", () => {
 		await extract(talk);
 
 		const asked = model.calls[0]?.user ?? "";
-		// The vent is session 1: its correction comes first, and is not kept.
 		expect(asked.indexOf("Vent:")).toBeLessThan(asked.indexOf("Session 2"));
 		expect(await texts()).toEqual([BROTHER]);
 		const now = (await items()).find((i) => i.text === BROTHER);

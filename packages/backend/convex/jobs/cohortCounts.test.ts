@@ -3,9 +3,8 @@ import type { MutationCtx } from "../_generated/server";
 import { weekStartUtc } from "../lib/cohortCard";
 import { computeCohortCounts } from "./cohortCounts";
 
-const WEEK_OF = Date.UTC(2026, 0, 7); // a Wednesday
+const WEEK_OF = Date.UTC(2026, 0, 7);
 
-/** Minimal ctx: emotional_metadata rows in, writes recorded. */
 function fakeCtx(rowCount: number) {
 	const writes: unknown[] = [];
 	const rows = Array.from({ length: rowCount }, (_, i) => ({

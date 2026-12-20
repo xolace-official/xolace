@@ -1,11 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * A check-in's note (#1109, `memory/checkInNote.ts`): a retried read keeps
- * what the first one kept, and a tool named in it is never marked used in
- * the session the check-in asked about. Driven through the public functions,
- * with real extraction (the model is the only stand-in; RAG is the in-memory
- * fake).
- */
 import batchWorkerTest from "@convex-dev/batch-worker/test";
 import type { WorkflowId } from "@convex-dev/workflow";
 import workpoolTest from "@convex-dev/workpool/test";
@@ -33,7 +26,6 @@ vi.mock("../lib/rateLimits", async (orig) => ({
 	...rateLimiterMock(),
 }));
 
-/** What the model "returns". */
 const model = vi.hoisted(() => ({ reply: "" }));
 vi.mock("../ai/providers/anthropic", async (orig) => ({
 	...(await orig<typeof import("../ai/providers/anthropic")>()),
@@ -52,7 +44,6 @@ const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
 const NOTHING = '{"items":[]}';
 
-/** They said the walk helped when work got loud. */
 const WALK = {
 	importance: "medium",
 	origin: "stated",
@@ -68,7 +59,6 @@ const WALK = {
 	type: "tool",
 };
 
-/** What they type under What helped?, and the tool extraction finds in it. */
 const CALL_WORDS = "Calling my sister Ama on the way home";
 const CALL = {
 	importance: "medium",
@@ -103,7 +93,6 @@ afterEach(() => {
 
 const settle = () => user.root.finishAllScheduledFunctions(vi.runAllTimers);
 
-/** A finished session, as the mirror pipeline leaves it. */
 async function finished(mirrorText: string): Promise<Id<"sessions">> {
 	const sessionId = await seedSession(user.root, user.profileId, {
 		mirrorText,
@@ -114,14 +103,12 @@ async function finished(mirrorText: string): Promise<Id<"sessions">> {
 	return sessionId;
 }
 
-/** Every memory item, newest version or not. */
 const items = () =>
 	user.root.run((ctx) => ctx.db.query("memory_items").collect());
 
 const itemOf = async (text: string) =>
 	(await items()).find((i) => i.text === text);
 
-/** A tool they told in a session of its own, extracted and kept. */
 async function told(
 	proposed: Record<string, unknown>
 ): Promise<Doc<"memory_items">> {
@@ -139,7 +126,6 @@ async function told(
 	return tool;
 }
 
-/** A check-in on a fresh session, answered lighter in the app. */
 async function answeredCheckIn(): Promise<Id<"follow_up_cards">> {
 	const sessionId = await finished("Work got loud.");
 	const cardId = await user.root.run((ctx) =>
@@ -164,7 +150,6 @@ async function answeredCheckIn(): Promise<Id<"follow_up_cards">> {
 	return cardId;
 }
 
-/** Something else…: their words, and the read they send memory. */
 async function tell(cardId: Id<"follow_up_cards">, text: string) {
 	const sent = await user.t.mutation(api.followUps.whatHelped.tell, {
 		cardId,
@@ -181,7 +166,6 @@ const card = (cardId: Id<"follow_up_cards">) =>
 describe("a check-in's note", () => {
 	it("dates the note from the day it was said, when read after midnight", async () => {
 		const cardId = await answeredCheckIn();
-		// Said at 23:55 (UTC: no time zone set) on a day after the answer.
 		const said = (Math.floor(Date.now() / DAY) + 1) * DAY + DAY - 5 * MINUTE;
 		vi.setSystemTime(said);
 		await user.t.mutation(api.followUps.whatHelped.tell, {
@@ -192,8 +176,6 @@ describe("a check-in's note", () => {
 		const at = (await card(cardId))?.helpedNote?.at;
 		expect(at).toBe(said);
 
-		// The pool reads it past midnight: "Thursday" still dates from the day
-		// they said it, not the day the read runs.
 		vi.setSystemTime(said + 30 * MINUTE);
 		const input = await user.root.query(internal.memory.checkInNote.noteInput, {
 			at: said,
@@ -210,7 +192,6 @@ describe("a check-in's note", () => {
 		const note = (await card(cardId))?.helpedNote;
 		expect(note?.kept).toEqual([call?._id]);
 
-		// The pool tries the same note again, as after a failure past its save.
 		await user.root.action(internal.memory.checkInNote.extractNote, {
 			at: note?.at ?? 0,
 			cardId,
@@ -235,7 +216,6 @@ describe("a check-in's note", () => {
 			...WALK,
 			quote: "I took the long way round the park and it helped",
 			text: "A long walk round the park helps them when work gets loud.",
-			// The walk, the one item they have, as the model refers to it.
 			updates: "i1",
 		};
 		model.reply = JSON.stringify({ items: [LONG_WALK] });
@@ -245,7 +225,6 @@ describe("a check-in's note", () => {
 		const note = (await card(cardId))?.helpedNote;
 		expect(note).toMatchObject({ kept: [], revised: [longer?._id] });
 
-		// The save went through, its embed never did; the pool tries again.
 		const embedded = () =>
 			[...store.entries()].filter(([, e]) => e.text.includes("park"));
 		expect(embedded()).toHaveLength(1);
@@ -270,11 +249,9 @@ describe("a check-in's note", () => {
 
 		await tell(cardId, `${WALK.quote}. ${CALL_WORDS}`);
 
-		// Named again: a sighting, its use still the session that told it.
 		const again = await itemOf(WALK.text);
 		expect(again?.sightings).toBe(2);
 		expect(again?.usedAt).toBe(walk.usedAt);
-		// Named first here: kept, never used.
 		const call = await itemOf(CALL.text);
 		expect(call?.type).toBe("tool");
 		expect(call?.usedAt).toBeUndefined();

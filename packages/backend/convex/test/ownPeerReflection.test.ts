@@ -1,17 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * A contributor is never shown their own peer reflection (issue #790,
- * ADR 0002), on any path that shows peer reflections: the free tag cascade,
- * Plus semantic matches and the `listRecent` fallback.
- *
- * Failure modes this guards:
- * - a contributor coming back with the same feeling is shown their own words
- * - semantic ids precomputed before the fix still carry the viewer's own
- * - an own reflection is used to fill the gap when fewer than four remain
- * - the author tag leaks to a client, so reflections could be grouped
- * - a missing REFLECTION_AUTHOR_KEY blocks sharing or matching
- * - reflections pooled before the tag existed stay visible to their author
- */
 import type { WorkflowId } from "@convex-dev/workflow";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
@@ -40,8 +27,6 @@ vi.mock("../ai/cached", () =>
 	}))
 );
 
-// Fake timers keep scheduled jobs from firing on their own; each test runs
-// the contribution job explicitly.
 beforeEach(() => {
 	vi.useFakeTimers();
 	vi.stubEnv("REFLECTION_AUTHOR_KEY", "test-author-key");
@@ -56,7 +41,6 @@ afterEach(() => {
 	vi.restoreAllMocks();
 });
 
-/** A user's completed, kept session, shared to the pool, with its anonymizer run. */
 async function shareSession(
 	user: SeededUser,
 	text: string,
@@ -79,7 +63,6 @@ async function shareSession(
 	return sessionId;
 }
 
-/** A fresh session with the same feeling, on the peers path. */
 async function matchingSession(
 	user: SeededUser,
 	overrides: Parameters<typeof seedSession>[2] = {}
@@ -93,7 +76,6 @@ async function matchingSession(
 	return sessionId;
 }
 
-/** A follow-up answer on the user's resolved session, shared to the pool. */
 async function shareFollowUp(user: SeededUser) {
 	const sessionId = await seedSession(user.root, user.profileId, {
 		mirrorText: "Being unseen while carrying it.",
@@ -129,7 +111,6 @@ async function shareFollowUp(user: SeededUser) {
 	});
 }
 
-/** The pool row holding `text`, as the RAG search would key it. */
 const ragEntry = async (root: SeededUser["root"], text: string) => {
 	const row = await root.run((ctx) =>
 		ctx.db
@@ -172,8 +153,6 @@ describe("matchForSession (free tag cascade)", () => {
 	});
 });
 
-// A feeling the tag cascade never reaches from the default anxiety session,
-// so only the semantic search can surface these rows.
 const OTHER_FEELING = { granularLabel: "relief", primaryEmotion: "joy" };
 
 describe("matchForSession (Xolace+ semantic)", () => {
@@ -309,7 +288,6 @@ describe("what the peers path returns", () => {
 });
 
 describe("migrations:tagReflectionAuthors", () => {
-	/** A session shared before #790: its pool row carries no author tag. */
 	async function sharedBeforeTheFix(
 		user: SeededUser,
 		session: { distilledText?: string; mirrorText?: string }
@@ -335,7 +313,6 @@ describe("migrations:tagReflectionAuthors", () => {
 		return sessionId;
 	}
 
-	/** Both passes in order, as `tagReflectionAuthorsAll` runs them. */
 	const runBackfill = async (root: SeededUser["root"]) => {
 		for (const pass of [
 			internal.migrations.claimReflectionAuthors,
@@ -382,7 +359,6 @@ describe("migrations:tagReflectionAuthors", () => {
 			);
 		const [first] = await copies();
 		const { _id, _creationTime, ...row } = must(first, "a pooled copy");
-		// More than one batch (10), so a single take() can't reach them all.
 		const extra = 15;
 		for (let i = 0; i < extra; i++) {
 			await a.root.run((ctx) => ctx.db.insert("reflections", row));
@@ -395,7 +371,6 @@ describe("migrations:tagReflectionAuthors", () => {
 		expect(tags.size).toBe(1);
 		expect([...tags][0]).toEqual(expect.any(String));
 
-		// A copy pooled after the first run, behind already-tagged ones.
 		await a.root.run((ctx) => ctx.db.insert("reflections", row));
 		await runBackfill(a.root);
 		expect((await copies()).filter((r) => r.authorTag === undefined)).toEqual(
@@ -427,7 +402,6 @@ describe("migrations:tagReflectionAuthors", () => {
 		expect(console.warn).toHaveBeenCalledWith(
 			expect.stringContaining("left untagged for manual review")
 		);
-		// Neither author's own exclusion was handed to the other.
 		expect(await shownTo(b, await matchingSession(b))).toEqual([
 			shared,
 			shared,

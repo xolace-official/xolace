@@ -9,13 +9,6 @@ import { cardItemValidator, listItemValidator } from "./cards";
 import { readRow, withCardSignals } from "./reads";
 import { entrySource, readSources } from "./sources";
 
-/**
- * Library base reads (#405, CONTEXT.md "Library", ADR 0015). Open to every
- * signed-in user. Curator-only fields (`lastReviewedAt`, `safetyReviewedAt`,
- * `consentRecordedAt`) never leave this folder — the returns validators
- * are the allow-list.
- */
-
 const { kind: kindValidator, reuse: reuseValidator } =
 	schema.tables.library_entries.validator.fields;
 
@@ -24,16 +17,11 @@ const COVER_URL_TTL_SEC = 3600;
 const signCover = (key: string | undefined) =>
 	key ? r2.getUrl(key, { expiresIn: COVER_URL_TTL_SEC }) : undefined;
 
-/**
- * The 1280 WebP (#506), then the uploaded original (R2 key, signed now), then a
- * plain hosted `coverUrl` — so shipped apps get the lighter cover unchanged.
- */
 export const coverOf = async (
 	e: Pick<Doc<"library_entries">, "coverKey" | "coverUrl"> &
 		Partial<Pick<Doc<"library_entries">, "cover1280Key">>
 ) => (await signCover(e.cover1280Key ?? e.coverKey)) ?? e.coverUrl;
 
-/** The cover fields: `coverThumbUrl` (512) and `coverThumbhash` only when ingest made them. */
 export const coversOf = async (e: Doc<"library_entries">) => ({
 	coverThumbhash: e.coverThumbhash,
 	coverThumbUrl: await signCover(e.cover512Key),
@@ -55,7 +43,7 @@ export const toListItem = async (e: Doc<"library_entries">) => ({
 /**
  * One entry by slug, with its body, sources (credit order) and facets. Inactive
  * (retracted) entries are returned, flagged, only to a reader who saved or
- * opened one — read-only access (#404); to anyone else they're null. Every
+ * opened one — read-only access; to anyone else they're null. Every
  * list/hub read skips them.
  */
 export const getEntry = query({
@@ -87,7 +75,6 @@ export const getEntry = query({
 				.withIndex("by_entryId", (q) => q.eq("entryId", e._id))
 				.take(100),
 		]);
-		// Ingest writes these together; a missing half is a broken row.
 		if (!body) {
 			throw new Error(`Library entry ${e.slug} is missing its body`);
 		}
@@ -113,21 +100,18 @@ export const getEntry = query({
 			active: v.boolean(),
 			contentNote: v.optional(v.string()),
 			facets: v.array(v.object({ axis: v.string(), slug: v.string() })),
-			listenMin: v.optional(v.number()), // set when the entry has audio (#411)
+			listenMin: v.optional(v.number()),
 			markdown: v.string(),
 			publishedAt: v.optional(v.number()),
 			reflectPrompt: v.optional(v.string()),
 			reuse: reuseValidator,
-			sources: v.array(entrySource), // credit order
+			sources: v.array(entrySource),
 			storyDescriptor: v.optional(v.string()),
 		})
 	),
 });
 
 const MAX_LIMIT = 100;
-// ponytail: facet filters scan up to this many rows per (axis, slug) and
-// intersect in memory — fine for a curated catalogue of hundreds; paginate
-// when one facet value outgrows it.
 const FACET_SCAN = 500;
 
 export async function entryIdsWithFacet(
@@ -152,8 +136,6 @@ export const listEntries = query({
 	},
 	handler: async (ctx, args) => {
 		const { profile } = await requireAuth(ctx);
-		// ponytail: category screens call without a limit and get the first 50, no
-		// load-more; switch to paginate once a subject or kind nears 50 entries.
 		const limit = Math.max(
 			1,
 			Math.min(Math.floor(args.limit ?? 50), MAX_LIMIT)

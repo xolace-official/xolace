@@ -1,10 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * The admin guard (plan §3a / §5.3 security suite): `adminQuery`,
- * `adminMutation` and `adminAction` reject anonymous callers and signed-in
- * non-admins, and let `role: "admin"` through. Exercised via the test-only
- * probes in `adminAuth.probes.ts`.
- */
 import { makeFunctionReference } from "convex/server";
 import { describe, expect, test } from "vitest";
 

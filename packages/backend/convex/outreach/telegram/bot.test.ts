@@ -1,10 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * #765: bot setup, the drift check and whether Telegram counts as
- * configured. What can go wrong: re-running setup leaves the old secret
- * working or stores the secret itself; the drift check misses a misrouted
- * webhook or re-points the bot; a deployment with no bot calls Telegram.
- */
 import { describe, expect, it, vi } from "vitest";
 import { internal } from "../../_generated/api";
 import { telegramConfigured } from "./bot";

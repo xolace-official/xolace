@@ -1,9 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * The letters contract, slice 4 (spec: docs/plan/letters.md §4, §8, §9): what
- * a recipient can do with a letter (open, acknowledge, hide, unhide, report),
- * strikes and pauses, and the admin's review functions.
- */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
@@ -21,7 +16,6 @@ import { DAY_MS, PAUSE_DAYS, STRIKE_WINDOW_DAYS } from "./rules";
 vi.mock("../lib/aggregates", () => aggregatesMock());
 vi.mock("../posthog", () => posthogMock());
 
-// 2026-11-19 12:00 UTC.
 const NOW = Date.UTC(2026, 10, 19, 12);
 const KIND_LETTER =
 	"I don't know what you're carrying tonight, but the night ends. Be gentle with yourself.";
@@ -34,7 +28,6 @@ afterEach(() => vi.useRealTimers());
 
 type Root = SeededUser["root"];
 
-/** A sender, a recipient, and a letter placed with the recipient, unopened. */
 async function placed(root = asUnauthed()) {
 	const sender = await asNewUser(1, root);
 	const reader = await asNewUser(2, root);
@@ -166,7 +159,6 @@ describe("letters.received acts", () => {
 			id,
 			reason: "selling",
 		});
-		// Again: nothing changes.
 		await reader.t.mutation(api.letters.received.report, {
 			id,
 			reason: "other",
@@ -186,10 +178,8 @@ describe("letters.received acts", () => {
 				.take(5)
 		);
 		expect(strikes).toEqual([]);
-		// The sender is never told.
 		const [row] = await sender.t.query(api.letters.sent.list, {});
 		expect(row?.status).toBe("received");
-		// Acting on it afterwards reads as not found.
 		await expectCode(
 			() => reader.t.mutation(api.letters.received.open, { id }),
 			"letter_not_found"
@@ -225,7 +215,6 @@ describe("letters.received acts", () => {
 	});
 });
 
-/** A held letter from `sender`, with its review and strike, as send writes it. */
 async function held(root: Root, sender: SeededUser, at = Date.now()) {
 	return await root.run(async (ctx) => {
 		const letterId = await ctx.db.insert("letters", {
@@ -387,7 +376,6 @@ describe("api.admin.letters", () => {
 		);
 		expect(strikes).toEqual([]);
 		expect(await pauseOf(root, sender)).toBeUndefined();
-		// Still never placed.
 		const heldReview = await root.run((ctx) =>
 			ctx.db.get("letter_reviews", heldId)
 		);

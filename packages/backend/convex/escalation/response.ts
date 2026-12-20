@@ -12,7 +12,6 @@ export const userResponseArgs = {
 	),
 };
 
-/** Record the response on the session's latest escalation event. */
 export async function recordUserResponseCore(
 	ctx: MutationCtx,
 	args: ObjectType<typeof userResponseArgs>

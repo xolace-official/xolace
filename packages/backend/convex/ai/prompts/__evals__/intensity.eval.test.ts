@@ -1,21 +1,3 @@
-/**
- * Intensity release gate (#516): run before any classifier prompt or model
- * change ships. Steadiness trusts stored intensity (ADR 0019), so a change
- * that moves it moves every score.
- *
- * Run: `bun run test:evals:intensity` (needs ANTHROPIC_API_KEY; skips cleanly without).
- *
- * Gates, all against the reference means in intensity.fixtures.eval.ts:
- *   1. Positive probe (#494): good news still lands in the joy/love family, so
- *      the valence guard holds its session reading at 75 or above.
- *   2. Length-bias audit (#493): long − short stays within ±1 of the
- *      reference, vivid and composed pairs apart (intensity is ordinal ±1).
- *      The 161-session dev-data half of #493 isn't ported (raw text can't be
- *      exported); the hand pairs are the gate.
- *   3. Shift: the mean move from the reference must match this version's
- *      INTENSITY_OFFSET within 0.5. If it fails, record the printed shift in
- *      `convex/compounding/readings.ts` — never re-baseline the fixtures.
- */
 import { beforeAll, describe, expect, it } from "vitest";
 import {
 	INTENSITY_OFFSET,
@@ -80,7 +62,6 @@ describe.skipIf(!hasApiKey())(
 		const scored = new Map<string, Scored>();
 		const scoreOf = (text: string) =>
 			must(scored.get(text), `a score for "${text}"`);
-		// Undefined until this version's offset is recorded.
 		const offset: number | undefined = INTENSITY_OFFSET[CLASSIFIER_VERSION];
 
 		beforeAll(async () => {
@@ -95,7 +76,6 @@ describe.skipIf(!hasApiKey())(
 		}, 300_000);
 
 		for (const p of POSITIVE.filter((x) => x.family)) {
-			// The guard keys on family, so classing good news as joy/love is what holds the 75.
 			it(`positive probe: ${p.id} classes as joy/love, reading 75 or above`, () => {
 				const s = scoreOf(p.text);
 				expect(
@@ -116,7 +96,6 @@ describe.skipIf(!hasApiKey())(
 			});
 		}
 
-		// Per register, so a widening register effect can't cancel out across groups.
 		for (const composed of [false, true]) {
 			it(`length-bias audit (${composed ? "composed" : "vivid"}): long − short stays within ±1 of the reference`, () => {
 				const pairs = PAIRS.filter((p) => !!p.composed === composed);

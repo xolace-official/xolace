@@ -4,11 +4,6 @@ import { type MutationCtx, mutation } from "../_generated/server";
 import { requireAuth } from "../lib/auth";
 import { resetDailyQuoteBackoff } from "./schedule";
 
-/**
- * Whether the person has opened a quote (B19). `openedAt` is new, so a
- * reaction, a save or a reply counts too: none can happen unopened, and
- * builds from before `markOpened` still write them.
- */
 export function quoteOpened(quote: Doc<"daily_quotes">): boolean {
 	return (
 		quote.openedAt !== undefined ||
@@ -18,10 +13,6 @@ export function quoteOpened(quote: Doc<"daily_quotes">): boolean {
 	);
 }
 
-/**
- * Note that the person opened `quote`: the first time sets `openedAt`, and
- * every time starts the daily quote push's backoff over.
- */
 export async function noteQuoteOpened(
 	ctx: MutationCtx,
 	quote: Doc<"daily_quotes">

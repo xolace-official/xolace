@@ -32,27 +32,14 @@ app.use(workflow);
 app.use(rag);
 app.use(revenuecat);
 app.use(presence);
-// Named so future aggregates (e.g. streak distribution) can be mounted
-// alongside this one instead of overloading a single unnamed instance.
 app.use(aggregate, { name: "reflectionRank" });
 app.use(r2);
-// Weekly talk time (#596), reached only through convex/talk/time.ts.
 app.use(credits);
-// Outreach deliveries (#760), one pool per channel; reached only through
-// convex/outreach/pools.ts.
 app.use(workpool, { name: "outreachPush" });
 app.use(workpool, { name: "outreachTelegram" });
 app.use(workpool, { name: "outreachEmail" });
-// Email sends (#914), reached only through convex/outreach/email/resend.ts.
-// It keeps each email, address included, until it is cleaned up: the daily
-// cleanup of ADR 0004 lands with #917.
 app.use(resend);
-// Telegram webhook updates (#765), reached only through convex/outreach/pools.ts.
 app.use(workpool, { name: "telegramInbound" });
-// Memory item extraction (#1078): the Batch Worker gathers each user's
-// finished sessions, debounced, and the memory pool runs the extraction at
-// low priority, apart from every user-facing pool. Reached only through
-// convex/memory/items.ts and convex/memory/pools.ts.
 app.use(batchWorker);
 app.use(workpool, { name: "memoryWork" });
 app.use(posthog, {

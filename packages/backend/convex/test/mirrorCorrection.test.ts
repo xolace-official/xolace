@@ -1,12 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * Correcting memory by talking (#1082) in a vent: `generateMirror` reads what
- * they wrote for corrections of what Xolace keeps, keeps them, and asks the
- * articulator to take the correction in with one quiet line. Faked as in
- * `mirrorPipeline.test.ts`: the components the test backend cannot register
- * and the Anthropic client, here answering the correction read and the
- * articulator apart, by the system prompt each is sent.
- */
 import batchWorkerTest from "@convex-dev/batch-worker/test";
 import workpoolTest from "@convex-dev/workpool/test";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -37,17 +29,11 @@ const BROTHER = "Their brother shouted at them at Christmas.";
 
 const stub = vi.hoisted(() => ({
 	cache: {} as { moderation?: unknown; classification?: unknown },
-	/** The correction read's reply. */
 	corrections: '{"corrections":[]}',
-	/** The correction read never answers. */
 	hangs: false,
-	/** Every articulator system prompt, in order. */
 	mirrors: [] as string[],
-	/** Whether the user has Xolace Plus: the correction read is tiered. */
 	plus: false,
-	/** How many correction reads were sent. */
 	reads: 0,
-	/** The signal a hanging correction read was sent with. */
 	signal: undefined as AbortSignal | undefined,
 }));
 
@@ -115,12 +101,10 @@ beforeEach(async () => {
 	stub.reads = 0;
 	stub.signal = undefined;
 	user = await asNewUser();
-	// Extraction is queued beside the mirror; its own tests run it.
 	batchWorkerTest.register(user.root);
 	workpoolTest.register(user.root, "memoryWork");
 });
 
-/** An item kept from an earlier vent, as extraction leaves it. */
 async function kept(text: string, quote: string): Promise<void> {
 	const sessionId = await seedSession(user.root, user.profileId, {
 		mirrorText: "That sounds like a lot.",
@@ -148,7 +132,6 @@ async function kept(text: string, quote: string): Promise<void> {
 	);
 }
 
-/** Write a vent and let the mirror pipeline run on it. */
 async function vent(
 	rawText: string,
 	session: Partial<Doc<"sessions">> = {}
@@ -164,9 +147,7 @@ async function vent(
 	return sessionId;
 }
 
-/** What a reader of their memory sees now. */
 async function texts(): Promise<string[]> {
-	// Imported here: at the top it would load before the mocks it reads.
 	const { openMemory, rememberedItems } = await import("../memory/gate");
 	return await user.root.run(async (ctx) =>
 		(
@@ -343,10 +324,6 @@ describe("a correction in a vent", () => {
 });
 
 describe("a correction in a Say more (#1082 review)", () => {
-	/**
-	 * A vent with no correction in it, then a Say more adding these words,
-	 * with `between` run after the vent's mirror.
-	 */
 	async function sayMore(
 		added: string,
 		between = () => undefined

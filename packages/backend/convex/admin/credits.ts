@@ -1,12 +1,3 @@
-/**
- * Admin's credits tools (#971): look at one user's credits, list the users
- * flagged for repeated pack refunds, grant goodwill credits, and read
- * monthly talk usage per tier with its estimated cost. Every function is an
- * admin function: Convex refuses anyone without the admin role.
- *
- * Reads and writes the ledger only through `credits/credits.ts`; usage
- * comes from the rollup `credits/usage.ts` keeps as talks settle.
- */
 import { ConvexError, v } from "convex/values";
 import type { Doc } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
@@ -25,10 +16,8 @@ import { adminMutation, adminQuery } from "../lib/adminAuth";
 import { getTier } from "../lib/premium";
 import { GOODWILL_MAX_CREDITS, GOODWILL_REASON_MAX_CHARS } from "../lib/shared";
 
-/** The admin form's request id: a UUID fits with room. */
 const REQUEST_ID_MAX_CHARS = 100;
 
-/** Bad input from the admin form: no `ERROR_CODES` entry fits an admin-only refusal. */
 const invalid = (message: string) =>
 	new ConvexError({ code: "invalid_args", message });
 
@@ -36,12 +25,8 @@ const invalid = (message: string) =>
  * Grants `credits` purchased credits to a user as goodwill: they never
  * expire, survive Plus starting or ending, and show in the user's activity
  * as a goodwill grant. Needs a reason (trimmed, 1–500 characters) and a
- * whole number of credits from 1 to 3,600.
- *
- * Writes the audit row first (who, whom, how many, why), then the ledger
- * grant keyed by that row, so each row grants once. `requestId` is the
- * form's id for one submit: sent again (a double click, a retry after a
- * lost response), it grants nothing and returns the first grant with
+ * whole number of credits from 1 to 3,600. `requestId` is the form's id for
+ * one submit: sent again, it grants nothing and returns the first grant with
  * `duplicate: true`.
  */
 export const grantGoodwill = adminMutation({
@@ -110,15 +95,8 @@ export const grantGoodwill = adminMutation({
 	}),
 });
 
-/** Entries of each list on a user's credits view, newest first. */
 const VIEW_LIST_LIMIT = 50;
 
-/**
- * The profile a lookup names: a profile id as it is, else a Clerk user id
- * (`user_…`) from the admin's own Clerk instance, as `admin/outreachView`
- * finds one. Never an email: Xolace keeps none (ADR 0004); staff find the
- * Clerk id by email in the Clerk dashboard. Both through an index.
- */
 export async function profileFor(
 	ctx: QueryCtx,
 	issuer: string,
@@ -152,9 +130,7 @@ const userCreditsValidator = v.object({
 		settling: v.boolean(),
 		total: v.number(),
 	}),
-	/** Present when looked up by Clerk user id. */
 	clerkUserId: v.optional(v.string()),
-	/** When a second refunded pack flagged them (#969); null if never. */
 	flaggedAt: v.union(v.number(), v.null()),
 	goodwillGrants: v.array(
 		v.object({
@@ -170,7 +146,6 @@ const userCreditsValidator = v.object({
 			credits: v.number(),
 			grantedAt: v.number(),
 			productId: v.string(),
-			/** The store refunded it since (#969). */
 			refunded: v.boolean(),
 			source: v.union(v.literal("webhook"), v.literal("claim")),
 			transactionId: v.string(),
@@ -178,7 +153,6 @@ const userCreditsValidator = v.object({
 	),
 	packRefunds: v.array(
 		v.object({
-			/** Set when the refund was a gift's (#1030): the claimer's credits it took. */
 			giftId: v.optional(v.id("gifts")),
 			productId: v.string(),
 			refundedAt: v.number(),
@@ -238,8 +212,6 @@ export const userCredits = adminQuery({
 			.order("desc")
 			.take(VIEW_LIST_LIMIT);
 		const { tier } = await getTier(ctx, profile);
-		// A refund names its grant's transaction; one past the latest 50 is
-		// looked up on its own.
 		const refunded = new Set(refunds.map((r) => r.transactionId));
 		const packGrants = await Promise.all(
 			grants.map(async (g) => ({
@@ -288,15 +260,13 @@ export const userCredits = adminQuery({
 	returns: v.union(v.null(), userCreditsValidator),
 });
 
-/** At most this many flagged users; staff work the list down. */
 const FLAGGED_LIMIT = 100;
-/** Refunds counted per flagged user; the flag needs only two. */
 const REFUND_COUNT_CAP = 50;
 
 /**
- * Users a second refunded credit pack or gift flagged (#969, #1030), newest
- * flag first, with how many refunds they asked for (counted up to 50). The flag blocks
- * nothing; it's for staff to look at. Read through the flag's own index.
+ * Users a second refunded credit pack or gift flagged, newest flag first,
+ * with how many refunds they asked for (counted up to 50). The flag blocks
+ * nothing; it's for staff to look at.
  */
 export const flaggedUsers = adminQuery({
 	args: {},
@@ -325,13 +295,11 @@ export const flaggedUsers = adminQuery({
 	),
 });
 
-/** Months the usage view shows by default, and at most. */
 const USAGE_DEFAULT_MONTHS = 6;
 const USAGE_MAX_MONTHS = 24;
 const SECONDS_PER_MINUTE = 60;
 const CENTS_PER_DOLLAR = 100;
 
-/** Talk minutes and talks priced at about what they cost, to the cent. */
 const estimatedCostUsd = (minutes: number, talks: number) =>
 	Math.round(
 		(minutes * TALK_COST_PER_MINUTE_USD + talks * TALK_COST_PER_TALK_USD) *
@@ -345,9 +313,8 @@ const estimatedCostUsd = (minutes: number, talks: number) =>
  * charged, and the estimated cost ($0.10 a talk minute plus $0.05 a talk,
  * free talks included). `unreportedTalks` are connected talks whose end
  * was never reported: in neither the talks, the minutes nor the cost. The
- * tier is the person's when the talk settled.
- * Talks from before #971 shipped aren't counted. `now` comes from the
- * admin's browser.
+ * tier is the person's when the talk settled. `now` comes from the admin's
+ * browser.
  */
 export const talkUsage = adminQuery({
 	args: { months: v.optional(v.number()), now: v.number() },

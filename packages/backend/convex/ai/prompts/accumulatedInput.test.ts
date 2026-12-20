@@ -13,7 +13,6 @@ describe("entryForAi (B10)", () => {
 				textures: [],
 			})
 		).toBe("i feel off");
-		// An older words-only build stored the joined words and sent no textures.
 		expect(
 			entryForAi({ entryType: "word_cloud", rawInput: "heavy, restless" })
 		).toBe("heavy, restless");
@@ -28,7 +27,6 @@ describe("ownWords (B10)", () => {
 		expect(ownWords({ entryType: "guided_entry", rawInput: "so tired" })).toBe(
 			"so tired"
 		);
-		// Joined picked words, from any build, are never quotable.
 		expect(
 			ownWords({ entryType: "word_cloud", rawInput: "heavy, tight" })
 		).toBe("");

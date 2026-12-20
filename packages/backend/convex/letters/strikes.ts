@@ -1,8 +1,3 @@
-/**
- * Strikes and the silent pause (#750): a held letter or a confirmed report is
- * one strike, and `STRIKES_TO_PAUSE` inside `STRIKE_WINDOW_DAYS` stop that
- * sender's letters being placed for `PAUSE_DAYS`. The sender is never told.
- */
 import type { Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { ensureLetterProfile } from "./profiles";
@@ -38,7 +33,6 @@ export async function addStrike(
 
 	const sender = await ensureLetterProfile(ctx, strike.senderProfileId);
 	const until = strike.at + PAUSE_DAYS * DAY_MS;
-	// A longer pause already in place (an admin's) stands.
 	if ((sender.pausedUntil ?? 0) >= until) {
 		return;
 	}

@@ -1,29 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * Settings' retention count (redesign B9): "N sessions would go" before
- * someone shortens how long Xolace keeps their sessions.
- *
- * Failure modes, written before the code:
- *  1. The warning lies: it counts a different table, cutoff or comparison
- *     than `jobs/dataRetention` deletes, so more or fewer sessions go than it
- *     said. The parity tests run the real job on the same data.
- *  2. It under-warns: a session that crosses the cutoff before the job's
- *     next run is deleted then but wasn't counted, so no alert showed.
- *  3. Off by one at the cutoff: a session exactly at it is kept by the job
- *     (strictly older goes), so it must not be counted.
- *  4. Someone else's sessions are counted.
- *  5. A heavy user's count reads without bound and fails the query.
- *  6. Signed out, it answers instead of refusing.
- *
- * And for `applyRetentionNow`, the alert's "Delete them":
- *  7. It deletes more or less than the count said, or skips the job's other
- *     sweeps (feedback, stretches…).
- *  8. It touches another person's data.
- *  9. It stops after one batch.
- * 10. Lengthening or `indefinite` deletes anything, or a purge keeps going
- *     after the person lengthened it again.
- * 11. `preferences.update` (what shipped builds call) starts deleting.
- */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
@@ -44,16 +19,13 @@ const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 const NOW = Date.UTC(2026, 10, 16, 12);
 
-/** Literal values, not the module's constants: a drift there must fail here. */
 const DAYS_KEPT: Record<RetentionTier, number> = {
 	"1_year": 365,
 	"6_months": 180,
 };
-/** The retention cron's interval outside production (`CONVEX_ENV` unset). */
 const DEV_RUN_HOURS = 72;
 const PROD_RUN_HOURS = 24;
 
-/** What the job's next run, `DEV_RUN_HOURS` from now, deletes: strictly older than this. */
 const nextRunCutoff = (tier: RetentionTier) =>
 	NOW + DEV_RUN_HOURS * HOUR - DAYS_KEPT[tier] * DAY;
 
@@ -74,7 +46,6 @@ const count = (
 		retention,
 	});
 
-/** One session of the user's per instant. */
 async function seedAt(user: SeededUser, createdAts: number[]) {
 	const ids: Id<"sessions">[] = [];
 	for (const createdAt of createdAts) {
@@ -118,7 +89,6 @@ const retentionOf = (user: SeededUser) =>
 			)?.dataRetentionPreference
 	);
 
-/** Run the purge's scheduled continuations until none is left; how many ran. */
 async function drainPurge(user: SeededUser) {
 	const ran = new Set<string>();
 	for (let i = 0; i < 20; i++) {
@@ -185,7 +155,6 @@ describe("countSessionsPastRetention", () => {
 
 	it("counts a session that crosses the cutoff before the next run", async () => {
 		const user = await asNewUser();
-		// Two hours short of 180 days: kept today, deleted by the next run.
 		await seedAt(user, [NOW - 180 * DAY + 2 * HOUR]);
 		expect(await count(user, "6_months")).toEqual({
 			capped: false,
@@ -253,7 +222,6 @@ describe("countSessionsPastRetention", () => {
 			).count;
 
 		expect(await at(NOW)).toBe(1);
-		// The clock stays put; a client 40 days on counts the 150-day one too.
 		expect(await at(NOW + 40 * DAY)).toBe(2);
 	});
 
@@ -266,8 +234,6 @@ describe("countSessionsPastRetention", () => {
 			});
 
 		expect(await preview()).toEqual({ capped: false, count: 1 });
-		// The server's clock 40 days on: the 150-day session goes too, as the
-		// deletion (on the same clock) would take it.
 		vi.setSystemTime(NOW + 40 * DAY);
 		expect(await preview()).toEqual({ capped: false, count: 2 });
 	});
@@ -313,12 +279,10 @@ describe("parity with jobs/dataRetention", () => {
 			const counted = await count(user, tier);
 			expect(counted).toEqual({ capped: false, count: goes.length });
 
-			// A run now deletes only counted sessions.
 			await user.root.mutation(internal.jobs.dataRetention.enforce, { tier });
 			const afterNow = await sessionIds(user);
 			expect(stays.every((id) => afterNow.includes(id))).toBe(true);
 
-			// The next run deletes the rest of them, and nothing else.
 			vi.setSystemTime(NOW + DEV_RUN_HOURS * HOUR);
 			await user.root.mutation(internal.jobs.dataRetention.enforce, { tier });
 			expect((await sessionIds(user)).sort()).toEqual([...stays].sort());
@@ -416,7 +380,6 @@ describe("applyRetentionNow", () => {
 					writtenAt: oldestCitedAt,
 				});
 			const versions = {
-				// Minted past the cutoff, but its trajectory was rewritten at it.
 				current: await version(2, cutoff - DAY, cutoff),
 				old: await version(1, cutoff - DAY),
 			};
@@ -487,13 +450,11 @@ describe("applyRetentionNow", () => {
 			user,
 			Array.from({ length: 120 }, (_, i) => NOW - (400 + i) * DAY)
 		);
-		// Between the two cutoffs: kept by 1 year, let go by 6 months.
 		const between = await seedAt(user, daysAgo(200, 250, 300));
 		const kept = await seedAt(user, [sixMonths, sixMonths + 1, NOW]);
 
 		expect(await apply(user, "1_year")).toEqual({ scheduled: true });
 		expect(await apply(user, "6_months")).toEqual({ scheduled: true });
-		// The 1-year chain is still pending; it stops, the 6-month one finishes.
 		await drainPurge(user);
 
 		const left = await sessionIds(user);

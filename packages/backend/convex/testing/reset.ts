@@ -1,13 +1,3 @@
-/**
- * E2E-only account reset (docs/testing/mobile-e2e.md). The mobile test sign-in
- * (`xolace://e2e-sign-in?reset=1`) calls `resetMe` between signing in and
- * `users.getOrCreate`, so each run starts as a brand-new user on the same Clerk
- * test address.
- *
- * Inert unless `E2E_ENABLED=1` is set on the deployment: the dedicated E2E
- * deployment, or your own worktree's dev deployment. Never on prod or staging.
- */
-
 import { v } from "convex/values";
 import { mutation } from "../_generated/server";
 import { requireSignedIn } from "../lib/auth";
@@ -18,11 +8,6 @@ export function assertE2EEnabled() {
 	}
 }
 
-/**
- * A token no sign-in can produce, and one with no `user_` subject, so the
- * purge's Clerk step (`clerkUserIdOf`) skips it: the test address keeps its
- * Clerk user and signs in again.
- */
 export const detachedToken = (userId: string, now: number) =>
 	`e2e-reset:${userId}:${now}`;
 

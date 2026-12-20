@@ -1,13 +1,3 @@
-/**
- * The Talk demo's one turn (#714), for the client's demo overlay: the person's
- * line (on-device transcription, or typed) in, Flux's deeper question and its
- * audio in the voice they picked out. The words are read and dropped: nothing
- * here stores them, and the spoken reply is deleted from storage shortly after.
- *
- * The turn is claimed first (`talkDemo/demo.claimTurn`), so its limits hold
- * before any model or voice is paid for.
- */
-
 import { ConvexError, v } from "convex/values";
 import { internal } from "../../_generated/api";
 import type { Id } from "../../_generated/dataModel";
@@ -25,21 +15,16 @@ import {
 import type { DemoPrompt } from "./prompt";
 import { type DemoReply, demoReplyValidator, replyToLine } from "./replying";
 
-/** Twice what one spoken sentence or two runs to. */
 const MAX_LINE_CHARS = TALK_DEMO_LINE_MAX_CHARS;
 
-/** Two tries of 5s: the person is watching Flux think. */
 const REQUEST_OPTIONS = { maxRetries: 1, timeout: 5000 };
 
-/** One question back: a sentence or two. */
 const WRITER_MAX_TOKENS = 200;
 
 const TTS_TIMEOUT_MS = 15_000;
-// The vent's voice settings: one short line, said warmly.
 const TTS_MODEL = "eleven_v3";
 const TTS_STABILITY = 0.4;
 
-/** The client plays the reply once, as it shows; this covers a backgrounded app coming back. */
 const AUDIO_TTL_MS = 10 * 60 * 1000;
 
 async function writeQuestion(prompt: DemoPrompt) {
@@ -56,7 +41,6 @@ async function writeQuestion(prompt: DemoPrompt) {
 	return extractTextFromResponse(response);
 }
 
-/** Flux's question in the picked voice, stored for a short while. Null when it couldn't be made. */
 async function speak(
 	ctx: ActionCtx,
 	text: string,

@@ -46,19 +46,6 @@ import { scheduleMirrorAudio } from "./tts";
 const FALLBACK_MIRROR =
 	"I hear you more clearly now. What you're feeling deserves to be seen.";
 
-/**
- * Handle clarification for refinement turns ("Not quite" / "Say more").
- *
- * A refinement builds on what came before (docs/confidence-aware-mirroring.md
- * §5): classifier and articulator both read the original input plus every
- * turn's added words, turn-marked; episodic memory is searched again against
- * that accumulated input; and the Understanding row is replaced with the
- * final read.
- *
- * Text added on a refinement turn re-runs moderation + safeguard on the
- * accumulated input with the same rejection / escalation consequences as the
- * initial pass. A zero-added-text turn keeps the verdict already on the row.
- */
 export const handleClarification = internalAction({
 	args: {
 		additionalRawText: v.optional(v.string()),
@@ -80,7 +67,6 @@ export const handleClarification = internalAction({
 			  }
 			| undefined;
 		try {
-			// 1. Load full context (includes turns + current mirror)
 			const context = await ctx.runQuery(
 				internal.ai.context.buildSessionContext,
 				{ now: Date.now(), reader: "clarify", sessionId: args.sessionId }
@@ -96,7 +82,6 @@ export const handleClarification = internalAction({
 				[key: string]: unknown;
 			};
 
-			// 2. Load existing emotional metadata for this session
 			type MetadataType = {
 				classifierVersion: string;
 				primaryEmotion: string;
@@ -120,7 +105,6 @@ export const handleClarification = internalAction({
 				{ sessionId: args.sessionId }
 			);
 
-			// If no metadata exists (edge case), we can't refine properly
 			if (!metadata) {
 				await ctx.runMutation(internal.sessions.failSession, {
 					errorMessage: "No classification found for refinement",
@@ -129,10 +113,6 @@ export const handleClarification = internalAction({
 				return;
 			}
 
-			// 3. This turn's feedback, and the turn-marked accumulated input both
-			// prompts read (§5.1). The turn rows carry every earlier addition; the
-			// action's own argument is the authority for this turn, since the row
-			// may predate the client that started writing `userInput`.
 			const turns = (context.turns as unknown as RefinementTurn[]).map((t) =>
 				t.turnNumber === args.turnNumber && !t.userInput
 					? { ...t, userInput: args.additionalRawText }
@@ -142,10 +122,6 @@ export const handleClarification = internalAction({
 			const userFeedback = currentTurn?.userFeedback;
 			const addedText = (currentTurn?.userInput ?? "").trim();
 
-			// The words they added may set right what Xolace keeps (#1082
-			// review): read them as a vent's are, beside the classifier (Plus
-			// always, free only with a cue), and keep them once the level is
-			// known. No added words, or a Talk's, is no call at all.
 			const correctionRead =
 				addedText.length > 0 && session.entryType !== "talk"
 					? startCorrectionRead(ctx, {
@@ -155,7 +131,6 @@ export const handleClarification = internalAction({
 						})
 					: () => Promise.resolve(null);
 
-			// Base: what they wrote and the feeling words they picked (B10).
 			const accumulatedInput = buildAccumulatedInput(
 				entryForAi({
 					entryType: session.entryType,
@@ -165,23 +140,11 @@ export const handleClarification = internalAction({
 				turns
 			);
 
-			// Real fence: same downgrade guard as the initial mirror (process.ts).
 			const mirrorTone = resolveMirrorTone(
 				context.preferences?.mirrorTone,
 				context.isPremium
 			);
 
-			// 4. Re-classify against the accumulated input, and re-search episodic
-			// memory (§5.2) — the detail that arrives on turn 2 may be exactly what
-			// makes Tuesday relevant, and a frozen turn-1 "didn't connect" would
-			// leave the reach permanently unearned. This does not re-open the reach:
-			// one reach only still holds, via gapNamedThisSession below.
-			//
-			// Zero added text skips the classifier entirely: identical input, same
-			// answer, and re-deriving what the Understanding already knows is not
-			// licensed. `userFeedback` deliberately never reaches the classifier —
-			// telling a precise analytical instrument that its last answer was
-			// rejected invites it off a correct classification to please the user.
 			const classifierPrompt =
 				addedText.length > 0
 					? buildClassifierPrompt(
@@ -208,12 +171,8 @@ export const handleClarification = internalAction({
 									systemPrompt: classifierPrompt.system,
 									userPrompt: classifierPrompt.user,
 								})
-								// A classifier blip must not cost a mirror that already exists —
-								// fall back to the classification the session already has.
 								.catch(() => null)
 						: Promise.resolve(null),
-					// The same vector re-ranks the exercises (#569) when this turn added
-					// words — otherwise swaps keep ranking against the original text.
 					context.isFirstSession
 						? Promise.resolve<[EpisodicSearch, ExerciseSimilarity | undefined]>(
 								[{ matches: [] }, undefined]
@@ -228,7 +187,6 @@ export const handleClarification = internalAction({
 									recall(ctx, context.memory, {
 										currentSessionId: args.sessionId,
 										query: vector,
-										// Beside the vector, so the keyword lane runs (#1077).
 										text: accumulatedInput,
 									}),
 									addedText.length > 0
@@ -258,9 +216,6 @@ export const handleClarification = internalAction({
 				userLanguageTags: metadata.userLanguageTags,
 			};
 
-			// 4.1. Safeguard on the accumulated input (same rule engine as
-			// process.ts). Only when this turn added words — the initial verdict
-			// already covers the unchanged input.
 			const safeguard = moderationResult
 				? evaluateSafeguard(
 						classification,
@@ -291,8 +246,6 @@ export const handleClarification = internalAction({
 				return;
 			}
 
-			// What they corrected, kept now the level is known: nothing from a
-			// crisis, whose mirror never waits on the read.
 			const corrections =
 				safeguardLevel === "crisis"
 					? []
@@ -304,14 +257,10 @@ export const handleClarification = internalAction({
 							words: addedText,
 						});
 
-			// Escalation is sticky: a session that escalated on the initial pass
-			// stays escalated, and this turn can only add to that.
 			const isEscalation =
 				session.escalationTriggered === true ||
 				safeguard?.isEscalation === true;
 
-			// 5. Build the articulator prompt with refinement context.
-			// Clarify only re-articulates, so it uses the slim articulator variant.
 			const patternSummary = buildArticulatorPatternSummary({
 				isFirstSession: context.isFirstSession,
 				recentMetadata: context.recentMetadata,
@@ -319,14 +268,6 @@ export const handleClarification = internalAction({
 
 			const recentMirrors = collectRecentMirrors(context.recentSessions);
 
-			// Claim strength on the refinement pass — the same single gate as the
-			// initial mirror, with the full context it needs. The suppression guards
-			// are re-evaluated here rather than assumed: relying on the client not
-			// rendering "Say more" on an escalation screen would prop up a
-			// server-side safety rule with a client-side fact.
-			// A search that never ran says nothing about whether memory connected,
-			// so the score the mirror was already built on stands — otherwise an
-			// embedding outage would silently turn a connected session into a reach.
 			const scores = episodic.failed
 				? {
 						episodicScore: metadata.episodicScore,
@@ -337,10 +278,6 @@ export const handleClarification = internalAction({
 						episodicTopScore: episodic.topScore,
 					};
 
-			// The claim strength of the mirror the user pressed on (§9.4). Same
-			// inputs `deriveClaimStrength` served to the action row before this
-			// turn, so the property joins to the press event's `claimStrength`
-			// rather than to a second, differently-derived number.
 			const respondingToClaimStrength = routeClaimStrength({
 				atCap: args.turnNumber - 1 >= MAX_TURNS,
 				confidence: metadata.primaryEmotionConfidence,
@@ -371,8 +308,6 @@ export const handleClarification = internalAction({
 				claimStrength,
 				classification: {
 					...classification,
-					// The follow-up flag is a scheduling decision, not an articulation
-					// input.
 					requiresFollowUp: false,
 				},
 				corrections,
@@ -388,16 +323,12 @@ export const handleClarification = internalAction({
 				rawInput: accumulatedInput,
 				recentMirrors,
 				safeguardLevel,
-				// Longitudinal Understanding: pass the semantic profile through so the
-				// refinement is grounded in who this person is, matching process.ts.
 				semanticProfile: context.semanticProfile,
 				spaceName: context.preferences?.spaceName,
 				textures: session.textures,
 				turnCount: args.turnNumber,
 				useAudioTags: context.isPremium,
 				userFeedback,
-				// With picked words the base carries labels, so count only what
-				// they wrote, later turns included (process.ts does the same).
 				...(session.textures?.length
 					? {
 							writtenChars: writtenSoFar(
@@ -412,7 +343,6 @@ export const handleClarification = internalAction({
 					: {}),
 			});
 
-			// 5. Call Sonnet for revised mirror. Stage hint first (see process.ts).
 			await ctx
 				.runMutation(internal.sessions.setProcessingStage, {
 					sessionId: args.sessionId,
@@ -446,7 +376,6 @@ export const handleClarification = internalAction({
 				revisedMirrorText = FALLBACK_MIRROR;
 			}
 
-			// Xolace+ audio tags live only in the TTS input (see applyAudioFence).
 			const isFallback = revisedMirrorText === FALLBACK_MIRROR;
 			const { ttsText, displayText } = applyAudioFence({
 				isFallback,
@@ -455,7 +384,6 @@ export const handleClarification = internalAction({
 			});
 			revisedMirrorText = displayText;
 
-			// 6. Update the turn record with the revised mirror
 			await ctx.runMutation(internal.sessionTurns.deliverRevisedMirror, {
 				modelVersion: ARTICULATOR_VERSION,
 				revisedMirrorText,
@@ -463,7 +391,6 @@ export const handleClarification = internalAction({
 				turnNumber: args.turnNumber,
 			});
 
-			// 7. Update the session's displayed mirror
 			await ctx.runMutation(internal.sessions.deliverMirror, {
 				mirrorModelVersion: ARTICULATOR_VERSION,
 				mirrorText: revisedMirrorText,
@@ -476,19 +403,12 @@ export const handleClarification = internalAction({
 							escalationTriggered: true,
 						}
 					: {}),
-				// Same fence as the initial mirror: a fallback named no gap.
 				...(claimStrength === "reaching" && !isFallback
 					? { gapNamed: true }
 					: {}),
-				// Raise-only (§5.3): a re-classification may turn a follow-up on,
-				// never off — a session that already scheduled a workflow must not be
-				// left holding it against a disagreeing flag.
 				...(reclassified?.requiresFollowUp ? { requiresFollowUp: true } : {}),
 			});
 
-			// 7.1. Replace the Understanding with the final read of this moment.
-			// Every downstream consumer runs after the session ends and wants the
-			// last word, not an audit trail.
 			await ctx.runMutation(internal.emotionalMetadata.replaceForRefinement, {
 				classifierVersion: reclassified
 					? CLASSIFIER_VERSION
@@ -503,11 +423,6 @@ export const handleClarification = internalAction({
 				temporalContext: classification.temporalContext,
 				thematicTags: classification.thematicTags,
 				userLanguageTags: classification.userLanguageTags,
-				// Both episodic fields are replaced together, and only when the search
-				// actually ran: an outage returning no matches must not wipe the
-				// provenance Loop #3 reads at confirmation. Inside that, topScore is
-				// spread rather than `?? 0` — a zero would read as a genuine (terrible)
-				// score at calibration.
 				...(episodic.failed
 					? {}
 					: {
@@ -519,9 +434,6 @@ export const handleClarification = internalAction({
 								? {}
 								: { episodicScore: episodic.score }),
 						}),
-				// Only a turn that re-classified moves the follow-up read, and only
-				// up (refinedFollowUpRead): it stays on the same side as the
-				// session flag, which deliverMirror above also only raises.
 				...(reclassified
 					? {
 							aiRequiresFollowUp: reclassified.requiresFollowUp,
@@ -534,10 +446,6 @@ export const handleClarification = internalAction({
 								: {}),
 						}
 					: {}),
-				// Refreshed only when this turn actually reclassified — zero-added-
-				// text turns reuse the existing classification (§4 above) and must
-				// not re-force a grade that already reflects the current safeguard
-				// level.
 				...(reclassified
 					? {
 							supportNeed: resolveSupportNeed(
@@ -555,8 +463,6 @@ export const handleClarification = internalAction({
 					: {}),
 			});
 
-			// Scores ranked the original text; a failed search clears them so
-			// ranking falls back to the refreshed classification alone.
 			if (addedText.length > 0) {
 				await ctx.runMutation(internal.exercises.setExerciseSimilarity, {
 					exerciseSimilarity,
@@ -564,8 +470,6 @@ export const handleClarification = internalAction({
 				});
 			}
 
-			// First escalation on this session lands the event; a session that
-			// already escalated keeps the one it has.
 			if (
 				safeguard?.isEscalation &&
 				safeguard.triggerType &&
@@ -597,10 +501,6 @@ export const handleClarification = internalAction({
 					reclassified: reclassified !== null,
 					respondingToClaimStrength,
 					safeguardLevel,
-					// §9.4: `sessionId` joins the press to this delivery (the primary
-					// metric); `reachAlreadySent` separates a holding turn from a first
-					// reach; `specificity` is the post-turn read, so the secondary
-					// before/after delta is readable without a second event.
 					sessionId: args.sessionId,
 					specificity: classification.specificity,
 					turnNumber: args.turnNumber,
@@ -609,7 +509,6 @@ export const handleClarification = internalAction({
 				},
 			});
 
-			// 7.5. Replace TTS: delete old audio file and schedule fresh generation.
 			await scheduleMirrorAudio(ctx, {
 				isFallback,
 				isPremium: context.isPremium,

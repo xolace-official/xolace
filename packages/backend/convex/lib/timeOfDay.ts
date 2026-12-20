@@ -5,12 +5,7 @@ type TimeOfDay =
 	| "evening"
 	| "late_night";
 
-/**
- * Determines the time-of-day bucket for the given Date's local hour.
- *
- * @param date - The Date whose local hour will be classified.
- * @returns One of `early_morning`, `morning`, `afternoon`, `evening`, or `late_night`.
- */
+/** Determines the time-of-day bucket for the given Date's local hour. */
 export function getTimeOfDay(date: Date): TimeOfDay {
 	const hour = date.getHours();
 	if (hour >= 5 && hour < 8) {
@@ -29,16 +24,13 @@ export function getTimeOfDay(date: Date): TimeOfDay {
 }
 
 /**
- * Get the day of the week for the given date.
- *
- * @param date - The date to evaluate
  * @returns The day of the week as a number where 0 = Sunday and 6 = Saturday
  */
 export function getDayOfWeek(date: Date): number {
 	return date.getDay();
 }
 
-/** UTC midnight of the given moment's day — the daily caps' lazy-reset boundary. */
+/** UTC midnight of the given moment's day. */
 export function startOfTodayUTC(now = new Date()): number {
 	return Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
 }

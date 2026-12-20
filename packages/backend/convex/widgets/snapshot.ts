@@ -23,26 +23,20 @@ import { streakState } from "../streaks/state";
 const quoteTextValidator = v.object({ text: v.string() });
 
 /**
- * The widget snapshot (#950): everything a home-screen widget may show for the
+ * The widget snapshot: everything a home-screen widget may show for the
  * signed-in user. Widgets are a public surface, so this returns only what
  * ADR 0005 lets one show, already filtered here; the app turns it into the
  * widget's headline and quick action (`features/widgets/` in mobile).
  *
- * Each headline kind is one top-level key: a waiting follow-up (#953), an
- * unopened letter and a new achievement (#954), the streak; then what a
- * pinned widget shows (#956): sparks, today's quote, and Plus status; then
- * the large widget's week (#957). Later ones are appended the same way:
+ * Each headline kind is one top-level key: a waiting follow-up, an
+ * unopened letter and a new achievement, the streak; then what a
+ * pinned widget shows: sparks, today's quote, and Plus status; then
+ * the large widget's week. Later ones are appended the same way:
  * adding a key to `returns` is additive for every shipped client. Never
  * rename or remove one.
- *
- * Index-only and cheap: the app subscribes to it while open. It deliberately
- * doesn't reuse `profile.getSummary`, which also returns the user's words.
  */
 export const get = query({
 	args: {
-		// The client's clock, rounded to the hour and to its local midnight:
-		// today's streak and week turn over at their midnight, the quote's day
-		// at UTC midnight. Builds before it omit it.
 		now: queryNowArg,
 	},
 	handler: async (ctx, args) => {
@@ -64,7 +58,7 @@ export const get = query({
 	returns: v.object({
 		/**
 		 * The newest badge earned live that the app's unlock moment hasn't
-		 * shown yet, or null (#954). Its title and art may show (ADR 0005).
+		 * shown yet, or null. Its title and art may show (ADR 0005).
 		 */
 		achievement: v.union(
 			v.null(),
@@ -77,7 +71,7 @@ export const get = query({
 			})
 		),
 		/**
-		 * The follow-up waiting on the user, or null (#953). Its card text
+		 * The follow-up waiting on the user, or null. Its card text
 		 * comes only when ADR 0005 lets a public surface show it
 		 * (`cardTextIsPublic`); otherwise the widget says only that a check-in
 		 * is waiting. The compounding domain never comes.
@@ -96,7 +90,7 @@ export const get = query({
 				 */
 				waitingFrom: v.number(),
 				/**
-				 * When it stops waiting unanswered (#954): a pending card when its
+				 * When it stops waiting unanswered: a pending card when its
 				 * workflow would expire it (started with the card, so this can be a
 				 * few seconds early), a ready or shown card 3 days into its wait.
 				 * The app times this too.
@@ -105,18 +99,18 @@ export const get = query({
 			})
 		),
 		/**
-		 * The received letter waiting to be opened, or null (#954). Only that
+		 * The received letter waiting to be opened, or null. Only that
 		 * one is there and its id for the Read it link: never its words
 		 * (ADR 0005 allows a letter's presence on a public surface).
 		 */
 		letter: v.union(v.null(), v.object({ letterId: v.id("letters") })),
 		/**
-		 * Whether the user has Xolace+ (#956), so the widget follows a
+		 * Whether the user has Xolace+, so the widget follows a
 		 * subscribe, cancel or restore through the normal sync.
 		 */
 		plus: v.boolean(),
 		/**
-		 * Today's quotes, for a widget pinned to today's quote (#956): the
+		 * Today's quotes, for a widget pinned to today's quote: the
 		 * curated one, and the personal session quote only with Plus (null
 		 * otherwise, even when one was written). ADR 0005 lets a personal
 		 * quote's words show on a public surface. Each is null until today's
@@ -127,7 +121,7 @@ export const get = query({
 			personal: v.union(v.null(), quoteTextValidator),
 		}),
 		/**
-		 * For a widget pinned to sparks and the latest badge (#956): the spark
+		 * For a widget pinned to sparks and the latest badge: the spark
 		 * balance (what's left to spend) and the newest badge earned, seen or
 		 * not, or null before any the catalog knows. ADR 0005 lets both show.
 		 */
@@ -150,7 +144,7 @@ export const get = query({
 			/**
 			 * If today ends without showing up, a streak freeze keeps the
 			 * streak: one is still on hand after any days it already bridges
-			 * (#954). The widget's midnight entry keeps the streak then.
+			 *. The widget's midnight entry keeps the streak then.
 			 */
 			freezeCoversToday: v.boolean(),
 			/** The user's local today already counts toward the streak. */
@@ -159,7 +153,7 @@ export const get = query({
 			timezone: v.string(),
 		}),
 		/**
-		 * The last 7 local days, oldest first, ending with today (#957), each
+		 * The last 7 local days, oldest first, ending with today, each
 		 * showed up or not, for the large "your week" widget. Today's agrees
 		 * with `streak.showedUpToday`; a day a freeze or revive covered is not
 		 * one showed up. Everyone gets it: whether the widget draws it or its
@@ -169,16 +163,8 @@ export const get = query({
 	}),
 });
 
-/**
- * Unseen live badges read to find the newest. Several rarely land unseen at
- * once (the unlock moment lists 10), and a week on they fold quiet.
- */
 const UNSEEN_CANDIDATES = 20;
 
-/**
- * Earned badges read to find the newest one the catalog knows. Only a retired
- * id is ever skipped, so the first is almost always it.
- */
 const LATEST_CANDIDATES = 10;
 
 async function followUpSnapshot(
@@ -186,8 +172,6 @@ async function followUpSnapshot(
 	profile: Doc<"emotional_profiles">,
 	now: number
 ) {
-	// Pending first, the same card `markReturn` picks (newest pending): a newer
-	// session's card replaces the one already waiting.
 	const pending = await ctx.db
 		.query("follow_up_cards")
 		.withIndex("by_profile_status", (q) =>
@@ -206,8 +190,6 @@ async function followUpSnapshot(
 	const waitingUntil = stillPending
 		? card.createdAt + followUpLifetimeMs(card.tier)
 		: waitingSince(card) + WAITING_CARD_LIFETIME_MS;
-	// Two literals, not a spread, so the type reads `cardText?: string`. An
-	// anchored event's after version once its day is over (#1107).
 	return cardTextIsPublic(card)
 		? {
 				cardId: card._id,
@@ -218,10 +200,6 @@ async function followUpSnapshot(
 		: { cardId: card._id, waitingFrom, waitingUntil };
 }
 
-/**
- * The badge the unlock moment (`achievements.unlock.unseen`) would show last:
- * live, not yet seen, known to the catalog, newest earned.
- */
 async function achievementSnapshot(
 	ctx: QueryCtx,
 	profile: Doc<"emotional_profiles">
@@ -259,10 +237,6 @@ async function achievementSnapshot(
 	};
 }
 
-/**
- * Today's quote rows, as `dailyQuotes.getToday` finds them: keyed by the UTC
- * date, one of each type. The personal one isn't read without Plus.
- */
 async function quoteSnapshot(
 	ctx: QueryCtx,
 	profile: Doc<"emotional_profiles">,
@@ -288,7 +262,6 @@ async function quoteSnapshot(
 	};
 }
 
-/** The balance and the badge the achievements screen calls the latest. */
 async function sparksSnapshot(
 	ctx: QueryCtx,
 	profile: Doc<"emotional_profiles">
@@ -309,11 +282,6 @@ async function sparksSnapshot(
 	};
 }
 
-/**
- * The letter in the user's one unopened slot, as the app's letters status
- * shows it: only while receiving is on, and never one already opened, hidden
- * or reported (each also frees the slot; this holds if one ever didn't).
- */
 async function letterSnapshot(
 	ctx: QueryCtx,
 	profile: Doc<"emotional_profiles">
@@ -331,12 +299,6 @@ async function letterSnapshot(
 	return unopened ? { letterId: letter._id } : null;
 }
 
-/**
- * The streak and the last 7 local days. A frozen or revived day never has an
- * activity row, so it can't count as showed up. lastShowedUpDay is set only by
- * a row that counted, and outlives the rows a data wipe deletes, so a day that
- * counted before a wipe still does.
- */
 async function showingUpSnapshot(
 	ctx: QueryCtx,
 	profile: Doc<"emotional_profiles">,
@@ -352,7 +314,6 @@ async function showingUpSnapshot(
 		streak: {
 			current: state.streak,
 			daysShowedUp: profile.daysShowedUp ?? 0,
-			// `freezes` is what's left after bridging the missed days up to today.
 			freezeCoversToday: state.streak > 0 && state.freezes > 0,
 			showedUpToday: week.at(-1)?.showedUp ?? false,
 			timezone: state.timezone,

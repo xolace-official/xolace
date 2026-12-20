@@ -37,14 +37,9 @@ describe("isCohortMatch", () => {
 		});
 	}
 
-	// Guards the deliberate divergence from `isPoolable` (ADR 0004): this gates a
-	// count, not content, so no safeguard verdict — crisis included — changes the
-	// answer. If someone reintroduces a safeguard filter here, this fails.
 	it("ignores safeguardLevel entirely", () => {
 		const match = { primaryEmotion: "sadness", secondaryEmotion: undefined };
 		for (const level of ["none", "gentle", "elevated", "crisis", undefined]) {
-			// via a variable: `isCohortMatch` no longer declares the field, and a
-			// fresh literal at the call site would fail the excess-property check
 			const row = { ...match, safeguardLevel: level };
 			expect(isCohortMatch(row, "sadness")).toBe(true);
 		}
@@ -56,7 +51,6 @@ describe("deriveCohortCardState", () => {
 		count: number;
 		expected: ReturnType<typeof deriveCohortCardState>;
 	}[] = [
-		// the floor boundary, both sides
 		{ count: 2, expected: { type: "warming" } },
 		{ count: 3, expected: { type: "count", value: 3 } },
 	];

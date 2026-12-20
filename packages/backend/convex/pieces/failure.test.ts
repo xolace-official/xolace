@@ -1,15 +1,3 @@
-// @vitest-environment edge-runtime
-/**
- * When a piece fails, the maker loses nothing (#998): through
- * `pieces.make.generate`, the scheduled making, the sweep and
- * `pieces.pieces.{thread,dismiss}`, with ElevenLabs faked at `fetch` and R2
- * faked in memory. Failure modes: a failure keeps any credits, or leaves
- * audio behind; a failure isn't told apart by kind; a stuck piece keeps its
- * hold forever; the sweep takes a fresh piece, or gives back a share; a
- * late settle after the sweep charges the maker; a failed card is lost
- * before the maker sees it, lingers past 7 days, or shows in "Your pieces";
- * someone else can dismiss a maker's card; a repeated tap holds twice.
- */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
@@ -26,7 +14,6 @@ import { yourPieces } from "../test/pieces.helpers";
 
 const r2State = vi.hoisted(() => ({
 	bucket: new Map<string, Uint8Array>(),
-	/** When set, `store` writes the bytes, then throws: a partial upload. */
 	storeFails: false,
 }));
 vi.mock("../ai/paths/audioTracks", async (orig) => ({
@@ -50,7 +37,6 @@ vi.mock("../ai/paths/audioTracks", async (orig) => ({
 		},
 	},
 }));
-// The words check passes: what it turns away is ./words.test.ts's (#999).
 vi.mock("../ai/pieces/check", () => ({
 	checkPieceWords: async () => ({ kind: "pass" }),
 }));
@@ -63,9 +49,7 @@ vi.mock("../lib/rateLimits", async (orig) => ({
 }));
 vi.mock("../revenuecat", () => revenuecatMock(() => false));
 
-// Wednesday 2026-10-21, noon UTC (test users have no timezone → UTC).
 const MID_OCT = Date.UTC(2026, 9, 21, 12);
-/** A free user's monthly allotment. */
 const FREE = 300;
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
@@ -105,7 +89,6 @@ const generate = (user: SeededUser, requestId: string = crypto.randomUUID()) =>
 		requestId,
 	});
 
-/** Runs the making that's due now, and nothing scheduled later (the expiry). */
 async function makeNow(user: SeededUser) {
 	vi.advanceTimersByTime(0);
 	await user.root.finishInProgressScheduledFunctions();
@@ -163,7 +146,6 @@ describe("a piece that fails (#998)", () => {
 		const user = await maker();
 		const started = await generate(user);
 		vi.advanceTimersByTime(0);
-		// The fake provider answers after its delay.
 		await vi.runOnlyPendingTimersAsync();
 		await user.root.finishInProgressScheduledFunctions();
 		if (started.outcome !== "started") {
@@ -228,10 +210,6 @@ describe("a failed card (#998)", () => {
 	});
 });
 
-/**
- * Generates a piece whose making never runs: the action died, or, for a
- * piece still `waiting`, the queue never reached it (#1002).
- */
 async function stuck(user: SeededUser, state: "waiting" | "making") {
 	const started = await generate(user);
 	if (started.outcome !== "started") {
@@ -264,7 +242,6 @@ describe("the sweep for stuck pieces (#998)", () => {
 		const waiting = await stuck(user, "waiting");
 		expect(await total(user)).toBe(FREE - 100);
 
-		// An hour in the queue (#1002).
 		vi.advanceTimersByTime(61 * MINUTE);
 		await sweep(user);
 
@@ -286,7 +263,6 @@ describe("the sweep for stuck pieces (#998)", () => {
 	it("counts the deadline from when the making began, however late that was", async () => {
 		const user = await maker();
 		const pieceId = await stuck(user, "making");
-		// The scheduler got to it 5 minutes late: ElevenLabs is asked from now.
 		vi.advanceTimersByTime(5 * MINUTE);
 		await user.root.mutation(internal.pieces.making.begin, { pieceId });
 
@@ -302,7 +278,6 @@ describe("the sweep for stuck pieces (#998)", () => {
 	it("leaves an old hold alone while its piece, started late, is still inside its deadline", async () => {
 		const user = await maker();
 		const pieceId = await stuck(user, "waiting");
-		// 59 minutes in the queue, then 5 before its making began.
 		vi.advanceTimersByTime(59 * MINUTE);
 		await user.root.run(async (ctx) => {
 			await ctx.db.patch("pieces", pieceId, {
@@ -313,7 +288,6 @@ describe("the sweep for stuck pieces (#998)", () => {
 		vi.advanceTimersByTime(5 * MINUTE);
 		await user.root.mutation(internal.pieces.making.begin, { pieceId });
 
-		// The hold is 67 minutes old; ElevenLabs was asked 3 minutes ago.
 		vi.advanceTimersByTime(3 * MINUTE);
 		await sweep(user);
 		expect(await failureOf(user, pieceId)).toBeNull();
@@ -343,7 +317,6 @@ describe("the sweep for stuck pieces (#998)", () => {
 		await user.root.run(async (ctx) => {
 			await ctx.db.delete("pieces", pieceId);
 		});
-		// Longer than any piece waits and makes (#1002).
 		vi.advanceTimersByTime(67 * MINUTE);
 		await sweep(user);
 		expect(await total(user)).toBe(FREE);
@@ -389,7 +362,6 @@ describe("clearing a failed card (#998)", () => {
 		await dismiss(user, started.pieceId);
 		expect(await thread(user)).toEqual([]);
 		expect(await total(user)).toBe(FREE);
-		// Again, and after its expiry would have run: nothing more happens.
 		await dismiss(user, started.pieceId);
 		vi.advanceTimersByTime(7 * DAY);
 		await user.root.finishInProgressScheduledFunctions();

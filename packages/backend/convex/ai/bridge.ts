@@ -27,16 +27,10 @@ import {
 	thinkingOff,
 } from "./providers/anthropic";
 
-// These strings are interpolated straight into the prompt, so they are both a
-// token-spend surface and an injection surface. Real values are short.
 const MAX_RECIPIENT_NAME = BRIDGE_NAME_MAX_CHARS;
 const MAX_RELATIONSHIP = 40;
 const MAX_ADDRESS_TERM = BRIDGE_ADDRESS_TERM_MAX_CHARS;
 
-// Relationships the user is typically safe being fully raw with.
-// Anyone else gets a measured-disclosure instruction — over-sharing to a
-// distant or formal recipient is the dangerous failure mode, so default to
-// caution when unsure.
 const INTIMATE_RELATIONSHIPS = new Set([
 	"partner",
 	"spouse",
@@ -67,7 +61,6 @@ export const gatherBridgeContext = internalQuery({
 			.withIndex("by_session", (q) => q.eq("sessionId", args.sessionId))
 			.unique();
 
-		// Bounded by design: a session has at most MAX_TURNS (2) refinement turns.
 		const turns = await ctx.db
 			.query("session_turns")
 			.withIndex("by_session", (q) => q.eq("sessionId", args.sessionId))
@@ -86,11 +79,6 @@ export const gatherBridgeContext = internalQuery({
 	},
 });
 
-/**
- * Charge one Anthropic call against the caller's daily bridge budget.
- * Consumed BEFORE the model call, never after: a check-then-generate pair
- * leaves a window where N concurrent requests all pass the check.
- */
 export const consumeBridgeQuota = internalMutation({
 	args: {},
 	handler: async (ctx) => {
@@ -107,12 +95,8 @@ export const consumeBridgeQuota = internalMutation({
 });
 
 /**
- * Credit back a token when the model call itself failed. The user should never
- * lose a draft to an Anthropic timeout or an empty completion.
- *
  * A negative `count` is a refund: the component subtracts count from the
- * bucket, and only rejects `count > capacity`. Safe because we refund exactly
- * once, only after a consume in the same request succeeded.
+ * bucket, and only rejects `count > capacity`.
  */
 export const refundBridgeQuota = internalMutation({
 	args: { isPremium: v.boolean() },
@@ -129,10 +113,7 @@ export const refundBridgeQuota = internalMutation({
 	},
 });
 
-/**
- * Non-consuming read of the caller's remaining bridge budget, so the UI can
- * show what's left (and the Plus upsell) before they tap generate.
- */
+/** Non-consuming read of the caller's remaining bridge budget. */
 export const getQuota = query({
 	args: {},
 	handler: async (ctx) => {
@@ -148,9 +129,6 @@ export const getQuota = query({
 			}
 		);
 
-		// `value` is in calls. One call still buys a full draft (it just leaves no
-		// retry behind it), so round UP — a user holding a lone retry token has one
-		// more draft in them, and telling them "0 left" would be wrong.
 		const callsLeft = Math.max(0, Math.floor(value));
 
 		return {
@@ -188,33 +166,23 @@ function buildBridgePrompt(input: DraftInput): string {
 		addressTerm,
 	} = input;
 
-	// The user's own words — used to match their REGISTER (how they talk), not as
-	// the source of meaning. The meaning is the mirror they already confirmed.
 	const userWords = [rawInput, ...turnInputs, ...userLanguageTags]
 		.filter(Boolean)
 		.join(" / ")
 		.trim();
-	// --- Signal -> instruction. Numbers never reach the prompt as numbers. ---
 
-	// register: match how they actually talk, when we have their words.
 	const register = userWords
 		? `This is how they put it themselves: "${userWords}". Echo their vocabulary and tone where it's natural, so the message sounds like them and not like you.`
 		: `You don't have their own words for this, so keep the language plain and everyday — nothing fancier than how they'd actually text.`;
 
-	// shape: length is need-driven, not capped. The failure mode is padding to
-	// feel "complete," not length itself — a long message is fine when the
-	// feeling genuinely needs the room, and a single line is fine when it
-	// doesn't. The fence is only against filler.
 	const shape =
 		"Let the length follow what genuinely needs to be said — as long as it needs to be, and no longer. A single honest line can be the whole message; so can several sentences when there's really that much to it. The one thing to avoid is padding: adding sentences to sound warm, complete, or profound after the real thing has already been said. That padding is what reads as 'an AI wrote this' — not length itself.";
 
-	// pitch: intensity.
 	const heavy = intensity !== null && intensity !== undefined && intensity >= 7;
 	const pitch = heavy
 		? "This sits heavy. Don't downplay it, it's okay for the message to carry real weight."
 		: "This is quiet, not urgent or in crisis. Keep it low-key and unalarming.";
 
-	// closeness: disclosure depth, gated by relationship.
 	const intimate = recipientRelationship
 		? INTIMATE_RELATIONSHIPS.has(recipientRelationship.toLowerCase())
 		: false;
@@ -222,7 +190,6 @@ function buildBridgePrompt(input: DraftInput): string {
 		? "This is someone they're safe being raw with, they can be fully open."
 		: "This is not someone they bare everything to. Convey that something is heavy and they want to connect, WITHOUT dumping the rawest specifics. Signal, don't over-disclose.";
 
-	// opener: address term is the one field a prompt can't infer.
 	let opener = `Open with a warm, natural greeting. You may use "${recipientName}" only if a casual first-name greeting genuinely fits.`;
 	if (addressTerm) {
 		opener = `Open with "${addressTerm}" — that's what they actually call this person.`;
@@ -303,7 +270,6 @@ export const requestBridgeDraft = action({
 			throw new Error("Recipient name is required");
 		}
 
-		// Everything above is free. The model call below is not.
 		const { ok, retryAfter, isPremium } = await ctx.runMutation(
 			internal.ai.bridge.consumeBridgeQuota,
 			{}
@@ -336,11 +302,6 @@ export const requestBridgeDraft = action({
 	returns: v.object({ draft: v.string() }),
 });
 
-// Eval-only harness — kept intentionally for ongoing prompt evaluation.
-// Bypasses the DB/auth/session lookup so we can drive buildBridgePrompt with
-// injected inputs and see which branches fire (returns both prompt and draft).
-// Internal — never public API. Run via the Convex dashboard or `mcp__convex__run`
-// against `internal.ai.bridge.evalBridgeDraft`. Do NOT remove as dead code.
 export const evalBridgeDraft = internalAction({
 	args: {
 		addressTerm: v.optional(v.string()),

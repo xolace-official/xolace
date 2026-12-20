@@ -1,12 +1,3 @@
-/**
- * Letters moderation for Xolace staff (letters spec §9). Functions only:
- * `apps/admin` has no letters screen yet.
- *
- * An admin never sees who wrote a letter or who received it. They act on a
- * review id (or a pause's opaque ref) and the server finds the sender.
- * Reading a letter's words writes an audit row.
- */
-
 import { paginationOptsValidator } from "convex/server";
 import { ConvexError, type Infer, v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
@@ -19,9 +10,7 @@ import { reportReasonValidator } from "../letters/validators";
 import { adminMutation, adminQuery } from "../lib/adminAuth";
 import { clientNow, queryNowArg } from "../lib/queryClock";
 
-/** Strikes counted per sender for a queue row or a pause; more reads as this. */
 const STRIKES_SHOWN_MAX = 10;
-/** The most active pauses one list returns. */
 const PAUSES_LIST_MAX = 100;
 
 const reviewKindValidator = v.union(v.literal("held"), v.literal("report"));
@@ -40,10 +29,6 @@ async function reviewOf(
 	return { letter: await ctx.db.get("letters", review.letterId), review };
 }
 
-/**
- * The sender behind a review: the letter's, or the review's own once a wipe
- * cut them from the letter. `undefined` once they deleted their account.
- */
 function senderBehind(
 	review: Doc<"letter_reviews">,
 	letter: Doc<"letters"> | null
@@ -51,7 +36,6 @@ function senderBehind(
 	return letter?.senderProfileId ?? review.senderProfileId;
 }
 
-/** The sender behind a review, or `sender_gone` once they deleted their account. */
 async function senderOf(
 	ctx: QueryCtx,
 	reviewId: Id<"letter_reviews">
@@ -67,7 +51,6 @@ async function senderOf(
 	return sender;
 }
 
-/** A sender's strikes inside the window, up to `STRIKES_SHOWN_MAX`. */
 async function strikesOf(
 	ctx: QueryCtx,
 	senderProfileId: Id<"emotional_profiles">,
@@ -131,7 +114,6 @@ export const listQueue = adminQuery({
 	}),
 });
 
-/** The sender's Clerk id, for the audit row, while they still have an account. */
 async function senderClerkId(
 	ctx: QueryCtx,
 	senderProfileId: Id<"emotional_profiles"> | undefined
@@ -200,7 +182,6 @@ export const openReview = adminMutation({
 	),
 });
 
-/** Drop the strike a held letter earned, when a person finds it wasn't. */
 async function dropStrikeFor(
 	ctx: MutationCtx,
 	review: Doc<"letter_reviews">,
@@ -322,8 +303,6 @@ const pauseRowValidator = v.object({
  * id); `strikes` counts the 90 days to now.
  */
 export const listPauses = adminQuery({
-	// The caller's clock: a pause is active until it. No admin screen reads
-	// this yet; one should pass a rounded `now` (as `makeSettings.get` does).
 	args: { now: queryNowArg },
 	handler: async (ctx, args) => {
 		const now = clientNow(args.now);

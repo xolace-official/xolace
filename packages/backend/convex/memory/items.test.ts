@@ -1,10 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * Memory items (#1078) through the memory module: a finished session is
- * queued, gathered per user by the Batch Worker, extracted on the memory pool
- * by a model whose reply each test sets, and read back through the gate. The
- * model is the only stand-in; the policy, the store and the ledger are real.
- */
 import batchWorkerTest from "@convex-dev/batch-worker/test";
 import workpoolTest from "@convex-dev/workpool/test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -24,7 +18,6 @@ import { DO_NOT_RECORD_HINT } from "./doNotRecord";
 import { openMemory, rememberedItems } from "./gate";
 
 const store = vi.hoisted(() => new Map<string, FakeRagEntry>());
-/** How many of the next item embeds fail. */
 const embeds = vi.hoisted(() => ({ failing: 0 }));
 vi.mock("../rag", () => {
 	const fake = ragFake(store);
@@ -46,15 +39,11 @@ vi.mock("../lib/aggregates", () => aggregatesMock());
 vi.mock("../posthog", () => posthogMock());
 vi.mock("../revenuecat", () => revenuecatMock(false));
 
-/** What the model "returns", and every prompt it was sent. */
 const model = vi.hoisted(() => ({
 	calls: [] as { system: string; user: string }[],
-	/** Runs while the model "thinks": what happens meanwhile. */
 	during: undefined as undefined | (() => Promise<unknown>),
-	/** The output budget a reply needs; asked for less, it is cut short. */
 	needs: undefined as undefined | number,
 	reply: '{"items":[]}' as string | Error,
-	/** The most sessions a reply has room for; more and it is cut short. */
 	room: undefined as undefined | number,
 }));
 vi.mock("../ai/providers/anthropic", async (orig) => ({
@@ -118,8 +107,6 @@ let user: SeededUser;
 
 beforeEach(async () => {
 	vi.useFakeTimers();
-	// Early in a month: the ledger's month is still this one once the clock
-	// has run every timer out.
 	vi.setSystemTime(Date.UTC(2026, 9, 2, 12));
 	store.clear();
 	embeds.failing = 0;
@@ -137,7 +124,6 @@ afterEach(() => {
 	vi.useRealTimers();
 });
 
-/** A finished session, as the mirror pipeline leaves it. */
 async function finished(
 	rawInput: string,
 	session: Partial<Doc<"sessions">> = {}
@@ -154,7 +140,6 @@ async function finished(
 	return sessionId;
 }
 
-/** Queue a session for extraction, as ingesting it does, and let it all run. */
 async function extract(...sessionIds: Id<"sessions">[]) {
 	for (const sessionId of sessionIds) {
 		await user.root.mutation(internal.memory.items.enqueueExtraction, {
@@ -272,7 +257,6 @@ describe("an item whose embed fails", () => {
 
 		expect(await texts()).toEqual([WALK.text]);
 		expect(inLane()).toEqual([]);
-		// The first try and three more.
 		expect(embeds.failing).toBe(96);
 	});
 });
@@ -308,7 +292,6 @@ describe("an unreadable reply (#1082 review)", () => {
 		const second = await finished("Nothing much today.");
 		const third = await finished("Still nothing much.");
 		await extract(first, second, third);
-		// Three together, cut; two, cut; then each on its own.
 		expect(model.calls).toHaveLength(5);
 		expect((await marks()).map((m) => m.sessionId).sort()).toEqual(
 			[first, second, third].sort()
@@ -346,7 +329,6 @@ describe("an unreadable reply (#1082 review)", () => {
 
 	it("goes back, rounds later, to a session whose run failed past its retries", async () => {
 		model.reply = new Error("overloaded");
-		// The model comes back after the pool's five tries of the first round.
 		model.during = () => {
 			if (model.calls.length === 6) {
 				replyWith([WALK]);
@@ -365,7 +347,6 @@ describe("an unreadable reply (#1082 review)", () => {
 			.mockImplementation(() => undefined);
 		model.reply = new Error("overloaded");
 		await extract(await finished(VENT));
-		// Five tries a round, the first round and three more.
 		expect(model.calls).toHaveLength(20);
 		expect(logged).toHaveBeenCalledWith(
 			expect.stringContaining("Memory extraction given up")
@@ -402,7 +383,6 @@ describe("what a session may teach", () => {
 		const items = await remembered();
 		expect(items.map((i) => i.text)).toEqual(["Their sister is Ama."]);
 		expect(items[0]?.quote).toBeUndefined();
-		// Their words stay private, so nothing is voiced as theirs.
 		expect(items[0]?.told).toBe(false);
 	});
 
@@ -412,7 +392,6 @@ describe("what a session may teach", () => {
 		await extract(talk);
 		expect((await remembered()).length).toBe(2);
 
-		// Reopened, and its remade mirror's verdict is higher.
 		await user.root.run((ctx) =>
 			ctx.db.patch("sessions", talk, { safeguardLevel: "elevated" })
 		);
@@ -451,7 +430,6 @@ describe("what a session may teach", () => {
 	});
 
 	describe("a do-not-record list longer than the prompt holds", () => {
-		/** The oldest entry blocks Ama; then `count` newer ones, newest last. */
 		async function longList(count: number) {
 			await user.root.run(async (ctx) => {
 				await ctx.db.insert("memory_do_not_record", {
@@ -589,7 +567,6 @@ describe("a long Talk", () => {
 			["person", "My sister Ama is visiting next week."],
 			["companion", "How do you feel about that?"],
 		]);
-		// "Say more": live again, its new turns not yet screened.
 		await user.root.run((ctx) =>
 			ctx.db.patch("sessions", sessionId, {
 				state: "initiated",
@@ -607,7 +584,6 @@ describe("a long Talk", () => {
 		expect(read).toContain("Ama");
 		expect(read).not.toContain("I always go for a walk");
 
-		// The remade mirror's verdict covers them: the finish queues them.
 		await user.root.run((ctx) =>
 			ctx.db.patch("sessions", sessionId, { state: "mirror_delivered" })
 		);
@@ -697,9 +673,7 @@ describe("a long Talk", () => {
 	});
 });
 
-/** Delete a session through the cascade, as retention or the user does. */
 async function purge(sessionId: Id<"sessions">) {
-	// Imported here: at the top it would load before the mocks it reads.
 	const { purgeSessions } = await import("../lib/sessionCascade");
 	await user.root.run(async (ctx) => {
 		const session = await ctx.db.get("sessions", sessionId);

@@ -6,13 +6,6 @@ import { resolveVoiceId, TONE_DEFAULT_VOICE } from "../lib/elevenLabsVoices";
 import { type VoiceSlug, voiceSlugValidator } from "../lib/voices";
 import type { MirrorTone } from "./mirrorPlan";
 
-/**
- * Owns the mirror-audio TTS lifecycle for both the initial mirror (process.ts)
- * and refinement turns (clarify.ts). Applies the generation-time premium voice
- * fence once (the mutation gate alone wouldn't cover a subscription that lapsed
- * after the voice was chosen), skips the fallback mirror (nothing to speak),
- * and — for clarify — deletes the stale audio before scheduling the fresh one.
- */
 export async function scheduleMirrorAudio(
 	ctx: ActionCtx,
 	args: {
@@ -22,7 +15,6 @@ export async function scheduleMirrorAudio(
 		tone: MirrorTone;
 		isPremium: boolean;
 		voice: string | undefined;
-		/** clarify: replace the prior turn's audio before generating anew. */
 		replaceExisting?: boolean;
 	}
 ): Promise<void> {
@@ -53,11 +45,6 @@ export async function scheduleMirrorAudio(
 	});
 }
 
-/**
- * Generates ElevenLabs TTS for a mirror text and stores the audio in Convex
- * file storage. Idempotent — skips generation if audio already exists.
- * Scheduled fire-and-forget after mirror delivery in process.ts.
- */
 export const generateMirrorAudio = internalAction({
 	args: {
 		mirrorText: v.string(),
@@ -69,13 +56,9 @@ export const generateMirrorAudio = internalAction({
 			v.literal("witnessed")
 		),
 		sessionId: v.id("sessions"),
-		// Plus custom-voice override. Resolved to an ElevenLabs id below; when
-		// absent, falls back to the tone-mapped voice. Premium is re-checked at
-		// the scheduling call site, not here.
 		voiceSlug: v.optional(voiceSlugValidator),
 	},
 	handler: async (ctx, args) => {
-		// Idempotency: bail if audio was already generated (e.g. duplicate schedule)
 		const existingStorageId = await ctx.runQuery(
 			internal.sessions.getMirrorAudioStorageId,
 			{ sessionId: args.sessionId }

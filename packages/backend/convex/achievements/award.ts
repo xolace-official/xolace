@@ -9,30 +9,8 @@ import {
 } from "./catalog";
 import { scheduleMissedBadgeCheck } from "./push";
 
-/**
- * How long a badge can wait for its unlock moment before it folds into the
- * summary (unlock.ts). Past the missed-beat push and its quiet retries, and long
- * enough for someone who comes back weekly to still get theirs.
- */
 export const FOLD_AFTER_MS = 7 * 24 * 60 * 60 * 1000;
 
-/**
- * Award one achievement live (#685): the single write path for
- * `user_achievements`, called inline in the write site's own transaction.
- *
- * Idempotent: an existing row means nothing happens, and sparks are credited
- * to both counters only alongside an insert. A live award schedules the
- * profile's missed-beat push check (#700), and its own fold into the summary
- * if the moment never shows it (unlock.ts).
- *
- * A profile whose `achievementsBackfilledAt` isn't set yet is still waiting for
- * the one-off backfill (#686), and a "first" may be years old, so its award is
- * written quietly as `source: "backfill"`: kept even if the backfill never
- * reaches it, but no push and no unlock moment. The backfill redates the row if
- * its sources show an earlier date.
- *
- * @returns whether this call earned it.
- */
 export async function awardAchievement(
 	ctx: MutationCtx,
 	emotionalProfileId: Id<"emotional_profiles">,
@@ -42,7 +20,6 @@ export async function awardAchievement(
 ): Promise<boolean> {
 	const achievement = findAchievement(achievementId);
 	if (!achievement) {
-		// A `streak-${n}` off the ladder: there's nothing to earn.
 		return false;
 	}
 	const profile = await ctx.db.get("emotional_profiles", emotionalProfileId);
@@ -67,13 +44,6 @@ export async function awardAchievement(
 	return earned;
 }
 
-/**
- * The insert behind both the live award and the backfill (achievements/backfill.ts):
- * an existing row, of either source, means nothing happens; otherwise the row
- * and both spark counters move together.
- *
- * @returns whether a row was inserted.
- */
 export async function insertAward(
 	ctx: MutationCtx,
 	profile: Doc<"emotional_profiles">,

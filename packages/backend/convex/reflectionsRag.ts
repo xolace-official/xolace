@@ -10,20 +10,6 @@ import {
 import { notContributedBy } from "./lib/reflectionAuthor";
 import { NO_GRANULAR_LABEL, REFLECTION_POOL_NAMESPACE, rag } from "./rag";
 
-// =============================================================
-// REFLECTIONS RAG — embeds the anonymous peer pool and precomputes
-// semantic matches for Xolace+ sessions.
-//
-// The RAG component owns embeddings + vector storage; the reflections
-// table has no vector index (that would duplicate both). Entries are
-// keyed on the reflection _id, so re-adding is an idempotent replace.
-//
-// Crisis safety: contribute()/anonymize() already gate crisis sessions
-// out of the pool before anything reaches here, so every ingested row
-// is pool-safe by construction.
-// =============================================================
-
-/** Fields needed to embed a single reflection. */
 export const getReflectionForRag = internalQuery({
 	args: { reflectionId: v.id("reflections") },
 	handler: async (ctx, args) => {
@@ -40,13 +26,6 @@ export const getReflectionForRag = internalQuery({
 	},
 });
 
-/**
- * Embed one reflection into the shared pool namespace. Keyed on the
- * reflection id → replaces cleanly on re-run. Only active rows are
- * indexed; when a row is missing or no longer active, any previously
- * indexed entry is purged so flagged/removed text doesn't linger in
- * the vector store.
- */
 export const ingestReflection = internalAction({
 	args: { reflectionId: v.id("reflections") },
 	handler: async (ctx, args) => {
@@ -67,7 +46,6 @@ export const ingestReflection = internalAction({
 		}
 
 		await rag.add(ctx, {
-			// All three declared filters are required on every add (see rag.ts).
 			filterValues: [
 				{ name: "primaryEmotion", value: r.primaryEmotion },
 				{ name: "granularLabel", value: r.granularLabel ?? NO_GRANULAR_LABEL },
@@ -80,7 +58,6 @@ export const ingestReflection = internalAction({
 	},
 });
 
-/** One page of active reflection ids for the backfill walk. */
 export const listActiveForBackfill = internalQuery({
 	args: { paginationOpts: paginationOptsValidator },
 	handler: async (ctx, args) => {
@@ -96,11 +73,6 @@ export const listActiveForBackfill = internalQuery({
 	},
 });
 
-/**
- * One-shot backfill of the existing pool. Self-reschedules a page at a
- * time so each invocation stays within action limits.
- * Run once: `bunx convex run reflectionsRag:backfillPool '{}'`
- */
 export const backfillPool = internalAction({
 	args: { cursor: v.optional(v.union(v.string(), v.null())) },
 	handler: async (ctx, args) => {
@@ -123,11 +95,6 @@ export const backfillPool = internalAction({
 	},
 });
 
-// =============================================================
-// Semantic matching (Xolace+): precompute per session.
-// =============================================================
-
-/** Query text + intensity for a session's semantic match. */
 export const getSessionForSemantic = internalQuery({
 	args: { sessionId: v.id("sessions") },
 	handler: async (ctx, args) => {
@@ -141,19 +108,11 @@ export const getSessionForSemantic = internalQuery({
 			.withIndex("by_session", (q) => q.eq("sessionId", args.sessionId))
 			.unique();
 
-		// The mirror captures the session's emotional essence best; fall back
-		// to the raw input if the mirror somehow wasn't stored.
 		const queryText = session.mirrorText ?? session.rawInput ?? null;
 		return { intensity: metadata?.intensity ?? null, queryText };
 	},
 });
 
-/**
- * Apply the intensity ±3 proximity filter to the semantic candidates and
- * persist the top matches. Candidates arrive as raw keys (reflection ids)
- * ordered by relevance; we keep order, drop non-active / out-of-window
- * rows and the session owner's own reflections, and store the top 4.
- */
 export const finalizeSemanticMatches = internalMutation({
 	args: {
 		candidateKeys: v.array(v.string()),
@@ -195,11 +154,6 @@ export const finalizeSemanticMatches = internalMutation({
 	},
 });
 
-/**
- * Vector-search the pool for a session and precompute its peer matches.
- * Scheduled for Xolace+ sessions when the peers path is chosen; the
- * reactive matchForSession query upgrades from tag-cascade to these live.
- */
 export const computeSemanticMatches = internalAction({
 	args: { sessionId: v.id("sessions") },
 	handler: async (ctx, args) => {

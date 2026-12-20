@@ -1,26 +1,3 @@
-/**
- * The escalation alert (#992): one short email to the staff inbox each time
- * the safeguard writes a new escalation event, from any source, so a person
- * knows to look at admin's Escalations page. It holds where the event was
- * raised, the trigger type, the confidence, what the app did, the time, and
- * a link to the event in admin. Never the person's words, the evidence
- * line, their profile id, name or address.
- *
- * - Only a new event alerts: one `raiseEscalation` dedupes into an existing
- *   event (same session, same card, same source within a day) sends nothing.
- * - `ESCALATION_ALERT_TO` names the inbox; unset (dev, preview, e2e), nothing
- *   is scheduled. Nor is anything sent without `RESEND_API_KEY`.
- * - The link is built from `ADMIN_APP_URL`; unset, the email says where to
- *   look instead.
- * - `EMAIL_TEST_MODE` and `EMAIL_ALLOWLIST` apply as they do to the feedback
- *   alert (`productFeedback/alert.ts`), which this mirrors.
- * - Scheduled from the mutation that wrote the event, so it runs after the
- *   event is committed and a failed send never fails the crisis response.
- *
- * It tells staff; it doesn't reach the person. The crisis resources the app
- * showed them are the response. Who it was stays out of the email: the
- * event's page in admin shows it, behind the admin role.
- */
 import { v } from "convex/values";
 import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
@@ -50,12 +27,10 @@ import { resendClient } from "../outreach/email/resend";
 
 const TRAILING_SLASHES = /\/+$/;
 
-/** Call from the mutation that wrote a new event, after the insert. */
 export async function scheduleEscalationAlert(
 	ctx: MutationCtx,
 	eventId: Id<"escalation_events">
 ): Promise<void> {
-	// No inbox (dev, preview, e2e): don't schedule a job that would send nothing.
 	if (!process.env.ESCALATION_ALERT_TO) {
 		return;
 	}
@@ -72,10 +47,6 @@ const factsValidator = v.object({
 
 type Facts = typeof factsValidator.type;
 
-/**
- * What the alert may say about an event: no evidence, no profile, no
- * session. The returns validator is the allow-list.
- */
 export const facts = internalQuery({
 	args: { eventId: v.id("escalation_events") },
 	handler: async (ctx, { eventId }) => {
@@ -94,7 +65,6 @@ export const facts = internalQuery({
 	returns: v.union(v.null(), factsValidator),
 });
 
-/** Emails the inbox about one event, when the deployment names an inbox. */
 export const send = internalAction({
 	args: { eventId: v.id("escalation_events") },
 	handler: async (ctx, { eventId }) => {
@@ -119,11 +89,9 @@ export const send = internalAction({
 	returns: v.null(),
 });
 
-/** "2026-12-10 12:30 UTC": the inbox reads one zone. */
 const formatTime = (ms: number) =>
 	`${new Date(ms).toISOString().slice(0, 16).replace("T", " ")} UTC`;
 
-/** The event's page in admin, or null when `ADMIN_APP_URL` is unset. */
 function adminLink(eventId: Id<"escalation_events">): string | null {
 	const base = process.env.ADMIN_APP_URL?.trim().replace(TRAILING_SLASHES, "");
 	return base ? `${base}/escalations/${eventId}` : null;

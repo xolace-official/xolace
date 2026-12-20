@@ -24,12 +24,6 @@ import {
 	revokedReasonValidator,
 } from "./validators";
 
-/**
- * The client contract behind "Reach me on…" (#766, plan §9): which channels
- * this person has, in their order, choosing which comes first, pausing and
- * unlinking (#767). Linking itself is `telegram/link:createLink`.
- */
-
 const channelStatusValidator = v.union(
 	v.literal("linked"),
 	v.literal("paused"),
@@ -39,9 +33,9 @@ const channelStatusValidator = v.union(
 );
 
 /**
- * The channels "Reach me on…" can show: never email, which comes with the
- * account and which shipped app builds don't know (#914). Narrower than
- * `outreachChannelValidator` on purpose, so the return validator refuses it.
+ * The channels "Reach me on…" can show: never email, which shipped app builds
+ * don't know. Narrower than `outreachChannelValidator` on purpose, so the
+ * return validator refuses it.
  */
 const reachChannelValidator = v.union(v.literal("push"), v.literal("telegram"));
 type ReachChannel = Infer<typeof reachChannelValidator>;
@@ -54,7 +48,7 @@ const channelEntryValidator = v.object({
 	displayHandle: v.optional(v.string()),
 	/**
 	 * Telegram only: this account has linked it at some point. Unlike
-	 * `status`, it outlives the 30-day purge of revoked rows (#777's offer).
+	 * `status`, it outlives the 30-day purge of revoked rows.
 	 * Absent from older deployments.
 	 */
 	everLinked: v.optional(v.boolean()),
@@ -68,10 +62,8 @@ const channelEntryValidator = v.object({
 });
 type ChannelEntry = Infer<typeof channelEntryValidator>;
 
-/** Every channel a deployment can offer, in the default display order. */
 const ALL_CHANNELS: readonly ReachChannel[] = ["push", "telegram"];
 
-/** A live link's status: Plus-only and not Plus wins, then paused. */
 function linkStatus(
 	link: Doc<"channel_identities">,
 	unavailable: string | null
@@ -82,11 +74,6 @@ function linkStatus(
 	return link.status === "paused" ? "paused" : "linked";
 }
 
-/**
- * Whether this account ever linked Telegram. Every link grants a
- * `telegram_outreach` consent, and consent rows are append-only and kept until
- * account deletion, so they outlive the purge of revoked identity rows.
- */
 async function everLinkedTelegram(
 	ctx: QueryCtx,
 	emotionalProfileId: Id<"emotional_profiles">,
@@ -120,8 +107,6 @@ async function channelEntry(
 		requiresPlus: (await channelConfig(ctx, channel)).plan === "plus",
 	};
 	if (channel === "push") {
-		// Push is the app itself: nothing to link. With notifications off the
-		// router skips it (`push_off`), so it isn't open now.
 		return {
 			...common,
 			available: common.available && pushOn,
@@ -162,7 +147,7 @@ async function channelEntry(
 
 /**
  * One entry per channel this deployment offers (Telegram omitted with no
- * bot), in the person's order. Reactive, so the link step updates live.
+ * bot), in the person's order.
  */
 export const listChannels = query({
 	args: {},
@@ -179,14 +164,11 @@ export const listChannels = query({
 				[...routingOrder(notifications), ...ALL_CHANNELS].filter(isOffered)
 			),
 		];
-		// As the router reads it: absent preferences are off too.
 		const pushOn = notifications?.enabled === true;
 		const entries: ChannelEntry[] = [];
 		for (const channel of shown) {
 			entries.push(await channelEntry(ctx, channel, profile, pushOn));
 		}
-		// First = the channel routing would try first: the first in the
-		// routing order that is linked and open to them now.
 		const first = entries.find((e) => e.status === "linked" && e.available);
 		return entries.map((e) => ({ ...e, isFirst: e === first }));
 	},
@@ -236,10 +218,6 @@ export const refreshCountry = mutation({
 	returns: v.null(),
 });
 
-/**
- * Push is the app itself, and email comes with the account: neither can be
- * paused or unlinked here.
- */
 function linkableChannel(channel: OutreachChannel): "telegram" {
 	if (channel === "push" || channel === "email") {
 		throw new ConvexError({ channel, code: "channel_not_linkable" });

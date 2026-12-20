@@ -1,16 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * Plus dictation (#557): recorded audio in, Scribe transcript out.
- *
- * Failure modes: a free (or signed-out) caller reaching Scribe; an oversized
- * take reaching Scribe; the transcript not coming back; a Scribe failure
- * throwing instead of returning null.
- *
- * Daily cap (#558): minutes charged to vent's counter (or not at all); a
- * client under-reporting its duration; an over-cap caller still reaching
- * Scribe; concurrent takes all passing the check; a failed take eating budget; the counter never resetting; the env
- * override ignored.
- */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../_generated/api";
 import { expectCode } from "../test/fixtures.helpers";
@@ -53,7 +41,6 @@ describe("dictation.transcribe (#557)", () => {
 		expect(
 			await t.action(api.dictation.plus.transcribe, { audioBytes: AUDIO })
 		).toBe("je suis fatigué");
-		// No language_code: Scribe auto-detects.
 		const body = scribe.mock.calls[0][1].body as FormData;
 		expect(body.get("language_code")).toBeNull();
 	});
@@ -125,7 +112,6 @@ describe("dictation daily cap (#558)", () => {
 
 	it("charges by payload size when the client under-reports", async () => {
 		const s = await asNewUser();
-		// 120KB at 32kbps (4KB/s) is 30s of audio.
 		await s.t.action(api.dictation.plus.transcribe, {
 			audioBytes: new ArrayBuffer(120_000),
 			durationMs: 1000,
@@ -194,8 +180,6 @@ describe("dictation daily cap (#558)", () => {
 			durationMs: 30 * MIN,
 		});
 
-		// The status query reads no clock (Convex caches it): yesterday's
-		// cappedOn is the client's cue that the budget is back.
 		vi.setSystemTime(new Date("2026-10-15T00:30:00Z"));
 		expect(await s.t.query(api.dictation.plus.status, {})).toEqual({
 			cappedOn: Date.UTC(2026, 9, 14),

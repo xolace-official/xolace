@@ -1,9 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * Admin imports (admin v1 step 6c): the compare keeps the ingest's gates and
- * diffs field by field, apply runs one workflow per item in phase order, and
- * an item whose row moved on since the compare fails instead of overwriting.
- */
 import type { WorkflowId } from "@convex-dev/workflow";
 import type { FunctionArgs } from "convex/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -49,7 +44,6 @@ beforeEach(() => {
 		url: `https://r2.test/put/${key}`,
 	}));
 	vi.spyOn(r2, "deleteObject").mockResolvedValue(undefined);
-	// R2 "has" whatever a test marks uploaded, at the size it was PUT.
 	vi.spyOn(r2, "syncMetadata").mockImplementation((_ctx, key) => {
 		if (!uploaded.has(key)) {
 			return Promise.reject(new Error("NotFound"));
@@ -96,7 +90,6 @@ const nhs = {
 	slug: "nhs",
 };
 
-/** The source's terms as the Sources editor sends them: everything but its slug. */
 const { slug: _nhsSlug, ...terms } = nhs;
 
 type EntryArg = typeof internal.library.ingest.upsertEntry._args.entry;
@@ -114,14 +107,12 @@ const baseEntry = (slug: string): EntryArg => ({
 	title: `Title ${slug}`,
 });
 
-/** An entry as a dropped manifest holds it; the compare validates it, so tests can break it. */
 const entryRecord = (slug: string, extra: Record<string, unknown> = {}) => ({
 	...baseEntry(slug),
 	bodyPath: `bodies/${slug}.md`,
 	...extra,
 });
 
-/** Ingest an entry the way the script does, so it's stored with no `editedBy`. */
 async function ingestEntry(
 	t: Admin,
 	slug: string,
@@ -163,7 +154,6 @@ const item = (r: Awaited<ReturnType<typeof run>>, slug: string) => {
 	return found;
 };
 
-/** Runs every started item workflow to the end, including ones a finish starts. */
 async function settle(root: ReturnType<typeof setup>["root"]) {
 	// convex-test types each call by its concrete reference; the steps' are generic.
 	const untyped = root as unknown as Record<
@@ -292,7 +282,6 @@ describe("admin/imports compare", () => {
 			before: "Old body",
 			long: true,
 		});
-		// The entry credits a source that's new in the same drop, and the hub holds that entry.
 		expect(item(r, "fresh").action).toBe("new");
 		expect(item(r, "hub").action).toBe("new");
 
@@ -306,7 +295,6 @@ describe("admin/imports compare", () => {
 		expect(rejection("stored")).toMatch(NARRATION_ERROR);
 		expect(rejection("mind")).toMatch("in the drop twice");
 
-		// Compare writes nothing but the run.
 		const sources = await t.query(api.admin.sources.list, {});
 		expect(sources.map((s) => s.slug)).toEqual(["nhs"]);
 	});
@@ -397,7 +385,6 @@ describe("admin/imports apply", () => {
 		});
 		const hubs = await t.query(api.admin.hubs.list, {});
 		expect(hubs[0]?.items.map((i) => i.ref)).toEqual(["fresh", "explained"]);
-		// Written the way the script writes: no admin stamp.
 		const entries = await t.query(api.admin.library.list, {});
 		expect(entries.every((e) => e.editedBy === undefined)).toBe(true);
 	});
@@ -414,7 +401,6 @@ describe("admin/imports apply", () => {
 			number,
 			skipped: false,
 		});
-		// Someone edits the source while the import sits in review.
 		await other.mutation(api.admin.sources.save, {
 			slug: "nhs",
 			source: { ...terms, name: "NHS England" },
@@ -486,7 +472,6 @@ describe("admin/imports audio", () => {
 			t.mutation(api.admin.imports.apply, { number })
 		).rejects.toThrow("uploading");
 
-		// The browser PUTs the thumbnail but its audio never lands.
 		uploaded.set(`thumb/${SHA("b")}.webp`, 200);
 		await t.mutation(api.admin.imports.uploaded, { number });
 		await t.mutation(api.admin.imports.apply, { number });
@@ -500,7 +485,6 @@ describe("admin/imports audio", () => {
 			status: "failed",
 		});
 
-		// It arrives; Retry runs the item again.
 		const audioKey = uploads[0]?.url.replace("https://r2.test/put/", "") ?? "";
 		expect(audioKey).toMatch(CALM_ONE_AUDIO_KEY);
 		uploaded.set(audioKey, 1000);
@@ -594,7 +578,6 @@ describe("admin/imports audio", () => {
 				role: "tracks",
 			},
 		]);
-		// The backfill (or an upload's own measure) lands while it's in review.
 		const peaks = Array.from({ length: 60 }, (_, i) => (i % 5) / 5);
 		await t.mutation(internal.audio.trackPeaks.save, {
 			peaks,

@@ -1,17 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * The monthly prompt's state (B2, redesign "Coming back"): waiting until the
- * user reads it, writes about it or lets it pass; read and written carry it
- * to the reflect card for a week, then a scheduled mutation lets it go.
- *
- * Failure modes, written before the code:
- *  1. Let it pass still carries the prompt, or lets it come back.
- *  2. Reading twice (or reading after writing) restarts the week.
- *  3. The week never ends, or ends early, or a cleared prompt reappears.
- *  4. One user's choice changes what another sees.
- *  5. The wrong event waits: one that isn't on in the user's day, or a
- *     lower-priority one ahead of a higher one.
- */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
@@ -98,7 +85,6 @@ const stateRows = (user: SeededUser) =>
 			.collect()
 	);
 
-/** Moves the clock and runs whatever came due. */
 async function advance(user: SeededUser, ms: number) {
 	vi.advanceTimersByTime(ms);
 	await user.root.finishInProgressScheduledFunctions();
@@ -148,7 +134,6 @@ describe("let it pass", () => {
 		const [row] = await stateRows(user);
 		expect(row?.choice).toBe("passed");
 		expect(row).not.toHaveProperty("carryUntil");
-		// The expiry scheduled by the read finds nothing to clear.
 		await advance(user, CARRY_MS);
 		expect(await carried(user)).toBeNull();
 		expect((await stateRows(user))[0]?.choice).toBe("passed");
@@ -310,8 +295,6 @@ describe("auth", () => {
 	});
 
 	it("refuses a first choice on an event that's on nowhere", async () => {
-		// NOW is 2026-06-10 12:00 UTC: the 9th has ended everywhere (UTC−12 is
-		// at the 10th's midnight); the 11th has begun at UTC+14; the 12th hasn't.
 		const user = await asNewUser();
 		const ended = await addEvent(user, {
 			endDate: "2026-06-09",

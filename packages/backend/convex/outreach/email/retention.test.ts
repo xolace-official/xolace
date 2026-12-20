@@ -1,9 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * #917: how long the Resend component keeps an email (ADR 0004). What can go
- * wrong: the cleanup runs more often than daily, or not at all; a cutoff
- * drifts, so an address sits in Convex longer than about 8 days.
- */
 import resendTest from "@convex-dev/resend/test";
 import { describe, expect, it } from "vitest";
 import { internal } from "../../_generated/api";

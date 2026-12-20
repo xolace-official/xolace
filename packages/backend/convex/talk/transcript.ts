@@ -6,9 +6,6 @@ export interface TalkLine {
 	text: string;
 }
 
-// A talk's own cap on the mirror input (#592): a 15-min talk plus a 5-min
-// "Say more" runs well past the typed 5,000. Generous; the talk ceiling is
-// the real bound.
 export const MAX_TALK_INPUT = 20_000;
 
 /**
@@ -39,10 +36,8 @@ export function talkLines(messages: OpenAIMessage[]): TalkLine[] {
 	return lines;
 }
 
-/** The mirror's input: the person's lines only, keeping the end past the cap. */
 export function personText(lines: TalkLine[]): string {
 	const text = lines
-		// `said` again: rows stored before noise was dropped at the door.
 		.filter((l) => l.role === "person" && said(l))
 		.map((l) => l.text)
 		.join("\n")

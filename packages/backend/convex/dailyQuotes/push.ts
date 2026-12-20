@@ -11,37 +11,14 @@ import { quoteOpened } from "./opened";
 import { LATE_LIMIT_MS, nextSlotAt, SWEEP_EVERY_MS } from "./schedule";
 import type { DailyQuoteSetting } from "./validators";
 
-/**
- * The daily quote push (B19): today's quote, sent through the outreach layer
- * at the person's chosen local time. Outreach decides whether and where (the
- * crisis hold, the quiet window, the channel); this decides whether it would
- * help at all:
- *
- * - only once today's quote is made (the nightly generator's curated row);
- * - never once it's open (`quoteOpened`), here or when the push goes out;
- * - the backoff. A send is *ignored* when it reached the person (a delivery
- *   `sent`) and they hadn't opened its quote, or tapped the push, by the next
- *   slot, when it's settled. After `EVERY_OTHER_DAY_AFTER` ignored in a row it
- *   goes every other day; after `PAUSE_AFTER` it pauses with one last line.
- *   Opening any quote starts it over. A send that never reached them (held,
- *   no channel) counts neither way.
- */
-
 export const EVERY_OTHER_DAY_AFTER = 5;
 export const PAUSE_AFTER = 10;
 
 const HOUR = 3_600_000;
-/** Every other day: a slot this soon after the last send is skipped. */
 const EVERY_OTHER_DAY_GAP_MS = 36 * HOUR;
 
-/** Rows one sweep takes; a full batch sweeps again straight away. */
 const SWEEP_BATCH = 50;
 
-/**
- * Today's quote as the app would show it: the personalised one for Xolace+,
- * else the curated one. Null until the generator has finished for the day
- * (curated is its last step).
- */
 async function todaysQuote(
 	ctx: MutationCtx,
 	profile: Doc<"emotional_profiles">,
@@ -65,10 +42,6 @@ async function todaysQuote(
 	return { opened: rows.some(quoteOpened), shown };
 }
 
-/**
- * Settle the last send: opened (or tapped) starts the backoff over, ignored
- * counts one more, and one that never reached the person counts neither way.
- */
 async function settle(
 	ctx: MutationCtx,
 	row: Doc<"daily_quote_pushes">
@@ -81,7 +54,6 @@ async function settle(
 		? await ctx.db.get("daily_quotes", row.lastQuoteId)
 		: null;
 	if (!(outreach && quote)) {
-		// Erased meanwhile: nothing left to judge.
 		return row.ignored;
 	}
 	const deliveries = await ctx.db
@@ -115,7 +87,6 @@ async function setting(
 	};
 }
 
-/** What one due row came to; for the sweep's tests and logs. */
 export type DailyQuoteDecision =
 	| "off"
 	| "not_due"
@@ -126,7 +97,6 @@ export type DailyQuoteDecision =
 	| "sent"
 	| "held";
 
-/** Decide one due row, and move it to its next time. */
 export async function decide(
 	ctx: MutationCtx,
 	row: Doc<"daily_quote_pushes">,
@@ -145,8 +115,6 @@ export async function decide(
 		return "off";
 	}
 
-	// The slot as the person's zone has it now: a moved zone, or a slot too
-	// long gone, waits for the next one.
 	const slotAt = nextSlotAt(timezone, dailyQuote.slot, now - LATE_LIMIT_MS);
 	if (slotAt > now) {
 		await ctx.db.patch("daily_quote_pushes", row._id, { dueAt: slotAt });
@@ -169,7 +137,6 @@ export async function decide(
 			intent: "daily_quote",
 			provenance: { triggerReason: "daily_quote_paused" },
 		});
-		// Deletes the row.
 		await updateNotificationPrefs(ctx, row.emotionalProfileId, {
 			dailyQuote: { enabled: false, pausedAt: now, slot: dailyQuote.slot },
 		});
@@ -179,7 +146,6 @@ export async function decide(
 	const date = quoteDay(now);
 	const today = await todaysQuote(ctx, profile, date);
 	if (!today) {
-		// Still being made: look again next sweep, while the slot lasts.
 		const retryAt = now + SWEEP_EVERY_MS;
 		await ctx.db.patch("daily_quote_pushes", row._id, {
 			...settled,
@@ -209,8 +175,6 @@ export async function decide(
 	const { shown } = today;
 	const curated = shown.type === "curated";
 	const result = await ctx.runMutation(internal.outreach.enqueue.enqueue, {
-		// Curated or personalised, the push opens on the quote's own words: a
-		// public surface may show a personal quote (ADR 0005).
 		content: {
 			body: `“${openingWords(shown.text)}”`,
 			title: DAILY_QUOTE_COPY.title,
@@ -221,7 +185,6 @@ export async function decide(
 		moment: { kind: "daily_quote", quoteId: shown._id },
 		provenance: { triggerReason: `daily_quote_${dailyQuote.slot}` },
 		// Telegram's history outlives the lock screen, so it keeps the stricter
-		// bar (ADR 0005): a personalised quote's words never go there.
 		variants: {
 			telegram: curated
 				? { body: DAILY_QUOTE_COPY.title, quote: shown.text.trim() }
@@ -241,10 +204,6 @@ export async function decide(
 	return queued ? "sent" : "held";
 }
 
-/**
- * The sweep: every profile whose slot has come, oldest first. Runs every
- * `SWEEP_EVERY_MINUTES`; a full batch runs again straight away.
- */
 export const sweep = internalMutation({
 	args: {},
 	handler: async (ctx) => {

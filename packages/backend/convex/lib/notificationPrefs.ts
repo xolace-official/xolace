@@ -23,16 +23,6 @@ const preferencesOf = (
 		)
 		.unique();
 
-/**
- * Read-merge-write for the nested `preferences.notifications` object.
- *
- * All writes to notification preferences must go through this helper to
- * avoid a `ctx.db.patch` that accidentally replaces the whole sub-object
- * with a partial — preserving every field the caller didn't touch.
- *
- * It also keeps the daily quote push's schedule (`daily_quote_pushes`) in
- * step when the setting or the time zone changes (B19).
- */
 export async function updateNotificationPrefs(
 	ctx: MutationCtx,
 	emotionalProfileId: Id<"emotional_profiles">,
@@ -52,8 +42,6 @@ export async function updateNotificationPrefs(
 	if ("dailyQuote" in partial || movedZone) {
 		await syncDailyQuoteSchedule(ctx, emotionalProfileId, notifications);
 	}
-	// An event-anchored follow-up nudges at 10:00 their time, past their
-	// quiet window (#1110): either moving moves it.
 	const movedQuiet =
 		"quietWindow" in partial &&
 		JSON.stringify(partial.quietWindow) !==
@@ -63,29 +51,15 @@ export async function updateNotificationPrefs(
 	}
 }
 
-/**
- * The features with a push switch of their own in `preferences.notifications`.
- * Absent means on.
- */
 export type PushFeature = "gifts" | "letters" | "pieces";
 
-/**
- * Whether one feature's push may reach someone now. When it may, it carries
- * their notification settings for the caller's own checks (quiet hours).
- */
 export type PushGate =
 	| { open: true; notifications: NotificationPrefs }
 	| {
 			open: false;
-			/** An account on its way out or suspended, the main switch, or the feature's. */
 			why: "account_inactive" | "notifications_off" | "feature_off";
 	  };
 
-/**
- * The checks every feature push makes before it goes: an active account, the
- * main switch on and the feature's own switch not off. Quiet hours stay the
- * caller's: letters and gifts wait them out, pieces don't.
- */
 export async function featurePushGate(
 	ctx: MutationCtx,
 	emotionalProfileId: Id<"emotional_profiles">,
@@ -131,8 +105,6 @@ export function pushSwitch(feature: PushFeature) {
 			args: { on: v.boolean() },
 			handler: async (ctx, args) => {
 				const { profile } = await requireAuth(ctx);
-				// Every account gets a preferences row at sign-up; none means a broken
-				// account, and a switch that silently does nothing would hide it.
 				if (!(await preferencesOf(ctx, profile._id))) {
 					throw new ConvexError({
 						code: "preferences_not_found",

@@ -1,14 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * Signing a gift with a name and a note (#1026), through the functions the
- * app calls, with the letters check's model calls and RevenueCat stubbed.
- * Failure modes: a note the letters check refuses goes out anyway, or is
- * refused without a reason the giver can act on; a client skips the check
- * and signs with words that never passed it; the name and note land on
- * someone else's gift, or change once set; a gift the webhook recorded first
- * never gains them; the claimer doesn't see them; they outlive the giver's
- * account.
- */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
@@ -33,7 +23,6 @@ vi.mock("../lib/pushNotifications", async (orig) => ({
 	pushNotifications: { removeToken: async () => null },
 }));
 
-/** The letters check's two halves: what they answer, and the words they saw. */
 const check = vi.hoisted(() => ({
 	safety: {} as WordsVerdict,
 	seen: [] as string[],
@@ -90,7 +79,6 @@ const sign = (
 const giftRow = (user: SeededUser, giftId: Id<"gifts">) =>
 	user.root.run((ctx) => ctx.db.get("gifts", giftId));
 
-/** The giver's newest gift, once recorded. */
 async function newestGift(user: SeededUser) {
 	const [gift] = await user.t.query(api.gifts.give.given, {});
 	if (!gift) {
@@ -99,7 +87,6 @@ async function newestGift(user: SeededUser) {
 	return gift;
 }
 
-/** Buys a gift the app records right after the purchase; resolves to it. */
 async function boughtByApp(user: SeededUser, transactionId = "txn_1") {
 	rc.buy(user.profileId, { productId: GIFT, transactionId });
 	await user.t.action(api.gifts.give.recordPurchases, {});
@@ -113,7 +100,6 @@ describe("checking a name and note before payment (#1026)", () => {
 		expect(await checkSignature(user, { name: NAME, note: NOTE })).toEqual({
 			ok: true,
 		});
-		// The check reads what the recipient will: the note, signed.
 		expect(check.seen).toEqual([`${NOTE}\n\n— ${NAME}`]);
 	});
 
@@ -145,8 +131,6 @@ describe("checking a name and note before payment (#1026)", () => {
 			await checkSignature(user, { note: "Look at https://example.com" })
 		).toMatchObject({ ok: false, reason: "link" });
 
-		// A letter to a stranger can't name anyone or wander off topic; a
-		// gift's note to someone the giver knows may.
 		check.verdict = { ...PASSES, fixable: "identifying" };
 		expect(await checkSignature(user, { note: NOTE })).toEqual({ ok: true });
 		check.verdict = { ...PASSES, fixable: "off_topic" };
@@ -273,7 +257,6 @@ describe("signing the gift just bought (#1026)", () => {
 		const gift = await newestGift(user);
 		expect(await giftRow(user, gift.id)).not.toHaveProperty("note");
 
-		// The app's post-purchase action finds it recorded, then signs it.
 		expect(await user.t.action(api.gifts.give.recordPurchases, {})).toEqual({
 			recorded: 0,
 		});
@@ -320,7 +303,6 @@ describe("what can't sign a gift (#1026)", () => {
 		const giver = await asNewUser();
 		const other = await asNewUser(2, giver.root);
 		const gift = await boughtByApp(giver);
-		// The other person's words passed: they still can't sign this gift.
 		await checkSignature(other, { name: NAME, note: NOTE });
 
 		expect(await sign(other, gift.id)).toBe("not_giver");
@@ -345,7 +327,6 @@ describe("what can't sign a gift (#1026)", () => {
 
 		expect(await sign(user, second.id)).toBe("signed");
 		expect(await sign(user, first.id)).toBe("not_checked");
-		// The same words checked again sign the next one.
 		await checkSignature(user, { name: NAME, note: NOTE });
 		expect(await sign(user, first.id)).toBe("signed");
 	});

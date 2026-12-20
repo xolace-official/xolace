@@ -24,18 +24,6 @@ function nextTier(tier: RetentionTier): RetentionTier | null {
 		: null;
 }
 
-/**
- * One bounded pass of everything retention deletes for one profile, at
- * `cutoff`: sessions (with their cascade), old semantic-profile versions,
- * closed stretches, steadiness insights, feedback and letters. At most
- * `BATCH_SIZE` rows of each (letters: their own batch).
- *
- * Shared by this job and the purge Settings runs when someone shortens
- * retention (`privacy/retention.applyRetentionNow`), so the two can't drift.
- *
- * @returns `moreSessions`: the session batch was full, so sessions may
- * remain. `more`: any sweep was full, so another pass may delete more.
- */
 export async function purgeProfilePastCutoff(
 	ctx: MutationCtx,
 	emotionalProfileId: Id<"emotional_profiles">,
@@ -58,10 +46,6 @@ export async function purgeProfilePastCutoff(
 		);
 	}
 
-	// Sweep old memory profile VERSIONS past the cutoff. The current version
-	// stays while any of its sources do; once it was built only from sessions
-	// this purges, it goes too (#1075): nothing outlives its source. Full
-	// deletion happens in dataWipe.
 	const profileRow = await ctx.db.get("emotional_profiles", emotionalProfileId);
 	const oldProfileVersions = await ctx.db
 		.query("semantic_profiles")
@@ -83,9 +67,6 @@ export async function purgeProfilePastCutoff(
 		}
 	}
 
-	// Closed compounding stretches that ended before the cutoff. The lower
-	// bound skips open rows (endedAt absent sorts first): retention never
-	// ends a stretch, and an open one keeps its stored anchor (ADR 0020).
 	const oldStretches = await ctx.db
 		.query("compounding_stretches")
 		.withIndex("by_emotionalProfileId_and_endedAt", (q) =>
@@ -99,7 +80,6 @@ export async function purgeProfilePastCutoff(
 		await ctx.db.delete("compounding_stretches", stretch._id);
 	}
 
-	// Steadiness insights citing a session past the cutoff go with it (#525).
 	const oldInsights = await ctx.db
 		.query("steadiness_insights")
 		.withIndex("by_emotionalProfileId_and_oldestCitedAt", (q) =>
@@ -110,7 +90,6 @@ export async function purgeProfilePastCutoff(
 		await ctx.db.delete("steadiness_insights", insight._id);
 	}
 
-	// Delete feedback records for this profile older than the retention cutoff
 	const feedbackRecords = await ctx.db
 		.query("feedback")
 		.withIndex("by_profile_and_created", (q) =>
@@ -121,7 +100,6 @@ export async function purgeProfilePastCutoff(
 		await ctx.db.delete("feedback", record._id);
 	}
 
-	// Letters: what they sent and what they received, each side on its own.
 	const moreLetters = await purgeLettersPastCutoff(
 		ctx,
 		emotionalProfileId,
@@ -131,8 +109,6 @@ export async function purgeProfilePastCutoff(
 
 	const moreSessions = oldSessions.length === BATCH_SIZE;
 	return {
-		// Versions are read oldest first, so a batch with any kept version
-		// (current, or inside the cutoff) has nothing past the cutoff after it.
 		more:
 			moreSessions ||
 			deletedVersions === BATCH_SIZE ||
@@ -145,7 +121,6 @@ export async function purgeProfilePastCutoff(
 }
 
 /**
- * Purge session data older than the user's retention preference.
  * Processes one retention tier per invocation (Convex allows only one
  * paginated query per mutation) and self-reschedules to continue.
  */
@@ -169,7 +144,6 @@ export const enforce = internalMutation({
 			.withIndex("by_retention", (q) => q.eq("dataRetentionPreference", tier))
 			.paginate({ cursor, numItems: PREFS_PAGE_SIZE });
 
-		// Shared with privacy/retention's count and confirmed purge.
 		const cutoff = retentionCutoff(tier, Date.now());
 		let moreSessionWork = priorPending;
 
@@ -194,7 +168,6 @@ export const enforce = internalMutation({
 		}
 
 		if (moreSessionWork) {
-			// Restart this tier's pref scan on the next run so stalled deletions resume.
 			await ctx.scheduler.runAfter(0, internal.jobs.dataRetention.enforce, {
 				cursor: null,
 				tier,

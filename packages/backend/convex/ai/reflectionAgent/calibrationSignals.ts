@@ -1,45 +1,23 @@
 import type { Doc } from "../../_generated/dataModel";
 
-// =============================================================
-// TONE / CALIBRATION ADAPTATION — pure signal logic (Phase 4, Loop #1).
-//
-// The rule-code that turns a session window into the "what lands" prose.
-// DETERMINISTIC BY DESIGN: no model call, per the constitution rule ("no
-// feature may call an LLM to re-derive something the Understanding already
-// knows"). Kept free of Convex ctx so it stays unit-testable; the mutation
-// side lives in calibration.ts.
-// =============================================================
-
-// Below this many landed/missed outcomes the signal is noise — write nothing
-// and let the profile stay quiet until there's real evidence.
 const MIN_OUTCOMES = 5;
 const MIN_TONE_SAMPLE = 3;
 const MIN_LENGTH_SAMPLE = 3;
 const MIN_MOOD_SAMPLE = 5;
 
-// Directive thresholds — the tuning knobs for what each branch asserts.
-// Confirm rate: at/above HIGH the first mirror reliably lands; at/below LOW it
-// reliably misses. Between them, stay quiet.
 const HIGH_CONFIRM_RATE = 0.7;
 const LOW_CONFIRM_RATE = 0.4;
-// Median landed length vs missed: below SHORTER → prefers tighter mirrors;
-// above LONGER → prefers fuller ones.
 const SHORTER_LENGTH_RATIO = 0.85;
 const LONGER_LENGTH_RATIO = 1.15;
-// Minimum confirm-rate gap between the top two tones to name a favourite.
 const TONE_GAP = 0.2;
-// Post-session mood: at/above LIGHTER → sessions usually lift; at/above HEAVIER
-// → they don't reliably lift, so favour accompaniment.
 const LIGHTER_MOOD_RATIO = 0.5;
 const HEAVIER_MOOD_RATIO = 0.4;
 
 type Outcome = "confirmed" | "refined" | "gave_up";
 
-/** The raw statistical signal calibration is computed from. */
 export interface CalibrationSignals {
-	// Mirror character lengths bucketed by how they landed.
 	lengthConfirmed: number[];
-	lengthMissed: number[]; // refined + gave_up
+	lengthMissed: number[];
 	mood: { lighter: number; same: number; heavier: number };
 	outcomes: Record<Outcome, number>;
 	toneOutcomes: Record<string, { confirmed: number; total: number }>;
@@ -50,7 +28,6 @@ export type SessionSignalRow = Pick<
 	"confirmationState" | "toneUsed" | "mirrorText" | "postSessionMood"
 >;
 
-/** Fold a session window into the calibration signal (pure). */
 export function deriveCalibrationSignals(
 	rows: SessionSignalRow[]
 ): CalibrationSignals {
@@ -64,7 +41,6 @@ export function deriveCalibrationSignals(
 
 	for (const row of rows) {
 		const state = row.confirmationState;
-		// "abandoned" carries no signal about whether the mirror landed.
 		if (state === "confirmed" || state === "refined" || state === "gave_up") {
 			signals.outcomes[state] += 1;
 
@@ -110,12 +86,6 @@ function median(xs: number[]): number {
 		: sorted[mid];
 }
 
-/**
- * Derive the "what lands" calibration prose from the signal (pure). Returns
- * null when there isn't enough evidence — the profile stays quiet rather than
- * asserting a preference from noise. Each line is a directive the articulator
- * can act on; middling/ambiguous signals emit nothing on purpose.
- */
 export function computeCalibration(signals: CalibrationSignals): string | null {
 	const { confirmed, refined, gave_up } = signals.outcomes;
 	const total = confirmed + refined + gave_up;
@@ -125,7 +95,6 @@ export function computeCalibration(signals: CalibrationSignals): string | null {
 
 	const lines: string[] = [];
 
-	// 1. How readily the first mirror lands → claim strength.
 	const confirmRate = confirmed / total;
 	if (confirmRate >= HIGH_CONFIRM_RATE) {
 		lines.push(
@@ -137,7 +106,6 @@ export function computeCalibration(signals: CalibrationSignals): string | null {
 		);
 	}
 
-	// 2. Mirror length preference — compare what landed vs what didn't.
 	if (
 		signals.lengthConfirmed.length >= MIN_LENGTH_SAMPLE &&
 		signals.lengthMissed.length >= MIN_LENGTH_SAMPLE
@@ -153,8 +121,6 @@ export function computeCalibration(signals: CalibrationSignals): string | null {
 		}
 	}
 
-	// 3. Which tone resonates — only meaningful once tone actually varies
-	//    (today toneUsed echoes the preference; Loop #2 makes it vary).
 	const tones = Object.entries(signals.toneOutcomes).filter(
 		([, s]) => s.total >= MIN_TONE_SAMPLE
 	);
@@ -168,7 +134,6 @@ export function computeCalibration(signals: CalibrationSignals): string | null {
 		}
 	}
 
-	// 4. Whether sessions tend to help — accompaniment vs resolution posture.
 	const moodTotal =
 		signals.mood.lighter + signals.mood.same + signals.mood.heavier;
 	if (moodTotal >= MIN_MOOD_SAMPLE) {

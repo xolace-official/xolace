@@ -1,12 +1,3 @@
-/**
- * The hourly sweep (spec §5.3): four steps started side by side, so one
- * failing never starves the others. Pool rows due a refresh; waiting letters
- * in the order they passed (FIFO, #749) with those waiting too long returned,
- * started {@link PLACE_AFTER_MS} later so the refresh has usually run;
- * unchecked letters due a re-check; and the invite flag. Each step works in
- * bounded pages and schedules its own next page. Two sweeps overlapping only
- * repeat work: every write re-reads the row it changes.
- */
 import { v } from "convex/values";
 import { internal } from "../_generated/api";
 import type { Doc } from "../_generated/dataModel";
@@ -42,7 +33,6 @@ export const run = internalMutation({
 	returns: v.null(),
 });
 
-/** Pool rows whose `poolCheckAt` passed. A refresh always moves it on. */
 export const refreshDue = internalMutation({
 	args: {},
 	handler: async (ctx) => {
@@ -64,22 +54,11 @@ export const refreshDue = internalMutation({
 	returns: v.null(),
 });
 
-/** Where `placeWaiting` stopped: the last letter it handled, in index order. */
 const placeCursorValidator = v.object({
 	checkedAt: v.number(),
 	creationTime: v.number(),
 });
 
-/**
- * Waiting letters, oldest pass first: return those past the wait, place the
- * rest. Returns and skips are cheap and run `SWEEP_BATCH` to a mutation; a
- * placement reads the pool, so each runs in a mutation of its own and the
- * next one is scheduled after it. Once a letter finds no one because of the
- * pool, the rest of this sweep skips its language (or, inside an aim window,
- * its language and aim): the next letter would read the same pool. When only
- * its sender stood in the way (their own row, a block) or the walk stopped
- * early, only that sender's letters there are skipped.
- */
 export const placeWaiting = internalMutation({
 	args: {
 		after: v.optional(placeCursorValidator),
@@ -136,22 +115,18 @@ export const placeWaiting = internalMutation({
 	returns: v.null(),
 });
 
-/** The skip key for a letter's own aim inside its window. */
 const aimKey = (letter: Doc<"letters">) =>
 	`${letter.language}:${letter.aim ?? ""}`;
 
-/** A pool's skip key narrowed to one sender's letters. */
 const senderKey = (pool: string, letter: Doc<"letters">) =>
 	`${pool}#${letter.senderProfileId ?? ""}`;
 
-/** Whether this sweep already found no one for a letter like this one. */
 function skippedBy(skip: Set<string>, letter: Doc<"letters">): boolean {
 	return [letter.language, aimKey(letter)].some(
 		(pool) => skip.has(pool) || skip.has(senderKey(pool, letter))
 	);
 }
 
-/** "Not placed. No one it fit came along this time." (decision C) */
 async function returnUnplaced(
 	ctx: MutationCtx,
 	letter: Doc<"letters">
@@ -165,11 +140,6 @@ async function returnUnplaced(
 	}
 }
 
-/**
- * Unchecked letters: returned past the wait, otherwise re-checked once the
- * re-check they're due is overdue (past the scheduled ones, or one that failed
- * before it wrote anything), at most `RECHECK_SWEEP_MAX` a sweep.
- */
 export const uncheckedDue = internalMutation({
 	args: {
 		cursor: v.optional(v.string()),
@@ -197,8 +167,6 @@ export const uncheckedDue = internalMutation({
 					RECHECK_OVERDUE_MS <=
 					now
 			) {
-				// Due again from now, so an overlapping sweep doesn't start a
-				// second, and the next one retries if this one fails too.
 				await ctx.db.patch("letters", letter._id, { recheckDueAt: now });
 				await ctx.scheduler.runAfter(0, internal.letters.check.recheck, {
 					letterId: letter._id,
@@ -217,13 +185,6 @@ export const uncheckedDue = internalMutation({
 	returns: v.null(),
 });
 
-/**
- * Whether the session-end write card may invite a letter: not while more
- * letters wait than `INVITE_BACKLOG_DAYS` of recent placements (§9). Kept on
- * one row so `status.get` reads a single document, written only when the flag
- * changes so subscribed clients don't re-run every hour (`updatedAt` is when
- * it last changed).
- */
 export const invite = internalMutation({
 	args: {},
 	handler: async (ctx) => {

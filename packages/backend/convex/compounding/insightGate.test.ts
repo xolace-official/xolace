@@ -1,21 +1,3 @@
-/**
- * The steadiness-insight quality gate (#525, #526, ADR 0019). Failure modes:
- * an insight shown that cites under two sessions, a burned or someone else's
- * session, or sessions that never touched its domains; one a template could
- * write (restating the score, "came up in 6 of 10 sessions"); generic comfort;
- * a sensitive life area or clinical label; one contradicting the score's
- * direction. And the #526 bar: a log recap (a list of dates, a string of their
- * own quotes, a restated count) or a mirror-style reframe of one moment (its
- * sessions bunched in a single week) passing as a revelation; an overall
- * insight resting on one domain; a "what you say vs after" with no check-ins
- * behind it; "where relief came from" citing nothing that ended lighter.
- * And a named domain with no live score (its sessions all past the loader's
- * window) crashing the save instead of being refused (#535).
- *
- * shownNow (read time): an insight shown before its domains unlock, one
- * leaning on "your usual" before the domain settles, or one left beside a
- * score that has since moved past its reliable-change band.
- */
 import { describe, expect, it } from "vitest";
 import type { Domain } from "../lib/understandingVocab";
 import {
@@ -144,7 +126,6 @@ describe("gateInsight", () => {
 	});
 
 	it("lets an overall insight cite a session about a part of life it doesn't name, e.g. one still warming", () => {
-		// Love is cited but unnamed; every named domain still has a session of its own.
 		expect(
 			reason(
 				draft({ citedSessionIds: ["a", "b", "g"], domains: ["work", "health"] })
@@ -176,7 +157,6 @@ describe("gateInsight", () => {
 			});
 			expect(reason({ ...crowding, direction: "higher" })).toMatch("direction");
 			expect(reason({ ...crowding, direction: "lower" })).toBeNull();
-			// Love sits exactly at its usual: neither lower nor higher.
 			expect(
 				reason({ ...crowding, direction: "higher", domains: ["love", "work"] })
 			).toMatch("direction");

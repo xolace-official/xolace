@@ -1,16 +1,6 @@
-/**
- * The steadiness-insight quality gate (#525, #526, ADR 0019): pure, so every
- * rule is a test. An insight is kept only if it is grounded (citable sessions
- * that touched what it names, spread across time, kind-specific evidence, the
- * score's direction) and is neither a template line nor a recap of their log.
- * A rejection's reason goes back to the model, so it can try again with
- * something real. shownNow is the read-time half: unlock, settled, stale.
- */
 import type { Domain } from "../lib/understandingVocab";
 
-/** Cross-domain, under the overall dial: one thread under separate problems, and crowding out. */
 export const OVERALL_KINDS = ["thread", "crowding"] as const;
-/** In one domain's detail card: what you say vs what happens after, where relief came from, what never appears. */
 export const DOMAIN_KINDS = ["say_vs_after", "relief", "absence"] as const;
 export const INSIGHT_KINDS = [...OVERALL_KINDS, ...DOMAIN_KINDS] as const;
 export type InsightKind = (typeof INSIGHT_KINDS)[number];
@@ -22,15 +12,12 @@ export const isOverall = (kind: string) =>
 
 export interface InsightDraft {
 	citedSessionIds: string[];
-	/** What the text says about its first domain now against its usual. */
 	direction: Direction;
-	/** One domain; an overall insight names every domain it spans, the lead one first. */
 	domains: Domain[];
 	kind: InsightKind;
 	text: string;
 }
 
-/** A session this person may be shown a citation of: theirs, kept, still here. */
 export interface CitableSession {
 	at: number;
 	checkedIn: boolean;
@@ -40,7 +27,6 @@ export interface CitableSession {
 }
 
 export interface GateEvidence {
-	/** Raw (ungated) steadiness and baseline per domain; warming ones can't be named (shownNow would hide them). */
 	domains: Map<
 		Domain,
 		{ steadiness: number; baseline: number; warming?: boolean }
@@ -49,17 +35,14 @@ export interface GateEvidence {
 }
 
 const DAY = 86_400_000;
-/** Something only seen from a distance: its sessions span at least this, never one week. */
 const SPAN_DAYS = 14;
 const MIN_CHARS = 40;
 const MAX_CHARS = 320;
 const MIN_CONTENT_WORDS = 5;
 
-// ponytail: word lists, not a classifier. Extend them when a bad insight slips through.
 const SENSITIVE = /\b(trauma\w*|abus\w*|neglect\w*|addict\w*)\b/i;
 const CLINICAL =
 	/\b(diagnos\w*|disorders?|symptoms?|clinical\w*|ptsd|bipolar|depression|therap\w*)\b/i;
-/** The machinery's words, never the person's. */
 const INTERNAL =
 	/\b(intensity|classifier|confidence|steadiness score|session ids?)\b/i;
 const GENERIC = [
@@ -82,7 +65,6 @@ const GENERIC = [
 
 const MONTH =
 	"(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\\.?";
-/** "Aug 9" or "9 August": a date someone could look up in their log. */
 const DATE = new RegExp(
 	`\\b(?:${MONTH}\\s+\\d{1,2}(?:st|nd|rd|th)?|\\d{1,2}(?:st|nd|rd|th)?\\s+(?:of\\s+)?${MONTH})\\b`,
 	"gi"
@@ -90,17 +72,14 @@ const DATE = new RegExp(
 const MANY =
 	"(?:\\d+|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|several)";
 const NUM = `(?:one|${MANY})`;
-/** "four times", "6 of your last 10", "twice": a tally, not a meaning. Durations ("eleven weeks"), "one of those" and "once you've" pass. */
 const COUNT = new RegExp(
 	`\\b(?:${NUM}\\s+(?:times|sessions?|conversations?)|${MANY}\\s+(?:of|out of)\\s+(?:your|the|those|these|them|its|last)|twice)\\b`,
 	"i"
 );
-/** A quoted span: 'fine', "fine", ‘fine’, “fine”. Apostrophes inside words don't open one. */
 const QUOTE =
 	/(?:^|[\s(—–-])['"‘“]([^'"‘’“”]{1,60}?)['"’”](?=[\s.,;:!?)—–-]|$)/g;
 const MAX_QUOTES = 2;
 
-/** Words a score-and-counts template is made of; an insight needs more than these. */
 const TEMPLATE_WORDS = new Set(
 	(
 		"steadiness usual normal normally heavier lighter heavy light lower higher below above lately recently " +
@@ -115,7 +94,6 @@ const TEMPLATE_WORDS = new Set(
 type Result = { ok: true } | { ok: false; reason: string };
 const no = (reason: string): Result => ({ ok: false, reason });
 
-/** Where a score stands against its usual. */
 function sideOf(
 	steadiness: number,
 	baseline: number
@@ -160,8 +138,6 @@ export function gateInsight(
 				`Session ${id} can't be cited (burned, gone, or not in the evidence).`
 			);
 		}
-		// Relief is often found elsewhere: its lighter session may be about any part of life.
-		// An overall insight may rest on a session about an unnamed (say, warming) part of life: that third thread is its point.
 		if (
 			kind !== "relief" &&
 			!overall &&
@@ -175,11 +151,9 @@ export function gateInsight(
 		if (!cited.some((s) => s.domains.includes(d))) {
 			return no(`No cited session is about ${d}; cite at least one that is.`);
 		}
-		// Its sessions are all past the loader's window: no score to store beside it (#535).
 		if (!evidence.domains.has(d)) {
 			return no(`${d} has no score right now; leave it out.`);
 		}
-		// Read time hides any insight naming a warming domain; refusing now keeps the run's budget for ones that show.
 		if (evidence.domains.get(d)?.warming) {
 			return no(
 				`${d} is still warming up, so nothing naming it would show yet. Take it out of domains; you may still speak of it in the text.`
@@ -285,18 +259,12 @@ function textCheck(
 	return { ok: true };
 }
 
-/** A domain as it stands now: its state, raw steadiness and reliable-change band. */
 export interface LiveDomain {
 	band: number;
 	state: "warming" | "unlocked" | "settled";
 	steadiness: number;
 }
 
-/**
- * Read time: shown only once every named domain is unlocked, and its lead
- * domain settled if it says anything against "your usual". Hidden when stale:
- * a named domain's score has moved past its band since it was written.
- */
 export function shownNow(
 	row: { domains: Domain[]; direction?: Direction; scoresAt?: number[] },
 	live: Map<Domain, LiveDomain>

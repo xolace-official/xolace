@@ -1,6 +1,4 @@
 /**
- * Telegram Bot API transport (#765).
- *
  * Adapted from convex-telegram 0.1.2 (https://github.com/Re11oy/convex-telegram),
  * src/client/index.ts and src/client/utils.ts:
  *
@@ -33,10 +31,8 @@ import type {
 
 const TBA_BASE_URL = "https://api.telegram.org/bot";
 
-/** The route Telegram posts updates to, under `CONVEX_SITE_URL`. */
 export const TELEGRAM_WEBHOOK_PATH = "/telegram/webhook";
 
-/** Telegram's header carrying the `secret_token` given to `setWebhook`. */
 export const SECRET_HEADER = "X-Telegram-Bot-Api-Secret-Token";
 
 export const SECOND_MS = 1000;
@@ -45,19 +41,11 @@ export const FORBIDDEN = 403;
 /** Slow down: `retry_after` says for how long. */
 export const TOO_MANY_REQUESTS = 429;
 
-/**
- * How long one Bot API call may take, answer included. Past it the call
- * throws like a network failure, so a hung connection can't hold an action
- * (or the inbound pool's slot) until the action's own limit.
- */
 export const BOT_API_TIMEOUT_MS = 15 * SECOND_MS;
 
-/** A Bot API call Telegram refused. Never carries the token. */
 export class TelegramApiError extends Error {
 	readonly method: string;
-	/** Telegram's own reason, e.g. "Bad Request: message is not modified". */
 	readonly description?: string;
-	/** Telegram's `error_code` (an HTTP status: 400, 403, 429…). */
 	readonly errorCode?: number;
 	/** Seconds to wait, on a 429. */
 	readonly retryAfter?: number;
@@ -81,7 +69,6 @@ export class TelegramApiError extends Error {
 	}
 }
 
-/** The bot token, or undefined on a deployment with no bot. */
 export function telegramToken(): string | undefined {
 	const token = process.env.TELEGRAM_BOT_TOKEN?.trim();
 	return token ? token : undefined;
@@ -95,12 +82,6 @@ function requiredToken(): string {
 	return token;
 }
 
-/**
- * Typed Bot API client: `botApi.sendMessage({...})` posts to Telegram and
- * returns `result`, or throws `TelegramApiError`.
- *
- * @see https://core.telegram.org/bots/api#available-methods
- */
 export const botApi: APIMethods = new Proxy({} as APIMethods, {
 	get: (_target, method: string | symbol) => {
 		// Not a thenable: `await botApi` must not call a method named "then".
@@ -156,7 +137,6 @@ export function generateSecret(): string {
 	return toHex(crypto.getRandomValues(new Uint8Array(SECRET_BYTES)));
 }
 
-/** Compare two strings in time independent of where they differ. */
 export function constantTimeEqual(a: string, b: string): boolean {
 	if (a.length !== b.length) {
 		return false;

@@ -1,11 +1,3 @@
-/**
- * Generate (#997): the one tap that holds credits and starts a piece. The
- * cheap checks come first, then the words check (#999), which needs the
- * network and so makes generate an action, then the hold, which repeats
- * the cheap checks so two taps can't both pass. Later tickets add their
- * checks to `answerBefore` and their outcomes to `generateResult` (the
- * daily cap, the pause, a stale tap).
- */
 import { ConvexError, type Infer, v } from "convex/values";
 import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
@@ -55,11 +47,11 @@ import {
  * price shown isn't the server's. `refused`: Xolace won't make a piece
  * from these words. `crisis`: the words read as a crisis; the app opens
  * the care sheet. `unavailable`: the words couldn't be checked just now.
- * `limit`: the maker has made today's pieces (#1002). `checksSpent`: their
+ * `limit`: the maker has made today's pieces. `checksSpent`: their
  * words were checked as many times today as a day allows, made or not.
- * `paused`: staff paused Make, by the switch or the monthly ceiling (#1003).
+ * `paused`: staff paused Make, by the switch or the monthly ceiling.
  * `stale`: the tap reached the server too long after it was made, e.g. sent
- * offline and held by the client until it was back (#1009).
+ * offline and held by the client until it was back.
  * Nothing is held for any but `started`.
  */
 const generateResult = v.union(
@@ -81,18 +73,12 @@ const generateResult = v.union(
 );
 
 type GenerateResult = Infer<typeof generateResult>;
-/** What a generate answered, for `piece_blocked` (#1011). */
 export type GenerateOutcome = GenerateResult["outcome"];
 
-/**
- * How long after its tap a generate may still arrive (#1009). The client
- * queues an action made while it can't reach Xolace and sends it on
- * reconnect; a piece must never start minutes after the maker let it go.
- */
 export const PIECE_TAP_MAX_AGE_MS = 60_000;
 
 /**
- * The server's clock, so the app can send `tappedAt` on it (#1009): a
+ * The server's clock, so the app can send `tappedAt` on it: a
  * phone whose own clock runs a minute slow would otherwise have every tap
  * refused as stale. A mutation, never a query: a query's result is cached
  * and its time would go stale with it.
@@ -106,7 +92,6 @@ export const clock = mutation({
 	returns: v.number(),
 });
 
-/** The maker's piece still waiting or being made, if any: one at a time. */
 export async function makingPiece(
 	ctx: QueryCtx,
 	profileId: Id<"emotional_profiles">
@@ -130,7 +115,7 @@ const tapArgs = {
 	price: v.number(),
 	requestId: v.string(),
 	/**
-	 * The Kindling twig "Make one for this" was tapped on (#1010): the
+	 * The Kindling twig "Make one for this" was tapped on: the
 	 * piece is made for it, and the twig points back at it. Only the
 	 * maker's own music twig, and one piece per twig.
 	 */
@@ -139,11 +124,6 @@ const tapArgs = {
 const tapValidator = v.object(tapArgs);
 type Tap = Infer<typeof tapValidator>;
 
-/**
- * The answer a tap gets before any words are checked, or null when it may
- * go on: a repeated tap, Make paused (#1003), another piece making, today's
- * pieces, the price shown. The balance is the caller's: `gate` reads it, `hold` refills it.
- */
 async function answerBefore(
 	ctx: QueryCtx,
 	profile: Doc<"emotional_profiles">,
@@ -168,7 +148,6 @@ async function answerBefore(
 				message: "That twig can't have a piece made for it.",
 			});
 		}
-		// One piece per twig: the one already on its way or ready.
 		if (twig.existing) {
 			return { outcome: "started", pieceId: twig.existing };
 		}
@@ -200,7 +179,6 @@ async function gateAnswer(
 	if (answer) {
 		return answer;
 	}
-	// The balance as it reads now; the hold refills for real.
 	const { total } = await readCredits(ctx, profile, now);
 	const price = piecePrice(tap.lengthS);
 	if (total < price) {
@@ -211,10 +189,6 @@ async function gateAnswer(
 		: { outcome: "checksSpent" };
 }
 
-/**
- * The checks a tap can fail without spending a words check; a tap that
- * passes them spends one of the day's (#1002), or gets `checksSpent`.
- */
 export const gate = internalMutation({
 	args: tapArgs,
 	handler: async (ctx, tap) => {
@@ -229,11 +203,6 @@ export const gate = internalMutation({
 	returns: v.union(v.null(), generateResult),
 });
 
-/**
- * Words that won't become a piece (#999): counted by kind for staff, and
- * a crisis raises one `"piece"` escalation a day, with the check's trigger
- * as evidence and never the words. Nothing else is written.
- */
 export const turnAway = internalMutation({
 	args: {
 		kind: v.union(
@@ -241,7 +210,6 @@ export const turnAway = internalMutation({
 			v.literal("unavailable"),
 			v.literal("crisis")
 		),
-		/** The length asked for, for `piece_refused` (#1011). */
 		lengthS: v.optional(v.number()),
 		peak: v.optional(talkPeakValidator),
 	},
@@ -249,7 +217,6 @@ export const turnAway = internalMutation({
 		const { profile } = await requireAuth(ctx);
 		const now = Date.now();
 		await countRefusal(ctx, kind, now);
-		// Never a crisis: `captureRefused` sends nothing for one.
 		if (lengthS !== undefined) {
 			await captureRefused(ctx, profile._id, kind, lengthS);
 		}
@@ -272,12 +239,6 @@ export const turnAway = internalMutation({
 	returns: v.null(),
 });
 
-/**
- * The checks again (another tap may have got in while the words were
- * checked), then the piece, its price held under its id, and its place in
- * the queue (#1002). Its making carries on whatever the maker does next:
- * there is no cancel.
- */
 export const hold = internalMutation({
 	args: {
 		...tapArgs,
@@ -304,12 +265,10 @@ export const hold = internalMutation({
 			await captureBlocked(ctx, profile._id, "short", tap.lengthS);
 			return { outcome: "short" as const, price, total };
 		}
-		// Make again's link back (#1007), only to the maker's own piece.
 		const earlier = madeFrom && (await ctx.db.get("pieces", madeFrom));
 		const pieceId = await ctx.db.insert("pieces", {
 			description,
 			emotionalProfileId: profile._id,
-			// A piece with lyrics is sung; without, an instrumental (#1000).
 			instrumental: lyrics === undefined,
 			lengthS: tap.lengthS,
 			...(lyrics !== undefined && { lyrics }),
@@ -318,7 +277,6 @@ export const hold = internalMutation({
 			}),
 			modelId: PIECE_MODEL_ID,
 			...(sections && { sections }),
-			// From Kindling (#1010): it outlives the twig, which may go.
 			origin: tap.twigId ? "kindling" : "make",
 			price,
 			requestedAt: now,
@@ -327,7 +285,6 @@ export const hold = internalMutation({
 			...(tap.twigId && { twigId: tap.twigId }),
 		});
 		if (tap.twigId) {
-			// Generating doesn't tend the twig; it only points at its piece.
 			await ctx.db.patch("path_steps", tap.twigId, { pieceId });
 		}
 		const holdId = await holdFixed(ctx, {
@@ -339,7 +296,6 @@ export const hold = internalMutation({
 		});
 		await ctx.db.patch("pieces", pieceId, { holdId });
 		await countPiece(ctx, { lengthS: tap.lengthS, requestedAt: now });
-		// Into a free slot now, or waiting for one (#1002).
 		await startNext(ctx, now);
 		await capturePiece(ctx, "piece_started", profile._id, async () => ({
 			...startedFlags(composed, { lyrics, sections }),
@@ -355,11 +311,6 @@ export const hold = internalMutation({
 	returns: generateResult,
 });
 
-/**
- * `piece_started`'s flags (#1011): what the piece was made from, from its
- * words, and how the maker got there, from the app's `composed`. An older
- * app sends no `composed`: own words, nothing edited.
- */
 function startedFlags(
 	composed: PieceComposed | undefined,
 	made: { lyrics: string | undefined; sections: unknown }
@@ -382,23 +333,23 @@ function startedFlags(
 }
 
 /**
- * Checks, in order: a tap that arrived more than a minute late (#1009),
- * who's asking, a repeated tap, Make paused (#1003),
- * another piece making, today's pieces (#1002), the price shown, the
- * balance, then the words (#999): the description and the lyrics together
- * (#1000), or with a section plan (#1001) the description and every word
+ * Checks, in order: a tap that arrived more than a minute late,
+ * who's asking, a repeated tap, Make paused,
+ * another piece making, today's pieces, the price shown, the
+ * balance, then the words: the description and the lyrics together,
+ * or with a section plan the description and every word
  * of the plan. Only words that pass are held. Blank or no lyrics make an
  * instrumental; with a plan, the lines in its sections are the lyrics, and
  * a plan with none is an instrumental. The plan is stored with the piece.
- * "Make again" (#1007) is a generate like any other, at the full price and
+ * "Make again" is a generate like any other, at the full price and
  * through every check; `madeFrom` names the piece it started from.
- * From Kindling (#1010), `twigId` makes it that twig's one piece.
+ * From Kindling, `twigId` makes it that twig's one piece.
  */
 export const generate = action({
 	args: {
 		...tapArgs,
 		/**
-		 * How the maker got to these words (#1011), for analytics only.
+		 * How the maker got to these words, for analytics only.
 		 * Older apps send none.
 		 */
 		composed: v.optional(pieceComposedValidator),
@@ -407,7 +358,7 @@ export const generate = action({
 		madeFrom: v.optional(v.id("pieces")),
 		sections: v.optional(pieceSectionsValidator),
 		/**
-		 * When the maker tapped, by the device's clock (#1009). Older apps
+		 * When the maker tapped, by the device's clock. Older apps
 		 * send none and are never refused as stale.
 		 */
 		tappedAt: v.optional(v.number()),
@@ -424,7 +375,6 @@ export const generate = action({
 			...tap
 		}
 	): Promise<GenerateResult> => {
-		// First, so a stale tap spends nothing, not even a words check.
 		if (
 			tappedAt !== undefined &&
 			Date.now() - tappedAt > PIECE_TAP_MAX_AGE_MS
@@ -432,7 +382,6 @@ export const generate = action({
 			return { outcome: "stale" };
 		}
 		const description = words.trim();
-		// With a section plan, the lyrics are its lines (#1001).
 		const lyrics = sections
 			? sectionsLyrics(sections)
 			: sung?.trim() || undefined;
@@ -452,7 +401,6 @@ export const generate = action({
 		if (answer) {
 			return answer;
 		}
-		// Every word ElevenLabs will get: a plan's names, styles and lines too.
 		const check = await checkPieceWords([
 			description,
 			...(sections ? [sectionsWords(sections)] : []),

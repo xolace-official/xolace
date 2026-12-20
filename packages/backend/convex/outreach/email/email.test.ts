@@ -1,13 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * #914: the email channel, driven through `enqueue` with the real rate
- * limiter and workpools. Clerk is faked at its HTTP boundary (`fetch`), the
- * Resend component at `./resend`. What can go wrong: the address lands on a
- * Xolace row; a repeat welcome sends twice; the kill switch, a deleted
- * account, the quiet window or the 72 h hold is applied wrongly; another
- * intent reaches email, or a failed email falls back somewhere; a Clerk or
- * Resend failure is mapped to the wrong outcome; staging emails a stranger.
- */
 import resendTest from "@convex-dev/resend/test";
 import workpoolTest from "@convex-dev/workpool/test";
 import type { FunctionArgs } from "convex/server";
@@ -43,10 +34,8 @@ interface Queued {
 }
 
 const h = vi.hoisted(() => ({
-	/** Clerk's answers to the next user lookups, one each, in order. */
 	clerk: [] as Response[],
 	clerkCalls: [] as string[],
-	/** Runs on the next Clerk lookup, before it answers (then clears). */
 	onClerk: undefined as (() => Promise<unknown>) | undefined,
 	pushes: [] as unknown[],
 	queued: [] as Queued[],
@@ -87,7 +76,6 @@ const ADDRESS = "sam@example.com";
 const FROM = "Xolace <hello@notifications.xolaceinc.com>";
 const REPLY_TO = "support@xolaceinc.com";
 
-/** A Clerk user with a verified primary address. */
 const clerkUser = (address = ADDRESS) =>
 	Response.json({
 		email_addresses: [
@@ -139,11 +127,6 @@ afterEach(() => {
 	vi.unstubAllGlobals();
 });
 
-/**
- * A new user, with email switched on by an admin. The welcome their sign-up
- * scheduled is cancelled: these tests send their own (`outreach/welcome.test.ts`
- * covers the one from sign-up).
- */
 async function signedUp(): Promise<SeededUser> {
 	const user = await asNewUser();
 	await cancelWelcome(user.root);
@@ -307,7 +290,6 @@ describe("welcome gates", () => {
 	});
 
 	it("ignores the quiet window", async () => {
-		// 23:30 UTC, inside a window that reaches people 08:00–21:59 only.
 		vi.setSystemTime(Date.UTC(2026, 10, 13, 23, 30));
 		const user = await signedUp();
 		await setNotifications(user, {
@@ -348,7 +330,6 @@ describe("routing", () => {
 		});
 		await drain(user);
 
-		// Push is off for a new user, and email doesn't take a gentle return.
 		expect(result.suppressedReason).toBe("toggle_off");
 		await setNotifications(user, { enabled: true, gentleReturn: true });
 		const again = await user.root.mutation(internal.outreach.enqueue.enqueue, {
@@ -430,7 +411,6 @@ describe("delivery errors", () => {
 	it("sends nothing on a retry once the account's deletion was requested", async () => {
 		const user = await signedUp();
 		h.clerk.push(new Response(null, { status: 429 }));
-		// Between the 429 and the retry, before the purge drains anything.
 		h.onClerk = () =>
 			user.root.run((ctx) =>
 				ctx.db.patch("users", user.userId, { accountStatus: "deleted" })
@@ -531,7 +511,6 @@ type EmailEventKind =
 	| "delivered"
 	| "opened";
 
-/** A Resend event as the component normalizes it, for one of its emails. */
 function resendEvent(
 	resendId: string,
 	kind: EmailEventKind
@@ -575,14 +554,11 @@ function resendEvent(
 	}
 }
 
-/** What the component hands `onEmailEvent` for its email `id`. */
 const emailEvent = (id: string, kind: EmailEventKind): EmailEventArgs => ({
 	event: resendEvent(`re_${id}`, kind),
-	// The component's branded id; the test's ids are plain strings.
 	id: id as EmailEventArgs["id"],
 });
 
-/** A welcome that reached Resend; the component's id for it. */
 async function welcomed(user: SeededUser): Promise<string> {
 	const result = await welcome(user);
 	await drain(user);
@@ -596,7 +572,6 @@ async function welcomed(user: SeededUser): Promise<string> {
 const onEmailEvent = (user: SeededUser, args: EmailEventArgs) =>
 	user.root.mutation(internal.outreach.email.events.onEmailEvent, args);
 
-/** Another welcome-intent enqueue, past the first one's dedupe key. */
 const welcomeAgain = (user: SeededUser) =>
 	welcome(user, { dedupeKey: `welcome:${user.profileId}:again` });
 
@@ -685,10 +660,8 @@ describe("bounces and complaints", () => {
 	});
 });
 
-/** The deployment's Resend webhook signing secret, for these tests. */
 const WEBHOOK_SECRET = `whsec_${btoa("xolace-test-webhook-secret")}`;
 
-/** Svix's signature over a webhook body, as Resend sends it. */
 async function svixHeaders(
 	body: string,
 	secret = WEBHOOK_SECRET
@@ -718,11 +691,6 @@ async function svixHeaders(
 	};
 }
 
-/**
- * Resend posting an event to `/webhooks/resend`. The component holds no copy
- * of the test's emails (`queueEmail` is faked), exactly as after its daily
- * cleanup has deleted them.
- */
 async function postResendEvent(
 	user: SeededUser,
 	resendId: string,
@@ -747,7 +715,6 @@ const emailStateRow = (user: SeededUser) =>
 			.unique()
 	);
 
-/** A welcome Resend has sent, whose `email.sent` the component passed on. */
 async function sentAndRecorded(user: SeededUser): Promise<string> {
 	resendTest.register(user.root);
 	const emailId = await welcomed(user);

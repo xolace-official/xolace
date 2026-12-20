@@ -40,19 +40,6 @@ import {
 	type XolaceBroadcastConfig,
 } from "./lib/streamSetup";
 
-/**
- * The Stream app configuration as code — sibling of `stream:webhook`.
- *
- *   bun stream:setup                 # dev, diff only
- *   bun stream:setup '{"apply":true}'
- *   bun stream:setup:prod            # then the same with apply
- *
- * Reads the `messaging` channel type and the blocklists, computes the desired
- * state (`lib/streamSetup`), prints the diff, and applies only on `apply`.
- * Each environment is a separate Stream app, so run it per environment, dev
- * first. The plan is tested against the dev app's real JSON; this action is
- * the thin I/O around it.
- */
 export const setup = internalAction({
 	args: { apply: v.optional(v.boolean()) },
 	handler: async (_ctx, { apply = false }) => {
@@ -112,14 +99,11 @@ export const setup = internalAction({
 			changes.push(
 				`${MESSAGING_POLICY_KEY}.block_list_config: ${JSON.stringify(policyPlan.from)} → ${JSON.stringify(DESIRED_BLOCK_LIST_POLICY)}`
 			);
-			// After the blocklist exists — a name Stream has never seen is rejected.
 			if (apply) {
 				await upsertStreamModerationPolicy(policyPlan.body);
 			}
 		}
 
-		// --- xolace-broadcast channel type (#373) ---
-		// The role must be registered before it can appear as a `grants` key below.
 		const existingRoles = await listStreamRoles();
 		if (needsBroadcasterRole(existingRoles)) {
 			changes.push(`role ${XOLACE_BROADCASTER_ROLE}: create`);
@@ -171,21 +155,6 @@ export const setup = internalAction({
 	returns: v.object({ applied: v.boolean(), changes: v.array(v.string()) }),
 });
 
-/**
- * One-off (#373): creates the fixed Xolace singleton channel and grants its one designated
- * sender — the real Xolace-email `users` row, identified here by its `emotionalProfileId`
- * (the existing convention for keying a Stream user, same as every other profile) — the
- * `XOLACE_BROADCASTER_ROLE`. The id is taken as an explicit argument rather than looked up:
- * `users` deliberately stores no email (see `schema.ts`), so there is no way to find "the real
- * Xolace account" from inside Convex — the caller supplies the profile id of the account that
- * already signed up through normal onboarding. Explicitly distinct from `XOLACE_SYSTEM_USER_ID`
- * (the crisis-resource pseudo-user in `integrations/stream.ts`) — this action never touches it.
- *
- * Run once per environment, after `stream:setup` has created the `xolace-broadcast` channel
- * type and role — dev first:
- *
- *   convex run streamSetup:createXolaceChannel '{"senderProfileId":"<emotional_profiles id>"}'
- */
 export const createXolaceChannel = internalAction({
 	args: {
 		senderDisplayName: v.optional(v.string()),
@@ -218,19 +187,6 @@ export const createXolaceChannel = internalAction({
 	returns: v.null(),
 });
 
-/**
- * Universal membership (#374): every camper is a member of the fixed Xolace
- * channel. Scheduled from `users.getOrCreate` — a signup or reactivation
- * never fails on a Stream hiccup, so the failure is absorbed here instead:
- * the action re-schedules itself with backoff up to `XOLACE_ADD_MAX_ATTEMPTS`
- * (Convex's scheduler does not retry actions on its own). A member who still
- * didn't make it gets picked up by the next backfill run.
- *
- * Creates the pseudonymous placeholder user first if Stream has never seen the
- * id — `add_members` 400s otherwise (see `addStreamChannelMembers`). Create-only:
- * a full upsert here would wipe the image a chat flow already set.
- */
-// ponytail: fixed 1s/4s/16s backoff, no jitter; enough for a Stream blip
 export const XOLACE_ADD_MAX_ATTEMPTS = 4;
 const XOLACE_ADD_BACKOFF_MS = 1000;
 
@@ -274,15 +230,6 @@ export const addToXolaceChannel = internalAction({
 	returns: v.null(),
 });
 
-/**
- * One-off backfill (#374): adds every existing `emotional_profiles` row as a
- * member of the fixed Xolace channel. Safe to re-run — Stream's `add_members`
- * no-ops for an id that's already a member — and safe to run mid-signup-traffic
- * since new signups add themselves via `addToXolaceChannel`. Paginates through
- * the whole table in one invocation, 100 ids per Stream call:
- *
- *   convex run streamSetup:backfillXolaceChannelMembership
- */
 export const backfillXolaceChannelMembership = internalAction({
 	args: {},
 	handler: async (ctx): Promise<{ added: number }> => {

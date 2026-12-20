@@ -7,10 +7,6 @@ export {
 	STREAK_MILESTONES,
 } from "../lib/shared";
 
-/**
- * Template-only copy for a streak milestone (#439) — no model call. The streak
- * badges at those rungs carry it, so their push does too (#700).
- */
 export function streakMilestoneCopy(streak: number): string {
 	if (streak === 7) {
 		return "7 days by the fire. The flame's holding steady.";
@@ -25,8 +21,7 @@ export function streakMilestoneCopy(streak: number): string {
 }
 
 /**
- * What a streak milestone's badge row remembers of the day it was reached
- * (B14), so the arrival can say it truthfully however late it plays:
+ * What a streak milestone's badge row remembers of the day it was reached, so the arrival can say it truthfully however late it plays:
  * - `added`: what the day put in hand. A milestone adds a saver (SAVER_CAP);
  *   seven qualifying days in a row add a freeze (FREEZE_CAP). A saver is
  *   named first when both landed; "nothing" when both were at their cap.

@@ -1,11 +1,3 @@
-/**
- * The insights screen. The free view (#517) is everything a person without
- * Xolace+ may see (CONTEXT.md "Free view"): the overall steadiness and each
- * touched domain's state. Per-domain numbers, "your usual" and the trend only
- * leave through plusView (#518), which re-checks the entitlement on every read.
- * So does compounding (#520), down to the order: the free view never sorts by it,
- * and so do steadiness insights (#525).
- */
 import { v } from "convex/values";
 import type { Id } from "../_generated/dataModel";
 import { type QueryCtx, query } from "../_generated/server";
@@ -34,9 +26,12 @@ const freeDomain = {
 	),
 };
 
-/** Live first, quiet next, warming last (#491). */
-const rank = (d: DomainSteadiness) =>
-	d.state === "warming" ? 2 : d.quiet ? 1 : 0;
+const rank = (d: DomainSteadiness) => {
+	if (d.state === "warming") {
+		return 2;
+	}
+	return d.quiet ? 1 : 0;
+};
 
 const ordered = (domains: DomainSteadiness[]) =>
 	domains.sort(
@@ -58,11 +53,6 @@ const nowArg = { now: v.number() };
 
 const round = (n: number | null) => (n === null ? null : Math.round(n));
 
-/**
- * The active kindling: when it was lit and the domains its session touched.
- * The hand-off lands where both hold for a stretch (#520): lit during it, and
- * about it. Generation sees tonight's stretches (#521), so that means made for it.
- */
 async function activeKindling(
 	ctx: QueryCtx,
 	profileId: Id<"emotional_profiles">
@@ -99,7 +89,6 @@ export const freeView = query({
 			timezone,
 			unlocked,
 		});
-		// ponytail: compoundingFor reruns computeSteadiness; pure in-memory over loaded readings, no reads.
 		const upsell = await upsellFor(ctx, profile, { loaded, now: args.now });
 		return {
 			domains: ordered(domains).map(freeFields),
@@ -110,14 +99,14 @@ export const freeView = query({
 	returns: v.object({
 		domains: v.array(v.object(freeDomain)),
 		overall: nullableNumber,
-		/** upsell.get's answer from the same readings, so Insights needn't load them twice (#524). */
+		/** upsell.get's answer. */
 		upsell: v.union(upsellValidator, v.null()),
 	}),
 });
 
 /**
  * The free view plus each domain's number, "your usual" once settled, and the
- * 7-day trend (#510). Null without Xolace+, so a lapse drops back to the free
+ * 7-day trend. Null without Xolace+, so a lapse drops back to the free
  * view; nothing is stored, so upgrading shows the full history at once.
  */
 export const plusView = query({
@@ -137,7 +126,6 @@ export const plusView = query({
 		});
 		const trend = trendFor(readings, { now, timezone, unlocked });
 		const live = await compoundingFor(ctx, profile._id, { loaded, now });
-		// Compounding first, then easing, each by compoundingFor's rank (#491).
 		const flagged = new Map(
 			[
 				...live.filter((c) => c.state === "compounding"),
@@ -160,7 +148,6 @@ export const plusView = query({
 					const state = flag?.state ?? null;
 					return {
 						...freeFields(d),
-						// While it compounds, "your usual" is the anchor it's judged against (CONTEXT.md).
 						baseline: round(flag?.baseline ?? d.baseline),
 						compounding: state,
 						kindling:
@@ -213,7 +200,7 @@ export const plusView = query({
 					trendSince: nullableNumber,
 				})
 			),
-			/** Steadiness insights that passed the gate and are current (#525, #526), newest first. */
+			/** Steadiness insights that passed the gate and are current, newest first. */
 			insights: v.array(insightValidator),
 			overall: nullableNumber,
 			/** Mean of per-domain deltas; null under 2 domains or in a quiet week. */

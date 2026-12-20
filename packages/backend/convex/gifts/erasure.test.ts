@@ -1,20 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * What account deletion and a data wipe do to gifts (#1033, ADR 0009),
- * through `jobs.accountDeletion.purgeUser` and `jobs.dataWipe.wipe`, with
- * RevenueCat's REST API stubbed. Failure modes: a deleted giver's gift can't
- * be claimed, or still shows their name and note; a deleted recipient's
- * waiting months stay in the queue with no one behind them, or turn up in
- * someone else's; a month held for a deleted recipient turns claimable by
- * anyone, or is granted after all; a refund that comes after either side is
- * gone crashes, or takes or revokes something; a wipe leaves the giver's
- * words on gifts no one claimed, takes them from a recipient who claimed
- * one, or takes a gift or its credits away.
- *
- * A forfeited month shows nowhere a client reads (its claimer is gone, the
- * giver sees only Claimed), so where "out of the queue" or "forfeited" is
- * the point, the test reads the row.
- */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import rateLimiterSchema from "../../node_modules/@convex-dev/rate-limiter/src/component/schema";
 import { api, internal } from "../_generated/api";
@@ -30,7 +14,6 @@ const mocks = vi.hoisted(() => () => import("../test/mocks.helpers"));
 vi.mock("../lib/aggregates", async () => (await mocks()).aggregatesMock());
 vi.mock("../posthog", async () => (await mocks()).posthogMock());
 vi.mock("../rag", async () => (await mocks()).ragMock());
-// Who the server's Plus check (the mirrored entitlement) says has Plus.
 const plus = vi.hoisted(() => ({ holders: new Set<string>() }));
 vi.mock("../revenuecat", () => ({
 	revenuecat: {
@@ -74,7 +57,6 @@ afterEach(() => {
 	vi.restoreAllMocks();
 });
 
-/** A giver and two people who may claim, on one backend with the rate limiter. */
 async function threeUsers() {
 	const giver = await asNewUser();
 	giver.root.registerComponent(
@@ -87,7 +69,6 @@ async function threeUsers() {
 	return { giver, other, recipient };
 }
 
-/** The giver buys a gift as `transactionId`; resolves to its code and id. */
 async function buyGift(
 	giver: SeededUser,
 	transactionId: string,
@@ -109,11 +90,9 @@ async function buyGift(
 	return { code: gift.code, id: gift._id };
 }
 
-/** Signed as `sign` leaves it (#1026); the check itself is `sign.test.ts`'s. */
 const signGift = (giver: SeededUser, giftId: Id<"gifts">) =>
 	giver.root.run((ctx) => ctx.db.patch("gifts", giftId, SIGNATURE));
 
-/** The store refunds the giver's `transactionId`, as RevenueCat tells the pack webhook. */
 async function refund(
 	giver: SeededUser,
 	id: string,
@@ -127,7 +106,6 @@ async function refund(
 	expect(res.status).toBe(200);
 }
 
-/** Account deletion past its grace period, until the drain is done. */
 async function deleteAccount(user: SeededUser) {
 	await user.root.run((ctx) =>
 		ctx.db.patch("users", user.userId, { accountStatus: "purging" })
@@ -155,20 +133,16 @@ const lookup = async (user: SeededUser, code: string) =>
 		code,
 		visitor: "visitor",
 	});
-/** Runs every scheduled grant, revoke and retry, however far ahead. */
 const runAll = (user: SeededUser) =>
 	user.root.finishAllScheduledFunctions(vi.runAllTimers);
-/** Runs what is due now, not the retries scheduled after it. */
 async function runDue(user: SeededUser) {
 	vi.advanceTimersByTime(1);
 	await user.root.finishInProgressScheduledFunctions();
 }
-/** The hourly sweep (crons.ts), as the cron runs it. */
 const sweep = (user: SeededUser) =>
 	user.root.mutation(internal.gifts.plusMonth.sweepWaiting, {});
 const giftOf = (user: SeededUser, giftId: Id<"gifts">) =>
 	user.root.run((ctx) => ctx.db.get("gifts", giftId));
-/** Every month in the hourly sweep's queue, whoever it's for. */
 const queued = (user: SeededUser) =>
 	user.root.run((ctx) =>
 		ctx.db
@@ -300,7 +274,6 @@ describe("a recipient's account deletion: a month held while it's granted (#1033
 		const gift = await buyGift(giver, "txn_1");
 		rc.failGrants(1);
 		await claim(recipient, gift.code);
-		// The first try failed; the retry is scheduled.
 		await runDue(recipient);
 		const asked = rc.grantRequests.length;
 
@@ -345,7 +318,6 @@ describe("a recipient's account deletion: a month held while it's granted (#1033
 
 		await runAll(giver);
 
-		// It reached a customer no account holds any more.
 		expect(rc.grants.map((g) => g.customer)).toEqual([recipient.profileId]);
 		expect(await giftOf(giver, gift.id)).toMatchObject({
 			plusGrant: { state: "forfeited" },

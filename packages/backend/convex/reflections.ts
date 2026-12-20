@@ -15,13 +15,9 @@ import {
 	takeKept,
 } from "./lib/reflectionMatching";
 
-/** Most reflections the peers path shows at once. */
 const MATCH_LIMIT = 4;
-/** Most rows `listRecent` returns, whatever the client asks. */
 const RECENT_LIMIT_MAX = 20;
 
-// A `reflections` document as clients see it: schema.ts's table minus
-// `authorTag`, which never leaves the server (ADR 0002).
 const reflectionDocValidator = v.object({
 	_creationTime: v.number(),
 	_id: v.id("reflections"),
@@ -41,10 +37,9 @@ const reflectionDocValidator = v.object({
 });
 
 /**
- * Match reflections for a session based on its emotional metadata.
- * Accepts sessionId, verifies ownership, derives emotion from metadata.
- * Never returns the viewer's own reflections; returns fewer than four
- * rather than fill the gap with them.
+ * Match reflections for a session based on its emotional metadata. Never
+ * returns the viewer's own reflections; returns fewer than four rather than
+ * fill the gap with them.
  */
 export const matchForSession = query({
 	args: {
@@ -58,8 +53,6 @@ export const matchForSession = query({
 
 		const notOwn = await notContributedBy(profile._id);
 
-		// Xolace+: precomputed semantic matches lead. Empty when nothing was
-		// precomputed or the user isn't premium — the free path is unchanged.
 		const semantic =
 			session.semanticMatchIds?.length && (await hasPremium(ctx, profile))
 				? await loadSemanticMatches(ctx, session, notOwn)
@@ -68,7 +61,6 @@ export const matchForSession = query({
 			return semantic.slice(0, MATCH_LIMIT).map(toClientReflection);
 		}
 
-		// Top up from the tag cascade, deduping against the semantic results.
 		const fallback = await matchByTags(ctx, args.sessionId, notOwn);
 		const semanticIds = new Set(semantic.map((r) => r._id));
 		return [...semantic, ...fallback.filter((r) => !semanticIds.has(r._id))]
@@ -78,10 +70,7 @@ export const matchForSession = query({
 	returns: v.array(reflectionDocValidator),
 });
 
-/**
- * Toggle "I feel this too" — insert or delete resonance record.
- * Returns { resonated: boolean } so the client knows the new state.
- */
+/** Toggle "I feel this too" — insert or delete resonance record. */
 export const toggleResonance = mutation({
 	args: {
 		reflectionId: v.id("reflections"),
@@ -89,7 +78,6 @@ export const toggleResonance = mutation({
 	handler: async (ctx, args) => {
 		const { profile } = await requireAuth(ctx);
 
-		// Rate limit: prevent resonance toggle spam
 		const { ok } = await rateLimiter.limit(ctx, "resonanceToggle", {
 			key: profile._id,
 		});
@@ -112,7 +100,6 @@ export const toggleResonance = mutation({
 			.unique();
 
 		if (existing) {
-			// Un-resonate
 			await ctx.db.delete("reflection_resonances", existing._id);
 			await ctx.db.patch("reflections", args.reflectionId, {
 				resonanceCount: Math.max(0, reflection.resonanceCount - 1),
@@ -120,7 +107,6 @@ export const toggleResonance = mutation({
 			return { resonated: false };
 		}
 
-		// Resonate
 		await ctx.db.insert("reflection_resonances", {
 			createdAt: Date.now(),
 			emotionalProfileId: profile._id,
@@ -173,8 +159,6 @@ export const listRecent = query({
 		limit: v.number(),
 	},
 	handler: async (ctx, args) => {
-		// `v.number()` admits NaN and fractions; NaN would never satisfy
-		// takeKept's stop check and scan the whole active pool.
 		if (!Number.isInteger(args.limit)) {
 			throw new Error("limit must be an integer");
 		}
@@ -202,8 +186,8 @@ const reportReasonValidator = v.union(
 );
 
 /**
- * Report a peer reflection for offensive or harmful content.
- * Auto-flags the reflection after ≥3 reports from distinct profiles.
+ * Report a peer reflection for offensive or harmful content. Auto-flags the
+ * reflection after ≥3 reports from distinct profiles.
  */
 export const reportReflection = mutation({
 	args: {
@@ -245,7 +229,6 @@ export const reportReflection = mutation({
 			reporterProfileId: profile._id,
 		});
 
-		// Auto-flag after ≥3 distinct reports
 		const reports = await ctx.db
 			.query("reflection_reports")
 			.withIndex("by_reflection", (q) =>
@@ -257,7 +240,6 @@ export const reportReflection = mutation({
 			await ctx.db.patch("reflections", args.reflectionId, {
 				status: "flagged",
 			});
-			// Re-run ingest so the now-flagged entry is purged from the RAG pool.
 			await ctx.scheduler.runAfter(
 				0,
 				internal.reflectionsRag.ingestReflection,
@@ -276,11 +258,6 @@ export const reportReflection = mutation({
 	}),
 });
 
-/**
- * Insert an anonymized reflection into the pool. Stores the contributor's
- * author tag, never their id (ADR 0002). `contributorProfileId` is optional
- * only for jobs scheduled before #790: without it the row pools untagged.
- */
 export const contribute = internalMutation({
 	args: {
 		contributorProfileId: v.optional(v.id("emotional_profiles")),
@@ -302,8 +279,6 @@ export const contribute = internalMutation({
 			);
 		}
 
-		// Round to nearest day then add random jitter within that day to
-		// prevent timing correlation attacks across low-traffic periods.
 		const now = Date.now();
 		const roundedDay = Math.floor(now / 86_400_000) * 86_400_000;
 		const jitter = Math.floor(Math.random() * 86_400_000);
@@ -321,16 +296,12 @@ export const contribute = internalMutation({
 			thematicTags: args.thematicTags,
 		});
 
-		// Embed into the RAG pool so it's semantically searchable for Plus.
 		await ctx.scheduler.runAfter(0, internal.reflectionsRag.ingestReflection, {
 			reflectionId,
 		});
 	},
 });
 
-/**
- * Seed curated reflections into the pool.
- */
 export const seed = internalMutation({
 	args: {
 		reflections: v.array(
@@ -351,7 +322,6 @@ export const seed = internalMutation({
 		for (const reflection of args.reflections) {
 			const { addedAt, ...rest } = reflection;
 
-			// Upsert: skip if this seed reflection already exists (any status).
 			const existing = await ctx.db
 				.query("reflections")
 				.withIndex("by_seed_displayText", (q) =>

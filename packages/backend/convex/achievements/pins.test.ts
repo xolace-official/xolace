@@ -1,9 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * #699: pinning earned badges to the profile's row. What can go wrong: a pin
- * lands on a badge never earned, a 4th pin silently replaces one, the row
- * shows a badge twice or pins out of the order they were pinned in.
- */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import { expectCode } from "../test/fixtures.helpers";
@@ -25,7 +20,6 @@ const earn = (user: SeededUser, ...ids: AchievementId[]) =>
 			await awardAchievement(ctx, user.profileId, id, at);
 		}
 	});
-/** Each pin a second after the last, so their order is unambiguous. */
 const pin = (user: SeededUser, achievementId: string, pinned = true) => {
 	vi.advanceTimersByTime(SECOND);
 	return user.t.mutation(api.achievements.pins.setPinned, {

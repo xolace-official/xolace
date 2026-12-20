@@ -1,9 +1,3 @@
-/**
- * The reader prompt for intake v2's first answer (#708). The values it lists
- * are the ones `reading.ts` accepts, so the model can't be told about an
- * answer the parser would drop. Quality is measured by the live eval
- * (`prompts/__evals__/intakeReader.eval.test.ts`), not unit tests.
- */
 import type { FirstAnswerInput } from "./reading";
 
 export type AllowedValues = Record<

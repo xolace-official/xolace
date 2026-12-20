@@ -104,7 +104,6 @@ describe("bindTwig", () => {
 				skippedSlugs: k(first.slug),
 			})
 		).toEqual(other);
-		// Every tied slug skipped: back to the seeded pick.
 		expect(
 			bind("audio_topic_anxiety_relief", [a, b], { skippedSlugs: k("a", "b") })
 		).toEqual(first);
@@ -126,18 +125,15 @@ describe("bindTwig", () => {
 		expect(
 			bind("audio_topic_anxiety_relief", [a, b], { reofferSlugs: k(other) })
 		).toEqual({ slug: other });
-		// Re-offer outranks a skip on the same slug.
 		expect(
 			bind("audio_topic_anxiety_relief", [a, b], {
 				reofferSlugs: k(other),
 				skippedSlugs: k(other),
 			})
 		).toEqual({ slug: other });
-		// Gone from the candidates (inactive, finished read): nothing to re-offer.
 		expect(
 			bind("audio_topic_anxiety_relief", [a, b], { reofferSlugs: k("retired") })
 		).toEqual(first);
-		// Never over a better score.
 		const better = track({ slug: "better", tags: ["anxiety", "sleep"] });
 		expect(
 			bind("audio_topic_anxiety_relief", [a, better], {
@@ -173,7 +169,6 @@ describe("bindTwig", () => {
 			slug: string;
 		};
 		const other = first.slug === "a" ? "b" : "a";
-		// A read with the same slug, or another topic's track, leaves this type alone.
 		const elsewhere = [
 			slugKey("read", first.slug),
 			slugKey("audio_topic_grief", first.slug),

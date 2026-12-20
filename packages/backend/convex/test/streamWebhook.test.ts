@@ -1,10 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * The `message.new` webhook seam (#344): what a signed Stream event schedules.
- * Both scheduled callees are stubbed to no-ops — the push would ask Stream for
- * an unread count and the moderation job would call the model — so the
- * assertions read the scheduler at the enqueue boundary.
- */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { XOLACE_CHANNEL_ID } from "../lib/streamSetup";
 import { scheduledCalls, seedConversation } from "./fixtures.helpers";
@@ -60,7 +54,6 @@ afterEach(() => {
 
 async function setup() {
 	const user = await asNewUser();
-	// Both seats are this user — the row is the seam, identity is not under test.
 	const conversationId = await seedConversation(user.root, user.profileId);
 	await user.root.run(async (ctx) => {
 		const prefs = must(
@@ -219,7 +212,6 @@ describe("Xolace channel cache (#376)", () => {
 			ctx.db.query("xolace_channel_cache").first()
 		);
 		expect(secondCache?.text).toBe("second");
-		// The window is unchanged by a suppressed message, only the text/time ride through.
 		expect(secondCache?.lastNotifiedAt).toBe(firstCache?.lastNotifiedAt);
 
 		const calls = await scheduledCalls(user.root);
@@ -251,8 +243,6 @@ describe("Xolace channel cache (#376)", () => {
 		expect(conversations[0]._id).toBe(conversationId);
 		expect(conversations[0].messageCount ?? 0).toBe(0);
 
-		// The regression case: a normal conversation message on the same
-		// deployment still resolves through the existing path, unaffected.
 		await deliver({ id: "msg_2", text: "hey" });
 		const row = await user.root.run((ctx) =>
 			ctx.db.get("xolacer_conversations", conversationId)
@@ -281,7 +271,6 @@ describe("Xolace channel cache (#376)", () => {
 		);
 		expect(rows).toHaveLength(1);
 
-		// A genuinely new event (different webhook id) still updates the cache.
 		await deliverXolace(user, { id: "msg_2", text: "second" }, "wh_xolace_2");
 		const cache = await user.root.run((ctx) =>
 			ctx.db.query("xolace_channel_cache").first()

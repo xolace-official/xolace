@@ -5,7 +5,6 @@ import { lengthMismatch, measureStream } from "./measurePeaks";
 const DAMAGED_TRACK_MESSAGE =
 	/^decoded 1\.0 s of a 3 s track \(damaged or cut short\)$/;
 
-/** `bytes` as a stream of `size`-byte chunks, as a fetch body arrives. */
 function streamOf(bytes: Uint8Array, size: number) {
 	let at = 0;
 	return new ReadableStream<Uint8Array>({
@@ -23,7 +22,6 @@ function streamOf(bytes: Uint8Array, size: number) {
 const TONE_MP3 = Uint8Array.from(atob(TONE_MP3_BASE64), (c) => c.charCodeAt(0));
 const TONE_SEC = 3;
 
-/** A copy of `bytes` with `[from, to)` overwritten by noise, as a bad disk or transfer leaves it. */
 function damaged(bytes: Uint8Array, from: number, to: number) {
 	const out = bytes.slice();
 	let x = 7;

@@ -1,8 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * Library curator ingest (#406): sha-gated upserts, the consent / safety
- * review hard gates, and the one-off setActive / markSafetyReviewed.
- */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { internal } from "../_generated/api";
 import { asUnauthed } from "../test/harness.helpers";
@@ -19,7 +15,6 @@ const index = vi.hoisted(() => ({
 	deleted: [] as string[],
 }));
 vi.mock("../rag", () => ragMock({}, index.deleted, index.added));
-// Ingest schedules an index job; on fake timers it runs only when a test flushes it.
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => {
 	vi.useRealTimers();
@@ -162,13 +157,11 @@ describe("upsertEntry", () => {
 			action: "updated",
 		});
 
-		// A body edit can't go live unreviewed: the live row keeps the reviewed body.
 		await expect(ingest(t, live, "edited", "h3")).rejects.toThrow(
 			SAFETY_REVIEWED_AT
 		);
 		expect((await row(t, "x"))?.body?.markdown).toBe("one two three");
 
-		// Landing the edit inactive clears the stale review.
 		await ingest(t, draft, "edited", "h4");
 		expect((await row(t, "x"))?.e.safetyReviewedAt).toBeUndefined();
 	});

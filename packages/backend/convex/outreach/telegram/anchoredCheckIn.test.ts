@@ -1,17 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * #1112: a Telegram check-in offers its anchor's answers, end to end through
- * the inbound handler on the recorded Bot API calls. Before the reveal the
- * first line asks how they are, with the feeling answers; revealed, an
- * anchored check-in quotes its question with that anchor's answers, and a
- * tap resolves the card with that answer. After a not-good answer the reply
- * links to the next step in the app. What can go wrong: a tool or event
- * reaches a message outside the reveal; It got moved becomes a dead button;
- * a button from before an event's midnight stops answering after it; an
- * older message's buttons stop working; a forged, foreign or repeated tap
- * changes a card; a forgotten anchor's answer is still kept; a careful
- * check-in's buttons change; the link carries words.
- */
 import type { WorkflowId } from "@convex-dev/workflow";
 import workpoolTest from "@convex-dev/workpool/test";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -69,7 +56,6 @@ vi.mock("../../rag", () => ragMock());
 vi.mock("../../lib/pushNotifications", () => ({
 	sendPushToProfile: () => Promise.resolve(),
 }));
-// Supersession starts a workflow; only start and cancel are faked.
 vi.mock("@convex-dev/workflow", async (orig) => {
 	const real = await orig<typeof import("@convex-dev/workflow")>();
 	class WorkflowManager extends real.WorkflowManager {
@@ -78,7 +64,6 @@ vi.mock("@convex-dev/workflow", async (orig) => {
 	}
 	return { ...real, WorkflowManager };
 });
-// A tap's AI reply (#770) is reply.test.ts's subject; here it's fixed.
 const REPLY = "Thanks for checking in.\nHow's the rest of today?";
 vi.mock("../../ai/telegram/reply", () => ({ writeReply: async () => REPLY }));
 
@@ -93,7 +78,6 @@ const CARD_TEXT = "Work has been a lot since Tuesday's review.";
 const TOOL_QUESTION = "Did your walk round the block help?";
 const WALK = "your walk round the block";
 
-/** A user with a linked chat, push on too. */
 async function linked() {
 	const user = await asNewUser();
 	backend(user.root);
@@ -131,7 +115,6 @@ async function seedCard(
 	return { cardId, sessionId, workflowId };
 }
 
-/** A told item of theirs, kept from `sessionId`. */
 const tellItem = (
 	user: SeededUser,
 	sessionId: Id<"sessions">,
@@ -169,7 +152,6 @@ const tellTool = (
 		type: "tool",
 	});
 
-/** A check-in about whether the walk helped, and the walk. */
 async function toolCard(
 	user: SeededUser,
 	card: Partial<Doc<"follow_up_cards">> = {}
@@ -186,11 +168,9 @@ async function toolCard(
 	return { ...seeded, walk };
 }
 
-/** "YYYY-MM-DD" in UTC, `days` from now: they have no time zone set. */
 const dayFromNow = (days: number) =>
 	new Date(Date.now() + days * DAY).toISOString().slice(0, 10);
 
-/** A check-in about their interview on `date`. */
 async function eventCard(user: SeededUser, date: string) {
 	const seeded = await seedCard(user, {
 		anchorDate: date,
@@ -210,7 +190,6 @@ async function eventCard(user: SeededUser, date: string) {
 	return { ...seeded, item };
 }
 
-/** The card's workflow nudges, and the delivery runs. */
 async function nudge(user: SeededUser, workflowId: WorkflowId) {
 	await user.root.mutation(internal.followUps.sendFollowUpNudge, {
 		workflowId,
@@ -254,7 +233,6 @@ async function tap(user: SeededUser, secret: string, data: string) {
 	await processSoon(user.root);
 }
 
-/** The sent check-in's button for `text`, as Telegram sends it back. */
 function dataOf(call: { params: Record<string, unknown> } | undefined) {
 	return (text: string) => {
 		const data = buttonsOf(call).find((b) => b.text === text)?.callback_data;
@@ -265,7 +243,6 @@ function dataOf(call: { params: Record<string, unknown> } | undefined) {
 	};
 }
 
-/** Nudge, then reveal: the check-in as sent and as revealed. */
 async function revealed(
 	user: SeededUser,
 	secret: string,
@@ -334,7 +311,6 @@ describe("an anchored check-in on Telegram", () => {
 			"Not this time",
 			"Didn't get to it",
 		]);
-		// Small and validated: the answer's key and the delivery, within 64 bytes.
 		for (const button of buttonsOf(edit)) {
 			expect(button.callback_data).toMatch(ANCHORED_CALLBACK_DATA);
 			expect(new TextEncoder().encode(button.callback_data).length).toBe(
@@ -352,10 +328,8 @@ describe("an anchored check-in on Telegram", () => {
 			status: "resolved",
 			userResponse: "lighter",
 		});
-		// The chat keeps the collapsed line: a plain tick, never the answer.
 		expect(collapsedTo()).toEqual([{ buttons: 0, text: CHECKED_IN_ANCHORED }]);
 		expect(toasts()).toEqual([undefined]);
-		// A good answer's reply stays as it is: no buttons under it.
 		expect(replyCalls().map((c) => c.params.text)).toEqual([REPLY]);
 		expect(buttonsOf(replyCalls()[0])).toEqual([]);
 	});
@@ -382,7 +356,6 @@ describe("an anchored check-in on Telegram", () => {
 		const { edit } = await revealed(user, secret, workflowId);
 		expect(labels(edit)).toEqual(["Steady enough", "Nervous", "Dreading it"]);
 
-		// Past their midnight: the card now asks how it went.
 		vi.advanceTimersByTime(DAY);
 		await tap(user, secret, dataOf(edit)("Nervous"));
 
@@ -400,7 +373,6 @@ describe("an anchored check-in on Telegram", () => {
 		const [call] = sent("sendMessage");
 		forgetCalls();
 
-		// The format every check-in sent before #1112: a letter and the delivery.
 		const old = dataOf(call)(ANSWER_BUTTONS.heavier);
 		expect(old).toMatch(HELPED_CALLBACK_DATA);
 		await tap(user, secret, old);
@@ -420,7 +392,6 @@ describe("an anchored check-in on Telegram", () => {
 		const other = await toolCard(await asNewUser());
 
 		const forged = [
-			// It got moved is no answer: never a button, never resolves.
 			`a:moved:${deliveryId}`,
 			`a:bogus:${deliveryId}`,
 			`a:went_well:${deliveryId}:x`,
@@ -432,14 +403,12 @@ describe("an anchored check-in on Telegram", () => {
 		for (const data of forged) {
 			await tap(user, secret, data);
 		}
-		// The right data, from another chat.
 		await post(user.root, tapUpdate(good, STRANGER_CHAT + 7), secret);
 		await processSoon(user.root);
 
 		expect(await cardOf(user, cardId)).toMatchObject({ status: "pending" });
 		expect(sent("editMessageText")).toHaveLength(0);
 		expect(toasts()).toEqual(new Array(forged.length + 1).fill(undefined));
-		// The reveal took the first tap update; the forged ones follow.
 		const taps = (await events(user.root))
 			.filter((e) => Number(e.providerEventId) > 70_000)
 			.slice(1);
@@ -527,7 +496,6 @@ describe("an anchored check-in on Telegram", () => {
 				parameters: { retry_after: 60 },
 			});
 			await tap(user, secret, dataOf(sentCall)(REVEAL_BUTTON));
-			// The first try quoted the question, and Telegram refused it.
 			expect(sent("editMessageText").map((c) => c.params.text)).toEqual([
 				`${fallbackFollowUpCard("standard")}\n\n${TOOL_QUESTION}`,
 			]);
@@ -552,7 +520,6 @@ describe("an anchored check-in on Telegram", () => {
 });
 
 describe("an anchor about a loss, a breakup, their health or their care", () => {
-	/** The reveal as today's: the card text quoted, the feeling answers. */
 	function expectCardTextReveal(
 		edit: { params: Record<string, unknown> } | undefined,
 		cardText = CARD_TEXT
@@ -588,10 +555,8 @@ describe("an anchor about a loss, a breakup, their health or their care", () => 
 
 		const { edit, sentCall } = await revealed(user, secret, workflowId);
 
-		// Its day is over: the feeling question that names no event (#1107).
 		expectCardTextReveal(edit, EVENT_AFTER_CARD_TEXT);
 		expect(JSON.stringify(edit?.params)).not.toMatch(SURGERY_DETAIL);
-		// An anchor answer that arrives anyway still answers, as it always has.
 		const deliveryId = dataOf(sentCall)(REVEAL_BUTTON).slice(2);
 		await tap(user, secret, `a:went_well:${deliveryId}`);
 		expect(await cardOf(user, cardId)).toMatchObject({
@@ -664,12 +629,10 @@ describe("careful check-ins keep their buttons", () => {
 			SUPPORT_RESOURCES_BUTTON,
 		]);
 		expect(edit?.params.text).not.toContain(TOOL_QUESTION);
-		// An anchor answer is never one it offered.
 		const deliveryId = dataOf(edit)(ANSWER_BUTTONS.lighter).slice(2);
 		await tap(user, secret, `a:helped:${deliveryId}`);
 		expect(await cardOf(user, cardId)).toMatchObject({ status: "pending" });
 
-		// Heavier keeps today's reply buttons: support and Open Xolace.
 		await tap(user, secret, dataOf(edit)(ANSWER_BUTTONS.heavier));
 		expect(labels(replyCalls().at(-1))).toEqual([
 			SUPPORT_RESOURCES_BUTTON,
@@ -698,7 +661,6 @@ describe("the next step after a not-good answer", () => {
 		);
 		expect(JSON.stringify(buttons)).not.toMatch(WALK_OR_BREATHING);
 
-		// The app opens it on that step, never the question again.
 		const answered = await user.t.query(api.followUps.waiting.getAnswered, {
 			cardId,
 		});
@@ -770,7 +732,6 @@ describe("the next step after a not-good answer", () => {
 		expect(
 			await user.t.query(api.followUps.waiting.getAnswered, { cardId })
 		).toMatchObject({ answer: { answer: "didnt_get_to_it" } });
-		// The id comes from a link: a malformed one is no card, not an error.
 		expect(
 			await user.t.query(api.followUps.waiting.getAnswered, {
 				cardId: "not-a-card",

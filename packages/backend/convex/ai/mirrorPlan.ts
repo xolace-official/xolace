@@ -1,11 +1,3 @@
-/**
- * The pure decision core of mirror generation. generateMirror gathers
- * inputs (context, classification, safeguard), asks decideMirrorOutcome
- * what should happen, then executes the plan — all routing rules live
- * here where they are unit-testable without Anthropic or Convex.
- * No I/O, no internal.* references. Default runtime.
- */
-
 import {
 	type ExerciseSimilarity,
 	type ExerciseTitle,
@@ -32,18 +24,11 @@ export interface MirrorPlan {
 	exerciseTitle: ExerciseTitle;
 	isCrisis: boolean;
 	isEscalation: boolean;
-	/** Preliminary — the gave_up rule is folded in later at session completion. */
 	requiresFollowUp: boolean;
 	riskFlag: boolean;
 	tone: MirrorTone;
 }
 
-/**
- * Real fence: a witnessed preference set before a downgrade must not keep
- * granting the premium tone after entitlement lapses. Exported separately
- * because the driver needs the tone before classification exists (pattern
- * summaries are built pre-classifier).
- */
 export function resolveMirrorTone(
 	rawMirrorTone: string | undefined,
 	isPremium: boolean
@@ -59,9 +44,7 @@ export function decideMirrorOutcome(
 		classification: ClassificationResult;
 		safeguard: SafeguardResult;
 		entryType: string;
-		/** Another session by this profile already reached today. */
 		profileReachedToday: boolean;
-		/** Exercise similarity to tonight's text; absent with no vector (#569). */
 		exerciseSimilarity?: ExerciseSimilarity;
 	} & EpisodicScores
 ): MirrorPlan {
@@ -91,14 +74,11 @@ export function decideMirrorOutcome(
 			entryType: input.entryType,
 			episodicScore: input.episodicScore,
 			episodicTopScore: input.episodicTopScore,
-			// The initial mirror is always the session's first turn: no reach has
-			// gone out yet and the cap is two turns away.
 			gapNamedThisSession: false,
 			isEscalation: safeguard.isEscalation,
 			profileReachedToday: input.profileReachedToday,
 			specificity: classification.specificity,
 		}),
-		// Confidence < 0.6 = ambiguous input → safe fallback to "reset".
 		exerciseTitle:
 			classification.primaryEmotionConfidence < 0.6 ? "reset" : rankedTitles[0],
 		isCrisis: safeguard.isCrisis,

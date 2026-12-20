@@ -1,45 +1,3 @@
-/**
- * Claiming a month of Plus as a free user (#1028, ADR 0009): a RevenueCat
- * promotional grant of the Plus entitlement on the claimer's customer, so
- * the app (which reads Plus from RevenueCat) and the server's Plus check
- * (the mirrored entitlement, once RevenueCat's webhook lands) both see it.
- * The entitlement-activated hook then tops allotted credits up to the Plus
- * allotment, as for any Plus.
- *
- * The claim holds the gift for its claimer and schedules the grant; the
- * gift reads as claimed only once RevenueCat has granted it. A failed
- * grant is retried with backoff, always with the same end, so RevenueCat
- * ignores a repeat of a grant it applied but whose answer was lost. After
- * the last try the gift stays held, still unclaimed, and the claimer's next
- * claim starts a new run for the same month, so RevenueCat ignores it if an
- * earlier try was applied after all. A try that never answered (its action
- * died) is started again once it's long overdue: by the next claim, or by
- * the hourly sweep, which stops the run instead when the month has ended or
- * another gifted month runs.
- *
- * Someone who already has Plus, a gifted month running, or months already
- * waiting saves the month instead (#1029): it's theirs at once ("claimed",
- * so the giver sees it arrived) and waits in claim order. Once nothing runs
- * (no Plus, no month being granted or unended), the oldest waiting month
- * starts as a run of tries like the above, its end a month from then. Only
- * one month runs at a time. Two things start it: the entitlement-
- * deactivated hook, at once, when Plus ends early (a refund, a
- * cancellation with time left); and an hourly sweep, since RevenueCat's
- * webhook for Plus simply running out lands after it has, when the
- * component no longer counts it active and fires no hook. A waiting
- * month's run that fails every try waits again, first in line, for the
- * next sweep, keeping its end: RevenueCat may have applied a try whose
- * answer was lost, and the same end makes it ignore the repeat. A queued
- * try that never answered (its action died) is started again by the sweep,
- * with the same end, or waits again keeping it while they have Plus. A
- * month whose kept end has passed (they had Plus meanwhile) may have run or
- * not: RevenueCat is asked whether it gave a grant ending then. If it did,
- * the month ran; if not, it starts with a fresh end, never discarded.
- *
- * A refunded month (#1031, `refunds.ts`) granted or being granted is
- * revoked; until RevenueCat has revoked it, it counts as running, so no
- * month starts that the revoke would end too.
- */
 import { v } from "convex/values";
 import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
@@ -62,10 +20,6 @@ import { tellGiver } from "./push";
 const SECOND_MS = 1000;
 const MINUTE_MS = 60 * SECOND_MS;
 const HOUR_MS = 60 * MINUTE_MS;
-/**
- * Waits before each retry of a failed grant. With the first try, five in
- * all over about an hour and a quarter; then the run stops.
- */
 export const RETRY_DELAYS_MS = [
 	30 * SECOND_MS,
 	2 * MINUTE_MS,
@@ -73,7 +27,6 @@ export const RETRY_DELAYS_MS = [
 	HOUR_MS,
 ] as const;
 
-/** One calendar month after `ms`, in UTC; the 31st falls back to the month's last day. */
 export function oneMonthAfter(ms: number): number {
 	const d = new Date(ms);
 	const year = d.getUTCFullYear();
@@ -90,29 +43,14 @@ export function oneMonthAfter(ms: number): number {
 	);
 }
 
-/**
- * Waiting months one look reads, oldest first: the next to start, and a few
- * behind it in case it ended while every try failed.
- */
 const QUEUE_LOOK = 10;
-/** Waiting months the app lists; far more than anyone holds. */
 const QUEUE_SHOWN = 100;
-/** Months being granted one claimer's look reads: one at a time, normally. */
 const TRYING_LOOK = 10;
-/** Longer than any action runs: a try this overdue never answered. */
 export const OVERDUE_MS = 15 * MINUTE_MS;
-/**
- * A gifted month ending this soon counts as over when Plus ends: its own
- * expiry reaches us about when it ends, give or take the clocks.
- */
 export const ENDING_MS = 10 * MINUTE_MS;
 
 type Run = Extract<NonNullable<Doc<"gifts">["plusGrant"]>, { endsAt: number }>;
 
-/**
- * A Plus month's run of grant tries (or its revoke), once it has one: not
- * while it waits, nor once it's refunded or forfeited (#1033).
- */
 export const runOf = (gift: Doc<"gifts">): Run | undefined => {
 	const grant = gift.plusGrant;
 	return grant?.state === "waiting" ||
@@ -122,11 +60,6 @@ export const runOf = (gift: Doc<"gifts">): Run | undefined => {
 		: grant;
 };
 
-/**
- * A refunded Plus month that never ran (#1031): it was refunded while it
- * waited, or before RevenueCat confirmed its grant. Its claimer sees it
- * cancelled; one that ran stays theirs, as history.
- */
 export const refundedBeforeItRan = (gift: Doc<"gifts">) => {
 	const grant = gift.plusGrant;
 	if (grant?.state === "refunded") {
@@ -135,24 +68,16 @@ export const refundedBeforeItRan = (gift: Doc<"gifts">) => {
 	return grant?.state === "revoking" && grant.wasGranted === false;
 };
 
-/** A Plus month being granted: held for its claimer, or started from the queue. */
 export const isTrying = (gift: Doc<"gifts">) => runOf(gift)?.state === "trying";
 
-/** A Plus month held for its claimer while RevenueCat grants it. */
 export const isStarting = (gift: Doc<"gifts">) =>
 	gift.status === "unclaimed" && isTrying(gift);
 
-/** A claimed Plus month waiting for its claimer's Plus to end (#1029). */
 export const isWaiting = (gift: Doc<"gifts">) =>
 	gift.status === "claimed" && gift.plusGrant?.state === "waiting";
 
-/** When a waiting month was claimed: its place in the queue. */
 const claimOrder = (gift: Doc<"gifts">) => gift.claimedAt ?? gift._creationTime;
 
-/**
- * A month `profileId` claimed that hasn't started and hasn't ended: being
- * granted, or stopped. Theirs to claim again, whatever RevenueCat says.
- */
 export const isHeldFor = (
 	gift: Doc<"gifts">,
 	profileId: Id<"emotional_profiles">,
@@ -162,10 +87,6 @@ export const isHeldFor = (
 	gift.claimerProfileId === profileId &&
 	(runOf(gift)?.endsAt ?? 0) > now;
 
-/**
- * Whether a claim (re)starts the grant: nobody's granting it, its run
- * stopped, or its try is long overdue. A retry while it's going starts nothing.
- */
 export const needsStart = (gift: Doc<"gifts">, now: number) => {
 	const run = runOf(gift);
 	return !(isStarting(gift) && run) || now > run.nextTryAt + OVERDUE_MS;
@@ -173,10 +94,6 @@ export const needsStart = (gift: Doc<"gifts">, now: number) => {
 
 type GrantState = NonNullable<Doc<"gifts">["plusGrant"]>["state"];
 
-/**
- * `profileId`'s Plus months in one state, by end; with `endsAfter`, only
- * those ending later. Never their credit gifts or other months.
- */
 const monthsIn = (
 	ctx: QueryCtx,
 	profileId: Id<"emotional_profiles">,
@@ -192,11 +109,6 @@ const monthsIn = (
 			: inState.gt("plusGrant.endsAt", endsAfter);
 	});
 
-/**
- * The first `limit` months waiting for `profileId`, oldest claim first: the
- * order they start in. The index keeps claim order (`claimedAt`, set on
- * every waiting month, then creation), so only those are read.
- */
 async function waitingFor(
 	ctx: QueryCtx,
 	profileId: Id<"emotional_profiles">,
@@ -217,12 +129,6 @@ async function waitingFor(
 		);
 }
 
-/**
- * Whether `profileId` has a gifted month granted or being granted that
- * hasn't ended, or one being revoked (`isRevoking`, a held revoke past its
- * month's end included), other than `except`: a new month would run
- * alongside it, or be ended by its revoke.
- */
 export async function giftedMonthRuns(
 	ctx: QueryCtx,
 	profileId: Id<"emotional_profiles">,
@@ -238,10 +144,6 @@ export async function giftedMonthRuns(
 	return await isRevoking(ctx, profileId, now, except);
 }
 
-/**
- * Whether `profileId` has Plus now, or a gifted month granted or being
- * granted that hasn't ended: a new month would run alongside it.
- */
 export async function hasPlusOrGiftedMonth(
 	ctx: QueryCtx,
 	profile: Doc<"emotional_profiles">,
@@ -253,10 +155,6 @@ export async function hasPlusOrGiftedMonth(
 	);
 }
 
-/**
- * Whether a Plus month `profile` claims now must wait (#1029): they have
- * Plus or a gifted month running, or months already wait, which go first.
- */
 export async function mustWait(
 	ctx: QueryCtx,
 	profile: Doc<"emotional_profiles">,
@@ -268,18 +166,11 @@ export async function mustWait(
 	);
 }
 
-/** A month being granted whose try never answered: its action died. */
 const isOverdue = (gift: Doc<"gifts">, now: number) => {
 	const run = runOf(gift);
 	return run?.state === "trying" && now > run.nextTryAt + OVERDUE_MS;
 };
 
-/**
- * A month held for its claimer whose try never answered: tried again with
- * the same end, as their next claim would. Stopped instead when that end
- * has passed or another gifted month runs, so it no longer counts as
- * running and their next claim decides. Says whether it's being granted.
- */
 async function retryHeldMonth(
 	ctx: MutationCtx,
 	gift: Doc<"gifts">,
@@ -300,13 +191,6 @@ async function retryHeldMonth(
 	return false;
 }
 
-/**
- * Starts a claimed month's run of tries, ending at `endsAt`. One whose end
- * has passed while every try failed isn't started here: RevenueCat may have
- * applied a try, and a fresh grant would then give a second month, so it
- * waits, first in line, while RevenueCat is asked (`checkEnded`). Says
- * whether the queue is taken care of: started, or being asked about.
- */
 async function runClaimedMonth(
 	ctx: MutationCtx,
 	gift: Doc<"gifts">,
@@ -336,11 +220,6 @@ async function runClaimedMonth(
 	return true;
 }
 
-/**
- * Starts `profileId`'s oldest waiting month, if any: its end a month from
- * now (or the end it kept from a run that failed), granted by the same
- * tries as a free user's claim. The caller has made sure no other month runs.
- */
 async function startOldestWaiting(
 	ctx: MutationCtx,
 	profileId: Id<"emotional_profiles">,
@@ -356,12 +235,6 @@ async function startOldestWaiting(
 	}
 }
 
-/**
- * Saves a Plus month for `profile`, who has Plus or months before it
- * (#1029): theirs now, waiting its turn. If nothing actually runs (their
- * Plus ended while months waited, and no hook started them), the oldest
- * starts now.
- */
 export async function waitPlusMonth(
 	ctx: MutationCtx,
 	gift: Doc<"gifts">,
@@ -378,21 +251,12 @@ export async function waitPlusMonth(
 		event: "gift_claimed",
 		properties: { kind: gift.kind },
 	});
-	// Claimed now, so the giver hears now; `granted` stays quiet when it starts.
 	await tellGiver(ctx, gift);
 	if (!(await hasPlusOrGiftedMonth(ctx, profile, now))) {
 		await startOldestWaiting(ctx, profile._id, now);
 	}
 }
 
-/**
- * Starts `profile`'s oldest waiting month if nothing runs (#1029): called
- * when Plus ends (the entitlement-deactivated hook) and by the hourly
- * sweep. Nothing starts while they have Plus, a month is being granted, or
- * a granted month hasn't ended (RevenueCat's webhook for it not landed
- * yet). Transactions run one at a time, so redelivered or concurrent
- * webhooks and sweeps start one month: the second sees the first's tries.
- */
 export async function startWaitingAfterPlus(
 	ctx: MutationCtx,
 	profile: Doc<"emotional_profiles">,
@@ -400,12 +264,6 @@ export async function startWaitingAfterPlus(
 ) {
 	const trying = await monthsIn(ctx, profile._id, "trying").take(TRYING_LOOK);
 	const plusNow = await hasPremium(ctx, profile);
-	// A queued try that never answered (its action died): tried again with
-	// the same end. With Plus showing, that Plus may be its own grant
-	// (applied before the action died) or a subscription since: no telling
-	// which, so it waits again, first in line, keeping its end. Once Plus
-	// ends it starts again: RevenueCat ignores a repeat of an applied grant,
-	// and an end already passed means it ran. Never alongside a subscription.
 	let stopped = 0;
 	for (const gift of trying) {
 		const run = runOf(gift);
@@ -440,13 +298,6 @@ export async function startWaitingAfterPlus(
 	}
 }
 
-/**
- * A refunded month whose grant isn't revoked yet, or whose revoke is held
- * (`refunds.revoked`): a revoke landing would end the next month too. A
- * hold can outlast the month, so it counts past the month's end. It began
- * by that end (no try starts in the last `ENDING_MS`, and an action stops
- * within it) and lasts `OVERDUE_MS`, so older months aren't read.
- */
 async function isRevoking(
 	ctx: QueryCtx,
 	profileId: Id<"emotional_profiles">,
@@ -470,11 +321,9 @@ async function isRevoking(
 }
 
 /**
- * A refunded month's revoke gone quiet (#1031): its try is long overdue
- * (never started, or began and must have answered), and the month hasn't
- * ended. Convex doesn't retry actions, so it would hold the queue, and keep
- * Plus, to the month's end. One given up after its last failure waits for
- * that end (`refunds.revokeFailed`), so it's never overdue.
+ * A refunded month's revoke gone quiet: its try is long overdue, and the
+ * month hasn't ended. Convex doesn't retry actions, so it would hold the
+ * queue, and keep Plus, to the month's end.
  */
 const isDeadRevoke = (gift: Doc<"gifts">, now: number) => {
 	const run = runOf(gift);
@@ -485,12 +334,6 @@ const isDeadRevoke = (gift: Doc<"gifts">, now: number) => {
 	);
 };
 
-/**
- * Tries a revoke gone quiet again, as the next try: a try scheduled before
- * that starts late is then stale and stops (`refunds.beginRevoke`), so no
- * two tries run at once. The revoke still gives itself up near the month's
- * end.
- */
 async function retryDeadRevokes(
 	ctx: MutationCtx,
 	profileId: Id<"emotional_profiles">,
@@ -514,21 +357,11 @@ async function retryDeadRevokes(
 	}
 }
 
-/** Waiting months the sweep looks at per transaction. */
 const SWEEP_PAGE = 100;
 
-/**
- * Every claimer with a month waiting, a try that never answered, or
- * a refunded month's revoke gone quiet gets one look
- * (`startWaitingAfterPlus`): the hourly cron's backstop for Plus that ran
- * out with no hook (#1029), and for a grant or revoke whose action died.
- * Pages through the waiting months, then the months being granted, then
- * those being revoked, a transaction per page.
- */
 export const sweepWaiting = internalMutation({
 	args: {
 		cursor: v.optional(v.union(v.string(), v.null())),
-		// Which months this page reads; absent is "waiting", which goes first.
 		state: v.optional(v.union(v.literal("trying"), v.literal("revoking"))),
 	},
 	handler: async (ctx, { cursor, state }) => {
@@ -572,8 +405,8 @@ export const sweepWaiting = internalMutation({
 });
 
 /**
- * The caller's gifted Plus months waiting to start, in the order they will
- * (#1029): when each was claimed. The app shows "Xolace+ month waiting".
+ * The caller's gifted Plus months waiting to start, in the order they will:
+ * when each was claimed.
  */
 export const waiting = query({
 	args: {},
@@ -588,8 +421,8 @@ export const waiting = query({
 
 /**
  * Holds a Plus-month gift for `profileId` and schedules its grant: a month
- * from now, or from their first claim when it's already held for them (a
- * stopped or overdue run), so an earlier grant RevenueCat applied matches.
+ * from now, or from their first claim when it's already held for them, so
+ * an earlier grant RevenueCat applied matches.
  */
 export async function startPlusMonth(
 	ctx: MutationCtx,
@@ -608,7 +441,6 @@ export async function startPlusMonth(
 	});
 }
 
-/** Who a grant is for and when it ends, while its gift is being granted; starts its try. */
 export const target = internalMutation({
 	args: { giftId: v.id("gifts") },
 	handler: async (ctx, { giftId }) => {
@@ -617,8 +449,6 @@ export const target = internalMutation({
 		if (!(run && gift?.claimerProfileId)) {
 			return null;
 		}
-		// The try begins now, however late the scheduler ran it: a refund
-		// waits for it from here (`OVERDUE_MS`), not from when it was due.
 		await ctx.db.patch("gifts", giftId, {
 			plusGrant: { ...run, nextTryAt: Date.now() },
 		});
@@ -630,7 +460,6 @@ export const target = internalMutation({
 	),
 });
 
-/** One try at RevenueCat's promotional grant for a gift being granted. */
 export const grant = internalAction({
 	args: { giftId: v.id("gifts") },
 	handler: async (ctx, { giftId }) => {
@@ -657,10 +486,6 @@ export const grant = internalAction({
 	returns: v.null(),
 });
 
-/**
- * RevenueCat granted it: the gift is claimed. Once, however often it's
- * called. A waiting month was claimed already: it's only running now.
- */
 export const granted = internalMutation({
 	args: { giftId: v.id("gifts") },
 	handler: async (ctx, { giftId }) => {
@@ -690,11 +515,6 @@ export const granted = internalMutation({
 	returns: v.null(),
 });
 
-/**
- * A try failed: retry after the next wait, or stop the run after the last.
- * A month started from the queue (already claimed) goes back to waiting
- * instead, first in line, so it isn't lost, with its end kept.
- */
 export const failed = internalMutation({
 	args: { giftId: v.id("gifts") },
 	handler: async (ctx, { giftId }) => {
@@ -730,11 +550,6 @@ export const failed = internalMutation({
 	returns: v.null(),
 });
 
-/**
- * Asks RevenueCat whether a waiting month whose kept end has passed was
- * granted after all (a try applied, its answer lost). No answer leaves it
- * waiting: the next sweep asks again.
- */
 export const checkEnded = internalAction({
 	args: {
 		endsAt: v.number(),
@@ -763,13 +578,6 @@ export const checkEnded = internalAction({
 	returns: v.null(),
 });
 
-/**
- * RevenueCat's answer for a waiting month whose kept end has passed. It
- * ran: granted, as history. It never ran: it drops that end and starts
- * afresh, first in line, once nothing else runs. Then the queue moves on.
- * Once, however often it's called: a month no longer waiting with that end
- * is left alone.
- */
 export const endedChecked = internalMutation({
 	args: { endsAt: v.number(), giftId: v.id("gifts"), ran: v.boolean() },
 	handler: async (ctx, { endsAt, giftId, ran }) => {

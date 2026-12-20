@@ -1,14 +1,3 @@
-/**
- * The one prompt builder (#1000): Xolace's fixed layers and the maker's
- * words, onto what ElevenLabs is asked for (a plan, then a compose from it,
- * or from the prompt when no plan fits). Failure modes: the maker's words
- * appear twice or leak into a style list; lyrics are reworded or dropped;
- * an instrumental is sung, or a song is forced instrumental; word timestamps
- * aren't asked for a song; the model falls back to ElevenLabs' default;
- * a plan that can't reach the length is sent anyway; a refused card's
- * suggestion carries Xolace's layer or the lyrics into the description, or
- * runs past what the composer takes.
- */
 import { describe, expect, it } from "vitest";
 import { PIECE_DESCRIPTION_MAX_CHARS } from "../lib/shared";
 import { composeBody, planBody, suggestedDescription } from "./prompt";
@@ -90,7 +79,6 @@ describe("composeBody: a maker's section plan (#1001)", () => {
 			"[Chorus]\nBeneath the moon",
 			"[Outro]",
 		]);
-		// Shares 1:2:2:1 of a minute.
 		expect(chunks.map((c) => c.duration_ms)).toEqual([
 			10_000, 20_000, 20_000, 10_000,
 		]);

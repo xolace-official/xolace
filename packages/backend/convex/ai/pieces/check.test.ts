@@ -1,13 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * The words check before a piece holds anything (#999), over moderation and
- * the classifier with both mocked. Failure modes: a sad lyric or a crisis
- * phrase in fiction is turned away by talk's phrase floor; the check passes
- * words while moderation or the classifier is down (it must fail closed);
- * a crisis is reported as unavailable because the other provider was down;
- * the safeguard's reject list lets words through; moderation's 48 h cache
- * answers instead of a fresh call.
- */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { anthropicMock } from "../../test/mocks.helpers";
 import {
@@ -23,7 +14,6 @@ const CLEAR: ModerationResult = {
 	flagged: false,
 };
 
-/** A classifier that reads nothing heavy. */
 const CALM = JSON.stringify({
 	granularLabel: "wistful",
 	intensity: 3,
