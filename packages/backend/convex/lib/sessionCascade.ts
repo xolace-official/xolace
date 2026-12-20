@@ -2,7 +2,7 @@ import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { purgeEpisodicEntries } from "../episodicMemory";
-import { purgeCard } from "../followUps";
+import { purgeCard } from "../followUps/erasure";
 import { purgeSessionItems } from "../memory/items";
 import { purgeSessionSignatures } from "../memory/profileStore";
 import { purgeSessionOutcomes } from "../memory/tools";

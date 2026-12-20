@@ -2,7 +2,7 @@ import { v } from "convex/values";
 import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { internalMutation, type MutationCtx } from "../_generated/server";
-import { purgeSessionlessCardsBefore } from "../followUps";
+import { purgeSessionlessCardsBefore } from "../followUps/erasure";
 import { purgeLettersPastCutoff } from "../letters/retention";
 import { purgeSessions } from "../lib/sessionCascade";
 import { isBuiltBefore } from "../memory/purge";

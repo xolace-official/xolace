@@ -92,7 +92,15 @@ export const followUpsTables = {
 
 		.index("by_workflow", ["workflowId"])
 
-		.index("by_session", ["sessionId"]),
+		.index("by_session", ["sessionId"])
+
+		// A card without a session has no session to be purged with: retention
+		// finds it here (`sessionId` undefined).
+		.index("by_profile_session_created", [
+			"emotionalProfileId",
+			"sessionId",
+			"createdAt",
+		]),
 
 	follow_up_responses: defineTable({
 		cardId: v.id("follow_up_cards"),

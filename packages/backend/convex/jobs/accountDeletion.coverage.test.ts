@@ -25,7 +25,7 @@ const ERASED: Record<string, string> = {
 	escalation_events: "jobs/accountDeletionSteps.ts",
 	event_check_ins: "memory/items.ts",
 	feedback: "jobs/accountDeletionSteps.ts",
-	follow_up_cards: "lib/sessionCascade.ts",
+	follow_up_cards: "followUps/erasure.ts",
 	follow_up_responses: "lib/sessionCascade.ts",
 	frozen_days: "jobs/accountDeletionSteps.ts",
 	gift_offers: "gifts/erasure.ts",
