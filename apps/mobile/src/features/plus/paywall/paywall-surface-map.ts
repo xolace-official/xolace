@@ -31,6 +31,7 @@ export const PAYWALL_SURFACE_FEATURE: Record<
 	intake: null,
 	intake_same_week: null,
 	kindling: "audio",
+	kit_item: "audio",
 	library_audio: "audio",
 	mirror_landed: "insights",
 	mirror_tone: "mirror_tone",
@@ -59,6 +60,8 @@ export const PAYWALL_SURFACE_LINE: Partial<Record<PaywallSurface, string>> = {
 		"Xolace+ shows you the pattern: how far it's moved from your usual, and since when.",
 	dictation:
 		"Xolace+ writes down what you say more sharply, then leaves it for you to edit.",
+	kit_item:
+		"The steps in this kit are yours either way. The track itself plays with Xolace+.",
 	more_talk_time: TALK_MINUTES_LINE,
 	piece_short:
 		"Xolace+ gives you more credits every month, for pieces and talks, plus everything else.",

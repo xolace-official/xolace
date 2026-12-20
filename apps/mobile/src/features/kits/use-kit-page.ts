@@ -1,23 +1,37 @@
 import { api } from "@xolace/backend/api";
-import { useQuery } from "convex/react";
+import { useMutation, useQuery } from "convex/react";
 import { router } from "expo-router";
 import { usePostHog } from "posthog-react-native";
 import { useEffect, useRef } from "react";
+import { toast } from "@/components/shared/toast";
+import { playAffirmativePress } from "@/lib/haptics";
 import { type KitPageFrom, trackKitPageOpened } from "@/lib/kit-analytics";
+import { useSingleFlight } from "@/lib/use-single-flight";
+import { KIT_PAGE } from "./copy";
+import { useOpenKitItem } from "./items/use-open-kit-item";
 import type { KitPageScreenData } from "./kit-page-data";
-import { pageState } from "./kit-page-model";
+import { installSource, pageState } from "./kit-page-model";
+
+const viewYourKits = () => router.push("/kits");
 
 /**
  * A support kit's page: the one place it reads Convex and sends `kit_page_opened`,
- * once per kit, with only coarse properties (no kit id, need or maker).
+ * once per kit, with only coarse properties (no kit id, need or maker). Adding
+ * sends `kit_installed` from the server.
  */
 export function useKitPage(
 	kitId: string,
 	from: KitPageFrom
 ): KitPageScreenData {
 	const page = useQuery(api.kits.page.get, { kitId });
+	const addKit = useMutation(api.kits.install.add);
+	const adding = useSingleFlight();
 	const posthog = usePostHog();
 	const sentFor = useRef<string | null>(null);
+	const state = pageState(page);
+	const openItem = useOpenKitItem(
+		state.phase === "ready" ? state.installed : null
+	);
 
 	// biome-ignore lint/plugin/no-unreasoned-effect: tells PostHog the kit page opened, once per kit, when the read first says it is on the shelf.
 	useEffect(() => {
@@ -32,10 +46,29 @@ export function useKitPage(
 		});
 	}, [from, kitId, page, posthog]);
 
+	const add = () =>
+		adding.run(() =>
+			addKit({ kitId, source: installSource(from) })
+				.then((result) => {
+					if (!result.ok) {
+						toast(KIT_PAGE.closed, { variant: "warning" });
+						return;
+					}
+					toast(result.existing ? KIT_PAGE.add.already : KIT_PAGE.add.added, {
+						action: { label: KIT_PAGE.add.view, onPress: viewYourKits },
+						haptic: playAffirmativePress,
+					});
+				})
+				.catch(() => toast(KIT_PAGE.add.failed, { variant: "danger" }))
+		);
+
 	return {
 		actions: {
+			add,
 			getHelp: () => router.push("/crisis-resources"),
+			openItem,
+			viewYourKits,
 		},
-		state: pageState(page),
+		state,
 	};
 }

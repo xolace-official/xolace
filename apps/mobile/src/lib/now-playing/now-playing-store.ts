@@ -35,7 +35,9 @@ export type BrowseFrom =
 	| "explore-hour"
 	| "explore-named"
 	| "explore-short"
-	| "explore-pick";
+	| "explore-pick"
+	// A support kit's track item (#1234).
+	| "kit_item";
 
 export interface NowPlaying {
 	from?: BrowseFrom;

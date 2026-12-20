@@ -1,18 +1,33 @@
 import { describe, expect, it } from "vitest";
-import { TEAM_KIT } from "./dev/fixtures";
-import { pageState } from "./kit-page-model";
+import { GONE_KIT, INSTALLED, TEAM_KIT, XOLACER_KIT } from "./dev/fixtures";
+import {
+	installSource,
+	itemOpen,
+	kitPageFrom,
+	pageState,
+	toolFor,
+} from "./kit-page-model";
 
 describe("pageState", () => {
 	it("is loading until the read answers", () => {
 		expect(pageState(undefined)).toEqual({ phase: "loading" });
 	});
 
-	it("is ready for a kit on the shelf, saying whether you made it", () => {
+	it("is ready for a kit on the shelf, saying whether you made it and added it", () => {
 		expect(pageState({ isMaker: true, kind: "shelf", kit: TEAM_KIT })).toEqual({
+			installed: null,
 			isMaker: true,
 			kit: TEAM_KIT,
 			phase: "ready",
 		});
+		expect(
+			pageState({
+				installed: INSTALLED,
+				isMaker: false,
+				kind: "shelf",
+				kit: TEAM_KIT,
+			})
+		).toMatchObject({ installed: INSTALLED, phase: "ready" });
 	});
 
 	it("is closed for anything else, including a kind a newer server sends", () => {
@@ -21,5 +36,46 @@ describe("pageState", () => {
 			typeof pageState
 		>[0];
 		expect(pageState(newer)).toEqual({ phase: "closed" });
+	});
+});
+
+describe("adding from the page", () => {
+	it("reads where the page was opened from, and names the install's source", () => {
+		expect(kitPageFrom("installed")).toBe("installed");
+		expect(kitPageFrom(undefined)).toBe("shelf");
+		expect(kitPageFrom("anything")).toBe("shelf");
+		expect(installSource("link")).toBe("link_in_app");
+		expect(installSource("shelf")).toBe("shelf");
+	});
+});
+
+describe("what a kit item opens", () => {
+	const [exercise, timer, vent] = TEAM_KIT.items;
+
+	it("opens its content by kind and key, a vent with no key", () => {
+		expect(exercise && itemOpen(exercise)).toEqual({
+			key: "reset",
+			kind: "exercise",
+		});
+		expect(vent && itemOpen(vent)).toEqual({ kind: "vent" });
+	});
+
+	it("opens nothing for a plain item, a kind this build doesn't know, or content that's gone", () => {
+		expect(timer && itemOpen(timer)).toBeNull();
+		const [unknown] = XOLACER_KIT.items;
+		expect(unknown && itemOpen(unknown)).toBeNull();
+		const [gone] = GONE_KIT.items;
+		expect(gone && itemOpen(gone)).toBeNull();
+	});
+
+	it("opens nothing for a maker's piece, which plays only for its owner", () => {
+		expect(
+			exercise && itemOpen({ ...exercise, contentKey: "p1", kind: "piece" })
+		).toBeNull();
+	});
+
+	it("finds the installed copy's tool for an item, none before adding", () => {
+		expect(toolFor(INSTALLED, "i3")).toBe("tool_2");
+		expect(toolFor(null, "i3")).toBeNull();
 	});
 });

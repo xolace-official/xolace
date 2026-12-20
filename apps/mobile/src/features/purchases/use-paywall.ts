@@ -56,7 +56,10 @@ export type PaywallSurface =
 	// `upgrade?surface=widget&from=widget` link.
 	| "widget"
 	// "Plus & credits"' Get Xolace+ row (#970).
-	| "plus_credits";
+	| "plus_credits"
+	// A free user's tap on a kit item's track (#1234): the browse sheet, with a line
+	// saying the kit's steps are theirs either way.
+	| "kit_item";
 
 interface PaywallState {
 	close: () => void;

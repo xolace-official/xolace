@@ -21,11 +21,12 @@ export function KitsShelf({ kits }: { kits: readonly Card[] }) {
 			showsHorizontalScrollIndicator={false}
 			snapToInterval={art + HOME_S.shelfGap}
 		>
-			{kits.map((kit) => (
+			{kits.map((kit, i) => (
 				<KitCard
 					key={kit.id}
 					kit={kit}
 					onPress={() => actions.openKit(kit.id)}
+					testID={`kits-shelf-${i}`}
 					width={art}
 				/>
 			))}

@@ -10,10 +10,12 @@ import type { KitCard as Card } from "@/components/support-kit/support-kit-model
 export function KitCard({
 	kit,
 	onPress,
+	testID,
 	width,
 }: {
 	kit: Card;
 	onPress: () => void;
+	testID?: string;
 	width: number;
 }) {
 	return (
@@ -22,6 +24,7 @@ export function KitCard({
 			className="gap-2"
 			onPress={onPress}
 			style={{ width }}
+			testID={testID}
 		>
 			<KitCover coverKey={kit.coverKey} size={width} />
 			<View className="gap-0.5">

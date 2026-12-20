@@ -11,8 +11,8 @@ import { MakerCard } from "./maker/maker-card";
 import { KitTop } from "./top/kit-top";
 
 /**
- * A support kit's page. Add, Share and the ⋯ menu arrive with installing (#1234)
- * and sharing (#1240); reports with #1247.
+ * A support kit's page. Add sits in the top block; Share and the ⋯ menu arrive
+ * with sharing (#1240), reports with #1247.
  */
 export function KitPageScreen() {
 	const { state } = useKitPageScreen();
@@ -46,6 +46,7 @@ export function KitPageScreen() {
 			<ScrollView
 				contentContainerClassName="gap-8 pb-safe-offset-8"
 				contentInsetAdjustmentBehavior="automatic"
+				testID="kit-page"
 			>
 				<KitTop />
 				<ItemCards />

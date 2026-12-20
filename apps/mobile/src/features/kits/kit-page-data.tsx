@@ -1,17 +1,33 @@
 import { createContext, type ReactNode, use } from "react";
-import type { KitPageKit } from "@/components/support-kit/support-kit-model";
+import type {
+	KitPageItem,
+	KitPageKit,
+} from "@/components/support-kit/support-kit-model";
 import type { KitPageFrom } from "@/lib/kit-analytics";
+import type { InstalledKit } from "./kit-page-model";
 import { useKitPage } from "./use-kit-page";
 
 export type KitPageState =
 	| { phase: "loading" }
 	/** Switched off, taken down, delisted, withdrawn, or never was. */
 	| { phase: "closed" }
-	| { phase: "ready"; isMaker: boolean; kit: KitPageKit };
+	| {
+			phase: "ready";
+			/** Their copy, once they've added the kit; null before. */
+			installed: InstalledKit | null;
+			isMaker: boolean;
+			kit: KitPageKit;
+	  };
 
 export interface KitPageScreenData {
 	actions: {
+		/** One tap, no dialog: adds the kit, or opens the copy they have. */
+		add: () => void;
 		getHelp: () => void;
+		/** Opens what the item points at; a no-op for one that opens nothing. */
+		openItem: (item: KitPageItem) => void;
+		/** "Your kits" under You. */
+		viewYourKits: () => void;
 	};
 	state: KitPageState;
 }
@@ -53,7 +69,7 @@ export function useKitPageScreen(): KitPageScreenData {
 }
 
 /** The ready page's kit, for parts that draw only once it has loaded. */
-export function useReadyKit(): { isMaker: boolean; kit: KitPageKit } {
+export function useReadyKit(): Extract<KitPageState, { phase: "ready" }> {
 	const { state } = useKitPageScreen();
 	if (state.phase !== "ready") {
 		throw new Error("useReadyKit before the kit loaded");

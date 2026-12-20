@@ -1,5 +1,7 @@
 import type { Id } from "@xolace/backend/dataModel";
 import type { KitPageKit } from "@/components/support-kit/support-kit-model";
+import type { InstalledKit } from "../kit-page-model";
+import type { InstalledRow } from "../mine/your-kits-model";
 
 /** A team kit with every field an item can carry, as the page read returns it. */
 export const TEAM_KIT: KitPageKit = {
@@ -83,3 +85,35 @@ export const XOLACER_KIT: KitPageKit = {
 		{ label: "Loneliness", slug: "loneliness" },
 	],
 };
+
+/** The team kit with its exercise gone from Xolace: it draws as a plain item marked unavailable. */
+export const GONE_KIT: KitPageKit = {
+	...TEAM_KIT,
+	items: TEAM_KIT.items.map((item, i) =>
+		i === 0 ? { ...item, unavailable: true as const } : item
+	),
+};
+
+/** Their copy of the team kit: one tool per item. */
+export const INSTALLED: InstalledKit = {
+	installId: "install_1" as Id<"kit_installs">,
+	tools: TEAM_KIT.items.map((item, i) => ({
+		itemKey: item.itemKey,
+		toolId: `tool_${i}` as Id<"memory_items">,
+	})),
+};
+
+/** "Your kits" with two kits added, newest first. */
+export const YOUR_INSTALLED: InstalledRow[] = [TEAM_KIT, XOLACER_KIT].map(
+	(kit, i) => ({
+		installId: `install_${i}` as Id<"kit_installs">,
+		kit: {
+			coverKey: kit.coverKey,
+			id: kit.id,
+			itemKinds: kit.items.map((item) => item.kind),
+			maker: kit.maker,
+			name: kit.name,
+			needs: kit.needs,
+		},
+	})
+);

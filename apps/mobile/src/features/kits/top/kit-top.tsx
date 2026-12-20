@@ -4,10 +4,11 @@ import { KitPile } from "@/components/support-kit/kit-pile";
 import { MakerLine } from "@/components/support-kit/maker-line";
 import { forLine, needsLine } from "@/components/support-kit/support-kit-model";
 import { useReadyKit } from "../kit-page-data";
+import { AddControl } from "./add-control";
 
 const PILE = 132;
 
-/** The page's top: the stacked cover, name, maker, needs and "For …". */
+/** The page's top: the stacked cover, name, maker, needs, "For …" and Add. */
 export function KitTop() {
 	const { kit } = useReadyKit();
 	return (
@@ -23,6 +24,7 @@ export function KitTop() {
 			<AppText center color="muted" variant="callout">
 				{forLine(kit.forWhen)}
 			</AppText>
+			<AddControl />
 		</View>
 	);
 }

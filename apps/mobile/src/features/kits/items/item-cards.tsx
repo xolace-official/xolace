@@ -31,8 +31,8 @@ export function ItemCards() {
 				showsHorizontalScrollIndicator={false}
 				snapToInterval={card + GAP}
 			>
-				{kit.items.map((item) => (
-					<ItemCard item={item} key={item.itemKey} width={card} />
+				{kit.items.map((item, i) => (
+					<ItemCard index={i} item={item} key={item.itemKey} width={card} />
 				))}
 			</ScrollView>
 		</View>
