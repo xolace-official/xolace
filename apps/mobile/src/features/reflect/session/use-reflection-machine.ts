@@ -34,6 +34,7 @@ import type {
 import { useSession } from "@/features/reflect/session/use-session";
 import { useDictation } from "@/features/reflect/write/dictation/use-dictation";
 import { trackFirstReflection } from "@/lib/intake-analytics";
+import { useMarkToolUsed } from "@/lib/tool-use/use-mark-tool-used";
 import { initialState, timedReducer } from "./reflection-reducer";
 
 const MIRROR_SCREENS: ReadonlySet<ReflectionStateName> = new Set([
@@ -104,6 +105,7 @@ export function useReflectionMachine() {
 		resetSession,
 	} = useSession();
 
+	const markToolUsed = useMarkToolUsed();
 	const prevServerStateRef = useRef<string | null>(null);
 	const shownSessionRef = useRef<typeof sessionId>(null);
 	const submitTimestampRef = useRef<number | null>(null);
@@ -147,6 +149,8 @@ export function useReflectionMachine() {
 				: undefined;
 			submitTimestampRef.current = null;
 			posthog.capture("mirror_arrived", { duration_ms: durationMs ?? null });
+			// A reflection reached its mirror: the tool that opened it (if one did) was used.
+			markToolUsed({ kind: "reflection" }, "reflection_mirrored");
 			// Observe perf signal for the felt AI round-trip. Wrapped in try/catch: a throw
 			// here runs before the screen dispatch and would take the mirror down (1.6.0 Android).
 			if (durationMs !== undefined) {

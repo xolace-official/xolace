@@ -23,6 +23,7 @@ import {
 import { useMeteringRecorder } from "@/lib/audio/use-metering-recorder";
 import { useVoiceProcessingConsent } from "@/lib/consent/use-voice-processing-consent";
 import { createSingleFlight } from "@/lib/single-flight";
+import { useMarkToolUsed } from "@/lib/tool-use/use-mark-tool-used";
 import { useAppStore } from "@/store/store";
 
 function deleteTake(uri: string) {
@@ -44,6 +45,7 @@ export function useVent(): VentBackend {
 	const processVentAudio = useAction(api.vent.processVentAudio);
 	const { ensureConsent } = useVoiceProcessingConsent();
 	const voice = useReplyVoice();
+	const markToolUsed = useMarkToolUsed();
 
 	const [stage, setStageState] = useState<VentStage>("idle");
 	const stageRef = useRef<VentStage>("idle");
@@ -94,6 +96,8 @@ export function useVent(): VentBackend {
 				duration_ms,
 				has_audio: !!next.audioUrl,
 			});
+			// Heard: the tool that opened this vent (if one did) was used.
+			markToolUsed({ kind: "vent" }, "vent_finished");
 		}
 		if (stageRef.current === "processing") {
 			setStage(next.stage);

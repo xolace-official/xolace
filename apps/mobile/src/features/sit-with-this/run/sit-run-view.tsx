@@ -74,7 +74,7 @@ export function SitRunView({ exercise, scene }: Props) {
 	});
 
 	return (
-		<View className="flex-1 bg-background">
+		<View className="flex-1 bg-background" testID="sit-screen">
 			<SkyWash late={late} scale={SKY_SCALE} />
 			<ArcsStage
 				clock={clock}

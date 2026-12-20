@@ -6,6 +6,7 @@ import { useState } from "react";
 import { toast } from "@/components/shared/toast";
 import { posthog } from "@/config/posthog";
 import { playSoftPress } from "@/lib/haptics";
+import { useMarkToolUsed } from "@/lib/tool-use/use-mark-tool-used";
 import { useSingleFlight } from "@/lib/use-single-flight";
 import { useAppStore } from "@/store/store";
 import { CLIENT_VERSION, useAgeGate } from "../age-gate/use-age-gate";
@@ -50,6 +51,7 @@ export function useAskFlow({
 	const router = useRouter();
 	const requestConversation = useMutation(api.xolacerChat.requestConversation);
 	const completeStep = useMutation(api.paths.completeStep);
+	const markToolUsed = useMarkToolUsed();
 	const primerSeen = useAppStore((s) => s.xolacerPrimerSeen);
 	const setPrimerSeen = useAppStore((s) => s.setXolacerPrimerSeen);
 	const [primerMode, setPrimerMode] = useState<PrimerMode>(null);
@@ -76,6 +78,8 @@ export function useAskFlow({
 					if (stepId) {
 						completeStepQuietly(stepId);
 					}
+					// Request sent: the tool that opened this Xolacer (if one did) was used.
+					markToolUsed({ kind: "xolacer" }, "xolacer_requested");
 					openThread(conversationId);
 				})
 				.catch((error: unknown) => {

@@ -43,6 +43,8 @@ const OPENED_FROM = {
 	// The care sheet over a gift's note that read as a crisis (#1026).
 	gift: { alone: true },
 	kindling: { alone: false },
+	// A support kit's exercise item (#1234): plays the exercise it names, by title.
+	kit: { alone: true },
 	letter: { alone: true },
 	piece: { alone: true },
 	today: { alone: true },
@@ -63,14 +65,18 @@ const playsAlone = (from: SitFrom) =>
 
 export const isStandalone = (from: SitFrom) => from !== "reflect";
 
-export const TODAY_EXERCISE = "reset";
+const TODAY_EXERCISE = "reset";
 
 export function sitSource<Id extends string>(
 	from: SitFrom,
-	ids: { path: Id | null; route: Id | undefined }
-): { sessionId: Id | null; standalone: typeof TODAY_EXERCISE | null } {
+	ids: { path: Id | null; route: Id | undefined },
+	title?: string
+): { sessionId: Id | null; standalone: string | null } {
 	if (playsAlone(from)) {
-		return { sessionId: null, standalone: TODAY_EXERCISE };
+		return {
+			sessionId: null,
+			standalone: (from === "kit" && title) || TODAY_EXERCISE,
+		};
 	}
 	return {
 		sessionId: from === "kindling" ? (ids.route ?? null) : ids.path,

@@ -15,6 +15,7 @@ import { useSessionMode } from "@/context/session-mode-context";
 import { goHome } from "@/lib/landing";
 import { useSessionEndHref } from "@/lib/path-session/session-end-href";
 import { usePathSession } from "@/lib/path-session/use-path-session";
+import { useMarkToolUsed } from "@/lib/tool-use/use-mark-tool-used";
 import { toExercise } from "./catalogue";
 import type { Sit } from "./sit-data";
 import { isStandalone, sitFrom, sitResult, sitSource } from "./sit-model";
@@ -26,16 +27,21 @@ export function useSitData(): Sit {
 		from?: string;
 		sessionId?: string;
 		stepId?: string;
+		title?: string;
 	}>();
 	const from = sitFrom(params.from);
 	const standalone = isStandalone(from);
 	const posthog = usePostHog();
 	const stepId = params.stepId as Id<"path_steps"> | undefined;
 	const pathSession = usePathSession();
-	const { sessionId, standalone: standaloneTitle } = sitSource(from, {
-		path: pathSession.sessionId,
-		route: params.sessionId as Id<"sessions"> | undefined,
-	});
+	const { sessionId, standalone: standaloneTitle } = sitSource(
+		from,
+		{
+			path: pathSession.sessionId,
+			route: params.sessionId as Id<"sessions"> | undefined,
+		},
+		params.title
+	);
 	const { session, startPath, completePath } = pathSession;
 	const forSession = useQuery(
 		api.exercises.getForSession,
@@ -48,6 +54,7 @@ export function useSitData(): Sit {
 	const result = sitResult(from, forSession, alone);
 	const completeStep = useMutation(api.paths.completeStep);
 	const completeStandalone = useMutation(api.exercises.completeStandalone);
+	const markToolUsed = useMarkToolUsed();
 	const afterPath = useSessionEndHref(standalone ? null : sessionId);
 	const { isNight } = useSessionMode();
 	const started = useRef<boolean>(false);
@@ -111,6 +118,10 @@ export function useSitData(): Sit {
 			if (completed && standaloneTitle) {
 				completeStandalone({ title: standaloneTitle }).catch((error) =>
 					captureException(error)
+				);
+				markToolUsed(
+					{ key: standaloneTitle, kind: "exercise" },
+					"exercise_finished"
 				);
 			}
 			if (router.canGoBack()) {
