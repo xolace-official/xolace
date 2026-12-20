@@ -13,7 +13,7 @@ import {
 } from "./pending-link-model";
 import { type Stored, storedForEveryBundle, validStored } from "./stored-links";
 
-const EMPTY: Stored = { kept: {}, referrerRead: false };
+const EMPTY: Stored = { installReferrerRead: false, kept: {} };
 
 /**
  * What each link kind keeps between a link (or the referrer, or a typed value)
@@ -52,14 +52,11 @@ const setKept = (kindName: string, change: Partial<KeptLink>) =>
 	}));
 
 /**
- * A link or a typed value: newer than Play's install referrer, so the referrer
- * counts as read and one still being read is dropped when it lands.
+ * A link or a typed value: newer than Play's install referrer, so the
+ * referrer's value of this kind, read or still being read, is dropped.
  */
 const setNewest = (kindName: string, change: Partial<KeptLink>) =>
-	usePendingLinks.setState((state) => ({
-		kept: withKept(state, kindName, change),
-		referrerRead: true,
-	}));
+	setKept(kindName, { ...change, newerThanReferrer: true });
 
 /**
  * The kinds whose host is mounted: someone who can open them is in the app.
@@ -113,20 +110,27 @@ export function keepLink(kind: LinkKind, value: string) {
 }
 
 /** Has this install's Play referrer been read yet? Once per install, for every kind. */
-export const referrerUnread = () => !usePendingLinks.getState().referrerRead;
+export const referrerUnread = () =>
+	!usePendingLinks.getState().installReferrerRead;
+
+const awaits = (state: Stored, kindName: string, os: string) =>
+	os === "android" &&
+	!state.installReferrerRead &&
+	!keptOf(state, kindName).newerThanReferrer;
 
 /**
- * Must a host wait for Play's install referrer before opening anything?
- * Android only, until it's read: an install from a link's page then opens that
- * link first, never after a prompt or a second time.
+ * Must this kind's host wait for Play's install referrer before opening
+ * anything? Android only, until it's read or a newer value of this kind came
+ * first: an install from a link's page then opens that link first, never after
+ * a prompt or a second time.
  */
-export const awaitsReferrer = (os: string) =>
-	os === "android" && referrerUnread();
+export const awaitsReferrer = (kind: LinkKind, os: string) =>
+	awaits(usePendingLinks.getState(), kind.name, os);
 
 /**
  * Notes Play's install referrer as read, keeping the value of the kind that
- * reads it. Ignored once a link or a typed value came first (the newer intent),
- * even one that opened straight away and kept nothing.
+ * reads it, unless a link or a typed value of that kind came first (the newer
+ * intent), even one that opened straight away and kept nothing.
  */
 export function keepReferrerLink(
 	kinds: readonly LinkKind[],
@@ -136,11 +140,13 @@ export function keepReferrerLink(
 		return;
 	}
 	const found = referrerLink(kinds, referrer);
-	if (found) {
-		setNewest(found.kind, { value: found.value });
-	} else {
-		usePendingLinks.setState({ referrerRead: true });
-	}
+	usePendingLinks.setState((state) => ({
+		installReferrerRead: true,
+		kept:
+			found && !keptOf(state, found.kind).newerThanReferrer
+				? withKept(state, found.kind, { value: found.value })
+				: state.kept,
+	}));
 }
 
 /** Onboarding is under way: prompt for this kind once it finishes. */
@@ -152,17 +158,17 @@ export function noteLinkPromptDue(kind: LinkKind) {
 export function takePendingLink(kind: LinkKind): PendingOpen | null {
 	const open = pendingOpen(keptOf(usePendingLinks.getState(), kind.name));
 	if (open !== null) {
-		setKept(kind.name, NOTHING_KEPT);
+		setKept(kind.name, { promptDue: false, value: null });
 	}
 	return open;
 }
 
-/** A kind's kept value, its prompt and the referrer read, so its host re-runs on each. */
-export const usePendingLinkState = (kind: LinkKind) =>
+/** A kind's kept value, its prompt and its wait for the referrer, so its host re-runs on each. */
+export const usePendingLinkState = (kind: LinkKind, os: string) =>
 	usePendingLinks(
 		useShallow((state) => {
 			const { promptDue, value } = keptOf(state, kind.name);
-			return { promptDue, referrerRead: state.referrerRead, value };
+			return { awaitsReferrer: awaits(state, kind.name, os), promptDue, value };
 		})
 	);
 

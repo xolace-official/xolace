@@ -33,7 +33,7 @@ export function PendingLinkHost({
 	uncovered,
 }: Props) {
 	const pathname = usePathname();
-	const { promptDue, referrerRead, value } = usePendingLinkState(kind);
+	const waiting = usePendingLinkState(kind, Platform.OS);
 
 	// biome-ignore lint/plugin/no-unreasoned-effect: marks in the pending-link store that this kind opens while mounted.
 	useEffect(() => {
@@ -41,7 +41,7 @@ export function PendingLinkHost({
 		return () => setCanOpen(kind, false);
 	}, [kind]);
 
-	// biome-ignore lint/correctness/useExhaustiveDependencies: value, promptDue and referrerRead are triggers: the store's fields re-run this once the referrer is read, or a value kept.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: waiting is a trigger: the store's fields re-run this once the referrer is read, or a value kept.
 	// biome-ignore lint/plugin/no-unreasoned-effect: opens a kept link (expo-router) once nothing covers the app.
 	useEffect(() => {
 		// "/" is the landing hand-off to Today: open over Today, not under it.
@@ -49,7 +49,7 @@ export function PendingLinkHost({
 			!uncovered ||
 			pathname === "/" ||
 			isPresented(pathname) ||
-			awaitsReferrer(Platform.OS)
+			awaitsReferrer(kind, Platform.OS)
 		) {
 			return;
 		}
@@ -58,16 +58,7 @@ export function PendingLinkHost({
 			onOpen(open);
 		}
 		// The store's fields re-run this once the referrer is read, or a value kept.
-	}, [
-		value,
-		promptDue,
-		referrerRead,
-		uncovered,
-		pathname,
-		isPresented,
-		kind,
-		onOpen,
-	]);
+	}, [waiting, uncovered, pathname, isPresented, kind, onOpen]);
 
 	return null;
 }

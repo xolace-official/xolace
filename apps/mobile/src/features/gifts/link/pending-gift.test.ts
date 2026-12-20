@@ -80,7 +80,7 @@ describe("pending gift", () => {
 
 	it("a referrer read that lands after a gift's own path opened its claim sheet opens nothing", () => {
 		setCanClaim(true);
-		expect(awaitsReferrer("android")).toBe(true);
+		expect(awaitsReferrer(GIFT_LINK, "android")).toBe(true);
 		routeKeepingGiftCode("/gift/K7QX-29PM");
 		keepReferrerGift("gift_ABCD2345");
 		expect(takePendingGift()).toBe(null);
@@ -91,7 +91,7 @@ describe("pending gift", () => {
 		noteGiftOpened();
 		keepReferrerGift("gift_ABCD2345");
 		expect(takePendingGift()).toBe(null);
-		expect(awaitsReferrer("android")).toBe(false);
+		expect(awaitsReferrer(GIFT_LINK, "android")).toBe(false);
 	});
 
 	it("a referrer read that lands after a link opened its claim sheet opens nothing", () => {
@@ -99,14 +99,14 @@ describe("pending gift", () => {
 		routeKeepingGiftCode(LINK);
 		keepReferrerGift("gift_ABCD2345");
 		expect(takePendingGift()).toBe(null);
-		expect(awaitsReferrer("android")).toBe(false);
+		expect(awaitsReferrer(GIFT_LINK, "android")).toBe(false);
 	});
 
 	it("on Android, waits for the install referrer until it's read; never on iOS", () => {
-		expect(awaitsReferrer("android")).toBe(true);
-		expect(awaitsReferrer("ios")).toBe(false);
+		expect(awaitsReferrer(GIFT_LINK, "android")).toBe(true);
+		expect(awaitsReferrer(GIFT_LINK, "ios")).toBe(false);
 		keepReferrerGift(null);
-		expect(awaitsReferrer("android")).toBe(false);
+		expect(awaitsReferrer(GIFT_LINK, "android")).toBe(false);
 	});
 
 	it("asks for a code once after onboarding, unless a code is kept", () => {

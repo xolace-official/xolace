@@ -2,10 +2,10 @@ import type { KeptLink } from "./pending-link-model";
 
 /** What the device stores for pending links. */
 export interface Stored {
+	/** Play's install referrer was read on this install (Android), for every kind. */
+	installReferrerRead: boolean;
 	/** By link kind's name. */
 	kept: Readonly<Partial<Record<string, KeptLink>>>;
-	/** Play's install referrer was read on this install (Android). */
-	referrerRead: boolean;
 }
 
 /** The kind stored at the top level before there were kinds: `GIFT_LINK.name`. */
@@ -15,6 +15,7 @@ const FIRST_KIND = "gift";
 interface GiftsOnly {
 	code: string | null;
 	promptDue: boolean;
+	/** The referrer was read, or a newer gift came first: they never read it again. */
 	referrerRead: boolean;
 }
 
@@ -29,6 +30,8 @@ export function storedForEveryBundle(state: Stored): Stored & GiftsOnly {
 		...state,
 		code: gift?.value ?? null,
 		promptDue: gift?.promptDue ?? false,
+		referrerRead:
+			state.installReferrerRead || (gift?.newerThanReferrer ?? false),
 	};
 }
 
@@ -43,6 +46,7 @@ const validKept = (value: unknown): KeptLink | undefined => {
 		return;
 	}
 	return {
+		newerThanReferrer: kept.newerThanReferrer === true,
 		promptDue: kept.promptDue === true,
 		value: typeof kept.value === "string" ? kept.value : null,
 	};
@@ -50,9 +54,9 @@ const validKept = (value: unknown): KeptLink | undefined => {
 
 /**
  * What a device stored, checked field by field. Before link kinds, gifts kept
- * `code` and `promptDue` at the top level; they become the gift kind's, so a
- * code kept before the update still opens. `referrerRead` stays where it was,
- * so the referrer is never read twice, even by a rolled-back bundle.
+ * `code`, `promptDue` and `referrerRead` at the top level; they become the gift
+ * kind's, so a code kept before the update still opens, and an install whose
+ * referrer counted as read never reads it again.
  */
 export function validStored(stored: unknown): Partial<Stored> {
 	const fields = record(stored);
@@ -69,9 +73,14 @@ export function validStored(stored: unknown): Partial<Stored> {
 	// Gifts-only data, or written by a rolled-back bundle (which drops `kept`).
 	if ("code" in fields || "promptDue" in fields) {
 		kept[FIRST_KIND] ??= {
+			newerThanReferrer: false,
 			promptDue: fields.promptDue === true,
 			value: typeof fields.code === "string" ? fields.code : null,
 		};
 	}
-	return { kept, referrerRead: fields.referrerRead === true };
+	const installReferrerRead =
+		typeof fields.installReferrerRead === "boolean"
+			? fields.installReferrerRead
+			: fields.referrerRead === true;
+	return { installReferrerRead, kept };
 }

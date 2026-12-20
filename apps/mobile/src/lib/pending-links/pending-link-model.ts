@@ -17,12 +17,21 @@ export interface LinkKind {
 
 /** What the device holds for one link kind, between a link and its screen. */
 export interface KeptLink {
+	/**
+	 * A link or a typed value of this kind came first: newer than Play's install
+	 * referrer, so the referrer's value of this kind is dropped. Other kinds keep theirs.
+	 */
+	newerThanReferrer: boolean;
 	/** Ask for one once, onboarding having just finished with none kept. */
 	promptDue: boolean;
 	value: string | null;
 }
 
-export const NOTHING_KEPT: KeptLink = { promptDue: false, value: null };
+export const NOTHING_KEPT: KeptLink = {
+	newerThanReferrer: false,
+	promptDue: false,
+	value: null,
+};
 
 /** Where `+native-intent` sends an incoming link, and what it keeps or opens. */
 export type LinkRoute =
@@ -76,7 +85,7 @@ export type PendingOpen = { type: "link"; value: string } | { type: "prompt" };
 export function pendingOpen({
 	promptDue,
 	value,
-}: KeptLink): PendingOpen | null {
+}: Pick<KeptLink, "promptDue" | "value">): PendingOpen | null {
 	if (value !== null) {
 		return { type: "link", value };
 	}

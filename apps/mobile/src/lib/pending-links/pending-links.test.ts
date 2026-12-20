@@ -50,18 +50,28 @@ describe("pending links of two kinds", () => {
 	});
 
 	it("reads the install referrer once for every kind, keeping the kind it carries", () => {
-		expect(awaitsReferrer("android")).toBe(true);
+		expect(awaitsReferrer(OTHER, "android")).toBe(true);
 		keepReferrerLink(KINDS, "utm_content=other_xyz");
-		expect(awaitsReferrer("android")).toBe(false);
+		expect(awaitsReferrer(OTHER, "android")).toBe(false);
 		keepReferrerLink(KINDS, "gift_abc");
 		expect(takePendingLink(GIFT)).toBe(null);
 		expect(takePendingLink(OTHER)).toEqual({ type: "link", value: "xyz" });
 	});
 
-	it("a link of any kind is newer than the referrer, which then opens nothing", () => {
-		routeKeepingLinks(KINDS, "/other/xyz");
-		keepReferrerLink(KINDS, "gift_abc");
-		expect(takePendingLink(GIFT)).toBe(null);
+	it("a newer value drops only its own kind's referrer value", () => {
+		routeKeepingLinks(KINDS, "/gift/abc");
+		expect(awaitsReferrer(GIFT, "android")).toBe(false);
+		expect(awaitsReferrer(OTHER, "android")).toBe(true);
+		keepReferrerLink(KINDS, "other_xyz");
+		expect(takePendingLink(OTHER)).toEqual({ type: "link", value: "xyz" });
+		expect(takePendingLink(GIFT)).toEqual({ type: "link", value: "abc" });
+	});
+
+	it("a typed value of the kind the referrer carries drops the referrer's", () => {
+		keepLink(OTHER, "typed");
+		keepReferrerLink(KINDS, "other_xyz");
+		expect(takePendingLink(OTHER)).toEqual({ type: "link", value: "typed" });
+		expect(awaitsReferrer(GIFT, "android")).toBe(false);
 	});
 });
 
@@ -84,7 +94,7 @@ describe("what a device stored before link kinds", () => {
 			})
 		);
 		const links = await import("./pending-links");
-		expect(links.awaitsReferrer("android")).toBe(false);
+		expect(links.awaitsReferrer(GIFT, "android")).toBe(false);
 		expect(links.takePendingLink(GIFT)).toEqual({
 			type: "link",
 			value: "K7QX-29PM",
@@ -103,7 +113,7 @@ describe("what a device stored before link kinds", () => {
 			})
 		);
 		const links = await import("./pending-links");
-		expect(links.awaitsReferrer("android")).toBe(true);
+		expect(links.awaitsReferrer(GIFT, "android")).toBe(true);
 		expect(links.takePendingLink(GIFT)).toEqual({ type: "prompt" });
 	});
 
