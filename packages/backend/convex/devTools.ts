@@ -12,6 +12,7 @@ import { backfillProfile } from "./achievements/backfill";
 import type { AchievementId } from "./achievements/catalog";
 import { deleteResponsesForCard } from "./followUpResponses";
 import { workflow } from "./followUps";
+import { sessionOfCard } from "./followUps/cardSession";
 import { resolveCardCore } from "./followUps/resolve";
 import { findIntake } from "./intake/save";
 import { rankReplace, reflectionRank } from "./lib/aggregates";
@@ -184,8 +185,7 @@ export const cleanupStuckFollowUps = mutation({
 				await ctx.db.patch("follow_up_cards", card._id, { status: "expired" });
 				await collapseCard(ctx, card._id);
 
-				const session =
-					card.sessionId && (await ctx.db.get("sessions", card.sessionId));
+				const session = await sessionOfCard(ctx, card);
 				if (session?.followUpWorkflowId) {
 					await ctx.db.patch("sessions", session._id, {
 						followUpWorkflowId: undefined,

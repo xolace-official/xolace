@@ -6,6 +6,7 @@ import {
 	type QueryCtx,
 } from "../_generated/server";
 import { creditsAnchoredTool } from "../followUps/anchors";
+import { sessionOfCard } from "../followUps/cardSession";
 import { TOOL_LABEL } from "../rag";
 import {
 	anchoredTool,
@@ -63,10 +64,11 @@ async function creditCard(
 			.query("memory_outcome_events")
 			.withIndex("by_cardId", (q) => q.eq("cardId", card._id))
 			.first()) !== null;
-	// An outcome event rests on the session it's purged with: a card without
-	// one credits nothing until its own window is settled (#1249).
-	const session =
-		card.sessionId && (await ctx.db.get("sessions", card.sessionId));
+	// An outcome event records the session it's purged with
+	// (`memory_outcome_events.sessionId` is required): a card without one
+	// credits nothing. #1249's day-after credit needs that field optional and
+	// a window to look for the tool in.
+	const session = await sessionOfCard(ctx, card);
 	const aboutCrisis =
 		card.tier === "acute" || session?.safeguardLevel === "crisis";
 	if (alreadyCredited || !session || aboutCrisis) {

@@ -8,6 +8,7 @@ import {
 	type MutationCtx,
 	type QueryCtx,
 } from "../_generated/server";
+import { sessionOfCard } from "../followUps/cardSession";
 import { clientNow, queryNowArg } from "../lib/queryClock";
 import { calendarDay } from "./eventPolicy";
 import {
@@ -79,8 +80,7 @@ export const noteInput = internalQuery({
 		}
 		const profileId = card.emotionalProfileId;
 		const setting = await memorySetting(ctx, profileId);
-		const session =
-			card.sessionId && (await ctx.db.get("sessions", card.sessionId));
+		const session = await sessionOfCard(ctx, card);
 		const asked = askedOf(card);
 		if (
 			!(

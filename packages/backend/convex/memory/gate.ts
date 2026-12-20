@@ -12,6 +12,7 @@ import { embedQuery } from "../ai/helpers/embedQuery";
 import { keepsWordsPrivate } from "../ai/safeguard";
 import { quoteCalendarDay } from "../dailyQuotes/day";
 import type { EventAsked } from "../followUps/anchors";
+import { sessionOfCard } from "../followUps/cardSession";
 import { secondNudgeAfterMs } from "../lib/followUpCadence";
 import { hasPremium } from "../lib/premium";
 import { clientNow, queryNowArg } from "../lib/queryClock";
@@ -181,23 +182,26 @@ export const recitable = (
 	session.createdAt >= access.since;
 
 /**
- * Whether readers may recite what a follow-up card asked and its answer: its
- * session kept and recitable. A card opened without a session stands on its
- * own time, as an item without one does (`keptItem`).
+ * Whether readers may recite what a follow-up card asked and its answer: never
+ * an acute card; else its session kept and recitable. A card opened without a
+ * session stands on its own time, as an item without one does (`keptItem`).
  */
 export async function cardRecitable(
 	ctx: QueryCtx,
 	access: Pick<MemoryAccess, "personalMemory" | "profileId" | "since">,
 	card: Doc<"follow_up_cards">
 ): Promise<boolean> {
-	if (card.sessionId === undefined) {
+	if (card.tier === "acute") {
+		return false;
+	}
+	const session = await sessionOfCard(ctx, card);
+	if (session === undefined) {
 		return (
 			access.personalMemory &&
 			card.emotionalProfileId === access.profileId &&
 			card.createdAt >= access.since
 		);
 	}
-	const session = await ctx.db.get("sessions", card.sessionId);
 	return Boolean(
 		session &&
 			session.emotionalProfileId === access.profileId &&

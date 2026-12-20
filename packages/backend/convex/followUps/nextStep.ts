@@ -32,6 +32,7 @@ import {
 	answersTaken,
 	saysHowItWent,
 } from "./anchors";
+import { sessionOfCard } from "./cardSession";
 import { heldAnchor } from "./rewrite";
 
 /** The tool a check-in's next step offers, as its sheet shows it. */
@@ -86,8 +87,7 @@ export async function toolAccess(
 		return null;
 	}
 	// A card without a session has no crisis session behind it.
-	const session =
-		card.sessionId && (await ctx.db.get("sessions", card.sessionId));
+	const session = await sessionOfCard(ctx, card);
 	if (session === null || session?.safeguardLevel === "crisis") {
 		return null;
 	}
@@ -211,8 +211,7 @@ export const fitInput = internalQuery({
 		const now = clientNow(args.now);
 		const card = await ctx.db.get("follow_up_cards", cardId);
 		const access = card && (await toolAccess(ctx, card));
-		const session =
-			card?.sessionId && (await ctx.db.get("sessions", card.sessionId));
+		const session = card && (await sessionOfCard(ctx, card));
 		const tools = access && (await toolsToOffer(ctx, access, [], now));
 		if (!(card && access && session !== null && tools?.length)) {
 			return null;
@@ -293,8 +292,7 @@ export async function checkInForTalk(
 		return null;
 	}
 	const access = await memoryAccess(ctx, profileId, "talk");
-	const session =
-		card.sessionId && (await ctx.db.get("sessions", card.sessionId));
+	const session = await sessionOfCard(ctx, card);
 	const told =
 		session === undefined
 			? await cardRecitable(ctx, access, card)

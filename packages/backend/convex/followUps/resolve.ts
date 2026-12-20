@@ -7,6 +7,7 @@ import { answerCredit } from "../memory/toolOutcomes";
 import { captureResolved } from "../outreach/analytics";
 import { collapseCard } from "../outreach/telegram/checkIn";
 import { type AnchorAnswer, answersTaken, saysHowItWent } from "./anchors";
+import { sessionOfCard } from "./cardSession";
 import { anchorVersion } from "./eventVersion";
 import { heldAnchor } from "./rewrite";
 
@@ -165,8 +166,7 @@ async function writeDetails(
 
 	// A peer reflection is distilled from its session's understanding: a card
 	// without a session shares nothing.
-	const session =
-		card.sessionId && (await ctx.db.get("sessions", card.sessionId));
+	const session = await sessionOfCard(ctx, card);
 	if (
 		session &&
 		!existing?.shareScheduledAt &&
