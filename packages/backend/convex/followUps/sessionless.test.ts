@@ -230,11 +230,15 @@ describe("a follow-up card without a session (#1231)", () => {
 
 		await answerAndTell(cardId);
 
+		const card = await user.root.run((ctx) =>
+			ctx.db.get("follow_up_cards", cardId)
+		);
+		expect(card?.helpedNote?.at).toBeDefined();
 		expect(await itemOf(CALL.text)).toBeNull();
 	});
 
 	// Starts at the mutation Talk's public action (`api.talk.live.start`) runs
-	// once it has fetched its ElevenLabs token; nothing else differs.
+	// first; the action only fetches its ElevenLabs token after it.
 	it("is heard by a Talk opened from it, never from before memory was last turned on", async () => {
 		const answered = {
 			resolvedAt: NOW,
@@ -282,7 +286,10 @@ describe("erasing a person's follow-up cards, with and without a session (#1231)
 		vi.setSystemTime(old);
 		const oldCard = await seedCard();
 		await answerAndTell(oldCard);
-		expect(await itemOf(CALL.text)).not.toBeNull();
+		const call = await itemOf(CALL.text);
+		if (!call) {
+			throw new Error("the old card's words were not kept");
+		}
 		vi.setSystemTime(NOW);
 		// Taught in a recent session, so only the card's own purge reaches the credit.
 		const walk = await seedWalk(NOW);
@@ -297,7 +304,18 @@ describe("erasing a person's follow-up cards, with and without a session (#1231)
 			})
 		);
 		await seedSessionCard({ createdAt: old });
-		await seedCard();
+		const later = await seedCard();
+		// A recent card credited what the old card's words kept: the item's purge takes it.
+		await user.root.run((ctx) =>
+			ctx.db.insert("memory_outcome_events", {
+				answer: "lighter",
+				cardId: later,
+				createdAt: NOW,
+				emotionalProfileId: user.profileId,
+				importance: 0.6,
+				itemId: call._id,
+			})
+		);
 		await seedSessionCard();
 		await setPreferences({ dataRetentionPreference: "6_months" });
 
