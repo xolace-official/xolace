@@ -2,7 +2,7 @@ import { View } from "react-native";
 import { AppText } from "@/components/shared/app-text";
 import { Icon } from "@/components/shared/icon";
 import {
-	itemKicker,
+	itemKindLabel,
 	KIND_ICON,
 	type KitPageItem,
 	knownKind,
@@ -24,13 +24,9 @@ function Field({ label, children }: { label: string; children: string }) {
 /** One kit item as a card: what it is, when to use it, its steps and how to tell. */
 export function ItemCard({
 	item,
-	n,
-	total,
 	width,
 }: {
 	item: KitPageItem;
-	n: number;
-	total: number;
 	width: number;
 }) {
 	const ink = useTokenColor("accent-ink");
@@ -44,7 +40,7 @@ export function ItemCard({
 					<Icon color={ink} name={KIND_ICON[knownKind(item.kind)]} size={15} />
 				</View>
 				<AppText className="flex-1" color="muted" variant="caption">
-					{itemKicker(item, n, total)}
+					{itemKindLabel(item)}
 				</AppText>
 			</View>
 			<AppText variant="headline">{item.name}</AppText>

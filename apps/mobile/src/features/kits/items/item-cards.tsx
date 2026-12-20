@@ -4,7 +4,9 @@ import { KIT_PAGE } from "../copy";
 import { useReadyKit } from "../kit-page-data";
 import { ItemCard } from "./item-card";
 
+/** The `gutter` space token, in points, for the card width. */
 const GUTTER = 16;
+/** `gap-3`, in points, for the snap interval. */
 const GAP = 12;
 /** How much of the next card shows, so the row reads as swipeable. */
 const PEEK = 40;
@@ -16,27 +18,21 @@ export function ItemCards() {
 	const card = width - GUTTER - PEEK;
 	return (
 		<View className="gap-3">
-			<View className="gap-0.5 px-4">
+			<View className="gap-0.5 px-gutter">
 				<AppText variant="headline">{KIT_PAGE.whatYouGet.title}</AppText>
 				<AppText color="muted" variant="footnote">
 					{KIT_PAGE.whatYouGet.line}
 				</AppText>
 			</View>
 			<ScrollView
-				contentContainerStyle={{ gap: GAP, paddingHorizontal: GUTTER }}
+				contentContainerClassName="gap-3 px-gutter"
 				decelerationRate="fast"
 				horizontal
 				showsHorizontalScrollIndicator={false}
 				snapToInterval={card + GAP}
 			>
-				{kit.items.map((item, n) => (
-					<ItemCard
-						item={item}
-						key={item.itemKey}
-						n={n}
-						total={kit.items.length}
-						width={card}
-					/>
+				{kit.items.map((item) => (
+					<ItemCard item={item} key={item.itemKey} width={card} />
 				))}
 			</ScrollView>
 		</View>

@@ -1,5 +1,5 @@
 import { View } from "react-native";
-import { KitCover } from "@/components/support-kit/kit-cover";
+import { COVER_RADIUS, KitCover } from "@/components/support-kit/kit-cover";
 
 const TILT = [
 	[-4, 3],
@@ -28,7 +28,7 @@ export function KitPile({
 	const [back, mid] = tiltOf(coverKey);
 	const card = {
 		borderCurve: "continuous" as const,
-		borderRadius: size * 0.24,
+		borderRadius: size * COVER_RADIUS,
 		height: size,
 		position: "absolute" as const,
 		width: size,

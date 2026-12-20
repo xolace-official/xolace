@@ -11,7 +11,7 @@ export function MakerCard() {
 	const { kit, isMaker } = useReadyKit();
 	const ink = useTokenColor("accent-ink");
 	return (
-		<View className="mx-4 flex-row items-center gap-3 rounded-card bg-surface p-4">
+		<View className="mx-gutter flex-row items-center gap-3 rounded-card bg-surface p-4">
 			<View className="h-11 w-11 items-center justify-center rounded-full bg-accent-wash">
 				<Icon
 					color={ink}
@@ -23,7 +23,7 @@ export function MakerCard() {
 				<AppText color="muted" variant="caption">
 					{isMaker ? KIT_PAGE.yours : KIT_PAGE.madeBy}
 				</AppText>
-				<MakerLine maker={kit.maker} size="callout" />
+				<MakerLine maker={kit.maker} variant="callout" />
 			</View>
 		</View>
 	);

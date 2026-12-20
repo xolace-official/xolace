@@ -16,7 +16,7 @@ export function KitTop() {
 			<AppText center className="mt-2" variant="headlineL">
 				{kit.name}
 			</AppText>
-			<MakerLine center maker={kit.maker} size="callout" />
+			<MakerLine center maker={kit.maker} variant="callout" />
 			<AppText center color="subtle" variant="footnote">
 				{needsLine(kit.needs, kit.items.length)}
 			</AppText>

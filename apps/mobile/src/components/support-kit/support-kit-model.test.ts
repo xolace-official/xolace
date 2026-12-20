@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
 	coverTokens,
-	itemKicker,
+	itemKindLabel,
 	type KitPageItem,
 	knownKind,
 	makerLine,
@@ -21,9 +21,7 @@ const item = (over: Partial<KitPageItem>): KitPageItem => ({
 describe("a kit from a newer server (store-gap)", () => {
 	it("draws an item of a kind this build doesn't know as a plain item", () => {
 		expect(knownKind("letter")).toBe("plain");
-		expect(itemKicker(item({ kind: "letter" }), 0, 4)).toBe(
-			"1 of 4 · Your own step"
-		);
+		expect(itemKindLabel(item({ kind: "letter" }))).toBe("Something to do");
 	});
 
 	it("draws an unknown cover as the default", () => {

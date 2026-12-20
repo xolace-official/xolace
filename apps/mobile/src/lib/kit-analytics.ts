@@ -1,9 +1,9 @@
 import type { PostHog } from "posthog-react-native";
 
 /**
- * What the app tells PostHog about support kits (#1223). The server sends what
- * it decides (installed, made, a stress experiment) from `convex/kits/analytics.ts`;
- * no event is sent from both sides.
+ * What the app tells PostHog about support kits (#1223): screens and taps. What
+ * the server decides (installed, made, a stress experiment) it sends itself; no
+ * event is sent from both sides. Events and dashboard: `docs/analytics/kits.md`.
  *
  * Never sent: a kit id, a need, an item name, a maker or a note. Only the coarse
  * enums below. Each event's keys are allowlisted, anything else is dropped before

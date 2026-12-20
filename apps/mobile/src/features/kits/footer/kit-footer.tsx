@@ -14,7 +14,7 @@ export function KitFooter() {
 	const { actions } = useKitPageScreen();
 	const danger = useTokenColor("danger-ink");
 	return (
-		<View className="gap-5 px-4">
+		<View className="gap-5 px-gutter">
 			{/* Quiet and not yet tappable: reporting a kit lands with #1247. */}
 			<AppText color="muted" variant="footnote">
 				{`${KIT_PAGE.report.ask} `}

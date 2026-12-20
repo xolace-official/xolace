@@ -17,12 +17,12 @@ const explainVouched = () =>
 /** Who made a kit, with the vouched mark for Xolacers and partners. */
 export function MakerLine({
 	maker,
-	size = "footnote",
+	variant = "footnote",
 	center = false,
 }: {
 	center?: boolean;
 	maker: KitMaker;
-	size?: "footnote" | "callout";
+	variant?: "footnote" | "callout";
 }) {
 	const ink = useTokenColor("accent-ink");
 	const line = makerLine(maker);
@@ -38,7 +38,7 @@ export function MakerLine({
 					: "flex-row flex-wrap items-center gap-1"
 			}
 		>
-			<AppText color="muted" numberOfLines={1} variant={size}>
+			<AppText color="muted" numberOfLines={1} variant={variant}>
 				{line}
 			</AppText>
 			{mark ? (
@@ -49,9 +49,9 @@ export function MakerLine({
 					<Icon
 						color={ink}
 						name={{ android: "verified", ios: "checkmark.seal.fill" }}
-						size={size === "callout" ? 14 : 12}
+						size={variant === "callout" ? 14 : 12}
 					/>
-					<AppText color="accentInk" variant={size}>
+					<AppText color="accentInk" variant={variant}>
 						{mark}
 					</AppText>
 				</PressScale>

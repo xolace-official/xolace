@@ -8,8 +8,10 @@ import { SUPPORT_KIT } from "@/components/support-kit/copy";
  * sits below the features (`src/components/support-kit`).
  */
 
-type Section = NonNullable<FunctionReturnType<typeof api.kits.shelf.section>>;
-export type KitCard = Section["kits"][number];
+export type KitsSection = NonNullable<
+	FunctionReturnType<typeof api.kits.shelf.section>
+>;
+export type KitCard = KitsSection["kits"][number];
 export type KitMaker = KitCard["maker"];
 export type KitNeed = KitCard["needs"][number];
 type Page = FunctionReturnType<typeof api.kits.page.get>;
@@ -115,8 +117,11 @@ export function forLine(forWhen: string): string {
 	return `For ${trimmed.charAt(0).toLowerCase()}${trimmed.slice(1)}`;
 }
 
-/** What an item does, as its card's kicker: "Exercise", "10-minute timer". */
-function itemKindLabel(item: KitPageItem): string {
+/**
+ * What an item is, as its card's kicker: "Exercise", "10-minute timer". No
+ * "1 of 4": a kit's items are a set to pick from, not steps in order.
+ */
+export function itemKindLabel(item: KitPageItem): string {
 	const kind = knownKind(item.kind);
 	if (kind === "plain" && item.action?.kind === "timer") {
 		return SUPPORT_KIT.timer(item.action.minutes);
@@ -125,9 +130,4 @@ function itemKindLabel(item: KitPageItem): string {
 		return SUPPORT_KIT.reachOut(item.action.slot);
 	}
 	return SUPPORT_KIT.kind[kind];
-}
-
-/** "1 of 4 · Exercise". */
-export function itemKicker(item: KitPageItem, n: number, total: number) {
-	return `${n + 1} of ${total} · ${itemKindLabel(item)}`;
 }

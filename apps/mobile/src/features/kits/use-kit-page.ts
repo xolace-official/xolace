@@ -4,7 +4,8 @@ import { router } from "expo-router";
 import { usePostHog } from "posthog-react-native";
 import { useEffect, useRef } from "react";
 import { type KitPageFrom, trackKitPageOpened } from "@/lib/kit-analytics";
-import type { KitPageScreenData, KitPageState } from "./kit-page-data";
+import type { KitPageScreenData } from "./kit-page-data";
+import { pageState } from "./kit-page-model";
 
 /**
  * A support kit's page: the one place it reads Convex and sends `kit_page_opened`,
@@ -31,18 +32,10 @@ export function useKitPage(
 		});
 	}, [from, kitId, page, posthog]);
 
-	let state: KitPageState;
-	if (page === undefined) {
-		state = { phase: "loading" };
-	} else if (page.kind === "shelf") {
-		state = { isMaker: page.isMaker, kit: page.kit, phase: "ready" };
-	} else {
-		state = { phase: "closed" };
-	}
 	return {
 		actions: {
 			getHelp: () => router.push("/crisis-resources"),
 		},
-		state,
+		state: pageState(page),
 	};
 }

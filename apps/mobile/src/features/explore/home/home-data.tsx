@@ -1,5 +1,5 @@
 import { createContext, type ReactNode, use } from "react";
-import type { KitCard } from "@/components/support-kit/support-kit-model";
+import type { KitsSection } from "@/components/support-kit/support-kit-model";
 import type { DoorId } from "@/features/explore/copy";
 import type {
 	ContinueCard,
@@ -15,13 +15,6 @@ import type { DayPhase } from "@/lib/day-phase";
 import type { BrowseFrom } from "@/lib/now-playing/now-playing-store";
 
 export type HomeFrom = Extract<BrowseFrom, `explore-${string}`> | "hub-new";
-
-/** Explore's support kits section; null hides it (kits off, or none on the shelf). */
-export interface KitsSection {
-	kits: KitCard[];
-	line: string;
-	title: string;
-}
 
 export interface HomeState {
 	canPreview: boolean;

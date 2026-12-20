@@ -3,7 +3,7 @@ export const SUPPORT_KIT = {
 	kind: {
 		exercise: "Exercise",
 		piece: "The maker's piece",
-		plain: "Your own step",
+		plain: "Something to do",
 		read: "Lantern read",
 		reflection: "A reflection",
 		track: "Track",

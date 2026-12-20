@@ -1,7 +1,7 @@
 import type { Id } from "@xolace/backend/dataModel";
+import type { KitsSection } from "@/components/support-kit/support-kit-model";
 import { art } from "@/features/explore/dev/covers";
 import { type TrackId, trackOf } from "@/features/explore/dev/fixtures";
-import type { KitsSection } from "@/features/explore/home/home-data";
 import type {
 	ContinueCard,
 	ForYou,
