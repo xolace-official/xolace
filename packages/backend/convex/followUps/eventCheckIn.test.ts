@@ -1036,4 +1036,23 @@ describe("a moment check-in's card (#1249)", () => {
 		expect(await creditsOf(_id)).toEqual([]);
 		expect(await weightOf()).toBe(0.5);
 	});
+
+	it("offers no What helped? on a moved card an older build answered", async () => {
+		await toldOfInterview();
+		await sweepAt(THURSDAY_9AM);
+		const { _id } = await onlyCard();
+		await seedTool(THURSDAY_9AM - DAY, "your breathing");
+		await user.t.mutation(api.followUps.eventMove.moveEvent, {
+			cardId: _id,
+			date: "2026-12-19",
+		});
+
+		const offered = await user.t.query(api.followUps.whatHelped.get, {
+			answer: "steady_enough",
+			cardId: _id,
+			now: Date.now(),
+		});
+
+		expect(offered).toBeNull();
+	});
 });
