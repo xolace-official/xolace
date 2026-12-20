@@ -20,6 +20,7 @@ import { OpenAskHost } from "@/features/ratings/open-ask-host";
 import { WidgetSyncHost } from "@/features/widgets/widget-sync-host";
 import { useNavigationHeld } from "@/lib/navigation-gate";
 import { LinkReferrerHost } from "@/lib/pending-links/link-referrer-host";
+import { PendingLinksOpener } from "@/lib/pending-links/pending-links-opener";
 import { usePrivateScreens } from "@/lib/screen-privacy/use-private-screens";
 
 export interface RootHost {
@@ -55,9 +56,11 @@ function LinkReferrer() {
 	return createElement(LinkReferrerHost, { kinds: LINK_KINDS });
 }
 
-function GiftLinks() {
-	return createElement(GiftLinkHost, {
+/** Opens kept links of every kind, one at a time, in `LINK_KINDS` order. */
+function LinkOpener() {
+	return createElement(PendingLinksOpener, {
 		isPresented: isPresentedRoute,
+		kinds: LINK_KINDS,
 		uncovered: useUncovered(),
 	});
 }
@@ -98,7 +101,8 @@ export const ROOT_HOSTS: readonly RootHost[] = [
 	{ Host: OpenAsk, name: "open-ask" },
 	{ Host: WidgetSyncHost, name: "widget-sync" },
 	{ Host: LinkReferrer, name: "link-referrer" },
-	{ Host: GiftLinks, name: "gift-links" },
+	{ Host: LinkOpener, name: "link-opener" },
+	{ Host: GiftLinkHost, name: "gift-links" },
 	{ Host: GiftOffer, name: "gift-offer" },
 	{ Host: GiftSignatureHost, name: "gift-signature" },
 	{ Host: PrivateScreens, name: "private-screens" },

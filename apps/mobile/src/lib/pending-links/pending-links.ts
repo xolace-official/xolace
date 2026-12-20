@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
-import { useShallow } from "zustand/react/shallow";
 import { zustandJSONStorage } from "@/lib/storage/unified-storage";
+import { clearLinkOpeners, linkOpener } from "./link-openers";
 import {
 	type KeptLink,
 	type LinkKind,
@@ -60,20 +60,6 @@ const setNewest = (kindName: string, change: Partial<KeptLink>) =>
 	setKept(kindName, { ...change, newerThanReferrer: true });
 
 /**
- * The kinds whose host is mounted: someone who can open them is in the app.
- * Not stored: every launch starts without.
- */
-const canOpen = new Set<string>();
-
-export function setCanOpen(kind: LinkKind, value: boolean) {
-	if (value) {
-		canOpen.add(kind.name);
-	} else {
-		canOpen.delete(kind.name);
-	}
-}
-
-/**
  * `+native-intent`: where an incoming link goes, keeping its value for later,
  * or noting it opens now. While the app lock holds navigation the value is
  * kept too, and its host opens it after unlock.
@@ -86,7 +72,7 @@ export function routeKeepingLinks(
 	const route = linkRoute(
 		kinds,
 		path,
-		(kindName) => !held && canOpen.has(kindName)
+		(kindName) => !held && linkOpener(kindName) !== undefined
 	);
 	if ("keep" in route) {
 		setNewest(route.kind, { origin: "link", value: route.keep });
@@ -174,17 +160,33 @@ export function takePendingLink(kind: LinkKind): PendingOpen | null {
 	return open;
 }
 
-/** A kind's kept value, its prompt and its wait for the referrer, so its host re-runs on each. */
-export const usePendingLinkState = (kind: LinkKind, os: string) =>
-	usePendingLinks(
-		useShallow((state) => {
-			const { promptDue, value } = keptOf(state, kind.name);
-			return { awaitsReferrer: awaits(state, kind.name, os), promptDue, value };
-		})
-	);
+/**
+ * The next kept link to open, in `kinds` order, and forgets it: the first kind
+ * whose host is mounted, that isn't waiting for the install referrer, and that
+ * kept a value or is due its prompt. One at a time; the opener asks again
+ * once its screen has gone.
+ */
+export function takeNextPendingLink(
+	kinds: readonly LinkKind[],
+	os: string
+): { kindName: string; open: PendingOpen } | null {
+	const state = usePendingLinks.getState();
+	for (const kind of kinds) {
+		if (linkOpener(kind.name) !== undefined && !awaits(state, kind.name, os)) {
+			const open = takePendingLink(kind);
+			if (open !== null) {
+				return { kindName: kind.name, open };
+			}
+		}
+	}
+	return null;
+}
+
+/** Re-renders on any change to what the device keeps, so the opener looks again. */
+export const usePendingLinksChanged = () => usePendingLinks();
 
 /** Tests only. */
 export function resetPendingLinksForTest() {
-	canOpen.clear();
+	clearLinkOpeners();
 	usePendingLinks.setState(EMPTY);
 }

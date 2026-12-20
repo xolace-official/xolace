@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it } from "vitest";
+import { setLinkOpener } from "@/lib/pending-links/link-openers";
 import {
 	awaitsReferrer,
 	keepReferrerLink,
 	resetPendingLinksForTest,
 	routeKeepingLinks,
-	setCanOpen,
 	takePendingLink,
 } from "@/lib/pending-links/pending-links";
 import { GIFT_LINK } from "./gift-link-model";
@@ -15,7 +15,8 @@ const routeKeepingGiftCode = (path: string, held = false) =>
 	routeKeepingLinks([GIFT_LINK], path, held);
 const keepReferrerGift = (referrer: string | null) =>
 	keepReferrerLink([GIFT_LINK], referrer);
-const setCanClaim = (value: boolean) => setCanOpen(GIFT_LINK, value);
+const setCanClaim = (value: boolean) =>
+	setLinkOpener(GIFT_LINK, value ? () => undefined : null);
 const takePendingGift = () => takePendingLink(GIFT_LINK);
 /** The claim sheet for a code; where it came from doesn't matter to gifts. */
 const claim = (code: string) =>

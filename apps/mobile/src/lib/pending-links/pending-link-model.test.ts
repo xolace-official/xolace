@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
 	type LinkKind,
 	linkRoute,
+	mayOpenLink,
 	pendingOpen,
 	referrerLink,
 	referrerValue,
@@ -92,5 +93,36 @@ describe("pendingOpen", () => {
 		expect(pendingOpen({ origin: "link", promptDue: false, value: null })).toBe(
 			null
 		);
+	});
+});
+
+describe("mayOpenLink", () => {
+	const at = (pathname: string, openedAt: string | null = null) =>
+		mayOpenLink({ openedAt, pathname, presented: false, uncovered: true });
+
+	it("opens once the app is uncovered, past the landing, with no sheet up", () => {
+		expect(at("/today")).toBe(true);
+		expect(at("/")).toBe(false);
+		expect(
+			mayOpenLink({
+				openedAt: null,
+				pathname: "/today",
+				presented: true,
+				uncovered: true,
+			})
+		).toBe(false);
+		expect(
+			mayOpenLink({
+				openedAt: null,
+				pathname: "/today",
+				presented: false,
+				uncovered: false,
+			})
+		).toBe(false);
+	});
+
+	it("waits where it last opened one, until that screen has shown", () => {
+		expect(at("/today", "/today")).toBe(false);
+		expect(at("/you", "/today")).toBe(true);
 	});
 });

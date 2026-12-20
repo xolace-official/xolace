@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { setLinkOpener } from "./link-openers";
 import {
 	type LinkKind,
 	type LinkOrigin,
@@ -12,7 +13,7 @@ import {
 	noteLinkPromptDue,
 	resetPendingLinksForTest,
 	routeKeepingLinks,
-	setCanOpen,
+	takeNextPendingLink,
 	takePendingLink,
 } from "./pending-links";
 
@@ -25,6 +26,7 @@ const kind = (name: string): LinkKind => ({
 const GIFT = kind("gift");
 const OTHER = kind("other");
 const KINDS = [GIFT, OTHER];
+const mounted = () => undefined;
 
 /** A kept value handed over, with where it came from. */
 const link = (value: string, origin: LinkOrigin) => ({
@@ -45,10 +47,10 @@ describe("pending links of two kinds", () => {
 	});
 
 	it("opens a kind now only while its own host is mounted", () => {
-		setCanOpen(GIFT, true);
+		setLinkOpener(GIFT, mounted);
 		expect(routeKeepingLinks(KINDS, "/other/xyz")).toBe("/");
 		expect(routeKeepingLinks(KINDS, "/gift/abc")).toBe("/gift/abc");
-		setCanOpen(GIFT, false);
+		setLinkOpener(GIFT, null);
 		expect(routeKeepingLinks(KINDS, "/gift/abc")).toBe("/");
 	});
 
@@ -67,6 +69,43 @@ describe("pending links of two kinds", () => {
 		keepReferrerLink(KINDS, "gift_abc");
 		expect(takePendingLink(GIFT)).toBe(null);
 		expect(takePendingLink(OTHER)).toEqual(link("xyz", "referrer"));
+	});
+
+	it("opens two kinds waiting together one at a time, in kinds order", () => {
+		setLinkOpener(GIFT, mounted);
+		setLinkOpener(OTHER, mounted);
+		keepLink(OTHER, "xyz", "paste");
+		noteLinkPromptDue(GIFT);
+		expect(takeNextPendingLink(KINDS, "ios")).toEqual({
+			kindName: "gift",
+			open: { type: "prompt" },
+		});
+		expect(takeNextPendingLink(KINDS, "ios")).toEqual({
+			kindName: "other",
+			open: link("xyz", "paste"),
+		});
+		expect(takeNextPendingLink(KINDS, "ios")).toBe(null);
+	});
+
+	it("skips a kind whose host isn't mounted, keeping its value for later", () => {
+		setLinkOpener(OTHER, mounted);
+		keepLink(GIFT, "abc", "typed");
+		keepLink(OTHER, "xyz", "paste");
+		expect(takeNextPendingLink(KINDS, "ios")?.kindName).toBe("other");
+		expect(takeNextPendingLink(KINDS, "ios")).toBe(null);
+		setLinkOpener(GIFT, mounted);
+		expect(takeNextPendingLink(KINDS, "ios")?.kindName).toBe("gift");
+	});
+
+	it("skips a kind still waiting for the install referrer on Android", () => {
+		setLinkOpener(GIFT, mounted);
+		setLinkOpener(OTHER, mounted);
+		noteLinkPromptDue(GIFT);
+		keepLink(OTHER, "xyz", "paste");
+		expect(takeNextPendingLink(KINDS, "android")?.kindName).toBe("other");
+		expect(takeNextPendingLink(KINDS, "android")).toBe(null);
+		keepReferrerLink(KINDS, null);
+		expect(takeNextPendingLink(KINDS, "android")?.kindName).toBe("gift");
 	});
 
 	it("a newer value drops only its own kind's referrer value", () => {
