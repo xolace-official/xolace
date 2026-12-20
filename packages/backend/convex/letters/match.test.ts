@@ -6,6 +6,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import type { WordsVerdict } from "../ai/intake/read";
 import type { LetterVerdict } from "../ai/letters/check";
+import { followUpLifetimeMs } from "../lib/followUpCadence";
 import {
 	classificationArgs,
 	scheduledCalls,
@@ -250,7 +251,8 @@ const setNotifications = (
 const openFollowUp = (
 	user: SeededUser,
 	sessionId: Id<"sessions">,
-	card: Pick<Doc<"follow_up_cards">, "escalationDerived" | "tier">
+	card: Pick<Doc<"follow_up_cards">, "escalationDerived" | "tier"> &
+		Partial<Pick<Doc<"follow_up_cards">, "status">>
 ) =>
 	user.root.run((ctx) =>
 		ctx.db.insert("follow_up_cards", {
@@ -640,6 +642,52 @@ describe("letters.match.place", () => {
 		expect(await place(root, id)).toBe(true);
 		expect((await letter(root, id))?.recipientProfileId).toBe(french.profileId);
 		expect((await rowOf(english))?.unopenedLetterId).toBeUndefined();
+	});
+
+	it.each([
+		[
+			"an acute follow-up",
+			{ escalationDerived: false, tier: "acute" as const },
+		],
+		[
+			"an escalation-derived follow-up",
+			{ escalationDerived: true, tier: "elevated" as const },
+		],
+	])(
+		"lets a superseded, unanswered %s go after the escalation hold",
+		async (_name, card) => {
+			const root = asUnauthed();
+			const sender = await adult(1, root);
+			const reader = await recipient(2, root);
+			const sessionId = await seedSession(root, reader.profileId);
+			await openFollowUp(reader, sessionId, { ...card, status: "superseded" });
+			const id = await waitingLetter(sender);
+			expect(await place(root, id)).toBe(false);
+			const holdMs = Math.min(followUpLifetimeMs(card.tier), 72 * HOUR_MS);
+			vi.setSystemTime(NOW + holdMs - 1);
+			await root.mutation(internal.letters.sweep.refreshDue, {});
+			expect(await place(root, id)).toBe(false);
+			vi.setSystemTime(NOW + holdMs - 1 + HOUR_MS);
+			await root.mutation(internal.letters.sweep.refreshDue, {});
+			expect(await place(root, id)).toBe(true);
+			expect((await letter(root, id))?.recipientProfileId).toBe(
+				reader.profileId
+			);
+		}
+	);
+
+	it("keeps skipping while a hard follow-up is still showing, past 72 hours", async () => {
+		const root = asUnauthed();
+		const sender = await adult(1, root);
+		const reader = await recipient(2, root);
+		const sessionId = await seedSession(root, reader.profileId);
+		await openFollowUp(reader, sessionId, {
+			escalationDerived: false,
+			status: "shown",
+			tier: "acute",
+		});
+		vi.setSystemTime(NOW + 72 * HOUR_MS + 1);
+		expect(await place(root, await waitingLetter(sender))).toBe(false);
 	});
 
 	it("doesn't skip for a standard follow-up", async () => {
