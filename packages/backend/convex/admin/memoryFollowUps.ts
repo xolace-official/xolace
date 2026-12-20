@@ -10,10 +10,13 @@ import {
 	memoryItemOriginValidator,
 	memoryItemTypeValidator,
 } from "../memory/itemValidators";
+import { isKitTool } from "../memory/kitTools";
 import { creditedAnswerValidator } from "../memory/toolOutcomes";
 
 const namedItemValidator = v.union(
 	v.null(),
+	/** A kit's tool, a follow-up credited: admin never names it or its kit. */
+	v.object({ kit: v.literal(true) }),
 	v.object({
 		id: v.id("memory_items"),
 		inReach: v.boolean(),
@@ -82,8 +85,14 @@ export const followUpValidator = v.object({
 });
 type FollowUpEntry = Infer<typeof followUpValidator>;
 
-const named = (entry: AdminItem | null): NamedItem =>
-	entry && {
+function named(entry: AdminItem | null): NamedItem {
+	if (!entry) {
+		return null;
+	}
+	if (isKitTool(entry.item)) {
+		return { kit: true };
+	}
+	return {
 		id: entry.item._id,
 		inReach: entry.inReach,
 		latest: entry.item.latest,
@@ -92,6 +101,7 @@ const named = (entry: AdminItem | null): NamedItem =>
 		type: entry.item.type,
 		version: entry.item.version,
 	};
+}
 
 function anchorTouchesCare({ anchorItem, questions }: AdminFollowUp): boolean {
 	const item = anchorItem?.item;
