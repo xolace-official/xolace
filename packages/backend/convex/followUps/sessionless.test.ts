@@ -70,7 +70,6 @@ let user: SeededUser;
 beforeEach(async () => {
 	vi.useFakeTimers();
 	vi.setSystemTime(NOW);
-	vi.stubEnv("ELEVENLABS_AGENTS_API_KEY", "key");
 	store.clear();
 	user = await asNewUser();
 	await cancelWelcome(user.root);
@@ -80,7 +79,6 @@ beforeEach(async () => {
 
 afterEach(() => {
 	vi.useRealTimers();
-	vi.unstubAllEnvs();
 });
 
 const settle = () => user.root.finishAllScheduledFunctions(vi.runAllTimers);
@@ -168,23 +166,35 @@ const cardsLeft = () =>
 			.sort()
 	);
 
+async function answerAndTell(cardId: Id<"follow_up_cards">): Promise<void> {
+	await user.t.mutation(api.followUps.resolveCard, {
+		cardId,
+		response: "lighter",
+	});
+	await settle();
+	model.reply = JSON.stringify({ items: [CALL] });
+	await user.t.mutation(api.followUps.whatHelped.tell, {
+		cardId,
+		shareRequested: true,
+		text: CALL_WORDS,
+	});
+	await settle();
+}
+
+const itemOf = (text: string) =>
+	user.root.run(
+		async (ctx) =>
+			(await ctx.db.query("memory_items").collect()).find(
+				(i) => i.text === text
+			) ?? null
+	);
+
 describe("a follow-up card without a session (#1231)", () => {
 	it("takes an answer, learns What helped?, credits the tool used since, and shares nothing", async () => {
 		const cardId = await seedCard({ createdAt: NOW - 2 * MINUTE });
 		const walk = await seedWalk(NOW - MINUTE);
 
-		await user.t.mutation(api.followUps.resolveCard, {
-			cardId,
-			response: "lighter",
-		});
-		await settle();
-		model.reply = JSON.stringify({ items: [CALL] });
-		await user.t.mutation(api.followUps.whatHelped.tell, {
-			cardId,
-			shareRequested: true,
-			text: CALL_WORDS,
-		});
-		await settle();
+		await answerAndTell(cardId);
 
 		const seen = await user.root.run(async (ctx) => ({
 			card: await ctx.db.get("follow_up_cards", cardId),
@@ -206,6 +216,7 @@ describe("a follow-up card without a session (#1231)", () => {
 		});
 		expect(call?.type).toBe("tool");
 		expect(call && "sessionId" in call).toBe(false);
+		expect(call?.source).toEqual({ kind: "user" });
 		expect(seen.card?.helpedNote?.kept).toEqual([call?._id]);
 		expect(seen.credits).toMatchObject([{ answer: "lighter", itemId: walk }]);
 		expect(seen.credits.some((c) => "sessionId" in c)).toBe(false);
@@ -213,6 +224,17 @@ describe("a follow-up card without a session (#1231)", () => {
 		expect(seen.peers).toEqual([]);
 	});
 
+	it("keeps no What helped? words on a card made before memory was last turned on", async () => {
+		const cardId = await seedCard({ createdAt: NOW - 2 * MINUTE });
+		await setPreferences({ personalMemoryResumedAt: NOW - MINUTE });
+
+		await answerAndTell(cardId);
+
+		expect(await itemOf(CALL.text)).toBeNull();
+	});
+
+	// Starts at the mutation Talk's public action (`api.talk.live.start`) runs
+	// once it has fetched its ElevenLabs token; nothing else differs.
 	it("is heard by a Talk opened from it, never from before memory was last turned on", async () => {
 		const answered = {
 			resolvedAt: NOW,
@@ -255,10 +277,15 @@ describe("erasing a person's follow-up cards, with and without a session (#1231)
 		expect(await cardsLeft()).toEqual([]);
 	});
 
-	it("retention takes both past the cutoff with their credits, and leaves recent ones", async () => {
+	it("retention takes both past the cutoff with what their answers kept, and leaves recent ones", async () => {
 		const old = NOW - 400 * DAY;
-		const oldCard = await seedCard({ createdAt: old });
-		const walk = await seedWalk(old);
+		vi.setSystemTime(old);
+		const oldCard = await seedCard();
+		await answerAndTell(oldCard);
+		expect(await itemOf(CALL.text)).not.toBeNull();
+		vi.setSystemTime(NOW);
+		// Taught in a recent session, so only the card's own purge reaches the credit.
+		const walk = await seedWalk(NOW);
 		await user.root.run((ctx) =>
 			ctx.db.insert("memory_outcome_events", {
 				answer: "lighter",
@@ -279,9 +306,12 @@ describe("erasing a person's follow-up cards, with and without a session (#1231)
 		});
 
 		expect(await cardsLeft()).toEqual(["session", "sessionless"]);
-		const credits = await user.root.run((ctx) =>
-			ctx.db.query("memory_outcome_events").collect()
-		);
-		expect(credits).toEqual([]);
+		const left = await user.root.run(async (ctx) => ({
+			credits: await ctx.db.query("memory_outcome_events").collect(),
+			walk: await ctx.db.get("memory_items", walk),
+		}));
+		expect(left.credits).toEqual([]);
+		expect(left.walk).not.toBeNull();
+		expect(await itemOf(CALL.text)).toBeNull();
 	});
 });
