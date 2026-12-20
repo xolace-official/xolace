@@ -241,6 +241,11 @@ describe("useCheckInData", () => {
 			[card("card_s")]
 		);
 		expect(hook.result().state.card?._id).toBe("card_d");
+		// Opening the push is the return: its own card, with no gap.
+		expect(backend.called).toContainEqual([
+			"followUps:markReturn",
+			{ cardId: "card_d" },
+		]);
 		hook.unmount();
 	});
 

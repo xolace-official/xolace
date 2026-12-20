@@ -11,10 +11,11 @@ import { type WaitingCard, withLiveAnchor } from "./coming-back-model";
  * Check in (#953). A widget is a public surface, so the link carries the id
  * and never the card's words (ADR 0005); the card comes from the server.
  *
- * Opening the app this way is coming back, so it marks the return first (a
- * still-pending card becomes ready, as Today's host would on a normal open),
- * then reads the card it names and marks it shown. An event check-in's push
- * names its card too (#1249), which opens even when another card is waiting.
+ * Opening the app this way is coming back, so it marks the return first: the
+ * named card, still pending, becomes ready at once, since the tap is the
+ * return (an event check-in's push may name a session's card, #1249);
+ * then reads the card it names and marks it shown. The named card opens even
+ * when another card is waiting.
  * When the named card no longer waits (answered on another channel, replaced,
  * expired while the widget was out of date), it opens the card waiting now;
  * with none waiting it comes back null and the check-in closes. `cardId`
@@ -36,7 +37,7 @@ export function useLinkedCard(
 		}
 		let live = true;
 		// Its promise settles once the waiting card reflects the return.
-		markReturn({})
+		markReturn({ cardId })
 			.catch(() => undefined)
 			.finally(() => live && setReturned(true));
 		return () => {
