@@ -1,8 +1,12 @@
 import { create } from "zustand";
 import type { LinkKind, PendingOpen } from "./pending-link-model";
 
-/** Opens what the device kept for a kind: its screen for a value, or its prompt. */
-export type LinkOpener = (open: PendingOpen) => void;
+/**
+ * Opens what the device kept for a kind: its screen for a value, or its
+ * prompt. Returns the pathname of the screen it opens, which the opener
+ * watches to know when it has shown and gone.
+ */
+export type LinkOpener = (open: PendingOpen) => string;
 
 type Openers = Readonly<Partial<Record<string, LinkOpener>>>;
 

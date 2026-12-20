@@ -1,76 +1,75 @@
-import type { PendingOpen } from "./pending-link-model";
-
 /** How long an opened screen has to show before the opener stops waiting for it. */
 export const SHOW_TIMEOUT_MS = 3000;
 
 /**
- * The opener's one-at-a-time gate. Open: nothing it opened is up. Otherwise it
- * opened a screen from `from`: waiting for that screen to show (`shown` false),
- * then for the app to be back at `from`, the screen gone, sheet or pushed page.
+ * The opener's one-at-a-time gate, keyed on the screen it opened (`target`, a
+ * pathname). Open (null): nothing it opened is up. Shut: waiting for that
+ * screen to show, then for the app to be anywhere else, however it left. A
+ * screen that never shows releases it after `SHOW_TIMEOUT_MS`.
  */
 export type OpenGate = null | {
-	readonly from: string;
 	readonly shown: boolean;
-	/** When it opened, ms: a screen that never shows releases the gate. */
-	readonly since: number;
+	/**
+	 * When it opened, ms; null while the app is covered, where its route waits
+	 * for unlock, and the clock starts again at unlock.
+	 */
+	readonly since: number | null;
+	readonly target: string;
 };
 
-/** What the opener sees on each render. */
+/** What the opener sees each time it looks. */
 export interface OpenerView {
 	/** Milliseconds, as `Date.now()`. */
 	now: number;
 	pathname: string;
 	/** Is a sheet or modal up? */
 	presented: boolean;
-	/** Nothing covers the app: the launch cover has gone and the app lock is open. */
+	/** Nothing covers the app, read when it looks: the launch cover has gone and the app lock is open. */
 	uncovered: boolean;
 }
 
-export interface NextLink {
-	kindName: string;
-	open: PendingOpen;
-}
-
-/** The gate once the opener has seen where the app is now. */
-function gateNow(gate: OpenGate, { now, pathname }: OpenerView): OpenGate {
+function gateNow(gate: OpenGate, view: OpenerView): OpenGate {
 	if (gate === null) {
 		return null;
 	}
-	if (!gate.shown) {
-		if (pathname !== gate.from) {
-			return { ...gate, shown: true };
-		}
-		// Swallowed, or it never mounted: nothing is up, so stop waiting.
-		return now - gate.since >= SHOW_TIMEOUT_MS ? null : gate;
+	if (view.pathname === gate.target) {
+		return gate.shown ? gate : { ...gate, shown: true };
 	}
-	return pathname === gate.from ? null : gate;
+	if (gate.shown) {
+		return null;
+	}
+	if (!view.uncovered) {
+		return { ...gate, since: null };
+	}
+	if (gate.since === null) {
+		return { ...gate, since: view.now };
+	}
+	return view.now - gate.since >= SHOW_TIMEOUT_MS ? null : gate;
 }
 
 /**
- * One look by the opener: updates the gate for where the app is, and, if it's
+ * One look by the opener: updates the gate for where the app is and, if it's
  * open, nothing covers the app, it's past the landing hand-off ("/", so a link
- * opens over Today, not under it) and no sheet is up, takes the next kept link
- * to open (`takeNext`) and shuts the gate behind it.
+ * opens over Today, not under it) and no sheet is up, opens the next kept link
+ * (`openNext`, which returns the path of the screen it opened) and shuts the
+ * gate on that screen.
  */
 export function openerStep(
 	gate: OpenGate,
 	view: OpenerView,
-	takeNext: () => NextLink | null
-): { gate: OpenGate; opened: NextLink | null } {
+	openNext: () => string | null
+): OpenGate {
 	const current = gateNow(gate, view);
 	const { now, pathname, presented, uncovered } = view;
 	if (current !== null || !uncovered || pathname === "/" || presented) {
-		return { gate: current, opened: null };
+		return current;
 	}
-	const opened = takeNext();
-	return {
-		gate: opened ? { from: pathname, shown: false, since: now } : null,
-		opened,
-	};
+	const target = openNext();
+	return target === null ? null : { shown: false, since: now, target };
 }
 
-/** How long until a gate waiting for its screen gives up; null when it isn't. */
-export const msUntilShowTimeout = (gate: OpenGate, now: number) =>
-	gate === null || gate.shown
+/** How long until a gate waiting for its screen gives up; null when it isn't counting. */
+export const msUntilShowTimeout = (gate: OpenGate, view: OpenerView) =>
+	gate === null || gate.shown || gate.since === null || !view.uncovered
 		? null
-		: Math.max(0, gate.since + SHOW_TIMEOUT_MS - now);
+		: Math.max(0, gate.since + SHOW_TIMEOUT_MS - view.now);

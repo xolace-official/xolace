@@ -3,16 +3,17 @@ import { PendingLinkHost } from "@/lib/pending-links/pending-link-host";
 import type { PendingOpen } from "@/lib/pending-links/pending-link-model";
 import { GIFT_LINK } from "./gift-link-model";
 
-/** The claim sheet for a kept code, else "Have a gift code?" once after onboarding. */
-function openGift(open: PendingOpen) {
+/** The claim sheet for a kept code, else "Have a gift code?" once after onboarding; returns its path. */
+function openGift(open: PendingOpen): string {
 	if (open.type === "link") {
 		sendRoute({
 			action: "push",
 			href: { params: { code: open.value }, pathname: "/gift/[code]" },
 		});
-	} else {
-		sendRoute({ action: "push", href: "/gift-code" });
+		return GIFT_LINK.openPath(open.value);
 	}
+	sendRoute({ action: "push", href: "/gift-code" });
+	return "/gift-code";
 }
 
 /**

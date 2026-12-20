@@ -26,7 +26,7 @@ const kind = (name: string): LinkKind => ({
 const GIFT = kind("gift");
 const OTHER = kind("other");
 const KINDS = [GIFT, OTHER];
-const mounted = () => undefined;
+const mounted = () => "/opened";
 
 /** A kept value handed over, with where it came from. */
 const link = (value: string, origin: LinkOrigin) => ({
