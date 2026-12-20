@@ -57,8 +57,12 @@ export const timeField = (ms: number | undefined): ViewField => ({
 	value: showTime(ms),
 });
 
-export const showBool = (value: boolean | undefined) =>
-	value === undefined ? undefined : value ? "Yes" : "No";
+export const showBool = (value: boolean | undefined) => {
+	if (value === undefined) {
+		return;
+	}
+	return value ? "Yes" : "No";
+};
 
 export const showList = (values: readonly string[] | undefined) =>
 	values && values.length > 0 ? values.join(", ") : undefined;

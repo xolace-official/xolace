@@ -214,11 +214,12 @@ const LEGACY_LIFE_AREA: Record<string, ThematicTag> = {
 
 /** The domain a tag scores, or null when it gives no reading. */
 export function domainOf(tag: string): Domain | null {
-	const area = hasOwn(LIFE_AREA_HOME, tag)
-		? (tag as ThematicTag)
-		: hasOwn(LEGACY_LIFE_AREA, tag)
-			? LEGACY_LIFE_AREA[tag]
-			: null;
+	let area: ThematicTag | null = null;
+	if (hasOwn(LIFE_AREA_HOME, tag)) {
+		area = tag as ThematicTag;
+	} else if (hasOwn(LEGACY_LIFE_AREA, tag)) {
+		area = LEGACY_LIFE_AREA[tag];
+	}
 	if (!area) {
 		return null;
 	}

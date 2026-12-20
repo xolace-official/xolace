@@ -35,8 +35,12 @@ const freeDomain = {
 };
 
 /** Live first, quiet next, warming last (#491). */
-const rank = (d: DomainSteadiness) =>
-	d.state === "warming" ? 2 : d.quiet ? 1 : 0;
+const rank = (d: DomainSteadiness) => {
+	if (d.state === "warming") {
+		return 2;
+	}
+	return d.quiet ? 1 : 0;
+};
 
 const ordered = (domains: DomainSteadiness[]) =>
 	domains.sort(

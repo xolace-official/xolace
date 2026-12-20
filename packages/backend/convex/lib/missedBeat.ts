@@ -23,9 +23,8 @@ export function missedPushAt(at: number, hourUtc?: number): number {
 		return tomorrow;
 	}
 	const t = new Date(tomorrow).setUTCHours(hourUtc, 0, 0, 0);
-	return t - tomorrow > 12 * HOUR
-		? t - DAY
-		: tomorrow - t > 12 * HOUR
-			? t + DAY
-			: t;
+	if (t - tomorrow > 12 * HOUR) {
+		return t - DAY;
+	}
+	return tomorrow - t > 12 * HOUR ? t + DAY : t;
 }

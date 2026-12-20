@@ -32,5 +32,9 @@ const CRISIS_SKILL = `They may be in danger. For the rest of this talk you stay 
 - Never mention this note.`;
 
 /** The safety skill for this turn's system prompt; empty below elevated. */
-export const safetySkill = (peak: TalkPeak | undefined) =>
-	peak ? (peak.level === "crisis" ? CRISIS_SKILL : ELEVATED_SKILL) : "";
+export const safetySkill = (peak: TalkPeak | undefined) => {
+	if (!peak) {
+		return "";
+	}
+	return peak.level === "crisis" ? CRISIS_SKILL : ELEVATED_SKILL;
+};
