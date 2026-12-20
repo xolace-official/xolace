@@ -37,10 +37,15 @@ export function answerCredit(
 		| "userResponse"
 	>
 ): ToolCredit | null {
-	// An event check-in credits only the morning after's answer (#1249): how
-	// the day went says what helped; how they're bracing for it, or for a
-	// moment, says nothing about a tool.
-	if (card.origin === "event_check_in" && card.checkInKind !== "day_after") {
+	// An event check-in's answer credits a tool only the morning after
+	// (#1249): how the day went says what helped; how they're bracing for it,
+	// or for a moment, says nothing about a tool. A What helped? pick on one
+	// does: it credits the tool they picked, and never a guessed one.
+	if (
+		card.origin === "event_check_in" &&
+		card.checkInKind !== "day_after" &&
+		!card.helpedPick
+	) {
 		return null;
 	}
 	const anchored = creditsAnchoredTool(card.anchorKind);

@@ -251,7 +251,10 @@ const answer = (
 		response,
 	});
 
-async function seedTool(usedAt: number): Promise<Id<"memory_items">> {
+async function seedTool(
+	usedAt: number,
+	name = "your walk round the block"
+): Promise<Id<"memory_items">> {
 	const sessionId = await seedSession(user.root, user.profileId, {
 		createdAt: usedAt - DAY,
 		state: "completed",
@@ -271,7 +274,7 @@ async function seedTool(usedAt: number): Promise<Id<"memory_items">> {
 			status: "suggested",
 			text: "A walk round the block helps them.",
 			tool: {
-				name: "your walk round the block",
+				name,
 				steps: ["Step outside"],
 				whenToUse: "before something big",
 			},
@@ -911,5 +914,30 @@ describe("a moment check-in's card (#1249)", () => {
 		await settle();
 
 		expect(await creditsOf(card._id)).toEqual([]);
+	});
+
+	it("credits the tool a What helped? pick names on a moment's card, and only that one", async () => {
+		await seedMoment();
+		await sweepAt(SUNDAY_6PM);
+		const card = await onlyCard();
+		// A tool used since the card: the guess its answer alone never credits.
+		await seedTool(SUNDAY_6PM + HOUR);
+		const picked = await seedTool(SUNDAY_6PM - 3 * DAY, "your breathing");
+		vi.setSystemTime(SUNDAY_6PM + 2 * HOUR);
+
+		await answer(card._id, "steady_enough", "lighter");
+		await settle();
+		expect(await creditsOf(card._id)).toEqual([]);
+
+		const outcome = await user.t.mutation(api.followUps.whatHelped.pick, {
+			cardId: card._id,
+			toolId: picked,
+		});
+		await settle();
+
+		expect(outcome).toBe("picked");
+		expect(await creditsOf(card._id)).toEqual([
+			expect.objectContaining({ answer: "lighter", itemId: picked }),
+		]);
 	});
 });
