@@ -8,7 +8,10 @@ import {
 	type MutationCtx,
 } from "../_generated/server";
 import { quoteOpened } from "../dailyQuotes/opened";
-import { openEventCheckInCard } from "../followUps/eventCheckIn";
+import {
+	markCheckInSent,
+	openEventCheckInCard,
+} from "../followUps/eventCheckIn";
 import { cameBackSince } from "../memory/checkIns";
 import { memoryAccess, reachableItem } from "../memory/gate";
 import { ADAPTERS, type ChannelAdapter } from "./adapters";
@@ -292,6 +295,7 @@ async function settle(
 			status: "sent",
 		});
 		await ADAPTERS[delivery.channel]?.afterSent?.(ctx, delivery._id, sentSince);
+		await markCheckInSent(ctx, delivery.outreachId);
 		await captureDelivery(ctx, delivery, { status: "delivered" });
 		return;
 	}

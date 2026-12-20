@@ -138,6 +138,34 @@ function questionsOf(
  * opens. Null when it opens none: an outreach queued before cards, or an
  * item memory no longer holds.
  */
+/**
+ * Marks the card an event check-in names once it was sent (`checkInSentAt`),
+ * on every channel's success and never at claim: a failed send leaves the
+ * card as it was. Only the first send marks it.
+ */
+export async function markCheckInSent(
+	ctx: MutationCtx,
+	outreachId: Id<"outreach">
+): Promise<void> {
+	const outreach = await ctx.db.get("outreach", outreachId);
+	const card =
+		outreach?.intent === "event_check_in" && outreach.followUpId
+			? await ctx.db.get("follow_up_cards", outreach.followUpId)
+			: null;
+	if (card && card.checkInSentAt === undefined) {
+		await ctx.db.patch("follow_up_cards", card._id, {
+			checkInSentAt: Date.now(),
+		});
+	}
+}
+
+/**
+ * A pending card the person may take as a return with no same-sitting gap:
+ * an event check-in naming it was sent, so opening the app answers it.
+ */
+export const returnsOnOpen = (card: Doc<"follow_up_cards">): boolean =>
+	card.status === "pending" && card.checkInSentAt !== undefined;
+
 export async function openEventCheckInCard(
 	ctx: MutationCtx,
 	outreach: Doc<"outreach">

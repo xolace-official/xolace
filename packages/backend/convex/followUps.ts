@@ -29,6 +29,7 @@ import {
 } from "./compounding/stretches";
 import { anchorAnswerValidator } from "./followUps/anchors";
 import { purgeCard } from "./followUps/erasure";
+import { returnsOnOpen } from "./followUps/eventCheckIn";
 import { queueFit } from "./followUps/nextStep";
 import { nudgeCard } from "./followUps/nudge";
 import {
@@ -67,6 +68,18 @@ export const ACTIVE_STATUSES = new Set<Doc<"follow_up_cards">["status"]>([
 	"ready",
 	"shown",
 ]);
+
+/** The return: a pending card is ready, and its workflow's nudges stop. */
+async function returnTo(
+	ctx: MutationCtx,
+	card: Doc<"follow_up_cards">
+): Promise<void> {
+	await ctx.db.patch("follow_up_cards", card._id, {
+		readyAt: Date.now(),
+		status: "ready",
+	});
+	await cancelFollowUpWorkflow(ctx, card.workflowId);
+}
 
 export async function cancelFollowUpWorkflow(
 	ctx: MutationCtx,
@@ -431,8 +444,10 @@ export const onFollowUpComplete = internalMutation({
  * it only fires after the gap (never in the same sitting) and only for a
  * still-pending card.
  *
- * `cardId`: the card a push or link the person tapped names (#1249). Tapping
- * it is the return, so a pending card of theirs is ready at once, with no gap.
+ * A pending card an event check-in was sent about (#1249, `returnsOnOpen`)
+ * skips the gap: the push asked them back, whether they tapped it or, on a
+ * shipped build, opened Today. `cardId`, the card a tapped push or link
+ * names, is that card when it carries the mark; else it changes nothing.
  */
 export const markReturn = mutation({
 	args: { cardId: v.optional(v.string()) },
@@ -442,23 +457,17 @@ export const markReturn = mutation({
 			? ctx.db.normalizeId("follow_up_cards", args.cardId)
 			: null;
 		const named = id ? await ctx.db.get("follow_up_cards", id) : null;
-		if (
-			named?.emotionalProfileId === profile._id &&
-			named.status === "pending"
-		) {
-			await ctx.db.patch("follow_up_cards", named._id, {
-				readyAt: Date.now(),
-				status: "ready",
-			});
-			await cancelFollowUpWorkflow(ctx, named.workflowId);
-			return null;
-		}
-		const card = await getActiveCardForProfile(ctx, profile._id);
+		const card =
+			named?.emotionalProfileId === profile._id && returnsOnOpen(named)
+				? named
+				: await getActiveCardForProfile(ctx, profile._id);
 		if (!card) {
 			return null;
 		}
 
-		if (
+		if (returnsOnOpen(card)) {
+			await returnTo(ctx, card);
+		} else if (
 			shouldEmitReturn({
 				cardCreatedAt: card.createdAt,
 				cardStatus: card.status,
@@ -466,11 +475,7 @@ export const markReturn = mutation({
 				now: Date.now(),
 			})
 		) {
-			await ctx.db.patch("follow_up_cards", card._id, {
-				readyAt: Date.now(),
-				status: "ready",
-			});
-			await cancelFollowUpWorkflow(ctx, card.workflowId);
+			await returnTo(ctx, card);
 		}
 		return null;
 	},
@@ -527,7 +532,9 @@ export const getReadyCard = query({
  * first surface, and re-stamps `shownAt` when an unresolved `shown` card
  * re-surfaces after its cooldown. Any terminal status is left untouched. The
  * first showing also stamps `firstShownAt` (never re-stamped) and schedules the
- * silent 3-day expiry.
+ * silent 3-day expiry. A pending card an event check-in was sent about
+ * (#1249) is shown from its push even when the return didn't land first: the
+ * showing makes the return, so its workflow never nudges a card they've seen.
  */
 export const markShown = mutation({
 	args: { cardId: v.id("follow_up_cards") },
@@ -537,7 +544,9 @@ export const markShown = mutation({
 		if (!card || card.emotionalProfileId !== profile._id) {
 			return null;
 		}
-		if (card.status !== "ready" && card.status !== "shown") {
+		if (returnsOnOpen(card)) {
+			await returnTo(ctx, card);
+		} else if (card.status !== "ready" && card.status !== "shown") {
 			return null;
 		}
 		const now = Date.now();

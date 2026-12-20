@@ -22,6 +22,10 @@ export const followUpsTables = {
 
 		// Set with `origin` (#1249): which event check-in opened the card.
 		checkInKind: v.optional(checkInKindValidator),
+		// When an event check-in naming this card was sent (#1249), after the
+		// send succeeded. A session's card it reused may still be pending: its
+		// push asked them back, so their next return needs no same-sitting gap.
+		checkInSentAt: v.optional(v.number()),
 
 		compoundingDomain: v.optional(domainValidator),
 

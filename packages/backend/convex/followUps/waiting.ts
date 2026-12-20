@@ -18,6 +18,7 @@ import {
 	cardTextOf,
 	saysHowItWent,
 } from "./anchors";
+import { returnsOnOpen } from "./eventCheckIn";
 import { anchorVersion } from "./eventVersion";
 import { heldAnchor } from "./rewrite";
 
@@ -48,6 +49,9 @@ export const waitingCardValidator = v.object({
 
 /**
  * The newest `ready` or `shown` card under 3 days into its wait, or null.
+ * With `cardId`, that card first while it waits, or while still pending once
+ * an event check-in was sent about it (#1249, `returnsOnOpen`): the push
+ * naming it is being opened.
  * Unlike `getReadyCard` it ignores the 2-hour re-show cooldown: the greeting
  * and Today's pill show a waiting card whenever it's there.
  */
@@ -188,9 +192,9 @@ async function namedWaitingCard(
 ): Promise<Doc<"follow_up_cards"> | null> {
 	const id = cardId ? ctx.db.normalizeId("follow_up_cards", cardId) : null;
 	const card = id ? await ctx.db.get("follow_up_cards", id) : null;
-	// Pending too: the push that names it is still being opened.
+	// Pending too, once a check-in was sent about it: its push is being opened.
 	return card?.emotionalProfileId === emotionalProfileId &&
-		(card.status === "pending" || isCardWaiting(card, now))
+		(returnsOnOpen(card) || isCardWaiting(card, now))
 		? card
 		: null;
 }

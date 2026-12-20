@@ -83,6 +83,7 @@ const rateLimiterModules = import.meta.glob(
 );
 
 const SECOND = 1000;
+const MINUTE = 60 * SECOND;
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 const MONDAY = Date.UTC(2026, 11, 14, 12);
@@ -103,6 +104,10 @@ const INTERVIEW = {
 
 let user: SeededUser;
 
+/** A session card's workflow, which only `cancels` sees cancelled. */
+const SESSION_WORKFLOW = "wf_session" as WorkflowId;
+let cancels: string[] = [];
+
 beforeEach(async () => {
 	vi.useFakeTimers();
 	vi.setSystemTime(MONDAY);
@@ -111,6 +116,16 @@ beforeEach(async () => {
 	captured.length = 0;
 	model.reply = '{"items":[]}';
 	user = await asNewUser();
+	cancels = [];
+	// Imported here: a top-level import runs before the mocks.
+	const { workflow } = await import("../followUps");
+	const realCancel = workflow.cancel.bind(workflow);
+	vi.spyOn(workflow, "cancel").mockImplementation(async (ctx, workflowId) => {
+		cancels.push(workflowId);
+		if (workflowId !== SESSION_WORKFLOW) {
+			await realCancel(ctx, workflowId);
+		}
+	});
 	await cancelWelcome(user.root);
 	batchWorkerTest.register(user.root);
 	workpoolTest.register(user.root, "memoryWork");
@@ -129,6 +144,7 @@ beforeEach(async () => {
 
 afterEach(() => {
 	vi.useRealTimers();
+	vi.restoreAllMocks();
 });
 
 async function setNotifications(
@@ -286,6 +302,25 @@ async function seedTool(
 }
 
 /** A session's card made the usual way, as the morning's session ends. */
+/** A newer card of another session, ready and waiting. */
+async function waitingCardOfAnotherSession(): Promise<Id<"follow_up_cards">> {
+	const sessionId = await seedSession(user.root, user.profileId, {
+		state: "completed",
+	});
+	return await user.root.run((ctx) =>
+		ctx.db.insert("follow_up_cards", {
+			cardText: "Something new.",
+			createdAt: Date.now(),
+			emotionalProfileId: user.profileId,
+			escalationDerived: false,
+			readyAt: Date.now(),
+			sessionId,
+			status: "ready",
+			tier: "standard",
+		})
+	);
+}
+
 async function newSessionCard(): Promise<void> {
 	const sessionId = await seedSession(user.root, user.profileId, {
 		requiresFollowUp: true,
@@ -322,7 +357,8 @@ async function newSessionCard(): Promise<void> {
 async function sessionCardOn(
 	itemId: Id<"memory_items">,
 	status: "pending" | "ready",
-	tier: "elevated" | "standard" = "standard"
+	tier: "elevated" | "standard" = "standard",
+	{ createdAt = Date.now() }: { createdAt?: number } = {}
 ): Promise<Id<"follow_up_cards">> {
 	const sessionId = await seedSession(user.root, user.profileId, {
 		state: "completed",
@@ -335,14 +371,14 @@ async function sessionCardOn(
 			anchorQuestion: "How are you feeling about the interview?",
 			anchorQuestionAfter: "How did the interview go?",
 			cardText: "How is it sitting with you?",
-			createdAt: Date.now(),
+			createdAt,
 			emotionalProfileId: user.profileId,
 			escalationDerived: false,
 			...(status === "ready" ? { readyAt: Date.now() } : {}),
 			sessionId,
 			status,
 			tier,
-			workflowId: "wf_session" as WorkflowId,
+			workflowId: SESSION_WORKFLOW,
 		})
 	);
 }
@@ -423,42 +459,72 @@ describe("an event check-in's card (#1249)", () => {
 		]);
 	});
 
-	it("opens a session's open card on the same event and day instead", async () => {
+	it("opens a session's open card on the same event and day instead, by name", async () => {
 		const itemId = await toldOfInterview();
-		const sessionId = await seedSession(user.root, user.profileId, {
-			state: "completed",
+		// Made moments before the push: well inside its same-sitting gap.
+		const sessionCard = await sessionCardOn(itemId, "pending", "standard", {
+			createdAt: THURSDAY_9AM - 10 * MINUTE,
 		});
-		const sessionCard = await user.root.run((ctx) =>
-			ctx.db.insert("follow_up_cards", {
-				anchorDate: "2026-12-17",
-				anchorItemId: itemId,
-				anchorKind: "event",
-				anchorQuestion: "How are you feeling about the interview?",
-				anchorQuestionAfter: "How did the interview go?",
-				cardText: "How is it sitting with you?",
-				createdAt: Date.now(),
-				emotionalProfileId: user.profileId,
-				escalationDerived: false,
-				sessionId,
-				status: "pending",
-				tier: "standard",
-				workflowId: "wf_session" as WorkflowId,
-			})
-		);
-
 		await sweepAt(THURSDAY_9AM);
+		const newer = await waitingCardOfAnotherSession();
 
-		expect((await cards()).map((c) => c._id)).toEqual([sessionCard]);
 		expect(pushes[0]?.notification.data.cardId).toBe(sessionCard);
-		// Left pending as the push goes; the push's own read still finds it.
-		expect((await cardOf(sessionCard))?.status).toBe("pending");
-		expect(await waitingCard()).toBeNull();
+		// Left pending as the push goes, marked once it was sent.
+		expect(await cardOf(sessionCard)).toMatchObject({
+			checkInSentAt: expect.any(Number),
+			status: "pending",
+		});
+		expect((await waitingCard())?._id).toBe(newer);
 		expect((await namedCard(sessionCard))?._id).toBe(sessionCard);
 
-		// Opening the push is the return, with no same-sitting gap.
+		// Opening the push is the return.
 		await user.t.mutation(api.followUps.markReturn, { cardId: sessionCard });
 		expect((await cardOf(sessionCard))?.status).toBe("ready");
-		expect((await waitingCard())?._id).toBe(sessionCard);
+		expect(cancels).toEqual([SESSION_WORKFLOW]);
+		expect((await namedCard(sessionCard))?._id).toBe(sessionCard);
+	});
+
+	it("is the return a shipped build's open makes, only once its check-in was sent", async () => {
+		const itemId = await toldOfInterview();
+		const sessionCard = await sessionCardOn(itemId, "pending", "standard", {
+			createdAt: THURSDAY_9AM - 10 * MINUTE,
+		});
+		vi.setSystemTime(THURSDAY_9AM - 5 * MINUTE);
+
+		// Shipped builds land on Today and mark the return with no card.
+		await user.t.mutation(api.followUps.markReturn, {});
+		expect((await cardOf(sessionCard))?.status).toBe("pending");
+
+		await sweepAt(THURSDAY_9AM);
+		await user.t.mutation(api.followUps.markReturn, {});
+
+		expect((await cardOf(sessionCard))?.status).toBe("ready");
+		expect(cancels).toEqual([SESSION_WORKFLOW]);
+	});
+
+	it("makes the return as it's shown, when the return didn't land first", async () => {
+		const itemId = await toldOfInterview();
+		const sessionCard = await sessionCardOn(itemId, "pending");
+		await sweepAt(THURSDAY_9AM);
+
+		await user.t.mutation(api.followUps.markShown, { cardId: sessionCard });
+
+		expect((await cardOf(sessionCard))?.status).toBe("shown");
+		expect(cancels).toEqual([SESSION_WORKFLOW]);
+	});
+
+	it("never opens a pending card by name that no check-in was sent about", async () => {
+		const itemId = await toldOfInterview();
+		const sessionCard = await sessionCardOn(itemId, "pending", "standard", {
+			createdAt: THURSDAY_9AM - 10 * MINUTE,
+		});
+		vi.setSystemTime(THURSDAY_9AM - 5 * MINUTE);
+
+		expect(await namedCard(sessionCard)).toBeNull();
+		await user.t.mutation(api.followUps.markReturn, { cardId: sessionCard });
+
+		expect((await cardOf(sessionCard))?.status).toBe("pending");
+		expect(cancels).toEqual([]);
 	});
 
 	it("leaves a session's card to its own workflow when its push is ignored", async () => {
@@ -473,7 +539,7 @@ describe("an event check-in's card (#1249)", () => {
 
 		// Its workflow's expiry still acts on it.
 		await user.root.mutation(internal.followUps.markCardExpired, {
-			workflowId: "wf_session" as WorkflowId,
+			workflowId: SESSION_WORKFLOW,
 		});
 		expect((await cardOf(sessionCard))?.status).toBe("expired");
 		// And a later, lower-tier session's follow-up is made, not refused.
@@ -939,5 +1005,35 @@ describe("a moment check-in's card (#1249)", () => {
 		expect(await creditsOf(card._id)).toEqual([
 			expect.objectContaining({ answer: "lighter", itemId: picked }),
 		]);
+	});
+
+	it("credits a What helped? pick on the morning of, and Undo takes it back to nothing", async () => {
+		await toldOfInterview();
+		await sweepAt(THURSDAY_9AM);
+		const { _id } = await onlyCard();
+		await seedTool(THURSDAY_9AM + HOUR);
+		const picked = await seedTool(THURSDAY_9AM - 3 * DAY, "your breathing");
+		vi.setSystemTime(THURSDAY_9AM + 2 * HOUR);
+		await answer(_id, "steady_enough", "lighter");
+		await settle();
+		const weightOf = async () =>
+			(await user.root.run((ctx) => ctx.db.get("memory_items", picked)))
+				?.importance;
+
+		await user.t.mutation(api.followUps.whatHelped.pick, {
+			cardId: _id,
+			toolId: picked,
+		});
+		await settle();
+		expect(await creditsOf(_id)).toEqual([
+			expect.objectContaining({ answer: "lighter", itemId: picked }),
+		]);
+		expect(await weightOf()).toBeGreaterThan(0.5);
+
+		await user.t.mutation(api.followUps.whatHelped.undoPick, { cardId: _id });
+		await settle();
+
+		expect(await creditsOf(_id)).toEqual([]);
+		expect(await weightOf()).toBe(0.5);
 	});
 });
