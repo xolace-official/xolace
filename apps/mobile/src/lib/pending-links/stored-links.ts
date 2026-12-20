@@ -3,13 +3,34 @@ import type { KeptLink } from "./pending-link-model";
 /** What the device stores for pending links. */
 export interface Stored {
 	/** By link kind's name. */
-	kept: Readonly<Record<string, KeptLink>>;
+	kept: Readonly<Partial<Record<string, KeptLink>>>;
 	/** Play's install referrer was read on this install (Android). */
 	referrerRead: boolean;
 }
 
 /** The kind stored at the top level before there were kinds: `GIFT_LINK.name`. */
 const FIRST_KIND = "gift";
+
+/** What bundles from before link kinds read: the gift kind, at the top level. */
+interface GiftsOnly {
+	code: string | null;
+	promptDue: boolean;
+	referrerRead: boolean;
+}
+
+/**
+ * What the device writes: the kinds, plus the gift kind at the top level as
+ * bundles from before link kinds read it, so an OTA rollback still finds a
+ * waiting gift code and the after-onboarding prompt.
+ */
+export function storedForEveryBundle(state: Stored): Stored & GiftsOnly {
+	const gift = state.kept[FIRST_KIND];
+	return {
+		...state,
+		code: gift?.value ?? null,
+		promptDue: gift?.promptDue ?? false,
+	};
+}
 
 const record = (value: unknown): Record<string, unknown> | undefined =>
 	typeof value === "object" && value !== null
@@ -45,6 +66,7 @@ export function validStored(stored: unknown): Partial<Stored> {
 			kept[kind] = valid;
 		}
 	}
+	// Gifts-only data, or written by a rolled-back bundle (which drops `kept`).
 	if ("code" in fields || "promptDue" in fields) {
 		kept[FIRST_KIND] ??= {
 			promptDue: fields.promptDue === true,

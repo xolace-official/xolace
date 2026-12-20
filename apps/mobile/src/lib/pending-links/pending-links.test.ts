@@ -65,6 +65,13 @@ describe("pending links of two kinds", () => {
 	});
 });
 
+/** How bundles from before link kinds read the store (their `validStored`). */
+const giftsOnlyReader = (stored: Record<string, unknown>) => ({
+	code: typeof stored.code === "string" ? stored.code : null,
+	promptDue: stored.promptDue === true,
+	referrerRead: stored.referrerRead === true,
+});
+
 describe("what a device stored before link kinds", () => {
 	it("keeps a gift code and the referrer read from gifts-only data", async () => {
 		vi.resetModules();
@@ -98,5 +105,23 @@ describe("what a device stored before link kinds", () => {
 		const links = await import("./pending-links");
 		expect(links.awaitsReferrer("android")).toBe(true);
 		expect(links.takePendingLink(GIFT)).toEqual({ type: "prompt" });
+	});
+
+	it("writes a gift code where a rolled-back bundle reads it", async () => {
+		vi.resetModules();
+		const { default: storage } = await import("expo-sqlite/kv-store");
+		const links = await import("./pending-links");
+		links.noteLinkPromptDue(GIFT);
+		links.keepLink(GIFT, "K7QX-29PM");
+		links.keepLink(OTHER, "xyz");
+		const written = JSON.parse(
+			storage.getItemSync("xolace-pending-gift") ?? ""
+		);
+		expect(written.version).toBe(1);
+		expect(giftsOnlyReader(written.state)).toEqual({
+			code: "K7QX-29PM",
+			promptDue: true,
+			referrerRead: true,
+		});
 	});
 });

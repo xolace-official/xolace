@@ -11,7 +11,7 @@ import {
 	pendingOpen,
 	referrerLink,
 } from "./pending-link-model";
-import { type Stored, validStored } from "./stored-links";
+import { type Stored, storedForEveryBundle, validStored } from "./stored-links";
 
 const EMPTY: Stored = { kept: {}, referrerRead: false };
 
@@ -23,11 +23,12 @@ const EMPTY: Stored = { kept: {}, referrerRead: false };
  */
 const usePendingLinks = create<Stored>()(
 	persist((): Stored => EMPTY, {
-		// Reads gifts-only data too (`validStored`); same version, so a rolled-back
-		// bundle still reads the referrer as read and never reads it twice.
+		// Reads gifts-only data too (`validStored`), and writes it beside the kinds
+		// (`storedForEveryBundle`). Same version, so a rolled-back bundle reads it.
 		merge: (stored, current) => ({ ...current, ...validStored(stored) }),
 		// Named when gifts were the one kind; kept so what a device holds survives.
 		name: "xolace-pending-gift",
+		partialize: storedForEveryBundle,
 		storage: createJSONStorage(() => zustandJSONStorage),
 		version: 1,
 	})
