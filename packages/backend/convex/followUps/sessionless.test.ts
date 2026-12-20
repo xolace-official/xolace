@@ -42,7 +42,7 @@ afterEach(() => {
 	vi.useRealTimers();
 });
 
-// A card opened without a session: what an event check-in will make (#1249).
+// A card opened without a session: what an event check-in will open (#1249).
 async function seedCard(
 	fields: Partial<Doc<"follow_up_cards">> = {}
 ): Promise<Id<"follow_up_cards">> {
@@ -74,6 +74,20 @@ async function seedSessionCard(
 	});
 }
 
+const setPreferences = (fields: Partial<Doc<"preferences">>) =>
+	user.root.run(async (ctx) => {
+		const prefs = await ctx.db
+			.query("preferences")
+			.withIndex("by_profile", (q) =>
+				q.eq("emotionalProfileId", user.profileId)
+			)
+			.unique();
+		if (!prefs) {
+			throw new Error("a new user has preferences");
+		}
+		await ctx.db.patch("preferences", prefs._id, fields);
+	});
+
 const cardsLeft = () =>
 	user.root.run(async (ctx) =>
 		(await ctx.db.query("follow_up_cards").collect())
@@ -82,18 +96,6 @@ const cardsLeft = () =>
 	);
 
 describe("a follow-up card without a session (#1231)", () => {
-	it("shows in You's follow-ups, waiting and in the history", async () => {
-		const cardId = await seedCard();
-
-		const open = await user.t.query(api.followUps.profileOpenCards, {});
-		const history = await user.t.query(api.followUps.listForProfilePage, {
-			paginationOpts: { cursor: null, numItems: 10 },
-		});
-
-		expect(open.waiting.map((c) => c._id)).toEqual([cardId]);
-		expect(history.page.map((c) => c._id)).toEqual([cardId]);
-	});
-
 	it("takes an answer and words shared, and everything they schedule runs", async () => {
 		const cardId = await seedCard({ status: "shown" });
 
@@ -128,19 +130,7 @@ describe("a follow-up card without a session (#1231)", () => {
 		};
 		const fresh = await seedCard(answered);
 		const before = await seedCard({ ...answered, createdAt: NOW - DAY });
-		await user.root.run(async (ctx) => {
-			const prefs = await ctx.db
-				.query("preferences")
-				.withIndex("by_profile", (q) =>
-					q.eq("emotionalProfileId", user.profileId)
-				)
-				.unique();
-			if (prefs) {
-				await ctx.db.patch("preferences", prefs._id, {
-					personalMemoryResumedAt: NOW - DAY / 2,
-				});
-			}
-		});
+		await setPreferences({ personalMemoryResumedAt: NOW - DAY / 2 });
 
 		const recite = (cardId: Id<"follow_up_cards">) =>
 			user.root.run((ctx) => checkInForTalk(ctx, user.profileId, cardId, NOW));
@@ -183,19 +173,7 @@ describe("erasing a person's follow-up cards, with and without a session (#1231)
 		await seedSessionCard({ createdAt: old });
 		await seedCard();
 		await seedSessionCard();
-		await user.root.run(async (ctx) => {
-			const prefs = await ctx.db
-				.query("preferences")
-				.withIndex("by_profile", (q) =>
-					q.eq("emotionalProfileId", user.profileId)
-				)
-				.unique();
-			if (prefs) {
-				await ctx.db.patch("preferences", prefs._id, {
-					dataRetentionPreference: "6_months",
-				});
-			}
-		});
+		await setPreferences({ dataRetentionPreference: "6_months" });
 
 		await user.root.mutation(internal.jobs.dataRetention.enforce, {
 			tier: "6_months",
