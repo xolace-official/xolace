@@ -16,6 +16,7 @@ import { useTokenColors } from "@/lib/use-token-color";
 import { useCheckIn } from "../check-in-data";
 import { CHECK_IN } from "../copy";
 import { AnswerChip, CHIP_GAP } from "./answer-chip";
+import { DeclineLink } from "./decline-link";
 import { MovePill } from "./move-pill";
 
 const H = {
@@ -101,7 +102,7 @@ export function CheckInHead() {
 						variant="detail"
 						weight="semibold"
 					>
-						{CHECK_IN.eyebrow}
+						{state.eyebrow}
 					</AppText>
 					<View
 						className="flex-row gap-1"
@@ -170,6 +171,7 @@ export function CheckInHead() {
 						{state.question}
 					</AppText>
 					<MovePill />
+					<DeclineLink />
 				</Animated.View>
 			</View>
 			<AnswerChip chosen={state.chosen} reduced={reduced} />

@@ -4,6 +4,8 @@
  * kept the first card's answer, so the second card opened on the wrong step.
  * And Talk after an answer the server turned away (#1108): the card was
  * answered elsewhere first, so Talk mustn't carry the check-in as this one.
+ * And an event check-in's card from its push (#1249): Checking in, and a
+ * moment's Don't check in about this.
  */
 import type { Id } from "@xolace/backend/dataModel";
 import { getFunctionName } from "convex/server";
@@ -13,17 +15,22 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { toast } from "@/components/shared/toast";
 import { renderHook } from "@/lib/test/mount-hook";
 import type { CheckInAnswer, WaitingCard } from "./coming-back-model";
-import { NEXT_STEP } from "./copy";
+import { CHECK_IN, NEXT_STEP } from "./copy";
 import { useCheckInData } from "./use-check-in";
 
 const backend = vi.hoisted(() => ({
 	answered: {} as Record<string, unknown>,
+	called: [] as [string, unknown][],
 	outcome: "accepted" as string,
 	params: {} as Record<string, string>,
+	waiting: undefined as unknown,
 }));
 
 vi.mock("convex/react", () => ({
-	useMutation: () => vi.fn(() => Promise.resolve(backend.outcome)),
+	useMutation: (ref: never) => (args: unknown) => {
+		backend.called.push([getFunctionName(ref), args]);
+		return Promise.resolve(backend.outcome);
+	},
 	useQuery: (ref: never, args: { cardId?: string } | "skip") => {
 		if (args === "skip") {
 			return;
@@ -31,6 +38,9 @@ vi.mock("convex/react", () => ({
 		const name = getFunctionName(ref);
 		if (name === "followUps/waiting:getAnswered") {
 			return backend.answered[args.cardId ?? ""];
+		}
+		if (name === "followUps/waiting:getWaitingCard") {
+			return backend.waiting;
 		}
 		// A card from You's Follow-ups with no anchor: its mirror's answers.
 		return name === "followUps/waiting:getAnchor" ? null : undefined;
@@ -97,8 +107,10 @@ const openLink = (cardId: string) => {
 describe("useCheckInData", () => {
 	afterEach(() => {
 		backend.answered = {};
+		backend.called = [];
 		backend.outcome = "accepted";
 		backend.params = {};
+		backend.waiting = undefined;
 		vi.clearAllMocks();
 	});
 
@@ -151,6 +163,78 @@ describe("useCheckInData", () => {
 		// The same card again doesn't re-apply over what's on screen.
 		hook.rerender(undefined);
 		expect(hook.result().state.chosen).toEqual(HARDER);
+		hook.unmount();
+	});
+
+	/** An event check-in's push, opening its card (#1249). */
+	const fromPush = async (waiting: WaitingCard) => {
+		backend.params = { cardId: waiting._id, from: "push" };
+		backend.waiting = waiting;
+		const hook = renderHook(() => useCheckInData(), undefined);
+		// The return is marked before the card is read.
+		await act(async () => {
+			await Promise.resolve();
+		});
+		hook.rerender(undefined);
+		return hook;
+	};
+
+	it("says Checking in on an event check-in's card, and lets a moment's be declined", async () => {
+		backend.outcome = "declined";
+		const hook = await fromPush({
+			...card("card_m"),
+			checkInKind: "moment",
+			origin: "event_check_in",
+		});
+		expect(hook.result().state).toMatchObject({
+			declinable: true,
+			eyebrow: CHECK_IN.eyebrowEvent,
+		});
+
+		await act(async () => {
+			hook.result().actions.decline();
+			await Promise.resolve();
+		});
+
+		expect(backend.called).toContainEqual([
+			"followUps/eventCheckIn:decline",
+			{ cardId: "card_m" },
+		]);
+		expect(toast).toHaveBeenCalledWith(CHECK_IN.decline.declined);
+		expect(router.back).toHaveBeenCalled();
+		hook.unmount();
+	});
+
+	it("offers no decline on an event's day, nor once a moment is answered", async () => {
+		const day = await fromPush({
+			...card("card_d"),
+			checkInKind: "day_of",
+			origin: "event_check_in",
+		});
+		expect(day.result().state).toMatchObject({
+			declinable: false,
+			eyebrow: CHECK_IN.eyebrowEvent,
+		});
+		day.unmount();
+
+		const moment = await fromPush({
+			...card("card_m"),
+			checkInKind: "moment",
+			origin: "event_check_in",
+		});
+		act(() => {
+			moment.result().actions.pick(BETTER);
+		});
+		expect(moment.result().state.declinable).toBe(false);
+		moment.unmount();
+	});
+
+	it("keeps Checking back in on a session's card", async () => {
+		const hook = await fromPush(card("card_s"));
+		expect(hook.result().state).toMatchObject({
+			declinable: false,
+			eyebrow: CHECK_IN.eyebrow,
+		});
 		hook.unmount();
 	});
 });

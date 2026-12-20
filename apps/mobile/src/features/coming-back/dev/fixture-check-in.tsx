@@ -10,7 +10,11 @@ import {
 	questionOf,
 	type WaitingCard,
 } from "@/features/coming-back/coming-back-model";
-import type { Answer, CheckInTier } from "@/features/coming-back/copy";
+import {
+	type Answer,
+	CHECK_IN,
+	type CheckInTier,
+} from "@/features/coming-back/copy";
 import { fixtureCard } from "@/features/coming-back/dev/fixtures";
 import { moveOf } from "@/features/coming-back/event-move-model";
 import type { NextStep } from "@/features/coming-back/use-next-step";
@@ -70,6 +74,7 @@ export function FixtureCheckIn({
 						actions: {
 							close: noop,
 							closeMove: () => setOpen(false),
+							decline: noop,
 							done: noop,
 							forgetHelped: () =>
 								setHelped((h) => h && { ...h, kept: undefined }),
@@ -102,6 +107,11 @@ export function FixtureCheckIn({
 							card,
 							careful,
 							chosen,
+							declinable: card.checkInKind === "moment" && picked === null,
+							eyebrow:
+								card.origin === "event_check_in"
+									? CHECK_IN.eyebrowEvent
+									: CHECK_IN.eyebrow,
 							helped: {
 								busy: false,
 								elseOpen,
