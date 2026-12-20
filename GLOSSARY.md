@@ -280,6 +280,13 @@ A one-to-one chat between a seeker and a Xolacer, which the seeker asks for and 
 Xolacer accepts.
 _Avoid_: DM, Xolacer DM
 
+**resting**:
+A Xolacer chat that has gone quiet, or that the Xolacer has wrapped up. Both sides can
+still read it, but nobody can send until one of them picks it back up. Not closed: a
+closed chat can't be picked back up. Not archived either: archiving only hides a chat
+from one person's own list.
+_Avoid_: paused (a paused Xolacer is off the roster, which says nothing about a chat)
+
 **camper tag**:
 The name a Xolacer sees for a seeker (`Camper####`) in place of the seeker's real name.
 Each Xolacer sees a different one for the same seeker.
