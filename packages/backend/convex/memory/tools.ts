@@ -1,5 +1,4 @@
 import { v } from "convex/values";
-import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import {
 	internalMutation,
@@ -334,11 +333,12 @@ async function sourceKit(ctx: QueryCtx, kitId: string) {
  * A kit item becomes a confirmed tool of the installer's (`source: kit`),
  * pointing at its content through `opens`, at a confirmed tool's starting
  * weight. Kit tools stay separate from matching own tools: nothing merges.
- * It joins the tool lane so the tool loop can fit it.
+ * It stays out of the tool lane, so recall and fitting never find it, until
+ * #1250 brings kit tools into Talk and the tool sheet (`./kitTools`).
  */
 export async function addKitTool(
 	ctx: MutationCtx,
-	access: Pick<MemoryAccess, "generation" | "profileId">,
+	access: Pick<MemoryAccess, "profileId">,
 	kit: {
 		installId: Id<"kit_installs">;
 		kitId: Id<"kits">;
@@ -375,17 +375,6 @@ export async function addKitTool(
 		tool,
 		type: "tool",
 		version: 1,
-	});
-	const lane = itemLaneEntry({
-		importance: KIT_TOOL_WEIGHT,
-		text: item.name,
-		tool,
-		type: "tool",
-	});
-	await ctx.scheduler.runAfter(0, internal.memory.items.embedItems, {
-		generation: access.generation,
-		items: [{ id, ...lane }],
-		profileId: access.profileId,
 	});
 	return id;
 }

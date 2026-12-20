@@ -51,6 +51,7 @@ import {
 } from "./forgetPolicy";
 import { isTold, mentionsAll, touchesCare, wordsOf } from "./itemPolicy";
 import { memoryItemToolValidator } from "./itemValidators";
+import { isKitTool, takeWithoutKitTools } from "./kitTools";
 import {
 	awaitsSightings,
 	isMomentNow,
@@ -667,16 +668,18 @@ const latestOfType = (
 	type: Doc<"memory_items">["type"],
 	take: number
 ) =>
-	ctx.db
-		.query("memory_items")
-		.withIndex("by_emotionalProfileId_and_type_and_latest", (q) =>
-			q
-				.eq("emotionalProfileId", access.profileId)
-				.eq("type", type)
-				.eq("latest", true)
-		)
-		.order("desc")
-		.take(take);
+	takeWithoutKitTools(
+		ctx.db
+			.query("memory_items")
+			.withIndex("by_emotionalProfileId_and_type_and_latest", (q) =>
+				q
+					.eq("emotionalProfileId", access.profileId)
+					.eq("type", type)
+					.eq("latest", true)
+			)
+			.order("desc"),
+		take
+	);
 
 const dayShapeValidator = v.union(
 	v.literal("building_today"),
@@ -1048,8 +1051,6 @@ const VARIETY_POOL = 10;
 const MAX_FETCH = 50;
 
 const REMEMBERED_ITEMS = 100;
-/** Kit tools a profile read may pass over: 50 kits of up to 8 items. */
-const KIT_TOOLS_SCANNED = 400;
 
 export type RememberedItem = Pick<
 	Doc<"memory_items">,
@@ -1103,7 +1104,9 @@ async function keptItem(
 		!access.personalMemory ||
 		item.emotionalProfileId !== access.profileId ||
 		item.forgetId !== undefined ||
-		item.createdAt < access.since
+		// A kit tool isn't learned, so memory turned back on doesn't hide one
+		// added while it was off. Forgetting and erasing a kit is #1236's.
+		(item.createdAt < access.since && !isKitTool(item))
 	) {
 		return null;
 	}
@@ -1161,34 +1164,22 @@ export async function rememberedItems(
 	ctx: QueryCtx,
 	access: MemoryAccess,
 	now: number,
-	read = REMEMBERED_ITEMS,
-	/** Leaves out kit tools, which are never facts about the person (#1189). */
-	{ skipKitTools = false }: { skipKitTools?: boolean } = {}
+	read = REMEMBERED_ITEMS
 ): Promise<RememberedItem[]> {
 	if (!access.personalMemory) {
 		return [];
 	}
-	const latest = ctx.db
-		.query("memory_items")
-		.withIndex("by_emotionalProfileId_and_latest", (q) =>
-			q.eq("emotionalProfileId", access.profileId).eq("latest", true)
-		)
-		.order("desc");
+	const latest = await takeWithoutKitTools(
+		ctx.db
+			.query("memory_items")
+			.withIndex("by_emotionalProfileId_and_latest", (q) =>
+				q.eq("emotionalProfileId", access.profileId).eq("latest", true)
+			)
+			.order("desc"),
+		read
+	);
 	const seen: RememberedItem[] = [];
-	// Kit tools are skipped before the limit, so they never crowd out facts;
-	// the scan still stops past what a person's kits could hold.
-	const scanLimit = skipKitTools ? read + KIT_TOOLS_SCANNED : read;
-	let kept = 0;
-	let scanned = 0;
-	for await (const item of latest) {
-		scanned += 1;
-		if (kept === read || scanned > scanLimit) {
-			break;
-		}
-		if (skipKitTools && item.source.kind === "kit") {
-			continue;
-		}
-		kept += 1;
+	for (const item of latest) {
 		const held = await heldItem(ctx, access, item, now);
 		if (held) {
 			seen.push(asRemembered(held));
@@ -1451,7 +1442,7 @@ async function anchorFrom(
 		[...keptFrom, ...(await rule.alsoIn())].map((i) => [i._id, i])
 	).values()) {
 		const held = await heldItem(ctx, access, item, now);
-		if (held && rule.may(held)) {
+		if (held && !isKitTool(held) && rule.may(held)) {
 			found.push(held);
 		}
 	}
@@ -1702,7 +1693,12 @@ export async function toolsToOffer(
 	}
 	const offered = new Map<Id<"memory_items">, Doc<"memory_items">>();
 	const add = (tool: Doc<"memory_items"> | null) => {
-		if (tool?.tool && isTold(tool) && !offered.has(tool._id)) {
+		if (
+			tool?.tool &&
+			isTold(tool) &&
+			!isKitTool(tool) &&
+			!offered.has(tool._id)
+		) {
 			offered.set(tool._id, tool);
 		}
 	};
@@ -1747,6 +1743,7 @@ export const screenTools = internalQuery({
 			if (
 				item?.type === "tool" &&
 				item.tool &&
+				!isKitTool(item) &&
 				(await itemInReach(ctx, access, item, now))
 			) {
 				seen.push({
@@ -2086,13 +2083,16 @@ export async function adminMemory(
 	}
 	const now = Date.now();
 	// The index is [profile, latest]: descending puts newest versions first.
-	const rows = await ctx.db
-		.query("memory_items")
-		.withIndex("by_emotionalProfileId_and_latest", (q) =>
-			q.eq("emotionalProfileId", access.profileId)
-		)
-		.order("desc")
-		.take(ADMIN_ITEMS);
+	// Kit tools stay out: admin never shows who installed which kit.
+	const rows = await takeWithoutKitTools(
+		ctx.db
+			.query("memory_items")
+			.withIndex("by_emotionalProfileId_and_latest", (q) =>
+				q.eq("emotionalProfileId", access.profileId)
+			)
+			.order("desc"),
+		ADMIN_ITEMS
+	);
 	const items: AdminItem[] = [];
 	for (const item of rows) {
 		const kept = await keptItem(ctx, access, item);

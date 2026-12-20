@@ -392,6 +392,7 @@ import type * as memory_gate from "../memory/gate.js";
 import type * as memory_itemPolicy from "../memory/itemPolicy.js";
 import type * as memory_itemValidators from "../memory/itemValidators.js";
 import type * as memory_items from "../memory/items.js";
+import type * as memory_kitTools from "../memory/kitTools.js";
 import type * as memory_momentPolicy from "../memory/momentPolicy.js";
 import type * as memory_pools from "../memory/pools.js";
 import type * as memory_profile from "../memory/profile.js";
@@ -957,6 +958,7 @@ declare const fullApi: ApiFromModules<{
   "memory/itemPolicy": typeof memory_itemPolicy;
   "memory/itemValidators": typeof memory_itemValidators;
   "memory/items": typeof memory_items;
+  "memory/kitTools": typeof memory_kitTools;
   "memory/momentPolicy": typeof memory_momentPolicy;
   "memory/pools": typeof memory_pools;
   "memory/profile": typeof memory_profile;

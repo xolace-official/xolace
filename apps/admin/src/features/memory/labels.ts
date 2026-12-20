@@ -11,7 +11,7 @@ export function sourceLabel(source: Item["source"]): string {
 		case "session":
 			return "Session";
 		case "kit":
-			return `Kit ${source.kitId} v${source.version}`;
+			return "Kit";
 		default:
 			return "User";
 	}

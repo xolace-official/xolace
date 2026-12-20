@@ -4,7 +4,7 @@ import workpoolTest from "@convex-dev/workpool/test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
-import { seedSession } from "../test/fixtures.helpers";
+import { seedKitTools, seedSession } from "../test/fixtures.helpers";
 import {
 	asAdmin,
 	asNewUser,
@@ -436,6 +436,13 @@ describe("viewUserMemory: what it shows", () => {
 });
 
 describe("viewUserMemory: what it never shows", () => {
+	it("shows none of their kit tools, so never who installed which kit (#1189)", async () => {
+		const own = await item("Their dog is Max.");
+		await seedKitTools(user.root, user.profileId, 3);
+
+		expect(shownIds(await view())).toEqual([own]);
+	});
+
 	it("hides a forgotten item inside its undo window, every version and every line citing it", async () => {
 		const sessionId = await session();
 		const first = await item("Their dog is Max.", { latest: false, sessionId });

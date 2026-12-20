@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
-import { openMemory, rememberedItems } from "../memory/gate";
+import { seedKitTools } from "../test/fixtures.helpers";
 import { asNewUser, type SeededUser } from "../test/harness.helpers";
 
 const mocks = vi.hoisted(() => () => import("../test/mocks.helpers"));
@@ -423,7 +423,7 @@ describe("kits.install.add", () => {
 			name: "First week",
 			needs: [{ label: "New place", slug: "new_place" }],
 		});
-		await u.root.run((ctx) =>
+		const own = await u.root.run((ctx) =>
 			ctx.db.insert("memory_items", {
 				createdAt: NOW,
 				emotionalProfileId: u.profileId,
@@ -440,6 +440,9 @@ describe("kits.install.add", () => {
 				version: 1,
 			})
 		);
+		const ownBefore = await u.root.run((ctx) =>
+			ctx.db.get("memory_items", own)
+		);
 
 		await u.t.mutation(api.kits.install.add, { kitId: exams, source: "shelf" });
 		await u.t.mutation(api.kits.install.add, {
@@ -447,9 +450,20 @@ describe("kits.install.add", () => {
 			source: "shelf",
 		});
 
+		expect(await u.root.run((ctx) => ctx.db.get("memory_items", own))).toEqual(
+			ownBefore
+		);
 		const resets = (await kitTools(u)).filter((t) => t.text === "Reset");
-		expect(resets).toHaveLength(2);
-		expect(new Set(resets.map((t) => t.chainId ?? t._id)).size).toBe(2);
+		expect(
+			resets.map((t) => ({
+				chainId: t.chainId,
+				kitId: t.source.kind === "kit" ? t.source.kitId : null,
+				version: t.version,
+			}))
+		).toEqual([
+			{ chainId: undefined, kitId: exams, version: 1 },
+			{ chainId: undefined, kitId: firstWeek, version: 1 },
+		]);
 	});
 
 	it("is refused as closed when kits are switched off or the kit is off the shelf", async () => {
@@ -637,6 +651,30 @@ describe("memory.tools.markUsed", () => {
 		});
 	});
 
+	it("works once memory is back on for a kit added while it was off", async () => {
+		const u = await asNewUser();
+		const kitId = await seedExamKit(u);
+		await u.t.mutation(api.preferences.update, {
+			personalMemoryEnabled: false,
+		});
+		await u.t.mutation(api.kits.install.add, { kitId, source: "shelf" });
+		vi.setSystemTime(NOW + 60_000);
+		await u.t.mutation(api.preferences.update, { personalMemoryEnabled: true });
+		const [reset] = await kitTools(u);
+		if (!reset) {
+			throw new Error("no kit tool");
+		}
+
+		await u.t.mutation(api.memory.tools.markUsed, {
+			signal: "exercise_finished",
+			toolId: reset._id,
+		});
+
+		expect(
+			(await u.root.run((ctx) => ctx.db.get("memory_items", reset._id)))?.usedAt
+		).toBe(NOW + 60_000);
+	});
+
 	it("does nothing with personal memory off", async () => {
 		const u = await asNewUser();
 		const kitId = await seedExamKit(u);
@@ -698,7 +736,7 @@ describe("the memory profile", () => {
 
 		expect(input?.items.map((i) => i.id)).toEqual([own]);
 	});
-	it("keeps a fact that kit tools added after it would have pushed past the read", async () => {
+	it("keeps a fact in the profile's input when more kit tools than its read came after it", async () => {
 		const u = await asNewUser();
 		const fact = await u.root.run((ctx) =>
 			ctx.db.insert("memory_items", {
@@ -716,21 +754,13 @@ describe("the memory profile", () => {
 				version: 1,
 			})
 		);
-		const kitId = await seedExamKit(u);
-		await u.t.mutation(api.kits.install.add, { kitId, source: "shelf" });
+		await seedKitTools(u.root, u.profileId, 110);
 
-		const read = await u.root.run(async (ctx) => {
-			const { access } = await openMemory(
-				ctx,
-				u.profileId,
-				"memoryProfileWriter",
-				NOW
-			);
-			return await rememberedItems(ctx, access, NOW, 1, {
-				skipKitTools: true,
-			});
+		const input = await u.root.query(internal.memory.profile.buildInput, {
+			now: NOW,
+			profileId: u.profileId,
 		});
 
-		expect(read.map((i) => i.id)).toEqual([fact]);
+		expect(input?.items.map((i) => i.id)).toEqual([fact]);
 	});
 });

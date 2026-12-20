@@ -73,6 +73,7 @@ import {
 	memoryItemToolValidator,
 	memoryItemTypeValidator,
 } from "./itemValidators";
+import { isKitTool, takeWithoutKitTools } from "./kitTools";
 import { seenAgain } from "./momentPolicy";
 import { memoryPool } from "./pools";
 import { dropLinesCiting, queueProfileBuild } from "./profileStore";
@@ -458,13 +459,15 @@ export async function extractionContext(
 	doNotRecordHint: string[];
 	known: Infer<typeof knownItemValidator>[];
 }> {
-	const known = await ctx.db
-		.query("memory_items")
-		.withIndex("by_emotionalProfileId_and_latest", (q) =>
-			q.eq("emotionalProfileId", profileId).eq("latest", true)
-		)
-		.order("desc")
-		.take(KNOWN_ITEMS);
+	const known = await takeWithoutKitTools(
+		ctx.db
+			.query("memory_items")
+			.withIndex("by_emotionalProfileId_and_latest", (q) =>
+				q.eq("emotionalProfileId", profileId).eq("latest", true)
+			)
+			.order("desc"),
+		KNOWN_ITEMS
+	);
 	const doNotRecord = await doNotRecordOf(ctx, profileId);
 	return {
 		doNotRecord: doNotRecord.flatMap(wordsToBlock),
@@ -995,6 +998,16 @@ async function latestItem(
 		: null;
 }
 
+/** Extraction never merges into or versions a kit tool (`./kitTools`). */
+async function ownLatestItem(
+	ctx: QueryCtx,
+	profileId: Id<"emotional_profiles">,
+	id: Id<"memory_items"> | undefined
+): Promise<Doc<"memory_items"> | null> {
+	const item = await latestItem(ctx, profileId, id);
+	return item && !isKitTool(item) ? item : null;
+}
+
 const saidAt = async (
 	ctx: QueryCtx,
 	sessionId: Id<"sessions">,
@@ -1031,7 +1044,7 @@ async function keepItem(
 			? ((await ctx.db.get("sessions", sessionId))?.createdAt ?? now)
 			: undefined;
 	const sighted =
-		(await latestItem(ctx, profileId, sameAs)) ??
+		(await ownLatestItem(ctx, profileId, sameAs)) ??
 		(await sameSentence(ctx, profileId, said)) ??
 		(await sameMoment(ctx, profileId, said.moment));
 	const repeated =
@@ -1084,7 +1097,7 @@ async function keepItem(
 		return null;
 	}
 	const previous = changeOf(
-		(await latestItem(ctx, profileId, updates)) ?? sighted,
+		(await ownLatestItem(ctx, profileId, updates)) ?? sighted,
 		said
 	);
 	if (
@@ -1210,13 +1223,15 @@ async function sameSentence(
 	profileId: Id<"emotional_profiles">,
 	said: Pick<SavedItem, "text" | "type">
 ): Promise<Doc<"memory_items"> | null> {
-	const latest = await ctx.db
-		.query("memory_items")
-		.withIndex("by_emotionalProfileId_and_latest", (q) =>
-			q.eq("emotionalProfileId", profileId).eq("latest", true)
-		)
-		.order("desc")
-		.take(REPEAT_SEARCH);
+	const latest = await takeWithoutKitTools(
+		ctx.db
+			.query("memory_items")
+			.withIndex("by_emotionalProfileId_and_latest", (q) =>
+				q.eq("emotionalProfileId", profileId).eq("latest", true)
+			)
+			.order("desc"),
+		REPEAT_SEARCH
+	);
 	return (
 		latest.find((k) => k.type === said.type && sameWords(k.text, said.text)) ??
 		null
