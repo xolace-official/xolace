@@ -164,15 +164,9 @@ export async function openEventCheckInCard(
 	const open = await openCardsOn(ctx, access, item, checkIn.date, now);
 	const reused = open.find((c) => c.origin === undefined);
 	if (reused) {
-		// Its push opens it now: a session's card still waiting out its gap
-		// is ready as the check-in goes. Its workflow's nudges and expiry act
-		// only on a pending card, so they leave it be.
-		if (reused.status === "pending") {
-			await ctx.db.patch("follow_up_cards", reused._id, {
-				readyAt: now,
-				status: "ready",
-			});
-		}
+		// Left as it is, pending or not: its push names it, and opening the
+		// push is the return (`markReturn` with its id). An ignored push leaves
+		// it to its own workflow's nudges and expiry.
 		return reused._id;
 	}
 	// The morning after makes its own card: an unanswered one from the

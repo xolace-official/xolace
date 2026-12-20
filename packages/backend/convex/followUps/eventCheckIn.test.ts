@@ -233,6 +233,13 @@ async function onlyCard(): Promise<Doc<"follow_up_cards">> {
 const waitingCard = () =>
 	user.t.query(api.followUps.waiting.getWaitingCard, { now: Date.now() });
 
+/** The card a push names, as its check-in reads it. */
+const namedCard = (cardId: Id<"follow_up_cards">) =>
+	user.t.query(api.followUps.waiting.getWaitingCard, {
+		cardId,
+		now: Date.now(),
+	});
+
 const answer = (
 	cardId: Id<"follow_up_cards">,
 	anchorAnswer: Doc<"follow_up_cards">["anchorAnswer"],
@@ -311,7 +318,8 @@ async function newSessionCard(): Promise<void> {
 
 async function sessionCardOn(
 	itemId: Id<"memory_items">,
-	status: "pending" | "ready"
+	status: "pending" | "ready",
+	tier: "elevated" | "standard" = "standard"
 ): Promise<Id<"follow_up_cards">> {
 	const sessionId = await seedSession(user.root, user.profileId, {
 		state: "completed",
@@ -330,7 +338,7 @@ async function sessionCardOn(
 			...(status === "ready" ? { readyAt: Date.now() } : {}),
 			sessionId,
 			status,
-			tier: "standard",
+			tier,
 			workflowId: "wf_session" as WorkflowId,
 		})
 	);
@@ -439,9 +447,37 @@ describe("an event check-in's card (#1249)", () => {
 
 		expect((await cards()).map((c) => c._id)).toEqual([sessionCard]);
 		expect(pushes[0]?.notification.data.cardId).toBe(sessionCard);
-		// Ready as its push goes, so the push opens it.
+		// Left pending as the push goes; the push's own read still finds it.
+		expect((await cardOf(sessionCard))?.status).toBe("pending");
+		expect(await waitingCard()).toBeNull();
+		expect((await namedCard(sessionCard))?._id).toBe(sessionCard);
+
+		// Opening the push is the return, with no same-sitting gap.
+		await user.t.mutation(api.followUps.markReturn, { cardId: sessionCard });
 		expect((await cardOf(sessionCard))?.status).toBe("ready");
 		expect((await waitingCard())?._id).toBe(sessionCard);
+	});
+
+	it("leaves a session's card to its own workflow when its push is ignored", async () => {
+		const itemId = await toldOfInterview();
+		const sessionCard = await sessionCardOn(itemId, "pending", "elevated");
+		await sweepAt(THURSDAY_9AM);
+		expect(pushes[0]?.notification.data.cardId).toBe(sessionCard);
+
+		vi.setSystemTime(THURSDAY_ENDS + HOUR);
+		await user.root.finishAllScheduledFunctions(vi.runAllTimers);
+		expect((await cardOf(sessionCard))?.status).toBe("pending");
+
+		// Its workflow's expiry still acts on it.
+		await user.root.mutation(internal.followUps.markCardExpired, {
+			workflowId: "wf_session" as WorkflowId,
+		});
+		expect((await cardOf(sessionCard))?.status).toBe("expired");
+		// And a later, lower-tier session's follow-up is made, not refused.
+		await newSessionCard();
+		expect((await cards()).filter((c) => c.status !== "expired")).toEqual([
+			expect.objectContaining({ tier: "standard" }),
+		]);
 	});
 
 	it("is the card its push opens while a newer card waits too", async () => {
@@ -510,7 +546,7 @@ describe("an event check-in's card (#1249)", () => {
 		expect((await cards()).map((c) => c._id)).toEqual([sessionCard]);
 	});
 
-	it("closes unanswered when It got moved, and the new day gets its own check-in", async () => {
+	it("closes unanswered when It got moved, out of Waiting, and the new day gets its own check-in", async () => {
 		await toldOfInterview();
 		await sweepAt(THURSDAY_9AM);
 		const { _id } = await onlyCard();
@@ -523,13 +559,69 @@ describe("an event check-in's card (#1249)", () => {
 		expect(moved.outcome).toBe("moved");
 		expect(await cardOf(_id)).toMatchObject({
 			anchorDate: "2026-12-19",
-			status: "superseded",
+			movedAt: expect.any(Number),
+			status: "expired",
 		});
 		expect(await waitingCard()).toBeNull();
-		const planned = await user.root.run((ctx) =>
-			ctx.db.query("event_check_ins").collect()
+		const open = await user.t.query(api.followUps.profileOpenCards, {});
+		expect(open).toEqual({ upcoming: [], waiting: [] });
+
+		// The new day's sweep opens a fresh card of its own.
+		const SATURDAY_9AM = Date.UTC(2026, 11, 19, 9);
+		await sweepAt(SATURDAY_9AM);
+		const fresh = (await cards()).find((c) => c._id !== _id);
+		expect(fresh).toMatchObject({
+			anchorDate: "2026-12-19",
+			checkInKind: "day_of",
+			origin: "event_check_in",
+			status: "ready",
+		});
+		expect(pushes.at(-1)?.notification.data.cardId).toBe(fresh?._id);
+		expect(await cardOf(_id)).toMatchObject({ status: "expired" });
+	});
+
+	it("refuses an older build's answer on a moved card, keeping nothing (#1249 review)", async () => {
+		await toldOfInterview();
+		await sweepAt(THURSDAY_9AM);
+		await sweepAt(FRIDAY_9AM);
+		const dayAfter = (await cards()).find((c) => c.checkInKind === "day_after");
+		if (!dayAfter) {
+			throw new Error("no morning-after card");
+		}
+		const { _id } = dayAfter;
+		// It didn't happen yesterday: it's today, so an answer would be today's.
+		await user.t.mutation(api.followUps.eventMove.moveEvent, {
+			cardId: _id,
+			date: "2026-12-18",
+		});
+		captured.length = 0;
+
+		// An older build kept the check-in on screen and answers it, as it
+		// always has: resolveCard with the card, its answer and response.
+		const outcome = await user.t.mutation(api.followUps.resolveCard, {
+			anchorAnswer: "nervous",
+			cardId: _id,
+			response: "still_here",
+		});
+		await settle();
+
+		expect(outcome).toBe("closed");
+		expect(await cardOf(_id)).toMatchObject({ status: "expired" });
+		expect(await cardOf(_id)).not.toHaveProperty("userResponse");
+		// The event on its new day, as the move kept it: nothing stamped.
+		const events = await user.root.run(async (ctx) =>
+			(await ctx.db.query("memory_items").collect()).filter(
+				(i) => i.type === "upcoming_event"
+			)
 		);
-		expect(planned.map((p) => p.date)).toContain("2026-12-19");
+		expect(events.find((i) => i.latest)?.event?.date).toBe("2026-12-18");
+		for (const event of events) {
+			expect(event.askedBefore).toBeUndefined();
+			expect(event.askedAfter).toBeUndefined();
+		}
+		expect(captured.filter((c) => c.event === "follow_up_resolved")).toEqual(
+			[]
+		);
 	});
 
 	it("closes with its push's window, unanswered", async () => {

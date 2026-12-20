@@ -105,12 +105,13 @@ export const moveEvent = mutation({
 			anchorQuestion: questions.before,
 			anchorQuestionAfter: questions.after,
 		};
-		// An event check-in's card closes unanswered: the new day gets its own
-		// fresh check-in (#1249), so this one can't be answered again.
+		// An event check-in's card closes unanswered, out of You's Waiting:
+		// the new day gets its own fresh check-in (#1249), and `movedAt` has
+		// every surface refuse an answer on this one.
 		const closes = card.origin === "event_check_in";
 		await ctx.db.patch("follow_up_cards", card._id, {
 			...patch,
-			...(closes && { status: "superseded" as const }),
+			...(closes && { movedAt: at, status: "expired" as const }),
 		});
 		if (closes) {
 			await collapseCard(ctx, card._id);

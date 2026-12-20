@@ -188,8 +188,9 @@ async function namedWaitingCard(
 ): Promise<Doc<"follow_up_cards"> | null> {
 	const id = cardId ? ctx.db.normalizeId("follow_up_cards", cardId) : null;
 	const card = id ? await ctx.db.get("follow_up_cards", id) : null;
+	// Pending too: the push that names it is still being opened.
 	return card?.emotionalProfileId === emotionalProfileId &&
-		isCardWaiting(card, now)
+		(card.status === "pending" || isCardWaiting(card, now))
 		? card
 		: null;
 }

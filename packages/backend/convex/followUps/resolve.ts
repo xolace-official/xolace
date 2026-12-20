@@ -72,6 +72,12 @@ export async function resolveCardCore(
 	if (!card || card.emotionalProfileId !== args.profileId) {
 		return "not_found";
 	}
+	// Moved, its day's check-in is over and the new day asks afresh (#1249):
+	// a build that kept it on screen gets the outcome it knows, and nothing
+	// is kept or stamped.
+	if (card.movedAt !== undefined) {
+		return "closed";
+	}
 
 	if (args.response) {
 		if (card.status === "resolved") {

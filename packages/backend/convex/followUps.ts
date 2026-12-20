@@ -430,11 +430,29 @@ export const onFollowUpComplete = internalMutation({
  * (so the check-in sheet surfaces) and cancels the cadence workflow, guarded so
  * it only fires after the gap (never in the same sitting) and only for a
  * still-pending card.
+ *
+ * `cardId`: the card a push or link the person tapped names (#1249). Tapping
+ * it is the return, so a pending card of theirs is ready at once, with no gap.
  */
 export const markReturn = mutation({
-	args: {},
-	handler: async (ctx) => {
+	args: { cardId: v.optional(v.string()) },
+	handler: async (ctx, args) => {
 		const { profile } = await requireAuth(ctx);
+		const id = args.cardId
+			? ctx.db.normalizeId("follow_up_cards", args.cardId)
+			: null;
+		const named = id ? await ctx.db.get("follow_up_cards", id) : null;
+		if (
+			named?.emotionalProfileId === profile._id &&
+			named.status === "pending"
+		) {
+			await ctx.db.patch("follow_up_cards", named._id, {
+				readyAt: Date.now(),
+				status: "ready",
+			});
+			await cancelFollowUpWorkflow(ctx, named.workflowId);
+			return null;
+		}
 		const card = await getActiveCardForProfile(ctx, profile._id);
 		if (!card) {
 			return null;

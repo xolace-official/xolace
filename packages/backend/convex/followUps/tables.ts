@@ -44,6 +44,9 @@ export const followUpsTables = {
 		helpedPickUndone: v.optional(
 			v.object({ at: v.number(), itemId: v.id("memory_items") })
 		),
+		// When It got moved closed an event check-in's card (#1249), `expired`
+		// and unanswered: no answer is taken on it after, from any surface.
+		movedAt: v.optional(v.number()),
 		nudgeAt: v.optional(v.number()),
 		// Absent on a session's card. An event check-in's card (#1249) has no
 		// session, no workflow and no nudge: its push or message is the invitation.
