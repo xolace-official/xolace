@@ -33,8 +33,9 @@ What clients may import, and how a refusal reaches them: `.agents/rules/convex.m
 
 - A value moved into `convex/lib/shared.ts` stays importable from its owning server
   module under its old name, as an alias; `lib/shared.test.ts` snapshots the values.
-- The marketing site reads server-side, with no one signed in: the pattern for a new
-  public read is the comment over the website routes in `http.ts`.
+- The marketing site reads server-side, with no one signed in. A new public read
+  follows its two routes in `http.ts` (`library/preview.ts`, `gifts/lookup.ts`): the
+  route calls an internal function whose `returns` validator is the allow-list.
 
 ## Store-gap rule (backward compatibility)
 
@@ -54,8 +55,7 @@ The backend deploys before app-store review clears, so the *old* app runs agains
 
 ## Gotchas
 
-How a feature works lives in its module's header comment: read the file before
-changing it. This list holds only what no single file shows.
+Read a module before changing it. This list holds only what no single file shows.
 
 - Codegen: never hand-edit `convex/_generated`. Regenerate it here with
   `bun run codegen --local` (your dev deployment, else a throwaway local backend) and
