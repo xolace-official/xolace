@@ -686,6 +686,64 @@ export const listForProfilePage = query({
 });
 
 const PURGE_BATCH_SIZE = 200;
+// Batches inside the account deletion and retention jobs, among their other steps.
+const DRAIN_BATCH_SIZE = 50;
+
+/** Deletes a card with its responses, its Telegram message and its workflow. */
+export async function purgeCard(
+	ctx: MutationCtx,
+	card: Doc<"follow_up_cards">
+): Promise<void> {
+	if (ACTIVE_STATUSES.has(card.status)) {
+		await cancelFollowUpWorkflow(ctx, card.workflowId);
+	}
+	await collapseCard(ctx, card._id);
+	await deleteResponsesForCard(ctx, card._id);
+	await ctx.db.delete("follow_up_cards", card._id);
+}
+
+/**
+ * Deletes a batch of the person's cards, session or not; true while more may
+ * be left. A card without a session has no session cascade to take it.
+ */
+export async function drainCards(
+	ctx: MutationCtx,
+	emotionalProfileId: Id<"emotional_profiles">
+): Promise<boolean> {
+	const cards = await ctx.db
+		.query("follow_up_cards")
+		.withIndex("by_profile_created", (q) =>
+			q.eq("emotionalProfileId", emotionalProfileId)
+		)
+		.take(DRAIN_BATCH_SIZE);
+	for (const card of cards) {
+		await purgeCard(ctx, card);
+	}
+	return cards.length === DRAIN_BATCH_SIZE;
+}
+
+/**
+ * Retention for cards made before `cutoff` without a session; a session's
+ * cards go with it (`purgeSessions`). True while more may be left.
+ */
+export async function purgeSessionlessCardsBefore(
+	ctx: MutationCtx,
+	emotionalProfileId: Id<"emotional_profiles">,
+	cutoff: number
+): Promise<boolean> {
+	const cards = await ctx.db
+		.query("follow_up_cards")
+		.withIndex("by_profile_created", (q) =>
+			q.eq("emotionalProfileId", emotionalProfileId).lt("createdAt", cutoff)
+		)
+		.take(DRAIN_BATCH_SIZE);
+	for (const card of cards) {
+		if (card.sessionId === undefined) {
+			await purgeCard(ctx, card);
+		}
+	}
+	return cards.length === DRAIN_BATCH_SIZE;
+}
 
 export const purgeForProfile = internalMutation({
 	args: { emotionalProfileId: v.id("emotional_profiles") },
@@ -698,12 +756,7 @@ export const purgeForProfile = internalMutation({
 			.take(PURGE_BATCH_SIZE);
 
 		for (const card of cards) {
-			if (ACTIVE_STATUSES.has(card.status)) {
-				await cancelFollowUpWorkflow(ctx, card.workflowId);
-			}
-			await collapseCard(ctx, card._id);
-			await deleteResponsesForCard(ctx, card._id);
-			await ctx.db.delete("follow_up_cards", card._id);
+			await purgeCard(ctx, card);
 		}
 
 		if (cards.length === PURGE_BATCH_SIZE) {

@@ -3,6 +3,7 @@ import { internal } from "../_generated/api";
 import { internalMutation } from "../_generated/server";
 import { drainListenProgress } from "../audio/progress";
 import { drainCreditRecords } from "../credits/erasure";
+import { drainCards } from "../followUps";
 import {
 	drainGiftOffers,
 	drainGiftSignatureChecks,
@@ -101,6 +102,7 @@ export const purgeUser = internalMutation({
 			drainLinkTokens,
 			drainTalkHolds,
 			drainSessions,
+			drainCards,
 			drainEscalations,
 			drainConsentRecords,
 			drainNotifications,

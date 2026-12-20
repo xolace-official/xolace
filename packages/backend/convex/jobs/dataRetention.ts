@@ -2,6 +2,7 @@ import { v } from "convex/values";
 import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { internalMutation, type MutationCtx } from "../_generated/server";
+import { purgeSessionlessCardsBefore } from "../followUps";
 import { purgeLettersPastCutoff } from "../letters/retention";
 import { purgeSessions } from "../lib/sessionCascade";
 import { isBuiltBefore } from "../memory/purge";
@@ -100,6 +101,12 @@ export async function purgeProfilePastCutoff(
 		await ctx.db.delete("feedback", record._id);
 	}
 
+	const moreCards = await purgeSessionlessCardsBefore(
+		ctx,
+		emotionalProfileId,
+		cutoff
+	);
+
 	const moreLetters = await purgeLettersPastCutoff(
 		ctx,
 		emotionalProfileId,
@@ -115,6 +122,7 @@ export async function purgeProfilePastCutoff(
 			oldStretches.length === BATCH_SIZE ||
 			oldInsights.length === BATCH_SIZE ||
 			feedbackRecords.length === BATCH_SIZE ||
+			moreCards ||
 			moreLetters,
 		moreSessions,
 	};
