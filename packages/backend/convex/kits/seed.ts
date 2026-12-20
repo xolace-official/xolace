@@ -2,7 +2,7 @@ import { ConvexError, type Infer, v } from "convex/values";
 import type { Id } from "../_generated/dataModel";
 import { internalMutation, type MutationCtx } from "../_generated/server";
 import { SPECIALTIES } from "../lib/specialties";
-import type { KitItem } from "./validators";
+import { type KitItem, plainActionValidator } from "./validators";
 
 /**
  * Seeds a team kit onto the shelf, by hand on a dev deployment (`convex run
@@ -13,12 +13,7 @@ import type { KitItem } from "./validators";
 
 const seedItemValidator = v.object({
 	/** Plain items only: a timer's minutes or a reach out slot. */
-	action: v.optional(
-		v.union(
-			v.object({ kind: v.literal("timer"), minutes: v.number() }),
-			v.object({ kind: v.literal("reach_out"), slot: v.string() })
-		)
-	),
+	action: v.optional(plainActionValidator),
 	/** Exercise title, track or read slug, or specialty slug. */
 	contentKey: v.optional(v.string()),
 	howToTell: v.string(),
@@ -41,6 +36,8 @@ type SeedItem = Infer<typeof seedItemValidator>;
 const SEEDED_BY = "seed";
 const MIN_ITEMS = 3;
 const MAX_ITEMS = 8;
+/** More than the curated list of needs will ever hold. */
+const MAX_NEEDS = 500;
 
 function refuse(message: string): never {
 	throw new ConvexError({ code: "invalid_seed", message });
@@ -105,10 +102,10 @@ async function toKitItem(ctx: MutationCtx, item: SeedItem): Promise<KitItem> {
 	return { ...text, contentKey: item.contentKey, kind: item.kind };
 }
 
+/** Adds a need the shelf doesn't have yet, after the ones it has. */
 async function upsertNeed(
 	ctx: MutationCtx,
 	need: { label: string; slug: string },
-	order: number,
 	now: number
 ): Promise<void> {
 	const existing = await ctx.db
@@ -118,6 +115,8 @@ async function upsertNeed(
 	if (existing) {
 		return;
 	}
+	// The curated list stays small (a few dozen needs), so counting it is cheap.
+	const order = (await ctx.db.query("kit_needs").take(MAX_NEEDS)).length;
 	await ctx.db.insert("kit_needs", {
 		active: true,
 		label: need.label,
@@ -172,8 +171,8 @@ export const seedTeamKit = internalMutation({
 		for (const item of args.items) {
 			items.push(await toKitItem(ctx, item));
 		}
-		for (const [order, need] of args.needs.entries()) {
-			await upsertNeed(ctx, need, order, now);
+		for (const need of args.needs) {
+			await upsertNeed(ctx, need, now);
 		}
 		const needs = args.needs.map((n) => n.slug);
 		const kitId = await ctx.db.insert("kits", {

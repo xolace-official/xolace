@@ -121,6 +121,29 @@ describe("kits.shelf.section", () => {
 		expect(await u.t.query(api.kits.shelf.section, { now: NOW })).toBeNull();
 	});
 
+	it("with no season pick, shows ranked kits first and unranked ones after", async () => {
+		const u = await asNewUser();
+		const unranked = await seedExamKit(u);
+		const ranked = await u.root.mutation(internal.kits.seed.seedTeamKit, {
+			coverKey: "fern",
+			forWhen: "Your first week",
+			items: ITEMS,
+			name: "First week",
+			needs: [{ label: "New place", slug: "new_place" }],
+			shelfRank: 1,
+		});
+		await u.root.run(async (ctx) => {
+			const config = await ctx.db.query("kit_shelf_config").first();
+			if (config) {
+				await ctx.db.patch("kit_shelf_config", config._id, { seasonPick: [] });
+			}
+		});
+
+		const section = await u.t.query(api.kits.shelf.section, { now: NOW });
+
+		expect(section?.kits.map((k) => k.id)).toEqual([ranked, unranked]);
+	});
+
 	it("treats a missing switch as on", async () => {
 		const u = await asNewUser();
 		await seedExamKit(u);
@@ -248,6 +271,27 @@ describe("kits.seed.seedTeamKit", () => {
 			["reset", null, "anxiety"]
 		);
 		expect(new Set(items.map((i) => i.itemKey)).size).toBe(3);
+	});
+
+	it("puts a new need after the ones the shelf already has", async () => {
+		const u = await asNewUser();
+		await seedExamKit(u);
+		await u.root.mutation(internal.kits.seed.seedTeamKit, {
+			coverKey: "fern",
+			forWhen: "Your first week",
+			items: ITEMS,
+			name: "First week",
+			needs: [{ label: "New place", slug: "new_place" }],
+		});
+
+		const needs = await u.root.run((ctx) =>
+			ctx.db.query("kit_needs").collect()
+		);
+
+		expect(needs.map((n) => [n.slug, n.order])).toEqual([
+			["exams", 0],
+			["new_place", 1],
+		]);
 	});
 
 	it("refuses a content key this deployment doesn't have", async () => {

@@ -73,7 +73,7 @@ const keyedKind = v.union(
 	v.literal("piece")
 );
 
-const plainActionValidator = v.union(
+export const plainActionValidator = v.union(
 	v.object({ kind: v.literal("timer"), minutes: v.number() }),
 	/** A slot the installer fills from their own people, e.g. "someone who makes you laugh". */
 	v.object({ kind: v.literal("reach_out"), slot: v.string() })

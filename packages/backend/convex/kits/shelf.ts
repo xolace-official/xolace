@@ -19,27 +19,43 @@ async function sectionKits(
 	config: Doc<"kit_shelf_config">
 ): Promise<KitCard[]> {
 	const cards: KitCard[] = [];
-	for (const id of config.seasonPick) {
+	/** Adds the kit's card if it's on the shelf; false once the section is full. */
+	const add = async (kit: Doc<"kits"> | null): Promise<boolean> => {
 		if (cards.length === SECTION_SIZE) {
-			return cards;
-		}
-		const listed = await listedKit(ctx, await ctx.db.get("kits", id));
-		if (listed) {
-			cards.push(await kitCard(ctx, listed.kit, listed.version));
-		}
-	}
-	if (config.seasonPick.length > 0) {
-		return cards;
-	}
-	for await (const kit of ctx.db
-		.query("kits")
-		.withIndex("by_shelf_and_rank", (q) => q.eq("shelf", "listed"))) {
-		if (cards.length === SECTION_SIZE) {
-			break;
+			return false;
 		}
 		const listed = await listedKit(ctx, kit);
 		if (listed) {
 			cards.push(await kitCard(ctx, listed.kit, listed.version));
+		}
+		return true;
+	};
+	if (config.seasonPick.length > 0) {
+		for (const id of config.seasonPick) {
+			if (!(await add(await ctx.db.get("kits", id)))) {
+				break;
+			}
+		}
+		return cards;
+	}
+	// Ranked kits first, lowest rank first; unranked ones after (Convex sorts a
+	// missing field before every number, so they're read on their own).
+	for await (const kit of ctx.db
+		.query("kits")
+		.withIndex("by_shelf_and_rank", (q) =>
+			q.eq("shelf", "listed").gte("shelfRank", Number.NEGATIVE_INFINITY)
+		)) {
+		if (!(await add(kit))) {
+			return cards;
+		}
+	}
+	for await (const kit of ctx.db
+		.query("kits")
+		.withIndex("by_shelf_and_rank", (q) =>
+			q.eq("shelf", "listed").eq("shelfRank", undefined)
+		)) {
+		if (!(await add(kit))) {
+			return cards;
 		}
 	}
 	return cards;
