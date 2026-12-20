@@ -1,0 +1,114 @@
+import { captureException } from "@sentry/react-native";
+import { api } from "@xolace/backend/api";
+import type { Id } from "@xolace/backend/dataModel";
+import { useMutation, useQuery } from "convex/react";
+import {
+	PermissionStatus,
+	presentContactPickerAsync,
+	requestPermissionsAsync,
+} from "expo-contacts/legacy";
+import { router } from "expo-router";
+import { Platform } from "react-native";
+import { toast } from "@/components/shared/toast";
+import { MINUTE_MS, useQueryNow } from "@/lib/convex/use-query-now";
+import { playAffirmativePress } from "@/lib/haptics";
+import { REACH_OUT } from "../copy";
+import { deviceFillKey, reachableNumber } from "../items/plain-item-model";
+import { keepContact } from "../items/reach-out-memory";
+import type { ReachOutScreenData } from "./reach-out-data";
+
+/**
+ * Fills a kit's reach out slot (#1235): with one of their people (the server
+ * keeps the memory item's id), or a phone contact (the server keeps only
+ * "filled on this device"; the contact stays in this phone's store).
+ */
+export function useReachOut({
+	installId,
+	itemKey,
+	slot,
+}: {
+	installId: string;
+	itemKey: string;
+	slot: string;
+}): ReachOutScreenData {
+	const read = useQuery(api.kits.install.people, {
+		now: useQueryNow(MINUTE_MS),
+	});
+	const setReachOut = useMutation(api.kits.install.setReachOut);
+	const key = deviceFillKey(installId, itemKey);
+
+	const save = async (
+		fill: { personItemId: Id<"memory_items"> } | { onDevice: true }
+	) => {
+		const result = await setReachOut({
+			fill,
+			installId: installId as Id<"kit_installs">,
+			itemKey,
+		}).catch((error: unknown) => {
+			captureException(error);
+			return null;
+		});
+		if (!result?.ok) {
+			toast(REACH_OUT.failed, { variant: "danger" });
+		}
+		return result?.ok === true;
+	};
+
+	const pickPerson = async (personItemId: string) => {
+		if (await save({ personItemId: personItemId as Id<"memory_items"> })) {
+			keepContact(key, null);
+			playAffirmativePress();
+			router.back();
+		}
+	};
+
+	const pickContact = async () => {
+		if (Platform.OS === "android") {
+			const { status } = await requestPermissionsAsync();
+			if (status !== PermissionStatus.GRANTED) {
+				return;
+			}
+		}
+		const contact = await presentContactPickerAsync().catch(
+			(error: unknown) => {
+				captureException(error);
+				return null;
+			}
+		);
+		if (!contact) {
+			return;
+		}
+		const number = reachableNumber(contact.phoneNumbers);
+		if (!number) {
+			toast(REACH_OUT.noNumber, { variant: "warning" });
+			return;
+		}
+		if (await save({ onDevice: true })) {
+			keepContact(key, {
+				contactId: contact.id,
+				name: contact.name || number,
+				number,
+			});
+			playAffirmativePress();
+			router.back();
+		}
+	};
+
+	if (read === undefined) {
+		return {
+			actions: { pickContact, pickPerson },
+			state: { phase: "loading" },
+		};
+	}
+	return {
+		actions: { pickContact, pickPerson },
+		state: read
+			? {
+					people: read.people,
+					personalMemory: read.personalMemory,
+					phase: "ready",
+					slot,
+				}
+			: { phase: "closed" },
+	};
+}

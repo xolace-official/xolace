@@ -1,0 +1,39 @@
+/**
+ * A kit's timer item running (#1235), by the wall clock: it ends at a time,
+ * not after so many ticks, so a phone that slept through it still ends on
+ * time. Pure: no React, no timers.
+ */
+
+export interface TimerRun {
+	endsAt: number;
+	minutes: number;
+}
+
+const MINUTE_MS = 60_000;
+
+export const startRun = (minutes: number, now: number): TimerRun => ({
+	endsAt: now + minutes * MINUTE_MS,
+	minutes,
+});
+
+/** What's left of the run, never below zero. */
+export const leftMs = (run: TimerRun, now: number): number =>
+	Math.max(0, run.endsAt - now);
+
+/** How far through the run is, from 0 to 1, for the ring. */
+export const progress = (run: TimerRun, now: number): number =>
+	1 - leftMs(run, now) / (run.minutes * MINUTE_MS);
+
+/** "9:59" for what's left of a timer, never below "0:00". */
+export function clockText(left: number): string {
+	const seconds = Math.max(0, Math.ceil(left / 1000));
+	const m = Math.floor(seconds / 60);
+	const s = seconds % 60;
+	return `${m}:${s.toString().padStart(2, "0")}`;
+}
+
+/** The minutes a route param carries, or null when it isn't a whole, positive number. */
+export function minutesParam(raw: string | undefined): number | null {
+	const minutes = Number(raw);
+	return Number.isInteger(minutes) && minutes > 0 ? minutes : null;
+}

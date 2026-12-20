@@ -23,6 +23,24 @@ export const KIT_PAGE = {
 			vent: "Vent",
 			xolacer: "Find a Xolacer",
 		},
+		/** A plain item's actions on their copy (#1235). */
+		plain: {
+			call: "Call",
+			change: "Change",
+			changeMinutes: "Change minutes",
+			choose: "Choose someone",
+			didIt: "I did it",
+			didItDone: "Nice one.",
+			failed: "Couldn't save that. Try again.",
+			fewer: "Fewer minutes",
+			message: "Message",
+			minutes: (m: number) => `${m} min`,
+			more: "More minutes",
+			noNumber: "Couldn't open that. Try choosing them again.",
+			saveMinutes: "Save",
+			startTimer: (m: number) => `Start the timer · ${m} min`,
+			unfilled: "No one chosen yet.",
+		},
 		steps: "Steps",
 		/** Content that's gone: the item stays, as a plain one. */
 		unavailable: "No longer in Xolace",
@@ -46,4 +64,26 @@ export const YOUR_KITS = {
 	installed: "Installed",
 	loading: "Loading your kits",
 	title: "Your kits",
+} as const;
+
+/** The kit timer screen (#1235). */
+export const KIT_TIMER = {
+	close: "Stop the timer",
+	done: "Time's up",
+	doneLine: "That counts. Come back to it whenever it helps.",
+	finish: "Done",
+	left: "left",
+	notification: (name: string) => `Time's up: ${name}`,
+	notificationBody: "Your kit timer is done.",
+} as const;
+
+/** The sheet that fills a reach out slot (#1235). */
+export const REACH_OUT = {
+	contact: "Choose from your contacts",
+	contactLine: "They stay on this phone. Xolace never gets their number.",
+	failed: "Couldn't save that. Try again.",
+	noNumber: "That contact has no phone number.",
+	people: "Your people",
+	peopleOff: "Personal memory is off, so only your contacts are here.",
+	title: (slot: string) => slot,
 } as const;

@@ -5,11 +5,14 @@ import { router } from "expo-router";
 import { usePostHog } from "posthog-react-native";
 import { useEffect, useRef } from "react";
 import { toast } from "@/components/shared/toast";
+import { DAY_MS, useQueryNow } from "@/lib/convex/use-query-now";
 import { playAffirmativePress } from "@/lib/haptics";
 import { type KitPageFrom, trackKitPageOpened } from "@/lib/kit-analytics";
 import { useSingleFlight } from "@/lib/use-single-flight";
 import { KIT_PAGE } from "./copy";
+import { useReachOutMemory } from "./items/reach-out-memory";
 import { useOpenKitItem } from "./items/use-open-kit-item";
+import { usePlainItems } from "./items/use-plain-items";
 import type { KitPageScreenData } from "./kit-page-data";
 import { installSource, pageState } from "./kit-page-model";
 
@@ -35,15 +38,20 @@ export function useKitPage(
 	kitId: string,
 	from: KitPageFrom
 ): KitPageScreenData {
-	const page = useQuery(api.kits.page.get, { kitId });
+	// Only a reach out slot's person reads the clock, and none expires: a day is plenty.
+	const page = useQuery(api.kits.page.get, {
+		kitId,
+		now: useQueryNow(DAY_MS),
+	});
 	const addKit = useMutation(api.kits.install.add);
 	const adding = useSingleFlight();
 	const posthog = usePostHog();
 	const sentFor = useRef<string | null>(null);
-	const state = pageState(page);
-	const openItem = useOpenKitItem(
-		state.phase === "ready" ? state.installed : null
-	);
+	const contacts = useReachOutMemory((s) => s.contacts);
+	const state = pageState(page, contacts);
+	const installed = state.phase === "ready" ? state.installed : null;
+	const openItem = useOpenKitItem(installed);
+	const plain = usePlainItems(installed);
 
 	// biome-ignore lint/plugin/no-unreasoned-effect: tells PostHog the kit page opened, once per kit, when the read first says it is on the shelf.
 	useEffect(() => {
@@ -75,8 +83,13 @@ export function useKitPage(
 	return {
 		actions: {
 			add,
+			didIt: plain.didIt,
+			fillReachOut: plain.fillReachOut,
 			getHelp: () => router.push("/crisis-resources"),
 			openItem,
+			reachOut: plain.reachOut,
+			setTimerMinutes: plain.setTimerMinutes,
+			startTimer: plain.startTimer,
 			viewYourKits,
 		},
 		state,

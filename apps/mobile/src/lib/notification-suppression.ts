@@ -25,8 +25,11 @@ const PIECE_NOTICES: ReadonlySet<unknown> = new Set(PIECE_NOTICE_TYPES);
 export const isPieceNotice = (data: NotificationData): boolean =>
 	PIECE_NOTICES.has(data?.type);
 
+/** A kit timer's end (#1235): set on this phone; in the app, the timer screen says it. */
+export const KIT_TIMER_NOTICE = "kit_timer";
+
 export function suppressedInForeground(data: NotificationData): boolean {
-	if (isPieceNotice(data)) {
+	if (isPieceNotice(data) || data?.type === KIT_TIMER_NOTICE) {
 		return true;
 	}
 	return (

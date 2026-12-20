@@ -4,6 +4,7 @@ import type {
 	KitPageKit,
 } from "@/components/support-kit/support-kit-model";
 import type { KitPageFrom } from "@/lib/kit-analytics";
+import type { DeviceFills, ReachOutFill } from "./items/plain-item-model";
 import type { InstalledKit } from "./kit-page-model";
 import { useKitPage } from "./use-kit-page";
 
@@ -13,6 +14,8 @@ export type KitPageState =
 	| { phase: "closed" }
 	| {
 			phase: "ready";
+			/** This phone's contacts in their copy's reach out slots, by item key. */
+			contacts: DeviceFills;
 			/** Their copy, once they've added the kit; null before. */
 			installed: InstalledKit | null;
 			isMaker: boolean;
@@ -23,9 +26,23 @@ export interface KitPageScreenData {
 	actions: {
 		/** One tap, no dialog: adds the kit, or opens the copy they have. */
 		add: () => void;
+		/** "I did it" on a plain item: marks its tool used. */
+		didIt: (item: KitPageItem) => void;
+		/** Opens the sheet that fills (or changes) a reach out slot. */
+		fillReachOut: (item: KitPageItem, slot: string) => void;
 		getHelp: () => void;
 		/** Opens what the item points at; a no-op for one that opens nothing. */
 		openItem: (item: KitPageItem) => void;
+		/** Goes through to a filled slot's person, then marks the tool used. */
+		reachOut: (
+			item: KitPageItem,
+			fill: ReachOutFill,
+			how: "call" | "message"
+		) => void;
+		/** Their own minutes for a timer item. */
+		setTimerMinutes: (item: KitPageItem, minutes: number) => void;
+		/** Runs a timer item for these minutes, on its own screen. */
+		startTimer: (item: KitPageItem, minutes: number) => void;
 		/** "Your kits" under You. */
 		viewYourKits: () => void;
 	};

@@ -16,6 +16,7 @@ describe("pageState", () => {
 
 	it("is ready for a kit on the shelf, saying whether you made it and added it", () => {
 		expect(pageState({ isMaker: true, kind: "shelf", kit: TEAM_KIT })).toEqual({
+			contacts: {},
 			installed: null,
 			isMaker: true,
 			kit: TEAM_KIT,
@@ -29,6 +30,24 @@ describe("pageState", () => {
 				kit: TEAM_KIT,
 			})
 		).toMatchObject({ installed: INSTALLED, phase: "ready" });
+	});
+
+	it("takes only this copy's contacts out of every one this phone keeps", () => {
+		const kofi = { contactId: "c1", name: "Kofi", number: "+233200000000" };
+		const state = pageState(
+			{ installed: INSTALLED, isMaker: false, kind: "shelf", kit: TEAM_KIT },
+			{
+				[`${INSTALLED.installId}:i4`]: kofi,
+				"install_other:i4": { ...kofi, name: "Someone else's" },
+			}
+		);
+		expect(state).toMatchObject({ contacts: { i4: kofi } });
+		expect(
+			pageState(
+				{ isMaker: false, kind: "shelf", kit: TEAM_KIT },
+				{ "install_other:i4": kofi }
+			)
+		).toMatchObject({ contacts: {} });
 	});
 
 	it("is closed for anything else, including a kind a newer server sends", () => {

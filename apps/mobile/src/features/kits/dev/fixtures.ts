@@ -1,5 +1,6 @@
 import type { Id } from "@xolace/backend/dataModel";
 import type { KitPageKit } from "@/components/support-kit/support-kit-model";
+import type { DeviceFills } from "../items/plain-item-model";
 import type { InstalledKit } from "../kit-page-model";
 import type { InstalledRow } from "../mine/your-kits-model";
 
@@ -101,6 +102,35 @@ export const INSTALLED: InstalledKit = {
 		itemKey: item.itemKey,
 		toolId: `tool_${i}` as Id<"memory_items">,
 	})),
+};
+
+/** Their copy with the timer set to 25 minutes and the reach out slot filled from a phone contact. */
+export const INSTALLED_FILLED: InstalledKit = {
+	...INSTALLED,
+	tools: INSTALLED.tools.map((tool) => {
+		if (tool.itemKey === "i2") {
+			return { ...tool, timerMinutes: 25 };
+		}
+		if (tool.itemKey === "i4") {
+			return { ...tool, reachOut: { kind: "on_device" as const } };
+		}
+		return tool;
+	}),
+};
+
+/** The phone contact this device keeps for INSTALLED_FILLED's slot (a test contact). */
+export const FILLED_CONTACTS: DeviceFills = {
+	i4: { contactId: "contact_1", name: "Kofi (test)", number: "+233200000000" },
+};
+
+/** Their copy with the slot filled from one of their people. */
+export const INSTALLED_PERSON: InstalledKit = {
+	...INSTALLED,
+	tools: INSTALLED.tools.map((tool) =>
+		tool.itemKey === "i4"
+			? { ...tool, reachOut: { kind: "person" as const, name: "Ama" } }
+			: tool
+	),
 };
 
 /** "Your kits" with two kits added, newest first. */

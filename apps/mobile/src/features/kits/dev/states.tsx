@@ -2,8 +2,11 @@ import type { DevState } from "@/dev/dev-state";
 import { FixtureKitPage } from "./fixture-kit-page";
 import { FixtureYourKits } from "./fixture-your-kits";
 import {
+	FILLED_CONTACTS,
 	GONE_KIT,
 	INSTALLED,
+	INSTALLED_FILLED,
+	INSTALLED_PERSON,
 	TEAM_KIT,
 	XOLACER_KIT,
 	YOUR_INSTALLED,
@@ -19,6 +22,7 @@ export const devStates: readonly DevState[] = [
 		Screen: () => (
 			<FixtureKitPage
 				state={{
+					contacts: {},
 					installed: null,
 					isMaker: false,
 					kit: TEAM_KIT,
@@ -34,6 +38,7 @@ export const devStates: readonly DevState[] = [
 		Screen: () => (
 			<FixtureKitPage
 				state={{
+					contacts: {},
 					installed: null,
 					isMaker: false,
 					kit: XOLACER_KIT,
@@ -49,6 +54,7 @@ export const devStates: readonly DevState[] = [
 		Screen: () => (
 			<FixtureKitPage
 				state={{
+					contacts: {},
 					installed: null,
 					isMaker: true,
 					kit: XOLACER_KIT,
@@ -64,6 +70,7 @@ export const devStates: readonly DevState[] = [
 		Screen: () => (
 			<FixtureKitPage
 				state={{
+					contacts: {},
 					installed: INSTALLED,
 					isMaker: false,
 					kit: GONE_KIT,
@@ -72,6 +79,38 @@ export const devStates: readonly DevState[] = [
 			/>
 		),
 		title: "Kit page: added, with an exercise that's gone",
+	},
+	{
+		id: "kit-filled",
+		options: PAGE,
+		Screen: () => (
+			<FixtureKitPage
+				state={{
+					contacts: FILLED_CONTACTS,
+					installed: INSTALLED_FILLED,
+					isMaker: false,
+					kit: TEAM_KIT,
+					phase: "ready",
+				}}
+			/>
+		),
+		title: "Kit page: added, 25 min timer, a contact in the slot",
+	},
+	{
+		id: "kit-person",
+		options: PAGE,
+		Screen: () => (
+			<FixtureKitPage
+				state={{
+					contacts: {},
+					installed: INSTALLED_PERSON,
+					isMaker: false,
+					kit: TEAM_KIT,
+					phase: "ready",
+				}}
+			/>
+		),
+		title: "Kit page: added, one of their people in the slot",
 	},
 	{
 		id: "kit-closed",

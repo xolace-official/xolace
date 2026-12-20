@@ -10,8 +10,13 @@ export function FixtureKitPage({ state }: { state: KitPageState }) {
 			value={{
 				actions: {
 					add: () => undefined,
+					didIt: () => undefined,
+					fillReachOut: () => undefined,
 					getHelp: () => router.push("/crisis-resources"),
 					openItem: () => undefined,
+					reachOut: () => undefined,
+					setTimerMinutes: () => undefined,
+					startTimer: () => undefined,
 					viewYourKits: () => router.push("/kits"),
 				},
 				state,

@@ -1,7 +1,6 @@
 import { View } from "react-native";
 import { AppText } from "@/components/shared/app-text";
 import { Icon } from "@/components/shared/icon";
-import { PressScale } from "@/components/shared/press-scale";
 import {
 	itemKindLabel,
 	KIND_ICON,
@@ -12,6 +11,8 @@ import { useTokenColor } from "@/lib/use-token-color";
 import { KIT_PAGE } from "../copy";
 import { useKitPageScreen } from "../kit-page-data";
 import { itemOpen } from "../kit-page-model";
+import { ItemButton } from "./item-button";
+import { PlainActions } from "./plain-actions";
 
 function Field({ label, children }: { label: string; children: string }) {
 	return (
@@ -31,26 +32,19 @@ function OpenButton({ item, index }: { item: KitPageItem; index: number }) {
 	if (!open) {
 		return null;
 	}
-	const label = KIT_PAGE.item.open[open.kind];
 	return (
-		<PressScale
-			accessibilityLabel={label}
-			accessibilityRole="button"
-			className="items-center rounded-full bg-accent-wash px-4 py-2.5"
+		<ItemButton
+			label={KIT_PAGE.item.open[open.kind]}
 			onPress={() => actions.openItem(item)}
 			testID={`kit-item-open-${index}`}
-		>
-			<AppText color="accentInk" variant="callout" weight="semibold">
-				{label}
-			</AppText>
-		</PressScale>
+		/>
 	);
 }
 
 /**
  * One kit item as a card: what it is, when to use it, its steps, how to tell, and
- * a button to open its content. Content that's gone draws as a plain item marked
- * unavailable.
+ * a button to open its content, or on their copy a plain item's actions. Content
+ * that's gone draws as a plain item marked unavailable.
  */
 export function ItemCard({
 	index,
@@ -99,6 +93,7 @@ export function ItemCard({
 				</AppText>
 			) : null}
 			<OpenButton index={index} item={item} />
+			<PlainActions index={index} item={item} />
 		</View>
 	);
 }

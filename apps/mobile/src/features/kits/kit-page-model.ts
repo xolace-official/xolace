@@ -5,6 +5,7 @@ import {
 	knownKind,
 } from "@/components/support-kit/support-kit-model";
 import type { KitPageFrom } from "@/lib/kit-analytics";
+import { type DeviceContact, fillsFor } from "./items/plain-item-model";
 import type { KitPageState } from "./kit-page-data";
 
 type PageRead = FunctionReturnType<typeof api.kits.page.get>;
@@ -12,13 +13,20 @@ export type InstalledKit = NonNullable<
 	Extract<PageRead, { kind: "shelf" }>["installed"]
 >;
 
-/** What the page draws from `kits.page.get`: loading until it answers, closed unless on the shelf. */
-export function pageState(page: PageRead | undefined): KitPageState {
+/**
+ * What the page draws from `kits.page.get`: loading until it answers, closed
+ * unless on the shelf. `contacts` is every reach out contact this phone keeps.
+ */
+export function pageState(
+	page: PageRead | undefined,
+	contacts: Readonly<Record<string, DeviceContact>> = {}
+): KitPageState {
 	if (page === undefined) {
 		return { phase: "loading" };
 	}
 	if (page.kind === "shelf") {
 		return {
+			contacts: fillsFor(page.installed?.installId ?? null, contacts),
 			installed: page.installed ?? null,
 			isMaker: page.isMaker,
 			kit: page.kit,

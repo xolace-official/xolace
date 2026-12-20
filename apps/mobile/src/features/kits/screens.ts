@@ -1,4 +1,4 @@
-import type { RootScreen } from "@/lib/root-screen";
+import { fitSheet, type RootScreen } from "@/lib/root-screen";
 
 export const kitsScreens: readonly RootScreen[] = [
 	{
@@ -21,4 +21,15 @@ export const kitsScreens: readonly RootScreen[] = [
 			title: "",
 		},
 	},
+	{
+		capture: "follows",
+		name: "kits/timer",
+		options: ({ background }) => ({
+			contentStyle: { backgroundColor: background },
+			gestureEnabled: false,
+			headerShown: false,
+			presentation: "fullScreenModal",
+		}),
+	},
+	{ capture: "follows", name: "kits/reach-out", options: fitSheet },
 ];
