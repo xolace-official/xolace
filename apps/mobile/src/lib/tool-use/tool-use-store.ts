@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { nowPlaying } from "@/lib/now-playing/now-playing-store";
 import {
 	afterTrackStopped,
 	keptOnReturn,
@@ -23,9 +24,9 @@ export function leftToolContent() {
 	useToolInUse.setState(({ inUse }) => ({ inUse: keptOnReturn(inUse) }));
 }
 
-/** This track's playback stopped without marking its tool. */
+/** This track's player closed without marking its tool (`afterTrackStopped`). */
 export function trackStopped(slug: string) {
 	useToolInUse.setState(({ inUse }) => ({
-		inUse: afterTrackStopped(inUse, slug),
+		inUse: afterTrackStopped(inUse, slug, nowPlaying()?.slug),
 	}));
 }

@@ -47,7 +47,7 @@ export function useTrackPlayback(
 	const markListened = useEffectEvent(() =>
 		markToolUsed({ key: slug, kind: "track" }, "track_listened")
 	);
-	// biome-ignore lint/plugin/no-unreasoned-effect: ends the opened tool's use (the tool-use store) when this track's playback stops before marking it.
+	// biome-ignore lint/plugin/no-unreasoned-effect: ends the opened tool's use (the tool-use store) when this track's player closes for good, not on a retry.
 	useEffect(() => () => trackStopped(slug), [slug]);
 	const recordProgress = useMutation(api.audio.progress.record);
 	const p = usePlayback(

@@ -56,8 +56,13 @@ describe("what stays in use", () => {
 	});
 
 	it("ends a track's tool when that track stops, not another", () => {
-		expect(afterTrackStopped(TRACK, "rain")).toBeNull();
-		expect(afterTrackStopped(TRACK, "waves")).toBe(TRACK);
-		expect(afterTrackStopped(OPENED, "reset")).toBe(OPENED);
+		expect(afterTrackStopped(TRACK, "rain", undefined)).toBeNull();
+		expect(afterTrackStopped(TRACK, "rain", "waves")).toBeNull();
+		expect(afterTrackStopped(TRACK, "waves", "rain")).toBe(TRACK);
+		expect(afterTrackStopped(OPENED, "reset", undefined)).toBe(OPENED);
+	});
+
+	it("keeps a track's tool when a retry remounts the same track's player", () => {
+		expect(afterTrackStopped(TRACK, "rain", "rain")).toBe(TRACK);
 	});
 });

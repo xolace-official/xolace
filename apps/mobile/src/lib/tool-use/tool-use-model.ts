@@ -64,13 +64,17 @@ export function keptOnReturn(inUse: ToolInUse | null): ToolInUse | null {
 	return inUse?.kind === "track" ? inUse : null;
 }
 
-/** A track's playback stopped: a tool that opened that track is no longer in use. */
+/**
+ * A track's player closed: a tool that opened that track is no longer in use,
+ * unless the same track still plays (a retry remounts its player).
+ */
 export function afterTrackStopped(
 	inUse: ToolInUse | null,
-	slug: string
+	stopped: string,
+	playing: string | undefined
 ): ToolInUse | null {
-	return inUse?.kind === "track" &&
-		(inUse.key === undefined || inUse.key === slug)
-		? null
-		: inUse;
+	if (playing === stopped || inUse?.kind !== "track") {
+		return inUse;
+	}
+	return inUse.key === undefined || inUse.key === stopped ? null : inUse;
 }
