@@ -25,7 +25,11 @@ export function clientMaker(kit: Doc<"kits">): ClientMaker {
 		: { type: kit.makerType };
 }
 
-/** The kit's needs as active, curated labels; a retired or unknown slug drops out. */
+/**
+ * The kit's needs as active, curated labels; a retired or unknown slug drops out.
+ * Read from the kit, never its version: the team re-tags needs without a new
+ * version (#1237).
+ */
 export async function clientNeeds(
 	ctx: QueryCtx,
 	slugs: readonly string[]
@@ -82,6 +86,6 @@ export async function kitCard(
 		itemKinds: version.items.map((i) => i.kind),
 		maker: clientMaker(kit),
 		name: version.name,
-		needs: await clientNeeds(ctx, version.needs),
+		needs: await clientNeeds(ctx, kit.needs),
 	};
 }

@@ -182,24 +182,47 @@ describe("kits.page.get", () => {
 		expect(page.kit.items[1]?.action).toEqual({ kind: "timer", minutes: 10 });
 	});
 
-	it("reads as closed when switched off, delisted, unknown or malformed", async () => {
+	it("reads as closed when switched off, delisted, taken down, unknown or malformed", async () => {
 		const u = await asNewUser();
 		const kitId = await seedExamKit(u);
-		const other = await seedExamKit(u);
+		const delisted = await seedExamKit(u);
+		const takenDown = await seedExamKit(u);
+		const gone = await seedExamKit(u);
 		await u.root.run(async (ctx) => {
-			await ctx.db.patch("kits", other, { shelf: "taken_down" });
+			await ctx.db.patch("kits", delisted, { shelf: "delisted" });
+			await ctx.db.patch("kits", takenDown, { shelf: "taken_down" });
+			await ctx.db.delete("kits", gone);
 		});
+		const closed = { kind: "closed" };
 
-		expect(await u.t.query(api.kits.page.get, { kitId: other })).toEqual({
-			kind: "closed",
-		});
-		expect(await u.t.query(api.kits.page.get, { kitId: "nope" })).toEqual({
-			kind: "closed",
-		});
+		for (const id of [delisted, takenDown, gone, "nope"]) {
+			expect(await u.t.query(api.kits.page.get, { kitId: id })).toEqual(closed);
+		}
 		vi.stubEnv("KITS_ENABLED", "off");
-		expect(await u.t.query(api.kits.page.get, { kitId })).toEqual({
-			kind: "closed",
+		expect(await u.t.query(api.kits.page.get, { kitId })).toEqual(closed);
+	});
+
+	it("shows the kit's needs, re-tagged without a new version", async () => {
+		const u = await asNewUser();
+		const kitId = await seedExamKit(u);
+		await u.root.run(async (ctx) => {
+			await ctx.db.insert("kit_needs", {
+				active: true,
+				label: "Sleep",
+				order: 1,
+				slug: "sleep",
+				updatedAt: NOW,
+				updatedBy: "test",
+			});
+			await ctx.db.patch("kits", kitId, { needs: ["sleep"] });
 		});
+		const sleep = [{ label: "Sleep", slug: "sleep" }];
+
+		const page = await u.t.query(api.kits.page.get, { kitId });
+		const section = await u.t.query(api.kits.shelf.section, { now: NOW });
+
+		expect(page).toMatchObject({ kit: { needs: sleep } });
+		expect(section?.kits[0]?.needs).toEqual(sleep);
 	});
 });
 
@@ -231,15 +254,23 @@ describe("a maker's id", () => {
 				kitId: id,
 			});
 			await ctx.db.patch("kits", id, { liveVersionId });
+			const config = await ctx.db.query("kit_shelf_config").first();
+			if (config) {
+				await ctx.db.patch("kit_shelf_config", config._id, {
+					seasonPick: [...config.seasonPick, id],
+				});
+			}
 			return id;
 		});
 
+		const section = await reader.t.query(api.kits.shelf.section, { now: NOW });
 		const reads = [
-			await reader.t.query(api.kits.shelf.section, { now: NOW }),
+			section,
 			await reader.t.query(api.kits.page.get, { kitId }),
 			await maker.t.query(api.kits.page.get, { kitId }),
 		];
 
+		expect(section?.kits.map((k) => k.id)).toContain(kitId);
 		for (const read of reads) {
 			const json = JSON.stringify(read);
 			expect(json).not.toContain(maker.profileId);

@@ -42,7 +42,7 @@ export const get = query({
 				items: version.items.map(clientItem),
 				maker: clientMaker(kit),
 				name: version.name,
-				needs: await clientNeeds(ctx, version.needs),
+				needs: await clientNeeds(ctx, kit.needs),
 				version: version.number,
 			},
 		};
