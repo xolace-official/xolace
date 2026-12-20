@@ -20,5 +20,20 @@ import type { Doc } from "../_generated/dataModel";
 export const isKitTool = (item: Pick<Doc<"memory_items">, "fromKit">) =>
 	item.fromKit === true;
 
+type Source = Doc<"memory_items">["source"];
+type Item = Pick<Doc<"memory_items">, "fromKit" | "source">;
+
+/** A kit tool's source (its install, kit and item); null for any other item. */
+export const kitSourceOf = (
+	item: Item
+): Extract<Source, { kind: "kit" }> | null =>
+	isKitTool(item) && item.source.kind === "kit" ? item.source : null;
+
+/** Where an item of their own came from; null for a kit tool. */
+export const ownSourceOf = (
+	item: Item
+): Exclude<Source, { kind: "kit" }> | null =>
+	isKitTool(item) || item.source.kind === "kit" ? null : item.source;
+
 /** What `addKitTool` writes on a kit tool, and nothing else does. */
 export const KIT_TOOL_MARK = { fromKit: true } as const;

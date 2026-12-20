@@ -10,6 +10,7 @@ import {
 	memoryItemToolValidator,
 	memoryItemTypeValidator,
 } from "../memory/itemValidators";
+import { ownSourceOf } from "../memory/kitTools";
 import { profileSectionValidator } from "../memory/profileValidators";
 import { asFollowUp, followUpValidator } from "./memoryFollowUps";
 import { userByClerkId } from "./userLookup";
@@ -94,7 +95,7 @@ const asEntry = ({ inReach, item }: AdminItem): ItemEntry => ({
 	latest: item.latest,
 	origin: item.origin,
 	sightings: item.sightings,
-	source: item.source.kind === "kit" ? { kind: "kit" } : item.source,
+	source: ownSourceOf(item) ?? { kind: "kit" as const },
 	status: item.status,
 	text: item.text,
 	type: item.type,

@@ -23,7 +23,7 @@ import type {
 	MemoryItemType,
 	ToolOpens,
 } from "./itemValidators";
-import { KIT_TOOL_MARK } from "./kitTools";
+import { isKitTool, KIT_TOOL_MARK, kitSourceOf } from "./kitTools";
 import { answerCredit, KIT_TOOL_WEIGHT, toolWeightAfter } from "./toolOutcomes";
 
 const TOOL_LANE_IMPORTANCE = 1;
@@ -302,15 +302,13 @@ export const markUsed = mutation({
 		if (!tool) {
 			return null;
 		}
-		const kit =
-			tool.source.kind === "kit"
-				? await sourceKit(ctx, tool.source.kitId)
-				: null;
+		const fromKit = kitSourceOf(tool);
+		const kit = fromKit ? await sourceKit(ctx, fromKit.kitId) : null;
 		await captureMemory(ctx, "tool_used", profile._id, {
 			// Stress experiments (#1244) derive this from an open card's offer.
 			from_stress_experiment: false,
 			item_kind: tool.tool?.opens?.kind ?? "plain",
-			origin: tool.source.kind === "kit" ? "kit" : "own",
+			origin: isKitTool(tool) ? "kit" : "own",
 			plan: await planOf(ctx, profile._id),
 			signal,
 			...(kit
