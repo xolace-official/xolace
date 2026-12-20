@@ -267,9 +267,8 @@ async function markToolUsedNow(
 
 export const usedSignalValidator = v.union(
 	v.literal("exercise_finished"),
+	// A read finished, or Lantern's "helped" toggle, which marks it used and nothing more.
 	v.literal("read_finished"),
-	// Lantern's "helped" toggle: marks the tool used and nothing more.
-	v.literal("read_helped"),
 	v.literal("track_listened"),
 	v.literal("xolacer_requested"),
 	v.literal("vent_finished"),

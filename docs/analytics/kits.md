@@ -21,8 +21,8 @@ Server (`packages/backend/convex/kits/analytics.ts`, `convex/memory/analytics.ts
 | `kit_installed` | `kits.install.add` makes a new installed copy (not a re-add, not the maker's own) | `install_source` (shelf, link_in_app, link_after_install_referrer, link_after_install_paste), `item_count`, `kit_source`, `maker_type` |
 | `tool_used` | `memory.tools.markUsed` marks a tool used on finishing its content, for every tool; nothing with memory off | `origin` (own, kit), `item_kind` (exercise, track, read, xolacer, piece, vent, reflection, plain), `signal`, `plan` (free, plus), `from_stress_experiment`, plus `kit_source` and `maker_type` on kit tools |
 
-`signal` is the finish that marked it: `exercise_finished`, `read_finished`, `read_helped`
-(Lantern's "helped"), `track_listened` (past the listen threshold), `xolacer_requested`,
+`signal` is the finish that marked it: `exercise_finished`, `read_finished` (a read
+finished, or Lantern's "helped"), `track_listened` (past the listen threshold), `xolacer_requested`,
 `vent_finished` (heard), `reflection_mirrored`, and later `timer_done`, `reached_out`,
 `did_it`. Opening an item never sends it. `from_stress_experiment` is false until stress
 experiments (#1244) derive it.

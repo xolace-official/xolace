@@ -114,7 +114,7 @@ export function useReader(
 				record({ entryId: entry._id, helped }).catch(() => undefined);
 				if (helped) {
 					// Marks the tool that opened it (if one did) used, and nothing more.
-					markToolUsed({ key: entry.slug, kind: "read" }, "read_helped");
+					markToolUsed({ key: entry.slug, kind: "read" }, "read_finished");
 				}
 				trackLibrary(posthog, "library_entry_helped", {
 					helped,

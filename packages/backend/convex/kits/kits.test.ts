@@ -637,29 +637,6 @@ describe("memory.tools.markUsed", () => {
 		});
 	});
 
-	it("takes Lantern's helped toggle as use and changes nothing else", async () => {
-		const u = await asNewUser();
-		const kitId = await seedExamKit(u);
-		await u.t.mutation(api.kits.install.add, { kitId, source: "shelf" });
-		const [reset] = await kitTools(u);
-		if (!reset) {
-			throw new Error("no kit tool");
-		}
-
-		await u.t.mutation(api.memory.tools.markUsed, {
-			signal: "read_helped",
-			toolId: reset._id,
-		});
-
-		const after = await u.root.run((ctx) =>
-			ctx.db.get("memory_items", reset._id)
-		);
-		expect(after).toEqual({ ...reset, usedAt: NOW });
-		expect(
-			captured.find((c) => c.event === "tool_used")?.properties
-		).toMatchObject({ signal: "read_helped" });
-	});
-
 	it("does nothing with personal memory off", async () => {
 		const u = await asNewUser();
 		const kitId = await seedExamKit(u);
