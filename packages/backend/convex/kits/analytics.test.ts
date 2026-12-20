@@ -11,11 +11,16 @@ interface Captured {
 	properties?: Record<string, unknown>;
 }
 
-const h = vi.hoisted(() => ({ captured: [] as Captured[], down: false }));
+const h = vi.hoisted(() => ({
+	attempted: [] as string[],
+	captured: [] as Captured[],
+	down: false,
+}));
 
 vi.mock("../posthog", () => ({
 	posthog: {
 		capture: (_ctx: unknown, args: Captured) => {
+			h.attempted.push(args.event);
 			if (h.down) {
 				return Promise.reject(new Error("posthog down"));
 			}
@@ -37,6 +42,7 @@ const KIT_INSTALLED = {
 } as const;
 
 beforeEach(() => {
+	h.attempted = [];
 	h.captured = [];
 	h.down = false;
 	vi.useFakeTimers({ toFake: ["Date"] });
@@ -113,5 +119,6 @@ describe("captureKit", () => {
 			ctx.db.query("kit_installs").collect()
 		);
 		expect(installs).toHaveLength(1);
+		expect(h.attempted).toEqual(["kit_installed"]);
 	});
 });

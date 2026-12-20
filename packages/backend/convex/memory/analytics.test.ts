@@ -12,11 +12,16 @@ interface Captured {
 	properties?: Record<string, unknown>;
 }
 
-const h = vi.hoisted(() => ({ captured: [] as Captured[], down: false }));
+const h = vi.hoisted(() => ({
+	attempted: [] as string[],
+	captured: [] as Captured[],
+	down: false,
+}));
 
 vi.mock("../posthog", () => ({
 	posthog: {
 		capture: (_ctx: unknown, args: Captured) => {
+			h.attempted.push(args.event);
 			if (h.down) {
 				return Promise.reject(new Error("posthog down"));
 			}
@@ -39,6 +44,7 @@ const TOOL_USED = {
 } as const;
 
 beforeEach(() => {
+	h.attempted = [];
 	h.captured = [];
 	h.down = false;
 	vi.useFakeTimers({ toFake: ["Date"] });
@@ -108,5 +114,6 @@ describe("captureMemory", () => {
 		expect(
 			(await u.root.run((ctx) => ctx.db.get("memory_items", toolId)))?.usedAt
 		).toBe(NOW);
+		expect(h.attempted).toEqual(["tool_used"]);
 	});
 });
