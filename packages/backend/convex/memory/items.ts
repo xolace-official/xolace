@@ -1820,17 +1820,28 @@ export async function beingErased(
 	return user?.accountStatus === "purging";
 }
 
+/**
+ * One page of a profile's memory, gone. Memory off (`ownItemsOnly`) keeps their
+ * kit tools: they weren't learned, and their installs still point at them
+ * (`./kitTools`).
+ */
 export async function drainMemoryItemsPage(
 	ctx: MutationCtx,
 	profileId: Id<"emotional_profiles">,
-	options: { doNotRecord: boolean }
+	options: { doNotRecord: boolean; ownItemsOnly: boolean }
 ): Promise<boolean> {
-	const items = await ctx.db
-		.query("memory_items")
-		.withIndex("by_emotionalProfileId_and_latest", (q) =>
-			q.eq("emotionalProfileId", profileId)
-		)
-		.take(PURGE_PAGE);
+	const items = await (options.ownItemsOnly
+		? ctx.db
+				.query("memory_items")
+				.withIndex("by_emotionalProfileId_and_fromKit_and_latest", (q) =>
+					q.eq("emotionalProfileId", profileId).eq("fromKit", undefined)
+				)
+		: ctx.db
+				.query("memory_items")
+				.withIndex("by_emotionalProfileId_and_latest", (q) =>
+					q.eq("emotionalProfileId", profileId)
+				)
+	).take(PURGE_PAGE);
 	await deleteItemEntries(
 		ctx,
 		profileId,
@@ -1874,7 +1885,10 @@ export const drainMemoryItems = (
 	ctx: MutationCtx,
 	profileId: Id<"emotional_profiles">
 ): Promise<boolean> =>
-	drainMemoryItemsPage(ctx, profileId, { doNotRecord: true });
+	drainMemoryItemsPage(ctx, profileId, {
+		doNotRecord: true,
+		ownItemsOnly: false,
+	});
 
 export const dropItemsForMemoryOff = internalMutation({
 	args: { emotionalProfileId: v.id("emotional_profiles") },
@@ -1882,6 +1896,7 @@ export const dropItemsForMemoryOff = internalMutation({
 		if (
 			await drainMemoryItemsPage(ctx, emotionalProfileId, {
 				doNotRecord: false,
+				ownItemsOnly: true,
 			})
 		) {
 			await ctx.scheduler.runAfter(

@@ -654,18 +654,23 @@ describe("memory.tools.markUsed", () => {
 	});
 
 	it("works once memory is back on for a kit added while it was off", async () => {
+		vi.useFakeTimers();
+		vi.setSystemTime(NOW);
 		const u = await asNewUser();
 		const kitId = await seedExamKit(u);
 		await u.t.mutation(api.preferences.update, {
 			personalMemoryEnabled: false,
 		});
+		await u.root.finishAllScheduledFunctions(vi.runAllTimers);
 		await u.t.mutation(api.kits.install.add, { kitId, source: "shelf" });
 		vi.setSystemTime(NOW + 60_000);
 		await u.t.mutation(api.preferences.update, { personalMemoryEnabled: true });
+		await u.root.finishAllScheduledFunctions(vi.runAllTimers);
 		const [reset] = await kitTools(u);
 		if (!reset) {
 			throw new Error("no kit tool");
 		}
+		const at = Date.now();
 
 		await u.t.mutation(api.memory.tools.markUsed, {
 			signal: "exercise_finished",
@@ -674,7 +679,40 @@ describe("memory.tools.markUsed", () => {
 
 		expect(
 			(await u.root.run((ctx) => ctx.db.get("memory_items", reset._id)))?.usedAt
-		).toBe(NOW + 60_000);
+		).toBe(at);
+	});
+
+	it("works once memory is back on for a kit added before it went off", async () => {
+		vi.useFakeTimers();
+		vi.setSystemTime(NOW);
+		const u = await asNewUser();
+		const kitId = await seedExamKit(u);
+		await u.t.mutation(api.kits.install.add, { kitId, source: "shelf" });
+		const added = await kitTools(u);
+		await u.t.mutation(api.preferences.update, {
+			personalMemoryEnabled: false,
+		});
+		await u.root.finishAllScheduledFunctions(vi.runAllTimers);
+		vi.setSystemTime(NOW + 60_000);
+		await u.t.mutation(api.preferences.update, { personalMemoryEnabled: true });
+		await u.root.finishAllScheduledFunctions(vi.runAllTimers);
+		const [reset] = await kitTools(u);
+		if (!reset) {
+			throw new Error("the purge took the kit's tools");
+		}
+		const at = Date.now();
+
+		await u.t.mutation(api.memory.tools.markUsed, {
+			signal: "exercise_finished",
+			toolId: reset._id,
+		});
+
+		expect((await kitTools(u)).map((t) => t._id)).toEqual(
+			added.map((t) => t._id)
+		);
+		expect(
+			(await u.root.run((ctx) => ctx.db.get("memory_items", reset._id)))?.usedAt
+		).toBe(at);
 	});
 
 	it("does nothing with personal memory off", async () => {

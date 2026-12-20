@@ -305,7 +305,7 @@ describe("every source, and what tools earned, follow their sources (#1079)", ()
 		).toBe(true);
 	});
 
-	it("memory off takes every source and every outcome", async () => {
+	it("memory off takes every learned source and every outcome, and keeps a kit's tool (#1189)", async () => {
 		const sessionId = await seedSession(user.root, user.profileId);
 		const ids = await seedToolOfEach(sessionId);
 		await seedOutcome(sessionId, ids.kit as Id<"memory_items">);
@@ -315,8 +315,10 @@ describe("every source, and what tools earned, follow their sources (#1079)", ()
 		});
 		await user.root.finishAllScheduledFunctions(vi.runAllTimers);
 
-		expect(await leftOfEach()).toEqual({ outcomes: 0, sources: [] });
-		expect(await left()).toMatchObject({ lane: 0 });
+		expect(await leftOfEach()).toEqual({ outcomes: 0, sources: ["kit"] });
+		expect(
+			store.has(`${user.profileId}|${itemKey(ids.user as Id<"memory_items">)}`)
+		).toBe(false);
 	});
 
 	it("the data wipe takes every source and every outcome", async () => {
