@@ -15,7 +15,7 @@ const FIRST_KIND = "gift";
 interface GiftsOnly {
 	code: string | null;
 	promptDue: boolean;
-	/** The referrer was read, or a newer gift came first: they never read it again. */
+	/** The referrer was read, or a newer gift came first (Play unasked): they never read it again. */
 	referrerRead: boolean;
 }
 
@@ -56,8 +56,9 @@ const validKept = (value: unknown): KeptLink | undefined => {
 /**
  * What a device stored, checked field by field. Before link kinds, gifts kept
  * `code`, `promptDue` and `referrerRead` at the top level; they become the gift
- * kind's, so a code kept before the update still opens, and an install whose
- * referrer counted as read never reads it again.
+ * kind's, so a code kept before the update still opens. `referrerRead` was
+ * also set when a newer gift came first, without asking Play, so it marks only
+ * the gift kind as past its referrer: Play is read once more for the others.
  */
 export function validStored(stored: unknown): Partial<Stored> {
 	const fields = record(stored);
@@ -71,18 +72,17 @@ export function validStored(stored: unknown): Partial<Stored> {
 			kept[kind] = valid;
 		}
 	}
+	// Only data written since link kinds says whether Play was read.
+	const { installReferrerRead } = fields;
+	const giftsOnly = typeof installReferrerRead !== "boolean";
 	// Gifts-only data, or written by a rolled-back bundle (which drops `kept`).
 	if ("code" in fields || "promptDue" in fields) {
 		kept[FIRST_KIND] ??= {
-			newerThanReferrer: false,
+			newerThanReferrer: giftsOnly && fields.referrerRead === true,
 			origin: "link",
 			promptDue: fields.promptDue === true,
 			value: typeof fields.code === "string" ? fields.code : null,
 		};
 	}
-	const installReferrerRead =
-		typeof fields.installReferrerRead === "boolean"
-			? fields.installReferrerRead
-			: fields.referrerRead === true;
-	return { installReferrerRead, kept };
+	return { installReferrerRead: !giftsOnly && installReferrerRead, kept };
 }

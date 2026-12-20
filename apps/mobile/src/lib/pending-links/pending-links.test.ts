@@ -133,9 +133,11 @@ const giftsOnlyReader = (stored: Record<string, unknown>) => ({
 });
 
 describe("what a device stored before link kinds", () => {
-	it("keeps a gift code and the referrer read from gifts-only data", async () => {
+	it("keeps a gift code from gifts-only data, and its referrer done only for gifts", async () => {
 		vi.resetModules();
 		const { default: storage } = await import("expo-sqlite/kv-store");
+		// Gifts-only bundles also set referrerRead when a newer gift came first,
+		// without asking Play, so it can't stand for every kind.
 		await storage.setItem(
 			"xolace-pending-gift",
 			JSON.stringify({
@@ -145,8 +147,11 @@ describe("what a device stored before link kinds", () => {
 		);
 		const links = await import("./pending-links");
 		expect(links.awaitsReferrer(GIFT, "android")).toBe(false);
+		expect(links.referrerUnread()).toBe(true);
+		links.keepReferrerLink(KINDS, "other_xyz");
 		expect(links.takePendingLink(GIFT)).toEqual(link("K7QX-29PM", "link"));
 		expect(links.takePendingLink(GIFT)).toBe(null);
+		expect(links.takePendingLink(OTHER)).toEqual(link("xyz", "referrer"));
 	});
 
 	it("a gifts-only install that hadn't read the referrer still reads it", async () => {
