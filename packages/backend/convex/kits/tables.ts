@@ -60,7 +60,10 @@ export const kitsTables = {
 		makerType: makerTypeValidator,
 		/** Empty for team and partner kits. Never reaches a client. */
 		makerUserId: v.optional(v.id("emotional_profiles")),
-		/** Curated need slugs (1–3), copied from the live version for shelf reads. */
+		/**
+		 * Curated need slugs (1–3): the source of truth every read uses. The team
+		 * re-tags them here without a new version (#1237).
+		 */
 		needs: v.array(v.string()),
 		pendingVersionId: v.optional(v.id("kit_versions")),
 		remixOfKitId: v.optional(v.id("kits")),

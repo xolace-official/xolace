@@ -198,6 +198,9 @@ describe("kits.page.get", () => {
 		for (const id of [delisted, takenDown, gone, "nope"]) {
 			expect(await u.t.query(api.kits.page.get, { kitId: id })).toEqual(closed);
 		}
+		expect(await u.t.query(api.kits.page.get, { kitId })).toMatchObject({
+			kind: "shelf",
+		});
 		vi.stubEnv("KITS_ENABLED", "off");
 		expect(await u.t.query(api.kits.page.get, { kitId })).toEqual(closed);
 	});
