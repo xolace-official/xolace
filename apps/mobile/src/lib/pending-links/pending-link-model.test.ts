@@ -75,19 +75,22 @@ describe("referrerValue", () => {
 
 describe("pendingOpen", () => {
 	it("a kept value wins over the after-onboarding prompt", () => {
-		expect(pendingOpen({ promptDue: true, value: "K7QX-29PM" })).toEqual({
-			type: "link",
-			value: "K7QX-29PM",
-		});
+		expect(
+			pendingOpen({ origin: "referrer", promptDue: true, value: "K7QX-29PM" })
+		).toEqual({ origin: "referrer", type: "link", value: "K7QX-29PM" });
 	});
 
 	it("prompts once onboarding finished with none kept", () => {
-		expect(pendingOpen({ promptDue: true, value: null })).toEqual({
+		expect(
+			pendingOpen({ origin: "link", promptDue: true, value: null })
+		).toEqual({
 			type: "prompt",
 		});
 	});
 
 	it("opens nothing otherwise", () => {
-		expect(pendingOpen({ promptDue: false, value: null })).toBe(null);
+		expect(pendingOpen({ origin: "link", promptDue: false, value: null })).toBe(
+			null
+		);
 	});
 });

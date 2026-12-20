@@ -5,6 +5,7 @@ import { zustandJSONStorage } from "@/lib/storage/unified-storage";
 import {
 	type KeptLink,
 	type LinkKind,
+	type LinkOrigin,
 	linkRoute,
 	NOTHING_KEPT,
 	type PendingOpen,
@@ -88,7 +89,7 @@ export function routeKeepingLinks(
 		(kindName) => !held && canOpen.has(kindName)
 	);
 	if ("keep" in route) {
-		setNewest(route.kind, { value: route.keep });
+		setNewest(route.kind, { origin: "link", value: route.keep });
 	} else if ("opened" in route) {
 		setNewest(route.opened, NOTHING_KEPT);
 	}
@@ -104,9 +105,16 @@ export function noteLinkOpened(kind: LinkKind) {
 	setNewest(kind.name, NOTHING_KEPT);
 }
 
-/** Keeps a value to open once someone can; a newer value replaces an older one. */
-export function keepLink(kind: LinkKind, value: string) {
-	setNewest(kind.name, { value });
+/**
+ * Keeps a value to open once someone can, from where it came (a typed code,
+ * the Paste button); a newer value replaces an older one.
+ */
+export function keepLink(
+	kind: LinkKind,
+	value: string,
+	origin: Exclude<LinkOrigin, "referrer">
+) {
+	setNewest(kind.name, { origin, value });
 }
 
 /** Has this install's Play referrer been read yet? Once per install, for every kind. */
@@ -144,7 +152,10 @@ export function keepReferrerLink(
 		installReferrerRead: true,
 		kept:
 			found && !keptOf(state, found.kind).newerThanReferrer
-				? withKept(state, found.kind, { value: found.value })
+				? withKept(state, found.kind, {
+						origin: "referrer",
+						value: found.value,
+					})
 				: state.kept,
 	}));
 }

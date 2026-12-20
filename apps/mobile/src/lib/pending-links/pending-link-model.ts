@@ -15,6 +15,17 @@ export interface LinkKind {
 	readonly openPath: (value: string) => string;
 }
 
+/**
+ * Where a kept value came from: a link the app opened, Play's install referrer,
+ * the iOS Paste button, or a code typed in. A kit's install `source` reads it.
+ */
+export type LinkOrigin = "link" | "referrer" | "paste" | "typed";
+
+const ORIGINS: readonly LinkOrigin[] = ["link", "referrer", "paste", "typed"];
+
+export const isLinkOrigin = (value: unknown): value is LinkOrigin =>
+	ORIGINS.includes(value as LinkOrigin);
+
 /** What the device holds for one link kind, between a link and its screen. */
 export interface KeptLink {
 	/**
@@ -22,6 +33,8 @@ export interface KeptLink {
 	 * referrer, so the referrer's value of this kind is dropped. Other kinds keep theirs.
 	 */
 	newerThanReferrer: boolean;
+	/** Where the kept value came from; meaningless while none is kept. */
+	origin: LinkOrigin;
 	/** Ask for one once, onboarding having just finished with none kept. */
 	promptDue: boolean;
 	value: string | null;
@@ -29,6 +42,7 @@ export interface KeptLink {
 
 export const NOTHING_KEPT: KeptLink = {
 	newerThanReferrer: false,
+	origin: "link",
 	promptDue: false,
 	value: null,
 };
@@ -76,18 +90,21 @@ export function referrerLink(
 	}
 }
 
-export type PendingOpen = { type: "link"; value: string } | { type: "prompt" };
+export type PendingOpen =
+	| { origin: LinkOrigin; type: "link"; value: string }
+	| { type: "prompt" };
 
 /**
  * What a kind's host opens once it can: the kept value, else the prompt once
  * onboarding just finished, else nothing.
  */
 export function pendingOpen({
+	origin,
 	promptDue,
 	value,
-}: Pick<KeptLink, "promptDue" | "value">): PendingOpen | null {
+}: Pick<KeptLink, "origin" | "promptDue" | "value">): PendingOpen | null {
 	if (value !== null) {
-		return { type: "link", value };
+		return { origin, type: "link", value };
 	}
 	return promptDue ? { type: "prompt" } : null;
 }

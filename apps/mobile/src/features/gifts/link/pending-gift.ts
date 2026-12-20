@@ -16,7 +16,8 @@ import { GIFT_LINK } from "./gift-link-model";
 export const noteGiftOpened = () => noteLinkOpened(GIFT_LINK);
 
 /** Keeps a typed code to claim once someone can; it replaces an older one. */
-export const keepGiftCode = (code: string) => keepLink(GIFT_LINK, code);
+export const keepGiftCode = (code: string) =>
+	keepLink(GIFT_LINK, code, "typed");
 
 /** Onboarding is under way: ask "Have a gift code?" once it finishes. */
 export const notePromptDue = () => noteLinkPromptDue(GIFT_LINK);

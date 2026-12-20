@@ -17,7 +17,9 @@ const keepReferrerGift = (referrer: string | null) =>
 	keepReferrerLink([GIFT_LINK], referrer);
 const setCanClaim = (value: boolean) => setCanOpen(GIFT_LINK, value);
 const takePendingGift = () => takePendingLink(GIFT_LINK);
-const claim = (code: string) => ({ type: "link", value: code });
+/** The claim sheet for a code; where it came from doesn't matter to gifts. */
+const claim = (code: string) =>
+	expect.objectContaining({ type: "link", value: code });
 const PROMPT = { type: "prompt" };
 
 const LINK = "https://www.xolaceinc.com/gift/K7QX-29PM";

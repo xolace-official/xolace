@@ -1,5 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { type LinkKind, referrerValue } from "./pending-link-model";
+import {
+	type LinkKind,
+	type LinkOrigin,
+	referrerValue,
+} from "./pending-link-model";
 import {
 	awaitsReferrer,
 	keepLink,
@@ -22,14 +26,21 @@ const GIFT = kind("gift");
 const OTHER = kind("other");
 const KINDS = [GIFT, OTHER];
 
+/** A kept value handed over, with where it came from. */
+const link = (value: string, origin: LinkOrigin) => ({
+	origin,
+	type: "link",
+	value,
+});
+
 describe("pending links of two kinds", () => {
 	beforeEach(() => resetPendingLinksForTest());
 
 	it("keeps each kind's value apart, and hands each over to its own host", () => {
 		routeKeepingLinks(KINDS, "/gift/abc");
 		routeKeepingLinks(KINDS, "/other/xyz");
-		expect(takePendingLink(OTHER)).toEqual({ type: "link", value: "xyz" });
-		expect(takePendingLink(GIFT)).toEqual({ type: "link", value: "abc" });
+		expect(takePendingLink(OTHER)).toEqual(link("xyz", "link"));
+		expect(takePendingLink(GIFT)).toEqual(link("abc", "link"));
 		expect(takePendingLink(GIFT)).toBe(null);
 	});
 
@@ -43,10 +54,10 @@ describe("pending links of two kinds", () => {
 
 	it("a kind's prompt, opened link or kept value leaves the other kind's alone", () => {
 		noteLinkPromptDue(GIFT);
-		keepLink(OTHER, "xyz");
+		keepLink(OTHER, "xyz", "paste");
 		noteLinkOpened(GIFT);
 		expect(takePendingLink(GIFT)).toBe(null);
-		expect(takePendingLink(OTHER)).toEqual({ type: "link", value: "xyz" });
+		expect(takePendingLink(OTHER)).toEqual(link("xyz", "paste"));
 	});
 
 	it("reads the install referrer once for every kind, keeping the kind it carries", () => {
@@ -55,7 +66,7 @@ describe("pending links of two kinds", () => {
 		expect(awaitsReferrer(OTHER, "android")).toBe(false);
 		keepReferrerLink(KINDS, "gift_abc");
 		expect(takePendingLink(GIFT)).toBe(null);
-		expect(takePendingLink(OTHER)).toEqual({ type: "link", value: "xyz" });
+		expect(takePendingLink(OTHER)).toEqual(link("xyz", "referrer"));
 	});
 
 	it("a newer value drops only its own kind's referrer value", () => {
@@ -63,14 +74,14 @@ describe("pending links of two kinds", () => {
 		expect(awaitsReferrer(GIFT, "android")).toBe(false);
 		expect(awaitsReferrer(OTHER, "android")).toBe(true);
 		keepReferrerLink(KINDS, "other_xyz");
-		expect(takePendingLink(OTHER)).toEqual({ type: "link", value: "xyz" });
-		expect(takePendingLink(GIFT)).toEqual({ type: "link", value: "abc" });
+		expect(takePendingLink(OTHER)).toEqual(link("xyz", "referrer"));
+		expect(takePendingLink(GIFT)).toEqual(link("abc", "link"));
 	});
 
 	it("a typed value of the kind the referrer carries drops the referrer's", () => {
-		keepLink(OTHER, "typed");
+		keepLink(OTHER, "typed", "typed");
 		keepReferrerLink(KINDS, "other_xyz");
-		expect(takePendingLink(OTHER)).toEqual({ type: "link", value: "typed" });
+		expect(takePendingLink(OTHER)).toEqual(link("typed", "typed"));
 		expect(awaitsReferrer(GIFT, "android")).toBe(false);
 	});
 });
@@ -95,10 +106,7 @@ describe("what a device stored before link kinds", () => {
 		);
 		const links = await import("./pending-links");
 		expect(links.awaitsReferrer(GIFT, "android")).toBe(false);
-		expect(links.takePendingLink(GIFT)).toEqual({
-			type: "link",
-			value: "K7QX-29PM",
-		});
+		expect(links.takePendingLink(GIFT)).toEqual(link("K7QX-29PM", "link"));
 		expect(links.takePendingLink(GIFT)).toBe(null);
 	});
 
@@ -122,8 +130,8 @@ describe("what a device stored before link kinds", () => {
 		const { default: storage } = await import("expo-sqlite/kv-store");
 		const links = await import("./pending-links");
 		links.noteLinkPromptDue(GIFT);
-		links.keepLink(GIFT, "K7QX-29PM");
-		links.keepLink(OTHER, "xyz");
+		links.keepLink(GIFT, "K7QX-29PM", "typed");
+		links.keepLink(OTHER, "xyz", "paste");
 		const written = JSON.parse(
 			storage.getItemSync("xolace-pending-gift") ?? ""
 		);

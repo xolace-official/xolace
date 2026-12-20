@@ -1,4 +1,4 @@
-import type { KeptLink } from "./pending-link-model";
+import { isLinkOrigin, type KeptLink } from "./pending-link-model";
 
 /** What the device stores for pending links. */
 export interface Stored {
@@ -47,6 +47,7 @@ const validKept = (value: unknown): KeptLink | undefined => {
 	}
 	return {
 		newerThanReferrer: kept.newerThanReferrer === true,
+		origin: isLinkOrigin(kept.origin) ? kept.origin : "link",
 		promptDue: kept.promptDue === true,
 		value: typeof kept.value === "string" ? kept.value : null,
 	};
@@ -74,6 +75,7 @@ export function validStored(stored: unknown): Partial<Stored> {
 	if ("code" in fields || "promptDue" in fields) {
 		kept[FIRST_KIND] ??= {
 			newerThanReferrer: false,
+			origin: "link",
 			promptDue: fields.promptDue === true,
 			value: typeof fields.code === "string" ? fields.code : null,
 		};
