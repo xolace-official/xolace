@@ -61,6 +61,10 @@ const CHECK_IN_CONTENT = {
 const MOMENT_TELEGRAM_CONTENT = {
 	body: "Just checking in. I’m thinking of you, and I’m here if you want to talk.",
 };
+const DAY_AFTER_TELEGRAM_CONTENT = {
+	body: "Yesterday was the day you mentioned. I'm thinking of you, and I'm here if you want to talk.",
+};
+const YESTERDAY = "2026-11-12";
 
 async function linked() {
 	const user = await asNewUser();
@@ -119,13 +123,18 @@ const fridayEvenings = (user: SeededUser) =>
 	});
 
 /** The check-in as production sends it: due now, then the sweep. */
-async function checkIn(user: SeededUser, itemId: Id<"memory_items">) {
+async function checkIn(
+	user: SeededUser,
+	itemId: Id<"memory_items">,
+	{ date = TODAY, kind }: { date?: string; kind?: "day_after" } = {}
+) {
 	await user.root.run((ctx) =>
 		ctx.db.insert("event_check_ins", {
-			date: TODAY,
+			date,
 			dueAt: Date.now(),
 			emotionalProfileId: user.profileId,
 			itemId,
+			...(kind && { kind }),
 		})
 	);
 	await user.root.mutation(internal.memory.checkIns.sweep, {});
@@ -243,6 +252,30 @@ describe("an event check-in on Telegram (#1249)", () => {
 		expect(sent("editMessageText").map((c) => c.params.text)).toEqual([
 			CHECKED_IN_ANCHORED,
 		]);
+	});
+
+	it("the morning after an unnamed event, asks How did it go? only once revealed", async () => {
+		const { secret, user } = await linked();
+		const itemId = await tellItem(user, {
+			event: { date: YESTERDAY },
+			quote: "it's tomorrow",
+			text: "They have something hard on Thursday.",
+			type: "upcoming_event",
+		});
+		await checkIn(user, itemId, { date: YESTERDAY, kind: "day_after" });
+		expect(await onlyCard(user)).toMatchObject({ checkInKind: "day_after" });
+		const [call] = sent("sendMessage");
+		expect(call?.params.text).toBe(DAY_AFTER_TELEGRAM_CONTENT.body);
+		forgetCalls();
+
+		await tap(user, secret, dataOf(call)(REVEAL_BUTTON));
+
+		const [edit] = sent("editMessageText");
+		const text = String(edit?.params.text);
+		expect(text.startsWith(`${DAY_AFTER_TELEGRAM_CONTENT.body}\n\n`)).toBe(
+			true
+		);
+		expect(text.match(/How did it go\?/g)).toHaveLength(1);
 	});
 
 	it("on a moment, offers Don't check in about this before it is revealed", async () => {

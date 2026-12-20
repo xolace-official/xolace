@@ -56,6 +56,14 @@ export const DAY_AFTER_CONTENT = {
 	body: "Yesterday was the day you mentioned. How did it go? I'm here if you want to talk.",
 } as const;
 
+/**
+ * The morning after's first line on Telegram: it asks nothing, since the
+ * check-in's question ("How did it go?") shows under it once revealed.
+ */
+export const DAY_AFTER_TELEGRAM_CONTENT = {
+	body: "Yesterday was the day you mentioned. I'm thinking of you, and I'm here if you want to talk.",
+} as const;
+
 export interface NamedEvent {
 	event: MemoryItemEvent;
 	plus: boolean;
@@ -467,7 +475,7 @@ async function sweepDayAfter(
 			until: checkInDueAt(plusDays(row.date, 2), timezone, 0) - 1,
 		},
 		provenance: { triggerReason: "event_check_in" },
-		variants: { telegram: DAY_AFTER_CONTENT },
+		variants: { telegram: DAY_AFTER_TELEGRAM_CONTENT },
 	});
 }
 
