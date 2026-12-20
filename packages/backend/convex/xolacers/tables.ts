@@ -1,0 +1,120 @@
+import { defineTable } from "convex/server";
+import { v } from "convex/values";
+import { specialtyValidator } from "../lib/specialties";
+import {
+	chatModerationCategoryValidator,
+	conversationRoleValidator,
+	safeguardLevelValidator,
+} from "../lib/validators";
+
+export const xolacersTables = {
+	chat_moderation_events: defineTable({
+		categories: v.array(chatModerationCategoryValidator),
+		confidence: v.number(),
+		conversationId: v.id("xolacer_conversations"),
+		createdAt: v.number(),
+		level: safeguardLevelValidator,
+		modelVersion: v.string(),
+		senderRole: conversationRoleValidator,
+		streamMessageId: v.string(),
+	})
+		.index("by_conversation", ["conversationId"])
+		.index("by_messageId", ["streamMessageId"]),
+
+	conversation_ratings: defineTable({
+		conversationId: v.id("xolacer_conversations"),
+		createdAt: v.number(),
+		raterProfileId: v.id("emotional_profiles"),
+		rating: v.number(),
+		updatedAt: v.number(),
+		xolacerProfileId: v.id("emotional_profiles"),
+	})
+		.index("by_conversation", ["conversationId"])
+		.index("by_rater", ["raterProfileId"])
+		.index("by_xolacer", ["xolacerProfileId"]),
+
+	// One row per Stream event we have already counted, keyed by the stable
+	// `X-Webhook-Id` header Stream reuses across retries of the same event.
+	stream_webhook_events: defineTable({
+		webhookId: v.string(),
+	}).index("by_webhookId", ["webhookId"]),
+
+	xolace_channel_cache: defineTable({
+		lastNotifiedAt: v.optional(v.number()),
+		senderId: v.string(),
+		sentAt: v.number(),
+		text: v.string(),
+	}),
+
+	xolacer_conversations: defineTable({
+		acceptedAt: v.optional(v.number()),
+
+		archivedByUserAt: v.optional(v.number()),
+		archivedByXolacerAt: v.optional(v.number()),
+
+		camperTag: v.optional(v.string()),
+		closedReason: v.optional(
+			v.union(
+				v.literal("declined"),
+				v.literal("expired"),
+				v.literal("blocked"),
+				v.literal("xolacer_left")
+			)
+		),
+		declinedAt: v.optional(v.number()),
+
+		deletedByUser: v.optional(v.boolean()),
+		deletedByXolacer: v.optional(v.boolean()),
+		lastMessageAt: v.optional(v.number()),
+		// DEPRECATED(remove-after: no live rows carry it): the row-wide stamp the
+		// two fields above replaced. Nothing reads or writes it; kept only so rows
+		// written before the split still validate. A stale value is harmless — the
+		// window it described was two minutes long.
+		lastMessageNotifiedAt: v.optional(v.number()),
+		lastNotifiedUserAt: v.optional(v.number()),
+		lastNotifiedXolacerAt: v.optional(v.number()),
+		messageCount: v.optional(v.number()),
+
+		origin: v.optional(v.union(v.literal("suggestion"), v.literal("direct"))),
+
+		requestedAt: v.number(),
+
+		restingReason: v.optional(v.union(v.literal("manual"), v.literal("quiet"))),
+
+		status: v.union(
+			v.literal("requested"),
+			v.literal("open"),
+			v.literal("resting"),
+			v.literal("closed")
+		),
+
+		streamChannelId: v.optional(v.string()),
+		userProfileId: v.id("emotional_profiles"),
+		xolacerProfileId: v.id("emotional_profiles"),
+	})
+		.index("by_user_and_status", ["userProfileId", "status"])
+		.index("by_xolacer_and_status", ["xolacerProfileId", "status"])
+		.index("by_user_and_xolacer", ["userProfileId", "xolacerProfileId"])
+		.index("by_status_and_lastMessageAt", ["status", "lastMessageAt"]),
+
+	xolacer_profiles: defineTable({
+		active: v.boolean(),
+		bio: v.optional(v.string()),
+
+		complete: v.boolean(),
+
+		createdAt: v.number(),
+
+		displayName: v.optional(v.string()),
+		emotionalProfileId: v.id("emotional_profiles"),
+		photoUrl: v.optional(v.string()),
+		ratingCount: v.optional(v.number()),
+
+		// Convex has no count operator.
+		ratingSum: v.optional(v.number()),
+		specialties: v.optional(v.array(specialtyValidator)),
+		updatedAt: v.number(),
+	})
+		.index("by_profile", ["emotionalProfileId"])
+		.index("by_complete_and_active", ["complete", "active"]),
+};

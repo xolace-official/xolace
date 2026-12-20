@@ -1,0 +1,116 @@
+import { vWorkflowId } from "@convex-dev/workflow";
+import { defineTable } from "convex/server";
+import { v } from "convex/values";
+import { domainValidator } from "../lib/validators";
+import { anchorAnswerValidator, anchorKindValidator } from "./anchors";
+
+export const followUpsTables = {
+	follow_up_cards: defineTable({
+		anchorAnswer: v.optional(anchorAnswerValidator),
+		anchorDate: v.optional(v.string()),
+		anchorItemId: v.optional(v.id("memory_items")),
+		anchorKind: v.optional(anchorKindValidator),
+		anchorQuestion: v.optional(v.string()),
+		anchorQuestionAfter: v.optional(v.string()),
+
+		cardText: v.string(),
+
+		compoundingDomain: v.optional(domainValidator),
+
+		createdAt: v.number(),
+		emotionalProfileId: v.id("emotional_profiles"),
+
+		escalationDerived: v.boolean(),
+		firstShownAt: v.optional(v.number()),
+		fittingTools: v.optional(v.array(v.id("memory_items"))),
+		helpedNote: v.optional(
+			v.object({
+				at: v.number(),
+				kept: v.optional(v.array(v.id("memory_items"))),
+				revised: v.optional(v.array(v.id("memory_items"))),
+			})
+		),
+		helpedPick: v.optional(
+			v.object({ at: v.number(), itemId: v.id("memory_items") })
+		),
+		helpedPickUndone: v.optional(
+			v.object({ at: v.number(), itemId: v.id("memory_items") })
+		),
+		nudgeAt: v.optional(v.number()),
+		readyAt: v.optional(v.number()),
+		resolvedAt: v.optional(v.number()),
+
+		sessionId: v.id("sessions"),
+		shownAt: v.optional(v.number()),
+
+		status: v.union(
+			v.literal("pending"),
+			v.literal("ready"),
+			v.literal("shown"),
+			v.literal("resolved"),
+			v.literal("expired"),
+			v.literal("superseded")
+		),
+
+		tier: v.union(
+			v.literal("acute"),
+			v.literal("elevated"),
+			v.literal("standard")
+		),
+		toolStarted: v.optional(
+			v.object({
+				at: v.number(),
+				creditedAt: v.optional(v.number()),
+				itemId: v.id("memory_items"),
+			})
+		),
+
+		userResponse: v.optional(
+			v.union(
+				v.literal("lighter"),
+				v.literal("still_here"),
+				v.literal("heavier"),
+				v.literal("processed"),
+				v.literal("vent"),
+				v.literal("dismissed")
+			)
+		),
+
+		workflowId: vWorkflowId,
+	})
+		.index("by_profile_status", ["emotionalProfileId", "status", "createdAt"])
+
+		.index("by_profile_resolvedAt", ["emotionalProfileId", "resolvedAt"])
+
+		.index("by_profile_created", ["emotionalProfileId", "createdAt"])
+
+		.index("by_profile_escalation_status", [
+			"emotionalProfileId",
+			"escalationDerived",
+			"status",
+		])
+
+		.index("by_workflow", ["workflowId"])
+
+		.index("by_session", ["sessionId"]),
+
+	follow_up_responses: defineTable({
+		cardId: v.id("follow_up_cards"),
+		createdAt: v.number(),
+		emotionalProfileId: v.id("emotional_profiles"),
+		heavierChoice: v.optional(
+			v.union(
+				v.literal("crisis_resources"),
+				v.literal("music"),
+				v.literal("support_audio"),
+				v.literal("library")
+			)
+		),
+		reflectionText: v.optional(v.string()),
+		shareRequested: v.boolean(),
+		shareScheduledAt: v.optional(v.number()),
+		updatedAt: v.number(),
+	})
+		.index("by_card", ["cardId"])
+		.index("by_profile_created", ["emotionalProfileId", "createdAt"]),
+};

@@ -115,7 +115,7 @@ Paths: `convex/**`, `scripts/**`.
 
 | Rule | Count |
 |---|---:|
-| `@convex-dev/no-duplicate-indexes` | 8 (`schema.ts`; dropping an index is a schema change, so it gets its own PR) |
+| `@convex-dev/no-duplicate-indexes` | 8 (feature `tables.ts` files; dropping an index is a schema change, so it gets its own PR) |
 | `@convex-dev/no-top-of-hour-crons` | 3 (left as is) |
 | `@convex-dev/explicit-table-ids` | 2 (downgraded to `warn`) |
 | `@convex-dev/no-filter-in-query` | 1 |
