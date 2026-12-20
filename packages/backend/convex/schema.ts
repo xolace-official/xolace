@@ -15,6 +15,7 @@ import { followUpsTables } from "./followUps/tables";
 import { giftsTables } from "./gifts/tables";
 import { importsTables } from "./imports/tables";
 import { intakeTables } from "./intake/tables";
+import { kitsTables } from "./kits/tables";
 import { lettersTables } from "./letters/tables";
 import { libraryTables } from "./library/tables";
 import { memoryTables } from "./memory/tables";
@@ -60,6 +61,7 @@ export default defineSchema({
 	...giftsTables,
 	...importsTables,
 	...intakeTables,
+	...kitsTables,
 	...lettersTables,
 	...libraryTables,
 	...memoryTables,

@@ -33,6 +33,7 @@ const ERASED: Record<string, string> = {
 	gifts: "gifts/erasure.ts",
 	insight_waitlist: "jobs/accountDeletionSteps.ts",
 	intake_responses: "jobs/accountDeletionFinalize.ts",
+	kits: "kits/erasure.ts",
 	letter_blocks: "letters/erasure.ts",
 	letter_profiles: "letters/erasure.ts",
 	letter_reviews: "letters/erasure.ts",
