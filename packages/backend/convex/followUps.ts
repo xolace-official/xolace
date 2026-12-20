@@ -70,8 +70,11 @@ export const ACTIVE_STATUSES = new Set<Doc<"follow_up_cards">["status"]>([
 
 export async function cancelFollowUpWorkflow(
 	ctx: MutationCtx,
-	workflowId: WorkflowId
+	workflowId: WorkflowId | undefined
 ): Promise<void> {
+	if (workflowId === undefined) {
+		return;
+	}
 	try {
 		await workflow.cancel(ctx, workflowId);
 	} catch {
@@ -87,7 +90,8 @@ export const followUpWorkflow = workflow
 		args: {
 			emotionalProfileId: v.id("emotional_profiles"),
 			expiryMs: v.number(),
-			sessionId: v.id("sessions"),
+			// Unread; kept for workflows already running with it.
+			sessionId: v.optional(v.id("sessions")),
 			stage1Ms: v.number(),
 			stage2Ms: v.number(),
 		},
@@ -337,7 +341,9 @@ export const createAndStart = internalMutation({
 				? fallbackFollowUpCard(newTier)
 				: args.cardText;
 		if (active) {
-			await workflow.cancel(ctx, active.workflowId);
+			if (active.workflowId) {
+				await workflow.cancel(ctx, active.workflowId);
+			}
 			await ctx.db.patch("follow_up_cards", active._id, {
 				status: "superseded",
 			});
@@ -446,11 +452,7 @@ export const markReturn = mutation({
 				readyAt: Date.now(),
 				status: "ready",
 			});
-			try {
-				await workflow.cancel(ctx, card.workflowId);
-			} catch {
-				// Already terminal — nothing to cancel.
-			}
+			await cancelFollowUpWorkflow(ctx, card.workflowId);
 		}
 		return null;
 	},
@@ -712,7 +714,7 @@ export const purgeForProfile = internalMutation({
 
 async function getCardByWorkflow(
 	ctx: QueryCtx,
-	workflowId: Doc<"follow_up_cards">["workflowId"]
+	workflowId: WorkflowId
 ): Promise<Doc<"follow_up_cards"> | null> {
 	return await ctx.db
 		.query("follow_up_cards")

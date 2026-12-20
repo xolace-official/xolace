@@ -177,10 +177,12 @@ export const cleanupStuckFollowUps = mutation({
 				.collect();
 
 			for (const card of cards) {
-				try {
-					await workflow.cancel(ctx, card.workflowId);
-				} catch {
-					// Placeholder workflowId or already-terminal workflow — nothing to do.
+				if (card.workflowId) {
+					try {
+						await workflow.cancel(ctx, card.workflowId);
+					} catch {
+						// Placeholder workflowId or already-terminal workflow — nothing to do.
+					}
 				}
 				await ctx.db.patch("follow_up_cards", card._id, { status: "expired" });
 				await collapseCard(ctx, card._id);

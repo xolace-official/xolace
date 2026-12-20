@@ -359,7 +359,7 @@ describe("the compounding follow-up trigger (#522)", () => {
 		});
 		const card = must(await tonight(user, ["work"]), "tonight's card");
 		await user.root.mutation(internal.followUps.sendFollowUpNudge, {
-			workflowId: card.workflowId,
+			workflowId: must(card.workflowId, "tonight's workflow"),
 		});
 		const outreach = await user.root.run((ctx) =>
 			ctx.db

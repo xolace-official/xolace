@@ -13,6 +13,7 @@ import {
 	ragFake,
 	revenuecatMock,
 } from "../test/mocks.helpers";
+import { must } from "../test/must.helpers";
 import type { AnchorAnswer } from "./anchors";
 
 const store = vi.hoisted(() => new Map<string, FakeRagEntry>());
@@ -245,7 +246,7 @@ describe("the rewrite after extraction", () => {
 		reply(WALK_TOOL);
 		const sessionId = await sessionWithFollowUp();
 		await user.root.mutation(internal.followUps.sendFollowUpNudge, {
-			workflowId: (await cardOf(sessionId)).workflowId,
+			workflowId: must((await cardOf(sessionId)).workflowId, "its workflow"),
 		});
 		await extract(sessionId);
 

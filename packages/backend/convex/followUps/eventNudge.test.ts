@@ -246,6 +246,9 @@ const nudgesOf = async (card: Doc<"follow_up_cards">) =>
 
 async function cadenceNudgeAt(card: Doc<"follow_up_cards">, at: number) {
 	vi.setSystemTime(at);
+	if (!card.workflowId) {
+		throw new Error("a session's card has a workflow");
+	}
 	await user.root.mutation(internal.followUps.sendFollowUpNudge, {
 		workflowId: card.workflowId,
 	});

@@ -76,7 +76,8 @@ export const followUpsTables = {
 			)
 		),
 
-		workflowId: vWorkflowId,
+		// Absent on a card opened with no nudges to send (an event check-in's).
+		workflowId: v.optional(vWorkflowId),
 	})
 		.index("by_profile_status", ["emotionalProfileId", "status", "createdAt"])
 
