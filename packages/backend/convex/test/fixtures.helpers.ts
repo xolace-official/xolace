@@ -215,6 +215,7 @@ export async function seedKitTools(
 				await ctx.db.insert("memory_items", {
 					createdAt: now,
 					emotionalProfileId: profileId,
+					fromKit: true,
 					importance: 0.6,
 					lastSeenAt: now,
 					latest: true,

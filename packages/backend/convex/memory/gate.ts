@@ -51,7 +51,7 @@ import {
 } from "./forgetPolicy";
 import { isTold, mentionsAll, touchesCare, wordsOf } from "./itemPolicy";
 import { memoryItemToolValidator } from "./itemValidators";
-import { isKitTool, takeWithoutKitTools } from "./kitTools";
+import { isKitTool } from "./kitTools";
 import {
 	awaitsSightings,
 	isMomentNow,
@@ -668,18 +668,17 @@ const latestOfType = (
 	type: Doc<"memory_items">["type"],
 	take: number
 ) =>
-	takeWithoutKitTools(
-		ctx.db
-			.query("memory_items")
-			.withIndex("by_emotionalProfileId_and_type_and_latest", (q) =>
-				q
-					.eq("emotionalProfileId", access.profileId)
-					.eq("type", type)
-					.eq("latest", true)
-			)
-			.order("desc"),
-		take
-	);
+	ctx.db
+		.query("memory_items")
+		.withIndex("by_emotionalProfileId_and_fromKit_and_type_and_latest", (q) =>
+			q
+				.eq("emotionalProfileId", access.profileId)
+				.eq("fromKit", undefined)
+				.eq("type", type)
+				.eq("latest", true)
+		)
+		.order("desc")
+		.take(take);
 
 const dayShapeValidator = v.union(
 	v.literal("building_today"),
@@ -1169,15 +1168,16 @@ export async function rememberedItems(
 	if (!access.personalMemory) {
 		return [];
 	}
-	const latest = await takeWithoutKitTools(
-		ctx.db
-			.query("memory_items")
-			.withIndex("by_emotionalProfileId_and_latest", (q) =>
-				q.eq("emotionalProfileId", access.profileId).eq("latest", true)
-			)
-			.order("desc"),
-		read
-	);
+	const latest = await ctx.db
+		.query("memory_items")
+		.withIndex("by_emotionalProfileId_and_fromKit_and_latest", (q) =>
+			q
+				.eq("emotionalProfileId", access.profileId)
+				.eq("fromKit", undefined)
+				.eq("latest", true)
+		)
+		.order("desc")
+		.take(read);
 	const seen: RememberedItem[] = [];
 	for (const item of latest) {
 		const held = await heldItem(ctx, access, item, now);
@@ -1199,8 +1199,11 @@ export async function rememberedItemsPage(
 	}
 	const read = await ctx.db
 		.query("memory_items")
-		.withIndex("by_emotionalProfileId_and_latest", (q) =>
-			q.eq("emotionalProfileId", access.profileId).eq("latest", true)
+		.withIndex("by_emotionalProfileId_and_fromKit_and_latest", (q) =>
+			q
+				.eq("emotionalProfileId", access.profileId)
+				.eq("fromKit", undefined)
+				.eq("latest", true)
 		)
 		.order("desc")
 		.paginate(paginationOpts);
@@ -2082,17 +2085,15 @@ export async function adminMemory(
 		};
 	}
 	const now = Date.now();
-	// The index is [profile, latest]: descending puts newest versions first.
-	// Kit tools stay out: admin never shows who installed which kit.
-	const rows = await takeWithoutKitTools(
-		ctx.db
-			.query("memory_items")
-			.withIndex("by_emotionalProfileId_and_latest", (q) =>
-				q.eq("emotionalProfileId", access.profileId)
-			)
-			.order("desc"),
-		ADMIN_ITEMS
-	);
+	// The index is [profile, fromKit, latest]: descending puts newest versions
+	// first. Kit tools stay out: admin never shows who installed which kit.
+	const rows = await ctx.db
+		.query("memory_items")
+		.withIndex("by_emotionalProfileId_and_fromKit_and_latest", (q) =>
+			q.eq("emotionalProfileId", access.profileId).eq("fromKit", undefined)
+		)
+		.order("desc")
+		.take(ADMIN_ITEMS);
 	const items: AdminItem[] = [];
 	for (const item of rows) {
 		const kept = await keptItem(ctx, access, item);

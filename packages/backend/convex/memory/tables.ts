@@ -273,6 +273,8 @@ export const memoryTables = {
 		event: v.optional(memoryItemEventValidator),
 		expiresAt: v.optional(v.number()),
 		forgetId: v.optional(v.id("memory_forgets")),
+		/** A kit's tool (#1189), set only by `addKitTool`; own items leave it unset (`memory/kitTools.ts`). */
+		fromKit: v.optional(v.literal(true)),
 		importance: v.number(),
 		lastSeenAt: v.number(),
 		lastSightedIn: v.optional(v.id("sessions")),
@@ -292,6 +294,18 @@ export const memoryTables = {
 		version: v.number(),
 	})
 		.index("by_emotionalProfileId_and_latest", ["emotionalProfileId", "latest"])
+		// Own items: `fromKit` undefined (`memory/kitTools.ts`).
+		.index("by_emotionalProfileId_and_fromKit_and_latest", [
+			"emotionalProfileId",
+			"fromKit",
+			"latest",
+		])
+		.index("by_emotionalProfileId_and_fromKit_and_type_and_latest", [
+			"emotionalProfileId",
+			"fromKit",
+			"type",
+			"latest",
+		])
 		.index("by_emotionalProfileId_and_type_and_latest", [
 			"emotionalProfileId",
 			"type",

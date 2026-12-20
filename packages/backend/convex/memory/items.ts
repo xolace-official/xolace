@@ -73,7 +73,7 @@ import {
 	memoryItemToolValidator,
 	memoryItemTypeValidator,
 } from "./itemValidators";
-import { isKitTool, takeWithoutKitTools } from "./kitTools";
+import { isKitTool } from "./kitTools";
 import { seenAgain } from "./momentPolicy";
 import { memoryPool } from "./pools";
 import { dropLinesCiting, queueProfileBuild } from "./profileStore";
@@ -459,15 +459,16 @@ export async function extractionContext(
 	doNotRecordHint: string[];
 	known: Infer<typeof knownItemValidator>[];
 }> {
-	const known = await takeWithoutKitTools(
-		ctx.db
-			.query("memory_items")
-			.withIndex("by_emotionalProfileId_and_latest", (q) =>
-				q.eq("emotionalProfileId", profileId).eq("latest", true)
-			)
-			.order("desc"),
-		KNOWN_ITEMS
-	);
+	const known = await ctx.db
+		.query("memory_items")
+		.withIndex("by_emotionalProfileId_and_fromKit_and_latest", (q) =>
+			q
+				.eq("emotionalProfileId", profileId)
+				.eq("fromKit", undefined)
+				.eq("latest", true)
+		)
+		.order("desc")
+		.take(KNOWN_ITEMS);
 	const doNotRecord = await doNotRecordOf(ctx, profileId);
 	return {
 		doNotRecord: doNotRecord.flatMap(wordsToBlock),
@@ -1223,15 +1224,16 @@ async function sameSentence(
 	profileId: Id<"emotional_profiles">,
 	said: Pick<SavedItem, "text" | "type">
 ): Promise<Doc<"memory_items"> | null> {
-	const latest = await takeWithoutKitTools(
-		ctx.db
-			.query("memory_items")
-			.withIndex("by_emotionalProfileId_and_latest", (q) =>
-				q.eq("emotionalProfileId", profileId).eq("latest", true)
-			)
-			.order("desc"),
-		REPEAT_SEARCH
-	);
+	const latest = await ctx.db
+		.query("memory_items")
+		.withIndex("by_emotionalProfileId_and_fromKit_and_latest", (q) =>
+			q
+				.eq("emotionalProfileId", profileId)
+				.eq("fromKit", undefined)
+				.eq("latest", true)
+		)
+		.order("desc")
+		.take(REPEAT_SEARCH);
 	return (
 		latest.find((k) => k.type === said.type && sameWords(k.text, said.text)) ??
 		null
@@ -1467,7 +1469,7 @@ async function correctItems(
 		text: string;
 	}[] = [];
 	for (const correction of corrections) {
-		const previous = await latestItem(ctx, profileId, correction.id);
+		const previous = await ownLatestItem(ctx, profileId, correction.id);
 		if (
 			!previous ||
 			previous.status === "declined" ||

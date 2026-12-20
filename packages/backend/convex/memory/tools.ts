@@ -23,6 +23,7 @@ import type {
 	MemoryItemType,
 	ToolOpens,
 } from "./itemValidators";
+import { KIT_TOOL_MARK } from "./kitTools";
 import { answerCredit, KIT_TOOL_WEIGHT, toolWeightAfter } from "./toolOutcomes";
 
 const TOOL_LANE_IMPORTANCE = 1;
@@ -334,7 +335,7 @@ async function sourceKit(ctx: QueryCtx, kitId: string) {
  * pointing at its content through `opens`, at a confirmed tool's starting
  * weight. Kit tools stay separate from matching own tools: nothing merges.
  * It stays out of the tool lane, so recall and fitting never find it, until
- * #1250 brings kit tools into Talk and the tool sheet (`./kitTools`).
+ * #1250 restores lane embedding here and backfills it (`./kitTools`).
  */
 export async function addKitTool(
 	ctx: MutationCtx,
@@ -363,6 +364,7 @@ export async function addKitTool(
 		latest: true,
 		origin: "stated",
 		sightings: 1,
+		...KIT_TOOL_MARK,
 		source: {
 			installId: kit.installId,
 			itemKey: item.itemKey,

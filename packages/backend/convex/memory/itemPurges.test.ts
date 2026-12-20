@@ -213,6 +213,7 @@ async function seedToolOfEach(sessionId: Id<"sessions">) {
 				...(name === "session" ? { quote: "the walk helped", sessionId } : {}),
 				sightings: 1,
 				source,
+				...(name === "kit" ? { fromKit: true as const } : {}),
 				status: name === "kit" ? "confirmed" : "suggested",
 				text: `A ${name} tool helps them.`,
 				tool: { steps: ["Breathe"], whenToUse: "When it gets loud." },

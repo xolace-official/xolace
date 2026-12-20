@@ -1,7 +1,9 @@
 // @vitest-environment edge-runtime
+import workpoolTest from "@convex-dev/workpool/test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
+import { ERROR_CODES } from "../lib/shared";
 import { seedKitTools } from "../test/fixtures.helpers";
 import { asNewUser, type SeededUser } from "../test/harness.helpers";
 
@@ -736,7 +738,7 @@ describe("the memory profile", () => {
 
 		expect(input?.items.map((i) => i.id)).toEqual([own]);
 	});
-	it("keeps a fact in the profile's input when more kit tools than its read came after it", async () => {
+	it("keeps a fact in the profile's input past 60 kits' tools added after it", async () => {
 		const u = await asNewUser();
 		const fact = await u.root.run((ctx) =>
 			ctx.db.insert("memory_items", {
@@ -754,7 +756,7 @@ describe("the memory profile", () => {
 				version: 1,
 			})
 		);
-		await seedKitTools(u.root, u.profileId, 110);
+		await seedKitTools(u.root, u.profileId, 500);
 
 		const input = await u.root.query(internal.memory.profile.buildInput, {
 			now: NOW,
@@ -762,5 +764,60 @@ describe("the memory profile", () => {
 		});
 
 		expect(input?.items.map((i) => i.id)).toEqual([fact]);
+	});
+});
+
+describe("What Xolace remembers", () => {
+	it("never shows a kit's tool, and refuses to confirm, decline, correct or forget one", async () => {
+		const u = await asNewUser();
+		workpoolTest.register(u.root, "memoryWork");
+		const kitId = await seedExamKit(u);
+		await u.t.mutation(api.kits.install.add, { kitId, source: "shelf" });
+		const [reset] = await kitTools(u);
+		if (!reset) {
+			throw new Error("no kit tool");
+		}
+		const own = await u.root.run((ctx) =>
+			ctx.db.insert("memory_items", {
+				createdAt: NOW,
+				emotionalProfileId: u.profileId,
+				importance: 0.6,
+				lastSeenAt: NOW,
+				latest: true,
+				origin: "stated",
+				sightings: 1,
+				source: { kind: "user" },
+				status: "confirmed",
+				text: "A walk helps them.",
+				tool: { steps: [], whenToUse: "After a long day" },
+				type: "tool",
+				version: 1,
+			})
+		);
+
+		const page = await u.t.query(api.memory.remember.itemsPage, {
+			now: NOW,
+			paginationOpts: { cursor: null, numItems: 50 },
+		});
+		expect(page.page.map((i) => i.id)).toEqual([own]);
+
+		const itemId = reset._id;
+		for (const acting of [
+			u.t.mutation(api.memory.remember.confirm, { itemId }),
+			u.t.mutation(api.memory.remember.decline, { itemId }),
+			u.t.mutation(api.memory.remember.correct, { itemId, text: "A run" }),
+			u.t.mutation(api.memory.remember.forget, { itemId }),
+		]) {
+			await expect(acting).rejects.toMatchObject({
+				data: { code: ERROR_CODES.memoryItemGone },
+			});
+		}
+		await u.t.mutation(api.memory.remember.forgetTopic, {
+			itemIds: [itemId],
+			text: "breathing",
+		});
+		expect(
+			await u.root.run((ctx) => ctx.db.get("memory_items", itemId))
+		).toEqual(reset);
 	});
 });

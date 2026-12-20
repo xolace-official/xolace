@@ -405,6 +405,7 @@ describe("recall", () => {
 			ctx.db.insert("memory_items", {
 				createdAt: Date.now(),
 				emotionalProfileId: user.profileId,
+				fromKit: true,
 				importance: 0.6,
 				lastSeenAt: Date.now(),
 				latest: true,
@@ -520,9 +521,50 @@ describe("kit tools stay on the kit's own surfaces (#1189)", () => {
 		expect(own[0]?.chainId).toBeUndefined();
 	});
 
+	it("never versions or merges into a kit tool an extraction names by id", async () => {
+		const [kitTool] = await seedKitTools(user.root, user.profileId, 1, {
+			text: WALK_TOOL.text,
+			whenToUse: WALK_TOOL.tool.when_to_use,
+		});
+		if (!kitTool) {
+			throw new Error("no kit tool");
+		}
+		const before = await doc(kitTool);
+		const sessionId = await finished(VENT);
+		const said = {
+			importance: 0.6,
+			origin: "stated" as const,
+			quote: WALK_TOOL.quote,
+			text: WALK_TOOL.text,
+			tool: { steps: ["Walk"], whenToUse: WALK_TOOL.tool.when_to_use },
+			type: "tool" as const,
+		};
+
+		await user.root.mutation(internal.memory.items.saveItems, {
+			corrections: [
+				{ id: kitTool, quote: "a run", sessionId, text: "A run helps them." },
+			],
+			generation: 0,
+			items: [
+				{ item: { ...said, updates: kitTool }, sessionId },
+				{ item: { ...said, sameAs: kitTool }, sessionId },
+			],
+			marks: [{ sessionId }],
+			profileId: user.profileId,
+		});
+
+		expect(await doc(kitTool)).toEqual(before);
+		const own = await user.root.run(async (ctx) =>
+			(await ctx.db.query("memory_items").collect()).filter(
+				(i) => i.source.kind !== "kit"
+			)
+		);
+		expect(own.map((i) => [i.chainId, i.version])).toEqual([[undefined, 1]]);
+	});
+
 	it("leaves them out of extraction's known items, before its limit", async () => {
 		await toolFrom(VENT);
-		await seedKitTools(user.root, user.profileId, 70);
+		await seedKitTools(user.root, user.profileId, 500);
 
 		const { known } = await user.root.run((ctx) =>
 			extractionContext(ctx, user.profileId, Date.now())
