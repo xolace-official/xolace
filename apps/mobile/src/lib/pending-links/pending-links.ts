@@ -23,22 +23,41 @@ const EMPTY: Stored = { kept: {}, referrerRead: false };
  */
 const usePendingLinks = create<Stored>()(
 	persist((): Stored => EMPTY, {
+		// Reads gifts-only data too (`validStored`); same version, so a rolled-back
+		// bundle still reads the referrer as read and never reads it twice.
 		merge: (stored, current) => ({ ...current, ...validStored(stored) }),
-		migrate: (stored) => validStored(stored) as Stored,
 		// Named when gifts were the one kind; kept so what a device holds survives.
 		name: "xolace-pending-gift",
 		storage: createJSONStorage(() => zustandJSONStorage),
-		version: 2,
+		version: 1,
 	})
 );
 
-const keptOf = (state: Stored, kind: string): KeptLink =>
-	state.kept[kind] ?? NOTHING_KEPT;
+const keptOf = (state: Stored, kindName: string): KeptLink =>
+	state.kept[kindName] ?? NOTHING_KEPT;
 
-const setKept = (kind: string, change: Partial<KeptLink>, read?: true) =>
+const withKept = (
+	state: Stored,
+	kindName: string,
+	change: Partial<KeptLink>
+): Stored["kept"] => ({
+	...state.kept,
+	[kindName]: { ...keptOf(state, kindName), ...change },
+});
+
+const setKept = (kindName: string, change: Partial<KeptLink>) =>
 	usePendingLinks.setState((state) => ({
-		kept: { ...state.kept, [kind]: { ...keptOf(state, kind), ...change } },
-		...(read && { referrerRead: true }),
+		kept: withKept(state, kindName, change),
+	}));
+
+/**
+ * A link or a typed value: newer than Play's install referrer, so the referrer
+ * counts as read and one still being read is dropped when it lands.
+ */
+const setNewest = (kindName: string, change: Partial<KeptLink>) =>
+	usePendingLinks.setState((state) => ({
+		kept: withKept(state, kindName, change),
+		referrerRead: true,
 	}));
 
 /**
@@ -65,11 +84,15 @@ export function routeKeepingLinks(
 	path: string,
 	held = false
 ): string {
-	const route = linkRoute(kinds, path, (kind) => !held && canOpen.has(kind));
+	const route = linkRoute(
+		kinds,
+		path,
+		(kindName) => !held && canOpen.has(kindName)
+	);
 	if ("keep" in route) {
-		setKept(route.kind, { value: route.keep }, true);
+		setNewest(route.kind, { value: route.keep });
 	} else if ("opened" in route) {
-		setKept(route.opened, NOTHING_KEPT, true);
+		setNewest(route.opened, NOTHING_KEPT);
 	}
 	return route.path;
 }
@@ -80,16 +103,12 @@ export function routeKeepingLinks(
  * dropped, and none opens after it.
  */
 export function noteLinkOpened(kind: LinkKind) {
-	setKept(kind.name, NOTHING_KEPT, true);
+	setNewest(kind.name, NOTHING_KEPT);
 }
 
-/**
- * Keeps a value to open once someone can; a newer value replaces an older one.
- * A link or a typed value is newer than Play's install referrer, so the
- * referrer counts as read: one still being read is dropped when it lands.
- */
+/** Keeps a value to open once someone can; a newer value replaces an older one. */
 export function keepLink(kind: LinkKind, value: string) {
-	setKept(kind.name, { value }, true);
+	setNewest(kind.name, { value });
 }
 
 /** Has this install's Play referrer been read yet? Once per install, for every kind. */
@@ -117,14 +136,14 @@ export function keepReferrerLink(
 	}
 	const found = referrerLink(kinds, referrer);
 	if (found) {
-		setKept(found.kind, { value: found.value }, true);
+		setNewest(found.kind, { value: found.value });
 	} else {
 		usePendingLinks.setState({ referrerRead: true });
 	}
 }
 
 /** Onboarding is under way: prompt for this kind once it finishes. */
-export function notePromptDue(kind: LinkKind) {
+export function noteLinkPromptDue(kind: LinkKind) {
 	setKept(kind.name, { promptDue: true });
 }
 
@@ -147,7 +166,7 @@ export const usePendingLinkState = (kind: LinkKind) =>
 	);
 
 /** Tests only. */
-export function resetPendingLinksForTest(stored: Stored = EMPTY) {
+export function resetPendingLinksForTest() {
 	canOpen.clear();
-	usePendingLinks.setState(stored);
+	usePendingLinks.setState(EMPTY);
 }

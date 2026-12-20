@@ -9,7 +9,7 @@ export interface LinkKind {
 	readonly fromLink: (path: string) => string | undefined;
 	/** The value in Play's install referrer; undefined for an organic install or another kind's. */
 	readonly fromReferrer: (referrer: string) => string | undefined;
-	/** Names the kind on the device: never rename one, a kept value would be lost. */
+	/** Keys the kind's kept value on the device: never rename one, it would be lost. */
 	readonly name: string;
 	/** Where an incoming link opens it now, for `+native-intent`. */
 	readonly openPath: (value: string) => string;
@@ -41,7 +41,7 @@ const START = "/";
 export function linkRoute(
 	kinds: readonly LinkKind[],
 	path: string,
-	canOpen: (kind: string) => boolean
+	canOpen: (kindName: string) => boolean
 ): LinkRoute {
 	for (const kind of kinds) {
 		const value = kind.fromLink(path);

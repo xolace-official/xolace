@@ -1,14 +1,12 @@
 import {
 	keepLink,
 	noteLinkOpened,
-	notePromptDue as notePromptDueFor,
+	noteLinkPromptDue,
 } from "@/lib/pending-links/pending-links";
 import { GIFT_LINK } from "./gift-link-model";
 
-/**
- * A gift's code between the link (or the referrer, or a typed code) and the
- * claim sheet (#1027), kept by the shared pending links (`src/lib/pending-links`).
- */
+// A gift's code between the link (or the referrer, or a typed code) and the
+// claim sheet (#1027), kept by the shared pending links (`src/lib/pending-links`).
 
 /**
  * A gift's claim sheet opens now, for a typed code: the newest code, so an
@@ -21,4 +19,4 @@ export const noteGiftOpened = () => noteLinkOpened(GIFT_LINK);
 export const keepGiftCode = (code: string) => keepLink(GIFT_LINK, code);
 
 /** Onboarding is under way: ask "Have a gift code?" once it finishes. */
-export const notePromptDue = () => notePromptDueFor(GIFT_LINK);
+export const notePromptDue = () => noteLinkPromptDue(GIFT_LINK);

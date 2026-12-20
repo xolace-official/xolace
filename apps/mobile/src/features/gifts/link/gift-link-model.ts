@@ -49,6 +49,7 @@ export function giftCodeFromReferrer(
 export const GIFT_LINK: LinkKind = {
 	fromLink: giftCodeFromLink,
 	fromReferrer: giftCodeFromReferrer,
+	// Never rename: `src/lib/pending-links/stored-links.ts` reads older devices' codes as "gift".
 	name: "gift",
 	openPath: (code) => `/gift/${code}`,
 };

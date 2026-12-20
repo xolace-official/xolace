@@ -8,7 +8,7 @@ export interface Stored {
 	referrerRead: boolean;
 }
 
-/** The kind version 1 stored, at the top level, before there were kinds. */
+/** The kind stored at the top level before there were kinds: `GIFT_LINK.name`. */
 const FIRST_KIND = "gift";
 
 const record = (value: unknown): Record<string, unknown> | undefined =>
@@ -28,9 +28,10 @@ const validKept = (value: unknown): KeptLink | undefined => {
 };
 
 /**
- * What a device stored, checked field by field. Version 1 (gifts only) kept
+ * What a device stored, checked field by field. Before link kinds, gifts kept
  * `code` and `promptDue` at the top level; they become the gift kind's, so a
- * code kept before the update still opens and the referrer isn't read twice.
+ * code kept before the update still opens. `referrerRead` stays where it was,
+ * so the referrer is never read twice, even by a rolled-back bundle.
  */
 export function validStored(stored: unknown): Partial<Stored> {
 	const fields = record(stored);

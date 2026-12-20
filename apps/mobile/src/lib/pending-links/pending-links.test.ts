@@ -5,7 +5,7 @@ import {
 	keepLink,
 	keepReferrerLink,
 	noteLinkOpened,
-	notePromptDue,
+	noteLinkPromptDue,
 	resetPendingLinksForTest,
 	routeKeepingLinks,
 	setCanOpen,
@@ -42,7 +42,7 @@ describe("pending links of two kinds", () => {
 	});
 
 	it("a kind's prompt, opened link or kept value leaves the other kind's alone", () => {
-		notePromptDue(GIFT);
+		noteLinkPromptDue(GIFT);
 		keepLink(OTHER, "xyz");
 		noteLinkOpened(GIFT);
 		expect(takePendingLink(GIFT)).toBe(null);
@@ -66,7 +66,7 @@ describe("pending links of two kinds", () => {
 });
 
 describe("what a device stored before link kinds", () => {
-	it("keeps a gift code and the referrer read from version 1", async () => {
+	it("keeps a gift code and the referrer read from gifts-only data", async () => {
 		vi.resetModules();
 		const { default: storage } = await import("expo-sqlite/kv-store");
 		await storage.setItem(
@@ -85,7 +85,7 @@ describe("what a device stored before link kinds", () => {
 		expect(links.takePendingLink(GIFT)).toBe(null);
 	});
 
-	it("a version 1 install that hadn't read the referrer still reads it", async () => {
+	it("a gifts-only install that hadn't read the referrer still reads it", async () => {
 		vi.resetModules();
 		const { default: storage } = await import("expo-sqlite/kv-store");
 		await storage.setItem(
