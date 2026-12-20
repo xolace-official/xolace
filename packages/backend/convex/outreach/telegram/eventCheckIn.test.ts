@@ -25,9 +25,7 @@ import {
 	backend,
 	configure,
 	forgetCalls,
-	HOUR,
 	linkChat,
-	NOW,
 	post,
 	processSoon,
 	STRANGER_CHAT,
@@ -55,9 +53,13 @@ const TODAY = "2026-11-13";
 const FRIDAY_EVENINGS = { every: "week", on: 5, part: "evening" } as const;
 const FIRST_MESSAGE_ID = 101;
 const DECLINE_DATA = /^d:[A-Za-z0-9_-]+$/;
-// memory/checkIns' CHECK_IN_CONTENT: importing it here runs before the mocks.
+// memory/checkIns' CHECK_IN_CONTENT and momentPolicy's MOMENT_TELEGRAM_CONTENT:
+// importing them here runs before the mocks.
 const CHECK_IN_CONTENT = {
 	body: "Today's the day you mentioned. I'm thinking of you, and I'm here if you want to talk.",
+};
+const MOMENT_TELEGRAM_CONTENT = {
+	body: "Just checking in. I’m thinking of you, and I’m here if you want to talk.",
 };
 
 async function linked() {
@@ -116,25 +118,17 @@ const fridayEvenings = (user: SeededUser) =>
 		type: "anticipated_moment",
 	});
 
-async function checkIn(
-	user: SeededUser,
-	itemId: Id<"memory_items">,
-	kind: "day_of" | "moment"
-) {
-	await user.root.mutation(internal.outreach.enqueue.enqueue, {
-		content: { body: "Today's the day you mentioned. I'm here." },
-		dedupeKey: `event_check_in:test:${itemId}:${kind}`,
-		emotionalProfileId: user.profileId,
-		intent: "event_check_in",
-		moment: {
-			checkIn: { date: TODAY, kind },
+/** The check-in as production sends it: due now, then the sweep. */
+async function checkIn(user: SeededUser, itemId: Id<"memory_items">) {
+	await user.root.run((ctx) =>
+		ctx.db.insert("event_check_ins", {
+			date: TODAY,
+			dueAt: Date.now(),
+			emotionalProfileId: user.profileId,
 			itemId,
-			kind: "memory_item",
-			until: NOW + 3 * HOUR,
-		},
-		provenance: { triggerReason: "event_check_in" },
-		variants: { telegram: CHECK_IN_CONTENT },
-	});
+		})
+	);
+	await user.root.mutation(internal.memory.checkIns.sweep, {});
 	await processSoon(user.root);
 }
 
@@ -199,7 +193,7 @@ async function tap(user: SeededUser, secret: string, data: string) {
 describe("an event check-in on Telegram (#1249)", () => {
 	it("goes like a check-in: answers until revealed, and Open Xolace on its card", async () => {
 		const { user } = await linked();
-		await checkIn(user, await interview(user), "day_of");
+		await checkIn(user, await interview(user));
 
 		const card = await onlyCard(user);
 		expect(card).toMatchObject({
@@ -221,7 +215,7 @@ describe("an event check-in on Telegram (#1249)", () => {
 
 	it("revealed, asks how they feel about the day with its answers, never It got moved", async () => {
 		const { secret, user } = await linked();
-		await checkIn(user, await interview(user), "day_of");
+		await checkIn(user, await interview(user));
 		const [call] = sent("sendMessage");
 		forgetCalls();
 
@@ -253,7 +247,7 @@ describe("an event check-in on Telegram (#1249)", () => {
 
 	it("on a moment, offers Don't check in about this before it is revealed", async () => {
 		const { secret, user } = await linked();
-		await checkIn(user, await fridayEvenings(user), "moment");
+		await checkIn(user, await fridayEvenings(user));
 		const [call] = sent("sendMessage");
 		expect(labels(call)).toEqual([
 			ANSWER_BUTTONS.lighter,
@@ -269,8 +263,10 @@ describe("an event check-in on Telegram (#1249)", () => {
 		await tap(user, secret, dataOf(call)(REVEAL_BUTTON));
 
 		const [edit] = sent("editMessageText");
+		// The question once, under a first line that names nothing.
+		expect(call?.params.text).toBe(MOMENT_TELEGRAM_CONTENT.body);
 		expect(edit?.params.text).toBe(
-			`${CHECK_IN_CONTENT.body}\n\n${momentQuestion(FRIDAY_EVENINGS)}`
+			`${MOMENT_TELEGRAM_CONTENT.body}\n\n${momentQuestion(FRIDAY_EVENINGS)}`
 		);
 		expect(labels(edit)).toEqual([
 			"Steady enough",
@@ -284,7 +280,7 @@ describe("an event check-in on Telegram (#1249)", () => {
 	it("declined from the chat, never checks in about the moment again and closes the card", async () => {
 		const { secret, user } = await linked();
 		const itemId = await fridayEvenings(user);
-		await checkIn(user, itemId, "moment");
+		await checkIn(user, itemId);
 		const [call] = sent("sendMessage");
 		forgetCalls();
 
@@ -305,7 +301,7 @@ describe("an event check-in on Telegram (#1249)", () => {
 
 	it("offers no decline on an event's day", async () => {
 		const { secret, user } = await linked();
-		await checkIn(user, await interview(user), "day_of");
+		await checkIn(user, await interview(user));
 		const [call] = sent("sendMessage");
 		const deliveryId = dataOf(call)(REVEAL_BUTTON).slice(2);
 		forgetCalls();

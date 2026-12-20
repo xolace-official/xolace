@@ -59,6 +59,8 @@ export async function resolveCardCore(
 	args: {
 		anchorAnswer?: AnchorAnswer;
 		cardId: Id<"follow_up_cards">;
+		/** A moment's decline closing its card: its event says so. */
+		declined?: boolean;
 		details?: ResponseDetails;
 		onlyOpen?: boolean;
 		profileId: Id<"emotional_profiles">;
@@ -103,6 +105,7 @@ export async function resolveCardCore(
 		await captureResolved(ctx, card, args.source, {
 			anchorAnswer,
 			anchorKind: anchor.kind,
+			declined: args.declined,
 			response,
 		});
 		await afterAnswer(ctx, card, {

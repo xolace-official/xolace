@@ -164,6 +164,15 @@ export async function openEventCheckInCard(
 	const open = await openCardsOn(ctx, access, item, checkIn.date, now);
 	const reused = open.find((c) => c.origin === undefined);
 	if (reused) {
+		// Its push opens it now: a session's card still waiting out its gap
+		// is ready as the check-in goes. Its workflow's nudges and expiry act
+		// only on a pending card, so they leave it be.
+		if (reused.status === "pending") {
+			await ctx.db.patch("follow_up_cards", reused._id, {
+				readyAt: now,
+				status: "ready",
+			});
+		}
 		return reused._id;
 	}
 	// The morning after makes its own card: an unanswered one from the
@@ -258,18 +267,20 @@ export async function declineCore(
 	const access = await memoryAccess(ctx, args.profileId, "followUp");
 	// Its newest version: the guess may have been seen again since the card.
 	const item = await anchoredMoment(ctx, access, card.anchorItemId, Date.now());
-	if (item) {
-		await ctx.db.patch("memory_items", item._id, { status: "declined" });
-		await deleteCheckIns(ctx, [item._id]);
-		await queueProfileBuild(ctx, args.profileId);
-	}
+	// The card closes first, while its anchor still reads as the moment.
 	if ((OPEN_STATUSES as readonly string[]).includes(card.status)) {
 		await resolveCardCore(ctx, {
 			cardId: card._id,
+			declined: item !== null,
 			profileId: args.profileId,
 			response: "dismissed",
 			source: args.source,
 		});
+	}
+	if (item) {
+		await ctx.db.patch("memory_items", item._id, { status: "declined" });
+		await deleteCheckIns(ctx, [item._id]);
+		await queueProfileBuild(ctx, args.profileId);
 	}
 	// Gone: memory no longer holds the guess (forgotten, declined, or memory
 	// off), so there was nothing to decline; the card closed all the same.

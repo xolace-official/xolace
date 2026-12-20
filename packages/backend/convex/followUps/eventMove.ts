@@ -6,6 +6,7 @@ import { calendarDay, daysFrom, isEventDate } from "../memory/eventPolicy";
 import { anchoredEvent, memoryAccess, timezoneOf } from "../memory/gate";
 import { moveEventOnScreen } from "../memory/items";
 import { captureOutreach, planOf } from "../outreach/analytics";
+import { collapseCard } from "../outreach/telegram/checkIn";
 import {
 	type AnchorVersion,
 	anchorValidator,
@@ -104,7 +105,16 @@ export const moveEvent = mutation({
 			anchorQuestion: questions.before,
 			anchorQuestionAfter: questions.after,
 		};
-		await ctx.db.patch("follow_up_cards", card._id, patch);
+		// An event check-in's card closes unanswered: the new day gets its own
+		// fresh check-in (#1249), so this one can't be answered again.
+		const closes = card.origin === "event_check_in";
+		await ctx.db.patch("follow_up_cards", card._id, {
+			...patch,
+			...(closes && { status: "superseded" as const }),
+		});
+		if (closes) {
+			await collapseCard(ctx, card._id);
+		}
 		const now = { ...card, ...patch };
 		if (card.status === "pending") {
 			await planEventNudge(ctx, card, date);

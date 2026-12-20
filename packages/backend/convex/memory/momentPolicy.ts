@@ -217,6 +217,14 @@ export function momentQuestion(moment: MemoryItemMoment): string {
 	return `${when} ${verb} come up a few times. How’s ${now} sitting with you?`;
 }
 
+/**
+ * A moment check-in's first line on Telegram: it names nothing, since the
+ * chat shows the moment's question only once revealed, under this line.
+ */
+export const MOMENT_TELEGRAM_CONTENT = {
+	body: "Just checking in. I’m thinking of you, and I’m here if you want to talk.",
+} as const;
+
 export function momentEventCheckInContent(moment: MemoryItemMoment): {
 	body: string;
 } {

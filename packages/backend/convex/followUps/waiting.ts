@@ -53,6 +53,9 @@ export const waitingCardValidator = v.object({
  */
 export const getWaitingCard = query({
 	args: {
+		// The card a link or push names (#1249): it's the one returned while
+		// it still waits, else the newest waiting card. A string: from a link.
+		cardId: v.optional(v.string()),
 		// The client's local day ("YYYY-MM-DD"), from builds before `now`.
 		// Unused: it only changed the subscription's args at midnight.
 		day: v.optional(v.string()),
@@ -63,7 +66,8 @@ export const getWaitingCard = query({
 	handler: async (ctx, args) => {
 		const { profile } = await requireAuth(ctx);
 		const now = clientNow(args.now);
-		const card = await findWaitingCard(ctx, profile._id, now);
+		const named = await namedWaitingCard(ctx, profile._id, args.cardId, now);
+		const card = named ?? (await findWaitingCard(ctx, profile._id, now));
 		return card ? await toWaitingCard(ctx, card, now) : null;
 	},
 	returns: v.union(waitingCardValidator, v.null()),
@@ -175,6 +179,20 @@ export const getAnswered = query({
 	},
 	returns: v.union(answeredCardValidator, v.null()),
 });
+
+async function namedWaitingCard(
+	ctx: QueryCtx,
+	emotionalProfileId: Id<"emotional_profiles">,
+	cardId: string | undefined,
+	now: number
+): Promise<Doc<"follow_up_cards"> | null> {
+	const id = cardId ? ctx.db.normalizeId("follow_up_cards", cardId) : null;
+	const card = id ? await ctx.db.get("follow_up_cards", id) : null;
+	return card?.emotionalProfileId === emotionalProfileId &&
+		isCardWaiting(card, now)
+		? card
+		: null;
+}
 
 export async function findWaitingCard(
 	ctx: QueryCtx,

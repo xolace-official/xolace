@@ -55,6 +55,8 @@ interface OutreachEvents {
 		anchor_answer?: AnchorAnswer;
 		anchor_kind: AnchorKind;
 		check_in_kind?: CheckInKind;
+		/** "Don't check in about this": the moment declined as it closed. */
+		declined?: true;
 		escalation_derived: boolean;
 		nudge_channel: OutreachChannel | "none";
 		origin?: "event_check_in";
@@ -109,6 +111,7 @@ export const OUTREACH_EVENT_KEYS = {
 		"anchor_answer",
 		"anchor_kind",
 		"check_in_kind",
+		"declined",
 		"escalation_derived",
 		"nudge_channel",
 		"origin",
@@ -285,10 +288,11 @@ export async function captureResolved(
 	answer: {
 		anchorAnswer?: AnchorAnswer;
 		anchorKind: AnchorKind;
+		declined?: boolean;
 		response: Infer<typeof userResponseValidator>;
 	}
 ): Promise<void> {
-	const { anchorAnswer, anchorKind, response } = answer;
+	const { anchorAnswer, anchorKind, declined, response } = answer;
 	await captureOutreach(
 		ctx,
 		"follow_up_resolved",
@@ -299,6 +303,7 @@ export async function captureResolved(
 			// An event check-in's card (#1249): which one, from the stored card.
 			...(card.origin && { origin: card.origin }),
 			...(card.checkInKind && { check_in_kind: card.checkInKind }),
+			...(declined && { declined: true as const }),
 			escalation_derived: card.escalationDerived,
 			nudge_channel: await nudgeChannelOf(ctx, card._id),
 			plan: await planOf(ctx, card.emotionalProfileId),

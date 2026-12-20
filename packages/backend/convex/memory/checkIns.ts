@@ -24,6 +24,7 @@ import type { MemoryItemEvent, MemoryItemMoment } from "./itemValidators";
 import {
 	awaitsSightings,
 	MOMENT_GAP_DAYS,
+	MOMENT_TELEGRAM_CONTENT,
 	momentEventCheckInContent,
 	momentEventCheckInDate,
 	momentFresh,
@@ -500,6 +501,7 @@ async function sweepMoment(
 				until: row.dueAt + MOMENT_STALE_MS,
 			},
 			provenance: { triggerReason: "event_check_in" },
+			variants: { telegram: MOMENT_TELEGRAM_CONTENT },
 		});
 	}
 	await planMomentEventCheckIn(

@@ -594,8 +594,12 @@ const cardFields = schema.tables.follow_up_cards.validator.fields;
 const profileCardValidator = v.object({
 	_id: v.id("follow_up_cards"),
 	cardText: cardFields.cardText,
+	// An event check-in's card (#1249): the check-in it opens picks its
+	// eyebrow and its decline from these.
+	checkInKind: cardFields.checkInKind,
 	createdAt: cardFields.createdAt,
 	escalationDerived: cardFields.escalationDerived,
+	origin: cardFields.origin,
 	status: cardFields.status,
 	tier: cardFields.tier,
 	userResponse: cardFields.userResponse,
@@ -607,8 +611,10 @@ function toProfileCard(
 	return {
 		_id: card._id,
 		cardText: card.cardText,
+		...(card.checkInKind && { checkInKind: card.checkInKind }),
 		createdAt: card.createdAt,
 		escalationDerived: card.escalationDerived,
+		...(card.origin && { origin: card.origin }),
 		status: card.status,
 		tier: card.tier,
 		userResponse: card.userResponse,
@@ -722,18 +728,26 @@ async function getCardByWorkflow(
 		.unique();
 }
 
+const ACTIVE_CARDS_READ = 10;
+
+/**
+ * The session's follow-up card still open, newest first by status. An event
+ * check-in's card is never it (#1249): only its own window, or the morning
+ * after's card, closes one, so a new session's card leaves it open.
+ */
 async function getActiveCardForProfile(
 	ctx: QueryCtx,
 	emotionalProfileId: Id<"emotional_profiles">
 ): Promise<Doc<"follow_up_cards"> | null> {
 	for (const status of ["pending", "ready", "shown"] as const) {
-		const card = await ctx.db
+		const cards = await ctx.db
 			.query("follow_up_cards")
 			.withIndex("by_profile_status", (q) =>
 				q.eq("emotionalProfileId", emotionalProfileId).eq("status", status)
 			)
 			.order("desc")
-			.first();
+			.take(ACTIVE_CARDS_READ);
+		const card = cards.find((c) => c.origin !== "event_check_in");
 		if (card) {
 			return card;
 		}

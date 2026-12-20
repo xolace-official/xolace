@@ -275,6 +275,40 @@ async function seedTool(usedAt: number): Promise<Id<"memory_items">> {
 	);
 }
 
+/** A session's card made the usual way, as the morning's session ends. */
+async function newSessionCard(): Promise<void> {
+	const sessionId = await seedSession(user.root, user.profileId, {
+		requiresFollowUp: true,
+		state: "completed",
+	});
+	await user.root.mutation(internal.followUps.createAndStart, {
+		cardText: "Something new.",
+		emotionalProfileId: user.profileId,
+		escalationDerived: false,
+		sessionId,
+		signals: {
+			confirmationState: null,
+			granularLabel: null,
+			intensity: 3,
+			primaryEmotion: null,
+			safeguardLevel: null,
+		},
+	});
+	// Its gap over, it waits as a newer card than the check-in's.
+	await user.root.run(async (ctx) => {
+		const card = (await ctx.db.query("follow_up_cards").collect()).find(
+			(c) => c.sessionId === sessionId
+		);
+		if (card) {
+			await ctx.db.patch("follow_up_cards", card._id, {
+				createdAt: Date.now() + 1,
+				readyAt: Date.now() + 1,
+				status: "ready",
+			});
+		}
+	});
+}
+
 async function sessionCardOn(
 	itemId: Id<"memory_items">,
 	status: "pending" | "ready"
@@ -351,18 +385,31 @@ describe("an event check-in's card (#1249)", () => {
 	});
 
 	it("is never made for a push held back", async () => {
+		// Awake 07:00–08:00 only: the 09:00 push waits for Friday's 07:00,
+		// past its day, while memory still holds the interview.
 		await setNotifications({
-			quietWindow: { dontReachAfter: 21, dontReachBefore: 11 },
+			quietWindow: { dontReachAfter: 8, dontReachBefore: 7 },
+			timezone: "UTC",
 		});
 		const itemId = await toldOfInterview();
 		vi.setSystemTime(THURSDAY_9AM);
 		await user.root.mutation(internal.memory.checkIns.sweep, {});
 
-		await user.t.mutation(api.memory.remember.forget, { itemId });
 		await user.root.finishAllScheduledFunctions(vi.runAllTimers);
 
 		expect(pushes).toEqual([]);
 		expect(await cards()).toEqual([]);
+		const held = await user.root.run(async (ctx) => ({
+			item: await ctx.db.get("memory_items", itemId),
+			outreach: await ctx.db.query("outreach").collect(),
+		}));
+		expect(held.item?.status).not.toBe("forgotten");
+		expect(held.outreach).toEqual([
+			expect.objectContaining({
+				intent: "event_check_in",
+				suppressedReason: "moment_passed",
+			}),
+		]);
 	});
 
 	it("opens a session's open card on the same event and day instead", async () => {
@@ -392,6 +439,49 @@ describe("an event check-in's card (#1249)", () => {
 
 		expect((await cards()).map((c) => c._id)).toEqual([sessionCard]);
 		expect(pushes[0]?.notification.data.cardId).toBe(sessionCard);
+		// Ready as its push goes, so the push opens it.
+		expect((await cardOf(sessionCard))?.status).toBe("ready");
+		expect((await waitingCard())?._id).toBe(sessionCard);
+	});
+
+	it("is the card its push opens while a newer card waits too", async () => {
+		await toldOfInterview();
+		await sweepAt(THURSDAY_9AM);
+		const { _id } = await onlyCard();
+		await newSessionCard();
+
+		const named = await user.t.query(api.followUps.waiting.getWaitingCard, {
+			cardId: _id,
+			now: Date.now(),
+		});
+
+		expect(named?._id).toBe(_id);
+		expect((await waitingCard())?._id).not.toBe(_id);
+	});
+
+	it("lists in You's Follow-ups as an event check-in, with its kind", async () => {
+		await toldOfInterview();
+		await sweepAt(THURSDAY_9AM);
+
+		const open = await user.t.query(api.followUps.profileOpenCards, {});
+
+		expect(open.waiting).toEqual([
+			expect.objectContaining({
+				checkInKind: "day_of",
+				origin: "event_check_in",
+			}),
+		]);
+	});
+
+	it("stays open when a new session makes its own card", async () => {
+		await toldOfInterview();
+		await sweepAt(THURSDAY_9AM);
+		const { _id } = await onlyCard();
+
+		await newSessionCard();
+
+		expect((await cardOf(_id))?.status).toBe("ready");
+		expect(await cards()).toHaveLength(2);
 	});
 
 	it("opens a session's card on an older version of the event (#1249 review)", async () => {
@@ -418,6 +508,28 @@ describe("an event check-in's card (#1249)", () => {
 		await sweepAt(THURSDAY_9AM);
 
 		expect((await cards()).map((c) => c._id)).toEqual([sessionCard]);
+	});
+
+	it("closes unanswered when It got moved, and the new day gets its own check-in", async () => {
+		await toldOfInterview();
+		await sweepAt(THURSDAY_9AM);
+		const { _id } = await onlyCard();
+
+		const moved = await user.t.mutation(api.followUps.eventMove.moveEvent, {
+			cardId: _id,
+			date: "2026-12-19",
+		});
+
+		expect(moved.outcome).toBe("moved");
+		expect(await cardOf(_id)).toMatchObject({
+			anchorDate: "2026-12-19",
+			status: "superseded",
+		});
+		expect(await waitingCard()).toBeNull();
+		const planned = await user.root.run((ctx) =>
+			ctx.db.query("event_check_ins").collect()
+		);
+		expect(planned.map((p) => p.date)).toContain("2026-12-19");
 	});
 
 	it("closes with its push's window, unanswered", async () => {
@@ -511,11 +623,26 @@ describe("answering an event check-in (#1249)", () => {
 		]);
 	});
 
-	it("credits the tool used on the event's day from the morning after, never from the morning of", async () => {
+	it("credits nothing for the morning of's answer, even a tool used since its card", async () => {
 		await toldOfInterview();
 		await sweepAt(THURSDAY_9AM);
 		const dayOf = await onlyCard();
-		const walk = await seedTool(THURSDAY_9AM + HOUR);
+		await seedTool(THURSDAY_9AM + HOUR);
+		vi.setSystemTime(THURSDAY_9AM + 2 * HOUR);
+
+		await answer(dayOf._id, "steady_enough", "lighter");
+		await settle();
+
+		expect(await creditsOf(dayOf._id)).toEqual([]);
+	});
+
+	it("credits a tool used early on the event's day from the morning after", async () => {
+		await toldOfInterview();
+		// Before the morning of's card: the morning after's window opens at
+		// the start of the event's day.
+		const walk = await seedTool(THURSDAY_9AM - 2 * HOUR);
+		await sweepAt(THURSDAY_9AM);
+		const dayOf = await onlyCard();
 		await answer(dayOf._id, "steady_enough", "lighter");
 		await settle();
 		expect(await creditsOf(dayOf._id)).toEqual([]);
@@ -633,6 +760,19 @@ describe("a moment check-in's card (#1249)", () => {
 		expect(after.item?.status).toBe("declined");
 		expect(after.planned).toEqual([]);
 		expect(await waitingCard()).toBeNull();
+		// Its event reads the moment it declined, apart from a close from You.
+		expect(
+			captured
+				.filter((c) => c.event === "follow_up_resolved")
+				.map((c) => c.properties)
+		).toEqual([
+			expect.objectContaining({
+				anchor_kind: "event",
+				check_in_kind: "moment",
+				declined: true,
+				response: "dismissed",
+			}),
+		]);
 	});
 
 	it("closes the card but declines nothing once memory lets the moment go (#1249 review)", async () => {
@@ -647,6 +787,10 @@ describe("a moment check-in's card (#1249)", () => {
 			})
 		).toBe("gone");
 		expect(["ready", "shown"]).not.toContain((await cardOf(card._id))?.status);
+		// Nothing was declined, so its event says none was.
+		expect(
+			captured.find((c) => c.event === "follow_up_resolved")?.properties
+		).not.toHaveProperty("declined");
 	});
 
 	it("stays open while a late evening's push may still go, past midnight (#1249 review)", async () => {
@@ -668,7 +812,8 @@ describe("a moment check-in's card (#1249)", () => {
 		await seedMoment();
 		await sweepAt(SUNDAY_6PM);
 		const card = await onlyCard();
-		await seedTool(SUNDAY_6PM - HOUR);
+		await seedTool(SUNDAY_6PM + HOUR);
+		vi.setSystemTime(SUNDAY_6PM + 2 * HOUR);
 
 		await answer(card._id, "steady_enough", "lighter");
 		await settle();
