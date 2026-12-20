@@ -46,7 +46,9 @@ export async function noteMayTeach(
 	ctx: QueryCtx,
 	card: Doc<"follow_up_cards">
 ): Promise<boolean> {
-	if (card.tier === "acute") {
+	// Told words are kept against the session they rest on, which rechecks
+	// it is still there before each save; a card without one teaches nothing.
+	if (card.tier === "acute" || card.sessionId === undefined) {
 		return false;
 	}
 	const session = await ctx.db.get("sessions", card.sessionId);
@@ -77,7 +79,8 @@ export const noteInput = internalQuery({
 		}
 		const profileId = card.emotionalProfileId;
 		const setting = await memorySetting(ctx, profileId);
-		const session = await ctx.db.get("sessions", card.sessionId);
+		const session =
+			card.sessionId && (await ctx.db.get("sessions", card.sessionId));
 		const asked = askedOf(card);
 		if (
 			!(
@@ -181,7 +184,8 @@ export const saveNote = internalMutation({
 	},
 	handler: async (ctx, { at, cardId, generation, items, readAt }) => {
 		const card = await ctx.db.get("follow_up_cards", cardId);
-		if (!(card && card.helpedNote?.at === at)) {
+		const sessionId = card?.sessionId;
+		if (!(card && card.helpedNote?.at === at && sessionId)) {
 			return [];
 		}
 		const profileId = card.emotionalProfileId;
@@ -200,7 +204,7 @@ export const saveNote = internalMutation({
 		const kept = await keepToldWords(
 			ctx,
 			profileId,
-			card.sessionId,
+			sessionId,
 			items,
 			Date.now()
 		);

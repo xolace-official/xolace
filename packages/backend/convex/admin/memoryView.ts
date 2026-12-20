@@ -185,7 +185,9 @@ export const viewUserMemory = adminMutation({
 					item.sessionId ? [item.sessionId] : []
 				),
 				...memory.signatures.flatMap((s) => s.signature.citedSessionIds),
-				...memory.followUps.map((f) => f.card.sessionId),
+				...memory.followUps.flatMap((f) =>
+					f.card.sessionId ? [f.card.sessionId] : []
+				),
 			]),
 			signatures: memory.signatures.map(({ shown, signature }) => ({
 				sessionIds: signature.citedSessionIds,

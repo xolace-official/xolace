@@ -180,6 +180,32 @@ export const recitable = (
 	!isCrisisSession(session) &&
 	session.createdAt >= access.since;
 
+/**
+ * Whether readers may recite what a follow-up card asked and its answer: its
+ * session kept and recitable. A card opened without a session stands on its
+ * own time, as an item without one does (`keptItem`).
+ */
+export async function cardRecitable(
+	ctx: QueryCtx,
+	access: Pick<MemoryAccess, "personalMemory" | "profileId" | "since">,
+	card: Doc<"follow_up_cards">
+): Promise<boolean> {
+	if (card.sessionId === undefined) {
+		return (
+			access.personalMemory &&
+			card.emotionalProfileId === access.profileId &&
+			card.createdAt >= access.since
+		);
+	}
+	const session = await ctx.db.get("sessions", card.sessionId);
+	return Boolean(
+		session &&
+			session.emotionalProfileId === access.profileId &&
+			session.kept !== false &&
+			recitable(access, session)
+	);
+}
+
 export async function openMemory(
 	ctx: QueryCtx,
 	profileId: Id<"emotional_profiles">,
@@ -836,8 +862,7 @@ async function answerTheDayBefore(
 		) {
 			continue;
 		}
-		const session = await ctx.db.get("sessions", card.sessionId);
-		if (!(session && session.kept !== false && recitable(access, session))) {
+		if (!(await cardRecitable(ctx, access, card))) {
 			continue;
 		}
 		if (card.anchorItemId === undefined) {
@@ -2252,11 +2277,5 @@ async function restsOnUnkept(
 	if (card.tier === "acute") {
 		return true;
 	}
-	const session = await ctx.db.get("sessions", card.sessionId);
-	return !(
-		session &&
-		session.emotionalProfileId === access.profileId &&
-		session.kept !== false &&
-		recitable(access, session)
-	);
+	return !(await cardRecitable(ctx, access, card));
 }

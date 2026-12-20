@@ -163,13 +163,17 @@ async function writeDetails(
 		});
 	}
 
-	const session = await ctx.db.get("sessions", card.sessionId);
+	// A peer reflection is distilled from its session's understanding: a card
+	// without a session shares nothing.
+	const session =
+		card.sessionId && (await ctx.db.get("sessions", card.sessionId));
 	if (
+		session &&
 		!existing?.shareScheduledAt &&
 		isFollowUpPoolable({
 			escalationDerived: card.escalationDerived,
 			reflectionText: text,
-			safeguardLevel: session?.safeguardLevel,
+			safeguardLevel: session.safeguardLevel,
 			shareRequested: details.shareRequested,
 			tier: card.tier,
 		})

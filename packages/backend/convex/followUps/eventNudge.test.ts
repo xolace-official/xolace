@@ -217,8 +217,11 @@ async function toldAndRewritten(
 }
 
 async function cardOf(
-	sessionId: Id<"sessions">
+	sessionId: Doc<"follow_up_cards">["sessionId"]
 ): Promise<Doc<"follow_up_cards">> {
+	if (sessionId === undefined) {
+		throw new Error("a session's card has a session");
+	}
 	const card = await user.root.run((ctx) =>
 		ctx.db
 			.query("follow_up_cards")

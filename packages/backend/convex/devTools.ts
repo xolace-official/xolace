@@ -184,9 +184,10 @@ export const cleanupStuckFollowUps = mutation({
 				await ctx.db.patch("follow_up_cards", card._id, { status: "expired" });
 				await collapseCard(ctx, card._id);
 
-				const session = await ctx.db.get("sessions", card.sessionId);
+				const session =
+					card.sessionId && (await ctx.db.get("sessions", card.sessionId));
 				if (session?.followUpWorkflowId) {
-					await ctx.db.patch("sessions", card.sessionId, {
+					await ctx.db.patch("sessions", session._id, {
 						followUpWorkflowId: undefined,
 					});
 				}

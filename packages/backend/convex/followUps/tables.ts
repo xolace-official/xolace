@@ -40,7 +40,7 @@ export const followUpsTables = {
 		readyAt: v.optional(v.number()),
 		resolvedAt: v.optional(v.number()),
 
-		sessionId: v.id("sessions"),
+		sessionId: v.optional(v.id("sessions")),
 		shownAt: v.optional(v.number()),
 
 		status: v.union(

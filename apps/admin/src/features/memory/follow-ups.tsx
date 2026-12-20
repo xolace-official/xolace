@@ -63,7 +63,9 @@ function FollowUpCell({ followUp }: { followUp: FollowUp }) {
 				{followUp.status}, {followUp.tier}
 				{followUp.escalationDerived ? ", after an escalation" : ""}
 			</p>
-			<p className="font-mono text-ink-muted text-xs">{followUp.sessionId}</p>
+			<p className="font-mono text-ink-muted text-xs">
+				{followUp.sessionId ?? "no session"}
+			</p>
 		</div>
 	);
 }

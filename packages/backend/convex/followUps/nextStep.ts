@@ -14,6 +14,7 @@ import { requireAuth } from "../lib/auth";
 import { clientNow, queryNowArg } from "../lib/queryClock";
 import {
 	anchoredTool,
+	cardRecitable,
 	fittingTools,
 	type MemoryAccess,
 	memoryAccess,
@@ -84,8 +85,10 @@ export async function toolAccess(
 	if (card.tier === "acute") {
 		return null;
 	}
-	const session = await ctx.db.get("sessions", card.sessionId);
-	if (!session || session.safeguardLevel === "crisis") {
+	// A card without a session has no crisis session behind it.
+	const session =
+		card.sessionId && (await ctx.db.get("sessions", card.sessionId));
+	if (session === null || session?.safeguardLevel === "crisis") {
 		return null;
 	}
 	const access = await memoryAccess(ctx, card.emotionalProfileId, "followUp");
@@ -208,13 +211,17 @@ export const fitInput = internalQuery({
 		const now = clientNow(args.now);
 		const card = await ctx.db.get("follow_up_cards", cardId);
 		const access = card && (await toolAccess(ctx, card));
-		const session = card && (await ctx.db.get("sessions", card.sessionId));
+		const session =
+			card?.sessionId && (await ctx.db.get("sessions", card.sessionId));
 		const tools = access && (await toolsToOffer(ctx, access, [], now));
-		if (!(card && access && session && tools?.length)) {
+		if (!(card && access && session !== null && tools?.length)) {
 			return null;
 		}
+		// A card without a session has no mirror: its question and text fit.
 		const mirror =
-			recitable(access, session) && session.confirmationState !== "gave_up"
+			session &&
+			recitable(access, session) &&
+			session.confirmationState !== "gave_up"
 				? session.mirrorText
 				: undefined;
 		const anchor = await heldAnchor(ctx, card, now);
@@ -286,8 +293,13 @@ export async function checkInForTalk(
 		return null;
 	}
 	const access = await memoryAccess(ctx, profileId, "talk");
-	const session = await ctx.db.get("sessions", card.sessionId);
-	if (!(session && recitable(access, session))) {
+	const session =
+		card.sessionId && (await ctx.db.get("sessions", card.sessionId));
+	const told =
+		session === undefined
+			? await cardRecitable(ctx, access, card)
+			: Boolean(session && recitable(access, session));
+	if (!told) {
 		return null;
 	}
 	const version = saysHowItWent(card.anchorKind, card.anchorAnswer)

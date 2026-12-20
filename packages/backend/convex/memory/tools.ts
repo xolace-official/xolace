@@ -63,7 +63,10 @@ async function creditCard(
 			.query("memory_outcome_events")
 			.withIndex("by_cardId", (q) => q.eq("cardId", card._id))
 			.first()) !== null;
-	const session = await ctx.db.get("sessions", card.sessionId);
+	// An outcome event rests on the session it's purged with: a card without
+	// one credits nothing until its own window is settled (#1249).
+	const session =
+		card.sessionId && (await ctx.db.get("sessions", card.sessionId));
 	const aboutCrisis =
 		card.tier === "acute" || session?.safeguardLevel === "crisis";
 	if (alreadyCredited || !session || aboutCrisis) {
@@ -125,7 +128,7 @@ async function creditCard(
 		importance,
 		itemId: tool._id,
 		...(guess.replaced ? { replaced: guess.replaced } : {}),
-		sessionId: card.sessionId,
+		sessionId: session._id,
 		...(spends ? { startedCardId: spends._id } : {}),
 		weightBefore: tool.importance,
 	});
