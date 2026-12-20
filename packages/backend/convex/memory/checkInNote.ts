@@ -47,13 +47,16 @@ export async function noteMayTeach(
 	ctx: QueryCtx,
 	card: Doc<"follow_up_cards">
 ): Promise<boolean> {
-	// Told words are kept against the session they rest on, which rechecks
-	// it is still there before each save; a card without one teaches nothing.
-	if (card.tier === "acute" || card.sessionId === undefined) {
+	if (card.tier === "acute") {
 		return false;
 	}
-	const session = await ctx.db.get("sessions", card.sessionId);
-	return Boolean(session && teaches(session) && !isCrisisSession(session));
+	// A card opened without a session teaches on its own (`noteInput` holds it
+	// to when memory was last turned on).
+	const session = await sessionOfCard(ctx, card);
+	return (
+		session === undefined ||
+		Boolean(session && teaches(session) && !isCrisisSession(session))
+	);
 }
 
 export async function queueNote(
@@ -85,8 +88,8 @@ export const noteInput = internalQuery({
 		if (
 			!(
 				setting.personalMemory &&
-				session &&
-				session.createdAt >= setting.since &&
+				session !== null &&
+				(session?.createdAt ?? card.createdAt) >= setting.since &&
 				asked &&
 				(await noteMayTeach(ctx, card))
 			)
@@ -109,7 +112,7 @@ export const noteInput = internalQuery({
 				asked,
 				day: calendarDay(at, await timezoneOf(ctx, profileId)),
 				peopleOnly: false,
-				sessionId: session._id,
+				...(session && { sessionId: session._id }),
 				text,
 			},
 		};
@@ -124,7 +127,8 @@ export const noteInput = internalQuery({
 				asked: v.string(),
 				day: v.string(),
 				peopleOnly: v.boolean(),
-				sessionId: v.id("sessions"),
+				// Absent when the card was opened without a session.
+				sessionId: v.optional(v.id("sessions")),
 				text: v.string(),
 			}),
 		})
@@ -147,7 +151,7 @@ export const extractNote = internalAction({
 			doNotRecord: input.doNotRecord,
 			doNotRecordHint: input.doNotRecordHint,
 			known: input.known,
-			sessions: [input.session],
+			sessions: [{ ...input.session, sessionId: input.session.sessionId }],
 		});
 		const items = (reply?.items ?? []).map(({ day, item }) => ({
 			...(day ? { day } : {}),
@@ -184,8 +188,7 @@ export const saveNote = internalMutation({
 	},
 	handler: async (ctx, { at, cardId, generation, items, readAt }) => {
 		const card = await ctx.db.get("follow_up_cards", cardId);
-		const sessionId = card?.sessionId;
-		if (!(card && card.helpedNote?.at === at && sessionId)) {
+		if (!(card && card.helpedNote?.at === at)) {
 			return [];
 		}
 		const profileId = card.emotionalProfileId;
@@ -204,7 +207,7 @@ export const saveNote = internalMutation({
 		const kept = await keepToldWords(
 			ctx,
 			profileId,
-			sessionId,
+			card.sessionId,
 			items,
 			Date.now()
 		);
