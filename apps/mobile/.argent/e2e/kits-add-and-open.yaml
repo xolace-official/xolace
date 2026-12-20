@@ -1,0 +1,31 @@
+# Add a support kit from Explore and open one of its items (#1234).
+# Needs a team kit on Explore's shelf whose first item is the "reset"
+# exercise: on your own dev deployment run `seed:seedExercises`, then
+# `kits/seed:seedTeamKit` with a section, shelfRank 1 and that item first.
+version: 2
+requires:
+  platform: ios
+steps:
+  - run: sign-in-onboarded
+  - echo: On Today. Open Explore; expect the kits shelf
+  - tap: { id: tab-explore }
+  - await: { visible: { id: kits-shelf-0 }, timeout: 15000 }
+  - await: { idle: true }
+  - echo: Open the first kit on the shelf; expect its page with Add
+  - tap: { id: kits-shelf-0 }
+  - await: { visible: { id: kit-add }, timeout: 15000 }
+  - await: { idle: true }
+  - echo: Add it; expect "In your kits" in its place
+  - tap: { id: kit-add }
+  - await: { visible: { id: kit-in-your-kits }, timeout: 10000 }
+  - assert: { hidden: { id: kit-add } }
+  # A first add earns "Borrowed a kit"; its moment covers the page.
+  - when: { visible: { id: arrival-close } }
+    steps:
+      - tap: { id: arrival-close }
+      - await: { hidden: { id: arrival-close } }
+  - echo: Open the exercise item; expect Sit with this
+  - scroll-to: { target: { id: kit-item-open-0 } }
+  - tap: { id: kit-item-open-0 }
+  - await: { exists: { id: sit-screen }, timeout: 15000 }
+  - assert: { hidden: { id: kit-page } }
