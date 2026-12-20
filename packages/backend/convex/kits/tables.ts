@@ -2,18 +2,41 @@ import { defineTable } from "convex/server";
 import { v } from "convex/values";
 import {
 	creditValidator,
+	installItemValidator,
+	installSourceValidator,
 	kitItemValidator,
 	makerTypeValidator,
 	shelfStateValidator,
 } from "./validators";
 
 /**
- * Support kits (#1217). This file holds the four tables the shelf and a kit's
- * page read; installs, links, stats, reviews, reports, maker standing, blocks
+ * Support kits (#1217). This file holds the tables the shelf, a kit's page
+ * and an installed kit read; links, stats, reviews, reports, maker standing, blocks
  * and notices join it in their own tickets, as new tables beside these (with
  * `kits.pendingReviewId` once `kit_reviews` exists).
  */
 export const kitsTables = {
+	/**
+	 * An installed kit: one per person and kit. It holds membership (which
+	 * item became which tool chain); the confirmed `tool` memory items
+	 * (`source: kit`) hold the words, so edits are new tool versions.
+	 */
+	kit_installs: defineTable({
+		/** Counted once in the kit's "answered" and "helped" (#1196). */
+		countedAnswered: v.optional(v.boolean()),
+		countedHelped: v.optional(v.boolean()),
+		createdAt: v.number(),
+		emotionalProfileId: v.id("emotional_profiles"),
+		items: v.array(installItemValidator),
+		kitId: v.id("kits"),
+		/** The per-kit "offer from this kit" switch, off when true (#1195). */
+		offersOff: v.optional(v.boolean()),
+		source: v.optional(installSourceValidator),
+		/** The version installed, and its number. */
+		version: v.number(),
+		versionId: v.id("kit_versions"),
+	}).index("by_emotionalProfileId_and_kitId", ["emotionalProfileId", "kitId"]),
+
 	/** The needs admin curates. An app hides a slug it doesn't know. */
 	kit_needs: defineTable({
 		active: v.boolean(),

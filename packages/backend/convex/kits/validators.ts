@@ -101,6 +101,43 @@ export const kitItemValidator = v.union(
 export type KitItem = Infer<typeof kitItemValidator>;
 export type KitItemKind = KitItem["kind"];
 
+/**
+ * Where an add came from (#1223, amending #1217's list): the shelf or a kit's
+ * page in the app, or a link opened in the app or carried through an install.
+ */
+export const installSourceValidator = v.union(
+	v.literal("shelf"),
+	v.literal("link_in_app"),
+	v.literal("link_after_install_referrer"),
+	v.literal("link_after_install_paste")
+);
+export type InstallSource = Infer<typeof installSourceValidator>;
+
+/** A reach out slot's fill: a `person` memory item, or a contact kept on the phone. */
+export const reachOutFillValidator = v.union(
+	v.object({ personItemId: v.id("memory_items") }),
+	v.object({ onDevice: v.literal(true) })
+);
+
+/** One kit item in someone's installed kit: membership, never the words. */
+export const installItemValidator = v.object({
+	/** Back-offs for unasked offers (#1195): "heavier" answers, ignored offers. */
+	heavierCount: v.optional(v.number()),
+	ignoredCount: v.optional(v.number()),
+	itemKey: v.string(),
+	/** Not offered again before this. */
+	quietUntil: v.optional(v.number()),
+	reachOut: v.optional(reachOutFillValidator),
+	removed: v.optional(v.boolean()),
+	timerMinutes: v.optional(v.number()),
+	/** The tool chain the item became: its first version's id. */
+	toolId: v.id("memory_items"),
+	userEditedAt: v.optional(v.number()),
+	/** The kit version this item last took its words from. */
+	version: v.number(),
+});
+export type InstallItem = Infer<typeof installItemValidator>;
+
 // ---- What a client reads. No maker id, ever (#1217). ----
 
 export const clientMakerValidator = v.object({
@@ -131,5 +168,7 @@ export const clientItemValidator = v.object({
 	name: v.string(),
 	note: v.optional(v.string()),
 	steps: v.array(v.string()),
+	/** The content it opens is gone: draw it as a plain item marked unavailable. */
+	unavailable: v.optional(v.literal(true)),
 	whenToUse: v.string(),
 });

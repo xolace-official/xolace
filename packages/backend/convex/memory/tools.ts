@@ -1,12 +1,17 @@
 import { v } from "convex/values";
+import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import {
 	internalMutation,
 	type MutationCtx,
+	mutation,
 	type QueryCtx,
 } from "../_generated/server";
 import { creditsAnchoredTool } from "../followUps/anchors";
+import type { KitItem } from "../kits/validators";
+import { requireAuth } from "../lib/auth";
 import { TOOL_LABEL } from "../rag";
+import { captureMemory, planOf } from "./analytics";
 import {
 	anchoredTool,
 	type MemoryAccess,
@@ -14,8 +19,12 @@ import {
 	toolUsedBetween,
 } from "./gate";
 import { isTold } from "./itemPolicy";
-import type { MemoryItemTool, MemoryItemType } from "./itemValidators";
-import { answerCredit, toolWeightAfter } from "./toolOutcomes";
+import type {
+	MemoryItemTool,
+	MemoryItemType,
+	ToolOpens,
+} from "./itemValidators";
+import { answerCredit, KIT_TOOL_WEIGHT, toolWeightAfter } from "./toolOutcomes";
 
 const TOOL_LANE_IMPORTANCE = 1;
 
@@ -238,12 +247,155 @@ export async function markToolUsed(
 	toolId: Id<"memory_items">,
 	now: number
 ): Promise<Id<"memory_items"> | null> {
+	return (await markToolUsedNow(ctx, access, toolId, now))?._id ?? null;
+}
+
+/** Marks the newest version of a told tool used; null when it isn't theirs to use. */
+async function markToolUsedNow(
+	ctx: MutationCtx,
+	access: MemoryAccess,
+	toolId: Id<"memory_items">,
+	now: number
+): Promise<Doc<"memory_items"> | null> {
 	const tool = await anchoredTool(ctx, access, toolId, now);
 	if (!(tool && isTold(tool))) {
 		return null;
 	}
 	await ctx.db.patch("memory_items", tool._id, { usedAt: now });
-	return tool._id;
+	return tool;
+}
+
+export const usedSignalValidator = v.union(
+	v.literal("exercise_finished"),
+	v.literal("read_finished"),
+	v.literal("track_listened"),
+	v.literal("xolacer_requested"),
+	v.literal("vent_finished"),
+	v.literal("reflection_mirrored"),
+	v.literal("timer_done"),
+	v.literal("reached_out"),
+	v.literal("did_it")
+);
+
+/**
+ * A tool was used: called by a screen opened from a tool once it's finished
+ * (an exercise finished, a read finished, a track listened past the
+ * threshold, a Xolacer request sent, a vent finished, a reflection at its
+ * mirror; for a plain item, the timer done, reached out, or "I did it"),
+ * never on opening (#1189). It covers the person's own tools too, and does
+ * nothing with personal memory off or for a tool no longer theirs.
+ */
+export const markUsed = mutation({
+	args: {
+		signal: usedSignalValidator,
+		toolId: v.id("memory_items"),
+	},
+	handler: async (ctx, { signal, toolId }) => {
+		const { profile } = await requireAuth(ctx);
+		// The person's own action on their own tool, as on What Xolace remembers.
+		const access = await memoryAccess(ctx, profile._id, "rememberScreen");
+		if (!access.personalMemory) {
+			return null;
+		}
+		const tool = await markToolUsedNow(ctx, access, toolId, Date.now());
+		if (!tool) {
+			return null;
+		}
+		const kit =
+			tool.source.kind === "kit"
+				? await sourceKit(ctx, tool.source.kitId)
+				: null;
+		await captureMemory(ctx, "tool_used", profile._id, {
+			// Stress experiments (#1244) derive this from an open card's offer.
+			from_stress_experiment: false,
+			item_kind: tool.tool?.opens?.kind ?? "plain",
+			origin: tool.source.kind === "kit" ? "kit" : "own",
+			plan: await planOf(ctx, profile._id),
+			signal,
+			...(kit
+				? {
+						kit_source: kit.shelf === "none" ? "link_only" : "shelf",
+						maker_type: kit.makerType,
+					}
+				: {}),
+		});
+		return null;
+	},
+	returns: v.null(),
+});
+
+async function sourceKit(ctx: QueryCtx, kitId: string) {
+	const id = ctx.db.normalizeId("kits", kitId);
+	return id ? await ctx.db.get("kits", id) : null;
+}
+
+/**
+ * A kit item becomes a confirmed tool of the installer's (`source: kit`),
+ * pointing at its content through `opens`, at a confirmed tool's starting
+ * weight. Kit tools stay separate from matching own tools: nothing merges.
+ * It joins the tool lane so the tool loop can fit it.
+ */
+export async function addKitTool(
+	ctx: MutationCtx,
+	access: Pick<MemoryAccess, "generation" | "profileId">,
+	kit: {
+		installId: Id<"kit_installs">;
+		kitId: Id<"kits">;
+		version: number;
+	},
+	item: KitItem
+): Promise<Id<"memory_items">> {
+	const now = Date.now();
+	const opens = toolOpens(item);
+	const tool = {
+		howToTell: item.howToTell,
+		name: item.name,
+		steps: item.steps,
+		whenToUse: item.whenToUse,
+		...(opens ? { opens } : {}),
+	};
+	const id = await ctx.db.insert("memory_items", {
+		createdAt: now,
+		emotionalProfileId: access.profileId,
+		importance: KIT_TOOL_WEIGHT,
+		lastSeenAt: now,
+		latest: true,
+		origin: "stated",
+		sightings: 1,
+		source: {
+			installId: kit.installId,
+			itemKey: item.itemKey,
+			kind: "kit",
+			kitId: kit.kitId,
+			version: kit.version,
+		},
+		status: "confirmed",
+		text: item.name,
+		tool,
+		type: "tool",
+		version: 1,
+	});
+	const lane = itemLaneEntry({
+		importance: KIT_TOOL_WEIGHT,
+		text: item.name,
+		tool,
+		type: "tool",
+	});
+	await ctx.scheduler.runAfter(0, internal.memory.items.embedItems, {
+		generation: access.generation,
+		items: [{ id, ...lane }],
+		profileId: access.profileId,
+	});
+	return id;
+}
+
+function toolOpens(item: KitItem): ToolOpens | undefined {
+	if (item.kind === "plain") {
+		return undefined;
+	}
+	return "contentKey" in item
+		? { key: item.contentKey, kind: item.kind }
+		: { kind: item.kind };
 }
 
 export async function purgeSessionOutcomes(

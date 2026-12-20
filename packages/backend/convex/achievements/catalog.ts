@@ -155,6 +155,12 @@ export const FIXED_ACHIEVEMENTS = [
 		"First letter",
 		"You wrote something kind for a stranger."
 	),
+	// Names no need: a badge is seen by the person alone, but stays neutral (#1189).
+	exploring(
+		"first-kit",
+		"Borrowed a kit",
+		"You took on what helped someone else."
+	),
 	exploring("widget-opened", "One tap in", "You found a quicker way in."),
 	exploring(
 		"widget-placed",

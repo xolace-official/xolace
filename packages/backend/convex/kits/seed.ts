@@ -1,7 +1,7 @@
 import { ConvexError, type Infer, v } from "convex/values";
 import type { Id } from "../_generated/dataModel";
 import { internalMutation, type MutationCtx } from "../_generated/server";
-import { SPECIALTIES } from "../lib/specialties";
+import { contentAvailable } from "./content";
 import { type KitItem, plainActionValidator } from "./validators";
 
 /**
@@ -43,38 +43,6 @@ function refuse(message: string): never {
 	throw new ConvexError({ code: "invalid_seed", message });
 }
 
-async function contentExists(
-	ctx: MutationCtx,
-	kind: SeedItem["kind"],
-	key: string
-): Promise<boolean> {
-	if (kind === "exercise") {
-		return (
-			(await ctx.db
-				.query("exercises")
-				.withIndex("by_title", (q) => q.eq("title", key))
-				.first()) !== null
-		);
-	}
-	if (kind === "track") {
-		return (
-			(await ctx.db
-				.query("audio_tracks")
-				.withIndex("by_slug", (q) => q.eq("slug", key))
-				.first()) !== null
-		);
-	}
-	if (kind === "read") {
-		return (
-			(await ctx.db
-				.query("library_entries")
-				.withIndex("by_slug", (q) => q.eq("slug", key))
-				.first()) !== null
-		);
-	}
-	return SPECIALTIES.some((s) => s.slug === key);
-}
-
 async function toKitItem(ctx: MutationCtx, item: SeedItem): Promise<KitItem> {
 	const text = {
 		draftedBy: "maker" as const,
@@ -96,7 +64,7 @@ async function toKitItem(ctx: MutationCtx, item: SeedItem): Promise<KitItem> {
 	if (!item.contentKey) {
 		refuse(`A ${item.kind} item needs its content key.`);
 	}
-	if (!(await contentExists(ctx, item.kind, item.contentKey))) {
+	if (!(await contentAvailable(ctx, item))) {
 		refuse(`No ${item.kind} "${item.contentKey}" on this deployment.`);
 	}
 	return { ...text, contentKey: item.contentKey, kind: item.kind };

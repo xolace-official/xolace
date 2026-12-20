@@ -121,7 +121,11 @@ export const buildInput = internalQuery({
 			return null;
 		}
 		const now = clientNow(args.now);
-		const items = (await rememberedItems(ctx, access, now))
+		const items = (
+			await rememberedItems(ctx, access, now, undefined, {
+				skipKitTools: true,
+			})
+		)
 			.filter((i) => stillHolds(i, now))
 			.slice(0, PROFILE_ITEMS);
 		const shown = new Set<string>(items.map((i) => i.id));

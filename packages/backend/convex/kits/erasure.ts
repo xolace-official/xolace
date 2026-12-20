@@ -24,3 +24,24 @@ export async function releaseKitsForDeletion(
 	}
 	return made.length === BATCH;
 }
+
+/**
+ * Account deletion: their installed kits' records. The kit tools themselves
+ * are memory items, drained with the rest of memory. Returns true while more
+ * remain.
+ */
+export async function drainKitInstalls(
+	ctx: MutationCtx,
+	profileId: Id<"emotional_profiles">
+): Promise<boolean> {
+	const installs = await ctx.db
+		.query("kit_installs")
+		.withIndex("by_emotionalProfileId_and_kitId", (q) =>
+			q.eq("emotionalProfileId", profileId)
+		)
+		.take(BATCH);
+	for (const install of installs) {
+		await ctx.db.delete("kit_installs", install._id);
+	}
+	return installs.length === BATCH;
+}

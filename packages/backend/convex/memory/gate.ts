@@ -1159,7 +1159,9 @@ export async function rememberedItems(
 	ctx: QueryCtx,
 	access: MemoryAccess,
 	now: number,
-	read = REMEMBERED_ITEMS
+	read = REMEMBERED_ITEMS,
+	/** Leaves out kit tools, which are never facts about the person (#1189). */
+	{ skipKitTools = false }: { skipKitTools?: boolean } = {}
 ): Promise<RememberedItem[]> {
 	if (!access.personalMemory) {
 		return [];
@@ -1173,6 +1175,9 @@ export async function rememberedItems(
 		.take(read);
 	const seen: RememberedItem[] = [];
 	for (const item of latest) {
+		if (skipKitTools && item.source.kind === "kit") {
+			continue;
+		}
 		const held = await heldItem(ctx, access, item, now);
 		if (held) {
 			seen.push(asRemembered(held));

@@ -9,7 +9,7 @@ import {
 	drainGiftsClaimed,
 	drainGiftsGiven,
 } from "../gifts/erasure";
-import { releaseKitsForDeletion } from "../kits/erasure";
+import { drainKitInstalls, releaseKitsForDeletion } from "../kits/erasure";
 import { drainLettersForDeletion } from "../letters/erasure";
 import { drainMemoryCost } from "../memory/costLedger";
 import { drainMemoryItems } from "../memory/items";
@@ -128,6 +128,7 @@ export const purgeUser = internalMutation({
 			drainPromptStates,
 			drainLettersForDeletion,
 			releaseKitsForDeletion,
+			drainKitInstalls,
 			drainPieces,
 			drainCreditRecords,
 			drainGiftsGiven,

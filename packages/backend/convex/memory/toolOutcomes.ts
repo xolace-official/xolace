@@ -47,6 +47,11 @@ export function answerCredit(
 }
 
 export const MIN_TOOL_WEIGHT = 0.1;
+/**
+ * A kit tool starts at a confirmed tool's weight: the "medium" importance
+ * extraction gives one (#1195), so before any outcome it ranks by fit.
+ */
+export const KIT_TOOL_WEIGHT = 0.6;
 const MAX_TOOL_WEIGHT = 1;
 
 export function toolWeightAfter(weight: number, credit: ToolCredit): number {

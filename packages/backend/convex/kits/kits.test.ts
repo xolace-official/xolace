@@ -5,6 +5,20 @@ import type { Id } from "../_generated/dataModel";
 import { asNewUser, type SeededUser } from "../test/harness.helpers";
 
 const mocks = vi.hoisted(() => () => import("../test/mocks.helpers"));
+const captured = vi.hoisted(
+	() => [] as { event: string; properties?: Record<string, unknown> }[]
+);
+vi.mock("../posthog", () => ({
+	posthog: {
+		capture: (
+			_ctx: unknown,
+			args: { event: string; properties?: Record<string, unknown> }
+		) => {
+			captured.push(args);
+			return Promise.resolve();
+		},
+	},
+}));
 vi.mock("../lib/aggregates", async () => (await mocks()).aggregatesMock());
 vi.mock("../rag", async () => (await mocks()).ragMock());
 vi.mock("../revenuecat", async () => (await mocks()).revenuecatMock(false));
@@ -16,6 +30,7 @@ const SECTION = {
 };
 
 beforeEach(() => {
+	captured.length = 0;
 	vi.useFakeTimers({ toFake: ["Date"] });
 	vi.setSystemTime(NOW);
 });
@@ -340,5 +355,346 @@ describe("kits.seed.seedTeamKit", () => {
 				needs: [{ label: "Exams", slug: "exams" }],
 			})
 		).rejects.toThrow("invalid_seed");
+	});
+});
+
+async function kitTools(u: SeededUser) {
+	return await u.root.run(async (ctx) =>
+		(
+			await ctx.db
+				.query("memory_items")
+				.withIndex("by_emotionalProfileId_and_type_and_latest", (q) =>
+					q
+						.eq("emotionalProfileId", u.profileId)
+						.eq("type", "tool")
+						.eq("latest", true)
+				)
+				.collect()
+		).filter((i) => i.source.kind === "kit")
+	);
+}
+
+describe("kits.install.add", () => {
+	it("makes every item a confirmed kit tool, once; adding again opens the same copy", async () => {
+		const u = await asNewUser();
+		const kitId = await seedExamKit(u);
+
+		const added = await u.t.mutation(api.kits.install.add, {
+			kitId,
+			source: "shelf",
+		});
+		const again = await u.t.mutation(api.kits.install.add, {
+			kitId,
+			source: "shelf",
+		});
+
+		expect(added).toMatchObject({ existing: false, ok: true });
+		expect(again).toEqual({
+			existing: true,
+			installId: added.ok ? added.installId : null,
+			ok: true,
+		});
+		const tools = await kitTools(u);
+		expect(tools.map((t) => [t.status, t.tool?.name, t.tool?.opens])).toEqual([
+			["confirmed", "Reset", { key: "reset", kind: "exercise" }],
+			["confirmed", "Ten minutes away", undefined],
+			["confirmed", "Talk it through", { key: "anxiety", kind: "xolacer" }],
+		]);
+		expect(captured.filter((c) => c.event === "kit_installed")).toEqual([
+			expect.objectContaining({
+				properties: {
+					install_source: "shelf",
+					item_count: 3,
+					kit_source: "shelf",
+					maker_type: "team",
+				},
+			}),
+		]);
+	});
+
+	it("keeps kit tools apart from a matching own tool and from another kit's", async () => {
+		const u = await asNewUser();
+		const exams = await seedExamKit(u);
+		const firstWeek = await u.root.mutation(internal.kits.seed.seedTeamKit, {
+			coverKey: "fern",
+			forWhen: "Your first week",
+			items: ITEMS,
+			name: "First week",
+			needs: [{ label: "New place", slug: "new_place" }],
+		});
+		await u.root.run((ctx) =>
+			ctx.db.insert("memory_items", {
+				createdAt: NOW,
+				emotionalProfileId: u.profileId,
+				importance: 0.6,
+				lastSeenAt: NOW,
+				latest: true,
+				origin: "stated",
+				sightings: 1,
+				source: { kind: "user" },
+				status: "confirmed",
+				text: "Reset",
+				tool: { name: "Reset", steps: [], whenToUse: "Before bed" },
+				type: "tool",
+				version: 1,
+			})
+		);
+
+		await u.t.mutation(api.kits.install.add, { kitId: exams, source: "shelf" });
+		await u.t.mutation(api.kits.install.add, {
+			kitId: firstWeek,
+			source: "shelf",
+		});
+
+		const resets = (await kitTools(u)).filter((t) => t.text === "Reset");
+		expect(resets).toHaveLength(2);
+		expect(new Set(resets.map((t) => t.chainId ?? t._id)).size).toBe(2);
+	});
+
+	it("is refused as closed when kits are switched off or the kit is off the shelf", async () => {
+		const u = await asNewUser();
+		const kitId = await seedExamKit(u);
+		const delisted = await seedExamKit(u);
+		await u.root.run((ctx) =>
+			ctx.db.patch("kits", delisted, { shelf: "delisted" })
+		);
+		const closed = { code: "closed", ok: false };
+
+		expect(
+			await u.t.mutation(api.kits.install.add, {
+				kitId: delisted,
+				source: "shelf",
+			})
+		).toEqual(closed);
+		vi.stubEnv("KITS_ENABLED", "false");
+		expect(
+			await u.t.mutation(api.kits.install.add, { kitId, source: "shelf" })
+		).toEqual(closed);
+		expect(await kitTools(u)).toEqual([]);
+	});
+
+	it("earns the first kit badge", async () => {
+		const u = await asNewUser();
+		const kitId = await seedExamKit(u);
+
+		await u.t.mutation(api.kits.install.add, { kitId, source: "shelf" });
+
+		const badges = await u.root.run((ctx) =>
+			ctx.db
+				.query("user_achievements")
+				.withIndex("by_emotionalProfileId_and_achievementId", (q) =>
+					q
+						.eq("emotionalProfileId", u.profileId)
+						.eq("achievementId", "first-kit")
+				)
+				.collect()
+		);
+		expect(badges).toHaveLength(1);
+	});
+});
+
+describe("an installed kit's page", () => {
+	it("names each item's tool, keeps the copy when delisted, and marks gone content unavailable", async () => {
+		const u = await asNewUser();
+		const kitId = await seedExamKit(u);
+		const added = await u.t.mutation(api.kits.install.add, {
+			kitId,
+			source: "shelf",
+		});
+		const tools = await kitTools(u);
+		await u.root.run(async (ctx) => {
+			await ctx.db.patch("kits", kitId, { shelf: "delisted" });
+			const reset = await ctx.db
+				.query("exercises")
+				.withIndex("by_title", (q) => q.eq("title", "reset"))
+				.first();
+			if (reset) {
+				await ctx.db.patch("exercises", reset._id, { active: false });
+			}
+		});
+
+		const page = await u.t.query(api.kits.page.get, { kitId });
+
+		expect(page).toMatchObject({
+			installed: {
+				installId: added.ok ? added.installId : null,
+				tools: tools.map((t) => ({
+					itemKey: t.source.kind === "kit" ? t.source.itemKey : null,
+					toolId: t._id,
+				})),
+			},
+			kind: "shelf",
+		});
+		if (page.kind !== "shelf") {
+			return;
+		}
+		expect(page.kit.items.map((i) => i.unavailable ?? false)).toEqual([
+			true,
+			false,
+			false,
+		]);
+	});
+});
+
+describe("kits.mine.list", () => {
+	it("lists installed kits, and reads as null when kits are switched off", async () => {
+		const u = await asNewUser();
+		const kitId = await seedExamKit(u);
+		expect(await u.t.query(api.kits.mine.list, {})).toEqual({ installed: [] });
+
+		const added = await u.t.mutation(api.kits.install.add, {
+			kitId,
+			source: "shelf",
+		});
+
+		expect(await u.t.query(api.kits.mine.list, {})).toEqual({
+			installed: [
+				{
+					installId: added.ok ? added.installId : null,
+					kit: expect.objectContaining({
+						id: kitId,
+						name: "Exam night, sorted",
+					}),
+				},
+			],
+		});
+		vi.stubEnv("KITS_ENABLED", "false");
+		expect(await u.t.query(api.kits.mine.list, {})).toBeNull();
+	});
+});
+
+describe("memory.tools.markUsed", () => {
+	it("marks a kit tool used and sends tool_used with coarse properties only", async () => {
+		const u = await asNewUser();
+		const kitId = await seedExamKit(u);
+		await u.t.mutation(api.kits.install.add, { kitId, source: "shelf" });
+		const [reset] = await kitTools(u);
+		if (!reset) {
+			throw new Error("no kit tool");
+		}
+
+		await u.t.mutation(api.memory.tools.markUsed, {
+			signal: "exercise_finished",
+			toolId: reset._id,
+		});
+
+		const after = await u.root.run((ctx) =>
+			ctx.db.get("memory_items", reset._id)
+		);
+		expect(after?.usedAt).toBe(NOW);
+		const used = captured.filter((c) => c.event === "tool_used");
+		expect(used).toEqual([
+			expect.objectContaining({
+				properties: {
+					from_stress_experiment: false,
+					item_kind: "exercise",
+					kit_source: "shelf",
+					maker_type: "team",
+					origin: "kit",
+					plan: "free",
+					signal: "exercise_finished",
+				},
+			}),
+		]);
+		expect(JSON.stringify(used)).not.toContain(kitId);
+	});
+
+	it("covers the person's own tools too", async () => {
+		const u = await asNewUser();
+		const own = await u.root.run((ctx) =>
+			ctx.db.insert("memory_items", {
+				createdAt: NOW,
+				emotionalProfileId: u.profileId,
+				importance: 0.6,
+				lastSeenAt: NOW,
+				latest: true,
+				origin: "stated",
+				sightings: 1,
+				source: { kind: "user" },
+				status: "confirmed",
+				text: "A walk",
+				tool: { steps: [], whenToUse: "After a long day" },
+				type: "tool",
+				version: 1,
+			})
+		);
+
+		await u.t.mutation(api.memory.tools.markUsed, {
+			signal: "did_it",
+			toolId: own,
+		});
+
+		expect(
+			(await u.root.run((ctx) => ctx.db.get("memory_items", own)))?.usedAt
+		).toBe(NOW);
+		expect(captured.find((c) => c.event === "tool_used")?.properties).toEqual({
+			from_stress_experiment: false,
+			item_kind: "plain",
+			origin: "own",
+			plan: "free",
+			signal: "did_it",
+		});
+	});
+
+	it("does nothing with personal memory off", async () => {
+		const u = await asNewUser();
+		const kitId = await seedExamKit(u);
+		await u.t.mutation(api.kits.install.add, { kitId, source: "shelf" });
+		const [reset] = await kitTools(u);
+		if (!reset) {
+			throw new Error("no kit tool");
+		}
+		await u.root.run(async (ctx) => {
+			const prefs = await ctx.db
+				.query("preferences")
+				.withIndex("by_profile", (q) => q.eq("emotionalProfileId", u.profileId))
+				.unique();
+			if (prefs) {
+				await ctx.db.patch("preferences", prefs._id, {
+					personalMemoryEnabled: false,
+				});
+			}
+		});
+
+		await u.t.mutation(api.memory.tools.markUsed, {
+			signal: "exercise_finished",
+			toolId: reset._id,
+		});
+
+		expect(
+			(await u.root.run((ctx) => ctx.db.get("memory_items", reset._id)))?.usedAt
+		).toBeUndefined();
+		expect(captured.filter((c) => c.event === "tool_used")).toEqual([]);
+	});
+});
+
+describe("the memory profile", () => {
+	it("never draws on kit tools", async () => {
+		const u = await asNewUser();
+		const kitId = await seedExamKit(u);
+		await u.t.mutation(api.kits.install.add, { kitId, source: "shelf" });
+		const own = await u.root.run((ctx) =>
+			ctx.db.insert("memory_items", {
+				createdAt: NOW,
+				emotionalProfileId: u.profileId,
+				importance: 0.6,
+				lastSeenAt: NOW,
+				latest: true,
+				origin: "stated",
+				sightings: 1,
+				source: { kind: "user" },
+				status: "confirmed",
+				text: "Their brother Kofi lives in Accra.",
+				type: "person",
+				version: 1,
+			})
+		);
+
+		const input = await u.root.query(internal.memory.profile.buildInput, {
+			now: NOW,
+			profileId: u.profileId,
+		});
+
+		expect(input?.items.map((i) => i.id)).toEqual([own]);
 	});
 });
