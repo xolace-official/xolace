@@ -14,6 +14,7 @@ import {
 	revenuecatMock,
 } from "../test/mocks.helpers";
 import { itemKey } from "./items";
+import { KIT_TOOL_WEIGHT } from "./toolOutcomes";
 
 const store = vi.hoisted(() => new Map<string, FakeRagEntry>());
 vi.mock("../rag", () => ragFake(store));
@@ -257,6 +258,8 @@ async function seedOutcome(
 			itemId,
 			sessionId,
 		});
+		// The weight the answer moved, as crediting the card does.
+		await ctx.db.patch("memory_items", itemId, { importance: 0.7 });
 	});
 }
 
@@ -316,9 +319,14 @@ describe("every source, and what tools earned, follow their sources (#1079)", ()
 		await user.root.finishAllScheduledFunctions(vi.runAllTimers);
 
 		expect(await leftOfEach()).toEqual({ outcomes: 0, sources: ["kit"] });
-		expect(
-			store.has(`${user.profileId}|${itemKey(ids.user as Id<"memory_items">)}`)
-		).toBe(false);
+		for (const own of [ids.session, ids.user] as Id<"memory_items">[]) {
+			expect(store.has(`${user.profileId}|${itemKey(own)}`)).toBe(false);
+		}
+		const kit = await user.root.run((ctx) =>
+			ctx.db.get("memory_items", ids.kit as Id<"memory_items">)
+		);
+		expect(kit).toMatchObject({ importance: KIT_TOOL_WEIGHT });
+		expect(kit?.usedAt).toBeUndefined();
 	});
 
 	it("the data wipe takes every source and every outcome", async () => {

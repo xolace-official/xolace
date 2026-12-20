@@ -78,6 +78,7 @@ import { seenAgain } from "./momentPolicy";
 import { memoryPool } from "./pools";
 import { dropLinesCiting, queueProfileBuild } from "./profileStore";
 import { extractionOf, teaches, UNSCREENED_STATES } from "./readMarks";
+import { KIT_TOOL_WEIGHT } from "./toolOutcomes";
 import { itemLaneEntry } from "./tools";
 
 const WORKER = "memoryItems";
@@ -1823,7 +1824,8 @@ export async function beingErased(
 /**
  * One page of a profile's memory, gone. Memory off (`ownItemsOnly`) keeps their
  * kit tools: they weren't learned, and their installs still point at them
- * (`./kitTools`).
+ * (`./kitTools`). What use taught them goes with the outcome events, so each is
+ * back at the weight `addKitTool` gives, never used.
  */
 export async function drainMemoryItemsPage(
 	ctx: MutationCtx,
@@ -1851,6 +1853,9 @@ export async function drainMemoryItemsPage(
 		await ctx.db.delete("memory_items", item._id);
 	}
 	let full = items.length === PURGE_PAGE;
+	if (options.ownItemsOnly) {
+		full ||= (await forgetKitToolUse(ctx, profileId)) === PURGE_PAGE;
+	}
 	for (const table of [
 		"memory_item_queue",
 		"memory_item_extractions",
@@ -1879,6 +1884,32 @@ export async function drainMemoryItemsPage(
 		await ctx.db.delete("memory_forgets", forget._id);
 	}
 	return full || forgets.length === PURGE_PAGE;
+}
+
+/** One page of kit tools back as `addKitTool` made them; how many it reset. */
+async function forgetKitToolUse(
+	ctx: MutationCtx,
+	profileId: Id<"emotional_profiles">
+): Promise<number> {
+	const learned = await ctx.db
+		.query("memory_items")
+		.withIndex("by_emotionalProfileId_and_fromKit_and_latest", (q) =>
+			q.eq("emotionalProfileId", profileId).eq("fromKit", true)
+		)
+		.filter((q) =>
+			q.or(
+				q.neq(q.field("importance"), KIT_TOOL_WEIGHT),
+				q.neq(q.field("usedAt"), undefined)
+			)
+		)
+		.take(PURGE_PAGE);
+	for (const tool of learned) {
+		await ctx.db.patch("memory_items", tool._id, {
+			importance: KIT_TOOL_WEIGHT,
+			usedAt: undefined,
+		});
+	}
+	return learned.length;
 }
 
 export const drainMemoryItems = (
