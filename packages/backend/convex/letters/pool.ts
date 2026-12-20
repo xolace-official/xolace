@@ -7,6 +7,7 @@ import {
 	TAP_ONLY_ENTRY_TYPES,
 } from "../lib/xolacerSuggestion";
 import { quietWindowEndsAt } from "../outreach/quietWindow";
+import { ESCALATION_HOLD_MS, followUpHoldMs } from "../outreach/router";
 import { letterAimOf } from "./aims";
 import { languageOfLocale, letterProfileOf } from "./profiles";
 import {
@@ -79,10 +80,13 @@ export async function mayReceive(
 
 async function hasOpenHardFollowUp(
 	ctx: MutationCtx,
-	emotionalProfileId: Id<"emotional_profiles">
+	emotionalProfileId: Id<"emotional_profiles">,
+	now: number
 ): Promise<boolean> {
 	for (const status of OPEN_FOLLOW_UP) {
-		const escalated = await ctx.db
+		const holds = (card: Doc<"follow_up_cards">) =>
+			status !== "superseded" || card.createdAt + followUpHoldMs(card) > now;
+		const escalated = ctx.db
 			.query("follow_up_cards")
 			.withIndex("by_profile_escalation_status", (q) =>
 				q
@@ -90,9 +94,14 @@ async function hasOpenHardFollowUp(
 					.eq("escalationDerived", true)
 					.eq("status", status)
 			)
-			.first();
-		if (escalated) {
-			return true;
+			.order("desc");
+		for await (const card of escalated) {
+			if (holds(card)) {
+				return true;
+			}
+			if (card._creationTime <= now - ESCALATION_HOLD_MS) {
+				break;
+			}
 		}
 		const newest = await ctx.db
 			.query("follow_up_cards")
@@ -101,7 +110,7 @@ async function hasOpenHardFollowUp(
 			)
 			.order("desc")
 			.take(FOLLOW_UP_PROBE_MAX);
-		if (newest.some((card) => card.tier === "acute")) {
+		if (newest.some((card) => card.tier === "acute" && holds(card))) {
 			return true;
 		}
 	}
@@ -123,7 +132,7 @@ export async function awayUntil(
 	if (quietEnds !== null) {
 		return quietEnds;
 	}
-	return (await hasOpenHardFollowUp(ctx, emotionalProfileId))
+	return (await hasOpenHardFollowUp(ctx, emotionalProfileId, now))
 		? now + FOLLOW_UP_LOOK_AGAIN_MS
 		: null;
 }

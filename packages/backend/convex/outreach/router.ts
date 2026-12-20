@@ -80,7 +80,7 @@ export async function accountDeleted(
 	);
 }
 
-function escalationCardHoldMs(card: Doc<"follow_up_cards">): number {
+export function followUpHoldMs(card: Doc<"follow_up_cards">): number {
 	return Math.min(followUpLifetimeMs(card.tier), ESCALATION_HOLD_MS);
 }
 
@@ -103,7 +103,7 @@ export async function openEscalationCard(
 			if (card._creationTime <= now - ESCALATION_HOLD_MS) {
 				break;
 			}
-			if (card.createdAt + escalationCardHoldMs(card) > now) {
+			if (card.createdAt + followUpHoldMs(card) > now) {
 				return card;
 			}
 		}

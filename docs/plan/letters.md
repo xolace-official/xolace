@@ -401,9 +401,11 @@ first, then `lighter`; after the window (or with no aim) it reads `by_pool_band`
 - may still receive at all (`mayReceive`: opted in, adult, the account active and not
   being deleted or wiped), not inside their quiet window now (`quietWindowEndsAt`,
   `outreach/quietWindow.ts`; skipped, not reserved, #749), and no open acute or
-  escalation-derived follow-up (turned away **for themselves**). Escalation-derived
-  cards have their own index, so that check is exact for every open status,
-  superseded included; acute ones are looked for among the newest
+  escalation-derived follow-up (turned away **for themselves**). A superseded card
+  is never answered for the user who walked away from it, so it holds only for its
+  lifetime, at most 72 hours (`followUpHoldMs`, the outreach router's bound); a live
+  one holds until it expires. Escalation-derived cards have their own index, so that
+  check is exact for every open status; acute ones are looked for among the newest
   `FOLLOW_UP_PROBE_MAX` (20) cards per status. That half is a bound, not a guarantee:
   an acute card under more than 20 newer cards of its status (most likely superseded
   ones) is missed, accepted so a placement's reads stay bounded.
