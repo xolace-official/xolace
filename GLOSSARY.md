@@ -356,6 +356,12 @@ kit it came from, however much it changes, and the original is untouched. Not ed
 **installed kit**, which changes only the user's copy and keeps it the same kit.
 _Avoid_: fork, copy, clone
 
+**link-only kit**:
+A support kit its maker shares by link without putting it on the shelf. Anyone with the
+link can install it; Xolace hasn't reviewed it, and says so before it is added. Not a
+kit on the shelf, which is reviewed before it lists.
+_Avoid_: unlisted kit, private kit, shared kit
+
 **takedown**:
 Xolace removing a support kit, or one item of it, for content its rules ban. It reaches
 every installed copy. Not a **delisting** or a **withdrawal**.
