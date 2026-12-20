@@ -263,6 +263,37 @@ back, so it is not outreach and ignores outreach opt-outs.
 
 ### Between users
 
+**Xolacer**:
+A trained peer volunteer, promoted by Xolace staff by hand, whom a user can ask to chat.
+Not a therapist and not AI. A Xolacer is still a user and a camper.
+_Avoid_: ambassador
+
+**camper**:
+Xolace's own word for a user in product copy. Every user is a camper, Xolacers included.
+
+**seeker**:
+The user in a Xolacer chat who is seeking help from the Xolacer. A role in one chat, not
+a kind of user.
+
+**Xolacer chat**:
+A one-to-one chat between a seeker and a Xolacer, which the seeker asks for and the
+Xolacer accepts.
+_Avoid_: DM, Xolacer DM
+
+**camper tag**:
+The name a Xolacer sees for a seeker (`Camper####`) in place of the seeker's real name.
+Each Xolacer sees a different one for the same seeker.
+
+**announcement**:
+A post Xolace staff send to every user, shown in Connect. Not outreach, and not a
+message between users.
+_Avoid_: Xolace channel, broadcast
+
+**huddle**:
+A small group chat that opens and closes at set times, guided by an AI facilitator.
+Planned, not built.
+_Avoid_: circle, group chat
+
 **letter**:
 A short, anonymous message of encouragement that one user (the **sender**) writes for
 a stranger, and Xolace chooses who receives it (the **recipient**, always someone who
