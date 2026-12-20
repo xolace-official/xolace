@@ -7,7 +7,7 @@ import { keepReferrerLink, referrerUnread } from "./pending-links";
 /**
  * Reads Play's install referrer once per install (Android), for whichever
  * link kind it carries: `gift_<code>` from a gift page. One read for every
- * kind, mounted beside their hosts, which wait for it.
+ * kind; `PendingLinksOpener` waits for it before opening any kind (Android).
  */
 export function LinkReferrerHost({ kinds }: { kinds: readonly LinkKind[] }) {
 	// biome-ignore lint/plugin/no-unreasoned-effect: reads Android's Play install referrer for a pending link, once.

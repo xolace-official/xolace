@@ -51,7 +51,7 @@ function useUncovered() {
 	return revealed && !held;
 }
 
-/** Play's install referrer, read once for every link kind; their hosts wait for it. */
+/** Play's install referrer, read once for every link kind; the link opener waits for it. */
 function LinkReferrer() {
 	return createElement(LinkReferrerHost, { kinds: LINK_KINDS });
 }

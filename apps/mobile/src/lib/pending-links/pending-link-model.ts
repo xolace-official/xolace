@@ -134,23 +134,3 @@ export function referrerValue(
 	);
 	return pattern.exec(decodedPart(referrer))?.[1];
 }
-
-/**
- * May the opener open a kept link now? Nothing covers the app, it's past the
- * landing hand-off ("/", so it opens over Today, not under it), no sheet is up,
- * and it isn't still where it last opened one: that screen hasn't shown yet,
- * and the next waits until it has shown and gone.
- */
-export function mayOpenLink({
-	openedAt,
-	pathname,
-	presented,
-	uncovered,
-}: {
-	openedAt: string | null;
-	pathname: string;
-	presented: boolean;
-	uncovered: boolean;
-}): boolean {
-	return uncovered && pathname !== "/" && !presented && pathname !== openedAt;
-}

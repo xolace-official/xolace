@@ -1,9 +1,11 @@
 import { usePathname } from "expo-router";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Platform } from "react-native";
-import { linkOpener, useOpenableKinds } from "./link-openers";
-import { type LinkKind, mayOpenLink } from "./pending-link-model";
-import { takeNextPendingLink, usePendingLinksChanged } from "./pending-links";
+import { useOpenableKinds } from "./link-openers";
+import { msUntilShowTimeout, type OpenGate } from "./open-gate";
+import { openNextLink } from "./open-next-link";
+import type { LinkKind } from "./pending-link-model";
+import { usePendingLinksChanged } from "./pending-links";
 
 interface Props {
 	/** Is a sheet or modal up? What it opens waits for it to close. */
@@ -17,40 +19,35 @@ interface Props {
 /**
  * The one opener of kept links, for every kind whose host is mounted: after
  * sign-in, signup and onboarding, and once the app is uncovered. It opens one
- * at a time, in `kinds` order, so two sheets never stack: the next waits until
- * the first one's screen has shown and gone. On Android each kind first waits
- * for the install referrer (`LinkReferrerHost`).
+ * at a time, in `kinds` order (`openNextLink`): the next waits until the first
+ * one's screen, sheet or pushed page, has shown and gone. On Android each kind
+ * first waits for the install referrer (`LinkReferrerHost`).
  */
 export function PendingLinksOpener({ isPresented, kinds, uncovered }: Props) {
 	const pathname = usePathname();
 	const stored = usePendingLinksChanged();
 	const openable = useOpenableKinds();
-	/** Where the last one opened from, until the app leaves it for its screen. */
-	const openedAt = useRef<string | null>(null);
+	const gate = useRef<OpenGate>(null);
+	/** Bumped when an opened screen's time to show runs out, to look again. */
+	const [timedOut, setTimedOut] = useState(0);
 
-	// biome-ignore lint/correctness/useExhaustiveDependencies: stored and openable are triggers: look again once a value is kept, the referrer read, or a kind's host mounts.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: stored, openable and timedOut are triggers: look again once a value is kept, the referrer read, a kind's host mounts, or a screen never showed.
 	// biome-ignore lint/plugin/no-unreasoned-effect: opens a kept link (expo-router) once nothing covers the app.
 	useEffect(() => {
-		if (openedAt.current !== pathname) {
-			openedAt.current = null;
-		}
-		const presented = isPresented(pathname);
-		if (
-			!mayOpenLink({
-				openedAt: openedAt.current,
-				pathname,
-				presented,
-				uncovered,
-			})
-		) {
+		const now = Date.now();
+		gate.current = openNextLink(
+			gate.current,
+			{ now, pathname, presented: isPresented(pathname), uncovered },
+			kinds,
+			Platform.OS
+		);
+		const wait = msUntilShowTimeout(gate.current, now);
+		if (wait === null) {
 			return;
 		}
-		const next = takeNextPendingLink(kinds, Platform.OS);
-		if (next !== null) {
-			openedAt.current = pathname;
-			linkOpener(next.kindName)?.(next.open);
-		}
-	}, [stored, openable, pathname, uncovered, isPresented, kinds]);
+		const timer = setTimeout(() => setTimedOut((n) => n + 1), wait);
+		return () => clearTimeout(timer);
+	}, [stored, openable, timedOut, pathname, uncovered, isPresented, kinds]);
 
 	return null;
 }

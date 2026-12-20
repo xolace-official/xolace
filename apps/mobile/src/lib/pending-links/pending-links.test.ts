@@ -71,7 +71,7 @@ describe("pending links of two kinds", () => {
 		expect(takePendingLink(OTHER)).toEqual(link("xyz", "referrer"));
 	});
 
-	it("opens two kinds waiting together one at a time, in kinds order", () => {
+	it("takes kept links of two kinds in kinds order, whichever was kept first", () => {
 		setLinkOpener(GIFT, mounted);
 		setLinkOpener(OTHER, mounted);
 		keepLink(OTHER, "xyz", "paste");
