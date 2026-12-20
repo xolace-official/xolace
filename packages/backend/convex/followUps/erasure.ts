@@ -2,12 +2,17 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { deleteResponsesForCard } from "../followUpResponses";
 import { ACTIVE_STATUSES, cancelFollowUpWorkflow } from "../followUps";
+import { purgeNoteItems } from "../memory/items";
 import { collapseCard } from "../outreach/telegram/checkIn";
 
 // Batches inside the account deletion and retention jobs, among their other steps.
 const BATCH_SIZE = 50;
 
-/** Deletes a card with its responses, its Telegram message and its workflow. */
+/**
+ * Deletes a card with its responses, its Telegram message, its workflow and
+ * its credits; on a card opened without a session, also what its What helped?
+ * words kept. A session's cascade takes those for a session's card.
+ */
 export async function purgeCard(
 	ctx: MutationCtx,
 	card: Doc<"follow_up_cards">
@@ -17,13 +22,15 @@ export async function purgeCard(
 	}
 	await collapseCard(ctx, card._id);
 	await deleteResponsesForCard(ctx, card._id);
-	// A card opened without a session has no session cascade to take these.
 	const credits = await ctx.db
 		.query("memory_outcome_events")
 		.withIndex("by_cardId", (q) => q.eq("cardId", card._id))
 		.collect();
 	for (const credit of credits) {
 		await ctx.db.delete("memory_outcome_events", credit._id);
+	}
+	if (card.sessionId === undefined) {
+		await purgeNoteItems(ctx, card);
 	}
 	await ctx.db.delete("follow_up_cards", card._id);
 }

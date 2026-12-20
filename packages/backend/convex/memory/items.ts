@@ -1128,7 +1128,7 @@ async function keepItem(
 		quote: said.quote,
 		sessionId,
 		sightings: 1,
-		source: { kind: "session" },
+		source: sessionId ? { kind: "session" } : { kind: "user" },
 		status: "suggested",
 		text: said.text,
 		tool: said.tool,
@@ -1718,6 +1718,37 @@ async function deleteSessionItems(
 		.query("memory_items")
 		.withIndex("by_sessionId", (q) => q.eq("sessionId", sessionId))
 		.collect();
+	return await deleteItems(ctx, profileId, items);
+}
+
+/**
+ * Erases what a follow-up card's What helped? words kept. A card opened
+ * without a session has no session to take them (`purgeCard`).
+ */
+export async function purgeNoteItems(
+	ctx: MutationCtx,
+	card: Doc<"follow_up_cards">
+): Promise<void> {
+	const ids = [
+		...(card.helpedNote?.kept ?? []),
+		...(card.helpedNote?.revised ?? []),
+	];
+	const items: Doc<"memory_items">[] = [];
+	for (const id of ids) {
+		const item = await ctx.db.get("memory_items", id);
+		if (item && item.emotionalProfileId === card.emotionalProfileId) {
+			items.push(item);
+		}
+	}
+	const lostNewest = await deleteItems(ctx, card.emotionalProfileId, items);
+	await restoreNewest(ctx, card.emotionalProfileId, [...new Set(lostNewest)]);
+}
+
+async function deleteItems(
+	ctx: MutationCtx,
+	profileId: Id<"emotional_profiles">,
+	items: Doc<"memory_items">[]
+): Promise<Id<"memory_items">[]> {
 	await deleteItemEntries(
 		ctx,
 		profileId,
