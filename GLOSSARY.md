@@ -376,6 +376,8 @@ _Avoid_: unpublish, delete (for a kit)
 **stress experiment**:
 One support kit item Xolace offers a user on its own to try, with a check-in afterwards
 asking whether it worked for them. A way of offering a kit item, not a separate thing.
+Every unasked kit offer is one; a kit item the user opens, or that Talk names when they
+describe the moment or ask, is not.
 _Avoid_: challenge, tip, hack
 
 ### Pieces and gifts
