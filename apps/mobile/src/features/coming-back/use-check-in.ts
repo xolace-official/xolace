@@ -66,10 +66,15 @@ export function useCheckInData(): CheckIn {
 	}
 	const episode =
 		fromParams || linkedId || answeredId ? null : useEpisode.getState;
-	// It got moved lays the anchor it returns over the card (#1111).
-	const moving = useEventMove(fromParams ? own : notOwn, (cardId, movedTo) =>
-		episode?.().moveCard(cardId, movedTo)
-	);
+	// It got moved lays the anchor it returns over the card (#1111). An event
+	// check-in's card closes instead: the new day gets its own (#1249).
+	const moving = useEventMove(fromParams ? own : notOwn, (cardId, movedTo) => {
+		if (moving.card?.origin === "event_check_in") {
+			close();
+			return;
+		}
+		episode?.().moveCard(cardId, movedTo);
+	});
 	const { card } = moving;
 	const reduced = useEffectiveReducedMotion();
 	const posthog = usePostHog();

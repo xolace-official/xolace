@@ -21,9 +21,10 @@ import { useCheckInData } from "./use-check-in";
 const backend = vi.hoisted(() => ({
 	answered: {} as Record<string, unknown>,
 	called: [] as [string, unknown][],
-	outcome: "accepted" as string,
+	outcome: "accepted" as unknown,
 	params: {} as Record<string, string>,
-	waiting: undefined as unknown,
+	/** The waiting cards, newest first. */
+	waiting: [] as WaitingCard[],
 }));
 
 vi.mock("convex/react", () => ({
@@ -39,8 +40,13 @@ vi.mock("convex/react", () => ({
 		if (name === "followUps/waiting:getAnswered") {
 			return backend.answered[args.cardId ?? ""];
 		}
+		// As the server reads it: the card named while it waits, else the newest.
 		if (name === "followUps/waiting:getWaitingCard") {
-			return backend.waiting;
+			return (
+				backend.waiting.find((c) => c._id === args.cardId) ??
+				backend.waiting[0] ??
+				null
+			);
 		}
 		// A card from You's Follow-ups with no anchor: its mirror's answers.
 		return name === "followUps/waiting:getAnchor" ? null : undefined;
@@ -110,7 +116,7 @@ describe("useCheckInData", () => {
 		backend.called = [];
 		backend.outcome = "accepted";
 		backend.params = {};
-		backend.waiting = undefined;
+		backend.waiting = [];
 		vi.clearAllMocks();
 	});
 
@@ -167,9 +173,9 @@ describe("useCheckInData", () => {
 	});
 
 	/** An event check-in's push, opening its card (#1249). */
-	const fromPush = async (waiting: WaitingCard) => {
+	const fromPush = async (waiting: WaitingCard, newer: WaitingCard[] = []) => {
 		backend.params = { cardId: waiting._id, from: "push" };
-		backend.waiting = waiting;
+		backend.waiting = [...newer, waiting];
 		const hook = renderHook(() => useCheckInData(), undefined);
 		// The return is marked before the card is read.
 		await act(async () => {
@@ -227,6 +233,68 @@ describe("useCheckInData", () => {
 		});
 		expect(moment.result().state.declinable).toBe(false);
 		moment.unmount();
+	});
+
+	it("opens the push's own card when a newer card is also waiting", async () => {
+		const hook = await fromPush(
+			{ ...card("card_d"), checkInKind: "day_of", origin: "event_check_in" },
+			[card("card_s")]
+		);
+		expect(hook.result().state.card?._id).toBe("card_d");
+		hook.unmount();
+	});
+
+	it("closes an event check-in once It got moved: the new day gets its own", async () => {
+		const anchor = {
+			answers: [
+				{
+					answer: "steady_enough",
+					label: "Steady enough",
+					response: "lighter",
+				},
+				{ answer: "moved", label: "It got moved" },
+			],
+			date: "2026-12-14",
+			kind: "event",
+			question: "Today's the day you mentioned. How are you feeling about it?",
+		} satisfies WaitingCard["anchor"];
+		backend.outcome = {
+			anchor: { ...anchor, date: "2026-12-30" },
+			outcome: "moved",
+		};
+		const hook = await fromPush({
+			...card("card_d"),
+			anchor,
+			checkInKind: "day_of",
+			origin: "event_check_in",
+		});
+
+		await act(async () => {
+			hook.result().actions.move("2026-12-30");
+			await Promise.resolve();
+		});
+
+		expect(backend.called).toContainEqual([
+			"followUps/eventMove:moveEvent",
+			{ cardId: "card_d", date: "2026-12-30" },
+		]);
+		expect(router.back).toHaveBeenCalled();
+		hook.unmount();
+	});
+
+	it("lets a moment's card opened from You's Follow-ups be declined", () => {
+		backend.params = {
+			cardId: "card_m",
+			checkInKind: "moment",
+			origin: "event_check_in",
+			tier: "standard",
+		};
+		const hook = renderHook(() => useCheckInData(), undefined);
+		expect(hook.result().state).toMatchObject({
+			declinable: true,
+			eyebrow: CHECK_IN.eyebrowEvent,
+		});
+		hook.unmount();
 	});
 
 	it("keeps Checking back in on a session's card", async () => {
