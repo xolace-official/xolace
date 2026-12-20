@@ -1,5 +1,6 @@
 import { api } from "@xolace/backend/api";
 import { useMutation, useQuery } from "convex/react";
+import type { FunctionReturnType } from "convex/server";
 import { router } from "expo-router";
 import { usePostHog } from "posthog-react-native";
 import { useEffect, useRef } from "react";
@@ -12,7 +13,18 @@ import { useOpenKitItem } from "./items/use-open-kit-item";
 import type { KitPageScreenData } from "./kit-page-data";
 import { installSource, pageState } from "./kit-page-model";
 
-const viewYourKits = () => router.push("/kits");
+type AddResult = FunctionReturnType<typeof api.kits.install.add>;
+
+function toastAdded(result: AddResult, viewYourKits: () => void) {
+	if (!result.ok) {
+		toast(KIT_PAGE.closed, { variant: "warning" });
+		return;
+	}
+	toast(result.existing ? KIT_PAGE.add.already : KIT_PAGE.add.added, {
+		action: { label: KIT_PAGE.add.view, onPress: viewYourKits },
+		haptic: playAffirmativePress,
+	});
+}
 
 /**
  * A support kit's page: the one place it reads Convex and sends `kit_page_opened`,
@@ -46,21 +58,19 @@ export function useKitPage(
 		});
 	}, [from, kitId, page, posthog]);
 
+	// Your kits may already be under this page (opened from it): go back to it then.
+	const viewYourKits = () =>
+		from === "installed" ? router.dismissTo("/kits") : router.push("/kits");
+
 	const add = () =>
-		adding.run(() =>
-			addKit({ kitId, source: installSource(from) })
-				.then((result) => {
-					if (!result.ok) {
-						toast(KIT_PAGE.closed, { variant: "warning" });
-						return;
-					}
-					toast(result.existing ? KIT_PAGE.add.already : KIT_PAGE.add.added, {
-						action: { label: KIT_PAGE.add.view, onPress: viewYourKits },
-						haptic: playAffirmativePress,
-					});
-				})
-				.catch(() => toast(KIT_PAGE.add.failed, { variant: "danger" }))
-		);
+		adding.run(async () => {
+			try {
+				const result = await addKit({ kitId, source: installSource(from) });
+				toastAdded(result, viewYourKits);
+			} catch {
+				toast(KIT_PAGE.add.failed, { variant: "danger" });
+			}
+		});
 
 	return {
 		actions: {

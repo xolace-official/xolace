@@ -2,13 +2,14 @@ import { captureException } from "@sentry/react-native";
 import { api } from "@xolace/backend/api";
 import { useConvex } from "convex/react";
 import type { FunctionArgs } from "convex/server";
-import { router } from "expo-router";
+import { router, useFocusEffect } from "expo-router";
 import { usePostHog } from "posthog-react-native";
+import { useRef } from "react";
 import type { KitPageItem } from "@/components/support-kit/support-kit-model";
 import { usePaywall } from "@/features/purchases/use-paywall";
 import { usePlusEntitlement } from "@/features/purchases/use-plus-entitlement";
 import { playSoftPress } from "@/lib/haptics";
-import { openedFromTool } from "@/lib/tool-use/tool-use-store";
+import { leftToolContent, openedFromTool } from "@/lib/tool-use/tool-use-store";
 import {
 	type InstalledKit,
 	type ItemOpen,
@@ -34,6 +35,17 @@ export function useOpenKitItem(installed: InstalledKit | null) {
 	const convex = useConvex();
 	const posthog = usePostHog();
 	const locked = usePlusEntitlement().status === "free";
+	// The Xolacer item waits on a read; it opens nothing once they've left the page.
+	// Back on the page, an item's content was left unfinished (a finish marks the
+	// tool before returning), so the tool is no longer in use.
+	const onPage = useRef<boolean>(true);
+	useFocusEffect(() => {
+		onPage.current = true;
+		leftToolContent();
+		return () => {
+			onPage.current = false;
+		};
+	});
 
 	const openXolacer = async (specialty: string) => {
 		const person = await convex
@@ -44,6 +56,9 @@ export function useOpenKitItem(installed: InstalledKit | null) {
 				captureException(error);
 				return null;
 			});
+		if (!onPage.current) {
+			return;
+		}
 		if (person) {
 			router.push({
 				params: { profileId: person.xolacerProfileId, specialty },
@@ -95,8 +110,15 @@ export function useOpenKitItem(installed: InstalledKit | null) {
 		}
 		playSoftPress();
 		if (open.kind === "track" && locked) {
-			posthog.capture("plus_upsell_tapped", { surface: KIT_ITEM });
-			posthog.capture("plus_upsell_shown", { surface: KIT_ITEM });
+			// The track's own upsell events, with the kit item as where it came from.
+			posthog.capture("browse_paywall_tapped", {
+				from: KIT_ITEM,
+				slug: open.key,
+			});
+			posthog.capture("browse_paywall_shown", {
+				from: KIT_ITEM,
+				slug: open.key,
+			});
 			usePaywall.getState().open(KIT_ITEM);
 			return;
 		}

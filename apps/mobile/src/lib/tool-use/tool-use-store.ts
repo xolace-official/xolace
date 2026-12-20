@@ -13,3 +13,11 @@ export const useToolInUse = create<{ inUse: ToolInUse | null }>(() => ({
 export function openedFromTool(inUse: Omit<ToolInUse, "at">) {
 	useToolInUse.setState({ inUse: { ...inUse, at: Date.now() } });
 }
+
+/**
+ * They're back where the tool was opened from without finishing: a later finish
+ * of the same kind of content didn't come from the tool, so it marks nothing.
+ */
+export function leftToolContent() {
+	useToolInUse.setState({ inUse: null });
+}
