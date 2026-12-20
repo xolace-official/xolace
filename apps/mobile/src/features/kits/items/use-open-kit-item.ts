@@ -111,15 +111,9 @@ export function useOpenKitItem(installed: InstalledKit | null) {
 		}
 		playSoftPress();
 		if (open.kind === "track" && locked) {
-			// The track's own upsell events, with the kit item as where it came from.
-			posthog.capture("browse_paywall_tapped", {
-				from: KIT_ITEM,
-				slug: open.key,
-			});
-			posthog.capture("browse_paywall_shown", {
-				from: KIT_ITEM,
-				slug: open.key,
-			});
+			// The existing Plus upsell events, with the kit item as their surface (#1223).
+			posthog.capture("plus_upsell_tapped", { surface: KIT_ITEM });
+			posthog.capture("plus_upsell_shown", { surface: KIT_ITEM });
 			usePaywall.getState().open(KIT_ITEM);
 			return;
 		}

@@ -29,7 +29,7 @@ experiments (#1244) derive it.
 
 **Plus:** no new event. A free user's track from a kit item opens the paywall on the
 `kit_item` surface (its line: the kit's steps are theirs either way), with
-the track's own `browse_paywall_tapped`/`_shown` with `from: kit_item`; `library_paywall_shown`/`_tapped`
+`plus_upsell_tapped`/`_shown` with `surface: kit_item`; `library_paywall_shown`/`_tapped`
 carry `origin: kit_item` when the reader was opened from a kit item.
 
 The other server events #1223 settles (`stress_experiment_offered` …) are added here by
