@@ -1,9 +1,16 @@
-import { v } from "convex/values";
+import { type Infer, v } from "convex/values";
 import type { Doc } from "../_generated/dataModel";
 import { type QueryCtx, query } from "../_generated/server";
 import { requireAuth } from "../lib/auth";
+import { clientNow, queryNowArg } from "../lib/queryClock";
+import { memoryAccess } from "../memory/gate";
 import { contentAvailable } from "./content";
 import { installOf } from "./install";
+import {
+	installedReachOut,
+	installedReachOutValidator,
+	KEPT_FOR_COPIES,
+} from "./installItems";
 import {
 	type ClientItem,
 	clientItem,
@@ -19,13 +26,6 @@ import {
 } from "./validators";
 
 const closed = { kind: "closed" as const };
-
-/** Shelf states whose installed copies stay readable: a takedown purges them. */
-const KEPT_FOR_COPIES = new Set<Doc<"kits">["shelf"]>([
-	"listed",
-	"delisted",
-	"withdrawn",
-]);
 
 /**
  * The kit and version a page shows: their own copy's version when they have
@@ -44,6 +44,49 @@ async function shownKit(
 	return await listedKit(ctx, kit);
 }
 
+const installedToolValidator = v.object({
+	itemKey: v.string(),
+	/** A reach out slot's fill; absent while unfilled (#1235). */
+	reachOut: v.optional(installedReachOutValidator),
+	/** A timer item's minutes, once they set their own (#1235). */
+	timerMinutes: v.optional(v.number()),
+	toolId: v.id("memory_items"),
+});
+type InstalledTool = Infer<typeof installedToolValidator>;
+
+/**
+ * Their copy's items: each one's tool, plus a timer's minutes they set and a
+ * reach out slot's fill (#1235). A slot whose person is forgotten, erased or
+ * behind personal memory off reads as unfilled.
+ */
+async function installedTools(
+	ctx: QueryCtx,
+	install: Doc<"kit_installs">,
+	now: number
+) {
+	const access = await memoryAccess(
+		ctx,
+		install.emotionalProfileId,
+		"rememberScreen"
+	);
+	const tools: InstalledTool[] = [];
+	for (const entry of install.items) {
+		if (entry.removed) {
+			continue;
+		}
+		const reachOut = await installedReachOut(ctx, access, entry, now);
+		tools.push({
+			itemKey: entry.itemKey,
+			toolId: entry.toolId,
+			...(entry.timerMinutes === undefined
+				? {}
+				: { timerMinutes: entry.timerMinutes }),
+			...(reachOut ? { reachOut } : {}),
+		});
+	}
+	return tools;
+}
+
 /**
  * A kit's "album" page (#1192). A kit that's switched off, unknown, or not on
  * the shelf reads as `closed`, never as not-found, so a page can't tell the
@@ -52,7 +95,7 @@ async function shownKit(
  * link-only kit, by its share id, joins with #1240.
  */
 export const get = query({
-	args: { kitId: v.string() },
+	args: { kitId: v.string(), now: queryNowArg },
 	handler: async (ctx, args) => {
 		const { profile } = await requireAuth(ctx);
 		if (!kitsEnabled()) {
@@ -79,9 +122,7 @@ export const get = query({
 				? {
 						installed: {
 							installId: install._id,
-							tools: install.items
-								.filter((i) => !i.removed)
-								.map((i) => ({ itemKey: i.itemKey, toolId: i.toolId })),
+							tools: await installedTools(ctx, install, clientNow(args.now)),
 						},
 					}
 				: {}),
@@ -106,9 +147,7 @@ export const get = query({
 			installed: v.optional(
 				v.object({
 					installId: v.id("kit_installs"),
-					tools: v.array(
-						v.object({ itemKey: v.string(), toolId: v.id("memory_items") })
-					),
+					tools: v.array(installedToolValidator),
 				})
 			),
 			isMaker: v.boolean(),

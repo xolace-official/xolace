@@ -1582,6 +1582,56 @@ async function anchoredItem(
 		: null;
 }
 
+const PEOPLE_READ = 50;
+
+/**
+ * Their own people, to fill a kit's reach out slot (#1235): told `person` items
+ * they can still see, newest first. None with personal memory off.
+ */
+export async function toldPeople(
+	ctx: QueryCtx,
+	access: MemoryAccess,
+	now: number
+): Promise<Doc<"memory_items">[]> {
+	if (!access.personalMemory) {
+		return [];
+	}
+	const latest = await ctx.db
+		.query("memory_items")
+		.withIndex("by_emotionalProfileId_and_fromKit_and_type_and_latest", (q) =>
+			q
+				.eq("emotionalProfileId", access.profileId)
+				.eq("fromKit", undefined)
+				.eq("type", "person")
+				.eq("latest", true)
+		)
+		.order("desc")
+		.take(PEOPLE_READ);
+	const people: Doc<"memory_items">[] = [];
+	for (const item of latest) {
+		const held = await heldItem(ctx, access, item, now);
+		if (held && isTold(held)) {
+			people.push(held);
+		}
+	}
+	return people;
+}
+
+/**
+ * The person a reach out slot holds (#1235): the newest version of their
+ * chain while they can still see it; null once it's forgotten, erased, or
+ * personal memory is off, so the slot reads as unfilled, never a dead name.
+ */
+export async function filledPerson(
+	ctx: QueryCtx,
+	access: MemoryAccess,
+	itemId: Id<"memory_items">,
+	now: number
+): Promise<Doc<"memory_items"> | null> {
+	const item = await anchoredItem(ctx, access, itemId, now);
+	return item?.type === "person" && isTold(item) ? item : null;
+}
+
 export async function anchoredTool(
 	ctx: QueryCtx,
 	access: MemoryAccess,

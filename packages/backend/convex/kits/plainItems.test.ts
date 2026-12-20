@@ -1,0 +1,338 @@
+// @vitest-environment edge-runtime
+import workpoolTest from "@convex-dev/workpool/test";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { api, internal } from "../_generated/api";
+import type { Id } from "../_generated/dataModel";
+import { asNewUser, type SeededUser } from "../test/harness.helpers";
+
+/** Plain items (#1235): a timer's own minutes, a reach out slot's fill. */
+
+const mocks = vi.hoisted(() => () => import("../test/mocks.helpers"));
+const captured = vi.hoisted(
+	() => [] as { event: string; properties?: Record<string, unknown> }[]
+);
+vi.mock("../posthog", () => ({
+	posthog: {
+		capture: (
+			_ctx: unknown,
+			args: { event: string; properties?: Record<string, unknown> }
+		) => {
+			captured.push(args);
+			return Promise.resolve();
+		},
+	},
+}));
+vi.mock("../lib/aggregates", async () => (await mocks()).aggregatesMock());
+vi.mock("../rag", async () => (await mocks()).ragMock());
+vi.mock("../revenuecat", async () => (await mocks()).revenuecatMock(false));
+// Forgetting starts a purge workflow; the forget itself hides the item at once.
+vi.mock("@convex-dev/workflow", async (orig) => {
+	const real = await orig<typeof import("@convex-dev/workflow")>();
+	class WorkflowManager extends real.WorkflowManager {
+		start = () => Promise.resolve("wf_forget" as never);
+	}
+	return { ...real, WorkflowManager };
+});
+
+const NOW = Date.UTC(2026, 11, 20, 12);
+const SLOT = "Someone who makes you laugh";
+
+beforeEach(() => {
+	captured.length = 0;
+	vi.useFakeTimers({ toFake: ["Date"] });
+	vi.setSystemTime(NOW);
+});
+
+afterEach(() => {
+	vi.useRealTimers();
+	vi.unstubAllEnvs();
+});
+
+const ITEMS = [
+	{
+		action: { kind: "timer" as const, minutes: 10 },
+		howToTell: "You can start the next page",
+		kind: "plain" as const,
+		name: "Ten minutes away",
+		steps: ["Walk round the block"],
+		whenToUse: "When revision stops going in",
+	},
+	{
+		action: { kind: "reach_out" as const, slot: SLOT },
+		howToTell: "You laughed once",
+		kind: "plain" as const,
+		name: "Text someone",
+		steps: ["Say where you're at"],
+		whenToUse: "When it feels like everyone else has it sorted",
+	},
+	{
+		howToTell: "The kettle's on",
+		kind: "plain" as const,
+		name: "Make tea",
+		steps: [],
+		whenToUse: "When you need a pause",
+	},
+];
+
+async function installed(u: SeededUser) {
+	const kitId = await u.root.mutation(internal.kits.seed.seedTeamKit, {
+		coverKey: "dawn",
+		forWhen: "A long night of revision",
+		items: ITEMS,
+		name: "Revision night",
+		needs: [{ label: "Exams", slug: "exams" }],
+		section: { line: "From people who've been there", title: "Exam season" },
+	});
+	const added = await u.t.mutation(api.kits.install.add, {
+		kitId,
+		source: "shelf",
+	});
+	if (!added.ok) {
+		throw new Error("not added");
+	}
+	const page = await u.t.query(api.kits.page.get, { kitId });
+	if (page.kind !== "shelf") {
+		throw new Error("closed");
+	}
+	const [timer, reachOut, tea] = page.kit.items.map((i) => i.itemKey);
+	if (!(timer && reachOut && tea)) {
+		throw new Error("items missing");
+	}
+	return { installId: added.installId, keys: { reachOut, tea, timer }, kitId };
+}
+
+async function tools(u: SeededUser, kitId: Id<"kits">) {
+	const page = await u.t.query(api.kits.page.get, { kitId, now: NOW });
+	return page.kind === "shelf" ? (page.installed?.tools ?? []) : [];
+}
+
+async function person(
+	u: SeededUser,
+	text: string,
+	told: { origin: "stated" | "inferred"; status: "confirmed" | "suggested" } = {
+		origin: "stated",
+		status: "confirmed",
+	}
+) {
+	return await u.root.run((ctx) =>
+		ctx.db.insert("memory_items", {
+			createdAt: NOW,
+			emotionalProfileId: u.profileId,
+			importance: 0.5,
+			lastSeenAt: NOW,
+			latest: true,
+			sightings: 1,
+			source: { kind: "user" },
+			text,
+			type: "person",
+			version: 1,
+			...told,
+		})
+	);
+}
+
+async function memoryOff(u: SeededUser) {
+	await u.root.run(async (ctx) => {
+		const prefs = await ctx.db
+			.query("preferences")
+			.withIndex("by_profile", (q) => q.eq("emotionalProfileId", u.profileId))
+			.unique();
+		if (prefs) {
+			await ctx.db.patch("preferences", prefs._id, {
+				personalMemoryEnabled: false,
+			});
+		}
+	});
+}
+
+describe("kits.install.setTimer", () => {
+	it("keeps their minutes on their copy, and refuses what isn't a timer or a whole minute in range", async () => {
+		const u = await asNewUser();
+		const { installId, keys, kitId } = await installed(u);
+
+		const set = (itemKey: string, minutes: number) =>
+			u.t.mutation(api.kits.install.setTimer, { installId, itemKey, minutes });
+
+		expect(await set(keys.timer, 25)).toEqual({ ok: true });
+		expect(await set(keys.tea, 25)).toEqual({ code: "unavailable", ok: false });
+		expect(await set(keys.timer, 0)).toEqual({
+			code: "unavailable",
+			ok: false,
+		});
+		expect(await set(keys.timer, 2.5)).toEqual({
+			code: "unavailable",
+			ok: false,
+		});
+		expect(await set(keys.timer, 121)).toEqual({
+			code: "unavailable",
+			ok: false,
+		});
+
+		const [timer, reachOut] = await tools(u, kitId);
+		expect(timer).toMatchObject({ itemKey: keys.timer, timerMinutes: 25 });
+		expect(reachOut?.timerMinutes).toBeUndefined();
+		// The maker's version is untouched: updates (#1243) keep the installer's minutes.
+		const page = await u.t.query(api.kits.page.get, { kitId });
+		expect(page.kind === "shelf" && page.kit.items[0]?.action).toEqual({
+			kind: "timer",
+			minutes: 10,
+		});
+	});
+
+	it("is closed for someone else's copy, and when kits are switched off", async () => {
+		const u = await asNewUser();
+		const other = await asNewUser(2, u.root);
+		const { installId, keys } = await installed(u);
+		const args = { installId, itemKey: keys.timer, minutes: 5 };
+
+		expect(await other.t.mutation(api.kits.install.setTimer, args)).toEqual({
+			code: "closed",
+			ok: false,
+		});
+		vi.stubEnv("KITS_ENABLED", "false");
+		expect(await u.t.mutation(api.kits.install.setTimer, args)).toEqual({
+			code: "closed",
+			ok: false,
+		});
+	});
+});
+
+describe("a reach out slot", () => {
+	it("is unfilled after install, and a phone contact stores only 'on a device'", async () => {
+		const u = await asNewUser();
+		const { installId, keys, kitId } = await installed(u);
+		expect((await tools(u, kitId))[1]?.reachOut).toBeUndefined();
+
+		expect(
+			await u.t.mutation(api.kits.install.setReachOut, {
+				fill: { onDevice: true },
+				installId,
+				itemKey: keys.reachOut,
+			})
+		).toEqual({ ok: true });
+
+		expect((await tools(u, kitId))[1]?.reachOut).toEqual({
+			kind: "on_device",
+		});
+		const stored = await u.root.run((ctx) =>
+			ctx.db.get("kit_installs", installId)
+		);
+		expect(stored?.items[1]?.reachOut).toEqual({ onDevice: true });
+	});
+
+	it("names their person, and reads unfilled once that person is forgotten", async () => {
+		const u = await asNewUser();
+		workpoolTest.register(u.root, "memoryWork");
+		const { installId, keys, kitId } = await installed(u);
+		const ama = await person(u, "Their sister is Ama.");
+
+		expect(
+			await u.t.mutation(api.kits.install.setReachOut, {
+				fill: { personItemId: ama },
+				installId,
+				itemKey: keys.reachOut,
+			})
+		).toEqual({ ok: true });
+		expect((await tools(u, kitId))[1]?.reachOut).toEqual({
+			kind: "person",
+			name: "Their sister is Ama.",
+		});
+
+		await u.t.mutation(api.memory.remember.forget, { itemId: ama });
+
+		expect((await tools(u, kitId))[1]?.reachOut).toBeUndefined();
+	});
+
+	it("reads unfilled from a person while memory is off, and offers only phone contacts", async () => {
+		const u = await asNewUser();
+		const { installId, keys, kitId } = await installed(u);
+		const ama = await person(u, "Their sister is Ama.");
+		await u.t.mutation(api.kits.install.setReachOut, {
+			fill: { personItemId: ama },
+			installId,
+			itemKey: keys.reachOut,
+		});
+
+		await memoryOff(u);
+
+		expect((await tools(u, kitId))[1]?.reachOut).toBeUndefined();
+		expect(await u.t.query(api.kits.install.people, { now: NOW })).toEqual({
+			people: [],
+			personalMemory: false,
+		});
+		expect(
+			await u.t.mutation(api.kits.install.setReachOut, {
+				fill: { personItemId: ama },
+				installId,
+				itemKey: keys.reachOut,
+			})
+		).toEqual({ code: "unavailable", ok: false });
+	});
+
+	it("takes only their own told people, and only on a reach out item", async () => {
+		const u = await asNewUser();
+		const other = await asNewUser(2, u.root);
+		const { installId, keys } = await installed(u);
+		const ama = await person(u, "Their sister is Ama.");
+		const guess = await person(u, "Maybe a flatmate called Kofi.", {
+			origin: "inferred",
+			status: "suggested",
+		});
+		const theirs = await person(other, "Their brother is Yaw.");
+
+		expect(await u.t.query(api.kits.install.people, { now: NOW })).toEqual({
+			people: [{ id: ama, name: "Their sister is Ama." }],
+			personalMemory: true,
+		});
+		const fill = (personItemId: Id<"memory_items">, itemKey = keys.reachOut) =>
+			u.t.mutation(api.kits.install.setReachOut, {
+				fill: { personItemId },
+				installId,
+				itemKey,
+			});
+		const refused = { code: "unavailable", ok: false };
+		expect(await fill(guess)).toEqual(refused);
+		expect(await fill(theirs)).toEqual(refused);
+		expect(await fill(ama, keys.timer)).toEqual(refused);
+	});
+});
+
+describe("marking a plain item used", () => {
+	it("takes the timer, reached out and 'I did it' signals", async () => {
+		const u = await asNewUser();
+		const { kitId } = await installed(u);
+		const [timer, reachOut, tea] = await tools(u, kitId);
+		if (!(timer && reachOut && tea)) {
+			throw new Error("tools missing");
+		}
+
+		await u.t.mutation(api.memory.tools.markUsed, {
+			signal: "timer_done",
+			toolId: timer.toolId,
+		});
+		await u.t.mutation(api.memory.tools.markUsed, {
+			signal: "reached_out",
+			toolId: reachOut.toolId,
+		});
+		await u.t.mutation(api.memory.tools.markUsed, {
+			signal: "did_it",
+			toolId: tea.toolId,
+		});
+
+		const used = await u.root.run((ctx) =>
+			Promise.all(
+				[timer, reachOut, tea].map((t) => ctx.db.get("memory_items", t.toolId))
+			)
+		);
+		expect(used.map((t) => t?.usedAt)).toEqual([NOW, NOW, NOW]);
+		expect(
+			captured
+				.filter((c) => c.event === "tool_used")
+				.map((c) => [c.properties?.item_kind, c.properties?.signal])
+		).toEqual([
+			["plain", "timer_done"],
+			["plain", "reached_out"],
+			["plain", "did_it"],
+		]);
+	});
+});

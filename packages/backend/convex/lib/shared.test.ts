@@ -172,6 +172,10 @@ describe("lib/shared, the values every client bundles", () => {
 			  "GOODWILL_MAX_CREDITS": 3600,
 			  "GOODWILL_REASON_MAX_CHARS": 500,
 			  "INTAKE_MAX_SELECTIONS": 3,
+			  "KIT_TIMER_MINUTES": {
+			    "max": 120,
+			    "min": 1,
+			  },
 			  "LETTER_MAX_CHARS": 500,
 			  "LETTER_MIN_CHARS": 40,
 			  "LIBRARY_HELPED_FLOOR": 15,
