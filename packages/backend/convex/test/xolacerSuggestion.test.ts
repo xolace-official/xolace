@@ -242,3 +242,29 @@ describe("xolacer meaning index", () => {
 		expect(stub.deleted).toEqual([a]);
 	});
 });
+
+describe("xolacer by specialty alone (#1234)", () => {
+	const bySpecialty = (seeker: SeededUser, specialty: "burnout" | "grief") =>
+		seeker.t.query(api.xolacerChat.specialtySuggestion, { specialty });
+
+	it("picks an eligible xolacer who declares the specialty", async () => {
+		const seeker = await asNewUser(1);
+		await seedXolacer(seeker, { specialties: ["grief"] });
+		await seedXolacer(seeker, { active: false });
+		const eligible = await seedXolacer(seeker);
+
+		expect(await bySpecialty(seeker, "burnout")).toMatchObject({
+			specialty: "burnout",
+			xolacerProfileId: eligible,
+		});
+	});
+
+	it("is null when no one fits, and when chat is off", async () => {
+		const seeker = await asNewUser(1);
+		await seedXolacer(seeker, { specialties: ["grief"] });
+		expect(await bySpecialty(seeker, "burnout")).toBeNull();
+
+		process.env.XOLACER_CHAT_ENABLED = "false";
+		expect(await bySpecialty(seeker, "grief")).toBeNull();
+	});
+});

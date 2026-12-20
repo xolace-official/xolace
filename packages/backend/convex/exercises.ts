@@ -289,11 +289,12 @@ export const getById = query({
 
 /**
  * An exercise that runs on its own, outside a session. Looked up by its stable
- * internal title; null unless the row is active. Only the titles Today offers
- * are accepted. Free, as `getById` is.
+ * internal title: Today's "reset", or the one a support kit item names (#1234).
+ * Null unless the row is active. Free, as `getById` is.
  */
 export const getStandalone = query({
-	args: { title: v.literal("reset") },
+	// Widened from `v.literal("reset")` (#1234): every old caller still fits.
+	args: { title: v.string() },
 	handler: async (ctx, args) => {
 		await requireAuth(ctx);
 		const exercise = await ctx.db
@@ -306,12 +307,12 @@ export const getStandalone = query({
 });
 
 /**
- * Three breaths from Today ran to its end: the same streak credit as a tended
- * breathing twig (`paths.completeStep`). Several the same day are still one day
- * and one award. Nothing for a missing or inactive exercise.
+ * An exercise run on its own (Today's three breaths, a kit item's) ran to
+ * its end: the same streak credit as a tended breathing twig
+ * (`paths.completeStep`). Several the same day are still one day and one award. Nothing for a missing or inactive exercise.
  */
 export const completeStandalone = mutation({
-	args: { title: v.literal("reset") },
+	args: { title: v.string() },
 	handler: async (ctx, args) => {
 		const { profile } = await requireAuth(ctx);
 		const exercise = await ctx.db

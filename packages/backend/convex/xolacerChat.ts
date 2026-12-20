@@ -592,6 +592,76 @@ export const suggestionValidator = v.object({
 	xolacerProfileId: v.id("emotional_profiles"),
 });
 
+/**
+ * Active, complete Xolacers who declare the specialty, meet the rating floor
+ * and can take a chat now, leaving out the caller, anyone they already asked
+ * and blocked pairs. Unranked.
+ */
+async function specialtyCandidates(
+	ctx: QueryCtx,
+	callerId: Id<"emotional_profiles">,
+	specialty: Infer<typeof specialtyValidator>
+) {
+	// `specialties` is an array field, so it can't be indexed — the specialty
+	// filter has to run in memory, which means the scan feeding it must not be
+	// truncated first.
+	const declaring: Doc<"xolacer_profiles">[] = [];
+	for await (const xolacer of ctx.db
+		.query("xolacer_profiles")
+		.withIndex("by_complete_and_active", (q) =>
+			q.eq("complete", true).eq("active", true)
+		)) {
+		if (xolacer.emotionalProfileId === callerId) {
+			continue;
+		}
+		if (!xolacer.specialties?.includes(specialty)) {
+			continue;
+		}
+		if (!meetsRatingFloor(xolacer)) {
+			continue;
+		}
+		declaring.push(xolacer);
+		if (declaring.length >= MAX_SUGGESTION_CANDIDATES) {
+			break;
+		}
+	}
+
+	const present = await presentProfileIds(ctx);
+
+	const candidates: {
+		openCount: number;
+		present: boolean;
+		xolacer: Doc<"xolacer_profiles">;
+		xolacerProfileId: Id<"emotional_profiles">;
+	}[] = [];
+	for (const xolacer of declaring) {
+		const { forward, reverse } = await loadPairRows(
+			ctx,
+			callerId,
+			xolacer.emotionalProfileId
+		);
+		if (forward) {
+			continue;
+		}
+
+		if (isPairBlocked(forward, reverse)) {
+			continue;
+		}
+		const openCount = await countOpen(ctx, xolacer.emotionalProfileId);
+		if (!xolacerAvailable(xolacer, openCount)) {
+			continue;
+		}
+		candidates.push({
+			openCount,
+			present: present.has(xolacer.emotionalProfileId),
+			xolacer,
+			xolacerProfileId: xolacer.emotionalProfileId,
+		});
+	}
+
+	return candidates;
+}
+
 async function eligibleSuggestions(ctx: QueryCtx, sessionId: Id<"sessions">) {
 	if (!chatEnabled()) {
 		return null;
@@ -620,62 +690,7 @@ async function eligibleSuggestions(ctx: QueryCtx, sessionId: Id<"sessions">) {
 		return null;
 	}
 
-	// `specialties` is an array field, so it can't be indexed — the specialty
-	// filter has to run in memory, which means the scan feeding it must not be
-	// truncated first.
-	const declaring: Doc<"xolacer_profiles">[] = [];
-	for await (const xolacer of ctx.db
-		.query("xolacer_profiles")
-		.withIndex("by_complete_and_active", (q) =>
-			q.eq("complete", true).eq("active", true)
-		)) {
-		if (xolacer.emotionalProfileId === profile._id) {
-			continue;
-		}
-		if (!xolacer.specialties?.includes(specialty)) {
-			continue;
-		}
-		if (!meetsRatingFloor(xolacer)) {
-			continue;
-		}
-		declaring.push(xolacer);
-		if (declaring.length >= MAX_SUGGESTION_CANDIDATES) {
-			break;
-		}
-	}
-
-	const present = await presentProfileIds(ctx);
-
-	const candidates: {
-		openCount: number;
-		present: boolean;
-		xolacer: Doc<"xolacer_profiles">;
-		xolacerProfileId: Id<"emotional_profiles">;
-	}[] = [];
-	for (const xolacer of declaring) {
-		const { forward, reverse } = await loadPairRows(
-			ctx,
-			profile._id,
-			xolacer.emotionalProfileId
-		);
-		if (forward) {
-			continue;
-		}
-
-		if (isPairBlocked(forward, reverse)) {
-			continue;
-		}
-		const openCount = await countOpen(ctx, xolacer.emotionalProfileId);
-		if (!xolacerAvailable(xolacer, openCount)) {
-			continue;
-		}
-		candidates.push({
-			openCount,
-			present: present.has(xolacer.emotionalProfileId),
-			xolacer,
-			xolacerProfileId: xolacer.emotionalProfileId,
-		});
-	}
+	const candidates = await specialtyCandidates(ctx, profile._id, specialty);
 
 	return {
 		candidates: rankSuggestionCandidates(candidates, sessionId).map((c) => ({
@@ -703,6 +718,38 @@ export const sessionSuggestion = query({
 	args: { sessionId: v.id("sessions") },
 	handler: async (ctx, args) =>
 		(await eligibleSuggestions(ctx, args.sessionId))?.candidates[0] ?? null,
+	returns: v.union(v.null(), suggestionValidator),
+});
+
+/**
+ * The one Xolacer a support kit's "Xolacer by specialty" item would open, or
+ * null (#1234): kindling's specialty match, with no session. A kit item
+ * names a specialty only, never a person; the person is picked here, when
+ * the item is opened, ranked as a session's would be.
+ */
+export const specialtySuggestion = query({
+	args: { specialty: specialtyValidator },
+	handler: async (ctx, { specialty }) => {
+		if (!chatEnabled()) {
+			return null;
+		}
+		const { profile } = await requireAuth(ctx);
+		const [first] = rankSuggestionCandidates(
+			await specialtyCandidates(ctx, profile._id, specialty),
+			profile._id
+		);
+		return first
+			? {
+					displayName: first.xolacer.displayName ?? "Xolacer",
+					photoUrl: first.xolacer.photoUrl,
+					present: first.present,
+					specialties: first.xolacer.specialties ?? [],
+					specialty,
+					xolacerProfileId: first.xolacerProfileId,
+					...publicRating(first.xolacer),
+				}
+			: null;
+	},
 	returns: v.union(v.null(), suggestionValidator),
 });
 
