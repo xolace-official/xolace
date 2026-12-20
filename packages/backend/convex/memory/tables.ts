@@ -267,6 +267,8 @@ export const memoryTables = {
 
 	memory_items: defineTable({
 		askedAfter: v.optional(eventAskedValidator),
+		// The answer given before it on its day (#1249), for Talk and reflect that day.
+		askedBefore: v.optional(eventAskedValidator),
 		chainId: v.optional(v.id("memory_items")),
 		createdAt: v.number(),
 		emotionalProfileId: v.id("emotional_profiles"),

@@ -471,6 +471,8 @@ describe("an upcoming event (#1084)", () => {
 		expect(second).not.toBe(first);
 
 		await sweepAt(Date.UTC(2026, 11, 20, 9));
+		// The day's card expires at midnight, and draining ran it: back to the morning.
+		vi.setSystemTime(Date.UTC(2026, 11, 20, 9));
 		expect(await checkIns()).toHaveLength(1);
 		expect(await candidates()).toEqual([
 			expect.objectContaining({ date: "2027-12-20", itemId: second }),

@@ -33,10 +33,14 @@ export const waitingCardValidator = v.object({
 	// The feeling question builds from before #1103 draw: an anchored
 	// event's after version once its day is over.
 	cardText: cardFields.cardText,
+	// An event check-in's card (#1249): the screen says "Checking in" and
+	// offers It got moved or, on a moment, Don't check in about this.
+	checkInKind: cardFields.checkInKind,
 	// When the session ended unresolved; the client names the day in local time.
 	createdAt: cardFields.createdAt,
 	// Gates the check-in's "resources are still here" link and sharing.
 	escalationDerived: cardFields.escalationDerived,
+	origin: cardFields.origin,
 	// False while `ready`: the person is back but hasn't seen it yet.
 	shown: v.boolean(),
 	tier: cardFields.tier,
@@ -163,6 +167,7 @@ export const getAnswered = query({
 					anchor.kind === "mirror" ? card.cardText : cardTextOf(card, version),
 				createdAt: card.createdAt,
 				escalationDerived: card.escalationDerived,
+				...checkInOf(card),
 				shown: true,
 				tier: card.tier,
 			},
@@ -195,6 +200,11 @@ export async function findWaitingCard(
 	);
 }
 
+const checkInOf = (card: Doc<"follow_up_cards">) => ({
+	...(card.origin && { origin: card.origin }),
+	...(card.checkInKind && { checkInKind: card.checkInKind }),
+});
+
 async function toWaitingCard(
 	ctx: QueryCtx,
 	card: Doc<"follow_up_cards">,
@@ -209,6 +219,7 @@ async function toWaitingCard(
 			anchor.kind === "mirror" ? card.cardText : cardTextOf(card, version),
 		createdAt: card.createdAt,
 		escalationDerived: card.escalationDerived,
+		...checkInOf(card),
 		shown: card.status === "shown",
 		tier: card.tier,
 	};

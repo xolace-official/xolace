@@ -511,6 +511,8 @@ const EVENTS_READ = 50;
 
 export interface UpcomingEvent {
 	asked?: EventAsked;
+	/** Its check-in's answer on its day, read only that day (#1249). */
+	braced?: EventAsked;
 	item: RememberedItem;
 	near: NearOccurrence;
 }
@@ -541,10 +543,15 @@ export async function upcomingEvents(
 		if (occurrence && held) {
 			const asked =
 				held.askedAfter?.date === occurrence.date ? held.askedAfter : undefined;
+			const braced =
+				occurrence.days === 0 && held.askedBefore?.date === occurrence.date
+					? held.askedBefore
+					: undefined;
 			near.push({
 				item: asRemembered(held),
 				near: occurrence,
 				...(asked ? { asked } : {}),
+				...(braced ? { braced } : {}),
 			});
 		}
 	}
@@ -624,9 +631,19 @@ const WENT: Partial<Record<EventAsked["answer"], string>> = {
 	went_well: "it went well",
 };
 
-function eventLine({ asked, item, near }: UpcomingEvent): string {
+const BRACING: Partial<Record<EventAsked["answer"], string>> = {
+	dreading_it: "dreading it",
+	nervous: "nervous",
+	steady_enough: "steady enough",
+};
+
+const BRACED_ALREADY =
+	"Where a line says they checked in earlier today, they already told you how they feel about it: never ask again. Build on what they said when it fits, gently";
+
+function eventLine({ asked, braced, item, near }: UpcomingEvent): string {
 	const went = asked && WENT[asked.answer];
-	return `- ${item.text} (${whenOf(near)}${went ? `; after it, they checked in: ${went}` : ""})`;
+	const feeling = braced && BRACING[braced.answer];
+	return `- ${item.text} (${whenOf(near)}${went ? `; after it, they checked in: ${went}` : ""}${feeling ? `; earlier today they checked in: ${feeling}` : ""})`;
 }
 
 function comingUp(events: UpcomingEvent[]): string | null {
@@ -637,6 +654,7 @@ function comingUp(events: UpcomingEvent[]): string | null {
 	const rules = [
 		passed ? ASK_PASSED : MENTION_AHEAD,
 		...(events.some(({ asked }) => asked) ? [ASKED_ALREADY] : []),
+		...(events.some(({ braced }) => braced) ? [BRACED_ALREADY] : []),
 	];
 	return `Coming up for them, as they told you (${rules.join(". ")}):\n${events.map(eventLine).join("\n")}`;
 }
@@ -1629,6 +1647,32 @@ export async function anchoredEvent(
 ): Promise<Doc<"memory_items"> | null> {
 	const item = await anchoredItem(ctx, access, itemId, now);
 	return item?.type === "upcoming_event" && isTold(item) ? item : null;
+}
+
+/**
+ * The event chain a card's item is on, by its version memory still holds
+ * (#1249): an event check-in reuses or supersedes a card on the same chain,
+ * whichever version the card was made on.
+ */
+export async function anchoredChain(
+	ctx: QueryCtx,
+	access: MemoryAccess,
+	itemId: Id<"memory_items">,
+	now: number
+): Promise<Id<"memory_items"> | null> {
+	const item = await anchoredItem(ctx, access, itemId, now);
+	return item ? (item.chainId ?? item._id) : null;
+}
+
+/** The anticipated moment a moment check-in's card asks about (#1249). */
+export async function anchoredMoment(
+	ctx: QueryCtx,
+	access: MemoryAccess,
+	itemId: Id<"memory_items">,
+	now: number
+): Promise<Doc<"memory_items"> | null> {
+	const item = await anchoredItem(ctx, access, itemId, now);
+	return item?.type === "anticipated_moment" && item.moment ? item : null;
 }
 
 const TOOL_POOL = 10;

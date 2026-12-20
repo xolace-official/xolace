@@ -8,10 +8,12 @@ import {
 import { creditsAnchoredTool } from "../followUps/anchors";
 import { sessionOfCard } from "../followUps/cardSession";
 import { TOOL_LABEL } from "../rag";
+import { checkInDueAt } from "./eventPolicy";
 import {
 	anchoredTool,
 	type MemoryAccess,
 	memoryAccess,
+	timezoneOf,
 	toolUsedBetween,
 } from "./gate";
 import { isTold } from "./itemPolicy";
@@ -47,6 +49,21 @@ export const creditAnswer = internalMutation({
 	},
 	returns: v.null(),
 });
+
+async function sessionlessSince(
+	ctx: MutationCtx,
+	card: Doc<"follow_up_cards">
+): Promise<number> {
+	if (card.checkInKind !== "day_after" || !card.anchorDate) {
+		return card.createdAt;
+	}
+	const dayBegan = checkInDueAt(
+		card.anchorDate,
+		await timezoneOf(ctx, card.emotionalProfileId),
+		0
+	);
+	return Math.min(dayBegan, card.createdAt);
+}
 
 type Guess = NonNullable<Doc<"memory_outcome_events">["replaced"]>;
 
@@ -97,8 +114,9 @@ async function creditCard(
 	} else {
 		started = await startedBefore(ctx, card, answeredAt);
 		// The tool used before: since the session the card checks in on, or
-		// since a card opened without one was made.
-		const since = session?.createdAt ?? card.createdAt;
+		// since a card opened without one was made. The morning after's card
+		// (#1249) is made the day after: its tool may be one used on the day.
+		const since = session?.createdAt ?? (await sessionlessSince(ctx, card));
 		const from = Math.min(since, started?.toolStarted?.at ?? since);
 		tool = await toolUsedBetween(ctx, access, from, answeredAt);
 	}

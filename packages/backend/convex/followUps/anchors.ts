@@ -65,6 +65,20 @@ export const eventAskedValidator = v.object({
 export type EventAsked = Infer<typeof eventAskedValidator>;
 
 /**
+ * Which event check-in a card was opened for (#1249): the morning of an
+ * upcoming event, the morning after it, or an anticipated moment's day.
+ */
+export const checkInKindValidator = v.union(
+	v.literal("day_of"),
+	v.literal("day_after"),
+	v.literal("moment")
+);
+export type CheckInKind = Infer<typeof checkInKindValidator>;
+
+/** Why a card was made, when not for a session: an event check-in's push. */
+export const cardOriginValidator = v.literal("event_check_in");
+
+/**
  * The card responses an answer can read as. `processed` is the mirror's "I
  * worked through it", kept as its own response for tiers, insights and old
  * builds. It credits no tool on a mirror; on a tool anchor it counts as
@@ -304,6 +318,14 @@ export const saysHowItWent = (
 		!before.some((a) => a.answer === answer)
 	);
 };
+
+/** An event's answer ahead of it: how they're bracing (#1249). */
+export const saysHowItBraces = (
+	kind: AnchorKind | undefined,
+	answer: AnchorAnswer | undefined
+): boolean =>
+	kind === "event" &&
+	EVENT_BEFORE_ANSWERS.some((a) => a.answer === answer && a.response);
 
 export function cardTextOf(
 	card: AnchoredCard,

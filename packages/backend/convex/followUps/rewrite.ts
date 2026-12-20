@@ -26,6 +26,7 @@ import {
 	type AnchoringCard,
 	anchoredEvent,
 	anchoredEventDay,
+	anchoredMoment,
 	anchoredToldItem,
 	anchoredTool,
 	eventToldIn,
@@ -337,6 +338,7 @@ export async function heldAnchor(
 		| "anchorQuestion"
 		| "anchorQuestionAfter"
 		| "cardText"
+		| "checkInKind"
 		| "emotionalProfileId"
 		| "tier"
 	>,
@@ -354,14 +356,19 @@ export async function heldAnchorWithItem(
 ): Promise<{ anchor: Anchor; item: Doc<"memory_items"> | null }> {
 	const kind = card.anchorKind;
 	if (kind && kind !== "mirror" && card.anchorItemId) {
-		const rung = rungOf(kind);
+		// A moment check-in's card asks about the moment itself (#1249).
+		const moment = card.checkInKind === "moment";
+		const held = moment ? anchoredMoment : rungOf(kind)?.held;
 		const access = await memoryAccess(ctx, card.emotionalProfileId, "followUp");
-		const held = rung && (await rung.held(ctx, access, card.anchorItemId, now));
-		if (held?._id === card.anchorItemId) {
+		const item = held && (await held(ctx, access, card.anchorItemId, now));
+		if (item?._id === card.anchorItemId) {
 			const anchor = anchorOf(card, version);
 			return {
-				anchor: held.event?.recurs === "yearly" ? withoutMove(anchor) : anchor,
-				item: held,
+				anchor:
+					moment || item.event?.recurs === "yearly"
+						? withoutMove(anchor)
+						: anchor,
+				item,
 			};
 		}
 	}

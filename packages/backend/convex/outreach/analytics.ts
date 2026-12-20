@@ -5,6 +5,7 @@ import type {
 	AnchorAnswer,
 	AnchorKind,
 	AnchorVersion,
+	CheckInKind,
 } from "../followUps/anchors";
 import type {
 	ResolveSource,
@@ -53,8 +54,10 @@ interface OutreachEvents {
 	follow_up_resolved: {
 		anchor_answer?: AnchorAnswer;
 		anchor_kind: AnchorKind;
+		check_in_kind?: CheckInKind;
 		escalation_derived: boolean;
 		nudge_channel: OutreachChannel | "none";
+		origin?: "event_check_in";
 		plan: Plan;
 		response: Infer<typeof userResponseValidator>;
 		surface: ResolveSource;
@@ -105,8 +108,10 @@ export const OUTREACH_EVENT_KEYS = {
 	follow_up_resolved: [
 		"anchor_answer",
 		"anchor_kind",
+		"check_in_kind",
 		"escalation_derived",
 		"nudge_channel",
+		"origin",
 		"plan",
 		"response",
 		"surface",
@@ -252,7 +257,8 @@ async function nudgeChannelOf(
 		.take(MAX_NUDGES_PER_CARD);
 	let latest: { at: number; channel: OutreachChannel } | null = null;
 	for (const outreach of nudges) {
-		if (outreach.intent !== "nudge") {
+		// An event check-in's message brought its card, as a nudge does (#1249).
+		if (outreach.intent !== "nudge" && outreach.intent !== "event_check_in") {
 			continue;
 		}
 		const deliveries = await ctx.db
@@ -290,6 +296,9 @@ export async function captureResolved(
 		async () => ({
 			anchor_answer: anchorAnswer,
 			anchor_kind: anchorKind,
+			// An event check-in's card (#1249): which one, from the stored card.
+			...(card.origin && { origin: card.origin }),
+			...(card.checkInKind && { check_in_kind: card.checkInKind }),
 			escalation_derived: card.escalationDerived,
 			nudge_channel: await nudgeChannelOf(ctx, card._id),
 			plan: await planOf(ctx, card.emotionalProfileId),

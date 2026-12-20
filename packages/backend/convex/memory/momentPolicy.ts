@@ -16,7 +16,8 @@ export const ANTICIPATED_SIGHTINGS = 3;
 
 const SEEN_ROUNDS_KEPT = 12;
 
-export const MOMENT_GAP_DAYS = 14;
+// Between two check-ins on one moment (#1249: was 14).
+export const MOMENT_GAP_DAYS = 7;
 
 export const USER_MOMENT_GAP_DAYS = 7;
 
@@ -208,13 +209,18 @@ const NOW_WORDS: Record<MemoryItemDayPart, string> = {
 	night: "tonight",
 };
 
-export function momentEventCheckInContent(moment: MemoryItemMoment): {
-	body: string;
-} {
+/** A moment check-in's question: its push's line, and its card's (#1249). */
+export function momentQuestion(moment: MemoryItemMoment): string {
 	const when = momentInWords(moment);
 	const verb = moment.every === "week" ? "have" : "has";
 	const now = moment.part ? NOW_WORDS[moment.part] : "today";
+	return `${when} ${verb} come up a few times. How’s ${now} sitting with you?`;
+}
+
+export function momentEventCheckInContent(moment: MemoryItemMoment): {
+	body: string;
+} {
 	return {
-		body: `${when} ${verb} come up a few times. How’s ${now} sitting with you? I’m here if you want to talk.`,
+		body: `${momentQuestion(moment)} I’m here if you want to talk.`,
 	};
 }

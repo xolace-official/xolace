@@ -226,6 +226,7 @@ import type * as followUps from "../followUps.js";
 import type * as followUps_anchors from "../followUps/anchors.js";
 import type * as followUps_cardSession from "../followUps/cardSession.js";
 import type * as followUps_erasure from "../followUps/erasure.js";
+import type * as followUps_eventCheckIn from "../followUps/eventCheckIn.js";
 import type * as followUps_eventMove from "../followUps/eventMove.js";
 import type * as followUps_eventVersion from "../followUps/eventVersion.js";
 import type * as followUps_nextStep from "../followUps/nextStep.js";
@@ -780,6 +781,7 @@ declare const fullApi: ApiFromModules<{
   "followUps/anchors": typeof followUps_anchors;
   "followUps/cardSession": typeof followUps_cardSession;
   "followUps/erasure": typeof followUps_erasure;
+  "followUps/eventCheckIn": typeof followUps_eventCheckIn;
   "followUps/eventMove": typeof followUps_eventMove;
   "followUps/eventVersion": typeof followUps_eventVersion;
   "followUps/nextStep": typeof followUps_nextStep;

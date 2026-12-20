@@ -126,7 +126,7 @@ describe("when an anticipated moment comes round", () => {
 		).toBeNull();
 	});
 
-	it("leaves a fortnight after its last check-in", () => {
+	it("leaves a week after its last check-in", () => {
 		expect(
 			momentEventCheckInDate(
 				{
@@ -136,7 +136,7 @@ describe("when an anticipated moment comes round", () => {
 				},
 				MONDAY
 			)
-		).toBe("2026-12-27");
+		).toBe("2026-12-20");
 	});
 
 	it("is around now on its day, and through the first week of its season", () => {

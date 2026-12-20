@@ -326,7 +326,12 @@ export const sweep = internalMutation({
 					dedupeKey: `event_check_in:${item.chainId ?? item._id}:${row.date}`,
 					emotionalProfileId: row.emotionalProfileId,
 					intent: "event_check_in",
-					moment: { itemId: item._id, kind: "memory_item", until },
+					moment: {
+						checkIn: { date: row.date, kind: "day_of" },
+						itemId: item._id,
+						kind: "memory_item",
+						until,
+					},
 					provenance: { triggerReason: "event_check_in" },
 					variants: { telegram: CHECK_IN_CONTENT },
 				});
@@ -455,6 +460,7 @@ async function sweepDayAfter(
 		intent: "event_check_in",
 		moment: {
 			cameBackFrom: dayBegan,
+			checkIn: { date: row.date, kind: "day_after" },
 			itemId: item._id,
 			kind: "memory_item",
 			until: checkInDueAt(plusDays(row.date, 2), timezone, 0) - 1,
@@ -488,6 +494,7 @@ async function sweepMoment(
 			emotionalProfileId: row.emotionalProfileId,
 			intent: "event_check_in",
 			moment: {
+				checkIn: { date: row.date, kind: "moment" },
 				itemId: item._id,
 				kind: "memory_item",
 				until: row.dueAt + MOMENT_STALE_MS,

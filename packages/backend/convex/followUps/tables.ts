@@ -2,7 +2,12 @@ import { vWorkflowId } from "@convex-dev/workflow";
 import { defineTable } from "convex/server";
 import { v } from "convex/values";
 import { domainValidator } from "../lib/validators";
-import { anchorAnswerValidator, anchorKindValidator } from "./anchors";
+import {
+	anchorAnswerValidator,
+	anchorKindValidator,
+	cardOriginValidator,
+	checkInKindValidator,
+} from "./anchors";
 
 export const followUpsTables = {
 	follow_up_cards: defineTable({
@@ -14,6 +19,9 @@ export const followUpsTables = {
 		anchorQuestionAfter: v.optional(v.string()),
 
 		cardText: v.string(),
+
+		// Set with `origin` (#1249): which event check-in opened the card.
+		checkInKind: v.optional(checkInKindValidator),
 
 		compoundingDomain: v.optional(domainValidator),
 
@@ -37,6 +45,9 @@ export const followUpsTables = {
 			v.object({ at: v.number(), itemId: v.id("memory_items") })
 		),
 		nudgeAt: v.optional(v.number()),
+		// Absent on a session's card. An event check-in's card (#1249) has no
+		// session, no workflow and no nudge: its push or message is the invitation.
+		origin: v.optional(cardOriginValidator),
 		readyAt: v.optional(v.number()),
 		resolvedAt: v.optional(v.number()),
 

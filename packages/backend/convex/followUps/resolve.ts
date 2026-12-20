@@ -6,7 +6,7 @@ import { isFollowUpPoolable } from "../lib/poolability";
 import { answerCredit } from "../memory/toolOutcomes";
 import { captureResolved } from "../outreach/analytics";
 import { collapseCard } from "../outreach/telegram/checkIn";
-import { type AnchorAnswer, answersTaken, saysHowItWent } from "./anchors";
+import { type AnchorAnswer, answersTaken } from "./anchors";
 import { sessionOfCard } from "./cardSession";
 import { anchorVersion } from "./eventVersion";
 import { heldAnchor } from "./rewrite";
@@ -105,28 +105,52 @@ export async function resolveCardCore(
 			anchorKind: anchor.kind,
 			response,
 		});
-		await ctx.scheduler.runAfter(0, internal.compounding.stretches.evaluate, {
-			profileId: args.profileId,
+		await afterAnswer(ctx, card, {
+			anchorAnswer,
+			anchorKind: anchor.kind,
+			resolvedAt,
+			response,
 		});
-		if (saysHowItWent(anchor.kind, anchorAnswer)) {
-			await ctx.scheduler.runAfter(0, internal.memory.eventAsked.markAsked, {
-				cardId: card._id,
-				version: await anchorVersion(ctx, card, resolvedAt),
-			});
-		}
-		if (
-			answerCredit({
-				anchorAnswer,
-				anchorKind: anchor.kind,
-				userResponse: response,
-			})
-		) {
-			await ctx.scheduler.runAfter(0, internal.memory.tools.creditAnswer, {
-				cardId: card._id,
-			});
-		}
 	}
 	return "accepted";
+}
+
+/**
+ * What an answer sets going: patterns, an event's answer kept on its item
+ * (`askedBefore`/`askedAfter`), and the tool's credit.
+ */
+async function afterAnswer(
+	ctx: MutationCtx,
+	card: Doc<"follow_up_cards">,
+	answer: {
+		anchorAnswer: AnchorAnswer | undefined;
+		anchorKind: Awaited<ReturnType<typeof heldAnchor>>["kind"];
+		resolvedAt: number;
+		response: Infer<typeof userResponseValidator>;
+	}
+): Promise<void> {
+	await ctx.scheduler.runAfter(0, internal.compounding.stretches.evaluate, {
+		profileId: card.emotionalProfileId,
+	});
+	if (answer.anchorKind === "event" && answer.anchorAnswer) {
+		await ctx.scheduler.runAfter(0, internal.memory.eventAsked.markAsked, {
+			cardId: card._id,
+			version: await anchorVersion(ctx, card, answer.resolvedAt),
+		});
+	}
+	if (
+		answerCredit({
+			anchorAnswer: answer.anchorAnswer,
+			anchorKind: answer.anchorKind,
+			checkInKind: card.checkInKind,
+			origin: card.origin,
+			userResponse: answer.response,
+		})
+	) {
+		await ctx.scheduler.runAfter(0, internal.memory.tools.creditAnswer, {
+			cardId: card._id,
+		});
+	}
 }
 
 async function writeDetails(
