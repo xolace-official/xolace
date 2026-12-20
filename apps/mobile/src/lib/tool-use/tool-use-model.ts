@@ -53,3 +53,24 @@ export function finishes(
 		inUse.key === undefined || done.key === undefined || inUse.key === done.key
 	);
 }
+
+/**
+ * Back where the tool was opened from: what stays in use. A track plays on in
+ * the mini player, so it keeps its tool until its playback marks it or stops;
+ * anything else was left unfinished, so a later finish of its kind isn't the
+ * tool's.
+ */
+export function keptOnReturn(inUse: ToolInUse | null): ToolInUse | null {
+	return inUse?.kind === "track" ? inUse : null;
+}
+
+/** A track's playback stopped: a tool that opened that track is no longer in use. */
+export function afterTrackStopped(
+	inUse: ToolInUse | null,
+	slug: string
+): ToolInUse | null {
+	return inUse?.kind === "track" &&
+		(inUse.key === undefined || inUse.key === slug)
+		? null
+		: inUse;
+}

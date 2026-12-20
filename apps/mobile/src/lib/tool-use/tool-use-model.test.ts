@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { finishes, TOOL_IN_USE_MS, type ToolInUse } from "./tool-use-model";
+import {
+	afterTrackStopped,
+	finishes,
+	keptOnReturn,
+	TOOL_IN_USE_MS,
+	type ToolInUse,
+} from "./tool-use-model";
 
 const OPENED: ToolInUse = {
 	at: 1000,
@@ -32,5 +38,26 @@ describe("which finish marks the opened tool used", () => {
 	it("matches a keyless opening (a vent) by kind alone", () => {
 		const vent: ToolInUse = { at: 0, kind: "vent", toolId: "tool_2" };
 		expect(finishes(vent, { kind: "vent" }, 10)).toBe(true);
+	});
+});
+
+describe("what stays in use", () => {
+	const TRACK: ToolInUse = {
+		at: 1000,
+		key: "rain",
+		kind: "track",
+		toolId: "tool_2",
+	};
+
+	it("keeps a playing track's tool on return, and nothing else", () => {
+		expect(keptOnReturn(TRACK)).toBe(TRACK);
+		expect(keptOnReturn(OPENED)).toBeNull();
+		expect(keptOnReturn(null)).toBeNull();
+	});
+
+	it("ends a track's tool when that track stops, not another", () => {
+		expect(afterTrackStopped(TRACK, "rain")).toBeNull();
+		expect(afterTrackStopped(TRACK, "waves")).toBe(TRACK);
+		expect(afterTrackStopped(OPENED, "reset")).toBe(OPENED);
 	});
 });

@@ -37,7 +37,8 @@ export function useOpenKitItem(installed: InstalledKit | null) {
 	const locked = usePlusEntitlement().status === "free";
 	// The Xolacer item waits on a read; it opens nothing once they've left the page.
 	// Back on the page, an item's content was left unfinished (a finish marks the
-	// tool before returning), so the tool is no longer in use.
+	// tool before returning), so its tool is no longer in use; a track's stays
+	// while it plays on, until its playback marks it or stops (`keptOnReturn`).
 	const onPage = useRef<boolean>(true);
 	useFocusEffect(() => {
 		onPage.current = true;

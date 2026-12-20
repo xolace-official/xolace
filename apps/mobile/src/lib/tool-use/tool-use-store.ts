@@ -1,5 +1,9 @@
 import { create } from "zustand";
-import type { ToolInUse } from "./tool-use-model";
+import {
+	afterTrackStopped,
+	keptOnReturn,
+	type ToolInUse,
+} from "./tool-use-model";
 
 /**
  * The tool whose content is open right now, if a tool opened it. In memory only:
@@ -14,10 +18,14 @@ export function openedFromTool(inUse: Omit<ToolInUse, "at">) {
 	useToolInUse.setState({ inUse: { ...inUse, at: Date.now() } });
 }
 
-/**
- * They're back where the tool was opened from without finishing: a later finish
- * of the same kind of content didn't come from the tool, so it marks nothing.
- */
+/** They're back where the tool was opened from (`keptOnReturn`). */
 export function leftToolContent() {
-	useToolInUse.setState({ inUse: null });
+	useToolInUse.setState(({ inUse }) => ({ inUse: keptOnReturn(inUse) }));
+}
+
+/** This track's playback stopped without marking its tool. */
+export function trackStopped(slug: string) {
+	useToolInUse.setState(({ inUse }) => ({
+		inUse: afterTrackStopped(inUse, slug),
+	}));
 }
