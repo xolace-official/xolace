@@ -1,9 +1,7 @@
 /** Every string on a support kit's page. Card and maker words: `@/components/support-kit/copy`. */
 export const KIT_PAGE = {
-	closed: {
-		body: "It may have been taken down, or it's no longer on the shelf.",
-		title: "This kit isn't available anymore",
-	},
+	/** No reason: switched off, delisted, taken down and unknown all read the same. */
+	closed: "This kit isn't available anymore",
 	crisis: "Not safe right now? Get help now",
 	disclaimer: "Tips from people, not medical advice or treatment.",
 	item: {

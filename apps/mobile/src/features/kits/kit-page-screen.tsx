@@ -32,13 +32,10 @@ export function KitPageScreen() {
 	}
 	if (state.phase === "closed") {
 		return (
-			<View className="flex-1 items-center justify-center gap-2 bg-background px-10">
+			<View className="flex-1 items-center justify-center bg-background px-10">
 				{header}
 				<AppText center variant="headline">
-					{KIT_PAGE.closed.title}
-				</AppText>
-				<AppText center color="muted" variant="callout">
-					{KIT_PAGE.closed.body}
+					{KIT_PAGE.closed}
 				</AppText>
 			</View>
 		);
