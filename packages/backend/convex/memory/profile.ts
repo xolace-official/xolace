@@ -326,7 +326,11 @@ export const save = internalMutation({
 		const now = Date.now();
 		const access = await memoryAccess(ctx, profileId, "memoryProfileWriter");
 		const evidence = new Map(
-			(await rememberedItems(ctx, access, now))
+			(
+				await rememberedItems(ctx, access, now, undefined, {
+					skipKitTools: true,
+				})
+			)
 				.filter((i) => stillHolds(i, now))
 				.map((i) => [i.id as Id<"memory_items">, i])
 		);

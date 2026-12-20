@@ -35,7 +35,13 @@ export const kitsTables = {
 		/** The version installed, and its number. */
 		version: v.number(),
 		versionId: v.id("kit_versions"),
-	}).index("by_emotionalProfileId_and_kitId", ["emotionalProfileId", "kitId"]),
+	})
+		.index("by_emotionalProfileId_and_kitId", ["emotionalProfileId", "kitId"])
+		/** Your kits, newest first. */
+		.index("by_emotionalProfileId_and_createdAt", [
+			"emotionalProfileId",
+			"createdAt",
+		]),
 
 	/** The needs admin curates. An app hides a slug it doesn't know. */
 	kit_needs: defineTable({

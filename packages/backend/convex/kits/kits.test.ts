@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
+import { openMemory, rememberedItems } from "../memory/gate";
 import { asNewUser, type SeededUser } from "../test/harness.helpers";
 
 const mocks = vi.hoisted(() => () => import("../test/mocks.helpers"));
@@ -719,5 +720,40 @@ describe("the memory profile", () => {
 		});
 
 		expect(input?.items.map((i) => i.id)).toEqual([own]);
+	});
+	it("keeps a fact that kit tools added after it would have pushed past the read", async () => {
+		const u = await asNewUser();
+		const fact = await u.root.run((ctx) =>
+			ctx.db.insert("memory_items", {
+				createdAt: NOW,
+				emotionalProfileId: u.profileId,
+				importance: 0.6,
+				lastSeenAt: NOW,
+				latest: true,
+				origin: "stated",
+				sightings: 1,
+				source: { kind: "user" },
+				status: "confirmed",
+				text: "Their brother Kofi lives in Accra.",
+				type: "person",
+				version: 1,
+			})
+		);
+		const kitId = await seedExamKit(u);
+		await u.t.mutation(api.kits.install.add, { kitId, source: "shelf" });
+
+		const read = await u.root.run(async (ctx) => {
+			const { access } = await openMemory(
+				ctx,
+				u.profileId,
+				"memoryProfileWriter",
+				NOW
+			);
+			return await rememberedItems(ctx, access, NOW, 1, {
+				skipKitTools: true,
+			});
+		});
+
+		expect(read.map((i) => i.id)).toEqual([fact]);
 	});
 });

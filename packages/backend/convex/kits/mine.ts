@@ -7,7 +7,9 @@ import { kitsEnabled } from "./switch";
 import { kitCardValidator } from "./validators";
 
 /** More installed kits than anyone keeps. */
-const INSTALLS_READ = 100;
+const INSTALLS_SHOWN = 100;
+/** Taken-down kits are skipped, so read a little past what's shown. */
+const INSTALLS_READ = 200;
 
 /**
  * Your kits, under You: the kits they've installed, newest first, each as the
@@ -21,14 +23,19 @@ export const list = query({
 		if (!kitsEnabled()) {
 			return null;
 		}
-		const installs = await ctx.db
+		const installed: { installId: Id<"kit_installs">; kit: KitCard }[] = [];
+		const newestFirst = ctx.db
 			.query("kit_installs")
-			.withIndex("by_emotionalProfileId_and_kitId", (q) =>
+			.withIndex("by_emotionalProfileId_and_createdAt", (q) =>
 				q.eq("emotionalProfileId", profile._id)
 			)
-			.take(INSTALLS_READ);
-		const installed: { installId: Id<"kit_installs">; kit: KitCard }[] = [];
-		for (const install of installs.sort((a, b) => b.createdAt - a.createdAt)) {
+			.order("desc");
+		let read = 0;
+		for await (const install of newestFirst) {
+			read += 1;
+			if (installed.length === INSTALLS_SHOWN || read > INSTALLS_READ) {
+				break;
+			}
 			const kit = await ctx.db.get("kits", install.kitId);
 			const version = await ctx.db.get("kit_versions", install.versionId);
 			if (kit && version && kit.shelf !== "taken_down") {

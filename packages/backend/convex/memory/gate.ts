@@ -1048,6 +1048,8 @@ const VARIETY_POOL = 10;
 const MAX_FETCH = 50;
 
 const REMEMBERED_ITEMS = 100;
+/** Kit tools a profile read may pass over: 50 kits of up to 8 items. */
+const KIT_TOOLS_SCANNED = 400;
 
 export type RememberedItem = Pick<
 	Doc<"memory_items">,
@@ -1166,18 +1168,27 @@ export async function rememberedItems(
 	if (!access.personalMemory) {
 		return [];
 	}
-	const latest = await ctx.db
+	const latest = ctx.db
 		.query("memory_items")
 		.withIndex("by_emotionalProfileId_and_latest", (q) =>
 			q.eq("emotionalProfileId", access.profileId).eq("latest", true)
 		)
-		.order("desc")
-		.take(read);
+		.order("desc");
 	const seen: RememberedItem[] = [];
-	for (const item of latest) {
+	// Kit tools are skipped before the limit, so they never crowd out facts;
+	// the scan still stops past what a person's kits could hold.
+	const scanLimit = skipKitTools ? read + KIT_TOOLS_SCANNED : read;
+	let kept = 0;
+	let scanned = 0;
+	for await (const item of latest) {
+		scanned += 1;
+		if (kept === read || scanned > scanLimit) {
+			break;
+		}
 		if (skipKitTools && item.source.kind === "kit") {
 			continue;
 		}
+		kept += 1;
 		const held = await heldItem(ctx, access, item, now);
 		if (held) {
 			seen.push(asRemembered(held));
