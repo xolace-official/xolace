@@ -17,6 +17,14 @@ export async function purgeCard(
 	}
 	await collapseCard(ctx, card._id);
 	await deleteResponsesForCard(ctx, card._id);
+	// A card opened without a session has no session cascade to take these.
+	const credits = await ctx.db
+		.query("memory_outcome_events")
+		.withIndex("by_cardId", (q) => q.eq("cardId", card._id))
+		.collect();
+	for (const credit of credits) {
+		await ctx.db.delete("memory_outcome_events", credit._id);
+	}
 	await ctx.db.delete("follow_up_cards", card._id);
 }
 

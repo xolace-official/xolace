@@ -64,14 +64,10 @@ async function creditCard(
 			.query("memory_outcome_events")
 			.withIndex("by_cardId", (q) => q.eq("cardId", card._id))
 			.first()) !== null;
-	// An outcome event records the session it's purged with
-	// (`memory_outcome_events.sessionId` is required): a card without one
-	// credits nothing. #1249's day-after credit needs that field optional and
-	// a window to look for the tool in.
 	const session = await sessionOfCard(ctx, card);
 	const aboutCrisis =
 		card.tier === "acute" || session?.safeguardLevel === "crisis";
-	if (alreadyCredited || !session || aboutCrisis) {
+	if (alreadyCredited || session === null || aboutCrisis) {
 		return;
 	}
 	const access = await memoryAccess(ctx, card.emotionalProfileId, "followUp");
@@ -100,10 +96,10 @@ async function creditCard(
 				: null;
 	} else {
 		started = await startedBefore(ctx, card, answeredAt);
-		const from = Math.min(
-			session.createdAt,
-			started?.toolStarted?.at ?? session.createdAt
-		);
+		// The tool used before: since the session the card checks in on, or
+		// since a card opened without one was made.
+		const since = session?.createdAt ?? card.createdAt;
+		const from = Math.min(since, started?.toolStarted?.at ?? since);
 		tool = await toolUsedBetween(ctx, access, from, answeredAt);
 	}
 	if (!tool) {
@@ -130,7 +126,7 @@ async function creditCard(
 		importance,
 		itemId: tool._id,
 		...(guess.replaced ? { replaced: guess.replaced } : {}),
-		sessionId: session._id,
+		...(session && { sessionId: session._id }),
 		...(spends ? { startedCardId: spends._id } : {}),
 		weightBefore: tool.importance,
 	});

@@ -318,7 +318,8 @@ export const memoryTables = {
 				startedCardId: v.optional(v.id("follow_up_cards")),
 			})
 		),
-		sessionId: v.id("sessions"),
+		// Absent when the card was opened without a session.
+		sessionId: v.optional(v.id("sessions")),
 		startedCardId: v.optional(v.id("follow_up_cards")),
 		weightBefore: v.optional(v.number()),
 	})
