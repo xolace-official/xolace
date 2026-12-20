@@ -24,6 +24,7 @@ export type ToolItemKind =
 export type UsedSignal =
 	| "exercise_finished"
 	| "read_finished"
+	| "read_helped"
 	| "track_listened"
 	| "xolacer_requested"
 	| "vent_finished"
