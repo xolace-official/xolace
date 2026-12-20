@@ -14,6 +14,7 @@ import { updateNotificationPrefs } from "./lib/notificationPrefs";
 import { reconcilePushDevice } from "./lib/pushDevices";
 import {
 	deletePushDevice,
+	finishRetiringPushDevice,
 	MAX_DEVICES_PER_PROFILE,
 	profilePushDevices,
 	prunePushDeviceHistory,
@@ -199,8 +200,14 @@ export const registerToken = mutation({
 
 		const now = Date.now();
 		let deviceId = keepId;
+		const wasRetiring = rowsForToken.some(
+			(row) => row._id === keepId && row.retiringSince !== undefined
+		);
 		if (deviceId) {
-			await ctx.db.patch("push_devices", deviceId, { lastRegisteredAt: now });
+			await ctx.db.patch("push_devices", deviceId, {
+				lastRegisteredAt: now,
+				retiringSince: undefined,
+			});
 		} else {
 			deviceId = await ctx.db.insert("push_devices", {
 				emotionalProfileId: profile._id,
@@ -213,6 +220,11 @@ export const registerToken = mutation({
 			pushToken: args.pushToken,
 			userId: deviceId,
 		});
+		if (wasRetiring) {
+			await pushNotifications.unpauseNotificationsForUser(ctx, {
+				userId: deviceId,
+			});
+		}
 
 		// the component never prunes that history on its own, so every title
 		// and body we have ever sent is sitting in it.
@@ -317,6 +329,15 @@ export const markResultedInSession = mutation({
 				await noteQuoteOpened(ctx, quote);
 			}
 		}
+		return null;
+	},
+	returns: v.null(),
+});
+
+export const retirePushDevice = internalMutation({
+	args: { deviceId: v.id("push_devices") },
+	handler: async (ctx, args) => {
+		await finishRetiringPushDevice(ctx, args.deviceId);
 		return null;
 	},
 	returns: v.null(),
