@@ -835,7 +835,7 @@ const runCodegen = (root: string): Promise<StepResult> => {
 		return Promise.resolve(
 			skip(
 				CODEGEN_STEP,
-				"no Convex dev deployment here (`bun run setup:worktree --convex new`); CI checks it"
+				"no Convex dev deployment here; CI checks it (`bun run codegen --local` in packages/backend regenerates without one)"
 			)
 		);
 	}
