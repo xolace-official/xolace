@@ -13,6 +13,7 @@ import type { AchievementId } from "./achievements/catalog";
 import { deleteResponsesForCard } from "./followUpResponses";
 import { workflow } from "./followUps";
 import { sessionOfCard } from "./followUps/cardSession";
+import { openEventCheckInCard } from "./followUps/eventCheckIn";
 import { resolveCardCore } from "./followUps/resolve";
 import { findIntake } from "./intake/save";
 import { rankReplace, reflectionRank } from "./lib/aggregates";
@@ -725,6 +726,68 @@ export const seedEventCheckIn = mutation({
 			tier: "standard",
 			workflowId: `qa-seed-${now}` as WorkflowId,
 		});
+	},
+	returns: v.id("follow_up_cards"),
+});
+
+/**
+ * Seed a moment's event check-in as its message goes (#1249): an anticipated
+ * moment for this weekday's evening, seen the three weeks before, and the
+ * card its check-in opens, with Don't check in about this. No push is sent.
+ */
+export const seedMomentCheckIn = mutation({
+	args: {},
+	handler: async (ctx) => {
+		assertDevToolsEnabled();
+		const { profile } = await requireAuth(ctx);
+		await clearForSeedCard(ctx, profile._id);
+		const now = Date.now();
+		const today = new Date(now).toISOString().slice(0, 10);
+		const weeksAgo = (n: number) =>
+			new Date(now - n * 7 * DAY_MS).toISOString().slice(0, 10);
+		const itemId = await ctx.db.insert("memory_items", {
+			createdAt: now,
+			emotionalProfileId: profile._id,
+			importance: 0.6,
+			lastSeenAt: now,
+			latest: true,
+			moment: { every: "week", on: new Date(now).getUTCDay(), part: "evening" },
+			origin: "inferred",
+			quote: "Evenings like this drag",
+			seenOn: [weeksAgo(3), weeksAgo(2), weeksAgo(1)],
+			sightings: 3,
+			source: { kind: "user" },
+			status: "suggested",
+			text: "This evening of the week tends to be hard for them.",
+			type: "anticipated_moment",
+			version: 1,
+		});
+		const outreachId = await ctx.db.insert("outreach", {
+			content: { body: "A check-in for tonight." },
+			createdAt: now,
+			dedupeKey: `qa-seed-moment-${now}`,
+			emotionalProfileId: profile._id,
+			intent: "event_check_in",
+			moment: {
+				checkIn: { date: today, kind: "moment" },
+				itemId,
+				kind: "memory_item",
+				until: now + DAY_MS,
+			},
+			outcome: "queued",
+			provenance: { triggerReason: "event_check_in" },
+		});
+		const outreach = await ctx.db.get("outreach", outreachId);
+		const cardId = outreach && (await openEventCheckInCard(ctx, outreach));
+		if (!cardId) {
+			throw new ConvexError("Memory is off: no moment check-in to seed");
+		}
+		await ctx.db.patch("outreach", outreachId, {
+			followUpId: cardId,
+			outcome: "suppressed",
+			suppressedReason: "no_channel",
+		});
+		return cardId;
 	},
 	returns: v.id("follow_up_cards"),
 });

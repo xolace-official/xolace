@@ -21,6 +21,7 @@ export function useDevTools() {
 	const seedFollowUpCard = useMutation(api.devTools.seedFollowUpCard);
 	const seedToolCheckIn = useMutation(api.devTools.seedToolCheckIn);
 	const seedEventCheckIn = useMutation(api.devTools.seedEventCheckIn);
+	const seedMomentCheckIn = useMutation(api.devTools.seedMomentCheckIn);
 	const seedAnsweredToolCheckIn = useMutation(
 		api.devTools.seedAnsweredToolCheckIn
 	);
@@ -125,6 +126,17 @@ export function useDevTools() {
 					.then(() =>
 						toast("Memory items seeded", {
 							description: "One told, one guess. Open What Xolace remembers.",
+						})
+					)
+					.catch(failed("Seed failed"))
+			),
+		seedMomentCheckIn: () =>
+			once(() =>
+				seedMomentCheckIn()
+					.then(() =>
+						toast("Moment check-in seeded", {
+							description:
+								"Asks how tonight is sitting; Don't check in about this declines it.",
 						})
 					)
 					.catch(failed("Seed failed"))
