@@ -77,7 +77,7 @@ import { seenAgain } from "./momentPolicy";
 import { memoryPool } from "./pools";
 import { dropLinesCiting, queueProfileBuild } from "./profileStore";
 import { extractionOf, teaches, UNSCREENED_STATES } from "./readMarks";
-import { itemLaneEntry } from "./tools";
+import { itemLaneEntry, purgeItemOutcomes } from "./tools";
 
 const WORKER = "memoryItems";
 
@@ -1740,6 +1740,10 @@ export async function purgeNoteItems(
 			items.push(item);
 		}
 	}
+	await purgeItemOutcomes(
+		ctx,
+		items.map((i) => i._id)
+	);
 	const lostNewest = await deleteItems(ctx, card.emotionalProfileId, items);
 	await restoreNewest(ctx, card.emotionalProfileId, [...new Set(lostNewest)]);
 }

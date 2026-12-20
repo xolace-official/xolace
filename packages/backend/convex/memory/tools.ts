@@ -247,6 +247,22 @@ export async function markToolUsed(
 	return tool._id;
 }
 
+/** Deletes the credits given to items about to be erased. */
+export async function purgeItemOutcomes(
+	ctx: MutationCtx,
+	itemIds: Id<"memory_items">[]
+): Promise<void> {
+	for (const itemId of itemIds) {
+		const credited = await ctx.db
+			.query("memory_outcome_events")
+			.withIndex("by_itemId", (q) => q.eq("itemId", itemId))
+			.collect();
+		for (const event of credited) {
+			await ctx.db.delete("memory_outcome_events", event._id);
+		}
+	}
+}
+
 export async function purgeSessionOutcomes(
 	ctx: MutationCtx,
 	sessionIds: Id<"sessions">[]
