@@ -1,4 +1,5 @@
 import { createContext, type ReactNode, use } from "react";
+import type { KitCard } from "@/components/support-kit/support-kit-model";
 import type { DoorId } from "@/features/explore/copy";
 import type {
 	ContinueCard,
@@ -15,6 +16,13 @@ import type { BrowseFrom } from "@/lib/now-playing/now-playing-store";
 
 export type HomeFrom = Extract<BrowseFrom, `explore-${string}`> | "hub-new";
 
+/** Explore's support kits section; null hides it (kits off, or none on the shelf). */
+export interface KitsSection {
+	kits: KitCard[];
+	line: string;
+	title: string;
+}
+
 export interface HomeState {
 	canPreview: boolean;
 	cont: ContinueCard[] | undefined;
@@ -23,6 +31,7 @@ export interface HomeState {
 	fresh: ShelfTrack[] | undefined;
 	hearing: string | null;
 	hour: HomeTrack[] | undefined;
+	kits: KitsSection | null | undefined;
 	locked: boolean;
 	nowPlaying: string | null;
 	phase: DayPhase;
@@ -36,6 +45,7 @@ export interface HomeActions {
 	hearEnd: (key: string) => void;
 	hearStart: (key: string, slug: string) => void;
 	open: (it: HomeItem, from: HomeFrom) => void;
+	openKit: (kitId: string) => void;
 	playHere: (t: Playable, from: HomeFrom, at?: number) => void;
 	removeContinue: (c: ContinueCard) => void;
 	resume: (c: ContinueCard) => void;

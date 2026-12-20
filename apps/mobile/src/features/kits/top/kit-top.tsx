@@ -1,0 +1,28 @@
+import { View } from "react-native";
+import { AppText } from "@/components/shared/app-text";
+import { KitPile } from "@/components/support-kit/kit-pile";
+import { MakerLine } from "@/components/support-kit/maker-line";
+import { forLine, needsLine } from "@/components/support-kit/support-kit-model";
+import { useReadyKit } from "../kit-page-data";
+
+const PILE = 132;
+
+/** The page's top: the stacked cover, name, maker, needs and "For …". */
+export function KitTop() {
+	const { kit } = useReadyKit();
+	return (
+		<View className="items-center gap-2 px-6 pt-2">
+			<KitPile coverKey={kit.coverKey} size={PILE} />
+			<AppText center className="mt-2" variant="headlineL">
+				{kit.name}
+			</AppText>
+			<MakerLine center maker={kit.maker} size="callout" />
+			<AppText center color="subtle" variant="footnote">
+				{needsLine(kit.needs, kit.items.length)}
+			</AppText>
+			<AppText center color="muted" variant="callout">
+				{forLine(kit.forWhen)}
+			</AppText>
+		</View>
+	);
+}

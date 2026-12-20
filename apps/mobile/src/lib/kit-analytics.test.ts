@@ -1,0 +1,66 @@
+import { describe, expect, it, vi } from "vitest";
+import {
+	allowlisted,
+	KIT_CLIENT_EVENT_KEYS,
+	trackKitPageOpened,
+} from "./kit-analytics";
+
+describe("kit analytics: only coarse properties leave the app (#1223)", () => {
+	it("sends a page open with from, source and maker type only", () => {
+		const posthog = { capture: vi.fn() };
+		trackKitPageOpened(posthog, {
+			from: "shelf",
+			kitSource: "shelf",
+			makerType: "team",
+		});
+		expect(posthog.capture).toHaveBeenCalledWith("kit_page_opened", {
+			from: "shelf",
+			kit_source: "shelf",
+			maker_type: "team",
+		});
+	});
+
+	it("drops a kit id, need or name, however it got there", () => {
+		const sneaked = {
+			from: "link",
+			kit_source: "link_only",
+			kitId: "k1",
+			maker_type: "user",
+			name: "Exam night",
+			need: "exams",
+		} as unknown as Parameters<typeof allowlisted<"kit_page_opened">>[1];
+		expect(allowlisted("kit_page_opened", sneaked)).toEqual({
+			from: "link",
+			kit_source: "link_only",
+			maker_type: "user",
+		});
+	});
+
+	it("never allows a key for a kit, need, item, maker or note", () => {
+		const banned = new Set(["kitId", "need", "item", "name", "maker", "note"]);
+		for (const keys of Object.values(KIT_CLIENT_EVENT_KEYS)) {
+			for (const key of keys) {
+				expect(banned.has(key)).toBe(false);
+			}
+		}
+	});
+
+	it("a failed capture never throws into the screen", () => {
+		const posthog = {
+			capture: vi.fn(() => {
+				throw new Error("offline");
+			}),
+		};
+		const quiet = vi
+			.spyOn(console, "error")
+			.mockImplementation(() => undefined);
+		expect(() =>
+			trackKitPageOpened(posthog, {
+				from: "shelf",
+				kitSource: "shelf",
+				makerType: "xolacer",
+			})
+		).not.toThrow();
+		quiet.mockRestore();
+	});
+});

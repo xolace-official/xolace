@@ -21,6 +21,7 @@ import {
 	ShortSkeleton,
 	TilesSkeleton,
 } from "@/features/explore/home/parts/home-skeletons";
+import { KitsShelf } from "@/features/explore/home/parts/kits-shelf";
 import {
 	HourList,
 	ShortShelf,
@@ -34,7 +35,7 @@ const BOTTOM = 40;
 export function HomeScreen() {
 	const { state, actions } = useHome();
 	const playerInset = useMiniPlayerInset();
-	const { cont, featured, forYou, fresh, hour, short } = state;
+	const { cont, featured, forYou, fresh, hour, kits, short } = state;
 	const pool = hour && short ? pickPool(hour, short) : [];
 
 	return (
@@ -51,6 +52,11 @@ export function HomeScreen() {
 			{cont && cont.length > 0 ? (
 				<HomeSection title={HOME.cont}>
 					<ContinueShelf cards={cont} />
+				</HomeSection>
+			) : null}
+			{kits ? (
+				<HomeSection title={kits.title} why={kits.line}>
+					<KitsShelf kits={kits.kits} />
 				</HomeSection>
 			) : null}
 			{featured === null ? null : (

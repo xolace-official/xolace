@@ -1,0 +1,81 @@
+import type { PostHog } from "posthog-react-native";
+
+/**
+ * What the app tells PostHog about support kits (#1223). The server sends what
+ * it decides (installed, made, a stress experiment) from `convex/kits/analytics.ts`;
+ * no event is sent from both sides.
+ *
+ * Never sent: a kit id, a need, an item name, a maker or a note. Only the coarse
+ * enums below. Each event's keys are allowlisted, anything else is dropped before
+ * it leaves, and a failed capture never breaks the tap. Rules for every feature:
+ * `.agents/rules/analytics.md`. Only a feature's data hook calls these.
+ */
+
+/** How the page was reached: Explore's shelf, a shared link, or "Your kits". */
+export type KitPageFrom = "shelf" | "link" | "installed";
+/** A shelf kit was reviewed; a link-only kit wasn't. */
+export type KitSource = "shelf" | "link_only";
+export type KitMakerType = "team" | "xolacer" | "partner" | "user";
+
+interface KitClientEvents {
+	kit_page_opened: {
+		from: KitPageFrom;
+		kit_source: KitSource;
+		maker_type: KitMakerType;
+	};
+}
+type KitClientEvent = keyof KitClientEvents;
+
+/**
+ * Every key each event may carry. The `satisfies` keeps it in step with the
+ * types above: a key added there and not here fails to compile.
+ */
+export const KIT_CLIENT_EVENT_KEYS = {
+	kit_page_opened: ["from", "kit_source", "maker_type"],
+} as const satisfies {
+	[E in KitClientEvent]: readonly (keyof KitClientEvents[E])[];
+};
+
+type Capture = Pick<PostHog, "capture">;
+
+/** Only the event's allowlisted keys with a value; the rest never leave. */
+export function allowlisted<E extends KitClientEvent>(
+	event: E,
+	properties: KitClientEvents[E]
+): Record<string, string | number | boolean> {
+	const allowed: readonly string[] = KIT_CLIENT_EVENT_KEYS[event];
+	const kept: Record<string, string | number | boolean> = {};
+	for (const [key, value] of Object.entries(properties)) {
+		if (
+			allowed.includes(key) &&
+			(typeof value === "string" ||
+				typeof value === "number" ||
+				typeof value === "boolean")
+		) {
+			kept[key] = value;
+		}
+	}
+	return kept;
+}
+
+function capture<E extends KitClientEvent>(
+	posthog: Capture,
+	event: E,
+	properties: KitClientEvents[E]
+) {
+	try {
+		posthog.capture(event, allowlisted(event, properties));
+	} catch (error) {
+		console.error(`[kits] ${event} capture failed`, error);
+	}
+}
+
+export const trackKitPageOpened = (
+	posthog: Capture,
+	page: { from: KitPageFrom; kitSource: KitSource; makerType: KitMakerType }
+) =>
+	capture(posthog, "kit_page_opened", {
+		from: page.from,
+		kit_source: page.kitSource,
+		maker_type: page.makerType,
+	});

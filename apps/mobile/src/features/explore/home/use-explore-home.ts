@@ -55,6 +55,9 @@ export function useExploreHome(): Home {
 		now: useQueryNow(HOUR_MS),
 	});
 	const fresh = useQuery(api.browse.hub.getNewShelf, clock);
+	const kits = useStableQuery(api.kits.shelf.section, {
+		now: useQueryNow(HOUR_MS),
+	});
 	const setUsesSessions = useMutation(
 		api.preferences.explore.setUsesSessions
 	).withOptimisticUpdate((store) => {
@@ -135,6 +138,7 @@ export function useExploreHome(): Home {
 		fresh,
 		hearing,
 		hour,
+		kits,
 		locked: listen.locked,
 		nowPlaying: listen.nowPlaying,
 		phase,
@@ -164,6 +168,12 @@ export function useExploreHome(): Home {
 				setHearing(key);
 			},
 			open,
+			openKit: (kitId) => {
+				playSoftPress();
+				pushOnce(() =>
+					router.push({ params: { kitId }, pathname: "/kits/[kitId]" })
+				);
+			},
 			playHere: (t, from, at) => {
 				tap();
 				if (t.slug === listen.nowPlaying) {
