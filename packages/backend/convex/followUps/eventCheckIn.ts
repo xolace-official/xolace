@@ -133,15 +133,11 @@ function questionsOf(
 }
 
 /**
- * The card an event check-in opens as it's delivered, made or reused: an
- * open card already on the same event and day (a session's) is the one it
- * opens. Null when it opens none: an outreach queued before cards, or an
- * item memory no longer holds.
- */
-/**
  * Marks the card an event check-in names once it was sent (`checkInSentAt`),
  * on every channel's success and never at claim: a failed send leaves the
- * card as it was. Only the first send marks it.
+ * card as it was. Sent means the provider accepted it (Expo, Telegram), not
+ * that it reached the phone: that is the rule. Only the first send marks it;
+ * "It got moved" clears it.
  */
 export async function markCheckInSent(
 	ctx: MutationCtx,
@@ -166,6 +162,12 @@ export async function markCheckInSent(
 export const returnsOnOpen = (card: Doc<"follow_up_cards">): boolean =>
 	card.status === "pending" && card.checkInSentAt !== undefined;
 
+/**
+ * The card an event check-in opens as it's delivered, made or reused: an
+ * open card already on the same event and day (a session's) is the one it
+ * opens. Null when it opens none: an outreach queued before cards, or an
+ * item memory no longer holds.
+ */
 export async function openEventCheckInCard(
 	ctx: MutationCtx,
 	outreach: Doc<"outreach">
@@ -192,9 +194,10 @@ export async function openEventCheckInCard(
 	const open = await openCardsOn(ctx, access, item, checkIn.date, now);
 	const reused = open.find((c) => c.origin === undefined);
 	if (reused) {
-		// Left as it is, pending or not: its push names it, and opening the
-		// push is the return (`markReturn` with its id). An ignored push leaves
-		// it to its own workflow's nudges and expiry.
+		// Left as it is, pending or not. Once the check-in is sent it carries
+		// the mark, and the return then comes from `markReturn` (named or not)
+		// or `markShown`, with no same-sitting gap. An ignored push leaves it
+		// to its own workflow's nudges and expiry.
 		return reused._id;
 	}
 	// The morning after makes its own card: an unanswered one from the

@@ -32,7 +32,6 @@ import { heldAnchor } from "./rewrite";
 const HELPED_CHOICES = 4;
 
 const GOOD = new Set(["lighter", "processed"]);
-const CLOSED = new Set(["expired", "superseded"]);
 
 /** A tool offered as a choice: its name, said to them. */
 const choiceValidator = v.object({
@@ -100,12 +99,9 @@ export const get = query({
 	handler: async (ctx, { answer, cardId, ...args }) => {
 		const now = clientNow(args.now);
 		const owned = await ownCard(ctx, cardId);
-		// Closed unanswered, or moved (#1249): an answer there is refused, so
-		// nothing is offered to pick.
-		const card =
-			owned && !CLOSED.has(owned.status) && owned.movedAt === undefined
-				? owned
-				: null;
+		// Moved (#1249): every answer there is refused, so nothing is offered
+		// to pick. Any other closed card the app may still answer.
+		const card = owned?.movedAt === undefined ? owned : null;
 		const reading = card && (await readingOf(ctx, card, answer, now));
 		const access =
 			card && reading && GOOD.has(reading) ? await toolAccess(ctx, card) : null;

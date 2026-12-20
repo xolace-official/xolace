@@ -111,6 +111,8 @@ export const moveEvent = mutation({
 		const closes = card.origin === "event_check_in";
 		await ctx.db.patch("follow_up_cards", card._id, {
 			...patch,
+			// A check-in sent about the old day asks no return on the new one.
+			checkInSentAt: undefined,
 			...(closes && { movedAt: at, status: "expired" as const }),
 		});
 		if (closes) {

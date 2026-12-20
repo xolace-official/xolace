@@ -302,25 +302,6 @@ async function seedTool(
 }
 
 /** A session's card made the usual way, as the morning's session ends. */
-/** A newer card of another session, ready and waiting. */
-async function waitingCardOfAnotherSession(): Promise<Id<"follow_up_cards">> {
-	const sessionId = await seedSession(user.root, user.profileId, {
-		state: "completed",
-	});
-	return await user.root.run((ctx) =>
-		ctx.db.insert("follow_up_cards", {
-			cardText: "Something new.",
-			createdAt: Date.now(),
-			emotionalProfileId: user.profileId,
-			escalationDerived: false,
-			readyAt: Date.now(),
-			sessionId,
-			status: "ready",
-			tier: "standard",
-		})
-	);
-}
-
 async function newSessionCard(): Promise<void> {
 	const sessionId = await seedSession(user.root, user.profileId, {
 		requiresFollowUp: true,
@@ -459,14 +440,13 @@ describe("an event check-in's card (#1249)", () => {
 		]);
 	});
 
-	it("opens a session's open card on the same event and day instead, by name", async () => {
+	it("opens a session's open card on the same event and day instead", async () => {
 		const itemId = await toldOfInterview();
 		// Made moments before the push: well inside its same-sitting gap.
 		const sessionCard = await sessionCardOn(itemId, "pending", "standard", {
 			createdAt: THURSDAY_9AM - 10 * MINUTE,
 		});
 		await sweepAt(THURSDAY_9AM);
-		const newer = await waitingCardOfAnotherSession();
 
 		expect(pushes[0]?.notification.data.cardId).toBe(sessionCard);
 		// Left pending as the push goes, marked once it was sent.
@@ -474,14 +454,38 @@ describe("an event check-in's card (#1249)", () => {
 			checkInSentAt: expect.any(Number),
 			status: "pending",
 		});
-		expect((await waitingCard())?._id).toBe(newer);
+		// Not waiting yet, but the push's own read finds it.
+		expect(await waitingCard()).toBeNull();
 		expect((await namedCard(sessionCard))?._id).toBe(sessionCard);
 
-		// Opening the push is the return.
+		// Opening the push is the return, with no same-sitting gap.
 		await user.t.mutation(api.followUps.markReturn, { cardId: sessionCard });
 		expect((await cardOf(sessionCard))?.status).toBe("ready");
 		expect(cancels).toEqual([SESSION_WORKFLOW]);
-		expect((await namedCard(sessionCard))?._id).toBe(sessionCard);
+		expect((await waitingCard())?._id).toBe(sessionCard);
+	});
+
+	it("loses the mark when It got moved re-dates the session's card", async () => {
+		const itemId = await toldOfInterview();
+		const sessionCard = await sessionCardOn(itemId, "pending", "standard", {
+			createdAt: THURSDAY_9AM - 10 * MINUTE,
+		});
+		await sweepAt(THURSDAY_9AM);
+		const moved = await user.t.mutation(api.followUps.eventMove.moveEvent, {
+			cardId: sessionCard,
+			date: "2026-12-19",
+		});
+		expect(moved.outcome).toBe("moved");
+		expect(await cardOf(sessionCard)).not.toHaveProperty("checkInSentAt");
+
+		// Opening the app now is no return for the old day's check-in: the
+		// card waits out its same-sitting gap as any other.
+		await user.t.mutation(api.followUps.markReturn, {});
+		expect(await cardOf(sessionCard)).toMatchObject({
+			anchorDate: "2026-12-19",
+			status: "pending",
+		});
+		expect(cancels).toEqual([]);
 	});
 
 	it("is the return a shipped build's open makes, only once its check-in was sent", async () => {
@@ -1047,12 +1051,41 @@ describe("a moment check-in's card (#1249)", () => {
 			date: "2026-12-19",
 		});
 
+		// The older build kept the check-in on screen and answers it.
+		const refused = await answer(_id, "steady_enough", "lighter");
 		const offered = await user.t.query(api.followUps.whatHelped.get, {
 			answer: "steady_enough",
 			cardId: _id,
 			now: Date.now(),
 		});
 
+		expect(refused).toBe("closed");
 		expect(offered).toBeNull();
+	});
+
+	it("still offers What helped? at once on a superseded session card answered in the app", async () => {
+		const itemId = await toldOfInterview();
+		const sessionCard = await sessionCardOn(itemId, "ready");
+		await seedTool(Date.now() + HOUR, "your breathing");
+		vi.setSystemTime(Date.now() + 2 * HOUR);
+		await newSessionCard();
+		expect((await cardOf(sessionCard))?.status).toBe("superseded");
+		const whatHelped = () =>
+			user.t.query(api.followUps.whatHelped.get, {
+				answer: "steady_enough",
+				cardId: sessionCard,
+				now: Date.now(),
+			});
+
+		// Asked as they answer, before the answer is saved, and after.
+		expect((await whatHelped())?.tools).toEqual([
+			expect.objectContaining({ name: "your breathing" }),
+		]);
+		expect(await answer(sessionCard, "steady_enough", "lighter")).toBe(
+			"accepted"
+		);
+		expect((await whatHelped())?.tools).toEqual([
+			expect.objectContaining({ name: "your breathing" }),
+		]);
 	});
 });
