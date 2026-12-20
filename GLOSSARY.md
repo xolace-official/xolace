@@ -383,6 +383,11 @@ Xolace's moderators removing a message for everyone; it shows as removed by Xola
 a delete.
 _Avoid_: delete (for a moderator's action), censor
 
+**evidence snapshot**:
+The frozen copy Xolace keeps when a message is reported: the message, its edits and the
+messages around it. It is the only way staff read a chat.
+_Avoid_: transcript, chat log
+
 **archive** (a conversation):
 A person taking a conversation off their own list. Nobody else is affected, and it comes
 back when something new arrives while the conversation is open.
