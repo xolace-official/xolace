@@ -1,10 +1,11 @@
 import { PushNotifications } from "@convex-dev/expo-push-notifications";
-import { components } from "../_generated/api";
+import { components, internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import {
 	classifyPushDevice,
 	decidePushHistoryPrune,
+	PUSH_HISTORY_PRUNE_GRACE_MS,
 	type PushDeviceVerdict,
 	type PushHistoryRow,
 } from "./pushDevices";
@@ -34,7 +35,11 @@ async function pushDeviceHistory(
 
 /**
  * Notifications go first because the component resolves them through the token
- * row, so removing the token would strand the stored titles and bodies.
+ * row, so removing the token would strand the stored titles and bodies. Until
+ * they can be cleared the device retires: its token is paused, `retiringSince`
+ * hides it from `profilePushDevices`, and `finishRetiringPushDevice` retries
+ * every `PUSH_HISTORY_PRUNE_GRACE_MS`, clearing regardless after
+ * `RETIRE_LIMIT_MS`. Registering again brings it back (`registerToken`).
  *
  * The clear runs through the same `decidePushHistoryPrune` veto as registration,
  * for the same reason: the component's delete takes in-flight rows with it, and
@@ -49,7 +54,59 @@ export async function deletePushDevice(
 	ctx: MutationCtx,
 	deviceId: Id<"push_devices">
 ): Promise<void> {
-	await prunePushDeviceHistory(ctx, deviceId);
+	const device = await ctx.db.get("push_devices", deviceId);
+	if (device?.retiringSince !== undefined) {
+		return;
+	}
+	if (await removeIfCleared(ctx, deviceId)) {
+		return;
+	}
+	await pushNotifications.pauseNotificationsForUser(ctx, { userId: deviceId });
+	await ctx.db.patch("push_devices", deviceId, { retiringSince: Date.now() });
+	await scheduleRetire(ctx, deviceId);
+}
+
+const RETIRE_LIMIT_MS = 24 * 60 * 60 * 1000;
+
+export async function finishRetiringPushDevice(
+	ctx: MutationCtx,
+	deviceId: Id<"push_devices">
+): Promise<void> {
+	const device = await ctx.db.get("push_devices", deviceId);
+	if (device?.retiringSince === undefined) {
+		return;
+	}
+	if (Date.now() - device.retiringSince >= RETIRE_LIMIT_MS) {
+		await pushNotifications.deleteNotificationsForUser(ctx, {
+			userId: deviceId,
+		});
+		await removeDevice(ctx, deviceId);
+		return;
+	}
+	if (!(await removeIfCleared(ctx, deviceId))) {
+		await scheduleRetire(ctx, deviceId);
+	}
+}
+
+const scheduleRetire = (ctx: MutationCtx, deviceId: Id<"push_devices">) =>
+	ctx.scheduler.runAfter(
+		PUSH_HISTORY_PRUNE_GRACE_MS,
+		internal.notifications.retirePushDevice,
+		{ deviceId }
+	);
+
+async function removeIfCleared(
+	ctx: MutationCtx,
+	deviceId: Id<"push_devices">
+): Promise<boolean> {
+	if (!(await prunePushDeviceHistory(ctx, deviceId))) {
+		return false;
+	}
+	await removeDevice(ctx, deviceId);
+	return true;
+}
+
+async function removeDevice(ctx: MutationCtx, deviceId: Id<"push_devices">) {
 	await pushNotifications.removeToken(ctx, { userId: deviceId });
 	// `db.delete` throws on an id that is already gone.
 	if (await ctx.db.get("push_devices", deviceId)) {
@@ -59,20 +116,24 @@ export async function deletePushDevice(
 
 /**
  * Clear a device's stored notification bodies, which the component otherwise
- * keeps forever.
+ * keeps forever. True when none are left.
  */
 export async function prunePushDeviceHistory(
 	ctx: MutationCtx,
 	deviceId: Id<"push_devices">
-): Promise<void> {
+): Promise<boolean> {
 	const device = await ctx.db.get("push_devices", deviceId);
 	if (!device) {
-		return;
+		return true;
 	}
 
+	const rows = await pushDeviceHistory(ctx, deviceId);
+	if (rows.length === 0) {
+		return true;
+	}
 	const { prune, watch } = decidePushHistoryPrune({
 		now: Date.now(),
-		rows: await pushDeviceHistory(ctx, deviceId),
+		rows,
 		watch: device.historyWatch,
 	});
 
@@ -84,6 +145,7 @@ export async function prunePushDeviceHistory(
 	await ctx.db.patch("push_devices", deviceId, {
 		historyWatch: prune ? undefined : watch,
 	});
+	return prune;
 }
 
 export async function profilePushDevices(
@@ -92,8 +154,10 @@ export async function profilePushDevices(
 ) {
 	return await ctx.db
 		.query("push_devices")
-		.withIndex("by_profile", (q) =>
-			q.eq("emotionalProfileId", emotionalProfileId)
+		.withIndex("by_profile_live", (q) =>
+			q
+				.eq("emotionalProfileId", emotionalProfileId)
+				.eq("retiringSince", undefined)
 		)
 		.order("desc")
 		.take(MAX_DEVICES_PER_PROFILE);

@@ -2155,8 +2155,13 @@ export default defineSchema({
 			v.object({ fingerprint: v.string(), since: v.number() })
 		),
 		lastRegisteredAt: v.number(),
+		retiringSince: v.optional(v.number()),
 	})
-		.index("by_profile", ["emotionalProfileId", "lastRegisteredAt"])
+		.index("by_profile_live", [
+			"emotionalProfileId",
+			"retiringSince",
+			"lastRegisteredAt",
+		])
 		.index("by_token", ["expoPushToken"]),
 
 	quote_backgrounds: defineTable({

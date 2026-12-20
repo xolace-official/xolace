@@ -1,11 +1,16 @@
 // @vitest-environment edge-runtime
 import pushNotificationsTest from "@convex-dev/expo-push-notifications/test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { asNewUser, type SeededUser } from "../test/harness.helpers";
 import { aggregatesMock } from "../test/mocks.helpers";
 import { PUSH_DEVICE_MAX_AGE_MS } from "./pushDevices";
-import { pushNotifications, sendPushToProfile } from "./pushNotifications";
+import {
+	deletePushDevice,
+	pushNotifications,
+	sendPushToProfile,
+} from "./pushNotifications";
 
 vi.mock("./aggregates", () => aggregatesMock());
 
@@ -76,5 +81,113 @@ describe("sendPushToProfile", () => {
 		expect(
 			await u.root.run((ctx) => ctx.db.get("push_devices", deviceId))
 		).toBeNull();
+	});
+});
+
+describe("deletePushDevice", () => {
+	const status = (u: SeededUser, deviceId: Id<"push_devices">) =>
+		u.root.run((ctx) =>
+			pushNotifications.getStatusForUser(ctx, { userId: deviceId })
+		);
+	const device = (u: SeededUser, deviceId: Id<"push_devices">) =>
+		u.root.run((ctx) => ctx.db.get("push_devices", deviceId));
+	const drain = async (u: SeededUser) => {
+		const { drainPushDevices } = await import(
+			"../jobs/accountDeletionFinalize"
+		);
+		return await u.root.run((ctx) => drainPushDevices(ctx, u.profileId));
+	};
+
+	it("keeps a pushed device's token, paused, until its pushes can be cleared", async () => {
+		const u = await user();
+		const deviceId = await addDevice(u, Date.now());
+		expect(await send(u)).toBe(1);
+
+		expect(await drain(u)).toBe(false);
+
+		expect(await status(u, deviceId)).toEqual({ hasToken: true, paused: true });
+		expect(await device(u, deviceId)).not.toBeNull();
+		expect(await send(u)).toBe(0);
+		expect(await drain(u)).toBe(false);
+	});
+
+	it("removes a retiring device once nothing it was sent remains", async () => {
+		const u = await user();
+		const deviceId = await addDevice(u, Date.now());
+		expect(await send(u)).toBe(1);
+		await u.root.run((ctx) => deletePushDevice(ctx, deviceId));
+
+		await u.root.mutation(internal.notifications.retirePushDevice, {
+			deviceId,
+		});
+		expect(await device(u, deviceId)).not.toBeNull();
+
+		await u.root.run((ctx) =>
+			pushNotifications.deleteNotificationsForUser(ctx, { userId: deviceId })
+		);
+		await u.root.mutation(internal.notifications.retirePushDevice, {
+			deviceId,
+		});
+		expect(await device(u, deviceId)).toBeNull();
+		expect(await status(u, deviceId)).toEqual({
+			hasToken: false,
+			paused: false,
+		});
+	});
+
+	it("brings a retiring device back when it registers again", async () => {
+		const u = await user();
+		const deviceId = await addDevice(u, Date.now());
+		expect(await send(u)).toBe(1);
+		await u.root.run((ctx) => deletePushDevice(ctx, deviceId));
+
+		await u.t.mutation(api.notifications.registerToken, {
+			autoEnable: false,
+			pushToken: "ExponentPushToken[device-1]",
+		});
+
+		expect(await status(u, deviceId)).toEqual({
+			hasToken: true,
+			paused: false,
+		});
+		expect((await device(u, deviceId))?.retiringSince).toBeUndefined();
+		expect(await send(u)).toBe(1);
+	});
+
+	it("drains every device without looping on the ones still retiring", async () => {
+		const u = await user();
+		const first = await addDevice(u, Date.now(), 1);
+		const second = await addDevice(u, Date.now() + 1, 2);
+		expect(await send(u)).toBe(2);
+
+		expect(await drain(u)).toBe(true);
+		expect(await drain(u)).toBe(false);
+		expect(await drain(u)).toBe(false);
+		expect(await status(u, first)).toEqual({ hasToken: true, paused: true });
+		expect(await status(u, second)).toEqual({ hasToken: true, paused: true });
+	});
+
+	it("clears what a device was sent after a day of retiring, settled or not", async () => {
+		const u = await user();
+		const deviceId = await addDevice(u, Date.now());
+		expect(await send(u)).toBe(1);
+		await u.root.run((ctx) => deletePushDevice(ctx, deviceId));
+
+		vi.setSystemTime(Date.now() + 24 * 60 * 60 * 1000);
+		await u.root.mutation(internal.notifications.retirePushDevice, {
+			deviceId,
+		});
+
+		expect(await device(u, deviceId)).toBeNull();
+		const left = await u.root.run(async (ctx) => {
+			await pushNotifications.recordToken(ctx, {
+				pushToken: "ExponentPushToken[device-1]",
+				userId: "probe",
+			});
+			return await pushNotifications.getNotificationsForUser(ctx, {
+				userId: "probe",
+			});
+		});
+		expect(left).toEqual([]);
 	});
 });
