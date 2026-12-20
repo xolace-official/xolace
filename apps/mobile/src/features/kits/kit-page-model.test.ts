@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { GONE_KIT, INSTALLED, TEAM_KIT, XOLACER_KIT } from "./dev/fixtures";
 import {
+	addControl,
 	installSource,
 	itemOpen,
 	kitPageFrom,
@@ -77,5 +78,18 @@ describe("what a kit item opens", () => {
 	it("finds the installed copy's tool for an item, none before adding", () => {
 		expect(toolFor(INSTALLED, "i3")).toBe("tool_2");
 		expect(toolFor(null, "i3")).toBeNull();
+	});
+});
+
+describe("the top block's control", () => {
+	it("is Add, then In your kits once added", () => {
+		expect(addControl({ installed: null, isMaker: false })).toBe("add");
+		expect(addControl({ installed: INSTALLED, isMaker: false })).toBe(
+			"in_your_kits"
+		);
+	});
+
+	it("offers the maker no Add on their own kit", () => {
+		expect(addControl({ installed: null, isMaker: true })).toBeNull();
 	});
 });

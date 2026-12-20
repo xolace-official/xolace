@@ -6,19 +6,23 @@ import { PressScale } from "@/components/shared/press-scale";
 import { useTokenColor } from "@/lib/use-token-color";
 import { KIT_PAGE } from "../copy";
 import { useKitPageScreen, useReadyKit } from "../kit-page-data";
+import { addControl } from "../kit-page-model";
 
 const CHECK = { android: "check", ios: "checkmark" } as const;
 
 /**
  * Add, in the top block: one tap, no dialog. Once added it reads "In your kits"
- * and opens Your kits. The page is closed while kits are switched off, so this
+ * and opens Your kits; the maker's own kit shows neither (`addControl`). The page is closed while kits are switched off, so this
  * never shows then.
  */
 export function AddControl() {
-	const { installed } = useReadyKit();
+	const control = addControl(useReadyKit());
 	const { actions } = useKitPageScreen();
 	const ink = useTokenColor("accent-ink");
-	if (installed) {
+	if (control === null) {
+		return null;
+	}
+	if (control === "in_your_kits") {
 		return (
 			<PressScale
 				accessibilityLabel={KIT_PAGE.add.inYourKits}

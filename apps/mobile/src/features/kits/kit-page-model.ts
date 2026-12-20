@@ -28,6 +28,20 @@ export function pageState(page: PageRead | undefined): KitPageState {
 	return { phase: "closed" };
 }
 
+/**
+ * The top block's control: Add, then "In your kits" once added. The maker's own
+ * kit offers no Add: it's already theirs.
+ */
+export function addControl(kit: {
+	installed: InstalledKit | null;
+	isMaker: boolean;
+}): "add" | "in_your_kits" | null {
+	if (kit.installed) {
+		return "in_your_kits";
+	}
+	return kit.isMaker ? null : "add";
+}
+
 /** How the route was reached, from its `from` param; anything else is the shelf. */
 export function kitPageFrom(param: string | undefined): KitPageFrom {
 	return param === "link" || param === "installed" ? param : "shelf";
