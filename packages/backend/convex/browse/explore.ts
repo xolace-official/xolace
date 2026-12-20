@@ -22,28 +22,9 @@ import {
 } from "./exploreItems";
 import { newPool } from "./hub";
 
-/**
- * Explore home's personal shelves (redesign B6, `explore.md` §5, §7, §8, §10;
- * the owner's cut of the board's spec 10, 19 November):
- *
- * - `getContinue`: "Pick up where you left off".
- * - `forYou`: "Because you named …", from recent sessions, unless the person
- *   said "Don't use my sessions here".
- * - `getForHour`: "For the hour", from `audio_tracks.bestAt`.
- * - `getShort`: "Five minutes or less".
- *
- * Open to every signed-in user, like the rest of `browse/`; the free-user gate
- * is on playback, so each item says whether it's Xolace+ (`exploreItems.ts`).
- * Reads are bounded: the catalogue is a few hundred rows (docs/paths-v1.md
- * decision 18), so the shelves that can't use an index scan it with `take`.
- */
-
 const DAY_MS = 86_400_000;
 
-// ─── Pick up where you left off ────────────────────────────────────────────
-
 const CONTINUE_SIZE = 3;
-/** Newest unfinished rows walked per kind; hidden and retired ones are skipped. */
 const CONTINUE_SCAN = 30;
 
 const continueTrackValidator = v.object({
@@ -97,7 +78,6 @@ export const getContinue = query({
 				)
 				.order("desc")
 				.take(CONTINUE_SCAN),
-			// Lantern's Continue reading index (#419): unfinished rows only.
 			ctx.db
 				.query("library_reads")
 				.withIndex("by_emotionalProfileId_and_finishedAt_and_lastReadAt", (q) =>
@@ -149,7 +129,6 @@ export const getContinue = query({
 			| Infer<typeof continueTrackValidator>
 			| Infer<typeof continueEntryValidator>
 		)[] = [];
-		// Walks in time order and stops at three, so retired items cost a read each at most.
 		for (const c of candidates) {
 			if (cards.length === CONTINUE_SIZE) {
 				break;
@@ -193,16 +172,9 @@ export const getContinue = query({
 	returns: v.array(v.union(continueTrackValidator, continueEntryValidator)),
 });
 
-// ─── Because you named "…" ─────────────────────────────────────────────────
-
 const FOR_YOU_SIZE = 3;
-/**
- * The sessions a word can come from. The board's reason line says "From your
- * last two sessions"; change the copy with this.
- */
 export const FOR_YOU_SESSIONS = 2;
 
-/** How a slug reads in the header; the rest read as they are. */
 const WORD_LABELS: Record<string, string> = {
 	"body-image": "body image",
 	"not-belonging": "not belonging",
@@ -220,14 +192,6 @@ interface Word {
 	slug: string;
 }
 
-/**
- * The words a person's recent sessions named, in the order For You tries
- * them: life areas ("work", "sleep") newest session first, then the main
- * emotion of each, with its parent so "stress" also meets tracks tagged
- * "anxiety" (ADR 0018). A session at risk or in crisis offers nothing, as in
- * Lantern's For you (`library/home.ts`), and the sensitive life areas (abuse,
- * trauma…) are never named back.
- */
 async function namedWords(
 	ctx: QueryCtx,
 	profileId: Id<"emotional_profiles">
@@ -268,19 +232,6 @@ const forYouValidator = v.union(
 	})
 );
 
-/**
- * For You for one profile; the public query resolves the caller first. With
- * "Don't use my sessions here" on (`exploreUsesSessions === false`) it reads
- * the preferences row and nothing else: no session, Understanding or anything
- * derived from them. That is a privacy promise (B7), pinned by
- * `explore.test.ts` against the tables actually read.
- *
- * Otherwise Lantern's For you facet match run against audio tags (production
- * `library/home.ts`, no model call): the first word with any active track
- * tagged with it wins, and up to three of those tracks are its tiles, support
- * audio before music, then the ones sharing the most of the other words.
- * Null for a new member, or when nothing matches.
- */
 export async function forYouFor(
 	ctx: QueryCtx,
 	profileId: Id<"emotional_profiles">
@@ -333,8 +284,6 @@ export const forYou = query({
 	returns: forYouValidator,
 });
 
-// ─── For the hour ──────────────────────────────────────────────────────────
-
 const FOR_HOUR_SIZE = 3;
 
 /**
@@ -360,7 +309,6 @@ export const getForHour = query({
 			day
 		).slice(0, FOR_HOUR_SIZE);
 		const picked = new Set(tagged.map((t) => t._id));
-		// Builds that send no day keep the clock read they always had.
 		const now =
 			day === undefined || !Number.isFinite(day)
 				? clientNow(undefined)
@@ -374,12 +322,6 @@ export const getForHour = query({
 	returns: v.array(exploreTrackValidator),
 });
 
-/**
- * Sets a track's `bestAt` (B6), for a script: `convex run
- * browse/explore:setBestAt '{"slug":"…","bestAt":["late"]}'`. An empty list
- * clears it. No admin screen (the owner's cut); the Kindling manifest can
- * carry `bestAt` too.
- */
 export const setBestAt = internalMutation({
 	args: { bestAt: v.array(explorePhaseValidator), slug: v.string() },
 	handler: async (ctx, { bestAt, slug }) => {
@@ -398,12 +340,9 @@ export const setBestAt = internalMutation({
 	returns: v.null(),
 });
 
-// ─── Five minutes or less ──────────────────────────────────────────────────
-
 const SHORT_SIZE = 6;
 const SHORT_MAX_SEC = 300;
 const SHORT_MAX_READ_MIN = 5;
-/** Shortest first, per kind; the day's turn is taken from these. */
 const SHORT_SCAN = 50;
 
 const shortItemValidator = v.union(

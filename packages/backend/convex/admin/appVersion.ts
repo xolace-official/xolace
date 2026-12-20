@@ -1,9 +1,3 @@
-/**
- * Staff's minimum supported app version per store (required update): read
- * with who set it last and when, and set or cleared. What the app does with
- * it is `appVersion/minimum.ts`.
- */
-
 import { ConvexError, v } from "convex/values";
 import { appPlatformValidator, minimumRow } from "../appVersion/minimum";
 import { adminMutation, adminQuery } from "../lib/adminAuth";
@@ -12,7 +6,6 @@ import { type AppPlatform, isAppVersion } from "../lib/shared";
 const setting = v.object({
 	minimum: v.union(v.string(), v.null()),
 	updatedAt: v.optional(v.number()),
-	/** The admin's Clerk user id, from their token. */
 	updatedBy: v.optional(v.string()),
 });
 

@@ -1,18 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * #763: the push intent matrix, written as the baseline for the push cutover
- * (#760 rollout stage 2) and kept green through it (#764). One row per
- * intent, sent through `notifications.schedule` (now the deprecated wrapper,
- * which old-args calls scheduled before the deploy still reach) and through
- * `outreach.enqueue`, recording what the outside world sees: the push
- * payload, its old `type` literal, one `notification_log` row per push, and
- * how many pushes a day's bucket lets through. The recorded nudge payload and
- * the follow-up nudge copy pin today's push against drift.
- *
- * The only differences allowed (#760): suppressions leave `notification_log`
- * (ADR 0001); quiet-window deferral, escalation suppression and the global
- * toggle are exercised in enqueue.test.ts and cutover.test.ts.
- */
 import workpoolTest from "@convex-dev/workpool/test";
 import type { FunctionArgs } from "convex/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -101,7 +87,6 @@ type EnqueueArgs = FunctionArgs<typeof internal.outreach.enqueue.enqueue>;
 interface Row {
 	enqueue: Omit<EnqueueArgs, "emotionalProfileId">;
 	name: string;
-	/** Pushes a day's bucket lets through out of four tries. */
 	perDay: number;
 	schedule: Omit<ScheduleArgs, "emotionalProfileId" | "scheduledFor">;
 }
@@ -212,7 +197,6 @@ const ROWS: Row[] = [
 
 const TRIES = 4;
 
-/** What the outside world sees, minus ids and clocks. */
 async function observe(user: SeededUser) {
 	await user.root.finishAllScheduledFunctions(vi.runAllTimers);
 	const log = await user.t.query(api.notifications.list, {});
@@ -261,7 +245,6 @@ describe.each(ROWS)("$name", (row) => {
 		expect(today.payloads).toHaveLength(row.perDay);
 		expect(layer.payloads).toEqual(today.payloads);
 		expect(layer.rows).toEqual(today.rows);
-		// One log row per push; suppressions are recorded on `outreach` only.
 		expect(layer.log).toHaveLength(row.perDay);
 		expect(layer.log.every((r) => r.outreachId)).toBe(true);
 	});

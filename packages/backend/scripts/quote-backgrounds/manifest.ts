@@ -1,14 +1,3 @@
-// The quote backgrounds catalogue as it should be in every deployment (B18).
-// `manifest.json` beside this file lists each background in the Background
-// sheet's order; its position is its `order`. The upload script makes a
-// deployment's `quote_backgrounds` match it, and the processing script names
-// its outputs by these keys.
-//
-// Stills carry no hosted media: the app bundles them (Poster and Night are
-// drawn in code). A loop's files sit in `media/` (gitignored), named by key:
-// `<key>.mp4`, `<key>.webp` (first-frame poster) and, when it has sound,
-// `<key>.m4a`.
-
 export type Kind = "still" | "loop";
 export type Ink = "light" | "dark";
 
@@ -17,7 +6,6 @@ export interface ManifestEntry {
 	key: string;
 	kind: Kind;
 	name: string;
-	/** Xolace+ only. The tier can change here without an app release. */
 	plus: boolean;
 }
 
@@ -29,7 +17,6 @@ export const LOOP_FILES = {
 
 export type LoopFile = keyof typeof LOOP_FILES;
 
-/** Every loop needs these to be shown; the sound is optional. */
 export const REQUIRED_LOOP_FILES: readonly LoopFile[] = ["video", "poster"];
 
 const KEY = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -46,7 +33,6 @@ const isEntry = (value: unknown): value is ManifestEntry =>
 	(value.ink === "light" || value.ink === "dark") &&
 	typeof value.plus === "boolean";
 
-/** The manifest's entries, or an error naming what's wrong with it. */
 export function parseManifest(manifest: unknown): ManifestEntry[] {
 	if (!(Array.isArray(manifest) && manifest.every(isEntry))) {
 		throw new Error(
@@ -69,7 +55,6 @@ export function parseManifest(manifest: unknown): ManifestEntry[] {
 	return manifest;
 }
 
-/** `--only a,b`: those entries, or an error naming keys the manifest lacks. */
 export function pick(
 	manifest: readonly ManifestEntry[],
 	only: readonly string[] | undefined

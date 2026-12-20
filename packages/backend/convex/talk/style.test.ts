@@ -1,8 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * "Slow down" in a talk (#603): it lands only through the talk's own key and
- * never on a closed talk.
- */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { internal } from "../_generated/api";
 import type { Doc } from "../_generated/dataModel";

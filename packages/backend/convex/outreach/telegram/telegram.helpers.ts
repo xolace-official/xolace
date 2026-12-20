@@ -1,7 +1,5 @@
 /**
- * Shared harness for the Telegram tests (#765): a test backend with the
- * rate limiter and `telegramInbound` pool, a recorded Bot API `fetch` stub,
- * and the real webhook route. Two dots in the name keep it out of a deploy.
+ * Two dots in the name keep it out of a deploy.
  * Callers carry `// @vitest-environment edge-runtime` as line 1.
  */
 import workpoolTest from "@convex-dev/workpool/test";
@@ -22,7 +20,6 @@ const rateLimiterModules = import.meta.glob(
 export const SECOND = 1000;
 export const HOUR = 3_600_000;
 export const DAY = 24 * HOUR;
-// 12:00 UTC on a Friday.
 export const NOW = Date.UTC(2026, 10, 13, 12, 0);
 export const SITE_URL = "https://xolace-test.convex.site";
 export const WEBHOOK_URL = `${SITE_URL}${TELEGRAM_WEBHOOK_PATH}`;
@@ -39,35 +36,27 @@ interface Refusal {
 	parameters?: { retry_after: number };
 }
 const live = {
-	/** Chats every call to which Telegram refuses with a 403 (blocked). */
 	blockedChats: new Set<string>(),
-	/** Refusals for the next calls to a method, one each, in order. */
 	failures: new Map<string, Refusal[]>(),
-	/** Work to run just before the next call to a method answers. */
 	hooks: new Map<string, () => Promise<unknown>>(),
 	nextMessageId: 100,
 	webhookInfo: {} as Record<string, unknown>,
 };
 
-/** The next call to `method` is refused with this. */
 export function failNext(method: string, refusal: Refusal) {
 	live.failures.set(method, [...(live.failures.get(method) ?? []), refusal]);
 }
 
-/** Run `work` just before Telegram answers the next call to `method`. */
 export function beforeNext(method: string, work: () => Promise<unknown>) {
 	live.hooks.set(method, work);
 }
 
-/** The id Telegram gave the last message sent. */
 export const lastSentMessageId = () => live.nextMessageId - 1;
 
-/** From now on, Telegram answers 403 to any call naming this chat. */
 export function blockChat(chatId: number | string) {
 	live.blockedChats.add(String(chatId));
 }
 
-/** What `getWebhookInfo` answers next. */
 export function setWebhookInfo(info: Record<string, unknown>) {
 	live.webhookInfo = info;
 }
@@ -119,7 +108,6 @@ async function botApiStub(input: RequestInfo | URL, init?: RequestInit) {
 	);
 }
 
-/** Every Bot API call so far, in order. */
 export const botCalls = () => calls;
 export const sent = (method: string) =>
 	calls.filter((c) => c.method === method);
@@ -127,7 +115,6 @@ export const forgetCalls = () => {
 	calls.length = 0;
 };
 
-/** Fake clock, the Bot API stub and a bot token, reset around each test. */
 export function stubTelegramEachTest() {
 	beforeEach(() => {
 		vi.useFakeTimers();
@@ -159,7 +146,6 @@ export function backend(root = asUnauthed()) {
 }
 export type Backend = ReturnType<typeof backend>;
 
-/** Run `configureBot` and return the secret it gave Telegram. */
 export async function configure(t: Backend): Promise<string> {
 	await t.action(internal.outreach.telegram.bot.configureBot, {});
 	return String(sent("setWebhook").at(-1)?.params.secret_token);
@@ -180,7 +166,6 @@ export function messageUpdate(chatId = STRANGER_CHAT, text = "hello?") {
 	};
 }
 
-/** A photo with no text: its caption when given, else nothing to read. */
 export function photoUpdate(chatId = STRANGER_CHAT, caption?: string) {
 	const { message, update_id } = messageUpdate(chatId);
 	return {
@@ -206,17 +191,8 @@ export const post = (t: Backend, update: unknown, secret?: string | null) =>
 export const events = (t: Backend) =>
 	t.run((ctx) => ctx.db.query("inbound_events").take(50));
 
-/**
- * Hops an update takes through the pool (enqueue, its loop, the action),
- * plus a text's burst window before its reply (#771).
- */
 const PROCESS_HOPS = 15;
 
-/**
- * Let `ms` pass, run what fell due, then what that scheduled for right away
- * (an inbound claim's AI reply): a hop the real scheduler takes in
- * milliseconds shouldn't cost a fake second.
- */
 async function step(t: Backend, ms: number) {
 	vi.advanceTimersByTime(ms);
 	await t.finishInProgressScheduledFunctions();
@@ -224,14 +200,12 @@ async function step(t: Backend, ms: number) {
 	await t.finishInProgressScheduledFunctions();
 }
 
-/** Run what's due now, a second at a time, without the pool's idle loop. */
 export async function processSoon(t: Backend) {
 	for (let hop = 0; hop < PROCESS_HOPS; hop++) {
 		await step(t, SECOND);
 	}
 }
 
-/** Run what's due over the next `ms` only, a second at a time. */
 export async function processFor(t: Backend, ms: number) {
 	for (let left = ms; left > 0; left -= SECOND) {
 		await step(t, Math.min(SECOND, left));
@@ -264,7 +238,6 @@ export const tokenOf = (link: string) => {
 	return token;
 };
 
-/** `/start <token>` from a private chat, the way Telegram sends a deep link. */
 export function startUpdate(
 	token: string,
 	chatId = STRANGER_CHAT,
@@ -303,7 +276,6 @@ export const notifications = (user: SeededUser) =>
 			)?.notifications
 	);
 
-/** The user's Telegram rows, whatever their status. */
 export const identities = (user: SeededUser) =>
 	user.root.run((ctx) =>
 		ctx.db
@@ -328,7 +300,6 @@ export const consents = (user: SeededUser) =>
 
 export const replies = () => sent("sendMessage").map((c) => c.params.text);
 
-/** Mint a link and redeem it from `chatId`: the whole link flow. */
 export async function linkChat(
 	user: SeededUser,
 	secret: string,

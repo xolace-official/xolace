@@ -10,14 +10,6 @@ import { requireAuth } from "../lib/auth";
 import { countryFromRegion } from "../outreach/channels";
 import { preferencesRow } from "./row";
 
-/**
- * The person's country, for the crisis and support resources the safeguard
- * shows (`ai/safeguard.ts`, `resourcesFor`). The app sends the device's region
- * on open; the backend has no other way to know it. Unknown until then, and
- * for a build from before this, which gets the fallback list.
- */
-
-/** The stored country, or undefined when the app hasn't sent one. */
 export async function countryOf(
 	ctx: QueryCtx | MutationCtx,
 	emotionalProfileId: Id<"emotional_profiles">
@@ -25,7 +17,6 @@ export async function countryOf(
 	return (await preferencesRow(ctx, emotionalProfileId))?.country;
 }
 
-/** `countryOf` for an action. */
 export const ofProfile = internalQuery({
 	args: { emotionalProfileId: v.id("emotional_profiles") },
 	handler: (ctx, { emotionalProfileId }) =>
@@ -33,7 +24,6 @@ export const ofProfile = internalQuery({
 	returns: v.union(v.null(), v.string()),
 });
 
-/** `countryOf` for an action acting as the signed-in person. */
 export const ofCaller = internalQuery({
 	args: {},
 	handler: async (ctx) =>

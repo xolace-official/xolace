@@ -10,15 +10,9 @@ import {
 import { preferencesRow, requirePreferencesRow } from "./row";
 
 /**
- * The background behind the daily quote, kept on the account (redesign B7,
- * `quotes.md` §1) so it holds across opens and devices. Since B18 it's a key
- * in the `quote_backgrounds` catalogue, whose `plus` flag says which ones need
- * Xolace+.
- *
- * Stored as `preferences.quoteBackground`, not inside `preferences.quotes`:
- * that object's presence opts the account into the nightly quote generator,
- * so writing it just to hold a background would change who gets quotes, and
- * its `themes` are the content slugs picked at setup, a different thing.
+ * The background behind the daily quote, kept on the account so it holds
+ * across opens and devices. it's a key in the `quote_backgrounds` catalogue,
+ * whose `plus` flag says which ones need Xolace+.
  *
  * `get` returns the key as saved, even one later retired or moved to Xolace+:
  * the app draws Poster for a key it can't show, or once Plus lapses, and the

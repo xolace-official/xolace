@@ -9,19 +9,6 @@ import { evaluateCompounding } from "./stretches";
 
 const DAY = 86_400_000;
 
-/**
- * Dev-only (#520): a compounding Work on any profile, for the insights screen.
- * A settled usual every other day, a heavy last week, then tonight's session
- * opens the stretch through the real evaluation, and lights an active kindling
- * (one breathing twig) so the detail card's hand-off shows. Tagged
- * `seed-compounding`; run with PREMIUM_DEV_OVERRIDE=true to see it. On a
- * profile whose own Work history outweighs the seed, the evaluation opens
- * nothing; the stretch is then forced, anchored 25 above live steadiness. Adds
- * 58 sessions to the profile and replaces its active kindling: use a test
- * profile, not one whose data you want kept.
- *
- *   bunx convex run compounding/devSeedCompounding:seedCompounding '{"profileId":"…"}'
- */
 export const seedCompounding = internalMutation({
 	args: { profileId: v.id("emotional_profiles") },
 	handler: async (ctx, { profileId }) => {
@@ -97,7 +84,7 @@ export const seedCompounding = internalMutation({
 		}
 		const pathId = await ctx.db.insert("paths", {
 			emotionalProfileId: profileId,
-			generatedAt: Date.now(), // after the stretch, as generation runs after completion
+			generatedAt: Date.now(),
 			model: "seed-compounding",
 			modelVersion: "seed-compounding",
 			sessionId,
@@ -116,10 +103,6 @@ export const seedCompounding = internalMutation({
 	returns: v.null(),
 });
 
-/**
- * Undo seedCompounding: its sessions, any stretch since, its kindling, and
- * `restorePathId` (the kindling it replaced) back to active.
- */
 export const unseedCompounding = internalMutation({
 	args: {
 		profileId: v.id("emotional_profiles"),
@@ -175,13 +158,6 @@ export const unseedCompounding = internalMutation({
 	returns: v.number(),
 });
 
-/**
- * Dev-only (#523): stamp an unlock on the profile's newest completed session
- * (seen cleared), so its session-end screen shows the beat. No domains
- * clears the stamp. Returns the id.
- *
- *   bunx convex run compounding/devSeedCompounding:seedUnlock '{"profileId":"…","domains":["work"],"first":true}'
- */
 export const seedUnlock = internalMutation({
 	args: {
 		domains: v.array(domainValidator),

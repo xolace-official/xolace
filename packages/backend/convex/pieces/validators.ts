@@ -1,6 +1,6 @@
 import { type Infer, v } from "convex/values";
 
-/** What ElevenLabs says about a piece it made, kept for the library (ADR 0008). */
+/** What ElevenLabs says about a piece it made, kept for the library. */
 export const songMetadataValidator = v.object({
 	description: v.optional(v.string()),
 	genres: v.array(v.string()),
@@ -12,7 +12,7 @@ export const songMetadataValidator = v.object({
 export type SongMetadata = Infer<typeof songMetadataValidator>;
 
 /**
- * Why a piece failed (#998), for staff's failures by kind: ElevenLabs
+ * Why a piece failed, for staff's failures by kind: ElevenLabs
  * answered with an error, ElevenLabs ran past its deadline, the audio never
  * reached storage, or the sweep found it stuck.
  */
@@ -26,7 +26,7 @@ export const pieceFailureValidator = v.union(
 export type PieceFailure = Infer<typeof pieceFailureValidator>;
 
 /**
- * Why a piece's words were turned away (#999), for staff's refusal counts:
+ * Why a piece's words were turned away, for staff's refusal counts:
  * a crisis, Xolace's content check, ElevenLabs refusing names of artists,
  * songs or labels or lines from existing songs, ElevenLabs refusing for
  * anything else, or the check unable to run. Never the words themselves.
@@ -42,7 +42,7 @@ export const pieceRefusalKindValidator = v.union(
 export type PieceRefusalKind = Infer<typeof pieceRefusalKindValidator>;
 
 /**
- * ElevenLabs turned a held piece's words away (#999): names (with its
+ * ElevenLabs turned a held piece's words away: names (with its
  * suggested words, when it sent some) or harmful content (`harmful`, shown
  * as a content refusal, never a crisis).
  */
@@ -54,7 +54,7 @@ export const pieceRefusalValidator = v.object({
 export type PieceRefusal = Infer<typeof pieceRefusalValidator>;
 
 /**
- * One sung word and when it is sung, in ms, as ElevenLabs timed it (#1000):
+ * One sung word and when it is sung, in ms, as ElevenLabs timed it:
  * the player's lyrics follow these. Only a piece with lyrics has them.
  */
 export const wordTimestampValidator = v.object({
@@ -66,7 +66,7 @@ export const wordTimestampValidator = v.object({
 export type WordTimestamp = Infer<typeof wordTimestampValidator>;
 
 /**
- * One part of a maker's section plan (#1001): its name, how long it is
+ * One part of a maker's section plan: its name, how long it is
  * next to the others (1–4), its styles, and the lines sung in it (none for
  * a part without words).
  */
@@ -78,7 +78,7 @@ export const pieceSectionValidator = v.object({
 });
 
 /**
- * A maker's section plan (#1001): styles for the whole piece, then its
+ * A maker's section plan: styles for the whole piece, then its
  * parts in order. Xolace drafts it; the maker shapes it. `pieces/prompt.ts`
  * turns it into the composition plan ElevenLabs is sent.
  */
@@ -90,7 +90,7 @@ export const pieceSectionsValidator = v.object({
 export type PieceSections = Infer<typeof pieceSectionsValidator>;
 
 /**
- * How the maker got to the words they sent (#1011), for analytics only:
+ * How the maker got to the words they sent, for analytics only:
  * flags, never words. Each is the app's to know: whether they reused a
  * failed or refused piece's words ("Use these words"), whether the lyrics
  * are a draft Xolace wrote, and whether they changed the description, the
@@ -106,7 +106,7 @@ export const pieceComposedValidator = v.object({
 
 export type PieceComposed = Infer<typeof pieceComposedValidator>;
 
-/** Where a piece was started: the Make tab, or a Kindling twig's offer (#1010). */
+/** Where a piece was started: the Make tab, or a Kindling twig's offer. */
 export const pieceOriginValidator = v.union(
 	v.literal("make"),
 	v.literal("kindling")

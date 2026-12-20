@@ -1,13 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * Buying a credit pack (#968): RevenueCat's pack webhook and the app's claim,
- * with RevenueCat's REST API stubbed. Failure modes: a pack is granted twice
- * (a redelivered webhook, a second event for one transaction, a claim then
- * the webhook); a transaction RevenueCat doesn't list for that customer is
- * granted; a bad Authorization header is let in; a sandbox purchase is
- * granted in prod, or refused on staging; an unknown product is granted; the
- * claim reads someone else's purchases.
- */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../_generated/api";
 import { asNewUser, type SeededUser } from "../test/harness.helpers";
@@ -65,11 +56,9 @@ describe("the pack webhook (#968)", () => {
 			total: 540,
 		});
 
-		// The same event redelivered, then another event for the same transaction.
 		expect((await postPack(user, event(user, "evt_1"))).status).toBe(200);
 		expect((await postPack(user, event(user, "evt_2"))).status).toBe(200);
 		expect(await purchased(user)).toBe(240);
-		// The redelivery didn't ask RevenueCat again.
 		expect(rc.asked).toHaveLength(2);
 	});
 
@@ -98,7 +87,6 @@ describe("the pack webhook (#968)", () => {
 	it("doesn't grant a transaction RevenueCat doesn't list for that customer", async () => {
 		const user = await asNewUser();
 		const other = await asNewUser(2, user.root);
-		// Bought by someone else, and a refunded one of this user's own.
 		rc.buy(other.profileId, { productId: PACK, transactionId: "txn_1" });
 		rc.buy(user.profileId, {
 			productId: PACK,
@@ -106,9 +94,7 @@ describe("the pack webhook (#968)", () => {
 			transactionId: "txn_2",
 		});
 
-		// Not this customer's: maybe not listed yet, so RevenueCat retries.
 		expect((await postPack(user, event(user, "evt_1"))).status).toBe(503);
-		// Listed but refunded: settled, no retry.
 		expect((await postPack(user, event(user, "evt_2", "txn_2"))).status).toBe(
 			200
 		);
@@ -135,8 +121,6 @@ describe("the pack webhook (#968)", () => {
 	it("knows a pack by its store identifier, not RevenueCat's product id", async () => {
 		const user = await asNewUser();
 		rc.buy(user.profileId, { productId: PACK, transactionId: "txn_1" });
-		// The webhook names the store product; the REST list names RevenueCat's
-		// own id for it, which the grant has to look up.
 		expect((await postPack(user, event(user, "evt_1"))).status).toBe(200);
 		expect(await purchased(user)).toBe(240);
 	});
@@ -197,13 +181,11 @@ describe("the pack webhook (#968)", () => {
 				transactionId: "txn_2",
 			});
 
-		// Prod: no flag. TestFlight and App Review buy in the sandbox.
 		expect((await postPack(user, sandbox("evt_1"))).status).toBe(200);
 		expect((await postPack(user, testStore("evt_2"))).status).toBe(200);
 		expect(await purchased(user)).toBe(240);
 		expect(rc.asked).toHaveLength(1);
 
-		// Staging and dev.
 		vi.stubEnv("REVENUECAT_ALLOW_TEST_STORE", "true");
 		await postPack(user, testStore("evt_3"));
 		expect(await purchased(user)).toBe(480);
@@ -382,7 +364,6 @@ describe("the credits a person's packs have brought (#968)", () => {
 		rc.buy(other.profileId, { productId: PACK, transactionId: "txn_3" });
 		await user.t.action(api.credits.packs.claim, {});
 		await other.t.action(api.credits.packs.claim, {});
-		// A redelivery changes nothing.
 		await postPack(user, event(user, "evt_1"));
 
 		expect(await bought(user)).toEqual({ credits: 1440 });

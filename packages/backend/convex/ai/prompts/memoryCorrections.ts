@@ -1,16 +1,5 @@
-/**
- * Correction prompt (#1082, spec #1073): one quick call over what a user just
- * said in a vent or a Talk and the memory items Xolace keeps about them,
- * naming each item their words correct ("it was my brother, not my dad").
- *
- * The correction policy (`memory/correctionPolicy.ts`) has the last word:
- * facts only, never feelings, and only on their own words. Negative examples
- * only, per feedback_prompt_examples_cause_fixation.
- */
-
 import type { MemoryItemType } from "../../memory/itemValidators";
 
-/** A kept item the user's words may correct, by its ref in the prompt. */
 export interface CorrectableItem {
 	ref: string;
 	text: string;
@@ -37,7 +26,6 @@ For each correction give:
 
 Reply with JSON only: {"corrections":[{"ref":"i1","text":"...","quote":"..."}]}, and {"corrections":[]} when nothing they said corrects an item.`;
 
-/** The prompt for one correction call. */
 export function buildCorrectionPrompt(input: {
 	words: string;
 	items: CorrectableItem[];
@@ -51,18 +39,12 @@ export function buildCorrectionPrompt(input: {
 	};
 }
 
-/** One correction as the model proposed it. */
 export interface ProposedCorrection {
 	quote: string;
 	ref: string;
 	text: string;
 }
 
-/**
- * The corrections a reply names, each checked against the shape: an item it
- * was shown, a new sentence and the words it rests on. Anything else is
- * dropped, never guessed at; one correction per item.
- */
 export function parseCorrectionReply(
 	raw: string,
 	refs: string[]
@@ -85,7 +67,6 @@ export function parseCorrectionReply(
 	});
 }
 
-/** The `corrections` array of the first JSON object in a reply, or none. */
 function jsonCorrections(raw: string): unknown[] {
 	const start = raw.indexOf("{");
 	const end = raw.lastIndexOf("}");
@@ -101,27 +82,20 @@ function jsonCorrections(raw: string): unknown[] {
 	}
 }
 
-/** A kept correction, as a reply is told about it: what it was, what it is now. */
 export interface CorrectionHeard {
 	now: string;
 	was: string;
 }
 
-/** How the mirror takes a correction in. */
 const HOW_TO_TAKE_IT_IN =
 	"take it in with one quiet line, the way a friend would, then carry on from what is true now. No thanks, no apology, no fuss over it, and never mention memory, notes or a profile.";
 
-/** The corrections themselves, one per line. */
 function correctionLines(corrections: CorrectionHeard[]): string {
 	return corrections
 		.map((c) => `- It was: ${c.was}\n  It is: ${c.now}`)
 		.join("\n");
 }
 
-/**
- * The mirror's note on what the user just corrected (#1082): what Xolace
- * had, what is true, and how to take it in. Empty when nothing was.
- */
 export function correctionNote(corrections: CorrectionHeard[]): string {
 	if (corrections.length === 0) {
 		return "";

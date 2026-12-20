@@ -1,12 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * #764: the push cutover. Every push outreach reaches `enqueue`, through the
- * callers' own entry points. What can go wrong: a `schedule` call scheduled
- * before the deploy (old args) is dropped instead of delivered; a sleeping
- * follow-up workflow's nudge (unchanged args) stops landing; a caller still
- * drops what the layer should defer or suppress; a suppression still writes
- * `notification_log`; the new readers miss what the layer sent.
- */
 import workpoolTest from "@convex-dev/workpool/test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import rateLimiterSchema from "../../node_modules/@convex-dev/rate-limiter/src/component/schema";
@@ -45,7 +37,6 @@ const rateLimiterModules = import.meta.glob(
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
-// 12:00 UTC on a Friday.
 const NOW = Date.UTC(2026, 10, 13, 12, 0);
 
 beforeEach(() => {
@@ -92,7 +83,6 @@ async function reachable(): Promise<SeededUser> {
 	return user;
 }
 
-/** Quiet from 22:00 to 08:00 UTC: 12:00 is open, 23:00 is quiet. */
 const QUIET_NIGHTS = {
 	quietWindow: { dontReachAfter: 21, dontReachBefore: 8 },
 	timezone: "UTC",
@@ -101,13 +91,8 @@ const QUIET_NIGHTS = {
 const drain = (user: SeededUser) =>
 	user.root.finishAllScheduledFunctions(vi.runAllTimers);
 
-/** Hops a delivery takes through the workpool: enqueue, its loop, the send. */
 const DELIVERY_HOPS = 10;
 
-/**
- * Run what's due now, a second at a time. `drain` would also run the
- * workpool's idle loop, which carries the clock a week on.
- */
 async function deliverSoon(user: SeededUser) {
 	for (let hop = 0; hop < DELIVERY_HOPS; hop++) {
 		vi.advanceTimersByTime(1000);
@@ -272,14 +257,14 @@ describe("the follow-up nudge sender (#764)", () => {
 	it("defers a standard nudge in the quiet window instead of sending it", async () => {
 		const user = await reachable();
 		await setNotifications(user, QUIET_NIGHTS);
-		vi.setSystemTime(NOW + 11 * HOUR); // 23:00 UTC
+		vi.setSystemTime(NOW + 11 * HOUR);
 		const { workflowId } = await seedCard(user);
 		await user.root.mutation(internal.followUps.sendFollowUpNudge, {
 			workflowId,
 		});
 
 		const [row] = await outreachRows(user);
-		expect(row?.sendAt).toBe(NOW + 20 * HOUR); // 08:00 the next day
+		expect(row?.sendAt).toBe(NOW + 20 * HOUR);
 		await drain(user);
 		expect(pushes).toHaveLength(1);
 	});
@@ -352,7 +337,7 @@ describe("notification generation (#764)", () => {
 	it("de-duplicates copy against what the layer holds, deferred included", async () => {
 		const user = await reachable();
 		await setNotifications(user, QUIET_NIGHTS);
-		vi.setSystemTime(NOW + 11 * HOUR); // quiet: deferred, not yet sent
+		vi.setSystemTime(NOW + 11 * HOUR);
 		await user.root.mutation(internal.outreach.enqueue.enqueue, {
 			content: { body: "Sunday evenings have been heavy." },
 			emotionalProfileId: user.profileId,

@@ -1,8 +1,3 @@
-/**
- * The extraction policy (#1078, spec #1073): what a session may teach memory,
- * whatever the model proposed. Each fixture is a reply a model could give;
- * the policy is the last word on what is kept.
- */
 import { describe, expect, it } from "vitest";
 import {
 	admitItems,
@@ -301,7 +296,6 @@ describe("tools (#1079)", () => {
 		expect(
 			admitItems([walk({ origin: "inferred", quote: undefined })], VENT, [])
 		).toEqual([]);
-		// Nor one whose quote they never said, which makes it a guess.
 		expect(admitItems([walk({ quote: "running saves me" })], VENT, [])).toEqual(
 			[]
 		);

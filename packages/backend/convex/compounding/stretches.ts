@@ -1,17 +1,3 @@
-/**
- * Compounding stretches (#519): stored rows (ADR 0020) judged live by the
- * rules in detect.ts (#489).
- *
- * Every mutation that writes a reading (session completion, the mood check,
- * a follow-up answer) schedules `evaluate` right after it, in its own
- * transaction (#529): a heavy history or a bad reading can fail the
- * evaluation, never the person's session, mood or answer. A session
- * reading also stamps any domain it unlocks (unlocks.ts). compoundingFor
- * is the pure read every consumer shares (#492).
- *
- * Neither reads nor writes safeguard state (riskFlag, safeguardLevel,
- * escalation), and safeguard never reads this: separate axes, no cross-feed.
- */
 import { v } from "convex/values";
 import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
@@ -31,28 +17,19 @@ const LINK_MIN_SESSIONS = 2;
 
 export interface Compounding {
 	band: number;
-	/** The usual it's judged against: the anchor for 90 days, then the live baseline. */
 	baseline: number;
-	/** Linked domains, in the order their stretches started. */
 	coDomains: { domain: Domain; firstBelowAt: number }[];
 	domain: Domain;
-	/** This stretch's one compounding follow-up has started (#522). */
 	followUpUsed: boolean;
-	/** Points below the (anchored) baseline. */
 	gap: number;
-	/** Started within 30 days of this domain's previous stretch ending. */
 	returning: boolean;
-	/** 21-day share of sessions minus 90-day share; ranking only. */
 	shareTrend: number;
 	startedAt: number;
 	state: "compounding" | "easing";
-	/** domain:startedAt — stable for the life of the stretch. */
 	stretchId: string;
-	/** This stretch's one free-user upsell has shown (#524). */
 	upsellShown: boolean;
 }
 
-/** This domain's newest stretch and the one before it. */
 const newestStretches = (
 	ctx: QueryCtx,
 	profileId: Id<"emotional_profiles">,
@@ -66,11 +43,6 @@ const newestStretches = (
 		.order("desc")
 		.take(2);
 
-/**
- * Close what has ended and open what the landing session tipped in. Pass
- * `sessionId` only for a session reading: self-reports can close a stretch,
- * never open one. Idempotent: a second run in the same moment changes nothing.
- */
 export async function evaluateCompounding(
 	ctx: MutationCtx,
 	profileId: Id<"emotional_profiles">,
@@ -94,7 +66,6 @@ export async function evaluateCompounding(
 	const loaded = await loadReadings(ctx, profileId);
 	const { readings, timezone, unlocked } = loaded;
 	const clock = { now, timezone, unlocked };
-	// The same reading may unlock a domain (#523).
 	const session = sessionId && (await ctx.db.get("sessions", sessionId));
 	if (session) {
 		await recordUnlock(ctx, session, loaded);
@@ -109,7 +80,6 @@ export async function evaluateCompounding(
 			await ctx.db.patch("compounding_stretches", newest._id, {
 				endedAt: judged.endedAt,
 			});
-			// Back to the usual just now: hysteresis says it can't reopen in the same breath.
 			if (judged.ended === "usual") {
 				continue;
 			}
@@ -125,12 +95,6 @@ export async function evaluateCompounding(
 	}
 }
 
-/**
- * The evaluation in its own transaction, scheduled by each reading's
- * mutation. `startFollowUp`: the completed session's follow-up starts from
- * here, after its reading has opened any stretch, so the compounding trigger
- * (#522) can't look before the stretch exists.
- */
 export const evaluate = internalMutation({
 	args: {
 		profileId: v.id("emotional_profiles"),
@@ -151,12 +115,6 @@ export const evaluate = internalMutation({
 	returns: v.null(),
 });
 
-/**
- * Every domain compounding or easing right now, ranked by gap then share
- * trend (#489). Rows plus live readings, nothing written: a quiet or released
- * stretch reads as ended here before any evaluation writes it. For everyone;
- * gating Xolace+ is each consumer's job (#496).
- */
 export async function compoundingFor(
 	ctx: QueryCtx,
 	profileId: Id<"emotional_profiles">,
@@ -208,18 +166,11 @@ export async function compoundingFor(
 		}));
 }
 
-/** One stretch, by its natural key. */
 export interface StretchRef {
 	domain: Domain;
 	stretchStartedAt: number;
 }
 
-/**
- * Spend one of a stretch's once-only events: its compounding follow-up (#522),
- * in the transaction that starts the workflow, or its upsell (#524). False
- * when it was already spent (a sibling got there first) or the row is gone,
- * so the caller can stand down.
- */
 export async function spendStretch(
 	ctx: MutationCtx,
 	profileId: Id<"emotional_profiles">,

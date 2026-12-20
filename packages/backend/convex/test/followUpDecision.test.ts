@@ -1,14 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * Why a session did or didn't get a follow-up, so a missed one can be traced:
- * the classifier's read on emotional_metadata (code, yes or no reason, its own
- * flag) and what decided the session's flag at close (`followUpDecidedBy`).
- *
- * Failure modes: a close that records no source or the wrong one; an abandon
- * credited to the classifier; a re-classification that turns a yes into a no
- * on the read while the session flag stays up; a remade read keeping a stale
- * reason; the read reaching a client.
- */
 import { describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
@@ -129,7 +119,6 @@ describe("followUpDecidedBy at close", () => {
 			followUpDecidedBy: "none",
 			requiresFollowUp: false,
 		});
-		// The classifier's yes stays on the read: the abandon rule decided.
 		expect((await metadataOf(user, sessionId))?.aiRequiresFollowUp).toBe(true);
 	});
 
@@ -146,7 +135,6 @@ describe("followUpDecidedBy at close", () => {
 	});
 });
 
-/** The fields replaceForRefinement always needs, from a seeded row. */
 const refineArgs = (sessionId: Id<"sessions">) => ({
 	classifierVersion: "test-v2",
 	intensity: 6,

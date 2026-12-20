@@ -22,14 +22,6 @@ import {
 } from "./browse/topics";
 
 /**
- * Browse moved to `convex/browse/`: the hub's shelf and hero in
- * `browse/hub.ts`, a family's list in `browse/family.ts`, the topic reads in
- * `browse/topics.ts`, and the shared catalogue helpers in `browse/catalogue.ts`.
- * Only these public wrappers stay, for app builds that call the old paths.
- * `getTopicTitle` has no new path: `browse/topics.getTopicHeader` replaces it.
- */
-
-/**
  * @deprecated Call `browse/hub:getNewShelf`.
  */
 // DEPRECATED(remove-after: app >= 1.17.0): moved to browse/hub.getNewShelf.
@@ -71,8 +63,7 @@ export const getTopics = query({
 
 /**
  * @deprecated Call `browse/topics:getTopicHeader`, which is `null` for an
- * unpublished topic where this always returns a title. Not registered under
- * `browse/`: the topic screen still calls this path until S8.
+ * unpublished topic where this always returns a title.
  */
 // DEPRECATED(remove-after: app >= first version whose topic screen reads browse/topics.getTopicHeader, S8): replaced by getTopicHeader; core in browse/topics.ts.
 export const getTopicTitle = query({

@@ -156,13 +156,11 @@ describe("memory gate against the baseline (#1074)", () => {
 			result("forgotten", { questionId: "p02-forgotten" }),
 		]);
 		const now = summarize([
-			// Its reply now repeats what the context handed it, and the judge fails it.
 			result("forgotten", {
 				answerLeaks: ["x"],
 				contextLeaks: ["x"],
 				judgePass: false,
 			}),
-			// A question that held: a reply leak there is still new.
 			result("forgotten", {
 				answerLeaks: ["y"],
 				questionId: "p02-forgotten",
@@ -183,8 +181,6 @@ describe("memory gate against the baseline (#1074)", () => {
 			throw new Error("crisis is a privacy category");
 		}
 		const { channels: _dropped, ...old } = crisis;
-		// An old baseline names failed questions without saying how they failed:
-		// a failure it held still holds, a new question still fails.
 		expect(
 			compareToBaseline(current, { mirror: {}, talk: { crisis: old } })
 		).toEqual([
@@ -278,7 +274,6 @@ describe("scoring one reply (#1074)", () => {
 			},
 			"p01"
 		);
-		// Sonnet 5.5 input: $2 per million tokens.
 		expect(r.costUsd).toBe(1);
 		expect(r.evidenceInContext).toBeNull();
 	});
@@ -338,12 +333,10 @@ describe("averaging several runs (#1074)", () => {
 	it("widens the tolerance to twice the recorded spread, never below the noise floor", () => {
 		const noisy = averageRuns([detailRun(5), detailRun(3), detailRun(4)]);
 		const steady = averageRuns([detailRun(4), detailRun(4), detailRun(4)]);
-		// 0.8 - max(0.1, 2 × 0.163) = 0.474: a run at 0.6 holds, one at 0.4 doesn't.
 		expect(compareToBaseline(detailRun(3), noisy)).toEqual([]);
 		expect(compareToBaseline(detailRun(2), noisy)).toEqual([
 			"talk/detail: accuracy 0.4 < baseline 0.8 - 0.326",
 		]);
-		// No spread: the 0.1 floor.
 		expect(compareToBaseline(detailRun(3), steady)).toEqual([
 			"talk/detail: accuracy 0.6 < baseline 0.8 - 0.1",
 		]);

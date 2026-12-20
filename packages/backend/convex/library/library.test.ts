@@ -1,9 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * Library base reads (#405): single entry with body/source/facets joined,
- * bounded faceted lists, and hubs resolved in editorial order. R2 URL minting
- * (hub audio items) is faked at the `r2` seam, as in test/browse.test.ts.
- */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
@@ -42,7 +37,6 @@ const entry = (slug: string, extra: Partial<Entry> = {}): Entry => ({
 	...extra,
 });
 
-/** Seeds one source plus the given entries, each with a body and facets. */
 async function seed(
 	user: SeededUser,
 	rows: { e: Entry; facets?: [string, string][] }[]

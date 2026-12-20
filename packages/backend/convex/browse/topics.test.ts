@@ -1,9 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * Topic reads: the grid (#339), one topic's tracks with secondary topics,
- * the topic title, and Explore's topic page header (B5), whose counts match
- * `getTopic`'s rows. R2 URL minting is faked at the `r2` seam.
- */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "../_generated/api";
 import type { Doc } from "../_generated/dataModel";
@@ -102,7 +97,6 @@ describe("browse.topics.getTopicHeader", () => {
 			title: "Sleep",
 		});
 
-		// The counts are the topic screen's rows.
 		const rows = await user.t.query(api.browse.topics.getTopic, {
 			slug: "sleep",
 		});

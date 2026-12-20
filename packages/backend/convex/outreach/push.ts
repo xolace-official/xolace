@@ -8,8 +8,7 @@ type NotificationType = Doc<"notification_log">["type"];
 
 /**
  * The old `notification_log.type` literal for an outreach (ADR 0001). Shipped
- * builds read it off the push payload and the history list. An email-only
- * intent has none: push never takes it (`channelTakesIntent`).
+ * builds read it off the push payload and the history list.
  */
 export function legacyNotificationType(
 	outreach: Pick<Doc<"outreach">, "intent" | "provenance">
@@ -23,8 +22,7 @@ export function legacyNotificationType(
 	if (outreach.provenance.affirmation) {
 		return "affirmation";
 	}
-	// New since shipped builds (#1084): they land a gentle return on home,
-	// where the mirror and Talk can ask how it went.
+	// New since shipped builds: they land a gentle return on home.
 	if (outreach.intent === "event_check_in") {
 		return "gentle_return";
 	}
@@ -32,15 +30,12 @@ export function legacyNotificationType(
 }
 
 /**
- * Push, the outreach layer's first channel. The payload is the one
- * `notifications.schedule` sent before the cutover (#764), and it writes the
- * `notification_log` row shipped builds depend on: push's compatibility
- * record (ADR 0001), one per push delivery.
+ * The payload is the one `notifications.schedule` sent before the cutover, and
+ * it writes the `notification_log` row shipped builds depend on: push's
+ * compatibility record (ADR 0001), one per push delivery.
  */
 export const pushAdapter: Omit<MutationAdapter, "pool"> = {
 	channel: "push",
-	// Expo push needs no deployment config; `sendPushToProfile` reaches every
-	// registered device, or the pre-registry profile-keyed recipient.
 	configured: () => true,
 	deliveryMode: "push",
 	send: async (ctx, _delivery, outreach) => {
@@ -48,7 +43,6 @@ export const pushAdapter: Omit<MutationAdapter, "pool"> = {
 		const type = legacyNotificationType(outreach);
 		const { provenance } = outreach;
 
-		// Inserted first so its id rides the payload: a tap marks it.
 		const notificationLogId = await ctx.db.insert("notification_log", {
 			content: outreach.content.body,
 			createdAt: now,
@@ -66,8 +60,7 @@ export const pushAdapter: Omit<MutationAdapter, "pool"> = {
 			...(provenance.generatedBy && { generatedBy: provenance.generatedBy }),
 		});
 
-		// A daily quote opens on Quotes. Shipped builds already route
-		// `screen: "quotes"`; `quoteId` is for the app to land on that quote.
+		// Shipped builds already route `screen: "quotes"`; `quoteId` is for the app to land on that quote.
 		const quoteTap =
 			outreach.moment?.kind === "daily_quote"
 				? { quoteId: outreach.moment.quoteId, screen: "quotes" }
@@ -89,9 +82,6 @@ export const pushAdapter: Omit<MutationAdapter, "pool"> = {
 			},
 		});
 
-		// Nowhere to land (no token, or every device reaped): not a send. No
-		// compatibility row claims it was delivered, and the delivery ends
-		// `unreachable` so it falls back once (outreach-layer.md §3).
 		if (reached === 0) {
 			await ctx.db.delete("notification_log", notificationLogId);
 			throw new ChannelError("unreachable", { code: "no_device" });

@@ -1,13 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * #1085: the admin's read-only look at one user's memory: their memory
- * items and version chains, the memory profile with each line's evidence,
- * signature insights, and the sessions behind them. What can go wrong: a
- * non-admin gets in; a view leaves no audit row or changes their memory; a
- * forgotten item (inside its undo window), a crisis session's item or
- * anything with personal memory off shows; the gate's admin exception
- * reaches another reader.
- */
 import type { WorkflowId } from "@convex-dev/workflow";
 import workpoolTest from "@convex-dev/workpool/test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -37,11 +28,9 @@ const store = vi.hoisted(() => new Map<string, FakeRagEntry>());
 vi.mock("../rag", () => ragFake(store));
 vi.mock("../lib/aggregates", () => aggregatesMock());
 vi.mock("../posthog", () => posthogMock());
-/** Whether they have Xolace Plus. */
 const plus = vi.hoisted(() => ({ on: false }));
 vi.mock("../revenuecat", () => revenuecatMock(() => plus.on));
 
-/** The forget workflow never runs here: forgotten items wait in their window. */
 vi.mock("@convex-dev/workflow", async (orig) => {
 	const real = await orig<typeof import("@convex-dev/workflow")>();
 	class WorkflowManager extends real.WorkflowManager {
@@ -62,7 +51,6 @@ beforeEach(async () => {
 	store.clear();
 	plus.on = false;
 	user = await asNewUser();
-	// A forget queues its scan for mentions on the memory pool (#1080).
 	workpoolTest.register(user.root, "memoryWork");
 });
 
@@ -75,11 +63,9 @@ const view = (clerkUserId = clerkIdOf(1)) =>
 		clerkUserId,
 	});
 
-/** A finished session of theirs. */
 const session = (overrides: Partial<Doc<"sessions">> = {}) =>
 	seedSession(user.root, user.profileId, { state: "completed", ...overrides });
 
-/** A memory item of theirs, kept from `sessionId` unless the source says not. */
 async function item(
 	text: string,
 	overrides: Partial<Doc<"memory_items">> = {}
@@ -110,7 +96,6 @@ async function item(
 	);
 }
 
-/** A memory profile row with these lines. */
 const profileWith = (lines: Doc<"memory_profiles">["lines"]) =>
 	user.root.run((ctx) =>
 		ctx.db.insert("memory_profiles", {
@@ -130,7 +115,6 @@ const line = (text: string, itemIds: Id<"memory_items">[]) => ({
 	text,
 });
 
-/** A follow-up of theirs about a finished session, answered unless overridden. */
 async function followUp(
 	overrides: Partial<Doc<"follow_up_cards">> = {}
 ): Promise<Id<"follow_up_cards">> {
@@ -152,7 +136,6 @@ async function followUp(
 	);
 }
 
-/** The outcome event a follow-up's answer recorded on a tool. */
 const outcome = (
 	cardId: Id<"follow_up_cards">,
 	itemId: Id<"memory_items">,
@@ -176,7 +159,6 @@ const outcome = (
 		});
 	});
 
-/** Every item id the view shows, across its version chains. */
 const shownIds = (result: Awaited<ReturnType<typeof view>>) =>
 	result?.chains.flatMap((c) => c.versions.map((v) => v.id)) ?? [];
 
@@ -317,7 +299,6 @@ describe("viewUserMemory: what it shows", () => {
 			text: "Their brother is Kwame.",
 			type: "person",
 		});
-		// An older version and a declined guess are kept, but no reader holds them.
 		expect(chain?.versions[1]?.inReach).toBe(false);
 		const declined = result?.chains
 			.flatMap((c) => c.versions)
@@ -337,7 +318,6 @@ describe("viewUserMemory: what it shows", () => {
 		});
 		expect(told?.sessionId).toBeUndefined();
 		expect(shownIds(result)).toHaveLength(4);
-		// The session behind them, by id and date, without its words.
 		expect(result?.sessions).toContainEqual({
 			createdAt: Date.now(),
 			entryType: "open_prompt",
@@ -392,7 +372,6 @@ describe("viewUserMemory: what it shows", () => {
 				})
 			);
 		await signature("Relief tends to follow a walk.", Date.now());
-		// Past the newest six readers read: kept, but never shown.
 		for (let i = 1; i <= 6; i++) {
 			await signature(`Older ${i}.`, Date.now() - i);
 		}
@@ -483,7 +462,6 @@ describe("viewUserMemory: what it never shows", () => {
 		]);
 		expect(JSON.stringify(hidden)).not.toMatch(HIDDEN_PET_NAMES);
 
-		// Undone inside the window, it is theirs again.
 		await user.t.mutation(api.memory.remember.undoForget, { forgetId });
 		expect(shownIds(await view())).toEqual(
 			expect.arrayContaining([newest, first, kept])
@@ -600,7 +578,6 @@ describe("viewUserMemory: follow-ups and their outcome events (#1114)", () => {
 			},
 		]);
 		expect(result?.followUpsCapped).toBe(false);
-		// Its session shows by id and date, never the card's mirror-made text.
 		expect(result?.sessions.map((s) => s.id)).toContain(sessionId);
 		expect(JSON.stringify(result?.followUps)).not.toContain(
 			"How is the week sitting"
@@ -612,7 +589,6 @@ describe("viewUserMemory: follow-ups and their outcome events (#1114)", () => {
 		const anchored = await item("Their brother Kofi moved back home.", {
 			type: "person",
 		});
-		// Answered with a feeling (Telegram before the reveal): no anchor answer.
 		const felt = await followUp({
 			anchorItemId: anchored,
 			anchorKind: "told_item",
@@ -784,7 +760,6 @@ describe("viewUserMemory: follow-ups and their outcome events (#1114)", () => {
 		expect(byId.get(purged)).toMatchObject({
 			anchor: { item: null, itemStored: true, kind: "tool", questions: null },
 		});
-		// A forgotten event's day is its detail too.
 		expect(byId.get(forgottenEvent)?.anchor).toEqual({
 			item: null,
 			itemStored: true,
@@ -817,7 +792,6 @@ describe("viewUserMemory: follow-ups and their outcome events (#1114)", () => {
 	it("never shows an acute follow-up or one about a crisis, private Talk or unkept session, nor what they recorded", async () => {
 		const crisis = await session({ safeguardLevel: "crisis" });
 		const unkept = await session({ kept: false });
-		// A Talk at elevated keeps its words private (`recitable`).
 		const elevatedTalk = await session({
 			entryType: "talk",
 			safeguardLevel: "elevated",

@@ -1,10 +1,3 @@
-/**
- * Who makes a piece's music (#997): ElevenLabs (a plan fitted to the length
- * paid for, then detailed compose from it), or, on a
- * dev or e2e deployment that switches it on, a fake that returns a fixture
- * MP3 so E2E never spends ElevenLabs money. One function, `composePiece`;
- * the caller can't tell which answered.
- */
 import { fakeCompose } from "../../pieces/fakeMusic";
 import {
 	composeBody,
@@ -20,7 +13,6 @@ const LINE_BREAK = /\r?\n/;
 const LEADING_DASHES = /^--/;
 const BLANK_LINE = /\r?\n\r?\n/;
 
-/** ElevenLabs' default for v2 models, named so a stored MP3's format is known. */
 const OUTPUT_FORMAT = "mp3_48000_192";
 const BITS_PER_KBIT = 1000;
 const OUTPUT_KBPS = 192;
@@ -58,59 +50,36 @@ const ID3_SIZE_BYTES = 4;
 const ID3_BITS_PER_SIZE_BYTE = 7;
 const ID3_FLAGS_AT = 5;
 const ID3_HAS_FOOTER = 0x10;
-/**
- * C2PA signing (#997): off until a real piece shows it is free and plays as
- * usual. Not measured yet (no ElevenLabs key on a dev deployment); the PR
- * says so.
- */
 const SIGN_WITH_C2PA = false;
 const API = "https://api.elevenlabs.io/v1/music";
-/** The card's waveform: as many bars as a library track's peaks. */
 const PEAK_COUNT = 60;
-/** How much of a failed response's body the log keeps. */
 const ERROR_BODY_CHARS = 500;
 /** `waveform_visual` runs -1000..1000. */
 const WAVEFORM_FULL_SCALE = 1000;
-/**
- * How long ElevenLabs may take (#998). A 3 min piece took about 11 s; both
- * together stay well inside an action's 10 minutes, so a piece past them
- * fails as a timeout instead of the action dying with its hold open.
- */
 const PLAN_TIMEOUT_MS = 30_000;
 const COMPOSE_TIMEOUT_MS = 4 * 60_000;
-/** The longest `composePiece` can take: past it, it has answered or thrown. */
 export const PROVIDER_DEADLINE_MS = PLAN_TIMEOUT_MS + COMPOSE_TIMEOUT_MS;
 
-/** A request to ElevenLabs that ran past its deadline. */
 export const isTimeout = (err: unknown) =>
 	typeof err === "object" &&
 	err !== null &&
 	"name" in err &&
 	(err.name === "TimeoutError" || err.name === "AbortError");
 
-/** What the maker asked for (#1000): the prompt builder makes the request from it. */
 export type ComposeRequest = PieceAsk;
 
 export interface Composed {
-	/** The MP3, byte for byte as it came: never re-encoded. */
 	audio: Uint8Array<ArrayBuffer>;
 	c2pa: boolean;
-	/** The composition plan used, as JSON. */
 	compositionPlan?: string;
 	durationMs: number;
 	modelId: string;
 	peaks?: number[];
 	requestId?: string;
 	songMetadata?: SongMetadata;
-	/** Each sung word's timing; only a piece with lyrics has them. */
 	wordTimestamps?: WordTimestamp[];
 }
 
-/**
- * The fake answers only where both hold: the deployment sets
- * `PIECES_FAKE_MUSIC=1` (dev and e2e only; prod and staging never do), and
- * it isn't production, as a second lock should the flag ever leak there.
- */
 export const usesFakeMusic = () =>
 	process.env.PIECES_FAKE_MUSIC === "1" &&
 	process.env.CONVEX_ENV !== "production";
@@ -127,7 +96,6 @@ async function elevenLabsCompose(req: ComposeRequest): Promise<Composed> {
 	if (!apiKey) {
 		throw new Error("[pieces] ELEVENLABS_MUSIC_API_KEY not set");
 	}
-	// A maker's section plan is composed as it is (#1001): no plan to ask for.
 	const plan = req.sections ? undefined : await planFor(req, apiKey);
 	const res = await post(
 		`${API}/detailed?output_format=${OUTPUT_FORMAT}`,
@@ -170,7 +138,6 @@ async function elevenLabsCompose(req: ComposeRequest): Promise<Composed> {
 	};
 }
 
-/** How many bytes an ID3v2 tag takes before the audio: 0 with none. */
 function id3Bytes(mp3: Uint8Array) {
 	if (
 		mp3.length < ID3_HEADER_BYTES ||
@@ -186,10 +153,6 @@ function id3Bytes(mp3: Uint8Array) {
 	return ID3_HEADER_BYTES + size + footer;
 }
 
-/**
- * The bitrate the Layer III frame starting at `at` names in its header, or
- * undefined when no such frame starts there.
- */
 function frameKbps(mp3: Uint8Array, at: number) {
 	const [sync = 0, versionAndLayer = 0, bitrateAndRate = 0] = mp3.subarray(at);
 	const isLayer3 =
@@ -205,11 +168,8 @@ function frameKbps(mp3: Uint8Array, at: number) {
 }
 
 /**
- * How long an MP3 plays. It is CBR, so the length follows from the size and
- * the bitrate; the bitrate is the one its own first frame names, not the one
- * asked for, since the charge and the player both read this length. Only a
- * stream whose first frame can't be read is taken at `OUTPUT_FORMAT`'s. A
- * tag before the audio isn't counted as audio.
+ * It is CBR, so the length follows from the size and the bitrate; the bitrate
+ * is the one its own first frame names, not the one asked for.
  */
 export function mp3DurationMs(mp3: Uint8Array) {
 	const tag = id3Bytes(mp3);
@@ -228,13 +188,6 @@ const post = (url: string, body: unknown, apiKey: string, timeoutMs: number) =>
 		signal: AbortSignal.timeout(timeoutMs),
 	});
 
-/**
- * ElevenLabs' plan for the piece (free, but rate limited), as it came: the
- * prompt builder fits it to the length paid for, or composes from the
- * prompt when it can't. Undefined when none comes. Words it refuses throw
- * `PieceRefused` (#999): composing them would only be refused again. A
- * refusal status for any other reason is a plan that didn't come.
- */
 async function planFor(req: ComposeRequest, apiKey: string): Promise<unknown> {
 	try {
 		const res = await post(
@@ -267,15 +220,10 @@ interface DetailedJson {
 	words_timestamps?: unknown;
 }
 
-/**
- * Splits detailed compose's `multipart/mixed` body into its JSON part and its
- * audio part. The boundary comes from the content type, else the first line.
- */
 export function parseDetailed(
 	body: Uint8Array<ArrayBuffer>,
 	contentType: string | null
 ): { json: DetailedJson; audio: Uint8Array<ArrayBuffer> } {
-	// One character per byte, so an index into the text is one into the body.
 	const text = new TextDecoder("latin1").decode(body);
 	const boundary =
 		BOUNDARY_PARAM.exec(contentType ?? "")?.[1] ??
@@ -299,7 +247,6 @@ export function parseDetailed(
 			// The part's own trailing CRLF belongs to the delimiter.
 			const bodyEnd = text[end - 1] === "\r" ? end - 1 : end;
 			if (headers.includes("application/json")) {
-				// The offsets are bytes; the JSON itself is UTF-8 (titles like "Café").
 				json = JSON.parse(
 					new TextDecoder().decode(body.slice(bodyStart, bodyEnd))
 				);
@@ -338,7 +285,6 @@ function songMetadataOf(value: unknown): Composed["songMetadata"] {
 	};
 }
 
-/** `waveform_visual` (4 a second, ±1000) folded into PEAK_COUNT bars, 0–1. */
 function peaksOf(value: unknown): number[] | undefined {
 	const samples = Array.isArray(value)
 		? value.filter((n): n is number => typeof n === "number")
@@ -354,11 +300,6 @@ function peaksOf(value: unknown): number[] | undefined {
 	});
 }
 
-/**
- * `words_timestamps` (`[{ word, start_ms, end_ms }]`, probed 2026-12-04) as
- * the piece keeps them; an item it can't read is dropped, and none at all
- * is undefined.
- */
 export function wordTimestampsOf(value: unknown): WordTimestamp[] | undefined {
 	if (!Array.isArray(value)) {
 		return;

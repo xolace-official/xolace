@@ -4,7 +4,6 @@ import { requireAuth } from "../lib/auth";
 import { updateNotificationPrefs } from "../lib/notificationPrefs";
 import { type DailyQuoteSlot, dailyQuoteSettingValidator } from "./validators";
 
-/** The old on-device reminder's times that are a daily quote slot. */
 const LEGACY_SLOTS: ReadonlySet<string> = new Set<DailyQuoteSlot>([
 	"morning",
 	"afternoon",
@@ -17,13 +16,10 @@ const isSlot = (time: string | undefined): time is DailyQuoteSlot =>
 /**
  * The app has cancelled the old on-device daily quote reminders
  * (`daily-quote-*`); carry their setting over to the daily quote push, so
- * nobody has to opt in again (B19).
+ * nobody has to opt in again.
  *
- * The migration, done lazily by the app rather than on deploy: a build that
- * still schedules its own reminders never calls this, so nobody gets the
- * quote twice through the store gap. Anyone who had them on at a time
- * (`quotes.notificationEnabled` and a morning, afternoon or evening
- * `notificationTime`) gets the push on at the same slot. Does nothing once
+ * A build that still schedules its own reminders never calls this, so nobody
+ * gets the quote twice through the store gap. Does nothing once
  * `notifications.dailyQuote` is set, whoever set it: safe to call on every
  * launch.
  *

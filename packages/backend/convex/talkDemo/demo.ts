@@ -1,16 +1,3 @@
-/**
- * Intake v2's Talk demo (#704, #714): a taste of Talk behind the Talk card on
- * the Xolace+ step. Not a talk: no session, no ElevenLabs agent, no talk time,
- * no Plus check, nothing on the timeline or in the Understanding, and no words
- * kept. Flux opens with a fixed line, the person says one thing, and Flux asks
- * one deeper question back (`ai/talkDemo/reply`).
- *
- * The limits live here, on the person's one `talk_demos` row: one turn, within
- * {@link DEMO_CAP_MS} of opening, and once that turn is claimed, no other demo.
- * A demo closed before anything was said can open again, and one the safeguard
- * ended opens only on crisis support: the person may have closed it before that
- * answer reached them (`open`).
- */
 import { ConvexError, v } from "convex/values";
 import type { Id } from "../_generated/dataModel";
 import {
@@ -25,14 +12,8 @@ import { countryOf } from "../preferences/country";
 export const DEMO_OPENING =
 	"Before the Mirror names it, talk it through with me. I'll ask, you answer, and we get underneath it together. Try me.";
 
-/** From opening to the one turn: room to pick a voice and say a sentence, not to keep it open. */
 export const DEMO_CAP_MS = 3 * 60 * 1000;
 
-/**
- * How long a claimed turn may go without reporting how it ended: past the
- * safeguard's and the writer's limits (`ai/talkDemo/reply`). Beyond it the action
- * died, and the turn is just spent.
- */
 export const DEMO_SETTLE_MS = 30 * 1000;
 
 const demoOf = (ctx: MutationCtx, profileId: Id<"emotional_profiles">) =>
@@ -96,10 +77,6 @@ export const open = mutation({
 	returns: v.object({ msLeft: v.number(), opening: v.string() }),
 });
 
-/**
- * The one turn, claimed before anything is spent on it: two calls at once
- * can't both get a reply, and a failed reply still spends it.
- */
 export const claimTurn = internalMutation({
 	args: {},
 	handler: async (ctx) => {
@@ -130,7 +107,6 @@ export const claimTurn = internalMutation({
 	returns: v.id("talk_demos"),
 });
 
-/** How the turn ended, for counting: never what was said. */
 export const markEnded = internalMutation({
 	args: {
 		demoId: v.id("talk_demos"),
@@ -143,7 +119,6 @@ export const markEnded = internalMutation({
 	returns: v.null(),
 });
 
-/** The spoken reply, once it has had its play. */
 export const dropAudio = internalMutation({
 	args: { storageId: v.id("_storage") },
 	handler: async (ctx, { storageId }) => {

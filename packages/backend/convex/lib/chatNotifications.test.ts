@@ -19,9 +19,6 @@ describe("chatNotificationContent", () => {
 		expect(content.body).not.toContain("Camper 4F2A");
 	});
 
-	// The exception to pseudonym-as-title: being turned down should not be the
-	// loudest thing on a lock screen, and the copy ends on an option. The name
-	// is not sent at all, so this holds however the caller is written.
 	it("keeps Xolace as the title for a decline and names nobody", () => {
 		const content = chatNotificationContent("chat_declined");
 		expect(content.title).toBe("Xolace");
@@ -30,9 +27,6 @@ describe("chatNotificationContent", () => {
 		);
 	});
 
-	// Nobody refused anything here — the request simply ran out of time. The
-	// copy has to blame neither side and end on the roster, and like a decline it
-	// never names the xolacer who went quiet.
 	it("keeps Xolace as the title for an expiry and names nobody", () => {
 		const content = chatNotificationContent("chat_expired");
 		expect(content.title).toBe("Xolace");
@@ -50,8 +44,6 @@ describe("chatNotificationRoute", () => {
 	const conversationId = "k17abc";
 	const tappedAt = 1_754_600_000_000;
 
-	// A xolacer who was browsing the roster has `selected` stuck there, so the
-	// segment has to be named rather than left to the tab's auto-select.
 	it("routes a request to the chats list", () => {
 		expect(
 			chatNotificationRoute("chat_request", conversationId, tappedAt)
@@ -79,8 +71,6 @@ describe("chatNotificationRoute", () => {
 		});
 	});
 
-	// The seeker owns the declined row, so a bare /connect would auto-select
-	// Chats and land them back on the dead conversation.
 	it("routes a decline to the roster, not the dead conversation", () => {
 		const route = chatNotificationRoute(
 			"chat_declined",
@@ -94,9 +84,6 @@ describe("chatNotificationRoute", () => {
 		expect(JSON.stringify(route)).not.toContain(conversationId);
 	});
 
-	// Same reason as a decline: the seeker owns the expired row, so /connect
-	// would auto-select Chats and drop them back on the conversation that just
-	// closed instead of the roster the copy just pointed them at.
 	it("routes an expiry to the roster, not the dead conversation", () => {
 		const route = chatNotificationRoute(
 			"chat_expired",
@@ -110,8 +97,6 @@ describe("chatNotificationRoute", () => {
 		expect(JSON.stringify(route)).not.toContain(conversationId);
 	});
 
-	// Two taps must be two arrivals: the Connect tab stays mounted and compares
-	// params, so identical ones read as no navigation.
 	it("distinguishes a second tap from the first", () => {
 		const first = chatNotificationRoute("chat_declined", conversationId, 1);
 		const second = chatNotificationRoute("chat_declined", conversationId, 2);
@@ -120,7 +105,6 @@ describe("chatNotificationRoute", () => {
 });
 
 describe("isChatNotificationType", () => {
-	// The nudge types share the `data.type` field and must not route here.
 	it("rejects nudge types and junk", () => {
 		expect(isChatNotificationType("gentle_return")).toBe(false);
 		expect(isChatNotificationType(undefined)).toBe(false);
@@ -128,8 +112,6 @@ describe("isChatNotificationType", () => {
 });
 
 describe("chatNotificationsAllowed", () => {
-	// Absent is the shape of every preferences row written before the chat
-	// preference existed; those users must still be reachable.
 	it("allows when the chat preference is absent", () => {
 		expect(chatNotificationsAllowed({ enabled: true })).toBe(true);
 	});
@@ -144,7 +126,6 @@ describe("chatNotificationsAllowed", () => {
 		);
 	});
 
-	// The master switch means what it says, whatever the chat toggle reads.
 	it("suppresses when the master switch is off", () => {
 		expect(chatNotificationsAllowed({ chat: true, enabled: false })).toBe(
 			false
@@ -158,8 +139,6 @@ describe("chatNotificationsAllowed", () => {
 });
 
 describe("conversationIdFromChannelId", () => {
-	// The webhook is a public endpoint; every one of these is something a
-	// forged or off-product payload can put in the channel_id field.
 	it("drops anything that is not one of our channel ids", () => {
 		expect(conversationIdFromChannelId("messaging:xolacer_k17abc")).toBeNull();
 		expect(conversationIdFromChannelId("support_k17abc")).toBeNull();
@@ -182,8 +161,6 @@ describe("messageNotificationRecipient", () => {
 		);
 	});
 
-	// The forged-payload case: a stranger named as the sender addresses nobody,
-	// rather than addressing whichever participant happens to be listed first.
 	it("notifies the seeker when the xolacer sent it", () => {
 		expect(messageNotificationRecipient(conversation, "xolacer1")).toBe(
 			"seeker1"
@@ -212,9 +189,6 @@ describe("messageNotifiedField", () => {
 		xolacerProfileId: "xolacer1",
 	};
 
-	// The regression this split exists for: with one stamp on the row, the
-	// seeker's own message opened a window that then swallowed the reply to it —
-	// message-then-reply, the ordinary shape of a chat, going silent.
 	it("does not let a message silence the reply to it", () => {
 		const now = 1_754_600_000_000;
 		const row: {
@@ -224,7 +198,6 @@ describe("messageNotifiedField", () => {
 			lastNotifiedXolacerAt?: number;
 		} = { ...conversation };
 
-		// Seeker writes at T0 — the xolacer is told, and their stamp is set.
 		const toXolacer = must(
 			messageNotificationRecipient(row, "seeker1"),
 			"the xolacer recipient"
@@ -233,8 +206,6 @@ describe("messageNotifiedField", () => {
 		expect(messageNotificationSuppressed(row[xolacerField], now)).toBe(false);
 		row[xolacerField] = now;
 
-		// Xolacer replies 45s later, well inside the window the seeker's own
-		// message opened. The seeker is still told.
 		const toSeeker = must(
 			messageNotificationRecipient(row, "xolacer1"),
 			"the seeker recipient"
@@ -246,8 +217,6 @@ describe("messageNotifiedField", () => {
 		);
 	});
 
-	// The half that must keep working: one person typing four thoughts in a row
-	// is still one buzz for the person reading them.
 	it("still suppresses a burst from the same sender", () => {
 		const now = 1_754_600_000_000;
 		const row: {

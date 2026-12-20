@@ -1,8 +1,3 @@
-/**
- * The correction policy's pure checks (#1082): the cue check that decides
- * whether a free user's words go to the correction read at all, and that a
- * feeling which passes it is still never a correction downstream.
- */
 import { describe, expect, it } from "vitest";
 import { admitCorrection, soundsLikeCorrection } from "./correctionPolicy";
 
@@ -18,7 +13,6 @@ describe("soundsLikeCorrection", () => {
 		"Small correction, I have two kids.",
 		"I don’t work at the bakery anymore.",
 		"I no longer play football.",
-		// Said as news, not as a denial: no "not" or "actually" in them.
 		"Turns out the interview is on Friday.",
 		"It turned out Sam was just filling in.",
 		"I've changed my mind about nursing.",

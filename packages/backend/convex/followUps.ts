@@ -62,18 +62,12 @@ const MAX_CARD_CHARS = 200;
 
 export const workflow = new WorkflowManager(components.workflow);
 
-// Active = a card whose lifecycle is still owned by a live workflow.
-// Exported for lib/sessionCascade, which purges cards per-session.
 export const ACTIVE_STATUSES = new Set<Doc<"follow_up_cards">["status"]>([
 	"pending",
 	"ready",
 	"shown",
 ]);
 
-/**
- * Cancel a card's workflow, tolerating an already-terminal one.
- * Shared with lib/sessionCascade so both purge paths swallow identically.
- */
 export async function cancelFollowUpWorkflow(
 	ctx: MutationCtx,
 	workflowId: WorkflowId
@@ -85,20 +79,9 @@ export async function cancelFollowUpWorkflow(
 	}
 }
 
-// =============================================================
-// The durable follow-up workflow
-// =============================================================
-//
-// Sleep durations are passed as args (never in-body constants) so cadence
-// tuning never reshapes the function — deterministic journal replay.
-//
-// NOTE: this is a strictly sequential sleep chain — do NOT reintroduce a
-// `Promise.race([awaitEvent, sleep])` here. @convex-dev/workflow refuses to
-// replay the handler while ANY journal step is in progress, so racing a
-// long-lived `awaitEvent` against a `sleep` deadlocks the workflow the moment
-// the sleep fires (the still-pending event step blocks every future poll).
-// The "user returned" path is handled in `markReturn`, which flips the card to
-// `ready` and cancels this workflow directly — no event needed.
+// @convex-dev/workflow refuses to replay the handler while ANY journal step is
+// in progress, so racing a long-lived `awaitEvent` against a `sleep` deadlocks
+// the workflow the moment the sleep fires.
 export const followUpWorkflow = workflow
 	.define({
 		args: {
@@ -112,33 +95,20 @@ export const followUpWorkflow = workflow
 	.handler(async (step, args): Promise<void> => {
 		const { workflowId } = step;
 
-		// Stage 1: wait, then nudge if the user hasn't returned (card still pending).
 		await step.sleep(args.stage1Ms, { name: "stage1" });
 		await step.runMutation(internal.followUps.sendFollowUpNudge, {
 			workflowId,
 		});
 
-		// Stage 2: wait again, nudge again if still pending.
 		await step.sleep(args.stage2Ms, { name: "stage2" });
 		await step.runMutation(internal.followUps.sendFollowUpNudge, {
 			workflowId,
 		});
 
-		// Expiry: no return after both nudges → retire the card.
 		await step.sleep(args.expiryMs, { name: "expiry" });
 		await step.runMutation(internal.followUps.markCardExpired, { workflowId });
 	});
 
-// =============================================================
-// Workflow start (called from a node action that wrote cardText)
-// =============================================================
-
-/**
- * Pre-flight context for the card writer + start gate. Returns null when the
- * session should NOT spawn a follow-up (already has one, or doesn't qualify) —
- * saving a wasted Haiku call. The authoritative idempotency + supersede check
- * is re-done atomically in `createAndStart`.
- */
 interface StartContextSignals {
 	confirmationState: string | null;
 	granularLabel: string | null;
@@ -152,14 +122,6 @@ const stretchRefValidator = v.object({
 	stretchStartedAt: v.number(),
 });
 
-/**
- * The stretch a completed session's follow-up checks in on (#522, #492 §3–4):
- * a domain tonight's session touched that is compounding (never easing) and
- * hasn't had its check-in; top-ranked wins. Nothing on an abandoned, burned,
- * or elevated/crisis session, so the trigger stays unused for the next
- * ordinary one. Xolace+ only. The safeguard gate lives here, not in
- * compounding/, which never reads safeguard state.
- */
 async function compoundingFollowUp(
 	ctx: QueryCtx,
 	session: Doc<"sessions">,
@@ -177,8 +139,6 @@ async function compoundingFollowUp(
 		"emotional_profiles",
 		session.emotionalProfileId
 	);
-	// Entitlement outage reads as free: compounding timing is Xolace+, and an
-	// ordinary follow-up must not fail with it.
 	if (!(profile && (await hasPremium(ctx, profile).catch(() => false)))) {
 		return null;
 	}
@@ -198,7 +158,6 @@ interface StartContext {
 		gaveUp: boolean;
 	};
 	compounding: StretchRef | null;
-	/** Compounding alone earned this one: standard tier (#522). */
 	compoundingOnly: boolean;
 	emotionalProfileId: Id<"emotional_profiles">;
 	escalationDerived: boolean;
@@ -207,7 +166,6 @@ interface StartContext {
 
 export const getStartContext = internalQuery({
 	args: {
-		// When the action began (lib/queryClock.ts).
 		now: queryNowArg,
 		sessionId: v.id("sessions"),
 	},
@@ -217,15 +175,13 @@ export const getStartContext = internalQuery({
 			return null;
 		}
 		if (session.followUpWorkflowId) {
-			return null; // already started (idempotent)
+			return null;
 		}
 
 		const metadata: Doc<"emotional_metadata"> | null = await ctx.runQuery(
 			internal.understanding.getUnderstanding,
 			{ sessionId: args.sessionId }
 		);
-		// A trigger, not a tier bump: compounding can earn a session its follow-up
-		// on its own, and rides along on one the session earned anyway.
 		const compounding = await compoundingFollowUp(
 			ctx,
 			session,
@@ -239,8 +195,6 @@ export const getStartContext = internalQuery({
 		const gaveUp = session.confirmationState === "gave_up";
 		const escalationDerived = session.escalationTriggered === true;
 
-		// Concrete (non-optional) shape — every field present (null when absent) so
-		// it matches the createAndStart `signals` validator exactly.
 		const signals: StartContextSignals = {
 			confirmationState: session.confirmationState ?? null,
 			granularLabel: metadata?.granularLabel ?? null,
@@ -254,7 +208,6 @@ export const getStartContext = internalQuery({
 				followUpReason: metadata?.followUpReason ?? null,
 				gaveUp,
 				granularLabel: metadata?.granularLabel ?? null,
-				// gave_up sessions have no landed mirror — write mirror-free.
 				mirrorText: gaveUp ? null : (session.mirrorText ?? null),
 				primaryEmotion: metadata?.primaryEmotion ?? null,
 			},
@@ -267,13 +220,6 @@ export const getStartContext = internalQuery({
 	},
 });
 
-/**
- * Generate the check-in card text (Haiku) and start the durable workflow.
- * Scheduled off the critical path when a session completes (or an escalation
- * session is abandoned). The card row + workflow ALWAYS start — even on a Haiku
- * outage (FALLBACK_FOLLOWUP_CARD) — so safety-relevant follow-ups are never
- * silently dropped. The Anthropic SDK is fetch-based, so this needs no node.
- */
 export const startFollowUpWorkflow = internalAction({
 	args: { sessionId: v.id("sessions") },
 	handler: async (ctx, args) => {
@@ -282,15 +228,13 @@ export const startFollowUpWorkflow = internalAction({
 			sessionId: args.sessionId,
 		});
 		if (!start) {
-			return; // already started, or session no longer qualifies
+			return;
 		}
 
 		const tier = start.compoundingOnly
 			? "standard"
 			: followUpTier(start.signals);
 
-		// Memory enrichment: suppressed for acute tier — a crisis check-in stays
-		// presence-first and wound-light, never "you keep feeling this way".
 		const semanticProfile =
 			tier === "acute"
 				? null
@@ -339,19 +283,13 @@ export const startFollowUpWorkflow = internalAction({
 	},
 });
 
-/**
- * Atomically: re-check idempotency + weight-aware supersede, start the
- * workflow, create the card row, and pin the workflowId on the session.
- */
 export const createAndStart = internalMutation({
 	args: {
 		cardText: v.string(),
-		// The stretch the card names (#522); absent on an ordinary follow-up.
 		compounding: v.optional(stretchRefValidator),
 		emotionalProfileId: v.id("emotional_profiles"),
 		escalationDerived: v.boolean(),
 		sessionId: v.id("sessions"),
-		// Pass the pure signals so cadence/tier is computed from one source here.
 		signals: v.object({
 			confirmationState: v.union(v.string(), v.null()),
 			granularLabel: v.union(v.string(), v.null()),
@@ -367,13 +305,11 @@ export const createAndStart = internalMutation({
 		}),
 	},
 	handler: async (ctx, args) => {
-		// Idempotency: session may already have a workflow (double completion).
 		const session = await ctx.db.get("sessions", args.sessionId);
 		if (!session || session.followUpWorkflowId) {
 			return null;
 		}
 
-		// Earned by compounding alone: always standard, whatever the signals say.
 		const compoundingOnly = session.requiresFollowUp !== true;
 		if (compoundingOnly && !args.compounding) {
 			return null;
@@ -381,15 +317,10 @@ export const createAndStart = internalMutation({
 		const cadence = followUpCadence(compoundingOnly ? {} : args.signals);
 		const newTier = cadence.tier;
 
-		// One-active-per-profile + weight-aware supersede.
 		const active = await getActiveCardForProfile(ctx, args.emotionalProfileId);
 		if (active && !shouldSupersede(newTier, active.tier)) {
-			// Lower-weight session — skip entirely (do not start). A compounding
-			// stretch stays unspent for the next session.
 			return null;
 		}
-		// Spent only now the workflow is certain to start. A sibling session in
-		// the same stretch may have spent it since getStartContext looked.
 		const spent =
 			!!args.compounding &&
 			(await spendStretch(
@@ -401,14 +332,11 @@ export const createAndStart = internalMutation({
 		if (compoundingOnly && !spent) {
 			return null;
 		}
-		// An ordinary follow-up that lost the stretch to a sibling keeps going,
-		// but without the framing: naming the domain again would be a re-fire.
 		const cardText =
 			args.compounding && !spent
 				? fallbackFollowUpCard(newTier)
 				: args.cardText;
 		if (active) {
-			// Equal-or-higher weight — cancel the old workflow and mark superseded.
 			await workflow.cancel(ctx, active.workflowId);
 			await ctx.db.patch("follow_up_cards", active._id, {
 				status: "superseded",
@@ -445,11 +373,8 @@ export const createAndStart = internalMutation({
 
 		await ctx.db.patch("sessions", args.sessionId, {
 			followUpWorkflowId: workflowId,
-			// The close recorded "none"; compounding is what started this one.
 			...(compoundingOnly ? { followUpDecidedBy: "compounding" as const } : {}),
 		});
-		// Memory read the session before the writer finished: its rewrite
-		// (#1104) comes now, since extraction's came before there was a card.
 		if (await extractionOf(ctx, args.sessionId)) {
 			await queueRewrite(ctx, args.sessionId);
 		}
@@ -457,15 +382,10 @@ export const createAndStart = internalMutation({
 	},
 });
 
-// =============================================================
-// Workflow-driven card transitions (all idempotent on status === "pending")
-// =============================================================
-
 export const markCardExpired = internalMutation({
 	args: { workflowId: vWorkflowId },
 	handler: async (ctx, args) => {
 		const card = await getCardByWorkflow(ctx, args.workflowId);
-		// A ready card is NEVER downgraded to expired by the timer.
 		if (card?.status !== "pending") {
 			return null;
 		}
@@ -475,14 +395,6 @@ export const markCardExpired = internalMutation({
 	},
 });
 
-/**
- * Nudge a still-pending card on the workflow's cadence (`followUps/nudge.ts`
- * says what it sends). A card with a planned nudge (`nudgeAt`, an anchored
- * event's, #1110) has it in place of the cadence: these stand down.
- *
- * Args unchanged, so sleeping workflows keep calling it. The nudge number in
- * the dedupe key comes from the card's earlier nudges, not an arg.
- */
 export const sendFollowUpNudge = internalMutation({
 	args: { workflowId: vWorkflowId },
 	handler: async (ctx, args) => {
@@ -495,7 +407,6 @@ export const sendFollowUpNudge = internalMutation({
 	},
 });
 
-/** Component onComplete hook — purge the workflow's journal tables. */
 export const onFollowUpComplete = internalMutation({
 	args: {
 		context: v.any(),
@@ -508,15 +419,11 @@ export const onFollowUpComplete = internalMutation({
 	},
 });
 
-// =============================================================
-// Return detection (client → app open)
-// =============================================================
-
 /**
  * Called on app open when a pending follow-up exists. Flips the card to `ready`
  * (so the check-in sheet surfaces) and cancels the cadence workflow, guarded so
  * it only fires after the gap (never in the same sitting) and only for a
- * still-pending card. The guard lives here, not in the client, for robustness.
+ * still-pending card.
  */
 export const markReturn = mutation({
 	args: {},
@@ -527,7 +434,6 @@ export const markReturn = mutation({
 			return null;
 		}
 
-		// shouldEmitReturn already requires status === "pending" + gap elapsed.
 		if (
 			shouldEmitReturn({
 				cardCreatedAt: card.createdAt,
@@ -540,7 +446,6 @@ export const markReturn = mutation({
 				readyAt: Date.now(),
 				status: "ready",
 			});
-			// Stop the nudge/expiry cadence — the user is back.
 			try {
 				await workflow.cancel(ctx, card.workflowId);
 			} catch {
@@ -552,22 +457,15 @@ export const markReturn = mutation({
 	returns: v.null(),
 });
 
-// =============================================================
-// Client read + write surface (the check-in sheet + profile section)
-// =============================================================
-
 /**
  * The card to surface on reopen, if any. A `ready` card (fresh return / nudge)
- * always surfaces. An unresolved `shown` card — one the user saw but never
- * answered, e.g. backgrounded the app mid-check-in — only re-surfaces once its
- * re-show cooldown has elapsed, so it doesn't nag on every launch. Gating here
- * (server) keeps the client render pure — it never has to read the clock.
+ * always surfaces. An unresolved `shown` card only re-surfaces once its re-show
+ * cooldown has elapsed.
  *
  * @deprecated Shipped builds' v1 check-in only. The app reads
  * `followUps/waiting.getWaitingCard` since S4 (`DEPRECATIONS.md`).
  */
 export const getReadyCard = query({
-	// No current client calls it; `now` is there for the clock it gates on.
 	args: { now: queryNowArg },
 	handler: async (ctx, args) => {
 		const { profile } = await requireAuth(ctx);
@@ -607,13 +505,9 @@ export const getReadyCard = query({
 /**
  * Stamp a card as shown when the sheet mounts. Flips `ready → shown` on the
  * first surface, and re-stamps `shownAt` when an unresolved `shown` card
- * re-surfaces after its cooldown (client-gated) — so the next re-show cooldown
- * is measured from the latest viewing. Any terminal status is left untouched.
- *
- * The first showing also stamps `firstShownAt` (never re-stamped) and
- * schedules the silent 3-day expiry (`followUps/waiting`). A card shown
- * before that stamp existed starts its 3 days on its next showing. A showing
- * ranks their tools against it for the next step until that is done (#1108).
+ * re-surfaces after its cooldown. Any terminal status is left untouched. The
+ * first showing also stamps `firstShownAt` (never re-stamped) and schedules the
+ * silent 3-day expiry.
  */
 export const markShown = mutation({
 	args: { cardId: v.id("follow_up_cards") },
@@ -640,7 +534,6 @@ export const markShown = mutation({
 				{ cardId: args.cardId }
 			);
 		}
-		// Rank their tools against it for the next step (#1108), once.
 		await queueFit(ctx, card);
 		return null;
 	},
@@ -648,9 +541,7 @@ export const markShown = mutation({
 });
 
 /**
- * Resolve a card with the user's response (an answer or a dismiss). Builds
- * since #1103 also send the anchor's answer they tapped (`anchorAnswer`);
- * old builds send the response alone, which still works.
+ * Resolve a card with the user's response (an answer or a dismiss).
  */
 export const resolveCard = mutation({
 	args: {
@@ -660,10 +551,6 @@ export const resolveCard = mutation({
 	},
 	handler: async (ctx, args) => {
 		const { profile } = await requireAuth(ctx);
-		// Any unanswered card the user owns, superseded ones included; a second
-		// answer is a no-op. The outcome says whether this answer was saved
-		// (#1108: Talk carries the check-in only then); builds from before it
-		// ignore what comes back.
 		return await resolveCardCore(ctx, {
 			anchorAnswer: args.anchorAnswer,
 			cardId: args.cardId,
@@ -675,11 +562,7 @@ export const resolveCard = mutation({
 	returns: resolveOutcomeValidator,
 });
 
-/** Profile Follow-Ups section — full history, newest first. */
-// Profile teaser default. The full history will live on a dedicated
-// "See all check-ins" screen (TODO) which can pass a larger limit.
 const PROFILE_FOLLOWUP_LIMIT = 5;
-// Hard ceiling so a client-supplied limit can never request unbounded rows.
 const MAX_FOLLOWUP_LIMIT = 50;
 
 /**
@@ -691,8 +574,6 @@ export const listForProfile = query({
 	args: { limit: v.optional(v.number()) },
 	handler: async (ctx, args) => {
 		const { profile } = await requireAuth(ctx);
-		// Clamp the client-provided limit: floor to an int, bound to [1, MAX],
-		// and fall back to the default for missing/NaN/Infinity values.
 		const requested = args.limit ?? PROFILE_FOLLOWUP_LIMIT;
 		const effectiveLimit = Number.isFinite(requested)
 			? Math.min(Math.max(1, Math.floor(requested)), MAX_FOLLOWUP_LIMIT)
@@ -707,7 +588,6 @@ export const listForProfile = query({
 	},
 });
 
-// Profile Follow-ups tab: the slim row both queries below return.
 const cardFields = schema.tables.follow_up_cards.validator.fields;
 const profileCardValidator = v.object({
 	_id: v.id("follow_up_cards"),
@@ -733,8 +613,6 @@ function toProfileCard(
 	};
 }
 
-// Cards per open status on the tab's pinned groups. A profile holds at most a
-// handful open at once (one live workflow, supersedes resolve on dismiss).
 const OPEN_GROUP_LIMIT = 20;
 
 /**
@@ -777,8 +655,7 @@ export const profileOpenCards = query({
 
 /**
  * Profile Follow-ups tab, history: every card newest first, one page at a
- * time. The client skips open statuses here; `profileOpenCards` pins those.
- * Successor to `listForProfile`, which shipped builds still call.
+ * time.
  */
 export const listForProfilePage = query({
 	args: { paginationOpts: paginationOptsValidator },
@@ -808,14 +685,6 @@ export const listForProfilePage = query({
 	}),
 });
 
-// =============================================================
-// Privacy cleanup (called by dataWipe + accountDeletion)
-// =============================================================
-
-/**
- * Cancel any active workflow and purge all follow-up cards for a profile.
- * Idempotent; safe to call repeatedly. Returns the number of cards purged.
- */
 const PURGE_BATCH_SIZE = 200;
 
 export const purgeForProfile = internalMutation({
@@ -830,18 +699,13 @@ export const purgeForProfile = internalMutation({
 
 		for (const card of cards) {
 			if (ACTIVE_STATUSES.has(card.status)) {
-				// Cancel the live workflow so it stops nudging a deleted user.
 				await cancelFollowUpWorkflow(ctx, card.workflowId);
 			}
-			// Its Telegram check-in goes neutral, buttons gone, before the card.
 			await collapseCard(ctx, card._id);
 			await deleteResponsesForCard(ctx, card._id);
 			await ctx.db.delete("follow_up_cards", card._id);
 		}
 
-		// A profile accrues one card per session, so it can hold more than a
-		// single transaction can drain. Reschedule while we filled a batch and
-		// stop once the tail comes back short, so deletion clears every card.
 		if (cards.length === PURGE_BATCH_SIZE) {
 			await ctx.scheduler.runAfter(0, internal.followUps.purgeForProfile, {
 				emotionalProfileId: args.emotionalProfileId,
@@ -851,10 +715,6 @@ export const purgeForProfile = internalMutation({
 		return cards.length;
 	},
 });
-
-// =============================================================
-// Internal helpers (shared lookups)
-// =============================================================
 
 async function getCardByWorkflow(
 	ctx: QueryCtx,
@@ -866,7 +726,6 @@ async function getCardByWorkflow(
 		.unique();
 }
 
-/** The single active (pending|ready|shown) card for a profile, if any. */
 async function getActiveCardForProfile(
 	ctx: QueryCtx,
 	emotionalProfileId: Id<"emotional_profiles">

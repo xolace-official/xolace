@@ -1,11 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * #775: the admin's read-only look at one user's channels and outreach.
- * Driven through the real link, routing and reply paths. What can go wrong:
- * a view leaves no audit row; a non-admin gets in; the result carries text,
- * a Telegram id or handle, a token or a hash; outreach outside the window or
- * past the cap comes back; a crisis detail leaks through a suppression.
- */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import {
@@ -137,7 +130,6 @@ describe("a linked Telegram user", () => {
 			variants: { telegram: { body: TELEGRAM_BODY } },
 		});
 
-	/** Outreach rows written straight in, `ageMs` old. */
 	const seedOutreach = (user: SeededUser, ageMs: number[]) =>
 		user.root.run(async (ctx) => {
 			for (const age of ageMs) {
@@ -165,7 +157,6 @@ describe("a linked Telegram user", () => {
 	it("never returns text, a Telegram id or handle, a token or a hash", async () => {
 		const user = await linked();
 		await enqueue(user);
-		// What the chat holds: the user's text and the AI's reply.
 		const secrets = await user.root.run(async (ctx) => {
 			const [identity] = await ctx.db
 				.query("channel_identities")

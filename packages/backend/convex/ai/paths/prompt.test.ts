@@ -67,9 +67,6 @@ describe("parsePathsResponse", () => {
 		]);
 	});
 
-	// Prod no-ship 2026-09-19: a 25-word bridge why was dropped against a
-	// 24-word cap, leaving 1 twig < MIN_TWIGS. The validator needs slack past
-	// the prompt's "roughly 12–22".
 	it("keeps a why that overshoots the prompt's rough range by a few words", () => {
 		const why =
 			"You said the people are slipping away for a dream you are not sure about, so this is a message to someone who still knows you well.";
@@ -122,8 +119,6 @@ describe("buildPathsPrompt", () => {
 		}
 	});
 
-	// #521: context only for compounding domains tonight touched — the gate is
-	// upstream; here, one line when given, none when not.
 	it("adds one compounding line, roughly dated, only when given", () => {
 		expect(buildPathsPrompt(base).user).not.toContain("weighing on them");
 		const { user } = buildPathsPrompt({
@@ -157,9 +152,6 @@ describe("the why line never carries compounding (#521)", () => {
 	});
 });
 
-// Prod no-ship 2026-12: an anxiety session lost 3 of 4 twigs to
-// why_vocabulary. The vocabulary checks catch the clinic, a stretch and a
-// count, never the person's own words or an ordinary week.
 describe("the why line keeps the person's own words", () => {
 	it.each([
 		"You said you feel anxious before every meeting, so this is one slow minute to breathe first.",

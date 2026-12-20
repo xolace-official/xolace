@@ -4,28 +4,14 @@ import { hasPremium } from "../lib/premium";
 import { citesInReach, memoryAccess, memoryUnchanged } from "./gate";
 import { signatureRows } from "./profileStore";
 
-// =============================================================
-// EMOTIONAL SIGNATURES AS PLUS INSIGHTS (#1083): how their feelings tend
-// to move, written by the consolidation pass for Xolace Plus with memory on
-// (`write_signature`), each citing the sessions it rests on. A run's
-// signatures replace every older run's; one goes with any session it cites
-// (`purgeSessionSignatures`), and the gate shows it only while every cited
-// session is in reach and they have Plus.
-// =============================================================
-
-/** Sessions a signature rests on at least: a pattern, never one session. */
 const SIGNATURE_MIN_SESSIONS = 2;
-/** Signatures kept per run. */
 const SIGNATURES_PER_RUN = 3;
-/** Longest signature, in characters: two or three plain sentences. */
 const SIGNATURE_MAX_CHARS = 320;
 
-/** Keep one signature the consolidation agent wrote; the reply says why not. */
 export const saveSignature = internalMutation({
 	args: {
 		citedSessionIds: v.array(v.string()),
 		emotionalProfileId: v.id("emotional_profiles"),
-		/** The memory generation the run read under. */
 		memoryGeneration: v.optional(v.number()),
 		runAt: v.number(),
 		text: v.string(),
@@ -93,7 +79,6 @@ export const saveSignature = internalMutation({
 	returns: v.string(),
 });
 
-/** A run's signatures (possibly none) replace every older run's. */
 export const endSignatureRun = internalMutation({
 	args: { emotionalProfileId: v.id("emotional_profiles"), runAt: v.number() },
 	handler: async (ctx, { emotionalProfileId, runAt }) => {

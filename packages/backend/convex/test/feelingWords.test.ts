@@ -1,12 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * B10: the mirror reads the feeling words people pick. `submitInput` keeps
- * them apart from what they wrote (`textures`), and `generateMirror` hands
- * every AI reader both, labelled: the classifier (and so the safeguard's
- * risk read and exercise matching), moderation, and the mirror. A picked word
- * never reaches Sit's "You said" quote. Providers are faked as in
- * mirrorPipeline.test.ts; here they also record what they were given.
- */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
@@ -47,7 +39,6 @@ vi.mock("../ai/cached", async () => {
 		classifierCache: {
 			fetch: (_ctx: unknown, args: { userPrompt: string }) => {
 				stub.classifier.push(args);
-				// A catch-all feeling, so Let it land (and its quote) is matched.
 				return Promise.resolve(
 					classified({ primaryEmotion: "sadness", userLanguageTags: [] })
 				);
@@ -94,7 +85,6 @@ beforeEach(() => {
 	stub.articulator = [];
 	stub.classifier = [];
 	stub.moderation = [];
-	// Hold scheduled work (the mirror a submit queues): asserted, never run.
 	vi.useFakeTimers();
 });
 
@@ -145,14 +135,12 @@ describe("submitInput: textures", () => {
 		const session = await readSession(user, sessionId);
 		expect(session?.textures).toBeUndefined();
 		expect(session?.rawInput).toBe(WROTE);
-		// The mirror is queued with the same args as before.
 		const job = scheduled(await scheduledCalls(user.root), "generateMirror");
 		expect(job?.args).toEqual({ rawText: WROTE, sessionId });
 	});
 });
 
 describe("generateMirror: feeling words", () => {
-	/** A first session (no recall, no embedding) carrying Let it land's quote. */
 	const mirror = async (
 		entryType: "word_cloud" | "guided_entry" | "open_prompt",
 		rawText: string,
@@ -210,7 +198,6 @@ describe("generateMirror: feeling words", () => {
 		expect(stub.moderation[0]?.text).toContain(labelled);
 		expect(stub.classifier[0]?.userPrompt).toContain(labelled);
 		expect(stub.articulator[0]?.user).toContain(labelled);
-		// "You said" can't quote a tapped word: the fill gets no text of theirs.
 		expect(slotFill?.args.userText).toBe("");
 	});
 

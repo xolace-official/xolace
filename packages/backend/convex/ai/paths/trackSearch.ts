@@ -10,18 +10,8 @@ import {
 import { bestScoreByKey, syncKey } from "../helpers/namespaceIndex";
 import { type BindTrack, REFRAME_SERIES, SIMILARITY_FLOOR } from "./bind";
 
-/**
- * The tracks' meaning index (#572, ADR 0021): a namespace per topic
- * (`track:<topic>`, a track's secondary topic included), plus `track:reality-not-false-hope` for the reframe
- * series, keyed on the slug so a re-index replaces. The topic stays the gate:
- * a search only ever runs inside the namespace of the topic the model picked.
- * `upsertTrack` and `setTrackActive` (below) schedule `indexTrack` when what it
- * embeds changes; a retired track is removed. Backfill:
- *   bunx convex run migrations:run '{"fn": "migrations:backfillTrackIndex"}'
- */
 const ns = (scope: string) => `track:${scope}`;
 
-/** Every namespace a track lives in. */
 export const trackNamespaces = (
 	t: Pick<BindTrack, "topic" | "secondaryTopic" | "series">
 ) => [
@@ -30,7 +20,6 @@ export const trackNamespaces = (
 	...(t.series === REFRAME_SERIES ? [ns(REFRAME_SERIES)] : []),
 ];
 
-/** The one namespace a track twig binds inside; null for twigs that aren't tracks. */
 export function namespaceFor(actionType: string): string | null {
 	if (actionType === "episode_reframe") {
 		return ns(REFRAME_SERIES);
@@ -41,11 +30,6 @@ export function namespaceFor(actionType: string): string | null {
 		: null;
 }
 
-/**
- * Support audio embeds its transcript; music its title, tags, what it's for
- * and what the listening review heard (a song adds what its lyrics are about);
- * either without them, title + tags.
- */
 export function trackIndexText(
 	t: Pick<
 		Doc<"audio_tracks">,
@@ -67,7 +51,6 @@ export function trackIndexText(
 		.join("\n\n");
 }
 
-/** What `indexTrack` writes, so a re-ingest only re-embeds on a difference. */
 export const indexSignature = (t: Doc<"audio_tracks">) =>
 	JSON.stringify([t.active, trackNamespaces(t), trackIndexText(t)]);
 
@@ -94,7 +77,6 @@ export const trackForIndex = internalQuery({
 	),
 });
 
-/** `previousNamespaces`: where the track lived before a topic/series move; its slug leaves the ones it no longer does. */
 export const indexTrack = internalAction({
 	args: {
 		previousNamespaces: v.optional(v.array(v.string())),
@@ -115,7 +97,6 @@ export const indexTrack = internalAction({
 			try {
 				await syncKey(ctx, namespace, t.slug, text);
 			} catch (e) {
-				// The slug is what makes a hole findable; rethrow so the run still shows failed.
 				console.error("track index: embed failed", {
 					namespace,
 					slug: t.slug,
@@ -129,11 +110,6 @@ export const indexTrack = internalAction({
 	returns: v.null(),
 });
 
-/**
- * Retire (licence lapse) or restore a track without deleting it. Script- or
- * dashboard-run: `bunx convex run ai/paths/trackSearch:setTrackActive '{"slug": "…", "active": false}'`.
- * A retired track leaves the meaning index (#572).
- */
 export const setTrackActive = internalMutation({
 	args: { active: v.boolean(), slug: v.string() },
 	handler: async (ctx, { slug, active }) => {
@@ -155,7 +131,6 @@ export const setTrackActive = internalMutation({
 	returns: v.null(),
 });
 
-/** Chunks, not tracks; a topic holds tens of tracks, a transcript a few chunks each. */
 const SEARCH_LIMIT = 100;
 
 export const trackSearchLogValidator = v.object({
@@ -166,14 +141,6 @@ export const trackSearchLogValidator = v.object({
 });
 export type TrackSearchLog = Infer<typeof trackSearchLogValidator>;
 
-/**
- * Scores the tracks of each picked track twig's topic against tonight's
- * vector, onto `similarity`. `vector` is only called when a track twig was
- * picked. Best-effort: a null vector or a failed search leaves that topic
- * unscored, so it binds on tags, and is logged. One log per track twig:
- * whether the search ran, how close the best track came, and whether it fell
- * back to tags.
- */
 export async function scoreTracks(
 	ctx: ActionCtx,
 	vector: () => Promise<number[] | null>,
@@ -183,7 +150,6 @@ export async function scoreTracks(
 ): Promise<{ tracks: BindTrack[]; logs: TrackSearchLog[] }> {
 	const best = new Map<string, number>();
 	const logs: TrackSearchLog[] = [];
-	// `vector` memoizes its promise, so the parallel searches share one embed.
 	const searches = await Promise.all(
 		[...new Set(actionTypes)].flatMap((actionType) => {
 			const namespace = namespaceFor(actionType);
@@ -208,7 +174,6 @@ export async function scoreTracks(
 			logs.push({ actionType, fallback: true, search: "failed" });
 			continue;
 		}
-		// Only a track that lives in this namespace scores here (guards a stale entry a failed move left).
 		const inTopic = tracks.flatMap((t) => {
 			const score = scores.get(t.slug);
 			return score !== undefined && trackNamespaces(t).includes(namespace)
@@ -240,7 +205,6 @@ export async function scoreTracks(
 	};
 }
 
-/** slug → best-chunk score in one namespace; null = the search failed. */
 async function search(
 	ctx: ActionCtx,
 	vector: number[],

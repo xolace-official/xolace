@@ -1,11 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * Staff's Make settings (#1003): the switch and the monthly ceiling as the
- * admin reads and sets them. Failure modes: a non-admin reads or changes
- * them; the defaults don't show before anyone set a value; a change doesn't
- * record who made it and when; the ceiling is removed, zeroed, fractional or
- * past its maximum; month to date or the reason Make is paused reads wrong.
- */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../_generated/api";
 import {
@@ -28,7 +21,6 @@ afterEach(() => {
 const FORBIDDEN = /forbidden|Admin role required/;
 const INVALID = /whole number of minutes from 1 to 50,000/;
 
-/** Requested seconds already held or charged in a UTC month. */
 const usedThisMonth = (root: ReturnType<typeof asUnauthed>, seconds: number) =>
 	root.run((ctx) =>
 		ctx.db.insert("piece_months", { month: "2026-10", seconds })
@@ -99,12 +91,10 @@ describe("Make settings (#1003)", () => {
 		const admin = asAdmin(1, root);
 		await usedThisMonth(root, 90);
 		await admin.mutation(api.admin.makeSettings.setCeiling, { minutes: 4 });
-		// 2.5 left: under the longest piece's 3.
 		expect(await admin.query(api.admin.makeSettings.get, {})).toMatchObject({
 			monthMinutes: 1.5,
 			paused: "ceiling",
 		});
-		// 3.5 left.
 		await admin.mutation(api.admin.makeSettings.setCeiling, { minutes: 5 });
 		expect((await admin.query(api.admin.makeSettings.get, {})).paused).toBe(
 			null

@@ -1,12 +1,6 @@
-/**
- * Refused words, counted (#999): one row per UTC day and kind, for staff's
- * refusals by kind (#1004). Nothing here keeps the words, the maker or the
- * piece: a refusal follows no one.
- */
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import type { PieceRefusalKind } from "./validators";
 
-/** A UTC day as `YYYY-MM-DD`, the key staff's daily views read. */
 export const utcDayOf = (now: number) =>
 	new Date(now).toISOString().slice(0, 10);
 
@@ -27,7 +21,6 @@ export async function countRefusal(
 	}
 }
 
-/** Every kind of refusal, in the order staff read them. */
 const REFUSAL_KINDS: PieceRefusalKind[] = [
 	"crisis",
 	"content",
@@ -36,10 +29,6 @@ const REFUSAL_KINDS: PieceRefusalKind[] = [
 	"unavailable",
 ];
 
-/**
- * Refusals on each of `days` (`YYYY-MM-DD`, newest first) by kind, zero
- * where none (#1004). One indexed range read.
- */
 export async function refusalsByDay(
 	ctx: QueryCtx,
 	days: string[]
@@ -69,7 +58,6 @@ export async function refusalsByDay(
 	});
 }
 
-/** A UTC day's refusals by kind; a kind with none is left out. */
 export async function refusalsOn(
 	ctx: QueryCtx,
 	day: string

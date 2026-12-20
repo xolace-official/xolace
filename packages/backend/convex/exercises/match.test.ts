@@ -27,7 +27,6 @@ const GROUNDING: ExerciseTitle[] = [
 	"slow_it_down",
 	"name_the_room",
 ];
-/** One session for each ladder step, the catch-all included. */
 const FEELINGS: Partial<MatchInput>[] = [
 	{ primaryEmotion: "sadness" },
 	{ primaryEmotion: "anxiety" },
@@ -62,7 +61,6 @@ describe("matchExercise", () => {
 				primaryEmotion: "confusion",
 			})[0]
 		).toBe("reset");
-		// The original word still counts, not just the root it maps to.
 		expect(
 			matchExercise({
 				...base,

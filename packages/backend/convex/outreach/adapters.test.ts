@@ -1,12 +1,5 @@
 import { describe, expect, test, vi } from "vitest";
 
-/**
- * Every Convex module is a bundle entry, so a channel adapter can be loaded
- * before the registry. While an adapter imported the registry back (for
- * `ChannelError`), the registry then spread a not-yet-defined adapter, and
- * prod's email entry had no `configured`: every welcome threw
- * "configured is not a function" before reaching Resend.
- */
 describe("the adapter registry", () => {
 	test.each([
 		["email", "./email/adapter"],

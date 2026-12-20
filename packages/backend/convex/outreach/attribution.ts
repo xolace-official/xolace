@@ -1,28 +1,11 @@
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 
-/**
- * Session attribution (#764): a session started within a day of an outreach
- * landing counts as that outreach's result, tap or no tap. Read from the
- * layer, so it covers every channel; the push's `notification_log` row is
- * marked too, for shipped builds reading it.
- */
-
 const ATTRIBUTION_WINDOW_MS = 24 * 60 * 60 * 1000;
-/**
- * Outreach created this far back can still have landed inside the window: a
- * quiet-window deferral holds it under a day.
- */
 const ATTRIBUTION_LOOKBACK_MS = 2 * ATTRIBUTION_WINDOW_MS;
-/** Recent outreach looked at; a day's buckets allow only a handful. */
 const ATTRIBUTION_SCAN = 20;
-/** An outreach has one delivery, plus at most one fallback. */
 const MAX_DELIVERIES_PER_OUTREACH = 10;
 
-/**
- * Mark the latest outreach delivered in the last day as having resulted in
- * a session, unless something already claimed it.
- */
 export async function attributeSession(
 	ctx: MutationCtx,
 	emotionalProfileId: Id<"emotional_profiles">,

@@ -1,17 +1,5 @@
 import { streakMilestoneCopy } from "../streaks/milestones";
 
-/**
- * The launch achievement catalog (#683, art keys #687), in code: never
- * admin-edited at runtime. An `achievementId` is permanent once shipped
- * (`user_achievements` rows hold it), so rename a title or copy freely but
- * never an id. `artKey` names the image in `badge_art`; several open-ended
- * streak rungs share one.
- *
- * If an id ever must go (dropping an entry, or a streak rung off the ladder),
- * ship a migration that stamps its rows `seenAt`. The unlock moment skips ids it
- * can't find, but the summary would still count them.
- */
-
 export type AchievementCategory =
 	| "getting_started"
 	| "streak"
@@ -19,7 +7,6 @@ export type AchievementCategory =
 	| "exploring"
 	| "understanding";
 
-/** Screen order. */
 export const ACHIEVEMENT_CATEGORIES: readonly {
 	category: AchievementCategory;
 	title: string;
@@ -31,13 +18,8 @@ export const ACHIEVEMENT_CATEGORIES: readonly {
 	{ category: "understanding", title: "Understanding" },
 ];
 
-/** The only spark sizes an achievement awards, growing with how much showing up it took. */
 type Sparks = 10 | 25 | 50 | 100;
 
-/**
- * What a ladder rung counts toward. Rungs sharing a counter in a category form
- * one ladder; only its first unearned rung shows progress (#678).
- */
 export type GoalCounter =
 	| "sessions"
 	| "streak"
@@ -50,7 +32,6 @@ export interface Achievement {
 	artKey: string;
 	category: AchievementCategory;
 	copy: string;
-	/** Absent on one-offs with nothing to count toward (Joined, First talk, …). */
 	goal?: { counter: GoalCounter; target: number };
 	sparks: Sparks;
 	title: string;
@@ -98,10 +79,6 @@ const understanding = (areas: number, title: string, copy: string) =>
 		title,
 	}) as const;
 
-/**
- * Every achievement except the streak ladder, which is open-ended and built by
- * `streakAchievement`. Within a category, in screen order.
- */
 export const FIXED_ACHIEVEMENTS = [
 	{
 		achievementId: "joined",
@@ -173,15 +150,12 @@ export const FIXED_ACHIEVEMENTS = [
 		"First listen",
 		"You let something carry you for a while."
 	),
-	// Letters decision A: trying letters once, never a ladder or a streak credit.
 	exploring(
 		"first-letter",
 		"First letter",
 		"You wrote something kind for a stranger."
 	),
-	// Widget v1 (#950): trying the widget once, from a `from=widget` open (#958).
 	exploring("widget-opened", "One tap in", "You found a quicker way in."),
-	// Putting a widget on a home or lock screen, as the device reports it (#959).
 	exploring(
 		"widget-placed",
 		"Within reach",
@@ -198,10 +172,8 @@ export const FIXED_ACHIEVEMENTS = [
 
 export type FixedAchievementId =
 	(typeof FIXED_ACHIEVEMENTS)[number]["achievementId"];
-/** Any id the catalog knows, checked at compile time at every award site. */
 export type AchievementId = FixedAchievementId | `streak-${number}`;
 
-/** The fixed rungs counting `counter`, in catalog (lowest-first) order. */
 export function rungsCounting(counter: GoalCounter) {
 	return FIXED_ACHIEVEMENTS.flatMap((a) =>
 		"goal" in a && a.goal.counter === counter
@@ -210,13 +182,11 @@ export function rungsCounting(counter: GoalCounter) {
 	);
 }
 
-/** The Showing up rung at exactly `days` days showed up, if it is one. */
 export function showingUpRungAt(days: number): FixedAchievementId | undefined {
 	return rungsCounting("days_showed_up").find((r) => r.target === days)
 		?.achievementId;
 }
 
-/** Every fixed rung counting `counter` that `count` has reached, lowest first. */
 export function ladderRungsThrough(
 	counter: GoalCounter,
 	count: number
@@ -226,14 +196,10 @@ export function ladderRungsThrough(
 		.map((r) => r.achievementId);
 }
 
-/** The top fixed rung counting `counter`: past it, the count earns nothing new. */
 export function ladderTop(counter: GoalCounter): number {
 	return Math.max(0, ...rungsCounting(counter).map((r) => r.target));
 }
 
-// ── Streak ladder ────────────────────────────────────────────────
-
-/** Rungs up to 200, each a fire stage with 1…n rim pips (#687). */
 const STREAK_STAGES: readonly { stage: string; rungs: readonly number[] }[] = [
 	{ rungs: [3, 5, 7], stage: "spark" },
 	{ rungs: [10, 14, 21], stage: "kindling" },
@@ -241,15 +207,11 @@ const STREAK_STAGES: readonly { stage: string; rungs: readonly number[] }[] = [
 	{ rungs: [70, 80, 90], stage: "moon" },
 	{ rungs: [100, 120, 140, 160, 180], stage: "hearth" },
 ];
-/** The last fixed rung, and the first to share the open-ended bonfire art. */
 const STREAK_BONFIRE_FROM = 200;
-/** Past the bonfire, one rung lands every this many days (230, 260, …). */
 const STREAK_EVERY_AFTER_BONFIRE = 30;
 const DAYS_PER_YEAR = 365;
-/** Year k shows k stars, but art and stars stop growing here. */
 const STREAK_YEAR_ART_CAP = 5;
 
-/** Warmer copy for the early rungs, where people most need a nudge. */
 const EARLY_STREAK_COPY: Readonly<Record<number, string>> = {
 	3: "Three days in. The spark is catching.",
 	5: "Five days. It's starting to glow.",
@@ -258,7 +220,6 @@ const EARLY_STREAK_COPY: Readonly<Record<number, string>> = {
 	21: "Three weeks. This is becoming yours.",
 };
 
-/** Sparks per rung: the first tier whose `upTo` covers the streak (#683). */
 const STREAK_SPARK_TIERS: readonly { upTo: number; sparks: Sparks }[] = [
 	{ sparks: 10, upTo: 7 },
 	{ sparks: 25, upTo: 30 },
@@ -268,7 +229,6 @@ const STREAK_SPARK_TIERS: readonly { upTo: number; sparks: Sparks }[] = [
 
 const isYearRung = (days: number) => days % DAYS_PER_YEAR === 0;
 
-/** Is a streak of `days` a badge rung? Earned the first time the streak reaches it. */
 export function isStreakRung(days: number): boolean {
 	if (!Number.isInteger(days) || days <= 0) {
 		return false;
@@ -282,7 +242,6 @@ export function isStreakRung(days: number): boolean {
 	return STREAK_STAGES.some(({ rungs }) => rungs.includes(days));
 }
 
-/** Yearly rungs win where the every-30 rule lands on one too (1460). */
 function streakArtKey(days: number): string {
 	if (isYearRung(days)) {
 		return `streak-year-${Math.min(days / DAYS_PER_YEAR, STREAK_YEAR_ART_CAP)}`;
@@ -309,7 +268,6 @@ function streakTitle(days: number): string {
 	return years === 1 ? "A year by the fire" : `${years} years by the fire`;
 }
 
-/** The rung at `days`, or undefined when `days` isn't one. */
 function streakAchievement(days: number): Achievement | undefined {
 	if (!isStreakRung(days)) {
 		return;
@@ -325,7 +283,6 @@ function streakAchievement(days: number): Achievement | undefined {
 	};
 }
 
-/** The first streak rung longer than `days`. */
 export function nextStreakRungAfter(days: number): number {
 	let next = Math.max(Math.floor(days), 0) + 1;
 	while (!isStreakRung(next)) {
@@ -334,7 +291,6 @@ export function nextStreakRungAfter(days: number): number {
 	return next;
 }
 
-/** Every streak rung up to and including `days`, shortest first. */
 export function streakAchievementsThrough(days: number): Achievement[] {
 	const rungs: Achievement[] = [];
 	for (let n = 1; n <= days; n++) {
@@ -348,7 +304,6 @@ export function streakAchievementsThrough(days: number): Achievement[] {
 
 const STREAK_ID = /^streak-([1-9]\d*)$/;
 
-/** Look up any achievement by id, streak rungs included. */
 export function findAchievement(
 	achievementId: string
 ): Achievement | undefined {
@@ -359,16 +314,8 @@ export function findAchievement(
 	return FIXED_ACHIEVEMENTS.find((a) => a.achievementId === achievementId);
 }
 
-/**
- * The generic badge (the pinned master), shown as a locked silhouette for any
- * artKey whose image isn't uploaded to this deployment yet.
- */
 export const BADGE_ART_FALLBACK = "fallback";
 
-/**
- * Every distinct image an achievement can show (#687): one `badge_art` row
- * each, so the upload script has a finite list however long the ladder runs.
- */
 export const BADGE_ART_KEYS: readonly string[] = [
 	...FIXED_ACHIEVEMENTS.map((a) => a.artKey),
 	...STREAK_STAGES.flatMap(({ stage, rungs }) =>
@@ -381,7 +328,6 @@ export const BADGE_ART_KEYS: readonly string[] = [
 	),
 ];
 
-/** What `badge_art` may hold: every badge's image plus the fallback. */
 export const UPLOADABLE_ART_KEYS: ReadonlySet<string> = new Set([
 	...BADGE_ART_KEYS,
 	BADGE_ART_FALLBACK,

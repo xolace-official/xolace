@@ -5,7 +5,6 @@ import {
 	routeClaimStrength,
 } from "./routing";
 
-/** A session sitting squarely inside the gate: faint, eligible, unsuppressed. */
 const reachable: ClaimStrengthSignal = {
 	atCap: false,
 	confidence: 0.72,
@@ -49,7 +48,6 @@ describe("routeClaimStrength — suppression", () => {
 	});
 
 	it("never reaches on an escalated session", () => {
-		// "I wanna die" — 12 chars, specificity 2 — sits inside the gate.
 		expect(route({ isEscalation: true })).toBe("measured");
 	});
 
@@ -58,8 +56,6 @@ describe("routeClaimStrength — suppression", () => {
 	});
 
 	it("binds the same-day guard to the session that reached", () => {
-		// A sibling session reaching between turn 1 and turn 2 must not flip this
-		// session from holding to plain mid-session.
 		expect(
 			route({ gapNamedThisSession: true, profileReachedToday: true })
 		).toBe("holding");
@@ -94,11 +90,7 @@ describe("routeClaimStrength — holding", () => {
 	});
 
 	it("never opens a NEW reach at the cap, even inside the gate", () => {
-		// Faint, eligible, unsuppressed, never reached this session — the exact
-		// shape the gate reaches on at turn 1. At the cap there is no "Say more"
-		// left to answer a question with, so this must NOT be "reaching".
 		expect(route({ atCap: true })).not.toBe("reaching");
-		// Falls through to the normal poles for its best-effort read instead.
 		expect(route({ atCap: true })).toBe("measured");
 	});
 });

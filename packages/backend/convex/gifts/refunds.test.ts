@@ -1,16 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * Store refunds of credit gifts (#1030), through RevenueCat's pack webhook
- * (a CANCELLATION of the gift's transaction), with RevenueCat's REST API
- * stubbed and the real rate limiter. Failure modes: a refunded gift's code
- * can still be claimed, previewed or shown as claimable; a refund after the
- * claim takes nothing back, or more than is left, or allotted credits; a
- * talk in progress keeps what it held; a refund seen before the gift was
- * recorded lets it be recorded later; a redelivery takes back twice; the
- * giver's refunds escape the repeated-refund flag, or the claimer is
- * flagged for a refund they never asked for. Plus-month gifts' refunds
- * (#1031) are in `plusMonthRefunds.test.ts`.
- */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import rateLimiterSchema from "../../node_modules/@convex-dev/rate-limiter/src/component/schema";
 import { api, internal } from "../_generated/api";
@@ -51,7 +39,6 @@ afterEach(() => {
 	vi.unstubAllEnvs();
 });
 
-/** A giver and a recipient on one backend, with the rate limiter mounted. */
 async function giverAndRecipient() {
 	const giver = await asNewUser();
 	giver.root.registerComponent(
@@ -63,7 +50,6 @@ async function giverAndRecipient() {
 	return { giver, recipient };
 }
 
-/** The giver buys a gift as `transactionId`; resolves to its code. */
 async function buyGift(
 	giver: SeededUser,
 	transactionId: string,
@@ -78,7 +64,6 @@ async function buyGift(
 	return gift.code;
 }
 
-/** The store refunds the giver's `transactionId`, as RevenueCat tells the pack webhook. */
 async function refund(
 	giver: SeededUser,
 	id: string,
@@ -96,7 +81,6 @@ const claim = (user: SeededUser, code: string) =>
 	user.t.mutation(api.gifts.claim.claim, { code });
 const preview = (user: SeededUser, code: string) =>
 	user.t.mutation(api.gifts.claim.preview, { code });
-/** What the website's gift page is told about the code. */
 const lookup = (user: SeededUser, code: string) =>
 	user.root.mutation(internal.gifts.lookup.byCode, {
 		code,
@@ -164,8 +148,8 @@ describe("a gift refunded after it's claimed (#1030)", () => {
 	it("takes only what is left unspent, never allotted credits or below zero", async () => {
 		const { giver, recipient } = await giverAndRecipient();
 		const code = await buyGift(giver, "txn_1", BIG_GIFT);
-		await claim(recipient, code); // 300 allotted + 1200 purchased
-		await settle(recipient, await startTalk(recipient), 700); // 300 + 400 spent
+		await claim(recipient, code);
+		await settle(recipient, await startTalk(recipient), 700);
 		expect(await credits(recipient)).toEqual({ allotted: 0, purchased: 800 });
 
 		await refund(giver, "evt_r1", "txn_1", BIG_GIFT);
@@ -176,16 +160,14 @@ describe("a gift refunded after it's claimed (#1030)", () => {
 		const { giver, recipient } = await giverAndRecipient();
 		const code = await buyGift(giver, "txn_1", BIG_GIFT);
 		await claim(recipient, code);
-		const opening = await startTalk(recipient); // holds 300 + 600 purchased
+		const opening = await startTalk(recipient);
 		expect(await credits(recipient)).toMatchObject({ purchased: 600 });
 
 		await refund(giver, "evt_r1", "txn_1", BIG_GIFT);
 		expect(await credits(recipient)).toMatchObject({ purchased: 0 });
 
-		await settle(recipient, opening, 400); // 300 allotted + 100 purchased used
-		// The 500 the talk gave back go too: only the 100 it used were spent.
+		await settle(recipient, opening, 400);
 		expect(await credits(recipient)).toEqual({ allotted: 0, purchased: 0 });
-		// Nothing more is owed: credits that came later stay.
 		await recipient.root.run((ctx) =>
 			grantGoodwill(ctx, {
 				credits: 600,
@@ -249,7 +231,6 @@ describe("gift refunds and the repeated-refund flag (#1030)", () => {
 			)
 		)?.creditPackRefundsFlaggedAt;
 
-	/** The giver buys a credit pack for themself, through the webhook. */
 	async function buyPack(user: SeededUser, transactionId: string) {
 		rc.buy(user.profileId, { productId: PACK, transactionId });
 		const res = await postPack(

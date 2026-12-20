@@ -41,12 +41,6 @@ import {
 	sourceRecord,
 } from "./records";
 
-/**
- * Compare for the Library target: sources, entries, hubs (and narration,
- * which v1 rejects). The gates are the ingest's (`library/ingest.ts`, strict):
- * a file can't hold a draft the script would refuse.
- */
-
 type ManifestSource = Infer<typeof manifestSource>;
 type CoverKeys = Pick<
 	Doc<"library_entries">,
@@ -55,10 +49,6 @@ type CoverKeys = Pick<
 
 const DAY_MS = 86_400_000;
 
-/**
- * A cover as the review shows it: the image's hash, else its hosted URL.
- * Compared on the whole file name, which is the image's hash.
- */
 function coverField(c: Partial<CoverKeys>): ViewField {
 	const key = c.cover1280Key ?? c.coverKey;
 	if (key) {
@@ -68,7 +58,6 @@ function coverField(c: Partial<CoverKeys>): ViewField {
 	return { value: showText(c.coverUrl) };
 }
 
-/** The processed WebPs at exactly the sizes `use` needs, by size. */
 function webpsFor(
 	d: DropRecord,
 	use: keyof typeof IMAGE_SIZES
@@ -89,8 +78,6 @@ function webpsFor(
 
 const missingFile = (d: DropRecord, part: "body" | "image", path: string) =>
 	reject(d.fileErrors?.[part] ?? `${path} isn't in the drop`);
-
-// --- Sources ---
 
 const sourceView = (s: Infer<typeof sourceRecord>): View => ({
 	Attribution: { value: s.attributionText },
@@ -129,14 +116,11 @@ export async function compareSource(
 	return item;
 }
 
-// --- Entries ---
-
 const showCredit = (c: ManifestSource, at = showDate) =>
 	[c.source, c.pageTitle, c.author, at(c.retrievedAt), c.pageUrl]
 		.filter(Boolean)
 		.join(" · ");
 
-/** Facets by axis as the editor lists them: canonical, sorted, without the primary subject. */
 function authoredFacets(
 	slug: string,
 	primarySubject: string,
@@ -202,7 +186,6 @@ function entryView({ credits, entry: e, facets, markdown }: EntryParts): View {
 	return view;
 }
 
-/** The cover fields a record writes: a new upload, the stored cover kept, or none. */
 function entryCover(
 	d: DropRecord,
 	index: number,
@@ -214,7 +197,6 @@ function entryCover(
 	}
 	const webps = webpsFor(d, "entry");
 	if (!webps) {
-		// Not dropped: the stored cover stays, so a copy edit needn't carry its image.
 		if (stored?.cover1280Key || stored?.coverKey) {
 			const { cover512Key, cover1280Key, coverKey, coverThumbhash } = stored;
 			return {
@@ -234,7 +216,6 @@ function entryCover(
 	const fresh = cover.cover1280Key !== stored?.cover1280Key;
 	return {
 		cover,
-		// Called last, once every gate has passed; see `uploadsFor`.
 		uploads: fresh
 			? IMAGE_SIZES.entry.map((px) => ({
 					bytes: webps.get(px)?.bytes ?? 0,
@@ -274,7 +255,6 @@ export async function compareEntry(
 		assertSlug(slug);
 	}
 
-	// The ingest's gates, on the entry as it would be written.
 	assertImageAlts(slug, markdown, decorativeImages);
 	const facets = authoredFacets(slug, fields.primarySubject, rawFacets);
 	const resolved = await Promise.all(
@@ -377,8 +357,6 @@ export async function compareEntry(
 		warnings,
 	});
 }
-
-// --- Hubs ---
 
 type HubItemRef = Infer<typeof hubRecord>["items"][number];
 
@@ -490,8 +468,6 @@ export async function compareHub(
 		uploads: upload ? [needUpload(scope, upload)] : undefined,
 	});
 }
-
-// --- Narration ---
 
 /** Narration needs ffmpeg for its 30s preview cut, so it stays in the script for v1. */
 export function compareNarration(): never {

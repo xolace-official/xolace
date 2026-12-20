@@ -1,37 +1,22 @@
-/**
- * What Xolace writes back on Telegram (#770): one short, personal reply to a
- * check-in tap or to free text. Pure: `reply.ts` makes the model call, and the
- * reply eval plays the same prompt against the model.
- *
- * Telegram is held to a stricter bar than push (#760 §6): the first line is
- * what the lock screen shows, so it is short and general, and the chat keeps
- * every message on every device.
- */
 import type { Infer } from "convex/values";
 import { DOMAIN_LABELS, type Domain } from "../../lib/understandingVocab";
 import type { reachValidator } from "../../lib/validators";
 import type { SafeguardLevel } from "../safeguard";
 
-/** How the person asked Xolace to sound (`notifications.reach`). */
 export type Reach = Infer<typeof reachValidator>;
 
-/** The answers a Telegram check-in offers. */
 export type TapAnswer = "lighter" | "still_here" | "heavier";
 
-/** What this reply answers. */
 export type ReplyTrigger =
 	| { kind: "tap"; answer: TapAnswer }
 	| { kind: "text"; level: SafeguardLevel; text: string };
 
-/** The follow-up the reply knows about: the open one, else the latest. */
 export interface ReplyCard {
-	/** The answer it has, from the app or a tap; only Telegram's three are named. */
 	answer?: TapAnswer;
 	domain?: Domain;
 	text: string;
 }
 
-/** One earlier message in this chat, oldest first. */
 export interface ReplyTurn {
 	role: "person" | "xolace";
 	text: string;
@@ -39,12 +24,9 @@ export interface ReplyTurn {
 
 export interface ReplyInput {
 	card: ReplyCard | null;
-	/** Talk's memory preload, read-only (rules included; memory off says so). */
 	memory: string;
 	reach: Reach;
-	/** A crisis came in on Telegram in the last 72 h (#772). */
 	recentCrisis?: boolean;
-	/** Whether Support resources ride under the reply as a button. */
 	resources: boolean;
 	trigger: ReplyTrigger;
 	turns: ReplyTurn[];
@@ -55,11 +37,6 @@ export interface ReplyPrompt {
 	user: string;
 }
 
-/**
- * The only first lines a reply may open with. Telegram shows the first line
- * on the lock screen, so it says nothing about them: chosen from these, never
- * written.
- */
 export const FIRST_LINES = [
 	"Thanks for telling me.",
 	"Thank you for answering.",
@@ -71,9 +48,7 @@ export const FIRST_LINES = [
 	"That makes sense.",
 ] as const;
 
-/** The lock-screen line: a few words at most. */
 export const FIRST_LINE_MAX_CHARS = 60;
-/** A Telegram reply is a few sentences, never a letter. */
 export const REPLY_MAX_CHARS = 600;
 
 const VOICE: Record<Reach, string> = {
@@ -129,10 +104,6 @@ const RECENT_CRISIS_LINE =
 
 const domainName = (domain: Domain) => DOMAIN_LABELS[domain].toLowerCase();
 
-/**
- * Text the person controls (or a model wrote from it), made inert in the
- * prompt: it can't close `<their_words>` or open a tag of its own.
- */
 const inert = (text: string) =>
 	text.replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 
@@ -170,7 +141,6 @@ function triggerLines(trigger: ReplyTrigger): string {
 	return `They just wrote:\n<their_words>\n${inert(trigger.text)}\n</their_words>\nAnswer what they wrote.${care}`;
 }
 
-/** The system prompt and the turn for one reply. */
 export function buildReplyPrompt(input: ReplyInput): ReplyPrompt {
 	const system = [
 		RULES,
@@ -199,23 +169,11 @@ const normalize = (line: string) =>
 
 const APPROVED = new Set(FIRST_LINES.map(normalize));
 
-/**
- * Whether a first line may sit on the lock screen: only one of
- * {@link FIRST_LINES}. No check on free wording can tell a paraphrase of
- * what they said from a general line, so the line is chosen, not written.
- */
 export const isApprovedFirstLine = (line: string) =>
 	APPROVED.has(normalize(line));
 
-/** After an opener: its own full stop (or ! or …), a space, then the rest. */
 const AFTER_OPENER = /^([.!…]+)\s+(\S.*)$/;
 
-/**
- * A line that runs an approved opener straight into the rest of the reply,
- * as `[opener, rest]`, or null. The opener must end at its own full stop, so
- * "I hear you, your boss…" never splits. Lowercasing and the apostrophe swap
- * keep every index, so the opener keeps the model's own wording.
- */
 function splitOpener(line: string): [string, string] | null {
 	const lower = line.toLowerCase().replace(/[’‘]/g, "'");
 	for (const opener of APPROVED) {
@@ -230,18 +188,8 @@ function splitOpener(line: string): [string, string] | null {
 	return null;
 }
 
-/** Which rule a model reply broke. Safe to log: it carries none of the reply. */
 export type ShapeBreak = "empty" | "quiet_too_long" | "too_long";
 
-/**
- * A model reply as it goes out, or the first rule code can check that it
- * breaks: nothing at all, quiet past two lines, or the whole too long. An
- * approved opener run into the rest on one line is split first.
- *
- * The first line is no longer held to {@link FIRST_LINES} or
- * {@link FIRST_LINE_MAX_CHARS} (a real-world test): what the model writes
- * first can now reach the lock screen.
- */
 export function shapeReply(
 	raw: string,
 	rules: { reach: Reach }

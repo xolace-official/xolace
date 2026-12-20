@@ -1,9 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * Talk start (#594), gated by credits since #967, not Plus. Failure modes: a
- * free caller with credits is refused; one under the 2-minute minimum gets
- * a session, or reaches ElevenLabs for a token.
- */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import { asNewUser } from "../test/harness.helpers";
@@ -55,7 +50,6 @@ describe("talk.live.start (#594)", () => {
 		const { t } = await asNewUser();
 		const { token, ceilingS } = await t.action(api.talk.live.start, {});
 		expect(token).toBe("tok");
-		// The free allotment, under the 15-min cap.
 		expect(ceilingS).toBe(300);
 	});
 

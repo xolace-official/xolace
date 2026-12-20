@@ -1,10 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * The one memory gate (#1075) through its interface: what a reader gets back
- * with personal memory on and off, around crisis sessions, and from episodes
- * whose session is gone. Episodes are written by the real ingestion into an
- * in-memory RAG fake, so recall searches what production would have stored.
- */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
@@ -25,7 +19,6 @@ import {
 } from "./gate";
 
 const store = vi.hoisted(() => new Map<string, FakeRagEntry>());
-// Set to make the keyword lane's search throw, as a full-text outage would.
 const keywordLane = vi.hoisted(() => ({ fails: false }));
 vi.mock("../rag", () => {
 	const fake = ragFake(store);
@@ -79,7 +72,6 @@ async function writeProfile(who: SeededUser) {
 	});
 }
 
-/** A classified, embedded session, as the mirror pipeline leaves it. */
 async function remembered(
 	who: SeededUser,
 	rawInput: string,
@@ -259,7 +251,6 @@ describe("crisis sessions never feed memory", () => {
 			).map((u) => u.sessionId);
 		};
 		expect(await understood("memoryProfileWriter")).toEqual([calm]);
-		// Elsewhere it still counts by how it felt, without its words.
 		expect(await understood("talk")).toEqual(
 			expect.arrayContaining([calm, crisis])
 		);
@@ -288,7 +279,6 @@ describe("crisis sessions never feed memory", () => {
 
 describe("hybrid recall (#1077)", () => {
 	it("recalls a name said once, in a session mostly about something else", async () => {
-		// Closer in meaning to what they say now than the session with Tobi in it.
 		for (let i = 0; i < 12; i++) {
 			await remembered(user, `I was there again with them, day ${i}`, []);
 		}
@@ -470,7 +460,6 @@ describe("recall screens what the store returns", () => {
 
 	it("recalls each episode once, even when the store holds two entries for it", async () => {
 		const id = await remembered(user, "Tobi cancelled on me again", []);
-		// A replaced entry the store has not dropped yet, under the same key.
 		store.set(`${user.profileId}|${id}|stale`, {
 			...(store.get(`${user.profileId}|${id}`) as FakeRagEntry),
 		});

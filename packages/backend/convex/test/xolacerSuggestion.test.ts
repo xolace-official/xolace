@@ -1,10 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * The xolacer suggestion on meaning (#570, ADR 0021), end to end through the
- * read-time action. Eligibility stays the old query's rules; only the order
- * among the eligible moves. The index is faked at the rag module: the search
- * answers from `stub.hits`, keyed on the xolacer's emotional profile id.
- */
 
 import { MockEmbeddingModelV3 } from "ai/test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -144,7 +138,6 @@ async function seekerSession(
 const suggest = (seeker: SeededUser, sessionId: Id<"sessions">) =>
 	seeker.t.action(api.ai.xolacers.suggest.sessionSuggestion, { sessionId });
 
-/** Who the old ranker alone would pick — the fallback's expected answer. */
 async function oldPick(seeker: SeededUser, sessionId: Id<"sessions">) {
 	return (
 		await seeker.t.query(api.xolacerChat.sessionSuggestion, { sessionId })

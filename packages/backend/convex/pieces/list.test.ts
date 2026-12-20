@@ -1,12 +1,3 @@
-// @vitest-environment edge-runtime
-/**
- * "Your pieces" back to the maker's first piece, through
- * `pieces.pieces.{minePage,card}` over rows seeded as generate leaves
- * them. Failure modes: a piece past the newest 50 can't be reached; failed
- * or refused cards are listed, or hide a piece behind them; a page repeats
- * or skips a piece; someone else's pieces are listed; the player's card
- * comes back for someone else's piece or one not ready.
- */
 import { describe, expect, it, vi } from "vitest";
 import { api } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
@@ -29,7 +20,6 @@ vi.mock("../lib/rateLimits", async (orig) => ({
 }));
 vi.mock("../revenuecat", () => revenuecatMock(() => false));
 
-// Wednesday 2026-10-21, noon UTC.
 const MID_OCT = Date.UTC(2026, 9, 21, 12);
 const MINUTE_MS = 60_000;
 const PAGE = 20;
@@ -42,7 +32,6 @@ async function maker(n = 1, root?: SeededUser["root"]) {
 	return user;
 }
 
-/** One row per state, oldest first, a minute apart; their ids in that order. */
 const seed = (user: SeededUser, states: State[]) =>
 	user.root.run(async (ctx) => {
 		const ids: Id<"pieces">[] = [];
@@ -65,7 +54,6 @@ const seed = (user: SeededUser, states: State[]) =>
 		return ids;
 	});
 
-/** Every page of `minePage`, as the app asks for them. */
 async function allPages(user: SeededUser) {
 	const pages: Id<"pieces">[][] = [];
 	let cursor: string | null = null;

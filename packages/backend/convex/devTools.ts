@@ -1,9 +1,3 @@
-/**
- * Dev-only helpers for manual testing. Every function is gated on the
- * DEV_TOOLS_ENABLED env var so these are inert on production — set it
- * with `bunx convex env set DEV_TOOLS_ENABLED true` on the dev deployment.
- */
-
 import type { WorkflowId } from "@convex-dev/workflow";
 import { ConvexError, v } from "convex/values";
 import { internal } from "./_generated/api";
@@ -34,12 +28,8 @@ export function assertDevToolsEnabled() {
 }
 
 /**
- * Force the caller's streak for testing the streak calendar reveal.
- * `bump` adds a day (simulates a new calendar day without waiting);
- * `reset` puts the profile back to day 1.
- *
- * Streak is denormalized on emotional_profiles — deleting session rows
- * never recomputes it, which is why this mutation exists.
+ * Force the caller's streak. `bump` adds a day; `reset` puts the profile
+ * back to day 1.
  */
 export const setStreak = mutation({
 	args: { mode: v.union(v.literal("bump"), v.literal("reset")) },
@@ -50,12 +40,9 @@ export const setStreak = mutation({
 		const newStreak = args.mode === "bump" ? profile.currentStreak + 1 : 1;
 		await ctx.db.patch("emotional_profiles", profile._id, {
 			currentStreak: newStreak,
-			// Keep the user in the "active" variant (streak window is 48h)
 			lastSessionAt: Date.now(),
-			// computeUserVariant needs sessionCount > 0 to show the calendar
 			sessionCount: Math.max(profile.sessionCount, 1),
 		});
-		// sessionCount can move 0→1 here — keep the percentile aggregate in step.
 		await rankReplace(ctx, profile);
 		return newStreak;
 	},
@@ -63,23 +50,14 @@ export const setStreak = mutation({
 });
 
 /**
- * Wipe and rebuild the reflectionRank aggregate from the table. The repair for
- * drift flagged by jobs/rankAudit — e.g. the key-0 orphans that pre-fix
- * setStreak runs left on dev. Safe against live writes: the clear commits with
- * this mutation, the backfill runs after it in batches, and a session completed
- * in between lands via replaceOrInsert and is then skipped by the backfill's
- * insertIfDoesNotExist.
- *
- *   bunx convex run devTools:rebuildReflectionRank
- *
- * Verify afterwards (once the backfill finishes) with jobs/rankAudit:audit.
+ * Wipe and rebuild the reflectionRank aggregate from the table. Safe against
+ * live writes.
  */
 export const rebuildReflectionRank = mutation({
 	args: {},
 	handler: async (ctx) => {
 		assertDevToolsEnabled();
 		await reflectionRank.clear(ctx);
-		// cursor: null restarts from the beginning even if a previous run completed.
 		await migrations.runOne(ctx, internal.migrations.backfillReflectionRank, {
 			cursor: null,
 		});
@@ -91,10 +69,6 @@ export const rebuildReflectionRank = mutation({
 const SEED_SESSION_AGE_MS = 2 * 24 * 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-/**
- * A completed session two days old, for a caller who has none (a fresh
- * `e2e-sign-in?reset=1` user), so a seeded card has something to ask about.
- */
 function insertSeedSession(
 	ctx: MutationCtx,
 	emotionalProfileId: Id<"emotional_profiles">
@@ -112,10 +86,6 @@ function insertSeedSession(
 	});
 }
 
-/**
- * The caller's newest session (a seeded one when they have none) for a seeded
- * card, with their active cards cleared so QA always shows exactly that one.
- */
 async function clearForSeedCard(
 	ctx: MutationCtx,
 	profileId: Id<"emotional_profiles">
@@ -146,11 +116,9 @@ async function clearForSeedCard(
 }
 
 /**
- * Seed a `ready` follow-up card for the caller so the check-in sheet can be
- * QA'd in the simulator without waiting for a real workflow ladder. Clears any
- * existing active cards first for a clean run. The workflowId is a placeholder
- * (the read path — sheet render, markShown, resolve — never touches it). A
- * caller with no session gets a seeded one to attach the card to.
+ * Seed a `ready` follow-up card for the caller. Clears any existing active
+ * cards first. A caller with no session gets a seeded one to attach the card
+ * to.
  */
 export const seedFollowUpCard = mutation({
 	args: {
@@ -189,12 +157,8 @@ export const seedFollowUpCard = mutation({
 });
 
 /**
- * Cancel + retire any stuck follow-up cards for the caller. Use this to clear
- * the deadlocked workflow/card left behind by the old `Promise.race` cadence:
- * it cancels each active card's workflow (no-op for qa-seed placeholders and
- * already-terminal workflows), marks the card `expired`, and clears the
- * `followUpWorkflowId` pin on the linked session so a fresh follow-up can start.
- * Returns the number of cards retired.
+ * Cancel + retire any stuck follow-up cards for the caller. Returns the number
+ * of cards retired.
  */
 export const cleanupStuckFollowUps = mutation({
 	args: {},
@@ -220,7 +184,6 @@ export const cleanupStuckFollowUps = mutation({
 				await ctx.db.patch("follow_up_cards", card._id, { status: "expired" });
 				await collapseCard(ctx, card._id);
 
-				// Unpin the session so getStartContext won't treat it as already-started.
 				const session = await ctx.db.get("sessions", card.sessionId);
 				if (session?.followUpWorkflowId) {
 					await ctx.db.patch("sessions", card.sessionId, {
@@ -235,16 +198,6 @@ export const cleanupStuckFollowUps = mutation({
 	returns: v.number(),
 });
 
-/**
- * Seed a published xolacer so the Connect roster has something in it.
- * Takes an explicit user id (rather than requireAuth) so it can promote a
- * *different* test account than the one signed into the simulator — which is
- * exactly why it's `internalMutation`: an unauthenticated, public function
- * that flips `isXolacer` on an arbitrary user would be an impersonation
- * hole the moment DEV_TOOLS_ENABLED reached a real deployment.
- *
- *   bunx convex run devTools:seedXolacer '{"userId":"...","displayName":"Maya","bio":"..."}'
- */
 export const seedXolacer = internalMutation({
 	args: {
 		bio: v.string(),
@@ -296,12 +249,7 @@ export const seedXolacer = internalMutation({
 });
 
 /**
- * Put the caller back at the start of intake.
- *
- * `onboardingComplete` is the root layout's guard, so flipping it false is the
- * whole trick — the next render mounts `(intake)` again. The answers row is
- * left alone: `intake.complete` overwrites it by profile, and keeping it means
- * a replay exercises the update path rather than only the insert.
+ * Put the caller back at the start of intake. The answers row is left alone.
  */
 export const resetIntake = mutation({
 	args: {},
@@ -318,9 +266,8 @@ export const resetIntake = mutation({
 });
 
 /**
- * Clear the caller's deferred intake answers (#711, #712) so each question v2 moved out
- * of the intake is asked again where it lives now. v2 rows only: a v1 row answered
- * them up front, and clearing them would leave a row no real user can have.
+ * Clear the caller's deferred intake answers so each question v2 moved out of
+ * the intake is asked again where it lives now. v2 rows only.
  */
 export const clearDeferredAnswers = mutation({
 	args: {},
@@ -347,14 +294,11 @@ export const clearDeferredAnswers = mutation({
 	returns: v.null(),
 });
 
-/** Well past what one account holds: one row until corrections ship. */
 const MAX_AGE_DECLARATIONS = 100;
 
 /**
- * Delete the caller's age declarations (#716) so the date-of-birth gate before a
- * Xolacer chat asks again, and a different date can be tried. The one way a
- * declaration is ever removed short of account deletion, which is why it is a
- * dev tool and nothing more.
+ * Delete the caller's age declarations so the date-of-birth gate before a
+ * Xolacer chat asks again.
  */
 export const clearAgeDeclarations = mutation({
 	args: {},
@@ -373,16 +317,11 @@ export const clearAgeDeclarations = mutation({
 	returns: v.null(),
 });
 
-/** Two badges, so a replay shows the Next button and the dots. */
 const UNLOCK_REPLAY: readonly AchievementId[] = ["joined", "first-session"];
 
 /**
- * Arm the badge unlock moment (#693) for the caller with Joined and First
- * session: earns whichever they lack and swaps in a fresh unseen row for
- * the rest, live even if it was backfilled. A dev
- * account from before the backfill (#686) is backfilled first, since awards
- * stay quiet until then; a bare stamp would make the migration skip it and
- * lose everything else it earned.
+ * Arm the badge unlock moment for the caller with Joined and First session:
+ * earns whichever they lack and swaps in a fresh unseen row for the rest.
  */
 export const seedBadgeUnlock = mutation({
 	args: {},
@@ -400,8 +339,6 @@ export const seedBadgeUnlock = mutation({
 				)
 				.unique();
 			if (row) {
-				// A fresh row, not a cleared seenAt: the app skips ids it already
-				// opened this run. Sparks were credited once and aren't again.
 				const { _creationTime, _id, seenAt, ...fields } = row;
 				await ctx.db.delete("user_achievements", _id);
 				await ctx.db.insert("user_achievements", {
@@ -418,12 +355,6 @@ export const seedBadgeUnlock = mutation({
 	returns: v.null(),
 });
 
-/**
- * Run the achievements backfill (#701) again for one profile, stamped or
- * not: it only adds what's missing and moves quiet rows to earlier dates, so it
- * repairs an account the migration skipped because something stamped it first.
- *   bunx convex run devTools:rerunBackfill '{"emotionalProfileId":"..."}'
- */
 export const rerunBackfill = internalMutation({
 	args: { emotionalProfileId: v.id("emotional_profiles") },
 	handler: async (ctx, args) => {
@@ -444,12 +375,6 @@ export const rerunBackfill = internalMutation({
 	returns: v.null(),
 });
 
-/**
- * Seed an active kindling on a completed session so the kindling screen
- * (#333) can be exercised without a qualifying Plus session. Archives any
- * active one first, like the real writer does.
- *   bunx convex run devTools:seedKindling '{"sessionId":"..."}'
- */
 export const seedKindling = internalMutation({
 	args: { sessionId: v.id("sessions") },
 	handler: async (ctx, args) => {
@@ -517,13 +442,6 @@ export const seedKindling = internalMutation({
 	returns: v.id("paths"),
 });
 
-/**
- * Stage a revivable break (#437): a `streak`-day run whose last covered day
- * was two local days ago, no freezes to bridge the miss, one streak saver on
- * hand (pass `savers: 0` to see the silent reset). Deletes the profile's activity_log and frozen_days rows from yesterday
- * on, so the missed day is really missed.
- *   bunx convex run devTools:seedRevive '{"emotionalProfileId":"...","streak":5}'
- */
 export const seedRevive = internalMutation({
 	args: {
 		emotionalProfileId: v.id("emotional_profiles"),
@@ -560,8 +478,6 @@ export const seedRevive = internalMutation({
 		for (const row of frozen) {
 			await ctx.db.delete("frozen_days", row._id);
 		}
-		// The run's last covered day is the day before the miss. Acked, so the
-		// streak-held screen (#436) doesn't claim it.
 		const lastCovered = shiftDayKey(yesterday, -1);
 		const covered = await ctx.db
 			.query("frozen_days")
@@ -591,9 +507,9 @@ export const seedRevive = internalMutation({
 });
 
 /**
- * Memory items for the What Xolace remembers screen (#1080), without a session
- * or a model: one thing they told Xolace and one guess waiting for a check.
- * Nothing is embedded, so recall's item lane never sees them; the screen does.
+ * Memory items for the What Xolace remembers screen, without a session or a
+ * model: one thing they told Xolace and one guess waiting for a check. Nothing
+ * is embedded.
  */
 export const seedMemoryItems = mutation({
 	args: {},
@@ -632,10 +548,8 @@ export const seedMemoryItems = mutation({
 });
 
 /**
- * Seed a ready tool check-in (#1108), for QA and the E2E flow: two tools they
- * told, the one it asks about ("your walk round the block") and one more its
- * next step offers when that didn't help ("the box breathing"). Not embedded:
- * the next step ranks them by weight.
+ * Seed a ready tool check-in: two tools they told, the one it asks about and
+ * one more its next step offers when that didn't help. Not embedded.
  */
 export const seedToolCheckIn = mutation({
 	args: {},
@@ -648,10 +562,7 @@ export const seedToolCheckIn = mutation({
 });
 
 /**
- * Seed the tool check-in above as already answered on Telegram, Not this
- * time (#1112), for QA and the E2E flow of the link Telegram's reply carries:
- * `xolace://check-in?cardId=…&answered=1&from=telegram` opens it on its next
- * step (the box breathing), never asking again.
+ * Seed the tool check-in above as already answered on Telegram, Not this time.
  */
 export const seedAnsweredToolCheckIn = mutation({
 	args: {},
@@ -737,11 +648,8 @@ async function insertToolCheckIn(
 }
 
 /**
- * Seed a `ready` check-in about a told job interview whose day is over,
- * so it asks the after version ("How did your job interview go?"), plus two
- * told, named tools for What helped? to offer after It went well (#1109).
- * The tools are not embedded: What helped? ranks them by weight, the walk
- * first.
+ * Seed a `ready` check-in about a told job interview whose day is over, plus
+ * two told, named tools for What helped? to offer. The tools are not embedded.
  */
 export const seedEventCheckIn = mutation({
 	args: {},
@@ -750,7 +658,6 @@ export const seedEventCheckIn = mutation({
 		const { profile } = await requireAuth(ctx);
 		const sessionId = await clearForSeedCard(ctx, profile._id);
 		const now = Date.now();
-		// Two days back in UTC: over in every time zone, so it asks the after.
 		const day = new Date(now - 2 * DAY_MS).toISOString().slice(0, 10);
 		const base = {
 			createdAt: now,

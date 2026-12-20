@@ -1,12 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * The memory backfill (#1086), through its ops functions: a run is planned
- * (its size and cost counted, nothing spent), started, paced one step at a
- * time on the memory pool, and lands what new sessions get: keyword-searchable
- * episodes, memory items through the extraction policy, and a queued memory
- * profile build. The model is the only stand-in; the policy, the store, the
- * pool and the ledger are real.
- */
 import batchWorkerTest from "@convex-dev/batch-worker/test";
 import workpoolTest from "@convex-dev/workpool/test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -32,12 +24,7 @@ vi.mock("../lib/aggregates", () => aggregatesMock());
 vi.mock("../posthog", () => posthogMock());
 vi.mock("../revenuecat", () => revenuecatMock(false));
 
-/**
- * The model: extraction gets `reply`, written from the prompt it was sent;
- * a memory profile build gets no lines. Every extraction prompt is kept.
- */
 const model = vi.hoisted(() => ({
-	/** Runs while the model "thinks": what happens meanwhile. */
 	during: undefined as undefined | (() => Promise<unknown>),
 	extractions: [] as string[],
 	reply: (_prompt: string): string => '{"items":[]}',
@@ -74,7 +61,6 @@ vi.mock("../ai/providers/anthropic", async (orig) => ({
 const DAY = 24 * 60 * 60 * 1000;
 const NOW = Date.UTC(2026, 9, 2, 12);
 
-/** An item the model finds in every session it reads that names Ama. */
 const amaFrom = (prompt: string) =>
 	JSON.stringify({
 		items: prompt.includes("Ama")
@@ -109,10 +95,8 @@ afterEach(() => {
 	vi.useRealTimers();
 });
 
-/** Another user `n` on the same data. */
 const another = (n: number) => asNewUser(n, user.root);
 
-/** A session of theirs `daysAgo`, finished and mirrored, as the live path leaves it. */
 async function past(
 	daysAgo: number,
 	rawInput: string,
@@ -142,7 +126,6 @@ const plan = (args: {
 const status = (backfillId: Id<"memory_backfills">) =>
 	user.root.query(internal.memory.backfill.status, { backfillId });
 
-/** Let every scheduled step and pool run finish. */
 const settle = () => user.root.finishAllScheduledFunctions(vi.runAllTimers);
 
 describe("planning a backfill", () => {
@@ -171,7 +154,6 @@ describe("planning a backfill", () => {
 const start = (backfillId: Id<"memory_backfills">) =>
 	user.root.mutation(internal.memory.backfill.start, { backfillId });
 
-/** Their memory items' sentences, newest versions. */
 const itemsOf = (who: SeededUser = user) =>
 	who.root.run(async (ctx) =>
 		(
@@ -184,7 +166,6 @@ const itemsOf = (who: SeededUser = user) =>
 		).map((i) => i.text)
 	);
 
-/** What the ledger holds for them, by feature. */
 const ledgerFeatures = (who: SeededUser = user) =>
 	who.root.run(async (ctx) => [
 		...new Set(
@@ -200,7 +181,6 @@ const ledgerFeatures = (who: SeededUser = user) =>
 		),
 	]);
 
-/** Whether their session has an episode in the store. */
 const episodeOf = (sessionId: Id<"sessions">, who: SeededUser = user) =>
 	store.has(`${who.profileId}|${sessionId}`);
 
@@ -216,11 +196,9 @@ describe("running a backfill", () => {
 		await settle();
 
 		expect(await itemsOf()).toEqual(["Their sister is Ama."]);
-		// Both read in one call, as the live queue batches them.
 		expect(model.extractions).toHaveLength(1);
 		expect(episodeOf(visit)).toBe(true);
 		expect(episodeOf(work)).toBe(true);
-		// Its memory profile is queued to build, at the backfill's cost too.
 		const queued = await user.root.run((ctx) =>
 			ctx.db
 				.query("memory_profile_queue")
@@ -239,11 +217,9 @@ describe("running a backfill", () => {
 	});
 });
 
-/** Turn their personal memory off, as the app does. */
 const memoryOff = (who: SeededUser = user) =>
 	who.t.mutation(api.preferences.update, { personalMemoryEnabled: false });
 
-/** A do-not-record entry of theirs, as a forget leaves one. */
 const doNotRecord = (text: string, who: SeededUser = user) =>
 	who.root.run((ctx) =>
 		ctx.db.insert("memory_do_not_record", {
@@ -253,7 +229,6 @@ const doNotRecord = (text: string, who: SeededUser = user) =>
 		})
 	);
 
-/** Plan a run, let it count, start it and let it finish. */
 async function backfill(
 	args: Parameters<typeof plan>[0] = {}
 ): Promise<Id<"memory_backfills">> {
@@ -344,7 +319,6 @@ describe("when a backfilled item was last seen", () => {
 });
 
 describe("an old session read after a newer one", () => {
-	/** What the live path kept from a session a week ago. */
 	async function livesInKumasi(): Promise<void> {
 		const sessionId = await past(7, "I moved to Kumasi last week.");
 		await user.root.run(async (ctx) => {
@@ -517,7 +491,6 @@ describe("a forget or memory off mid-run", () => {
 		expect([...store.values()].filter((e) => e.text.includes("Ama"))).toEqual(
 			[]
 		);
-		// Memory off drops them from the run, and it finishes without them.
 		expect(await status(backfillId)).toMatchObject({ state: "done" });
 		expect(
 			await user.root.run((ctx) =>
@@ -577,8 +550,6 @@ describe("pacing a backfill", () => {
 			await user.root.mutation(internal.memory.backfill.resume, {
 				backfillId,
 			});
-			// The resumed chain's step, as the pool would run it, while this
-			// one is still reading.
 			const run = await user.root.run((ctx) =>
 				ctx.db.get("memory_backfills", backfillId)
 			);
@@ -689,7 +660,6 @@ describe("a long Talk", () => {
 			{ length: parts },
 			(_, i) => `Part ${i + 1}. ${"x".repeat(5000)}`
 		);
-		// A Talk's rawInput is the person's lines, as the estimate reads it.
 		const sessionId = await past(10, lines.join("\n"), { entryType: "talk" });
 		await user.root.run(async (ctx) => {
 			for (const [seq, text] of lines.entries()) {
@@ -706,12 +676,9 @@ describe("a long Talk", () => {
 
 		expect(model.extractions).toHaveLength(parts);
 		expect(model.extractions.at(-1)).toContain(`Part ${parts}.`);
-		// Its parts read by the live queue are the backfill's cost too (review).
 		expect(await ledgerFeatures()).toEqual(["backfill"]);
 		const run = await status(backfillId);
 		expect(run).toMatchObject({ sessionsDone: 1, state: "done" });
-		// Its parts beyond the first are estimated as calls of their own, a
-		// guess from its words (a part ends on a turn, so a few more are read).
 		expect(run?.calls).toBeGreaterThanOrEqual(parts - 1);
 	});
 });

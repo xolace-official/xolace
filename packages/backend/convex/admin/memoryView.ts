@@ -15,37 +15,15 @@ import { profileSectionValidator } from "../memory/profileValidators";
 import { asFollowUp, followUpValidator } from "./memoryFollowUps";
 import { userByClerkId } from "./userLookup";
 
-/**
- * The admin's read-only look at one user's memory (#1085), to debug a bad
- * recall report without querying tables. A mutation only so every look
- * writes its audit row; it never changes their memory. Reads through the
- * memory gate's admin reader (`adminMemory`): older versions and declined
- * items show, marked as no reader holding them, but nothing forgotten (its
- * undo window included), nothing from a crisis session and nothing with
- * personal memory off. Sources are session ids, dates and kinds, never a
- * session's words; an item's own quote is part of the item and shows. Its
- * follow-ups (#1114) say why a tool rose or faded: each one's anchor and
- * answer beside the outcome event it recorded (`memoryFollowUps.ts`).
- *
- * `adminMemory` is the one named exception to what a reader holds, and
- * refuses any reader but `admin`. Items come as `keptItem` gives them (a
- * Talk at elevated's people and events without their quote), each marked
- * whether readers hold it (`itemInReach`). Every look writes one
- * `memory_viewed` audit row, follow-ups or none.
- */
-
 const itemValidator = v.object({
 	createdAt: v.number(),
 	expiresAt: v.optional(v.number()),
 	id: v.id("memory_items"),
 	importance: v.number(),
-	/** Whether a reader holds it now: the newest version, not declined or expired. */
 	inReach: v.boolean(),
 	lastSeenAt: v.number(),
 	latest: v.boolean(),
-	/** `stated` by them or `inferred` (a guess). */
 	origin: memoryItemOriginValidator,
-	/** Their words it rests on, when they said it. */
 	quote: v.optional(v.string()),
 	sessionId: v.optional(v.id("sessions")),
 	sightings: v.number(),
@@ -66,16 +44,9 @@ const sessionValidator = v.object({
 type SessionEntry = Infer<typeof sessionValidator>;
 
 const memoryViewValidator = v.object({
-	/** Each item's version chain, newest version first; newest chains first. */
 	chains: v.array(v.object({ versions: v.array(itemValidator) })),
-	/**
-	 * Their follow-ups, newest first, never an acute one or one about a
-	 * crisis session (#1114).
-	 */
 	followUps: v.array(followUpValidator),
-	/** They have more follow-ups than the view reads: the oldest are left out. */
 	followUpsCapped: v.boolean(),
-	/** More items were kept than the view reads: the oldest versions are left out. */
 	itemsCapped: v.boolean(),
 	personalMemory: v.boolean(),
 	profile: v.union(
@@ -85,13 +56,8 @@ const memoryViewValidator = v.object({
 			lines: v.array(
 				v.object({
 					at: v.number(),
-					/** The memory items the line cites. */
 					evidence: v.array(v.id("memory_items")),
 					section: profileSectionValidator,
-					/**
-					 * Every cited item is in reach and citable, so readers may see
-					 * it; the memory profile's token cap can still trim it.
-					 */
 					shown: v.boolean(),
 					summary: v.optional(v.boolean()),
 					text: v.string(),
@@ -102,16 +68,10 @@ const memoryViewValidator = v.object({
 			writerVersion: v.string(),
 		})
 	),
-	/**
-	 * The sessions items, emotional signatures and follow-ups rest on: ids,
-	 * dates and kinds only.
-	 */
 	sessions: v.array(sessionValidator),
-	/** Emotional signatures with the sessions they cite. */
 	signatures: v.array(
 		v.object({
 			sessionIds: v.array(v.id("sessions")),
-			/** Readers see it: Xolace Plus, and among the newest they read. */
 			shown: v.boolean(),
 			text: v.string(),
 			writtenAt: v.number(),
@@ -139,7 +99,6 @@ const asEntry = ({ inReach, item }: AdminItem): ItemEntry => ({
 	...(item.tool !== undefined && { tool: item.tool }),
 });
 
-/** Items grouped by chain, newest version first; chains by their newest. */
 function chainsOf(items: AdminItem[]): { versions: ItemEntry[] }[] {
 	const chains = new Map<Id<"memory_items">, ItemEntry[]>();
 	for (const entry of items) {
@@ -154,7 +113,6 @@ function chainsOf(items: AdminItem[]): { versions: ItemEntry[] }[] {
 		.map((versions) => ({ versions }));
 }
 
-/** The sessions these rest on, by id, date and kind: never their words. */
 async function sessionsBehind(
 	ctx: MutationCtx,
 	ids: Id<"sessions">[]

@@ -1,15 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * The gift offer's server facts (#1035), through the functions the app calls:
- * what `gifts.offer.context` says, and the shows and dismissals the app
- * records. The decision itself is the app's (`gift-offer-policy.ts`).
- * Failure modes: a moment is offered outside its window, or again after it
- * was offered; a reinstall forgets the 30-day gap or the dismissals because
- * they lived on the phone; a show doesn't count against the Plus offer's
- * budget; the age or safeguard facts read wrong; someone records a show or
- * a dismissal on another user's offer; the rows outlive a wipe; an outreach
- * path learns to send it.
- */
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -73,9 +62,7 @@ vi.mock("../revenuecat", () => ({
 	},
 }));
 
-/** Monday 7 December 2026, noon UTC: inside the December holidays. */
 const DECEMBER = Date.UTC(2026, 11, 7, 12);
-/** Monday 16 March 2026: no season. */
 const MARCH = Date.UTC(2026, 2, 16, 12);
 
 beforeEach(() => {
@@ -183,11 +170,6 @@ type Moment = "letter_sent" | "paid_recently" | "gifting_season";
 const recordShow = (u: SeededUser, moment: Moment) =>
 	u.t.mutation(api.gifts.offer.shown, { moment });
 
-/**
- * Show the offer as the app would: to an adult, at an open moment. Opens the
- * moment first when it isn't (a letter just sent, a pack bought four days
- * ago); the season can't be opened, so set the clock for it.
- */
 async function show(u: SeededUser, moment: Moment) {
 	const before = await context(u);
 	if (before?.ageStatus !== "adult") {
@@ -304,7 +286,6 @@ describe("gifts.offer.context", () => {
 		it("counts a pack the app recorded before the webhook, but not one refunded", async () => {
 			const u = await asNewUser();
 			const at = Date.now() - 4 * DAY_MS;
-			// The app checked their store purchases first (`source: "claim"`).
 			await buyPack(u, at, "claim");
 			expect((await context(u))?.candidates).toEqual(["paid_recently"]);
 			await refundPack(u, at);
@@ -371,7 +352,6 @@ describe("gifts.offer.context", () => {
 		});
 
 		it("reads the season on the user's own calendar", async () => {
-			// 23:30 UTC on 30 November is already 1 December in Tokyo.
 			vi.setSystemTime(Date.UTC(2026, 10, 30, 23, 30));
 			const u = await asNewUser();
 			expect((await context(u))?.season).toBeNull();
@@ -458,7 +438,6 @@ describe("recording shows and dismissals", () => {
 
 	it("counts a show never opened as a dismissal once the card is long gone", async () => {
 		const u = await asNewUser();
-		// The app closed before the card timed out: no dismissal was recorded.
 		await show(u, "paid_recently");
 		expect((await context(u))?.dismissalCount).toBe(0);
 
@@ -470,7 +449,6 @@ describe("recording shows and dismissals", () => {
 		const u = await asNewUser();
 		const offer = await show(u, "paid_recently");
 		await u.t.mutation(api.gifts.offer.dismissed, { offerId: offer });
-		// A fresh install signs the same identity in again.
 		const again = await asNewUser(1, u.root);
 		expect(await context(again)).toMatchObject({
 			dismissalCount: 1,

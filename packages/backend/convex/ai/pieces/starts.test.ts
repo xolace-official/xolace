@@ -1,9 +1,3 @@
-/**
- * Where a draft from nothing begins. Failure modes: some starting point is
- * never picked, or the pick falls off the list; two are the same; one names
- * an artist or a label, isn't a style generate takes, or names a voice an
- * instrumental won't have.
- */
 import { describe, expect, it } from "vitest";
 import { styleOk } from "../../pieces/sections";
 import { DRAFT_STARTS, pickDraftStart } from "./starts";
@@ -25,7 +19,6 @@ describe("the starting points", () => {
 		expect(new Set(DRAFT_STARTS).size).toBe(DRAFT_STARTS.length);
 		for (const start of DRAFT_STARTS) {
 			expect(styleOk(start)).toBe(true);
-			// Lowercase throughout: no artist, song or label slips in by name.
 			expect(start).toBe(start.toLowerCase());
 		}
 	});

@@ -6,11 +6,6 @@ import {
 	rag,
 } from "../../rag";
 
-/**
- * Brings one key of a meaning namespace (ADR 0021) in line with its source:
- * `text` re-indexes it (the key makes it a replace), `null` removes it. Throws
- * on a failed embed; callers log what makes the hole findable.
- */
 export async function syncKey(
 	ctx: ActionCtx,
 	namespace: string,
@@ -37,10 +32,6 @@ export async function syncKey(
 	});
 }
 
-/**
- * key → best-chunk score in one namespace. `limit` counts chunks, not keys.
- * Throws on a failed search; each caller decides what that means.
- */
 export async function bestScoreByKey(
 	ctx: ActionCtx,
 	namespace: string,

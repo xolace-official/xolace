@@ -1,11 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * What Xolace remembers (#1080) and the memory profile built from items
- * (#1083): forgetting an item takes the profile's lines citing it from every
- * reader at once, undo brings them back, the purge leaves no stored line
- * citing it, and every screen action queues a rebuild. The model writing the
- * lines is the only stand-in; the store, the gate and the queue are real.
- */
 import workpoolTest from "@convex-dev/workpool/test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
@@ -29,7 +22,6 @@ vi.mock("../lib/aggregates", () => aggregatesMock());
 vi.mock("../posthog", () => posthogMock());
 vi.mock("../revenuecat", () => revenuecatMock(false));
 
-/** The forget workflow never runs here: the purge is called by hand. */
 vi.mock("@convex-dev/workflow", async (orig) => {
 	const real = await orig<typeof import("@convex-dev/workflow")>();
 	class WorkflowManager extends real.WorkflowManager {
@@ -39,7 +31,6 @@ vi.mock("@convex-dev/workflow", async (orig) => {
 	return { ...real, WorkflowManager };
 });
 
-/** The profile model's reply, written from the prompt it was sent. */
 const model = vi.hoisted(() => ({
 	reply: (_prompt: string): string => '{"lines":[]}',
 }));
@@ -61,7 +52,6 @@ vi.mock("../ai/providers/anthropic", async (orig) => ({
 const SISTER = "Their sister is Ama.";
 const DEADLINE = "A deadline at work keeps them up.";
 
-/** The ref the prompt gave the item whose sentence is `text`. */
 const cite = (prompt: string, text: string) =>
 	prompt
 		.split("\n")
@@ -93,7 +83,6 @@ afterEach(() => {
 	vi.useRealTimers();
 });
 
-/** A memory item of theirs, kept from a finished session. */
 async function item(
 	text: string,
 	overrides: Partial<Doc<"memory_items">> = {}
@@ -125,7 +114,6 @@ async function item(
 	);
 }
 
-/** Queue a build and let it run. */
 async function build() {
 	await user.root.mutation(internal.memory.profile.queueBuild, {
 		profileId: user.profileId,
@@ -134,7 +122,6 @@ async function build() {
 	await user.root.finishAllScheduledFunctions(vi.runAllTimers);
 }
 
-/** A built profile with one line citing their sister, one their deadline. */
 async function twoLines() {
 	const sister = await item(SISTER, { type: "person" });
 	await item(DEADLINE);

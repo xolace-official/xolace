@@ -1,9 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * The post-delivery moderation lane (#344), from `moderateChatMessage` down:
- * the model provider and the two Stream writes are stubbed, everything else
- * — verdict row, dedupe, resource-set choice — runs for real.
- */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import {
@@ -120,7 +115,6 @@ describe("moderateChatMessage", () => {
 			resources: CRISIS_RESOURCES,
 		});
 		expect(stub.flags).toHaveLength(0);
-		// Deterministic id: a retried send is a Stream duplicate, not a second card.
 		expect(stub.systemMessages[0].message.id).toBe("crisis_resources_msg_1");
 	});
 
@@ -133,7 +127,6 @@ describe("moderateChatMessage", () => {
 		expect(rows).toHaveLength(0);
 		expect(stub.systemMessages).toHaveLength(0);
 
-		// The scheduled retry, run by hand.
 		await user.root.action(internal.ai.chat.moderate.retryDelivery, {
 			attempt: 1,
 			categories: [],
@@ -199,7 +192,6 @@ describe("moderateChatMessage", () => {
 	it("account deletion takes the verdict rows down with the conversation", async () => {
 		stub.reply = verdict({ crisis: "crisis" });
 		const { user, args } = await moderate("i have the pills next to me");
-		// Loaded late: a static import would resolve before the aggregates mock above.
 		const { drainConversations } = await import(
 			"../jobs/accountDeletionFinalize"
 		);

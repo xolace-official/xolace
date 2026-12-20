@@ -6,9 +6,7 @@ import { telegramInboundPool } from "../pools";
 import { constantTimeEqual, SECRET_HEADER, sha256Hex } from "./botApi";
 
 /**
- * The Telegram webhook (#765). Checks the secret, stores the update once
- * (deduped on `update_id`), puts it on the `telegramInbound` pool and answers
- * 200. No work happens before the 200: Telegram waits on it and resends
+ * No work happens before the 200: Telegram waits on it and resends
  * whatever it didn't get.
  */
 
@@ -17,23 +15,18 @@ type Fields = Record<string, unknown>;
 const isObject = (value: unknown): value is Fields =>
 	typeof value === "object" && value !== null;
 
-/** Absent, or the given type. */
 const optional = (value: unknown, type: "number" | "string") =>
 	value === undefined || typeof value === type;
 
-/** A chat or a user: an object with a numeric `id`. */
 const hasId = (value: unknown) =>
 	isObject(value) && typeof value.id === "number";
 
-/** A chat: its `id`, and the `type` routing reads. */
 const isChat = (value: unknown) =>
 	hasId(value) && isObject(value) && typeof value.type === "string";
 
-/** A sender: its `id`, and the `username` a link keeps as its handle. */
 const isUser = (value: unknown) =>
 	hasId(value) && isObject(value) && optional(value.username, "string");
 
-/** A message, as far as anything here reads it. */
 const isMessage = (value: unknown) =>
 	isObject(value) &&
 	isChat(value.chat) &&
@@ -41,7 +34,6 @@ const isMessage = (value: unknown) =>
 	optional(value.caption, "string") &&
 	(value.from === undefined || isUser(value.from));
 
-/** Each update kind this bot handles, checked on the fields it reads. */
 function wellFormed(update: Fields): boolean {
 	if (update.message !== undefined && !isMessage(update.message)) {
 		return false;
@@ -69,34 +61,20 @@ function wellFormed(update: Fields): boolean {
 	);
 }
 
-/**
- * An update as Telegram sent it, or null when it isn't one: `update_id`, and
- * every field this bot reads on the kinds it handles, narrowed before use.
- */
 export function asUpdate(value: unknown): TelegramUpdate | null {
 	return isUpdate(value) ? value : null;
 }
 
-/** The checks behind {@link asUpdate}, as a guard. */
 const isUpdate = (value: unknown): value is TelegramUpdate =>
 	isObject(value) && typeof value.update_id === "number" && wellFormed(value);
 
-/** What an `inbound_events` row keeps once nothing more is needed from it. */
 export function strippedPayload(updateId: number) {
 	return { update_id: updateId };
 }
 
-/**
- * `/start <token>` (or `/start@bot <token>`): a deep link's payload. Anything
- * after the first word is dropped with it, so a token never survives.
- */
+/** `/start <token>` (or `/start@bot <token>`): a deep link's payload. */
 const START_WITH_TOKEN = /^\/start(?:@\w+)?\s+(\S+)/;
 
-/**
- * Take a link token out of an update before it's stored (#766): the text
- * keeps only `/start`, and the token comes back as its SHA-256. Any other
- * update is returned as it came.
- */
 export async function redactLinkToken(
 	update: TelegramUpdate
 ): Promise<{ linkTokenHash?: string; update: TelegramUpdate }> {
@@ -113,7 +91,6 @@ export async function redactLinkToken(
 	};
 }
 
-/** The chat an update belongs to, as a string (Telegram ids are 64-bit). */
 export function updateChatId(update: TelegramUpdate): string | undefined {
 	const id =
 		update.message?.chat.id ??
@@ -137,8 +114,6 @@ export const telegramWebhook = httpAction(async (ctx, request) => {
 		return new Response("Unauthorized", { status: 401 });
 	}
 
-	// Anything that isn't an update is dropped with a 200: on any other status
-	// Telegram would resend it forever.
 	let body: unknown;
 	try {
 		body = await request.json();
@@ -182,7 +157,6 @@ export const receive = internalMutation({
 			channel: "telegram",
 			externalId: externalId ?? "",
 			...(externalId && linkTokenHash && { linkTokenHash }),
-			// Nothing to act on without a chat; keep only the id.
 			payload: externalId ? payload : strippedPayload(updateId),
 			providerEventId,
 			receivedAt: Date.now(),

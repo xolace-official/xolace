@@ -5,14 +5,8 @@
 
 const BASE_URL = "https://api.clerk.com/v1";
 
-/** A request still out after this is abandoned; the caller's claim outlasts it. */
 export const CLERK_TIMEOUT_MS = 10 * 1000;
 
-/**
- * True once the Clerk user is gone: deleted now, or already (404). A failure
- * rather than a throw, because the caller's retry is what keeps the promise.
- * Logs the status only: the id is identity data.
- */
 export async function deleteClerkUser(clerkUserId: string): Promise<boolean> {
 	const secret = process.env.CLERK_SECRET_KEY;
 	if (!secret) {
@@ -40,12 +34,6 @@ export async function deleteClerkUser(clerkUserId: string): Promise<boolean> {
 
 const NOT_FOUND = 404;
 
-/**
- * A user's primary email address, as Clerk has it now:
- * - `found`: the primary address, and it is verified;
- * - `missing`: no such Clerk user (404), or no verified primary address;
- * - `failed`: anything else, with the HTTP status when there was a response.
- */
 export type PrimaryEmail =
 	| { address: string; kind: "found" }
 	| { kind: "missing" }
@@ -54,7 +42,6 @@ export type PrimaryEmail =
 const isRecord = (value: unknown): value is Record<string, unknown> =>
 	typeof value === "object" && value !== null;
 
-/** The verified primary address in a Clerk user object, if it has one. */
 function verifiedPrimary(user: unknown): string | null {
 	if (!(isRecord(user) && Array.isArray(user.email_addresses))) {
 		return null;
@@ -73,11 +60,6 @@ function verifiedPrimary(user: unknown): string | null {
 	return null;
 }
 
-/**
- * Look up the user's primary verified email at send time (ADR 0004): it is
- * never stored on a Xolace record. Logs the status only: the address and the
- * id are identity data.
- */
 export async function primaryEmailOf(
 	clerkUserId: string
 ): Promise<PrimaryEmail> {
@@ -107,8 +89,6 @@ export async function primaryEmailOf(
 	try {
 		body = await res.json();
 	} catch (err) {
-		// A body cut off or garbled after a 200: transient, so retried like a
-		// network error (no status), never failed for good.
 		console.error("[clerk] user email body unreadable", err);
 		return { kind: "failed" };
 	}

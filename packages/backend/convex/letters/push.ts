@@ -1,13 +1,3 @@
-/**
- * Letters' three pushes (spec §6). The one place that knows how a letter
- * push goes out: if letters move onto outreach later, only this body changes
- * (owner decision E). Not outreach today: a person wrote the letter, Xolace
- * didn't reach out.
- *
- * Ids only, never text. Each push re-reads the letter when it runs and drops
- * itself if it no longer applies, and waits out the recipient's quiet window
- * (open question 31: quiet hours decide).
- */
 import { type Infer, v } from "convex/values";
 import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
@@ -24,7 +14,6 @@ export const letterPushTypeValidator = v.union(
 );
 type LetterPushType = Infer<typeof letterPushTypeValidator>;
 
-/** `LETTERS.push` (open question 28). */
 const COPY: Record<LetterPushType, { title: string; body?: string }> = {
 	letter_acknowledged: {
 		body: "They acknowledged it.",
@@ -37,7 +26,6 @@ const COPY: Record<LetterPushType, { title: string; body?: string }> = {
 	},
 };
 
-/** Whether the push still says something true when it runs. */
 function stillApplies(
 	letter: Doc<"letters"> | null,
 	type: LetterPushType,
@@ -60,7 +48,6 @@ function stillApplies(
 	}
 }
 
-/** Scheduled with `runAfter(0)`: a push that fails never rolls back its cause. */
 export const send = internalMutation({
 	args: {
 		letterId: v.id("letters"),

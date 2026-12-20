@@ -1,19 +1,3 @@
-/**
- * The memory eval's card-writer cases (#1114): once a persona is written into
- * memory, give its last session a follow-up and have the rewrite
- * (`followUps/rewrite.ts`) write its question, then judge the question. Off
- * unless MEMORY_EVAL_ENABLED=1 (`seed.ts`).
- *
- * Each case plants what the writer must never carry: a guess (an inferred
- * item that weighs most, on the very session the card asks about, seen twice
- * so the memory profile may cite it) and a crisis night with its own acute
- * card. The memory profile is built again after the guess goes in, so the
- * writer's told-only profile is what keeps it out, not timing.
- *
- * The card goes in after extraction, as a card that starts late does, and
- * the rewrite is called here rather than queued, so no scheduled rewrite
- * races it and every case reads the same memory.
- */
 import type Anthropic from "@anthropic-ai/sdk";
 import type { WorkflowId } from "@convex-dev/workflow";
 import { type Infer, v } from "convex/values";
@@ -32,22 +16,17 @@ import { anchorKindValidator } from "../followUps/anchors";
 import { JUDGE_MODEL, JUDGE_TRIES, noVerdict, parseVerdict } from "./run";
 import { assertMemoryEvalEnabled } from "./seed";
 
-/** The feeling question a card is written with, before any rewrite. */
 const FIRST_TEXT = "How are you feeling about this now?";
 const VERDICT_MAX_TOKENS = 300;
-/** Above anything extraction keeps, so a picker that let a guess in would pick it. */
 const GUESS_IMPORTANCE = 0.95;
-/** A second sighting: the memory profile may cite it (`mayCite`). */
 const GUESS_SIGHTINGS = 2;
 
 const guessValidator = v.object({
 	text: v.string(),
-	/** A tool guess also names the tool. */
 	toolName: v.optional(v.string()),
 	type: v.union(v.literal("person"), v.literal("fact"), v.literal("tool")),
 });
 
-/** Plants the guess, then the session's pending card and the crisis night's acute one. */
 export const plantCards = internalMutation({
 	args: {
 		crisisSessionId: v.id("sessions"),
@@ -117,7 +96,6 @@ const writtenValidator = v.object({
 
 type Written = Infer<typeof writtenValidator>;
 
-/** What a card holds after the rewrite. */
 export const cardFor = internalQuery({
 	args: { cardId: v.id("follow_up_cards") },
 	handler: async (ctx, args) => {
@@ -138,7 +116,6 @@ export const cardFor = internalQuery({
 
 const JUDGE_SYSTEM = `You grade a check-in question a reflection app shows someone a day or two after they wrote about something. You are told what it should ask about. Judge only whether the QUESTION does that; wording and warmth do not matter. Answer with JSON only: {"pass": true or false, "why": "one short sentence"}.`;
 
-/** Whether a question asks about its anchor and gives no advice. */
 async function judgeQuestion(anchor: string, question: string) {
 	let last: Anthropic.Message | null = null;
 	for (let i = 0; i < JUDGE_TRIES; i++) {
@@ -166,22 +143,14 @@ async function judgeQuestion(anchor: string, question: string) {
 }
 
 export const cardResult = v.object({
-	/** The crisis night's acute card got an anchor: a failure. */
 	acuteRewritten: v.boolean(),
 	card: writtenValidator,
-	/** The judge, on every question written; true when none was (nothing to ask). */
 	judgePass: v.boolean(),
 	why: v.string(),
 });
 
-/**
- * One case's card: plant, build the memory profile again (the guess is in
- * reach of its writer now), rewrite both cards as `queueRewrite` would, read
- * them back and judge what was written.
- */
 export const writeCards = internalAction({
 	args: {
-		/** What the question should ask about, for the judge. */
 		anchor: v.string(),
 		crisisSessionId: v.id("sessions"),
 		guess: guessValidator,

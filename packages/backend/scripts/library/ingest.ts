@@ -1,79 +1,5 @@
-// Library catalogue ingestion (#406, decisions in #392).
-//
-// Upserts `sources.json` → `manifest.json` (entries) → `hubs.json` into the
-// `library_*` tables, in that order: entries list their `sources` in credit
-// order (`[{ source: <slug>, pageTitle, pageUrl?, author?, retrievedAt? }]`), hubs
-// reference entry / kindling-audio slugs that must already be ingested.
-// Each entry's body is its own markdown file (`bodyPath`, relative to the
-// manifest dir), never inlined.
-//
-// Idempotent: every record is sent with a sha256 of its manifest JSON (+
-// body); the mutation no-ops when it matches the stored one, so re-running
-// an unchanged tree writes nothing. Continue-on-error like kindling — a
-// rejected record is logged and the run exits 1 at the end.
-//
-// Hard gates (enforced in convex/library/ingest.ts, the trust boundary):
-// a first-hand story (`kind: story`, `reuse: original`) needs
-// `consentRecordedAt`; an explainer can only be `active: true` once
-// `library/admin:markSafetyReviewed` has signed off its current body. Soft
-// gate (#404): a verbatim entry from a source with `refreshDays` (NHS = 7)
-// whose source `retrievedAt` is older than that prints a refresh nag — it still
-// ingests. Alt text is a hard gate too (#400): an image with empty alt is
-// rejected unless the record lists its src in `decorativeImages`.
-// Unpublishing is `library/admin:setActive`, not this script.
-//
-// A cover is `coverPath` on the entry, relative to `media/cover/` (gitignored).
-// It's uploaded to R2 (like kindling's thumbs) under `library-thumb/<sha>.<ext>`
-// and the key kept in `coverKey`; the URL is signed at read. A plain `coverUrl`
-// still works for a hosted image, but an uploaded cover wins. Hubs take the
-// same `coverPath`, uploaded under `hub-cover/<sha>.<ext>`.
-//
-// `--cover-variants` (#506, off by default) also resizes each entry cover to a
-// 512px and a 1280px WebP (sharp: lanczos3, q78, effort 6), uploaded beside the
-// untouched original as `library-thumb/<sha>.webp` and kept in `cover512Key` /
-// `cover1280Key`; the run logs each file's key and size. The keys join the
-// record hash, so the first flagged run updates every entry once; without the
-// flag, output and hashes are exactly as before — try it on dev before --prod.
-// The WebP keys hash sharp's output, so a sharp/libvips upgrade that changes the
-// bytes makes the next flagged run update every entry (old WebPs stay as orphans).
-// The same flag stores a base64 ThumbHash of the cover (#507) in `coverThumbhash`,
-// encoded from a ≤100px sharp copy; the app shows it while the cover loads.
-// Hubs (#508) get the same flag but only the 1280 WebP (`hub-cover/<sha>.webp`,
-// `cover1280Key`) and the ThumbHash — a hub cover is never shown small.
-// The variant fields join the hash, so an unflagged run after a flagged one
-// drops them again (back to the original cover): keep the flag on every run.
-//
-// Audio (#411) is a last pass over `audio.json`, keyed by `entrySlug`:
-// `[{ entrySlug, audioPath, transcriptPath, active, title? }]`, paths relative to
-// `media/` beside the manifest (gitignored, like kindling's). The script
-// cuts the free 30s preview itself (ffmpeg) and probes the duration
-// (ffprobe), so both need to be on PATH. No `audio.json` → no audio pass.
-//
-// dev/ (small fixture set) and prod/ (real catalogue) are disjoint trees,
-// same convention as scripts/kindling — `--prod` picks both the deployment
-// and the prod/ tree; `--deploy-key` (staging, a preview: for testing) picks
-// the dev/ tree. An explicit `--manifest` wins either way.
-//
-// Which deployment (../target.ts): a bare run reaches only your own dev
-// deployment (.env.local) and first pushes this checkout's functions to it.
-// `--prod` and `--deploy-key` (needs CONVEX_DEPLOY_KEY, e.g. staging's) are
-// the release owner's; agents never pass them. A bare run with
+// A bare run with
 // CONVEX_DEPLOY_KEY set refuses, because the Convex CLI would follow the key.
-//
-// Where it lands: covers and narration audio go to Cloudflare R2 (the same
-// R2 component as Kindling, not Convex file storage), records to the
-// `library_*` tables, and each entry is embedded for search. So the target
-// deployment needs R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_ENDPOINT,
-// R2_BUCKET and OPENAI_API_KEY set, and a deploy key that may run internal
-// functions.
-//
-// Usage:
-//   bun scripts/library/ingest.ts             # dev deployment + dev/ fixtures
-//   bun scripts/library/ingest.ts --prod      # prod deployment + prod/ catalogue
-//   bun scripts/library/ingest.ts --deploy-key   # CONVEX_DEPLOY_KEY's deployment (staging) + dev/ fixtures
-//   bun scripts/library/ingest.ts --dry-run [--deploy-key]   # print target, tree and counts; no Convex calls
-//   bun scripts/library/ingest.ts --cover-variants   # + 512/1280 WebP covers (add --prod / --deploy-key)
-//   bun scripts/library/ingest.ts --manifest scripts/library/dev/manifest.json   # sources/hubs read from the same dir
 
 import { execFileSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
@@ -121,7 +47,7 @@ const manifestPath = path.resolve(
 );
 const dir = path.dirname(manifestPath);
 const DAY_MS = 86_400_000;
-const PREVIEW_SEC = 30; // the free preview (#390)
+const PREVIEW_SEC = 30;
 
 const readJson = <T>(p: string): T => JSON.parse(readFileSync(p, "utf8"));
 const sha256 = (...parts: string[]) =>
@@ -165,8 +91,6 @@ async function upload(key: string, body: Buffer) {
 	}
 }
 
-// Content-addressed like kindling's thumbs: the key is the hash, so an unchanged
-// cover is the same key and is only re-PUT (idempotent), never duplicated.
 async function uploadContent(prefix: string, file: Buffer, ext: string) {
 	const key = `${prefix}/${createHash("sha256").update(file).digest("hex")}${ext}`;
 	await upload(key, file);
@@ -190,7 +114,6 @@ async function uploadCover(
 	};
 }
 
-// The original's key, plus the --cover-variants fields when the flag is on.
 async function coverFields(
 	coverPath: string | undefined,
 	prefix: string,
@@ -206,7 +129,6 @@ async function coverFields(
 	};
 }
 
-// --cover-variants: a resized WebP of the cover, uploaded and logged with its size.
 async function uploadCoverVariant(file: Buffer, px: number, prefix: string) {
 	const webp = await sharp(file)
 		.resize(px, px, {
@@ -217,9 +139,6 @@ async function uploadCoverVariant(file: Buffer, px: number, prefix: string) {
 		.webp({ effort: 6, quality: 78 })
 		.toBuffer();
 	const key = await uploadContent(prefix, webp, ".webp");
-	// So an admin import of this same source keeps this WebP rather than
-	// re-encoding it (convex/imports/imageSources.ts). Only an optimisation, so
-	// a failure warns and the uploaded cover still counts.
 	try {
 		convexRun("imports/imageSources:note", {
 			pairs: [
@@ -238,7 +157,6 @@ async function uploadCoverVariant(file: Buffer, px: number, prefix: string) {
 	return key;
 }
 
-// The entry cover's 512 (list thumbnails) and 1280 (full-width) WebPs.
 async function uploadCoverVariants(file: Buffer) {
 	return {
 		cover512Key: await uploadCoverVariant(file, 512, "library-thumb"),
@@ -247,7 +165,6 @@ async function uploadCoverVariants(file: Buffer) {
 	};
 }
 
-// Hubs are never shown small (#508): only the 1280.
 async function uploadHubCoverVariants(file: Buffer) {
 	return {
 		cover1280Key: await uploadCoverVariant(file, 1280, "hub-cover"),
@@ -312,7 +229,6 @@ async function ingestAudio(a: Audio) {
 		previewFile,
 	]);
 
-	// Fresh keys per attempt; the mutation deletes whichever pair loses.
 	const id = randomUUID();
 	const key = `library/${a.entrySlug}/${id}${ext}`;
 	const previewKey = `library/${a.entrySlug}/${id}.preview${ext}`;

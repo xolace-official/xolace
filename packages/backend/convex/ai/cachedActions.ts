@@ -64,7 +64,6 @@ export const classifierAction = internalAction({
 		try {
 			return parseClassificationResponse(raw);
 		} catch {
-			// Retry once with stricter instruction
 			const retryResponse = await anthropic.messages.create({
 				max_tokens: 512,
 				messages: [

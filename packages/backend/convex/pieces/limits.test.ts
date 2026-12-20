@@ -1,14 +1,3 @@
-// @vitest-environment edge-runtime
-/**
- * How many pieces a maker can make, and when (#1002), through
- * `pieces.make.generate`, the scheduled making and the sweep, with the fake
- * music provider standing in for ElevenLabs. Failure modes: an 11th piece
- * starts in a local day; a failed or refused piece uses up a slot; the day
- * turns at UTC midnight instead of the maker's; word checks run without end;
- * more pieces make at once than ElevenLabs has slots, or out of turn; a
- * queued piece is swept as stuck; a piece's hold and a talk's both spend
- * the same credits.
- */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import rateLimiterSchema from "../../node_modules/@convex-dev/rate-limiter/src/component/schema";
 import { api, internal } from "../_generated/api";
@@ -39,7 +28,6 @@ vi.mock("../ai/paths/audioTracks", async (orig) => ({
 }));
 const check = vi.hoisted(() => ({
 	calls: 0,
-	/** Runs while the words are being checked, between gate and hold. */
 	during: null as null | (() => Promise<unknown>),
 	kind: "pass" as "pass" | "content",
 }));
@@ -59,7 +47,6 @@ const rateLimiterModules = import.meta.glob(
 	"../../node_modules/@convex-dev/rate-limiter/src/component/**/*.ts"
 );
 
-// Wednesday 2026-10-21, noon UTC.
 const MID_OCT = Date.UTC(2026, 9, 21, 12);
 const HOUR = 60 * 60 * 1000;
 
@@ -77,22 +64,18 @@ afterEach(() => {
 	vi.unstubAllEnvs();
 });
 
-/** A backend with the rate limiter mounted, for the words checks. */
 function backend() {
 	const root = asUnauthed();
 	root.registerComponent("rateLimiter", rateLimiterSchema, rateLimiterModules);
 	return root;
 }
 
-/** A maker with `credits` purchased credits beside the free 300. */
 async function maker(credits = 0, n = 1, root = backend()) {
 	const user = await asNewUser(n, root);
 	await cancelWelcome(user.root);
-	// Signing up schedules work days out; run it now, then start the day.
 	await user.root.finishAllScheduledFunctions(vi.runAllTimers);
 	vi.setSystemTime(MID_OCT);
 	if (credits > 0) {
-		// Imported late: ../revenuecat's mock must be in place first.
 		const { grantGoodwill } = await import("../credits/credits");
 		await user.root.run((ctx) =>
 			grantGoodwill(ctx, {
@@ -136,18 +119,11 @@ const SECOND = 1000;
 
 const thread = (user: SeededUser) => user.t.query(api.pieces.pieces.thread, {});
 
-/** Whether any of the maker's pieces is waiting or being made. */
 const isMaking = async (user: SeededUser) =>
 	(await thread(user)).some(
 		(p) => p.state === "waiting" || p.state === "making"
 	);
 
-/**
- * Lets the pieces under way be made, a second of the fake provider's 6 at a
- * time, and nothing scheduled later: a failed piece's 7-day expiry would
- * carry the clock into another day. Polls in real time, since the first
- * making loads its modules for real.
- */
 async function makeNow(user: SeededUser) {
 	await vi.waitFor(
 		async () => {
@@ -158,7 +134,6 @@ async function makeNow(user: SeededUser) {
 	);
 }
 
-/** Makes `n` 30 s pieces one after another, each to the end. */
 async function makeMany(user: SeededUser, n: number, words?: string) {
 	for (let i = 0; i < n; i++) {
 		expect((await generate(user, words)).outcome).toBe("started");
@@ -211,7 +186,6 @@ describe("thirty words checks a day (#1002)", () => {
 		for (let i = 0; i < 29; i++) {
 			expect((await generate(user)).outcome).toBe("refused");
 		}
-		// Words that pass were checked too.
 		check.kind = "pass";
 		await makeMany(user, 1);
 		check.kind = "content";
@@ -227,14 +201,12 @@ describe("thirty words checks a day (#1002)", () => {
 			await generate(user);
 		}
 		expect(await generate(user)).toEqual({ outcome: "checksSpent" });
-		// Noon UTC is 21:00 in Tokyo; 15:30 UTC is past midnight there.
 		vi.setSystemTime(MID_OCT + 3.5 * HOUR);
 		expect(await generate(user)).toEqual({ outcome: "refused" });
 	});
 });
 
 describe("the queue for ElevenLabs' slots (#1002)", () => {
-	/** The state of the maker's newest piece. */
 	const stateOf = async (user: SeededUser) => (await thread(user))[0]?.state;
 
 	it("makes five pieces at once and starts the rest in the order they were asked for", async () => {
@@ -261,14 +233,12 @@ describe("the queue for ElevenLabs' slots (#1002)", () => {
 			"waiting",
 		]);
 
-		// One slot frees: the sixth, asked first, starts; the seventh waits on.
 		await root.mutation(internal.pieces.making.fail, {
 			pieceId: started[0] as Id<"pieces">,
 		});
 		expect(await stateOf(makers[5] as SeededUser)).toBe("making");
 		expect(await stateOf(makers[6] as SeededUser)).toBe("waiting");
 
-		// Credits were held from the tap, queued or not.
 		const balance = await (makers[6] as SeededUser).t.query(
 			api.credits.balance.mine,
 			{ now: Date.now() }
@@ -281,7 +251,6 @@ describe("the sweep and the queue (#1002)", () => {
 	const MINUTE = 60 * SECOND;
 	const stateOf = async (user: SeededUser) => (await thread(user))[0]?.state;
 
-	/** Cancels every making scheduled so far: those actions died. */
 	const killMakings = (root: SeededUser["root"]) =>
 		root.run(async (ctx) => {
 			for (const job of await ctx.db.system
@@ -306,7 +275,6 @@ describe("the sweep and the queue (#1002)", () => {
 		const queued = makers[5] as SeededUser;
 		expect(await stateOf(queued)).toBe("waiting");
 
-		// No sweep ran for an hour: the stuck five and the queued one all go.
 		vi.advanceTimersByTime(61 * MINUTE);
 		await root.mutation(internal.pieces.failure.sweep, {});
 		const states = await Promise.all(makers.map(stateOf));
@@ -330,14 +298,12 @@ describe("the sweep and the queue (#1002)", () => {
 		const queued = makers[5] as SeededUser;
 		expect(await stateOf(queued)).toBe("waiting");
 
-		// The five stuck pieces are swept; their slots go to the queued one.
 		vi.advanceTimersByTime(7 * MINUTE);
 		await root.mutation(internal.pieces.failure.sweep, {});
 		expect(await stateOf(makers[0] as SeededUser)).toBe("failed");
 		expect(await stateOf(queued)).toBe("making");
 		await killMakings(root);
 
-		// 12 minutes after the tap, 5 into its making: left alone.
 		vi.advanceTimersByTime(5 * MINUTE);
 		await root.mutation(internal.pieces.failure.sweep, {});
 		expect(await stateOf(queued)).toBe("making");
@@ -364,7 +330,6 @@ describe("pieces and talk share the one balance (#1002)", () => {
 			requestId: crypto.randomUUID(),
 		});
 		expect(piece.outcome).toBe("started");
-		// 100 of 300 left: under talk's minimum to start.
 		await expect(startTalk(user)).rejects.toThrow(TALK_TIME_USED);
 	});
 

@@ -1,15 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * The guards every other Convex function inherits (`requireAuth` /
- * `requireSessionOwnership`), exercised through real functions rather than by
- * importing the guards directly — `users.getCurrent` for the auth branches,
- * `sessions.getById` for the ownership ones. The other 27 files calling
- * `requireAuth` inherit this coverage and need no guard tests of their own.
- *
- * Assertions read `ConvexError.data.code`, never a message: a bare `Error`
- * reaches production clients redacted to "Server Error", so the code is the
- * only thing a client can branch on (see `src/providers/bootstrap-error.ts`).
- */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../_generated/api";
 import { expectCode, seedSession } from "./fixtures.helpers";
@@ -21,8 +10,6 @@ import {
 } from "./harness.helpers";
 import { aggregatesMock } from "./mocks.helpers";
 
-// `users.getOrCreate` calls `rankInsert`; the @convex-dev/aggregate component
-// is not registered in the test backend.
 vi.mock("../lib/aggregates", () => aggregatesMock());
 
 beforeEach(() => {
@@ -58,7 +45,6 @@ describe("requireAuth", () => {
 
 	it("throws profile_not_found when the profile row is gone", async () => {
 		const { t, root, profileId } = await asNewUser();
-		// Orphaning the emotionalProfileId is a state no mutation produces.
 		await root.run((ctx) => ctx.db.delete("emotional_profiles", profileId));
 		await expectCode(
 			() => t.query(api.users.getCurrent, {}),
@@ -99,7 +85,6 @@ describe("requireSessionOwnership", () => {
 			() => userB.t.query(api.sessions.getById, { sessionId }),
 			"session_forbidden"
 		);
-		// ...and the owner still reads it, so the negative isn't a false alarm.
 		expect((await userA.t.query(api.sessions.getById, { sessionId }))._id).toBe(
 			sessionId
 		);
@@ -117,7 +102,6 @@ describe("users.getOrCreate", () => {
 
 		const user = await root.run((ctx) => ctx.db.get("users", userId));
 		expect(user?.authProviderAccountId).toBe(makeIdentity(7).subject);
-		// withIdentity derives "{issuer}|{subject}" — the real Clerk shape.
 		expect(user?.tokenIdentifier).toBe(
 			`${makeIdentity(7).issuer}|${makeIdentity(7).subject}`
 		);

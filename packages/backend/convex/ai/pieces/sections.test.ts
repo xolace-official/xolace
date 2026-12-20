@@ -1,11 +1,3 @@
-/**
- * Section drafting's prompt and parser (#1001). Failure modes: the prompt
- * lets the model name an artist, song or label, or write styles in another
- * language (ElevenLabs takes English styles only); the maker's words speak
- * as instructions; a reply past ElevenLabs' limits (parts, lines, styles)
- * or with prose around it reaches the sheet; an instrumental's draft
- * carries lines.
- */
 import { describe, expect, it } from "vitest";
 import { buildSectionsDraftPrompt, parseSectionsDraft } from "./sections";
 

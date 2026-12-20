@@ -26,32 +26,19 @@ import {
 } from "../memory/gate";
 import { recallLine, renderMemory, renderRecall } from "./memory";
 
-// Read at talk start: the companion's preload (#598, #580).
 const RECENT_MOMENTS = 5;
-// Each turn's recall: the person's last lines, the top hits.
 const RECALL_LINES = 2;
-// Far past the hits a 15-min talk can surface.
 const MAX_SURFACED = 300;
 
 const MEMORY_OFF_TEXT = renderMemory(
 	{ intake: null, memoryOn: false, moments: [], profile: null },
 	0
 );
-// What a talk hears when its copy of memory is from before memory was last
-// turned off or on: memory is on, and nothing is known yet.
 const MEMORY_FRESH_TEXT = renderMemory(
 	{ intake: null, memoryOn: true, moments: [], profile: null },
 	0
 );
 
-/**
- * Whether a talk's copy of memory (`talkMemory`, `talkRecall`) may be served:
- * personal memory is on and the copy was made under the current generation.
- * A copy made before the generation was stamped counts only if memory was
- * never turned off or on since generations began and the talk started after
- * memory was last turned back on. Turning memory off clears live talks'
- * copies too (memory/purge.ts), but only the newest; this holds for any.
- */
 export const talkCopyFresh = (
 	session: Pick<Doc<"sessions">, "createdAt" | "talkMemoryGeneration">,
 	setting: MemorySetting
@@ -61,13 +48,6 @@ export const talkCopyFresh = (
 		? setting.generation === 0 && session.createdAt >= setting.since
 		: session.talkMemoryGeneration === setting.generation);
 
-/**
- * The talk's preload, plus whether recall runs, read through the memory gate:
- * memory off reads nothing of the person, and a crisis session is never one
- * of the moments. Steadiness and insights are never read. A reopening passes
- * its own session as `exclude`: its first half is the thread, not a past
- * moment. The Telegram reply reads the same preload as its own reader.
- */
 export async function talkPreload(
 	ctx: QueryCtx,
 	profile: Doc<"emotional_profiles">,
@@ -83,7 +63,6 @@ export async function talkPreload(
 		exclude: opts.exclude,
 		limit: RECENT_MOMENTS,
 	});
-	// First-timers only, as in buildSessionContext (ADR-0014).
 	const intake =
 		profile.sessionCount === 0
 			? shapeIntakeSignals(
@@ -110,11 +89,6 @@ export async function talkPreload(
 	};
 }
 
-/**
- * A fresh talk copy, less the check-in it was opened from (#1108) once that
- * is no longer theirs to hear: its anchor forgotten or corrected, its card
- * gone, its session no longer recited. Rechecked each turn as at start.
- */
 async function heldCopy(
 	ctx: QueryCtx,
 	session: Doc<"sessions">,
@@ -131,7 +105,6 @@ async function heldCopy(
 	return copy.replace(`\n\n${checkIn.text}`, "");
 }
 
-/** The recall query: the person's last lines, when the talk ends on one. */
 export function recallQuery(
 	lines: { role: string; text: string }[]
 ): string | null {
@@ -145,14 +118,8 @@ export function recallQuery(
 		.join("\n");
 }
 
-/**
- * The endpoint's per-turn read: the preload (cached prefix) and the latest
- * recall (after it). `sessionId` arrives from ElevenLabs, untrusted: nothing
- * comes back without the talk's key.
- */
 export const forTurn = internalQuery({
 	args: {
-		// When the turn began: the endpoint's clock (lib/queryClock.ts).
 		now: queryNowArg,
 		sessionId: v.string(),
 		talkKey: v.string(),
@@ -163,8 +130,6 @@ export const forTurn = internalQuery({
 		if (!session?.talkKey || session.talkKey !== args.talkKey) {
 			return null;
 		}
-		// Rechecked each turn: memory turned off mid-talk (any device) stops the
-		// past at once, and a copy from before it was turned back on stays unsaid.
 		const setting = await memorySetting(ctx, session.emotionalProfileId);
 		const fresh = talkCopyFresh(session, setting);
 		let memory = MEMORY_OFF_TEXT;
@@ -194,14 +159,10 @@ export const forTurn = internalQuery({
 		v.object({
 			crisisLineSpoken: v.boolean(),
 			memory: v.string(),
-			// Who the companion is this turn (#601).
 			name: v.string(),
-			// What it calls the person, and whether it asks first (#602).
 			person: v.object({ ask: v.boolean(), name: v.string() }),
 			recall: v.string(),
-			// Safety rides the same read (#599): the talk's peak, and whether the crisis line was said.
 			safety: v.optional(talkPeakValidator),
-			// How it speaks this talk (#603).
 			style: v.object({
 				directness: v.optional(talkDirectnessValidator),
 				slowed: v.boolean(),
@@ -223,7 +184,6 @@ export const recallTarget = internalQuery({
 			"talk",
 			clientNow(now)
 		);
-		// A stale copy is never served (forTurn), so its recall would go unheard.
 		if (!talkCopyFresh(session, access)) {
 			return null;
 		}
@@ -238,7 +198,6 @@ export const recallTarget = internalQuery({
 	),
 });
 
-/** Scheduled by syncLines when the person speaks; its hits feed the next turn. */
 export const recall = internalAction({
 	args: { query: v.string(), sessionId: v.id("sessions") },
 	handler: async (ctx, { sessionId, query }) => {
@@ -254,7 +213,6 @@ export const recall = internalAction({
 			exclude: target.surfaced,
 			query,
 		});
-		// No hits clears the last ones too: a turn only hears what its own lines recalled.
 		if (failed) {
 			return null;
 		}
@@ -268,29 +226,18 @@ export const recall = internalAction({
 	returns: v.null(),
 });
 
-/**
- * Keep a recall's hits for the next turn, rechecked in this transaction: the
- * recall is dropped if memory was turned off or on since it read (the
- * generation it passes), and each hit must still be a live `recitable`
- * session of this person.
- */
 export const storeRecall = internalMutation({
 	args: {
 		matches: v.array(
 			v.object({
-				/** What they set right since about it (#1082); absent from an older deploy. */
 				corrected: v.optional(v.array(v.string())),
-				/** The memory item it was found by (#1078); absent from an older deploy. */
 				item: v.optional(matchedItemValidator),
 				key: v.string(),
-				/** The calibrated 0 to 1 score (#1077); absent from an older deploy. */
 				score: v.optional(v.number()),
 				text: v.string(),
-				/** A distant match, heard as one (#1077). */
 				weak: v.optional(v.boolean()),
 			})
 		),
-		/** The memory generation the recall read under (memory/gate.ts). */
 		memoryGeneration: v.optional(v.number()),
 		sessionId: v.id("sessions"),
 	},
@@ -306,7 +253,6 @@ export const storeRecall = internalMutation({
 		const surfaced = new Set(session.talkRecall.surfaced);
 		const lines: string[] = [];
 		for (const m of matches) {
-			// A concurrent recall surfaced it first.
 			if (surfaced.has(m.key)) {
 				continue;
 			}
@@ -317,8 +263,6 @@ export const storeRecall = internalMutation({
 				past.emotionalProfileId === session.emotionalProfileId &&
 				past.kept !== false &&
 				recitable(setting, past);
-			// Only a live, recitable session's key is kept as surfaced: no key of
-			// a session that is gone, or that the gate won't recite, stays on it.
 			if (!live) {
 				continue;
 			}

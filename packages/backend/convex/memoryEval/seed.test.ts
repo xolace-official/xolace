@@ -1,9 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * The memory eval's functions deploy everywhere, prod included (#1074). The
- * env switch is all that keeps them from writing there: off unless set, and
- * when on, they touch only eval people.
- */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { internal } from "../_generated/api";
 import { asNewUser, asUnauthed } from "../test/harness.helpers";

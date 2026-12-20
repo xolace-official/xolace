@@ -1,11 +1,3 @@
-/**
- * What staff see of pieces (#1004): piece usage per UTC day and tier with
- * its estimated cost, failures and refusals by kind, the month so far
- * against the ceiling, and one maker's ready pieces. Facts and titles only:
- * nothing here returns a piece's audio, its link, its description, its
- * lyrics, its sections or its plan, and the returns validators would refuse
- * one. Goodwill for a broken piece is `admin/credits.grantGoodwill`, as is.
- */
 import { v } from "convex/values";
 import { PIECE_COST_PER_MINUTE_USD } from "../credits/config";
 import { utcMonth } from "../credits/usage";
@@ -19,14 +11,12 @@ import {
 import { refusalsByDay } from "../pieces/refusals";
 import { daysBack, failuresOn, usageOn } from "../pieces/usage";
 
-/** Days the usage view shows: the last 30, today's included. */
 const USAGE_DAYS = 30;
 const MS_PER_MINUTE = 60_000;
 const CENTS_PER_DOLLAR = 100;
 
 const tier = v.union(v.literal("free"), v.literal("plus"));
 
-/** Requested minutes priced at what ElevenLabs bills, to the cent. */
 const estimatedCostUsd = (requestedMinutes: number) =>
 	Math.round(requestedMinutes * PIECE_COST_PER_MINUTE_USD * CENTS_PER_DOLLAR) /
 	CENTS_PER_DOLLAR;
@@ -42,8 +32,7 @@ const estimatedCostUsd = (requestedMinutes: number) =>
  * - `refusals`: words turned away each day by kind, counts only;
  * - `month`: `now`'s UTC month so far against the ceiling, as Make counts
  *   it (pieces charged and held).
- * Days from before #1004 shipped read as zero. `now` comes from the
- * admin's browser.
+ * `now` comes from the admin's browser.
  */
 export const usage = adminQuery({
 	args: { now: v.number() },
@@ -113,7 +102,6 @@ export const usage = adminQuery({
 	}),
 });
 
-/** A maker's ready pieces the view lists, newest first. */
 const MAKER_PIECES_LIMIT = 50;
 
 /**
@@ -150,7 +138,6 @@ export const makerPieces = adminQuery({
 	},
 	returns: v.array(
 		v.object({
-			/** How long it came back; null only on a row missing it. */
 			durationMs: v.union(v.number(), v.null()),
 			lengthS: v.number(),
 			madeAt: v.number(),

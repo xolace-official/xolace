@@ -1,5 +1,5 @@
 /**
- * A piece's composition plan (#997). Composing from a prompt and
+ * A piece's composition plan. Composing from a prompt and
  * `music_length_ms` came back short (100 s for a 2-minute piece), while a
  * plan's section durations are enforced on `music_v2_5`. So the provider
  * asks ElevenLabs for a plan (free), fits its sections to the length paid
@@ -9,9 +9,7 @@ import { fitSectionMs } from "../lib/shared";
 
 const SECTION_TAG = /^\s*(\[[^\]\n]+\])/;
 
-/** What an instrumental's section says when the plan gave it no name. */
 const NO_NAME = "[Instrumental]";
-/** What a wordless section avoids: ElevenLabs sings only the maker's lines. */
 export const NO_VOCALS = "vocals";
 
 export interface PlanChunk {
@@ -43,7 +41,6 @@ function isChunk(value: unknown): value is PlanChunk {
 	);
 }
 
-/** An instrumental keeps a section's `[name]` only: no words to sing. */
 function instrumentalChunk(chunk: PlanChunk): PlanChunk {
 	const name = SECTION_TAG.exec(chunk.text)?.[1] ?? NO_NAME;
 	const negative = chunk.negative_styles ?? [];
@@ -56,13 +53,6 @@ function instrumentalChunk(chunk: PlanChunk): PlanChunk {
 	};
 }
 
-/**
- * The plan ElevenLabs sent, with its sections fitted to `targetMs` and, for
- * an instrumental, its words taken out (`force_instrumental` can't go with a
- * plan). Undefined for anything that isn't a plan of text sections, or one
- * whose sections can't reach the length: the caller composes from the
- * prompt instead.
- */
 export function fitPlan(
 	value: unknown,
 	targetMs: number,

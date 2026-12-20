@@ -1,18 +1,3 @@
-// @vitest-environment edge-runtime
-/**
- * Making a piece from the Make tab (#997), through `pieces.make.generate`,
- * the scheduled making and `pieces.pieces.*`, with ElevenLabs faked at
- * `fetch` and R2 faked in memory. Failure modes: a generate holds nothing,
- * or holds twice for one tap; the maker is charged anything but the price
- * shown; two pieces make at once; a price the server didn't compute is
- * accepted; a maker short of credits gets a hold anyway; the call to
- * ElevenLabs drops `music_v2_5` or `force_instrumental`, or composes from
- * a plan that doesn't add up to the length paid for; a piece that comes
- * back short is charged in full; the MP3 is stored
- * re-encoded, under another prefix or without its sha256; another user can
- * get a maker's link; a failure keeps the credits; the fake provider runs
- * where it mustn't; a tap sent offline starts a piece minutes later (#1009).
- */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
@@ -50,7 +35,6 @@ vi.mock("../ai/paths/audioTracks", async (orig) => ({
 		},
 	},
 }));
-// The words check passes: what it turns away is ./words.test.ts's (#999).
 vi.mock("../ai/pieces/check", () => ({
 	checkPieceWords: async () => ({ kind: "pass" }),
 }));
@@ -63,17 +47,12 @@ vi.mock("../lib/rateLimits", async (orig) => ({
 }));
 vi.mock("../revenuecat", () => revenuecatMock(() => false));
 
-// Wednesday 2026-10-21, noon UTC (test users have no timezone → UTC).
 const MID_OCT = Date.UTC(2026, 9, 21, 12);
-/** A free user's monthly allotment. */
 const FREE = 300;
-/** An MP3 at 192 kbps CBR: 24 bytes a millisecond. */
 const mp3Of = (ms: number) => new Uint8Array(ms * 24);
-/** 30 s of it, and its sha256 (`head -c 720000 /dev/zero | shasum -a 256`). */
 const MP3_30S_SHA256 =
 	"943696a366338cdf1765680dd633ef600abb4a015c7c6bd3d41cd7d585bc98c8";
 
-/** A detailed-compose response as ElevenLabs sends it: JSON, then the MP3. */
 function detailed(json: unknown, audio: Uint8Array) {
 	const boundary = "b0undary42";
 	const enc = new TextEncoder();
@@ -109,7 +88,6 @@ const METADATA = {
 	},
 };
 
-/** A plan as `/v1/music/plan` sends it: its sections need not add up. */
 const PLAN = {
 	chunks: [
 		{
@@ -131,10 +109,6 @@ interface Body {
 	music_length_ms?: number;
 }
 
-/**
- * ElevenLabs: a plan, then a piece as long as asked, less `shortMs`. The
- * length asked is the plan's sections, else `music_length_ms`.
- */
 const answer =
 	({ json = METADATA as unknown, shortMs = 0 } = {}) =>
 	(url: string, init: RequestInit) => {
@@ -249,11 +223,9 @@ describe("generating a piece (#997)", () => {
 			model_id: "music_v2_5",
 			with_timestamps: false,
 		});
-		// A plan can't go with a prompt, a length or force_instrumental.
 		expect(sent).not.toHaveProperty("prompt");
 		expect(sent).not.toHaveProperty("music_length_ms");
 		expect(sent).not.toHaveProperty("force_instrumental");
-		// 10 s and 25 s, scaled to two minutes with their words taken out.
 		expect(sent.composition_plan).toEqual({
 			chunks: [
 				{
@@ -299,8 +271,6 @@ describe("generating a piece (#997)", () => {
 				"soft rain on a window, slow piano\n\nInstrumental only, with no vocals.",
 		});
 		expect(sent).not.toHaveProperty("composition_plan");
-		// As buffers: `toEqual` walks the 720,000 bytes one by one, about a
-		// second of the test's five, and past them on a busy runner.
 		const kept = bucket.get(`piece/${pieceId}/audio.mp3`) ?? new Uint8Array();
 		expect(Buffer.from(kept).equals(mp3Of(30_000))).toBe(true);
 		const stored = await user.root.run((ctx) => ctx.db.get("pieces", pieceId));
@@ -319,7 +289,6 @@ describe("generating a piece (#997)", () => {
 
 		const [piece] = await mine(user);
 		expect(piece).toMatchObject({ durationMs: 100_000, state: "ready" });
-		// 100 s of a 120 s piece held at 200: 166.7, rounded.
 		expect(await total(user)).toBe(FREE - 167);
 		const activity = await user.t.query(api.credits.activity.mine, {});
 		expect(activity[0]).toMatchObject({ credits: -167, kind: "piece" });
@@ -392,7 +361,6 @@ describe("generating a piece (#997)", () => {
 		});
 		expect(await total(user)).toBe(FREE);
 		expect(await mine(user)).toEqual([]);
-		// Nothing spent: the same words go through on a fresh tap.
 		const fresh = await generate(user, { tappedAt: Date.now() });
 		expect(fresh.outcome).toBe("started");
 	});
@@ -404,7 +372,6 @@ describe("generating a piece (#997)", () => {
 			"started"
 		);
 		await makeAll(user);
-		// An older app sends no tap time and is never stale.
 		expect((await generate(user)).outcome).toBe("started");
 	});
 });

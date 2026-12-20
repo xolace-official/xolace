@@ -1,9 +1,3 @@
-/**
- * A maker's pieces (#997): "Your pieces" reads `minePage`, the thread reads
- * `thread`, and a ready piece plays from `playable`'s link. Only the maker
- * ever gets any of them.
- */
-
 import {
 	paginationOptsValidator,
 	paginationResultValidator,
@@ -25,12 +19,7 @@ import {
 	wordTimestampValidator,
 } from "./validators";
 
-/** The most the thread and the unseen notices read: the newest. */
 const NEWEST_LIMIT = 50;
-/**
- * One hour, as the library's links: covers a listen and a pause, and the
- * client mints a new link past it (`usePlayback`).
- */
 const PIECE_URL_TTL_S = 3600;
 const MS_PER_S = 1000;
 
@@ -38,19 +27,19 @@ const pieceCard = v.object({
 	_id: v.id("pieces"),
 	description: v.string(),
 	durationMs: v.optional(v.number()),
-	/** Sung pieces have lyrics (#1000); the card says which it is. */
+	/** Sung pieces have lyrics; the card says which it is. */
 	instrumental: v.boolean(),
-	/** A ready piece its maker hasn't played yet (#1005): the card says "New". */
+	/** A ready piece its maker hasn't played yet: the card says "New". */
 	isNew: v.optional(v.boolean()),
 	lengthS: v.number(),
-	/** The maker's lyrics as sent (#1007), for Make again; none for an instrumental. */
+	/** The maker's lyrics as sent, for Make again; none for an instrumental. */
 	lyrics: v.optional(v.string()),
-	/** Where it was started (#1010), for the app's playback events (#1011). */
+	/** Where it was started, for the app's playback events. */
 	origin: pieceOriginValidator,
 	peaks: v.optional(v.array(v.number())),
 	price: v.number(),
 	requestedAt: v.number(),
-	/** The maker's section plan as sent (#1007), for Make again. */
+	/** The maker's section plan as sent, for Make again. */
 	sections: v.optional(pieceSectionsValidator),
 	state: v.union(v.literal("waiting"), v.literal("making"), v.literal("ready")),
 	title: v.optional(v.string()),
@@ -58,14 +47,8 @@ const pieceCard = v.object({
 
 type PieceRow = Doc<"pieces">;
 
-/** The title a piece shows: the maker's own (#1007), else ElevenLabs'. */
 const titleOf = (p: PieceRow) => p.renamedTitle ?? p.title;
 
-/**
- * A piece still on its way or ready, as its card shows it, with the words
- * the maker asked for (never what ElevenLabs made of them), which Make
- * again puts back in the composer (#1007), offline too.
- */
 const cardOf = (p: PieceRow, state: "waiting" | "making" | "ready") => ({
 	_id: p._id,
 	description: p.description,
@@ -84,7 +67,7 @@ const cardOf = (p: PieceRow, state: "waiting" | "making" | "ready") => ({
 });
 
 /**
- * A failed piece's card (#998): the words asked for, so "Use these words"
+ * A failed piece's card: the words asked for, so "Use these words"
  * can put them back, and the credits given back (the whole price).
  */
 const failedCard = v.object({
@@ -94,13 +77,13 @@ const failedCard = v.object({
 	lyrics: v.optional(v.string()),
 	released: v.number(),
 	requestedAt: v.number(),
-	/** The maker's section plan (#1001), for Use these words. */
+	/** The maker's section plan, for Use these words. */
 	sections: v.optional(pieceSectionsValidator),
 	state: v.literal("failed"),
 });
 
 /**
- * A piece ElevenLabs turned away after the hold (#999): the words asked
+ * A piece ElevenLabs turned away after the hold: the words asked
  * for, why, and its suggested words when it sent some, for Use this /
  * Edit mine. The hold is back whole; nothing was charged.
  */
@@ -115,11 +98,9 @@ const refusedCard = v.object({
 	state: v.literal("refused"),
 });
 
-/** A card the thread shows but "Your pieces" never lists. */
 export const isCleared = (p: PieceRow) =>
 	p.state === "failed" || p.state === "refused";
 
-/** The maker's pieces, newest first. */
 const newestFirst = (ctx: QueryCtx, profileId: Id<"emotional_profiles">) =>
 	ctx.db
 		.query("pieces")
@@ -128,7 +109,6 @@ const newestFirst = (ctx: QueryCtx, profileId: Id<"emotional_profiles">) =>
 		)
 		.order("desc");
 
-/** The maker's newest pieces, newest first: what the thread and the unseen notices read. */
 export const newestOf = (ctx: QueryCtx, profileId: Id<"emotional_profiles">) =>
 	newestFirst(ctx, profileId).take(NEWEST_LIMIT);
 
@@ -157,7 +137,7 @@ export const minePage = query({
 
 /**
  * One ready piece as its card, for its maker only: the full-screen player's
- * ⋯ menu (#1007), wherever the piece sits in the list. Anyone else's, or
+ * ⋯ menu, wherever the piece sits in the list. Anyone else's, or
  * one not ready, is null.
  */
 export const card = query({
@@ -170,7 +150,7 @@ export const card = query({
 });
 
 /**
- * The composer's thread (#998): the newest pieces, plus each failed or refused
+ * The composer's thread: the newest pieces, plus each failed or refused
  * piece's card until the maker dismisses it, reuses its words or it
  * expires.
  */
@@ -180,8 +160,6 @@ export const thread = query({
 		const { profile } = await requireAuth(ctx);
 		const pieces = await newestOf(ctx, profile._id);
 		return pieces.map((p) => {
-			// The words asked for, lyrics (#1000) and section plan (#1001)
-			// included, for Use these words.
 			const asked = {
 				_id: p._id,
 				description: p.description,
@@ -207,8 +185,8 @@ export const thread = query({
 });
 
 /**
- * Clears a failed piece's card (#998): ✕, or "Use these words" once the
- * app has put the words back in the composer; and a refused one's (#999):
+ * Clears a failed piece's card: ✕, or "Use these words" once the
+ * app has put the words back in the composer; and a refused one's:
  * ✕, Use this or Edit mine. Only the maker's own; anything else, or one
  * already gone, is left as it is.
  */
@@ -218,7 +196,6 @@ export const dismiss = mutation({
 		const { profile } = await requireAuth(ctx);
 		const piece = await ctx.db.get("pieces", pieceId);
 		if (piece && isCleared(piece) && piece.emotionalProfileId === profile._id) {
-			// Its Kindling twig offers again (#1010).
 			await forgetOnTwig(ctx, piece);
 			await ctx.db.delete("pieces", pieceId);
 		}
@@ -228,7 +205,7 @@ export const dismiss = mutation({
 });
 
 /**
- * Renames a maker's ready piece (#1007): up to 60 characters once trimmed,
+ * Renames a maker's ready piece: up to 60 characters once trimmed,
  * never blank, and no words check (only its maker ever sees it). What
  * ElevenLabs called it is kept. Anyone else's piece, or one not ready, is
  * left as it is.
@@ -237,8 +214,6 @@ export const rename = mutation({
 	args: { pieceId: v.id("pieces"), title: v.string() },
 	handler: async (ctx, { pieceId, title }) => {
 		const renamed = title.trim();
-		// Characters as the app's field counts them (code points), so an
-		// emoji is one.
 		if (!renamed || [...renamed].length > PIECE_TITLE_MAX_CHARS) {
 			throw new ConvexError({
 				code: ERROR_CODES.invalidPieceTitle,
@@ -258,7 +233,7 @@ export const rename = mutation({
 });
 
 /**
- * Deletes a maker's ready piece for good (#1007), after the app asked once:
+ * Deletes a maker's ready piece for good, after the app asked once:
  * the row and its audio in R2. No credits come back, it still counts toward
  * the day's ten, and its credit
  * activity line stays, no longer linking here. A piece Make again made
@@ -293,7 +268,6 @@ export const remove = mutation({
 	returns: v.null(),
 });
 
-/** The maker's own piece once it is ready; anyone else's, or one not ready, is null. */
 export async function readyOwn(ctx: QueryCtx, pieceId: Id<"pieces">) {
 	const { profile } = await requireAuth(ctx);
 	const piece = await ctx.db.get("pieces", pieceId);
@@ -339,7 +313,7 @@ export const playable = query({
 });
 
 /**
- * A ready piece as the full-screen player shows it (#1006), for its maker
+ * A ready piece as the full-screen player shows it, for its maker
  * only: anyone else, or a piece not ready, gets null. A sung piece carries
  * its word timings, which the lyrics follow; an instrumental carries none.
  */
@@ -368,9 +342,9 @@ export const listen = query({
 			_id: v.id("pieces"),
 			durationSec: v.number(),
 			instrumental: v.boolean(),
-			/** Not played yet (#1005), for the app's `first_play` (#1011). */
+			/** Not played yet, for the app's `first_play`. */
 			isNew: v.optional(v.boolean()),
-			/** Where it was started (#1010), for the app's playback events (#1011). */
+			/** Where it was started, for the app's playback events. */
 			origin: pieceOriginValidator,
 			peaks: v.optional(v.array(v.number())),
 			title: v.string(),

@@ -1,9 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * `users.getOrCreate` — the Xolace-channel-membership side effect (#374).
- * Asserted at the enqueue boundary (house style, see `scheduledCalls`): the
- * action itself is one try/catch around `addStreamChannelMembers`.
- */
 import { describe, expect, it, vi } from "vitest";
 import { api } from "../_generated/api";
 import { allScheduledCalls, expectCode } from "./fixtures.helpers";
@@ -30,8 +25,6 @@ describe("users.getOrCreate", () => {
 			user.t.mutation(api.users.getOrCreate, { authProvider: "google" })
 		).resolves.toBe(user.userId);
 
-		// Only the original signup scheduled the add — an already-active user is
-		// a pure lookup, no reason to hit Stream again on every app open.
 		const calls = (await allScheduledCalls(user.root)).filter((c) =>
 			c.name.endsWith("streamSetup:addToXolaceChannel")
 		);
@@ -39,8 +32,6 @@ describe("users.getOrCreate", () => {
 	});
 
 	it("the grace-period reactivation path also schedules the add, without erroring", async () => {
-		// asUserWithStatus onboards through getOrCreate (1 schedule), then forces
-		// the account into "deleted" the way the account-deletion sweep would.
 		const user = await asUserWithStatus("deleted");
 
 		const reactivated = await user.t.mutation(api.users.getOrCreate, {
@@ -48,10 +39,6 @@ describe("users.getOrCreate", () => {
 		});
 		expect(reactivated).toBe(user.userId);
 
-		// One from the original signup, one from reactivation — both carry the
-		// same profileId. Scheduling twice is fine: `addToXolaceChannel` calls
-		// Stream's `add_members`, which no-ops for an id already a member, so
-		// this never produces duplicate membership.
 		const calls = (await allScheduledCalls(user.root)).filter((c) =>
 			c.name.endsWith("streamSetup:addToXolaceChannel")
 		);

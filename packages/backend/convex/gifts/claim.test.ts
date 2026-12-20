@@ -1,13 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * Claiming a credit gift by its code (#1025), through the functions the app
- * calls, with RevenueCat's REST API stubbed and the real rate limiter.
- * Failure modes: a claim grants twice (again, or two at once); the giver
- * claims their own gift; an unknown, claimed, cancelled or refunded code is
- * claimed, or refused under the wrong code; a code typed in lower case or
- * without its dash isn't found; guesses aren't counted, so codes can be
- * brute-forced; the giver's list says who claimed, or when.
- */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import rateLimiterSchema from "../../node_modules/@convex-dev/rate-limiter/src/component/schema";
 import { api, internal } from "../_generated/api";
@@ -17,7 +8,6 @@ import { asNewUser, type SeededUser } from "../test/harness.helpers";
 
 const mocks = vi.hoisted(() => () => import("../test/mocks.helpers"));
 vi.mock("../lib/aggregates", async () => (await mocks()).aggregatesMock());
-// What the server tells PostHog: each claim's event, or a capture that fails.
 const posthog = vi.hoisted(() => ({
 	captured: [] as { event: string; properties?: Record<string, unknown> }[],
 	fails: false,
@@ -66,7 +56,6 @@ afterEach(() => {
 	vi.unstubAllEnvs();
 });
 
-/** A giver and a recipient on one backend, with the rate limiter mounted. */
 async function giverAndRecipient() {
 	const giver = await asNewUser();
 	giver.root.registerComponent(
@@ -78,7 +67,6 @@ async function giverAndRecipient() {
 	return { giver, recipient };
 }
 
-/** The giver buys a gift; resolves to its code. */
 async function buyGift(
 	giver: SeededUser,
 	transactionId = "txn_1",
@@ -86,7 +74,6 @@ async function buyGift(
 ) {
 	rc.buy(giver.profileId, { productId, transactionId });
 	await giver.t.action(api.gifts.give.recordPurchases, {});
-	// Newest first: the one just bought.
 	const [gift] = await giver.t.query(api.gifts.give.given, {});
 	if (!gift) {
 		throw new Error("the gift should be recorded");
@@ -123,7 +110,6 @@ describe("a claim grants once (#1025)", () => {
 		const code = await buyGift(giver);
 		await claim(recipient, code);
 
-		// The claimer's own retry reads as theirs, as when its answer was lost.
 		const theirs = {
 			claimed: true,
 			gift: { credits: 240, kind: "credits" },
@@ -272,10 +258,8 @@ describe("guessing codes (#1025)", () => {
 		expect(await claim(recipient, code)).toEqual(limited);
 		expect(await preview(recipient, code)).toEqual(limited);
 		expect(await purchased(recipient)).toBe(0);
-		// Someone else's tries are their own.
 		expect((await claim(other, code)).ok).toBe(true);
 
-		// Tries come back with time.
 		vi.setSystemTime(Date.now() + 60 * 60 * 1000);
 		expect(await claim(recipient, code)).toEqual({
 			code: "gift_already_claimed",
@@ -354,7 +338,6 @@ describe("what PostHog hears about a claim (#1025)", () => {
 	});
 });
 
-/** Account deletion past its grace period, until the drain is done. */
 async function deleteAccount(user: SeededUser) {
 	await user.root.run((ctx) =>
 		ctx.db.patch("users", user.userId, { accountStatus: "purging" })

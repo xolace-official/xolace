@@ -1,9 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * `exercises.getStandalone` and `completeStandalone`: the exercise Sit with this plays when
- * Today opens it outside a session (Three breaths, `reset`), and the streak credit for
- * finishing it. Active only, by its stable title, signed in.
- */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../_generated/api";

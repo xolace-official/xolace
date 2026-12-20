@@ -1,10 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * #697: a listen counts as showing up and earns First listen. What can go
- * wrong: the call logs nothing (or the wrong action), a listen-only day
- * doesn't extend the streak or count as a day showed up, or First listen is
- * awarded again on a later listen.
- */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
@@ -15,7 +9,7 @@ vi.mock("../lib/aggregates", () => aggregatesMock());
 vi.mock("../revenuecat", () => revenuecatMock(false));
 
 const DAY = 24 * 60 * 60 * 1000;
-const BASE = Date.UTC(2026, 0, 5, 12); // noon UTC; test users have no timezone → UTC
+const BASE = Date.UTC(2026, 0, 5, 12);
 
 beforeEach(() => {
 	vi.useFakeTimers();

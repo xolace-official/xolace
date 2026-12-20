@@ -6,17 +6,7 @@ import { milestoneDetailValidator } from "../streaks/milestones";
 import { badgeArt, badgeArtValidator } from "./art";
 import { type Achievement, findAchievement } from "./catalog";
 
-/**
- * The in-app unlock moment (#693): live badges the user hasn't been shown,
- * and the stamp that keeps them from showing again. Backfill rows are never
- * listed; they were earned before the user could have seen a moment. Nor are
- * badges left unseen too long (`foldUnseen`): a store build from before badges
- * never opens the moment, and a run of them on update would replay weeks.
- */
-
-/** More than ever land at once; the rest wait for the next moment. */
 const UNSEEN_LIMIT = 10;
-/** markSeen takes what one moment showed, so this is generous. */
 const MARK_LIMIT = 50;
 
 export const unseen = query({
@@ -25,8 +15,6 @@ export const unseen = query({
 		const { profile } = await requireAuth(ctx);
 		const rows: { achievement: Achievement; row: Doc<"user_achievements"> }[] =
 			[];
-		// Not take(): a row the catalog no longer knows can't use up a slot, since
-		// it's never shown and so never stamped.
 		for await (const row of ctx.db
 			.query("user_achievements")
 			.withIndex(
@@ -45,7 +33,6 @@ export const unseen = query({
 				break;
 			}
 		}
-		// Index order within a seenAt is creation order; earnedAt is what the user lived.
 		rows.sort((a, b) => a.row.earnedAt - b.row.earnedAt);
 		return await Promise.all(
 			rows.map(async ({ achievement, row }) => ({
@@ -55,7 +42,6 @@ export const unseen = query({
 				earnedAt: row.earnedAt,
 				id: row._id,
 				...(row.milestone && { milestone: row.milestone }),
-				// What it awarded at the time, not today's catalog value.
 				sparks: row.sparks,
 				title: achievement.title,
 			}))
@@ -94,12 +80,6 @@ export const markSeen = mutation({
 	returns: v.null(),
 });
 
-/**
- * A week on from a live award: if the moment never showed it, it moves to the
- * quiet side, so the summary (firstSight.ts) counts it instead. A scheduled
- * write, because a query can't watch the clock. `source` is what routes a row,
- * which is why an award before the backfill is written quietly too (award.ts).
- */
 export const foldUnseen = internalMutation({
 	args: {
 		achievementId: v.string(),

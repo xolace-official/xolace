@@ -9,29 +9,23 @@ import {
 	outreachChannelValidator,
 } from "../outreach/validators";
 
-/**
- * People counted per email state, at most. Past it the count reads as this
- * many: enough to show a deliverability problem without an unbounded read.
- */
 const NOT_REACHABLE_COUNT_CAP = 1000;
 
-/** Every outreach channel, in the order the admin lists them. */
 const CHANNELS: readonly OutreachChannel[] = ["push", "telegram", "email"];
 
 const channelConfigValidator = v.object({
 	channel: outreachChannelValidator,
 	enabled: v.boolean(),
-	/** Email only: people it can't reach, by why (#916). */
 	notReachable: v.optional(notReachableCountsValidator),
 	plan: channelPlanValidator,
 	updatedAt: v.optional(v.number()),
 });
 
 /**
- * Every channel's kill switch and plan (#914): its row, else the coded
- * default (email and Telegram ship off). `updatedAt` once an admin set it.
- * Email also says how many people it can't reach (#916): hard bounces and
- * spam complaints, each counted up to {@link NOT_REACHABLE_COUNT_CAP}.
+ * Every channel's kill switch and plan: its row, else the coded default
+ * (email and Telegram ship off). `updatedAt` once an admin set it. Email
+ * also says how many people it can't reach: hard bounces and spam
+ * complaints, each counted up to {@link NOT_REACHABLE_COUNT_CAP}.
  */
 export const listChannelConfigs = adminQuery({
 	args: {},
@@ -68,10 +62,9 @@ export const listChannelConfigs = adminQuery({
 });
 
 /**
- * Upsert a channel's outreach config (#760): the kill switch (`enabled`) and
- * whether it's open to free users or only Plus. Read inside `outreach.enqueue`
- * on every call, so it takes effect at once. Turning a channel off never
- * unlinks anyone; routing falls through to the next channel.
+ * Upsert a channel's outreach config: the kill switch (`enabled`) and
+ * whether it's open to free users or only Plus. Turning a channel off never unlinks anyone; routing falls through to the
+ * next channel.
  */
 export const setChannelConfig = adminMutation({
 	args: {

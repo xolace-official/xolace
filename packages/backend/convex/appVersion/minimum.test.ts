@@ -1,10 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * The minimum supported app version (required update), as the app reads it
- * and staff set it. Failure modes: the app can't read it before sign-in; a
- * non-admin sets it; a typo like "1.2O" blocks everyone; clearing it leaves
- * the old value; a change doesn't say who made it and when.
- */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../_generated/api";
 import {

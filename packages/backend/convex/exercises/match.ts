@@ -2,7 +2,6 @@ import { SIMILARITY_FLOOR } from "../ai/paths/bind";
 import { freeEmotionFamily } from "../lib/understandingVocab";
 
 export interface MatchInput {
-	/** The safeguard's read (see `isAtRisk`); absent = not at risk. */
 	atRisk?: boolean;
 	confirmationState: "confirmed" | "refined" | "gave_up" | "abandoned";
 	entryType: string;
@@ -24,11 +23,6 @@ export type ExerciseTitle =
 	| "not_only_you"
 	| "name_the_room";
 
-/**
- * All a flagged session is ever offered: grounding that asks nothing of the
- * feeling itself. The owner's call (B16): Three breaths, Find your edges,
- * Slow it down and Name the room may be given in a crisis.
- */
 const GROUNDING: ReadonlySet<ExerciseTitle> = new Set([
 	"reset",
 	"find_your_edges",
@@ -36,26 +30,19 @@ const GROUNDING: ReadonlySet<ExerciseTitle> = new Set([
 	"name_the_room",
 ]);
 
-/** Whether a flagged session may play this exercise (by its seeded title). */
 export function isGroundingTitle(title: string): boolean {
 	return [...GROUNDING].some((t) => t === title);
 }
 
 const HIGH_INTENSITY = 8;
-/** Anger at or above this reaches for Pause before you act first. */
 const PAUSE_FIRST_INTENSITY = 6;
 
-/**
- * A flagged session: the safeguard's read (`isAtRisk`) or intensity 8 and
- * above. It gets only the grounding exercises.
- */
 export function isFlagged(
 	input: Pick<MatchInput, "atRisk" | "intensity">
 ): boolean {
 	return input.atRisk === true || input.intensity >= HIGH_INTENSITY;
 }
 
-/** The safeguard's read of a session, as stored or as just decided. */
 export function isAtRisk(signal: {
 	riskFlag?: boolean;
 	safeguardLevel?: string;
@@ -127,19 +114,12 @@ const LONELY_TAGS = new Set([
 	"unseen",
 ]);
 
-/** Best-chunk similarity to tonight's text by exercise title (#569); a title may be missing. */
 export type ExerciseSimilarity = Record<string, number>;
 
 function hasTag(tags: string[], set: Set<string>): boolean {
 	return tags.some((t) => set.has(t.toLowerCase()));
 }
 
-/**
- * Returns ranked exercises (primary + fallbacks). Never returns an empty list.
- * Every step is a rule (ADR 0021); only the catch-all ranks on `similarity`.
- * A flagged session gets only the grounding four, Three breaths first and the
- * rest in the order its feeling would have put them.
- */
 export function matchExercise(
 	input: MatchInput,
 	similarity?: ExerciseSimilarity
@@ -162,8 +142,6 @@ function rankExercises(
 		userLanguageTags,
 		confirmationState,
 	} = input;
-	// Family, so a finer emotion (stress) steers like its parent (anxiety) — ADR 0018,
-	// and a free-text granular label (worried) like the emotion it means (#536).
 	const words = [
 		...freeEmotionFamily(primaryEmotion),
 		...(granularLabel === undefined ? [] : freeEmotionFamily(granularLabel)),
@@ -293,8 +271,6 @@ function rankExercises(
 	if (!similarity) {
 		return order;
 	}
-	// Above the floor by meaning, closest first; the rest keep today's order.
-	// Raw scores, no bands: exercises have no history rules to break ties.
 	const close = order
 		.filter((t) => (similarity[t] ?? -1) >= SIMILARITY_FLOOR.exercise)
 		.sort((a, b) => (similarity[b] ?? -1) - (similarity[a] ?? -1));

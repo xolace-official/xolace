@@ -1,9 +1,3 @@
-/**
- * The response half of the Custom LLM relay (#591): Anthropic stream events
- * out as OpenAI `chat.completion.chunk` SSE. Pure; the request half is
- * openaiCompat.ts.
- */
-
 export interface ChunkMeta {
 	created: number;
 	id: string;
@@ -23,7 +17,6 @@ export interface OpenAIDelta {
 	}[];
 }
 
-/** One `chat.completion.chunk` SSE event. */
 export function sseChunk(
 	meta: ChunkMeta,
 	delta: OpenAIDelta,
@@ -41,7 +34,6 @@ export function sseChunk(
 
 export const SSE_DONE = "data: [DONE]\n\n";
 
-/** The slice of Anthropic's stream events the relay reads. */
 export interface StreamEvent {
 	content_block?: { type: string; id?: string; name?: string };
 	delta?: {
@@ -54,7 +46,6 @@ export interface StreamEvent {
 	type: string;
 }
 
-/** Anthropic's stop reason as OpenAI's finish reason. */
 function finishReasonOf(reason: string | null | undefined): FinishReason {
 	if (reason === "tool_use") {
 		return "tool_calls";

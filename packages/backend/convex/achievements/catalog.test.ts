@@ -76,7 +76,6 @@ describe("launch catalog (#683, #687)", () => {
 describe("badge art keys (#687, #690)", () => {
 	it("name every image an achievement can show, so the upload script has a finite list", () => {
 		const shown = new Set(FIXED_ACHIEVEMENTS.map((a) => a.artKey));
-		// Ten years of streak covers every stage, the bonfire and every star count.
 		for (let days = 1; days <= 3650; days++) {
 			const art = findAchievement(`streak-${days}`)?.artKey;
 			if (art) {

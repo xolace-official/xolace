@@ -1,8 +1,3 @@
-/**
- * The recipient's side: the letters Xolace placed with the caller. Only the
- * words and the caller's own marks come back: never the sender, a date, the
- * aim, or why it was placed. A reported letter is gone from here at once.
- */
 import { ConvexError, v } from "convex/values";
 import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
@@ -71,10 +66,6 @@ export const get = query({
 	returns: v.union(receivedLetterValidator, v.null()),
 });
 
-/**
- * The caller's received letter, or `letter_not_found`: another user's letter
- * and a reported one read exactly like one that doesn't exist.
- */
 async function ownReceived(
 	ctx: MutationCtx,
 	id: Id<"letters">,
@@ -95,10 +86,6 @@ async function ownReceived(
 	return { letter, profileId: profile._id };
 }
 
-/**
- * The letter no longer holds the caller's one unopened slot, so they may
- * receive again once their week's rest is up.
- */
 async function releaseUnopened(
 	ctx: MutationCtx,
 	profileId: Id<"emotional_profiles">,
@@ -115,14 +102,9 @@ async function releaseUnopened(
 	await refreshPool(ctx, profileId, now);
 }
 
-/**
- * The sender behind a received letter, for `block` and `report` only: after
- * their wipe, the server-only link it left. Never returned to anyone.
- */
 const senderForBlock = (letter: Doc<"letters">) =>
 	letter.senderProfileId ?? letter.wipedSenderProfileId;
 
-/** That sender is never matched to this recipient again (#750). */
 async function block(
 	ctx: MutationCtx,
 	letter: Doc<"letters">,
@@ -184,8 +166,6 @@ export const acknowledge = mutation({
 			acknowledgedAt: now,
 			openedAt: letter.openedAt ?? now,
 		});
-		// Acknowledged from the list without opening it first: it's opened now,
-		// and counted as opened like any other.
 		if (letter.openedAt === undefined) {
 			await captureLetterEvent(ctx, profileId, { event: "letter_opened" });
 		}
@@ -253,8 +233,6 @@ export const report = mutation({
 		const now = Date.now();
 		await ctx.db.patch("letters", args.id, { reportedAt: now });
 		await block(ctx, letter, profileId, "report", now);
-		// After the sender's wipe the letter no longer names them: the review
-		// does, as a wipe's open reviews do, so a confirm can still strike.
 		const wiped =
 			letter.senderProfileId === undefined
 				? letter.wipedSenderProfileId

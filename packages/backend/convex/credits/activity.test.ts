@@ -1,12 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * A user's recent credit activity (#970), read through `credits.activity.mine`.
- * Failure modes: it shows someone else's ledger; a talk reads as its hold,
- * settle and give-back (three lines) rather than one, or as what it held
- * rather than what it used; a talk that cost nothing clutters the list; a
- * pack, its refund, a refill, a Plus change or a goodwill grant is
- * mislabelled; entries come out of order, or past the limit.
- */
 import { Credits } from "@clipin/convex-credits";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, components, internal } from "../_generated/api";
@@ -37,7 +29,6 @@ vi.mock("../lib/rateLimits", async (orig) => ({
 }));
 vi.mock("../revenuecat", () => revenuecatMock(() => plus.on));
 
-// Wednesday 2026-10-21, noon UTC (test users have no timezone → UTC).
 const MID_OCT = Date.UTC(2026, 9, 21, 12);
 const MINUTE = 60 * 1000;
 const PACK = "xolace_credits_1200";
@@ -64,7 +55,6 @@ afterEach(() => {
 	vi.unstubAllEnvs();
 });
 
-/** Kind and credits of each entry, newest first. */
 const activity = async (user: SeededUser, limit?: number) =>
 	(await user.t.query(api.credits.activity.mine, { limit })).map(
 		({ credits, kind, pending }) => ({ credits, kind, pending })
@@ -101,9 +91,9 @@ describe("credit activity (#970)", () => {
 
 	it("a talk across both buckets is still one entry", async () => {
 		const user = await asNewUser();
-		await buy(user, "txn_1"); // 300 allotted + 1200 purchased
+		await buy(user, "txn_1");
 		later();
-		await talkFor(user, 400); // holds 900: 300 + 600; uses 300 + 100
+		await talkFor(user, 400);
 		const [latest] = await activity(user);
 		expect(latest).toEqual({ credits: -400, kind: "talk", pending: false });
 	});
@@ -119,7 +109,7 @@ describe("credit activity (#970)", () => {
 	it("a talk that cost nothing is left out", async () => {
 		const user = await asNewUser();
 		later();
-		await talkFor(user, 5); // under 10 seconds: all given back
+		await talkFor(user, 5);
 		expect(await activity(user)).toEqual([
 			{ credits: 300, kind: "refill", pending: false },
 		]);
@@ -159,7 +149,7 @@ describe("credit activity (#970)", () => {
 
 	it("a refund of a pack already spent still shows, taking nothing", async () => {
 		const user = await asNewUser();
-		await buy(user, "txn_1"); // 300 allotted + 1200 purchased
+		await buy(user, "txn_1");
 		later();
 		await talkFor(user, 900);
 		await talkFor(user, 600);
@@ -184,11 +174,10 @@ describe("credit activity (#970)", () => {
 		const user = await asNewUser();
 		await refillNow(user);
 		later();
-		const opening = await startTalk(user); // holds October's 300
+		const opening = await startTalk(user);
 		vi.setSystemTime(Date.UTC(2026, 10, 1, 0, 1));
 		await settle(user, opening, 60);
 		expect(await activity(user)).toEqual([
-			// The 240 it didn't use were October's: forfeited, as a leftover is.
 			{ credits: -240, kind: "refill", pending: false },
 			{ credits: 300, kind: "refill", pending: false },
 			{ credits: -60, kind: "talk", pending: false },
@@ -264,9 +253,9 @@ describe("credit activity (#970)", () => {
 
 	it("never skips a newer entry for an older one when a bucket's movements run long", async () => {
 		const user = await asNewUser();
-		await buy(user, "txn_1"); // purchased: the pack, its only movement
+		await buy(user, "txn_1");
 		later();
-		plus.on = true; // 1,800 allotted: a talk's whole hold comes from them
+		plus.on = true;
 		await user.root.mutation(internal.premium.onEntitlementActivated, {
 			...ENTITLEMENT,
 			appUserId: user.profileId,
@@ -279,7 +268,6 @@ describe("credit activity (#970)", () => {
 		}
 		expect(await activity(user, 2)).toEqual([
 			{ credits: -60, kind: "talk", pending: false },
-			// Going Plus was the first allotted write: the refill, to 1,800.
 			{ credits: 1800, kind: "refill", pending: false },
 		]);
 	});
@@ -309,7 +297,6 @@ const settle = (
 		talk: { sessionId, talkKey },
 	});
 
-/** Buys a credit pack through RevenueCat's webhook. */
 async function buy(user: SeededUser, transactionId: string, productId = PACK) {
 	rc.buy(user.profileId, { productId, transactionId });
 	const res = await postPack(
@@ -324,13 +311,8 @@ async function buy(user: SeededUser, transactionId: string, productId = PACK) {
 	expect(res.status).toBe(200);
 }
 
-/**
- * The refill is lazy: it lands with the first write. A talk under the
- * minimum writes one and costs nothing.
- */
 const refillNow = (user: SeededUser) => talkFor(user, 0);
 
-/** Talks `seconds` and settles it. */
 async function talkFor(user: SeededUser, seconds: number) {
 	const opening = await startTalk(user);
 	later();

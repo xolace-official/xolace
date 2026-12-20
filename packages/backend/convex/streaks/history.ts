@@ -9,15 +9,11 @@ import {
 } from "./activityLog";
 import { profileTimezone } from "./state";
 
-// ponytail: one read of the whole log. ≤6 rows/day, so this covers years of
-// daily use; past it the *oldest* days drop off. Page by year once a real
-// history nears it. daysShowedUp is counted from this read, so it caps too —
-// a lifetime counter on emotional_profiles is the upgrade.
 const MAX_LOG_ROWS = 8000;
 const MAX_FROZEN_ROWS = 2000;
 
 /**
- * The contribution graph's data (#438): every logged local day with its
+ * The contribution graph's data: every logged local day with its
  * action kinds, action-type-agnostic. `breadth` counts distinct full-credit
  * kinds — repeats and zero-weight actions (quotes) never shade a day, but stay
  * in `actions` for the breakdown readout.
@@ -37,8 +33,6 @@ export const get = query({
 				.order("desc")
 				.take(MAX_LOG_ROWS)
 		).reverse();
-		// A full page may have cut the oldest day mid-way — drop it rather than
-		// report it with partial breadth.
 		if (logs.length === MAX_LOG_ROWS) {
 			logs = logs.filter((log) => log.dayKey !== logs[0].dayKey);
 		}
@@ -50,7 +44,6 @@ export const get = query({
 			.order("desc")
 			.take(MAX_FROZEN_ROWS);
 
-		// The index sorts by dayKey, so each day's rows arrive together.
 		const days: {
 			dayKey: string;
 			breadth: number;
@@ -68,7 +61,6 @@ export const get = query({
 			}
 		}
 
-		// Join is day one — or earlier, if log history predates the profile row.
 		const joinDay = localDayKey(profile.createdAt, timezone);
 		return {
 			days,

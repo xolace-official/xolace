@@ -1,10 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * #765: inbound processing for strangers, through the real webhook route and
- * the `telegramInbound` pool, verified on the recorded Bot API calls. What
- * can go wrong: a stranger is replied to on every message; a linked chat or a
- * group gets the stranger reply; message text stays stored.
- */
 import { describe, expect, it, vi } from "vitest";
 import { asNewUser } from "../../test/harness.helpers";
 import { aggregatesMock, revenuecatMock } from "../../test/mocks.helpers";
@@ -88,7 +82,6 @@ describe("strangers", () => {
 		await post(t, messageUpdate(), secret);
 		await processSoon(t);
 
-		// Answered by the AI reply (#770), never the stranger line.
 		expect(sent("sendMessage").map((c) => c.params.text)).not.toContain(
 			STRANGER_REPLY
 		);

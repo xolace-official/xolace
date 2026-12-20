@@ -1,12 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * Anticipated moments (#1087) through the memory module and the outreach
- * layer: sessions on different days are extracted by a model whose reply each
- * test sets, the check-in candidates are swept when they fall due, and what
- * goes out is read off the outreach rows and the pushes. The model and the
- * push provider are the only stand-ins; the policy, the store, the gate, the
- * router and the delivery are real.
- */
 import batchWorkerTest from "@convex-dev/batch-worker/test";
 import workpoolTest from "@convex-dev/workpool/test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -42,7 +34,6 @@ vi.mock("../streamSetup", async (orig) => ({
 	addToXolaceChannel: noopJob(),
 }));
 
-/** The forget workflow never runs here. */
 vi.mock("@convex-dev/workflow", async (orig) => {
 	const real = await orig<typeof import("@convex-dev/workflow")>();
 	class WorkflowManager extends real.WorkflowManager {
@@ -63,7 +54,6 @@ vi.mock("../lib/pushNotifications", () => ({
 	},
 }));
 
-/** What the extraction model "returns", and every prompt it was sent. */
 const model = vi.hoisted(() => ({
 	calls: [] as { system: string; user: string }[],
 	reply: '{"items":[]}',
@@ -97,10 +87,8 @@ const replyWith = (items: Record<string, unknown>[]) => {
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
-/** Sunday 29 November 2026, seven in the evening in London (UTC in winter). */
 const FIRST_SUNDAY = Date.UTC(2026, 10, 29, 19);
 const sunday = (n: number) => FIRST_SUNDAY + n * 7 * DAY;
-/** Sunday 20 December 2026, six in the evening in London. */
 const CHECK_IN_AT = Date.UTC(2026, 11, 20, 18);
 
 const VENT =
@@ -166,7 +154,6 @@ async function setNotifications(
 
 const drain = () => user.root.finishAllScheduledFunctions(vi.runAllTimers);
 
-/** Cancel what a seeded session scheduled for itself, keeping the test's time. */
 async function cancelPending() {
 	const now = Date.now();
 	vi.clearAllTimers();
@@ -182,7 +169,6 @@ async function cancelPending() {
 	});
 }
 
-/** A finished session told at `at`, its items extracted from the set reply. */
 async function toldAt(
 	at: number,
 	rawInput = VENT,
@@ -207,7 +193,6 @@ async function toldAt(
 	return sessionId;
 }
 
-/** Sundays seen: the moment told on each of `weeks` Sundays from the first. */
 async function seenOnSundays(weeks: number[]) {
 	replyWith([SUNDAYS]);
 	for (const n of weeks) {
@@ -244,7 +229,6 @@ const storedMoment = async () => {
 const candidates = () =>
 	user.root.run((ctx) => ctx.db.query("event_check_ins").collect());
 
-/** Sweep the check-ins due at `at`, and let what they send go. */
 async function sweepAt(at: number) {
 	vi.setSystemTime(at);
 	await user.root.mutation(internal.memory.checkIns.sweep, {});
@@ -263,7 +247,6 @@ const turnMemory = (reader: "mirror" | "talk" | "dailyQuote") =>
 		openMemory(ctx, user.profileId, reader, Date.now())
 	);
 
-/** A tool they said helped, kept by hand: no session, so no model call. */
 const keepTool = (text: string, whenToUse: string, importance = 0.6) =>
 	user.root.run((ctx) =>
 		ctx.db.insert("memory_items", {
@@ -301,7 +284,6 @@ describe("an anticipated moment (#1087)", () => {
 				told: false,
 			}),
 		]);
-		// Sunday 13 December's evening has gone: the next Sunday's.
 		expect(await candidates()).toEqual([
 			expect.objectContaining({ date: "2026-12-20", dueAt: CHECK_IN_AT }),
 		]);
@@ -311,7 +293,6 @@ describe("an anticipated moment (#1087)", () => {
 		replyWith([SUNDAYS]);
 		await toldAt(sunday(0));
 		await toldAt(sunday(0) + HOUR);
-		// Sunday's dread again on Monday, Tuesday and Wednesday: one week.
 		await toldAt(sunday(0) + 2 * DAY);
 		await toldAt(sunday(0) + 3 * DAY);
 		await toldAt(sunday(1));
@@ -373,7 +354,6 @@ describe("an anticipated moment's check-in (#1087)", () => {
 				moment: {
 					itemId: (await storedMoment())._id,
 					kind: "memory_item",
-					// Said near its hour or not at all: three hours on.
 					until: CHECK_IN_AT + 3 * HOUR,
 				},
 			})
@@ -384,7 +364,6 @@ describe("an anticipated moment's check-in (#1087)", () => {
 
 	it("never goes the morning after, when their hours kept it from its evening", async () => {
 		await seenOnSundays([0, 1, 2]);
-		// Their hours changed since it was planned: 18:00 is now quiet.
 		await setNotifications({
 			quietWindow: { dontReachAfter: 17, dontReachBefore: 9 },
 		});
@@ -416,7 +395,6 @@ describe("an anticipated moment's check-in (#1087)", () => {
 		await sweepAt(CHECK_IN_AT);
 		await sweepAt(Date.UTC(2027, 0, 3, 18));
 		await sweepAt(Date.UTC(2027, 0, 17, 18));
-		// Last seen 13 December: 31 January is seven weeks on.
 		expect(await candidates()).toEqual([]);
 		expect(await checkIns()).toHaveLength(3);
 	});
@@ -434,7 +412,6 @@ describe("an anticipated moment's check-in (#1087)", () => {
 		});
 		await sweepAt(CHECK_IN_AT);
 		expect(await checkIns()).toEqual([]);
-		// Seen again, it stays off.
 		await toldAt(sunday(4));
 		expect(await moments()).toEqual([]);
 		expect(await candidates()).toEqual([]);
@@ -464,7 +441,6 @@ describe("an anticipated moment's check-in (#1087)", () => {
 		});
 		await sweepAt(CHECK_IN_AT);
 		expect(await checkIns()).toEqual([]);
-		// Within its undo window, in other words: nothing new is learnt.
 		replyWith([{ ...SUNDAYS, text: "Sunday nights are heavy for them." }]);
 		await toldAt(Date.UTC(2026, 11, 17, 12));
 		expect(await moments()).toEqual([]);
@@ -487,7 +463,6 @@ describe("an anticipated moment's check-in (#1087)", () => {
 				await ctx.db.delete("event_check_ins", row._id);
 			}
 		});
-		// Tuesday the 22nd: Sunday the 27th is within the fortnight.
 		replyWith([SUNDAYS]);
 		await toldAt(Date.UTC(2026, 11, 22, 12));
 		expect(await candidates()).toEqual([
@@ -511,7 +486,6 @@ describe("an anticipated moment's check-in (#1087)", () => {
 
 describe("a backfill's anticipated moments (#1087)", () => {
 	it("check in for no recurrence that stopped coming up", async () => {
-		// Three Sundays in September, read only now, as the backfill reads.
 		const september = Date.UTC(2026, 8, 6, 19);
 		replyWith([SUNDAYS]);
 		for (const n of [0, 1, 2]) {
@@ -520,8 +494,6 @@ describe("a backfill's anticipated moments (#1087)", () => {
 			});
 		}
 		expect(model.calls[0]?.user).toContain("Sunday 6 September 2026");
-		// Kept as a moment for them to see, never checked in on, and never
-		// around now for the mirror and Talk.
 		expect(await moments()).toEqual([
 			expect.objectContaining({ sightings: 3 }),
 		]);
@@ -539,18 +511,15 @@ describe("a backfill's anticipated moments (#1087)", () => {
 			quote: "Mondays at the office",
 			text: "Monday mornings tend to weigh on them, at the office.",
 		};
-		// Each day's session holds both: one read, as the backfill reads.
 		replyWith([SUNDAYS, MONDAYS]);
 		for (const n of [0, 1, 2]) {
 			await toldAt(sunday(n), `${VENT} Mondays at the office too.`);
 		}
 		expect(await moments()).toHaveLength(2);
-		// A week apart at least: Sunday the 20th, then Monday the 28th.
 		expect((await candidates()).map((c) => c.date).sort()).toEqual([
 			"2026-12-20",
 			"2026-12-28",
 		]);
-		// Sent, Sunday's next waits a week past Monday's: the 10th, not the 3rd.
 		await sweepAt(CHECK_IN_AT);
 		expect((await candidates()).map((c) => c.date).sort()).toEqual([
 			"2026-12-28",

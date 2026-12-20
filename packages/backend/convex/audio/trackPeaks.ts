@@ -9,26 +9,9 @@ import {
 import { trackPeaksValidator } from "../lib/validators";
 import { assertPeaks } from "./peaks";
 
-/**
- * `audio_tracks.peaks`, around the measuring action (`measurePeaks.ts`, which
- * needs Node for its decoder). `measurePeaksLater` is called whenever a
- * support track gets new audio (the admin's New track and Replace audio in
- * `admin/audio.ts`; the shared upsert behind the Kindling script and admin
- * imports, `ai/paths/audioTracks.ts upsertTrackRecord`), and again when the
- * same audio comes back to a track still missing its peaks, by the admin's
- * Measure again, and by `migrations:backfillTrackPeaks`.
- */
-
-/**
- * Only support tracks draw a waveform: music always draws the plain line
- * (redesign handoff `player.md` §1–2), so it isn't measured. That's 432 of
- * the 442 tracks and nearly all the decoding; measuring music later is this
- * function and a backfill re-run.
- */
 export const drawsWaveform = (track: Pick<Doc<"audio_tracks">, "family">) =>
 	track.family === "support";
 
-/** Measure a support track's peaks in the background, after `delayMs`. */
 export async function measurePeaksLater(
 	ctx: MutationCtx,
 	track: Pick<Doc<"audio_tracks">, "_id" | "family">,
@@ -41,7 +24,6 @@ export async function measurePeaksLater(
 	}
 }
 
-/** The audio to measure, or null when the track is gone, has its peaks, or doesn't draw a waveform. */
 export const toMeasure = internalQuery({
 	args: { trackId: v.id("audio_tracks") },
 	handler: async (ctx, { trackId }) => {
@@ -67,11 +49,6 @@ export const toMeasure = internalQuery({
 	),
 });
 
-/**
- * Store peaks measured on the audio with this `sha256`. False, and nothing
- * written, when the track has been deleted or given other audio meanwhile:
- * that audio's own measure fills it.
- */
 export const save = internalMutation({
 	args: {
 		peaks: trackPeaksValidator,

@@ -1,12 +1,3 @@
-/**
- * Admin's read of the memory cost ledger (#1076): one user's memory cost
- * per month, and everyone's by tier, feature and model, for the free-tier
- * cost review (ADR 0011). Read-only. Every function is an admin function:
- * Convex refuses anyone without the admin role.
- *
- * Costs are integer nanodollars ($1 = 1,000,000,000). Months are UTC; the
- * tier is the person's at the call. Counts start when the ledger shipped.
- */
 import { v } from "convex/values";
 import { monthsBack } from "../credits/usage";
 import { adminQuery } from "../lib/adminAuth";
@@ -14,7 +5,6 @@ import { memoryCostFor, memoryCostTotals } from "../memory/costLedger";
 import { memoryCostFeatureValidator } from "../memory/costPrices";
 import { profileFor } from "./credits";
 
-/** Months a read covers by default, and at most. */
 const DEFAULT_MONTHS = 6;
 const MAX_MONTHS = 24;
 

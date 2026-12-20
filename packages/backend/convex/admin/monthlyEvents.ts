@@ -4,14 +4,6 @@ import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { adminMutation, adminQuery } from "../lib/adminAuth";
 import { ADMIN_LIST_LIMIT, assertSlug, notFound } from "./edits";
 
-/**
- * Awareness events (the `monthlyEvents` sheet in the app) for the admin. The
- * image is uploaded straight from the browser to Convex file storage; the
- * admin resizes it to the sheet's 686×360 first, so here we only check that
- * what landed is a small image.
- */
-
-/** Routes the app's event sheet will open (`CTA_ROUTE_ALLOWLIST` in mobile). */
 const CTA_ROUTES = ["/(protected)/crisis-resources"] as const;
 
 const MAX_IMAGE_BYTES = 500 * 1024;
@@ -45,7 +37,6 @@ function isIsoDate(value: string) {
 	return ISO_DATE.test(value) && !Number.isNaN(Date.parse(value));
 }
 
-/** The rules the editor shows, re-checked: the UI's view can be stale. */
 function assertEventFields(fields: EventFields) {
 	if (fields.title.trim() === "" || fields.body.trim() === "") {
 		throw new ConvexError("An event needs a title and a body");
@@ -73,10 +64,6 @@ function assertEventFields(fields: EventFields) {
 	}
 }
 
-/**
- * Empty optional strings are stored as absent, which is how the app reads
- * "none". Run before the checks, so a field of spaces counts as left blank.
- */
 function clean(fields: EventFields) {
 	const optional = (value: string | undefined) => value?.trim() || undefined;
 	return {
@@ -95,8 +82,6 @@ async function assertImage(ctx: QueryCtx, storageId: Id<"_storage">) {
 	if (!file) {
 		throw new ConvexError("The uploaded image is missing; upload it again");
 	}
-	// The browser sends the type with the upload; a file without one gets
-	// through on size alone.
 	if (file.contentType && !file.contentType.startsWith("image/")) {
 		throw new ConvexError("The upload isn't an image");
 	}

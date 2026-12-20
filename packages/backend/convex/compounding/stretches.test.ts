@@ -1,29 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * The storage seam of compounding (#519, ADR 0020): readings landing through
- * the real mutations → stretch rows → compoundingFor. The rules themselves are
- * in detect.test.ts; the source scans (wipe parity, no safeguard cross-feed)
- * in lib/sessionCascade.test.ts.
- *
- * Failure modes, written before the code:
- *  1. Two open stretches for one domain: a re-run evaluation, or two readings
- *     landing at once. Convex runs mutations serializably and the evaluation
- *     reads the domain's rows in the same transaction as it writes, so the
- *     later one retries and sees the first's row; what's left to prove is
- *     that a second evaluation never adds one.
- *  2. A mood check or follow-up answer opens a stretch (only session
- *     readings may), or can't close one (any reading may).
- *  3. A quiet stretch's end is never written, or is dated at the evaluation
- *     instead of 30 days after the last reading; readers show it as live
- *     until something writes it.
- *  4. Returning measured from the wrong row or the wrong moment.
- *  5. A knob or classifier change rewrites history: a closed row is touched,
- *     or an open row's anchor is recomputed.
- *  6. Retention deletes an open stretch, or keeps a closed one past cutoff;
- *     a wipe or account deletion leaves a row.
- *  7. Cross-feed with safeguard: a crisis session dropped as a reading, or
- *     its safeguard state changed.
- */
 import type { WorkflowId } from "@convex-dev/workflow";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
@@ -97,7 +72,6 @@ async function seed(
 	});
 }
 
-/** A settled usual (intensity 4 ≈ 67) every other day, `from` → `from` − 98 days. */
 const usual = (from = 120, tags?: string[], intensity = 4): Seed[] =>
 	Array.from({ length: 50 }, (_, i) => ({
 		daysAgo: from - i * 2,
@@ -105,7 +79,6 @@ const usual = (from = 120, tags?: string[], intensity = 4): Seed[] =>
 		tags,
 	}));
 
-/** A heavy run, one session a day, ending `endDaysAgo`. */
 const heavy = (days: number, endDaysAgo = 1.5, tags?: string[]): Seed[] =>
 	Array.from({ length: days }, (_, i) => ({
 		daysAgo: endDaysAgo + i,
@@ -113,7 +86,6 @@ const heavy = (days: number, endDaysAgo = 1.5, tags?: string[]): Seed[] =>
 		tags,
 	}));
 
-/** Tonight's session, confirmed and waiting for the Exit tap. */
 const tonight = (o: Partial<Seed> = {}): Seed => ({
 	daysAgo: 0.05,
 	intensity: 10,
@@ -206,7 +178,6 @@ describe("evaluateCompounding at session completion", () => {
 		await runEvaluations(user.root);
 		expect(await rows(user)).toHaveLength(0);
 
-		// The signal was there all along: only the session reading may open.
 		await user.root.run((ctx) =>
 			evaluateCompounding(ctx, user.profileId, { sessionId })
 		);
@@ -243,7 +214,6 @@ describe("evaluateCompounding at session completion", () => {
 		const [old, next] = (await rows(user)).sort(
 			(a, b) => a.startedAt - b.startedAt
 		);
-		// 30 days after the reading that tipped it in, not after the row was written.
 		expect(old.endedAt).toBe(NOW - 45 * DAY + 30 * DAY);
 		expect(next.startedAt).toBe(NOW);
 		expect(next.endedAt).toBeUndefined();
@@ -293,7 +263,7 @@ describe("compoundingFor", () => {
 		const user = await asNewUser();
 		const both = ["work", "family"];
 		const ids = await seed(user, [
-			...usual(120, ["work"], 1), // work's usual is steadier, so its gap is wider
+			...usual(120, ["work"], 1),
 			...usual(119, ["family"]),
 			...heavy(7, 1.5, both),
 			tonight({ tags: both }),
@@ -373,7 +343,6 @@ describe("retention, wipe and account deletion (6)", () => {
 		const user = await asNewUser();
 		await insertRow(user, {});
 		await insertRow(user, { domain: "family", endedAt: NOW - DAY });
-		// Imported here: a static import pulls lib/aggregates in ahead of the hoisted vi.mock.
 		const { drainStretches } = await import("../jobs/accountDeletionSteps");
 		await user.root.run((ctx) => drainStretches(ctx, user.profileId));
 		expect(await rows(user)).toEqual([]);

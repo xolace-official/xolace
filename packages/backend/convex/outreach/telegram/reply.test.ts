@@ -1,13 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * #770: AI replies to Telegram taps and free text, through the real webhook,
- * the inbound pool, the safeguard and the reply writer, with the model and
- * moderation stubbed. What can go wrong: a reply without `protect_content`;
- * elevated text or a safeguard outage without Support resources; a crisis
- * text answered by the model (its own path is #772, `crisis.test.ts`); a text other than the first safe one inside a
- * Lighter's window saved as what helped; a reply that writes into sessions,
- * memory or Understanding; a model failure that sends nothing.
- */
 import type { WorkflowId } from "@convex-dev/workflow";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { internal } from "../../_generated/api";
@@ -63,24 +54,15 @@ import {
 const MEMORY_INTENT =
 	/episodic|understanding|reflectionAgent|semantic|session/i;
 
-/** The model and moderation, as the code under test sees them. */
 const stub = vi.hoisted(() => ({
-	/** Every reply-writer call: its system prompt and turn. */
 	asked: [] as { system: string; user: string }[],
-	/** Runs while the reply is being written, as another transaction would. */
 	duringReply: undefined as (() => Promise<unknown>) | undefined,
-	/** Runs once while the next text is screened, as other work would. */
 	duringScreen: undefined as (() => Promise<unknown>) | undefined,
-	/** Reading the memory preload throws. */
 	memoryFails: false,
-	/** Moderation's result, or a function picking one from the words. */
 	moderation: null as unknown,
-	/** Whether the user has Xolace+. */
 	plus: false,
-	/** What the reply writer answers next, then `reply`. */
 	queue: [] as (string | Error)[],
 	reply: "Thanks for telling me.\nWhat's been on your mind?" as string | Error,
-	/** How many texts the safeguard screened. */
 	screened: 0,
 }));
 
@@ -135,7 +117,6 @@ vi.mock("../../ai/providers/anthropic", async (orig) => ({
 			}) => {
 				const isReply = body.system.includes("private Telegram chat");
 				if (!isReply) {
-					// The classifier: never valid JSON, so it falls back to UNCLASSIFIED.
 					throw new Error("classifier down");
 				}
 				stub.asked.push({
@@ -161,13 +142,11 @@ const CLEAN: ModerationResult = {
 	categoryScores: {},
 	flagged: false,
 };
-/** Self-harm intent, high: crisis. */
 const CRISIS: ModerationResult = {
 	categories: EMPTY_CATEGORIES,
 	categoryScores: { "self-harm/intent": 0.9 },
 	flagged: true,
 };
-/** A moderate self-harm signal: elevated, not crisis. */
 const ELEVATED: ModerationResult = {
 	categories: EMPTY_CATEGORIES,
 	categoryScores: { "self-harm": 0.4 },
@@ -191,9 +170,7 @@ afterEach(() => {
 });
 
 const CHECK_IN_MESSAGE_ID = 101;
-/** A second Telegram chat the same account links. */
 const OTHER_CHAT = 5_151_515_151;
-/** Fifty replies through the whole pipeline take a while. */
 const PLUS_CAP_TIMEOUT_MS = 60_000;
 const CARD_TEXT = "Work has been a lot since Tuesday's review at 9am.";
 
@@ -203,7 +180,6 @@ const buttonsOf = (call: { params: Record<string, unknown> } | undefined) =>
 			?.inline_keyboard ?? []
 	).flat();
 
-/** A linked chat with one check-in sent, and its answer buttons. */
 async function checkedIn(card: Partial<Doc<"follow_up_cards">> = {}) {
 	const user = await asNewUser();
 	backend(user.root);
@@ -263,12 +239,10 @@ async function checkedIn(card: Partial<Doc<"follow_up_cards">> = {}) {
 		await post(user.root, messageUpdate(STRANGER_CHAT, text), secret);
 		await processSoon(user.root);
 	};
-	/** Sent, but only `ms` passes before the next thing happens. */
 	const writeQuickly = async (text: string, ms: number) => {
 		await post(user.root, messageUpdate(STRANGER_CHAT, text), secret);
 		await processFor(user.root, ms);
 	};
-	/** Spend `n` of today's replies on ordinary texts. */
 	const useReplies = async (n: number) => {
 		for (let i = 0; i < n; i++) {
 			await write(`Ordinary day ${i}`);
@@ -286,7 +260,6 @@ async function checkedIn(card: Partial<Doc<"follow_up_cards">> = {}) {
 	};
 }
 
-/** The messages sent, whole (the helper's `replies` is their texts). */
 const sentMessages = () => sent("sendMessage");
 const lastReply = () => sentMessages().at(-1);
 const buttonTexts = () => buttonsOf(lastReply()).map((b) => b.text);
@@ -488,7 +461,6 @@ describe("a reply to free text", () => {
 			await user.root.run((ctx) =>
 				eraseTelegramChats(ctx, user.profileId, { accountDeleted: false })
 			);
-			// The reply starts a moment after the wipe, as it would for real.
 			vi.advanceTimersByTime(SECOND);
 		});
 
@@ -535,7 +507,6 @@ describe("a reply to free text", () => {
 		vi.spyOn(console, "error").mockImplementation(() => undefined);
 		await writeQuickly("Long day", 2 * SECOND);
 		stub.memoryFails = true;
-		// The burst's typing comes after it was taken.
 		beforeNext("sendChatAction", async () => {
 			await user.root.run((ctx) =>
 				eraseTelegramChats(ctx, user.profileId, { accountDeleted: false })
@@ -572,7 +543,6 @@ describe("a reply to free text", () => {
 		beforeNext("sendMessage", () =>
 			user.root.run(async (ctx) => {
 				await eraseTelegramChats(ctx, user.profileId, { accountDeleted: true });
-				// Deletion's last step: the chat's row goes.
 				for (const identity of await ctx.db
 					.query("channel_identities")
 					.withIndex("by_profile_channel", (q) =>
@@ -584,7 +554,6 @@ describe("a reply to free text", () => {
 			})
 		);
 
-		// The crisis reply is the next message sent; the final note follows it.
 		const crisisId = lastSentMessageId() + 1;
 
 		await write("I want to end my life");
@@ -600,7 +569,6 @@ describe("a reply to free text", () => {
 
 	it("deletes a crisis reply whose send finished while account deletion drains", async () => {
 		const { user, write } = await checkedIn();
-		// Deletion has cleared and revoked the chat; its row isn't gone yet.
 		beforeNext("sendMessage", () =>
 			user.root.run((ctx) =>
 				eraseTelegramChats(ctx, user.profileId, { accountDeleted: true })
@@ -730,8 +698,6 @@ describe("what a reply writes", () => {
 		const { tap, user, write } = await checkedIn();
 		const snapshot = () =>
 			user.root.run(async (ctx) => ({
-				// Memory is written by scheduled jobs (the RAG embed, the
-				// Reflection Agent): none may be queued.
 				memoryJobs: (
 					await ctx.db.system.query("_scheduled_functions").take(500)
 				)
@@ -911,7 +877,6 @@ describe("the daily reply cap", () => {
 		const { useReplies, write } = await checkedIn();
 		vi.spyOn(console, "error").mockImplementation(() => undefined);
 		stub.moderation = ELEVATED;
-		// The reply's buttons can't be made once it's written.
 		stub.duringReply = () => {
 			Reflect.deleteProperty(process.env, "CONVEX_SITE_URL");
 			return Promise.resolve();
@@ -980,7 +945,6 @@ describe("the daily reply cap", () => {
 				.unique();
 			if (prefs?.notifications) {
 				await ctx.db.patch("preferences", prefs._id, {
-					// 12:00 UTC is 07:00 here; local midnight is 05:00 UTC.
 					notifications: {
 						...prefs.notifications,
 						timezone: "America/New_York",
@@ -990,12 +954,10 @@ describe("the daily reply cap", () => {
 		});
 		await useReplies(DAILY_REPLY_CAP.free);
 
-		// 00:30 UTC: a new day in UTC, still the same day in New York.
 		vi.setSystemTime(Date.UTC(2026, 10, 14, 0, 30));
 		await write("Late one");
 		expect(lastReply()?.params.text).toBe(CAP_UPSELL);
 
-		// 05:30 UTC: past midnight in New York.
 		vi.setSystemTime(Date.UTC(2026, 10, 14, 5, 30));
 		await write("Morning");
 		expect(stub.asked).toHaveLength(DAILY_REPLY_CAP.free + 1);
@@ -1014,7 +976,6 @@ describe("a burst of texts", () => {
 		await writeQuickly("And then the bus broke down", 2 * SECOND);
 		expect(stub.screened).toBe(3);
 		expect(sent("sendChatAction").length).toBeGreaterThanOrEqual(3);
-		// Four seconds after the last: still waiting.
 		await processFor(user.root, 2 * SECOND);
 		expect(sentMessages()).toHaveLength(0);
 
@@ -1031,7 +992,6 @@ describe("a burst of texts", () => {
 		const { user, writeQuickly } = await checkedIn();
 
 		await writeQuickly("Long day", 2 * SECOND);
-		// The first text's reply falls due while the second is still screened.
 		stub.duringScreen = async () => {
 			const [identity] = await identities(user);
 			const burst = identity?.pendingBurst;
@@ -1057,8 +1017,6 @@ describe("a burst of texts", () => {
 		const { user, writeQuickly } = await checkedIn();
 		const later = { receivedAt: 0 };
 
-		// Screenings run side by side: a later text is queued while this one
-		// is still being screened.
 		stub.duringScreen = async () => {
 			const [identity] = await identities(user);
 			if (!identity) {
@@ -1096,7 +1054,6 @@ describe("a burst of texts", () => {
 		const { user, writeQuickly } = await checkedIn();
 		const earlier = "a".repeat(TEXT_MAX_CHARS);
 
-		// A later, short text is queued while the long earlier one is screened.
 		stub.duringScreen = async () => {
 			const [identity] = await identities(user);
 			if (!identity) {
@@ -1126,7 +1083,6 @@ describe("a burst of texts", () => {
 		]);
 		await processSoon(user.root);
 		expect(sentMessages()).toHaveLength(1);
-		// Its newest words survive the trim, last, as they were sent.
 		expect(stub.asked[0]?.user).toContain("a\nThe newest thing I said");
 	});
 
@@ -1151,7 +1107,6 @@ describe("a burst of texts", () => {
 			await queue(`text ${i}`, start + i * SECOND);
 		}
 
-		// The oldest of all finishes screening last: it's the one let go.
 		await queue("text 0", start);
 
 		const [after] = await identities(user);
@@ -1226,7 +1181,6 @@ describe("a burst of texts", () => {
 
 		await writeQuickly("Long day", 2 * SECOND);
 		await writeQuickly("I want to end my life", 2 * SECOND);
-		// Within 2 s, well before the 6 s burst would have answered.
 		expect(sentMessages()).toHaveLength(1);
 		expect(lastReply()?.params.text).toBe(crisisReply(crisisContactsFor("GH")));
 
@@ -1239,7 +1193,6 @@ describe("a burst of texts", () => {
 
 	it("is screened again as a whole: a crisis split across its texts gets the fixed reply, never the model", async () => {
 		const { user, writeQuickly } = await checkedIn();
-		// No one text says it; together they do.
 		stub.moderation = (words: string) =>
 			words.includes("decided") && words.includes("pills") ? CRISIS : CLEAN;
 

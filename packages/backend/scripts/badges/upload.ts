@@ -1,28 +1,3 @@
-// Badge art upload (#690): cuts each approved badge out and fills `badge_art`
-// in one deployment. Storage ids differ per deployment, so every deployment
-// runs it for itself. Idempotent: an image whose WebP is unchanged isn't
-// re-uploaded, and a changed one replaces its row (the old image is deleted).
-//
-// `manifest.json` beside this file records the approved generation per artKey
-// (`{ artKey, source, generationId }`, see manifest.ts); the sources (2K PNGs
-// from the ElevenLabs flow) live in `media/`, gitignored like the Kindling
-// media. Streak rungs that share a stage share a source: the cut-out adds
-// their pips (see cut.ts). An artKey with no entry shows the `fallback` image,
-// locked, until one is added.
-//
-// Usage (from packages/backend):
-//   bun run badges:upload                     # your dev deployment (.env.local)
-//   bun run badges:upload --dry-run --out tmp # cut only, write the WebPs to tmp/
-//   bun run badges:upload --only joined,streak-spark-2
-//   bun run badges:upload --prod              # release owner only
-//   bun run badges:upload --deploy-key        # release owner: staging or a preview
-//
-// A bare run never reaches prod or staging (../target.ts) and first pushes this
-// checkout's functions to your dev deployment (`convex dev --once`), so
-// `badge_art` exists there. `--prod` / `--deploy-key` are the release owner's,
-// run after that deployment is live; agents never pass them. Drives Convex via
-// the local `convex` CLI and its existing login.
-
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";

@@ -1,17 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * The person's country, from the device's region (`preferences/country.ts`):
- * what picks the safeguard's crisis and support cards.
- *
- * Failure modes:
- *  1. A region isn't kept, or lands on someone else's account.
- *  2. Something that isn't a region code is kept.
- *  3. A country the list has no resources for is dropped, so adding it to the
- *     list later would need another write.
- *  4. Signed out, it answers instead of refusing.
- *  5. A known country's card still names Ghana's lines, or an unknown one
- *     loses the fallback.
- */
 import { describe, expect, it, vi } from "vitest";
 import { api } from "../_generated/api";
 import {

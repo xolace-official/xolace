@@ -1,12 +1,3 @@
-// @vitest-environment edge-runtime
-/**
- * What pieces tell PostHog (#1011), driven through the real generate,
- * making, rename, delete and push paths, with PostHog replaced by a
- * recorder, the words check and ElevenLabs faked at their module seams and
- * R2 in memory. Failure modes: an event carries a key outside its
- * allowlist (the description, the lyrics, a title, a session id); a crisis
- * reaches PostHog in any form; a failed capture fails the write it rides in.
- */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
@@ -28,9 +19,7 @@ interface Captured {
 
 const h = vi.hoisted(() => ({
 	captured: [] as Captured[],
-	/** What the words check says. */
 	check: { kind: "pass" } as { kind: string },
-	/** PostHog is down. */
 	down: false,
 }));
 
@@ -82,7 +71,6 @@ vi.mock("../lib/rateLimits", async (orig) => ({
 }));
 vi.mock("../revenuecat", () => revenuecatMock(() => false));
 
-// Wednesday 2026-10-21, noon UTC (test users have no timezone → UTC).
 const MID_OCT = Date.UTC(2026, 9, 21, 12);
 const DESCRIPTION = "soft rain on a window, slow piano";
 const LYRICS = "the window hums\nI hum back";
@@ -99,7 +87,6 @@ afterEach(() => {
 	vi.useRealTimers();
 });
 
-/** A maker with notifications on, so the ready push can go. */
 async function maker(n = 1) {
 	const user = await asNewUser(n);
 	await cancelWelcome(user.root);
@@ -142,7 +129,6 @@ const makeAll = (user: SeededUser) =>
 
 const named = (event: string) => h.captured.filter((c) => c.event === event);
 
-/** Every captured event keeps only its own allowlisted keys. */
 function expectAllowlisted() {
 	for (const { event, properties } of h.captured) {
 		const allowed: readonly string[] =
@@ -154,7 +140,6 @@ function expectAllowlisted() {
 	}
 }
 
-/** No event, anywhere, holds the maker's words or a crisis. */
 function expectNothingWritten() {
 	const sent = JSON.stringify(h.captured);
 	for (const words of [DESCRIPTION, LYRICS, "Morning Glass", "crisis"]) {
@@ -168,7 +153,6 @@ describe("capturePiece", () => {
 		await user.root.run(async (ctx) => {
 			await capturePiece(ctx, "piece_renamed", user.profileId, {
 				pieceId: "p1" as Id<"pieces">,
-				// What a careless caller might add.
 				...({ sessionId: "s1", title: "Morning Glass" } as object),
 			} as { pieceId: Id<"pieces"> });
 		});

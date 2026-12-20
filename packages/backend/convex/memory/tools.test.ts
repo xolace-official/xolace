@@ -1,12 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * Tools and outcomes (#1079, the support kit hooks): Xolace notices what
- * helps a user and keeps it as a suggested tool item; a follow-up answer
- * credits the tool used before it, and recall returns tool items beside
- * episodes. Driven through the memory module: extraction with a model whose
- * reply each test sets, a real follow-up answer, recall through the gate.
- * The model is the only stand-in; RAG is the in-memory fake.
- */
 import batchWorkerTest from "@convex-dev/batch-worker/test";
 import type { WorkflowId } from "@convex-dev/workflow";
 import workpoolTest from "@convex-dev/workpool/test";
@@ -31,7 +23,6 @@ vi.mock("../lib/aggregates", () => aggregatesMock());
 vi.mock("../posthog", () => posthogMock());
 vi.mock("../revenuecat", () => revenuecatMock(false));
 
-/** What the model "returns". */
 const model = vi.hoisted(() => ({ reply: '{"items":[]}' }));
 vi.mock("../ai/providers/anthropic", async (orig) => ({
 	...(await orig<typeof import("../ai/providers/anthropic")>()),
@@ -53,7 +44,6 @@ const replyWith = (items: Record<string, unknown>[]) => {
 const VENT =
 	"Work was loud again. I went for a walk round the block and it really helped, I came back calmer.";
 
-/** A tool as the model proposes it: they said the walk helped. */
 const WALK_TOOL = {
 	importance: "medium",
 	origin: "stated",
@@ -85,7 +75,6 @@ afterEach(() => {
 	vi.useRealTimers();
 });
 
-/** A finished session, as the mirror pipeline leaves it. */
 async function finished(
 	rawInput: string,
 	session: Partial<Doc<"sessions">> = {}
@@ -100,7 +89,6 @@ async function finished(
 	return sessionId;
 }
 
-/** Queue sessions for extraction, as ingesting them does, and let it all run. */
 async function extract(...sessionIds: Id<"sessions">[]) {
 	for (const sessionId of sessionIds) {
 		await user.root.mutation(internal.memory.items.enqueueExtraction, {
@@ -142,14 +130,9 @@ describe("tools from what helped", () => {
 	});
 });
 
-// ---------------------------------------------------------------
-// Outcomes: a follow-up answer credits the tool used before it
-// ---------------------------------------------------------------
-
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
 
-/** A tool they said helped in a new session, extracted and kept. */
 async function toolFrom(
 	rawInput: string,
 	proposed: Record<string, unknown> = WALK_TOOL
@@ -164,7 +147,6 @@ async function toolFrom(
 	return { sessionId, toolId: tool.id };
 }
 
-/** A follow-up card waiting on a session, as its workflow leaves it. */
 const cardFor = (
 	sessionId: Id<"sessions">,
 	fields: Partial<Doc<"follow_up_cards">> = {}
@@ -183,7 +165,6 @@ const cardFor = (
 		})
 	);
 
-/** Answer a card in the app, then let what it scheduled run. */
 async function answer(
 	cardId: Id<"follow_up_cards">,
 	response: Doc<"follow_up_cards">["userResponse"] & string
@@ -267,7 +248,6 @@ describe("outcomes", () => {
 				...WALK_TOOL,
 				quote: "The walk helps if I take the long way",
 				text: "A long walk round the block helps them.",
-				// The walk, the one item they have, as the model refers to it.
 				updates: "i1",
 			}
 		);
@@ -338,13 +318,8 @@ describe("outcomes", () => {
 	});
 });
 
-// ---------------------------------------------------------------
-// Recall returns tools beside episodes
-// ---------------------------------------------------------------
-
 const LOUD = "work got loud again and I feel wound up";
 
-/** Recall as the mirror would, asking for tools too. */
 const recallTools = async (query: string, tools = true) => {
 	const { access } = await user.root.run((ctx) =>
 		openMemory(ctx, user.profileId, "mirror", Date.now())
@@ -379,7 +354,6 @@ describe("recall", () => {
 
 	it("finds a tool again once the session holding its newest version is purged (#1082 review)", async () => {
 		const { toolId } = await toolFrom(VENT);
-		// Its newest version rests on a session past their retention.
 		const old = await seedSession(user.root, user.profileId, {
 			createdAt: Date.now() - 400 * DAY,
 		});
@@ -472,8 +446,6 @@ describe("recall", () => {
 			{
 				...WALK_TOOL,
 				quote: "I tried a cold shower and it helped a bit",
-				// Closer to what they ask about than the walk: without the
-				// answers it would come first.
 				text: "A cold shower helps them when work gets loud and they feel wound up.",
 				tool: {
 					steps: ["Shower cold"],
@@ -484,7 +456,6 @@ describe("recall", () => {
 		expect((await recallTools(LOUD)).tools?.[0]?.id).toBe(didnt.toolId);
 
 		for (let i = 0; i < 3; i++) {
-			// Each answer credits the tool used last: the walk, then the shower.
 			await user.root.run((ctx) =>
 				ctx.db.patch("memory_items", helped.toolId, { usedAt: Date.now() })
 			);

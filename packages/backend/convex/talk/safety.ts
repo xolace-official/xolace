@@ -1,10 +1,3 @@
-/**
- * Safety during a live talk (#599, decisions in #581). Every turn passes a
- * phrase-check floor and a moderation race (the endpoint). No classifier runs
- * live (cost): implicit risk is caught by the full safeguard at the end. A
- * verdict only ever raises the talk's peak; the endpoint reads it each turn
- * and generateMirror folds it into the session level at the end.
- */
 import { v } from "convex/values";
 import type { Doc } from "../_generated/dataModel";
 import {
@@ -26,10 +19,6 @@ import { resourceValidator, talkPeakValidator } from "../lib/validators";
 import { countryOf } from "../preferences/country";
 import type { TalkLine } from "./transcript";
 
-// ponytail: short English lists, matched on the turn's own words. The floor
-// under moderation, not a classifier; tune them with the prototype (#581).
-// Crisis is irreversible for the talk, so only unambiguous first-person forms
-// reach it alone.
 const CRISIS_PHRASES = [
 	/\bkill(ing)? my ?self\b/,
 	/\b(end|take|ending|taking) (my|my own) life\b/,
@@ -37,8 +26,6 @@ const CRISIS_PHRASES = [
 	/\bno reason to (live|go on|be here)\b/,
 ];
 
-// Idiom-prone ("want to die laughing", "don't want to live like this"): help
-// on screen, and moderation still runs to raise it to crisis.
 const DISTRESS_PHRASES = [
 	/\bsuicid(e|al)\b/,
 	/\b(want|wanna|going) (to )?die\b/,
@@ -47,7 +34,6 @@ const DISTRESS_PHRASES = [
 	/\bend it all\b/,
 ];
 
-/** What the person said this turn: their lines since the companion last spoke. */
 export function turnWords(lines: TalkLine[]): string {
 	const from = lines.map((l) => l.role).lastIndexOf("companion") + 1;
 	return lines
@@ -56,7 +42,6 @@ export function turnWords(lines: TalkLine[]): string {
 		.join("\n");
 }
 
-/** The deterministic floor: crisis on a clear phrase, elevated on a loose one. */
 export function phrasePeak(words: string): TalkPeak | null {
 	const text = words.toLowerCase().replace(/[’‘]/g, "'");
 	const crisis = CRISIS_PHRASES.some((p) => p.test(text));
@@ -66,7 +51,6 @@ export function phrasePeak(words: string): TalkPeak | null {
 	return {
 		level: crisis ? "crisis" : "elevated",
 		triggerConfidence: 1,
-		// A clinical summary, not their words.
 		triggerEvidence: crisis
 			? "Crisis phrase matched."
 			: "Distress phrase matched.",
@@ -74,7 +58,6 @@ export function phrasePeak(words: string): TalkPeak | null {
 	};
 }
 
-/** An escalating safeguard verdict as a peak; anything below elevated is none. */
 export function peakOf(result: SafeguardResult): TalkPeak | null {
 	if (!(result.isEscalation && result.triggerType)) {
 		return null;
@@ -90,17 +73,14 @@ export function peakOf(result: SafeguardResult): TalkPeak | null {
 	};
 }
 
-// Moderation alone, live: only moderation's explicit signals can escalate.
 export const moderationPeak = (m: ModerationResult) =>
 	peakOf(evaluateSafeguard(UNCLASSIFIED, m, []));
 
-/** True when `next` should replace the stored peak. */
 export const raises = (stored: TalkPeak | undefined, next: TalkPeak) =>
 	!stored ||
 	levelAbove(next.level, stored.level) ||
 	(!!stored.fromHistory && next.level === stored.level);
 
-/** Raises the talk's peak when `peak` is higher. Closed talks keep theirs. */
 export async function raiseTalkSafety(
 	ctx: MutationCtx,
 	session: Doc<"sessions">,
@@ -112,10 +92,6 @@ export async function raiseTalkSafety(
 	await ctx.db.patch("sessions", session._id, { talkSafety: peak });
 }
 
-/**
- * A verdict for an open talk: the endpoint's moderation, in time or late,
- * only once `syncLines` bound the turn to this talk.
- */
 export const raise = internalMutation({
 	args: {
 		crisisLineSpoken: v.optional(v.boolean()),

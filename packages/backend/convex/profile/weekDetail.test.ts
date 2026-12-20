@@ -1,21 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * A held day's second line on This week (redesign B17): "2 moments · Work ·
- * Overwhelmed · ended lighter", from `getWeekIntensity({ withDetail: true })`.
- *
- * Failure modes, written before the code:
- *  1. Shipped builds (no `withDetail`) get a different answer, or pay the reads.
- *  2. A day's detail counts moments that sit under a neighbouring bar: off at
- *     midnight, or bucketed differently from the bars.
- *  3. A tie for top domain or emotion goes a different way from call to call.
- *  4. A sensitive life area (trauma, abuse…) is named on the card.
- *  5. "Ended lighter" said of a day whose last moment wasn't answered.
- *  6. At the read cap, a day read in part is given a count it doesn't have.
- *  7. One user's moments show in another's week.
- *
- * Times are built in the runtime's local zone, as the code buckets them (UTC
- * on Convex), so the suite holds whatever zone it runs in.
- */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../_generated/api";
 import type { Doc } from "../_generated/dataModel";
@@ -27,9 +10,7 @@ import { dayDetail, WEEK_MAX_MOMENTS } from "./weekDetail";
 vi.mock("../lib/aggregates", () => aggregatesMock());
 vi.mock("../revenuecat", () => revenuecatMock());
 
-/** Sunday 15 November 2026, 20:00 local: the last day of a Mon–Sun week. */
 const NOW = new Date(2026, 10, 15, 20).getTime();
-/** Index of each day in the week's `days`, Monday first. */
 const MON = 0;
 const TUE = 1;
 const WED = 2;
@@ -43,7 +24,6 @@ afterEach(() => {
 	vi.useRealTimers();
 });
 
-/** Local time on day `index` of this week (0 = Monday … 6 = today, Sunday). */
 function on(index: number, hours = 12, minutes = 0, seconds = 0, ms = 0) {
 	const d = new Date(NOW);
 	d.setHours(0, 0, 0, 0);
@@ -117,7 +97,6 @@ describe("getWeekIntensity withDetail", () => {
 			const result = await week(user, asked);
 			expect(result.days.every((d) => !("detail" in d))).toBe(true);
 		}
-		// And the rest of the answer is the same either way.
 		const { days, ...rest } = await week(user, true);
 		const { days: plainDays, ...plainRest } = await week(user);
 		expect(rest).toEqual(plainRest);
@@ -127,10 +106,8 @@ describe("getWeekIntensity withDetail", () => {
 	it("says nothing of how a day ended when its last moment wasn't answered", async () => {
 		const user = await asNewUser();
 		await seed(user, [
-			// Monday: none answered.
 			{ createdAt: on(MON, 9) },
 			{ createdAt: on(MON, 15), mood: "unsure" },
-			// Tuesday: an earlier one ended lighter, but not the last.
 			{ createdAt: on(TUE, 9), mood: "lighter" },
 			{ createdAt: on(TUE, 15) },
 		]);
@@ -155,7 +132,6 @@ describe("getWeekIntensity withDetail", () => {
 			detail: { ended: "same", moments: 2 },
 			intensity: 7,
 		});
-		// Every day with a bar has a detail, and only those.
 		for (const day of result.days) {
 			expect(day.detail === undefined).toBe(day.intensity === null);
 		}
@@ -168,7 +144,6 @@ describe("getWeekIntensity withDetail", () => {
 		expect((await details(user)).filter(Boolean)).toHaveLength(0);
 	});
 
-	/** Monday's rows, then Tuesday's, then Wednesday's, all on one session. */
 	async function seedRows(
 		user: SeededUser,
 		counts: { mon: number; tue: number; wed?: number }
@@ -204,9 +179,6 @@ describe("getWeekIntensity withDetail", () => {
 
 	it("gives no detail to a day the read cap cut through", async () => {
 		const user = await asNewUser();
-		// Monday fills all but 5 rows of the cap; Tuesday has 10, so only 5 of
-		// them are read. Its bar is drawn from those (as before), but a count of
-		// 5 would be wrong, so it gets no detail.
 		await seedRows(user, { mon: WEEK_MAX_MOMENTS - 5, tue: 10 });
 		const result = await week(user, true);
 		expect(result.days[MON].detail).toMatchObject({

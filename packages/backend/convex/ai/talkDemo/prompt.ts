@@ -1,9 +1,3 @@
-/**
- * The Talk demo's one reply (#714): Flux answers the one thing the person
- * said with a question that goes a level deeper, never a name for the
- * feeling. `replying.ts` checks what comes back and falls back to a plain
- * question when it doesn't hold.
- */
 import { DEMO_OPENING } from "../../talkDemo/demo";
 
 export interface DemoPrompt {

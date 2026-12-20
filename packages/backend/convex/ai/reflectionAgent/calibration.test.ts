@@ -5,7 +5,6 @@ import {
 	deriveCalibrationSignals,
 } from "./calibrationSignals";
 
-/** A signal with no evidence — every derivation should stay silent. */
 const empty: CalibrationSignals = {
 	lengthConfirmed: [],
 	lengthMissed: [],

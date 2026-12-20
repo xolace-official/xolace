@@ -1,12 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * Purchased credits behind talk (#968): what a credit pack bought, seen
- * through talk, the refill and Plus changes. Failure modes: a talk spends
- * purchased credits while allotted ones are left; a hold across both
- * buckets settles the wrong bucket first, or charges past what was used; a
- * refill, Plus starting or ending, or a hold from last month takes purchased
- * credits; a free user with only purchased credits can't talk.
- */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import { asNewUser, type SeededUser } from "../test/harness.helpers";
@@ -30,7 +22,6 @@ vi.mock("../lib/rateLimits", async (orig) => ({
 }));
 vi.mock("../revenuecat", () => revenuecatMock(() => plus.on));
 
-// Wednesday 2026-10-21, noon UTC (test users have no timezone → UTC).
 const MID_OCT = Date.UTC(2026, 9, 21, 12);
 const NOV_1 = Date.UTC(2026, 10, 1, 0, 30);
 const HOUR = 60 * 60 * 1000;
@@ -60,7 +51,6 @@ const credits = async (user: SeededUser) => {
 	return { allotted, purchased, total };
 };
 
-/** Buys a pack through RevenueCat's webhook. */
 async function buy(user: SeededUser, productId = "xolace_credits_1200") {
 	bought += 1;
 	const transactionId = `txn_${bought}`;
@@ -103,8 +93,8 @@ const ENTITLEMENT = {
 describe("a talk holds allotted credits first, then purchased (#968)", () => {
 	it("a hold spans both buckets and settles allotted first", async () => {
 		const user = await asNewUser();
-		await buy(user); // 300 allotted + 1200 purchased
-		const opening = await startTalk(user); // holds 900: 300 + 600
+		await buy(user);
+		const opening = await startTalk(user);
 		expect(opening.ceilingS).toBe(900);
 		expect(await credits(user)).toEqual({
 			allotted: 0,
@@ -112,7 +102,7 @@ describe("a talk holds allotted credits first, then purchased (#968)", () => {
 			total: 600,
 		});
 
-		await settle(user, opening, 400); // 300 allotted, then 100 purchased
+		await settle(user, opening, 400);
 		expect(await credits(user)).toEqual({
 			allotted: 0,
 			purchased: 1100,
@@ -144,7 +134,7 @@ describe("a talk holds allotted credits first, then purchased (#968)", () => {
 
 	it("a hold within allotted credits never touches purchased ones", async () => {
 		plus.on = true;
-		const user = await asNewUser(); // 1800 allotted
+		const user = await asNewUser();
 		await buy(user, "xolace_credits_240");
 		await settle(user, await startTalk(user), 100);
 		expect(await credits(user)).toEqual({
@@ -157,8 +147,8 @@ describe("a talk holds allotted credits first, then purchased (#968)", () => {
 	it("with only purchased credits left, a free user still talks", async () => {
 		const user = await asNewUser();
 		await buy(user);
-		await settle(user, await startTalk(user), 300); // allotted all used
-		const opening = await startTalk(user); // 900, all purchased
+		await settle(user, await startTalk(user), 300);
+		const opening = await startTalk(user);
 		expect(opening.ceilingS).toBe(900);
 		await settle(user, opening, 100);
 		expect(await credits(user)).toEqual({
@@ -182,7 +172,7 @@ describe("purchased credits never expire (#968)", () => {
 	it("the monthly refill leaves them alone", async () => {
 		const user = await asNewUser();
 		await buy(user);
-		await settle(user, await startTalk(user), 600); // 300 + 300
+		await settle(user, await startTalk(user), 600);
 		vi.setSystemTime(NOV_1);
 		expect(await credits(user)).toEqual({
 			allotted: 300,
@@ -220,11 +210,9 @@ describe("purchased credits never expire (#968)", () => {
 	it("a hold from last month forfeits its allotted part but charges purchased only what was used", async () => {
 		const user = await asNewUser();
 		await buy(user);
-		const opening = await startTalk(user); // 300 allotted + 600 purchased
+		const opening = await startTalk(user);
 		vi.setSystemTime(NOV_1);
 		await settle(user, opening, 400);
-		// October's 300 forfeited, 100 purchased used, 500 given back;
-		// November's allotment arrives whole.
 		expect(await credits(user)).toEqual({
 			allotted: 300,
 			purchased: 1100,
@@ -235,7 +223,7 @@ describe("purchased credits never expire (#968)", () => {
 	it("a hold from last month the sweep releases gives purchased credits back whole", async () => {
 		const user = await asNewUser();
 		await buy(user);
-		await startTalk(user); // never settled
+		await startTalk(user);
 		vi.setSystemTime(NOV_1 + 3 * HOUR);
 		await user.root.mutation(internal.talk.time.sweep, {});
 		expect(await credits(user)).toEqual({

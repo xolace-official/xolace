@@ -1,12 +1,3 @@
-/**
- * What a sender is told when the check gives their letter back to fix (#750):
- * one gentle line per category, written by people and reviewed here. The
- * classifier only picks the category; it never writes words the sender sees,
- * because a model writing the sender's copy is the AI help #747 rules out.
- *
- * The order is the order of precedence when a letter has several: the first
- * one a sender can't send at all (contact, a link) before the ones about tone.
- */
 export const FIXABLE_CATEGORIES = [
 	"contact",
 	"link",

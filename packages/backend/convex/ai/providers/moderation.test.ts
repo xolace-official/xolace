@@ -5,7 +5,6 @@ import {
 	moderateInput,
 } from "./moderation";
 
-/** A request that never answers, but stops when it is aborted, as `fetch` does. */
 const hangingFetch = (_url: string, init: RequestInit) =>
 	new Promise<never>((_resolve, reject) => {
 		init.signal?.addEventListener("abort", () =>

@@ -1,13 +1,3 @@
-// @vitest-environment edge-runtime
-/**
- * Kindling's offer to make a piece (#1010), through `paths.getActive`,
- * `pieces.kindling.draft`, `pieces.make.generate` with a twig and the
- * fake music provider. Failure modes: the offer shows on a close match, a
- * support twig, after a flagged session or while Make is paused; a twig
- * gets a second piece; generating tends the twig; a failed piece's twig
- * stops offering, or a deleted one's offers again; the piece goes with
- * its kindling; the draft reads anything beyond the coded fields.
- */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
@@ -64,7 +54,6 @@ vi.mock("../lib/rateLimits", async (orig) => ({
 }));
 vi.mock("../revenuecat", () => revenuecatMock(() => true));
 
-// Wednesday 2026-10-21, noon UTC.
 const MID_OCT = Date.UTC(2026, 9, 21, 12);
 const MUSIC = "music_topic_anxiety_relief";
 
@@ -92,7 +81,6 @@ interface Seed {
 	safeguardLevel?: Doc<"emotional_metadata">["safeguardLevel"];
 }
 
-/** An active kindling: a music twig (loose unless told), a support twig and breathing. */
 async function seedKindling(user: SeededUser, seed: Seed = {}) {
 	const sessionId = await seedSession(user.root, user.profileId, {
 		rawInput: "the words I typed tonight, which must never reach the draft",
@@ -204,7 +192,6 @@ const generate = (
 const makeAll = (user: SeededUser) =>
 	user.root.finishAllScheduledFunctions(vi.runAllTimers);
 
-/** Runs the making that is due now (the fake provider answers after its delay), and not the 7-day expiry. */
 async function makeNow(user: SeededUser) {
 	vi.advanceTimersByTime(0);
 	await vi.runOnlyPendingTimersAsync();
@@ -265,7 +252,6 @@ describe("making the twig's piece (#1010)", () => {
 			state: "pending",
 		});
 		expect(twig?.offer).toBeUndefined();
-		// The piece is made; the twig still waits to be played to the end.
 		await makeAll(user);
 		expect(await twigOf(user, music)).toMatchObject({
 			piece: { _id: started.pieceId, state: "ready" },
@@ -328,7 +314,6 @@ describe("making the twig's piece (#1010)", () => {
 			words: { description: words, lengthS: 60 },
 		});
 		expect(stub.asks).toEqual([]);
-		// Clearing the failed card keeps the offer.
 		if (started.outcome === "started") {
 			await user.t.mutation(api.pieces.pieces.dismiss, {
 				pieceId: started.pieceId,
@@ -354,7 +339,6 @@ describe("making the twig's piece (#1010)", () => {
 		expect(twig?.offer).toBeUndefined();
 		expect(twig?.piece).toBeUndefined();
 		expect(twig?.params).toEqual({ slug: "quiet-keys" });
-		// Nor will the server make it another, from a composer left open.
 		await expect(generate(user, music)).rejects.toThrow(INVALID_PIECE);
 	});
 

@@ -1,11 +1,3 @@
-// @vitest-environment edge-runtime
-/**
- * What helped? (#1109): after a good answer the check-in offers the user's
- * own told tools, and a pick credits exactly that tool; their own words go
- * to memory as told, and Undo forgets exactly what they kept. Driven
- * through the public functions, with tools kept by real extraction (the
- * model is the only stand-in; RAG is the in-memory fake).
- */
 import batchWorkerTest from "@convex-dev/batch-worker/test";
 import type { WorkflowId } from "@convex-dev/workflow";
 import workpoolTest from "@convex-dev/workpool/test";
@@ -36,7 +28,6 @@ vi.mock("../lib/rateLimits", async (orig) => ({
 	...rateLimiterMock(),
 }));
 
-/** The forget workflow only starts here: Undo's forget is what is checked. */
 vi.mock("@convex-dev/workflow", async (orig) => {
 	const real = await orig<typeof import("@convex-dev/workflow")>();
 	let started = 0;
@@ -49,7 +40,6 @@ vi.mock("@convex-dev/workflow", async (orig) => {
 	return { ...real, WorkflowManager };
 });
 
-/** What the model "returns", and the words it was asked to read. */
 const model = vi.hoisted(() => ({ asked: [] as string[], reply: "" }));
 vi.mock("../ai/providers/anthropic", async (orig) => ({
 	...(await orig<typeof import("../ai/providers/anthropic")>()),
@@ -71,7 +61,6 @@ const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
 const NOTHING = '{"items":[]}';
 
-/** They said the walk helped when work got loud. */
 const WALK = {
 	importance: "medium",
 	origin: "stated",
@@ -87,7 +76,6 @@ const WALK = {
 	type: "tool",
 };
 
-/** They said box breathing helped when panic hit before an exam. */
 const BREATHING = {
 	importance: "medium",
 	origin: "stated",
@@ -103,7 +91,6 @@ const BREATHING = {
 	type: "tool",
 };
 
-/** What they type under What helped?, and the tool extraction finds in it. */
 const CALL_WORDS = "Calling my sister Ama on the way home";
 const CALL = {
 	importance: "medium",
@@ -139,7 +126,6 @@ afterEach(() => {
 
 const settle = () => user.root.finishAllScheduledFunctions(vi.runAllTimers);
 
-/** A finished session, as the mirror pipeline leaves it. */
 async function finished(
 	mirrorText: string,
 	session: Partial<Doc<"sessions">> = {}
@@ -154,7 +140,6 @@ async function finished(
 	return sessionId;
 }
 
-/** A tool they told in a session of its own, extracted and kept. */
 async function told(
 	proposed: Record<string, unknown>
 ): Promise<Id<"memory_items">> {
@@ -173,11 +158,9 @@ async function told(
 	return tool._id;
 }
 
-/** Every memory item, newest version or not. */
 const items = () =>
 	user.root.run((ctx) => ctx.db.query("memory_items").collect());
 
-/** A follow-up card waiting on a session, as its workflow leaves it. */
 const cardFor = (
 	sessionId: Id<"sessions">,
 	fields: Partial<Doc<"follow_up_cards">> = {}
@@ -196,7 +179,6 @@ const cardFor = (
 		})
 	);
 
-/** A check-in about an interview whose day is over: it asks how it went. */
 async function interviewCheckIn(): Promise<Id<"follow_up_cards">> {
 	const sessionId = await finished("My interview is on Thursday.");
 	const interview = await user.root.run((ctx) =>
@@ -228,7 +210,6 @@ async function interviewCheckIn(): Promise<Id<"follow_up_cards">> {
 	});
 }
 
-/** Answer a check-in in the app, and let what it scheduled run. */
 async function answer(
 	cardId: Id<"follow_up_cards">,
 	response: Doc<"follow_up_cards">["userResponse"] & string,
@@ -258,7 +239,6 @@ const pick = (
 	as: SeededUser = user
 ) => as.t.mutation(api.followUps.whatHelped.pick, { cardId, toolId });
 
-/** Something else…: their words, and the read they send memory. */
 async function tell(cardId: Id<"follow_up_cards">, text: string) {
 	const sent = await user.t.mutation(api.followUps.whatHelped.tell, {
 		cardId,
@@ -278,13 +258,11 @@ const outcomes = () =>
 const weightOf = async (id: Id<"memory_items">) =>
 	(await user.root.run((ctx) => ctx.db.get("memory_items", id)))?.importance;
 
-/** Make a tool the one used last, as a session that told it again would. */
 const usedNow = (id: Id<"memory_items">) =>
 	user.root.run((ctx) =>
 		ctx.db.patch("memory_items", id, { usedAt: Date.now() })
 	);
 
-/** What Xolace remembers, as its screen lists it. */
 const onScreen = async () =>
 	(await user.t.query(api.memory.remember.list, {})).items.map((i) => i.text);
 
@@ -311,16 +289,13 @@ describe("What helped?'s choices", () => {
 				{ id: walk, name: "your walk round the block" },
 			],
 		});
-		// What got you there? offers the same.
 		expect(await choices(cardId, "processed")).toEqual([
 			"the box breathing",
 			"your walk round the block",
 		]);
-		// After It went well, on a check-in about an event.
 		expect(await choices(await interviewCheckIn(), "went_well")).toHaveLength(
 			2
 		);
-		// Never after an answer that isn't good.
 		expect(await helped(cardId, "still_here")).toBeNull();
 		expect(await helped(cardId, "heavier")).toBeNull();
 	});
@@ -370,7 +345,6 @@ describe("a pick", () => {
 		const walkWeight = await weightOf(walk);
 		const breathingWeight = (await weightOf(breathing)) ?? 0;
 		const cardId = await cardFor(await finished("Exam panic again."));
-		// The walk is the tool used last: the answer's guess credits it.
 		await usedNow(walk);
 		await answer(cardId, "lighter", "lighter");
 		expect(await outcomes()).toEqual([
@@ -392,7 +366,6 @@ describe("a pick", () => {
 			id: breathing,
 			name: "the box breathing",
 		});
-		// The same pick again changes nothing; another is refused until Undo.
 		expect(await pick(cardId, breathing)).toBe("picked");
 		expect(await pick(cardId, walk)).toBe("refused");
 		expect(await outcomes()).toHaveLength(1);
@@ -417,7 +390,6 @@ describe("a pick", () => {
 		expect(await weightOf(walk)).toBeCloseTo(walkWeight + 0.1);
 		expect(await weightOf(breathing)).toBe(breathingWeight);
 		expect((await helped(cardId, "lighter"))?.picked).toBeUndefined();
-		// The card keeps which pick was undone, for the admin memory view.
 		expect((await card(cardId))?.helpedPickUndone).toEqual({
 			at: Date.now(),
 			itemId: breathing,
@@ -435,8 +407,6 @@ describe("a pick", () => {
 		await usedNow(walk);
 		await answer(cardId, "lighter", "lighter");
 		await pick(cardId, breathing);
-		// A later session tells the walk again: it is no longer used last
-		// before the answer, so a new guess would credit nothing.
 		vi.advanceTimersByTime(DAY);
 		await usedNow(walk);
 
@@ -471,7 +441,6 @@ describe("a pick", () => {
 		const cardId = await cardFor(await finished("Exam panic again."));
 		await usedNow(walk);
 		await answer(cardId, "lighter", "lighter");
-		// An event from before #1109 has no weight to go back to.
 		const [given] = await outcomes();
 		await user.root.run((ctx) =>
 			ctx.db.patch("memory_outcome_events", given._id, {
@@ -544,7 +513,6 @@ describe("a pick", () => {
 		]);
 		expect((await card(first))?.toolStarted?.creditedAt).toBeUndefined();
 
-		// Undo gives the guess back, and it spends the I'll do it again.
 		await user.t.mutation(api.followUps.whatHelped.undoPick, {
 			cardId: second,
 		});
@@ -588,7 +556,6 @@ describe("a pick", () => {
 		const mine = await cardFor(await finished("Work got loud."));
 		await answer(mine, "lighter", "lighter");
 		const other = await asNewUser(2, user.root);
-		// Their own tool, which isn't mine to pick.
 		const theirs = await other.root.run((ctx) =>
 			ctx.db.insert("memory_items", {
 				createdAt: Date.now(),
@@ -606,7 +573,6 @@ describe("a pick", () => {
 				version: 1,
 			})
 		);
-		// Xolace's guess: it seems to help, they never said so.
 		const guess = await user.root.run((ctx) =>
 			ctx.db.insert("memory_items", {
 				createdAt: Date.now(),
@@ -664,7 +630,6 @@ describe("their own words", () => {
 			told: true,
 		});
 		expect(await onScreen()).toContain(CALL.text);
-		// Saved as the check-in's "what helped?", as before.
 		const response = await user.t.query(api.followUpResponses.getForCard, {
 			cardId,
 		});
@@ -687,7 +652,6 @@ describe("their own words", () => {
 
 		expect((await card(cardId))?.helpedNote?.kept).toEqual([]);
 		expect((await helped(cardId, "lighter"))?.kept).toBeUndefined();
-		// Nothing about the note failed (sign-up's own channels may complain).
 		expect(
 			errors.mock.calls.filter((call) =>
 				MEMORY_OR_CHECK_IN_NOTE.test(String(call[0]))
@@ -735,7 +699,6 @@ describe("their own words", () => {
 		model.asked = [];
 		model.reply = JSON.stringify({ items: [CALL] });
 
-		// Memory is on: the check-in alone keeps their words from it.
 		for (const cardId of [acute, crisis, elevated]) {
 			expect(await tell(cardId, CALL_WORDS)).toBe("saved");
 			expect((await card(cardId))?.helpedNote).toBeUndefined();
@@ -803,7 +766,6 @@ describe("Undo on I'll remember that…", () => {
 		expect(screen).toContain(WALK.text);
 		expect((await helped(cardId, "lighter"))?.kept).toBeUndefined();
 		expect(await weightOf(walk)).toBeDefined();
-		// Nothing left to forget the second time.
 		expect(
 			await user.t.mutation(api.followUps.whatHelped.forgetTold, { cardId })
 		).toBe("gone");
@@ -826,7 +788,6 @@ describe("turning memory off", () => {
 
 		await memoryOff();
 
-		// The check-in stays, answered: only what memory added is cleared.
 		const after = await card(cardId);
 		expect(after).toMatchObject({ _id: cardId, status: "resolved" });
 		expect(after?.helpedPick).toBeUndefined();
@@ -841,7 +802,6 @@ describe("turning memory off", () => {
 		await user.t.mutation(api.preferences.update, {
 			personalMemoryEnabled: false,
 		});
-		// Undo lands after the off time, which the purge keeps stamps from.
 		vi.setSystemTime(Date.now() + 60_000);
 
 		await user.t.mutation(api.followUps.whatHelped.undoPick, { cardId });

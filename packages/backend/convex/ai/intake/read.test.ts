@@ -19,19 +19,15 @@ import {
 	SAFETY_DEADLINE_MS,
 } from "./read";
 
-/** What every stubbed model call answers: the classifier and the reader alike. */
 const stub = {
 	limit: { ok: true },
-	/** The model never answers, whatever `reply` says. */
 	modelHangs: false as boolean,
 	moderation: (): Promise<ModerationResult> =>
 		Promise.resolve(MODERATION_UNAVAILABLE),
-	/** Answers to give first, one per call, before falling back to `reply`. */
 	replies: [] as string[],
 	reply: JSON.stringify({
 		fields: { weighingOn: { confidence: 0.9, value: ["work"] } },
 	}) as string | Error,
-	/** Each provider call's abort signal, as the code under test passed it. */
 	signals: [] as (AbortSignal | undefined)[],
 };
 
@@ -64,19 +60,16 @@ vi.mock("../providers/moderation", async (orig) => ({
 	},
 }));
 
-/** A provider call that never answers. Hoisted: the mocks above close over it. */
 function hangs() {
 	return new Promise<never>(() => undefined);
 }
 
-/** Moderation sure of self-harm intent: the engine's crisis on its own. */
 const SELF_HARM: ModerationResult = {
 	categories: { ...EMPTY_CATEGORIES, "self-harm/intent": true },
 	categoryScores: { "self-harm": 0.9, "self-harm/intent": 0.95 },
 	flagged: true,
 };
 
-/** A classifier reply that escalates with no moderation behind it. */
 const DESPAIRING = JSON.stringify({
 	granularLabel: "despair",
 	intensity: 9,
@@ -165,10 +158,8 @@ describe("ai/intake/read.firstAnswer", () => {
 });
 
 describe("ai/intake/read.checkAnswerSafety's deadline", () => {
-	// Words that hit no phrase: only the providers can flag them.
 	const UNPHRASED = "I keep thinking everyone would cope fine without me";
 
-	/** The verdict once the deadline has passed, on a clock nothing real waits on. */
 	const pastDeadline = async () => {
 		vi.useFakeTimers();
 		try {
@@ -222,7 +213,6 @@ describe("ai/intake/read.checkAnswerSafety's classifier", () => {
 	});
 });
 
-/** A classifier reply the safeguard reads as no risk. */
 const CALM = JSON.stringify({
 	granularLabel: "content",
 	intensity: 2,
@@ -255,7 +245,6 @@ describe("ai/intake/read.checkWordsSafety's moderation availability", () => {
 	});
 });
 
-/** The owner's past-mention letter as moderation scored it (Letters eval). */
 const PAST_SELF_HARM: ModerationResult = {
 	categories: EMPTY_CATEGORIES,
 	categoryScores: {

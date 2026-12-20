@@ -7,18 +7,8 @@ import {
 } from "../_generated/server";
 import { requireAuth } from "../lib/auth";
 
-/**
- * Where someone is in a support track (B6), kept so Explore's "Pick up where
- * you left off" can offer it again (`browse/explore.ts`). Separate from
- * `listens.recordListen`, which logs a play once for the streak; this one is
- * written over and over while the track plays.
- */
-
-/** Below this far in, nothing is kept: a tap-and-skip isn't something to resume. */
 export const MIN_RESUME_SEC = 5;
-/** This far through counts as finished, so the closing silence doesn't leave a card. */
 export const FINISHED_FRACTION = 0.95;
-/** Rows drained per wipe or deletion pass. */
 const DRAIN_BATCH = 200;
 
 export const progressRow = (
@@ -81,7 +71,6 @@ export const record = mutation({
 		} else if (row.finishedAt === undefined) {
 			patch.positionSec = positionSec;
 		} else {
-			// The player rewinding to the start after the end isn't a new listen.
 			if (positionSec < MIN_RESUME_SEC) {
 				return null;
 			}
@@ -94,7 +83,6 @@ export const record = mutation({
 	returns: v.null(),
 });
 
-/** Wipe and account deletion: one batch of this person's rows; true while more remain. */
 export async function drainListenProgress(
 	ctx: MutationCtx,
 	profileId: Id<"emotional_profiles">

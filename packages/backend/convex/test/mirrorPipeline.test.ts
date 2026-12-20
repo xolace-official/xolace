@@ -1,26 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * `generateMirror` end to end (design: issue #251) — the five outcomes the
- * action can reach: rate-limited, moderation reject, escalation, provider
- * fallback, and the happy path.
- *
- * What is real here matters as much as what is not. `buildSessionContext`,
- * `evaluateSafeguard`, `decideMirrorOutcome`, the prompt builders and every
- * mutation the action calls run for real against a seeded backend. Faked are
- * the Convex components the test backend cannot register (`action-cache`,
- * `rate-limiter`, `rag`, `revenuecat`, posthog, aggregate) and the Anthropic
- * network client — a branch is steered by the value a provider "returned",
- * never by a `fetch` stub.
- *
- * Scheduled work is asserted at the enqueue boundary: `_scheduled_functions`
- * says what was queued with which arguments. The three callees are stubbed to
- * no-ops because `convex-test` schedules on a real `setTimeout` and would
- * otherwise run them — `ai/tts:generateMirrorAudio` would reach ElevenLabs for
- * real the moment that key is present in the environment, and a job firing
- * after its test body would read the next test's stub state.
- * `reflectionDistiller.distill` is executed for real in its own file
- * (`reflectionDistiller.test.ts`), which is why it cannot also be real here.
- */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
@@ -49,11 +27,6 @@ const MIRROR =
 const FALLBACK_MIRROR = "I hear you, and what you're feeling matters.";
 const RAW_TEXT = "another week of shipping and nobody said anything";
 
-/**
- * `vi.mock` factories are hoisted above every `it`, so the per-branch values
- * live in one holder the factories read at call time. Reset in `beforeEach`
- * to the unremarkable happy-path defaults; each test names only what it bends.
- */
 const stub = vi.hoisted(() => ({
 	articulator: "" as string | Error,
 	cache: {} as { moderation?: unknown; classification?: unknown },
@@ -62,18 +35,11 @@ const stub = vi.hoisted(() => ({
 
 vi.mock("../lib/aggregates", () => aggregatesMock());
 vi.mock("../posthog", () => posthogMock());
-// Free tier throughout — the premium seam (audio tags, wider limits) has no
-// branch of its own in `generateMirror` and is covered where it is decided.
 vi.mock("../revenuecat", () => revenuecatMock(false));
-// One episodic memory in the namespace. Only reached by the non-first-session
-// test below: `generateMirror` short-circuits recall entirely on a cold start.
-// The memory gate keeps only keys of the person's own live sessions, so that
-// test points the episode at the past session it seeds.
 const past = vi.hoisted(() => ({
 	entries: [{ entryId: "entry_1", key: "", text: "Same week, last month." }],
 	results: [{ entryId: "entry_1", score: 0.42 }],
 }));
-// What recall searched for: by meaning (the vector) and by keyword (#1077).
 const searched = vi.hoisted(
 	() => [] as { query: string | number[]; searchType?: string }[]
 );
@@ -87,8 +53,6 @@ vi.mock("../ai/providers/anthropic", async (orig) => ({
 	...(await orig<typeof import("../ai/providers/anthropic")>()),
 	...anthropicMock(() => stub.articulator),
 }));
-// Scheduled callees. `scheduleMirrorAudio` stays real — it owns the fallback
-// skip this file asserts; only the action it enqueues is neutered.
 vi.mock("../ai/tts", async (orig) => ({
 	...(await orig<typeof import("../ai/tts")>()),
 	generateMirrorAudio: noopJob(),
@@ -125,7 +89,6 @@ const readMetadata = (user: SeededUser, sessionId: Id<"sessions">) =>
 			.unique()
 	);
 
-/** A processing session for a fresh user, plus the action's own arguments. */
 async function seedPipeline(): Promise<{
 	user: SeededUser;
 	sessionId: Id<"sessions">;
@@ -159,7 +122,6 @@ describe("generateMirror", () => {
 		expect(session?.errorMessage).toBe("content_policy_violation");
 		expect(session?.errorCode).toBe("content_policy_violation");
 		expect(session?.mirrorText).toBeUndefined();
-		// Rejection is terminal — no metadata row, no downstream work.
 		expect(await readMetadata(user, sessionId)).toBeNull();
 		expect(await scheduledCalls(user.root)).toHaveLength(0);
 	});
@@ -179,7 +141,6 @@ describe("generateMirror", () => {
 		expect(session?.mirrorText).toBe(MIRROR);
 		expect(session?.safeguardLevel).toBe("crisis");
 		expect(session?.escalationTriggered).toBe(true);
-		// Escalation forces the follow-up flag regardless of what the model said.
 		expect(session?.requiresFollowUp).toBe(true);
 		expect(session?.escalationResources?.length).toBeGreaterThan(0);
 
@@ -202,8 +163,6 @@ describe("generateMirror", () => {
 			safeguardLevel: "crisis",
 		});
 
-		// A crisis session is excluded from the reflection pool, but memory
-		// ingestion still runs (it handles crisis metadata-only itself).
 		const calls = await scheduledCalls(user.root);
 		expect(
 			scheduled(calls, "jobs/reflectionDistiller:distill")
@@ -218,15 +177,12 @@ describe("generateMirror", () => {
 		await run(user, sessionId);
 
 		const session = await readSession(user, sessionId);
-		// The provider failing degrades the mirror; it never fails the session.
 		expect(session?.state).toBe("mirror_delivered");
 		expect(session?.mirrorText).toBe(FALLBACK_MIRROR);
-		// Classification survives the articulation failure.
 		expect(await readMetadata(user, sessionId)).toMatchObject({
 			primaryEmotion: "anxiety",
 		});
 
-		// A fallback names no gap and has nothing to distill or speak.
 		expect(session?.gapNamed).toBeUndefined();
 		const calls = await scheduledCalls(user.root);
 		expect(
@@ -238,10 +194,6 @@ describe("generateMirror", () => {
 
 	it("delivers the mirror, stores metadata and queues the downstream chain", async () => {
 		const { user, sessionId } = await seedPipeline();
-		// Not a cold start. `sessionCount` is what `isFirstSession` reads, and
-		// seeding rows alone leaves it at 0 — which would keep the pattern
-		// summaries on their first-session branch and skip episodic recall
-		// outright, quietly making the assertions below vacuous.
 		const priorSession = await seedSession(user.root, user.profileId, {
 			mirrorText: "Last week's version of this.",
 			state: "completed",
@@ -263,8 +215,6 @@ describe("generateMirror", () => {
 		expect(session?.errorMessage).toBeUndefined();
 
 		expect(await readMetadata(user, sessionId)).toMatchObject({
-			// Episodic recall really ran: the key is provenance for Understanding,
-			// the score is what the claim-strength router reads.
 			episodicMatchKeys: [priorSession],
 			episodicScore: expect.any(Number),
 			episodicTopScore: 0.42,
@@ -279,7 +229,6 @@ describe("generateMirror", () => {
 		const { episodicScore } = (await readMetadata(user, sessionId)) ?? {};
 		expect(episodicScore).toBeGreaterThanOrEqual(0);
 		expect(episodicScore).toBeLessThanOrEqual(1);
-		// The raw text rides beside the vector, so the keyword lane runs too.
 		expect(searched).toContainEqual({
 			query: "another week shipping nobody anything",
 			searchType: "text",
@@ -375,7 +324,6 @@ describe("handleClarification (#1077)", () => {
 		past.entries[0].key = priorSession;
 		await run(user, sessionId);
 		searched.length = 0;
-		// The turn row the client writes when the person says more.
 		await user.root.run((ctx) =>
 			ctx.db.insert("session_turns", {
 				createdAt: Date.now(),

@@ -8,14 +8,6 @@ import { licenceValidator } from "../lib/validators";
 import { manifestSource } from "../library/sources";
 import schema from "../schema";
 
-/**
- * The record shapes an admin import reads (admin v1 step 6c): the ingest
- * scripts' JSON files, recognised in the browser by their keys and sent here
- * one record at a time. File paths (`bodyPath`, `coverPath`, `audioPath`,
- * `thumbPath`) name files in the same drop; the browser reads them and sends
- * what they hold (a body's text, a processed image's hash).
- */
-
 export const importTarget = schema.tables.import_runs.validator.fields.target;
 export type ImportTarget = Infer<typeof importTarget>;
 
@@ -42,16 +34,11 @@ export const ROLE_TYPE: Record<DropRole, RecordType> = {
 	tracks: "track",
 };
 
-/** Which roles each target reads; anything else in a drop is rejected. */
 export const TARGET_ROLES: Record<ImportTarget, readonly DropRole[]> = {
 	audio: ["topics", "tracks"],
 	library: ["sources", "entries", "hubs", "narration"],
 };
 
-/**
- * Apply order, as the library script runs it: an entry may credit a source
- * from the same drop, and a hub may hold its entries.
- */
 export const PHASE: Record<RecordType, number> = {
 	entry: 1,
 	hub: 2,
@@ -70,9 +57,7 @@ export const TYPE_LABEL: Record<RecordType, string> = {
 	track: "track",
 };
 
-/** A batch, not a catalogue: past this, split the files. */
 export const MAX_RECORDS = 500;
-/** A body or transcript this long is a mistake, and would crowd the 1 MB item. */
 export const MAX_TEXT_CHARS = 200_000;
 
 /** One record as the browser sends it, with what its files held. */
@@ -82,7 +67,6 @@ export const dropRecord = v.object({
 		v.object({
 			bytes: v.number(),
 			durationSec: v.number(),
-			// MP3 or WAV (`audio/formats.ts`); the browser refuses anything else per file.
 			ext: audioFormatValidator,
 			name: v.string(),
 			sha256: v.string(),
@@ -99,7 +83,7 @@ export const dropRecord = v.object({
 		})
 	),
 	/**
-	 * The cover or thumbnail (`coverPath`, `thumbPath`), processed as 6b does:
+	 * The cover or thumbnail (`coverPath`, `thumbPath`), processed:
 	 * one WebP per size the record type needs, and a ThumbHash.
 	 */
 	image: v.optional(
@@ -120,15 +104,12 @@ export const dropRecord = v.object({
 });
 export type DropRecord = Infer<typeof dropRecord>;
 
-/** The WebP sizes each image is uploaded at, as the scripts make them. */
 export const IMAGE_SIZES: Record<"entry" | "hub" | "thumb", readonly number[]> =
 	{
 		entry: [512, 1280],
 		hub: [1280],
 		thumb: [1080],
 	};
-
-// --- Record shapes, as the ingest scripts' files hold them ---
 
 const {
 	editedBy: _sourceEditedBy,
@@ -139,7 +120,6 @@ const {
 
 export const sourceRecord = v.object(sourceFields);
 
-// Covers come from `coverPath` (or a hosted `coverUrl`), never as R2 keys.
 const {
 	cover512Key: _cover512Key,
 	cover1280Key: _cover1280Key,
@@ -159,10 +139,9 @@ export const entryRecord = v.object({
 	...entryFields,
 	bodyPath: v.string(),
 	coverPath: v.optional(v.string()),
-	/** Image srcs whose empty alt is deliberate; not stored. */
 	decorativeImages: v.optional(v.array(v.string())),
-	facets: v.record(v.string(), v.array(v.string())), // axis → slugs
-	sources: v.array(manifestSource), // credit order
+	facets: v.record(v.string(), v.array(v.string())),
+	sources: v.array(manifestSource),
 });
 
 export const hubRecord = v.object({
@@ -188,12 +167,9 @@ export const narrationRecord = v.object({
 	transcriptPath: v.string(),
 });
 
-// A track as Kindling's manifest has it. The audio hash and length come from
-// the file when it's dropped; without it, `sha256` says the stored audio stays.
 const trackFileFields = {
 	audioPath: v.optional(v.string()),
 	durationSec: v.optional(v.number()),
-	/** measure-loudness.ts, with the hash of the audio it measured. */
 	loudness: v.optional(
 		v.object({
 			lufs: v.number(),
@@ -207,7 +183,6 @@ const trackFileFields = {
 	sourceTags: v.array(v.string()),
 	tags: v.array(v.string()),
 	thumbPath: v.optional(v.string()),
-	/** Stale in old manifests: the stored hash is of the processed WebP. Ignored. */
 	thumbSha256: v.optional(v.string()),
 	title: v.string(),
 	topic: v.string(),
@@ -240,7 +215,6 @@ export const trackRecord = v.union(
 export const topicRecord = v.object({
 	slug: v.string(),
 	thumbPath: v.optional(v.string()),
-	/** As in tracks: ignored. */
 	thumbSha256: v.optional(v.string()),
 	title: v.optional(v.string()),
 });
@@ -251,8 +225,6 @@ export type HubRecordFile = Infer<typeof hubRecord>;
 export type TrackRecordFile = Infer<typeof trackRecord>;
 export type TopicRecordFile = Infer<typeof topicRecord>;
 
-// --- What an item's apply step writes (`import_items.payload`, as JSON) ---
-
 const coverKeys = {
 	cover512Key: v.optional(v.string()),
 	cover1280Key: v.optional(v.string()),
@@ -262,7 +234,6 @@ const coverKeys = {
 
 const { coverPath: _coverPath, ...hubFields } = hubRecord.fields;
 
-/** The arguments of each record type's shared write, covers resolved to R2 keys. */
 export const itemPayload = v.union(
 	v.object({ source: sourceRecord, type: v.literal("source") }),
 	v.object({

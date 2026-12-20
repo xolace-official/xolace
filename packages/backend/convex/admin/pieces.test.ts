@@ -1,17 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * What staff see of pieces (#1004): piece usage per UTC day and tier,
- * failures and refusals by kind, the month against the ceiling, and one
- * maker's ready pieces. Pieces go through `pieces.make.generate` and the
- * scheduled making, with ElevenLabs faked at `composePiece` and R2 in
- * memory. Failure modes: a non-admin reads them; a made piece isn't counted,
- * counts under the wrong day or tier, or counts its price when it came back
- * short; the cost isn't $0.15 a requested minute; a failure or refusal
- * isn't counted by kind, or shows in the cost; the month doesn't match
- * Make's ceiling; the maker's list holds someone else's pieces, unfinished
- * ones, or any of a piece's audio, link, description, lyrics, sections or
- * plan.
- */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import { cancelWelcome } from "../test/fixtures.helpers";
@@ -32,13 +19,9 @@ import {
 import { yourPieces } from "../test/pieces.helpers";
 
 const state = vi.hoisted(() => ({
-	/** ElevenLabs fails the next piece with this. */
 	error: undefined as Error | undefined,
-	/** Whether ElevenLabs leaves the next piece untitled. */
 	noTitle: false,
-	/** Whether the maker has Plus. */
 	plus: false,
-	/** How short of its length the next piece comes back. */
 	shortMs: 0,
 }));
 
@@ -84,7 +67,6 @@ vi.mock("../lib/rateLimits", async (orig) => ({
 }));
 vi.mock("../revenuecat", () => revenuecatMock(() => state.plus));
 
-// Wednesday 2026-10-21, noon UTC.
 const MID_OCT = Date.UTC(2026, 9, 21, 12);
 const WORDS = "soft rain on a window, slow piano";
 const LYRICS = "the window hums\nand the rain keeps time";
@@ -108,7 +90,6 @@ async function maker(n = 1, root?: SeededUser["root"]) {
 	return user;
 }
 
-/** Generates a piece and runs its making to the end. */
 async function make(
 	user: SeededUser,
 	args: Partial<{ description: string; lengthS: number; lyrics: string }> = {}
@@ -184,7 +165,6 @@ describe("piece usage (#1004)", () => {
 	});
 });
 
-/** Every fact the maker's list may return, and nothing else. */
 const FACTS = [
 	"durationMs",
 	"lengthS",

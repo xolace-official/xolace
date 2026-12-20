@@ -88,30 +88,11 @@ import {
 } from "./copy";
 import { identitiesOf, isLive } from "./lifecycle";
 
-/**
- * AI replies on Telegram (#770): to an answer tap, and to free text from a
- * linked chat (active or paused). Every text goes through the safeguard
- * first. The reply is single-turn, on Talk's model and memory preload, read
- * only: nothing is written to sessions, memory or Understanding. All this
- * keeps is the chat's last few turns (24 h at most) and, after a Lighter, the
- * next text as that card's "what helped".
- *
- * Caps and bursts (#771): each reply takes one of the day's slots (Plus 50,
- * free 5, on the user's local day), and past the cap gets a fixed line
- * instead. Texts are screened as they arrive, then wait out a burst: one
- * reply, 6 s after the last, answers them all.
- */
-
-/** After a Lighter, how long the next text counts as what helped. */
 export const REFLECTION_WINDOW_MS = 30 * 60 * 1000;
-/** The turns a reply sees, each way together. */
 const TURNS_KEPT = 6;
 const TURNS_TTL_MS = 24 * 60 * 60 * 1000;
-/** A turn is kept to its opening: enough for context. */
 const TURN_MAX_CHARS = 500;
-/** What the model and the safeguard read of one text. */
 export const TEXT_MAX_CHARS = REFLECTION_MAX_LENGTH;
-/** A burst keeps its latest texts, so a flood can't grow the row. */
 export const BURST_MAX_TEXTS = 10;
 
 const tapAnswerValidator = v.union(
@@ -120,19 +101,10 @@ const tapAnswerValidator = v.union(
 	v.literal("heavier")
 );
 
-/** What a claimed update leaves for a reply, decided in its transaction. */
 export const replyJobValidator = v.object({
 	chatId: v.string(),
-	/**
-	 * When its update was claimed: a wipe or crisis after it overtakes the
-	 * reply, though it lands before the reply starts.
-	 */
 	claimedAt: v.optional(v.number()),
 	identityId: v.id("channel_identities"),
-	/**
-	 * The link this reply is for. A relink reuses the chat's row (another
-	 * account, even), so the row's id alone can't tell an old link from a new.
-	 */
 	linkedAt: v.number(),
 	trigger: v.union(
 		v.object({
@@ -141,22 +113,15 @@ export const replyJobValidator = v.object({
 			kind: v.literal("tap"),
 		}),
 		v.object({
-			/** The update it came in on, for a crisis's escalation event (#772). */
 			inboundEventId: v.optional(v.id("inbound_events")),
 			kind: v.literal("text"),
-			/** When the update was claimed: a burst waits from here (#771). */
 			receivedAt: v.optional(v.number()),
-			/** Set when this is the first text inside a Lighter's window. */
 			reflectionCardId: v.optional(v.id("follow_up_cards")),
 			text: v.string(),
 		})
 	),
 });
 export type ReplyJob = Infer<typeof replyJobValidator>;
-
-// ---------------------------------------------------------------------------
-// Context, read only
-// ---------------------------------------------------------------------------
 
 const turnValidator = v.object({
 	role: v.union(v.literal("person"), v.literal("xolace")),
@@ -173,18 +138,12 @@ const contextValidator = v.object({
 		})
 	),
 	memory: v.string(),
-	/**
-	 * The tapped card, when its answer was not good and memory has a next
-	 * step for it in the app (#1112): the reply links there.
-	 */
 	nextStep: v.optional(v.id("follow_up_cards")),
 	reach: reachValidator,
-	/** A crisis came in on Telegram in the last 72 h (#772). */
 	recentCrisis: v.boolean(),
 	turns: v.array(turnValidator),
 });
 
-/** The open check-in's card in this chat, else the profile's latest card. */
 async function cardInView(
 	ctx: QueryCtx,
 	identity: Doc<"channel_identities">
@@ -210,7 +169,6 @@ async function cardInView(
 const isTapAnswer = (value: string | undefined): value is TapAnswer =>
 	value === "lighter" || value === "still_here" || value === "heavier";
 
-/** The card as a reply reads it: its text in the version asked now (#1107). */
 const asReplyCard = async (
 	ctx: QueryCtx,
 	card: Doc<"follow_up_cards">,
@@ -222,13 +180,6 @@ const asReplyCard = async (
 		isTapAnswer(card.userResponse) && { answer: card.userResponse }),
 });
 
-/**
- * Whether a tapped card's answer has a next step in the app built from
- * their memory (#1112): their own tool, or Talk it through when the tool
- * that just didn't help is their only one. As the app asks it
- * (`followUps/nextStep.get`), and never for a careful check-in, whose
- * buttons stay as they always were.
- */
 async function hasNextStep(
 	ctx: QueryCtx,
 	card: Doc<"follow_up_cards">,
@@ -247,28 +198,18 @@ async function hasNextStep(
 	return (await memoryNextStep(ctx, card, given, now)) !== null;
 }
 
-/** The link a reply was claimed for, still live and not relinked since. */
 const isLinkOf = (
 	identity: Doc<"channel_identities"> | null,
 	linkedAt: number
 ): identity is Doc<"channel_identities"> =>
 	identity !== null && isLive(identity) && identity.linkedAt === linkedAt;
 
-/**
- * Nothing overtook a reply that began at `since`: no data wipe or account
- * deletion cleared the chat (#773), and no crisis came in (#772), whose
- * fixed reply an older one mustn't follow. Only then may it send or keep.
- */
 const keptSince = (identity: Doc<"channel_identities">, since?: number) =>
 	since === undefined ||
 	[identity.historyClearedAt, identity.lastCrisisAt].every(
 		(at) => at === undefined || at < since
 	);
 
-/**
- * Whether a reply may still go: its link is live and unchanged, and, given
- * `since`, nothing was cleared from the chat after the reply began.
- */
 export const isCurrentLink = internalQuery({
 	args: {
 		identityId: v.id("channel_identities"),
@@ -282,11 +223,9 @@ export const isCurrentLink = internalQuery({
 	returns: v.boolean(),
 });
 
-/** A turn is context only while it's recent. */
 const recentTurns = (identity: Doc<"channel_identities">, now: number) =>
 	(identity.recentTurns ?? []).filter((t) => t.at > now - TURNS_TTL_MS);
 
-/** What a reply knows, or null once the link is no longer live. */
 export const replyContext = internalQuery({
 	args: {
 		cardId: v.optional(v.id("follow_up_cards")),
@@ -343,21 +282,11 @@ export const replyContext = internalQuery({
 	returns: v.union(v.null(), contextValidator),
 });
 
-// ---------------------------------------------------------------------------
-// The two writes: what helped, and the recent turns
-// ---------------------------------------------------------------------------
-
-/**
- * The first text inside a Lighter's window, with a safe safeguard result,
- * saved as that card's "what helped" through the shared core, never shared.
- * A reflection already written (in the app) is left alone.
- */
 export const saveReflection = internalMutation({
 	args: {
 		cardId: v.id("follow_up_cards"),
 		identityId: v.id("channel_identities"),
 		linkedAt: v.number(),
-		/** When the text's handling began; a wipe after it keeps nothing. */
 		since: v.optional(v.number()),
 		text: v.string(),
 	},
@@ -392,14 +321,11 @@ export const saveReflection = internalMutation({
 	returns: v.null(),
 });
 
-/** Add a reply's turns to the chat's recent ones. */
 export const rememberTurns = internalMutation({
 	args: {
 		identityId: v.id("channel_identities"),
-		/** The AI reply that went out answered this, for analytics. */
 		inbound: v.optional(inboundKindValidator),
 		linkedAt: v.number(),
-		/** When the reply began; a wipe after it keeps nothing. */
 		since: v.optional(v.number()),
 		turns: v.array(turnValidator),
 	},
@@ -428,7 +354,6 @@ export const rememberTurns = internalMutation({
 		await ctx.db.patch("channel_identities", identity._id, {
 			recentTurns: [...recentTurns(identity, now), ...added].slice(-TURNS_KEPT),
 		});
-		// Nothing outlives its day, even if no message ever comes again.
 		await ctx.scheduler.runAfter(
 			TURNS_TTL_MS,
 			internal.outreach.telegram.reply.expireTurns,
@@ -439,7 +364,6 @@ export const rememberTurns = internalMutation({
 	returns: v.null(),
 });
 
-/** Drop a chat's turns older than a day. */
 export const expireTurns = internalMutation({
 	args: { identityId: v.id("channel_identities") },
 	handler: async (ctx, { identityId }) => {
@@ -458,24 +382,14 @@ export const expireTurns = internalMutation({
 	returns: v.null(),
 });
 
-// ---------------------------------------------------------------------------
-// The daily cap (#771)
-// ---------------------------------------------------------------------------
-
-/** Which line a reply past the cap gets. */
 const capLineValidator = v.union(
-	// Plus, not struggling.
 	v.literal("plain"),
-	// Struggling, on any plan: never sold to.
 	v.literal("support"),
-	// Free, not struggling.
 	v.literal("upsell")
 );
 type CapLine = Infer<typeof capLineValidator>;
 
-/** What a reply may do: go, or which cap line it gets instead. */
 const slotValidator = v.union(
-	/** A slot taken: `day` and the account say which count to give it back to. */
 	v.object({
 		day: v.string(),
 		emotionalProfileId: v.id("emotional_profiles"),
@@ -484,15 +398,8 @@ const slotValidator = v.union(
 	v.object({ kind: v.literal("capped"), line: capLineValidator })
 );
 
-/** A Heavier answer counts as struggling this long after it was given. */
 const HEAVIER_WINDOW_MS = 72 * 60 * 60 * 1000;
 
-/**
- * Struggling, beyond this turn: the tapped or open card is elevated, acute
- * or escalation-derived; the card in view was answered Heavier in the last
- * 72 h; an escalation-derived card is open; or there was a crisis in the
- * last 72 h. An old card, long closed, says nothing about today.
- */
 async function struggling(
 	ctx: QueryCtx,
 	identity: Doc<"channel_identities">,
@@ -520,24 +427,14 @@ async function struggling(
 	);
 }
 
-/**
- * Take one of today's replies, counted on the user's local day for the
- * account linked now; or, at the cap, say which line goes instead. Null once
- * the link is no longer the one the reply was for.
- */
 export const takeReplySlot = internalMutation({
 	args: {
-		/** The tapped card, when a tap is being answered. */
 		cardId: v.optional(v.id("follow_up_cards")),
-		/** The safeguard said elevated this turn. */
 		elevated: v.boolean(),
-		/** This turn is a Heavier tap. */
 		heavier: v.boolean(),
 		identityId: v.id("channel_identities"),
-		/** What came in, for analytics. */
 		inbound: v.optional(inboundKindValidator),
 		linkedAt: v.number(),
-		/** Support resources ride with this turn (elevated, or no safeguard). */
 		support: v.optional(v.boolean()),
 	},
 	handler: async (ctx, args) => {
@@ -560,7 +457,6 @@ export const takeReplySlot = internalMutation({
 				? counted.count
 				: 0;
 		};
-		// The cap is the account's: every chat it linked counts, not just this one.
 		let used = 0;
 		for (const row of await identitiesOf(ctx, profile._id, "telegram")) {
 			used += today(row);
@@ -603,10 +499,6 @@ export const takeReplySlot = internalMutation({
 	returns: v.union(v.null(), slotValidator),
 });
 
-/**
- * Give back a slot whose reply never went out: a failure isn't a reply. Only
- * to the count that took it: not a later day's, nor another account's.
- */
 export const returnReplySlot = internalMutation({
 	args: {
 		day: v.string(),
@@ -632,16 +524,11 @@ export const returnReplySlot = internalMutation({
 	returns: v.null(),
 });
 
-// ---------------------------------------------------------------------------
-// Bursts (#771)
-// ---------------------------------------------------------------------------
-
 const worse = (a: BurstLevel, b: BurstLevel): BurstLevel => {
 	const order: BurstLevel[] = ["none", "gentle", "elevated"];
 	return order.indexOf(a) >= order.indexOf(b) ? a : b;
 };
 
-/** One text fewer being screened: what to patch onto its chat. */
 function doneScreening(
 	identity: Doc<"channel_identities">
 ): Pick<Doc<"channel_identities">, "screening"> {
@@ -654,10 +541,6 @@ function doneScreening(
 	};
 }
 
-/**
- * A text is about to be screened: its chat's burst waits for it (up to
- * `SCREEN_HOLD_MS`), so a slow check can't split one burst into two replies.
- */
 export const noteScreening = internalMutation({
 	args: { identityId: v.id("channel_identities"), linkedAt: v.number() },
 	handler: async (ctx, args) => {
@@ -676,7 +559,6 @@ export const noteScreening = internalMutation({
 	returns: v.null(),
 });
 
-/** A screening that failed: its burst stops waiting for it. */
 export const endScreening = internalMutation({
 	args: { identityId: v.id("channel_identities") },
 	handler: async (ctx, { identityId }) => {
@@ -693,20 +575,13 @@ export const endScreening = internalMutation({
 	returns: v.null(),
 });
 
-/**
- * Add a screened text to the chat's burst, move its reply to 6 s after the
- * latest text's arrival, and schedule that reply. An earlier text's reply
- * finds itself moved and sends nothing; the last one answers the whole burst.
- */
 export const queueText = internalMutation({
 	args: {
 		chatId: v.string(),
 		identityId: v.id("channel_identities"),
 		level: burstLevelValidator,
 		linkedAt: v.number(),
-		/** When the text arrived; its screening doesn't add to the wait. */
 		receivedAt: v.number(),
-		/** When its handling began: a wipe or crisis since drops it. */
 		since: v.optional(v.number()),
 		support: v.boolean(),
 		text: v.string(),
@@ -717,7 +592,6 @@ export const queueText = internalMutation({
 			return null;
 		}
 		if (!keptSince(identity, args.since)) {
-			// Overtaken while it was screened: it joins no burst.
 			await ctx.db.patch(
 				"channel_identities",
 				identity._id,
@@ -729,15 +603,10 @@ export const queueText = internalMutation({
 			identity.pendingBurst?.linkedAt === args.linkedAt
 				? identity.pendingBurst
 				: undefined;
-		// Texts are screened side by side, so one that arrived earlier can be
-		// queued after a later one: it never moves the reply sooner.
 		const dueAt = Math.max(
 			args.receivedAt + BURST_WAIT_MS,
 			waiting?.dueAt ?? 0
 		);
-		// It takes its place by arrival, so the burst reads as it was sent and
-		// a full one lets go of its earliest text. A burst queued before
-		// arrivals were kept has its texts ahead of any new one.
 		const held = waiting?.texts ?? [];
 		const heldArrivals =
 			waiting?.arrivals?.length === held.length
@@ -762,7 +631,6 @@ export const queueText = internalMutation({
 				texts: texts.slice(-BURST_MAX_TEXTS),
 			},
 		});
-		// Unmoved, the reply already scheduled for it still answers it.
 		if (dueAt !== waiting?.dueAt) {
 			await ctx.scheduler.runAt(
 				Math.max(dueAt, Date.now()),
@@ -780,11 +648,6 @@ export const queueText = internalMutation({
 	returns: v.null(),
 });
 
-/**
- * Take the burst whose reply is due at `dueAt`, once: null when a later
- * text moved it, it was already taken or dropped, or its link has changed;
- * `waitUntil` while another text of the chat is still being screened.
- */
 export const takeBurst = internalMutation({
 	args: {
 		dueAt: v.number(),
@@ -816,7 +679,6 @@ export const takeBurst = internalMutation({
 	),
 });
 
-/** The one reply to a burst, once it has waited 6 s after its last text. */
 export const answerBurst = internalAction({
 	args: {
 		chatId: v.string(),
@@ -825,7 +687,6 @@ export const answerBurst = internalAction({
 		linkedAt: v.number(),
 	},
 	handler: async (ctx, args) => {
-		// Before the burst is taken: a wipe from here on overtakes its reply.
 		const since = Date.now();
 		const taken = await ctx.runMutation(
 			internal.outreach.telegram.reply.takeBurst,
@@ -839,7 +700,6 @@ export const answerBurst = internalAction({
 			return null;
 		}
 		const { burst, waitUntil } = taken;
-		// A text still being screened may join it: look again shortly.
 		if (!burst) {
 			if (waitUntil !== undefined) {
 				await ctx.scheduler.runAt(
@@ -851,12 +711,10 @@ export const answerBurst = internalAction({
 			return null;
 		}
 		const whole = burst.texts.join("\n");
-		// Past what fits, the newest words: they're what the reply answers.
 		const text = whole.slice(-TEXT_MAX_CHARS);
 		const trigger = { kind: "text" as const, text };
 		const job: ReplyJob = {
 			chatId: args.chatId,
-			// Its failure line, too, is overtaken by a wipe from here.
 			claimedAt: since,
 			identityId: args.identityId,
 			linkedAt: args.linkedAt,
@@ -866,8 +724,6 @@ export const answerBurst = internalAction({
 		await guarded(ctx, job, progress, async () => {
 			await typing(args.chatId);
 			let { level, support } = burst;
-			// Each text was screened alone, and a crisis can be split across
-			// them: screen them together too. A lone text already was.
 			if (burst.texts.length > 1) {
 				const safety = await screen(whole);
 				if (safety.level === "crisis") {
@@ -899,18 +755,12 @@ export const answerBurst = internalAction({
 	returns: v.null(),
 });
 
-// ---------------------------------------------------------------------------
-// Crisis (#772)
-// ---------------------------------------------------------------------------
-
-/** What the safeguard said raised the crisis: categories only, never words. */
 const crisisTriggerValidator = v.object({
 	triggerConfidence: v.number(),
 	triggerEvidence: v.string(),
 	triggerType: triggerTypeValidator,
 });
 
-/** A crisis verdict that came without its trigger still escalates. */
 const UNKNOWN_TRIGGER = {
 	triggerConfidence: 0,
 	triggerEvidence: "Safeguard crisis verdict without a named trigger.",
@@ -926,7 +776,6 @@ const crisisTriggerOf = (peak: TalkPeak | undefined) =>
 			}
 		: UNKNOWN_TRIGGER;
 
-/** What the crisis reply names, as the event records it. */
 function presented(contacts: CrisisContacts | null): Resource[] {
 	if (!contacts) {
 		return [
@@ -951,13 +800,6 @@ function presented(contacts: CrisisContacts | null): Resource[] {
 	];
 }
 
-/**
- * A crisis text, in one transaction: end any waiting burst, mark an open
- * card escalation-derived, and write the escalation event (one per open
- * card, else one per day), which starts the router's 72 h hold. Returns the
- * chat's country for the reply, or null once the link is no longer the one
- * the text came in on.
- */
 export const recordCrisis = internalMutation({
 	args: {
 		identityId: v.id("channel_identities"),
@@ -970,14 +812,12 @@ export const recordCrisis = internalMutation({
 		if (!isLinkOf(identity, args.linkedAt)) {
 			return null;
 		}
-		// Any burst or reply already under way is overtaken: none follows this.
 		const now = Date.now();
 		await ctx.db.patch("channel_identities", identity._id, {
 			...doneScreening(identity),
 			lastCrisisAt: now,
 			pendingBurst: undefined,
 		});
-		// The 72 h hold is the account's, wherever the chat goes next.
 		await ctx.db.patch("emotional_profiles", identity.emotionalProfileId, {
 			lastTelegramCrisisAt: now,
 		});
@@ -1009,10 +849,6 @@ export const recordCrisis = internalMutation({
 	),
 });
 
-/**
- * The crisis reply's buttons: IASP's directory first when the country is
- * unknown, then the app's crisis screen and Open Xolace.
- */
 const crisisKeyboard = (contacts: CrisisContacts | null): Keyboard => [
 	...(contacts
 		? []
@@ -1021,11 +857,6 @@ const crisisKeyboard = (contacts: CrisisContacts | null): Keyboard => [
 	[{ text: OPEN_XOLACE_BUTTON, url: appLink("app") }],
 ];
 
-/**
- * Answer a crisis text at once with the fixed reply, never the model. The
- * reply goes even if recording the crisis fails: the person comes first, and
- * the recording is tried again after it, so the hold still starts.
- */
 async function answerCrisis(
 	ctx: ActionCtx,
 	job: ReplyJob,
@@ -1058,7 +889,6 @@ async function answerCrisis(
 	const { chatId, identityId, linkedAt } = job;
 	await sendCrisisReply(ctx, { chatId, country, identityId, linkedAt }, 1);
 	if (recordFailed) {
-		// Scheduled, it commits once; nothing of the failed one did.
 		await ctx.scheduler.runAfter(
 			0,
 			internal.outreach.telegram.reply.recordCrisis,
@@ -1067,33 +897,23 @@ async function answerCrisis(
 	}
 }
 
-/** Tries at a crisis reply Telegram didn't take, the first among them. */
 const CRISIS_SEND_ATTEMPTS = 3;
-/** The wait before trying a passing failure again, times the tries so far. */
 const CRISIS_RETRY_MS = 2 * SECOND_MS;
-/** Telegram's own server errors, which may pass. */
 const SERVER_ERROR = 500;
 
 const crisisSendValidator = v.object({
 	chatId: v.string(),
-	/** The chat's country when the crisis was recorded; null if unknown. */
 	country: v.union(v.null(), v.string()),
 	identityId: v.id("channel_identities"),
 	linkedAt: v.number(),
 });
 type CrisisSend = Infer<typeof crisisSendValidator>;
 
-/**
- * How long to wait before trying a failed crisis reply again, or null when
- * another try wouldn't help: out of tries, or a refusal that would come
- * again (a 4xx other than a rate limit).
- */
 function crisisRetryMs(error: unknown, attempt: number): number | null {
 	if (attempt >= CRISIS_SEND_ATTEMPTS) {
 		return null;
 	}
 	if (!(error instanceof TelegramApiError)) {
-		// No answer at all, or a check before the send failed: it may pass.
 		return CRISIS_RETRY_MS * attempt;
 	}
 	if (error.errorCode === TOO_MANY_REQUESTS) {
@@ -1105,11 +925,6 @@ function crisisRetryMs(error: unknown, attempt: number): number | null {
 	return null;
 }
 
-/**
- * Send the crisis reply, and if Telegram didn't take it for a reason that
- * may pass, try again later, a few times at most. Each try checks the link
- * again; a wipe never stops it (it's kept), and nothing sent is sent again.
- */
 async function sendCrisisReply(
 	ctx: ActionCtx,
 	crisis: CrisisSend,
@@ -1118,7 +933,6 @@ async function sendCrisisReply(
 	const contacts = crisisContactsFor(crisis.country);
 	let outcome: SendOutcome;
 	try {
-		// The person comes first: a wipe racing it never takes these numbers away.
 		outcome = await trySend(
 			ctx,
 			crisis,
@@ -1128,7 +942,6 @@ async function sendCrisisReply(
 			{ keep: true }
 		);
 	} catch (error) {
-		// Thrown before Telegram was asked: nothing went out.
 		outcome = { error };
 	}
 	if (typeof outcome !== "object") {
@@ -1150,7 +963,6 @@ async function sendCrisisReply(
 	);
 }
 
-/** Another try at a crisis reply Telegram didn't take. */
 export const retryCrisisReply = internalAction({
 	args: { attempt: v.number(), crisis: crisisSendValidator },
 	handler: async (ctx, { attempt, crisis }) => {
@@ -1160,14 +972,9 @@ export const retryCrisisReply = internalAction({
 	returns: v.null(),
 });
 
-// ---------------------------------------------------------------------------
-// Replying
-// ---------------------------------------------------------------------------
-
 function keyboardOf(buttons: {
 	open: boolean;
 	plus?: boolean;
-	/** A card whose next step the reply links to (#1112), in place of Open Xolace. */
 	step?: Id<"follow_up_cards">;
 	support: boolean;
 }): Keyboard {
@@ -1186,18 +993,11 @@ function keyboardOf(buttons: {
 	return rows;
 }
 
-/**
- * Send one reply, `protect_content` always, and only while the link it was
- * claimed for is live and unchanged: a `/stop`, a block or a relink to
- * another account can land while the model writes. A 403 ends that link.
- * Whether it went; any other failure is logged.
- */
 async function sendReply(
 	ctx: ActionCtx,
 	job: ReplyJob,
 	text: string,
 	keyboard: Keyboard,
-	/** When the reply began: a wipe after it means it carries old context. */
 	since?: number
 ): Promise<boolean> {
 	const outcome = await trySend(ctx, job, text, keyboard, since);
@@ -1208,25 +1008,14 @@ async function sendReply(
 	return outcome === "sent";
 }
 
-/**
- * What became of a send: it went; it may not go (the link ended or changed,
- * a wipe overtook it, or a 403 ended the link); or Telegram didn't take it,
- * for this reason.
- */
 type SendOutcome = "sent" | "not_sent" | { error: unknown };
 
-/** `sendReply`, telling a failure that may pass from one that won't. */
 async function trySend(
 	ctx: ActionCtx,
 	job: Pick<ReplyJob, "chatId" | "identityId" | "linkedAt">,
 	text: string,
 	keyboard: Keyboard,
-	/** When the reply began: a wipe after it means it carries old context. */
 	since?: number,
-	/**
-	 * A crisis reply: never deleted by a wipe it raced (#772). Account deletion
-	 * still removes it, as it does every message the bot sent.
-	 */
 	{ keep = false }: { keep?: boolean } = {}
 ): Promise<SendOutcome> {
 	const { chatId, identityId, linkedAt } = job;
@@ -1237,7 +1026,6 @@ async function trySend(
 	if (!current) {
 		return "not_sent";
 	}
-	// From when the reply began, not just the send: a wipe in between counts.
 	const sentSince = since ?? Date.now();
 	let messageId: string;
 	try {
@@ -1260,11 +1048,9 @@ async function trySend(
 		}
 		return { error };
 	}
-	// It reached the person: a failure to note it doesn't undo that.
 	try {
 		await ctx.runMutation(internal.outreach.telegram.lifecycle.recordSent, {
 			chatId,
-			// A wipe spares a crisis reply; account deletion doesn't.
 			forLink: true,
 			messageId,
 			...(!keep && { sentSince }),
@@ -1275,7 +1061,6 @@ async function trySend(
 	return "sent";
 }
 
-/** Shows "typing…" while the reply is written. A lost one is harmless. */
 async function typing(chatId: string): Promise<void> {
 	try {
 		await botApi.sendChatAction({ action: "typing", chat_id: chatId });
@@ -1284,27 +1069,17 @@ async function typing(chatId: string): Promise<void> {
 	}
 }
 
-/** The safeguard over a text: what it means for the reply. */
 async function screen(text: string) {
 	const verdict = await checkWordsSafety(text);
 	const safe = verdict.level === "none" || verdict.level === "gentle";
 	return {
-		// Only these, with both providers answering, let a text be kept.
 		keepable: safe && !verdict.unavailable,
 		level: verdict.level,
 		peak: verdict.peak,
-		// Elevated, or no safeguard at all: resources ride with the reply.
 		support: !safe || verdict.unavailable,
 	};
 }
 
-/**
- * Handle a claimed tap or text. Runs after the claim commits, so it never
- * throws (a retry would find the update claimed and send nothing): anything
- * that fails before a message went out sends the fixed failure line instead,
- * and nothing is ever sent twice. A tap is answered now; a text is screened
- * now and joins the chat's burst, answered once it settles.
- */
 export async function respond(ctx: ActionCtx, job: ReplyJob): Promise<void> {
 	const progress: Progress = { sent: false, support: false };
 	const { trigger } = job;
@@ -1315,17 +1090,11 @@ export async function respond(ctx: ActionCtx, job: ReplyJob): Promise<void> {
 	);
 }
 
-/**
- * How far a reply got: whether a message went out (or the text was handed
- * to its burst), and whether Support resources are already owed (Heavier,
- * elevated, no safeguard).
- */
 interface Progress {
 	sent: boolean;
 	support: boolean;
 }
 
-/** Run `work`; if it throws before anything went out, send the failure line. */
 async function guarded(
 	ctx: ActionCtx,
 	job: ReplyJob,
@@ -1342,10 +1111,6 @@ async function guarded(
 	}
 }
 
-/**
- * The failure line, with Open Xolace when the app link can be made, and
- * Support resources when the reply owed them.
- */
 async function sendFailureLine(
 	ctx: ActionCtx,
 	job: ReplyJob,
@@ -1357,7 +1122,6 @@ async function sendFailureLine(
 	} catch (error) {
 		console.error("[telegram] no app link for the failure line", error);
 	}
-	// A wipe since the claim overtakes the failure line as well.
 	await sendReply(ctx, job, REPLY_FAILED, keyboard, job.claimedAt);
 }
 
@@ -1368,7 +1132,6 @@ async function replyToTap(
 	progress: Progress
 ): Promise<void> {
 	await typing(job.chatId);
-	// Heavier carries support and the way back to the app.
 	const heavier = trigger.answer === "heavier";
 	progress.support = heavier;
 	await writeAndSend(
@@ -1388,11 +1151,6 @@ async function replyToTap(
 	);
 }
 
-/**
- * A text, on arrival: screened whole (only what is kept or shown is cut). A
- * crisis is answered at once and ends any burst; anything else may be kept
- * as what helped, then joins the burst.
- */
 async function receiveText(
 	ctx: ActionCtx,
 	job: ReplyJob,
@@ -1400,9 +1158,7 @@ async function receiveText(
 	progress: Progress
 ): Promise<void> {
 	const { chatId, identityId, linkedAt } = job;
-	// From the claim: a wipe between it and now overtakes this text too.
 	const since = job.claimedAt ?? Date.now();
-	// The chat's burst waits for this text from now, not once it's screened.
 	await ctx.runMutation(internal.outreach.telegram.reply.noteScreening, {
 		identityId,
 		linkedAt,
@@ -1418,7 +1174,6 @@ async function receiveText(
 		throw error;
 	}
 	progress.support = safety.support;
-	// Crisis has its own path (#772): the fixed reply, never the model.
 	if (safety.level === "crisis") {
 		progress.sent = true;
 		await answerCrisis(ctx, job, trigger, safety.peak);
@@ -1444,11 +1199,9 @@ async function receiveText(
 		support: safety.support,
 		text,
 	});
-	// The burst's reply owns failures from here.
 	progress.sent = true;
 }
 
-/** One turn to answer: what the model hears, and what rides with it. */
 interface Turn {
 	cardId?: Id<"follow_up_cards">;
 	elevated: boolean;
@@ -1459,7 +1212,6 @@ interface Turn {
 	trigger: ReplyTrigger;
 }
 
-/** The cap line a capped reply gets, and its buttons. */
 function capLine(line: CapLine) {
 	return {
 		keyboard: keyboardOf({
@@ -1471,20 +1223,14 @@ function capLine(line: CapLine) {
 	};
 }
 
-/**
- * Take a slot, then write and send the reply, or the cap line past the cap.
- * A slot whose reply doesn't reach the person is given back.
- */
 async function writeAndSend(
 	ctx: ActionCtx,
 	job: ReplyJob,
 	progress: Progress,
 	turn: Turn,
-	/** When the reply began, if earlier than now (a burst, before it was taken). */
 	began?: number
 ): Promise<void> {
 	const { identityId, linkedAt } = job;
-	// Anything cleared from the chat after this, the reply may not send or keep.
 	const since = began ?? Date.now();
 	const send = async (text: string, keyboard: Keyboard, from?: number) => {
 		progress.sent = true;
@@ -1507,12 +1253,10 @@ async function writeAndSend(
 	}
 	if (slot.kind === "capped") {
 		const { keyboard, text } = capLine(slot.line);
-		// Overtaken by a wipe, even the cap line stays unsent.
 		await send(text, keyboard, since);
 		return;
 	}
 	let givenBack = false;
-	/** Once at most: a slot whose reply never reached the person. */
 	const giveBack = async () => {
 		if (givenBack) {
 			return;
@@ -1528,8 +1272,6 @@ async function writeAndSend(
 	const { open, support } = turn;
 	let written: string | null;
 	let delivered: boolean;
-	// Anything thrown before Telegram took the reply gives the slot back;
-	// `sendReply` itself throws only before the send.
 	try {
 		const context = await ctx.runQuery(
 			internal.outreach.telegram.reply.replyContext,
@@ -1553,7 +1295,6 @@ async function writeAndSend(
 			trigger: turn.trigger,
 			turns: context.turns satisfies ReplyTurn[],
 		});
-		// A not-good answer with a next step in the app links to it (#1112).
 		const step = context.nextStep;
 		if (written === null) {
 			await giveBack();
@@ -1585,7 +1326,6 @@ async function writeAndSend(
 	});
 }
 
-/** A tap's reflection window: Lighter opens one; any other answer none. */
 export const reflectionWindow = (
 	answer: TapAnswer,
 	cardId: Id<"follow_up_cards">,

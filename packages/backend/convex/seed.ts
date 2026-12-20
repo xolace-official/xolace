@@ -2,20 +2,6 @@ import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import { internalAction, internalMutation } from "./_generated/server";
 
-// ---------------------------------------------------------------------------
-// Curated beta launch pool — 125 real-world reflections.
-//
-// Selection criteria:
-//   - Specific, scene-grounded first-person voice (an action, object, or place)
-//   - "I recognise myself in this" quality — not descriptions of emotions
-//   - Distinct granular labels to maximise matching surface area
-//   - Timestamps preserved from source data for organic spread
-//
-// Sources:
-//   - src/components/extras/reflections-seed.json  (100 entries — all selected)
-//   - src/components/extras/deep-research-report.md (25 entries selected from 87)
-// ---------------------------------------------------------------------------
-
 const BATCH_A = [
 	{
 		addedAt: 1_744_156_800_000,
@@ -922,7 +908,6 @@ const BATCH_B = [
 	},
 ];
 
-// From deep-research-report.md — 25 entries that pass the specificity bar.
 const BATCH_C = [
 	{
 		addedAt: 1_743_379_200_000,
@@ -1151,20 +1136,9 @@ const BATCH_C = [
 	},
 ];
 
-/**
- * Seed the full beta launch pool (125 curated reflections).
- *
- * Run once from the Convex dashboard or CLI:
- *   bunx convex run seed:seedReflections
- *
- * Safe to re-run — each batch upserts by displayText so repeated runs
- * and partial-failure recoveries never produce duplicates.
- */
 export const seedReflections = internalAction({
 	args: {},
 	handler: async (ctx) => {
-		// Run all three batches every time; internal.reflections.seed skips
-		// any reflection whose displayText already exists in the table.
 		await ctx.runMutation(internal.reflections.seed, {
 			reflections: [...BATCH_A],
 		});
@@ -1182,13 +1156,6 @@ export const seedReflections = internalAction({
 		return { count: total, seeded: true };
 	},
 });
-
-// ---------------------------------------------------------------------------
-// Exercise seed data — 10 exercises. seedExercises.test.ts checks the
-// rules every client relies on.
-// Run: bunx convex run seed:seedExercises
-// Safe to re-run — upserts by title.
-// ---------------------------------------------------------------------------
 
 export const EXERCISES = [
 	{
@@ -1468,9 +1435,7 @@ export const EXERCISES = [
 		targetEmotions: ["anxiety", "overwhelm", "dread"],
 		title: "reset",
 		type: "breathing" as const,
-	}, // The four below came with B16. A flagged session (at risk, or intensity 8
-	// and above) is offered only Three breaths, Find your edges, Slow it down and
-	// Name the room (GROUNDING in exercises/match.ts), whatever these ranges say.
+	},
 	{
 		estimatedMinutes: 1.5,
 		intensityRange: { max: 7, min: 4 },
@@ -1702,12 +1667,6 @@ export const EXERCISES = [
 	},
 ];
 
-/**
- * Seed the 6 beta exercises into the library.
- *
- * Run: bunx convex run seed:seedExercises
- * Safe to re-run — upserts by title.
- */
 export const seedExercises = internalAction({
 	args: {},
 	handler: async (ctx) => {
@@ -1717,14 +1676,6 @@ export const seedExercises = internalAction({
 	},
 });
 
-// ---------------------------------------------------------------------------
-// Quotes seed — 130+ curated quotes across 18 emotional themes.
-//
-// Run: bunx convex run seed:seedQuotes
-// Safe to re-run — quotes:seed skips if library is not empty.
-// Pass force=true to override: bunx convex run seed:seedQuotes '{"force":true}'
-// ---------------------------------------------------------------------------
-
 const QUOTES: {
 	text: string;
 	title: string;
@@ -1732,7 +1683,6 @@ const QUOTES: {
 	source?: string;
 	language: string;
 }[] = [
-	// ── Assist 1: resilience · self-compassion · relationships · grief-and-loss · change · anxiety ──
 	{
 		language: "en",
 		source: "Maya Angelou",
@@ -1944,7 +1894,6 @@ const QUOTES: {
 		title: "Unwritten words",
 	},
 
-	// ── Assist 2: identity · loneliness · healing · acceptance · purpose · self-worth ──
 	{
 		language: "en",
 		source: "Sylvia Plath",
@@ -2268,7 +2217,6 @@ const QUOTES: {
 		title: "How important",
 	},
 
-	// ── Assist 3: burnout · hope · growth · fear · motivation · inspiration ──
 	{
 		language: "en",
 		source: "Arthur Rubinstein",
@@ -2584,8 +2532,6 @@ const QUOTES: {
 		themes: ["inspiration"],
 		title: "Felt, not seen",
 	},
-	// New (21st sept)
-	//  purpose, hope, motivation, inspiration, growth
 
 	{
 		language: "en",
@@ -3302,8 +3248,6 @@ const QUOTES: {
 		title: "Well done",
 	},
 
-	// identity, self-worth, acceptance, healing
-
 	{
 		language: "en",
 		source: "Ralph Waldo Emerson",
@@ -3556,8 +3500,6 @@ const QUOTES: {
 		themes: ["acceptance", "healing"],
 		title: "Be done with it",
 	},
-
-	//  grief-and-loss, relationships, loneliness, burnout
 
 	{
 		language: "en",
@@ -4112,9 +4054,6 @@ const QUOTES: {
 		themes: ["relationships"],
 		title: "Same souls",
 	},
-
-	//resilience, self-compassion, anxiety, change, fear
-	//
 
 	{
 		language: "en",
@@ -4734,12 +4673,6 @@ const QUOTES: {
 	},
 ];
 
-/**
- * Seed the quote library from the curated 130+ pool.
- *
- * Run once: bunx convex run seed:seedQuotes
- * Force re-seed: bunx convex run seed:seedQuotes '{"force":true}'
- */
 export const seedQuotes = internalAction({
 	args: { force: v.optional(v.boolean()) },
 	handler: async (ctx, args) => {
@@ -4759,13 +4692,6 @@ export const seedQuotes = internalAction({
 	},
 });
 
-/**
- * One-off backfill: give the already-seeded curated library its titles (#310).
- * Matches on `text` and only patches rows that have no title, so it is safe to
- * re-run and never overwrites an edited one. 121 patches fits one transaction.
- *
- * Run: bunx convex run seed:backfillQuoteTitles
- */
 export const backfillQuoteTitles = internalMutation({
 	args: {},
 	handler: async (ctx) => {

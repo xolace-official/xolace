@@ -32,10 +32,6 @@ export const getNextBatch = internalQuery({
 	},
 });
 
-/**
- * Single-transaction check: combines hasQuotesForToday + isProfileActive.
- * Avoids two sequential ctx.runQuery calls from the action.
- */
 export const getProfileStatus = internalQuery({
 	args: {
 		date: v.string(),
@@ -44,8 +40,6 @@ export const getProfileStatus = internalQuery({
 		now: queryNowArg,
 	},
 	handler: async (ctx, args) => {
-		// Idempotency check — only consider fully done when a curated quote exists
-		// (curated is always the last step in processUser, so its presence means both types ran)
 		const existing = await ctx.db
 			.query("daily_quotes")
 			.withIndex("by_profile_date_type", (q) =>
@@ -60,7 +54,6 @@ export const getProfileStatus = internalQuery({
 			return { active: false, alreadyDone: true, prefs: null };
 		}
 
-		// Prefs check
 		const prefs = await ctx.db
 			.query("preferences")
 			.withIndex("by_profile", (q) =>
@@ -68,7 +61,6 @@ export const getProfileStatus = internalQuery({
 			)
 			.unique();
 
-		// Asking for the daily quote push asks for a daily quote (B19).
 		if (
 			prefs?.quotes !== undefined ||
 			prefs?.notifications.dailyQuote?.enabled === true
@@ -76,7 +68,6 @@ export const getProfileStatus = internalQuery({
 			return { active: true, alreadyDone: false, prefs };
 		}
 
-		// Fall back to recent-session check
 		const thirtyDaysAgo = clientNow(args.now) - 30 * 24 * 60 * 60 * 1000;
 		const recentSession = await ctx.db
 			.query("sessions")
@@ -91,10 +82,6 @@ export const getProfileStatus = internalQuery({
 	},
 });
 
-/**
- * Single-transaction mutation: store curated quote + mark it shown.
- * Avoids two sequential ctx.runMutation calls from the action.
- */
 export const storeCuratedAndMarkShown = internalMutation({
 	args: {
 		date: v.string(),
@@ -104,7 +91,6 @@ export const storeCuratedAndMarkShown = internalMutation({
 		title: v.optional(v.string()),
 	},
 	handler: async (ctx, args) => {
-		// Idempotency — skip if curated already stored
 		const existing = await ctx.db
 			.query("daily_quotes")
 			.withIndex("by_profile_date_type", (q) =>
@@ -128,7 +114,6 @@ export const storeCuratedAndMarkShown = internalMutation({
 			});
 		}
 
-		// Mark shown in prefs (cap at 500)
 		const prefs = await ctx.db
 			.query("preferences")
 			.withIndex("by_profile", (q) =>
@@ -148,9 +133,6 @@ export const storeCuratedAndMarkShown = internalMutation({
 	},
 });
 
-/**
- * Process one user: generate session-derived + curated quotes.
- */
 export const processUser = internalAction({
 	args: {
 		emotionalProfileId: v.id("emotional_profiles"),
@@ -158,7 +140,6 @@ export const processUser = internalAction({
 	handler: async (ctx, args) => {
 		const date = utcDateString();
 
-		// Single query: idempotency + active check + prefs — avoids two round-trips
 		const {
 			alreadyDone,
 			active,
@@ -191,12 +172,9 @@ export const processUser = internalAction({
 		}
 
 		const themes = prefs?.quotes?.themes ?? [];
-		// Stored as strings on preferences; each is a quotes id.
 		const shownQuoteIds = (prefs?.quotes?.shownQuoteIds ??
 			[]) as Id<"quotes">[];
 
-		// 1. Session-derived (personalized) quote — Xolace+ only. Skipping the LLM
-		// call for free users avoids paying for a quote they'll never see.
 		const isPremium: boolean = await ctx.runQuery(
 			internal.premium.checkPremiumForProfile,
 			{ emotionalProfileId: args.emotionalProfileId }
@@ -209,7 +187,6 @@ export const processUser = internalAction({
 			});
 		}
 
-		// 2. Curated quote
 		const curatedQuote: {
 			_id: Id<"quotes">;
 			text: string;
@@ -221,7 +198,6 @@ export const processUser = internalAction({
 		});
 
 		if (curatedQuote) {
-			// Single mutation: store + mark shown atomically
 			await ctx.runMutation(
 				internal.jobs.quotesGenerator.storeCuratedAndMarkShown,
 				{

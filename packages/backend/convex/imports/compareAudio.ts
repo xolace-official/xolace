@@ -46,18 +46,10 @@ import {
 	trackRecord,
 } from "./records";
 
-/**
- * Compare for the Audio target: tracks and topic covers, with the Kindling
- * script's rules (`ai/paths/audioTracks.ts upsertTrackRecord`) plus the
- * editor's: the topic must be in the catalogue, and a track that will be
- * live must pass the editor's live gates.
- */
-
 type TrackUpsert = Infer<typeof trackUpsertValidator>;
 
 const THUMB_PX = 1080;
 
-/** The processed 1080 WebP thumbnail, as `thumb/<sha256>.webp`. */
 function thumbOf(d: DropRecord) {
 	const webp = d.image?.webp.find((w) => w.px === THUMB_PX);
 	if (!(d.image && webp)) {
@@ -80,7 +72,6 @@ function thumbOf(d: DropRecord) {
 
 type Licence = Infer<typeof licenceValidator>;
 
-/** Every licence field, so a corrected credit or link is a change. */
 const licenceView = (l: Licence | undefined): View => ({
 	Licence: {
 		exact: l ? JSON.stringify([l.artist, l.licenceName, l.source]) : undefined,
@@ -101,7 +92,6 @@ const licenceView = (l: Licence | undefined): View => ({
 	"Source URL": { value: showText(l?.sourceUrl) },
 });
 
-/** The listening facts in a line, compared on every field (keys sorted, so stored order can't differ). */
 function soundField(sound: Infer<typeof trackSoundValidator> | undefined) {
 	if (!sound) {
 		return { value: undefined };
@@ -167,7 +157,7 @@ export async function compareTrack(
 	const record = parseRecord(trackRecord, d.record);
 	const {
 		audioPath,
-		durationSec: _manifestDuration, // the file's own length wins
+		durationSec: _manifestDuration,
 		loudness: measured,
 		sha256: fileSha,
 		thumbPath,
@@ -196,7 +186,6 @@ export async function compareTrack(
 		);
 	}
 
-	// Audio: the dropped file, else the stored one when the record says it's the same.
 	let audio: Pick<TrackUpsert, "durationSec" | "key" | "sha256">;
 	let audioUpload: UploadNeed | undefined;
 	if (d.audio) {
@@ -209,8 +198,6 @@ export async function compareTrack(
 			? (stored?.key ?? "")
 			: `${audioKeyPrefix(family, slug)}${crypto.randomUUID()}.${d.audio.ext}`;
 		audio = {
-			// The same file keeps its stored length: the browser rounds its own
-			// reading, which can differ by a second from the script's.
 			durationSec: same
 				? (stored?.durationSec ?? d.audio.durationSec)
 				: d.audio.durationSec,
@@ -251,8 +238,6 @@ export async function compareTrack(
 		);
 	}
 
-	// Loudness counts only when it was measured on the audio the track ends up
-	// with. Without a fresh one, the upsert keeps the stored one for unchanged audio.
 	let loudness: TrackUpsert["loudness"];
 	if (measured?.sha256 === audio.sha256) {
 		loudness = { lufs: measured.lufs, truePeak: measured.truePeak };

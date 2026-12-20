@@ -1,6 +1,3 @@
-/**
- * What the letters screens need to know about the caller, in one read.
- */
 import { v } from "convex/values";
 import { mutation, query } from "../_generated/server";
 import { requireAuth } from "../lib/auth";
@@ -9,32 +6,18 @@ import { letterProfileOf, writeLimitOf } from "./profiles";
 import { lateRiskValidator } from "./validators";
 
 export const get = query({
-	// When the day's letter is read as spent: it frees at their midnight.
 	args: { now: queryNowArg },
 	handler: async (ctx, args) => {
 		const { profile } = await requireAuth(ctx);
 		const letterProfile = await letterProfileOf(ctx, profile._id);
 		const optIn: "yes" | "no" | "unset" = letterProfile?.optIn ?? "unset";
 		return {
-			// Decision C: false while the waiting pool runs well ahead of
-			// placements, so the session-end card stops asking for letters
-			// nobody will receive. The hourly sweep works it out; true until
-			// it first runs.
 			invite: (await ctx.db.query("letter_stats").first())?.invite ?? true,
-			// The sender's local day (YYYY-MM-DD, their timezone) of their last
-			// letter, held ones included. A build that sends no `now` gets a
-			// `writeLimit` that doesn't turn over at midnight, so a client
-			// compares this with its own local day and treats
-			// `writeLimit: "today"` as lifted once they differ.
 			lastSentDay: letterProfile?.lastSentDay ?? null,
-			// A late re-check found the sender at risk after they were told their
-			// letter was on its way: show intake's care (crisis or support
-			// resources by level) at this open, then call `lateRiskShown`.
 			lateRisk: letterProfile?.lateRisk ?? null,
 			optIn,
 			unopenedId:
 				optIn === "yes" ? (letterProfile?.unopenedLetterId ?? null) : null,
-			// As of the client's `now` (lib/queryClock.ts): see `lastSentDay`.
 			writeLimit: await writeLimitOf(
 				ctx,
 				profile,

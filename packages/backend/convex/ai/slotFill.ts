@@ -20,17 +20,6 @@ const OPENING_JSON_FENCE = /^```json\s*/i;
 const OPENING_FENCE = /^```\s*/i;
 const CLOSING_FENCE = /\s*```$/i;
 
-/**
- * Fill exercise slot values for a session.
- *
- * Deterministic slots are resolved directly: mirror_line is the mirror's
- * first sentence, user_emotion the emotion as an adjective ("angry"); an
- * emotion with no adjective stays unfilled. user_phrase is extracted via a
- * single Haiku call and kept only when the person wrote or said it word for
- * word (`saidByUser`): Sit with this quotes it back as theirs ("You said: …"),
- * so it never puts the mirror's words in their mouth.
- * Any failure swallows silently — beats fall back to defaultContent.
- */
 export const fillSlots = internalAction({
 	args: {
 		exerciseTitle: v.string(),
@@ -39,11 +28,6 @@ export const fillSlots = internalAction({
 		sessionId: v.id("sessions"),
 		slotKeys: v.array(v.string()),
 		userLanguageTags: v.array(v.string()),
-		/**
-		 * What the person wrote or said (a talk's own lines only). Optional for
-		 * jobs scheduled before it existed: without it user_phrase stays
-		 * unfilled and the default line plays.
-		 */
 		userText: v.optional(v.string()),
 	},
 	handler: async (ctx, args) => {
@@ -53,7 +37,6 @@ export const fillSlots = internalAction({
 
 		const slots: Record<string, string> = {};
 
-		// Fill deterministic slots without LLM
 		for (const key of args.slotKeys) {
 			if (key === "mirror_line") {
 				const line = typeset(firstSentence(args.mirrorText));

@@ -42,25 +42,12 @@ import schema from "./schema";
 import { recordActivity } from "./streaks/activityLog";
 import { finalizeTalk } from "./talk/session";
 
-const ABANDON_THRESHOLD_MS = 30 * 60 * 1000; // 30 minutes
-// A cut-off talk's mirror is made while the person is away (#588): it waits
-// for their return this long, not the typed 30 minutes.
+const ABANDON_THRESHOLD_MS = 30 * 60 * 1000;
 const TALK_MIRROR_WAIT_MS = 24 * 60 * 60 * 1000;
 
-// Hard ceiling on a single reflection's text. The client's writing box enforces
-// the same limit via maxLength, so a normal user never reaches this — the
-// server throw only fires against a tampered client. A generous bound (~800
-// words); the mirror rate limit is the real cost containment, this is cheap
-// insurance on token spend.
 const MAX_RAW_INPUT = REFLECTION_INPUT_MAX_CHARS;
-/** Longest picked word kept: the app's longest ("heavy-hearted") with room to spare. */
 const MAX_TEXTURE_CHARS = 32;
 
-/**
- * The picked feeling words as stored: trimmed, each once, none empty. More
- * than REFLECTION_MAX_TEXTURES, or a word too long to be one, is refused: the
- * app never sends either, and they reach every prompt that reads the entry.
- */
 export function checkedTextures(
 	textures: readonly string[] | undefined
 ): string[] | undefined {
@@ -80,29 +67,14 @@ export function checkedTextures(
 	return words.length > 0 ? words : undefined;
 }
 
-// Terminal states — sessions in these states cannot be transitioned further.
 const TERMINAL_STATES = new Set(["completed", "abandoned"]);
 
-// Full `sessions` document shape, derived from schema.ts so a new column
-// can't silently break every query that returns a raw session doc.
 const sessionDocValidator = v.object({
 	...schema.tables.sessions.validator.fields,
 	_creationTime: v.number(),
 	_id: v.id("sessions"),
 });
 
-/**
- * Finalize the follow-up gate at session close and (idempotently) kick off the
- * durable follow-up workflow when warranted.
- *
- * `requiresFollowUp` is the gate the caller computed:
- * - completion paths use `computeRequiresFollowUp` (folds in gave_up);
- * - the abandon path gates strictly on `escalationTriggered` (escalation-then-
- *   abandon is the highest-value check-in; a plain abandon never starts one).
- *
- * Also records what decided it (`followUpDecidedBy`), so a missed follow-up
- * can be traced to the classifier or to this gate. Internal, never shown.
- */
 async function finalizeFollowUp(
 	ctx: MutationCtx,
 	session: Doc<"sessions">,
@@ -127,9 +99,6 @@ async function finalizeFollowUp(
 			requiresFollowUp,
 		});
 	}
-	// One-active-per-profile + idempotency are enforced in followUps; here we
-	// only guard against the obvious double-start on the same session. A
-	// follow-up compounding alone may earn is started by the evaluation (#529).
 	if (requiresFollowUp && !session.followUpWorkflowId) {
 		await ctx.scheduler.runAfter(0, internal.followUps.startFollowUpWorkflow, {
 			sessionId: session._id,
@@ -137,24 +106,12 @@ async function finalizeFollowUp(
 	}
 }
 
-/**
- * Flip a session terminal (→ completed) and fire the post-session job tail.
- *
- * This is the single source of truth for "the reflective work is done." It is
- * called the moment that work ends — at the Exit tap, when a solo exercise
- * finishes, when the peer screen is done — NOT when the user later interacts
- * with the session-end screen. Post-session enrichment (mood, contribution)
- * lands separately via `recordPostSessionFeedback` as a patch on the already-
- * completed session, so closing the app on the session-end screen can never
- * strand a session at `path_selected` / `path_in_progress`.
- */
 async function finalizeCompletion(
 	ctx: MutationCtx,
 	session: Doc<"sessions">,
 	opts: {
 		pathCompleted: boolean;
 		pathChosen?: Doc<"sessions">["pathChosen"];
-		/** The cron's stranded reconciliation: never fires the compounding trigger. */
 		stranded?: boolean;
 	}
 ): Promise<void> {
@@ -169,17 +126,12 @@ async function finalizeCompletion(
 		updatedAt: now,
 	});
 
-	// One reflect per completion, whichever route (exit, solo, peers, or the
-	// cron's stranded reconciliation) — same transaction, so the streak moves
-	// with the session.
 	await recordActivity(ctx, {
 		actionType: "reflect",
 		emotionalProfileId: session.emotionalProfileId,
 		timestamp: now,
 	});
 
-	// Exploring badges a completion can earn (#695), on the same sessions the
-	// backfill reads (#686). A solo path is the "Sit with this" choice.
 	const pathChosen = opts.pathChosen ?? session.pathChosen;
 	if (session.entryType === "talk") {
 		await awardAchievement(ctx, session.emotionalProfileId, "first-talk", now);
@@ -199,13 +151,6 @@ async function finalizeCompletion(
 		escalationTriggered: session.escalationTriggered,
 		storedFlag: session.requiresFollowUp,
 	});
-	// Compounding (#519): this session's reading may open a stretch, and any
-	// open one may close. Its own transaction (#529), so a heavy history or a
-	// bad reading can never roll back the completion. A follow-up only the
-	// compounding trigger (#522) could earn starts from there, once the stretch
-	// this reading opened exists. One the session earned anyway starts now and
-	// never waits on compounding: it rides along only on a stretch already open.
-	// The cron's stranded reconciliation never fires the trigger.
 	const mayCompound = !opts.stranded && session.kept !== false;
 	await ctx.scheduler.runAfter(0, internal.compounding.stretches.evaluate, {
 		profileId: session.emotionalProfileId,
@@ -215,7 +160,6 @@ async function finalizeCompletion(
 			: {}),
 	});
 
-	// Schedule post-session jobs.
 	await ctx.scheduler.runAfter(
 		0,
 		internal.jobs.profileStats.updateAfterSession,
@@ -224,8 +168,6 @@ async function finalizeCompletion(
 			sessionId: session._id,
 		}
 	);
-	// Reflection Agent (Cognition Layer Phase 3): light pass + consolidation
-	// gate. Off the critical path, best-effort, completion-only.
 	await ctx.scheduler.runAfter(
 		0,
 		internal.ai.reflectionAgent.trigger.onSessionComplete,
@@ -234,25 +176,13 @@ async function finalizeCompletion(
 			sessionId: session._id,
 		}
 	);
-	// Kindling (docs/paths-v1.md §2.1): genuine completion, any path — solo,
-	// peers, or exit — not the abandoned-session cron's stranded reconciliation
-	// (pathCompleted: false, no pathChosen). Premium gate lives inside
-	// `generate.run`; off the critical path. Marks the session as setting up
-	// when the run will try (paths/settingUp.ts).
 	if (opts.pathCompleted && pathChosen) {
 		await queueKindling(ctx, session.emotionalProfileId, session._id);
 	}
 
-	// Finalize follow-up gate + maybe start the check-in workflow.
 	await finalizeFollowUp(ctx, session, requiresFollowUp);
 }
 
-/**
- * Patch optional post-session enrichment (mood + peer-pool contribution) onto
- * a session. Shared by `recordPostSessionFeedback` and the legacy inline-args
- * path on `completePath`. `session` must be the pre-patch doc so the fresh
- * opt-in guard sees the prior contribution state.
- */
 async function applyPostSessionFeedback(
 	ctx: MutationCtx,
 	session: Doc<"sessions">,
@@ -261,7 +191,6 @@ async function applyPostSessionFeedback(
 		postSessionMood?: Doc<"sessions">["postSessionMood"];
 		moodPosition?: number;
 	},
-	/** Completion already scheduled an evaluation that will read this mood. */
 	evaluating = false
 ): Promise<void> {
 	await ctx.db.patch("sessions", session._id, {
@@ -277,16 +206,12 @@ async function applyPostSessionFeedback(
 		updatedAt: Date.now(),
 	});
 
-	// A mood check is a reading: it can close a stretch, never open one (#519).
-	// Its own transaction, so it can't fail the save (#529).
 	if (feedback.postSessionMood && !evaluating) {
 		await ctx.scheduler.runAfter(0, internal.compounding.stretches.evaluate, {
 			profileId: session.emotionalProfileId,
 		});
 	}
 
-	// Schedule the anonymizer only on a fresh opt-in, so repeated feedback
-	// writes (or a re-tap) never double-contribute to the peer pool.
 	if (
 		feedback.contributedReflection &&
 		session.contributedReflection !== true
@@ -298,8 +223,6 @@ async function applyPostSessionFeedback(
 				sessionId: session._id,
 			}
 		);
-		// The opt-in, as the backfill reads it (#686): the pooled reflection
-		// keeps no link back to the profile.
 		await awardAchievement(
 			ctx,
 			session.emotionalProfileId,
@@ -308,28 +231,23 @@ async function applyPostSessionFeedback(
 	}
 }
 
-// --- Public Mutations ---
-
 /**
- * Create a new session in "initiated" state.
- * Rate limited to 2 sessions per hour per profile (10/hour on Plus).
+ * Create a new session in "initiated" state. Rate limited to 2 sessions per
+ * hour per profile (10/hour on Plus).
  */
 export const initiate = mutation({
 	args: {
 		entryType: entryTypeValidator,
-		fromEntryId: v.optional(v.id("library_entries")), // "Reflect on this" (#413)
+		fromEntryId: v.optional(v.id("library_entries")),
 		sessionMode: v.optional(v.union(v.literal("day"), v.literal("night"))),
 	},
 	handler: async (ctx, args) => {
 		const { profile } = await requireAuth(ctx);
 		const now = Date.now();
-		// A talk's session is created by talk.live.start, bound to its talk.
 		if (args.entryType === "talk") {
 			throw new ConvexError({ code: "not_a_talk" });
 		}
 
-		// Rate limit: 2 sessions/hour per profile (token bucket, burst 2),
-		// 10/hour for Plus.
 		const premium = await hasPremium(ctx, profile);
 		await rateLimiter.limit(ctx, "sessionInitiate", {
 			key: profile._id,
@@ -337,7 +255,6 @@ export const initiate = mutation({
 			...(premium ? { config: SESSION_INITIATE_LIMITS_PLUS } : {}),
 		});
 
-		// Only link a live entry; a stale or retired one is dropped, not an error.
 		const fromEntry = args.fromEntryId
 			? await ctx.db.get("library_entries", args.fromEntryId)
 			: null;
@@ -358,9 +275,7 @@ export const initiate = mutation({
 	returns: v.id("sessions"),
 });
 
-/**
- * Submit user input. Transitions initiated → processing and schedules AI.
- */
+/** Submit user input. Transitions initiated → processing and schedules AI. */
 export const submitInput = mutation({
 	args: {
 		freezeDuration: v.optional(v.number()),
@@ -377,11 +292,7 @@ export const submitInput = mutation({
 		/** @deprecated derived from rawInput server-side; value ignored */
 		rawText: v.optional(v.string()),
 		sessionId: v.id("sessions"),
-		/**
-		 * The feeling words picked on the write screen (B10), at most
-		 * REFLECTION_MAX_TEXTURES. Sent for words only and for words with
-		 * writing; older builds send none and are read as before.
-		 */
+		/** The feeling words picked on the write screen, at most REFLECTION_MAX_TEXTURES. */
 		textures: v.optional(v.array(v.string())),
 	},
 	handler: async (ctx, args) => {
@@ -391,7 +302,6 @@ export const submitInput = mutation({
 		if (session.state !== "initiated") {
 			throw new Error(`Cannot submit input in state "${session.state}"`);
 		}
-		// A talk's input is its transcript, set when the talk closes.
 		if (session.entryType === "talk") {
 			throw new ConvexError({ code: "not_a_talk" });
 		}
@@ -403,9 +313,6 @@ export const submitInput = mutation({
 			});
 		}
 
-		// Single source of truth: the AI processes exactly what we store, and the
-		// stored length matches the stored text. Client-sent rawText/rawInputLength
-		// are ignored (see deprecation note above).
 		const rawText = args.rawInput;
 		const now = new Date();
 
@@ -423,7 +330,6 @@ export const submitInput = mutation({
 			updatedAt: now.getTime(),
 		});
 
-		// Schedule AI processing
 		await ctx.scheduler.runAfter(0, internal.ai.process.generateMirror, {
 			rawText,
 			sessionId: args.sessionId,
@@ -434,9 +340,7 @@ export const submitInput = mutation({
 	returns: v.null(),
 });
 
-/**
- * User confirms the mirror. → confirmed
- */
+/** User confirms the mirror. → confirmed */
 export const confirmMirror = mutation({
 	args: {
 		confirmationState: confirmationStateValidator,
@@ -455,27 +359,12 @@ export const confirmMirror = mutation({
 			updatedAt: Date.now(),
 		});
 
-		// Phase 4, Loop #3 — memory relevance feedback. This is the single
-		// terminal confirmation write (the state guard above makes it fire once),
-		// so it's the clean place to reward/penalize the episodic memories that
-		// informed this mirror. Off the hot path via the scheduler; the tap
-		// returns immediately and the re-embed happens in the background.
 		const metadata = await ctx.db
 			.query("emotional_metadata")
 			.withIndex("by_session", (q) => q.eq("sessionId", args.sessionId))
 			.unique();
 		const matchedKeys = metadata?.episodicMatchKeys ?? [];
 		if (matchedKeys.length > 0) {
-			// The demotion's subject is "a reach went out and memory did not carry
-			// it" (doc §8), not a terminal UI state. A capped session now records
-			// `refined` — a no-op for importance — so keying off `confirmationState`
-			// would silently stop the demotion on exactly the sessions where memory
-			// demonstrably failed to connect.
-			//
-			// BOTH halves are required. `gapNamed` is raise-only while
-			// `episodicMatchKeys` is replaced every refinement turn, so a session
-			// that reached on turn 1 and then connected on turn 2 would otherwise
-			// decay the very memories that informed the mirror the user confirmed.
 			const feedback =
 				session.gapNamed === true && !memoryConnected(metadata ?? {})
 					? "gave_up"
@@ -492,9 +381,7 @@ export const confirmMirror = mutation({
 	returns: v.null(),
 });
 
-/**
- * User selects a path (solo/peers/exit). → path_selected
- */
+/** User selects a path (solo/peers/exit). → path_selected */
 export const selectPath = mutation({
 	args: {
 		pathChosen: pathChosenValidator,
@@ -516,9 +403,6 @@ export const selectPath = mutation({
 			updatedAt: Date.now(),
 		});
 
-		// Xolace+: precompute semantic peer matches while the user transitions to
-		// the peers screen. matchForSession is reactive, so it upgrades from the
-		// tag cascade to these results live once the embed action lands.
 		if (args.pathChosen === "peers" && (await hasPremium(ctx, profile))) {
 			await ctx.scheduler.runAfter(
 				0,
@@ -532,9 +416,7 @@ export const selectPath = mutation({
 	returns: v.null(),
 });
 
-/**
- * Start a path (e.g. begin exercise). → path_in_progress
- */
+/** Start a path (e.g. begin exercise). → path_in_progress */
 export const startPath = mutation({
 	args: {
 		exerciseId: v.optional(v.id("exercises")),
@@ -558,14 +440,7 @@ export const startPath = mutation({
 	returns: v.null(),
 });
 
-/**
- * Complete an activity path (solo/peers). → completed.
- *
- * Called from the activity screen the moment the exercise/peer view is done,
- * BEFORE navigating to session-end — so completion is durable even if the user
- * closes the app on the session-end screen. Post-session mood + contribution
- * are recorded afterwards via `recordPostSessionFeedback`.
- */
+/** Complete an activity path (solo/peers). → completed. */
 export const completePath = mutation({
 	args: {
 		// Deprecated — 1.6.x clients send post-session feedback inline; newer
@@ -606,7 +481,6 @@ export const completePath = mutation({
 			throw new Error(`Cannot complete path in state "${session.state}"`);
 		}
 
-		// A confirmed session was never path-selected, so the path was not completed.
 		const pathCompleted =
 			session.state === "confirmed" ? false : args.pathCompleted;
 
@@ -623,8 +497,7 @@ export const completePath = mutation({
 
 /**
  * Record optional post-session enrichment (mood + peer-pool contribution) onto
- * an already-completed session. Idempotent; safe to skip entirely (which is
- * exactly what happens when the user closes the app on the session-end screen).
+ * an already-completed session. Idempotent; safe to skip entirely.
  */
 export const recordPostSessionFeedback = mutation({
 	args: {
@@ -663,11 +536,6 @@ export const recordPostSessionFeedback = mutation({
 
 /**
  * Direct complete for the "exit" path, straight from `confirmed`. → completed.
- *
- * The exit path has no activity, so selection and completion collapse into one
- * terminal transition at the Exit tap. The session-end "Heard." screen then
- * renders off an already-completed session (fetched by id), never leaving it
- * dangling at `path_selected`.
  */
 export const completeSession = mutation({
 	args: {
@@ -690,9 +558,7 @@ export const completeSession = mutation({
 	returns: v.null(),
 });
 
-/**
- * Retry a failed session. → processing, re-schedule AI.
- */
+/** Retry a failed session. → processing, re-schedule AI. */
 export const retrySession = mutation({
 	args: {
 		// DEPRECATED(remove-after: app >= next shipped build): retry now reprocesses
@@ -715,7 +581,6 @@ export const retrySession = mutation({
 			throw new Error("Cannot retry a session with no stored input");
 		}
 
-		// Re-schedule AI processing with the stored input (client arg ignored).
 		await reprocess(ctx, args.sessionId, session.rawInput);
 
 		return null;
@@ -723,7 +588,6 @@ export const retrySession = mutation({
 	returns: v.null(),
 });
 
-/** error → processing, and the mirror is made again from the stored input. */
 async function reprocess(
 	ctx: MutationCtx,
 	sessionId: Id<"sessions">,
@@ -742,7 +606,6 @@ async function reprocess(
 	});
 }
 
-/** The server's retry of a "Just end" talk's failed mirror (see failSession). */
 export const retryMirrorLater = internalMutation({
 	args: { sessionId: v.id("sessions") },
 	handler: async (ctx, { sessionId }) => {
@@ -759,9 +622,7 @@ export const retryMirrorLater = internalMutation({
 	returns: v.null(),
 });
 
-/**
- * Abandon a session (user left).
- */
+/** Abandon a session (user left). */
 export const abandon = mutation({
 	args: {
 		sessionId: v.id("sessions"),
@@ -775,7 +636,6 @@ export const abandon = mutation({
 			);
 		}
 
-		// Backing out of a talk still mirrors what the person said (#588).
 		if (session.entryType === "talk" && session.state === "initiated") {
 			await finalizeTalk(ctx, session);
 			return null;
@@ -786,9 +646,6 @@ export const abandon = mutation({
 			updatedAt: Date.now(),
 		});
 
-		// Abandon only earns a follow-up when escalation fired at the mirror
-		// (escalation-then-abandon). A plain abandon never starts one — even if the
-		// AI flag was set at mirror delivery. This is the IRON rule (T13).
 		await finalizeFollowUp(ctx, session, abandonRequiresFollowUp(session));
 
 		return null;
@@ -796,19 +653,12 @@ export const abandon = mutation({
 	returns: v.null(),
 });
 
-// --- Public Queries ---
-
-/**
- * Find a resumable (non-terminal) session for the current profile.
- */
+/** Find a resumable (non-terminal) session for the current profile. */
 export const getActive = query({
 	args: {},
 	handler: async (ctx) => {
 		const { profile } = await requireAuth(ctx);
 
-		// Query each non-terminal state via the by_profile_state index.
-		// 8 bounded index lookups (each returns at most 1 doc), then pick
-		// the most recent. O(1) per state regardless of total sessions.
 		const nonTerminalStates = [
 			"initiated",
 			"input_received",
@@ -830,8 +680,6 @@ export const getActive = query({
 				.order("desc")
 				.first();
 
-			// A talk ended with "Just end" makes its mirror for the timeline, not
-			// home. A failed one is retried by the server (failSession).
 			if (session?.talkMirrorLater) {
 				continue;
 			}
@@ -848,16 +696,9 @@ export const getActive = query({
 	returns: v.union(sessionDocValidator, v.null()),
 });
 
-/**
- * Get a single session by ID (with ownership check).
- *
- * `claimStrength` is derived here rather than read: it is never persisted
- * (docs/confidence-aware-mirroring.md §6). The mirror action row needs it to
- * decide whether "Say more" carries the "Recommended" pill.
- */
+/** Get a single session by ID (with ownership check). */
 export const getById = query({
 	args: {
-		// When "today" is read for the same-day reach guard (lib/queryClock.ts).
 		now: queryNowArg,
 		sessionId: v.id("sessions"),
 	},
@@ -884,10 +725,7 @@ export const getById = query({
 	}),
 });
 
-/**
- * Paginated timeline of sessions for the current profile.
- * Client uses usePaginatedQuery from convex/react.
- */
+/** Paginated timeline of sessions for the current profile. */
 export const listByProfile = query({
 	args: {
 		paginationOpts: paginationOptsValidator,
@@ -910,16 +748,6 @@ export const listByProfile = query({
 	}),
 });
 
-// Free tier sees a rolling window of timeline history; Plus sees everything.
-// Surfaced to the client via getTimelineWindowInfo (windowDays) so the nudge
-// copy always tracks this number — tuning the window is a server-only change,
-// no app resubmit.
-//
-// Held at 30 until the Xolace+ build is live in the store. The shipped app has
-// no upgrade banner and no paywall, and hasPremium() is false for everyone
-// while subs are unreleased — so a tighter window there would silently vanish
-// sessions with no explanation and no way to unlock them. Drop to 7 the day
-// the subs build goes live.
 const FREE_TIMELINE_WINDOW_DAYS = 30;
 const FREE_TIMELINE_WINDOW_MS = FREE_TIMELINE_WINDOW_DAYS * 24 * 60 * 60 * 1000;
 
@@ -928,8 +756,6 @@ const FREE_TIMELINE_WINDOW_MS = FREE_TIMELINE_WINDOW_DAYS * 24 * 60 * 60 * 1000;
 // be a deterministic function of their args (excluding paginationOpts); a raw
 // clock here would drift between the first page and later loadMore calls
 // and invalidate the cursor ("InvalidCursor: ... from a different query").
-// `now` is the client's (lib/queryClock.ts), through `gateNow`: a query can't
-// read the clock, and a client mustn't widen its window by sending an old one.
 function getFreeTimelineWindowStart(now: number): number {
 	const cutoff = new Date(now - FREE_TIMELINE_WINDOW_MS);
 	return Date.UTC(
@@ -940,13 +766,11 @@ function getFreeTimelineWindowStart(now: number): number {
 }
 
 /**
- * Paginated timeline entries enriched with emotional metadata.
- * Only returns sessions that have a mirror (meaningful to display).
+ * Paginated timeline entries enriched with emotional metadata. Only returns
+ * sessions that have a mirror.
  */
 export const listForTimeline = query({
 	args: {
-		// The client's clock, held to the start of its UTC day so every page of
-		// one listing reads the same window: a new `now` restarts the paging.
 		now: queryNowArg,
 		paginationOpts: paginationOptsValidator,
 	},
@@ -1035,15 +859,10 @@ export const listForTimeline = query({
 });
 
 /**
- * Whether the free-tier timeline window is hiding older sessions — drives the
- * "upgrade for full history" nudge. Plus users never have anything hidden.
- *
- * Returns windowDays so the nudge renders the window length from server truth;
- * the client must never hardcode it, or the copy drifts the moment the window
- * is retuned.
+ * Whether the free-tier timeline window is hiding older sessions. Plus users
+ * never have anything hidden. Returns windowDays.
  */
 export const getTimelineWindowInfo = query({
-	// The same `now` as `listForTimeline`'s, so both read one window.
 	args: { now: queryNowArg },
 	handler: async (ctx, args) => {
 		const { profile } = await requireAuth(ctx);
@@ -1077,10 +896,7 @@ export const getTimelineWindowInfo = query({
 	}),
 });
 
-/**
- * Combined session + emotional metadata for the details screen.
- * Single subscription, single auth check.
- */
+/** Combined session + emotional metadata for the details screen. */
 export const getSessionDetails = query({
 	args: { sessionId: v.id("sessions") },
 	handler: async (ctx, args) => {
@@ -1108,21 +924,13 @@ export const getSessionDetails = query({
 	}),
 });
 
-// --- Internal Mutations ---
-
-/**
- * AI delivers the mirror text. processing → mirror_delivered
- */
 export const deliverMirror = internalMutation({
 	args: {
 		escalationResources: v.optional(v.array(resourceValidator)),
 		escalationTriggered: v.optional(v.boolean()),
-		// A reach went out on this mirror. Raise-only: a later holding turn must
-		// not unset it, since it is what makes the session hold rather than reach.
 		gapNamed: v.optional(v.boolean()),
 		mirrorModelVersion: v.string(),
 		mirrorText: v.string(),
-		// Preliminary follow-up flag (AI + escalation). Finalized at completion.
 		requiresFollowUp: v.optional(v.boolean()),
 		safeguardLevel: v.optional(
 			v.union(
@@ -1142,7 +950,6 @@ export const deliverMirror = internalMutation({
 		}
 
 		if (session.state !== "processing") {
-			// Session may have been abandoned while AI was working
 			return;
 		}
 
@@ -1160,9 +967,6 @@ export const deliverMirror = internalMutation({
 			...(args.gapNamed ? { gapNamed: true } : {}),
 			updatedAt: Date.now(),
 		});
-		// A "Just end" talk closes at the end of generateMirror, once its reading
-		// is stored. An escalated one stays open now, so home shows its help even
-		// if the rest of the pipeline fails.
 		if (
 			session.talkMirrorLater &&
 			(args.escalationTriggered || session.escalationTriggered)
@@ -1174,13 +978,6 @@ export const deliverMirror = internalMutation({
 	},
 });
 
-/**
- * A talk ended with "Just end" (talkMirrorLater) closes once its mirror is in:
- * completed like a reflection, so it's in the timeline and counts, without
- * a mirror screen. An escalated mirror stays open instead, for home to show
- * with its help. Waits for the session's reading (emotional_metadata): the
- * completion's jobs read it, and generateMirror stores it after delivery.
- */
 async function closeIfMirrorLater(ctx: MutationCtx, sessionId: Id<"sessions">) {
 	const session = await ctx.db.get("sessions", sessionId);
 	if (!session?.talkMirrorLater || session.state !== "mirror_delivered") {
@@ -1200,10 +997,6 @@ async function closeIfMirrorLater(ctx: MutationCtx, sessionId: Id<"sessions">) {
 	await finalizeCompletion(ctx, session, { pathCompleted: false });
 }
 
-/**
- * Closes a "Just end" talk: called at the end of generateMirror, and by
- * talk.session.end for a mirror that was already delivered.
- */
 export const closeMirrorLater = internalMutation({
 	args: { sessionId: v.id("sessions") },
 	handler: async (ctx, { sessionId }) => {
@@ -1213,9 +1006,6 @@ export const closeMirrorLater = internalMutation({
 	returns: v.null(),
 });
 
-/**
- * Internal read for TTS idempotency check — returns only the audio storage ID field.
- */
 export const getMirrorAudioStorageId = internalQuery({
 	args: { sessionId: v.id("sessions") },
 	handler: async (ctx, args) => {
@@ -1224,9 +1014,6 @@ export const getMirrorAudioStorageId = internalQuery({
 	},
 });
 
-/**
- * TTS action stores the generated audio storage ID on the session.
- */
 export const storeMirrorAudio = internalMutation({
 	args: {
 		sessionId: v.id("sessions"),
@@ -1244,9 +1031,6 @@ export const storeMirrorAudio = internalMutation({
 	},
 });
 
-/**
- * Clears the mirror audio storage ID from the session (called before regenerating TTS on clarification).
- */
 export const clearMirrorAudio = internalMutation({
 	args: { sessionId: v.id("sessions") },
 	handler: async (ctx, args) => {
@@ -1276,16 +1060,11 @@ export const getMirrorAudioUrl = query({
 	returns: v.union(v.string(), v.null()),
 });
 
-/**
- * AI processing failed. processing → error
- */
 export const failSession = internalMutation({
 	args: {
 		errorCode: v.optional(sessionErrorCodeValidator),
 		errorMessage: v.string(),
-		/** The safeguard refused the input: a retry can only fail again. */
 		rejected: v.optional(v.boolean()),
-		/** The rate limit's wait, for a "Just end" talk's retry. */
 		retryAfterMs: v.optional(v.number()),
 		sessionId: v.id("sessions"),
 	},
@@ -1312,16 +1091,9 @@ export const failSession = internalMutation({
 });
 
 const MIRROR_LATER_RETRIES = 3;
-// Doubles each retry; every wait stays under ABANDON_THRESHOLD_MS, or the
-// cron would abandon the session before its retry runs.
 const MIRROR_LATER_RETRY_MS = 60 * 1000;
 const MIRROR_LATER_MAX_WAIT_MS = 10 * 60 * 1000;
 
-/**
- * A "Just end" talk's mirror failed. Nobody is on home to press Retry, so the
- * server retries it. One it can't make (refused, or out of retries) goes the
- * way of a talk nobody came back to: abandoned, with no error shown.
- */
 async function retryOrDropMirrorLater(
 	ctx: MutationCtx,
 	session: Doc<"sessions">,
@@ -1348,10 +1120,6 @@ async function retryOrDropMirrorLater(
 	});
 }
 
-/**
- * Mark that articulation has started (drives the processing copy). No-op once
- * the session has left "processing", so a late call can't touch a delivered row.
- */
 export const setProcessingStage = internalMutation({
 	args: {
 		sessionId: v.id("sessions"),
@@ -1370,10 +1138,6 @@ export const setProcessingStage = internalMutation({
 	returns: v.null(),
 });
 
-/**
- * Write filled slot values onto a session.
- * Called from the slot-fill action after Haiku resolves user_phrase.
- */
 export const writeExerciseSlots = internalMutation({
 	args: {
 		sessionId: v.id("sessions"),
@@ -1391,11 +1155,6 @@ export const writeExerciseSlots = internalMutation({
 	},
 });
 
-/**
- * Store the AI-distilled reflection text on a session.
- * Called speculatively after mirror delivery — the distillation
- * runs in the background so it's ready by contribution time.
- */
 export const storeDistilledText = internalMutation({
 	args: {
 		distilledText: v.string(),
@@ -1407,9 +1166,6 @@ export const storeDistilledText = internalMutation({
 			return;
 		}
 
-		// Only store if session hasn't been abandoned/completed already. A "Just
-		// end" talk completes as its mirror lands, before this runs; episodic
-		// memory still reads it.
 		if (
 			session.state === "abandoned" ||
 			(session.state === "completed" && !session.talkMirrorLater)
@@ -1424,10 +1180,6 @@ export const storeDistilledText = internalMutation({
 	},
 });
 
-/**
- * Read the `kept` flag for a session.
- * Used by the distiller action (Node.js runtime) which cannot call ctx.db directly.
- */
 export const getSessionKept = internalQuery({
 	args: { sessionId: v.id("sessions") },
 	handler: async (ctx, args) => {
@@ -1436,10 +1188,6 @@ export const getSessionKept = internalQuery({
 	},
 });
 
-/**
- * Mark stale non-terminal sessions as abandoned.
- * Called by cron every 15 minutes.
- */
 export const checkAbandoned = internalMutation({
 	args: {},
 	handler: async (ctx) => {
@@ -1454,12 +1202,6 @@ export const checkAbandoned = internalMutation({
 			"error",
 		] as const;
 
-		// path_selected / path_in_progress are now transient — a session only
-		// reaches them for the moment between the path tap and completion (which
-		// fires before navigating to session-end). A session stranded here means
-		// the app died mid-navigation; the mirror was already confirmed, so
-		// reconcile to completed (path not finished) rather than abandoned, and
-		// never leave it resumable via getActive.
 		const stalePathStates = ["path_selected", "path_in_progress"] as const;
 
 		for (const state of [...staleStates, ...stalePathStates]) {
@@ -1471,15 +1213,10 @@ export const checkAbandoned = internalMutation({
 				.take(50);
 
 			for (const session of staleSessions) {
-				// A talk that never closed (its idle check failed): close it the
-				// talk way, mirror or not.
 				if (session.entryType === "talk" && state === "initiated") {
 					await finalizeTalk(ctx, session);
 					continue;
 				}
-				// ponytail: skipped rows stay in this take(50) window for up to a day;
-				// give talks their own index range if they ever crowd it. A "Just end"
-				// talk has no one coming back for it, so it doesn't wait.
 				if (
 					session.entryType === "talk" &&
 					state === "mirror_delivered" &&
@@ -1488,8 +1225,6 @@ export const checkAbandoned = internalMutation({
 				) {
 					continue;
 				}
-				// A "Just end" talk whose pipeline died before closing it: its mirror
-				// is in, so it completes rather than being abandoned.
 				if (
 					(stalePathStates as readonly string[]).includes(state) ||
 					(session.talkMirrorLater && state === "mirror_delivered")
@@ -1503,7 +1238,6 @@ export const checkAbandoned = internalMutation({
 						state: "abandoned",
 						updatedAt: Date.now(),
 					});
-					// Same gate as the manual abandon path: escalation-then-abandon only.
 					await finalizeFollowUp(
 						ctx,
 						session,
@@ -1513,9 +1247,6 @@ export const checkAbandoned = internalMutation({
 			}
 		}
 
-		// A talk abandoned with nothing to mirror goes with its transcript (#588).
-		// A talk with input keeps the typed lifetime (data retention).
-		// ponytail: 50 per pass; page through if short talks outpace it.
 		const emptyTalks = await ctx.db
 			.query("sessions")
 			.withIndex("by_entryType_and_state_and_rawInputLength", (q) =>

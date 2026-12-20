@@ -25,7 +25,6 @@ import { openEscalationCard } from "./outreach/router";
 import type { OutreachIntent } from "./outreach/validators";
 import { streakState } from "./streaks/state";
 
-// Full `notification_log` document shape, mirroring schema.ts exactly.
 const notificationLogDocValidator = v.object({
 	_creationTime: v.number(),
 	_id: v.id("notification_log"),
@@ -77,12 +76,7 @@ const notificationLogDocValidator = v.object({
 	),
 });
 
-/**
- * Each old type `schedule` still sends, as an intent. The inverse, for the
- * push payload, is `legacyNotificationType` in outreach/push.ts.
- */
 const LEGACY_TYPE_INTENT: Record<
-	// `daily_quote` is outreach-only (B19): `schedule` never sent it.
 	Exclude<Doc<"notification_log">["type"], "streak_milestone" | "daily_quote">,
 	OutreachIntent
 > = {
@@ -100,11 +94,6 @@ const LEGACY_TYPE_INTENT: Record<
  * @deprecated Callers reach out through `outreach.enqueue` (#760, #764).
  * Kept, with its validator, for calls scheduled before the push cutover:
  * scheduled functions run the current code with the args they were given.
- *
- * Maps today's args onto `enqueue`: `follow_up` → `nudge` (`followUpTier` →
- * `tier`), `affirmation` → `gentle_return` + `provenance.affirmation`,
- * `streak_milestone` → nothing sent (#700), `title` → `content.title`.
- * `scheduledFor` is ignored, as it always was.
  */
 // DEPRECATED(remove-after: backend deploys after #764 have drained every
 // `schedule` call scheduled before it; internal, so no app version gates it):
@@ -113,8 +102,6 @@ export const schedule = internalMutation({
 	args: {
 		content: v.string(),
 		emotionalProfileId: v.id("emotional_profiles"),
-		// For type "follow_up" only: the cadence tier, so acute (crisis) follow-ups
-		// route to their own rate-limit bucket instead of the 1/day gentle cap.
 		followUpTier: v.optional(
 			v.union(v.literal("acute"), v.literal("elevated"), v.literal("standard"))
 		),
@@ -130,7 +117,6 @@ export const schedule = internalMutation({
 			v.union(v.literal("warm"), v.literal("direct"), v.literal("quiet"))
 		),
 		scheduledFor: v.number(),
-		// Defaults to "Xolace"; the unlock and badge pushes carry their own.
 		title: v.optional(v.string()),
 		triggerReason: v.string(),
 		type: v.union(
@@ -151,8 +137,6 @@ export const schedule = internalMutation({
 		}
 		const affirmation = args.type === "affirmation";
 		const intent = LEGACY_TYPE_INTENT[args.type];
-		// Old args name no card. An acute follow-up then is the open
-		// escalation-derived card's own nudge, which its hold must let through.
 		const escalationCard =
 			intent === "nudge" && args.followUpTier === "acute"
 				? await openEscalationCard(ctx, args.emotionalProfileId, Date.now())
@@ -184,21 +168,12 @@ export const schedule = internalMutation({
 
 /**
  * Register an Expo push token for the authenticated device.
- *
- * An upsert into the app-owned device registry rather than a single write to
- * the component: the component stores one token per recipient key, so keying
- * it by profile made the last device to register replace every other one.
- *
- * The payload is unchanged from before the registry existed, so old store
- * clients keep working without a compatibility branch.
  */
 export const registerToken = mutation({
 	args: {
 		/**
-		 * `false`: register this device and change no preference. For a client
-		 * asking for push on behalf of one kind of notification (the daily
-		 * quote, B19), so a yes to that wakes nothing else. Absent keeps the
-		 * first-grant auto-enable below, which shipped builds rely on.
+		 * `false`: register this device and change no preference. Absent keeps
+		 * the first-grant auto-enable below, which shipped builds rely on.
 		 */
 		autoEnable: v.optional(v.boolean()),
 		pushToken: v.string(),
@@ -206,10 +181,8 @@ export const registerToken = mutation({
 	handler: async (ctx, args) => {
 		const { profile } = await requireAuth(ctx);
 
-		// Single ownership. A reinstalled or handed-down device would otherwise
-		// keep delivering the previous account's notifications, and the component
-		// does not deduplicate by token — two profiles holding one token means two
-		// pushes to one phone.
+		// the component does not deduplicate by token — two profiles holding
+		// one token means two pushes to one phone.
 		const rowsForToken = await ctx.db
 			.query("push_devices")
 			.withIndex("by_token", (q) => q.eq("expoPushToken", args.pushToken))
@@ -241,22 +214,14 @@ export const registerToken = mutation({
 			userId: deviceId,
 		});
 
-		// This device just proved it is alive, so its stored notification history
-		// has nothing left to say — and the component never prunes that history on
-		// its own, so every title and body we have ever sent is sitting in it.
-		// Clearing it here also resets the delivery verdict the reaper reads.
+		// the component never prunes that history on its own, so every title
+		// and body we have ever sent is sitting in it.
 		await prunePushDeviceHistory(ctx, deviceId);
 
-		// Retire any pre-migration profile-keyed recipient, which would otherwise
-		// duplicate every notification to this same device. Idempotent, and the
-		// only available move — the component never exposes the token it stored,
-		// so there is nothing to match on.
+		// the component never exposes the token it stored, so there is nothing
+		// to match on.
 		await pushNotifications.removeToken(ctx, { userId: profile._id });
 
-		// Auto-enable notification preferences on first token registration
-		// so cron jobs include this user. If the user later disables via
-		// Settings, the client writes the preferences off itself and calls
-		// removeToken only to detach this device's token.
 		const preferences = await ctx.db
 			.query("preferences")
 			.withIndex("by_profile", (q) => q.eq("emotionalProfileId", profile._id))
@@ -268,9 +233,6 @@ export const registerToken = mutation({
 			!preferences.notifications.enabled
 		) {
 			await updateNotificationPrefs(ctx, profile._id, {
-				// Chat notifications ride the same permission grant and the same
-				// token; a user who just allowed notifications gets the feature
-				// without having to find a setting.
 				chat: true,
 				enabled: true,
 				gentleReturn: true,
@@ -286,11 +248,8 @@ export const registerToken = mutation({
 });
 
 /**
- * Unregister a push token for the authenticated user.
- *
- * Scoped to the calling device: disabling notifications on a phone must
- * not silence a tablet. The account-wide "off" is the preference, which both
- * dispatch paths gate on, not the token.
+ * Unregister a push token for the authenticated user. Scoped to the calling
+ * device. The account-wide "off" is the preference, not the token.
  */
 export const removeToken = mutation({
 	args: {
@@ -314,9 +273,6 @@ export const removeToken = mutation({
 			await deletePushDevice(ctx, device._id);
 		}
 
-		// Once nothing is left, retire the pre-migration profile-keyed recipient
-		// too, or the fan-out fallback would keep reaching a device that just
-		// unregistered.
 		if (targets.length === devices.length) {
 			await pushNotifications.removeToken(ctx, { userId: profile._id });
 		}
@@ -328,7 +284,6 @@ export const removeToken = mutation({
 
 /**
  * Mark a notification as having resulted in a session.
- * Called from the client when the user taps a notification and opens the app.
  */
 export const markResultedInSession = mutation({
 	args: {
@@ -342,7 +297,6 @@ export const markResultedInSession = mutation({
 			return null;
 		}
 
-		// Ownership check — only the profile that received it can mark it
 		if (log.emotionalProfileId !== profile._id) {
 			return null;
 		}
@@ -350,13 +304,10 @@ export const markResultedInSession = mutation({
 		await ctx.db.patch("notification_log", args.logId, {
 			resultedInSession: true,
 		});
-		// The outreach is what new readers attribute sessions from (#764).
 		if (log.outreachId) {
 			await ctx.db.patch("outreach", log.outreachId, {
 				resultedInSession: true,
 			});
-			// A tapped daily quote push opened its quote (B19); shipped builds
-			// make this call, so it counts before they call `markOpened`.
 			const outreach = await ctx.db.get("outreach", log.outreachId);
 			const quote =
 				outreach?.moment?.kind === "daily_quote"
@@ -371,9 +322,6 @@ export const markResultedInSession = mutation({
 	returns: v.null(),
 });
 
-/**
- * Mark a notification as delivered.
- */
 export const markDelivered = internalMutation({
 	args: {
 		notificationId: v.id("notification_log"),
@@ -388,7 +336,6 @@ export const markDelivered = internalMutation({
 
 /**
  * Record user feedback on a notification's emotional landing.
- * Called by the "What landed?" card shown after milestone sessions.
  * Ownership-gated: only the receiving profile can record feedback.
  *
  * @deprecated Only the old session end's "What landed?" card called it; the redesigned session end shows no card.
@@ -417,16 +364,10 @@ export const recordLandedPublic = mutation({
 	returns: v.null(),
 });
 
-/**
- * Load the context needed to generate a personalized notification.
- * Called by the generateNotification action.
- */
 export const loadGenerationContext = internalQuery({
 	args: {
-		/** A gentle return's: look for a passed event to ask about (#1113). */
 		askAboutEvent: v.optional(v.boolean()),
 		emotionalProfileId: v.id("emotional_profiles"),
-		// When the caller read the clock: a query can't (lib/queryClock.ts).
 		now: queryNowArg,
 	},
 	handler: async (ctx, args) => {
@@ -445,7 +386,6 @@ export const loadGenerationContext = internalQuery({
 			)
 			.unique();
 
-		// Most recent completed session for mood/confirmation context
 		const recentSessions = await ctx.db
 			.query("sessions")
 			.withIndex("by_profile_state", (q) =>
@@ -457,8 +397,6 @@ export const loadGenerationContext = internalQuery({
 			.take(1);
 		const lastSession = recentSessions[0] ?? null;
 
-		// Their words from the last three Understandings, through the memory
-		// gate: none with personal memory off, never a crisis session's.
 		const { access } = await openMemory(
 			ctx,
 			args.emotionalProfileId,
@@ -467,8 +405,6 @@ export const loadGenerationContext = internalQuery({
 		);
 		const recentMetadata = await readUnderstandings(ctx, access, 3);
 
-		// Recent outreach copy, to avoid template repetition. Read from the
-		// layer (#764): it holds every channel's, deferred ones included.
 		const recentOutreach = await ctx.db
 			.query("outreach")
 			.withIndex("by_profile_created", (q) =>
@@ -477,7 +413,6 @@ export const loadGenerationContext = internalQuery({
 			.order("desc")
 			.take(5);
 
-		// Aggregate userLanguageTags from recent metadata
 		const tagFrequency: Record<string, number> = {};
 		for (const meta of recentMetadata) {
 			for (const tag of meta.userLanguageTags) {
@@ -491,13 +426,10 @@ export const loadGenerationContext = internalQuery({
 
 		return {
 			lastSession,
-			// A told event that passed, for a gentle return to ask about (#1113):
-			// through the gate, never its words.
 			passedEvent: args.askAboutEvent
 				? await eventToAskAbout(ctx, access, clientNow(args.now))
 				: null,
 			preferences,
-			// The stored currentStreak is a stale mirror; the writer gets the live one.
 			profile: {
 				...profile,
 				currentStreak: (await streakState(ctx, profile, clientNow(args.now)))
@@ -531,7 +463,7 @@ export const list = query({
 
 /**
  * Return the most recent delivered notification for the current user's profile,
- * or null if none exist. Used by the feedback card shown after milestone sessions.
+ * or null if none exist.
  *
  * @deprecated Only the old session end's "What landed?" card read it; the redesigned session end shows no card.
  */
@@ -541,10 +473,6 @@ export const lastDelivered = query({
 	handler: async (ctx) => {
 		const { profile } = await requireAuth(ctx);
 
-		// `by_profile` is (emotionalProfileId, sentAt) and sentAt is only ever
-		// written alongside delivered: true, so the descending head is already the
-		// most recent delivered row — undelivered rows have no sentAt and sort
-		// below every number.
 		const latest = await ctx.db
 			.query("notification_log")
 			.withIndex("by_profile", (q) => q.eq("emotionalProfileId", profile._id))

@@ -5,46 +5,19 @@ import { isTrackTwig, slugKey } from "./bind";
 import { MAX_TWIGS } from "./prompt";
 import { isTryThis } from "./tryThis";
 
-/**
- * Kindling history (#565, decided in #547): the person's own past twigs,
- * read back as a per-kind record for the next generation. Context for the
- * pick only — the why line never says it — plus one hard rule that withholds
- * a type they keep passing on. Reads Understanding (`episodicMatchKeys`) +
- * Memory (`paths` / `path_steps` / `library_reads`); no model call.
- *
- * Outcomes (#544): tended (`done`) > ignored > skipped. Ignored (pending on
- * a closed kindling) is neutral: it counts as offered, never as a skip. A
- * twig still pending on the active kindling isn't counted at all.
- */
-
-/** One action type's own record; never compared across kinds. */
 export interface KindRecord {
 	actionType: string;
-	helped: number; // tended reads the reader marked helped
-	ignored: number; // offered, left pending on a closed kindling
+	helped: number;
+	ignored: number;
 	skipped: number;
 	tended: number;
 }
 
 export interface KindlingHistory {
 	kinds: KindRecord[];
-	/**
-	 * Per track twig type, the `slugKey` of its newest offer on another
-	 * session's kindling, whatever its state: the binder keeps that track from
-	 * coming twice in a row. Read from the pool, like the rest.
-	 */
 	lastOfferedSlugs: string[];
-	/** Bare slugs of the tracks on the newest kindling of another session. */
 	previousTrackSlugs: string[];
-	/** `slugKey`s whose newest verdict is a skip: they lose binder ties (#566). A later tend clears it. */
 	skippedSlugs: string[];
-	/**
-	 * Types whose last 2 verdicts are skips with no tend between. Ignored
-	 * offers are neutral, so they neither count nor break the streak: skip,
-	 * ignored, skip withholds; only a tend resets it.
-	 * ponytail: read from the pool only, so a tend outside it (older than the
-	 * last 10, not a match) can't break a streak; widen the pool if that bites.
-	 */
 	skippedTwice: string[];
 }
 
@@ -84,7 +57,6 @@ export const kindlingsIn = (
 		.order("desc")
 		.take(RECENT);
 
-/** The episodic matches' kindlings plus the last ten, deduplicated, newest first. */
 async function historyPool(
 	ctx: QueryCtx,
 	profileId: ProfileId,
@@ -134,22 +106,20 @@ async function readHelped(
 		: false;
 }
 
-/** `matchKeys` empty = recent kindlings only (personal memory off, or no matches). */
 export async function loadHistory(
 	ctx: QueryCtx,
 	profileId: ProfileId,
 	matchKeys: readonly string[],
 	now: number,
-	/** Tonight's session: its own kindling (a re-run) is never "the last one". */
 	sessionId?: Id<"sessions">
 ): Promise<KindlingHistory> {
 	const records = new Map<string, KindRecord>();
-	const verdicts = new Map<string, Verdict[]>(); // newest first
-	const readSlugs = new Set<string | undefined>(); // checked once: one entry helps once, however often tended
-	const slugVerdicts = new Map<string, Verdict>(); // newest verdict per slugKey
+	const verdicts = new Map<string, Verdict[]>();
+	const readSlugs = new Set<string | undefined>();
+	const slugVerdicts = new Map<string, Verdict>();
 	const pool = await historyPool(ctx, profileId, matchKeys, now);
 	const previousKindling = pool.find((p) => p.sessionId !== sessionId);
-	const lastOffered = new Map<string, string>(); // track twig type → slug, newest offer
+	const lastOffered = new Map<string, string>();
 	const previousTrackSlugs: string[] = [];
 	for (const path of pool) {
 		for (const step of await stepsOf(ctx, path._id)) {
@@ -202,7 +172,6 @@ export async function loadHistory(
 		}
 	}
 	return {
-		// A kind only ever ignored has no record: ignored adds nothing on its own.
 		kinds: [...records.values()]
 			.filter((r) => r.tended + r.skipped > 0)
 			.sort((a, b) => (a.actionType < b.actionType ? -1 : 1)),
@@ -221,12 +190,6 @@ export async function loadHistory(
 	};
 }
 
-/**
- * The hard rule: drop each skipped-twice type from this generation's
- * catalog, but never below MAX_TWIGS bindable types — history can't cause a
- * no-ship. The next tend resets it (it's read fresh every generation).
- * The try-this family is one slot: a kindling holds at most one (#567).
- */
 export function withhold<T extends { actionType: string }>(
 	catalog: readonly T[],
 	skippedTwice: readonly string[]

@@ -1,8 +1,4 @@
 /**
- * A customer's one-time purchases, as RevenueCat's REST API v2 lists them
- * (#968): what a credit pack grant is verified against. Server-only: it
- * reads the secret key from the env, so no client may import it.
- *
  * Endpoints (a v2 secret key with `customer_information:purchases:read` and
  * `project_configuration:products:read`):
  * - `GET /v2/projects/{project_id}/customers/{customer_id}/purchases`, paged
@@ -14,20 +10,12 @@
  */
 const API = "https://api.revenuecat.com";
 const PAGE_SIZE = 100;
-/**
- * ponytail: 5 pages of 100 one-time purchases is far past any real customer.
- * Past it the list is partial (read as complete): a purchase on a later page
- * is never granted. If a real customer gets near it, look a webhook's
- * transaction up by v2's purchase search instead of listing.
- */
 const MAX_PAGES = 5;
 const NOT_FOUND = 404;
 
-/** One one-time purchase, with only what a grant needs. */
 export interface StorePurchase {
 	/** Lowercase, as v2 sends them: "production" | "sandbox". */
 	environment: string;
-	/** The store product identifier, e.g. "xolace_credits_240". */
 	productId: string;
 	/** "owned" | "refunded". */
 	status: string;
@@ -36,17 +24,14 @@ export interface StorePurchase {
 	transactionId: string;
 }
 
-/** RevenueCat couldn't answer, or this deployment can't ask: worth a retry later. */
 export class StoreUnavailable extends Error {}
 
 type Fields = Record<string, unknown>;
-/** JSON guards for RevenueCat's REST and webhook bodies. */
 export const isObject = (value: unknown): value is Fields =>
 	typeof value === "object" && value !== null;
 export const text = (value: unknown) =>
 	typeof value === "string" ? value : "";
 
-/** A listed purchase before its product is looked up. */
 type Listed = Omit<StorePurchase, "productId"> & { rcProductId: string };
 
 /** Store ids come back as strings, though v2's samples show a number too. */
@@ -67,10 +52,8 @@ function asListed(item: unknown): Listed | null {
 	return listed.rcProductId && listed.transactionId ? listed : null;
 }
 
-/** How long one request to RevenueCat may take before it counts as unreachable. */
 const REQUEST_TIMEOUT_MS = 15_000;
 
-/** One request to v2 with the secret key; throws `StoreUnavailable` if it never answers. */
 async function send(
 	key: string,
 	path: string,
@@ -92,7 +75,6 @@ async function send(
 	}
 }
 
-/** A GET against v2: the JSON body, or null on a 404. */
 async function get(key: string, path: string): Promise<unknown> {
 	const res = await send(key, path);
 	if (res.status === NOT_FOUND) {
@@ -108,13 +90,6 @@ async function get(key: string, path: string): Promise<unknown> {
 	return body;
 }
 
-/**
- * The one-time purchases RevenueCat holds for `appUserId` (up to
- * `MAX_PAGES` pages of them), each named by
- * its store product identifier; none for a customer it doesn't know, and
- * none whose product it no longer has. Throws `StoreUnavailable` when the
- * keys are unset or RevenueCat fails, so a webhook can ask for a retry.
- */
 export async function customerPurchases(
 	appUserId: string
 ): Promise<StorePurchase[]> {
@@ -147,7 +122,6 @@ export async function customerPurchases(
 		path = typeof body.next_page === "string" ? body.next_page : null;
 	}
 
-	// One lookup per product, however many times it was bought.
 	const storeIds = new Map<string, string>();
 	for (const id of new Set(listed.map((l) => l.rcProductId))) {
 		const product = await get(
@@ -170,7 +144,6 @@ export async function customerPurchases(
 	return purchases;
 }
 
-/** The project's v2 base path and secret key; `StoreUnavailable` when unset. */
 function v2Access() {
 	const key = process.env.REVENUECAT_SECRET_KEY;
 	const id = process.env.REVENUECAT_PROJECT_ID;
@@ -279,7 +252,6 @@ export async function revokePromotionalEntitlement(
 /** RevenueCat ignores a grant ending within this of one it already gave. */
 const SAME_GRANT_MS = 2 * 60 * 60 * 1000;
 
-/** Whether a listed subscription is a promotional grant of `entitlementId` ending about `endsAt`. */
 function isGrantEnding(item: unknown, entitlementId: string, endsAt: number) {
 	if (!(isObject(item) && text(item.store).toLowerCase() === "promotional")) {
 		return false;

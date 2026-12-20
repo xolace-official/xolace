@@ -1,16 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * "Say more" reopens a talk (#604). Failure modes: the reopening's lines
- * overwrite the earlier thread (ElevenLabs numbers them from 0 again); its
- * reply lands at the wrong seq; it reserves more than 5 min or past what's
- * left; its webhook settles the first opening's charge, or finds nothing
- * and never charges; its conversation is never deleted; the mirror isn't
- * remade from the whole thread, or keeps the old mirror's audio; a reopening
- * with nothing new said remakes the mirror or holds the minutes; a talk
- * still open, or past its mirror, reopens; the first mirror's reach, its
- * refinement turns (which cap the action row) or a second escalation event
- * carry into the remade mirror.
- */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
@@ -101,7 +89,6 @@ async function webhook(
 	expect(res.status).toBe(200);
 }
 
-/** One served turn, as the endpoint makes it: the lines as it starts, the reply after. */
 async function sync(
 	user: SeededUser,
 	sessionId: Id<"sessions">,
@@ -122,7 +109,6 @@ async function sync(
 	return bound;
 }
 
-/** A finished first talk, its mirror delivered and its 5 min charged: 10 min left. */
 async function talkToMirror(user: SeededUser) {
 	const { sessionId, talkKey } = await user.t.mutation(
 		internal.talk.session.start,
@@ -165,7 +151,6 @@ describe("talk.reopen.start (#604)", () => {
 		const user = await asNewUser();
 		const sessionId = await talkToMirror(user);
 
-		// What the first mirror left on the session.
 		await user.root.run(async (ctx) => {
 			await ctx.db.patch("sessions", sessionId, {
 				gapNamed: true,
@@ -208,7 +193,6 @@ describe("talk.reopen.start (#604)", () => {
 			conversationId: "conv_2",
 			sessionId,
 		});
-		// A new conversation numbers from 0; the earlier thread stays as it was.
 		const reopened: Line[] = [
 			{ role: "person", text: "And my sister isn't speaking to me." },
 		];
@@ -241,7 +225,6 @@ describe("talk.reopen.start (#604)", () => {
 			await user.root.mutation(internal.escalation.events.create, escalation)
 		).toBe(eventId);
 
-		// Its webhook settles its own reservation; a redelivery of the first changes nothing.
 		await webhook(user, "conv_2", 120, { sessionId, talkKey });
 		expect(await secondsLeft(user)).toBe(1380);
 		await webhook(user, "conv_1", 300, { sessionId, talkKey: "1.900.stale" });
@@ -259,7 +242,6 @@ describe("talk.reopen.start (#604)", () => {
 			sessionId,
 			...key(),
 		});
-		// The companion greeted them; they said nothing.
 		await user.t.mutation(internal.talk.turns.syncLines, {
 			reply: { seq: 0, text: "Back again?" },
 			sessionId,
@@ -341,7 +323,6 @@ describe("talk.reopen.start (#604)", () => {
 
 		const other = await asNewUser(2, user.root);
 		const mirrored = await talkToMirror(other);
-		// 25 min left; talks of 15, 5 and 3:01 leave 1:59, under the 2-min minimum.
 		for (const [conversationId, durationS] of [
 			["conv_3", 900],
 			["conv_4", 300],
@@ -370,8 +351,6 @@ describe("talk.reopen.start (#604)", () => {
 	});
 });
 
-// Fails if ElevenLabs' resend (tags as the model wrote them) overwrites the
-// stripped reply, putting "[slow]" in the thread under the mirror.
 describe("talk.turns.syncLines", () => {
 	it("keeps audio tags out of the stored thread", async () => {
 		const user = await asNewUser();
@@ -423,14 +402,11 @@ describe("wrap-up cues (#582, #604)", () => {
 		).note;
 
 	it("are compressed to any ceiling under 15 min, never opening in wrap-up", () => {
-		// A full talk: wrap-up from 5 min left.
 		expect(cueAt("1000.900.abc", 590)).not.toContain("nearing its end");
 		expect(cueAt("1000.900.abc", 610)).toContain("nearing its end");
-		// A 5-min reopening: wrap-up from 1:40 left, ending soon from 0:40.
 		expect(cueAt("1000.300.rabc", 10)).not.toContain("nearing its end");
 		expect(cueAt("1000.300.rabc", 200)).toContain("nearing its end");
 		expect(cueAt("1000.300.rabc", 260)).toContain("ends soon");
-		// A first talk cut to 3 min by the week: the same share, wrap-up from 1:00 left.
 		expect(cueAt("1000.180.abc", 10)).not.toContain("no new threads");
 		expect(cueAt("1000.180.abc", 110)).not.toContain("nearing its end");
 		expect(cueAt("1000.180.abc", 130)).toContain("nearing its end");
@@ -438,7 +414,6 @@ describe("wrap-up cues (#582, #604)", () => {
 	});
 
 	it("a talk held short by credits gets its wrap-up about a minute before the hold ends, never at its start, and ends at the hold (#967)", () => {
-		// The 2-minute minimum: wrap-up from 1:00 left, not 0:40.
 		expect(cueAt("1000.120.abc", 0)).not.toContain("no new threads");
 		expect(cueAt("1000.120.abc", 50)).not.toContain("nearing its end");
 		expect(cueAt("1000.120.abc", 65)).toContain("nearing its end");
@@ -455,19 +430,15 @@ describe("wrap-up cues (#582, #604)", () => {
 				)
 			).closing
 		).toBe(true);
-		// A "Say more" held to 2:30 by credits: still about a minute.
 		expect(cueAt("1000.150.rabc", 80)).not.toContain("nearing its end");
 		expect(cueAt("1000.150.rabc", 95)).toContain("nearing its end");
 	});
 
 	it("a talk held short by credits hears it ends soon about a minute before the hold ends (#967)", () => {
-		// The free 5 min: at 1:00 left, not the compressed 0:40.
 		expect(cueAt("1000.300.abc", 235)).not.toContain("ends soon");
 		expect(cueAt("1000.300.abc", 245)).toContain("ends soon");
-		// 10 min left of credits: its share, 1:20, is already about a minute.
 		expect(cueAt("1000.600.abc", 515)).not.toContain("ends soon");
 		expect(cueAt("1000.600.abc", 525)).toContain("ends soon");
-		// A full talk keeps its 2 min.
 		expect(cueAt("1000.900.abc", 775)).not.toContain("ends soon");
 		expect(cueAt("1000.900.abc", 785)).toContain("ends soon");
 	});
@@ -485,7 +456,6 @@ describe("wrap-up cues (#582, #604)", () => {
 				),
 				true
 			);
-		// 1:30 left of 5 min: inside the compressed wrap-up.
 		expect(crisisAt(210).note).not.toContain("mirror");
 		expect(crisisAt(210).note).toContain("who they can reach");
 		expect(crisisAt(300).closing).toBe(true);

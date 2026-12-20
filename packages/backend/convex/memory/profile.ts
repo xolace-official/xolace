@@ -49,49 +49,12 @@ import {
 	UNSEEN_MS,
 } from "./profileValidators";
 
-// =============================================================
-// THE MEMORY PROFILE, BUILT FROM MEMORY ITEMS (#1083, spec #1073).
-//
-// A change to a user's memory items queues a rebuild (`queueProfileBuild`).
-// A cron claims the queue (`claimBuilds`), so changes close together make one
-// build, and runs each on the low-priority memory pool: one model call that
-// sorts the items a line may rest on into the sections and folds a grown
-// section's older entries into a summary entry. Code holds the result to
-// what it may say: only items in reach of the gate, an inference only once
-// seen a second time (`mayCite`), each section's size and the whole
-// profile's cap. Readers get it through the gate (`openMemory`), which shows
-// a line only while every item it cites is still in reach.
-//
-// The cron is `build memory profiles`; the call is the
-// `memory_profile_lines` cost feature. An inference a line cites is marked a
-// guess. The whole is held to `PROFILE_TOKEN_CAP` (about 800 tokens). The
-// gate ages lines on every read as the build does (`lineCurrent`), and a
-// build that read before the row's writer (`readAt`) saves nothing.
-// Calibration still comes from the tone loop and is copied onto the row.
-//
-// Until a user has a row, `openMemory` falls back to the semantic profile,
-// capped and without its uncited emotional signatures, but never once they
-// have a forget or a do-not-record entry (`fallbackCut`); their next build
-// then writes a row, even an empty one. Emotional signatures are Plus
-// insights (memory/signatures.ts) the consolidation pass writes with
-// `write_signature`; readers and the admin view skip one that says all of a
-// do-not-record entry's words, until undo takes the entry back.
-//
-// Purges: lines citing a deleted item go with it, in the same transaction
-// (`dropLinesCiting`, from the session purge); the row goes with memory off,
-// the data wipe and account deletion (`drainMemoryProfile`).
-// =============================================================
-
-/** Users claimed per cron run. */
 const CLAIM_BATCH = 50;
 
-/** Memory items shown to the model at most: the gate's newest in reach. */
 const PROFILE_ITEMS = 80;
 
-/** Stamped on the row, as semantic_profiles.writerVersion. */
 const MEMORY_PROFILE_VERSION = `memory-profile-v1-${MEMORY_PROFILE_MODEL}`;
 
-/** Queue a rebuild of a user's memory profile (`queueProfileBuild`). */
 export const queueBuild = internalMutation({
 	args: { profileId: v.id("emotional_profiles") },
 	handler: async (ctx, { profileId }) => {
@@ -101,11 +64,6 @@ export const queueBuild = internalMutation({
 	returns: v.null(),
 });
 
-/**
- * Whether a user's readers get their memory profile (#1086,
- * `readsMemoryProfile`): from then on no reader sees their semantic profile,
- * so the Reflection Agent writes no version of it.
- */
 export const hasMemoryProfile = internalQuery({
 	args: { profileId: v.id("emotional_profiles") },
 	handler: async (ctx, { profileId }) =>
@@ -117,7 +75,6 @@ export const hasMemoryProfile = internalQuery({
 	returns: v.boolean(),
 });
 
-/** The cron: claim the users waiting and build each on the memory pool. */
 export const claimBuilds = internalMutation({
 	args: {},
 	handler: async (ctx) => {
@@ -132,7 +89,6 @@ export const claimBuilds = internalMutation({
 				profileId: row.emotionalProfileId,
 			});
 		}
-		// More waiting than one run claims: claim the rest now, not next run.
 		if (rows.length === CLAIM_BATCH) {
 			await ctx.scheduler.runAfter(0, internal.memory.profile.claimBuilds, {});
 		}
@@ -141,7 +97,6 @@ export const claimBuilds = internalMutation({
 	returns: v.null(),
 });
 
-/** Whether an item may still sit in the memory profile at `now`. */
 const stillHolds = (item: RememberedItem, now: number) =>
 	mayCite(item) && item.lastSeenAt >= now - UNSEEN_MS;
 
@@ -154,10 +109,6 @@ const evidenceValidator = v.object({
 	type: memoryItemTypeValidator,
 });
 
-/**
- * What a build reads: the items a line may rest on, and the lines kept
- * whose items all still may. Null with memory off.
- */
 export const buildInput = internalQuery({
 	args: {
 		// When the caller read the clock: a query can't (lib/queryClock.ts).
@@ -184,8 +135,6 @@ export const buildInput = internalQuery({
 					summary: l.summary === true,
 					text: l.text,
 				})),
-			// Their semantic profile no longer reaches readers: a build writes
-			// their row even empty, so it never does again.
 			fallbackCut: await fallbackCut(ctx, profileId),
 			generation: access.generation,
 			hasProfile: row !== null,
@@ -220,19 +169,12 @@ export const buildInput = internalQuery({
 
 const isoDay = (at: number) => new Date(at).toISOString().slice(0, 10);
 
-/**
- * Build one user's memory profile: one model call over the items a line may
- * rest on, recorded in the memory cost ledger. An unreadable reply keeps the
- * profile as it was; the next change to their items tries again.
- */
 export const build = internalAction({
 	args: {
-		/** Queued by the memory backfill (#1086): the call is its cost. */
 		backfill: v.optional(v.boolean()),
 		profileId: v.id("emotional_profiles"),
 	},
 	handler: async (ctx, { backfill, profileId }) => {
-		// Read before the items: a wipe after this leaves the reply nothing.
 		const readAt = Date.now();
 		const input = await ctx.runQuery(internal.memory.profile.buildInput, {
 			now: readAt,
@@ -305,11 +247,6 @@ export const build = internalAction({
 
 type Drafted = Omit<ProfileLine, "at"> & { at: number };
 
-/**
- * Hold lines to each section's size: a bucket keeps its one summary entry
- * and its newest others, up to `BUCKET_ENTRIES` in all; `lately` keeps its
- * newest lines from the last weeks; how to talk to them a few.
- */
 function boundSections(lines: Drafted[], now: number): Drafted[] {
 	const kept: Drafted[] = [];
 	const sections = new Set(lines.map((l) => l.section));
@@ -335,7 +272,6 @@ function boundSections(lines: Drafted[], now: number): Drafted[] {
 	return kept;
 }
 
-/** What the lines cost a reader at most: every line as a guess, with the calibration. */
 const worstCost = (lines: Drafted[], calibration: string | undefined) =>
 	estimateTokens(
 		renderMemoryProfile(
@@ -344,10 +280,6 @@ const worstCost = (lines: Drafted[], calibration: string | undefined) =>
 		) ?? ""
 	);
 
-/**
- * Hold the profile under the cap as stored: while it is over, the oldest
- * entry of the fullest section goes, summaries last.
- */
 function underCap(lines: Drafted[], calibration: string | undefined) {
 	const kept = [...lines];
 	while (kept.length > 0 && worstCost(kept, calibration) > PROFILE_TOKEN_CAP) {
@@ -366,13 +298,6 @@ function underCap(lines: Drafted[], calibration: string | undefined) {
 	return kept;
 }
 
-/**
- * Keep a build's lines. Refused once memory was turned off or on since the
- * read, or a wipe or account deletion is taking their memory. Each line is
- * checked again against what the gate lets the writer see now: a line citing
- * an item gone, out of reach or not yet seen twice is dropped, so no stored
- * line rests on evidence that is gone.
- */
 export const save = internalMutation({
 	args: {
 		generation: v.number(),
@@ -417,17 +342,13 @@ export const save = internalMutation({
 			];
 		});
 		const row = await memoryProfileRow(ctx, profileId);
-		// A build that read before the one that wrote the row saves nothing:
-		// two may run at once, and the newer read wins.
 		if (row?.readAt !== undefined && row.readAt > readAt) {
 			return null;
 		}
-		// Forgotten from: the semantic profile stays cut for good.
 		const cut = await fallbackCut(ctx, profileId);
 		if (!(row || drafted.length > 0 || cut)) {
 			return null;
 		}
-		// How to talk to them carries over from the semantic profile.
 		const calibration = row
 			? row.calibration
 			: await carriedCalibration(access.since);
@@ -455,7 +376,6 @@ export const save = internalMutation({
 		}
 		return null;
 
-		/** The semantic profile's calibration, if minted since memory was last on. */
 		async function carriedCalibration(
 			since: number
 		): Promise<string | undefined> {

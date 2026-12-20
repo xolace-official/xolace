@@ -1,18 +1,3 @@
-/**
- * Section drafting (#1001): the parts of a piece (Intro, Verse, Chorus,
- * Outro…) and the styles for the whole of it, drafted for the Sections
- * sheet from the maker's description. Free like Draft for me, and the same
- * kind of call: a piece is a new artifact type, nothing it reads or writes
- * touches Understanding or Memory, and nothing is stored.
- *
- * Drafted by Xolace's model, not ElevenLabs' free `/plan`: the maker's words
- * reach ElevenLabs only once they tap generate, a draft can't spend the
- * `/plan` rate limit their pieces need, and the draft comes back in the
- * sheet's own shape (whole-piece styles, relative lengths, lines in the
- * maker's language) instead of ElevenLabs' chunks.
- *
- * Pure: prompt and parser. The call is `drafting.ts`.
- */
 import {
 	PIECE_LINE_MAX_CHARS,
 	PIECE_LYRICS_MAX_CHARS,
@@ -32,20 +17,16 @@ interface Prompt {
 	user: string;
 }
 
-/** About one part every 25 s, and never fewer than two: 2 for 30 s, 7 for 3 min. */
 const SECONDS_PER_PART = 25;
 const FEWEST_PARTS = 2;
 
 export interface SectionsAsk {
 	description: string;
 	lengthS: number;
-	/** Lyrics the maker already wrote, laid into the parts as written. */
 	lyrics?: string;
-	/** Lyrics on: the sung parts get lines. */
 	sung: boolean;
 }
 
-/** What the parts' lines are: none, the maker's laid in, or drafted to about `lines`. */
 function wordsRule(ask: SectionsAsk, lines: number): string {
 	if (!ask.sung) {
 		return "It is an instrumental: give every part no lines.";
@@ -56,7 +37,6 @@ function wordsRule(ask: SectionsAsk, lines: number): string {
 	return `Give each sung part its lines: original lyrics that fit the music, about ${lines} lines across the whole piece, short enough to sing. Intro and outro usually have no lines.`;
 }
 
-/** The parts and whole-piece styles for the music described, sized to its length. */
 export function buildSectionsDraftPrompt(ask: SectionsAsk): Prompt {
 	const parts = Math.max(
 		FEWEST_PARTS,
@@ -78,7 +58,6 @@ Return ONLY a JSON object, no preamble and no fences:
 	return { system, user };
 }
 
-/** Styles that are strings, English, trimmed, within length, once each, at most `max`. */
 function stylesOf(value: unknown, max: number): string[] {
 	if (!Array.isArray(value)) {
 		return [];
@@ -90,7 +69,6 @@ function stylesOf(value: unknown, max: number): string[] {
 	return [...new Set(kept)].slice(0, max);
 }
 
-/** A weight, whole and between 1 and the most; anything else is 1. */
 function weightOf(value: unknown): number {
 	if (typeof value !== "number" || !Number.isFinite(value)) {
 		return 1;
@@ -98,7 +76,6 @@ function weightOf(value: unknown): number {
 	return Math.min(PIECE_SECTION_WEIGHT_MAX, Math.max(1, Math.round(value)));
 }
 
-/** A part's lines within ElevenLabs' limits, or none. */
 function linesOf(value: unknown): string | undefined {
 	if (typeof value !== "string") {
 		return;
@@ -128,12 +105,6 @@ function objectIn(raw: string): Record<string, unknown> | null {
 	}
 }
 
-/**
- * The draft in the model's reply, cut to the sheet's limits (and an
- * instrumental's lines dropped), or null if it didn't parse, has no named
- * parts, or its lines run past the lyrics limit: the sheet then stays as
- * it was.
- */
 export function parseSectionsDraft(
 	raw: string,
 	sung: boolean

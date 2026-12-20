@@ -1,17 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * The redesign's preferences (B7) at either end of an account's life.
- *
- * Failure modes:
- *  1. Before onboarding writes the preferences row, a read throws instead of
- *     answering with the defaults, or a write quietly creates a partial row.
- *  2. A data wipe keeps the Continue cards someone removed from Explore,
- *     each of which names something they listened to or read, while it
- *     deletes the rest of that history (`library_reads`).
- *  3. A data wipe resets choices that aren't history: hidden profile cards,
- *     the quote background, or "Don't use my sessions here" (a consent).
- *  4. Account deletion leaves any of them behind.
- */
 import { describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Doc } from "../_generated/dataModel";
@@ -55,7 +42,6 @@ async function withoutPreferencesRow() {
 	return user;
 }
 
-/** Every redesign field set, through the new mutations. */
 async function setAll(user: SeededUser) {
 	await seedQuoteBackgrounds(user.root);
 	await user.t.mutation(api.preferences.profileCards.setHidden, {

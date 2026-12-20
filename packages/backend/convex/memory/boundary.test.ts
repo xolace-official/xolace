@@ -2,12 +2,6 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 
-/**
- * The memory gate is the only way to personal memory (#1075): no reader
- * searches episodes or reads the memory profile itself, so personal memory
- * off and the crisis rules hold for every reader, a new one included. This
- * scans the backend's source for the ways in.
- */
 const WAYS_IN: Record<string, RegExp> = {
 	"a memory item read": /\.(get|query)\(\s*["']memory_items["']/,
 	"a memory profile line read":
@@ -18,7 +12,6 @@ const WAYS_IN: Record<string, RegExp> = {
 	"an episode search": /\bsearchEpisodes\(/,
 };
 
-/** Files allowed through, and why. Everything else reads via memory/gate.ts. */
 const ALLOWED: Record<string, string> = {
 	"ai/helpers/namespaceIndex.ts": "searches meaning namespaces (catalogue)",
 	"jobs/accountDeletionFinalize.ts": "deletes the memory profile",

@@ -1,10 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * #696: the two Xolacer badges, from the seeker's side only. What can go
- * wrong: a re-request earning it again, the Xolacer's messages (or their
- * accepting) counting for the seeker, a message before acceptance counting,
- * or a redelivered webhook awarding twice.
- */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
@@ -30,7 +24,6 @@ beforeEach(() => {
 });
 afterEach(() => vi.useRealTimers());
 
-/** Every achievement the user holds except Joined, oldest first. */
 const earned = async (user: SeededUser) =>
 	(
 		await user.root.run((ctx) =>
@@ -49,7 +42,6 @@ const profile = (user: SeededUser) =>
 		ctx.db.get("emotional_profiles", user.profileId)
 	) as Promise<Doc<"emotional_profiles">>;
 
-/** A seeker and a published, active Xolacer on the same backend. */
 async function seekerAndXolacer() {
 	const seeker = await asNewUser(1);
 	const xolacer = await asNewUser(2, seeker.root);
@@ -96,8 +88,6 @@ describe("Asked for a chat", () => {
 
 	it("a re-request on a pair from before badges existed awards nothing", async () => {
 		const { seeker, xolacer } = await seekerAndXolacer();
-		// Declined long ago, before Asked for a chat could be earned live: its
-		// request is the backfill's to date (#686), not the re-request's.
 		const conversationId = await seeker.root.run((ctx) =>
 			ctx.db.insert("xolacer_conversations", {
 				closedReason: "declined",
@@ -114,9 +104,6 @@ describe("Asked for a chat", () => {
 	});
 });
 
-// ── The message webhook ──────────────────────────────────────────
-
-/** The seeker's request, accepted the way `acceptRequest` lands it. */
 async function acceptedConversation() {
 	const { seeker, xolacer } = await seekerAndXolacer();
 	const conversationId = await request(seeker, xolacer);
@@ -127,7 +114,6 @@ async function acceptedConversation() {
 	return { conversationId, seeker, xolacer };
 }
 
-/** Stream's `message.new` for `sender`, as the webhook hands it over. */
 const deliverMessage = (
 	sender: SeededUser,
 	conversationId: Id<"xolacer_conversations">,

@@ -1,9 +1,3 @@
-/**
- * Browse search's Need someone now? row (#552, CONTEXT.md "Browse search"): a
- * short curated list, matched on whole words. No model call, and the query is
- * never stored or logged. Terms are lowercase words; punctuation in a query is
- * a space, so "self-harm" and "suicide?" both match.
- */
 const CRISIS_TERMS = [
 	"suicide",
 	"suicidal",

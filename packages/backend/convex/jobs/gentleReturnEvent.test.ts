@@ -1,12 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * The gentle return asks how a passed event went (#1113). Driven through the
- * real path: a session tells of the event and memory reads it (extraction,
- * and the follow-up's start and rewrite where a card anchors on it), then
- * the gentle return cron and the generator it schedules, with the model the
- * only stand-in (the workflow's start and cancel are faked; RAG is the
- * in-memory fake). Delivery is not run: what goes out is the outreach row.
- */
 import batchWorkerTest from "@convex-dev/batch-worker/test";
 import workpoolTest from "@convex-dev/workpool/test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -112,14 +104,10 @@ const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
-/** Monday 14 December 2026, noon in London (GMT). */
 const MONDAY = Date.UTC(2026, 11, 14, 12);
-/** Thursday 17 December, noon: the interview's day. */
 const THURSDAY = Date.UTC(2026, 11, 17, 12);
-/** Saturday 19 December, 13:00: two days after it. */
 const SATURDAY = Date.UTC(2026, 11, 19, 13);
 
-/** Told on its own day: it plans no event check-ins. */
 const TOLD_TODAY = {
 	event: { date: "2026-12-17", name: "your job interview" },
 	importance: "high",
@@ -129,7 +117,6 @@ const TOLD_TODAY = {
 	text: "They have a job interview today, Thursday 17 December.",
 	type: "upcoming_event",
 };
-/** Told on Monday, for Thursday: its event check-ins are planned. */
 const TOLD_MONDAY = {
 	...TOLD_TODAY,
 	quote: "My interview is Thursday",
@@ -198,7 +185,6 @@ afterEach(() => {
 	vi.useRealTimers();
 });
 
-/** Run what is due within the next minute, keeping the test's time. */
 async function settle() {
 	const now = Date.now();
 	await user.root.finishAllScheduledFunctions(() =>
@@ -207,7 +193,6 @@ async function settle() {
 	vi.setSystemTime(now);
 }
 
-/** Cancel what is pending (the session's own jobs, a delivery queued). */
 async function cancelPending() {
 	const now = Date.now();
 	vi.clearAllTimers();
@@ -223,10 +208,6 @@ async function cancelPending() {
 	});
 }
 
-/**
- * A finished session that told of the event, read by memory now. With a
- * follow-up, its card (anchored on the event when told ahead of its day).
- */
 async function tell(
 	event: Record<string, unknown>,
 	{ followUp = false } = {}
@@ -255,7 +236,6 @@ async function tell(
 	return sessionId;
 }
 
-/** Their event, as kept: its newest version. */
 const theEvent = async (): Promise<Doc<"memory_items">> => {
 	const items = await user.root.run(async (ctx) =>
 		(await ctx.db.query("memory_items").collect()).filter(
@@ -271,7 +251,6 @@ const patchEvent = async (patch: Partial<Doc<"memory_items">>) => {
 	await user.root.run((ctx) => ctx.db.patch("memory_items", item._id, patch));
 };
 
-/** They last came by `ago` before now, over `sessions` sessions in all. */
 const lapsed = (sessions = 5, ago = 2 * DAY + HOUR) =>
 	user.root.run((ctx) =>
 		ctx.db.patch("emotional_profiles", user.profileId, {
@@ -280,7 +259,6 @@ const lapsed = (sessions = 5, ago = 2 * DAY + HOUR) =>
 		})
 	);
 
-/** The generator runs the gentle return cron scheduled, by their args. */
 const generationsScheduled = async () =>
 	(
 		await user.root.run((ctx) =>
@@ -293,10 +271,6 @@ const generationsScheduled = async () =>
 		)
 		.map((f) => f.args[0] as Record<string, unknown>);
 
-/**
- * The gentle return cron at the time set, then the generator it scheduled,
- * in place of the scheduler: the outreach it queued, or null for none.
- */
 async function gentleReturn(): Promise<Doc<"outreach"> | null> {
 	await cancelPending();
 	await user.root.mutation(
@@ -323,7 +297,6 @@ async function gentleReturn(): Promise<Doc<"outreach"> | null> {
 const outreachRows = () =>
 	user.root.run((ctx) => ctx.db.query("outreach").collect());
 
-/** A gentle return that asks about no event: the line it always wrote. */
 const expectGeneric = (o: Doc<"outreach"> | null) => {
 	expect(o).toMatchObject({ intent: "gentle_return" });
 	expect(o?.provenance?.passedEvent).toBeUndefined();
@@ -350,7 +323,6 @@ describe("a gentle return asks how a passed event went", () => {
 				cameBackFrom: SATURDAY,
 				itemId: item._id,
 				kind: "memory_item",
-				// The end of Sunday 20th: the last day the event is kept.
 				until: Date.UTC(2026, 11, 21) - 1,
 			},
 			provenance: {
@@ -359,14 +331,12 @@ describe("a gentle return asks how a passed event went", () => {
 			},
 			variants: { telegram: PASSED_EVENT_CONTENT },
 		});
-		// The writer gets its name and how long ago, never the item's words.
 		expect(model.writes).toHaveLength(1);
 		const [write] = model.writes;
 		expect(write.user).toContain("your job interview, 2 days ago");
 		expect(write.system).toContain("Ask how your job interview went");
 		expect(write.system).not.toContain("No questions unless");
 		expect(write.user + write.system).not.toContain("Thursday 17 December");
-		// Analytics says it asked, by name, with no event text.
 		const routed = h.captured.find((c) => c.event === "outreach_routed");
 		expect(routed?.properties).toMatchObject({ passed_event: "named" });
 		expect(JSON.stringify(routed)).not.toContain("interview");
@@ -422,7 +392,6 @@ describe("a gentle return asks how a passed event went", () => {
 		});
 		expect(model.writes).toEqual([]);
 
-		// Past the cold start, with that ask gone, the model writes no question.
 		await user.root.run(async (ctx) => {
 			for (const o of await ctx.db.query("outreach").collect()) {
 				await ctx.db.delete("outreach", o._id);
@@ -446,7 +415,6 @@ describe("a gentle return asks how a passed event went", () => {
 			provenance: { passedEvent: "named" },
 		});
 
-		// Sunday's run asks about no event.
 		vi.setSystemTime(SATURDAY + DAY);
 		await lapsed();
 		expectGeneric(await gentleReturn());
@@ -465,7 +433,6 @@ describe("a gentle return asks how a passed event went", () => {
 		await lapsed();
 		expectGeneric(await gentleReturn());
 
-		// Sunday 20th, 13:00, is its third day after; Monday 21st its fourth.
 		vi.setSystemTime(SATURDAY + 2 * DAY);
 		await lapsed();
 		expectGeneric(await gentleReturn());
@@ -474,14 +441,12 @@ describe("a gentle return asks how a passed event went", () => {
 	it("counts the three days in their calendar, not in UTC", async () => {
 		await tell(TOLD_TODAY);
 		await setTimezone("Pacific/Auckland");
-		// Sunday 20th, 09:00 in Auckland: its third day after there.
 		vi.setSystemTime(Date.UTC(2026, 11, 19, 20));
 		await lapsed();
 		expect(await gentleReturn()).toMatchObject({
 			provenance: { passedEvent: "named" },
 		});
 
-		// Monday 21st, 09:00 there, still Sunday in London: its fourth day.
 		await user.root.run(async (ctx) => {
 			for (const o of await ctx.db.query("outreach").collect()) {
 				await ctx.db.delete("outreach", o._id);
@@ -503,7 +468,6 @@ describe("a gentle return asks how a passed event went", () => {
 		if (!card) {
 			throw new Error("no follow-up started");
 		}
-		// Answered after it: the card is over, its answer on the event.
 		await user.root.run((ctx) =>
 			ctx.db.patch("follow_up_cards", card._id, { status: "resolved" })
 		);
@@ -554,7 +518,6 @@ describe("a gentle return asks how a passed event went", () => {
 });
 
 describe("a gentle return and the other pushes about an event", () => {
-	/** Told on Monday with a follow-up: the card anchored on the event. */
 	async function anchoredCard(): Promise<Doc<"follow_up_cards">> {
 		vi.setSystemTime(MONDAY);
 		const sessionId = await tell(TOLD_MONDAY, { followUp: true });
@@ -579,8 +542,6 @@ describe("a gentle return and the other pushes about an event", () => {
 		await lapsed();
 		expectGeneric(await gentleReturn());
 
-		// Moved to Wednesday (its day-after check-in on Thursday): the card
-		// points at the new version, and still asks.
 		vi.setSystemTime(MONDAY);
 		await user.t.mutation(api.followUps.eventMove.moveEvent, {
 			cardId: card._id,
@@ -591,7 +552,6 @@ describe("a gentle return and the other pushes about an event", () => {
 		await lapsed();
 		expectGeneric(await gentleReturn());
 
-		// Once the follow-up is over, the gentle return asks.
 		await closeCard(card);
 		vi.setSystemTime(SATURDAY + 2 * HOUR);
 		await lapsed();
@@ -617,7 +577,6 @@ describe("a gentle return and the other pushes about an event", () => {
 	it("never asks about one its day-after event check-in asked about", async () => {
 		vi.setSystemTime(MONDAY);
 		await tell(TOLD_MONDAY);
-		// Friday 09:00: the day-after event check-in goes.
 		vi.setSystemTime(Date.UTC(2026, 11, 18, 9));
 		await user.root.mutation(internal.memory.checkIns.sweep, {});
 		await cancelPending();
@@ -636,7 +595,6 @@ describe("a gentle return and the other pushes about an event", () => {
 	});
 
 	it("sends none on a day an event check-in speaks, before and after it goes", async () => {
-		// Told on Monday of Saturday's event: its check-in is at 09:00.
 		vi.setSystemTime(MONDAY);
 		await tell({
 			...TOLD_MONDAY,
@@ -663,7 +621,6 @@ describe("a gentle return and the other pushes about an event", () => {
 	it("sends none the morning a follow-up's nudge stands in for the day-after check-in", async () => {
 		const card = await anchoredCard();
 		expect(card.nudgeAt).toBe(Date.UTC(2026, 11, 18, 10));
-		// Friday 09:00: the day-after event check-in stands down for the nudge.
 		vi.setSystemTime(Date.UTC(2026, 11, 18, 9));
 		await user.root.mutation(internal.memory.checkIns.sweep, {});
 		await cancelPending();
@@ -680,11 +637,9 @@ describe("a gentle return and the other pushes about an event", () => {
 
 	it("sends none that day once the follow-up's nudge has gone and its card waits", async () => {
 		const card = await anchoredCard();
-		// Friday 09:00: the day-after event check-in stands down for the nudge.
 		vi.setSystemTime(Date.UTC(2026, 11, 18, 9));
 		await user.root.mutation(internal.memory.checkIns.sweep, {});
 		await cancelPending();
-		// 10:00: the nudge goes, and they open the app from it.
 		const at = Date.UTC(2026, 11, 18, 10);
 		vi.setSystemTime(at);
 		await user.root.mutation(internal.followUps.nudge.sendPlanned, {

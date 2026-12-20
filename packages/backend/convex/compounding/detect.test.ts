@@ -1,24 +1,3 @@
-/**
- * Compounding rules (#489), pure. The storage seam is stretches.test.ts.
- *
- * Failure modes, written before the code:
- *  1. One heavy night opens a stretch (needs below-baseline session readings
- *     on 2+ distinct days in 21).
- *  2. Self-reports count toward those two days.
- *  3. A wobble under 10 points fires, or a domain that always swings wide
- *     fires on its normal swing (band = max(10, 1 SD)).
- *  4. A domain compounds before it is settled.
- *  5. A drop that stays above the usual fires.
- *  6. Flicker: a stretch closes the moment the gap dips under the band
- *     instead of under half of it.
- *  7. The anchor drifts with the live baseline, or holds past 90 days.
- *  8. Silence: a stretch stays live after 30 quiet days, or its end is dated
- *     at the next evaluation instead of last reading + 30 days.
- *  9. Easing fires on one lifted reading, or on two from the same day.
- * 10. Share trend counts readings instead of sessions, or ignores the window.
- * 11. The usual includes lately, so it sinks with a sustained drop and the
- *     drop never clears the band (#527).
- */
 import { describe, expect, it } from "vitest";
 import { must } from "../test/must.helpers";
 import { bandOf, isEasing, judgeOpen, opens, shareTrend } from "./detect";
@@ -45,11 +24,9 @@ const r = (
 	...o,
 });
 
-/** A settled usual of `value`: a session every other day from 120 to 22 days ago. */
 const usual = (value = 70, o: Partial<Reading> = {}) =>
 	Array.from({ length: 50 }, (_, i) => r(120 - i * 2, value, o));
 
-/** A heavy week: one session a day for the last `days` days. */
 const heavy = (days: number, value = 10, o: Partial<Reading> = {}) =>
 	Array.from({ length: days }, (_, i) => r(i + 0.5, value, o));
 
@@ -73,7 +50,7 @@ describe("opens", () => {
 	it("never on one heavy night, however heavy (1)", () => {
 		const night = [r(0.5, 0), r(0.4, 0), r(0.3, 0), r(0.2, 0), r(0.1, 0)];
 		const d = work([...usual(), ...night]);
-		expect(d.raw.baseline - d.raw.steadiness).toBeGreaterThan(10); // the gap alone would fire
+		expect(d.raw.baseline - d.raw.steadiness).toBeGreaterThan(10);
 		expect(opens(d, at)).toBe(false);
 	});
 
@@ -107,7 +84,6 @@ describe("opens", () => {
 });
 
 describe("the usual excludes lately (11)", () => {
-	/** Steady daily sessions for `history` days, then a daily `drop`: the first day it opens. */
 	const firstOpenDay = (history: number, steady: number, drop: number) => {
 		const start = NOW - 60 * DAY;
 		const before = Array.from({ length: history }, (_, i) => ({
@@ -144,7 +120,7 @@ describe("judgeOpen", () => {
 		const d = work([...usual(), ...heavy(8)]);
 		const band = bandOf(d, NOW - 5 * DAY);
 		const gapOf = (anchor: number) => anchor - d.raw.steadiness;
-		const inside = d.raw.steadiness + band * 0.75; // under the band, over half
+		const inside = d.raw.steadiness + band * 0.75;
 		expect(gapOf(inside)).toBeLessThan(band);
 		expect(judgeOpen(d, started(5, inside), at)).toMatchObject({
 			gap: gapOf(inside),
@@ -159,7 +135,7 @@ describe("judgeOpen", () => {
 
 	it("keeps a long stretch's own lows out of its band (3)", () => {
 		const d = work([...usual(), ...heavy(40)]);
-		expect(bandOf(d, NOW)).toBeGreaterThan(10); // the drop, measured as the usual
+		expect(bandOf(d, NOW)).toBeGreaterThan(10);
 		expect(judgeOpen(d, started(39, 95), at)).toMatchObject({ band: 10 });
 	});
 
@@ -192,7 +168,6 @@ describe("judgeOpen", () => {
 
 describe("isEasing", () => {
 	it("eases when the last two days both sit above steadiness (9)", () => {
-		// Only today lifted: yesterday still sat at 10.
 		expect(isEasing(work([...usual(), ...heavy(8), r(0.2, 80)]), TZ)).toBe(
 			false
 		);
@@ -222,11 +197,10 @@ describe("shareTrend and links", () => {
 			r(60, 50, { domain: "family" }),
 			r(50, 50, { domain: "family" }),
 			r(5, 50),
-			r(5, 50, { domain: "family" }), // one session, two domains
+			r(5, 50, { domain: "family" }),
 			r(5, 30, { source: "mood" }),
 			r(3, 50),
 		];
-		// 21d: 2 sessions, both work → 1. 90d: 4 sessions, 2 work → 0.5.
 		expect(shareTrend(readings, "work", NOW)).toBeCloseTo(0.5);
 	});
 });

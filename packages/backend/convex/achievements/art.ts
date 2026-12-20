@@ -7,13 +7,6 @@ import {
 import { assertSha256, assertThumbhash } from "../admin/uploads";
 import { BADGE_ART_FALLBACK, UPLOADABLE_ART_KEYS } from "./catalog";
 
-/**
- * Badge art per deployment (#690). The upload script
- * (scripts/badges/upload.ts) cuts each approved image out and fills
- * `badge_art` here; readers resolve an `artKey` with `badgeArt`.
- */
-
-/** Far above the ~50 distinct images the catalog has. */
 const BADGE_ART_LIMIT = 500;
 
 export const badgeArtValidator = v.object({
@@ -25,7 +18,6 @@ export const badgeArtValidator = v.object({
 
 export type BadgeArt = typeof badgeArtValidator.type;
 
-/** The image for `artKey`, else the fallback, else nothing to draw (`url: null`). */
 export async function badgeArt(
 	ctx: QueryCtx,
 	artKey: string
@@ -48,21 +40,18 @@ function artRow(ctx: QueryCtx, artKey: string) {
 		.unique();
 }
 
-/** The row's image URL and thumbhash, or undefined with no row or a missing blob. */
 async function servedArt(ctx: QueryCtx, artKey: string) {
 	const row = await artRow(ctx, artKey);
 	const url = row && (await ctx.storage.getUrl(row.storageId));
 	return url ? { thumbhash: row.thumbhash, url } : undefined;
 }
 
-/** The script POSTs one cut-out WebP here, then calls `upsertArt`. */
 export const generateUploadUrl = internalMutation({
 	args: {},
 	handler: async (ctx) => await ctx.storage.generateUploadUrl(),
 	returns: v.string(),
 });
 
-/** What each artKey holds now, so a re-run skips images that haven't changed. */
 export const listArt = internalQuery({
 	args: {},
 	handler: async (ctx) => {
@@ -72,7 +61,6 @@ export const listArt = internalQuery({
 	returns: v.array(v.object({ artKey: v.string(), sha256: v.string() })),
 });
 
-/** One row per artKey: a re-upload replaces the row and deletes the image it pointed at. */
 export const upsertArt = internalMutation({
 	args: {
 		artKey: v.string(),

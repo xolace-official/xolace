@@ -1,16 +1,3 @@
-/**
- * Coming back v2 (B1): the one follow-up card waiting on the person, for the
- * greeting's check-in row and Today's pill, and the silent expiry that ends
- * its wait.
- *
- * The wait runs after the tier timers, never alongside them. While a card is
- * `pending` its workflow nudges and may expire it (acute 48 h, elevated 7 d,
- * standard 14 d after the nudges). `markReturn` flips it to `ready` and stops
- * the workflow; the first `markShown` starts a 3-day wait, and
- * `expireShownCard` closes the card if it's still unanswered then. Closing the
- * check-in without answering writes nothing on new builds, so the card keeps
- * waiting; old builds still send "dismissed" (decided: accept the mix).
- */
 import { type Infer, v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import { internalMutation, type QueryCtx, query } from "../_generated/server";
@@ -34,19 +21,17 @@ import {
 import { anchorVersion } from "./eventVersion";
 import { heldAnchor } from "./rewrite";
 
-// One live card per profile (createAndStart supersedes); this only bounds a
-// profile left with strays by older code.
 const CANDIDATES_PER_STATUS = 5;
 
 const cardFields = schema.tables.follow_up_cards.validator.fields;
 
 export const waitingCardValidator = v.object({
 	_id: v.id("follow_up_cards"),
-	// What the check-in asks and its answers (#1103). Always sent; optional so
+	// What the check-in asks and its answers. Always sent; optional so
 	// a client can fall back to `cardText` and its own answers without it.
 	anchor: v.optional(anchorValidator),
 	// The feeling question builds from before #1103 draw: an anchored
-	// event's after version once its day is over (#1107).
+	// event's after version once its day is over.
 	cardText: cardFields.cardText,
 	// When the session ended unresolved; the client names the day in local time.
 	createdAt: cardFields.createdAt,
@@ -84,7 +69,7 @@ export const getWaitingCard = query({
  * One of the caller's follow-ups' anchor, by id, or null when it isn't theirs.
  * For a check-in opened with its card in hand (You's Follow-ups), which has
  * every field but this; any status, since a superseded card stays answerable.
- * An event's in the version asked now (#1107).
+ * An event's in the version asked now.
  */
 export const getAnchor = query({
 	args: {
@@ -113,7 +98,7 @@ export const getAnchor = query({
 	returns: v.union(anchorValidator, v.null()),
 });
 
-/** An answered check-in, as the app opens it on its next step (#1112). */
+/** An answered check-in, as the app opens it on its next step. */
 const answeredCardValidator = v.object({
 	/** The answer they gave, as the check-in drew it. */
 	answer: v.object({
@@ -128,7 +113,7 @@ const answeredCardValidator = v.object({
  * One of the caller's answered follow-ups, by id, as it was answered, or
  * null: not theirs, not answered, or answered with no answer (a vent, a
  * dismiss). For a check-in opened on its next step (`answered=1`, Telegram's
- * link after a not-good answer, #1112): the app shows that step for the
+ * link after a not-good answer): the app shows that step for the
  * answer given, never the question again. The anchor is read in the version
  * that was answered (an event's after one when the answer says how it went)
  * through `heldAnchor`; once it is forgotten, or memory is off, the mirror
@@ -156,8 +141,6 @@ export const getAnswered = query({
 			: "before";
 		const held = await heldAnchor(ctx, card, clientNow(args.now), version);
 		const given = card.anchorAnswer ?? card.userResponse;
-		// Answered with a feeling (an older Telegram message, an older build),
-		// or the anchor no longer held: the mirror, as that answer was given.
 		const anchor = held.answers.some((a) => a.answer === given)
 			? held
 			: anchorOf({ ...card, anchorKind: undefined });
@@ -188,7 +171,6 @@ export const getAnswered = query({
 	returns: v.union(answeredCardValidator, v.null()),
 });
 
-/** The card `getWaitingCard` returns, as its row. Also read by the widget snapshot. */
 export async function findWaitingCard(
 	ctx: QueryCtx,
 	emotionalProfileId: Id<"emotional_profiles">,
@@ -213,10 +195,6 @@ export async function findWaitingCard(
 	);
 }
 
-/**
- * A waiting card as the app reads it, in the version asked at `now` (#1107).
- * An anchor no longer held asks its mirror, in `cardText` as written.
- */
 async function toWaitingCard(
 	ctx: QueryCtx,
 	card: Doc<"follow_up_cards">,
@@ -236,12 +214,6 @@ async function toWaitingCard(
 	};
 }
 
-/**
- * Scheduled by the first `markShown`, `WAITING_CARD_LIFETIME_MS` later. Closes
- * a still-unanswered shown card, silently: no nudge, no outreach. Its earlier
- * Telegram check-ins lose their buttons, as on every close. Anything else
- * (answered, dismissed, superseded, gone) is left alone.
- */
 export const expireShownCard = internalMutation({
 	args: { cardId: v.id("follow_up_cards") },
 	handler: async (ctx, args) => {

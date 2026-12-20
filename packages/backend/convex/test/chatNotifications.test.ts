@@ -1,9 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * The icon badge rides on the chat push (#343): `send` forwards whatever
- * `badge` the message path fetched from Stream, and the lifecycle types —
- * which never have one — leave the icon alone.
- */
 import { describe, expect, it, vi } from "vitest";
 import { internal } from "../_generated/api";
 import { seedConversation } from "./fixtures.helpers";

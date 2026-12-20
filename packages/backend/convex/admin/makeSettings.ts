@@ -1,9 +1,3 @@
-/**
- * Staff's settings for Make (#1003): the switch that pauses it for everyone,
- * and the monthly ceiling in minutes. Each keeps its latest value and which
- * admin set it when; generate reads both on every tap (`pieces/pause.ts`).
- */
-
 import { ConvexError, v } from "convex/values";
 import type { MutationCtx } from "../_generated/server";
 import { adminMutation, adminQuery } from "../lib/adminAuth";
@@ -20,7 +14,6 @@ import {
 
 const audit = {
 	updatedAt: v.optional(v.number()),
-	/** The admin's Clerk user id, from their token. */
 	updatedBy: v.optional(v.string()),
 };
 
@@ -32,8 +25,6 @@ const audit = {
  */
 export const get = adminQuery({
 	args: {
-		// The admin client's clock, by the hour: the month's minutes turn over
-		// with the UTC month. An admin build from before it omits it.
 		now: queryNowArg,
 	},
 	handler: async (ctx, args) => {
@@ -81,7 +72,6 @@ type Setting =
 	| { key: "make"; on: boolean }
 	| { key: "ceiling"; minutes: number };
 
-/** Writes a setting's latest value with who set it and when. */
 async function put(ctx: MutationCtx, by: string, setting: Setting) {
 	const fields = { ...setting, updatedAt: Date.now(), updatedBy: by };
 	const row = await settingRow(ctx, setting.key);

@@ -1,7 +1,3 @@
-/**
- * Build the system + user prompt for Sonnet mirror articulation.
- */
-
 import {
 	correctedLine,
 	FAINT_LINK,
@@ -15,25 +11,14 @@ import { type CorrectionHeard, correctionNote } from "./memoryCorrections";
 import { AUDIO_TAG_INSTRUCTIONS } from "./mirrorAudioTags";
 
 interface ArticulatorInput {
-	// Uncertainty routing (Phase 4, Loop #2): deterministic claim-strength gate
-	// derived from confidence × specificity. Omitted → "measured" (normal path).
 	claimStrength?: ClaimStrength;
 	classification: ClassificationResult;
-	// What they just corrected in what Xolace keeps (#1082): the mirror takes
-	// it in with one quiet line. Absent or empty = nothing corrected.
 	corrections?: CorrectionHeard[];
 	entryType?: string;
-	// Top-K episodic matches for the current input — past composites
-	// (their words + the mirror) close to what they wrote now, a weak one
-	// flagged (#1077).
 	episodicRecall?: RecalledEpisode[];
-	// Refinement context (for clarification turns)
 	existingMirror?: string;
 	freezeOccurred?: boolean;
 	inputDuration?: number;
-	// ADR-0014: first-session-only intake personalization. Already gated to
-	// null past session one by buildSessionContext — this function does not
-	// re-check isFirstSession itself.
 	intakeSignals?: IntakeSignals | null;
 	isFirstSession: boolean;
 	mirrorTone: string;
@@ -41,48 +26,17 @@ interface ArticulatorInput {
 	rawInput: string;
 	recentMirrors: string[];
 	safeguardLevel: "none" | "gentle" | "elevated" | "crisis";
-	// Cognition Layer memory (Phase 1):
-	// The AI-written narrative of who this person is emotionally.
 	semanticProfile?: string | null;
-	// 3am Mode: session started during the night window (10pm to 4am)
 	sessionMode?: "day" | "night";
-	// User's named space (if set): personalizes identity responses
 	spaceName?: string;
-	// B10: the feeling words they picked on the write screen. `rawInput` then
-	// carries them labelled apart from their writing (entryForAi); this adds
-	// how to read the two together. Absent = none picked, or an older build.
 	textures?: readonly string[];
-	// How many turns this session has taken so far (refinement count), handed
-	// to the model alongside intakeSignals as a corroboration signal. Omitted
-	// on the initial pass.
 	turnCount?: number;
-	// Xolace+ perk: bake ElevenLabs audio tags into the mirror for a more
-	// expressive read. Gated on isPremium only — applies across all tones.
 	useAudioTags?: boolean;
 	userFeedback?: string;
-	// Characters they actually wrote, when `rawInput` is labelled (B10).
 	writtenChars?: number;
-	// A refinement turn added their own words (B10). On a words-only entry the
-	// feeling-words block then no longer says they wrote nothing.
 	wroteLater?: boolean;
 }
 
-/**
- * Builds the system and user prompt texts for the "Sonnet" emotional mirror articulator.
- *
- * @param input - Structured input that configures prompt generation, including:
- *   - `rawInput`: the user's original text to be set as the `user` prompt.
- *   - `classification`: detected emotion metadata (primaryEmotion, primaryEmotionConfidence, secondaryEmotion, granularLabel, intensity, specificity, thematicTags, temporalContext) used in the system context.
- *   - `patternSummary`: a summary of observed conversational or emotional patterns to include in system context.
- *   - `safeguardLevel`: one of `none | gentle | elevated | crisis` controlling additional safety guidance.
- *   - `mirrorTone`: tone selection for the mirror (e.g., `poetic | gentle | direct | adaptive`).
- *   - `isFirstSession`: when true, adds a brief warm-but-not-patronizing note.
- *   - `recentMirrors`: array of recent mirror texts to list (used to avoid reusing metaphors/phrasing).
- *   - `inputDuration` (optional): writing duration in ms used to generate behavioral notes.
- *   - `freezeOccurred` (optional): whether a significant pause/hesitation was detected.
- *   - `existingMirror`, `userFeedback` (optional): used to build refinement context when revising a previous mirror. The added words themselves arrive in `rawInput`, turn-marked (see accumulatedInput.ts).
- * @returns An object with `system` (the composed system prompt: rules, tone, classification and pattern context, safeguard and behavioral notes, and optional refinement/recent-mirror sections) and `user` (the original `rawInput`).
- */
 export function buildArticulatorPrompt(input: ArticulatorInput): {
 	system: string;
 	user: string;
@@ -114,8 +68,6 @@ export function buildArticulatorPrompt(input: ArticulatorInput): {
 		wroteLater,
 	} = input;
 
-	// The reach paths (§4.3): the blocks only hold once the standing prompt
-	// stops mandating expansion, shape, and memory-as-explanation.
 	const isFaint = claimStrength === "reaching" || claimStrength === "holding";
 
 	const toneInstructions = getToneInstructions(mirrorTone);
@@ -177,52 +129,19 @@ ${lastMirror ? `\n## Last Mirror (this is where you left them, orient from it; i
 	return { system, user };
 }
 
-/**
- * Meta-narration leak guard (doc §9.5). A rejected prototype arm emitted
- * "Wait, let me redo that without the banned construction." straight into the
- * mirror — the model narrating its own instructions instead of following them.
- * Both ingredients are live in production, so the pipeline falls back rather
- * than ship one.
- *
- * The rule vocabulary is matched only inside its meta construction, never as a
- * bare word: the mirror is instructed to weave the user's own words back in,
- * and "I got banned from the group chat" / "I can't follow his instructions"
- * are ordinary things to bring here. Discarding a real mirror for echoing them
- * is a worse failure than the leak.
- */
 const META_NARRATION = [
-	// False start — the model restarting out loud.
 	/^(Wait\b|Let me\b|Actually, )/,
 	/\bbanned (construction|phrase|phrasing|word)/i,
-	// "instructions" only counts inside a meta construction -- the model
-	// pointing at its own prompt. A bare "the instructions" belongs to the user
-	// ("you read the instructions twice and still felt stupid").
 	/\bmy instructions?\b/i,
 	/\b(?:following|per|according to|as stated in) the instructions?\b/i,
 	/\bthe instructions? (?:above|below|here|say|says|said|state|require|forbid)\b/i,
 ];
 
 export function hasMetaNarration(mirrorText: string): boolean {
-	// Audio tags ("[thoughtful] ...") are applied before the fence strips them,
-	// and a leading tag would otherwise defeat every anchored pattern — leaving
-	// premium users the one cohort the false-start check does not protect.
 	const text = mirrorText.replace(/\[[^\]\n]{1,40}\]/g, " ").trim();
 	return META_NARRATION.some((pattern) => pattern.test(text));
 }
 
-/**
- * Builds the memory context block: the semantic profile (who this person
- * is emotionally) and episodic recall (past moments similar to this one).
- *
- * Recall rules are deliberately asymmetric with Pattern Context: episodic
- * memory MAY surface continuity ("this specific thing is back"), including
- * the user's own past words verbatim — that specificity is the whole point.
- * The profile stays invisible scaffolding.
- *
- * On the reach paths (`isFaint`), subtraction 4 (§4.3) narrows what recognition
- * may refer to: recognising they are here again is allowed, letting a past
- * moment explain tonight is not. The profile block is deliberately untouched.
- */
 export function buildMemoryContext(
 	semanticProfile?: string | null,
 	episodicRecall?: RecalledEpisode[],
@@ -253,7 +172,6 @@ ${
 	return parts.length > 0 ? `\n${parts.join("\n\n")}\n` : "";
 }
 
-/** One recalled episode as the prompt's numbered moment, marked as a faint link when recall flagged it weak. */
 function episodeBlock(episode: RecalledEpisode, i: number): string {
 	const { text, weak, item, corrected } =
 		typeof episode === "string"
@@ -263,13 +181,6 @@ function episodeBlock(episode: RecalledEpisode, i: number): string {
 	return `-- moment ${i + 1}${weak ? ` ${FAINT_LINK}` : ""} -- \n${text}${notes.map((n) => `\n${n}`).join("")}`;
 }
 
-/**
- * Returns the identity line for the system prompt.
- *
- * Pulls in the user's named space when available so "who are you / what are you /
- * what model are you" questions resolve to a personalized answer rather than a
- * generic product name. Also blocks model/provider disclosure.
- */
 function getIdentityLine(spaceName?: string): string {
 	const sanitized = sanitizeSpaceName(spaceName);
 	if (sanitized) {
@@ -282,8 +193,6 @@ function sanitizeSpaceName(raw?: string): string | null {
 	if (!raw) {
 		return null;
 	}
-	// Strip quotes/backticks/newlines that could break out of the quoted
-	// identity line, collapse whitespace, and cap length.
 	const cleaned = raw
 		.replace(/[`"'\r\n]/g, "")
 		.replace(/\s+/g, " ")
@@ -292,12 +201,6 @@ function sanitizeSpaceName(raw?: string): string | null {
 	return cleaned.length > 0 ? cleaned : null;
 }
 
-/**
- * Provide tone-specific guidance text for composing a mirror response.
- *
- * @param tone - One of: `"poetic"` (metaphor-rich, evocative), `"gentle"` (warm, simple), `"direct"` (clear, minimal), or `"adaptive"` (match the user's register). Unknown values use the `"adaptive"` behavior.
- * @returns The guidance string describing the desired register and an example phrasing for the specified tone.
- */
 function getToneInstructions(tone: string): string {
 	switch (tone) {
 		case "poetic":
@@ -323,9 +226,6 @@ function getToneInstructions(tone: string): string {
 	}
 }
 
-/**
- * Produces an optional safety guidance block tailored to the specified safeguard level.
- */
 function getSafeguardInstructions(level: string): string {
 	switch (level) {
 		case "gentle":
@@ -339,9 +239,6 @@ function getSafeguardInstructions(level: string): string {
 	}
 }
 
-/**
- * Returns guidance for how intensity and specificity should shape the mirror's character.
- */
 function getIntensitySpecificityGuidance(
 	intensity: number,
 	specificity: number
@@ -361,25 +258,6 @@ function getIntensitySpecificityGuidance(
 	return "Low intensity, low specificity: light and curious. Something is there but hasn't announced itself yet.";
 }
 
-/**
- * Uncertainty routing (Phase 4, Loop #2): shape the mirror's CLAIM STRENGTH
- * from how sure the classifier was about tonight's read. Distinct axis from
- * Intensity × Specificity (which governs depth): this governs certainty.
- * "measured" is the normal path and says nothing so the base rules stand.
- *
- * The `reaching` / `holding` blocks are verbatim from §4.1/§4.2 of
- * docs/confidence-aware-mirroring.md and only hold alongside the subtractions
- * applied in buildArticulatorPrompt — do not ship one without the other.
- *
- * `reaching` also reads across to buildMemoryContext (#216): its closing
- * question names the `## What You Know About This Person` heading, and the
- * guess/no-guess split is nothing but that heading being rendered or not.
- * Renaming or unconditionally rendering that section silently changes what
- * the reach is allowed to ask.
- *
- * Composes with the profile's longitudinal "what lands" calibration: that is
- * the prior about this person, this is the evidence about this moment.
- */
 function getClaimStrengthInstructions(claimStrength?: ClaimStrength): string {
 	switch (claimStrength) {
 		case "reaching":
@@ -441,14 +319,6 @@ const EMOTION_AWARENESS_CLAIMS: Record<
 	something_off_unclear: "something often feels off but stays unclear to them",
 };
 
-/**
- * ADR-0014: turns first-session intake answers into a corroboration
- * instruction, never an assumption. The model is handed both the intake
- * claim and this session's actual behavior (entry type, what they wrote,
- * how many turns it took) and told to only acknowledge a claim tonight's
- * behavior actually backs up — there is no coded threshold here on purpose,
- * that judgment call belongs to the model, same as claim-strength blending.
- */
 function getIntakeInstructions(
 	intakeSignals: IntakeSignals | null | undefined,
 	entryType: string | undefined,
@@ -473,11 +343,6 @@ This session so far: entry type "${entryType ?? "open_prompt"}", ${charsWritten}
 Only let the intake claim shape your mirror if what they actually did tonight corroborates it. If tonight's behavior contradicts the claim (e.g. they wrote at length despite claiming brevity, or wrote clearly despite claiming numbness), ignore the intake claim entirely and respond only to what's actually here. If it does corroborate, you may gently acknowledge it (e.g. "it's okay you don't have the words for this yet") without making them feel profiled. Never mention intake, onboarding, or that you were told anything about them.`;
 }
 
-/**
- * How to read picked feeling words with (or without) writing (B10). The input
- * labels them apart ("What they wrote" / "Feeling words they picked"); this
- * says they are one moment, and that a tapped word is never their quote.
- */
 export function getFeelingWordsInstructions(
 	textures: readonly string[] | undefined,
 	entryType?: string,
@@ -496,10 +361,6 @@ export function getFeelingWordsInstructions(
 	return `## Feeling Words\nAlongside their own words, they picked these feeling words: ${words}. Both are theirs and describe the same moment: let the words color how you read what they said, and what they said tell you what the words are about. Where they pull apart, that tension is part of the picture. The words were tapped, not typed: quote only their own words, never a picked word as something they said.\n\n`;
 }
 
-/**
- * Returns entry-type-specific mirroring guidance.
- *
- */
 function getEntryTypeInstructions(
 	entryType?: string,
 	isFaint?: boolean
@@ -520,12 +381,6 @@ function getEntryTypeInstructions(
 	}
 }
 
-/**
- * Returns the late-night register addendum for sessions started between 10pm and 4am.
- *
- * Tone-bias line intentionally omitted; the user's mirrorTone preference is respected.
- * Inserted between Classification Context and Pattern Context in the system prompt.
- */
 function getLateNightAddendum(): string {
 	return `
 ## Late-Night Register
@@ -541,13 +396,6 @@ managed all day until the quiet let them through.
 `;
 }
 
-/**
- * Constructs an optional "Behavioral Signals" section when writing-speed or pause indicators are present.
- *
- * @param inputDuration - Total time in milliseconds the user took to compose the input; used to detect unusually fast or slow writing.
- * @param freezeOccurred - Whether a significant pause or hesitation occurred before or during writing.
- * @returns A formatted "Behavioral Signals" markdown string with one or more observational notes when signals are detected, or an empty string when none are present.
- */
 function getBehaviorNotes(
 	inputDuration?: number,
 	freezeOccurred?: boolean
@@ -577,19 +425,6 @@ function getBehaviorNotes(
 		: "";
 }
 
-/**
- * Builds a refinement context block for a previous mirror to guide adjustments.
- *
- * When `userFeedback` is "not_quite", instructs the model to try a different angle/metaphor/emotional read.
- * When `userFeedback` is "say_more", instructs the model to incorporate additional context.
- *
- * @param existingMirror - The previous mirror text to include in the refinement section
- * @param userFeedback - Optional feedback flag affecting refinement instructions; supported values: `"not_quite"` or `"say_more"`
- * @param isHolding - Holding path: subtraction 5 (§4.4) replaces the standard
- *   refinement pushes, which otherwise read as permission to invent on a turn
- *   that added no signal.
- * @returns A formatted refinement context string containing the previous mirror and any refinement instructions
- */
 function buildRefinementContext(
 	existingMirror: string,
 	userFeedback?: string,

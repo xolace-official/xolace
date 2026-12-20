@@ -6,21 +6,8 @@ import type { KindRecord } from "./history";
 import { isTryThis } from "./tryThis";
 
 const WHITESPACE_RUN = /\s+/;
-/** A sentence terminator followed by a new capitalised sentence. */
 const SECOND_SENTENCE = /[.!?]\s+[A-Z]/;
 const SECOND_PERSON = /\byou(r|'re|'ve|'d)?\b/i;
-
-/**
- * Kindling generation prompt + parser (docs/paths-v1.md §2.2, #331).
- *
- * One Haiku call, no tool loop. The model picks 3–4 action TYPES from the
- * catalog and writes one user-facing `why` line per pick. Negative examples
- * only (repo precedent: feedback_prompt_examples_cause_fixation — positive
- * examples make the model fixate and mode-collapse toward them).
- *
- * The exact wording is a tuning loop against the live model; the validator
- * below is the fixed contract the loop tunes toward.
- */
 
 export interface PathsPromptUnderstanding {
 	granularLabel?: string;
@@ -34,21 +21,20 @@ export interface PathsPromptUnderstanding {
 	userLanguageTags: string[];
 }
 
-/** A compounding domain tonight's session touched (#521). Context, never a rule. */
 export type PromptCompounding = Pick<
 	Compounding,
 	"domain" | "state" | "returning"
 > & {
-	days: number; // since the stretch began
-	tendedBefore?: string[]; // returning only: tended during the previous stretch (#565)
+	days: number;
+	tendedBefore?: string[];
 };
 
 export interface PathsPromptContext {
-	catalog: readonly CatalogEntry[]; // already filtered to what can bind
-	compounding?: readonly PromptCompounding[]; // already gated upstream; empty = no line
-	history?: readonly KindRecord[]; // the person's own past twigs (#565); empty = no block
-	profile: string | null; // rendered semantic profile; null on cold start
-	tier: PremiumTier; // prompt framing only, never a branch
+	catalog: readonly CatalogEntry[];
+	compounding?: readonly PromptCompounding[];
+	history?: readonly KindRecord[];
+	profile: string | null;
+	tier: PremiumTier;
 	understanding: PathsPromptUnderstanding;
 }
 
@@ -78,38 +64,19 @@ export interface Dropped {
 	reason: DropReason;
 }
 
-// Two is the spec's floor (§5): a short kindling beats none, since every
-// no-ship is a person who qualified and got nothing.
 export const MIN_TWIGS = 2;
 export const MAX_TWIGS = 4;
-// Wider than the prompt's "roughly 12–22": Haiku overshoots "roughly" by a
-// few words routinely, and a drop here can sink the whole kindling.
 const WHY_MIN_WORDS = 8;
 const WHY_MAX_WORDS = 32;
 
-// The banned clinical register (§2.2), matched on stems so "coping",
-// "regulation", "grounded", "managing" all fail too. Not "anxious": the
-// person's own word, quoted back, is what the why line is for. Not
-// "manager" or "management" either: a boss is not a clinic.
 const BANNED_WHY =
 	/\b(symptom|cop(e|es|ed|ing)\b|regulat|ground(ing|ed)\b|manag(e|es|ed|ing|eable)\b)/i;
 
-// Compounding is context for the pick, never something the why line says
-// (#521): not the word, not "your usual", not how long it has weighed. A
-// stretch only: "for three weeks", "a month", "a whole month", "the past
-// week", "weeks"; "this week" and "last week" are just when something
-// happened.
 const COMPOUNDING_WHY =
 	/compound|\busual\b|\b(\d+|few|couple of) days\b|\b(\d+|a|one|two|three|four|five|six|several|few|couple of) (weeks?|months?)\b|\b(whole|full|entire|past) (weeks?|months?)\b|\b(weeks|months)\b/i;
 
-// Past outcomes are context too (#565): no count of what they did before.
-// Counts only, so "a 2-minute breath" still ships as it did before.
 const HISTORY_WHY =
 	/\b\d+ (of|times)\b|\b(twice|(two|three|several|many) times)\b|\blast time\b/i;
-
-// Outcome promises (§2.2 "Do NOT promise an outcome"): "this will help",
-// "you'll feel calmer", "proven to", "guaranteed". Modal forms only — a bare
-// "you feel" is usually the person's own words being quoted back.
 
 const PROMISE_WHY =
 	/\b(will|would|going to) (help|calm|ease|make|feel|work)\b|\byou('ll| will|'d| would) feel\b|\b(proven|guaranteed)\b/i;
@@ -231,8 +198,6 @@ function validateWhy(why: unknown): DropReason | null {
 	if (words < WHY_MIN_WORDS || words > WHY_MAX_WORDS) {
 		return "why_length";
 	}
-	// One sentence: a terminator followed by a new capitalised sentence. Not
-	// any following text — "e.g. the" and "wait... then" are still one.
 	if (SECOND_SENTENCE.test(text)) {
 		return "why_sentences";
 	}
@@ -252,12 +217,6 @@ function validateWhy(why: unknown): DropReason | null {
 	return null;
 }
 
-/**
- * Parse and validate the model's array. Invalid entries are dropped, never
- * repaired or retried (§5); the caller decides whether ≥ MIN_TWIGS survive.
- * Surviving twigs are re-ordered by the model's `order` and renumbered 1..n
- * so a drop never leaves a gap.
- */
 export function parsePathsResponse(
 	raw: string,
 	catalog: readonly CatalogEntry[]
@@ -298,7 +257,6 @@ export function parsePathsResponse(
 			dropped.push({ actionType: key, reason: "duplicate_action_type" });
 			continue;
 		}
-		// At most one try-this twig per kindling (#567).
 		if (isTryThis(key) && kept.some((t) => isTryThis(t.actionType))) {
 			dropped.push({ actionType: key, reason: "second_try_this" });
 			continue;

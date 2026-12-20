@@ -9,19 +9,6 @@ import { entryIdsWithFacet, toListItem } from "./entries";
 import { hubValidator, toHub } from "./hubs";
 import { activeEntry, cardSignals, continueReading } from "./reads";
 
-/**
- * The Library home (#409, CONTEXT.md "Library: where it lives"): one read for
- * everything the front page shows, plus the "Reading as…" write.
- *
- * For you is a deterministic facet match — chosen audiences interleaved with
- * the emotions and life areas of the reader's recent Understanding. No model
- * call (Constitution Rule), never padded.
- */
-
-// ponytail: the home scans the active catalogue, and each axis's facet rows
-// (all slugs together, not per slug), up to CATALOGUE_SCAN — fine for a
-// curated shelf of hundreds; move counts to a denormalised row when it
-// outgrows that.
 const CATALOGUE_SCAN = 500;
 const FOR_YOU_MAX = 6;
 const RECENT_SESSIONS = 5;
@@ -49,7 +36,6 @@ async function activeEntries(ctx: QueryCtx): Promise<ActiveMap> {
 	return new Map(rows.map((e) => [e._id, e]));
 }
 
-/** Slug → count, alphabetical, counting only active entries. */
 async function facetCounts(
 	ctx: QueryCtx,
 	axis: string,
@@ -70,17 +56,12 @@ async function facetCounts(
 		.map(([slug, count]) => ({ count, slug }));
 }
 
-/**
- * Audiences interleaved with the recent Understanding (emotions, then life
- * areas, newest first), so neither side can crowd the other out.
- */
 async function forYouSignals(
 	ctx: QueryCtx,
 	profileId: Id<"emotional_profiles">,
 	audiences: string[]
 ) {
 	const recent = await recentUnderstandings(ctx, profileId, RECENT_SESSIONS);
-	// A crisis moment never becomes a reading suggestion.
 	const safe = recent.filter(
 		(m) =>
 			!m.riskFlag &&
@@ -92,7 +73,6 @@ async function forYouSignals(
 		slug,
 	}));
 	const understood: Signal[] = [
-		// Each emotion then its parent: "stress" also surfaces entries shelved under "anxiety" (ADR 0018).
 		...[...new Set(safe.flatMap((m) => emotionFamily(m.primaryEmotion)))].map(
 			(slug) => ({ axis: "emotion" as const, slug })
 		),
@@ -107,7 +87,6 @@ async function forYouSignals(
 		.filter((s) => s !== undefined);
 }
 
-/** Round-robin: each signal gives its next unpicked entry per round. Never padded. */
 async function forYou(
 	ctx: QueryCtx,
 	profileId: Id<"emotional_profiles">,
@@ -180,7 +159,6 @@ export const getHome = query({
 			forYouSignals(ctx, profile._id, readingAs ?? []),
 			Promise.all(trackIds.map((id) => ctx.db.get("audio_tracks", id))),
 		]);
-		// Same rule as the hub detail: an inactive track isn't there to listen to.
 		const activeTracks = new Set(
 			tracks.flatMap((t) => (t?.active ? [t._id] : []))
 		);
@@ -188,7 +166,6 @@ export const getHome = query({
 		return {
 			audiences,
 			continue: cont,
-			// The Continue entry isn't repeated in For you.
 			forYou: await forYou(ctx, profile._id, signals, active, cont?._id),
 			hubs: await Promise.all(
 				hubs.map(async (h) => ({
@@ -223,7 +200,6 @@ export const getHome = query({
 				listens: v.number(),
 			})
 		),
-		// null = never answered: show the one-time card.
 		readingAs: v.union(v.null(), v.array(v.string())),
 	}),
 });

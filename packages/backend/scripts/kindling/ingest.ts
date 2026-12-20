@@ -1,66 +1,5 @@
-// Kindling catalogue ingestion (#328, docs/paths-v1.md §3.4).
-//
-// Uploads local audio + thumbnail files to R2 and upserts their rows into
-// `audio_tracks`. Idempotent — safe to re-run the whole manifest.
-//
-// Topic art (#354): `topics.json` beside the manifest holds
-// `[{ slug, title?, thumbPath }]` and is ingested as a first pass into
-// `topics` via `upsertTopic`. Covers go through the same WebP pipeline as
-// track thumbs (below) and share the content-addressed `thumb/<sha>.webp`
-// key space. A cover whose key already backs the slug's
-// row is not re-uploaded, so a title-only edit is cheap; an unknown slug is
-// rejected by the mutation and leaves no row or blob behind.
-//
-// Dev fixtures (scripts/kindling/dev/) and the real curated catalogue
-// (scripts/kindling/prod/, ~400 tracks) are separate manifest+topics+media
-// trees — never one set uploaded to two deployments. `--prod` targets the
-// prod Convex deployment/bucket AND defaults manifest/media to the prod/
-// tree, so a bare `--prod` can't accidentally push the tiny dev fixture set
-// as if it were the real catalogue. `--deploy-key` (staging, a preview) is
-// for testing, so it defaults to the dev/ tree. Pass `--manifest`/`--media`
-// explicitly to override either side independently.
-//
-// Which deployment (../target.ts): a bare run reaches only your own dev
-// deployment (.env.local) and first pushes this checkout's functions to it.
-// `--prod` and `--deploy-key` (needs CONVEX_DEPLOY_KEY, e.g. staging's) are
-// the release owner's; agents never pass them. A bare run with
+// A bare run with
 // CONVEX_DEPLOY_KEY set refuses, because the Convex CLI would follow the key.
-//
-// Where it lands: audio and WebP thumbs go to Cloudflare R2 through the
-// deployment's R2 component, rows to `audio_tracks` / `topics`, and each new
-// or changed track is embedded into the meaning index. So the target
-// deployment needs R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_ENDPOINT,
-// R2_BUCKET and OPENAI_API_KEY set, and a deploy key that may run internal
-// functions.
-//
-// Usage:
-//   bun scripts/kindling/ingest.ts --update-hashes   # fill in audio sha256 fields from local files
-//   bun scripts/kindling/ingest.ts --update-hashes --prod (or --manifest scripts/kindling/prod/manifest.json explicitly)
-//   bun scripts/kindling/ingest.ts                    # dev deployment + dev/ fixtures
-//   bun scripts/kindling/ingest.ts --prod             # prod deployment + prod/ curated catalogue
-//   bun scripts/kindling/ingest.ts --deploy-key       # CONVEX_DEPLOY_KEY's deployment (staging) + dev/ fixtures
-//   bun scripts/kindling/ingest.ts --dry-run [--deploy-key]   # print target, trees and missing media; no Convex calls
-//   bun scripts/kindling/ingest.ts --manifest scripts/kindling/dev/manifest.json   # topics.json is read from the same dir
-//
-//   bun scripts/kindling/ingest.ts --thumbs-only [--prod | --deploy-key]   # re-upload thumbs only, no audio
-//   bun scripts/kindling/ingest.ts --prod --only a,b,c        # just these track slugs, no topics
-//   bun scripts/kindling/ingest.ts --prod --concurrency 2     # fewer uploads at once (default 5)
-//
-// Uploads retry a dropped connection or a 429/5xx with backoff. A run that
-// still has failures prints an `--only` list of just those tracks to rerun.
-//
-// Thumbnails are never uploaded as-is: each source is resized to a 1080px
-// WebP (sharp: lanczos3, q78, effort 6 — the library cover settings) and
-// keyed by the WebP's hash; that hash is the row's `thumbSha256` (manifests
-// carry no thumb hash — a stale one in old JSON is overwritten). A base64
-// ThumbHash of it is stored on the row for the blurred placeholder.
-// The first full run after switching to WebP reports unchanged-audio tracks
-// as "updated" (stored source hash ≠ WebP hash); so does a sharp/libvips
-// upgrade that changes the encoder's output. 1080 covers the widest use (the hub hero);
-// 4375² sources made every Browse row decode ~19MP. `--thumbs-only` swaps
-// thumbs on existing rows without the audio re-upload a full run does.
-//
-// Drives Convex via the local `convex` CLI (reuses your existing CLI login — no new secret).
 
 import { execFileSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
@@ -77,10 +16,8 @@ import { catalogueFor, type Target, targetFromArgs } from "../target";
 
 interface SharedFields {
 	audioPath: string;
-	// Explore's "For the hour" (B6): the times of day it suits. Leave out to keep what's stored.
 	bestAt?: ("dawn" | "day" | "evening" | "late")[];
 	durationSec: number;
-	// measure-loudness.ts; sent only while it was measured on this audio
 	loudness?: { lufs: number; sha256: string; truePeak: number };
 	newUntil?: number;
 	sha256: string;
@@ -98,14 +35,14 @@ type SupportTrack = SharedFields & {
 	episodeNumber?: number;
 	tier?: number;
 	safetyReviewedAt?: number;
-	transcript?: string; // the meaning index embeds it (#572)
+	transcript?: string;
 };
 type MusicTrack = SharedFields & {
 	family: "music";
 	licence: Record<string, unknown>;
-	secondaryTopic?: string; // another music_topic_* it also lists under in Browse
-	sound?: Record<string, unknown>; // what a listening review heard (describe-music.ts)
-	whatItsFor?: string; // one line, embedded with title + tags (#572)
+	secondaryTopic?: string;
+	sound?: Record<string, unknown>;
+	whatItsFor?: string;
 };
 type ManifestTrack = SupportTrack | MusicTrack;
 interface ManifestTopic {
@@ -143,7 +80,7 @@ const CONCURRENCY = Number(flag("concurrency", "5"));
 if (!Number.isInteger(CONCURRENCY) || CONCURRENCY < 1) {
 	throw new Error("--concurrency must be a positive whole number");
 }
-const UPLOAD_TIMEOUT_MS = 10 * 60_000; // audio files can be tens of MB
+const UPLOAD_TIMEOUT_MS = 10 * 60_000;
 const UPLOAD_ATTEMPTS = 4;
 const RETRY_BASE_MS = 2000;
 const TOO_MANY_REQUESTS = 429;
@@ -159,8 +96,6 @@ function sha256File(filePath: string): Promise<string> {
 	});
 }
 
-// Resolved on first use: `--update-hashes` reads local files only, so it
-// needs no deployment.
 let target: Target | undefined;
 const deployment = () => {
 	target ??= targetFromArgs(args);
@@ -194,10 +129,7 @@ interface Thumb {
 	thumbhash: string;
 }
 
-// Resized WebP + ThumbHash of a source thumb, memoised by path: shared art
-// is processed once and every entry using it gets the same key.
 const thumbs = new Map<string, Promise<Thumb>>();
-// Which source made each WebP, noted in one call after every thumb is made.
 const sourcePairs: { sourceSha256: string; webpSha256: string }[] = [];
 function thumbOf(thumbPath: string): Promise<Thumb> {
 	let thumb = thumbs.get(thumbPath);
@@ -219,8 +151,6 @@ function thumbOf(thumbPath: string): Promise<Thumb> {
 				.raw()
 				.toBuffer({ resolveWithObject: true });
 			const sha256 = createHash("sha256").update(file).digest("hex");
-			// So an admin import of this same source keeps this WebP rather than
-			// re-encoding it (convex/imports/imageSources.ts). Sent once, in main.
 			sourcePairs.push({
 				sourceSha256: createHash("sha256").update(source).digest("hex"),
 				webpSha256: sha256,
@@ -235,9 +165,6 @@ function thumbOf(thumbPath: string): Promise<Thumb> {
 	return thumb;
 }
 
-// Retries what a busy link or R2 throttling causes: a dropped connection
-// (fetch rejects) and 429/5xx. The presigned URL is reused, so a retry PUTs
-// to the same key.
 async function putFile(url: string, filePath: string | Buffer): Promise<void> {
 	const body = new Uint8Array(
 		typeof filePath === "string" ? readFileSync(filePath) : filePath
@@ -285,8 +212,6 @@ async function ingestOne(
 		throw new Error(`tier ${track.tier} requires safetyReviewedAt`);
 	}
 
-	// Thumb before audio (docs/paths-v1.md §3.4 step 2): if the run dies
-	// mid-track, a row is never created pointing at a missing thumbnail.
 	const thumb = await thumbOf(track.thumbPath);
 	const thumbKey = thumb.key;
 	const audioKey = `${track.family}/${track.slug}/${randomUUID()}.${ext(track.audioPath)}`;
@@ -343,11 +268,6 @@ async function ingestOne(
 		);
 		console.log(`${track.slug}: ${result.action}`);
 	} catch (err) {
-		// Blobs from this attempt are orphans; deleting a key that was never
-		// uploaded is a no-op. A thumbKey shared with another manifest entry is
-		// left alone — a concurrent worker may be mid-upload to it and not yet
-		// have a row referencing it, so deleting here would race it (#354);
-		// an unreferenced shared blob is a harmless orphan for GC, not a bug.
 		try {
 			convexRun("ai/paths/audioTracks:discardUpload", {
 				audioKey: thumbsOnly ? undefined : audioKey,
@@ -394,8 +314,6 @@ async function ingestTopic(
 		if (!uploaded) {
 			throw err;
 		}
-		// See the matching comment in ingestOne — don't race a concurrent
-		// worker uploading to the same content-addressed key.
 		if (!sharedThumbKeys.has(thumbKey)) {
 			try {
 				convexRun("ai/paths/audioTracks:discardUpload", { thumbKey });
@@ -430,8 +348,6 @@ async function main() {
 	);
 	const topics: ManifestTopic[] = JSON.parse(readFileSync(topicsPath, "utf8"));
 
-	// `--only` reruns named tracks (usually a failed run's list); topics are
-	// left alone.
 	const tracks = only
 		? manifest.filter((track) => only.has(track.slug))
 		: manifest;
@@ -477,16 +393,12 @@ async function main() {
 		execFileSync("npx", ["convex", "dev", "--once"], { stdio: "inherit" });
 	}
 
-	// A thumbKey used by >1 manifest/topic entry may have concurrent workers
-	// uploading to it at once; cleanup must never delete those (#354 race).
 	const thumbKeyCounts = new Map<string, number>();
 	for (const entry of [...manifest, ...topics]) {
 		let key: string;
 		try {
 			({ key } = await thumbOf(entry.thumbPath));
 		} catch {
-			// Missing/unreadable thumb: the memoised rejection fails just this
-			// entry in ingestOne/ingestTopic, before anything is uploaded.
 			continue;
 		}
 		thumbKeyCounts.set(key, (thumbKeyCounts.get(key) ?? 0) + 1);
@@ -494,8 +406,6 @@ async function main() {
 	const sharedThumbKeys = new Set(
 		[...thumbKeyCounts].filter(([, count]) => count > 1).map(([key]) => key)
 	);
-	// Only spares a later admin import a re-encode, so a failure warns and the
-	// ingest goes on.
 	if (sourcePairs.length > 0) {
 		try {
 			convexRun("imports/imageSources:note", { pairs: sourcePairs });

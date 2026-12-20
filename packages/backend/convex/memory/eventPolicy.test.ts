@@ -63,7 +63,6 @@ describe("the day an event check-in is for", () => {
 	it("recurs each year after the last", () => {
 		const yearly = { date: "2026-03-03", recurs: "yearly" } as const;
 		expect(checkInDate(yearly, "2027-03-03", "2027-03-03")).toBe("2028-03-03");
-		// A backfill reading an old session still finds the next one.
 		expect(checkInDate(yearly, "2025-11-01", "2026-12-12")).toBe("2027-03-03");
 	});
 

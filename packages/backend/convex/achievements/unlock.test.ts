@@ -1,9 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * #693: what the in-app unlock moment reads and stamps. What can go wrong: a
- * backfilled badge pops up as if just earned, a dismissed badge comes back,
- * or one user stamps another's badges as seen.
- */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import { asNewUser, type SeededUser } from "../test/harness.helpers";
@@ -103,10 +98,6 @@ describe("markSeen", () => {
 	});
 });
 
-/**
- * Old binaries never open the moment, so what they earn stays unseen. A week
- * on it folds into the summary, rather than a row of moments on update.
- */
 describe("foldUnseen", () => {
 	const fold = (user: SeededUser, achievementId: AchievementId) =>
 		user.root.mutation(internal.achievements.unlock.foldUnseen, {

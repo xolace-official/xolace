@@ -1,10 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * #689: the award helper, proven through its first two write sites. What can
- * go wrong: an award lands twice (a second completion, a retry), sparks move
- * without a row or a row without sparks, an existing profile's award is lost or
- * pushed before its backfill has run, or a wipe takes badges away.
- */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Doc } from "../_generated/dataModel";
@@ -27,7 +21,6 @@ vi.mock("../ai/reflectionAgent/trigger", () => ({
 	onSessionComplete: noopJob(),
 }));
 vi.mock("../ai/paths/generate", () => ({ run: noopJob() }));
-// Account deletion's push teardown: the component isn't registered in tests.
 vi.mock("../lib/pushNotifications", async (orig) => ({
 	...(await orig<typeof import("../lib/pushNotifications")>()),
 	profilePushDevices: async () => [],
@@ -112,7 +105,6 @@ describe("First session", () => {
 	});
 });
 
-/** A profile from before achievements: no stamp, no rows, no sparks. */
 async function asExistingUser(): Promise<SeededUser> {
 	const user = await asNewUser();
 	await user.root.run(async (ctx) => {
@@ -156,7 +148,6 @@ describe("before the backfill", () => {
 		const p = await profile(user);
 		expect(p.sparksEarned).toBe(10);
 		expect(p.sparkBalance).toBe(10);
-		// Never a push check, and never in the unlock moment.
 		expect(p.achievementPushCheck).toBeUndefined();
 		expect(await user.t.query(api.achievements.unlock.unseen, {})).toEqual([]);
 	});

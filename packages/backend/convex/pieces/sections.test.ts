@@ -1,17 +1,3 @@
-// @vitest-environment edge-runtime
-/**
- * A maker's section plan (#1001), through `pieces.draft.sections`,
- * `pieces.make.generate`, the scheduled making and `pieces.pieces.thread`,
- * with the model and the words check mocked, ElevenLabs faked at `fetch`
- * and R2 in memory. Failure modes: drafting sections holds credits or
- * stores anything, drafts lines from words the check turns away, or runs
- * past the day's drafts; a plan's names, styles or lines skip the words
- * check, or are checked after the hold; a plan past ElevenLabs' limits or
- * with styles that aren't English is accepted; ElevenLabs is asked to plan
- * over the maker's plan, or the plan isn't the one composed and kept; the
- * plan's lines aren't kept as the piece's lyrics; a failed card loses the
- * plan "Use these words" puts back.
- */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
@@ -67,13 +53,10 @@ vi.mock("../lib/rateLimits", async (orig) => ({
 }));
 vi.mock("../revenuecat", () => revenuecatMock(() => false));
 
-// Wednesday 2026-10-21, noon UTC (test users have no timezone → UTC).
 const MID_OCT = Date.UTC(2026, 9, 21, 12);
-/** A free user's monthly allotment. */
 const FREE = 300;
 const DESCRIPTION = "warm acoustic guitar, gentle and hopeful";
 
-/** A detailed-compose response: JSON, then an MP3 as long as asked. */
 function detailed(json: unknown, ms: number) {
 	const boundary = "b0undary42";
 	const enc = new TextEncoder();

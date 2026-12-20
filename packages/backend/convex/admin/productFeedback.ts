@@ -1,14 +1,3 @@
-/**
- * Admin's product feedback (#1066, spec #1065): the list, one item, the
- * sender's email when they agreed to be contacted, and resolve / reopen.
- * Every public function is an admin function: Convex refuses anyone without
- * the admin role.
- *
- * A row from before #1066 has no status and reads as "new", and no
- * `mayContact`, which reads as no. The sender's address is never stored:
- * `contactEmail` asks Clerk each time the item is opened, and only when the
- * sender said yes.
- */
 import {
 	paginationOptsValidator,
 	paginationResultValidator,
@@ -23,10 +12,8 @@ import { clerkUserIdOf } from "../jobs/clerkUserDeletion";
 import { adminAction, adminMutation, adminQuery } from "../lib/adminAuth";
 import schema from "../schema";
 
-/** How much of the text's first line a list row shows. */
 const FIRST_LINE_MAX = 120;
 
-/** Bad input from the admin app: no `ERROR_CODES` entry fits an admin-only refusal. */
 const invalid = (message: string) =>
 	new ConvexError({ code: "invalid_args", message });
 
@@ -40,27 +27,21 @@ const contextValidator = feedbackFields.context;
 const itemValidator = v.object({
 	_id: v.id("product_feedback"),
 	context: contextValidator,
-	/** The thread a concern or flag came from. */
 	conversationId: v.optional(v.id("xolacer_conversations")),
 	createdAt: v.number(),
 	kind: kindValidator,
-	/** Whether the sender agreed to be emailed about it; absent reads as no. */
 	mayContact: v.boolean(),
-	/** The Stream message a flag points at. */
 	messageId: v.optional(v.string()),
-	/** The sender; absent once they deleted their account. */
 	profileId: v.optional(v.id("emotional_profiles")),
 	reopenedAt: v.optional(v.number()),
 	reopenedBy: v.optional(v.string()),
 	resolvedAt: v.optional(v.number()),
 	resolvedBy: v.optional(v.string()),
 	status: statusValidator,
-	/** Who a concern or flag is about. */
 	subjectProfileId: v.optional(v.id("emotional_profiles")),
 	text: v.string(),
 });
 
-/** One item as staff see it, with the defaults for rows from before #1066. */
 const itemOf = (row: Doc<"product_feedback">) => ({
 	_id: row._id,
 	context: row.context,
@@ -105,7 +86,6 @@ const rowValidator = v.object({
 	_id: v.id("product_feedback"),
 	appVersion: v.string(),
 	createdAt: v.number(),
-	/** The text's first line, cut to 120 characters; "" for a flag. */
 	firstLine: v.string(),
 	kind: kindValidator,
 	platform: v.string(),
@@ -135,7 +115,6 @@ type Kind = Doc<"product_feedback">["kind"];
 type StoredStatus = Doc<"product_feedback">["status"];
 type Status = typeof statusValidator.type;
 
-/** The stored values a status filter covers: "new" includes rows without one. */
 const storedStatuses = (status: Status | undefined): StoredStatus[] => {
 	if (status === "resolved") {
 		return ["resolved"];
@@ -143,7 +122,6 @@ const storedStatuses = (status: Status | undefined): StoredStatus[] => {
 	return status === "new" ? [undefined, "new"] : [undefined, "new", "resolved"];
 };
 
-/** Every row matching the filters, newest first, merged across stored statuses. */
 function feedbackStream(
 	ctx: QueryCtx,
 	kind: Kind | undefined,
@@ -168,7 +146,7 @@ function feedbackStream(
 
 /**
  * Product feedback, newest first, a page at a time, filtered by kind and by
- * status. "New" includes rows from before #1066, which have no status.
+ * status. "New" includes rows which have no status.
  */
 export const list = adminQuery({
 	args: {
@@ -215,7 +193,6 @@ export const setStatus = adminMutation({
 	returns: v.object({ changed: v.boolean() }),
 });
 
-/** Whose address `contactEmail` may read, or why there is none. */
 export const contactTarget = internalQuery({
 	args: { feedbackId: v.id("product_feedback") },
 	handler: async (ctx, { feedbackId }) => {

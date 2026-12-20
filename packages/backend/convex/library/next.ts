@@ -10,14 +10,10 @@ import { readRow } from "./reads";
 type Entry = Doc<"library_entries">;
 
 /**
- * The "Up next" card at the end of a read (#417). A rule, no model call
- * (Constitution Rule): from a hub, the next active entry in the hub's order;
- * otherwise (or past the hub's last entry) the first active entry sharing
- * this one's primary subject that the reader hasn't finished. Nothing
- * qualifies → null, never padded. Inactive entries are never offered.
- *
- * No views or saved state: the card shows neither, and reading the shared
- * totals would re-run every reader's card whenever anyone opens that entry.
+ * The "Up next" card at the end of a read: from a hub, the next active entry
+ * in the hub's order; otherwise (or past the hub's last entry) the first active
+ * entry sharing this one's primary subject that the reader hasn't finished.
+ * Nothing qualifies → null, never padded. Inactive entries are never offered.
  */
 export const getNext = query({
 	args: { entryId: v.id("library_entries"), hub: v.optional(v.string()) },
@@ -44,7 +40,6 @@ export const getNext = query({
 	),
 });
 
-/** The next active entry after `current` in the hub's order; null past its end, or if it isn't in the hub. */
 async function nextInHub(ctx: QueryCtx, current: Entry, hubSlug?: string) {
 	if (!hubSlug) {
 		return null;
@@ -70,7 +65,6 @@ async function nextInHub(ctx: QueryCtx, current: Entry, hubSlug?: string) {
 	return null;
 }
 
-/** The first active entry with `current`'s primary subject this reader hasn't finished. */
 async function nextInSubject(
 	ctx: QueryCtx,
 	current: Entry,

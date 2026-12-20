@@ -1,10 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * Flag and Report both land in both places the maintainer looks (#343): the
- * concern tray (a `product_feedback` row) and Stream's moderation queue. The
- * message flag is written here and flagged in Stream by the client; the person
- * report is written here and schedules the Stream flag.
- */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../_generated/api";
 import {
@@ -27,8 +21,6 @@ vi.mock("../lib/rateLimits", async (orig) => ({
 	...rateLimiterMock(),
 }));
 
-// Asserted at the enqueue boundary (house style, see `scheduledCalls`); the
-// action itself is one try/catch around `flagStreamUser`.
 vi.mock("../productFeedbackFlags", async (orig) => ({
 	...(await orig<typeof import("../productFeedbackFlags")>()),
 	flagSubjectOnStream: noopJob(),

@@ -6,10 +6,8 @@ import { requireAuth } from "./lib/auth";
 
 /**
  * Record (or replace) the structured response to a follow-up card: the
- * "what helped?" text, the share flag, and the heavier-menu choice. Upserts —
- * one row per card, the latest submit wins. The chip itself is still written
- * by `followUps.resolveCard`; this never touches `follow_up_cards`. Both go
- * through `resolveCardCore`.
+ * "what helped?" text, the share flag, and the heavier-menu choice. One row
+ * per card; the latest submit wins.
  */
 export const record = mutation({
 	args: {
@@ -30,7 +28,6 @@ export const record = mutation({
 			profileId: profile._id,
 			source: "app",
 		});
-		// false = nothing written; the client keeps its editor open.
 		return outcome === "accepted";
 	},
 });
@@ -48,7 +45,6 @@ export const getForCard = query({
 	},
 });
 
-/** Delete a card's response. Every path that deletes a card calls this first. */
 export async function deleteResponsesForCard(
 	ctx: MutationCtx,
 	cardId: Id<"follow_up_cards">

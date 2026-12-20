@@ -13,13 +13,6 @@ import {
 import schema from "../schema";
 import { ADMIN_LIST_LIMIT, adminStamp, assertSlug, notFound } from "./edits";
 
-/**
- * Library entries for the admin (admin v1 step 6). Unlike `library/entries.ts`
- * this returns the curator-only fields (reviews, consent) and inactive rows.
- * Writes go through `library/write.ts`, the same path as the ingest, so a
- * draft may be half-done but nothing goes live past a gate.
- */
-
 const entryFields = schema.tables.library_entries.validator.fields;
 
 const narrationValidator = v.object({
@@ -35,7 +28,7 @@ const entryRow = v.object({
 	credits: v.array(manifestSource),
 	dek: v.string(),
 	editedBy: v.optional(v.string()),
-	facets: v.record(v.string(), v.array(v.string())), // axis → slugs, without the primary subject
+	facets: v.record(v.string(), v.array(v.string())),
 	hasCover: v.boolean(),
 	kind: entryFields.kind,
 	lastReviewedAt: v.number(),
@@ -76,7 +69,6 @@ export async function bodyOf(ctx: QueryCtx, entryId: Id<"library_entries">) {
 	return body?.markdown ?? "";
 }
 
-/** The entry's credits in order, as the manifest names them (source slugs). */
 export async function creditsOf(
 	ctx: QueryCtx,
 	entryId: Id<"library_entries">,
@@ -100,7 +92,6 @@ export async function creditsOf(
 	);
 }
 
-/** Facets as authored: by axis, minus the `subject` facet ingest derives from `primarySubject`. */
 export async function facetsOf(ctx: QueryCtx, e: Doc<"library_entries">) {
 	const rows = await ctx.db
 		.query("library_entry_facets")
@@ -180,11 +171,10 @@ export const list = adminQuery({
 	returns: v.array(entryRow),
 });
 
-/** Every entry's markdown body by slug. Kept apart from `list` so a metadata edit doesn't resend every body. */
+/** Every entry's markdown body by slug. */
 export const bodies = adminQuery({
 	args: {},
 	handler: async (ctx) => {
-		// The same rows as `list`, so every listed entry has its body.
 		const entries = await ctx.db
 			.query("library_entries")
 			.order("desc")
@@ -198,7 +188,6 @@ export const bodies = adminQuery({
 	returns: v.record(v.string(), v.string()),
 });
 
-/** The fields a caller sets, read back off a stored row (see `EntryFields`). */
 function fieldsOf(e: Doc<"library_entries">): EntryFields {
 	const {
 		_creationTime,
@@ -315,7 +304,6 @@ async function setActive(
 			? { publishedAt: e.publishedAt ?? now, retiredAt: undefined }
 			: { retiredAt: e.active ? now : e.retiredAt }),
 	});
-	// Live entries are in the meaning index, retired ones leave it (#568).
 	await ctx.scheduler.runAfter(0, internal.ai.library.embed.indexEntry, {
 		entryId: e._id,
 	});
@@ -338,7 +326,7 @@ export const publish = adminMutation({
 	returns: v.null(),
 });
 
-/** Take an entry down. Reversible, never a delete: readers who saved it keep read-only access (#404). */
+/** Take an entry down. Reversible, never a delete: readers who saved it keep read-only access. */
 export const retire = adminMutation({
 	args: { slug: v.string() },
 	handler: async (ctx, { slug }) => {

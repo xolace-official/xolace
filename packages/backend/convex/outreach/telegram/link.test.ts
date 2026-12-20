@@ -1,14 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * #766: linking a Telegram chat to a Xolace account. Minting through the
- * real authed action, `/start <token>` through the real webhook route and
- * the `telegramInbound` pool, verified on the recorded Bot API calls and the
- * public `listChannels`. What can go wrong: a token is stored or kept in
- * clear; an older token still links after a new one is minted; a bad,
- * expired, used or repeated token changes anything; a good one leaves
- * consent, the channel order or gentle return behind; a deployment with no
- * bot offers Telegram.
- */
 import { describe, expect, it, vi } from "vitest";
 import { api } from "../../_generated/api";
 import { expectCode } from "../../test/fixtures.helpers";
@@ -45,7 +35,6 @@ vi.mock("../../revenuecat", () => revenuecatMock(() => h.plus));
 
 stubTelegramEachTest();
 
-/** A signed-in user on a deployment with a bot, Telegram switched on. */
 async function linkable(plan: "free" | "plus" = "free") {
 	h.plus = false;
 	const user = await asNewUser();
@@ -147,7 +136,6 @@ describe("/start <token>", () => {
 		const { secret, user } = await linkable();
 		const older = tokenOf(await createLink(user));
 		const newest = tokenOf(await createLink(user));
-		// Inside its 15 minutes, but a newer mint retired it.
 		await start(user, secret, older);
 		expect(replies()).toEqual([EXPIRED_LINK_REPLY]);
 		vi.advanceTimersByTime(15 * 60_000 + 1);
@@ -171,7 +159,6 @@ describe("/start <token>", () => {
 const listChannels = (user: SeededUser) =>
 	user.t.query(api.outreach.reachMe.listChannels, {});
 
-/** The global notifications switch (new accounts start with it off). */
 const setPushEnabled = (user: SeededUser, enabled: boolean) =>
 	user.root.run(async (ctx) => {
 		const prefs = await ctx.db
@@ -189,8 +176,6 @@ const setPushEnabled = (user: SeededUser, enabled: boolean) =>
 	});
 
 describe("listChannels", () => {
-	// The router skips push while notifications are off (`push_off`), so
-	// routing tries the next channel in the order, or none.
 	it("never marks push first, or open, while notifications are off", async () => {
 		const { secret, user } = await linkable();
 		expect(

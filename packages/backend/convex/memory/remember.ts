@@ -23,19 +23,8 @@ import { correctOnScreen } from "./items";
 import { queueProfileBuild } from "./profileStore";
 import { coversTopic, topicOf } from "./topicPolicy";
 
-// =============================================================
-// WHAT XOLACE REMEMBERS (#1080, spec #1073): the screen where a user sees
-// the memory items Xolace keeps and confirms, declines, corrects or forgets
-// one. Every read goes through the memory gate, so the screen shows exactly
-// what a reader may hold: personal memory off shows nothing. Provisional:
-// shipped to watch how people use it.
-// =============================================================
-
 /**
  * The screen's groups: people, what weighs, what helps, goals and coming up.
- * Items carry no group of their own yet: it follows from their type, and a
- * fact is what weighs. The values are the first five of the memory profile's
- * sections (#1083), so the screen and the profile share one vocabulary.
  */
 export const rememberGroupValidator = v.union(
 	v.literal("people"),
@@ -53,37 +42,26 @@ const groupOf = (item: Pick<RememberedItem, "type">): RememberGroup => {
 		case "tool":
 		case "preference":
 			return "helps";
-		// Its text names its day, so the screen shows it as it is (#1084).
 		case "upcoming_event":
 			return "coming_up";
-		// An anticipated moment (#1087) too: a time that weighs on them.
 		default:
 			return "weighs";
 	}
 };
 
-/**
- * Whether Xolace may say it back as theirs on the screen: said or confirmed.
- * An anticipated moment never is (#1087): always Xolace's guess, even one
- * they said is right, so its "Don't check in" stays on the screen.
- */
 const isTheirs = (item: Pick<RememberedItem, "origin" | "status" | "type">) =>
 	item.type !== "anticipated_moment" &&
 	(item.origin === "stated" || item.status === "confirmed");
 
-/** A guess nobody asked them about yet: what the quiet badge counts. */
 const isWaiting = (item: Pick<RememberedItem, "origin" | "status">) =>
 	item.origin === "inferred" && item.status === "suggested";
 
-/** Their memory as the screen reads it, through the gate. */
 async function screenAccess(ctx: QueryCtx): Promise<MemoryAccess> {
 	const { profile } = await requireAuth(ctx);
 	return await memoryAccess(ctx, profile._id, "rememberScreen");
 }
 
-/** One item as the screen shows it. */
 const shownItem = (i: RememberedItem) => ({
-	// An anticipated moment (#1087): declining it turns its check-ins off.
 	...(i.type === "anticipated_moment" ? { checksIn: true } : {}),
 	correctable: isCorrectable(i),
 	group: groupOf(i),
@@ -95,8 +73,8 @@ const shownItem = (i: RememberedItem) => ({
 
 const shownItemValidator = v.object({
 	/**
-	 * An anticipated moment Xolace checks in around (#1087): declining it
-	 * turns that off. Older builds show it as any guess.
+	 * An anticipated moment Xolace checks in around: declining it turns that
+	 * off. Older builds show it as any guess.
 	 */
 	checksIn: v.optional(v.boolean()),
 	/** A fact, person or preference, never a feeling. */
@@ -110,10 +88,8 @@ const shownItemValidator = v.object({
 	waiting: v.boolean(),
 });
 
-/** Forgets still inside their undo window, newest first. */
 const FORGOTTEN_SHOWN = 20;
 
-/** Forgets they can still undo at `now`, newest first. */
 async function undoable(ctx: QueryCtx, access: MemoryAccess, now: number) {
 	const forgotten = await ctx.db
 		.query("memory_forgets")
@@ -205,17 +181,15 @@ export const itemsPage = query({
 	returns: paginationResultValidator(shownItemValidator),
 });
 
-/** How many of their newest items a topic preview looks through. */
 const TOPIC_READ = 500;
 
-/** The most items one topic forget takes, as the preview shows them. */
 const TOPIC_MAX_ITEMS = 100;
 
 /**
- * Forget a topic, step one (#1081): the items a topic covers, through the
- * gate, before anything happens. `topic` is what they named, without the
- * asking; empty when they named nothing a do-not-record entry could block
- * by, or wrote more than a topic, and then it covers nothing.
+ * Forget a topic, step one: the items a topic covers, through the gate, before
+ * anything happens. `topic` is what they named, without the asking; empty when
+ * they named nothing a do-not-record entry could block by, or wrote more than a
+ * topic, and then it covers nothing.
  */
 export const previewTopic = query({
 	args: { now: queryNowArg, text: v.string() },
@@ -247,13 +221,11 @@ export const waiting = query({
 	returns: v.number(),
 });
 
-/** An item of theirs a reader may see, or `memoryItemGone`. */
 async function theirItem(
 	ctx: QueryCtx,
 	itemId: Id<"memory_items">
 ): Promise<{ access: MemoryAccess; item: Doc<"memory_items"> }> {
 	const access = await screenAccess(ctx);
-	// Mutations only: they read the clock.
 	const item = await reachableItem(ctx, access, itemId, Date.now());
 	if (!item) {
 		throw new ConvexError({
@@ -271,7 +243,6 @@ export const confirm = mutation({
 		const { access, item } = await theirItem(ctx, itemId);
 		if (item.status !== "confirmed") {
 			await ctx.db.patch("memory_items", item._id, { status: "confirmed" });
-			// A guess the profile held as one now speaks as theirs (#1083).
 			await queueProfileBuild(ctx, access.profileId);
 		}
 		return null;
@@ -292,8 +263,8 @@ export const decline = mutation({
 });
 
 /**
- * Correct an item in their words: a new version every reader sees in place
- * of the old one, as a correction by talking makes (#1082). Refused with
+ * Correct an item in their words: a new version every reader sees in place of
+ * the old one, as a correction by talking makes. Refused with
  * `memoryCorrectionRefused` when memory can't keep it.
  */
 export const correct = mutation({
@@ -313,7 +284,6 @@ export const correct = mutation({
 				message: "Xolace can't keep that.",
 			});
 		}
-		// Their Never learn list, read whole, as extraction blocks by it.
 		const never = await doNotRecordOf(ctx, access.profileId);
 		if (!admitCorrection(candidate, source, never.flatMap(wordsToBlock))) {
 			throw new ConvexError({
@@ -331,8 +301,8 @@ export const correct = mutation({
 });
 
 /**
- * Forget an item: hidden from every reader at once, undoable for seven
- * days, then purged (memory/forget.ts).
+ * Forget an item: hidden from every reader at once, undoable for seven days,
+ * then purged.
  */
 export const forget = mutation({
 	args: { itemId: v.id("memory_items") },
@@ -346,13 +316,12 @@ export const forget = mutation({
 	}),
 });
 
-/** Entries the screen shows, newest first. Blocking reads every entry. */
 const DO_NOT_RECORD_SHOWN = 200;
 
 /**
- * The do-not-record list (#1081): what they asked Xolace never to learn, in
- * their words, newest first. It outlives personal memory off, so it reads
- * past the gate, theirs alone; only the data wipe and account deletion clear it.
+ * The do-not-record list: what they asked Xolace never to learn, in their
+ * words, newest first. It outlives personal memory off, so it reads past the
+ * gate, theirs alone; only the data wipe and account deletion clear it.
  */
 export const doNotRecord = query({
 	args: {},
@@ -381,10 +350,10 @@ export const doNotRecord = query({
 });
 
 /**
- * Clear an entry off their do-not-record list (#1081): Xolace may learn it
- * again from what they say next, and the next rebuild of an episode keeps
- * its words. Clearing an entry of a forget still inside its window leaves
- * the forget as it is. An entry that is gone or not theirs changes nothing.
+ * Clear an entry off their do-not-record list: Xolace may learn it again from
+ * what they say next, and the next rebuild of an episode keeps its words.
+ * Clearing an entry of a forget still inside its window leaves the forget as it
+ * is. An entry that is gone or not theirs changes nothing.
  */
 export const clearDoNotRecord = mutation({
 	args: { entryId: v.id("memory_do_not_record") },
@@ -400,12 +369,12 @@ export const clearDoNotRecord = mutation({
 });
 
 /**
- * Forget a topic, step two (#1081): exactly the items they confirmed from
- * its preview, each checked through the gate again (the search is never run
- * again), as one forget with one undo, and the topic on the do-not-record
- * list in their words. An item no longer in reach is left out. With no item
- * left, only the topic goes on the list, and there is nothing to undo.
- * Refused with `memoryTopicRefused` when `topicOf` finds no topic in it.
+ * Forget a topic, step two: exactly the items they confirmed from its preview,
+ * each checked through the gate again, as one forget with one undo, and the
+ * topic on the do-not-record list in their words. An item no longer in reach is
+ * left out. With no item left, only the topic goes on the list, and there is
+ * nothing to undo. Refused with `memoryTopicRefused` when `topicOf` finds no
+ * topic in it.
  */
 export const forgetTopic = mutation({
 	args: { itemIds: v.array(v.id("memory_items")), text: v.string() },

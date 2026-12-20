@@ -6,11 +6,7 @@ import { preferencesRow, requirePreferencesRow } from "./row";
 
 /**
  * The You cards someone took off their profile (Settings › Appearance ›
- * Profile; redesign B7). Display only: hiding a card changes nothing else.
- *
- * `preferences.get` returns the same list as `hiddenProfileCards`; this query
- * is the narrow read for the You screen, so it doesn't re-render on every
- * other preference change.
+ * Profile). Display only: hiding a card changes nothing else.
  */
 export const getHidden = query({
 	args: {},
@@ -23,8 +19,7 @@ export const getHidden = query({
 });
 
 /**
- * Hide or show one card. One card per call, not the whole list, so two quick
- * toggles can't overwrite each other from a stale read. Idempotent.
+ * Hide or show one card. Idempotent.
  */
 export const setHidden = mutation({
 	args: { card: profileCardValidator, hidden: v.boolean() },

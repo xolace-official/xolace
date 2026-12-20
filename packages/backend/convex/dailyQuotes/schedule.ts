@@ -3,37 +3,26 @@ import type { MutationCtx } from "../_generated/server";
 import { localTime, onLocalHour } from "../outreach/quietWindow";
 import type { DailyQuoteSetting, DailyQuoteSlot } from "./validators";
 
-/**
- * When the daily quote push is due (B19), and the `daily_quote_pushes` row
- * that holds it. The setting on `preferences.notifications.dailyQuote` is the
- * truth; `syncDailyQuoteSchedule` keeps the row in step with it.
- */
-
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 
-/** The local hour each slot starts on: the old on-device reminders' times. */
 export const SLOT_HOURS: Record<DailyQuoteSlot, number> = {
 	afternoon: 13,
 	evening: 19,
 	morning: 8,
 };
 
-/** How often the sweep runs. A slot is picked up at most this late. */
 export const SWEEP_EVERY_MINUTES = 15;
 export const SWEEP_EVERY_MS = SWEEP_EVERY_MINUTES * MINUTE;
 
-/** A slot more than this far gone (an outage, a clock change) is skipped. */
 export const LATE_LIMIT_MS = 2 * HOUR;
 
-/** No zone, or one the runtime doesn't know: UTC, as the quote's date is. */
 const FALLBACK_ZONE = "UTC";
 
 function zoneOf(timezone: string | undefined): string {
 	return timezone && localTime(timezone, 0) !== null ? timezone : FALLBACK_ZONE;
 }
 
-/** The first start of `slot`'s local hour strictly after `after`. */
 export function nextSlotAt(
 	timezone: string | undefined,
 	slot: DailyQuoteSlot,
@@ -42,7 +31,6 @@ export function nextSlotAt(
 	const zone = zoneOf(timezone);
 	const hour = SLOT_HOURS[slot];
 	let from = after;
-	// A clock change can land a guess on or before `from`: step past it.
 	for (let i = 0; i < 2; i++) {
 		const local = localTime(zone, from);
 		if (!local) {
@@ -59,7 +47,6 @@ export function nextSlotAt(
 	return after + 24 * HOUR;
 }
 
-/** The profile's schedule row, if the push is on. */
 export async function scheduleRowOf(
 	ctx: MutationCtx,
 	emotionalProfileId: Id<"emotional_profiles">
@@ -72,12 +59,6 @@ export async function scheduleRowOf(
 		.unique();
 }
 
-/**
- * Bring the schedule row in step with the setting: none while it's off; while
- * it's on, due at the next slot (one starting within the last sweep still
- * counts, so turning it on or a zone change never skips a slot in flight).
- * Turning it on afresh starts the backoff over; a new time or zone keeps it.
- */
 export async function syncDailyQuoteSchedule(
 	ctx: MutationCtx,
 	emotionalProfileId: Id<"emotional_profiles">,
@@ -107,7 +88,6 @@ export async function syncDailyQuoteSchedule(
 	});
 }
 
-/** Opening a quote starts the backoff over. */
 export async function resetDailyQuoteBackoff(
 	ctx: MutationCtx,
 	emotionalProfileId: Id<"emotional_profiles">
@@ -118,10 +98,6 @@ export async function resetDailyQuoteBackoff(
 	}
 }
 
-/**
- * A data wipe deletes the quotes the row points at, and what the person
- * opened goes with them: the row keeps only the setting's schedule.
- */
 export async function forgetDailyQuotePushHistory(
 	ctx: MutationCtx,
 	emotionalProfileId: Id<"emotional_profiles">
@@ -137,7 +113,6 @@ export async function forgetDailyQuotePushHistory(
 	}
 }
 
-/** Account deletion: the row goes with the account. */
 export async function deleteDailyQuotePush(
 	ctx: MutationCtx,
 	emotionalProfileId: Id<"emotional_profiles">

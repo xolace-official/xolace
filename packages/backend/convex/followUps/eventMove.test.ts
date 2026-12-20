@@ -1,13 +1,3 @@
-// @vitest-environment edge-runtime
-/**
- * "It got moved" (#1111): on an event-anchored follow-up it moves the event
- * to the day picked. The event gets a new version on that day, resting on
- * them; its event check-ins move with it; the follow-up stays open, still
- * anchored on the event, its version switch and nudge on the new day.
- * Driven through the real path (the follow-up's start, extraction, the
- * rewrite, then the public `moveEvent`), with the model the only stand-in
- * (the workflow's start and cancel are faked); RAG is the in-memory fake.
- */
 import batchWorkerTest from "@convex-dev/batch-worker/test";
 import workpoolTest from "@convex-dev/workpool/test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -103,10 +93,7 @@ const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
-/** Monday 14 December 2026, noon in London (GMT). A standard card expires
- * 18 days on: Friday 1 January 2027, noon. */
 const MONDAY = Date.UTC(2026, 11, 14, 12);
-/** Wednesday 23 December, 10:00 in London: the morning after Tuesday 22nd. */
 const WEDNESDAY_TEN = Date.UTC(2026, 11, 23, 10);
 
 const VENT = "My interview is Thursday and I'm a mess about it.";
@@ -153,7 +140,6 @@ afterEach(() => {
 	vi.useRealTimers();
 });
 
-/** Run what is due within the next hours, keeping the test's time. */
 async function settle() {
 	const now = Date.now();
 	await user.root.finishAllScheduledFunctions(() =>
@@ -162,7 +148,6 @@ async function settle() {
 	vi.setSystemTime(now);
 }
 
-/** Cancel what the seeded session scheduled for itself (achievements, days out). */
 async function cancelPending() {
 	const now = Date.now();
 	vi.clearAllTimers();
@@ -178,7 +163,6 @@ async function cancelPending() {
 	});
 }
 
-/** A finished session told of the event, read by memory: its anchored card. */
 async function anchoredOn(
 	event: Record<string, unknown> = INTERVIEW
 ): Promise<Doc<"follow_up_cards">> {
@@ -226,7 +210,6 @@ const move = (card: Doc<"follow_up_cards">, date: string) =>
 		date,
 	});
 
-/** Every version of their upcoming event, oldest first. */
 const eventVersions = () =>
 	user.root.run(async (ctx) =>
 		(await ctx.db.query("memory_items").collect())
@@ -234,7 +217,6 @@ const eventVersions = () =>
 			.sort((a, b) => a.version - b.version)
 	);
 
-/** The event check-ins planned: for which version, which day, which kind. */
 const checkInsPlanned = () =>
 	user.root.run(async (ctx) =>
 		(await ctx.db.query("event_check_ins").collect()).map((r) => ({
@@ -245,17 +227,14 @@ const checkInsPlanned = () =>
 		}))
 	);
 
-/** The card's anchor as a check-in opened with it in hand reads it now. */
 const anchorNow = (card: Doc<"follow_up_cards">) =>
 	user.t.query(api.followUps.waiting.getAnchor, { cardId: card._id });
 
-/** The check-in as the app reads it now, once they are back. */
 const waiting = () => user.t.query(api.followUps.waiting.getWaitingCard, {});
 
 const answersOf = (card: Awaited<ReturnType<typeof waiting>>) =>
 	card?.anchor?.answers.map((a) => a.answer);
 
-/** The planned nudges for a card, by when they go. */
 const plannedFor = async (card: Doc<"follow_up_cards">) =>
 	(
 		await user.root.run((ctx) =>
@@ -273,7 +252,6 @@ const plannedFor = async (card: Doc<"follow_up_cards">) =>
 			at: job.scheduledTime,
 		}));
 
-/** Run each planned nudge at its time; what the card's nudges then say. */
 async function nudgesSent(card: Doc<"follow_up_cards">) {
 	const now = Date.now();
 	for (const job of await plannedFor(card)) {
@@ -291,7 +269,6 @@ async function nudgesSent(card: Doc<"follow_up_cards">) {
 	).map((n) => ({ at: n.createdAt, body: n.content.body }));
 }
 
-/** The event check-ins the sweep queued at `at`, by dedupe key. */
 async function sweptAt(at: number): Promise<string[]> {
 	vi.setSystemTime(at);
 	await user.root.mutation(internal.memory.checkIns.sweep, {});
@@ -336,10 +313,8 @@ describe("It got moved corrects the event (#1111)", () => {
 			text: "They have a job interview on Thursday 17 December (moved to Tuesday 22 December).",
 			version: 2,
 		});
-		// Rests on no session, so it carries no quote of one.
 		expect(moved.quote).toBeUndefined();
 		expect(moved.sessionId).toBeUndefined();
-		// The old day's event check-ins went; the new day's, 09:00 London.
 		expect(await checkInsPlanned()).toEqual([
 			{
 				date: "2026-12-22",
@@ -355,7 +330,6 @@ describe("It got moved corrects the event (#1111)", () => {
 			},
 		]);
 
-		// Moved again: the last note gives way to the new one.
 		await move(card, "2026-12-29");
 		expect((await eventVersions()).at(-1)?.text).toBe(
 			"They have a job interview on Thursday 17 December (moved to Tuesday 29 December)."
@@ -366,13 +340,10 @@ describe("It got moved corrects the event (#1111)", () => {
 		const card = await anchoredOn();
 		await move(card, "2026-12-22");
 
-		// Thursday 17th, the old day: nothing.
 		expect(await sweptAt(Date.UTC(2026, 11, 17, 9))).toEqual([]);
 		expect(await sweptAt(Date.UTC(2026, 11, 18, 9))).toEqual([]);
-		// Tuesday 22nd: today's the day.
 		const [day] = await sweptAt(Date.UTC(2026, 11, 22, 9));
 		expect(day).toMatch(EVENT_CHECK_IN_DEC_22_KEY);
-		// Wednesday 23rd at 09:00: the follow-up asks at 10:00, so not this.
 		expect(await sweptAt(Date.UTC(2026, 11, 23, 9))).toEqual([]);
 	});
 });
@@ -400,23 +371,19 @@ describe("the follow-up after It got moved (#1111)", () => {
 			status: "ready",
 		});
 		expect((await cardOf(card.sessionId)).userResponse).toBeUndefined();
-		// What the check-in asks now comes back with the move.
 		expect(result).toMatchObject({
 			anchor: { date: "2026-12-22", kind: "event", question: MOVED_BEFORE },
 			outcome: "moved",
 		});
 
-		// Friday 18th: the old day is over, the new one still ahead.
 		vi.setSystemTime(Date.UTC(2026, 11, 18, 12));
 		expect(await anchorNow(card)).toMatchObject({
 			date: "2026-12-22",
 			kind: "event",
 			question: MOVED_BEFORE,
 		});
-		// Tuesday 22nd itself is still before it.
 		vi.setSystemTime(Date.UTC(2026, 11, 22, 20));
 		expect((await anchorNow(card))?.question).toBe(MOVED_BEFORE);
-		// Wednesday 23rd: how it went, with It got moved still on offer.
 		vi.setSystemTime(Date.UTC(2026, 11, 23, 8));
 		const after = await anchorNow(card);
 		expect(after?.question).toBe(MOVED_AFTER);
@@ -427,7 +394,6 @@ describe("the follow-up after It got moved (#1111)", () => {
 			"moved",
 		]);
 
-		// It got moved resolves nothing: an answer still can.
 		await user.t.mutation(api.followUps.resolveCard, {
 			anchorAnswer: "went_well",
 			cardId: card._id,
@@ -451,15 +417,12 @@ describe("the follow-up after It got moved (#1111)", () => {
 
 	it("past the follow-up's expiry sends no nudge, and the day-after event check-in asks instead", async () => {
 		const card = await anchoredOn();
-		// Monday 4 January: its morning is after the card's expiry (1 January).
 		await move(card, "2027-01-04");
 
 		expect(await nudgesSent(card)).toEqual([]);
-		// Until then the check-in asks about it ahead.
 		vi.setSystemTime(Date.UTC(2026, 11, 31, 12));
 		await user.t.mutation(api.followUps.markReturn, {});
 		expect((await waiting())?.anchor?.question).toBe(MOVED_BEFORE);
-		// A card no longer pending holds back no push: both go.
 		expect(await sweptAt(Date.UTC(2027, 0, 4, 9))).toHaveLength(1);
 		const [dayAfter] = await sweptAt(Date.UTC(2027, 0, 5, 9));
 		expect(dayAfter).toMatch(DAY_AFTER_JAN_4_KEY);

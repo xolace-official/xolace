@@ -4,8 +4,6 @@ import { type QueryCtx, query } from "../_generated/server";
 import { requireSignedIn } from "../lib/auth";
 import { familyValidator, trackItems, trackItemValidator } from "./catalogue";
 
-/** Browsing one family's tracks (#339, docs/paths-v1.md §9.3). */
-
 export const listByFamilyArgs = {
 	family: familyValidator,
 	paginationOpts: paginationOptsValidator,
@@ -21,7 +19,6 @@ export const trackPageValidator = v.object({
 	splitCursor: v.optional(v.union(v.string(), v.null())),
 });
 
-/** Per-family list — `active` rows only, page size chosen by the client (30). */
 export async function listByFamilyCore(
 	ctx: QueryCtx,
 	args: ObjectType<typeof listByFamilyArgs>

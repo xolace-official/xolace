@@ -1,24 +1,3 @@
-/**
- * Trend (#510): steadiness now vs exactly 7 days ago, computed on read.
- *
- * Failure modes, written before the code:
- *  1. A domain warming 7 days ago gets a chip (compares against a number the
- *     person never saw), or a domain unlocking reads as a drop overall.
- *  2. A quiet week (no reading in the last 7 days) shows "same" instead of
- *     hiding the chip.
- *  3. A tiny change shows ±0 instead of "same" (delta not rounded), or a real
- *     change is floored away.
- *  4. Readings after "7 days ago" leak into the then-score.
- *  5. The overall chip shows with under 2 qualifying domains, or in a week
- *     where nothing was read.
- *  6. The overall delta is not the mean of per-domain deltas, so a domain
- *     joining or leaving moves it.
- *  7. A domain quiet 7 days ago claims "vs last week" when the number it's
- *     compared against was last fed months earlier — or a domain read within
- *     the month gets a "since" date it doesn't need.
- *  8. The overall chip says "since" while some moving domain was live a week
- *     ago, or "vs last week" when every moving domain was quiet then.
- */
 import { describe, expect, it } from "vitest";
 import { must } from "../test/must.helpers";
 import type { Reading } from "./steadiness";
@@ -39,7 +18,6 @@ const r = (
 	weight: 1,
 });
 
-/** Three session days ending 8–10 days ago: unlocked a week ago. */
 const unlockedWeekAgo = (domain: Reading["domain"], value = 50) =>
 	[8, 9, 10].map((d) => r(domain, d, value));
 
@@ -63,7 +41,6 @@ describe("compounding/trendFor", () => {
 			r("work", 0, 80),
 			...unlockedWeekAgo("health", 60),
 			r("health", 0, 40),
-			// Unlocks this week at a low score: must not drag the overall down.
 			r("family", 0, 0),
 			r("family", 1, 0),
 			r("family", 2, 0),

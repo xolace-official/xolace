@@ -5,15 +5,6 @@ import { assertImageAlts } from "./imageAlts";
 import { manifestSource } from "./sources";
 import { upsertHubRecord, upsertSourceRecord, writeEntry } from "./write";
 
-/**
- * Curator ingest for the Library (#406, decisions in #392), driven by
- * `scripts/library/ingest.ts`. Every upsert is keyed on `slug` and gated on
- * the `sha256` the script computes over the manifest record (+ body): the
- * same hash is a no-op, so re-running an unchanged manifest writes nothing.
- * The publish gates live here, not only in the script — this is the trust
- * boundary.
- */
-
 const upsertResult = v.object({
 	action: v.union(
 		v.literal("inserted"),
@@ -22,7 +13,6 @@ const upsertResult = v.object({
 	),
 });
 
-// Manifest records are the table rows minus what ingest derives itself.
 const {
 	editedBy: _sourceEditedBy,
 	sha256: _sourceSha,
@@ -57,12 +47,11 @@ export const upsertSource = internalMutation({
 
 export const upsertEntry = internalMutation({
 	args: {
-		/** Image srcs whose empty alt is deliberate; not stored. */
 		decorativeImages: v.optional(v.array(v.string())),
 		entry: v.object({
 			...entryManifestFields,
-			facets: v.record(v.string(), v.array(v.string())), // axis → slugs
-			sources: v.array(manifestSource), // credit order
+			facets: v.record(v.string(), v.array(v.string())),
+			sources: v.array(manifestSource),
 		}),
 		markdown: v.string(),
 		sha256: v.string(),
@@ -72,7 +61,6 @@ export const upsertEntry = internalMutation({
 			.query("library_entries")
 			.withIndex("by_slug", (q) => q.eq("slug", entry.slug))
 			.unique();
-		// Before the no-op check, so a re-run re-verifies bodies already stored.
 		assertImageAlts(entry.slug, markdown, decorativeImages);
 		if (existing?.sha256 === sha256) {
 			return { action: "unchanged" as const };
@@ -91,7 +79,6 @@ export const upsertEntry = internalMutation({
 	returns: upsertResult,
 });
 
-/** Hubs reference already-ingested slugs; array order is the editorial order. */
 export const upsertHub = internalMutation({
 	args: {
 		hub: v.object({

@@ -1,11 +1,3 @@
-/**
- * Sending a letter (spec §3): the gate, the check at send, and the store. The
- * client waits on "Reading it over…" for the whole call, 8 s at most for the
- * check.
- *
- * Fixable, at-risk and not-English letters are never stored (#750). The words
- * are never logged or sent to analytics.
- */
 import { ConvexError, type Infer, type ObjectType, v } from "convex/values";
 import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
@@ -60,14 +52,8 @@ const gateResultValidator = v.union(
 	v.object({ kind: v.literal("held"), profileId: v.id("emotional_profiles") })
 );
 
-/**
- * Who may send, before any model is paid for: an adult (`age_required` /
- * `age_restricted`), after a finished session (`no_session`), under the caps.
- * Words this sender already had held answer `held` again.
- */
 export const gate = internalQuery({
 	args: {
-		// When the send began: the action's clock (lib/queryClock.ts).
 		now: queryNowArg,
 		textHash: v.string(),
 	},
@@ -103,17 +89,6 @@ export const gate = internalQuery({
 	returns: gateResultValidator,
 });
 
-/**
- * Stores a checked letter, and uses the sender's day. Waiting and unchecked
- * letters re-check the caps first (two devices can't both use the last slot:
- * the loser answers `limit`). A held letter skips the caps, since it's kept
- * for review whatever else was sent, but still uses the day, so a sender
- * (paused or not) adds at most one held letter a day to the review queue and
- * then meets the same `limit: today` as anyone. Two different letters held
- * at once from two devices: the second reads the first's day and answers
- * `today`, unstored. The same held words twice, even from two devices at
- * once, are one row and one strike (spec §3 step 2).
- */
 export const store = internalMutation({
 	args: {
 		aim: v.optional(letterAimValidator),
@@ -183,11 +158,8 @@ export const store = internalMutation({
 		});
 		await spendTheDay();
 		if (args.status === "waiting") {
-			// Decision A: earned when a first letter passes the check.
 			await awardAchievement(ctx, args.profileId, "first-letter", now);
 		}
-		// A passed letter tries the pool at once; an unchecked one is checked
-		// again in the background, and never placed until it passes.
 		await (args.status === "waiting"
 			? ctx.scheduler.runAfter(0, internal.letters.match.place, { letterId })
 			: ctx.scheduler.runAfter(
@@ -206,10 +178,6 @@ export const riskArgs = {
 	profileId: v.id("emotional_profiles"),
 };
 
-/**
- * One escalation event for a writer who may be at risk, with the safeguard's
- * trigger as evidence and never the letter (#750).
- */
 export async function raiseLetterRisk(
 	ctx: MutationCtx,
 	args: ObjectType<typeof riskArgs>
@@ -230,7 +198,6 @@ export async function raiseLetterRisk(
 	});
 }
 
-/** A held letter: an open review for a person, and a strike on its sender. */
 export async function holdForReview(
 	ctx: MutationCtx,
 	letterId: Id<"letters">,
@@ -246,11 +213,6 @@ export async function holdForReview(
 	await addStrike(ctx, { at: now, cause: "held", reviewId, senderProfileId });
 }
 
-/**
- * The check found the writer may be at risk: one escalation event, with the
- * safeguard's trigger as evidence and never the letter (#750). Nothing else
- * is written; the client shows intake's care.
- */
 export const raiseRisk = internalMutation({
 	args: riskArgs,
 	handler: async (ctx, args) => {
@@ -265,7 +227,6 @@ async function captureSent(
 	profileId: Id<"emotional_profiles">,
 	outcome: SendOutcome
 ): Promise<void> {
-	// Swallowed: a lost event must never fail a send. No text, no letter id.
 	try {
 		await posthog.capture(ctx, {
 			distinctId: profileId,
@@ -312,7 +273,6 @@ export const send = action({
 			return outcome;
 		}
 		if (gated.kind === "held") {
-			// The same held words again: answered, not counted as a new held.
 			return { kind: "held" };
 		}
 
@@ -338,7 +298,6 @@ export const send = action({
 	returns: sendOutcomeValidator,
 });
 
-/** Runs the check and does what it decided. */
 async function outcomeOf(
 	ctx: ActionCtx,
 	letter: {
@@ -349,8 +308,6 @@ async function outcomeOf(
 	}
 ): Promise<SendOutcome> {
 	const check = await checkLetterText(letter.text, letterCheckDeps);
-	// A stored letter passed the language check, or (unchecked, held) was
-	// never returned for its language: the launch language.
 	const storeAs = async (status: "waiting" | "unchecked" | "held") =>
 		await ctx.runMutation(internal.letters.send.store, {
 			...letter,

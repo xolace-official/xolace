@@ -12,20 +12,8 @@ const COMPOUNDING = /compounding/i;
 const SAFEGUARD_REFERENCE =
 	/\.riskFlag|\.safeguardLevel|evaluateSafeguard|escalation_events/;
 
-/**
- * The guard that makes lib/sessionCascade the single owner of the session
- * reference graph: every table carrying a `sessionId` must be either purged
- * by purgeSessions or explicitly exempted with a reason.
- *
- * This is the test that would have caught `follow_up_cards` — added to the
- * schema, wired into dataWipe and accountDeletion, silently forgotten by
- * dataRetention, leaving orphan cards pointing at deleted sessions.
- */
 function tablesWithSessionId(): string[] {
 	const found = new Set<string>();
-	// Direct: a `sessionId` field. Transitive: a `v.id()` field pointing at a
-	// table already in the set (`path_steps.pathId` → `paths.sessionId`).
-	// Iterate to a fixpoint so a chain of any depth is caught.
 	let grew = true;
 	while (grew) {
 		grew = false;
@@ -33,7 +21,6 @@ function tablesWithSessionId(): string[] {
 			if (found.has(name)) {
 				continue;
 			}
-			// validator.fields is the object validator's field map for a defineTable.
 			const fields: Record<string, any> =
 				(table as any).validator?.fields ?? {};
 			const references =
@@ -61,8 +48,6 @@ describe("session cascade reference graph", () => {
 	});
 
 	it("finds a non-trivial set (guards against a broken schema walk)", () => {
-		// If introspection silently returns [], the assertion above would pass
-		// only when both lists are empty — which they never are.
 		expect(tablesWithSessionId().length).toBeGreaterThanOrEqual(5);
 	});
 
@@ -73,13 +58,6 @@ describe("session cascade reference graph", () => {
 	});
 });
 
-/**
- * The same invariant one level down, for the vector store: an episodic key
- * class whose purge helper is never called leaves embeddings alive after the
- * rows that produced them are gone. Two classes exist now (sessions, and
- * quote replies — ADR 0007), and neither wipe loop touches a vector on its
- * own, so "there is a helper" is not the same fact as "something calls it".
- */
 function deletionSources(): string[] {
 	const roots = [
 		path.resolve(process.cwd(), "convex/jobs"),
@@ -107,9 +85,6 @@ describe("episodic key classes", () => {
 		expect(sources.length).toBeGreaterThanOrEqual(5);
 	});
 
-	// Profile-keyed, not session-keyed, so the schema walk above can't see it
-	// (ADR 0020): wipe and account deletion drop every row, retention the
-	// closed ones past cutoff. Behaviour is in compounding/stretches.test.ts.
 	it.each(["dataWipe.ts", "dataRetention.ts", "accountDeletionSteps.ts"])(
 		"%s deletes compounding stretches",
 		(file) => {
@@ -121,10 +96,6 @@ describe("episodic key classes", () => {
 		}
 	);
 
-	// Built from sessions but keyed by profile, so the schema walk can't see
-	// them either (#1075): nothing derived outlives its sources. Each deletion
-	// job drops both; account deletion splits its steps across two files.
-	// Behaviour: jobs' own tests and privacy/retention.test.ts.
 	const job = (...files: string[]) =>
 		files
 			.map((f) =>
@@ -144,21 +115,13 @@ describe("episodic key classes", () => {
 		expect(src).toContain(`ctx.db.delete("steadiness_insights"`);
 	});
 
-	// The memory cost ledger (#1076) is keyed by profile and holds no words,
-	// so data retention leaves it (it has its own 90-day log sweep); a wipe
-	// and account deletion drop it. Behaviour: memory/costLedger.test.ts.
 	it.each([
 		["data wipe", "dataWipe.ts"],
 		["account deletion", "accountDeletion.ts"],
 	])("%s drains the memory cost ledger", (_job, file) => {
-		// Called (or listed as a step), not just imported.
 		expect(job(file)).toMatch(DRAIN_MEMORY_COST_CALL);
 	});
 
-	// Memory items (#1078): those resting on a session die with it in
-	// purgeSessions (the schema walk above); a wipe and account deletion drain
-	// the rest, with the do-not-record list; memory off drops the items.
-	// Behaviour: memory/itemPurges.test.ts.
 	it.each([
 		["data wipe", "dataWipe.ts"],
 		["account deletion", "accountDeletion.ts"],
@@ -199,12 +162,6 @@ describe("episodic key classes", () => {
 	);
 });
 
-/**
- * Compounding and safeguard are separate axes with no cross-feed (#489):
- * safeguard watches the present moment, compounding one domain over weeks,
- * and neither reads the other. Crisis sessions still count as readings
- * (compounding/stretches.test.ts).
- */
 describe("compounding ⟂ safeguard", () => {
 	const src = (file: string) =>
 		fs.readFileSync(path.resolve(process.cwd(), "convex", file), "utf8");

@@ -1,12 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * The loader seam of the steadiness engine (#515): rows in the database →
- * readings → the dev query. Failure modes (see steadiness.test.ts for the
- * formula's): metadata whose session
- * was purged crashing the read, burned or crisis sessions dropped, a follow-up
- * answer joined to the wrong session or dated wrong, the person's timezone
- * ignored, and the query answering on a deployment without dev tools.
- */
 import type { WorkflowId } from "@convex-dev/workflow";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { internal } from "../_generated/api";

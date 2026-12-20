@@ -3,11 +3,6 @@ import type { MutationCtx } from "../_generated/server";
 
 export const MODERATION_BATCH_SIZE = 100;
 
-/**
- * Purge one bounded batch of a conversation's moderation verdicts. Returns
- * true when the batch was full — the caller must leave the conversation row
- * in place and come back, so a verdict never outlives its conversation.
- */
 export async function purgeModerationEvents(
 	ctx: MutationCtx,
 	conversationId: Id<"xolacer_conversations">
@@ -22,7 +17,6 @@ export async function purgeModerationEvents(
 	return events.length === MODERATION_BATCH_SIZE;
 }
 
-/** Delete a conversation and its verdicts; false if the verdicts need another pass. */
 export async function deleteConversationRow(
 	ctx: MutationCtx,
 	conversationId: Id<"xolacer_conversations">

@@ -5,7 +5,6 @@ const HOUR = 60 * MINUTE;
 
 type Notifications = Doc<"preferences">["notifications"];
 
-/** Local hour and minute in an IANA zone, or null for an unknown zone. */
 export function localTime(
 	timezone: string,
 	at: number
@@ -28,11 +27,6 @@ export function localTime(
 	}
 }
 
-/**
- * When the person's quiet window ends, if `at` is inside it; otherwise null.
- * Quiet before `dontReachBefore` or after `dontReachAfter`, local time. The
- * window ends on the hour `dontReachBefore`.
- */
 export function quietWindowEndsAt(
 	notifications: Notifications | undefined,
 	at: number
@@ -55,7 +49,6 @@ export function quietWindowEndsAt(
 	return onLocalHour(timezone, startOfHour + hoursToGo * HOUR, dontReachBefore);
 }
 
-/** Hours either way a clock change can shift a guess. */
 const MAX_CLOCK_CORRECTIONS = 3;
 
 /**

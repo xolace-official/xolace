@@ -1,15 +1,9 @@
-/**
- * Seeds the `quote_backgrounds` catalogue (B18) for tests that choose a
- * background. Rows go straight in with `t.run`: the catalogue is filled by the
- * upload script in a real deployment, so no client mutation writes it.
- */
 import type { TestConvex } from "convex-test";
 import type { Doc } from "../_generated/dataModel";
 import type schema from "../schema";
 
 type Row = Omit<Doc<"quote_backgrounds">, "_id" | "_creationTime">;
 
-/** Free stills and a Plus loop, enough for every preference test. */
 export const SEED_BACKGROUNDS: readonly Pick<
 	Row,
 	"key" | "kind" | "name" | "plus"

@@ -1,10 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * `generateDb.write` consumes the daily `pathsGenerate` slot in the same
- * transaction as the rows. The real rate-limiter component is registered so a
- * write that throws after the limit is taken provably rolls the slot back:
- * the retry lands, and the *third* attempt is the one refused.
- */
 import { describe, expect, it, vi } from "vitest";
 import rateLimiterSchema from "../../../node_modules/@convex-dev/rate-limiter/src/component/schema";
 import { internal } from "../../_generated/api";
@@ -52,11 +46,9 @@ describe("generateDb.write", () => {
 		).rejects.toThrow("posthog down");
 		stub.throwOnCapture = false;
 
-		// Retry lands — the failed attempt did not burn the slot.
 		await expect(
 			root.mutation(internal.ai.paths.generateDb.write, args)
 		).resolves.not.toBeNull();
-		// And only now is the day spent.
 		await expect(
 			root.mutation(internal.ai.paths.generateDb.write, args)
 		).resolves.toBeNull();

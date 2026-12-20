@@ -1,11 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * Memory items go wherever their sources go (#1078): with the session they
- * rest on (data retention), with personal memory off, the data wipe and
- * account deletion, each with its entry in the item lane. Memory off keeps
- * the do-not-record list: what they asked memory to forget stays forgotten.
- * The deletion jobs are real; RAG is the in-memory fake.
- */
 
 import type { WorkflowId } from "@convex-dev/workflow";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -27,7 +20,6 @@ vi.mock("../rag", () => ragFake(store));
 vi.mock("../lib/aggregates", () => aggregatesMock());
 vi.mock("../posthog", () => posthogMock());
 vi.mock("../revenuecat", () => revenuecatMock(false));
-// Account deletion forgets their push tokens; that component isn't mounted here.
 vi.mock("../lib/pushNotifications", async (orig) => ({
 	...(await orig<typeof import("../lib/pushNotifications")>()),
 	pushNotifications: { removeToken: async () => null },
@@ -49,7 +41,6 @@ afterEach(() => {
 	vi.useRealTimers();
 });
 
-/** A kept item resting on `sessionId`, with its entry in the item lane. */
 async function seedItem(
 	sessionId: Id<"sessions">
 ): Promise<Id<"memory_items">> {
@@ -96,7 +87,6 @@ async function seedDoNotRecord() {
 	);
 }
 
-/** What is left of a user's memory items, in the store and the lane. */
 const left = () =>
 	user.root.run(async (ctx) => ({
 		doNotRecord: (await ctx.db.query("memory_do_not_record").collect()).length,
@@ -195,8 +185,6 @@ describe("memory items follow their sources", () => {
 			ctx.db.patch("users", user.userId, { accountStatus: "purging" })
 		);
 
-		// One run does it all for this little; what it schedules after (push
-		// tokens, the auth record) is not memory's.
 		await user.root.mutation(internal.jobs.accountDeletion.purgeUser, {
 			userId: user.userId,
 		});
@@ -205,17 +193,12 @@ describe("memory items follow their sources", () => {
 	});
 });
 
-// ---------------------------------------------------------------
-// Each source, and outcome events (#1079)
-// ---------------------------------------------------------------
-
 const SOURCES: Record<string, Doc<"memory_items">["source"]> = {
 	kit: { installId: "install1", kind: "kit", kitId: "exam-week", version: 2 },
 	session: { kind: "session" },
 	user: { kind: "user" },
 };
 
-/** A tool from each source, the session one resting on `sessionId`. */
 async function seedToolOfEach(sessionId: Id<"sessions">) {
 	const ids: Record<string, Id<"memory_items">> = {};
 	for (const [name, source] of Object.entries(SOURCES)) {
@@ -248,7 +231,6 @@ async function seedToolOfEach(sessionId: Id<"sessions">) {
 	return ids;
 }
 
-/** An outcome event: a follow-up about `sessionId` credited `itemId`. */
 async function seedOutcome(
 	sessionId: Id<"sessions">,
 	itemId: Id<"memory_items">
@@ -277,7 +259,6 @@ async function seedOutcome(
 	});
 }
 
-/** The items left, by source, and the outcome events left. */
 const leftOfEach = () =>
 	user.root.run(async (ctx) => ({
 		outcomes: (await ctx.db.query("memory_outcome_events").collect()).length,
@@ -293,11 +274,8 @@ describe("every source, and what tools earned, follow their sources (#1079)", ()
 		});
 		const recent = await seedSession(user.root, user.profileId);
 		const ids = await seedToolOfEach(old);
-		// A follow-up about the old session, crediting the kit's tool; a
-		// recent one crediting the tool the old session taught.
 		await seedOutcome(old, ids.kit as Id<"memory_items">);
 		await seedOutcome(recent, ids.session as Id<"memory_items">);
-		// A recent follow-up crediting the user's tool: it rests on nothing old.
 		await seedOutcome(recent, ids.user as Id<"memory_items">);
 		await user.root.run(async (ctx) => {
 			const prefs = await ctx.db

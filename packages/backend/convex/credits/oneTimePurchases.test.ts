@@ -1,13 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * The one-time purchase seam (#1023) with a second product family plugged
- * in: the test-only family in `oneTimePurchases.probes.ts`, standing in for
- * gifts (#1022). Failure modes: a second family needs pack code to verify
- * its purchases; one of its transactions is recorded twice (a redelivered
- * webhook, the claim after the webhook); the pack grant hands its product
- * to the buyer as pack credits; it skips the sandbox rule or the check that
- * RevenueCat lists the transaction for that customer.
- */
 import { makeFunctionReference } from "convex/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../_generated/api";
@@ -32,7 +23,6 @@ vi.mock("../lib/rateLimits", async (orig) => ({
 vi.mock("../revenuecat", () => revenuecatMock(false));
 
 const PROBE = "credits/oneTimePurchases.probes";
-/** The probe family's one product: never a credit pack. */
 const THING = "xolace_probe_thing";
 
 const webhook = makeFunctionReference<"action", { body: unknown }, string>(
@@ -80,7 +70,6 @@ describe("a second product family through the webhook (#1023)", () => {
 			user.profileId
 		);
 
-		// A redelivery and a second event for the transaction record nothing more.
 		expect(await user.root.action(webhook, { body })).toBe("done");
 		expect(
 			await user.root.action(webhook, { body: event(user, "evt_2") })
@@ -106,7 +95,6 @@ describe("a second product family through the webhook (#1023)", () => {
 	});
 
 	it("takes an App Store sandbox purchase with no flag set", async () => {
-		// Prod: off, whatever the runner's environment says.
 		vi.stubEnv("REVENUECAT_ALLOW_TEST_STORE", "false");
 		const user = await asNewUser();
 		rc.buy(user.profileId, {
@@ -128,7 +116,6 @@ describe("a second product family through the webhook (#1023)", () => {
 	});
 
 	it("drops a Test Store purchase unless the flag allows it", async () => {
-		// Off for the first delivery, whatever the runner's environment says.
 		vi.stubEnv("REVENUECAT_ALLOW_TEST_STORE", "false");
 		const user = await asNewUser();
 		rc.buy(user.profileId, {
@@ -199,7 +186,6 @@ describe("a second product family through the claim (#1023)", () => {
 		expect(
 			await user.root.action(claim, { profileId: user.profileId })
 		).toEqual([null]);
-		// The pack it listed beside it is left for the pack family.
 		expect(await purchased(user)).toBe(0);
 	});
 });

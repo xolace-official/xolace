@@ -1,11 +1,3 @@
-/**
- * The memory eval reaches a deployment only through the Convex CLI, and only
- * your own: `scripts/target.ts` refuses a deploy key in the shell and any
- * deployment that isn't dev, local or anonymous (#1074), and this file
- * refuses a shell CONVEX_DEPLOYMENT that differs from this checkout's
- * `.env.local`, which could name someone else's dev deployment. There is no
- * flag to point it at staging or prod.
- */
 import { execFile, execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
@@ -15,7 +7,6 @@ import { type Target, targetFromArgs } from "../../../scripts/target";
 const BACKEND = path.join(import.meta.dirname, "../../..");
 const ENV_LOCAL = path.join(BACKEND, ".env.local");
 const execFileAsync = promisify(execFile);
-/** A persona's full answers come back as one JSON document. */
 const MAX_OUTPUT_BYTES = 256 * 1024 * 1024;
 
 export function ownDeployment(): Target {
@@ -31,12 +22,6 @@ export function ownDeployment(): Target {
 	return targetFromArgs([]);
 }
 
-/**
- * Push this checkout's functions and switch the eval on, both on your own
- * deployment. MEMORY_EVAL_SKIP_PUSH=1 is for a local backend that a running
- * `convex dev` already pushed (the memory gate): a second `convex dev` would
- * refuse the port it holds.
- */
 export function prepare(target: Target): void {
 	const opts = { cwd: BACKEND, stdio: "inherit" } as const;
 	if (target.pushFunctions && process.env.MEMORY_EVAL_SKIP_PUSH !== "1") {
@@ -60,12 +45,6 @@ const convexCli: ConvexCli = (args) =>
 const errorText = (error: unknown) =>
 	error instanceof Error ? error.message : String(error);
 
-/**
- * Switches the eval off again, so the gated functions refuse between runs.
- * Removing a variable that was never set (the run stopped first) succeeds, so
- * a failed remove is checked: off is fine, anything else throws with the
- * command that switches it off by hand.
- */
 export function finish(target: Target, cli: ConvexCli = convexCli): void {
 	const name = "MEMORY_EVAL_ENABLED";
 	try {
@@ -104,12 +83,6 @@ export async function convexRun<T>(
 	return (stdout.trim() ? JSON.parse(stdout) : null) as T;
 }
 
-/**
- * Runs `work` over `items`, at most `limit` at once, keeping order. On the
- * first failure no lane takes another item; the pool waits for the work
- * already running (so nothing is still writing when teardown starts), then
- * throws that first error.
- */
 export async function pool<T, R>(
 	items: T[],
 	limit: number,
@@ -149,21 +122,12 @@ export function commit(): string {
 	}
 }
 
-/**
- * A recording's finished runs, saved after each one so a later failure loses
- * none: each run's personas and its card writer cases (#1114).
- */
 export interface SavedRuns<T, C = unknown> {
 	commit: string;
 	personas: number;
 	runs: { cards?: C[]; personas: T[]; run: string }[];
 }
 
-/**
- * The finished runs a recording resumes from (`MEMORY_EVAL_RESUME`). Only runs
- * measured at this commit, over the same personas, may be averaged with new
- * ones, and only up to the runs asked for.
- */
 export function resumable<T, C>(
 	saved: SavedRuns<T, C>,
 	at: { commit: string; personas: number; runs: number }

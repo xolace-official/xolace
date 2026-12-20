@@ -13,7 +13,6 @@ import { scheduleWelcome } from "./outreach/welcome";
 import schema from "./schema";
 import { streakState } from "./streaks/state";
 
-// Full `users` document shape, mirroring schema.ts's `users` table exactly.
 const userDocValidator = v.object({
 	_creationTime: v.number(),
 	_id: v.id("users"),
@@ -37,16 +36,12 @@ const userDocValidator = v.object({
 	updatedAt: v.number(),
 });
 
-// Full `emotional_profiles` document shape, derived from schema.ts so a new
-// profile field can't break this query's return validation again.
 const profileDocValidator = v.object({
 	_creationTime: v.number(),
 	_id: v.id("emotional_profiles"),
 	...schema.tables.emotional_profiles.validator.fields,
 });
 
-// Full `intake_responses` document shape, derived from schema.ts so the two
-// can't drift.
 const intakeResponseDocValidator = v.object({
 	_creationTime: v.number(),
 	_id: v.id("intake_responses"),
@@ -59,9 +54,6 @@ const intakeResponseDocValidator = v.object({
  */
 export const getOrCreate = mutation({
 	args: {
-		// Self-reported by the client, non-authoritative — a display hint (settings
-		// screen), never a security-sensitive read. Stored as given. "email" is the
-		// dev/E2E test sign-in (Clerk +clerk_test address); widened, so additive.
 		authProvider: v.union(
 			v.literal("apple"),
 			v.literal("google"),
@@ -83,7 +75,6 @@ export const getOrCreate = mutation({
 			throw new Error("Not authenticated");
 		}
 
-		// Check if user already exists
 		const existingUser = await ctx.db
 			.query("users")
 			.withIndex("by_token", (q) =>
@@ -92,14 +83,6 @@ export const getOrCreate = mutation({
 			.unique();
 
 		if (existingUser) {
-			// Grace period: if the user signed back in before the cron
-			// purged their account, cancel the deletion and reactivate.
-			// "purging" is treated the same as "deleted": the sweep has
-			// claimed the account but the drain checks status per batch, so
-			// flipping back to "active" stops it (accountDeletion.ts:purgeUser).
-			// Without this, a stalled/failed purge leaves the user permanently
-			// stuck at "purging" — never re-selected by the sweep, never able
-			// to reactivate — and requireAuth locks them out.
 			if (
 				existingUser.accountStatus === "deleted" ||
 				existingUser.accountStatus === "purging"
@@ -109,9 +92,8 @@ export const getOrCreate = mutation({
 					deletionRequestedAt: undefined,
 					updatedAt: Date.now(),
 				});
-				// Best-effort, never blocks reactivation on a Stream hiccup — see
-				// `streamSetup.addToXolaceChannel`. Idempotent: Stream no-ops adding
-				// an id that's already a member.
+				// Idempotent: Stream no-ops adding an id that's already a
+				// member.
 				await ctx.scheduler.runAfter(
 					0,
 					internal.streamSetup.addToXolaceChannel,
@@ -123,8 +105,6 @@ export const getOrCreate = mutation({
 			return existingUser._id;
 		}
 
-		// A purged account's Clerk user is being deleted right now. An account made
-		// here would lose its sign-in when that lands, so wait it out instead.
 		if (await clerkDeletionInFlight(ctx, identity.tokenIdentifier)) {
 			throw new ConvexError({
 				code: "account_deleting",
@@ -134,9 +114,7 @@ export const getOrCreate = mutation({
 
 		const now = Date.now();
 
-		// Create emotional profile
 		const profileId = await ctx.db.insert("emotional_profiles", {
-			// A new profile has nothing to backfill, so live awards start now.
 			achievementsBackfilledAt: now,
 			createdAt: now,
 			currentStreak: 0,
@@ -148,7 +126,6 @@ export const getOrCreate = mutation({
 		await rankInsert(ctx, profileId);
 		await awardAchievement(ctx, profileId, "joined", now);
 
-		// Create preferences with defaults
 		await ctx.db.insert("preferences", {
 			avatarId: "default",
 			contributeByDefault: false,
@@ -168,8 +145,6 @@ export const getOrCreate = mutation({
 			theme: "system",
 		});
 
-		// Create user. authProviderAccountId is the server-verified Clerk subject,
-		// never the client arg. authProvider is the self-reported display hint.
 		const userId = await ctx.db.insert("users", {
 			accountStatus: "active",
 			authProvider: args.authProvider,
@@ -180,7 +155,6 @@ export const getOrCreate = mutation({
 			updatedAt: now,
 		});
 
-		// Initial consent records
 		const consentTypes = [
 			"reflection_pool_contribution",
 			"nudge_delivery",
@@ -198,12 +172,9 @@ export const getOrCreate = mutation({
 			});
 		}
 
-		// Every camper is a member of the Xolace channel from the moment their
-		// account exists (#374) — best-effort, see `streamSetup.addToXolaceChannel`.
 		await ctx.scheduler.runAfter(0, internal.streamSetup.addToXolaceChannel, {
 			profileId,
 		});
-		// Only here: a returning or reactivated user never gets a second one.
 		await scheduleWelcome(ctx, profileId);
 
 		return userId;
@@ -224,10 +195,9 @@ export const getCurrent = query({
 });
 
 /**
- * Who is signed in, for the CLI and desktop to confirm a login worked. Narrow on
- * purpose: no token identifier or Clerk ids, which a terminal would print.
- * Throws `user_not_found` for a Clerk account that never onboarded on mobile or
- * web, since only those clients create the `users` row today.
+ * Who is signed in, for the CLI and desktop to confirm a login worked. Narrow
+ * on purpose: no token identifier or Clerk ids. Throws `user_not_found` for a
+ * Clerk account that never onboarded on mobile or web.
  */
 export const getMe = query({
 	args: {},
@@ -253,10 +223,8 @@ export const getMe = query({
 });
 
 /**
- * Narrow query for the session-end screen's ReachFeedbackCard. Avoids pulling
- * getFullContext into a leaf screen just for one number.
- *
- * @deprecated Only the old session end's reach feedback card read it; the redesigned session end shows no card.
+ * @deprecated Only the old session end's reach feedback card read it; the
+ * redesigned session end shows no card.
  */
 // DEPRECATED(remove-after: app >= first version with the redesigned session end (S3)): Only the old session end's reach feedback card read it; the redesigned session end shows no card.
 export const getSessionCount = query({
@@ -273,11 +241,7 @@ export const getSessionCount = query({
  */
 export const getFullContext = query({
 	args: {
-		// The client's local day ("YYYY-MM-DD"). Value unused: it only changes the
-		// subscription's args at midnight, so the cached result re-runs without a
-		// write. Kept for builds that send it and no `now`.
 		day: v.optional(v.string()),
-		// When the streak and its revive are read: they lapse at their midnight.
 		now: queryNowArg,
 	},
 	handler: async (ctx, args) => {
@@ -288,10 +252,6 @@ export const getFullContext = query({
 			.withIndex("by_profile", (q) => q.eq("emotionalProfileId", profile._id))
 			.unique();
 
-		// Is there an active follow-up card? The client uses this to (a) call
-		// markReturn (emit the return event) only when needed — not a write on
-		// every foreground — and (b) decide reopen precedence (the follow-up sheet
-		// out-prioritizes ReturnWelcomeSheet). Cheap: ≤3 bounded index lookups.
 		let hasPendingFollowUp = false;
 		for (const status of ["pending", "ready", "shown"] as const) {
 			const card = await ctx.db
@@ -306,10 +266,6 @@ export const getFullContext = query({
 			}
 		}
 
-		// The intake answers, for the client's PostHog person-property backfill
-		// (T7, issue #267): an install that ran intake before the dual-write
-		// shipped never re-runs it, so app open is the only place those properties
-		// can still be set. One bounded index lookup, same as the rest of this.
 		const intake = await ctx.db
 			.query("intake_responses")
 			.withIndex("by_profile", (q) => q.eq("emotionalProfileId", profile._id))
@@ -336,9 +292,7 @@ export const getFullContext = query({
 		intake: v.union(intakeResponseDocValidator, v.null()),
 		preferences: v.union(preferencesDocValidator, v.null()),
 		profile: profileDocValidator,
-		/** The count a streak saver would rekindle right now (#437); absent when no revive is on offer. */
 		reviveStreak: v.optional(v.number()),
-		/** Freeze-aware live streak (#434) — profile.currentStreak is a stale mirror. */
 		streak: v.number(),
 		user: userDocValidator,
 	}),
@@ -367,7 +321,6 @@ export const requestDeletion = mutation({
 /**
  * Wipe all user content (sessions, reflections, emotional history) while
  * keeping the account, profile shell, preferences, and consent records intact.
- * Schedules a background job that processes deletions in batches.
  *
  * Idempotent: repeated calls while a wipe is in progress are no-ops.
  */

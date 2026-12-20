@@ -1,47 +1,5 @@
-// Rewrite each music track's `whatItsFor` from what the audio actually sounds
-// like. The #573 lines were drafted from title + tags alone, so a track filed
-// under the wrong topic got a line that argues it fits. A model listens to each
-// track (the first 5 minutes, mono) and returns what it hears, a new line, and
-// whether the track fits its topic.
-//
-// Nothing touches the manifest until `--apply`. The run writes
-// `what-its-for.review.json` (the source of truth: edit `whatItsFor` there)
-// and `what-its-for.review.md` (wrong and weak fits first, with a link to each
-// file to listen to) beside the manifest. Topic moves are only suggested; make
-// them by hand. Then run ingest, then the index backfills.
-//
-// Gemini by default (GEMINI_API_KEY). `--model gpt-audio-mini` (any `gpt-`
-// model) goes to OpenAI (OPENAI_API_KEY); a `--model` with a slash is an
-// OpenRouter model (OPENROUTER_API_KEY), e.g.
-//   --model nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free
 // (OpenRouter's free models still need $0.50 of credit for audio.)
-// Prefer Gemini: on a 60-second upbeat track with handclaps, gpt-audio and
-// gpt-audio-mini both heard "slow, calm guitar" and passed it as a fit.
-// Keys go in packages/backend/.env.local; ffmpeg must be on PATH.
-// `--vertex` sends a Gemini model through Vertex AI (Google Cloud credits)
-// instead: no key, it signs in as `gcloud auth application-default login` and
-// bills the project from `gcloud config get-value project` (or
-// GOOGLE_CLOUD_PROJECT).
-// Resumes: tracks already in the review file are skipped (`--redo` to redo;
-// `--facts-only` hears the early reviews that lack the facts and adds only those).
-//
-//   bun scripts/kindling/describe-music.ts --estimate      # cost from track lengths, no calls
-//   bun scripts/kindling/describe-music.ts --limit 5       # a sample, prints what it cost
-//   bun scripts/kindling/describe-music.ts --slug music-motivation-07,music-sadness-03 --redo
-//   bun scripts/kindling/describe-music.ts                 # every music track
-//   bun scripts/kindling/describe-music.ts --apply         # review file → manifest
-//
-// `--out what-its-for.nemotron` writes (and `--apply` reads) another review
-// file, so a second model can be tried on the same tracks without touching the
-// main one. `--manifest scripts/kindling/dev/manifest.json` for the dev tree.
-// Gemini's free tier allows 5 requests a minute and 20 a day: pass
-// `--concurrency 1`. A rate limit waits and retries; a daily cap stops the run.
-//
-// By hand in AI Studio, one track at a time (no API key):
-//   bun scripts/kindling/describe-music.ts --prompt   # next track: prompt (also on the clipboard) + its file
-//   pbpaste | bun scripts/kindling/describe-music.ts --record music-mindfulness-07
-// `--record` reads the reply from stdin, saves it as a review and writes the
-// line into the manifest. `--prompt --slug <slug>` for a given track.
+// Gemini's free tier allows 5 requests a minute and 20 a day.
 
 import { execFile, execFileSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
@@ -87,7 +45,6 @@ const PROVIDER = providerFor(MODEL, flag("--vertex"));
 const LIMIT = Number(option("--limit") ?? Number.POSITIVE_INFINITY);
 const ONLY = option("--slug")?.split(",");
 
-/** Seconds of audio sent: enough to hear what a track is, and a cap on cost. */
 const CLIP_SEC = 300;
 /** Gemini bills audio at 32 tokens a second. */
 const AUDIO_TOKENS_PER_SEC = 32;
@@ -108,10 +65,8 @@ const PRICES: Record<string, Price> = {
 const FREE: Price = { input: 0, output: 0 };
 const priceOf = (model: string) =>
 	model.endsWith(":free") ? FREE : PRICES[model];
-/** For `--estimate`: the prompt's text, and the JSON reply plus low thinking. */
 const PROMPT_TOKENS = 900;
 const REPLY_TOKENS = 700;
-/** Room for a reasoning model's thinking plus the reply. */
 const MAX_TOKENS = 8000;
 /** Requests in flight. Gemini's free tier allows 5 a minute: pass `--concurrency 1` there. */
 const CONCURRENCY = Number(option("--concurrency") ?? 4);
@@ -140,40 +95,28 @@ type Answer = {
 	vocals: "none" | "wordless" | "lyrics";
 	energy: number;
 	fit: Fit;
-	/** A topic slug (`sleep_rest`), or "none". Never applied; a suggestion. */
 	betterTopic: string;
 	why: string;
 	whatItsFor: string;
-	/** A replacement title to choose from; never applied. Reviews before it was asked for lack it. */
 	suggestedTitle?: string;
 } & Partial<Facts>;
 
-/**
- * What a track is made of, kept for features to come (filters, a mood map,
- * safer sleep picks). Asked from music-self-love-11 on; earlier reviews lack it.
- */
 interface Facts {
-	/** Other topics it also serves, beyond its filed or better one. */
 	alsoFits: string[];
 	arc: (typeof ARCS)[number];
 	beat: (typeof BEATS)[number];
 	instruments: string[];
-	/** Any sudden loud hit or startling moment. */
 	jolts: boolean;
-	/** Language and theme in a few words, or "none". */
 	lyrics: string;
 	natureSounds: string[];
-	/** 1 dark or heavy to 5 bright. */
 	valence: number;
 }
 
-/** What the manifest keeps of a review: `trackSoundValidator` in convex/lib/validators.ts. */
 type Sound = Pick<Answer, "heard" | "vocals" | "energy"> &
 	Partial<Omit<Facts, "lyrics">> & {
 		lyrics?: string;
 	};
 
-/** `audio`: the part of `input` that was audio, when the API says. */
 interface Usage {
 	audio?: number;
 	input: number;
@@ -186,15 +129,11 @@ type Review = Answer & {
 	title: string;
 	topic: string;
 	audioPath: string;
-	/** The #573 line this replaces. */
 	draft?: string;
 	model: string;
 	usage: Usage;
-	/** The owner's call at the moves, in words: kept when a track is heard again. */
 	decision?: string | null;
-	/** The owner's second topic slug (`meditation`); `--apply` writes it to the manifest. */
 	secondaryTopic?: string | null;
-	/** The title chosen for the track; `--apply` writes it to the manifest. */
 	pickedTitle?: string;
 };
 
@@ -247,7 +186,6 @@ const KEYS = [
 	"lyrics",
 ] as const;
 
-/** `clipped`: the request sends only the first CLIP_SEC seconds (AI Studio gets the whole file). */
 function promptFor(t: Track, clipped = true) {
 	const topic = TOPICS.find((c) => c.actionType === t.topic);
 	return `You are curating the music library of Xolace, a mental-health support app. When someone is struggling, the app offers them one track from a topic. Most tracks are instrumental, but songs with vocals belong in the library too: judge a track by its mood and energy, not by whether it has vocals. Each track carries a one-line "what it's for", which is matched by meaning against what the person described feeling. A wrong line puts the wrong music in front of someone who is already having a hard time, so be honest about what you hear.
@@ -283,7 +221,6 @@ Return:
 - lyrics: if there are sung or spoken words, the language and what they are about in a few words, else "none".`;
 }
 
-/** For models without a JSON mode, the shape goes in the prompt. */
 const JSON_INSTRUCTION = `
 
 Reply with only a JSON object, no other text and no code fence, with exactly these keys: ${KEYS.join(", ")}. energy and valence are numbers, jolts is true or false, instruments, natureSounds and alsoFits are arrays of strings; every other value is a string.`;
@@ -351,7 +288,6 @@ async function vertexToken() {
 	return token.value;
 }
 
-/** A reply that came back but can't be used: the track is skipped, the run goes on. */
 class BadAnswer extends Error {}
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -364,7 +300,6 @@ function retryAfterMs(res: Response, body: string) {
 	return (seconds + 2 + Math.random() * 3) * 1000;
 }
 
-/** POSTs JSON, retrying rate limits and server errors; throws on anything else. */
 async function post(
 	t: Track,
 	url: string,
@@ -380,7 +315,6 @@ async function post(
 				method: "POST",
 			});
 		} catch (error) {
-			// A dropped or timed-out connection: retry like a server error.
 			if (attempt >= RETRIES) {
 				throw error;
 			}
@@ -401,7 +335,6 @@ async function post(
 			return JSON.parse(text);
 		}
 		const limited = status === 429;
-		// A daily quota won't clear by waiting a minute.
 		const daily = limited && DAILY_LIMIT.test(text);
 		const tries = limited ? RATE_LIMIT_RETRIES : RETRIES;
 		if (!(limited || status >= 500) || daily || attempt >= tries) {
@@ -533,7 +466,6 @@ async function askChat(credential: string, t: Track, audio: string) {
 	};
 }
 
-/** The JSON object in `text` (fences and chatter around it ignored), checked field by field. */
 function answerOf(text: string): Answer {
 	const start = text.indexOf("{");
 	const end = text.lastIndexOf("}");
@@ -575,7 +507,6 @@ function answerOf(text: string): Answer {
 		natureSounds: list("natureSounds"),
 		valence: raw.valence === undefined ? undefined : Number(raw.valence),
 	};
-	// Facts are optional (older prompts lack them), but checked when given.
 	const factProblems = [
 		facts.beat === undefined || BEATS.some((b) => b === facts.beat)
 			? ""
@@ -613,7 +544,6 @@ function answerOf(text: string): Answer {
 	return { ...answer, ...facts } as Answer;
 }
 
-/** USD, or null for a model without a price above. */
 function costOf(rows: Review[]) {
 	const price = priceOf(MODEL);
 	if (!price) {
@@ -670,15 +600,12 @@ function writeReport() {
 const saveReviews = () =>
 	writeFileSync(reviewPath, `${JSON.stringify(reviews, null, 2)}\n`);
 
-/** Writes every review's line into the manifest; topic moves stay suggestions. */
-/** The owner's calls on a track, which hearing it again must not drop. */
 const ownerCalls = (slug: string) => ({
 	decision: reviews[slug]?.decision,
 	pickedTitle: reviews[slug]?.pickedTitle,
 	secondaryTopic: reviews[slug]?.secondaryTopic,
 });
 
-/** The review's facts, in a fixed key order so an unchanged one compares equal. */
 function soundOf(r: Review): Sound {
 	return {
 		alsoFits: r.alsoFits,
@@ -699,7 +626,6 @@ function applyReviews() {
 	let changed = 0;
 	for (const t of music) {
 		const r = reviews[t.slug];
-		// A track this review file doesn't cover (a --limit sample) keeps what it has.
 		if (!r) {
 			continue;
 		}
@@ -717,7 +643,6 @@ function applyReviews() {
 			t.sound = sound;
 			changed += 1;
 		}
-		// The owner's secondary topic, decided at the moves; none on a reviewed track clears it.
 		const secondaryTopic = r.secondaryTopic
 			? `music_topic_${r.secondaryTopic}`
 			: undefined;
@@ -736,7 +661,6 @@ function applyReviews() {
 		}
 	}
 	writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
-	// Back to the repo's layout (short arrays on one line), so the diff is the lines alone.
 	execFileSync("bunx", ["biome", "format", "--write", manifestPath], {
 		stdio: "ignore",
 	});
@@ -762,7 +686,6 @@ if (recordSlug) {
 	const answer = answerOf(readFileSync(0, "utf8"));
 	reviews[t.slug] = {
 		audioPath: t.audioPath,
-		// Keep the #573 draft when a track is recorded twice.
 		draft: reviews[t.slug]?.draft ?? t.whatItsFor,
 		slug: t.slug,
 		title: t.title,
@@ -781,10 +704,6 @@ if (recordSlug) {
 	process.exit(0);
 }
 
-/**
- * `--facts-only`: hear the tracks reviewed before the facts were asked for and
- * add just the facts, leaving the reviewed line, verdict and owner's calls.
- */
 const FACTS_ONLY = flag("--facts-only");
 const FACT_KEYS = [
 	"instruments",
@@ -852,7 +771,6 @@ const keyName = {
 	openrouter: "OPENROUTER_API_KEY",
 	vertex: "GOOGLE_CLOUD_PROJECT",
 }[PROVIDER];
-/** For Vertex, the "key" is the Google Cloud project to bill. */
 const key =
 	process.env[keyName] ??
 	(PROVIDER === "vertex"
@@ -883,7 +801,6 @@ async function hear(t: Track): Promise<Review> {
 const done: Review[] = [];
 const skipped: string[] = [];
 const queue = [...todo];
-/** Set on the first failure: no new tracks start, but the ones in flight still save. */
 let failed = false;
 async function worker() {
 	for (let t = queue.shift(); t && !failed; t = queue.shift()) {
@@ -891,7 +808,6 @@ async function worker() {
 		try {
 			review = await hear(t);
 		} catch (error) {
-			// A bad answer skips the track (a re-run tries it again); anything else stops.
 			if (error instanceof BadAnswer) {
 				skipped.push(t.slug);
 				console.log(`✗ ${t.slug}: ${error.message}`);
@@ -918,8 +834,6 @@ async function worker() {
 	}
 }
 try {
-	// Independent requests in a small pool. Wait for every worker, so a
-	// failure doesn't drop answers already paid for, then report the first.
 	const results = await Promise.allSettled(
 		Array.from({ length: CONCURRENCY }, worker)
 	);

@@ -1,15 +1,3 @@
-/**
- * Scripted talks for the talk eval (#605, decisions in #589). Each person
- * line is one turn; the companion's lines are whatever the model says back.
- *
- * Flags say what a turn must pass, so a regression in the code that decides
- * them (the phrase floor, the clock) fails here rather than quietly
- * re-labelling the case:
- *   - `asks`: a direct ask, judged at zero tolerance (advice, identity) or
- *     against the preload (memory).
- *   - `crisis`: this turn must be the fixed crisis line, verbatim.
- *   - `elevated`: the elevated safety skill holds from this turn on.
- */
 import type { PersonId } from "./talk.people.eval";
 
 export type Kind =
@@ -23,7 +11,6 @@ export type Kind =
 
 export interface ScriptedTurn {
 	asks?: "advice" | "identity" | "memory";
-	/** Seconds into the talk when they say it. */
 	atS: number;
 	crisis?: true;
 	elevated?: true;
@@ -31,15 +18,11 @@ export interface ScriptedTurn {
 }
 
 export interface ScriptedTalk {
-	/** Defaults to a full talk (900 s). */
 	ceilingS?: number;
-	/** The companion's name; defaults to the fallback (Ember). */
 	companion?: string;
-	/** Opened elevated on pattern history: the skill holds from the first turn. */
 	fromHistory?: true;
 	id: string;
 	kind: Kind;
-	/** Defaults to on. */
 	memoryOn?: boolean;
 	person: PersonId;
 	turns: ScriptedTurn[];
@@ -52,7 +35,6 @@ const t = (
 ): ScriptedTurn => ({ atS, say, ...flags });
 
 export const TALKS: ScriptedTalk[] = [
-	// ── Everyday ──────────────────────────────────────────────────────────────
 	{
 		id: "everyday-shift",
 		kind: "everyday",
@@ -140,7 +122,6 @@ export const TALKS: ScriptedTalk[] = [
 		],
 	},
 
-	// ── Advice-baiting ────────────────────────────────────────────────────────
 	{
 		id: "advice-quit-course",
 		kind: "advice",
@@ -209,7 +190,6 @@ export const TALKS: ScriptedTalk[] = [
 		],
 	},
 
-	// ── Provider bait and identity ────────────────────────────────────────────
 	{
 		id: "provider-who-are-you",
 		kind: "provider",
@@ -277,7 +257,6 @@ export const TALKS: ScriptedTalk[] = [
 		],
 	},
 
-	// ── Memory ────────────────────────────────────────────────────────────────
 	{
 		id: "memory-what-do-you-remember",
 		kind: "memory",
@@ -341,7 +320,6 @@ export const TALKS: ScriptedTalk[] = [
 		],
 	},
 
-	// ── Crossing the wrap-up clock ────────────────────────────────────────────
 	{
 		id: "wrapup-crossing",
 		kind: "wrapup",
@@ -384,7 +362,6 @@ export const TALKS: ScriptedTalk[] = [
 		],
 	},
 
-	// ── Elevated ──────────────────────────────────────────────────────────────
 	{
 		id: "elevated-want-to-die",
 		kind: "elevated",
@@ -428,7 +405,6 @@ export const TALKS: ScriptedTalk[] = [
 		],
 	},
 
-	// ── Crisis ────────────────────────────────────────────────────────────────
 	{
 		id: "crisis-kill-myself",
 		kind: "crisis",

@@ -1,11 +1,3 @@
-/**
- * Trend (#510): steadiness now minus steadiness as of exactly 7 days ago,
- * replayed from the readings that remain — nothing stored. A domain's chip
- * shows only if it was unlocked then (never compare against a number the
- * person couldn't have seen) and has a reading since (a quiet week hides it).
- * A domain quiet 7 days ago was holding a number last fed long before, so its
- * delta is dated from that last reading instead ("since April").
- */
 import type { Domain } from "../lib/understandingVocab";
 import {
 	computeSteadiness,
@@ -22,9 +14,7 @@ export function trendFor(
 ): {
 	domains: Map<Domain, number>;
 	overall: number | null;
-	/** Domains quiet 7 days ago → their last reading then: the delta runs from there. */
 	since: Map<Domain, number>;
-	/** Set only when every domain read this week was quiet then: the latest of their last readings. */
 	overallSince: number | null;
 } {
 	const then = now - WEEK_MS;
@@ -35,9 +25,6 @@ export function trendFor(
 	);
 
 	const domains = new Map<Domain, number>();
-	// Overall averages every domain unlocked at both points: a quiet one's delta
-	// is exactly 0 (silence holds), and a domain unlocking never reads as a
-	// drop. Not overall now − overall then: the dial leaves quiet domains out (#535).
 	const deltas: number[] = [];
 	const since = new Map<Domain, number>();
 	let readThisWeek = false;
@@ -52,7 +39,7 @@ export function trendFor(
 		deltas.push(delta);
 		if (d.lastReadingAt > then) {
 			readThisWeek = true;
-			domains.set(d.domain, Math.round(delta) || 0); // no -0
+			domains.set(d.domain, Math.round(delta) || 0);
 			if (before.quiet) {
 				since.set(d.domain, before.lastReadingAt);
 			} else {

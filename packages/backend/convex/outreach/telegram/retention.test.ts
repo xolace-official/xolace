@@ -1,11 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * #773: how long an inbound update is kept. Driven through the real webhook
- * route, the `telegramInbound` pool and the two retention crons. What can go
- * wrong: a handled update keeps the person's text; a row outlives its 30
- * days or goes early; an update the pool lost is never handled, or one that
- * keeps failing is put back forever.
- */
 import { describe, expect, it, vi } from "vitest";
 import { internal } from "../../_generated/api";
 import { asNewUser } from "../../test/harness.helpers";
@@ -112,7 +105,6 @@ describe("inbound retention", () => {
 		const update = messageUpdate(STRANGER_CHAT, "/help");
 		await post(user.root, update, secret);
 		vi.advanceTimersByTime(20 * MINUTE);
-		// As if it had been put back once already, and was still queued.
 		const queued = await eventOf(user.root, update);
 		if (!queued) {
 			throw new Error("no event");

@@ -1,8 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * Browse search, Lantern section (#549): active entries only, matched on the
- * ingest-written search text; an empty query searches nothing.
- */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "../_generated/api";
 import type { Doc } from "../_generated/dataModel";
@@ -140,7 +136,6 @@ describe("library.search.searchCatalogue", () => {
 		const r = await user.t.query(api.library.search.searchCatalogue, {
 			query: "sad",
 		});
-		// "Sadness" starts with the query, so it outranks the hub; word order is free.
 		expect(r.places.map((p) => [p.kind, p.slug])).toEqual([
 			["topic", "sadness"],
 			["hub", "sad-days"],
@@ -149,17 +144,14 @@ describe("library.search.searchCatalogue", () => {
 			query: "days sad",
 		});
 		expect(reordered.places.map((p) => p.slug)).toEqual(["sad-days"]);
-		// Prefix of a title word, not a substring: "a" is inside every title but starts none.
 		const letter = await user.t.query(api.library.search.searchCatalogue, {
 			query: "a",
 		});
 		expect(letter.places).toEqual([]);
-		// Trailing punctuation is dropped rather than failing every title.
 		const punct = await user.t.query(api.library.search.searchCatalogue, {
 			query: "sad?",
 		});
 		expect(punct.places.map((p) => p.slug)).toEqual(["sadness", "sad-days"]);
-		// See all reads the same places on their own, without the track searches.
 		expect(
 			await user.t.query(api.library.search.searchPlaces, { query: "sad" })
 		).toEqual(r.places);

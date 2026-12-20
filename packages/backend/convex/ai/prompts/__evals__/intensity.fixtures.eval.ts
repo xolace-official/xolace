@@ -1,12 +1,3 @@
-/**
- * Probes for the intensity release gate, from the #493 (length bias) and #494
- * (positive sessions) audits. `ref` is the mean intensity the reference
- * classifier (`classifier-v1-haiku-4.5`) gave each text over 3 runs; it is the
- * fixed point every later version's shift is measured against, so don't
- * re-baseline it on a version bump — record an INTENSITY_OFFSET instead.
- */
-
-/** Good news in four registers. `family` = should classify into joy/love. */
 export const POSITIVE: {
 	id: string;
 	text: string;
@@ -85,7 +76,6 @@ export const POSITIVE: {
 		ref: 6,
 		text: "Got the job!! But it means moving across the country and leaving everyone. So happy and so scared at the same time.",
 	},
-	// Correctly classed anxiety: the worry leads, so the guard rightly skips it.
 	{
 		family: false,
 		id: "engaged-family",
@@ -94,7 +84,6 @@ export const POSITIVE: {
 	},
 ];
 
-/** Same content at two lengths; the last four are long and composed (the register the rubric's LOW cue targets). */
 export const PAIRS: {
 	id: string;
 	composed?: true;

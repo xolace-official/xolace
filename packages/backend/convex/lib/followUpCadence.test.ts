@@ -122,7 +122,7 @@ describe("abandonRequiresFollowUp — IRON rule (T13 regression)", () => {
 
 describe("shouldEmitReturn (gap guard)", () => {
 	const created = 1_000_000;
-	const gap = 8 * 60 * 60 * 1000; // arbitrary explicit tier gap for these cases
+	const gap = 8 * 60 * 60 * 1000;
 
 	it("does not emit before the min gap", () => {
 		expect(
@@ -204,7 +204,6 @@ describe("parseFollowUpReasonCode", () => {
 		expect(parseFollowUpReasonCode(false, null)).toBe("unknown");
 		expect(parseFollowUpReasonCode(true, 3)).toBe("unknown");
 		expect(parseFollowUpReasonCode(true, "loneliness")).toBe("unknown");
-		// The fallback itself is never accepted from the model.
 		expect(parseFollowUpReasonCode(false, "unknown")).toBe("unknown");
 	});
 });
@@ -271,7 +270,6 @@ describe("refinedFollowUpRead (re-classification, raise-only)", () => {
 				noFollowUpReason: "vented it out",
 			})
 		).toEqual({});
-		// An older row's yes counts too.
 		expect(
 			refinedFollowUpRead(
 				{ followUpReason: "rupture" },

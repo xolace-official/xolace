@@ -40,7 +40,6 @@ export const revoke = mutation({
 		const { profile } = await requireAuth(ctx);
 		const now = Date.now();
 
-		// Get the latest consent record to carry forward the language version
 		const latest = await ctx.db
 			.query("consent_records")
 			.withIndex("by_profile_type", (q) =>

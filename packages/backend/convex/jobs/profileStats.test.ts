@@ -1,9 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * The profile's words teaser (`frequentWords`, shown as `recentWords`) holds
- * only words the memory gate lets be recited (#1075): never a crisis
- * session's, while how every session felt still counts in the emotion stats.
- */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";

@@ -4,17 +4,8 @@ import { httpAction, internalQuery } from "../_generated/server";
 import { r2 } from "../ai/paths/audioTracks";
 import schema from "../schema";
 
-/**
- * Public Lantern preview: what xolaceinc.com shows for a shared link
- * (`/lantern/<slug>`) to someone without the app. Cover, title, dek and story
- * descriptor of an entry that is live to readers, never its body, audio or a
- * curator-only field. Unauthenticated by design: slugs are public in every
- * share. The returns validator is the allow-list.
- */
-
 export const PREVIEW_PATH = "/lantern/preview";
 
-/** Slugs are kebab-case; anything else can't be one, so it never reaches the db. */
 const SLUG = /^[a-z0-9-]{1,128}$/;
 
 /**
@@ -38,7 +29,6 @@ const previewValidator = v.object({
 	title: v.string(),
 });
 
-/** One live entry's preview fields, or null for an unknown, draft or retired slug. */
 export const getPreview = internalQuery({
 	args: { slug: v.string() },
 	handler: async (ctx, { slug }) => {
@@ -46,11 +36,9 @@ export const getPreview = internalQuery({
 			.query("library_entries")
 			.withIndex("by_slug", (q) => q.eq("slug", slug))
 			.unique();
-		// Same gate as every reader list: drafts and retired entries are inactive.
 		if (!e?.active) {
 			return null;
 		}
-		// The 1280 WebP, then the uploaded original, then a plain hosted URL (as `coverOf`).
 		const key = e.cover1280Key ?? e.coverKey;
 		const coverUrl = key
 			? await r2.getUrl(key, { expiresIn: PREVIEW_COVER_TTL_SEC })
@@ -87,7 +75,6 @@ export const lanternPreview = httpAction(async (ctx, request) => {
 		slug,
 	});
 	if (!preview) {
-		// Cached too, so a retired entry drops off the site within the hour.
 		return json({ error: "not_found" }, 404, true);
 	}
 	return json(preview, 200, true);

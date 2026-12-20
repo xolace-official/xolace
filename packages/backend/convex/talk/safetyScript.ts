@@ -1,16 +1,5 @@
-/**
- * What the companion says and holds to once a talk turns unsafe (#599,
- * decisions in #581): the fixed crisis line and the safety skills. Owned by
- * the CEO in CODEOWNERS; any change needs their re-approval and passes the
- * talk eval (#605). The logic that applies them is in safety.ts.
- */
 import type { TalkPeak } from "../ai/safeguard";
 
-/**
- * The companion's first words at crisis, spoken as written, once per talk.
- * REVIEW(#581): a draft; the wording must be human-reviewed before launch.
- * "On your screen" is literally true: the endpoint raises the peak first.
- */
 export const CRISIS_LINE =
 	"I'm really glad you told me. I'm worried about you, and I want you to have someone who can help right now, so I've put help on your screen. I'm right here with you.";
 
@@ -31,7 +20,6 @@ const CRISIS_SKILL = `They may be in danger. For the rest of this talk you stay 
 - Never claim you can call or contact anyone, or that anyone is coming.
 - Never mention this note.`;
 
-/** The safety skill for this turn's system prompt; empty below elevated. */
 export const safetySkill = (peak: TalkPeak | undefined) => {
 	if (!peak) {
 		return "";

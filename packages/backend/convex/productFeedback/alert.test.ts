@@ -1,14 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * The feedback inbox's alert (#1066): one email per problem, idea or
- * concern, holding a link to the item in admin and never the user's words.
- * Feedback is sent through `productFeedback.submit` and the flag mutation;
- * the scheduled alert is then run by hand, with the Resend component stubbed
- * at `outreach/email/resend`. What can go wrong: the text, a name or an
- * address lands in the email; a flag emails the inbox; a deployment with no
- * recipient emails anyone; test mode is ignored; a concern doesn't stand out;
- * a send failure loses the feedback.
- */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
@@ -74,7 +64,6 @@ const CONTEXT = {
 const ALERT_JOB = "productFeedback/alert:send";
 
 beforeEach(() => {
-	// Scheduled jobs wait for `runAlerts`, never a real timer.
 	vi.useFakeTimers();
 	vi.setSystemTime(DEC_10);
 	h.queued.length = 0;
@@ -90,7 +79,6 @@ afterEach(() => {
 	vi.unstubAllEnvs();
 });
 
-/** Runs the scheduled alerts now, in place of the scheduler. */
 async function runAlerts(root: SeededUser["root"]): Promise<void> {
 	const jobs = await root.run(async (ctx) => {
 		const pending = (

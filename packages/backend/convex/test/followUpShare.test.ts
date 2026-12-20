@@ -1,17 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * Sharing a follow-up "what helped?" reflection to the peer pool (issue #449).
- *
- * Failure modes this guards — the pool is the one place user text leaves
- * their private space:
- * - raw text enters the pool (it must be distilled first, like session text)
- * - an acute or escalation card, or a crisis session's card, gets shared
- * - moderation-flagged text gets shared, or a moderation outage lets it through
- * - the distiller's NULL verdict is ignored
- * - a re-submit (even share → private → share) double-contributes
- * - consent revoked between submit and run is ignored
- * - blank text schedules a share
- */
 import type { WorkflowId } from "@convex-dev/workflow";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
@@ -40,8 +27,6 @@ vi.mock("../ai/cached", () =>
 	}))
 );
 
-// Fake timers keep the job `record` enqueues from firing on its own; each test
-// runs it explicitly so the stubbed model verdicts apply.
 beforeEach(() => {
 	vi.useFakeTimers();
 	stub.moderation = moderationResult();

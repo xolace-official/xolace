@@ -1,14 +1,3 @@
-/**
- * The raw material insights are written from (#526): code finds the facts,
- * the model only judges and writes. Failure modes: a "say vs after" pair from
- * a session with no check-in, or a domain offered on one pair; crowding out
- * flagged for a part that only went quiet because the person went quiet, or
- * one seen only a couple of times (two relief moments are not a part of life); an absence claimed on a week of evidence, or "never ended
- * lighter" when a check-in said lighter; a thread candidate whose neighbour is
- * the same domain, the seed itself, or a session that can't be cited (burned,
- * a quote reply); a crisis session's text sent as a search query; a relief
- * source that didn't end lighter.
- */
 import { describe, expect, it } from "vitest";
 import { type FactSession, rawMaterial } from "./insightFacts";
 

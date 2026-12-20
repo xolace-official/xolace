@@ -1,11 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * Exercise routing on meaning (#569, ADR 0021), end to end: `generateMirror`
- * picks the session's exercise and `getSwapOptions` offers the next one. The
- * ladder's safety and emotion steps stay rules; only the catch-all ranks the
- * `exercises` namespace by the mirror's own session vector. Faked as in
- * mirrorPipeline.test.ts: components, providers, and scheduled callees.
- */
 
 import { MockEmbeddingModelV3 } from "ai/test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -114,7 +107,6 @@ vi.mock("../episodicMemory", async (orig) => ({
 }));
 vi.mock("../jobs/reflectionDistiller", () => ({ distill: noopJob() }));
 
-// A catch-all session: no distress emotion, no ladder language.
 const CATCH_ALL = {
 	primaryEmotion: "sadness",
 	userLanguageTags: [] as string[],
@@ -163,7 +155,6 @@ async function seedExercises(
 	return byId;
 }
 
-/** Runs the mirror; `flagged` then marks its metadata at risk. */
 async function runMirror({ firstSession = false, flagged = false } = {}) {
 	const user = await asNewUser();
 	const titleOf = await seedExercises(user);
@@ -202,7 +193,6 @@ async function runMirror({ firstSession = false, flagged = false } = {}) {
 	return { sessionId, titleOf, user };
 }
 
-/** Runs the mirror and returns the matched title plus the swap sheet's next-best. */
 async function mirror(
 	options: { firstSession?: boolean; flagged?: boolean } = {}
 ) {

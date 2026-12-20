@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import { makeWav } from "./fixtures.helpers";
 import { WavDecoder } from "./wav";
 
-/** Decode `bytes` fed in chunks of `size`, collecting every channel. */
 function decodeAll(bytes: Uint8Array, size: number) {
 	const wav = new WavDecoder();
 	const channels: number[][] = [];
@@ -15,7 +14,6 @@ function decodeAll(bytes: Uint8Array, size: number) {
 	return channels;
 }
 
-/** RIFF header (12) plus the fmt chunk's id and size (8). */
 const FORMAT_TAG_AT = 20;
 
 const FRAMES = [
@@ -73,7 +71,6 @@ describe("WavDecoder", () => {
 		expect(() =>
 			new WavDecoder().decode(new TextEncoder().encode("ID3 not a wav"))
 		).toThrow("not a RIFF/WAVE file");
-		// 16-bit samples marked float: it reads float at 32 bits only.
 		const halfFloat = makeWav(FRAMES, { bits: 16 });
 		new DataView(halfFloat.buffer).setUint16(FORMAT_TAG_AT, 3, true);
 		expect(() => new WavDecoder().decode(halfFloat)).toThrow(

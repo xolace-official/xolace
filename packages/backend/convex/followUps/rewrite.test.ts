@@ -1,13 +1,3 @@
-// @vitest-environment edge-runtime
-/**
- * A follow-up anchored on a tool (#1104): once memory has read the session,
- * its follow-up is rewritten to ask about the tool the user said helped in
- * it, and the answer credits exactly that tool. Driven through the real
- * path: the follow-up's start, extraction with a model whose replies each
- * test sets, the check-in's read and its answer. The model is the only
- * stand-in (the workflow's start and cancel are faked, as its sleeps aren't
- * under test); RAG is the in-memory fake.
- */
 import batchWorkerTest from "@convex-dev/batch-worker/test";
 import workpoolTest from "@convex-dev/workpool/test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -38,10 +28,6 @@ vi.mock("../ai/reflectionAgent/trigger", () => ({
 const CARD_TEXT = "Work was loud on Tuesday. How is it sitting now?";
 const QUESTION = "The walk round the block helped last time. Did it help now?";
 
-/**
- * The model: extraction gets `items`, the card writer `CARD_TEXT`, the
- * anchor's writer `question` (or a failure). Every prompt is kept.
- */
 const model = vi.hoisted(() => ({
 	failQuestion: false,
 	items: '{"items":[]}',
@@ -74,7 +60,6 @@ vi.mock("../ai/providers/anthropic", async (orig) => ({
 		},
 	}),
 }));
-// The workflow's sleeps aren't under test: only its start and cancel.
 vi.mock("@convex-dev/workflow", async (orig) => {
 	const real = await orig<typeof import("@convex-dev/workflow")>();
 	let n = 0;
@@ -131,7 +116,6 @@ afterEach(() => {
 	vi.useRealTimers();
 });
 
-/** A finished session that earned a follow-up, and the follow-up's start. */
 async function sessionWithFollowUp(
 	rawInput = VENT,
 	safeguardLevel?: Doc<"sessions">["safeguardLevel"]
@@ -154,7 +138,6 @@ async function sessionWithFollowUp(
 	return sessionId;
 }
 
-/** Memory reads the session, as ingesting it queues, and all of it runs. */
 async function extract(sessionId: Id<"sessions">) {
 	await user.root.mutation(internal.memory.items.enqueueExtraction, {
 		sessionId,
@@ -177,7 +160,6 @@ async function cardOf(
 	return card;
 }
 
-/** The tools extraction kept from a session. */
 const toolsKept = () =>
 	user.root.run(async (ctx) =>
 		(await ctx.db.query("memory_items").collect()).filter(
@@ -194,7 +176,6 @@ const outcomes = () =>
 const questionsAsked = () =>
 	model.prompts.filter((p) => p.user.startsWith("Write the question"));
 
-/** A session whose follow-up memory anchored on the walk. */
 async function anchoredOnWalk() {
 	reply(WALK_TOOL);
 	const sessionId = await sessionWithFollowUp();
@@ -207,7 +188,6 @@ async function anchoredOnWalk() {
 	return { card, sessionId, toolId: walk._id };
 }
 
-/** Answer in the app, as a build sends it, then let what it scheduled run. */
 async function answer(
 	cardId: Id<"follow_up_cards">,
 	response: "lighter" | "still_here" | "heavier" | "processed",
@@ -230,7 +210,6 @@ describe("the rewrite after extraction", () => {
 			anchorItemId: toolId,
 			anchorKind: "tool",
 			anchorQuestion: QUESTION,
-			// Old builds, the nudge and the widget still read a feeling question.
 			cardText: CARD_TEXT,
 			status: "pending",
 		});
@@ -445,11 +424,6 @@ const EARLIER_TOOL_LINE = "Breathing out slowly helped them before.";
 const MOMENT_LINE = "Monday mornings tend to be hard.";
 const SEMANTIC_LINE = "Keeps coming back to the deadline at work.";
 
-/**
- * A memory profile with one told line and lines a follow-up never reads: one
- * resting on a guess, a told tool from another session and a confirmed
- * anticipated moment.
- */
 async function memoryProfile() {
 	const now = Date.now();
 	await user.root.run(async (ctx) => {
@@ -600,11 +574,6 @@ describe("the anchored tool's credit", () => {
 	});
 });
 
-// =============================================================
-// A person or other told item (#1106): the third rung, when the session
-// told memory of no tool that helped.
-// =============================================================
-
 const TOLD_QUESTION = "How are things feeling with Jade since?";
 const JADE_TEXT = "Their sister Jade has gone quiet on them.";
 const JADE = {
@@ -626,7 +595,6 @@ const JOB = {
 const JADE_VENT =
 	"I started a new job in September and my sister Jade hasn't called in weeks. It's eating at me.";
 
-/** A session whose follow-up memory anchored on Jade. */
 async function anchoredOnJade() {
 	model.question = TOLD_QUESTION;
 	reply(JOB, JADE);
@@ -702,7 +670,6 @@ describe("a follow-up about a person or other told item", () => {
 			anchorItemId: jadeId,
 			anchorKind: "told_item",
 			anchorQuestion: TOLD_QUESTION,
-			// Old builds, the nudge and the widget still read a feeling question.
 			cardText: CARD_TEXT,
 		});
 		expect(
@@ -840,7 +807,6 @@ describe("a follow-up about a person or other told item", () => {
 	] as const)("%s reads as %s", async (given, response) => {
 		const { card } = await anchoredOnJade();
 
-		// An app sends the response it shows the answer as; the server's wins.
 		await answer(card._id, "lighter", given);
 
 		expect(await cardOf(card.sessionId)).toMatchObject({

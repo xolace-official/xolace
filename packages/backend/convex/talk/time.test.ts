@@ -1,15 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * Talk time (#596), now credits refilled monthly (#966). Failure modes: a
- * new Plus person has no time to start; the monthly refill runs twice, or a
- * talk open at the refill eats into the new month, or its refund (or a
- * sweep) pushes the balance past the allotment; a talk starts with under
- * 2 min left (#967), or reserves more
- * than is left; a webhook redelivery charges twice; a duration past the
- * reservation over-refunds, a 0 s talk throws on a 0 refund; a lost webhook
- * holds the minutes forever; a talk that never connected blocks the retry; a
- * long non-crisis talk raises no alert.
- */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
@@ -43,9 +32,7 @@ vi.mock("../revenuecat", () => revenuecatMock(() => true));
 
 const SECRET = "wsec_test";
 const HOUR = 60 * 60 * 1000;
-// Wednesday 2026-10-21, noon UTC (test users have no timezone → UTC).
 const WED = Date.UTC(2026, 9, 21, 12);
-// The next month's first half hour, UTC.
 const NEXT_MONTH = Date.UTC(2026, 10, 1, 0, 30);
 
 beforeEach(() => {
@@ -142,10 +129,10 @@ describe("dayStartMs", () => {
 		expect(dayStartMs("2026-10-26", "UTC")).toBe(Date.UTC(2026, 9, 26));
 		expect(dayStartMs("2026-10-26", "America/New_York")).toBe(
 			Date.UTC(2026, 9, 26, 4)
-		); // EDT
+		);
 		expect(dayStartMs("2026-11-02", "America/New_York")).toBe(
 			Date.UTC(2026, 10, 2, 5)
-		); // EST
+		);
 		expect(dayStartMs("2026-10-26", "Asia/Tokyo")).toBe(
 			Date.UTC(2026, 9, 25, 15)
 		);
@@ -212,16 +199,14 @@ describe("talk time (#596, monthly since #966)", () => {
 			await attach(user, a.sessionId, id);
 			await webhook(user, id, durationS);
 		}
-		const b = await startTalk(user); // holds the remaining 600
+		const b = await startTalk(user);
 		await attach(user, b.sessionId, "conv_b");
 
 		vi.setSystemTime(NEXT_MONTH);
 		expect(await left(user)).toEqual({ secondsLeft: 1800 });
 		await webhook(user, "conv_b", 100);
-		// Its unused 500 was last month's: forfeited, not added to the new 1800.
 		expect(await left(user)).toEqual({ secondsLeft: 1800 });
 
-		// A second read the same month doesn't top up again.
 		const c = await startTalk(user);
 		await attach(user, c.sessionId, "conv_c");
 		await webhook(user, "conv_c", 60);
@@ -248,7 +233,7 @@ describe("talk time (#596, monthly since #966)", () => {
 
 	it("a talk that closes without connecting gives its time back at once", async () => {
 		const user = await asNewUser();
-		const { sessionId } = await startTalk(user); // no conversation, nothing said
+		const { sessionId } = await startTalk(user);
 		expect(await user.t.mutation(api.talk.session.end, { sessionId })).toBe(
 			false
 		);
@@ -261,15 +246,14 @@ describe("talk time (#596, monthly since #966)", () => {
 		const user = await asNewUser();
 		const { sessionId, talkKey } = await startTalk(user);
 		await webhook(user, "conv_unattached", 120, { sessionId: "nope", talkKey });
-		expect(await left(user)).toEqual({ secondsLeft: 900 }); // a wrong id charges nothing
+		expect(await left(user)).toEqual({ secondsLeft: 900 });
 		await webhook(user, "conv_unattached", 120, {
 			sessionId,
 			talkKey: "wrong",
 		});
-		expect(await left(user)).toEqual({ secondsLeft: 900 }); // nor a wrong key
+		expect(await left(user)).toEqual({ secondsLeft: 900 });
 		await webhook(user, "conv_unattached", 120, { sessionId, talkKey });
 		expect(await left(user)).toEqual({ secondsLeft: 1680 });
-		// The key also attaches it, so their copy is deleted (not left forever).
 		expect(fetch).toHaveBeenCalledWith(
 			expect.stringContaining("conv_unattached"),
 			expect.objectContaining({ method: "DELETE" })
@@ -283,10 +267,10 @@ describe("talk time (#596, monthly since #966)", () => {
 
 	it("a late webhook still gets a released talk's copy deleted", async () => {
 		const user = await asNewUser();
-		const { sessionId, talkKey } = await startTalk(user); // app died before attaching
-		await user.t.mutation(api.talk.session.end, { sessionId }); // idle close releases it
+		const { sessionId, talkKey } = await startTalk(user);
+		await user.t.mutation(api.talk.session.end, { sessionId });
 		await webhook(user, "conv_late", 120, { sessionId, talkKey });
-		expect(await left(user)).toEqual({ secondsLeft: 1800 }); // nothing left to charge
+		expect(await left(user)).toEqual({ secondsLeft: 1800 });
 		expect(fetch).toHaveBeenCalledWith(
 			expect.stringContaining("conv_late"),
 			expect.objectContaining({ method: "DELETE" })

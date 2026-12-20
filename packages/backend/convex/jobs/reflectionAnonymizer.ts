@@ -4,7 +4,6 @@ import { internalAction, internalQuery } from "../_generated/server";
 import { isPoolable } from "../lib/poolability";
 import schema from "../schema";
 
-// Doc validators derived from the schema so the return type can't drift.
 const sessionDoc = v.object({
 	_creationTime: v.number(),
 	_id: v.id("sessions"),
@@ -16,10 +15,6 @@ const metadataDoc = v.object({
 	...schema.tables.emotional_metadata.validator.fields,
 });
 
-/**
- * Load session + its metadata for anonymization.
- * Queries metadata by sessionId (1:1) to avoid picking up a different session's data.
- */
 export const loadSessionForAnonymize = internalQuery({
 	args: { sessionId: v.id("sessions") },
 	handler: async (ctx, args) => {
@@ -41,13 +36,6 @@ export const loadSessionForAnonymize = internalQuery({
 	),
 });
 
-/**
- * Contribute a session's distilled reflection into the anonymous pool.
- * Called after session completion when user chose to contribute.
- *
- * Uses the pre-generated distilledText (voice-preserving, first-person).
- * Falls back to mirrorText if distillation wasn't generated or returned NULL.
- */
 export const anonymize = internalAction({
 	args: {
 		sessionId: v.id("sessions"),
@@ -63,14 +51,12 @@ export const anonymize = internalAction({
 
 		const { session, metadata } = result;
 		if (!isPoolable(session)) {
-			return; // see lib/poolability.ts
+			return;
 		}
 		if (!metadata) {
 			return;
 		}
 
-		// Prefer distilled text (first-person, voice-preserving)
-		// Fall back to mirror text (second-person, AI voice)
 		const displayText =
 			(session as { distilledText?: string }).distilledText ??
 			(session as { mirrorText?: string }).mirrorText;

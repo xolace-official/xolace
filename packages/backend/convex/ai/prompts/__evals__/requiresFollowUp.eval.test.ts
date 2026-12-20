@@ -1,21 +1,3 @@
-/**
- * Live-Haiku eval for the classifier's `requiresFollowUp` flag.
- *
- * Run: `bun run test:evals`
- * Requires ANTHROPIC_API_KEY (vitest.config.ts loads .env.local). Skips cleanly when
- * the key is absent so CI without secrets stays green.
- *
- * This is a calibration eval, not a unit test — it calls the real model. A
- * couple of borderline misses are acceptable signal, not a hard failure; the
- * suite asserts overall accuracy >= 0.8 across the labeled set plus exact
- * correctness on the unambiguous anchors.
- *
- * A second suite checks the rubric line the model says it applied
- * (`followUpReasonCode`), on the same answers: one model call per case serves
- * both. A miss there reads "no/future_worry" or "yes/unknown", which shows
- * which rule the model followed. `codes` lists every line a careful reader
- * could pick for the case.
- */
 import type { FollowUpReasonCode } from "../../../lib/followUpCadence";
 import {
 	CLASSIFIER_MODEL,
@@ -30,12 +12,10 @@ import { type LabeledCase, runLabeledEval } from "./harness.eval";
 type Case = LabeledCase<boolean> & {
 	input: string;
 	entryType?: string;
-	/** The rubric lines that fit this case; the first is the most likely. */
 	codes: FollowUpReasonCode[];
 };
 
 const CASES: Case[] = [
-	// --- true: unresolved, high-stakes ---
 	{
 		anchor: true,
 		codes: ["grief"],
@@ -92,7 +72,6 @@ const CASES: Case[] = [
 		note: "rupture, unresolved",
 	},
 
-	// --- true: worry or stress that is intense, not just present ---
 	{
 		codes: ["high_stakes_worry"],
 		expected: true,
@@ -122,7 +101,6 @@ const CASES: Case[] = [
 		note: "stress with acute distress, falling apart",
 	},
 
-	// --- false: discharged / low stakes / future-anxiety / positive ---
 	{
 		anchor: true,
 		codes: ["discharged"],
@@ -187,7 +165,6 @@ const CASES: Case[] = [
 	},
 ];
 
-/** One live call per case, shared by both suites. */
 const answers = new Map<Case, Promise<ClassificationResult>>();
 
 function classify(c: Case): Promise<ClassificationResult> {
@@ -203,7 +180,6 @@ function classify(c: Case): Promise<ClassificationResult> {
 			c.entryType ?? "open_prompt"
 		);
 		const anthropic = getAnthropicClient();
-		// Production's budget (classifierAction): the reason fields add tokens.
 		const res = await anthropic.messages.create({
 			max_tokens: 512,
 			messages: [{ content: prompt.user, role: "user" }],
@@ -231,10 +207,8 @@ runLabeledEval(
 
 const side = (flag: boolean) => (flag ? "yes" : "no");
 
-/** Expected as "yes/grief"; a fitting answer maps onto it, a miss shows itself. */
 const CODE_CASES = CASES.map((c) => ({
 	...c,
-	// Only the clearest cases anchor the code: the others may fit two lines.
 	anchor: c.anchor === true && c.codes.length === 1,
 	expected: `${side(c.expected)}/${c.codes[0]}`,
 	source: c,
@@ -251,7 +225,6 @@ runLabeledEval(
 			: `${side(r.requiresFollowUp)}/${code}`;
 	},
 	{
-		// Below the flag's 0.8: a right flag on a neighbouring line is a miss here.
 		threshold: 0.7,
 	}
 );

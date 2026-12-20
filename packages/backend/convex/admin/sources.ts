@@ -3,12 +3,6 @@ import { adminMutation, adminQuery } from "../lib/adminAuth";
 import schema from "../schema";
 import { ADMIN_LIST_LIMIT, adminStamp, assertSlug, notFound } from "./edits";
 
-/**
- * Library sources for the admin (admin v1 step 6): the publishers entries
- * credit and the terms we reuse them under. No publish step: a save writes
- * straight through, and every entry crediting the source shows it at once.
- */
-
 const {
 	editedBy: _editedBy,
 	sha256: _sha256,

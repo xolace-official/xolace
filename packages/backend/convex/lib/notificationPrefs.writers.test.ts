@@ -2,16 +2,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 
-/**
- * `notifications.dailyQuote` and the time zone change only through
- * `updateNotificationPrefs`, which moves the `daily_quote_pushes` row (and the
- * event nudges) with them. This scans the backend's source for any other write
- * of `preferences.notifications`. Lexical: a write by id alone
- * (`ctx.db.patch(id, …)`, no table name) is not seen.
- */
 const WRITER = "lib/notificationPrefs.ts";
 
-/** Fresh rows written whole, with notifications at their defaults. */
 const INSERTS: Record<string, string> = {
 	"memoryEval/seed.ts": "a memory eval persona's preferences",
 	"users.ts": "a new account's preferences",
@@ -39,7 +31,6 @@ function sources(dir = ROOT): string[] {
 	});
 }
 
-/** Each `preferences` write in the source: its kind, line and argument text. */
 function preferencesWrites(src: string) {
 	return [...src.matchAll(PREFERENCES_WRITE)].map((match) => {
 		const open = match.index + match[0].indexOf("(");
@@ -63,7 +54,6 @@ function preferencesWrites(src: string) {
 	});
 }
 
-/** Where a source writes notification preferences outside the one writer. */
 function strayWrites(file: string, src: string): string[] {
 	if (file === WRITER) {
 		return [];

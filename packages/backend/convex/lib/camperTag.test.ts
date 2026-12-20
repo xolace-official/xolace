@@ -5,8 +5,6 @@ const SHAPE = /^[A-Z0-9]{4}$/;
 
 describe("generateCamperTag", () => {
 	it("never returns a taken tag", () => {
-		// Every tag over one small alphabet slice is taken, so the draw has to
-		// keep going until it lands outside it.
 		const taken = new Set<string>();
 		for (const a of "AB") {
 			for (const b of "AB") {
@@ -27,8 +25,6 @@ describe("generateCamperTag", () => {
 
 describe("camperTagOf", () => {
 	it("keeps a new draw off a legacy row's visible name", () => {
-		// The whole point: an exclusion list built from unhealed rows still
-		// excludes what those rows are displayed as.
 		const rows = [
 			{ _id: "kd7abc4f2a" },
 			{ _id: "kd7abcbbbb", camperTag: "CCCC" },

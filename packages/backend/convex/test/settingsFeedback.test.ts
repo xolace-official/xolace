@@ -1,15 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * Settings' "Send feedback" is product feedback (#1068, ADR 0010). Builds
- * before #1068 still send it as reflection feedback of type `general`; the
- * backend saves it into `product_feedback` instead, as kind `general`, from
- * "settings", with what the old build can't say marked "unknown". The
- * one-off migration moves the `general` rows already saved there. Failure
- * modes: an old build's note lands in the reflection table, loses its alert,
- * or changes the call's answer; the other reflection types move too; the
- * migration loses a row's words, time or owner, keeps the original, or moves
- * a row twice.
- */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import { scheduled, scheduledCalls } from "./fixtures.helpers";

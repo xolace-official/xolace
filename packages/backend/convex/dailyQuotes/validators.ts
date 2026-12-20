@@ -1,10 +1,5 @@
 import { type Infer, v } from "convex/values";
 
-/**
- * The daily quote push's literals (B19). Their own module, with no imports
- * beyond `convex/values`, so the schema can take them without a cycle.
- */
-
 /** When in the person's day the daily quote comes: 08:00, 13:00 or 19:00 local. */
 export const dailyQuoteSlotValidator = v.union(
 	v.literal("morning"),

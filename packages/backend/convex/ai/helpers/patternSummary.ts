@@ -1,8 +1,3 @@
-/**
- * Build a human-readable pattern summary from session context.
- * Fed into the LLM prompts as background context.
- */
-
 interface RecentMetadataEntry {
 	granularLabel?: string;
 	intensity: number;
@@ -37,17 +32,6 @@ interface PatternSummaryInput {
 	recentSessions: RecentSessionEntry[];
 }
 
-/**
- * Builds a single-line human-readable summary of a user's profile, recent emotion patterns, recent path preferences, and mirror tone for inclusion in an LLM prompt.
- *
- * @param input - Object containing:
- *   - profile: user profile stats (`sessionCount`, `currentStreak`, `dominantEmotionTags`)
- *   - recentMetadata: recent emotion metadata entries (`primaryEmotion`, `intensity`, `thematicTags`)
- *   - recentSessions: recent session entries (may include `pathChosen` and `mirrorText`)
- *   - isFirstSession: when true returns a concise "first session" message instead of aggregated history
- *   - mirrorTone: the mirror tone string to append
- * @returns A single-line summary string describing sessions, dominant emotions, average intensity (out of 10), intensity trend when available, up to five themes, path preferences, and the mirror tone.
- */
 export function buildPatternSummary(input: PatternSummaryInput): string {
 	const {
 		profile,
@@ -63,7 +47,6 @@ export function buildPatternSummary(input: PatternSummaryInput): string {
 
 	const lines: string[] = [];
 
-	// Profile stats
 	lines.push(
 		`Sessions: ${profile.sessionCount}. Streak: ${profile.currentStreak}.`
 	);
@@ -74,7 +57,6 @@ export function buildPatternSummary(input: PatternSummaryInput): string {
 
 	lines.push(...buildEmotionPatternLines(recentMetadata));
 
-	// Path preferences
 	if (recentSessions.length > 0) {
 		const pathCounts = new Map<string, number>();
 		for (const s of recentSessions) {
@@ -96,14 +78,6 @@ export function buildPatternSummary(input: PatternSummaryInput): string {
 	return lines.join(" ");
 }
 
-/**
- * Slim variant for the ARTICULATOR prompt: only the signals that shape
- * how a mirror is written — recent emotions, average intensity, themes,
- * and the intensity trend. Session/streak counts, path preferences, and
- * mirror tone are omitted: they don't inform mirror-writing, and tone
- * already has its own dedicated section in the articulator prompt.
- * Longitudinal identity comes from the semantic profile block instead.
- */
 export function buildArticulatorPatternSummary(
 	input: Pick<PatternSummaryInput, "recentMetadata" | "isFirstSession">
 ): string {
@@ -114,7 +88,6 @@ export function buildArticulatorPatternSummary(
 	return lines.length > 0 ? lines.join(" ") : "No recent emotional data.";
 }
 
-/** Emotion-pattern lines computed from recent metadata, shared by both variants. */
 function buildEmotionPatternLines(
 	recentMetadata: RecentMetadataEntry[]
 ): string[] {
@@ -152,7 +125,6 @@ function buildEmotionPatternLines(
 		lines.push(`Themes: ${[...allThemes].slice(0, 5).join(", ")}.`);
 	}
 
-	// Intensity trend (non-overlapping windows)
 	if (recentMetadata.length >= 4) {
 		const windowSize = Math.floor(recentMetadata.length / 2);
 		const recent = recentMetadata.slice(0, windowSize).map((m) => m.intensity);
@@ -173,12 +145,6 @@ function buildEmotionPatternLines(
 	return lines;
 }
 
-/**
- * Collect up to the first three non-empty mirror texts from recent sessions to reduce repetition.
- *
- * @param recentSessions - Array of session entries to extract mirrorText from; entries without `mirrorText` are ignored.
- * @returns An array of up to three mirror texts in the same order they appeared in `recentSessions`.
- */
 export function collectRecentMirrors(
 	recentSessions: RecentSessionEntry[]
 ): string[] {

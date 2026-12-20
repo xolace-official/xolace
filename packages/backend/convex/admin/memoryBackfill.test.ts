@@ -1,10 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * #1086: an admin plans, starts, pauses and resumes the memory backfill for
- * one user or a cohort, optionally over their full history. What can go
- * wrong: a non-admin gets in; a step leaves no audit row; a plan spends
- * before anyone has seen its size and cost.
- */
 import batchWorkerTest from "@convex-dev/batch-worker/test";
 import workpoolTest from "@convex-dev/workpool/test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -34,7 +28,6 @@ vi.mock("../lib/aggregates", () => aggregatesMock());
 vi.mock("../posthog", () => posthogMock());
 vi.mock("../revenuecat", () => revenuecatMock(false));
 
-/** The model: no items, every call counted. */
 const model = vi.hoisted(() => ({ calls: 0 }));
 vi.mock("../ai/providers/anthropic", async (orig) => ({
 	...(await orig<typeof import("../ai/providers/anthropic")>()),
@@ -75,7 +68,6 @@ afterEach(() => {
 const admin = () => asAdmin(ADMIN, user.root);
 const settle = () => user.root.finishAllScheduledFunctions(vi.runAllTimers);
 
-/** A mirrored session of theirs `daysAgo`. */
 async function past(daysAgo: number): Promise<void> {
 	const at = Date.now() - daysAgo * DAY;
 	const sessionId = await seedSession(user.root, user.profileId, {

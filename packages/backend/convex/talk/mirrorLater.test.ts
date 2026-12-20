@@ -1,14 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * "Just end": the mirror is still made, then the talk closes into the
- * timeline. Failure modes: home picks the talk up and opens its processing →
- * mirror screens anyway; the talk closes before its reading is stored, so the
- * completion's jobs miss it; the delivered mirror is left open, or never
- * counts as a reflection; an escalated mirror closes silently, its help
- * unseen; a failed mirror shows its error on home, or is never retried, or
- * retries forever; a talk with nothing said gets a mirror; an old client (no
- * `mirrorLater`) stops getting its mirror on home.
- */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
@@ -33,7 +23,6 @@ vi.mock("../lib/rateLimits", async (orig) => ({
 vi.mock("../revenuecat", () => revenuecatMock(() => true));
 
 beforeEach(() => {
-	// setTimeout too: the scheduled mirror generation waits, and each test delivers its own.
 	vi.useFakeTimers({ toFake: ["Date", "setTimeout"] });
 	vi.setSystemTime(Date.UTC(2026, 9, 21, 12));
 	return () => vi.useRealTimers();
@@ -45,7 +34,6 @@ const MIRROR = {
 	toneUsed: "gentle" as const,
 };
 
-/** A talk where the person said something, still open. */
 async function talk(user: SeededUser, said = "Work is too much.") {
 	const { sessionId, talkKey } = await user.t.mutation(
 		internal.talk.session.start,
@@ -93,7 +81,6 @@ describe("talk.session.end with mirrorLater", () => {
 			sessionId,
 			...MIRROR,
 		});
-		// Delivered, but its reading isn't stored yet: still open, still hidden.
 		await user.root.mutation(internal.sessions.closeMirrorLater, {
 			sessionId,
 		});
@@ -102,7 +89,6 @@ describe("talk.session.end with mirrorLater", () => {
 		});
 		expect(await user.t.query(api.sessions.getActive, {})).toBeNull();
 
-		// generateMirror's tail: the reading is in, so it closes.
 		await seedMetadata(user.root, sessionId, user.profileId);
 		await user.root.mutation(internal.sessions.closeMirrorLater, {
 			sessionId,
@@ -117,7 +103,6 @@ describe("talk.session.end with mirrorLater", () => {
 			"reflect"
 		);
 
-		// The distiller lands after the close; episodic memory still reads it.
 		await user.root.mutation(internal.sessions.storeDistilledText, {
 			distilledText: "Work is heavy.",
 			sessionId,
@@ -151,7 +136,6 @@ describe("talk.session.end with mirrorLater", () => {
 	it("closes a mirror already delivered when the end lands second", async () => {
 		const user = await asNewUser();
 		const sessionId = await talk(user);
-		// The disconnect's plain end, then its mirror, before the "End" call.
 		await user.t.mutation(api.talk.session.end, { sessionId });
 		await user.root.mutation(internal.sessions.deliverMirror, {
 			sessionId,
@@ -176,7 +160,6 @@ describe("talk.session.end with mirrorLater", () => {
 			mirrorLater: true,
 			sessionId: ended,
 		});
-		// An old client's talk, delivered alongside: it still waits the day.
 		const other = await asNewUser(2, user.root);
 		const kept = await talk(other);
 		await other.t.mutation(api.talk.session.end, { sessionId: kept });
@@ -187,7 +170,6 @@ describe("talk.session.end with mirrorLater", () => {
 			});
 		}
 
-		// The cron's 30 minutes, not the 24 hours a talk waits for its person.
 		vi.setSystemTime(Date.now() + 31 * 60 * 1000);
 		await user.root.mutation(internal.sessions.checkAbandoned, {});
 		expect(await session(user, ended)).toMatchObject({
@@ -227,7 +209,6 @@ describe("talk.session.end with mirrorLater", () => {
 			});
 		}
 
-		// Out of retries: it goes quietly, like a talk nobody came back to.
 		await fail();
 		expect(await session(user, sessionId)).toMatchObject({
 			state: "abandoned",
@@ -274,12 +255,9 @@ describe("talk.session.end with mirrorLater", () => {
 			_id: sessionId,
 			state: "error",
 		});
-		// Retry with no text from the client: the server reprocesses what it stored.
 		await user.t.mutation(api.sessions.retrySession, { sessionId });
 		const retried = await session(user, sessionId);
 		expect(retried).toMatchObject({ state: "processing" });
-		// The failure's code and message go with it, or the next failure would
-		// be read as this one.
 		expect(retried?.errorCode).toBeUndefined();
 		expect(retried?.errorMessage).toBeUndefined();
 	});
@@ -303,7 +281,6 @@ describe("talk.session.end with mirrorLater", () => {
 		const sessionId = await talk(user);
 		await user.t.mutation(api.talk.session.markMirrorLater, { sessionId });
 
-		// No `end` call: the idle check closes the talk.
 		vi.setSystemTime(Date.now() + TALK_IDLE_MS);
 		await user.root.mutation(internal.talk.session.finalizeIfIdle, {
 			sessionId,

@@ -1,8 +1,3 @@
-/**
- * #690: the content scripts (badge art, quote backgrounds, Kindling, Library)
- * never reach prod or staging by default. What can go wrong: a bare run follows a CONVEX_DEPLOY_KEY left in the shell (it beats
- * CONVEX_DEPLOYMENT in the Convex CLI) or a `.env.local` pointing at prod.
- */
 import { describe, expect, it } from "vitest";
 import { catalogueFor, resolveTarget } from "./target";
 

@@ -1,10 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * #434: streak freeze. What can go wrong: a freeze bridges more than the days
- * it covers, originates a streak from nothing, gets consumed twice, writes an
- * activity_log row, never gets earned or earns past the cap, or the display
- * still lapses a non-reflect streak off lastSessionAt.
- */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Doc } from "../_generated/dataModel";
@@ -23,7 +17,7 @@ vi.mock("../lib/aggregates", () => aggregatesMock());
 vi.mock("../revenuecat", () => revenuecatMock(false));
 
 const DAY = 24 * 60 * 60 * 1000;
-const BASE = Date.UTC(2026, 0, 5, 12); // noon UTC; test users have no timezone → UTC
+const BASE = Date.UTC(2026, 0, 5, 12);
 const at = (day: number) => BASE + day * DAY;
 
 const record = (
@@ -100,7 +94,6 @@ describe("streak freeze (#434)", () => {
 		expect(await frozen(user)).toEqual(["2026-01-07"]);
 		expect((await profile(user)).streakFreezes).toBe(0);
 
-		// Idempotent: a second read-time settle finds no gap left.
 		await settleAt(user, 3);
 		expect(await frozen(user)).toEqual(["2026-01-07"]);
 		expect((await stateAt(user, 3)).streak).toBe(2);
@@ -156,7 +149,6 @@ describe("streak freeze (#434)", () => {
 		expect(await frozen(user)).toEqual([]);
 		expect((await stateAt(user, 3)).streak).toBe(0);
 
-		// A zero-weight quotes row is not a last-qualifying day either.
 		await record(user, 0, "quotes");
 		await settleAt(user, 2);
 		expect(await frozen(user)).toEqual([]);
@@ -170,7 +162,7 @@ describe("streak freeze (#434)", () => {
 		expect((await profile(user)).streakFreezes ?? 0).toBe(0);
 		await record(user, 6);
 		expect((await profile(user)).streakFreezes).toBe(1);
-		await record(user, 6, "reflect"); // same day again: no second earn
+		await record(user, 6, "reflect");
 		expect((await profile(user)).streakFreezes).toBe(1);
 		for (let d = 7; d < 21; d++) {
 			await record(user, d);
@@ -186,7 +178,7 @@ describe("streak freeze (#434)", () => {
 		}
 		await setFreezes(user, 1);
 		for (let d = 5; d < 8; d++) {
-			await record(user, d); // day 4 frozen
+			await record(user, d);
 		}
 		expect((await profile(user)).currentStreak).toBe(7);
 		expect((await profile(user)).streakFreezes).toBe(0);
@@ -197,7 +189,6 @@ describe("streak freeze (#434)", () => {
 	});
 
 	it("getSummary keeps a non-reflect streak lit past 48h from lastSessionAt", async () => {
-		// reflect Mon, vent Tue–Thu → 4, though the last reflect is 72h back.
 		const user = await asNewUser();
 		const now = Date.now();
 		await record(user, -3, "reflect", now);
@@ -211,8 +202,6 @@ describe("streak freeze (#434)", () => {
 	});
 
 	it("getSummary and getFullContext count the streak to the client's day, not the clock's", async () => {
-		// A streak kept Monday and Tuesday lapses once the client's now is
-		// Thursday, with no freeze to bridge Wednesday; the clock never moves.
 		const user = await asNewUser();
 		await record(user, -1);
 		await record(user, 0);
@@ -228,8 +217,6 @@ describe("streak freeze (#434)", () => {
 	});
 
 	it("getSummary reports the freezes left after a pending bridge", async () => {
-		// Fails if: the profile shows the stored count, which still includes a
-		// freeze the missed day has already spent (settle hasn't run yet).
 		const user = await asNewUser();
 		const now = Date.now();
 		await record(user, -3, "vent", now);
@@ -242,8 +229,6 @@ describe("streak freeze (#434)", () => {
 	});
 
 	it("getSummary shows a lapsed streak with the stored freezes kept", async () => {
-		// Fails if: a gap wider than the stock spends freezes it can't bridge, or
-		// the lapse hides them (the profile's "on hand, saved for your next streak").
 		const user = await asNewUser();
 		const now = Date.now();
 		await record(user, -4, "vent", now);
@@ -255,9 +240,6 @@ describe("streak freeze (#434)", () => {
 	});
 
 	it("app open surfaces a bridged gap until acknowledged, then never again (#436)", async () => {
-		// Fails if: the banner repeats after it showed, drops a bridge nobody saw
-		// (killed app, old client), misses one recordActivity wrote before the
-		// open, or fires with no freeze spent.
 		const user = await asNewUser();
 		const openAt = (day: number) =>
 			user.root.run(async (ctx) =>
@@ -285,19 +267,17 @@ describe("streak freeze (#434)", () => {
 		expect(await openAt(1)).toBe(0);
 		await setFreezes(user, 2);
 
-		expect(await openAt(3)).toBe(1); // day 2 bridged
-		expect(await openAt(3)).toBe(1); // never shown: still pending
+		expect(await openAt(3)).toBe(1);
+		expect(await openAt(3)).toBe(1);
 		await acknowledge();
 		expect(await openAt(3)).toBe(0);
-		// The acknowledged profile still passes getFullContext's returns validator.
 		await expect(
 			user.t.query(api.users.getFullContext, {})
 		).resolves.toBeTruthy();
 		await record(user, 3);
 
-		// Bridged by recordActivity, not the open: still surfaces on the next open.
 		await record(user, 5);
-		expect(await openAt(5)).toBe(1); // day 4
+		expect(await openAt(5)).toBe(1);
 		await acknowledge();
 		expect(await openAt(6)).toBe(0);
 		expect((await profile(user)).streakFreezes).toBe(0);

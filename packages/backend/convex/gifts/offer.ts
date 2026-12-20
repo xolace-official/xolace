@@ -21,53 +21,25 @@ import {
 	giftOfferMomentValidator,
 } from "./offerSeasons";
 
-/**
- * The gift offer's server facts (#1035): Xolace inviting the user, inside
- * the app, to give a gift. The app decides with `chooseGiftOffer`, sharing
- * the Plus offer's budget; this says what the decision needs and records each
- * show and dismissal on the account, so a reinstall forgets neither. The
- * server sends `gift_offer_shown`; the app sends the taps (opened,
- * dismissed), as `.agents/rules/analytics.md` splits them.
- *
- * Never outreach: nothing here schedules, pushes, emails or messages, and no
- * outreach intent names it (`offer.test.ts` holds both).
- */
-
 const MINUTE_MS = 60 * 1000;
 const DAY_MS = 24 * 60 * MINUTE_MS;
 
-/** "Just after" sending a letter: back from the letter to Today or Letters. */
 export const GIFT_OFFER_LETTER_WINDOW_MS = 30 * MINUTE_MS;
-/**
- * `paid_recently` opens three days after Plus started or a pack was bought,
- * once they've used what they paid for, never in the same breath as paying.
- * It closes a week later: tied to that purchase, and long enough for someone
- * who opens the app a few times a week to meet it.
- */
 export const GIFT_OFFER_PAID_FROM_MS = 3 * DAY_MS;
 export const GIFT_OFFER_PAID_UNTIL_MS = 10 * DAY_MS;
 
-/**
- * Longer than the card ever stays on screen (a few seconds): a show not
- * opened by then was passed over, a dismissal, even when the app closed
- * before it could record one.
- */
 export const GIFT_OFFER_PASSED_AFTER_MS = 10 * MINUTE_MS;
 
-/** A gift offer shows at most every 30 days, so this many rows is years of them. */
 const RECENT_OFFERS = 50;
 const RECENT_LETTERS = 5;
-/** Packs bought, refunded or claimed recently: enough to find the latest one kept. */
 const RECENT_PACKS = 10;
 
-/** The order moments are offered in when several are open at once. */
 const MOMENT_RANK: readonly GiftOfferMoment[] = [
 	"letter_sent",
 	"gifting_season",
 	"paid_recently",
 ];
 
-/** Their newest sessions, the one in play first. */
 async function recentSessions(
 	ctx: QueryCtx,
 	profileId: Id<"emotional_profiles">,
@@ -80,7 +52,6 @@ async function recentSessions(
 		.take(count);
 }
 
-/** Their latest gift offer: the Plus offer reads its session, to share one budget. */
 export async function lastGiftOffer(
 	ctx: QueryCtx,
 	profileId: Id<"emotional_profiles">
@@ -103,7 +74,6 @@ async function recentOffers(
 		.take(RECENT_OFFERS);
 }
 
-/** When they last sent a letter that wasn't held back by the check. */
 async function lastLetterSentAt(
 	ctx: QueryCtx,
 	profileId: Id<"emotional_profiles">
@@ -116,15 +86,6 @@ async function lastLetterSentAt(
 	return letters.find((l) => l.status !== "held")?.createdAt ?? null;
 }
 
-/**
- * When they last paid: a credit pack they bought that wasn't refunded,
- * however it was recorded (the store webhook, or the app checking their
- * purchases first: `source: "claim"` is that check, not a gift; credit
- * gifts they claim write no pack grant), or a paid Plus subscription's first start. Never a
- * renewal: without RevenueCat's original purchase date, only a first period
- * counts. Plus that is gifted or granted by staff (RevenueCat's promotional
- * store or period), a free trial, or refunded isn't paying.
- */
 async function lastPaidAt(
 	ctx: QueryCtx,
 	profile: Doc<"emotional_profiles">
@@ -170,10 +131,6 @@ async function lastPaidAt(
 
 type Signed = Awaited<ReturnType<typeof requireAuth>>;
 
-/**
- * The moments open now, and the season in play. `context` sends them to the
- * app; `shown` asks again, so a show is recorded only at a moment still open.
- */
 async function openMoments(
 	ctx: QueryCtx,
 	{ profile, user }: Signed,
@@ -207,8 +164,6 @@ async function openMoments(
 
 export const context = query({
 	args: {
-		// The client's clock, by the hour and its local midnight: the moments,
-		// the season and the 30-day maths count from it. Builds before it omit it.
 		now: queryNowArg,
 	},
 	handler: async (ctx, args) => {
@@ -223,7 +178,6 @@ export const context = query({
 
 		return {
 			ageStatus: await effectiveAgeStatus(ctx, { profile, user }, now),
-			/** The moments open now, best first. */
 			candidates: MOMENT_RANK.filter((m) => open[m]),
 			completedSessions: profile.sessionCount,
 			dismissalCount: offers.filter(
@@ -232,11 +186,9 @@ export const context = query({
 					(o.openedAt === undefined &&
 						now - o.shownAt >= GIFT_OFFER_PASSED_AFTER_MS)
 			).length,
-			/** The December holidays: two dismissals don't stop the offer here. */
 			holidayWindow: season?.holiday === true,
 			lastShownAt: last?.shownAt ?? null,
 			lastShownSessionId: last?.sessionId ?? null,
-			/** The time it was read at (the client's `now`), for the 30-day maths. */
 			now,
 			previousSessionId: sessions.at(1)?._id ?? null,
 			safeguardActive: safeguardActiveOn(sessions.at(0)),
@@ -302,10 +254,6 @@ export const shown = mutation({
 	returns: v.union(v.id("gift_offers"), v.null()),
 });
 
-/**
- * Close one of their own offers, once: a tap opened it, or it went without
- * one. The first close stands, so a late dismissal never undoes an open.
- */
 async function closeOffer(
 	ctx: MutationCtx,
 	offerId: Id<"gift_offers">,
@@ -314,7 +262,6 @@ async function closeOffer(
 	const { profile } = await requireAuth(ctx);
 	const offer = await ctx.db.get("gift_offers", offerId);
 	if (offer?.profileId !== profile._id) {
-		// The app only closes offers it showed; nothing to react to.
 		throw new Error("No such gift offer");
 	}
 	if (offer.openedAt === undefined && offer.dismissedAt === undefined) {

@@ -2,18 +2,11 @@ import { ConvexError, type Infer, v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 
-/**
- * An entry's sources, one `library_entry_sources` row per (entry, source)
- * pair in manifest order (#468, CONTEXT.md "Most entries are adapted from
- * several sources"). Written by ingest, read by `getEntry`.
- */
-
 const MAX_SOURCES = 50;
 
 const sourceError = (e: Pick<Doc<"library_entries">, "slug">, why: string) =>
 	new ConvexError(`library entry "${e.slug}": ${why}`);
 
-/** One pair as the manifest lists it; `source` is the source's slug. */
 export const manifestSource = v.object({
 	author: v.optional(v.string()),
 	pageTitle: v.string(),
@@ -27,7 +20,7 @@ export const entrySource = v.object({
 	attributionText: v.string(),
 	author: v.optional(v.string()),
 	licence: v.string(),
-	logoUrl: v.optional(v.string()), // withheld on an adapted entry when the source drops branding
+	logoUrl: v.optional(v.string()),
 	name: v.string(),
 	pageTitle: v.string(),
 	pageUrl: v.optional(v.string()),
@@ -35,7 +28,6 @@ export const entrySource = v.object({
 	url: v.optional(v.string()),
 });
 
-/** Looks up each credited source by slug; an unknown slug is always an error. */
 export async function resolveSourceSlugs(
 	ctx: MutationCtx,
 	e: Pick<Doc<"library_entries">, "slug">,
@@ -58,10 +50,6 @@ export async function resolveSourceSlugs(
 	);
 }
 
-/**
- * Gates the credits on `reuse`: verbatim is one publisher's words, adapted
- * draws on at least one, original is ours alone.
- */
 export function assertSourcesFit(
 	e: Pick<Doc<"library_entries">, "slug" | "reuse">,
 	resolved: Pick<Doc<"library_sources">, "name">[]
@@ -81,7 +69,6 @@ export function assertSourcesFit(
 	}
 }
 
-/** Resolves the manifest's slugs and gates them on `reuse` (ingest). */
 export async function resolveSources(
 	ctx: MutationCtx,
 	e: Pick<Doc<"library_entries">, "slug" | "reuse">,
@@ -92,7 +79,6 @@ export async function resolveSources(
 	return resolved;
 }
 
-/** Replaces the entry's pairs, so a shorter list leaves no stale rows. */
 export async function replaceSources(
 	ctx: MutationCtx,
 	entryId: Id<"library_entries">,

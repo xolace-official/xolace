@@ -1,9 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * `streamSetup.addToXolaceChannel` — bounded self-retry. Convex's scheduler
- * does not retry actions, so a Stream failure must re-schedule itself, and
- * stop at `XOLACE_ADD_MAX_ATTEMPTS` (the backfill covers the rest).
- */
 import { expect, test, vi } from "vitest";
 import { internal } from "../_generated/api";
 import { XOLACE_ADD_MAX_ATTEMPTS } from "../streamSetup";

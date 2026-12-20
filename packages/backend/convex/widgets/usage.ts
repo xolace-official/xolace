@@ -5,15 +5,13 @@ import type { AchievementId } from "../achievements/catalog";
 import { requireAuth } from "../lib/auth";
 
 /**
- * What the app reports about a widget (#950). "opened": the app opened
- * through a `from=widget` link (#958). "placed": the device says a Xolace
- * widget is on a home or lock screen (#959; the app asserts it, which is fine
- * for a small one-off). Widen it only by adding a literal: a shipped app
+ * What the app reports about a widget. "opened": the app opened
+ * through a `from=widget` link. "placed": the device says a Xolace
+ * widget is on a home or lock screen. Widen it only by adding a literal: a shipped app
  * keeps sending the old ones.
  */
 const widgetEvent = v.union(v.literal("opened"), v.literal("placed"));
 
-/** The one-off each event earns. */
 const ACHIEVEMENT_FOR: Record<Infer<typeof widgetEvent>, AchievementId> = {
 	opened: "widget-opened",
 	placed: "widget-placed",

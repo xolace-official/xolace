@@ -14,21 +14,10 @@ import {
 	quoteBackgroundKindValidator,
 } from "../lib/validators";
 
-/**
- * The daily quote's backgrounds (B18). One row per background, in the
- * Background sheet's order; scripts/quote-backgrounds/upload.ts fills it per
- * deployment from its manifest. Stills carry no media (the app bundles them);
- * a loop's mp4, first-frame poster and ambient track are hosted here.
- */
-
-/** New people start on Poster, the background production has today. Always
- * accepted, catalogue or not, so going back to it can never fail. */
 export const DEFAULT_QUOTE_BACKGROUND = "poster";
 
-/** Far above the ~22 backgrounds the art plan has. */
 const CATALOGUE_LIMIT = 200;
 
-/** kebab-case, as the manifest and the app's asset map name them. */
 const KEY_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 const SHA256 = /^[0-9a-f]{64}$/;
@@ -105,11 +94,6 @@ export const list = query({
 	returns: v.array(quoteBackgroundListItemValidator),
 });
 
-// ---------------------------------------------------------------------------
-// The upload script's side (internal only).
-// ---------------------------------------------------------------------------
-
-/** The script POSTs each changed file here, then passes its id to `upsert`. */
 export const generateUploadUrl = internalMutation({
 	args: {},
 	handler: async (ctx) => await ctx.storage.generateUploadUrl(),
@@ -118,8 +102,6 @@ export const generateUploadUrl = internalMutation({
 
 const liveFileValidator = v.optional(v.string());
 
-/** Every row (retired ones too) with its files' hashes, so a re-run uploads
- * only what changed and knows which keys the manifest dropped. */
 export const listForUpload = internalQuery({
 	args: {},
 	handler: async (ctx) => {
@@ -143,11 +125,6 @@ export const listForUpload = internalQuery({
 	),
 });
 
-/**
- * One background, by key: inserts it, or updates its fields. A file passed
- * replaces the one the row had (the old blob is deleted); a file left out is
- * kept, so the script sends only what changed.
- */
 export const upsert = internalMutation({
 	args: {
 		active: v.boolean(),
@@ -188,7 +165,6 @@ export const upsert = internalMutation({
 			await ctx.db.insert("quote_backgrounds", fields);
 			return "inserted" as const;
 		}
-		// A loop that became a still drops its media.
 		const toStill = meta.kind === "still";
 		await ctx.db.patch("quote_backgrounds", existing._id, {
 			...fields,
@@ -218,8 +194,6 @@ async function assertUpload(ctx: MutationCtx, file: MediaFile): Promise<void> {
 	}
 }
 
-/** Takes a background off the sheet without deleting it: someone who chose it
- * keeps the key, and the app falls back to Poster for a key it can't draw. */
 export const retire = internalMutation({
 	args: { key: v.string() },
 	handler: async (ctx, { key }) => {

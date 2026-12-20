@@ -1,46 +1,27 @@
-/**
- * The raw material steadiness insights are written from (#526). Code finds
- * the facts; the model only judges whether one is a real revelation and
- * writes it (ADR 0019). Meaning comes from RAG: the heaviest sessions'
- * neighbours in other domains are thread candidates, and the lightest
- * endings' neighbours show whether relief like that recurs. Counting is code:
- * how sessions ended against the later check-in, which parts of life went
- * quiet while another took over, and what never appears in a domain (vector
- * search can't find absence). Pure apart from the injected search.
- */
 import type { Domain } from "../lib/understandingVocab";
 
 export interface FactSession {
-	/** Texture life areas (people, places) beside its domains. */
 	alsoAbout: string[];
 	at: number;
-	/** The later check-in's answer. */
 	checkIn: string | null;
 	domains: Domain[];
-	/** A joy- or love-family emotion. */
 	good: boolean;
 	id: string;
 	intensity: number;
-	/** How it sat at the end: lighter, same, heavier, unsure. */
 	moodAfter: string | null;
-	/** What to search with; null for a crisis session (metadata only). */
 	text: string | null;
 	theirWords: string[];
 }
 
 interface Opts {
 	now: number;
-	/** Ids of the sessions most like this text, in the person's own namespace. */
 	search: (text: string) => Promise<string[]>;
 	when: (at: number) => string;
 }
 
 const DAY = 86_400_000;
 const QUIET_DAYS = 21;
-// ponytail: fixed thresholds, not each part's own rhythm. A part that comes up
-// monthly reads as "dropped out" after 21 days with 3+ sessions behind it.
 const DROPPED_MIN = 3;
-/** How much more of the space since a domain must take to count as taking over. */
 const TAKEOVER_GROWTH = 0.25;
 const ABSENCE_MIN = 4;
 const ABSENCE_SPAN_DAYS = 28;
@@ -73,7 +54,7 @@ export async function rawMaterial(
 	const asked = new Map<string, Promise<string[]>>();
 	const neighbours = async (s: FactSession) => {
 		if (!s.text) {
-			return []; // a crisis session's words never leave as a query
+			return [];
 		}
 		let pending = asked.get(s.id);
 		if (!pending) {
@@ -184,7 +165,6 @@ function sayVsAfter(oldest: FactSession[], domains: Domain[]) {
 	});
 }
 
-/** A domain or a texture area that came up, then stopped while the person kept coming and something else filled the space. */
 function crowdingOut(oldest: FactSession[], now: number, when: Opts["when"]) {
 	const parts = [
 		...new Set(oldest.flatMap((s) => [...s.domains, ...s.alsoAbout])),

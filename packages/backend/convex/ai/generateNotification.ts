@@ -28,7 +28,6 @@ import {
 
 const COLD_START_THRESHOLD = 3;
 
-/** The longest line the writer may return. */
 const MAX_LINE = 120;
 
 const generateArgs = v.object({
@@ -46,15 +45,6 @@ type GenerationContext = NonNullable<
 	FunctionReturnType<typeof internal.notifications.loadGenerationContext>
 >;
 
-/**
- * Generate personalized notification copy via Haiku, or fall back to
- * curated templates for cold-start users (<3 sessions).
- *
- * A gentle return asks how a told event went when one passed lately and
- * nothing else asks (#1113, `askAboutEvent`).
- *
- * Designed to be scheduled by notificationTriggers mutations.
- */
 export const generate = internalAction({
 	args: generateArgs.fields,
 	handler: async (ctx, args) => {
@@ -77,16 +67,11 @@ export const generate = internalAction({
 		const reach = preferences?.notifications?.reach ?? "warm";
 		const { sessionCount } = profile;
 
-		// A told event that passed: a gentle return asks how it went, and no
-		// affirmation is swapped in for it.
 		if (args.notificationType === "gentle_return" && passedEvent) {
 			await askAboutEvent(ctx, args, context, passedEvent, reach);
 			return;
 		}
 
-		// Reach-weighted: sometimes swap a re-engagement nudge for an affirmation
-		// that doesn't reference the app at all. Breaks the gravitational pull of
-		// every other template orbiting "come back".
 		const effectiveType: NotificationTemplateType = shouldSubstituteAffirmation(
 			reach,
 			args.notificationType
@@ -94,8 +79,6 @@ export const generate = internalAction({
 			? "affirmation"
 			: args.notificationType;
 
-		// The true intent goes to the layer (#764); an affirmation swapped in for
-		// it is provenance, which push still reports as the old `affirmation`.
 		const provenance = {
 			reachUsed: reach,
 			triggerReason: args.triggerReason,
@@ -103,13 +86,11 @@ export const generate = internalAction({
 		};
 		const outreachOf = (body: string) => ({
 			content: { body },
-			// One per cron run: `scheduledFor` is the run's clock.
 			dedupeKey: `${args.notificationType}:${args.emotionalProfileId}:${args.scheduledFor}`,
 			emotionalProfileId: args.emotionalProfileId,
 			intent: args.notificationType,
 		});
 
-		// Cold-start path: no personalization until we have enough sessions
 		if (sessionCount < COLD_START_THRESHOLD) {
 			const { content, generatedBy } = pickTemplate(
 				reach,
@@ -128,7 +109,6 @@ export const generate = internalAction({
 			return;
 		}
 
-		// Personalized path: build context and call Haiku
 		const notificationCtx = await writerContext(
 			ctx,
 			args,
@@ -152,14 +132,6 @@ export const generate = internalAction({
 	},
 });
 
-/**
- * A gentle return asking how a told event went (#1113). The push names it
- * only when it may (`name`): Haiku writes the question, past three sessions,
- * else a template. Unnamed, it asks about "the day you mentioned" and no
- * model sees the event. Telegram never names it. It stands down at delivery
- * once the event leaves reach, its days are over, or they came back (the
- * mirror or Talk asks there), and marks nothing: the mirror still asks.
- */
 async function askAboutEvent(
 	ctx: ActionCtx,
 	args: GenerateArgs,
@@ -183,7 +155,6 @@ async function askAboutEvent(
 			...(await writerContext(ctx, args, context, "gentle_return", reach)),
 			passedEvent: { daysAgo: event.daysAgo, name },
 		});
-		// It must ask how it went: a line that doesn't gives way to the template.
 		body = written?.includes("?")
 			? written
 			: namedPassedEventContent(name).body;
@@ -195,8 +166,6 @@ async function askAboutEvent(
 
 	await ctx.runMutation(internal.outreach.enqueue.enqueue, {
 		content: { body },
-		// One per cron run, and keyed by the event's chain and day: a later
-		// run sees it asked (`eventToAskAbout`).
 		dedupeKey: gentleReturnEventKey(event, args.scheduledFor),
 		emotionalProfileId: args.emotionalProfileId,
 		intent: "gentle_return",
@@ -213,7 +182,6 @@ async function askAboutEvent(
 			reachUsed: reach,
 			triggerReason: args.triggerReason,
 		},
-		// Telegram's history outlives the lock screen: never the name.
 		variants: { telegram: PASSED_EVENT_CONTENT },
 	});
 }
@@ -222,7 +190,6 @@ const patternContextUsed = (context: GenerationContext) =>
 	context.userLanguageTags.length > 0 ||
 	context.profile.dominantEmotionTags.length > 0;
 
-/** What the writer reads about them, through the memory gate. */
 async function writerContext(
 	ctx: ActionCtx,
 	args: GenerateArgs,
@@ -235,11 +202,6 @@ async function writerContext(
 		? (Date.now() - profile.lastSessionAt) / (1000 * 60 * 60)
 		: 48;
 
-	// Prefer the semantic profile's narrative (recurring themes, calibration,
-	// trajectory) when it exists; the statistical tags below fold in beneath
-	// it as a recency signal. Null pre-v1 (Reflection Agent writes v1 at 5
-	// sessions / 7 active days) — same split as quotesDistiller.ts / context.ts.
-	// Through the memory gate: null with personal memory off.
 	const renderedProfile = (
 		await ctx.runQuery(internal.memory.gate.readForTurn, {
 			now: Date.now(),
@@ -275,10 +237,6 @@ async function writerContext(
 	};
 }
 
-/**
- * One line from Haiku, or null when the call fails or the line is empty or
- * too long: the caller falls back to a template.
- */
 async function writeLine(
 	args: GenerateArgs,
 	notificationCtx: NotificationContext
@@ -297,7 +255,6 @@ async function writeLine(
 
 		const raw = extractTextFromResponse(response).trim();
 
-		// Validate: must be non-empty and within length limit
 		if (raw && raw.length <= MAX_LINE) {
 			return raw;
 		}
@@ -313,7 +270,6 @@ async function writeLine(
 		return null;
 	} catch (err) {
 		const message = err instanceof Error ? err.message : String(err);
-		// The SDK's API errors carry an HTTP status; anything else reads undefined.
 		const status = (err as { status?: unknown } | null | undefined)?.status;
 		console.error(
 			"[generateNotification] Anthropic call failed; using template fallback",

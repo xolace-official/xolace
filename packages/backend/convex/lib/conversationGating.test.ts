@@ -20,7 +20,6 @@ import {
 type Reason = "declined" | "expired" | "blocked" | "xolacer_left";
 
 describe("presenceDisclosed", () => {
-	// The privacy half: nothing to act on means nothing to report.
 	it("says nothing once the conversation is over", () => {
 		expect(presenceDisclosed("resting")).toBe(false);
 		expect(presenceDisclosed("closed")).toBe(false);
@@ -31,7 +30,6 @@ describe("hasRequestExpired", () => {
 	const HOUR = 60 * 60 * 1000;
 	const REQUESTED = 1_000_000;
 
-	// requestedAt + elapsed → has the sweep's span run out?
 	const cases: { elapsed: number; expected: boolean; label: string }[] = [
 		{
 			elapsed: REQUEST_EXPIRY_MS,
@@ -48,8 +46,6 @@ describe("hasRequestExpired", () => {
 		});
 	}
 
-	// Clock skew between the sweep's `now` and a row's stamp must not expire a
-	// request that has not happened yet.
 	it("never expires a request stamped in the future", () => {
 		expect(hasRequestExpired(REQUESTED, REQUESTED - HOUR)).toBe(false);
 	});
@@ -59,7 +55,6 @@ describe("declineCooldownUntil", () => {
 	const DECLINED = 1_000_000;
 	const OPEN_AGAIN = DECLINED + DECLINE_COOLDOWN_MS;
 
-	// row state | now → when the pair may ask again, or undefined for "now"
 	const cases: {
 		status?: "requested" | "open" | "resting" | "closed";
 		reason?: Reason;
@@ -68,7 +63,6 @@ describe("declineCooldownUntil", () => {
 		expected?: number;
 		label: string;
 	}[] = [
-		// The loop this exists to break: declined, asked again the same hour.
 		{
 			declinedAt: DECLINED,
 			expected: OPEN_AGAIN,
@@ -85,7 +79,6 @@ describe("declineCooldownUntil", () => {
 			reason: "declined",
 			status: "closed",
 		},
-		// The genuine second attempt has to still work.
 		{
 			declinedAt: DECLINED,
 			label: "exactly at the boundary",
@@ -93,7 +86,6 @@ describe("declineCooldownUntil", () => {
 			reason: "declined",
 			status: "closed",
 		},
-		// Expiry is silence, not a refusal — no cooldown, whatever the stamp says.
 		{
 			declinedAt: DECLINED,
 			label: "expired rather than declined",
@@ -101,8 +93,6 @@ describe("declineCooldownUntil", () => {
 			reason: "expired",
 			status: "closed",
 		},
-		// Blocked has its own, permanent refusal upstream; it must not read as a
-		// timed one that expires into a reopened door.
 		{
 			declinedAt: DECLINED,
 			label: "blocked",
@@ -110,15 +100,12 @@ describe("declineCooldownUntil", () => {
 			reason: "blocked",
 			status: "closed",
 		},
-		// Rows declined before the stamp existed wait for nothing.
 		{
 			label: "declined with no stamp (grandfathered)",
 			now: DECLINED + 1,
 			reason: "declined",
 			status: "closed",
 		},
-		// A re-request already through the door reopens this row — status is what
-		// says so, and a stale declinedAt must not gate the live request.
 		{
 			declinedAt: DECLINED,
 			label: "re-requested, stamp still on the row",
@@ -146,7 +133,6 @@ describe("declineCooldownUntil", () => {
 });
 
 describe("isPairBlocked", () => {
-	// forward row | reverse row → is the pair closed?
 	const cases: {
 		forward?: Reason | null;
 		reverse?: Reason | null;
@@ -159,14 +145,11 @@ describe("isPairBlocked", () => {
 			forward: "blocked",
 			label: "forward pairing blocked",
 		},
-		// The regression this predicate exists for: A blocked B on the row where A
-		// asked, so B must not be able to open the row where B asks.
 		{
 			expected: true,
 			label: "reverse pairing blocked",
 			reverse: "blocked",
 		},
-		// A decline or an expiry is not a block — the seeker may come back.
 		{
 			expected: false,
 			forward: "declined",
@@ -194,12 +177,9 @@ describe("isPairBlocked", () => {
 describe("isAtOpenCap", () => {
 	const SEEKER_CAP = 3;
 
-	// openCount | cap → is this party full?
 	const cases: { open: number; cap: number; expected: boolean }[] = [
 		{ cap: SEEKER_CAP, expected: false, open: 2 },
 		{ cap: SEEKER_CAP, expected: true, open: 3 },
-		// Grandfathered seekers from before the cap existed: still full, never
-		// negative-space back under it.
 		{ cap: SEEKER_CAP, expected: true, open: 5 },
 	];
 
@@ -225,7 +205,6 @@ describe("planBlock", () => {
 					streamChannelId: r.channel,
 				};
 
-	// forward row | reverse row → noop, channels to freeze, rows to close
 	const cases: {
 		forward?: Row;
 		reverse?: Row;
@@ -234,8 +213,6 @@ describe("planBlock", () => {
 		close: string[];
 		label: string;
 	}[] = [
-		// The regression this ticket exists for: a pair holding two open rows must
-		// lose both, or they keep messaging through the sibling.
 		{
 			close: ["f", "r"],
 			forward: { channel: "ch_f", id: "f" },
@@ -244,8 +221,6 @@ describe("planBlock", () => {
 			noop: false,
 			reverse: { channel: "ch_r", id: "r" },
 		},
-		// A still-`requested` sibling has no channel, but must still close — a
-		// live invitation from the person just blocked cannot survive.
 		{
 			close: ["f", "r"],
 			forward: { channel: "ch_f", id: "f" },
@@ -254,8 +229,6 @@ describe("planBlock", () => {
 			noop: false,
 			reverse: { id: "r" },
 		},
-		// `closedReason` is a gate input, not an audit log: a declined sibling
-		// left unblocked is a way back in.
 		{
 			close: ["f", "r"],
 			forward: { channel: "ch_f", id: "f" },
@@ -278,7 +251,6 @@ describe("planBlock", () => {
 			label: "only one row, requested",
 			noop: false,
 		},
-		// Retry after a network failure, or a double-tap — no error, no Stream call.
 		{
 			close: [],
 			forward: { channel: "ch_f", id: "f", reason: "blocked" },
@@ -315,7 +287,6 @@ describe("canRate", () => {
 	const AFTER = 2000;
 	const ENOUGH = MIN_MESSAGES_TO_RATE;
 
-	// role | closedReason | exchange | messages → rateable
 	const cases: {
 		role: "user" | "xolacer";
 		reason?: "declined" | "expired" | "blocked" | "xolacer_left";
@@ -332,7 +303,6 @@ describe("canRate", () => {
 			messageCount: ENOUGH,
 			role: "user",
 		},
-		// A closed conversation is still rateable — only a block isn't.
 		{
 			acceptedAt: ACCEPTED,
 			expected: true,
@@ -341,7 +311,6 @@ describe("canRate", () => {
 			reason: "xolacer_left",
 			role: "user",
 		},
-		// The xolacer never rates the people who come to them.
 		{
 			acceptedAt: ACCEPTED,
 			expected: false,
@@ -349,7 +318,6 @@ describe("canRate", () => {
 			messageCount: ENOUGH,
 			role: "xolacer",
 		},
-		// Accepted then ignored: the handshake stamp is the only timestamp.
 		{
 			acceptedAt: ACCEPTED,
 			expected: false,
@@ -357,7 +325,6 @@ describe("canRate", () => {
 			messageCount: ENOUGH,
 			role: "user",
 		},
-		// One tick under the threshold.
 		{
 			acceptedAt: ACCEPTED,
 			expected: false,
@@ -365,14 +332,12 @@ describe("canRate", () => {
 			messageCount: ENOUGH - 1,
 			role: "user",
 		},
-		// Predates the counter: absent reads as 0, and is not backfilled.
 		{
 			acceptedAt: ACCEPTED,
 			expected: false,
 			lastMessageAt: AFTER,
 			role: "user",
 		},
-		// safety rows: a blocked conversation never rates, whatever else is true
 		{
 			acceptedAt: ACCEPTED,
 			expected: false,
@@ -412,7 +377,6 @@ describe("isArchivedFor", () => {
 		expect(isArchivedFor(row, "xolacer", ARCHIVED + 1)).toBe(false);
 	});
 
-	// The whole point of computing this at read time: activity un-archives.
 	const activity = [
 		{ field: "lastMessageAt", label: "a new message" },
 	] as const;
@@ -433,7 +397,6 @@ describe("isArchivedFor", () => {
 		});
 	}
 
-	// A re-request rewrites `requestedAt`, which is a status change like any other.
 	it("brings the row back when it is re-requested after the stamp", () => {
 		expect(
 			isArchivedFor(
@@ -450,7 +413,6 @@ describe("canManualRest", () => {
 		expect(canManualRest({ status: "open" }, "xolacer")).toBe(true);
 	});
 
-	// Seekers have archive; there is no seeker-facing close.
 	it("never lets a seeker rest one", () => {
 		expect(canManualRest({ status: "open" }, "user")).toBe(false);
 	});

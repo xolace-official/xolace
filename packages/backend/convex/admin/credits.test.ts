@@ -1,12 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * Admin's credits tools (#971): a user's credits, the repeated-refund flag
- * list, goodwill grants and monthly talk usage. Failure modes: a non-admin
- * gets in; a goodwill grant lands in allotted credits (so a refill or Plus
- * ending takes it), lands twice on a double submit, or goes through without
- * a reason; the user's activity doesn't show it; usage counts a talk in the
- * wrong month or tier, or costs it wrongly.
- */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
@@ -45,7 +37,6 @@ vi.mock("../revenuecat", async () =>
 	(await mocks()).revenuecatMock(() => plus.on)
 );
 
-// Wednesday 2026-10-21, noon UTC (test users have no timezone → UTC).
 const MID_OCT = Date.UTC(2026, 9, 21, 12);
 const NOV_1 = Date.UTC(2026, 10, 1, 0, 30);
 const ADMIN = 9;
@@ -224,7 +215,6 @@ const grantRows = (user: SeededUser) =>
 
 const PACK = "xolace_credits_240";
 
-/** Buys `productId` as `transactionId` and grants it through the webhook. */
 async function buy(user: SeededUser, transactionId: string, productId = PACK) {
 	rc.buy(user.profileId, { productId, transactionId });
 	const res = await postPack(
@@ -293,7 +283,7 @@ describe("userCredits", () => {
 	it("shows a talk that cost nothing, which the user's own activity leaves out", async () => {
 		const user = await asNewUser();
 		vi.setSystemTime(MID_OCT + 60_000);
-		await talk(user, 5); // under 10 seconds: all given back
+		await talk(user, 5);
 
 		const seen = await view(user, user.profileId);
 
@@ -436,7 +426,7 @@ const usage = (user: SeededUser, months?: number) =>
 describe("talkUsage", () => {
 	it("counts settled talks per UTC month and the tier at settle, with estimated cost", async () => {
 		const free = await asNewUser();
-		await talk(free, 5); // under 10 s: not charged, still counted
+		await talk(free, 5);
 		await talk(free, 300);
 		plus.on = true;
 		const member = await asNewUser(2, free.root);
@@ -458,7 +448,6 @@ describe("talkUsage", () => {
 				unreportedTalks: 0,
 			},
 			{
-				// 1.5 min × $0.10 + 1 talk × $0.05
 				estimatedCostUsd: 0.2,
 				minutes: 1.5,
 				month: "2026-11",
@@ -469,7 +458,6 @@ describe("talkUsage", () => {
 				unreportedTalks: 0,
 			},
 			{
-				// 5 min 5 s × $0.10 + 2 talks × $0.05 = $0.6083
 				estimatedCostUsd: 0.61,
 				minutes: 305 / 60,
 				month: "2026-10",
@@ -480,7 +468,6 @@ describe("talkUsage", () => {
 				unreportedTalks: 0,
 			},
 			{
-				// 10 min × $0.10 + 1 talk × $0.05
 				estimatedCostUsd: 1.05,
 				minutes: 10,
 				month: "2026-10",
@@ -520,7 +507,7 @@ describe("talkUsage", () => {
 		expect(october).toMatchObject({
 			month: "2026-10",
 			talks: 0,
-			unreportedTalks: 0, // never connected: the provider billed nothing
+			unreportedTalks: 0,
 		});
 	});
 
@@ -537,7 +524,6 @@ describe("talkUsage", () => {
 
 		const rows = (await usage(user, 2)).filter((r) => r.tier === "free");
 
-		// In the month it started, once.
 		expect(rows).toMatchObject([
 			{ month: "2026-11", unreportedTalks: 0 },
 			{ estimatedCostUsd: 0, month: "2026-10", talks: 0, unreportedTalks: 1 },

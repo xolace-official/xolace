@@ -1,21 +1,4 @@
 /**
- * The feedback inbox's alert (#1066, spec #1065): one short email per
- * problem, idea or concern, so the team knows to look in admin. It holds
- * the kind, the screen, the platform, the app version, update and build,
- * the time, and a link to the item in admin. Never the user's words, name
- * or address: those stay in Xolace, behind the admin role.
- *
- * - Flags send nothing: Stream's moderation queue already has them.
- * - `FEEDBACK_ALERT_TO` names the inbox; unset (dev, preview), nothing is
- *   sent. Nor is anything without `RESEND_API_KEY`.
- * - The link is built from `ADMIN_APP_URL`; unset, the email says where to
- *   look instead.
- * - `EMAIL_TEST_MODE` applies as it does to outreach: in test mode the
- *   alert goes to Resend's test address. So does `EMAIL_ALLOWLIST`
- *   (staging): an inbox off it gets nothing.
- * - Scheduled from the submit, so it runs after the feedback is committed
- *   and a failed send never fails the submit.
- *
  * Sent through the Resend component directly (`resendClient`), not
  * outreach's `queueEmail`: an alert is no outreach delivery. The client
  * names outreach's event callback, which the component keeps from the
@@ -46,12 +29,10 @@ type AlertKind = Exclude<Kind, "flag">;
 
 const isAlertKind = (kind: Kind): kind is AlertKind => kind !== "flag";
 
-/** Call from the mutation that saved the feedback, after the insert. */
 export async function scheduleFeedbackAlert(
 	ctx: MutationCtx,
 	feedbackId: Id<"product_feedback">
 ): Promise<void> {
-	// No inbox (dev, preview, e2e): don't schedule a job that would send nothing.
 	if (!process.env.FEEDBACK_ALERT_TO) {
 		return;
 	}
@@ -81,10 +62,6 @@ const factsValidator = v.object({
 
 type Facts = typeof factsValidator.type;
 
-/**
- * What the alert may say about an item: no text, no sender, no subject.
- * The returns validator is the allow-list.
- */
 export const facts = internalQuery({
 	args: { feedbackId: v.id("product_feedback") },
 	handler: async (ctx, { feedbackId }) => {
@@ -110,7 +87,6 @@ export const facts = internalQuery({
 	returns: v.union(v.null(), factsValidator),
 });
 
-/** Emails the inbox about one item, when the deployment names an inbox. */
 export const send = internalAction({
 	args: { feedbackId: v.id("product_feedback") },
 	handler: async (ctx, { feedbackId }) => {
@@ -136,11 +112,9 @@ export const send = internalAction({
 	returns: v.null(),
 });
 
-/** "2026-12-10 12:30 UTC": the inbox reads one zone. */
 const formatTime = (ms: number) =>
 	`${new Date(ms).toISOString().slice(0, 16).replace("T", " ")} UTC`;
 
-/** The item's page in admin, or null when `ADMIN_APP_URL` is unset. */
 function adminLink(feedbackId: Id<"product_feedback">): string | null {
 	const base = process.env.ADMIN_APP_URL?.trim().replace(TRAILING_SLASHES, "");
 	return base ? `${base}/feedback/${feedbackId}` : null;

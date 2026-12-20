@@ -1,10 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * #765: the Telegram webhook route, with a Bot API `fetch` stub. What can go
- * wrong: an unauthenticated post is stored; a deployment with no bot accepts
- * posts; a redelivered update is handled twice; work runs before Telegram
- * gets its 200.
- */
 import { describe, expect, it } from "vitest";
 import {
 	backend,

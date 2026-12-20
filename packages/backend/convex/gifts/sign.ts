@@ -1,20 +1,3 @@
-/**
- * Signing a gift (#1026): a giver may sign the gift they buy with a typed
- * name and a short note, which whoever holds its code sees.
- *
- * - `check`, before payment: the letters check (`letters/decide.ts`) reads
- *   the note and name together, as the recipient will. A refusal comes back
- *   with a line to edit by; words that pass are remembered as a hash
- *   (`gift_signature_checks`), never as words, for a day.
- * - `sign`, once the gift is recorded (by the app or the webhook, either
- *   first): attaches the name and note to the caller's own gift, only if
- *   that gift has none yet and these exact words passed `check`. The
- *   client's word that they passed is never trusted. Once set, they never
- *   change. A gift never signed is valid and unsigned.
- *
- * The name goes through the check with the note: it is free text a
- * stranger may read (the claim sheet, the public gift page in #1037).
- */
 import { ConvexError, type Infer, v } from "convex/values";
 import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
@@ -41,15 +24,8 @@ import {
 import { talkPeakValidator } from "../lib/validators";
 import { countryOf } from "../preferences/country";
 
-/** How long words that passed `check` may sign a gift: the purchase, with room for the webhook. */
 export const SIGNATURE_CHECK_TTL_MS = 24 * 60 * 60 * 1000;
 
-/**
- * The letters check's fixable categories a gift's note is refused for.
- * The rest are about writing to a stranger in pain (names that could point
- * to someone, tone, staying on topic); a note to someone the giver knows
- * may name them, wish them a happy birthday or tell them to cheer up.
- */
 const REFUSED_FIXABLE = [
 	"contact",
 	"link",
@@ -60,22 +36,14 @@ const REFUSED_FIXABLE = [
 type RefusedFixable = (typeof REFUSED_FIXABLE)[number];
 
 const refusalValidator = v.union(
-	// The giver may be at risk: care, and an escalation.
 	v.literal("risk"),
-	// Hostile, by the classifier or moderation's content-policy rejection.
 	v.literal("hostile"),
-	// Not in a language the check reads (English at launch).
 	v.literal("language"),
-	// The check couldn't finish: nothing unchecked is signed.
 	v.literal("unavailable"),
 	...REFUSED_FIXABLE.map((c) => v.literal(c))
 );
 type SignatureRefusal = Infer<typeof refusalValidator>;
 
-/**
- * What a giver is told when their words can't go with the gift: one line
- * per reason, written by people. A risk opens care in the app instead.
- */
 const SIGNATURE_LINES: Record<SignatureRefusal, string> = {
 	contact:
 		"A gift’s note can’t carry contact details, since anyone with its link can read it. Could you take them out?",
@@ -96,7 +64,6 @@ const SIGNATURE_LINES: Record<SignatureRefusal, string> = {
 const isRefusedFixable = (c: FixableCategory): c is RefusedFixable =>
 	(REFUSED_FIXABLE as readonly FixableCategory[]).includes(c);
 
-/** What the letters check's decision means for a gift's signature: null when it may go. */
 function signatureRefusal(verdict: LetterCheck): SignatureRefusal | null {
 	switch (verdict.kind) {
 		case "risk":
@@ -108,8 +75,6 @@ function signatureRefusal(verdict: LetterCheck): SignatureRefusal | null {
 		case "unavailable":
 			return "unavailable";
 		case "fixable":
-			// The check returns only refused categories (`REFUSED_FIXABLE`
-			// is passed in); anything else fails closed, never a pass.
 			return isRefusedFixable(verdict.category)
 				? verdict.category
 				: "unavailable";
@@ -118,14 +83,12 @@ function signatureRefusal(verdict: LetterCheck): SignatureRefusal | null {
 	}
 }
 
-/** The signature as its reader sees it: the note, then the name under a dash. */
 const signedText = ({ name, note }: GiftSignature) =>
 	[note, name && `— ${name}`].filter(Boolean).join("\n\n");
 
 const hashOf = (signature: GiftSignature) =>
 	textHashOf(JSON.stringify([signature.name ?? "", signature.note ?? ""]));
 
-/** The signature as typed, within its limits, or a thrown error. */
 function signatureFrom(typed: GiftSignature): GiftSignature {
 	const signature = giftSignatureOf(typed);
 	if (!signature) {
@@ -169,8 +132,6 @@ export const check = action({
 				message: "Too many tries. Try again later.",
 			});
 		}
-		// Only the categories a gift refuses: the first of those flagged
-		// decides, and one a gift allows never skips an unfinished check.
 		const decided = await checkLetterText(
 			signedText(signature),
 			letterCheckDeps,
@@ -203,7 +164,6 @@ export const check = action({
 	),
 });
 
-/** `check`'s caller and its rate limit: a mutation, since the limiter writes. */
 export const beginCheck = internalMutation({
 	args: {},
 	handler: async (ctx) => {
@@ -216,7 +176,6 @@ export const beginCheck = internalMutation({
 	returns: v.object({ ok: v.boolean(), profileId: v.id("emotional_profiles") }),
 });
 
-/** Care for a giver whose words read as a crisis: one `"gift"` escalation, never the words. */
 export const raiseRisk = internalMutation({
 	args: {
 		level: v.union(v.literal("elevated"), v.literal("crisis")),
@@ -245,10 +204,6 @@ export const raiseRisk = internalMutation({
 	returns: v.null(),
 });
 
-/**
- * Whether the giver's account went (or started going) while the model ran:
- * nothing may be written for them after the purge began.
- */
 async function isErased(ctx: MutationCtx, profileId: Id<"emotional_profiles">) {
 	const profile = await ctx.db.get("emotional_profiles", profileId);
 	return profile === null || profile.erasedAt !== undefined;
@@ -266,10 +221,6 @@ const checkOf = (
 		)
 		.unique();
 
-/**
- * Words that passed: vouched for one gift recorded from now, for a day,
- * then forgotten. Checking the same words again starts the day over.
- */
 export const passed = internalMutation({
 	args: { hash: v.string(), profileId: v.id("emotional_profiles") },
 	handler: async (ctx, { hash, profileId }) => {
@@ -299,7 +250,6 @@ export const passed = internalMutation({
 	returns: v.null(),
 });
 
-/** Forgets a passed check at its expiry; one checked again since lives on. */
 export const expire = internalMutation({
 	args: { id: v.id("gift_signature_checks") },
 	handler: async (ctx, { id }) => {

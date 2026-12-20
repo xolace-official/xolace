@@ -1,13 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * Talk spends credits instead of needing Plus (#967). Failure modes: a free
- * user with credits can't start a talk or "Say more", or one under the
- * 2-minute minimum can; the hold isn't the smaller of the length cap and the
- * balance; a call under 10 s costs something; a longer one isn't charged its
- * seconds, or is charged twice on a redelivery; a duration past the hold
- * takes the balance below zero; the custom mirror voice reaches a free
- * user's talk, or their pick on the talk screen doesn't.
- */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
@@ -41,7 +32,6 @@ vi.mock("../revenuecat", () => revenuecatMock(() => plus.on));
 beforeEach(() => {
 	plus.on = false;
 	vi.useFakeTimers({ toFake: ["Date"] });
-	// Wednesday 2026-10-21, noon UTC (test users have no timezone → UTC).
 	vi.setSystemTime(Date.UTC(2026, 9, 21, 12));
 	vi.stubEnv("ELEVENLABS_AGENTS_API_KEY", "key");
 	vi.stubGlobal(
@@ -69,7 +59,6 @@ interface Opening {
 	talkKey: string;
 }
 
-/** The post-call webhook's charge for an opening. */
 const settle = (
 	user: SeededUser,
 	{ sessionId, talkKey }: Opening,
@@ -81,13 +70,11 @@ const settle = (
 		talk: { sessionId, talkKey },
 	});
 
-/** Spends credits down to `left` with one talk (from the free 300). */
 async function spendTo(user: SeededUser, left: number) {
 	await settle(user, await startTalk(user), 300 - left);
 	expect(await total(user)).toBe(left);
 }
 
-/** A talk closed with its mirror delivered, so "Say more" can reopen it. */
 async function mirrored(user: SeededUser, opening: Opening) {
 	await user.root.run((ctx) =>
 		ctx.db.patch("sessions", opening.sessionId, {
@@ -140,7 +127,6 @@ describe("the credits gate (#967)", () => {
 			sessionId: first.sessionId,
 			...key(),
 		});
-		// 5 min cap, 180 left: the balance is the smaller.
 		expect(reopened.talkKey).toMatch(REOPENED_KEY_180);
 
 		const other = await asNewUser(2, user.root);

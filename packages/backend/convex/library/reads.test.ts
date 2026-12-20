@@ -1,8 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * Lantern's Saved list (`library.reads.listSaved`) and the read mark
- * (`finished`, `position`) every entry card now carries.
- */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
@@ -31,7 +27,6 @@ type Read = Omit<
 
 const PAGE = { cursor: null, numItems: 20 };
 
-/** Inserts bare active entries (list reads need no body or source). */
 const seedEntries = (user: SeededUser, slugs: string[], active = true) =>
 	user.root.run(async (ctx) => {
 		const ids: Record<string, EntryId> = {};
@@ -51,7 +46,6 @@ const seedEntries = (user: SeededUser, slugs: string[], active = true) =>
 		return ids;
 	});
 
-/** Writes a read row directly, for states `record` can't produce (pre-`savedAt` saves). */
 const insertRead = (user: SeededUser, entryId: EntryId, read: Partial<Read>) =>
 	user.root.run((ctx) =>
 		ctx.db.insert("library_reads", {
@@ -71,7 +65,6 @@ const savedSlugs = async (user: SeededUser) =>
 		await user.t.query(api.library.reads.listSaved, { paginationOpts: PAGE })
 	).page.map((i) => i.slug);
 
-/** Saves each slug in turn, a minute apart, so the order is unambiguous. */
 async function saveInOrder(
 	user: SeededUser,
 	ids: Record<string, EntryId>,
@@ -88,7 +81,6 @@ describe("library.reads.listSaved", () => {
 	it("lists saved entries newest saved first, in the card shape", async () => {
 		const user = await asNewUser();
 		const ids = await seedEntries(user, ["a", "b", "c", "unsaved"]);
-		// Rows exist in a, b, c order first, so only savedAt can give c, a, b.
 		for (const slug of ["a", "b", "c"]) {
 			await insertRead(user, ids[slug], {});
 		}
@@ -222,7 +214,6 @@ describe("the read mark on entry cards", () => {
 		const [item] = await user.t.query(api.library.entries.listEntries, {});
 		expect(Object.keys(item).sort()).toEqual(
 			[
-				// The card shape before the read mark.
 				"_id",
 				"dek",
 				"kind",
@@ -232,7 +223,6 @@ describe("the read mark on entry cards", () => {
 				"slug",
 				"title",
 				"views",
-				// Added, both optional in the validator.
 				"finished",
 				"position",
 			].sort()
@@ -255,7 +245,6 @@ describe("migrations:backfillLibrarySavedAt", () => {
 	it("dates saved rows that have no savedAt from their creation, and nothing else", async () => {
 		const user = await asNewUser();
 		const ids = await seedEntries(user, ["undated", "dated", "unsaved"]);
-		// lastReadAt and viewedAt are later than creation; the backfill ignores them.
 		const undated = await insertRead(user, ids.undated, {
 			lastReadAt: Date.now() + 1000,
 			saved: true,

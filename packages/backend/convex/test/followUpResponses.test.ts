@@ -1,12 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * The follow-up response record (issue #447): the structured/free-text half of
- * a check-in answer, kept beside `follow_up_cards` rather than on it.
- *
- * Failure modes this guards: writing onto another user's card, a duplicate row
- * on a second submit, unbounded or blank text stored as-is, and a response
- * outliving its card when the session is purged.
- */
 import type { WorkflowId } from "@convex-dev/workflow";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../_generated/api";
@@ -18,15 +10,11 @@ import { aggregatesMock } from "./mocks.helpers";
 import { must } from "./must.helpers";
 
 vi.mock("../lib/aggregates", () => aggregatesMock());
-// purgeSessions clears RAG embeddings first; the rag component isn't
-// registered in the test backend.
 vi.mock("../episodicMemory", async (orig) => ({
 	...(await orig<typeof import("../episodicMemory")>()),
 	purgeEpisodicEntries: () => Promise.resolve(),
 }));
 
-// `record` enqueues the share job (#449) on a share; fake timers keep it from
-// firing after the test (it has its own coverage in followUpShare.test.ts).
 beforeEach(() => {
 	vi.useFakeTimers();
 });
@@ -83,7 +71,6 @@ describe("followUpResponses.record", () => {
 		});
 		expect(rows[0].heavierChoice).toBeUndefined();
 
-		// And through the public read the flow will use.
 		const viaQuery = await user.t.query(api.followUpResponses.getForCard, {
 			cardId,
 		});

@@ -1,12 +1,7 @@
-// Pure quote-shape helpers — no Convex ctx, unit-testable.
-// Orchestration lives in quotesDistiller.ts.
-
-// Regex: flag capitalized mid-sentence words that look like proper nouns
 const PROPER_NOUN_RE = /(?<!\. |\? |! |^)[A-Z][a-z]{2,}/g;
 const TERMINAL_PUNCTUATION = /[.!?]$/;
 const WHITESPACE_RUN = /\s+/;
 
-// Short medical/clinical term blocklist — keeps quotes shareable
 const MEDICAL_BLOCKLIST = [
 	"depression",
 	"anxiety disorder",
@@ -21,8 +16,6 @@ const MEDICAL_BLOCKLIST = [
 	"prescribed",
 ];
 
-// 12 poetic lenses that rotate daily — forces a fresh rhetorical entry point
-// even when emotional input is identical across consecutive days.
 const ANGLE_SEEDS = [
 	"impermanence",
 	"self-compassion",
@@ -74,14 +67,8 @@ export function validateQuote(text: string): { ok: boolean; reason?: string } {
 	return { ok: true };
 }
 
-/** Stored cap. The plate renders it bare at 27px; the client shrinks to 0.8 to fit. */
 export const TITLE_MAX_LENGTH = 20;
 
-/**
- * A title is a soft artifact (#310): a rejected one stores as `title: undefined`
- * and the quote is kept. Deliberately no proper-noun check — a title is a plate,
- * not a sentence, and a capitalized word in one is not the tell it is in a quote.
- */
 export function validateTitle(
 	title: string,
 	quote: string
@@ -110,7 +97,6 @@ export function validateTitle(
 		return { ok: false, reason: "verbatim prefix of the quote" };
 	}
 
-	// Prompt asks for a 2-3 word plate (quotesPrompt.ts) — enforce it.
 	const words = trimmed.split(WHITESPACE_RUN).length;
 	if (words < 2 || words > 3) {
 		return { ok: false, reason: `expected 2-3 words, got ${words}` };

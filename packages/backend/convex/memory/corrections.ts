@@ -28,36 +28,6 @@ import { recordAnthropicCall } from "./costLedger";
 import type { MemoryReader } from "./gate";
 import type { MemoryItemType } from "./itemValidators";
 
-// =============================================================
-// CORRECTING MEMORY BY TALKING (#1082, spec #1073): "it was my brother, not
-// my dad", said in a vent or a Talk, corrects the memory item it names. No
-// card, no form: the reply takes it in with one quiet line.
-//
-// Two steps, so the mirror can read for corrections beside its classifier
-// and keep them once it knows the session's safety level:
-// 1. `proposeCorrections`: one quick model call over their words and the
-//    items the gate lets this reader see (none with memory off).
-// 2. `keepCorrections`: the correction policy, then a new version of each
-//    item (`memory/items.ts` `applyCorrections`). Readers see only it.
-// Neither ever fails the reply: a failed read is no correction.
-//
-// A vent is read only when the user has correctable items, and a free
-// user's only when the words sound like a correction (`CORRECTION_CUES`,
-// tier read by `hasPremium` in `correctionInput`); a Say more's added words
-// are read the same way (ai/clarify.ts), and a crisis mirror never waits on
-// the read. A Talk makes no correction call: its preload tells the companion
-// to take one in with a quiet line, and extraction keeps it when the Talk
-// ends (`corrects` in ai/prompts/memoryItems.ts, applied by `saveItems`).
-// What may be corrected is memory/correctionPolicy.ts (never a feeling).
-//
-// A correction overrides the old claim in every reader through the gate:
-// `openMemory` puts the facts they set right after the memory profile, a
-// recalled episode that taught the old claim carries `corrected`, and the
-// profile writer reads them. Purging the session that holds a chain's newest
-// version gives the version before it back.
-// =============================================================
-
-/** What a user's words were read to correct, before the policy. */
 export interface CorrectionProposal {
 	corrections: {
 		item: {
@@ -71,11 +41,9 @@ export interface CorrectionProposal {
 	}[];
 	doNotRecord: string[];
 	generation: number;
-	/** When the items were read: a wipe after it leaves nothing to keep. */
 	readAt: number;
 }
 
-/** One kept correction: what Xolace had, and what it keeps now. */
 export type Correction = CorrectionHeard;
 
 export const correctionValidator = v.object({
@@ -83,16 +51,11 @@ export const correctionValidator = v.object({
 	was: v.string(),
 });
 
-/**
- * Read a user's words for corrections of what this reader may see. Null when
- * there is nothing to correct, memory is off, or the read failed.
- */
 export async function proposeCorrections(
 	ctx: ActionCtx,
 	input: {
 		profileId: Id<"emotional_profiles">;
 		reader: MemoryReader;
-		/** Stops the model call: an aborted read is no correction. */
 		signal?: AbortSignal;
 		words: string;
 	}
@@ -107,8 +70,6 @@ export async function proposeCorrections(
 			profileId: input.profileId,
 			reader: input.reader,
 		});
-		// A free user's words are read only when they sound like a correction:
-		// no cue, no call and nothing in the ledger. Plus's always are.
 		if (!(known && (known.plus || soundsLikeCorrection(input.words)))) {
 			return null;
 		}
@@ -121,7 +82,6 @@ export async function proposeCorrections(
 			})),
 			words: input.words,
 		});
-		// Read before the call: the ledger keeps a call after a wipe by it.
 		const startedAt = Date.now();
 		const response = await requestCorrections(prompt, input.signal);
 		await recordAnthropicCall(ctx, {
@@ -152,20 +112,8 @@ export async function proposeCorrections(
 	}
 }
 
-/**
- * How long a mirror waits on the correction read once it is ready to keep
- * it. The read runs beside the classifier, so it has usually answered by
- * then; a slow or rate-limited one must not hold the mirror for the client's
- * own timeout and retries.
- */
 export const CORRECTION_WAIT_MS = 3000;
 
-/**
- * Start reading a mirror's words for corrections, beside its other work.
- * Call what it returns when the mirror is ready to keep them: the proposal,
- * or null if the read is still out {@link CORRECTION_WAIT_MS} later, when it
- * is stopped. A late read is no correction.
- */
 export function startCorrectionRead(
 	ctx: ActionCtx,
 	input: {
@@ -179,11 +127,6 @@ export function startCorrectionRead(
 	return () => within(read, CORRECTION_WAIT_MS, () => null, abort);
 }
 
-/**
- * Keep what the correction policy admits of a proposal, as new versions of
- * the items it names, resting on this session. Nothing from a crisis
- * session, and only people from an elevated Talk, as for any item.
- */
 export async function keepCorrections(
 	ctx: ActionCtx,
 	proposal: CorrectionProposal | null,
@@ -230,7 +173,6 @@ export async function keepCorrections(
 	}
 }
 
-/** What a session tells the correction policy, read in one transaction. */
 export const correctionSession = internalQuery({
 	args: { sessionId: v.id("sessions") },
 	handler: async (ctx, { sessionId }) => {
@@ -257,7 +199,6 @@ export const correctionSession = internalQuery({
 	),
 });
 
-/** The higher of two safety levels: a Talk's live peak can pass its verdict. */
 const higherLevel = (
 	a: SafeguardLevel | undefined,
 	b: SafeguardLevel | undefined
@@ -268,11 +209,6 @@ const higherLevel = (
 	return levelAbove(b, a) ? b : a;
 };
 
-/**
- * Correct memory from what a user said in one session: read their words for
- * corrections and keep what the policy admits. The memory module's correct
- * by talking, whole; the mirror runs its two steps apart. Never rejects.
- */
 export const correct = internalAction({
 	args: { sessionId: v.id("sessions"), words: v.string() },
 	handler: async (ctx, { sessionId, words }): Promise<Correction[]> => {
@@ -280,9 +216,6 @@ export const correct = internalAction({
 			internal.memory.corrections.correctionSession,
 			{ sessionId }
 		);
-		// A crisis session teaches memory nothing, and one whose words stay
-		// private (an elevated Talk) has no quote to rest a correction on:
-		// neither is read.
 		if (
 			!session ||
 			keepsWordsPrivate(session.entryType, session.safeguardLevel)

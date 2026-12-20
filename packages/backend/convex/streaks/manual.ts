@@ -4,9 +4,6 @@ import { activityActionTypeValidator } from "../lib/validators";
 import { recordActivity } from "./activityLog";
 import { reviveStreak } from "./revive";
 
-// Manual-invocation entry point for recordActivity (production actions call it
-// directly, #433). Demo via the Convex dashboard:
-//   bunx convex run streaks/manual:recordActivityManual '{"emotionalProfileId": "...", "actionType": "reflect"}'
 export const recordActivityManual = internalMutation({
 	args: {
 		actionType: activityActionTypeValidator,
@@ -20,8 +17,6 @@ export const recordActivityManual = internalMutation({
 	returns: v.null(),
 });
 
-// Demo for revive (#435), no UI yet:
-//   bunx convex run streaks/manual:reviveManual '{"emotionalProfileId": "..."}'
 export const reviveManual = internalMutation({
 	args: { emotionalProfileId: v.id("emotional_profiles") },
 	handler: async (ctx, args) => {

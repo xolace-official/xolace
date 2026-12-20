@@ -1,13 +1,5 @@
-// Fill `transcript` on every active support track in a manifest with
-// ElevenLabs Scribe (#573). Skips tracks that already have one, and writes the
-// manifest after each track, so a failed run resumes where it stopped.
-// Review the text, then run ingest so the meaning index re-embeds it.
-//
 // Needs ELEVENLABS_STT_API_KEY in .env.local — a key with the
 // `speech_to_text` permission (the Agents key lacks it).
-//
-//   bun scripts/kindling/transcribe.ts                       # prod manifest
-//   bun scripts/kindling/transcribe.ts --manifest scripts/kindling/dev/manifest.json
 
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";

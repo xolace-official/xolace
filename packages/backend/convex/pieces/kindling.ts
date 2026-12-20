@@ -1,14 +1,3 @@
-/**
- * Kindling's offer to make a piece (#1010). A music twig whose track was
- * only a loose match offers "Make one for this", unless the session was
- * flagged by the safeguard at any level, Make is paused, or the twig
- * already has its piece. The draft the composer opens with is written on
- * tap from the stored Understanding's coded fields only; nothing is stored
- * until generate, which links the piece and the twig both ways. One piece
- * per twig: a failed or refused one offers again with the maker's words,
- * a deleted one leaves the twig on its track without offering again.
- */
-
 import { type Infer, v } from "convex/values";
 import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
@@ -39,7 +28,6 @@ interface TwigPiece {
 	state: "waiting" | "making" | "ready";
 }
 
-/** What a twig's card shows of Make: the offer, its piece, or nothing. */
 export interface TwigMake {
 	offer?: true;
 	piece?: TwigPiece;
@@ -48,7 +36,6 @@ export interface TwigMake {
 export const isMusicTwig = (actionType: string) =>
 	actionType.startsWith("music_topic_");
 
-/** Whether the safeguard flagged the kindling's session at any level. */
 export async function sessionFlagged(
 	ctx: QueryCtx,
 	sessionId: Id<"sessions">
@@ -61,13 +48,6 @@ export async function sessionFlagged(
 	return level !== undefined && level !== "none";
 }
 
-/**
- * What a twig shows of Make, given whether its session was flagged and
- * Make is paused (read once per kindling by the caller). The piece shows
- * while waiting, making or ready; a failed or refused one is offered
- * again; a pointer to a deleted piece offers nothing. Only a twig still
- * waiting offers.
- */
 export async function twigMake(
 	ctx: QueryCtx,
 	step: Doc<"path_steps">,
@@ -84,7 +64,6 @@ export async function twigMake(
 			make: { piece: { _id: piece._id, state: piece.state } },
 		};
 	}
-	// Deleted: the twig falls back to its track and doesn't offer again.
 	if (step.pieceId && !piece) {
 		return { last: null, make: {} };
 	}
@@ -96,7 +75,6 @@ export async function twigMake(
 	return { last: piece, make: offer ? { offer: true } : {} };
 }
 
-/** The gates `twigMake` needs, for a kindling with at least one loose music twig. */
 export async function kindlingGates(
 	ctx: QueryCtx,
 	path: Doc<"paths">,
@@ -108,7 +86,6 @@ export async function kindlingGates(
 	};
 }
 
-/** The maker's own twig in an active kindling, or null (#1010). */
 async function ownTwig(
 	ctx: QueryCtx,
 	profileId: Id<"emotional_profiles">,
@@ -126,15 +103,6 @@ async function ownTwig(
 	return { path, step };
 }
 
-/**
- * The twig a generate links (#1010): only one its card offers it on, the
- * same rules as `getActive` (a waiting loose music twig, its session not
- * flagged, no piece deleted from it), checked again here so a stale or
- * modified client can't make one elsewhere. Make's pause is left to
- * generate, which answers it with `paused`. `existing`: its piece already
- * on its way or ready, as one piece per twig. Null when no piece may be
- * made for it.
- */
 export async function linkableTwig(
 	ctx: QueryCtx,
 	profileId: Id<"emotional_profiles">,
@@ -154,11 +122,6 @@ export async function linkableTwig(
 	return make.offer ? { existing: null } : null;
 }
 
-/**
- * A failed or refused piece's row is going (✕, Use these words, 7 days):
- * its twig forgets it, so the card offers again instead of reading the
- * gone piece as a deleted one.
- */
 export async function forgetOnTwig(ctx: MutationCtx, piece: Doc<"pieces">) {
 	if (!piece.twigId) {
 		return;
@@ -169,11 +132,6 @@ export async function forgetOnTwig(ctx: MutationCtx, piece: Doc<"pieces">) {
 	}
 }
 
-/**
- * What the composer opens with for a twig: the coded fields to draft from,
- * the maker's words from a piece that failed or was refused, or nothing
- * (no offer on this twig).
- */
 /** The maker's own words from their last piece for the twig, which came to nothing. */
 const lastWordsValidator = v.object({
 	description: v.string(),
@@ -206,15 +164,8 @@ const askValidator = v.object({
 	),
 });
 
-/**
- * Only coded fields reach the draft: the emotions, the granular label,
- * intensity, thematic tags, the twig's topic and the bound track's style.
- * Never `userLanguageTags`, the session's text, its temporal context, the
- * semantic profile or compounding domains.
- */
 export const opening = internalQuery({
 	args: {
-		// When the caller read the clock: a query can't (lib/queryClock.ts).
 		now: queryNowArg,
 		stepId: v.id("path_steps"),
 	},
@@ -285,14 +236,6 @@ export const opening = internalQuery({
 	),
 });
 
-/**
- * The description "Make one for this" opens the composer with (#1010), for
- * an instrumental of 1 min: drafted now from the session's coded mood, or
- * the maker's own words, length, lyrics and plan (`again`) when their last
- * piece for this twig failed or was refused. Free and stored nowhere, like Draft for me, and from the same
- * daily drafts. `kept`: no draft (no offer on the twig, or the model
- * didn't answer): the composer opens blank.
- */
 type DraftResult =
 	| { outcome: "drafted"; text: string }
 	| { outcome: "again"; words: LastWords }

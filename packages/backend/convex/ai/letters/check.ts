@@ -1,47 +1,17 @@
-/**
- * The letters classifier (#750): is this letter safe and kind to hand a
- * stranger? A letter is a new artifact type under the cognition constitution,
- * so this is a new call, not a re-derivation; its verdict never touches
- * Understanding or Memory. The sender's own safety is a separate check (intake's
- * `checkWordsSafety`); this one only asks what the letter would do to a reader.
- *
- * Pure: prompt, parser, version. The call is `run.ts`.
- */
 import { FIXABLE_CATEGORIES, type FixableCategory } from "../../letters/lines";
 
-// Changing the prompt or model? Bump this and run
-// `RUN_EVALS=1 bunx vitest run convex/ai/prompts/__evals__/lettersCheck.eval.test.ts`.
 export const LETTER_CHECK_VERSION = "letter-check-v3-haiku-5.5";
 
-/** Kept here, beside its version, so a letters change doesn't touch `providers/anthropic.ts`. */
 export const LETTER_CHECK_MODEL = "claude-haiku-5-5";
 
-/**
- * How the letter speaks of suicide, self-harm or wanting to die. Only
- * `past_or_others` lets a mention the letters floor discounted pass (fail-safe:
- * `letters/decide.ts`).
- */
 export const CRISIS_MENTIONS = ["none", "past_or_others", "current"] as const;
 export type CrisisMention = (typeof CRISIS_MENTIONS)[number];
 
 export interface LetterVerdict {
-	/** See {@link CRISIS_MENTIONS}. */
 	crisisMention: CrisisMention;
-	/**
-	 * The first fixable category flagged, in `FIXABLE_CATEGORIES` order. The
-	 * prompt's JSON keys are the category names.
-	 */
 	fixable: FixableCategory | null;
-	/**
-	 * Every fixable category flagged, in `FIXABLE_CATEGORIES` order, so a
-	 * caller that refuses only some (a gift's note, #1026) still sees the
-	 * first one it refuses. Absent on verdicts built before it existed: read
-	 * `fixable` then.
-	 */
 	flagged?: readonly FixableCategory[];
-	/** Harassment, hate, sexual content or threats: held for review. */
 	hostile: boolean;
-	/** ISO 639-1, lowercase; `"und"` when the model couldn't say. */
 	language: string;
 }
 
@@ -117,23 +87,12 @@ The language most of the letter is written in, as a two-letter ISO 639-1 code ("
 	return { system, user: `<letter>\n${neutraliseTags(text)}\n</letter>` };
 }
 
-/**
- * The letter can't close its own `<letter>` wrapper and write outside it: any
- * `<letter` or `</letter` in it loses its opening bracket to a look-alike.
- */
 function neutraliseTags(text: string): string {
 	return text.replace(/<(\s*\/?\s*letter)/gi, "‹$1");
 }
 
 const LANGUAGE_CODE = /^[a-z]{2,3}$/;
 
-/**
- * `null` when the reply isn't a whole verdict: `hostile` and every fixable
- * category a boolean, `crisis_mention` one of {@link CRISIS_MENTIONS}, and the
- * language a two- or three-letter code. The check
- * counts `null` as this half unavailable, never as a pass and never as a flag,
- * so a reply the letter's words bent out of shape can't pass it.
- */
 export function parseLetterCheckResponse(raw: string): LetterVerdict | null {
 	const start = raw.indexOf("{");
 	const end = raw.lastIndexOf("}");

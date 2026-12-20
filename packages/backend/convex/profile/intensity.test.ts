@@ -1,21 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * "Your usual" (redesign B8): the middle half and the median of the last
- * four weeks' day averages, or null when there are too few days to say.
- *
- * Failure modes, written before the code:
- *  1. A band from a handful of days, drawn as if it meant something.
- *  2. Moments counted instead of days: a busy day weighs more than a quiet one,
- *     or many moments on a few days pass the "enough data" bar.
- *  3. Days older than four weeks leak in, or the first day of the window drops out.
- *  4. A moment sits in a different day here than under its bar on the card
- *     (`getWeekIntensity`), so "above your usual" contradicts the chart.
- *  5. One user's moments shape another's band; a signed-out call gets one.
- *  6. At the read cap, the oldest day is averaged from only the rows that fit.
- *
- * Times are built in the runtime's local zone (`new Date(y, m, d, …)`), as
- * the code buckets them, so the suite holds whatever zone it runs in.
- */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../_generated/api";
 import {
@@ -39,10 +22,8 @@ import {
 } from "./intensity";
 
 vi.mock("../lib/aggregates", () => aggregatesMock());
-// getWeekIntensity, compared against below, reads the Plus entitlement.
 vi.mock("../revenuecat", () => revenuecatMock());
 
-/** Sunday 15 November 2026, 20:00 local: the last day of a Mon–Sun week. */
 const NOW = new Date(2026, 10, 15, 20).getTime();
 
 beforeEach(() => {
@@ -53,7 +34,6 @@ afterEach(() => {
 	vi.useRealTimers();
 });
 
-/** Local time on the day `offset` days from today (0 = today, -1 = yesterday). */
 function at(offset: number, hours = 12, minutes = 0, seconds = 0, ms = 0) {
 	const d = new Date(NOW);
 	d.setHours(0, 0, 0, 0);
@@ -67,7 +47,6 @@ interface Moment {
 	intensity: number;
 }
 
-/** One moment a day at noon, `values[0]` today, `values[1]` yesterday, … */
 const daily = (values: number[]): Moment[] =>
 	values.map((intensity, i) => ({ createdAt: at(-i), intensity }));
 
@@ -116,7 +95,6 @@ describe("profile.intensity.getUsualBand", () => {
 
 	it("uses all four weeks: every day from today back 27 days counts", async () => {
 		const user = await asNewUser();
-		// Days 0 … 27 back, intensity 1 … 10 repeating.
 		const inside = Array.from({ length: USUAL_WINDOW_DAYS }, (_, i) => ({
 			createdAt: at(-i),
 			intensity: 1 + (i % 10),
@@ -141,7 +119,6 @@ describe("profile.intensity.getUsualBand", () => {
 			(await user.t.query(api.profile.intensity.getUsualBand, { now }))?.days;
 
 		expect(await days(at(0))).toBe(USUAL_WINDOW_DAYS);
-		// The clock stays put; a client a day on leaves the oldest day out.
 		expect(await days(at(1))).toBe(USUAL_WINDOW_DAYS - 1);
 	});
 
@@ -155,9 +132,6 @@ describe("profile.intensity.getUsualBand", () => {
 	});
 	it("buckets days exactly as getWeekIntensity does, at midnight", async () => {
 		const user = await asNewUser();
-		// This week, Monday (6 days back) to today (Sunday). Each day has a
-		// moment at its first and its last millisecond, so a bucket off by any
-		// amount would move one into a neighbouring day and change its average.
 		const moments = [0, 1, 2, 3, 4, 5, 6].flatMap((i) => [
 			{ createdAt: at(-i, 0), intensity: 1 + i },
 			{ createdAt: at(-i, 23, 59, 59, 999), intensity: 3 + i },
@@ -175,15 +149,11 @@ describe("profile.intensity.getUsualBand", () => {
 			low: quantile(sorted, 0.25),
 			median: quantile(sorted, 0.5),
 		});
-		// And the bars are the per-day averages: 2 + i for the day i back.
 		expect(sorted).toEqual([2, 3, 4, 5, 6, 7, 8]);
 	});
 
 	it("leaves out the oldest day when the read cap cuts through it", async () => {
 		const user = await asNewUser();
-		// Eight days of steady 5s, then a ninth (oldest) day whose last 8 rows
-		// are 10s and earlier rows 1s. Newest first, the cap is reached 8 rows
-		// into that day: averaged as read it would be a 10 its rows don't give.
 		const perDay = (USUAL_MAX_MOMENTS - 8) / 8;
 		const steady = Array.from({ length: 8 }, (_, day) =>
 			Array.from({ length: perDay }, (_moment, n) => ({

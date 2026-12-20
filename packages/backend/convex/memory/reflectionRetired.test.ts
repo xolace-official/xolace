@@ -1,12 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * The Reflection Agent's obsolete writes, retired (#1086): once a user has a
- * memory profile (#1083) no reader sees their semantic profile, so the
- * consolidation pass writes no semantic profile version for them and the
- * light pass no trajectory. It still writes calibration and, for Xolace
- * Plus, emotional signatures. A user without a memory profile keeps the old
- * path (store-gap). The model is the only stand-in.
- */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
@@ -36,11 +28,6 @@ vi.mock("../lib/rateLimits", async (orig) => ({
 const plus = vi.hoisted(() => ({ on: false }));
 vi.mock("../revenuecat", () => revenuecatMock(() => plus.on));
 
-/**
- * The model: the light pass gets a trajectory line; the consolidation agent
- * plays its scripted turns, then stops. Every call and the tools it was
- * offered are kept.
- */
 const model = vi.hoisted(() => ({
 	agent: [] as { name: string; input: Record<string, unknown> }[][],
 	calls: [] as { system: string; tools: string[] }[],
@@ -93,7 +80,6 @@ async function session(): Promise<Id<"sessions">> {
 	return sessionId;
 }
 
-/** A memory profile row, as a build leaves it. */
 const withMemoryProfile = () =>
 	user.root.run((ctx) =>
 		ctx.db.insert("memory_profiles", {
@@ -176,7 +162,6 @@ describe("the consolidation pass", () => {
 
 		expect(model.calls).toEqual([]);
 		expect(await semanticVersions()).toEqual([]);
-		// The anchor still moves, so the pass is not due again every session.
 		expect(anchored).toBe(true);
 	});
 
@@ -195,7 +180,6 @@ describe("the consolidation pass", () => {
 					name: "write_signature",
 				},
 			],
-			// Asked for anyway: refused, never written.
 			[WRITE_PROFILE],
 		];
 

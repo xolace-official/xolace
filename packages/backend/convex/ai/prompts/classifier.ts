@@ -3,30 +3,12 @@ import { PRIMARY_EMOTIONS, THEMATIC_TAGS } from "../../lib/understandingVocab";
 const quotedList = (values: readonly string[]) =>
 	values.map((v) => `"${v}"`).join(", ");
 
-/**
- * Construct the system and user prompts used for Haiku emotion classification.
- *
- * The system prompt enforces a strict JSON-only output schema, field definitions,
- * input-type-aware interpretation rules, classification guidelines, and the
- * provided pattern summary. The user prompt wraps the raw input with structured
- * metadata (entry type, time of day, session context).
- *
- * @param rawInput - The user's raw emotional text to classify
- * @param patternSummary - Background pattern/context to embed in the system prompt
- * @param isFirstSession - If true, include guidance to be slightly more conservative with confidence
- * @param entryType - How the input was entered: "open_prompt" | "guided_entry" | "body_scan" | "word_cloud" | "voice" | "talk"
- * @param timeOfDay - Optional time context: "early_morning" | "morning" | "afternoon" | "evening" | "late_night"
- * @param textures - Feeling words picked with the entry (B10), labelled apart in `rawInput`
- * @returns An object with `system` (the composed instruction prompt) and `user` (metadata-framed raw input)
- */
-
 export function buildClassifierPrompt(
 	rawInput: string,
 	patternSummary: string,
 	isFirstSession: boolean,
 	entryType: string,
 	timeOfDay?: string,
-	/** B10: feeling words picked with the entry; the input labels them apart. */
 	textures?: readonly string[]
 ): { system: string; user: string } {
 	const system = `You are an emotion classification system for Xolace, an emotional processing app. Your job is to analyze raw emotional input and return a structured JSON classification.
@@ -167,10 +149,8 @@ Default to "none" when unsure. This is a suggestion trigger, not a severity scor
 ## User's Pattern Context
 ${patternSummary}`;
 
-	// Build structured user message with metadata
 	const userParts: string[] = [];
 
-	// Entry type framing
 	switch (entryType) {
 		case "open_prompt":
 			userParts.push("[Free text input]");
@@ -199,19 +179,16 @@ ${patternSummary}`;
 			userParts.push("[Text input]");
 	}
 
-	// Picked feeling words beside writing (B10). Words only already says so above.
 	if (textures?.length && entryType !== "word_cloud") {
 		userParts.push(
 			"[Feeling words were also picked alongside it — tapped, not typed. Both parts describe the same moment; classify them together.]"
 		);
 	}
 
-	// Time context
 	if (timeOfDay) {
 		userParts.push(`[Time: ${timeOfDay}]`);
 	}
 
-	// The actual input
 	userParts.push(`\n---\n${rawInput}\n---`);
 
 	const user = userParts.join("\n");

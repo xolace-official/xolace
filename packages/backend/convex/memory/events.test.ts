@@ -1,12 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * Upcoming events and event check-ins (#1084) through the memory module and
- * the outreach layer: a session is extracted by a model whose reply each
- * test sets, the event check-in candidates are swept at the time they fall
- * due, and what goes out is read off the outreach rows and the pushes. The
- * model and the push provider are the only stand-ins; the policy, the store,
- * the gate, the router and the delivery are real.
- */
 import batchWorkerTest from "@convex-dev/batch-worker/test";
 import workpoolTest from "@convex-dev/workpool/test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -40,7 +32,6 @@ const store = vi.hoisted(() => new Map<string, FakeRagEntry>());
 vi.mock("../rag", () => ragFake(store));
 vi.mock("../lib/aggregates", () => aggregatesMock());
 vi.mock("../posthog", () => posthogMock());
-/** Whether they have Xolace Plus: the event check-ins name events only then. */
 const plus = vi.hoisted(() => ({ on: false }));
 vi.mock("../revenuecat", () => revenuecatMock(() => plus.on));
 vi.mock("../streamSetup", async (orig) => ({
@@ -48,7 +39,6 @@ vi.mock("../streamSetup", async (orig) => ({
 	addToXolaceChannel: noopJob(),
 }));
 
-/** The forget workflow never runs here. */
 vi.mock("@convex-dev/workflow", async (orig) => {
 	const real = await orig<typeof import("@convex-dev/workflow")>();
 	class WorkflowManager extends real.WorkflowManager {
@@ -69,7 +59,6 @@ vi.mock("../lib/pushNotifications", () => ({
 	},
 }));
 
-/** What the extraction model "returns", and every prompt it was sent. */
 const model = vi.hoisted(() => ({
 	calls: [] as { system: string; user: string }[],
 	reply: '{"items":[]}',
@@ -103,9 +92,7 @@ const replyWith = (items: Record<string, unknown>[]) => {
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
-/** Monday 14 December 2026, noon in London. */
 const MONDAY = Date.UTC(2026, 11, 14, 12);
-/** Thursday 17 December 2026, nine in the morning in London. */
 const THURSDAY_9AM = Date.UTC(2026, 11, 17, 9);
 
 const VENT = "My interview is Thursday and I'm a mess about it.";
@@ -121,7 +108,6 @@ const INTERVIEW = {
 	type: "upcoming_event",
 };
 
-/** The interview, with the name extraction gives it for the pushes. */
 const NAMED_INTERVIEW = {
 	...INTERVIEW,
 	event: { date: "2026-12-17", name: "your job interview" },
@@ -179,11 +165,6 @@ async function setNotifications(
 
 const drain = () => user.root.finishAllScheduledFunctions(vi.runAllTimers);
 
-/**
- * Cancel what a seeded session scheduled for itself (achievements, days
- * out), timers too: draining would run it, and move the clock past the
- * event.
- */
 async function cancelPending() {
 	// Clearing the timers resets the fake clock: keep the test's time.
 	const now = Date.now();
@@ -200,7 +181,6 @@ async function cancelPending() {
 	});
 }
 
-/** A finished session, told now, its items extracted from the set reply. */
 async function told(
 	rawInput: string,
 	session: Partial<Doc<"sessions">> = {}
@@ -241,7 +221,6 @@ async function eventItem(): Promise<Id<"memory_items">> {
 	return item.id;
 }
 
-/** They say something in a Talk now, at line `seq`. */
 const speak = (sessionId: Id<"sessions">, seq: number) =>
 	user.root.run((ctx) =>
 		ctx.db.insert("talk_turns", {
@@ -252,7 +231,6 @@ const speak = (sessionId: Id<"sessions">, seq: number) =>
 		})
 	);
 
-/** Sweep the check-ins due at `at`, and let what they send go. */
 async function sweepAt(at: number) {
 	vi.setSystemTime(at);
 	await user.root.mutation(internal.memory.checkIns.sweep, {});
@@ -309,7 +287,6 @@ describe("an upcoming event (#1084)", () => {
 		const [event] = await remembered();
 		expect(event).toMatchObject({ type: "upcoming_event" });
 		expect(event?.quote).toBeUndefined();
-		// Its check-in still goes, not stood down as `memory_gone`.
 		await sweepAt(THURSDAY_9AM);
 		expect(pushes).toHaveLength(1);
 	});
@@ -362,11 +339,9 @@ describe("an upcoming event (#1084)", () => {
 			user.root.run(async (ctx) => {
 				await ctx.db.insert("talk_turns", { role, seq, sessionId, text });
 			});
-		// Monday, half eleven at night in London.
 		at(Date.UTC(2026, 11, 14, 23, 30));
 		await turn(0, "person", "My interview is tomorrow and I'm a mess.");
 		await turn(1, "companion", "That's a lot to carry tonight.");
-		// Tuesday, twenty past midnight.
 		at(Date.UTC(2026, 11, 15, 0, 20));
 		await turn(2, "person", "Still awake, still nervous.");
 		at(Date.UTC(2026, 11, 15, 1));
@@ -374,7 +349,6 @@ describe("an upcoming event (#1084)", () => {
 			riskFlag: false,
 		});
 		await cancelPending();
-		// The interview is the day after Monday's words: Tuesday the 15th.
 		replyWith([
 			{
 				...INTERVIEW,
@@ -394,7 +368,6 @@ describe("an upcoming event (#1084)", () => {
 		expect(
 			model.calls.find((c) => c.user.includes("Still awake"))?.user
 		).toContain("Tuesday 15 December 2026");
-		// Told on Monday, so its morning still gets a check-in.
 		expect(await candidates()).toEqual([
 			expect.objectContaining({
 				date: "2026-12-15",
@@ -511,8 +484,6 @@ describe("an upcoming event (#1084)", () => {
 			}
 		});
 		expect(await eventItem()).toBe(first);
-		// Planned from the day its own words were said, so today's is still
-		// its day; the chain's check-in already went, and none goes twice.
 		expect(await candidates()).toEqual([
 			expect.objectContaining({ date: "2026-12-20", itemId: first }),
 		]);
@@ -536,9 +507,7 @@ describe("an event check-in (#1084)", () => {
 			expect.objectContaining({ outcome: "queued" }),
 		]);
 		expect(pushes).toHaveLength(1);
-		// Lock-screen safe: what the event was never leaves the app.
 		expect(pushes[0]?.notification.body).not.toMatch(INTERVIEW_WORD);
-		// The morning after's is still to come.
 		expect(await candidates()).toEqual([
 			expect.objectContaining({ kind: "day_after" }),
 		]);
@@ -612,7 +581,6 @@ describe("an event check-in (#1084)", () => {
 	});
 
 	it("never goes the day after its event, when their hours kept it from its day", async () => {
-		// Quiet from 08:00 until 07:00 the next morning.
 		await setNotifications({
 			quietWindow: { dontReachAfter: 8, dontReachBefore: 7 },
 		});
@@ -622,7 +590,6 @@ describe("an event check-in (#1084)", () => {
 		await user.root.mutation(internal.memory.checkIns.sweep, {});
 		const [queued] = await checkIns();
 		expect(queued?.sendAt).toBe(Date.UTC(2026, 11, 18, 7));
-		// The last moment of Thursday, where they are.
 		expect(queued?.moment).toMatchObject({
 			until: Date.UTC(2026, 11, 18) - 1,
 		});
@@ -749,7 +716,6 @@ describe("an event check-in (#1084)", () => {
 		replyWith([INTERVIEW]);
 		await told(VENT);
 		await sweepAt(THURSDAY_9AM + DAY);
-		// Only the morning after's goes: "today's the day" is never late.
 		expect((await checkIns()).map((o) => o.content.body)).toEqual([
 			HOW_DID_IT_GO,
 		]);
@@ -848,7 +814,6 @@ describe("a day-after event check-in", () => {
 		replyWith([INTERVIEW]);
 		await told(VENT);
 		await sweepAt(THURSDAY_9AM);
-		// Thursday evening, after the interview: the Talk asks how it went.
 		vi.setSystemTime(THURSDAY_9AM + 10 * HOUR);
 		replyWith([]);
 		await told("Just got home.", { entryType: "talk" });
@@ -900,7 +865,6 @@ describe("a day-after event check-in", () => {
 			rawInput: "I'm nervous about Thursday.",
 			state: "mirror_delivered",
 		});
-		// Fifty newer sessions, all before its day: the Talk is not among them.
 		for (let i = 1; i <= 50; i++) {
 			await seedSession(user.root, user.profileId, {
 				createdAt: Date.now() + i,
@@ -909,7 +873,6 @@ describe("a day-after event check-in", () => {
 			});
 		}
 		await sweepAt(THURSDAY_9AM);
-		// Thursday evening: "Say more" on the Talk from before the event.
 		vi.setSystemTime(THURSDAY_9AM + 10 * HOUR);
 		await user.root.run((ctx) =>
 			ctx.db.patch("sessions", earlier, {
@@ -986,7 +949,6 @@ describe("a day-after event check-in", () => {
 	});
 
 	it("never goes two days after, when their hours kept it from its day", async () => {
-		// Quiet from 08:00 until 07:00 the next morning.
 		await setNotifications({
 			quietWindow: { dontReachAfter: 8, dontReachBefore: 7 },
 		});
@@ -1023,8 +985,6 @@ describe("a day-after event check-in", () => {
 	it("shares the day's bucket, and gives way to another event on its day", async () => {
 		replyWith([INTERVIEW]);
 		await told(VENT);
-		// Planned before Friday's: a hundred of their rows due long after, and
-		// a hundred more day-after ones due with it.
 		const interview = await eventItem();
 		await user.root.run(async (ctx) => {
 			for (let i = 0; i < 100; i++) {
@@ -1054,8 +1014,6 @@ describe("a day-after event check-in", () => {
 		await sweepAt(THURSDAY_9AM);
 		expect(pushes).toHaveLength(1);
 
-		// Enough stale rows due first that Thursday's day-after ends one batch
-		// and Friday's day-of starts the next.
 		await user.root.run(async (ctx) => {
 			const itemId = await ctx.db
 				.query("event_check_ins")
@@ -1074,7 +1032,6 @@ describe("a day-after event check-in", () => {
 			}
 		});
 		await sweepAt(THURSDAY_9AM + DAY);
-		// One a day: Friday's "today's the day", not Thursday's "how did it go".
 		expect(pushes.map((p) => p.notification.body)).toEqual([
 			"Today's the day you mentioned. I'm thinking of you, and I'm here if you want to talk.",
 			"Today's the day you mentioned. I'm thinking of you, and I'm here if you want to talk.",

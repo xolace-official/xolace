@@ -1,15 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * The quote backgrounds catalogue (B18).
- *
- * Failure modes:
- *  1. The sheet gets backgrounds out of order, retired ones, or a loop with
- *     nothing to play (no video or poster yet, or a deleted blob).
- *  2. A re-run of the upload script duplicates a row, erases a file it
- *     didn't send, or leaves a replaced blob behind.
- *  3. A still is given hosted media, or a typo'd key or bad hash lands.
- *  4. Signed out, the list answers.
- */
 import { describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";

@@ -25,12 +25,6 @@ import {
 	TYPE_LABEL,
 } from "./records";
 
-/**
- * The compare (admin v1 step 6c): every record in a drop checked against
- * the ingest's gates and diffed field by field against what's stored. Reads
- * only; `admin/imports.compare` stores the result as a run.
- */
-
 type Compare = (
 	scope: CompareScope,
 	d: DropRecord,
@@ -56,7 +50,6 @@ const MAX_ITEM_BYTES = 900_000;
 
 const BYTES_PER_MB = 1_000_000;
 
-/** Rejects just this record when it can't be stored, rather than failing the whole compare. */
 function assertFits(item: PlannedItem) {
 	const bytes = new TextEncoder().encode(
 		JSON.stringify([item.changes, item.payload, item.warnings])
@@ -68,11 +61,6 @@ function assertFits(item: PlannedItem) {
 	}
 }
 
-/**
- * What a record added to the scope, undone when it's rejected after adding
- * it (`assertFits`): its uploads aren't asked for, and later records don't
- * resolve against it.
- */
 function snapshot(scope: CompareScope) {
 	const entries = new Set(scope.dropEntries);
 	const sources = new Set(scope.dropSources.keys());
@@ -99,7 +87,6 @@ function snapshot(scope: CompareScope) {
 const isRecord = (value: unknown): value is Record<string, unknown> =>
 	typeof value === "object" && value !== null && !Array.isArray(value);
 
-/** What a record calls itself before it's validated, so even a broken one is findable. */
 function nameOf(d: DropRecord, index: number) {
 	const r: unknown = d.record;
 	const field = (key: string) =>
@@ -129,7 +116,6 @@ export async function compareDrop(
 		now: Date.now(),
 		uploads: new Map(),
 	};
-	// Phase order, so an entry sees the drop's sources and a hub its entries.
 	const order = records
 		.map((d, index) => ({ d, index }))
 		.sort((a, b) => PHASE[ROLE_TYPE[a.d.role]] - PHASE[ROLE_TYPE[b.d.role]]);
@@ -147,8 +133,6 @@ export async function compareDrop(
 				reject(`This ${TYPE_LABEL[type]} is in the drop twice: keep one.`);
 			}
 			seen.add(`${type}:${slug}`);
-			// A file that's in the drop but couldn't be read: never fall back to
-			// the stored copy, or the replacement would be dropped unseen.
 			const unreadable = Object.values(d.fileErrors ?? {}).find(Boolean);
 			if (unreadable) {
 				reject(unreadable);

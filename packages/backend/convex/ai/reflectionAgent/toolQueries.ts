@@ -9,24 +9,11 @@ import {
 	recitable,
 } from "../../memory/gate";
 
-// =============================================================
-// Reflection Agent — READ TOOL backing queries (Cognition Layer Phase 3).
-//
-// Bounded internalQueries the consolidation loop reaches through
-// `dispatchTool`. All are read-only and `.take(n)`-capped per the query
-// guidelines — the agent never scans a table unbounded. Returns are plain
-// serializable shapes; the dispatcher JSON-stringifies them into tool_result.
-// =============================================================
-
 const TIMELINE_LIMIT = 40;
 const SESSIONS_LIMIT = 20;
 const MOOD_LIMIT = 30;
 const STATS_LIMIT = 40;
 
-/**
- * Emotion + intensity over time — the raw material for pattern detection.
- * Through the memory gate: a crisis session counts, without its words.
- */
 export const getEmotionTimeline = internalQuery({
 	args: {
 		emotionalProfileId: v.id("emotional_profiles"),
@@ -52,11 +39,6 @@ export const getEmotionTimeline = internalQuery({
 	},
 });
 
-/**
- * Recent sessions — shape, path, how the mirror landed, and the later
- * follow-up check-in (#453): the chip answer plus the structured response.
- * Read-only; the check-in never writes understanding directly.
- */
 export const getRecentSessions = internalQuery({
 	args: {
 		emotionalProfileId: v.id("emotional_profiles"),
@@ -76,9 +58,6 @@ export const getRecentSessions = internalQuery({
 			)
 			.order("desc")
 			.take(SESSIONS_LIMIT);
-		// A crisis session never feeds the memory profile, not even by its
-		// shape. A mirror and check-in hold the session's words: only where the
-		// gate lets them be recited (nothing from before a fresh start).
 		return Promise.all(
 			rows
 				.filter((s) => !isCrisisSession(s))
@@ -98,10 +77,7 @@ export const getRecentSessions = internalQuery({
 	},
 });
 
-/** A session's answered check-in, or null if it never got one. */
 export async function readFollowUp(ctx: QueryCtx, sessionId: Id<"sessions">) {
-	// One card per session in production; dev resets can add more, so take the
-	// newest one the user actually answered.
 	const cards = await ctx.db
 		.query("follow_up_cards")
 		.withIndex("by_session", (q) => q.eq("sessionId", sessionId))
@@ -122,7 +98,6 @@ export async function readFollowUp(ctx: QueryCtx, sessionId: Id<"sessions">) {
 	};
 }
 
-/** Post-session mood signal over recent sessions (lighter/same/heavier). */
 export const getMoodDeltas = internalQuery({
 	args: { emotionalProfileId: v.id("emotional_profiles") },
 	handler: async (ctx, args) => {
@@ -142,7 +117,6 @@ export const getMoodDeltas = internalQuery({
 	},
 });
 
-/** Aggregate "what lands": confirmation outcomes + tone tallies. */
 export const getConfirmationStats = internalQuery({
 	args: { emotionalProfileId: v.id("emotional_profiles") },
 	handler: async (ctx, args) => {
@@ -169,7 +143,6 @@ export const getConfirmationStats = internalQuery({
 	},
 });
 
-/** The current memory profile, rendered whole (never vector-searched), through the gate. */
 export const readSemanticProfile = internalQuery({
 	args: {
 		emotionalProfileId: v.id("emotional_profiles"),
@@ -182,7 +155,6 @@ export const readSemanticProfile = internalQuery({
 			"memoryProfileWriter",
 			clientNow(args.now)
 		);
-		// What they set right since (#1082): the new version drops any older claim.
 		return {
 			corrected: memory.corrected ?? [],
 			rendered: memory.profile,

@@ -25,7 +25,6 @@ import { QUOTE_REPLY_MAX_CHARS } from "./lib/shared";
 import { keepsPersonalMemory } from "./memory/gate";
 import { recordActivity } from "./streaks/activityLog";
 
-/** Shape of a `daily_quotes` row, as returned to the client. */
 const quoteValidator = v.object({
 	_creationTime: v.number(),
 	_id: v.id("daily_quotes"),
@@ -54,11 +53,9 @@ const quoteValidator = v.object({
 });
 
 /**
- * Get today's quotes for the authenticated user.
- * Returns session-derived and/or curated quote for today.
+ * Today's quotes for the authenticated user: session-derived and/or curated.
  */
 export const getToday = query({
-	// When today's quote is read: it turns over at midnight UTC.
 	args: { now: queryNowArg },
 	handler: async (ctx, args) => {
 		const { profile } = await requireAuth(ctx);
@@ -80,9 +77,6 @@ export const getToday = query({
 					q.eq("emotionalProfileId", profile._id).eq("date", today)
 				)
 				.collect(),
-			// Most recent completed session for this profile — checked against the
-			// time window in JS rather than via a second index field, since state
-			// is already pinned to "completed" by the index's second key.
 			ctx.db
 				.query("sessions")
 				.withIndex("by_profile_state", (q) =>
@@ -96,8 +90,6 @@ export const getToday = query({
 						: null
 				),
 			hasPremium(ctx, profile),
-			// Mirrors the eligibility window in ai/quotesDistiller.ts loadEmotionalContext —
-			// this is what would make a session-derived quote get generated for a premium user.
 			ctx.db
 				.query("sessions")
 				.withIndex("by_profile_state", (q) =>
@@ -112,38 +104,17 @@ export const getToday = query({
 				.unique(),
 		]);
 
-		// Session-derived (personalized) quotes are Xolace+ only — the LLM call is
-		// skipped entirely for free users (see jobs/quotesGenerator.ts), so most free
-		// users never have a `daily_quotes` row to withhold. `sessionLocked` instead
-		// reflects whether they *would* have gotten one: either a row already exists
-		// (e.g. downgraded after it was generated) or they have the recent session
-		// history that would trigger generation.
 		const sessionQuote = quotes.find((q) => q.type === "session") ?? null;
 
 		return {
 			curated: quotes.find((q) => q.type === "curated") ?? null,
 			hasSessionToday: sessionToday !== null,
-			// Whether a reply written now would actually reach tomorrow's quote:
-			// premium AND inside the same session window generation needs (#313).
-			// Not the inverse of `sessionLocked` — that predicate is false for a
-			// premium user and for a free user with no history alike.
-			// Personal memory off keeps no reply between days (#1075).
 			replyReaches:
 				isPremium &&
 				recentCompletedSession !== null &&
 				keepsPersonalMemory(preferences),
-			// Whether a reply also becomes episodic memory for the semantic profile
-			// (ADR 0007). Free and premium alike — this one is not a feature you
-			// receive, it is the memory toggle. The composer's confirmation copy
-			// reads it so "This stays yours" can stop understating.
 			replyRemembered: keepsPersonalMemory(preferences),
-			// The archive's count strip reads this — the profile row is already
-			// loaded here, so it costs nothing over a second query.
 			savedCount: profile.savedQuoteCount ?? 0,
-			// Keeping a quote is Xolace+ (#317). The star is still rendered for a
-			// free user — it opens the paywall instead of writing — so the archive
-			// reads as a place that exists, not one that was hidden from them.
-			// Unsaving stays free, so a downgrade never traps rows in the archive.
 			saveLocked: !isPremium,
 			session: isPremium ? sessionQuote : null,
 			sessionLocked:
@@ -163,11 +134,6 @@ export const getToday = query({
 	}),
 });
 
-/**
- * Auth + ownership for every mutation that writes a quote row. The quote id
- * comes from the client, so the profile check is what stops one user patching
- * another's row.
- */
 async function requireOwnQuote(ctx: MutationCtx, quoteId: Id<"daily_quotes">) {
 	const { profile } = await requireAuth(ctx);
 	const quote = await ctx.db.get("daily_quotes", quoteId);
@@ -180,9 +146,6 @@ async function requireOwnQuote(ctx: MutationCtx, quoteId: Id<"daily_quotes">) {
 	return { profile, quote };
 }
 
-/** A background key worth keeping: kebab-case and short, like the catalogue's. Anything else
- * is dropped rather than refused, so a stray value never costs the user the save. Not checked
- * against the catalogue: a retired key still says what the card was kept with. */
 const BACKGROUND_KEY = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const BACKGROUND_KEY_MAX = 64;
 const keptBackground = (key: string | undefined) =>
@@ -214,7 +177,6 @@ export const react = mutation({
 			reaction: args.reaction,
 		});
 		await noteQuoteOpened(ctx, quote);
-		// Zero weight: logged as history, never extends a streak on its own.
 		await recordActivity(ctx, {
 			actionType: "quotes",
 			emotionalProfileId: profile._id,
@@ -224,9 +186,6 @@ export const react = mutation({
 	returns: v.null(),
 });
 
-/**
- * Clear a reaction (toggle off).
- */
 export const clearReaction = mutation({
 	args: { quoteId: v.id("daily_quotes") },
 	handler: async (ctx, args) => {
@@ -238,17 +197,12 @@ export const clearReaction = mutation({
 });
 
 /**
- * Keep a quote. Populates the archive; independent of `reaction` (#311).
- * Idempotent — saving an already-saved quote leaves the timestamp and the
- * count alone, so a double tap can't inflate `savedQuoteCount`.
- *
- * Xolace+ only (#317). The client mirrors the gate via `getToday.saveLocked`;
- * this is the fence. `unsave` is deliberately NOT gated — a lapsed subscriber
- * must still be able to let go of what they kept.
+ * Keep a quote. Populates the archive; independent of `reaction`. Idempotent.
+ * Xolace+ only.
  */
 export const save = mutation({
 	args: {
-		/** S11: the background it was kept with (a catalogue key). Old builds omit it. */
+		/** The background it was kept with (a catalogue key). Old builds omit it. */
 		background: v.optional(v.string()),
 		quoteId: v.id("daily_quotes"),
 	},
@@ -268,7 +222,6 @@ export const save = mutation({
 			savedQuoteCount: (profile.savedQuoteCount ?? 0) + 1,
 			updatedAt: Date.now(),
 		});
-		// Kept on unsave: the badge marks the first save, not the archive.
 		await awardAchievement(ctx, profile._id, "first-quote");
 		return null;
 	},
@@ -291,7 +244,6 @@ export const unsave = mutation({
 			savedAt: undefined,
 		});
 		await ctx.db.patch("emotional_profiles", profile._id, {
-			// clamped: a count that drifted low must never go negative
 			savedQuoteCount: Math.max(0, (profile.savedQuoteCount ?? 0) - 1),
 			updatedAt: Date.now(),
 		});
@@ -300,24 +252,11 @@ export const unsave = mutation({
 	returns: v.null(),
 });
 
-/**
- * The cap on a reply. Client-side `maxLength` mirrors it; this is the fence.
- */
 export const REPLY_MAX_LENGTH = QUOTE_REPLY_MAX_CHARS;
 
 /**
- * Write back to today's quote. One reply per quote — sending again overwrites,
- * which is what makes it editable.
- *
- * An action, because moderation is a network call. Deliberately softer than a
- * session's safety path: `moderateInput` only, no `evaluateSafeguard` and no
- * `escalation_events` row, because nothing was mirrored and there is no verdict
- * to record (docs/adr/0006-replies-cross-the-quote-metadata-boundary.md). A
- * flagged reply is still stored — it is the person's words, and dropping them
- * would be the one response worse than not asking. The client answers it with
- * crisis resources in place of the "Kept safe" confirmation.
- *
- * A reply cannot make a quote exist: nothing here touches the generation gate.
+ * Write back to today's quote. One reply per quote: sending again overwrites.
+ * A flagged reply is still stored.
  */
 export const reply = action({
 	args: { quoteId: v.id("daily_quotes"), text: v.string() },
@@ -333,9 +272,6 @@ export const reply = action({
 			});
 		}
 
-		// Auth, ownership, and rate limit all land BEFORE the moderation call —
-		// moderateInput is a paid external request, so nothing here can spend it
-		// on behalf of an unauthenticated caller or someone else's quote.
 		const { ok, retryAfter } = await ctx.runMutation(
 			internal.dailyQuotes.beginReply,
 			{
@@ -350,8 +286,6 @@ export const reply = action({
 		}
 
 		const moderation = await moderateInput(text);
-		// Moderation down is not a clean verdict. The reply is still kept — those
-		// are the person's words — but marked so the quote prompt skips it.
 		const unavailable = moderation === MODERATION_UNAVAILABLE;
 		const categories = Object.entries(moderation.categories)
 			.filter(([, hit]) => hit)
@@ -373,11 +307,6 @@ export const reply = action({
 	returns: v.object({ flagged: v.boolean() }),
 });
 
-/**
- * Internal: auth + ownership + rate limit for `reply`, charged BEFORE the
- * action spends a moderation call. A mutation because the rate limiter writes
- * its own usage row — an action has no ctx.db for that.
- */
 export const beginReply = internalMutation({
 	args: { quoteId: v.id("daily_quotes") },
 	handler: async (ctx, args): Promise<{ ok: boolean; retryAfter: number }> => {
@@ -390,11 +319,6 @@ export const beginReply = internalMutation({
 	returns: v.object({ ok: v.boolean(), retryAfter: v.number() }),
 });
 
-/**
- * Internal: land a moderated reply on the row. Ownership is re-checked here
- * rather than in the action — auth propagates from the action, and this is the
- * only thing that actually writes.
- */
 export const writeReply = internalMutation({
 	args: {
 		moderation: v.object({
@@ -414,11 +338,6 @@ export const writeReply = internalMutation({
 			reply: args.text,
 			replyModeration: args.moderation,
 		});
-		// The reply also becomes episodic memory for the semantic profile — never
-		// for the mirror (ADR 0007). Scheduled, not awaited: the embed is a network
-		// call and the "Kept safe" confirmation must not wait on it. ingestReply
-		// owns every gate (flagged / memory-off / cleared), so this stays one line
-		// for every write path — an edit re-adds idempotently under the same key.
 		await ctx.scheduler.runAfter(0, internal.episodicMemory.ingestReply, {
 			quoteId: args.quoteId,
 		});
@@ -428,15 +347,7 @@ export const writeReply = internalMutation({
 });
 
 /**
- * The archive: saved quotes, newest kept first.
- *
- * Deliberately not premium-gated, unlike `getToday`, which withholds today's
- * session quote from a lapsed user. What they kept while subscribed is theirs;
- * the gate is on *new* personalised quotes, not on taking back what was given.
- *
- * Not every past daily —
- * `gt("savedAt", 0)` is a range on the index, and unsaved rows carry an
- * undefined `savedAt` that sorts outside it.
+ * The archive: saved quotes, newest kept first. Not premium-gated.
  */
 export const listSaved = query({
 	args: { paginationOpts: paginationOptsValidator },
@@ -466,10 +377,6 @@ export const listSaved = query({
 	}),
 });
 
-/**
- * Internal: store a generated quote for a user.
- * Idempotent — skips if a quote of this type already exists for this date.
- */
 export const store = internalMutation({
 	args: {
 		date: v.string(),
@@ -480,7 +387,6 @@ export const store = internalMutation({
 		type: v.union(v.literal("session"), v.literal("curated")),
 	},
 	handler: async (ctx, args) => {
-		// Idempotency check
 		const existing = await ctx.db
 			.query("daily_quotes")
 			.withIndex("by_profile_date_type", (q) =>
@@ -515,10 +421,7 @@ export const store = internalMutation({
 	returns: v.id("daily_quotes"),
 });
 
-/**
- * Cold-start: immediately generate today's quotes for the current user.
- * Called when the user first visits the quotes screen or has no quotes today.
- */
+/** Cold-start: immediately generate today's quotes for the current user. */
 export const coldStart = action({
 	args: {},
 	handler: async (ctx) => {
@@ -528,9 +431,6 @@ export const coldStart = action({
 			throw new Error("Not authenticated");
 		}
 
-		// Schedule instead of awaiting — processUser calls Anthropic and can take
-		// 30s+, which drops the WebSocket. The reactive getToday query pushes the
-		// update to the client automatically when quotes land.
 		await ctx.scheduler.runAfter(0, internal.jobs.quotesGenerator.processUser, {
 			emotionalProfileId: profile._id,
 		});
@@ -539,9 +439,6 @@ export const coldStart = action({
 	returns: v.null(),
 });
 
-/**
- * Internal: get the authenticated user's emotional profile.
- */
 export const getMyProfile = internalQuery({
 	args: {},
 	handler: async (ctx) => {
@@ -567,9 +464,6 @@ export const getMyProfile = internalQuery({
 	returns: v.union(v.object({ _id: v.id("emotional_profiles") }), v.null()),
 });
 
-/**
- * Internal: check if quotes already generated for a user today.
- */
 export const hasQuotesForToday = internalQuery({
 	args: {
 		date: v.string(),

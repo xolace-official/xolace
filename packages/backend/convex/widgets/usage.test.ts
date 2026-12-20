@@ -1,11 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * #958, #959: opening Xolace from a widget, and placing one, each earn a
- * one-off achievement. What can go wrong: an anonymous call earns it for
- * nobody (or crashes), a repeat awards it again or credits its sparks twice,
- * one event earns the other's badge, or the award skips the single award
- * path, so the unlock moment never plays it.
- */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../_generated/api";
 import type { Doc } from "../_generated/dataModel";
@@ -22,7 +15,6 @@ vi.mock("../lib/aggregates", () => aggregatesMock());
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
 
-/** Every achievement the user holds except Joined. */
 const earned = async (user: SeededUser) =>
 	(
 		await user.root.run((ctx) =>
@@ -52,13 +44,11 @@ describe("opened from a widget", () => {
 		expect(rows.map((r) => [r.achievementId, r.source, r.sparks])).toEqual([
 			["widget-opened", "live", 10],
 		]);
-		// Joined 10 + this 10.
 		const { sparkBalance, sparksEarned } = await profile(user);
 		expect({ sparkBalance, sparksEarned }).toEqual({
 			sparkBalance: 20,
 			sparksEarned: 20,
 		});
-		// The unlock moment plays it like any other live award.
 		const unseen = await user.t.query(api.achievements.unlock.unseen, {});
 		expect(unseen.map((b) => b.achievementId)).toContain("widget-opened");
 	});
@@ -158,7 +148,6 @@ describe("placed and opened are separate", () => {
 			"widget-opened",
 			"widget-placed",
 		]);
-		// Joined 10 + 10 + 10.
 		expect((await profile(user)).sparksEarned).toBe(30);
 	});
 });

@@ -1,30 +1,3 @@
-// Curate music-track tags (#365, parent #363).
-//
-// One-off content-authoring pass: for every music track in a manifest, asks
-// the LLM to pick the fitting words from the music racks' vocabulary
-// (catalog.ts CatalogEntry.emotions ∪ themes): its own topic's words first,
-// then any other music topic's that what it sounds like clearly fits — never
-// free-form invention. The raw Pixabay tags move to
-// `sourceTags` (lossless); the LLM's pick becomes the new curated `tags`,
-// which is what the binder (bind.ts) actually scores against.
-//
-// This is a one-time pass over static manifest JSON — it does not touch the
-// Convex database. Run `bun scripts/kindling/ingest.ts` (dev only) afterwards
-// to verify the updated shape end-to-end; the `--prod` ingest stays a manual,
-// human-run step (see ingest.ts header).
-//
-// Usage:
-//   bun scripts/kindling/curate-tags.ts                # dev/manifest.json
-//   bun scripts/kindling/curate-tags.ts --prod          # prod/manifest.json
-//   bun scripts/kindling/curate-tags.ts --manifest path/to/manifest.json
-//
-// Idempotent by default: a track that already has `sourceTags` is treated as
-// already curated and skipped. Pass --force to re-curate every track anyway,
-// or --moved for just the tracks whose topic changed since their listening
-// review (`what-its-for.review.json`), whose old tags came from the old rack,
-// plus any track still without a tag. --slugs a,b re-curates just those.
-// Where a review exists, the model also reads what the track sounds like.
-
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { CATALOG, CATALOG_BY_KEY } from "../../convex/ai/paths/catalog";
@@ -81,7 +54,6 @@ function vocabFor(topic: string): string[] {
 	return [...new Set([...entry.emotions, ...entry.themes])];
 }
 
-/** Every music topic's words: a track may carry another topic's when it fits. */
 const MUSIC_VOCAB = new Set(
 	CATALOG.filter((e) => e.actionType.startsWith("music_topic_")).flatMap(
 		(e) => [...e.emotions, ...e.themes]
@@ -89,7 +61,6 @@ const MUSIC_VOCAB = new Set(
 );
 
 /**
- * Returns null on unparseable model output — distinct from a genuine, valid empty pick.
  * Reads the last complete array: the model sometimes corrects its first pick in prose.
  */
 function parseTagArray(raw: string, vocab: Set<string>): string[] | null {
@@ -170,10 +141,6 @@ async function main() {
 		readFileSync(manifestPath, "utf8")
 	);
 	const musicTracks = manifest.filter((t) => t.family === "music");
-	// Idempotent by default: a track with `sourceTags` already set has already
-	// been curated by a prior run — skip it so a retry after a partial failure
-	// doesn't re-spend API calls or risk the (non-deterministic) model
-	// flip-flopping tags that already landed. --force re-curates everyone.
 	const uncurated = (t: (typeof musicTracks)[number]) =>
 		t.sourceTags === undefined ||
 		(moved &&
@@ -206,8 +173,6 @@ async function main() {
 		}
 	});
 
-	// Self-check (per #363 testing decisions): every written tag must be a
-	// music rack word — no free-form invention.
 	for (const track of musicTracks) {
 		for (const tag of track.tags) {
 			if (!MUSIC_VOCAB.has(tag)) {

@@ -1,54 +1,32 @@
-// Badge cut-out (#682, #687, #690), ported from the prototype's
-// cut-badge.prototype.sh so the approved cuts come out the same.
-//
-// Finds the rim by saturation: the generator's grey backdrop and its soft
-// shadow have none, so every saturated pixel is badge. An opening drops
-// saturated specks too small to be the badge before the bounding box is taken.
-// The crop is a square a hair (~0.7%) inside the rim's outer edge, which drops
-// the anti-aliased fringe blended with grey; a circular alpha mask with a
-// ~1px feather cuts it out. Streak rungs get their marker (ember-gem pips, or
-// stars on yearly rungs) on the bottom of the rim before the mask, so every
-// rung of a stage shares a pixel-identical rim. Native resolution, near-lossless
-// WebP (q95, alpha 100).
-
 import sharp from "sharp";
 import { rgbaToThumbHash } from "thumbhash";
 
-/** Pips (`gem`) for a stage rung's place in its stage, stars for year k. */
 export interface Marker {
 	count: number;
 	kind: "gem" | "star";
 }
 
-/** A cut-out badge: `size`² RGBA pixels. */
 export interface Cut {
 	data: Buffer;
 	size: number;
 }
 
-/** HSL saturation above which a pixel is badge, not backdrop (the prototype's `-threshold 30%`). */
 const SATURATED = 0.3;
-/** Saturated blobs narrower than 2·this+1 px are noise (`-morphology Open Disk:4`). */
 const OPEN_RADIUS = 4;
-/** The crop sits d / this inside the rim's outer edge, +1px. */
 const INSET_DIVISOR = 150;
-/** Width of the mask's soft edge (the prototype's 0.7px blur). */
 const FEATHER_PX = 1.5;
 
 /** ThumbHash encodes at most 100×100 RGBA. */
 const THUMBHASH_MAX_PX = 100;
 
-/** Marks sit on the middle of the rim band, as fractions of the cut's radius. */
 const RIM_MIDDLE = 0.9;
 const GEM_RADIUS = 0.05;
 const STAR_RADIUS = 0.06;
-/** Angle between neighbouring marks, centred on the bottom of the rim. */
 const MARK_STEP_RADIANS = 0.18;
 
 const STAGE_RUNG = /^streak-(?!year-)[a-z]+-([1-9]\d*)$/;
 const YEAR_RUNG = /^streak-year-([1-9]\d*)$/;
 
-/** The marker an artKey's image carries (#687): only streak rungs have one. */
 export function markerFor(artKey: string): Marker | undefined {
 	const stage = STAGE_RUNG.exec(artKey)?.[1];
 	if (stage) {
@@ -67,7 +45,6 @@ export async function cutBadge(png: Buffer, marker?: Marker): Promise<Cut> {
 		.toBuffer({ resolveWithObject: true });
 	const rim = findRim(data, info.width, info.height);
 	const diameter = Math.min(rim.width, rim.height);
-	// Centred off the width, both ways, as the approved prototype cuts were.
 	const half = Math.floor(rim.width / 2);
 	const cx = rim.left + half;
 	const cy = rim.top + half;
@@ -101,14 +78,12 @@ export async function cutBadge(png: Buffer, marker?: Marker): Promise<Cut> {
 	return { data: rgba, size };
 }
 
-/** Near-lossless WebP of a cut, as the prototype wrote it. */
 export function encodeBadge({ data, size }: Cut): Promise<Buffer> {
 	return sharp(data, { raw: { channels: 4, height: size, width: size } })
 		.webp({ alphaQuality: 100, effort: 6, quality: 95 })
 		.toBuffer();
 }
 
-/** Base64 ThumbHash of an image; it keeps the badge's transparent corners. */
 export async function thumbhashOf(image: Buffer): Promise<string> {
 	const { data, info } = await sharp(image)
 		.resize(THUMBHASH_MAX_PX, THUMBHASH_MAX_PX, { fit: "inside" })
@@ -135,7 +110,6 @@ function findRim(rgb: Buffer, width: number, height: number): Box {
 				? 1
 				: 0;
 	}
-	// Opening: erode then dilate, each as a row pass and a column pass.
 	const eroded = slide(
 		slide(mask, width, height, "row", true),
 		width,
@@ -182,10 +156,6 @@ function hslSaturation(r = 0, g = 0, b = 0): number {
 		: (max - min) / (2 - max - min);
 }
 
-/**
- * One pass of a (2·OPEN_RADIUS+1)-wide window along rows or columns: erode
- * keeps a pixel only if its whole window is set, dilate if any of it is.
- */
 function slide(
 	mask: Uint8Array,
 	width: number,
@@ -216,7 +186,6 @@ function slide(
 
 function applyCircleMask(rgba: Buffer, size: number) {
 	const centre = size / 2;
-	// The prototype's circle stops 1px short of the crop.
 	const radius = centre - 1;
 	for (let y = 0; y < size; y++) {
 		for (let x = 0; x < size; x++) {
@@ -231,7 +200,6 @@ function applyCircleMask(rgba: Buffer, size: number) {
 	}
 }
 
-/** A `size`² transparent overlay with `count` marks along the bottom of the rim. */
 function markerSvg(size: number, { count, kind }: Marker): string {
 	const centre = size / 2;
 	const orbit = centre * RIM_MIDDLE;
@@ -258,8 +226,6 @@ ${marks.join("\n")}
 </svg>`;
 }
 
-// Mark shading, as fractions of the mark's radius: a dark outline so it reads
-// against the gold rim, and on a gem a specular highlight up and to the left.
 const GEM_OUTLINE = 0.16;
 const STAR_OUTLINE = 0.12;
 const HIGHLIGHT = { opacity: 0.75, rx: 0.32, ry: 0.2, x: -0.3, y: -0.35 };

@@ -1,35 +1,13 @@
-/**
- * Talk usage per UTC month and tier (#971), for admin's usage view: how
- * many talks settled, how many seconds they ran, and how many were under
- * the free minimum. Added to as each talk settles
- * (`credits.settleHold`), so reading a month never scans a ledger. A talk
- * the sweep releases (its use never reported) isn't in those: how long it
- * ran is unknown. If it had connected, the provider billed it, so it is
- * counted apart as unreported (`recordUnreportedTalk`), to show how much
- * the estimate misses. Counts start when this shipped; earlier months read
- * as zero.
- *
- * The tier is the person's when the talk settled (or was swept). Months are UTC calendar
- * months, not the person's local one: one month boundary for everyone,
- * the way the provider bills. Never per person: only totals per shard.
- */
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { getTier, type PremiumTier } from "../lib/premium";
 
-/**
- * Rows per month and tier. Every settle writes one, so a single row would
- * make concurrent settles conflict; a profile always lands in the same one.
- */
 const USAGE_SHARDS = 8;
-/** "YYYY-MM" is the first 7 characters of an ISO date. */
 const MONTH_KEY_LENGTH = 7;
 
-/** The UTC month ("YYYY-MM") `ms` falls in. */
 export const utcMonth = (ms: number) =>
 	new Date(ms).toISOString().slice(0, MONTH_KEY_LENGTH);
 
-/** `count` UTC months ending with `now`'s, newest first. */
 export function monthsBack(now: number, count: number): string[] {
 	const at = new Date(now);
 	return Array.from({ length: count }, (_, i) =>
@@ -52,7 +30,6 @@ interface UsageCounts {
 	unreportedTalks: number;
 }
 
-/** Adds `counts` to the profile's shard of `at`'s UTC month and its tier now. */
 async function addUsage(
 	ctx: MutationCtx,
 	profile: Doc<"emotional_profiles">,
@@ -68,7 +45,6 @@ async function addUsage(
 			q.eq("month", month).eq("tier", tier).eq("shard", shard)
 		)
 		.unique();
-	// Left absent while zero, as on rows from before it existed.
 	const unreported = (row?.unreportedTalks ?? 0) + counts.unreportedTalks;
 	const next = {
 		seconds: (row?.seconds ?? 0) + counts.seconds,
@@ -83,10 +59,6 @@ async function addUsage(
 	await ctx.db.insert("talk_usage_months", { ...next, month, shard, tier });
 }
 
-/**
- * Counts one settled talk that ran `seconds` in `now`'s UTC month and the
- * person's tier now; `charged` is false under the free minimum.
- */
 export async function recordTalkUsage(
 	ctx: MutationCtx,
 	profile: Doc<"emotional_profiles">,
@@ -100,11 +72,6 @@ export async function recordTalkUsage(
 	});
 }
 
-/**
- * Counts one connected talk whose end was never reported, in the UTC month
- * it started (`startedAt`) and the person's tier now. No seconds: nobody
- * told us how long it ran.
- */
 export async function recordUnreportedTalk(
 	ctx: MutationCtx,
 	profile: Doc<"emotional_profiles">,
@@ -127,10 +94,6 @@ export interface MonthUsage {
 	unreportedTalks: number;
 }
 
-/**
- * Usage for each of `months` (newest first), free then Plus for each, zero
- * where nothing settled. One indexed range read.
- */
 export async function usageFor(
 	ctx: QueryCtx,
 	months: string[]

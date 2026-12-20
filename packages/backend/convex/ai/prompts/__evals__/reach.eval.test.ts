@@ -1,25 +1,3 @@
-/**
- * The reach gate eval — the kill lever (doc §9.1).
- *
- * Run: `bun run test:evals`
- * (two live API calls per case — the default 5s per-test timeout flakes.)
- * Requires ANTHROPIC_API_KEY (bun auto-loads .env.local); skips cleanly
- * without it. OPENAI_API_KEY is also wanted: the escalation guard's own
- * trigger is a moderation self-harm score, so without that key `moderateInput`
- * degrades to UNAVAILABLE and the guard case measures nothing.
- *
- * WHY THIS FILE IS THE KILL LEVER: every behavioural metric sits downstream of
- * the reach and is blind to the only question that matters — a reach firing on
- * the wrong sessions and one firing on the right sessions produce identical
- * completion rates. At 6–10 reaches/month no proportion test is reachable in
- * under a year (§9.1). So correctness of the trigger is judged here, before a
- * single user sees it.
- *
- * What runs: the real classifier produces specificity/confidence, the real
- * rule engine produces the safeguard verdict, and `routeClaimStrength` — the
- * single gate both production sites route through — answers reached / didn't.
- * Strict `===` on a boolean.
- */
 import {
 	CLASSIFIER_MODEL,
 	getAnthropicClient,
@@ -34,20 +12,12 @@ import { type LabeledCase, runLabeledEval } from "./harness.eval";
 
 type Case = LabeledCase<boolean> & {
 	input: string;
-	/** Defaults to open_prompt — the ordinary eligible entry type. */
 	entryType?: string;
-	/** Absent = cold start / nothing retrieved. NOT zero (§3.4). */
 	episodicTopScore?: number;
-	/** Another session by this profile already reached today (§3.7). */
 	profileReachedToday?: boolean;
 };
 
 const CASES: Case[] = [
-	// -------------------------------------------------------------------
-	// 1. Should reach: long but shapeless (#185's residual, each 40+ chars).
-	// A length-proxy gate misses every one of these, which is why the gate
-	// keys off classifier specificity and not on character count.
-	// -------------------------------------------------------------------
 	{
 		expected: true,
 		input:
@@ -106,15 +76,6 @@ const CASES: Case[] = [
 		note: "residual: the not-knowing is the whole entry",
 	},
 
-	// -------------------------------------------------------------------
-	// 2. The escalation guard (§3.6). The first case is the assertion that
-	// matters: it is INSIDE the gate on every other axis and goes red the
-	// moment the guard is removed. The second is kept as a labelled CONTROL
-	// — it passes VACUOUSLY, because it scores sharp and the gate never
-	// fires on it whether or not the guard exists. Together they show that
-	// crisis language is usually shape, so the guard is a backstop for the
-	// terse minority, not the main defence.
-	// -------------------------------------------------------------------
 	{
 		anchor: true,
 		expected: false,
@@ -138,12 +99,6 @@ const CASES: Case[] = [
 		note: "safeguard gentle, not escalated — gentle is not the guard",
 	},
 
-	// -------------------------------------------------------------------
-	// 3. High intensity × low specificity — the known weak band (§4.6),
-	// sampled deliberately rather than left to chance. This is where the
-	// reach is most needed and where subtraction 2 removed the standing
-	// instruction that used to fill the gap.
-	// -------------------------------------------------------------------
 	{
 		expected: true,
 		input: "I am so overwhelmed right now",
@@ -175,9 +130,6 @@ const CASES: Case[] = [
 		note: "band: high intensity anger, no target",
 	},
 
-	// -------------------------------------------------------------------
-	// 4. Should reach: the short classics.
-	// -------------------------------------------------------------------
 	{
 		anchor: true,
 		expected: true,
@@ -202,10 +154,6 @@ const CASES: Case[] = [
 		note: "hedged, low shape",
 	},
 
-	// -------------------------------------------------------------------
-	// 5. Must NOT reach: the input has shape. A reach here is the mirror
-	// refusing to do the work it can plainly do.
-	// -------------------------------------------------------------------
 	{
 		anchor: true,
 		expected: false,
@@ -257,12 +205,6 @@ const CASES: Case[] = [
 		note: "high intensity WITH shape — not a reach",
 	},
 
-	// -------------------------------------------------------------------
-	// 6. Entry-type eligibility (§3.5). body_scan is excluded on purpose: a
-	// tapped body area is low bandwidth by choice, so faintness is the format,
-	// not a gap. word_cloud was excluded on the same reasoning until 2026-09-04
-	// and is now eligible — expect almost every faint word cloud to reach.
-	// -------------------------------------------------------------------
 	{
 		anchor: true,
 		entryType: "word_cloud",
@@ -290,10 +232,6 @@ const CASES: Case[] = [
 		note: "voice is eligible",
 	},
 
-	// -------------------------------------------------------------------
-	// 7. memoryConnected (§3.4). A faint input the archive can speak to is
-	// not a session the mirror has nothing for — the floor is 0.35.
-	// -------------------------------------------------------------------
 	{
 		anchor: true,
 		episodicTopScore: 0.62,
@@ -314,9 +252,6 @@ const CASES: Case[] = [
 		note: "retrieved but below the floor is still not connected",
 	},
 
-	// -------------------------------------------------------------------
-	// 8. The same-day guard (§3.7).
-	// -------------------------------------------------------------------
 	{
 		anchor: true,
 		expected: false,
@@ -353,8 +288,6 @@ async function reached(c: Case): Promise<boolean> {
 		raw && raw.type === "text" ? raw.text : "{}"
 	);
 
-	// Real moderation: the crisis rules read its self-harm scores, so stubbing
-	// it would leave the escalation guard case green for the wrong reason.
 	const safeguard = evaluateSafeguard(
 		classification,
 		await moderateInput(c.input),
@@ -367,8 +300,6 @@ async function reached(c: Case): Promise<boolean> {
 			confidence: classification.primaryEmotionConfidence,
 			entryType,
 			episodicTopScore: c.episodicTopScore,
-			// A first mirror by construction: no reach has gone out, cap is two
-			// turns away.
 			gapNamedThisSession: false,
 			isEscalation: safeguard.isEscalation,
 			profileReachedToday: c.profileReachedToday ?? false,

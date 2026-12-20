@@ -1,13 +1,3 @@
-/**
- * Dev-only window onto the steadiness engine (#515). Internal and gated on
- * DEV_TOOLS_ENABLED; nothing in the app reads it.
- *
- *   bunx convex run compounding/dev:steadiness '{"profileId":"…"}'
- *
- * Pass `now` (ms) to replay an earlier day, e.g. a week ago for trend; a run
- * without it reads the clock (`clientNow`), as a hand run wants.
- */
-
 import { v } from "convex/values";
 import { internalQuery } from "../_generated/server";
 import { assertDevToolsEnabled } from "../devTools";

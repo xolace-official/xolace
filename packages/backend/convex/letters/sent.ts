@@ -1,8 +1,3 @@
-/**
- * The sender's side: the Sent list and what a sender may do to their own
- * letters. A letter that isn't the caller's reads exactly like one that
- * doesn't exist: absent from lists, and every change to it does nothing.
- */
 import { type Infer, v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import { type MutationCtx, mutation, query } from "../_generated/server";
@@ -19,7 +14,6 @@ import {
 } from "./rules";
 import { sentLetterValidator } from "./validators";
 
-/** The caller's own letter, or null for anyone else's or a missing one. */
 async function ownLetter(
 	ctx: MutationCtx,
 	senderProfileId: Id<"emotional_profiles">,
@@ -123,9 +117,7 @@ export const markSeen = mutation({
 
 /**
  * A returned letter leaves Sent: its row is deleted (decision C). A late-held
- * one leaves Sent too, and its row stays for its review. A late-held row with
- * no review is deleted: none is written now (a late copy of words already
- * held is deleted at the re-check), but a row from before that may remain.
+ * one leaves Sent too, and its row stays for its review.
  */
 export const dismiss = mutation({
 	args: { id: v.id("letters") },

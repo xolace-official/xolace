@@ -1,11 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * Erased words stay erased (#1082 review): a data wipe that lands while a
- * memory model is replying leaves that reply nothing to keep. Neither
- * extraction nor a correction saves an item, a read mark or a lane entry for
- * what the wipe took. The wipe runs inside the mocked model call, so it
- * finishes between the read and the save.
- */
 import batchWorkerTest from "@convex-dev/batch-worker/test";
 import workpoolTest from "@convex-dev/workpool/test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -27,7 +20,6 @@ vi.mock("../lib/aggregates", () => aggregatesMock());
 vi.mock("../posthog", () => posthogMock());
 vi.mock("../revenuecat", () => revenuecatMock(true));
 
-/** The model's reply, and what happens while it is being written. */
 const model = vi.hoisted(() => ({
 	during: null as null | (() => Promise<void>),
 	reply: '{"items":[]}',
@@ -79,7 +71,6 @@ async function finished(rawInput: string): Promise<Id<"sessions">> {
 	return sessionId;
 }
 
-/** The wipe as `requestDataWipe` starts it: flagged, then drained. */
 async function requestWipe() {
 	vi.advanceTimersByTime(1000);
 	await user.root.run((ctx) =>
@@ -129,7 +120,6 @@ describe("a wipe while the model replies", () => {
 		const profile = await user.root.run((ctx) =>
 			ctx.db.get("emotional_profiles", user.profileId)
 		);
-		// The wipe really did finish before the save.
 		expect(profile?.dataWipeInProgress).not.toBe(true);
 		expect(await left()).toEqual({ extractions: 0, items: [], lane: 0 });
 	});
@@ -170,7 +160,6 @@ describe("a wipe while the model replies", () => {
 				},
 			],
 		});
-		// No preference row: memory on at generation 0, before and after.
 		model.during = async () => {
 			await user.root.run((ctx) =>
 				ctx.db.patch("users", user.userId, { accountStatus: "purging" })

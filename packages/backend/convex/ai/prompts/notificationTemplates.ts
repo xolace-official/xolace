@@ -78,10 +78,6 @@ const TEMPLATES: Record<TemplateKey, string[]> = {
 		"Present, as usual.",
 		"If now works.",
 	],
-	// Affirmation pool — lines that don't reference the app at all.
-	// Could have come from a friend's text thread. No "come back", no
-	// pattern replay, no "space". Break the gravitational pull of every
-	// other template type orbiting re-engagement.
 	warm_affirmation: [
 		"Being tired doesn't mean you're failing.",
 		"You're allowed to not be performing today.",
@@ -120,10 +116,6 @@ const TEMPLATES: Record<TemplateKey, string[]> = {
 	],
 };
 
-/**
- * Pick a template for a cold-start user (sessionCount < 3).
- * Filters out recently used content strings to avoid repetition.
- */
 export function pickTemplate(
 	reach: "warm" | "direct" | "quiet",
 	notificationType: NotificationTemplateType,
@@ -143,9 +135,6 @@ export function pickTemplate(
 	return { content, generatedBy: "template_cold_start" };
 }
 
-/**
- * Pick a fallback template when Haiku generation fails.
- */
 export function pickFallbackTemplate(
 	reach: "warm" | "direct" | "quiet",
 	notificationType: NotificationTemplateType,
@@ -162,11 +151,6 @@ export function pickFallbackTemplate(
 	return { content, generatedBy: "template_fallback" };
 }
 
-/**
- * Reach-weighted probability of substituting an affirmation in place of a
- * re-engagement notification (gentle_return / pattern_nudge). Warm users get
- * the highest mix; quiet users almost never do.
- */
 const AFFIRMATION_MIX: Record<"warm" | "direct" | "quiet", number> = {
 	direct: 0.15,
 	quiet: 0.05,
@@ -177,9 +161,6 @@ export function shouldSubstituteAffirmation(
 	reach: "warm" | "direct" | "quiet",
 	sourceType: "gentle_return" | "pattern_nudge"
 ): boolean {
-	// Milestone-ish re-engagement types only. Pattern_nudge gets a lower
-	// effective rate because pattern_nudge *is* the user's time slot; breaking
-	// that frame with an unrelated affirmation is jarring.
 	const base = AFFIRMATION_MIX[reach];
 	const rate = sourceType === "pattern_nudge" ? base * 0.5 : base;
 	return Math.random() < rate;

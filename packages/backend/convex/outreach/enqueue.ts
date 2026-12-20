@@ -24,12 +24,10 @@ import {
 
 const enqueueArgs = {
 	content: outreachContentValidator,
-	/** A repeat call with the same key returns the existing row, e.g. `nudge:<cardId>:<n>`. */
 	dedupeKey: v.optional(v.string()),
 	emotionalProfileId: v.id("emotional_profiles"),
 	followUpId: v.optional(v.id("follow_up_cards")),
 	intent: outreachIntentValidator,
-	/** A missed-beat push's in-app moment: once the app shows it, the push stands down. */
 	moment: v.optional(outreachMomentValidator),
 	provenance: outreachProvenanceValidator,
 	tier: v.optional(followUpTierValidator),
@@ -43,19 +41,6 @@ const enqueueResult = v.object({
 });
 type EnqueueResult = Infer<typeof enqueueResult>;
 
-/**
- * The outreach layer's one way in (#760). Callers say *when* and *what*; this
- * decides *whether* and *where*, in one transaction, gates in order:
- *
- * 1. dedupe on `dedupeKey`; 2. account deleted; 3. escalation and dormancy;
- * 4. the per-intent toggle; 5. the per-type rate bucket; 6. the first
- * eligible channel in the person's routing order; 7. none → `no_channel`;
- * 8. the quiet window (`sendAt` = its end; an acute nudge and email ignore
- * it); 9. write the outreach and its delivery, queued on that channel's
- * workpool.
- *
- * Every outcome is recorded on `outreach`, suppressions included.
- */
 export const enqueue = internalMutation({
 	args: enqueueArgs,
 	handler: async (ctx, args): Promise<EnqueueResult> => {
@@ -82,8 +67,6 @@ export const enqueue = internalMutation({
 				| { kind: "suppressed"; reason: SuppressedReason }
 				| { kind: "queued"; sendAt: number | null }
 		): Promise<Id<"outreach">> => {
-			// A deleted account's purge may already have drained its outreach
-			// (or its profile): keep the record, never the message.
 			const keepsMessage = !(
 				outcome.kind === "suppressed" && outcome.reason === "account_deleted"
 			);

@@ -1,15 +1,3 @@
-// @vitest-environment edge-runtime
-/**
- * Staff pausing Make (#1003): the switch and the monthly ceiling, through
- * `pieces.make.generate`, `pieces.pause.isPaused` and the admin settings,
- * with the fake music provider standing in for ElevenLabs. Failure modes:
- * a tap while paused holds credits or spends a words check; a piece already
- * making when the pause comes is stranded or never charged; the ceiling
- * forgets held pieces, or keeps failed and refused ones; it pauses at 3
- * minutes left instead of under 3; two taps at the ceiling both pass; last
- * month's pieces count against this month; a non-admin reads or changes the
- * settings; the ceiling is removed or set to nonsense.
- */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import rateLimiterSchema from "../../node_modules/@convex-dev/rate-limiter/src/component/schema";
 import { api } from "../_generated/api";
@@ -52,7 +40,6 @@ const rateLimiterModules = import.meta.glob(
 	"../../node_modules/@convex-dev/rate-limiter/src/component/**/*.ts"
 );
 
-// Wednesday 2026-10-21, noon UTC.
 const MID_OCT = Date.UTC(2026, 9, 21, 12);
 const SECOND = 1000;
 
@@ -68,14 +55,12 @@ afterEach(() => {
 	vi.unstubAllEnvs();
 });
 
-/** A backend with the rate limiter mounted, for the words checks. */
 function backend() {
 	const root = asUnauthed();
 	root.registerComponent("rateLimiter", rateLimiterSchema, rateLimiterModules);
 	return root;
 }
 
-/** A maker with 500 purchased credits beside the free 300. */
 async function maker(root: ReturnType<typeof backend>, n = 1) {
 	const user = await asNewUser(n, root);
 	await cancelWelcome(user.root);
@@ -111,7 +96,6 @@ const thread = (user: SeededUser) => user.t.query(api.pieces.pieces.thread, {});
 const balance = (user: SeededUser) =>
 	user.t.query(api.credits.balance.mine, { now: Date.now() });
 
-/** Lets every piece under way be made, a second of the fake's 6 at a time. */
 async function makeNow(...users: SeededUser[]) {
 	await vi.waitFor(
 		async () => {
@@ -156,7 +140,6 @@ describe("the Make switch (#1003)", () => {
 describe("pieces already held when Make pauses (#1003)", () => {
 	it("finish and are charged as usual, waiting ones too", async () => {
 		const root = backend();
-		// Five slots (#1002): the sixth maker's piece waits for one.
 		const makers: SeededUser[] = [];
 		for (let n = 1; n <= 6; n++) {
 			makers.push(await maker(root, n));
@@ -172,7 +155,6 @@ describe("pieces already held when Make pauses (#1003)", () => {
 
 		for (const user of makers) {
 			expect((await thread(user)).map((p) => p.state)).toEqual(["ready"]);
-			// 300 allotted + 500 purchased, less the 30 s piece's 50.
 			expect((await balance(user)).total).toBe(750);
 		}
 	});
@@ -192,7 +174,6 @@ describe("the monthly ceiling (#1003)", () => {
 		await setCeiling(root, 4);
 
 		expect((await generate(a, 60)).outcome).toBe("started");
-		// a's minute is only held, and counts: 3 left, still enough.
 		expect(
 			await c.t.query(api.pieces.pause.isPaused, { now: Date.now() })
 		).toBe(false);
@@ -204,7 +185,6 @@ describe("the monthly ceiling (#1003)", () => {
 		expect(await generate(c, 30)).toEqual({ outcome: "paused" });
 		expect(check.calls).toBe(2);
 
-		// Charged, they still count.
 		await makeNow(a, b);
 		expect(await generate(c, 30)).toEqual({ outcome: "paused" });
 	});
@@ -258,8 +238,6 @@ describe("the monthly ceiling (#1003)", () => {
 		await makeNow(a);
 		expect(await generate(b, 30)).toEqual({ outcome: "paused" });
 
-		// The app asks with its own clock: the new month reads as open
-		// before anyone taps (a query isn't re-run as time passes).
 		const nextMonth = Date.UTC(2026, 10, 1, 0, 0, 1);
 		const isPaused = (now: number) =>
 			b.t.query(api.pieces.pause.isPaused, { now });

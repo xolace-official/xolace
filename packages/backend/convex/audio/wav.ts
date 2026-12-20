@@ -1,16 +1,5 @@
 import type { DecodedChunk } from "./peaks";
 
-/**
- * A streaming WAV reader for `measurePeaks.ts`: uploads take MP3 or WAV
- * (`formats.ts`), and a WAV is plain samples behind a RIFF header, so it
- * needs no decoder. Integer PCM at 8, 16, 24 or 32 bits and 32-bit float
- * (including WAVE_FORMAT_EXTENSIBLE wrappers of those); anything else throws.
- * Bytes arrive in any chunking. Chunks other than `fmt ` and `data` (LIST,
- * bext, iXML, embedded artwork…) are skipped by counting their bytes, never
- * buffered, so metadata of any size is fine; a frame split across chunks is
- * carried over.
- */
-
 const PCM = 1;
 const FLOAT = 3;
 const EXTENSIBLE = 0xff_fe;
@@ -27,7 +16,6 @@ interface Format {
 	sampleRate: number;
 }
 
-/** Where the reader is: what the next bytes are. */
 type State =
 	| { kind: "riff" }
 	| { kind: "chunk" }
@@ -75,7 +63,6 @@ export class WavDecoder {
 	#pending: Uint8Array = new Uint8Array(0);
 	#state: State = { kind: "riff" };
 	#format: Format | null = null;
-	/** Data bytes still to come; Infinity when the header doesn't say. */
 	#dataLeft = 0;
 
 	decode(bytes: Uint8Array): DecodedChunk {
@@ -103,7 +90,6 @@ export class WavDecoder {
 				need = padded(state.size);
 			}
 			if (input.length - at < need) {
-				// Only headers and the small fmt chunk ever wait here.
 				this.#pending = input.slice(at);
 				return EMPTY;
 			}
@@ -114,7 +100,6 @@ export class WavDecoder {
 		return this.#samples(input.subarray(at));
 	}
 
-	/** Act on one complete header or fmt chunk, and move to what follows it. */
 	#read(
 		state: Exclude<State, { kind: "skip" | "data" }>,
 		bytes: Uint8Array,
@@ -165,7 +150,6 @@ export class WavDecoder {
 		const frames = Math.floor(usable.length / frameBytes);
 		const whole = frames * frameBytes;
 		this.#dataLeft -= whole;
-		// A partial frame waits for the next chunk; anything past the data chunk is dropped.
 		if (this.#dataLeft > 0) {
 			this.#pending = usable.slice(whole);
 		}

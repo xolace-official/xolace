@@ -8,13 +8,11 @@ import { ageStatusOn, ageStatusValidator, isDateOfBirth } from "./ageStatus";
 import { effectiveAgeStatus, latestDeclaration, userLocalDay } from "./status";
 
 /**
- * Records the caller's date of birth, asked at the gate that needs it (#716).
+ * Records the caller's date of birth, asked at the gate that needs it.
  * Appends a row and never edits one.
  *
  * The first date stands: a repeat of the same date (a retry, a second device)
  * writes nothing, and a different one is refused with `age_already_declared`.
- * Changing a declared date is a correction, which needs its own limited,
- * logged path.
  */
 export const declare = mutation({
 	args: {
@@ -22,7 +20,6 @@ export const declare = mutation({
 		dateOfBirth: v.string(),
 		platform: platformValidator,
 		promptVersion: v.string(),
-		// "letters" from the letters opt-in and send (#749).
 		surface: v.union(v.literal("xolacer_chat"), v.literal("letters")),
 	},
 	handler: async (ctx, args) => {
@@ -55,8 +52,6 @@ export const declare = mutation({
 			source: "self",
 			userId: user._id,
 		});
-		// Swallowed: a lost analytics event must never roll back the
-		// declaration. The date of birth itself never goes to PostHog.
 		try {
 			await posthog.capture(ctx, {
 				distinctId: profile._id,
@@ -73,7 +68,6 @@ export const declare = mutation({
 
 /** The caller's effective age status, so a client knows which screen a gate needs. */
 export const status = query({
-	// When their age is read: a birthday turns over at their midnight.
 	args: { now: queryNowArg },
 	handler: async (ctx, args) => {
 		const { profile, user } = await requireAuth(ctx);

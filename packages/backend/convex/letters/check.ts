@@ -1,15 +1,3 @@
-/**
- * Re-checking an unchecked letter in the background (spec §5.4), at 5 min,
- * 30 min and 2 h after it was stored, then at each sweep. The same check as
- * at send; an unchecked letter is never placed.
- *
- * Late outcomes: pass → waiting (and it tries the pool); risk → the
- * escalation, the letter is deleted, and the sender's next open shows care;
- * held → held (review, strike), and its Sent row says it can't be sent;
- * fixable or not English → returned (decision C). The sender was told the
- * letter was on its way, so a late risk or hold is shown, not left silent
- * (owner, 19 Nov 2026).
- */
 import { v } from "convex/values";
 import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
@@ -39,7 +27,6 @@ const recheckOutcomeValidator = v.union(
 	})
 );
 
-/** The words of a letter still waiting on its check, or null. */
 export const unchecked = internalQuery({
 	args: { letterId: v.id("letters") },
 	handler: async (ctx, args) => {
@@ -88,7 +75,6 @@ export const recheck = internalAction({
 	returns: v.null(),
 });
 
-/** Care at the sender's next open; a crisis is never lowered by a later risk. */
 async function flagLateRisk(
 	ctx: MutationCtx,
 	sender: Id<"emotional_profiles">,
@@ -104,7 +90,6 @@ export const apply = internalMutation({
 	args: { letterId: v.id("letters"), outcome: recheckOutcomeValidator },
 	handler: async (ctx, { letterId, outcome }) => {
 		const letter = await ctx.db.get("letters", letterId);
-		// Withdrawn or already decided while the check ran.
 		if (letter?.status !== "unchecked") {
 			return null;
 		}
@@ -134,15 +119,9 @@ export const apply = internalMutation({
 					});
 					await flagLateRisk(ctx, sender, outcome.level);
 				}
-				// At-risk words are never stored (#750).
 				await ctx.db.delete("letters", letterId);
 				break;
 			case "held": {
-				// The same words already held (resent and held at send while
-				// this one waited): one review and one strike (spec §3 step 2).
-				// That copy stands for both, so this one is deleted: no second
-				// copy of hostile words outside a review, and nothing left in
-				// Sent once the review is decided.
 				const heldBefore = sender
 					? await ctx.db
 							.query("letters")
@@ -180,7 +159,6 @@ export const apply = internalMutation({
 				break;
 			default: {
 				const next = RECHECK_DELAYS_MS[recheckCount];
-				// Past the last delay, each sweep tries again: due now.
 				await ctx.db.patch("letters", letterId, {
 					recheckCount,
 					recheckDueAt: now + (next ?? 0),

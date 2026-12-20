@@ -1,8 +1,6 @@
 /**
- * Test-only functions that exercise the guards in `adminAuth.ts` through real
- * registered functions. The double-dot name keeps this file out of every Convex
- * deploy and out of `_generated/api`, so tests reach these with
- * `makeFunctionReference("lib/adminAuth.probes:<name>")`.
+ * The double-dot name keeps this file out of every Convex deploy and out of
+ * `_generated/api`.
  *
  * It lives next to `adminAuth.ts` rather than in `convex/test/` because the
  * harness's `import.meta.glob("../**\/*.ts")` keys files in its own directory

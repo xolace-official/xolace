@@ -1,8 +1,3 @@
-/**
- * The audio tags our endpoint lets through to ElevenLabs (#603, decided in
- * #583). eleven_v4_turbo performs bracketed tags; we emit only these five,
- * and any other bracketed text the model writes is stripped, never spoken.
- */
 export const AUDIO_TAGS = [
 	"laughs",
 	"whispers",
@@ -12,15 +7,8 @@ export const AUDIO_TAGS = [
 ] as const;
 
 const ALLOWED = new Set<string>(AUDIO_TAGS);
-// Room for a stage direction ("[takes a slow breath and pauses]") to be
-// judged whole; past this an open "[" is just text.
 const MAX_HELD = 64;
 
-/**
- * Filters a reply as it streams: text inside "[...]" is held until the "]",
- * so a tag split across deltas is judged whole. `flush` returns whatever is
- * still held (an unclosed "[" is text).
- */
 export function createTagFilter() {
 	let held = "";
 	return {
@@ -55,11 +43,9 @@ export function createTagFilter() {
 	};
 }
 
-// Spaces inside the brackets too: the filter trims before it judges a tag.
 const TAG_RE = new RegExp(
 	`\\s*\\[\\s*(?:${AUDIO_TAGS.join("|")})\\s*\\]\\s*`,
 	"gi"
 );
 
-/** The five tags out, for text that's read rather than heard (transcript, thread). */
 export const stripAudioTags = (s: string) => s.replace(TAG_RE, " ").trim();

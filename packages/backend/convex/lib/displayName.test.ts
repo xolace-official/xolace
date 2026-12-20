@@ -8,7 +8,6 @@ describe("validateDisplayName", () => {
 	});
 
 	it("counts code points, not UTF-16 units", () => {
-		// 30 emoji = 60 UTF-16 units, still within the limit.
 		expect(validateDisplayName("🌙".repeat(DISPLAY_NAME_MAX_LENGTH)).ok).toBe(
 			true
 		);

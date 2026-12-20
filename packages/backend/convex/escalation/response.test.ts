@@ -1,9 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * #778: `recordUserResponse` moved to `escalation/response`, and app builds
- * already in users' hands still call `escalation.recordUserResponse`. Both
- * paths must record the response on the session's event, for its owner only.
- */
 import { describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import { seedSession } from "../test/fixtures.helpers";

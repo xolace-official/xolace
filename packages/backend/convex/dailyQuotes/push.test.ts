@@ -1,15 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * B19: the daily quote push, driven through its sweep (the cron's target)
- * with the real outreach layer, rate limiter and workpool, and
- * `sendPushToProfile` mocked. What can go wrong: a push for a quote not made
- * yet, or already open; a personalised quote's words in Telegram, or missing
- * from the push; the quiet window or the crisis hold ignored, or a held send
- * counted against the person; the backoff stepping at the wrong count, not
- * starting over when a quote is opened, or pausing without its one last line;
- * a migrated opt-in lost, or a declined one turned back on; a channel taking
- * the intent it shouldn't.
- */
 import workpoolTest from "@convex-dev/workpool/test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import rateLimiterSchema from "../../node_modules/@convex-dev/rate-limiter/src/component/schema";
@@ -59,8 +48,6 @@ vi.mock("../streamSetup", async (orig) => ({
 	...(await orig<typeof import("../streamSetup")>()),
 	addToXolaceChannel: noopJob(),
 }));
-// A stand-in Telegram, as in outreach/enqueue.test.ts: routing is what's
-// under test here; the real adapter's message is checked on its own below.
 vi.mock("../outreach/adapters", async (orig) => {
 	const real = await orig<typeof import("../outreach/adapters")>();
 	const { push } = real.ADAPTERS;
@@ -92,8 +79,6 @@ vi.mock("../outreach/adapters", async (orig) => {
 	};
 });
 
-// Modules that reach `../revenuecat` load after the mocks are ready: a static
-// import would run before `revenuecatMock` is initialised.
 const router = () => import("../outreach/router");
 const schedule = () => import("./schedule");
 
@@ -104,7 +89,6 @@ const rateLimiterModules = import.meta.glob(
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
-/** Day 0, 07:00 UTC; the morning slot is 08:00 UTC for a UTC person. */
 const START = Date.UTC(2026, 10, 13, 7, 0);
 const MORNING = 8 * HOUR;
 const CURATED =
@@ -120,7 +104,6 @@ beforeEach(() => {
 });
 afterEach(() => vi.useRealTimers());
 
-/** Midnight UTC of day `n`. */
 const dayStart = (n: number) => START - 7 * HOUR + n * DAY;
 const dateOf = (n: number) =>
 	new Date(dayStart(n)).toISOString().split("T")[0] as string;
@@ -178,11 +161,6 @@ const outreachOf = (user: SeededUser) =>
 			.collect()
 	);
 
-/**
- * Sign-up schedules jobs days out (an achievement fold a week on); draining
- * them runs the fake clock ahead, so it goes back to the start afterwards.
- * Left pending, the first drain of a test would jump the week instead.
- */
 async function settleSignup(user: SeededUser): Promise<void> {
 	await drain(user);
 	vi.setSystemTime(START);
@@ -197,7 +175,6 @@ function register(user: SeededUser): void {
 	workpoolTest.register(user.root, "outreachPush");
 }
 
-/** Push on (UTC, no quiet window), and the daily quote on at `slot`. */
 async function subscribed(
 	slot: "morning" | "afternoon" | "evening" = "morning"
 ): Promise<SeededUser> {
@@ -235,10 +212,6 @@ const sweep = (user: SeededUser) =>
 const drain = (user: SeededUser) =>
 	user.root.finishAllScheduledFunctions(vi.runAllTimers);
 
-/**
- * Day `n` at 08:05: today's quote made (unless `made: false`), the sweep
- * run and the deliveries drained. How many pushes went.
- */
 async function morning(
 	user: SeededUser,
 	n: number,
@@ -303,14 +276,12 @@ describe("the push", () => {
 		expect(first.pushes).toBe(0);
 		expect((await rowOf(user))?.dueAt).toBe(Date.now() + 15 * MINUTE);
 
-		// Made a quarter hour later: it goes.
 		await seedQuote(user, 0);
 		vi.setSystemTime(dayStart(0) + MORNING + 20 * MINUTE);
 		await sweep(user);
 		await drain(user);
 		expect(h.pushes).toHaveLength(1);
 
-		// Never made the next day: retried until two hours on, then tomorrow.
 		vi.setSystemTime(dayStart(1) + MORNING + 5 * MINUTE);
 		for (let i = 0; i < 9; i++) {
 			await sweep(user);
@@ -415,8 +386,6 @@ describe("the backoff", () => {
 		for (let n = 0; n < 17; n++) {
 			perDay.push((await morning(user, n)).pushes);
 		}
-		// Days 0–4 daily; from day 5 every other day; the 10th ignored send
-		// (day 14) settles on day 15, which pauses with its last line.
 		expect(perDay).toEqual([1, 1, 1, 1, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 1, 0]);
 		expect(h.pushes.at(-1)?.notification).toMatchObject({
 			data: { type: "daily_quote" },
@@ -435,10 +404,8 @@ describe("the backoff", () => {
 		for (let n = 0; n < 6; n++) {
 			await morning(user, n);
 		}
-		// Day 5 was skipped: five ignored.
 		expect((await rowOf(user))?.ignored).toBe(5);
 
-		// Opening any quote (here yesterday's, from the archive) starts it over.
 		const [, , , , last] = await user.root.run((ctx) =>
 			ctx.db
 				.query("daily_quotes")
@@ -457,7 +424,6 @@ describe("the backoff", () => {
 		expect((await morning(user, 6)).pushes).toBe(1);
 		expect((await morning(user, 7)).pushes).toBe(1);
 
-		// Tapping today's push opens it: shipped builds mark the log row.
 		const logId = h.pushes.at(-1)?.notification.data
 			.logId as Id<"notification_log">;
 		await user.t.mutation(api.notifications.markResultedInSession, { logId });
@@ -539,8 +505,6 @@ describe("the setting", () => {
 			notificationDailyQuote: { enabled: true, slot: "morning" },
 		});
 		const after = (await prefsOf(user)).notifications;
-		// Every other flag as it was: the master stays off, so letters,
-		// Kindling, achievements and chat (absent = on) stay asleep.
 		expect({ ...after, dailyQuote: undefined }).toEqual({
 			...before,
 			dailyQuote: undefined,
@@ -565,7 +529,6 @@ describe("the setting", () => {
 		const user = await subscribed();
 		await setNotifications(user, { chat: true, gentleReturn: true });
 		const { notifications } = await prefsOf(user);
-		// What every build's Settings writes once both are off.
 		await user.t.mutation(api.preferences.update, {
 			notifications: {
 				...notifications,
@@ -590,7 +553,6 @@ describe("the setting", () => {
 			pushToken: "ExponentPushToken[quote]",
 		});
 		expect((await prefsOf(user)).notifications).toEqual(before);
-		// Shipped builds keep the first-grant auto-enable.
 		await user.t.mutation(api.notifications.registerToken, {
 			pushToken: "ExponentPushToken[quote]",
 		});
@@ -647,7 +609,6 @@ describe("migration from the on-device reminders", () => {
 			dueAt: dayStart(0) + 19 * HOUR,
 			ignored: 0,
 		});
-		// Safe on every launch.
 		expect(
 			await user.t.mutation(
 				api.dailyQuotes.pushSettings.adoptLegacyReminders,

@@ -1,28 +1,6 @@
-/**
- * Factories for the Convex *components* the test backend cannot register:
- * `@convex-dev/aggregate`, `@convex-dev/rate-limiter`, `@convex-dev/action-cache`,
- * `@convex-dev/rag`, `@convex-dev/workflow`, posthog (design: issue #242).
- *
- * Each factory returns the module shape `vi.mock` should install. Apply them
- * per test file, top-of-file, never in `vitest.setup.ts` — a file that wants
- * the real module must be able to simply not call the factory:
- *
- * ```ts
- * vi.mock("../lib/aggregates", () => aggregatesMock());
- * // partial: keep the module's real constants, swap only the component
- * vi.mock("../lib/rateLimits", async (orig) => ({
- *   ...(await orig<typeof import("../lib/rateLimits")>()),
- *   ...rateLimiterMock(),
- * }));
- * ```
- *
- * Only mock what the file under test actually reaches. An unused mock is a
- * real code path silently stubbed out.
- */
 import { MockEmbeddingModelV3 } from "ai/test";
 import { internalAction } from "../_generated/server";
 
-/** `convex/lib/aggregates` — writes are no-ops; nothing reads ranks back. */
 export const aggregatesMock = () => ({
 	rankDelete: () => Promise.resolve(),
 	rankInsert: () => Promise.resolve(),
@@ -30,20 +8,10 @@ export const aggregatesMock = () => ({
 	reflectionRank: {},
 });
 
-/**
- * A fixed value, or a getter read at call time. `vi.mock` factories are
- * hoisted above every `it`, so a file whose branches need different values
- * passes a getter over a `vi.hoisted` holder and sets it per test.
- */
 export type Lazy<T> = T | (() => T);
 const unwrap = <T>(v: Lazy<T>): T =>
 	typeof v === "function" ? (v as () => T)() : v;
 
-/**
- * The `rateLimiter` half of `convex/lib/rateLimits` — allow by default. Pass
- * `{ ok: false, retryAfter }` to exercise a rate-limited branch. Spread over
- * the real module so the limit constants stay real.
- */
 export const rateLimiterMock = (
 	limit: Lazy<{ ok: boolean; retryAfter?: number }> = { ok: true }
 ) => ({
@@ -55,51 +23,29 @@ export const rateLimiterMock = (
 });
 
 /**
- * A registered internal action that does nothing, to spread over a module
- * whose job is scheduled by the code under test.
- *
  * `convex-test` schedules on a real `setTimeout`, so a `runAfter(0, …)` job
- * genuinely runs — `ai/tts:generateMirrorAudio` reaches ElevenLabs the moment
- * `ELEVENLABS_VOICE_API_KEY` is present, and a job that fires after its test
- * body has finished reads whatever the *next* test set. A test that asserts
- * the enqueue must neuter the callee.
- *
- * No args validator on purpose: this stands in for several signatures, and
- * validating args it is about to ignore would only make it brittle.
+ * genuinely runs. A test that asserts the enqueue must neuter the callee.
  */
 export const noopJob = () => internalAction({ handler: async () => null });
 
-/** `convex/posthog` — analytics capture is fire-and-forget. */
 export const posthogMock = () => ({
 	posthog: { capture: () => Promise.resolve() },
 });
 
-/** `convex/revenuecat` — entitlement state. `hasPremium` stays real. */
 export const revenuecatMock = (hasEntitlement: Lazy<boolean> = false) => ({
-	// registerRoutes: http.ts runs it when a test fetches a route.
 	revenuecat: {
 		hasEntitlement: async () => unwrap(hasEntitlement),
 		registerRoutes: () => undefined,
 	},
 });
 
-/**
- * `convex/rag` — the search half of the shared RAG instance. Defaults to a
- * cold namespace (nothing retrieved), which is what a first-session profile
- * genuinely looks like. `searchEpisodicMemory` and `embedSessionText` stay
- * real — the embedding model is the only stand-in, so the pipeline's one
- * embed call genuinely runs against `rag.options`.
- */
 export const ragMock = (
 	result: {
 		entries?: { entryId: string; key?: string; text: string }[];
 		results?: { entryId: string; score: number }[];
 	} = {},
-	/** Sink for keys passed to `deleteByKeyAsync` / `deleteByKey` — pass one to assert a purge. */
 	deletedKeys?: string[],
-	/** Sink for `add` calls — pass one to assert what got indexed. */
 	added?: { namespace: string; key: string; text: string }[],
-	/** Sink for `search` calls — pass one to assert what was searched for. */
 	searched?: { query: string | number[]; searchType?: string }[]
 ) => ({
 	EPISODIC_STATUS: "n/a",
@@ -110,7 +56,6 @@ export const ragMock = (
 	REFLECTION_POOL_NAMESPACE: "reflection-pool",
 	REPLY_STATUS: "reply",
 	rag: {
-		// Shaped like the real return; an embed that cost nothing.
 		add: (
 			_ctx: unknown,
 			args: { namespace: string; key: string; text: string }
@@ -158,7 +103,6 @@ export const ragMock = (
 	TOOL_LABEL: "tool",
 });
 
-/** One entry the in-memory RAG fake holds. */
 export interface FakeRagEntry {
 	filterValues: { name: string; value: string }[];
 	key: string;
@@ -166,18 +110,11 @@ export interface FakeRagEntry {
 	text: string;
 }
 
-/** Lower-cased words of a text, for the fake's searches. */
 const wordsOf = (text: string) =>
 	new Set(text.toLowerCase().match(/[\p{L}\p{N}']+/gu) ?? []);
 
-/** Dimension of the fake's embeddings. */
 const FAKE_DIMENSION = 256;
 
-/**
- * The fake's stand-in for meaning: a hashed bag of words, unit length, so
- * texts that share words lie close and cosine similarity behaves like the
- * real model's (1 for the same text, near 0 for unrelated ones).
- */
 function fakeEmbedding(text: string): number[] {
 	const vector = new Array<number>(FAKE_DIMENSION).fill(0);
 	for (const word of wordsOf(text)) {
@@ -194,20 +131,6 @@ function fakeEmbedding(text: string): number[] {
 const cosine = (a: number[], b: number[]) =>
 	a.reduce((sum, x, i) => sum + x * (b[i] ?? 0), 0);
 
-/**
- * `convex/rag` as an in-memory store: `add` keeps entries by namespace and
- * key, deletes remove them, and `search` returns the namespace's entries that
- * pass the filters, searched as `@convex-dev/rag` searches:
- * - by meaning (the default `searchType: "vector"`): a text query is embedded
- *   with `fakeEmbedding`, as `rag.options.textEmbeddingModel` embeds it for a
- *   precomputed vector, and entries come nearest first, scored by cosine
- *   similarity. A vector of another dimension scores every entry alike;
- * - by keyword (`searchType: "text"`): only entries holding a word of the
- *   query, those with rarer words first (BM25-like), scored by position as the
- *   package scores them (1 for the first, falling linearly).
- * Pass a `store` from `vi.hoisted` to seed or inspect it. The namespace id is
- * the namespace itself.
- */
 export const ragFake = (store: Map<string, FakeRagEntry> = new Map()) => {
 	const remove = (
 		_ctx: unknown,
@@ -330,13 +253,6 @@ export const ragFake = (store: Map<string, FakeRagEntry> = new Map()) => {
 	};
 };
 
-/**
- * `convex/ai/cached` — the three `@convex-dev/action-cache` wrappers. This is
- * the provider seam for the pipeline: each `fetch` resolves to whatever the
- * test hands it, so a branch is steered by the value the model "returned"
- * rather than by a wire stub. Pass a thrown value to exercise a provider
- * outage.
- */
 export const actionCacheMock = (
 	results: Lazy<{
 		moderation?: unknown;
@@ -346,7 +262,6 @@ export const actionCacheMock = (
 ) => {
 	const fetcher = (pick: (r: Record<string, unknown>) => unknown) => ({
 		fetch: () => {
-			// Kept async in shape: a lazy that throws rejects, as the real cache would.
 			try {
 				const value = pick(unwrap(results) as Record<string, unknown>);
 				if (value instanceof Error) {
@@ -365,13 +280,6 @@ export const actionCacheMock = (
 	};
 };
 
-/**
- * `convex/ai/providers/anthropic` — the articulator boundary only. Spread over
- * the real module so model ids, versions, `extractTextFromResponse` and
- * `parseClassificationResponse` stay real; only the network client is faked.
- * A getter returning an `Error` makes `messages.create` reject, which is the
- * fallback-mirror branch.
- */
 export const anthropicMock = (reply: Lazy<string | Error>) => ({
 	getAnthropicClient: () => ({
 		messages: {
@@ -389,7 +297,3 @@ export const anthropicMock = (reply: Lazy<string | Error>) => ({
 		},
 	}),
 });
-
-// The workflow factory lands with the test that first reaches it — its return
-// shape is only knowable against a real call site, and a guessed one stubs out
-// the thing under test.

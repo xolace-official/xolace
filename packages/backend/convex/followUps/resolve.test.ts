@@ -1,13 +1,3 @@
-// @vitest-environment edge-runtime
-/**
- * #761: one core resolves a follow-up card for every surface (the app now,
- * Telegram taps next), so "first response wins" holds across them.
- *
- * What can go wrong: a second response overwrites the first, a tap on a closed
- * card (expired, superseded) resolves it from a surface that only accepts open
- * cards, a card is resolved for someone who doesn't own it, or the core throws
- * for an ordinary stale or duplicate tap instead of saying what happened.
- */
 import type { WorkflowId } from "@convex-dev/workflow";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../_generated/api";
@@ -19,8 +9,6 @@ import { resolveCardCore } from "./resolve";
 
 vi.mock("../lib/aggregates", () => aggregatesMock());
 
-// Resolving schedules the stretch evaluation; fake timers keep it from firing
-// after the test (it has its own coverage in compounding/stretches.test.ts).
 beforeEach(() => {
 	vi.useFakeTimers();
 });
@@ -64,7 +52,6 @@ const readResponses = (
 			.collect()
 	);
 
-/** Run the core as `user`, the way a mutation would after `requireAuth`. */
 const resolve = (
 	user: SeededUser,
 	args: Omit<Parameters<typeof resolveCardCore>[1], "profileId">
@@ -120,7 +107,6 @@ describe("resolveCardCore", () => {
 			user.t.mutation(api.followUps.resolveCard, { cardId, response });
 
 		expect(await answer("heavier")).toBe("accepted");
-		// Answered elsewhere first: Talk mustn't carry the card as this answer.
 		expect(await answer("lighter")).toBe("already_resolved");
 		expect(await readCard(user, cardId)).toMatchObject({
 			userResponse: "heavier",

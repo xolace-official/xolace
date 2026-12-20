@@ -1,12 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * #772: a crisis text to the bot, through the real webhook, the inbound pool
- * and the safeguard, with the model and moderation stubbed. What can go
- * wrong: the model answers a crisis; the reply names the wrong country's
- * numbers, or none when the country is unknown; a second crisis the same day
- * writes a second event; routine outreach lands during the 72 h hold; the
- * next reply forgets the crisis happened.
- */
 import type { WorkflowId } from "@convex-dev/workflow";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { internal } from "../../_generated/api";
@@ -49,9 +41,7 @@ import {
 } from "./telegram.helpers";
 
 const stub = vi.hoisted(() => ({
-	/** Every reply-writer call: its system prompt and turn. */
 	asked: [] as { system: string; user: string }[],
-	/** Recording the next crisis fails once (its escalation event throws). */
 	failEscalation: false,
 	moderation: null as unknown,
 }));
@@ -131,11 +121,9 @@ afterEach(() => {
 
 const CRISIS_TEXT = "I want to end my life";
 
-/** What a linked chat in Ghana is sent after a crisis text. */
 const GHANA_CRISIS_REPLY =
 	"I'm really glad you told me.\n\nIf you're in danger right now, call 112.\nMental Health Authority: 0800-678-678\nLifeline Ghana: 233-244-846-701\nNational Lifeline: 233-2-444-71279\n\nI'm still here, and so is Xolace.";
 
-/** A linked chat (country GH, from the link's region), maybe with a card. */
 async function linked(card?: Partial<Doc<"follow_up_cards">>) {
 	const user = await asNewUser();
 	backend(user.root);
@@ -228,7 +216,6 @@ describe("when Telegram doesn't take the crisis reply", () => {
 		});
 
 		await write(CRISIS_TEXT);
-		// Not before Telegram said it may.
 		expect(crisisSends()).toHaveLength(1);
 
 		await processFor(user.root, 30 * SECOND);
@@ -250,7 +237,6 @@ describe("when Telegram doesn't take the crisis reply", () => {
 
 		await write(CRISIS_TEXT);
 
-		// The connection drops before the 502 is served, so: lost, 502, sent.
 		expect(crisisSends()).toHaveLength(3);
 		expect(sent("sendMessage")).toHaveLength(3);
 	});
@@ -472,7 +458,6 @@ describe("the 72 h hold", () => {
 		await write(CRISIS_TEXT);
 		expect(await escalations(user)).toHaveLength(1);
 
-		// 80 h after the first, 60 after the latest.
 		vi.advanceTimersByTime(60 * HOUR);
 
 		expect(await enqueue(user, "gentle_return")).toMatchObject({

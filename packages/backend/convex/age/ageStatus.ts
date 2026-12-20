@@ -1,9 +1,8 @@
 import { type Infer, v } from "convex/values";
 
 /**
- * Effective age (#716): one status per user, worked out from a date of birth
- * on the user's own calendar day. Every age gate reads this, never the v1
- * intake `ageBracket`.
+ * Effective age: one status per user, worked out from a date of birth
+ * on the user's own calendar day.
  */
 export const ageStatusValidator = v.union(
 	v.literal("unknown"),
@@ -15,14 +14,9 @@ export type AgeStatus = Infer<typeof ageStatusValidator>;
 
 const ADULT_AGE = 18;
 const MIN_AGE = 13;
-/** Further back than this is a slip of the picker, not a birth year. */
 const MAX_AGE = 120;
 const CALENDAR_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
-/**
- * Whether `value` is a "YYYY-MM-DD" date that exists on the calendar, no later
- * than `localDay` and no more than 120 years before it.
- */
 export function isDateOfBirth(value: string, localDay: string): boolean {
 	if (!CALENDAR_DATE.test(value)) {
 		return false;
@@ -38,7 +32,6 @@ export function isDateOfBirth(value: string, localDay: string): boolean {
 	return yearsBetween(value, localDay) <= MAX_AGE;
 }
 
-/** Whole years between two "YYYY-MM-DD" calendar dates. */
 function yearsBetween(dateOfBirth: string, localDay: string): number {
 	const [birthYear, birthMonth, birthDay] = dateOfBirth.split("-").map(Number);
 	const [year, month, day] = localDay.split("-").map(Number);
@@ -47,7 +40,6 @@ function yearsBetween(dateOfBirth: string, localDay: string): number {
 	return year - birthYear - (hadBirthday ? 0 : 1);
 }
 
-/** The age status of someone born on `dateOfBirth`, on `localDay`. */
 export function ageStatusOn(
 	dateOfBirth: string | undefined,
 	localDay: string

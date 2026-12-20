@@ -1,12 +1,5 @@
 import type { CatalogEntry } from "./catalog";
 
-/**
- * `try_<slug>` — something done away from the app (#567, CONTEXT.md
- * "try-this twig"). Wording and limits are curated here, never by the prompt:
- * no medical steps, no specific person, no crisis help, nothing costly to
- * undo. Evidence per entry: #560 (docs/research/try-this-catalog.md on
- * `research/try-this-catalog`).
- */
 const TRY_PREFIX = /^try_/;
 export const isTryThis = (actionType: string) => TRY_PREFIX.test(actionType);
 
@@ -33,7 +26,6 @@ function tryThis(
 }
 
 export const TRY_THIS: readonly CatalogEntry[] = [
-	// Sleep and winding down
 	tryThis(
 		"screens_off_hour",
 		["anxiety", "numbness"],
@@ -74,7 +66,6 @@ export const TRY_THIS: readonly CatalogEntry[] = [
 		"Before bed, write down what tomorrow needs, so it sits on paper rather than in your head.",
 		"Fits when tomorrow's tasks keep circling at night."
 	),
-	// Rest and recovery
 	tryThis(
 		"stop_work_at_set_time",
 		["anxiety", "numbness"],
@@ -99,7 +90,6 @@ export const TRY_THIS: readonly CatalogEntry[] = [
 		"Block out one evening (or an hour) this week that's only yours, and protect it.",
 		"Fits when they give everything out and nothing comes back in."
 	),
-	// Moving the body
 	tryThis(
 		"brisk_walk",
 		["sadness", "anxiety", "numbness"],
@@ -132,7 +122,6 @@ export const TRY_THIS: readonly CatalogEntry[] = [
 		"Lie down and work from feet to face: tense each muscle group for a few seconds, then let it go.",
 		"Fits when the feeling sits in the body as tension or a held-in charge."
 	),
-	// Attention
 	tryThis(
 		"mindful_minutes",
 		["anxiety", "confusion"],
@@ -165,7 +154,6 @@ export const TRY_THIS: readonly CatalogEntry[] = [
 		"Before you answer the message or moment that made you angry, step away for 20 minutes and do something calming. Don't vent, and don't go for a run.",
 		"Fits anger at someone they still have to answer."
 	),
-	// Worry and problems
 	tryThis(
 		"worry_time",
 		["anxiety", "fear"],
@@ -190,7 +178,6 @@ export const TRY_THIS: readonly CatalogEntry[] = [
 		"Look at this week's list and drop, delay or shrink one thing.",
 		"Fits a week with too much in it."
 	),
-	// Writing it down
 	tryThis(
 		"expressive_writing",
 		["sadness", "anger", "shame", "confusion"],
@@ -231,7 +218,6 @@ export const TRY_THIS: readonly CatalogEntry[] = [
 		"Tonight, write three things that went OK today and why.",
 		"Fits a heavy stretch, or a good day worth keeping."
 	),
-	// Doing
 	tryThis(
 		"one_enjoyable_thing",
 		["sadness", "numbness"],
@@ -272,7 +258,6 @@ export const TRY_THIS: readonly CatalogEntry[] = [
 		"When something good happens this week, stop and stay with it for a minute instead of moving straight on.",
 		"Fits a good moment they rushed past."
 	),
-	// Being with others
 	tryThis(
 		"small_kindness",
 		["sadness", "shame", "love"],
@@ -297,7 +282,6 @@ export const TRY_THIS: readonly CatalogEntry[] = [
 		"Find one volunteering slot this week, even a one-off.",
 		"Fits loneliness, or feeling of no use to anyone."
 	),
-	// Screens and news
 	tryThis(
 		"news_at_set_times",
 		["anxiety", "fear"],

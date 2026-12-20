@@ -10,32 +10,20 @@ import { captureUnlinked } from "../analytics";
 import type { OutreachChannel, revokedReasonValidator } from "../validators";
 import { collapseChat } from "./checkIn";
 
-/**
- * How a Telegram link ends (#767): every revoke goes through
- * `revokeIdentity`, so each one leaves the row `revoked` with its reason and
- * appends a `telegram_outreach` consent `revoked` row. Losing Plus or the
- * kill switch never comes here: those make the channel ineligible, not
- * unlinked. A revoke collapses the chat's live check-ins (#768).
- */
-
 type RevokedReason = Infer<typeof revokedReasonValidator>;
 
-/** A profile has a handful of rows per channel at most (one per linked chat). */
 const MAX_IDENTITIES_PER_CHANNEL = 10;
 
 const DAY_MS = 24 * 3_600_000;
-/** How long a revoked row is kept before the chat is a stranger again. */
 export const REVOKED_RETENTION_MS = 30 * DAY_MS;
 const PURGE_BATCH = 100;
 
-/** Consent wording for a revoke when no grant row says which was shown. */
 export const FALLBACK_CONSENT_VERSION = "1.0";
 
 export function isLive(identity: Doc<"channel_identities">): boolean {
 	return identity.status === "active" || identity.status === "paused";
 }
 
-/** The live link among a channel's rows: an active one, else a paused one. */
 export function currentLink(
 	identities: Doc<"channel_identities">[]
 ): Doc<"channel_identities"> | undefined {
@@ -45,7 +33,6 @@ export function currentLink(
 	);
 }
 
-/** The most recently revoked of a channel's rows. */
 export function lastRevoked(
 	identities: Doc<"channel_identities">[]
 ): Doc<"channel_identities"> | undefined {
@@ -54,14 +41,8 @@ export function lastRevoked(
 		.sort((a, b) => (b.revokedAt ?? 0) - (a.revokedAt ?? 0))[0];
 }
 
-/** Live statuses first, so revoked history can never crowd a live link out. */
 const IDENTITY_STATUSES = ["active", "paused", "revoked"] as const;
 
-/**
- * A profile's rows on a channel: every live one, then the newest revoked. A
- * relink leaves the old chat's row revoked beside the new one, so callers look
- * at every row.
- */
 export async function identitiesOf(
 	ctx: QueryCtx,
 	emotionalProfileId: Id<"emotional_profiles">,
@@ -85,7 +66,6 @@ export async function identitiesOf(
 	return rows;
 }
 
-/** The chat's one row, if it has ever been linked (and not yet purged). */
 export async function identityOfChat(
 	ctx: QueryCtx,
 	chatId: string
@@ -98,7 +78,6 @@ export async function identityOfChat(
 		.first();
 }
 
-/** Append a `telegram_outreach` consent `granted` row, in the wording shown. */
 export async function grantConsent(
 	ctx: MutationCtx,
 	emotionalProfileId: Id<"emotional_profiles">,
@@ -115,7 +94,6 @@ export async function grantConsent(
 	});
 }
 
-/** Append a `telegram_outreach` consent `revoked` row, in the wording last granted. */
 async function revokeConsent(
 	ctx: MutationCtx,
 	emotionalProfileId: Id<"emotional_profiles">
@@ -141,17 +119,10 @@ async function revokeConsent(
 	});
 }
 
-/**
- * End a live link: `revoked` with its reason, any pending reflection,
- * waiting burst and recent turns dropped, its live check-ins collapsed, and a consent `revoked` row for the
- * profile it belonged to.
- * A row that's already revoked is left as it is.
- */
 export async function revokeIdentity(
 	ctx: MutationCtx,
 	identity: Doc<"channel_identities">,
 	reason: RevokedReason,
-	/** The account is relinking another chat, so it stays linked. */
 	options: { accountStaysLinked?: boolean } = {}
 ): Promise<boolean> {
 	if (!isLive(identity)) {
@@ -178,18 +149,8 @@ export async function revokeIdentity(
 
 /** How long Telegram lets a bot delete its own message in a private chat. */
 export const DELETABLE_FOR_MS = 2 * DAY_MS;
-/** A busy Plus chat sends ~120 messages in 48 h; well past that is a bug. */
 const MAX_SENT_KEPT = 300;
 
-/**
- * Note a message the bot just sent to this chat, so account deletion and a
- * data wipe can delete it while Telegram still allows (#773). A chat with no
- * row (a stranger) has nothing to erase.
- *
- * A message sent for a link, whose send began at `sentSince`, can finish
- * after the chat was cleared: after a wipe, or after deletion removed the
- * row. Erasure has already taken its list then, so it's deleted now instead.
- */
 export async function rememberSent(
 	ctx: MutationCtx,
 	chatId: string,
@@ -201,8 +162,6 @@ export async function rememberSent(
 		sentSince !== undefined &&
 		identity?.historyClearedAt !== undefined &&
 		identity.historyClearedAt >= sentSince;
-	// Account deletion revokes the row before it drains it: a message noted
-	// on it now would miss deletion's snapshot, so it goes as well.
 	const accountGone = !identity || identity.revokedReason === "account_deleted";
 	if (clearedSince || (accountGone && forLink === true)) {
 		await ctx.scheduler.runAfter(
@@ -224,14 +183,11 @@ export async function rememberSent(
 	});
 }
 
-/** `rememberSent`, for an action that has just sent. */
 export const recordSent = internalMutation({
 	args: {
 		chatId: v.string(),
-		/** Sent for the chat's link (a reply, a linked-chat line), not a stranger. */
 		forLink: v.optional(v.boolean()),
 		messageId: v.string(),
-		/** When the send began. */
 		sentSince: v.optional(v.number()),
 	},
 	handler: async (ctx, { chatId, forLink, messageId, sentSince }) => {
@@ -244,17 +200,9 @@ export const recordSent = internalMutation({
 	returns: v.null(),
 });
 
-/**
- * A line meant for this chat's live link came back 403 (blocked, or the
- * chat is gone): the link is revoked `unreachable`.
- */
 export const markUnreachable = internalMutation({
 	args: {
 		chatId: v.string(),
-		/**
-		 * The link the failed send was for. A relink reuses the chat's row with a
-		 * new `linkedAt`; a 403 for the old link must not end the new one.
-		 */
 		linkedAt: v.optional(v.number()),
 	},
 	handler: async (ctx, { chatId, linkedAt }) => {
@@ -270,16 +218,8 @@ export const markUnreachable = internalMutation({
 	returns: v.null(),
 });
 
-/** Deliveries one purge pass strips of their chat and message ids. */
 const STRIP_BATCH = 200;
 
-/**
- * Delete revoked rows 30 days after `revokedAt`; after that the chat is a
- * stranger. Runs from a daily cron, a batch at a time. A chat's deliveries
- * lose its chat and message ids first, so nothing still ties the chat to a
- * profile; the row goes only once none are left (a relink in between finds
- * it and reactivates it, as before).
- */
 export const purgeRevoked = internalMutation({
 	args: {},
 	handler: async (ctx) => {
@@ -315,7 +255,6 @@ export const purgeRevoked = internalMutation({
 				}
 				budget -= sent.length;
 				if (budget === 0) {
-					// Maybe more of this chat's: strip them before the row goes.
 					more = true;
 					break;
 				}

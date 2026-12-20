@@ -1,14 +1,3 @@
-// @vitest-environment edge-runtime
-/**
- * B1, Coming back v2: `getWaitingCard` and the silent 3-day expiry of a shown
- * card.
- *
- * What can go wrong: the 3 days start at the wrong time (the card's creation,
- * the latest re-show) so a card waits forever or vanishes early; the tier
- * timers and the 3 days overlap and expire a card the person is looking at;
- * the 2-hour re-show cooldown hides a waiting card from the greeting and the
- * pill; another person's card leaks in; the expiry nudges or reaches out.
- */
 import type { WorkflowId } from "@convex-dev/workflow";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
@@ -66,7 +55,6 @@ const readCard = (user: SeededUser, cardId: Id<"follow_up_cards">) =>
 const waitingCard = (user: SeededUser) =>
 	user.t.query(api.followUps.waiting.getWaitingCard, {});
 
-/** Move the clock and run whatever scheduled functions came due. */
 async function advance(user: SeededUser, ms: number) {
 	vi.advanceTimersByTime(ms);
 	await user.root.finishInProgressScheduledFunctions();
@@ -87,7 +75,6 @@ const outreachFor = (user: SeededUser, cardId: Id<"follow_up_cards">) =>
 			.collect()
 	);
 
-/** A pending card the person comes back to and sees: the real path. */
 async function backAndShown(
 	user: SeededUser,
 	tier: Doc<"follow_up_cards">["tier"]
@@ -109,7 +96,6 @@ describe("shown-card expiry", () => {
 			expect(card?.status).toBe("shown");
 			expect(card?.firstShownAt).toBe(Date.now());
 
-			// The tier timer only acts on a pending card, even past its own expiry.
 			await user.root.mutation(internal.followUps.markCardExpired, {
 				workflowId: card?.workflowId as WorkflowId,
 			});
@@ -129,7 +115,6 @@ describe("shown-card expiry", () => {
 		const cardId = await backAndShown(user, "standard");
 		const firstShownAt = Date.now();
 
-		// Old builds re-surface it after the cooldown and stamp it again.
 		await advance(user, 2 * DAY);
 		await user.t.mutation(api.followUps.markShown, { cardId });
 		expect(await readCard(user, cardId)).toMatchObject({
@@ -152,7 +137,6 @@ describe("shown-card expiry", () => {
 					(f) => f._id
 				)
 			);
-		// Run the expiry on its own, so onboarding's jobs don't muddy the count.
 		vi.setSystemTime(Date.now() + WAITING_CARD_LIFETIME_MS);
 		const before = await scheduledIds();
 
@@ -216,7 +200,6 @@ describe("followUps.waiting.getWaitingCard", () => {
 			ctx.db.patch("follow_up_cards", cardId, { escalationDerived: true })
 		);
 
-		// The old sheet stays quiet for 2 hours; the greeting and pill don't.
 		expect(await user.t.query(api.followUps.getReadyCard, {})).toBeNull();
 		const { createdAt } = (await readCard(user, cardId)) ?? {};
 		expect(await waitingCard(user)).toEqual({
@@ -232,12 +215,10 @@ describe("followUps.waiting.getWaitingCard", () => {
 
 	it("returns a ready card as not shown, however old its session", async () => {
 		const user = await asNewUser();
-		// Pending for 10 days before the person came back.
 		const createdAt = Date.now() - 10 * DAY;
 		const cardId = await seedCard(user, { createdAt });
 		await user.t.mutation(api.followUps.markReturn, {});
 
-		// The session's own time, so the row can say the day it happened.
 		expect(await waitingCard(user)).toMatchObject({
 			_id: cardId,
 			createdAt,
@@ -271,7 +252,6 @@ describe("followUps.waiting.getWaitingCard", () => {
 			user.t.query(api.followUps.waiting.getWaitingCard, { now });
 
 		expect(await at(Date.now())).toMatchObject({ _id: cardId });
-		// The clock hasn't moved; the client's now is 3 days on.
 		expect(await at(Date.now() + WAITING_CARD_LIFETIME_MS)).toBeNull();
 	});
 

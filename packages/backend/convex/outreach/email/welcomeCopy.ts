@@ -3,15 +3,8 @@ import { siteLink } from "../appLinks";
 import { type EmailLinkTarget, emailLink } from "./appLinks";
 import { EMAIL_LOGO_PATH } from "./logo";
 
-/**
- * The welcome's words (#915), in one place for both the HTML template and the
- * plain-text part. The subject and preview say nothing about mental health,
- * so a glance at an inbox gives nothing away. Copy changes go through review.
- */
-
 export const WELCOME_SUBJECT = "Welcome to Xolace";
 
-/** The inbox preview line: neutral, like the subject. */
 export const WELCOME_PREVIEW = "A few places to start, whenever you're ready.";
 
 export const WELCOME_INTRO =
@@ -19,7 +12,6 @@ export const WELCOME_INTRO =
 
 export const WELCOME_START = "A few places to start, whenever you're ready:";
 
-/** Where the welcome invites them first, in order. */
 export const WELCOME_STARTS: readonly {
 	label: string;
 	target: EmailLinkTarget;
@@ -29,7 +21,6 @@ export const WELCOME_STARTS: readonly {
 	{ label: "Find something calm to listen to or read", target: "explore" },
 ];
 
-/** Mentions the gist and the recap; signs no one up to either. */
 export const WELCOME_SETTINGS =
 	"Xolace can also send you a short weekly gist to read, and a recap of your own week. Both stay off unless you turn them on in Settings.";
 
@@ -47,11 +38,9 @@ export const WELCOME_SIGN_OFF = "The Xolace team";
 
 export type WelcomeLinks = Record<EmailLinkTarget, string> & {
 	helplines: string;
-	/** The logo, served by this deployment. */
 	logo: string;
 };
 
-/** Every link the welcome carries, for this deployment. */
 export function welcomeLinks(): WelcomeLinks {
 	return {
 		explore: emailLink("explore"),
@@ -63,7 +52,6 @@ export function welcomeLinks(): WelcomeLinks {
 	};
 }
 
-/** The plain-text part, stored as the outreach's channel-neutral body. */
 export function welcomeText(): string {
 	const links = welcomeLinks();
 	return [

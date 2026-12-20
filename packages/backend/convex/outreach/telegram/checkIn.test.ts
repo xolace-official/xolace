@@ -1,14 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * #768: follow-up check-ins on Telegram, end to end: the outreach layer
- * routes a nudge, the Telegram adapter sends it on its own pool, a reveal tap
- * edits it, and closing the follow-up or the link collapses it. Verified on
- * the recorded Bot API calls. What can go wrong: the card text, its domain, a
- * day or a time reaches the first line (the lock screen); acute offers
- * Heavier; the reveal sends a new message; a closed follow-up or an ended link
- * leaves live buttons behind; a 403 keeps the link or falls back twice; a 429
- * falls back instead of retrying; the daily cap blocks an acute nudge.
- */
 import type { WorkflowId } from "@convex-dev/workflow";
 import workpoolTest from "@convex-dev/workpool/test";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -65,7 +55,6 @@ const h = vi.hoisted(() => ({ pushes: [] as unknown[] }));
 
 vi.mock("../../lib/aggregates", () => aggregatesMock());
 vi.mock("../../revenuecat", () => revenuecatMock(() => false));
-// Data retention purges episodic entries with a session.
 vi.mock("../../rag", () => ragMock());
 vi.mock("../../lib/pushNotifications", () => ({
 	sendPushToProfile: (_ctx: unknown, args: unknown) => {
@@ -73,7 +62,6 @@ vi.mock("../../lib/pushNotifications", () => ({
 		return Promise.resolve();
 	},
 }));
-// Supersession starts a workflow; only start and cancel are faked.
 vi.mock("@convex-dev/workflow", async (orig) => {
 	const real = await orig<typeof import("@convex-dev/workflow")>();
 	let n = 0;
@@ -87,7 +75,6 @@ vi.mock("@convex-dev/workflow", async (orig) => {
 	return { ...real, WorkflowManager };
 });
 
-// A tap's AI reply (#770) is reply.test.ts's subject; here it's fixed.
 vi.mock("../../ai/telegram/reply", () => ({
 	writeReply: async () => "Thanks for checking in.\nHow's the rest of today?",
 }));
@@ -98,11 +85,9 @@ afterEach(() => {
 });
 
 const CHAT = String(STRANGER_CHAT);
-/** The stub numbers sent messages from 100; the welcome took it. */
 const FIRST_MESSAGE_ID = 101;
 const CARD_TEXT = "Work has been a lot since Tuesday's review at 9am.";
 
-/** A user with a linked chat (Telegram first), push switched on too. */
 async function linked() {
 	const user = await asNewUser();
 	backend(user.root);
@@ -158,7 +143,6 @@ async function seedCard(
 	return { cardId, sessionId, workflowId };
 }
 
-/** The card's workflow nudges, and the delivery runs. */
 async function nudge(user: SeededUser, workflowId: WorkflowId) {
 	await user.root.mutation(internal.followUps.sendFollowUpNudge, {
 		workflowId,
@@ -193,7 +177,6 @@ function tapUpdate(data: string, messageId: number) {
 	};
 }
 
-/** The one check-in sent, its message id and its reveal button's data. */
 function theCheckIn() {
 	const [call] = sent("sendMessage");
 	const reveal = keyboardOf(call)
@@ -286,7 +269,6 @@ describe("a follow-up nudge on a linked chat", () => {
 
 	it("sends an acute check-in silently inside the quiet window", async () => {
 		const { user } = await linked();
-		// 12:00 UTC is past 10:00, so quiet.
 		await setNotifications(user, {
 			quietWindow: { dontReachAfter: 10, dontReachBefore: 8 },
 			timezone: "UTC",
@@ -332,7 +314,6 @@ describe("What was this about?", () => {
 				.map((b) => b.text)
 		).not.toContain(REVEAL_BUTTON);
 
-		// A second tap (a double tap, or an old client) changes nothing.
 		forgetCalls();
 		await post(user.root, tapUpdate(reveal, messageId), secret);
 		await processSoon(user.root);
@@ -340,7 +321,6 @@ describe("What was this about?", () => {
 		expect(sent("sendMessage")).toHaveLength(0);
 	});
 
-	/** A told event of theirs, yesterday in UTC, and a card anchored on it. */
 	async function eventCard(
 		user: SeededUser,
 		card: Partial<Doc<"follow_up_cards">> = {}
@@ -380,8 +360,6 @@ describe("What was this about?", () => {
 		return { itemId, workflowId };
 	}
 
-	// An anchored one quotes its anchor's question (#1112,
-	// anchoredCheckIn.test.ts); a careful one keeps the feeling question.
 	it("quotes a careful event check-in's feeling question once its day is over, never the event (#1107)", async () => {
 		const { secret, user } = await linked();
 		const { workflowId } = await eventCard(user, { escalationDerived: true });
@@ -450,7 +428,6 @@ describe("What was this about?", () => {
 		await processSoon(user.root);
 		forgetCalls();
 
-		// A reveal held back by a 429, retried after the collapse.
 		await user.root.action(internal.outreach.telegram.checkIn.edit, {
 			edits: [
 				{
@@ -583,7 +560,6 @@ describe("collapse", () => {
 
 	it("a second nudge leaves only the newest check-in live", async () => {
 		const { user, workflowId } = await sentCheckIn();
-		// The cadence's second nudge, a day later (its bucket is 1 a day).
 		vi.advanceTimersByTime(25 * 3_600_000);
 
 		await nudge(user, workflowId);
@@ -605,7 +581,6 @@ describe("answering by tap", () => {
 		const seeded = await seedCard(linkedUser.user, card);
 		await nudge(linkedUser.user, seeded.workflowId);
 		const buttons = keyboardOf(sent("sendMessage")[0])?.flat() ?? [];
-		/** The check-in's button for `text`, as Telegram would send it back. */
 		const answer = (text: string) => {
 			const data = buttons.find((b) => b.text === text)?.callback_data;
 			if (!data) {
@@ -643,7 +618,6 @@ describe("answering by tap", () => {
 			status: "resolved",
 			userResponse: "lighter",
 		});
-		// No toast: the AI reply that follows acknowledges it (#770).
 		expect(toasts()).toEqual([undefined]);
 		expect(botCalls()[0]?.method).toBe("answerCallbackQuery");
 		expect(collapsedTo()).toEqual([{ buttons: 0, text: CHECKED_IN.lighter }]);
@@ -774,13 +748,11 @@ describe("answering by tap", () => {
 			"l:not-an-id",
 			`l:${cardId}`,
 			`l:${"a".repeat(200)}`,
-			// Never offered on an acute check-in.
 			`h:${deliveryId}`,
 		];
 		for (const data of forged) {
 			await tap(user, secret, data);
 		}
-		// The right data, from a chat that isn't the one it was sent to.
 		const fromElsewhere = tapUpdate(answer(ANSWER_BUTTONS.lighter), 1);
 		fromElsewhere.callback_query.from.id = STRANGER_CHAT + 7;
 		fromElsewhere.callback_query.message.chat.id = STRANGER_CHAT + 7;
@@ -789,9 +761,7 @@ describe("answering by tap", () => {
 
 		expect(await appCard(user, cardId)).toMatchObject({ status: "pending" });
 		expect(sent("editMessageText")).toHaveLength(0);
-		// Every tap is still answered, so no button keeps spinning.
 		expect(toasts()).toEqual(new Array(forged.length + 1).fill(undefined));
-		// Tap updates are numbered from 50 000; the link's /start is below.
 		const taps = (await events(user.root)).filter(
 			(e) => Number(e.providerEventId) > 50_000
 		);

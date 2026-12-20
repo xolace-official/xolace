@@ -1,15 +1,3 @@
-/**
- * What the Reflection Agent gets to write steadiness insights from (#525,
- * #526): the counted facts per domain (score, usual, trend, compounding with
- * the linked domains in onset order) and the citable sessions behind them,
- * each with when it happened in the person's own week, their words, what they
- * chose and how it sat afterwards. `raw` feeds insightFacts (the action adds
- * the RAG half). Code finds the facts; the model only notices what they mean
- * (ADR 0019). Burned sessions are never listed, so they can't be cited; a
- * crisis session gives its metadata only, and still counts toward every
- * pattern.
- */
-
 import { type Infer, v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import { internalQuery, type QueryCtx } from "../_generated/server";
@@ -32,12 +20,9 @@ import { computeSteadiness, UNLOCK_DAYS } from "./steadiness";
 import { compoundingFor } from "./stretches";
 import { trendFor } from "./trend";
 
-// ponytail: the newest 60 sessions (months for most people). Past that, only search_episodic_memory reaches.
 const SESSIONS = 60;
-/** Enough of a session to find its neighbours by. */
 const QUERY_CHARS = 1500;
 
-/** What each post-mirror path meant, in words the model can use. */
 const PATH_WORDS: Record<NonNullable<Doc<"sessions">["pathChosen"]>, string> = {
 	exit: "just needed to say it, and left",
 	peers: "read how others put the same thing",
@@ -51,7 +36,6 @@ export const domainsOf = (tags: string[]) => [
 const isCrisis = (s: Doc<"sessions">, m: Doc<"emotional_metadata">) =>
 	s.safeguardLevel === "crisis" || m.safeguardLevel === "crisis";
 
-/** Where an hour falls in the day: the first part it comes before, else late night. */
 const DAY_PARTS: readonly (readonly [number, string])[] = [
 	[5, "late night"],
 	[12, "morning"],
@@ -59,7 +43,6 @@ const DAY_PARTS: readonly (readonly [number, string])[] = [
 	[22, "evening"],
 ];
 
-/** "Sun 7 Sep 2026, evening" in their timezone: the raw material for recurring shapes. */
 export function when(at: number, timeZone: string) {
 	const fmt = (tz: string) => {
 		const parts = new Intl.DateTimeFormat("en-GB", {
@@ -85,7 +68,6 @@ export function when(at: number, timeZone: string) {
 	}
 }
 
-/** Xolace+ with personal memory on: the only people the insight pass runs for. */
 export const insightsEnabled = internalQuery({
 	args: { emotionalProfileId: v.id("emotional_profiles") },
 	handler: async (ctx, { emotionalProfileId }) => {
@@ -119,9 +101,7 @@ const domainSteadinessValidator = v.object({
 			domain: domainValidator,
 			label: v.string(),
 			quietSince: nullableString,
-			/** Warming only: session days still needed before it unlocks. */
 			sessionDaysToUnlock: v.union(v.number(), v.null()),
-			/** Warming: too few session days to show a score, so write_insight refuses it as a named part of life. */
 			state: v.union(
 				v.literal("warming"),
 				v.literal("unlocked"),
@@ -171,11 +151,9 @@ const domainSteadinessValidator = v.object({
 	today: v.string(),
 });
 
-/** The get_domain_steadiness tool. */
 export const domainSteadiness = internalQuery({
 	args: {
 		emotionalProfileId: v.id("emotional_profiles"),
-		// When the caller read the clock: a query can't (lib/queryClock.ts).
 		now: queryNowArg,
 	},
 	handler: async (ctx, { emotionalProfileId: profileId, ...args }) => {
@@ -199,7 +177,6 @@ export const domainSteadiness = internalQuery({
 			return {
 				compounding: c
 					? {
-							// In the order they started slipping, this one included.
 							linkedOnsetOrder: [
 								...c.coDomains.map((o) => ({
 									at: o.firstBelowAt,

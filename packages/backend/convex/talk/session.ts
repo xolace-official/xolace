@@ -30,20 +30,9 @@ import {
 import { talkPreload } from "./remember";
 import { personText } from "./transcript";
 
-// Our endpoint ends a silent talk at about 60 s (#597), so a talk with no new
-// line for this long is over: cut off, or ended without the client telling us (#588).
 export const TALK_IDLE_MS = 5 * 60 * 1000;
-// Far past a 15-min talk plus a 5-min "Say more".
 export const MAX_TALK_LINES = 1000;
 
-/**
- * Every opening (a talk, or a "Say more" reopening) mints an ElevenLabs
- * token before anything connects, and one that never connects refunds its
- * credits in full, so openings are rate limited. With Plus they spend the
- * same initiate budget as a typed Plus session; a free user's spend their own
- * `talkStart` bucket, so a talk doesn't use up the typed-session taste (#967).
- * (Override spread as in sessions.initiate: the named limit's type doesn't list `config`.)
- */
 export const limitTalkStart = (
 	ctx: MutationCtx,
 	profileId: Id<"emotional_profiles">,
@@ -53,20 +42,13 @@ export const limitTalkStart = (
 		? rateLimiter.limit(ctx, "sessionInitiate", {
 				key: profileId,
 				throws: true,
+				// Override spread as in sessions.initiate: the named limit's type doesn't list `config`.
 				...{ config: SESSION_INITIATE_LIMITS_PLUS },
 			})
 		: rateLimiter.limit(ctx, "talkStart", { key: profileId, throws: true });
 
-/**
- * A talk is a session (#592), created for the signed-in person at talk start.
- * Credits gate it, not Plus (#967): `reserveTalk` throws `talk_time_used`
- * under the minimum. Plus-only options inside it (the custom voice) keep
- * their check in `talkSetup`.
- */
 export const start = internalMutation({
 	args: {
-		// The check-in it was opened from (#1108): the talk starts knowing
-		// what it asked and what they answered.
 		checkIn: v.optional(v.id("follow_up_cards")),
 		secret: v.string(),
 		startedAt: v.number(),
@@ -84,7 +66,6 @@ export const start = internalMutation({
 			state: "initiated",
 			updatedAt: now,
 		});
-		// Throws `talk_time_used` under the minimum, rolling the session back.
 		const { ceilingS, talkKey } = await reserveTalk(
 			ctx,
 			profile._id,
@@ -99,8 +80,6 @@ export const start = internalMutation({
 		const fromCheckIn = checkIn
 			? await checkInForTalk(ctx, profile._id, checkIn, now)
 			: null;
-		// Kept with its card, so each turn can leave it out once it is no
-		// longer theirs to hear (`forTurn`).
 		const talkCheckIn =
 			checkIn && fromCheckIn
 				? { cardId: checkIn, text: renderCheckIn(fromCheckIn) }
@@ -118,7 +97,6 @@ export const start = internalMutation({
 			...(recall ? { talkRecall: { lines: [], surfaced: [] } } : {}),
 			...(opening ? { talkSafety: opening } : {}),
 		});
-		// A talk that never serves a turn still gets closed.
 		await ctx.scheduler.runAfter(
 			TALK_IDLE_MS,
 			internal.talk.session.finalizeIfIdle,
@@ -147,11 +125,6 @@ export const start = internalMutation({
 	}),
 });
 
-/**
- * Pattern escalation at talk start (#599): 3+ of the last 5 sessions flagged
- * opens the talk in the elevated safety skill, help button showing. A
- * precaution, never mentioned to them, and never the session's level alone.
- */
 async function historyOpening(
 	ctx: MutationCtx,
 	profileId: Doc<"sessions">["emotionalProfileId"],
@@ -175,12 +148,6 @@ async function historyOpening(
 	};
 }
 
-/**
- * One check per opening, scheduled at its start: it reschedules itself for
- * the rest of the idle window while lines keep coming. `talkKey` ends the
- * chain once a "Say more" reopening (#604) started its own; checks scheduled
- * before it existed carry none.
- */
 export const finalizeIfIdle = internalMutation({
 	args: { sessionId: v.id("sessions"), talkKey: v.optional(v.string()) },
 	handler: async (ctx, { sessionId, talkKey }) => {
@@ -205,7 +172,6 @@ export const finalizeIfIdle = internalMutation({
 	returns: v.null(),
 });
 
-/** live.start's token request failed: the talk never begins. */
 export const abandon = internalMutation({
 	args: { sessionId: v.id("sessions") },
 	handler: async (ctx, { sessionId }) => {
@@ -219,8 +185,8 @@ export const abandon = internalMutation({
 });
 
 /**
- * The client's report once connected; the webhook deletes it on their side
- * (#595). A "Say more" reopening is a conversation of its own (#604).
+ * The client's report once connected; the webhook deletes it on their side.
+ * A "Say more" reopening is a conversation of its own.
  */
 export const attachConversation = mutation({
 	args: { conversationId: v.string(), sessionId: v.id("sessions") },
@@ -229,8 +195,6 @@ export const attachConversation = mutation({
 		if (session.entryType !== "talk" || args.conversationId.length > 200) {
 			throw new ConvexError({ code: "not_a_talk" });
 		}
-		// Once per opening (a short talk can close before this lands): the ids
-		// we later DELETE must stay the talk's own.
 		if (session.talkKey) {
 			await attachTo(ctx, session, session.talkKey, args.conversationId);
 		}
@@ -243,7 +207,7 @@ export const attachConversation = mutation({
  * The person ended the talk, or the companion did (end_call). True when a
  * mirror is on its way: the client moves to the processing → mirror screens.
  * `mirrorLater`: they chose "Just end", not the mirror now. It's still made, and
- * goes to their timeline (sessions.closeMirrorLater); nothing opens on home.
+ * goes to their timeline; nothing opens on home.
  * A talk already closed (its disconnect landed first) is flagged all the same.
  */
 export const end = mutation({
@@ -259,7 +223,6 @@ export const end = mutation({
 		}
 		if (mirrorLater) {
 			await ctx.db.patch("sessions", sessionId, { talkMirrorLater: true });
-			// Already delivered: a reopening with nothing new, or a mirror that beat this call.
 			if (state === "mirror_delivered") {
 				await ctx.scheduler.runAfter(0, internal.sessions.closeMirrorLater, {
 					sessionId,
@@ -292,7 +255,6 @@ export const markMirrorLater = mutation({
 	returns: v.null(),
 });
 
-// The talk's copy of what it knew of the person ends with the talk.
 const FORGET = {
 	talkCheckIn: undefined,
 	talkMemory: undefined,
@@ -300,14 +262,6 @@ const FORGET = {
 	talkRecall: undefined,
 };
 
-/**
- * The one way a talk closes, however it ended (#588). The person's lines go
- * through the typed pipeline; with nothing said there's no mirror, and the
- * abandoned-session sweep removes the session with its transcript. A
- * reopening (#604) remakes the mirror from the whole thread, or, with
- * nothing new said, goes back to the mirror it had.
- * Idempotent: anything past `initiated` is already closed.
- */
 export async function finalizeTalk(
 	ctx: MutationCtx,
 	session: Doc<"sessions">
@@ -328,7 +282,6 @@ export async function finalizeTalk(
 	if (talkFromSeq !== undefined) {
 		const reopened = lines.filter((l) => l.seq >= talkFromSeq);
 		if (!personText(reopened)) {
-			// Nothing was added: the thread stays as its mirror saw it.
 			for (const l of reopened) {
 				await ctx.db.delete("talk_turns", l._id);
 			}
@@ -340,14 +293,12 @@ export async function finalizeTalk(
 			await releaseUnconnected(ctx, session);
 			return "mirror_delivered";
 		}
-		// The old mirror's audio would be kept over the new mirror's (generation skips when one exists).
 		if (session.mirrorAudioStorageId) {
 			await ctx.storage.delete(session.mirrorAudioStorageId);
 			await ctx.db.patch("sessions", session._id, {
 				mirrorAudioStorageId: undefined,
 			});
 		}
-		// The old mirror's refinement turns would cap the new one's action row.
 		const turns = await ctx.db
 			.query("session_turns")
 			.withIndex("by_session", (q) => q.eq("sessionId", session._id))
@@ -357,7 +308,6 @@ export async function finalizeTalk(
 		}
 	}
 
-	// The typed minimum is any words at all (the "Let it out" gate).
 	if (!rawText) {
 		await ctx.db.patch("sessions", session._id, {
 			state: "abandoned",
@@ -368,21 +318,14 @@ export async function finalizeTalk(
 		return "abandoned";
 	}
 
-	// Asked once it was really said, answered or not (#602). An answer saves
-	// it already (set_person_name).
 	if (session.askPersonName && nameQuestionSaid(lines, session.personName)) {
 		await markNameAsked(ctx, session.emotionalProfileId);
 	}
 
-	// Like submitInput, minus inputDuration/freeze: those read typing behavior.
 	const startedAt = new Date(session.createdAt);
-	// The whole thread, a reopening's earlier lines too: a remade mirror is checked afresh (#606).
 	const issues = afterTalkIssues(lines, session.talkSafety);
 	await ctx.db.patch("sessions", session._id, {
-		// Decided again when the remade session closes.
 		followUpDecidedBy: undefined,
-		// deliverMirror only raises these; a remade mirror starts from none.
-		// escalationTriggered stays: escalation is sticky (see clarify).
 		gapNamed: undefined,
 		processingStage: undefined,
 		rawInput: rawText,

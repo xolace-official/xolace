@@ -1,12 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * Gifting a month of Plus to a free user (#1028), through the functions the
- * app calls and the grant they schedule, with RevenueCat's REST API stubbed.
- * Failure modes: buying it gives the giver Plus or credits; a claim grants
- * twice (retried, or two at once, or RevenueCat's answer lost); a failed
- * grant marks the gift claimed, or leaves it stuck; someone who already has
- * Plus is granted a month that runs alongside it (#1029 saves it instead).
- */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import rateLimiterSchema from "../../node_modules/@convex-dev/rate-limiter/src/component/schema";
 import { api, internal } from "../_generated/api";
@@ -34,7 +26,6 @@ vi.mock("../posthog", () => ({
 	},
 }));
 vi.mock("../rag", async () => (await mocks()).ragMock());
-// Who the server's Plus check (the mirrored entitlement) says has Plus.
 const plus = vi.hoisted(() => ({ holders: new Set<string>() }));
 vi.mock("../revenuecat", () => ({
 	revenuecat: {
@@ -57,7 +48,6 @@ const rateLimiterModules = import.meta.glob(
 
 const PLUS_MONTH = "xolace_gift_plus_month";
 const NOW = Date.UTC(2026, 11, 7, 12);
-/** One calendar month after `NOW`: when the gifted month ends. */
 const MONTH_LATER = Date.UTC(2027, 0, 7, 12);
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
@@ -88,7 +78,6 @@ async function giverAndRecipient() {
 	return { giver, recipient };
 }
 
-/** The giver buys a gift; resolves to its code. */
 async function buyGift(
 	giver: SeededUser,
 	transactionId = "txn_1",
@@ -144,7 +133,6 @@ describe("claiming a Plus month as a free user (#1028)", () => {
 			claimed: false,
 			starting: true,
 		});
-		// Not claimed until RevenueCat has granted it.
 		expect(await plusMonth(recipient, code)).toBe("starting");
 		expect(await claimedByGiver(giver)).toBe(false);
 
@@ -163,7 +151,6 @@ describe("claiming a Plus month as a free user (#1028)", () => {
 			...plusMonthGift,
 			claimed: true,
 		});
-		// No credits: the Plus allotment comes from the entitlement hook.
 		expect(await purchased(recipient)).toBe(0);
 	});
 
@@ -210,7 +197,6 @@ describe("a Plus month is granted once (#1028)", () => {
 		]);
 		expect(results.filter((r) => r.ok)).toHaveLength(1);
 		const taken = { code: "gift_already_claimed", ok: false };
-		// While it's being granted, and after.
 		expect(results.filter((r) => !r.ok)).toEqual([taken]);
 		await runGrants(recipient);
 		expect(rc.grants).toHaveLength(1);
@@ -226,7 +212,6 @@ describe("a Plus month is granted once (#1028)", () => {
 		await claim(recipient, code);
 		await runGrants(recipient);
 
-		// Retried with the same end, which RevenueCat ignores as a duplicate.
 		expect(rc.grantRequests).toHaveLength(2);
 		expect(new Set(rc.grantRequests.map((g) => g.expiresAt))).toEqual(
 			new Set([MONTH_LATER])
@@ -243,7 +228,6 @@ describe("a failed grant (#1028)", () => {
 		rc.failGrants(2);
 
 		await claim(recipient, code);
-		// Only the first try: its retry waits 30 s.
 		vi.advanceTimersByTime(1);
 		await recipient.root.finishInProgressScheduledFunctions();
 		expect(rc.grantRequests).toHaveLength(1);
@@ -268,7 +252,6 @@ describe("a failed grant (#1028)", () => {
 		expect(rc.grants).toEqual([]);
 		expect(await plusMonth(recipient, code)).toBe("not_started");
 		expect(await claimedByGiver(giver)).toBe(false);
-		// Still theirs to claim, not anyone else's.
 		expect(await preview(recipient, code)).toEqual({
 			...plusMonthGift,
 			claimed: false,
@@ -278,7 +261,6 @@ describe("a failed grant (#1028)", () => {
 			ok: false,
 		});
 
-		// Later, RevenueCat is back: the same month, from the first claim.
 		vi.setSystemTime(Date.now() + DAY_MS);
 		await claim(recipient, code);
 		await runGrants(recipient);
@@ -295,7 +277,6 @@ describe("a failed grant (#1028)", () => {
 		rc.failGrants(5);
 		await claim(recipient, first);
 		await runGrants(recipient);
-		// RevenueCat is back; a second month starts, since the first's run stopped.
 		await claim(recipient, second);
 		await runGrants(recipient);
 		expect(rc.grants).toHaveLength(1);
@@ -306,7 +287,6 @@ describe("a failed grant (#1028)", () => {
 			waiting: true,
 		});
 		await runGrants(recipient);
-		// Never two months at once.
 		expect(rc.grants).toHaveLength(1);
 		expect(await plusMonth(recipient, first)).toBe("waiting");
 	});
@@ -320,7 +300,6 @@ describe("a failed grant (#1028)", () => {
 		await runGrants(recipient);
 		expect(rc.grants).toHaveLength(1);
 		expect(await plusMonth(recipient, code)).toBe("not_started");
-		// RevenueCat's webhook has landed: the server sees the granted Plus.
 		plus.holders.add(recipient.profileId);
 
 		expect(await claim(recipient, code)).toMatchObject({ ok: true });
@@ -334,7 +313,6 @@ describe("a failed grant (#1028)", () => {
 		const code = await buyGift(giver);
 
 		await claim(recipient, code);
-		// The grant's action died: nothing ran, nothing was rescheduled.
 		await recipient.root.run(async (ctx) => {
 			for (const job of await ctx.db.system
 				.query("_scheduled_functions")
@@ -382,7 +360,6 @@ describe("claiming a Plus month while subscribed (#1029)", () => {
 		expect(await plusMonth(recipient, code)).toBe("waiting");
 		expect(await waiting(recipient)).toEqual([{ claimedAt: NOW }]);
 		expect(await claimedByGiver(giver)).toBe(true);
-		// Theirs now: a retry answers the same, and no one else can take it.
 		expect(await claim(recipient, code)).toEqual({
 			...plusMonthGift,
 			claimed: true,
@@ -409,7 +386,6 @@ describe("claiming a Plus month while subscribed (#1029)", () => {
 	});
 });
 
-/** RevenueCat says `user`'s Plus ended: the server stops seeing it, then the hook runs. */
 async function plusEnds(user: SeededUser) {
 	plus.holders.delete(user.profileId);
 	await user.root.mutation(internal.premium.onEntitlementDeactivated, {
@@ -420,7 +396,6 @@ async function plusEnds(user: SeededUser) {
 	});
 }
 
-/** RevenueCat says `user` has Plus: the server sees it from now on. */
 function plusStarts(user: SeededUser) {
 	plus.holders.add(user.profileId);
 }
@@ -471,7 +446,6 @@ describe("a waiting month starts when Plus ends (#1029)", () => {
 		expect(await plusMonth(recipient, first)).toBe("waiting");
 		expect(await waiting(recipient)).toEqual([{ claimedAt: NOW + HOUR_MS }]);
 
-		// RevenueCat's webhook: the gifted month is Plus; later it ends too.
 		plusStarts(recipient);
 		const SECOND_ENDS = oneMonthAfter(NOW + DAY_MS);
 		vi.setSystemTime(SECOND_ENDS + HOUR_MS);
@@ -494,7 +468,6 @@ describe("a waiting month starts when Plus ends (#1029)", () => {
 		const second = await buyGift(giver, "txn_2");
 		plusStarts(recipient);
 		await claim(recipient, first);
-		// Plus ended, but its webhook never reached the hook.
 		plus.holders.delete(recipient.profileId);
 
 		expect(await claim(recipient, second)).toMatchObject({
@@ -512,7 +485,6 @@ describe("a waiting month starts when Plus ends (#1029)", () => {
 		const first = await buyGift(giver, "txn_1");
 		const second = await buyGift(giver, "txn_2");
 		await claim(recipient, first);
-		// Being granted counts as running: the next one waits.
 		expect(await claim(recipient, second)).toMatchObject({
 			claimed: true,
 			waiting: true,
@@ -541,7 +513,6 @@ describe("the deactivated hook starts one month at a time (#1029)", () => {
 		await Promise.all([plusEnds(recipient), plusEnds(recipient)]);
 		await plusEnds(recipient);
 		await runGrants(recipient);
-		// Its own webhook hasn't landed yet: a late redelivery starts nothing.
 		await plusEnds(recipient);
 		await runGrants(recipient);
 
@@ -590,7 +561,6 @@ describe("the deactivated hook starts one month at a time (#1029)", () => {
 		expect(await plusMonth(recipient, first)).toBe("waiting");
 		expect(await waiting(recipient)).toHaveLength(2);
 
-		// RevenueCat is back: the hourly sweep starts it, with the end it kept.
 		vi.setSystemTime(Date.now() + HOUR_MS);
 		await sweep(recipient);
 		await runGrants(recipient);
@@ -610,7 +580,6 @@ describe("the deactivated hook starts one month at a time (#1029)", () => {
 		expect(rc.grants).toHaveLength(1);
 		expect(await plusMonth(recipient, first)).toBe("waiting");
 
-		// Its webhook lands: the month RevenueCat applied is Plus, then runs out.
 		plusStarts(recipient);
 		await sweep(recipient);
 		await runGrants(recipient);
@@ -619,7 +588,6 @@ describe("the deactivated hook starts one month at a time (#1029)", () => {
 		await sweep(recipient);
 		await runGrants(recipient);
 
-		// The next month starts; the first isn't granted afresh.
 		expect(rc.grants).toEqual([
 			expect.objectContaining({ expiresAt: MONTH_LATER }),
 			expect.objectContaining({
@@ -636,7 +604,6 @@ describe("the deactivated hook starts one month at a time (#1029)", () => {
 		plusStarts(recipient);
 		await claim(recipient, code);
 		await plusEnds(recipient);
-		// The grant's action died: nothing ran, nothing was rescheduled.
 		await recipient.root.run(async (ctx) => {
 			for (const job of await ctx.db.system
 				.query("_scheduled_functions")
@@ -644,8 +611,6 @@ describe("the deactivated hook starts one month at a time (#1029)", () => {
 				await ctx.scheduler.cancel(job._id);
 			}
 		});
-		// Not overdue yet. Only what's due now runs: the cancelled jobs'
-		// timers would move the clock on.
 		await sweep(recipient);
 		vi.advanceTimersByTime(1);
 		await recipient.root.finishInProgressScheduledFunctions();
@@ -662,7 +627,6 @@ describe("the deactivated hook starts one month at a time (#1029)", () => {
 	});
 });
 
-/** Cancels every scheduled job: the grant's action died, nothing retries. */
 const killScheduled = (user: SeededUser) =>
 	user.root.run(async (ctx) => {
 		for (const job of await ctx.db.system
@@ -678,15 +642,12 @@ describe("a queued try that died while the server sees Plus (#1029)", () => {
 		const code = await buyGift(giver);
 		plusStarts(recipient);
 		await claim(recipient, code);
-		// RevenueCat applies the first try but its answer is lost; the
-		// retry it scheduled dies.
 		rc.failGrants(1, 503, true);
 		await plusEnds(recipient);
 		vi.advanceTimersByTime(1);
 		await recipient.root.finishInProgressScheduledFunctions();
 		await killScheduled(recipient);
 		expect(rc.grants).toHaveLength(1);
-		// RevenueCat's webhook for the applied grant: the server sees Plus.
 		plusStarts(recipient);
 
 		vi.setSystemTime(Date.now() + HOUR_MS);
@@ -694,7 +655,6 @@ describe("a queued try that died while the server sees Plus (#1029)", () => {
 		await runGrants(recipient);
 		expect(await plusMonth(recipient, code)).toBe("waiting");
 
-		// The gifted Plus runs out: its end has passed, so nothing more.
 		vi.setSystemTime(MONTH_LATER + HOUR_MS);
 		await plusEnds(recipient);
 		await runGrants(recipient);
@@ -709,7 +669,6 @@ describe("a queued try that died while the server sees Plus (#1029)", () => {
 		await claim(recipient, code);
 		await plusEnds(recipient);
 		await killScheduled(recipient);
-		// They subscribe; the gifted month was never asked for.
 		plusStarts(recipient);
 
 		vi.setSystemTime(Date.now() + HOUR_MS);
@@ -728,12 +687,10 @@ describe("a queued try that died while the server sees Plus (#1029)", () => {
 	});
 });
 
-/** The hourly sweep (crons.ts), as the cron runs it. */
 const sweep = (user: SeededUser) =>
 	user.root.mutation(internal.gifts.plusMonth.sweepWaiting, {});
 
 describe("a queued month whose kept end passed under Plus (#1029)", () => {
-	/** Every try fails, the month waits keeping its end, and they resubscribe past it. */
 	async function failedThenSubscribedPastItsEnd() {
 		const { giver, recipient } = await giverAndRecipient();
 		const first = await buyGift(giver, "txn_1");
@@ -789,8 +746,6 @@ describe("a queued month whose kept end passed under Plus (#1029)", () => {
 });
 
 describe("Plus running out with no webhook (#1029)", () => {
-	// RevenueCat's EXPIRATION arrives after the end, when the component
-	// already counts Plus inactive, so the deactivated hook doesn't fire.
 	it("the sweep starts the next month once Plus has run out", async () => {
 		const { giver, recipient } = await giverAndRecipient();
 		const first = await buyGift(giver, "txn_1");
@@ -799,7 +754,6 @@ describe("Plus running out with no webhook (#1029)", () => {
 		await claim(recipient, first);
 		await claim(recipient, second);
 
-		// Still Plus: the sweep starts nothing.
 		await sweep(recipient);
 		await runGrants(recipient);
 		expect(rc.grantRequests).toEqual([]);
@@ -809,16 +763,13 @@ describe("Plus running out with no webhook (#1029)", () => {
 		await sweep(recipient);
 		await runGrants(recipient);
 		expect(await plusMonth(recipient, first)).toBe("started");
-		// The gifted month runs: nothing more starts until it ends.
 		plusStarts(recipient);
 		await sweep(recipient);
 		await runGrants(recipient);
 		expect(rc.grants).toHaveLength(1);
 		expect(await plusMonth(recipient, second)).toBe("waiting");
 
-		// It ran out; RevenueCat says nothing.
 		plus.holders.delete(recipient.profileId);
-		// Within minutes of its end counts as ended.
 		vi.setSystemTime(oneMonthAfter(started) - 5 * 60 * 1000);
 		await sweep(recipient);
 		await runGrants(recipient);
@@ -876,7 +827,6 @@ describe("a free user's try that died (#1028)", () => {
 		const queued = await buyGift(giver, "txn_2");
 		await claim(recipient, held);
 		await killScheduled(recipient);
-		// Claimed behind the held month: it waits.
 		expect(await claim(recipient, queued)).toMatchObject({ waiting: true });
 
 		vi.setSystemTime(MONTH_LATER + HOUR_MS);

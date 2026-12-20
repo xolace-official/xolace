@@ -1,10 +1,3 @@
-/**
- * Draft for me's prompts and parser (#1000). Failure modes: the maker's
- * words can close their tag and speak as instructions; a reply with no
- * readable draft, an empty one, or one past the limit is handed to the maker;
- * drafts from nothing all start alike, or a written description is steered
- * by a starting point, or one outweighs the maker's own lines.
- */
 import { describe, expect, it } from "vitest";
 import {
 	buildDescriptionDraftPrompt,

@@ -41,15 +41,6 @@ const ERROR_NAME_PREFIX = /^(?:Uncaught )?(?:ConvexError|Error):\s*/;
 const REQUEST_ID_PREFIX = /^\[Request ID: [^\]]+\]\s*/;
 const SERVER_ERROR_PREFIX = /^Server Error\s*/;
 
-/**
- * Apply (admin v1 step 6c): one durable workflow per item, started a phase
- * at a time (sources, then entries, then hubs) so references inside a drop
- * resolve. Each workflow checks its uploads reached R2, then writes through
- * the same function as the ingest scripts. `finished` records the outcome,
- * or the step that failed, and starts the next phase when the last item of
- * this one settles.
- */
-
 export const workflow = new WorkflowManager(components.workflow);
 
 export const CHECK_STEP = "Check uploads";
@@ -109,7 +100,6 @@ export const setStep = internalMutation({
 	returns: v.null(),
 });
 
-/** The browser PUT each file before review; this confirms R2 has it, whole. */
 export const checkUploads = internalAction({
 	args: { uploads: v.array(v.object({ bytes: v.number(), key: v.string() })) },
 	handler: async (ctx, { uploads }) => {
@@ -137,11 +127,6 @@ export const checkUploads = internalAction({
 	returns: v.null(),
 });
 
-/**
- * Compare saw the row at `baseVersion`. If it's moved on (an admin edit, a
- * script run, another import), writing this file would quietly undo that.
- * `version` is the fingerprint compare used for this kind of row.
- */
 function assertFresh<Row extends object>(
 	item: Doc<"import_items">,
 	stored: Row | null,
@@ -182,7 +167,6 @@ const rowStatus = (row: {
 	return row.retiredAt === undefined ? "draft" : "retired";
 };
 
-/** Writes the item through its type's shared write, and says where it landed. */
 async function writeItem(
 	ctx: MutationCtx,
 	item: Doc<"import_items">,
@@ -238,7 +222,6 @@ async function writeItem(
 					.query("audio_tracks")
 					.withIndex("by_slug", (q) => q.eq("slug", item.slug))
 					.unique(),
-				// Peaks measured since compare don't count as a change.
 				trackVersionOf
 			);
 			const { trackId } = await upsertTrackRecord(ctx, payload.track);
@@ -280,7 +263,6 @@ export const upsert = internalMutation({
 	returns: outcome,
 });
 
-/** The workflow's steps, apart so tests can drive them without the component. */
 export interface ItemSteps {
 	runAction: <A extends FunctionReference<"action", "internal">>(
 		action: A,
@@ -295,7 +277,6 @@ export interface ItemSteps {
 	) => Promise<FunctionReturnType<M>>;
 }
 
-/** Check the item's uploads arrived, then write it. */
 export async function runItem(
 	step: ItemSteps,
 	itemId: Id<"import_items">
@@ -320,7 +301,6 @@ export const importItem = workflow.define({
 	returns: outcome,
 });
 
-/** Starts an item's workflow; `finished` hears how it ends. */
 export async function startItem(ctx: MutationCtx, itemId: Id<"import_items">) {
 	const workflowId = await workflow.start(
 		ctx,
@@ -335,10 +315,6 @@ export async function startItem(ctx: MutationCtx, itemId: Id<"import_items">) {
 	await ctx.db.patch("import_items", itemId, { workflowId });
 }
 
-/**
- * With nothing in flight, starts every queued item of the lowest waiting
- * phase; with nothing queued, the run is done.
- */
 export async function startNextPhase(
 	ctx: MutationCtx,
 	run: Doc<"import_runs">
@@ -368,7 +344,6 @@ export async function startNextPhase(
 	});
 }
 
-/** The first line of a workflow error, without the runtime's wrapping. */
 export function failureMessage(error: string) {
 	const [line = error] = error.split("\n");
 	return (
@@ -389,7 +364,6 @@ export const finished = internalMutation({
 	handler: async (ctx, { context: { itemId }, result, workflowId }) => {
 		const item = await ctx.db.get("import_items", itemId);
 		const run = item && (await ctx.db.get("import_runs", item.runId));
-		// A workflow a retry has since replaced has nothing to say.
 		if (item && run && item.workflowId === workflowId) {
 			if (result.kind === "success" && validate(outcome, result.returnValue)) {
 				await ctx.db.patch("import_items", itemId, {
@@ -423,10 +397,8 @@ export const finished = internalMutation({
 	returns: v.null(),
 });
 
-/** Audio uploads are unique per compare; images are content-addressed and may be shared. */
 const STAGED_AUDIO = /^(?:support|music)\//;
 
-/** Drops staged audio no track points at: on discard, and for items left out. */
 export async function dropStagedAudio(
 	ctx: MutationCtx,
 	items: readonly Doc<"import_items">[]

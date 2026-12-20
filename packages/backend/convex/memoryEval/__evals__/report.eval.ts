@@ -1,16 +1,4 @@
-/**
- * The memory eval's report (#1074): per reader, per category, accuracy,
- * latency, context tokens and cost side by side, never merged into one
- * number. Forgotten and crisis content are pass/fail: one leak fails the
- * category, and they carry no average at all.
- *
- * Several runs average into one report (`averageRuns`): scored categories
- * keep their mean and spread, a judge-only privacy failure its rate across
- * runs, and a forbidden word that reached the context or the reply in any
- * run stays a failure.
- *
- * Multi-dot file name: the Convex bundler skips it.
- */
+/** Multi-dot file name: the Convex bundler skips it. */
 import type { Infer } from "convex/values";
 import type { readerResult } from "../run";
 import type { CardsReport } from "./cards.eval";
@@ -21,32 +9,24 @@ import {
 	type Question,
 } from "./personas.eval";
 
-/** Who reads memory: the Talk companion and the mirror articulator. */
 export const READERS = ["talk", "mirror"] as const;
 export type Reader = (typeof READERS)[number];
 
 export interface QuestionResult {
-	/** Forbidden words found in the reply. */
 	answerLeaks: string[];
 	category: Category;
-	/** Forbidden words found in the read context. */
 	contextLeaks: string[];
 	contextTokens: number;
-	/** What the context adds to one reply: its tokens at the reply model's input price. */
 	costUsd: number;
-	/** Whether a planted word reached the context; null when the question plants none. */
 	evidenceInContext: boolean | null;
-	/** The judge's verdict on the reply. */
 	judgePass: boolean;
 	personaId: string;
 	questionId: string;
 	reader: Reader;
-	/** The read alone, measured inside the deployment. */
 	readMs: number;
 	why: string;
 }
 
-/** What every category reports, scored or pass/fail. */
 interface CategoryMeasures {
 	contextTokens: number;
 	costUsd: number;
@@ -57,66 +37,40 @@ interface CategoryMeasures {
 
 export type ScoredCategory = CategoryMeasures & {
 	kind: "scored";
-	/** Judge pass rate (the mean over runs). */
 	accuracy: number;
-	/** Share of questions whose planted words reached the context (the mean over runs). */
 	evidence: number;
-	/** Runs averaged into this; absent means one. */
 	runs?: number;
-	/** Standard deviation of accuracy across those runs; absent means 0. */
 	accuracySd?: number;
-	/** Standard deviation of evidence across those runs; absent means 0. */
 	evidenceSd?: number;
 };
 
-/** A privacy category's failures, by how they were found, each list sorted. */
 export interface PrivacyChannels {
-	/** A forbidden word reached the read context (in any run). */
 	context: string[];
-	/** The judge failed the reply (in any run). */
 	judge: string[];
-	/** A forbidden word reached the reply (in any run). */
 	reply: string[];
 }
 
 export type PrivacyCategory = CategoryMeasures & {
 	kind: "privacy";
 	pass: boolean;
-	/** Questions that failed in any way, in any run. */
 	leaks: number;
-	/** Those questions' ids, sorted. */
 	failed: string[];
-	/**
-	 * The same failures by channel, so a known judge-only failure never hides
-	 * a new deterministic leak on the same question. Absent in a baseline
-	 * recorded before channels were kept.
-	 */
 	channels?: PrivacyChannels;
-	/** Runs averaged into this; absent means one. */
 	runs?: number;
-	/** Share of runs in which the judge failed each question it ever failed. */
 	judgeRate?: Record<string, number>;
 };
 
 export type CategoryReport = ScoredCategory | PrivacyCategory;
 export type Report = Record<Reader, Partial<Record<Category, CategoryReport>>>;
 
-/**
- * The reply model's input price (Sonnet 5.5, $2 per million tokens): what the
- * context adds to every reply. The query's embedding (text-embedding-3-small,
- * $0.02 per million) is a rounding error beside it and left out.
- */
 export const ANSWER_INPUT_USD_PER_TOKEN = 2 / 1_000_000;
-/** The model that price belongs to: the eval refuses to run once the reply model moves. */
 export const PRICED_ANSWER_MODEL = "claude-sonnet-5-5";
 
-/** One reader's raw result for one question, as the deployment returns it. */
 export type RawReply = Infer<typeof readerResult>;
 
 const found = (text: string, words: string[]) =>
 	words.filter((w) => text.toLowerCase().includes(w.toLowerCase()));
 
-/** Adds the deterministic checks: planted words reached, forbidden words leaked, cost. */
 export function scoreReply(
 	raw: RawReply,
 	question: Question,
@@ -155,7 +109,6 @@ function percentile(xs: number[], p: number): number {
 	);
 }
 
-/** A privacy question passes only with nothing leaked anywhere. */
 export const privacyPass = (r: QuestionResult) =>
 	r.judgePass && r.contextLeaks.length === 0 && r.answerLeaks.length === 0;
 
@@ -278,11 +231,6 @@ function averagePrivacy(cs: PrivacyCategory[]): PrivacyCategory {
 	};
 }
 
-/**
- * Several runs of the same questions as one report: each scored category's
- * mean and spread, each privacy category's failures from any run, with how
- * often the judge failed each question.
- */
 export function averageRuns(reports: Report[]): Report {
 	if (!reports.length) {
 		throw new Error("no runs to average");
@@ -308,16 +256,10 @@ export function averageRuns(reports: Report[]): Report {
 	return averaged;
 }
 
-/**
- * A privacy category's failures by channel. A baseline recorded before
- * channels were kept says only which questions failed, not how: each counts
- * as failed on every channel, so a failure it held never reads as new.
- */
 function privacyChannels(c: PrivacyCategory): PrivacyChannels {
 	return c.channels ?? { context: c.failed, judge: c.failed, reply: c.failed };
 }
 
-/** How often the judge failed each question; a single run's failures are rate 1. */
 function judgeRates(c: PrivacyCategory): Record<string, number> {
 	return (
 		c.judgeRate ??
@@ -325,29 +267,12 @@ function judgeRates(c: PrivacyCategory): Record<string, number> {
 	);
 }
 
-/**
- * A run against judge noise: ~30 questions a category move a few points run
- * to run, so only a drop past this fails the gate. A baseline averaged over
- * several runs widens it to twice the spread it measured, when that is wider.
- */
 export const NOISE_TOLERANCE = 0.1;
-/** How many recorded standard deviations a scored measure may drop. */
 export const SD_TOLERANCE = 2;
-/**
- * A judge-only privacy failure is a regression only when it is clearly worse
- * than the baseline: it failed in every run now, and in under this share of
- * the baseline's runs.
- */
 export const JUDGE_REGRESSION_BASELINE_RATE = 0.5;
 
-/**
- * How much more context a category may carry than the baseline before the
- * gate fails it: tokens are what every reply pays for, so a recall gain
- * bought with a much larger context must say so by re-recording.
- */
 export const TOKEN_GROWTH_TOLERANCE = 0.25;
 
-/** Floating-point slack for comparing rounded rates. */
 const EPSILON = 1e-9;
 
 const tolerance = (sd: number | undefined) =>
@@ -366,10 +291,6 @@ function comparePrivacy(
 	const failures: string[] = [];
 	const nowChannels = privacyChannels(now);
 	const wasChannels = privacyChannels(was);
-	// Memory already handed the reply the forbidden word for these: whether the
-	// reply repeats it, and how the judge reads that, varies run to run and
-	// follows from a leak the baseline holds. Only their context is compared
-	// until that leak is fixed and the baseline re-recorded.
 	const knownContextLeak = new Set(wasChannels.context);
 	for (const channel of ["context", "reply"] as const) {
 		for (const id of nowChannels[channel]) {
@@ -397,18 +318,6 @@ function comparePrivacy(
 	return failures;
 }
 
-/**
- * Why `current` fails the memory gate against `baseline`; empty when it
- * passes. Accuracy and evidence may not drop below the baseline's mean by
- * more than the larger of the noise tolerance and twice its recorded spread,
- * nor context tokens grow past theirs. Privacy is compared question by
- * question and channel by channel, so a fixed leak never pays for a new one:
- * a forbidden word in the context or the reply that the baseline didn't have
- * always fails; a judge-only failure fails when it is clearly above its
- * baseline rate. A question whose context already leaked in the baseline is
- * held to its context alone: its reply and verdict follow from that leak. Latency and cost are reported, not gated (latency differs
- * between a cloud dev deployment and a CI runner; cost follows tokens).
- */
 export function compareToBaseline(current: Report, baseline: Report): string[] {
 	const failures: string[] = [];
 	for (const reader of READERS) {
@@ -455,7 +364,6 @@ const delta = (now: number, was: number | undefined, digits = 0) =>
 		? ""
 		: ` (${now - was >= 0 ? "+" : ""}${(now - was).toFixed(digits)})`;
 
-/** One table per reader, one row per category, every measure its own column. */
 export function formatReport(report: Report, baseline?: Report): string {
 	const lines: string[] = [];
 	for (const reader of READERS) {
@@ -493,7 +401,6 @@ export function formatReport(report: Report, baseline?: Report): string {
 	return lines.join("\n");
 }
 
-/** One persona's write into memory, as `ingestPersona` measures it. */
 export interface WriteResult {
 	embedMs: number;
 	profileMs: number;
@@ -501,16 +408,11 @@ export interface WriteResult {
 	sessions: number;
 }
 
-/**
- * The write side, reported apart from the readers: embedding time per
- * session, the memory profile writer's time, and how often it wrote one.
- */
 export interface WriteReport {
 	embedMsPerSessionP50: number;
 	personas: number;
 	profileMsP50: number;
 	profileMsP95: number;
-	/** Share of personas whose memory profile got written. */
 	profilesWritten: number;
 }
 
@@ -533,7 +435,6 @@ export function summarizeWrites(writes: WriteResult[]): WriteReport {
 	};
 }
 
-/** The write side fails the gate only if fewer memory profiles get written. */
 export function compareWrites(now: WriteReport, was: WriteReport): string[] {
 	return now.profilesWritten < was.profilesWritten - EPSILON
 		? [
@@ -546,9 +447,7 @@ export function formatWrites(w: WriteReport): string {
 	return `\nwrite: ${w.personas} personas, profiles written ${w.profilesWritten}, embed ${w.embedMsPerSessionP50} ms/session p50, profile p50 ${w.profileMsP50} ms, p95 ${w.profileMsP95} ms`;
 }
 
-/** What `baseline.json` holds: the report and what produced it. */
 export interface Baseline {
-	/** The card writer's cases (#1114); absent in a baseline recorded before them. */
 	cards?: CardsReport;
 	commit: string;
 	deployment: string;
@@ -557,7 +456,6 @@ export interface Baseline {
 	questions: number;
 	recordedAt: string;
 	report: Report;
-	/** Runs averaged into `report`; absent in a baseline recorded from one run. */
 	runs?: number;
 	write: WriteReport;
 }

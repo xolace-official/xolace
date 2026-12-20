@@ -1,11 +1,3 @@
-/**
- * Build the system + user prompt for voice-preserving reflection distillation.
- *
- * Takes the user's raw input and produces a first-person, anonymous
- * reflection that preserves the user's voice while stripping all
- * identifying details. This is what enters the peer reflection pool.
- */
-
 interface DistillerInput {
 	granularLabel?: string;
 	intensity: number;
@@ -16,16 +8,6 @@ interface DistillerInput {
 	userLanguageTags: string[];
 }
 
-/**
- * Constructs the system and user prompts for the distillation model.
- *
- * The distiller's job is NOT to rephrase or articulate — the mirror
- * already did that. The distiller preserves the human's voice while
- * stripping anything that could identify them.
- *
- * @param input - Classification and mirror context to guide faithful distillation
- * @returns System and user prompt pair for the distillation model call
- */
 export function buildDistillerPrompt(input: DistillerInput): {
 	system: string;
 	user: string;

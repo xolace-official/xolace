@@ -1,29 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * #952: the widget snapshot, everything a home-screen widget may show for the
- * signed-in user. Widgets are a public surface (ADR 0005), so what can go wrong
- * is mostly a leak: an anonymous caller reads someone's streak, or one user's
- * showing up appears in another's snapshot. Then the streak itself: "showed up
- * today" judged on the server's UTC day instead of the user's, a day only a
- * zero-weight action touched counted as showing up, or a lapsed streak hiding
- * the days showed up the widget falls back to.
- *
- * #953: the waiting follow-up. The leak that matters most: card text from an
- * acute, escalation-derived or domain-naming card reaching the phone, where
- * the widget could draw it on the home screen (ADR 0005, exception 1).
- *
- * #954: the rest of what the widget may say. A letter's words leaking, an
- * opened letter or a badge already seen still offered, another user's letter
- * or badge appearing; and the times the widget flips on its own: a freeze that
- * keeps the streak past midnight, and when a waiting card stops waiting.
- *
- * #956: what a pinned widget shows. The leak here is a free user's personal
- * quote, which is Xolace+, reaching the widget.
- *
- * #957: the large "your week" widget. Its seven days judged on the server's
- * UTC calendar instead of the user's, a window that ends before today or runs
- * eight days, or a day that didn't count (a zero-weight action) drawn as one.
- */
 import type { WorkflowId } from "@convex-dev/workflow";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
@@ -50,7 +25,6 @@ vi.mock("../revenuecat", () => revenuecatMock(() => stub.isPlus));
 const MINUTE = 60 * 1000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
-/** Monday 5 January 2026, noon UTC. */
 const BASE = Date.UTC(2026, 0, 5, 12);
 
 beforeEach(() => {
@@ -128,7 +102,6 @@ describe("widgets.snapshot.get (#952)", () => {
 			(await user.t.query(api.widgets.snapshot.get, { now })).streak;
 
 		expect(await at(BASE)).toMatchObject({ current: 1, showedUpToday: true });
-		// The clock stays on Monday; the client's now is past its midnight.
 		expect(await at(BASE + DAY)).toMatchObject({
 			current: 1,
 			showedUpToday: false,
@@ -138,7 +111,6 @@ describe("widgets.snapshot.get (#952)", () => {
 	it("a day a data wipe emptied still counts, as the streak does", async () => {
 		const user = await asNewUser();
 		await record(user, BASE - HOUR);
-		// The wipe deletes the activity rows but keeps lastShowedUpDay.
 		await user.root.run(async (ctx) => {
 			const rows = await ctx.db
 				.query("activity_log")
@@ -192,17 +164,11 @@ describe("widgets.snapshot.get: the last 7 local days (#957)", () => {
 	it("runs seven local days, oldest first, ending today, across a timezone boundary", async () => {
 		const user = await asNewUser();
 		await setTimezone(user, "Asia/Tokyo");
-		// 16:00 UTC on 31 Dec is 01:00 on 1 Jan in Tokyo: the oldest day in the
-		// window, though in UTC it would be the day before the window.
 		await record(user, Date.UTC(2025, 11, 31, 16));
-		// 14:00 UTC on 30 Dec is 23:00 on 30 Dec in Tokyo: one day too old.
 		await record(user, Date.UTC(2025, 11, 30, 14));
-		// 20:00 UTC on the 5th is 05:00 on the 6th in Tokyo.
 		await record(user, BASE + 8 * HOUR);
-		// 15:30 UTC on the 6th is 00:30 on the 7th in Tokyo: today, there.
 		await record(user, BASE + DAY + 3 * HOUR + 30 * MINUTE);
 
-		// 16:00 UTC on the 6th is 01:00 on the 7th in Tokyo.
 		vi.setSystemTime(BASE + DAY + 4 * HOUR);
 		const { streak, week } = await snapshotOf(user);
 		expect(week.map((day) => day.dayKey)).toEqual([
@@ -219,7 +185,6 @@ describe("widgets.snapshot.get: the last 7 local days (#957)", () => {
 			"2026-01-06",
 			"2026-01-07",
 		]);
-		// Today's day agrees with the streak's "today".
 		expect(streak.showedUpToday).toBe(true);
 	});
 });
@@ -290,7 +255,6 @@ describe("widgets.snapshot.get: the waiting follow-up (#953)", () => {
 			EVENT_AFTER_CARD_TEXT
 		);
 
-		// The event leaves memory: the card asks as written.
 		await user.root.run((ctx) => ctx.db.delete("memory_items", itemId));
 		expect((await snapshotOf(user)).followUp?.cardText).toBe(CARD_TEXT);
 	});
@@ -345,7 +309,6 @@ describe("widgets.snapshot.get: the waiting follow-up (#953)", () => {
 			cardId,
 			cardText: CARD_TEXT,
 			waitingFrom: BASE - 2 * HOUR,
-			// Three days from its first showing, whenever it last showed.
 			waitingUntil: BASE - 2 * HOUR + 3 * DAY,
 		});
 	});
@@ -383,7 +346,6 @@ describe("widgets.snapshot.get: the waiting follow-up (#953)", () => {
 		expect((await snapshotOf(user)).followUp).toBeNull();
 	});
 
-	// "dismissed" is what old builds still send when the card is closed.
 	it.each(["lighter", "dismissed"] as const)(
 		"resolving the card (%s) takes it off the widget",
 		async (response) => {
@@ -406,7 +368,6 @@ describe("widgets.snapshot.get: the waiting follow-up (#953)", () => {
 const LETTER_TEXT =
 	"You don't know me, but I hope today is a little softer than yesterday.";
 
-/** A letter Xolace placed with `user`, holding their one unopened slot. */
 async function placeLetter(
 	user: SeededUser,
 	{
@@ -477,7 +438,6 @@ describe("widgets.snapshot.get: an unopened letter (#954)", () => {
 	});
 });
 
-/** Badges earned live, one millisecond apart, in this order. */
 const earn = (user: SeededUser, ...ids: AchievementId[]) =>
 	user.root.run(async (ctx) => {
 		let at = Date.now();
@@ -571,7 +531,6 @@ describe("widgets.snapshot.get: what a pinned widget shows (#956)", () => {
 	});
 });
 
-/** Today in `daily_quotes`, which keys a day by its UTC date. */
 const TODAY = "2026-01-05";
 
 const seedQuote = (

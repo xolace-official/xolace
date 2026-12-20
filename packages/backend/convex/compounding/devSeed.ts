@@ -1,18 +1,3 @@
-/**
- * Dev-only: seed a fresh profile with a fixed scenario that exercises every
- * rule of the steadiness engine (#515), dated relative to now. Repeatable:
- *
- *   bunx convex run users:getOrCreate '{"authProvider":"google"}' \
- *     --identity '{"subject":"seed-steadiness","issuer":"<CLERK_JWT_ISSUER_DOMAIN>"}'
- *   bunx convex run compounding/devSeed:seedScenario '{"profileId":"…"}'
- *   bunx convex run compounding/dev:steadiness '{"profileId":"…"}'
- *
- * Expected: work settled (burned, crisis and gave_up sessions counted, studies
- * + work once, a follow-up answered today), self unlocked at 75 (joy at
- * intensity 9, valence guard), family warming (abuse ignored, 2 days),
- * purpose warming (legacy "direction"), no reading from texture-only,
- * untagged or off-list sessions, overall = mean(work, self).
- */
 import type { WorkflowId } from "@convex-dev/workflow";
 import { v } from "convex/values";
 import type { Doc } from "../_generated/dataModel";

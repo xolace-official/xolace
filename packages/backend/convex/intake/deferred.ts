@@ -4,7 +4,6 @@ import { requireAuth } from "../lib/auth";
 import { intakeAnswerValidators } from "../lib/validators";
 import { capSelections, findIntake, seriesAnswers } from "./save";
 
-/** The questions v2 defers, in the order a client should prefer asking them. */
 const DEFERRED_QUESTIONS = [
 	"acquisitionSource",
 	"copingStyle",
@@ -13,7 +12,7 @@ const DEFERRED_QUESTIONS = [
 
 /**
  * One question v2 no longer asks at intake, answered later in the feature
- * that needs it (#704): how they found Xolace (with the series pair) on a
+ * that needs it: how they found Xolace (with the series pair) on a
  * day-3 card, coping style at session end, support frequency with the
  * notification ask.
  */
@@ -45,7 +44,6 @@ const deferredAnswerValidator = v.union(
 	})
 );
 
-/** The fields one deferred answer writes onto the intake row. */
 function deferredFields(answer: Infer<typeof deferredAnswerValidator>) {
 	switch (answer.question) {
 		case "ageBracket":
@@ -56,9 +54,6 @@ function deferredFields(answer: Infer<typeof deferredAnswerValidator>) {
 				...seriesAnswers(answer),
 			};
 		case "copingStyle":
-			// Unlike v2's `weighingOn`, where an empty list is every chip tapped
-			// off, this is an answer to a direct question, and storing [] would
-			// mark it answered forever. "prefer_not_to_say" is the way to decline.
 			if (answer.copingStyle.length === 0) {
 				throw new ConvexError({
 					code: "empty_selection",
@@ -77,7 +72,7 @@ function deferredFields(answer: Infer<typeof deferredAnswerValidator>) {
 }
 
 /**
- * Records one deferred answer on the caller's intake row (#715). Fills only
+ * Records one deferred answer on the caller's intake row. Fills only
  * that question's field(s); the series pair rides with the acquisition
  * answer, under the same branch rule as v1's `api.intake.complete`.
  *
@@ -110,7 +105,7 @@ export const record = mutation({
 });
 
 /**
- * The deferred questions the caller still hasn't answered (#715), so a
+ * The deferred questions the caller still hasn't answered, so a
  * client asks each one at most once. Empty for a v1 intake (answered
  * everything up front) and before any intake, when there is no row to
  * answer onto.

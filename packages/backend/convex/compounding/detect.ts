@@ -1,11 +1,3 @@
-/**
- * Compounding (#489): a settled domain whose steadiness sits clearly below the
- * person's own baseline, across more than one day. Pure and judged by code
- * (ADR 0019); the stretch it opens is stored, not replayed (ADR 0020), so
- * these rules only ever decide the next write or a live read. Every constant
- * is a tuning knob: a change applies to open stretches from their next
- * evaluation and never rewrites a closed one.
- */
 import type { Domain } from "../lib/understandingVocab";
 import { localDayKey } from "../streaks/activityLog";
 import {
@@ -19,14 +11,11 @@ import {
 } from "./steadiness";
 
 const DAY_MS = 86_400_000;
-// Measured in #528: 12 never caught a sustained 20-point drop on a 60–120-day
-// usual; 10 does, with ~0 false opens at noise up to ±10.
 const MIN_BAND = 10;
-// Matches the usual's cutoff so no reading is both evidence of the drop and part of the usual.
 const SIGNAL_WINDOW_MS = USUAL_AFTER_MS;
 const MIN_BELOW_DAYS = 2;
 const ANCHOR_CAP_MS = 90 * DAY_MS;
-const SILENCE_MS = QUIET_AFTER_DAYS * DAY_MS; // the same silence that marks a score quiet
+const SILENCE_MS = QUIET_AFTER_DAYS * DAY_MS;
 const SHARE_LONG_MS = 90 * DAY_MS;
 
 interface Clock {
@@ -46,15 +35,6 @@ export type Judged =
 	  }
 	| { ended: "quiet" | "usual"; endedAt: number };
 
-/**
- * How far below the usual counts as "clearly": 10 points, or one SD of how
- * this domain normally swings (CONTEXT.md "Compounding"), weighted like the
- * baseline. "Normally" is the readings older than USUAL_AFTER_MS: measured over
- * all of them, the drop widens its own band, and a steady 70 falling to 10
- * every day for two weeks never clears it (gap 18, SD 28). `since` is the
- * moment being judged: now for opening, the stretch's start while it runs, so
- * the stretch's own readings never count as the usual either.
- */
 export function bandOf(d: DomainSteadiness, since: number): number {
 	const usual = usualOf(d.readings, since);
 	if (usual.length === 0) {
@@ -66,12 +46,6 @@ export function bandOf(d: DomainSteadiness, since: number): number {
 	);
 }
 
-/**
- * Whether this domain opens a stretch now. Callers pass only domains the
- * landing session reading touched: self-reports never open one, and time
- * passing alone (settling, the window sliding) must not date a stretch to an
- * unrelated session.
- */
 export function opens(d: DomainSteadiness, { now, timezone }: Clock): boolean {
 	if (d.state !== "settled") {
 		return false;
@@ -93,12 +67,6 @@ export function opens(d: DomainSteadiness, { now, timezone }: Clock): boolean {
 	return belowDays.size >= MIN_BELOW_DAYS;
 }
 
-/**
- * An open stretch as of `now`: still live (against its anchor for the first
- * 90 days, then the live baseline), or ended. A quiet one ended 30 days after
- * its last reading, whenever someone next looks; one back within half a band
- * of the usual ended now (hysteresis, so it can't flicker at the edge).
- */
 export function judgeOpen(
 	d: DomainSteadiness,
 	row: OpenStretch,
@@ -131,8 +99,6 @@ function lapsedAt(
 	startedAt: number,
 	now: number
 ): number | null {
-	// Counted from the last reading, and the one that tipped the stretch in is
-	// dated at its session's start, before the stretch was written.
 	let last = Math.max(
 		0,
 		...readings.map((r) => r.at).filter((at) => at <= startedAt)
@@ -146,16 +112,10 @@ function lapsedAt(
 		}
 		last = at;
 	}
-	// A reading after a 30-day gap doesn't revive the stretch: it lapsed first.
 	const next = readings.find((r) => r.at > last);
 	return next || now - last >= SILENCE_MS ? last + SILENCE_MS : null;
 }
 
-/**
- * Lifting: the latest reading on each of the last two days with any sit above
- * current steadiness. A session's mood check shares its timestamp and comes
- * after it, so it is that day's latest.
- */
 export function isEasing(d: DomainSteadiness, timezone: string): boolean {
 	const latest = new Map<string, Reading>();
 	for (const r of d.readings) {
@@ -171,7 +131,6 @@ export function isEasing(d: DomainSteadiness, timezone: string): boolean {
 	);
 }
 
-/** Session timestamps in a window, each marked with the domains it touched. */
 function sessionsSince(readings: Reading[], since: number, now: number) {
 	const sessions = new Map<number, Set<Domain>>();
 	for (const r of readings) {
@@ -183,11 +142,6 @@ function sessionsSince(readings: Reading[], since: number, now: number) {
 	return [...sessions.values()];
 }
 
-/**
- * Ranking only (#489): this domain's share of sessions in the last 21 days
- * minus its share over 90. Sessions are told apart by timestamp; one with no
- * scored domain makes no reading and so isn't counted.
- */
 export function shareTrend(
 	readings: Reading[],
 	domain: Domain,
@@ -202,7 +156,6 @@ export function shareTrend(
 	return share(SIGNAL_WINDOW_MS) - share(SHARE_LONG_MS);
 }
 
-/** Sessions in the last 21 days that touched both domains. */
 export function sharedSessions(
 	readings: Reading[],
 	a: Domain,

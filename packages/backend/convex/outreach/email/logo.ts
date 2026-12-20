@@ -1,15 +1,7 @@
 import { httpAction } from "../../_generated/server";
 
-/**
- * The logo the welcome shows (#918): the Xolace lockup at twice its size in
- * the email (300 × 112). Served by each deployment, so no email loads an
- * image from anyone else, and nothing about the request is recorded.
- * Source: apps/admin/public/brand/xolace-lockup.png, resized.
- */
-
 export const EMAIL_LOGO_PATH = "/email/logo.png";
 
-/** A day: mail clients and their image proxies may keep it that long. */
 const MAX_AGE_SECONDS = 86_400;
 
 const LOGO_PNG_BASE64 = [
@@ -473,7 +465,6 @@ const LOGO_PNG_BASE64 = [
 	"rkJggg==",
 ].join("");
 
-/** Decoded once per isolate. */
 const LOGO_PNG = Uint8Array.from(atob(LOGO_PNG_BASE64), (c) => c.charCodeAt(0));
 
 export const emailLogo = httpAction(() =>

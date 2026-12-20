@@ -1,16 +1,3 @@
-// @vitest-environment edge-runtime
-/**
- * Draft for me (#1000), through `pieces.draft.description` and
- * `pieces.draft.lyrics`, with the model calls and the words check mocked.
- * Failure modes: a draft holds credits or leaves a piece or a row behind; a
- * model failure loses the maker's words instead of keeping them; lyrics are
- * drafted from words that read as a crisis or that the safeguard rejects,
- * or before the description is checked; a crisis raises no escalation, or
- * one carrying the words; words turned away while drafting are left out of
- * staff's refusal counts; drafting runs past the day's limit. With Lyrics
- * on and no description: lyrics aren't drafted, or cost more than one
- * draft, or the maker's own lines skip the check, or half a draft lands.
- */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../_generated/api";
 import type { PieceWordsCheck } from "../ai/pieces/check";
@@ -75,9 +62,7 @@ vi.mock("../lib/rateLimits", async (orig) => ({
 }));
 vi.mock("../revenuecat", () => revenuecatMock(() => false));
 
-// Wednesday 2026-10-21, noon UTC (test users have no timezone → UTC).
 const MID_OCT = Date.UTC(2026, 9, 21, 12);
-/** A free user's monthly allotment. */
 const FREE = 300;
 const DESCRIPTION = "warm acoustic guitar, gentle and hopeful";
 const CRISIS: PieceWordsCheck = {

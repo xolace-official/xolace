@@ -1,8 +1,3 @@
-/**
- * The letters contract's shapes (spec: docs/plan/letters.md), shared by the
- * schema and the functions. Pure: `convex/values` only, so the schema can
- * import it.
- */
 import { type Infer, v } from "convex/values";
 
 /**
@@ -72,7 +67,7 @@ export const bandValidator = v.union(
 	v.literal("heavier")
 );
 
-/** A report's reason; required (open question 30). */
+/** A report's reason; required. */
 export const reportReasonValidator = v.union(
 	v.literal("unkind"),
 	v.literal("selling"),

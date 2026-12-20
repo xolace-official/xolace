@@ -1,15 +1,3 @@
-/**
- * Pieces made and failed, counted per UTC day (#1004), for staff's piece
- * usage. A made piece adds to its day and its maker's tier when it was
- * charged (`making.settle`); a failed one adds to its day and kind
- * (`making.failWithoutStarting`). Refusals are counted apart, in
- * ./refusals. Nothing here keeps the maker, the piece or its words, so
- * reading a day never scans `pieces`. Counts start when this shipped;
- * earlier days read as zero.
- *
- * One row per day and tier: at most `MAKING_SLOTS` pieces settle at once,
- * so the few conflicts it causes just retry.
- */
 import type { Doc } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { getTier, type PremiumTier } from "../lib/premium";
@@ -18,7 +6,6 @@ import type { PieceFailure } from "./validators";
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 const TIERS: PremiumTier[] = ["free", "plus"];
-/** Every kind of failure, in the order staff read them. */
 const FAILURE_KINDS: PieceFailure[] = [
 	"provider",
 	"timeout",
@@ -26,15 +13,9 @@ const FAILURE_KINDS: PieceFailure[] = [
 	"swept",
 ];
 
-/** `count` UTC days ending with `now`'s, newest first, as `YYYY-MM-DD`. */
 export const daysBack = (now: number, count: number): string[] =>
 	Array.from({ length: count }, (_, i) => utcDayOf(now - i * MS_PER_DAY));
 
-/**
- * Counts one piece just charged `credits` for, on `now`'s UTC day and its
- * maker's tier now: its requested length (what ElevenLabs bills) and how
- * long it came back.
- */
 export async function countMade(
 	ctx: MutationCtx,
 	piece: Pick<Doc<"pieces">, "emotionalProfileId" | "lengthS">,
@@ -63,7 +44,6 @@ export async function countMade(
 	}
 }
 
-/** Counts one piece that failed as `kind` on `now`'s UTC day. */
 export async function countFailure(
 	ctx: MutationCtx,
 	kind: PieceFailure,
@@ -90,10 +70,6 @@ export interface DayUsage {
 	tier: PremiumTier;
 }
 
-/**
- * Pieces made on each of `days` (newest first), free then Plus for each,
- * zero where none were. One indexed range read.
- */
 export async function usageOn(
 	ctx: QueryCtx,
 	days: string[]
@@ -121,10 +97,6 @@ export async function usageOn(
 	);
 }
 
-/**
- * Failures on each of `days` (newest first) by kind, zero where none. One
- * indexed range read.
- */
 export async function failuresOn(
 	ctx: QueryCtx,
 	days: string[]

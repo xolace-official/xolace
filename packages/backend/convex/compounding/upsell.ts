@@ -1,12 +1,3 @@
-/**
- * The compounding upsell (#524, #496 §4; CONTEXT.md "Free view, compounding
- * upsell"): a free user learns a named domain has been heavier than their
- * usual, with no number, on Insights and at session end. In the app only:
- * nothing here pushes, since the lock screen isn't private. At most once per
- * stretch, spent by markShown when the client shows it; never while a hard
- * moment is recent (#530). Crisis resources and safety
- * follow-ups never pass through here, so they stay free in every state.
- */
 import { v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import { mutation, type QueryCtx, query } from "../_generated/server";
@@ -24,16 +15,8 @@ export const upsellValidator = v.object({
 });
 
 const WEEK_MS = 7 * 86_400_000;
-/** More sessions than this in the window reads as flagged: never pitch when unsure. */
 const WINDOW_CAP = 200;
 
-/**
- * Safeguard flagged (elevated or crisis, on the session or its
- * Understanding, or an escalation), or the person burned, any session since
- * the stretch started or in the past week, whichever reaches further back.
- * The gate lives here, not in compounding/stretches, which never reads
- * safeguard state.
- */
 async function hardMomentSince(
 	ctx: QueryCtx,
 	profileId: Id<"emotional_profiles">,
@@ -66,17 +49,11 @@ async function hardMomentSince(
 	return false;
 }
 
-/**
- * The rules both entry points share, so they can't drift. Each passes its
- * client's clock; Insights' freeView also passes the readings it already
- * loaded, and upsell.get loads its own.
- */
 export async function upsellFor(
 	ctx: QueryCtx,
 	profile: Doc<"emotional_profiles">,
 	opts: { now: number; loaded?: Awaited<ReturnType<typeof loadReadings>> }
 ) {
-	// An entitlement outage reads as Xolace+: never upsell someone who may have paid.
 	if (await hasPremium(ctx, profile).catch(() => true)) {
 		return null;
 	}
@@ -95,7 +72,6 @@ export async function upsellFor(
 /** The stretch to name, or null. Session end passes its session; Insights passes none. */
 export const get = query({
 	args: {
-		// When the stretch and its hard moments are read (lib/queryClock.ts).
 		now: queryNowArg,
 		sessionId: v.optional(v.id("sessions")),
 	},

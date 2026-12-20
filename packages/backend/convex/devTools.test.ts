@@ -1,9 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * devTools.seedFollowUpCard: the E2E flows seed a check-in for a brand-new
- * `reset=1` user, who has no session yet. Failure modes: throwing for that
- * user, or seeding a second session for one who already has one.
- */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";

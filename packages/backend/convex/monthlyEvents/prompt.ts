@@ -12,37 +12,8 @@ import { requireAuth } from "../lib/auth";
 import { EVENT_PROMPT_CARRY_MS } from "../lib/shared";
 import { appEventValidator, recentEvents, toAppEvent } from "./events";
 
-/**
- * A user's choice on a monthly event's prompt (redesign "Coming back", B2).
- * The greeting lists the prompt while it waits; the user reads it, writes
- * about it, or lets it pass.
- *
- * - **Waiting**: the event is on (the client's local day is inside its dates)
- *   and the user has no row for it. Lasts until the event ends.
- * - **Read / written**: the prompt rides Today's reflect card for
- *   `CARRY_MS` from the first of the two (production's device-only
- *   `pendingEventPrompt`, now on the server). Never extended.
- * - **Passed**: nothing carried, and it never comes back.
- *
- * Each choice is one row in `monthly_event_states`. Transitions after the
- * first choice:
- *
- * | from    | read  | written            | passed                |
- * | ------- | ----- | ------------------ | --------------------- |
- * | read    | —     | written, same week | passed, carry cleared |
- * | written | stays | —                  | stays*                |
- * | passed  | stays | stays              | —                     |
- *
- * Passed is final: "It won't come back". *The greeting never offers it on a
- * written prompt: "Write about it" closes the greeting, and "Still here."
- * hides rows that were already done.
- */
-
-/** How long a read or written prompt stays on the reflect card. */
 export const CARRY_MS = EVENT_PROMPT_CARRY_MS;
-/** Carried prompts looked at per read; normally one, rarely two. */
 const MAX_CARRIED = 5;
-/** Rows deleted per batch on wipe and account deletion. */
 const BATCH_SIZE = 100;
 const LOCAL_DAY = /^\d{4}-\d{2}-\d{2}$/;
 const HOUR_MS = 60 * 60 * 1000;
@@ -53,8 +24,6 @@ const LATEST_OFFSET_MS = 14 * HOUR_MS;
 
 const utcDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 
-/** Whether the event is on somewhere right now. The server doesn't know the
- * user's timezone, so this admits every day any timezone could be in. */
 function isOnSomewhere(event: Doc<"monthlyEvents">, now: number): boolean {
 	return (
 		event.startDate <= utcDay(now + LATEST_OFFSET_MS) &&
@@ -122,8 +91,7 @@ export const getWaiting = query({
 
 /**
  * The prompt on Today's reflect card, if one is carried: the latest to
- * expire. Expiry is written by a scheduled mutation, so this reads no clock
- * and updates by itself when the prompt's week is up.
+ * expire.
  */
 export const getCarried = query({
 	args: {},
@@ -141,7 +109,6 @@ export const getCarried = query({
 				continue;
 			}
 			const event = await ctx.db.get("monthlyEvents", state.eventId);
-			// The admin may have deleted the event or cleared its prompt since.
 			if (!event?.sessionPrompt) {
 				continue;
 			}
@@ -184,8 +151,8 @@ async function startCarry(
  * the prompt page), `written` (Write about it) or `passed` (Let it pass).
  * Read and written carry the prompt to the reflect card for `CARRY_MS` when
  * the event has one. A first choice needs the event to be on (somewhere);
- * after that only read → written and read → passed change anything (table
- * at the top). Idempotent; returns the state as it stands.
+ * after that only read → written and read → passed change anything.
+ * Idempotent; returns the state as it stands.
  */
 export const choose = mutation({
 	args: {
@@ -209,9 +176,6 @@ export const choose = mutation({
 				return { carryUntil: existing.carryUntil, choice };
 			}
 			if (existing.choice === "read" && choice === "passed") {
-				// The read row stays tappable on the greeting. Letting it pass
-				// takes it off the reflect card too; the scheduled expireCarry
-				// then finds no carry and does nothing.
 				await ctx.db.patch("monthly_event_states", existing._id, {
 					carryUntil: undefined,
 					choice,
@@ -241,8 +205,7 @@ export const choose = mutation({
 
 /**
  * Take a carried prompt off the reflect card before its week is up: the user
- * started a reflection with it, or set it aside (production clears
- * `pendingEventPrompt` in the same places). The choice stays, so the prompt
+ * started a reflection with it, or set it aside. The choice stays, so the prompt
  * doesn't come back to the greeting either.
  */
 export const clearCarried = mutation({
@@ -260,7 +223,6 @@ export const clearCarried = mutation({
 	returns: v.null(),
 });
 
-/** Scheduled at `carryUntil` by `choose`: the prompt's week is up. */
 export const expireCarry = internalMutation({
 	args: { stateId: v.id("monthly_event_states") },
 	handler: async (ctx, { stateId }) => {
@@ -275,10 +237,6 @@ export const expireCarry = internalMutation({
 	returns: v.null(),
 });
 
-/**
- * Delete one batch of a profile's prompt choices, for wipe and account
- * deletion. Returns whether the batch was full (more may remain).
- */
 export async function drainPromptStates(
 	ctx: MutationCtx,
 	emotionalProfileId: Id<"emotional_profiles">

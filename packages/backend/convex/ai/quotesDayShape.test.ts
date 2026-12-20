@@ -1,11 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * The daily quote meets the user where their day is (#1105). Driven through
- * the distiller's action, `generateForUser`, as the nightly cron calls it,
- * with the model the only stand-in: what is asserted is the prompt the model
- * got. Memory is seeded as rows (no extraction run), and the gate decides
- * what of it shapes the day.
- */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
@@ -49,16 +42,13 @@ vi.mock("./providers/anthropic", async (orig) => ({
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 
-/** The quote's date, Monday 14 December 2026, as the cron passes it. */
 const DATE = "2026-12-14";
-/** Just after midnight UTC: when the nightly cron makes it. */
 const CRON = Date.UTC(2026, 11, 14, 0, 5);
 
 const TODAY = "2026-12-14";
 const TOMORROW = "2026-12-15";
 const YESTERDAY = "2026-12-13";
 
-/** What each day-shape reads as in the prompt. */
 const SHAPE = {
 	after_big: "the day after something big",
 	after_good: "the day after something went well",
@@ -73,7 +63,6 @@ const SHAPE = {
 } as const;
 type Shape = keyof typeof SHAPE;
 
-/** The day's own lens: what a quote gets when its day has no shape. */
 const RANDOM_LENS = `Enter through the lens of: ${dailyAngleSeed(DATE)}, use this as a poetic entry point, not a literal theme`;
 
 let user: SeededUser;
@@ -85,7 +74,6 @@ beforeEach(async () => {
 	model.prompts = [];
 	user = await asNewUser();
 	await setNotifications({ timezone: "Europe/London" });
-	// A recent session: who gets a personal quote is unchanged.
 	session = await seedSession(user.root, user.profileId, {
 		createdAt: CRON - 2 * DAY,
 		state: "completed",
@@ -124,7 +112,6 @@ const setMemory = (on: boolean) =>
 
 type ItemFields = Partial<Doc<"memory_items">>;
 
-/** A told upcoming event, kept as extraction would keep it. */
 const keepEvent = (date: string, fields: ItemFields = {}) => {
 	const event = { date, name: "your audition", ...fields.event };
 	return user.root.run((ctx) =>
@@ -150,7 +137,6 @@ const keepEvent = (date: string, fields: ItemFields = {}) => {
 	);
 };
 
-/** An anticipated moment on Mondays, seen on three, the last a week ago. */
 const keepMoment = (fields: ItemFields = {}) =>
 	user.root.run((ctx) =>
 		ctx.db.insert("memory_items", {
@@ -173,7 +159,6 @@ const keepMoment = (fields: ItemFields = {}) =>
 		})
 	);
 
-/** A follow-up they answered, by default yesterday afternoon in London. */
 const answerCard = (fields: Partial<Doc<"follow_up_cards">> = {}) =>
 	user.root.run((ctx) =>
 		ctx.db.insert("follow_up_cards", {
@@ -191,7 +176,6 @@ const answerCard = (fields: Partial<Doc<"follow_up_cards">> = {}) =>
 		})
 	);
 
-/** Forget an item, as `forgetItems` marks it. */
 const forget = (id: Id<"memory_items">) =>
 	user.root.run(async (ctx) => {
 		const forgetId = await ctx.db.insert("memory_forgets", {
@@ -205,7 +189,6 @@ const forget = (id: Id<"memory_items">) =>
 		await ctx.db.patch("memory_items", id, { forgetId });
 	});
 
-/** Make the day's quote, as the cron does, and return the prompt it sent. */
 async function quotePrompt(date = DATE) {
 	model.prompts = [];
 	await user.root.action(internal.ai.quotesDistiller.generateForUser, {
@@ -217,7 +200,6 @@ async function quotePrompt(date = DATE) {
 	return model.prompts[0];
 }
 
-/** The prompt's entry line: where the quote comes in from. */
 async function entryLine(date = DATE) {
 	const { system } = await quotePrompt(date);
 	const line = system.split("\n").find((l) => l.startsWith("- Enter through"));
@@ -238,14 +220,12 @@ describe("the daily quote's day-shape (#1105)", () => {
 	});
 
 	it("keeps the random lens on a day nothing shapes", async () => {
-		// Too far either side, and a follow-up answered two days back.
 		await keepEvent("2026-12-16");
 		await keepEvent("2026-12-12");
 		await answerCard({ resolvedAt: Date.UTC(2026, 11, 12, 15) });
 		expect(await entryLine()).toBe(RANDOM_LENS);
 	});
 
-	// Each rung, with every lower rung present too, wins.
 	const rungs: [string, Shape, () => Promise<unknown>][] = [
 		["a told event today", "building_today", () => keepEvent(TODAY)],
 		["an anticipated moment that day", "heavy_time", () => keepMoment()],
@@ -322,8 +302,6 @@ describe("the daily quote's day-shape (#1105)", () => {
 
 describe("whose today", () => {
 	it("is the user's calendar day, not UTC's: Auckland's quote is for their 15th", async () => {
-		// The 14th's quote shows from 13:00 on their 14th to 13:00 on their
-		// 15th: most of it, and their morning, on the 15th.
 		await setNotifications({ timezone: "Pacific/Auckland" });
 		await keepEvent(TOMORROW);
 		await expectShape("building_today");
@@ -343,7 +321,6 @@ describe("whose today", () => {
 			dailyQuote: { enabled: true, slot: "morning" },
 		});
 		await expectShape("building_today");
-		// An evening push lands on their 14th.
 		await setNotifications({
 			dailyQuote: { enabled: true, slot: "evening" },
 		});
@@ -351,13 +328,10 @@ describe("whose today", () => {
 	});
 
 	it("reads yesterday's answer by their calendar", async () => {
-		// 09:00 UTC on the 13th: the 13th in London, the 13th's evening in
-		// Auckland, whose quote is for the 15th.
 		await answerCard({ resolvedAt: Date.UTC(2026, 11, 13, 9) });
 		await expectShape("after_hard");
 		await setNotifications({ timezone: "Pacific/Auckland" });
 		expect(await entryLine()).toBe(RANDOM_LENS);
-		// 23:00 UTC on the 13th is noon on Auckland's 14th: their yesterday.
 		await answerCard({ resolvedAt: Date.UTC(2026, 11, 13, 23) });
 		await expectShape("after_hard");
 	});

@@ -1,6 +1,3 @@
-// Model call + retry loop for session-derived quotes.
-// V8 runtime — Anthropic SDK uses fetch, no Node built-ins needed.
-
 import {
 	DISTILLER_MODEL,
 	extractTextFromResponse,
@@ -13,17 +10,6 @@ import { validateQuote, validateTitle } from "./quotesQuality";
 const RETRY_NUDGE =
 	"That attempt did not land — it ran long, drifted into explaining the reader, or was not valid JSON. Write it again: one breath, around 20 words, no interpretation, JSON only.";
 
-/**
- * Ask the model for a quote, validate it, and retry once with a nudge back
- * toward aphorism shape rather than dropping the user's quote for the day.
- * Returns null when both attempts fail.
- *
- * The title is soft (#310): a rejected title comes back `undefined` alongside a
- * valid quote and never spends a retry — a user does not lose their quote for
- * the day over a plate.
- *
- * `label` only appears in logs (the emotional profile id at the call site).
- */
 export async function requestQuoteText(args: {
 	systemPrompt: string;
 	userPrompt: string;

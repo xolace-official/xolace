@@ -1,9 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * `recordPostSessionFeedback` with the mood slider's exact position (the
- * Xolace face placements doc, section 1). The word still drives everything
- * downstream; the position is an optional extra old clients never send.
- */
 import { describe, expect, it, vi } from "vitest";
 import { api } from "../_generated/api";
 import { seedSession } from "./fixtures.helpers";

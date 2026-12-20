@@ -1,11 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * The item lane of recall (#1078), through the memory gate: an episode is
- * found by the memory items it taught, scored by its best one (maxsim), and
- * carries it to the reader. Only an item they said or confirmed is voiced;
- * an inferred one only steers. Episodes are ingested for real; RAG is the
- * in-memory fake, whose "meaning" is shared words.
- */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
@@ -31,7 +24,6 @@ const ASK = "Ama is visiting next month";
 
 let user: SeededUser;
 
-// The fake clock's time, so the table below and the tests agree on what is past.
 const NOW = Date.UTC(2026, 11, 10, 12);
 
 beforeEach(async () => {
@@ -45,7 +37,6 @@ afterEach(() => {
 	vi.useRealTimers();
 });
 
-/** A finished session; embedded as an episode unless `embedded` is false. */
 async function moment(
 	rawInput: string,
 	{
@@ -72,7 +63,6 @@ async function moment(
 	return sessionId;
 }
 
-/** A memory item resting on `sessionId`, in the store and the item lane. */
 async function taught(
 	sessionId: Id<"sessions">,
 	text: string,
@@ -86,7 +76,6 @@ async function taught(
 			lastSeenAt: Date.now(),
 			latest: true,
 			origin: "stated",
-			// A stated item rests on their words, as extraction keeps it.
 			quote: text,
 			sessionId,
 			sightings: 1,

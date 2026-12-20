@@ -1,21 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * Explore home's personal shelves (B6). What can go wrong:
- *
- * - Continue shows a finished, retired or removed card, someone else's, or
- *   more than three; mixes up the order; or gets "minutes left", "% read" or
- *   the Plus flag wrong.
- * - For You reads anything from someone's sessions after they said "Don't
- *   use my sessions here" (a privacy promise: pinned against the tables it
- *   reads, not just its answer), names a sensitive area or a crisis session,
- *   or shows a section for a new member.
- * - For the hour ignores `bestAt`, doesn't turn with the day, or empties
- *   when too few tracks are tagged; `bestAt` is lost on a re-ingest.
- * - Five minutes or less lets in something longer, music, or a retired item,
- *   or one kind crowds out the other.
- *
- * R2 URL minting is faked at the `r2` seam.
- */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
@@ -97,7 +80,6 @@ const addTrack = (user: SeededUser, t: Track) =>
 const addEntry = (user: SeededUser, e: Entry) =>
 	user.root.run((ctx) => ctx.db.insert("library_entries", e));
 
-/** Plays `trackId` to `positionSec` at `at`, through the player's mutation. */
 async function listenTo(
 	user: SeededUser,
 	trackId: Id<"audio_tracks">,
@@ -108,7 +90,6 @@ async function listenTo(
 	await user.t.mutation(api.audio.progress.record, { positionSec, trackId });
 }
 
-/** Reads `entryId` to `position` (0–1) at `at`, through Lantern's reader write. */
 async function readTo(
 	user: SeededUser,
 	entryId: Id<"library_entries">,
@@ -123,7 +104,6 @@ async function readTo(
 	});
 }
 
-/** A session that named `thematicTags` and `primaryEmotion`, at `at`. */
 async function session(
 	user: SeededUser,
 	at: number,
@@ -163,7 +143,7 @@ describe("getContinue", () => {
 			["track", b],
 		]);
 		expect(cards[0]).toMatchObject({
-			minutesLeft: 5, // 600 − 330 = 270 s → 4.5 → 5
+			minutesLeft: 5,
 			plus: true,
 			positionSec: 330,
 			track: { _id: a, plus: true, title: "letting-the-day-go" },
@@ -249,7 +229,6 @@ describe("forYou", () => {
 			slug: "work",
 			word: "work",
 		});
-		// Support before music; then the most shared words (anxiety too), then slug.
 		expect(result?.tracks.map((t) => [t.slug, t.plus])).toEqual([
 			["long-day", true],
 			["leaving-work", true],
@@ -280,7 +259,6 @@ describe("forYou", () => {
 	});
 
 	describe("Don't use my sessions here", () => {
-		/** For You for `user`, with every table it reads recorded. */
 		const tablesRead = (user: SeededUser) =>
 			user.root.run(async (ctx) => {
 				const read = new Set<string>();
@@ -294,7 +272,6 @@ describe("forYou", () => {
 						}
 						if (prop === "get") {
 							return (table: string, id?: string) => {
-								// The one-argument form has no table name to check.
 								read.add(id === undefined ? "<untyped get>" : table);
 								return target.get(table as "users", id as Id<"users">);
 							};
@@ -382,7 +359,7 @@ describe("getForHour", () => {
 		expect((await forHour(user, "dawn")).map((t) => t.slug)).toEqual([
 			"tagged",
 			"fresh",
-			"other-phase", // newest ingested after the fresh one
+			"other-phase",
 		]);
 	});
 
@@ -400,7 +377,6 @@ describe("getForHour", () => {
 		});
 		expect(await read()).toEqual(["late", "evening"]);
 
-		// The same record again, as a manifest without `bestAt` sends it.
 		const { active: _active, ...fields } = track("rain", {}, "music");
 		const record = { ...fields, family: "music" as const, licence: LICENCE };
 		await user.root.mutation(internal.ai.paths.audioTracks.upsertTrack, {

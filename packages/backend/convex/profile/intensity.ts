@@ -3,41 +3,12 @@ import { query } from "../_generated/server";
 import { requireAuth } from "../lib/auth";
 import { clientNow, queryNowArg } from "../lib/queryClock";
 
-/**
- * "Your usual" on the You screen's intensity card (redesign B8, you.md §6):
- * a band over the middle half of the user's recent days, and a line at the
- * median of those days.
- *
- * The values are **day averages**, the same unit as the card's bars
- * (`profile.getWeekIntensity`): each day with moments is the mean intensity
- * (1–10) of that day's `emotional_metadata` rows. Comparing a bar to a band of
- * single moments would set a day's average against a wider spread than days
- * actually show.
- *
- * Days are bucketed exactly as `getWeekIntensity` buckets them: the runtime's
- * local calendar day (`Date#setHours(0, 0, 0, 0)`), so a moment sits in the
- * same day here as under its bar.
- */
-
-/** The band covers this many local days, ending today (today included). */
 export const USUAL_WINDOW_DAYS = 28;
 
-/**
- * Fewer days with moments than this in the window and there is no band:
- * quartiles of a handful of days would draw a confident range from noise.
- * Seven is a week's worth of days, spread over up to four weeks.
- */
 export const MIN_USUAL_DAYS = 7;
 
-/**
- * Read cap: four of `getWeekIntensity`'s 300-row weeks. Read newest first,
- * so if a very heavy user ever hits it, it's the oldest days that drop out
- * (see `wholeDays`).
- */
 export const USUAL_MAX_MOMENTS = 1200;
 
-/** The value at fraction `p` (0–1) of ascending `sorted`, interpolating
- * linearly between ranks (the common "type 7" quantile). */
 export function quantile(sorted: readonly number[], p: number): number {
 	if (sorted.length === 0) {
 		throw new Error("quantile of an empty list");
@@ -50,11 +21,7 @@ export function quantile(sorted: readonly number[], p: number): number {
 
 /**
  * Local midnight of the day `ms` falls on: the runtime's day, which is UTC on
- * Convex, not the user's. This must stay the same day `getWeekIntensity`
- * buckets its bars by (`Date#getDay` in `profile.ts`). If either one moves to
- * the user's timezone (as `localDay` in `ai/context.ts` does for
- * `lib/claimStrength.ts`), move the other with it, or a day's bar and the band
- * it's compared against will disagree about which day a moment is on.
+ * Convex, not the user's.
  */
 function startOfLocalDay(ms: number): number {
 	const d = new Date(ms);
@@ -62,20 +29,12 @@ function startOfLocalDay(ms: number): number {
 	return d.getTime();
 }
 
-/** Local midnight `USUAL_WINDOW_DAYS - 1` calendar days before today's. */
 export function usualWindowStart(now: number): number {
 	const d = new Date(startOfLocalDay(now));
-	// Calendar arithmetic, not 24 h steps, so a DST change can't shift the edge.
 	d.setDate(d.getDate() - (USUAL_WINDOW_DAYS - 1));
 	return d.getTime();
 }
 
-/**
- * `newestFirst` as read with a cap of `cap` rows, minus the oldest day when
- * the cap was reached: that day may have been read only in part, and a day
- * averaged from some of its moments isn't that day's value. Under the cap
- * every row in the window was read, so nothing is dropped.
- */
 export function wholeDays<T extends { createdAt: number }>(
 	newestFirst: readonly T[],
 	cap: number
@@ -99,10 +58,6 @@ export interface UsualBand {
 	median: number;
 }
 
-/**
- * The band from `moments` (any order), or null with fewer than
- * `MIN_USUAL_DAYS` distinct days. Pure: the query's whole calculation.
- */
 export function usualBand(
 	moments: readonly { createdAt: number; intensity: number }[]
 ): UsualBand | null {
@@ -131,13 +86,6 @@ export function usualBand(
 /**
  * The signed-in user's usual band over the last four weeks, or null when
  * there isn't enough to say what's usual yet (see `MIN_USUAL_DAYS`).
- *
- * Its own query rather than a field on `getWeekIntensity`: the band is the
- * same whichever week the card pages to, so it's read once instead of on
- * every page, and shipped builds' `getWeekIntensity` is left untouched.
- *
- * Not Plus-gated: it summarises recent days rather than browsing them, and
- * the design draws it on the free card.
  *
  * Time: a query can't read the clock (Convex reruns it only when its rows
  * change), so the window ends at the client's `now`, which it moves at (UTC)

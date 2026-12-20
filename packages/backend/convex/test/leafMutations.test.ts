@@ -1,15 +1,4 @@
 // @vitest-environment edge-runtime
-/**
- * The tier-2 leaf writers — the mutations that only read and write the
- * database (design: issue #242). Every assertion reads the resulting document
- * back out of the seeded backend; nothing here asserts against a call log.
- *
- * These four are all `internalMutation`s reached from the AI pipeline, so the
- * cases that matter are the guards on a session that moved on while the model
- * was working, and the invariants their readers assume: one metadata row per
- * session, a suggestion that survives a re-classify, an escalation event that
- * flags its session.
- */
 import { describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
@@ -17,8 +6,6 @@ import { classificationArgs, seedSession } from "./fixtures.helpers";
 import { asNewUser, type SeededUser } from "./harness.helpers";
 import { aggregatesMock } from "./mocks.helpers";
 
-// `users.getOrCreate` (via `asNewUser`) calls `rankInsert`; the
-// @convex-dev/aggregate component is not registered in the test backend.
 vi.mock("../lib/aggregates", () => aggregatesMock());
 
 const readMetadata = (user: SeededUser, sessionId: Id<"sessions">) =>
@@ -48,7 +35,6 @@ describe("emotionalMetadata.store", () => {
 			intensity: 8,
 			primaryEmotion: "anxiety",
 			riskFlag: false,
-			// "work" at intensity 8, no live conversation, no cooldown row.
 			suggestedSpecialty: "burnout",
 			thematicTags: ["work"],
 		});
@@ -73,8 +59,6 @@ describe("emotionalMetadata.store", () => {
 		const rows = await readMetadata(user, sessionId);
 		expect(rows).toHaveLength(1);
 		expect(rows[0]).toMatchObject({ intensity: 9, primaryEmotion: "grief" });
-		// Its own earlier row is skipped in the cooldown walk, so a retry does not
-		// suppress the suggestion it already made.
 		expect(rows[0].suggestedSpecialty).toBe("burnout");
 	});
 
