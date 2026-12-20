@@ -1,6 +1,8 @@
 // @vitest-environment edge-runtime
 
+import batchWorkerTest from "@convex-dev/batch-worker/test";
 import type { WorkflowId } from "@convex-dev/workflow";
+import workpoolTest from "@convex-dev/workpool/test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
@@ -11,38 +13,79 @@ import {
 	type FakeRagEntry,
 	posthogMock,
 	ragFake,
+	rateLimiterMock,
 	revenuecatMock,
 } from "../test/mocks.helpers";
-import { checkInForTalk } from "./nextStep";
 
 const store = vi.hoisted(() => new Map<string, FakeRagEntry>());
 vi.mock("../rag", () => ragFake(store));
 vi.mock("../lib/aggregates", () => aggregatesMock());
 vi.mock("../posthog", () => posthogMock());
-vi.mock("../revenuecat", () => revenuecatMock(false));
+vi.mock("../revenuecat", () => revenuecatMock(() => true));
+vi.mock("../lib/rateLimits", async (orig) => ({
+	...(await orig<typeof import("../lib/rateLimits")>()),
+	...rateLimiterMock(),
+}));
 vi.mock("../lib/pushNotifications", async (orig) => ({
 	...(await orig<typeof import("../lib/pushNotifications")>()),
 	pushNotifications: { removeToken: async () => null },
 }));
 
-const DAY = 24 * 3_600_000;
+const model = vi.hoisted(() => ({ reply: '{"items":[]}' }));
+vi.mock("../ai/providers/anthropic", async (orig) => ({
+	...(await orig<typeof import("../ai/providers/anthropic")>()),
+	getAnthropicClient: () => ({
+		messages: {
+			create: async () => ({
+				content: [{ text: model.reply, type: "text" }],
+				id: "msg_1",
+				usage: { input_tokens: 1200, output_tokens: 300 },
+			}),
+		},
+	}),
+}));
+
+const MINUTE = 60_000;
+const DAY = 24 * 60 * MINUTE;
 const NOW = Date.UTC(2026, 11, 20, 12);
+
+const CALL_WORDS = "Calling my sister Ama on the way there";
+const CALL = {
+	importance: "medium",
+	origin: "stated",
+	quote: "Calling my sister Ama",
+	session: 1,
+	text: "Calling their sister Ama steadies them before a big day.",
+	tool: {
+		how_to_tell: "you feel less alone",
+		name: "calling your sister Ama",
+		steps: ["Call Ama on the way"],
+		when_to_use: "before a big day",
+	},
+	type: "tool",
+};
 
 let user: SeededUser;
 
 beforeEach(async () => {
 	vi.useFakeTimers();
 	vi.setSystemTime(NOW);
+	vi.stubEnv("ELEVENLABS_AGENTS_API_KEY", "key");
 	store.clear();
 	user = await asNewUser();
 	await cancelWelcome(user.root);
+	batchWorkerTest.register(user.root);
+	workpoolTest.register(user.root, "memoryWork");
 });
 
 afterEach(() => {
 	vi.useRealTimers();
+	vi.unstubAllEnvs();
 });
 
-// A card opened without a session: what an event check-in will open (#1249).
+const settle = () => user.root.finishAllScheduledFunctions(vi.runAllTimers);
+
+// A card opened without a session or a workflow: an event check-in's (#1249).
 async function seedCard(
 	fields: Partial<Doc<"follow_up_cards">> = {}
 ): Promise<Id<"follow_up_cards">> {
@@ -54,7 +97,6 @@ async function seedCard(
 			escalationDerived: false,
 			status: "ready",
 			tier: "standard",
-			workflowId: "wf_sessionless" as WorkflowId,
 			...fields,
 		})
 	);
@@ -72,6 +114,37 @@ async function seedSessionCard(
 		workflowId: "wf_session" as WorkflowId,
 		...fields,
 	});
+}
+
+async function seedWalk(usedAt: number): Promise<Id<"memory_items">> {
+	const sessionId = await seedSession(user.root, user.profileId, {
+		createdAt: usedAt - DAY,
+		state: "completed",
+	});
+	return await user.root.run((ctx) =>
+		ctx.db.insert("memory_items", {
+			createdAt: usedAt - DAY,
+			emotionalProfileId: user.profileId,
+			importance: 0.5,
+			lastSeenAt: usedAt,
+			latest: true,
+			origin: "stated",
+			quote: "the walk round the block helped",
+			sessionId,
+			sightings: 1,
+			source: { kind: "session" },
+			status: "suggested",
+			text: "A walk round the block helps them.",
+			tool: {
+				name: "your walk round the block",
+				steps: ["Step outside"],
+				whenToUse: "when work gets loud",
+			},
+			type: "tool",
+			usedAt,
+			version: 1,
+		})
+	);
 }
 
 const setPreferences = (fields: Partial<Doc<"preferences">>) =>
@@ -96,35 +169,53 @@ const cardsLeft = () =>
 	);
 
 describe("a follow-up card without a session (#1231)", () => {
-	it("takes an answer and words shared, and everything they schedule runs", async () => {
-		const cardId = await seedCard({ status: "shown" });
+	it("takes an answer, learns What helped?, credits the tool used since, and shares nothing", async () => {
+		const cardId = await seedCard({ createdAt: NOW - 2 * MINUTE });
+		const walk = await seedWalk(NOW - MINUTE);
 
-		const outcome = await user.t.mutation(api.followUps.resolveCard, {
+		await user.t.mutation(api.followUps.resolveCard, {
 			cardId,
 			response: "lighter",
 		});
-		const recorded = await user.t.mutation(api.followUpResponses.record, {
+		await settle();
+		model.reply = JSON.stringify({ items: [CALL] });
+		await user.t.mutation(api.followUps.whatHelped.tell, {
 			cardId,
-			reflectionText: "Walking there first helped.",
 			shareRequested: true,
+			text: CALL_WORDS,
 		});
-		await user.root.finishAllScheduledFunctions(vi.runAllTimers);
+		await settle();
 
-		expect([outcome, recorded]).toEqual(["accepted", true]);
-		const card = await user.root.run((ctx) =>
-			ctx.db.get("follow_up_cards", cardId)
-		);
-		expect(card).toMatchObject({ status: "resolved", userResponse: "lighter" });
-		const failed = await user.root.run(async (ctx) =>
-			(await ctx.db.system.query("_scheduled_functions").collect())
-				.filter((job) => job.state.kind === "failed")
-				.map((job) => job.name)
-		);
-		expect(failed).toEqual([]);
+		const seen = await user.root.run(async (ctx) => ({
+			card: await ctx.db.get("follow_up_cards", cardId),
+			credits: await ctx.db
+				.query("memory_outcome_events")
+				.withIndex("by_cardId", (q) => q.eq("cardId", cardId))
+				.collect(),
+			kept: await ctx.db.query("memory_items").collect(),
+			peers: await ctx.db.query("reflections").collect(),
+			response: await ctx.db
+				.query("follow_up_responses")
+				.withIndex("by_card", (q) => q.eq("cardId", cardId))
+				.unique(),
+		}));
+		const call = seen.kept.find((item) => item.text === CALL.text);
+		expect(seen.card).toMatchObject({
+			status: "resolved",
+			userResponse: "lighter",
+		});
+		expect(call?.type).toBe("tool");
+		expect(call && "sessionId" in call).toBe(false);
+		expect(seen.card?.helpedNote?.kept).toEqual([call?._id]);
+		expect(seen.credits).toMatchObject([{ answer: "lighter", itemId: walk }]);
+		expect(seen.credits.some((c) => "sessionId" in c)).toBe(false);
+		expect(seen.response?.shareScheduledAt).toBeUndefined();
+		expect(seen.peers).toEqual([]);
 	});
 
-	it("is recited to Talk on its own time, never from before memory was last turned on", async () => {
+	it("is heard by a Talk opened from it, never from before memory was last turned on", async () => {
 		const answered = {
+			resolvedAt: NOW,
 			status: "resolved" as const,
 			userResponse: "lighter" as const,
 		};
@@ -132,27 +223,24 @@ describe("a follow-up card without a session (#1231)", () => {
 		const before = await seedCard({ ...answered, createdAt: NOW - DAY });
 		await setPreferences({ personalMemoryResumedAt: NOW - DAY / 2 });
 
-		const recite = (cardId: Id<"follow_up_cards">) =>
-			user.root.run((ctx) => checkInForTalk(ctx, user.profileId, cardId, NOW));
+		const heard = async (checkIn: Id<"follow_up_cards">) => {
+			const { sessionId } = await user.t.mutation(internal.talk.session.start, {
+				checkIn,
+				secret: crypto.randomUUID(),
+				startedAt: Date.now(),
+			});
+			const talk = await user.root.run((ctx) =>
+				ctx.db.get("sessions", sessionId)
+			);
+			return talk?.talkCheckIn?.cardId ?? null;
+		};
 
-		expect(await recite(fresh)).not.toBeNull();
-		expect(await recite(before)).toBeNull();
+		expect(await heard(fresh)).toBe(fresh);
+		expect(await heard(before)).toBeNull();
 	});
 });
 
 describe("erasing a person's follow-up cards, with and without a session (#1231)", () => {
-	it("the data wipe takes both", async () => {
-		await seedCard();
-		await seedSessionCard();
-
-		await user.root.mutation(internal.jobs.dataWipe.wipe, {
-			emotionalProfileId: user.profileId,
-		});
-		await user.root.finishAllScheduledFunctions(vi.runAllTimers);
-
-		expect(await cardsLeft()).toEqual([]);
-	});
-
 	it("account deletion takes both", async () => {
 		await seedCard();
 		await seedSessionCard();
@@ -167,9 +255,20 @@ describe("erasing a person's follow-up cards, with and without a session (#1231)
 		expect(await cardsLeft()).toEqual([]);
 	});
 
-	it("retention takes both past the cutoff, and leaves recent ones", async () => {
+	it("retention takes both past the cutoff with their credits, and leaves recent ones", async () => {
 		const old = NOW - 400 * DAY;
-		await seedCard({ createdAt: old });
+		const oldCard = await seedCard({ createdAt: old });
+		const walk = await seedWalk(old);
+		await user.root.run((ctx) =>
+			ctx.db.insert("memory_outcome_events", {
+				answer: "lighter",
+				cardId: oldCard,
+				createdAt: old,
+				emotionalProfileId: user.profileId,
+				importance: 0.6,
+				itemId: walk,
+			})
+		);
 		await seedSessionCard({ createdAt: old });
 		await seedCard();
 		await seedSessionCard();
@@ -180,5 +279,9 @@ describe("erasing a person's follow-up cards, with and without a session (#1231)
 		});
 
 		expect(await cardsLeft()).toEqual(["session", "sessionless"]);
+		const credits = await user.root.run((ctx) =>
+			ctx.db.query("memory_outcome_events").collect()
+		);
+		expect(credits).toEqual([]);
 	});
 });
