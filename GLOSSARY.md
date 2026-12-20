@@ -277,24 +277,30 @@ a kind of user.
 
 **Xolacer chat**:
 A one-to-one chat between a seeker and a Xolacer, which the seeker asks for and the
-Xolacer accepts.
+Xolacer accepts. A seeker and a Xolacer have at most one: asking again after it rested,
+or after a request was declined or expired, reopens the same chat, history and all.
 _Avoid_: DM, Xolacer DM
 
 **resting**:
 A Xolacer chat that has gone quiet, or that the Xolacer has wrapped up. Both sides can
-still read it, but nobody can send until one of them picks it back up. Not closed: a
-closed chat can't be picked back up. Not archived either: archiving only hides a chat
+still read it, but nobody can send until one of them picks it back up. Not ended: an
+ended chat can't be picked back up. Not archived either: archiving only hides a chat
 from one person's own list.
 _Avoid_: paused (a paused Xolacer is off the roster, which says nothing about a chat)
+
+**request**:
+A seeker asking a Xolacer for a Xolacer chat, which the Xolacer accepts or declines, or
+which expires. Until it is accepted there is no conversation to write in.
+_Avoid_: invite
 
 **camper tag**:
 The name a Xolacer sees for a seeker (`Camper####`) in place of the seeker's real name.
 Each Xolacer sees a different one for the same seeker.
 
 **announcement**:
-A post Xolace staff send to every user, shown in Connect. Not outreach, and not a
-message between users.
-_Avoid_: Xolace channel, broadcast
+A message from Xolace to every user, written by staff and shown in Connect. Users can
+react to one but never reply. Not outreach, and not a message between users.
+_Avoid_: Xolace channel, broadcast, post
 
 **huddle**:
 A small group chat that opens and closes at set times, guided by an AI facilitator.
@@ -318,6 +324,79 @@ something similar are shown. The user it came from is its **contributor**; a
 contributor is never shown their own. Not a letter (a person writes that to a
 stranger, Xolace only distils a peer reflection).
 _Avoid_: echo (an early name for these)
+
+### In a conversation
+
+**conversation**:
+Any place messages live: a Xolacer chat, a huddle, or announcements. A scheduled chat is
+a conversation with set opening and closing times, not a kind of its own. The **thread**
+is the screen that shows one conversation.
+_Avoid_: channel, room
+
+**member**:
+A user taking part in a conversation, in a role there (seeker, Xolacer, huddle
+participant). Someone who leaves is still the member who wrote what they wrote.
+Announcements have no members, and the facilitator and Xolace are never members.
+_Avoid_: participant (for the general idea), subscriber
+
+**facilitator**:
+The AI that guides a huddle. It speaks in the huddle but is never a member, and never
+stands in for a person.
+_Avoid_: bot, moderator, AI user
+
+**timeline**:
+Everything in one conversation, in the order it happened: messages, cards and timeline
+events.
+
+**message**:
+Something said in a conversation by a member, by the facilitator, or (as an announcement)
+by Xolace. Only messages from others count as unread.
+_Avoid_: post, chat (for one message)
+
+**card**:
+A structured block Xolace places in a timeline, such as crisis resources or safety tips,
+sometimes for one member's eyes only. Not a message: it never counts as unread, and
+answering one is not replying.
+
+**timeline event**:
+A one-line note in a timeline that something happened to the conversation: accepted,
+rested, picked back up, ended, someone joined. Says who did it, never counts as unread.
+_Avoid_: system message
+
+**ended** (a Xolacer chat):
+Over for good, because one side blocked or the Xolacer left. Still readable by both
+sides unless the seeker blocked the Xolacer.
+_Avoid_: closed (in copy), deleted
+
+**reaction**:
+One emoji from Xolace's set that a person puts on a message, at most one per person per
+message; choosing another replaces it.
+_Avoid_: like, tapback
+
+**delete** (a message):
+Its author removing it for everyone; a "This message was deleted" mark stays in its
+place. Not a hide.
+_Avoid_: unsend, retract
+
+**hide** (a message):
+Xolace's moderators removing a message for everyone; it shows as removed by Xolace. Not
+a delete.
+_Avoid_: delete (for a moderator's action), censor
+
+**archive** (a conversation):
+A person taking a conversation off their own list. Nobody else is affected, and it comes
+back when something new arrives while the conversation is open.
+_Avoid_: delete (for a conversation), hide
+
+**mute** (a conversation):
+A person silencing pushes from one conversation, for a while or until they undo it.
+Unread still counts.
+
+**block**:
+A user stopping another user from reaching them anywhere in chat. It is between two
+people, not one conversation: it ends a Xolacer chat between them, and in a huddle the
+blocker no longer sees the other's messages.
+_Avoid_: ban (that is Xolace's action, not a user's)
 
 ### On the device
 
