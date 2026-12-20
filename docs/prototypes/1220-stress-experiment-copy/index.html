@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PROTOTYPE: stress experiment copy</title>
+<meta name="claude:search" content="A throwaway copy prototype for a wellbeing app: phone-screen and lock-screen mock-ups of how the app offers one thing to try from a support kit, and how it checks in afterwards. Flip between three copy directions with a bottom bar, and toggle free or paid plan and sensitive names to see the fallbacks. Like a copy deck or UX writing review board.">
+<!--
+  PROTOTYPE, throwaway. Answers "What a stress experiment says, in the app and on a push"
+  (xolace-official/xolace#1220). v2: drawn on the app's real check-in screen and next-step
+  panel (features/coming-back), plus the event check-in screen decided in this session.
+  Three copy directions: ?variant=A|B|C or the bar at the bottom (← → keys too).
+-->
+<style>
+  :root{--bg:#efe9e2;--ink:#231b14;--sub:#8a776a;--line:#e3d8cc;--ember:#e8775a;--top:#f1eef8;--panel:#fffcf8;--row:#fbe9e6;--green:#dcf1e5;--greenink:#1f6b4a;--blue:#dce7f7;--blueink:#2456a6;--purple:#e9e3fb;--purpleink:#4a2fb8;--red:#b3261e}
+  *{box-sizing:border-box}
+  body{margin:0;font:15px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text",Inter,system-ui,sans-serif;background:var(--bg);color:var(--ink);padding:24px 20px 120px}
+  header{max-width:1240px;margin:0 auto 18px}
+  h1{font-size:22px;margin:0 0 4px}
+  .lede{color:var(--sub);margin:0 0 14px;max-width:780px}
+  .direction{background:var(--ink);color:#fff;border-radius:14px;padding:12px 16px;max-width:780px}
+  .direction b{color:#ffb48a}
+  .controls{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 0}
+  .seg{display:flex;flex-wrap:wrap;background:#fff;border:1px solid var(--line);border-radius:999px;padding:3px}
+  .seg span{font-size:12px;color:var(--sub);padding:5px 8px 5px 10px}
+  .seg button{border:0;background:transparent;border-radius:999px;padding:5px 11px;font:inherit;font-size:13px;cursor:pointer;color:var(--ink)}
+  .seg button.on{background:var(--ember);color:#fff}
+  main{max-width:1240px;margin:0 auto;display:grid;gap:18px}
+  section{background:#fff6;border:1px solid var(--line);border-radius:22px;padding:18px}
+  section h2{font-size:17px;margin:0 0 2px}
+  section .q{color:var(--sub);font-size:13px;margin:0 0 14px;max-width:900px}
+  .row{display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start}
+  .mock{width:300px;flex:0 0 auto}
+  .cap{font-size:11px;letter-spacing:.05em;text-transform:uppercase;color:var(--sub);margin:0 0 6px}
+  .arrow{align-self:center;color:var(--sub);font-size:20px}
+  /* phone */
+  .phone{border-radius:30px;overflow:hidden;background:#b9aea7;padding-top:26px;box-shadow:0 1px 0 #0001}
+  .ci{background:var(--top);border-radius:24px 24px 0 0;padding:14px 16px 0;min-height:190px;position:relative}
+  .ci .eyebrow{font-size:12px;color:var(--sub)}
+  .ci .bars{display:flex;gap:4px;margin:5px 0 14px}.ci .bars i{width:24px;height:3px;border-radius:2px;background:#d8d3e3}.ci .bars i.on{background:var(--ember)}
+  .ci .x{position:absolute;right:14px;top:12px;width:30px;height:30px;border-radius:50%;background:#fff;display:grid;place-items:center;font-size:13px}
+  .ask{display:flex;gap:12px;align-items:flex-start}
+  .flux{width:44px;height:44px;border-radius:50% 50% 46% 46%;background:radial-gradient(circle at 35% 30%,#ffd59a,#f3a6c8 55%,#a7c4f2);flex:0 0 auto;margin-top:4px}
+  .ask p{margin:0;font-size:19px;line-height:1.18;font-weight:800;letter-spacing:-.01em}
+  .picked{display:inline-flex;align-items:center;gap:6px;border-radius:999px;padding:6px 12px;font-size:13px;font-weight:600;margin:14px 0 12px}
+  .cards{padding-top:18px;background:var(--top)}
+  .card{display:flex;align-items:center;gap:10px;padding:13px 14px;border-radius:20px 20px 0 0;margin-top:-8px;font-weight:700;font-size:15px;box-shadow:0 -3px 8px #0000000d}
+  .card:first-child{margin-top:0}
+  .card i{width:30px;height:30px;border-radius:50%;background:#ffffffb0;flex:0 0 auto}
+  .card em{margin-left:auto;font-style:normal;opacity:.5}
+  .lighter{background:var(--green)}.still{background:var(--blue)}.heavier{background:var(--purple);color:var(--purpleink)}.plain{background:#ece8e2}
+  .foot{background:var(--panel);text-align:center;font-size:12.5px;padding:12px;color:var(--sub)}
+  .foot b{color:var(--ink);font-weight:600}
+  .link{text-align:center;font-size:12.5px;color:var(--sub);padding:10px 0 12px;background:var(--top);text-decoration:underline}
+  .panel{background:var(--panel);border-radius:22px 22px 0 0;padding:14px 14px 16px;margin-top:-8px;box-shadow:0 -6px 16px #0000000f}
+  .panel .msg{font-size:13.5px;color:var(--sub);margin:0 0 10px}
+  .rows{background:var(--row);border-radius:16px;overflow:hidden}
+  .r{display:flex;gap:10px;align-items:center;padding:10px 12px;border-bottom:1px solid #0000000f}
+  .r:last-child{border:0}
+  .r i{width:30px;height:30px;border-radius:50%;background:#fff;flex:0 0 auto}
+  .r b{display:block;font-size:14px;font-weight:600}.r small{display:block;color:var(--sub);font-size:12px}
+  .r.red b{color:var(--red)}
+  .r.kit{background:#fff3ea;box-shadow:inset 3px 0 0 var(--ember)}
+  .r.kit .tag{font-size:10.5px;color:var(--ember);font-weight:700;display:block}
+  .others{font-size:12px;color:var(--sub);margin:10px 0 6px}
+  .notnow{margin-top:10px;background:var(--row);border-radius:999px;text-align:center;padding:10px;font-size:14px}
+  .sheet{background:var(--panel);border-radius:24px;padding:18px 16px;margin:150px 8px 8px}
+  .sheet h3{text-align:center;font-size:22px;margin:0 0 4px}
+  .sheet .sb{text-align:center;color:var(--sub);font-size:13px;margin:0 0 10px}
+  .gr{display:flex;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+  .gr:last-of-type{border:0}
+  .gr i{width:34px;height:34px;border-radius:50%;background:#fde9e3;flex:0 0 auto}
+  .gr b{display:block;font-weight:600;font-size:14px}.gr small{color:var(--sub);font-size:12px}
+  .cta{background:var(--ink);color:#fff;border-radius:999px;text-align:center;padding:12px;margin-top:10px}
+  .lock{background:linear-gradient(160deg,#3b3a4a,#1d1c26);border-radius:30px;padding:60px 10px 120px}
+  .push{background:#ffffffde;border-radius:16px;padding:10px 12px;font-size:13.5px}
+  .push .app{display:flex;gap:6px;align-items:center;font-size:11.5px;color:#555;margin-bottom:2px}
+  .push .app i{width:16px;height:16px;border-radius:4px;background:var(--ember);display:inline-block}
+  .push .app em{margin-left:auto;font-style:normal}
+  .screen{background:var(--panel);border:1px solid var(--line);border-radius:26px;padding:16px}
+  .muted{color:var(--sub);font-size:13px}
+  .tile{display:flex;gap:12px;align-items:center;border:1px solid var(--line);border-radius:18px;padding:12px;margin-top:9px;background:#fff}
+  .tile .dot{width:36px;height:36px;border-radius:50%;background:#fde9e3;flex:0 0 auto}
+  .tile.kit{border-color:var(--ember);background:#fff6f0}
+  .tile .t{font-weight:600}
+  .set{display:flex;gap:12px;align-items:flex-start;padding:11px 0;border-bottom:1px solid var(--line)}
+  .set:last-child{border:0}
+  .tog{width:42px;height:25px;border-radius:999px;background:#34a46a;position:relative;flex:0 0 auto;margin-top:2px}
+  .tog:after{content:"";position:absolute;right:3px;top:3px;width:19px;height:19px;border-radius:50%;background:#fff}
+  .menu{background:#f3efe9;border-radius:14px;overflow:hidden}
+  .menu div{padding:11px 14px;border-bottom:1px solid #0000000d;font-size:14.5px}
+  .menu div.hl{background:#fff;font-weight:600}
+  .toast{margin-top:10px;background:var(--ink);color:#fff;border-radius:12px;padding:9px 12px;font-size:13px}
+  .b{border-radius:999px;padding:9px 15px;font-size:14px;background:#fff;border:1px solid var(--line);display:inline-block}
+  .b.p{background:var(--ember);color:#fff;border-color:var(--ember)}
+  .rules{flex:1 1 240px;min-width:230px;font-size:12.5px;color:var(--sub);background:#fff;border:1px dashed var(--line);border-radius:14px;padding:11px 13px}
+  .rules b{color:var(--ink)}
+  .rules li{margin:3px 0}
+  .rules ul{margin:4px 0 0;padding-left:16px}
+  .flag{color:#b23b0e}.new{color:#1f6b4a;font-weight:600}
+  .none{border:1px dashed var(--line);border-radius:16px;padding:14px;color:var(--sub);font-size:13px;background:#fff}
+  #bar{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:#111;color:#fff;border-radius:999px;display:flex;align-items:center;gap:4px;padding:6px;box-shadow:0 8px 30px #0005;z-index:9;font-size:14px}
+  #bar button{background:#ffffff1f;border:0;color:#fff;width:36px;height:36px;border-radius:50%;font-size:16px;cursor:pointer}
+  #bar span{padding:0 14px;white-space:nowrap}
+  #bar small{color:#ff9e6b;font-size:11px;letter-spacing:.08em;display:block;text-transform:uppercase}
+</style>
+</head>
+<body>
+<header>
+  <h1>What a stress experiment says <span class="muted">· prototype v2, on the real check-in screens</span></h1>
+  <p class="lede">Drawn on the app's own check-in (full screen, slides up) and its next-step panel. Section 1 is the <b>new event check-in screen</b> settled in this session: an event check-in push now opens the same check-in screen. Flip directions with the bar or ← →; toggles show the fallbacks. <span class="new">Green</span> marks copy that's new; everything else is the app's wording today.</p>
+  <div class="direction" id="direction"></div>
+  <div class="controls" id="controls"></div>
+</header>
+<main id="main"></main>
+<div id="bar"><button id="prev" aria-label="Previous direction">←</button><span id="label"></span><button id="next" aria-label="Next direction">→</button></div>
+
+<script>
+{
+const VARIANTS = {
+  A: { name: "Quiet", pitch: "<b>A · Quiet.</b> The kit item sits in the next-step panel like the person's own tool, labelled with the kit it came from. Xolace doesn't announce a check-in; it just arrives. Pushes say nothing new." },
+  B: { name: "Try it and tell me (chosen)", pitch: "<b>B · Try it and tell me.</b> Says plainly it's one thing to try and that Xolace will ask whether it helped, so a no is information, not failure. One light line on the push." },
+  C: { name: "Someone's fix", pitch: "<b>C · Someone's fix.</b> Leads with the human layer: the row credits the maker (in the app only, it's private). Pushes never carry a maker or kit; Talk still never names one." },
+};
+const S = { variant: "B", plan: "plus", item: "exercise", event: "plain", moment: "day" };
+const ITEMS = {
+  exercise: { name: "4-7-8 breathing", when: "For the minutes before you go in", care: false, plus: false },
+  care: { name: "A walk after the breakup", when: "When the evening gets loud", care: true, plus: false },
+  track: { name: "Rain for revising", when: "When you can't settle to revise", care: false, plus: true },
+};
+const KIT = { name: "Exam week, sorted", need: "exam", maker: "Ama", campus: "KNUST" };
+const EVENTS = { plain: { name: "Chem final", care: false }, care: { name: "Mum's surgery", care: true } };
+const it = () => ITEMS[S.item];
+const free = () => S.plan === "free";
+const offerable = () => !(free() && it().plus);
+const pubItem = () => (it().care ? null : it().name);
+const named = () => (!free() && !EVENTS[S.event].care ? EVENTS[S.event].name : null);
+
+const mock = (cap, html) => `<div class="mock"><p class="cap">${cap}</p>${html}</div>`;
+const arrow = '<div class="arrow">→</div>';
+const push = (body, when) => `<div class="lock"><div class="push"><div class="app"><i></i>XOLACE<em>${when}</em></div>${body}</div></div>`;
+const rules = list => `<div class="rules"><b>What's holding here</b><ul>${list.map(l => `<li>${l}</li>`).join("")}</ul></div>`;
+const top = (eyebrow, step, q, extra = "") => `<div class="ci"><div class="eyebrow">${eyebrow}</div><div class="bars"><i class="on"></i><i class="${step > 1 ? "on" : ""}"></i></div><div class="x">✕</div><div class="ask"><div class="flux"></div><p>${q}</p></div>${extra}</div>`;
+const cards = list => `<div class="cards">${list.map(([t, c]) => `<div class="card ${c}"><i></i>${t}<em>›</em></div>`).join("")}</div>`;
+const chip = (t, c) => `<div><span class="picked ${c}">${t}</span></div>`;
+const r = (t, s, cls = "") => `<div class="r ${cls}"><i></i><div><b>${t}</b><small>${s}</small></div></div>`;
+const PLACES = r("Music", "Something to listen to") + r("Support audio", "A voice to sit with") + r("Lantern", "Stories from people who've been here");
+
+// The stress experiment's row in the next-step panel, and the line above it.
+function kitRow() {
+  const i = it();
+  return {
+    A: `<div class="r kit"><i></i><div><span class="tag">FROM YOUR ${KIT.need.toUpperCase()} KIT</span><b>${i.name}</b><small>${i.when}</small></div></div>`,
+    B: `<div class="r kit"><i></i><div><span class="tag">ONE THING TO TRY</span><b>${i.name}</b><small>From your ${KIT.need} kit · I'll ask how it went</small></div></div>`,
+    C: `<div class="r kit"><i></i><div><span class="tag">${KIT.maker.toUpperCase()}'S, FROM ${KIT.name.toUpperCase()}</span><b>${i.name}</b><small>${i.when}</small></div></div>`,
+  }[S.variant];
+}
+const kitMsg = () => ({
+  A: "Nothing to do here. If you want something beside you, there's this from your exam kit.",
+  B: "Nothing to do here. If you want to try one thing, here's one from your exam kit. I'll ask after if it helped.",
+  C: "Nothing to do here. If you want something beside you, someone made this for days like this.",
+}[S.variant]);
+function stillPanel() {
+  if (!offerable()) {
+    return `<div class="panel"><p class="msg">Nothing to do here. If you want company, it's here.</p><div class="rows">${r("Talk it through", "Pick up from here, out loud")}${r("Let it out", "Say it out loud. Nothing is kept.")}</div><p class="others">Or somewhere to be for a while</p><div class="rows">${PLACES}</div></div>`;
+  }
+  return `<div class="panel"><p class="msg"><span class="new">${kitMsg()}</span></p><div class="rows">${kitRow()}${r("Talk it through", "Pick up from here, out loud")}${r("Let it out", "Say it out loud. Nothing is kept.")}</div><p class="others">Or somewhere to be for a while</p><div class="rows">${PLACES}</div></div>`;
+}
+const heavyPanel = () => `<div class="panel"><p class="msg">If something would help right now, pick one. Or just close this.</p><div class="rows">${r("Talk to someone", "People you can reach right now", "red")}${PLACES}</div><div class="notnow">Not now</div></div>`;
+
+// 1. The event check-in screen (new) and its stress experiment
+function eventCheckIn() {
+  const n = named(), m = S.moment;
+  const pushBody = {
+    day: n ? `Today's ${n}. I'm thinking of you, and I'm here if you want to talk.` : "Today's the day you mentioned. I'm thinking of you, and I'm here if you want to talk.",
+    after: n ? `How did ${n} go yesterday? I'm here if you want to talk.` : "Yesterday was the day you mentioned. How did it go? I'm here if you want to talk.",
+    moment: "Sunday evenings have come up a few times. How's tonight sitting with you? I'm here if you want to talk.",
+  }[m];
+  const pushAdd = m === "after" ? "" : { A: "", B: " There's one thing you could try, if you want it.", C: pubItem() ? ` ${pubItem()} is there if you want it.` : "" }[S.variant];
+  const q = {
+    day: n ? `Today's ${n}. How are you feeling about it?` : "Today's the day you mentioned. How are you feeling about it?",
+    after: n ? `How did ${n} go?` : "How did it go?",
+    moment: "Sunday evenings have come up a few times. How's tonight sitting with you?",
+  }[m];
+  const answers = {
+    day: [["Steady enough", "lighter"], ["Nervous", "still"], ["Dreading it", "heavier"], ["It got moved", "plain"]],
+    after: [["It went well", "lighter"], ["Mixed", "still"], ["It was hard", "heavier"], ["It got moved", "plain"]],
+    moment: [["Steady enough", "lighter"], ["Nervous", "still"], ["Dreading it", "heavier"]],
+  }[m];
+  const tail = m === "moment" ? `<div class="link">Don't check in about this</div>` : `<div class="foot"><b>Let it out</b> &nbsp;Say it out loud. Nothing is kept.</div>`;
+  const mid = answers[1][0];
+  const afterPick = m === "after"
+    ? `<div class="phone">${top("Checking in", 2, "That's okay. Some things take longer to set down.", chip(mid, "still"))}${stillPanel().replace(kitMsg(), "Nothing to do here. If you want company, it's here.").replace(kitRow(), "")}</div>`
+    : `<div class="phone">${top("Checking in", 2, "That's okay. Some things take longer to set down.", chip(mid, "still"))}${stillPanel()}</div>`;
+  return `<section><h2>1 · The event check-in, now a screen <span class="new">(new surface)</span></h2><p class="q">Tapping an event check-in push opens the same full-screen check-in as a follow-up. Toggle day of / day after / anticipated moment above. A stress experiment is offered in the next-step panel, after an answer that reads as "still".</p>
+  <div class="row">
+    ${mock("1 · The push", push(pushBody + pushAdd, m === "moment" ? "18:30" : "09:00"))}${arrow}
+    ${mock("2 · Opens the check-in", `<div class="phone">${top("Checking in", 1, q)}${cards(answers)}${tail}</div>`)}${arrow}
+    ${mock(`3 · After "${mid}"`, afterPick)}
+    ${rules([
+      `<span class="new">Eyebrow "Checking in", not "Checking back in": it isn't about an earlier session.</span>`,
+      free() ? "Free: neither push nor screen names the event." : (EVENTS[S.event].care ? `"${EVENTS[S.event].name}" touches care: unnamed on the push and the screen.` : "Plus: named on the push and the screen."),
+      m === "moment" ? "Moment: three answers, no \"It got moved\", no day after, and \"Don't check in about this\" because it's Xolace's guess." : m === "after" ? "Day after: no stress experiment (the moment has passed); the panel is the usual one." : "Answers reading lighter go to \"What helped?\"; \"Dreading it\" reads heavier and gets the heavier panel with no tool and no offer.",
+      "No kit name, need or maker on a push. " + (S.variant === "A" ? "A adds nothing to the push." : S.variant === "B" ? `<span class="flag">B adds a hint line to the push.</span>` : `<span class="flag">C names the item on the push when touchesCare allows.</span>`),
+      "Old builds keep landing on Today (the push still says what it says today).",
+    ])}
+  </div></section>`;
+}
+
+// 2. Solo path
+function solo() {
+  const i = it(), can = offerable();
+  const kitTile = {
+    A: `<div class="tile kit"><span class="dot"></span><div><div class="t">${i.name}</div><div class="muted">From your ${KIT.need} kit</div></div></div>`,
+    B: `<div class="tile kit"><span class="dot"></span><div><div class="t">Try ${i.name}</div><div class="muted">From your ${KIT.need} kit · I'll ask how it went</div></div></div>`,
+    C: `<div class="tile kit"><span class="dot"></span><div><div class="t">${i.name}</div><div class="muted">${KIT.maker}'s, from ${KIT.name}</div></div></div>`,
+  }[S.variant];
+  const first = can ? kitTile : `<div class="tile"><span class="dot"></span><div><div class="t">Sit with this</div><div class="muted">A quiet space to breathe</div></div></div>`;
+  return `<section><h2>2 · The solo path after the mirror</h2><p class="q">"Where next" after Reflect. A fitting kit item may take the place of "Sit with this". Never a reflection item here; a flagged session keeps grounding only.</p>
+  <div class="row">
+    ${mock("Where next", `<div class="screen"><p class="muted" style="margin:0">THE MIRROR</p><p style="font-weight:800;font-size:19px;margin:6px 0 0">Where next</p>${first}<div class="tile"><span class="dot"></span><div><div class="t">You're not alone</div><div class="muted">See what others have shared</div></div></div><div class="tile"><span class="dot"></span><div><div class="t">I just needed to say it</div><div class="muted">Leave it here. It's kept.</div></div></div></div>`)}
+    ${rules([can ? "The kit item replaces \"Sit with this\"; the other two tiles stay." : "Free + track: not offered, the tile stays \"Sit with this\".", "Picking another tile counts as ignored.", S.variant === "C" ? `<span class="flag">C credits a maker right after the mirror. Warm, or one voice too many?</span>` : "Tile keeps the existing title/sub shape."])}
+  </div></section>`;
+}
+
+// 3. A follow-up's next step
+function nextStep() {
+  return `<section><h2>3 · A follow-up's next step</h2><p class="q">The ordinary check-in (a session that ended unresolved). They answered "Still sitting with it"; the panel that rises is the one from section 1. Their own tool, if they have one that fits, still leads; a kit item takes the first row only when no own tool fits.</p>
+  <div class="row">
+    ${mock(`After "Still sitting with it"`, `<div class="phone">${top("Checking back in", 2, "That's okay. Some things take longer to set down.", chip("Still sitting with it", "still"))}${stillPanel()}</div>`)}
+    ${rules([`Today's line "here's what's helped you before" stays for their own tool. <span class="new">A kit item can't claim that, so it gets its own line (the green one).</span>`, "One row for a kit item, never two; the rest of the panel is unchanged.", "After an answer that reads heavier: the heavier panel, no tool and no kit item."])}
+  </div></section>`;
+}
+
+// 4. The check-in afterwards
+function after() {
+  const i = it(), name = pubItem();
+  const q = { A: `Yesterday you tried ${i.name}. Did it help, and how is it sitting now?`, B: `You tried ${i.name}. Did it help?`, C: `Yesterday you tried ${KIT.maker}'s ${i.name}. Did it help?` }[S.variant];
+  const heavy = { A: "It made it heavier", B: "Felt worse after", C: "Got heavier" }[S.variant];
+  const pushBody = {
+    A: name ? `Yesterday you tried ${name}. How is it sitting now?` : "Yesterday you tried something new. How is it sitting now?",
+    B: name ? `You tried ${name}. Did it help?` : "You tried something new. Did it help?",
+    C: name ? `Did ${name} help yesterday?` : "You tried something yesterday. Did it help?",
+  }[S.variant];
+  return `<section><h2>4 · The check-in afterwards</h2><p class="q">An ordinary follow-up anchored to the kit item: the nudge, the greeting sheet's row, the full-screen check-in with a <span class="new">new "heavier" answer</span>, and the heavier panel that already exists.</p>
+  <div class="row">
+    ${mock("1 · The nudge", push(pushBody, "next day"))}${arrow}
+    ${mock("2 · Greeting sheet", `<div class="phone" style="padding-top:0"><div class="sheet" style="margin-top:120px"><h3>There you are.</h3><p class="sb">A few days away, a few feelings to set down.</p><div class="gr"><i></i><div><b>A check-in from yesterday</b><small>About a minute</small></div></div><div class="cta">I'm ready</div></div></div>`)}${arrow}
+    ${mock("3 · The check-in", `<div class="phone">${top("Checking back in", 1, q)}${cards([["It helped", "lighter"], ["A little", "lighter"], ["Not this time", "still"], [heavy, "heavier"], ["Didn't get to it", "still"]])}</div>`)}${arrow}
+    ${mock(`4 · After "${heavy}"`, `<div class="phone">${top("Checking back in", 2, "Thank you for telling me. You don't have to carry it alone.", chip(heavy, "heavier"))}${heavyPanel()}</div>`)}
+    ${rules([
+      name ? "Item name passes touchesCare, so the nudge may say it." : `<span class="flag">"${i.name}" touches care: the nudge can't name it.</span>`,
+      "Never the kit or the maker on the nudge (C's maker stays inside the app).",
+      `<span class="new">"${heavy}"</span> reads heavier: it feeds the counter-metric and the two-"heavier" back-off. It sits before "Didn't get to it", so the last card is the no-blame one.`,
+      "What follows is today's heavier step word for word; it never promises \"I won't suggest it again\" (that only happens on the second heavier).",
+      "Other answers go where they go today: lighter to \"What helped?\", still to the next-step panel.",
+    ])}
+  </div></section>`;
+}
+
+// 5. Off switches
+function switches() {
+  const setting = {
+    A: "Now and then, Xolace offers one thing from a kit you added, then asks how it went.",
+    B: "Lets Xolace offer one thing to try from your kits, at most twice a week, and ask if it worked.",
+    C: "Now and then, Xolace offers something from a kit you added, when you check in or after you reflect.",
+  }[S.variant];
+  const toast = { A: "Okay. I won't suggest from this kit.", B: "Done. You can still open it whenever you like.", C: "Okay. It's still here when you want it." }[S.variant];
+  return `<section><h2>5 · The off switches</h2><p class="q">"Suggest from my kits" in settings (on by default) and "Don't suggest from this kit" in a kit's ⋯ menu. Both stop unasked offers only.</p>
+  <div class="row">
+    ${mock("Settings", `<div class="screen"><div class="set"><div style="flex:1"><b>Suggest from my kits</b><div class="muted"><span class="new">${setting}</span></div></div><span class="tog"></span></div><div class="set"><div style="flex:1"><b>Memory</b><div class="muted"><span class="new">With memory off, no suggestions from kits. Your kits still open.</span></div></div><span class="tog"></span></div></div>`)}
+    ${mock("An installed kit · ⋯", `<div class="screen"><div class="menu"><div>Copy link</div><div>Remix</div><div class="hl">Don't suggest from this kit</div><div>Remove kit</div><div>Report</div></div><div class="toast">${toast}</div></div>`)}
+    ${rules(["When off, the menu item reads \"Suggest from this kit\".", "Only B puts the weekly limit in words.", "The memory line explains the silence, so the switch never looks broken."])}
+  </div></section>`;
+}
+
+// 6. Free user opens a Plus item
+function plusItem() {
+  const t = ITEMS.track;
+  const line = { A: "", B: `<p class="muted" style="margin:0 0 10px"><span class="new">The steps in this kit are yours either way. The track itself plays with Xolace+.</span></p>`, C: `<p class="muted" style="margin:0 0 10px"><span class="new">${KIT.maker} picked this track for revising. It plays with Xolace+; the steps work without it.</span></p>` }[S.variant];
+  return `<section><h2>6 · A free user opens an item whose content is Plus</h2><p class="q">Opened by them from an installed kit (free users are never offered a track unasked). The steps work; Play meets Support audio's usual Plus sheet.</p>
+  <div class="row">
+    ${mock("The item", `<div class="screen"><div class="muted" style="color:var(--ember);font-weight:600">Track · ${KIT.name}</div><p style="font-weight:800;font-size:19px;margin:4px 0">${t.name}</p><p class="muted" style="margin:0 0 8px"><b>When to use it:</b> ${t.when.toLowerCase()}</p><p class="muted" style="margin:0 0 10px"><b>Steps:</b> phone face down · 25 minutes · one page</p><span class="b p">Play the track</span> <span class="b">I did it</span></div>`)}${arrow}
+    ${mock("Tapping Play (free)", `<div class="screen"><div class="muted" style="color:var(--ember);font-weight:600">XOLACE+</div><p style="font-weight:800;font-size:19px;margin:4px 0 8px">Support audio</p>${line}<p class="muted" style="margin:0 0 12px">Support audio's existing Plus sheet, unchanged.</p><span class="b p">Upgrade to Xolace+</span> <span class="b">Not now</span></div>`)}
+    ${rules(["No Plus badge on the kit page, the shelf, an offer or a push: the sheet appears only on tapping Play.", S.variant === "A" ? "A: the sheet exactly as today." : `<span class="flag">${S.variant}: one kit-aware line inside the existing sheet: no new gate, but new upsell copy.</span>`, "\"I did it\" still marks the tool used without the track."])}
+  </div></section>`;
+}
+
+const CONTROLS = [
+  ["plan", "Plan", [["free", "Free"], ["plus", "Plus"]]],
+  ["item", "Kit item", [["exercise", "4-7-8 breathing"], ["care", "Care-touching name"], ["track", "Track (Plus)"]]],
+  ["event", "Event", [["plain", "Chem final"], ["care", "Mum's surgery"]]],
+  ["moment", "Event check-in", [["day", "Day of"], ["after", "Day after"], ["moment", "Anticipated moment"]]],
+];
+function render() {
+  document.getElementById("direction").innerHTML = VARIANTS[S.variant].pitch;
+  document.getElementById("label").innerHTML = `<small>Direction</small>${S.variant} · ${VARIANTS[S.variant].name}`;
+  document.getElementById("controls").innerHTML = CONTROLS.map(([k, lab, opts]) => `<div class="seg"><span>${lab}</span>${opts.map(([v, t]) => `<button data-k="${k}" data-v="${v}" class="${S[k] === v ? "on" : ""}">${t}</button>`).join("")}</div>`).join("");
+  document.getElementById("main").innerHTML = eventCheckIn() + solo() + nextStep() + after() + switches() + plusItem();
+  const u = new URL(location.href);
+  for (const k of Object.keys(S)) u.searchParams.set(k, S[k]);
+  try { history.replaceState(null, "", u); } catch { /* the artifact frame may refuse it */ }
+}
+const keys = Object.keys(VARIANTS);
+const go = d => { S.variant = keys[(keys.indexOf(S.variant) + d + keys.length) % keys.length]; render(); };
+document.getElementById("prev").onclick = () => go(-1);
+document.getElementById("next").onclick = () => go(1);
+document.addEventListener("keydown", e => { if (e.key === "ArrowLeft") go(-1); if (e.key === "ArrowRight") go(1); });
+document.getElementById("controls").addEventListener("click", e => { const b = e.target.closest("button"); if (b) { S[b.dataset.k] = b.dataset.v; render(); } });
+const p = new URL(location.href).searchParams;
+for (const k of Object.keys(S)) if (p.get(k)) S[k] = p.get(k);
+if (!VARIANTS[S.variant]) S.variant = "B";
+render();
+}
+</script>
+</body>
+</html>
