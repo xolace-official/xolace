@@ -7,6 +7,7 @@ import { GiftLinkHost } from "@/features/gifts/link/gift-link-host";
 import { GiftOfferHost } from "@/features/gifts/offer/gift-offer-host";
 import { useLaunch, useLaunchRevealed } from "@/features/launch/launch-store";
 import { LateRiskHost } from "@/features/letters/late-risk-host";
+import { LINK_KINDS } from "@/features/navigation/link-kinds";
 import { isPresentedRoute } from "@/features/navigation/presented-routes";
 import { ROOT_SCREENS } from "@/features/navigation/root-screens";
 import { OfflineBannerHost } from "@/features/offline-banner/offline-banner-host";
@@ -18,6 +19,7 @@ import { ReminderHandoverHost } from "@/features/quotes/reminders/reminder-hando
 import { OpenAskHost } from "@/features/ratings/open-ask-host";
 import { WidgetSyncHost } from "@/features/widgets/widget-sync-host";
 import { useNavigationHeld } from "@/lib/navigation-gate";
+import { LinkReferrerHost } from "@/lib/pending-links/link-referrer-host";
 import { usePrivateScreens } from "@/lib/screen-privacy/use-private-screens";
 
 export interface RootHost {
@@ -46,6 +48,11 @@ function useUncovered() {
 	const revealed = useLaunchRevealed();
 	const held = useNavigationHeld();
 	return revealed && !held;
+}
+
+/** Play's install referrer, read once for every link kind; their hosts wait for it. */
+function LinkReferrer() {
+	return createElement(LinkReferrerHost, { kinds: LINK_KINDS });
 }
 
 function GiftLinks() {
@@ -90,6 +97,7 @@ export const ROOT_HOSTS: readonly RootHost[] = [
 	{ Host: FeedbackShake, name: "feedback-shake" },
 	{ Host: OpenAsk, name: "open-ask" },
 	{ Host: WidgetSyncHost, name: "widget-sync" },
+	{ Host: LinkReferrer, name: "link-referrer" },
 	{ Host: GiftLinks, name: "gift-links" },
 	{ Host: GiftOffer, name: "gift-offer" },
 	{ Host: GiftSignatureHost, name: "gift-signature" },

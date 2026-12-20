@@ -1,10 +1,14 @@
 import { describe, expect, it } from "vitest";
+import { linkRoute } from "@/lib/pending-links/pending-link-model";
 import {
+	GIFT_LINK,
 	giftCodeFromLink,
 	giftCodeFromReferrer,
-	giftLinkRoute,
-	pendingGiftOpen,
 } from "./gift-link-model";
+
+/** Where `+native-intent` sends a link with gifts the one kind. */
+const giftLinkRoute = (path: string, canClaim: boolean) =>
+	linkRoute([GIFT_LINK], path, () => canClaim);
 
 describe("giftCodeFromLink", () => {
 	it("reads it from the bare host, the app's scheme and a plain path", () => {
@@ -55,16 +59,20 @@ describe("giftCodeFromReferrer", () => {
 	});
 });
 
-describe("giftLinkRoute", () => {
+describe("a gift link's route", () => {
 	const link = "https://www.xolaceinc.com/gift/k7qx29pm";
 
 	it("opens the claim sheet when someone signed in and onboarded can claim", () => {
-		expect(giftLinkRoute(link, true)).toEqual({ path: "/gift/K7QX-29PM" });
+		expect(giftLinkRoute(link, true)).toEqual({
+			opened: "gift",
+			path: "/gift/K7QX-29PM",
+		});
 	});
 
 	it("keeps the code and opens the app's start while no one can claim yet", () => {
 		expect(giftLinkRoute(link, false)).toEqual({
 			keep: "K7QX-29PM",
+			kind: "gift",
 			path: "/",
 		});
 	});
@@ -73,25 +81,8 @@ describe("giftLinkRoute", () => {
 		expect(giftLinkRoute("xolace://lantern/abc", false)).toEqual({
 			path: "xolace://lantern/abc",
 		});
-		expect(giftLinkRoute("/gift/nope", true)).toEqual({ path: "/gift/nope" });
-	});
-});
-
-describe("pendingGiftOpen", () => {
-	it("a kept code wins over the after-onboarding prompt", () => {
-		expect(pendingGiftOpen({ code: "K7QX-29PM", promptDue: true })).toEqual({
-			code: "K7QX-29PM",
-			kind: "claim",
+		expect(giftLinkRoute("/gift/nope", true)).toEqual({
+			path: "/gift/nope",
 		});
-	});
-
-	it("asks for a code once onboarding finished with none kept", () => {
-		expect(pendingGiftOpen({ code: null, promptDue: true })).toEqual({
-			kind: "prompt",
-		});
-	});
-
-	it("opens nothing otherwise", () => {
-		expect(pendingGiftOpen({ code: null, promptDue: false })).toBe(null);
 	});
 });

@@ -1,24 +1,33 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import {
 	awaitsReferrer,
-	keepGiftCode,
-	keepReferrerGift,
-	noteGiftOpened,
-	notePromptDue,
-	resetPendingGiftForTest,
-	routeKeepingGiftCode,
-	setCanClaim,
-	takePendingGift,
-} from "./pending-gift";
+	keepReferrerLink,
+	resetPendingLinksForTest,
+	routeKeepingLinks,
+	setCanOpen,
+	takePendingLink,
+} from "@/lib/pending-links/pending-links";
+import { GIFT_LINK } from "./gift-link-model";
+import { keepGiftCode, noteGiftOpened, notePromptDue } from "./pending-gift";
+
+/** The shared pending links with gifts the one kind, as `+native-intent` and the host use them. */
+const routeKeepingGiftCode = (path: string, held = false) =>
+	routeKeepingLinks([GIFT_LINK], path, held);
+const keepReferrerGift = (referrer: string | null) =>
+	keepReferrerLink([GIFT_LINK], referrer);
+const setCanClaim = (value: boolean) => setCanOpen(GIFT_LINK, value);
+const takePendingGift = () => takePendingLink(GIFT_LINK);
+const claim = (code: string) => ({ type: "link", value: code });
+const PROMPT = { type: "prompt" };
 
 const LINK = "https://www.xolaceinc.com/gift/K7QX-29PM";
 
 describe("pending gift", () => {
-	beforeEach(() => resetPendingGiftForTest());
+	beforeEach(() => resetPendingLinksForTest());
 
 	it("keeps a gift link's code while no one can claim, and hands it over once", () => {
 		expect(routeKeepingGiftCode(LINK)).toBe("/");
-		expect(takePendingGift()).toEqual({ code: "K7QX-29PM", kind: "claim" });
+		expect(takePendingGift()).toEqual(claim("K7QX-29PM"));
 		expect(takePendingGift()).toBe(null);
 	});
 
@@ -31,25 +40,25 @@ describe("pending gift", () => {
 	it("keeps the code while the app lock holds navigation, even when someone can claim", () => {
 		setCanClaim(true);
 		expect(routeKeepingGiftCode(LINK, true)).toBe("/");
-		expect(takePendingGift()).toEqual({ code: "K7QX-29PM", kind: "claim" });
+		expect(takePendingGift()).toEqual(claim("K7QX-29PM"));
 	});
 
 	it("the newest code wins: a later link or a typed code replaces an earlier one", () => {
 		routeKeepingGiftCode(LINK);
 		keepGiftCode("ABCD-2345");
-		expect(takePendingGift()).toEqual({ code: "ABCD-2345", kind: "claim" });
+		expect(takePendingGift()).toEqual(claim("ABCD-2345"));
 	});
 
 	it("an install referrer's code never replaces one already kept", () => {
 		routeKeepingGiftCode(LINK);
 		keepReferrerGift("gift_ABCD2345");
-		expect(takePendingGift()).toEqual({ code: "K7QX-29PM", kind: "claim" });
+		expect(takePendingGift()).toEqual(claim("K7QX-29PM"));
 		expect(takePendingGift()).toBe(null);
 	});
 
 	it("keeps an install referrer's code when nothing came first", () => {
 		keepReferrerGift("gift_ABCD2345");
-		expect(takePendingGift()).toEqual({ code: "ABCD-2345", kind: "claim" });
+		expect(takePendingGift()).toEqual(claim("ABCD-2345"));
 	});
 
 	it("a link that opens its claim sheet now drops an older kept code and the prompt", () => {
@@ -102,12 +111,12 @@ describe("pending gift", () => {
 
 	it("asks for a code once after onboarding, unless a code is kept", () => {
 		notePromptDue();
-		expect(takePendingGift()).toEqual({ kind: "prompt" });
+		expect(takePendingGift()).toEqual(PROMPT);
 		expect(takePendingGift()).toBe(null);
 
 		notePromptDue();
 		routeKeepingGiftCode(LINK);
-		expect(takePendingGift()).toEqual({ code: "K7QX-29PM", kind: "claim" });
+		expect(takePendingGift()).toEqual(claim("K7QX-29PM"));
 		expect(takePendingGift()).toBe(null);
 	});
 });

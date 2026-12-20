@@ -1,0 +1,102 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { type LinkKind, referrerValue } from "./pending-link-model";
+import {
+	awaitsReferrer,
+	keepLink,
+	keepReferrerLink,
+	noteLinkOpened,
+	notePromptDue,
+	resetPendingLinksForTest,
+	routeKeepingLinks,
+	setCanOpen,
+	takePendingLink,
+} from "./pending-links";
+
+const kind = (name: string): LinkKind => ({
+	fromLink: (path) => new RegExp(`^/${name}/(\\w+)$`).exec(path)?.[1],
+	fromReferrer: (referrer) => referrerValue(referrer, name),
+	name,
+	openPath: (value) => `/${name}/${value}`,
+});
+const GIFT = kind("gift");
+const OTHER = kind("other");
+const KINDS = [GIFT, OTHER];
+
+describe("pending links of two kinds", () => {
+	beforeEach(() => resetPendingLinksForTest());
+
+	it("keeps each kind's value apart, and hands each over to its own host", () => {
+		routeKeepingLinks(KINDS, "/gift/abc");
+		routeKeepingLinks(KINDS, "/other/xyz");
+		expect(takePendingLink(OTHER)).toEqual({ type: "link", value: "xyz" });
+		expect(takePendingLink(GIFT)).toEqual({ type: "link", value: "abc" });
+		expect(takePendingLink(GIFT)).toBe(null);
+	});
+
+	it("opens a kind now only while its own host is mounted", () => {
+		setCanOpen(GIFT, true);
+		expect(routeKeepingLinks(KINDS, "/other/xyz")).toBe("/");
+		expect(routeKeepingLinks(KINDS, "/gift/abc")).toBe("/gift/abc");
+		setCanOpen(GIFT, false);
+		expect(routeKeepingLinks(KINDS, "/gift/abc")).toBe("/");
+	});
+
+	it("a kind's prompt, opened link or kept value leaves the other kind's alone", () => {
+		notePromptDue(GIFT);
+		keepLink(OTHER, "xyz");
+		noteLinkOpened(GIFT);
+		expect(takePendingLink(GIFT)).toBe(null);
+		expect(takePendingLink(OTHER)).toEqual({ type: "link", value: "xyz" });
+	});
+
+	it("reads the install referrer once for every kind, keeping the kind it carries", () => {
+		expect(awaitsReferrer("android")).toBe(true);
+		keepReferrerLink(KINDS, "utm_content=other_xyz");
+		expect(awaitsReferrer("android")).toBe(false);
+		keepReferrerLink(KINDS, "gift_abc");
+		expect(takePendingLink(GIFT)).toBe(null);
+		expect(takePendingLink(OTHER)).toEqual({ type: "link", value: "xyz" });
+	});
+
+	it("a link of any kind is newer than the referrer, which then opens nothing", () => {
+		routeKeepingLinks(KINDS, "/other/xyz");
+		keepReferrerLink(KINDS, "gift_abc");
+		expect(takePendingLink(GIFT)).toBe(null);
+	});
+});
+
+describe("what a device stored before link kinds", () => {
+	it("keeps a gift code and the referrer read from version 1", async () => {
+		vi.resetModules();
+		const { default: storage } = await import("expo-sqlite/kv-store");
+		await storage.setItem(
+			"xolace-pending-gift",
+			JSON.stringify({
+				state: { code: "K7QX-29PM", promptDue: true, referrerRead: true },
+				version: 1,
+			})
+		);
+		const links = await import("./pending-links");
+		expect(links.awaitsReferrer("android")).toBe(false);
+		expect(links.takePendingLink(GIFT)).toEqual({
+			type: "link",
+			value: "K7QX-29PM",
+		});
+		expect(links.takePendingLink(GIFT)).toBe(null);
+	});
+
+	it("a version 1 install that hadn't read the referrer still reads it", async () => {
+		vi.resetModules();
+		const { default: storage } = await import("expo-sqlite/kv-store");
+		await storage.setItem(
+			"xolace-pending-gift",
+			JSON.stringify({
+				state: { code: null, promptDue: true, referrerRead: false },
+				version: 1,
+			})
+		);
+		const links = await import("./pending-links");
+		expect(links.awaitsReferrer("android")).toBe(true);
+		expect(links.takePendingLink(GIFT)).toEqual({ type: "prompt" });
+	});
+});
