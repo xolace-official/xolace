@@ -18,8 +18,10 @@ import {
 	cardOfOutreach,
 	checkInMessage,
 	collapse,
+	eventCheckInButtons,
 	firstLineOf,
 	isCardOpen,
+	isCheckInOutreach,
 	type Keyboard,
 	openCheckInsOf,
 } from "./checkIn";
@@ -73,7 +75,7 @@ async function prepare(
 		return { ...base, ...dailyQuoteMessage(outreach) };
 	}
 
-	if (outreach.intent !== "nudge") {
+	if (!isCheckInOutreach(outreach)) {
 		return {
 			...base,
 			reply_markup: {
@@ -88,6 +90,7 @@ async function prepare(
 	const message = checkInMessage({
 		deliveryId: delivery._id,
 		escalationDerived: card?.escalationDerived ?? false,
+		eventCheckIn: eventCheckInButtons(outreach, card),
 		firstLine: firstLineOf(outreach),
 		tier,
 	});
@@ -185,7 +188,7 @@ async function afterSent(
 			...(sentSince !== undefined && { sentSince }),
 		});
 	}
-	if (!(delivery && chatId && outreach?.intent === "nudge")) {
+	if (!(delivery && chatId && outreach && isCheckInOutreach(outreach))) {
 		return;
 	}
 	const card = await cardOfOutreach(ctx, outreach);
