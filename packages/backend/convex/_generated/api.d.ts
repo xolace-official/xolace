@@ -286,6 +286,7 @@ import type * as kits_content from "../kits/content.js";
 import type * as kits_erasure from "../kits/erasure.js";
 import type * as kits_install from "../kits/install.js";
 import type * as kits_installItems from "../kits/installItems.js";
+import type * as kits_itemUse from "../kits/itemUse.js";
 import type * as kits_mine from "../kits/mine.js";
 import type * as kits_page from "../kits/page.js";
 import type * as kits_read from "../kits/read.js";
@@ -853,6 +854,7 @@ declare const fullApi: ApiFromModules<{
   "kits/erasure": typeof kits_erasure;
   "kits/install": typeof kits_install;
   "kits/installItems": typeof kits_installItems;
+  "kits/itemUse": typeof kits_itemUse;
   "kits/mine": typeof kits_mine;
   "kits/page": typeof kits_page;
   "kits/read": typeof kits_read;

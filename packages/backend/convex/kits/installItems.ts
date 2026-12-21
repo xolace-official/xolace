@@ -4,6 +4,22 @@ import type { QueryCtx } from "../_generated/server";
 import { filledPerson, type MemoryAccess } from "../memory/gate";
 import type { InstallItem, KitItem } from "./validators";
 
+export const closed = { code: "closed" as const, ok: false as const };
+export const unavailable = { code: "unavailable" as const, ok: false as const };
+export const done = { ok: true as const };
+
+/**
+ * What an item change answers: `closed` when kits are off or the copy or item
+ * is gone, `unavailable` when the item can't take that change.
+ */
+export const itemChangeResult = v.union(
+	v.object({ ok: v.literal(true) }),
+	v.object({
+		code: v.union(v.literal("closed"), v.literal("unavailable")),
+		ok: v.literal(false),
+	})
+);
+
 /** Shelf states whose installed copies stay usable: a takedown purges them. */
 export const KEPT_FOR_COPIES = new Set<Doc<"kits">["shelf"]>([
 	"listed",
@@ -47,13 +63,19 @@ export async function theirInstalledItem(
 
 /**
  * A reach out slot as their page draws it: the person it names, or "filled on
- * a device" (the contact's identifier never leaves the phone, so only the
- * phone that picked it can tell whether it's this one). Absent when unfilled.
+ * a device" with that install's random key (the contact never leaves the
+ * phone; the key tells the phone that picked it the fill is still its own).
+ * Absent when unfilled.
  */
 export const installedReachOutValidator = v.union(
 	v.object({ kind: v.literal("person"), name: v.string() }),
-	v.object({ kind: v.literal("on_device") })
+	v.object({ deviceKey: v.optional(v.string()), kind: v.literal("on_device") })
 );
+
+/** A device key as the app makes one: a random UUID, nothing else. */
+const DEVICE_KEY =
+	/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export const isDeviceKey = (key: string) => DEVICE_KEY.test(key);
 
 export async function installedReachOut(
 	ctx: QueryCtx,
@@ -66,7 +88,10 @@ export async function installedReachOut(
 		return null;
 	}
 	if ("onDevice" in fill) {
-		return { kind: "on_device" as const };
+		return {
+			kind: "on_device" as const,
+			...(fill.deviceKey ? { deviceKey: fill.deviceKey } : {}),
+		};
 	}
 	const person = await filledPerson(ctx, access, fill.personItemId, now);
 	return person ? { kind: "person" as const, name: person.text } : null;

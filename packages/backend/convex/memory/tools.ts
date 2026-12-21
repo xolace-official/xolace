@@ -1,4 +1,4 @@
-import { v } from "convex/values";
+import { type Infer, v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import {
 	internalMutation,
@@ -250,15 +250,19 @@ export async function markToolUsed(
 	return (await markToolUsedNow(ctx, access, toolId, now))?._id ?? null;
 }
 
-/** Marks the newest version of a told tool used; null when it isn't theirs to use. */
+/**
+ * Marks the newest version of a told tool used; null when it isn't theirs to
+ * use, or `accept` turns it down (checked before anything is written).
+ */
 async function markToolUsedNow(
 	ctx: MutationCtx,
 	access: MemoryAccess,
 	toolId: Id<"memory_items">,
-	now: number
+	now: number,
+	accept: (tool: Doc<"memory_items">) => boolean = () => true
 ): Promise<Doc<"memory_items"> | null> {
 	const tool = await anchoredTool(ctx, access, toolId, now);
-	if (!(tool && isTold(tool))) {
+	if (!(tool && isTold(tool) && accept(tool))) {
 		return null;
 	}
 	await ctx.db.patch("memory_items", tool._id, { usedAt: now });
@@ -293,35 +297,52 @@ export const markUsed = mutation({
 	},
 	handler: async (ctx, { signal, toolId }) => {
 		const { profile } = await requireAuth(ctx);
-		// The person's own action on their own tool, as on What Xolace remembers.
-		const access = await memoryAccess(ctx, profile._id, "rememberScreen");
-		if (!access.personalMemory) {
-			return null;
-		}
-		const tool = await markToolUsedNow(ctx, access, toolId, Date.now());
-		if (!tool) {
-			return null;
-		}
-		const fromKit = kitSourceOf(tool);
-		const kit = fromKit ? await sourceKit(ctx, fromKit.kitId) : null;
-		await captureMemory(ctx, "tool_used", profile._id, {
-			// Stress experiments (#1244) derive this from an open card's offer.
-			from_stress_experiment: false,
-			item_kind: tool.tool?.opens?.kind ?? "plain",
-			origin: isKitTool(tool) ? "kit" : "own",
-			plan: await planOf(ctx, profile._id),
-			signal,
-			...(kit
-				? {
-						kit_source: kit.shelf === "none" ? "link_only" : "shelf",
-						maker_type: kit.makerType,
-					}
-				: {}),
-		});
+		await markUsedBy(ctx, profile._id, toolId, signal);
 		return null;
 	},
 	returns: v.null(),
 });
+
+export type UsedSignal = Infer<typeof usedSignalValidator>;
+
+/**
+ * The person's own action on their own tool, as on What Xolace remembers:
+ * marks it used and sends `tool_used`. Nothing with personal memory off, for
+ * a tool that isn't theirs, or one `accept` turns down. True when marked.
+ */
+export async function markUsedBy(
+	ctx: MutationCtx,
+	profileId: Id<"emotional_profiles">,
+	toolId: Id<"memory_items">,
+	signal: UsedSignal,
+	accept?: (tool: Doc<"memory_items">) => boolean
+): Promise<boolean> {
+	const access = await memoryAccess(ctx, profileId, "rememberScreen");
+	if (!access.personalMemory) {
+		return false;
+	}
+	const tool = await markToolUsedNow(ctx, access, toolId, Date.now(), accept);
+	if (!tool) {
+		return false;
+	}
+	const fromKit = kitSourceOf(tool);
+	const kit = fromKit ? await sourceKit(ctx, fromKit.kitId) : null;
+	await captureMemory(ctx, "tool_used", profileId, {
+		// Stress experiments (#1244) derive this from an open card's offer.
+		from_stress_experiment: false,
+		item_kind: tool.tool?.opens?.kind ?? "plain",
+		origin: isKitTool(tool) ? "kit" : "own",
+		plan: await planOf(ctx, profileId),
+		signal,
+		...(kit
+			? {
+					kit_source: kit.shelf === "none" ? "link_only" : "shelf",
+					maker_type: kit.makerType,
+				}
+			: {}),
+	});
+	return true;
+}
 
 async function sourceKit(ctx: QueryCtx, kitId: string) {
 	const id = ctx.db.normalizeId("kits", kitId);

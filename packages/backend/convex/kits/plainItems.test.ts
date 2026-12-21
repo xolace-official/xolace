@@ -36,6 +36,8 @@ vi.mock("@convex-dev/workflow", async (orig) => {
 
 const NOW = Date.UTC(2026, 11, 20, 12);
 const SLOT = "Someone who makes you laugh";
+const PHONE_A = "0b6f1c6e-3c2d-4f7a-9a51-2f4b8d1e7c90";
+const PHONE_B = "9d2e4a10-77b5-4c3e-8f0a-61c2d9b3e5a4";
 
 beforeEach(() => {
 	captured.length = 0;
@@ -220,6 +222,43 @@ describe("a reach out slot", () => {
 		expect(stored?.items[1]?.reachOut).toEqual({ onDevice: true });
 	});
 
+	it("keeps the filling install's random key, so another phone's fill reads as not this one's", async () => {
+		const u = await asNewUser();
+		const { installId, keys, kitId } = await installed(u);
+		const fillFrom = (deviceKey: string) =>
+			u.t.mutation(api.kits.install.setReachOut, {
+				fill: { deviceKey, onDevice: true },
+				installId,
+				itemKey: keys.reachOut,
+			});
+
+		expect(await fillFrom(PHONE_A)).toEqual({ ok: true });
+		expect((await tools(u, kitId))[1]?.reachOut).toEqual({
+			deviceKey: PHONE_A,
+			kind: "on_device",
+		});
+
+		expect(await fillFrom(PHONE_B)).toEqual({ ok: true });
+		expect((await tools(u, kitId))[1]?.reachOut).toEqual({
+			deviceKey: PHONE_B,
+			kind: "on_device",
+		});
+	});
+
+	it("takes nothing but a random key as a device key", async () => {
+		const u = await asNewUser();
+		const { installId, keys } = await installed(u);
+		for (const deviceKey of ["+233 20 000 0000", "Kofi", `${PHONE_A}x`]) {
+			expect(
+				await u.t.mutation(api.kits.install.setReachOut, {
+					fill: { deviceKey, onDevice: true },
+					installId,
+					itemKey: keys.reachOut,
+				})
+			).toEqual({ code: "unavailable", ok: false });
+		}
+	});
+
 	it("names their person, and reads unfilled once that person is forgotten", async () => {
 		const u = await asNewUser();
 		workpoolTest.register(u.root, "memoryWork");
@@ -247,10 +286,16 @@ describe("a reach out slot", () => {
 		const u = await asNewUser();
 		const { installId, keys, kitId } = await installed(u);
 		const ama = await person(u, "Their sister is Ama.");
-		await u.t.mutation(api.kits.install.setReachOut, {
-			fill: { personItemId: ama },
-			installId,
-			itemKey: keys.reachOut,
+		expect(
+			await u.t.mutation(api.kits.install.setReachOut, {
+				fill: { personItemId: ama },
+				installId,
+				itemKey: keys.reachOut,
+			})
+		).toEqual({ ok: true });
+		expect((await tools(u, kitId))[1]?.reachOut).toEqual({
+			kind: "person",
+			name: "Their sister is Ama.",
 		});
 
 		await memoryOff(u);
@@ -297,42 +342,128 @@ describe("a reach out slot", () => {
 	});
 });
 
-describe("marking a plain item used", () => {
-	it("takes the timer, reached out and 'I did it' signals", async () => {
-		const u = await asNewUser();
-		const { kitId } = await installed(u);
-		const [timer, reachOut, tea] = await tools(u, kitId);
-		if (!(timer && reachOut && tea)) {
-			throw new Error("tools missing");
-		}
-
-		await u.t.mutation(api.memory.tools.markUsed, {
-			signal: "timer_done",
-			toolId: timer.toolId,
-		});
-		await u.t.mutation(api.memory.tools.markUsed, {
-			signal: "reached_out",
-			toolId: reachOut.toolId,
-		});
-		await u.t.mutation(api.memory.tools.markUsed, {
-			signal: "did_it",
-			toolId: tea.toolId,
-		});
-
-		const used = await u.root.run((ctx) =>
-			Promise.all(
-				[timer, reachOut, tea].map((t) => ctx.db.get("memory_items", t.toolId))
-			)
+describe("using a plain item", () => {
+	async function used(u: SeededUser, kitId: Id<"kits">) {
+		const page = await tools(u, kitId);
+		return await u.root.run((ctx) =>
+			Promise.all(page.map((t) => ctx.db.get("memory_items", t.toolId)))
 		);
-		expect(used.map((t) => t?.usedAt)).toEqual([NOW, NOW, NOW]);
+	}
+
+	it("runs the timer for their minutes, and marks the timer, reach out and 'I did it'", async () => {
+		const u = await asNewUser();
+		const { installId, keys, kitId } = await installed(u);
+		const read = () =>
+			u.t.query(api.kits.itemUse.timer, { installId, itemKey: keys.timer });
+		expect(await read()).toEqual({ minutes: 10, name: "Ten minutes away" });
+		await u.t.mutation(api.kits.install.setTimer, {
+			installId,
+			itemKey: keys.timer,
+			minutes: 25,
+		});
+		expect(await read()).toEqual({ minutes: 25, name: "Ten minutes away" });
+
+		const mark = (
+			itemKey: string,
+			signal: "timer_done" | "reached_out" | "did_it"
+		) =>
+			u.t.mutation(api.kits.itemUse.markUsed, { installId, itemKey, signal });
+		expect(await mark(keys.timer, "timer_done")).toEqual({ ok: true });
+		expect(await mark(keys.reachOut, "reached_out")).toEqual({ ok: true });
+		expect(await mark(keys.tea, "did_it")).toEqual({ ok: true });
+
+		expect((await used(u, kitId)).map((t) => t?.usedAt)).toEqual([
+			NOW,
+			NOW,
+			NOW,
+		]);
 		expect(
 			captured
 				.filter((c) => c.event === "tool_used")
-				.map((c) => [c.properties?.item_kind, c.properties?.signal])
+				.map((c) => [c.properties?.origin, c.properties?.signal])
 		).toEqual([
-			["plain", "timer_done"],
-			["plain", "reached_out"],
-			["plain", "did_it"],
+			["kit", "timer_done"],
+			["kit", "reached_out"],
+			["kit", "did_it"],
+		]);
+	});
+
+	it("is closed while kits are switched off: no timer, no mark", async () => {
+		const u = await asNewUser();
+		const { installId, keys, kitId } = await installed(u);
+		vi.stubEnv("KITS_ENABLED", "false");
+
+		expect(
+			await u.t.query(api.kits.itemUse.timer, {
+				installId,
+				itemKey: keys.timer,
+			})
+		).toBeNull();
+		expect(
+			await u.t.mutation(api.kits.itemUse.markUsed, {
+				installId,
+				itemKey: keys.timer,
+				signal: "timer_done",
+			})
+		).toEqual({ code: "closed", ok: false });
+
+		vi.unstubAllEnvs();
+		expect((await used(u, kitId)).map((t) => t?.usedAt)).toEqual([
+			undefined,
+			undefined,
+			undefined,
+		]);
+	});
+
+	it("reaches only their own copy, and a signal only the item can give", async () => {
+		const u = await asNewUser();
+		const other = await asNewUser(2, u.root);
+		const { installId, keys, kitId } = await installed(u);
+
+		expect(
+			await other.t.query(api.kits.itemUse.timer, {
+				installId,
+				itemKey: keys.timer,
+			})
+		).toBeNull();
+		expect(
+			await other.t.mutation(api.kits.itemUse.markUsed, {
+				installId,
+				itemKey: keys.timer,
+				signal: "timer_done",
+			})
+		).toEqual({ code: "closed", ok: false });
+		expect(
+			await u.t.query(api.kits.itemUse.timer, {
+				installId,
+				itemKey: keys.reachOut,
+			})
+		).toBeNull();
+		expect(
+			await u.t.query(api.kits.itemUse.timer, {
+				installId: "not-an-install",
+				itemKey: keys.timer,
+			})
+		).toBeNull();
+		const refused = { code: "unavailable", ok: false };
+		for (const [itemKey, signal] of [
+			[keys.tea, "timer_done"],
+			[keys.timer, "reached_out"],
+			[keys.reachOut, "timer_done"],
+		] as const) {
+			expect(
+				await u.t.mutation(api.kits.itemUse.markUsed, {
+					installId,
+					itemKey,
+					signal,
+				})
+			).toEqual(refused);
+		}
+
+		expect((await used(u, kitId)).map((t) => t?.usedAt)).toEqual([
+			undefined,
+			undefined,
+			undefined,
 		]);
 	});
 });

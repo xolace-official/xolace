@@ -113,10 +113,15 @@ export const installSourceValidator = v.union(
 );
 export type InstallSource = Infer<typeof installSourceValidator>;
 
-/** A reach out slot's fill: a `person` memory item, or a contact kept on the phone. */
+/**
+ * A reach out slot's fill: a `person` memory item, or a contact kept on the
+ * phone. `deviceKey` is a random key of that one install of the app, so the
+ * phone that picked the contact knows the fill is still its own; it names
+ * nothing about the person, the contact or the phone. Older fills have none.
+ */
 export const reachOutFillValidator = v.union(
 	v.object({ personItemId: v.id("memory_items") }),
-	v.object({ onDevice: v.literal(true) })
+	v.object({ deviceKey: v.optional(v.string()), onDevice: v.literal(true) })
 );
 
 /** One kit item in someone's installed kit: membership, never the words. */

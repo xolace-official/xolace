@@ -18,7 +18,14 @@ import {
 } from "../memory/gate";
 import { addKitTool } from "../memory/tools";
 import { captureKit, kitSourceOf } from "./analytics";
-import { theirInstalledItem } from "./installItems";
+import {
+	closed,
+	done,
+	isDeviceKey,
+	itemChangeResult,
+	theirInstalledItem,
+	unavailable,
+} from "./installItems";
 import { listedKit } from "./read";
 import { kitsEnabled } from "./switch";
 import {
@@ -26,10 +33,6 @@ import {
 	installSourceValidator,
 	reachOutFillValidator,
 } from "./validators";
-
-const closed = { code: "closed" as const, ok: false as const };
-const unavailable = { code: "unavailable" as const, ok: false as const };
-const done = { ok: true as const };
 
 /** Their installed copy of a kit, if they have one: at most one per kit. */
 export function installOf(
@@ -117,18 +120,6 @@ export const add = mutation({
 	),
 });
 
-/**
- * What an item change answers: `closed` when kits are off or the copy or item
- * is gone, `unavailable` when the item can't take that change.
- */
-const itemChangeResult = v.union(
-	v.object({ ok: v.literal(true) }),
-	v.object({
-		code: v.union(v.literal("closed"), v.literal("unavailable")),
-		ok: v.literal(false),
-	})
-);
-
 /** The item's entry replaced, the rest of their copy as it was. */
 async function patchEntry(
 	ctx: MutationCtx,
@@ -188,8 +179,8 @@ export const setTimer = mutation({
 /**
  * Fill or change a reach out slot (#1190): from one of their own people (a
  * told `person` memory item, by id), or a phone contact, which stays on the
- * phone: the server keeps only "filled on a device". A person needs personal
- * memory on.
+ * phone: the server keeps only "filled on a device" and that install's
+ * random key. A person needs personal memory on.
  */
 export const setReachOut = mutation({
 	args: {
@@ -216,6 +207,9 @@ export const setReachOut = mutation({
 			return unavailable;
 		}
 		if ("onDevice" in fill) {
+			if (fill.deviceKey !== undefined && !isDeviceKey(fill.deviceKey)) {
+				return unavailable;
+			}
 			await patchEntry(ctx, install, { ...entry, reachOut: fill });
 			return done;
 		}
