@@ -20,8 +20,12 @@ export const itemChangeResult = v.union(
 	})
 );
 
-/** Shelf states whose installed copies stay usable: a takedown purges them. */
+/**
+ * Shelf states whose installed copies stay usable, link-only (`none`)
+ * included: a takedown purges them.
+ */
 export const KEPT_FOR_COPIES = new Set<Doc<"kits">["shelf"]>([
+	"none",
 	"listed",
 	"delisted",
 	"withdrawn",

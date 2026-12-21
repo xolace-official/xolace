@@ -3,26 +3,31 @@ import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import { internalMutation, type MutationCtx } from "../_generated/server";
 import { purgeKitToolsPage } from "../memory/items";
+import type { InstallItem } from "./validators";
 
 const CARDS_PAGE = 100;
 
 /**
- * The one kit purge (#1236): uninstall, removing an item, the data wipe and
- * account deletion all run it, and takedown and item takedown (#1247) start
- * it the same way. The installed copy (or the item's entry) leaves their kits
- * at once; a `kit_purges` row then takes, in batches, every version of the
- * tool chains with that install id and their item-lane entries, outcome events
- * and planned check-ins (`purgeKitToolsPage`), then clears what follow-up
- * cards still say about those tools: a tool anchor, fitting tools, a pick, a
- * start, and a tool anchor's answer and planned nudge. Nothing with that
- * install id is left.
+ * The one kit purge (#1236). Uninstall, the data wipe, account deletion and
+ * takedown (#1247) call `purgeInstall`; removing an item and item takedown call
+ * `purgeItem`. Each takes the installed kit (or the item's entry) out of their
+ * kits at once; a `kit_purges` row then takes, in scheduled batches, every
+ * version of the tool chains with that install id and their item-lane entries,
+ * outcome events and planned check-ins (`purgeKitToolsPage`), then clears what
+ * follow-up cards still say about those tools: a tool anchor with its answer
+ * and planned nudge, fitting tools, a pick, a start, and an outcome event's
+ * note of moving credit off one. Nothing with that install id is left.
+ *
+ * Each batch runs one paginated query, and Convex allows one per function: a
+ * mutation calls `purgePage` at most once, and never beside another paginating
+ * step.
  */
-export async function startPurge(
+async function startPurge(
 	ctx: MutationCtx,
 	install: { _id: string; emotionalProfileId: Id<"emotional_profiles"> },
 	item?: { chainId: Id<"memory_items">; itemKey: string }
-): Promise<Id<"kit_purges">> {
-	return await ctx.db.insert("kit_purges", {
+): Promise<void> {
+	const purgeId = await ctx.db.insert("kit_purges", {
 		createdAt: Date.now(),
 		deleted: [],
 		emotionalProfileId: install.emotionalProfileId,
@@ -30,14 +35,56 @@ export async function startPurge(
 		phase: "tools",
 		...(item ? { chainId: item.chainId, itemKey: item.itemKey } : {}),
 	});
+	await ctx.scheduler.runAfter(0, internal.kits.purge.step, { purgeId });
 }
 
-/** A purge run on its own, in scheduled batches until it's done. */
-export async function schedulePurge(
+/** Their installed kit gone: the record now, its tools in batches. */
+export async function purgeInstall(
 	ctx: MutationCtx,
-	purgeId: Id<"kit_purges">
+	install: Doc<"kit_installs">
 ): Promise<void> {
-	await ctx.scheduler.runAfter(0, internal.kits.purge.step, { purgeId });
+	await ctx.db.delete("kit_installs", install._id);
+	await startPurge(ctx, install);
+}
+
+/**
+ * One item of their installed kit gone: its entry stays, marked removed, so an
+ * update leaves it removed and it can be added back; its tool chain goes in
+ * batches.
+ */
+export async function purgeItem(
+	ctx: MutationCtx,
+	install: Doc<"kit_installs">,
+	entry: InstallItem
+): Promise<void> {
+	await ctx.db.patch("kit_installs", install._id, {
+		items: install.items.map((i) =>
+			i.itemKey === entry.itemKey
+				? {
+						itemKey: entry.itemKey,
+						removed: true,
+						toolId: entry.toolId,
+						version: entry.version,
+					}
+				: i
+		),
+	});
+	await startPurge(ctx, install, {
+		chainId: entry.toolId,
+		itemKey: entry.itemKey,
+	});
+}
+
+/**
+ * Erasure only: kit tools no installed kit points at any more (their install
+ * id is all that's left), purged as an install's would be.
+ */
+export async function purgeLeftOverTools(
+	ctx: MutationCtx,
+	profileId: Id<"emotional_profiles">,
+	installId: string
+): Promise<void> {
+	await startPurge(ctx, { _id: installId, emotionalProfileId: profileId });
 }
 
 export const step = internalMutation({
@@ -46,7 +93,7 @@ export const step = internalMutation({
 		const purge = await ctx.db.get("kit_purges", purgeId);
 		// Erasure may have finished it in the meantime.
 		if (purge && (await purgePage(ctx, purge))) {
-			await schedulePurge(ctx, purgeId);
+			await ctx.scheduler.runAfter(0, internal.kits.purge.step, { purgeId });
 		}
 		return null;
 	},
@@ -123,27 +170,27 @@ async function clearToolsOnCard(
 	const picked = namesGoneTool(card.helpedPick);
 	const pickUndone = namesGoneTool(card.helpedPickUndone);
 	const started = namesGoneTool(card.toolStarted);
-	if (!(anchored || fittingChanged || picked || pickUndone || started)) {
-		return;
+	if (anchored || fittingChanged || picked || pickUndone || started) {
+		await ctx.db.patch("follow_up_cards", card._id, {
+			// The anchor's answer and its planned nudge go with it, as memory's purge clears them.
+			...(anchored
+				? {
+						anchorAnswer: undefined,
+						anchorDate: undefined,
+						anchorItemId: undefined,
+						anchorKind: undefined,
+						anchorQuestion: undefined,
+						anchorQuestionAfter: undefined,
+						nudgeAt: undefined,
+					}
+				: {}),
+			...(fittingChanged ? { fittingTools: fitting } : {}),
+			...(picked ? { helpedPick: undefined } : {}),
+			...(pickUndone ? { helpedPickUndone: undefined } : {}),
+			...(started ? { toolStarted: undefined } : {}),
+		});
 	}
-	await ctx.db.patch("follow_up_cards", card._id, {
-		// The anchor's answer and its planned nudge go with it, as memory's purge clears them.
-		...(anchored
-			? {
-					anchorAnswer: undefined,
-					anchorDate: undefined,
-					anchorItemId: undefined,
-					anchorKind: undefined,
-					anchorQuestion: undefined,
-					anchorQuestionAfter: undefined,
-					nudgeAt: undefined,
-				}
-			: {}),
-		...(fittingChanged ? { fittingTools: fitting } : {}),
-		...(picked ? { helpedPick: undefined } : {}),
-		...(pickUndone ? { helpedPickUndone: undefined } : {}),
-		...(started ? { toolStarted: undefined } : {}),
-	});
+	// Credit moved off a purged tool can sit on a card that names none of them.
 	const credited = await ctx.db
 		.query("memory_outcome_events")
 		.withIndex("by_cardId", (q) => q.eq("cardId", card._id))

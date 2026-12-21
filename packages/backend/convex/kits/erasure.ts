@@ -1,7 +1,7 @@
 import type { Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { anyKitToolInstall } from "../memory/items";
-import { purgePage, startPurge } from "./purge";
+import { purgeInstall, purgeLeftOverTools, purgePage } from "./purge";
 
 const BATCH = 50;
 
@@ -29,10 +29,14 @@ export async function releaseKitsForDeletion(
 
 /**
  * Account deletion and a data wipe: every installed kit, through the one kit
- * purge (`./purge.ts`), as uninstall runs it: each copy becomes a purge, then
- * one batch of a purge runs per call, then any kit tool no copy points at any
- * more gets one too. Memory's own drain leaves kit tools to this. Returns true
- * while more remain.
+ * purge (`./purge.ts`), as uninstall runs it, then one batch of whatever purge
+ * is still running per call, then any kit tool no installed kit points at any
+ * more gets a purge too. Memory's own drain leaves kit tools to this. Returns
+ * true while more remain.
+ *
+ * Convex allows one paginated query per function, and a purge batch runs one:
+ * this calls `purgePage` at most once, and nothing else in the wipe or
+ * deletion mutation may paginate.
  */
 export async function drainKitInstalls(
 	ctx: MutationCtx,
@@ -45,34 +49,28 @@ export async function drainKitInstalls(
 		)
 		.take(BATCH);
 	for (const install of installs) {
-		await startPurge(ctx, install);
-		await ctx.db.delete("kit_installs", install._id);
+		await purgeInstall(ctx, install);
 	}
 	if (installs.length === BATCH) {
 		return true;
 	}
-	let purge = await ctx.db
-		.query("kit_purges")
-		.withIndex("by_emotionalProfileId", (q) =>
-			q.eq("emotionalProfileId", profileId)
-		)
-		.first();
-	if (!purge) {
-		// A kit tool no copy points at any more.
+	const runningPurge = () =>
+		ctx.db
+			.query("kit_purges")
+			.withIndex("by_emotionalProfileId", (q) =>
+				q.eq("emotionalProfileId", profileId)
+			)
+			.first();
+	if (!(await runningPurge())) {
 		const leftOver = await anyKitToolInstall(ctx, profileId);
-		purge = leftOver
-			? await ctx.db.get(
-					"kit_purges",
-					await startPurge(ctx, {
-						_id: leftOver,
-						emotionalProfileId: profileId,
-					})
-				)
-			: null;
+		if (leftOver) {
+			await purgeLeftOverTools(ctx, profileId, leftOver);
+		}
 	}
-	if (!purge) {
+	const running = await runningPurge();
+	if (!running) {
 		return false;
 	}
-	await purgePage(ctx, purge);
+	await purgePage(ctx, running);
 	return true;
 }

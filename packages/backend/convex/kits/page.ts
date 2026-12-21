@@ -23,6 +23,7 @@ import {
 	clientItemValidator,
 	clientMakerValidator,
 	clientNeedValidator,
+	type KitItem,
 } from "./validators";
 
 const closed = { kind: "closed" as const };
@@ -42,6 +43,45 @@ async function shownKit(
 		return version ? { kit, version } : null;
 	}
 	return await listedKit(ctx, kit);
+}
+
+/**
+ * The items a page draws: the shown version's, except that on their installed
+ * kit each item comes from the version its entry holds. An item added back
+ * takes the kit's current version (#1236), so it can be ahead of its kit's.
+ */
+async function itemsShown(
+	ctx: QueryCtx,
+	version: Doc<"kit_versions">,
+	install: Doc<"kit_installs"> | null
+): Promise<KitItem[]> {
+	if (install?.versionId !== version._id) {
+		return version.items;
+	}
+	const versions = new Map<number, Doc<"kit_versions"> | null>([
+		[version.number, version],
+	]);
+	const items: KitItem[] = [];
+	for (const item of version.items) {
+		const held = install.items.find((e) => e.itemKey === item.itemKey)?.version;
+		if (held !== undefined && !versions.has(held)) {
+			versions.set(
+				held,
+				await ctx.db
+					.query("kit_versions")
+					.withIndex("by_kit_and_number", (q) =>
+						q.eq("kitId", install.kitId).eq("number", held)
+					)
+					.unique()
+			);
+		}
+		const ahead =
+			held === undefined
+				? undefined
+				: versions.get(held)?.items.find((i) => i.itemKey === item.itemKey);
+		items.push(ahead ?? item);
+	}
+	return items;
 }
 
 const installedToolValidator = v.object({
@@ -110,7 +150,7 @@ export const get = query({
 		}
 		const { version } = shown;
 		const items: ClientItem[] = [];
-		for (const item of version.items) {
+		for (const item of await itemsShown(ctx, version, install)) {
 			items.push(
 				(await contentAvailable(ctx, item))
 					? clientItem(item)

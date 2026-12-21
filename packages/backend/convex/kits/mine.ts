@@ -56,3 +56,23 @@ export const list = query({
 		})
 	),
 });
+
+/**
+ * Whether they hold any installed kit, switched off or not (#1236): Settings ›
+ * Privacy says kits stay with personal memory off, and they do even while kits
+ * are off, so this answers then too.
+ */
+export const holdsAny = query({
+	args: {},
+	handler: async (ctx) => {
+		const { profile } = await requireAuth(ctx);
+		const any = await ctx.db
+			.query("kit_installs")
+			.withIndex("by_emotionalProfileId_and_createdAt", (q) =>
+				q.eq("emotionalProfileId", profile._id)
+			)
+			.first();
+		return any !== null;
+	},
+	returns: v.boolean(),
+});

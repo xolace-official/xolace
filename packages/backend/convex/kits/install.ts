@@ -27,7 +27,7 @@ import {
 	theirInstalledItem,
 	unavailable,
 } from "./installItems";
-import { schedulePurge, startPurge } from "./purge";
+import { purgeInstall, purgeItem } from "./purge";
 import { listedKit } from "./read";
 import { kitsEnabled } from "./switch";
 import {
@@ -267,23 +267,19 @@ export const people = query({
  * purge (`./purge.ts`) takes every version of its tool chains and all Xolace
  * learned from them, so adding it again starts fresh. The "first kit" achievement
  * stays. Sends `kit_uninstalled` (not for the maker's own copy). `closed` when
- * kits are off or the copy isn't theirs.
+ * the copy isn't theirs. Works with kits switched off: removing is a clean way
+ * out, never a way in.
  */
 export const uninstall = mutation({
 	args: { installId: v.id("kit_installs") },
 	handler: async (ctx, { installId }) => {
 		const { profile } = await requireAuth(ctx);
-		if (!kitsEnabled()) {
-			return closed;
-		}
 		const install = await ctx.db.get("kit_installs", installId);
 		if (!install || install.emotionalProfileId !== profile._id) {
 			return closed;
 		}
 		const kit = await ctx.db.get("kits", install.kitId);
-		const purgeId = await startPurge(ctx, install);
-		await ctx.db.delete("kit_installs", install._id);
-		await schedulePurge(ctx, purgeId);
+		await purgeInstall(ctx, install);
 		if (kit && kit.makerUserId !== profile._id) {
 			await captureKit(ctx, "kit_uninstalled", profile._id, {
 				days_installed: daysInstalledBand(Date.now() - install.createdAt),
@@ -303,15 +299,13 @@ export const uninstall = mutation({
  * Remove one item from their copy (#1190): it stops being their tool, and the
  * purge takes its tool chain and what Xolace learned from it, as uninstall does
  * for the whole kit. The entry stays, marked removed, so an update leaves it
- * removed; `restoreItem` adds it back.
+ * removed; `restoreItem` adds it back. Works with kits switched off, as
+ * uninstall does.
  */
 export const removeItem = mutation({
 	args: { installId: v.id("kit_installs"), itemKey: v.string() },
 	handler: async (ctx, { installId, itemKey }) => {
 		const { profile } = await requireAuth(ctx);
-		if (!kitsEnabled()) {
-			return closed;
-		}
 		const found = await theirInstalledItem(
 			ctx,
 			profile._id,
@@ -321,18 +315,7 @@ export const removeItem = mutation({
 		if (!found) {
 			return closed;
 		}
-		const { entry, install } = found;
-		await patchEntry(ctx, install, {
-			itemKey,
-			removed: true,
-			toolId: entry.toolId,
-			version: entry.version,
-		});
-		const purgeId = await startPurge(ctx, install, {
-			chainId: entry.toolId,
-			itemKey,
-		});
-		await schedulePurge(ctx, purgeId);
+		await purgeItem(ctx, found.install, found.entry);
 		return done;
 	},
 	returns: itemChangeResult,

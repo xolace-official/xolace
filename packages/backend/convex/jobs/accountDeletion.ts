@@ -130,6 +130,8 @@ export const purgeUser = internalMutation({
 			drainPromptStates,
 			drainLettersForDeletion,
 			releaseKitsForDeletion,
+			// The only step that paginates (a kit purge batch): Convex allows one
+			// paginated query per function, and every step runs in this one.
 			drainKitInstalls,
 			drainPieces,
 			drainCreditRecords,

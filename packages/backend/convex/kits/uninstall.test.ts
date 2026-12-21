@@ -271,7 +271,7 @@ describe("kits.install.uninstall", () => {
 		}
 	});
 
-	it("is refused as closed for someone else's copy, or with kits switched off", async () => {
+	it("is refused as closed for someone else's copy, and still works with kits switched off", async () => {
 		const u = await asNewUser();
 		const stranger = await asNewUser(2, u.root);
 		const copy = await install(u, await seedKit(u));
@@ -281,11 +281,54 @@ describe("kits.install.uninstall", () => {
 				installId: copy._id,
 			})
 		).toEqual({ code: "closed", ok: false });
+		expect((await rows(u)).installs).toBe(1);
 		vi.stubEnv("KITS_ENABLED", "false");
 		expect(
 			await u.t.mutation(api.kits.install.uninstall, { installId: copy._id })
-		).toEqual({ code: "closed", ok: false });
-		expect((await rows(u)).installs).toBe(1);
+		).toEqual({ ok: true });
+		await settle(u);
+		expect((await rows(u)).installs).toBe(0);
+		expect(await kitToolsLeft(u)).toEqual([]);
+	});
+
+	it("clears credit moved off a purged tool, even on a card that names none of them", async () => {
+		const u = await asNewUser();
+		const copy = await install(u, await seedKit(u));
+		const kept = await install(u, await seedKit(u, "Sunday scaries"));
+		const gone = copy.items[0]?.toolId as Id<"memory_items">;
+		const picked = kept.items[0]?.toolId as Id<"memory_items">;
+		// Credit guessed onto the kit tool, then moved by a "What helped?" pick.
+		const eventId = await u.root.run(async (ctx) => {
+			const cardId = await ctx.db.insert("follow_up_cards", {
+				cardText: "How's it sitting now?",
+				createdAt: Date.now(),
+				emotionalProfileId: u.profileId,
+				escalationDerived: false,
+				helpedPick: { at: Date.now(), itemId: picked },
+				status: "resolved",
+				tier: "standard",
+				userResponse: "lighter",
+				workflowId: "wf1" as WorkflowId,
+			});
+			return await ctx.db.insert("memory_outcome_events", {
+				answer: "lighter",
+				cardId,
+				createdAt: Date.now(),
+				emotionalProfileId: u.profileId,
+				importance: 0.8,
+				itemId: picked,
+				replaced: { itemId: gone },
+			});
+		});
+
+		await u.t.mutation(api.kits.install.uninstall, { installId: copy._id });
+		await settle(u);
+
+		const event = await u.root.run((ctx) =>
+			ctx.db.get("memory_outcome_events", eventId)
+		);
+		expect(event).toMatchObject({ itemId: picked });
+		expect(event).not.toHaveProperty("replaced");
 	});
 
 	it("pages past more kit tools than one batch holds, theirs and another kit's alike", async () => {
@@ -386,7 +429,7 @@ describe("removing and restoring one item", () => {
 			itemKey: timer.itemKey,
 			minutes: 25,
 		});
-		await learnFrom(u, timer.toolId);
+		const { later } = await learnFrom(u, timer.toolId);
 		// The maker's newer version is live, with new words for the item.
 		await u.root.run(async (ctx) => {
 			const v1 = await ctx.db.get("kit_versions", copy.versionId);
@@ -443,6 +486,66 @@ describe("removing and restoring one item", () => {
 				itemKey: timer.itemKey,
 			})
 		).toEqual({ minutes: 10, name: "Fifteen minutes away" });
+		const left = (await kitToolsLeft(u)).map((t) => t._id);
+		expect(left).not.toContain(timer.toolId);
+		expect(left).not.toContain(later);
+		// Their copy stays on version 1; the item added back shows version 2's words.
+		expect(after?.versionId).toBe(copy.versionId);
+		const page = await u.t.query(api.kits.page.get, {
+			kitId: copy.kitId,
+			now: NOW,
+		});
+		const names =
+			page.kind === "shelf" ? page.kit.items.map((i) => i.name) : [];
+		expect(names).toEqual([
+			"Fifteen minutes away",
+			...ITEMS.slice(1).map((i) => i.name),
+		]);
+	});
+
+	it("removes and adds back on a link-only copy, and removes with kits switched off", async () => {
+		const u = await asNewUser();
+		const copy = await install(u, await seedKit(u));
+		const [timer, water] = copy.items as [
+			Doc<"kit_installs">["items"][number],
+			Doc<"kit_installs">["items"][number],
+		];
+		await u.root.run((ctx) =>
+			ctx.db.patch("kits", copy.kitId, { shelf: "none" })
+		);
+
+		expect(
+			await u.t.mutation(api.kits.install.removeItem, {
+				installId: copy._id,
+				itemKey: timer.itemKey,
+			})
+		).toEqual({ ok: true });
+		expect(
+			await u.t.mutation(api.kits.install.restoreItem, {
+				installId: copy._id,
+				itemKey: timer.itemKey,
+			})
+		).toEqual({ ok: true });
+		vi.stubEnv("KITS_ENABLED", "false");
+		expect(
+			await u.t.mutation(api.kits.install.removeItem, {
+				installId: copy._id,
+				itemKey: water.itemKey,
+			})
+		).toEqual({ ok: true });
+		// Adding back is a way into kits, so it stays shut while they're off.
+		expect(
+			await u.t.mutation(api.kits.install.restoreItem, {
+				installId: copy._id,
+				itemKey: water.itemKey,
+			})
+		).toEqual({ code: "closed", ok: false });
+		await settle(u);
+
+		const left = (await kitToolsLeft(u)).map((t) => t._id);
+		expect(left).not.toContain(timer.toolId);
+		expect(left).not.toContain(water.toolId);
+		expect(left).toHaveLength(ITEMS.length - 1);
 	});
 
 	it("refuses a restore that has nothing to restore, and one the kit no longer has", async () => {
@@ -494,7 +597,7 @@ describe("erasure runs the same purge for every install", () => {
 		const u = await asNewUser();
 		const a = await install(u, await seedKit(u));
 		await install(u, await seedKit(u, "Sunday scaries"));
-		const { later } = await learnFrom(
+		const { cardId, later } = await learnFrom(
 			u,
 			a.items[0]?.toolId as Id<"memory_items">
 		);
@@ -504,6 +607,12 @@ describe("erasure runs the same purge for every install", () => {
 		});
 		await settle(u);
 
+		// Memory's drain alone would take the events, check-ins and card (the
+		// wipe deletes the card), but it skips kit tools: only the kit purge
+		// takes those.
+		expect(
+			await u.root.run((ctx) => ctx.db.get("follow_up_cards", cardId))
+		).toBeNull();
 		expect(await rows(u)).toEqual({
 			checkIns: 0,
 			installs: 0,
@@ -519,7 +628,18 @@ describe("erasure runs the same purge for every install", () => {
 		const a = await install(u, await seedKit(u));
 		const b = await install(u, await seedKit(u, "Sunday scaries"));
 		await learnFrom(u, a.items[0]?.toolId as Id<"memory_items">);
-		await u.t.mutation(api.kits.install.uninstall, { installId: b._id });
+		// A purge left running whose own scheduled step never comes: only
+		// erasure can finish it.
+		await u.root.run(async (ctx) => {
+			await ctx.db.delete("kit_installs", b._id);
+			await ctx.db.insert("kit_purges", {
+				createdAt: Date.now(),
+				deleted: [],
+				emotionalProfileId: u.profileId,
+				installId: b._id,
+				phase: "tools",
+			});
+		});
 		// A kit tool whose copy is gone without a purge.
 		await u.root.run(async (ctx) => {
 			const tool = await ctx.db.get(
@@ -561,12 +681,34 @@ describe("with personal memory off", () => {
 		});
 		await u.root.run(async (ctx) => {
 			await ctx.db.patch("memory_items", water.toolId, { importance: 0.9 });
+			const cardId = await ctx.db.insert("follow_up_cards", {
+				cardText: "How's it sitting now?",
+				createdAt: Date.now(),
+				emotionalProfileId: u.profileId,
+				escalationDerived: false,
+				status: "resolved",
+				tier: "standard",
+				userResponse: "lighter",
+				workflowId: "wf1" as WorkflowId,
+			});
+			await ctx.db.insert("memory_outcome_events", {
+				answer: "lighter",
+				cardId,
+				createdAt: Date.now(),
+				emotionalProfileId: u.profileId,
+				importance: 0.9,
+				itemId: water.toolId,
+			});
 		});
 
 		await u.t.mutation(api.preferences.update, {
 			personalMemoryEnabled: false,
 		});
 		await settle(u);
+
+		expect((await rows(u)).outcomes).toBe(0);
+		expect(await kitToolsLeft(u)).toHaveLength(ITEMS.length);
+		expect(await u.t.query(api.kits.mine.holdsAny, {})).toBe(true);
 
 		const tool = await u.root.run((ctx) =>
 			ctx.db.get("memory_items", water.toolId)
