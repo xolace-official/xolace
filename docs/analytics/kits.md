@@ -1,0 +1,44 @@
+# Support kits: events and dashboard
+
+What the "Support kits" PostHog dashboard reads (#1223, spec #1230). Rules for every
+event: `.agents/rules/analytics.md`. Change an event and this file in the same PR.
+
+**Never sent:** a kit id, a need, an item name, a maker or a note. Per-kit numbers come
+from Convex, never PostHog.
+
+## Events
+
+App (`apps/mobile/src/lib/kit-analytics.ts`, called only from data hooks):
+
+| Event | When | Properties |
+|---|---|---|
+| `kit_page_opened` | a kit's page shows a kit on the shelf, once per kit per visit | `from` (shelf, link, installed), `kit_source` (shelf, link_only), `maker_type` (team, xolacer, partner, user) |
+
+Server (`packages/backend/convex/kits/analytics.ts`, `convex/memory/analytics.ts`):
+
+| Event | When | Properties |
+|---|---|---|
+| `kit_installed` | `kits.install.add` makes a new installed copy (not a re-add, not the maker's own) | `install_source` (shelf, link_in_app, link_after_install_referrer, link_after_install_paste), `item_count`, `kit_source`, `maker_type` |
+| `tool_used` | `memory.tools.markUsed` marks a tool used on finishing its content, for every tool; nothing with memory off | `origin` (own, kit), `item_kind` (exercise, track, read, xolacer, piece, vent, reflection, plain), `signal`, `plan` (free, plus), `from_stress_experiment`, plus `kit_source` and `maker_type` on kit tools |
+
+`signal` is the finish that marked it: `exercise_finished`, `read_finished` (a read
+finished, or Lantern's "helped"), `track_listened` (past the listen threshold), `xolacer_requested`,
+`vent_finished` (heard), `reflection_mirrored`, and later `timer_done`, `reached_out`,
+`did_it`. Opening an item never sends it. `from_stress_experiment` is false until stress
+experiments (#1244) derive it.
+
+**Plus:** no new event. A free user's track from a kit item opens the paywall on the
+`kit_item` surface (its line: the kit's steps are theirs either way), with
+`plus_upsell_tapped`/`_shown` with `surface: kit_item`; `library_paywall_shown`/`_tapped`
+carry `origin: kit_item` when the reader was opened from a kit item.
+
+The other server events #1223 settles (`stress_experiment_offered` …) are added here by
+the tickets that send them.
+
+## Dashboard
+
+- **Page opens by way in:** `kit_page_opened` broken down by `from`.
+- **Who makes what gets opened:** `kit_page_opened` broken down by `maker_type`.
+- **Adds:** `kit_installed` broken down by `install_source` and `maker_type`.
+- **Kit use:** people with a `tool_used` where `origin = kit` ÷ weekly active users; the
+  own-tools baseline is the same with `origin = own`.

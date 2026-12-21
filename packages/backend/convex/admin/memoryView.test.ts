@@ -4,7 +4,7 @@ import workpoolTest from "@convex-dev/workpool/test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
-import { seedSession } from "../test/fixtures.helpers";
+import { seedKitTools, seedSession } from "../test/fixtures.helpers";
 import {
 	asAdmin,
 	asNewUser,
@@ -436,6 +436,13 @@ describe("viewUserMemory: what it shows", () => {
 });
 
 describe("viewUserMemory: what it never shows", () => {
+	it("shows none of their kit tools, so never who installed which kit (#1189)", async () => {
+		const own = await item("Their dog is Max.");
+		await seedKitTools(user.root, user.profileId, 3);
+
+		expect(shownIds(await view())).toEqual([own]);
+	});
+
 	it("hides a forgotten item inside its undo window, every version and every line citing it", async () => {
 		const sessionId = await session();
 		const first = await item("Their dog is Max.", { latest: false, sessionId });
@@ -513,6 +520,48 @@ describe("viewUserMemory: what it never shows", () => {
 });
 
 describe("viewUserMemory: follow-ups and their outcome events (#1114)", () => {
+	it("shows a kit's tool a follow-up credited as a kit item, never by name (#1189)", async () => {
+		const [kitTool] = await seedKitTools(user.root, user.profileId, 1, {
+			text: "Box breathing",
+			whenToUse: "When it all gets loud",
+		});
+		if (!kitTool) {
+			throw new Error("no kit tool");
+		}
+		const own = await item("A walk helps them.", { type: "tool" });
+		const startedOn = await followUp();
+		const cardId = await followUp({
+			helpedPick: { at: Date.now(), itemId: kitTool },
+			toolStarted: { at: Date.now() - 5000, itemId: kitTool },
+		});
+		await outcome(cardId, kitTool, {
+			replaced: { itemId: own, startedCardId: startedOn },
+		});
+		const swapped = await followUp();
+		await outcome(swapped, own, {
+			replaced: { itemId: kitTool, startedCardId: startedOn },
+		});
+
+		const shown = (await view())?.followUps ?? [];
+		const byId = new Map(shown.map((f) => [f.id, f]));
+
+		expect(byId.get(cardId)).toMatchObject({
+			outcomes: [
+				{
+					replaced: { item: expect.objectContaining({ id: own }) },
+					tool: { kit: true },
+				},
+			],
+			picked: { item: { kit: true } },
+			started: { item: { kit: true } },
+		});
+		expect(byId.get(swapped)?.outcomes[0]?.replaced?.item).toEqual({
+			kit: true,
+		});
+		expect(JSON.stringify(shown)).not.toContain("Box breathing");
+		expect(JSON.stringify(shown)).not.toContain(kitTool);
+	});
+
 	it("lists a follow-up's anchor kind, anchored item, questions and answer beside the outcome event it recorded", async () => {
 		const sessionId = await session();
 		const walk = await item("A walk round the block helps them settle.", {

@@ -30,6 +30,8 @@ export interface YouHome {
 		buyFreeze: () => void;
 		openPlus: () => void;
 		openRemember: () => void;
+		/** "Your kits" (#1234). */
+		openKits: () => void;
 		checkIn: (card: FollowUpCard) => void;
 		closeFollowUp: (card: FollowUpCard) => void;
 		loadMoreFollowUps: () => void;
@@ -53,6 +55,8 @@ export interface YouHome {
 		steadiness: SteadinessCard | undefined;
 		intensity: IntensityWeek | null | undefined;
 		plusRow: boolean;
+		/** Kits added, for the "Your kits" row; null hides it (kits off, or loading). */
+		kits: number | null;
 		/** Guesses waiting on What Xolace remembers (#1080); undefined while it loads. */
 		guessesToCheck: number | undefined;
 		followUps: {

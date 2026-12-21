@@ -25,6 +25,7 @@ import { useReadingPrefs } from "@/features/lantern/reader/use-reading-prefs";
 import { useEntryActions } from "@/features/lantern/use-entry-actions";
 import { playResonanceToggle, playSoftPress } from "@/lib/haptics";
 import { type ReaderFrom, trackLibrary } from "@/lib/library-analytics";
+import { useMarkToolUsed } from "@/lib/tool-use/use-mark-tool-used";
 import { usePushOnce } from "@/lib/use-push-once";
 import { useAppStore } from "@/store/store";
 
@@ -66,6 +67,7 @@ export function useReader(
 	const next = useQuery(api.library.next.getNext, { entryId: entry._id, hub });
 	const prefs = useReadingPrefs();
 	const record = useRecord();
+	const markToolUsed = useMarkToolUsed();
 	const { share } = useEntryActions();
 	const setPrompt = useAppStore((s) => s.setPendingEventPrompt);
 	const once = usePushOnce();
@@ -110,6 +112,10 @@ export function useReader(
 				const helped = !state?.helped;
 				(helped ? playResonanceToggle : playSoftPress)();
 				record({ entryId: entry._id, helped }).catch(() => undefined);
+				if (helped) {
+					// Marks the tool that opened it (if one did) used, and nothing more.
+					markToolUsed({ key: entry.slug, kind: "read" }, "read_finished");
+				}
 				trackLibrary(posthog, "library_entry_helped", {
 					helped,
 					slug: entry.slug,

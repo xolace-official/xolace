@@ -370,6 +370,9 @@ export const DICTATION_MAX_TAKE_MS = 180_000;
 export const BRIDGE_NAME_MAX_CHARS = 60;
 export const BRIDGE_ADDRESS_TERM_MAX_CHARS = 40;
 
+/** The whole minutes an installer may set a kit's timer item to (#1235). */
+export const KIT_TIMER_MINUTES = { max: 120, min: 1 } as const;
+
 /**
  * What staff and the feedback inbox call each `product_feedback` kind,
  * in the order admin lists them.

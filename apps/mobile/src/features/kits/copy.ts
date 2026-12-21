@@ -1,0 +1,90 @@
+/** Every string on a support kit's page. Card and maker words: `@/components/support-kit/copy`. */
+export const KIT_PAGE = {
+	add: {
+		added: "Added to your kits",
+		already: "Already in your kits",
+		button: "Add",
+		failed: "Couldn't add the kit. Try again.",
+		inYourKits: "In your kits",
+		view: "View",
+	},
+	/** No reason: switched off, delisted, taken down and unknown all read the same. */
+	closed: "This kit isn't available anymore",
+	crisis: "Not safe right now? Get help now",
+	disclaimer: "Tips from people, not medical advice or treatment.",
+	item: {
+		howToTell: "How you can tell it worked",
+		/** The item's button, by what it opens. */
+		open: {
+			exercise: "Start the exercise",
+			read: "Read it",
+			reflection: "Reflect",
+			track: "Play the track",
+			vent: "Vent",
+			xolacer: "Find a Xolacer",
+		},
+		/** A plain item's actions on their copy (#1235). */
+		plain: {
+			call: "Call",
+			change: "Change",
+			changeMinutes: "Change minutes",
+			choose: "Choose someone",
+			didIt: "I did it",
+			didItDone: "Nice one.",
+			failed: "Couldn't save that. Try again.",
+			fewer: "Fewer minutes",
+			message: "Message",
+			minutes: (m: number) => `${m} min`,
+			more: "More minutes",
+			noNumber: "Couldn't open that. Try choosing them again.",
+			saveMinutes: "Save",
+			startTimer: (m: number) => `Start the timer · ${m} min`,
+			unfilled: "No one chosen yet.",
+		},
+		steps: "Steps",
+		/** Content that's gone: the item stays, as a plain one. */
+		unavailable: "No longer in Xolace",
+		whenToUse: "When to use it",
+	},
+	loading: "Loading the kit",
+	madeBy: "Made by",
+	report: { ask: "Something wrong with this kit?", link: "Let us know" },
+	whatYouGet: {
+		line: "Each one becomes yours to change. Use what helps, skip the rest.",
+		title: "What you'll get",
+	},
+	yours: "You made this kit",
+} as const;
+
+/** Every string on "Your kits". */
+export const YOUR_KITS = {
+	closed: "Kits aren't available right now",
+	empty: "Kits you add show up here.",
+	find: "Find a kit",
+	installed: "Installed",
+	loading: "Loading your kits",
+	title: "Your kits",
+} as const;
+
+/** The kit timer screen (#1235). */
+export const KIT_TIMER = {
+	close: "Stop the timer",
+	done: "Time's up",
+	doneLine: "That counts. Come back to it whenever it helps.",
+	finish: "Done",
+	left: "left",
+	// Names no item: what may reach the lock screen follows #1250's `touchesCare`.
+	notification: "Your timer's done",
+	notificationBody: "Your kit timer is done.",
+} as const;
+
+/** The sheet that fills a reach out slot (#1235). */
+export const REACH_OUT = {
+	contact: "Choose from your contacts",
+	contactLine: "They stay on this phone. Xolace never gets their number.",
+	failed: "Couldn't save that. Try again.",
+	noNumber: "That contact has no phone number.",
+	people: "Your people",
+	peopleOff: "Personal memory is off, so only your contacts are here.",
+	title: (slot: string) => slot,
+} as const;

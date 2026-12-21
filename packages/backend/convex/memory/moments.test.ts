@@ -7,6 +7,7 @@ import { api, internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import {
 	cancelWelcome,
+	seedKitTools,
 	seedMetadata,
 	seedSession,
 } from "../test/fixtures.helpers";
@@ -551,6 +552,19 @@ describe("an anticipated moment in the mirror and Talk (#1087)", () => {
 		expect((await turnMemory("dailyQuote")).profile ?? "").not.toContain(
 			"Around now"
 		);
+	});
+
+	it("never offers a kit's tool as what helped, however many they've added (#1189)", async () => {
+		await keepTool("A walk round the park helps them.", "when work gets loud");
+		await seedKitTools(user.root, user.profileId, 60, {
+			text: "Box breathing before the Sunday dread",
+			whenToUse: "the Sunday dread before Monday at work",
+		});
+		await seenOnSundays([0, 1, 2]);
+		vi.setSystemTime(Date.UTC(2026, 11, 20, 12));
+		const { profile } = await turnMemory("talk");
+		expect(profile).toContain("A walk round the park helps them.");
+		expect(profile).not.toContain("Box breathing");
 	});
 
 	it("says a tool that fits nothing about it isn't tied to it", async () => {

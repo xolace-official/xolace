@@ -122,6 +122,11 @@ export const COPY = {
 	insights: {
 		bring: "What you bring most",
 		chip: (word: string) => word,
+		kits: {
+			added: (n: number) => (n === 1 ? "1 kit added" : `${n} kits added`),
+			none: "Find what helped someone else",
+			title: "Your kits",
+		},
 		mood: {
 			heavier: "Some sessions surface things that feel heavier at close.",
 			lighter: "Most of your sessions end lighter.",

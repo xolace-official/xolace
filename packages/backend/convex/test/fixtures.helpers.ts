@@ -193,3 +193,49 @@ export function classificationArgs(
 		...args,
 	};
 }
+
+/**
+ * `count` kit tools (#1189), newer than anything seeded before them, as one
+ * kit's install would add them. Enough of them overflow a reader's limit.
+ */
+export async function seedKitTools(
+	root: Root,
+	profileId: Id<"emotional_profiles">,
+	count: number,
+	tool: { text: string; whenToUse: string } = {
+		text: "A kit's tool",
+		whenToUse: "When it all gets loud",
+	}
+): Promise<Id<"memory_items">[]> {
+	const now = Date.now();
+	return await root.run(async (ctx) => {
+		const ids: Id<"memory_items">[] = [];
+		for (let i = 0; i < count; i++) {
+			ids.push(
+				await ctx.db.insert("memory_items", {
+					createdAt: now,
+					emotionalProfileId: profileId,
+					fromKit: true,
+					importance: 0.6,
+					lastSeenAt: now,
+					latest: true,
+					origin: "stated",
+					sightings: 1,
+					source: {
+						installId: "install1",
+						itemKey: `item${i}`,
+						kind: "kit",
+						kitId: "exam-night",
+						version: 1,
+					},
+					status: "confirmed",
+					text: tool.text,
+					tool: { name: tool.text, steps: [], whenToUse: tool.whenToUse },
+					type: "tool",
+					version: 1,
+				})
+			);
+		}
+		return ids;
+	});
+}

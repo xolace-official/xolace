@@ -159,6 +159,11 @@ Rules that keep tests honest:
   `dev-seed-follow-up-answered`, seeds the tool check-in answered Not this time and
   opens that link (`follow-up-answered-elsewhere`).
   The saved follow-up flows still tap the answers by their label ("Feeling lighter").
+  Support kits (#1234): Explore's shelf cards (`kits-shelf-<n>`), the kit page
+  (`kit-page`), Add (`kit-add`, then `kit-in-your-kits` once added), each item's open
+  button (`kit-item-open-<n>`), Your kits (`your-kits-screen`, each installed kit
+  `your-kits-installed-<n>`, `your-kits-find`), You's row (`you-kits-row`) and Sit with
+  this (`sit-screen`). `kits-add-and-open` needs a team kit seeded on your deployment.
 - **Read a field or switch whole.** The runner reads a text field as its label then its
   text ("What helped? Optional Music on the way home"), and a switch as its label then
   `0` or `1`: check a field with `contains`, a switch's state with the whole string.

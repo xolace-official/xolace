@@ -1,7 +1,7 @@
 import { api } from "@xolace/backend/api";
 import type { Id } from "@xolace/backend/dataModel";
 import { useConvex, useConvexAuth, useMutation, useQuery } from "convex/react";
-import { router } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { usePostHog } from "posthog-react-native";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { logDropped } from "@/features/lantern/reader/use-read-signals";
@@ -44,6 +44,8 @@ export function useEntryAudio(
 	const convex = useConvex();
 	const posthog = usePostHog();
 	const openPaywall = usePaywall((s) => s.open);
+	const { from } = useLocalSearchParams<{ from?: string }>();
+	const fromKit = from === "kit_item";
 	const entitlement = useQuery(api.premium.getEntitlement);
 	const isPlus = entitlement?.isPlus ?? false;
 	const p = usePlayback(
@@ -79,8 +81,9 @@ export function useEntryAudio(
 		trackLibrary(posthog, "library_paywall_shown", {
 			slug,
 			trigger: "audio_preview",
+			...(fromKit ? { origin: "kit_item" } : {}),
 		});
-	}, [endedUrl, posthog, slug]);
+	}, [endedUrl, posthog, slug, fromKit]);
 
 	const record = useMutation(api.library.reads.record);
 	const [listened, setListened] = useState(false);
@@ -125,6 +128,7 @@ export function useEntryAudio(
 			trackLibrary(posthog, "library_paywall_tapped", {
 				slug,
 				trigger: "audio_preview",
+				...(fromKit ? { origin: "kit_item" } : {}),
 			});
 			openPaywall("library_audio");
 		},

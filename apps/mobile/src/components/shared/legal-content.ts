@@ -10,7 +10,7 @@ export const PRIVACY_POLICY: LegalDocument = {
 	fullUrl: "https://xolaceinc.com/privacy",
 	sections: [
 		{
-			body: "We collect your account info (auth ID from Google or Apple), the text, AI-generated reflections, and session metadata like duration, features used, and app lifecycle events.",
+			body: "We collect your account info (auth ID from Google or Apple), the text, AI-generated reflections, and session metadata like duration, features used, and app lifecycle events. If you let Xolace open your contacts to pick someone for a support kit, only the contact you pick is read, and their name and number stay on your phone: they never reach our servers, and they are removed from the phone when you sign out, wipe your data or delete your account.",
 			heading: "What We Collect",
 		},
 		{

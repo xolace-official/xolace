@@ -1,0 +1,179 @@
+import { type Infer, v } from "convex/values";
+
+/**
+ * What a support kit holds, as settled in #1183 and #1217. Every union here is
+ * widened, never narrowed (store-gap): an app that meets a kind or credit it
+ * doesn't know draws a plain item or no maker line.
+ */
+
+export const makerTypeValidator = v.union(
+	v.literal("user"),
+	v.literal("xolacer"),
+	v.literal("partner"),
+	v.literal("team")
+);
+export type MakerType = Infer<typeof makerTypeValidator>;
+
+/**
+ * The credit a kit shows, typed by the maker and never read from their
+ * profile. Absent on a user's kit until they're first asked for it (at the
+ * first Send a link). Withdrawal and account deletion turn it into "former".
+ */
+export const creditValidator = v.union(
+	v.object({
+		campus: v.optional(v.string()),
+		firstName: v.string(),
+		kind: v.literal("person"),
+	}),
+	v.object({ kind: v.literal("partner"), name: v.string() }),
+	v.object({ kind: v.literal("team") }),
+	v.object({ kind: v.literal("former") })
+);
+export type KitCredit = Infer<typeof creditValidator>;
+
+export const shelfStateValidator = v.union(
+	v.literal("none"),
+	v.literal("listed"),
+	v.literal("delisted"),
+	v.literal("taken_down"),
+	v.literal("withdrawn")
+);
+
+/** What an item's text says, the same shape as a tool memory item. */
+const itemText = {
+	howToTell: v.string(),
+	/** Stable across versions; a new key when what the item opens changes. */
+	itemKey: v.string(),
+	name: v.string(),
+	/** The maker's "why it helped me". Never becomes a memory item. */
+	note: v.optional(v.string()),
+	steps: v.array(v.string()),
+	whenToUse: v.string(),
+};
+
+/** Who wrote an item's words, and which of Xolace's flags the maker kept. */
+const itemProvenance = {
+	draftedBy: v.union(v.literal("xolace"), v.literal("maker")),
+	keptFlags: v.optional(
+		v.array(v.union(v.literal("names_person"), v.literal("names_condition")))
+	),
+};
+
+/**
+ * A Xolace item points at its content by a key that is the same on every
+ * deployment, never a database id: an exercise by `exercises.title`, a track
+ * by `audio_tracks.slug`, a Lantern read by `library_entries.slug`, a Xolacer
+ * by specialty slug only, a piece by the maker's own piece.
+ */
+const keyedKind = v.union(
+	v.literal("exercise"),
+	v.literal("track"),
+	v.literal("read"),
+	v.literal("xolacer"),
+	v.literal("piece")
+);
+
+export const plainActionValidator = v.union(
+	v.object({ kind: v.literal("timer"), minutes: v.number() }),
+	/** A slot the installer fills from their own people, e.g. "someone who makes you laugh". */
+	v.object({ kind: v.literal("reach_out"), slot: v.string() })
+);
+
+export const kitItemValidator = v.union(
+	v.object({
+		...itemText,
+		...itemProvenance,
+		contentKey: v.string(),
+		kind: keyedKind,
+	}),
+	v.object({
+		...itemText,
+		...itemProvenance,
+		kind: v.union(v.literal("vent"), v.literal("reflection")),
+	}),
+	v.object({
+		...itemText,
+		...itemProvenance,
+		action: v.optional(plainActionValidator),
+		kind: v.literal("plain"),
+	})
+);
+export type KitItem = Infer<typeof kitItemValidator>;
+export type KitItemKind = KitItem["kind"];
+
+/**
+ * Where an add came from (#1223, amending #1217's list): the shelf or a kit's
+ * page in the app, or a link opened in the app or carried through an install.
+ */
+export const installSourceValidator = v.union(
+	v.literal("shelf"),
+	v.literal("link_in_app"),
+	v.literal("link_after_install_referrer"),
+	v.literal("link_after_install_paste")
+);
+export type InstallSource = Infer<typeof installSourceValidator>;
+
+/**
+ * A reach out slot's fill: a `person` memory item, or a contact kept on the
+ * phone. `deviceKey` is a random key of that one install of the app, so the
+ * phone that picked the contact knows the fill is still its own; it names
+ * nothing about the person, the contact or the phone. Older fills have none.
+ */
+export const reachOutFillValidator = v.union(
+	v.object({ personItemId: v.id("memory_items") }),
+	v.object({ deviceKey: v.optional(v.string()), onDevice: v.literal(true) })
+);
+
+/** One kit item in someone's installed kit: membership, never the words. */
+export const installItemValidator = v.object({
+	/** Back-offs for unasked offers (#1195): "heavier" answers, ignored offers. */
+	heavierCount: v.optional(v.number()),
+	ignoredCount: v.optional(v.number()),
+	itemKey: v.string(),
+	/** Not offered again before this. */
+	quietUntil: v.optional(v.number()),
+	reachOut: v.optional(reachOutFillValidator),
+	removed: v.optional(v.boolean()),
+	timerMinutes: v.optional(v.number()),
+	/** The tool chain the item became: its first version's id. */
+	toolId: v.id("memory_items"),
+	userEditedAt: v.optional(v.number()),
+	/** The kit version this item last took its words from. */
+	version: v.number(),
+});
+export type InstallItem = Infer<typeof installItemValidator>;
+
+// ---- What a client reads. No maker id, ever (#1217). ----
+
+export const clientMakerValidator = v.object({
+	credit: v.optional(creditValidator),
+	type: makerTypeValidator,
+});
+
+export const clientNeedValidator = v.object({
+	label: v.string(),
+	slug: v.string(),
+});
+
+export const kitCardValidator = v.object({
+	coverKey: v.string(),
+	id: v.id("kits"),
+	itemKinds: v.array(v.string()),
+	maker: clientMakerValidator,
+	name: v.string(),
+	needs: v.array(clientNeedValidator),
+});
+
+export const clientItemValidator = v.object({
+	action: v.optional(plainActionValidator),
+	contentKey: v.optional(v.string()),
+	howToTell: v.string(),
+	itemKey: v.string(),
+	kind: v.string(),
+	name: v.string(),
+	note: v.optional(v.string()),
+	steps: v.array(v.string()),
+	/** The content it opens is gone: draw it as a plain item marked unavailable. */
+	unavailable: v.optional(v.literal(true)),
+	whenToUse: v.string(),
+});

@@ -1,4 +1,5 @@
 import { createContext, type ReactNode, use } from "react";
+import type { KitsSection } from "@/components/support-kit/support-kit-model";
 import type { DoorId } from "@/features/explore/copy";
 import type {
 	ContinueCard,
@@ -23,6 +24,7 @@ export interface HomeState {
 	fresh: ShelfTrack[] | undefined;
 	hearing: string | null;
 	hour: HomeTrack[] | undefined;
+	kits: KitsSection | null | undefined;
 	locked: boolean;
 	nowPlaying: string | null;
 	phase: DayPhase;
@@ -36,6 +38,7 @@ export interface HomeActions {
 	hearEnd: (key: string) => void;
 	hearStart: (key: string, slug: string) => void;
 	open: (it: HomeItem, from: HomeFrom) => void;
+	openKit: (kitId: string) => void;
 	playHere: (t: Playable, from: HomeFrom, at?: number) => void;
 	removeContinue: (c: ContinueCard) => void;
 	resume: (c: ContinueCard) => void;

@@ -33,6 +33,18 @@ describe("where Sit reads its exercise", () => {
 			standalone: null,
 		});
 	});
+
+	it("plays a kit item's exercise by its title, Three breaths without one", () => {
+		expect(sitSource("kit", ids, "Box breathing")).toEqual({
+			sessionId: null,
+			standalone: "Box breathing",
+		});
+		expect(sitSource("kit", ids)).toEqual({
+			sessionId: null,
+			standalone: "reset",
+		});
+		expect(sitSource("today", ids, "Box breathing").standalone).toBe("reset");
+	});
 });
 
 const PRODUCTION_MESSAGE =

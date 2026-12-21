@@ -14,6 +14,7 @@ import {
 	revenuecatMock,
 } from "../test/mocks.helpers";
 import { itemKey } from "./items";
+import { KIT_TOOL_WEIGHT } from "./toolOutcomes";
 
 const store = vi.hoisted(() => new Map<string, FakeRagEntry>());
 vi.mock("../rag", () => ragFake(store));
@@ -213,6 +214,7 @@ async function seedToolOfEach(sessionId: Id<"sessions">) {
 				...(name === "session" ? { quote: "the walk helped", sessionId } : {}),
 				sightings: 1,
 				source,
+				...(name === "kit" ? { fromKit: true as const } : {}),
 				status: name === "kit" ? "confirmed" : "suggested",
 				text: `A ${name} tool helps them.`,
 				tool: { steps: ["Breathe"], whenToUse: "When it gets loud." },
@@ -256,6 +258,8 @@ async function seedOutcome(
 			itemId,
 			sessionId,
 		});
+		// The weight the answer moved, as crediting the card does.
+		await ctx.db.patch("memory_items", itemId, { importance: 0.7 });
 	});
 }
 
@@ -304,7 +308,7 @@ describe("every source, and what tools earned, follow their sources (#1079)", ()
 		).toBe(true);
 	});
 
-	it("memory off takes every source and every outcome", async () => {
+	it("memory off takes every learned source and every outcome, and keeps a kit's tool (#1189)", async () => {
 		const sessionId = await seedSession(user.root, user.profileId);
 		const ids = await seedToolOfEach(sessionId);
 		await seedOutcome(sessionId, ids.kit as Id<"memory_items">);
@@ -314,8 +318,15 @@ describe("every source, and what tools earned, follow their sources (#1079)", ()
 		});
 		await user.root.finishAllScheduledFunctions(vi.runAllTimers);
 
-		expect(await leftOfEach()).toEqual({ outcomes: 0, sources: [] });
-		expect(await left()).toMatchObject({ lane: 0 });
+		expect(await leftOfEach()).toEqual({ outcomes: 0, sources: ["kit"] });
+		for (const own of [ids.session, ids.user] as Id<"memory_items">[]) {
+			expect(store.has(`${user.profileId}|${itemKey(own)}`)).toBe(false);
+		}
+		const kit = await user.root.run((ctx) =>
+			ctx.db.get("memory_items", ids.kit as Id<"memory_items">)
+		);
+		expect(kit).toMatchObject({ importance: KIT_TOOL_WEIGHT });
+		expect(kit?.usedAt).toBeUndefined();
 	});
 
 	it("the data wipe takes every source and every outcome", async () => {

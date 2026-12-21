@@ -1,6 +1,7 @@
 import { captureException } from "@sentry/react-native";
 import type { Widget } from "expo-widgets";
 import { Platform } from "react-native";
+import { clearAccountDeviceData } from "../storage/account-device-data";
 import { neutralPayload, type WidgetPayload } from "./payload";
 import {
 	type QuickActionPayload,
@@ -212,10 +213,18 @@ export async function clearWidget(): Promise<void> {
  * `signOut`, with the widget cleared before Clerk drops the session: every
  * sign-out goes through this. If the sign-out fails the account is still
  * signed in, so its writes count again (the next one redraws the widget).
+ * What the account kept on the phone about other people goes too
+ * (`clearAccountDeviceData`), whether or not the sign-out then succeeds; a
+ * failure to clear it never keeps anyone signed in.
  */
 export function clearingWidget<T>(signOut: () => Promise<T>) {
 	return async (): Promise<T> => {
-		await clearWidget();
+		await Promise.all([
+			clearWidget(),
+			clearAccountDeviceData().catch((error: unknown) =>
+				captureException(error)
+			),
+		]);
 		try {
 			return await signOut();
 		} catch (error) {

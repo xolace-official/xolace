@@ -52,6 +52,7 @@ import {
 } from "./forgetPolicy";
 import { isTold, mentionsAll, touchesCare, wordsOf } from "./itemPolicy";
 import { memoryItemToolValidator } from "./itemValidators";
+import { isKitTool } from "./kitTools";
 import {
 	awaitsSightings,
 	isMomentNow,
@@ -717,9 +718,10 @@ const latestOfType = (
 ) =>
 	ctx.db
 		.query("memory_items")
-		.withIndex("by_emotionalProfileId_and_type_and_latest", (q) =>
+		.withIndex("by_emotionalProfileId_and_fromKit_and_type_and_latest", (q) =>
 			q
 				.eq("emotionalProfileId", access.profileId)
+				.eq("fromKit", undefined)
 				.eq("type", type)
 				.eq("latest", true)
 		)
@@ -1148,7 +1150,9 @@ async function keptItem(
 		!access.personalMemory ||
 		item.emotionalProfileId !== access.profileId ||
 		item.forgetId !== undefined ||
-		item.createdAt < access.since
+		// A kit tool isn't learned, so memory turned back on doesn't hide one
+		// added while it was off. Forgetting and erasing a kit is #1236's.
+		(item.createdAt < access.since && !isKitTool(item))
 	) {
 		return null;
 	}
@@ -1213,8 +1217,11 @@ export async function rememberedItems(
 	}
 	const latest = await ctx.db
 		.query("memory_items")
-		.withIndex("by_emotionalProfileId_and_latest", (q) =>
-			q.eq("emotionalProfileId", access.profileId).eq("latest", true)
+		.withIndex("by_emotionalProfileId_and_fromKit_and_latest", (q) =>
+			q
+				.eq("emotionalProfileId", access.profileId)
+				.eq("fromKit", undefined)
+				.eq("latest", true)
 		)
 		.order("desc")
 		.take(read);
@@ -1239,8 +1246,11 @@ export async function rememberedItemsPage(
 	}
 	const read = await ctx.db
 		.query("memory_items")
-		.withIndex("by_emotionalProfileId_and_latest", (q) =>
-			q.eq("emotionalProfileId", access.profileId).eq("latest", true)
+		.withIndex("by_emotionalProfileId_and_fromKit_and_latest", (q) =>
+			q
+				.eq("emotionalProfileId", access.profileId)
+				.eq("fromKit", undefined)
+				.eq("latest", true)
 		)
 		.order("desc")
 		.paginate(paginationOpts);
@@ -1482,7 +1492,7 @@ async function anchorFrom(
 		[...keptFrom, ...(await rule.alsoIn())].map((i) => [i._id, i])
 	).values()) {
 		const held = await heldItem(ctx, access, item, now);
-		if (held && rule.may(held)) {
+		if (held && !isKitTool(held) && rule.may(held)) {
 			found.push(held);
 		}
 	}
@@ -1617,6 +1627,56 @@ async function anchoredItem(
 	return newest?.type === item.type
 		? await heldItem(ctx, access, newest, now)
 		: null;
+}
+
+const PEOPLE_READ = 50;
+
+/**
+ * Their own people, to fill a kit's reach out slot (#1235): told `person` items
+ * they can still see, newest first. None with personal memory off.
+ */
+export async function toldPeople(
+	ctx: QueryCtx,
+	access: MemoryAccess,
+	now: number
+): Promise<Doc<"memory_items">[]> {
+	if (!access.personalMemory) {
+		return [];
+	}
+	const latest = await ctx.db
+		.query("memory_items")
+		.withIndex("by_emotionalProfileId_and_fromKit_and_type_and_latest", (q) =>
+			q
+				.eq("emotionalProfileId", access.profileId)
+				.eq("fromKit", undefined)
+				.eq("type", "person")
+				.eq("latest", true)
+		)
+		.order("desc")
+		.take(PEOPLE_READ);
+	const people: Doc<"memory_items">[] = [];
+	for (const item of latest) {
+		const held = await heldItem(ctx, access, item, now);
+		if (held && isTold(held)) {
+			people.push(held);
+		}
+	}
+	return people;
+}
+
+/**
+ * The person a reach out slot holds (#1235): the newest version of their
+ * chain while they can still see it; null once it's forgotten, erased, or
+ * personal memory is off, so the slot reads as unfilled, never a dead name.
+ */
+export async function filledPerson(
+	ctx: QueryCtx,
+	access: MemoryAccess,
+	itemId: Id<"memory_items">,
+	now: number
+): Promise<Doc<"memory_items"> | null> {
+	const item = await anchoredItem(ctx, access, itemId, now);
+	return item?.type === "person" && isTold(item) ? item : null;
 }
 
 export async function anchoredTool(
@@ -1759,7 +1819,12 @@ export async function toolsToOffer(
 	}
 	const offered = new Map<Id<"memory_items">, Doc<"memory_items">>();
 	const add = (tool: Doc<"memory_items"> | null) => {
-		if (tool?.tool && isTold(tool) && !offered.has(tool._id)) {
+		if (
+			tool?.tool &&
+			isTold(tool) &&
+			!isKitTool(tool) &&
+			!offered.has(tool._id)
+		) {
 			offered.set(tool._id, tool);
 		}
 	};
@@ -1804,6 +1869,7 @@ export const screenTools = internalQuery({
 			if (
 				item?.type === "tool" &&
 				item.tool &&
+				!isKitTool(item) &&
 				(await itemInReach(ctx, access, item, now))
 			) {
 				seen.push({
@@ -2142,11 +2208,12 @@ export async function adminMemory(
 		};
 	}
 	const now = Date.now();
-	// The index is [profile, latest]: descending puts newest versions first.
+	// The index is [profile, fromKit, latest]: descending puts newest versions
+	// first. Kit tools stay out: admin never shows who installed which kit.
 	const rows = await ctx.db
 		.query("memory_items")
-		.withIndex("by_emotionalProfileId_and_latest", (q) =>
-			q.eq("emotionalProfileId", access.profileId)
+		.withIndex("by_emotionalProfileId_and_fromKit_and_latest", (q) =>
+			q.eq("emotionalProfileId", access.profileId).eq("fromKit", undefined)
 		)
 		.order("desc")
 		.take(ADMIN_ITEMS);

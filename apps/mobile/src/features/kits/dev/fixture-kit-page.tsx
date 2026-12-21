@@ -1,0 +1,28 @@
+import { router } from "expo-router";
+import type { KitPageState } from "../kit-page-data";
+import { KitPageProvider } from "../kit-page-data";
+import { KitPageScreen } from "../kit-page-screen";
+
+/** The kit page on fixtures: no backend; only the crisis link and Your kits go anywhere. */
+export function FixtureKitPage({ state }: { state: KitPageState }) {
+	return (
+		<KitPageProvider
+			value={{
+				actions: {
+					add: () => undefined,
+					didIt: () => undefined,
+					fillReachOut: () => undefined,
+					getHelp: () => router.push("/crisis-resources"),
+					openItem: () => undefined,
+					reachOut: () => undefined,
+					setTimerMinutes: () => undefined,
+					startTimer: () => undefined,
+					viewYourKits: () => router.push("/kits"),
+				},
+				state,
+			}}
+		>
+			<KitPageScreen />
+		</KitPageProvider>
+	);
+}

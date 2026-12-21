@@ -2,10 +2,12 @@ import { getClerkInstance } from "@clerk/expo";
 import { api } from "@xolace/backend/convex/_generated/api";
 import type { Id } from "@xolace/backend/convex/_generated/dataModel";
 import { useConvex, useMutation } from "convex/react";
-import { useEffect, useRef } from "react";
+import { useEffect, useEffectEvent, useRef } from "react";
 import { type PlaybackReturn, usePlayback } from "@/lib/audio/use-playback";
 import { MINUTE_MS, queryNow } from "@/lib/convex/use-query-now";
 import type { BoundTrack } from "@/lib/now-playing/now-playing-store";
+import { trackStopped } from "@/lib/tool-use/tool-use-store";
+import { useMarkToolUsed } from "@/lib/tool-use/use-mark-tool-used";
 import { sendListen, startListen, tickListen } from "./listen-tracker";
 import { getLockScreenMetadata } from "./lock-screen-metadata";
 import {
@@ -41,6 +43,12 @@ export function useTrackPlayback(
 	const convex = useConvex();
 	const completeStep = useMutation(api.paths.completeStep);
 	const recordListen = useMutation(api.audio.listens.recordListen);
+	const markToolUsed = useMarkToolUsed();
+	const markListened = useEffectEvent(() =>
+		markToolUsed({ key: slug, kind: "track" }, "track_listened")
+	);
+	// biome-ignore lint/plugin/no-unreasoned-effect: ends the opened tool's use (the tool-use store) when this track's player closes for good, not on a retry.
+	useEffect(() => () => trackStopped(slug), [slug]);
 	const recordProgress = useMutation(api.audio.progress.record);
 	const p = usePlayback(
 		slug,
@@ -97,6 +105,8 @@ export function useTrackPlayback(
 			() => recordListen({ trackId }),
 			() => currentAccount() === heardBy
 		);
+		// Past the listen threshold: the tool that opened this track, if one did, was used.
+		markListened();
 	}, [
 		p.currentTime,
 		p.isPlaying,

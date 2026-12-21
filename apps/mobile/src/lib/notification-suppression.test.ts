@@ -32,6 +32,10 @@ describe("suppressedInForeground", () => {
 		expect(suppressedInForeground({ screen: "quotes" })).toBe(false);
 	});
 
+	it("suppresses a kit timer's end: its screen says it (#1235)", () => {
+		expect(suppressedInForeground({ type: "kit_timer" })).toBe(true);
+	});
+
 	it("always suppresses a piece's push: the app shows its own banner (#1005)", () => {
 		expect(suppressedInForeground({ pieceId: "p1", type: "piece_ready" })).toBe(
 			true

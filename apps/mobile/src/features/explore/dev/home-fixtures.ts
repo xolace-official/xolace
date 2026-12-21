@@ -1,4 +1,5 @@
 import type { Id } from "@xolace/backend/dataModel";
+import type { KitsSection } from "@/components/support-kit/support-kit-model";
 import { art } from "@/features/explore/dev/covers";
 import { type TrackId, trackOf } from "@/features/explore/dev/fixtures";
 import type {
@@ -150,3 +151,41 @@ export const SHORT: ShortItem[] = [
 	{ kind: "track", plus: true, track: homeTrack("notonly") },
 	{ entry: ENTRIES.breakk, kind: "entry", plus: false },
 ];
+
+/** Explore's support kits section, as `kits.shelf.section` returns it. */
+export const KITS: KitsSection = {
+	kits: [
+		{
+			coverKey: "dawn",
+			id: "kit_exam_night" as Id<"kits">,
+			itemKinds: ["exercise", "plain", "vent", "plain"],
+			maker: { credit: { kind: "team" }, type: "team" },
+			name: "Exam night, sorted",
+			needs: [{ label: "Exams", slug: "exams" }],
+		},
+		{
+			coverKey: "fern",
+			id: "kit_first_week" as Id<"kits">,
+			itemKinds: ["xolacer", "track", "reflection"],
+			maker: {
+				credit: { campus: "KNUST", firstName: "Ama", kind: "person" },
+				type: "xolacer",
+			},
+			name: "First week on campus",
+			needs: [{ label: "New place", slug: "new_place" }],
+		},
+		{
+			coverKey: "a-cover-from-the-future",
+			id: "kit_sleep" as Id<"kits">,
+			itemKinds: ["track", "hologram", "read"],
+			maker: {
+				credit: { kind: "partner", name: "Campus Care" },
+				type: "partner",
+			},
+			name: "When sleep won't come",
+			needs: [{ label: "Sleep", slug: "sleep" }],
+		},
+	],
+	line: "What helps, from people who've been there",
+	title: "Kits for exam season",
+};

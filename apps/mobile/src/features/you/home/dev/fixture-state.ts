@@ -73,6 +73,7 @@ export function fixtureYou({
 			openAvatar: noop,
 			openBadges: noop,
 			openEarlierWeeks: noop,
+			openKits: noop,
 			openPlus: noop,
 			openRemember: noop,
 			openSettings: noop,
@@ -106,6 +107,7 @@ export function fixtureYou({
 				hidden.includes("week") || summary.sessionCount < 1
 					? null
 					: fixtureIntensity({ earlier: earlierWeek, plus, week }),
+			kits: kind === "new" ? 0 : 2,
 			patterns: patternRows(
 				summary.sessionCount,
 				"lighter",

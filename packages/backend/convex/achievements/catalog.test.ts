@@ -64,6 +64,7 @@ describe("launch catalog (#683, #687)", () => {
 			["exploring", "shared-reflection", 10],
 			["exploring", "first-listen", 10],
 			["exploring", "first-letter", 10],
+			["exploring", "first-kit", 10],
 			["exploring", "widget-opened", 10],
 			["exploring", "widget-placed", 10],
 			["understanding", "understanding-1", 50],

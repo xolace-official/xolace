@@ -73,10 +73,12 @@ import {
 	memoryItemToolValidator,
 	memoryItemTypeValidator,
 } from "./itemValidators";
+import { isKitTool } from "./kitTools";
 import { seenAgain } from "./momentPolicy";
 import { memoryPool } from "./pools";
 import { dropLinesCiting, queueProfileBuild } from "./profileStore";
 import { extractionOf, teaches, UNSCREENED_STATES } from "./readMarks";
+import { KIT_TOOL_WEIGHT } from "./toolOutcomes";
 import { itemLaneEntry, purgeItemOutcomes } from "./tools";
 
 const WORKER = "memoryItems";
@@ -465,8 +467,11 @@ export async function extractionContext(
 }> {
 	const known = await ctx.db
 		.query("memory_items")
-		.withIndex("by_emotionalProfileId_and_latest", (q) =>
-			q.eq("emotionalProfileId", profileId).eq("latest", true)
+		.withIndex("by_emotionalProfileId_and_fromKit_and_latest", (q) =>
+			q
+				.eq("emotionalProfileId", profileId)
+				.eq("fromKit", undefined)
+				.eq("latest", true)
 		)
 		.order("desc")
 		.take(KNOWN_ITEMS);
@@ -1005,6 +1010,16 @@ async function latestItem(
 		: null;
 }
 
+/** Extraction never merges into or versions a kit tool (`./kitTools`). */
+async function ownLatestItem(
+	ctx: QueryCtx,
+	profileId: Id<"emotional_profiles">,
+	id: Id<"memory_items"> | undefined
+): Promise<Doc<"memory_items"> | null> {
+	const item = await latestItem(ctx, profileId, id);
+	return item && !isKitTool(item) ? item : null;
+}
+
 const sessionCreatedAt = async (
 	ctx: QueryCtx,
 	sessionId: Id<"sessions"> | undefined
@@ -1049,7 +1064,7 @@ async function keepItem(
 			? ((await sessionCreatedAt(ctx, sessionId)) ?? now)
 			: undefined;
 	const sighted =
-		(await latestItem(ctx, profileId, sameAs)) ??
+		(await ownLatestItem(ctx, profileId, sameAs)) ??
 		(await sameSentence(ctx, profileId, said)) ??
 		(await sameMoment(ctx, profileId, said.moment));
 	const repeated =
@@ -1105,7 +1120,7 @@ async function keepItem(
 		return null;
 	}
 	const previous = changeOf(
-		(await latestItem(ctx, profileId, updates)) ?? sighted,
+		(await ownLatestItem(ctx, profileId, updates)) ?? sighted,
 		said
 	);
 	if (
@@ -1234,8 +1249,11 @@ async function sameSentence(
 ): Promise<Doc<"memory_items"> | null> {
 	const latest = await ctx.db
 		.query("memory_items")
-		.withIndex("by_emotionalProfileId_and_latest", (q) =>
-			q.eq("emotionalProfileId", profileId).eq("latest", true)
+		.withIndex("by_emotionalProfileId_and_fromKit_and_latest", (q) =>
+			q
+				.eq("emotionalProfileId", profileId)
+				.eq("fromKit", undefined)
+				.eq("latest", true)
 		)
 		.order("desc")
 		.take(REPEAT_SEARCH);
@@ -1474,7 +1492,7 @@ async function correctItems(
 		text: string;
 	}[] = [];
 	for (const correction of corrections) {
-		const previous = await latestItem(ctx, profileId, correction.id);
+		const previous = await ownLatestItem(ctx, profileId, correction.id);
 		if (
 			!previous ||
 			previous.status === "declined" ||
@@ -1860,17 +1878,29 @@ export async function beingErased(
 	return user?.accountStatus === "purging";
 }
 
+/**
+ * One page of a profile's memory, gone. Memory off (`ownItemsOnly`) keeps their
+ * kit tools: they weren't learned, and their installs still point at them
+ * (`./kitTools`). What use taught them goes with the outcome events, so each is
+ * back at the weight `addKitTool` gives, never used.
+ */
 export async function drainMemoryItemsPage(
 	ctx: MutationCtx,
 	profileId: Id<"emotional_profiles">,
-	options: { doNotRecord: boolean }
+	options: { doNotRecord: boolean; ownItemsOnly: boolean }
 ): Promise<boolean> {
-	const items = await ctx.db
-		.query("memory_items")
-		.withIndex("by_emotionalProfileId_and_latest", (q) =>
-			q.eq("emotionalProfileId", profileId)
-		)
-		.take(PURGE_PAGE);
+	const items = await (options.ownItemsOnly
+		? ctx.db
+				.query("memory_items")
+				.withIndex("by_emotionalProfileId_and_fromKit_and_latest", (q) =>
+					q.eq("emotionalProfileId", profileId).eq("fromKit", undefined)
+				)
+		: ctx.db
+				.query("memory_items")
+				.withIndex("by_emotionalProfileId_and_latest", (q) =>
+					q.eq("emotionalProfileId", profileId)
+				)
+	).take(PURGE_PAGE);
 	await deleteItemEntries(
 		ctx,
 		profileId,
@@ -1880,6 +1910,9 @@ export async function drainMemoryItemsPage(
 		await ctx.db.delete("memory_items", item._id);
 	}
 	let full = items.length === PURGE_PAGE;
+	if (options.ownItemsOnly) {
+		full ||= (await forgetKitToolUse(ctx, profileId)) === PURGE_PAGE;
+	}
 	for (const table of [
 		"memory_item_queue",
 		"memory_item_extractions",
@@ -1910,11 +1943,40 @@ export async function drainMemoryItemsPage(
 	return full || forgets.length === PURGE_PAGE;
 }
 
+/** One page of kit tools back as `addKitTool` made them; how many it reset. */
+async function forgetKitToolUse(
+	ctx: MutationCtx,
+	profileId: Id<"emotional_profiles">
+): Promise<number> {
+	const learned = await ctx.db
+		.query("memory_items")
+		.withIndex("by_emotionalProfileId_and_fromKit_and_latest", (q) =>
+			q.eq("emotionalProfileId", profileId).eq("fromKit", true)
+		)
+		.filter((q) =>
+			q.or(
+				q.neq(q.field("importance"), KIT_TOOL_WEIGHT),
+				q.neq(q.field("usedAt"), undefined)
+			)
+		)
+		.take(PURGE_PAGE);
+	for (const tool of learned) {
+		await ctx.db.patch("memory_items", tool._id, {
+			importance: KIT_TOOL_WEIGHT,
+			usedAt: undefined,
+		});
+	}
+	return learned.length;
+}
+
 export const drainMemoryItems = (
 	ctx: MutationCtx,
 	profileId: Id<"emotional_profiles">
 ): Promise<boolean> =>
-	drainMemoryItemsPage(ctx, profileId, { doNotRecord: true });
+	drainMemoryItemsPage(ctx, profileId, {
+		doNotRecord: true,
+		ownItemsOnly: false,
+	});
 
 export const dropItemsForMemoryOff = internalMutation({
 	args: { emotionalProfileId: v.id("emotional_profiles") },
@@ -1922,6 +1984,7 @@ export const dropItemsForMemoryOff = internalMutation({
 		if (
 			await drainMemoryItemsPage(ctx, emotionalProfileId, {
 				doNotRecord: false,
+				ownItemsOnly: true,
 			})
 		) {
 			await ctx.scheduler.runAfter(

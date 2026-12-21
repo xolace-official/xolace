@@ -6,14 +6,21 @@ import { entryTypeValidator } from "../lib/validators";
 import { type AdminItem, adminMemory, memoryAccess } from "../memory/gate";
 import {
 	memoryItemOriginValidator,
-	memoryItemSourceValidator,
 	memoryItemStatusValidator,
 	memoryItemToolValidator,
 	memoryItemTypeValidator,
 } from "../memory/itemValidators";
+import { ownSourceOf } from "../memory/kitTools";
 import { profileSectionValidator } from "../memory/profileValidators";
 import { asFollowUp, followUpValidator } from "./memoryFollowUps";
 import { userByClerkId } from "./userLookup";
+
+/** Which kit, version or install a tool came from stays out: admin never shows who installed what. */
+const adminSourceValidator = v.union(
+	v.object({ kind: v.literal("session") }),
+	v.object({ kind: v.literal("kit") }),
+	v.object({ kind: v.literal("user") })
+);
 
 const itemValidator = v.object({
 	createdAt: v.number(),
@@ -27,7 +34,7 @@ const itemValidator = v.object({
 	quote: v.optional(v.string()),
 	sessionId: v.optional(v.id("sessions")),
 	sightings: v.number(),
-	source: memoryItemSourceValidator,
+	source: adminSourceValidator,
 	status: memoryItemStatusValidator,
 	text: v.string(),
 	tool: v.optional(memoryItemToolValidator),
@@ -88,7 +95,7 @@ const asEntry = ({ inReach, item }: AdminItem): ItemEntry => ({
 	latest: item.latest,
 	origin: item.origin,
 	sightings: item.sightings,
-	source: item.source,
+	source: ownSourceOf(item) ?? { kind: "kit" as const },
 	status: item.status,
 	text: item.text,
 	type: item.type,

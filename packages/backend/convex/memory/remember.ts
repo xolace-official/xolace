@@ -20,6 +20,7 @@ import {
 	rememberedItemsPage,
 } from "./gate";
 import { correctOnScreen } from "./items";
+import { isKitTool } from "./kitTools";
 import { queueProfileBuild } from "./profileStore";
 import { coversTopic, topicOf } from "./topicPolicy";
 
@@ -221,12 +222,23 @@ export const waiting = query({
 	returns: v.number(),
 });
 
+/** An item of their own they can reach; a kit's tool isn't on this screen (`./kitTools`). */
+async function ownItem(
+	ctx: QueryCtx,
+	access: MemoryAccess,
+	itemId: Id<"memory_items">,
+	now: number
+): Promise<Doc<"memory_items"> | null> {
+	const item = await reachableItem(ctx, access, itemId, now);
+	return item && !isKitTool(item) ? item : null;
+}
+
 async function theirItem(
 	ctx: QueryCtx,
 	itemId: Id<"memory_items">
 ): Promise<{ access: MemoryAccess; item: Doc<"memory_items"> }> {
 	const access = await screenAccess(ctx);
-	const item = await reachableItem(ctx, access, itemId, Date.now());
+	const item = await ownItem(ctx, access, itemId, Date.now());
 	if (!item) {
 		throw new ConvexError({
 			code: ERROR_CODES.memoryItemGone,
@@ -390,7 +402,7 @@ export const forgetTopic = mutation({
 		const items: Doc<"memory_items">[] = [];
 		const now = Date.now();
 		for (const id of new Set(itemIds)) {
-			const item = await reachableItem(ctx, access, id, now);
+			const item = await ownItem(ctx, access, id, now);
 			if (item) {
 				items.push(item);
 			}

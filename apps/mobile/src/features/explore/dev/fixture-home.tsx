@@ -6,6 +6,7 @@ import {
 	FOR_YOU,
 	FRESH,
 	HOUR,
+	KITS,
 	SHORT,
 } from "@/features/explore/dev/home-fixtures";
 import {
@@ -69,6 +70,7 @@ export function FixtureHome({
 		fresh: loading ? undefined : FRESH,
 		hearing: heard,
 		hour: loading ? undefined : HOUR[phase],
+		kits: loading ? undefined : KITS,
 		locked,
 		nowPlaying: now,
 		phase,
@@ -81,6 +83,7 @@ export function FixtureHome({
 		hearEnd: (key) => setHeard((h) => (h === key ? null : h)),
 		hearStart: setHeard,
 		open: () => undefined,
+		openKit: () => undefined,
 		playHere: (t) => play(t.slug),
 		removeContinue: (c) => setCont((all) => all.filter((x) => x.id !== c.id)),
 		resume: () => undefined,

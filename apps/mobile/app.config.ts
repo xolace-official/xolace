@@ -94,6 +94,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
 			// Added by @config-plugins/react-native-webrtc; talks are audio only.
 			"android.permission.CAMERA",
 			"android.permission.SYSTEM_ALERT_WINDOW",
+			// Added by expo-contacts; a kit's reach out slot only reads a picked contact.
+			"android.permission.WRITE_CONTACTS",
 			// Never block DETECT_SCREEN_CAPTURE: on API 34+ expo-screen-capture registers
 			// its screenshot callback on every launch, listener or not, and throws without it.
 		],
@@ -407,6 +409,13 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
 						name: QUICK_ACTION_WIDGET_KIND,
 					},
 				],
+			},
+		],
+		[
+			"expo-contacts",
+			{
+				contactsPermission:
+					"Allow $(PRODUCT_NAME) to open the contact you pick for a kit's reach out. Their number stays on your phone.",
 			},
 		],
 		[

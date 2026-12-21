@@ -1,13 +1,18 @@
-import { v } from "convex/values";
+import { type Infer, v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import {
 	internalMutation,
 	type MutationCtx,
+	mutation,
 	type QueryCtx,
 } from "../_generated/server";
 import { creditsAnchoredTool } from "../followUps/anchors";
 import { sessionOfCard } from "../followUps/cardSession";
+import { kitsEnabled } from "../kits/switch";
+import type { KitItem } from "../kits/validators";
+import { requireAuth } from "../lib/auth";
 import { TOOL_LABEL } from "../rag";
+import { captureMemory, planOf } from "./analytics";
 import { checkInDueAt } from "./eventPolicy";
 import {
 	anchoredTool,
@@ -17,8 +22,13 @@ import {
 	toolUsedBetween,
 } from "./gate";
 import { isTold } from "./itemPolicy";
-import type { MemoryItemTool, MemoryItemType } from "./itemValidators";
-import { answerCredit, toolWeightAfter } from "./toolOutcomes";
+import type {
+	MemoryItemTool,
+	MemoryItemType,
+	ToolOpens,
+} from "./itemValidators";
+import { isKitTool, KIT_TOOL_MARK, kitSourceOf } from "./kitTools";
+import { answerCredit, KIT_TOOL_WEIGHT, toolWeightAfter } from "./toolOutcomes";
 
 const TOOL_LANE_IMPORTANCE = 1;
 
@@ -257,12 +267,183 @@ export async function markToolUsed(
 	toolId: Id<"memory_items">,
 	now: number
 ): Promise<Id<"memory_items"> | null> {
+	return (await markToolUsedNow(ctx, access, toolId, now))?._id ?? null;
+}
+
+/**
+ * Marks the newest version of a told tool used; null when it isn't theirs to
+ * use, or `accept` turns it down (checked before anything is written).
+ */
+async function markToolUsedNow(
+	ctx: MutationCtx,
+	access: MemoryAccess,
+	toolId: Id<"memory_items">,
+	now: number,
+	accept: (tool: Doc<"memory_items">) => boolean = () => true
+): Promise<Doc<"memory_items"> | null> {
 	const tool = await anchoredTool(ctx, access, toolId, now);
-	if (!(tool && isTold(tool))) {
+	if (!(tool && isTold(tool) && accept(tool))) {
 		return null;
 	}
 	await ctx.db.patch("memory_items", tool._id, { usedAt: now });
-	return tool._id;
+	return tool;
+}
+
+export const usedSignalValidator = v.union(
+	v.literal("exercise_finished"),
+	// A read finished, or Lantern's "helped" toggle, which marks it used and nothing more.
+	v.literal("read_finished"),
+	v.literal("track_listened"),
+	v.literal("xolacer_requested"),
+	v.literal("vent_finished"),
+	v.literal("reflection_mirrored"),
+	v.literal("timer_done"),
+	v.literal("reached_out"),
+	v.literal("did_it")
+);
+
+/**
+ * A plain kit item's signals: only `kits.itemUse.markUsed` sends them, after
+ * checking the kits switch, their copy and the item. Here they mark nothing.
+ */
+const PLAIN_ITEM_SIGNALS = new Set<UsedSignal>([
+	"timer_done",
+	"reached_out",
+	"did_it",
+]);
+
+/**
+ * A tool was used: called by a screen opened from a tool once it's finished
+ * (an exercise finished, a read finished, a track listened past the
+ * threshold, a Xolacer request sent, a vent finished, a reflection at its
+ * mirror), never on opening (#1189). It covers the person's own tools too,
+ * and does nothing with personal memory off, for a tool no longer theirs,
+ * for a plain item's signal (`PLAIN_ITEM_SIGNALS`), or for a kit tool while
+ * kits are switched off.
+ */
+export const markUsed = mutation({
+	args: {
+		signal: usedSignalValidator,
+		toolId: v.id("memory_items"),
+	},
+	handler: async (ctx, { signal, toolId }) => {
+		const { profile } = await requireAuth(ctx);
+		if (PLAIN_ITEM_SIGNALS.has(signal)) {
+			return null;
+		}
+		await markUsedBy(ctx, profile._id, toolId, signal, ownOrKitsOn);
+		return null;
+	},
+	returns: v.null(),
+});
+
+export type UsedSignal = Infer<typeof usedSignalValidator>;
+
+const ownOrKitsOn = (tool: Doc<"memory_items">) =>
+	!isKitTool(tool) || kitsEnabled();
+
+/**
+ * The person's own action on their own tool, as on What Xolace remembers:
+ * marks it used and sends `tool_used`. Nothing with personal memory off, for
+ * a tool that isn't theirs, or one `accept` turns down. True when marked.
+ */
+export async function markUsedBy(
+	ctx: MutationCtx,
+	profileId: Id<"emotional_profiles">,
+	toolId: Id<"memory_items">,
+	signal: UsedSignal,
+	accept?: (tool: Doc<"memory_items">) => boolean
+): Promise<boolean> {
+	const access = await memoryAccess(ctx, profileId, "rememberScreen");
+	if (!access.personalMemory) {
+		return false;
+	}
+	const tool = await markToolUsedNow(ctx, access, toolId, Date.now(), accept);
+	if (!tool) {
+		return false;
+	}
+	const fromKit = kitSourceOf(tool);
+	const kit = fromKit ? await sourceKit(ctx, fromKit.kitId) : null;
+	await captureMemory(ctx, "tool_used", profileId, {
+		// Stress experiments (#1244) derive this from an open card's offer.
+		from_stress_experiment: false,
+		item_kind: tool.tool?.opens?.kind ?? "plain",
+		origin: isKitTool(tool) ? "kit" : "own",
+		plan: await planOf(ctx, profileId),
+		signal,
+		...(kit
+			? {
+					kit_source: kit.shelf === "none" ? "link_only" : "shelf",
+					maker_type: kit.makerType,
+				}
+			: {}),
+	});
+	return true;
+}
+
+async function sourceKit(ctx: QueryCtx, kitId: string) {
+	const id = ctx.db.normalizeId("kits", kitId);
+	return id ? await ctx.db.get("kits", id) : null;
+}
+
+/**
+ * A kit item becomes a confirmed tool of the installer's (`source: kit`),
+ * pointing at its content through `opens`, at a confirmed tool's starting
+ * weight. Kit tools stay separate from matching own tools: nothing merges.
+ * It stays out of the tool lane, so recall and fitting never find it, until
+ * #1250 restores lane embedding here and backfills it (`./kitTools`).
+ */
+export async function addKitTool(
+	ctx: MutationCtx,
+	access: Pick<MemoryAccess, "profileId">,
+	kit: {
+		installId: Id<"kit_installs">;
+		kitId: Id<"kits">;
+		version: number;
+	},
+	item: KitItem
+): Promise<Id<"memory_items">> {
+	const now = Date.now();
+	const opens = toolOpens(item);
+	const tool = {
+		howToTell: item.howToTell,
+		name: item.name,
+		steps: item.steps,
+		whenToUse: item.whenToUse,
+		...(opens ? { opens } : {}),
+	};
+	const id = await ctx.db.insert("memory_items", {
+		createdAt: now,
+		emotionalProfileId: access.profileId,
+		importance: KIT_TOOL_WEIGHT,
+		lastSeenAt: now,
+		latest: true,
+		origin: "stated",
+		sightings: 1,
+		...KIT_TOOL_MARK,
+		source: {
+			installId: kit.installId,
+			itemKey: item.itemKey,
+			kind: "kit",
+			kitId: kit.kitId,
+			version: kit.version,
+		},
+		status: "confirmed",
+		text: item.name,
+		tool,
+		type: "tool",
+		version: 1,
+	});
+	return id;
+}
+
+function toolOpens(item: KitItem): ToolOpens | undefined {
+	if (item.kind === "plain") {
+		return undefined;
+	}
+	return "contentKey" in item
+		? { key: item.contentKey, kind: item.kind }
+		: { kind: item.kind };
 }
 
 /** Deletes the credits given to items about to be erased. */

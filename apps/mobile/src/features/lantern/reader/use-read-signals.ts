@@ -4,10 +4,11 @@ import { LIBRARY_HELPED_FLOOR } from "@xolace/backend/shared";
 import { useConvex, useConvexAuth, useMutation, useQuery } from "convex/react";
 import { useIsPreview } from "expo-router";
 import { usePostHog } from "posthog-react-native";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { dwellLeft } from "@/features/lantern/reader/reader-model";
 import { useCantReachXolace } from "@/lib/connection/use-connection";
 import { type ReaderFrom, trackLibrary } from "@/lib/library-analytics";
+import { useMarkToolUsed } from "@/lib/tool-use/use-mark-tool-used";
 
 type EntryId = Id<"library_entries">;
 
@@ -113,10 +114,15 @@ export function useReadSignals(n: {
 	]);
 
 	const wasFinished = useRef(finished);
-	// biome-ignore lint/plugin/no-unreasoned-effect: tells PostHog the entry was finished, when it turns finished.
+	const markToolUsed = useMarkToolUsed();
+	const markFinished = useEffectEvent(() =>
+		markToolUsed({ key: slug, kind: "read" }, "read_finished")
+	);
+	// biome-ignore lint/plugin/no-unreasoned-effect: tells PostHog the entry was finished, and the tool that opened it (if one did) was used, when it turns finished.
 	useEffect(() => {
 		if (!isPreview && wasFinished.current === false && finished === true) {
 			trackLibrary(posthog, "library_entry_finished", { slug });
+			markFinished();
 		}
 		wasFinished.current = finished;
 	}, [finished, posthog, slug, isPreview]);

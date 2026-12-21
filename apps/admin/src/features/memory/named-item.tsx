@@ -7,11 +7,15 @@ export type NamedItemEntry = UserMemory["followUps"][number]["anchor"]["item"];
 
 /**
  * An item a follow-up names, with whether a reader holds it now. One
- * forgotten or purged since shows as gone: memory keeps no words of it.
+ * forgotten or purged since shows as gone: memory keeps no words of it. A
+ * kit's tool shows as one, never by name.
  */
 export function NamedItem({ item }: { item: NamedItemEntry }) {
 	if (item === null) {
 		return <p className="text-ink-muted italic">Forgotten or purged since</p>;
+	}
+	if ("kit" in item) {
+		return <p className="text-ink-muted">A kit item</p>;
 	}
 	return (
 		<div className="flex flex-wrap items-center gap-2">

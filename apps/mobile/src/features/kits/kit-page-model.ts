@@ -1,0 +1,98 @@
+import type { api } from "@xolace/backend/api";
+import type { FunctionReturnType } from "convex/server";
+import {
+	type KitPageItem,
+	knownKind,
+} from "@/components/support-kit/support-kit-model";
+import type { KitPageFrom } from "@/lib/kit-analytics";
+import { type DeviceContact, fillsFor } from "./items/device-fills";
+import type { KitPageState } from "./kit-page-data";
+
+type PageRead = FunctionReturnType<typeof api.kits.page.get>;
+export type InstalledKit = NonNullable<
+	Extract<PageRead, { kind: "shelf" }>["installed"]
+>;
+
+/**
+ * What the page draws from `kits.page.get`: loading until it answers, closed
+ * unless on the shelf. `contacts` is every reach out contact this phone keeps.
+ */
+export function pageState(
+	page: PageRead | undefined,
+	contacts: Readonly<Record<string, DeviceContact>> = {},
+	deviceKey: string | null = null
+): KitPageState {
+	if (page === undefined) {
+		return { phase: "loading" };
+	}
+	if (page.kind === "shelf") {
+		return {
+			contacts: fillsFor(page.installed ?? null, contacts, deviceKey),
+			installed: page.installed ?? null,
+			isMaker: page.isMaker,
+			kit: page.kit,
+			phase: "ready",
+		};
+	}
+	return { phase: "closed" };
+}
+
+/**
+ * The top block's control: Add, then "In your kits" once added. The maker's own
+ * kit offers no Add: it's already theirs.
+ */
+export function addControl(kit: {
+	installed: InstalledKit | null;
+	isMaker: boolean;
+}): "add" | "in_your_kits" | null {
+	if (kit.installed) {
+		return "in_your_kits";
+	}
+	return kit.isMaker ? null : "add";
+}
+
+/** How the route was reached, from its `from` param; anything else is the shelf. */
+export function kitPageFrom(param: string | undefined): KitPageFrom {
+	return param === "link" || param === "installed" ? param : "shelf";
+}
+
+/** Where an Add from this page came from, as `kits.install.add`'s `source`. */
+export function installSource(from: KitPageFrom) {
+	return from === "link" ? ("link_in_app" as const) : ("shelf" as const);
+}
+
+/** What a kit item opens when tapped; null draws it as a card that opens nothing. */
+export type ItemOpen =
+	| { kind: "exercise" | "track" | "read" | "xolacer"; key: string }
+	| { kind: "vent" | "reflection" };
+
+/**
+ * A maker's piece plays only for its owner today, so a piece item opens nothing
+ * yet, like a plain item, a kind this build doesn't know, or content that's gone.
+ */
+export function itemOpen(item: KitPageItem): ItemOpen | null {
+	if (item.unavailable) {
+		return null;
+	}
+	const kind = knownKind(item.kind);
+	switch (kind) {
+		case "exercise":
+		case "track":
+		case "read":
+		case "xolacer":
+			return item.contentKey ? { key: item.contentKey, kind } : null;
+		case "vent":
+		case "reflection":
+			return { kind };
+		default:
+			return null;
+	}
+}
+
+/** The installed copy's tool for an item, when the kit is added. */
+export function toolFor(
+	installed: InstalledKit | null,
+	itemKey: string
+): string | null {
+	return installed?.tools.find((t) => t.itemKey === itemKey)?.toolId ?? null;
+}

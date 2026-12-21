@@ -18,6 +18,8 @@ export type ReaderFrom =
 	| "saved"
 	| "search"
 	| "explore"
+	// A support kit's read item (#1234).
+	| "kit_item"
 	| "unknown";
 
 // biome-ignore lint/style/useConsistentTypeDefinitions: PostHog event properties need an index signature, which an interface lacks.
@@ -28,6 +30,9 @@ type Entry = {
 type TwigState = NonNullable<
 	FunctionReturnType<typeof api.paths.getActive>
 >["twigs"][number]["state"];
+
+// biome-ignore lint/style/useConsistentTypeDefinitions: PostHog event properties need an index signature, which an interface lacks.
+type PaywallOrigin = { origin?: "kit_item"; trigger: "audio_preview" };
 
 interface LibraryEvents {
 	library_audio_completed: Entry;
@@ -40,8 +45,9 @@ interface LibraryEvents {
 	library_home_opened: undefined;
 	library_hub_opened: { hub: string };
 	library_kind_opened: { kind: Kind };
-	library_paywall_shown: Entry & { trigger: "audio_preview" };
-	library_paywall_tapped: Entry & { trigger: "audio_preview" };
+	/** `origin` when the reader was opened from a support kit's item (#1223). */
+	library_paywall_shown: Entry & PaywallOrigin;
+	library_paywall_tapped: Entry & PaywallOrigin;
 	library_reflect_started: Entry & { curated: boolean };
 	library_resume_tapped: Entry;
 	library_saved_opened: undefined;

@@ -1,0 +1,106 @@
+import { api } from "@xolace/backend/api";
+import { useMutation, useQuery } from "convex/react";
+import type { FunctionReturnType } from "convex/server";
+import { router } from "expo-router";
+import { usePostHog } from "posthog-react-native";
+import { useEffect, useRef } from "react";
+import { toast } from "@/components/shared/toast";
+import { DAY_MS, useQueryNow } from "@/lib/convex/use-query-now";
+import { playAffirmativePress } from "@/lib/haptics";
+import { type KitPageFrom, trackKitPageOpened } from "@/lib/kit-analytics";
+import { useSingleFlight } from "@/lib/use-single-flight";
+import { KIT_PAGE } from "./copy";
+import { staleFills } from "./items/device-fills";
+import { forgetContacts, useReachOutMemory } from "./items/reach-out-memory";
+import { useOpenKitItem } from "./items/use-open-kit-item";
+import { usePlainItems } from "./items/use-plain-items";
+import type { KitPageScreenData } from "./kit-page-data";
+import { installSource, pageState } from "./kit-page-model";
+
+type AddResult = FunctionReturnType<typeof api.kits.install.add>;
+
+function toastAdded(result: AddResult, viewYourKits: () => void) {
+	if (!result.ok) {
+		toast(KIT_PAGE.closed, { variant: "warning" });
+		return;
+	}
+	toast(result.existing ? KIT_PAGE.add.already : KIT_PAGE.add.added, {
+		action: { label: KIT_PAGE.add.view, onPress: viewYourKits },
+		haptic: playAffirmativePress,
+	});
+}
+
+/**
+ * A support kit's page: the one place it reads Convex and sends `kit_page_opened`,
+ * once per kit, with only coarse properties (no kit id, need or maker). Adding
+ * sends `kit_installed` from the server.
+ */
+export function useKitPage(
+	kitId: string,
+	from: KitPageFrom
+): KitPageScreenData {
+	// Only a reach out slot's person reads the clock, and none expires: a day is plenty.
+	const page = useQuery(api.kits.page.get, {
+		kitId,
+		now: useQueryNow(DAY_MS),
+	});
+	const addKit = useMutation(api.kits.install.add);
+	const adding = useSingleFlight();
+	const posthog = usePostHog();
+	const sentFor = useRef<string | null>(null);
+	const contacts = useReachOutMemory((s) => s.contacts);
+	const deviceKey = useReachOutMemory((s) => s.deviceKey);
+	const state = pageState(page, contacts, deviceKey);
+	const installed = state.phase === "ready" ? state.installed : null;
+	const openItem = useOpenKitItem(installed);
+	const plain = usePlainItems(installed);
+
+	// biome-ignore lint/plugin/no-unreasoned-effect: tells PostHog the kit page opened, once per kit, when the read first says it is on the shelf.
+	useEffect(() => {
+		if (page?.kind !== "shelf" || sentFor.current === kitId) {
+			return;
+		}
+		sentFor.current = kitId;
+		trackKitPageOpened(posthog, {
+			from,
+			kitSource: "shelf",
+			makerType: page.kit.maker.type,
+		});
+	}, [from, kitId, page, posthog]);
+
+	// biome-ignore lint/plugin/no-unreasoned-effect: drops the contacts this phone kept for slots the server says are no longer its fill (another phone refilled them, a person took them), so a third party's details don't outlive their use.
+	useEffect(() => {
+		if (installed) {
+			forgetContacts(staleFills(installed, contacts, deviceKey));
+		}
+	}, [contacts, deviceKey, installed]);
+
+	// Your kits may already be under this page (opened from it): go back to it then.
+	const viewYourKits = () =>
+		from === "installed" ? router.dismissTo("/kits") : router.push("/kits");
+
+	const add = () =>
+		adding.run(async () => {
+			try {
+				const result = await addKit({ kitId, source: installSource(from) });
+				toastAdded(result, viewYourKits);
+			} catch {
+				toast(KIT_PAGE.add.failed, { variant: "danger" });
+			}
+		});
+
+	return {
+		actions: {
+			add,
+			didIt: plain.didIt,
+			fillReachOut: plain.fillReachOut,
+			getHelp: () => router.push("/crisis-resources"),
+			openItem,
+			reachOut: plain.reachOut,
+			setTimerMinutes: plain.setTimerMinutes,
+			startTimer: plain.startTimer,
+			viewYourKits,
+		},
+		state,
+	};
+}

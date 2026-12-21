@@ -5,7 +5,11 @@ import workpoolTest from "@convex-dev/workpool/test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
-import { seedMetadata, seedSession } from "../test/fixtures.helpers";
+import {
+	seedKitTools,
+	seedMetadata,
+	seedSession,
+} from "../test/fixtures.helpers";
 import { asNewUser, type SeededUser } from "../test/harness.helpers";
 import {
 	aggregatesMock,
@@ -14,8 +18,8 @@ import {
 	ragFake,
 	revenuecatMock,
 } from "../test/mocks.helpers";
-import { openMemory, recall, rememberedItems } from "./gate";
-import { itemKey } from "./items";
+import { openMemory, recall, rememberedItems, toolsToOffer } from "./gate";
+import { extractionContext, itemKey } from "./items";
 
 const store = vi.hoisted(() => new Map<string, FakeRagEntry>());
 vi.mock("../rag", () => ragFake(store));
@@ -396,11 +400,12 @@ describe("recall", () => {
 		]);
 	});
 
-	it("returns a kit's tool, which rests on no session", async () => {
+	it("leaves a kit's tool out of recall, even in the lane, until #1250", async () => {
 		const id = await user.root.run((ctx) =>
 			ctx.db.insert("memory_items", {
 				createdAt: Date.now(),
 				emotionalProfileId: user.profileId,
+				fromKit: true,
 				importance: 0.6,
 				lastSeenAt: Date.now(),
 				latest: true,
@@ -434,9 +439,7 @@ describe("recall", () => {
 
 		const found = await recallTools(LOUD);
 
-		expect(found.tools?.map((t) => [t.text, t.told])).toEqual([
-			["Box breathing calms them.", true],
-		]);
+		expect(found.tools ?? []).toEqual([]);
 	});
 
 	it("offers the tool that helped them before the one that didn't", async () => {
@@ -480,5 +483,110 @@ describe("recall", () => {
 			personalMemoryEnabled: false,
 		});
 		expect((await recallTools(LOUD)).tools ?? []).toEqual([]);
+	});
+});
+
+describe("kit tools stay on the kit's own surfaces (#1189)", () => {
+	const doc = (id: Id<"memory_items">) =>
+		user.root.run((ctx) => ctx.db.get("memory_items", id));
+
+	it("never merges a tool they speak of into a kit tool with its words", async () => {
+		const [kitTool] = await seedKitTools(user.root, user.profileId, 1, {
+			text: WALK_TOOL.text,
+			whenToUse: WALK_TOOL.tool.when_to_use,
+		});
+		if (!kitTool) {
+			throw new Error("no kit tool");
+		}
+		const before = await doc(kitTool);
+
+		replyWith([{ ...WALK_TOOL, same_as: "i1" }]);
+		const sessionId = await finished(VENT);
+		await extract(sessionId);
+
+		expect(await doc(kitTool)).toEqual(before);
+		const own = await user.root.run(async (ctx) =>
+			(await ctx.db.query("memory_items").collect()).filter(
+				(i) => i.source.kind === "session"
+			)
+		);
+		expect(own).toEqual([
+			expect.objectContaining({
+				sessionId,
+				text: WALK_TOOL.text,
+				type: "tool",
+				version: 1,
+			}),
+		]);
+		expect(own[0]?.chainId).toBeUndefined();
+	});
+
+	it("never versions or merges into a kit tool an extraction names by id", async () => {
+		const [kitTool] = await seedKitTools(user.root, user.profileId, 1, {
+			text: WALK_TOOL.text,
+			whenToUse: WALK_TOOL.tool.when_to_use,
+		});
+		if (!kitTool) {
+			throw new Error("no kit tool");
+		}
+		const before = await doc(kitTool);
+		const sessionId = await finished(VENT);
+		const said = {
+			importance: 0.6,
+			origin: "stated" as const,
+			quote: WALK_TOOL.quote,
+			text: WALK_TOOL.text,
+			tool: { steps: ["Walk"], whenToUse: WALK_TOOL.tool.when_to_use },
+			type: "tool" as const,
+		};
+
+		await user.root.mutation(internal.memory.items.saveItems, {
+			corrections: [
+				{ id: kitTool, quote: "a run", sessionId, text: "A run helps them." },
+			],
+			generation: 0,
+			items: [
+				{ item: { ...said, updates: kitTool }, sessionId },
+				{ item: { ...said, sameAs: kitTool }, sessionId },
+			],
+			marks: [{ sessionId }],
+			profileId: user.profileId,
+		});
+
+		expect(await doc(kitTool)).toEqual(before);
+		const own = await user.root.run(async (ctx) =>
+			(await ctx.db.query("memory_items").collect()).filter(
+				(i) => i.source.kind !== "kit"
+			)
+		);
+		expect(own.map((i) => [i.chainId, i.version])).toEqual([[undefined, 1]]);
+	});
+
+	it("leaves them out of extraction's known items, before its limit", async () => {
+		await toolFrom(VENT);
+		await seedKitTools(user.root, user.profileId, 500);
+
+		const { known } = await user.root.run((ctx) =>
+			extractionContext(ctx, user.profileId, Date.now())
+		);
+
+		expect(known.map((k) => k.text)).toEqual([WALK_TOOL.text]);
+	});
+
+	it("offers their own tools on the tool sheet, not 60 kit tools", async () => {
+		const { toolId } = await toolFrom(VENT);
+		await seedKitTools(user.root, user.profileId, 60);
+
+		const offered = await user.root.run(async (ctx) => {
+			const { access } = await openMemory(
+				ctx,
+				user.profileId,
+				"followUp",
+				Date.now()
+			);
+			return await toolsToOffer(ctx, access, [], Date.now());
+		});
+
+		expect(offered.map((t) => t._id)).toEqual([toolId]);
 	});
 });

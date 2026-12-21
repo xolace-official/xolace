@@ -52,6 +52,7 @@ export function useYou(): YouHome {
 	const mood = useQuery(api.profile.getMoodDelta);
 	const rank = useQuery(api.profile.getReflectionRank);
 	const guessesToCheck = useStableQuery(api.memory.remember.waiting, { now });
+	const kits = useQuery(api.kits.mine.list);
 	const hidden = useHiddenCards();
 	const followUps = useYouFollowUps();
 	const { status: plus } = usePlusEntitlement();
@@ -110,6 +111,7 @@ export function useYou(): YouHome {
 			openAvatar: () => router.push("/avatar"),
 			openBadges: () => router.push("/achievements"),
 			openEarlierWeeks: week.actions.openEarlierWeeks,
+			openKits: () => router.push("/kits"),
 			openPlus: () => openPaywall("profile_row"),
 			openRemember: () => router.push("/remember"),
 			openSettings: () => router.push("/settings"),
@@ -138,6 +140,7 @@ export function useYou(): YouHome {
 				showWeek,
 				week.state
 			),
+			kits: kits ? kits.installed.length : null,
 			patterns: summary
 				? patternRows(summary.sessionCount, mood, summary.typicalUsagePattern)
 				: [],

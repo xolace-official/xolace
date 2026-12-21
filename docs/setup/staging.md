@@ -167,8 +167,9 @@ the agent's **Voice settings** in ElevenLabs. Every agent needs it, prod's inclu
 | `KINDLING_DEV_UNLIMITED` | Lifts the one-kindling-per-day limit | Leave unset |
 | `RANK_MIN_POPULATION` | Minimum population before percentiles show (default 50) | A small number like `3`, so ranks show with few testers |
 | `XOLACER_CHAT_ENABLED` | Xolacer chat kill switch | Match dev |
+| `KITS_ENABLED` | Support kits switch; unset means on, `false` hides kits | Leave unset |
 
-That's **31 names**. Not in the list on purpose: `CONVEX_SITE_URL` (Convex sets it),
+That's **32 names**. Not in the list on purpose: `CONVEX_SITE_URL` (Convex sets it),
 and `EVAL_OUT` / `TALK_EVAL_MODEL` (local eval runs only).
 
 Telegram is outside that count: staging gets its own shared bot, never prod's or a
