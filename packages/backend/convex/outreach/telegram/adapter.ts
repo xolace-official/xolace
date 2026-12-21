@@ -2,6 +2,7 @@ import { internal } from "../../_generated/api";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { ActionCtx, MutationCtx } from "../../_generated/server";
 import { DAILY_QUOTE_COPY } from "../../dailyQuotes/copy";
+import { onCheckInDay } from "../../followUps/eventCheckIn";
 import type { ActionAdapter } from "../adapters";
 import { ChannelError } from "../channelError";
 import { quietWindowEndsAt } from "../quietWindow";
@@ -18,8 +19,10 @@ import {
 	cardOfOutreach,
 	checkInMessage,
 	collapse,
+	eventCheckInButtons,
 	firstLineOf,
 	isCardOpen,
+	isCheckInOutreach,
 	type Keyboard,
 	openCheckInsOf,
 } from "./checkIn";
@@ -73,7 +76,7 @@ async function prepare(
 		return { ...base, ...dailyQuoteMessage(outreach) };
 	}
 
-	if (outreach.intent !== "nudge") {
+	if (!isCheckInOutreach(outreach)) {
 		return {
 			...base,
 			reply_markup: {
@@ -88,6 +91,7 @@ async function prepare(
 	const message = checkInMessage({
 		deliveryId: delivery._id,
 		escalationDerived: card?.escalationDerived ?? false,
+		eventCheckIn: eventCheckInButtons(outreach, card),
 		firstLine: firstLineOf(outreach),
 		tier,
 	});
@@ -185,13 +189,17 @@ async function afterSent(
 			...(sentSince !== undefined && { sentSince }),
 		});
 	}
-	if (!(delivery && chatId && outreach?.intent === "nudge")) {
+	if (!(delivery && chatId && outreach && isCheckInOutreach(outreach))) {
 		return;
 	}
 	const card = await cardOfOutreach(ctx, outreach);
 	const identity = await identityOfChat(ctx, chatId);
+	// A card "It got moved" re-dated since the claim keeps no answers from a
+	// message about the old day.
 	const live =
 		isCardOpen(card) &&
+		card !== null &&
+		onCheckInDay(card, outreach) &&
 		identity !== null &&
 		isLive(identity) &&
 		identity.emotionalProfileId === outreach.emotionalProfileId;

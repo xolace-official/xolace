@@ -2,12 +2,10 @@ import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { purgeEpisodicEntries } from "../episodicMemory";
-import { deleteResponsesForCard } from "../followUpResponses";
-import { ACTIVE_STATUSES, cancelFollowUpWorkflow } from "../followUps";
+import { purgeCard } from "../followUps/erasure";
 import { purgeSessionItems } from "../memory/items";
 import { purgeSessionSignatures } from "../memory/profileStore";
 import { purgeSessionOutcomes } from "../memory/tools";
-import { collapseCard } from "../outreach/telegram/checkIn";
 
 export const SESSION_CASCADE_TABLES = [
 	"session_turns",
@@ -146,12 +144,7 @@ export async function purgeSessions(
 			.withIndex("by_session", (q) => q.eq("sessionId", session._id))
 			.take(10);
 		for (const card of cards) {
-			if (ACTIVE_STATUSES.has(card.status)) {
-				await cancelFollowUpWorkflow(ctx, card.workflowId);
-			}
-			await collapseCard(ctx, card._id);
-			await deleteResponsesForCard(ctx, card._id);
-			await ctx.db.delete("follow_up_cards", card._id);
+			await purgeCard(ctx, card);
 		}
 
 		const paths = await ctx.db

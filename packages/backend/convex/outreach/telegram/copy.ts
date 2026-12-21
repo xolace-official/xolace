@@ -67,6 +67,10 @@ export const SUPPORT_RESOURCES_BUTTON = "Support resources";
 
 export const OPEN_XOLACE_BUTTON = "Open Xolace";
 
+export const DECLINE_MOMENT_BUTTON = "Don't check in about this";
+
+export const MOMENT_DECLINED = "Okay, I won't check in about that again.";
+
 export const CHECKED_IN = {
 	heavier: "✓ Checked in: heavier",
 	lighter: "✓ Checked in: lighter",

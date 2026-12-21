@@ -118,7 +118,19 @@ export const WELCOME_BACK = {
 
 export const CHECK_IN = {
 	close: "Close check-in",
+	/**
+	 * A moment's check-in (#1249): Xolace's guess about the moment, declined.
+	 * Not an answer, so a quiet link under the question.
+	 */
+	decline: {
+		a11y: "Xolace won’t check in about this again",
+		declined: "Okay, I won’t check in about that again.",
+		failed: "Couldn’t do that just now. Try again?",
+		label: "Don’t check in about this",
+	},
 	eyebrow: "Checking back in",
+	/** An event check-in's screen (#1249): Xolace reaching out, not a return. */
+	eyebrowEvent: "Checking in",
 	fallbackQuestion: "How is it sitting with you now?",
 	heavierMessage:
 		"If something would help right now, pick one. Or just close this.",

@@ -217,8 +217,11 @@ async function toldAndRewritten(
 }
 
 async function cardOf(
-	sessionId: Id<"sessions">
+	sessionId: Doc<"follow_up_cards">["sessionId"]
 ): Promise<Doc<"follow_up_cards">> {
+	if (sessionId === undefined) {
+		throw new Error("a session's card has a session");
+	}
 	const card = await user.root.run((ctx) =>
 		ctx.db
 			.query("follow_up_cards")
@@ -243,6 +246,9 @@ const nudgesOf = async (card: Doc<"follow_up_cards">) =>
 
 async function cadenceNudgeAt(card: Doc<"follow_up_cards">, at: number) {
 	vi.setSystemTime(at);
+	if (!card.workflowId) {
+		throw new Error("a session's card has a workflow");
+	}
 	await user.root.mutation(internal.followUps.sendFollowUpNudge, {
 		workflowId: card.workflowId,
 	});

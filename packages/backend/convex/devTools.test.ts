@@ -4,9 +4,10 @@ import { api } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { seedSession } from "./test/fixtures.helpers";
 import { asNewUser, type SeededUser } from "./test/harness.helpers";
-import { aggregatesMock } from "./test/mocks.helpers";
+import { aggregatesMock, revenuecatMock } from "./test/mocks.helpers";
 
 vi.mock("./lib/aggregates", () => aggregatesMock());
+vi.mock("./revenuecat", () => revenuecatMock(() => false));
 
 beforeEach(() => vi.stubEnv("DEV_TOOLS_ENABLED", "true"));
 afterEach(() => vi.unstubAllEnvs());
@@ -52,5 +53,29 @@ describe("devTools.seedFollowUpCard", () => {
 
 		expect(await sessionsOf(user)).toHaveLength(2);
 		expect(await cardOf(user, cardId)).toMatchObject({ sessionId: newest });
+	});
+});
+
+describe("devTools.seedMomentCheckIn (#1249)", () => {
+	it("opens a moment's check-in card, as its message would", async () => {
+		const user = await asNewUser();
+
+		const cardId = await user.t.mutation(api.devTools.seedMomentCheckIn, {});
+
+		expect(await cardOf(user, cardId)).toMatchObject({
+			anchorKind: "event",
+			checkInKind: "moment",
+			origin: "event_check_in",
+			status: "ready",
+		});
+		expect(
+			await user.root.run((ctx) => ctx.db.query("outreach").collect())
+		).toEqual([
+			expect.objectContaining({
+				followUpId: cardId,
+				intent: "event_check_in",
+				outcome: "suppressed",
+			}),
+		]);
 	});
 });

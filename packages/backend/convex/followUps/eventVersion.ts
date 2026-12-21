@@ -15,11 +15,16 @@ export async function anchorVersion(
 	ctx: QueryCtx,
 	card: Pick<
 		Doc<"follow_up_cards">,
-		"anchorDate" | "anchorKind" | "emotionalProfileId"
+		"anchorDate" | "anchorKind" | "checkInKind" | "emotionalProfileId"
 	>,
 	now: number
 ): Promise<AnchorVersion> {
-	if (card.anchorKind !== "event" || card.anchorDate === undefined) {
+	// A moment's card asks one question, before or after midnight (#1249).
+	if (
+		card.anchorKind !== "event" ||
+		card.anchorDate === undefined ||
+		card.checkInKind === "moment"
+	) {
 		return "before";
 	}
 	return versionAt(

@@ -43,8 +43,10 @@ export function useYouFollowUps() {
 			params: {
 				cardId: card._id,
 				cardText: card.cardText,
+				checkInKind: card.checkInKind,
 				createdAt: String(card.createdAt),
 				escalation: card.escalationDerived ? "1" : undefined,
+				origin: card.origin,
 				tier: card.tier,
 			},
 			pathname: "/check-in",

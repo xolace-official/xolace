@@ -98,7 +98,10 @@ export const get = query({
 	},
 	handler: async (ctx, { answer, cardId, ...args }) => {
 		const now = clientNow(args.now);
-		const card = await ownCard(ctx, cardId);
+		const owned = await ownCard(ctx, cardId);
+		// Moved (#1249): every answer there is refused, so nothing is offered
+		// to pick. Any other closed card the app may still answer.
+		const card = owned?.movedAt === undefined ? owned : null;
 		const reading = card && (await readingOf(ctx, card, answer, now));
 		const access =
 			card && reading && GOOD.has(reading) ? await toolAccess(ctx, card) : null;

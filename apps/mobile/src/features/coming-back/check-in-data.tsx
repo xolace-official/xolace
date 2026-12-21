@@ -18,6 +18,8 @@ export interface CheckIn {
 		setShare: (share: boolean) => void;
 		done: () => void;
 		close: () => void;
+		/** Don't check in about this, on a moment's check-in (#1249). */
+		decline: () => void;
 		leaving: () => void;
 		openMove: () => void;
 		closeMove: () => void;
@@ -50,6 +52,10 @@ export interface CheckIn {
 		/** How the tapped answer reads (or vent): it picks the next step. */
 		picked: Answer | null;
 		careful: boolean;
+		/** A moment's check-in, not yet answered: it can be declined (#1249). */
+		declinable: boolean;
+		/** Checking in for an event check-in's card, else Checking back in. */
+		eyebrow: string;
 		note: string;
 		share: boolean;
 		saving: boolean;

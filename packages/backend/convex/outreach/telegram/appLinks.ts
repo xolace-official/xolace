@@ -21,10 +21,16 @@ export function appLink(target: AppLinkTarget): string {
 }
 
 const NEXT_STEP_PATH = "check-in/";
+const CHECK_IN_PATH = "card/";
 const CARD_ID = /^[A-Za-z0-9_-]{16,64}$/;
 
 export function nextStepLink(cardId: Id<"follow_up_cards">): string {
 	return siteLink(APP_LINK_PATH_PREFIX, `${NEXT_STEP_PATH}${cardId}`);
+}
+
+/** An event check-in's card, still to answer in the app's check-in. */
+export function checkInLink(cardId: Id<"follow_up_cards">): string {
+	return siteLink(APP_LINK_PATH_PREFIX, `${CHECK_IN_PATH}${cardId}`);
 }
 
 /**
@@ -39,6 +45,12 @@ function pathOf(target: string): string | null {
 	if (target.startsWith(NEXT_STEP_PATH)) {
 		const cardId = target.slice(NEXT_STEP_PATH.length);
 		return CARD_ID.test(cardId) ? nextStepTarget(cardId) : null;
+	}
+	if (target.startsWith(CHECK_IN_PATH)) {
+		const cardId = target.slice(CHECK_IN_PATH.length);
+		return CARD_ID.test(cardId)
+			? `check-in?cardId=${cardId}&from=telegram`
+			: null;
 	}
 	return isTarget(target) ? TARGETS[target] : null;
 }

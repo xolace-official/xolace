@@ -8,6 +8,7 @@ import {
 	type MutationCtx,
 	type QueryCtx,
 } from "../_generated/server";
+import { sessionOfCard } from "../followUps/cardSession";
 import { clientNow, queryNowArg } from "../lib/queryClock";
 import { calendarDay } from "./eventPolicy";
 import {
@@ -49,8 +50,13 @@ export async function noteMayTeach(
 	if (card.tier === "acute") {
 		return false;
 	}
-	const session = await ctx.db.get("sessions", card.sessionId);
-	return Boolean(session && teaches(session) && !isCrisisSession(session));
+	// A card opened without a session teaches on its own (`noteInput` holds it
+	// to when memory was last turned on).
+	const session = await sessionOfCard(ctx, card);
+	return (
+		session === undefined ||
+		Boolean(session && teaches(session) && !isCrisisSession(session))
+	);
 }
 
 export async function queueNote(
@@ -77,13 +83,13 @@ export const noteInput = internalQuery({
 		}
 		const profileId = card.emotionalProfileId;
 		const setting = await memorySetting(ctx, profileId);
-		const session = await ctx.db.get("sessions", card.sessionId);
+		const session = await sessionOfCard(ctx, card);
 		const asked = askedOf(card);
 		if (
 			!(
 				setting.personalMemory &&
-				session &&
-				session.createdAt >= setting.since &&
+				session !== null &&
+				(session?.createdAt ?? card.createdAt) >= setting.since &&
 				asked &&
 				(await noteMayTeach(ctx, card))
 			)
@@ -106,7 +112,7 @@ export const noteInput = internalQuery({
 				asked,
 				day: calendarDay(at, await timezoneOf(ctx, profileId)),
 				peopleOnly: false,
-				sessionId: session._id,
+				...(session && { sessionId: session._id }),
 				text,
 			},
 		};
@@ -121,7 +127,8 @@ export const noteInput = internalQuery({
 				asked: v.string(),
 				day: v.string(),
 				peopleOnly: v.boolean(),
-				sessionId: v.id("sessions"),
+				// Absent when the card was opened without a session.
+				sessionId: v.optional(v.id("sessions")),
 				text: v.string(),
 			}),
 		})
@@ -144,7 +151,7 @@ export const extractNote = internalAction({
 			doNotRecord: input.doNotRecord,
 			doNotRecordHint: input.doNotRecordHint,
 			known: input.known,
-			sessions: [input.session],
+			sessions: [{ ...input.session, sessionId: input.session.sessionId }],
 		});
 		const items = (reply?.items ?? []).map(({ day, item }) => ({
 			...(day ? { day } : {}),

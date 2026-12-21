@@ -27,8 +27,9 @@ import {
 	type StretchRef,
 	spendStretch,
 } from "./compounding/stretches";
-import { deleteResponsesForCard } from "./followUpResponses";
 import { anchorAnswerValidator } from "./followUps/anchors";
+import { purgeCard } from "./followUps/erasure";
+import { returnsOnOpen } from "./followUps/eventCheckIn";
 import { queueFit } from "./followUps/nextStep";
 import { nudgeCard } from "./followUps/nudge";
 import {
@@ -68,10 +69,25 @@ export const ACTIVE_STATUSES = new Set<Doc<"follow_up_cards">["status"]>([
 	"shown",
 ]);
 
+/** The return: a pending card is ready, and its workflow's nudges stop. */
+async function returnTo(
+	ctx: MutationCtx,
+	card: Doc<"follow_up_cards">
+): Promise<void> {
+	await ctx.db.patch("follow_up_cards", card._id, {
+		readyAt: Date.now(),
+		status: "ready",
+	});
+	await cancelFollowUpWorkflow(ctx, card.workflowId);
+}
+
 export async function cancelFollowUpWorkflow(
 	ctx: MutationCtx,
-	workflowId: WorkflowId
+	workflowId: WorkflowId | undefined
 ): Promise<void> {
+	if (workflowId === undefined) {
+		return;
+	}
 	try {
 		await workflow.cancel(ctx, workflowId);
 	} catch {
@@ -87,7 +103,8 @@ export const followUpWorkflow = workflow
 		args: {
 			emotionalProfileId: v.id("emotional_profiles"),
 			expiryMs: v.number(),
-			sessionId: v.id("sessions"),
+			// Unread; kept for workflows already running with it.
+			sessionId: v.optional(v.id("sessions")),
 			stage1Ms: v.number(),
 			stage2Ms: v.number(),
 		},
@@ -337,7 +354,9 @@ export const createAndStart = internalMutation({
 				? fallbackFollowUpCard(newTier)
 				: args.cardText;
 		if (active) {
-			await workflow.cancel(ctx, active.workflowId);
+			if (active.workflowId) {
+				await workflow.cancel(ctx, active.workflowId);
+			}
 			await ctx.db.patch("follow_up_cards", active._id, {
 				status: "superseded",
 			});
@@ -424,17 +443,31 @@ export const onFollowUpComplete = internalMutation({
  * (so the check-in sheet surfaces) and cancels the cadence workflow, guarded so
  * it only fires after the gap (never in the same sitting) and only for a
  * still-pending card.
+ *
+ * A pending card an event check-in was sent about (#1249, `returnsOnOpen`)
+ * skips the gap: the push asked them back, whether they tapped it or, on a
+ * shipped build, opened Today. `cardId`, the card a tapped push or link
+ * names, is that card when it carries the mark; else it changes nothing.
  */
 export const markReturn = mutation({
-	args: {},
-	handler: async (ctx) => {
+	args: { cardId: v.optional(v.string()) },
+	handler: async (ctx, args) => {
 		const { profile } = await requireAuth(ctx);
-		const card = await getActiveCardForProfile(ctx, profile._id);
+		const id = args.cardId
+			? ctx.db.normalizeId("follow_up_cards", args.cardId)
+			: null;
+		const named = id ? await ctx.db.get("follow_up_cards", id) : null;
+		const card =
+			named?.emotionalProfileId === profile._id && returnsOnOpen(named)
+				? named
+				: await getActiveCardForProfile(ctx, profile._id);
 		if (!card) {
 			return null;
 		}
 
-		if (
+		if (returnsOnOpen(card)) {
+			await returnTo(ctx, card);
+		} else if (
 			shouldEmitReturn({
 				cardCreatedAt: card.createdAt,
 				cardStatus: card.status,
@@ -442,15 +475,7 @@ export const markReturn = mutation({
 				now: Date.now(),
 			})
 		) {
-			await ctx.db.patch("follow_up_cards", card._id, {
-				readyAt: Date.now(),
-				status: "ready",
-			});
-			try {
-				await workflow.cancel(ctx, card.workflowId);
-			} catch {
-				// Already terminal — nothing to cancel.
-			}
+			await returnTo(ctx, card);
 		}
 		return null;
 	},
@@ -507,7 +532,9 @@ export const getReadyCard = query({
  * first surface, and re-stamps `shownAt` when an unresolved `shown` card
  * re-surfaces after its cooldown. Any terminal status is left untouched. The
  * first showing also stamps `firstShownAt` (never re-stamped) and schedules the
- * silent 3-day expiry.
+ * silent 3-day expiry. A pending card an event check-in was sent about
+ * (#1249) is shown from its push even when the return didn't land first: the
+ * showing makes the return, so its workflow never nudges a card they've seen.
  */
 export const markShown = mutation({
 	args: { cardId: v.id("follow_up_cards") },
@@ -517,7 +544,9 @@ export const markShown = mutation({
 		if (!card || card.emotionalProfileId !== profile._id) {
 			return null;
 		}
-		if (card.status !== "ready" && card.status !== "shown") {
+		if (returnsOnOpen(card)) {
+			await returnTo(ctx, card);
+		} else if (card.status !== "ready" && card.status !== "shown") {
 			return null;
 		}
 		const now = Date.now();
@@ -592,8 +621,12 @@ const cardFields = schema.tables.follow_up_cards.validator.fields;
 const profileCardValidator = v.object({
 	_id: v.id("follow_up_cards"),
 	cardText: cardFields.cardText,
+	// An event check-in's card (#1249): the check-in it opens picks its
+	// eyebrow and its decline from these.
+	checkInKind: cardFields.checkInKind,
 	createdAt: cardFields.createdAt,
 	escalationDerived: cardFields.escalationDerived,
+	origin: cardFields.origin,
 	status: cardFields.status,
 	tier: cardFields.tier,
 	userResponse: cardFields.userResponse,
@@ -605,8 +638,10 @@ function toProfileCard(
 	return {
 		_id: card._id,
 		cardText: card.cardText,
+		...(card.checkInKind && { checkInKind: card.checkInKind }),
 		createdAt: card.createdAt,
 		escalationDerived: card.escalationDerived,
+		...(card.origin && { origin: card.origin }),
 		status: card.status,
 		tier: card.tier,
 		userResponse: card.userResponse,
@@ -686,7 +721,6 @@ export const listForProfilePage = query({
 });
 
 const PURGE_BATCH_SIZE = 200;
-
 export const purgeForProfile = internalMutation({
 	args: { emotionalProfileId: v.id("emotional_profiles") },
 	handler: async (ctx, args) => {
@@ -698,12 +732,7 @@ export const purgeForProfile = internalMutation({
 			.take(PURGE_BATCH_SIZE);
 
 		for (const card of cards) {
-			if (ACTIVE_STATUSES.has(card.status)) {
-				await cancelFollowUpWorkflow(ctx, card.workflowId);
-			}
-			await collapseCard(ctx, card._id);
-			await deleteResponsesForCard(ctx, card._id);
-			await ctx.db.delete("follow_up_cards", card._id);
+			await purgeCard(ctx, card);
 		}
 
 		if (cards.length === PURGE_BATCH_SIZE) {
@@ -718,7 +747,7 @@ export const purgeForProfile = internalMutation({
 
 async function getCardByWorkflow(
 	ctx: QueryCtx,
-	workflowId: Doc<"follow_up_cards">["workflowId"]
+	workflowId: WorkflowId
 ): Promise<Doc<"follow_up_cards"> | null> {
 	return await ctx.db
 		.query("follow_up_cards")
@@ -726,18 +755,26 @@ async function getCardByWorkflow(
 		.unique();
 }
 
+const ACTIVE_CARDS_READ = 10;
+
+/**
+ * The session's follow-up card still open, newest first by status. An event
+ * check-in's card is never it (#1249): only its own window, or the morning
+ * after's card, closes one, so a new session's card leaves it open.
+ */
 async function getActiveCardForProfile(
 	ctx: QueryCtx,
 	emotionalProfileId: Id<"emotional_profiles">
 ): Promise<Doc<"follow_up_cards"> | null> {
 	for (const status of ["pending", "ready", "shown"] as const) {
-		const card = await ctx.db
+		const cards = await ctx.db
 			.query("follow_up_cards")
 			.withIndex("by_profile_status", (q) =>
 				q.eq("emotionalProfileId", emotionalProfileId).eq("status", status)
 			)
 			.order("desc")
-			.first();
+			.take(ACTIVE_CARDS_READ);
+		const card = cards.find((c) => c.origin !== "event_check_in");
 		if (card) {
 			return card;
 		}

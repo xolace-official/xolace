@@ -321,6 +321,42 @@ describe("notificationTapPlan", () => {
 		expect(notificationTapPlan(undefined, undefined, 1, ON_TABS)).toEqual({});
 	});
 
+	it("opens an event check-in's card from its push, unless something is in progress (#1249)", () => {
+		expect(
+			notificationTapPlan(
+				{ cardId: "c1", logId: "l1", type: "gentle_return" },
+				"Today's the day you mentioned.",
+				1,
+				ON_TABS
+			)
+		).toEqual({
+			logId: "l1",
+			navigation: {
+				action: "push",
+				href: {
+					params: { cardId: "c1", from: "push" },
+					pathname: "/(protected)/check-in",
+				},
+			},
+		});
+		for (const pathname of ["/voice-vent", "/talk", "/reflect"]) {
+			expect(
+				notificationTapPlan(
+					{ cardId: "c1", logId: "l1", type: "gentle_return" },
+					"Today's the day you mentioned.",
+					1,
+					pathname
+				)
+			).toEqual({
+				banner: {
+					content: "Today's the day you mentioned.",
+					notificationId: "l1",
+				},
+				logId: "l1",
+			});
+		}
+	});
+
 	it("goes home from anywhere nothing is in progress", () => {
 		for (const pathname of ["/", "/today", "/explore/topics", "/quotes"]) {
 			expect(

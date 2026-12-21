@@ -6,7 +6,8 @@ import { isFollowUpPoolable } from "../lib/poolability";
 import { answerCredit } from "../memory/toolOutcomes";
 import { captureResolved } from "../outreach/analytics";
 import { collapseCard } from "../outreach/telegram/checkIn";
-import { type AnchorAnswer, answersTaken, saysHowItWent } from "./anchors";
+import { type AnchorAnswer, answersTaken } from "./anchors";
+import { sessionOfCard } from "./cardSession";
 import { anchorVersion } from "./eventVersion";
 import { heldAnchor } from "./rewrite";
 
@@ -58,6 +59,8 @@ export async function resolveCardCore(
 	args: {
 		anchorAnswer?: AnchorAnswer;
 		cardId: Id<"follow_up_cards">;
+		/** A moment's decline closing its card: its event says so. */
+		declined?: boolean;
 		details?: ResponseDetails;
 		onlyOpen?: boolean;
 		profileId: Id<"emotional_profiles">;
@@ -68,6 +71,12 @@ export async function resolveCardCore(
 	const card = await ctx.db.get("follow_up_cards", args.cardId);
 	if (!card || card.emotionalProfileId !== args.profileId) {
 		return "not_found";
+	}
+	// Moved, its day's check-in is over and the new day asks afresh (#1249):
+	// a build that kept it on screen gets the outcome it knows, and nothing
+	// is kept or stamped.
+	if (card.movedAt !== undefined) {
+		return "closed";
 	}
 
 	if (args.response) {
@@ -102,30 +111,55 @@ export async function resolveCardCore(
 		await captureResolved(ctx, card, args.source, {
 			anchorAnswer,
 			anchorKind: anchor.kind,
+			declined: args.declined,
 			response,
 		});
-		await ctx.scheduler.runAfter(0, internal.compounding.stretches.evaluate, {
-			profileId: args.profileId,
+		await afterAnswer(ctx, card, {
+			anchorAnswer,
+			anchorKind: anchor.kind,
+			resolvedAt,
+			response,
 		});
-		if (saysHowItWent(anchor.kind, anchorAnswer)) {
-			await ctx.scheduler.runAfter(0, internal.memory.eventAsked.markAsked, {
-				cardId: card._id,
-				version: await anchorVersion(ctx, card, resolvedAt),
-			});
-		}
-		if (
-			answerCredit({
-				anchorAnswer,
-				anchorKind: anchor.kind,
-				userResponse: response,
-			})
-		) {
-			await ctx.scheduler.runAfter(0, internal.memory.tools.creditAnswer, {
-				cardId: card._id,
-			});
-		}
 	}
 	return "accepted";
+}
+
+/**
+ * What an answer sets going: patterns, an event's answer kept on its item
+ * (`askedBefore`/`askedAfter`), and the tool's credit.
+ */
+async function afterAnswer(
+	ctx: MutationCtx,
+	card: Doc<"follow_up_cards">,
+	answer: {
+		anchorAnswer: AnchorAnswer | undefined;
+		anchorKind: Awaited<ReturnType<typeof heldAnchor>>["kind"];
+		resolvedAt: number;
+		response: Infer<typeof userResponseValidator>;
+	}
+): Promise<void> {
+	await ctx.scheduler.runAfter(0, internal.compounding.stretches.evaluate, {
+		profileId: card.emotionalProfileId,
+	});
+	if (answer.anchorKind === "event" && answer.anchorAnswer) {
+		await ctx.scheduler.runAfter(0, internal.memory.eventAsked.markAsked, {
+			cardId: card._id,
+			version: await anchorVersion(ctx, card, answer.resolvedAt),
+		});
+	}
+	if (
+		answerCredit({
+			anchorAnswer: answer.anchorAnswer,
+			anchorKind: answer.anchorKind,
+			checkInKind: card.checkInKind,
+			origin: card.origin,
+			userResponse: answer.response,
+		})
+	) {
+		await ctx.scheduler.runAfter(0, internal.memory.tools.creditAnswer, {
+			cardId: card._id,
+		});
+	}
 }
 
 async function writeDetails(
@@ -163,13 +197,16 @@ async function writeDetails(
 		});
 	}
 
-	const session = await ctx.db.get("sessions", card.sessionId);
+	// A peer reflection is distilled from its session's understanding: a card
+	// without a session shares nothing.
+	const session = await sessionOfCard(ctx, card);
 	if (
+		session &&
 		!existing?.shareScheduledAt &&
 		isFollowUpPoolable({
 			escalationDerived: card.escalationDerived,
 			reflectionText: text,
-			safeguardLevel: session?.safeguardLevel,
+			safeguardLevel: session.safeguardLevel,
 			shareRequested: details.shareRequested,
 			tier: card.tier,
 		})

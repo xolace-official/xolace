@@ -24,6 +24,7 @@ import type { MemoryItemEvent, MemoryItemMoment } from "./itemValidators";
 import {
 	awaitsSightings,
 	MOMENT_GAP_DAYS,
+	MOMENT_TELEGRAM_CONTENT,
 	momentEventCheckInContent,
 	momentEventCheckInDate,
 	momentFresh,
@@ -53,6 +54,14 @@ export const CHECK_IN_CONTENT = {
 
 export const DAY_AFTER_CONTENT = {
 	body: "Yesterday was the day you mentioned. How did it go? I'm here if you want to talk.",
+} as const;
+
+/**
+ * The morning after's first line on Telegram: it asks nothing, since the
+ * check-in's question ("How did it go?") shows under it once revealed.
+ */
+export const DAY_AFTER_TELEGRAM_CONTENT = {
+	body: "Yesterday was the day you mentioned. I'm thinking of you, and I'm here if you want to talk.",
 } as const;
 
 export interface NamedEvent {
@@ -326,7 +335,12 @@ export const sweep = internalMutation({
 					dedupeKey: `event_check_in:${item.chainId ?? item._id}:${row.date}`,
 					emotionalProfileId: row.emotionalProfileId,
 					intent: "event_check_in",
-					moment: { itemId: item._id, kind: "memory_item", until },
+					moment: {
+						checkIn: { date: row.date, kind: "day_of" },
+						itemId: item._id,
+						kind: "memory_item",
+						until,
+					},
 					provenance: { triggerReason: "event_check_in" },
 					variants: { telegram: CHECK_IN_CONTENT },
 				});
@@ -455,12 +469,13 @@ async function sweepDayAfter(
 		intent: "event_check_in",
 		moment: {
 			cameBackFrom: dayBegan,
+			checkIn: { date: row.date, kind: "day_after" },
 			itemId: item._id,
 			kind: "memory_item",
 			until: checkInDueAt(plusDays(row.date, 2), timezone, 0) - 1,
 		},
 		provenance: { triggerReason: "event_check_in" },
-		variants: { telegram: DAY_AFTER_CONTENT },
+		variants: { telegram: DAY_AFTER_TELEGRAM_CONTENT },
 	});
 }
 
@@ -488,11 +503,13 @@ async function sweepMoment(
 			emotionalProfileId: row.emotionalProfileId,
 			intent: "event_check_in",
 			moment: {
+				checkIn: { date: row.date, kind: "moment" },
 				itemId: item._id,
 				kind: "memory_item",
 				until: row.dueAt + MOMENT_STALE_MS,
 			},
 			provenance: { triggerReason: "event_check_in" },
+			variants: { telegram: MOMENT_TELEGRAM_CONTENT },
 		});
 	}
 	await planMomentEventCheckIn(

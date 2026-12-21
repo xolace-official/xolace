@@ -6,6 +6,7 @@ import { captureOutreach, planOf } from "../analytics";
 import { answer } from "./answer";
 import { botApi } from "./botApi";
 import {
+	declineTap,
 	type Edit,
 	editMessages,
 	editValidator,
@@ -94,6 +95,8 @@ export const claimUpdate = internalMutation({
 				};
 				if (parsed.action === "reveal") {
 					reply = await reveal(ctx, target);
+				} else if (parsed.action === "decline") {
+					reply = await declineTap(ctx, target);
 				} else {
 					reply = await answer(ctx, {
 						...target,

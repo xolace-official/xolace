@@ -18,6 +18,7 @@ import {
 	cardTextOf,
 	saysHowItWent,
 } from "./anchors";
+import { returnsOnOpen } from "./eventCheckIn";
 import { anchorVersion } from "./eventVersion";
 import { heldAnchor } from "./rewrite";
 
@@ -33,10 +34,14 @@ export const waitingCardValidator = v.object({
 	// The feeling question builds from before #1103 draw: an anchored
 	// event's after version once its day is over.
 	cardText: cardFields.cardText,
+	// An event check-in's card (#1249): the screen says "Checking in" and
+	// offers It got moved or, on a moment, Don't check in about this.
+	checkInKind: cardFields.checkInKind,
 	// When the session ended unresolved; the client names the day in local time.
 	createdAt: cardFields.createdAt,
 	// Gates the check-in's "resources are still here" link and sharing.
 	escalationDerived: cardFields.escalationDerived,
+	origin: cardFields.origin,
 	// False while `ready`: the person is back but hasn't seen it yet.
 	shown: v.boolean(),
 	tier: cardFields.tier,
@@ -44,11 +49,17 @@ export const waitingCardValidator = v.object({
 
 /**
  * The newest `ready` or `shown` card under 3 days into its wait, or null.
+ * With `cardId`, that card first while it waits, or while still pending once
+ * an event check-in was sent about it (#1249, `returnsOnOpen`): the push
+ * naming it is being opened.
  * Unlike `getReadyCard` it ignores the 2-hour re-show cooldown: the greeting
  * and Today's pill show a waiting card whenever it's there.
  */
 export const getWaitingCard = query({
 	args: {
+		// The card a link or push names (#1249): it's the one returned while
+		// it still waits, else the newest waiting card. A string: from a link.
+		cardId: v.optional(v.string()),
 		// The client's local day ("YYYY-MM-DD"), from builds before `now`.
 		// Unused: it only changed the subscription's args at midnight.
 		day: v.optional(v.string()),
@@ -59,7 +70,8 @@ export const getWaitingCard = query({
 	handler: async (ctx, args) => {
 		const { profile } = await requireAuth(ctx);
 		const now = clientNow(args.now);
-		const card = await findWaitingCard(ctx, profile._id, now);
+		const named = await namedWaitingCard(ctx, profile._id, args.cardId, now);
+		const card = named ?? (await findWaitingCard(ctx, profile._id, now));
 		return card ? await toWaitingCard(ctx, card, now) : null;
 	},
 	returns: v.union(waitingCardValidator, v.null()),
@@ -163,6 +175,7 @@ export const getAnswered = query({
 					anchor.kind === "mirror" ? card.cardText : cardTextOf(card, version),
 				createdAt: card.createdAt,
 				escalationDerived: card.escalationDerived,
+				...checkInOf(card),
 				shown: true,
 				tier: card.tier,
 			},
@@ -170,6 +183,21 @@ export const getAnswered = query({
 	},
 	returns: v.union(answeredCardValidator, v.null()),
 });
+
+async function namedWaitingCard(
+	ctx: QueryCtx,
+	emotionalProfileId: Id<"emotional_profiles">,
+	cardId: string | undefined,
+	now: number
+): Promise<Doc<"follow_up_cards"> | null> {
+	const id = cardId ? ctx.db.normalizeId("follow_up_cards", cardId) : null;
+	const card = id ? await ctx.db.get("follow_up_cards", id) : null;
+	// Pending too, once a check-in was sent about it: its push is being opened.
+	return card?.emotionalProfileId === emotionalProfileId &&
+		(returnsOnOpen(card) || isCardWaiting(card, now))
+		? card
+		: null;
+}
 
 export async function findWaitingCard(
 	ctx: QueryCtx,
@@ -195,6 +223,11 @@ export async function findWaitingCard(
 	);
 }
 
+const checkInOf = (card: Doc<"follow_up_cards">) => ({
+	...(card.origin && { origin: card.origin }),
+	...(card.checkInKind && { checkInKind: card.checkInKind }),
+});
+
 async function toWaitingCard(
 	ctx: QueryCtx,
 	card: Doc<"follow_up_cards">,
@@ -209,6 +242,7 @@ async function toWaitingCard(
 			anchor.kind === "mirror" ? card.cardText : cardTextOf(card, version),
 		createdAt: card.createdAt,
 		escalationDerived: card.escalationDerived,
+		...checkInOf(card),
 		shown: card.status === "shown",
 		tier: card.tier,
 	};
