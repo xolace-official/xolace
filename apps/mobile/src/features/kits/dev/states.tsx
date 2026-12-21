@@ -7,6 +7,7 @@ import {
 	INSTALLED,
 	INSTALLED_FILLED,
 	INSTALLED_PERSON,
+	INSTALLED_REMOVED,
 	TEAM_KIT,
 	XOLACER_KIT,
 	YOUR_INSTALLED,
@@ -111,6 +112,22 @@ export const devStates: readonly DevState[] = [
 			/>
 		),
 		title: "Kit page: added, one of their people in the slot",
+	},
+	{
+		id: "kit-removed-item",
+		options: PAGE,
+		Screen: () => (
+			<FixtureKitPage
+				state={{
+					contacts: {},
+					installed: INSTALLED_REMOVED,
+					isMaker: false,
+					kit: TEAM_KIT,
+					phase: "ready",
+				}}
+			/>
+		),
+		title: "Kit page: added, first item removed (Add it back)",
 	},
 	{
 		id: "kit-closed",

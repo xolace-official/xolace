@@ -96,3 +96,17 @@ export function toolFor(
 ): string | null {
 	return installed?.tools.find((t) => t.itemKey === itemKey)?.toolId ?? null;
 }
+
+/**
+ * Where an item stands on their copy: kept (its tool is theirs), removed by them
+ * (it can be added back, #1236), or neither before the kit is added.
+ */
+export function itemOnCopy(
+	installed: InstalledKit | null,
+	itemKey: string
+): "kept" | "removed" | null {
+	if (toolFor(installed, itemKey)) {
+		return "kept";
+	}
+	return installed?.removed?.includes(itemKey) ? "removed" : null;
+}

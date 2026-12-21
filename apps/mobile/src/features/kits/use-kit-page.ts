@@ -16,6 +16,7 @@ import { useOpenKitItem } from "./items/use-open-kit-item";
 import { usePlainItems } from "./items/use-plain-items";
 import type { KitPageScreenData } from "./kit-page-data";
 import { installSource, pageState } from "./kit-page-model";
+import { useKitCopy } from "./use-kit-copy";
 
 type AddResult = FunctionReturnType<typeof api.kits.install.add>;
 
@@ -54,6 +55,7 @@ export function useKitPage(
 	const installed = state.phase === "ready" ? state.installed : null;
 	const openItem = useOpenKitItem(installed);
 	const plain = usePlainItems(installed);
+	const copy = useKitCopy(installed);
 
 	// biome-ignore lint/plugin/no-unreasoned-effect: tells PostHog the kit page opened, once per kit, when the read first says it is on the shelf.
 	useEffect(() => {
@@ -97,6 +99,9 @@ export function useKitPage(
 			getHelp: () => router.push("/crisis-resources"),
 			openItem,
 			reachOut: plain.reachOut,
+			removeItem: copy.removeItem,
+			removeKit: copy.removeKit,
+			restoreItem: copy.restoreItem,
 			setTimerMinutes: plain.setTimerMinutes,
 			startTimer: plain.startTimer,
 			viewYourKits,

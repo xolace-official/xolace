@@ -69,13 +69,19 @@ export function staleFills(
 	all: Readonly<Record<string, DeviceContact>>,
 	deviceKey: string | null
 ): string[] {
-	const prefix = deviceFillKey(installed.installId, "");
 	const mine = new Set(
 		installed.tools
 			.filter((tool) => isThisPhones(tool, deviceKey))
 			.map((tool) => deviceFillKey(installed.installId, tool.itemKey))
 	);
-	return Object.keys(all).filter(
-		(key) => key.startsWith(prefix) && !mine.has(key)
-	);
+	return installFills(installed.installId, all).filter((key) => !mine.has(key));
+}
+
+/** Every contact this phone keeps for one install, by key: what goes when they remove the kit. */
+export function installFills(
+	installId: string,
+	all: Readonly<Record<string, DeviceContact>>
+): string[] {
+	const prefix = deviceFillKey(installId, "");
+	return Object.keys(all).filter((key) => key.startsWith(prefix));
 }

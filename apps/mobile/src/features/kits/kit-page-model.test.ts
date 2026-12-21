@@ -3,6 +3,7 @@ import {
 	GONE_KIT,
 	INSTALLED,
 	INSTALLED_FILLED,
+	INSTALLED_REMOVED,
 	TEAM_KIT,
 	THIS_PHONE,
 	XOLACER_KIT,
@@ -13,6 +14,7 @@ const OTHER_PHONE = "9d2e4a10-77b5-4c3e-8f0a-61c2d9b3e5a4";
 import {
 	addControl,
 	installSource,
+	itemOnCopy,
 	itemOpen,
 	kitPageFrom,
 	pageState,
@@ -132,5 +134,18 @@ describe("the top block's control", () => {
 
 	it("offers the maker no Add on their own kit", () => {
 		expect(addControl({ installed: null, isMaker: true })).toBeNull();
+	});
+});
+
+describe("an item on their copy", () => {
+	it("is kept while its tool is there, removed once they took it out", () => {
+		expect(itemOnCopy(INSTALLED, "i1")).toBe("kept");
+		expect(itemOnCopy(INSTALLED_REMOVED, "i1")).toBe("removed");
+		expect(itemOnCopy(INSTALLED_REMOVED, "i2")).toBe("kept");
+	});
+
+	it("is neither before the kit is added, nor for an item their copy lacks", () => {
+		expect(itemOnCopy(null, "i1")).toBeNull();
+		expect(itemOnCopy(INSTALLED, "not-in-it")).toBeNull();
 	});
 });

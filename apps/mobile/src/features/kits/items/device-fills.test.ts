@@ -5,7 +5,7 @@ import {
 	INSTALLED_PERSON,
 	THIS_PHONE,
 } from "../dev/fixtures";
-import { deviceFillKey, staleFills } from "./device-fills";
+import { deviceFillKey, installFills, staleFills } from "./device-fills";
 
 describe("dropping contacts that are no longer this phone's fill", () => {
 	const kofi = {
@@ -31,5 +31,17 @@ describe("dropping contacts that are no longer this phone's fill", () => {
 	it("drops it once a person or no one fills the slot, and leaves other kits alone", () => {
 		expect(staleFills(INSTALLED_PERSON, kept, THIS_PHONE)).toEqual([slot]);
 		expect(staleFills(INSTALLED, kept, THIS_PHONE)).toEqual([slot]);
+	});
+});
+
+describe("dropping a removed kit's contacts", () => {
+	it("takes every contact this phone keeps for that install, and no other", () => {
+		const mine = deviceFillKey("install_1", "i4");
+		const other = deviceFillKey("install_2", "i4");
+		const contact = { contactId: "c", name: "Ama (test)", number: "+1" };
+		expect(
+			installFills("install_1", { [mine]: contact, [other]: contact })
+		).toEqual([mine]);
+		expect(installFills("install_1", { [other]: contact })).toEqual([]);
 	});
 });

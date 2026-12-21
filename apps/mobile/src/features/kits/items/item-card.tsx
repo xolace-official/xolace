@@ -11,6 +11,7 @@ import { useTokenColor } from "@/lib/use-token-color";
 import { KIT_PAGE } from "../copy";
 import { useKitPageScreen } from "../kit-page-data";
 import { itemOpen } from "../kit-page-model";
+import { CopyActions } from "./copy-actions";
 import { ItemButton } from "./item-button";
 import { PlainActions } from "./plain-actions";
 
@@ -43,8 +44,9 @@ function OpenButton({ item, index }: { item: KitPageItem; index: number }) {
 
 /**
  * One kit item as a card: what it is, when to use it, its steps, how to tell, and
- * a button to open its content, or on their copy a plain item's actions. Content
- * that's gone draws as a plain item marked unavailable.
+ * a button to open its content, or on their copy a plain item's actions and
+ * Remove (or Add it back). Content that's gone draws as a plain item marked
+ * unavailable.
  */
 export function ItemCard({
 	index,
@@ -94,6 +96,7 @@ export function ItemCard({
 			) : null}
 			<OpenButton index={index} item={item} />
 			<PlainActions index={index} item={item} />
+			<CopyActions index={index} item={item} />
 		</View>
 	);
 }
