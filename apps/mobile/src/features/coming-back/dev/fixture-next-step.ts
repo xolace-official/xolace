@@ -20,19 +20,6 @@ const BOX_BREATHING = {
 /** Their own tool, as the next step offers it after a not-good answer (#1108). */
 export const FIXTURE_NEXT_STEP: NonNullable<NextStep> = { tool: BOX_BREATHING };
 
-/** A tool from a kit they added (#1250): the kit's words, and the kit it came from. */
-export const FIXTURE_NEXT_STEP_KIT: NonNullable<NextStep> = {
-	tool: {
-		askedAbout: false,
-		howToTell: "You can start the next page",
-		id: "fixture-kit-tool" as Id<"memory_items">,
-		kit: { name: "Exam night, sorted" },
-		name: "Ten minutes away",
-		steps: ["Walk round the block", "Leave your phone on the desk"],
-		whenToUse: "When revision stops going in",
-	},
-};
-
 /** The same tool with no name kept (extracted before #1108): a generic title. */
 export const FIXTURE_NEXT_STEP_UNNAMED: NonNullable<NextStep> = {
 	tool: { ...BOX_BREATHING, name: undefined, quote: undefined },

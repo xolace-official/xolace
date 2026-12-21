@@ -30,7 +30,7 @@ export function OwnStep({
 	const { crisisFirst, message, places } = ownStepOf(
 		answer,
 		state.careful,
-		tool
+		tool !== undefined
 	);
 	return (
 		<>

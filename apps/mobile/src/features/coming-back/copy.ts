@@ -207,13 +207,6 @@ export const CHECK_IN = {
  */
 export const NEXT_STEP = {
 	messages: {
-		/** The tool comes from a kit they added (#1250), so it may not have helped yet. */
-		kitTool: {
-			heavier:
-				"Whenever you’re ready, here’s something from a kit you added. Someone to talk to is here too.",
-			still:
-				"Nothing to do here. If you want something beside you, here’s something from a kit you added.",
-		},
 		/** No tool to offer: Talk it through leads. */
 		talk: {
 			heavier: "Whenever you’re ready, someone to talk to is here.",
@@ -245,10 +238,7 @@ export const NEXT_STEP = {
 		title: "Let it out",
 	},
 } as const satisfies {
-	messages: Record<
-		"kitTool" | "talk" | "tool",
-		{ heavier: string; still: string }
-	>;
+	messages: Record<"talk" | "tool", { heavier: string; still: string }>;
 	others: string;
 	talk: { icon: IconName; sub: string; title: string; unsaved: string };
 	tool: { again: string; icon: IconName; unnamed: string };
@@ -259,10 +249,6 @@ export const NEXT_STEP = {
 export const TOOL_SHEET = {
 	failed: "Couldn’t save that. You can still do it.",
 	howToTell: "How you’ll know it’s working",
-	/** Under a kit tool's title (#1250): the kit it came from, never its maker. */
-	kitFrom: (kit: string) => `From “${kit}”, a kit you added`,
-	/** A kit tool's steps: the kit's, not something they did. */
-	kitSteps: "What to do",
 	notNow: "Not now",
 	quote: "In your words",
 	start: "I’ll do it",
