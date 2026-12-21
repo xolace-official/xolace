@@ -18,7 +18,7 @@ import { useProto } from "../proto-context";
 import { COUNTERPART } from "../proto-fixtures";
 import { chromeOf, fallbackOf, type Variant } from "../use-proto-thread";
 import { DROID_BAR_H, DroidBar } from "./droid-header";
-import { Glass } from "./glass";
+import { Glass, HAS_GLASS } from "./glass";
 import { IMessageBar, WhatsAppBar } from "./header-bars";
 import { IMessageBar as RnIMessageBar } from "./header-bars-rn";
 import { BACK, back, HELP, noop } from "./header-shared";
@@ -67,10 +67,17 @@ function Backdrop({ variant }: { variant: Variant }) {
 			/>
 		);
 	}
+	// Without glass the near-solid fade reads as fog: keep it light so the page shows through.
+	const fade = HAS_GLASS
+		? { colors: [page, `${page}F2`, `${page}00`], locations: [0, 0.7, 1] }
+		: {
+				colors: [`${page}E0`, `${page}8C`, `${page}00`],
+				locations: [0, 0.55, 1],
+			};
 	return (
 		<LinearGradient
-			colors={[page, `${page}F2`, `${page}00`]}
-			locations={[0, 0.7, 1]}
+			colors={fade.colors as [string, string, string]}
+			locations={fade.locations as [number, number, number]}
 			pointerEvents="none"
 			style={{
 				bottom: -28,
