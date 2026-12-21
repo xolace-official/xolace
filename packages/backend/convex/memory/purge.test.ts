@@ -408,6 +408,50 @@ describe("turning personal memory back on", () => {
 		expect(turn?.recall).toBe("");
 	});
 
+	it("keeps no kit item a Talk's recall matched, live or ended, past a page of sessions (#1250)", async () => {
+		const kitTool = await user.root.run((ctx) =>
+			ctx.db.insert("memory_items", {
+				createdAt: Date.now(),
+				emotionalProfileId: user.profileId,
+				fromKit: true,
+				importance: 0.6,
+				lastSeenAt: Date.now(),
+				latest: true,
+				origin: "stated",
+				sightings: 1,
+				source: { kind: "user" },
+				status: "confirmed",
+				text: "Ten minutes away",
+				type: "tool",
+				version: 1,
+			})
+		);
+		const live = await seedSession(user.root, user.profileId, {
+			entryType: "talk",
+			state: "initiated",
+			talkKit: { toolId: kitTool },
+		});
+		for (let i = 0; i < 101; i++) {
+			vi.advanceTimersByTime(1);
+			await seedSession(user.root, user.profileId, { state: "completed" });
+		}
+		vi.advanceTimersByTime(1);
+		const ended = await seedSession(user.root, user.profileId, {
+			entryType: "talk",
+			state: "completed",
+			talkKit: { toolId: kitTool },
+		});
+
+		await setMemory(false);
+
+		const held = (id: Id<"sessions">) =>
+			user.root.run(
+				async (ctx) => (await ctx.db.get("sessions", id))?.talkKit ?? null
+			);
+		expect(await held(live)).toBeNull();
+		expect(await held(ended)).toBeNull();
+	});
+
 	it("carries no daily-quote reply from before into tomorrow's quote", async () => {
 		const quote = (reply: string, repliedAt: number) =>
 			user.root.run((ctx) =>

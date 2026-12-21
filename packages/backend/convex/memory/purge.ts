@@ -36,9 +36,14 @@ export async function purgeMemoryOff(
 		.order("desc")
 		.take(LIVE_SESSIONS);
 	for (const talk of liveTalks) {
-		if (talk.talkMemory !== undefined || talk.talkRecall !== undefined) {
+		if (
+			talk.talkMemory !== undefined ||
+			talk.talkRecall !== undefined ||
+			talk.talkKit !== undefined
+		) {
 			await ctx.db.patch("sessions", talk._id, {
 				talkCheckIn: undefined,
+				talkKit: undefined,
 				talkMemory: undefined,
 				talkRecall: undefined,
 			});
@@ -60,7 +65,43 @@ export async function purgeMemoryOff(
 	await ctx.scheduler.runAfter(0, internal.memory.purge.rebuildEpisodes, {
 		emotionalProfileId,
 	});
+	await ctx.scheduler.runAfter(0, internal.memory.purge.clearTalkKits, {
+		emotionalProfileId,
+	});
 }
+
+/**
+ * Clears the kit item each Talk's recall matched to their words
+ * (`sessions.talkKit`, #1250), live or ended: with memory off nothing keeps a
+ * trace of what recall found. Pages through every session of theirs.
+ */
+export const clearTalkKits = internalMutation({
+	args: {
+		cursor: v.optional(v.union(v.string(), v.null())),
+		emotionalProfileId: v.id("emotional_profiles"),
+	},
+	handler: async (ctx, { cursor, emotionalProfileId }) => {
+		const page = await ctx.db
+			.query("sessions")
+			.withIndex("by_profile_time", (q) =>
+				q.eq("emotionalProfileId", emotionalProfileId)
+			)
+			.paginate({ cursor: cursor ?? null, numItems: PAGE });
+		for (const talk of page.page) {
+			if (talk.talkKit !== undefined) {
+				await ctx.db.patch("sessions", talk._id, { talkKit: undefined });
+			}
+		}
+		if (!page.isDone) {
+			await ctx.scheduler.runAfter(0, internal.memory.purge.clearTalkKits, {
+				cursor: page.continueCursor,
+				emotionalProfileId,
+			});
+		}
+		return null;
+	},
+	returns: v.null(),
+});
 
 export const isBuiltBefore = (
 	version: Doc<"semantic_profiles">,
