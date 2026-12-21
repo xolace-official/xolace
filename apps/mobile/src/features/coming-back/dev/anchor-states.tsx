@@ -4,6 +4,7 @@ import { FixtureCheckIn } from "./fixture-check-in";
 import {
 	FIXTURE_NEXT_STEP,
 	FIXTURE_NEXT_STEP_AGAIN,
+	FIXTURE_NEXT_STEP_KIT,
 	FIXTURE_NEXT_STEP_TALK,
 	FIXTURE_NEXT_STEP_UNNAMED,
 	FIXTURE_WHAT_HELPED,
@@ -128,5 +129,10 @@ export const ANCHORED = {
 		options: { headerShown: false },
 		Screen: () => <FixtureToolSheet next={FIXTURE_NEXT_STEP} />,
 		title: "Their tool's sheet, from the check-in",
+	},
+	toolSheetKit: {
+		options: { headerShown: false },
+		Screen: () => <FixtureToolSheet next={FIXTURE_NEXT_STEP_KIT} />,
+		title: "A kit tool's sheet, from the check-in (#1250)",
 	},
 } as const;

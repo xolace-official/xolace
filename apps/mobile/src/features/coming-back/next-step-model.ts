@@ -18,12 +18,14 @@ export const toolTitle = (tool: OfferedTool) =>
 export function ownStepOf(
 	answer: "still_here" | "heavier",
 	careful: boolean,
-	hasTool: boolean
+	tool: OfferedTool | undefined
 ): { crisisFirst: boolean; message: string; places: readonly Place[] } {
 	const heavier = answer === "heavier";
 	const crisisFirst = heavier && careful;
 	const places = heavier ? HEAVIER_PLACES : STILL_PLACES;
-	const messages = hasTool ? NEXT_STEP.messages.tool : NEXT_STEP.messages.talk;
+	const messages = tool
+		? NEXT_STEP.messages[tool.kit ? "kitTool" : "tool"]
+		: NEXT_STEP.messages.talk;
 	return {
 		crisisFirst,
 		message: heavier ? messages.heavier : messages.still,

@@ -53,7 +53,8 @@ function sizesFor(
 
 /**
  * Their own tool, as they told it (#1108): when it helps, what they did,
- * how they'll know, and their words. I'll do it keeps it as used now.
+ * how they'll know, and their words; or a kit tool (#1250), as its kit has
+ * it, with the kit it came from. I'll do it keeps it as used now.
  */
 export function ToolSheetView() {
 	const insets = useSafeAreaInsets();
@@ -167,11 +168,19 @@ export function ToolSheetView() {
 
 type Tool = NonNullable<NonNullable<NextStep>["tool"]>;
 
+/** Its title, and for a kit tool the kit it came from (#1250). */
 function ToolTitle({ tool }: { tool: Tool }) {
 	return (
-		<AppText accessibilityRole="header" variant="title" weight="semibold">
-			{toolTitle(tool)}
-		</AppText>
+		<View className="gap-1">
+			<AppText accessibilityRole="header" variant="title" weight="semibold">
+				{toolTitle(tool)}
+			</AppText>
+			{tool.kit ? (
+				<AppText color="muted" testID="check-in-tool-kit" variant="footnote">
+					{TOOL_SHEET.kitFrom(tool.kit.name)}
+				</AppText>
+			) : null}
+		</View>
 	);
 }
 
@@ -182,7 +191,7 @@ function ToolBody({ tool }: { tool: Tool }) {
 			<Part label={TOOL_SHEET.whenToUse}>{sentence(tool.whenToUse)}</Part>
 			{tool.steps.length > 0 ? (
 				<View className="gap-1.5">
-					<Label>{TOOL_SHEET.steps}</Label>
+					<Label>{tool.kit ? TOOL_SHEET.kitSteps : TOOL_SHEET.steps}</Label>
 					{tool.steps.map((step, i) => (
 						// biome-ignore lint/suspicious/noArrayIndexKey: a tool's steps are a fixed list in order, and a step's text can repeat
 						<View className="flex-row gap-2.5" key={`${i}-${step}`}>
