@@ -1,6 +1,7 @@
-// PROTOTYPE (throwaway, #1275). D's header buttons. Left: the filter menu. Right, grouped into one
-// glass capsule by iOS: Letters (it was a card above the list) as a menu with a dot when a letter
-// waits, and for a Xolacer their own profile (moon when paused) as a menu: view, edit, pause.
+// PROTOTYPE (throwaway, #1275). D's header buttons. Left: the filter menu. Right, each in its
+// own glass (separateBackground, as rakazo splits its capsule): Letters, which was a card above the
+// list, as a menu with a badge dot when a letter waits; and for a Xolacer their own profile
+// (moon when paused) as a menu: see, edit, pause.
 import { router, Stack } from "expo-router";
 import { Alert } from "react-native";
 import {
@@ -61,9 +62,11 @@ function lettersMenu(s: ProtoConnectState) {
 	return (
 		<Stack.Toolbar.Menu
 			accessibilityLabel={s.letterWaiting ? "Letters, one waiting" : "Letters"}
-			icon={s.letterWaiting ? "envelope.badge" : "envelope"}
+			icon="envelope"
+			separateBackground
 			title="Letters"
 		>
+			{s.letterWaiting ? <Stack.Toolbar.Badge /> : null}
 			{s.letterWaiting ? (
 				<Stack.Toolbar.MenuAction
 					icon="envelope.open"
@@ -113,6 +116,7 @@ function profileMenu(s: ProtoConnectState) {
 					: "Your Xolacer profile"
 			}
 			icon={s.paused ? "moon.zzz" : "person.crop.circle"}
+			separateBackground
 			title={s.paused ? "Paused: no new requests" : "Your Xolacer profile"}
 		>
 			<Stack.Toolbar.MenuAction
