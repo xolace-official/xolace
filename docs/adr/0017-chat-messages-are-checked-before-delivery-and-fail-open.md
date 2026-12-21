@@ -1,0 +1,55 @@
+---
+status: accepted
+---
+
+# Chat messages are checked before delivery, and the check fails open
+
+Every chat message is checked before the other person can see it. If the check breaks or runs late, the message goes through anyway, and a crisis is never blocked. A check that runs only after delivery comes too late: the other person may already have read the message, and a push preview on a lock screen can't be taken back. A check that blocks broadly, or that holds messages whenever the provider is down, would silence people in a peer-support app at the worst moment. Those people are describing abuse, self-harm or assault they lived through, or they are in crisis.
+
+Decided in [Moderation policy](https://github.com/xolace-official/xolace/issues/1267).
+
+## The rules
+
+**The send path**
+- `send` writes the message as pending. The author sees it at once. Nobody else sees it, and no push or unread count goes out yet.
+- At the same moment, a scheduled action runs three checks:
+  - the contact regex (`lib/contactPatterns.ts`);
+  - OpenAI's moderation endpoint;
+  - OpenAI's Decisions API.
+- The check releases the message, or blocks it. A blocked message is shown only to its author, as "This message wasn't sent", with the reason and a way to edit it.
+- If nothing has decided within about 1.5s, a fallback releases the message (fail open).
+- Push and unread fire when a message is released, never when it is written.
+
+**What blocks**
+- A contact-detail regex hit.
+- Moderation endpoint hits:
+  - `sexual/minors` above its threshold;
+  - `harassment/threatening`, `violence` or `sexual`, but only at high confidence.
+- Any of the Decisions API's severe questions, if it answers within the 1.5s limit.
+- Self-harm and crisis signals **never** block, hide or open a report against the author. They show the author a private crisis-resources card. If the author is the seeker, the Xolacer gets a private card on how to respond. At the crisis level, the server also raises an escalation as sessions do: an `escalation_events` row with the source `chat`, the staff email, and an acute follow-up card. An escalation never unlocks the transcript.
+
+**After release**
+- A Decisions API answer that arrives after release still acts on the message:
+  - a high-confidence harm to others hides it and opens a report;
+  - anything lower opens a report and leaves the message up;
+  - crisis signals drive the cards above.
+- Its input is the message plus the 10 messages before it, with camper tags in place of names. Each category is its own `predicate` question with its own threshold.
+
+**Reports**
+- A report is one record with a source: a member or the safety classifier.
+- There is no separate "flag". Long-press "Flag" and the thread menu's "Report a concern" become "Report message" and "Report [name]".
+- Every report freezes an evidence snapshot, as ADR 0016 describes.
+
+## Considered options
+
+- **Check only after delivery.** It adds no delay, but the other person may see the message, and pushes leak its text, before it can be hidden.
+- **A regex check before delivery and the classifier after.** A regex catches exact patterns such as contact details. It can't recognise sexual content or a threat.
+- **Fail closed, holding every message until it is checked.** That's safer against a provider outage, but chat would go down whenever OpenAI does. Huddles (v2) may choose fail closed. Xolacer chats don't.
+- **Hold messages from new members for review.** Not needed while a Xolacer chat only starts when the Xolacer accepts. Huddles decide this for themselves.
+- **Keep the Haiku classifier.** It can be given our own categories, but it generates text: it is slower, it is charged for output, and it can't fit in the 1.5s limit. The Decisions API returns a probability per question with no output charge, and it takes the conversation as input.
+
+## Consequences
+
+- ADR 0016's "one message at a time" becomes "one message plus the 10 before it" for the safety classifier. No other AI reads chat.
+- The OpenAI project needs Zero Data Retention requested. The Decisions API's p95 is measured on test conversations before the 1.5s limit is tuned. Today the docs give no latency figures.
+- Stream's `contact_leak` blocklist, its URL detection, and the Haiku `moderateChatMessage` path are retired at cutover.

@@ -388,6 +388,29 @@ The frozen copy Xolace keeps when a message is reported: the message, its edits 
 messages around it. It is the only way staff read a chat.
 _Avoid_: transcript, chat log
 
+**report** (in chat):
+A message or a person put in front of Xolace's moderators, either by a member or by the
+safety classifier. Every report carries an evidence snapshot.
+_Avoid_: flag, concern (that is product feedback)
+
+**warning**:
+A private card from Xolace's moderators telling one member that something they sent broke
+the rules. Nothing else changes for them.
+
+**lock** (a conversation):
+Xolace's moderators stopping everyone from sending in one conversation until they lift it.
+Not resting or ended, and not an app lock.
+_Avoid_: freeze
+
+**restriction**:
+Xolace stopping one person from sending in any chat for a set time. They can still read.
+_Avoid_: suspension, mute (that is a person's own setting)
+
+**ban** (from chat):
+Xolace removing chat from a person's account for good, which ends all of their
+conversations. A banned Xolacer also leaves the roster.
+_Avoid_: block (that is a user's action)
+
 **archive** (a conversation):
 A person taking a conversation off their own list. Nobody else is affected, and it comes
 back when something new arrives while the conversation is open.
