@@ -83,6 +83,27 @@ export function Switcher({ variant }: { variant: Variant }) {
 					</View>
 					<View className="flex-row flex-wrap gap-1.5">
 						<Chip
+							label="Letter arrives"
+							on={s.letterWaiting}
+							onPress={() => actions.setLetterWaiting(!s.letterWaiting)}
+						/>
+						{s.me === "xolacer" ? (
+							<>
+								<Chip
+									label="Paused"
+									on={s.paused}
+									onPress={() => actions.setPaused(!s.paused)}
+								/>
+								<Chip
+									label="Not published"
+									on={!s.published}
+									onPress={() => actions.setPublished(!s.published)}
+								/>
+							</>
+						) : null}
+					</View>
+					<View className="flex-row flex-wrap gap-1.5">
+						<Chip
 							label="Holding"
 							on={s.stage === "holding"}
 							onPress={() => actions.setStage("holding")}

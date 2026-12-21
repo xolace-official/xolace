@@ -22,9 +22,15 @@ export interface ProtoConnectState {
 	empty: boolean;
 	/** Signal's folders and iMessage's filter: which slice of the list shows. */
 	filter: "all" | "unread" | "requests" | "archived";
+	lettersOptIn: "unset" | "on" | "off";
+	/** Letters, now a header button: the opt-in answer, and a letter waiting unopened. */
+	letterWaiting: boolean;
 	loading: boolean;
 	me: Me;
 	offline: boolean;
+	/** A Xolacer's own profile: paused (taking no new requests), or not yet published. */
+	paused: boolean;
+	published: boolean;
 	/** The request being read, or the roster sheet. */
 	sheet: { kind: "request"; id: string } | { kind: "roster" } | null;
 	stage: Stage;
@@ -36,9 +42,13 @@ const fresh = (me: Me): ProtoConnectState => ({
 	chats: me === "seeker" ? seekerInbox() : xolacerInbox(),
 	empty: false,
 	filter: "all",
+	lettersOptIn: "unset",
+	letterWaiting: false,
 	loading: false,
 	me,
 	offline: false,
+	paused: false,
+	published: true,
 	sheet: null,
 	stage: "list",
 });
@@ -108,10 +118,15 @@ export const actions = {
 	reset: () => set(fresh(state.me)),
 	setEmpty: (empty: boolean) => set({ empty }),
 	setFilter: (filter: ProtoConnectState["filter"]) => set({ filter }),
+	setLettersOptIn: (lettersOptIn: ProtoConnectState["lettersOptIn"]) =>
+		set({ lettersOptIn }),
+	setLetterWaiting: (letterWaiting: boolean) => set({ letterWaiting }),
 	setLoading: (loading: boolean) => set({ loading }),
 	setMe: (me: Me) =>
 		set({ ...fresh(me), offline: state.offline, stage: state.stage }),
 	setOffline: (offline: boolean) => set({ offline }),
+	setPaused: (paused: boolean) => set({ paused }),
+	setPublished: (published: boolean) => set({ published }),
 	setStage: (stage: Stage) => set({ stage }),
 };
 

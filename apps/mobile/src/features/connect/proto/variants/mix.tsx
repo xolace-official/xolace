@@ -1,7 +1,8 @@
 // PROTOTYPE (throwaway, #1275). D · Your mix, from the first round's notes: A's large title,
 // search and header filter menu; WhatsApp's Archived row at the top of the list; B's rows, now
 // on hairlines, with announcements as a pinned "Xolace" row; B's floating button to find a
-// Xolacer; and the swipe redrawn the way iOS 26 Messages and Telegram do it.
+// Xolacer; and the swipe redrawn the way iOS 26 Messages and Telegram do it. Round 2: Letters
+// and a Xolacer's own profile move into the header (mix-header), with notices as top rows.
 import { Stack } from "expo-router";
 import { useState } from "react";
 import { View } from "react-native";
@@ -19,14 +20,10 @@ import {
 	useProtoConnect,
 	visibleChats,
 } from "../use-proto-connect";
+import { FILTERS, MixHeader } from "./mix-header";
+import { Notices } from "./mix-notices";
 import { MixRow } from "./mix-row";
 import { ArchivedRow, PinnedXolace, RequestsRow } from "./mix-top";
-
-const FILTERS = [
-	{ icon: "bubble.left.and.bubble.right", key: "all", label: "All chats" },
-	{ icon: "message.badge", key: "unread", label: "Unread" },
-	{ icon: "person.crop.circle.badge.plus", key: "requests", label: "Requests" },
-] as const;
 
 function slice(s: ProtoConnectState, q: string): ProtoChat[] {
 	const live = sortChats(visibleChats(s)).filter((c) => !c.archived);
@@ -75,32 +72,7 @@ export function MixConnect() {
 				onChangeText={(e) => setQ(e.nativeEvent.text)}
 				placeholder="Search"
 			/>
-			<Stack.Toolbar placement="left">
-				<Stack.Toolbar.Menu
-					accessibilityLabel="Filter"
-					icon="line.3.horizontal.decrease"
-					title="Show"
-				>
-					{FILTERS.map((f) => (
-						<Stack.Toolbar.MenuAction
-							icon={f.icon}
-							isOn={s.filter === f.key}
-							key={f.key}
-							onPress={() => actions.setFilter(f.key)}
-						>
-							{f.key === "requests" && requests > 0
-								? `${f.label} (${requests})`
-								: f.label}
-						</Stack.Toolbar.MenuAction>
-					))}
-					<Stack.Toolbar.MenuAction
-						icon="sparkles"
-						onPress={() => actions.setStage("intro")}
-					>
-						What's new in chat
-					</Stack.Toolbar.MenuAction>
-				</Stack.Toolbar.Menu>
-			</Stack.Toolbar>
+			<MixHeader requests={requests} />
 			<ProtoList
 				footer={
 					s.loading ? <Skeleton /> : <Footer empty={rows.length === 0} q={q} />
@@ -108,6 +80,7 @@ export function MixConnect() {
 				header={
 					top ? (
 						<>
+							<Notices />
 							{archived > 0 ? <ArchivedRow count={archived} /> : null}
 							{requests > 0 ? <RequestsRow count={requests} /> : null}
 							<PinnedXolace />

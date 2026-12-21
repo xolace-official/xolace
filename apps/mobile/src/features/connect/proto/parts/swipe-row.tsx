@@ -1,7 +1,15 @@
 // PROTOTYPE (throwaway, #1275). A row's swipe actions, the way iOS 26 Messages and Telegram draw
 // them: while the row slides it lifts into a rounded card, and its actions are round buttons
-// (label underneath) that grow in beside it as the row travels. Reveal, then tap. One open row.
-import { type ComponentProps, type ReactNode, useRef, useState } from "react";
+// that grow in beside it as the row travels (no labels, as in Messages: they crowded the hairline
+// above). The lifted row drops its own hairline. Reveal, then tap. One open row.
+import {
+	type ComponentProps,
+	createContext,
+	type ReactNode,
+	use,
+	useRef,
+	useState,
+} from "react";
 import { View } from "react-native";
 import ReanimatedSwipeable, {
 	type SwipeableMethods,
@@ -11,7 +19,6 @@ import Animated, {
 	type SharedValue,
 	useAnimatedStyle,
 } from "react-native-reanimated";
-import { AppText } from "@/components/shared/app-text";
 import { Icon } from "@/components/shared/icon";
 import { PressScale } from "@/components/shared/press-scale";
 import { cn } from "@/lib/cn";
@@ -26,12 +33,16 @@ export interface SwipeAction {
 	tone: "accent" | "quiet" | "ember";
 }
 
-const SLOT = 66;
+const SLOT = 56;
 const BG = {
 	accent: "bg-accent",
 	ember: "bg-ember",
 	quiet: "bg-muted",
 };
+
+const Lifted = createContext(false);
+/** True while this row is swiped open: its hairline hides inside the lifted card. */
+export const useLifted = () => use(Lifted);
 
 let open: SwipeableMethods | null = null;
 export const closeOpenRow = () => {
@@ -86,7 +97,7 @@ export function SwipeRow({
 			rightThreshold={SLOT / 2}
 		>
 			<View className={cn(lifted && "overflow-hidden rounded-[26px]")}>
-				{children}
+				<Lifted value={lifted}>{children}</Lifted>
 				{lifted ? (
 					<View
 						className="absolute inset-0 bg-foreground/6"
@@ -136,7 +147,7 @@ function ActionButton({
 	return (
 		<PressScale
 			accessibilityLabel={a.label}
-			className="items-center gap-0.5"
+			className="items-center"
 			onPress={() => onPress(a)}
 		>
 			<View
@@ -151,9 +162,6 @@ function ActionButton({
 					size={18}
 				/>
 			</View>
-			<AppText color="muted" variant="caption">
-				{a.label}
-			</AppText>
 		</PressScale>
 	);
 }

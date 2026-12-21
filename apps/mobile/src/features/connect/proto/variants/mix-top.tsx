@@ -9,15 +9,17 @@ import { Icon } from "@/components/shared/icon";
 import { PressScale } from "@/components/shared/press-scale";
 import { useTokenColor } from "@/lib/use-token-color";
 import { XolaceMark } from "../../parts/xolacer-avatar";
+import { useLifted } from "../parts/swipe-row";
 import { whenOf } from "../proto-model";
 import { actions, useProtoConnect } from "../use-proto-connect";
 
 /** The row's text column: the hairline starts here, like WhatsApp and Messages. */
 export function Lined({ children }: { children: ReactNode }) {
+	const lifted = useLifted();
 	return (
 		<View
 			className="min-w-0 flex-1 justify-center gap-0.5 self-stretch border-separator py-2.5 pr-4"
-			style={{ borderBottomWidth: StyleSheet.hairlineWidth }}
+			style={{ borderBottomWidth: lifted ? 0 : StyleSheet.hairlineWidth }}
 		>
 			{children}
 		</View>
