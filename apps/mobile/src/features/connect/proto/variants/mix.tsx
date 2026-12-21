@@ -12,7 +12,7 @@ import { GlassButton } from "@/components/shared/glass-button";
 import { Icon } from "@/components/shared/icon";
 import { PressScale } from "@/components/shared/press-scale";
 import { useTokenColor } from "@/lib/use-token-color";
-import { EmptyNote, ProtoList, Skeleton } from "../parts/list-shell";
+import { EmptyNote, ProtoList } from "../parts/list-shell";
 import { type ProtoChat, previewOf, sortChats } from "../proto-model";
 import {
 	actions,
@@ -24,6 +24,7 @@ import { ConnectingLine, UnreadBelow } from "./mix-extras";
 import { FILTERS, MixHeader } from "./mix-header";
 import { Notices } from "./mix-notices";
 import { MixRow } from "./mix-row";
+import { MixSkeleton } from "./mix-skeleton";
 import { ArchivedRow, Flat, PinnedXolace, RequestsRow } from "./mix-top";
 import { useMixScroll } from "./use-mix-scroll";
 
@@ -80,12 +81,11 @@ export function MixConnect({ flat = false }: { flat?: boolean }) {
 			/>
 			<MixHeader requests={requests} />
 			<ProtoList
-				footer={
-					s.loading ? <Skeleton /> : <Footer empty={rows.length === 0} q={q} />
-				}
+				footer={s.loading ? null : <Footer empty={rows.length === 0} q={q} />}
 				header={
 					<>
 						{flat && s.offline ? <ConnectingLine /> : null}
+						{s.loading ? <MixSkeleton /> : null}
 						{top ? (
 							<>
 								<Notices />
