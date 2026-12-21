@@ -16,6 +16,7 @@ export const VARIANTS: { key: Variant; label: string }[] = [
 	{ key: "signal", label: "B · Signal folders" },
 	{ key: "today", label: "C · Today, refined" },
 	{ key: "mix", label: "D · Your mix" },
+	{ key: "flat", label: "E · No lines" },
 ];
 
 const TAB_BAR = 58;

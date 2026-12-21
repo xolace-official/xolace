@@ -20,10 +20,12 @@ import {
 	useProtoConnect,
 	visibleChats,
 } from "../use-proto-connect";
+import { ConnectingLine, UnreadBelow } from "./mix-extras";
 import { FILTERS, MixHeader } from "./mix-header";
 import { Notices } from "./mix-notices";
 import { MixRow } from "./mix-row";
-import { ArchivedRow, PinnedXolace, RequestsRow } from "./mix-top";
+import { ArchivedRow, Flat, PinnedXolace, RequestsRow } from "./mix-top";
+import { useMixScroll } from "./use-mix-scroll";
 
 function slice(s: ProtoConnectState, q: string): ProtoChat[] {
 	const live = sortChats(visibleChats(s)).filter((c) => !c.archived);
@@ -45,8 +47,8 @@ function slice(s: ProtoConnectState, q: string): ProtoChat[] {
 	);
 }
 
-function titleOf(s: ProtoConnectState): string {
-	if (s.offline) {
+function titleOf(s: ProtoConnectState, flat: boolean): string {
+	if (s.offline && !flat) {
 		return "Connecting…";
 	}
 	return (
@@ -55,10 +57,12 @@ function titleOf(s: ProtoConnectState): string {
 	);
 }
 
-export function MixConnect() {
+/** D, or E with `flat`: the same screen without hairlines, "Connecting…" under the title. */
+export function MixConnect({ flat = false }: { flat?: boolean }) {
 	const s = useProtoConnect();
 	const [q, setQ] = useState("");
 	const rows = slice(s, q);
+	const { below, jump, scroll } = useMixScroll(s.loading ? [] : rows, q);
 	const all = visibleChats(s);
 	const archived = all.filter((c) => c.archived).length;
 	const requests = all.filter((c) => c.status === "incoming").length;
@@ -66,8 +70,10 @@ export function MixConnect() {
 	const insets = useSafeAreaInsets();
 	const ink = useTokenColor("accent-foreground");
 	return (
-		<>
-			<Stack.Screen options={{ headerLargeTitle: true, title: titleOf(s) }} />
+		<Flat value={flat}>
+			<Stack.Screen
+				options={{ headerLargeTitle: true, title: titleOf(s, flat) }}
+			/>
 			<Stack.SearchBar
 				onChangeText={(e) => setQ(e.nativeEvent.text)}
 				placeholder="Search"
@@ -78,18 +84,23 @@ export function MixConnect() {
 					s.loading ? <Skeleton /> : <Footer empty={rows.length === 0} q={q} />
 				}
 				header={
-					top ? (
-						<>
-							<Notices />
-							{archived > 0 ? <ArchivedRow count={archived} /> : null}
-							{requests > 0 ? <RequestsRow count={requests} /> : null}
-							<PinnedXolace />
-						</>
-					) : null
+					<>
+						{flat && s.offline ? <ConnectingLine /> : null}
+						{top ? (
+							<>
+								<Notices />
+								{archived > 0 ? <ArchivedRow count={archived} /> : null}
+								{requests > 0 ? <RequestsRow count={requests} /> : null}
+								<PinnedXolace />
+							</>
+						) : null}
+					</>
 				}
 				renderRow={(c) => <MixRow chat={c} />}
 				rows={s.loading ? [] : rows}
+				scroll={scroll}
 			/>
+			<UnreadBelow count={below} onPress={jump} />
 			<GlassButton
 				accessibilityLabel="Find a Xolacer"
 				className="absolute right-5 size-14 items-center justify-center"
@@ -99,7 +110,7 @@ export function MixConnect() {
 			>
 				<Icon color={ink} name="square.and.pencil" size={22} />
 			</GlassButton>
-		</>
+		</Flat>
 	);
 }
 

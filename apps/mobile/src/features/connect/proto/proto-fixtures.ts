@@ -110,6 +110,19 @@ export function seekerInbox(): ProtoChat[] {
 			photo: PHOTO(25),
 			status: "resting",
 		}),
+		// Unread under the fold, so D and E's "unread below" pill has something to point at.
+		chat({
+			at: now - 6 * DAY,
+			id: "c-8817",
+			last: {
+				kind: "text",
+				mine: false,
+				text: "Hey, it's been a while. Could we talk again this week?",
+			},
+			name: "Camper8817",
+			role: "xolacer",
+			unread: 2,
+		}),
 		chat({
 			archived: true,
 			at: now - 30 * DAY,
@@ -214,6 +227,19 @@ export function xolacerInbox(): ProtoChat[] {
 			name: "Camper6012",
 			role: "xolacer",
 			status: "resting",
+		}),
+		// Unread under the fold, so D and E's "unread below" pill has something to point at.
+		chat({
+			at: now - 6 * DAY,
+			id: "c-8817",
+			last: {
+				kind: "text",
+				mine: false,
+				text: "Hey, it's been a while. Could we talk again this week?",
+			},
+			name: "Camper8817",
+			role: "xolacer",
+			unread: 2,
 		}),
 		chat({
 			archived: true,

@@ -1,9 +1,11 @@
 // PROTOTYPE (throwaway, #1275). D's chat row: Signal's row (accent time and count pill when
 // unread, "You:" previews, ticks, grey count when muted) on WhatsApp's hairline, which starts at
-// the text column. Swipe right for read or unread; left for mute and archive.
+// the text column, with a faint accent wash while unread (Bluesky). Swipe right for read or
+// unread; left for mute and archive, and a long pull left archives. Long press peeks.
 import { View } from "react-native";
 import { AppText } from "@/components/shared/app-text";
 import { cn } from "@/lib/cn";
+import { ChatPeek } from "../parts/chat-peek";
 import { openChat } from "../parts/list-shell";
 import { MutedGlyph, PreviewLine, ProtoAvatar, Ticks } from "../parts/row-bits";
 import { RowMenu } from "../parts/row-menu";
@@ -57,9 +59,19 @@ export function MixRow({ chat }: { chat: ProtoChat }) {
 	const hot = unread && !quiet;
 	const word = statusWord(chat);
 	return (
-		<SwipeRow {...swipes(chat)}>
-			<RowMenu chat={chat} onPress={() => openChat(chat)}>
+		<SwipeRow full {...swipes(chat)}>
+			<RowMenu
+				chat={chat}
+				onPress={() => openChat(chat)}
+				preview={<ChatPeek chat={chat} />}
+			>
 				<View className="flex-row items-center gap-3 bg-background pl-4">
+					{hot ? (
+						<View
+							className="absolute inset-0 bg-accent-wash/60"
+							pointerEvents="none"
+						/>
+					) : null}
 					<ProtoAvatar chat={chat} dim={chat.status === "ended"} />
 					<Lined>
 						<View className="flex-row items-center gap-1.5">

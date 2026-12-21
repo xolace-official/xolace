@@ -7,7 +7,7 @@ import {
 	Menu,
 	RNHostView,
 } from "@expo/ui/swift-ui";
-import { type ReactNode, useState } from "react";
+import { type ReactElement, type ReactNode, useState } from "react";
 import { Alert, useWindowDimensions, View } from "react-native";
 import { PressScale } from "@/components/shared/press-scale";
 import { ThemedHost } from "@/components/shared/themed-host";
@@ -21,11 +21,14 @@ export function RowMenu({
 	onPress,
 	children,
 	inset = 0,
+	preview,
 }: {
 	chat: ProtoChat;
 	onPress: () => void;
 	children: ReactNode;
 	inset?: number;
+	/** Lifted above the menu on a long press (D and E's peek). */
+	preview?: ReactElement;
 }) {
 	const screen = useWindowDimensions().width;
 	const [measured, setMeasured] = useState<number | null>(null);
@@ -49,6 +52,11 @@ export function RowMenu({
 							</PressScale>
 						</RNHostView>
 					</ContextMenu.Trigger>
+					{preview ? (
+						<ContextMenu.Preview>
+							<RNHostView matchContents>{preview}</RNHostView>
+						</ContextMenu.Preview>
+					) : null}
 				</ContextMenu>
 			</ThemedHost>
 		</View>

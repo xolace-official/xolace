@@ -10,7 +10,7 @@ import {
 } from "./proto-fixtures";
 import type { Mute, ProtoAnnouncement, ProtoChat } from "./proto-model";
 
-export type Variant = "imessage" | "signal" | "today" | "mix";
+export type Variant = "imessage" | "signal" | "today" | "mix" | "flat";
 /** Where Connect is in the switch-over: before the flip, the first visit after it, then normal. */
 export type Stage = "holding" | "intro" | "list";
 export type Me = "seeker" | "xolacer";

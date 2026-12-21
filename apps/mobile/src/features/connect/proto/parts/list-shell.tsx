@@ -1,9 +1,17 @@
 // PROTOTYPE (throwaway, #1275). The list every variant scrolls: Legend List (the decided list),
 // rows reflowing when one jumps to the top, plus the shared empty and loading notes.
+import type {
+	LegendListRef,
+	OnViewableItemsChanged,
+} from "@legendapp/list/react-native";
 import { AnimatedLegendList } from "@legendapp/list/reanimated";
 import { router } from "expo-router";
-import type { ReactElement } from "react";
-import { View } from "react-native";
+import type { ReactElement, RefObject } from "react";
+import {
+	type NativeScrollEvent,
+	type NativeSyntheticEvent,
+	View,
+} from "react-native";
 import { LinearTransition, ReduceMotion } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ScrollViewMarker } from "react-native-screens/experimental";
@@ -15,6 +23,16 @@ import type { ProtoChat } from "../proto-model";
 import { actions } from "../use-proto-connect";
 import { closeOpenRow } from "./swipe-row";
 
+type ScrollEvent = NativeSyntheticEvent<NativeScrollEvent>;
+/** D and E's extras: the unread-below pill reads what's on screen; pull-to-unread the drag. */
+export interface ScrollHooks {
+	listRef?: RefObject<LegendListRef | null>;
+	onScroll?: (e: ScrollEvent) => void;
+	onScrollBeginDrag?: (e: ScrollEvent) => void;
+	onScrollEndDrag?: (e: ScrollEvent) => void;
+	onViewableItemsChanged?: OnViewableItemsChanged<ProtoChat>;
+}
+
 /** The tab bar plus the prototype's pill, so the last row clears both. */
 const BOTTOM = 150;
 
@@ -24,7 +42,9 @@ export function ProtoList({
 	header,
 	footer,
 	top = 0,
+	scroll = {},
 }: {
+	scroll?: ScrollHooks;
 	rows: ProtoChat[];
 	renderRow: (c: ProtoChat) => ReactElement;
 	header?: ReactElement | null;
@@ -53,8 +73,16 @@ export function ProtoList({
 				keyExtractor={(c) => c.id}
 				ListFooterComponent={footer ?? null}
 				ListHeaderComponent={header ?? null}
-				onScrollBeginDrag={closeOpenRow}
+				onScroll={scroll.onScroll}
+				onScrollBeginDrag={(e) => {
+					closeOpenRow();
+					scroll.onScrollBeginDrag?.(e);
+				}}
+				onScrollEndDrag={scroll.onScrollEndDrag}
+				onViewableItemsChanged={scroll.onViewableItemsChanged}
+				ref={scroll.listRef}
 				renderItem={({ item }) => renderRow(item)}
+				scrollEventThrottle={16}
 			/>
 		</ScrollViewMarker>
 	);

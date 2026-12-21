@@ -2,24 +2,34 @@
 // the avatar column, count on the right), then a Xolacer's requests, then announcements as one
 // pinned "Xolace" row. Each sits on the same hairline as the chat rows below.
 import { router } from "expo-router";
-import type { ComponentProps, ReactNode } from "react";
+import { type ComponentProps, createContext, type ReactNode, use } from "react";
 import { Alert, StyleSheet, View } from "react-native";
 import { AppText } from "@/components/shared/app-text";
 import { Icon } from "@/components/shared/icon";
 import { PressScale } from "@/components/shared/press-scale";
+import { cn } from "@/lib/cn";
 import { useTokenColor } from "@/lib/use-token-color";
 import { XolaceMark } from "../../parts/xolacer-avatar";
 import { useLifted } from "../parts/swipe-row";
 import { whenOf } from "../proto-model";
 import { actions, useProtoConnect } from "../use-proto-connect";
 
+/** E's switch: no hairlines, and rows breathe a little more instead (Signal, rakazo, t3code). */
+export const Flat = createContext(false);
+
 /** The row's text column: the hairline starts here, like WhatsApp and Messages. */
 export function Lined({ children }: { children: ReactNode }) {
 	const lifted = useLifted();
+	const flat = use(Flat);
 	return (
 		<View
-			className="min-w-0 flex-1 justify-center gap-0.5 self-stretch border-separator py-2.5 pr-4"
-			style={{ borderBottomWidth: lifted ? 0 : StyleSheet.hairlineWidth }}
+			className={cn(
+				"min-w-0 flex-1 justify-center gap-0.5 self-stretch border-separator pr-4",
+				flat ? "py-3" : "py-2.5"
+			)}
+			style={{
+				borderBottomWidth: lifted || flat ? 0 : StyleSheet.hairlineWidth,
+			}}
 		>
 			{children}
 		</View>
@@ -60,11 +70,14 @@ function IconRow({
 }
 
 export function ArchivedRow({ count }: { count: number }) {
+	const flat = use(Flat);
 	return (
 		<IconRow
 			icon="archivebox"
 			label="Archived"
-			onPress={() => router.push("/connect/archived?variant=mix")}
+			onPress={() =>
+				router.push(`/connect/archived?variant=${flat ? "flat" : "mix"}`)
+			}
 			right={
 				<AppText color="muted" variant="detail">
 					{count}
