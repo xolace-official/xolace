@@ -18,7 +18,6 @@ import {
 	anchoredTool,
 	type MemoryAccess,
 	memoryAccess,
-	memorySetting,
 	timezoneOf,
 	toolUsedBetween,
 } from "./gate";
@@ -450,7 +449,10 @@ export async function addKitTool(
 	return id;
 }
 
-/** Embeds kit tools into the tool lane; reruns replace an entry by its key. */
+/**
+ * Embeds kit tools into the tool lane whatever personal memory is; reruns
+ * replace an entry by its key.
+ */
 export async function queueKitToolLane(
 	ctx: MutationCtx,
 	profileId: Id<"emotional_profiles">,
@@ -459,9 +461,7 @@ export async function queueKitToolLane(
 	if (items.length === 0) {
 		return;
 	}
-	const { generation } = await memorySetting(ctx, profileId);
-	await ctx.scheduler.runAfter(0, internal.memory.items.embedItems, {
-		generation,
+	await ctx.scheduler.runAfter(0, internal.memory.items.embedKitTools, {
 		items,
 		profileId,
 	});

@@ -13,6 +13,13 @@ export const EPISODIC_STATUS = "n/a";
 export const REPLY_STATUS = "reply";
 export const ITEM_STATUS = "item";
 export const TOOL_LABEL = "tool";
+/**
+ * A kit tool's entry (#1250): its own label and status, so own-item recall
+ * (`status: item`) never sees it and tool search reaches it only while kits
+ * are on (`granularLabel: kit_tool`).
+ */
+export const KIT_TOOL_LABEL = "kit_tool";
+export const KIT_TOOL_STATUS = "kit_tool";
 export const NO_PRIMARY_EMOTION = "n/a";
 export const NO_STATUS = "n/a";
 

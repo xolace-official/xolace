@@ -311,6 +311,34 @@ describe("talk.reopen.start (#604)", () => {
 		expect(turn?.recall).toBe("");
 	});
 
+	it("keeps the conversation's one kit item, so it names no second kit (#1250)", async () => {
+		const user = await asNewUser();
+		const sessionId = await talkToMirror(user);
+		const kitTool = await user.root.run(async (ctx) => {
+			const id = await ctx.db.insert("memory_items", {
+				createdAt: Date.now(),
+				emotionalProfileId: user.profileId,
+				fromKit: true,
+				importance: 0.6,
+				lastSeenAt: Date.now(),
+				latest: true,
+				origin: "stated",
+				sightings: 1,
+				source: { kind: "user" },
+				status: "confirmed",
+				text: "Ten minutes away",
+				type: "tool",
+				version: 1,
+			});
+			await ctx.db.patch("sessions", sessionId, { talkKit: { toolId: id } });
+			return id;
+		});
+
+		await user.t.mutation(internal.talk.reopen.start, { sessionId, ...key() });
+
+		expect((await session(user, sessionId))?.talkKit?.toolId).toBe(kitTool);
+	});
+
 	it("only reopens from the mirror, and not under 2 min left", async () => {
 		const user = await asNewUser();
 		const { sessionId } = await user.t.mutation(

@@ -5,13 +5,19 @@ import { kitsEnabled } from "../kits/switch";
  * Kit tools (#1189). `addKitTool` alone writes one, with `fromKit: true`; own
  * items leave it unset. This file is the one place that tells them apart.
  *
- * Where they show (#1250): beside the person's own tools wherever tools are
- * offered, ranked together by fit × weight (a kit tool starts at a confirmed
- * tool's weight, `KIT_TOOL_WEIGHT`): the check-in tool sheet and What helped?
- * (`toolsToOffer`), the fitting tools a card keeps (`fittingTools`, through the
- * tool lane), and Talk's tool block (`talk/remember.ts`). Each of those reads
- * through `mayShowTool`, so with `KITS_ENABLED` off none of them shows one, and
+ * Where they show (#1250): beside the person's own tools where they are
+ * asked for or fit, ranked together by fit × weight (a kit tool starts at a
+ * confirmed tool's weight, `KIT_TOOL_WEIGHT`): What helped? (`toolsToOffer`),
+ * the fitting tools a card keeps (`fittingTools`, through the tool lane), and
+ * Talk's tool block (`talk/remember.ts`). The lane searches their own tools
+ * and kit tools each in a pool of its own (`fittingLanes`), so however many
+ * kit tools fit, their own keep their places. Each of those reads through
+ * `mayShowTool`, so with `KITS_ENABLED` off none of them shows one, and
  * through the gate, so with personal memory off none shows at all.
+ *
+ * A check-in's next step offers their own tools only: a kit item offered
+ * unasked is #1251's (`canShowKitItem`, a separate `kitItem`), under #1195's
+ * rules.
  *
  * Where they never show: the memory profile, Talk's moment block, extraction's
  * known items and its merges, What Xolace remembers and its actions, the admin
@@ -21,8 +27,11 @@ import { kitsEnabled } from "../kits/switch";
  * (`by_emotionalProfileId_and_fromKit_and_latest`, `..._and_type_and_latest`),
  * so however many kits a person adds, none crowds out their own items.
  *
- * Tool lane: `addKitTool` embeds each kit tool, and `backfillKitToolLane`
- * (`migrations.ts`) embeds those added before #1250. Memory off keeps the
+ * Tool lane: `addKitTool` embeds each kit tool (`embedKitTools`, whatever the
+ * memory setting), and `backfillKitToolLane` (`migrations.ts`) embeds those
+ * added before #1250. Their entries carry their own label and status
+ * (`KIT_TOOL_LABEL`, `KIT_TOOL_STATUS`), so own-item recall never sees them
+ * and tool search reaches them only while kits are on. Memory off keeps the
  * entries, as it keeps the tools: they hold the maker's words, nothing learned
  * about the person, and the gate keeps every reader off them until memory is
  * back on. The kit purge deletes them (`kits/purge.ts`).

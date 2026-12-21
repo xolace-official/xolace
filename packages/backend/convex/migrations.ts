@@ -296,7 +296,8 @@ export const moveGeneralFeedback = migrations.define({
  * deploy, never by an agent against staging or prod:
  * `npx convex run migrations:run '{"fn": "migrations:backfillKitToolLane"}'`.
  * Safe to rerun: an entry is replaced by its key, never added twice, and a
- * tool purged meanwhile drops its entry once embedded (`embedItems`).
+ * tool purged meanwhile drops its entry once embedded (`embedKitTools`).
+ * Memory off doesn't skip anyone: kit entries are kept whatever the setting.
  */
 export const backfillKitToolLane = migrations.define({
 	migrateOne: async (ctx, install) => {

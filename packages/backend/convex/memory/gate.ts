@@ -1347,14 +1347,12 @@ export async function recall(
 					return null;
 				}),
 				args.tools
-					? searchTools(ctx, {
-							limit: TOOL_POOL,
-							namespace: access.profileId,
-							query: asked.vector,
-						}).catch((error: unknown) => {
-							console.error("memory tool search failed", error);
-							return null;
-						})
+					? fittingLanes(ctx, access.profileId, asked.vector).catch(
+							(error: unknown) => {
+								console.error("memory tool search failed", error);
+								return null;
+							}
+						)
 					: Promise.resolve(null),
 			]);
 		await recordEmbedding(ctx, {
@@ -1798,6 +1796,27 @@ async function rankTools(
 		.map((t) => t.recalled);
 }
 
+/**
+ * Tools that fit, their own and kit tools each from a pool of its own
+ * (#1250), so however many kit tools fit, their own keep their places; ranking
+ * then weighs them together.
+ */
+async function fittingLanes(
+	ctx: ActionCtx,
+	profileId: Id<"emotional_profiles">,
+	query: number[]
+): Promise<{ hits: ItemHit[]; embedTokens: number }> {
+	const lanes = await Promise.all(
+		(["own", "kit"] as const).map((lane) =>
+			searchTools(ctx, { lane, limit: TOOL_POOL, namespace: profileId, query })
+		)
+	);
+	return {
+		embedTokens: lanes.reduce((sum, l) => sum + l.embedTokens, 0),
+		hits: lanes.flatMap((l) => l.hits),
+	};
+}
+
 export async function fittingTools(
 	ctx: ActionCtx,
 	access: MemoryAccess,
@@ -1817,11 +1836,7 @@ export async function fittingTools(
 			startedAt,
 			tokens: asked.tokens,
 		});
-		const lane = await searchTools(ctx, {
-			limit: TOOL_POOL,
-			namespace: access.profileId,
-			query: asked.vector,
-		});
+		const lane = await fittingLanes(ctx, access.profileId, asked.vector);
 		if (lane.embedTokens > 0) {
 			await recordEmbedding(ctx, {
 				eventKey: `${eventKey}:search`,
@@ -1831,7 +1846,12 @@ export async function fittingTools(
 				tokens: lane.embedTokens,
 			});
 		}
-		const ranked = await rankTools(ctx, access.profileId, lane.hits, TOOL_POOL);
+		const ranked = await rankTools(
+			ctx,
+			access.profileId,
+			lane.hits,
+			2 * TOOL_POOL
+		);
 		return ranked.map((t) => t.id);
 	} catch (error) {
 		console.error("memory tool fit failed", error);
@@ -1902,6 +1922,19 @@ export async function talkTool(
 	}
 	const tool = await anchoredTool(ctx, access, toolId, now);
 	return offerable(tool) ? tool : null;
+}
+
+/**
+ * Whether a Talk's one kit item (`sessions.talkKit`) is still theirs: a
+ * chain since purged frees the conversation for another kit (#1250).
+ */
+export async function kitLockHeld(
+	ctx: QueryCtx,
+	profileId: Id<"emotional_profiles">,
+	toolId: Id<"memory_items">
+): Promise<boolean> {
+	const tool = await ctx.db.get("memory_items", toolId);
+	return tool?.emotionalProfileId === profileId;
 }
 
 export const screenTools = internalQuery({

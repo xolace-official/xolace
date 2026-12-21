@@ -50,6 +50,8 @@ export const ragMock = (
 ) => ({
 	EPISODIC_STATUS: "n/a",
 	ITEM_STATUS: "item",
+	KIT_TOOL_LABEL: "kit_tool",
+	KIT_TOOL_STATUS: "kit_tool",
 	NO_GRANULAR_LABEL: "",
 	NO_PRIMARY_EMOTION: "n/a",
 	NO_STATUS: "n/a",

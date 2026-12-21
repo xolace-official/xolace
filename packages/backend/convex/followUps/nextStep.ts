@@ -10,7 +10,6 @@ import {
 	type QueryCtx,
 	query,
 } from "../_generated/server";
-import { type ShownTool, shownTool } from "../kits/installItems";
 import { requireAuth } from "../lib/auth";
 import { clientNow, queryNowArg } from "../lib/queryClock";
 import {
@@ -24,6 +23,7 @@ import {
 	recitable,
 	toolsToOffer,
 } from "../memory/gate";
+import { isKitTool } from "../memory/kitTools";
 import { markToolUsed } from "../memory/tools";
 import {
 	type Anchor,
@@ -43,11 +43,6 @@ export const offeredToolValidator = v.object({
 	/** How they could tell it helped, said to them. */
 	howToTell: v.optional(v.string()),
 	id: v.id("memory_items"),
-	/**
-	 * The installed kit it came from (#1250), named only on this sheet; absent
-	 * for their own tool.
-	 */
-	kit: v.optional(v.object({ name: v.string() })),
 	/** What it is in a few words, said to them; tools kept before #1108 have none. */
 	name: v.optional(v.string()),
 	/** Their own words about it, from the session it was kept from. */
@@ -110,27 +105,6 @@ export async function ownCard(
 	return card?.emotionalProfileId === profile._id ? card : null;
 }
 
-/**
- * The first offered tool the sheet may show, passing over the one just asked
- * about (`skip`); each kit tool's kit is read only this far. Null when none
- * may show at all, `shown` absent when only the skipped one may.
- */
-async function firstShown(
-	ctx: QueryCtx,
-	offered: Doc<"memory_items">[],
-	skip: Id<"memory_items"> | null
-): Promise<{ shown?: ShownTool } | null> {
-	let anyShown = false;
-	for (const offer of offered) {
-		const shown = await shownTool(ctx, offer);
-		anyShown ||= shown !== null;
-		if (shown && offer._id !== skip) {
-			return { shown };
-		}
-	}
-	return anyShown ? {} : null;
-}
-
 export async function memoryNextStep(
 	ctx: QueryCtx,
 	card: Doc<"follow_up_cards">,
@@ -147,21 +121,20 @@ export async function memoryNextStep(
 	const askedTool = asked ? await anchoredTool(ctx, access, asked, now) : null;
 	const again = asked !== null && answer === "didnt_get_to_it";
 	const fitting = card.fittingTools ?? [];
-	const offered = await toolsToOffer(
-		ctx,
-		access,
-		again && asked ? [asked, ...fitting] : fitting,
-		now
-	);
-	const found = await firstShown(
-		ctx,
-		offered,
-		again ? null : (askedTool?._id ?? null)
-	);
-	if (found === null) {
+	// Their own tools only: offering a kit item unasked is #1251's, under
+	// #1195's rules (`memory/kitTools`).
+	const tools = (
+		await toolsToOffer(
+			ctx,
+			access,
+			again && asked ? [asked, ...fitting] : fitting,
+			now
+		)
+	).filter((t) => !isKitTool(t));
+	if (tools.length === 0) {
 		return null;
 	}
-	const tool = found.shown?.tool;
+	const tool = again ? tools[0] : tools.find((t) => t._id !== askedTool?._id);
 	if (!tool?.tool) {
 		return {};
 	}
@@ -169,7 +142,6 @@ export async function memoryNextStep(
 		tool: {
 			askedAbout: tool._id === askedTool?._id,
 			id: tool._id,
-			...(found.shown?.kit ? { kit: { name: found.shown.kit } } : {}),
 			steps: tool.tool.steps,
 			whenToUse: tool.tool.whenToUse,
 			...(tool.tool.howToTell ? { howToTell: tool.tool.howToTell } : {}),

@@ -26,6 +26,8 @@ import { hasPremium } from "../lib/premium";
 import { clientNow, queryNowArg } from "../lib/queryClock";
 import {
 	ITEM_STATUS,
+	KIT_TOOL_LABEL,
+	KIT_TOOL_STATUS,
 	NO_GRANULAR_LABEL,
 	NO_PRIMARY_EMOTION,
 	rag,
@@ -619,7 +621,15 @@ export async function embedKept(
 ): Promise<void> {
 	const failed: LaneItem[] = [];
 	for (const item of saved) {
-		if (!(await embedItem(ctx, profileId, generation, item, feature))) {
+		if (
+			!(await embedItem(
+				ctx,
+				profileId,
+				item,
+				ownLane(ctx, profileId, generation, item),
+				feature
+			))
+		) {
 			failed.push(item);
 		}
 	}
@@ -1263,16 +1273,53 @@ async function sameSentence(
 	);
 }
 
+/** Where an item's entry goes, and whether it still belongs once written. */
+interface EmbedLane {
+	label: string;
+	status: string;
+	stillBelongs: () => Promise<boolean>;
+}
+
+/** An own item's lane: kept only while personal memory is, at its generation. */
+const ownLane = (
+	ctx: Pick<ActionCtx, "runQuery">,
+	profileId: Id<"emotional_profiles">,
+	generation: number,
+	item: LaneItem
+): EmbedLane => ({
+	label: item.label ?? NO_GRANULAR_LABEL,
+	status: ITEM_STATUS,
+	stillBelongs: () =>
+		ctx.runQuery(internal.memory.items.itemBelongs, {
+			generation,
+			id: item.id,
+			profileId,
+		}),
+});
+
+/**
+ * A kit tool's lane (#1250): kept whatever personal memory is, as kit tools
+ * outlive memory off; every reader gates on memory itself.
+ */
+const kitLane = (
+	ctx: Pick<ActionCtx, "runQuery">,
+	profileId: Id<"emotional_profiles">,
+	item: LaneItem
+): EmbedLane => ({
+	label: KIT_TOOL_LABEL,
+	status: KIT_TOOL_STATUS,
+	stillBelongs: () =>
+		ctx.runQuery(internal.memory.items.kitToolBelongs, {
+			id: item.id,
+			profileId,
+		}),
+});
+
 async function embedItem(
 	ctx: Parameters<typeof recordEmbedding>[0],
 	profileId: Id<"emotional_profiles">,
-	generation: number,
-	item: {
-		id: Id<"memory_items">;
-		importance: number;
-		label?: string;
-		text: string;
-	},
+	item: LaneItem,
+	lane: EmbedLane,
 	feature: MemoryCostFeature = "memory_items"
 ): Promise<boolean> {
 	try {
@@ -1280,8 +1327,8 @@ async function embedItem(
 		const entry = await rag.add(ctx, {
 			filterValues: [
 				{ name: "primaryEmotion", value: NO_PRIMARY_EMOTION },
-				{ name: "granularLabel", value: item.label ?? NO_GRANULAR_LABEL },
-				{ name: "status", value: ITEM_STATUS },
+				{ name: "granularLabel", value: lane.label },
+				{ name: "status", value: lane.status },
 			],
 			importance: item.importance,
 			key: itemKey(item.id),
@@ -1295,12 +1342,7 @@ async function embedItem(
 			startedAt,
 			tokens: entry.usage.tokens,
 		});
-		const belongs = await ctx.runQuery(internal.memory.items.itemBelongs, {
-			generation,
-			id: item.id,
-			profileId,
-		});
-		if (!belongs) {
+		if (!(await lane.stillBelongs())) {
 			await ctx.runMutation(internal.memory.items.dropItemEntry, {
 				id: item.id,
 				profileId,
@@ -1655,7 +1697,8 @@ export const embedItems = internalAction({
 			if (!belongs) {
 				continue;
 			}
-			if (!(await embedItem(ctx, profileId, generation, item, feature))) {
+			const lane = ownLane(ctx, profileId, generation, item);
+			if (!(await embedItem(ctx, profileId, item, lane, feature))) {
 				failed.push(item);
 			}
 		}
@@ -1669,6 +1712,56 @@ export const embedItems = internalAction({
 		return null;
 	},
 	returns: v.null(),
+});
+
+/**
+ * Embeds kit tools into the tool lane (#1250), whatever personal memory is:
+ * kit tools outlive memory off, so their entries do too.
+ */
+export const embedKitTools = internalAction({
+	args: {
+		attempt: v.optional(v.number()),
+		items: laneItemsValidator,
+		profileId: v.id("emotional_profiles"),
+	},
+	handler: async (ctx, { attempt = 0, items, profileId }) => {
+		const failed: LaneItem[] = [];
+		for (const item of items) {
+			const lane = kitLane(ctx, profileId, item);
+			if (!(await lane.stillBelongs())) {
+				continue;
+			}
+			if (!(await embedItem(ctx, profileId, item, lane))) {
+				failed.push(item);
+			}
+		}
+		const delay = EMBED_RETRY_MS[attempt];
+		if (failed.length > 0 && delay === undefined) {
+			console.error("[memoryItems] gave up embedding kit tools", {
+				ids: failed.map((i) => i.id),
+			});
+		} else if (failed.length > 0) {
+			await ctx.scheduler.runAfter(delay, internal.memory.items.embedKitTools, {
+				attempt: attempt + 1,
+				items: failed,
+				profileId,
+			});
+		}
+		return null;
+	},
+	returns: v.null(),
+});
+
+export const kitToolBelongs = internalQuery({
+	args: {
+		id: v.id("memory_items"),
+		profileId: v.id("emotional_profiles"),
+	},
+	handler: async (ctx, { id, profileId }) => {
+		const item = await latestItem(ctx, profileId, id);
+		return item !== null && isKitTool(item);
+	},
+	returns: v.boolean(),
 });
 
 export const dropItemEntry = internalMutation({

@@ -17,6 +17,7 @@ import { talkPeakValidator } from "../lib/validators";
 import { talkDirectnessValidator } from "../lib/voices";
 import { matchedItemValidator } from "../memory/episodes";
 import {
+	kitLockHeld,
 	type MemorySetting,
 	memoryAccess,
 	memoryAccessValidator,
@@ -129,20 +130,15 @@ export function recallQuery(
 }
 
 /**
- * Past moments that connect to what they just said, then their tool block
- * (#1250), which elevated or crisis Talk never shows, nor a kit item while
- * kits are switched off.
+ * Their tool block (#1250), which elevated or crisis Talk never shows (a turn
+ * that raises it drops it too: `planTurn`), nor a kit item while kits are
+ * switched off.
  */
-function recallBlocks(session: Doc<"sessions">): string {
+function toolsBlock(session: Doc<"sessions">): string {
 	const tools = session.talkSafety
 		? []
 		: (session.talkRecall?.tools ?? []).filter((t) => !t.kit || kitsEnabled());
-	return [
-		renderRecall(session.talkRecall?.lines ?? []),
-		renderTools(tools.map((t) => t.line)),
-	]
-		.filter(Boolean)
-		.join("\n\n");
+	return renderTools(tools.map((t) => t.line));
 }
 
 export const forTurn = internalQuery({
@@ -173,12 +169,13 @@ export const forTurn = internalQuery({
 				ask: session.askPersonName === true,
 				name: session.personName ?? "",
 			},
-			recall: fresh ? recallBlocks(session) : "",
+			recall: fresh ? renderRecall(session.talkRecall?.lines ?? []) : "",
 			safety: session.talkSafety,
 			style: {
 				directness: session.talkDirectness,
 				slowed: session.talkSlowed === true,
 			},
+			tools: fresh ? toolsBlock(session) : "",
 		};
 	},
 	returns: v.union(
@@ -194,6 +191,8 @@ export const forTurn = internalQuery({
 				directness: v.optional(talkDirectnessValidator),
 				slowed: v.boolean(),
 			}),
+			/** Their tool block (#1250), apart so a raising turn can drop it. */
+			tools: v.optional(v.string()),
 		})
 	),
 });
@@ -277,7 +276,12 @@ async function toolBlock(
 	ids: Id<"memory_items">[]
 ): Promise<{ kitTool?: Id<"memory_items">; tools: NonNullable<ToolBlock> }> {
 	const access = await memoryAccess(ctx, session.emotionalProfileId, "talk");
-	let kitTool = session.talkRecall?.kitTool;
+	// A lock on a chain since purged frees the conversation for another kit.
+	const locked = session.talkKit?.toolId;
+	let kitTool =
+		locked && (await kitLockHeld(ctx, session.emotionalProfileId, locked))
+			? locked
+			: undefined;
 	const tools: NonNullable<ToolBlock> = [];
 	for (const id of ids) {
 		const tool = await talkTool(ctx, access, id, Date.now());
@@ -367,11 +371,11 @@ export const storeRecall = internalMutation({
 			}
 		}
 		const block = session.talkSafety
-			? { tools: [] }
+			? { kitTool: session.talkKit?.toolId, tools: [] }
 			: await toolBlock(ctx, session, tools ?? []);
 		await ctx.db.patch("sessions", sessionId, {
+			talkKit: block.kitTool ? { toolId: block.kitTool } : undefined,
 			talkRecall: {
-				...(block.kitTool ? { kitTool: block.kitTool } : {}),
 				lines,
 				surfaced: [...surfaced].slice(-MAX_SURFACED),
 				tools: block.tools,

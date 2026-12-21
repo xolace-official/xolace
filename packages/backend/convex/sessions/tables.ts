@@ -199,17 +199,21 @@ export const sessionsTables = {
 		talkFromSeq: v.optional(v.number()),
 
 		talkKey: v.optional(v.string()),
+		/**
+		 * The one kit tool chain this conversation may name (#1250): the first
+		 * its tool block showed. No other kit item shows after it. Kept past
+		 * finalize, so a reopened Talk is the same conversation. Held in an
+		 * object, as the session cascade walks only top-level ids
+		 * (`lib/sessionCascade.test.ts`): a dangling one is read as unheld
+		 * (`memory/gate.ts` `kitLockHeld`).
+		 */
+		talkKit: v.optional(v.object({ toolId: v.id("memory_items") })),
 		talkMemory: v.optional(v.string()),
 		talkMemoryGeneration: v.optional(v.number()),
 		talkMirrorLater: v.optional(v.boolean()),
 		talkMirrorRetries: v.optional(v.number()),
 		talkRecall: v.optional(
 			v.object({
-				/**
-				 * The one kit tool chain this conversation may name (#1250): the
-				 * first its tool block showed. No other kit item shows after it.
-				 */
-				kitTool: v.optional(v.id("memory_items")),
 				lines: v.array(v.string()),
 				surfaced: v.array(v.string()),
 				/**

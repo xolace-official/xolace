@@ -188,15 +188,13 @@ async function clearToolsInTalk(
 	for (const talk of talks) {
 		const held = talk.talkRecall;
 		const tools = held?.tools?.filter((t) => !gone.has(t.id));
-		const kitGone = held?.kitTool !== undefined && gone.has(held.kitTool);
-		if (held && (kitGone || tools?.length !== held.tools?.length)) {
-			const { kitTool, ...rest } = held;
+		const kitGone = talk.talkKit !== undefined && gone.has(talk.talkKit.toolId);
+		if (kitGone || tools?.length !== held?.tools?.length) {
 			await ctx.db.patch("sessions", talk._id, {
-				talkRecall: {
-					...rest,
-					...(tools ? { tools } : {}),
-					...(kitTool && !kitGone ? { kitTool } : {}),
-				},
+				...(kitGone ? { talkKit: undefined } : {}),
+				...(held
+					? { talkRecall: { ...held, ...(tools ? { tools } : {}) } }
+					: {}),
 			});
 		}
 	}
