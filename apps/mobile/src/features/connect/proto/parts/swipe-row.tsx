@@ -1,10 +1,16 @@
-// PROTOTYPE (throwaway, #1275). A row's swipe actions, leading and trailing, each revealed and
-// then tapped (a scroll that strays sideways never acts). One open row at a time.
-import { type ComponentProps, type ReactNode, useRef } from "react";
+// PROTOTYPE (throwaway, #1275). A row's swipe actions, the way iOS 26 Messages and Telegram draw
+// them: while the row slides it lifts into a rounded card, and its actions are round buttons
+// (label underneath) that grow in beside it as the row travels. Reveal, then tap. One open row.
+import { type ComponentProps, type ReactNode, useRef, useState } from "react";
 import { View } from "react-native";
 import ReanimatedSwipeable, {
 	type SwipeableMethods,
 } from "react-native-gesture-handler/ReanimatedSwipeable";
+import Animated, {
+	interpolate,
+	type SharedValue,
+	useAnimatedStyle,
+} from "react-native-reanimated";
 import { AppText } from "@/components/shared/app-text";
 import { Icon } from "@/components/shared/icon";
 import { PressScale } from "@/components/shared/press-scale";
@@ -20,11 +26,11 @@ export interface SwipeAction {
 	tone: "accent" | "quiet" | "ember";
 }
 
-const WIDTH = 78;
+const SLOT = 66;
 const BG = {
 	accent: "bg-accent",
 	ember: "bg-ember",
-	quiet: "bg-foreground/55",
+	quiet: "bg-muted",
 };
 
 let open: SwipeableMethods | null = null;
@@ -43,6 +49,7 @@ export function SwipeRow({
 	children: ReactNode;
 }) {
 	const ref = useRef<SwipeableMethods | null>(null);
+	const [lifted, setLifted] = useState(false);
 	const press = (a: SwipeAction) => {
 		playSoftPress();
 		ref.current?.close();
@@ -50,30 +57,43 @@ export function SwipeRow({
 	};
 	return (
 		<ReanimatedSwipeable
-			friction={2}
-			leftThreshold={WIDTH / 2}
+			friction={1.6}
+			leftThreshold={SLOT / 2}
+			onSwipeableClose={() => setLifted(false)}
+			onSwipeableOpenStartDrag={() => setLifted(true)}
 			onSwipeableWillOpen={() => {
 				if (open !== ref.current) {
 					open?.close();
 				}
 				open = ref.current;
 			}}
-			overshootLeft={false}
-			overshootRight={false}
+			overshootFriction={6}
 			ref={ref}
 			renderLeftActions={
 				leading.length > 0
-					? () => <Actions actions={leading} onPress={press} />
+					? (progress) => (
+							<Actions actions={leading} onPress={press} progress={progress} />
+						)
 					: undefined
 			}
 			renderRightActions={
 				trailing.length > 0
-					? () => <Actions actions={trailing} onPress={press} />
+					? (progress) => (
+							<Actions actions={trailing} onPress={press} progress={progress} />
+						)
 					: undefined
 			}
-			rightThreshold={WIDTH / 2}
+			rightThreshold={SLOT / 2}
 		>
-			{children}
+			<View className={cn(lifted && "overflow-hidden rounded-[26px]")}>
+				{children}
+				{lifted ? (
+					<View
+						className="absolute inset-0 bg-foreground/6"
+						pointerEvents="none"
+					/>
+				) : null}
+			</View>
 		</ReanimatedSwipeable>
 	);
 }
@@ -81,30 +101,59 @@ export function SwipeRow({
 function Actions({
 	actions,
 	onPress,
+	progress,
 }: {
 	actions: SwipeAction[];
+	onPress: (a: SwipeAction) => void;
+	progress: SharedValue<number>;
+}) {
+	const grow = useAnimatedStyle(() => {
+		const p = progress.get();
+		return {
+			opacity: interpolate(p, [0.15, 0.7], [0, 1], "clamp"),
+			transform: [{ scale: interpolate(p, [0, 1], [0.4, 1], "clamp") }],
+		};
+	});
+	return (
+		<View className="flex-row items-center px-1">
+			{actions.map((a) => (
+				<Animated.View key={a.key} style={[{ width: SLOT }, grow]}>
+					<ActionButton action={a} onPress={onPress} />
+				</Animated.View>
+			))}
+		</View>
+	);
+}
+
+function ActionButton({
+	action: a,
+	onPress,
+}: {
+	action: SwipeAction;
 	onPress: (a: SwipeAction) => void;
 }) {
 	const ink = useTokenColor("accent-foreground");
 	return (
-		<View className="flex-row">
-			{actions.map((a) => (
-				<PressScale
-					className={cn("h-full items-center justify-center gap-1", BG[a.tone])}
-					key={a.key}
-					onPress={() => onPress(a)}
-					style={{ width: WIDTH }}
-				>
-					<Icon
-						color={ink}
-						name={a.icon as ComponentProps<typeof Icon>["name"]}
-						size={20}
-					/>
-					<AppText color="accentForeground" variant="caption" weight="semibold">
-						{a.label}
-					</AppText>
-				</PressScale>
-			))}
-		</View>
+		<PressScale
+			accessibilityLabel={a.label}
+			className="items-center gap-0.5"
+			onPress={() => onPress(a)}
+		>
+			<View
+				className={cn(
+					"size-11 items-center justify-center rounded-full",
+					BG[a.tone]
+				)}
+			>
+				<Icon
+					color={ink}
+					name={a.icon as ComponentProps<typeof Icon>["name"]}
+					size={18}
+				/>
+			</View>
+			<AppText color="muted" variant="caption">
+				{a.label}
+			</AppText>
+		</PressScale>
 	);
 }

@@ -15,6 +15,7 @@ export const VARIANTS: { key: Variant; label: string }[] = [
 	{ key: "imessage", label: "A · iMessage list" },
 	{ key: "signal", label: "B · Signal folders" },
 	{ key: "today", label: "C · Today, refined" },
+	{ key: "mix", label: "D · Your mix" },
 ];
 
 const TAB_BAR = 58;

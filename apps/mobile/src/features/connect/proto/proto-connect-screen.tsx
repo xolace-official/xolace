@@ -1,6 +1,6 @@
 // PROTOTYPE (throwaway, wayfinder "Connect screen and chat list", #1275). Never merge to dev.
 // Three Connect screens on fake data, mounted on the real Connect tab (dev builds only):
-//   xolace://connect?variant=imessage|signal|today
+//   xolace://connect?variant=imessage|signal|today|mix
 // The pill above the tab bar switches variant and drives the scenarios (seeker or Xolacer,
 // holding / intro / list, offline, an arrival, empty, loading). A chat opens the thread
 // prototype's verdict (variant D).
@@ -21,6 +21,8 @@ import {
 	visibleChats,
 } from "./use-proto-connect";
 import { IMessageConnect, IMessageRow } from "./variants/imessage";
+import { MixConnect } from "./variants/mix";
+import { MixRow } from "./variants/mix-row";
 import { SignalConnect, SignalRow } from "./variants/signal";
 import { TodayConnect, TodayRow } from "./variants/today";
 
@@ -53,6 +55,8 @@ export function ProtoConnect({
 		body = <IMessageConnect />;
 	} else if (variant === "signal") {
 		body = <SignalConnect />;
+	} else if (variant === "mix") {
+		body = <MixConnect />;
 	} else {
 		body = <TodayConnect letters={letters} />;
 	}
@@ -70,9 +74,12 @@ export function ProtoConnect({
 export function ProtoArchived({ variant }: { variant: Variant }) {
 	const s = useProtoConnect();
 	const rows = sortChats(visibleChats(s)).filter((c) => c.archived);
-	const Row = { imessage: IMessageRow, signal: SignalRow, today: TodayRow }[
-		variant
-	];
+	const Row = {
+		imessage: IMessageRow,
+		mix: MixRow,
+		signal: SignalRow,
+		today: TodayRow,
+	}[variant];
 	return (
 		<View className="flex-1 bg-background">
 			<Stack.Screen options={{ title: "Archived" }} />
