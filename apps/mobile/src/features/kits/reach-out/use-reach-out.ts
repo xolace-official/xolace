@@ -13,7 +13,11 @@ import { toast } from "@/components/shared/toast";
 import { MINUTE_MS, useQueryNow } from "@/lib/convex/use-query-now";
 import { playAffirmativePress } from "@/lib/haptics";
 import { REACH_OUT } from "../copy";
-import { deviceFillKey, reachableNumber } from "../items/plain-item-model";
+import {
+	contactName,
+	deviceFillKey,
+	reachableNumber,
+} from "../items/plain-item-model";
 import { keepContact } from "../items/reach-out-memory";
 import type { ReachOutScreenData } from "./reach-out-data";
 
@@ -86,7 +90,7 @@ export function useReachOut({
 		if (await save({ onDevice: true })) {
 			keepContact(key, {
 				contactId: contact.id,
-				name: contact.name || number,
+				name: contactName(contact, number),
 				number,
 			});
 			playAffirmativePress();

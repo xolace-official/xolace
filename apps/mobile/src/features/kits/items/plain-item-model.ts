@@ -142,6 +142,27 @@ export function reachableNumber(
 	return (mobile ?? usable[0])?.number?.trim() ?? null;
 }
 
+/**
+ * What to call a picked contact. The iOS picker leaves `name` out, so it is
+ * built from their parts, then the number when the card holds no name at all.
+ */
+export function contactName(
+	contact: {
+		company?: string;
+		firstName?: string;
+		lastName?: string;
+		name?: string;
+	},
+	number: string
+): string {
+	const parts = [contact.firstName, contact.lastName]
+		.map((part) => part?.trim())
+		.filter(Boolean);
+	return (
+		contact.name?.trim() || parts.join(" ") || contact.company?.trim() || number
+	);
+}
+
 /** A `tel:` or `sms:` link to a number, or Messages with no one picked yet. */
 export function reachOutUrl(how: "call" | "message", number?: string): string {
 	const digits = number ? number.replace(/[^\d+]/g, "") : "";

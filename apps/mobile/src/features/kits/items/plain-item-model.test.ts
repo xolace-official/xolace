@@ -9,6 +9,7 @@ import {
 	XOLACER_KIT,
 } from "../dev/fixtures";
 import {
+	contactName,
 	offersDidIt,
 	plainActionOf,
 	reachableNumber,
@@ -120,6 +121,16 @@ describe("reaching the person", () => {
 		expect(reachableNumber([{ label: "work", number: "0302" }])).toBe("0302");
 		expect(reachableNumber([{ label: "mobile", number: "  " }])).toBeNull();
 		expect(reachableNumber(undefined)).toBeNull();
+	});
+
+	it("names a picked contact from their parts when the picker gives no name", () => {
+		expect(contactName({ name: "Ama Mensah" }, "020")).toBe("Ama Mensah");
+		expect(contactName({ firstName: "Kofi", lastName: "Test" }, "020")).toBe(
+			"Kofi Test"
+		);
+		expect(contactName({ firstName: " Kofi " }, "020")).toBe("Kofi");
+		expect(contactName({ company: "Campus line" }, "020")).toBe("Campus line");
+		expect(contactName({}, "+233 20 000 0000")).toBe("+233 20 000 0000");
 	});
 
 	it("calls or messages the number, or opens Messages for one of their people", () => {
