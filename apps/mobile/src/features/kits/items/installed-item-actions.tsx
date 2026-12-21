@@ -3,7 +3,7 @@ import { AppText } from "@/components/shared/app-text";
 import type { KitPageItem } from "@/components/support-kit/support-kit-model";
 import { KIT_PAGE } from "../copy";
 import { useKitPageScreen, useReadyKit } from "../kit-page-data";
-import { itemOnCopy } from "../kit-page-model";
+import { itemOnInstalledKit } from "../kit-page-model";
 import { ItemButton } from "./item-button";
 
 const COPY = KIT_PAGE.item.remove;
@@ -13,7 +13,7 @@ const COPY = KIT_PAGE.item.remove;
  * while it's theirs; once removed, a line saying so and Add it back. Nothing
  * before the kit is added.
  */
-export function CopyActions({
+export function InstalledItemActions({
 	index,
 	item,
 }: {
@@ -22,9 +22,9 @@ export function CopyActions({
 }) {
 	const { actions } = useKitPageScreen();
 	const { installed } = useReadyKit();
-	const onCopy = itemOnCopy(installed, item.itemKey);
+	const place = itemOnInstalledKit(installed, item.itemKey);
 
-	if (onCopy === "removed") {
+	if (place === "removed") {
 		return (
 			<View className="gap-2">
 				<AppText color="muted" variant="footnote">
@@ -38,7 +38,7 @@ export function CopyActions({
 			</View>
 		);
 	}
-	if (onCopy !== "kept") {
+	if (place !== "kept") {
 		return null;
 	}
 	const ask = () =>

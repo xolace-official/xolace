@@ -1,7 +1,7 @@
 import { captureException } from "@sentry/react-native";
 import { api } from "@xolace/backend/api";
-import type { Id } from "@xolace/backend/dataModel";
 import { useMutation } from "convex/react";
+import type { FunctionReturnType } from "convex/server";
 import { toast } from "@/components/shared/toast";
 import type { KitPageItem } from "@/components/support-kit/support-kit-model";
 import { playAffirmativePress, playSoftPress } from "@/lib/haptics";
@@ -13,14 +13,38 @@ import type { InstalledKit } from "./kit-page-model";
 
 const ITEM = KIT_PAGE.item.remove;
 
+/** What removing or adding back an item answers: add back can also find it gone. */
+type ItemChange =
+	| FunctionReturnType<typeof api.kits.install.removeItem>
+	| FunctionReturnType<typeof api.kits.install.restoreItem>;
+
+/** Null when the call itself failed (offline, a server error): reported, not thrown. */
+function reported<T>(call: Promise<T>): Promise<T | null> {
+	return call.catch((error: unknown) => {
+		captureException(error);
+		return null;
+	});
+}
+
+/** The toast for an item change the server refused, or one that never arrived. */
+function toastRefused(result: ItemChange | null) {
+	if (!result) {
+		toast(ITEM.failed, { variant: "danger" });
+	} else if (!result.ok) {
+		toast(result.code === "unavailable" ? ITEM.gone : KIT_PAGE.closed, {
+			variant: "warning",
+		});
+	}
+}
+
 /**
- * Taking things off their copy (#1236): the whole kit, or one item, and adding
- * a removed item back. Each runs after the page's own confirm; the server
- * purges the tools and what they taught in the background. A removed kit
- * takes the contacts this phone kept for it; a removed item's contact goes
- * with the page's stale-fill sweep.
+ * Changes to their installed kit (#1236): removing the whole kit or one item,
+ * and adding a removed item back. Each runs after the page's own confirm; the
+ * server purges the tools and what they taught in the background. Removing
+ * the kit drops the contacts this phone kept for it; a removed item's contact
+ * goes with the page's stale-fill sweep.
  */
-export function useKitCopy(installed: InstalledKit | null) {
+export function useInstalledKitChanges(installed: InstalledKit | null) {
 	const uninstall = useMutation(api.kits.install.uninstall);
 	const remove = useMutation(api.kits.install.removeItem);
 	const restore = useMutation(api.kits.install.restoreItem);
@@ -31,58 +55,49 @@ export function useKitCopy(installed: InstalledKit | null) {
 			if (!installed) {
 				return;
 			}
-			const result = await uninstall({
-				installId: installed.installId as Id<"kit_installs">,
-			}).catch((error: unknown) => {
-				captureException(error);
-				return null;
-			});
+			const result = await reported(
+				uninstall({ installId: installed.installId })
+			);
 			if (!result) {
 				toast(KIT_PAGE.remove.failed, { variant: "danger" });
-				return;
-			}
-			forgetContacts(
-				installFills(installed.installId, useReachOutMemory.getState().contacts)
-			);
-			if (result.ok) {
+			} else if (result.ok) {
+				forgetContacts(
+					installFills(
+						installed.installId,
+						useReachOutMemory.getState().contacts
+					)
+				);
 				toast(KIT_PAGE.remove.done, { haptic: playSoftPress });
 			} else {
 				toast(KIT_PAGE.closed, { variant: "warning" });
 			}
 		});
 
-	const change = (item: KitPageItem, how: "remove" | "restore") =>
+	const removeItem = (item: KitPageItem) =>
+		changing.run(async () => {
+			if (installed) {
+				toastRefused(
+					await reported(
+						remove({ installId: installed.installId, itemKey: item.itemKey })
+					)
+				);
+			}
+		});
+
+	const restoreItem = (item: KitPageItem) =>
 		changing.run(async () => {
 			if (!installed) {
 				return;
 			}
-			const args = {
-				installId: installed.installId as Id<"kit_installs">,
-				itemKey: item.itemKey,
-			};
-			const result = await (how === "remove"
-				? remove(args)
-				: restore(args)
-			).catch((error: unknown) => {
-				captureException(error);
-				return null;
-			});
-			if (!result) {
-				toast(ITEM.failed, { variant: "danger" });
-			} else if (result.ok) {
-				if (how === "restore") {
-					toast(ITEM.addedBack, { haptic: playAffirmativePress });
-				}
-			} else if (result.code === "unavailable") {
-				toast(ITEM.gone, { variant: "warning" });
+			const result = await reported(
+				restore({ installId: installed.installId, itemKey: item.itemKey })
+			);
+			if (result?.ok) {
+				toast(ITEM.addedBack, { haptic: playAffirmativePress });
 			} else {
-				toast(KIT_PAGE.closed, { variant: "warning" });
+				toastRefused(result);
 			}
 		});
 
-	return {
-		removeItem: (item: KitPageItem) => change(item, "remove"),
-		removeKit,
-		restoreItem: (item: KitPageItem) => change(item, "restore"),
-	};
+	return { removeItem, removeKit, restoreItem };
 }

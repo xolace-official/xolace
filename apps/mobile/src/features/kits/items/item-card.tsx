@@ -11,7 +11,7 @@ import { useTokenColor } from "@/lib/use-token-color";
 import { KIT_PAGE } from "../copy";
 import { useKitPageScreen } from "../kit-page-data";
 import { itemOpen } from "../kit-page-model";
-import { CopyActions } from "./copy-actions";
+import { InstalledItemActions } from "./installed-item-actions";
 import { ItemButton } from "./item-button";
 import { PlainActions } from "./plain-actions";
 
@@ -96,7 +96,7 @@ export function ItemCard({
 			) : null}
 			<OpenButton index={index} item={item} />
 			<PlainActions index={index} item={item} />
-			<CopyActions index={index} item={item} />
+			<InstalledItemActions index={index} item={item} />
 		</View>
 	);
 }

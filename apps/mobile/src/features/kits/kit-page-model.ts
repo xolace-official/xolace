@@ -101,7 +101,7 @@ export function toolFor(
  * Where an item stands on their copy: kept (its tool is theirs), removed by them
  * (it can be added back, #1236), or neither before the kit is added.
  */
-export function itemOnCopy(
+export function itemOnInstalledKit(
 	installed: InstalledKit | null,
 	itemKey: string
 ): "kept" | "removed" | null {
