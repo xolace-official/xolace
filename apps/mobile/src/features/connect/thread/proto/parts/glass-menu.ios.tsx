@@ -23,6 +23,7 @@ import {
 	clipShape,
 	contentShape,
 	disabled,
+	fixedSize,
 	font,
 	foregroundStyle,
 	frame,
@@ -213,6 +214,7 @@ function Row({
 						modifiers={[
 							font({ family: faces.normal, size: 17 }),
 							foregroundStyle(color),
+							fixedSize({ horizontal: true, vertical: false }),
 						]}
 					>
 						{item.label}
