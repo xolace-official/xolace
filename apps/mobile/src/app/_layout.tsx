@@ -230,6 +230,7 @@ const AppContent = () => {
 						name="proto-flux"
 						options={{ gestureEnabled: false, headerShown: false }}
 					/>
+					<Stack.Screen name="proto-thread" />
 				</Stack.Protected>
 			</Stack>
 		</>
