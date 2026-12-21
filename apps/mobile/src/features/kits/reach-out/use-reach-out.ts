@@ -13,12 +13,9 @@ import { toast } from "@/components/shared/toast";
 import { MINUTE_MS, useQueryNow } from "@/lib/convex/use-query-now";
 import { playAffirmativePress } from "@/lib/haptics";
 import { REACH_OUT } from "../copy";
-import {
-	contactName,
-	deviceFillKey,
-	reachableNumber,
-} from "../items/plain-item-model";
-import { keepContact } from "../items/reach-out-memory";
+import { deviceFillKey } from "../items/device-fills";
+import { contactName, reachableNumber } from "../items/plain-item-model";
+import { deviceKeyNow, keepContact } from "../items/reach-out-memory";
 import type { ReachOutScreenData } from "./reach-out-data";
 
 /**
@@ -42,7 +39,9 @@ export function useReachOut({
 	const key = deviceFillKey(installId, itemKey);
 
 	const save = async (
-		fill: { personItemId: Id<"memory_items"> } | { onDevice: true }
+		fill:
+			| { personItemId: Id<"memory_items"> }
+			| { deviceKey: string; onDevice: true }
 	) => {
 		const result = await setReachOut({
 			fill,
@@ -87,7 +86,7 @@ export function useReachOut({
 			toast(REACH_OUT.noNumber, { variant: "warning" });
 			return;
 		}
-		if (await save({ onDevice: true })) {
+		if (await save({ deviceKey: deviceKeyNow(), onDevice: true })) {
 			keepContact(key, {
 				contactId: contact.id,
 				name: contactName(contact, number),

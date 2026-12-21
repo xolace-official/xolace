@@ -4,23 +4,15 @@ import {
 	knownKind,
 } from "@/components/support-kit/support-kit-model";
 import type { InstalledKit } from "../kit-page-model";
+import type { DeviceContact, DeviceFills } from "./device-fills";
+
+type InstalledTool = InstalledKit["tools"][number];
 
 /**
  * What a plain item does on their copy (#1235): a timer runs for their minutes
  * (the maker's until they set their own), a reach out slot goes through to the
  * person it holds. Pure: no React, no Convex.
  */
-
-/** A phone contact picked for a slot, kept on this phone only. */
-export interface DeviceContact {
-	contactId: string;
-	name: string;
-	/** The number to call or message, as the phone's contact holds it. */
-	number: string;
-}
-
-/** This phone's contact fills for one installed kit, by item key. */
-export type DeviceFills = Readonly<Record<string, DeviceContact>>;
 
 export type ReachOutFill =
 	| { kind: "person"; name: string }
@@ -30,34 +22,10 @@ export type PlainAction =
 	| { kind: "timer"; minutes: number }
 	| { kind: "reach_out"; slot: string; fill: ReachOutFill | null };
 
-type InstalledTool = InstalledKit["tools"][number];
-
-/** The key a device fill is kept under: one install's one item. */
-export const deviceFillKey = (installId: string, itemKey: string) =>
-	`${installId}:${itemKey}`;
-
-/** One installed kit's fills, out of every fill this phone keeps. */
-export function fillsFor(
-	installId: string | null,
-	all: Readonly<Record<string, DeviceContact>>
-): DeviceFills {
-	if (!installId) {
-		return {};
-	}
-	const prefix = deviceFillKey(installId, "");
-	const fills: Record<string, DeviceContact> = {};
-	for (const [key, contact] of Object.entries(all)) {
-		if (key.startsWith(prefix)) {
-			fills[key.slice(prefix.length)] = contact;
-		}
-	}
-	return fills;
-}
-
 /**
- * The slot's fill as this phone can use it. A contact the server says was
- * filled "on a device" is only this phone's when this phone kept it: on a new
- * phone the slot reads as unfilled, ready to fill again.
+ * The slot's fill as this phone can use it. `device` is this phone's own
+ * contact for the slot (`fillsFor`): on a new phone, or after another phone
+ * refilled it, there is none and the slot reads as unfilled, ready to fill again.
  */
 function reachOutFill(
 	tool: InstalledTool,

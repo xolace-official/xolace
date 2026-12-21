@@ -1,16 +1,29 @@
+import { randomUUID } from "expo-crypto";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
+import {
+	REACH_OUT_CONTACTS_STORE,
+	resetWithAccount,
+} from "@/lib/storage/account-device-data";
 import { zustandJSONStorage } from "@/lib/storage/unified-storage";
-import type { DeviceContact } from "./plain-item-model";
+import type { DeviceContact } from "./device-fills";
 
 /**
  * The phone contacts picked for kits' reach out slots, on this phone only: the
- * server keeps just "filled on a device" (#1235), so a third party's identifier
- * never leaves it. Keyed by `deviceFillKey(installId, itemKey)`.
+ * server keeps just "filled on a device" and `deviceKey` (#1235), so a third
+ * party's details never leave it. Keyed by `deviceFillKey(installId, itemKey)`.
+ *
+ * `deviceKey` is a random key this install of the app makes on its first pick:
+ * it tells this phone a fill is still its own (`fillsFor`), and names nothing
+ * about the person, the contact or the phone. All of it goes when the account
+ * leaves the phone: sign-out, a wipe, account deletion (`account-device-data.ts`).
  */
 interface ReachOutMemory {
 	contacts: Record<string, DeviceContact>;
+	deviceKey: string | null;
 }
+
+const NOTHING: ReachOutMemory = { contacts: {}, deviceKey: null };
 
 const isContact = (value: unknown): value is DeviceContact =>
 	typeof value === "object" &&
@@ -19,30 +32,44 @@ const isContact = (value: unknown): value is DeviceContact =>
 	typeof (value as DeviceContact).name === "string" &&
 	typeof (value as DeviceContact).number === "string";
 
-function validContacts(stored: unknown): ReachOutMemory["contacts"] {
-	const contacts =
-		typeof stored === "object" && stored !== null
-			? (stored as { contacts?: unknown }).contacts
-			: undefined;
-	if (typeof contacts !== "object" || contacts === null) {
-		return {};
+function validMemory(stored: unknown): ReachOutMemory {
+	if (typeof stored !== "object" || stored === null) {
+		return NOTHING;
 	}
-	return Object.fromEntries(
-		Object.entries(contacts).filter(([, value]) => isContact(value))
-	);
+	const { contacts, deviceKey } = stored as {
+		contacts?: unknown;
+		deviceKey?: unknown;
+	};
+	return {
+		contacts:
+			typeof contacts === "object" && contacts !== null
+				? Object.fromEntries(
+						Object.entries(contacts).filter(([, value]) => isContact(value))
+					)
+				: {},
+		deviceKey: typeof deviceKey === "string" ? deviceKey : null,
+	};
 }
 
 export const useReachOutMemory = create<ReachOutMemory>()(
-	persist((): ReachOutMemory => ({ contacts: {} }), {
-		merge: (stored, current) => ({
-			...current,
-			contacts: validContacts(stored),
-		}),
-		name: "xolace-kit-reach-out-contacts",
+	persist((): ReachOutMemory => NOTHING, {
+		merge: (stored, current) => ({ ...current, ...validMemory(stored) }),
+		name: REACH_OUT_CONTACTS_STORE,
 		storage: createJSONStorage(() => zustandJSONStorage),
 		version: 1,
 	})
 );
+
+/** This install's device key, made now if it has none yet. */
+export function deviceKeyNow(): string {
+	const kept = useReachOutMemory.getState().deviceKey;
+	if (kept) {
+		return kept;
+	}
+	const made = randomUUID();
+	useReachOutMemory.setState({ deviceKey: made });
+	return made;
+}
 
 /** Keep a picked contact for one slot, or forget it (null) when the slot takes a person. */
 export function keepContact(key: string, contact: DeviceContact | null) {
@@ -56,3 +83,25 @@ export function keepContact(key: string, contact: DeviceContact | null) {
 		return { contacts: next };
 	});
 }
+
+/** Drop the contacts that are no longer this phone's fill (`staleFills`). */
+export function forgetContacts(keys: readonly string[]) {
+	if (keys.length === 0) {
+		return;
+	}
+	useReachOutMemory.setState(({ contacts }) => {
+		const next = { ...contacts };
+		for (const key of keys) {
+			delete next[key];
+		}
+		return { contacts: next };
+	});
+}
+
+/** Every picked contact and the device key gone: the account left this phone. */
+function clearReachOutMemory() {
+	useReachOutMemory.setState(NOTHING, true);
+}
+
+// Loaded, the store empties in memory too when the account leaves the phone.
+resetWithAccount(clearReachOutMemory);

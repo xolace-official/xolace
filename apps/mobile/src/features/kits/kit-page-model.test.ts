@@ -1,5 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { GONE_KIT, INSTALLED, TEAM_KIT, XOLACER_KIT } from "./dev/fixtures";
+import {
+	GONE_KIT,
+	INSTALLED,
+	INSTALLED_FILLED,
+	TEAM_KIT,
+	THIS_PHONE,
+	XOLACER_KIT,
+} from "./dev/fixtures";
+
+const OTHER_PHONE = "9d2e4a10-77b5-4c3e-8f0a-61c2d9b3e5a4";
+
 import {
 	addControl,
 	installSource,
@@ -32,20 +42,28 @@ describe("pageState", () => {
 		).toMatchObject({ installed: INSTALLED, phase: "ready" });
 	});
 
-	it("takes only this copy's contacts out of every one this phone keeps", () => {
+	it("takes only this copy's contacts out of every one this phone keeps, while the server says they're this phone's", () => {
 		const kofi = { contactId: "c1", name: "Kofi", number: "+233200000000" };
-		const state = pageState(
-			{ installed: INSTALLED, isMaker: false, kind: "shelf", kit: TEAM_KIT },
-			{
-				[`${INSTALLED.installId}:i4`]: kofi,
-				"install_other:i4": { ...kofi, name: "Someone else's" },
-			}
-		);
-		expect(state).toMatchObject({ contacts: { i4: kofi } });
+		const kept = {
+			[`${INSTALLED_FILLED.installId}:i4`]: kofi,
+			"install_other:i4": { ...kofi, name: "Someone else's" },
+		};
+		const page = {
+			installed: INSTALLED_FILLED,
+			isMaker: false,
+			kind: "shelf" as const,
+			kit: TEAM_KIT,
+		};
+		expect(pageState(page, kept, THIS_PHONE)).toMatchObject({
+			contacts: { i4: kofi },
+		});
+		expect(pageState(page, kept, OTHER_PHONE)).toMatchObject({ contacts: {} });
+		expect(pageState(page, kept, null)).toMatchObject({ contacts: {} });
 		expect(
 			pageState(
 				{ isMaker: false, kind: "shelf", kit: TEAM_KIT },
-				{ "install_other:i4": kofi }
+				{ "install_other:i4": kofi },
+				THIS_PHONE
 			)
 		).toMatchObject({ contacts: {} });
 	});

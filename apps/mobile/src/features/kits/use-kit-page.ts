@@ -10,7 +10,8 @@ import { playAffirmativePress } from "@/lib/haptics";
 import { type KitPageFrom, trackKitPageOpened } from "@/lib/kit-analytics";
 import { useSingleFlight } from "@/lib/use-single-flight";
 import { KIT_PAGE } from "./copy";
-import { useReachOutMemory } from "./items/reach-out-memory";
+import { staleFills } from "./items/device-fills";
+import { forgetContacts, useReachOutMemory } from "./items/reach-out-memory";
 import { useOpenKitItem } from "./items/use-open-kit-item";
 import { usePlainItems } from "./items/use-plain-items";
 import type { KitPageScreenData } from "./kit-page-data";
@@ -48,7 +49,8 @@ export function useKitPage(
 	const posthog = usePostHog();
 	const sentFor = useRef<string | null>(null);
 	const contacts = useReachOutMemory((s) => s.contacts);
-	const state = pageState(page, contacts);
+	const deviceKey = useReachOutMemory((s) => s.deviceKey);
+	const state = pageState(page, contacts, deviceKey);
 	const installed = state.phase === "ready" ? state.installed : null;
 	const openItem = useOpenKitItem(installed);
 	const plain = usePlainItems(installed);
@@ -65,6 +67,13 @@ export function useKitPage(
 			makerType: page.kit.maker.type,
 		});
 	}, [from, kitId, page, posthog]);
+
+	// biome-ignore lint/plugin/no-unreasoned-effect: drops the contacts this phone kept for slots the server says are no longer its fill (another phone refilled them, a person took them), so a third party's details don't outlive their use.
+	useEffect(() => {
+		if (installed) {
+			forgetContacts(staleFills(installed, contacts, deviceKey));
+		}
+	}, [contacts, deviceKey, installed]);
 
 	// Your kits may already be under this page (opened from it): go back to it then.
 	const viewYourKits = () =>

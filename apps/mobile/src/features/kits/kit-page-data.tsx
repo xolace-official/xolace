@@ -4,7 +4,8 @@ import type {
 	KitPageKit,
 } from "@/components/support-kit/support-kit-model";
 import type { KitPageFrom } from "@/lib/kit-analytics";
-import type { DeviceFills, ReachOutFill } from "./items/plain-item-model";
+import type { DeviceFills } from "./items/device-fills";
+import type { ReachOutFill } from "./items/plain-item-model";
 import type { InstalledKit } from "./kit-page-model";
 import { useKitPage } from "./use-kit-page";
 

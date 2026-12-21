@@ -5,7 +5,7 @@ import {
 	knownKind,
 } from "@/components/support-kit/support-kit-model";
 import type { KitPageFrom } from "@/lib/kit-analytics";
-import { type DeviceContact, fillsFor } from "./items/plain-item-model";
+import { type DeviceContact, fillsFor } from "./items/device-fills";
 import type { KitPageState } from "./kit-page-data";
 
 type PageRead = FunctionReturnType<typeof api.kits.page.get>;
@@ -19,14 +19,15 @@ export type InstalledKit = NonNullable<
  */
 export function pageState(
 	page: PageRead | undefined,
-	contacts: Readonly<Record<string, DeviceContact>> = {}
+	contacts: Readonly<Record<string, DeviceContact>> = {},
+	deviceKey: string | null = null
 ): KitPageState {
 	if (page === undefined) {
 		return { phase: "loading" };
 	}
 	if (page.kind === "shelf") {
 		return {
-			contacts: fillsFor(page.installed?.installId ?? null, contacts),
+			contacts: fillsFor(page.installed ?? null, contacts, deviceKey),
 			installed: page.installed ?? null,
 			isMaker: page.isMaker,
 			kit: page.kit,
