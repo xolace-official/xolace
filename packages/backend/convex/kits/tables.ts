@@ -75,6 +75,8 @@ export const kitsTables = {
 		/** Removing one item: only its tools. */
 		itemKey: v.optional(v.string()),
 		phase: v.union(v.literal("tools"), v.literal("cards")),
+		/** A whole install's next page of kit tools, while phase is "tools". */
+		toolsCursor: v.optional(v.string()),
 	}).index("by_emotionalProfileId", ["emotionalProfileId"]),
 
 	/** One document: Explore's section title and line, and the season's pick. */

@@ -14,7 +14,8 @@ const CARDS_PAGE = 100;
  * tool chains with that install id and their item-lane entries, outcome events
  * and planned check-ins (`purgeKitToolsPage`), then clears what follow-up
  * cards still say about those tools: a tool anchor, fitting tools, a pick, a
- * start. Nothing with that install id is left.
+ * start, and a tool anchor's answer and planned nudge. Nothing with that
+ * install id is left.
  */
 export async function startPurge(
 	ctx: MutationCtx,
@@ -58,22 +59,29 @@ export async function purgePage(
 	purge: Doc<"kit_purges">
 ): Promise<boolean> {
 	if (purge.phase === "tools") {
-		const deleted = await purgeKitToolsPage(ctx, purge.emotionalProfileId, {
-			installId: purge.installId,
-			...(purge.chainId ? { chainId: purge.chainId } : {}),
-			...(purge.itemKey === undefined ? {} : { itemKey: purge.itemKey }),
-		});
-		if (deleted.length > 0) {
+		const page = await purgeKitToolsPage(
+			ctx,
+			purge.emotionalProfileId,
+			{
+				installId: purge.installId,
+				...(purge.chainId ? { chainId: purge.chainId } : {}),
+				...(purge.itemKey === undefined ? {} : { itemKey: purge.itemKey }),
+			},
+			purge.toolsCursor ?? null
+		);
+		const deleted = [...purge.deleted, ...page.deleted];
+		if (!page.isDone) {
 			await ctx.db.patch("kit_purges", purge._id, {
-				deleted: [...purge.deleted, ...deleted],
+				deleted,
+				...(page.continueCursor ? { toolsCursor: page.continueCursor } : {}),
 			});
 			return true;
 		}
-		if (purge.deleted.length === 0) {
+		if (deleted.length === 0) {
 			await ctx.db.delete("kit_purges", purge._id);
 			return false;
 		}
-		await ctx.db.patch("kit_purges", purge._id, { phase: "cards" });
+		await ctx.db.patch("kit_purges", purge._id, { deleted, phase: "cards" });
 		return true;
 	}
 	const page = await ctx.db
@@ -106,31 +114,34 @@ async function clearToolsOnCard(
 	card: Doc<"follow_up_cards">,
 	gone: ReadonlySet<Id<"memory_items">>
 ): Promise<void> {
-	const names = (stamp: { itemId: Id<"memory_items"> } | undefined) =>
+	const namesGoneTool = (stamp: { itemId: Id<"memory_items"> } | undefined) =>
 		stamp !== undefined && gone.has(stamp.itemId);
 	const anchored =
 		card.anchorItemId !== undefined && gone.has(card.anchorItemId);
 	const fitting = card.fittingTools?.filter((id) => !gone.has(id));
 	const fittingChanged = fitting?.length !== card.fittingTools?.length;
-	const picked = names(card.helpedPick);
-	const undone = names(card.helpedPickUndone);
-	const started = names(card.toolStarted);
-	if (!(anchored || fittingChanged || picked || undone || started)) {
+	const picked = namesGoneTool(card.helpedPick);
+	const pickUndone = namesGoneTool(card.helpedPickUndone);
+	const started = namesGoneTool(card.toolStarted);
+	if (!(anchored || fittingChanged || picked || pickUndone || started)) {
 		return;
 	}
 	await ctx.db.patch("follow_up_cards", card._id, {
+		// The anchor's answer and its planned nudge go with it, as memory's purge clears them.
 		...(anchored
 			? {
+					anchorAnswer: undefined,
 					anchorDate: undefined,
 					anchorItemId: undefined,
 					anchorKind: undefined,
 					anchorQuestion: undefined,
 					anchorQuestionAfter: undefined,
+					nudgeAt: undefined,
 				}
 			: {}),
 		...(fittingChanged ? { fittingTools: fitting } : {}),
 		...(picked ? { helpedPick: undefined } : {}),
-		...(undone ? { helpedPickUndone: undefined } : {}),
+		...(pickUndone ? { helpedPickUndone: undefined } : {}),
 		...(started ? { toolStarted: undefined } : {}),
 	});
 	const credited = await ctx.db

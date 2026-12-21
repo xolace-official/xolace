@@ -352,12 +352,13 @@ export const restoreItem = mutation({
 			return closed;
 		}
 		const install = await ctx.db.get("kit_installs", installId);
-		const entry = install?.items.find((i) => i.itemKey === itemKey);
-		const kit = install ? await ctx.db.get("kits", install.kitId) : null;
-		if (
-			!(install && entry?.removed && kit && KEPT_FOR_COPIES.has(kit.shelf)) ||
-			install.emotionalProfileId !== profile._id
-		) {
+		if (!install || install.emotionalProfileId !== profile._id) {
+			return closed;
+		}
+		const wasRemoved =
+			install.items.find((i) => i.itemKey === itemKey)?.removed === true;
+		const kit = await ctx.db.get("kits", install.kitId);
+		if (!(wasRemoved && kit && KEPT_FOR_COPIES.has(kit.shelf))) {
 			return closed;
 		}
 		const version = await ctx.db.get(

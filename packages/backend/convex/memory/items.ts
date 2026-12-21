@@ -1683,7 +1683,7 @@ export const dropItemEntry = internalMutation({
 	returns: v.null(),
 });
 
-export async function deleteItemEntries(
+async function deleteItemEntries(
 	ctx: MutationCtx,
 	profileId: Id<"emotional_profiles">,
 	ids: Id<"memory_items">[]
@@ -1955,41 +1955,73 @@ const kitToolsOf = (ctx: QueryCtx, profileId: Id<"emotional_profiles">) =>
 			q.eq("emotionalProfileId", profileId).eq("fromKit", true)
 		);
 
+/** One page of a kit purge's tools: what it deleted, and where the next page starts. */
+export interface KitToolsPage {
+	continueCursor: string | null;
+	deleted: Id<"memory_items">[];
+	isDone: boolean;
+}
+
+/** One item's tool chain, root and versions, through `by_chainId`. */
+async function chainOf(
+	ctx: QueryCtx,
+	chainId: Id<"memory_items">
+): Promise<{ isDone: boolean; tools: Doc<"memory_items">[] }> {
+	const versions = await ctx.db
+		.query("memory_items")
+		.withIndex("by_chainId", (q) => q.eq("chainId", chainId))
+		.take(KIT_PURGE_PAGE);
+	const root = await ctx.db.get("memory_items", chainId);
+	const tools = root
+		? [root, ...versions.filter((t) => t._id !== root._id)]
+		: versions;
+	return { isDone: versions.length < KIT_PURGE_PAGE, tools };
+}
+
 /**
  * One page of a kit's tools gone (#1236), every version, with their item-lane
  * entries, outcome events and planned check-ins. Kit tools are found through
- * the `fromKit` index, never a scan of memory. Only `kits/purge.ts` calls it,
- * for uninstall, a removed item, the data wipe and account deletion alike.
- * Returns the ids it deleted: none once nothing matches.
+ * the `fromKit` index (one item's through its chain), never a scan of memory;
+ * a whole install pages that index from `cursor`, so no page reads the last
+ * one's rows again. Only `kits/purge.ts` calls it, for uninstall, a removed
+ * item, the data wipe and account deletion alike.
  */
 export async function purgeKitToolsPage(
 	ctx: MutationCtx,
 	profileId: Id<"emotional_profiles">,
-	match: KitToolMatch
-): Promise<Id<"memory_items">[]> {
-	const tools: Doc<"memory_items">[] = [];
-	for await (const tool of kitToolsOf(ctx, profileId)) {
-		const source = kitSourceOf(tool);
-		if (
-			source?.installId === match.installId &&
-			(match.itemKey === undefined || source.itemKey === match.itemKey) &&
-			(match.chainId === undefined ||
-				(tool.chainId ?? tool._id) === match.chainId)
-		) {
-			tools.push(tool);
-			if (tools.length === KIT_PURGE_PAGE) {
-				break;
-			}
-		}
-	}
-	const ids = tools.map((t) => t._id);
+	match: KitToolMatch,
+	cursor: string | null
+): Promise<KitToolsPage> {
+	const read = match.chainId
+		? { ...(await chainOf(ctx, match.chainId)), continueCursor: null }
+		: await kitToolsOf(ctx, profileId)
+				.paginate({ cursor, numItems: KIT_PURGE_PAGE })
+				.then((page) => ({
+					continueCursor: page.continueCursor,
+					isDone: page.isDone,
+					tools: page.page,
+				}));
+	const ids = read.tools
+		.filter((tool) => {
+			const source = tool.emotionalProfileId === profileId && kitSourceOf(tool);
+			return (
+				source &&
+				source.installId === match.installId &&
+				(match.itemKey === undefined || source.itemKey === match.itemKey)
+			);
+		})
+		.map((tool) => tool._id);
 	await deleteItemEntries(ctx, profileId, ids);
 	await purgeItemOutcomes(ctx, ids);
 	await deleteCheckIns(ctx, ids);
 	for (const id of ids) {
 		await ctx.db.delete("memory_items", id);
 	}
-	return ids;
+	return {
+		continueCursor: read.continueCursor,
+		deleted: ids,
+		isDone: read.isDone,
+	};
 }
 
 /**

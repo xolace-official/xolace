@@ -126,6 +126,7 @@ async function learnFrom(u: SeededUser, toolId: Id<"memory_items">) {
 			version: 2,
 		});
 		const cardId = await ctx.db.insert("follow_up_cards", {
+			anchorAnswer: "a_little",
 			anchorItemId: later,
 			anchorKind: "tool",
 			anchorQuestion: "Did the walk help again?",
@@ -135,6 +136,7 @@ async function learnFrom(u: SeededUser, toolId: Id<"memory_items">) {
 			escalationDerived: false,
 			fittingTools: [later],
 			helpedPick: { at: Date.now(), itemId: later },
+			nudgeAt: Date.now() + DAY,
 			status: "resolved",
 			tier: "standard",
 			toolStarted: { at: Date.now(), itemId: later },
@@ -223,6 +225,8 @@ describe("kits.install.uninstall", () => {
 		expect(card).toMatchObject({ cardText: "How's it sitting now?" });
 		expect(card).not.toHaveProperty("anchorItemId");
 		expect(card).not.toHaveProperty("anchorQuestion");
+		expect(card).not.toHaveProperty("anchorAnswer");
+		expect(card).not.toHaveProperty("nudgeAt");
 		expect(card).not.toHaveProperty("helpedPick");
 		expect(card).not.toHaveProperty("toolStarted");
 		expect(card?.fittingTools).toEqual([]);
@@ -282,6 +286,42 @@ describe("kits.install.uninstall", () => {
 			await u.t.mutation(api.kits.install.uninstall, { installId: copy._id })
 		).toEqual({ code: "closed", ok: false });
 		expect((await rows(u)).installs).toBe(1);
+	});
+
+	it("pages past more kit tools than one batch holds, theirs and another kit's alike", async () => {
+		const u = await asNewUser();
+		const copy = await install(u, await seedKit(u));
+		const kept = await install(u, await seedKit(u, "Sunday scaries"));
+		// Versions enough of both kits' tools that each takes several pages.
+		await u.root.run(async (ctx) => {
+			for (const entry of [...copy.items, ...kept.items]) {
+				const tool = await ctx.db.get("memory_items", entry.toolId);
+				if (!tool) {
+					throw new Error("no tool");
+				}
+				const { _id, _creationTime, ...fields } = tool;
+				for (let version = 2; version < 40; version++) {
+					await ctx.db.insert("memory_items", {
+						...fields,
+						chainId: tool._id,
+						latest: false,
+						version,
+					});
+				}
+			}
+		});
+
+		await u.t.mutation(api.kits.install.uninstall, { installId: copy._id });
+		await settle(u);
+
+		const left = await kitToolsLeft(u);
+		expect(left).toHaveLength(kept.items.length * 39);
+		expect(
+			left.every(
+				(t) => (t.source as { installId?: string }).installId === kept._id
+			)
+		).toBe(true);
+		expect((await rows(u)).purges).toBe(0);
 	});
 });
 
