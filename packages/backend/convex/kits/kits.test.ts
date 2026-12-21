@@ -637,7 +637,7 @@ describe("memory.tools.markUsed", () => {
 		);
 
 		await u.t.mutation(api.memory.tools.markUsed, {
-			signal: "did_it",
+			signal: "read_finished",
 			toolId: own,
 		});
 
@@ -649,7 +649,7 @@ describe("memory.tools.markUsed", () => {
 			item_kind: "plain",
 			origin: "own",
 			plan: "free",
-			signal: "did_it",
+			signal: "read_finished",
 		});
 	});
 

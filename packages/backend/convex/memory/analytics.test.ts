@@ -107,7 +107,7 @@ describe("captureMemory", () => {
 		h.down = true;
 
 		await u.t.mutation(api.memory.tools.markUsed, {
-			signal: "did_it",
+			signal: "read_finished",
 			toolId,
 		});
 

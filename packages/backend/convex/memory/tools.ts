@@ -283,12 +283,22 @@ export const usedSignalValidator = v.union(
 );
 
 /**
+ * A plain kit item's signals: only `kits.itemUse.markUsed` sends them, after
+ * checking the kits switch, their copy and the item. Here they mark nothing.
+ */
+const PLAIN_ITEM_SIGNALS = new Set<UsedSignal>([
+	"timer_done",
+	"reached_out",
+	"did_it",
+]);
+
+/**
  * A tool was used: called by a screen opened from a tool once it's finished
  * (an exercise finished, a read finished, a track listened past the
  * threshold, a Xolacer request sent, a vent finished, a reflection at its
- * mirror; for a plain item, the timer done, reached out, or "I did it"),
- * never on opening (#1189). It covers the person's own tools too, and does
- * nothing with personal memory off or for a tool no longer theirs.
+ * mirror), never on opening (#1189). It covers the person's own tools too,
+ * and does nothing with personal memory off, for a tool no longer theirs, or
+ * for a plain item's signal (`PLAIN_ITEM_SIGNALS`).
  */
 export const markUsed = mutation({
 	args: {
@@ -297,6 +307,9 @@ export const markUsed = mutation({
 	},
 	handler: async (ctx, { signal, toolId }) => {
 		const { profile } = await requireAuth(ctx);
+		if (PLAIN_ITEM_SIGNALS.has(signal)) {
+			return null;
+		}
 		await markUsedBy(ctx, profile._id, toolId, signal);
 		return null;
 	},

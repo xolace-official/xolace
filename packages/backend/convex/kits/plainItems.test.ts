@@ -466,4 +466,84 @@ describe("using a plain item", () => {
 			undefined,
 		]);
 	});
+
+	it("answers ok but marks nothing with personal memory off", async () => {
+		const u = await asNewUser();
+		const { installId, keys, kitId } = await installed(u);
+		await memoryOff(u);
+
+		expect(
+			await u.t.mutation(api.kits.itemUse.markUsed, {
+				installId,
+				itemKey: keys.tea,
+				signal: "did_it",
+			})
+		).toEqual({ ok: true });
+		expect((await used(u, kitId)).map((t) => t?.usedAt)).toEqual([
+			undefined,
+			undefined,
+			undefined,
+		]);
+		expect(captured.filter((c) => c.event === "tool_used")).toEqual([]);
+	});
+
+	it("marks nothing when the item's tool isn't a kit tool", async () => {
+		const u = await asNewUser();
+		const { installId, keys } = await installed(u);
+		// An entry pointing at one of their own tools (bad data): a copy of the kit tool, not from a kit.
+		const own = await u.root.run(async (ctx) => {
+			const install = await ctx.db.get("kit_installs", installId);
+			const entry = install?.items.find((i) => i.itemKey === keys.tea);
+			const kitTool = entry
+				? await ctx.db.get("memory_items", entry.toolId)
+				: null;
+			if (!(install && kitTool)) {
+				throw new Error("not installed");
+			}
+			const { _creationTime, _id, fromKit, ...rest } = kitTool;
+			const ownId = await ctx.db.insert("memory_items", rest);
+			await ctx.db.patch("kit_installs", installId, {
+				items: install.items.map((i) =>
+					i.itemKey === keys.tea ? { ...i, toolId: ownId } : i
+				),
+			});
+			return ownId;
+		});
+
+		expect(
+			await u.t.mutation(api.kits.itemUse.markUsed, {
+				installId,
+				itemKey: keys.tea,
+				signal: "did_it",
+			})
+		).toEqual({ ok: true });
+		const after = await u.root.run((ctx) => ctx.db.get("memory_items", own));
+		expect(after?.usedAt).toBeUndefined();
+		expect(captured.filter((c) => c.event === "tool_used")).toEqual([]);
+	});
+
+	it("can't be reached through memory.tools.markUsed with a bare tool id", async () => {
+		const u = await asNewUser();
+		const { kitId } = await installed(u);
+		const [timerTool, reachOutTool, teaTool] = await tools(u, kitId);
+		for (const [tool, signal] of [
+			[timerTool, "timer_done"],
+			[reachOutTool, "reached_out"],
+			[teaTool, "did_it"],
+		] as const) {
+			expect(
+				await u.t.mutation(api.memory.tools.markUsed, {
+					signal,
+					toolId: tool?.toolId as Id<"memory_items">,
+				})
+			).toBeNull();
+		}
+
+		expect((await used(u, kitId)).map((t) => t?.usedAt)).toEqual([
+			undefined,
+			undefined,
+			undefined,
+		]);
+		expect(captured.filter((c) => c.event === "tool_used")).toEqual([]);
+	});
 });
