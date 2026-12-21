@@ -49,7 +49,7 @@ export function TimerAction({
 			<View className="gap-2">
 				<ItemButton
 					label={COPY.startTimer(minutes)}
-					onPress={() => actions.startTimer(item, minutes)}
+					onPress={() => actions.startTimer(item)}
 					testID={`kit-item-timer-${index}`}
 				/>
 				<ItemButton

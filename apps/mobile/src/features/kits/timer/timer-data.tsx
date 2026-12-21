@@ -1,19 +1,29 @@
 import { createContext, type ReactNode, use } from "react";
-import { useKitTimer } from "./use-kit-timer";
+import {
+	type KitTimerItem,
+	kitTimerWaiting,
+	useKitTimerItem,
+	useKitTimerRun,
+} from "./use-kit-timer";
 
 export interface KitTimerScreenData {
 	actions: {
 		/** Leaves the timer: before it ends, stops it without counting. */
 		close: () => void;
 	};
-	state: {
-		done: boolean;
-		leftMs: number;
-		/** The kit item's name. */
-		name: string;
-		/** 0 to 1 through the run. */
-		progress: number;
-	};
+	state:
+		| { phase: "loading" }
+		/** Kits are switched off, or the copy or item isn't theirs: nothing to run. */
+		| { phase: "closed" }
+		| {
+				done: boolean;
+				leftMs: number;
+				/** The kit item's name. */
+				name: string;
+				phase: "running";
+				/** 0 to 1 through the run. */
+				progress: number;
+		  };
 }
 
 const Context = createContext<KitTimerScreenData | null>(null);
@@ -28,21 +38,40 @@ export function KitTimerProvider({
 	return <Context value={value}>{children}</Context>;
 }
 
+function RunningTimer({
+	children,
+	...item
+}: KitTimerItem & { children: ReactNode; minutes: number; name: string }) {
+	return (
+		<KitTimerProvider value={useKitTimerRun(item)}>{children}</KitTimerProvider>
+	);
+}
+
+/** Reads their timer item, then runs it for their minutes from the moment it arrives. */
 export function KitTimerData({
 	children,
-	minutes,
-	name,
-	toolId,
-}: {
-	children: ReactNode;
-	minutes: number;
-	name: string;
-	toolId: string;
-}) {
+	installId,
+	itemKey,
+}: KitTimerItem & { children: ReactNode }) {
+	const item = useKitTimerItem({ installId, itemKey });
+	if (!item) {
+		return (
+			<KitTimerProvider
+				value={kitTimerWaiting(item === null ? "closed" : "loading")}
+			>
+				{children}
+			</KitTimerProvider>
+		);
+	}
 	return (
-		<KitTimerProvider value={useKitTimer({ minutes, name, toolId })}>
+		<RunningTimer
+			installId={installId}
+			itemKey={itemKey}
+			minutes={item.minutes}
+			name={item.name}
+		>
 			{children}
-		</KitTimerProvider>
+		</RunningTimer>
 	);
 }
 

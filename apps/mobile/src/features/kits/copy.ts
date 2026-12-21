@@ -73,7 +73,8 @@ export const KIT_TIMER = {
 	doneLine: "That counts. Come back to it whenever it helps.",
 	finish: "Done",
 	left: "left",
-	notification: (name: string) => `Time's up: ${name}`,
+	// Names no item: what may reach the lock screen follows #1250's `touchesCare`.
+	notification: "Your timer's done",
 	notificationBody: "Your kit timer is done.",
 } as const;
 

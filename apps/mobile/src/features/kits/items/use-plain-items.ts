@@ -7,9 +7,8 @@ import { Linking } from "react-native";
 import { toast } from "@/components/shared/toast";
 import type { KitPageItem } from "@/components/support-kit/support-kit-model";
 import { playAffirmativePress, playSoftPress } from "@/lib/haptics";
-import type { UsedSignal } from "@/lib/tool-use/use-mark-tool-used";
 import { KIT_PAGE } from "../copy";
-import { type InstalledKit, toolFor } from "../kit-page-model";
+import type { InstalledKit } from "../kit-page-model";
 import { type ReachOutFill, reachOutUrl } from "./plain-item-model";
 
 const COPY = KIT_PAGE.item.plain;
@@ -21,33 +20,41 @@ const COPY = KIT_PAGE.item.plain;
  * the item's tool used; opening alone never does.
  */
 export function usePlainItems(installed: InstalledKit | null) {
-	const markUsed = useMutation(api.memory.tools.markUsed);
+	const markUsed = useMutation(api.kits.itemUse.markUsed);
 	const setTimer = useMutation(api.kits.install.setTimer);
 
-	const mark = (item: KitPageItem, signal: UsedSignal) => {
-		const toolId = toolFor(installed, item.itemKey);
-		if (!toolId) {
-			return Promise.resolve();
+	/** True once the server took the mark (it may still mark nothing, memory off). */
+	const mark = async (item: KitPageItem, signal: "did_it" | "reached_out") => {
+		if (!installed) {
+			return false;
 		}
-		return markUsed({
+		const result = await markUsed({
+			installId: installed.installId as Id<"kit_installs">,
+			itemKey: item.itemKey,
 			signal,
-			toolId: toolId as Id<"memory_items">,
-		}).catch((error: unknown) => captureException(error));
+		}).catch((error: unknown) => {
+			captureException(error);
+			return null;
+		});
+		return result?.ok === true;
 	};
 
 	const didIt = async (item: KitPageItem) => {
-		await mark(item, "did_it");
-		toast(COPY.didItDone, { haptic: playAffirmativePress });
+		if (await mark(item, "did_it")) {
+			toast(COPY.didItDone, { haptic: playAffirmativePress });
+		} else {
+			toast(COPY.failed, { variant: "danger" });
+		}
 	};
 
-	const startTimer = (item: KitPageItem, minutes: number) => {
-		const toolId = toolFor(installed, item.itemKey);
-		if (!toolId) {
+	// The timer reads its minutes and name from their copy, so it opens by item.
+	const startTimer = (item: KitPageItem) => {
+		if (!installed) {
 			return;
 		}
 		playSoftPress();
 		router.push({
-			params: { minutes: String(minutes), name: item.name, toolId },
+			params: { installId: installed.installId, itemKey: item.itemKey },
 			pathname: "/kits/timer",
 		});
 	};

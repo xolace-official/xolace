@@ -1,11 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-	clockText,
-	leftMs,
-	minutesParam,
-	progress,
-	startRun,
-} from "./timer-model";
+import { clockText, leftMs, progress, startRun } from "./timer-model";
 
 describe("a kit timer run", () => {
 	const run = startRun(10, 1000);
@@ -27,13 +21,5 @@ describe("a kit timer run", () => {
 		expect(clockText(59_001)).toBe("1:00");
 		expect(clockText(9000)).toBe("0:09");
 		expect(clockText(-5)).toBe("0:00");
-	});
-
-	it("takes only whole, positive minutes from a route", () => {
-		expect(minutesParam("25")).toBe(25);
-		expect(minutesParam("2.5")).toBeNull();
-		expect(minutesParam("0")).toBeNull();
-		expect(minutesParam(undefined)).toBeNull();
-		expect(minutesParam("abc")).toBeNull();
 	});
 });

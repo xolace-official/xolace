@@ -1,7 +1,8 @@
-import { View } from "react-native";
+import { ActivityIndicator, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppText } from "@/components/shared/app-text";
 import { CtaButton } from "@/components/shared/cta-button";
+import { Loading } from "@/components/shared/loading";
 import { PressScale } from "@/components/shared/press-scale";
 import { KIT_PAGE, KIT_TIMER } from "../copy";
 import { useKitTimerScreen } from "./timer-data";
@@ -11,6 +12,18 @@ import { clockText } from "./timer-model";
 export function KitTimerScreen() {
 	const { actions, state } = useKitTimerScreen();
 	const insets = useSafeAreaInsets();
+	if (state.phase === "closed") {
+		return <KitTimerGone onClose={actions.close} />;
+	}
+	if (state.phase === "loading") {
+		return (
+			<View className="flex-1 items-center justify-center bg-background px-gutter">
+				<Loading>
+					<ActivityIndicator />
+				</Loading>
+			</View>
+		);
+	}
 	return (
 		<View
 			className="flex-1 justify-between bg-background px-gutter"
@@ -74,7 +87,7 @@ export function KitTimerScreen() {
 	);
 }
 
-/** A timer link that names no item or minutes: nothing to run. */
+/** A timer with nothing to run: kits switched off, or no timer item of theirs. */
 export function KitTimerGone({ onClose }: { onClose: () => void }) {
 	const insets = useSafeAreaInsets();
 	return (

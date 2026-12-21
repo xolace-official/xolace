@@ -10,7 +10,13 @@ function FixtureTimer({ done, leftMs }: { done: boolean; leftMs: number }) {
 		<KitTimerProvider
 			value={{
 				actions: { close: () => router.back() },
-				state: { done, leftMs, name: NAME, progress: 1 - leftMs / 600_000 },
+				state: {
+					done,
+					leftMs,
+					name: NAME,
+					phase: "running",
+					progress: 1 - leftMs / 600_000,
+				},
 			}}
 		>
 			<KitTimerScreen />
@@ -20,6 +26,20 @@ function FixtureTimer({ done, leftMs }: { done: boolean; leftMs: number }) {
 
 /** @public Found by `src/dev/discovered.ts` (`require.context`), which knip can't follow. */
 export const devStates: readonly DevState[] = [
+	{
+		id: "kit-timer-closed",
+		Screen: () => (
+			<KitTimerProvider
+				value={{
+					actions: { close: () => router.back() },
+					state: { phase: "closed" },
+				}}
+			>
+				<KitTimerScreen />
+			</KitTimerProvider>
+		),
+		title: "Kit timer: kits off or not theirs",
+	},
 	{
 		id: "kit-timer",
 		Screen: () => <FixtureTimer done={false} leftMs={412_000} />,

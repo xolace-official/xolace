@@ -31,9 +31,3 @@ export function clockText(left: number): string {
 	const s = seconds % 60;
 	return `${m}:${s.toString().padStart(2, "0")}`;
 }
-
-/** The minutes a route param carries, or null when it isn't a whole, positive number. */
-export function minutesParam(raw: string | undefined): number | null {
-	const minutes = Number(raw);
-	return Number.isInteger(minutes) && minutes > 0 ? minutes : null;
-}
