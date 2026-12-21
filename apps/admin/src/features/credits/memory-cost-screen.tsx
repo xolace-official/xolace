@@ -46,6 +46,7 @@ const FEATURE_LABEL: Record<MemoryCostRow["feature"], string> = {
 	episode: "Episodes",
 	follow_up_anchor: "Follow-up anchors",
 	follow_up_fit: "Follow-up tool fit",
+	kit_tools: "Kit tools",
 	memory_corrections: "Corrections",
 	memory_items: "Memory items",
 	memory_profile: "Memory profile",

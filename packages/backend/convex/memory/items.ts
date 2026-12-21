@@ -1731,7 +1731,7 @@ export const embedKitTools = internalAction({
 			if (!(await lane.stillBelongs())) {
 				continue;
 			}
-			if (!(await embedItem(ctx, profileId, item, lane))) {
+			if (!(await embedItem(ctx, profileId, item, lane, "kit_tools"))) {
 				failed.push(item);
 			}
 		}
