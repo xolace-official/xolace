@@ -991,6 +991,12 @@ describe("a moment check-in's card (#1249)", () => {
 		vi.advanceTimersByTime(90 * 60 * 1000);
 		await user.root.finishInProgressScheduledFunctions();
 		expect((await cardOf(_id))?.status).toBe("ready");
+		// Past midnight it still asks the moment's own question (#1279 review).
+		expect((await waitingCard())?.anchor?.answers.map((a) => a.label)).toEqual([
+			"Steady enough",
+			"Nervous",
+			"Dreading it",
+		]);
 
 		vi.advanceTimersByTime(2 * HOUR);
 		await user.root.finishInProgressScheduledFunctions();
