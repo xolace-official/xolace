@@ -287,6 +287,53 @@ describe("useCheckInData", () => {
 		hook.unmount();
 	});
 
+	it("goes nowhere when a decline or a move settles after they've left (#1279 review)", async () => {
+		backend.outcome = "declined";
+		const moment = await fromPush({
+			...card("card_m"),
+			checkInKind: "moment",
+			origin: "event_check_in",
+		});
+		await act(async () => {
+			moment.result().actions.decline();
+			// Swiped down while the decline is on its way.
+			moment.result().actions.leaving();
+			await new Promise((r) => setTimeout(r, 0));
+		});
+		expect(toast).toHaveBeenCalledWith(CHECK_IN.decline.declined);
+		moment.unmount();
+
+		const anchor = {
+			answers: [{ answer: "moved", label: "It got moved" }],
+			date: "2026-12-14",
+			kind: "event",
+			question: "Today's the day you mentioned. How are you feeling about it?",
+		} satisfies WaitingCard["anchor"];
+		backend.outcome = {
+			anchor: { ...anchor, date: "2026-12-30" },
+			outcome: "moved",
+		};
+		const day = await fromPush({
+			...card("card_d"),
+			anchor,
+			checkInKind: "day_of",
+			origin: "event_check_in",
+		});
+		await act(async () => {
+			day.result().actions.move("2026-12-30");
+			day.result().actions.leaving();
+			await new Promise((r) => setTimeout(r, 0));
+		});
+		expect(backend.called).toContainEqual([
+			"followUps/eventMove:moveEvent",
+			{ cardId: "card_d", date: "2026-12-30" },
+		]);
+		day.unmount();
+
+		expect(router.back).not.toHaveBeenCalled();
+		expect(router.dismissTo).not.toHaveBeenCalled();
+	});
+
 	it("lets a moment's card opened from You's Follow-ups be declined", () => {
 		backend.params = {
 			cardId: "card_m",

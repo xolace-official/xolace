@@ -70,7 +70,7 @@ export function useCheckInData(): CheckIn {
 	// check-in's card closes instead: the new day gets its own (#1249).
 	const moving = useEventMove(fromParams ? own : notOwn, (cardId, movedTo) => {
 		if (moving.card?.origin === "event_check_in") {
-			close();
+			closeIfStillHere();
 			return;
 		}
 		episode?.().moveCard(cardId, movedTo);
@@ -133,6 +133,13 @@ export function useCheckInData(): CheckIn {
 		leave(false);
 		leaveCheckIn();
 	};
+	// A decline or move that settles once they've gone (closed, swiped down or
+	// unmounted) navigates nowhere: the screen it would close isn't this one.
+	const closeIfStillHere = () => {
+		if (!left.current) {
+			close();
+		}
+	};
 	const answer = (a: Answer, given?: CheckInAnswer) => {
 		if (answered.current || !card) {
 			return false;
@@ -171,7 +178,7 @@ export function useCheckInData(): CheckIn {
 				answered.current = false;
 			},
 		},
-		close
+		closeIfStillHere
 	);
 
 	const go = (place: Place) => {
