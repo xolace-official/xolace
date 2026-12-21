@@ -1,3 +1,4 @@
+import { View } from "react-native";
 import type { DevState } from "@/dev/dev-state";
 import type { ReachOutState } from "../reach-out-data";
 import { ReachOutProvider } from "../reach-out-data";
@@ -13,7 +14,9 @@ function FixtureReachOut({ state }: { state: ReachOutState }) {
 				state,
 			}}
 		>
-			<ReachOutScreen />
+			<View className="flex-1 justify-end pb-8">
+				<ReachOutScreen />
+			</View>
 		</ReachOutProvider>
 	);
 }
