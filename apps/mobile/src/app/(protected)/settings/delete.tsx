@@ -1,3 +1,4 @@
+import { captureException } from "@sentry/react-native";
 import { useLocalSearchParams } from "expo-router";
 import { wipePieceWords } from "@/features/pieces/words-store";
 import { wipeReflectDraft } from "@/features/reflect/reflect-draft";
@@ -13,13 +14,17 @@ import { clearAccountDeviceData } from "@/lib/storage/account-device-data";
  */
 async function wipeDeviceDrafts() {
 	wipePieceWords();
-	await Promise.all([wipeReflectDraft(), clearAccountDeviceData()]);
+	await Promise.all([wipeReflectDraft(), clearDeviceData()]);
 }
 
 function wipeOnAccountDeleted() {
 	wipePieceWords();
-	clearAccountDeviceData().catch(() => undefined);
+	clearDeviceData();
 }
+
+/** The server has already wiped by now: a failed local clear never reads as a failed wipe. */
+const clearDeviceData = () =>
+	clearAccountDeviceData().catch((error: unknown) => captureException(error));
 
 export default function DeleteRoute() {
 	const { kind } = useLocalSearchParams<{ kind?: string }>();
