@@ -41,7 +41,7 @@ Decided in [Who holds the message text](https://github.com/xolace-official/xolac
 - Only named people can open the prod Convex dashboard, and the list of them is written down. That access is the one route to message text that the audit log can't see.
 
 **AI**
-- In v1, only the safety classifier reads chat, one message at a time when it's sent.
+- In v1, only the safety classifier reads chat: each message as it's sent, with the 10 messages before it as context (ADR 0017).
 - Chat never reaches Understanding, Memory, Xolacer suggestions, embeddings or model training.
 - The v2 huddle facilitator reads only its own huddle, and the huddle tells people that before they join.
 
