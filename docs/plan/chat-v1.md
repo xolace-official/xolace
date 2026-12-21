@@ -1,0 +1,1106 @@
+# Chat v1: build plan
+
+> Handoff spec from the wayfinder map
+> [Wayfinder: in-house chat rebuild (Chat v1)](https://github.com/xolace-official/xolace/issues/1256).
+> The decisions were made in that map's tickets and in ADRs 0015 to 0020. Each section
+> links the ticket that settled it; read it for the reasoning. This file holds what to
+> build: the Convex contract, the send path, every surface (iOS, Android, admin), the
+> flag-day steps, the build slices, and the evidence each slice needs.
+>
+> **Status: decided, with one exception.** The seeker's side (asking for a Xolacer, the
+> primer, waiting, rating) waits on
+> [Asking for a Xolacer and rating a chat, the seeker's side](https://github.com/xolace-official/xolace/issues/1290).
+> Only slice M4 depends on it. Gaps this plan filled in are listed in "Filled in while writing this spec";
+> change any of them in review.
+
+Domain terms are the root `GLOSSARY.md`'s, sections *Between users* and *In a conversation*:
+**conversation**, **Xolacer chat**, **announcement**, **member**, **seeker**, **camper
+tag**, **timeline**, **message**, **card**, **timeline event**, **resting**, **ended**,
+**reaction**, **delete**, **hide**, **evidence snapshot**, **report**, **warning**,
+**lock**, **restriction**, **ban**, **archive**, **mute**, **block**. Never "DM",
+"channel", "room", "post", "system message", "flag" or "transcript" in code, admin or
+app copy. (Stream's own words, like a Stream "channel", appear only where Stream is
+meant.)
+
+The first store build with Chat v1 is called **`<v1>`** below (a version after 1.19.0;
+its number is set at release).
+
+---
+
+## Problem
+
+Xolacer chat and announcements run on Stream. Stream holds the message text, the
+offline store and the moderation hooks, and Convex holds only the conversation rows.
+Two systems mean two sources of truth for unread, a webhook for every message, Stream's
+UI and limits on the thread, and a vendor holding peer-support chats. The map settled
+replacing Stream for good, built in-house on Convex, with no message migration and no
+long-lived hybrid.
+
+## Solution
+
+1. **A conversation core in `convex/chat/core/`** (ADR 0015, ADR 0018): plain helpers
+   that are the only code touching `chat_*` tables. It owns the timeline, membership,
+   per-person state, reads and unread, reactions, typing, blocks, message states and the
+   moderation lock.
+2. **Kinds in their own folders.** `xolacers/` keeps the Xolacer chat lifecycle on the
+   core; `announcements/` holds announcements. Public functions: `api.chat.*` for what
+   every conversation shares, `api.xolacers.*` for the Xolacer chat lifecycle.
+3. **A send path checked before delivery** (ADR 0017): a message is written pending, a
+   scheduled check releases or blocks it, and it fails open after about 1.5s. Push and
+   unread fire on release.
+4. **Moderation outside the core** (`chat/moderation/`): reports, evidence snapshots,
+   restrictions, bans, crisis cards and escalation, and the admin `/chat-reports` page.
+   Staff read chat only through snapshots, audited (ADR 0016).
+5. **Announcements from admin** (`/announcements`), read-only for campers.
+6. **Pushes with previews built on the device** (ADR 0020): id-only pushes that an iOS
+   notification service extension and an Android messaging service resolve over a
+   per-device credential, with Reply from the notification.
+7. **A mobile rebuild** of Connect (variant D) and the thread (variant D, with and
+   without glass), on an encrypted device cache and a sends-only outbox.
+8. **One reversible flag day** (ADR 0019): `CHAT_V1_LIVE` cuts old builds to
+   announcements only and turns v1 on, once `<v1>` is live in both stores. Stream is
+   deleted 30 days after both store minimums reach `<v1>`.
+
+Web and desktop get the contract only, no UI. The CLI is out of scope.
+
+---
+
+## 1. The contract: tables
+
+All new tables, or optional fields on existing ones, so additive. Field names below are
+the contract; the build may add indexes. Every profile id is an `emotional_profiles` id,
+as in every content table.
+
+### 1.1 The core (`convex/chat/tables.ts`)
+
+Only `chat/core/` reads or writes these (ADR 0018, enforced by the boundary test in
+slice B1).
+
+**`chat_conversations`**: one row per conversation.
+
+| Field | Type | Notes |
+|---|---|---|
+| `kind` | `"xolacer_chat" \| "announcements" \| "huddle"` | Only widens. `huddle` is reserved; v1 never writes it. An old build shows an unknown kind as "Update Xolace to see this" |
+| `status` | `"upcoming" \| "open" \| "resting" \| "closed"` | The gate. v1 never writes `upcoming`. The *why* lives in the kind's row (ADR 0015) |
+| `lock` | optional `{ at, reportId? }` | The moderation lock, beside status, so a takedown never overwrites the lifecycle |
+| `postingPolicy` | `"members" \| "staff_only" \| "facilitator_only"` | Xolacer chats `members`, announcements `staff_only` |
+| `opensAt`, `closesAt`, `openedAt`, `closedAt`, `retainUntil`, `edgeJobId` | optional | The window from [Time-boxed and scheduled chats](https://github.com/xolace-official/xolace/issues/1262). v1 writes none of them |
+| `lastSeq` | number | Server order, assigned at write |
+| `lastOrdinal` | number | Running count of released messages (the unread ordinal) |
+| `lastItemAt` | number | Time of the last released item, for inbox order and the quiet-rest sweep |
+| `revision` | number | Bumped by any change a cached window must see: a release, an edit, a delete, a hide, a reaction (announcements: once per reaction rollup), a lock. The offline catch-up key |
+| `createdAt` | number | |
+
+Indexes: `by_kind_and_status`, `by_kind_status_and_lastItemAt` (quiet rest),
+`by_status_and_opensAt`, `by_status_and_closesAt` (the v2 window sweep; cheap to have now).
+
+**`chat_members`**: the roster, which rarely changes. Announcements have none.
+
+| Field | Type | Notes |
+|---|---|---|
+| `conversationId`, `profileId` | ids | |
+| `role` | `"seeker" \| "xolacer" \| "participant"` | `participant` is for huddles |
+| `access` | `"read_write" \| "read_only" \| "none"` | Projected from the kind's status by the kind. `none` and not-a-member read the same: not found |
+| `nameShown` | string | The name others see (a camper tag, a Xolacer's display name). Opaque to the core; the core never reads a real name |
+| `joinedAtSeq` | number | Lower bound of what this member sees |
+| `state` | `"active" \| "left" \| "removed"` | Kept after leaving |
+
+Indexes: `by_conversation_and_profile`, `by_profile_and_state`, `by_conversation`.
+
+**`chat_states`**: per-person state, which changes constantly. Split from membership so a
+mark-read never re-runs roster reads (ADR 0015).
+
+| Field | Type | Notes |
+|---|---|---|
+| `conversationId`, `profileId` | ids | Created at accept for members; on first open for announcements |
+| `readSeq`, `readOrdinal` | number | Clamped and monotonic |
+| `mute` | optional `{ until? }` | No `until` means until turned back on |
+| `archivedAt` | optional number | Shown archived until a released message from someone else arrives after it. Messages release only while the conversation is open, so `rested` and `ended` events never bring it back. Never rewritten on new activity |
+| `markedUnread` | optional boolean | Set by swipe-right "unread"; cleared by `markRead`. Shows the row as unread with no count |
+| `lastPushedAt` | optional number | The 2-minute push window, per person per conversation |
+
+Indexes: `by_conversation_and_profile`, `by_profile`.
+
+**`chat_items`**: the timeline. Each row is a message, a card or a timeline event.
+
+| Field | Type | Notes |
+|---|---|---|
+| `conversationId`, `seq` | | `seq` assigned at write, pending included |
+| `type` | `"message" \| "card" \| "event"` | |
+| `author` | `{ kind: "member", profileId } \| { kind: "facilitator", persona } \| { kind: "xolace", staffClerkUserId? }` | The staff member is kept for audit and never returned to a camper. `XOLACE_SYSTEM_USER_ID` goes |
+| `authorProfileId` | optional id | Flat copy of a member author, for the indexes below |
+| `state` | `"pending" \| "released" \| "blocked"` | Cards and timeline events are written `released`. The validator leaves room to add `scheduled` (with `sendAt`) later |
+| `blockReason` | optional `"contact_details" \| "sexual_content" \| "threat" \| "violence" \| "minors" \| "other"` | Shown only to the author |
+| `audience` | optional profile id | Absent: everyone. Set: one member only (a crisis card, a warning) |
+| `parts` | array of `{ type: "text", text, facets? }` | `facets`: `{ start, end, style, url? }[]`, optional. Announcements use them in v1 (`url` only on a `link` style); chat messages don't set them yet. The union widens to `audio`, `image`, `link`, `poll`, `sticker` when each is built; clients show `fallbackText` for any part they don't know |
+| `card` | optional, union by `kind` | v1 kinds: `crisis_resources`, `xolacer_crisis_guide` (how to respond, for the Xolacer), `safety_tips`, `warning`, `report_outcome`. Each has its own payload validator. v1 cards take no answers |
+| `event` | optional `{ kind, actorProfileId?, subjectProfileId?, reason? }` | v1 kinds: `accepted`, `asked_again`, `rested`, `picked_back_up`, `ended`. Drawn as text on the device, folded when consecutive |
+| `ordinal` | number | The conversation's `lastOrdinal` once this item released; a released message from a member raises it by one. Marking read through any item sets `readOrdinal` from it, so cards and timeline events never leave unread stuck |
+| `clientId` | optional string | Idempotency key from the device |
+| `quoteOf` | optional item id | Rendered live from the original; "unavailable" once it is deleted or hidden |
+| `editedAt`, `deletedAt` | optional | `deletedAt`: the author's tombstone |
+| `hidden` | optional `{ at, reportId? }` | Xolace's "removed by Xolace" tombstone |
+| `viewOnce` | optional boolean | Designed-for; v1 never sets it. Its per-reader opened state gets its own table when it's built |
+| `fallbackText`, `schemaVersion` | string, number | So an old build shows real text and never drops an item |
+| `createdAt`, `releasedAt` | | |
+
+Indexes: `by_conversation_and_seq`, `by_conversation_author_and_clientId`
+(`conversationId`, `authorProfileId`, `clientId`), `by_quote` (`quoteOf`),
+`by_author_and_createdAt`, `by_state_and_createdAt` (the stuck-pending backstop).
+
+**`chat_removed_text`**: admin-only storage for removed text (ADR 0016). Clients never
+read it.
+
+| Field | Type | Notes |
+|---|---|---|
+| `itemId`, `conversationId`, `authorProfileId` | | |
+| `parts` | as `chat_items.parts` | |
+| `reason` | `"deleted" \| "edited" \| "hidden" \| "account_deleted"` | `edited` rows are the revisions, one per edit |
+| `removedAt` | number | |
+| `purgeAfter` | number | `removedAt` + 30 days; the purge sweep (§5.6) extends holds |
+
+Indexes: `by_item`, `by_purgeAfter`, `by_author`.
+
+**`chat_reactions`**: one row per person per item. `itemId`, `conversationId`,
+`profileId`, `emoji` (a string holding one emoji grapheme; the long-press grid allows any),
+`at`. Indexes: `by_item`, `by_item_and_profile`.
+
+**`chat_reaction_totals`**: announcements only. `itemId`, `counts: { emoji, count }[]`,
+`updatedAt`. Written by a debounced rollup so the feed never reads a live counter
+([Scale architecture](https://github.com/xolace-official/xolace/issues/1258)).
+
+**`chat_typing`**: `conversationId`, `profileId`, `until` (now + 5s). Written at most
+every 3s while composing and deleted on send. Index `by_conversation`. (Both times are
+filled in.)
+
+**`chat_blocks`**: person to person. `blockerProfileId` (absent on pairs carried over
+from Stream, where nobody recorded who blocked), `blockedProfileId`, `createdAt`.
+Indexes: `by_blocker_and_blocked`, `by_blocked_and_blocker`.
+
+**`chat_cutover`**: one row, `{ flippedAt }`, written by a once-a-minute cron
+(`chat/cutover.ts`) the first time it finds `CHAT_V1_LIVE` on. Until the row exists,
+reads treat every chat as started before the flip. A Xolacer chat whose `acceptedAt` is before it shows the line
+"Earlier messages aren't available".
+
+### 1.2 Moderation (`convex/chat/moderation/tables.ts`)
+
+Named `moderation_*`, not `chat_*`, so they sit outside the core's wall.
+
+- **`moderation_verdicts`**: one row per check result, never text. `itemId`,
+  `conversationId`, `source` (`regex | moderation | decisions`), `categories`, `scores`,
+  `decision` (`release | block | none`), `late` (arrived after release), `modelVersion`,
+  `at`. Replaces `chat_moderation_events` for v1 (that table stays on the boundary
+  allow-list until Stream is deleted).
+- **`moderation_reports`**: `conversationId`, `itemId?`, `source` (`member | classifier`),
+  `reporterProfileId?`, `subjectProfileId`, `reason` (the seven reasons in §5.4, or a
+  classifier category), `otherText?`, `priority` (`severe | xolacer | normal`),
+  `status` (`open | actioned | dismissed`), `action?`, `createdAt`, `resolvedAt?`,
+  `resolvedByClerkUserId?`, `reporterToldAt?`. Indexes: `by_status_priority_and_createdAt`,
+  `by_subject_and_createdAt`, `by_reporter`.
+- **`moderation_snapshots`**: the evidence snapshot. `reportId`, `items` (each: `seq`,
+  type, the name shown, text, time, state flags, revisions), `frozenAt`, `purgeAfter?`
+  (set at resolve: + 30 days). It survives either party's account deletion.
+- **`moderation_notes`**: staff notes on a report. `reportId`, `staffClerkUserId`, `text`,
+  `at`. Never in the timeline.
+- **`moderation_restrictions`**: `profileId`, `kind` (`restrict | ban`), `until?` (none on
+  a ban), `reportId?`, `by` (`staff | auto`), `byClerkUserId?`, `createdAt`, `liftedAt?`.
+  Every `restrict` row is a strike, as letters count them. Index:
+  `by_profile_and_createdAt`.
+
+### 1.3 Widened existing tables
+
+- **`xolacer_conversations`** (`xolacers/tables.ts`): `conversationId?:
+  v.id("chat_conversations")` (the core row, replacing `streamChannelId`, which is
+  deprecated, not removed); `requestExpiresAt?` with index `by_status_and_requestExpiresAt`;
+  `blockedByProfileId?`; `closedReason` gains `account_deleted`.
+- **`xolacer_profiles`**: `moderationPausedAt?` (two reports from different seekers, §5.4),
+  `chatBannedAt?`.
+- **`push_devices`** (`notifications/tables.ts`): `appVersion?`, `platform?`
+  (`ios | android`), `previewCredentialHash?`, `previewCredentialIssuedAt?`. Only rows
+  with `appVersion` get v1 chat pushes; only rows with `platform` get previews.
+- **`preferences`**: `notifications.chatPreviews?` (`name_and_message | name_only | none`,
+  absent = `name_and_message`), written through `updateNotificationPrefs`;
+  `chat?: { readReceipts?: boolean, introSeenAt?: number }`.
+- **`admin_audit_log.action`** gains `chat_evidence_viewed`; the row gains `reportId?`.
+  Kept 365 days, as letter views are.
+- **`escalationSourceValidator`** gains `"chat"`. Every reader that switches on `source`
+  is grepped and treats an unknown value as "not session", as the letters widening did.
+
+## 2. The contract: functions
+
+### 2.1 `api.chat.*` (`convex/chat/`)
+
+Every entry function runs auth, then policy, then the core (ADR 0018). Every one refuses
+with `ConvexError({ code: "not_live" })` while `CHAT_V1_LIVE` is off, except `status`.
+Errors use stable codes; the client maps codes to copy.
+
+| Function | Kind | What it does |
+|---|---|---|
+| `status` | query | `{ live }` from `CHAT_V1_LIVE`. The app shows the holding screen while `false` |
+| `inbox` | query | Connect's rows: every conversation the caller is an active member of, plus the announcements row. Per row: `conversationId`, `kind`, `revision`, counterpart `nameShown` and avatar, lifecycle word, a preview of the last item the caller may see, `lastItemAt`, `unread`, `markedUnread`, `muted`, `archived`, `typing`, ticks on the caller's own last message. Archived rows are left out |
+| `archived` | paginated query | The archived screen, same row shape |
+| `badge` | query | Unread messages across Xolacer chats that aren't ended, plus unread announcements. Muted chats count |
+| `thread` | query | The header and composer for one conversation: kind, counterpart, lifecycle, `composer` (§2.4), the other member's read position (only when both have read receipts on), who is typing, `historyBeforeFlip` |
+| `items` | paginated query | The timeline, newest first, by `seq`. Filters per viewer: `audience`, pending and blocked items for their author only, `joinedAtSeq`. Joins reactions (announcements: `chat_reaction_totals` plus the caller's own) and each quote's live original |
+| `around` | query | A page centred on one item, for jump-to-quote when the original isn't loaded |
+| `send` | mutation | §3. Args `{ conversationId, clientId, text, quoteOf? }`; later fields are optional |
+| `edit` | mutation | Within 15 minutes of release, own released messages only. `expectedRevision` guards races. Checked again before others see it (§3.4) |
+| `remove` | mutation | Delete for everyone, any time, own messages. Tombstone; text to `chat_removed_text`; reactions cleared |
+| `react` | mutation | `{ itemId, emoji \| null }`. Any single emoji (the grid allows any). One per person per item; another replaces it; `null` removes. Released items only |
+| `markRead` | mutation | `{ conversationId, throughItemId }`. Clamped and monotonic. Patches only the caller's state row, never the conversation; clears `markedUnread`. Schedules a badge-only push to the caller's other devices |
+| `markUnread` | mutation | `{ conversationId }`. Sets `markedUnread`; moves no read position and changes no badge |
+| `setTyping` | mutation | Throttled on the device to every 3s. Off for announcements |
+| `mute` | mutation | `{ conversationId, until? \| null }`: 1 hour, 8 hours, 1 week or until turned back on; `null` unmutes |
+| `archive`, `unarchive` | mutations | Per person |
+| `reportItem`, `reportPerson` | mutations | §5.4. `{ …, reason, otherText?, alsoBlock }` |
+| `setReadReceipts` | mutation | The reciprocal switch |
+| `introSeen` | mutation | Stamps `preferences.chat.introSeenAt` |
+
+### 2.2 `api.xolacers.*` (`convex/xolacers/`)
+
+The Xolacer chat lifecycle, moved out of the flat `xolacerChat.ts`. Every roster and
+profile function moves here too, so the backend tells builds apart by path (ADR 0019).
+The old `xolacerChat.*` paths stay as wrappers over the same cores, with the flip-day
+behaviour in §9.2.
+
+- **Roster and profiles:** `directory`, `profile`, `myProfile`, `upsertMyProfile`,
+  `generatePhotoUploadUrl`, `setPhoto`, `publishProfile`, `setActive`.
+- **Requests:** `requests` (query: incoming for a Xolacer, the caller's outgoing for a
+  seeker, with `requestExpiresAt`), `request`, `accept`, `decline`. `accept` is a
+  mutation now, with no Stream call.
+- **Lifecycle:** `rest` (the Xolacer only), `pickBackUp`, `end` (the Xolacer leaving),
+  `block`, `rate`.
+- **Session offer:** `sessionSuggestion` stays where it is
+  (`ai.xolacers.suggest.sessionSuggestion`), unchanged for v1.
+
+### 2.3 Announcements and admin
+
+- `convex/admin/announcements.ts` (`adminQuery`/`adminMutation`): `list`, `publish`
+  (`{ title?, text, facets?, push }`), `edit`, `remove`. A title is at most 80 graphemes
+  and text at most 4,000, counted as chat counts them; admin says "too long" and never cuts.
+  Links may be only `https`, `mailto` or Xolace's in-app links; others are refused on save.
+  `list` is newest first with the author, the edit history and reaction counts, and **no
+  read counts**. Staff can edit at any time (labelled "Edited", unlike a chat message's 15
+  minutes); an edit never pushes and never makes it unread again. Delete leaves no
+  tombstone. The admin page shows a preview of how it will look before publishing.
+- `convex/admin/chatReports.ts`: `listQueue`, `openReport` (writes `chat_evidence_viewed`),
+  `addNote`, `decide` (`hide | warn | lock | unlock | restrict | ban | dismiss`, with
+  `restrict`'s duration), `listRestrictions`, `liftRestriction`. Follows
+  `admin/letters.ts`'s `listQueue`/`openReview`/`decide`.
+- Campers read announcements through `api.chat.inbox`, `thread`, `items` and `react`; there
+  is no camper function under `announcements/`.
+
+### 2.4 The composer state
+
+`thread` returns `composer: { state, reason?, text, until?, hasPlus? }`, worked out on
+each read from status, lock, access, restrictions, bans, blocks and the kind's policy,
+never stored. `text` is server copy, so a v1 build shows a reason it doesn't know. A
+client treats an unknown `state` as `closed` and the conversation as readable.
+
+| `state` | When | The app shows |
+|---|---|---|
+| `can_send` | open, unlocked, `read_write`, not restricted | the composer |
+| `resting` | resting | "Pick this back up" (both sides) |
+| `xolacer_full` / `seeker_limit` | a pick-back-up was refused on a limit; `hasPlus` says whether the person has Plus | the server's reason; `seeker_limit` is where a Plus upsell goes later (v1 shows none) |
+| `ended` | closed | "This chat has ended" |
+| `blocked` | a block between the two | as ended, with no reason given about who |
+| `locked` | the moderation lock | the lock reason |
+| `restricted` | an active restriction (`until`) | "You can't send messages until …" |
+| `banned` | a ban | chat is gone; the row isn't listed (§5.2) |
+| `read_only` | announcements | the lock pill |
+
+### 2.5 HTTP routes (`convex/http.ts`)
+
+For the native push code, which can't hold a Clerk session (ADR 0020,
+[Chat push previews and reply on Expo 58](https://github.com/xolace-official/xolace/issues/1288)).
+Both take `Authorization: Device <credential>`, are rate-limited per device, and refuse a
+credential whose `push_devices` row is retiring, removed, or re-registered by another
+user.
+
+- `POST /chat/push/preview` `{ itemId }` → `{ senderName?, text?, avatarUrl?,
+  conversationId, canReply }`, trimmed to the person's preview setting. It re-checks that
+  the item is released, not deleted or hidden, and that the device's person can still see
+  it; otherwise it answers `fallback`. The text is the new text only, never a quoted
+  message; a card, or a part the build can't show, reads "Sent you something new" (ADR
+  0020).
+- `POST /chat/push/reply` `{ conversationId, clientId, text }` → calls the same internal
+  send as `api.chat.send`, so the reply is checked before delivery and deduped on
+  `clientId`. Answers `sent` or a refusal code.
+
+### 2.6 Push registration
+
+- `notifications.registerToken` gains optional `appVersion` and `platform` (ADR 0019).
+- New `notifications.issuePreviewCredential({ pushToken })` returns a fresh credential
+  once and stores only its hash. It rotates on every call. `removeToken`, retiring a
+  token, and a token re-registered by another user clear it.
+
+## 3. The send path
+
+The heart of v1. ADR 0017 fixes the rules; this is the order.
+
+### 3.1 `api.chat.send`
+
+1. `requireAuth`. Policy, in `chat/`: an active ban or restriction refuses (`banned`,
+   `restricted`); a block between the author and any other member refuses (`blocked`);
+   the kind's gate (status `open`, `read_write`, no lock, `postingPolicy`) refuses with
+   the composer state's code.
+2. **Idempotency.** Look up `(conversationId, authorProfileId, clientId)`. The same text
+   returns the existing `{ itemId, seq, state }`; different text throws
+   `IDEMPOTENCY_CONFLICT`. Outbox retries and notification replies rely on this.
+3. **Rate limits** (`@convex-dev/rate-limiter`, in `lib/rateLimits.ts`): per author, per
+   author and conversation, and per conversation. A refusal carries `retryAfter`, and
+   every refusal is logged for moderators.
+4. **Shape:** at most 4,000 graphemes (counted, never cut: "too long"); a `quoteOf` in
+   the same conversation that the author can see.
+5. **Core write:** `seq = lastSeq + 1`, `state: "pending"`, patch the conversation's
+   `lastSeq`. Clear the author's typing row.
+6. Schedule the check (`runAfter(0)`) and the fallback release (`runAfter(1500)`).
+7. Return `{ itemId, seq, state: "pending" }`.
+
+The author sees the pending item at once; nobody else does, and no push or unread goes
+out.
+
+### 3.2 The check (`chat/moderation/check.ts`, an internal action)
+
+Three checks in parallel; each reports through an internal mutation as it lands:
+
+- **The contact regex** (`lib/contactPatterns.ts`, already shared with letters).
+- **OpenAI's moderation endpoint.** Blocks on `sexual/minors` above its threshold, and on
+  `harassment/threatening`, `violence` or `sexual` only at high confidence.
+- **OpenAI's Decisions API.** Input: the message plus the 10 released messages before it
+  that everyone in the conversation can see (no cards or timeline events), with
+  camper tags in place of names. Each category is its own `predicate` question with its
+  own threshold. Blocks on any severe question answered in time.
+
+The first deciding result wins: **release** or **block**. If nothing decides within
+about 1.5s, the fallback releases (fail open), and its verdict row says so. A stuck
+`pending` item older than a minute (filled in) is released by a cron backstop.
+
+Self-harm and crisis signals **never** block, hide or report the author (§5.3).
+
+### 3.3 Release and block (core)
+
+- **Release:** `state: "released"`, `releasedAt`; for a member's message, `ordinal =
+  lastOrdinal + 1` and the conversation's `lastOrdinal`, `lastItemAt` and `revision`
+  move; the author's `readSeq`/`readOrdinal` move to it. Then schedule the push job
+  (§7) for each other member.
+- **Block:** `state: "blocked"` with `blockReason`. Only the author sees it: "This
+  message wasn't sent", the reason, and **Edit**, which puts the text back in the
+  composer and removes the blocked bubble once the new message sends. No push, no unread.
+
+### 3.4 After release
+
+- **A late Decisions result:** a high-confidence harm to others hides the message
+  ("removed by Xolace") and opens a classifier report; anything lower opens a report and
+  leaves it up; crisis signals drive §5.3.
+- **Edits** are checked the same way: the new text is written pending beside the old,
+  others keep seeing the previous text until the check releases it, and a blocked edit
+  leaves the previous text and tells the author. An edit never pushes and never raises
+  unread. The replaced text goes to `chat_removed_text` as `edited`.
+- **Deletes** and **hides** move the text to `chat_removed_text` (`deleted`, `hidden`)
+  and leave a tombstone; a quote of the item shows "unavailable".
+
+## 4. Reads, unread and the thread
+
+- **Unread** for a person in one conversation is `lastOrdinal − readOrdinal`. Only
+  released messages from others count; cards and timeline events never do. Sending moves
+  your own read position. An edit never raises unread.
+- **The badge** (`api.chat.badge`, and the same number in every push): unread messages
+  across the person's Xolacer chats that aren't ended, plus unread announcements. Muted
+  chats still count. Announcements count their whole history from the welcome announcement for
+  everyone, people who join later included; opening the thread clears them.
+- **Read receipts:** iMessage-style, under your latest read message, drawn as check marks
+  (§8.2). On by default. Turning yours off hides your read position from others and theirs
+  from you.
+- **Typing:** "typing…" in the thread's header subtitle, a bubble at the end of the list,
+  and the Connect row's preview. The client hides it past `until` on its own clock.
+- **Presence** ("here now", "last active") leaves the thread header, as variant D drops
+  it. The roster keeps its own presence from the app-wide `@convex-dev/presence` room.
+- **Pagination:** `items` pages by `seq` on `by_conversation_and_seq`, filtering in code
+  on the page (never a data-dependent `.filter`). Every timeline and member read is
+  paginated; none calls `.collect()` unbounded.
+
+## 5. Moderation and safety (`chat/moderation/`)
+
+From [Moderation policy](https://github.com/xolace-official/xolace/issues/1267), ADR 0016
+and ADR 0017.
+
+### 5.1 Blocks
+
+`api.xolacers.block` writes a `chat_blocks` row, ends every conversation the pair holds
+(timeline event `ended` for both; nobody else is told), and, when the seeker blocks the
+Xolacer, sets the Xolacer's `access` to `none`. When the Xolacer blocks, the seeker keeps
+reading. There is no unblock in v1. A block made on a Stream-era chat before the flip
+(no `blockedByProfileId`) carries over as a pair block in both directions, and both keep
+reading, as they do today.
+
+### 5.2 Locks, warnings, restrictions, bans
+
+- **Lock:** staff set `lock` on the conversation; nobody can send; the composer says why.
+- **Warning:** a private `warning` card to one member. Nothing else changes.
+- **Restriction:** no sending in any chat for 24 hours, 7 days or 30 days; reading still
+  works; the composer state explains. Each is a strike. Two confirmed reports against a
+  person within 90 days restrict them automatically for 7 days.
+- **Ban:** chat is gone from the account for good. Every conversation ends (each kind
+  ends its own: `xolacers.endForBan`), and a banned Xolacer leaves the roster.
+
+### 5.3 Crisis
+
+When the classifier sees self-harm or crisis signals (at release or late):
+
+- the author gets a private `crisis_resources` card ("Get help now" stays in the header
+  regardless);
+- if the author is the seeker, the Xolacer gets a private `xolacer_crisis_guide` card. The
+  seeker never sees it;
+- at the `crisis` level, `escalation/events.raiseEscalation` writes an
+  `escalation_events` row with source `chat`, emails `ESCALATION_ALERT_TO`, and places the
+  acute follow-up card, as sessions do. `elevated` gets the cards only. One escalation per
+  author per conversation per 24 hours (`sourceEventSince`). An escalation never unlocks
+  the conversation's text.
+
+The cards' wording, and the `safety_tips` card's, is written in slice B6 and reviewed by
+the owner before the flip.
+
+### 5.4 Reports
+
+- One record with a source: a member or the classifier. "Flag" is retired: long-press
+  **Report message** (snapshot around that message), thread menu **Report [name]**
+  (snapshot anchored on the latest message).
+- Reasons: harassment or bullying; sexual content; asked for my contact details or to
+  talk somewhere else; asked for money or tried to sell something; I'm worried about their
+  safety; a Xolacer acting outside their role (seekers only); something else (free text).
+- "I'm worried about their safety" raises an escalation (§5.3), never a strike.
+- The sheet offers **Also block**, unticked. Reporting alone never ends the chat.
+- **Reports against a Xolacer** go to the top of the queue. Two open reports from
+  different seekers within 30 days pause the Xolacer (`moderationPausedAt`, off the
+  roster) pending review; their chats stay open.
+- The reporter gets a private `report_outcome` card when the report closes ("We looked
+  into your report" or "We took action"), with no detail. The reported person learns only
+  of an action that lands on them.
+- **The snapshot** is frozen at report time from the core's context read: the item, its
+  revisions (from `chat_removed_text`), the 10 messages before and the 5 after (messages
+  everyone in it could see; no private cards). A tombstoned
+  item can be reported within its 30-day hold, from the held text.
+- Announcements have no report action.
+
+### 5.5 The admin page (`apps/admin`, `/chat-reports`)
+
+- **Queue**, by priority: severe classifier hits, then reports against a Xolacer, then the
+  rest. Columns: source, reason, age, the person reported.
+- **A report:** the snapshot (each open writes `chat_evidence_viewed`), the person's
+  history (past reports, strikes, restrictions, Xolacer status), staff notes, and the
+  actions: hide, warn, lock, restrict, ban, dismiss.
+- **Restrictions tab:** active restrictions, with Lift.
+- **Alerts:** severe classifier hits and reports against a Xolacer email
+  `ESCALATION_ALERT_TO`. Targets: 24 hours for those, 72 for the rest; the queue shows age.
+- The `admin` role is enough in v1.
+
+### 5.6 Retention and deletion (ADR 0016)
+
+- **A Xolacer chat's text** is kept while at least one member can see the conversation.
+  Once none can (both accounts deleted), the conversation is purged. Archiving doesn't
+  count.
+- **Announcements** are kept indefinitely.
+- **Removed text** (`chat_removed_text`) is purged at `purgeAfter` by a daily sweep in
+  `chat/moderation/` that first extends the hold while the author has an open report or
+  restriction (until resolved, plus 30 days), then asks the core to purge.
+- **A snapshot** is purged 30 days after its report resolves.
+- **Account deletion** (switch on): the other person keeps the conversation and their own
+  messages. The deleted person's messages move to `chat_removed_text` as
+  `account_deleted` and show as tombstones; an `ended` timeline event is written;
+  `closedReason: "account_deleted"`. This replaces today's purge of the whole
+  `xolacer_conversations` row for both people (`lib/conversationErasure.ts`), which stays
+  in force while the switch is off.
+- **No AI but the check** (ADR 0016): chat never reaches Understanding, Memory, Xolacer
+  suggestions, embeddings or model training. The boundary test enforces it: only
+  `chat/core/` reads `chat_*`, and nothing under `ai/`, `memory/` or `understanding/`
+  imports from `chat/`.
+- **"Delete all my data"** leaves chat alone, and the screen says so.
+- **Export** stays a request to privacy@ in v1; it covers what the person can still see,
+  as the app shows it.
+- **Prod dashboard access:** the named people who can open the prod Convex dashboard are
+  listed in `docs/setup/convex-prod-access.md` (new). That access is the one route to text
+  the audit log can't see.
+
+## 6. The Xolacer chat lifecycle (`xolacers/`)
+
+Today's rules, rebuilt on the core
+([Should a Xolacer chat stay open forever?](https://github.com/xolace-official/xolace/issues/1264),
+ADR 0015). No window in v1.
+
+- **Request:** as today (decline cooldown, 2 pending at most, can't reopen after the
+  Xolacer left, the age gate), plus `requestExpiresAt = requestedAt + 48h`. A request
+  carries no timeline and nothing a seeker writes. The expiry sweep reads
+  `by_status_and_requestExpiresAt`, so no request is missed however many wait.
+- **Accept** (one per pair, ever): the first accept creates the core conversation, both
+  member rows (`nameShown`: the seeker's camper tag for the Xolacer, the Xolacer's display
+  name for the seeker), both state rows, an `accepted` timeline event and a `safety_tips`
+  card for the seeker. A later accept on the same pair reopens it with `asked_again`.
+- **Rest:** only the Xolacer, by hand; or the quiet sweep after 14 days with no released
+  item (`by_kind_status_and_lastItemAt`). Timeline event `rested`; no push.
+- **Pick this back up:** either side. Limits are strict: the Xolacer under 8 open chats,
+  the seeker under 3, read from `chatLimitsFor(profile)` (today's constants; Plus-aware
+  later without a contract change). A refusal returns `xolacer_full` or `seeker_limit`.
+  Timeline event `picked_back_up`; it pushes to the other person.
+- **End:** the Xolacer leaving (`xolacer_left`), a block, a ban, or an account deletion.
+  Ended chats stay readable by both (except as §5.1 says), with no purge clock.
+- **Rate:** as today, into `conversation_ratings`. The prompt's design waits on
+  [the seeker's side](https://github.com/xolace-official/xolace/issues/1290).
+- **Kind and core in one transaction:** every lifecycle mutation patches
+  `xolacer_conversations` and calls the core's status, access and timeline helpers. The
+  core never decides a transition.
+
+## 7. Pushes (`chat/push.ts`)
+
+From [Chat pushes in v1](https://github.com/xolace-official/xolace/issues/1286), ADR 0020
+and [Chat push previews and reply on Expo 58](https://github.com/xolace-official/xolace/issues/1288).
+
+### 7.1 When
+
+- **Push:** a released message; a request (to the Xolacer); accepted, declined, expired
+  (to the seeker); the other person picking the chat back up; an announcement whose push
+  staff left on.
+- **No push:** reactions, resting, ending, a block, cards. They show in the thread.
+- **Never:** a pending or blocked message. A fail-open release pushes. A crisis message
+  pushes like any other, with no hint of crisis.
+
+### 7.2 Gates, in order
+
+1. The master switch, then the existing chat toggle (chats, requests, announcements).
+2. Mute on the person's state row: a badge-only push.
+3. The 2-minute window (`lastPushedAt`): a message inside it sends a badge-only push.
+4. The preview setting: **Name and message** (default), **Name only**, **No name or
+   message**. The server sends less when the setting asks for less.
+5. Only `push_devices` rows with `appVersion` (v1 builds) get the new types. Today's six
+   types stay for old builds until Stream is deleted.
+
+### 7.3 The payload
+
+- **iOS:** `mutableContent: true`, `categoryId` `chat_reply` when the composer state lets
+  the recipient send at push time (else `chat_message`), `threadId` = conversation id,
+  `collapseId` = item id. Title and body are today's fallback (the sender's name if the
+  setting allows it, and "Sent you a message").
+- **Android:** data-only, `priority: "high"`, with the same ids. The native service always
+  posts at least the fallback.
+- **Badge:** computed in the push job from Convex (§4).
+- **Read elsewhere:** moving your read position sends your other devices a badge-only push.
+  Trays clear a conversation's notifications when the app comes to the foreground.
+- **Announcements:** the text itself, titled "Xolace", no Reply, fanned out through a
+  `@convex-dev/workpool` pool (`announcementPush`), paginated over v1 push tokens. Muting
+  the pinned row makes them badge-only.
+- Upgrade `@convex-dev/expo-push-notifications` from 0.3.1 to 0.4.4 first, for
+  `collapseId` and `tag` (read its migration). Fix the stale comment in
+  `lib/chatNotifications.ts` that says Expo has no collapse key.
+
+### 7.4 On the device (native, needs a store build)
+
+- **iOS:** a Notification Service Extension from our own config plugin
+  (`apps/mobile/plugins/with-chat-notification-service.js`, Bluesky's Expo 58 pattern),
+  declared under `extra.eas.build.experimental.ios.appExtensions`. It joins the widget's
+  App Group, reads the credential from the shared keychain (`AFTER_FIRST_UNLOCK`), fetches
+  `/chat/push/preview`, sets `threadIdentifier`, and returns an `INSendMessageIntent`
+  communication notification with the sender's picture. A Swift delegate wrapping
+  `expo-notifications` handles **Reply** in a background task and posts to
+  `/chat/push/reply`.
+- **Android:** a Kotlin `ChatMessagingService` subclassing `ExpoFirebaseMessagingService`
+  at a higher intent priority. It handles chat data-only pushes, fetches the preview, and
+  posts a `MessagingStyle` conversation notification with a `Person`, a shortcut and a
+  `RemoteInput` reply; every other push goes to `super`. A `BroadcastReceiver` plus a
+  WorkManager job posts the reply.
+- **Reply** needs the phone unlocked (`authenticationRequired` on iOS; the Android
+  equivalent). A refused or blocked reply posts a local notification: "Your message
+  wasn't sent. Open the chat to see why." It hands its `clientId` and text to the JS
+  outbox through a small shared store at next launch, where the bubble shows **Not sent**
+  or **Blocked**. Replying marks the chat read.
+- **The credential** is stored by JS after `issuePreviewCredential` into the App Group
+  keychain (iOS) or encrypted shared preferences (Android), and removed by
+  `resetChatLocalData` (§8.4).
+
+## 8. Mobile (`apps/mobile`)
+
+New code lives in `apps/mobile/src/features/chat/` (data, list, thread, switch-over),
+mounted only while `EXPO_PUBLIC_CHAT_V1=1` (set in the development and preview EAS
+profiles) until slice M6 makes it Connect for everyone. So `dev` stays releasable while
+v1 is built.
+
+### 8.1 Connect (variant D)
+
+From [Connect screen and chat list](https://github.com/xolace-official/xolace/issues/1275);
+the prototype is `prototype/1275-connect-list` (`xolace://connect?variant=mix`).
+
+- **Header:** native large title "Connect" that collapses on scroll (the prototype
+  didn't; production must), and a search bar that filters the list by the name shown.
+  Left: a filter menu (All chats, Unread, Requests (n), What's new in chat); the title
+  shows the filter in use. Right, each in its own glass: **Letters** (open, write, your
+  letters, receive on/off, a dot while one waits) and, for a Xolacer, **their profile**
+  (see, edit, pause or resume new requests; a moon while paused). Letters and the
+  Xolacer's profile leave their cards above the list.
+- **Rows above the chats**, on the same hairline: notices only while true (profile not
+  published, paused, a letter arrived); **Archived** (count); **Requests** (Xolacers, with
+  the count); **"Xolace"**, the pinned announcements row (verified seal, latest title and
+  text over two lines, unread dot).
+- **Chat rows:** Signal's row on WhatsApp's hairline. 52 pt avatar (photo for a Xolacer,
+  a tag circle for a camper tag); name, a status word (Resting, Ended, Waiting, New
+  request) and time; a one-line preview with "You:", ticks and a count pill. Unread:
+  accent time, bold preview, accent count, a faint accent wash. Muted: a bell-slash and a
+  grey count.
+- **Previews:** "This message was deleted" / "You deleted a message", "Removed by Xolace",
+  "Not sent", "Reacted 🙏 to “…”" / "You reacted …", "typing…", timeline events and cards
+  as quiet text.
+- **Behaviour:** iOS 26 Messages swipe, one row open at a time (right: read or unread;
+  left: mute and archive; a full swipe fires the outermost action at max(55% width, rail +
+  24), with a haptic as it arms); a long-press native context menu (mute as a nested menu
+  of the v1 durations, archive and the rest) with a peek above it (name, status or time,
+  the last message as a bubble on its side, "N new messages") that doesn't mark read; the
+  "N unread ⌄" pill when unread chats are below the fold, which scrolls to the first one;
+  pull down hard to switch All and Unread, with a haptic; the archived screen (swipe left unarchives); the request card
+  as a page sheet (who, where they came from, when it lapses, the safety tips, no message
+  content).
+- **Finding a Xolacer:** a floating accent pencil opens the roster; the empty list says
+  "No chats yet" with the same action.
+- **States:** offline the title reads "Connecting…" and the list paints from the cache;
+  loading is a skeleton in D's measures under the search field.
+
+### 8.2 The thread (variant D)
+
+From [Thread screen feel](https://github.com/xolace-official/xolace/issues/1271) and
+[Thread feel without glass](https://github.com/xolace-official/xolace/issues/1284); the
+prototype is `prototype/chat-thread-feel` (`xolace://proto-thread?variant=blend`,
+`flat|native|droid` for the takes set aside).
+
+- **List:** `KeyboardAwareLegendList` (`@legendapp/list/keyboard`), not inverted:
+  `alignItemsAtEnd`, `initialScrollAtEnd`, `maintainVisibleContentPosition={{ data: true
+  }}`, `onStartReached`, `maintainScrollAtEnd`, `scrollToKey` for jump-to-quote, `dataKey`
+  per conversation. Pin Legend List to an exact version and start with
+  `recycleItems={false}` ([Thread list and keyboard](https://github.com/xolace-official/xolace/issues/1259)).
+  Fallback: Bluesky's non-inverted FlatList with `KeyboardChatScrollView`.
+- **Keyboard:** `react-native-keyboard-controller` **1.25.1** (added to
+  `expo.install.exclude`), `KeyboardGestureArea interpolator="ios"`, interactive dismiss,
+  the composer height as `extraContentPadding`. Never set React state on composer focus or
+  keyboard-show. Test the send button's `onPress` on both platforms (the Reanimated
+  sync-UI-props flags).
+- **Header:** on iOS 26, a SwiftUI glass bar (`@expo/ui`) with the list scrolling under it
+  and a fade: back pill with the unread count, avatar with a name pill, a help button
+  ("Get help now"). The subtitle shows "typing…" or, offline, "Waiting for network…".
+  Without glass (Android, iOS < 26): the same layout on solid pills over a light fade
+  (about 88% opaque behind the status bar, around half by the name). The header is `z-10`;
+  every overlay above it is `z-20`.
+- **Composer:** on iOS 26, a SwiftUI glass composer (`TextField` and glass buttons in a
+  `GlassEffectContainer`): "+", the field with an emoji button, the send circle. The
+  SwiftUI field owns its text, so drafts and edits fill it through its ref (`setText`).
+  Without glass, the RN composer on solid surfaces, with one mounted send button that
+  only recolours. There is no system emoji keyboard: the emoji button opens our grid.
+- **Bubbles:** iMessage's grouped bubbles with tails; drag the list left for times; swipe
+  right to reply; big bubble-less emoji; fade in once; a quote taps through to its
+  original with a highlight ("unavailable" when it's gone).
+- **Send and arrival:** a new message rises from the composer (`FadeInDown`, 200 ms); a
+  haptic tick on delivery, following the app's haptics setting.
+- **Receipts and bubble states** (own messages): **Waiting to send** and **Sending** (a
+  clock; Sending covers the check), **Sent** (one muted tick), **Read** (two accent ticks,
+  only under the latest read message), **Not sent** (red, with the reason, Copy and
+  Delete; "Pick this back up" when resting), **Blocked** ("This message wasn't sent", the
+  reason, Edit). The ticks are our own SVG.
+- **Long-press:** the thread blurs and the bubble stays; above it a glass capsule of six
+  reactions and a separate glass smiley button, below it an actions panel (one SF Symbol
+  per row; Delete for everyone and Report set apart under a divider). The smiley swaps the
+  panel for the emoji grid. **Hold and slide:** the pressing finger can slide onto a
+  reaction, the smiley or a row, with a haptic tick; release picks it; release on
+  nothing leaves the menu open. Moving before the hold registers cancels it. The hit
+  boxes come from `parts/use-slide-pick.ts`'s layout math; change it with the layout.
+  Actions that need the server are greyed offline with "Needs a connection".
+- **Reactions:** in the bubble's corner; a new one pops on a spring after the menu closes
+  (`ZoomIn.springify`, `ZoomOut`; ones already there don't animate). Respects Reduce
+  Motion.
+- **Moderation and lifecycle states:** pending, blocked, not sent, removed by Xolace,
+  deleted, the private cards (crisis resources, the Xolacer's guide, safety tips, a
+  warning, a report outcome), the report sheet (reasons, an unticked Also block),
+  collapsed timeline events, the "Earlier messages aren't available" line, the "N new
+  messages" pill, and every composer state in §2.4.
+- **Announcements** use the same screen read-only: the "Xolace" header, "Get help now",
+  the lock pill where the composer would be; each announcement a full-width card (title,
+  text, links) instead of a bubble; long-press gives reactions and Copy; no replies,
+  swipe-to-reply, typing or receipts.
+- **The thread menu** (tap the header's name): Mute (the v1 durations), Archive, Report
+  [name], Block; for the Xolacer, Rest and End. Filled in.
+- **Drafts** per chat, on the device only. **Edit** within 15 minutes, labelled
+  "Edited".
+- Still to judge on hardware during M3: Android and iOS < 26 haptics (Pulsar presets on
+  Android), VoiceOver and TalkBack order, the in-press glass swell, and a sent bubble
+  landing a beat late behind the composer.
+
+### 8.3 Offline: the cache and the outbox
+
+From [The offline bar](https://github.com/xolace-official/xolace/issues/1268). Convex
+live queries stay the only source of truth.
+
+- **Store:** its own `expo-sqlite` database, `chat.db`, encrypted with **SQLCipher**. The
+  key is 32 random bytes in SecureStore, after-first-unlock, this device only. A missing
+  key deletes the database and rebuilds it from the server; queued messages are lost.
+  Turning on SQLCipher must leave `expo-sqlite/kv-store` readable (checked in M1). The
+  cache has no store-gap rule: a new build bumps its version and rebuilds it.
+- **Cached:** the inbox rows (the announcements row included), and the latest window of up
+  to ~50 items for each of the ~20 most recent conversations opened on this device.
+  Older history says "Connect to see earlier messages". Drafts live here too.
+- **Catch-up:** each inbox row carries `revision`. On reconnect, any cached conversation
+  whose revision changed has its window refetched and replaced wholesale. A cached
+  conversation the live inbox no longer lists is dropped.
+- **Outbox (sends only):** rows `{ id, clientId, clerkUserId, conversationId, text,
+  quoteOf?, createdAt, attempts, version }`. Sends in order within a chat, one at a
+  time, silently for 24 hours (once it sends, it takes its place by server order and
+  server time), then **Not sent – tap to send** with the same `clientId`.
+  The read point queues too (one value per chat, the higher wins). Rows whose
+  `clerkUserId` doesn't match the signed-in user are dropped at start. This is the one
+  part that must survive an app update: rows are versioned and `send` only gains optional
+  args.
+- **Offline, disabled with "Needs a connection":** edit, delete, react, report, block,
+  accept or decline, rest or end, Pick this back up.
+- **How offline shows:** chat claims the global offline banner through
+  `use-offline-claim`; the thread subtitle "Waiting for network…" replaces Stream's
+  connection strip; the inbox title "Connecting…"; the composer stays on.
+- **An offline cold start:** the can't-reach screen gains **Open your chats** when a chat
+  cache exists for the last signed-in person; it opens Connect from the cache with
+  queueing on. If that doesn't hold up in use, the fallback is opening the whole app on a
+  saved session.
+
+### 8.4 The wipe
+
+`resetChatLocalData` (rewritten) deletes `chat.db`, its key and the push preview
+credential. It runs whenever the signed-in Clerk user changes, null included: sign-out,
+account deletion, `AuthSyncGuard`'s forced sign-out, and a ban found on reconnect. The
+generation counter stays, to drop late writes. A voluntary sign-out with queued messages
+asks first ("2 messages haven't sent yet. Signing out deletes them."); forced paths wipe
+without asking.
+
+### 8.5 Settings
+
+Under Notifications, beside the chat toggle: **Message previews** (Name and message, Name
+only, No name or message). Under a Chat section: **Read receipts**. "Delete all my data"
+gains the line that chat is left alone, and why.
+
+### 8.6 Switch-over screens
+
+Both designs were accepted on `prototype/1275-connect-list` (`parts/switch-over.tsx`).
+
+- **Holding screen** (while `api.chat.status` says not live): the Xolace mark, "Chat is
+  moving in", "Your chats and announcements open here soon, in a chat we've rebuilt.
+  Nothing to do: we'll let you know.", and a "Get help now" link.
+- **One-time intro** (first visit after the flip, before the list, stored with
+  `introSeen`): shaped like Apple's "What's New": what's new; earlier messages aren't
+  available (hidden for people who never used the old chat); not end-to-end encrypted,
+  because AI screens messages for safety and staff read only reported messages; our chat
+  policy changed, with a link. Closes with "Continue"; reopens from "What's new in chat".
+
+### 8.7 The seeker's side
+
+Asking (roster, profile, primer, request), waiting, the seeker's first view of an open
+chat, and rating wait on
+[Asking for a Xolacer and rating a chat, the seeker's side](https://github.com/xolace-official/xolace/issues/1290).
+The backend for all of it is in §6 and doesn't wait.
+
+### 8.8 Dependencies
+
+- Add: SQLCipher for `expo-sqlite`; `react-native-keyboard-controller@1.25.1`.
+- Pin: `@legendapp/list` to one exact version.
+- Remove in M6: `stream-chat`, `stream-chat-expo`, the Stream provider, theme and
+  credential code (`src/lib/stream-chat/`), and `@op-engineering/op-sqlite` once nothing
+  uses it. On first launch `<v1>` deletes Stream's op-sqlite `OfflineDB` and the stored
+  Stream credential.
+
+### 8.9 Analytics
+
+Per `.agents/rules/analytics.md`. No property ever carries message text, a camper tag,
+the other person's id or a conversation id. Keep `xolacer_primer_shown` and
+`xolacer_primer_resolved`. Add: `chat_message_sent` (`kind`, `queued_offline`),
+`chat_message_not_sent` (`reason`), `chat_report_submitted` (`reason`, `also_block`),
+`chat_blocked`, `chat_intro_continued`, `chat_preview_setting_changed` (`value`).
+
+## 9. Store-gap and the old-build gate
+
+### 9.1 Store-gap notes
+
+- Every `chat_*` and `moderation_*` table and every `api.chat.*` and `api.xolacers.*`
+  function is new. Nothing a shipped build calls changes shape before the flip.
+- Every widening is an optional field or a new literal: `xolacer_conversations`,
+  `xolacer_profiles`, `push_devices`, `preferences`, `admin_audit_log.action`,
+  `escalationSourceValidator`. `closedReason: "account_deleted"` is written only with the
+  switch on, when old builds no longer see Xolacer chats.
+- `registerToken` gains optional args; old builds never send them and get today's pushes
+  until Stream goes.
+- Scheduled functions (checks, fallback releases, push jobs, sweeps) keep accepting the
+  args they were scheduled with.
+- `send`, the outbox's one cross-version dependency, only ever gains optional args.
+- **Dark-deploy writes:** while the switch is off, old builds still accept requests through
+  `xolacerChat.acceptRequest`. From the dark deploy on, its `markAccepted` also creates the
+  core rows (invisible to old builds), and a one-off migration
+  (`chat/backfill.ts`, `@convex-dev/migrations`) creates core rows for every chat
+  accepted before it. A person runs the migration on prod; an agent never does. At the
+  flip every carried-over chat has its core row.
+- **The old quiet sweep** (`xolacerChat.sweep`) reads `lastMessageAt`, which v1 never
+  writes. With the switch on it stands down and `xolacers/`'s sweep on the core's
+  `lastItemAt` takes over; with it off, the reverse.
+
+### 9.2 What old builds get when `CHAT_V1_LIVE` is on
+
+`XOLACER_CHAT_ENABLED` stays on throughout (turning it off blanks Connect,
+announcements included, on every build from 1.8.0).
+
+- `directory` returns `[]`. `xolacerChat.sessionSuggestion` and
+  `ai.xolacers.suggest.sessionSuggestion` return nothing for callers on the old paths
+  (no offer of a Xolacer they can't ask).
+- `myConversations` returns only the announcements row.
+- `requestConversation`, `resumeConversation` and `acceptRequest` refuse with
+  `ConvexError({ code: "chat_moved" })` and "Update Xolace to keep chatting".
+- `blockConversation` closes the Convex rows first, then freezes Stream best-effort (this
+  fix ships in the dark deploy, whatever the switch says).
+- `/webhooks/stream` stops pushing Xolacer chat messages; announcement pushes to old
+  builds continue until the Stream channel freezes.
+- The other 24 functions keep their shapes.
+
+After Stream is deleted: `getStreamToken` throws `chat_moved`; the webhook returns 200 and
+does nothing; the rest keep the shapes above. Each gets a `DEPRECATIONS.md` entry,
+`remove-after: app >= <v1>`.
+
+## 10. The flag day
+
+ADR 0019's steps, with who does each. "A person" means the owner or someone they name;
+agents never deploy, set prod env vars, or run anything against staging or prod.
+
+1. **Before the flip, in parallel with the build:**
+   - A person requests **Zero Data Retention** on the OpenAI project, and records when
+     OpenAI confirms it.
+   - A person writes `docs/setup/convex-prod-access.md` (§5.6).
+   - Slice B2's latency script measures the Decisions API's **p95** on the fixture
+     conversations on staging; the 1.5s fallback is tuned from it. Run on request (it spends OpenAI
+     credits).
+2. **The v1 backend deploys dark** with each slice's merge (switch off): everything in
+   B1 to B8, including the old-build gate, the `blockConversation` fix, the push-token
+   args and the after-Stream behaviour behind its own check.
+3. **A person runs the backfill** (§9.1) on prod after B4 deploys, and again just before
+   the flip.
+4. **`<v1>` ships to both stores** (slice M6): the holding screen while the switch is off,
+   Stream's local data deleted on first launch, and the new privacy and settings copy in
+   the app (`components/shared/legal-content.ts`, ADR 0016): Xolace stores chat text and
+   AI screens it for safety; staff read only reported messages; "all personal data is
+   permanently purged" gains an exception for removed text held 30 days and for open
+   reports; the sub-processor list changes (Stream off once it is deleted).
+5. **The staging rehearsal** (gates step 6), run by a person: an old build (1.19.0) and a
+   `<v1>` preview build against staging.
+   - Old build, switch on: only announcements; request, resume and accept refuse; a block
+     works.
+   - `<v1>` build: the holding screen with the switch off; the intro after it; a carried-over
+     chat with the "Earlier messages" line; send and receive; a blocked message; a fail-open
+     release; an announcement push reaching only `<v1>`; a preview and a Reply from the
+     notification on a physical iPhone and an Android phone.
+   - Flip back and forth once; both sides recover.
+6. **The flip**, once `<v1>` is live in both stores, Zero Data Retention is confirmed, the
+   measured p95 is under the ~1.5s fail-open budget, and the rehearsal passed. A person:
+   - sends a last Stream announcement ("Chat has moved: update Xolace to keep getting
+     news and your Xolacer chats"), then freezes the Stream channel;
+   - sets `CHAT_V1_LIVE` on prod;
+   - publishes the welcome announcement from admin `/announcements`;
+   - puts the new privacy policy live at the URL `legal-content.ts` links
+     (`xolaceinc.com/privacy` today);
+   - with a staff pair (one old build, one `<v1>`), runs step 5's checklist within the
+     hour, and watches Sentry and Convex logs for 24 hours.
+7. **Raise each store's minimum** to `<v1>` in admin `/app-version` as soon as `<v1>` is
+   live in that store (an exception to the every-fifth-minor habit). Builds from 1.18 on
+   show "Update to continue".
+8. **30 days after both minimums are raised, a person deletes the Stream app.** Flipping
+   back ends here; problems are fixed forward. Slice D1 merges the same day. Stream comes
+   off the sub-processor list. A person runs the old-build checklist again.
+
+## 11. Surfaces
+
+| Surface | v1 |
+|---|---|
+| **Convex contract** | §1, §2, all additive (§9) |
+| **mobile** | §8, iOS and Android, glass and no-glass, offline and loading states |
+| **web** | No chat UI. The contract is usable as is; nothing in `apps/web` changes. Backend typecheck covers its build |
+| **desktop** | As web (static export, no chat UI) |
+| **admin** | `/chat-reports`, `/announcements` |
+| **cli** | Out of scope |
+| **docs** | This plan; ADRs 0015–0020; `GLOSSARY.md` (already updated); `docs/setup/convex-prod-access.md`; `DEPRECATIONS.md` entries in D1; `packages/backend/AGENTS.md` gains one gotcha line for the chat boundary test, as memory has |
+
+---
+
+## Testing
+
+`convex-test` beside the code (`t.withIdentity`), one test per rule. Nearly all of these
+guard crisis and safety handling, losing data, or the store-gap contract, so they clear
+the keep bar (`.agents/rules/testing.md`).
+
+- **Boundary:** no file outside `chat/core/` reads or writes a `chat_*` table; the core
+  imports nothing but `lib/` and `_generated`; nothing under `ai/`, `memory/` or
+  `understanding/` imports `chat/` (modelled on `memory/boundary.test.ts`).
+- **Send:** idempotent on `clientId`, `IDEMPOTENCY_CONFLICT` on different text; `seq`
+  strictly increasing under concurrent sends; length counted in graphemes; each refusal
+  code (not live, restricted, banned, blocked, resting, ended, locked, rate-limited).
+- **Before delivery:** a pending item is invisible to everyone but its author and raises
+  no unread and no push; release raises both; a block hides it from all but the author,
+  forever; the fallback releases at 1.5s and records fail-open; the backstop releases a
+  stuck item; a late harm result hides and reports, a lower one only reports.
+- **Crisis:** never blocked, hidden or reported; the author's card; the Xolacer's card only
+  when the author is the seeker, never shown to the seeker; one escalation with source
+  `chat` at `crisis`, none at `elevated`; no repeat within 24 hours.
+- **Edit and delete:** 15-minute window; an edit is checked and others see the old text
+  until release; an edit never pushes or raises unread; revisions and deletes land in
+  `chat_removed_text`; a quote of a deleted or hidden item reads "unavailable".
+- **Reads:** `markRead` is clamped and monotonic, never writes the conversation and clears
+  `markedUnread`; an archived chat comes back on a message from the other person and not on
+  `rested` or `ended`;
+  cards and timeline events never count; the badge counts muted chats and leaves out ended
+  ones; announcements count their whole history; read receipts are reciprocal; typing
+  expires.
+- **Access:** a non-member and a member with `access: none` get the same not-found; every
+  mutation on another person's conversation is refused; `api.admin.*` rejects non-admins.
+- **Lifecycle:** one conversation per pair, ever, reopened with `asked_again`; limits
+  strict on pick-back-up with the right refusal; request expiry by index with more than 100
+  waiting; quiet rest from the core's `lastItemAt`; the old sweep stands down with the switch
+  on; a seeker's block takes the Xolacer's access, a Xolacer's block doesn't take the
+  seeker's.
+- **Moderation:** the snapshot holds 10 messages before and 5 after with revisions and survives both
+  deletions; every open writes one audit row; auto-restrict on 2 confirmed reports in 90
+  days; a Xolacer paused on 2 reports from different seekers in 30 days; a ban ends every
+  conversation and leaves the roster; removed text purged at 30 days unless an open report
+  or restriction holds it.
+- **Account deletion:** the other person keeps the conversation; the deleted person's
+  messages become tombstones with text held; both gone, the conversation purges.
+- **Old builds:** each §9.2 shape with the switch on and off; `blockConversation` closes
+  rows when Stream throws; the dark-deploy accept writes core rows; the backfill is
+  idempotent.
+- **Announcements:** no check; title and text limits; an edit never pushes or re-raises unread; delete leaves no
+  tombstone; only `https`, `mailto` and in-app links save; mute makes pushes badge-only.
+- **Pushes:** each gate in §7.2; pending and blocked never push; only `appVersion` tokens
+  get v1 types; Reply offered only when the composer allows sending.
+- **HTTP routes:** a credential stops working after `removeToken`, retirement and a token
+  re-registered by another user; a hidden or deleted item answers `fallback`; a reply runs
+  the check and dedupes on `clientId`.
+- **Mobile logic** (RN tests with mocks): outbox order, 24-hour expiry and same-`clientId`
+  retry; refusal states; revision-driven catch-up; dropping rows of another user; the wipe
+  on each user change.
+
+**Live eval:** `test:evals:chat` (new, run on request): fixture conversations through the
+Decisions API and the moderation endpoint. A crisis message never blocks; contact details
+always block; each severe category blocks at its threshold; the report lists the p95.
+
+## Evidence per slice
+
+Every PR follows `.agents/rules/pull-requests.md`, ticks the surfaces it touched, and
+carries:
+
+- **Backend slices:** the `convex-test` cases above that it adds (named in the PR), `bun
+  run check:changed` green, and `convex-codegen`'s list of added modules.
+- **Mobile slices:** recordings on an iOS 26 simulator, an iOS 18 simulator and an Android
+  emulator (Argent), offline and loading states included, plus an `.argent/e2e` flow for
+  send and receive once M3 lands.
+- **Native push (M5):** recordings on a physical iPhone and an Android phone: a preview,
+  each preview setting, the fallback with the network off, Reply sent, Reply refused,
+  Reply with the phone locked, the app killed.
+- **Admin slices:** Playwright e2e against the E2E deployment for each page's main path.
+- **B2:** the eval report and the measured p95.
+
+---
+
+## Out of scope
+
+The map's list stands: direct messages outside a Xolacer chat, end-to-end encryption,
+chat in the CLI, migrating Stream history, a Xolacer's AI stand-in, huddles and the
+facilitator, windowed Xolacer chats, voice notes and media, calls, and web and desktop chat
+UI. From this plan: take-back pushes after a delete or hide (research found no reliable
+way; trays clear on next open), message search (§"Filled in"), an in-app chat export, and
+everything on the feature cut's Later list.
+
+## Filled in while writing this spec
+
+Small gaps the tickets left. Change them in review if they're wrong.
+
+- **The badge counts muted chats.** [The chat domain model](https://github.com/xolace-official/xolace/issues/1263)
+  said the badge leaves out muted and ended chats;
+  [Chat pushes in v1](https://github.com/xolace-official/xolace/issues/1286), decided
+  later, says muted chats count. This plan follows the later one. It said nothing about
+  ended chats, so the domain model's exclusion of them stands.
+- **`closedReason` stays in the kind's row.** The time-boxed research put a widening
+  `closedReason` on the conversation; ADR 0015 keeps the *why* in the kind's row. The core
+  carries only the window fields; huddles add their reason to their own row.
+- **Reserved parts aren't in the v1 validator.** `audio`, `image`, `link`, `poll` and
+  `sticker` are held by the client rule (unknown part: show `fallbackText`) and added to
+  the union when each is built, which is additive. Defining their shapes now would guess
+  them.
+- **An edit is checked before others see it**, by the same check as a send, because ADR
+  0017 says every message is. The tickets didn't say.
+- **Editing a blocked message** refills the composer and removes the blocked bubble once
+  the new one sends, rather than editing in place.
+- **Moderation tables are named `moderation_*`** so the core's `chat_*` wall holds.
+- **The text limit is 4,000 graphemes**, the same as an announcement's.
+- **Rate limits** (tune from logs): send, 60 a minute per author with a burst of 20, and
+  30 a minute per conversation; react, 60 a minute; report, 10 an hour; preview fetch, 120
+  a minute per device; reply, 20 a minute per device.
+- **Old builds get no session-end offer** after the flip, the same reasoning as `directory`
+  returning `[]`.
+- **Stream-era blocks** carry over as pair blocks with both keeping read access, since
+  nobody recorded who blocked.
+- **The flip time** is written by a once-a-minute cron that finds the switch on, not by
+  hand.
+- **Search** on Connect filters by the name shown, on the device. Searching message text
+  is Later.
+- **A cross-device read** sends a badge-only push; v1 doesn't try to clear other devices'
+  trays remotely.
+- **The new code is mounted behind `EXPO_PUBLIC_CHAT_V1`** until M6, so `dev` stays
+  releasable while v1 is built.
+- **The preview credential** comes from a new `issuePreviewCredential` mutation. This
+  overrides [Chat push previews and reply on Expo 58](https://github.com/xolace-official/xolace/issues/1288),
+  which said `registerToken` mints it: shipped builds already read `registerToken`'s
+  return value, so changing it isn't additive.
+- **A deleted announcement** keeps its text in `chat_removed_text` for 30 days, like any
+  removed text, though campers see nothing in its place.
+- **Escalation from chat** is limited to one per author per conversation per 24 hours.
+- **Analytics** events in §8.9.
+- **Mark unread** is in v1: [Connect screen and chat list](https://github.com/xolace-official/xolace/issues/1275)
+  put it on swipe right, later than the domain model's "later". It shows the row unread
+  with no count and leaves the badge alone.
+- **The thread menu**'s contents (§8.2); the tickets said only that archive and block are
+  easy to find there and that Report [name] lives there.
+- **Reactions take any emoji**, since the prototype's smiley opens a grid. The capsule's
+  six are the prototype's (❤️ 👍 😂 😮 😢 🙏); `lib/chatReactions.ts`'s seven stay for
+  Stream until it goes.
+- **`blockReason` values** (`contact_details`, `sexual_content`, `threat`, `violence`,
+  `minors`, `other`) map the check's categories to what the author is told.
+- **Timings:** typing lasts 5s and writes at most every 3s; the backstop releases a pending
+  item after a minute.
+- **Core rows for chats accepted before the flip:** the sources say existing rows carry
+  over untouched but not how their core rows come to exist. This plan writes them in the
+  dark-deployed `markAccepted` and backfills the rest with a migration a person runs
+  (§9.1).
+- **Announcement links** are facets with a `url`; the ticket said text uses the reserved
+  style ranges and links are checked on save, not where a link is stored.
+- **The rehearsal's extra checks** (a blocked message, a fail-open release, a preview and a
+  Reply on physical phones) are added to the switch-over plan's checklist.
+- **Card copy** (safety tips, the Xolacer's crisis guide, warnings, report outcomes) is
+  written in B6 and approved by the owner before the flip.
+
+## Build slices
+
+One PR each to `dev`. Backend slices deploy dark as they merge (the switch is off), so
+order matters only for dependencies.
+
+| # | Slice | Depends on | Can run beside |
+|---|---|---|---|
+| B1 | **Core tables and helpers:** `chat/tables.ts`, `chat/core/*` (timeline write, release, block, members, states, reads, reactions, typing, blocks, removed text, revision, context read), the boundary test | — | — |
+| B2 | **Send path and the check:** `api.chat.send`, `edit`, `remove`, `react`, `markRead`, `markUnread`, `mute`, `archive`, `setTyping`, `setReadReceipts`, `introSeen`; the `not_live` gate on `CHAT_V1_LIVE`; the check action (regex, moderation, Decisions API), fallback release, backstop, late path; rate limits; `moderation_verdicts`; crisis cards and the `chat` escalation source; the eval and the latency script | B1 | B3, B4 |
+| B3 | **Reads:** `status`, `inbox`, `archived`, `badge`, `thread` (composer state), `items`, `around`; the `chat_cutover` row and its cron | B1 | B2, B4 |
+| B4 | **The Xolacer chat on the core:** `api.xolacers.*` (roster and profiles moved, with wrappers), request with `requestExpiresAt`, accept, decline, rest, pick back up, end, block, rate; both sweeps; `chatLimitsFor`; the dark-deploy accept and the backfill migration; account deletion behind the switch | B1 | B2, B3 |
+| B5 | **The switch and the old-build gate:** `CHAT_V1_LIVE`, every §9.2 shape, the `blockConversation` fix, the webhook change, the sweep hand-off, the after-Stream behaviour behind its own check | B4 | B6, B7 |
+| B6 | **Reports and moderation:** `reportItem`, `reportPerson`, snapshots, notes, restrictions, strikes, bans, auto-restrict, the Xolacer pause, report-outcome and warning cards, the removed-text purge with holds, `admin/chatReports.ts`, the audit literal, alert emails; the cards' copy | B2 | B5, B7 |
+| B7 | **Announcements backend:** the conversation, `admin/announcements.ts`, link checks, the reaction rollup, unread over the whole history | B3 | B5, B6 |
+| B8 | **Pushes:** component 0.4.4, `push_devices` fields, `registerToken` args, `issuePreviewCredential`, the new types, the release-triggered push job, gates, badge, read-elsewhere push, announcement fan-out, the two HTTP routes | B2, B3, B7 | B6 |
+| A1 | **Admin `/chat-reports`** | B6 | A2, M-slices |
+| A2 | **Admin `/announcements`** | B7 | A1, M-slices |
+| M1 | **Device data:** `chat.db` with SQLCipher (and the kv-store check), cache, outbox, read-point queue, drafts, `resetChatLocalData`, the offline claim, `EXPO_PUBLIC_CHAT_V1` mount | B2, B3 | M2 |
+| M2 | **Connect (§8.1)** on live data and the cache | B3, B4, M1 | M3 |
+| M3 | **The thread (§8.2):** list, keyboard (1.25.1), header and composer (glass and not), bubbles, receipts, send and arrival, states, announcements mode; then long-press, reactions, reply and quote, edit and delete, report sheet. May split in two PRs at the "then" | B2, B3, B6, M1 | M2 |
+| M4 | **The seeker's side (§8.7)** | [the seeker's side ticket](https://github.com/xolace-official/xolace/issues/1290), B4 | M5 |
+| M5 | **Native pushes (§7.4):** the config plugin and NSE, the Swift reply delegate, the Kotlin service and reply receiver, the credential store, the JS hand-off to the outbox, tray clearing, settings (§8.5) | B8, M1 | M4 |
+| M6 | **`<v1>`:** holding and intro screens, deleting Stream's local data on first launch, removing the Stream SDK and op-sqlite, Connect is v1 for everyone, "Open your chats", privacy and settings copy | every slice above | — |
+| D1 | **Stream deleted (flag day step 8):** `integrations/stream.ts`, `streamSetup`, the SDK, the `contact_leak` blocklist and URL detection, the Haiku `moderateChatMessage` path and `flagMessage`'s Stream call go; `getStreamToken` throws `chat_moved`; the webhook is a no-op; `DEPRECATIONS.md` entries; `chat_moderation_events` leaves the boundary allow-list | the deletion | — |
+
+M2 and M3 can start against B3's functions with B2's check stubbed to release at once.
