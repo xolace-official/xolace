@@ -47,7 +47,7 @@ export function PrivacyScreen({
 			>
 				<KeepCard card={card} />
 				<AppLockSection />
-				<Section note={memoryNote(state.kitsOn)} title={C.memory}>
+				<Section note={memoryNote(state.holdsKits)} title={C.memory}>
 					<SettingsCard>
 						<Rows>
 							<SettingsSwitchRow

@@ -51,11 +51,13 @@ export function useKitPage(
 	const sentFor = useRef<string | null>(null);
 	const contacts = useReachOutMemory((s) => s.contacts);
 	const deviceKey = useReachOutMemory((s) => s.deviceKey);
-	const state = pageState(page, contacts, deviceKey);
-	const installed = state.phase === "ready" ? state.installed : null;
+	const read = pageState(page, contacts, deviceKey);
+	const installed = read.phase === "ready" ? read.installed : null;
 	const openItem = useOpenKitItem(installed);
 	const plain = usePlainItems(installed);
 	const changes = useInstalledKitChanges(installed);
+	const state =
+		read.phase === "ready" ? { ...read, changing: changes.changing } : read;
 
 	// biome-ignore lint/plugin/no-unreasoned-effect: tells PostHog the kit page opened, once per kit, when the read first says it is on the shelf.
 	useEffect(() => {

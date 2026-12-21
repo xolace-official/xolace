@@ -85,3 +85,18 @@ export function installFills(
 	const prefix = deviceFillKey(installId, "");
 	return Object.keys(all).filter((key) => key.startsWith(prefix));
 }
+
+/**
+ * Contacts this phone keeps for installs no longer in Your kits (removed here
+ * with no reply, from another phone, or taken down), by key. `installIds` must
+ * be every install they hold: never call this on a partial list.
+ */
+export function orphanFills(
+	installIds: readonly string[],
+	all: Readonly<Record<string, DeviceContact>>
+): string[] {
+	const held = new Set(installIds.map((id) => deviceFillKey(id, "")));
+	return Object.keys(all).filter(
+		(key) => !held.has(key.slice(0, key.indexOf(":") + 1))
+	);
+}

@@ -110,3 +110,26 @@ export function itemOnInstalledKit(
 	}
 	return installed?.removed?.includes(itemKey) ? "removed" : null;
 }
+
+/** A change to their copy while it runs (#1236): the whole kit, or one item. */
+export type KitChange =
+	| { kind: "kit" }
+	| { itemKey: string; kind: "remove" | "restore" };
+
+/**
+ * What one item's Remove or Add it back shows while a change runs: this item
+ * being removed or added back, or waiting on another change (its button
+ * disabled). Null when nothing runs.
+ */
+export function itemChanging(
+	changing: KitChange | null | undefined,
+	itemKey: string
+): "removing" | "adding_back" | "waiting" | null {
+	if (!changing) {
+		return null;
+	}
+	if (changing.kind === "kit" || changing.itemKey !== itemKey) {
+		return "waiting";
+	}
+	return changing.kind === "remove" ? "removing" : "adding_back";
+}

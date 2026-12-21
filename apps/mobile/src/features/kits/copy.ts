@@ -45,6 +45,7 @@ export const KIT_PAGE = {
 		remove: {
 			addBack: "Add it back",
 			addedBack: "Added back",
+			addingBack: "Adding it back…",
 			body: "It stops being one of your tools. Anything you changed in it goes too.",
 			button: "Remove from my kit",
 			cancel: "Cancel",
@@ -52,6 +53,7 @@ export const KIT_PAGE = {
 			failed: "Couldn't change your kit. Try again.",
 			gone: "This item isn't in the kit anymore.",
 			removed: "You removed this",
+			removing: "Removing…",
 			title: "Remove this item?",
 		},
 		steps: "Steps",
@@ -65,9 +67,12 @@ export const KIT_PAGE = {
 	menu: {
 		more: "More",
 		remove: "Remove from my kits",
+		removing: "Removing from your kits…",
 	},
 	remove: {
 		body: "Its items stop being your tools. Anything you changed in them goes too.",
+		/** A change asked for while another still runs: never dropped silently. */
+		busy: "Still changing your kit. Try again in a moment.",
 		cancel: "Cancel",
 		confirm: "Remove",
 		done: "Removed from your kits",

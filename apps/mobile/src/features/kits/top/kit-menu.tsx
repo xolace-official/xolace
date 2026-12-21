@@ -3,16 +3,19 @@ import MoreVert from "@expo/material-symbols/more_vert.xml";
 import { Stack } from "expo-router";
 import { Alert } from "react-native";
 import { KIT_PAGE } from "../copy";
-import { useKitPageScreen } from "../kit-page-data";
+import { useKitPageScreen, useReadyKit } from "../kit-page-data";
 
 const IOS = process.env.EXPO_OS === "ios";
 
 /**
  * The ⋯ menu on their copy of a kit: Remove from my kits, behind a confirm
- * (#1236). Share and Report join it with #1240 and #1247.
+ * (#1236), disabled while a change to their copy runs. Share and Report join
+ * it with #1240 and #1247.
  */
 export function KitMenu() {
 	const { actions } = useKitPageScreen();
+	const { changing } = useReadyKit();
+	const removing = changing?.kind === "kit";
 	const ask = () =>
 		Alert.alert(
 			KIT_PAGE.remove.title,
@@ -36,10 +39,11 @@ export function KitMenu() {
 			>
 				<Stack.Toolbar.MenuAction
 					destructive
+					disabled={Boolean(changing)}
 					icon={IOS ? "trash" : Delete}
 					onPress={ask}
 				>
-					{KIT_PAGE.menu.remove}
+					{removing ? KIT_PAGE.menu.removing : KIT_PAGE.menu.remove}
 				</Stack.Toolbar.MenuAction>
 			</Stack.Toolbar.Menu>
 		</Stack.Toolbar>

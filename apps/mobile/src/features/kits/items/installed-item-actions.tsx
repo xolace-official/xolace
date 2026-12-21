@@ -3,7 +3,7 @@ import { AppText } from "@/components/shared/app-text";
 import type { KitPageItem } from "@/components/support-kit/support-kit-model";
 import { KIT_PAGE } from "../copy";
 import { useKitPageScreen, useReadyKit } from "../kit-page-data";
-import { itemOnInstalledKit } from "../kit-page-model";
+import { itemChanging, itemOnInstalledKit } from "../kit-page-model";
 import { ItemButton } from "./item-button";
 
 const COPY = KIT_PAGE.item.remove;
@@ -11,7 +11,8 @@ const COPY = KIT_PAGE.item.remove;
 /**
  * An item's place on their copy (#1236): a quiet Remove, behind a confirm,
  * while it's theirs; once removed, a line saying so and Add it back. Nothing
- * before the kit is added.
+ * before the kit is added. While a change runs the buttons are disabled, and
+ * the item changing says so.
  */
 export function InstalledItemActions({
 	index,
@@ -21,8 +22,9 @@ export function InstalledItemActions({
 	item: KitPageItem;
 }) {
 	const { actions } = useKitPageScreen();
-	const { installed } = useReadyKit();
+	const { changing, installed } = useReadyKit();
 	const place = itemOnInstalledKit(installed, item.itemKey);
+	const now = itemChanging(changing, item.itemKey);
 
 	if (place === "removed") {
 		return (
@@ -31,7 +33,8 @@ export function InstalledItemActions({
 					{COPY.removed}
 				</AppText>
 				<ItemButton
-					label={COPY.addBack}
+					disabled={now !== null}
+					label={now === "adding_back" ? COPY.addingBack : COPY.addBack}
 					onPress={() => actions.restoreItem(item)}
 					testID={`kit-item-add-back-${index}`}
 				/>
@@ -57,7 +60,8 @@ export function InstalledItemActions({
 		);
 	return (
 		<ItemButton
-			label={COPY.button}
+			disabled={now !== null}
+			label={now === "removing" ? COPY.removing : COPY.button}
 			onPress={ask}
 			quiet
 			testID={`kit-item-remove-${index}`}

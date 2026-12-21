@@ -6,7 +6,7 @@ import type {
 import type { KitPageFrom } from "@/lib/kit-analytics";
 import type { DeviceFills } from "./items/device-fills";
 import type { ReachOutFill } from "./items/plain-item-model";
-import type { InstalledKit } from "./kit-page-model";
+import type { InstalledKit, KitChange } from "./kit-page-model";
 import { useKitPage } from "./use-kit-page";
 
 export type KitPageState =
@@ -15,6 +15,8 @@ export type KitPageState =
 	| { phase: "closed" }
 	| {
 			phase: "ready";
+			/** A change to their copy still running (#1236); absent when none. */
+			changing?: KitChange | null;
 			/** This phone's contacts in their copy's reach out slots, by item key. */
 			contacts: DeviceFills;
 			/** Their copy, once they've added the kit; null before. */

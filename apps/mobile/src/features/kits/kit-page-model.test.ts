@@ -14,6 +14,7 @@ const OTHER_PHONE = "9d2e4a10-77b5-4c3e-8f0a-61c2d9b3e5a4";
 import {
 	addControl,
 	installSource,
+	itemChanging,
 	itemOnInstalledKit,
 	itemOpen,
 	kitPageFrom,
@@ -147,5 +148,21 @@ describe("an item on their copy", () => {
 	it("is neither before the kit is added, nor for an item their copy lacks", () => {
 		expect(itemOnInstalledKit(null, "i1")).toBeNull();
 		expect(itemOnInstalledKit(INSTALLED, "not-in-it")).toBeNull();
+	});
+});
+
+describe("an item while a change to their copy runs", () => {
+	it("says the item changing is being removed or added back, and every other one waits", () => {
+		expect(itemChanging(null, "i1")).toBeNull();
+		expect(itemChanging({ itemKey: "i1", kind: "remove" }, "i1")).toBe(
+			"removing"
+		);
+		expect(itemChanging({ itemKey: "i1", kind: "restore" }, "i1")).toBe(
+			"adding_back"
+		);
+		expect(itemChanging({ itemKey: "i1", kind: "remove" }, "i2")).toBe(
+			"waiting"
+		);
+		expect(itemChanging({ kind: "kit" }, "i1")).toBe("waiting");
 	});
 });

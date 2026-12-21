@@ -130,6 +130,23 @@ export const devStates: readonly DevState[] = [
 		title: "Kit page: added, first item removed (Add it back)",
 	},
 	{
+		id: "kit-removing-item",
+		options: PAGE,
+		Screen: () => (
+			<FixtureKitPage
+				state={{
+					changing: { itemKey: "i2", kind: "remove" },
+					contacts: {},
+					installed: INSTALLED_REMOVED,
+					isMaker: false,
+					kit: TEAM_KIT,
+					phase: "ready",
+				}}
+			/>
+		),
+		title: "Kit page: removing an item (the rest wait)",
+	},
+	{
 		id: "kit-closed",
 		options: PAGE,
 		Screen: () => <FixtureKitPage state={{ phase: "closed" }} />,

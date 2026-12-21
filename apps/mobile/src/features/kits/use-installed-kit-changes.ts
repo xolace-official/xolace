@@ -2,14 +2,14 @@ import { captureException } from "@sentry/react-native";
 import { api } from "@xolace/backend/api";
 import { useMutation } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
+import { useRef, useState } from "react";
 import { toast } from "@/components/shared/toast";
 import type { KitPageItem } from "@/components/support-kit/support-kit-model";
 import { playAffirmativePress, playSoftPress } from "@/lib/haptics";
-import { useSingleFlight } from "@/lib/use-single-flight";
 import { KIT_PAGE } from "./copy";
 import { installFills } from "./items/device-fills";
 import { forgetContacts, useReachOutMemory } from "./items/reach-out-memory";
-import type { InstalledKit } from "./kit-page-model";
+import type { InstalledKit, KitChange } from "./kit-page-model";
 
 const ITEM = KIT_PAGE.item.remove;
 
@@ -40,32 +40,47 @@ function toastRefused(result: ItemChange | null) {
 /**
  * Changes to their installed kit (#1236): removing the whole kit or one item,
  * and adding a removed item back. Each runs after the page's own confirm; the
- * server purges the tools and what they taught in the background. Removing
- * the kit drops the contacts this phone kept for it; a removed item's contact
- * goes with the page's stale-fill sweep.
+ * server purges the tools and what they taught in the background. One runs
+ * at a time: `changing` says which, so the page disables the rest and shows
+ * the item changing, and one asked for meanwhile says so rather than vanish.
+ * Removing the kit drops the contacts this phone kept for it; a removed
+ * item's contact goes with the page's stale-fill sweep.
  */
 export function useInstalledKitChanges(installed: InstalledKit | null) {
 	const uninstall = useMutation(api.kits.install.uninstall);
 	const remove = useMutation(api.kits.install.removeItem);
 	const restore = useMutation(api.kits.install.restoreItem);
-	const changing = useSingleFlight();
+	const [changing, setChanging] = useState<KitChange | null>(null);
+	// The state lags a render; this guards two taps in one.
+	const running = useRef<boolean>(false);
+
+	const run = async (
+		change: KitChange,
+		work: (copy: InstalledKit) => Promise<void>
+	) => {
+		if (!installed) {
+			return;
+		}
+		if (running.current) {
+			toast(KIT_PAGE.remove.busy, { variant: "warning" });
+			return;
+		}
+		running.current = true;
+		setChanging(change);
+		await work(installed).finally(() => {
+			running.current = false;
+			setChanging(null);
+		});
+	};
 
 	const removeKit = () =>
-		changing.run(async () => {
-			if (!installed) {
-				return;
-			}
-			const result = await reported(
-				uninstall({ installId: installed.installId })
-			);
+		run({ kind: "kit" }, async (copy) => {
+			const result = await reported(uninstall({ installId: copy.installId }));
 			if (!result) {
 				toast(KIT_PAGE.remove.failed, { variant: "danger" });
 			} else if (result.ok) {
 				forgetContacts(
-					installFills(
-						installed.installId,
-						useReachOutMemory.getState().contacts
-					)
+					installFills(copy.installId, useReachOutMemory.getState().contacts)
 				);
 				toast(KIT_PAGE.remove.done, { haptic: playSoftPress });
 			} else {
@@ -74,23 +89,18 @@ export function useInstalledKitChanges(installed: InstalledKit | null) {
 		});
 
 	const removeItem = (item: KitPageItem) =>
-		changing.run(async () => {
-			if (installed) {
-				toastRefused(
-					await reported(
-						remove({ installId: installed.installId, itemKey: item.itemKey })
-					)
-				);
-			}
+		run({ itemKey: item.itemKey, kind: "remove" }, async (copy) => {
+			toastRefused(
+				await reported(
+					remove({ installId: copy.installId, itemKey: item.itemKey })
+				)
+			);
 		});
 
 	const restoreItem = (item: KitPageItem) =>
-		changing.run(async () => {
-			if (!installed) {
-				return;
-			}
+		run({ itemKey: item.itemKey, kind: "restore" }, async (copy) => {
 			const result = await reported(
-				restore({ installId: installed.installId, itemKey: item.itemKey })
+				restore({ installId: copy.installId, itemKey: item.itemKey })
 			);
 			if (result?.ok) {
 				toast(ITEM.addedBack, { haptic: playAffirmativePress });
@@ -99,5 +109,5 @@ export function useInstalledKitChanges(installed: InstalledKit | null) {
 			}
 		});
 
-	return { removeItem, removeKit, restoreItem };
+	return { changing, removeItem, removeKit, restoreItem };
 }

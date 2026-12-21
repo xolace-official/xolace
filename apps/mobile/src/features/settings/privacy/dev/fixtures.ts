@@ -30,7 +30,7 @@ export const PRIVACY_TOP: State = {
 	appLock: { available: true, on: false, timeout: "1_minute" },
 	applying: false,
 	guessesToCheck: 2,
-	kitsOn: true,
+	holdsKits: true,
 	loading: false,
 	memory: true,
 	past: null,

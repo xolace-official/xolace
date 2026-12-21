@@ -5,7 +5,12 @@ import {
 	INSTALLED_PERSON,
 	THIS_PHONE,
 } from "../dev/fixtures";
-import { deviceFillKey, installFills, staleFills } from "./device-fills";
+import {
+	deviceFillKey,
+	installFills,
+	orphanFills,
+	staleFills,
+} from "./device-fills";
 
 describe("dropping contacts that are no longer this phone's fill", () => {
 	const kofi = {
@@ -43,5 +48,17 @@ describe("dropping a removed kit's contacts", () => {
 			installFills("install_1", { [mine]: contact, [other]: contact })
 		).toEqual([mine]);
 		expect(installFills("install_1", { [other]: contact })).toEqual([]);
+	});
+});
+
+describe("contacts for installs they no longer hold", () => {
+	it("are every key whose install isn't in the list, whatever its item key holds", () => {
+		const contact = { contactId: "c1", name: "Ama (test)", number: "+1" };
+		const held = deviceFillKey("install_1", "i:4");
+		const gone = deviceFillKey("install_2", "i4");
+		expect(
+			orphanFills(["install_1"], { [gone]: contact, [held]: contact })
+		).toEqual([gone]);
+		expect(orphanFills([], { [held]: contact })).toEqual([held]);
 	});
 });
