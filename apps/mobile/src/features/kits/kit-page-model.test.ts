@@ -54,18 +54,22 @@ describe("pageState", () => {
 			kind: "shelf" as const,
 			kit: TEAM_KIT,
 		};
-		expect(pageState(page, kept, THIS_PHONE)).toMatchObject({
-			contacts: { i4: kofi },
+		const contactsOf = (state: ReturnType<typeof pageState>) =>
+			state.phase === "ready" ? state.contacts : "not ready";
+		expect(contactsOf(pageState(page, kept, THIS_PHONE))).toEqual({
+			i4: kofi,
 		});
-		expect(pageState(page, kept, OTHER_PHONE)).toMatchObject({ contacts: {} });
-		expect(pageState(page, kept, null)).toMatchObject({ contacts: {} });
+		expect(contactsOf(pageState(page, kept, OTHER_PHONE))).toEqual({});
+		expect(contactsOf(pageState(page, kept, null))).toEqual({});
 		expect(
-			pageState(
-				{ isMaker: false, kind: "shelf", kit: TEAM_KIT },
-				{ "install_other:i4": kofi },
-				THIS_PHONE
+			contactsOf(
+				pageState(
+					{ isMaker: false, kind: "shelf", kit: TEAM_KIT },
+					{ "install_other:i4": kofi },
+					THIS_PHONE
+				)
 			)
-		).toMatchObject({ contacts: {} });
+		).toEqual({});
 	});
 
 	it("is closed for anything else, including a kind a newer server sends", () => {
