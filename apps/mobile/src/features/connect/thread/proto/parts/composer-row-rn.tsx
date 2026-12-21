@@ -11,8 +11,8 @@ import { cn } from "@/lib/cn";
 import { useTokenColor } from "@/lib/use-token-color";
 import { useProto } from "../proto-context";
 import { COUNTERPART } from "../proto-fixtures";
-import { composerOf } from "../use-proto-thread";
-import { Glass } from "./glass";
+import { composerOf, fallbackOf } from "../use-proto-thread";
+import { Glass, HAS_GLASS } from "./glass";
 
 const PLUS = { android: "add", ios: "plus" } as const;
 const ARROW = { android: "arrow_upward", ios: "arrow.up" } as const;
@@ -68,7 +68,9 @@ export function ComposerRow({
 	canSend: boolean;
 	onSend: () => void;
 }) {
-	const variant = composerOf(useProto().variant);
+	const proto = useProto().variant;
+	const variant = composerOf(proto);
+	const glass = HAS_GLASS && fallbackOf(proto) === null;
 	const muted = useTokenColor("muted");
 	const fg = useTokenColor("foreground");
 	const onAccent = useTokenColor("accent-foreground");
@@ -136,28 +138,52 @@ export function ComposerRow({
 					</View>
 				</Glass>
 				{/* Solid when it can send (WhatsApp's green circle): a glass tint set
-				    after mount doesn't repaint, so the accent can't live on the glass. */}
-				{canSend ? (
+				    after mount doesn't repaint, so the accent can't live on the glass.
+				    Without glass it stays one button that only changes colour: swapping
+				    it remounts the icon, which Android draws a beat late (a blank send). */}
+				{glass ? (
+					canSend ? (
+						<Pressable
+							accessibilityLabel="Send"
+							className="h-11 w-11 items-center justify-center rounded-full bg-accent"
+							hitSlop={6}
+							onPress={onSend}
+						>
+							<Icon
+								color={onAccent}
+								name={{ android: "send", ios: "paperplane.fill" }}
+								size={18}
+							/>
+						</Pressable>
+					) : (
+						<Glass
+							className="h-11 w-11 items-center justify-center"
+							radius={22}
+						>
+							<Icon
+								color={muted}
+								name={{ android: "send", ios: "paperplane.fill" }}
+								size={18}
+							/>
+						</Glass>
+					)
+				) : (
 					<Pressable
 						accessibilityLabel="Send"
-						className="h-11 w-11 items-center justify-center rounded-full bg-accent"
+						className={cn(
+							"h-11 w-11 items-center justify-center rounded-full",
+							canSend ? "bg-accent" : "border border-foreground/10 bg-surface"
+						)}
+						disabled={!canSend}
 						hitSlop={6}
 						onPress={onSend}
 					>
 						<Icon
-							color={onAccent}
+							color={canSend ? onAccent : muted}
 							name={{ android: "send", ios: "paperplane.fill" }}
 							size={18}
 						/>
 					</Pressable>
-				) : (
-					<Glass className="h-11 w-11 items-center justify-center" radius={22}>
-						<Icon
-							color={muted}
-							name={{ android: "send", ios: "paperplane.fill" }}
-							size={18}
-						/>
-					</Glass>
 				)}
 			</View>
 		);
