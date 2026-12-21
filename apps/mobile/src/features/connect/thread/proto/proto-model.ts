@@ -10,7 +10,14 @@ export type Status =
 	| "notSent"
 	| "blocked";
 
-export type CardKind = "crisis" | "howToRespond" | "warning" | "reportOutcome";
+export type CardKind =
+	| "crisis"
+	| "howToRespond"
+	| "warning"
+	| "reportOutcome"
+	// #1290: the seeker's card at accept, as a timeline card (A, B) or as C's big empty-thread hero.
+	| "safetyTips"
+	| "safetyHero";
 
 export interface ProtoMessage {
 	at: number;

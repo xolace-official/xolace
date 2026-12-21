@@ -1,6 +1,7 @@
 // PROTOTYPE (throwaway, #1271). The floating switcher: ‹ variant › plus a scenario panel
 // (offline, receive a message, composer state). Sits under the header because the
 // composer owns the bottom. Dev builds only (the route is __DEV__-gated).
+import { router } from "expo-router";
 import { useState } from "react";
 import { Pressable, View } from "react-native";
 import { useUniwind } from "uniwind";
@@ -13,6 +14,8 @@ import { type ComposerState, chromeOf } from "../use-proto-thread";
 import { VARIANTS } from "../variants/variants";
 
 const COMPOSER: ComposerState[] = ["open", "resting", "locked", "restricted"];
+/** #1290: the seeker's moments. `seekerLimit` comes from "Pick this back up" with 3 chats open. */
+const SEEKER_COMPOSER: ComposerState[] = ["open", "resting", "ended"];
 
 function Chip({
 	on,
@@ -110,16 +113,20 @@ export function Switcher({
 							}
 						/>
 					</View>
-					<View className="flex-row flex-wrap gap-1.5">
-						{COMPOSER.map((c) => (
-							<Chip
-								key={c}
-								label={c}
-								on={state.composer === c}
-								onPress={() => actions.setComposer(c)}
-							/>
-						))}
-					</View>
+					{state.seat ? (
+						<SeekerChips />
+					) : (
+						<View className="flex-row flex-wrap gap-1.5">
+							{COMPOSER.map((c) => (
+								<Chip
+									key={c}
+									label={c}
+									on={state.composer === c}
+									onPress={() => actions.setComposer(c)}
+								/>
+							))}
+						</View>
+					)}
 					<AppText className="text-[11px]" color="background" variant="caption">
 						Long-press a bubble · swipe right to reply
 						{chromeOf(variant) === "imessage"
@@ -130,5 +137,67 @@ export function Switcher({
 				</View>
 			) : null}
 		</View>
+	);
+}
+
+/** #1290: the seeker's seat. Take and moment remount the thread; the rest acts in place. */
+function SeekerChips() {
+	const { thread } = useProto();
+	const { state, actions } = thread;
+	const { seat } = state;
+	if (!seat) {
+		return null;
+	}
+	return (
+		<>
+			<View className="flex-row flex-wrap gap-1.5">
+				{(["a", "b", "c"] as const).map((t) => (
+					<Chip
+						key={t}
+						label={`Take ${t.toUpperCase()}`}
+						on={seat.take === t}
+						onPress={() => router.setParams({ seeker: t })}
+					/>
+				))}
+				<Chip
+					label="Just accepted"
+					on={seat.stage === "first"}
+					onPress={() => router.setParams({ stage: "first" })}
+				/>
+				<Chip
+					label="Long chat"
+					on={seat.stage === "rating"}
+					onPress={() => router.setParams({ stage: "rating" })}
+				/>
+			</View>
+			<View className="flex-row flex-wrap gap-1.5">
+				{SEEKER_COMPOSER.map((c) => (
+					<Chip
+						key={c}
+						label={c}
+						on={state.composer === c}
+						onPress={() => actions.moveTo(c)}
+					/>
+				))}
+				<Chip
+					label="3 chats open"
+					on={state.seekerFull}
+					onPress={() => actions.setSeekerFull(!state.seekerFull)}
+				/>
+				<Chip
+					label="Has Plus"
+					on={state.hasPlus}
+					onPress={() => actions.setHasPlus(!state.hasPlus)}
+				/>
+				<Chip
+					label="Rate from the menu"
+					onPress={() => actions.setRateOpen(true)}
+				/>
+			</View>
+			<AppText className="text-[11px]" color="background" variant="caption">
+				{state.spoken} messages · rating opens at 15
+				{state.myRating === undefined ? "" : ` · rated ★${state.myRating}`}
+			</AppText>
+		</>
 	);
 }

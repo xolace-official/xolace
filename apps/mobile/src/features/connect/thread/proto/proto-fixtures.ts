@@ -191,6 +191,49 @@ export function seedTimeline(now: number): TimelineItem[] {
 	];
 }
 
+/** #1290: the seeker's seat. Which take, and which moment of the chat it opens on. */
+export type Take = "a" | "b" | "c";
+export type SeekerStage = "first" | "rating";
+
+/**
+ * The seeker's thread. `first`: just accepted, nothing said yet, with the safety_tips card
+ * where each take puts it (A before the accepted event, B after it, C as the empty thread's
+ * hero). `rating`: the usual long thread (18 messages, past the 15 that rating needs), with
+ * the seeker's card in place of the Xolacer's.
+ */
+export function seekerTimeline(
+	now: number,
+	take: Take,
+	stage: SeekerStage
+): TimelineItem[] {
+	if (stage === "rating") {
+		return seedTimeline(now).map((i) =>
+			i.kind === "card" && i.card === "howToRespond"
+				? { ...i, card: "safetyTips" }
+				: i
+		);
+	}
+	const event: TimelineItem = {
+		at: now - 60_000,
+		id: "e-accepted",
+		kind: "event",
+		text: `${COUNTERPART.name} accepted. Say hello when you're ready.`,
+	};
+	if (take === "c") {
+		return [
+			event,
+			{ at: now - 59_000, card: "safetyHero", id: "c-hero", kind: "card" },
+		];
+	}
+	const card: TimelineItem = {
+		at: now - 59_000,
+		card: "safetyTips",
+		id: "c-tips",
+		kind: "card",
+	};
+	return take === "a" ? [card, event] : [event, card];
+}
+
 export const CARD_COPY = {
 	crisis: {
 		body: "If you're thinking about ending your life, you can talk to someone right now, any time.",
@@ -206,6 +249,17 @@ export const CARD_COPY = {
 		body: "We looked at what you reported and took action. Thanks for keeping Xolace kind.",
 		cta: "OK",
 		title: "About your report",
+	},
+	// Placeholder wording: slice B6 writes the real card.
+	safetyHero: {
+		body: "Amara is a trained peer, not a therapist. Keep your full name, address and socials to yourself. Long-press any message to report it. Help is one tap away, top right.",
+		cta: "How chats stay safe",
+		title: "You and Amara can talk now",
+	},
+	safetyTips: {
+		body: "Amara is a trained peer, not a therapist. Keep your full name, address and socials to yourself. Long-press any message to report it. Help is one tap away, top right.",
+		cta: "How chats stay safe",
+		title: "Before you start",
 	},
 	warning: {
 		body: "A message you sent broke the community rules. Another may restrict your chats.",

@@ -6,13 +6,16 @@ import { Icon, type IconName } from "@/components/shared/icon";
 import { PressScale } from "@/components/shared/press-scale";
 import { cn } from "@/lib/cn";
 import { useTokenColor } from "@/lib/use-token-color";
-import { CARD_COPY } from "../proto-fixtures";
+import { XolacerAvatar } from "../../../parts/xolacer-avatar";
+import { CARD_COPY, COUNTERPART } from "../proto-fixtures";
 import type { CardKind } from "../proto-model";
 
 const ICON: Record<CardKind, IconName> = {
 	crisis: { android: "health_and_safety", ios: "lifepreserver.fill" },
 	howToRespond: { android: "visibility_off", ios: "eye.slash" },
 	reportOutcome: { android: "flag", ios: "flag.fill" },
+	safetyHero: { android: "shield", ios: "checkmark.shield" },
+	safetyTips: { android: "shield", ios: "checkmark.shield" },
 	warning: { android: "warning", ios: "exclamationmark.triangle.fill" },
 };
 
@@ -26,6 +29,9 @@ export function PrivateCard({
 	const copy = CARD_COPY[kind];
 	const crisis = kind === "crisis";
 	const ink = useTokenColor(crisis ? "danger-ink" : "accent-ink");
+	if (kind === "safetyHero") {
+		return <SafetyHero />;
+	}
 	return (
 		<View
 			className={cn(
@@ -68,6 +74,34 @@ export function PrivateCard({
 					variant="callout"
 					weight="semibold"
 				>
+					{copy.cta}
+				</AppText>
+			</PressScale>
+		</View>
+	);
+}
+
+/** #1290 take C: the empty thread is the card. Centred, big, the Xolacer's face on top. */
+function SafetyHero() {
+	const copy = CARD_COPY.safetyHero;
+	const ink = useTokenColor("accent-ink");
+	return (
+		<View className="mx-10 mt-16 mb-6 items-center gap-3">
+			<XolacerAvatar id={COUNTERPART.id} name={COUNTERPART.name} size={84} />
+			<AppText center className="mt-2" variant="headline">
+				{copy.title}
+			</AppText>
+			<AppText
+				center
+				className="leading-[21px]"
+				color="muted"
+				variant="callout"
+			>
+				{copy.body}
+			</AppText>
+			<PressScale className="mt-1 flex-row items-center gap-1.5">
+				<Icon color={ink} name={ICON.safetyTips} size={14} />
+				<AppText color="accentInk" variant="footnote" weight="semibold">
 					{copy.cta}
 				</AppText>
 			</PressScale>

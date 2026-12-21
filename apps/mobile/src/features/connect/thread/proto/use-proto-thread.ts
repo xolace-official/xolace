@@ -1,10 +1,32 @@
 // PROTOTYPE (throwaway, #1271). In-memory fake of the Chat v1 send path: the outbox
 // states, arrivals, reactions, edits and deletes. No backend.
 import { useRef, useState } from "react";
-import { INCOMING_LINES, seedTimeline } from "./proto-fixtures";
+import {
+	INCOMING_LINES,
+	type SeekerStage,
+	seedTimeline,
+	seekerTimeline,
+	type Take,
+} from "./proto-fixtures";
 import type { ProtoMessage, TimelineItem } from "./proto-model";
 
-export type ComposerState = "open" | "resting" | "locked" | "restricted";
+export type ComposerState =
+	| "open"
+	| "resting"
+	| "locked"
+	| "restricted"
+	// #1290, the seeker's seat: the chat ended, or a pick-back-up refused on the 3-chat limit.
+	| "ended"
+	| "seekerLimit";
+
+/** #1290: the thread seen from the seeker's side, in one of the three takes. */
+export interface Seat {
+	stage: SeekerStage;
+	take: Take;
+}
+
+/** The server's rule today: 15 messages before a seeker can rate (`canRate`). */
+export const MIN_MESSAGES_TO_RATE = 15;
 export type Variant =
 	| "imessage"
 	| "signal"
@@ -49,10 +71,18 @@ const SEND_MS = 700;
 const READ_MS = 2600;
 const DRAIN_STEP_MS = 250;
 
-export function useProtoThread() {
+export function useProtoThread(seat: Seat | null = null) {
 	const [items, setItems] = useState<TimelineItem[]>(() =>
-		seedTimeline(Date.now())
+		seat
+			? seekerTimeline(Date.now(), seat.take, seat.stage)
+			: seedTimeline(Date.now())
 	);
+	// #1290: the seeker's rating, and the two things that decide the pick-back-up refusal.
+	const [myRating, setMyRating] = useState<number | undefined>(undefined);
+	const [rateOpen, setRateOpen] = useState(false);
+	const [prompted, setPrompted] = useState(false);
+	const [seekerFull, setSeekerFull] = useState(false);
+	const [hasPlus, setHasPlus] = useState(false);
 	const [offline, setOfflineState] = useState(false);
 	const [composer, setComposer] = useState<ComposerState>("open");
 	const [replyTo, setReplyTo] = useState<ProtoMessage | null>(null);
@@ -175,29 +205,68 @@ export function useProtoThread() {
 		setDraft("");
 	};
 
+	const spoken = items.filter(
+		(i) => i.kind === "message" && !i.deleted && i.status !== "blocked"
+	).length;
+	const canRate = seat !== null && spoken >= MIN_MESSAGES_TO_RATE;
+
+	/** Resting or ending is the prompt's moment: A raises its sheet once, by itself. */
+	const moveTo = (next: ComposerState) => {
+		setComposer(next);
+		const settled = next === "resting" || next === "ended";
+		if (
+			seat?.take === "a" &&
+			settled &&
+			canRate &&
+			!prompted &&
+			myRating === undefined
+		) {
+			setPrompted(true);
+			setTimeout(() => setRateOpen(true), 450);
+		}
+	};
+	const pickBackUp = () => moveTo(seekerFull ? "seekerLimit" : "open");
+	const rate = (n: number) => {
+		setMyRating(n);
+		setRateOpen(false);
+	};
+
 	return {
 		actions: {
 			cancelEdit,
 			editBlocked,
+			moveTo,
+			pickBackUp,
+			rate,
 			react,
 			receive,
 			remove,
 			send,
 			setComposer,
 			setDraft,
+			setHasPlus,
 			setOffline,
+			setRateOpen,
 			setReplyTo,
 			setReporting,
+			setSeekerFull,
 			startEdit,
 		},
 		state: {
+			canRate,
 			composer,
 			draft,
 			editing,
+			hasPlus,
 			items,
+			myRating,
 			offline,
+			rateOpen,
 			replyTo,
 			reporting,
+			seat,
+			seekerFull,
+			spoken,
 			typing,
 		},
 	};

@@ -23,12 +23,15 @@ import { useTokenColor } from "@/lib/use-token-color";
 import { useProto } from "../proto-context";
 import { COUNTERPART } from "../proto-fixtures";
 import { countGraphemes } from "../proto-model";
+import type { ProtoThread } from "../use-proto-thread";
 import { type Fallback, fallbackOf } from "../use-proto-thread";
 import { ComposerRow } from "./composer-row";
 import { ComposerRow as RnRow } from "./composer-row-rn";
 import { DroidComposerRow } from "./droid-composer";
 import { Glass } from "./glass";
+import { back } from "./header-shared";
 import { NativeComposerRow } from "./native-composer";
+import { RateStrip } from "./seeker-rate";
 
 const MAX_GRAPHEMES = 2000;
 
@@ -66,14 +69,43 @@ function Notice({
 	);
 }
 
-function notice(composer: string, reopen: () => void): ReactNode | null {
+function notice(
+	state: ProtoThread["state"],
+	actions: ProtoThread["actions"]
+): ReactNode | null {
+	const { composer } = state;
 	if (composer === "resting") {
 		return (
 			<Notice
 				body={`You or ${COUNTERPART.name} rested this chat. Either of you can pick it back up.`}
 				cta="Pick this back up"
-				onCta={reopen}
+				onCta={actions.pickBackUp}
 				title="This chat is resting"
+			/>
+		);
+	}
+	if (composer === "seekerLimit") {
+		// #1290: the server refused the pick-back-up (`seeker_limit`). v1 shows no upsell;
+		// `hasPlus` only decides whether the slot for one exists later.
+		return (
+			<View className="gap-2">
+				<Notice
+					body={`You've got 3 chats going. Let one of them rest, then pick this one back up.`}
+					cta="See your chats"
+					onCta={back}
+					title="You can't pick this up yet"
+				/>
+				{state.hasPlus ? null : <PlusSlot />}
+			</View>
+		);
+	}
+	if (composer === "ended") {
+		return (
+			<Notice
+				body={`${COUNTERPART.name} ended this chat. You can still read it, and find someone else on the roster.`}
+				cta="Find a Xolacer"
+				onCta={back}
+				title="This chat has ended"
 			/>
 		);
 	}
@@ -94,6 +126,17 @@ function notice(composer: string, reopen: () => void): ReactNode | null {
 		);
 	}
 	return null;
+}
+
+/** Where a Plus upsell would go on `seeker_limit` without Plus. Empty in v1. */
+function PlusSlot() {
+	return (
+		<View className="items-center rounded-[18px] border border-separator border-dashed px-4 py-2">
+			<AppText color="subtle" variant="caption">
+				Plus upsell slot · later, not v1
+			</AppText>
+		</View>
+	);
 }
 
 /** D's row, or the one each no-glass take draws. */
@@ -145,7 +188,7 @@ export function Composer({
 		actions.send(state.draft);
 	};
 	const strip = state.editing ?? state.replyTo;
-	const replaced = notice(state.composer, () => actions.setComposer("open"));
+	const replaced = notice(state, actions);
 	return (
 		<View
 			className="absolute right-0 bottom-0 left-0 px-3 pt-3"
@@ -208,6 +251,7 @@ export function Composer({
 					</Glass>
 				</Animated.View>
 			) : null}
+			<RateStrip />
 			{replaced ?? <TakeRow canSend={canSend} fb={fb} onSend={send} />}
 			{tooLong ? (
 				<AppText className="mt-1 ml-14" color="dangerInk" variant="caption">

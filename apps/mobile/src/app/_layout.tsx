@@ -231,6 +231,7 @@ const AppContent = () => {
 						options={{ gestureEnabled: false, headerShown: false }}
 					/>
 					<Stack.Screen name="proto-thread" />
+					<Stack.Screen name="proto-seeker" options={{ headerShown: false }} />
 				</Stack.Protected>
 			</Stack>
 		</>

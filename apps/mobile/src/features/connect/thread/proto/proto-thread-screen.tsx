@@ -19,6 +19,7 @@ import { useEffectiveReducedMotion } from "@/lib/motion/use-effective-reduced-mo
 import { Composer } from "./parts/composer";
 import { MessageMenu } from "./parts/message-menu";
 import { ReportSheet } from "./parts/report-sheet";
+import { EndedMoment, RatePill, RateSheet } from "./parts/seeker-rate";
 import { Switcher } from "./parts/switcher";
 import { headerHeight, ThreadHeader } from "./parts/thread-header";
 import { ThreadList } from "./parts/thread-list";
@@ -28,18 +29,35 @@ import {
 	type Pointer,
 	ProtoProvider,
 } from "./proto-context";
+import type { Take } from "./proto-fixtures";
 import { buildRows, type ProtoMessage } from "./proto-model";
-import { useProtoThread, type Variant } from "./use-proto-thread";
+import { type Seat, useProtoThread, type Variant } from "./use-proto-thread";
 import { VARIANTS } from "./variants/variants";
 
 const HIGHLIGHT_MS = 1400;
 
+/**
+ * #1290: `&seeker=a|b|c&stage=first|rating` opens the thread from the seeker's side, in one
+ * of the seeker's-side takes. A new seat is a fresh thread, so it remounts.
+ */
 export function ProtoThreadScreen() {
+	const params = useLocalSearchParams<{ seeker?: string; stage?: string }>();
+	const take = params.seeker as Take | undefined;
+	const seat: Seat | null =
+		take === "a" || take === "b" || take === "c"
+			? { stage: params.stage === "rating" ? "rating" : "first", take }
+			: null;
+	return (
+		<Thread key={seat ? `${seat.take}-${seat.stage}` : "plain"} seat={seat} />
+	);
+}
+
+function Thread({ seat }: { seat: Seat | null }) {
 	const params = useLocalSearchParams<{ variant?: Variant }>();
 	const variant: Variant = VARIANTS.some((v) => v.key === params.variant)
 		? (params.variant as Variant)
 		: "imessage";
-	const raw = useProtoThread();
+	const raw = useProtoThread(seat);
 	const reveal = useSharedValue(0);
 	const [menu, setMenu] = useState<{
 		message: ProtoMessage;
@@ -150,7 +168,10 @@ export function ProtoThreadScreen() {
 					/>
 				</KeyboardStickyView>
 			</KeyboardGestureArea>
+			<RatePill />
+			<EndedMoment />
 			<Switcher onVariant={step} top={header + 6} />
+			<RateSheet />
 			{menu ? (
 				<MessageMenu onClose={() => setMenu(null)} target={menu} />
 			) : null}
