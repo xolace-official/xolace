@@ -168,6 +168,35 @@ export function renderRecall(lines: string[]): string {
 	return `Past moments that may connect to what they just said. Bring one up only if it truly fits:\n${lines.map((l) => `- ${l}`).join("\n")}`;
 }
 
+/**
+ * One line of Talk's tool block (#1250): the tool, when it helps, and for a
+ * kit item the kit it came from, never its maker or how anyone else used it.
+ */
+export function toolLine(tool: {
+	kit?: string;
+	name: string;
+	whenToUse: string;
+}): string {
+	const from = tool.kit
+		? ` (from "${tool.kit}", a support kit they installed)`
+		: " (their own)";
+	return `${tool.name}: ${tool.whenToUse}${from}`;
+}
+
+const TOOLS_RULES = [
+	"Name one only when they describe a moment it fits or ask what might help, in your own words, as something they could try if they want; never suggest one unasked",
+	"For an item from a support kit you may say it's from a kit they installed, never who made the kit or how anyone else used it",
+	"Bring up a kit item at most once in this conversation, and no other kit item after it; if they turn it down or don't want it, never raise it again",
+].join(". ");
+
+/** Talk's tool block: the tools that best fit what they just said (#1250). */
+export function renderTools(lines: string[]): string {
+	if (!lines.length) {
+		return "";
+	}
+	return `Things they have for moments like this one (${TOOLS_RULES}):\n${lines.map((l) => `- ${l}`).join("\n")}`;
+}
+
 export function talkSystem(
 	agentSystem: string,
 	memory: { memory: string; recall: string } | null,

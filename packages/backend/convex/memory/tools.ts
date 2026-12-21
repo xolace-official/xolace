@@ -1,4 +1,5 @@
 import { type Infer, v } from "convex/values";
+import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import {
 	internalMutation,
@@ -8,7 +9,6 @@ import {
 } from "../_generated/server";
 import { creditsAnchoredTool } from "../followUps/anchors";
 import { sessionOfCard } from "../followUps/cardSession";
-import { kitsEnabled } from "../kits/switch";
 import type { KitItem } from "../kits/validators";
 import { requireAuth } from "../lib/auth";
 import { TOOL_LABEL } from "../rag";
@@ -18,16 +18,18 @@ import {
 	anchoredTool,
 	type MemoryAccess,
 	memoryAccess,
+	memorySetting,
 	timezoneOf,
 	toolUsedBetween,
 } from "./gate";
 import { isTold } from "./itemPolicy";
+import type { LaneItem } from "./items";
 import type {
 	MemoryItemTool,
 	MemoryItemType,
 	ToolOpens,
 } from "./itemValidators";
-import { isKitTool, KIT_TOOL_MARK, kitSourceOf } from "./kitTools";
+import { isKitTool, KIT_TOOL_MARK, kitSourceOf, mayShowTool } from "./kitTools";
 import { answerCredit, KIT_TOOL_WEIGHT, toolWeightAfter } from "./toolOutcomes";
 
 const TOOL_LANE_IMPORTANCE = 1;
@@ -261,13 +263,16 @@ async function startedBefore(
 	);
 }
 
+/** Marks a tool used from a check-in's sheet: a kit tool only while kits are on. */
 export async function markToolUsed(
 	ctx: MutationCtx,
 	access: MemoryAccess,
 	toolId: Id<"memory_items">,
 	now: number
 ): Promise<Id<"memory_items"> | null> {
-	return (await markToolUsedNow(ctx, access, toolId, now))?._id ?? null;
+	return (
+		(await markToolUsedNow(ctx, access, toolId, now, mayShowTool))?._id ?? null
+	);
 }
 
 /**
@@ -331,16 +336,13 @@ export const markUsed = mutation({
 		if (PLAIN_ITEM_SIGNALS.has(signal)) {
 			return null;
 		}
-		await markUsedBy(ctx, profile._id, toolId, signal, ownOrKitsOn);
+		await markUsedBy(ctx, profile._id, toolId, signal, mayShowTool);
 		return null;
 	},
 	returns: v.null(),
 });
 
 export type UsedSignal = Infer<typeof usedSignalValidator>;
-
-const ownOrKitsOn = (tool: Doc<"memory_items">) =>
-	!isKitTool(tool) || kitsEnabled();
 
 /**
  * The person's own action on their own tool, as on What Xolace remembers:
@@ -390,8 +392,8 @@ async function sourceKit(ctx: QueryCtx, kitId: string) {
  * A kit item becomes a confirmed tool of the installer's (`source: kit`),
  * pointing at its content through `opens`, at a confirmed tool's starting
  * weight. Kit tools stay separate from matching own tools: nothing merges.
- * It stays out of the tool lane, so recall and fitting never find it, until
- * #1250 restores lane embedding here and backfills it (`./kitTools`).
+ * It goes into the tool lane (#1250), so fitting and Talk's tool block find
+ * it beside their own tools, personal memory on or off (`./kitTools`).
  */
 export async function addKitTool(
 	ctx: MutationCtx,
@@ -434,7 +436,35 @@ export async function addKitTool(
 		type: "tool",
 		version: 1,
 	});
+	await queueKitToolLane(ctx, access.profileId, [
+		{
+			id,
+			...itemLaneEntry({
+				importance: KIT_TOOL_WEIGHT,
+				text: item.name,
+				tool,
+				type: "tool",
+			}),
+		},
+	]);
 	return id;
+}
+
+/** Embeds kit tools into the tool lane; reruns replace an entry by its key. */
+export async function queueKitToolLane(
+	ctx: MutationCtx,
+	profileId: Id<"emotional_profiles">,
+	items: LaneItem[]
+): Promise<void> {
+	if (items.length === 0) {
+		return;
+	}
+	const { generation } = await memorySetting(ctx, profileId);
+	await ctx.scheduler.runAfter(0, internal.memory.items.embedItems, {
+		generation,
+		items,
+		profileId,
+	});
 }
 
 function toolOpens(item: KitItem): ToolOpens | undefined {

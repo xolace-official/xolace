@@ -494,7 +494,11 @@ describe("removing and restoring one item", () => {
 				installId: copy._id,
 				itemKey: timer.itemKey,
 			})
-		).toEqual({ minutes: 10, name: "Fifteen minutes away" });
+		).toEqual({
+			minutes: 10,
+			name: "Fifteen minutes away",
+			sayable: "Fifteen minutes away",
+		});
 		const left = (await kitToolsLeft(u)).map((t) => t._id);
 		expect(left).not.toContain(timer.toolId);
 		expect(left).not.toContain(later);

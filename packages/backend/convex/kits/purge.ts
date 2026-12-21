@@ -16,7 +16,8 @@ const CARDS_PAGE = 100;
  * outcome events and planned check-ins (`purgeKitToolsPage`), then clears what
  * follow-up cards still say about those tools: a tool anchor with its answer
  * and planned nudge, fitting tools, a pick, a start, and an outcome event's
- * note of moving credit off one. Nothing with that install id is left.
+ * note of moving credit off one, and what a live Talk's tool block holds of
+ * them (#1250). Nothing with that install id is left.
  *
  * Each batch runs one paginated query, and Convex allows one per function: a
  * mutation calls `purgePage` at most once, and never beside another paginating
@@ -142,6 +143,7 @@ export async function purgePage(
 			await ctx.db.delete("kit_purges", purge._id);
 			return false;
 		}
+		await clearToolsInTalk(ctx, purge.emotionalProfileId, new Set(deleted));
 		await ctx.db.patch("kit_purges", purge._id, { deleted, phase: "cards" });
 		return true;
 	}
@@ -163,6 +165,41 @@ export async function purgePage(
 		cardsCursor: page.continueCursor,
 	});
 	return true;
+}
+
+const LIVE_TALKS = 50;
+
+/**
+ * What a live Talk holds of purged tools, gone (#1250): their lines in its
+ * tool block, and its one kit item, so a new one may show.
+ */
+async function clearToolsInTalk(
+	ctx: MutationCtx,
+	profileId: Id<"emotional_profiles">,
+	gone: ReadonlySet<Id<"memory_items">>
+): Promise<void> {
+	const talks = await ctx.db
+		.query("sessions")
+		.withIndex("by_profile_state", (q) =>
+			q.eq("emotionalProfileId", profileId).eq("state", "initiated")
+		)
+		.order("desc")
+		.take(LIVE_TALKS);
+	for (const talk of talks) {
+		const held = talk.talkRecall;
+		const tools = held?.tools?.filter((t) => !gone.has(t.id));
+		const kitGone = held?.kitTool !== undefined && gone.has(held.kitTool);
+		if (held && (kitGone || tools?.length !== held.tools?.length)) {
+			const { kitTool, ...rest } = held;
+			await ctx.db.patch("sessions", talk._id, {
+				talkRecall: {
+					...rest,
+					...(tools ? { tools } : {}),
+					...(kitTool && !kitGone ? { kitTool } : {}),
+				},
+			});
+		}
+	}
 }
 
 /**

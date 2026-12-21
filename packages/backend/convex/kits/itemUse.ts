@@ -7,6 +7,7 @@ import {
 	closed,
 	done,
 	itemChangeResult,
+	sayableItemName,
 	theirInstalledItem,
 	unavailable,
 } from "./installItems";
@@ -43,18 +44,37 @@ export const timer = query({
 		if (!found) {
 			return null;
 		}
-		const { entry, item } = found;
+		const { entry, install, item } = found;
 		if (!(item.kind === "plain" && item.action?.kind === "timer")) {
 			return null;
 		}
+		const kit = await ctx.db.get("kits", install.kitId);
+		const version = await ctx.db.get("kit_versions", install.versionId);
+		const sayable =
+			kit && version
+				? await sayableItemName(ctx, item.name, {
+						name: version.name,
+						needs: kit.needs,
+					})
+				: undefined;
 		return {
 			minutes: entry.timerMinutes ?? item.action.minutes,
 			name: item.name,
+			...(sayable ? { sayable } : {}),
 		};
 	},
 	returns: v.union(
 		v.null(),
-		v.object({ minutes: v.number(), name: v.string() })
+		v.object({
+			minutes: v.number(),
+			name: v.string(),
+			/**
+			 * The item's name as its end notice may show it on a lock screen
+			 * (#1250): absent when it touches care or shares a word with the
+			 * kit's name or needs, and the notice then names nothing.
+			 */
+			sayable: v.optional(v.string()),
+		})
 	),
 });
 

@@ -204,7 +204,28 @@ export const sessionsTables = {
 		talkMirrorLater: v.optional(v.boolean()),
 		talkMirrorRetries: v.optional(v.number()),
 		talkRecall: v.optional(
-			v.object({ lines: v.array(v.string()), surfaced: v.array(v.string()) })
+			v.object({
+				/**
+				 * The one kit tool chain this conversation may name (#1250): the
+				 * first its tool block showed. No other kit item shows after it.
+				 */
+				kitTool: v.optional(v.id("memory_items")),
+				lines: v.array(v.string()),
+				surfaced: v.array(v.string()),
+				/**
+				 * Talk's tool block (#1250): the tools that best fit what they
+				 * just said, their own and kit ones, each as its line.
+				 */
+				tools: v.optional(
+					v.array(
+						v.object({
+							id: v.id("memory_items"),
+							kit: v.optional(v.boolean()),
+							line: v.string(),
+						})
+					)
+				),
+			})
 		),
 		talkSafety: v.optional(talkPeakValidator),
 		talkSlowed: v.optional(v.boolean()),

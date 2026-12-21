@@ -1,6 +1,7 @@
 import { ConvexError, v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import { mutation, type QueryCtx, query } from "../_generated/server";
+import { shownTools } from "../kits/installItems";
 import { requireAuth } from "../lib/auth";
 import { clientNow, queryNowArg } from "../lib/queryClock";
 import {
@@ -67,9 +68,14 @@ async function choicesFor(
 	) {
 		return [];
 	}
-	const tools = await toolsToOffer(ctx, access, card.fittingTools ?? [], now);
+	const tools = await shownTools(
+		ctx,
+		await toolsToOffer(ctx, access, card.fittingTools ?? [], now)
+	);
 	return tools
-		.flatMap((t) => (t.tool?.name ? [{ id: t._id, name: t.tool.name }] : []))
+		.flatMap(({ tool: t }) =>
+			t.tool?.name ? [{ id: t._id, name: t.tool.name }] : []
+		)
 		.slice(0, HELPED_CHOICES);
 }
 

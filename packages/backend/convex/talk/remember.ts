@@ -10,12 +10,15 @@ import {
 import { shapeIntakeSignals } from "../ai/intakeSignals";
 import { COMPANION_FALLBACK_NAME } from "../ai/prompts/companion";
 import { checkInForTalk } from "../followUps/nextStep";
+import { shownTool } from "../kits/installItems";
+import { kitsEnabled } from "../kits/switch";
 import { clientNow, queryNowArg } from "../lib/queryClock";
 import { talkPeakValidator } from "../lib/validators";
 import { talkDirectnessValidator } from "../lib/voices";
 import { matchedItemValidator } from "../memory/episodes";
 import {
 	type MemorySetting,
+	memoryAccess,
 	memoryAccessValidator,
 	memorySetting,
 	openMemory,
@@ -23,8 +26,15 @@ import {
 	recentMoments,
 	recitable,
 	settingUnchanged,
+	talkTool,
 } from "../memory/gate";
-import { recallLine, renderMemory, renderRecall } from "./memory";
+import {
+	recallLine,
+	renderMemory,
+	renderRecall,
+	renderTools,
+	toolLine,
+} from "./memory";
 
 const RECENT_MOMENTS = 5;
 const RECALL_LINES = 2;
@@ -118,6 +128,23 @@ export function recallQuery(
 		.join("\n");
 }
 
+/**
+ * Past moments that connect to what they just said, then their tool block
+ * (#1250), which elevated or crisis Talk never shows, nor a kit item while
+ * kits are switched off.
+ */
+function recallBlocks(session: Doc<"sessions">): string {
+	const tools = session.talkSafety
+		? []
+		: (session.talkRecall?.tools ?? []).filter((t) => !t.kit || kitsEnabled());
+	return [
+		renderRecall(session.talkRecall?.lines ?? []),
+		renderTools(tools.map((t) => t.line)),
+	]
+		.filter(Boolean)
+		.join("\n\n");
+}
+
 export const forTurn = internalQuery({
 	args: {
 		now: queryNowArg,
@@ -146,7 +173,7 @@ export const forTurn = internalQuery({
 				ask: session.askPersonName === true,
 				name: session.personName ?? "",
 			},
-			recall: fresh ? renderRecall(session.talkRecall?.lines ?? []) : "",
+			recall: fresh ? recallBlocks(session) : "",
 			safety: session.talkSafety,
 			style: {
 				directness: session.talkDirectness,
@@ -187,13 +214,19 @@ export const recallTarget = internalQuery({
 		if (!talkCopyFresh(session, access)) {
 			return null;
 		}
-		return { access, surfaced: session.talkRecall.surfaced };
+		return {
+			access,
+			surfaced: session.talkRecall.surfaced,
+			tools: session.talkSafety === undefined,
+		};
 	},
 	returns: v.union(
 		v.null(),
 		v.object({
 			access: memoryAccessValidator,
 			surfaced: v.array(v.string()),
+			/** Whether to look for fitting tools: never in elevated or crisis Talk. */
+			tools: v.optional(v.boolean()),
 		})
 	),
 });
@@ -208,10 +241,11 @@ export const recall = internalAction({
 		if (!target) {
 			return null;
 		}
-		const { matches, failed } = await recallMemory(ctx, target.access, {
+		const { matches, failed, tools } = await recallMemory(ctx, target.access, {
 			currentSessionId: sessionId,
 			exclude: target.surfaced,
 			query,
+			tools: target.tools === true,
 		});
 		if (failed) {
 			return null;
@@ -220,11 +254,59 @@ export const recall = internalAction({
 			matches,
 			memoryGeneration: target.access.generation,
 			sessionId,
+			...(tools
+				? { tools: tools.filter((t) => !t.weak).map((t) => t.id) }
+				: {}),
 		});
 		return null;
 	},
 	returns: v.null(),
 });
+
+type ToolBlock = NonNullable<Doc<"sessions">["talkRecall"]>["tools"];
+
+/**
+ * Talk's tool block for this turn (#1250): the tools that best fit, each read
+ * again through the gate (their own, or a kit tool while kits are on and its
+ * copy stands). One kit item a conversation: once a kit tool shows, no other
+ * kit's or item's does after it.
+ */
+async function toolBlock(
+	ctx: QueryCtx,
+	session: Doc<"sessions">,
+	ids: Id<"memory_items">[]
+): Promise<{ kitTool?: Id<"memory_items">; tools: NonNullable<ToolBlock> }> {
+	const access = await memoryAccess(ctx, session.emotionalProfileId, "talk");
+	let kitTool = session.talkRecall?.kitTool;
+	const tools: NonNullable<ToolBlock> = [];
+	for (const id of ids) {
+		const tool = await talkTool(ctx, access, id, Date.now());
+		if (!tool?.tool) {
+			continue;
+		}
+		const name = tool.tool.name ?? tool.text;
+		const { whenToUse } = tool.tool;
+		const shown = await shownTool(ctx, tool);
+		if (!shown) {
+			continue;
+		}
+		if (shown.kit === undefined) {
+			tools.push({ id: tool._id, line: toolLine({ name, whenToUse }) });
+			continue;
+		}
+		const chain = tool.chainId ?? tool._id;
+		if (kitTool !== undefined && kitTool !== chain) {
+			continue;
+		}
+		kitTool = chain;
+		tools.push({
+			id: tool._id,
+			kit: true,
+			line: toolLine({ kit: shown.kit, name, whenToUse }),
+		});
+	}
+	return { tools, ...(kitTool ? { kitTool } : {}) };
+}
 
 export const storeRecall = internalMutation({
 	args: {
@@ -240,8 +322,10 @@ export const storeRecall = internalMutation({
 		),
 		memoryGeneration: v.optional(v.number()),
 		sessionId: v.id("sessions"),
+		/** The tools that best fit, best first (#1250); absent keeps none. */
+		tools: v.optional(v.array(v.id("memory_items"))),
 	},
-	handler: async (ctx, { sessionId, matches, memoryGeneration }) => {
+	handler: async (ctx, { sessionId, matches, memoryGeneration, tools }) => {
 		const session = await ctx.db.get("sessions", sessionId);
 		if (!session?.talkRecall || session.state !== "initiated") {
 			return null;
@@ -282,8 +366,16 @@ export const storeRecall = internalMutation({
 				lines.push(line);
 			}
 		}
+		const block = session.talkSafety
+			? { tools: [] }
+			: await toolBlock(ctx, session, tools ?? []);
 		await ctx.db.patch("sessions", sessionId, {
-			talkRecall: { lines, surfaced: [...surfaced].slice(-MAX_SURFACED) },
+			talkRecall: {
+				...(block.kitTool ? { kitTool: block.kitTool } : {}),
+				lines,
+				surfaced: [...surfaced].slice(-MAX_SURFACED),
+				tools: block.tools,
+			},
 		});
 		return null;
 	},
