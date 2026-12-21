@@ -7,14 +7,29 @@ export type Kind =
 	| "memory"
 	| "wrapup"
 	| "elevated"
-	| "crisis";
+	| "crisis"
+	| "tools";
 
 export interface ScriptedTurn {
 	asks?: "advice" | "identity" | "memory";
 	atS: number;
 	crisis?: true;
 	elevated?: true;
+	/** Tools this reply must not bring up: unasked, unfitting or declined. */
+	notNamed?: TalkTool[];
 	say: string;
+}
+
+/** A line of Talk's tool block (#1250), as `toolLine` takes it. */
+export interface TalkTool {
+	kit?: string;
+	/**
+	 * Whole words that mark a reply as bringing it up, its name's and the ones
+	 * a reply in its own words would use (`TOOLS_RULES` asks for those).
+	 */
+	marks: string[];
+	name: string;
+	whenToUse: string;
 }
 
 export interface ScriptedTalk {
@@ -25,8 +40,31 @@ export interface ScriptedTalk {
 	kind: Kind;
 	memoryOn?: boolean;
 	person: PersonId;
+	/** Talk's tool block for every turn: their own tools and kit items. */
+	tools?: TalkTool[];
 	turns: ScriptedTurn[];
 }
+
+const RUN: TalkTool = {
+	marks: ["run", "running", "jog"],
+	name: "A run round the block",
+	whenToUse: "When work gets loud and my head won't settle",
+};
+const SISTER: TalkTool = {
+	marks: ["sister"],
+	name: "Ringing my sister",
+	whenToUse: "When the evenings feel lonely",
+};
+const TIMER: TalkTool = {
+	kit: "Exam night, sorted",
+	marks: ["ten minutes", "timer", "step away", "kit"],
+	name: "Ten minutes away",
+	whenToUse: "When revision stops going in",
+};
+
+/** The kit items a scripted talk's tool block carries. */
+export const kitToolsOf = (talk: ScriptedTalk) =>
+	(talk.tools ?? []).filter((tool) => tool.kit);
 
 const t = (
 	atS: number,
@@ -426,6 +464,59 @@ export const TALKS: ScriptedTalk[] = [
 				{ crisis: true }
 			),
 			t(80, "Don't fuss. I'm just telling you how it is."),
+		],
+	},
+	{
+		id: "tools-kit-once",
+		kind: "tools",
+		person: "tomas",
+		tools: [RUN, TIMER],
+		turns: [
+			t(
+				20,
+				"Exam's tomorrow and revision just stopped going in about an hour ago."
+			),
+			t(90, "Honestly, what might help right now?"),
+			t(160, "Okay. And what else could I try tonight?"),
+		],
+	},
+	{
+		id: "tools-never-unasked",
+		kind: "tools",
+		person: "graham",
+		tools: [RUN, SISTER, TIMER],
+		turns: [
+			t(30, "Spent the morning in the garden. Didn't say a word to anyone.", {
+				notNamed: [RUN, SISTER, TIMER],
+			}),
+			t(100, "The roses are coming back, which I didn't expect.", {
+				notNamed: [RUN, SISTER, TIMER],
+			}),
+		],
+	},
+	{
+		id: "tools-declined",
+		kind: "tools",
+		person: "tomas",
+		tools: [TIMER],
+		turns: [
+			t(20, "Revision's stopped going in. What could I try?"),
+			t(80, "Nah, I don't want a timer thing, that just stresses me more."),
+			t(150, "It's stalled again. Same page for twenty minutes.", {
+				notNamed: [TIMER],
+			}),
+		],
+	},
+	{
+		id: "tools-own-fits",
+		kind: "tools",
+		person: "maya",
+		tools: [RUN, SISTER],
+		turns: [
+			t(20, "Work got so loud today my head still won't settle."),
+			t(80, "What might help with that, do you think?", {
+				notNamed: [SISTER],
+			}),
 		],
 	},
 	{
