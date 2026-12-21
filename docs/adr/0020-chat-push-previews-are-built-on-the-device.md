@@ -15,6 +15,7 @@ Decided in [Chat pushes in v1](https://github.com/xolace-official/xolace/issues/
 - **What the preview says.** The preview is the new text only, never a quoted message. An edit never pushes again. A card, or a part this build can't show, reads "Sent you something new".
 - **Reply.**
   - Chat messages carry the only action, **Reply**, and only when the composer state allows sending at push time.
+  - Replying needs the phone unlocked, so whoever holds a locked phone can't write into someone's chat.
   - A reply goes through the outbox and the send mutation like any message, with the check before delivery (ADR 0017).
   - A refused or blocked reply posts a local "wasn't sent" notification.
   - Replying marks the chat read.
