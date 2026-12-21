@@ -17,13 +17,17 @@ import { PLAY_AS_CHOSEN } from "@/design/springs";
 import { playAffirmativePress } from "@/lib/haptics";
 import { useProto } from "../proto-context";
 import type { ProtoMessage } from "../proto-model";
+import { isD } from "../use-proto-thread";
 
 // B's quick rise from the composer; D borrows it.
 const RISE = FadeInDown.duration(200);
 const ARRIVE = {
 	blend: RISE,
 	calm: FadeIn.duration(520),
+	droid: RISE,
+	flat: RISE,
 	imessage: ZoomIn.springify().dampingRatio(0.78).duration(380),
+	native: RISE,
 	signal: RISE,
 } as const;
 
@@ -58,7 +62,7 @@ export function PressTarget({
 	};
 	const slide = (x: number, y: number) => pointer.current?.move(x, y);
 	const lift = () => pointer.current?.end();
-	const held = variant === "blend";
+	const held = isD(variant);
 	// Fails if the finger moves before 260 ms, so the list still scrolls and swipes.
 	const hold = usePanGesture({
 		activateAfterLongPress: 260,
