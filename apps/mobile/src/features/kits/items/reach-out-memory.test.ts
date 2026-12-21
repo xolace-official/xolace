@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
-import { clearAccountDeviceData } from "@/lib/storage/account-device-data";
+import {
+	accountClears,
+	clearAccountDeviceData,
+} from "@/lib/storage/account-device-data";
 import { zustandJSONStorage } from "@/lib/storage/unified-storage";
 import {
 	deviceKeyNow,
@@ -28,8 +31,8 @@ describe("the contacts this phone keeps for reach out slots", () => {
 	});
 
 	it("keeps and forgets a slot's contact", () => {
-		keepContact("install_1:i4", KOFI);
-		keepContact("install_1:i5", KOFI);
+		keepContact("install_1:i4", KOFI, accountClears());
+		keepContact("install_1:i5", KOFI, accountClears());
 		forgetContacts(["install_1:i4"]);
 		expect(useReachOutMemory.getState().contacts).toEqual({
 			"install_1:i5": KOFI,
@@ -38,7 +41,7 @@ describe("the contacts this phone keeps for reach out slots", () => {
 
 	it("goes, contacts and device key, in memory and on the device, when the account leaves", async () => {
 		const key = deviceKeyNow();
-		keepContact("install_1:i4", KOFI);
+		keepContact("install_1:i4", KOFI, accountClears());
 		expect(JSON.stringify(await saved())).toContain("Kofi (test)");
 
 		await clearAccountDeviceData();
@@ -48,5 +51,25 @@ describe("the contacts this phone keeps for reach out slots", () => {
 		expect(deviceKey).toBeNull();
 		expect(await saved()).toBeNull();
 		expect(deviceKeyNow()).not.toBe(key);
+	});
+
+	it("keeps nothing from a save the account left the phone during", async () => {
+		const since = accountClears();
+		let answer: (ok: boolean) => void = () => undefined;
+		const save = new Promise<boolean>((resolve) => {
+			answer = resolve;
+		});
+		const kept = save.then((ok) => {
+			if (ok) {
+				keepContact("install_1:i4", KOFI, since);
+			}
+		});
+
+		await clearAccountDeviceData();
+		answer(true);
+		await kept;
+
+		expect(useReachOutMemory.getState().contacts).toEqual({});
+		expect(await saved()).toBeNull();
 	});
 });

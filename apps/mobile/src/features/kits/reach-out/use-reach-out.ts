@@ -12,6 +12,7 @@ import { Platform } from "react-native";
 import { toast } from "@/components/shared/toast";
 import { MINUTE_MS, useQueryNow } from "@/lib/convex/use-query-now";
 import { playAffirmativePress } from "@/lib/haptics";
+import { accountClears } from "@/lib/storage/account-device-data";
 import { REACH_OUT } from "../copy";
 import { deviceFillKey } from "../items/device-fills";
 import { contactName, reachableNumber } from "../items/plain-item-model";
@@ -58,8 +59,9 @@ export function useReachOut({
 	};
 
 	const pickPerson = async (personItemId: string) => {
+		const since = accountClears();
 		if (await save({ personItemId: personItemId as Id<"memory_items"> })) {
-			keepContact(key, null);
+			keepContact(key, null, since);
 			playAffirmativePress();
 			router.back();
 		}
@@ -86,12 +88,13 @@ export function useReachOut({
 			toast(REACH_OUT.noNumber, { variant: "warning" });
 			return;
 		}
+		const since = accountClears();
 		if (await save({ deviceKey: deviceKeyNow(), onDevice: true })) {
-			keepContact(key, {
-				contactId: contact.id,
-				name: contactName(contact, number),
-				number,
-			});
+			keepContact(
+				key,
+				{ contactId: contact.id, name: contactName(contact, number), number },
+				since
+			);
 			playAffirmativePress();
 			router.back();
 		}

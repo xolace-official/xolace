@@ -2,6 +2,7 @@ import { randomUUID } from "expo-crypto";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import {
+	accountClears,
 	REACH_OUT_CONTACTS_STORE,
 	resetWithAccount,
 } from "@/lib/storage/account-device-data";
@@ -71,8 +72,19 @@ export function deviceKeyNow(): string {
 	return made;
 }
 
-/** Keep a picked contact for one slot, or forget it (null) when the slot takes a person. */
-export function keepContact(key: string, contact: DeviceContact | null) {
+/**
+ * Keep a picked contact for one slot, or forget it (null) when the slot takes
+ * a person. `since` is `accountClears()` read before the save it follows: if
+ * the account left the phone meanwhile, nothing is kept.
+ */
+export function keepContact(
+	key: string,
+	contact: DeviceContact | null,
+	since: number
+) {
+	if (accountClears() !== since) {
+		return;
+	}
 	useReachOutMemory.setState(({ contacts }) => {
 		const next = { ...contacts };
 		if (contact) {
