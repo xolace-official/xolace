@@ -25,7 +25,8 @@ const CARDS_PAGE = 100;
 async function startPurge(
 	ctx: MutationCtx,
 	install: { _id: string; emotionalProfileId: Id<"emotional_profiles"> },
-	item?: { chainId: Id<"memory_items">; itemKey: string }
+	item?: { chainId: Id<"memory_items">; itemKey: string },
+	schedule = true
 ): Promise<void> {
 	const purgeId = await ctx.db.insert("kit_purges", {
 		createdAt: Date.now(),
@@ -35,16 +36,23 @@ async function startPurge(
 		phase: "tools",
 		...(item ? { chainId: item.chainId, itemKey: item.itemKey } : {}),
 	});
-	await ctx.scheduler.runAfter(0, internal.kits.purge.step, { purgeId });
+	if (schedule) {
+		await ctx.scheduler.runAfter(0, internal.kits.purge.step, { purgeId });
+	}
 }
 
-/** Their installed kit gone: the record now, its tools in batches. */
+/**
+ * Their installed kit gone: the record now, its tools in batches. Erasure
+ * passes `schedule: false` and runs the batches itself (`purgePage`), so no
+ * scheduled step pages the same tools beside it.
+ */
 export async function purgeInstall(
 	ctx: MutationCtx,
-	install: Doc<"kit_installs">
+	install: Doc<"kit_installs">,
+	{ schedule = true }: { schedule?: boolean } = {}
 ): Promise<void> {
 	await ctx.db.delete("kit_installs", install._id);
-	await startPurge(ctx, install);
+	await startPurge(ctx, install, undefined, schedule);
 }
 
 /**
@@ -77,14 +85,20 @@ export async function purgeItem(
 
 /**
  * Erasure only: kit tools no installed kit points at any more (their install
- * id is all that's left), purged as an install's would be.
+ * id is all that's left), purged as an install's would be. Erasure runs its
+ * batches, so nothing is scheduled.
  */
 export async function purgeLeftOverTools(
 	ctx: MutationCtx,
 	profileId: Id<"emotional_profiles">,
 	installId: string
 ): Promise<void> {
-	await startPurge(ctx, { _id: installId, emotionalProfileId: profileId });
+	await startPurge(
+		ctx,
+		{ _id: installId, emotionalProfileId: profileId },
+		undefined,
+		false
+	);
 }
 
 export const step = internalMutation({

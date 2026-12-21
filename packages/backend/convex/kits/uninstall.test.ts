@@ -169,6 +169,15 @@ async function learnFrom(u: SeededUser, toolId: Id<"memory_items">) {
 	});
 }
 
+/** Purge steps ever scheduled, run or not: erasure must drive its own. */
+const purgeStepsScheduled = (u: SeededUser) =>
+	u.root.run(
+		async (ctx) =>
+			(await ctx.db.system.query("_scheduled_functions").collect()).filter(
+				(j) => j.name.endsWith("kits/purge:step")
+			).length
+	);
+
 const kitToolsLeft = (u: SeededUser) =>
 	u.root.run(async (ctx) =>
 		(await ctx.db.query("memory_items").collect()).filter(
@@ -597,7 +606,7 @@ describe("erasure runs the same purge for every install", () => {
 		const u = await asNewUser();
 		const a = await install(u, await seedKit(u));
 		await install(u, await seedKit(u, "Sunday scaries"));
-		const { cardId, later } = await learnFrom(
+		const { later } = await learnFrom(
 			u,
 			a.items[0]?.toolId as Id<"memory_items">
 		);
@@ -607,12 +616,8 @@ describe("erasure runs the same purge for every install", () => {
 		});
 		await settle(u);
 
-		// Memory's drain alone would take the events, check-ins and card (the
-		// wipe deletes the card), but it skips kit tools: only the kit purge
-		// takes those.
-		expect(
-			await u.root.run((ctx) => ctx.db.get("follow_up_cards", cardId))
-		).toBeNull();
+		// The wipe deletes every card, so clearing one is the uninstall tests'
+		// job. Memory's drain skips kit tools: only the kit purge takes these.
 		expect(await rows(u)).toEqual({
 			checkIns: 0,
 			installs: 0,
@@ -621,6 +626,7 @@ describe("erasure runs the same purge for every install", () => {
 		});
 		expect(await kitToolsLeft(u)).toEqual([]);
 		expect(store.has(`${u.profileId}|${itemKey(later)}`)).toBe(false);
+		expect(await purgeStepsScheduled(u)).toBe(0);
 	});
 
 	it("account deletion takes every copy, a purge left running, and a tool no copy points at", async () => {
@@ -666,6 +672,7 @@ describe("erasure runs the same purge for every install", () => {
 
 		expect(await kitToolsLeft(u)).toEqual([]);
 		expect(await rows(u)).toMatchObject({ installs: 0, purges: 0 });
+		expect(await purgeStepsScheduled(u)).toBe(0);
 	});
 });
 

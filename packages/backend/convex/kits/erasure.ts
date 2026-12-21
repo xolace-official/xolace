@@ -49,7 +49,9 @@ export async function drainKitInstalls(
 		)
 		.take(BATCH);
 	for (const install of installs) {
-		await purgeInstall(ctx, install);
+		// Erasure runs the batches below, one per call; a scheduled step
+		// would page the same tools beside it.
+		await purgeInstall(ctx, install, { schedule: false });
 	}
 	if (installs.length === BATCH) {
 		return true;
