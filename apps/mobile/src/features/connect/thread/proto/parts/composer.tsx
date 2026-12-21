@@ -23,8 +23,12 @@ import { useTokenColor } from "@/lib/use-token-color";
 import { useProto } from "../proto-context";
 import { COUNTERPART } from "../proto-fixtures";
 import { countGraphemes } from "../proto-model";
+import { type Fallback, fallbackOf } from "../use-proto-thread";
 import { ComposerRow } from "./composer-row";
+import { ComposerRow as RnRow } from "./composer-row-rn";
+import { DroidComposerRow } from "./droid-composer";
 import { Glass } from "./glass";
+import { NativeComposerRow } from "./native-composer";
 
 const MAX_GRAPHEMES = 2000;
 
@@ -92,6 +96,27 @@ function notice(composer: string, reopen: () => void): ReactNode | null {
 	return null;
 }
 
+/** D's row, or the one each no-glass take draws. */
+function TakeRow({
+	fb,
+	...props
+}: {
+	fb: Fallback | null;
+	canSend: boolean;
+	onSend: () => void;
+}) {
+	if (fb === "flat") {
+		return <RnRow {...props} />;
+	}
+	if (fb === "native") {
+		return <NativeComposerRow {...props} />;
+	}
+	if (fb === "droid") {
+		return <DroidComposerRow {...props} />;
+	}
+	return <ComposerRow {...props} />;
+}
+
 export function Composer({
 	ref,
 	onLayout,
@@ -101,8 +126,12 @@ export function Composer({
 	onLayout: (e: LayoutChangeEvent) => void;
 	bottom: number;
 }) {
-	const { thread } = useProto();
+	const { thread, variant } = useProto();
 	const { state, actions } = thread;
+	const fb = fallbackOf(variant);
+	// #1284: Material and Signal sit the composer on a solid bar; D, D1 and D2 on iOS fade.
+	const solid =
+		fb === "droid" || (fb === "native" && process.env.EXPO_OS === "android");
 	const muted = useTokenColor("muted");
 	const page = useTokenColor("background");
 	const length = countGraphemes(state.draft);
@@ -124,18 +153,26 @@ export function Composer({
 			ref={ref}
 			style={{ paddingBottom: bottom }}
 		>
-			<LinearGradient
-				colors={[`${page}00`, `${page}CC`, page]}
-				locations={[0, 0.45, 1]}
-				pointerEvents="none"
-				style={{
-					bottom: -60,
-					left: 0,
-					position: "absolute",
-					right: 0,
-					top: -24,
-				}}
-			/>
+			{solid ? (
+				<View
+					className="absolute right-0 left-0 border-separator border-t"
+					pointerEvents="none"
+					style={{ backgroundColor: page, bottom: -60, top: 0 }}
+				/>
+			) : (
+				<LinearGradient
+					colors={[`${page}00`, `${page}CC`, page]}
+					locations={[0, 0.45, 1]}
+					pointerEvents="none"
+					style={{
+						bottom: -60,
+						left: 0,
+						position: "absolute",
+						right: 0,
+						top: -24,
+					}}
+				/>
+			)}
 			{strip ? (
 				<Animated.View
 					className="mb-2"
@@ -171,7 +208,7 @@ export function Composer({
 					</Glass>
 				</Animated.View>
 			) : null}
-			{replaced ?? <ComposerRow canSend={canSend} onSend={send} />}
+			{replaced ?? <TakeRow canSend={canSend} fb={fb} onSend={send} />}
 			{tooLong ? (
 				<AppText className="mt-1 ml-14" color="dangerInk" variant="caption">
 					Too long: {length - MAX_GRAPHEMES} over

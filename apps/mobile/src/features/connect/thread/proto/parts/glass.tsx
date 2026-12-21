@@ -12,6 +12,8 @@ import { withUniwind } from "uniwind";
 import { useScheme } from "@/design/scheme";
 import { cn } from "@/lib/cn";
 import { useTokenColor } from "@/lib/use-token-color";
+import { useProto } from "../proto-context";
+import { fallbackOf } from "../use-proto-thread";
 
 export const HAS_GLASS = isLiquidGlassAvailable();
 const GlassView = withUniwind(RawGlassView);
@@ -32,6 +34,9 @@ export function Glass({
 	flex?: boolean;
 }) {
 	const scheme = useScheme();
+	// #1284's takes draw no glass on any device.
+	const { variant } = useProto();
+	const glass = HAS_GLASS && fallbackOf(variant) === null;
 	const dark = scheme === "dark";
 	const surface = useTokenColor("surface-secondary");
 	const shape: ViewStyle = { borderCurve: "continuous", borderRadius: radius };
@@ -43,7 +48,7 @@ export function Glass({
 		shadowOpacity: dark ? 0.35 : 0.12,
 		shadowRadius: 18,
 	};
-	const body = HAS_GLASS ? (
+	const body = glass ? (
 		<GlassView
 			className={cn("border border-foreground/10", className)}
 			colorScheme={scheme}

@@ -23,6 +23,7 @@ import {
 	clipShape,
 	contentShape,
 	disabled,
+	fixedSize,
 	font,
 	foregroundStyle,
 	frame,
@@ -49,35 +50,68 @@ import {
 	MORE_EMOJI,
 	type PanelProps,
 	type StripProps,
+	type Surface,
 } from "./glass-menu-shared";
 
 // Messages swells the tapback under the finger.
 const SWELL = Animation.spring({ duration: 0.22 });
 
-const panel = glassEffect({
-	cornerRadius: 24,
-	glass: { variant: "regular" },
-	shape: "roundedRectangle",
-});
+/** #1284: D's glass, or on iOS < 26 (D2) the system material Messages used before it. */
+function skin(
+	surface: Surface | undefined,
+	shape: "capsule" | "panel" | "circle",
+	interactive = false
+) {
+	if (surface === "material") {
+		const s =
+			shape === "panel"
+				? shapes.roundedRectangle({ cornerRadius: 24 })
+				: shape === "circle"
+					? shapes.circle()
+					: shapes.capsule();
+		return background({ material: "regular", type: "material" }, s);
+	}
+	return shape === "panel"
+		? glassEffect({
+				cornerRadius: 24,
+				glass: { variant: "regular" },
+				shape: "roundedRectangle",
+			})
+		: glassEffect({
+				glass: { interactive, variant: "regular" },
+				shape: shape === "circle" ? "circle" : "capsule",
+			});
+}
+
+/** GlassEffectContainer only where there's glass. */
+function Container({
+	surface,
+	children,
+}: {
+	surface: Surface | undefined;
+	children: React.ReactElement;
+}) {
+	if (surface === "material") {
+		return children;
+	}
+	return <GlassEffectContainer spacing={8}>{children}</GlassEffectContainer>;
+}
 
 export function GlassStrip(props: StripProps) {
 	const accent = useTokenColor("accent");
 	const fg = useTokenColor("foreground");
-	if (!HAS_GLASS) {
+	if (!HAS_GLASS && props.surface !== "material") {
 		return <RnStrip {...props} />;
 	}
-	const { m, onReact, onMore, disabled: off, hover } = props;
+	const { m, onReact, onMore, disabled: off, hover, surface } = props;
 	return (
 		<ThemedHost matchContents>
-			<GlassEffectContainer spacing={8}>
+			<Container surface={surface}>
 				<HStack modifiers={[opacity(off ? 0.45 : 1)]} spacing={8}>
 					<HStack
 						modifiers={[
 							padding({ horizontal: 6, vertical: 4 }),
-							glassEffect({
-								glass: { interactive: true, variant: "regular" },
-								shape: "capsule",
-							}),
+							skin(surface, "capsule", true),
 						]}
 						spacing={0}
 					>
@@ -107,7 +141,13 @@ export function GlassStrip(props: StripProps) {
 					</HStack>
 					<Button
 						modifiers={[
-							buttonStyle("glass"),
+							...(surface === "material"
+								? [
+										buttonStyle("borderless"),
+										padding({ horizontal: 8 }),
+										skin(surface, "circle"),
+									]
+								: [buttonStyle("glass")]),
 							clipShape("circle"),
 							disabled(off),
 							accessibilityLabel("More reactions"),
@@ -124,7 +164,7 @@ export function GlassStrip(props: StripProps) {
 						/>
 					</Button>
 				</HStack>
-			</GlassEffectContainer>
+			</Container>
 		</ThemedHost>
 	);
 }
@@ -174,6 +214,7 @@ function Row({
 						modifiers={[
 							font({ family: faces.normal, size: 17 }),
 							foregroundStyle(color),
+							fixedSize({ horizontal: true, vertical: false }),
 						]}
 					>
 						{item.label}
@@ -196,14 +237,18 @@ function Row({
 }
 
 export function GlassActions(props: PanelProps) {
-	if (!HAS_GLASS) {
+	if (!HAS_GLASS && props.surface !== "material") {
 		return <RnActions {...props} />;
 	}
-	const { items, offline, onRun, hover } = props;
+	const { items, offline, onRun, hover, surface } = props;
 	return (
 		<ThemedHost matchContents>
 			<VStack
-				modifiers={[padding({ vertical: 6 }), frame({ width: 250 }), panel]}
+				modifiers={[
+					padding({ vertical: 6 }),
+					frame({ width: 250 }),
+					skin(surface, "panel"),
+				]}
 				spacing={0}
 			>
 				{items.map((it, i) => (
@@ -226,7 +271,7 @@ export function GlassActions(props: PanelProps) {
 }
 
 export function GlassEmojiGrid(props: GridProps) {
-	if (!HAS_GLASS) {
+	if (!HAS_GLASS && props.surface !== "material") {
 		return <RnGrid {...props} />;
 	}
 	const rows: string[][] = [];
@@ -235,7 +280,12 @@ export function GlassEmojiGrid(props: GridProps) {
 	}
 	return (
 		<ThemedHost matchContents>
-			<ScrollView modifiers={[frame({ height: 230, width: 300 }), panel]}>
+			<ScrollView
+				modifiers={[
+					frame({ height: 230, width: 300 }),
+					skin(props.surface, "panel"),
+				]}
+			>
 				<VStack modifiers={[padding({ all: 10 })]} spacing={4}>
 					{rows.map((row) => (
 						<HStack key={row.join("")} spacing={4}>

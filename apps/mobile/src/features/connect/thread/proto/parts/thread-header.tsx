@@ -11,18 +11,83 @@ import { View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppText } from "@/components/shared/app-text";
 import { Icon } from "@/components/shared/icon";
-import { LinearGradient } from "@/components/shared/styled";
+import { BlurView, LinearGradient } from "@/components/shared/styled";
+import { useScheme } from "@/design/scheme";
 import { useTokenColor } from "@/lib/use-token-color";
 import { useProto } from "../proto-context";
 import { COUNTERPART } from "../proto-fixtures";
-import { chromeOf, type Variant } from "../use-proto-thread";
-import { Glass } from "./glass";
+import { chromeOf, fallbackOf, type Variant } from "../use-proto-thread";
+import { DROID_BAR_H, DroidBar } from "./droid-header";
+import { Glass, HAS_GLASS } from "./glass";
 import { IMessageBar, WhatsAppBar } from "./header-bars";
+import { IMessageBar as RnIMessageBar } from "./header-bars-rn";
 import { BACK, back, HELP, noop } from "./header-shared";
+import { NATIVE_BAR_BG, NATIVE_BAR_H, NativeBar } from "./native-header";
 
 /** How far the list starts below the top of the screen. */
 export function headerHeight(variant: Variant, top: number): number {
+	const fb = fallbackOf(variant);
+	if (fb === "native") {
+		return top + NATIVE_BAR_H;
+	}
+	if (fb === "droid") {
+		return top + DROID_BAR_H;
+	}
 	return top + (chromeOf(variant) === "imessage" ? 100 : 60);
+}
+
+const IOS = process.env.EXPO_OS === "ios";
+
+/** #1284: D and D1 float over a fade; D2 and D3 are bars the list starts under. */
+function Backdrop({ variant }: { variant: Variant }) {
+	const page = useTokenColor("background");
+	const bar = useTokenColor(NATIVE_BAR_BG);
+	const scheme = useScheme();
+	const fb = fallbackOf(variant);
+	if (fb === "native" && IOS) {
+		return (
+			<View className="absolute inset-0 border-separator border-b">
+				<BlurView
+					className="absolute inset-0"
+					intensity={80}
+					tint={
+						scheme === "dark"
+							? "systemChromeMaterialDark"
+							: "systemChromeMaterialLight"
+					}
+				/>
+			</View>
+		);
+	}
+	if (fb === "native" || fb === "droid") {
+		return (
+			<View
+				className="absolute inset-0 border-separator border-b"
+				style={{ backgroundColor: fb === "native" ? bar : page }}
+			/>
+		);
+	}
+	// Without glass the near-solid fade reads as fog: keep it light so the page shows through.
+	const fade = HAS_GLASS
+		? { colors: [page, `${page}F2`, `${page}00`], locations: [0, 0.7, 1] }
+		: {
+				colors: [`${page}E0`, `${page}8C`, `${page}00`],
+				locations: [0, 0.55, 1],
+			};
+	return (
+		<LinearGradient
+			colors={fade.colors as [string, string, string]}
+			locations={fade.locations as [number, number, number]}
+			pointerEvents="none"
+			style={{
+				bottom: -28,
+				left: 0,
+				position: "absolute",
+				right: 0,
+				top: 0,
+			}}
+		/>
+	);
 }
 
 function status(offline: boolean, typing: boolean): string {
@@ -68,11 +133,19 @@ function CalmBar({ sub }: { sub: string }) {
 export function ThreadHeader() {
 	const { variant, thread } = useProto();
 	const insets = useSafeAreaInsets();
-	const page = useTokenColor("background");
 	const { offline, typing } = thread.state;
 	const sub = status(offline, typing);
+	const fb = fallbackOf(variant);
 	let bar: ReactNode;
-	if (chromeOf(variant) === "imessage") {
+	if (fb === "flat") {
+		bar = (
+			<RnIMessageBar plain={!(offline || typing)} quiet={offline} sub={sub} />
+		);
+	} else if (fb === "native") {
+		bar = <NativeBar sub={sub} />;
+	} else if (fb === "droid") {
+		bar = <DroidBar sub={sub} />;
+	} else if (chromeOf(variant) === "imessage") {
 		bar = (
 			<IMessageBar plain={!(offline || typing)} quiet={offline} sub={sub} />
 		);
@@ -89,19 +162,13 @@ export function ThreadHeader() {
 				pointerEvents="box-none"
 				style={{ height: headerHeight(variant, insets.top) }}
 			>
-				<LinearGradient
-					colors={[page, `${page}F2`, `${page}00`]}
-					locations={[0, 0.7, 1]}
-					pointerEvents="none"
+				<Backdrop variant={variant} />
+				<View
+					pointerEvents="box-none"
 					style={{
-						bottom: -28,
-						left: 0,
-						position: "absolute",
-						right: 0,
-						top: 0,
+						marginTop: insets.top + (fb === "native" || fb === "droid" ? 0 : 2),
 					}}
-				/>
-				<View pointerEvents="box-none" style={{ marginTop: insets.top + 2 }}>
+				>
 					{bar}
 				</View>
 			</View>

@@ -29,4 +29,8 @@ export const VARIANTS: VariantKit[] = [
 	},
 	{ Bubble: CalmBubble, key: "calm", label: "C · Xolace calm", Row: CalmRow },
 	{ Bubble: BlendBubble, key: "blend", label: "D · Blend", Row: BlendRow },
+	// #1284: D without glass. Same bubbles and receipts; the chrome changes.
+	{ Bubble: BlendBubble, key: "flat", label: "D1 · flat", Row: BlendRow },
+	{ Bubble: BlendBubble, key: "native", label: "D2 · native", Row: BlendRow },
+	{ Bubble: BlendBubble, key: "droid", label: "D3 · Signal", Row: BlendRow },
 ];

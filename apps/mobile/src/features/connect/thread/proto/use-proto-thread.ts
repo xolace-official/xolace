@@ -5,16 +5,44 @@ import { INCOMING_LINES, seedTimeline } from "./proto-fixtures";
 import type { ProtoMessage, TimelineItem } from "./proto-model";
 
 export type ComposerState = "open" | "resting" | "locked" | "restricted";
-export type Variant = "imessage" | "signal" | "calm" | "blend";
+export type Variant =
+	| "imessage"
+	| "signal"
+	| "calm"
+	| "blend"
+	| "flat"
+	| "native"
+	| "droid";
+type Base = "imessage" | "signal" | "calm";
 
-/** D ("blend") wears A's header, bubbles, menu and time drag. */
-export function chromeOf(v: Variant): Exclude<Variant, "blend"> {
-	return v === "blend" ? "imessage" : v;
+/**
+ * #1284: D where there's no Liquid Glass (Android, iOS < 26), three ways. Each forces its
+ * look on any device, so they can be compared side by side:
+ * - flat: today's fallback. D's layout with each glass piece a solid surface.
+ * - native: the platform's own kit. Android: Material 3 in Compose (@expo/ui), with
+ *   Google Messages' contextual bar for long-press. iOS: the same SwiftUI pieces as D,
+ *   with system material where D has glass.
+ * - droid: Signal-Android, in plain React Native on both platforms.
+ */
+export type Fallback = "flat" | "native" | "droid";
+
+export function fallbackOf(v: Variant): Fallback | null {
+	return v === "flat" || v === "native" || v === "droid" ? v : null;
+}
+
+/** D and its no-glass takes. */
+export function isD(v: Variant): boolean {
+	return v === "blend" || fallbackOf(v) !== null;
+}
+
+/** D wears A's header, bubbles, menu and time drag. */
+export function chromeOf(v: Variant): Base {
+	return isD(v) ? "imessage" : (v as Base);
 }
 
 /** ... and types and sends like B. */
-export function composerOf(v: Variant): Exclude<Variant, "blend"> {
-	return v === "blend" ? "signal" : v;
+export function composerOf(v: Variant): Base {
+	return isD(v) ? "signal" : (v as Base);
 }
 
 const SEND_MS = 700;

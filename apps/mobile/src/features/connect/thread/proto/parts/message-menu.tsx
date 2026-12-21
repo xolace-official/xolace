@@ -20,10 +20,11 @@ import { useScheme } from "@/design/scheme";
 import { cn } from "@/lib/cn";
 import { type Frame, REACTIONS, useProto } from "../proto-context";
 import type { MessageRow, ProtoMessage } from "../proto-model";
-import { chromeOf } from "../use-proto-thread";
+import { chromeOf, isD } from "../use-proto-thread";
 import { VARIANTS } from "../variants/variants";
-import { GlassActions, GlassEmojiGrid, GlassStrip } from "./glass-menu";
+import { EmojiSheet } from "./droid-menu";
 import { MenuRow, ReactionStrip, useMenu } from "./menu-actions";
+import { kitFor } from "./menu-kit";
 import { useSlidePick } from "./use-slide-pick";
 
 const ROW_H = 46;
@@ -58,8 +59,10 @@ export function MessageMenu({
 	const { message: m, frame } = target;
 	const kit = VARIANTS.find((v) => v.key === variant) ?? VARIANTS[0];
 	const reactOff = offline || !menu.reactions;
-	// D draws the strip and panel in SwiftUI glass; "+" swaps the actions for emoji.
-	const glass = variant === "blend";
+	// D and its no-glass takes (#1284) draw a strip and a panel; "+" swaps the panel for
+	// emoji. Each take brings its own pieces (menu-kit.ts).
+	const glass = isD(variant);
+	const pieces = kitFor(variant);
 	const [picking, setPicking] = useState(false);
 	const divider = menu.items.findIndex(
 		(it, i) => it.danger && i > 0 && !menu.items[i - 1].danger
@@ -75,13 +78,13 @@ export function MessageMenu({
 				react(REACTIONS[i]);
 			}
 		},
-		rows: picking ? 0 : menu.items.length,
+		rows: picking || !pieces.Actions ? 0 : menu.items.length,
 		taps: menu.reactions ? REACTIONS.length : 0,
 	});
 
 	if (variant === "calm") {
 		return (
-			<View className="absolute inset-0">
+			<View className="absolute inset-0 z-20">
 				<Animated.View
 					className="absolute inset-0 bg-foreground/25"
 					entering={FadeIn}
@@ -126,7 +129,11 @@ export function MessageMenu({
 	const imessage = chromeOf(variant) === "imessage";
 	let menuH = imessage ? menu.items.length * ROW_H : 0;
 	if (glass) {
-		menuH = picking ? GRID_H : menuH + 24;
+		if (picking) {
+			menuH = pieces.sheet ? 0 : GRID_H;
+		} else {
+			menuH = pieces.Actions ? menuH + 24 : 0;
+		}
 	}
 	const floor = height - insets.bottom - (imessage ? 24 : 96);
 	const lift = Math.max(0, frame.y + frame.height + GAP + menuH - floor);
@@ -134,33 +141,45 @@ export function MessageMenu({
 	const side = m.mine
 		? { right: Math.max(12, width - frame.x - frame.width) }
 		: { left: Math.max(12, frame.x) };
-	const glassPanel = picking ? (
-		<GlassEmojiGrid onPick={react} />
-	) : (
-		<GlassActions
-			hover={slide.hover?.zone === "panel" ? slide.hover.i : undefined}
-			items={menu.items}
-			offline={offline}
-			onRun={run}
-		/>
-	);
+	let glassPanel: React.ReactNode = null;
+	if (picking && pieces.Grid) {
+		glassPanel = <pieces.Grid onPick={react} />;
+	} else if (!picking && pieces.Actions) {
+		glassPanel = (
+			<pieces.Actions
+				hover={slide.hover?.zone === "panel" ? slide.hover.i : undefined}
+				items={menu.items}
+				offline={offline}
+				onRun={run}
+			/>
+		);
+	}
+	// D3 and D2 on Android pick from a sheet instead (Signal's, Google Messages').
+	if (picking && pieces.sheet) {
+		return <EmojiSheet onClose={onClose} onPick={react} />;
+	}
+	const backdrop = glass ? pieces.backdrop : imessage ? "blur" : "dim";
 
 	return (
-		<View className="absolute inset-0">
+		<View className="absolute inset-0 z-20">
 			<Animated.View
 				className="absolute inset-0"
 				entering={FadeIn.duration(180)}
 				exiting={FadeOut.duration(160)}
 			>
-				{imessage ? (
+				{backdrop === "blur" ? (
 					<BlurView
 						className="absolute inset-0"
 						intensity={40}
 						tint={scheme === "dark" ? "dark" : "light"}
 					/>
-				) : (
+				) : null}
+				{backdrop === "dim" ? (
 					<View className="absolute inset-0 bg-background/80" />
-				)}
+				) : null}
+				{backdrop === "scrim" ? (
+					<View className="absolute inset-0 bg-black/45" />
+				) : null}
 				<Pressable className="flex-1" onPress={onClose} />
 			</Animated.View>
 			{menu.reactions ? (
@@ -175,7 +194,7 @@ export function MessageMenu({
 					style={{ top: top - STRIP_H - GAP - (glass ? 6 : 0), ...side }}
 				>
 					{glass ? (
-						<GlassStrip
+						<pieces.Strip
 							disabled={reactOff}
 							hover={slide.hover?.zone === "strip" ? slide.hover.i : undefined}
 							m={m}
@@ -199,7 +218,19 @@ export function MessageMenu({
 				style={{ position: "absolute", top, width: frame.width, ...side }}
 			>
 				<kit.Bubble row={cloneRow(m)} />
+				{pieces.contextBar ? (
+					<View className="absolute inset-0 rounded-[20px] bg-accent/20" />
+				) : null}
 			</Animated.View>
+			{pieces.contextBar ? (
+				<pieces.ContextBar
+					items={menu.items}
+					offline={offline}
+					onClose={onClose}
+					onRun={run}
+					top={insets.top}
+				/>
+			) : null}
 			{imessage ? (
 				<Animated.View
 					className={cn(
