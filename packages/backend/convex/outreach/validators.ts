@@ -1,4 +1,5 @@
 import { type Infer, v } from "convex/values";
+import { checkInKindValidator } from "../followUps/anchors";
 
 /** Why Xolace is reaching out. `affirmation` is provenance, not an intent. */
 export const outreachIntentValidator = v.union(
@@ -173,6 +174,10 @@ export const outreachMomentValidator = v.union(
 	v.object({ kind: v.literal("daily_quote"), quoteId: v.id("daily_quotes") }),
 	v.object({
 		cameBackFrom: v.optional(v.number()),
+		// An event check-in's (#1249): delivering it opens a card for this day.
+		checkIn: v.optional(
+			v.object({ date: v.string(), kind: checkInKindValidator })
+		),
 		itemId: v.id("memory_items"),
 		kind: v.literal("memory_item"),
 		until: v.optional(v.number()),

@@ -143,6 +143,22 @@ describe("cardFromParams", () => {
 			tier: "elevated",
 		});
 	});
+	it("keeps an event check-in's origin and kind (#1249)", () => {
+		const base = { cardId: "c1", tier: "standard" as const };
+		expect(
+			cardFromParams({
+				...base,
+				checkInKind: "moment",
+				origin: "event_check_in",
+			})
+		).toMatchObject({ checkInKind: "moment", origin: "event_check_in" });
+		expect(
+			cardFromParams({ ...base, checkInKind: "loud", origin: "event_check_in" })
+		).not.toHaveProperty("checkInKind");
+		expect(
+			cardFromParams({ ...base, checkInKind: "moment" })
+		).not.toHaveProperty("origin");
+	});
 	it("is null without an id or with an unknown tier", () => {
 		expect(cardFromParams({})).toBeNull();
 		expect(cardFromParams({ cardId: "c1" })).toBeNull();

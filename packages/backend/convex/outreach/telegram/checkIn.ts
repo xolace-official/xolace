@@ -12,11 +12,12 @@ import {
 	type AnchorAnswer,
 	anchorAnswerValidator,
 } from "../../followUps/anchors";
+import { declineCore } from "../../followUps/eventCheckIn";
 import { anchorVersion } from "../../followUps/eventVersion";
 import { heldAnchorWithItem, heldCardText } from "../../followUps/rewrite";
 import { touchesCare } from "../../memory/itemPolicy";
 import type { FollowUpTier } from "../validators";
-import { appLink } from "./appLinks";
+import { appLink, checkInLink } from "./appLinks";
 import {
 	botApi,
 	FORBIDDEN,
@@ -30,7 +31,10 @@ import {
 	CHECK_IN_CLOSED_TOAST,
 	CHECKED_IN,
 	CHECKED_IN_ANCHORED,
+	DECLINE_MOMENT_BUTTON,
+	MOMENT_DECLINED,
 	nudgeFirstLine,
+	OPEN_XOLACE_BUTTON,
 	REVEAL_BUTTON,
 	SUPPORT_RESOURCES_BUTTON,
 } from "./copy";
@@ -69,6 +73,8 @@ const LETTER_OF: Record<TapAction, TapLetter> = {
  * already in chats still carry these): a letter and the delivery id.
  */
 const CALLBACK_DATA = /^([hlrs]):([A-Za-z0-9_-]{1,62})$/;
+/** "Don't check in about this", on a moment's check-in. */
+const DECLINE_CALLBACK_DATA = /^d:([A-Za-z0-9_-]{1,62})$/;
 const ANCHOR_CALLBACK_DATA = /^a:([a-z_]{1,15}):([A-Za-z0-9_-]{1,46})$/;
 const CALLBACK_DATA_MAX_BYTES = 64;
 
@@ -101,9 +107,14 @@ const isTapLetter = (value: string): value is TapLetter =>
 
 export type ParsedTap =
 	| { action: TapAction; deliveryId: string }
-	| { action: "anchor"; answer: AnchorAnswer; deliveryId: string };
+	| { action: "anchor"; answer: AnchorAnswer; deliveryId: string }
+	| { action: "decline"; deliveryId: string };
 
 export function parseCallbackData(data: string | undefined): ParsedTap | null {
+	const declined = data?.match(DECLINE_CALLBACK_DATA)?.[1];
+	if (declined) {
+		return { action: "decline", deliveryId: declined };
+	}
 	const anchored = data?.match(ANCHOR_CALLBACK_DATA);
 	if (anchored) {
 		const [, answer, deliveryId] = anchored;
@@ -218,11 +229,34 @@ function answerRows(args: {
 	return rows;
 }
 
+/**
+ * An event check-in's message (#1249): the moment's "Don't check in about
+ * this", answers shown or not, and Open Xolace on the card's check-in.
+ */
+export interface EventCheckInButtons {
+	cardId: Id<"follow_up_cards">;
+	declinable: boolean;
+}
+
+export function eventCheckInButtons(
+	outreach: Doc<"outreach">,
+	card: Doc<"follow_up_cards"> | null
+): EventCheckInButtons | undefined {
+	return outreach.intent === "event_check_in" && card
+		? { cardId: card._id, declinable: card.checkInKind === "moment" }
+		: undefined;
+}
+
+export const isCheckInOutreach = (outreach: Doc<"outreach"> | null) =>
+	outreach?.intent === "nudge" ||
+	(outreach?.intent === "event_check_in" && outreach.followUpId !== undefined);
+
 export function checkInMessage(args: {
 	anchor?: RevealedAnchor;
 	cardText?: string;
 	deliveryId: Id<"outreach_deliveries">;
 	escalationDerived: boolean;
+	eventCheckIn?: EventCheckInButtons;
 	firstLine: string;
 	tier: FollowUpTier;
 }): {
@@ -240,9 +274,25 @@ export function checkInMessage(args: {
 			},
 		]);
 	}
+	if (args.eventCheckIn?.declinable) {
+		keyboard.push([
+			{
+				callback_data: `d:${args.deliveryId}`,
+				text: DECLINE_MOMENT_BUTTON,
+			},
+		]);
+	}
 	if (args.escalationDerived) {
 		keyboard.push([
 			{ text: SUPPORT_RESOURCES_BUTTON, url: appLink("support") },
+		]);
+	}
+	if (args.eventCheckIn) {
+		keyboard.push([
+			{
+				text: OPEN_XOLACE_BUTTON,
+				url: checkInLink(args.eventCheckIn.cardId),
+			},
 		]);
 	}
 	if (quote === undefined) {
@@ -260,7 +310,9 @@ export function checkInMessage(args: {
 export function firstLineOf(outreach: Doc<"outreach">): string {
 	return (
 		outreach.variants?.telegram?.body ??
-		nudgeFirstLine(outreach.tier ?? "standard")
+		(outreach.intent === "event_check_in"
+			? outreach.content.body
+			: nudgeFirstLine(outreach.tier ?? "standard"))
 	);
 }
 
@@ -532,8 +584,8 @@ export async function tappedCheckIn(
 	}
 	const outreach = await ctx.db.get("outreach", delivery.outreachId);
 	if (
-		outreach?.intent !== "nudge" ||
-		outreach.emotionalProfileId !== args.profileId
+		!isCheckInOutreach(outreach) ||
+		outreach?.emotionalProfileId !== args.profileId
 	) {
 		return null;
 	}
@@ -613,6 +665,7 @@ async function revealEdit(
 		cardText: await heldCardText(ctx, card, now),
 		deliveryId: args.deliveryId,
 		escalationDerived: card.escalationDerived,
+		eventCheckIn: eventCheckInButtons(outreach, card),
 		firstLine: firstLineOf(outreach),
 		tier,
 		...(anchor && { anchor }),
@@ -624,5 +677,39 @@ async function revealEdit(
 		text: message.text,
 		whileOpen: args.deliveryId,
 		...(message.entities && { entities: message.entities }),
+	};
+}
+
+/**
+ * "Don't check in about this" (#1249): the moment is declined and the
+ * message closes on it, whether or not its card still waits.
+ */
+export async function declineTap(
+	ctx: MutationCtx,
+	args: TapTarget
+): Promise<TapReply> {
+	const tapped = await tappedCheckIn(ctx, args);
+	if (tapped?.card?.checkInKind !== "moment") {
+		return NO_REPLY;
+	}
+	const { card, delivery } = tapped;
+	await markCollapsed(ctx, delivery._id);
+	const outcome = await declineCore(ctx, {
+		cardId: card._id,
+		profileId: args.profileId,
+		source: "telegram",
+	});
+	return {
+		edits: [
+			{
+				chatId: args.chatId,
+				keyboard: [],
+				messageId: delivery.providerMessageId,
+				text:
+					outcome === "declined"
+						? MOMENT_DECLINED
+						: collapseText(await cardOfOutreach(ctx, tapped.outreach)),
+			},
+		],
 	};
 }

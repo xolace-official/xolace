@@ -24,6 +24,7 @@ import { type Answer, CHECK_IN, PLACES, type Place } from "./copy";
 import { useEpisode } from "./episode-store";
 import { leaveCheckIn } from "./leave-check-in";
 import { useAnsweredCard } from "./use-answered-card";
+import { useDeclineMoment } from "./use-decline-moment";
 import { useEventMove } from "./use-event-move";
 import { useLinkedCard } from "./use-linked-card";
 import { useNextStep } from "./use-next-step";
@@ -65,10 +66,15 @@ export function useCheckInData(): CheckIn {
 	}
 	const episode =
 		fromParams || linkedId || answeredId ? null : useEpisode.getState;
-	// It got moved lays the anchor it returns over the card (#1111).
-	const moving = useEventMove(fromParams ? own : notOwn, (cardId, movedTo) =>
-		episode?.().moveCard(cardId, movedTo)
-	);
+	// It got moved lays the anchor it returns over the card (#1111). An event
+	// check-in's card closes instead: the new day gets its own (#1249).
+	const moving = useEventMove(fromParams ? own : notOwn, (cardId, movedTo) => {
+		if (moving.card?.origin === "event_check_in") {
+			closeIfStillHere();
+			return;
+		}
+		episode?.().moveCard(cardId, movedTo);
+	});
 	const { card } = moving;
 	const reduced = useEffectiveReducedMotion();
 	const posthog = usePostHog();
@@ -127,6 +133,13 @@ export function useCheckInData(): CheckIn {
 		leave(false);
 		leaveCheckIn();
 	};
+	// A decline or move that settles once they've gone (closed, swiped down or
+	// unmounted) navigates nowhere: the screen it would close isn't this one.
+	const closeIfStillHere = () => {
+		if (!left.current) {
+			close();
+		}
+	};
 	const answer = (a: Answer, given?: CheckInAnswer) => {
 		if (answered.current || !card) {
 			return false;
@@ -149,6 +162,24 @@ export function useCheckInData(): CheckIn {
 		posthog.capture("follow_up_responded", { ...props, response: a });
 		return true;
 	};
+
+	// The decline holds the card as an answer does, so neither races the other.
+	const decline = useDeclineMoment(
+		card,
+		{
+			claim: () => {
+				if (answered.current) {
+					return false;
+				}
+				answered.current = true;
+				return true;
+			},
+			release: () => {
+				answered.current = false;
+			},
+		},
+		closeIfStillHere
+	);
 
 	const go = (place: Place) => {
 		if (card && picked === "heavier") {
@@ -226,6 +257,7 @@ export function useCheckInData(): CheckIn {
 	return {
 		actions: {
 			close,
+			decline,
 			done: () => {
 				done().catch(() => undefined);
 			},
@@ -269,6 +301,11 @@ export function useCheckInData(): CheckIn {
 			card,
 			careful,
 			chosen,
+			declinable: card?.checkInKind === "moment" && picked === null,
+			eyebrow:
+				card?.origin === "event_check_in"
+					? CHECK_IN.eyebrowEvent
+					: CHECK_IN.eyebrow,
 			helped: {
 				busy: helped.busy,
 				elseOpen: helped.elseOpen,

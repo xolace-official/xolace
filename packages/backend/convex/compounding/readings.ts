@@ -141,17 +141,16 @@ export async function loadReadings(
 
 	const followUps = new Map<Id<"sessions">, SessionEvidence["followUps"]>();
 	for (const card of cards) {
-		if (!card.userResponse) {
+		// A reading is a session's: a card without one has none to join.
+		const { sessionId, userResponse } = card;
+		if (!(userResponse && sessionId)) {
 			continue;
 		}
 		const answer = {
 			at: card.resolvedAt ?? card.createdAt,
-			response: card.userResponse,
+			response: userResponse,
 		};
-		followUps.set(card.sessionId, [
-			...(followUps.get(card.sessionId) ?? []),
-			answer,
-		]);
+		followUps.set(sessionId, [...(followUps.get(sessionId) ?? []), answer]);
 	}
 
 	const sessions = await Promise.all(

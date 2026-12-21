@@ -66,12 +66,19 @@ export const pushAdapter: Omit<MutationAdapter, "pool"> = {
 				? { quoteId: outreach.moment.quoteId, screen: "quotes" }
 				: {};
 
+		// New builds open the check-in on its card (#1249); shipped builds
+		// read only the type and land on Today, where the card waits.
+		const checkInTap =
+			outreach.intent === "event_check_in" && outreach.followUpId
+				? { cardId: outreach.followUpId }
+				: {};
+
 		const reached = await sendPushToProfile(ctx, {
 			emotionalProfileId: outreach.emotionalProfileId,
 			notification: {
 				body: outreach.content.body,
 				channelId: NUDGE_NOTIFICATION_SOUND.channelId,
-				data: { logId: notificationLogId, type, ...quoteTap },
+				data: { logId: notificationLogId, type, ...quoteTap, ...checkInTap },
 				// iOS reads the sound off the payload; Android ignores it and takes the
 				// sound from the channel. Sending both covers the two platforms in one
 				// call. Deliberately not the `default` channel — that one exists

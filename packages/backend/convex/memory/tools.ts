@@ -7,14 +7,17 @@ import {
 	type QueryCtx,
 } from "../_generated/server";
 import { creditsAnchoredTool } from "../followUps/anchors";
+import { sessionOfCard } from "../followUps/cardSession";
 import type { KitItem } from "../kits/validators";
 import { requireAuth } from "../lib/auth";
 import { TOOL_LABEL } from "../rag";
 import { captureMemory, planOf } from "./analytics";
+import { checkInDueAt } from "./eventPolicy";
 import {
 	anchoredTool,
 	type MemoryAccess,
 	memoryAccess,
+	timezoneOf,
 	toolUsedBetween,
 } from "./gate";
 import { isTold } from "./itemPolicy";
@@ -56,6 +59,21 @@ export const creditAnswer = internalMutation({
 	returns: v.null(),
 });
 
+async function sessionlessSince(
+	ctx: MutationCtx,
+	card: Doc<"follow_up_cards">
+): Promise<number> {
+	if (card.checkInKind !== "day_after" || !card.anchorDate) {
+		return card.createdAt;
+	}
+	const dayBegan = checkInDueAt(
+		card.anchorDate,
+		await timezoneOf(ctx, card.emotionalProfileId),
+		0
+	);
+	return Math.min(dayBegan, card.createdAt);
+}
+
 type Guess = NonNullable<Doc<"memory_outcome_events">["replaced"]>;
 
 async function creditCard(
@@ -72,10 +90,10 @@ async function creditCard(
 			.query("memory_outcome_events")
 			.withIndex("by_cardId", (q) => q.eq("cardId", card._id))
 			.first()) !== null;
-	const session = await ctx.db.get("sessions", card.sessionId);
+	const session = await sessionOfCard(ctx, card);
 	const aboutCrisis =
 		card.tier === "acute" || session?.safeguardLevel === "crisis";
-	if (alreadyCredited || !session || aboutCrisis) {
+	if (alreadyCredited || session === null || aboutCrisis) {
 		return;
 	}
 	const access = await memoryAccess(ctx, card.emotionalProfileId, "followUp");
@@ -104,10 +122,11 @@ async function creditCard(
 				: null;
 	} else {
 		started = await startedBefore(ctx, card, answeredAt);
-		const from = Math.min(
-			session.createdAt,
-			started?.toolStarted?.at ?? session.createdAt
-		);
+		// The tool used before: since the session the card checks in on, or
+		// since a card opened without one was made. The morning after's card
+		// (#1249) is made the day after: its tool may be one used on the day.
+		const since = session?.createdAt ?? (await sessionlessSince(ctx, card));
+		const from = Math.min(since, started?.toolStarted?.at ?? since);
 		tool = await toolUsedBetween(ctx, access, from, answeredAt);
 	}
 	if (!tool) {
@@ -134,7 +153,7 @@ async function creditCard(
 		importance,
 		itemId: tool._id,
 		...(guess.replaced ? { replaced: guess.replaced } : {}),
-		sessionId: card.sessionId,
+		...(session && { sessionId: session._id }),
 		...(spends ? { startedCardId: spends._id } : {}),
 		weightBefore: tool.importance,
 	});
@@ -420,6 +439,22 @@ function toolOpens(item: KitItem): ToolOpens | undefined {
 	return "contentKey" in item
 		? { key: item.contentKey, kind: item.kind }
 		: { kind: item.kind };
+}
+
+/** Deletes the credits given to items about to be erased. */
+export async function purgeItemOutcomes(
+	ctx: MutationCtx,
+	itemIds: Id<"memory_items">[]
+): Promise<void> {
+	for (const itemId of itemIds) {
+		const credited = await ctx.db
+			.query("memory_outcome_events")
+			.withIndex("by_itemId", (q) => q.eq("itemId", itemId))
+			.collect();
+		for (const event of credited) {
+			await ctx.db.delete("memory_outcome_events", event._id);
+		}
+	}
 }
 
 export async function purgeSessionOutcomes(

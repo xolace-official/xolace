@@ -13,6 +13,7 @@ import {
 	ragFake,
 	revenuecatMock,
 } from "../test/mocks.helpers";
+import { must } from "../test/must.helpers";
 import type { AnchorAnswer } from "./anchors";
 
 const store = vi.hoisted(() => new Map<string, FakeRagEntry>());
@@ -146,8 +147,11 @@ async function extract(sessionId: Id<"sessions">) {
 }
 
 async function cardOf(
-	sessionId: Id<"sessions">
+	sessionId: Doc<"follow_up_cards">["sessionId"]
 ): Promise<Doc<"follow_up_cards">> {
+	if (sessionId === undefined) {
+		throw new Error("a session's card has a session");
+	}
 	const card = await user.root.run((ctx) =>
 		ctx.db
 			.query("follow_up_cards")
@@ -242,7 +246,7 @@ describe("the rewrite after extraction", () => {
 		reply(WALK_TOOL);
 		const sessionId = await sessionWithFollowUp();
 		await user.root.mutation(internal.followUps.sendFollowUpNudge, {
-			workflowId: (await cardOf(sessionId)).workflowId,
+			workflowId: must((await cardOf(sessionId)).workflowId, "its workflow"),
 		});
 		await extract(sessionId);
 

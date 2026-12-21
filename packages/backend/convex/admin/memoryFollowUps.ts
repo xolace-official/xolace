@@ -64,7 +64,8 @@ export const followUpValidator = v.object({
 	picked: v.optional(stampedValidator),
 	resolvedAt: v.optional(v.number()),
 	response: v.optional(userResponseValidator),
-	sessionId: v.id("sessions"),
+	// Absent on a card opened without a session.
+	sessionId: v.optional(v.id("sessions")),
 	started: v.optional(
 		v.object({
 			at: v.number(),
@@ -155,7 +156,6 @@ export function asFollowUp(f: AdminFollowUp): FollowUpEntry {
 		escalationDerived: card.escalationDerived,
 		id: card._id,
 		outcomes: outcomesOf(f),
-		sessionId: card.sessionId,
 		status: card.status,
 		tier: card.tier,
 		...(card.anchorAnswer !== undefined && {
@@ -165,6 +165,7 @@ export function asFollowUp(f: AdminFollowUp): FollowUpEntry {
 			picked: { at: card.helpedPick.at, item: named(f.picked) },
 		}),
 		...(card.resolvedAt !== undefined && { resolvedAt: card.resolvedAt }),
+		...(card.sessionId !== undefined && { sessionId: card.sessionId }),
 		...(card.userResponse !== undefined && { response: card.userResponse }),
 		...(card.toolStarted && {
 			started: {

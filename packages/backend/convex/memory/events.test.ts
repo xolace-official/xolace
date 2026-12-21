@@ -471,6 +471,8 @@ describe("an upcoming event (#1084)", () => {
 		expect(second).not.toBe(first);
 
 		await sweepAt(Date.UTC(2026, 11, 20, 9));
+		// The day's card expires at midnight, and draining ran it: back to the morning.
+		vi.setSystemTime(Date.UTC(2026, 11, 20, 9));
 		expect(await checkIns()).toHaveLength(1);
 		expect(await candidates()).toEqual([
 			expect.objectContaining({ date: "2027-12-20", itemId: second }),
@@ -772,7 +774,8 @@ describe("a day-after event check-in", () => {
 		await sweepAt(THURSDAY_9AM + DAY);
 		expect((await checkIns()).map((o) => o.variants?.telegram?.body)).toEqual([
 			"Today's the day you mentioned. I'm thinking of you, and I'm here if you want to talk.",
-			HOW_DID_IT_GO,
+			// Asks nothing: the check-in's question shows under it (#1249).
+			"Yesterday was the day you mentioned. I'm thinking of you, and I'm here if you want to talk.",
 		]);
 	});
 

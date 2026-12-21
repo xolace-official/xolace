@@ -1,3 +1,4 @@
+import type { WorkflowId } from "@convex-dev/workflow";
 // @vitest-environment edge-runtime
 import workpoolTest from "@convex-dev/workpool/test";
 import type { FunctionArgs } from "convex/server";
@@ -284,8 +285,7 @@ describe("follow-up nudge copy (today's caller)", () => {
 	it.each(cases)("$name", async ({ body, card }) => {
 		const user = await reachable();
 		const sessionId = await seedSession(user.root, user.profileId);
-		const workflowId =
-			`wf_${sessionId}` as Doc<"follow_up_cards">["workflowId"];
+		const workflowId = `wf_${sessionId}` as WorkflowId;
 		await user.root.run((ctx) =>
 			ctx.db.insert("follow_up_cards", {
 				cardText: "",

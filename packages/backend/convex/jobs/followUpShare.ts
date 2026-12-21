@@ -17,7 +17,7 @@ async function readShare(ctx: QueryCtx, responseId: Id<"follow_up_responses">) {
 		return null;
 	}
 	const card = await ctx.db.get("follow_up_cards", response.cardId);
-	if (!card) {
+	if (!card?.sessionId) {
 		return null;
 	}
 	const session = await ctx.db.get("sessions", card.sessionId);

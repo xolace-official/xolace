@@ -325,14 +325,34 @@ export type CheckInParams = {
 	answered?: string;
 	cardId?: string;
 	cardText?: string;
+	/** An event check-in's card (#1249): which check-in it is. */
+	checkInKind?: string;
 	createdAt?: string;
 	escalation?: string;
 	/** Where a link came from (`widget`); a link with only `cardId` loads the card. */
 	from?: string;
+	/** `event_check_in`: an event check-in's card (#1249). */
+	origin?: string;
 	tier?: CheckInTier;
 };
 
 const TIERS: readonly string[] = ["acute", "elevated", "standard"];
+const CHECK_IN_KINDS: readonly string[] = ["day_after", "day_of", "moment"];
+
+/** An event check-in's origin and kind, from params that carry them. */
+function checkInFromParams(
+	p: CheckInParams
+): Pick<WaitingCard, "checkInKind" | "origin"> {
+	if (!(p.origin === "event_check_in" && p.checkInKind)) {
+		return {};
+	}
+	return CHECK_IN_KINDS.includes(p.checkInKind)
+		? {
+				checkInKind: p.checkInKind as WaitingCard["checkInKind"],
+				origin: "event_check_in",
+			}
+		: { origin: "event_check_in" };
+}
 
 export function cardFromParams(p: CheckInParams): WaitingCard | null {
 	if (!(p.cardId && p.tier && TIERS.includes(p.tier))) {
@@ -341,6 +361,7 @@ export function cardFromParams(p: CheckInParams): WaitingCard | null {
 	return {
 		_id: p.cardId as Id<"follow_up_cards">,
 		cardText: p.cardText ?? "",
+		...checkInFromParams(p),
 		createdAt: Number(p.createdAt) || 0,
 		escalationDerived: p.escalation === "1",
 		shown: true,

@@ -8,6 +8,10 @@ import {
 	type MutationCtx,
 } from "../_generated/server";
 import { quoteOpened } from "../dailyQuotes/opened";
+import {
+	markCheckInSent,
+	openEventCheckInCard,
+} from "../followUps/eventCheckIn";
 import { cameBackSince } from "../memory/checkIns";
 import { memoryAccess, reachableItem } from "../memory/gate";
 import { ADAPTERS, type ChannelAdapter } from "./adapters";
@@ -209,6 +213,25 @@ async function heldSince(
 	return closed ? { kind: "closed", reason: closed } : null;
 }
 
+/**
+ * An event check-in about to go opens its card first (#1249), once: a retry
+ * or a fallback channel carries the same card.
+ */
+async function withCheckInCard(
+	ctx: MutationCtx,
+	outreach: Doc<"outreach">
+): Promise<Doc<"outreach">> {
+	if (outreach.followUpId) {
+		return outreach;
+	}
+	const followUpId = await openEventCheckInCard(ctx, outreach);
+	if (!followUpId) {
+		return outreach;
+	}
+	await ctx.db.patch("outreach", outreach._id, { followUpId });
+	return { ...outreach, followUpId };
+}
+
 async function claim(
 	ctx: MutationCtx,
 	deliveryId: Id<"outreach_deliveries">
@@ -252,7 +275,7 @@ async function claim(
 	return {
 		adapter,
 		delivery: { ...delivery, attempts, status: "sending" },
-		outreach,
+		outreach: await withCheckInCard(ctx, outreach),
 	};
 }
 
@@ -272,6 +295,7 @@ async function settle(
 			status: "sent",
 		});
 		await ADAPTERS[delivery.channel]?.afterSent?.(ctx, delivery._id, sentSince);
+		await markCheckInSent(ctx, delivery.outreachId);
 		await captureDelivery(ctx, delivery, { status: "delivered" });
 		return;
 	}

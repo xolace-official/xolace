@@ -89,6 +89,10 @@ export type TapNavigation =
 				| "/(protected)/kindling"
 				| "/profile/insights"
 				| {
+						pathname: "/(protected)/check-in";
+						params: { cardId: string; from: "push" };
+				  }
+				| {
 						pathname: "/letters/read/[id]";
 						params: { id: string; from: "push" };
 				  };
@@ -185,6 +189,22 @@ export function notificationTapPlan(
 		plan.navigation = { action: "push", href: "/(protected)/kindling" };
 	} else if (data?.type === "achievement") {
 		plan.navigation = { action: "navigate", href: "/(protected)/achievements" };
+	} else if (
+		data?.type === "gentle_return" &&
+		typeof data.cardId === "string" &&
+		data.cardId &&
+		!isHeldRoute(pathname) &&
+		pathname !== REFLECT
+	) {
+		// An event check-in's push (#1249) opens its card's check-in; older
+		// builds land on Today, where the card waits.
+		plan.navigation = {
+			action: "push",
+			href: {
+				params: { cardId: data.cardId, from: "push" },
+				pathname: "/(protected)/check-in",
+			},
+		};
 	} else if (
 		(data?.type === "gentle_return" ||
 			data?.type === "pattern_nudge" ||

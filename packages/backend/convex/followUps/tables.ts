@@ -2,7 +2,12 @@ import { vWorkflowId } from "@convex-dev/workflow";
 import { defineTable } from "convex/server";
 import { v } from "convex/values";
 import { domainValidator } from "../lib/validators";
-import { anchorAnswerValidator, anchorKindValidator } from "./anchors";
+import {
+	anchorAnswerValidator,
+	anchorKindValidator,
+	cardOriginValidator,
+	checkInKindValidator,
+} from "./anchors";
 
 export const followUpsTables = {
 	follow_up_cards: defineTable({
@@ -14,6 +19,13 @@ export const followUpsTables = {
 		anchorQuestionAfter: v.optional(v.string()),
 
 		cardText: v.string(),
+
+		// Set with `origin` (#1249): which event check-in opened the card.
+		checkInKind: v.optional(checkInKindValidator),
+		// When an event check-in naming this card was sent (#1249), after the
+		// send succeeded. A session's card it reused may still be pending: its
+		// push asked them back, so their next return needs no same-sitting gap.
+		checkInSentAt: v.optional(v.number()),
 
 		compoundingDomain: v.optional(domainValidator),
 
@@ -36,11 +48,17 @@ export const followUpsTables = {
 		helpedPickUndone: v.optional(
 			v.object({ at: v.number(), itemId: v.id("memory_items") })
 		),
+		// When It got moved closed an event check-in's card (#1249), `expired`
+		// and unanswered: no answer is taken on it after, from any surface.
+		movedAt: v.optional(v.number()),
 		nudgeAt: v.optional(v.number()),
+		// Absent on a session's card. An event check-in's card (#1249) has no
+		// session, no workflow and no nudge: its push or message is the invitation.
+		origin: v.optional(cardOriginValidator),
 		readyAt: v.optional(v.number()),
 		resolvedAt: v.optional(v.number()),
 
-		sessionId: v.id("sessions"),
+		sessionId: v.optional(v.id("sessions")),
 		shownAt: v.optional(v.number()),
 
 		status: v.union(
@@ -76,7 +94,8 @@ export const followUpsTables = {
 			)
 		),
 
-		workflowId: vWorkflowId,
+		// Absent on a card opened with no nudges to send (an event check-in's).
+		workflowId: v.optional(vWorkflowId),
 	})
 		.index("by_profile_status", ["emotionalProfileId", "status", "createdAt"])
 
@@ -92,7 +111,15 @@ export const followUpsTables = {
 
 		.index("by_workflow", ["workflowId"])
 
-		.index("by_session", ["sessionId"]),
+		.index("by_session", ["sessionId"])
+
+		// A card without a session has no session to be purged with: retention
+		// finds it here (`sessionId` undefined).
+		.index("by_profile_session_created", [
+			"emotionalProfileId",
+			"sessionId",
+			"createdAt",
+		]),
 
 	follow_up_responses: defineTable({
 		cardId: v.id("follow_up_cards"),

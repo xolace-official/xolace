@@ -353,6 +353,7 @@ describe("an anticipated moment's check-in (#1087)", () => {
 			expect.objectContaining({
 				content,
 				moment: {
+					checkIn: { date: "2026-12-20", kind: "moment" },
 					itemId: (await storedMoment())._id,
 					kind: "memory_item",
 					until: CHECK_IN_AT + 3 * HOUR,
@@ -383,21 +384,22 @@ describe("an anticipated moment's check-in (#1087)", () => {
 		});
 	});
 
-	it("comes again a fortnight on, while it keeps coming up", async () => {
+	it("comes again a week on, while it keeps coming up", async () => {
 		await seenOnSundays([0, 1, 2]);
 		await sweepAt(CHECK_IN_AT);
 		expect(await candidates()).toEqual([
-			expect.objectContaining({ date: "2027-01-03" }),
+			expect.objectContaining({ date: "2026-12-27" }),
 		]);
 	});
 
 	it("stops once it hasn't come up for six weeks", async () => {
 		await seenOnSundays([0, 1, 2]);
-		await sweepAt(CHECK_IN_AT);
-		await sweepAt(Date.UTC(2027, 0, 3, 18));
-		await sweepAt(Date.UTC(2027, 0, 17, 18));
+		// Last seen 13 December: weekly from the 20th through 24 January.
+		for (let week = 0; week < 6; week++) {
+			await sweepAt(CHECK_IN_AT + week * 7 * DAY);
+		}
 		expect(await candidates()).toEqual([]);
-		expect(await checkIns()).toHaveLength(3);
+		expect(await checkIns()).toHaveLength(6);
 	});
 
 	it("can be turned off from What Xolace remembers: declined, it never checks in", async () => {
@@ -456,7 +458,7 @@ describe("an anticipated moment's check-in (#1087)", () => {
 		]);
 	});
 
-	it("keeps its fortnight when it comes up again a few days after one", async () => {
+	it("keeps its week when it comes up again a few days after one", async () => {
 		await seenOnSundays([0, 1, 2]);
 		await sweepAt(CHECK_IN_AT);
 		await user.root.run(async (ctx) => {
@@ -467,7 +469,7 @@ describe("an anticipated moment's check-in (#1087)", () => {
 		replyWith([SUNDAYS]);
 		await toldAt(Date.UTC(2026, 11, 22, 12));
 		expect(await candidates()).toEqual([
-			expect.objectContaining({ date: "2027-01-03" }),
+			expect.objectContaining({ date: "2026-12-27" }),
 		]);
 	});
 
@@ -480,7 +482,7 @@ describe("an anticipated moment's check-in (#1087)", () => {
 		expect(await checkIns()).toEqual([]);
 		await user.t.mutation(api.memory.remember.undoForget, { forgetId });
 		expect(await candidates()).toEqual([
-			expect.objectContaining({ date: "2027-01-03" }),
+			expect.objectContaining({ date: "2026-12-27" }),
 		]);
 	});
 });

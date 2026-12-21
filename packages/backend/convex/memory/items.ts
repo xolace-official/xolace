@@ -79,7 +79,7 @@ import { memoryPool } from "./pools";
 import { dropLinesCiting, queueProfileBuild } from "./profileStore";
 import { extractionOf, teaches, UNSCREENED_STATES } from "./readMarks";
 import { KIT_TOOL_WEIGHT } from "./toolOutcomes";
-import { itemLaneEntry } from "./tools";
+import { itemLaneEntry, purgeItemOutcomes } from "./tools";
 
 const WORKER = "memoryItems";
 
@@ -111,8 +111,13 @@ function screenedThrough(session: Doc<"sessions">): number | undefined {
 async function stillTeaches(
 	ctx: QueryCtx,
 	profileId: Id<"emotional_profiles">,
-	sessionId: Id<"sessions">
+	sessionId: Id<"sessions"> | undefined
 ): Promise<boolean> {
+	// Words told on a follow-up card with no session: its caller rechecks the
+	// card and erasure, and there is no session to lose.
+	if (sessionId === undefined) {
+		return true;
+	}
 	const session = await ctx.db.get("sessions", sessionId);
 	return Boolean(
 		session && session.emotionalProfileId === profileId && teaches(session)
@@ -661,25 +666,30 @@ export const savedItemValidator = v.object({
 	updates: v.optional(v.id("memory_items")),
 });
 
-export interface Proposal {
+// A follow-up card's told words may rest on no session (`SessionId` undefined).
+export interface Proposal<
+	SessionId extends Id<"sessions"> | undefined = Id<"sessions">,
+> {
 	corrections: {
-		sessionId: Id<"sessions">;
+		sessionId: SessionId;
 		id: Id<"memory_items">;
 		quote: string;
 		text: string;
 	}[];
-	items: { sessionId: Id<"sessions">; item: SavedItem; day?: string }[];
+	items: { sessionId: SessionId; item: SavedItem; day?: string }[];
 }
 
 const DEFAULT_CORRECTED_IMPORTANCE = 0.6;
 
-export async function propose(
+export async function propose<
+	SessionId extends Id<"sessions"> | undefined = Id<"sessions">,
+>(
 	ctx: Parameters<typeof recordAnthropicCall>[0],
 	profileId: Id<"emotional_profiles">,
 	feature: MemoryCostFeature,
 	input: {
 		sessions: (ExtractionSession & {
-			sessionId: Id<"sessions">;
+			sessionId: SessionId;
 			talk?: boolean;
 		})[];
 		known: Infer<typeof knownItemValidator>[];
@@ -687,7 +697,7 @@ export async function propose(
 		doNotRecordHint: string[];
 	},
 	opts: { roomy?: boolean } = {}
-): Promise<Proposal | null> {
+): Promise<Proposal<SessionId> | null> {
 	const refs = input.known.map((_, i) => `i${i + 1}`);
 	const idOf = new Map(refs.map((ref, i) => [ref, input.known[i]?.id]));
 	const prompt = buildExtractionPrompt({
@@ -936,7 +946,7 @@ export const saveItems = internalMutation({
 export async function keepToldWords(
 	ctx: MutationCtx,
 	profileId: Id<"emotional_profiles">,
-	sessionId: Id<"sessions">,
+	sessionId: Id<"sessions"> | undefined,
 	items: { day?: string; item: SavedItem }[],
 	now: number
 ): Promise<{ fresh: Id<"memory_items">[]; toEmbed: LaneItem[] } | null> {
@@ -1010,12 +1020,20 @@ async function ownLatestItem(
 	return item && !isKitTool(item) ? item : null;
 }
 
+const sessionCreatedAt = async (
+	ctx: QueryCtx,
+	sessionId: Id<"sessions"> | undefined
+): Promise<number | undefined> =>
+	sessionId === undefined
+		? undefined
+		: (await ctx.db.get("sessions", sessionId))?.createdAt;
+
 const saidAt = async (
 	ctx: QueryCtx,
-	sessionId: Id<"sessions">,
+	sessionId: Id<"sessions"> | undefined,
 	now: number
 ): Promise<number> =>
-	Math.min(now, (await ctx.db.get("sessions", sessionId))?.createdAt ?? now);
+	Math.min(now, (await sessionCreatedAt(ctx, sessionId)) ?? now);
 
 const saidSince = async (
 	ctx: QueryCtx,
@@ -1029,7 +1047,7 @@ const saidSince = async (
 async function keepItem(
 	ctx: MutationCtx,
 	profileId: Id<"emotional_profiles">,
-	sessionId: Id<"sessions">,
+	sessionId: Id<"sessions"> | undefined,
 	item: SavedItem,
 	now: number,
 	toldOn?: string,
@@ -1043,7 +1061,7 @@ async function keepItem(
 	const seenAt = backfilled ? await saidAt(ctx, sessionId, now) : now;
 	const usedAt =
 		said.type === "tool" && !fromNote
-			? ((await ctx.db.get("sessions", sessionId))?.createdAt ?? now)
+			? ((await sessionCreatedAt(ctx, sessionId)) ?? now)
 			: undefined;
 	const sighted =
 		(await ownLatestItem(ctx, profileId, sameAs)) ??
@@ -1061,8 +1079,11 @@ async function keepItem(
 			(await toldOnOf(
 				ctx,
 				profileId,
-				(await ctx.db.get("sessions", sessionId))?.createdAt ?? now
+				(await sessionCreatedAt(ctx, sessionId)) ?? now
 			)));
+	// Two sightings with no session are not one session's.
+	const sameSession =
+		sessionId !== undefined && repeated?.sessionId === sessionId;
 	if (repeated) {
 		if (repeated.moment && repeated.forgetId !== undefined) {
 			return null;
@@ -1087,10 +1108,10 @@ async function keepItem(
 				...(usedAt !== undefined && repeated.type === "tool"
 					? { usedAt: Math.max(repeated.usedAt ?? 0, usedAt) }
 					: {}),
-				...(repeated.sessionId === sessionId
+				...(sameSession || sessionId === undefined
 					? {}
 					: { lastSightedIn: sessionId }),
-				...(repeated.sessionId === sessionId &&
+				...(sameSession &&
 				(said.origin === "stated" || repeated.origin === "inferred")
 					? { origin: said.origin, quote: said.quote }
 					: {}),
@@ -1122,7 +1143,7 @@ async function keepItem(
 		quote: said.quote,
 		sessionId,
 		sightings: 1,
-		source: { kind: "session" },
+		source: sessionId ? { kind: "session" } : { kind: "user" },
 		status: "suggested",
 		text: said.text,
 		tool: said.tool,
@@ -1139,7 +1160,7 @@ async function keepItem(
 		await deleteItemEntries(ctx, profileId, [previous._id]);
 	}
 	if (said.event) {
-		const session = await ctx.db.get("sessions", sessionId);
+		const createdAt = await sessionCreatedAt(ctx, sessionId);
 		await planCheckIn(
 			ctx,
 			{
@@ -1148,7 +1169,7 @@ async function keepItem(
 				id,
 				type: said.type,
 			},
-			toldOn ?? (await toldOnOf(ctx, profileId, session?.createdAt ?? now)),
+			toldOn ?? (await toldOnOf(ctx, profileId, createdAt ?? now)),
 			now
 		);
 	}
@@ -1166,7 +1187,7 @@ const changeOf = (
 async function seeMomentAgain(
 	ctx: MutationCtx,
 	moment: Doc<"memory_items">,
-	said: SavedItem & { sessionId: Id<"sessions"> },
+	said: SavedItem & { sessionId: Id<"sessions"> | undefined },
 	day: string,
 	now: number,
 	seenAt: number
@@ -1181,6 +1202,7 @@ async function seeMomentAgain(
 		sightings: moment.sightings + (counts ? 1 : 0),
 		...(moment.quote === undefined &&
 		said.quote &&
+		said.sessionId !== undefined &&
 		moment.sessionId === said.sessionId
 			? { quote: said.quote }
 			: {}),
@@ -1714,6 +1736,41 @@ async function deleteSessionItems(
 		.query("memory_items")
 		.withIndex("by_sessionId", (q) => q.eq("sessionId", sessionId))
 		.collect();
+	return await deleteItems(ctx, profileId, items);
+}
+
+/**
+ * Erases what a follow-up card's What helped? words kept. A card opened
+ * without a session has no session to take them (`purgeCard`).
+ */
+export async function purgeNoteItems(
+	ctx: MutationCtx,
+	card: Doc<"follow_up_cards">
+): Promise<void> {
+	const ids = [
+		...(card.helpedNote?.kept ?? []),
+		...(card.helpedNote?.revised ?? []),
+	];
+	const items: Doc<"memory_items">[] = [];
+	for (const id of ids) {
+		const item = await ctx.db.get("memory_items", id);
+		if (item && item.emotionalProfileId === card.emotionalProfileId) {
+			items.push(item);
+		}
+	}
+	await purgeItemOutcomes(
+		ctx,
+		items.map((i) => i._id)
+	);
+	const lostNewest = await deleteItems(ctx, card.emotionalProfileId, items);
+	await restoreNewest(ctx, card.emotionalProfileId, [...new Set(lostNewest)]);
+}
+
+async function deleteItems(
+	ctx: MutationCtx,
+	profileId: Id<"emotional_profiles">,
+	items: Doc<"memory_items">[]
+): Promise<Id<"memory_items">[]> {
 	await deleteItemEntries(
 		ctx,
 		profileId,

@@ -1,3 +1,4 @@
+import type { WorkflowId } from "@convex-dev/workflow";
 // @vitest-environment edge-runtime
 import workpoolTest from "@convex-dev/workpool/test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -118,7 +119,7 @@ async function seedCard(
 	overrides: Partial<Doc<"follow_up_cards">> = {}
 ) {
 	const sessionId = await seedSession(user.root, user.profileId);
-	const workflowId = `wf_${sessionId}` as Doc<"follow_up_cards">["workflowId"];
+	const workflowId = `wf_${sessionId}` as WorkflowId;
 	const cardId = await user.root.run((ctx) =>
 		ctx.db.insert("follow_up_cards", {
 			cardText: "Your last session sounded heavy.",

@@ -267,6 +267,8 @@ export const memoryTables = {
 
 	memory_items: defineTable({
 		askedAfter: v.optional(eventAskedValidator),
+		// The answer given before it on its day (#1249), for Talk and reflect that day.
+		askedBefore: v.optional(eventAskedValidator),
 		chainId: v.optional(v.id("memory_items")),
 		createdAt: v.number(),
 		emotionalProfileId: v.id("emotional_profiles"),
@@ -332,7 +334,8 @@ export const memoryTables = {
 				startedCardId: v.optional(v.id("follow_up_cards")),
 			})
 		),
-		sessionId: v.id("sessions"),
+		// Absent when the card was opened without a session.
+		sessionId: v.optional(v.id("sessions")),
 		startedCardId: v.optional(v.id("follow_up_cards")),
 		weightBefore: v.optional(v.number()),
 	})

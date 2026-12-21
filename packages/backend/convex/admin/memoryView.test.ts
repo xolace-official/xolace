@@ -143,7 +143,7 @@ const outcome = (
 ) =>
 	user.root.run(async (ctx) => {
 		const card = await ctx.db.get("follow_up_cards", cardId);
-		if (!card) {
+		if (!card?.sessionId) {
 			throw new Error("no such follow-up");
 		}
 		return await ctx.db.insert("memory_outcome_events", {

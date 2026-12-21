@@ -40,6 +40,12 @@ vi.mock("@/features/gifts/give/sign/gift-signature-host", () => ({
 vi.mock("@/features/gifts/link/gift-link-host", () => ({
 	GiftLinkHost: () => null,
 }));
+vi.mock("@/lib/pending-links/link-referrer-host", () => ({
+	LinkReferrerHost: () => null,
+}));
+vi.mock("@/lib/pending-links/pending-links-opener", () => ({
+	PendingLinksOpener: () => null,
+}));
 vi.mock("@/features/gifts/offer/gift-offer-host", () => ({
 	GiftOfferHost: () => null,
 }));
