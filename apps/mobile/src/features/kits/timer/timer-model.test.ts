@@ -3,6 +3,7 @@ import {
 	clockText,
 	leftMs,
 	minutesParam,
+	noticeSeconds,
 	progress,
 	startRun,
 	timerStart,
@@ -15,6 +16,12 @@ describe("a kit timer run", () => {
 		expect(run.endsAt).toBe(1000 + 10 * 60_000);
 		expect(leftMs(run, 1000)).toBe(600_000);
 		expect(leftMs(run, run.endsAt + 5000)).toBe(0);
+	});
+
+	it("rings its notice when the run ends, from whenever it is set", () => {
+		expect(noticeSeconds(run, 1000)).toBe(600);
+		expect(noticeSeconds(run, 1000 + 59_500)).toBe(541);
+		expect(noticeSeconds(run, run.endsAt + 1)).toBe(0);
 	});
 
 	it("goes from 0 to 1 through the run", () => {

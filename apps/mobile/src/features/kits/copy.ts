@@ -104,7 +104,8 @@ export const KIT_TIMER = {
 	doneLine: "That counts. Come back to it whenever it helps.",
 	finish: "Done",
 	left: "left",
-	// Names no item: what may reach the lock screen follows #1250's `touchesCare`.
+	// The notice's title when the item's name may not reach the lock screen
+	// (the server's `sayable`, #1250); the body never names the item or kit.
 	notification: "Your timer's done",
 	notificationBody: "Your kit timer is done.",
 } as const;
