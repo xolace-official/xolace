@@ -49,6 +49,8 @@ export const PRIVACY_COPY = {
 		"Strangers write short, unsigned letters of encouragement. On: Xolace can place one with you, picked by how your recent sessions felt. The sender never learns who you are.",
 	lettersRow: "Receive letters",
 	memory: "Memory",
+	memoryKitsNote:
+		"Support kits you’ve added stay with it off; Xolace just stops learning from them.",
 	memoryNote:
 		"Xolace remembers what you’ve shared with it; that’s how it comes to know you. Turn this off and new sessions are kept without their words.",
 	memoryOff: "From now on, sessions without their words",

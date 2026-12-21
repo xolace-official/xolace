@@ -14,6 +14,7 @@ import { KeepSessions } from "@/features/settings/privacy/keeping/keep-sessions"
 import { usePrivacyScreen } from "@/features/settings/privacy/privacy-data";
 import {
 	keepCard,
+	memoryNote,
 	shownRetention,
 } from "@/features/settings/privacy/privacy-model";
 import { Section } from "@/features/settings/privacy/section";
@@ -46,7 +47,7 @@ export function PrivacyScreen({
 			>
 				<KeepCard card={card} />
 				<AppLockSection />
-				<Section note={C.memoryNote} title={C.memory}>
+				<Section note={memoryNote(state.kitsOn)} title={C.memory}>
 					<SettingsCard>
 						<Rows>
 							<SettingsSwitchRow

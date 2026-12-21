@@ -40,6 +40,8 @@ export interface Privacy {
 			available: boolean | null;
 			timeout: LockTimeout;
 		};
+		/** Support kits are switched on: the memory note says they stay with it off. */
+		kitsOn: boolean;
 		memory: boolean;
 		/** Guesses waiting on What Xolace remembers (#1080); undefined while it loads. */
 		guessesToCheck: number | undefined;

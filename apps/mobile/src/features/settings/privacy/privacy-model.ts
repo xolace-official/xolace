@@ -20,6 +20,10 @@ export const sheetKind = (raw: string | string[] | undefined): SheetKind =>
 export const memoryOn = (personalMemoryEnabled: boolean | undefined) =>
 	personalMemoryEnabled !== false;
 
+/** The memory section's note; while kits are on it says kits stay with memory off. */
+export const memoryNote = (kitsOn: boolean) =>
+	kitsOn ? `${C.memoryNote} ${C.memoryKitsNote}` : C.memoryNote;
+
 export function retentionPick(
 	from: Retention,
 	to: Retention

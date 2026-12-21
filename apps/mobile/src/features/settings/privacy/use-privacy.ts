@@ -28,6 +28,8 @@ export function usePrivacy(
 	appLock: AppLockSwitch
 ): Privacy {
 	const preferences = useQuery(api.preferences.get);
+	// null while kits are switched off; only whether they're on is read here.
+	const kits = useQuery(api.kits.mine.list);
 	const guessesToCheck = useStableQuery(api.memory.remember.waiting, {
 		now: useQueryNow(HOUR_MS),
 	});
@@ -138,6 +140,7 @@ export function usePrivacy(
 			},
 			applying,
 			guessesToCheck,
+			kitsOn: kits !== undefined && kits !== null,
 			loading: preferences === undefined,
 			memory: memoryOn(preferences?.personalMemoryEnabled),
 			past,
