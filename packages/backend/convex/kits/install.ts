@@ -17,15 +17,17 @@ import {
 	toldPeople,
 } from "../memory/gate";
 import { addKitTool } from "../memory/tools";
-import { captureKit, kitSourceOf } from "./analytics";
+import { captureKit, daysInstalledBand, kitSourceOf } from "./analytics";
 import {
 	closed,
 	done,
 	isDeviceKey,
 	itemChangeResult,
+	KEPT_FOR_COPIES,
 	theirInstalledItem,
 	unavailable,
 } from "./installItems";
+import { schedulePurge, startPurge } from "./purge";
 import { listedKit } from "./read";
 import { kitsEnabled } from "./switch";
 import {
@@ -258,4 +260,126 @@ export const people = query({
 			personalMemory: v.boolean(),
 		})
 	),
+});
+
+/**
+ * Remove from my kits (#1190): their copy leaves Your kits at once, and the
+ * purge (`./purge.ts`) takes every version of its tool chains and all Xolace
+ * learned from them, so adding it again starts fresh. The "first kit" achievement
+ * stays. Sends `kit_uninstalled` (not for the maker's own copy). `closed` when
+ * kits are off or the copy isn't theirs.
+ */
+export const uninstall = mutation({
+	args: { installId: v.id("kit_installs") },
+	handler: async (ctx, { installId }) => {
+		const { profile } = await requireAuth(ctx);
+		if (!kitsEnabled()) {
+			return closed;
+		}
+		const install = await ctx.db.get("kit_installs", installId);
+		if (!install || install.emotionalProfileId !== profile._id) {
+			return closed;
+		}
+		const kit = await ctx.db.get("kits", install.kitId);
+		const purgeId = await startPurge(ctx, install);
+		await ctx.db.delete("kit_installs", install._id);
+		await schedulePurge(ctx, purgeId);
+		if (kit && kit.makerUserId !== profile._id) {
+			await captureKit(ctx, "kit_uninstalled", profile._id, {
+				days_installed: daysInstalledBand(Date.now() - install.createdAt),
+				kit_source: kitSourceOf(kit),
+				maker_type: kit.makerType,
+			});
+		}
+		return done;
+	},
+	returns: v.union(
+		v.object({ ok: v.literal(true) }),
+		v.object({ code: v.literal("closed"), ok: v.literal(false) })
+	),
+});
+
+/**
+ * Remove one item from their copy (#1190): it stops being their tool, and the
+ * purge takes its tool chain and what Xolace learned from it, as uninstall does
+ * for the whole kit. The entry stays, marked removed, so an update leaves it
+ * removed; `restoreItem` adds it back.
+ */
+export const removeItem = mutation({
+	args: { installId: v.id("kit_installs"), itemKey: v.string() },
+	handler: async (ctx, { installId, itemKey }) => {
+		const { profile } = await requireAuth(ctx);
+		if (!kitsEnabled()) {
+			return closed;
+		}
+		const found = await theirInstalledItem(
+			ctx,
+			profile._id,
+			installId,
+			itemKey
+		);
+		if (!found) {
+			return closed;
+		}
+		const { entry, install } = found;
+		await patchEntry(ctx, install, {
+			itemKey,
+			removed: true,
+			toolId: entry.toolId,
+			version: entry.version,
+		});
+		const purgeId = await startPurge(ctx, install, {
+			chainId: entry.toolId,
+			itemKey,
+		});
+		await schedulePurge(ctx, purgeId);
+		return done;
+	},
+	returns: itemChangeResult,
+});
+
+/**
+ * Add a removed item back (#1190), fresh: a new tool from the kit's current
+ * version of it, with none of its old minutes, fill or learning. `unavailable`
+ * when the kit's current version no longer has the item; `closed` when kits
+ * are off, the copy isn't theirs, its kit is gone, or the item isn't removed.
+ */
+export const restoreItem = mutation({
+	args: { installId: v.id("kit_installs"), itemKey: v.string() },
+	handler: async (ctx, { installId, itemKey }) => {
+		const { profile } = await requireAuth(ctx);
+		if (!kitsEnabled()) {
+			return closed;
+		}
+		const install = await ctx.db.get("kit_installs", installId);
+		const entry = install?.items.find((i) => i.itemKey === itemKey);
+		const kit = install ? await ctx.db.get("kits", install.kitId) : null;
+		if (
+			!(install && entry?.removed && kit && KEPT_FOR_COPIES.has(kit.shelf)) ||
+			install.emotionalProfileId !== profile._id
+		) {
+			return closed;
+		}
+		const version = await ctx.db.get(
+			"kit_versions",
+			kit.liveVersionId ?? install.versionId
+		);
+		const item = version?.items.find((i) => i.itemKey === itemKey);
+		if (!(version && item)) {
+			return unavailable;
+		}
+		const toolId = await addKitTool(
+			ctx,
+			{ profileId: profile._id },
+			{ installId, kitId: kit._id, version: version.number },
+			item
+		);
+		await patchEntry(ctx, install, {
+			itemKey,
+			toolId,
+			version: version.number,
+		});
+		return done;
+	},
+	returns: itemChangeResult,
 });

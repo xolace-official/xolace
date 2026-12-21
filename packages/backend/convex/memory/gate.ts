@@ -1150,8 +1150,13 @@ async function keptItem(
 		!access.personalMemory ||
 		item.emotionalProfileId !== access.profileId ||
 		item.forgetId !== undefined ||
-		// A kit tool isn't learned, so memory turned back on doesn't hide one
-		// added while it was off. Forgetting and erasing a kit is #1236's.
+		// Kit tools survive memory off (#1190): a deliberate exception to
+		// "memory off takes them all", for `source: kit` items and their words
+		// only. They aren't facts about the person, so they act like a saved
+		// read: memory off purges what use taught them and keeps them
+		// (`drainMemoryItemsPage`), and memory turned back on doesn't hide one
+		// added while it was off. Uninstall and erasure purge them
+		// (`kits/purge.ts`).
 		(item.createdAt < access.since && !isKitTool(item))
 	) {
 		return null;

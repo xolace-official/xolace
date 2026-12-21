@@ -122,6 +122,9 @@ export const get = query({
 				? {
 						installed: {
 							installId: install._id,
+							removed: install.items
+								.filter((entry) => entry.removed)
+								.map((entry) => entry.itemKey),
 							tools: await installedTools(ctx, install, clientNow(args.now)),
 						},
 					}
@@ -147,6 +150,8 @@ export const get = query({
 			installed: v.optional(
 				v.object({
 					installId: v.id("kit_installs"),
+					/** Items they removed from their copy, by key: each can be added back (#1236). */
+					removed: v.optional(v.array(v.string())),
 					tools: v.array(installedToolValidator),
 				})
 			),

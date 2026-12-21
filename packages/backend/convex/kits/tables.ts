@@ -53,6 +53,30 @@ export const kitsTables = {
 		updatedBy: v.string(),
 	}).index("by_slug", ["slug"]),
 
+	/**
+	 * A purge in progress (#1236): what uninstall, removing an item, the data
+	 * wipe and account deletion leave to scheduled batches once the installed
+	 * copy (or its item) is gone from their kits (`./purge.ts`). Deleted when done.
+	 */
+	kit_purges: defineTable({
+		/** Set once every tool is gone: the follow-up card page reached. */
+		cardsCursor: v.optional(v.string()),
+		/** Removing one item: its tool chain only, so a re-added item is spared. */
+		chainId: v.optional(v.id("memory_items")),
+		createdAt: v.number(),
+		/** The tool versions deleted so far, for clearing cards that name them. */
+		deleted: v.array(v.id("memory_items")),
+		emotionalProfileId: v.id("emotional_profiles"),
+		/**
+		 * The installed copy, already deleted, as kit tools' `source.installId`
+		 * holds it: every kit tool with this id goes.
+		 */
+		installId: v.string(),
+		/** Removing one item: only its tools. */
+		itemKey: v.optional(v.string()),
+		phase: v.union(v.literal("tools"), v.literal("cards")),
+	}).index("by_emotionalProfileId", ["emotionalProfileId"]),
+
 	/** One document: Explore's section title and line, and the season's pick. */
 	kit_shelf_config: defineTable({
 		line: v.string(),
