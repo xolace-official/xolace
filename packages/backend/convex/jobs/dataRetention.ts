@@ -29,7 +29,7 @@ export async function purgeProfilePastCutoff(
 	ctx: MutationCtx,
 	emotionalProfileId: Id<"emotional_profiles">,
 	cutoff: number
-): Promise<{ more: boolean; moreSessions: boolean }> {
+): Promise<{ more: boolean; moreCards: boolean; moreSessions: boolean }> {
 	const oldSessions = await sessionsBefore(
 		ctx.db,
 		emotionalProfileId,
@@ -124,6 +124,7 @@ export async function purgeProfilePastCutoff(
 			feedbackRecords.length === BATCH_SIZE ||
 			moreCards ||
 			moreLetters,
+		moreCards,
 		moreSessions,
 	};
 }
@@ -156,12 +157,14 @@ export const enforce = internalMutation({
 		let moreSessionWork = priorPending;
 
 		for (const pref of prefs) {
-			const { moreSessions } = await purgeProfilePastCutoff(
+			// Cards without a session have no session cascade to take them, so
+			// a full batch of them resumes this tier as sessions do.
+			const { moreCards, moreSessions } = await purgeProfilePastCutoff(
 				ctx,
 				pref.emotionalProfileId,
 				cutoff
 			);
-			if (moreSessions) {
+			if (moreSessions || moreCards) {
 				moreSessionWork = true;
 			}
 		}

@@ -332,4 +332,19 @@ describe("erasing a person's follow-up cards, with and without a session (#1231)
 		expect(left.walk).not.toBeNull();
 		expect(await itemOf(CALL.text)).toBeNull();
 	});
+
+	it("retention goes on past a full batch of cards without a session (#1279 review)", async () => {
+		// One more than the job's batch of 50.
+		for (let i = 0; i < 51; i++) {
+			await seedCard({ createdAt: NOW - 400 * DAY, status: "resolved" });
+		}
+		await setPreferences({ dataRetentionPreference: "6_months" });
+
+		await user.root.mutation(internal.jobs.dataRetention.enforce, {
+			tier: "6_months",
+		});
+		await settle();
+
+		expect(await cardsLeft()).toEqual([]);
+	});
 });
