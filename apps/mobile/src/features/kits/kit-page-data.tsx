@@ -42,8 +42,8 @@ export interface KitPageScreenData {
 		) => void;
 		/** Their own minutes for a timer item. */
 		setTimerMinutes: (item: KitPageItem, minutes: number) => void;
-		/** Runs a timer item for their minutes, on its own screen. */
-		startTimer: (item: KitPageItem) => void;
+		/** Runs a timer item for these minutes, on its own screen. */
+		startTimer: (item: KitPageItem, minutes: number) => void;
 		/** "Your kits" under You. */
 		viewYourKits: () => void;
 	};

@@ -1,4 +1,5 @@
 import { createContext, type ReactNode, use } from "react";
+import { timerStart } from "./timer-model";
 import {
 	type KitTimerItem,
 	kitTimerWaiting,
@@ -47,18 +48,24 @@ function RunningTimer({
 	);
 }
 
-/** Reads their timer item, then runs it for their minutes from the moment it arrives. */
+/**
+ * Runs their timer item. It starts at once from what the kit page passed
+ * (`start`), so it runs offline; with nothing passed it waits for the server
+ * read. A read that answers kits off, not theirs or no timer closes it.
+ */
 export function KitTimerData({
 	children,
 	installId,
 	itemKey,
-}: KitTimerItem & { children: ReactNode }) {
-	const item = useKitTimerItem({ installId, itemKey });
-	if (!item) {
+	start,
+}: KitTimerItem & {
+	children: ReactNode;
+	start: { minutes: number; name: string } | null;
+}) {
+	const run = timerStart(start, useKitTimerItem({ installId, itemKey }));
+	if (run.phase !== "run") {
 		return (
-			<KitTimerProvider
-				value={kitTimerWaiting(item === null ? "closed" : "loading")}
-			>
+			<KitTimerProvider value={kitTimerWaiting(run.phase)}>
 				{children}
 			</KitTimerProvider>
 		);
@@ -67,8 +74,8 @@ export function KitTimerData({
 		<RunningTimer
 			installId={installId}
 			itemKey={itemKey}
-			minutes={item.minutes}
-			name={item.name}
+			minutes={run.minutes}
+			name={run.name}
 		>
 			{children}
 		</RunningTimer>

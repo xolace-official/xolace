@@ -47,14 +47,19 @@ export function usePlainItems(installed: InstalledKit | null) {
 		}
 	};
 
-	// The timer reads its minutes and name from their copy, so it opens by item.
-	const startTimer = (item: KitPageItem) => {
+	// The timer starts from these, so it runs offline; it checks their copy too.
+	const startTimer = (item: KitPageItem, minutes: number) => {
 		if (!installed) {
 			return;
 		}
 		playSoftPress();
 		router.push({
-			params: { installId: installed.installId, itemKey: item.itemKey },
+			params: {
+				installId: installed.installId,
+				itemKey: item.itemKey,
+				minutes: String(minutes),
+				name: item.name,
+			},
 			pathname: "/kits/timer",
 		});
 	};

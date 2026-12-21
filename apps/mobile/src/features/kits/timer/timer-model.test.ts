@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { clockText, leftMs, progress, startRun } from "./timer-model";
+import {
+	clockText,
+	leftMs,
+	minutesParam,
+	progress,
+	startRun,
+	timerStart,
+} from "./timer-model";
 
 describe("a kit timer run", () => {
 	const run = startRun(10, 1000);
@@ -21,5 +28,35 @@ describe("a kit timer run", () => {
 		expect(clockText(59_001)).toBe("1:00");
 		expect(clockText(9000)).toBe("0:09");
 		expect(clockText(-5)).toBe("0:00");
+	});
+
+	it("takes only a whole 1 to 120 minutes from a route", () => {
+		expect(minutesParam("25")).toBe(25);
+		expect(minutesParam("120")).toBe(120);
+		expect(minutesParam("121")).toBeNull();
+		expect(minutesParam("2.5")).toBeNull();
+		expect(minutesParam("0")).toBeNull();
+		expect(minutesParam(undefined)).toBeNull();
+		expect(minutesParam("abc")).toBeNull();
+	});
+});
+
+describe("starting a kit timer", () => {
+	const passed = { minutes: 25, name: "Ten minutes away" };
+	const read = { minutes: 10, name: "Ten minutes away" };
+
+	it("runs at once from what the kit page passed, offline or before the read", () => {
+		expect(timerStart(passed, undefined)).toEqual({ phase: "run", ...passed });
+		expect(timerStart(passed, read)).toEqual({ phase: "run", ...passed });
+	});
+
+	it("waits for the read when nothing was passed", () => {
+		expect(timerStart(null, undefined)).toEqual({ phase: "loading" });
+		expect(timerStart(null, read)).toEqual({ phase: "run", ...read });
+	});
+
+	it("closes once the read says kits are off or the item isn't theirs", () => {
+		expect(timerStart(passed, null)).toEqual({ phase: "closed" });
+		expect(timerStart(null, null)).toEqual({ phase: "closed" });
 	});
 });
