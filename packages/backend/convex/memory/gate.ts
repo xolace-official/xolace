@@ -1455,7 +1455,14 @@ export async function recall(
 			topScore: topCosine(kept),
 			...(args.tools
 				? {
-						tools: await rankTools(ctx, access.profileId, toolLane?.hits ?? []),
+						// Best first, more than Talk shows: its tool block applies
+						// the one-kit-item rule before it cuts (#1250).
+						tools: await rankTools(
+							ctx,
+							access.profileId,
+							toolLane?.hits ?? [],
+							TOOL_POOL
+						),
 					}
 				: {}),
 		};
@@ -1765,13 +1772,11 @@ export async function anchoredMoment(
 }
 
 const TOOL_POOL = 10;
-const TOOLS_RECALLED = 2;
-
 async function rankTools(
 	ctx: ActionCtx,
 	profileId: Id<"emotional_profiles">,
 	hits: ItemHit[],
-	take = TOOLS_RECALLED
+	take: number
 ): Promise<RecalledTool[]> {
 	if (!hits.length) {
 		return [];

@@ -173,13 +173,22 @@ const KIT_TEXT_CAP = { kit: 80, name: 80, whenToUse: 240 } as const;
 
 const TAG_LIKE = /<(\s*\/?\s*kit_item)/gi;
 const LINE_BREAKS = /\s+/g;
+/** Invisible format characters (zero-width space, word joiner, BOM…). */
+const HIDDEN = /\p{Cf}/gu;
 
 /**
  * A kit maker's words, made safe to quote: on one line, cut to `cap`, and
- * unable to close or open the `<kit_item>` fence they sit in.
+ * unable to close or open the `<kit_item>` fence they sit in. Compatibility
+ * forms fold first (NFKC: fullwidth `＜` is `<`) and hidden characters go, so
+ * neither can disguise a fence.
  */
 function makerText(text: string, cap: number): string {
-	const flat = text.replace(LINE_BREAKS, " ").trim().replace(TAG_LIKE, "‹$1");
+	const flat = text
+		.normalize("NFKC")
+		.replace(HIDDEN, "")
+		.replace(LINE_BREAKS, " ")
+		.trim()
+		.replace(TAG_LIKE, "‹$1");
 	return flat.length > cap ? `${flat.slice(0, cap - 1).trimEnd()}…` : flat;
 }
 

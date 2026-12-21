@@ -7,10 +7,11 @@ import type { ActionCtx } from "../_generated/server";
 import { planTurn, type TurnMemory } from "../ai/talk/plan";
 import { searchItems, searchTools } from "../memory/episodes";
 import { itemKey } from "../memory/items";
+import { rag } from "../rag";
 import { phrasePeak } from "../talk/safety";
 import { finalizeTalk } from "../talk/session";
 import { seedSession } from "../test/fixtures.helpers";
-import { asNewUser, type SeededUser } from "../test/harness.helpers";
+import { asAdmin, asNewUser, type SeededUser } from "../test/harness.helpers";
 import type { FakeRagEntry } from "../test/mocks.helpers";
 
 /**
@@ -24,6 +25,10 @@ vi.mock("../posthog", async () => (await mocks()).posthogMock());
 vi.mock("../lib/aggregates", async () => (await mocks()).aggregatesMock());
 vi.mock("../rag", async () => (await mocks()).ragFake(store));
 vi.mock("../revenuecat", async () => (await mocks()).revenuecatMock(false));
+vi.mock("../lib/rateLimits", async (orig) => ({
+	...(await orig<typeof import("../lib/rateLimits")>()),
+	...(await mocks()).rateLimiterMock(),
+}));
 
 const NOW = Date.UTC(2026, 11, 20, 12);
 
@@ -84,6 +89,31 @@ const SUNDAY_ITEMS = [
 		name: "Phone in the other room",
 		steps: ["Charge it in the kitchen"],
 		whenToUse: "When you can't stop scrolling at night",
+	},
+];
+
+/** A second kit whose items fit revision as closely as the exam kit's. */
+const REVISION_ITEMS = [
+	{
+		howToTell: "Your shoulders drop",
+		kind: "plain" as const,
+		name: "Five slow breaths",
+		steps: ["In for four, out for six"],
+		whenToUse: "When revision stops going in",
+	},
+	{
+		howToTell: "The page makes sense",
+		kind: "plain" as const,
+		name: "Slow breaths and water",
+		steps: ["Drink a glass of water"],
+		whenToUse: "When revision stops going in",
+	},
+	{
+		howToTell: "You can focus",
+		kind: "plain" as const,
+		name: "Slow breaths by the window",
+		steps: ["Open the window"],
+		whenToUse: "When revision stops going in",
 	},
 ];
 
@@ -209,6 +239,25 @@ describe("the tool lane", () => {
 			origin: "event_check_in",
 		});
 		expect((await fitted(u, cardId))?.[0]).toBe(toolOf(copy, 0));
+	});
+
+	it("records its embedding as a kit tool cost, never personal memory's (#1250)", async () => {
+		const u = await asNewUser();
+		await memory(u, false);
+		const add = rag.add.bind(rag);
+		vi.spyOn(rag, "add").mockImplementation(async (ctx, args) => ({
+			...(await add(ctx, args)),
+			usage: { tokens: 12 },
+		}));
+		await install(u, await seedKit(u));
+
+		const cost = await asAdmin(9, u.root).query(
+			api.admin.memoryCost.userMemoryCost,
+			{ lookup: u.profileId, now: Date.now() }
+		);
+		const features = (cost?.months[0]?.rows ?? []).map((r) => r.feature);
+		expect(features).toContain("kit_tools");
+		expect(features).not.toContain("memory_items");
 	});
 
 	it("is backfilled through its migration, memory off too, skipping a removed item, and a rerun adds each once more", async () => {
@@ -458,13 +507,18 @@ async function liveTalk(u: SeededUser, fields: Partial<Doc<"sessions">> = {}) {
 	});
 }
 
-async function said(u: SeededUser, sessionId: Id<"sessions">, query: string) {
+async function said(
+	u: SeededUser,
+	sessionId: Id<"sessions">,
+	query: string,
+	talkKey = TALK_KEY
+) {
 	await u.root.action(internal.talk.remember.recall, { query, sessionId });
 	return (
 		(await u.root.query(internal.talk.remember.forTurn, {
 			now: Date.now(),
 			sessionId,
-			talkKey: TALK_KEY,
+			talkKey,
 		})) ?? null
 	)?.tools;
 }
@@ -575,6 +629,54 @@ describe("Talk's tool block", () => {
 		expect(line?.length).toBeLessThan(400);
 	});
 
+	it("gives the second place to their own tool, not a second kit's item", async () => {
+		const u = await asNewUser();
+		await install(u, await seedKit(u));
+		await install(
+			u,
+			await seedKit(u, "Revision rescue", REVISION_ITEMS, [
+				{ label: "Revision", slug: "revision" },
+			])
+		);
+		await ownTool(
+			u,
+			"A run",
+			"When revision stops going in at night after work"
+		);
+		const talk = await liveTalk(u);
+
+		const block = await said(u, talk, "revision stops going in");
+
+		expect(block).toContain(TIMER_LINE);
+		expect(block).toContain(
+			"A run: When revision stops going in at night after work"
+		);
+		expect(block).not.toContain("Five slow breaths");
+	});
+
+	it("gives both places to their own tools when only another kit's items rank above them, and shows no third", async () => {
+		const u = await asNewUser();
+		const exams = await install(u, await seedKit(u, "Exam night, sorted"));
+		await install(
+			u,
+			await seedKit(u, "Revision rescue", REVISION_ITEMS, [
+				{ label: "Revision", slug: "revision" },
+			])
+		);
+		await ownTool(u, "A run", "When revision stops going in at night");
+		await ownTool(u, "A walk", "When revision stops going in late");
+		await ownTool(u, "A swim", "When revision stops going in, slowly");
+		const talk = await liveTalk(u, {
+			talkKit: { toolId: toolOf(exams, 2) },
+		});
+
+		const block = await said(u, talk, "revision stops going in, slow breaths");
+
+		// Both places go to their own tools, and no more than two show.
+		expect((block ?? "").match(/\(their own\)/g)).toHaveLength(2);
+		expect(block).not.toContain("- <kit_item>");
+	});
+
 	it("shows none from the turn that raises elevated or crisis Talk", async () => {
 		const u = await asNewUser();
 		await install(u, await seedKit(u));
@@ -636,22 +738,38 @@ describe("Talk's tool block", () => {
 		expect(held?.talkKit?.toolId).toBe(toolOf(exams, 0));
 	});
 
-	it("keeps its one kit item when the conversation ends, so a reopened one is the same", async () => {
+	it("names no second kit item once the conversation is reopened", async () => {
 		const u = await asNewUser();
-		const exams = await install(u, await seedKit(u));
+		await install(u, await seedKit(u));
+		await install(
+			u,
+			await seedKit(u, "Sunday scaries", SUNDAY_ITEMS, [
+				{ label: "Sunday dread", slug: "sunday-dread" },
+			])
+		);
+		const sunday = "Sunday evening dread creeps in, plan monday first hour";
 		const talk = await liveTalk(u, { entryType: "talk" });
-		await said(u, talk, "revision stops going in, I need ten minutes away");
-
+		expect(
+			await said(u, talk, "revision stops going in, I need ten minutes away")
+		).toContain(TIMER_LINE);
 		await u.root.run(async (ctx) => {
 			const session = await ctx.db.get("sessions", talk);
 			if (session) {
 				await finalizeTalk(ctx, session);
 			}
+			// Its mirror delivered, as the mirror job leaves an ended Talk.
+			await ctx.db.patch("sessions", talk, { state: "mirror_delivered" });
 		});
 
-		const ended = await u.root.run((ctx) => ctx.db.get("sessions", talk));
-		expect(ended?.talkRecall).toBeUndefined();
-		expect(ended?.talkKit?.toolId).toBe(toolOf(exams, 0));
+		const reopened = await u.t.mutation(internal.talk.reopen.start, {
+			secret: crypto.randomUUID(),
+			sessionId: talk,
+			startedAt: Date.now(),
+		});
+
+		const block = await said(u, talk, sunday, reopened.talkKey);
+		expect(block).toBeDefined();
+		expect(block).not.toContain("Plan Monday's first hour");
 	});
 
 	it("shows no kit item with kits switched off, and nothing with memory off", async () => {

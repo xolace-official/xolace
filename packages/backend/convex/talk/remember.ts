@@ -264,11 +264,15 @@ export const recall = internalAction({
 
 type ToolBlock = NonNullable<Doc<"sessions">["talkRecall"]>["tools"];
 
+/** How many tools Talk's block shows at most. */
+const TALK_TOOLS = 2;
+
 /**
  * Talk's tool block for this turn (#1250): the tools that best fit, each read
  * again through the gate (their own, or a kit tool while kits are on and its
  * copy stands). One kit item a conversation: once a kit tool shows, no other
- * kit's or item's does after it.
+ * kit's or item's does after it. That rule applies before the cut to
+ * `TALK_TOOLS`, so a place a kit item may not take goes to the next tool.
  */
 async function toolBlock(
 	ctx: QueryCtx,
@@ -284,6 +288,9 @@ async function toolBlock(
 			: undefined;
 	const tools: NonNullable<ToolBlock> = [];
 	for (const id of ids) {
+		if (tools.length >= TALK_TOOLS) {
+			break;
+		}
 		const tool = await talkTool(ctx, access, id, Date.now());
 		if (!tool?.tool) {
 			continue;
