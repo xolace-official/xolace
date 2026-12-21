@@ -5,6 +5,7 @@ import { drainListenProgress } from "../audio/progress";
 import { forgetDailyQuotePushHistory } from "../dailyQuotes/schedule";
 import { purgeReplyEntries } from "../episodicMemory";
 import { drainGiftOffers, drainGiftSignatureChecks } from "../gifts/erasure";
+import { drainKitInstalls } from "../kits/erasure";
 import { wipeLetters } from "../letters/erasure";
 import { rankReplace } from "../lib/aggregates";
 import { purgeSessions } from "../lib/sessionCascade";
@@ -142,6 +143,11 @@ export const wipe = internalMutation({
 		}
 
 		if (await drainMemoryItems(ctx, emotionalProfileId)) {
+			hasMore = true;
+		}
+
+		// Their kit tools went with memory, so the copies pointing at them go too.
+		if (await drainKitInstalls(ctx, emotionalProfileId)) {
 			hasMore = true;
 		}
 

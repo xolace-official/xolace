@@ -26,9 +26,10 @@ export async function releaseKitsForDeletion(
 }
 
 /**
- * Account deletion: their installed kits' records. The kit tools themselves
- * are memory items, drained with the rest of memory. Returns true while more
- * remain.
+ * Account deletion and a data wipe: their installed kits' records. The kit
+ * tools themselves are memory items, drained with the rest of memory, so a
+ * copy left behind would point at tools that are gone. Returns true while
+ * more remain.
  */
 export async function drainKitInstalls(
 	ctx: MutationCtx,

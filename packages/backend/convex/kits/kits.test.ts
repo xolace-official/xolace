@@ -415,6 +415,37 @@ describe("kits.install.add", () => {
 		]);
 	});
 
+	it("adds a kit afresh after a data wipe, which takes their copy with its tools", async () => {
+		const u = await asNewUser();
+		const kitId = await seedExamKit(u);
+		await u.t.mutation(api.kits.install.add, { kitId, source: "shelf" });
+
+		await u.root.mutation(internal.jobs.dataWipe.wipe, {
+			emotionalProfileId: u.profileId,
+		});
+
+		const copies = await u.root.run((ctx) =>
+			ctx.db
+				.query("kit_installs")
+				.withIndex("by_emotionalProfileId_and_kitId", (q) =>
+					q.eq("emotionalProfileId", u.profileId)
+				)
+				.collect()
+		);
+		expect(copies).toEqual([]);
+		expect(await kitTools(u)).toEqual([]);
+		const added = await u.t.mutation(api.kits.install.add, {
+			kitId,
+			source: "shelf",
+		});
+		expect(added).toMatchObject({ existing: false, ok: true });
+		expect((await kitTools(u)).map((t) => t.tool?.name)).toEqual([
+			"Reset",
+			"Ten minutes away",
+			"Talk it through",
+		]);
+	});
+
 	it("keeps kit tools apart from a matching own tool and from another kit's", async () => {
 		const u = await asNewUser();
 		const exams = await seedExamKit(u);
