@@ -647,6 +647,28 @@ describe("memory.tools.markUsed", () => {
 		expect(JSON.stringify(used)).not.toContain(kitId);
 	});
 
+	it("marks no kit tool while kits are switched off", async () => {
+		const u = await asNewUser();
+		const kitId = await seedExamKit(u);
+		await u.t.mutation(api.kits.install.add, { kitId, source: "shelf" });
+		const [reset] = await kitTools(u);
+		if (!reset) {
+			throw new Error("no kit tool");
+		}
+		vi.stubEnv("KITS_ENABLED", "false");
+
+		await u.t.mutation(api.memory.tools.markUsed, {
+			signal: "exercise_finished",
+			toolId: reset._id,
+		});
+
+		const after = await u.root.run((ctx) =>
+			ctx.db.get("memory_items", reset._id)
+		);
+		expect(after?.usedAt).toBeUndefined();
+		expect(captured.filter((c) => c.event === "tool_used")).toEqual([]);
+	});
+
 	it("covers the person's own tools too", async () => {
 		const u = await asNewUser();
 		const own = await u.root.run((ctx) =>

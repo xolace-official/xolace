@@ -8,6 +8,7 @@ import {
 } from "../_generated/server";
 import { creditsAnchoredTool } from "../followUps/anchors";
 import { sessionOfCard } from "../followUps/cardSession";
+import { kitsEnabled } from "../kits/switch";
 import type { KitItem } from "../kits/validators";
 import { requireAuth } from "../lib/auth";
 import { TOOL_LABEL } from "../rag";
@@ -316,8 +317,9 @@ const PLAIN_ITEM_SIGNALS = new Set<UsedSignal>([
  * (an exercise finished, a read finished, a track listened past the
  * threshold, a Xolacer request sent, a vent finished, a reflection at its
  * mirror), never on opening (#1189). It covers the person's own tools too,
- * and does nothing with personal memory off, for a tool no longer theirs, or
- * for a plain item's signal (`PLAIN_ITEM_SIGNALS`).
+ * and does nothing with personal memory off, for a tool no longer theirs,
+ * for a plain item's signal (`PLAIN_ITEM_SIGNALS`), or for a kit tool while
+ * kits are switched off.
  */
 export const markUsed = mutation({
 	args: {
@@ -329,13 +331,16 @@ export const markUsed = mutation({
 		if (PLAIN_ITEM_SIGNALS.has(signal)) {
 			return null;
 		}
-		await markUsedBy(ctx, profile._id, toolId, signal);
+		await markUsedBy(ctx, profile._id, toolId, signal, ownOrKitsOn);
 		return null;
 	},
 	returns: v.null(),
 });
 
 export type UsedSignal = Infer<typeof usedSignalValidator>;
+
+const ownOrKitsOn = (tool: Doc<"memory_items">) =>
+	!isKitTool(tool) || kitsEnabled();
 
 /**
  * The person's own action on their own tool, as on What Xolace remembers:
