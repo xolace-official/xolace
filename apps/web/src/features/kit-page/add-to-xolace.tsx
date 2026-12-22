@@ -14,7 +14,7 @@ import {
 } from "./add-links";
 import { KIT_WEB } from "./copy";
 import { type KitSource, trackKitPage } from "./kit-page-analytics";
-import { browserPlatform, type Platform } from "./platform";
+import { browserPlatform, isIPad, type Platform } from "./platform";
 
 /** How long iOS gets to open the app before the App Store. */
 const APP_OPENS_WITHIN_MS = 1500;
@@ -120,7 +120,8 @@ export function AddToXolace({
 		if (ios) {
 			event.preventDefault();
 			// Before the app's address: leaving the page ends the tap.
-			const copying = copyLink(shareId);
+			// The app offers Paste on an iPhone only.
+			const copying = isIPad() ? false : copyLink(shareId);
 			openAppOrStore(appLink(shareId));
 			setCopied(await copying);
 		}
