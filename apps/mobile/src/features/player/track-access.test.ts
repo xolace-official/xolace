@@ -8,6 +8,7 @@ import { ERROR_CODES } from "@xolace/backend/shared";
 import { ConvexError } from "convex/values";
 import { act, createElement } from "react";
 import {
+	afterAll,
 	afterEach,
 	beforeEach,
 	describe,
@@ -25,6 +26,13 @@ import { renderHook, renderTree } from "@/lib/test/mount-hook";
 import { NowPlayingHost } from "./now-playing/now-playing-host";
 import { useMiniPlayer } from "./now-playing/use-mini-player";
 import { usePlayerData } from "./use-player";
+
+// Files in a worker share loaded modules, which keep the mocks they loaded with:
+// this one mounts whole hooks, so it starts from none and leaves none.
+vi.hoisted(() => vi.resetModules());
+afterAll(() => {
+	vi.resetModules();
+});
 
 const app = vi.hoisted(() => ({
 	params: {} as { slug: string; stepId?: string; from?: string },

@@ -7,12 +7,27 @@
 import type { Id } from "@xolace/backend/dataModel";
 import { getFunctionName } from "convex/server";
 import { act } from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+	afterAll,
+	afterEach,
+	beforeEach,
+	describe,
+	expect,
+	it,
+	vi,
+} from "vitest";
 import { renderHook } from "@/lib/test/mount-hook";
 import { useKindlingData } from "./kindling/use-kindling";
 import { nextKey } from "./session-end/session-end-model";
 import { useNextStep } from "./session-end/use-next-step";
 import { useModules } from "./today/use-today-modules";
+
+// Files in a worker share loaded modules, which keep the mocks they loaded with:
+// this one mounts whole hooks, so it starts from none and leaves none.
+vi.hoisted(() => vi.resetModules());
+afterAll(() => {
+	vi.resetModules();
+});
 
 const SESSION = "k17session" as Id<"sessions">;
 

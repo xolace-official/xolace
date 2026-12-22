@@ -4,7 +4,7 @@
  */
 import type { Id } from "@xolace/backend/dataModel";
 import { act } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import {
 	clearNowPlaying,
 	nowPlayingPlayback,
@@ -13,6 +13,13 @@ import {
 } from "@/lib/now-playing/now-playing-store";
 import { renderHook } from "@/lib/test/mount-hook";
 import { useExploreHome } from "./use-explore-home";
+
+// Files in a worker share loaded modules, which keep the mocks they loaded with:
+// this one mounts whole hooks, so it starts from none and leaves none.
+vi.hoisted(() => vi.resetModules());
+afterAll(() => {
+	vi.resetModules();
+});
 
 const router = vi.hoisted(() => ({ push: vi.fn() }));
 vi.mock("expo-router", () => ({ router, useIsFocused: () => true }));
