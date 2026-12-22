@@ -31,6 +31,10 @@ export function setLinkOpener(kind: LinkKind, opener: LinkOpener | null) {
 export const linkOpener = (kindName: string): LinkOpener | undefined =>
 	useLinkOpeners.getState()[kindName];
 
+/** Whether any kind can open now: someone is signed in and past onboarding. */
+export const anyLinkOpener = (): boolean =>
+	Object.keys(useLinkOpeners.getState()).length > 0;
+
 /** Re-renders when a kind's host mounts or unmounts. */
 export const useOpenableKinds = () => useLinkOpeners();
 

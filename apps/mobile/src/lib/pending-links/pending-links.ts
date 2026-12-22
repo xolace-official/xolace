@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { zustandJSONStorage } from "@/lib/storage/unified-storage";
-import { clearLinkOpeners, linkOpener } from "./link-openers";
+import { anyLinkOpener, clearLinkOpeners, linkOpener } from "./link-openers";
 import {
 	type KeptLink,
 	type LinkKind,
@@ -62,13 +62,15 @@ const setNewest = (kindName: string, change: Partial<KeptLink>) =>
 /**
  * `+native-intent`: where an incoming link goes, keeping its value for later,
  * or noting it opens now. While the app lock holds navigation the value is
- * kept too, and its host opens it after unlock.
+ * kept too, and its host opens it after unlock. Null leaves the screen as it
+ * is: someone is in the app, and this kind can't open yet (a kit under the
+ * safeguard), so the link waits without closing what they're doing.
  */
 export function routeKeepingLinks(
 	kinds: readonly LinkKind[],
 	path: string,
 	held = false
-): string {
+): string | null {
 	const route = linkRoute(
 		kinds,
 		path,
@@ -76,6 +78,9 @@ export function routeKeepingLinks(
 	);
 	if ("keep" in route) {
 		setNewest(route.kind, { origin: "link", value: route.keep });
+		if (!held && anyLinkOpener()) {
+			return null;
+		}
 	} else if ("opened" in route) {
 		setNewest(route.opened, NOTHING_KEPT);
 	}

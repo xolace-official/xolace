@@ -46,9 +46,10 @@ describe("pending links of two kinds", () => {
 		expect(takePendingLink(GIFT)).toBe(null);
 	});
 
-	it("opens a kind now only while its own host is mounted", () => {
+	it("opens a kind now only while its own host is mounted, and never closes a screen for one that waits", () => {
 		setLinkOpener(GIFT, mounted);
-		expect(routeKeepingLinks(KINDS, "/other/xyz")).toBe("/");
+		expect(routeKeepingLinks(KINDS, "/other/xyz")).toBe(null);
+		expect(takePendingLink(OTHER)).toEqual(link("xyz", "link"));
 		expect(routeKeepingLinks(KINDS, "/gift/abc")).toBe("/gift/abc");
 		setLinkOpener(GIFT, null);
 		expect(routeKeepingLinks(KINDS, "/gift/abc")).toBe("/");
