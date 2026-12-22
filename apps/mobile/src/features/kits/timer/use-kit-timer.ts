@@ -14,6 +14,7 @@ import { AppState } from "react-native";
 import { playSessionComplete } from "@/lib/haptics";
 import { KIT_TIMER_NOTICE } from "@/lib/notification-suppression";
 import { KIT_TIMER } from "../copy";
+import { replaceNotice } from "./end-notice";
 import type { KitTimerScreenData } from "./timer-data";
 import {
 	leftMs,
@@ -82,21 +83,36 @@ export function useKitTimerRun({
 	const [run] = useState<TimerRun>(() => startRun(minutes, Date.now()));
 	const [now, setNow] = useState(() => Date.now());
 	const ended = useRef<boolean>(false);
+	const notice = useRef<Promise<string | null>>(Promise.resolve(null));
+	const named = useRef<string | undefined>(undefined);
 	const done = leftMs(run, now) === 0;
 
-	// biome-ignore lint/plugin/no-unreasoned-effect: holds the run's end notice while the screen is open, set again for what's left when the server's read says the notice may name the item (a timer started offline sets it before that read).
+	// biome-ignore lint/plugin/no-unreasoned-effect: sets the run's end notice, and again for what's left when the server's read says the notice may name the item (a timer started offline sets it before that read); the old one goes once the new one is set (`replaceNotice`).
 	useEffect(() => {
-		const notice = scheduleEnd(noticeSeconds(run, Date.now()), sayable).catch(
+		const takenBack = named.current !== undefined && sayable === undefined;
+		named.current = sayable;
+		const next = scheduleEnd(noticeSeconds(run, Date.now()), sayable).catch(
 			() => null
 		);
-		return () => {
+		notice.current = replaceNotice(
+			notice.current,
+			next,
+			takenBack,
+			cancelScheduledNotificationAsync
+		);
+	}, [run, sayable]);
+
+	// biome-ignore lint/plugin/no-unreasoned-effect: calls off the end notice when the screen closes before the run ends.
+	useEffect(
+		() => () => {
 			if (!ended.current) {
-				notice
+				notice.current
 					.then((id) => (id ? cancelScheduledNotificationAsync(id) : undefined))
 					.catch(() => undefined);
 			}
-		};
-	}, [run, sayable]);
+		},
+		[]
+	);
 
 	// biome-ignore lint/plugin/no-unreasoned-effect: runs the timer's clock (an interval, and a catch-up when the app comes back); it marks the tool used the moment the clock ends.
 	useEffect(() => {
