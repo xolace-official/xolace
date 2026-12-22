@@ -53,6 +53,15 @@ function stateOf(
 		: { phase };
 }
 
+/** Why it didn't save: a remix can't be saved once its original is gone. */
+const refusal = (
+	code: Exclude<FunctionReturnType<typeof api.kits.make.save>, Saved>["code"],
+	from: MakeWay["from"]
+): string =>
+	code === "closed" && from === "remix"
+		? MAKE_KIT.closedRemix
+		: MAKE_KIT.save[code];
+
 /** The maker's place in the signed-in stack. */
 const ROUTE = "kits/make";
 
@@ -119,11 +128,7 @@ export function useMakeKit(openedAs: MakeWay): MakeKitScreenData {
 					saveArgs(kit, { now: Date.now(), prompted, remixOfKitId })
 				);
 				if (!result.ok) {
-					// A remix can't be saved once its original is gone.
-					const gone = result.code === "closed" && from === "remix";
-					toast(gone ? MAKE_KIT.closedRemix : MAKE_KIT.save[result.code], {
-						variant: "warning",
-					});
+					toast(refusal(result.code, from), { variant: "warning" });
 					return;
 				}
 				// Gone back mid-save: the kit is in Your kits, and going to the maker
