@@ -2,6 +2,7 @@ import { View } from "react-native";
 import { AppText } from "@/components/shared/app-text";
 import { Icon } from "@/components/shared/icon";
 import { PressScale } from "@/components/shared/press-scale";
+import { itemKindLabel } from "@/components/support-kit/support-kit-model";
 import { cn } from "@/lib/cn";
 import { useTokenColor } from "@/lib/use-token-color";
 import { KIT_UPDATE } from "./copy";
@@ -44,7 +45,7 @@ function UseMakers({
 	);
 }
 
-/** One item the update touches: what happens to it, and the maker's words for it. */
+/** One item the update touches: what happens to it, what it is ("5-minute timer"), and the maker's words. */
 export function UpdateItem({
 	index,
 	onToggle,
@@ -60,7 +61,9 @@ export function UpdateItem({
 	return (
 		<View className="gap-1 rounded-card bg-surface-secondary px-4 py-3">
 			<AppText color="muted" variant="caption">
-				{KIT_UPDATE.item[change]}
+				{change === "changed" || change === "new"
+					? `${KIT_UPDATE.item[change]} · ${itemKindLabel(item)}`
+					: KIT_UPDATE.item[change]}
 			</AppText>
 			<AppText variant="callout" weight="semibold">
 				{item.name}

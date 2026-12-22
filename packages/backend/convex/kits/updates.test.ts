@@ -625,12 +625,13 @@ describe("taking an update", () => {
 		).toEqual({ code: "closed", ok: false });
 	});
 
-	it("leaves an item they added back from the newer version alone", async () => {
+	it("leaves an item they added back from the newer version alone, edited or not", async () => {
 		const { friend, kitId, maker } = await setUp(THREE);
 		const installId = await add(friend, await send(maker, kitId));
 		const { itemKey } = await held(friend, kitId, "Walk");
-		await edit(maker, kitId, reword("Walk", { name: "Walk further" }));
-		await send(maker, kitId);
+		const action = { kind: "timer" as const, minutes: 5 };
+		await edit(maker, kitId, reword("Walk", { action, name: "Walk further" }));
+		const shareId = await send(maker, kitId);
 		await friend.t.mutation(api.kits.install.removeItem, {
 			installId,
 			itemKey,
@@ -642,11 +643,45 @@ describe("taking an update", () => {
 		});
 		await settle(friend);
 		const { toolId } = await held(friend, kitId, "Walk further");
-
 		expect(await news(friend, installId)).toEqual({});
+
+		// In their words, it still does what the newer version's does.
+		await correct(friend, toolId, "Run");
+		expect((await page(friend, { kitId })).kit.items[0]).toMatchObject({
+			action,
+			name: "Run",
+		});
+		// The link shows the maker's words, so nothing there is marked as theirs.
+		const byLink = await page(friend, { shareId });
+		expect(byLink.kit.items[0]?.name).toBe("Walk further");
+		expect(byLink.installed?.tools.some((t) => t.edited)).toBe(false);
+
 		await update(friend, installId, 2);
-		expect(await chain(friend, toolId)).toHaveLength(1);
+		expect((await chain(friend, toolId)).map((t) => t.text)).toEqual([
+			"Walk further",
+			"Run",
+		]);
 		expect(await badge(friend)).toEqual([false]);
+	});
+
+	it("can still be made into a kit of their own once it holds more than a kit may", async () => {
+		const eight = Array.from({ length: 8 }, (_, i) => plain(`Step ${i}`));
+		const { friend, kitId, maker } = await setUp(eight);
+		const installId = await add(friend, await send(maker, kitId));
+		await edit(maker, kitId, (items) => [...items.slice(1), plain("New one")]);
+		await send(maker, kitId);
+		await update(friend, installId, 2);
+
+		const drafted = await friend.t.action(api.ai.kits.draft, {
+			from: "remix",
+			now: NOW,
+			remixOfKitId: kitId,
+		});
+		const started = drafted.ok ? drafted.draft.items : [];
+		expect(started.filter((i) => i.picked)).toHaveLength(8);
+		expect(started.filter((i) => !i.picked).map((i) => i.name)).toEqual([
+			"Step 0",
+		]);
 	});
 });
 
@@ -692,6 +727,10 @@ describe("their own words on a kit item", () => {
 				text: "Kwame",
 			})
 		);
+		// A length of time isn't an address.
+		await correct(maker, (await held(maker, kitId, "Walk")).toolId, "Walk", {
+			steps: ["Go for a 20 minute walk"],
+		});
 		const refusal = (code: string) => ({ data: { code } });
 
 		await expect(

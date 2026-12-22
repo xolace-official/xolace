@@ -1,7 +1,8 @@
 import { api } from "@xolace/backend/api";
 import { useMutation } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
-import { type MakeKit, saveArgs, versionArgs } from "./make-model";
+import { versionArgs } from "./edit-kit";
+import { type MakeKit, saveArgs } from "./make-model";
 import type { MakeWay } from "./use-draft";
 
 type SaveResult = FunctionReturnType<typeof api.kits.make.save>;

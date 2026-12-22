@@ -33,14 +33,14 @@ export async function deleteUnsharedKit(
  * only they ever saw. The kit goes back to the newest one anyone may hold. The
  * version a link was opening before `sentAt` was kept counts as sent. A kit
  * that was ever on the shelf is left alone: copies added there hold versions no
- * link sent. Answers whether any went.
+ * link sent. Answers how many went, at most `BATCH`.
  */
 async function dropUnsentVersions(
 	ctx: MutationCtx,
 	kit: Doc<"kits">
-): Promise<boolean> {
+): Promise<number> {
 	if (kit.listedAt !== undefined) {
-		return false;
+		return 0;
 	}
 	const opened = new Set<Id<"kit_versions"> | undefined>();
 	for await (const link of ctx.db
@@ -48,33 +48,50 @@ async function dropUnsentVersions(
 		.withIndex("by_kitId_and_closedAt", (q) => q.eq("kitId", kit._id))) {
 		opened.add(link.sentVersionId);
 	}
-	const versions = await ctx.db
-		.query("kit_versions")
-		.withIndex("by_kit_and_number", (q) => q.eq("kitId", kit._id))
-		.collect();
 	const wasSent = (version: Doc<"kit_versions">) =>
 		version.sentAt !== undefined || opened.has(version._id);
-	const newest = versions.filter(wasSent).at(-1);
-	const unsent = versions.filter((version) => !wasSent(version));
-	if (!newest || unsent.length === 0) {
-		return false;
+	const versions = () =>
+		ctx.db
+			.query("kit_versions")
+			.withIndex("by_kit_and_number", (q) => q.eq("kitId", kit._id))
+			.order("desc");
+	let newest: Doc<"kit_versions"> | undefined;
+	for await (const version of versions()) {
+		if (wasSent(version)) {
+			newest = version;
+			break;
+		}
 	}
-	for (const version of unsent) {
+	if (!newest) {
+		return 0;
+	}
+	let dropped = 0;
+	for await (const version of versions()) {
+		if (wasSent(version)) {
+			continue;
+		}
 		await ctx.db.delete("kit_versions", version._id);
+		dropped += 1;
+		if (dropped === BATCH) {
+			break;
+		}
 	}
-	await ctx.db.patch("kits", kit._id, {
-		coverKey: newest.coverKey,
-		liveVersionId: newest._id,
-		shareCheck: undefined,
-	});
-	return true;
+	if (dropped > 0) {
+		await ctx.db.patch("kits", kit._id, {
+			coverKey: newest.coverKey,
+			liveVersionId: newest._id,
+			shareCheck: undefined,
+		});
+	}
+	return dropped;
 }
 
 /**
  * A data wipe, and account deletion's first step: the kits they made and never
  * shared go, words and all, and the links to the ones they shared close for
- * good, their name with them (#1240), and any version they never sent goes. None keeps which tools were theirs. A
- * shelf kit's link stays with the kit. Returns true while more remain.
+ * good, their name with them (#1240), and any version they never sent goes
+ * (#1243). None keeps which tools were theirs. A shelf kit's link stays with
+ * the kit. Returns true while more remain.
  */
 export async function drainUnsharedKits(
 	ctx: MutationCtx,
@@ -98,10 +115,8 @@ export async function drainUnsharedKits(
 		if (linked) {
 			await withdrawLink(ctx, kit._id);
 		}
-		if ((await dropUnsentVersions(ctx, kit)) || linked) {
-			changed += 1;
-		}
-		if (changed === BATCH) {
+		changed += (await dropUnsentVersions(ctx, kit)) + (linked ? 1 : 0);
+		if (changed >= BATCH) {
 			return true;
 		}
 	}

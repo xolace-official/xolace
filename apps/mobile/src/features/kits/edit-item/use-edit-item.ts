@@ -1,9 +1,10 @@
 import { captureException } from "@sentry/react-native";
 import { api } from "@xolace/backend/api";
-import { useMutation, useQuery } from "convex/react";
-import { router } from "expo-router";
+import { useMutation } from "convex/react";
+import { router, useNavigation } from "expo-router";
 import { toast } from "@/components/shared/toast";
 import { DAY_MS, useQueryNow } from "@/lib/convex/use-query-now";
+import { useStableQuery } from "@/lib/convex/use-stable-query";
 import { playAffirmativePress } from "@/lib/haptics";
 import { useSingleFlight } from "@/lib/use-single-flight";
 import { EDIT_ITEM } from "./copy";
@@ -26,12 +27,14 @@ export function useEditItem({
 	itemKey: string;
 	kitId: string;
 }): EditItemScreenData {
-	const page = useQuery(api.kits.page.get, {
+	// Stable: a new `now` must not blank the form over the words being typed.
+	const page = useStableQuery(api.kits.page.get, {
 		kitId,
 		now: useQueryNow(DAY_MS),
 	});
 	const correct = useMutation(api.memory.remember.correct);
 	const saving = useSingleFlight();
+	const navigation = useNavigation();
 	const found = itemToEdit(page, itemKey);
 
 	const state = (): EditItemState => {
@@ -54,7 +57,10 @@ export function useEditItem({
 					try {
 						await correct({ itemId: found.toolId, ...correction(words) });
 						toast(EDIT_ITEM.saved, { haptic: playAffirmativePress });
-						router.back();
+						// Swiped away meanwhile: back would close the page under it.
+						if (navigation.isFocused()) {
+							router.back();
+						}
 					} catch (error) {
 						const refused = editRefusal(error);
 						if (!refused) {

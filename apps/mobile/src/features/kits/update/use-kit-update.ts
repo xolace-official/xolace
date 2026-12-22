@@ -2,7 +2,7 @@ import { captureException } from "@sentry/react-native";
 import { api } from "@xolace/backend/api";
 import type { Id } from "@xolace/backend/dataModel";
 import { useMutation, useQuery } from "convex/react";
-import { router } from "expo-router";
+import { router, useNavigation } from "expo-router";
 import { useState } from "react";
 import { toast } from "@/components/shared/toast";
 import { playAffirmativePress } from "@/lib/haptics";
@@ -28,6 +28,7 @@ export function useKitUpdate(installId: string): UpdateScreenData {
 	/** The one being taken: its summary goes the moment it's in, before the sheet does. */
 	const [taking, setTaking] = useState<UpdateSummary | null>(null);
 	const updating = useSingleFlight();
+	const navigation = useNavigation();
 	const summary = taking ?? read;
 
 	const update = () =>
@@ -48,7 +49,10 @@ export function useKitUpdate(installId: string): UpdateScreenData {
 			});
 			if (result?.ok) {
 				toast(KIT_UPDATE.done, { haptic: playAffirmativePress });
-				router.back();
+				// Swiped away meanwhile: back would close Your kits under it.
+				if (navigation.isFocused()) {
+					router.back();
+				}
 				return;
 			}
 			setTaking(null);

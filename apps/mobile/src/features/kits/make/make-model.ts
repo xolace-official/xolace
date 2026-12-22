@@ -13,14 +13,11 @@ export type KitDraft = Extract<DraftResult, { ok: true }>;
 type DraftItem = KitDraft["draft"]["items"][number];
 export type ItemSuggestion = NonNullable<DraftItem["suggestion"]>;
 type SaveArgs = FunctionArgs<typeof api.kits.make.save>;
-type VersionArgs = FunctionArgs<typeof api.kits.make.saveVersion>;
 type SavedItem = SaveArgs["items"][number];
 /** The three ways to make a kit: from their tools, from scratch, or a remix. */
 type MadeFrom = SaveArgs["from"];
 /** Every way into the maker: making one, or changing one they made (#1243). */
 export type MakeFrom = MadeFrom | "edit";
-type EditingRead = FunctionReturnType<typeof api.kits.make.editing>;
-export type EditingKit = NonNullable<EditingRead>;
 export type ItemAction = Extract<SavedItem, { kind: "plain" }>["action"];
 
 export const makeFrom = (param: string | undefined): MakeFrom =>
@@ -116,29 +113,6 @@ export function kitFromDraft(
 		wordsChecked,
 	};
 }
-
-/**
- * A kit they made, to change (#1243): what's in it, then their other tools. Its
- * needs are the team's to keep, and its words are looked over when it's sent.
- */
-export const kitFromEditing = ({
-	coverKey,
-	forWhen,
-	items,
-	name,
-}: EditingKit): MakeKit => ({
-	coverKey,
-	draftedForWhen: forWhen,
-	forWhen,
-	from: "edit",
-	items: items.map((item) => ({
-		...item,
-		from: item.itemKey ? "kit" : "yours",
-	})),
-	name,
-	needs: [],
-	wordsChecked: false,
-});
 
 /**
  * Whether their "for when…" line must be checked for a crisis before saving:
@@ -262,7 +236,7 @@ export function stepReady(kit: MakeKit, step: MakeStep): boolean {
 	return step === "words" || whatsMissing(kit)?.step !== step;
 }
 
-function savedItem(item: MakeItem): SavedItem {
+export function savedItem(item: MakeItem): SavedItem {
 	const keptFlags = item.suggestion?.flags ?? item.keptFlags;
 	const words = {
 		draftedBy: item.draftedBy,
@@ -325,12 +299,3 @@ export function saveArgs(
 		todayStartsAt: startOfToday(now),
 	};
 }
-
-/** The changed kit, as its next version. */
-export const versionArgs = (kit: MakeKit, kitId: string): VersionArgs => ({
-	coverKey: kit.coverKey,
-	forWhen: kit.forWhen,
-	items: inKit(kit).map(savedItem),
-	kitId,
-	name: kit.name,
-});

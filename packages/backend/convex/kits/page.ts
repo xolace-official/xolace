@@ -116,13 +116,15 @@ async function heldItem(
 	entry: InstallItem,
 	item: KitItem
 ): Promise<KitItem> {
-	if (entry.userEditedAt !== undefined) {
-		return await inTheirWords(ctx, install.emotionalProfileId, entry, item);
-	}
 	// A removed one is drawn as it would come back.
-	return entry.removed || entry.version === install.version
-		? item
-		: ((await makersItem(ctx, install.kitId, entry)) ?? item);
+	if (entry.removed) {
+		return item;
+	}
+	const makers =
+		entry.version === install.version
+			? item
+			: ((await makersItem(ctx, install.kitId, entry)) ?? item);
+	return await inTheirWords(ctx, install.emotionalProfileId, entry, makers);
 }
 
 /** What their copy still holds and this version of the kit no longer has. */
@@ -160,10 +162,10 @@ async function installedTools(
 	version: Doc<"kit_versions">,
 	now: number
 ) {
-	// By a link, the page shows another version than their copy's.
-	const dropped = new Set(
-		install.versionId === version._id ? droppedFrom(version, install) : []
-	);
+	// By a link, the page can show another version than their copy's, in the
+	// maker's words.
+	const theirs = install.versionId === version._id;
+	const dropped = new Set(theirs ? droppedFrom(version, install) : []);
 	const access = await memoryAccess(
 		ctx,
 		install.emotionalProfileId,
@@ -177,7 +179,9 @@ async function installedTools(
 		const reachOut = await installedReachOut(ctx, access, entry, now);
 		tools.push({
 			...(dropped.has(entry) ? { dropped: true as const } : {}),
-			...(entry.userEditedAt === undefined ? {} : { edited: true as const }),
+			...(theirs && entry.userEditedAt !== undefined
+				? { edited: true as const }
+				: {}),
 			itemKey: entry.itemKey,
 			toolId: entry.toolId,
 			...(entry.timerMinutes === undefined

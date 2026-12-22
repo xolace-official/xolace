@@ -2,10 +2,11 @@ import { captureException } from "@sentry/react-native";
 import { api } from "@xolace/backend/api";
 import { useAction, useConvex } from "convex/react";
 import { useEffect, useRef, useState } from "react";
+import { MINUTE_MS, queryNow } from "@/lib/convex/use-query-now";
+import { kitFromEditing } from "./edit-kit";
 import {
 	BLANK_KIT,
 	kitFromDraft,
-	kitFromEditing,
 	type MakeFrom,
 	type MakeKit,
 } from "./make-model";
@@ -46,7 +47,7 @@ export function useDraft({ from, kitId }: MakeWay) {
 	const open = async () => {
 		const editing = await convex.query(api.kits.make.editing, {
 			kitId: kitId ?? "",
-			now: Date.now(),
+			now: queryNow(MINUTE_MS),
 		});
 		setKit(editing && kitFromEditing(editing));
 		setPhase(editing ? "making" : "closed");

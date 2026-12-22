@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { MAKE_KIT } from "./copy";
 import { DRAFT } from "./dev/fixtures";
+import { kitFromEditing, versionArgs } from "./edit-kit";
 import {
 	addItem,
 	type FlaggedItem,
 	footerLine,
 	inKit,
 	kitFromDraft,
-	kitFromEditing,
 	lineToCheck,
 	type MakeItem,
 	type MakeKit,
@@ -15,7 +15,6 @@ import {
 	stepReady,
 	toggleItem,
 	toLookAt,
-	versionArgs,
 	whatsMissing,
 	wordsLine,
 } from "./make-model";

@@ -231,7 +231,8 @@ async function remixedItem(
 
 /**
  * The original's items as a remix starts with them, in its order: the ones they
- * removed from their kit are there, not picked. Left behind: the original
+ * removed from their kit are there, not picked, and so is what's past a kit's
+ * limit, since a copy keeps what its maker dropped (#1243). Left behind: the original
  * maker's notes ("why it helped me" is theirs to say) and their piece, which
  * only they can put in a kit. An item whose content is gone stays as a plain
  * item.
@@ -248,10 +249,13 @@ export async function remixedItems(
 		install.items.filter((entry) => entry.removed).map((e) => e.itemKey)
 	);
 	const items: DraftTool[] = [];
+	let room: number = KIT_LIMITS.itemsMax;
 	for (const item of await itemsShown(ctx, version, install)) {
 		const started = await remixedItem(ctx, profileId, item);
 		if (started) {
-			items.push({ ...started, picked: !removed.has(item.itemKey) });
+			const picked = !removed.has(item.itemKey) && room > 0;
+			items.push({ ...started, picked });
+			room -= picked ? 1 : 0;
 		}
 	}
 	return items;
