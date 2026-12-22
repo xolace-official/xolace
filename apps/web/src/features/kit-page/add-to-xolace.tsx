@@ -115,13 +115,14 @@ export function AddToXolace({
 		);
 	}
 	const ios = platform === "ios";
-	const onClick = (event: MouseEvent) => {
+	const onClick = async (event: MouseEvent) => {
 		tapped();
 		if (ios) {
 			event.preventDefault();
 			// Before the app's address: leaving the page ends the tap.
-			copyLink(shareId).then(setCopied);
+			const copying = copyLink(shareId);
 			openAppOrStore(appLink(shareId));
+			setCopied(await copying);
 		}
 	};
 	return (
