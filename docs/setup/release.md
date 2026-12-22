@@ -108,6 +108,11 @@ the ones a row doesn't belong to.
 | `NEXT_PUBLIC_CONVEX_URL` | `https://energetic-guineapig-283.convex.cloud` | the staging URL ([staging.md](./staging.md) Step 1) |
 | `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` | `pk_live_…` | `pk_test_…` |
 | `CLERK_SECRET_KEY` | `sk_live_…` (Sensitive) | `sk_test_…` (Sensitive) |
+| `NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN` | the project token the mobile app uses | leave out |
+| `NEXT_PUBLIC_POSTHOG_HOST` | the same host as mobile's `POSTHOG_HOST` | leave out |
+
+The PostHog pair is optional and read only by a kit's public page; without both, it
+sends nothing.
 
 Never add `CONVEX_DEPLOY_KEY` here; the build refuses it. Leave Development empty;
 local dev uses your `.env` files.
@@ -118,10 +123,21 @@ Settings → **Domains** → add `app.xolaceinc.com` and follow the DNS instruct
 (a CNAME to Vercel). In the **Clerk production** dashboard, check the domain is allowed
 so sign-in works there.
 
+**Before a store build that claims this domain ships** (the first one with
+`app.xolaceinc.com` in `apps/mobile/app.config.ts`, #1241), check that production serves
+all three with a 200, no redirect and no sign-in:
+
+- `https://app.xolaceinc.com/.well-known/apple-app-site-association`, as `application/json`
+- `https://app.xolaceinc.com/.well-known/assetlinks.json`
+- `https://app.xolaceinc.com/kit/anything`: "This kit isn't available anymore"
+
+Phones check the two files when the app is installed or updated. On Android 11 and
+lower, one domain that fails turns off every app link, gift links included.
+
 ## Step 5: Create the admin project
 
 Same as Steps 2–4, with **Project Name** `xolace-admin`, **Root Directory**
-`apps/admin`, the same three variables with the same values, its own `release` deploy
+`apps/admin`, the Convex and Clerk variables with the same values, its own `release` deploy
 hook on `main`, and the domain `admin.xolaceinc.com`. Consider **Settings → Deployment
 Protection** so preview admin URLs need a Vercel login.
 
