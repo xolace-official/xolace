@@ -473,9 +473,11 @@ history outlives the lock screen. Not a **surface** (something that ships).
 ### Kindling and support kits
 
 **kindling**:
-The 2 or 3 next steps Xolace puts together for a Plus user after a session that
-qualifies, shown on Today: an exercise, a read, a track, a Xolacer to talk to. A new
-one replaces the last. Not the free next step offered after the mirror.
+The 2 or 3 next steps Xolace puts together for a user after a session that qualifies,
+shown on Today: an exercise, a read, a track, a Xolacer to talk to. Plus can get one
+after a qualifying session each day; a free user gets one a week. Either way it holds
+the same steps, Plus-only ones included. A new one replaces the last. Not the free
+next step offered after the mirror.
 _Avoid_: path (the code's name for it), next steps (alone)
 
 **twig**:
