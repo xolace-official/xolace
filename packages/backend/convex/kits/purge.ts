@@ -72,6 +72,7 @@ export async function purgeItem(
 				? {
 						itemKey: entry.itemKey,
 						...(entry.own ? { own: entry.own } : {}),
+						...(entry.goneToolId ? { goneToolId: entry.goneToolId } : {}),
 						removed: true,
 						toolId: entry.toolId,
 						version: entry.version,
@@ -79,9 +80,17 @@ export async function purgeItem(
 				: i
 		),
 	});
-	if (entry.own) {
-		return;
+	if (!entry.own) {
+		await purgeItemTool(ctx, install, entry);
 	}
+}
+
+/** The kit tool one item of their installed kit became, gone in batches. */
+export async function purgeItemTool(
+	ctx: MutationCtx,
+	install: Doc<"kit_installs">,
+	entry: InstallItem
+): Promise<void> {
 	await startPurge(ctx, install, {
 		chainId: entry.toolId,
 		itemKey: entry.itemKey,

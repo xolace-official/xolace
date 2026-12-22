@@ -296,6 +296,7 @@ import type * as kits_lighterToday from "../kits/lighterToday.js";
 import type * as kits_make from "../kits/make.js";
 import type * as kits_mine from "../kits/mine.js";
 import type * as kits_neverShared from "../kits/neverShared.js";
+import type * as kits_ownTools from "../kits/ownTools.js";
 import type * as kits_page from "../kits/page.js";
 import type * as kits_purge from "../kits/purge.js";
 import type * as kits_read from "../kits/read.js";
@@ -873,6 +874,7 @@ declare const fullApi: ApiFromModules<{
   "kits/make": typeof kits_make;
   "kits/mine": typeof kits_mine;
   "kits/neverShared": typeof kits_neverShared;
+  "kits/ownTools": typeof kits_ownTools;
   "kits/page": typeof kits_page;
   "kits/purge": typeof kits_purge;
   "kits/read": typeof kits_read;

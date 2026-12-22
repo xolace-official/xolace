@@ -191,6 +191,11 @@ export const reachOutFillValidator = v.union(
 
 /** One kit item in someone's installed kit: membership, never the words. */
 export const installItemValidator = v.object({
+	/**
+	 * The maker's own tool the item stood for until it was forgotten or deleted
+	 * (`./ownTools.ts`): undoing the forget points `toolId` back at it.
+	 */
+	goneToolId: v.optional(v.id("memory_items")),
 	/** Back-offs for unasked offers (#1195): "heavier" answers, ignored offers. */
 	heavierCount: v.optional(v.number()),
 	ignoredCount: v.optional(v.number()),

@@ -1,9 +1,10 @@
 // @vitest-environment edge-runtime
 import type { WorkflowId } from "@convex-dev/workflow";
+import workpoolTest from "@convex-dev/workpool/test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
-import { itemKey } from "../memory/items";
+import { itemKey, purgeSessionItems } from "../memory/items";
 import { seedKitTools, seedSession } from "../test/fixtures.helpers";
 import { asNewUser, type SeededUser } from "../test/harness.helpers";
 import type { FakeRagEntry } from "../test/mocks.helpers";
@@ -25,6 +26,16 @@ vi.mock("../lib/rateLimits", async (orig) => ({
 	...(await orig<typeof import("../lib/rateLimits")>()),
 	...(await mocks()).rateLimiterMock(),
 }));
+
+/** The forget workflow's wait can't run here: a test runs its purge itself. */
+vi.mock("@convex-dev/workflow", async (orig) => {
+	const real = await orig<typeof import("@convex-dev/workflow")>();
+	class WorkflowManager extends real.WorkflowManager {
+		start = () => Promise.resolve("wf_forget" as never);
+		cancel = () => Promise.resolve();
+	}
+	return { ...real, WorkflowManager };
+});
 
 const NOW = Date.UTC(2026, 11, 20, 12);
 const LOUD = "When revision stops going in";
@@ -145,6 +156,7 @@ async function save(u: SeededUser, items: MadeItem[]) {
 
 /** A kit from two tools of their own, the second reworded, and one new item. */
 async function madeKit(u: SeededUser) {
+	workpoolTest.register(u.root, "memoryWork");
 	const run = await ownTool(u, "A run round the park");
 	const call = await ownTool(u, "Call Kofi");
 	const saved = await save(u, [
@@ -313,25 +325,200 @@ describe("adding back an item whose own tool is gone", () => {
 	});
 });
 
-describe("each tool shows once", () => {
-	const names = ["A run round the park", "Call Kofi", "Make tea"];
-	const openCard = async (u: SeededUser) => {
-		const cardId = await u.root.run((ctx) =>
-			ctx.db.insert("follow_up_cards", {
-				cardText: "Revision stops going in.",
-				createdAt: NOW,
-				emotionalProfileId: u.profileId,
-				escalationDerived: false,
-				origin: "event_check_in",
-				status: "shown",
-				tier: "standard",
-				workflowId: "wf2" as WorkflowId,
+const openCard = async (u: SeededUser) => {
+	const cardId = await u.root.run((ctx) =>
+		ctx.db.insert("follow_up_cards", {
+			cardText: "Revision stops going in.",
+			createdAt: NOW,
+			emotionalProfileId: u.profileId,
+			escalationDerived: false,
+			origin: "event_check_in",
+			status: "shown",
+			tier: "standard",
+			workflowId: "wf2" as WorkflowId,
+		})
+	);
+	await u.root.action(internal.followUps.nextStep.fit, { cardId });
+	return cardId;
+};
+
+/** What helped? on a check-in, as they see it. */
+const helpedNames = async (u: SeededUser) => {
+	const helped = await u.t.query(api.followUps.whatHelped.get, {
+		answer: "lighter",
+		cardId: await openCard(u),
+	});
+	return helped?.tools.map((t) => t.name).sort();
+};
+
+/** Each item's tool on the kit page: whether it's there, and a kit tool. */
+const pageTools = async (u: SeededUser, kitId: Id<"kits">) => {
+	const { installed } = await page(u, kitId);
+	return await u.root.run((ctx) =>
+		Promise.all(
+			installed.tools.map(async ({ toolId }) => {
+				const tool = await ctx.db.get("memory_items", toolId);
+				return tool && (tool.fromKit ? `kit: ${tool.text}` : tool.text);
+			})
+		)
+	);
+};
+
+const memory = async (u: SeededUser, on: boolean) => {
+	await u.t.mutation(api.preferences.update, { personalMemoryEnabled: on });
+	await settle(u);
+};
+
+describe("an own tool that goes while the kit is installed", () => {
+	const KEPT = ["A run round the park", "Call someone who makes you laugh"];
+	const ownIds = (u: SeededUser) =>
+		u.root.run(async (ctx) =>
+			(await ctx.db.query("memory_items").collect()).filter((i) => !i.fromKit)
+		);
+
+	it("forgotten: its item becomes a kit tool with no history, shown once and usable", async () => {
+		const u = await asNewUser();
+		const { installId, kitId, run } = await madeKit(u);
+
+		const { forgetId } = await u.t.mutation(api.memory.remember.forget, {
+			itemId: run,
+		});
+
+		expect(await pageTools(u, kitId)).toEqual([
+			`kit: ${KEPT[0]}`,
+			"Call Kofi",
+			"kit: Make tea",
+		]);
+		const [made] = (await kitTools(u)).filter((t) => t.text === KEPT[0]);
+		expect(made).toMatchObject({ importance: 0.6, version: 1 });
+		expect(made?.usedAt).toBeUndefined();
+		expect(await helpedNames(u)).toEqual([KEPT[0], "Call Kofi", "Make tea"]);
+
+		await u.t.mutation(api.kits.itemUse.markUsed, {
+			installId,
+			itemKey: await keyOf(u, kitId, 0),
+			signal: "did_it",
+		});
+		const used = (await kitTools(u)).filter((t) => t.usedAt !== undefined);
+		expect(used.map((t) => t.text)).toEqual([KEPT[0]]);
+
+		// Past the undo window the words go, and the item stays.
+		await u.root.mutation(internal.memory.forget.purgeForgotten, { forgetId });
+		await settle(u);
+		expect((await ownIds(u)).map((i) => i.text)).toEqual([
+			"Call Kofi",
+			"Call Kofi",
+		]);
+		expect(await pageTools(u, kitId)).toEqual([
+			`kit: ${KEPT[0]}`,
+			"Call Kofi",
+			"kit: Make tea",
+		]);
+	});
+
+	it("forgotten, then undone: the item stands for their tool again, shown once", async () => {
+		const u = await asNewUser();
+		const { kitId, run } = await madeKit(u);
+		const { forgetId } = await u.t.mutation(api.memory.remember.forget, {
+			itemId: run,
+		});
+
+		await u.t.mutation(api.memory.remember.undoForget, { forgetId });
+
+		expect(await pageTools(u, kitId)).toEqual([
+			KEPT[0],
+			"Call Kofi",
+			"kit: Make tea",
+		]);
+		expect(await helpedNames(u)).toEqual([KEPT[0], "Call Kofi", "Make tea"]);
+		await settle(u);
+		expect((await kitTools(u)).map((t) => t.text)).toEqual(["Make tea"]);
+	});
+
+	it("added back while forgotten, then undone: still one tool", async () => {
+		const u = await asNewUser();
+		const { installId, kitId, run } = await madeKit(u);
+		const change = { installId, itemKey: await keyOf(u, kitId, 0) };
+		await u.t.mutation(api.kits.install.removeItem, change);
+		const { forgetId } = await u.t.mutation(api.memory.remember.forget, {
+			itemId: run,
+		});
+		expect((await kitTools(u)).map((t) => t.text)).toEqual(["Make tea"]);
+		await u.t.mutation(api.kits.install.restoreItem, change);
+		expect((await pageTools(u, kitId))[0]).toBe(`kit: ${KEPT[0]}`);
+
+		await u.t.mutation(api.memory.remember.undoForget, { forgetId });
+
+		expect((await pageTools(u, kitId))[0]).toBe(KEPT[0]);
+		expect(await helpedNames(u)).toEqual([KEPT[0], "Call Kofi", "Make tea"]);
+	});
+
+	it("memory off: every item stays as a kit tool, each shown once when memory is back", async () => {
+		const u = await asNewUser();
+		const { kitId } = await madeKit(u);
+		const all = [...KEPT, "Make tea"];
+
+		await memory(u, false);
+		expect(await ownIds(u)).toEqual([]);
+		expect(await pageTools(u, kitId)).toEqual(all.map((t) => `kit: ${t}`));
+
+		await memory(u, true);
+		expect(await helpedNames(u)).toEqual(all);
+		expect(await kitTools(u)).toHaveLength(all.length);
+	});
+
+	it("its session erased: the item follows the version that's left, else becomes a kit tool", async () => {
+		const u = await asNewUser();
+		const { call, kitId, run } = await madeKit(u);
+		const [whole, first] = await Promise.all([
+			seedSession(u.root, u.profileId, {}),
+			seedSession(u.root, u.profileId, {}),
+		]);
+		await u.root.run(async (ctx) => {
+			const root = async (id: Id<"memory_items">) =>
+				(await ctx.db.get("memory_items", id))?.chainId ?? id;
+			for (const id of [run, await root(run)]) {
+				await ctx.db.patch("memory_items", id, { sessionId: whole });
+			}
+			await ctx.db.patch("memory_items", await root(call), {
+				sessionId: first,
+			});
+			await purgeSessionItems(ctx, u.profileId, [whole, first]);
+		});
+
+		expect(await pageTools(u, kitId)).toEqual([
+			`kit: ${KEPT[0]}`,
+			"Call Kofi",
+			"kit: Make tea",
+		]);
+		expect(await helpedNames(u)).toEqual([KEPT[0], "Call Kofi", "Make tea"]);
+	});
+
+	it("a data wipe makes no kit tools, and takes the kit", async () => {
+		const u = await asNewUser();
+		await madeKit(u);
+		await u.root.run((ctx) =>
+			ctx.db.patch("emotional_profiles", u.profileId, {
+				dataWipeInProgress: true,
 			})
 		);
-		await u.root.action(internal.followUps.nextStep.fit, { cardId });
-		return cardId;
-	};
 
+		await u.root.mutation(internal.jobs.dataWipe.wipe, {
+			emotionalProfileId: u.profileId,
+		});
+		expect((await kitTools(u)).length).toBeLessThanOrEqual(1);
+		await settle(u);
+
+		const left = await u.root.run(async (ctx) => ({
+			installs: await ctx.db.query("kit_installs").collect(),
+			items: await ctx.db.query("memory_items").collect(),
+		}));
+		expect(left).toEqual({ installs: [], items: [] });
+	});
+});
+
+describe("each tool shows once", () => {
+	const names = ["A run round the park", "Call Kofi", "Make tea"];
 	it("in What helped? and on a check-in's tool sheet", async () => {
 		const u = await asNewUser();
 		const { run, call } = await madeKit(u);

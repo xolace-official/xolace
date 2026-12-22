@@ -5,6 +5,7 @@ import {
 import { ConvexError, type Infer, v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import { mutation, type QueryCtx, query } from "../_generated/server";
+import { ownToolsGone } from "../kits/ownTools";
 import { requireAuth } from "../lib/auth";
 import { clientNow, queryNowArg } from "../lib/queryClock";
 import { ERROR_CODES, MEMORY_CORRECTION_MAX_CHARS } from "../lib/shared";
@@ -268,6 +269,7 @@ export const decline = mutation({
 	handler: async (ctx, { itemId }) => {
 		const { access, item } = await theirItem(ctx, itemId);
 		await ctx.db.patch("memory_items", item._id, { status: "declined" });
+		await ownToolsGone(ctx, access.profileId, [item]);
 		await queueProfileBuild(ctx, access.profileId);
 		return null;
 	},

@@ -1,0 +1,147 @@
+import type { Doc, Id } from "../_generated/dataModel";
+import type { MutationCtx } from "../_generated/server";
+import { memoryAccess, ownToolChain, ownToolOnChain } from "../memory/gate";
+import { beingErased } from "../memory/items";
+import { isKitTool } from "../memory/kitTools";
+import { addKitTool } from "../memory/tools";
+import { purgeItemTool } from "./purge";
+import type { InstallItem } from "./validators";
+
+/**
+ * A maker's kit items that stand for tools of their own (`own`, #1238), when
+ * memory takes such a tool away or gives it back. Whatever hides or deletes own
+ * items calls `ownToolsGone` with them once it has, so no item is left pointing
+ * at nothing: forgetting, declining, an erased session or note, memory off.
+ */
+
+type Items = Pick<
+	Doc<"memory_items">,
+	"_id" | "chainId" | "fromKit" | "type"
+>[];
+
+const chainsOf = (items: Items) =>
+	new Map(
+		items
+			.filter((item) => item.type === "tool" && !isKitTool(item))
+			.flatMap((item) => {
+				const chain = item.chainId ?? item._id;
+				return [
+					[item._id, chain],
+					[chain, chain],
+				] as const;
+			})
+	);
+
+/** Rewrites the entries `change` answers for, across their installed kits. */
+async function changeEntries(
+	ctx: MutationCtx,
+	profileId: Id<"emotional_profiles">,
+	change: (
+		install: Doc<"kit_installs">,
+		entry: InstallItem
+	) => Promise<InstallItem | null>
+): Promise<void> {
+	for await (const install of ctx.db
+		.query("kit_installs")
+		.withIndex("by_emotionalProfileId_and_kitId", (q) =>
+			q.eq("emotionalProfileId", profileId)
+		)) {
+		const items: InstallItem[] = [];
+		let changed = false;
+		for (const entry of install.items) {
+			const next = await change(install, entry);
+			items.push(next ?? entry);
+			changed ||= next !== null;
+		}
+		if (changed) {
+			await ctx.db.patch("kit_installs", install._id, { items });
+		}
+	}
+}
+
+/**
+ * These items of theirs were just hidden or deleted. A kit item that stood for
+ * one becomes a kit tool, from the kit's own words and with no history; it goes
+ * on standing for the tool while an earlier version of it is left. A removed
+ * item is settled when it's added back. Nothing while the person is being
+ * erased: their installed kits go too.
+ */
+export async function ownToolsGone(
+	ctx: MutationCtx,
+	profileId: Id<"emotional_profiles">,
+	gone: Items
+): Promise<void> {
+	const chains = chainsOf(gone);
+	if (chains.size === 0 || (await beingErased(ctx, profileId))) {
+		return;
+	}
+	const now = Date.now();
+	const access = await memoryAccess(ctx, profileId, "rememberScreen");
+	await changeEntries(ctx, profileId, async (install, entry) => {
+		const chain = chains.get(entry.toolId);
+		if (!(entry.own && chain) || entry.removed) {
+			return null;
+		}
+		const left = await ownToolOnChain(ctx, access, chain, now);
+		if (left) {
+			return left === entry.toolId ? null : { ...entry, toolId: left };
+		}
+		const version = await ctx.db
+			.query("kit_versions")
+			.withIndex("by_kit_and_number", (q) =>
+				q.eq("kitId", install.kitId).eq("number", entry.version)
+			)
+			.unique();
+		const item = version?.items.find((i) => i.itemKey === entry.itemKey);
+		if (!item) {
+			return null;
+		}
+		const { own: _, ...rest } = entry;
+		return {
+			...rest,
+			goneToolId: entry.toolId,
+			toolId: await addKitTool(
+				ctx,
+				{ profileId },
+				{
+					installId: install._id,
+					kitId: install.kitId,
+					version: entry.version,
+				},
+				item
+			),
+		};
+	});
+}
+
+/**
+ * A forget undone: a kit item that stood for one of these tools stands for it
+ * again, and the kit tool made in its place goes, so they have it once.
+ */
+export async function ownToolsBack(
+	ctx: MutationCtx,
+	profileId: Id<"emotional_profiles">,
+	back: Items
+): Promise<void> {
+	const chains = chainsOf(back);
+	if (chains.size === 0) {
+		return;
+	}
+	const now = Date.now();
+	const access = await memoryAccess(ctx, profileId, "rememberScreen");
+	await changeEntries(ctx, profileId, async (install, entry) => {
+		const { goneToolId, ...rest } = entry;
+		const theirs =
+			goneToolId && chains.has(goneToolId)
+				? await ownToolChain(ctx, access, goneToolId, now)
+				: null;
+		if (!theirs) {
+			return null;
+		}
+		// A removed item's kit tool is already going.
+		if (!entry.removed) {
+			await purgeItemTool(ctx, install, entry);
+		}
+		return { ...rest, own: true, toolId: theirs };
+	});
+}

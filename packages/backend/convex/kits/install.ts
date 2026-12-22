@@ -393,12 +393,13 @@ export const restoreItem = mutation({
 		if (!(version && item)) {
 			return unavailable;
 		}
+		const stoodFor = entry?.own ? entry.toolId : entry?.goneToolId;
 		const theirs =
-			entry?.own &&
+			stoodFor &&
 			(await ownToolChain(
 				ctx,
 				await memoryAccess(ctx, profile._id, "rememberScreen"),
-				entry.toolId,
+				stoodFor,
 				Date.now()
 			));
 		if (theirs) {
@@ -418,6 +419,7 @@ export const restoreItem = mutation({
 		);
 		await patchEntry(ctx, install, {
 			itemKey,
+			...(stoodFor ? { goneToolId: stoodFor } : {}),
 			toolId,
 			version: version.number,
 		});

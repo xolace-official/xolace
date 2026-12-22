@@ -2000,8 +2000,9 @@ export async function toolsForKit(
 }
 
 /**
- * The chain of a tool of their own that a kit item stands for (#1238): told and
- * still theirs. Null for a kit tool, one forgotten, or with personal memory off.
+ * The tool of their own a kit item stands for (#1238), told and still theirs, by
+ * its first version's id (this version's, if the first was erased). Null for a
+ * kit tool, one forgotten, or with personal memory off.
  */
 export async function ownToolChain(
 	ctx: QueryCtx,
@@ -2010,9 +2011,25 @@ export async function ownToolChain(
 	now: number
 ): Promise<Id<"memory_items"> | null> {
 	const tool = await anchoredTool(ctx, access, toolId, now);
-	return tool && isTold(tool) && !isKitTool(tool)
-		? (tool.chainId ?? tool._id)
-		: null;
+	if (!(tool && isTold(tool)) || isKitTool(tool)) {
+		return null;
+	}
+	const root = tool.chainId && (await ctx.db.get("memory_items", tool.chainId));
+	return root ? root._id : tool._id;
+}
+
+/** `ownToolChain` for a chain whose first version may be gone. */
+export async function ownToolOnChain(
+	ctx: QueryCtx,
+	access: MemoryAccess,
+	chainId: Id<"memory_items">,
+	now: number
+): Promise<Id<"memory_items"> | null> {
+	const later = await ctx.db
+		.query("memory_items")
+		.withIndex("by_chainId", (q) => q.eq("chainId", chainId))
+		.first();
+	return await ownToolChain(ctx, access, later?._id ?? chainId, now);
 }
 
 /**
