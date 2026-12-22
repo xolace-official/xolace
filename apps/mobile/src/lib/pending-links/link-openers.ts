@@ -53,5 +53,16 @@ export const anyLinkOpener = (): boolean =>
 /** Re-renders when a kind's host mounts or unmounts. */
 export const useOpenableKinds = () => useLinkOpeners();
 
+/** The opener sent someone to a screen that hasn't shown and gone yet (`openerStep`). */
+const useOpening = create<{ opening: boolean }>(() => ({ opening: false }));
+
+export const setLinkOpening = (opening: boolean) =>
+	useOpening.setState({ opening });
+
+export const useLinkOpening = (): boolean => useOpening((s) => s.opening);
+
 /** Tests only. */
-export const clearLinkOpeners = () => useLinkOpeners.setState({}, true);
+export const clearLinkOpeners = () => {
+	useLinkOpeners.setState({}, true);
+	setLinkOpening(false);
+};

@@ -14,13 +14,18 @@ import { type ShownGiftOffer, useGiftOffer } from "./use-gift-offer";
  * safeguard turns on, when it goes at once (a dismissal unless they tapped
  * it); a show recorded after they left, or after the host unmounted, is dismissed without drawing. Once per
  * mount, so a refused or failed record never brings it back. In the app only:
- * nothing here reaches push, email or Telegram.
+ * nothing here reaches push, email or Telegram. A kept link, or the prompt for
+ * one, goes first (`linkFirst`): its sheet would cover the card, which would then
+ * count as dismissed and spend the moment.
  */
 export function GiftOfferHost({
 	isPresented,
+	linkFirst,
 	uncovered,
 }: {
 	isPresented: (pathname: string) => boolean;
+	/** A kept link or its prompt is about to open, or is up (`useLinkOpensFirst`). */
+	linkFirst: boolean;
 	/** Nothing covers the app: the launch cover has gone and the app lock is open. */
 	uncovered: boolean;
 }) {
@@ -47,7 +52,7 @@ export function GiftOfferHost({
 
 	// biome-ignore lint/plugin/no-unreasoned-effect: asks the server to record the offer's show once it's due here, then draws or dismisses it.
 	useEffect(() => {
-		if (!(open && due) || offered) {
+		if (!(open && due) || offered || linkFirst) {
 			return;
 		}
 		setOffered(true);
@@ -61,7 +66,7 @@ export function GiftOfferHost({
 				actions.dismiss(offer);
 			}
 		});
-	}, [open, due, offered, actions]);
+	}, [open, due, offered, linkFirst, actions]);
 
 	// biome-ignore lint/plugin/no-unreasoned-effect: dismisses a shown offer with the server once they leave or a safeguard turns on.
 	useEffect(() => {

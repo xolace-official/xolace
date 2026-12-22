@@ -3,6 +3,7 @@ import {
 	canPromptFor,
 	clearLinkOpeners,
 	linkOpener,
+	useLinkOpening,
 } from "./link-openers";
 import {
 	emptyLinkStore,
@@ -164,6 +165,18 @@ export function takeNextPendingLink(
 
 /** Re-renders on any change to what the device keeps, so the opener looks again. */
 export const usePendingLinksChanged = () => usePendingLinks();
+
+/**
+ * Whether a link, or the prompt for one, comes before anything else that shows
+ * by itself: one waits, or the screen the opener sent them to hasn't gone yet.
+ */
+export function useLinkOpensFirst(kinds: readonly LinkKind[]): boolean {
+	const opening = useLinkOpening();
+	const waits = usePendingLinks((state) =>
+		kinds.some((kind) => pendingOpen(keptOf(state, kind.name)) !== null)
+	);
+	return opening || waits;
+}
 
 /** Tests only. */
 export function resetPendingLinksForTest() {

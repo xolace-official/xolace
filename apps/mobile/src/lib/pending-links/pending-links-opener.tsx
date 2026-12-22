@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { Platform } from "react-native";
 import { LANDING } from "@/lib/landing";
 import { navigationHeld } from "@/lib/navigation-gate";
-import { linkOpener, useOpenableKinds } from "./link-openers";
+import { linkOpener, setLinkOpening, useOpenableKinds } from "./link-openers";
 import { msUntilShowTimeout, type OpenGate, openerStep } from "./open-gate";
 import type { LinkKind } from "./pending-link-model";
 import { takeNextPendingLink, usePendingLinksChanged } from "./pending-links";
@@ -51,6 +51,7 @@ export function PendingLinksOpener({ isPresented, kinds, uncovered }: Props) {
 			);
 			return next && (linkOpener(next.kindName)?.(next.open) ?? null);
 		});
+		setLinkOpening(gate.current !== null);
 		const wait = msUntilShowTimeout(gate.current, view);
 		if (wait === null) {
 			return;
@@ -58,6 +59,9 @@ export function PendingLinksOpener({ isPresented, kinds, uncovered }: Props) {
 		const timer = setTimeout(() => setTimedOut((n) => n + 1), wait);
 		return () => clearTimeout(timer);
 	}, [stored, openable, timedOut, pathname, uncovered, isPresented, kinds]);
+
+	// biome-ignore lint/plugin/no-unreasoned-effect: nothing is opening once the opener is gone (they signed out).
+	useEffect(() => () => setLinkOpening(false), []);
 
 	return null;
 }

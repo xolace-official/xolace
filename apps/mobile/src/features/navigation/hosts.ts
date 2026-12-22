@@ -21,6 +21,7 @@ import { OpenAskHost } from "@/features/ratings/open-ask-host";
 import { WidgetSyncHost } from "@/features/widgets/widget-sync-host";
 import { useNavigationHeld } from "@/lib/navigation-gate";
 import { LinkReferrerHost } from "@/lib/pending-links/link-referrer-host";
+import { useLinkOpensFirst } from "@/lib/pending-links/pending-links";
 import { PendingLinksOpener } from "@/lib/pending-links/pending-links-opener";
 import { usePrivateScreens } from "@/lib/screen-privacy/use-private-screens";
 
@@ -69,6 +70,7 @@ function LinkOpener() {
 function GiftOffer() {
 	return createElement(GiftOfferHost, {
 		isPresented: isPresentedRoute,
+		linkFirst: useLinkOpensFirst(LINK_KINDS),
 		uncovered: useUncovered(),
 	});
 }
