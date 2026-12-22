@@ -11,82 +11,45 @@ import { awardAchievement } from "../achievements/award";
 import { requireAuth } from "../lib/auth";
 import { clientNow, queryNowArg } from "../lib/queryClock";
 import { KIT_COVER_KEYS, KIT_LIMITS, KIT_TIMER_MINUTES } from "../lib/shared";
-import {
-	memoryAccess,
-	ownToolChain,
-	type ToolForKit,
-	toolsForKit,
-} from "../memory/gate";
-import { captureKit } from "./analytics";
+import { memoryAccess, ownToolChain } from "../memory/gate";
+import { captureKit, madeFromSent } from "./analytics";
 import { contentAvailable } from "./content";
+import {
+	activeExercises,
+	activeNeeds,
+	ownReadyPiece,
+	ownTools,
+	remixedItems,
+	remixedKit,
+	theirTools,
+	xolaceItems,
+} from "./draftSources";
 import { installVersion } from "./install";
 import { closed, unavailable } from "./installItems";
 import { lighterToday } from "./lighterToday";
+import { noteRemix } from "./notices";
 import { kitsEnabled } from "./switch";
 import {
 	clientNeedValidator,
 	draftToolValidator,
 	type KitItem,
 	type MadeItem,
+	madeFromValidator,
 	madeItemValidator,
 } from "./validators";
 
 /**
- * Making a support kit (#1191, #1238). `ai/kits.ts` drafts one from their own
- * tools and stores nothing; `save` is what commits it: the kit, its first
+ * Making a support kit (#1191, #1238, #1239). `ai/kits.ts` drafts one, from
+ * their own tools, from scratch or from a kit they're remixing, and stores
+ * nothing; `save` is what commits it: the kit, its first
  * version and the maker's own installed kit, through the same install path as
  * any kit they add. An item drafted from a tool of the maker's own stays that
  * tool, with its history; only what they wrote fresh becomes a kit tool.
  */
 
-/** More tools than a kit holds, so the maker has some to swap in. */
-const TOOLS_OFFERED = 12;
 /** Tools the offer names before "and three more". */
 const TOOLS_NAMED = 2;
-/** More than the curated list of needs will ever hold. */
-const NEEDS_READ = 200;
-
 const invalid = { code: "invalid" as const, ok: false as const };
-
-/** The needs a kit can be about, in the team's order. */
-async function activeNeeds(ctx: QueryCtx) {
-	const needs = await ctx.db.query("kit_needs").take(NEEDS_READ);
-	return needs
-		.filter((need) => need.active)
-		.sort((a, b) => a.order - b.order)
-		.map(({ label, slug }) => ({ label, slug }));
-}
-
-async function theirTools(
-	ctx: QueryCtx,
-	profileId: Id<"emotional_profiles">,
-	now: number
-): Promise<ToolForKit[]> {
-	const access = await memoryAccess(ctx, profileId, "rememberScreen");
-	return await toolsForKit(ctx, access, now);
-}
-
-/** The words as a kit item holds them: from a capital, cut at its limit. */
-function fits(text: string, max: number): string {
-	const words = text.trim();
-	return (words.charAt(0).toUpperCase() + words.slice(1)).slice(0, max).trim();
-}
-
-/** Tools are named to the person they help ("your walk"); an item stands alone. */
-const NAMED_TO_THEM = /^(?:your|the) /i;
-
-function itemWordsOf({ name, tool }: ToolForKit) {
-	const field = KIT_LIMITS.itemFieldMaxChars;
-	return {
-		howToTell: fits(tool.howToTell ?? "", field),
-		name: fits(name.replace(NAMED_TO_THEM, ""), field),
-		steps: tool.steps
-			.map((step) => fits(step, KIT_LIMITS.stepMaxChars))
-			.filter((step) => step !== "")
-			.slice(0, KIT_LIMITS.stepsMax),
-		whenToUse: fits(tool.whenToUse, field),
-	};
-}
 
 /**
  * "Make them a kit" (#1191): offered once at least a kit's worth of their own
@@ -134,9 +97,6 @@ export const needs = query({
 	returns: v.array(clientNeedValidator),
 });
 
-/** More than the exercise bank will ever hold. */
-const EXERCISES_READ = 200;
-
 /** The exercises a maker can add, each by the title a kit item points at. */
 export const exercises = query({
 	args: {},
@@ -145,73 +105,105 @@ export const exercises = query({
 		if (!kitsEnabled()) {
 			return [];
 		}
-		const bank = await ctx.db.query("exercises").take(EXERCISES_READ);
-		return bank
-			.filter((exercise) => exercise.active)
-			.map(({ estimatedMinutes, title }) => ({
-				minutes: estimatedMinutes,
-				title,
-			}));
+		return (await activeExercises(ctx)).map(({ estimatedMinutes, title }) => ({
+			minutes: estimatedMinutes,
+			title,
+		}));
 	},
 	returns: v.array(v.object({ minutes: v.number(), title: v.string() })),
 });
 
-/** What a tool opens as a kit item; a piece joins with #1239, plain until then. */
-function opensAs({ tool: { opens } }: ToolForKit) {
-	if (!opens || opens.kind === "piece") {
-		return { kind: "plain" as const };
-	}
-	if (opens.kind === "vent" || opens.kind === "reflection") {
-		return { kind: opens.kind };
-	}
-	return opens.key
-		? { contentKey: opens.key, kind: opens.kind }
-		: { kind: "plain" as const };
-}
+const draftInputResult = v.union(
+	v.object({
+		/** Remixing, the original's own words for these; null to have them drafted. */
+		kit: v.union(
+			v.null(),
+			v.object({
+				coverKey: v.string(),
+				forWhen: v.string(),
+				name: v.string(),
+				needs: v.array(v.string()),
+			})
+		),
+		needs: v.array(clientNeedValidator),
+		ok: v.literal(true),
+		profileId: v.id("emotional_profiles"),
+		tools: v.array(draftToolValidator),
+		/** From scratch: what Xolace has to pick from, and what each is. */
+		xolaces: v.array(v.object({ about: v.string(), item: draftToolValidator })),
+	}),
+	v.object({
+		code: v.union(v.literal("closed"), v.literal("too_few")),
+		ok: v.literal(false),
+	})
+);
 
-/** What `ai.kits.draft` works from: their tools as kit items, and the needs. */
+/**
+ * What `ai.kits.draft` works from: the items to draft with, by the way in
+ * (`./draftSources.ts`), and the needs. `closed` also when the kit to remix
+ * isn't theirs any more.
+ */
 export const draftInput = internalQuery({
-	args: { now: v.number() },
-	handler: async (ctx, { now }) => {
+	args: {
+		forWhen: v.string(),
+		from: madeFromValidator,
+		needs: v.array(v.string()),
+		now: v.number(),
+		remixOfKitId: v.optional(v.string()),
+	},
+	handler: async (ctx, args): Promise<Infer<typeof draftInputResult>> => {
 		const { profile } = await requireAuth(ctx);
 		if (!kitsEnabled()) {
 			return closed;
 		}
-		const all = await theirTools(ctx, profile._id, clientNow(now));
-		if (all.length < KIT_LIMITS.itemsMin) {
-			return { code: "too_few" as const, ok: false as const };
-		}
-		const tools = all.slice(0, TOOLS_OFFERED);
-		const helping = tools.filter((tool) => tool.helps).length;
-		const picked = Math.min(
-			Math.max(helping, KIT_LIMITS.itemsMin),
-			KIT_LIMITS.itemsMax
-		);
-		return {
-			needs: await activeNeeds(ctx),
+		const now = clientNow(args.now);
+		const active = await activeNeeds(ctx);
+		const input = {
+			kit: null,
+			needs: active,
 			ok: true as const,
 			profileId: profile._id,
-			tools: tools.map((tool, at) => ({
-				...itemWordsOf(tool),
-				...opensAs(tool),
-				key: tool.id as string,
-				picked: at < picked,
-				toolId: tool.id,
-			})),
+			xolaces: [],
 		};
+		if (args.from === "remix") {
+			const original = await remixedKit(ctx, profile._id, args.remixOfKitId);
+			if (!original) {
+				return closed;
+			}
+			const { coverKey, forWhen, name } = original.version;
+			const slugs = new Set(active.map((need) => need.slug));
+			return {
+				...input,
+				kit: {
+					coverKey,
+					forWhen,
+					name,
+					needs: original.kit.needs.filter((slug) => slugs.has(slug)),
+				},
+				tools: await remixedItems(ctx, profile._id, original),
+			};
+		}
+		if (args.from === "scratch") {
+			const { tools } = await ownTools(ctx, profile._id, { atLeast: 0, now });
+			return {
+				...input,
+				tools,
+				xolaces: await xolaceItems(
+					ctx,
+					args.forWhen,
+					active.filter((need) => args.needs.includes(need.slug))
+				),
+			};
+		}
+		const { tools, total } = await ownTools(ctx, profile._id, {
+			atLeast: KIT_LIMITS.itemsMin,
+			now,
+		});
+		return total < KIT_LIMITS.itemsMin
+			? { code: "too_few" as const, ok: false as const }
+			: { ...input, tools };
 	},
-	returns: v.union(
-		v.object({
-			needs: v.array(clientNeedValidator),
-			ok: v.literal(true),
-			profileId: v.id("emotional_profiles"),
-			tools: v.array(draftToolValidator),
-		}),
-		v.object({
-			code: v.union(v.literal("closed"), v.literal("too_few")),
-			ok: v.literal(false),
-		})
-	),
+	returns: draftInputResult,
 });
 
 const fitsLimit = (text: string, max: number, min = 1) =>
@@ -320,7 +312,8 @@ const saveResult = v.union(
 	}),
 	v.object({
 		/**
-		 * `closed`: kits are off. `invalid`: past a limit the app also holds.
+		 * `closed`: kits are off, or the kit they're remixing isn't theirs any
+		 * more. `invalid`: past a limit the app also holds.
 		 * `unavailable`: content an item opens is gone.
 		 */
 		code: v.union(
@@ -334,17 +327,20 @@ const saveResult = v.union(
 
 /**
  * Save a made kit: private to its maker until they share it (#1240), so it has
- * no credit yet and reads as a draft. `prompted` says Xolace offered it.
+ * no credit yet and reads as a draft. `prompted` says Xolace offered it. A
+ * remix keeps which kit it came from, and that kit's maker gets one quiet note.
  */
 export const save = mutation({
 	args: {
 		coverKey: v.string(),
 		forWhen: v.string(),
-		from: v.literal("tools"),
+		from: madeFromValidator,
 		items: v.array(madeItemValidator),
 		name: v.string(),
 		needs: v.array(v.string()),
 		prompted: v.boolean(),
+		/** The kit they're remixing, one they have; only with `from: "remix"`. */
+		remixOfKitId: v.optional(v.string()),
 		/** Their midnight, by the phone's clock: which check-ins are today's. */
 		todayStartsAt: v.number(),
 	},
@@ -370,9 +366,20 @@ export const save = mutation({
 			return invalid;
 		}
 		for (const item of items) {
-			if (!(await contentAvailable(ctx, item))) {
+			const there =
+				item.kind === "piece"
+					? await ownReadyPiece(ctx, profile._id, item.contentKey)
+					: await contentAvailable(ctx, item);
+			if (!there) {
 				return unavailable;
 			}
+		}
+		const original =
+			args.from === "remix"
+				? await remixedKit(ctx, profile._id, args.remixOfKitId)
+				: null;
+		if (args.from === "remix" && !original) {
+			return closed;
 		}
 		const now = Date.now();
 		const kitId = await ctx.db.insert("kits", {
@@ -381,6 +388,7 @@ export const save = mutation({
 			makerType: await makerTypeOf(ctx, profile._id),
 			makerUserId: profile._id,
 			needs: args.needs,
+			...(original ? { remixOfKitId: original.kit._id } : {}),
 			shelf: "none",
 		});
 		const version = { items, number: 1 };
@@ -411,8 +419,11 @@ export const save = mutation({
 			version: { ...version, _id: versionId },
 		});
 		await awardAchievement(ctx, profile._id, "first-kit-made", now);
+		if (original) {
+			await noteRemix(ctx, original.kit, profile._id);
+		}
 		await captureKit(ctx, "kit_made", profile._id, {
-			from: "own_tools",
+			from: madeFromSent(args.from),
 			prompted: args.prompted,
 		});
 		return {

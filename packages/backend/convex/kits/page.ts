@@ -11,19 +11,15 @@ import {
 	installOf,
 	KEPT_FOR_COPIES,
 } from "./installItems";
-import {
-	type ClientItem,
-	clientItem,
-	clientMaker,
-	clientNeeds,
-	listedKit,
-} from "./read";
+import { type ClientItem, clientItem, clientNeeds, listedKit } from "./read";
+import { clientMaker, remixOf } from "./remix";
 import { kitsEnabled } from "./switch";
 import {
 	clientItemValidator,
 	clientMakerValidator,
 	clientNeedValidator,
 	type KitItem,
+	remixOfValidator,
 } from "./validators";
 
 const closed = { kind: "closed" as const };
@@ -50,7 +46,7 @@ async function shownKit(
  * kit each item comes from the version its entry holds. An item added back
  * takes the kit's current version (#1236), so it can be ahead of its kit's.
  */
-async function itemsShown(
+export async function itemsShown(
 	ctx: QueryCtx,
 	version: Doc<"kit_versions">,
 	install: Doc<"kit_installs"> | null
@@ -149,6 +145,7 @@ export const get = query({
 			return closed;
 		}
 		const { version } = shown;
+		const remix = await remixOf(ctx, shown.kit);
 		const items: ClientItem[] = [];
 		for (const item of await itemsShown(ctx, version, install)) {
 			items.push(
@@ -179,6 +176,7 @@ export const get = query({
 				maker: clientMaker(shown.kit),
 				name: version.name,
 				needs: await clientNeeds(ctx, shown.kit.needs),
+				...(remix ? { remixOf: remix } : {}),
 				version: version.number,
 			},
 		};
@@ -205,6 +203,7 @@ export const get = query({
 				maker: clientMakerValidator,
 				name: v.string(),
 				needs: v.array(clientNeedValidator),
+				remixOf: v.optional(remixOfValidator),
 				version: v.number(),
 			}),
 		})

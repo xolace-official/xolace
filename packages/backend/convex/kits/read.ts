@@ -1,9 +1,9 @@
 import type { Infer } from "convex/values";
 import type { Doc } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
+import { clientMaker, remixOf } from "./remix";
 import type {
 	clientItemValidator,
-	clientMakerValidator,
 	clientNeedValidator,
 	KitItem,
 	kitCardValidator,
@@ -14,16 +14,9 @@ import type {
  * so the maker's id never leaves the server: only the credit snapshot does.
  */
 
-export type ClientMaker = Infer<typeof clientMakerValidator>;
 export type ClientNeed = Infer<typeof clientNeedValidator>;
 export type KitCard = Infer<typeof kitCardValidator>;
 export type ClientItem = Infer<typeof clientItemValidator>;
-
-export function clientMaker(kit: Doc<"kits">): ClientMaker {
-	return kit.credit
-		? { credit: kit.credit, type: kit.makerType }
-		: { type: kit.makerType };
-}
 
 /**
  * The kit's needs as active, curated labels; a retired or unknown slug drops out.
@@ -80,6 +73,7 @@ export async function kitCard(
 	kit: Doc<"kits">,
 	version: Doc<"kit_versions">
 ): Promise<KitCard> {
+	const remix = await remixOf(ctx, kit);
 	return {
 		coverKey: version.coverKey,
 		id: kit._id,
@@ -87,5 +81,6 @@ export async function kitCard(
 		maker: clientMaker(kit),
 		name: version.name,
 		needs: await clientNeeds(ctx, kit.needs),
+		...(remix ? { remixOf: remix } : {}),
 	};
 }

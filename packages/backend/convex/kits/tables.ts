@@ -11,8 +11,8 @@ import {
 
 /**
  * Support kits (#1217). This file holds the tables the shelf, a kit's page
- * and an installed kit read; links, stats, reviews, reports, maker standing, blocks
- * and notices join it in their own tickets, as new tables beside these (with
+ * and an installed kit read; links, stats, reviews, reports, maker standing and
+ * blocks join it in their own tickets, as new tables beside these (with
  * `kits.pendingReviewId` once `kit_reviews` exists).
  */
 export const kitsTables = {
@@ -52,6 +52,23 @@ export const kitsTables = {
 		updatedAt: v.number(),
 		updatedBy: v.string(),
 	}).index("by_slug", ["slug"]),
+
+	/**
+	 * In-app notes about a kit, never pushed (`./notices.ts`). It says nothing of
+	 * who did it. Later kinds (review news, a takedown) widen `kind`.
+	 */
+	kit_notices: defineTable({
+		createdAt: v.number(),
+		/** Who reads it. */
+		emotionalProfileId: v.id("emotional_profiles"),
+		/** `remixed`: someone made their own kit from this one (#1239). */
+		kind: v.literal("remixed"),
+		kitId: v.id("kits"),
+		seenAt: v.optional(v.number()),
+	}).index("by_emotionalProfileId_and_seenAt", [
+		"emotionalProfileId",
+		"seenAt",
+	]),
 
 	/**
 	 * A purge in progress (#1236): what uninstall, removing an item, the data
@@ -121,6 +138,7 @@ export const kitsTables = {
 		 */
 		needs: v.array(v.string()),
 		pendingVersionId: v.optional(v.id("kit_versions")),
+		/** The kit it was remixed from; read only through `./remix.ts`. */
 		remixOfKitId: v.optional(v.id("kits")),
 		shelf: shelfStateValidator,
 		/** The team's order on the shelf; lower first. */

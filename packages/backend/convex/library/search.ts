@@ -24,7 +24,7 @@ const WHITESPACE_RUN = /\s+/;
 const MAX_QUERY = 100;
 const MAX_RESULTS = 6;
 
-const queryWords = (asked: string) => asWords(asked.slice(0, MAX_QUERY));
+export const queryWords = (asked: string) => asWords(asked.slice(0, MAX_QUERY));
 const titleWords = (s: string) =>
 	asWords(s)
 		.replace(/[^\p{L}\p{N}\s]+/gu, " ")
@@ -49,7 +49,7 @@ export const searchEntries = query({
 	returns: v.array(cardItemValidator),
 });
 
-const entriesMatching = (ctx: QueryCtx, text: string) =>
+export const entriesMatching = (ctx: QueryCtx, text: string) =>
 	ctx.db
 		.query("library_entries")
 		.withSearchIndex("search_searchText", (q) =>

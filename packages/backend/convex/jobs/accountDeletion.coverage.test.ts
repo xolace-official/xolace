@@ -34,6 +34,7 @@ const ERASED: Record<string, string> = {
 	insight_waitlist: "jobs/accountDeletionSteps.ts",
 	intake_responses: "jobs/accountDeletionFinalize.ts",
 	kit_installs: "kits/erasure.ts",
+	kit_notices: "kits/notices.ts",
 	kit_purges: "kits/purge.ts",
 	kits: "kits/erasure.ts",
 	letter_blocks: "letters/erasure.ts",

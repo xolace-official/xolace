@@ -109,7 +109,7 @@ export const kitItemValidator = v.union(
 );
 /**
  * One item as its maker saves it (#1238): a kit item without its key, which
- * the server mints. The maker's own piece joins with #1239.
+ * the server mints. A piece is the maker's own, by its id (#1239).
  */
 const madeItem = {
 	...itemWords,
@@ -121,12 +121,7 @@ export const madeItemValidator = v.union(
 	v.object({
 		...madeItem,
 		contentKey: v.string(),
-		kind: v.union(
-			v.literal("exercise"),
-			v.literal("track"),
-			v.literal("read"),
-			v.literal("xolacer")
-		),
+		kind: keyedKind,
 	}),
 	v.object({
 		...madeItem,
@@ -142,8 +137,13 @@ export type MadeItem = Infer<typeof madeItemValidator>;
 export type KitItem = Infer<typeof kitItemValidator>;
 export type KitItemKind = KitItem["kind"];
 
-/** One of the maker's own tools as an item the draft holds (#1238). */
+/**
+ * One item a draft holds, before Xolace looks at its words: one of the maker's
+ * own tools (#1238), an item of the kit they're remixing, or something of
+ * Xolace's it picks from (#1239).
+ */
 export const draftToolValidator = v.object({
+	action: v.optional(plainActionValidator),
 	contentKey: v.optional(v.string()),
 	howToTell: v.string(),
 	/** Unique in the draft; nothing the app sends back. */
@@ -153,6 +153,7 @@ export const draftToolValidator = v.object({
 		v.literal("track"),
 		v.literal("read"),
 		v.literal("xolacer"),
+		v.literal("piece"),
 		v.literal("vent"),
 		v.literal("reflection"),
 		v.literal("plain")
@@ -165,6 +166,14 @@ export const draftToolValidator = v.object({
 	toolId: v.optional(v.id("memory_items")),
 	whenToUse: v.string(),
 });
+
+/** Which way into the maker a kit started from (#1191): one maker, one draft. */
+export const madeFromValidator = v.union(
+	v.literal("tools"),
+	v.literal("scratch"),
+	v.literal("remix")
+);
+export type MadeFrom = Infer<typeof madeFromValidator>;
 
 /**
  * Where an add came from (#1223, amending #1217's list): the shelf or a kit's
@@ -230,6 +239,16 @@ export const clientNeedValidator = v.object({
 	slug: v.string(),
 });
 
+/**
+ * What a remix says of the kit it was made from (`./remix.ts`): its name and
+ * maker, or neither ("a kit on Xolace").
+ */
+export const remixOfValidator = v.object({
+	original: v.optional(
+		v.object({ maker: clientMakerValidator, name: v.string() })
+	),
+});
+
 export const kitCardValidator = v.object({
 	coverKey: v.string(),
 	id: v.id("kits"),
@@ -237,6 +256,8 @@ export const kitCardValidator = v.object({
 	maker: clientMakerValidator,
 	name: v.string(),
 	needs: v.array(clientNeedValidator),
+	/** Set on a remix, however much it changed. */
+	remixOf: v.optional(remixOfValidator),
 });
 
 export const clientItemValidator = v.object({

@@ -6,6 +6,7 @@ import { forgetDailyQuotePushHistory } from "../dailyQuotes/schedule";
 import { purgeReplyEntries } from "../episodicMemory";
 import { drainGiftOffers, drainGiftSignatureChecks } from "../gifts/erasure";
 import { drainKitInstalls, drainUnsharedKits } from "../kits/erasure";
+import { drainKitNotices } from "../kits/notices";
 import { wipeLetters } from "../letters/erasure";
 import { rankReplace } from "../lib/aggregates";
 import { purgeSessions } from "../lib/sessionCascade";
@@ -143,6 +144,10 @@ export const wipe = internalMutation({
 		}
 
 		if (await drainUnsharedKits(ctx, emotionalProfileId)) {
+			hasMore = true;
+		}
+
+		if (await drainKitNotices(ctx, emotionalProfileId)) {
 			hasMore = true;
 		}
 

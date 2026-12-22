@@ -11,6 +11,7 @@ import {
 	drainGiftsGiven,
 } from "../gifts/erasure";
 import { drainKitInstalls, releaseKitsForDeletion } from "../kits/erasure";
+import { drainKitNotices } from "../kits/notices";
 import { drainLettersForDeletion } from "../letters/erasure";
 import { drainMemoryCost } from "../memory/costLedger";
 import { drainMemoryItems } from "../memory/items";
@@ -130,6 +131,7 @@ export const purgeUser = internalMutation({
 			drainPromptStates,
 			drainLettersForDeletion,
 			releaseKitsForDeletion,
+			drainKitNotices,
 			// The only step that paginates (a kit purge batch): Convex allows one
 			// paginated query per function, and every step runs in this one.
 			drainKitInstalls,

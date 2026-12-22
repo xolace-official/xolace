@@ -19,7 +19,7 @@ Server (`packages/backend/convex/kits/analytics.ts`, `convex/memory/analytics.ts
 | Event | When | Properties |
 |---|---|---|
 | `kit_installed` | `kits.install.add` makes a new installed copy (not a re-add, not the maker's own) | `install_source` (shelf, link_in_app, link_after_install_referrer, link_after_install_paste), `item_count`, `kit_source`, `maker_type` |
-| `kit_made` | `kits.make.save` saves a kit someone made | `from` (own_tools), `prompted` (Xolace offered it) |
+| `kit_made` | `kits.make.save` saves a kit someone made | `from` (own_tools, scratch, remix), `prompted` (Xolace offered it) |
 | `kit_uninstalled` | `kits.install.uninstall` takes an installed copy (not the maker's own) | `days_installed` (under_1, 1_to_6, 7_to_29, 30_to_89, 90_plus), `kit_source`, `maker_type` |
 | `tool_used` | `memory.tools.markUsed` marks a tool used on finishing its content, for every tool; nothing with memory off | `origin` (own, kit), `item_kind` (exercise, track, read, xolacer, piece, vent, reflection, plain), `signal`, `plan` (free, plus), `from_stress_experiment`, plus `kit_source` and `maker_type` on kit tools |
 

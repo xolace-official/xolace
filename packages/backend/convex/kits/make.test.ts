@@ -6,9 +6,9 @@ import type { Doc, Id } from "../_generated/dataModel";
 import { seedSession } from "../test/fixtures.helpers";
 import { asNewUser, type SeededUser } from "../test/harness.helpers";
 import type { FakeRagEntry } from "../test/mocks.helpers";
-import type { MadeItem } from "./validators";
+import type { MadeFrom, MadeItem } from "./validators";
 
-/** Making a kit from their own tools (#1238): the offer, the draft and the save. */
+/** Making a kit from their own tools (#1238) or from scratch (#1239): the offer, the draft and the save. */
 
 const store = vi.hoisted(() => new Map<string, FakeRagEntry>());
 const mocks = vi.hoisted(() => () => import("../test/mocks.helpers"));
@@ -195,7 +195,7 @@ const plain = (name: string, more: Partial<MadeItem> = {}): MadeItem =>
 const KIT = {
 	coverKey: "ember",
 	forWhen: "The night before an exam",
-	from: "tools" as const,
+	from: "tools" as MadeFrom,
 	items: [
 		plain("Walk the long way round"),
 		plain("Call Kofi", { keptFlags: ["names_person"] }),
@@ -440,6 +440,109 @@ describe("ai.kits.draft", () => {
 	});
 });
 
+describe("ai.kits.draft from scratch", () => {
+	const ASK = {
+		forWhen: "Nights I can't switch off",
+		from: "scratch" as const,
+		needs: ["exams", "unknown"],
+	};
+	const withExercise = (u: SeededUser) =>
+		u.root.run((ctx) =>
+			ctx.db.insert("exercises", {
+				active: true,
+				createdAt: NOW,
+				estimatedMinutes: 2,
+				intensityRange: { max: 10, min: 0 },
+				steps: [{ content: "Breathe in.", order: 1, type: "breath" }],
+				targetEmotions: ["anxious"],
+				title: "slow_it_down",
+				type: "breathing",
+				updatedAt: NOW,
+			})
+		);
+
+	it("keeps their line and needs, and puts in what Xolace picks from their tools and its own things", async () => {
+		const u = await asNewUser();
+		await withTools(u);
+		await withExercise(u);
+		model.reply = JSON.stringify({
+			cover: "dusk",
+			flags: [],
+			forWhen: "Something else",
+			name: "Switch off",
+			needs: [],
+			// Their second tool, the exercise, a number never shown, and the exercise again.
+			picks: [
+				{ item: 2 },
+				{ item: 4, when: "When you're lying awake" },
+				{ item: 999 },
+				{ item: 4 },
+			],
+		});
+
+		const result = await u.t.action(api.ai.kits.draft, ASK);
+
+		if (!result.ok) {
+			throw new Error("no draft");
+		}
+		expect(result.draft).toMatchObject({
+			coverKey: "dusk",
+			forWhen: ASK.forWhen,
+			name: "Switch off",
+			needs: ["exams"],
+		});
+		expect(
+			result.draft.items.map((i) => [i.name, i.picked, i.draftedBy])
+		).toEqual([
+			["Walk round the block", false, "maker"],
+			["Call Kofi", true, "maker"],
+			["Three slow breaths", false, "maker"],
+			["Slow it down", true, "xolace"],
+		]);
+		expect(result.draft.items[3]).toMatchObject({
+			contentKey: "slow_it_down",
+			kind: "exercise",
+			whenToUse: "When you're lying awake",
+		});
+	});
+
+	it("starts with no tools at all, and never sends the model a vent's words", async () => {
+		const u = await asNewUser();
+		await withTools(u, {
+			tools: [
+				{
+					name: "Say the unsayable",
+					opens: { kind: "vent" },
+					steps: [],
+					whenToUse: "After dad rings",
+				},
+			],
+		});
+		await withExercise(u);
+		model.reply = JSON.stringify({
+			...REPLY,
+			flags: [],
+			picks: [{ item: 1 }],
+		});
+
+		const result = await u.t.action(api.ai.kits.draft, ASK);
+
+		expect(result).toMatchObject({
+			draft: {
+				items: [
+					{ kind: "vent", picked: false },
+					// No line of its own came: it's for when the kit is.
+					{ kind: "exercise", picked: true, whenToUse: ASK.forWhen },
+				],
+			},
+			ok: true,
+		});
+		expect(model.calls[0]).toContain(ASK.forWhen);
+		expect(model.calls[0]).not.toContain("Say the unsayable");
+		expect(model.calls[0]).not.toContain("After dad rings");
+	});
+});
+
 describe("saving a made kit", () => {
 	it("makes the kit, its first version and the maker's copy, each item their tool", async () => {
 		const u = await asNewUser();
@@ -528,6 +631,10 @@ describe("saving a made kit", () => {
 		expect(await save({ items: [...KIT.items, plain("Reset", gone)] })).toEqual(
 			{ code: "unavailable", ok: false }
 		);
+		expect(await save({ from: "remix" })).toEqual({
+			code: "closed",
+			ok: false,
+		});
 		vi.stubEnv("KITS_ENABLED", "false");
 		expect(await save({})).toEqual({ code: "closed", ok: false });
 		expect(await kitRows(u)).toEqual(NO_KITS);
