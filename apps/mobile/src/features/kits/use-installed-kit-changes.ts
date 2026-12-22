@@ -7,7 +7,7 @@ import { toast } from "@/components/shared/toast";
 import type { KitPageItem } from "@/components/support-kit/support-kit-model";
 import { playAffirmativePress, playSoftPress } from "@/lib/haptics";
 import { KIT_PAGE } from "./copy";
-import { installFills } from "./items/device-fills";
+import { deviceFillKey, installFills } from "./items/device-fills";
 import { forgetContacts, useReachOutMemory } from "./items/reach-out-memory";
 import type { InstalledKit, KitChange } from "./kit-page-model";
 
@@ -43,8 +43,9 @@ function toastRefused(result: ItemChange | null) {
  * server purges the tools and what they taught in the background. One runs
  * at a time: `changing` says which, so the page disables the rest and shows
  * the item changing, and one asked for meanwhile says so rather than vanish.
- * Removing the kit drops the contacts this phone kept for it; a removed
- * item's contact goes with the page's stale-fill sweep.
+ * Removing the kit, or one item, drops the contacts this phone kept for it
+ * as soon as the server says so, page open or not; the page's stale-fill
+ * sweep catches the rest.
  */
 export function useInstalledKitChanges(installed: InstalledKit | null) {
 	const uninstall = useMutation(api.kits.install.uninstall);
@@ -90,11 +91,13 @@ export function useInstalledKitChanges(installed: InstalledKit | null) {
 
 	const removeItem = (item: KitPageItem) =>
 		run({ itemKey: item.itemKey, kind: "remove" }, async (copy) => {
-			toastRefused(
-				await reported(
-					remove({ installId: copy.installId, itemKey: item.itemKey })
-				)
+			const result = await reported(
+				remove({ installId: copy.installId, itemKey: item.itemKey })
 			);
+			if (result?.ok) {
+				forgetContacts([deviceFillKey(copy.installId, item.itemKey)]);
+			}
+			toastRefused(result);
 		});
 
 	const restoreItem = (item: KitPageItem) =>
