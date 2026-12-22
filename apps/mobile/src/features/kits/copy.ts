@@ -112,7 +112,6 @@ export const KIT_PASTE = {
 	line: "Paste it here. If nothing happens, tap the link again.",
 	notALink: "That isn't a kit link. Copy the link again, then tap Paste.",
 	notNow: "Not now",
-	tapAgain: "Tap the kit's link again to open it.",
 	title: "Got a kit link?",
 } as const;
 

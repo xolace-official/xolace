@@ -21,7 +21,7 @@ const describe = (error: unknown) =>
 export interface E2ESignInOptions {
 	/**
 	 * Finish intake with canned answers, through the real `intake.v2.complete`,
-	 * and land with no sheet asking for a gift's code or a kit's link.
+	 * and land with no sheet asking for a gift's code.
 	 */
 	onboarded: boolean;
 	/** Start the account over first (`testing.reset.resetMe`). */
@@ -37,7 +37,7 @@ const E2E_DISPLAY_NAME = "Agent";
  * `users.getOrCreate`. The root guard then moves on to intake or the tabs by itself. With `reset`, the account is
  * detached first (`testing.reset.resetMe`, E2E_ENABLED deployments only), so the
  * sign-in lands as a brand-new user. Dev and E2E builds only (`e2e-access.ts`); no
- * analytics, since these are test accounts.
+ * analytics, since these are test accounts. It lands with no prompt for a link.
  */
 export function useE2ESignIn(
 	email: string,
@@ -99,8 +99,9 @@ export function useE2ESignIn(
 					const userId = await getOrCreate(args);
 					if (onboarded) {
 						await completeIntake({ displayName: E2E_DISPLAY_NAME });
-						dropLinkPrompts();
 					}
+					// No flow expects "Got a kit link?" on a fresh simulator.
+					dropLinkPrompts();
 					return userId;
 				},
 				hold: seat,

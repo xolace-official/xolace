@@ -1,5 +1,5 @@
 import { getFunctionName } from "convex/server";
-import { createElement, Fragment, type ReactNode } from "react";
+import { createElement, Fragment, type ReactNode, useEffect } from "react";
 import {
 	afterAll,
 	beforeAll,
@@ -15,6 +15,7 @@ const app = vi.hoisted(() => ({
 	canPaste: true,
 	/** "Have a gift code?" as last drawn. */
 	giftSheet: null as { autoFocus?: boolean; paste: boolean } | null,
+	isPad: false,
 	/** "Got a kit link?" as last drawn. */
 	kitSheet: null as {
 		offered?: boolean;
@@ -22,15 +23,26 @@ const app = vi.hoisted(() => ({
 	} | null,
 	opened: [] as string[],
 	path: "/today",
+	/** Where a sheet that isn't due sent them. */
+	returned: [] as string[],
 	server: { asksForLink: true, linksOpen: true } as Record<
 		string,
 		boolean | undefined
 	>,
 }));
 
+vi.mock("react-native", () => ({
+	Platform: {
+		get isPad() {
+			return app.isPad;
+		},
+		OS: "ios",
+	},
+}));
 vi.mock("expo-router", () => {
 	const router = {
 		back: () => undefined,
+		dismissTo: (href: string) => app.returned.push(href),
 		push: (href: string | { params: object; pathname: string }) =>
 			app.opened.push(
 				typeof href === "string"
@@ -43,6 +55,9 @@ vi.mock("expo-router", () => {
 	return {
 		router,
 		Stack,
+		useFocusEffect: (focused: () => void) => {
+			useEffect(focused);
+		},
 		usePathname: () => app.path,
 		useRouter: () => router,
 	};
@@ -167,6 +182,8 @@ describe("offering to paste a kit's link", () => {
 	beforeEach(() => {
 		m.resetPendingLinksForTest();
 		app.canPaste = true;
+		app.isPad = false;
+		app.returned = [];
 		app.giftSheet = null;
 		app.kitSheet = null;
 		app.opened = [];
@@ -185,9 +202,6 @@ describe("offering to paste a kit's link", () => {
 		expect(app.kitSheet?.offered).toBe(true);
 		expect(at("/today")).toEqual(["/kits/link"]);
 
-		at("/kits/link");
-		expect(app.kitSheet?.offered).toBe(false);
-		at("/today");
 		at("/gift-code");
 		expect(app.giftSheet).toEqual({ autoFocus: true, paste: false });
 		leave();
@@ -260,11 +274,52 @@ describe("offering to paste a kit's link", () => {
 		noButton.leave();
 	});
 
-	it("isn't offered on an older install that signs back in", () => {
-		m.useAppStore.setState({ introSeen: true });
+	it("isn't offered on an iPad, which has the system's button too", () => {
+		app.isPad = true;
 		passSignIn();
 		const { at, leave } = land();
 		expect(at("/today")).toEqual([]);
+		at("/gift-code");
+		expect(app.giftSheet).toEqual({ autoFocus: true, paste: false });
+		leave();
+	});
+
+	it("isn't offered on an older install that signs back in, even after it replays its opening", () => {
+		m.useAppStore.setState({ introSeen: true });
+		passSignIn();
+		const signedBackIn = land();
+		expect(signedBackIn.at("/today")).toEqual([]);
+		signedBackIn.leave();
+
+		m.useAppStore.setState({ introSeen: false });
+		passSignIn();
+		const replayed = land();
+		expect(replayed.at("/today")).toEqual([]);
+		replayed.leave();
+	});
+
+	it("isn't offered by a link to either sheet when it isn't due", () => {
+		const { at, leave } = land("/kits/link");
+		expect(app.returned).toEqual(["/today"]);
+		expect(app.kitSheet).toBe(null);
+		at("/gift-code");
+		expect(app.giftSheet).toEqual({ autoFocus: true, paste: false });
+		leave();
+	});
+
+	it("comes on its own when the gift code sheet closes before the server's word", () => {
+		passSignIn();
+		m.notePromptDue();
+		app.server.asksForLink = undefined;
+		const { at, leave } = land();
+		at("/gift-code");
+		expect(app.giftSheet).toEqual({ autoFocus: false, paste: false });
+		expect(at("/today")).toEqual(["/gift-code"]);
+		app.server.asksForLink = true;
+		expect(at("/today")).toEqual(["/gift-code", "/kits/link"]);
+		at("/kits/link");
+		expect(app.kitSheet?.offered).toBe(true);
+		expect(at("/today")).toEqual(["/gift-code", "/kits/link"]);
 		leave();
 	});
 
@@ -292,6 +347,7 @@ describe("offering to paste a kit's link", () => {
 	});
 
 	it("focuses the gift code only once there's no Paste button to cover", () => {
+		passSignIn();
 		app.server.asksForLink = undefined;
 		const { at, leave } = land("/gift-code");
 		expect(app.giftSheet).toEqual({ autoFocus: false, paste: false });

@@ -9,19 +9,14 @@ export function noteLinkPromptDue(kind: LinkKind) {
 	setKept(kind.name, { promptDue: true });
 }
 
-/** It can't be asked for where they landed, so it isn't asked for later either. */
-export function dropLinkPrompt(kind: LinkKind) {
-	setKept(kind.name, { promptDue: false });
-}
-
-/** They land with nothing asked: the test sign-in, past onboarding (`xolace://e2e-sign-in`). */
+/** They land with nothing asked: the test sign-in (`xolace://e2e-sign-in`). */
 export function dropLinkPrompts() {
 	for (const name of Object.keys(usePendingLinks.getState().kept)) {
 		setKept(name, { promptDue: false });
 	}
 }
 
-/** They were asked for one, which some kinds do once per install. */
+/** They were asked for one, or the only time for it has passed: never again on this install. */
 export function noteLinkAsked(kind: LinkKind) {
 	setKept(kind.name, { asked: true, promptDue: false });
 }
@@ -35,6 +30,9 @@ export function mayAskForLink(kind: LinkKind): boolean {
 	const kept = keptOf(usePendingLinks.getState(), kind.name);
 	return !(kept.asked || kept.newerThanReferrer) && kept.value === null;
 }
+
+export const linkPromptDue = (kind: LinkKind): boolean =>
+	keptOf(usePendingLinks.getState(), kind.name).promptDue;
 
 /** Re-renders when this kind's prompt becomes due, or no longer is. */
 export const useLinkPromptDue = (kind: LinkKind): boolean =>

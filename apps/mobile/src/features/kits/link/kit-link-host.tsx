@@ -1,4 +1,5 @@
 import { sendRoute } from "@/lib/navigation-gate";
+import { noteLinkPromptDue } from "@/lib/pending-links/link-prompts";
 import { PendingLinkHost } from "@/lib/pending-links/pending-link-host";
 import type { PendingOpen } from "@/lib/pending-links/pending-link-model";
 import { KIT_LINK, kitLinkHref } from "./kit-link-model";
@@ -8,6 +9,8 @@ import { useKitLinksOpen } from "./use-kit-links-open";
 /** The kept link's kit page, else "Got a kit link?" once after a sign-in; returns its path. */
 function openKit(open: PendingOpen): string {
 	if (open.type === "prompt") {
+		// Still due until the sheet shows its button, so the sheet knows it was asked for.
+		noteLinkPromptDue(KIT_LINK);
 		sendRoute({ action: "push", href: "/kits/link" });
 		return "/kits/link";
 	}

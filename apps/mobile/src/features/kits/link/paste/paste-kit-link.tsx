@@ -53,8 +53,7 @@ export function PasteKitLinkRow({ onPaste, refused }: PasteProps) {
 
 /**
  * "Got a kit link?" on its own, for whoever isn't asked for a gift code: they
- * came in to an account they had, or for a gift (#1242). Opened again, it has
- * no button and says the way that still works.
+ * came in to an account they had, or for a gift (#1242).
  */
 export function KitLinkSheet({
 	kit,
@@ -74,11 +73,11 @@ export function KitLinkSheet({
 				>
 					{KIT_PASTE.title}
 				</AppText>
-				{kit.offered === undefined ? null : (
+				{kit.offered ? (
 					<AppText center className="text-foreground/65" variant="body">
-						{kit.offered ? KIT_PASTE.line : KIT_PASTE.tapAgain}
+						{KIT_PASTE.line}
 					</AppText>
-				)}
+				) : null}
 			</View>
 			{kit.offered ? (
 				<View className="items-center">

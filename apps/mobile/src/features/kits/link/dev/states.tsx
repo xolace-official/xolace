@@ -21,14 +21,4 @@ export const devStates: readonly DevState[] = [
 		Screen: () => <KitLinkSheet kit={PASTE} onClose={() => undefined} />,
 		title: "Got a kit link? on its own, after pasting something else",
 	},
-	{
-		id: "kit-link-opened-again",
-		Screen: () => (
-			<KitLinkSheet
-				kit={{ ...PASTE, offered: false, refused: false }}
-				onClose={() => undefined}
-			/>
-		),
-		title: "Got a kit link? opened again, with no Paste button",
-	},
 ];

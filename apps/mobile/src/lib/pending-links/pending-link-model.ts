@@ -28,7 +28,7 @@ export const isLinkOrigin = (value: unknown): value is LinkOrigin =>
 
 /** What the device holds for one link kind, between a link and its screen. */
 export interface KeptLink {
-	/** They were asked for one, for a kind asked for once per install. */
+	/** For a kind asked for once per install: they were asked, or the only time for it has passed. */
 	asked: boolean;
 	/**
 	 * A link or a typed value of this kind came first: newer than Play's install

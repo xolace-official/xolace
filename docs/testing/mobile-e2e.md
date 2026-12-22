@@ -73,6 +73,8 @@ xolace://e2e-sign-in[?email=<name>+clerk_test@<domain>][&reset=1][&onboarded=1]
 | `reset=1` | Starts that address's Xolace account over, so the run is a brand-new user. Needs `E2E_ENABLED=1`. |
 | `onboarded=1` | Finishes intake with canned answers (display name "Agent") through the real `intake.v2.complete`, so the run lands on Today instead of intake. |
 
+Every run drops the "Got a kit link?" prompt a fresh install would land on.
+
 How it works:
 
 - Clerk treats any `+clerk_test` address on a dev instance (`pk_test_`) as a test
