@@ -6,8 +6,16 @@
 export const KIT_WEB = {
 	add: {
 		button: "Add to Xolace",
+		/**
+		 * iPhone, once the tap has put the link on the clipboard. iOS turns down a
+		 * paste of something copied a while ago, so it names the way back too.
+		 */
+		copied:
+			"We copied this kit's link. Once you've signed up, tap Paste, or tap the link again.",
 		desktop: "Xolace is on iPhone and Android. Open this link on your phone.",
 		stores: { android: "Google Play", ios: "App Store" },
+		/** iPhone: the App Store carries no link over, so the link is tapped again. */
+		tapAgain: "Already installed? Tap the link again.",
 		update: "Update Xolace",
 	},
 	/** No reason: switched off, delisted, taken down and unknown all read the same. */

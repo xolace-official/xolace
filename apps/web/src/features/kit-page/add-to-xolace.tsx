@@ -2,7 +2,7 @@
 
 import { buttonVariants } from "@xolace/ui/components/button";
 import { cn } from "@xolace/ui/lib/utils";
-import { type MouseEvent, useSyncExternalStore } from "react";
+import { type MouseEvent, useState, useSyncExternalStore } from "react";
 
 import {
 	APP_STORE,
@@ -10,6 +10,7 @@ import {
 	appLink,
 	PLAY_STORE,
 	playStore,
+	shareLink,
 } from "./add-links";
 import { KIT_WEB } from "./copy";
 import { type KitSource, trackKitPage } from "./kit-page-analytics";
@@ -48,6 +49,20 @@ function openAppOrStore(app: string) {
 	window.location.href = app;
 }
 
+/**
+ * Puts the kit's link on the clipboard, for the app's Paste button after an App
+ * Store install, which carries nothing over. Safari allows it only inside the
+ * tap; an app's built-in browser may refuse, and then nothing says it copied.
+ */
+async function copyLink(shareId: string): Promise<boolean> {
+	try {
+		await navigator.clipboard.writeText(shareLink(shareId));
+		return true;
+	} catch {
+		return false;
+	}
+}
+
 const never = () => () => undefined;
 
 /**
@@ -71,6 +86,7 @@ export function AddToXolace({
 		browserPlatform,
 		() => serverPlatform
 	);
+	const [copied, setCopied] = useState(false);
 	const tapped = () =>
 		trackKitPage("kit_add_tapped", { kit_source: kitSource, platform });
 	if (platform === "desktop") {
@@ -103,6 +119,8 @@ export function AddToXolace({
 		tapped();
 		if (ios) {
 			event.preventDefault();
+			// Before the app's address: leaving the page ends the tap.
+			copyLink(shareId).then(setCopied);
 			openAppOrStore(appLink(shareId));
 		}
 	};
@@ -115,6 +133,11 @@ export function AddToXolace({
 			>
 				{KIT_WEB.add.button}
 			</a>
+			{ios ? (
+				<p aria-live="polite" className="type-small text-center text-ink-muted">
+					{copied ? KIT_WEB.add.copied : KIT_WEB.add.tapAgain}
+				</p>
+			) : null}
 			<a
 				className={cn(buttonVariants({ size: "sm", variant: "link" }))}
 				href={ios ? APP_STORE : PLAY_STORE}
