@@ -3,6 +3,7 @@ import { api } from "@xolace/backend/api";
 import { useMutation } from "convex/react";
 import { randomUUID } from "expo-crypto";
 import { useEffect, useRef, useState } from "react";
+import { dropLinkPrompts } from "@/lib/pending-links/link-prompts";
 import { clearingWidget } from "@/lib/widgets/widget-store";
 import { useAppStore } from "@/store/store";
 import { runSignIn, type SeatHold } from "../sign-in-flow";
@@ -18,7 +19,10 @@ const describe = (error: unknown) =>
 	error instanceof Error ? error.message : String(error);
 
 export interface E2ESignInOptions {
-	/** Finish intake with canned answers, through the real `intake.v2.complete`. */
+	/**
+	 * Finish intake with canned answers, through the real `intake.v2.complete`,
+	 * and land with no sheet asking for a gift's code or a kit's link.
+	 */
 	onboarded: boolean;
 	/** Start the account over first (`testing.reset.resetMe`). */
 	reset: boolean;
@@ -95,6 +99,7 @@ export function useE2ESignIn(
 					const userId = await getOrCreate(args);
 					if (onboarded) {
 						await completeIntake({ displayName: E2E_DISPLAY_NAME });
+						dropLinkPrompts();
 					}
 					return userId;
 				},

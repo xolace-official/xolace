@@ -58,4 +58,5 @@ export const kitsScreens: readonly RootScreen[] = [
 	},
 	{ capture: "follows", name: "kits/reach-out", options: fitSheet },
 	{ capture: "follows", name: "kits/share", options: fitSheet },
+	{ capture: "follows", name: "kits/link", options: fitSheet },
 ];

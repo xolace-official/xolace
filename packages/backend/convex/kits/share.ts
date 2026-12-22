@@ -549,7 +549,7 @@ export const linksOpen = query({
 });
 
 /**
- * Whether the app may ask for a kit link after onboarding, with iOS's Paste
+ * Whether the app may ask for a kit link after a sign-in, with iOS's Paste
  * button (#1242): kits are switched on, and a link pasted now would open.
  */
 export const asksForLink = query({

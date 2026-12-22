@@ -23,7 +23,7 @@ export function GiftCodeSheet({
 	onCode,
 	onClose,
 }: {
-	/** False when the keyboard would cover `children`. */
+	/** False while the keyboard would cover `children`; turned true later, it focuses then. */
 	autoFocus?: boolean;
 	/** What else they may have come with, under the code. */
 	children?: ReactNode;

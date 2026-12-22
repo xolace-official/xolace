@@ -1,9 +1,10 @@
 import { useState } from "react";
-import { TextInput, View } from "react-native";
+import { TextInput, type TextInputInstance, View } from "react-native";
 import { Footnote, SettingsCard } from "@/components/settings-kit/parts";
 import { SheetButton } from "@/components/settings-kit/sheet-button";
 import { GIFTS_COPY } from "../../copy";
 import { enteredCode } from "../claim-model";
+import { useFocusWhen } from "./use-focus-when";
 
 const C = GIFTS_COPY.claim.enter;
 /** Room for a code typed with spaces and a dash, not an essay. */
@@ -48,6 +49,7 @@ export function CodeField({
 	entry: CodeEntryState;
 	footnote?: string;
 }) {
+	const field = useFocusWhen<TextInputInstance>(autoFocus);
 	return (
 		<>
 			<SettingsCard className="px-4 py-3">
@@ -64,6 +66,7 @@ export function CodeField({
 					onSubmitEditing={entry.next}
 					placeholder={C.placeholder}
 					placeholderTextColorClassName="accent-foreground/30"
+					ref={field}
 					returnKeyType="go"
 					spellCheck={false}
 					value={entry.typed}

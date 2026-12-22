@@ -1,6 +1,4 @@
-import { ScrollView } from "react-native";
 import type { DevState } from "@/dev/dev-state";
-import { PasteKitLinkRow } from "../link/paste/paste-kit-link";
 import { FixtureKitPage } from "./fixture-kit-page";
 import { FixtureShareAsk } from "./fixture-share-ask";
 import { FixtureShelf } from "./fixture-shelf";
@@ -72,16 +70,6 @@ export const devStates: readonly DevState[] = [
 			/>
 		),
 		title: "Kit page: your own kit, shared by link",
-	},
-	{
-		id: "kit-paste-refused",
-		options: { headerShown: true, title: "" },
-		Screen: () => (
-			<ScrollView contentInsetAdjustmentBehavior="automatic">
-				<PasteKitLinkRow onPaste={() => undefined} refused />
-			</ScrollView>
-		),
-		title: "Got a kit link? after pasting something else",
 	},
 	{
 		id: "kit-share-ask",

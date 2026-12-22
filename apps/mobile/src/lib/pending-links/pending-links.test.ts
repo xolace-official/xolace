@@ -1,6 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { setLinkOpener } from "./link-openers";
 import {
+	dropLinkPrompts,
+	mayAskForLink,
+	noteLinkAsked,
+	noteLinkPromptDue,
+} from "./link-prompts";
+import {
 	type LinkKind,
 	type LinkOrigin,
 	referrerValue,
@@ -10,7 +16,6 @@ import {
 	keepLink,
 	keepReferrerLink,
 	noteLinkOpened,
-	noteLinkPromptDue,
 	resetPendingLinksForTest,
 	routeKeepingLinks,
 	takeNextPendingLink,
@@ -99,6 +104,43 @@ describe("pending links of two kinds", () => {
 			kindName: "gift",
 			open: { type: "prompt" },
 		});
+	});
+
+	it("holds a prompt its host can't show yet, and still opens that kind's value", () => {
+		setLinkOpener(OTHER, mounted, false);
+		noteLinkPromptDue(OTHER);
+		expect(takeNextPendingLink(KINDS, "ios", true)).toBe(null);
+		setLinkOpener(OTHER, mounted, true);
+		expect(takeNextPendingLink(KINDS, "ios", true)?.open).toEqual({
+			type: "prompt",
+		});
+		setLinkOpener(OTHER, mounted, false);
+		keepLink(OTHER, "xyz", "link");
+		expect(takeNextPendingLink(KINDS, "ios", true)?.open).toEqual(
+			link("xyz", "link")
+		);
+	});
+
+	it("drops every prompt that's due, and no value", () => {
+		noteLinkPromptDue(GIFT);
+		noteLinkPromptDue(OTHER);
+		keepLink(OTHER, "xyz", "link");
+		dropLinkPrompts();
+		expect(takePendingLink(GIFT)).toBe(null);
+		expect(takePendingLink(OTHER)).toEqual(link("xyz", "link"));
+		expect(takePendingLink(OTHER)).toBe(null);
+	});
+
+	it("may ask for a kind until it was asked for or one came, opened or waiting", () => {
+		expect(mayAskForLink(OTHER)).toBe(true);
+		noteLinkPromptDue(OTHER);
+		noteLinkAsked(OTHER);
+		expect(takePendingLink(OTHER)).toBe(null);
+		expect(mayAskForLink(OTHER)).toBe(false);
+		keepLink(GIFT, "abc", "link");
+		expect(mayAskForLink(GIFT)).toBe(false);
+		takePendingLink(GIFT);
+		expect(mayAskForLink(GIFT)).toBe(false);
 	});
 
 	it("skips a kind whose host isn't mounted, keeping its value for later", () => {
@@ -205,11 +247,24 @@ describe("what a device stored before link kinds", () => {
 		expect(relaunched.takePendingLink(OTHER)).toBe(null);
 	});
 
+	it("remembers after a relaunch that a kind was asked for", async () => {
+		// Its own kind: the device still holds what the tests above kept.
+		const asked = kind("asked");
+		vi.resetModules();
+		const before = await import("./link-prompts");
+		expect(before.mayAskForLink(asked)).toBe(true);
+		before.noteLinkAsked(asked);
+		vi.resetModules();
+		const relaunched = await import("./link-prompts");
+		expect(relaunched.mayAskForLink(asked)).toBe(false);
+	});
+
 	it("writes a gift code where a rolled-back bundle reads it", async () => {
 		vi.resetModules();
 		const { default: storage } = await import("expo-sqlite/kv-store");
 		const links = await import("./pending-links");
-		links.noteLinkPromptDue(GIFT);
+		const prompts = await import("./link-prompts");
+		prompts.noteLinkPromptDue(GIFT);
 		links.keepLink(GIFT, "K7QX-29PM", "typed");
 		links.keepLink(OTHER, "xyz", "paste");
 		const written = JSON.parse(
