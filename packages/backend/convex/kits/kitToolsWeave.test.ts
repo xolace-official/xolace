@@ -737,6 +737,25 @@ describe("Talk's tool block", () => {
 		expect(held?.talkKit?.toolId).toBe(toolOf(exams, 0));
 	});
 
+	it("restamps the lock when its item is shown again, so memory off's earlier sweep keeps it", async () => {
+		const u = await asNewUser();
+		const exams = await install(u, await seedKit(u));
+		const talk = await liveTalk(u, {
+			talkKit: { at: 1, toolId: toolOf(exams, 0) },
+		});
+
+		expect(
+			await said(u, talk, "revision stops going in, I need ten minutes away")
+		).toContain(TIMER_LINE);
+		await u.root.mutation(internal.memory.purge.clearTalkKits, {
+			before: 2,
+			emotionalProfileId: u.profileId,
+		});
+
+		const held = await u.root.run((ctx) => ctx.db.get("sessions", talk));
+		expect(held?.talkKit?.toolId).toBe(toolOf(exams, 0));
+	});
+
 	it("names no second kit item once the conversation is reopened", async () => {
 		const u = await asNewUser();
 		await install(u, await seedKit(u));

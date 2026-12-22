@@ -324,15 +324,20 @@ async function toolBlock(
 	return { tools, ...(kitTool ? { kitTool } : {}) };
 }
 
-/** The conversation's kit lock, stamped when first taken. */
+/**
+ * The conversation's kit lock, stamped each time its item is shown. Memory
+ * off's sweep clears only locks stamped before memory went off, so an item
+ * shown again once memory is back (a reopened Talk, say) keeps its lock.
+ */
 function lockFor(
 	session: Doc<"sessions">,
-	kitTool: Id<"memory_items"> | undefined
+	kitTool: Id<"memory_items"> | undefined,
+	shown: boolean
 ): Doc<"sessions">["talkKit"] {
 	if (!kitTool) {
 		return;
 	}
-	return session.talkKit?.toolId === kitTool
+	return !shown && session.talkKit?.toolId === kitTool
 		? session.talkKit
 		: { at: Date.now(), toolId: kitTool };
 }
@@ -428,7 +433,11 @@ export const storeRecall = internalMutation({
 			? { kitTool: session.talkKit?.toolId, tools: [] }
 			: await toolBlock(ctx, session, tools ?? []);
 		await ctx.db.patch("sessions", sessionId, {
-			talkKit: lockFor(session, block.kitTool),
+			talkKit: lockFor(
+				session,
+				block.kitTool,
+				block.tools.some((tool) => tool.kit)
+			),
 			talkRecall: {
 				lines,
 				surfaced: [...surfaced].slice(-MAX_SURFACED),
