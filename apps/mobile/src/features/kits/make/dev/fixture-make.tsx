@@ -1,6 +1,7 @@
 import { type ReactNode, useState } from "react";
 import { MakeKitProvider, type MakeKitScreenData } from "../make-data";
 import {
+	type KitDraft,
 	kitFromDraft,
 	type MakeKit,
 	toggleItem,
@@ -14,14 +15,16 @@ const nothing = () => undefined;
 /** The maker on a drafted kit: changes stick, and nothing saves or opens. */
 export function FixtureMakeKit({
 	children,
+	draft = DRAFT,
 	phase = "making",
 	walking = false,
 }: {
 	children: ReactNode;
+	draft?: KitDraft;
 	phase?: MakeKitScreenData["state"]["phase"];
 	walking?: boolean;
 }) {
-	const [kit, setKit] = useState<MakeKit>(() => kitFromDraft(DRAFT));
+	const [kit, setKit] = useState<MakeKit>(() => kitFromDraft(draft));
 	const state = (): MakeKitScreenData["state"] => {
 		switch (phase) {
 			case "making":

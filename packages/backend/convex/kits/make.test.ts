@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import rateLimiterSchema from "../../node_modules/@convex-dev/rate-limiter/src/component/schema";
 import { api, internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
+import { seedSession } from "../test/fixtures.helpers";
 import { asNewUser, type SeededUser } from "../test/harness.helpers";
 import type { FakeRagEntry } from "../test/mocks.helpers";
 import type { MadeItem } from "./validators";
@@ -65,6 +66,7 @@ const REPLY = {
 	flags: [
 		{
 			name: "Call someone who makes you laugh",
+			says: ["Kofi", "Ama"],
 			slot: "someone who makes you laugh",
 			tool: 2,
 			why: ["names_person"],
@@ -283,6 +285,7 @@ describe("ai.kits.draft", () => {
 							},
 							flags: ["names_person"],
 							name: "Call someone who makes you laugh",
+							says: ["Kofi"],
 						},
 					},
 					{
@@ -305,6 +308,41 @@ describe("ai.kits.draft", () => {
 			ctx.db.query("memory_cost_events").collect()
 		);
 		expect(costs).toMatchObject([{ feature: "kit_draft" }]);
+	});
+
+	it("keeps every flag, even one whose new words don't fit or come twice", async () => {
+		const u = await asNewUser();
+		await withTools(u);
+		model.reply = JSON.stringify({
+			...REPLY,
+			flags: [
+				{
+					steps: ["x".repeat(200), "Shoes on"],
+					tool: 1,
+					why: ["names_person"],
+				},
+				{
+					name: "Call someone",
+					tool: 2,
+					// Sent back as it was: nothing new to show.
+					whenToUse: "When I'm in my own head",
+					why: ["names_person"],
+				},
+				{ says: ["my own head"], tool: 2, why: ["names_condition"] },
+			],
+		});
+
+		const result = await u.t.action(api.ai.kits.draft, { from: "tools" });
+
+		expect(result.ok && result.draft.items.map((i) => i.suggestion)).toEqual([
+			{ flags: ["names_person"], says: [] },
+			{
+				flags: ["names_person", "names_condition"],
+				name: "Call someone",
+				says: ["my own head"],
+			},
+			undefined,
+		]);
 	});
 
 	it("never sends the model a vent or reflection item's words", async () => {
@@ -500,6 +538,23 @@ describe("offering to share after saving", () => {
 		}
 
 		expect((await saved(u)).offerShare).toBe(offered);
+	});
+
+	it("not after a session that ended heavier today, whatever came since", async () => {
+		const u = await asNewUser();
+		await withTools(u, { helped: 0 });
+		await answered(u, "lighter", TODAY + 13 * HOUR);
+		for (const [hour, postSessionMood] of [
+			[9, "heavier"],
+			[12, "lighter"],
+		] as const) {
+			await seedSession(u.root, u.profileId, {
+				createdAt: TODAY + hour * HOUR,
+				postSessionMood,
+			});
+		}
+
+		expect((await saved(u)).offerShare).toBe(false);
 	});
 });
 

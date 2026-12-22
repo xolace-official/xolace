@@ -3,7 +3,7 @@ import { api } from "@xolace/backend/api";
 import { useAction, useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { randomUUID } from "expo-crypto";
-import { router } from "expo-router";
+import { router, useNavigation } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "@/components/shared/toast";
 import { playAffirmativePress, playSoftPress } from "@/lib/haptics";
@@ -22,7 +22,7 @@ import {
 	toggleItem,
 	toggleNeed,
 } from "./make-model";
-import { contentItem, openingItem, ownStep } from "./new-items";
+import { contentItem, openingItem, ownItem } from "./new-items";
 import { editItem, keepMine, takeSuggestion } from "./wording";
 
 type Saved = Extract<
@@ -49,6 +49,9 @@ function stateOf(
 	return kit ? { ...making, kit, phase } : { phase: "failed" };
 }
 
+/** The maker's place in the signed-in stack. */
+const ROUTE = "kits/make";
+
 const openStep = (step: MakeStep) =>
 	router.push({ params: { step }, pathname: "/kits/make/step" });
 
@@ -66,6 +69,7 @@ export function useMakeKit(prompted: boolean): MakeKitScreenData {
 	const [saved, setSaved] = useState<Saved | null>(null);
 	const [walking, setWalking] = useState(false);
 	const saving = useSingleFlight();
+	const navigation = useNavigation();
 	const asked = useRef<boolean>(false);
 
 	const start = async () => {
@@ -120,6 +124,9 @@ export function useMakeKit(prompted: boolean): MakeKitScreenData {
 		}
 	};
 
+	const stillOpen = () =>
+		navigation.getState()?.routes.some((route) => route.name === ROUTE);
+
 	const save = () =>
 		saving.run(async () => {
 			if (!kit) {
@@ -131,6 +138,11 @@ export function useMakeKit(prompted: boolean): MakeKitScreenData {
 				);
 				if (!result.ok) {
 					toast(MAKE_KIT.save[result.code], { variant: "warning" });
+					return;
+				}
+				// Gone back mid-save: the kit is in Your kits, and going to the maker
+				// would open a new one. Not isFocused: the badge moment may be on top.
+				if (!stillOpen()) {
 					return;
 				}
 				setSaved(result);
@@ -198,7 +210,7 @@ export function useMakeKit(prompted: boolean): MakeKitScreenData {
 			writeItem: (words, key) => {
 				if (key) {
 					change((now) => editItem(now, key, words));
-				} else if (!add(ownStep(words))) {
+				} else if (!add(ownItem(words))) {
 					return;
 				}
 				router.back();

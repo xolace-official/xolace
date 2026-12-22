@@ -9,73 +9,81 @@ import {
 
 /** Xolace's wording and the maker's own: taking it, keeping theirs, editing (#1191). */
 
-const WORD = /[\p{L}\p{N}']+/gu;
-const wordsIn = (text: string) => text.toLowerCase().match(WORD) ?? [];
-/** Shorter words ("my", "I'm") say nothing about who or what was flagged. */
-const TELLING_CHARS = 4;
+const WORD = /[\p{L}\p{N}]+/gu;
+/** The text as its bare words, spaced, so "Sam" is found in "Sam's" and not in "same". */
+const bare = (text: string) =>
+	` ${(text.toLowerCase().match(WORD) ?? []).join(" ")} `;
 
-/**
- * Whether the new words still say what was flagged: any telling word the
- * suggestion took out ("Kofi") that's still there. So changing how you can tell
- * it worked leaves the flag, and writing Kofi out of it clears it.
- */
-function stillFlagged(
-	item: MakeItem,
-	suggestion: ItemSuggestion,
-	words: ItemWords
+/** Whether the item still has any of the words Xolace flagged in it ("Kofi"). */
+function stillSays(
+	item: ItemWords & Pick<MakeItem, "steps">,
+	says: readonly string[]
 ): boolean {
-	const now = new Set(
-		wordsIn([words.name, words.whenToUse, words.howToTell].join(" "))
+	const text = bare(
+		[item.name, item.whenToUse, item.howToTell, ...item.steps].join(" ")
 	);
-	const pairs = [
-		[item.name, suggestion.name],
-		[item.whenToUse, suggestion.whenToUse],
-		[item.howToTell, suggestion.howToTell],
-	] as const;
-	// Steps aren't edited here, so a flag on them stands.
-	return (
-		suggestion.steps !== undefined ||
-		pairs.some(([mine, theirs]) => {
-			const kept = new Set(wordsIn(theirs ?? mine));
-			return wordsIn(mine).some(
-				(word) =>
-					word.length >= TELLING_CHARS && !kept.has(word) && now.has(word)
-			);
-		})
-	);
+	return says.some((words) => text.includes(bare(words)));
 }
 
-/** Their own words over an item's: theirs from here on. */
+/** Whether Xolace has words of its own for what it flagged. */
+export const hasXolaces = ({
+	howToTell,
+	name,
+	steps,
+	whenToUse,
+}: ItemSuggestion) =>
+	[howToTell, name, steps, whenToUse].some((words) => words !== undefined);
+
+/**
+ * Their own words over an item's: theirs from here on, and unread by Xolace. A
+ * flag stands until the words it was for are gone, or for good when Xolace
+ * didn't say which they were.
+ */
 export function editItem(kit: MakeKit, key: string, words: ItemWords): MakeKit {
 	const item = kit.items.find((i) => i.key === key);
 	if (!item) {
 		return kit;
 	}
-	const flagged = item.suggestion && stillFlagged(item, item.suggestion, words);
-	return replaceItem(kit, {
+	const next = {
 		...item,
-		draftedBy: "maker",
 		howToTell: words.howToTell.trim(),
-		kept: flagged ? item.kept : undefined,
 		name: words.name.trim(),
-		suggestion: flagged ? item.suggestion : undefined,
 		whenToUse: words.whenToUse.trim(),
+	};
+	if (
+		next.howToTell === item.howToTell &&
+		next.name === item.name &&
+		next.whenToUse === item.whenToUse
+	) {
+		return kit;
+	}
+	const says = item.suggestion?.says ?? [];
+	const flagged = says.length === 0 || stillSays(next, says);
+	return replaceItem(kit, {
+		...next,
+		draftedBy: "maker",
+		kept: flagged ? item.kept : undefined,
+		suggestion: flagged ? item.suggestion : undefined,
+		unread: true,
 	});
 }
 
-/** "Use Xolace's": its words, and a reach out slot for a name only they know. */
+/**
+ * "Use Xolace's": its words, and a reach out slot for a name only they know. A
+ * flagged word its wording left in keeps the flag, now with nothing to take.
+ */
 export function takeSuggestion(kit: MakeKit, key: string): MakeKit {
 	const item = kit.items.find((i) => i.key === key);
 	if (!item?.suggestion) {
 		return kit;
 	}
-	const { flags: _, ...words } = item.suggestion;
+	const { flags, says, ...words } = item.suggestion;
+	const next = { ...item, ...words };
 	return replaceItem(kit, {
-		...item,
-		...words,
+		...next,
 		draftedBy: "xolace",
 		kept: undefined,
-		suggestion: undefined,
+		suggestion: stillSays(next, says) ? { flags, says } : undefined,
 	});
 }
 
@@ -85,12 +93,27 @@ export function keepMine(kit: MakeKit, key: string): MakeKit {
 	return item ? replaceItem(kit, { ...item, kept: true }) : kit;
 }
 
-/** The words the suggestion changes, theirs beside Xolace's, a line each. */
+/**
+ * The words the suggestion changes, theirs beside Xolace's, a line each. With
+ * none from Xolace, theirs are the lines with what it flagged, or all of them.
+ */
 export function changedWords(item: FlaggedItem): {
 	mine: string[];
 	xolaces: string[];
 } {
 	const { suggestion } = item;
+	if (!hasXolaces(suggestion)) {
+		const lines = [
+			item.name,
+			item.whenToUse,
+			item.howToTell,
+			...item.steps,
+		].filter((words) => words !== "");
+		const flagged = lines.filter((line) =>
+			suggestion.says.some((words) => bare(line).includes(bare(words)))
+		);
+		return { mine: flagged.length > 0 ? flagged : lines, xolaces: [] };
+	}
 	const mine: string[] = [];
 	const xolaces: string[] = [];
 	for (const field of ["name", "whenToUse", "howToTell"] as const) {

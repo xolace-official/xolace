@@ -1,19 +1,23 @@
 import { describe, expect, it } from "vitest";
+import { MAKE_KIT } from "./copy";
 import { DRAFT } from "./dev/fixtures";
 import {
 	addItem,
+	type FlaggedItem,
 	footerLine,
 	inKit,
 	kitFromDraft,
+	type MakeItem,
 	type MakeKit,
 	saveArgs,
 	stepReady,
 	toggleItem,
 	toLookAt,
 	whatsMissing,
+	wordsLine,
 } from "./make-model";
-import { openingItem } from "./new-items";
-import { editItem, keepMine, takeSuggestion } from "./wording";
+import { openingItem, ownItem } from "./new-items";
+import { changedWords, editItem, keepMine, takeSuggestion } from "./wording";
 
 const kit = kitFromDraft(DRAFT);
 const AT = { now: new Date(2026, 11, 20, 15).getTime(), prompted: true };
@@ -24,6 +28,11 @@ const words = (change: Partial<{ name: string; howToTell: string }>) => ({
 	name: callKofi?.name ?? "",
 	whenToUse: callKofi?.whenToUse ?? "",
 	...change,
+});
+
+const withCall = (change: Partial<MakeItem>): MakeKit => ({
+	...kit,
+	items: kit.items.map((i) => (i.key === "call" ? { ...i, ...change } : i)),
 });
 
 const filled = (count: number): MakeKit =>
@@ -86,8 +95,64 @@ describe("Xolace's wording", () => {
 		expect(savedItem(elsewhere, 1)).toMatchObject({
 			keptFlags: ["names_person"],
 		});
-		const gone = editItem(kit, "call", words({ name: "Ring a friend" }));
+		const gone = editItem(
+			still,
+			"call",
+			words({ name: "Ring a pal after tea" })
+		);
 		expect(savedItem(gone, 1)).not.toHaveProperty("keptFlags");
+	});
+
+	it("keeps a short name's flag through an edit elsewhere, and isn't fooled by a longer word", () => {
+		const sam = withCall({
+			name: "Call Sam",
+			suggestion: {
+				flags: ["names_person"],
+				name: "Call someone",
+				says: ["Sam"],
+			},
+		});
+		const edit = (name: string) =>
+			savedItem(
+				editItem(sam, "call", words({ howToTell: "I laughed", name })),
+				1
+			);
+		expect(edit("Call Sam")).toHaveProperty("keptFlags");
+		expect(edit("Sam's voice notes")).toHaveProperty("keptFlags");
+		expect(edit("Do the same walk")).not.toHaveProperty("keptFlags");
+	});
+
+	it("keeps a flag that came with no new words, or with words that left it in", () => {
+		const none = withCall({
+			suggestion: { flags: ["names_person"], says: [] },
+		});
+		const edited = editItem(none, "call", words({ howToTell: "I laughed" }));
+		expect(savedItem(edited, 1)).toHaveProperty("keptFlags");
+
+		const left = withCall({ whenToUse: "When Kofi is up" });
+		const taken = takeSuggestion(left, "call");
+		expect(toLookAt(taken)[0]).toMatchObject({
+			key: "call",
+			name: "Call someone who makes you laugh",
+			suggestion: { flags: ["names_person"], says: ["Kofi"] },
+		});
+		expect(changedWords(toLookAt(taken)[0] as FlaggedItem)).toEqual({
+			mine: ["When Kofi is up"],
+			xolaces: [],
+		});
+	});
+
+	it("says every item makes sense only when Xolace looked at them all", () => {
+		const tidy = takeSuggestion(takeSuggestion(kit, "call"), "breaths");
+		const { tidy: allGood, unread } = MAKE_KIT.overview.words;
+		expect(wordsLine(tidy)).toBe(allGood);
+		expect(wordsLine(editItem(tidy, "walk", words({ name: "Call Ama" })))).toBe(
+			unread
+		);
+		const own = ownItem(words({ name: "Call Ama" }));
+		expect(wordsLine(addItem(tidy, { ...own, key: "own" }) as MakeKit)).toBe(
+			unread
+		);
 	});
 });
 

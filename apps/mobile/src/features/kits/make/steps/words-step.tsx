@@ -12,7 +12,7 @@ import {
 	toLookAt,
 	wordsLine,
 } from "../make-model";
-import { changedWords } from "../wording";
+import { changedWords, hasXolaces } from "../wording";
 
 const COPY = MAKE_KIT.steps.words;
 
@@ -44,11 +44,12 @@ function Side({
 	);
 }
 
-/** One item's words beside Xolace's, to take or leave. */
+/** One item's words beside Xolace's, to take or leave; with none of its own, to edit. */
 function Suggestion({ item, left }: { item: FlaggedItem; left: number }) {
 	const { actions } = useMakeKitScreen();
 	const { suggestion } = item;
 	const { mine, xolaces } = changedWords(item);
+	const toTake = hasXolaces(suggestion);
 	return (
 		<View
 			className="gap-3 rounded-card border border-border bg-surface p-4"
@@ -69,7 +70,7 @@ function Suggestion({ item, left }: { item: FlaggedItem; left: number }) {
 				</AppText>
 			))}
 			<Side label={COPY.yours} lines={mine} />
-			<Side label={COPY.suggests} lines={xolaces} theirs />
+			{toTake ? <Side label={COPY.suggests} lines={xolaces} theirs /> : null}
 			{suggestion.action ? (
 				<AppText color="accentInk" variant="footnote">
 					{COPY.reachOut}
@@ -80,11 +81,13 @@ function Suggestion({ item, left }: { item: FlaggedItem; left: number }) {
 					accessibilityRole="button"
 					className="h-11 items-center justify-center px-5"
 					fill="accent"
-					onPress={() => actions.takeXolaces(item.key)}
-					testID="make-kit-use-xolaces"
+					onPress={() =>
+						toTake ? actions.takeXolaces(item.key) : actions.editItem(item.key)
+					}
+					testID={toTake ? "make-kit-use-xolaces" : "make-kit-edit-words"}
 				>
 					<AppText color="accentForeground" variant="callout" weight="semibold">
-						{COPY.takeXolaces}
+						{toTake ? COPY.takeXolaces : COPY.edit}
 					</AppText>
 				</GlassButton>
 				<PressScale

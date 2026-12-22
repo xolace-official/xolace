@@ -1,9 +1,15 @@
 import type { DevState } from "@/dev/dev-state";
+import { ContentSheet } from "../item/content-sheet";
 import { ItemSheet } from "../item/item-sheet";
 import { MakeKitScreen } from "../make-screen";
 import { StepScreen } from "../steps/step-screen";
 import { FixtureMakeKit } from "./fixture-make";
+import { DRAFT_FLAGS_ONLY } from "./fixtures";
 
+const EXERCISES = [
+	{ key: "let_it_land", line: "3 min", name: "Let it land" },
+	{ key: "slow_exhale", line: "2 min", name: "Slow exhale" },
+];
 const PAGE = { headerShown: true, title: "Make a kit" };
 
 /** @public Found by `src/dev/discovered.ts` (`require.context`), which knip can't follow. */
@@ -39,6 +45,16 @@ export const devStates: readonly DevState[] = [
 		title: "Make a kit: the words, one at a time",
 	},
 	{
+		id: "make-kit-words-flag-only",
+		options: PAGE,
+		Screen: () => (
+			<FixtureMakeKit draft={DRAFT_FLAGS_ONLY} walking>
+				<StepScreen step="words" />
+			</FixtureMakeKit>
+		),
+		title: "Make a kit: a flag with no wording to take",
+	},
+	{
 		id: "make-kit-own-step",
 		options: PAGE,
 		Screen: () => (
@@ -47,6 +63,21 @@ export const devStates: readonly DevState[] = [
 			</FixtureMakeKit>
 		),
 		title: "Make a kit: your own step, Add off",
+	},
+	{
+		id: "make-kit-content",
+		options: PAGE,
+		Screen: () => (
+			<FixtureMakeKit>
+				<ContentSheet
+					kind="exercise"
+					rows={EXERCISES}
+					search=""
+					setSearch={() => undefined}
+				/>
+			</FixtureMakeKit>
+		),
+		title: "Make a kit: adding an exercise",
 	},
 	{
 		id: "make-kit-saved",

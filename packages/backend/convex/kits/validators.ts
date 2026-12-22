@@ -139,6 +139,28 @@ export type MadeItem = Infer<typeof madeItemValidator>;
 export type KitItem = Infer<typeof kitItemValidator>;
 export type KitItemKind = KitItem["kind"];
 
+/** One of the maker's own tools as an item the draft holds (#1238). */
+export const draftToolValidator = v.object({
+	contentKey: v.optional(v.string()),
+	howToTell: v.string(),
+	/** Unique in the draft; nothing the app sends back. */
+	key: v.string(),
+	kind: v.union(
+		v.literal("exercise"),
+		v.literal("track"),
+		v.literal("read"),
+		v.literal("xolacer"),
+		v.literal("vent"),
+		v.literal("reflection"),
+		v.literal("plain")
+	),
+	name: v.string(),
+	/** In the kit as drafted; the rest are offered beside them. */
+	picked: v.boolean(),
+	steps: v.array(v.string()),
+	whenToUse: v.string(),
+});
+
 /**
  * Where an add came from (#1223, amending #1217's list): the shelf or a kit's
  * page in the app, or a link opened in the app or carried through an install.

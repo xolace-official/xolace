@@ -1,3 +1,5 @@
+import { KIT_LIMITS } from "@xolace/backend/shared";
+
 /** Every string in making a kit (#1191). */
 export const MAKE_KIT = {
 	add: {
@@ -57,7 +59,7 @@ export const MAKE_KIT = {
 		addMore: (n: number) => `Add ${n} more to continue`,
 		inKit: (n: number) => `${n} in your kit`,
 	},
-	full: "A kit holds 8 at most. Take one out first.",
+	full: `A kit holds ${KIT_LIMITS.itemsMax} at most. Take one out first.`,
 	item: {
 		add: "Add",
 		addHowToTell: "Add how you can tell it worked",
@@ -79,7 +81,6 @@ export const MAKE_KIT = {
 		},
 		needsBoth: "Fill in what to do and when to use it to add it.",
 		needsWhen: "Say when to use it to save.",
-		note: "Why it helps you",
 		optional: "Optional",
 		own: "Your own step",
 		putIn: (name: string) => `Put in ${name}`,
@@ -95,7 +96,7 @@ export const MAKE_KIT = {
 	missing: {
 		name: "Give your kit a name to save it.",
 		pick: "Say when to use each item to save it.",
-		tooFew: "A kit needs at least 3 things.",
+		tooFew: `A kit needs at least ${KIT_LIMITS.itemsMin} things.`,
 		when: "Say when your kit is for to save it.",
 	},
 	offer: {
@@ -124,6 +125,7 @@ export const MAKE_KIT = {
 			tidy: "Every item makes sense to someone who isn't you.",
 			toLookAt: "Some items mention things only you know.",
 			unchecked: "Xolace couldn't look over the words this time.",
+			unread: "Xolace hasn't looked over the words you wrote yourself.",
 		},
 	},
 	retry: "Try again",
@@ -170,6 +172,7 @@ export const MAKE_KIT = {
 			title: "When is this kit for?",
 		},
 		words: {
+			edit: "Edit",
 			keepMine: "Keep mine",
 			label: "The words",
 			last: "Last one",
@@ -188,5 +191,5 @@ export const MAKE_KIT = {
 		},
 	},
 	title: "Make a kit",
-	tooFew: "Xolace needs to know at least 3 things that help you first.",
+	tooFew: `Xolace needs to know at least ${KIT_LIMITS.itemsMin} things that help you first.`,
 } as const;

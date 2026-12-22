@@ -32,7 +32,7 @@ export function openingItem(kind: "vent" | "reflection"): NewItem {
 	return { ...NEW_ITEM, ...MAKE_KIT.defaults[kind], kind, steps: [] };
 }
 
-export function ownStep(words: ItemWords): NewItem {
+export function ownItem(words: ItemWords): NewItem {
 	return {
 		draftedBy: "maker",
 		from: "yours",
@@ -40,6 +40,7 @@ export function ownStep(words: ItemWords): NewItem {
 		kind: "plain",
 		name: words.name.trim(),
 		steps: [],
+		unread: true,
 		whenToUse: words.whenToUse.trim(),
 	};
 }

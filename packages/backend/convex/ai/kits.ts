@@ -2,7 +2,11 @@ import type Anthropic from "@anthropic-ai/sdk";
 import { type Infer, v } from "convex/values";
 import { internal } from "../_generated/api";
 import { action } from "../_generated/server";
-import { plainActionValidator, wordingFlagValidator } from "../kits/validators";
+import {
+	draftToolValidator,
+	plainActionValidator,
+	wordingFlagValidator,
+} from "../kits/validators";
 import { within } from "../lib/deadline";
 import { rateLimiter } from "../lib/rateLimits";
 import { KIT_COVER_KEYS } from "../lib/shared";
@@ -19,37 +23,25 @@ const KIT_DRAFT_MODEL = CLASSIFIER_MODEL;
 const KIT_DRAFT_MAX_TOKENS = 2500;
 const DRAFT_DEADLINE_MS = 20_000;
 
-/** Xolace's wording for an item, whole fields, for the maker to take or leave. */
+/**
+ * What Xolace flags in an item's words, and its wording for them, whole
+ * fields, to take or leave. A flag can come with no wording at all.
+ */
 const suggestionValidator = v.object({
 	action: v.optional(plainActionValidator),
 	flags: v.array(wordingFlagValidator),
 	howToTell: v.optional(v.string()),
 	name: v.optional(v.string()),
+	/** Their words it flagged ("Kofi"); empty when it didn't say which. */
+	says: v.array(v.string()),
 	steps: v.optional(v.array(v.string())),
 	whenToUse: v.optional(v.string()),
 });
 
 const draftItemValidator = v.object({
-	contentKey: v.optional(v.string()),
+	...draftToolValidator.fields,
 	draftedBy: v.union(v.literal("xolace"), v.literal("maker")),
-	howToTell: v.string(),
-	/** Unique in the draft; nothing the app sends back. */
-	key: v.string(),
-	kind: v.union(
-		v.literal("exercise"),
-		v.literal("track"),
-		v.literal("read"),
-		v.literal("xolacer"),
-		v.literal("vent"),
-		v.literal("reflection"),
-		v.literal("plain")
-	),
-	name: v.string(),
-	/** In the kit as drafted; the rest are offered beside them. */
-	picked: v.boolean(),
-	steps: v.array(v.string()),
 	suggestion: v.optional(suggestionValidator),
-	whenToUse: v.string(),
 });
 
 const draftResult = v.union(

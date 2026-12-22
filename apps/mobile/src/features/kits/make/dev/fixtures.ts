@@ -36,6 +36,7 @@ export const DRAFT: KitDraft = {
 					action: { kind: "reach_out", slot: "someone who makes you laugh" },
 					flags: ["names_person"],
 					name: "Call someone who makes you laugh",
+					says: ["Kofi"],
 				},
 				whenToUse: "When I'm stuck in my own head",
 			},
@@ -49,6 +50,7 @@ export const DRAFT: KitDraft = {
 				steps: [],
 				suggestion: {
 					flags: ["names_condition"],
+					says: ["my anxiety disorder"],
 					whenToUse: "When your thoughts start racing",
 				},
 				whenToUse: "When my anxiety disorder flares up",
@@ -69,4 +71,23 @@ export const DRAFT: KitDraft = {
 	},
 	ok: true,
 	wordsChecked: true,
+};
+
+/** The same draft, its flags come without any wording from Xolace. */
+export const DRAFT_FLAGS_ONLY: KitDraft = {
+	...DRAFT,
+	draft: {
+		...DRAFT.draft,
+		items: DRAFT.draft.items.map((item) =>
+			item.suggestion
+				? {
+						...item,
+						suggestion: {
+							flags: item.suggestion.flags,
+							says: item.suggestion.says,
+						},
+					}
+				: item
+		),
+	},
 };

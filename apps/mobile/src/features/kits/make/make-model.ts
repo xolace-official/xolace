@@ -22,6 +22,8 @@ export interface MakeItem extends DraftItem {
 	from: "yours" | "xolace";
 	/** They kept their words over the suggestion. */
 	kept?: boolean;
+	/** The maker's words, never looked over by Xolace. */
+	unread?: boolean;
 }
 
 export type FlaggedItem = MakeItem & { suggestion: ItemSuggestion };
@@ -51,7 +53,12 @@ export function nextStep(step: MakeStep): MakeStep | null {
 export function kitFromDraft({ draft, wordsChecked }: KitDraft): MakeKit {
 	return {
 		...draft,
-		items: draft.items.map((item) => ({ ...item, from: "yours" as const })),
+		items: draft.items.map((item) => ({
+			...item,
+			from: "yours" as const,
+			// Xolace never reads what a vent or a reflection says (#1189).
+			unread: item.kind === "vent" || item.kind === "reflection",
+		})),
 		wordsChecked,
 	};
 }
@@ -77,7 +84,10 @@ export function wordsLine(kit: MakeKit): string {
 		return words.toLookAt;
 	}
 	const kept = keptWords(kit).length;
-	return kept > 0 ? words.kept(kept) : words.tidy;
+	if (kept > 0) {
+		return words.kept(kept);
+	}
+	return inKit(kit).some((item) => item.unread) ? words.unread : words.tidy;
 }
 
 const isFull = (kit: MakeKit) => inKit(kit).length >= KIT_LIMITS.itemsMax;

@@ -20,6 +20,7 @@ import { lighterToday } from "./lighterToday";
 import { kitsEnabled } from "./switch";
 import {
 	clientNeedValidator,
+	draftToolValidator,
 	type KitItem,
 	type MadeItem,
 	madeItemValidator,
@@ -149,25 +150,6 @@ export const exercises = query({
 	returns: v.array(v.object({ minutes: v.number(), title: v.string() })),
 });
 
-const draftToolValidator = v.object({
-	contentKey: v.optional(v.string()),
-	howToTell: v.string(),
-	key: v.string(),
-	kind: v.union(
-		v.literal("exercise"),
-		v.literal("track"),
-		v.literal("read"),
-		v.literal("xolacer"),
-		v.literal("vent"),
-		v.literal("reflection"),
-		v.literal("plain")
-	),
-	name: v.string(),
-	picked: v.boolean(),
-	steps: v.array(v.string()),
-	whenToUse: v.string(),
-});
-
 /** What a tool opens as a kit item; a piece joins with #1239, plain until then. */
 function opensAs({ tool: { opens } }: ToolForKit) {
 	if (!opens || opens.kind === "piece") {
@@ -225,7 +207,7 @@ export const draftInput = internalQuery({
 	),
 });
 
-const within = (text: string, max: number, min = 1) =>
+const fitsLimit = (text: string, max: number, min = 1) =>
 	text.length >= min && text.length <= max;
 
 /** The item as it's kept: trimmed, empty steps gone; null past a limit (#1183). */
@@ -240,12 +222,12 @@ function keptItem(item: MadeItem): KitItem | null {
 		whenToUse: item.whenToUse.trim(),
 	};
 	const wordsFit =
-		within(words.name, field) &&
-		within(words.whenToUse, field) &&
-		within(words.howToTell, field, 0) &&
-		within(note ?? "", KIT_LIMITS.noteMaxChars, 0) &&
+		fitsLimit(words.name, field) &&
+		fitsLimit(words.whenToUse, field) &&
+		fitsLimit(words.howToTell, field, 0) &&
+		fitsLimit(note ?? "", KIT_LIMITS.noteMaxChars, 0) &&
 		steps.length <= KIT_LIMITS.stepsMax &&
-		steps.every((step) => within(step, KIT_LIMITS.stepMaxChars));
+		steps.every((step) => fitsLimit(step, KIT_LIMITS.stepMaxChars));
 	if (!(wordsFit && actionFits(item))) {
 		return null;
 	}
@@ -269,7 +251,7 @@ function actionFits(item: MadeItem): boolean {
 	}
 	return (
 		action === undefined ||
-		within(action.slot.trim(), KIT_LIMITS.itemFieldMaxChars)
+		fitsLimit(action.slot.trim(), KIT_LIMITS.itemFieldMaxChars)
 	);
 }
 
@@ -345,8 +327,8 @@ export const save = mutation({
 		const items = args.items.map(keptItem).filter((item) => item !== null);
 		if (
 			!(
-				within(name, KIT_LIMITS.nameMaxChars) &&
-				within(forWhen, KIT_LIMITS.forWhenMaxChars) &&
+				fitsLimit(name, KIT_LIMITS.nameMaxChars) &&
+				fitsLimit(forWhen, KIT_LIMITS.forWhenMaxChars) &&
 				KIT_COVER_KEYS.some((key) => key === args.coverKey) &&
 				items.length === args.items.length &&
 				items.length >= KIT_LIMITS.itemsMin &&
