@@ -265,8 +265,11 @@ export function nextKey(input: NextInput): NextKey {
 		return "unlock";
 	}
 	const qualifies = input.qualifies ?? false;
+	if (qualifies && input.kindlingReady) {
+		return "kindling";
+	}
 	if (plus && qualifies) {
-		return input.kindlingReady ? "kindling" : "kindlingSettingUp";
+		return "kindlingSettingUp";
 	}
 	if (steady && letters.write) {
 		return "letterWrite";

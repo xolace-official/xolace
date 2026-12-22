@@ -176,7 +176,11 @@ export function useExploreHome(): Home {
 			},
 			playHere: (t, from, at) => {
 				tap();
-				if (t.slug === listen.nowPlaying) {
+				// A twig's track can be loaded without Xolace+ (ADR 0021): here it only pauses.
+				if (
+					t.slug === listen.nowPlaying &&
+					(listen.playing || !listen.locked)
+				) {
 					togglePlayback(nowPlayingPlayback(), posthog);
 					return;
 				}

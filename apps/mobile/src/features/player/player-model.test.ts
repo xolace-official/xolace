@@ -12,13 +12,13 @@ describe("the track", () => {
 
 describe("the status", () => {
 	it("gates before anything loads", () => {
-		expect(playerStatus({ error: true, plus: "free", track: undefined })).toBe(
-			"gated"
-		);
+		expect(
+			playerStatus({ access: "locked", error: true, track: undefined })
+		).toBe("gated");
 	});
 
 	it("loads, never gates, while Xolace+ loads", () => {
-		expect(playerStatus({ error: true, plus: "loading", track: {} })).toBe(
+		expect(playerStatus({ access: "loading", error: true, track: {} })).toBe(
 			"loading"
 		);
 	});

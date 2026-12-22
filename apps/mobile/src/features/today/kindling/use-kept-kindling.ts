@@ -19,15 +19,13 @@ export function useKeptKindling(
 	const waiting = kept !== null && !kept.closed && server === null;
 	const latest = useQuery(
 		api.paths.getLatest,
-		waiting && fixtureOutcome === undefined ? {} : "skip"
+		waiting && fixtureOutcome === undefined ? { withFree: true } : "skip"
 	);
 	let outcome: KindlingOutcome | undefined;
 	if (waiting) {
 		outcome =
-			fixtureOutcome === undefined
-				? latest === undefined
-					? undefined
-					: kindlingOutcome(latest)
+			fixtureOutcome === undefined && latest !== undefined
+				? kindlingOutcome(latest)
 				: fixtureOutcome;
 	}
 	const next = keepKindling(kept, server, outcome, focused);

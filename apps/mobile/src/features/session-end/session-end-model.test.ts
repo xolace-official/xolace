@@ -105,6 +105,10 @@ describe("nextKey", () => {
 		);
 	});
 
+	it("shows a kindling this session already made after Plus ends, never the pitch", () => {
+		expect(nextKey(input({ ...STATE.slot, plus: false }))).toBe("kindling");
+	});
+
 	it("never pitches late, after a heavier answer, or against the cadence", () => {
 		expect(nextKey(input(FREE.slot, { late: true }))).toBe("none");
 		expect(nextKey(input(FREE.slot, { step: -3 }))).toBe("none");

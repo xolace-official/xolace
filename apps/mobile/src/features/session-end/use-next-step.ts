@@ -66,8 +66,11 @@ export function useNextStep(
 	const now = useQueryNow(HOUR_MS);
 	const active = useStableQuery(
 		api.paths.getActive,
-		sessionId && isPlus ? { now, withRead: true, withTry: true } : "skip"
+		sessionId ? { now, withFree: true, withRead: true, withTry: true } : "skip"
 	);
+	// Without Plus, a kindling still loading would show as the pitch for one.
+	const kindlingUnknown =
+		sessionId !== null && status === "free" && active === undefined;
 	const context = useStableQuery(api.plusOffers.offerContext, { now });
 	const lastDismissedAt = useAppStore(
 		(s) => s.plusOfferLastDismissedAt.session_close
@@ -114,7 +117,9 @@ export function useNextStep(
 			pitchAllowed: allowed,
 			plus: isPlus,
 			qualifies:
-				status === "loading" ? undefined : sessionId !== null && qualifies,
+				status === "loading" || kindlingUnknown
+					? undefined
+					: sessionId !== null && qualifies,
 			unlock: unlock === undefined ? undefined : unlock !== null,
 			upsell: upsell === undefined ? undefined : upsell !== null,
 			waitedOut,

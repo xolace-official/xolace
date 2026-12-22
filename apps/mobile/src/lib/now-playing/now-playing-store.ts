@@ -1,10 +1,12 @@
 import type { api } from "@xolace/backend/api";
 import type { Id } from "@xolace/backend/dataModel";
+import { ERROR_CODES } from "@xolace/backend/shared";
 import type { FunctionReturnType } from "convex/server";
 import { isLiquidGlassAvailable } from "expo-glass-effect";
 import type { PostHog } from "posthog-react-native";
 import { useSyncExternalStore } from "react";
 import type { PlaybackReturn } from "@/lib/audio/use-playback";
+import { convexErrorCode } from "@/lib/convex-error-code";
 import {
 	clearNowPlayingPiece,
 	IDLE_PLAYBACK,
@@ -49,6 +51,7 @@ type Playback = PlaybackReturn<BoundTrack>;
 
 let current: NowPlaying | null = null;
 let playback: Playback | null = null;
+let refusedTwig: Id<"path_steps"> | null = null;
 let played = false;
 let attention = 0;
 let attentionPending = false;
@@ -78,6 +81,7 @@ function subscribe(listener: () => void) {
 
 const getCurrent = () => current;
 const getPlayback = () => playback;
+const getRefusedTwig = () => refusedTwig;
 const getLoaded = () => !!playback?.track;
 const getIsPlaying = () => !!playback?.isPlaying;
 
@@ -231,7 +235,18 @@ export function endPreview() {
 	attentionPending = false;
 }
 
+export const needsPlus = (error: Error | null) =>
+	convexErrorCode(error) === ERROR_CODES.plusRequired;
+
 export function publishPlayback(next: Playback | null) {
+	if (
+		next &&
+		next.error !== playback?.error &&
+		needsPlus(next.error) &&
+		!next.isPlaying
+	) {
+		refusedTwig = current?.stepId ?? null;
+	}
 	playback = next;
 	emit();
 }
@@ -258,6 +273,15 @@ export function useNowPlayingPlayback(slug?: string): Playback {
 	const np = useNowPlaying();
 	const pb = useSyncExternalStore(subscribe, getPlayback, getPlayback);
 	return pb && (slug === undefined || np?.slug === slug) ? pb : IDLE;
+}
+/**
+ * Whether the server refused this twig's track a link: its kindling has ended,
+ * and an ended one never comes back. A track that's playing plays on (ADR
+ * 0021), so a refusal counts only if nothing was playing when it came.
+ */
+export function useTwigRefused(stepId: Id<"path_steps"> | undefined): boolean {
+	const twig = useSyncExternalStore(subscribe, getRefusedTwig, getRefusedTwig);
+	return stepId !== undefined && twig === stepId;
 }
 const useNowPlayingLoaded = () =>
 	useSyncExternalStore(subscribe, getLoaded, getLoaded);
