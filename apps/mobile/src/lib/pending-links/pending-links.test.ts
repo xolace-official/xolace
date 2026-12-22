@@ -172,13 +172,15 @@ describe("what a device stored before link kinds", () => {
 
 	it("writes a gift code where a rolled-back bundle reads it", async () => {
 		vi.resetModules();
-		const { default: storage } = await import("expo-sqlite/kv-store");
+		const { zustandJSONStorage } = await import(
+			"@/lib/storage/unified-storage"
+		);
 		const links = await import("./pending-links");
 		links.noteLinkPromptDue(GIFT);
 		links.keepLink(GIFT, "K7QX-29PM", "typed");
 		links.keepLink(OTHER, "xyz", "paste");
 		const written = JSON.parse(
-			storage.getItemSync("xolace-pending-gift") ?? ""
+			zustandJSONStorage.getItem("xolace-pending-gift") ?? ""
 		);
 		expect(written.version).toBe(1);
 		expect(giftsOnlyReader(written.state)).toEqual({
