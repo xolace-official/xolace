@@ -6,7 +6,8 @@ import { ReturnTo } from "@/lib/return-to";
 
 /**
  * "Got a kit link?" once after a sign-in (#1242): a kept link opens its kit once
- * this sheet has gone. Opened when it isn't due, it goes to Today.
+ * this sheet has gone. Only the app opens it (`opensKitPrompt`); if it can't be
+ * offered after all, it goes back to Today.
  */
 export default function KitLinkRoute() {
 	const router = useRouter();

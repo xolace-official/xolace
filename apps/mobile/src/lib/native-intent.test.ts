@@ -74,6 +74,22 @@ describe("redirectSystemPath", () => {
 		expect(router.navigate).toHaveBeenCalledWith("/library/rain?from=share");
 	});
 
+	it.each([
+		"xolace://kits/link",
+		"xolace:///kits/link/?from=chat",
+		"/kits/link",
+	])(
+		"opens nothing for a link to the sheet that asks for a kit's link: %s",
+		async (path) => {
+			const { redirect } = await load(false);
+			expect(redirect({ initial: false, path })).toBe(null);
+			expect(redirect({ initial: true, path })).toBe("/");
+			expect(redirect({ initial: false, path: "xolace://kits/linked" })).toBe(
+				"xolace://kits/linked"
+			);
+		}
+	);
+
 	it("fails closed while locked when the rewrite throws", async () => {
 		gift.route.mockImplementation(() => {
 			throw new Error("storage");

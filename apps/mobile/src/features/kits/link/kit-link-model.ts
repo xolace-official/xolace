@@ -5,6 +5,7 @@ import {
 	type LinkOrigin,
 	referrerValue,
 } from "@/lib/pending-links/pending-link-model";
+import { routerPath } from "@/lib/router-path";
 
 /**
  * Kit links (#1240): `https://app.xolaceinc.com/kit/<id>`, which the web app
@@ -65,3 +66,12 @@ export type KitLinkOrigin = Exclude<LinkOrigin, "typed">;
 /** From the route's `origin`; a link that opened straight away carries none. */
 export const kitLinkOrigin = (param: string | undefined): KitLinkOrigin =>
 	param === "referrer" || param === "paste" ? param : "link";
+
+const ASKS = /^\/kits\/link\/?(?:[?#]|$)/;
+
+/**
+ * "Got a kit link?", which only the app opens, once after a sign-in (#1242). A
+ * link to it opens nothing: the sheet would come up blank and close again.
+ */
+export const opensKitPrompt = (path: string): boolean =>
+	ASKS.test(routerPath(path));
