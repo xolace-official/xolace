@@ -47,6 +47,9 @@ export const KIT_PAGE = {
 			addedBack: "Added back",
 			addingBack: "Adding it back…",
 			body: "It stops being one of your tools. Anything you changed in it goes too.",
+			/** The maker's item may stand for a tool they had before the kit. */
+			bodyMade:
+				"It leaves this kit. If it was already one of your tools, it stays yours.",
 			button: "Remove from my kit",
 			cancel: "Cancel",
 			confirm: "Remove",
@@ -73,7 +76,7 @@ export const KIT_PAGE = {
 		body: "Its items stop being your tools. Anything you changed in them goes too.",
 		/** A kit they made and never shared goes with their copy. */
 		bodyMade:
-			"You made this kit and no one else has it, so it's gone for good. Its items stop being your tools.",
+			"You made this kit and no one else has it, so it's gone for good. Tools you already had stay yours.",
 		/** A change asked for while another still runs: never dropped silently. */
 		busy: "Still changing your kit. Try again in a moment.",
 		cancel: "Cancel",

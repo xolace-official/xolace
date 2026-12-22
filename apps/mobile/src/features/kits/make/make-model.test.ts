@@ -171,6 +171,19 @@ describe("saving", () => {
 		});
 	});
 
+	it("names the tool each item came from, and none for one written here", () => {
+		const toolId = "tool_1" as NonNullable<MakeItem["toolId"]>;
+		const drafted = withCall({ toolId });
+		expect(savedItem(drafted, 1)).toHaveProperty("toolId", toolId);
+		expect(savedItem(takeSuggestion(drafted, "call"), 1)).toHaveProperty(
+			"toolId",
+			toolId
+		);
+		const own = ownItem(words({ name: "Make tea" }));
+		const added = addItem(drafted, { ...own, key: "own" }) as MakeKit;
+		expect(saveArgs(added, AT).items.at(-1)).not.toHaveProperty("toolId");
+	});
+
 	it("says the first thing missing, and nothing once it can be saved", () => {
 		expect(whatsMissing(kit)).toBeNull();
 		expect(whatsMissing({ ...kit, name: " " })?.step).toBe("name");

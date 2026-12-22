@@ -22,7 +22,7 @@ export function InstalledItemActions({
 	item: KitPageItem;
 }) {
 	const { actions } = useKitPageScreen();
-	const { changing, installed } = useReadyKit();
+	const { changing, installed, isMaker } = useReadyKit();
 	const place = itemOnInstalledKit(installed, item.itemKey);
 	const now = itemChanging(changing, item.itemKey);
 
@@ -47,7 +47,7 @@ export function InstalledItemActions({
 	const ask = () =>
 		Alert.alert(
 			COPY.title,
-			COPY.body,
+			isMaker ? COPY.bodyMade : COPY.body,
 			[
 				{ style: "cancel", text: COPY.cancel },
 				{

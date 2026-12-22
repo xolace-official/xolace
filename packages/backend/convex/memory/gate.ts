@@ -2000,6 +2000,22 @@ export async function toolsForKit(
 }
 
 /**
+ * The chain of a tool of their own that a kit item stands for (#1238): told and
+ * still theirs. Null for a kit tool, one forgotten, or with personal memory off.
+ */
+export async function ownToolChain(
+	ctx: QueryCtx,
+	access: MemoryAccess,
+	toolId: Id<"memory_items">,
+	now: number
+): Promise<Id<"memory_items"> | null> {
+	const tool = await anchoredTool(ctx, access, toolId, now);
+	return tool && isTold(tool) && !isKitTool(tool)
+		? (tool.chainId ?? tool._id)
+		: null;
+}
+
+/**
  * Whether a Talk's one kit item (`sessions.talkKit`) is still theirs: a
  * chain since purged frees the conversation for another kit (#1250).
  */

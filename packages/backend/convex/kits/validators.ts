@@ -111,10 +111,15 @@ export const kitItemValidator = v.union(
  * One item as its maker saves it (#1238): a kit item without its key, which
  * the server mints. The maker's own piece joins with #1239.
  */
+const madeItem = {
+	...itemWords,
+	...itemProvenance,
+	/** The maker's own tool it was drafted from: they keep that, not a copy. */
+	toolId: v.optional(v.id("memory_items")),
+};
 export const madeItemValidator = v.union(
 	v.object({
-		...itemWords,
-		...itemProvenance,
+		...madeItem,
 		contentKey: v.string(),
 		kind: v.union(
 			v.literal("exercise"),
@@ -124,13 +129,11 @@ export const madeItemValidator = v.union(
 		),
 	}),
 	v.object({
-		...itemWords,
-		...itemProvenance,
+		...madeItem,
 		kind: v.union(v.literal("vent"), v.literal("reflection")),
 	}),
 	v.object({
-		...itemWords,
-		...itemProvenance,
+		...madeItem,
 		action: v.optional(plainActionValidator),
 		kind: v.literal("plain"),
 	})
@@ -158,6 +161,8 @@ export const draftToolValidator = v.object({
 	/** In the kit as drafted; the rest are offered beside them. */
 	picked: v.boolean(),
 	steps: v.array(v.string()),
+	/** The tool it's drafted from, sent back on save. */
+	toolId: v.optional(v.id("memory_items")),
 	whenToUse: v.string(),
 });
 
@@ -190,12 +195,17 @@ export const installItemValidator = v.object({
 	heavierCount: v.optional(v.number()),
 	ignoredCount: v.optional(v.number()),
 	itemKey: v.string(),
+	/**
+	 * Set on the maker's copy when `toolId` is a tool of their own the item was
+	 * drafted from (#1238): no kit tool was made, and the kit never deletes it.
+	 */
+	own: v.optional(v.literal(true)),
 	/** Not offered again before this. */
 	quietUntil: v.optional(v.number()),
 	reachOut: v.optional(reachOutFillValidator),
 	removed: v.optional(v.boolean()),
 	timerMinutes: v.optional(v.number()),
-	/** The tool chain the item became: its first version's id. */
+	/** The tool chain the item became, or is (`own`): its first version's id. */
 	toolId: v.id("memory_items"),
 	userEditedAt: v.optional(v.number()),
 	/** The kit version this item last took its words from. */

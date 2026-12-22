@@ -10,7 +10,12 @@ import { awardAchievement } from "../achievements/award";
 import { requireAuth } from "../lib/auth";
 import { clientNow, queryNowArg } from "../lib/queryClock";
 import { KIT_TIMER_MINUTES } from "../lib/shared";
-import { filledPerson, memoryAccess, toldPeople } from "../memory/gate";
+import {
+	filledPerson,
+	memoryAccess,
+	ownToolChain,
+	toldPeople,
+} from "../memory/gate";
 import { addKitTool } from "../memory/tools";
 import { captureKit, daysInstalledBand, kitSourceOf } from "./analytics";
 import { deleteUnsharedKit } from "./erasure";
@@ -50,7 +55,8 @@ export function installOf(
 /**
  * Makes a version of a kit theirs: the install record, and each item as a
  * confirmed tool. The one way an installed kit starts, whether they added it
- * or made it (`./make.ts`).
+ * or made it (`./make.ts`). An item in `own` was drafted from a tool the maker
+ * already has: the record points at that one, and no copy is made.
  */
 export async function installVersion(
 	ctx: MutationCtx,
@@ -58,12 +64,14 @@ export async function installVersion(
 	from: {
 		kit: Pick<Doc<"kits">, "_id">;
 		now: number;
+		/** The maker's own tool chains, by item key. */
+		own?: ReadonlyMap<string, Id<"memory_items">>;
 		/** Unset on the maker's own copy, which they never added. */
 		source?: InstallSource;
 		version: Pick<Doc<"kit_versions">, "_id" | "items" | "number">;
 	}
 ): Promise<{ installId: Id<"kit_installs">; items: InstallItem[] }> {
-	const { kit, now, source, version } = from;
+	const { kit, now, own, source, version } = from;
 	const installId = await ctx.db.insert("kit_installs", {
 		createdAt: now,
 		emotionalProfileId: profileId,
@@ -75,6 +83,16 @@ export async function installVersion(
 	});
 	const items: InstallItem[] = [];
 	for (const item of version.items) {
+		const theirs = own?.get(item.itemKey);
+		if (theirs) {
+			items.push({
+				itemKey: item.itemKey,
+				own: true,
+				toolId: theirs,
+				version: version.number,
+			});
+			continue;
+		}
 		const toolId = await addKitTool(
 			ctx,
 			{ profileId },
@@ -344,9 +362,11 @@ export const removeItem = mutation({
 
 /**
  * Add a removed item back (#1190), fresh: a new tool from the kit's current
- * version of it, with none of its old minutes, fill or learning. `unavailable`
- * when the kit's current version no longer has the item; `closed` when kits
- * are off, the copy isn't theirs, its kit is gone, or the item isn't removed.
+ * version of it, with none of its old minutes, fill or learning. A maker's item
+ * that stood for a tool of their own stands for it again while they hold it.
+ * `unavailable` when the kit's current version no longer has the item; `closed`
+ * when kits are off, the copy isn't theirs, its kit is gone, or the item isn't
+ * removed.
  */
 export const restoreItem = mutation({
 	args: { installId: v.id("kit_installs"), itemKey: v.string() },
@@ -359,8 +379,8 @@ export const restoreItem = mutation({
 		if (!install || install.emotionalProfileId !== profile._id) {
 			return closed;
 		}
-		const wasRemoved =
-			install.items.find((i) => i.itemKey === itemKey)?.removed === true;
+		const entry = install.items.find((i) => i.itemKey === itemKey);
+		const wasRemoved = entry?.removed === true;
 		const kit = await ctx.db.get("kits", install.kitId);
 		if (!(wasRemoved && kit && KEPT_FOR_COPIES.has(kit.shelf))) {
 			return closed;
@@ -372,6 +392,23 @@ export const restoreItem = mutation({
 		const item = version?.items.find((i) => i.itemKey === itemKey);
 		if (!(version && item)) {
 			return unavailable;
+		}
+		const theirs =
+			entry?.own &&
+			(await ownToolChain(
+				ctx,
+				await memoryAccess(ctx, profile._id, "rememberScreen"),
+				entry.toolId,
+				Date.now()
+			));
+		if (theirs) {
+			await patchEntry(ctx, install, {
+				itemKey,
+				own: true,
+				toolId: theirs,
+				version: version.number,
+			});
+			return done;
 		}
 		const toolId = await addKitTool(
 			ctx,

@@ -102,7 +102,8 @@ function signalFits(item: KitItem, signal: typeof itemUsedSignal.type) {
  * Marks a kit item's tool used. `closed` when kits are off or the copy or
  * item isn't theirs; `unavailable` when the signal doesn't fit the item. It
  * answers ok but marks nothing with personal memory off (as
- * `memory.tools.markUsed` does), or when the entry's tool isn't a kit tool.
+ * `memory.tools.markUsed` does), or when the entry's tool isn't the kind it
+ * says: the maker's own (`own`), else a kit tool.
  */
 export const markUsed = mutation({
 	args: {
@@ -127,7 +128,14 @@ export const markUsed = mutation({
 		if (!signalFits(found.item, signal)) {
 			return unavailable;
 		}
-		await markUsedBy(ctx, profile._id, found.entry.toolId, signal, isKitTool);
+		const own = found.entry.own === true;
+		await markUsedBy(
+			ctx,
+			profile._id,
+			found.entry.toolId,
+			signal,
+			(tool) => isKitTool(tool) !== own
+		);
 		return done;
 	},
 	returns: itemChangeResult,

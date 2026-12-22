@@ -11,7 +11,12 @@ import { awardAchievement } from "../achievements/award";
 import { requireAuth } from "../lib/auth";
 import { clientNow, queryNowArg } from "../lib/queryClock";
 import { KIT_COVER_KEYS, KIT_LIMITS, KIT_TIMER_MINUTES } from "../lib/shared";
-import { memoryAccess, type ToolForKit, toolsForKit } from "../memory/gate";
+import {
+	memoryAccess,
+	ownToolChain,
+	type ToolForKit,
+	toolsForKit,
+} from "../memory/gate";
 import { captureKit } from "./analytics";
 import { contentAvailable } from "./content";
 import { installVersion } from "./install";
@@ -30,8 +35,8 @@ import {
  * Making a support kit (#1191, #1238). `ai/kits.ts` drafts one from their own
  * tools and stores nothing; `save` is what commits it: the kit, its first
  * version and the maker's own installed kit, through the same install path as
- * any kit they add. The maker's items are kit tools like anyone's, beside the
- * tools of their own the kit was made from.
+ * any kit they add. An item drafted from a tool of the maker's own stays that
+ * tool, with its history; only what they wrote fresh becomes a kit tool.
  */
 
 /** More tools than a kit holds, so the maker has some to swap in. */
@@ -191,6 +196,7 @@ export const draftInput = internalQuery({
 				...opensAs(tool),
 				key: tool.id as string,
 				picked: at < picked,
+				toolId: tool.id,
 			})),
 		};
 	},
@@ -232,7 +238,7 @@ function keptItem(item: MadeItem): KitItem | null {
 	if (!(wordsFit && actionFits(item))) {
 		return null;
 	}
-	const { note: _, ...rest } = item;
+	const { note: _, toolId: __, ...rest } = item;
 	return {
 		...rest,
 		...words,
@@ -254,6 +260,30 @@ function actionFits(item: MadeItem): boolean {
 		action === undefined ||
 		fitsLimit(action.slot.trim(), KIT_LIMITS.itemFieldMaxChars)
 	);
+}
+
+/**
+ * The items that stand for a tool of the maker's own, by item key, each tool
+ * once. The app says which tool an item came from; only one they still hold
+ * counts, and an item without one becomes a kit tool.
+ */
+async function ownToolsOf(
+	ctx: QueryCtx,
+	profileId: Id<"emotional_profiles">,
+	items: { itemKey: string; toolId?: Id<"memory_items"> }[],
+	now: number
+): Promise<Map<string, Id<"memory_items">>> {
+	const access = await memoryAccess(ctx, profileId, "rememberScreen");
+	const own = new Map<string, Id<"memory_items">>();
+	const taken = new Set<Id<"memory_items">>();
+	for (const { itemKey, toolId } of items) {
+		const chain = toolId && (await ownToolChain(ctx, access, toolId, now));
+		if (chain && !taken.has(chain)) {
+			taken.add(chain);
+			own.set(itemKey, chain);
+		}
+	}
+	return own;
 }
 
 async function needsFit(ctx: QueryCtx, slugs: string[]): Promise<boolean> {
@@ -368,6 +398,16 @@ export const save = mutation({
 		const { installId } = await installVersion(ctx, profile._id, {
 			kit: { _id: kitId },
 			now,
+			own: await ownToolsOf(
+				ctx,
+				profile._id,
+				// Every item was kept, or the save was refused above.
+				items.map(({ itemKey }, at) => ({
+					itemKey,
+					toolId: args.items[at]?.toolId,
+				})),
+				now
+			),
 			version: { ...version, _id: versionId },
 		});
 		await awardAchievement(ctx, profile._id, "first-kit-made", now);

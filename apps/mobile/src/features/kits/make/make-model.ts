@@ -180,6 +180,8 @@ function savedItem(item: MakeItem): SavedItem {
 		...(item.suggestion ? { keptFlags: item.suggestion.flags } : {}),
 		name: item.name,
 		steps: item.steps,
+		// Drafted from a tool of theirs: they keep that one, not a copy.
+		...(item.toolId ? { toolId: item.toolId } : {}),
 		whenToUse: item.whenToUse,
 	};
 	switch (item.kind) {
