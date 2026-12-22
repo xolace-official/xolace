@@ -2,6 +2,7 @@ import { v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import { query } from "../_generated/server";
 import { requireAuth } from "../lib/auth";
+import { neverShared } from "./neverShared";
 import { type KitCard, kitCard } from "./read";
 import { kitsEnabled } from "./switch";
 import { kitCardValidator } from "./validators";
@@ -76,11 +77,11 @@ export const list = query({
 
 /**
  * Where a made kit stands, worked out from its state fields: never stored. A
- * kit never shared is a draft; link only and in review join with links (#1240)
- * and submitting (#1237).
+ * kit never shared is a draft; one that was, but isn't on the shelf, is "none"
+ * until link only (#1240) and in review (#1237) join.
  */
 function madeState(kit: Doc<"kits">): string {
-	return kit.shelf === "none" ? "draft" : kit.shelf;
+	return neverShared(kit) ? "draft" : kit.shelf;
 }
 
 /**

@@ -298,8 +298,8 @@ export const uninstall = mutation({
 		}
 		const kit = await ctx.db.get("kits", install.kitId);
 		await purgeInstall(ctx, install);
-		if (kit?.makerUserId === profile._id && kit.shelf === "none") {
-			await deleteUnsharedKit(ctx, kit._id);
+		if (kit?.makerUserId === profile._id) {
+			await deleteUnsharedKit(ctx, kit);
 		}
 		if (kit && kit.makerUserId !== profile._id) {
 			await captureKit(ctx, "kit_uninstalled", profile._id, {
