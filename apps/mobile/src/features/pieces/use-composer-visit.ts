@@ -2,6 +2,7 @@ import { usePostHog } from "posthog-react-native";
 import { useEffect, useEffectEvent } from "react";
 import { usePlusEntitlement } from "@/features/purchases/use-plus-entitlement";
 import {
+	type PieceOrigin,
 	trackComposerLeft,
 	trackComposerOpened,
 	trackShortShown,
@@ -32,7 +33,7 @@ export function useComposerVisit({
 }: {
 	active: boolean;
 	/** Where this composer opens from, unless Make again or its like opened it. */
-	entry: "make_tab" | "kindling" | "kit";
+	entry: PieceOrigin;
 	quoted: Quote | null;
 	/** The balance, when it can't cover the price; null otherwise. */
 	short: number | null;

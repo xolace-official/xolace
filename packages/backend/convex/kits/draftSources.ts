@@ -164,18 +164,16 @@ export async function xolaceItems(
 	const found = asked
 		? await entriesMatching(ctx, asked).take(READS_OFFERED)
 		: [];
-	const reads = found
-		.filter((read) => read.retiredAt === undefined)
-		.map((read) => ({
-			about: `a short read: ${read.dek}`,
-			item: {
-				...unpicked,
-				contentKey: read.slug,
-				key: `read:${read.slug}`,
-				kind: "read" as const,
-				name: read.title.slice(0, KIT_LIMITS.itemFieldMaxChars),
-			},
-		}));
+	const reads = found.map((read) => ({
+		about: `a short read: ${read.dek}`,
+		item: {
+			...unpicked,
+			contentKey: read.slug,
+			key: `read:${read.slug}`,
+			kind: "read" as const,
+			name: read.title.slice(0, KIT_LIMITS.itemFieldMaxChars),
+		},
+	}));
 	const people = SPECIALTIES.map((specialty) => ({
 		about: `a person on Xolace who listens to ${specialty.listensTo}`,
 		item: {
@@ -246,7 +244,8 @@ async function remixedItem(
  * The original's items as a remix starts with them, in its order: the ones they
  * removed from their kit are there, not picked. Left behind: the original
  * maker's notes ("why it helped me" is theirs to say) and their piece, which
- * only they can put in a kit. An item whose content is gone stays as a step.
+ * only they can put in a kit. An item whose content is gone stays as a plain
+ * item.
  */
 export async function remixedItems(
 	ctx: QueryCtx,

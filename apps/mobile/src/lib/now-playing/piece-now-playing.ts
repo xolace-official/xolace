@@ -9,7 +9,8 @@ export interface KitItemRef {
 }
 
 /**
- * One of the maker's pieces as what's playing (#1006): its sound lives in a
+ * A piece as what's playing (#1006), the person's own or one from a kit they
+ * have (#1239): its sound lives in a
  * root host, so it plays on after the player closes, in the mini player and
  * on the lock screen, like a library track. Only one of the two plays:
  * `playPiece` and `setNowPlaying` (now-playing-store) each clear the other.

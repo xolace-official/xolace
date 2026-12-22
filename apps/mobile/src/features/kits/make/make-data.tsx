@@ -3,7 +3,8 @@ import type { KitNeed } from "@/components/support-kit/support-kit-model";
 import type { Addable } from "./item/addable";
 import type { ItemWords, MadeFrom, MakeKit, MakeStep } from "./make-model";
 import type { AddableContent } from "./new-items";
-import { type MakeWay, useMakeKit } from "./use-make-kit";
+import type { MakeWay } from "./use-draft";
+import { useMakeKit } from "./use-make-kit";
 
 export type MakeKitState =
 	| { phase: "drafting" | "failed" | "closed" | "too_few" }

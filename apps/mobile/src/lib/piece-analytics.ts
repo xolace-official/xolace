@@ -18,12 +18,7 @@ import type { PostHog } from "posthog-react-native";
 export type PieceOrigin = "make_tab" | "kindling" | "kit";
 
 /** How the maker came into the composer. */
-export type ComposerEntry =
-	| "make_tab"
-	| "kindling"
-	| "kit"
-	| "make_again"
-	| "use_these_words";
+export type ComposerEntry = PieceOrigin | "make_again" | "use_these_words";
 
 /**
  * Where a piece played: a card in the composer's thread or in "Your
@@ -144,7 +139,7 @@ function shortByOf(missing: number): ShortBy {
 	return missing <= SHORT_MEDIUM ? "up_to_300" : "more";
 }
 
-type StoredOrigin = "make" | "kindling" | "kit";
+type StoredOrigin = "make" | Exclude<PieceOrigin, "make_tab">;
 
 /** A piece's origin as the server stores it, as the events name it. */
 const originOf = (origin: StoredOrigin | undefined): PieceOrigin | undefined =>

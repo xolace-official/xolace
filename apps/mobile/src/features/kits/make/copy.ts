@@ -1,5 +1,8 @@
 import { KIT_LIMITS } from "@xolace/backend/shared";
 
+const FROM_THE_KIT =
+	"This starts from the kit you have, which stays as it is. Change anything, or save it.";
+
 /** Every string in making a kit (#1191). */
 export const MAKE_KIT = {
 	add: {
@@ -130,8 +133,7 @@ export const MAKE_KIT = {
 	overview: {
 		/** Where the draft came from, by the way in. */
 		drafted: {
-			remix:
-				"This starts from the kit you have, which stays as it is. Change anything, or save it.",
+			remix: FROM_THE_KIT,
 			scratch:
 				"Xolace picked what might fit. Change anything, or save it as it is.",
 			tools:
@@ -143,8 +145,7 @@ export const MAKE_KIT = {
 		saving: "Saving…",
 		toLookAt: (n: number) => `${n} to look at`,
 		undrafted: {
-			remix:
-				"This starts from the kit you have, which stays as it is. Change anything, or save it.",
+			remix: FROM_THE_KIT,
 			scratch:
 				"Xolace couldn't pick anything this time. Put in what helps you, and give it a name.",
 			tools:

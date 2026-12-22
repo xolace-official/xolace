@@ -8,7 +8,7 @@ import { MINUTE_MS, queryNow } from "@/lib/convex/use-query-now";
 import type { BoundTrack } from "@/lib/now-playing/now-playing-store";
 import { trackStopped } from "@/lib/tool-use/tool-use-store";
 import { useMarkToolUsed } from "@/lib/tool-use/use-mark-tool-used";
-import { sendListen, startListen, tickListen } from "./listen-tracker";
+import { sendListen } from "./listen-tracker";
 import { getLockScreenMetadata } from "./lock-screen-metadata";
 import {
 	flushProgress,
@@ -16,6 +16,7 @@ import {
 	startProgress,
 	tickProgress,
 } from "./progress-tracker";
+import { useListened } from "./use-listened";
 
 const currentAccount = () => getClerkInstance().user?.id;
 
@@ -84,21 +85,10 @@ export function useTrackPlayback(
 		});
 	}, [p.didJustFinish, p.laps, options.stepId, completeStep]);
 
-	const listen = useRef(startListen());
-	// biome-ignore lint/plugin/no-unreasoned-effect: logs a listen to the server (Convex) as the track plays.
-	useEffect(() => {
-		const next = tickListen(listen.current, {
-			currentTime: p.currentTime,
-			didJustFinish: p.didJustFinish,
-			durationSec: p.duration,
-			laps: p.laps,
-			now: Date.now(),
-			playing: p.isPlaying,
-		});
-		listen.current = next.tracker;
+	useListened(p, () => {
 		const trackId = p.track?.trackId;
 		const heardBy = currentAccount();
-		if (!(next.logNow && trackId && heardBy) || options.preview) {
+		if (!(trackId && heardBy) || options.preview) {
 			return;
 		}
 		sendListen(
@@ -107,16 +97,7 @@ export function useTrackPlayback(
 		);
 		// Past the listen threshold: the tool that opened this track, if one did, was used.
 		markListened();
-	}, [
-		p.currentTime,
-		p.isPlaying,
-		p.didJustFinish,
-		p.laps,
-		p.duration,
-		p.track?.trackId,
-		recordListen,
-		options.preview,
-	]);
+	});
 
 	const progress = useRef(startProgress());
 	const family = p.track?.family;

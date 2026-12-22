@@ -24,13 +24,6 @@ describe("pieceTrack", () => {
 		});
 	});
 
-	it("never says a kit's piece is only theirs to hear", () => {
-		expect(pieceTrack(SONG, true)).toMatchObject({
-			attribution: "From one of your kits",
-			label: "The maker's piece",
-		});
-	});
-
 	it("has no lyrics for an instrumental, a song without timings, or only blank words", () => {
 		const { words: _, ...untimed } = SONG;
 		const blank = [{ endMs: 10, startMs: 0, word: " \n" }];

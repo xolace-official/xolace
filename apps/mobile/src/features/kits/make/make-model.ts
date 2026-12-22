@@ -1,5 +1,5 @@
 import type { api } from "@xolace/backend/api";
-import { KIT_LIMITS } from "@xolace/backend/shared";
+import { KIT_COVER_KEYS, KIT_LIMITS } from "@xolace/backend/shared";
 import type { FunctionArgs, FunctionReturnType } from "convex/server";
 import { MAKE_KIT } from "./copy";
 
@@ -60,7 +60,7 @@ export function nextStep(step: MakeStep): MakeStep | null {
 
 /** From scratch, before anything is in it: they say when it's for first. */
 export const BLANK_KIT: MakeKit = {
-	coverKey: "dawn",
+	coverKey: KIT_COVER_KEYS[0],
 	forWhen: "",
 	from: "scratch",
 	items: [],
