@@ -159,6 +159,14 @@ export const kitsTables = {
 		/** When a link to it was first made, kept once every link is closed. */
 		linkedAt: v.optional(v.number()),
 		liveVersionId: v.optional(v.id("kit_versions")),
+		/**
+		 * Which items stood for tools of the maker's own when they removed their
+		 * copy, so adding it back copies none (`./ownTools.ts`). Never reaches a
+		 * client; gone once they add it back, and with a wipe or their account.
+		 */
+		makerTools: v.optional(
+			v.array(v.object({ itemKey: v.string(), toolId: v.id("memory_items") }))
+		),
 		makerType: makerTypeValidator,
 		/** Empty for team and partner kits. Never reaches a client. */
 		makerUserId: v.optional(v.id("emotional_profiles")),

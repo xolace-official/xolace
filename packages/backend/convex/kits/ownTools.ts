@@ -66,6 +66,61 @@ async function changeEntries(
 }
 
 /**
+ * A maker removed their copy of a kit that stays (`uninstall`): the kit keeps
+ * which items stood for tools of their own, for when they add it back.
+ */
+export async function keepMakerTools(
+	ctx: MutationCtx,
+	{ items, kitId }: Pick<Doc<"kit_installs">, "items" | "kitId">
+): Promise<void> {
+	const makerTools = items.flatMap(({ goneToolId, itemKey, own, toolId }) => {
+		const theirs = own ? toolId : goneToolId;
+		return theirs ? [{ itemKey, toolId: theirs }] : [];
+	});
+	await ctx.db.patch("kits", kitId, {
+		makerTools: makerTools.length > 0 ? makerTools : undefined,
+	});
+}
+
+/**
+ * A maker adds their own kit back: by item key, the tools of theirs its items
+ * stand for again (`own`), and those they no longer hold (`gone`), in case a
+ * forget is undone.
+ */
+export async function takeMakerTools(
+	ctx: MutationCtx,
+	{ _id, makerTools }: Doc<"kits">,
+	profileId: Id<"emotional_profiles">,
+	now: number
+) {
+	const own = new Map<string, Id<"memory_items">>();
+	const gone = new Map<string, Id<"memory_items">>();
+	if (makerTools) {
+		const access = await memoryAccess(ctx, profileId, "rememberScreen");
+		for (const { itemKey, toolId } of makerTools) {
+			const theirs = await ownToolChain(ctx, access, toolId, now);
+			(theirs ? own : gone).set(itemKey, theirs ?? toolId);
+		}
+		await ctx.db.patch("kits", _id, { makerTools: undefined });
+	}
+	return { gone, own };
+}
+
+/** A data wipe and account deletion: no kit they made keeps a tool of theirs. */
+export async function dropMakerTools(
+	ctx: MutationCtx,
+	profileId: Id<"emotional_profiles">
+): Promise<void> {
+	for await (const kit of ctx.db
+		.query("kits")
+		.withIndex("by_maker", (q) => q.eq("makerUserId", profileId))) {
+		if (kit.makerTools) {
+			await ctx.db.patch("kits", kit._id, { makerTools: undefined });
+		}
+	}
+}
+
+/**
  * These items of theirs were just hidden or deleted. A kit item that stood for
  * one becomes a kit tool, from the kit's own words and with no history; it goes
  * on standing for the tool while an earlier version of it is left. A removed

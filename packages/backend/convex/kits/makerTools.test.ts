@@ -303,6 +303,61 @@ describe("their own tools outlive the kit", () => {
 	});
 });
 
+describe("adding their own kit back after removing it", () => {
+	/** A kit that outlives its maker's copy, with that copy removed. */
+	async function removedKit(u: SeededUser) {
+		const kit = await madeKit(u);
+		await u.root.run((ctx) =>
+			ctx.db.patch("kits", kit.kitId, { linkedAt: NOW })
+		);
+		await u.t.mutation(api.kits.install.uninstall, {
+			installId: kit.installId,
+		});
+		await settle(u);
+		return kit;
+	}
+	const addBack = (u: SeededUser, kitId: Id<"kits">) =>
+		u.t.mutation(api.kits.install.add, { kitId, source: "shelf" });
+
+	it("points at their own tools again, with no copy of them", async () => {
+		const u = await asNewUser();
+		const { kitId } = await removedKit(u);
+		const before = await ownMemory(u);
+
+		expect(await addBack(u, kitId)).toMatchObject({
+			existing: false,
+			ok: true,
+		});
+		await settle(u);
+		expect((await kitTools(u)).map((t) => t.text)).toEqual(["Make tea"]);
+		expect(await ownMemory(u)).toEqual(before);
+	});
+
+	it("makes a kit tool of one that's gone since", async () => {
+		const u = await asNewUser();
+		const { kitId, run } = await removedKit(u);
+		await u.root.run((ctx) => ctx.db.delete("memory_items", run));
+
+		await addBack(u, kitId);
+		expect((await kitTools(u)).map((t) => t.text).sort()).toEqual([
+			"A run round the park",
+			"Make tea",
+		]);
+	});
+
+	it("a data wipe in between leaves the kit no trace of their tools", async () => {
+		const u = await asNewUser();
+		const { kitId } = await removedKit(u);
+		await u.root.mutation(internal.jobs.dataWipe.wipe, {
+			emotionalProfileId: u.profileId,
+		});
+		await settle(u);
+		const kit = await u.root.run((ctx) => ctx.db.get("kits", kitId));
+		expect(kit).not.toBeNull();
+		expect(kit).not.toHaveProperty("makerTools");
+	});
+});
+
 describe("adding back an item whose own tool is gone", () => {
 	it("makes it a kit tool, which goes with the kit", async () => {
 		const u = await asNewUser();

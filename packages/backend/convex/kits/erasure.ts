@@ -3,6 +3,7 @@ import type { MutationCtx } from "../_generated/server";
 import { anyKitToolInstall } from "../memory/items";
 import { openLinkOf, withdrawLink } from "./links";
 import { neverShared } from "./neverShared";
+import { dropMakerTools } from "./ownTools";
 import { purgeInstall, purgeLeftOverTools, purgePage } from "./purge";
 
 const BATCH = 50;
@@ -30,13 +31,14 @@ export async function deleteUnsharedKit(
 /**
  * A data wipe, and account deletion's first step: the kits they made and never
  * shared go, words and all, and the links to the ones they shared close for
- * good, their name with them (#1240). A shelf kit's link stays with the kit.
- * Returns true while more remain.
+ * good, their name with them (#1240). None keeps which tools were theirs. A
+ * shelf kit's link stays with the kit. Returns true while more remain.
  */
 export async function drainUnsharedKits(
 	ctx: MutationCtx,
 	profileId: Id<"emotional_profiles">
 ): Promise<boolean> {
+	await dropMakerTools(ctx, profileId);
 	const unlisted = ctx.db
 		.query("kits")
 		.withIndex("by_maker_and_shelf", (q) =>

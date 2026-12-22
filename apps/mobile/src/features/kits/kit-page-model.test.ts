@@ -166,14 +166,12 @@ describe("what a kit item opens", () => {
 
 describe("the top block's control", () => {
 	it("is Add, then In your kits once added", () => {
-		expect(addControl({ installed: null, isMaker: false })).toBe("add");
-		expect(addControl({ installed: INSTALLED, isMaker: false })).toBe(
-			"in_your_kits"
-		);
+		expect(addControl({ installed: null })).toBe("add");
+		expect(addControl({ installed: INSTALLED })).toBe("in_your_kits");
 	});
 
-	it("offers the maker no Add on their own kit", () => {
-		expect(addControl({ installed: null, isMaker: true })).toBeNull();
+	it("lets a maker who removed their copy add it back", () => {
+		expect(addControl({ installed: null })).toBe("add");
 	});
 });
 

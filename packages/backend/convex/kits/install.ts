@@ -25,6 +25,7 @@ import {
 	unavailable,
 } from "./installItems";
 import { linkedKit, linkOnlyTo, versionForHolder } from "./links";
+import { keepMakerTools, takeMakerTools } from "./ownTools";
 import { purgeInstall, purgeItem } from "./purge";
 import { listedKit, ownKit } from "./read";
 import { kitsEnabled } from "./switch";
@@ -51,6 +52,8 @@ export async function installVersion(
 	ctx: MutationCtx,
 	profileId: Id<"emotional_profiles">,
 	from: {
+		/** Tools of the maker's own that are gone, by item key: a kit tool each. */
+		gone?: ReadonlyMap<string, Id<"memory_items">>;
 		kit: Pick<Doc<"kits">, "_id">;
 		/** The share link they came by. */
 		linkId?: Id<"kit_links">;
@@ -62,7 +65,7 @@ export async function installVersion(
 		version: Pick<Doc<"kit_versions">, "_id" | "items" | "number">;
 	}
 ): Promise<{ installId: Id<"kit_installs">; items: InstallItem[] }> {
-	const { kit, linkId, now, own, source, version } = from;
+	const { gone, kit, linkId, now, own, source, version } = from;
 	const installId = await ctx.db.insert("kit_installs", {
 		createdAt: now,
 		emotionalProfileId: profileId,
@@ -91,7 +94,13 @@ export async function installVersion(
 			{ installId, kitId: kit._id, version: version.number },
 			item
 		);
-		items.push({ itemKey: item.itemKey, toolId, version: version.number });
+		const goneToolId = gone?.get(item.itemKey);
+		items.push({
+			itemKey: item.itemKey,
+			...(goneToolId ? { goneToolId } : {}),
+			toolId,
+			version: version.number,
+		});
 	}
 	await ctx.db.patch("kit_installs", installId, { items });
 	return { installId, items };
@@ -104,7 +113,8 @@ export async function installVersion(
  * its words as they are; by another link, what they add back from then on
  * comes from what that link opens (`versionForHolder`).
  * By `kitId`, a kit on the shelf or one they made; by `shareId`, whatever its
- * link opens (#1240). A kit Xolace hasn't checked is added only with
+ * link opens (#1240). A maker adding their own back gets the tools it stood for
+ * again, not copies. A kit Xolace hasn't checked is added only with
  * `acknowledgedUnreviewed`, each time: else `needs_acknowledgement`. Refused
  * with `closed` when kits are switched off or neither opens a kit.
  */
@@ -146,6 +156,9 @@ export const add = mutation({
 		const now = Date.now();
 		const { installId, items } = await installVersion(ctx, profile._id, {
 			...listed,
+			...(listed.kit.makerUserId === profile._id
+				? await takeMakerTools(ctx, listed.kit, profile._id, now)
+				: {}),
 			now,
 			source,
 		});
@@ -333,8 +346,11 @@ export const uninstall = mutation({
 		}
 		const kit = await ctx.db.get("kits", install.kitId);
 		await purgeInstall(ctx, install);
-		if (kit?.makerUserId === profile._id) {
-			await deleteUnsharedKit(ctx, kit);
+		if (
+			kit?.makerUserId === profile._id &&
+			!(await deleteUnsharedKit(ctx, kit))
+		) {
+			await keepMakerTools(ctx, install);
 		}
 		if (kit && kit.makerUserId !== profile._id) {
 			await captureKit(ctx, "kit_uninstalled", profile._id, {

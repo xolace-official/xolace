@@ -45,18 +45,12 @@ export function pageState(
 }
 
 /**
- * The top block's control: Add, then "In your kits" once added. The maker's own
- * kit offers no Add: it's already theirs.
+ * The top block's control: Add, then "In your kits" once added. A maker has
+ * their own kit from the start, so they see Add only once they removed it.
  */
-export function addControl(kit: {
+export const addControl = (kit: {
 	installed: InstalledKit | null;
-	isMaker: boolean;
-}): "add" | "in_your_kits" | null {
-	if (kit.installed) {
-		return "in_your_kits";
-	}
-	return kit.isMaker ? null : "add";
-}
+}): "add" | "in_your_kits" => (kit.installed ? "in_your_kits" : "add");
 
 /** Which kit a page is for: by its id, or by a share link's and how that came in. */
 export type KitAt =

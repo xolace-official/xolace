@@ -13,17 +13,14 @@ const CHECK = { android: "check", ios: "checkmark" } as const;
 /**
  * Add, in the top block: one tap, no dialog, except on a kit Xolace hasn't
  * checked, which asks first (#1240). Once added it reads "In your kits" and
- * opens Your kits; the maker's own kit shows neither (`addControl`). The page
- * is closed while kits are switched off, so this never shows then.
+ * opens Your kits. The page is closed while kits are switched off, so this
+ * never shows then.
  */
 export function AddControl() {
 	const kit = useReadyKit();
 	const control = addControl(kit);
 	const { actions } = useKitPageScreen();
 	const ink = useTokenColor("accent-ink");
-	if (control === null) {
-		return null;
-	}
 	if (control === "in_your_kits") {
 		return (
 			<PressScale
