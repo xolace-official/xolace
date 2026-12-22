@@ -5,7 +5,6 @@ import { reviseKitTool, sameToolWords } from "../memory/items";
 import { addKitTool } from "../memory/tools";
 import { KEPT_FOR_COPIES, makersItem } from "./installItems";
 import { versionForHolder } from "./links";
-import { purgeItemTool } from "./purge";
 import type { InstallItem, KitItem } from "./validators";
 
 /**
@@ -50,9 +49,13 @@ function sameAction(a: KitItem, b: KitItem): boolean {
 	return one === undefined && other === undefined;
 }
 
+/** Whether an item has the same words in two versions, its maker's note among them. */
+export const saysSame = (a: KitItem, b: KitItem): boolean =>
+	sameToolWords(a, b) && (a.note ?? "") === (b.note ?? "");
+
 /** Whether an item says and does the same in two versions, as anyone holding it sees. */
 export const sameItem = (a: KitItem, b: KitItem): boolean =>
-	sameToolWords(a, b) && (a.note ?? "") === (b.note ?? "") && sameAction(a, b);
+	saysSame(a, b) && sameAction(a, b);
 
 /** Whether two items open the same thing: else it's another item, with its own key. */
 export const sameOpens = (
@@ -60,11 +63,59 @@ export const sameOpens = (
 	b: Pick<KitItem, "kind"> & { contentKey?: string }
 ): boolean => a.kind === b.kind && a.contentKey === b.contentKey;
 
+/**
+ * What an item they edited takes all the same (`withFill`): the maker's words
+ * don't replace theirs, but what the item does is the maker's. Its timer or slot
+ * may be new, or gone with the minutes or person they set. Undefined when it
+ * goes on doing what it does for them.
+ */
+export type TakenAction = "new" | "no_timer" | "no_reach_out";
+
+function takenAction(
+	entry: InstallItem,
+	held: KitItem,
+	item: KitItem
+): TakenAction | undefined {
+	const [was, now] = [actionOf(held)?.kind, actionOf(item)?.kind];
+	const keepsMinutes = now === "timer" && entry.timerMinutes !== undefined;
+	if (sameAction(held, item) || keepsMinutes) {
+		return;
+	}
+	if (now) {
+		return "new";
+	}
+	return was === "timer" ? "no_timer" : "no_reach_out";
+}
+
 /** What an update does to one item of their copy; one it leaves alone isn't here. */
 export type ItemChange =
-	| { entry: InstallItem; item: KitItem; kind: "changed" | "edited" }
+	| { entry: InstallItem; item: KitItem; kind: "changed" }
+	| {
+			entry: InstallItem;
+			item: KitItem;
+			kind: "edited";
+			takes?: TakenAction;
+	  }
 	| { item: KitItem; kind: "new" }
 	| { entry: InstallItem; item: KitItem; kind: "dropped" };
+
+/** What the maker's newer `item` does to one they hold; null when it's the same. */
+async function newWords(
+	ctx: QueryCtx,
+	install: Doc<"kit_installs">,
+	entry: InstallItem,
+	item: KitItem
+): Promise<ItemChange | null> {
+	const held = await makersItem(ctx, install.kitId, entry);
+	if (held && sameItem(held, item)) {
+		return null;
+	}
+	if (entry.userEditedAt === undefined) {
+		return { entry, item, kind: "changed" };
+	}
+	const takes = held ? takenAction(entry, held, item) : undefined;
+	return { entry, item, kind: "edited", takes };
+}
 
 /**
  * What moving their copy to `next` changes, in the order its items come: the
@@ -89,10 +140,9 @@ export async function changesTo(
 		if (entry.removed || entry.version >= next.number) {
 			continue;
 		}
-		const held = await makersItem(ctx, install.kitId, entry);
-		if (!(held && sameItem(held, item))) {
-			const kind = entry.userEditedAt === undefined ? "changed" : "edited";
-			changes.push({ entry, item, kind });
+		const change = await newWords(ctx, install, entry, item);
+		if (change) {
+			changes.push(change);
 		}
 	}
 	const had = await ctx.db.get("kit_versions", install.versionId);
@@ -168,8 +218,8 @@ export async function moveTo(
 		makersFor,
 		own,
 	}: {
-		/** Items that take the maker's words though they edited them; "all" on a maker's save. */
-		makersFor: ReadonlySet<string> | "all";
+		/** Items that take the maker's words though they edited them. */
+		makersFor: ReadonlySet<string>;
 		/** On a maker's save: tools of their own that new items stand for, by item key. */
 		own?: ReadonlyMap<string, Id<"memory_items">>;
 	}
@@ -203,9 +253,7 @@ export async function moveTo(
 			continue;
 		}
 		const staysTheirs =
-			entry.userEditedAt !== undefined &&
-			makersFor !== "all" &&
-			!makersFor.has(itemKey);
+			entry.userEditedAt !== undefined && !makersFor.has(itemKey);
 		const kept = staysTheirs
 			? entry
 			: await takeMakersWords(ctx, install, entry, item, next.number);
@@ -219,31 +267,31 @@ export async function moveTo(
 }
 
 /**
- * A maker's own copy moves to what they just saved, in their new words
- * throughout. What they took out of the kit leaves their copy with it, its kit
- * tool purged; a tool of their own it stood for stays theirs.
+ * A maker's own copy moves to what they just saved, merged as a holder's is: an
+ * item they put in their own words stays so unless they changed its words in the
+ * kit too, and one they took out of the kit stays in their copy (#1190). Put
+ * back from the same tool of theirs, it's in their copy once.
  */
 export async function moveMakersCopy(
 	ctx: MutationCtx,
 	install: Doc<"kit_installs">,
-	next: Doc<"kit_versions">,
+	{ live, next }: { live: Doc<"kit_versions">; next: Doc<"kit_versions"> },
 	own: ReadonlyMap<string, Id<"memory_items">>
 ): Promise<void> {
-	await moveTo(ctx, install, next, { makersFor: "all", own });
-	const moved = await ctx.db.get("kit_installs", install._id);
-	const inKit = new Set(next.items.map((item) => item.itemKey));
-	const out = moved?.items.filter((e) => !inKit.has(e.itemKey)) ?? [];
-	if (!moved || out.length === 0) {
-		return;
-	}
-	await ctx.db.patch("kit_installs", moved._id, {
-		items: moved.items.filter((entry) => inKit.has(entry.itemKey)),
+	const before = new Map(live.items.map((item) => [item.itemKey, item]));
+	const reworded = next.items.filter((item) => {
+		const was = before.get(item.itemKey);
+		return was && !sameToolWords(was, item);
 	});
-	for (const entry of out) {
-		if (!(entry.own || entry.removed)) {
-			await purgeItemTool(ctx, moved, entry);
-		}
-	}
+	const inKit = new Set(next.items.map((item) => item.itemKey));
+	const back = new Set(own.values());
+	const items = install.items.filter(
+		(e) => inKit.has(e.itemKey) || !(e.own && back.has(e.toolId))
+	);
+	await moveTo(ctx, { ...install, items }, next, {
+		makersFor: new Set(reworded.map((item) => item.itemKey)),
+		own,
+	});
 }
 
 /** A kit and copy an update or an item change may still touch: theirs, and not taken down. */

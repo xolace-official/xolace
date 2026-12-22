@@ -30,7 +30,7 @@ import {
 	theirInstalledItem,
 	unavailable,
 } from "./installItems";
-import { linkedKit, linkOnlyTo, versionForHolder } from "./links";
+import { linkedKit, linkOnlyTo, restoredFrom } from "./links";
 import { keepMakerTools, takeMakerTools } from "./ownTools";
 import { purgeInstall, purgeItem } from "./purge";
 import { clientItem, listedKit, ownKit } from "./read";
@@ -463,17 +463,10 @@ export const restoreItem = mutation({
 		if (!(wasRemoved && kit && KEPT_FOR_COPIES.has(kit.shelf))) {
 			return closed;
 		}
-		const linkOnly = linkOnlyTo(kit, profile._id);
-		if (linkOnly && !acknowledgedUnreviewed) {
+		if (linkOnlyTo(kit, profile._id) && !acknowledgedUnreviewed) {
 			return needsAcknowledgement;
 		}
-		const current = linkOnly
-			? await versionForHolder(ctx, install)
-			: kit.liveVersionId;
-		const version = await ctx.db.get(
-			"kit_versions",
-			current ?? install.versionId
-		);
+		const version = await restoredFrom(ctx, kit, install);
 		const item = version?.items.find((i) => i.itemKey === itemKey);
 		if (!(version && item)) {
 			return unavailable;
@@ -544,9 +537,12 @@ export const updateSummary = query({
 		const { install, kit, next } = update;
 		const changes = await changesTo(ctx, install, next);
 		return {
-			items: changes.map(({ item, kind }) => ({
-				change: kind,
-				item: clientItem(item),
+			items: changes.map((change) => ({
+				change: change.kind,
+				item: clientItem(change.item),
+				...(change.kind === "edited" && change.takes
+					? { takes: change.takes }
+					: {}),
 			})),
 			...(linkOnlyTo(kit, profile._id) ? { linkOnly: true as const } : {}),
 			name: next.name,
@@ -566,6 +562,17 @@ export const updateSummary = query({
 					),
 					/** The maker's words: from the new version, or their last for a dropped one. */
 					item: clientItemValidator,
+					/**
+					 * On an `edited` one, what changes though their words stay: it does
+					 * the maker's `new` action, or its timer or person to reach is gone.
+					 */
+					takes: v.optional(
+						v.union(
+							v.literal("new"),
+							v.literal("no_timer"),
+							v.literal("no_reach_out")
+						)
+					),
 				})
 			),
 			/** Not checked by Xolace: say so beside Update, which then says yes to it. */

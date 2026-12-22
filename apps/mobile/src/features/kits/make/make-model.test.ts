@@ -290,7 +290,7 @@ describe("changing a kit they made (#1243)", () => {
 		coverKey: "ember",
 		forWhen: "Exam week",
 		items: [
-			item("Walk", { itemKey: "k1", keptFlags: ["names_person"] }),
+			item("Walk", { itemKey: "k1" }),
 			item("Call home", { itemKey: "k2" }),
 			item("Make tea", { itemKey: "k3" }),
 			item("Stretch", { picked: false }),
@@ -312,7 +312,6 @@ describe("changing a kit they made (#1243)", () => {
 		expect(args.items).toEqual([
 			expect.objectContaining({
 				itemKey: "k1",
-				keptFlags: ["names_person"],
 				name: "Walk further",
 			}),
 			expect.objectContaining({ itemKey: "k2", name: "Call home" }),

@@ -7,7 +7,15 @@ const CHANGES = ["changed", "changed", "new", "edited", "dropped"] as const;
 export const SUMMARY: UpdateSummary = {
 	items: CHANGES.flatMap((change, i): UpdateRow[] => {
 		const item = TEAM_KIT.items[i % TEAM_KIT.items.length];
-		return item ? [{ change, item: { ...item, itemKey: `u${i}` } }] : [];
+		return item
+			? [
+					{
+						change,
+						item: { ...item, itemKey: `u${i}` },
+						...(change === "edited" ? { takes: "new" as const } : {}),
+					},
+				]
+			: [];
 	}),
 	linkOnly: true,
 	name: TEAM_KIT.name,

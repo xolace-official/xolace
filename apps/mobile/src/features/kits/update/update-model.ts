@@ -1,5 +1,6 @@
 import type { api } from "@xolace/backend/api";
 import type { FunctionReturnType } from "convex/server";
+import { itemKindLabel } from "@/components/support-kit/support-kit-model";
 import { KIT_UPDATE } from "./copy";
 
 type SummaryRead = FunctionReturnType<typeof api.kits.install.updateSummary>;
@@ -27,6 +28,18 @@ export function updateLine(items: readonly UpdateRow[]): string {
 		return n > 0 ? [KIT_UPDATE[change](n)] : [];
 	});
 	return said.length > 0 ? said.join(", ") : KIT_UPDATE.namesOnly;
+}
+
+/** What the update does to an item, and what it is where that's news. */
+export function changeLine({ change, item, takes }: UpdateRow): string {
+	if (change === "edited" && takes) {
+		return takes === "new"
+			? KIT_UPDATE.takes.new(itemKindLabel(item))
+			: KIT_UPDATE.takes[takes];
+	}
+	return change === "changed" || change === "new"
+		? `${KIT_UPDATE.item[change]} · ${itemKindLabel(item)}`
+		: KIT_UPDATE.item[change];
 }
 
 /** Everything the maker's words say, a line each: what Update would take. */

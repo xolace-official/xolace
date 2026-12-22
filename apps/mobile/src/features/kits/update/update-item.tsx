@@ -2,11 +2,10 @@ import { View } from "react-native";
 import { AppText } from "@/components/shared/app-text";
 import { Icon } from "@/components/shared/icon";
 import { PressScale } from "@/components/shared/press-scale";
-import { itemKindLabel } from "@/components/support-kit/support-kit-model";
 import { cn } from "@/lib/cn";
 import { useTokenColor } from "@/lib/use-token-color";
 import { KIT_UPDATE } from "./copy";
-import { makersLines, type UpdateRow } from "./update-model";
+import { changeLine, makersLines, type UpdateRow } from "./update-model";
 
 const CHECK = { android: "check", ios: "checkmark" } as const;
 
@@ -61,9 +60,7 @@ export function UpdateItem({
 	return (
 		<View className="gap-1 rounded-card bg-surface-secondary px-4 py-3">
 			<AppText color="muted" variant="caption">
-				{change === "changed" || change === "new"
-					? `${KIT_UPDATE.item[change]} · ${itemKindLabel(item)}`
-					: KIT_UPDATE.item[change]}
+				{changeLine(row)}
 			</AppText>
 			<AppText variant="callout" weight="semibold">
 				{item.name}

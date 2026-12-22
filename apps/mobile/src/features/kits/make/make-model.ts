@@ -33,8 +33,6 @@ export interface MakeItem extends DraftItem {
 	itemKey?: string;
 	/** They kept their words over the suggestion. */
 	kept?: boolean;
-	/** What they kept over Xolace's suggestion when they made the kit. */
-	keptFlags?: SavedItem["keptFlags"];
 	/** Why it helped them: shown with the item, and never kept as a tool's words. */
 	note?: string;
 	/** The maker's words, never looked over by Xolace. */
@@ -237,7 +235,8 @@ export function stepReady(kit: MakeKit, step: MakeStep): boolean {
 }
 
 export function savedItem(item: MakeItem): SavedItem {
-	const keptFlags = item.suggestion?.flags ?? item.keptFlags;
+	// On a kit being changed, the server keeps an item's old flags with its old words.
+	const keptFlags = item.suggestion?.flags;
 	const words = {
 		draftedBy: item.draftedBy,
 		howToTell: item.howToTell,

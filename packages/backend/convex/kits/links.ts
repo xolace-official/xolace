@@ -100,6 +100,21 @@ export async function versionForHolder(
 }
 
 /**
+ * The version an item they removed comes back from (`restoreItem`): the kit's
+ * current one, or on someone else's link-only kit the one they may take.
+ */
+export async function restoredFrom(
+	ctx: QueryCtx,
+	kit: Doc<"kits">,
+	install: Doc<"kit_installs">
+): Promise<Doc<"kit_versions"> | null> {
+	const current = linkOnlyTo(kit, install.emotionalProfileId)
+		? await versionForHolder(ctx, install)
+		: kit.liveVersionId;
+	return await ctx.db.get("kit_versions", current ?? install.versionId);
+}
+
+/**
  * Whether this kit is link-only to this person: off the shelf, so never
  * checked by Xolace, and someone else's. Their own kit asks them nothing.
  */

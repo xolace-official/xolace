@@ -13,7 +13,7 @@ import {
 	KEPT_FOR_COPIES,
 	makersItem,
 } from "./installItems";
-import { linkedKit, linkOnlyTo, openLinkOf } from "./links";
+import { linkedKit, linkOnlyTo, openLinkOf, restoredFrom } from "./links";
 import { neverShared } from "./neverShared";
 import {
 	type ClientItem,
@@ -91,7 +91,9 @@ async function kitByLink(
 export async function itemsShown(
 	ctx: QueryCtx,
 	version: Doc<"kit_versions">,
-	install: Doc<"kit_installs"> | null
+	install: Doc<"kit_installs"> | null,
+	/** Whose words an edited item has: `sayableItem` for what an AI will read. */
+	inWords: typeof inTheirWords = inTheirWords
 ): Promise<KitItem[]> {
 	if (install?.versionId !== version._id) {
 		return version.items;
@@ -99,12 +101,14 @@ export async function itemsShown(
 	const items: KitItem[] = [];
 	for (const item of version.items) {
 		const entry = install.items.find((e) => e.itemKey === item.itemKey);
-		items.push(entry ? await heldItem(ctx, install, entry, item) : item);
+		items.push(
+			entry ? await heldItem(ctx, install, entry, item, inWords) : item
+		);
 	}
 	for (const entry of droppedFrom(version, install)) {
 		const item = await makersItem(ctx, install.kitId, entry);
 		if (item) {
-			items.push(await heldItem(ctx, install, entry, item));
+			items.push(await heldItem(ctx, install, entry, item, inWords));
 		}
 	}
 	return items;
@@ -114,7 +118,8 @@ async function heldItem(
 	ctx: QueryCtx,
 	install: Doc<"kit_installs">,
 	entry: InstallItem,
-	item: KitItem
+	item: KitItem,
+	inWords: typeof inTheirWords
 ): Promise<KitItem> {
 	// A removed one is drawn as it would come back.
 	if (entry.removed) {
@@ -124,7 +129,7 @@ async function heldItem(
 		entry.version === install.version
 			? item
 			: ((await makersItem(ctx, install.kitId, entry)) ?? item);
-	return await inTheirWords(ctx, install.emotionalProfileId, entry, makers);
+	return await inWords(ctx, install.emotionalProfileId, entry, makers);
 }
 
 /** What their copy still holds and this version of the kit no longer has. */
@@ -202,7 +207,7 @@ const pageFields = {
 	installed: v.optional(
 		v.object({
 			installId: v.id("kit_installs"),
-			/** Items they removed from their copy, by key: each can be added back (#1236). */
+			/** Items they removed from their copy and can add back, by key (#1236). */
 			removed: v.optional(v.array(v.string())),
 			tools: v.array(installedToolValidator),
 		})
@@ -230,11 +235,29 @@ const pageFields = {
 	unsent: v.optional(v.literal(true)),
 };
 
+/**
+ * What they removed from their copy, by key: what `restoreItem` can give back,
+ * and what's gone, dropped by the maker since, which isn't drawn at all.
+ */
+async function removedItems(
+	ctx: QueryCtx,
+	kit: Doc<"kits">,
+	install: Doc<"kit_installs">
+): Promise<{ canComeBack: string[]; gone: ReadonlySet<string> }> {
+	const keys = install.items.filter((e) => e.removed).map((e) => e.itemKey);
+	const from = keys.length > 0 ? await restoredFrom(ctx, kit, install) : null;
+	const has = (key: string) =>
+		from?.items.some((item) => item.itemKey === key) === true;
+	return {
+		canComeBack: keys.filter(has),
+		gone: new Set(keys.filter((key) => !has(key))),
+	};
+}
+
 /** What only the maker of a kit is told of it. */
 async function makersOwn(
 	ctx: QueryCtx,
-	kit: Doc<"kits">,
-	hasCopy: boolean
+	kit: Doc<"kits">
 ): Promise<{
 	canEdit?: true;
 	neverShared?: true;
@@ -246,7 +269,7 @@ async function makersOwn(
 	}
 	const link = await openLinkOf(ctx, kit._id);
 	return {
-		...(hasCopy ? { canEdit: true } : {}),
+		canEdit: true,
 		...(neverShared(kit) ? { neverShared: true } : {}),
 		...(link ? { sharing: true } : {}),
 		...(link && link.sentVersionId !== kit.liveVersionId
@@ -284,10 +307,14 @@ export const get = query({
 		}
 		const { install, kit, version } = shown;
 		const isMaker = kit.makerUserId === profile._id;
-		const makers = isMaker ? await makersOwn(ctx, kit, install !== null) : {};
+		const makers = isMaker ? await makersOwn(ctx, kit) : {};
 		const remix = await remixOf(ctx, kit);
 		const items: ClientItem[] = [];
+		const removed = install ? await removedItems(ctx, kit, install) : null;
 		for (const item of await itemsShown(ctx, version, install)) {
+			if (removed?.gone.has(item.itemKey)) {
+				continue;
+			}
 			items.push(
 				(await contentAvailable(ctx, item))
 					? clientItem(item)
@@ -302,9 +329,7 @@ export const get = query({
 				? {
 						installed: {
 							installId: install._id,
-							removed: install.items
-								.filter((entry) => entry.removed)
-								.map((entry) => entry.itemKey),
+							removed: removed?.canComeBack,
 							tools: await installedTools(
 								ctx,
 								install,

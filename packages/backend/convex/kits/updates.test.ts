@@ -28,13 +28,33 @@ vi.mock("../posthog", () => ({
 vi.mock("../lib/aggregates", async () => (await mocks()).aggregatesMock());
 vi.mock("../rag", async () => (await mocks()).ragFake(store));
 vi.mock("../revenuecat", async () => (await mocks()).revenuecatMock(false));
-/** The check before a link goes out finds nothing here: `share.test.ts` tests it. */
-vi.mock("../ai/kitWording", async (orig) => ({
-	...(await orig<typeof import("../ai/kitWording")>()),
-	privateMentions: () => Promise.resolve(0),
+/** What the model reads; it flags nothing. */
+const asked = vi.hoisted(() => [] as string[]);
+vi.mock("../ai/providers/anthropic", async (orig) => ({
+	...(await orig<typeof import("../ai/providers/anthropic")>()),
+	getAnthropicClient: () => ({
+		messages: {
+			create: (args: { messages: { content: string }[] }) => {
+				asked.push(args.messages[0]?.content ?? "");
+				return Promise.resolve({
+					content: [{ text: JSON.stringify({ flagged: [] }), type: "text" }],
+					id: `msg_${asked.length}`,
+					usage: { input_tokens: 500, output_tokens: 20 },
+				});
+			},
+		},
+	}),
 }));
+/** The safety check before a link goes out: it refuses words that hold this. */
+const refused = vi.hoisted(() => ({ word: "" }));
 vi.mock("../ai/pieces/check", () => ({
-	checkPieceWords: () => Promise.resolve({ kind: "pass" }),
+	checkPieceWords: (parts: string[]) =>
+		Promise.resolve({
+			kind:
+				refused.word && parts.join(" ").includes(refused.word)
+					? "content"
+					: "pass",
+		}),
 }));
 
 const rateLimiterModules = import.meta.glob(
@@ -46,7 +66,9 @@ const LOUD = "When it all gets loud";
 const DEVICE = { onDevice: true as const };
 
 beforeEach(() => {
+	asked.length = 0;
 	captured.length = 0;
+	refused.word = "";
 	store.clear();
 	vi.useFakeTimers();
 	vi.setSystemTime(NOW);
@@ -238,6 +260,26 @@ const correct = (
 	tool?: { howToTell?: string; steps?: string[]; whenToUse?: string }
 ) => u.t.mutation(api.memory.remember.correct, { itemId, text, tool });
 
+/** A tool of their own, as Xolace learned it. */
+const ownTool = (u: SeededUser, name: string) =>
+	u.root.run((ctx) =>
+		ctx.db.insert("memory_items", {
+			createdAt: NOW,
+			emotionalProfileId: u.profileId,
+			importance: 0.7,
+			lastSeenAt: NOW,
+			latest: true,
+			origin: "stated",
+			sightings: 1,
+			source: { kind: "user" },
+			status: "confirmed",
+			text: name,
+			tool: { name, steps: [], whenToUse: LOUD },
+			type: "tool",
+			version: 1,
+		})
+	);
+
 const THREE = [plain("Walk"), plain("Call home"), plain("Make tea")];
 
 describe("a new version of a link-only kit", () => {
@@ -353,25 +395,9 @@ describe("a new version of a link-only kit", () => {
 		);
 	});
 
-	it("leaves a tool of the maker's own as it is, and takes out of their copy what they took out", async () => {
+	it("leaves a tool of the maker's own as it is, and keeps in their copy what they took out", async () => {
 		const maker = await asNewUser();
-		const own = await maker.root.run((ctx) =>
-			ctx.db.insert("memory_items", {
-				createdAt: NOW,
-				emotionalProfileId: maker.profileId,
-				importance: 0.7,
-				lastSeenAt: NOW,
-				latest: true,
-				origin: "stated",
-				sightings: 1,
-				source: { kind: "user" },
-				status: "confirmed",
-				text: "Call Kofi",
-				tool: { name: "Call Kofi", steps: [], whenToUse: LOUD },
-				type: "tool",
-				version: 1,
-			})
-		);
+		const own = await ownTool(maker, "Call Kofi");
 		await maker.root.run((ctx) =>
 			ctx.db.insert("kit_needs", {
 				active: true,
@@ -415,8 +441,195 @@ describe("a new version of a link-only kit", () => {
 			"Ring a friend",
 			"Walk",
 			"Call home",
+			"Make tea",
 		]);
-		expect(await chain(maker, tea.toolId)).toEqual([]);
+		expect(await held(maker, kitId, "Make tea")).toMatchObject({
+			dropped: true,
+			toolId: tea.toolId,
+		});
+		expect((await chain(maker, tea.toolId)).map((t) => t.text)).toEqual([
+			"Make tea",
+		]);
+
+		// Taken out, their own tool is offered again; put back, they have it once.
+		const offered = async () =>
+			(
+				await maker.t.query(api.kits.make.editing, { kitId, now: NOW })
+			)?.items.filter((item) => item.toolId === own);
+		expect(await offered()).toEqual([]);
+		await edit(maker, kitId, (items) => [
+			...items.filter((item) => item.name !== "Ring a friend"),
+			plain("Stretch"),
+		]);
+		expect(await held(maker, kitId, "Ring a friend")).toMatchObject({
+			dropped: true,
+			toolId: own,
+		});
+		expect(await offered()).toMatchObject([{ picked: false }]);
+		await edit(maker, kitId, (items) => [
+			...items,
+			plain("Call a friend", { toolId: own }),
+		]);
+		const { installed } = await page(maker, { kitId });
+		const standFor = installed?.tools.filter((t) => t.toolId === own);
+		expect(standFor).toHaveLength(1);
+		expect(standFor?.[0]?.dropped).toBeUndefined();
+	});
+
+	it("never starts from words the maker wrote on their own copy, and leaves those be", async () => {
+		const { friend, kitId, maker } = await setUp(THREE);
+		const shareId = await send(maker, kitId);
+		await add(friend, shareId);
+		const call = await held(maker, kitId, "Call home");
+		await correct(maker, call.toolId, "Call Kofi");
+
+		expect((await editing(maker, kitId)).map((i) => i.name)).toEqual([
+			"Walk",
+			"Call home",
+			"Make tea",
+		]);
+		await edit(maker, kitId, reword("Walk", { name: "Walk further" }));
+		await send(maker, kitId);
+		expect(await names(friend, { shareId })).toEqual([
+			"Walk further",
+			"Call home",
+			"Make tea",
+		]);
+		expect(asked.join("\n")).not.toContain("Kofi");
+		expect(await names(maker, { kitId })).toEqual([
+			"Walk further",
+			"Call Kofi",
+			"Make tea",
+		]);
+		expect((await held(maker, kitId, "Call Kofi")).edited).toBe(true);
+
+		// Doing something else isn't new words; new words in the kit are theirs too.
+		await edit(
+			maker,
+			kitId,
+			reword("Call home", { action: { kind: "timer", minutes: 5 } } as object)
+		);
+		expect((await held(maker, kitId, "Call Kofi")).edited).toBe(true);
+		await edit(maker, kitId, reword("Call home", { name: "Call someone" }));
+		const now = await held(maker, kitId, "Call someone");
+		expect(now.edited).toBeUndefined();
+		expect(now.toolId).toBe(call.toolId);
+	});
+
+	it("can be made by a maker who removed their own copy", async () => {
+		const { friend, kitId, maker, makersInstall } = await setUp(THREE);
+		const own = await ownTool(maker, "Call Kofi");
+		const installId = await add(friend, await send(maker, kitId));
+		await maker.t.mutation(api.kits.install.uninstall, {
+			installId: makersInstall,
+		});
+		await settle(maker);
+		const shown = await page(maker, { kitId });
+		expect(shown.installed).toBeUndefined();
+		expect(shown.canEdit).toBe(true);
+
+		await edit(maker, kitId, (items) => [
+			...reword("Walk", { name: "Walk further" })(items),
+			plain("Call a friend", { toolId: own }),
+		]);
+		expect((await page(maker, { kitId })).installed).toBeUndefined();
+		await send(maker, kitId);
+		expect(await news(friend, installId)).toEqual({
+			"Call a friend": "new",
+			"Walk further": "changed",
+		});
+
+		// Already in the kit, so it isn't offered; added back, it's still their tool.
+		const draft = await maker.t.query(api.kits.make.editing, {
+			kitId,
+			now: NOW,
+		});
+		expect(draft?.items.some((item) => item.toolId === own)).toBe(false);
+		await maker.t.mutation(api.kits.install.add, { kitId, source: "shelf" });
+		expect((await held(maker, kitId, "Call a friend")).toolId).toBe(own);
+	});
+
+	it("keeps what its maker kept over Xolace's wording only with the words it was about", async () => {
+		const keptFlags = ["names_person" as const];
+		const { kitId, maker } = await setUp([
+			plain("Call Kofi", { keptFlags }),
+			plain("Text Ama", { keptFlags }),
+			plain("Walk"),
+		]);
+		await edit(maker, kitId, (items) =>
+			reword("Call Kofi", { name: "Call a friend" })(items).map(
+				({ keptFlags: _, ...item }) => item as MadeItem
+			)
+		);
+		const live = await maker.root.run(async (ctx) => {
+			const kit = await ctx.db.get("kits", kitId);
+			return (
+				kit?.liveVersionId && ctx.db.get("kit_versions", kit.liveVersionId)
+			);
+		});
+		expect(live?.items.map((i) => [i.name, i.keptFlags])).toEqual([
+			["Call a friend", undefined],
+			["Text Ama", keptFlags],
+			["Walk", undefined],
+		]);
+	});
+
+	it("stays home when its words don't pass the check, and the link opens the last one that did", async () => {
+		const { friend, kitId, maker } = await setUp(THREE);
+		const shareId = await send(maker, kitId);
+		const installId = await add(friend, shareId);
+		refused.word = "poison";
+		await edit(maker, kitId, reword("Walk", { name: "Walk with poison" }));
+		expect(await maker.t.action(api.kits.share.link, { kitId })).toEqual({
+			code: "content",
+			ok: false,
+		});
+		expect(await names(friend, { shareId })).toEqual([
+			"Walk",
+			"Call home",
+			"Make tea",
+		]);
+		expect(await badge(friend)).toEqual([false]);
+		expect(await summary(friend, installId)).toBeNull();
+		expect((await page(maker, { kitId })).unsent).toBe(true);
+	});
+
+	it("asks again before a piece it adds goes out, and holds nothing back after", async () => {
+		const { friend, kitId, maker } = await setUp(THREE);
+		const shareId = await send(maker, kitId);
+		const installId = await add(friend, shareId);
+		const contentKey = await maker.root.run((ctx) =>
+			ctx.db.insert("pieces", {
+				audioKey: "pieces/one.mp3",
+				description: "for a loud night",
+				emotionalProfileId: maker.profileId,
+				instrumental: true,
+				lengthS: 60,
+				modelId: "music_v1",
+				origin: "kit",
+				price: 100,
+				requestedAt: NOW,
+				requestId: "one",
+				state: "ready",
+			})
+		);
+		await edit(maker, kitId, (items) => [
+			...items,
+			plain("My calm one", { contentKey, kind: "piece" } as object),
+		]);
+		expect(await maker.t.action(api.kits.share.link, { kitId })).toMatchObject({
+			ask: { piece: true },
+			code: "ask",
+		});
+		expect(await names(friend, { shareId })).not.toContain("My calm one");
+		expect(await badge(friend)).toEqual([false]);
+
+		expect(
+			await maker.t.action(api.kits.share.link, { agreedPiece: true, kitId })
+		).toMatchObject({ ok: true });
+		expect(await news(friend, installId)).toEqual({ "My calm one": "new" });
+		expect(await update(friend, installId, 2)).toEqual({ ok: true });
+		expect(await names(friend, { kitId })).toContain("My calm one");
 	});
 });
 
@@ -582,6 +795,109 @@ describe("taking an update", () => {
 		expect((await held(friend, kitId, "Breathe")).timerMinutes).toBeUndefined();
 	});
 
+	it("says when an item they edited does something else after, though their words stay", async () => {
+		const timer = (minutes: number) =>
+			({ action: { kind: "timer", minutes } }) as object;
+		const { friend, kitId, maker } = await setUp([
+			plain("Breathe", timer(5)),
+			plain("Sit", timer(5)),
+			plain("Rest", timer(5)),
+			plain("Text", { action: { kind: "reach_out", slot: "a pal" } } as object),
+			plain("Walk"),
+		]);
+		const installId = await add(friend, await send(maker, kitId));
+		for (const name of ["Breathe", "Sit", "Rest", "Text", "Walk"]) {
+			const { itemKey, toolId } = await held(friend, kitId, name);
+			await correct(friend, toolId, `My ${name}`);
+			if (name === "Breathe" || name === "Sit") {
+				await friend.t.mutation(api.kits.install.setTimer, {
+					installId,
+					itemKey,
+					minutes: 12,
+				});
+			}
+		}
+		await edit(maker, kitId, (items) =>
+			items.map((item) => {
+				switch (item.name) {
+					case "Breathe":
+					case "Text":
+						return { ...item, action: undefined } as MadeItem;
+					case "Sit":
+					case "Rest":
+						return { ...item, ...timer(8) } as MadeItem;
+					default:
+						return { ...item, whenToUse: "Any time" };
+				}
+			})
+		);
+		await send(maker, kitId);
+
+		const said = await summary(friend, installId);
+		expect(
+			said?.items.map(({ change, item, takes }) => [item.name, change, takes])
+		).toEqual([
+			["Breathe", "edited", "no_timer"],
+			// Still a timer, and they set their own minutes: those stay.
+			["Sit", "edited", undefined],
+			["Rest", "edited", "new"],
+			["Text", "edited", "no_reach_out"],
+			["Walk", "edited", undefined],
+		]);
+		await update(friend, installId, 2);
+		const theirs = await held(friend, kitId, "My Breathe");
+		expect(theirs.timerMinutes).toBeUndefined();
+		expect((await held(friend, kitId, "My Sit")).timerMinutes).toBe(12);
+	});
+
+	it("gives back an item they removed only while the kit they may take still has it, in the words sent", async () => {
+		const { friend, kitId, maker } = await setUp([...THREE, plain("Stretch")]);
+		const installId = await add(friend, await send(maker, kitId));
+		const walk = await held(friend, kitId, "Walk");
+		const tea = await held(friend, kitId, "Make tea");
+		for (const { itemKey } of [walk, tea]) {
+			await friend.t.mutation(api.kits.install.removeItem, {
+				installId,
+				itemKey,
+			});
+		}
+		const restore = (itemKey: string) =>
+			friend.t.mutation(api.kits.install.restoreItem, {
+				acknowledgedUnreviewed: true,
+				installId,
+				itemKey,
+			});
+		const removed = async () =>
+			(await page(friend, { kitId })).installed?.removed;
+
+		// The maker rewords one and drops the other, and hasn't sent it.
+		await edit(maker, kitId, (items) =>
+			reword("Walk", { name: "Walk past Kofi's" })(items).filter(
+				(item) => item.name !== "Make tea"
+			)
+		);
+		expect(await removed()).toEqual([walk.itemKey, tea.itemKey]);
+		expect(await restore(walk.itemKey)).toEqual({ ok: true });
+		const back = await held(friend, kitId, "Walk");
+		expect((await chain(friend, back.toolId)).map((t) => t.text)).toEqual([
+			"Walk",
+		]);
+
+		await send(maker, kitId);
+		expect(await removed()).toEqual([]);
+		expect(await names(friend, { kitId })).not.toContain("Make tea");
+		expect(await restore(tea.itemKey)).toEqual({
+			code: "unavailable",
+			ok: false,
+		});
+		await update(friend, installId, 2);
+		expect(await names(friend, { kitId })).toEqual([
+			"Walk past Kofi's",
+			"Call home",
+			"Stretch",
+		]);
+	});
+
 	it("takes the maker's version of an edited item when they say so, then or later", async () => {
 		const { friend, kitId, maker } = await setUp(THREE);
 		const installId = await add(friend, await send(maker, kitId));
@@ -690,7 +1006,7 @@ describe("taking an update", () => {
 });
 
 describe("their own words on a kit item", () => {
-	it("stay with the kit they're from, through the correction older apps call too", async () => {
+	it("stay with the kit they're from", async () => {
 		const { friend, kitId, maker } = await setUp(THREE);
 		const installId = await add(friend, await send(maker, kitId));
 		const { itemKey, toolId } = await held(friend, kitId, "Walk");
@@ -699,7 +1015,7 @@ describe("their own words on a kit item", () => {
 			steps: ["Shoes on", " "],
 			whenToUse: "When I feel anxious",
 		});
-		// As an older app sends it: the words alone, and the rest stays.
+		// The name alone: the rest stays.
 		await correct(friend, toolId, "Run home");
 
 		expect((await chain(friend, toolId)).at(-1)).toMatchObject({
@@ -718,6 +1034,54 @@ describe("their own words on a kit item", () => {
 		// The maker's words typed back are the maker's again.
 		await correct(friend, toolId, "Walk", { steps: [], whenToUse: LOUD });
 		expect((await held(friend, kitId, "Walk")).edited).toBeUndefined();
+	});
+
+	it("leave the correction an older app sends as it was", async () => {
+		const { friend, kitId, maker } = await setUp(THREE);
+		await add(friend, await send(maker, kitId));
+		const { toolId } = await held(friend, kitId, "Walk");
+		const tool = await ownTool(friend, "Call Ama");
+		const fact = await friend.root.run((ctx) =>
+			ctx.db.insert("memory_items", {
+				createdAt: NOW,
+				emotionalProfileId: friend.profileId,
+				importance: 0.7,
+				lastSeenAt: NOW,
+				latest: true,
+				origin: "stated",
+				sightings: 1,
+				source: { kind: "user" },
+				status: "confirmed",
+				text: "Their dog is Max.",
+				type: "fact",
+				version: 1,
+			})
+		);
+		// `use-remember.ts` before kit items could be edited: these two, no more.
+		const older = (itemId: Id<"memory_items">, text: string) =>
+			friend.t.mutation(api.memory.remember.correct, { itemId, text });
+
+		// What Xolace remembers, where it's sent from, lists no kit item.
+		const listed = JSON.stringify(
+			await friend.t.query(api.memory.remember.list, { now: NOW })
+		);
+		expect(listed).toContain(fact);
+		expect(listed).not.toContain(toolId);
+
+		expect(await older(fact, "Their dog is Rex.")).toBeNull();
+		const [was, now] = await chain(friend, fact);
+		expect(was).toMatchObject({ latest: false, text: "Their dog is Max." });
+		expect(now).toMatchObject({
+			latest: true,
+			source: { kind: "user" },
+			text: "Their dog is Rex.",
+		});
+		// A tool of their own was never one to correct, and still isn't.
+		await expect(older(tool, "Call Ama later")).rejects.toMatchObject({
+			data: { code: ERROR_CODES.memoryCorrectionRefused },
+		});
+		expect(now?.fromKit).toBeUndefined();
+		expect((await chain(friend, toolId)).map((t) => t.text)).toEqual(["Walk"]);
 	});
 
 	it("are refused where memory can't keep them, or the item isn't theirs to change", async () => {
@@ -739,6 +1103,11 @@ describe("their own words on a kit item", () => {
 
 		await expect(
 			correct(friend, toolId, "Ring 0244 123 456")
+		).rejects.toMatchObject(refusal(ERROR_CODES.memoryCorrectionRefused));
+		await expect(
+			correct(friend, toolId, "Walk", {
+				steps: ["Take a 20 minute walk to 14 Elm Street"],
+			})
 		).rejects.toMatchObject(refusal(ERROR_CODES.memoryCorrectionRefused));
 		await expect(correct(friend, toolId, "  ")).rejects.toMatchObject(
 			refusal(ERROR_CODES.memoryCorrectionRefused)

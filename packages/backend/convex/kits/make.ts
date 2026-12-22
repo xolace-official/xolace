@@ -29,7 +29,6 @@ import {
 	closed,
 	done,
 	installOf,
-	inTheirWords,
 	itemChangeResult,
 	unavailable,
 } from "./installItems";
@@ -38,7 +37,7 @@ import { lighterToday } from "./lighterToday";
 import { noteRemix } from "./notices";
 import { ownKit } from "./read";
 import { kitsEnabled } from "./switch";
-import { moveMakersCopy, sameItem, sameOpens } from "./updates";
+import { moveMakersCopy, sameItem, sameOpens, saysSame } from "./updates";
 import {
 	clientNeedValidator,
 	draftToolValidator,
@@ -454,7 +453,11 @@ export const save = mutation({
 	returns: saveResult,
 });
 
-/** A kit of theirs they may edit: off the shelf, with a live version and their own copy. */
+/**
+ * A kit of theirs they may edit: off the shelf, with a live version. `install` is
+ * null once they removed their own copy: people still hold theirs, so its maker
+ * can go on changing it.
+ */
 async function kitToEdit(
 	ctx: QueryCtx,
 	profileId: Id<"emotional_profiles">,
@@ -466,16 +469,17 @@ async function kitToEdit(
 		id ? await ctx.db.get("kits", id) : null,
 		profileId
 	);
-	const install = own && (await installOf(ctx, profileId, own.kit._id));
-	return own && install ? { ...own, install } : null;
+	return (
+		own && { ...own, install: await installOf(ctx, profileId, own.kit._id) }
+	);
 }
 
 /**
- * A kit they made, as they edit it (#1243): its live version, with their own
- * words on an item they changed in their copy, then the tools of theirs it
- * doesn't hold, to add. An item keeps the words it has for others even when it
- * stands for a tool of theirs, whose own may name people. Null when it isn't
- * theirs to edit: one on the shelf is edited with its review (#1245).
+ * A kit they made, as they edit it (#1243): its live version, then the tools of
+ * theirs it doesn't hold, to add. Every item has the words it has for others.
+ * What they wrote on their own copy, or on a tool of theirs it stands for, may
+ * name people and never starts here. Null when it isn't theirs to edit: one on
+ * the shelf is edited with its review (#1245).
  */
 export const editing = query({
 	args: { kitId: v.string(), now: queryNowArg },
@@ -485,22 +489,17 @@ export const editing = query({
 		if (!found) {
 			return null;
 		}
-		const { install, version } = found;
-		const items: Infer<typeof editingItemValidator>[] = [];
-		const stoodFor = new Set<string>();
-		for (const item of version.items) {
-			const entry = install.items.find((e) => e.itemKey === item.itemKey);
-			if (entry?.own) {
-				stoodFor.add(entry.toolId);
-			}
-			items.push({
-				...(entry && !entry.removed
-					? await inTheirWords(ctx, profile._id, entry, item)
-					: item),
-				key: item.itemKey,
-				picked: true,
-			});
-		}
+		const { install, kit, version } = found;
+		const items: Infer<typeof editingItemValidator>[] = version.items.map(
+			(item) => ({ ...item, key: item.itemKey, picked: true })
+		);
+		const inKit = new Set(version.items.map((item) => item.itemKey));
+		const theirs = install
+			? install.items.filter((entry) => entry.own)
+			: (kit.makerTools ?? []);
+		const stoodFor = new Set<string>(
+			theirs.filter((t) => inKit.has(t.itemKey)).map((t) => t.toolId)
+		);
 		const { tools } = await ownTools(ctx, profile._id, {
 			atLeast: 0,
 			now: clientNow(args.now),
@@ -530,7 +529,7 @@ export const editing = query({
 
 /**
  * Save changes to a kit they made (#1243): the next version, live at once, and
- * their own copy moves to it. An item sent with its `itemKey` stays that item
+ * their own copy, if they kept one, moves to it. An item sent with its `itemKey` stays that item
  * while it opens the same thing; opening something else makes it another one,
  * so copies keep the old item and gain the new. The kit's needs are the team's
  * to keep and don't change here. Nobody else is offered this version, and the
@@ -572,6 +571,13 @@ export const saveVersion = mutation({
 		if (!(await allThere(ctx, profile._id, added))) {
 			return unavailable;
 		}
+		// What they kept over Xolace's suggestion was about the words it had then.
+		const items = kept.items.map((item) => {
+			const was = before.get(item.itemKey);
+			return was && saysSame(was, item)
+				? { ...item, keptFlags: was.keptFlags }
+				: item;
+		});
 		const now = Date.now();
 		const own = await ownToolsOf(
 			ctx,
@@ -596,6 +602,7 @@ export const saveVersion = mutation({
 		const versionId = await ctx.db.insert("kit_versions", {
 			...kept,
 			createdAt: now,
+			items,
 			kitId: kit._id,
 			language: live.language,
 			needs: kit.needs,
@@ -606,8 +613,16 @@ export const saveVersion = mutation({
 			liveVersionId: versionId,
 		});
 		const version = await ctx.db.get("kit_versions", versionId);
-		if (version) {
-			await moveMakersCopy(ctx, install, version, own);
+		if (version && install) {
+			await moveMakersCopy(ctx, install, { live, next: version }, own);
+		} else if (own.size > 0) {
+			// For when they add it back (`takeMakerTools`).
+			await ctx.db.patch("kits", kit._id, {
+				makerTools: [
+					...(kit.makerTools ?? []),
+					...[...own].map(([itemKey, toolId]) => ({ itemKey, toolId })),
+				],
+			});
 		}
 		return done;
 	},
