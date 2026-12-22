@@ -66,6 +66,7 @@ export async function purgeMemoryOff(
 		emotionalProfileId,
 	});
 	await ctx.scheduler.runAfter(0, internal.memory.purge.clearTalkKits, {
+		before: Date.now(),
 		emotionalProfileId,
 	});
 }
@@ -73,14 +74,17 @@ export async function purgeMemoryOff(
 /**
  * Clears the kit item each Talk's recall matched to their words
  * (`sessions.talkKit`, #1250), live or ended: with memory off nothing keeps a
- * trace of what recall found. Pages through every session of theirs.
+ * trace of what recall found. Pages through every session of theirs. A lock
+ * taken after `before` (memory off) is from memory back on, and stays, so the
+ * conversation keeps its one kit item.
  */
 export const clearTalkKits = internalMutation({
 	args: {
+		before: v.optional(v.number()),
 		cursor: v.optional(v.union(v.string(), v.null())),
 		emotionalProfileId: v.id("emotional_profiles"),
 	},
-	handler: async (ctx, { cursor, emotionalProfileId }) => {
+	handler: async (ctx, { before, cursor, emotionalProfileId }) => {
 		const page = await ctx.db
 			.query("sessions")
 			.withIndex("by_profile_time", (q) =>
@@ -88,12 +92,15 @@ export const clearTalkKits = internalMutation({
 			)
 			.paginate({ cursor: cursor ?? null, numItems: PAGE });
 		for (const talk of page.page) {
-			if (talk.talkKit !== undefined) {
+			const at = talk.talkKit?.at;
+			const old = at === undefined || before === undefined || at <= before;
+			if (talk.talkKit !== undefined && old) {
 				await ctx.db.patch("sessions", talk._id, { talkKit: undefined });
 			}
 		}
 		if (!page.isDone) {
 			await ctx.scheduler.runAfter(0, internal.memory.purge.clearTalkKits, {
+				before,
 				cursor: page.continueCursor,
 				emotionalProfileId,
 			});
