@@ -18,6 +18,7 @@ import {
 } from "vitest";
 import { renderHook } from "@/lib/test/mount-hook";
 import { useKindlingData } from "./kindling/use-kindling";
+import type { PlusStatus } from "./purchases/plus-status";
 import { nextKey } from "./session-end/session-end-model";
 import { useNextStep } from "./session-end/use-next-step";
 import { useModules } from "./today/use-today-modules";
@@ -36,14 +37,15 @@ const server = vi.hoisted(() => ({
 	loading: false,
 	status: "active" as "active" | "completed",
 }));
-const plan = vi.hoisted(() => ({ status: "free" as "free" | "loading" }));
+const plan = vi.hoisted(() => ({ status: "free" as PlusStatus }));
 const kindling = vi.hoisted(() => {
 	const twig = {
 		_id: "k57twig",
-		actionType: "audio_topic_sleep",
-		kind: "audio",
+		actionType: "music_topic_sleep_rest",
+		kind: "music",
 		order: 0,
 		params: { slug: "rain" },
+		piece: { _id: "m17piece", state: "ready" },
 		title: "Rain",
 		why: "For tonight.",
 	};
@@ -183,20 +185,40 @@ describe("a kindling without Plus", () => {
 		screen.result().open("k57twig", false);
 		await act(() => vi.advanceTimersByTimeAsync(0));
 
-		const started = { actionType: "audio_topic_sleep", pathId: "k97path" };
+		const started = { actionType: "music_topic_sleep_rest", pathId: "k97path" };
 		expect(posthog.capture.mock.calls).toEqual([
 			opened,
 			["step_started", started],
 			["step_started", { ...started, tier: "free" }],
 		]);
 		screen.unmount();
-
-		posthog.capture.mockClear();
-		renderHook(() => useKindlingData(), undefined).unmount();
-		expect(posthog.capture.mock.calls).toEqual([
-			["path_opened", { pathId: "k97path", tier: "free" }],
-		]);
 	});
+
+	it.each(["free", "plus"] as const)(
+		"tells PostHog a user on %s opened it and started a twig, its track or its piece, once each (#1334)",
+		async (tier) => {
+			plan.status = tier;
+			const screen = renderHook(() => useKindlingData().actions, undefined);
+			const { open, playPiece } = screen.result();
+			for (const again of [false, true]) {
+				open("k57twig", again);
+				playPiece("k57twig", again);
+			}
+			await act(() => vi.advanceTimersByTimeAsync(0));
+
+			const started = {
+				actionType: "music_topic_sleep_rest",
+				pathId: "k97path",
+				tier,
+			};
+			expect(posthog.capture.mock.calls).toEqual([
+				["path_opened", { pathId: "k97path", tier }],
+				["step_started", started],
+				["step_started", started],
+			]);
+			screen.unmount();
+		}
+	);
 
 	it("shows at session end, with no pitch while it loads", async () => {
 		server.loading = true;
