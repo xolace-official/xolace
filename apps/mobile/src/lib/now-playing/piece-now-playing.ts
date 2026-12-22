@@ -2,13 +2,22 @@ import type { Id } from "@xolace/backend/dataModel";
 import { useSyncExternalStore } from "react";
 import type { Playable, PlaybackReturn } from "@/lib/audio/use-playback";
 
+/** An item of a kit they have: whose piece they may play (`pieces.pieces.listen`). */
+export interface KitItemRef {
+	installId: Id<"kit_installs">;
+	itemKey: string;
+}
+
 /**
- * One of the maker's pieces as what's playing (#1006): its sound lives in a
+ * A piece as what's playing (#1006), the person's own or one from a kit they
+ * have (#1239): its sound lives in a
  * root host, so it plays on after the player closes, in the mini player and
  * on the lock screen, like a library track. Only one of the two plays:
  * `playPiece` and `setNowPlaying` (now-playing-store) each clear the other.
  */
 export interface NowPlayingPiece {
+	/** The kit item it was opened from (#1239): the kit's piece, perhaps not theirs. */
+	kitItem?: KitItemRef;
 	pieceId: Id<"pieces">;
 	/** The Kindling twig it was opened from (#1010): playing it to the end tends it. */
 	stepId?: Id<"path_steps">;
@@ -57,21 +66,32 @@ function subscribe(listener: () => void) {
 
 /**
  * Makes `next` what's playing. The same piece again keeps its sound (and the
- * twig it was opened from, if this opening has none); another piece starts
+ * twig it was opened from, if this opening has none; the kit item is always this
+ * opening's); another piece starts
  * afresh. Returns whether it is a new piece. Call `playPiece` instead, which
  * also clears the library's now playing.
  */
 export function setPiece(next: NowPlayingPiece): boolean {
 	const same = current?.pieceId === next.pieceId;
 	const stepId = next.stepId ?? (same ? current?.stepId : undefined);
-	if (same && current?.stepId === stepId) {
+	const { kitItem } = next;
+	if (
+		same &&
+		current?.stepId === stepId &&
+		current?.kitItem?.installId === kitItem?.installId &&
+		current?.kitItem?.itemKey === kitItem?.itemKey
+	) {
 		return false;
 	}
 	if (!same) {
 		playback = null;
 		resume = null;
 	}
-	current = { pieceId: next.pieceId, ...(stepId && { stepId }) };
+	current = {
+		pieceId: next.pieceId,
+		...(stepId && { stepId }),
+		...(kitItem && { kitItem }),
+	};
 	emit();
 	return !same;
 }

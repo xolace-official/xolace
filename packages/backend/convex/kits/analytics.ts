@@ -1,11 +1,17 @@
 import type { Doc, Id } from "../_generated/dataModel";
 import { posthog } from "../posthog";
-import type { InstallSource, MakerType } from "./validators";
+import type { InstallSource, MadeFrom, MakerType } from "./validators";
 
 /**
  * Support kits' server events (#1223). Never a kit id, need, item name, maker
  * or note: coarse properties only. Per-kit numbers come from Convex.
  */
+
+/** Where a made kit started. */
+type MadeFromSent = Exclude<MadeFrom, "tools"> | "own_tools";
+
+export const madeFromSent = (from: MadeFrom): MadeFromSent =>
+	from === "tools" ? "own_tools" : from;
 
 type KitSource = "shelf" | "link_only";
 
@@ -33,6 +39,11 @@ interface KitEvents {
 		kit_source: KitSource;
 		maker_type: MakerType;
 	};
+	kit_made: {
+		from: MadeFromSent;
+		/** Xolace offered it: kits that make themselves. */
+		prompted: boolean;
+	};
 	kit_uninstalled: {
 		days_installed: DaysInstalled;
 		kit_source: KitSource;
@@ -43,6 +54,7 @@ type KitEvent = keyof KitEvents;
 
 export const KIT_EVENT_KEYS = {
 	kit_installed: ["install_source", "item_count", "kit_source", "maker_type"],
+	kit_made: ["from", "prompted"],
 	kit_uninstalled: ["days_installed", "kit_source", "maker_type"],
 } as const satisfies {
 	[E in KitEvent]: readonly (keyof KitEvents[E])[];

@@ -1,9 +1,10 @@
 import type { Infer } from "convex/values";
-import type { Doc } from "../_generated/dataModel";
+import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
+import { linkOnlyTo } from "./links";
+import { clientMaker, remixOf } from "./remix";
 import type {
 	clientItemValidator,
-	clientMakerValidator,
 	clientNeedValidator,
 	KitItem,
 	kitCardValidator,
@@ -14,16 +15,9 @@ import type {
  * so the maker's id never leaves the server: only the credit snapshot does.
  */
 
-export type ClientMaker = Infer<typeof clientMakerValidator>;
 export type ClientNeed = Infer<typeof clientNeedValidator>;
 export type KitCard = Infer<typeof kitCardValidator>;
 export type ClientItem = Infer<typeof clientItemValidator>;
-
-export function clientMaker(kit: Doc<"kits">): ClientMaker {
-	return kit.credit
-		? { credit: kit.credit, type: kit.makerType }
-		: { type: kit.makerType };
-}
 
 /**
  * The kit's needs as active, curated labels; a retired or unknown slug drops out.
@@ -75,17 +69,40 @@ export async function listedKit(
 	return version ? { kit, version } : null;
 }
 
+/** A kit of theirs that's off the shelf, in its live version, or null (#1240). */
+export async function ownKit(
+	ctx: QueryCtx,
+	kit: Doc<"kits"> | null,
+	profileId: Id<"emotional_profiles">
+): Promise<{ kit: Doc<"kits">; version: Doc<"kit_versions"> } | null> {
+	if (
+		!(kit?.liveVersionId && kit.shelf === "none") ||
+		kit.makerUserId !== profileId
+	) {
+		return null;
+	}
+	const version = await ctx.db.get("kit_versions", kit.liveVersionId);
+	return version ? { kit, version } : null;
+}
+
 export async function kitCard(
 	ctx: QueryCtx,
 	kit: Doc<"kits">,
-	version: Doc<"kit_versions">
+	version: Doc<"kit_versions">,
+	/** Whose list it's in; a shelf card is the same for everyone. */
+	viewerId?: Id<"emotional_profiles">
 ): Promise<KitCard> {
+	const remix = await remixOf(ctx, kit);
 	return {
 		coverKey: version.coverKey,
 		id: kit._id,
 		itemKinds: version.items.map((i) => i.kind),
-		maker: clientMaker(kit),
+		...(viewerId && linkOnlyTo(kit, viewerId)
+			? { linkOnly: true as const }
+			: {}),
+		maker: clientMaker(kit, viewerId),
 		name: version.name,
 		needs: await clientNeeds(ctx, kit.needs),
+		...(remix ? { remixOf: remix } : {}),
 	};
 }

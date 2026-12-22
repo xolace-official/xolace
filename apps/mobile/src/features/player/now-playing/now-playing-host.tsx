@@ -9,6 +9,7 @@ import {
 } from "@/lib/now-playing/now-playing-store";
 import {
 	clearNowPlayingPiece,
+	type KitItemRef,
 	useNowPlayingPiece,
 	useNowPlayingPieceAttempt,
 } from "@/lib/now-playing/piece-now-playing";
@@ -18,8 +19,8 @@ import { usePieceSound } from "./use-piece-sound";
 
 /**
  * What's playing, kept above every screen so it plays on after its player
- * closes: a library track (Plus only, unless a twig opened it) or one of the
- * maker's pieces (#1006), never both.
+ * closes: a library track (Plus only, unless a twig opened it) or a piece,
+ * theirs or a kit's (#1006), never both.
  */
 export function NowPlayingHost() {
 	const np = useNowPlaying();
@@ -56,6 +57,7 @@ export function NowPlayingHost() {
 			attempt={pieceAttempt}
 			// A retry is a new sound: the failed one never gets the play.
 			key={`${piece.pieceId}:${pieceAttempt}`}
+			kitItem={piece.kitItem}
 			pieceId={piece.pieceId}
 			stepId={piece.stepId}
 		/>
@@ -78,12 +80,14 @@ function Runner({
 function PieceRunner({
 	pieceId,
 	attempt,
+	kitItem,
 	stepId,
 }: {
 	pieceId: Id<"pieces">;
 	attempt: number;
+	kitItem?: KitItemRef;
 	stepId?: Id<"path_steps">;
 }) {
-	usePieceSound(pieceId, attempt, stepId);
+	usePieceSound(pieceId, attempt, { kitItem, stepId });
 	return null;
 }

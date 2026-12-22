@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { KitPageItem } from "@/components/support-kit/support-kit-model";
 import {
 	GONE_KIT,
 	INSTALLED,
@@ -28,15 +29,28 @@ describe("pageState", () => {
 	});
 
 	it("is ready for a kit on the shelf, saying whether you made it and added it", () => {
-		expect(pageState({ isMaker: true, kind: "shelf", kit: TEAM_KIT })).toEqual({
+		expect(
+			pageState({
+				canShare: true,
+				isMaker: true,
+				kind: "shelf",
+				kit: TEAM_KIT,
+			})
+		).toEqual({
+			canShare: true,
 			contacts: {},
 			installed: null,
 			isMaker: true,
 			kit: TEAM_KIT,
+			linkOnly: false,
+			neverShared: false,
 			phase: "ready",
+			sharing: false,
+			unchecked: false,
 		});
 		expect(
 			pageState({
+				canShare: true,
 				installed: INSTALLED,
 				isMaker: false,
 				kind: "shelf",
@@ -52,6 +66,7 @@ describe("pageState", () => {
 			"install_other:i4": { ...kofi, name: "Someone else's" },
 		};
 		const page = {
+			canShare: true,
 			installed: INSTALLED_FILLED,
 			isMaker: false,
 			kind: "shelf" as const,
@@ -67,7 +82,7 @@ describe("pageState", () => {
 		expect(
 			contactsOf(
 				pageState(
-					{ isMaker: false, kind: "shelf", kit: TEAM_KIT },
+					{ canShare: true, isMaker: false, kind: "shelf", kit: TEAM_KIT },
 					{ "install_other:i4": kofi },
 					THIS_PHONE
 				)
@@ -75,9 +90,22 @@ describe("pageState", () => {
 		).toEqual({});
 	});
 
+	it("asks before adding from someone else's kit shared by link, not from their own", () => {
+		const page = { canShare: true, kind: "link_only" as const, kit: TEAM_KIT };
+		expect(pageState({ ...page, isMaker: false })).toMatchObject({
+			linkOnly: true,
+			unchecked: true,
+		});
+		expect(pageState({ ...page, isMaker: true, sharing: true })).toMatchObject({
+			linkOnly: true,
+			sharing: true,
+			unchecked: false,
+		});
+	});
+
 	it("is closed for anything else, including a kind a newer server sends", () => {
 		expect(pageState({ kind: "closed" })).toEqual({ phase: "closed" });
-		const newer = { kind: "link_only" } as unknown as Parameters<
+		const newer = { kind: "from_the_future" } as unknown as Parameters<
 			typeof pageState
 		>[0];
 		expect(pageState(newer)).toEqual({ phase: "closed" });
@@ -89,8 +117,12 @@ describe("adding from the page", () => {
 		expect(kitPageFrom("installed")).toBe("installed");
 		expect(kitPageFrom(undefined)).toBe("shelf");
 		expect(kitPageFrom("anything")).toBe("shelf");
-		expect(installSource("link")).toBe("link_in_app");
-		expect(installSource("shelf")).toBe("shelf");
+		expect(installSource({ kitId: "k1" })).toBe("shelf");
+		const from = (origin: "link" | "paste" | "referrer") =>
+			installSource({ origin, shareId: "s1" });
+		expect(from("link")).toBe("link_in_app");
+		expect(from("referrer")).toBe("link_after_install_referrer");
+		expect(from("paste")).toBe("link_after_install_paste");
 	});
 });
 
@@ -98,25 +130,32 @@ describe("what a kit item opens", () => {
 	const [exercise, timer, vent] = TEAM_KIT.items;
 
 	it("opens its content by kind and key, a vent with no key", () => {
-		expect(exercise && itemOpen(exercise)).toEqual({
+		expect(exercise && itemOpen(exercise, null)).toEqual({
 			key: "reset",
 			kind: "exercise",
 		});
-		expect(vent && itemOpen(vent)).toEqual({ kind: "vent" });
+		expect(vent && itemOpen(vent, null)).toEqual({ kind: "vent" });
 	});
 
 	it("opens nothing for a plain item, a kind this build doesn't know, or content that's gone", () => {
-		expect(timer && itemOpen(timer)).toBeNull();
+		expect(timer && itemOpen(timer, null)).toBeNull();
 		const [unknown] = XOLACER_KIT.items;
-		expect(unknown && itemOpen(unknown)).toBeNull();
+		expect(unknown && itemOpen(unknown, null)).toBeNull();
 		const [gone] = GONE_KIT.items;
-		expect(gone && itemOpen(gone)).toBeNull();
+		expect(gone && itemOpen(gone, null)).toBeNull();
 	});
 
-	it("opens nothing for a maker's piece, which plays only for its owner", () => {
-		expect(
-			exercise && itemOpen({ ...exercise, contentKey: "p1", kind: "piece" })
-		).toBeNull();
+	it("plays a maker's piece only from a copy that still has it", () => {
+		const piece = { ...TEAM_KIT.items[0], contentKey: "p1", kind: "piece" };
+		const open = (installed: typeof INSTALLED | null) =>
+			itemOpen(piece as KitPageItem, installed);
+		expect(open(null)).toBeNull();
+		expect(open(INSTALLED_REMOVED)).toBeNull();
+		expect(open(INSTALLED)).toEqual({
+			installId: "install_1",
+			key: "p1",
+			kind: "piece",
+		});
 	});
 
 	it("finds the installed copy's tool for an item, none before adding", () => {
@@ -127,14 +166,12 @@ describe("what a kit item opens", () => {
 
 describe("the top block's control", () => {
 	it("is Add, then In your kits once added", () => {
-		expect(addControl({ installed: null, isMaker: false })).toBe("add");
-		expect(addControl({ installed: INSTALLED, isMaker: false })).toBe(
-			"in_your_kits"
-		);
+		expect(addControl({ installed: null })).toBe("add");
+		expect(addControl({ installed: INSTALLED })).toBe("in_your_kits");
 	});
 
-	it("offers the maker no Add on their own kit", () => {
-		expect(addControl({ installed: null, isMaker: true })).toBeNull();
+	it("lets a maker who removed their copy add it back", () => {
+		expect(addControl({ installed: null })).toBe("add");
 	});
 });
 

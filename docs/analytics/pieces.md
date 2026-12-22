@@ -14,7 +14,7 @@ Server (`packages/backend/convex/pieces/analytics.ts`), keyed by profile id:
 
 | Event | When | Properties |
 |---|---|---|
-| `piece_started` | a generate held credits and queued a piece | `origin` (make_tab, kindling), `length_s`, `price`, `plan`, `instrumental`, `lyrics` (none, own, drafted), `sections_edited`, `edited_description`, `edited_lyrics`, `edited_sections`, `words_reused`, `made_again`, `pieceId` |
+| `piece_started` | a generate held credits and queued a piece | `origin` (make_tab, kindling, kit: "Make a piece for this kit"), `length_s`, `price`, `plan`, `instrumental`, `lyrics` (none, own, drafted), `sections_edited`, `edited_description`, `edited_lyrics`, `edited_sections`, `words_reused`, `made_again`, `pieceId` |
 | `piece_blocked` | a generate refused before holding | `reason` (making_one, daily_cap, paused, insufficient_credits; also checks_spent, the daily draft-check cap, which #993 didn't list), `length_s`, `plan` |
 | `piece_refused` | Xolace or ElevenLabs turned the words away (never a crisis) | `kind` (content, names, harmful, unavailable), `length_s`, `plan` |
 | `piece_ready` | a piece settled | `wait_bucket`, `duration_short`, `length_s`, `price`, `plan`, `pieceId` |
@@ -29,14 +29,14 @@ App (`apps/mobile/src/lib/piece-analytics.ts`):
 |---|---|---|
 | `piece_offer_shown` | once per twig on the device, the first time its card shows "Make one for this" | `pathId`, `order`, `topScore` |
 | `piece_offer_tapped` | Make one for this | `pathId`, `order`, `topScore` |
-| `piece_composer_opened` | a visit to the composer starts | `entry` (make_tab, kindling, make_again, use_these_words), `plan` (free, plus; left off while Xolace+ status is still loading) |
+| `piece_composer_opened` | a visit to the composer starts | `entry` (make_tab, kindling, kit, make_again, use_these_words), `plan` (free, plus; left off while Xolace+ status is still loading) |
 | `piece_composer_left` | a visit ended with no piece started | `had_words` |
 | `piece_draft_asked` | Draft for me, or the Sections sheet's draft | `what` (description, lyrics, sections; `lyrics` drafts lyrics, and the description too when it's empty; with Lyrics on, the chip's menu picks `lyrics` (drafted on an empty card, written new, or the card's lines finished) or `description`, a polish of the description written) |
 | `piece_make_again_tapped` | ⋯ › Make again | `pieceId` |
 | `piece_words_reused` | "Use these words", Use this, Edit mine | `pieceId` |
 | `piece_short_shown` | the short-of-credits line, once a visit | `entry`, `length_s`, `price`, `plan`, `short_by` (up_to_100, up_to_300, more) |
 | `piece_shorter_picked` | the line's shorter length | `from_length_s`, `to_length_s` |
-| `piece_played` | a play starts (not a resume) | `pieceId`, `origin`, `surface` (thread, player, kindling; also list, the Make tab's list, which #993 didn't list), `first_play` (the first play of a New piece only, never a replay) |
+| `piece_played` | a play starts (not a resume) | `pieceId`, `origin`, `surface` (thread, player, kindling; a play from a kit item sends none, only `tool_used`; also list, the Make tab's list, which #993 didn't list), `first_play` (the first play of a New piece only, never a replay) |
 | `piece_finished` | a play reaches the end | same as `piece_played` |
 | `piece_notice_shown` | the in-app banner | `outcome` |
 | `piece_notice_opened` | the banner or the push, tapped | `via` (banner, push), `outcome` |

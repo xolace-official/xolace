@@ -15,7 +15,7 @@ export type KitCard = KitsSection["kits"][number];
 export type KitMaker = KitCard["maker"];
 export type KitNeed = KitCard["needs"][number];
 type Page = FunctionReturnType<typeof api.kits.page.get>;
-export type KitPageKit = Extract<Page, { kind: "shelf" }>["kit"];
+export type KitPageKit = Exclude<Page, { kind: "closed" }>["kit"];
 export type KitPageItem = KitPageKit["items"][number];
 
 export const KNOWN_KINDS = [
@@ -68,6 +68,20 @@ export function coverTokens(coverKey: string): readonly [string, string] {
 		: DEFAULT_COVER;
 }
 
+type PersonCredit = Extract<
+	NonNullable<KitMaker["credit"]>,
+	{ kind: "person" }
+>;
+
+/** "Ama · KNUST", or "Ama" when their credit shows no campus. */
+function personName(type: KitMaker["type"], credit: PersonCredit): string {
+	const name =
+		type === "xolacer"
+			? SUPPORT_KIT.xolacer(credit.firstName)
+			: credit.firstName;
+	return credit.campus ? `${name} · ${credit.campus}` : name;
+}
+
 /** "Ama · KNUST", "With Campus Care", "Xolace team"; null when there's no credit to show. */
 export function makerLine(maker: KitMaker): string | null {
 	const { credit } = maker;
@@ -75,13 +89,8 @@ export function makerLine(maker: KitMaker): string | null {
 		return null;
 	}
 	switch (credit.kind) {
-		case "person": {
-			const name =
-				maker.type === "xolacer"
-					? SUPPORT_KIT.xolacer(credit.firstName)
-					: credit.firstName;
-			return credit.campus ? `${name} · ${credit.campus}` : name;
-		}
+		case "person":
+			return personName(maker.type, credit);
 		case "partner":
 			return SUPPORT_KIT.withPartner(credit.name);
 		case "team":
@@ -91,6 +100,38 @@ export function makerLine(maker: KitMaker): string | null {
 		default:
 			return null;
 	}
+}
+
+/** The maker's name inside a sentence; null for a credit this build doesn't know. */
+function makerName({ credit, type }: KitMaker): string | null {
+	switch (credit?.kind) {
+		case "person":
+			return personName(type, credit);
+		case "partner":
+			return credit.name;
+		case "team":
+		case "former":
+			return SUPPORT_KIT.maker[credit.kind];
+		default:
+			return null;
+	}
+}
+
+/**
+ * The credit every remix carries, however much it changed (#1239): "Remixed
+ * from ‹kit› by ‹maker›", or "Remixed from a kit on Xolace" while the server
+ * sends no names. Null for a kit that isn't a remix.
+ */
+export function remixLine({
+	remixOf,
+}: Pick<KitCard, "remixOf">): string | null {
+	if (!remixOf) {
+		return null;
+	}
+	const { original } = remixOf;
+	return original
+		? SUPPORT_KIT.remixedFrom(original.name, makerName(original.maker))
+		: SUPPORT_KIT.remixedFromAKit;
 }
 
 /** Xolacers and partners carry the vouched mark: it vouches for the person, not the results. */

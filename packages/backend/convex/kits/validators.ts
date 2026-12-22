@@ -40,10 +40,8 @@ export const shelfStateValidator = v.union(
 );
 
 /** What an item's text says, the same shape as a tool memory item. */
-const itemText = {
+const itemWords = {
 	howToTell: v.string(),
-	/** Stable across versions; a new key when what the item opens changes. */
-	itemKey: v.string(),
 	name: v.string(),
 	/** The maker's "why it helped me". Never becomes a memory item. */
 	note: v.optional(v.string()),
@@ -51,12 +49,23 @@ const itemText = {
 	whenToUse: v.string(),
 };
 
+const itemText = {
+	...itemWords,
+	/** Stable across versions; a new key when what the item opens changes. */
+	itemKey: v.string(),
+};
+
+/** What Xolace flags in an item's words before anyone else reads them (#1191). */
+export const wordingFlagValidator = v.union(
+	v.literal("names_person"),
+	v.literal("names_condition")
+);
+export type WordingFlag = Infer<typeof wordingFlagValidator>;
+
 /** Who wrote an item's words, and which of Xolace's flags the maker kept. */
 const itemProvenance = {
 	draftedBy: v.union(v.literal("xolace"), v.literal("maker")),
-	keptFlags: v.optional(
-		v.array(v.union(v.literal("names_person"), v.literal("names_condition")))
-	),
+	keptFlags: v.optional(v.array(wordingFlagValidator)),
 };
 
 /**
@@ -98,8 +107,73 @@ export const kitItemValidator = v.union(
 		kind: v.literal("plain"),
 	})
 );
+/**
+ * One item as its maker saves it (#1238): a kit item without its key, which
+ * the server mints. A piece is the maker's own, by its id (#1239).
+ */
+const madeItem = {
+	...itemWords,
+	...itemProvenance,
+	/** The maker's own tool it was drafted from: they keep that, not a copy. */
+	toolId: v.optional(v.id("memory_items")),
+};
+export const madeItemValidator = v.union(
+	v.object({
+		...madeItem,
+		contentKey: v.string(),
+		kind: keyedKind,
+	}),
+	v.object({
+		...madeItem,
+		kind: v.union(v.literal("vent"), v.literal("reflection")),
+	}),
+	v.object({
+		...madeItem,
+		action: v.optional(plainActionValidator),
+		kind: v.literal("plain"),
+	})
+);
+export type MadeItem = Infer<typeof madeItemValidator>;
 export type KitItem = Infer<typeof kitItemValidator>;
 export type KitItemKind = KitItem["kind"];
+
+/**
+ * One item a draft holds, before Xolace looks at its words: one of the maker's
+ * own tools (#1238), an item of the kit they're remixing, or something of
+ * Xolace's it picks from (#1239).
+ */
+export const draftToolValidator = v.object({
+	action: v.optional(plainActionValidator),
+	contentKey: v.optional(v.string()),
+	howToTell: v.string(),
+	/** Unique in the draft; nothing the app sends back. */
+	key: v.string(),
+	kind: v.union(
+		v.literal("exercise"),
+		v.literal("track"),
+		v.literal("read"),
+		v.literal("xolacer"),
+		v.literal("piece"),
+		v.literal("vent"),
+		v.literal("reflection"),
+		v.literal("plain")
+	),
+	name: v.string(),
+	/** In the kit as drafted; the rest are offered beside them. */
+	picked: v.boolean(),
+	steps: v.array(v.string()),
+	/** The tool it's drafted from, sent back on save. */
+	toolId: v.optional(v.id("memory_items")),
+	whenToUse: v.string(),
+});
+
+/** Which way into the maker a kit started from (#1191): one maker, one draft. */
+export const madeFromValidator = v.union(
+	v.literal("tools"),
+	v.literal("scratch"),
+	v.literal("remix")
+);
+export type MadeFrom = Infer<typeof madeFromValidator>;
 
 /**
  * Where an add came from (#1223, amending #1217's list): the shelf or a kit's
@@ -126,16 +200,26 @@ export const reachOutFillValidator = v.union(
 
 /** One kit item in someone's installed kit: membership, never the words. */
 export const installItemValidator = v.object({
+	/**
+	 * The maker's own tool the item stood for until it was forgotten or deleted
+	 * (`./ownTools.ts`): undoing the forget points `toolId` back at it.
+	 */
+	goneToolId: v.optional(v.id("memory_items")),
 	/** Back-offs for unasked offers (#1195): "heavier" answers, ignored offers. */
 	heavierCount: v.optional(v.number()),
 	ignoredCount: v.optional(v.number()),
 	itemKey: v.string(),
+	/**
+	 * Set on the maker's copy when `toolId` is a tool of their own the item was
+	 * drafted from (#1238): no kit tool was made, and the kit never deletes it.
+	 */
+	own: v.optional(v.literal(true)),
 	/** Not offered again before this. */
 	quietUntil: v.optional(v.number()),
 	reachOut: v.optional(reachOutFillValidator),
 	removed: v.optional(v.boolean()),
 	timerMinutes: v.optional(v.number()),
-	/** The tool chain the item became: its first version's id. */
+	/** The tool chain the item became, or is (`own`): its first version's id. */
 	toolId: v.id("memory_items"),
 	userEditedAt: v.optional(v.number()),
 	/** The kit version this item last took its words from. */
@@ -155,13 +239,27 @@ export const clientNeedValidator = v.object({
 	slug: v.string(),
 });
 
+/**
+ * What a remix says of the kit it was made from (`./remix.ts`): its name and
+ * maker, or neither ("a kit on Xolace").
+ */
+export const remixOfValidator = v.object({
+	original: v.optional(
+		v.object({ maker: clientMakerValidator, name: v.string() })
+	),
+});
+
 export const kitCardValidator = v.object({
 	coverKey: v.string(),
 	id: v.id("kits"),
 	itemKinds: v.array(v.string()),
+	/** Their copy of a kit shared by link, which Xolace hasn't checked (#1240). */
+	linkOnly: v.optional(v.literal(true)),
 	maker: clientMakerValidator,
 	name: v.string(),
 	needs: v.array(clientNeedValidator),
+	/** Set on a remix, however much it changed. */
+	remixOf: v.optional(remixOfValidator),
 });
 
 export const clientItemValidator = v.object({

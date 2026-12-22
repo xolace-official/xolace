@@ -59,7 +59,7 @@ export async function purgeInstall(
 /**
  * One item of their installed kit gone: its entry stays, marked removed, so an
  * update leaves it removed and it can be added back; its tool chain goes in
- * batches.
+ * batches. A tool of the maker's own (`own`) stays theirs, all of it.
  */
 export async function purgeItem(
 	ctx: MutationCtx,
@@ -71,6 +71,8 @@ export async function purgeItem(
 			i.itemKey === entry.itemKey
 				? {
 						itemKey: entry.itemKey,
+						...(entry.own ? { own: entry.own } : {}),
+						...(entry.goneToolId ? { goneToolId: entry.goneToolId } : {}),
 						removed: true,
 						toolId: entry.toolId,
 						version: entry.version,
@@ -78,6 +80,17 @@ export async function purgeItem(
 				: i
 		),
 	});
+	if (!entry.own) {
+		await purgeItemTool(ctx, install, entry);
+	}
+}
+
+/** The kit tool one item of their installed kit became, gone in batches. */
+export async function purgeItemTool(
+	ctx: MutationCtx,
+	install: Doc<"kit_installs">,
+	entry: InstallItem
+): Promise<void> {
 	await startPurge(ctx, install, {
 		chainId: entry.toolId,
 		itemKey: entry.itemKey,

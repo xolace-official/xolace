@@ -9,9 +9,8 @@ import {
 	type QueryCtx,
 } from "../_generated/server";
 import { checkPieceWords } from "../ai/pieces/check";
-import { resourcesFor } from "../ai/safeguard";
 import { holdFixed, readCredits, refill } from "../credits/credits";
-import { raiseEscalation } from "../escalation/events";
+import { raiseWordsCrisis } from "../escalation/words";
 import { requireAuth } from "../lib/auth";
 import {
 	PIECE_DESCRIPTION_MAX_CHARS,
@@ -20,7 +19,6 @@ import {
 	piecePrice,
 } from "../lib/shared";
 import { talkPeakValidator } from "../lib/validators";
-import { countryOf } from "../preferences/country";
 import {
 	captureBlocked,
 	capturePiece,
@@ -111,6 +109,8 @@ export async function makingPiece(
 }
 
 const tapArgs = {
+	/** Tapped from "Make a piece for this kit" (#1239): the piece's origin. */
+	forKit: v.optional(v.literal(true)),
 	lengthS: v.number(),
 	price: v.number(),
 	requestId: v.string(),
@@ -123,6 +123,13 @@ const tapArgs = {
 };
 const tapValidator = v.object(tapArgs);
 type Tap = Infer<typeof tapValidator>;
+
+function originOf(tap: Tap): Doc<"pieces">["origin"] {
+	if (tap.twigId) {
+		return "kindling";
+	}
+	return tap.forKit ? "kit" : "make";
+}
 
 async function answerBefore(
 	ctx: QueryCtx,
@@ -221,18 +228,7 @@ export const turnAway = internalMutation({
 			await captureRefused(ctx, profile._id, kind, lengthS);
 		}
 		if (kind === "crisis") {
-			await raiseEscalation(ctx, {
-				actionTaken: "crisis_line_presented",
-				emotionalProfileId: profile._id,
-				resourcesPresented: resourcesFor(
-					"crisis",
-					await countryOf(ctx, profile._id)
-				),
-				source: "piece",
-				triggerConfidence: peak?.triggerConfidence ?? 0,
-				triggerEvidence: peak?.triggerEvidence ?? "piece check: crisis",
-				triggerType: peak?.triggerType ?? "implicit_risk_language",
-			});
+			await raiseWordsCrisis(ctx, profile._id, "piece", peak);
 		}
 		return null;
 	},
@@ -265,6 +261,7 @@ export const hold = internalMutation({
 			await captureBlocked(ctx, profile._id, "short", tap.lengthS);
 			return { outcome: "short" as const, price, total };
 		}
+		const origin = originOf(tap);
 		const earlier = madeFrom && (await ctx.db.get("pieces", madeFrom));
 		const pieceId = await ctx.db.insert("pieces", {
 			description,
@@ -277,7 +274,7 @@ export const hold = internalMutation({
 			}),
 			modelId: PIECE_MODEL_ID,
 			...(sections && { sections }),
-			origin: tap.twigId ? "kindling" : "make",
+			origin,
 			price,
 			requestedAt: now,
 			requestId: tap.requestId,
@@ -301,7 +298,7 @@ export const hold = internalMutation({
 			...startedFlags(composed, { lyrics, sections }),
 			length_s: tap.lengthS,
 			made_again: earlier?.emotionalProfileId === profile._id,
-			origin: tap.twigId ? "kindling" : "make_tab",
+			origin: origin === "make" ? "make_tab" : origin,
 			pieceId,
 			plan: await planOf(ctx, profile._id),
 			price,

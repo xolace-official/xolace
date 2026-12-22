@@ -4,6 +4,7 @@ import { PressScale } from "@/components/shared/press-scale";
 import { KindStrip } from "@/components/support-kit/kind-strip";
 import { KitCover } from "@/components/support-kit/kit-cover";
 import { MakerLine } from "@/components/support-kit/maker-line";
+import { RemixLine } from "@/components/support-kit/remix-line";
 import type { KitCard as Card } from "@/components/support-kit/support-kit-model";
 
 /** A kit on a rail: cover, name, maker line and its item kinds. */
@@ -32,6 +33,7 @@ export function KitCard({
 					{kit.name}
 				</AppText>
 				<MakerLine maker={kit.maker} />
+				<RemixLine kit={kit} />
 				<KindStrip kinds={kit.itemKinds} />
 			</View>
 		</PressScale>

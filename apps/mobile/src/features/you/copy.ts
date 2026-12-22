@@ -123,7 +123,7 @@ export const COPY = {
 		bring: "What you bring most",
 		chip: (word: string) => word,
 		kits: {
-			added: (n: number) => (n === 1 ? "1 kit added" : `${n} kits added`),
+			added: (n: number) => (n === 1 ? "1 kit" : `${n} kits`),
 			none: "Find what helped someone else",
 			title: "Your kits",
 		},

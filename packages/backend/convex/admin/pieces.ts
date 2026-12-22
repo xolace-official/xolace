@@ -10,6 +10,7 @@ import {
 } from "../pieces/pause";
 import { refusalsByDay } from "../pieces/refusals";
 import { daysBack, failuresOn, usageOn } from "../pieces/usage";
+import { pieceOriginValidator } from "../pieces/validators";
 
 const USAGE_DAYS = 30;
 const MS_PER_MINUTE = 60_000;
@@ -142,7 +143,7 @@ export const makerPieces = adminQuery({
 			lengthS: v.number(),
 			madeAt: v.number(),
 			modelId: v.string(),
-			origin: v.union(v.literal("make"), v.literal("kindling")),
+			origin: pieceOriginValidator,
 			pieceId: v.id("pieces"),
 			price: v.number(),
 			state: v.literal("ready"),

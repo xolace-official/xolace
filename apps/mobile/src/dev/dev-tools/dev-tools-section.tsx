@@ -87,6 +87,12 @@ export function DevToolsSection() {
 				/>
 				<TileRow
 					icon={I.memory}
+					label="Seed tools that keep helping"
+					onPress={dev.seedHelpingTools}
+					testID="dev-seed-helping-tools"
+				/>
+				<TileRow
+					icon={I.memory}
 					label="Seed memory items"
 					onPress={dev.seedMemory}
 					testID="dev-seed-memory"

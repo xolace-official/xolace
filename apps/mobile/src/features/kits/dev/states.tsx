@@ -1,17 +1,19 @@
 import type { DevState } from "@/dev/dev-state";
 import { FixtureKitPage } from "./fixture-kit-page";
+import { FixtureShareAsk } from "./fixture-share-ask";
 import { FixtureYourKits } from "./fixture-your-kits";
 import {
 	FILLED_CONTACTS,
+	FOUND,
 	GONE_KIT,
 	INSTALLED,
 	INSTALLED_FILLED,
 	INSTALLED_PERSON,
 	INSTALLED_REMOVED,
-	TEAM_KIT,
+	REMIX_KIT,
 	XOLACER_KIT,
-	YOUR_INSTALLED,
 } from "./fixtures";
+import { MAKE_OFFER, YOUR_INSTALLED, YOUR_MADE } from "./fixtures-your-kits";
 
 const PAGE = { headerShown: true, title: "" };
 
@@ -20,48 +22,73 @@ export const devStates: readonly DevState[] = [
 	{
 		id: "kit",
 		options: PAGE,
-		Screen: () => (
-			<FixtureKitPage
-				state={{
-					contacts: {},
-					installed: null,
-					isMaker: false,
-					kit: TEAM_KIT,
-					phase: "ready",
-				}}
-			/>
-		),
+		Screen: () => <FixtureKitPage state={FOUND} />,
 		title: "Kit page: a team kit",
 	},
 	{
 		id: "kit-xolacer",
 		options: PAGE,
+		Screen: () => <FixtureKitPage state={{ ...FOUND, kit: XOLACER_KIT }} />,
+		title: "Kit page: a Xolacer's, unknown cover and item kind",
+	},
+	{
+		id: "kit-remix",
+		options: PAGE,
+		Screen: () => (
+			<FixtureKitPage
+				state={{ ...FOUND, installed: INSTALLED, kit: REMIX_KIT }}
+			/>
+		),
+		title: "Kit page: a remix, added, with its maker's piece",
+	},
+	{
+		id: "kit-link-only",
+		options: PAGE,
+		Screen: () => (
+			<FixtureKitPage
+				state={{ ...FOUND, kit: REMIX_KIT, linkOnly: true, unchecked: true }}
+			/>
+		),
+		title: "Kit page: someone else's, shared by link",
+	},
+	{
+		id: "kit-yours-shared",
+		options: PAGE,
 		Screen: () => (
 			<FixtureKitPage
 				state={{
-					contacts: {},
-					installed: null,
-					isMaker: false,
-					kit: XOLACER_KIT,
-					phase: "ready",
+					...FOUND,
+					installed: INSTALLED,
+					isMaker: true,
+					kit: REMIX_KIT,
+					linkOnly: true,
+					sharing: true,
 				}}
 			/>
 		),
-		title: "Kit page: a Xolacer's, unknown cover and item kind",
+		title: "Kit page: your own kit, shared by link",
+	},
+	{
+		id: "kit-share-ask",
+		Screen: () => (
+			<FixtureShareAsk ask={{ firstName: true, flagged: 2, piece: true }} />
+		),
+		title: "Before you send it: name, two parts, a piece",
+	},
+	{
+		id: "kit-share-ask-unread",
+		Screen: () => (
+			<FixtureShareAsk
+				ask={{ firstName: false, flagged: null, piece: false }}
+			/>
+		),
+		title: "Before you send it: words not looked over",
 	},
 	{
 		id: "kit-yours",
 		options: PAGE,
 		Screen: () => (
-			<FixtureKitPage
-				state={{
-					contacts: {},
-					installed: null,
-					isMaker: true,
-					kit: XOLACER_KIT,
-					phase: "ready",
-				}}
-			/>
+			<FixtureKitPage state={{ ...FOUND, isMaker: true, kit: XOLACER_KIT }} />
 		),
 		title: "Kit page: your own kit",
 	},
@@ -70,13 +97,7 @@ export const devStates: readonly DevState[] = [
 		options: PAGE,
 		Screen: () => (
 			<FixtureKitPage
-				state={{
-					contacts: {},
-					installed: INSTALLED,
-					isMaker: false,
-					kit: GONE_KIT,
-					phase: "ready",
-				}}
+				state={{ ...FOUND, installed: INSTALLED, kit: GONE_KIT }}
 			/>
 		),
 		title: "Kit page: added, with an exercise that's gone",
@@ -87,11 +108,9 @@ export const devStates: readonly DevState[] = [
 		Screen: () => (
 			<FixtureKitPage
 				state={{
+					...FOUND,
 					contacts: FILLED_CONTACTS,
 					installed: INSTALLED_FILLED,
-					isMaker: false,
-					kit: TEAM_KIT,
-					phase: "ready",
 				}}
 			/>
 		),
@@ -101,15 +120,7 @@ export const devStates: readonly DevState[] = [
 		id: "kit-person",
 		options: PAGE,
 		Screen: () => (
-			<FixtureKitPage
-				state={{
-					contacts: {},
-					installed: INSTALLED_PERSON,
-					isMaker: false,
-					kit: TEAM_KIT,
-					phase: "ready",
-				}}
-			/>
+			<FixtureKitPage state={{ ...FOUND, installed: INSTALLED_PERSON }} />
 		),
 		title: "Kit page: added, one of their people in the slot",
 	},
@@ -117,15 +128,7 @@ export const devStates: readonly DevState[] = [
 		id: "kit-removed-item",
 		options: PAGE,
 		Screen: () => (
-			<FixtureKitPage
-				state={{
-					contacts: {},
-					installed: INSTALLED_REMOVED,
-					isMaker: false,
-					kit: TEAM_KIT,
-					phase: "ready",
-				}}
-			/>
+			<FixtureKitPage state={{ ...FOUND, installed: INSTALLED_REMOVED }} />
 		),
 		title: "Kit page: added, first item removed (Add it back)",
 	},
@@ -135,12 +138,9 @@ export const devStates: readonly DevState[] = [
 		Screen: () => (
 			<FixtureKitPage
 				state={{
+					...FOUND,
 					changing: { itemKey: "i2", kind: "remove" },
-					contacts: {},
 					installed: INSTALLED_REMOVED,
-					isMaker: false,
-					kit: TEAM_KIT,
-					phase: "ready",
 				}}
 			/>
 		),
@@ -162,14 +162,26 @@ export const devStates: readonly DevState[] = [
 		id: "your-kits",
 		options: { headerShown: true, title: "Your kits" },
 		Screen: () => (
-			<FixtureYourKits state={{ installed: YOUR_INSTALLED, phase: "ready" }} />
+			<FixtureYourKits
+				remixed={[{ kitName: "First week on campus", times: 1 }]}
+				state={{
+					installed: YOUR_INSTALLED,
+					made: YOUR_MADE,
+					offer: null,
+					phase: "ready",
+				}}
+			/>
 		),
-		title: "Your kits: two added",
+		title: "Your kits: one made and remixed by someone, two added",
 	},
 	{
 		id: "your-kits-empty",
 		options: { headerShown: true, title: "Your kits" },
-		Screen: () => <FixtureYourKits state={{ installed: [], phase: "ready" }} />,
-		title: "Your kits: none yet",
+		Screen: () => (
+			<FixtureYourKits
+				state={{ installed: [], made: [], offer: MAKE_OFFER, phase: "ready" }}
+			/>
+		),
+		title: "Your kits: none yet, offered to make one",
 	},
 ];

@@ -3,7 +3,7 @@
 What the "Support kits" PostHog dashboard reads (#1223, spec #1230). Rules for every
 event: `.agents/rules/analytics.md`. Change an event and this file in the same PR.
 
-**Never sent:** a kit id, a need, an item name, a maker or a note. Per-kit numbers come
+**Never sent:** a kit id, a share link or its id, a need, an item name, a maker or a note. Per-kit numbers come
 from Convex, never PostHog.
 
 ## Events
@@ -12,13 +12,15 @@ App (`apps/mobile/src/lib/kit-analytics.ts`, called only from data hooks):
 
 | Event | When | Properties |
 |---|---|---|
-| `kit_page_opened` | a kit's page shows a kit on the shelf, once per kit per visit | `from` (shelf, link, installed), `kit_source` (shelf, link_only), `maker_type` (team, xolacer, partner, user) |
+| `kit_page_opened` | a kit's page shows a kit, on the shelf or shared by link, once per kit per visit; not to its own maker | `from` (shelf, link, installed), `kit_source` (shelf, link_only), `maker_type` (team, xolacer, partner, user) |
+| `kit_link_shared` | the phone's share sheet passed a kit's link on (closing the sheet sends nothing; Android can't tell the two apart) | `kit_source` (shelf, link_only), `own_kit` (they made it) |
 
 Server (`packages/backend/convex/kits/analytics.ts`, `convex/memory/analytics.ts`):
 
 | Event | When | Properties |
 |---|---|---|
 | `kit_installed` | `kits.install.add` makes a new installed copy (not a re-add, not the maker's own) | `install_source` (shelf, link_in_app, link_after_install_referrer, link_after_install_paste), `item_count`, `kit_source`, `maker_type` |
+| `kit_made` | `kits.make.save` saves a kit someone made | `from` (own_tools, scratch, remix), `prompted` (Xolace offered it) |
 | `kit_uninstalled` | `kits.install.uninstall` takes an installed copy (not the maker's own) | `days_installed` (under_1, 1_to_6, 7_to_29, 30_to_89, 90_plus), `kit_source`, `maker_type` |
 | `tool_used` | `memory.tools.markUsed` marks a tool used on finishing its content, for every tool; nothing with memory off | `origin` (own, kit), `item_kind` (exercise, track, read, xolacer, piece, vent, reflection, plain), `signal`, `plan` (free, plus), `from_stress_experiment`, plus `kit_source` and `maker_type` on kit tools |
 
@@ -40,6 +42,8 @@ the tickets that send them.
 
 - **Page opens by way in:** `kit_page_opened` broken down by `from`.
 - **Who makes what gets opened:** `kit_page_opened` broken down by `maker_type`.
+- **Shares:** `kit_link_shared` broken down by `kit_source`, against `kit_installed` where
+  `install_source` is a link.
 - **Adds:** `kit_installed` broken down by `install_source` and `maker_type`.
 - **Removals:** `kit_uninstalled` broken down by `days_installed`, against `kit_installed`
   over the same weeks.

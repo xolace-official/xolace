@@ -45,6 +45,8 @@ const OPENED_FROM = {
 	kindling: { alone: false },
 	// A support kit's exercise item (#1234): plays the exercise it names, by title.
 	kit: { alone: true },
+	// The care sheet over a kit's "for when…" line that read as a crisis (#1239).
+	kit_words: { alone: true },
 	letter: { alone: true },
 	piece: { alone: true },
 	today: { alone: true },
@@ -129,7 +131,10 @@ export function closeLabel(from: SitFrom, stage: Stage): string {
 	if (stage === "pre" && from === "letter") {
 		return COPY.backToLetter;
 	}
-	if (stage === "pre" && (from === "piece" || from === "gift")) {
+	if (
+		stage === "pre" &&
+		(from === "piece" || from === "gift" || from === "kit_words")
+	) {
 		return COPY.backToWords;
 	}
 	return COPY.leave;

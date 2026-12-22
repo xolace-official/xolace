@@ -161,6 +161,11 @@ export const FIXED_ACHIEVEMENTS = [
 		"Borrowed a kit",
 		"You took on what helped someone else."
 	),
+	exploring(
+		"first-kit-made",
+		"Made a kit",
+		"You put what helps you all in one place."
+	),
 	exploring("widget-opened", "One tap in", "You found a quicker way in."),
 	exploring(
 		"widget-placed",

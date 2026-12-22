@@ -2,6 +2,7 @@ import { router } from "expo-router";
 import type { KitPageState } from "../kit-page-data";
 import { KitPageProvider } from "../kit-page-data";
 import { KitPageScreen } from "../kit-page-screen";
+import { NO_SHARE } from "./fixtures";
 
 /** The kit page on fixtures: no backend; only the crisis link and Your kits go anywhere. */
 export function FixtureKitPage({ state }: { state: KitPageState }) {
@@ -15,13 +16,16 @@ export function FixtureKitPage({ state }: { state: KitPageState }) {
 					getHelp: () => router.push("/crisis-resources"),
 					openItem: () => undefined,
 					reachOut: () => undefined,
+					remix: () => undefined,
 					removeItem: () => undefined,
 					removeKit: () => undefined,
 					restoreItem: () => undefined,
 					setTimerMinutes: () => undefined,
 					startTimer: () => undefined,
+					stopSharing: () => undefined,
 					viewYourKits: () => router.push("/kits"),
 				},
+				share: NO_SHARE,
 				state,
 			}}
 		>

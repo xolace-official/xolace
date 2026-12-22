@@ -1,0 +1,97 @@
+# Share a kit you made by link, stop, share again, then open it as someone new (#1240).
+# Needs what kits-make-from-tools needs (E2E_ENABLED=1, DEV_TOOLS_ENABLED=true,
+# a dev build, ANTHROPIC_API_KEY) and OPENAI_API_KEY: the first share's words are
+# checked for safety and for things only the maker knows (a few short calls).
+# "Call with Kofi", a seeded tool, is what the second check counts. Each link
+# opens through a script (macOS, no `argent link`). iOS draws its share sheet in
+# another process, which flow steps can't see: a raw tool waits for it, and a tap
+# by position picks Copy. Typing closes the keyboard, so the sheet settles first.
+version: 2
+requires:
+  platform: ios
+steps:
+  - echo: Someone makes a kit from their tools on a lighter day
+  - run: kits-make-from-tools
+  - echo: Its page offers Share; the first one asks for a name and names the item only they know
+  - tap: { id: your-kits-made-0 }
+  - await: { visible: { id: kit-share }, timeout: 10000 }
+  - await: { idle: true }
+  - tap: { id: kit-share }
+  - await: { visible: { id: kit-share-name }, timeout: 40000 }
+  - await: { visible: { id: kit-share-flagged } }
+  - await: { idle: true }
+  - type: { into: { id: kit-share-name }, text: "Efua" }
+  - echo: The phone's share sheet holds the link alone
+  - await: { idle: true }
+  - tap: { id: kit-share-send }
+  - tool: await-ui-element
+    args: { condition: visible, selector: { identifier: LP.CaptionBar.BottomCaption }, timeoutMs: 20000 }
+  - wait: 1000
+  - tap: { x: 0.17, y: 0.89 }
+  - await: { visible: { id: kit-shared-by-link }, timeout: 10000 }
+  - await: { idle: true }
+  - echo: Stop sharing closes the link for good, with no reason given
+  - tap: "More"
+  - await: { visible: "Stop sharing" }
+  - await: { idle: true }
+  - tap: "Stop sharing"
+  - await: { visible: "Stop sharing this kit?" }
+  - await: { idle: true }
+  - tap: "Stop sharing"
+  - await: { hidden: { id: kit-shared-by-link }, timeout: 10000 }
+  - script: { path: scripts/open-latest-kit-link.mjs, timeout: 60000 }
+  - await: { visible: "This kit isn't available anymore", timeout: 15000 }
+  - echo: Sharing again asks for the name again, and makes a new link
+  - tap: { id: BackButton }
+  - await: { visible: { id: kit-share }, timeout: 10000 }
+  - await: { idle: true }
+  - tap: { id: kit-share }
+  - await: { visible: { id: kit-share-name }, timeout: 40000 }
+  - await: { idle: true }
+  - type: { into: { id: kit-share-name }, text: "Efua" }
+  - await: { idle: true }
+  - tap: { id: kit-share-send }
+  - tool: await-ui-element
+    args: { condition: visible, selector: { identifier: LP.CaptionBar.BottomCaption }, timeoutMs: 20000 }
+  - wait: 1000
+  - tap: { x: 0.17, y: 0.89 }
+  - await: { visible: { id: kit-shared-by-link }, timeout: 10000 }
+  - await: { idle: true }
+  - echo: Someone new opens it before finishing intake, so it waits
+  - tool: open-url
+    args: { url: "xolace://e2e-sign-in?reset=1" }
+  - await: { visible: { id: intake-begin }, timeout: 40000 }
+  - script: { path: scripts/open-latest-kit-link.mjs, timeout: 60000 }
+  - wait: 2000
+  - assert: { hidden: { id: kit-page } }
+  - echo: Once they're in, it opens by itself, marked as unchecked
+  - tool: open-url
+    args: { url: "xolace://e2e-sign-in?onboarded=1" }
+  - await: { visible: { id: kit-shared-by-link }, timeout: 60000 }
+  - await: { visible: "Efua" }
+  - wait: 6000
+  - when: { visible: { id: arrival-close } }
+    steps:
+      - tap: { id: arrival-close }
+      - await: { hidden: { id: arrival-close } }
+  - echo: A phone with the Xolace widget earns a second badge
+  - wait: 3000
+  - when: { visible: { id: arrival-close } }
+    steps:
+      - tap: { id: arrival-close }
+      - await: { hidden: { id: arrival-close } }
+  - echo: Adding asks every time; Not now adds nothing
+  - await: { visible: { id: kit-add } }
+  - await: { idle: true }
+  - tap: { id: kit-add }
+  - await: { visible: "Not now" }
+  - await: { idle: true }
+  - tap: "Not now"
+  - await: { hidden: "Not now" }
+  - await: { idle: true }
+  - assert: { visible: { id: kit-add } }
+  - tap: { id: kit-add }
+  - await: { visible: "Add anyway" }
+  - await: { idle: true }
+  - tap: "Add anyway"
+  - await: { visible: { id: kit-in-your-kits }, timeout: 10000 }

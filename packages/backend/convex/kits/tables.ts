@@ -11,8 +11,8 @@ import {
 
 /**
  * Support kits (#1217). This file holds the tables the shelf, a kit's page
- * and an installed kit read; links, stats, reviews, reports, maker standing, blocks
- * and notices join it in their own tickets, as new tables beside these (with
+ * and an installed kit read; stats, reviews, reports, maker standing and
+ * blocks join it in their own tickets, as new tables beside these (with
  * `kits.pendingReviewId` once `kit_reviews` exists).
  */
 export const kitsTables = {
@@ -29,8 +29,15 @@ export const kitsTables = {
 		emotionalProfileId: v.id("emotional_profiles"),
 		items: v.array(installItemValidator),
 		kitId: v.id("kits"),
+		/** The link they last added it by, if any: an item added back comes from what it opens. */
+		linkId: v.optional(v.id("kit_links")),
 		/** The per-kit "offer from this kit" switch, off when true (#1195). */
 		offersOff: v.optional(v.boolean()),
+		/**
+		 * They've saved a kit remixed from this one, and its maker was told: once
+		 * per person, however many they save (`./notices.ts`).
+		 */
+		remixNoted: v.optional(v.boolean()),
 		source: v.optional(installSourceValidator),
 		/** The version installed, and its number. */
 		version: v.number(),
@@ -42,6 +49,25 @@ export const kitsTables = {
 			"emotionalProfileId",
 			"createdAt",
 		]),
+	/**
+	 * A kit's share link (#1240): one opaque id, at most one open per kit, the
+	 * same for everyone who sends it. A delisting leaves the row open (the read
+	 * checks the kit's state); a withdrawal or takedown closes it for good, and
+	 * sharing again makes a new row. Read only through `./links.ts`.
+	 */
+	kit_links: defineTable({
+		closedAt: v.optional(v.number()),
+		createdAt: v.number(),
+		kitId: v.id("kits"),
+		/**
+		 * The version its maker last sent, checked and agreed to: what the link of
+		 * a kit off the shelf opens. Unset while only a shelf kit's.
+		 */
+		sentVersionId: v.optional(v.id("kit_versions")),
+		shareId: v.string(),
+	})
+		.index("by_shareId", ["shareId"])
+		.index("by_kitId_and_closedAt", ["kitId", "closedAt"]),
 
 	/** The needs admin curates. An app hides a slug it doesn't know. */
 	kit_needs: defineTable({
@@ -52,6 +78,23 @@ export const kitsTables = {
 		updatedAt: v.number(),
 		updatedBy: v.string(),
 	}).index("by_slug", ["slug"]),
+
+	/**
+	 * In-app notes about a kit, never pushed (`./notices.ts`). It says nothing of
+	 * who did it. Later kinds (review news, a takedown) widen `kind`.
+	 */
+	kit_notices: defineTable({
+		createdAt: v.number(),
+		/** Who reads it. */
+		emotionalProfileId: v.id("emotional_profiles"),
+		/** `remixed`: someone made their own kit from this one (#1239). */
+		kind: v.literal("remixed"),
+		kitId: v.id("kits"),
+		seenAt: v.optional(v.number()),
+	}).index("by_emotionalProfileId_and_seenAt", [
+		"emotionalProfileId",
+		"seenAt",
+	]),
 
 	/**
 	 * A purge in progress (#1236): what uninstall, removing an item, the data
@@ -108,10 +151,22 @@ export const kitsTables = {
 	 * label "Kits you made" shows (draft, link only, in review …) is derived.
 	 */
 	kits: defineTable({
+		/** The pieces of theirs, by id, the maker agreed to send with the kit (#1240). */
+		agreedPieces: v.optional(v.array(v.string())),
 		coverKey: v.string(),
 		createdAt: v.number(),
 		credit: v.optional(creditValidator),
+		/** When a link to it was first made, kept once every link is closed. */
+		linkedAt: v.optional(v.number()),
 		liveVersionId: v.optional(v.id("kit_versions")),
+		/**
+		 * Which items stood for tools of the maker's own when they removed their
+		 * copy, so adding it back copies none (`./ownTools.ts`). Never reaches a
+		 * client; gone once they add it back, and with a wipe or their account.
+		 */
+		makerTools: v.optional(
+			v.array(v.object({ itemKey: v.string(), toolId: v.id("memory_items") }))
+		),
 		makerType: makerTypeValidator,
 		/** Empty for team and partner kits. Never reaches a client. */
 		makerUserId: v.optional(v.id("emotional_profiles")),
@@ -121,12 +176,25 @@ export const kitsTables = {
 		 */
 		needs: v.array(v.string()),
 		pendingVersionId: v.optional(v.id("kit_versions")),
+		/** The kit it was remixed from; read only through `./remix.ts`. */
 		remixOfKitId: v.optional(v.id("kits")),
+		/**
+		 * The version whose words passed the check before a link goes out
+		 * (`./share.ts`), and how many parts of it still mention things only the
+		 * maker knows; `flagged` is absent when that part couldn't be read.
+		 */
+		shareCheck: v.optional(
+			v.object({
+				flagged: v.optional(v.number()),
+				versionId: v.id("kit_versions"),
+			})
+		),
 		shelf: shelfStateValidator,
 		/** The team's order on the shelf; lower first. */
 		shelfRank: v.optional(v.number()),
 		withdrawnAt: v.optional(v.number()),
 	})
 		.index("by_shelf_and_rank", ["shelf", "shelfRank"])
-		.index("by_maker", ["makerUserId"]),
+		.index("by_maker", ["makerUserId"])
+		.index("by_maker_and_shelf", ["makerUserId", "shelf"]),
 };

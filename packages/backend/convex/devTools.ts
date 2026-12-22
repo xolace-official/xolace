@@ -586,6 +586,92 @@ export const seedAnsweredToolCheckIn = mutation({
 	returns: v.id("follow_up_cards"),
 });
 
+/**
+ * Seed what "Make them a kit" waits for (#1238): three tools they told, each
+ * credited by a lighter check-in, the newest answered now so today reads
+ * lighter, and a need to pick if none is curated. One tool names a person, for
+ * the draft to flag. Not embedded.
+ */
+export const seedHelpingTools = mutation({
+	args: {},
+	handler: async (ctx) => {
+		assertDevToolsEnabled();
+		const { profile } = await requireAuth(ctx);
+		const now = Date.now();
+		if (!(await ctx.db.query("kit_needs").first())) {
+			await ctx.db.insert("kit_needs", {
+				active: true,
+				label: "Exams",
+				order: 0,
+				slug: "exams",
+				updatedAt: now,
+				updatedBy: "dev",
+			});
+		}
+		const tools = [
+			{
+				howToTell: "your head feels clearer",
+				name: "your walk round the block",
+				steps: ["Put your shoes on", "Walk to the corner and back"],
+				whenToUse: "when an exam is close and work piles up",
+			},
+			{
+				howToTell: "you've laughed at least once",
+				name: "your call with Kofi",
+				steps: ["Ring Kofi"],
+				whenToUse: "when you're stuck in your own head",
+			},
+			{
+				howToTell: "your shoulders come down",
+				name: "the box breathing",
+				steps: ["Breathe in for four", "Hold for four", "Breathe out for four"],
+				whenToUse: "when your chest gets tight",
+			},
+		];
+		for (const tool of tools) {
+			const itemId = await ctx.db.insert("memory_items", {
+				createdAt: now,
+				emotionalProfileId: profile._id,
+				importance: 0.7,
+				lastSeenAt: now,
+				latest: true,
+				origin: "stated",
+				sightings: 1,
+				source: { kind: "user" },
+				status: "confirmed",
+				text: tool.name,
+				tool,
+				type: "tool",
+				version: 1,
+			});
+			const cardId = await ctx.db.insert("follow_up_cards", {
+				anchorAnswer: "helped",
+				anchorItemId: itemId,
+				anchorKind: "tool",
+				cardText: "How's it sitting now?",
+				createdAt: now,
+				emotionalProfileId: profile._id,
+				escalationDerived: false,
+				resolvedAt: now,
+				status: "resolved",
+				tier: "standard",
+				userResponse: "lighter",
+			});
+			await ctx.db.insert("memory_outcome_events", {
+				answer: "lighter",
+				cardId,
+				createdAt: now,
+				emotionalProfileId: profile._id,
+				importance: 0.7,
+				itemId,
+				weightBefore: 0.6,
+			});
+		}
+		return null;
+	},
+	returns: v.null(),
+});
+
 async function insertToolCheckIn(
 	ctx: MutationCtx,
 	profileId: Id<"emotional_profiles">

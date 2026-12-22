@@ -29,7 +29,7 @@ export interface CareCopy {
 }
 
 /**
- * Words that read as a crisis (letters, pieces #999, a gift's note #1026): "I hear you.", who
+ * Words that read as a crisis (letters, pieces #999, a gift's note #1026, a kit #1239): "I hear you.", who
  * to talk to, Sit with this, a Xolacer, or back to what they were writing.
  * `from` is where Sit with this says it goes back to.
  */
@@ -42,7 +42,7 @@ export function CareSheet({
 	onLeave,
 }: {
 	copy: CareCopy;
-	from: "letter" | "piece" | "gift";
+	from: "letter" | "piece" | "gift" | "kit_words";
 	open: boolean;
 	reduced: boolean;
 	onClose: () => void;

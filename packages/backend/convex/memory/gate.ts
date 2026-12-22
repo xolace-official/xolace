@@ -1930,6 +1930,108 @@ export async function talkTool(
 	return offerable(tool) ? tool : null;
 }
 
+/** The newest follow-up credits read to tell which tools keep helping. */
+const CREDITS_READ = 200;
+
+/** A tool of their own a kit may be made from, and whether it keeps helping. */
+export interface ToolForKit {
+	helps: boolean;
+	id: Id<"memory_items">;
+	/** What it is, as Xolace says it to them: "your walk round the block". */
+	name: string;
+	tool: NonNullable<Doc<"memory_items">["tool"]>;
+}
+
+/**
+ * Their own tools a kit may be made from (#1238): told, named tools they still
+ * hold, never a kit tool, those that keep helping first, then by weight. A tool
+ * `helps` when their answers credited it with a lighter day more often than a
+ * heavier one, over every version of it. Empty with personal memory off.
+ */
+export async function toolsForKit(
+	ctx: QueryCtx,
+	access: MemoryAccess,
+	now: number
+): Promise<ToolForKit[]> {
+	if (!access.personalMemory) {
+		return [];
+	}
+	const net = new Map<Id<"memory_items">, number>();
+	const chains = new Map<Id<"memory_items">, Id<"memory_items">>();
+	const credits = ctx.db
+		.query("memory_outcome_events")
+		.withIndex("by_emotionalProfileId", (q) =>
+			q.eq("emotionalProfileId", access.profileId)
+		)
+		.order("desc");
+	let counted = 0;
+	for await (const { answer, itemId } of credits) {
+		if (answer === "still_here") {
+			continue;
+		}
+		if (counted === CREDITS_READ) {
+			break;
+		}
+		counted += 1;
+		let chain = chains.get(itemId);
+		if (!chain) {
+			const credited = await ctx.db.get("memory_items", itemId);
+			chain = credited?.chainId ?? itemId;
+			chains.set(itemId, chain);
+		}
+		net.set(chain, (net.get(chain) ?? 0) + (answer === "lighter" ? 1 : -1));
+	}
+	const tools: (ToolForKit & { weight: number })[] = [];
+	for (const item of await latestOfType(ctx, access, "tool", TOOLS_READ)) {
+		const held = await heldItem(ctx, access, item, now);
+		if (held?.tool?.name && isTold(held)) {
+			tools.push({
+				helps: (net.get(held.chainId ?? held._id) ?? 0) > 0,
+				id: held._id,
+				name: held.tool.name,
+				tool: held.tool,
+				weight: held.importance,
+			});
+		}
+	}
+	return tools
+		.sort((a, b) => Number(b.helps) - Number(a.helps) || b.weight - a.weight)
+		.map(({ weight: _, ...tool }) => tool);
+}
+
+/**
+ * The tool of their own a kit item stands for (#1238), told and still theirs, by
+ * its first version's id (this version's, if the first was erased). Null for a
+ * kit tool, one forgotten, or with personal memory off.
+ */
+export async function ownToolChain(
+	ctx: QueryCtx,
+	access: MemoryAccess,
+	toolId: Id<"memory_items">,
+	now: number
+): Promise<Id<"memory_items"> | null> {
+	const tool = await anchoredTool(ctx, access, toolId, now);
+	if (!(tool && isTold(tool)) || isKitTool(tool)) {
+		return null;
+	}
+	const root = tool.chainId && (await ctx.db.get("memory_items", tool.chainId));
+	return root ? root._id : tool._id;
+}
+
+/** `ownToolChain` for a chain whose first version may be gone. */
+export async function ownToolOnChain(
+	ctx: QueryCtx,
+	access: MemoryAccess,
+	chainId: Id<"memory_items">,
+	now: number
+): Promise<Id<"memory_items"> | null> {
+	const later = await ctx.db
+		.query("memory_items")
+		.withIndex("by_chainId", (q) => q.eq("chainId", chainId))
+		.first();
+	return await ownToolChain(ctx, access, later?._id ?? chainId, now);
+}
+
 /**
  * Whether a Talk's one kit item (`sessions.talkKit`) is still theirs: a
  * chain since purged frees the conversation for another kit (#1250).

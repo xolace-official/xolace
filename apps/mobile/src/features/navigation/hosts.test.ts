@@ -37,6 +37,9 @@ vi.mock("@/features/widgets/widget-sync-host", () => ({
 vi.mock("@/features/gifts/give/sign/gift-signature-host", () => ({
 	GiftSignatureHost: () => null,
 }));
+vi.mock("@/features/kits/link/kit-link-host", () => ({
+	KitLinkHost: () => null,
+}));
 vi.mock("@/features/gifts/link/gift-link-host", () => ({
 	GiftLinkHost: () => null,
 }));

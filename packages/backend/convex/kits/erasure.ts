@@ -1,19 +1,78 @@
-import type { Id } from "../_generated/dataModel";
+import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { anyKitToolInstall } from "../memory/items";
+import { openLinkOf, withdrawLink } from "./links";
+import { neverShared } from "./neverShared";
+import { dropMakerTools } from "./ownTools";
 import { purgeInstall, purgeLeftOverTools, purgePage } from "./purge";
 
 const BATCH = 50;
 
 /**
- * Account deletion: the kits a person made stay with everyone who installed
- * them, credited to "a former maker", and lose the maker's id. Returns true
- * while more remain.
+ * Deletes a kit only its maker ever had (`neverShared`): its versions, then
+ * the kit. Any other kit is left alone, and answers false.
+ */
+export async function deleteUnsharedKit(
+	ctx: MutationCtx,
+	kit: Doc<"kits">
+): Promise<boolean> {
+	if (!neverShared(kit)) {
+		return false;
+	}
+	for await (const version of ctx.db
+		.query("kit_versions")
+		.withIndex("by_kit_and_number", (q) => q.eq("kitId", kit._id))) {
+		await ctx.db.delete("kit_versions", version._id);
+	}
+	await ctx.db.delete("kits", kit._id);
+	return true;
+}
+
+/**
+ * A data wipe, and account deletion's first step: the kits they made and never
+ * shared go, words and all, and the links to the ones they shared close for
+ * good, their name with them (#1240). None keeps which tools were theirs. A
+ * shelf kit's link stays with the kit. Returns true while more remain.
+ */
+export async function drainUnsharedKits(
+	ctx: MutationCtx,
+	profileId: Id<"emotional_profiles">
+): Promise<boolean> {
+	await dropMakerTools(ctx, profileId);
+	const unlisted = ctx.db
+		.query("kits")
+		.withIndex("by_maker_and_shelf", (q) =>
+			q.eq("makerUserId", profileId).eq("shelf", "none")
+		);
+	// Counts what changed, not what was read: the shared ones stay, and a batch
+	// of them must neither hide the rest nor ask for another run forever.
+	let changed = 0;
+	for await (const kit of unlisted) {
+		if (await deleteUnsharedKit(ctx, kit)) {
+			changed += 1;
+		} else if (await openLinkOf(ctx, kit._id)) {
+			await withdrawLink(ctx, kit._id);
+			changed += 1;
+		}
+		if (changed === BATCH) {
+			return true;
+		}
+	}
+	return false;
+}
+
+/**
+ * Account deletion: the kits a person shared stay with everyone who installed
+ * them, credited to "a former maker", and lose the maker's id, once
+ * `drainUnsharedKits` has taken the rest. Returns true while more remain.
  */
 export async function releaseKitsForDeletion(
 	ctx: MutationCtx,
 	profileId: Id<"emotional_profiles">
 ): Promise<boolean> {
+	if (await drainUnsharedKits(ctx, profileId)) {
+		return true;
+	}
 	const made = await ctx.db
 		.query("kits")
 		.withIndex("by_maker", (q) => q.eq("makerUserId", profileId))

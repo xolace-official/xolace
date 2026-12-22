@@ -22,6 +22,7 @@ import {
 import { extractTextFromResponse } from "../ai/providers/anthropic";
 import { keepsWordsPrivate } from "../ai/safeguard";
 import { queueRewrite } from "../followUps/rewrite";
+import { ownToolsGone } from "../kits/ownTools";
 import { hasPremium } from "../lib/premium";
 import { clientNow, queryNowArg } from "../lib/queryClock";
 import {
@@ -1801,9 +1802,9 @@ export async function purgeSessionItems(
 	profileId: Id<"emotional_profiles">,
 	sessionIds: Id<"sessions">[]
 ): Promise<void> {
-	const lostNewest: Id<"memory_items">[] = [];
+	const deleted: Doc<"memory_items">[] = [];
 	for (const sessionId of sessionIds) {
-		lostNewest.push(...(await deleteSessionItems(ctx, profileId, sessionId)));
+		deleted.push(...(await deleteSessionItems(ctx, profileId, sessionId)));
 		for (const table of [
 			"memory_item_queue",
 			"memory_item_extractions",
@@ -1817,19 +1818,20 @@ export async function purgeSessionItems(
 			}
 		}
 	}
-	await restoreNewest(ctx, profileId, [...new Set(lostNewest)]);
+	await settleDeleted(ctx, profileId, deleted);
 }
 
 async function deleteSessionItems(
 	ctx: MutationCtx,
 	profileId: Id<"emotional_profiles">,
 	sessionId: Id<"sessions">
-): Promise<Id<"memory_items">[]> {
+): Promise<Doc<"memory_items">[]> {
 	const items = await ctx.db
 		.query("memory_items")
 		.withIndex("by_sessionId", (q) => q.eq("sessionId", sessionId))
 		.collect();
-	return await deleteItems(ctx, profileId, items);
+	await deleteItems(ctx, profileId, items);
+	return items;
 }
 
 /**
@@ -1855,15 +1857,15 @@ export async function purgeNoteItems(
 		ctx,
 		items.map((i) => i._id)
 	);
-	const lostNewest = await deleteItems(ctx, card.emotionalProfileId, items);
-	await restoreNewest(ctx, card.emotionalProfileId, [...new Set(lostNewest)]);
+	await deleteItems(ctx, card.emotionalProfileId, items);
+	await settleDeleted(ctx, card.emotionalProfileId, items);
 }
 
 async function deleteItems(
 	ctx: MutationCtx,
 	profileId: Id<"emotional_profiles">,
 	items: Doc<"memory_items">[]
-): Promise<Id<"memory_items">[]> {
+): Promise<void> {
 	await deleteItemEntries(
 		ctx,
 		profileId,
@@ -1878,14 +1880,22 @@ async function deleteItems(
 		ctx,
 		items.map((i) => i._id)
 	);
-	const lostNewest: Id<"memory_items">[] = [];
 	for (const item of items) {
 		await ctx.db.delete("memory_items", item._id);
-		if (item.latest && item.chainId) {
-			lostNewest.push(item.chainId);
-		}
 	}
-	return lostNewest;
+}
+
+/** What's left once these are deleted: each chain's newest, and kit items on one. */
+async function settleDeleted(
+	ctx: MutationCtx,
+	profileId: Id<"emotional_profiles">,
+	deleted: Doc<"memory_items">[]
+): Promise<void> {
+	const lostNewest = deleted.flatMap((item) =>
+		item.latest && item.chainId ? [item.chainId] : []
+	);
+	await restoreNewest(ctx, profileId, [...new Set(lostNewest)]);
+	await ownToolsGone(ctx, profileId, deleted);
 }
 
 async function restoreNewest(
@@ -1998,6 +2008,7 @@ export async function drainMemoryItemsPage(
 	for (const item of items) {
 		await ctx.db.delete("memory_items", item._id);
 	}
+	await ownToolsGone(ctx, profileId, items);
 	let full = items.length === PURGE_PAGE;
 	if (options.memoryOff) {
 		full ||= (await forgetKitToolUse(ctx, profileId)) === PURGE_PAGE;

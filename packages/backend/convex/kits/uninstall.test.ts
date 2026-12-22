@@ -535,6 +535,7 @@ describe("removing and restoring one item", () => {
 		).toEqual({ ok: true });
 		expect(
 			await u.t.mutation(api.kits.install.restoreItem, {
+				acknowledgedUnreviewed: true,
 				installId: copy._id,
 				itemKey: timer.itemKey,
 			})
@@ -549,6 +550,7 @@ describe("removing and restoring one item", () => {
 		// Adding back is a way into kits, so it stays shut while they're off.
 		expect(
 			await u.t.mutation(api.kits.install.restoreItem, {
+				acknowledgedUnreviewed: true,
 				installId: copy._id,
 				itemKey: water.itemKey,
 			})

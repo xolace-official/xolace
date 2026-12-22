@@ -8,6 +8,7 @@ import {
 	internalQuery,
 	type MutationCtx,
 } from "../_generated/server";
+import { ownToolsBack, ownToolsGone } from "../kits/ownTools";
 import { rag } from "../rag";
 import { deleteCheckIns } from "./checkIns";
 import { doNotRecordOf } from "./doNotRecord";
@@ -100,6 +101,7 @@ export async function forgetItems(
 	for (const version of versions) {
 		await ctx.db.patch("memory_items", version._id, { forgetId });
 	}
+	await ownToolsGone(ctx, profileId, versions);
 	const wordsPrivate = new Set<Id<"sessions">>();
 	for (const sessionId of sessionIds) {
 		const session = await ctx.db.get("sessions", sessionId);
@@ -154,12 +156,15 @@ export async function undoForget(
 			// Already finished or cancelled: the purge checks the row first.
 		}
 	}
+	const back: Doc<"memory_items">[] = [];
 	for (const id of forget.itemIds) {
 		const item = await ctx.db.get("memory_items", id);
 		if (item?.forgetId === forgetId) {
 			await ctx.db.patch("memory_items", id, { forgetId: undefined });
+			back.push(item);
 		}
 	}
+	await ownToolsBack(ctx, profileId, back);
 	for (const entry of await entriesOf(ctx, forget)) {
 		await ctx.db.delete("memory_do_not_record", entry._id);
 	}

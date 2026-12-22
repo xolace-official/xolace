@@ -1,7 +1,7 @@
 /**
  * Which tool a finish marks used (#1234). Opening a kit item (later, any tool)
  * records the tool it came from; the content's own finishing point (an exercise
- * finished, a read finished, a track listened past the threshold…) marks that tool
+ * finished, a read finished, a track or piece listened past the threshold…) marks that tool
  * used through `memory.tools.markUsed`. Opening alone never does. Pure: no React,
  * no Convex.
  */
@@ -55,26 +55,31 @@ export function finishes(
 }
 
 /**
- * Back where the tool was opened from: what stays in use. A track plays on in
- * the mini player, so it keeps its tool until its playback marks it or stops;
+ * Back where the tool was opened from: what stays in use. A track or a piece
+ * plays on in the mini player, so it keeps its tool until its playback marks it or stops;
  * anything else was left unfinished, so a later finish of its kind isn't the
  * tool's.
  */
 export function keptOnReturn(inUse: ToolInUse | null): ToolInUse | null {
-	return inUse?.kind === "track" ? inUse : null;
+	return inUse && isSound(inUse.kind) ? inUse : null;
 }
 
+/** What plays on after its screen closes. */
+type SoundKind = "track" | "piece";
+const isSound = (kind: OpensKind): kind is SoundKind =>
+	kind === "track" || kind === "piece";
+
 /**
- * A track's player closed: a tool that opened that track is no longer in use,
- * unless the same track still plays (a retry remounts its player).
+ * A track's or piece's player closed: a tool that opened it is no longer in
+ * use, unless the same one still plays (a retry remounts its player).
  */
-export function afterTrackStopped(
+export function afterSoundStopped(
 	inUse: ToolInUse | null,
-	stopped: string,
+	stopped: { key: string; kind: SoundKind },
 	playing: string | undefined
 ): ToolInUse | null {
-	if (playing === stopped || inUse?.kind !== "track") {
+	if (playing === stopped.key || inUse?.kind !== stopped.kind) {
 		return inUse;
 	}
-	return inUse.key === undefined || inUse.key === stopped ? null : inUse;
+	return inUse.key === undefined || inUse.key === stopped.key ? null : inUse;
 }

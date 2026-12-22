@@ -46,6 +46,17 @@ describe("a piece as what's playing (#1006)", () => {
 		expect(nowPlayingPiece()).toEqual({ pieceId: EVENING });
 	});
 
+	it("plays from the kit it was opened from, and as their own when opened without one", () => {
+		const kitItem = {
+			installId: "k97copy" as Id<"kit_installs">,
+			itemKey: "i1",
+		};
+		playPiece({ kitItem, pieceId: MORNING });
+		expect(nowPlayingPiece()).toEqual({ kitItem, pieceId: MORNING });
+		playPiece({ pieceId: MORNING });
+		expect(nowPlayingPiece()).toEqual({ pieceId: MORNING });
+	});
+
 	it("carries a running sleep timer over, as a new track does", () => {
 		setNowPlaying({ from: "library-hub", slug: "rain" });
 		setSleepTimer(pickSleep(30));

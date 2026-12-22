@@ -5,6 +5,7 @@ import { FeedbackShake } from "@/features/feedback/shake/feedback-shake";
 import { GiftSignatureHost } from "@/features/gifts/give/sign/gift-signature-host";
 import { GiftLinkHost } from "@/features/gifts/link/gift-link-host";
 import { GiftOfferHost } from "@/features/gifts/offer/gift-offer-host";
+import { KitLinkHost } from "@/features/kits/link/kit-link-host";
 import { useLaunch, useLaunchRevealed } from "@/features/launch/launch-store";
 import { LateRiskHost } from "@/features/letters/late-risk-host";
 import { LINK_KINDS } from "@/features/navigation/link-kinds";
@@ -103,6 +104,7 @@ export const ROOT_HOSTS: readonly RootHost[] = [
 	{ Host: LinkReferrer, name: "link-referrer" },
 	{ Host: LinkOpener, name: "link-opener" },
 	{ Host: GiftLinkHost, name: "gift-links" },
+	{ Host: KitLinkHost, name: "kit-links" },
 	{ Host: GiftOffer, name: "gift-offer" },
 	{ Host: GiftSignatureHost, name: "gift-signature" },
 	{ Host: PrivateScreens, name: "private-screens" },

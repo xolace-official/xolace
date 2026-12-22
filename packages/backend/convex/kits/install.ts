@@ -1,11 +1,6 @@
 import { v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
-import {
-	type MutationCtx,
-	mutation,
-	type QueryCtx,
-	query,
-} from "../_generated/server";
+import { type MutationCtx, mutation, query } from "../_generated/server";
 import { awardAchievement } from "../achievements/award";
 import { requireAuth } from "../lib/auth";
 import { clientNow, queryNowArg } from "../lib/queryClock";
@@ -13,93 +8,160 @@ import { KIT_TIMER_MINUTES } from "../lib/shared";
 import {
 	filledPerson,
 	memoryAccess,
-	memorySetting,
+	ownToolChain,
 	toldPeople,
 } from "../memory/gate";
 import { addKitTool } from "../memory/tools";
 import { captureKit, daysInstalledBand, kitSourceOf } from "./analytics";
+import { deleteUnsharedKit } from "./erasure";
 import {
 	closed,
 	done,
+	installOf,
 	isDeviceKey,
 	itemChangeResult,
 	KEPT_FOR_COPIES,
 	theirInstalledItem,
 	unavailable,
 } from "./installItems";
+import { linkedKit, linkOnlyTo, versionForHolder } from "./links";
+import { keepMakerTools, takeMakerTools } from "./ownTools";
 import { purgeInstall, purgeItem } from "./purge";
-import { listedKit } from "./read";
+import { listedKit, ownKit } from "./read";
 import { kitsEnabled } from "./switch";
 import {
 	type InstallItem,
+	type InstallSource,
 	installSourceValidator,
 	reachOutFillValidator,
 } from "./validators";
 
-/** Their installed copy of a kit, if they have one: at most one per kit. */
-export function installOf(
-	ctx: QueryCtx,
+/** A kit Xolace hasn't checked: they haven't said yes to it yet (#1240). */
+const needsAcknowledgement = {
+	code: "needs_acknowledgement" as const,
+	ok: false as const,
+};
+
+/**
+ * Makes a version of a kit theirs: the install record, and each item as a
+ * confirmed tool. The one way an installed kit starts, whether they added it
+ * or made it (`./make.ts`). An item in `own` was drafted from a tool the maker
+ * already has: the record points at that one, and no copy is made.
+ */
+export async function installVersion(
+	ctx: MutationCtx,
 	profileId: Id<"emotional_profiles">,
-	kitId: Id<"kits">
-) {
-	return ctx.db
-		.query("kit_installs")
-		.withIndex("by_emotionalProfileId_and_kitId", (q) =>
-			q.eq("emotionalProfileId", profileId).eq("kitId", kitId)
-		)
-		.first();
+	from: {
+		/** Tools of the maker's own that are gone, by item key: a kit tool each. */
+		gone?: ReadonlyMap<string, Id<"memory_items">>;
+		kit: Pick<Doc<"kits">, "_id">;
+		/** The share link they came by. */
+		linkId?: Id<"kit_links">;
+		now: number;
+		/** The maker's own tool chains, by item key. */
+		own?: ReadonlyMap<string, Id<"memory_items">>;
+		/** Unset on the maker's own copy, which they never added. */
+		source?: InstallSource;
+		version: Pick<Doc<"kit_versions">, "_id" | "items" | "number">;
+	}
+): Promise<{ installId: Id<"kit_installs">; items: InstallItem[] }> {
+	const { gone, kit, linkId, now, own, source, version } = from;
+	const installId = await ctx.db.insert("kit_installs", {
+		createdAt: now,
+		emotionalProfileId: profileId,
+		items: [],
+		kitId: kit._id,
+		...(linkId ? { linkId } : {}),
+		...(source ? { source } : {}),
+		version: version.number,
+		versionId: version._id,
+	});
+	const items: InstallItem[] = [];
+	for (const item of version.items) {
+		const theirs = own?.get(item.itemKey);
+		if (theirs) {
+			items.push({
+				itemKey: item.itemKey,
+				own: true,
+				toolId: theirs,
+				version: version.number,
+			});
+			continue;
+		}
+		const toolId = await addKitTool(
+			ctx,
+			{ profileId },
+			{ installId, kitId: kit._id, version: version.number },
+			item
+		);
+		const goneToolId = gone?.get(item.itemKey);
+		items.push({
+			itemKey: item.itemKey,
+			...(goneToolId ? { goneToolId } : {}),
+			toolId,
+			version: version.number,
+		});
+	}
+	await ctx.db.patch("kit_installs", installId, { items });
+	return { installId, items };
 }
 
 /**
  * Add a kit (#1190): one tap, all items. Each kit item becomes a confirmed
  * tool (`source: kit`), and the install record keeps which item became which
- * tool chain. Adding a kit they already have returns that copy (`existing`).
- * Refused with `closed` when kits are switched off or the kit isn't on the
- * shelf; a link-only kit by its share id joins with #1240.
+ * tool chain. Adding a kit they already have returns that copy (`existing`),
+ * its words as they are; by another link, what they add back from then on
+ * comes from what that link opens (`versionForHolder`).
+ * By `kitId`, a kit on the shelf or one they made; by `shareId`, whatever its
+ * link opens (#1240). A maker adding their own back gets the tools it stood for
+ * again, not copies. A kit Xolace hasn't checked is added only with
+ * `acknowledgedUnreviewed`, each time: else `needs_acknowledgement`. Refused
+ * with `closed` when kits are switched off or neither opens a kit.
  */
 export const add = mutation({
-	args: { kitId: v.string(), source: installSourceValidator },
-	handler: async (ctx, { kitId, source }) => {
+	args: {
+		acknowledgedUnreviewed: v.optional(v.boolean()),
+		kitId: v.optional(v.string()),
+		shareId: v.optional(v.string()),
+		source: installSourceValidator,
+	},
+	handler: async (ctx, { acknowledgedUnreviewed, kitId, shareId, source }) => {
 		const { profile } = await requireAuth(ctx);
 		if (!kitsEnabled()) {
 			return closed;
 		}
-		const id = ctx.db.normalizeId("kits", kitId);
-		const kit = id ? await ctx.db.get("kits", id) : null;
+		const linked = shareId === undefined ? null : await linkedKit(ctx, shareId);
+		const id =
+			shareId === undefined && kitId ? ctx.db.normalizeId("kits", kitId) : null;
+		const kit = linked?.kit ?? (id ? await ctx.db.get("kits", id) : null);
 		const existing = kit ? await installOf(ctx, profile._id, kit._id) : null;
 		if (existing) {
+			if (linked && existing.linkId !== linked.linkId) {
+				await ctx.db.patch("kit_installs", existing._id, {
+					linkId: linked.linkId,
+				});
+			}
 			return { existing: true, installId: existing._id, ok: true as const };
 		}
-		const listed = await listedKit(ctx, kit);
+		const listed =
+			linked ??
+			(await listedKit(ctx, kit)) ??
+			(await ownKit(ctx, kit, profile._id));
 		if (!listed) {
 			return closed;
 		}
-		const { version } = listed;
-		const now = Date.now();
-		const installId = await ctx.db.insert("kit_installs", {
-			createdAt: now,
-			emotionalProfileId: profile._id,
-			items: [],
-			kitId: listed.kit._id,
-			source,
-			version: version.number,
-			versionId: version._id,
-		});
-		const access = {
-			...(await memorySetting(ctx, profile._id)),
-			profileId: profile._id,
-		};
-		const items: InstallItem[] = [];
-		for (const item of version.items) {
-			const toolId = await addKitTool(
-				ctx,
-				access,
-				{ installId, kitId: listed.kit._id, version: version.number },
-				item
-			);
-			items.push({ itemKey: item.itemKey, toolId, version: version.number });
+		if (linkOnlyTo(listed.kit, profile._id) && !acknowledgedUnreviewed) {
+			return needsAcknowledgement;
 		}
-		await ctx.db.patch("kit_installs", installId, { items });
+		const now = Date.now();
+		const { installId, items } = await installVersion(ctx, profile._id, {
+			...listed,
+			...(listed.kit.makerUserId === profile._id
+				? await takeMakerTools(ctx, listed.kit, profile._id, now)
+				: {}),
+			now,
+			source,
+		});
 		await awardAchievement(ctx, profile._id, "first-kit", now);
 		// The maker's own copy sends nothing (#1223).
 		if (listed.kit.makerUserId !== profile._id) {
@@ -118,7 +180,10 @@ export const add = mutation({
 			installId: v.id("kit_installs"),
 			ok: v.literal(true),
 		}),
-		v.object({ code: v.literal("closed"), ok: v.literal(false) })
+		v.object({
+			code: v.union(v.literal("closed"), v.literal("needs_acknowledgement")),
+			ok: v.literal(false),
+		})
 	),
 });
 
@@ -267,7 +332,8 @@ export const people = query({
  * purge (`./purge.ts`) takes every version of its tool chains and all Xolace
  * learned from them, so adding it again starts fresh. The "first kit" achievement
  * stays. Sends `kit_uninstalled` (not for the maker's own copy). `closed` when
- * the copy isn't theirs. Works with kits switched off: removing is a clean way
+ * the copy isn't theirs. A kit they made and never shared goes with their copy:
+ * no one else has it. Works with kits switched off: removing is a clean way
  * out, never a way in.
  */
 export const uninstall = mutation({
@@ -280,6 +346,12 @@ export const uninstall = mutation({
 		}
 		const kit = await ctx.db.get("kits", install.kitId);
 		await purgeInstall(ctx, install);
+		if (
+			kit?.makerUserId === profile._id &&
+			!(await deleteUnsharedKit(ctx, kit))
+		) {
+			await keepMakerTools(ctx, install);
+		}
 		if (kit && kit.makerUserId !== profile._id) {
 			await captureKit(ctx, "kit_uninstalled", profile._id, {
 				days_installed: daysInstalledBand(Date.now() - install.createdAt),
@@ -323,13 +395,21 @@ export const removeItem = mutation({
 
 /**
  * Add a removed item back (#1190), fresh: a new tool from the kit's current
- * version of it, with none of its old minutes, fill or learning. `unavailable`
- * when the kit's current version no longer has the item; `closed` when kits
- * are off, the copy isn't theirs, its kit is gone, or the item isn't removed.
+ * version of it, with none of its old minutes, fill or learning. A maker's item
+ * that stood for a tool of their own stands for it again while they hold it.
+ * `unavailable` when the kit's current version no longer has the item; `closed`
+ * when kits are off, the copy isn't theirs, its kit is gone, or the item isn't
+ * removed. On a kit Xolace hasn't checked it takes the same yes as `add`, and
+ * the item comes from the version `versionForHolder` allows: what its maker
+ * writes after they stop sharing stays theirs (#1240).
  */
 export const restoreItem = mutation({
-	args: { installId: v.id("kit_installs"), itemKey: v.string() },
-	handler: async (ctx, { installId, itemKey }) => {
+	args: {
+		acknowledgedUnreviewed: v.optional(v.boolean()),
+		installId: v.id("kit_installs"),
+		itemKey: v.string(),
+	},
+	handler: async (ctx, { acknowledgedUnreviewed, installId, itemKey }) => {
 		const { profile } = await requireAuth(ctx);
 		if (!kitsEnabled()) {
 			return closed;
@@ -338,19 +418,44 @@ export const restoreItem = mutation({
 		if (!install || install.emotionalProfileId !== profile._id) {
 			return closed;
 		}
-		const wasRemoved =
-			install.items.find((i) => i.itemKey === itemKey)?.removed === true;
+		const entry = install.items.find((i) => i.itemKey === itemKey);
+		const wasRemoved = entry?.removed === true;
 		const kit = await ctx.db.get("kits", install.kitId);
 		if (!(wasRemoved && kit && KEPT_FOR_COPIES.has(kit.shelf))) {
 			return closed;
 		}
+		const linkOnly = linkOnlyTo(kit, profile._id);
+		if (linkOnly && !acknowledgedUnreviewed) {
+			return needsAcknowledgement;
+		}
+		const current = linkOnly
+			? await versionForHolder(ctx, install)
+			: kit.liveVersionId;
 		const version = await ctx.db.get(
 			"kit_versions",
-			kit.liveVersionId ?? install.versionId
+			current ?? install.versionId
 		);
 		const item = version?.items.find((i) => i.itemKey === itemKey);
 		if (!(version && item)) {
 			return unavailable;
+		}
+		const stoodFor = entry?.own ? entry.toolId : entry?.goneToolId;
+		const theirs =
+			stoodFor &&
+			(await ownToolChain(
+				ctx,
+				await memoryAccess(ctx, profile._id, "rememberScreen"),
+				stoodFor,
+				Date.now()
+			));
+		if (theirs) {
+			await patchEntry(ctx, install, {
+				itemKey,
+				own: true,
+				toolId: theirs,
+				version: version.number,
+			});
+			return done;
 		}
 		const toolId = await addKitTool(
 			ctx,
@@ -360,10 +465,21 @@ export const restoreItem = mutation({
 		);
 		await patchEntry(ctx, install, {
 			itemKey,
+			...(stoodFor ? { goneToolId: stoodFor } : {}),
 			toolId,
 			version: version.number,
 		});
 		return done;
 	},
-	returns: itemChangeResult,
+	returns: v.union(
+		v.object({ ok: v.literal(true) }),
+		v.object({
+			code: v.union(
+				v.literal("closed"),
+				v.literal("needs_acknowledgement"),
+				v.literal("unavailable")
+			),
+			ok: v.literal(false),
+		})
+	),
 });

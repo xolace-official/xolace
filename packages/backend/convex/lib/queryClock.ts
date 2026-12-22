@@ -25,6 +25,17 @@ export function clientNow(now: number | undefined): number {
 	return now ?? Date.now();
 }
 
+const HOUR_MS = 3_600_000;
+
+/**
+ * The client's `now`, within an hour of the server's: for a query whose client
+ * rounds it to the hour, where a phone's wrong clock would change the answer.
+ */
+export function hourlyNow(now: number | undefined): number {
+	const server = Date.now();
+	return Math.min(Math.max(now ?? server, server - HOUR_MS), server + HOUR_MS);
+}
+
 const GATE_SLACK_MS = 2 * 86_400_000;
 
 export function gateNow(now: number | undefined): number {

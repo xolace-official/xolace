@@ -1,0 +1,133 @@
+import type { Doc, Id } from "../_generated/dataModel";
+import type { MutationCtx, QueryCtx } from "../_generated/server";
+
+/**
+ * A kit's share link (#1240): what its id looks like, what it opens, and how it
+ * closes. An id says nothing of the kit, its maker or who sent it.
+ */
+
+const ALPHABET = "abcdefghijklmnopqrstuvwxyz0123456789";
+/** About 124 bits; at least 20, so an app's screen names mask it. */
+const LENGTH = 24;
+const UNBIASED_BELOW = Math.floor(256 / ALPHABET.length) * ALPHABET.length;
+
+/** Made in an action, where `crypto.getRandomValues` is the platform's own, not a mutation's seeded generator. */
+export function newShareId(): string {
+	let id = "";
+	while (id.length < LENGTH) {
+		for (const byte of crypto.getRandomValues(new Uint8Array(LENGTH))) {
+			if (byte < UNBIASED_BELOW && id.length < LENGTH) {
+				id += ALPHABET[byte % ALPHABET.length];
+			}
+		}
+	}
+	return id;
+}
+
+export const kitLink = (shareId: string) =>
+	`https://app.xolaceinc.com/kit/${shareId}`;
+
+export function openLinkOf(ctx: QueryCtx, kitId: Id<"kits">) {
+	return ctx.db
+		.query("kit_links")
+		.withIndex("by_kitId_and_closedAt", (q) =>
+			q.eq("kitId", kitId).eq("closedAt", undefined)
+		)
+		.first();
+}
+
+/** Any link with this id, closed ones too: an id is never used twice. */
+export function linkByShareId(ctx: QueryCtx, shareId: string) {
+	return ctx.db
+		.query("kit_links")
+		.withIndex("by_shareId", (q) => q.eq("shareId", shareId))
+		.unique();
+}
+
+/**
+ * The version a kit's link opens: a shelf kit's live one, which Xolace
+ * reviewed; off the shelf, the one its maker last sent, whose words passed the
+ * check. So a new version stays home until it's checked and sent, and a kit
+ * that leaves the shelf opens nothing until its maker sends it.
+ */
+function versionOpened(
+	kit: Doc<"kits">,
+	link: Doc<"kit_links">
+): Id<"kit_versions"> | undefined {
+	if (kit.shelf === "listed") {
+		return kit.liveVersionId;
+	}
+	return kit.shelf === "none" ? link.sentVersionId : undefined;
+}
+
+/**
+ * The kit a link opens, on the shelf or link-only, whoever holds a copy of
+ * which version. Null for a closed or unknown link, and for a kit delisted,
+ * withdrawn or taken down, which the reader can't tell apart.
+ */
+export async function linkedKit(
+	ctx: QueryCtx,
+	shareId: string
+): Promise<{
+	kit: Doc<"kits">;
+	linkId: Id<"kit_links">;
+	version: Doc<"kit_versions">;
+} | null> {
+	const link = await linkByShareId(ctx, shareId);
+	const kit =
+		link && link.closedAt === undefined
+			? await ctx.db.get("kits", link.kitId)
+			: null;
+	const versionId = link && kit ? versionOpened(kit, link) : undefined;
+	const version = versionId && (await ctx.db.get("kit_versions", versionId));
+	return link && kit && version ? { kit, linkId: link._id, version } : null;
+}
+
+/**
+ * The version of a link-only kit that someone who added it may still take
+ * from: what the very link they came by opens now. Once that one is closed it's
+ * the version they have, however often the maker shares again (#1240).
+ */
+export async function versionForHolder(
+	ctx: QueryCtx,
+	install: Doc<"kit_installs">
+): Promise<Id<"kit_versions">> {
+	const link =
+		install.linkId && (await ctx.db.get("kit_links", install.linkId));
+	const sent =
+		link && link.closedAt === undefined ? link.sentVersionId : undefined;
+	return sent ?? install.versionId;
+}
+
+/**
+ * Whether this kit is link-only to this person: off the shelf, so never
+ * checked by Xolace, and someone else's. Their own kit asks them nothing.
+ */
+export const linkOnlyTo = (
+	kit: Pick<Doc<"kits">, "makerUserId" | "shelf">,
+	profileId: Id<"emotional_profiles">
+): boolean => kit.shelf === "none" && kit.makerUserId !== profileId;
+
+/**
+ * A withdrawal of a link-only kit: its link closes for good and its maker's
+ * name goes, while the copies people have stay. Sharing it again asks for a name
+ * and a yes to their pieces, and makes a new link.
+ */
+export async function withdrawLink(
+	ctx: MutationCtx,
+	kitId: Id<"kits">
+): Promise<void> {
+	const now = Date.now();
+	for (
+		let link = await openLinkOf(ctx, kitId);
+		link;
+		link = await openLinkOf(ctx, kitId)
+	) {
+		await ctx.db.patch("kit_links", link._id, { closedAt: now });
+	}
+	await ctx.db.patch("kits", kitId, {
+		agreedPieces: undefined,
+		credit: { kind: "former" },
+		withdrawnAt: now,
+	});
+}

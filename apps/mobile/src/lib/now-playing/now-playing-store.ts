@@ -144,7 +144,7 @@ function dropTrack() {
 }
 
 /**
- * One of the maker's pieces takes over from whatever played (#1006), as
+ * A piece, theirs or a kit's, takes over from whatever played (#1006), as
  * another track would: the sleep timer carries over, and the mini player
  * nudges once its player closes.
  */

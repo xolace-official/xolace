@@ -1,25 +1,78 @@
 import type { api } from "@xolace/backend/api";
 import type { FunctionReturnType } from "convex/server";
+import { YOUR_KITS } from "../copy";
 import { type DeviceContact, orphanFills } from "../items/device-fills";
 
 type MineRead = FunctionReturnType<typeof api.kits.mine.list>;
+type MadeRead = FunctionReturnType<typeof api.kits.mine.made>;
+type NoticeRow = FunctionReturnType<typeof api.kits.notices.list>[number];
+type OfferRead = FunctionReturnType<typeof api.kits.make.offer>;
+export type MadeRow = NonNullable<MadeRead>[number];
+export type MakeOffer = NonNullable<OfferRead>;
 export type InstalledRow = NonNullable<MineRead>["installed"][number];
+
+/** A kit of theirs, and how many made their own from it since they last looked. */
+export interface RemixNotice {
+	kitName: string;
+	times: number;
+}
 
 export type YourKitsState =
 	| { phase: "loading" }
 	/** Kits are switched off: the screen says so, and You hides its row. */
 	| { phase: "closed" }
-	| { phase: "ready"; installed: InstalledRow[] };
+	| {
+			phase: "ready";
+			installed: InstalledRow[];
+			made: MadeRow[];
+			/** "Make them a kit", once enough of their own tools keep helping. */
+			offer: MakeOffer | null;
+	  };
 
-/** What "Your kits" draws from `kits.mine.list`. Made by you joins it with making kits. */
-export function yourKitsState(read: MineRead | undefined): YourKitsState {
+/**
+ * What "Your kits" draws: the offer to make one, the kits they made, and the
+ * ones they added. Their copy of a kit they made shows only under Kits you made.
+ */
+export function yourKitsState(
+	read: MineRead | undefined,
+	made?: MadeRead,
+	offer?: OfferRead
+): YourKitsState {
 	if (read === undefined) {
 		return { phase: "loading" };
 	}
 	if (read === null) {
 		return { phase: "closed" };
 	}
-	return { installed: read.installed, phase: "ready" };
+	return {
+		installed: read.installed.filter((row) => !row.madeByYou),
+		made: made ?? [],
+		offer: offer ?? null,
+		phase: "ready",
+	};
+}
+
+/** The notices this build can show: a kind it doesn't know stays unseen, for one that does. */
+export const knownNotices = <N extends Pick<NoticeRow, "kind">>(
+	notices: readonly N[]
+): N[] => notices.filter(({ kind }) => kind === "remixed");
+
+/** One line per kit, newest first. */
+export function remixNotices(
+	notices: readonly Pick<NoticeRow, "kind" | "kitName">[]
+): RemixNotice[] {
+	const times = new Map<string, number>();
+	for (const { kitName } of knownNotices(notices)) {
+		times.set(kitName, (times.get(kitName) ?? 0) + 1);
+	}
+	return [...times].map(([kitName, n]) => ({ kitName, times: n }));
+}
+
+/** "Draft", "On the shelf"; null for a state this build doesn't know. */
+export function madeStateLabel(state: string): string | null {
+	return Object.hasOwn(YOUR_KITS.state, state)
+		? YOUR_KITS.state[state as keyof typeof YOUR_KITS.state]
+		: null;
 }
 
 /**

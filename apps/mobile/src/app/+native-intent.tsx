@@ -11,10 +11,10 @@ import { routeKeepingLinks } from "@/lib/pending-links/pending-links";
 /**
  * Rewrites a deep link before the router sees it. Lantern shares link to
  * `https://www.xolaceinc.com/lantern/<slug>`; the reader lives at
- * `library/<slug>`. Pending links (`LINK_KINDS`: gift links, `/gift/<code>`)
+ * `library/<slug>`. Pending links (`LINK_KINDS`: `/gift/<code>`, `/kit/<id>`)
  * open their screen, or keep their value until someone signed in and onboarded
- * can open it (#1027). Every other link passes through untouched. Every link passes here, cold
- * start or warm, so a widget open is noted here (#958). While the app lock covers
+ * can open it (#1027), leaving the screen they're on. Every other link passes through
+ * untouched. Every link passes here, cold start or warm, so a widget open is noted here (#958). While the app lock covers
  * the app, a link waits and opens after unlock, and a pending link keeps its value
  * for its host (#1140).
  */
@@ -28,10 +28,10 @@ export function redirectSystemPath({
 	try {
 		noteWidgetOpen(path);
 		const held = navigationHeld();
-		return linkThroughGate(
-			lanternSystemPath(routeKeepingLinks(LINK_KINDS, path, held)),
-			initial
-		);
+		const route = routeKeepingLinks(LINK_KINDS, path, held);
+		return route === null
+			? heldLinkPath(initial)
+			: linkThroughGate(lanternSystemPath(route), initial);
 	} catch {
 		// Fails closed: while the app lock covers the app, a link it couldn't read opens nothing.
 		return navigationHeld() ? heldLinkPath(initial) : path;

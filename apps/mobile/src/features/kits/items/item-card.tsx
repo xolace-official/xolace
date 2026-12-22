@@ -9,7 +9,7 @@ import {
 } from "@/components/support-kit/support-kit-model";
 import { useTokenColor } from "@/lib/use-token-color";
 import { KIT_PAGE } from "../copy";
-import { useKitPageScreen } from "../kit-page-data";
+import { useKitPageScreen, useReadyKit } from "../kit-page-data";
 import { itemOpen } from "../kit-page-model";
 import { InstalledItemActions } from "./installed-item-actions";
 import { ItemButton } from "./item-button";
@@ -29,7 +29,8 @@ function Field({ label, children }: { label: string; children: string }) {
 /** The item's button, by what it opens; none for one that opens nothing. */
 function OpenButton({ item, index }: { item: KitPageItem; index: number }) {
 	const { actions } = useKitPageScreen();
-	const open = itemOpen(item);
+	const { installed } = useReadyKit();
+	const open = itemOpen(item, installed);
 	if (!open) {
 		return null;
 	}
@@ -88,7 +89,9 @@ export function ItemCard({
 					))}
 				</View>
 			) : null}
-			<Field label={KIT_PAGE.item.howToTell}>{item.howToTell}</Field>
+			{item.howToTell ? (
+				<Field label={KIT_PAGE.item.howToTell}>{item.howToTell}</Field>
+			) : null}
 			{item.note ? (
 				<AppText color="muted" italic variant="callout">
 					{`“${item.note}”`}

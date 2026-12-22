@@ -493,7 +493,8 @@ _Avoid_: toolkit, pack, playbook
 One thing in a support kit that helps. Either a **Xolace item**, which opens something in
 Xolace (an exercise, a track, a read), or a **plain item**, something done away from
 Xolace (make tea, go outside, call someone). A kit's items are a set to pick from, not
-steps in order. Installing a kit makes each one a tool for the user.
+steps in order. Installing a kit makes each one a tool for the user; its maker keeps their
+own tool for an item drafted from it.
 _Avoid_: card, entry, step (for one item)
 
 **installed kit**:

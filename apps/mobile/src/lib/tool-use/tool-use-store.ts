@@ -1,7 +1,8 @@
 import { create } from "zustand";
 import { nowPlaying } from "@/lib/now-playing/now-playing-store";
+import { nowPlayingPiece } from "@/lib/now-playing/piece-now-playing";
 import {
-	afterTrackStopped,
+	afterSoundStopped,
 	keptOnReturn,
 	type ToolInUse,
 } from "./tool-use-model";
@@ -24,9 +25,24 @@ export function leftToolContent() {
 	useToolInUse.setState(({ inUse }) => ({ inUse: keptOnReturn(inUse) }));
 }
 
-/** This track's player closed without marking its tool (`afterTrackStopped`). */
+/** This track's player closed without marking its tool (`afterSoundStopped`). */
 export function trackStopped(slug: string) {
 	useToolInUse.setState(({ inUse }) => ({
-		inUse: afterTrackStopped(inUse, slug, nowPlaying()?.slug),
+		inUse: afterSoundStopped(
+			inUse,
+			{ key: slug, kind: "track" },
+			nowPlaying()?.slug
+		),
+	}));
+}
+
+/** The same for a kit's piece (#1239). */
+export function pieceStopped(pieceId: string) {
+	useToolInUse.setState(({ inUse }) => ({
+		inUse: afterSoundStopped(
+			inUse,
+			{ key: pieceId, kind: "piece" },
+			nowPlayingPiece()?.pieceId
+		),
 	}));
 }

@@ -1,6 +1,6 @@
 /**
  * A kind of link that can wait on the device until someone can open it: a gift
- * (#1027) today. Each kind reads its own links and Play install referrers; the
+ * (#1027), a support kit (#1240). Each kind reads its own links and Play install referrers; the
  * shared code keeps what they carry through sign-in, signup, onboarding and the
  * app lock, and reads the referrer once for every kind.
  */

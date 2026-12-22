@@ -6,15 +6,18 @@ import type {
 import type { KitPageFrom } from "@/lib/kit-analytics";
 import type { DeviceFills } from "./items/device-fills";
 import type { ReachOutFill } from "./items/plain-item-model";
-import type { InstalledKit, KitChange } from "./kit-page-model";
+import type { InstalledKit, KitAt, KitChange } from "./kit-page-model";
+import type { ShareKit } from "./share/use-share-kit";
 import { useKitPage } from "./use-kit-page";
 
 export type KitPageState =
 	| { phase: "loading" }
-	/** Switched off, taken down, delisted, withdrawn, or never was. */
+	/** Switched off, taken down, delisted, withdrawn, its link closed, or never was. */
 	| { phase: "closed" }
 	| {
 			phase: "ready";
+			/** They may send its link on (#1240). */
+			canShare: boolean;
 			/** A change to their copy still running (#1236); absent when none. */
 			changing?: KitChange | null;
 			/** This phone's contacts in their copy's reach out slots, by item key. */
@@ -23,11 +26,19 @@ export type KitPageState =
 			installed: InstalledKit | null;
 			isMaker: boolean;
 			kit: KitPageKit;
+			/** Shared by link, and never checked by Xolace. */
+			linkOnly: boolean;
+			/** A kit of theirs no one else ever had: removing it deletes it. */
+			neverShared: boolean;
+			/** A kit of theirs whose link is open. */
+			sharing: boolean;
+			/** Someone else's kit Xolace hasn't checked: adding from it asks first. */
+			unchecked: boolean;
 	  };
 
 export interface KitPageScreenData {
 	actions: {
-		/** One tap, no dialog: adds the kit, or opens the copy they have. */
+		/** Adds the kit; one that's unchecked, after its alert (`top/unchecked.ts`). */
 		add: () => void;
 		/** "I did it" on a plain item: marks its tool used. */
 		didIt: (item: KitPageItem) => void;
@@ -36,11 +47,13 @@ export interface KitPageScreenData {
 		getHelp: () => void;
 		/** Opens what the item points at; a no-op for one that opens nothing. */
 		openItem: (item: KitPageItem) => void;
+		/** Opens the maker on this kit's items (#1239): "Make your own from this". */
+		remix: () => void;
 		/** Takes one item off their copy, after the card's confirm (#1236). */
 		removeItem: (item: KitPageItem) => void;
 		/** Takes the whole kit off their copy, after the menu's confirm (#1236). */
 		removeKit: () => void;
-		/** Adds a removed item back, fresh from the kit's current version. */
+		/** Adds a removed item back, fresh; on an unchecked kit, after its alert. */
 		restoreItem: (item: KitPageItem) => void;
 		/** Goes through to a filled slot's person, then marks the tool used. */
 		reachOut: (
@@ -50,11 +63,15 @@ export interface KitPageScreenData {
 		) => void;
 		/** Their own minutes for a timer item. */
 		setTimerMinutes: (item: KitPageItem, minutes: number) => void;
+		/** Closes their kit's link for good, after the menu's confirm (#1240). */
+		stopSharing: () => void;
 		/** Runs a timer item for these minutes, on its own screen. */
 		startTimer: (item: KitPageItem, minutes: number) => void;
 		/** "Your kits" under You. */
 		viewYourKits: () => void;
 	};
+	/** "Share" and "Send a link" (#1240). */
+	share: ShareKit;
 	state: KitPageState;
 }
 
@@ -71,18 +88,16 @@ export function KitPageProvider({
 }
 
 export function KitPageData({
-	kitId,
+	at,
 	from,
 	children,
 }: {
-	kitId: string;
+	at: KitAt;
 	from: KitPageFrom;
 	children: ReactNode;
 }) {
 	return (
-		<KitPageProvider value={useKitPage(kitId, from)}>
-			{children}
-		</KitPageProvider>
+		<KitPageProvider value={useKitPage(at, from)}>{children}</KitPageProvider>
 	);
 }
 

@@ -55,7 +55,7 @@ interface PieceEvents {
 		length_s: number;
 		lyrics: "none" | "own" | "drafted";
 		made_again: boolean;
-		origin: "make_tab" | "kindling";
+		origin: "make_tab" | "kindling" | "kit";
 		pieceId: Id<"pieces">;
 		plan: Plan;
 		price: number;

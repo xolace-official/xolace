@@ -37,7 +37,7 @@ export function useOpenKitItem(installed: InstalledKit | null) {
 	const locked = usePlusEntitlement().status === "free";
 	// The Xolacer item waits on a read; it opens nothing once they've left the page.
 	// Back on the page, an item's content was left unfinished (a finish marks the
-	// tool before returning), so its tool is no longer in use; a track's stays
+	// tool before returning), so its tool is no longer in use; a track's or piece's stays
 	// while it plays on, until its playback marks it or stops (`keptOnReturn`).
 	const onPage = useRef<boolean>(true);
 	useFocusEffect(() => {
@@ -70,7 +70,7 @@ export function useOpenKitItem(installed: InstalledKit | null) {
 		router.dismissTo({ params: { specialty }, pathname: "/connect" });
 	};
 
-	const go = (open: ItemOpen) => {
+	const go = (open: ItemOpen, itemKey: string) => {
 		switch (open.kind) {
 			case "exercise":
 				router.push({
@@ -90,6 +90,12 @@ export function useOpenKitItem(installed: InstalledKit | null) {
 					pathname: "/library/[slug]",
 				});
 				return;
+			case "piece":
+				router.push({
+					params: { id: open.key, installId: open.installId, itemKey },
+					pathname: "/pieces/[id]",
+				});
+				return;
 			case "xolacer":
 				openXolacer(open.key);
 				return;
@@ -105,7 +111,7 @@ export function useOpenKitItem(installed: InstalledKit | null) {
 	};
 
 	return (item: KitPageItem) => {
-		const open = itemOpen(item);
+		const open = itemOpen(item, installed);
 		if (!open) {
 			return;
 		}
@@ -125,6 +131,6 @@ export function useOpenKitItem(installed: InstalledKit | null) {
 				toolId,
 			});
 		}
-		go(open);
+		go(open, item.itemKey);
 	};
 }

@@ -7,15 +7,16 @@ import {
 import type { KitPageFrom } from "@/lib/kit-analytics";
 import { type DeviceContact, fillsFor } from "./items/device-fills";
 import type { KitPageState } from "./kit-page-data";
+import type { KitLinkOrigin } from "./link/kit-link-model";
 
 type PageRead = FunctionReturnType<typeof api.kits.page.get>;
 export type InstalledKit = NonNullable<
-	Extract<PageRead, { kind: "shelf" }>["installed"]
+	Exclude<PageRead, { kind: "closed" }>["installed"]
 >;
 
 /**
  * What the page draws from `kits.page.get`: loading until it answers, closed
- * unless on the shelf. `contacts` is every reach out contact this phone keeps.
+ * unless on the shelf or shared by link. `contacts` is every reach out contact this phone keeps.
  */
 export function pageState(
 	page: PageRead | undefined,
@@ -25,52 +26,68 @@ export function pageState(
 	if (page === undefined) {
 		return { phase: "loading" };
 	}
-	if (page.kind === "shelf") {
+	if (page.kind === "shelf" || page.kind === "link_only") {
+		const linkOnly = page.kind === "link_only";
 		return {
+			canShare: page.canShare,
 			contacts: fillsFor(page.installed ?? null, contacts, deviceKey),
 			installed: page.installed ?? null,
 			isMaker: page.isMaker,
 			kit: page.kit,
+			linkOnly,
+			neverShared: page.neverShared === true,
 			phase: "ready",
+			sharing: page.sharing === true,
+			unchecked: linkOnly && !page.isMaker,
 		};
 	}
 	return { phase: "closed" };
 }
 
 /**
- * The top block's control: Add, then "In your kits" once added. The maker's own
- * kit offers no Add: it's already theirs.
+ * The top block's control: Add, then "In your kits" once added. A maker has
+ * their own kit from the start, so they see Add only once they removed it.
  */
-export function addControl(kit: {
+export const addControl = (kit: {
 	installed: InstalledKit | null;
-	isMaker: boolean;
-}): "add" | "in_your_kits" | null {
-	if (kit.installed) {
-		return "in_your_kits";
-	}
-	return kit.isMaker ? null : "add";
+}): "add" | "in_your_kits" => (kit.installed ? "in_your_kits" : "add");
+
+/** Which kit a page is for: by its id, or by a share link's and how that came in. */
+export type KitAt =
+	| { kitId: string }
+	| { origin: KitLinkOrigin; shareId: string };
+
+/** How a kit's own route was reached, from its `from` param; anything else is the shelf. */
+export function kitPageFrom(param: string | undefined): KitPageFrom {
+	return param === "installed" ? param : "shelf";
 }
 
-/** How the route was reached, from its `from` param; anything else is the shelf. */
-export function kitPageFrom(param: string | undefined): KitPageFrom {
-	return param === "link" || param === "installed" ? param : "shelf";
-}
+const LINK_SOURCE = {
+	link: "link_in_app",
+	paste: "link_after_install_paste",
+	referrer: "link_after_install_referrer",
+} as const satisfies Record<KitLinkOrigin, string>;
 
 /** Where an Add from this page came from, as `kits.install.add`'s `source`. */
-export function installSource(from: KitPageFrom) {
-	return from === "link" ? ("link_in_app" as const) : ("shelf" as const);
-}
+export const installSource = (at: KitAt) =>
+	"shareId" in at ? LINK_SOURCE[at.origin] : ("shelf" as const);
 
 /** What a kit item opens when tapped; null draws it as a card that opens nothing. */
 export type ItemOpen =
 	| { kind: "exercise" | "track" | "read" | "xolacer"; key: string }
+	| { kind: "piece"; key: string; installId: InstalledKit["installId"] }
 	| { kind: "vent" | "reflection" };
 
 /**
- * A maker's piece plays only for its owner today, so a piece item opens nothing
- * yet, like a plain item, a kind this build doesn't know, or content that's gone.
+ * What this item opens for them. A maker's piece plays only from a copy that
+ * still has it (the server checks too, #1239), so before the kit is added it
+ * opens nothing, like a plain item, a kind this build doesn't know, or content
+ * that's gone.
  */
-export function itemOpen(item: KitPageItem): ItemOpen | null {
+export function itemOpen(
+	item: KitPageItem,
+	installed: InstalledKit | null
+): ItemOpen | null {
 	if (item.unavailable) {
 		return null;
 	}
@@ -81,6 +98,10 @@ export function itemOpen(item: KitPageItem): ItemOpen | null {
 		case "read":
 		case "xolacer":
 			return item.contentKey ? { key: item.contentKey, kind } : null;
+		case "piece":
+			return installed && item.contentKey && toolFor(installed, item.itemKey)
+				? { installId: installed.installId, key: item.contentKey, kind }
+				: null;
 		case "vent":
 		case "reflection":
 			return { kind };

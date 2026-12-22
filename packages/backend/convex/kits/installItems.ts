@@ -4,6 +4,7 @@ import type { QueryCtx } from "../_generated/server";
 import { filledPerson, type MemoryAccess } from "../memory/gate";
 import { tokensOf, touchesCare, wordsOf } from "../memory/itemPolicy";
 import { isKitTool, kitSourceOf } from "../memory/kitTools";
+import { linkOnlyTo } from "./links";
 import type { InstallItem, KitItem } from "./validators";
 
 export const closed = { code: "closed" as const, ok: false as const };
@@ -32,6 +33,20 @@ export const KEPT_FOR_COPIES = new Set<Doc<"kits">["shelf"]>([
 	"delisted",
 	"withdrawn",
 ]);
+
+/** Their installed copy of a kit, if they have one: at most one per kit. */
+export function installOf(
+	ctx: QueryCtx,
+	profileId: Id<"emotional_profiles">,
+	kitId: Id<"kits">
+) {
+	return ctx.db
+		.query("kit_installs")
+		.withIndex("by_emotionalProfileId_and_kitId", (q) =>
+			q.eq("emotionalProfileId", profileId).eq("kitId", kitId)
+		)
+		.first();
+}
 
 /**
  * One item of their installed copy, with the words of the version it last
@@ -145,6 +160,8 @@ export async function toolKit(
 /** A tool as a check-in or Talk shows it: a kit tool carries its kit's name. */
 export interface ShownTool {
 	kit?: string;
+	/** From someone else's kit, shared by link and never checked by Xolace (#1240). */
+	linkOnly?: true;
 	tool: Doc<"memory_items">;
 }
 
@@ -161,7 +178,16 @@ export async function shownTool(
 		return { tool };
 	}
 	const from = await toolKit(ctx, tool);
-	return from ? { kit: from.name, tool } : null;
+	if (!from) {
+		return null;
+	}
+	return {
+		kit: from.name,
+		...(linkOnlyTo(from.kit, tool.emotionalProfileId)
+			? { linkOnly: true as const }
+			: {}),
+		tool,
+	};
 }
 
 /** `shownTool` for each, in order, leaving out those not offered. */

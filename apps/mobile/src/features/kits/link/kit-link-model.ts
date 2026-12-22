@@ -1,0 +1,58 @@
+import {
+	decodedPart,
+	type LinkKind,
+	type LinkOrigin,
+	referrerValue,
+} from "@/lib/pending-links/pending-link-model";
+
+/**
+ * Kit links (#1240): `https://app.xolaceinc.com/kit/<id>`, which the web app
+ * serves and this app claims with #1241. The same path on the app's scheme
+ * works too. The id is all a link says: no kit, need or maker.
+ */
+const KIT_ORIGIN = /^https:\/\/app\.xolaceinc\.com(?=[/?#]|$)/i;
+const ANY_SCHEME = /^[a-z][a-z0-9+.-]*:\/\//i;
+const WEB_LINK = /^https?:/i;
+const KIT_PATH = /^\/?kit\/([^/?#]+)\/?(?:[?#].*)?$/;
+/** As the server mints them (`kits/links.ts`), with room to grow. */
+const SHARE_ID = /^[a-z0-9]{20,64}$/;
+
+const shareId = (raw: string | undefined): string | undefined => {
+	const id = decodedPart(raw ?? "").toLowerCase();
+	return SHARE_ID.test(id) ? id : undefined;
+};
+
+export function kitFromLink(path: string): string | undefined {
+	const site = KIT_ORIGIN.test(path);
+	// A web link to any other site is never a kit's.
+	if (WEB_LINK.test(path) && !site) {
+		return;
+	}
+	const rest = path.replace(site ? KIT_ORIGIN : ANY_SCHEME, "");
+	return shareId(KIT_PATH.exec(rest)?.[1]);
+}
+
+/** The kit page's store button passes `referrer=kit_<id>` through Play (#1241). */
+export const kitFromReferrer = (referrer: string): string | undefined =>
+	shareId(referrerValue(referrer, "kit"));
+
+/** Kits as a pending-link kind: a link waits until someone can open it. */
+export const KIT_LINK: LinkKind = {
+	fromLink: kitFromLink,
+	fromReferrer: kitFromReferrer,
+	name: "kit",
+	openPath: (id) => `/kit/${id}`,
+};
+
+/** Where a kept link goes; at `KIT_LINK.openPath`, which the opener watches for. */
+export const kitLinkHref = (id: string, origin: LinkOrigin) => ({
+	params: { origin, shareId: id },
+	pathname: "/kit/[shareId]" as const,
+});
+
+/** How a link reached the app, as the kit's page passes it on to an Add. */
+export type KitLinkOrigin = Exclude<LinkOrigin, "typed">;
+
+/** From the route's `origin`; a link that opened straight away carries none. */
+export const kitLinkOrigin = (param: string | undefined): KitLinkOrigin =>
+	param === "referrer" || param === "paste" ? param : "link";

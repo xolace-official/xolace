@@ -6,6 +6,13 @@ export const KIT_PAGE = {
 		button: "Add",
 		failed: "Couldn't add the kit. Try again.",
 		inYourKits: "In your kits",
+		/** Before adding a kit shared by link, or an item of one, every time (#1240). */
+		unchecked: {
+			body: "Xolace hasn't checked this kit. It was shared by link, not put on the shelf. Look through it before you add it.",
+			confirm: "Add anyway",
+			notNow: "Not now",
+			title: "This kit hasn't been checked",
+		},
 		view: "View",
 	},
 	/** No reason: switched off, delisted, taken down and unknown all read the same. */
@@ -17,6 +24,7 @@ export const KIT_PAGE = {
 		/** The item's button, by what it opens. */
 		open: {
 			exercise: "Start the exercise",
+			piece: "Play the piece",
 			read: "Read it",
 			reflection: "Reflect",
 			track: "Play the track",
@@ -47,6 +55,9 @@ export const KIT_PAGE = {
 			addedBack: "Added back",
 			addingBack: "Adding it back…",
 			body: "It stops being one of your tools. Anything you changed in it goes too.",
+			/** The maker's item may stand for a tool they had before the kit. */
+			bodyMade:
+				"It leaves this kit. If it was already one of your tools, it stays yours.",
 			button: "Remove from my kit",
 			cancel: "Cancel",
 			confirm: "Remove",
@@ -65,12 +76,19 @@ export const KIT_PAGE = {
 	madeBy: "Made by",
 	/** The ⋯ menu on their copy, and taking the whole kit off (#1236). */
 	menu: {
+		makeYourOwn: "Make your own from this",
 		more: "More",
 		remove: "Remove from my kits",
 		removing: "Removing from your kits…",
 	},
 	remove: {
 		body: "Its items stop being your tools. Anything you changed in them goes too.",
+		/** A kit they made and never shared goes with their copy. */
+		bodyMade:
+			"You made this kit and no one else has it, so it's gone for good. Tools you already had stay yours.",
+		/** One they ever shared stays theirs, and with whoever added it (#1240). */
+		bodyMadeShared:
+			"It stays in Kits you made, and anyone who added it keeps theirs. Tools you already had stay yours.",
 		/** A change asked for while another still runs: never dropped silently. */
 		busy: "Still changing your kit. Try again in a moment.",
 		cancel: "Cancel",
@@ -94,6 +112,23 @@ export const YOUR_KITS = {
 	find: "Find a kit",
 	installed: "Installed",
 	loading: "Loading your kits",
+	made: "Kits you made",
+	/** The permanent way into making one (#1239), once the offer has gone. */
+	make: "Make a kit",
+	/** A quiet note on kits of theirs others remixed: never who (#1239). */
+	remixed: (kit: string, times: number) =>
+		times === 1
+			? `Someone made their own kit from ${kit}.`
+			: `${times} more kits were made from ${kit}.`,
+	/** Where a made kit stands, by the server's `state`; one it doesn't know shows none. */
+	state: {
+		delisted: "Off the shelf",
+		draft: "Draft",
+		link_only: "Shared by link",
+		listed: "On the shelf",
+		taken_down: "Taken down",
+		withdrawn: "Not shared anymore",
+	},
 	title: "Your kits",
 } as const;
 

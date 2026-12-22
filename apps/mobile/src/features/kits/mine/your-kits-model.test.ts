@@ -1,7 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { YOUR_INSTALLED } from "../dev/fixtures";
+import {
+	MAKE_OFFER,
+	YOUR_INSTALLED,
+	YOUR_MADE,
+} from "../dev/fixtures-your-kits";
 import { deviceFillKey } from "../items/device-fills";
-import { contactsToSweep, yourKitsState } from "./your-kits-model";
+import {
+	contactsToSweep,
+	type InstalledRow,
+	remixNotices,
+	yourKitsState,
+} from "./your-kits-model";
 
 describe("Your kits", () => {
 	it("is loading until the read answers, closed while kits are off", () => {
@@ -9,13 +18,29 @@ describe("Your kits", () => {
 		expect(yourKitsState(null)).toEqual({ phase: "closed" });
 	});
 
-	it("lists what the server sends, in its order", () => {
+	it("lists what the server sends, their own kits apart from the ones they added", () => {
+		const [first, second] = YOUR_INSTALLED as [InstalledRow, InstalledRow];
+		const installed = [{ ...first, madeByYou: true as const }, second];
 		expect(
-			yourKitsState({ complete: true, installed: YOUR_INSTALLED })
+			yourKitsState({ complete: true, installed }, YOUR_MADE, MAKE_OFFER)
 		).toEqual({
-			installed: YOUR_INSTALLED,
+			installed: [second],
+			made: YOUR_MADE,
+			offer: MAKE_OFFER,
 			phase: "ready",
 		});
+	});
+});
+
+describe("notes on kits others remixed", () => {
+	it("is one line a kit, and skips a kind this build doesn't know", () => {
+		const note = (kitName: string, kind = "remixed") => ({ kind, kitName });
+		expect(
+			remixNotices([note("A"), note("B"), note("A"), note("C", "featured")])
+		).toEqual([
+			{ kitName: "A", times: 2 },
+			{ kitName: "B", times: 1 },
+		]);
 	});
 });
 

@@ -1,8 +1,9 @@
 import type { Id } from "@xolace/backend/dataModel";
 import type { KitPageKit } from "@/components/support-kit/support-kit-model";
 import type { DeviceFills } from "../items/device-fills";
+import type { KitPageState } from "../kit-page-data";
 import type { InstalledKit } from "../kit-page-model";
-import type { InstalledRow } from "../mine/your-kits-model";
+import type { ShareKit } from "../share/use-share-kit";
 
 /** A team kit with every field an item can carry, as the page read returns it. */
 export const TEAM_KIT: KitPageKit = {
@@ -87,6 +88,20 @@ export const XOLACER_KIT: KitPageKit = {
 	],
 };
 
+/** A remix of the Xolacer's kit, with a piece of its maker's in it (#1239). */
+export const REMIX_KIT: KitPageKit = {
+	...TEAM_KIT,
+	id: "kit_remix" as Id<"kits">,
+	items: TEAM_KIT.items.map((item, i) =>
+		i === 0
+			? { ...item, contentKey: "piece_1", kind: "piece", name: "My calm one" }
+			: item
+	),
+	maker: { credit: { firstName: "Kojo", kind: "person" }, type: "user" },
+	name: "My first week",
+	remixOf: { original: { maker: XOLACER_KIT.maker, name: XOLACER_KIT.name } },
+};
+
 /** The team kit with its exercise gone from Xolace: it draws as a plain item marked unavailable. */
 export const GONE_KIT: KitPageKit = {
 	...TEAM_KIT,
@@ -147,17 +162,24 @@ export const INSTALLED_PERSON: InstalledKit = {
 	),
 };
 
-/** "Your kits" with two kits added, newest first. */
-export const YOUR_INSTALLED: InstalledRow[] = [TEAM_KIT, XOLACER_KIT].map(
-	(kit, i) => ({
-		installId: `install_${i}` as Id<"kit_installs">,
-		kit: {
-			coverKey: kit.coverKey,
-			id: kit.id,
-			itemKinds: kit.items.map((item) => item.kind),
-			maker: kit.maker,
-			name: kit.name,
-			needs: kit.needs,
-		},
-	})
-);
+/** Share does nothing on fixtures: no backend, no link. */
+export const NO_SHARE: ShareKit = {
+	busy: false,
+	care: false,
+	closeCare: () => undefined,
+	send: () => undefined,
+};
+
+/** The page as someone finds a shelf kit: not theirs, not added yet. */
+export const FOUND: Extract<KitPageState, { phase: "ready" }> = {
+	canShare: true,
+	contacts: {},
+	installed: null,
+	isMaker: false,
+	kit: TEAM_KIT,
+	linkOnly: false,
+	neverShared: false,
+	phase: "ready",
+	sharing: false,
+	unchecked: false,
+};
