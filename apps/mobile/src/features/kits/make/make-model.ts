@@ -37,6 +37,8 @@ export type FlaggedItem = MakeItem & { suggestion: ItemSuggestion };
 
 export interface MakeKit {
 	coverKey: string;
+	/** The "for when…" line the draft came with: only one they wrote since is checked. */
+	draftedForWhen: string;
 	forWhen: string;
 	from: MadeFrom;
 	items: MakeItem[];
@@ -61,6 +63,7 @@ export function nextStep(step: MakeStep): MakeStep | null {
 /** From scratch, before anything is in it: they say when it's for first. */
 export const BLANK_KIT: MakeKit = {
 	coverKey: KIT_COVER_KEYS[0],
+	draftedForWhen: "",
 	forWhen: "",
 	from: "scratch",
 	items: [],
@@ -88,6 +91,7 @@ export function kitFromDraft(
 ): MakeKit {
 	return {
 		...draft,
+		draftedForWhen: draft.forWhen,
 		from,
 		items: draft.items.map((item) => ({
 			...item,
@@ -101,6 +105,14 @@ export function kitFromDraft(
 		wordsChecked,
 	};
 }
+
+/**
+ * Whether their "for when…" line must be checked for a crisis before saving:
+ * they wrote it since the draft. From scratch the draft already checked it, and
+ * a line Xolace or the original's maker wrote isn't theirs to be asked about.
+ */
+export const lineToCheck = (kit: MakeKit): boolean =>
+	kit.forWhen.trim() !== kit.draftedForWhen.trim();
 
 export const inKit = (kit: MakeKit) => kit.items.filter((item) => item.picked);
 

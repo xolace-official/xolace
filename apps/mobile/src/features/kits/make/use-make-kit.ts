@@ -1,10 +1,11 @@
 import { captureException } from "@sentry/react-native";
 import { api } from "@xolace/backend/api";
-import { useMutation, useQuery } from "convex/react";
+import { useAction, useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { randomUUID } from "expo-crypto";
 import { router, useNavigation } from "expo-router";
 import { useState } from "react";
+import { Keyboard } from "react-native";
 import { toast } from "@/components/shared/toast";
 import { forLine } from "@/components/support-kit/support-kit-model";
 import { playAffirmativePress, playSoftPress } from "@/lib/haptics";
@@ -16,6 +17,7 @@ import type { MakeKitScreenData, MakeKitState } from "./make-data";
 import {
 	addItem,
 	BLANK_KIT,
+	lineToCheck,
 	type MakeItem,
 	type MakeKit,
 	type MakeStep,
@@ -78,7 +80,8 @@ export function useMakeKit(openedAs: MakeWay): MakeKitScreenData {
 	// As it opened: going back to the overview (`dismissTo`) drops the route's params.
 	const [way] = useState(openedAs);
 	const { from, prompted, remixOfKitId } = way;
-	const { ask, kit, phase, setKit } = useDraft(way);
+	const { ask, care, kit, phase, setCare, setKit } = useDraft(way);
+	const checkLine = useAction(api.kits.care.check);
 	const saveKit = useMutation(api.kits.make.save);
 	const needs = useQuery(api.kits.make.needs);
 	/** Names this kit to the composer, which keeps its piece's words under it. */
@@ -118,12 +121,21 @@ export function useMakeKit(openedAs: MakeWay): MakeKitScreenData {
 	const stillOpen = () =>
 		navigation.getState()?.routes.some((route) => route.name === ROUTE);
 
+	/** Nothing is saved from a line that reads as a crisis; their words stay. */
+	const readsAsCrisis = async (made: MakeKit) =>
+		lineToCheck(made) && (await checkLine({ forWhen: made.forWhen })).crisis;
+
 	const save = () =>
 		saving.run(async () => {
 			if (!kit) {
 				return;
 			}
 			try {
+				if (await readsAsCrisis(kit)) {
+					Keyboard.dismiss();
+					setCare(true);
+					return;
+				}
 				const result = await saveKit(
 					saveArgs(kit, { now: Date.now(), prompted, remixOfKitId })
 				);
@@ -155,6 +167,7 @@ export function useMakeKit(openedAs: MakeWay): MakeKitScreenData {
 			askForPicks: () => {
 				ask();
 			},
+			closeCare: () => setCare(false),
 			done: () => router.dismissTo("/kits"),
 			editItem: (key) =>
 				router.push({ params: { key }, pathname: "/kits/make/item" }),
@@ -219,6 +232,7 @@ export function useMakeKit(openedAs: MakeWay): MakeKitScreenData {
 				router.back();
 			},
 		},
+		care,
 		from,
 		state: stateOf(phase, kit, saved, {
 			needs,

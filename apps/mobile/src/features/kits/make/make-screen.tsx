@@ -3,6 +3,7 @@ import { AppText } from "@/components/shared/app-text";
 import { ErrorRetry } from "@/components/shared/error-retry";
 import { Loading } from "@/components/shared/loading";
 import { MAKE_KIT } from "./copy";
+import { MakeCare } from "./make-care";
 import { useMakeKitScreen } from "./make-data";
 import { Overview } from "./overview/overview";
 import { Saved } from "./saved/saved";
@@ -15,6 +16,7 @@ export function MakeKitScreen() {
 		return (
 			<View className="flex-1 bg-background">
 				<StartScreen starting={state} />
+				<MakeCare />
 			</View>
 		);
 	}
@@ -22,6 +24,7 @@ export function MakeKitScreen() {
 		return (
 			<View className="flex-1 bg-background">
 				<Overview making={state} />
+				<MakeCare />
 			</View>
 		);
 	}

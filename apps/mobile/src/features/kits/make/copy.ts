@@ -19,6 +19,15 @@ export const MAKE_KIT = {
 		open: "Add something else",
 		title: "Add to this kit",
 	},
+	/** Their "for when…" line reads as a crisis (#1239): the care sheet, as pieces have it. */
+	care: {
+		body: "These words sound like you're carrying something really heavy. Before we make your kit, can we make sure you're okay?",
+		breathe: "Breathe with me first",
+		notNow: "Not right now",
+		show: "Show me who I can talk to",
+		talk: "Talk to a Xolacer",
+		title: "I hear you.",
+	},
 	closed: "Kits aren't available right now",
 	/** Remixing a kit that's gone since: no reason, as on its page. */
 	closedRemix: "This kit isn't available anymore",

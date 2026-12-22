@@ -9,9 +9,8 @@ import {
 	type QueryCtx,
 } from "../_generated/server";
 import { checkPieceWords } from "../ai/pieces/check";
-import { resourcesFor } from "../ai/safeguard";
 import { holdFixed, readCredits, refill } from "../credits/credits";
-import { raiseEscalation } from "../escalation/events";
+import { raiseWordsCrisis } from "../escalation/words";
 import { requireAuth } from "../lib/auth";
 import {
 	PIECE_DESCRIPTION_MAX_CHARS,
@@ -20,7 +19,6 @@ import {
 	piecePrice,
 } from "../lib/shared";
 import { talkPeakValidator } from "../lib/validators";
-import { countryOf } from "../preferences/country";
 import {
 	captureBlocked,
 	capturePiece,
@@ -230,18 +228,7 @@ export const turnAway = internalMutation({
 			await captureRefused(ctx, profile._id, kind, lengthS);
 		}
 		if (kind === "crisis") {
-			await raiseEscalation(ctx, {
-				actionTaken: "crisis_line_presented",
-				emotionalProfileId: profile._id,
-				resourcesPresented: resourcesFor(
-					"crisis",
-					await countryOf(ctx, profile._id)
-				),
-				source: "piece",
-				triggerConfidence: peak?.triggerConfidence ?? 0,
-				triggerEvidence: peak?.triggerEvidence ?? "piece check: crisis",
-				triggerType: peak?.triggerType ?? "implicit_risk_language",
-			});
+			await raiseWordsCrisis(ctx, profile._id, "piece", peak);
 		}
 		return null;
 	},

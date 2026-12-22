@@ -132,6 +132,7 @@ describe("lib/shared, the values every client bundles", () => {
 			  "ESCALATION_NOTES_MAX": 2000,
 			  "ESCALATION_SOURCE_LABELS": {
 			    "gift": "Gift",
+			    "kit": "Support kit",
 			    "letter": "Letter",
 			    "piece": "Piece",
 			    "session": "Session",

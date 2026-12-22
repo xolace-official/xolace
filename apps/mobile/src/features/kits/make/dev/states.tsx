@@ -116,6 +116,16 @@ export const devStates: readonly DevState[] = [
 		title: "Make a kit: from scratch, when it's for",
 	},
 	{
+		id: "make-kit-care",
+		options: PAGE,
+		Screen: () => (
+			<FixtureMakeKit care from="scratch" phase="starting">
+				<MakeKitScreen />
+			</FixtureMakeKit>
+		),
+		title: "Make a kit: the care sheet",
+	},
+	{
 		id: "make-kit-remix",
 		options: PAGE,
 		Screen: () => (

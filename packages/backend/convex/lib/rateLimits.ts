@@ -94,6 +94,9 @@ export const rateLimiter = new RateLimiter(components.rateLimiter, {
 
 	kindlingReady: { kind: "fixed window", period: DAY, rate: 1 },
 
+	/** Full crisis checks of a kit's "for when…" line (#1239); past it, crisis phrases only. */
+	kitCareCheck: { kind: "fixed window", period: DAY, rate: 30 },
+
 	/** AI drafts of a support kit (#1238); past it a draft comes without Xolace's words. */
 	kitDraft: { kind: "fixed window", period: DAY, rate: 10 },
 

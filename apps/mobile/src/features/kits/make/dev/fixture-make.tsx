@@ -16,12 +16,14 @@ const nothing = () => undefined;
 
 /** The maker on a drafted kit: changes stick, and nothing saves or opens. */
 export function FixtureMakeKit({
+	care: careAtFirst = false,
 	children,
 	draft = DRAFT,
 	from = "tools",
 	phase = "making",
 	walking = false,
 }: {
+	care?: boolean;
 	children: ReactNode;
 	draft?: KitDraft;
 	from?: MadeFrom;
@@ -31,6 +33,7 @@ export function FixtureMakeKit({
 	const [kit, setKit] = useState<MakeKit>(() =>
 		phase === "starting" ? BLANK_KIT : kitFromDraft(draft, from)
 	);
+	const [care, setCare] = useState(careAtFirst);
 	const state = (): MakeKitScreenData["state"] => {
 		switch (phase) {
 			case "making":
@@ -50,6 +53,7 @@ export function FixtureMakeKit({
 					add: nothing,
 					addContent: nothing,
 					askForPicks: nothing,
+					closeCare: () => setCare(false),
 					done: nothing,
 					editItem: nothing,
 					keepMine: (key) => setKit(keepMine(kit, key)),
@@ -70,6 +74,7 @@ export function FixtureMakeKit({
 					walk: nothing,
 					writeItem: nothing,
 				},
+				care,
 				from,
 				state: state(),
 			}}

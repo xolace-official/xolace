@@ -7,6 +7,7 @@ import { PressScale } from "@/components/shared/press-scale";
 import { useHeaderOptions } from "@/lib/header-options";
 import { MAKE_KIT } from "../copy";
 import { KindIcon } from "../item/kind-icon";
+import { MakeCare } from "../make-care";
 import {
 	type MakeKitState,
 	useKitInHand,
@@ -113,6 +114,7 @@ export function StepScreen({ step }: { step: MakeStep }) {
 				</ScrollView>
 				<StepFooter making={making} step={step} />
 			</KeyboardAvoidingView>
+			<MakeCare />
 		</View>
 	);
 }

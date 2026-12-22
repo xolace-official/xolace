@@ -7,6 +7,7 @@ import {
 	footerLine,
 	inKit,
 	kitFromDraft,
+	lineToCheck,
 	type MakeItem,
 	type MakeKit,
 	saveArgs,
@@ -215,6 +216,19 @@ describe("the other ways in (#1239)", () => {
 		);
 		const cleared = editItem(noted, "call", { ...same, note: "  " });
 		expect(savedItem(cleared, 1)).not.toHaveProperty("note");
+	});
+});
+
+describe("the crisis check before saving (#1239)", () => {
+	it("is for a line they wrote since the draft, whichever way they started", () => {
+		for (const from of ["tools", "scratch", "remix"] as const) {
+			const made = kitFromDraft(DRAFT, from);
+			expect(lineToCheck(made)).toBe(false);
+			expect(lineToCheck({ ...made, forWhen: `${made.forWhen} ` })).toBe(false);
+			expect(lineToCheck({ ...made, forWhen: "When it's too much" })).toBe(
+				true
+			);
+		}
 	});
 });
 

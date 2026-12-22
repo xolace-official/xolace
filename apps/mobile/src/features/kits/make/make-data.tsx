@@ -35,6 +35,8 @@ export interface MakeKitScreenData {
 		) => void;
 		/** From scratch, once they've said when it's for: Xolace picks what fits. */
 		askForPicks: () => void;
+		/** "Not right now" on the care sheet: back to the kit, words kept. */
+		closeCare: () => void;
 		/** Leaves for "Your kits", once saved. */
 		done: () => void;
 		editItem: (key: string) => void;
@@ -60,6 +62,8 @@ export interface MakeKitScreenData {
 		/** Their words from the item sheet: a new step, or over the item's own. */
 		writeItem: (words: ItemWords, key?: string) => void;
 	};
+	/** Their "for when…" line reads as a crisis: the care sheet is open (#1239). */
+	care: boolean;
 	/** Which way in: their tools, from scratch, or a kit they have. */
 	from: MadeFrom;
 	state: MakeKitState;

@@ -3,6 +3,7 @@ import type { FunctionReturnType } from "convex/server";
 import { type Infer, v } from "convex/values";
 import { internal } from "../_generated/api";
 import { action } from "../_generated/server";
+import { readsAsCrisis } from "../kits/care";
 import {
 	draftToolValidator,
 	madeFromValidator,
@@ -69,8 +70,14 @@ const draftResult = v.union(
 		/**
 		 * `closed`: kits are off, or the kit to remix isn't theirs any more.
 		 * `too_few`: from tools, fewer than a kit holds.
+		 * `crisis`: from scratch, their line reads as one; the app opens the care
+		 * sheet over it, and nothing was drafted.
 		 */
-		code: v.union(v.literal("closed"), v.literal("too_few")),
+		code: v.union(
+			v.literal("closed"),
+			v.literal("too_few"),
+			v.literal("crisis")
+		),
 		ok: v.literal(false),
 	})
 );
@@ -202,6 +209,9 @@ export const draft = action({
 		});
 		if (!input.ok) {
 			return input;
+		}
+		if (args.from === "scratch" && (await readsAsCrisis(ctx, forWhen))) {
+			return { code: "crisis", ok: false };
 		}
 		const { kit, needs, profileId, tools, xolaces } = input;
 		const sent = tools.filter(

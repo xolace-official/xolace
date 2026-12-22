@@ -36,6 +36,7 @@ export function useDraft({ from, remixOfKitId }: MakeWay) {
 		scratch ? "starting" : "drafting"
 	);
 	const [kit, setKit] = useState<MakeKit | null>(scratch ? BLANK_KIT : null);
+	const [care, setCare] = useState(false);
 	const asked = useRef<boolean>(false);
 
 	const ask = async () => {
@@ -54,6 +55,10 @@ export function useDraft({ from, remixOfKitId }: MakeWay) {
 			if (result.ok) {
 				setKit(kitFromDraft(result, from));
 				setPhase("making");
+			} else if (result.code === "crisis") {
+				// Only from scratch: back to the line they wrote, the care sheet over it.
+				setPhase("starting");
+				setCare(true);
 			} else {
 				setPhase(result.code);
 			}
@@ -72,5 +77,5 @@ export function useDraft({ from, remixOfKitId }: MakeWay) {
 		}
 	}, []);
 
-	return { ask, kit, phase, setKit };
+	return { ask, care, kit, phase, setCare, setKit };
 }

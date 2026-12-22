@@ -419,6 +419,7 @@ export type ProductFeedbackKind = keyof typeof PRODUCT_FEEDBACK_KIND_LABELS;
  */
 export const ESCALATION_SOURCE_LABELS = {
 	gift: "Gift",
+	kit: "Support kit",
 	letter: "Letter",
 	piece: "Piece",
 	session: "Session",

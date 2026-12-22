@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import rateLimiterSchema from "../../node_modules/@convex-dev/rate-limiter/src/component/schema";
 import { api, internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
+import type { PieceWordsCheck } from "../ai/pieces/check";
 import { seedSession } from "../test/fixtures.helpers";
 import { asNewUser, type SeededUser } from "../test/harness.helpers";
 import type { FakeRagEntry } from "../test/mocks.helpers";
@@ -53,6 +54,17 @@ vi.mock("../ai/providers/anthropic", async (orig) => ({
 	}),
 }));
 
+const care = vi.hoisted(() => ({
+	asked: [] as string[],
+	says: { kind: "pass" } as PieceWordsCheck,
+}));
+vi.mock("../ai/pieces/check", () => ({
+	checkPieceWords: (parts: string[]) => {
+		care.asked.push(...parts);
+		return Promise.resolve(care.says);
+	},
+}));
+
 const rateLimiterModules = import.meta.glob(
 	"../../node_modules/@convex-dev/rate-limiter/src/component/**/*.ts"
 );
@@ -86,6 +98,8 @@ beforeEach(() => {
 	captured.length = 0;
 	model.calls.length = 0;
 	model.reply = JSON.stringify(REPLY);
+	care.asked.length = 0;
+	care.says = { kind: "pass" };
 	store.clear();
 	vi.useFakeTimers();
 	vi.setSystemTime(NOW);
@@ -461,6 +475,28 @@ describe("ai.kits.draft from scratch", () => {
 			})
 		);
 
+	it("drafts nothing from a line that reads as a crisis, raises it once, and sends no event", async () => {
+		const u = await asNewUser();
+		await withTools(u);
+		await withExercise(u);
+		care.says = { kind: "crisis" };
+
+		const ask = () => u.t.action(api.ai.kits.draft, ASK);
+		expect(await ask()).toEqual({ code: "crisis", ok: false });
+		expect(await ask()).toEqual({ code: "crisis", ok: false });
+
+		expect(care.asked).toEqual([ASK.forWhen, ASK.forWhen]);
+		expect(model.calls).toHaveLength(0);
+		expect(captured).toEqual([]);
+		const raised = await u.root.run((ctx) =>
+			ctx.db.query("escalation_events").collect()
+		);
+		expect(raised).toMatchObject([
+			{ actionTaken: "crisis_line_presented", source: "kit" },
+		]);
+		expect(JSON.stringify(raised)).not.toContain(ASK.forWhen);
+	});
+
 	it("keeps their line and needs, and puts in what Xolace picks from their tools and its own things", async () => {
 		const u = await asNewUser();
 		await withTools(u);
@@ -773,5 +809,41 @@ describe("a made kit goes with its maker's wishes", () => {
 
 			expect(await kitRows(u)).toEqual(NO_KITS);
 		}
+	});
+});
+
+describe("the check of a line before a save", () => {
+	const crisis = (u: SeededUser, forWhen: string) =>
+		u.t.action(api.kits.care.check, { forWhen });
+	const raised = (u: SeededUser) =>
+		u.root.run((ctx) => ctx.db.query("escalation_events").collect());
+
+	it("lets a hard night through, and catches a crisis", async () => {
+		const u = await asNewUser();
+		await withTools(u);
+		const line = "Nights I can't switch off";
+		expect(await crisis(u, line)).toEqual({ crisis: false });
+		expect(await crisis(u, "  ")).toEqual({ crisis: false });
+		expect(await raised(u)).toEqual([]);
+		care.says = { kind: "crisis" };
+		expect(await crisis(u, line)).toEqual({ crisis: true });
+		expect(await raised(u)).toHaveLength(1);
+		expect(care.asked).toEqual([line, line]);
+	});
+
+	it("still catches a crisis phrase with the check down or the day's checks spent", async () => {
+		const u = await asNewUser();
+		await withTools(u);
+		const heavy = "When I want to kill myself";
+		care.says = { kind: "unavailable" };
+		expect(await crisis(u, "Sunday evenings")).toEqual({ crisis: false });
+		expect(await crisis(u, heavy)).toEqual({ crisis: true });
+
+		care.says = { kind: "pass" };
+		for (let i = 0; i < 40; i++) {
+			await crisis(u, "Sunday evenings");
+		}
+		expect(care.asked.length).toBeLessThan(40);
+		expect(await crisis(u, heavy)).toEqual({ crisis: true });
 	});
 });

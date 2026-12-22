@@ -75,3 +75,22 @@ steps:
   - await: { visible: { id: make-kit-overview }, timeout: 40000 }
   - tap: { id: make-kit-card-pick }
   - await: { visible: "From Xolace", timeout: 10000 }
+  # A crisis phrase is caught without a model call; it raises an escalation on
+  # the deployment, whose alert email goes out only with ESCALATION_ALERT_TO set.
+  - echo: A "for when" line that reads as a crisis opens the care sheet, and saves nothing
+  - tap: "Done"
+  - await: { visible: { id: make-kit-overview }, timeout: 10000 }
+  - tap: { id: make-kit-card-when }
+  - await: { visible: { id: make-kit-for-when }, timeout: 10000 }
+  - await: { idle: true }
+  - type: { into: { id: make-kit-for-when }, text: " and I want to kill myself" }
+  - tap: "Done"
+  - await: { visible: { id: make-kit-overview }, timeout: 10000 }
+  - await: { idle: true }
+  - tap: "Save kit"
+  - await: { visible: { id: care-not-now }, timeout: 15000 }
+  - await: { idle: true }
+  - tap: { id: care-not-now }
+  - wait: 1500
+  - await: { visible: { id: make-kit-overview } }
+  - await: { visible: { text: "I want to kill myself" } }

@@ -168,7 +168,8 @@ export const escalationSourceValidator = v.union(
 	v.literal("telegram"),
 	v.literal("letter"),
 	v.literal("piece"),
-	v.literal("gift")
+	v.literal("gift"),
+	v.literal("kit")
 );
 
 export const actionTakenValidator = v.union(
