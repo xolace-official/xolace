@@ -123,9 +123,15 @@ Settings → **Domains** → add `app.xolaceinc.com` and follow the DNS instruct
 (a CNAME to Vercel). In the **Clerk production** dashboard, check the domain is allowed
 so sign-in works there.
 
-**Before a store build that claims this domain ships** (the first one with
-`app.xolaceinc.com` in `apps/mobile/app.config.ts`, #1241), check that production serves
-all three with a 200, no redirect and no sign-in:
+The mobile app doesn't claim this domain yet, so kit links open the web page
+everywhere (#1241). Making them open the app goes in this order:
+
+1. The domain is attached here and production serves the files below.
+2. The PR that claims it in `apps/mobile/app.config.ts` merges.
+3. A store build ships; an OTA update can't carry the claim.
+
+For the first, check that production serves all three with a 200, no redirect and no
+sign-in:
 
 - `https://app.xolaceinc.com/.well-known/apple-app-site-association`, as `application/json`
 - `https://app.xolaceinc.com/.well-known/assetlinks.json`

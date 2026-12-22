@@ -77,11 +77,6 @@ const getGoogleServicesPath = () => {
 // The public site Lantern shares link to (src/features/lantern/lantern-links.ts).
 const SITE_HOSTS = ["www.xolaceinc.com", "xolaceinc.com"];
 
-// The web app, which serves kit pages (`/kit/<id>`) and its own well-known files
-// (apps/web/public/.well-known). They must be live there before a store build
-// that claims this host ships: phones check them when the app is installed.
-const KIT_HOST = "app.xolaceinc.com";
-
 export default ({ config }: ConfigContext): ExpoConfig => ({
 	...config,
 	android: {
@@ -120,14 +115,6 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
 						scheme: "https",
 					}))
 				),
-			},
-			// Kit links (#1241). Their own filter: Android matches any host with any
-			// path in one filter, so sharing it would claim `/kit/` on the site too.
-			{
-				action: "VIEW",
-				autoVerify: true,
-				category: ["BROWSABLE", "DEFAULT"],
-				data: [{ host: KIT_HOST, pathPrefix: "/kit/", scheme: "https" }],
 			},
 		],
 		package: getUniqueIdentifier(),
@@ -169,11 +156,9 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
 	},
 	icon: "./assets/images/icon.png",
 	ios: {
-		// Universal Links for Lantern shares, gift links (#1027) and kit links
-		// (#1241); each host's /.well-known/apple-app-site-association names the paths.
-		associatedDomains: [...SITE_HOSTS, KIT_HOST].map(
-			(host) => `applinks:${host}`
-		),
+		// Universal Links for Lantern shares and gift links (#1027); the site's
+		// /.well-known/apple-app-site-association names the paths.
+		associatedDomains: SITE_HOSTS.map((host) => `applinks:${host}`),
 		bundleIdentifier: getUniqueIdentifier(),
 		icon: "./assets/xolace-app-v2.icon",
 		infoPlist: {
