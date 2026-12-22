@@ -303,6 +303,21 @@ describe("their own tools outlive the kit", () => {
 	});
 });
 
+/** Erases the session a tool's first version came from: the later one stays. */
+const eraseFirstVersion = async (u: SeededUser, id: Id<"memory_items">) => {
+	const sessionId = await seedSession(u.root, u.profileId, {});
+	await u.root.run(async (ctx) => {
+		const first = (await ctx.db.get("memory_items", id))?.chainId;
+		if (!first) {
+			throw new Error("no earlier version");
+		}
+		await ctx.db.patch("memory_items", first, { sessionId });
+		await purgeSessionItems(ctx, u.profileId, [sessionId]);
+		expect(await ctx.db.get("memory_items", first)).toBeNull();
+		expect(await ctx.db.get("memory_items", id)).not.toBeNull();
+	});
+};
+
 describe("adding their own kit back after removing it", () => {
 	/** A kit that outlives its maker's copy, with that copy removed. */
 	async function removedKit(u: SeededUser) {
@@ -333,6 +348,15 @@ describe("adding their own kit back after removing it", () => {
 		expect(await ownMemory(u)).toEqual(before);
 	});
 
+	it("points at a tool whose first version was erased in between", async () => {
+		const u = await asNewUser();
+		const { call, kitId } = await removedKit(u);
+		await eraseFirstVersion(u, call);
+
+		await addBack(u, kitId);
+		expect((await kitTools(u)).map((t) => t.text)).toEqual(["Make tea"]);
+	});
+
 	it("makes a kit tool of one that's gone since", async () => {
 		const u = await asNewUser();
 		const { kitId, run } = await removedKit(u);
@@ -348,17 +372,31 @@ describe("adding their own kit back after removing it", () => {
 	it("a data wipe in between leaves the kit no trace of their tools", async () => {
 		const u = await asNewUser();
 		const { kitId } = await removedKit(u);
+		const kept = () => u.root.run((ctx) => ctx.db.get("kits", kitId));
+		expect((await kept())?.makerTools).toHaveLength(2);
+
 		await u.root.mutation(internal.jobs.dataWipe.wipe, {
 			emotionalProfileId: u.profileId,
 		});
 		await settle(u);
-		const kit = await u.root.run((ctx) => ctx.db.get("kits", kitId));
+		const kit = await kept();
 		expect(kit).not.toBeNull();
 		expect(kit).not.toHaveProperty("makerTools");
 	});
 });
 
 describe("adding back an item whose own tool is gone", () => {
+	it("points at it still when only its first version was erased", async () => {
+		const u = await asNewUser();
+		const { call, installId, kitId } = await madeKit(u);
+		const change = { installId, itemKey: await keyOf(u, kitId, 1) };
+		await u.t.mutation(api.kits.install.removeItem, change);
+		await eraseFirstVersion(u, call);
+
+		await u.t.mutation(api.kits.install.restoreItem, change);
+		expect((await kitTools(u)).map((t) => t.text)).toEqual(["Make tea"]);
+	});
+
 	it("makes it a kit tool, which goes with the kit", async () => {
 		const u = await asNewUser();
 		const { installId, kitId, run } = await madeKit(u);
@@ -487,6 +525,20 @@ describe("an own tool that goes while the kit is installed", () => {
 		]);
 		expect(await helpedNames(u)).toEqual([KEPT[0], "Call Kofi", "Make tea"]);
 		await settle(u);
+		expect((await kitTools(u)).map((t) => t.text)).toEqual(["Make tea"]);
+	});
+
+	it("forgotten, its first version erased, then undone: still one tool", async () => {
+		const u = await asNewUser();
+		const { call, kitId } = await madeKit(u);
+		const { forgetId } = await u.t.mutation(api.memory.remember.forget, {
+			itemId: call,
+		});
+		await eraseFirstVersion(u, call);
+
+		await u.t.mutation(api.memory.remember.undoForget, { forgetId });
+		await settle(u);
+		expect((await pageTools(u, kitId))[1]).toBe("Call Kofi");
 		expect((await kitTools(u)).map((t) => t.text)).toEqual(["Make tea"]);
 	});
 

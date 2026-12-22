@@ -8,7 +8,7 @@ import { KIT_TIMER_MINUTES } from "../lib/shared";
 import {
 	filledPerson,
 	memoryAccess,
-	ownToolChain,
+	ownToolOnChain,
 	toldPeople,
 } from "../memory/gate";
 import { addKitTool } from "../memory/tools";
@@ -442,7 +442,7 @@ export const restoreItem = mutation({
 		const stoodFor = entry?.own ? entry.toolId : entry?.goneToolId;
 		const theirs =
 			stoodFor &&
-			(await ownToolChain(
+			(await ownToolOnChain(
 				ctx,
 				await memoryAccess(ctx, profile._id, "rememberScreen"),
 				stoodFor,

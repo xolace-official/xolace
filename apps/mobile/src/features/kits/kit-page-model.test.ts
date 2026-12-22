@@ -169,10 +169,6 @@ describe("the top block's control", () => {
 		expect(addControl({ installed: null })).toBe("add");
 		expect(addControl({ installed: INSTALLED })).toBe("in_your_kits");
 	});
-
-	it("lets a maker who removed their copy add it back", () => {
-		expect(addControl({ installed: null })).toBe("add");
-	});
 });
 
 describe("an item on their copy", () => {

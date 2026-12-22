@@ -1,6 +1,6 @@
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
-import { memoryAccess, ownToolChain, ownToolOnChain } from "../memory/gate";
+import { memoryAccess, ownToolOnChain } from "../memory/gate";
 import { beingErased } from "../memory/items";
 import { isKitTool } from "../memory/kitTools";
 import { addKitTool } from "../memory/tools";
@@ -98,7 +98,7 @@ export async function takeMakerTools(
 	if (makerTools) {
 		const access = await memoryAccess(ctx, profileId, "rememberScreen");
 		for (const { itemKey, toolId } of makerTools) {
-			const theirs = await ownToolChain(ctx, access, toolId, now);
+			const theirs = await ownToolOnChain(ctx, access, toolId, now);
 			(theirs ? own : gone).set(itemKey, theirs ?? toolId);
 		}
 		await ctx.db.patch("kits", _id, { makerTools: undefined });
@@ -195,7 +195,7 @@ export async function ownToolsBack(
 		const { goneToolId, ...rest } = entry;
 		const theirs =
 			goneToolId && chains.has(goneToolId)
-				? await ownToolChain(ctx, access, goneToolId, now)
+				? await ownToolOnChain(ctx, access, goneToolId, now)
 				: null;
 		if (!theirs) {
 			return null;
