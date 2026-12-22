@@ -3,6 +3,7 @@ import type { NextConfig } from "next";
 import { PHASE_PRODUCTION_BUILD } from "next/constants";
 
 import { withPwa } from "./pwa.config";
+import { withServerBuild } from "./server-build.config";
 
 const withVarlock = varlockNextConfigPlugin();
 
@@ -30,5 +31,5 @@ function assertNoConvexDeployKey(phase: string): void {
 
 export default withVarlock((phase: string): NextConfig => {
 	assertNoConvexDeployKey(phase);
-	return withPwa(nextConfig);
+	return withServerBuild(withPwa(nextConfig));
 });

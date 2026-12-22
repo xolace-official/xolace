@@ -25,6 +25,11 @@ Clerk via `@clerk/nextjs`, Convex). Two builds from one codebase:
   server components with dynamic data, no route handlers, no middleware/`proxy.ts`, no
   Clerk server helpers. Desktop signs in with OAuth + PKCE, not Clerk web components.
   Test with `TAURI_BUILD=1 bun run build` when you touch routing, auth or data loading.
+- A route only the server build can have is named `*.server.tsx` (`server-build.config.ts`).
+- Providers go in `src/app/(app)/layout.tsx`, never the root layout: a kit's public page
+  (`src/app/kit`) must load no Clerk, Convex client or cookies.
+- In browser code, read `ENV` only in a file marked `"use client"`: elsewhere varlock
+  leaves its public values undefined in dev.
 - Env: names in `.env.schema`, values in Vercel env. `NEXT_PUBLIC_*` is public.
 - **Web never deploys Convex.** `vercel.json` runs a plain
   `turbo run build -F @xolace/web`; `NEXT_PUBLIC_CONVEX_URL` comes from Vercel env, and

@@ -24,6 +24,17 @@ Server (`packages/backend/convex/kits/analytics.ts`, `convex/memory/analytics.ts
 | `kit_uninstalled` | `kits.install.uninstall` takes an installed copy (not the maker's own) | `days_installed` (under_1, 1_to_6, 7_to_29, 30_to_89, 90_plus), `kit_source`, `maker_type` |
 | `tool_used` | `memory.tools.markUsed` marks a tool used on finishing its content, for every tool; nothing with memory off | `origin` (own, kit), `item_kind` (exercise, track, read, xolacer, piece, vent, reflection, plain), `signal`, `plan` (free, plus), `from_stress_experiment`, plus `kit_source` and `maker_type` on kit tools |
 
+Web, a kit's public page only (`apps/web/src/features/kit-page/kit-page-analytics.ts`):
+
+| Event | When | Properties |
+|---|---|---|
+| `kit_page_viewed` | the page showed a kit in a browser (a closed link sends nothing) | `kit_source` (shelf, link_only), `platform` (ios, android, desktop; an iPad is ios) |
+| `kit_add_tapped` | "Add to Xolace", or a store link on a computer, tapped | the same |
+
+These two have no person: no cookie or storage, a new random id on each page load, so
+they count views, never visitors. `onlyAllowed` drops everything else PostHog adds,
+the page's address (it holds the share id) and the referrer included.
+
 `signal` is the finish that marked it: `exercise_finished`, `read_finished` (a read
 finished, or Lantern's "helped"), `track_listened` (past the listen threshold), `xolacer_requested`,
 `vent_finished` (heard), `reflection_mirrored`, and later `timer_done`, `reached_out`,
@@ -42,6 +53,7 @@ the tickets that send them.
 
 - **Page opens by way in:** `kit_page_opened` broken down by `from`.
 - **Who makes what gets opened:** `kit_page_opened` broken down by `maker_type`.
+- **The web page:** `kit_page_viewed` against `kit_add_tapped`, broken down by `platform`.
 - **Shares:** `kit_link_shared` broken down by `kit_source`, against `kit_installed` where
   `install_source` is a link.
 - **Adds:** `kit_installed` broken down by `install_source` and `maker_type`.
