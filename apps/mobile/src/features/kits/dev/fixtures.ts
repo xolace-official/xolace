@@ -98,10 +98,18 @@ export const GONE_KIT: KitPageKit = {
 /** Their copy of the team kit: one tool per item. */
 export const INSTALLED: InstalledKit = {
 	installId: "install_1" as Id<"kit_installs">,
+	removed: [],
 	tools: TEAM_KIT.items.map((item, i) => ({
 		itemKey: item.itemKey,
 		toolId: `tool_${i}` as Id<"memory_items">,
 	})),
+};
+
+/** Their copy with the first item removed (#1236): it can be added back. */
+export const INSTALLED_REMOVED: InstalledKit = {
+	...INSTALLED,
+	removed: ["i1"],
+	tools: INSTALLED.tools.filter((tool) => tool.itemKey !== "i1"),
 };
 
 /** This install's random device key (#1235): the phone that filled INSTALLED_FILLED's slot. */

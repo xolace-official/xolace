@@ -26,6 +26,8 @@ import { hasPremium } from "../lib/premium";
 import { clientNow, queryNowArg } from "../lib/queryClock";
 import {
 	ITEM_STATUS,
+	KIT_TOOL_LABEL,
+	KIT_TOOL_STATUS,
 	NO_GRANULAR_LABEL,
 	NO_PRIMARY_EMOTION,
 	rag,
@@ -73,7 +75,7 @@ import {
 	memoryItemToolValidator,
 	memoryItemTypeValidator,
 } from "./itemValidators";
-import { isKitTool } from "./kitTools";
+import { isKitTool, kitSourceOf } from "./kitTools";
 import { seenAgain } from "./momentPolicy";
 import { memoryPool } from "./pools";
 import { dropLinesCiting, queueProfileBuild } from "./profileStore";
@@ -619,7 +621,15 @@ export async function embedKept(
 ): Promise<void> {
 	const failed: LaneItem[] = [];
 	for (const item of saved) {
-		if (!(await embedItem(ctx, profileId, generation, item, feature))) {
+		if (
+			!(await embedItem(
+				ctx,
+				profileId,
+				item,
+				ownLane(ctx, profileId, generation, item),
+				feature
+			))
+		) {
 			failed.push(item);
 		}
 	}
@@ -632,7 +642,7 @@ export async function embedKept(
 	});
 }
 
-interface LaneItem {
+export interface LaneItem {
 	id: Id<"memory_items">;
 	importance: number;
 	label?: string;
@@ -1263,16 +1273,53 @@ async function sameSentence(
 	);
 }
 
+/** Where an item's entry goes, and whether it still belongs once written. */
+interface EmbedLane {
+	label: string;
+	status: string;
+	stillBelongs: () => Promise<boolean>;
+}
+
+/** An own item's lane: kept only while personal memory is, at its generation. */
+const ownLane = (
+	ctx: Pick<ActionCtx, "runQuery">,
+	profileId: Id<"emotional_profiles">,
+	generation: number,
+	item: LaneItem
+): EmbedLane => ({
+	label: item.label ?? NO_GRANULAR_LABEL,
+	status: ITEM_STATUS,
+	stillBelongs: () =>
+		ctx.runQuery(internal.memory.items.itemBelongs, {
+			generation,
+			id: item.id,
+			profileId,
+		}),
+});
+
+/**
+ * A kit tool's lane (#1250): kept whatever personal memory is, as kit tools
+ * outlive memory off; every reader gates on memory itself.
+ */
+const kitLane = (
+	ctx: Pick<ActionCtx, "runQuery">,
+	profileId: Id<"emotional_profiles">,
+	item: LaneItem
+): EmbedLane => ({
+	label: KIT_TOOL_LABEL,
+	status: KIT_TOOL_STATUS,
+	stillBelongs: () =>
+		ctx.runQuery(internal.memory.items.kitToolBelongs, {
+			id: item.id,
+			profileId,
+		}),
+});
+
 async function embedItem(
 	ctx: Parameters<typeof recordEmbedding>[0],
 	profileId: Id<"emotional_profiles">,
-	generation: number,
-	item: {
-		id: Id<"memory_items">;
-		importance: number;
-		label?: string;
-		text: string;
-	},
+	item: LaneItem,
+	lane: EmbedLane,
 	feature: MemoryCostFeature = "memory_items"
 ): Promise<boolean> {
 	try {
@@ -1280,8 +1327,8 @@ async function embedItem(
 		const entry = await rag.add(ctx, {
 			filterValues: [
 				{ name: "primaryEmotion", value: NO_PRIMARY_EMOTION },
-				{ name: "granularLabel", value: item.label ?? NO_GRANULAR_LABEL },
-				{ name: "status", value: ITEM_STATUS },
+				{ name: "granularLabel", value: lane.label },
+				{ name: "status", value: lane.status },
 			],
 			importance: item.importance,
 			key: itemKey(item.id),
@@ -1295,12 +1342,7 @@ async function embedItem(
 			startedAt,
 			tokens: entry.usage.tokens,
 		});
-		const belongs = await ctx.runQuery(internal.memory.items.itemBelongs, {
-			generation,
-			id: item.id,
-			profileId,
-		});
-		if (!belongs) {
+		if (!(await lane.stillBelongs())) {
 			await ctx.runMutation(internal.memory.items.dropItemEntry, {
 				id: item.id,
 				profileId,
@@ -1655,7 +1697,8 @@ export const embedItems = internalAction({
 			if (!belongs) {
 				continue;
 			}
-			if (!(await embedItem(ctx, profileId, generation, item, feature))) {
+			const lane = ownLane(ctx, profileId, generation, item);
+			if (!(await embedItem(ctx, profileId, item, lane, feature))) {
 				failed.push(item);
 			}
 		}
@@ -1669,6 +1712,56 @@ export const embedItems = internalAction({
 		return null;
 	},
 	returns: v.null(),
+});
+
+/**
+ * Embeds kit tools into the tool lane (#1250), whatever personal memory is:
+ * kit tools outlive memory off, so their entries do too.
+ */
+export const embedKitTools = internalAction({
+	args: {
+		attempt: v.optional(v.number()),
+		items: laneItemsValidator,
+		profileId: v.id("emotional_profiles"),
+	},
+	handler: async (ctx, { attempt = 0, items, profileId }) => {
+		const failed: LaneItem[] = [];
+		for (const item of items) {
+			const lane = kitLane(ctx, profileId, item);
+			if (!(await lane.stillBelongs())) {
+				continue;
+			}
+			if (!(await embedItem(ctx, profileId, item, lane, "kit_tools"))) {
+				failed.push(item);
+			}
+		}
+		const delay = EMBED_RETRY_MS[attempt];
+		if (failed.length > 0 && delay === undefined) {
+			console.error("[memoryItems] gave up embedding kit tools", {
+				ids: failed.map((i) => i.id),
+			});
+		} else if (failed.length > 0) {
+			await ctx.scheduler.runAfter(delay, internal.memory.items.embedKitTools, {
+				attempt: attempt + 1,
+				items: failed,
+				profileId,
+			});
+		}
+		return null;
+	},
+	returns: v.null(),
+});
+
+export const kitToolBelongs = internalQuery({
+	args: {
+		id: v.id("memory_items"),
+		profileId: v.id("emotional_profiles"),
+	},
+	handler: async (ctx, { id, profileId }) => {
+		const item = await latestItem(ctx, profileId, id);
+		return item !== null && isKitTool(item);
+	},
+	returns: v.boolean(),
 });
 
 export const dropItemEntry = internalMutation({
@@ -1879,28 +1972,24 @@ export async function beingErased(
 }
 
 /**
- * One page of a profile's memory, gone. Memory off (`ownItemsOnly`) keeps their
- * kit tools: they weren't learned, and their installs still point at them
- * (`./kitTools`). What use taught them goes with the outcome events, so each is
- * back at the weight `addKitTool` gives, never used.
+ * One page of a profile's own memory, gone. Kit tools are never drained here:
+ * erasure purges them with their installs (`kits/erasure.ts`, the one kit
+ * purge), and memory off keeps them (`memoryOff`). They weren't learned, and
+ * their installs still point at them (`./kitTools`). What use taught them goes
+ * with the outcome events, so each is back at the weight `addKitTool` gives,
+ * never used.
  */
 export async function drainMemoryItemsPage(
 	ctx: MutationCtx,
 	profileId: Id<"emotional_profiles">,
-	options: { doNotRecord: boolean; ownItemsOnly: boolean }
+	options: { doNotRecord: boolean; memoryOff: boolean }
 ): Promise<boolean> {
-	const items = await (options.ownItemsOnly
-		? ctx.db
-				.query("memory_items")
-				.withIndex("by_emotionalProfileId_and_fromKit_and_latest", (q) =>
-					q.eq("emotionalProfileId", profileId).eq("fromKit", undefined)
-				)
-		: ctx.db
-				.query("memory_items")
-				.withIndex("by_emotionalProfileId_and_latest", (q) =>
-					q.eq("emotionalProfileId", profileId)
-				)
-	).take(PURGE_PAGE);
+	const items = await ctx.db
+		.query("memory_items")
+		.withIndex("by_emotionalProfileId_and_fromKit_and_latest", (q) =>
+			q.eq("emotionalProfileId", profileId).eq("fromKit", undefined)
+		)
+		.take(PURGE_PAGE);
 	await deleteItemEntries(
 		ctx,
 		profileId,
@@ -1910,7 +1999,7 @@ export async function drainMemoryItemsPage(
 		await ctx.db.delete("memory_items", item._id);
 	}
 	let full = items.length === PURGE_PAGE;
-	if (options.ownItemsOnly) {
+	if (options.memoryOff) {
 		full ||= (await forgetKitToolUse(ctx, profileId)) === PURGE_PAGE;
 	}
 	for (const table of [
@@ -1941,6 +2030,108 @@ export async function drainMemoryItemsPage(
 		await ctx.db.delete("memory_forgets", forget._id);
 	}
 	return full || forgets.length === PURGE_PAGE;
+}
+
+const KIT_PURGE_PAGE = 50;
+
+/** Which kit tools a purge takes: an install's, or one item's tool chain of it. */
+export interface KitToolMatch {
+	chainId?: Id<"memory_items">;
+	installId: string;
+	itemKey?: string;
+}
+
+const kitToolsOf = (ctx: QueryCtx, profileId: Id<"emotional_profiles">) =>
+	ctx.db
+		.query("memory_items")
+		.withIndex("by_emotionalProfileId_and_fromKit_and_latest", (q) =>
+			q.eq("emotionalProfileId", profileId).eq("fromKit", true)
+		);
+
+/** One page of a kit purge's tools: what it deleted, and where the next page starts. */
+export interface KitToolsPage {
+	continueCursor: string | null;
+	deleted: Id<"memory_items">[];
+	isDone: boolean;
+}
+
+/** One item's tool chain, root and versions, through `by_chainId`. */
+async function chainOf(
+	ctx: QueryCtx,
+	chainId: Id<"memory_items">
+): Promise<{ isDone: boolean; tools: Doc<"memory_items">[] }> {
+	const versions = await ctx.db
+		.query("memory_items")
+		.withIndex("by_chainId", (q) => q.eq("chainId", chainId))
+		.take(KIT_PURGE_PAGE);
+	const root = await ctx.db.get("memory_items", chainId);
+	const tools = root
+		? [root, ...versions.filter((t) => t._id !== root._id)]
+		: versions;
+	return { isDone: versions.length < KIT_PURGE_PAGE, tools };
+}
+
+/**
+ * One page of a kit's tools gone (#1236), every version, with their item-lane
+ * entries, outcome events and planned check-ins. Kit tools are found through
+ * the `fromKit` index (one item's through its chain), never a scan of memory;
+ * a whole install pages that index from `cursor`, so no page reads the last
+ * one's rows again. Only `kits/purge.ts` calls it, for uninstall, a removed
+ * item, the data wipe and account deletion alike.
+ */
+export async function purgeKitToolsPage(
+	ctx: MutationCtx,
+	profileId: Id<"emotional_profiles">,
+	match: KitToolMatch,
+	cursor: string | null
+): Promise<KitToolsPage> {
+	const read = match.chainId
+		? { ...(await chainOf(ctx, match.chainId)), continueCursor: null }
+		: await kitToolsOf(ctx, profileId)
+				.paginate({ cursor, numItems: KIT_PURGE_PAGE })
+				.then((page) => ({
+					continueCursor: page.continueCursor,
+					isDone: page.isDone,
+					tools: page.page,
+				}));
+	const ids = read.tools
+		.filter((tool) => {
+			const source = tool.emotionalProfileId === profileId && kitSourceOf(tool);
+			return (
+				source &&
+				source.installId === match.installId &&
+				(match.itemKey === undefined || source.itemKey === match.itemKey)
+			);
+		})
+		.map((tool) => tool._id);
+	await deleteItemEntries(ctx, profileId, ids);
+	await purgeItemOutcomes(ctx, ids);
+	await deleteCheckIns(ctx, ids);
+	for (const id of ids) {
+		await ctx.db.delete("memory_items", id);
+	}
+	return {
+		continueCursor: read.continueCursor,
+		deleted: ids,
+		isDone: read.isDone,
+	};
+}
+
+/**
+ * The install id on any kit tool they still have, for erasure to purge what
+ * no install points at any more; null when none is left.
+ */
+export async function anyKitToolInstall(
+	ctx: QueryCtx,
+	profileId: Id<"emotional_profiles">
+): Promise<string | null> {
+	for await (const tool of kitToolsOf(ctx, profileId)) {
+		const source = kitSourceOf(tool);
+		if (source) {
+			return source.installId;
+		}
+	}
+	return null;
 }
 
 /** One page of kit tools back as `addKitTool` made them; how many it reset. */
@@ -1975,7 +2166,7 @@ export const drainMemoryItems = (
 ): Promise<boolean> =>
 	drainMemoryItemsPage(ctx, profileId, {
 		doNotRecord: true,
-		ownItemsOnly: false,
+		memoryOff: false,
 	});
 
 export const dropItemsForMemoryOff = internalMutation({
@@ -1984,7 +2175,7 @@ export const dropItemsForMemoryOff = internalMutation({
 		if (
 			await drainMemoryItemsPage(ctx, emotionalProfileId, {
 				doNotRecord: false,
-				ownItemsOnly: true,
+				memoryOff: true,
 			})
 		) {
 			await ctx.scheduler.runAfter(

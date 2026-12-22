@@ -77,6 +77,7 @@ beforeEach(async () => {
 
 afterEach(() => {
 	vi.useRealTimers();
+	vi.unstubAllEnvs();
 });
 
 async function finished(
@@ -400,7 +401,7 @@ describe("recall", () => {
 		]);
 	});
 
-	it("leaves a kit's tool out of recall, even in the lane, until #1250", async () => {
+	it("ranks a kit tool in the lane beside their own, by fit (#1250)", async () => {
 		const id = await user.root.run((ctx) =>
 			ctx.db.insert("memory_items", {
 				createdAt: Date.now(),
@@ -437,9 +438,11 @@ describe("recall", () => {
 			text: "Box breathing calms them. When work gets loud.",
 		});
 
-		const found = await recallTools(LOUD);
+		expect((await recallTools(LOUD)).tools?.map((t) => t.id)).toEqual([id]);
 
-		expect(found.tools ?? []).toEqual([]);
+		vi.stubEnv("KITS_ENABLED", "false");
+		expect((await recallTools(LOUD)).tools ?? []).toEqual([]);
+		vi.unstubAllEnvs();
 	});
 
 	it("offers the tool that helped them before the one that didn't", async () => {
@@ -486,7 +489,7 @@ describe("recall", () => {
 	});
 });
 
-describe("kit tools stay on the kit's own surfaces (#1189)", () => {
+describe("kit tools stay off what Xolace knows of them (#1189)", () => {
 	const doc = (id: Id<"memory_items">) =>
 		user.root.run((ctx) => ctx.db.get("memory_items", id));
 
@@ -573,20 +576,33 @@ describe("kit tools stay on the kit's own surfaces (#1189)", () => {
 		expect(known.map((k) => k.text)).toEqual([WALK_TOOL.text]);
 	});
 
-	it("offers their own tools on the tool sheet, not 60 kit tools", async () => {
+	it("offers kit tools beside their own on the tool sheet, by weight, none while kits are off (#1250)", async () => {
 		const { toolId } = await toolFrom(VENT);
-		await seedKitTools(user.root, user.profileId, 60);
+		await user.root.run((ctx) =>
+			ctx.db.patch("memory_items", toolId, { importance: 0.9 })
+		);
+		const kitTools = await seedKitTools(user.root, user.profileId, 60);
 
-		const offered = await user.root.run(async (ctx) => {
-			const { access } = await openMemory(
-				ctx,
-				user.profileId,
-				"followUp",
-				Date.now()
-			);
-			return await toolsToOffer(ctx, access, [], Date.now());
-		});
+		const offered = () =>
+			user.root.run(async (ctx) => {
+				const { access } = await openMemory(
+					ctx,
+					user.profileId,
+					"followUp",
+					Date.now()
+				);
+				return (await toolsToOffer(ctx, access, [], Date.now())).map(
+					(t) => t._id
+				);
+			});
 
-		expect(offered.map((t) => t._id)).toEqual([toolId]);
+		const both = await offered();
+		expect(both[0]).toBe(toolId);
+		expect(both).toHaveLength(51);
+		expect(both.slice(1).every((id) => kitTools.includes(id))).toBe(true);
+
+		vi.stubEnv("KITS_ENABLED", "false");
+		expect(await offered()).toEqual([toolId]);
+		vi.unstubAllEnvs();
 	});
 });

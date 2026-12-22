@@ -10,6 +10,8 @@ const SPENDS =
 const RECORDS = /\brecord(?:MemoryCost|Embedding|AnthropicCall)\(/g;
 
 const HANDS_BACK: Record<string, string> = {
+	fittingLanes:
+		"returns both tool lanes' embedTokens; recall and fittingTools record them",
 	searchEpisodes: "returns embedTokens; recall (memory/gate.ts) records them",
 	searchItems: "returns embedTokens; recall (memory/gate.ts) records them",
 	searchTools: "returns embedTokens; recall and fittingTools record them",

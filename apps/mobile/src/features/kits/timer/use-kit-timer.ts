@@ -9,32 +9,39 @@ import {
 	scheduleNotificationAsync,
 } from "expo-notifications";
 import { router } from "expo-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AppState } from "react-native";
 import { playSessionComplete } from "@/lib/haptics";
 import { KIT_TIMER_NOTICE } from "@/lib/notification-suppression";
 import { KIT_TIMER } from "../copy";
+import { replaceNotice } from "./end-notice";
 import type { KitTimerScreenData } from "./timer-data";
-import { leftMs, progress, startRun, type TimerRun } from "./timer-model";
+import {
+	leftMs,
+	noticeSeconds,
+	progress,
+	startRun,
+	type TimerRun,
+} from "./timer-model";
 
 const TICK_MS = 250;
 
-/** Rings when the phone is locked or the app is away; asks for nothing. */
-async function scheduleEnd(minutes: number) {
+/**
+ * Rings when the phone is locked or the app is away; asks for nothing. It
+ * names the item only when the server says it may (`sayable`).
+ */
+async function scheduleEnd(seconds: number, sayable: string | undefined) {
 	const { status } = await getPermissionsAsync();
-	if (status !== "granted") {
+	if (status !== "granted" || seconds <= 0) {
 		return null;
 	}
 	return scheduleNotificationAsync({
 		content: {
 			body: KIT_TIMER.notificationBody,
 			data: { type: KIT_TIMER_NOTICE },
-			title: KIT_TIMER.notification,
+			title: sayable ?? KIT_TIMER.notification,
 		},
-		trigger: {
-			seconds: minutes * 60,
-			type: SchedulableTriggerInputTypes.TIME_INTERVAL,
-		},
+		trigger: { seconds, type: SchedulableTriggerInputTypes.TIME_INTERVAL },
 	});
 }
 
@@ -45,7 +52,8 @@ export interface KitTimerItem {
 }
 
 /**
- * The timer item as the server has it: their minutes and its name. `null`
+ * The timer item as the server has it: their minutes, its name, and the name
+ * its end notice may show (`sayable`, absent when none may). `null`
  * when kits are switched off, or the copy or item isn't theirs or no timer;
  * `undefined` while it loads.
  */
@@ -65,23 +73,56 @@ export function useKitTimerRun({
 	itemKey,
 	minutes,
 	name,
-}: KitTimerItem & { minutes: number; name: string }): KitTimerScreenData {
+	sayable,
+}: KitTimerItem & {
+	minutes: number;
+	name: string;
+	sayable?: string;
+}): KitTimerScreenData {
 	const markUsed = useMutation(api.kits.itemUse.markUsed);
 	const [run] = useState<TimerRun>(() => startRun(minutes, Date.now()));
 	const [now, setNow] = useState(() => Date.now());
+	const ended = useRef<boolean>(false);
+	const notice = useRef<Promise<string | null>>(Promise.resolve(null));
+	const named = useRef<string | undefined>(undefined);
 	const done = leftMs(run, now) === 0;
 
-	// biome-ignore lint/plugin/no-unreasoned-effect: runs the timer's clock (an interval, and a catch-up when the app comes back) and holds its end notice while the screen is open; it marks the tool used the moment the clock ends.
+	// biome-ignore lint/plugin/no-unreasoned-effect: sets the run's end notice, and again for what's left when the server's read says the notice may name the item (a timer started offline sets it before that read); the old one goes once the new one is set (`replaceNotice`).
 	useEffect(() => {
-		let ended = false;
-		const notice = scheduleEnd(run.minutes).catch(() => null);
+		const takenBack = named.current !== undefined && sayable === undefined;
+		named.current = sayable;
+		const next = scheduleEnd(noticeSeconds(run, Date.now()), sayable).catch(
+			() => null
+		);
+		notice.current = replaceNotice(
+			notice.current,
+			next,
+			takenBack,
+			cancelScheduledNotificationAsync
+		);
+	}, [run, sayable]);
+
+	// biome-ignore lint/plugin/no-unreasoned-effect: calls off the end notice when the screen closes before the run ends.
+	useEffect(
+		() => () => {
+			if (!ended.current) {
+				notice.current
+					.then((id) => (id ? cancelScheduledNotificationAsync(id) : undefined))
+					.catch(() => undefined);
+			}
+		},
+		[]
+	);
+
+	// biome-ignore lint/plugin/no-unreasoned-effect: runs the timer's clock (an interval, and a catch-up when the app comes back); it marks the tool used the moment the clock ends.
+	useEffect(() => {
 		const tick = () => {
 			const at = Date.now();
 			setNow(at);
-			if (ended || leftMs(run, at) > 0) {
+			if (ended.current || leftMs(run, at) > 0) {
 				return;
 			}
-			ended = true;
+			ended.current = true;
 			clearInterval(clock);
 			playSessionComplete();
 			markUsed({
@@ -99,11 +140,6 @@ export function useKitTimerRun({
 		return () => {
 			clearInterval(clock);
 			back.remove();
-			if (!ended) {
-				notice
-					.then((id) => (id ? cancelScheduledNotificationAsync(id) : undefined))
-					.catch(() => undefined);
-			}
 		};
 	}, [installId, itemKey, markUsed, run]);
 

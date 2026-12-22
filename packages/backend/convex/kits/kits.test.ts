@@ -588,7 +588,10 @@ describe("kits.mine.list", () => {
 	it("lists installed kits, and reads as null when kits are switched off", async () => {
 		const u = await asNewUser();
 		const kitId = await seedExamKit(u);
-		expect(await u.t.query(api.kits.mine.list, {})).toEqual({ installed: [] });
+		expect(await u.t.query(api.kits.mine.list, {})).toEqual({
+			complete: true,
+			installed: [],
+		});
 
 		const added = await u.t.mutation(api.kits.install.add, {
 			kitId,
@@ -596,6 +599,7 @@ describe("kits.mine.list", () => {
 		});
 
 		expect(await u.t.query(api.kits.mine.list, {})).toEqual({
+			complete: true,
 			installed: [
 				{
 					installId: added.ok ? added.installId : null,
@@ -608,6 +612,36 @@ describe("kits.mine.list", () => {
 		});
 		vi.stubEnv("KITS_ENABLED", "false");
 		expect(await u.t.query(api.kits.mine.list, {})).toBeNull();
+	});
+
+	it("says it's cut short when taken-down kits leave older installs unread (#1236)", async () => {
+		const u = await asNewUser();
+		const added = await u.t.mutation(api.kits.install.add, {
+			kitId: await seedExamKit(u),
+			source: "shelf",
+		});
+		if (!added.ok) {
+			throw new Error("couldn't add the kit");
+		}
+		await u.root.run(async (ctx) => {
+			const install = await ctx.db.get("kit_installs", added.installId);
+			if (!install) {
+				throw new Error("no install");
+			}
+			const { _id, _creationTime, ...row } = install;
+			await ctx.db.patch("kits", install.kitId, { shelf: "taken_down" });
+			for (let i = 1; i <= 200; i++) {
+				await ctx.db.insert("kit_installs", {
+					...row,
+					createdAt: install.createdAt + i,
+				});
+			}
+		});
+
+		expect(await u.t.query(api.kits.mine.list, {})).toEqual({
+			complete: false,
+			installed: [],
+		});
 	});
 });
 

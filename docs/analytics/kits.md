@@ -19,6 +19,7 @@ Server (`packages/backend/convex/kits/analytics.ts`, `convex/memory/analytics.ts
 | Event | When | Properties |
 |---|---|---|
 | `kit_installed` | `kits.install.add` makes a new installed copy (not a re-add, not the maker's own) | `install_source` (shelf, link_in_app, link_after_install_referrer, link_after_install_paste), `item_count`, `kit_source`, `maker_type` |
+| `kit_uninstalled` | `kits.install.uninstall` takes an installed copy (not the maker's own) | `days_installed` (under_1, 1_to_6, 7_to_29, 30_to_89, 90_plus), `kit_source`, `maker_type` |
 | `tool_used` | `memory.tools.markUsed` marks a tool used on finishing its content, for every tool; nothing with memory off | `origin` (own, kit), `item_kind` (exercise, track, read, xolacer, piece, vent, reflection, plain), `signal`, `plan` (free, plus), `from_stress_experiment`, plus `kit_source` and `maker_type` on kit tools |
 
 `signal` is the finish that marked it: `exercise_finished`, `read_finished` (a read
@@ -40,5 +41,7 @@ the tickets that send them.
 - **Page opens by way in:** `kit_page_opened` broken down by `from`.
 - **Who makes what gets opened:** `kit_page_opened` broken down by `maker_type`.
 - **Adds:** `kit_installed` broken down by `install_source` and `maker_type`.
+- **Removals:** `kit_uninstalled` broken down by `days_installed`, against `kit_installed`
+  over the same weeks.
 - **Kit use:** people with a `tool_used` where `origin = kit` ÷ weekly active users; the
   own-tools baseline is the same with `origin = own`.

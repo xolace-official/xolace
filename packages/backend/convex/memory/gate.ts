@@ -13,6 +13,7 @@ import { keepsWordsPrivate } from "../ai/safeguard";
 import { quoteCalendarDay } from "../dailyQuotes/day";
 import type { EventAsked } from "../followUps/anchors";
 import { sessionOfCard } from "../followUps/cardSession";
+import { kitsEnabled } from "../kits/switch";
 import { secondNudgeAfterMs } from "../lib/followUpCadence";
 import { hasPremium } from "../lib/premium";
 import { clientNow, queryNowArg } from "../lib/queryClock";
@@ -52,7 +53,7 @@ import {
 } from "./forgetPolicy";
 import { isTold, mentionsAll, touchesCare, wordsOf } from "./itemPolicy";
 import { memoryItemToolValidator } from "./itemValidators";
-import { isKitTool } from "./kitTools";
+import { isKitTool, mayShowTool } from "./kitTools";
 import {
 	awaitsSightings,
 	isMomentNow,
@@ -728,6 +729,31 @@ const latestOfType = (
 		.order("desc")
 		.take(take);
 
+/**
+ * Their kit tools, newest first, while kits are on (#1250): offered beside
+ * their own tools, never read as facts about them (`./kitTools`).
+ */
+const latestKitTools = async (
+	ctx: QueryCtx,
+	access: MemoryAccess,
+	take: number
+) =>
+	kitsEnabled()
+		? await ctx.db
+				.query("memory_items")
+				.withIndex(
+					"by_emotionalProfileId_and_fromKit_and_type_and_latest",
+					(q) =>
+						q
+							.eq("emotionalProfileId", access.profileId)
+							.eq("fromKit", true)
+							.eq("type", "tool")
+							.eq("latest", true)
+				)
+				.order("desc")
+				.take(take)
+		: [];
+
 const dayShapeValidator = v.union(
 	v.literal("building_today"),
 	v.literal("tender_today"),
@@ -1150,8 +1176,13 @@ async function keptItem(
 		!access.personalMemory ||
 		item.emotionalProfileId !== access.profileId ||
 		item.forgetId !== undefined ||
-		// A kit tool isn't learned, so memory turned back on doesn't hide one
-		// added while it was off. Forgetting and erasing a kit is #1236's.
+		// Kit tools survive memory off (#1190): a deliberate exception to
+		// "memory off takes them all", for `source: kit` items and their words
+		// only. They aren't facts about the person, so they act like a saved
+		// read: memory off purges what use taught them and keeps them
+		// (`drainMemoryItemsPage`), and memory turned back on doesn't hide one
+		// added while it was off. Uninstall and erasure purge them
+		// (`kits/purge.ts`).
 		(item.createdAt < access.since && !isKitTool(item))
 	) {
 		return null;
@@ -1316,14 +1347,12 @@ export async function recall(
 					return null;
 				}),
 				args.tools
-					? searchTools(ctx, {
-							limit: TOOL_POOL,
-							namespace: access.profileId,
-							query: asked.vector,
-						}).catch((error: unknown) => {
-							console.error("memory tool search failed", error);
-							return null;
-						})
+					? fittingLanes(ctx, access.profileId, asked.vector).catch(
+							(error: unknown) => {
+								console.error("memory tool search failed", error);
+								return null;
+							}
+						)
 					: Promise.resolve(null),
 			]);
 		await recordEmbedding(ctx, {
@@ -1426,7 +1455,15 @@ export async function recall(
 			topScore: topCosine(kept),
 			...(args.tools
 				? {
-						tools: await rankTools(ctx, access.profileId, toolLane?.hits ?? []),
+						// Best first, every hit of both pools: Talk's tool block
+						// applies the one-kit-item rule before it cuts, so ten kit
+						// hits ranked first mustn't push their own tools out (#1250).
+						tools: await rankTools(
+							ctx,
+							access.profileId,
+							toolLane?.hits ?? [],
+							2 * TOOL_POOL
+						),
 					}
 				: {}),
 		};
@@ -1736,13 +1773,11 @@ export async function anchoredMoment(
 }
 
 const TOOL_POOL = 10;
-const TOOLS_RECALLED = 2;
-
 async function rankTools(
 	ctx: ActionCtx,
 	profileId: Id<"emotional_profiles">,
 	hits: ItemHit[],
-	take = TOOLS_RECALLED
+	take: number
 ): Promise<RecalledTool[]> {
 	if (!hits.length) {
 		return [];
@@ -1767,6 +1802,27 @@ async function rankTools(
 		.map((t) => t.recalled);
 }
 
+/**
+ * Tools that fit, their own and kit tools each from a pool of its own
+ * (#1250), so however many kit tools fit, their own keep their places; ranking
+ * then weighs them together.
+ */
+async function fittingLanes(
+	ctx: ActionCtx,
+	profileId: Id<"emotional_profiles">,
+	query: number[]
+): Promise<{ hits: ItemHit[]; embedTokens: number }> {
+	const lanes = await Promise.all(
+		(["own", "kit"] as const).map((lane) =>
+			searchTools(ctx, { lane, limit: TOOL_POOL, namespace: profileId, query })
+		)
+	);
+	return {
+		embedTokens: lanes.reduce((sum, l) => sum + l.embedTokens, 0),
+		hits: lanes.flatMap((l) => l.hits),
+	};
+}
+
 export async function fittingTools(
 	ctx: ActionCtx,
 	access: MemoryAccess,
@@ -1786,11 +1842,7 @@ export async function fittingTools(
 			startedAt,
 			tokens: asked.tokens,
 		});
-		const lane = await searchTools(ctx, {
-			limit: TOOL_POOL,
-			namespace: access.profileId,
-			query: asked.vector,
-		});
+		const lane = await fittingLanes(ctx, access.profileId, asked.vector);
 		if (lane.embedTokens > 0) {
 			await recordEmbedding(ctx, {
 				eventKey: `${eventKey}:search`,
@@ -1800,7 +1852,12 @@ export async function fittingTools(
 				tokens: lane.embedTokens,
 			});
 		}
-		const ranked = await rankTools(ctx, access.profileId, lane.hits, TOOL_POOL);
+		const ranked = await rankTools(
+			ctx,
+			access.profileId,
+			lane.hits,
+			2 * TOOL_POOL
+		);
 		return ranked.map((t) => t.id);
 	} catch (error) {
 		console.error("memory tool fit failed", error);
@@ -1808,6 +1865,19 @@ export async function fittingTools(
 	}
 }
 
+const KIT_TOOLS_READ = 50;
+
+/** A told tool that may be offered: their own, or a kit tool while kits are on. */
+const offerable = (
+	tool: Doc<"memory_items"> | null
+): tool is Doc<"memory_items"> & {
+	tool: NonNullable<Doc<"memory_items">["tool"]>;
+} => Boolean(tool?.tool && isTold(tool) && mayShowTool(tool));
+
+/**
+ * The tools a check-in's sheet and What helped? may offer: those `ranked` by
+ * fit first, then the rest by weight, own and kit tools together (#1250).
+ */
 export async function toolsToOffer(
 	ctx: QueryCtx,
 	access: MemoryAccess,
@@ -1819,12 +1889,7 @@ export async function toolsToOffer(
 	}
 	const offered = new Map<Id<"memory_items">, Doc<"memory_items">>();
 	const add = (tool: Doc<"memory_items"> | null) => {
-		if (
-			tool?.tool &&
-			isTold(tool) &&
-			!isKitTool(tool) &&
-			!offered.has(tool._id)
-		) {
+		if (offerable(tool) && !offered.has(tool._id)) {
 			offered.set(tool._id, tool);
 		}
 	};
@@ -1832,7 +1897,10 @@ export async function toolsToOffer(
 		add(await anchoredTool(ctx, access, id, now));
 	}
 	const rest: Doc<"memory_items">[] = [];
-	for (const tool of await latestOfType(ctx, access, "tool", TOOLS_READ)) {
+	for (const tool of [
+		...(await latestOfType(ctx, access, "tool", TOOLS_READ)),
+		...(await latestKitTools(ctx, access, KIT_TOOLS_READ)),
+	]) {
 		const held = await heldItem(ctx, access, tool, now);
 		if (held) {
 			rest.push(held);
@@ -1842,6 +1910,37 @@ export async function toolsToOffer(
 		add(tool);
 	}
 	return [...offered.values()];
+}
+
+/**
+ * A tool Talk's tool block may name (#1250): the newest version of a told tool
+ * they can still see, their own or a kit tool while kits are on; null with
+ * personal memory off.
+ */
+export async function talkTool(
+	ctx: QueryCtx,
+	access: MemoryAccess,
+	toolId: Id<"memory_items">,
+	now: number
+): Promise<Doc<"memory_items"> | null> {
+	if (!access.personalMemory) {
+		return null;
+	}
+	const tool = await anchoredTool(ctx, access, toolId, now);
+	return offerable(tool) ? tool : null;
+}
+
+/**
+ * Whether a Talk's one kit item (`sessions.talkKit`) is still theirs: a
+ * chain since purged frees the conversation for another kit (#1250).
+ */
+export async function kitLockHeld(
+	ctx: QueryCtx,
+	profileId: Id<"emotional_profiles">,
+	toolId: Id<"memory_items">
+): Promise<boolean> {
+	const tool = await ctx.db.get("memory_items", toolId);
+	return tool?.emotionalProfileId === profileId;
 }
 
 export const screenTools = internalQuery({
@@ -1869,7 +1968,7 @@ export const screenTools = internalQuery({
 			if (
 				item?.type === "tool" &&
 				item.tool &&
-				!isKitTool(item) &&
+				mayShowTool(item) &&
 				(await itemInReach(ctx, access, item, now))
 			) {
 				seen.push({

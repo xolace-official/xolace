@@ -6,7 +6,7 @@ import type {
 import type { KitPageFrom } from "@/lib/kit-analytics";
 import type { DeviceFills } from "./items/device-fills";
 import type { ReachOutFill } from "./items/plain-item-model";
-import type { InstalledKit } from "./kit-page-model";
+import type { InstalledKit, KitChange } from "./kit-page-model";
 import { useKitPage } from "./use-kit-page";
 
 export type KitPageState =
@@ -15,6 +15,8 @@ export type KitPageState =
 	| { phase: "closed" }
 	| {
 			phase: "ready";
+			/** A change to their copy still running (#1236); absent when none. */
+			changing?: KitChange | null;
 			/** This phone's contacts in their copy's reach out slots, by item key. */
 			contacts: DeviceFills;
 			/** Their copy, once they've added the kit; null before. */
@@ -34,6 +36,12 @@ export interface KitPageScreenData {
 		getHelp: () => void;
 		/** Opens what the item points at; a no-op for one that opens nothing. */
 		openItem: (item: KitPageItem) => void;
+		/** Takes one item off their copy, after the card's confirm (#1236). */
+		removeItem: (item: KitPageItem) => void;
+		/** Takes the whole kit off their copy, after the menu's confirm (#1236). */
+		removeKit: () => void;
+		/** Adds a removed item back, fresh from the kit's current version. */
+		restoreItem: (item: KitPageItem) => void;
 		/** Goes through to a filled slot's person, then marks the tool used. */
 		reachOut: (
 			item: KitPageItem,

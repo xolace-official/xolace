@@ -9,10 +9,32 @@ import type { InstallSource, MakerType } from "./validators";
 
 type KitSource = "shelf" | "link_only";
 
+/** How long a kit was kept, banded so it never singles anyone out. */
+type DaysInstalled = "under_1" | "1_to_6" | "7_to_29" | "30_to_89" | "90_plus";
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+const DAY_BANDS: readonly [number, DaysInstalled][] = [
+	[1, "under_1"],
+	[7, "1_to_6"],
+	[30, "7_to_29"],
+	[90, "30_to_89"],
+];
+
+export function daysInstalledBand(installedMs: number): DaysInstalled {
+	const days = installedMs / DAY_MS;
+	return DAY_BANDS.find(([below]) => days < below)?.[1] ?? "90_plus";
+}
+
 interface KitEvents {
 	kit_installed: {
 		install_source: InstallSource;
 		item_count: number;
+		kit_source: KitSource;
+		maker_type: MakerType;
+	};
+	kit_uninstalled: {
+		days_installed: DaysInstalled;
 		kit_source: KitSource;
 		maker_type: MakerType;
 	};
@@ -21,6 +43,7 @@ type KitEvent = keyof KitEvents;
 
 export const KIT_EVENT_KEYS = {
 	kit_installed: ["install_source", "item_count", "kit_source", "maker_type"],
+	kit_uninstalled: ["days_installed", "kit_source", "maker_type"],
 } as const satisfies {
 	[E in KitEvent]: readonly (keyof KitEvents[E])[];
 };

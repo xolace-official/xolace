@@ -1,5 +1,6 @@
 import type { api } from "@xolace/backend/api";
 import type { FunctionReturnType } from "convex/server";
+import { type DeviceContact, orphanFills } from "../items/device-fills";
 
 type MineRead = FunctionReturnType<typeof api.kits.mine.list>;
 export type InstalledRow = NonNullable<MineRead>["installed"][number];
@@ -19,4 +20,23 @@ export function yourKitsState(read: MineRead | undefined): YourKitsState {
 		return { phase: "closed" };
 	}
 	return { installed: read.installed, phase: "ready" };
+}
+
+/**
+ * Contacts this phone keeps for kits no longer in Your kits (#1236): removed
+ * where the reply never came, removed on another phone, or taken down. Only
+ * once the list has loaded, with kits on and the server saying it read every
+ * install (`complete`): never while loading, switched off, or cut short.
+ */
+export function contactsToSweep(
+	read: MineRead | undefined,
+	contacts: Readonly<Record<string, DeviceContact>>
+): string[] {
+	if (read?.complete !== true) {
+		return [];
+	}
+	return orphanFills(
+		read.installed.map((row) => row.installId),
+		contacts
+	);
 }

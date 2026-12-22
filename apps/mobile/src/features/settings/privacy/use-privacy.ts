@@ -28,6 +28,8 @@ export function usePrivacy(
 	appLock: AppLockSwitch
 ): Privacy {
 	const preferences = useQuery(api.preferences.get);
+	// Answers with kits switched off too: their kits stay with memory off then as well.
+	const holdsKits = useQuery(api.kits.mine.holdsAny);
 	const guessesToCheck = useStableQuery(api.memory.remember.waiting, {
 		now: useQueryNow(HOUR_MS),
 	});
@@ -138,6 +140,7 @@ export function usePrivacy(
 			},
 			applying,
 			guessesToCheck,
+			holdsKits: holdsKits === true,
 			loading: preferences === undefined,
 			memory: memoryOn(preferences?.personalMemoryEnabled),
 			past,

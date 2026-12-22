@@ -1,24 +1,46 @@
 import type { Doc } from "../_generated/dataModel";
+import { kitsEnabled } from "../kits/switch";
 
 /**
- * Kit tools (#1189) live on the kit's own surfaces: the kit page, Your kits and
- * `markUsed`. Every other memory reader leaves them out: Talk, the tool sheet,
- * the profile, extraction's known items and its merges, What Xolace remembers
- * and its actions, the admin view and memory off's drain, so kit text never
- * becomes a fact about the person.
+ * Kit tools (#1189). `addKitTool` alone writes one, with `fromKit: true`; own
+ * items leave it unset. This file is the one place that tells them apart.
  *
- * `addKitTool` alone writes a kit tool, with `fromKit: true`; own items leave it
- * unset. Readers of own items query an index with `fromKit` undefined
+ * Where they show (#1250): beside the person's own tools where they are
+ * asked for or fit, ranked together by fit × weight (a kit tool starts at a
+ * confirmed tool's weight, `KIT_TOOL_WEIGHT`): What helped? (`toolsToOffer`),
+ * the fitting tools a card keeps (`fittingTools`, through the tool lane), and
+ * Talk's tool block (`talk/remember.ts`). The lane searches their own tools
+ * and kit tools each in a pool of its own (`fittingLanes`), so however many
+ * kit tools fit, their own keep their places. Each of those reads through
+ * `mayShowTool`, so with `KITS_ENABLED` off none of them shows one, and
+ * through the gate, so with personal memory off none shows at all.
+ *
+ * A check-in's next step offers their own tools only: a kit item offered
+ * unasked is #1251's (`canShowKitItem`, a separate `kitItem`), under #1195's
+ * rules.
+ *
+ * Where they never show: the memory profile, Talk's moment block, extraction's
+ * known items and its merges, What Xolace remembers and its actions, the admin
+ * view's items (its follow-ups show a credited one only as a kit item, never
+ * by name) and memory off's drain, so kit text never becomes a fact about the
+ * person. Those read an index with `fromKit` undefined
  * (`by_emotionalProfileId_and_fromKit_and_latest`, `..._and_type_and_latest`),
  * so however many kits a person adds, none crowds out their own items.
  *
- * #1250 brings kit tools into Talk and the tool sheet, and changes here first:
- * those readers' index, lane embedding in `addKitTool` (#1234 took it out, so
- * recall never finds a kit tool), and a backfill of lane entries for kits added
- * before it.
+ * Tool lane: `addKitTool` embeds each kit tool (`embedKitTools`, whatever the
+ * memory setting). Their entries carry their own label and status
+ * (`KIT_TOOL_LABEL`, `KIT_TOOL_STATUS`), so own-item recall never sees them
+ * and tool search reaches them only while kits are on. Memory off keeps the
+ * entries, as it keeps the tools: they hold the maker's words, nothing learned
+ * about the person, and the gate keeps every reader off them until memory is
+ * back on. The kit purge deletes them (`kits/purge.ts`).
  */
 export const isKitTool = (item: Pick<Doc<"memory_items">, "fromKit">) =>
 	item.fromKit === true;
+
+/** Whether a tool may be offered: their own always, a kit tool while kits are on. */
+export const mayShowTool = (item: Pick<Doc<"memory_items">, "fromKit">) =>
+	!isKitTool(item) || kitsEnabled();
 
 type Source = Doc<"memory_items">["source"];
 type Item = Pick<Doc<"memory_items">, "fromKit" | "source">;

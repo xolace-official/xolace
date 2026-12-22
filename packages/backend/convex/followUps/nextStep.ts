@@ -23,6 +23,7 @@ import {
 	recitable,
 	toolsToOffer,
 } from "../memory/gate";
+import { isKitTool } from "../memory/kitTools";
 import { markToolUsed } from "../memory/tools";
 import {
 	type Anchor,
@@ -120,12 +121,16 @@ export async function memoryNextStep(
 	const askedTool = asked ? await anchoredTool(ctx, access, asked, now) : null;
 	const again = asked !== null && answer === "didnt_get_to_it";
 	const fitting = card.fittingTools ?? [];
-	const tools = await toolsToOffer(
-		ctx,
-		access,
-		again && asked ? [asked, ...fitting] : fitting,
-		now
-	);
+	// Their own tools only: offering a kit item unasked is #1251's, under
+	// #1195's rules (`memory/kitTools`).
+	const tools = (
+		await toolsToOffer(
+			ctx,
+			access,
+			again && asked ? [asked, ...fitting] : fitting,
+			now
+		)
+	).filter((t) => !isKitTool(t));
 	if (tools.length === 0) {
 		return null;
 	}

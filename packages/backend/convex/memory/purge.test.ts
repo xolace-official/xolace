@@ -408,6 +408,115 @@ describe("turning personal memory back on", () => {
 		expect(turn?.recall).toBe("");
 	});
 
+	it("keeps no kit item a Talk's recall matched, live or ended, past a page of sessions (#1250)", async () => {
+		const kitTool = await user.root.run((ctx) =>
+			ctx.db.insert("memory_items", {
+				createdAt: Date.now(),
+				emotionalProfileId: user.profileId,
+				fromKit: true,
+				importance: 0.6,
+				lastSeenAt: Date.now(),
+				latest: true,
+				origin: "stated",
+				sightings: 1,
+				source: { kind: "user" },
+				status: "confirmed",
+				text: "Ten minutes away",
+				type: "tool",
+				version: 1,
+			})
+		);
+		const live = await seedSession(user.root, user.profileId, {
+			entryType: "talk",
+			state: "initiated",
+			talkKit: { toolId: kitTool },
+		});
+		for (let i = 0; i < 101; i++) {
+			vi.advanceTimersByTime(1);
+			await seedSession(user.root, user.profileId, { state: "completed" });
+		}
+		vi.advanceTimersByTime(1);
+		const ended = await seedSession(user.root, user.profileId, {
+			entryType: "talk",
+			state: "completed",
+			talkKit: { toolId: kitTool },
+		});
+
+		await setMemory(false);
+
+		const held = (id: Id<"sessions">) =>
+			user.root.run(
+				async (ctx) => (await ctx.db.get("sessions", id))?.talkKit ?? null
+			);
+		expect(await held(live)).toBeNull();
+		expect(await held(ended)).toBeNull();
+	});
+
+	it("leaves a Talk's kit item taken after memory came back on (#1250)", async () => {
+		const kitTool = await user.root.run((ctx) =>
+			ctx.db.insert("memory_items", {
+				createdAt: Date.now(),
+				emotionalProfileId: user.profileId,
+				fromKit: true,
+				importance: 0.6,
+				lastSeenAt: Date.now(),
+				latest: true,
+				origin: "stated",
+				sightings: 1,
+				source: { kind: "user" },
+				status: "confirmed",
+				text: "Ten minutes away",
+				type: "tool",
+				version: 1,
+			})
+		);
+		const off = Date.now();
+		const before = await seedSession(user.root, user.profileId, {
+			entryType: "talk",
+			state: "completed",
+			talkKit: { at: off - 1, toolId: kitTool },
+		});
+		const after = await seedSession(user.root, user.profileId, {
+			entryType: "talk",
+			state: "initiated",
+			talkKit: { at: off + 1, toolId: kitTool },
+		});
+
+		await user.root.mutation(internal.memory.purge.clearTalkKits, {
+			before: off,
+			emotionalProfileId: user.profileId,
+		});
+
+		const held = (id: Id<"sessions">) =>
+			user.root.run(
+				async (ctx) => (await ctx.db.get("sessions", id))?.talkKit ?? null
+			);
+		expect(await held(before)).toBeNull();
+		expect(await held(after)).toEqual({ at: off + 1, toolId: kitTool });
+
+		// Off and back on within the same millisecond: the memory generation,
+		// not the clock, tells a lock stamped since apart (#1250).
+		const tied = (generation: number) =>
+			seedSession(user.root, user.profileId, {
+				entryType: "talk",
+				state: "initiated",
+				talkKit: { at: off, generation, toolId: kitTool },
+			});
+		const stale = await tied(4);
+		const fresh = await tied(6);
+		await user.root.mutation(internal.memory.purge.clearTalkKits, {
+			before: off,
+			emotionalProfileId: user.profileId,
+			generation: 5,
+		});
+		expect(await held(stale)).toBeNull();
+		expect(await held(fresh)).toEqual({
+			at: off,
+			generation: 6,
+			toolId: kitTool,
+		});
+	});
+
 	it("carries no daily-quote reply from before into tomorrow's quote", async () => {
 		const quote = (reply: string, repliedAt: number) =>
 			user.root.run((ctx) =>

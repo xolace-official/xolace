@@ -199,12 +199,46 @@ export const sessionsTables = {
 		talkFromSeq: v.optional(v.number()),
 
 		talkKey: v.optional(v.string()),
+		/**
+		 * The one kit tool chain this conversation may name (#1250): the first
+		 * its tool block showed. No other kit item shows after it. Kept past
+		 * finalize, so a reopened Talk is the same conversation. Held in an
+		 * object, as the session cascade walks only top-level ids
+		 * (`lib/sessionCascade.test.ts`): a dangling one is read as unheld
+		 * (`memory/gate.ts` `kitLockHeld`). `generation` (the memory generation)
+		 * and `at`: when it was last stamped, so memory off's sweep
+		 * (`memory/purge.ts` `clearTalkKits`) leaves one stamped after memory
+		 * came back on; older locks have neither.
+		 */
+		talkKit: v.optional(
+			v.object({
+				at: v.optional(v.number()),
+				generation: v.optional(v.number()),
+				toolId: v.id("memory_items"),
+			})
+		),
 		talkMemory: v.optional(v.string()),
 		talkMemoryGeneration: v.optional(v.number()),
 		talkMirrorLater: v.optional(v.boolean()),
 		talkMirrorRetries: v.optional(v.number()),
 		talkRecall: v.optional(
-			v.object({ lines: v.array(v.string()), surfaced: v.array(v.string()) })
+			v.object({
+				lines: v.array(v.string()),
+				surfaced: v.array(v.string()),
+				/**
+				 * Talk's tool block (#1250): the tools that best fit what they
+				 * just said, their own and kit ones, each as its line.
+				 */
+				tools: v.optional(
+					v.array(
+						v.object({
+							id: v.id("memory_items"),
+							kit: v.optional(v.boolean()),
+							line: v.string(),
+						})
+					)
+				),
+			})
 		),
 		talkSafety: v.optional(talkPeakValidator),
 		talkSlowed: v.optional(v.boolean()),

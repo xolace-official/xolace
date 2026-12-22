@@ -2,6 +2,8 @@ import { v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
 import { filledPerson, type MemoryAccess } from "../memory/gate";
+import { tokensOf, touchesCare, wordsOf } from "../memory/itemPolicy";
+import { isKitTool, kitSourceOf } from "../memory/kitTools";
 import type { InstallItem, KitItem } from "./validators";
 
 export const closed = { code: "closed" as const, ok: false as const };
@@ -20,8 +22,12 @@ export const itemChangeResult = v.union(
 	})
 );
 
-/** Shelf states whose installed copies stay usable: a takedown purges them. */
+/**
+ * Shelf states whose installed copies stay usable, link-only (`none`)
+ * included: a takedown purges them.
+ */
 export const KEPT_FOR_COPIES = new Set<Doc<"kits">["shelf"]>([
+	"none",
 	"listed",
 	"delisted",
 	"withdrawn",
@@ -95,4 +101,124 @@ export async function installedReachOut(
 	}
 	const person = await filledPerson(ctx, access, fill.personItemId, now);
 	return person ? { kind: "person" as const, name: person.text } : null;
+}
+
+/**
+ * The installed kit a kit tool came from (#1250), as Talk and a check-in's
+ * sheet name it: the name of the version their copy took. Null for their own
+ * tool, and for a copy gone, an item removed (or added back, whose old chain
+ * the purge hasn't reached yet) or a kit taken down, which then isn't offered.
+ */
+export async function toolKit(
+	ctx: QueryCtx,
+	tool: Pick<
+		Doc<"memory_items">,
+		"_id" | "chainId" | "emotionalProfileId" | "fromKit" | "source"
+	>
+): Promise<{ kit: Doc<"kits">; name: string } | null> {
+	const source = kitSourceOf(tool);
+	const installId =
+		source && ctx.db.normalizeId("kit_installs", source.installId);
+	const install = installId
+		? await ctx.db.get("kit_installs", installId)
+		: null;
+	if (!install || install.emotionalProfileId !== tool.emotionalProfileId) {
+		return null;
+	}
+	const chain = tool.chainId ?? tool._id;
+	const held = install.items.some(
+		(entry) =>
+			entry.itemKey === source?.itemKey &&
+			entry.removed !== true &&
+			entry.toolId === chain
+	);
+	if (!held) {
+		return null;
+	}
+	const kit = await ctx.db.get("kits", install.kitId);
+	const version = await ctx.db.get("kit_versions", install.versionId);
+	return kit && version && KEPT_FOR_COPIES.has(kit.shelf)
+		? { kit, name: version.name }
+		: null;
+}
+
+/** A tool as a check-in or Talk shows it: a kit tool carries its kit's name. */
+export interface ShownTool {
+	kit?: string;
+	tool: Doc<"memory_items">;
+}
+
+/**
+ * A tool as a check-in or Talk may show it (#1250): their own as it is, a kit
+ * tool with the name of the kit it came from, and null for a kit tool whose
+ * copy is gone or whose kit was taken down, which isn't offered.
+ */
+export async function shownTool(
+	ctx: QueryCtx,
+	tool: Doc<"memory_items">
+): Promise<ShownTool | null> {
+	if (!isKitTool(tool)) {
+		return { tool };
+	}
+	const from = await toolKit(ctx, tool);
+	return from ? { kit: from.name, tool } : null;
+}
+
+/** `shownTool` for each, in order, leaving out those not offered. */
+export async function shownTools(
+	ctx: QueryCtx,
+	tools: Doc<"memory_items">[]
+): Promise<ShownTool[]> {
+	const shown: ShownTool[] = [];
+	for (const tool of tools) {
+		const one = await shownTool(ctx, tool);
+		if (one) {
+			shown.push(one);
+		}
+	}
+	return shown;
+}
+
+/**
+ * A kit item's name as a lock screen or notification preview may show it
+ * (#1189, ADR 0005): absent when it touches care (`touchesCare`, as
+ * tool-anchored check-ins go), or shares a word with the kit's name or one of
+ * its needs, which never reach a public surface.
+ */
+export async function sayableItemName(
+	ctx: QueryCtx,
+	name: string,
+	kit: { name: string; needs: readonly string[] }
+): Promise<string | undefined> {
+	if (touchesCare([name])) {
+		return;
+	}
+	const labels: string[] = [];
+	for (const slug of kit.needs) {
+		const need = await ctx.db
+			.query("kit_needs")
+			.withIndex("by_slug", (q) => q.eq("slug", slug))
+			.first();
+		labels.push(slug.replaceAll("-", " "), ...(need ? [need.label] : []));
+	}
+	// The kit's name or a need's label said whole, small words and all ("Here
+	// and now sunset" in a kit called "Here and now"), gives the kit away.
+	const spoken = ` ${tokensOf(name).join(" ")} `;
+	if (
+		[kit.name, ...labels].some((phrase) => {
+			const said = tokensOf(phrase).join(" ");
+			return said !== "" && spoken.includes(` ${said} `);
+		})
+	) {
+		return;
+	}
+	const words = wordsOf(name);
+	const kept = [kit.name, ...labels].join(" ");
+	// A name of only small words ("Here and now") is matched on all of them,
+	// so a kit named the same never reaches the lock screen.
+	const [said, against] =
+		words.size > 0
+			? [words, wordsOf(kept)]
+			: [new Set(tokensOf(name)), new Set(tokensOf(kept))];
+	return [...said].some((w) => against.has(w)) ? undefined : name;
 }

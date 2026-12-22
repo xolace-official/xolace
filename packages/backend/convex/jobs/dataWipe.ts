@@ -142,12 +142,14 @@ export const wipe = internalMutation({
 			hasMore = true;
 		}
 
-		if (await drainMemoryItems(ctx, emotionalProfileId)) {
+		// Every kit they added, through uninstall's purge; memory's drain leaves
+		// kit tools to it. The only step here that paginates (a kit purge batch):
+		// Convex allows one paginated query per function.
+		if (await drainKitInstalls(ctx, emotionalProfileId)) {
 			hasMore = true;
 		}
 
-		// Their kit tools went with memory, so the copies pointing at them go too.
-		if (await drainKitInstalls(ctx, emotionalProfileId)) {
+		if (await drainMemoryItems(ctx, emotionalProfileId)) {
 			hasMore = true;
 		}
 

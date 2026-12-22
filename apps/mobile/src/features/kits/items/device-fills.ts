@@ -69,13 +69,34 @@ export function staleFills(
 	all: Readonly<Record<string, DeviceContact>>,
 	deviceKey: string | null
 ): string[] {
-	const prefix = deviceFillKey(installed.installId, "");
 	const mine = new Set(
 		installed.tools
 			.filter((tool) => isThisPhones(tool, deviceKey))
 			.map((tool) => deviceFillKey(installed.installId, tool.itemKey))
 	);
+	return installFills(installed.installId, all).filter((key) => !mine.has(key));
+}
+
+/** Every contact this phone keeps for one install, by key: what goes when they remove the kit. */
+export function installFills(
+	installId: string,
+	all: Readonly<Record<string, DeviceContact>>
+): string[] {
+	const prefix = deviceFillKey(installId, "");
+	return Object.keys(all).filter((key) => key.startsWith(prefix));
+}
+
+/**
+ * Contacts this phone keeps for installs no longer in Your kits (removed here
+ * with no reply, from another phone, or taken down), by key. `installIds` must
+ * be every install they hold: never call this on a partial list.
+ */
+export function orphanFills(
+	installIds: readonly string[],
+	all: Readonly<Record<string, DeviceContact>>
+): string[] {
+	const held = new Set(installIds.map((id) => deviceFillKey(id, "")));
 	return Object.keys(all).filter(
-		(key) => key.startsWith(prefix) && !mine.has(key)
+		(key) => !held.has(key.slice(0, key.indexOf(":") + 1))
 	);
 }

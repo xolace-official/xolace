@@ -2,9 +2,11 @@ import { hybridRank } from "@convex-dev/rag";
 import { v } from "convex/values";
 import type { Id } from "../_generated/dataModel";
 import type { ActionCtx } from "../_generated/server";
+import { kitsEnabled } from "../kits/switch";
 import {
 	EPISODIC_STATUS,
 	ITEM_STATUS,
+	KIT_TOOL_LABEL,
 	REPLY_STATUS,
 	rag,
 	TOOL_LABEL,
@@ -162,12 +164,29 @@ export async function searchItems(
 	return { embedTokens: found.usage.tokens, hits };
 }
 
+/**
+ * Tools that fit a query. Kit tools have their own label (#1250): `lane`
+ * picks their own, kit tools, or both, and with kits off no kit tool takes
+ * one of the `limit` places.
+ */
 export async function searchTools(
 	ctx: ActionCtx,
-	args: { namespace: string; query: string | number[]; limit: number }
+	args: {
+		namespace: string;
+		query: string | number[];
+		limit: number;
+		lane?: "own" | "kit";
+	}
 ): Promise<{ hits: ItemHit[]; embedTokens: number }> {
+	const labels = [
+		...(args.lane === "kit" ? [] : [TOOL_LABEL]),
+		...(args.lane !== "own" && kitsEnabled() ? [KIT_TOOL_LABEL] : []),
+	];
+	if (labels.length === 0) {
+		return { embedTokens: 0, hits: [] };
+	}
 	const found = await rag.search(ctx, {
-		filters: [{ name: "granularLabel", value: TOOL_LABEL }],
+		filters: labels.map((value) => ({ name: "granularLabel", value })),
 		limit: args.limit,
 		namespace: args.namespace,
 		query: args.query,

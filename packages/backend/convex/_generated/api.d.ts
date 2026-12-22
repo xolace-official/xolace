@@ -292,6 +292,7 @@ import type * as kits_installItems from "../kits/installItems.js";
 import type * as kits_itemUse from "../kits/itemUse.js";
 import type * as kits_mine from "../kits/mine.js";
 import type * as kits_page from "../kits/page.js";
+import type * as kits_purge from "../kits/purge.js";
 import type * as kits_read from "../kits/read.js";
 import type * as kits_seed from "../kits/seed.js";
 import type * as kits_shelf from "../kits/shelf.js";
@@ -863,6 +864,7 @@ declare const fullApi: ApiFromModules<{
   "kits/itemUse": typeof kits_itemUse;
   "kits/mine": typeof kits_mine;
   "kits/page": typeof kits_page;
+  "kits/purge": typeof kits_purge;
   "kits/read": typeof kits_read;
   "kits/seed": typeof kits_seed;
   "kits/shelf": typeof kits_shelf;

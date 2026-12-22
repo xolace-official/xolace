@@ -25,6 +25,10 @@ export const leftMs = (run: TimerRun, now: number): number =>
 export const progress = (run: TimerRun, now: number): number =>
 	1 - leftMs(run, now) / (run.minutes * MINUTE_MS);
 
+/** The whole seconds until the run ends, for its end notice; 0 once it has. */
+export const noticeSeconds = (run: TimerRun, now: number): number =>
+	Math.ceil(leftMs(run, now) / 1000);
+
 /** "9:59" for what's left of a timer, never below "0:00". */
 export function clockText(left: number): string {
 	const seconds = Math.max(0, Math.ceil(left / 1000));

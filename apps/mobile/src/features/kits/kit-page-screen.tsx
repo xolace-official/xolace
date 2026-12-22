@@ -8,11 +8,12 @@ import { KitFooter } from "./footer/kit-footer";
 import { ItemCards } from "./items/item-cards";
 import { useKitPageScreen } from "./kit-page-data";
 import { MakerCard } from "./maker/maker-card";
+import { KitMenu } from "./top/kit-menu";
 import { KitTop } from "./top/kit-top";
 
 /**
- * A support kit's page. Add sits in the top block; Share and the ⋯ menu arrive
- * with sharing (#1240), reports with #1247.
+ * A support kit's page. Add sits in the top block; on their copy the ⋯ menu
+ * removes the kit (#1236). Share joins it with #1240, reports with #1247.
  */
 export function KitPageScreen() {
 	const { state } = useKitPageScreen();
@@ -43,6 +44,7 @@ export function KitPageScreen() {
 	return (
 		<View className="flex-1 bg-background">
 			{header}
+			{state.installed ? <KitMenu /> : null}
 			<ScrollView
 				contentContainerClassName="gap-8 pb-safe-offset-8"
 				contentInsetAdjustmentBehavior="automatic"

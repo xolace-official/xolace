@@ -1,5 +1,7 @@
 import type { Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
+import { anyKitToolInstall } from "../memory/items";
+import { purgeInstall, purgeLeftOverTools, purgePage } from "./purge";
 
 const BATCH = 50;
 
@@ -26,10 +28,15 @@ export async function releaseKitsForDeletion(
 }
 
 /**
- * Account deletion and a data wipe: their installed kits' records. The kit
- * tools themselves are memory items, drained with the rest of memory, so a
- * copy left behind would point at tools that are gone. Returns true while
- * more remain.
+ * Account deletion and a data wipe: every installed kit, through the one kit
+ * purge (`./purge.ts`), as uninstall runs it, then one batch of whatever purge
+ * is still running per call, then any kit tool no installed kit points at any
+ * more gets a purge too. Memory's own drain leaves kit tools to this. Returns
+ * true while more remain.
+ *
+ * Convex allows one paginated query per function, and a purge batch runs one:
+ * this calls `purgePage` at most once, and nothing else in the wipe or
+ * deletion mutation may paginate.
  */
 export async function drainKitInstalls(
 	ctx: MutationCtx,
@@ -42,7 +49,30 @@ export async function drainKitInstalls(
 		)
 		.take(BATCH);
 	for (const install of installs) {
-		await ctx.db.delete("kit_installs", install._id);
+		// Erasure runs the batches below, one per call; a scheduled step
+		// would page the same tools beside it.
+		await purgeInstall(ctx, install, { schedule: false });
 	}
-	return installs.length === BATCH;
+	if (installs.length === BATCH) {
+		return true;
+	}
+	const runningPurge = () =>
+		ctx.db
+			.query("kit_purges")
+			.withIndex("by_emotionalProfileId", (q) =>
+				q.eq("emotionalProfileId", profileId)
+			)
+			.first();
+	if (!(await runningPurge())) {
+		const leftOver = await anyKitToolInstall(ctx, profileId);
+		if (leftOver) {
+			await purgeLeftOverTools(ctx, profileId, leftOver);
+		}
+	}
+	const running = await runningPurge();
+	if (!running) {
+		return false;
+	}
+	await purgePage(ctx, running);
+	return true;
 }

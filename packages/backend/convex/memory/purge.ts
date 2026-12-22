@@ -9,6 +9,7 @@ import {
 	type MutationCtx,
 } from "../_generated/server";
 import { ingestEpisode } from "../episodicMemory";
+import { memorySetting } from "./gate";
 import { drainMemoryProfile } from "./profileStore";
 
 const PAGE = 100;
@@ -36,9 +37,14 @@ export async function purgeMemoryOff(
 		.order("desc")
 		.take(LIVE_SESSIONS);
 	for (const talk of liveTalks) {
-		if (talk.talkMemory !== undefined || talk.talkRecall !== undefined) {
+		if (
+			talk.talkMemory !== undefined ||
+			talk.talkRecall !== undefined ||
+			talk.talkKit !== undefined
+		) {
 			await ctx.db.patch("sessions", talk._id, {
 				talkCheckIn: undefined,
+				talkKit: undefined,
 				talkMemory: undefined,
 				talkRecall: undefined,
 			});
@@ -60,7 +66,58 @@ export async function purgeMemoryOff(
 	await ctx.scheduler.runAfter(0, internal.memory.purge.rebuildEpisodes, {
 		emotionalProfileId,
 	});
+	await ctx.scheduler.runAfter(0, internal.memory.purge.clearTalkKits, {
+		before: Date.now(),
+		emotionalProfileId,
+		generation: (await memorySetting(ctx, emotionalProfileId)).generation,
+	});
 }
+
+/**
+ * Clears the kit item each Talk's recall matched to their words
+ * (`sessions.talkKit`, #1250), live or ended: with memory off nothing keeps a
+ * trace of what recall found. Pages through every session of theirs. A lock
+ * stamped in a later memory generation than `generation` (memory off's: both
+ * off and on bump it) is from memory back on, and stays, so the conversation
+ * keeps its one kit item; a lock with no generation goes by `at` against
+ * `before`.
+ */
+export const clearTalkKits = internalMutation({
+	args: {
+		before: v.optional(v.number()),
+		cursor: v.optional(v.union(v.string(), v.null())),
+		emotionalProfileId: v.id("emotional_profiles"),
+		generation: v.optional(v.number()),
+	},
+	handler: async (ctx, { before, cursor, emotionalProfileId, generation }) => {
+		const page = await ctx.db
+			.query("sessions")
+			.withIndex("by_profile_time", (q) =>
+				q.eq("emotionalProfileId", emotionalProfileId)
+			)
+			.paginate({ cursor: cursor ?? null, numItems: PAGE });
+		for (const talk of page.page) {
+			const lock = talk.talkKit;
+			const newer =
+				lock?.generation !== undefined && generation !== undefined
+					? lock.generation > generation
+					: lock?.at !== undefined && before !== undefined && lock.at > before;
+			if (lock !== undefined && !newer) {
+				await ctx.db.patch("sessions", talk._id, { talkKit: undefined });
+			}
+		}
+		if (!page.isDone) {
+			await ctx.scheduler.runAfter(0, internal.memory.purge.clearTalkKits, {
+				before,
+				cursor: page.continueCursor,
+				emotionalProfileId,
+				generation,
+			});
+		}
+		return null;
+	},
+	returns: v.null(),
+});
 
 export const isBuiltBefore = (
 	version: Doc<"semantic_profiles">,

@@ -26,6 +26,9 @@ export function planTurn(input: {
 	const { memory, phrase, clock, agentSystem, turns } = input;
 	const peak =
 		phrase && raises(memory?.safety, phrase) ? phrase : memory?.safety;
+	// Elevated or crisis Talk names no tool (#1250), from the very turn that
+	// raises it, before the raise is stored.
+	const shown = memory && peak ? { ...memory, tools: undefined } : memory;
 	const name = memory?.name ?? COMPANION_FALLBACK_NAME;
 	const cue = talkCue(clock, peak?.level === "crisis");
 	const systemAs = (
@@ -37,7 +40,7 @@ export function planTurn(input: {
 			[companionPrompt(n, person, style), agentSystem]
 				.filter(Boolean)
 				.join("\n\n"),
-			memory,
+			shown,
 			turns,
 			cue,
 			safetySkill(peak)

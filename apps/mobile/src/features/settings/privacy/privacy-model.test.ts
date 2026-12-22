@@ -1,6 +1,6 @@
 import { retentionShortens } from "@xolace/backend/shared";
 import { describe, expect, it } from "vitest";
-import { DELETE_COPY } from "@/features/settings/privacy/copy";
+import { DELETE_COPY, PRIVACY_COPY } from "@/features/settings/privacy/copy";
 import {
 	PAST_6_MONTHS,
 	PAST_CAPPED,
@@ -11,6 +11,7 @@ import {
 	askAfterCount,
 	deleteSheet,
 	deletionAlreadyRequested,
+	memoryNote,
 	memoryOn,
 	retentionPick,
 	shownRetention,
@@ -26,6 +27,15 @@ describe("memoryOn", () => {
 		expect(memoryOn(undefined)).toBe(true);
 		expect(memoryOn(true)).toBe(true);
 		expect(memoryOn(false)).toBe(false);
+	});
+});
+
+describe("memoryNote", () => {
+	it("says support kits stay with memory off while kits are on", () => {
+		expect(memoryNote(false)).toBe(PRIVACY_COPY.memoryNote);
+		expect(memoryNote(true)).toBe(
+			`${PRIVACY_COPY.memoryNote} ${PRIVACY_COPY.memoryKitsNote}`
+		);
 	});
 });
 

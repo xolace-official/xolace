@@ -42,7 +42,12 @@ export function KitTimerProvider({
 function RunningTimer({
 	children,
 	...item
-}: KitTimerItem & { children: ReactNode; minutes: number; name: string }) {
+}: KitTimerItem & {
+	children: ReactNode;
+	minutes: number;
+	name: string;
+	sayable?: string;
+}) {
 	return (
 		<KitTimerProvider value={useKitTimerRun(item)}>{children}</KitTimerProvider>
 	);
@@ -62,7 +67,8 @@ export function KitTimerData({
 	children: ReactNode;
 	start: { minutes: number; name: string } | null;
 }) {
-	const run = timerStart(start, useKitTimerItem({ installId, itemKey }));
+	const read = useKitTimerItem({ installId, itemKey });
+	const run = timerStart(start, read);
 	if (run.phase !== "run") {
 		return (
 			<KitTimerProvider value={kitTimerWaiting(run.phase)}>
@@ -76,6 +82,7 @@ export function KitTimerData({
 			itemKey={itemKey}
 			minutes={run.minutes}
 			name={run.name}
+			sayable={read?.sayable}
 		>
 			{children}
 		</RunningTimer>

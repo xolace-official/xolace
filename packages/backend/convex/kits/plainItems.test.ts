@@ -355,13 +355,21 @@ describe("using a plain item", () => {
 		const { installId, keys, kitId } = await installed(u);
 		const read = () =>
 			u.t.query(api.kits.itemUse.timer, { installId, itemKey: keys.timer });
-		expect(await read()).toEqual({ minutes: 10, name: "Ten minutes away" });
+		expect(await read()).toEqual({
+			minutes: 10,
+			name: "Ten minutes away",
+			sayable: "Ten minutes away",
+		});
 		await u.t.mutation(api.kits.install.setTimer, {
 			installId,
 			itemKey: keys.timer,
 			minutes: 25,
 		});
-		expect(await read()).toEqual({ minutes: 25, name: "Ten minutes away" });
+		expect(await read()).toEqual({
+			minutes: 25,
+			name: "Ten minutes away",
+			sayable: "Ten minutes away",
+		});
 
 		const mark = (
 			itemKey: string,

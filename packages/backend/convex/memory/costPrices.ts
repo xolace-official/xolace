@@ -9,7 +9,9 @@ export const memoryCostFeatureValidator = v.union(
 	v.literal("memory_profile_lines"),
 	v.literal("backfill"),
 	v.literal("follow_up_anchor"),
-	v.literal("follow_up_fit")
+	v.literal("follow_up_fit"),
+	/** Kit tools' tool-lane embeds (#1250): not personal memory, kept with it off. */
+	v.literal("kit_tools")
 );
 export type MemoryCostFeature = Infer<typeof memoryCostFeatureValidator>;
 

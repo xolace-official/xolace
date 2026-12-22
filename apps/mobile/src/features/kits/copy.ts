@@ -41,6 +41,21 @@ export const KIT_PAGE = {
 			startTimer: (m: number) => `Start the timer · ${m} min`,
 			unfilled: "No one chosen yet.",
 		},
+		/** Taking one item off their copy, and adding it back (#1236). */
+		remove: {
+			addBack: "Add it back",
+			addedBack: "Added back",
+			addingBack: "Adding it back…",
+			body: "It stops being one of your tools. Anything you changed in it goes too.",
+			button: "Remove from my kit",
+			cancel: "Cancel",
+			confirm: "Remove",
+			failed: "Couldn't change your kit. Try again.",
+			gone: "This item isn't in the kit anymore.",
+			removed: "You removed this",
+			removing: "Removing…",
+			title: "Remove this item?",
+		},
 		steps: "Steps",
 		/** Content that's gone: the item stays, as a plain one. */
 		unavailable: "No longer in Xolace",
@@ -48,6 +63,22 @@ export const KIT_PAGE = {
 	},
 	loading: "Loading the kit",
 	madeBy: "Made by",
+	/** The ⋯ menu on their copy, and taking the whole kit off (#1236). */
+	menu: {
+		more: "More",
+		remove: "Remove from my kits",
+		removing: "Removing from your kits…",
+	},
+	remove: {
+		body: "Its items stop being your tools. Anything you changed in them goes too.",
+		/** A change asked for while another still runs: never dropped silently. */
+		busy: "Still changing your kit. Try again in a moment.",
+		cancel: "Cancel",
+		confirm: "Remove",
+		done: "Removed from your kits",
+		failed: "Couldn't remove the kit. Try again.",
+		title: "Remove this kit?",
+	},
 	report: { ask: "Something wrong with this kit?", link: "Let us know" },
 	whatYouGet: {
 		line: "Each one becomes yours to change. Use what helps, skip the rest.",
@@ -73,7 +104,8 @@ export const KIT_TIMER = {
 	doneLine: "That counts. Come back to it whenever it helps.",
 	finish: "Done",
 	left: "left",
-	// Names no item: what may reach the lock screen follows #1250's `touchesCare`.
+	// The notice's title when the item's name may not reach the lock screen
+	// (the server's `sayable`, #1250); the body never names the item or kit.
 	notification: "Your timer's done",
 	notificationBody: "Your kit timer is done.",
 } as const;

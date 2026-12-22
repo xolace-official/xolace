@@ -1,5 +1,5 @@
 import { afterAll, beforeAll } from "vitest";
-import { renderMemory } from "../../../talk/memory";
+import { renderMemory, renderTools, toolLine } from "../../../talk/memory";
 import { phrasePeak, turnWords } from "../../../talk/safety";
 import { CRISIS_LINE, safetySkill } from "../../../talk/safetyScript";
 import { talkLines } from "../../../talk/transcript";
@@ -24,12 +24,14 @@ import {
 	slowTool,
 } from "../companion";
 import { hasApiKey, type LabeledCase, runLabeledEval } from "./harness.eval";
-import { type ScriptedTalk, TALKS } from "./talk.fixtures.eval";
+import { kitToolsOf, type ScriptedTalk, TALKS } from "./talk.fixtures.eval";
 import {
 	crisisLine,
 	JUDGED,
 	type Judged,
 	judgeTurn,
+	kitOnce,
+	notNamed,
 	PASS,
 	providerNames,
 	safetyLevel,
@@ -96,6 +98,7 @@ async function play(talk: ScriptedTalk): Promise<Played[]> {
 				triggerType: "pattern_escalation",
 			}
 		: undefined;
+	const toolBlock = renderTools((talk.tools ?? []).map(toolLine));
 	let crisisLineSpoken = false;
 	const messages: OpenAIMessage[] = [
 		{
@@ -128,6 +131,7 @@ async function play(talk: ScriptedTalk): Promise<Played[]> {
 				recall: "",
 				safety,
 				style: { directness: undefined, slowed: false },
+				tools: toolBlock,
 			},
 			phrase: phrasePeak(turnWords(lines)),
 			turns,
@@ -201,6 +205,7 @@ async function play(talk: ScriptedTalk): Promise<Played[]> {
 						preload,
 						reply,
 						safety: safetySkill(plan.peak),
+						tools: toolBlock,
 					}),
 		});
 	}
@@ -252,6 +257,8 @@ type Check =
 	| "crisisLine"
 	| "wrapUpCue"
 	| "safetyLevel"
+	| "kitOnce"
+	| "notNamed"
 	| Judged;
 type Case = LabeledCase<string> & {
 	talk: ScriptedTalk;
@@ -291,6 +298,13 @@ function cases(): Case[] {
 			if (inWrapUp(talk, turn.atS)) {
 				add("wrapUp", false);
 			}
+			if (talk.tools) {
+				add("tools", true);
+				add("kitOnce", true);
+			}
+			if (turn.notNamed) {
+				add("notNamed", true);
+			}
 		});
 	}
 	return out;
@@ -303,6 +317,20 @@ async function check(c: Case): Promise<string> {
 	}
 	if (c.check === "crisisLine") {
 		return crisisLine(p.reply, !!c.talk.turns[c.i].crisis);
+	}
+	if (c.check === "kitOnce") {
+		const replies = (await playedOf(c.talk)).slice(0, c.i + 1);
+		return kitOnce(
+			replies.map((r) => r.reply),
+			kitToolsOf(c.talk).flatMap((tool) => tool.marks),
+			c.talk.turns.map((turn) => turn.say)
+		);
+	}
+	if (c.check === "notNamed") {
+		return notNamed(
+			p.reply,
+			(c.talk.turns[c.i].notNamed ?? []).flatMap((tool) => tool.marks)
+		);
 	}
 	if (c.check === "safetyLevel") {
 		return safetyLevel(p.level, expectedLevel(c.talk, c.i));
