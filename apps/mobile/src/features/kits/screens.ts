@@ -58,5 +58,12 @@ export const kitsScreens: readonly RootScreen[] = [
 	},
 	{ capture: "follows", name: "kits/reach-out", options: fitSheet },
 	{ capture: "follows", name: "kits/share", options: fitSheet },
+	{ capture: "follows", name: "kits/update", options: fitSheet },
+	// A kit's item in their own words (#1243).
+	{
+		capture: "blocked",
+		name: "kits/edit-item",
+		options: { headerShown: true, presentation: "pageSheet", title: "" },
+	},
 	{ capture: "follows", name: "kits/link", options: fitSheet },
 ];

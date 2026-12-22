@@ -16,6 +16,8 @@ export type KitPageState =
 	| { phase: "closed" }
 	| {
 			phase: "ready";
+			/** A kit of theirs they can change (#1243). */
+			canEdit: boolean;
 			/** They may send its link on (#1240). */
 			canShare: boolean;
 			/** A change to their copy still running (#1236); absent when none. */
@@ -34,6 +36,8 @@ export type KitPageState =
 			sharing: boolean;
 			/** Someone else's kit Xolace hasn't checked: adding from it asks first. */
 			unchecked: boolean;
+			/** Their changes aren't out: its link still opens the version before (#1243). */
+			unsent: boolean;
 	  };
 
 export interface KitPageScreenData {
@@ -44,6 +48,10 @@ export interface KitPageScreenData {
 		didIt: (item: KitPageItem) => void;
 		/** Opens the sheet that fills (or changes) a reach out slot. */
 		fillReachOut: (item: KitPageItem, slot: string) => void;
+		/** Puts an item of their copy in their own words (#1243). */
+		editItem: (item: KitPageItem) => void;
+		/** Opens the maker on a kit of theirs, to change it (#1243). */
+		editKit: () => void;
 		getHelp: () => void;
 		/** Opens what the item points at; a no-op for one that opens nothing. */
 		openItem: (item: KitPageItem) => void;
@@ -67,6 +75,8 @@ export interface KitPageScreenData {
 		stopSharing: () => void;
 		/** Runs a timer item for these minutes, on its own screen. */
 		startTimer: (item: KitPageItem, minutes: number) => void;
+		/** An item they edited goes back to the maker's words, after the card's confirm. */
+		takeMakers: (item: KitPageItem) => void;
 		/** "Your kits" under You. */
 		viewYourKits: () => void;
 	};

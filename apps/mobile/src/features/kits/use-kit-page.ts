@@ -87,6 +87,22 @@ export function useKitPage(at: KitAt, from: KitPageFrom): KitPageScreenData {
 					source: installSource(at),
 				}),
 			didIt: plain.didIt,
+			editItem: ({ itemKey }) => {
+				if (read.phase === "ready") {
+					router.push({
+						params: { itemKey, kitId: read.kit.id },
+						pathname: "/kits/edit-item",
+					});
+				}
+			},
+			editKit: () => {
+				if (read.phase === "ready") {
+					router.push({
+						params: { from: "edit", kitId: read.kit.id },
+						pathname: "/kits/make",
+					});
+				}
+			},
 			fillReachOut: plain.fillReachOut,
 			getHelp: () => router.push("/crisis-resources"),
 			openItem,
@@ -109,6 +125,7 @@ export function useKitPage(at: KitAt, from: KitPageFrom): KitPageScreenData {
 					stopSharing(read.kit.id);
 				}
 			},
+			takeMakers: changes.takeMakers,
 			viewYourKits,
 		},
 		share,

@@ -55,6 +55,7 @@ const UNLISTED = ["(tabs)", "dev", "index", "settings"];
 const BLOCKED = [
 	"chat/[conversationId]", // peer chat
 	"check-in", // check-ins
+	"kits/edit-item", // a kit item in their own words: memory
 	"kits/make", // making a kit from their own tools: memory, in their words
 	"letters/read/[id]", // letters, reading
 	"letters/write", // letters, writing

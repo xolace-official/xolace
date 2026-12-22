@@ -11,6 +11,8 @@ export interface YourKitsScreenData {
 		/** Making one from scratch: always there, whatever the offer does (#1239). */
 		makeFromScratch: () => void;
 		openKit: (kitId: string) => void;
+		/** What a kit's newer version would change, from its badge (#1243). */
+		openUpdate: (installId: string) => void;
 	};
 	/** Kits of theirs others made their own from, until they leave the screen. */
 	remixed: readonly RemixNotice[];

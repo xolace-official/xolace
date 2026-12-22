@@ -37,6 +37,7 @@ describe("pageState", () => {
 				kit: TEAM_KIT,
 			})
 		).toEqual({
+			canEdit: false,
 			canShare: true,
 			contacts: {},
 			installed: null,
@@ -47,6 +48,7 @@ describe("pageState", () => {
 			phase: "ready",
 			sharing: false,
 			unchecked: false,
+			unsent: false,
 		});
 		expect(
 			pageState({

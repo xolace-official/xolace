@@ -16,6 +16,7 @@ const COPY = MAKE_KIT.steps.when;
 /**
  * For when: the moment it's for, in their words, and one to three needs. The
  * needs' taps never reach PostHog: a need says what someone is going through.
+ * Changing a kit, only the moment: its needs are the team's to keep (#1243).
  */
 export function WhenStep({
 	kit,
@@ -25,7 +26,7 @@ export function WhenStep({
 	needs: readonly KitNeed[] | undefined;
 }) {
 	const { actions } = useMakeKitScreen();
-	return (
+	const field = (
 		<>
 			<AppText accessibilityRole="header" variant="title">
 				{COPY.title}
@@ -38,6 +39,14 @@ export function WhenStep({
 				testID="make-kit-for-when"
 				value={kit.forWhen}
 			/>
+		</>
+	);
+	if (kit.from === "edit") {
+		return field;
+	}
+	return (
+		<>
+			{field}
 			<AppText color="muted" variant="callout">
 				{COPY.line}
 			</AppText>

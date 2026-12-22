@@ -20,7 +20,20 @@ export const KIT_PAGE = {
 	crisis: "Not safe right now? Get help now",
 	disclaimer: "Tips from people, not medical advice or treatment.",
 	item: {
+		/** Its maker took it out, and they keep it (#1243). */
+		dropped: "No longer in the kit. It's yours to keep.",
+		/** Putting it in their own words, and going back to the maker's (#1243). */
+		edit: "Edit",
+		edited: "In your own words",
 		howToTell: "How you can tell it worked",
+		makers: {
+			body: "Your words for this item go.",
+			button: "Use the maker's version",
+			cancel: "Keep mine",
+			confirm: "Use the maker's",
+			taking: "Changing it back…",
+			title: "Use the maker's version?",
+		},
 		/** The item's button, by what it opens. */
 		open: {
 			exercise: "Start the exercise",
@@ -76,6 +89,7 @@ export const KIT_PAGE = {
 	madeBy: "Made by",
 	/** The ⋯ menu on their copy, and taking the whole kit off (#1236). */
 	menu: {
+		edit: "Edit",
 		makeYourOwn: "Make your own from this",
 		more: "More",
 		remove: "Remove from my kits",

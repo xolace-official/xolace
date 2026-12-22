@@ -11,6 +11,7 @@ import { MakerCard } from "./maker/maker-card";
 import { ShareCare } from "./share/share-care";
 import { KitMenu } from "./top/kit-menu";
 import { KitTop } from "./top/kit-top";
+import { UnsentNote } from "./top/unsent-note";
 
 /**
  * A support kit's page. Add and Share sit in the top block; the ⋯ menu sends
@@ -52,6 +53,7 @@ export function KitPageScreen() {
 				testID="kit-page"
 			>
 				<KitTop />
+				<UnsentNote />
 				<ItemCards />
 				<MakerCard />
 				<KitFooter />

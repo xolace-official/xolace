@@ -19,6 +19,7 @@ export function FixtureYourKits({
 					makeAKit: () => undefined,
 					makeFromScratch: () => undefined,
 					openKit: () => undefined,
+					openUpdate: () => undefined,
 				},
 				remixed,
 				state,

@@ -127,6 +127,16 @@ export const INSTALLED_REMOVED: InstalledKit = {
 	tools: INSTALLED.tools.filter((tool) => tool.itemKey !== "i1"),
 };
 
+/** Their copy with one item in their own words, and one its maker took out (#1243). */
+export const INSTALLED_EDITED: InstalledKit = {
+	...INSTALLED,
+	tools: INSTALLED.tools.map((tool, i) => ({
+		...tool,
+		...(i === 0 ? { edited: true as const } : {}),
+		...(i === 1 ? { dropped: true as const } : {}),
+	})),
+};
+
 /** This install's random device key (#1235): the phone that filled INSTALLED_FILLED's slot. */
 export const THIS_PHONE = "0b6f1c6e-3c2d-4f7a-9a51-2f4b8d1e7c90";
 
@@ -172,6 +182,7 @@ export const NO_SHARE: ShareKit = {
 
 /** The page as someone finds a shelf kit: not theirs, not added yet. */
 export const FOUND: Extract<KitPageState, { phase: "ready" }> = {
+	canEdit: false,
 	canShare: true,
 	contacts: {},
 	installed: null,
@@ -182,4 +193,5 @@ export const FOUND: Extract<KitPageState, { phase: "ready" }> = {
 	phase: "ready",
 	sharing: false,
 	unchecked: false,
+	unsent: false,
 };

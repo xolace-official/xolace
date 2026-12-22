@@ -7,6 +7,7 @@ import {
 	footerLine,
 	inKit,
 	kitFromDraft,
+	kitFromEditing,
 	lineToCheck,
 	type MakeItem,
 	type MakeKit,
@@ -14,6 +15,7 @@ import {
 	stepReady,
 	toggleItem,
 	toLookAt,
+	versionArgs,
 	whatsMissing,
 	wordsLine,
 } from "./make-model";
@@ -21,7 +23,11 @@ import { openingItem, ownItem } from "./new-items";
 import { changedWords, editItem, keepMine, takeSuggestion } from "./wording";
 
 const kit = kitFromDraft(DRAFT);
-const AT = { now: new Date(2026, 11, 20, 15).getTime(), prompted: true };
+const AT = {
+	from: "tools" as const,
+	now: new Date(2026, 11, 20, 15).getTime(),
+	prompted: true,
+};
 const savedItem = (from: MakeKit, at: number) => saveArgs(from, AT).items[at];
 const [, callKofi] = kit.items;
 const words = (change: Partial<{ name: string; howToTell: string }>) => ({
@@ -180,7 +186,7 @@ describe("the other ways in (#1239)", () => {
 			"scratch"
 		);
 		expect(scratch.items.map((i) => i.from)).toEqual(["yours", "xolace"]);
-		expect(saveArgs(scratch, AT)).toMatchObject({
+		expect(saveArgs(scratch, { ...AT, from: "scratch" })).toMatchObject({
 			from: "scratch",
 			items: [{}, { howToTell: MAKE_KIT.defaults.exercise.howToTell }],
 		});
@@ -196,7 +202,9 @@ describe("the other ways in (#1239)", () => {
 			"remix"
 		);
 		expect(remix.items[0]?.from).toBe("kit");
-		expect(saveArgs(remix, { ...AT, remixOfKitId: "kit_1" })).toMatchObject({
+		expect(
+			saveArgs(remix, { ...AT, from: "remix", remixOfKitId: "kit_1" })
+		).toMatchObject({
 			from: "remix",
 			items: [{ action: { kind: "timer", minutes: 10 } }],
 			remixOfKitId: "kit_1",
@@ -264,5 +272,60 @@ describe("saving", () => {
 		expect(whatsMissing(kit)).toBeNull();
 		expect(whatsMissing({ ...kit, name: " " })?.step).toBe("name");
 		expect(whatsMissing({ ...kit, name: "", needs: [] })?.step).toBe("when");
+	});
+});
+
+describe("changing a kit they made (#1243)", () => {
+	const item = (name: string, more: Partial<MakeItem> = {}) => ({
+		draftedBy: "maker" as const,
+		howToTell: "",
+		key: name,
+		kind: "plain" as const,
+		name,
+		picked: true,
+		steps: [],
+		whenToUse: "When it's loud",
+		...more,
+	});
+	const editing = kitFromEditing({
+		coverKey: "ember",
+		forWhen: "Exam week",
+		items: [
+			item("Walk", { itemKey: "k1", keptFlags: ["names_person"] }),
+			item("Call home", { itemKey: "k2" }),
+			item("Make tea", { itemKey: "k3" }),
+			item("Stretch", { picked: false }),
+		],
+		name: "Exam night",
+	});
+
+	it("keeps each item's key through an edit, so people's copies can follow it", () => {
+		const reworded = editItem(editing, "Walk", {
+			howToTell: "",
+			name: "Walk further",
+			whenToUse: "When it's loud",
+		});
+		const swapped = toggleItem(
+			toggleItem(reworded, "Make tea") as MakeKit,
+			"Stretch"
+		) as MakeKit;
+		const args = versionArgs(swapped, "kit_1");
+		expect(args.items).toEqual([
+			expect.objectContaining({
+				itemKey: "k1",
+				keptFlags: ["names_person"],
+				name: "Walk further",
+			}),
+			expect.objectContaining({ itemKey: "k2", name: "Call home" }),
+			expect.objectContaining({ name: "Stretch" }),
+		]);
+		expect(args.items.at(-1)).not.toHaveProperty("itemKey");
+		expect(args).toMatchObject({ kitId: "kit_1", name: "Exam night" });
+	});
+
+	it("can be saved without needs, which aren't theirs to change", () => {
+		expect(whatsMissing(editing)).toBeNull();
+		expect(whatsMissing({ ...editing, forWhen: " " })?.step).toBe("when");
+		expect(lineToCheck(editing)).toBe(false);
 	});
 });

@@ -1,0 +1,83 @@
+import { captureException } from "@sentry/react-native";
+import { api } from "@xolace/backend/api";
+import type { Id } from "@xolace/backend/dataModel";
+import { useMutation, useQuery } from "convex/react";
+import { router } from "expo-router";
+import { useState } from "react";
+import { toast } from "@/components/shared/toast";
+import { playAffirmativePress } from "@/lib/haptics";
+import { useSingleFlight } from "@/lib/use-single-flight";
+import { KIT_UPDATE } from "./copy";
+import type { UpdateScreenData } from "./update-data";
+import {
+	type KitUpdateState,
+	toggled,
+	type UpdateSummary,
+} from "./update-model";
+
+/**
+ * Taking a kit's newer version (#1243). Update names the version shown, so
+ * what they get is what they read. "Not now" calls nothing. No event is sent:
+ * kit updates aren't measured in v1 (#1223).
+ */
+export function useKitUpdate(installId: string): UpdateScreenData {
+	const id = installId as Id<"kit_installs">;
+	const read = useQuery(api.kits.install.updateSummary, { installId: id });
+	const apply = useMutation(api.kits.install.applyUpdate);
+	const [useMakersFor, setUseMakersFor] = useState<readonly string[]>([]);
+	/** The one being taken: its summary goes the moment it's in, before the sheet does. */
+	const [taking, setTaking] = useState<UpdateSummary | null>(null);
+	const updating = useSingleFlight();
+	const summary = taking ?? read;
+
+	const update = () =>
+		updating.run(async () => {
+			if (!summary) {
+				return;
+			}
+			setTaking(summary);
+			const result = await apply({
+				// The sheet says the kit is unchecked, right above Update.
+				acknowledgedUnreviewed: summary.linkOnly === true,
+				installId: id,
+				useMakersFor: [...useMakersFor],
+				version: summary.version,
+			}).catch((error: unknown) => {
+				captureException(error);
+				return null;
+			});
+			if (result?.ok) {
+				toast(KIT_UPDATE.done, { haptic: playAffirmativePress });
+				router.back();
+				return;
+			}
+			setTaking(null);
+			if (!result) {
+				toast(KIT_UPDATE.failed, { variant: "danger" });
+			} else if (result.code !== "closed") {
+				// A newer one was sent meanwhile, and the sheet now shows it.
+				toast(KIT_UPDATE.changedAgain, { variant: "warning" });
+			}
+		});
+
+	const state = (): KitUpdateState => {
+		if (summary === undefined) {
+			return { phase: "loading" };
+		}
+		return summary
+			? { phase: "ready", summary, updating: updating.busy, useMakersFor }
+			: { phase: "none" };
+	};
+
+	return {
+		actions: {
+			notNow: () => router.back(),
+			toggleMakers: (itemKey) =>
+				setUseMakersFor((keys) => toggled(keys, itemKey)),
+			update: () => {
+				update();
+			},
+		},
+		state: state(),
+	};
+}

@@ -12,6 +12,8 @@ export function FixtureKitPage({ state }: { state: KitPageState }) {
 				actions: {
 					add: () => undefined,
 					didIt: () => undefined,
+					editItem: () => undefined,
+					editKit: () => undefined,
 					fillReachOut: () => undefined,
 					getHelp: () => router.push("/crisis-resources"),
 					openItem: () => undefined,
@@ -23,6 +25,7 @@ export function FixtureKitPage({ state }: { state: KitPageState }) {
 					setTimerMinutes: () => undefined,
 					startTimer: () => undefined,
 					stopSharing: () => undefined,
+					takeMakers: () => undefined,
 					viewYourKits: () => router.push("/kits"),
 				},
 				share: NO_SHARE,

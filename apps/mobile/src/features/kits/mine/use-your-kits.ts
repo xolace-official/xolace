@@ -45,6 +45,10 @@ export function useYourKits(): YourKitsScreenData {
 					params: { from: "installed", kitId },
 					pathname: "/kits/[kitId]",
 				}),
+			openUpdate: (installId) => {
+				playSoftPress();
+				router.push({ params: { installId }, pathname: "/kits/update" });
+			},
 		},
 		remixed,
 		state: yourKitsState(mine, made, offer),

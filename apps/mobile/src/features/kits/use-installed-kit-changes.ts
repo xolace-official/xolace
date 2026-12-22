@@ -44,7 +44,7 @@ function toastRefused(result: ItemChange | null) {
 
 /**
  * Changes to their installed kit (#1236): removing the whole kit or one item,
- * and adding a removed item back. Each runs after the page's own confirm; the
+ * adding a removed item back, and taking the maker's words for one they edited. Each runs after the page's own confirm; the
  * server purges the tools and what they taught in the background. One runs
  * at a time: `changing` says which, so the page disables the rest and shows
  * the item changing, and one asked for meanwhile says so rather than vanish.
@@ -60,6 +60,7 @@ export function useInstalledKitChanges(
 	const uninstall = useMutation(api.kits.install.uninstall);
 	const remove = useMutation(api.kits.install.removeItem);
 	const restore = useMutation(api.kits.install.restoreItem);
+	const makers = useMutation(api.kits.install.useMakersVersion);
 	const [changing, setChanging] = useState<KitChange | null>(null);
 	// The state lags a render; this guards two taps in one.
 	const running = useRef<boolean>(false);
@@ -125,5 +126,12 @@ export function useInstalledKitChanges(
 			}
 		});
 
-	return { changing, removeItem, removeKit, restoreItem };
+	const takeMakers = ({ itemKey }: KitPageItem) =>
+		run({ itemKey, kind: "makers" }, async (copy) => {
+			toastRefused(
+				await reported(makers({ installId: copy.installId, itemKey }))
+			);
+		});
+
+	return { changing, removeItem, removeKit, restoreItem, takeMakers };
 }
