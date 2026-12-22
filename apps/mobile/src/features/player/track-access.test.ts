@@ -6,7 +6,7 @@
 import type { Id } from "@xolace/backend/dataModel";
 import { ERROR_CODES } from "@xolace/backend/shared";
 import { ConvexError } from "convex/values";
-import { act, createElement } from "react";
+import { act, createElement, Fragment } from "react";
 import {
 	afterAll,
 	afterEach,
@@ -370,6 +370,36 @@ describe("a library track without Xolace+", () => {
 			expect(statusOf(player)).toBe("ready");
 		}
 	);
+
+	it("opens a twig's track that was waiting for the plan to load", async () => {
+		app.plus = "loading";
+		app.params = { slug: RAIN, stepId: twig };
+		const shown: string[] = [];
+		const Player = () => {
+			const { player } = usePlayerData();
+			shown.push(player.state.status);
+			return null;
+		};
+		// As in the app: the screens come before the host, so their effects run first.
+		const screens = () =>
+			createElement(
+				Fragment,
+				null,
+				createElement(Player),
+				createElement(NowPlayingHost)
+			);
+		const tree = renderTree(screens());
+		onTestFinished(tree.unmount);
+		await settle();
+		expect(shown.at(-1)).toBe("loading");
+
+		app.plus = "free";
+		tree.rerender(screens());
+		await settle();
+		expect(shown.at(-1)).toBe("ready");
+		expect(nowPlaying()).toMatchObject({ slug: RAIN, stepId: twig });
+		expect(app.sent).toEqual([]);
+	});
 
 	it("stops a browse track when Plus ends, and leaves a twig's playing", async () => {
 		app.plus = "plus";
