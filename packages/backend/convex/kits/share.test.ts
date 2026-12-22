@@ -385,7 +385,7 @@ describe("the check before a link goes out", () => {
 		expect(await share(maker, kitId)).toEqual({ code: "crisis", ok: false });
 	});
 
-	it("asks before their piece goes with the kit, once", async () => {
+	it("asks before their piece goes with the kit, once until they stop sharing", async () => {
 		const { maker } = await setUp();
 		const pieceId = await maker.root.run((ctx) =>
 			ctx.db.insert("pieces", {
@@ -416,6 +416,12 @@ describe("the check before a link goes out", () => {
 			firstName: "Efua",
 		});
 		expect(await shared(maker, kitId, {})).toBe(id);
+
+		await maker.t.mutation(api.kits.share.stop, { kitId });
+		expect(await share(maker, kitId)).toMatchObject({
+			ask: { piece: true },
+			code: "ask",
+		});
 	});
 });
 
@@ -459,17 +465,19 @@ describe("a link-only kit", () => {
 		).toEqual({ ok: true });
 	});
 
-	it("shows no campus, even one its maker gave for the shelf", async () => {
+	it("shows no campus or Xolacer, which are for a kit Xolace checked", async () => {
 		const { friend, maker } = await setUp();
 		const { kitId } = await made(maker);
 		const id = await shared(maker, kitId);
 		await maker.root.run((ctx) =>
 			ctx.db.patch("kits", kitId, {
 				credit: { campus: "KNUST", firstName: "Efua", kind: "person" },
+				makerType: "xolacer",
 			})
 		);
 		const page = await open(friend, { shareId: id });
 		expect(JSON.stringify(page)).not.toContain("KNUST");
+		expect(JSON.stringify(page)).not.toContain("xolacer");
 		expect(JSON.stringify(page)).not.toContain(maker.profileId);
 	});
 

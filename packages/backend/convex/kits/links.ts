@@ -79,7 +79,7 @@ export const linkOnlyTo = (
 /**
  * A withdrawal of a link-only kit: its link closes for good and its maker's
  * name goes, while the copies people have stay. Sharing it again asks for a name
- * and makes a new link.
+ * and a yes to their pieces, and makes a new link.
  */
 export async function withdrawLink(
 	ctx: MutationCtx,
@@ -94,6 +94,7 @@ export async function withdrawLink(
 		await ctx.db.patch("kit_links", link._id, { closedAt: now });
 	}
 	await ctx.db.patch("kits", kitId, {
+		agreedPieces: undefined,
 		credit: { kind: "former" },
 		withdrawnAt: now,
 	});

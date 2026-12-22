@@ -145,15 +145,6 @@ export function vouchedMark(maker: KitMaker): string | null {
 	return maker.type === "xolacer" ? SUPPORT_KIT.vouched : null;
 }
 
-/**
- * The maker of a kit shared by link, which Xolace hasn't checked (#1240): a
- * first name alone. "Xolacer" and the vouched mark are for a reviewed kit.
- */
-export const uncheckedMaker = (maker: KitMaker): KitMaker => ({
-	...maker,
-	type: "user",
-});
-
 /** "Exams · 4 things to try". */
 export function needsLine(needs: readonly KitNeed[], items: number): string {
 	return [...needs.map((n) => n.label), SUPPORT_KIT.thingsToTry(items)].join(

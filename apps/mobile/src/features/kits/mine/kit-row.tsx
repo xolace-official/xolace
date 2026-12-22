@@ -9,7 +9,6 @@ import { RemixLine } from "@/components/support-kit/remix-line";
 import {
 	type KitCard,
 	remixLine,
-	uncheckedMaker,
 } from "@/components/support-kit/support-kit-model";
 import { UncheckedLine } from "@/components/support-kit/unchecked-line";
 import { useTokenColor } from "@/lib/use-token-color";
@@ -54,9 +53,7 @@ export function KitRow({
 					{kit.name}
 				</AppText>
 				{line === undefined ? (
-					<MakerLine
-						maker={kit.linkOnly ? uncheckedMaker(kit.maker) : kit.maker}
-					/>
+					<MakerLine maker={kit.maker} />
 				) : (
 					<AppText color="muted" variant="footnote">
 						{line}

@@ -7,14 +7,18 @@ export type ClientMaker = Infer<typeof clientMakerValidator>;
 
 /**
  * The maker as `viewerId` sees them. Off the shelf a person is their first name
- * and nothing more: a campus is for a reviewed kit (#1240). A maker who stopped
- * sharing isn't told their own kit is by "a former maker".
+ * and nothing more: a campus and "Xolacer" are for a reviewed kit (#1240). A
+ * maker who stopped sharing isn't told their own kit is by "a former maker".
  */
 export function clientMaker(
 	kit: Doc<"kits">,
 	viewerId?: Id<"emotional_profiles">
 ): ClientMaker {
-	const { credit, makerType: type } = kit;
+	const { credit } = kit;
+	const type =
+		kit.shelf === "none" && kit.makerType === "xolacer"
+			? "user"
+			: kit.makerType;
 	const ownFormer =
 		credit?.kind === "former" &&
 		viewerId !== undefined &&

@@ -3,11 +3,7 @@ import { AppText } from "@/components/shared/app-text";
 import { KitPile } from "@/components/support-kit/kit-pile";
 import { MakerLine } from "@/components/support-kit/maker-line";
 import { RemixLine } from "@/components/support-kit/remix-line";
-import {
-	forLine,
-	needsLine,
-	uncheckedMaker,
-} from "@/components/support-kit/support-kit-model";
+import { forLine, needsLine } from "@/components/support-kit/support-kit-model";
 import { UncheckedLine } from "@/components/support-kit/unchecked-line";
 import { useReadyKit } from "../kit-page-data";
 import { AddControl } from "./add-control";
@@ -24,11 +20,7 @@ export function KitTop() {
 			<AppText center className="mt-2" variant="headlineL">
 				{kit.name}
 			</AppText>
-			<MakerLine
-				center
-				maker={linkOnly ? uncheckedMaker(kit.maker) : kit.maker}
-				variant="callout"
-			/>
+			<MakerLine center maker={kit.maker} variant="callout" />
 			{linkOnly ? <UncheckedLine center /> : null}
 			<RemixLine center kit={kit} />
 			<AppText center color="subtle" variant="footnote">
