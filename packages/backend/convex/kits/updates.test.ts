@@ -1128,6 +1128,31 @@ describe("their own words on a kit item", () => {
 		expect((await chain(friend, toolId)).map((t) => t.text)).toEqual(["Walk"]);
 	});
 
+	it("start a kit made from this one only while memory is on, since the draft is read by the model", async () => {
+		const { friend, kitId, maker } = await setUp(THREE);
+		await add(friend, await send(maker, kitId));
+		const { toolId } = await held(friend, kitId, "Call home");
+		await correct(friend, toolId, "Call Kofi");
+		const started = async () => {
+			asked.length = 0;
+			const drafted = await friend.t.action(api.ai.kits.draft, {
+				from: "remix",
+				now: NOW,
+				remixOfKitId: kitId,
+			});
+			return drafted.ok ? drafted.draft.items.map((i) => i.name) : [];
+		};
+		expect(await started()).toContain("Call Kofi");
+
+		await friend.t.mutation(api.preferences.update, {
+			personalMemoryEnabled: false,
+		});
+		expect(await started()).toContain("Call home");
+		expect(asked).toHaveLength(1);
+		expect(asked[0]).not.toContain("Kofi");
+		expect(await names(friend, { kitId })).toContain("Call Kofi");
+	});
+
 	it("go with the item, every version of them", async () => {
 		const { friend, kitId, maker } = await setUp(THREE);
 		const installId = await add(friend, await send(maker, kitId));

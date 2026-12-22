@@ -1,14 +1,17 @@
 import { type Infer, v } from "convex/values";
-import type { Doc } from "../_generated/dataModel";
+import { internal } from "../_generated/api";
+import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { keepsToolLines } from "../memory/correctionPolicy";
 import { doNotRecordOf, wordsToBlock } from "../memory/doNotRecord";
+import { kitToolOnChain } from "../memory/gate";
 import {
 	type KitToolWords,
 	reviseKitTool,
 	sameToolWords,
 } from "../memory/items";
 import { kitSourceOf } from "../memory/kitTools";
+import { itemLaneEntry } from "../memory/tools";
 import { KEPT_FOR_COPIES, makersItem } from "./installItems";
 import { fitWords } from "./itemWords";
 import { kitsEnabled } from "./switch";
@@ -97,4 +100,38 @@ export async function editKitTool(
 		items: install.items.map((i) => (i === entry ? edited : i)),
 	});
 	return "done";
+}
+
+/**
+ * Personal memory was just switched on or off: every kit item in their own words
+ * is embedded again, in the words that setting allows (`kitLaneText`).
+ */
+export async function embedReworded(
+	ctx: MutationCtx,
+	profileId: Id<"emotional_profiles">
+): Promise<void> {
+	const items: ({ id: Id<"memory_items"> } & ReturnType<
+		typeof itemLaneEntry
+	>)[] = [];
+	for await (const install of ctx.db
+		.query("kit_installs")
+		.withIndex("by_emotionalProfileId_and_kitId", (q) =>
+			q.eq("emotionalProfileId", profileId)
+		)) {
+		for (const entry of install.items) {
+			const tool =
+				entry.userEditedAt === undefined
+					? null
+					: await kitToolOnChain(ctx, profileId, entry.toolId);
+			if (tool) {
+				items.push({ id: tool._id, ...itemLaneEntry(tool) });
+			}
+		}
+	}
+	if (items.length > 0) {
+		await ctx.scheduler.runAfter(0, internal.memory.items.embedKitTools, {
+			items,
+			profileId,
+		});
+	}
 }

@@ -22,6 +22,7 @@ import {
 import { extractTextFromResponse } from "../ai/providers/anthropic";
 import { keepsWordsPrivate } from "../ai/safeguard";
 import { queueRewrite } from "../followUps/rewrite";
+import { makersWordsOf } from "../kits/installItems";
 import { ownToolsGone } from "../kits/ownTools";
 import { hasPremium } from "../lib/premium";
 import { clientNow, queryNowArg } from "../lib/queryClock";
@@ -1311,10 +1312,9 @@ const kitLane = (
 	label: KIT_TOOL_LABEL,
 	status: KIT_TOOL_STATUS,
 	stillBelongs: () =>
-		ctx.runQuery(internal.memory.items.kitToolBelongs, {
-			id: item.id,
-			profileId,
-		}),
+		ctx
+			.runQuery(internal.memory.items.kitLaneText, { id: item.id, profileId })
+			.then((text) => text !== null),
 });
 
 async function embedItem(
@@ -1772,7 +1772,9 @@ export const embedItems = internalAction({
 
 /**
  * Embeds kit tools into the tool lane (#1250), whatever personal memory is:
- * kit tools outlive memory off, so their entries do too.
+ * kit tools outlive memory off, so their entries do too. The words are read as
+ * each one is embedded (`kitLaneText`), and again after: switching memory on or
+ * off meanwhile changes whose they are.
  */
 export const embedKitTools = internalAction({
 	args: {
@@ -1783,11 +1785,20 @@ export const embedKitTools = internalAction({
 	handler: async (ctx, { attempt = 0, items, profileId }) => {
 		const failed: LaneItem[] = [];
 		for (const item of items) {
-			const lane = kitLane(ctx, profileId, item);
-			if (!(await lane.stillBelongs())) {
+			const words = () =>
+				ctx.runQuery(internal.memory.items.kitLaneText, {
+					id: item.id,
+					profileId,
+				});
+			const text = await words();
+			if (text === null) {
 				continue;
 			}
-			if (!(await embedItem(ctx, profileId, item, lane, "kit_tools"))) {
+			const said = { ...item, text };
+			const lane = kitLane(ctx, profileId, said);
+			const kept = await embedItem(ctx, profileId, said, lane, "kit_tools");
+			const now = kept ? await words() : null;
+			if (!kept || (now !== null && now !== text)) {
 				failed.push(item);
 			}
 		}
@@ -1808,16 +1819,29 @@ export const embedKitTools = internalAction({
 	returns: v.null(),
 });
 
-export const kitToolBelongs = internalQuery({
+/**
+ * What a kit tool is embedded as: its words, or the maker's own for one they
+ * reworded while personal memory is off (#1243), so nothing of theirs reaches
+ * the model then. Null once it's gone or replaced.
+ */
+export const kitLaneText = internalQuery({
 	args: {
 		id: v.id("memory_items"),
 		profileId: v.id("emotional_profiles"),
 	},
 	handler: async (ctx, { id, profileId }) => {
-		const item = await latestItem(ctx, profileId, id);
-		return item !== null && isKitTool(item);
+		const tool = await latestItem(ctx, profileId, id);
+		if (!(tool && isKitTool(tool))) {
+			return null;
+		}
+		const theirs = itemLaneEntry(tool).text;
+		if ((await memorySetting(ctx, profileId)).personalMemory) {
+			return theirs;
+		}
+		const makers = await makersWordsOf(ctx, tool);
+		return makers ? `${makers.name} ${makers.whenToUse}` : theirs;
 	},
-	returns: v.boolean(),
+	returns: v.union(v.string(), v.null()),
 });
 
 export const dropItemEntry = internalMutation({

@@ -880,6 +880,98 @@ describe("an item taken out of a kit", () => {
 	});
 });
 
+describe("an item in the person's own words", () => {
+	const THEIRS = "Ten minutes at Kofi's";
+	const MAKERS = "Ten minutes away";
+
+	it("is theirs to the AI and the lock screen only while personal memory is on", async () => {
+		const u = await asNewUser();
+		const copy = await install(u, await seedKit(u));
+		const toolId = toolOf(copy, 0);
+		const sent = vi.spyOn(rag, "add");
+		const correct = (text: string) =>
+			u.t.mutation(api.memory.remember.correct, { itemId: toolId, text });
+		/** What the lane holds, the notice says, Talk is told and their kit shows. */
+		const words = async () => {
+			await settle(u);
+			const tool = await u.root.run((ctx) =>
+				ctx.db
+					.query("memory_items")
+					.withIndex("by_chainId", (q) => q.eq("chainId", toolId))
+					.order("desc")
+					.first()
+			);
+			const at = {
+				installId: copy._id,
+				itemKey: copy.items[0]?.itemKey ?? "",
+			};
+			const timer = await u.t.query(api.kits.itemUse.timer, at);
+			const shown = await u.t.query(api.kits.page.get, {
+				kitId: copy.kitId,
+				now: Date.now(),
+			});
+			const preferences = await u.root.run((ctx) =>
+				ctx.db
+					.query("preferences")
+					.withIndex("by_profile", (q) =>
+						q.eq("emotionalProfileId", u.profileId)
+					)
+					.unique()
+			);
+			const talk = await liveTalk(u, {
+				talkMemoryGeneration: preferences?.personalMemoryGeneration ?? 0,
+			});
+			return {
+				kit: shown.kind === "closed" ? null : shown.kit.items[0]?.name,
+				lane: tool && laneFor(u, [tool._id])[0]?.text,
+				notice: timer?.sayable,
+				screen: timer?.name,
+				talk: await said(u, talk, "revision stops going in, ten minutes"),
+			};
+		};
+
+		await correct(THEIRS);
+		const on = {
+			kit: THEIRS,
+			lane: `${THEIRS} When revision stops going in`,
+			notice: THEIRS,
+			screen: THEIRS,
+			talk: expect.stringContaining(THEIRS),
+		};
+		expect(await words()).toEqual(on);
+
+		sent.mockClear();
+		await memory(u, false);
+		const off = {
+			kit: THEIRS,
+			lane: `${MAKERS} When revision stops going in`,
+			notice: MAKERS,
+			screen: THEIRS,
+			talk: "",
+		};
+		expect(await words()).toEqual(off);
+		// Words they write while it's off never reach the model either.
+		await correct("Ten minutes at Ama's");
+		expect(await words()).toMatchObject({
+			kit: "Ten minutes at Ama's",
+			lane: off.lane,
+			notice: MAKERS,
+		});
+		const embedded = sent.mock.calls.map(([, args]) => JSON.stringify(args));
+		expect(embedded.length).toBeGreaterThan(0);
+		const read = embedded.join("\n");
+		expect(read).not.toContain("Kofi");
+		expect(read).not.toContain("Ama");
+
+		await memory(u, true);
+		expect(await words()).toMatchObject({
+			lane: "Ten minutes at Ama's When revision stops going in",
+			notice: "Ten minutes at Ama's",
+			talk: expect.stringContaining("Ten minutes at Ama's"),
+		});
+	});
+});
+
 describe("a kit timer's end notice", () => {
 	const timerItem = (name: string) => [
 		{ ...EXAM_ITEMS[0], name } as (typeof EXAM_ITEMS)[number],

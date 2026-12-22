@@ -6,7 +6,7 @@ import { SPECIALTIES } from "../lib/specialties";
 import { entriesMatching, queryWords } from "../library/search";
 import { memoryAccess, type ToolForKit, toolsForKit } from "../memory/gate";
 import { contentAvailable } from "./content";
-import { installOf, KEPT_FOR_COPIES } from "./installItems";
+import { installOf, KEPT_FOR_COPIES, sayableItem } from "./installItems";
 import { itemsShown } from "./page";
 import type { draftToolValidator, KitItem } from "./validators";
 
@@ -235,7 +235,8 @@ async function remixedItem(
  * limit, since a copy keeps what its maker dropped (#1243). Left behind: the original
  * maker's notes ("why it helped me" is theirs to say) and their piece, which
  * only they can put in a kit. An item whose content is gone stays as a plain
- * item.
+ * item. The draft goes to the model, so with personal memory off an item they
+ * reworded starts in its maker's words (`sayableItem`).
  */
 export async function remixedItems(
 	ctx: QueryCtx,
@@ -250,7 +251,7 @@ export async function remixedItems(
 	);
 	const items: DraftTool[] = [];
 	let room: number = KIT_LIMITS.itemsMax;
-	for (const item of await itemsShown(ctx, version, install)) {
+	for (const item of await itemsShown(ctx, version, install, sayableItem)) {
 		const started = await remixedItem(ctx, profileId, item);
 		if (started) {
 			const picked = !removed.has(item.itemKey) && room > 0;

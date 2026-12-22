@@ -5,6 +5,7 @@ import {
 	filledPerson,
 	kitToolOnChain,
 	type MemoryAccess,
+	personalMemoryOn,
 } from "../memory/gate";
 import { tokensOf, touchesCare, wordsOf } from "../memory/itemPolicy";
 import { isKitTool, kitSourceOf } from "../memory/kitTools";
@@ -75,7 +76,10 @@ export async function makersItem(
 	return version?.items.find((i) => i.itemKey === entry.itemKey) ?? null;
 }
 
-/** An item as they hold it: in their own words once they edited it (#1243). */
+/**
+ * An item as they hold it: in their own words once they edited it (#1243). For
+ * them to read; what an AI or a lock screen may say is `sayableItem`.
+ */
 export async function inTheirWords(
 	ctx: QueryCtx,
 	profileId: Id<"emotional_profiles">,
@@ -97,6 +101,37 @@ export async function inTheirWords(
 		: item;
 }
 
+/** The maker's item behind a kit tool they put in their own words; null for any other. */
+export async function makersWordsOf(
+	ctx: QueryCtx,
+	tool: Pick<Doc<"memory_items">, "_id" | "chainId" | "fromKit" | "source">
+): Promise<KitItem | null> {
+	const source = kitSourceOf(tool);
+	const installId =
+		source && ctx.db.normalizeId("kit_installs", source.installId);
+	const install = installId && (await ctx.db.get("kit_installs", installId));
+	const chain = tool.chainId ?? tool._id;
+	const entry = install?.items.find(
+		(i) => i.toolId === chain && i.userEditedAt !== undefined
+	);
+	return install && entry ? await makersItem(ctx, install.kitId, entry) : null;
+}
+
+/**
+ * An item in the words an AI or a lock screen may use: theirs while personal
+ * memory is on, the maker's while it's off.
+ */
+export async function sayableItem(
+	ctx: QueryCtx,
+	profileId: Id<"emotional_profiles">,
+	entry: InstallItem,
+	item: KitItem
+): Promise<KitItem> {
+	return (await personalMemoryOn(ctx, profileId))
+		? await inTheirWords(ctx, profileId, entry, item)
+		: item;
+}
+
 /**
  * One item of their installed copy, as they hold it (`inTheirWords`): null when
  * the copy isn't theirs, its kit is gone or taken down, or the item was removed.
@@ -110,6 +145,8 @@ export async function theirInstalledItem(
 	entry: InstallItem;
 	install: Doc<"kit_installs">;
 	item: KitItem;
+	/** The same item in its maker's words. */
+	makers: KitItem;
 } | null> {
 	const install = await ctx.db.get("kit_installs", installId);
 	if (!install || install.emotionalProfileId !== profileId) {
@@ -126,6 +163,7 @@ export async function theirInstalledItem(
 				entry,
 				install,
 				item: await inTheirWords(ctx, profileId, entry, item),
+				makers: item,
 			}
 		: null;
 }
