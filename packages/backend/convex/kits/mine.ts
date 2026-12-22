@@ -1,7 +1,8 @@
 import { v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
-import { query } from "../_generated/server";
+import { type QueryCtx, query } from "../_generated/server";
 import { requireAuth } from "../lib/auth";
+import { openLinkOf } from "./links";
 import { neverShared } from "./neverShared";
 import { type KitCard, kitCard } from "./read";
 import { kitsEnabled } from "./switch";
@@ -51,7 +52,7 @@ export const list = query({
 			if (kit && version && kit.shelf !== "taken_down") {
 				installed.push({
 					installId: install._id,
-					kit: await kitCard(ctx, kit, version),
+					kit: await kitCard(ctx, kit, version, profile._id),
 					...(kit.makerUserId === profile._id
 						? { madeByYou: true as const }
 						: {}),
@@ -77,11 +78,21 @@ export const list = query({
 
 /**
  * Where a made kit stands, worked out from its state fields: never stored. A
- * kit never shared is a draft; one that was, but isn't on the shelf, is "none"
- * until link only (#1240) and in review (#1237) join.
+ * kit never shared is a draft; off the shelf, one with an open link is link
+ * only and one whose link they closed is withdrawn. "none" is anything else,
+ * until in review joins (#1237).
  */
-function madeState(kit: Doc<"kits">): string {
-	return neverShared(kit) ? "draft" : kit.shelf;
+async function madeState(ctx: QueryCtx, kit: Doc<"kits">): Promise<string> {
+	if (neverShared(kit)) {
+		return "draft";
+	}
+	if (kit.shelf !== "none") {
+		return kit.shelf;
+	}
+	if (await openLinkOf(ctx, kit._id)) {
+		return "link_only";
+	}
+	return kit.withdrawnAt === undefined ? "none" : "withdrawn";
 }
 
 /**
@@ -107,8 +118,8 @@ export const made = query({
 				: null;
 			if (version) {
 				shown.push({
-					kit: await kitCard(ctx, kit, version),
-					state: madeState(kit),
+					kit: await kitCard(ctx, kit, version, profile._id),
+					state: await madeState(ctx, kit),
 				});
 			}
 		}

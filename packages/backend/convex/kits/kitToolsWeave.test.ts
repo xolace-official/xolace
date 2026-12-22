@@ -538,6 +538,26 @@ describe("Talk's tool block", () => {
 		}
 	});
 
+	it("never holds an item of a kit shared by link, which no one has checked", async () => {
+		const u = await asNewUser();
+		const kitId = await seedKit(u);
+		await install(u, kitId);
+		await u.root.run((ctx) => ctx.db.patch("kits", kitId, { shelf: "none" }));
+		await ownTool(u, "A run round the park", "When revision stops going in");
+		const talk = await liveTalk(u);
+		const asked = "revision stops going in, I need ten minutes away";
+
+		const recall = await said(u, talk, asked);
+		expect(recall).toContain("A run round the park");
+		expect(recall).not.toContain("Ten minutes away");
+
+		// The maker's own kit is their own words.
+		await u.root.run((ctx) =>
+			ctx.db.patch("kits", kitId, { makerUserId: u.profileId })
+		);
+		expect(await said(u, talk, asked)).toContain(TIMER_LINE);
+	});
+
 	it("fences a kit maker's words as quoted data, capped, so they can't break out", async () => {
 		const u = await asNewUser();
 		const order =

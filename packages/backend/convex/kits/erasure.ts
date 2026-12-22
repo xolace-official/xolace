@@ -1,6 +1,7 @@
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { anyKitToolInstall } from "../memory/items";
+import { openLinkOf, withdrawLink } from "./links";
 import { neverShared } from "./neverShared";
 import { purgeInstall, purgeLeftOverTools, purgePage } from "./purge";
 
@@ -28,7 +29,9 @@ export async function deleteUnsharedKit(
 
 /**
  * A data wipe, and account deletion's first step: the kits they made and never
- * shared go, words and all. Returns true while more remain.
+ * shared go, words and all, and the links to the ones they shared close for
+ * good, their name with them (#1240). A shelf kit's link stays with the kit.
+ * Returns true while more remain.
  */
 export async function drainUnsharedKits(
 	ctx: MutationCtx,
@@ -39,14 +42,17 @@ export async function drainUnsharedKits(
 		.withIndex("by_maker_and_shelf", (q) =>
 			q.eq("makerUserId", profileId).eq("shelf", "none")
 		);
-	// Counts what went, not what was read: the shared ones stay, and a batch
+	// Counts what changed, not what was read: the shared ones stay, and a batch
 	// of them must neither hide the rest nor ask for another run forever.
-	let deleted = 0;
+	let changed = 0;
 	for await (const kit of unlisted) {
 		if (await deleteUnsharedKit(ctx, kit)) {
-			deleted += 1;
+			changed += 1;
+		} else if (await openLinkOf(ctx, kit._id)) {
+			await withdrawLink(ctx, kit._id);
+			changed += 1;
 		}
-		if (deleted === BATCH) {
+		if (changed === BATCH) {
 			return true;
 		}
 	}

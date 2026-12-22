@@ -4,6 +4,7 @@ import type { QueryCtx } from "../_generated/server";
 import { filledPerson, type MemoryAccess } from "../memory/gate";
 import { tokensOf, touchesCare, wordsOf } from "../memory/itemPolicy";
 import { isKitTool, kitSourceOf } from "../memory/kitTools";
+import { linkOnlyTo } from "./links";
 import type { InstallItem, KitItem } from "./validators";
 
 export const closed = { code: "closed" as const, ok: false as const };
@@ -159,6 +160,8 @@ export async function toolKit(
 /** A tool as a check-in or Talk shows it: a kit tool carries its kit's name. */
 export interface ShownTool {
 	kit?: string;
+	/** From someone else's kit, shared by link and never checked by Xolace (#1240). */
+	linkOnly?: true;
 	tool: Doc<"memory_items">;
 }
 
@@ -175,7 +178,16 @@ export async function shownTool(
 		return { tool };
 	}
 	const from = await toolKit(ctx, tool);
-	return from ? { kit: from.name, tool } : null;
+	if (!from) {
+		return null;
+	}
+	return {
+		kit: from.name,
+		...(linkOnlyTo(from.kit, tool.emotionalProfileId)
+			? { linkOnly: true as const }
+			: {}),
+		tool,
+	};
 }
 
 /** `shownTool` for each, in order, leaving out those not offered. */

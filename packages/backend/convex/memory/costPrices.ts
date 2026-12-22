@@ -13,7 +13,9 @@ export const memoryCostFeatureValidator = v.union(
 	/** Kit tools' tool-lane embeds (#1250): not personal memory, kept with it off. */
 	v.literal("kit_tools"),
 	/** Drafting a support kit from their own tools (#1238), `ai/kits.ts`. */
-	v.literal("kit_draft")
+	v.literal("kit_draft"),
+	/** Reading a kit's final wording before its link goes out (#1240), `ai/kitWording.ts`. */
+	v.literal("kit_wording")
 );
 export type MemoryCostFeature = Infer<typeof memoryCostFeatureValidator>;
 

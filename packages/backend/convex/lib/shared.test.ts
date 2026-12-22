@@ -182,6 +182,7 @@ describe("lib/shared, the values every client bundles", () => {
 			    "stone",
 			  ],
 			  "KIT_LIMITS": {
+			    "firstNameMaxChars": 30,
 			    "forWhenMaxChars": 140,
 			    "itemFieldMaxChars": 200,
 			    "itemsMax": 8,

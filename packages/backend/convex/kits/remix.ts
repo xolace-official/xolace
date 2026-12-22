@@ -1,14 +1,30 @@
 import type { Infer } from "convex/values";
-import type { Doc } from "../_generated/dataModel";
+import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
 import type { clientMakerValidator, remixOfValidator } from "./validators";
 
 export type ClientMaker = Infer<typeof clientMakerValidator>;
 
-export function clientMaker(kit: Doc<"kits">): ClientMaker {
-	return kit.credit
-		? { credit: kit.credit, type: kit.makerType }
-		: { type: kit.makerType };
+/**
+ * The maker as `viewerId` sees them. Off the shelf a person is their first name
+ * and nothing more: a campus is for a reviewed kit (#1240). A maker who stopped
+ * sharing isn't told their own kit is by "a former maker".
+ */
+export function clientMaker(
+	kit: Doc<"kits">,
+	viewerId?: Id<"emotional_profiles">
+): ClientMaker {
+	const { credit, makerType: type } = kit;
+	const ownFormer =
+		credit?.kind === "former" &&
+		viewerId !== undefined &&
+		kit.makerUserId === viewerId;
+	if (!credit || ownFormer) {
+		return { type };
+	}
+	return credit.kind === "person" && kit.shelf === "none"
+		? { credit: { firstName: credit.firstName, kind: "person" }, type }
+		: { credit, type };
 }
 
 /**

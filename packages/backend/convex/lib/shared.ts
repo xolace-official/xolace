@@ -378,6 +378,8 @@ export const KIT_TIMER_MINUTES = { max: 120, min: 1 } as const;
  * line, 1–3 needs, 3–8 items, and each item's words. Save refuses past these.
  */
 export const KIT_LIMITS = {
+	/** The first name a maker gives when they share by link (#1240). */
+	firstNameMaxChars: 30,
 	forWhenMaxChars: 140,
 	itemFieldMaxChars: 200,
 	itemsMax: 8,

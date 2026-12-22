@@ -253,6 +253,8 @@ export const kitCardValidator = v.object({
 	coverKey: v.string(),
 	id: v.id("kits"),
 	itemKinds: v.array(v.string()),
+	/** Their copy of a kit shared by link, which Xolace hasn't checked (#1240). */
+	linkOnly: v.optional(v.literal(true)),
 	maker: clientMakerValidator,
 	name: v.string(),
 	needs: v.array(clientNeedValidator),

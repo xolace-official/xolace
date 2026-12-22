@@ -41,7 +41,7 @@ export const raise = internalMutation({
 });
 
 /** Crisis phrases alone: what's left past the limit, or with the check down. */
-function phraseCrisis(line: string): { peak: TalkPeak } | null {
+export function phraseCrisis(line: string): { peak: TalkPeak } | null {
 	const peak = phrasePeak(line);
 	return peak?.level === "crisis" ? { peak } : null;
 }

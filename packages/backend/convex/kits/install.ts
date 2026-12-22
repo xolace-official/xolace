@@ -24,8 +24,9 @@ import {
 	theirInstalledItem,
 	unavailable,
 } from "./installItems";
+import { linkedKit, linkOnlyTo, openLinkOf } from "./links";
 import { purgeInstall, purgeItem } from "./purge";
-import { listedKit } from "./read";
+import { listedKit, ownKit } from "./read";
 import { kitsEnabled } from "./switch";
 import {
 	type InstallItem,
@@ -33,6 +34,12 @@ import {
 	installSourceValidator,
 	reachOutFillValidator,
 } from "./validators";
+
+/** A kit Xolace hasn't checked: they haven't said yes to it yet (#1240). */
+const needsAcknowledgement = {
+	code: "needs_acknowledgement" as const,
+	ok: false as const,
+};
 
 /**
  * Makes a version of a kit theirs: the install record, and each item as a
@@ -91,25 +98,40 @@ export async function installVersion(
  * Add a kit (#1190): one tap, all items. Each kit item becomes a confirmed
  * tool (`source: kit`), and the install record keeps which item became which
  * tool chain. Adding a kit they already have returns that copy (`existing`).
- * Refused with `closed` when kits are switched off or the kit isn't on the
- * shelf; a link-only kit by its share id joins with #1240.
+ * By `kitId`, a kit on the shelf or one they made; by `shareId`, whatever its
+ * link opens (#1240). A kit Xolace hasn't checked is added only with
+ * `acknowledgedUnreviewed`, each time: else `needs_acknowledgement`. Refused
+ * with `closed` when kits are switched off or neither opens a kit.
  */
 export const add = mutation({
-	args: { kitId: v.string(), source: installSourceValidator },
-	handler: async (ctx, { kitId, source }) => {
+	args: {
+		acknowledgedUnreviewed: v.optional(v.boolean()),
+		kitId: v.optional(v.string()),
+		shareId: v.optional(v.string()),
+		source: installSourceValidator,
+	},
+	handler: async (ctx, { acknowledgedUnreviewed, kitId, shareId, source }) => {
 		const { profile } = await requireAuth(ctx);
 		if (!kitsEnabled()) {
 			return closed;
 		}
-		const id = ctx.db.normalizeId("kits", kitId);
-		const kit = id ? await ctx.db.get("kits", id) : null;
+		const linked = shareId === undefined ? null : await linkedKit(ctx, shareId);
+		const id =
+			shareId === undefined && kitId ? ctx.db.normalizeId("kits", kitId) : null;
+		const kit = linked?.kit ?? (id ? await ctx.db.get("kits", id) : null);
 		const existing = kit ? await installOf(ctx, profile._id, kit._id) : null;
 		if (existing) {
 			return { existing: true, installId: existing._id, ok: true as const };
 		}
-		const listed = await listedKit(ctx, kit);
+		const listed =
+			linked ??
+			(await listedKit(ctx, kit)) ??
+			(await ownKit(ctx, kit, profile._id));
 		if (!listed) {
 			return closed;
+		}
+		if (linkOnlyTo(listed.kit, profile._id) && !acknowledgedUnreviewed) {
+			return needsAcknowledgement;
 		}
 		const now = Date.now();
 		const { installId, items } = await installVersion(ctx, profile._id, {
@@ -135,7 +157,10 @@ export const add = mutation({
 			installId: v.id("kit_installs"),
 			ok: v.literal(true),
 		}),
-		v.object({ code: v.literal("closed"), ok: v.literal(false) })
+		v.object({
+			code: v.union(v.literal("closed"), v.literal("needs_acknowledgement")),
+			ok: v.literal(false),
+		})
 	),
 });
 
@@ -348,11 +373,17 @@ export const removeItem = mutation({
  * that stood for a tool of their own stands for it again while they hold it.
  * `unavailable` when the kit's current version no longer has the item; `closed`
  * when kits are off, the copy isn't theirs, its kit is gone, or the item isn't
- * removed.
+ * removed. On a kit Xolace hasn't checked it takes the same yes as `add`. Once
+ * that kit's link is closed, the item comes from the version they have: what
+ * its maker writes after they stop sharing stays theirs (#1240).
  */
 export const restoreItem = mutation({
-	args: { installId: v.id("kit_installs"), itemKey: v.string() },
-	handler: async (ctx, { installId, itemKey }) => {
+	args: {
+		acknowledgedUnreviewed: v.optional(v.boolean()),
+		installId: v.id("kit_installs"),
+		itemKey: v.string(),
+	},
+	handler: async (ctx, { acknowledgedUnreviewed, installId, itemKey }) => {
 		const { profile } = await requireAuth(ctx);
 		if (!kitsEnabled()) {
 			return closed;
@@ -367,9 +398,17 @@ export const restoreItem = mutation({
 		if (!(wasRemoved && kit && KEPT_FOR_COPIES.has(kit.shelf))) {
 			return closed;
 		}
+		const linkOnly = linkOnlyTo(kit, profile._id);
+		if (linkOnly && !acknowledgedUnreviewed) {
+			return needsAcknowledgement;
+		}
+		const current =
+			linkOnly && !(await openLinkOf(ctx, kit._id))
+				? undefined
+				: kit.liveVersionId;
 		const version = await ctx.db.get(
 			"kit_versions",
-			kit.liveVersionId ?? install.versionId
+			current ?? install.versionId
 		);
 		const item = version?.items.find((i) => i.itemKey === itemKey);
 		if (!(version && item)) {
@@ -407,5 +446,15 @@ export const restoreItem = mutation({
 		});
 		return done;
 	},
-	returns: itemChangeResult,
+	returns: v.union(
+		v.object({ ok: v.literal(true) }),
+		v.object({
+			code: v.union(
+				v.literal("closed"),
+				v.literal("needs_acknowledgement"),
+				v.literal("unavailable")
+			),
+			ok: v.literal(false),
+		})
+	),
 });

@@ -11,7 +11,7 @@ import {
 
 /**
  * Support kits (#1217). This file holds the tables the shelf, a kit's page
- * and an installed kit read; links, stats, reviews, reports, maker standing and
+ * and an installed kit read; stats, reviews, reports, maker standing and
  * blocks join it in their own tickets, as new tables beside these (with
  * `kits.pendingReviewId` once `kit_reviews` exists).
  */
@@ -47,6 +47,20 @@ export const kitsTables = {
 			"emotionalProfileId",
 			"createdAt",
 		]),
+	/**
+	 * A kit's share link (#1240): one opaque id, at most one open per kit, the
+	 * same for everyone who sends it. A delisting leaves the row open (the read
+	 * checks the kit's state); a withdrawal or takedown closes it for good, and
+	 * sharing again makes a new row. Read only through `./links.ts`.
+	 */
+	kit_links: defineTable({
+		closedAt: v.optional(v.number()),
+		createdAt: v.number(),
+		kitId: v.id("kits"),
+		shareId: v.string(),
+	})
+		.index("by_shareId", ["shareId"])
+		.index("by_kitId_and_closedAt", ["kitId", "closedAt"]),
 
 	/** The needs admin curates. An app hides a slug it doesn't know. */
 	kit_needs: defineTable({
@@ -130,9 +144,13 @@ export const kitsTables = {
 	 * label "Kits you made" shows (draft, link only, in review …) is derived.
 	 */
 	kits: defineTable({
+		/** The pieces of theirs, by id, the maker agreed to send with the kit (#1240). */
+		agreedPieces: v.optional(v.array(v.string())),
 		coverKey: v.string(),
 		createdAt: v.number(),
 		credit: v.optional(creditValidator),
+		/** When a link to it was first made, kept once every link is closed. */
+		linkedAt: v.optional(v.number()),
 		liveVersionId: v.optional(v.id("kit_versions")),
 		makerType: makerTypeValidator,
 		/** Empty for team and partner kits. Never reaches a client. */
@@ -145,6 +163,17 @@ export const kitsTables = {
 		pendingVersionId: v.optional(v.id("kit_versions")),
 		/** The kit it was remixed from; read only through `./remix.ts`. */
 		remixOfKitId: v.optional(v.id("kits")),
+		/**
+		 * The version whose words passed the check before a link goes out
+		 * (`./share.ts`), and how many items still mention things only the maker
+		 * knows; `flagged` is absent when that part couldn't be read.
+		 */
+		shareCheck: v.optional(
+			v.object({
+				flagged: v.optional(v.number()),
+				versionId: v.id("kit_versions"),
+			})
+		),
 		shelf: shelfStateValidator,
 		/** The team's order on the shelf; lower first. */
 		shelfRank: v.optional(v.number()),
