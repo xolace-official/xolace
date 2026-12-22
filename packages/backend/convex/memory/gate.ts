@@ -1455,13 +1455,14 @@ export async function recall(
 			topScore: topCosine(kept),
 			...(args.tools
 				? {
-						// Best first, more than Talk shows: its tool block applies
-						// the one-kit-item rule before it cuts (#1250).
+						// Best first, every hit of both pools: Talk's tool block
+						// applies the one-kit-item rule before it cuts, so ten kit
+						// hits ranked first mustn't push their own tools out (#1250).
 						tools: await rankTools(
 							ctx,
 							access.profileId,
 							toolLane?.hits ?? [],
-							TOOL_POOL
+							2 * TOOL_POOL
 						),
 					}
 				: {}),

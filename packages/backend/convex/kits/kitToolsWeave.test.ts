@@ -13,6 +13,7 @@ import { finalizeTalk } from "../talk/session";
 import { seedSession } from "../test/fixtures.helpers";
 import { asAdmin, asNewUser, type SeededUser } from "../test/harness.helpers";
 import type { FakeRagEntry } from "../test/mocks.helpers";
+import { shownTool } from "./installItems";
 
 /**
  * Kit tools beside their own (#1250): the tool lane, a check-in's sheet and
@@ -623,6 +624,56 @@ describe("Talk's tool block", () => {
 		expect(block).not.toContain("- <kit_item>");
 	});
 
+	it("keeps their own tool when more than ten kit items rank above it", async () => {
+		const u = await asNewUser();
+		for (const name of [
+			"Revision rescue",
+			"Revision reset",
+			"Revision rest",
+			"Revision rhythm",
+		]) {
+			await install(
+				u,
+				await seedKit(u, name, REVISION_ITEMS, [
+					{ label: "Revision", slug: "revision" },
+				])
+			);
+		}
+		await ownTool(u, "A run", "When revision stops going in at night");
+		const talk = await liveTalk(u);
+
+		const block = await said(u, talk, "revision stops going in, slow breaths");
+
+		expect(block).toContain("A run: When revision stops going in at night");
+	});
+
+	it("drops a tool forgotten since the last recall, before the next one", async () => {
+		const u = await asNewUser();
+		const run = await ownTool(u, "A run", "When revision stops going in");
+		const talk = await liveTalk(u);
+		expect(await said(u, talk, "revision stops going in")).toContain("A run");
+
+		// What forget writes at once (`forgetItems`); its workflow runs later.
+		await u.root.run(async (ctx) => {
+			const forgetId = await ctx.db.insert("memory_forgets", {
+				createdAt: Date.now(),
+				emotionalProfileId: u.profileId,
+				itemIds: [run],
+				purgeAt: Date.now() + 60_000,
+				sessionIds: [],
+				text: "A run",
+			});
+			await ctx.db.patch("memory_items", run, { forgetId });
+		});
+
+		const read = await u.root.query(internal.talk.remember.forTurn, {
+			now: Date.now(),
+			sessionId: talk,
+			talkKey: TALK_KEY,
+		});
+		expect(read?.tools ?? "").not.toContain("A run");
+	});
+
 	it("shows none from the turn that raises elevated or crisis Talk", async () => {
 		const u = await asNewUser();
 		await install(u, await seedKit(u));
@@ -753,6 +804,41 @@ describe("Talk's tool block", () => {
 	});
 });
 
+describe("an item taken out of a kit", () => {
+	it("isn't offered from the moment it's removed, nor its old chain once added back, before the purge runs", async () => {
+		const u = await asNewUser();
+		const copy = await install(u, await seedKit(u));
+		const [entry] = copy.items;
+		if (!entry) {
+			throw new Error("no item");
+		}
+		const offered = (id: Id<"memory_items">) =>
+			u.root.run(async (ctx) => {
+				const tool = await ctx.db.get("memory_items", id);
+				return tool ? (await shownTool(ctx, tool)) !== null : null;
+			});
+		expect(await offered(entry.toolId)).toBe(true);
+
+		await u.t.mutation(api.kits.install.removeItem, {
+			installId: copy._id,
+			itemKey: entry.itemKey,
+		});
+		expect(await offered(entry.toolId)).toBe(false);
+
+		await u.t.mutation(api.kits.install.restoreItem, {
+			installId: copy._id,
+			itemKey: entry.itemKey,
+		});
+		const back = await u.root.run((ctx) =>
+			ctx.db.get("kit_installs", copy._id)
+		);
+		const fresh = back?.items.find((i) => i.itemKey === entry.itemKey);
+		expect(fresh?.toolId).not.toBe(entry.toolId);
+		expect(await offered(entry.toolId)).toBe(false);
+		expect(fresh && (await offered(fresh.toolId))).toBe(true);
+	});
+});
+
 describe("a kit timer's end notice", () => {
 	const timerItem = (name: string) => [
 		{ ...EXAM_ITEMS[0], name } as (typeof EXAM_ITEMS)[number],
@@ -778,5 +864,19 @@ describe("a kit timer's end notice", () => {
 		expect(await sayable("Before your meds")).toBeUndefined();
 		expect(await sayable("Ten minutes off revising for exams")).toBeUndefined();
 		expect(await sayable("A sorted desk")).toBeUndefined();
+	});
+
+	it("withholds a name of only small words the kit's name shares", async () => {
+		const u = await asNewUser();
+		const copy = await install(
+			u,
+			await seedKit(u, "Here and now", timerItem("Here and now"))
+		);
+		const read = await u.t.query(api.kits.itemUse.timer, {
+			installId: copy._id,
+			itemKey: copy.items[0]?.itemKey ?? "",
+		});
+		expect(read?.name).toBe("Here and now");
+		expect(read?.sayable).toBeUndefined();
 	});
 });

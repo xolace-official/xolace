@@ -2,7 +2,7 @@ import { v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
 import { filledPerson, type MemoryAccess } from "../memory/gate";
-import { touchesCare, wordsOf } from "../memory/itemPolicy";
+import { tokensOf, touchesCare, wordsOf } from "../memory/itemPolicy";
 import { isKitTool, kitSourceOf } from "../memory/kitTools";
 import type { InstallItem, KitItem } from "./validators";
 
@@ -106,11 +106,15 @@ export async function installedReachOut(
 /**
  * The installed kit a kit tool came from (#1250), as Talk and a check-in's
  * sheet name it: the name of the version their copy took. Null for their own
- * tool, and for a copy gone or a kit taken down, which then isn't offered.
+ * tool, and for a copy gone, an item removed (or added back, whose old chain
+ * the purge hasn't reached yet) or a kit taken down, which then isn't offered.
  */
 export async function toolKit(
 	ctx: QueryCtx,
-	tool: Pick<Doc<"memory_items">, "emotionalProfileId" | "fromKit" | "source">
+	tool: Pick<
+		Doc<"memory_items">,
+		"_id" | "chainId" | "emotionalProfileId" | "fromKit" | "source"
+	>
 ): Promise<{ kit: Doc<"kits">; name: string } | null> {
 	const source = kitSourceOf(tool);
 	const installId =
@@ -119,6 +123,16 @@ export async function toolKit(
 		? await ctx.db.get("kit_installs", installId)
 		: null;
 	if (!install || install.emotionalProfileId !== tool.emotionalProfileId) {
+		return null;
+	}
+	const chain = tool.chainId ?? tool._id;
+	const held = install.items.some(
+		(entry) =>
+			entry.itemKey === source?.itemKey &&
+			entry.removed !== true &&
+			entry.toolId === chain
+	);
+	if (!held) {
 		return null;
 	}
 	const kit = await ctx.db.get("kits", install.kitId);
@@ -187,7 +201,13 @@ export async function sayableItemName(
 			.first();
 		labels.push(slug.replaceAll("-", " "), ...(need ? [need.label] : []));
 	}
-	const said = wordsOf(name);
-	const kept = wordsOf([kit.name, ...labels].join(" "));
-	return [...said].some((w) => kept.has(w)) ? undefined : name;
+	const words = wordsOf(name);
+	const kept = [kit.name, ...labels].join(" ");
+	// A name of only small words ("Here and now") is matched on all of them,
+	// so a kit named the same never reaches the lock screen.
+	const [said, against] =
+		words.size > 0
+			? [words, wordsOf(kept)]
+			: [new Set(tokensOf(name)), new Set(tokensOf(kept))];
+	return [...said].some((w) => against.has(w)) ? undefined : name;
 }

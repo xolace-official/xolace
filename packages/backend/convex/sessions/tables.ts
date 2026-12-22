@@ -205,9 +205,13 @@ export const sessionsTables = {
 		 * finalize, so a reopened Talk is the same conversation. Held in an
 		 * object, as the session cascade walks only top-level ids
 		 * (`lib/sessionCascade.test.ts`): a dangling one is read as unheld
-		 * (`memory/gate.ts` `kitLockHeld`).
+		 * (`memory/gate.ts` `kitLockHeld`). `at`: when it was taken, so memory
+		 * off's sweep (`memory/purge.ts` `clearTalkKits`) leaves one taken
+		 * after memory came back on; older locks have none.
 		 */
-		talkKit: v.optional(v.object({ toolId: v.id("memory_items") })),
+		talkKit: v.optional(
+			v.object({ at: v.optional(v.number()), toolId: v.id("memory_items") })
+		),
 		talkMemory: v.optional(v.string()),
 		talkMemoryGeneration: v.optional(v.number()),
 		talkMirrorLater: v.optional(v.boolean()),
