@@ -109,7 +109,7 @@ export const YOUR_KITS = {
 	remixed: (kit: string, times: number) =>
 		times === 1
 			? `Someone made their own kit from ${kit}.`
-			: `${times} kits have been made from ${kit}.`,
+			: `${times} more kits were made from ${kit}.`,
 	/** Where a made kit stands, by the server's `state`; one it doesn't know shows none. */
 	state: {
 		delisted: "Off the shelf",

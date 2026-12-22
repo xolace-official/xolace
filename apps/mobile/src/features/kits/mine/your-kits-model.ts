@@ -12,7 +12,7 @@ export type MakeOffer = NonNullable<OfferRead>;
 export type InstalledRow = NonNullable<MineRead>["installed"][number];
 
 /** A kit of theirs, and how many made their own from it since they last looked. */
-export interface RemixNote {
+export interface RemixNotice {
 	kitName: string;
 	times: number;
 }
@@ -52,15 +52,18 @@ export function yourKitsState(
 	};
 }
 
-/** One line per kit, newest first; a kind of note this build doesn't know is left out. */
-export function remixNotes(
+/** The notices this build can show: a kind it doesn't know stays unseen, for one that does. */
+export const knownNotices = <N extends Pick<NoticeRow, "kind">>(
+	notices: readonly N[]
+): N[] => notices.filter(({ kind }) => kind === "remixed");
+
+/** One line per kit, newest first. */
+export function remixNotices(
 	notices: readonly Pick<NoticeRow, "kind" | "kitName">[]
-): RemixNote[] {
+): RemixNotice[] {
 	const times = new Map<string, number>();
-	for (const { kind, kitName } of notices) {
-		if (kind === "remixed") {
-			times.set(kitName, (times.get(kitName) ?? 0) + 1);
-		}
+	for (const { kitName } of knownNotices(notices)) {
+		times.set(kitName, (times.get(kitName) ?? 0) + 1);
 	}
 	return [...times].map(([kitName, n]) => ({ kitName, times: n }));
 }

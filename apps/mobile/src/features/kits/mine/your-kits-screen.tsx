@@ -74,7 +74,7 @@ function KitsYouMade({ made }: { made: MadeRow[] }) {
 }
 
 /** "Someone made their own kit from Exam night." No who, and nothing to open. */
-function RemixNotes() {
+function RemixNotices() {
 	const { remixed } = useYourKitsScreen();
 	return remixed.length > 0 ? (
 		<View
@@ -123,7 +123,7 @@ export function YourKitsScreen() {
 				testID="your-kits-screen"
 			>
 				{state.offer ? <MakeOfferCard offer={state.offer} /> : null}
-				<RemixNotes />
+				<RemixNotices />
 				<KitsYouMade made={state.made} />
 				<AppText color="muted" variant="footnote">
 					{YOUR_KITS.installed}

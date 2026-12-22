@@ -1,6 +1,6 @@
 import { createContext, type ReactNode, use } from "react";
 import { useYourKits } from "./use-your-kits";
-import type { RemixNote, YourKitsState } from "./your-kits-model";
+import type { RemixNotice, YourKitsState } from "./your-kits-model";
 
 export interface YourKitsScreenData {
 	actions: {
@@ -13,7 +13,7 @@ export interface YourKitsScreenData {
 		openKit: (kitId: string) => void;
 	};
 	/** Kits of theirs others made their own from, until they leave the screen. */
-	remixed: readonly RemixNote[];
+	remixed: readonly RemixNotice[];
 	state: YourKitsState;
 }
 

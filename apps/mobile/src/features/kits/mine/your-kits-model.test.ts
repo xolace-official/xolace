@@ -4,7 +4,7 @@ import { deviceFillKey } from "../items/device-fills";
 import {
 	contactsToSweep,
 	type InstalledRow,
-	remixNotes,
+	remixNotices,
 	yourKitsState,
 } from "./your-kits-model";
 
@@ -32,7 +32,7 @@ describe("notes on kits others remixed", () => {
 	it("is one line a kit, and skips a kind this build doesn't know", () => {
 		const note = (kitName: string, kind = "remixed") => ({ kind, kitName });
 		expect(
-			remixNotes([note("A"), note("B"), note("A"), note("C", "featured")])
+			remixNotices([note("A"), note("B"), note("A"), note("C", "featured")])
 		).toEqual([
 			{ kitName: "A", times: 2 },
 			{ kitName: "B", times: 1 },

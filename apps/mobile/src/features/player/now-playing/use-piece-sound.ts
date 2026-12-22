@@ -47,7 +47,7 @@ type Listened = FunctionReturnType<typeof api.pieces.pieces.listen>;
  * Opened from a kit item (`kitItem`, #1239) it may be another maker's: the
  * server lets it play while they have the kit, and a listen marks the item's
  * tool used. It sends no piece event then, which would tie the listener to
- * the maker's piece, and isn't a play of the maker's New piece.
+ * the maker's piece.
  */
 export function usePieceSound(
 	pieceId: Id<"pieces">,
@@ -63,11 +63,9 @@ export function usePieceSound(
 		`${pieceId}:${attempt}`,
 		// It plays once the link is in: that's a play, so not New any more (#1005).
 		() => {
-			if (!kitItem) {
-				markPlayed({ pieceId }).catch((e: unknown) => {
-					console.error("[piece player] markPlayed failed:", e);
-				});
-			}
+			markPlayed({ pieceId }).catch((e: unknown) => {
+				console.error("[piece player] markPlayed failed:", e);
+			});
 			return convex.query(api.pieces.pieces.playable, {
 				kitItem,
 				now: queryNow(MINUTE_MS),
