@@ -260,60 +260,6 @@ describe("the tool lane", () => {
 		expect(features).not.toContain("memory_items");
 	});
 
-	it("is backfilled through its migration, memory off too, skipping a removed item, and a rerun adds each once more", async () => {
-		const on = await asNewUser();
-		const off = await asNewUser(2, on.root);
-		const copies = [
-			await install(on, await seedKit(on)),
-			await install(off, await seedKit(off)),
-		];
-		await memory(off, false);
-		await on.t.mutation(api.kits.install.removeItem, {
-			installId: copies[0]?._id as Id<"kit_installs">,
-			itemKey: copies[0]?.items[2]?.itemKey ?? "",
-		});
-		await settle(on);
-		store.clear();
-		const adds = new Map<string, number>();
-		const set = store.set.bind(store);
-		vi.spyOn(store, "set").mockImplementation((k, e) => {
-			adds.set(k, (adds.get(k) ?? 0) + 1);
-			return set(k, e);
-		});
-
-		const backfill = async () => {
-			await on.root.mutation(internal.migrations.backfillKitToolLane, {
-				batchSize: 100,
-				cursor: null,
-				dryRun: false,
-				oneBatchOnly: true,
-			});
-			await settle(on);
-		};
-		const addsPerTool = (u: SeededUser, copy: Doc<"kit_installs">) =>
-			copy.items.map(
-				(i) => adds.get(`${u.profileId}|${itemKey(i.toolId)}`) ?? 0
-			);
-
-		await backfill();
-		expect(addsPerTool(on, copies[0] as Doc<"kit_installs">)).toEqual([
-			1, 1, 0,
-		]);
-		expect(addsPerTool(off, copies[1] as Doc<"kit_installs">)).toEqual([
-			1, 1, 1,
-		]);
-		expect(adds.size).toBe(5);
-
-		await backfill();
-		expect(addsPerTool(on, copies[0] as Doc<"kit_installs">)).toEqual([
-			2, 2, 0,
-		]);
-		expect(addsPerTool(off, copies[1] as Doc<"kit_installs">)).toEqual([
-			2, 2, 2,
-		]);
-		expect(adds.size).toBe(5);
-	});
-
 	it("leaves their own items every place in recall, and kit tools none in tool search while kits are off", async () => {
 		const u = await asNewUser();
 		await install(u, await seedKit(u));

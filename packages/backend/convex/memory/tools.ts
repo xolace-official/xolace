@@ -453,7 +453,7 @@ export async function addKitTool(
  * Embeds kit tools into the tool lane whatever personal memory is; reruns
  * replace an entry by its key.
  */
-export async function queueKitToolLane(
+async function queueKitToolLane(
 	ctx: MutationCtx,
 	profileId: Id<"emotional_profiles">,
 	items: LaneItem[]

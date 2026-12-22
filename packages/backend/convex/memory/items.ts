@@ -2134,35 +2134,6 @@ export async function anyKitToolInstall(
 	return null;
 }
 
-/**
- * The tool-lane entries an installed kit's tools need (#1250): the newest
- * version of each item's chain still in their copy. `backfillKitToolLane`
- * (`migrations.ts`) embeds them for kits added before `addKitTool` did.
- */
-export async function kitToolLaneOf(
-	ctx: QueryCtx,
-	install: Pick<Doc<"kit_installs">, "_id" | "emotionalProfileId" | "items">
-): Promise<LaneItem[]> {
-	const entries: LaneItem[] = [];
-	for (const entry of install.items) {
-		if (entry.removed) {
-			continue;
-		}
-		const { tools } = await chainOf(ctx, entry.toolId);
-		const newest = tools.find(
-			(t) =>
-				t.latest &&
-				t.forgetId === undefined &&
-				t.emotionalProfileId === install.emotionalProfileId &&
-				kitSourceOf(t)?.installId === install._id
-		);
-		if (newest) {
-			entries.push({ id: newest._id, ...itemLaneEntry(newest) });
-		}
-	}
-	return entries;
-}
-
 /** One page of kit tools back as `addKitTool` made them; how many it reset. */
 async function forgetKitToolUse(
 	ctx: MutationCtx,

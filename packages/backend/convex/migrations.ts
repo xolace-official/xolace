@@ -7,8 +7,6 @@ import { reflectionRank } from "./lib/aggregates";
 import { authorTagFor } from "./lib/reflectionAuthor";
 import { FREEZE_CAP } from "./lib/streakFreezes";
 import { searchTextOf, trackSearchTextOf } from "./library/searchText";
-import { kitToolLaneOf } from "./memory/items";
-import { queueKitToolLane } from "./memory/tools";
 import { insertOldSettingsFeedback } from "./productFeedback";
 import { addQuoteThemes } from "./quotes";
 import { localDayKey, shiftDayKey } from "./streaks/activityLog";
@@ -288,26 +286,6 @@ export const moveGeneralFeedback = migrations.define({
 		await ctx.db.delete("feedback", doc._id);
 	},
 	table: "feedback",
-});
-
-/**
- * Tool-lane entries for kit tools added before `addKitTool` embedded them
- * (#1250), so fitting and Talk's tool block find them. Run by hand once after
- * deploy, never by an agent against staging or prod:
- * `npx convex run migrations:run '{"fn": "migrations:backfillKitToolLane"}'`.
- * Safe to rerun: an entry is replaced by its key, never added twice, and a
- * tool purged meanwhile drops its entry once embedded (`embedKitTools`).
- * Memory off doesn't skip anyone: kit entries are kept whatever the setting.
- */
-export const backfillKitToolLane = migrations.define({
-	migrateOne: async (ctx, install) => {
-		await queueKitToolLane(
-			ctx,
-			install.emotionalProfileId,
-			await kitToolLaneOf(ctx, install)
-		);
-	},
-	table: "kit_installs",
 });
 
 export const runAll = migrations.runner([

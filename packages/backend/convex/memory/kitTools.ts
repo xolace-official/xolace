@@ -28,8 +28,7 @@ import { kitsEnabled } from "../kits/switch";
  * so however many kits a person adds, none crowds out their own items.
  *
  * Tool lane: `addKitTool` embeds each kit tool (`embedKitTools`, whatever the
- * memory setting), and `backfillKitToolLane` (`migrations.ts`) embeds those
- * added before #1250. Their entries carry their own label and status
+ * memory setting). Their entries carry their own label and status
  * (`KIT_TOOL_LABEL`, `KIT_TOOL_STATUS`), so own-item recall never sees them
  * and tool search reaches them only while kits are on. Memory off keeps the
  * entries, as it keeps the tools: they hold the maker's words, nothing learned
