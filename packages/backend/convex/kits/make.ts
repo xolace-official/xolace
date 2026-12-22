@@ -35,6 +35,7 @@ import {
 import { fitsLimit, fitWords } from "./itemWords";
 import { lighterToday } from "./lighterToday";
 import { noteRemix } from "./notices";
+import { addMakerTools } from "./ownTools";
 import { ownKit } from "./read";
 import { kitsEnabled } from "./switch";
 import { moveMakersCopy, sameItem, sameOpens, saysSame } from "./updates";
@@ -571,12 +572,15 @@ export const saveVersion = mutation({
 		if (!(await allThere(ctx, profile._id, added))) {
 			return unavailable;
 		}
-		// What they kept over Xolace's suggestion was about the words it had then.
+		// What they kept over Xolace's suggestion was about the words it had then,
+		// and only making a kit suggests any: whatever the client sends is dropped,
+		// and the check at sending reads the new words (`privateMentions`).
 		const items = kept.items.map((item) => {
 			const was = before.get(item.itemKey);
-			return was && saysSame(was, item)
-				? { ...item, keptFlags: was.keptFlags }
-				: item;
+			return {
+				...item,
+				keptFlags: was && saysSame(was, item) ? was.keptFlags : undefined,
+			};
 		});
 		const now = Date.now();
 		const own = await ownToolsOf(
@@ -616,13 +620,7 @@ export const saveVersion = mutation({
 		if (version && install) {
 			await moveMakersCopy(ctx, install, { live, next: version }, own);
 		} else if (own.size > 0) {
-			// For when they add it back (`takeMakerTools`).
-			await ctx.db.patch("kits", kit._id, {
-				makerTools: [
-					...(kit.makerTools ?? []),
-					...[...own].map(([itemKey, toolId]) => ({ itemKey, toolId })),
-				],
-			});
+			await addMakerTools(ctx, kit, items, own);
 		}
 		return done;
 	},

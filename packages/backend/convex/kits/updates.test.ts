@@ -528,10 +528,20 @@ describe("a new version of a link-only kit", () => {
 		expect(shown.installed).toBeUndefined();
 		expect(shown.canEdit).toBe(true);
 
+		// Added, taken out and put back: the kit keeps which item it is once.
+		await edit(maker, kitId, (items) => [
+			...items,
+			plain("Call a friend", { toolId: own }),
+		]);
+		await edit(maker, kitId, (items) =>
+			items.filter((item) => item.name !== "Call a friend")
+		);
 		await edit(maker, kitId, (items) => [
 			...reword("Walk", { name: "Walk further" })(items),
 			plain("Call a friend", { toolId: own }),
 		]);
+		const kit = await maker.root.run((ctx) => ctx.db.get("kits", kitId));
+		expect(kit?.makerTools?.map((t) => t.toolId)).toEqual([own]);
 		expect((await page(maker, { kitId })).installed).toBeUndefined();
 		await send(maker, kitId);
 		expect(await news(friend, installId)).toEqual({
@@ -556,10 +566,12 @@ describe("a new version of a link-only kit", () => {
 			plain("Text Ama", { keptFlags }),
 			plain("Walk"),
 		]);
+		// A client that sends flags with every item, whatever it now says.
 		await edit(maker, kitId, (items) =>
-			reword("Call Kofi", { name: "Call a friend" })(items).map(
-				({ keptFlags: _, ...item }) => item as MadeItem
-			)
+			[
+				...reword("Call Kofi", { name: "Call a friend" })(items),
+				plain("Stretch"),
+			].map((item) => ({ ...item, keptFlags }))
 		);
 		const live = await maker.root.run(async (ctx) => {
 			const kit = await ctx.db.get("kits", kitId);
@@ -571,6 +583,7 @@ describe("a new version of a link-only kit", () => {
 			["Call a friend", undefined],
 			["Text Ama", keptFlags],
 			["Walk", undefined],
+			["Stretch", undefined],
 		]);
 	});
 
@@ -1036,8 +1049,11 @@ describe("their own words on a kit item", () => {
 		expect((await held(friend, kitId, "Walk")).edited).toBeUndefined();
 	});
 
-	it("leave the correction an older app sends as it was", async () => {
-		const { friend, kitId, maker } = await setUp(THREE);
+	it("take the correction an older app sends, of its name alone", async () => {
+		const { friend, kitId, maker } = await setUp([
+			plain("Walk", { howToTell: "You feel lighter", steps: ["Shoes on"] }),
+			...THREE.slice(1),
+		]);
 		await add(friend, await send(maker, kitId));
 		const { toolId } = await held(friend, kitId, "Walk");
 		const tool = await ownTool(friend, "Call Ama");
@@ -1081,7 +1097,18 @@ describe("their own words on a kit item", () => {
 			data: { code: ERROR_CODES.memoryCorrectionRefused },
 		});
 		expect(now?.fromKit).toBeUndefined();
-		expect((await chain(friend, toolId)).map((t) => t.text)).toEqual(["Walk"]);
+
+		// Sent for a kit item, it's an edit like any other.
+		expect(await older(toolId, "Walk with Ama")).toBeNull();
+		const [walk, theirs] = await chain(friend, toolId);
+		expect(theirs).toMatchObject({
+			fromKit: true,
+			latest: true,
+			source: walk?.source,
+			text: "Walk with Ama",
+			tool: { ...walk?.tool, name: "Walk with Ama" },
+		});
+		expect((await held(friend, kitId, "Walk with Ama")).edited).toBe(true);
 	});
 
 	it("are refused where memory can't keep them, or the item isn't theirs to change", async () => {
