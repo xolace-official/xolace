@@ -30,7 +30,7 @@ Server (`packages/backend/convex/paths/analytics.ts`), keyed by profile id:
 | `path_completed` | its last waiting twig was tended or skipped | `pathId`, `twigs` |
 | `path_dismissed` | put out | `pathId` |
 | `path_no_ship` | a generation was refused by the daily limit, or too few twigs survived; one that errors sends nothing | `reason` (rate_limited, fewer_than_min_twigs), `surviving` (twigs left), `sessionId` |
-| `path_twig_dropped` | a twig the model picked was refused | `actionType` (null when it named none), `reason` (`DropReason`, `convex/ai/paths/prompt.ts`), `sessionId` |
+| `path_twig_dropped` | a twig the model picked was refused | `actionType` (null when it named none, or made up a type that isn't in the catalog), `reason` (`DropReason`, `convex/ai/paths/prompt.ts`), `sessionId` |
 | `step_completed` | a twig was tended | `pathId`, `actionType`, `order`, `by` (piece, track: what tended a music twig; older apps send none) |
 | `step_skipped` | "Not for me" | same as `step_completed` |
 

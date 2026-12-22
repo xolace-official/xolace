@@ -13,7 +13,7 @@ import {
 	thinkingOff,
 } from "../providers/anthropic";
 import { type BoundParams, bindTwig, bindTwigFit } from "./bind";
-import { CATALOG } from "./catalog";
+import { CATALOG, CATALOG_BY_KEY } from "./catalog";
 import type { GenerateContext } from "./generateDb";
 import { withhold } from "./history";
 import {
@@ -38,6 +38,13 @@ interface Args {
 const bind = (actionType: string, ctx: GenerateContext) =>
 	bindTwig(actionType, ctx.binding, ctx.tracks, ctx.entries);
 
+/**
+ * A twig type as PostHog may have it: one of ours by name, offered this time or
+ * not; null for one the model made up, which is its own words.
+ */
+const ourActionType = (actionType: string | null) =>
+	actionType !== null && CATALOG_BY_KEY.has(actionType) ? actionType : null;
+
 async function logDrops(ctx: ActionCtx, args: Args, dropped: Dropped[]) {
 	for (const drop of dropped) {
 		console.error("kindling: twig dropped", {
@@ -45,8 +52,9 @@ async function logDrops(ctx: ActionCtx, args: Args, dropped: Dropped[]) {
 			...drop,
 		});
 		await captureKindling(ctx, "path_twig_dropped", args.emotionalProfileId, {
+			actionType: ourActionType(drop.actionType),
+			reason: drop.reason,
 			sessionId: args.sessionId,
-			...drop,
 		});
 	}
 }

@@ -856,7 +856,7 @@ describe("kindling events say the plan the user is on (#1334)", () => {
 			withheld: [],
 		};
 		const dropped = {
-			actionType: "not_a_key",
+			actionType: null,
 			reason: "unknown_action_type",
 			tier: "plus",
 		};
@@ -957,17 +957,9 @@ describe("kindling events say the plan the user is on (#1334)", () => {
 	});
 
 	it("drops a key the event doesn't list, and sends nothing that says crisis", async () => {
-		stub.reply = JSON.stringify([
-			twig("breathing", 1),
-			twig("bridge", 2),
-			twig("crisis", 3),
-		]);
 		const user = await asNotifiableUser();
 		const { pathId } = await make(user);
-		expect(sent().map(([event]) => event)).toEqual([
-			"path_generated",
-			"path_notified",
-		]);
+		sent();
 
 		const { captureKindling } = await import("../paths/analytics");
 		const sneaked = { pathId, tier: "free", why: WHY };
@@ -975,6 +967,42 @@ describe("kindling events say the plan the user is on (#1334)", () => {
 			captureKindling(ctx, "path_dismissed", user.profileId, sneaked)
 		);
 		expect(sent()).toEqual([["path_dismissed", { pathId, tier: "plus" }]]);
+
+		const said = { actionType: "crisis", order: 1, pathId };
+		await user.root.run((ctx) =>
+			captureKindling(ctx, "step_skipped", user.profileId, said)
+		);
+		expect(sent()).toEqual([]);
+	});
+
+	it("never sends a twig type the model made up, only that it did", async () => {
+		// No tracks are seeded, so the anxiety twig is ours but wasn't offered.
+		stub.reply = JSON.stringify([
+			twig("breathing", 1),
+			twig("bridge", 2),
+			twig("call_your_sister_ama", 3),
+			twig("audio_topic_anxiety_relief", 4),
+		]);
+		const user = await asNotifiableUser();
+		await make(user);
+
+		const events = sent();
+		expect(JSON.stringify(events)).not.toContain("call_your_sister_ama");
+		expect(
+			events.filter(([event]) => event === "path_twig_dropped")
+		).toMatchObject([
+			[
+				"path_twig_dropped",
+				{ actionType: null, reason: "unknown_action_type" },
+			],
+			[
+				"path_twig_dropped",
+				{
+					actionType: "audio_topic_anxiety_relief",
+					reason: "unknown_action_type",
+				},
+			],
+		]);
 	});
 });
 
