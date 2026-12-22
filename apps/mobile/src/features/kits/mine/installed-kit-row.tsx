@@ -28,7 +28,7 @@ export function InstalledKitRow({
 				<PressScale
 					accessibilityLabel={KIT_UPDATE.badgeLabel(kit.name)}
 					accessibilityRole="button"
-					className="rounded-full bg-accent-wash px-3 py-2"
+					className="rounded-full bg-surface px-3 py-2"
 					hitSlop={6}
 					onPress={() => actions.openUpdate(installId)}
 					testID={`your-kits-update-${index}`}

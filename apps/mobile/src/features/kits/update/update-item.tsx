@@ -33,7 +33,7 @@ function UseMakers({
 			<View
 				className={cn(
 					"h-6 w-6 items-center justify-center rounded-full border",
-					on ? "border-accent bg-accent" : "border-border"
+					on ? "border-accent bg-accent" : "border-border bg-surface"
 				)}
 			>
 				{on ? <Icon color={ink} name={CHECK} size={11} /> : null}

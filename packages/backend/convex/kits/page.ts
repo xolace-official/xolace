@@ -287,11 +287,7 @@ export const get = query({
 		const makers = isMaker ? await makersOwn(ctx, kit, install !== null) : {};
 		const remix = await remixOf(ctx, kit);
 		const items: ClientItem[] = [];
-		for (const item of await itemsShown(
-			ctx,
-			version,
-			args.shareId === undefined ? install : null
-		)) {
+		for (const item of await itemsShown(ctx, version, install)) {
 			items.push(
 				(await contentAvailable(ctx, item))
 					? clientItem(item)

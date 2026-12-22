@@ -651,7 +651,7 @@ describe("taking an update", () => {
 			action,
 			name: "Run",
 		});
-		// The link shows the maker's words, so nothing there is marked as theirs.
+		// The link opens a version their copy isn't on: the maker's words, unmarked.
 		const byLink = await page(friend, { shareId });
 		expect(byLink.kit.items[0]?.name).toBe("Walk further");
 		expect(byLink.installed?.tools.some((t) => t.edited)).toBe(false);
@@ -662,6 +662,10 @@ describe("taking an update", () => {
 			"Run",
 		]);
 		expect(await badge(friend)).toEqual([false]);
+		// Their copy is on it now, so the same link shows it as they hold it.
+		const theirs = await page(friend, { shareId });
+		expect(theirs.kit.items[0]?.name).toBe("Run");
+		expect(theirs.installed?.tools[0]?.edited).toBe(true);
 	});
 
 	it("can still be made into a kit of their own once it holds more than a kit may", async () => {
