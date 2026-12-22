@@ -68,6 +68,7 @@ export function useModules() {
 	const now = useQueryNow(HOUR_MS);
 	const active = useStableQuery(api.paths.getActive, {
 		now,
+		withFree: true,
 		withRead: true,
 		withTry: true,
 	});

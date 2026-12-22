@@ -117,6 +117,7 @@ describe("lib/shared, the values every client bundles", () => {
 			    "memoryCorrectionRefused": "memory_correction_refused",
 			    "memoryItemGone": "memory_item_gone",
 			    "memoryTopicRefused": "memory_topic_refused",
+			    "plusRequired": "plus_required",
 			    "rateLimited": "rate_limited",
 			    "reflectionRateLimited": "reflection_rate_limited",
 			    "safeguardRejected": "content_policy_violation",

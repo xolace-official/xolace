@@ -3,10 +3,12 @@
 import type { WorkflowId } from "@convex-dev/workflow";
 import workpoolTest from "@convex-dev/workpool/test";
 import { MockEmbeddingModelV3 } from "ai/test";
+import { ConvexError } from "convex/values";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import manifest from "../../scripts/kindling/dev/manifest.json";
 import { api, internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
+import { ERROR_CODES } from "../lib/shared";
 import {
 	scheduled,
 	scheduledCalls,
@@ -758,10 +760,34 @@ describe("the active-kindling screen API (#333)", () => {
 		expect(await user.t.query(api.paths.getLatest, {})).toBeNull();
 	});
 
-	it("getActive is null for a free user even when a kindling row exists", async () => {
-		const { user } = await withKindling();
+	it("a kindling outlives Plus only for a client that asks with withFree (#1333)", async () => {
+		const { user, active } = await withKindling();
 		stub.isPlus = false;
-		expect(await user.t.query(api.paths.getActive, {})).toBeNull();
+
+		expect(
+			await user.t.query(api.paths.getActive, { withRead: true, withTry: true })
+		).toBeNull();
+		expect(await user.t.query(api.paths.getActive, { withFree: true })).toEqual(
+			active
+		);
+	});
+
+	it("without Plus, the twigs can still be tended and skipped, and the kindling closes (#1333)", async () => {
+		const { user, active } = await withKindling();
+		stub.isPlus = false;
+		const [breathing, xolacer, bridge] = active.twigs;
+
+		await user.t.mutation(api.paths.skipStep, { stepId: xolacer._id });
+		await user.t.mutation(api.paths.completeStep, { stepId: breathing._id });
+		await user.t.mutation(api.paths.completeStep, { stepId: bridge._id });
+
+		expect(
+			await user.t.query(api.paths.getActive, { withFree: true })
+		).toBeNull();
+		expect(await user.t.query(api.paths.getLatest, {})).toBeNull();
+		expect(
+			await user.t.query(api.paths.getLatest, { withFree: true })
+		).toMatchObject({ _id: active._id, status: "completed" });
 	});
 
 	it("another user cannot touch my twigs", async () => {
@@ -866,13 +892,109 @@ describe("paths.getBoundAudioTrack (#334)", () => {
 		).toBe(false);
 	});
 
-	it("never hands a free user a URL", async () => {
-		const user = await asNewUser();
-		await seedRow(user, { slug: "voice" });
-		stub.isPlus = false;
-		await expect(
-			user.t.query(api.paths.getBoundAudioTrack, { slug: "voice" })
-		).rejects.toThrow("Xolace+");
+	describe("a kindling unlocks its own tracks (ADR 0021)", () => {
+		async function withTracks(user: SeededUser, slugs: string[]) {
+			const sessionId = await seedQualifying(user);
+			return await user.root.run(async (ctx) => {
+				const pathId = await ctx.db.insert("paths", {
+					emotionalProfileId: user.profileId,
+					generatedAt: 1,
+					model: "m",
+					modelVersion: "v",
+					sessionId,
+					status: "active",
+				});
+				const stepIds: Id<"path_steps">[] = [];
+				for (const [i, slug] of slugs.entries()) {
+					stepIds.push(
+						await ctx.db.insert("path_steps", {
+							actionType: slug.startsWith("read")
+								? "read"
+								: `${slug.startsWith("m") ? "music" : "audio"}_topic_calm`,
+							order: i + 1,
+							params: { slug },
+							pathId,
+							state: "pending",
+							why: WHY,
+						})
+					);
+				}
+				return { pathId, stepIds };
+			});
+		}
+		const play = (user: SeededUser, slug: string) =>
+			user.t.query(api.paths.getBoundAudioTrack, { slug });
+
+		it("plays an audio or music twig's track without Plus, and no other", async () => {
+			const user = await asNewUser();
+			for (const slug of ["voice", "m1", "other", "read-1"]) {
+				await seedRow(user, { key: `audio/${slug}`, slug });
+			}
+			await withTracks(user, ["voice", "m1", "read-1"]);
+			stub.isPlus = false;
+
+			expect((await play(user, "voice"))?.url).toBe(
+				"https://r2.test/audio/voice"
+			);
+			expect((await play(user, "m1"))?.url).toBe("https://r2.test/audio/m1");
+			await expect(play(user, "other")).rejects.toThrow("Xolace+");
+			// A read twig names a Lantern entry, never the track that shares its slug.
+			await expect(play(user, "read-1")).rejects.toThrow("Xolace+");
+		});
+
+		it("refuses a track that is only in someone else's kindling", async () => {
+			const user = await asNewUser();
+			const other = await asNewUser(2, user.root);
+			await seedRow(user, { slug: "voice" });
+			await withTracks(user, ["voice"]);
+			await withTracks(other, ["m1"]);
+			stub.isPlus = false;
+
+			await expect(play(other, "voice")).rejects.toThrow("Xolace+");
+		});
+
+		it.each(["replaced", "dismissed", "completed"] as const)(
+			"ends when the kindling is %s",
+			async (end) => {
+				const user = await asNewUser();
+				await seedRow(user, { slug: "voice" });
+				const { pathId, stepIds } = await withTracks(user, ["voice"]);
+				stub.isPlus = false;
+				expect(await play(user, "voice")).not.toBeNull();
+
+				if (end === "dismissed") {
+					await user.t.mutation(api.paths.dismiss, { pathId });
+				} else if (end === "completed") {
+					await user.t.mutation(api.paths.completeStep, {
+						by: "track",
+						stepId: stepIds[0],
+					});
+				} else {
+					stub.isPlus = true;
+					await generate(user, await seedQualifying(user));
+					stub.isPlus = false;
+				}
+				const ended = await user.root.run((ctx) => ctx.db.get("paths", pathId));
+				expect(ended?.status).toBe(end);
+
+				await expect(play(user, "voice")).rejects.toThrow("Xolace+");
+			}
+		);
+
+		it("codes the refusal only when asked, so other callers still retry it", async () => {
+			const user = await asNewUser();
+			await seedRow(user, { slug: "voice" });
+			stub.isPlus = false;
+			const refusal = (withRefusal?: boolean) =>
+				user.t
+					.query(api.paths.getBoundAudioTrack, { slug: "voice", withRefusal })
+					.catch((e: unknown) => e);
+
+			expect(await refusal()).not.toBeInstanceOf(ConvexError);
+			expect(await refusal(true)).toMatchObject({
+				data: { code: ERROR_CODES.plusRequired },
+			});
+		});
 	});
 });
 

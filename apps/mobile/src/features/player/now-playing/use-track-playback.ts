@@ -3,6 +3,7 @@ import { api } from "@xolace/backend/convex/_generated/api";
 import type { Id } from "@xolace/backend/convex/_generated/dataModel";
 import { useConvex, useMutation } from "convex/react";
 import { useEffect, useEffectEvent, useRef } from "react";
+import { usePlusEntitlement } from "@/features/purchases/use-plus-entitlement";
 import { type PlaybackReturn, usePlayback } from "@/lib/audio/use-playback";
 import { MINUTE_MS, queryNow } from "@/lib/convex/use-query-now";
 import type { BoundTrack } from "@/lib/now-playing/now-playing-store";
@@ -45,6 +46,7 @@ export function useTrackPlayback(
 	const completeStep = useMutation(api.paths.completeStep);
 	const recordListen = useMutation(api.audio.listens.recordListen);
 	const markToolUsed = useMarkToolUsed();
+	const { status: plus } = usePlusEntitlement();
 	const markListened = useEffectEvent(() =>
 		markToolUsed({ key: slug, kind: "track" }, "track_listened")
 	);
@@ -57,6 +59,7 @@ export function useTrackPlayback(
 			convex.query(api.paths.getBoundAudioTrack, {
 				now: queryNow(MINUTE_MS),
 				slug,
+				withRefusal: plus === "free",
 			}),
 		getLockScreenMetadata,
 		{ gain: options.gain, stopAtEnd: options.stopAtEnd }
