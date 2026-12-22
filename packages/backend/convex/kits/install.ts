@@ -24,7 +24,7 @@ import {
 	theirInstalledItem,
 	unavailable,
 } from "./installItems";
-import { linkedKit, linkOnlyTo, openLinkOf } from "./links";
+import { linkedKit, linkOnlyTo, versionForHolder } from "./links";
 import { purgeInstall, purgeItem } from "./purge";
 import { listedKit, ownKit } from "./read";
 import { kitsEnabled } from "./switch";
@@ -52,6 +52,8 @@ export async function installVersion(
 	profileId: Id<"emotional_profiles">,
 	from: {
 		kit: Pick<Doc<"kits">, "_id">;
+		/** The share link they came by. */
+		linkId?: Id<"kit_links">;
 		now: number;
 		/** The maker's own tool chains, by item key. */
 		own?: ReadonlyMap<string, Id<"memory_items">>;
@@ -60,12 +62,13 @@ export async function installVersion(
 		version: Pick<Doc<"kit_versions">, "_id" | "items" | "number">;
 	}
 ): Promise<{ installId: Id<"kit_installs">; items: InstallItem[] }> {
-	const { kit, now, own, source, version } = from;
+	const { kit, linkId, now, own, source, version } = from;
 	const installId = await ctx.db.insert("kit_installs", {
 		createdAt: now,
 		emotionalProfileId: profileId,
 		items: [],
 		kitId: kit._id,
+		...(linkId ? { linkId } : {}),
 		...(source ? { source } : {}),
 		version: version.number,
 		versionId: version._id,
@@ -373,9 +376,9 @@ export const removeItem = mutation({
  * that stood for a tool of their own stands for it again while they hold it.
  * `unavailable` when the kit's current version no longer has the item; `closed`
  * when kits are off, the copy isn't theirs, its kit is gone, or the item isn't
- * removed. On a kit Xolace hasn't checked it takes the same yes as `add`. Once
- * that kit's link is closed, the item comes from the version they have: what
- * its maker writes after they stop sharing stays theirs (#1240).
+ * removed. On a kit Xolace hasn't checked it takes the same yes as `add`, and
+ * the item comes from the version `versionForHolder` allows: what its maker
+ * writes after they stop sharing stays theirs (#1240).
  */
 export const restoreItem = mutation({
 	args: {
@@ -402,10 +405,9 @@ export const restoreItem = mutation({
 		if (linkOnly && !acknowledgedUnreviewed) {
 			return needsAcknowledgement;
 		}
-		const current =
-			linkOnly && !(await openLinkOf(ctx, kit._id))
-				? undefined
-				: kit.liveVersionId;
+		const current = linkOnly
+			? await versionForHolder(ctx, install)
+			: kit.liveVersionId;
 		const version = await ctx.db.get(
 			"kit_versions",
 			current ?? install.versionId

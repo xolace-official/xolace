@@ -45,26 +45,58 @@ export function linkByShareId(ctx: QueryCtx, shareId: string) {
 }
 
 /**
- * The kit a link opens, in its current version, whoever holds a copy of which:
- * on the shelf or link-only. Null for a closed or unknown link, and for a kit
- * delisted, withdrawn or taken down, which the reader can't tell apart.
+ * The version a kit's link opens: a shelf kit's live one, which Xolace
+ * reviewed; off the shelf, the one its maker last sent, whose words passed the
+ * check. So a new version stays home until it's checked and sent, and a kit
+ * that leaves the shelf opens nothing until its maker sends it.
+ */
+function versionOpened(
+	kit: Doc<"kits">,
+	link: Doc<"kit_links">
+): Id<"kit_versions"> | undefined {
+	if (kit.shelf === "listed") {
+		return kit.liveVersionId;
+	}
+	return kit.shelf === "none" ? link.sentVersionId : undefined;
+}
+
+/**
+ * The kit a link opens, on the shelf or link-only, whoever holds a copy of
+ * which version. Null for a closed or unknown link, and for a kit delisted,
+ * withdrawn or taken down, which the reader can't tell apart.
  */
 export async function linkedKit(
 	ctx: QueryCtx,
 	shareId: string
-): Promise<{ kit: Doc<"kits">; version: Doc<"kit_versions"> } | null> {
+): Promise<{
+	kit: Doc<"kits">;
+	linkId: Id<"kit_links">;
+	version: Doc<"kit_versions">;
+} | null> {
 	const link = await linkByShareId(ctx, shareId);
 	const kit =
 		link && link.closedAt === undefined
 			? await ctx.db.get("kits", link.kitId)
 			: null;
-	if (
-		!(kit?.liveVersionId && (kit.shelf === "listed" || kit.shelf === "none"))
-	) {
-		return null;
-	}
-	const version = await ctx.db.get("kit_versions", kit.liveVersionId);
-	return version ? { kit, version } : null;
+	const versionId = link && kit ? versionOpened(kit, link) : undefined;
+	const version = versionId && (await ctx.db.get("kit_versions", versionId));
+	return link && kit && version ? { kit, linkId: link._id, version } : null;
+}
+
+/**
+ * The version of a link-only kit that someone who added it may still take
+ * from: what the very link they came by opens now. Once that one is closed it's
+ * the version they have, however often the maker shares again (#1240).
+ */
+export async function versionForHolder(
+	ctx: QueryCtx,
+	install: Doc<"kit_installs">
+): Promise<Id<"kit_versions">> {
+	const link =
+		install.linkId && (await ctx.db.get("kit_links", install.linkId));
+	const sent =
+		link && link.closedAt === undefined ? link.sentVersionId : undefined;
+	return sent ?? install.versionId;
 }
 
 /**

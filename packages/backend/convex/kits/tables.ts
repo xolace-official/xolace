@@ -29,6 +29,8 @@ export const kitsTables = {
 		emotionalProfileId: v.id("emotional_profiles"),
 		items: v.array(installItemValidator),
 		kitId: v.id("kits"),
+		/** The link they added it by, if any: an item added back comes from what it opens. */
+		linkId: v.optional(v.id("kit_links")),
 		/** The per-kit "offer from this kit" switch, off when true (#1195). */
 		offersOff: v.optional(v.boolean()),
 		/**
@@ -57,6 +59,11 @@ export const kitsTables = {
 		closedAt: v.optional(v.number()),
 		createdAt: v.number(),
 		kitId: v.id("kits"),
+		/**
+		 * The version its maker last sent, checked and agreed to: what the link of
+		 * a kit off the shelf opens. Unset while only a shelf kit's.
+		 */
+		sentVersionId: v.optional(v.id("kit_versions")),
 		shareId: v.string(),
 	})
 		.index("by_shareId", ["shareId"])
@@ -165,8 +172,8 @@ export const kitsTables = {
 		remixOfKitId: v.optional(v.id("kits")),
 		/**
 		 * The version whose words passed the check before a link goes out
-		 * (`./share.ts`), and how many items still mention things only the maker
-		 * knows; `flagged` is absent when that part couldn't be read.
+		 * (`./share.ts`), and how many parts of it still mention things only the
+		 * maker knows; `flagged` is absent when that part couldn't be read.
 		 */
 		shareCheck: v.optional(
 			v.object({

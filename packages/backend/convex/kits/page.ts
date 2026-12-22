@@ -64,8 +64,8 @@ async function kitById(
 }
 
 /**
- * By a share link's id (#1240): the kit's current version, whichever version
- * their copy has, and nothing once the link is closed.
+ * By a share link's id (#1240): the version it opens, whichever version their
+ * copy has, and nothing once the link is closed.
  */
 async function kitByLink(
 	ctx: QueryCtx,

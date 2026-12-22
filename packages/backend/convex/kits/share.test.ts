@@ -183,8 +183,12 @@ async function added(u: SeededUser, shareId: string) {
 	return result.installId;
 }
 
-/** A later version of the kit, with its first item reworded. */
-const revise = (u: SeededUser, kitId: Id<"kits">, name: string) =>
+/** A later version of the kit, with its first item changed. */
+const revise = (
+	u: SeededUser,
+	kitId: Id<"kits">,
+	first: { contentKey?: string; kind?: "piece"; name: string }
+) =>
 	u.root.run(async (ctx) => {
 		const kit = await ctx.db.get("kits", kitId);
 		const live =
@@ -196,7 +200,9 @@ const revise = (u: SeededUser, kitId: Id<"kits">, name: string) =>
 		const { _creationTime, _id, items, number, ...rest } = live;
 		const liveVersionId = await ctx.db.insert("kit_versions", {
 			...rest,
-			items: items.map((item, at) => (at === 0 ? { ...item, name } : item)),
+			items: items.map((item, at) =>
+				at === 0 ? ({ ...item, ...first } as typeof item) : item
+			),
 			number: number + 1,
 		});
 		await ctx.db.patch("kits", kitId, { liveVersionId });
@@ -207,6 +213,23 @@ const settle = (u: SeededUser) =>
 
 const names = (page: Awaited<ReturnType<typeof open>>) =>
 	page.kind === "closed" ? [] : page.kit.items.map((i) => i.name);
+
+/** Removes their copy's first item and adds it back: the name it comes with. */
+async function firstItemAgain(
+	u: SeededUser,
+	kitId: Id<"kits">,
+	installId: Id<"kit_installs">
+) {
+	const page = await open(u, { kitId });
+	const itemKey = page.kind === "closed" ? "" : page.kit.items[0]?.itemKey;
+	const item = { installId, itemKey: itemKey ?? "" };
+	await u.t.mutation(api.kits.install.removeItem, item);
+	await u.t.mutation(api.kits.install.restoreItem, {
+		...item,
+		acknowledgedUnreviewed: true,
+	});
+	return names(await open(u, { kitId }))[0];
+}
 
 const CLOSED = { kind: "closed" };
 
@@ -220,12 +243,14 @@ describe("a kit's link", () => {
 			code: "ask",
 			ok: false,
 		});
-		expect(await share(maker, kitId, { firstName: "see xolace.com" })).toEqual({
-			code: "invalid_name",
-			ok: false,
-		});
+		for (const firstName of ["see xolace.com", "Efua Mensah"]) {
+			expect(await share(maker, kitId, { firstName })).toEqual({
+				code: "invalid_name",
+				ok: false,
+			});
+		}
 		const id = await shared(maker, kitId);
-		await revise(maker, kitId, "Walk further");
+		await revise(maker, kitId, { name: "Walk further" });
 		expect(await shared(maker, kitId, {})).toBe(id);
 
 		expect(await open(friend, { shareId: id })).toMatchObject({
@@ -238,15 +263,42 @@ describe("a kit's link", () => {
 		});
 	});
 
-	it("opens the current version, whatever copy the person holds", async () => {
+	it("opens the version its maker last sent, never a newer one that isn't checked and sent yet", async () => {
 		const { friend, maker } = await setUp();
 		const { kitId } = await made(maker);
 		const id = await shared(maker, kitId);
 		await added(friend, id);
-		await revise(maker, kitId, "Walk further");
+		const first = async (at: Parameters<typeof open>[1]) =>
+			names(await open(friend, at))[0];
 
-		expect(names(await open(friend, { shareId: id }))[0]).toBe("Walk further");
-		expect(names(await open(friend, { kitId }))[0]).toBe("Walk");
+		await revise(maker, kitId, { name: "Walk with Kofi" });
+		expect(await first({ shareId: id })).toBe("Walk");
+		// Checked, but its maker hasn't said to send those words.
+		model.flagged = [3];
+		expect(await share(maker, kitId, {})).toMatchObject({ code: "ask" });
+		expect(await first({ shareId: id })).toBe("Walk");
+
+		await shared(maker, kitId, { acknowledged: true });
+		expect(await first({ shareId: id })).toBe("Walk with Kofi");
+		// Their own copy stays the version they added.
+		expect(await first({ kitId })).toBe("Walk");
+	});
+
+	it("opens nothing for a kit that left the shelf until its maker sends it", async () => {
+		const { friend, maker } = await setUp();
+		const { kitId } = await made(maker);
+		await maker.root.run((ctx) =>
+			ctx.db.patch("kits", kitId, { shelf: "listed" })
+		);
+		const id = await shared(friend, kitId, {});
+		await maker.root.run((ctx) =>
+			ctx.db.patch("kits", kitId, { shelf: "none" })
+		);
+		expect(await open(friend, { shareId: id })).toEqual(CLOSED);
+		expect(await shared(maker, kitId)).toBe(id);
+		expect(await open(friend, { shareId: id })).toMatchObject({
+			kind: "link_only",
+		});
 	});
 
 	it("goes out for a shelf kit from anyone, with nothing asked, and only from its maker otherwise", async () => {
@@ -306,7 +358,8 @@ describe("a kit's link", () => {
 describe("the check before a link goes out", () => {
 	it("says how many items still mention things only they know, note and slot included, and lets the link go", async () => {
 		const { maker } = await setUp();
-		model.flagged = [1, 3];
+		// Its name is 1 and its "for when" line 2, so its items are 3, 4 and 5.
+		model.flagged = [3, 5];
 		const { kitId } = await made(maker, [
 			plain("Walk", { note: "Kofi walked me home" }),
 			plain("Ring someone", {
@@ -333,11 +386,23 @@ describe("the check before a link goes out", () => {
 		expect(model.calls).toHaveLength(1);
 
 		// New words are read before a yes to the old ones counts.
-		model.flagged = [1];
-		await revise(maker, kitId, "Walk with Kofi");
+		model.flagged = [3];
+		await revise(maker, kitId, { name: "Walk with Kofi" });
 		expect(await share(maker, kitId, { acknowledged: true })).toMatchObject({
 			ask: { flagged: 2 },
 		});
+	});
+
+	it('counts the kit\'s own name and "for when" line too', async () => {
+		const { maker } = await setUp();
+		const { kitId } = await made(maker);
+		model.flagged = [1, 2];
+		expect(await share(maker, kitId)).toMatchObject({
+			ask: { flagged: 2 },
+			code: "ask",
+		});
+		expect(model.calls[0]).toContain("Exam night");
+		expect(model.calls[0]).toContain("The night before an exam");
 	});
 
 	it("says so when the wording couldn't be read, and still lets the link go", async () => {
@@ -385,23 +450,55 @@ describe("the check before a link goes out", () => {
 		expect(await share(maker, kitId)).toEqual({ code: "crisis", ok: false });
 	});
 
-	it("asks before their piece goes with the kit, once until they stop sharing", async () => {
+	it("past the day's checks, catches crisis phrases and refuses the rest unread", async () => {
 		const { maker } = await setUp();
-		const pieceId = await maker.root.run((ctx) =>
-			ctx.db.insert("pieces", {
-				audioKey: "pieces/one.mp3",
-				description: "for the night my sister left",
-				emotionalProfileId: maker.profileId,
-				instrumental: true,
-				lengthS: 60,
-				modelId: "music_v1",
-				origin: "kit",
-				price: 100,
-				requestedAt: NOW,
-				requestId: "one",
-				state: "ready",
-			})
-		);
+		const fine = await made(maker);
+		const heavy = await made(maker, [
+			plain("Walk"),
+			plain("Tea", { note: "for when I want to kill myself" }),
+			plain("Sleep"),
+		]);
+		while (await maker.t.mutation(internal.kits.share.beginCheck, {})) {
+			// Uses up the day's checks.
+		}
+
+		expect(await share(maker, fine.kitId)).toEqual({
+			code: "unavailable",
+			ok: false,
+		});
+		expect(await share(maker, heavy.kitId)).toEqual({
+			code: "crisis",
+			ok: false,
+		});
+		expect(care.asked).toEqual([]);
+		expect(model.calls).toEqual([]);
+		const kept = await maker.root.run(async (ctx) => ({
+			links: await ctx.db.query("kit_links").collect(),
+			raised: await ctx.db.query("escalation_events").collect(),
+		}));
+		expect(kept.links).toEqual([]);
+		expect(kept.raised).toHaveLength(1);
+	});
+
+	it("asks before their piece goes with the kit, once until they stop sharing", async () => {
+		const { friend, maker } = await setUp();
+		const piece = (requestId: string) =>
+			maker.root.run((ctx) =>
+				ctx.db.insert("pieces", {
+					audioKey: `pieces/${requestId}.mp3`,
+					description: "for the night my sister left",
+					emotionalProfileId: maker.profileId,
+					instrumental: true,
+					lengthS: 60,
+					modelId: "music_v1",
+					origin: "kit",
+					price: 100,
+					requestedAt: NOW,
+					requestId,
+					state: "ready",
+				})
+			);
+		const pieceId = await piece("one");
 		const { kitId } = await made(maker, [
 			plain("Walk"),
 			plain("Tea"),
@@ -417,11 +514,26 @@ describe("the check before a link goes out", () => {
 		});
 		expect(await shared(maker, kitId, {})).toBe(id);
 
+		// Another piece in a new version is its own yes, and stays home until then.
+		await revise(maker, kitId, {
+			contentKey: await piece("two"),
+			kind: "piece",
+			name: "My second one",
+		});
+		expect(await share(maker, kitId, {})).toMatchObject({
+			ask: { piece: true },
+		});
+		expect(names(await open(friend, { shareId: id }))).not.toContain(
+			"My second one"
+		);
+		expect(await shared(maker, kitId, { agreedPiece: true })).toBe(id);
+
 		await maker.t.mutation(api.kits.share.stop, { kitId });
 		expect(await share(maker, kitId)).toMatchObject({
 			ask: { piece: true },
 			code: "ask",
 		});
+		await shared(maker, kitId, { agreedPiece: true, firstName: "Efua" });
 	});
 });
 
@@ -498,6 +610,21 @@ describe("a link-only kit", () => {
 	});
 });
 
+describe("an item added back to a link-only kit", () => {
+	it("comes in the version their link opens now", async () => {
+		const { friend, maker } = await setUp();
+		const { kitId } = await made(maker);
+		const id = await shared(maker, kitId);
+		const installId = await added(friend, id);
+		const comesBackAs = () => firstItemAgain(friend, kitId, installId);
+
+		await revise(maker, kitId, { name: "Walk further" });
+		expect(await comesBackAs()).toBe("Walk");
+		await shared(maker, kitId, {});
+		expect(await comesBackAs()).toBe("Walk further");
+	});
+});
+
 describe("stopping", () => {
 	it("closes the link for good, leaves copies as they were, and sharing again makes a new link", async () => {
 		const { friend, maker } = await setUp();
@@ -525,22 +652,18 @@ describe("stopping", () => {
 			kit: { maker: { credit: { kind: "former" } } },
 		});
 
-		// What the maker writes after stopping stays theirs.
-		await revise(maker, kitId, "Something private");
-		const itemKey = copy.kind === "closed" ? "" : copy.kit.items[0]?.itemKey;
-		const item = { installId, itemKey: itemKey ?? "" };
-		await friend.t.mutation(api.kits.install.removeItem, item);
-		await friend.t.mutation(api.kits.install.restoreItem, {
-			...item,
-			acknowledgedUnreviewed: true,
-		});
-		expect(names(await open(friend, { kitId }))[0]).toBe("Walk");
+		const comesBackAs = () => firstItemAgain(friend, kitId, installId);
+		// What the maker writes after stopping stays theirs…
+		await revise(maker, kitId, { name: "Something private" });
+		expect(await comesBackAs()).toBe("Walk");
 
 		expect(await share(maker, kitId, {})).toMatchObject({
 			ask: { firstName: true },
 		});
 		const next = await shared(maker, kitId);
 		expect(next).not.toBe(id);
+		// …from whoever had the old link, even once a new one is out.
+		expect(await comesBackAs()).toBe("Walk");
 		expect(await open(friend, { shareId: id })).toEqual(CLOSED);
 		expect(await maker.t.query(api.kits.mine.made, {})).toMatchObject([
 			{ state: "link_only" },
@@ -593,6 +716,8 @@ describe("a kit link that comes in", () => {
 			safeguardLevel: "elevated",
 		});
 		expect(await opens()).toBe(false);
+		// A phone whose clock runs ahead waits as long as anyone's.
+		expect(await opens(NOW + 72 * HOUR)).toBe(false);
 		vi.setSystemTime(NOW + 72 * HOUR);
 		expect(await opens(NOW + 72 * HOUR)).toBe(true);
 	});

@@ -11,11 +11,11 @@ import {
 	type QueryCtx,
 	query,
 } from "../_generated/server";
-import { flaggedItems, itemWords } from "../ai/kitWording";
+import { itemWords, privateMentions } from "../ai/kitWording";
 import { checkPieceWords, type PieceWordsCheck } from "../ai/pieces/check";
 import { requireAuth } from "../lib/auth";
 import { safeguardActiveOn } from "../lib/offerSafeguard";
-import { clientNow, queryNowArg } from "../lib/queryClock";
+import { hourlyNow, queryNowArg } from "../lib/queryClock";
 import { rateLimiter } from "../lib/rateLimits";
 import { KIT_LIMITS } from "../lib/shared";
 import { beingErased } from "../memory/items";
@@ -38,17 +38,20 @@ import { kitItemValidator } from "./validators";
  * Sharing a kit by link (#1240). A shelf kit's link is for anyone to send. Any
  * other kit's link is its maker's: it goes out once its words have passed the
  * safety check, and once they've given a first name, agreed to send a piece of
- * theirs, and heard how many items still mention things only they know.
+ * theirs, and heard how much of it still mentions things only they know.
  */
 
 const ID_TRIES = 3;
-/** A first name and nothing else: no digits, links, handles or emoji. */
-const FIRST_NAME = /^\p{L}[\p{L}\p{M}'’ -]*$/u;
+/** One word, so never a full name: no digits, links, handles or emoji. */
+const FIRST_NAME = /^\p{L}[\p{L}\p{M}'’-]*$/u;
 
 const askValidator = v.object({
 	/** It needs the maker's first name. */
 	firstName: v.boolean(),
-	/** Items that still mention things only they know; null when it couldn't be read. */
+	/**
+	 * How many of its items, its name and its "for when…" line still mention
+	 * things only they know; null when it couldn't be read.
+	 */
 	flagged: v.union(v.number(), v.null()),
 	/** A piece of theirs goes with it, which they haven't agreed to yet. */
 	piece: v.boolean(),
@@ -256,7 +259,7 @@ async function checkWords(
 	const [ofLine, ofRest, flagged] = await Promise.all([
 		safetyOf(line),
 		safetyOf(rest),
-		flaggedItems(ctx, kit.profileId, kit.items),
+		privateMentions(ctx, kit.profileId, kit),
 	]);
 	const reads = [ofLine, ofRest];
 	const crisis = reads.find((read) => read.kind === "crisis");
@@ -361,8 +364,13 @@ export const mint = internalMutation({
 			return refused("taken");
 		}
 		const now = Date.now();
-		if (!open) {
+		// `agreedToShare` held this version to be the live, checked one.
+		const sent = theirs ? { sentVersionId: args.versionId } : {};
+		if (open) {
+			await ctx.db.patch("kit_links", open._id, sent);
+		} else {
 			await ctx.db.insert("kit_links", {
+				...sent,
 				createdAt: now,
 				kitId: kit._id,
 				shareId: args.shareId,
@@ -504,12 +512,16 @@ export const stop = mutation({
  * Whether a kit link that came in may open now (#1194): not while the
  * safeguard is on, when it waits on the phone. For at most three days, so a
  * person who doesn't come back to a session isn't kept from it for good.
+ *
+ * It holds back the link's arrival, and only on the phone. `page.get` and
+ * `install.add` don't check it, on purpose: a kit page they already have open
+ * must not close under them, and the wait guards no one else's words.
  */
 export const linksOpen = query({
 	args: { now: queryNowArg },
 	handler: async (ctx, args) => {
 		const { profile } = await requireAuth(ctx);
-		const now = clientNow(args.now);
+		const now = hourlyNow(args.now);
 		const latest = await ctx.db
 			.query("sessions")
 			.withIndex("by_profile_time", (q) =>

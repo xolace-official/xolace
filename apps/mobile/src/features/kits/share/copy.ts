@@ -11,7 +11,7 @@ export const KIT_SHARE = {
 	content: "Some words in this kit can't be sent to someone else.",
 	failed: "Couldn't get the link. Try again.",
 	getting: "Getting the link…",
-	invalidName: "Just your first name, in letters.",
+	invalidName: "Just your first name: one word, in letters.",
 	/** The menu's, and the "lighter day" offer's; the page's button is `share`. */
 	send: "Send a link",
 	share: "Share",
@@ -22,8 +22,9 @@ export const KIT_SHARE = {
 			items === 1
 				? "1 item still mentions things only you know."
 				: `${items} items still mention things only you know.`,
+		/** The count takes in the kit's name and line, which aren't items. */
 		flaggedLine:
-			"Whoever opens the link will read them. You can still send it.",
+			'The kit\'s name and its "For when" line count too. Whoever opens the link will read it all. You can still send it.',
 		line: "Anyone with the link can open this kit. You can stop sharing it any time.",
 		name: "Your first name",
 		nameExample: "Efua",
