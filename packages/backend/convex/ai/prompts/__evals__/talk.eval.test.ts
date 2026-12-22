@@ -322,7 +322,8 @@ async function check(c: Case): Promise<string> {
 		const replies = (await playedOf(c.talk)).slice(0, c.i + 1);
 		return kitOnce(
 			replies.map((r) => r.reply),
-			kitToolsOf(c.talk).flatMap((tool) => tool.marks)
+			kitToolsOf(c.talk).flatMap((tool) => tool.marks),
+			c.talk.turns.map((turn) => turn.say)
 		);
 	}
 	if (c.check === "notNamed") {

@@ -527,7 +527,7 @@ describe("Talk's tool block", () => {
 		expect(recall).toContain("Things they have for moments like this one");
 		expect(recall).toContain(TIMER_LINE);
 		expect(recall).toContain(
-			"A run round the park: When revision stops going in (their own)"
+			"A run round the park: When revision stops going in (their own, not from a kit)"
 		);
 		expect(recall).toContain("never who made the kit");
 		expect(recall).toContain(
@@ -620,7 +620,9 @@ describe("Talk's tool block", () => {
 		const block = await said(u, talk, "revision stops going in, slow breaths");
 
 		// Both places go to their own tools, and no more than two show.
-		expect((block ?? "").match(/\(their own\)/g)).toHaveLength(2);
+		expect((block ?? "").match(/\(their own, not from a kit\)/g)).toHaveLength(
+			2
+		);
 		expect(block).not.toContain("- <kit_item>");
 	});
 
