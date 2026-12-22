@@ -4,7 +4,13 @@ import { buttonVariants } from "@xolace/ui/components/button";
 import { cn } from "@xolace/ui/lib/utils";
 import { type MouseEvent, useSyncExternalStore } from "react";
 
-import { APP_STORE, androidLink, appLink, playStore } from "./add-links";
+import {
+	APP_STORE,
+	androidLink,
+	appLink,
+	PLAY_STORE,
+	playStore,
+} from "./add-links";
 import { KIT_WEB } from "./copy";
 import { type KitSource, trackKitPage } from "./kit-page-analytics";
 import { browserPlatform, type Platform } from "./platform";
@@ -111,7 +117,7 @@ export function AddToXolace({
 			</a>
 			<a
 				className={cn(buttonVariants({ size: "sm", variant: "link" }))}
-				href={ios ? APP_STORE : playStore(shareId)}
+				href={ios ? APP_STORE : PLAY_STORE}
 				rel="noopener"
 			>
 				{KIT_WEB.add.update}
