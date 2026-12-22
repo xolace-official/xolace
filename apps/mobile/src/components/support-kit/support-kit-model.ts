@@ -68,8 +68,19 @@ export function coverTokens(coverKey: string): readonly [string, string] {
 		: DEFAULT_COVER;
 }
 
-const personName = (type: KitMaker["type"], firstName: string): string =>
-	type === "xolacer" ? SUPPORT_KIT.xolacer(firstName) : firstName;
+type PersonCredit = Extract<
+	NonNullable<KitMaker["credit"]>,
+	{ kind: "person" }
+>;
+
+/** "Ama · KNUST", or "Ama" when their credit shows no campus. */
+function personName(type: KitMaker["type"], credit: PersonCredit): string {
+	const name =
+		type === "xolacer"
+			? SUPPORT_KIT.xolacer(credit.firstName)
+			: credit.firstName;
+	return credit.campus ? `${name} · ${credit.campus}` : name;
+}
 
 /** "Ama · KNUST", "With Campus Care", "Xolace team"; null when there's no credit to show. */
 export function makerLine(maker: KitMaker): string | null {
@@ -78,10 +89,8 @@ export function makerLine(maker: KitMaker): string | null {
 		return null;
 	}
 	switch (credit.kind) {
-		case "person": {
-			const name = personName(maker.type, credit.firstName);
-			return credit.campus ? `${name} · ${credit.campus}` : name;
-		}
+		case "person":
+			return personName(maker.type, credit);
 		case "partner":
 			return SUPPORT_KIT.withPartner(credit.name);
 		case "team":
@@ -97,7 +106,7 @@ export function makerLine(maker: KitMaker): string | null {
 function makerName({ credit, type }: KitMaker): string | null {
 	switch (credit?.kind) {
 		case "person":
-			return personName(type, credit.firstName);
+			return personName(type, credit);
 		case "partner":
 			return credit.name;
 		case "team":

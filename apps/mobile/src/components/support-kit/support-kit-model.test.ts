@@ -50,6 +50,9 @@ describe("a remix's credit", () => {
 		expect(from({ firstName: "Ama", kind: "person" })).toBe(
 			"Remixed from Exam night by Ama"
 		);
+		expect(from({ campus: "KNUST", firstName: "Efua", kind: "person" })).toBe(
+			"Remixed from Exam night by Efua · KNUST"
+		);
 		expect(from({ kind: "team" })).toBe(
 			"Remixed from Exam night by the Xolace team"
 		);
