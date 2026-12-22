@@ -16,9 +16,12 @@ const CHECK = { android: "check", ios: "checkmark" } as const;
 const OPEN = { android: "expand_less", ios: "chevron.up" } as const;
 const SHUT = { android: "expand_more", ios: "chevron.down" } as const;
 
-/** "Your own step", "Reach out: someone…", "Exercise": what the row is. */
+/**
+ * "Your own step", "Reach out: someone…", "Exercise": what the row is. A step
+ * in the kit they're remixing is someone else's: "Something to do".
+ */
 const kindLine = (item: MakeItem) =>
-	item.kind === "plain" && !item.action
+	item.kind === "plain" && !item.action && item.from !== "kit"
 		? COPY.own
 		: itemKindLabel({ ...item, itemKey: item.key });
 
