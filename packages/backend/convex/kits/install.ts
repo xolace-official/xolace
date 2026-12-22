@@ -100,7 +100,9 @@ export async function installVersion(
 /**
  * Add a kit (#1190): one tap, all items. Each kit item becomes a confirmed
  * tool (`source: kit`), and the install record keeps which item became which
- * tool chain. Adding a kit they already have returns that copy (`existing`).
+ * tool chain. Adding a kit they already have returns that copy (`existing`),
+ * its words as they are; by another link, what they add back from then on
+ * comes from what that link opens (`versionForHolder`).
  * By `kitId`, a kit on the shelf or one they made; by `shareId`, whatever its
  * link opens (#1240). A kit Xolace hasn't checked is added only with
  * `acknowledgedUnreviewed`, each time: else `needs_acknowledgement`. Refused
@@ -124,6 +126,11 @@ export const add = mutation({
 		const kit = linked?.kit ?? (id ? await ctx.db.get("kits", id) : null);
 		const existing = kit ? await installOf(ctx, profile._id, kit._id) : null;
 		if (existing) {
+			if (linked && existing.linkId !== linked.linkId) {
+				await ctx.db.patch("kit_installs", existing._id, {
+					linkId: linked.linkId,
+				});
+			}
 			return { existing: true, installId: existing._id, ok: true as const };
 		}
 		const listed =

@@ -94,7 +94,7 @@ function WordingNote() {
 
 /**
  * The sheet before a maker's link goes out (#1240): the first name to show, a
- * yes to their own piece going along, and how many items still mention things
+ * yes to their own piece going along, and how many parts still mention things
  * only they know. Only what's still open shows.
  */
 export function ShareAskScreen() {

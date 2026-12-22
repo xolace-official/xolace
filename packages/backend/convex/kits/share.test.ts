@@ -523,9 +523,9 @@ describe("the check before a link goes out", () => {
 		expect(await share(maker, kitId, {})).toMatchObject({
 			ask: { piece: true },
 		});
-		expect(names(await open(friend, { shareId: id }))).not.toContain(
-			"My second one"
-		);
+		const sent = names(await open(friend, { shareId: id }));
+		expect(sent[0]).toBe("Walk");
+		expect(sent).not.toContain("My second one");
 		expect(await shared(maker, kitId, { agreedPiece: true })).toBe(id);
 
 		await maker.t.mutation(api.kits.share.stop, { kitId });
@@ -622,6 +622,25 @@ describe("an item added back to a link-only kit", () => {
 		expect(await comesBackAs()).toBe("Walk");
 		await shared(maker, kitId, {});
 		expect(await comesBackAs()).toBe("Walk further");
+	});
+});
+
+describe("a copy whose person adds the kit again by a new link", () => {
+	it("stays as it is, and takes what it adds back from the new link", async () => {
+		const { friend, maker } = await setUp();
+		const { kitId } = await made(maker);
+		const installId = await added(friend, await shared(maker, kitId));
+		await maker.t.mutation(api.kits.share.stop, { kitId });
+		await revise(maker, kitId, { name: "Walk further" });
+		const next = await shared(maker, kitId);
+
+		expect(await add(friend, next)).toEqual({
+			existing: true,
+			installId,
+			ok: true,
+		});
+		expect(names(await open(friend, { kitId }))[0]).toBe("Walk");
+		expect(await firstItemAgain(friend, kitId, installId)).toBe("Walk further");
 	});
 });
 

@@ -73,7 +73,7 @@ export const devStates: readonly DevState[] = [
 		Screen: () => (
 			<FixtureShareAsk ask={{ firstName: true, flagged: 2, piece: true }} />
 		),
-		title: "Before you send it: name, two items, a piece",
+		title: "Before you send it: name, two parts, a piece",
 	},
 	{
 		id: "kit-share-ask-unread",

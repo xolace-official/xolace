@@ -18,13 +18,13 @@ export const KIT_SHARE = {
 	/** What's still to give or hear before the link goes out. */
 	sheet: {
 		agreeAndSend: "Agree and send the link",
-		flagged: (items: number) =>
-			items === 1
-				? "1 item still mentions things only you know."
-				: `${items} items still mention things only you know.`,
-		/** The count takes in the kit's name and line, which aren't items. */
+		/** Counts items, the kit's name and its line, so "parts", not the ticket's "items". */
+		flagged: (parts: number) =>
+			parts === 1
+				? "1 part of this kit still mentions things only you know."
+				: `${parts} parts of this kit still mention things only you know.`,
 		flaggedLine:
-			'The kit\'s name and its "For when" line count too. Whoever opens the link will read it all. You can still send it.',
+			'It could be an item, the kit\'s name or its "For when" line. Whoever opens the link will read it all. You can still send it.',
 		line: "Anyone with the link can open this kit. You can stop sharing it any time.",
 		name: "Your first name",
 		nameExample: "Efua",

@@ -29,7 +29,7 @@ export const kitsTables = {
 		emotionalProfileId: v.id("emotional_profiles"),
 		items: v.array(installItemValidator),
 		kitId: v.id("kits"),
-		/** The link they added it by, if any: an item added back comes from what it opens. */
+		/** The link they last added it by, if any: an item added back comes from what it opens. */
 		linkId: v.optional(v.id("kit_links")),
 		/** The per-kit "offer from this kit" switch, off when true (#1195). */
 		offersOff: v.optional(v.boolean()),
