@@ -1,11 +1,6 @@
 import { v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
-import {
-	type MutationCtx,
-	mutation,
-	type QueryCtx,
-	query,
-} from "../_generated/server";
+import { type MutationCtx, mutation, query } from "../_generated/server";
 import { awardAchievement } from "../achievements/award";
 import { requireAuth } from "../lib/auth";
 import { clientNow, queryNowArg } from "../lib/queryClock";
@@ -22,6 +17,7 @@ import { deleteUnsharedKit } from "./erasure";
 import {
 	closed,
 	done,
+	installOf,
 	isDeviceKey,
 	itemChangeResult,
 	KEPT_FOR_COPIES,
@@ -37,20 +33,6 @@ import {
 	installSourceValidator,
 	reachOutFillValidator,
 } from "./validators";
-
-/** Their installed copy of a kit, if they have one: at most one per kit. */
-export function installOf(
-	ctx: QueryCtx,
-	profileId: Id<"emotional_profiles">,
-	kitId: Id<"kits">
-) {
-	return ctx.db
-		.query("kit_installs")
-		.withIndex("by_emotionalProfileId_and_kitId", (q) =>
-			q.eq("emotionalProfileId", profileId).eq("kitId", kitId)
-		)
-		.first();
-}
 
 /**
  * Makes a version of a kit theirs: the install record, and each item as a

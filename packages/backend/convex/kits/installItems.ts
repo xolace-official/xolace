@@ -33,6 +33,20 @@ export const KEPT_FOR_COPIES = new Set<Doc<"kits">["shelf"]>([
 	"withdrawn",
 ]);
 
+/** Their installed copy of a kit, if they have one: at most one per kit. */
+export function installOf(
+	ctx: QueryCtx,
+	profileId: Id<"emotional_profiles">,
+	kitId: Id<"kits">
+) {
+	return ctx.db
+		.query("kit_installs")
+		.withIndex("by_emotionalProfileId_and_kitId", (q) =>
+			q.eq("emotionalProfileId", profileId).eq("kitId", kitId)
+		)
+		.first();
+}
+
 /**
  * One item of their installed copy, with the words of the version it last
  * took: null when the copy isn't theirs, its kit is gone or taken down, or the

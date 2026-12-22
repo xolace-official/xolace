@@ -4,6 +4,7 @@ import { memoryAccess, ownToolChain, ownToolOnChain } from "../memory/gate";
 import { beingErased } from "../memory/items";
 import { isKitTool } from "../memory/kitTools";
 import { addKitTool } from "../memory/tools";
+import { installOf } from "./installItems";
 import { purgeItemTool } from "./purge";
 import type { InstallItem } from "./validators";
 
@@ -32,7 +33,10 @@ const chainsOf = (items: Items) =>
 			})
 	);
 
-/** Rewrites the entries `change` answers for, across their installed kits. */
+/**
+ * Rewrites the entries `change` answers for, on their copies of the kits they
+ * made: only a maker's copy has an item that stands for a tool of their own.
+ */
 async function changeEntries(
 	ctx: MutationCtx,
 	profileId: Id<"emotional_profiles">,
@@ -41,11 +45,13 @@ async function changeEntries(
 		entry: InstallItem
 	) => Promise<InstallItem | null>
 ): Promise<void> {
-	for await (const install of ctx.db
-		.query("kit_installs")
-		.withIndex("by_emotionalProfileId_and_kitId", (q) =>
-			q.eq("emotionalProfileId", profileId)
-		)) {
+	for await (const kit of ctx.db
+		.query("kits")
+		.withIndex("by_maker", (q) => q.eq("makerUserId", profileId))) {
+		const install = await installOf(ctx, profileId, kit._id);
+		if (!install) {
+			continue;
+		}
 		const items: InstallItem[] = [];
 		let changed = false;
 		for (const entry of install.items) {
@@ -64,7 +70,8 @@ async function changeEntries(
  * one becomes a kit tool, from the kit's own words and with no history; it goes
  * on standing for the tool while an earlier version of it is left. A removed
  * item is settled when it's added back. Nothing while the person is being
- * erased: their installed kits go too.
+ * erased: their installed kits go too. It writes the kit tool with kits switched
+ * off as well: that keeps an item they already hold, and opens no way in.
  */
 export async function ownToolsGone(
 	ctx: MutationCtx,

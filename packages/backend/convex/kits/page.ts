@@ -5,10 +5,10 @@ import { requireAuth } from "../lib/auth";
 import { clientNow, queryNowArg } from "../lib/queryClock";
 import { memoryAccess } from "../memory/gate";
 import { contentAvailable } from "./content";
-import { installOf } from "./install";
 import {
 	installedReachOut,
 	installedReachOutValidator,
+	installOf,
 	KEPT_FOR_COPIES,
 } from "./installItems";
 import {
