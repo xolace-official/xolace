@@ -181,8 +181,10 @@ function draftedItems(
  * - `remix`: from the items of `remixOfKitId`, a kit they have; its line, needs
  *   and cover come along.
  *
- * An item that opens a vent or a reflection never goes to the model (#1189),
- * whoever wrote it: it comes back as it is. Past the daily limit, or when the
+ * An item that opens a vent or a reflection is left out of the draft's prompt,
+ * whoever wrote it, and comes back as it is. What #1189 rules out is its words
+ * steering someone else's session as a prompt, not reading them: the check
+ * before a link goes out reads every item (`./kitWording.ts`). Past the daily limit, or when the
  * model doesn't answer, the draft still comes with its items
  * (`wordsChecked: false`); from scratch, those are the tools that keep helping.
  */

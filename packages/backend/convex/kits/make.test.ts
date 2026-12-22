@@ -391,7 +391,7 @@ describe("ai.kits.draft", () => {
 		]);
 	});
 
-	it("never sends the model a vent or reflection item's words", async () => {
+	it("leaves a vent or reflection item's words out of the draft's prompt", async () => {
 		const u = await asNewUser();
 		await withTools(u, {
 			tools: [

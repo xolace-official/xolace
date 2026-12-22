@@ -99,7 +99,7 @@ export function kitFromDraft(
 			howToTell:
 				item.howToTell ||
 				(item.draftedBy === "xolace" ? defaultHowToTell(item.kind) : ""),
-			// Xolace never reads what a vent or a reflection says (#1189).
+			// The draft leaves these out: no one has looked over their words yet.
 			unread: item.kind === "vent" || item.kind === "reflection",
 		})),
 		wordsChecked,
