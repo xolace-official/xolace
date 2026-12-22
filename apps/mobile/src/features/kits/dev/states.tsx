@@ -1,6 +1,7 @@
 import type { DevState } from "@/dev/dev-state";
 import { FixtureKitPage } from "./fixture-kit-page";
 import { FixtureShareAsk } from "./fixture-share-ask";
+import { FixtureShelf } from "./fixture-shelf";
 import { FixtureYourKits } from "./fixture-your-kits";
 import {
 	FILLED_CONTACTS,
@@ -13,9 +14,11 @@ import {
 	REMIX_KIT,
 	XOLACER_KIT,
 } from "./fixtures";
+import { EMPTY_SHELF, SHELF } from "./fixtures-shelf";
 import { MAKE_OFFER, YOUR_INSTALLED, YOUR_MADE } from "./fixtures-your-kits";
 
 const PAGE = { headerShown: true, title: "" };
+const SHELF_PAGE = { headerShown: true, title: "Kits" };
 
 /** @public Found by `src/dev/discovered.ts` (`require.context`), which knip can't follow. */
 export const devStates: readonly DevState[] = [
@@ -157,6 +160,30 @@ export const devStates: readonly DevState[] = [
 		options: PAGE,
 		Screen: () => <FixtureKitPage state={{ phase: "loading" }} />,
 		title: "Kit page: loading",
+	},
+	{
+		id: "kits-shelf",
+		options: SHELF_PAGE,
+		Screen: () => <FixtureShelf held={SHELF.newest[0]} read={SHELF} />,
+		title: "Kits shelf: every rail (they have the first new one)",
+	},
+	{
+		id: "kits-shelf-need",
+		options: SHELF_PAGE,
+		Screen: () => <FixtureShelf read={SHELF} start="cant-sleep" />,
+		title: "Kits shelf: one need's kits",
+	},
+	{
+		id: "kits-shelf-empty",
+		options: SHELF_PAGE,
+		Screen: () => <FixtureShelf read={EMPTY_SHELF} />,
+		title: "Kits shelf: nothing on it yet",
+	},
+	{
+		id: "kits-shelf-loading",
+		options: SHELF_PAGE,
+		Screen: () => <FixtureShelf read={undefined} />,
+		title: "Kits shelf: loading",
 	},
 	{
 		id: "your-kits",

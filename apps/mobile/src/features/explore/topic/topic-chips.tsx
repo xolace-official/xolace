@@ -1,25 +1,12 @@
-import { useEffect } from "react";
-import { Presets } from "react-native-pulsar";
 import Animated, {
-	interpolateColor,
 	type SharedValue,
 	useAnimatedStyle,
-	useSharedValue,
-	withTiming,
 } from "react-native-reanimated";
-import { AnimatedAppText } from "@/components/shared/app-text";
-import { PressScale } from "@/components/shared/press-scale";
+import { FilterChip } from "@/components/shared/filter-chip";
 import { LinearGradient } from "@/components/shared/styled";
 import { clearOf } from "@/design/clear-of";
-import { PLAY_AS_CHOSEN, REDUCED_FADE_MS } from "@/design/springs";
 import { COPY, type TopicFilter } from "@/features/explore/copy";
-import {
-	EX_TIMING,
-	EXS,
-	PIN_AT,
-	TOPIC,
-} from "@/features/explore/explore-style";
-import { useEffectiveReducedMotion } from "@/lib/motion/use-effective-reduced-motion";
+import { PIN_AT, TOPIC } from "@/features/explore/explore-style";
 import { useTokenColors } from "@/lib/use-token-color";
 
 const C = TOPIC.chips;
@@ -58,7 +45,7 @@ export function TopicChips({
 			]}
 		>
 			{COPY.chips.map((c) => (
-				<Chip
+				<FilterChip
 					key={c.id}
 					label={c.label}
 					on={value === c.id}
@@ -74,67 +61,5 @@ export function TopicChips({
 				/>
 			) : null}
 		</Animated.View>
-	);
-}
-
-function Chip({
-	label,
-	on,
-	onPress,
-}: {
-	label: string;
-	on: boolean;
-	onPress: () => void;
-}) {
-	const [surface, foreground, separator, page] = useTokenColors([
-		"surface",
-		"foreground",
-		"separator",
-		"background",
-	]);
-	const ringOff = clearOf(separator);
-	const reduced = useEffectiveReducedMotion();
-	const p = useSharedValue(on ? 1 : 0);
-	// biome-ignore lint/plugin/no-unreasoned-effect: fades the chip (a Reanimated shared value) on and off.
-	useEffect(() => {
-		p.set(
-			withTiming(on ? 1 : 0, {
-				duration: reduced ? REDUCED_FADE_MS : EX_TIMING.chipMs,
-				...PLAY_AS_CHOSEN,
-			})
-		);
-	}, [on, p, reduced]);
-	const shell = useAnimatedStyle(() => ({
-		backgroundColor: interpolateColor(p.get(), [0, 1], [surface, foreground]),
-		borderColor: interpolateColor(p.get(), [0, 1], [separator, ringOff]),
-	}));
-	const text = useAnimatedStyle(() => ({
-		color: interpolateColor(p.get(), [0, 1], [foreground, page]),
-	}));
-
-	return (
-		<PressScale
-			accessibilityLabel={label}
-			accessibilityRole="button"
-			accessibilityState={{ selected: on }}
-			haptic={on ? undefined : Presets.System.selection}
-			onPress={onPress}
-		>
-			<Animated.View
-				className="justify-center border"
-				style={[
-					{
-						borderRadius: EXS.chip.r,
-						height: EXS.chip.h,
-						paddingHorizontal: EXS.chip.padH,
-					},
-					shell,
-				]}
-			>
-				<AnimatedAppText style={text} variant="callout" weight="medium">
-					{label}
-				</AnimatedAppText>
-			</Animated.View>
-		</PressScale>
 	);
 }

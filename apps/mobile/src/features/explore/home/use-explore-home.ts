@@ -168,12 +168,6 @@ export function useExploreHome(): Home {
 				setHearing(key);
 			},
 			open,
-			openKit: (kitId) => {
-				playSoftPress();
-				pushOnce(() =>
-					router.push({ params: { kitId }, pathname: "/kits/[kitId]" })
-				);
-			},
 			playHere: (t, from, at) => {
 				tap();
 				// A twig's track can be loaded without Xolace+ (ADR 0021): here it only pauses.
@@ -209,6 +203,10 @@ export function useExploreHome(): Home {
 					);
 				}
 				listen.open(c.track, "explore-continue");
+			},
+			seeAllKits: () => {
+				playSoftPress();
+				pushOnce(() => router.push("/kits/shelf"));
 			},
 			stopUsingSessions: () => {
 				setUsesSessions({ usesSessions: false })

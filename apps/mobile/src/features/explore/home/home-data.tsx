@@ -38,10 +38,10 @@ export interface HomeActions {
 	hearEnd: (key: string) => void;
 	hearStart: (key: string, slug: string) => void;
 	open: (it: HomeItem, from: HomeFrom) => void;
-	openKit: (kitId: string) => void;
 	playHere: (t: Playable, from: HomeFrom, at?: number) => void;
 	removeContinue: (c: ContinueCard) => void;
 	resume: (c: ContinueCard) => void;
+	seeAllKits: () => void;
 	stopUsingSessions: () => void;
 }
 
