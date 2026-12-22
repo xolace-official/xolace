@@ -345,7 +345,8 @@ describe("the note to the original's maker", () => {
 	it("doesn't come again after they remove the kit and add it back", async () => {
 		const { kitId, maker, remixer } = await setUp();
 		const installId = await install(remixer, kitId);
-		await remix(remixer, kitId);
+		expect(await remix(remixer, kitId)).toMatchObject({ ok: true });
+		expect(await maker.t.query(api.kits.notices.list, {})).toHaveLength(1);
 		await remixer.t.mutation(api.kits.install.uninstall, { installId });
 		await remixer.root.finishAllScheduledFunctions(vi.runAllTimers);
 
