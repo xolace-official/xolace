@@ -240,6 +240,17 @@ describe("the offer to make a kit", () => {
 		expect(await u.t.query(api.kits.make.offer, { now: NOW })).toBeNull();
 	});
 
+	it("stays away while there are no needs to save a kit with", async () => {
+		const u = await asNewUser();
+		await withTools(u);
+		await u.root.run(async (ctx) => {
+			for (const need of await ctx.db.query("kit_needs").collect()) {
+				await ctx.db.patch("kit_needs", need._id, { active: false });
+			}
+		});
+		expect(await u.t.query(api.kits.make.offer, { now: NOW })).toBeNull();
+	});
+
 	it("stays away with too few that help, with memory off and with kits off", async () => {
 		const u = await asNewUser();
 		await withTools(u, { helped: 2 });

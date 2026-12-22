@@ -86,7 +86,8 @@ function itemWordsOf({ name, tool }: ToolForKit) {
 /**
  * "Make them a kit" (#1191): offered once at least a kit's worth of their own
  * tools keep helping, and only until they've made one. Null hides it: kits
- * switched off, personal memory off, too few such tools, or a kit made.
+ * switched off, personal memory off, too few such tools, a kit made, or no
+ * needs to pick from, which a kit can't be saved without.
  */
 export const offer = query({
 	args: { now: queryNowArg },
@@ -99,7 +100,7 @@ export const offer = query({
 			.query("kits")
 			.withIndex("by_maker", (q) => q.eq("makerUserId", profile._id))
 			.first();
-		if (made) {
+		if (made || (await activeNeeds(ctx)).length === 0) {
 			return null;
 		}
 		const tools = await theirTools(ctx, profile._id, clientNow(args.now));
