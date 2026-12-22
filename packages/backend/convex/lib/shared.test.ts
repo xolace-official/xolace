@@ -195,6 +195,12 @@ describe("lib/shared, the values every client bundles", () => {
 			    "stepMaxChars": 140,
 			    "stepsMax": 6,
 			  },
+			  "KIT_SHELF_LIMITS": {
+			    "kitsPerRail": 10,
+			    "lineMaxChars": 80,
+			    "needLabelMaxChars": 24,
+			    "titleMaxChars": 40,
+			  },
 			  "KIT_TIMER_MINUTES": {
 			    "max": 120,
 			    "min": 1,

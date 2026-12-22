@@ -20,21 +20,10 @@ export type DraftTool = Infer<typeof draftToolValidator>;
 
 /** More tools than a kit holds, so the maker has some to swap in. */
 const TOOLS_OFFERED = 12;
-/** More than the curated list of needs will ever hold. */
-const NEEDS_READ = 200;
 /** More than the exercise bank will ever hold. */
 const EXERCISES_READ = 200;
 /** Lantern reads Xolace picks from, the closest to the kit's line and needs. */
 const READS_OFFERED = 20;
-
-/** The needs a kit can be about, in the team's order. */
-export async function activeNeeds(ctx: QueryCtx) {
-	const needs = await ctx.db.query("kit_needs").take(NEEDS_READ);
-	return needs
-		.filter((need) => need.active)
-		.sort((a, b) => a.order - b.order)
-		.map(({ label, slug }) => ({ label, slug }));
-}
 
 export async function activeExercises(ctx: QueryCtx) {
 	const bank = await ctx.db.query("exercises").take(EXERCISES_READ);

@@ -14,9 +14,9 @@ import { KIT_COVER_KEYS, KIT_LIMITS, KIT_TIMER_MINUTES } from "../lib/shared";
 import { memoryAccess, ownToolChain } from "../memory/gate";
 import { captureKit, madeFromSent } from "./analytics";
 import { contentAvailable } from "./content";
+import { activeNeeds } from "./curation";
 import {
 	activeExercises,
-	activeNeeds,
 	ownReadyPiece,
 	ownTools,
 	remixedItems,

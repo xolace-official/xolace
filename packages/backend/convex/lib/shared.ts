@@ -394,6 +394,15 @@ export const KIT_LIMITS = {
 	stepsMax: 6,
 } as const;
 
+/** What the team writes on the shelf (#1237), kept short enough for a phone. */
+export const KIT_SHELF_LIMITS = {
+	/** Also the most the season's pick holds: a rail shows no more. */
+	kitsPerRail: 10,
+	lineMaxChars: 80,
+	needLabelMaxChars: 24,
+	titleMaxChars: 40,
+} as const;
+
 /** The fixed set of kit covers, by key; an app draws a key it doesn't know as the first. */
 export const KIT_COVER_KEYS = [
 	"dawn",
