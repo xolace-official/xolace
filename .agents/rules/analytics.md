@@ -41,7 +41,8 @@ calls `capture` for that feature:
   (features can't import each other). Only the feature's data hook (`use-*.ts`)
   calls it; parts tell the data hook through an action.
 - `plan` is `free` or `plus` from `usePlusEntitlement().status`. Never send an event
-  that needs the plan while it is `loading`.
+  that needs the plan while it is `loading`. Kindling events call it `tier` and go
+  without it instead (`docs/analytics/kindling.md`).
 
 ## Old clients
 
