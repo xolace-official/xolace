@@ -342,6 +342,17 @@ describe("the note to the original's maker", () => {
 		expect(await maker.t.query(api.kits.notices.list, {})).toEqual([]);
 	});
 
+	it("doesn't come again after they remove the kit and add it back", async () => {
+		const { kitId, maker, remixer } = await setUp();
+		const installId = await install(remixer, kitId);
+		await remix(remixer, kitId);
+		await remixer.t.mutation(api.kits.install.uninstall, { installId });
+		await remixer.root.finishAllScheduledFunctions(vi.runAllTimers);
+
+		await remixed(remixer, kitId);
+		expect(await maker.t.query(api.kits.notices.list, {})).toHaveLength(1);
+	});
+
 	it("doesn't come for a maker's own remix, and the data wipe takes them", async () => {
 		const { kitId, maker, remixer } = await setUp();
 		await remixed(maker, kitId);

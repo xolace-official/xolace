@@ -421,7 +421,7 @@ export const save = mutation({
 		});
 		await awardAchievement(ctx, profile._id, "first-kit-made", now);
 		if (original) {
-			await noteRemix(ctx, original);
+			await noteRemix(ctx, original, kitId);
 		}
 		await captureKit(ctx, "kit_made", profile._id, {
 			from: madeFromSent(args.from),

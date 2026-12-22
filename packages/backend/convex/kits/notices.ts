@@ -13,21 +13,42 @@ import { kitsEnabled } from "./switch";
 const NOTICES_SHOWN = 20;
 const BATCH = 50;
 
+/** Whether they have another kit made from this one, besides `madeId`. */
+async function remixedBefore(
+	ctx: MutationCtx,
+	profileId: Id<"emotional_profiles">,
+	originalId: Id<"kits">,
+	madeId: Id<"kits">
+): Promise<boolean> {
+	for await (const made of ctx.db
+		.query("kits")
+		.withIndex("by_maker", (q) => q.eq("makerUserId", profileId))) {
+		if (made.remixOfKitId === originalId && made._id !== madeId) {
+			return true;
+		}
+	}
+	return false;
+}
+
 /**
  * Someone made their own kit from `original`: a note to its maker, never saying
  * who. Each save makes a new kit, so it's the first from their copy that counts:
- * saving over and over can't add up. None for a team or partner kit, for a maker
- * remixing their own, or for one whose account is being erased.
+ * saving over and over can't add up, nor can removing `original` and adding it
+ * again while they keep a remix of it. None for a team or partner kit, for a
+ * maker remixing their own, or for one whose account is being erased.
  */
 export async function noteRemix(
 	ctx: MutationCtx,
-	{ install, kit }: { install: Doc<"kit_installs">; kit: Doc<"kits"> }
+	{ install, kit }: { install: Doc<"kit_installs">; kit: Doc<"kits"> },
+	/** The kit they just made from it. */
+	madeId: Id<"kits">
 ): Promise<void> {
 	const maker = kit.makerUserId;
 	if (
 		!maker ||
 		maker === install.emotionalProfileId ||
 		install.remixNoted ||
+		(await remixedBefore(ctx, install.emotionalProfileId, kit._id, madeId)) ||
 		(await beingErased(ctx, maker))
 	) {
 		return;
