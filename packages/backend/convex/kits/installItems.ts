@@ -201,6 +201,17 @@ export async function sayableItemName(
 			.first();
 		labels.push(slug.replaceAll("-", " "), ...(need ? [need.label] : []));
 	}
+	// The kit's name or a need's label said whole, small words and all ("Here
+	// and now sunset" in a kit called "Here and now"), gives the kit away.
+	const spoken = ` ${tokensOf(name).join(" ")} `;
+	if (
+		[kit.name, ...labels].some((phrase) => {
+			const said = tokensOf(phrase).join(" ");
+			return said !== "" && spoken.includes(` ${said} `);
+		})
+	) {
+		return;
+	}
 	const words = wordsOf(name);
 	const kept = [kit.name, ...labels].join(" ");
 	// A name of only small words ("Here and now") is matched on all of them,

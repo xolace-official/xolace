@@ -900,4 +900,18 @@ describe("a kit timer's end notice", () => {
 		expect(read?.name).toBe("Here and now");
 		expect(read?.sayable).toBeUndefined();
 	});
+
+	it("withholds a name that says the kit's whole name of small words", async () => {
+		const u = await asNewUser();
+		const copy = await install(
+			u,
+			await seedKit(u, "Here and now", timerItem("Here and now sunset"))
+		);
+		const read = await u.t.query(api.kits.itemUse.timer, {
+			installId: copy._id,
+			itemKey: copy.items[0]?.itemKey ?? "",
+		});
+		expect(read?.name).toBe("Here and now sunset");
+		expect(read?.sayable).toBeUndefined();
+	});
 });
