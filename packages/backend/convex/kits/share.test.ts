@@ -16,8 +16,16 @@ import type { MadeItem } from "./validators";
 
 const store = vi.hoisted(() => new Map<string, FakeRagEntry>());
 const mocks = vi.hoisted(() => () => import("../test/mocks.helpers"));
+const captured = vi.hoisted(
+	() => [] as { event: string; properties: object }[]
+);
 vi.mock("../posthog", () => ({
-	posthog: { capture: () => Promise.resolve() },
+	posthog: {
+		capture: (_ctx: unknown, event: (typeof captured)[number]) => {
+			captured.push(event);
+			return Promise.resolve();
+		},
+	},
 }));
 vi.mock("../lib/aggregates", async () => (await mocks()).aggregatesMock());
 vi.mock("../rag", async () => (await mocks()).ragFake(store));
@@ -81,6 +89,7 @@ beforeEach(() => {
 	care.about = "";
 	care.asked.length = 0;
 	care.says = { kind: "pass" };
+	captured.length = 0;
 	store.clear();
 	vi.useFakeTimers();
 	vi.setSystemTime(NOW);
@@ -739,5 +748,58 @@ describe("a kit link that comes in", () => {
 		expect(await opens(NOW + 72 * HOUR)).toBe(false);
 		vi.setSystemTime(NOW + 72 * HOUR);
 		expect(await opens(NOW + 72 * HOUR)).toBe(true);
+	});
+
+	it("is asked for after onboarding only with kits on and no safeguard", async () => {
+		const { friend } = await setUp();
+		const asks = () => friend.t.query(api.kits.share.asksForLink, { now: NOW });
+		expect(await asks()).toBe(true);
+		vi.stubEnv("KITS_ENABLED", "false");
+		expect(await asks()).toBe(false);
+		vi.unstubAllEnvs();
+		await seedSession(friend.root, friend.profileId, {
+			createdAt: NOW - HOUR,
+			safeguardLevel: "elevated",
+		});
+		expect(await asks()).toBe(false);
+	});
+
+	it("keeps on the copy how it came in after an install, and sends that without the link", async () => {
+		for (const source of [
+			"link_after_install_referrer",
+			"link_after_install_paste",
+		] as const) {
+			captured.length = 0;
+			const { friend, maker } = await setUp();
+			const { kitId } = await made(maker);
+			const shareId = await shared(maker, kitId);
+			const result = await friend.t.mutation(api.kits.install.add, {
+				acknowledgedUnreviewed: true,
+				shareId,
+				source,
+			});
+			const install = await friend.root.run((ctx) =>
+				ctx.db
+					.query("kit_installs")
+					.withIndex("by_emotionalProfileId_and_kitId", (q) =>
+						q.eq("emotionalProfileId", friend.profileId)
+					)
+					.unique()
+			);
+			expect(result).toMatchObject({ existing: false, ok: true });
+			expect(install?.source).toBe(source);
+			expect(install?.linkId).toBeDefined();
+			expect(captured.filter((e) => e.event === "kit_installed")).toEqual([
+				expect.objectContaining({
+					properties: {
+						install_source: source,
+						item_count: 3,
+						kit_source: "link_only",
+						maker_type: "user",
+					},
+				}),
+			]);
+			expect(JSON.stringify(captured)).not.toContain(shareId);
+		}
 	});
 });
