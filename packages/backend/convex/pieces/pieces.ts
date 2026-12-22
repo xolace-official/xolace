@@ -2,10 +2,12 @@ import {
 	paginationOptsValidator,
 	paginationResultValidator,
 } from "convex/server";
-import { ConvexError, v } from "convex/values";
+import { ConvexError, type Infer, v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import { mutation, type QueryCtx, query } from "../_generated/server";
 import { r2 } from "../ai/paths/audioTracks";
+import { theirInstalledItem } from "../kits/installItems";
+import { kitsEnabled } from "../kits/switch";
 import { requireAuth } from "../lib/auth";
 import { clientNow, queryNowArg } from "../lib/queryClock";
 import { ERROR_CODES, PIECE_TITLE_MAX_CHARS } from "../lib/shared";
@@ -276,23 +278,60 @@ export async function readyOwn(ctx: QueryCtx, pieceId: Id<"pieces">) {
 		: null;
 }
 
+/** The kit item a piece was opened from: their installed kit, and which item. */
+const kitItemValidator = v.object({
+	installId: v.id("kit_installs"),
+	itemKey: v.string(),
+});
+
+/**
+ * A ready piece the caller may play: their own, or the maker's piece in a kit
+ * they have (#1239), named by the item it was opened from. Checked on every
+ * read, so it stops with the kit: removed, taken down, or kits switched off.
+ * From a kit it's called what its maker called it, never by the words it was
+ * made from (`kitName`, the item's own name, stands in).
+ */
+async function readyToPlay(
+	ctx: QueryCtx,
+	pieceId: Id<"pieces">,
+	kitItem: Infer<typeof kitItemValidator> | undefined
+): Promise<{ kitName?: string; piece: PieceRow } | null> {
+	const own = await readyOwn(ctx, pieceId);
+	if (own || !kitItem || !kitsEnabled()) {
+		return own && { piece: own };
+	}
+	const { profile } = await requireAuth(ctx);
+	const found = await theirInstalledItem(
+		ctx,
+		profile._id,
+		kitItem.installId,
+		kitItem.itemKey
+	);
+	if (found?.item.kind !== "piece" || found.item.contentKey !== pieceId) {
+		return null;
+	}
+	const piece = await ctx.db.get("pieces", pieceId);
+	return piece?.state === "ready" ? { kitName: found.item.name, piece } : null;
+}
+
 const lengthSec = (p: PieceRow) =>
 	(p.durationMs ?? p.lengthS * MS_PER_S) / MS_PER_S;
 
 /**
- * A ready piece's signed link, for its maker only: anyone else, or a piece
- * not ready, gets null. No Plus gate; apart from the library's
+ * A ready piece's signed link, for its maker, or for someone playing it from
+ * a kit they have (`kitItem`): anyone else, or a piece not ready, gets null. No Plus gate; apart from the library's
  * `paths.getBoundAudioTrack`, so nothing records a listen.
  */
 export const playable = query({
 	args: {
+		kitItem: v.optional(kitItemValidator),
 		// When the client asks, rounded to the minute so a fresh ask gets a
 		// freshly signed link; `expiresAt` counts from it.
 		now: queryNowArg,
 		pieceId: v.id("pieces"),
 	},
-	handler: async (ctx, { pieceId, ...args }) => {
-		const piece = await readyOwn(ctx, pieceId);
+	handler: async (ctx, { kitItem, pieceId, ...args }) => {
+		const piece = (await readyToPlay(ctx, pieceId, kitItem))?.piece;
 		if (!piece?.audioKey) {
 			return null;
 		}
@@ -313,26 +352,28 @@ export const playable = query({
 });
 
 /**
- * A ready piece as the full-screen player shows it, for its maker
- * only: anyone else, or a piece not ready, gets null. A sung piece carries
+ * A ready piece as the full-screen player shows it, for its maker, or for
+ * someone playing it from a kit they have (`kitItem`): anyone else, or a piece
+ * not ready, gets null. A sung piece carries
  * its word timings, which the lyrics follow; an instrumental carries none.
  */
 export const listen = query({
-	args: { pieceId: v.id("pieces") },
-	handler: async (ctx, { pieceId }) => {
-		const piece = await readyOwn(ctx, pieceId);
-		if (!piece) {
+	args: { kitItem: v.optional(kitItemValidator), pieceId: v.id("pieces") },
+	handler: async (ctx, { kitItem, pieceId }) => {
+		const found = await readyToPlay(ctx, pieceId, kitItem);
+		if (!found) {
 			return null;
 		}
+		const { kitName, piece } = found;
 		const words = piece.instrumental ? undefined : piece.wordTimestamps;
 		return {
 			_id: piece._id,
 			durationSec: lengthSec(piece),
 			instrumental: piece.instrumental,
-			isNew: piece.playedAt === undefined,
+			isNew: kitName === undefined && piece.playedAt === undefined,
 			origin: piece.origin,
 			...(piece.peaks && { peaks: piece.peaks }),
-			title: titleOf(piece) ?? piece.description,
+			title: titleOf(piece) ?? kitName ?? piece.description,
 			...(words?.length && { words }),
 		};
 	},

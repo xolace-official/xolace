@@ -106,8 +106,12 @@ export const pieceComposedValidator = v.object({
 
 export type PieceComposed = Infer<typeof pieceComposedValidator>;
 
-/** Where a piece was started: the Make tab, or a Kindling twig's offer. */
+/**
+ * Where a piece was started: the Make tab, a Kindling twig's offer, or "Make a
+ * piece for this kit" in the kit maker (#1239).
+ */
 export const pieceOriginValidator = v.union(
 	v.literal("make"),
-	v.literal("kindling")
+	v.literal("kindling"),
+	v.literal("kit")
 );

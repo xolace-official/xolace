@@ -158,6 +158,7 @@ const generate = (
 		requestId: string;
 		lengthS: number;
 		price: number;
+		forKit: true;
 		tappedAt: number;
 	}> = {}
 ) =>
@@ -201,6 +202,15 @@ describe("generating a piece (#997)", () => {
 			}),
 			expect.objectContaining({ kind: "refill" }),
 		]);
+	});
+
+	it("keeps that a piece was made for a kit (#1239)", async () => {
+		const user = await maker();
+		await generate(user, { forKit: true });
+		const [piece] = await user.root.run((ctx) =>
+			ctx.db.query("pieces").collect()
+		);
+		expect(piece?.origin).toBe("kit");
 	});
 
 	it("asks ElevenLabs for a plan, then composes it at exactly the length paid for", async () => {

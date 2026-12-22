@@ -111,6 +111,8 @@ export async function makingPiece(
 }
 
 const tapArgs = {
+	/** Tapped from "Make a piece for this kit" (#1239): the piece's origin. */
+	forKit: v.optional(v.literal(true)),
 	lengthS: v.number(),
 	price: v.number(),
 	requestId: v.string(),
@@ -123,6 +125,13 @@ const tapArgs = {
 };
 const tapValidator = v.object(tapArgs);
 type Tap = Infer<typeof tapValidator>;
+
+function originOf(tap: Tap): Doc<"pieces">["origin"] {
+	if (tap.twigId) {
+		return "kindling";
+	}
+	return tap.forKit ? "kit" : "make";
+}
 
 async function answerBefore(
 	ctx: QueryCtx,
@@ -265,6 +274,7 @@ export const hold = internalMutation({
 			await captureBlocked(ctx, profile._id, "short", tap.lengthS);
 			return { outcome: "short" as const, price, total };
 		}
+		const origin = originOf(tap);
 		const earlier = madeFrom && (await ctx.db.get("pieces", madeFrom));
 		const pieceId = await ctx.db.insert("pieces", {
 			description,
@@ -277,7 +287,7 @@ export const hold = internalMutation({
 			}),
 			modelId: PIECE_MODEL_ID,
 			...(sections && { sections }),
-			origin: tap.twigId ? "kindling" : "make",
+			origin,
 			price,
 			requestedAt: now,
 			requestId: tap.requestId,
@@ -301,7 +311,7 @@ export const hold = internalMutation({
 			...startedFlags(composed, { lyrics, sections }),
 			length_s: tap.lengthS,
 			made_again: earlier?.emotionalProfileId === profile._id,
-			origin: tap.twigId ? "kindling" : "make_tab",
+			origin: origin === "make" ? "make_tab" : origin,
 			pieceId,
 			plan: await planOf(ctx, profile._id),
 			price,

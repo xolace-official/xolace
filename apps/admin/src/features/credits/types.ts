@@ -80,6 +80,7 @@ export const REFUSAL_LABEL: Record<RefusalKind, string> = {
 /** Where a piece was started (#1010). */
 export const ORIGIN_LABEL: Record<MakerPiece["origin"], string> = {
 	kindling: "Kindling",
+	kit: "Support kit",
 	make: "Make tab",
 };
 
