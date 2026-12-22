@@ -170,6 +170,28 @@ describe("what a device stored before link kinds", () => {
 		expect(links.takePendingLink(GIFT)).toEqual({ type: "prompt" });
 	});
 
+	it("forgets an opened link on the device too, though async writes can land out of order", async () => {
+		vi.resetModules();
+		const { default: storage } = await import("expo-sqlite/kv-store");
+		const write = storage.setItem.bind(storage);
+		const landing: (() => unknown)[] = [];
+		// expo-sqlite's async writes run on a concurrent queue: worst case, newest first.
+		const setItem = vi
+			.spyOn(storage, "setItem")
+			.mockImplementation((name, value) => {
+				landing.unshift(() => write(name, value));
+				return Promise.resolve();
+			});
+		const before = await import("./pending-links");
+		before.keepLink(OTHER, "xyz", "paste");
+		expect(before.takePendingLink(OTHER)).toEqual(link("xyz", "paste"));
+		await Promise.all(landing.map((land) => land()));
+		setItem.mockRestore();
+		vi.resetModules();
+		const relaunched = await import("./pending-links");
+		expect(relaunched.takePendingLink(OTHER)).toBe(null);
+	});
+
 	it("writes a gift code where a rolled-back bundle reads it", async () => {
 		vi.resetModules();
 		const { default: storage } = await import("expo-sqlite/kv-store");

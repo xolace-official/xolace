@@ -36,6 +36,9 @@ vi.mock("expo-sqlite/kv-store", () => {
 				store.set(name, value);
 				return Promise.resolve();
 			},
+			setItemSync: (name: string, value: string) => {
+				store.set(name, value);
+			},
 		},
 	};
 });
