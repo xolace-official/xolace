@@ -40,7 +40,11 @@ describe("a kit's share link", () => {
 		for (const text of [`(${url})`, `${url}, it helped.`, `Kit:${url}!`]) {
 			expect(kitFromPaste(text), text).toBe(ID);
 		}
-		expect(kitFromPaste(`https://evil.example/kit/${ID}`)).toBeUndefined();
+		expect(kitFromPaste(`xolace://kit/${ID}`)).toBe(ID);
+		for (const other of ["https://evil.example", "foo://", "xolace.evil://"]) {
+			expect(kitFromPaste(`${other}/kit/${ID}`), other).toBeUndefined();
+			expect(kitFromPaste(`${other}kit/${ID}`), other).toBeUndefined();
+		}
 		expect(
 			kitFromPaste(
 				`https://evil.example/?u=https://app.xolaceinc.com/kit/${ID}`
