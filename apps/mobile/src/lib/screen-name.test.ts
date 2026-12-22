@@ -33,6 +33,17 @@ describe("screenName", () => {
 		);
 	});
 
+	it("never says which kit was opened, or whose piece played from one", () => {
+		const id = "r17dw31t3b6jpka0cyzhp0qj9d8mkts8";
+		expect(screenName(`/kits/${id}`)).toBe("/kits/[kitId]");
+		expect(screenName(`/pieces/${id}`)).toBe("/pieces/[id]");
+		expect(screenName("/kits/make/item")).toBe("/kits/make/item");
+		expect(screenName("/pieces/compose")).toBe("/pieces/compose");
+		for (const param of ["kitId", "installId", "itemKey"]) {
+			expect(OBSERVE_FILTERED_PARAMS).toContain(param);
+		}
+	});
+
 	it("never names a letter id among the letters screens", () => {
 		const paths = [
 			"/letters",
