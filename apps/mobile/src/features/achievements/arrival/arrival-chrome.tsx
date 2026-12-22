@@ -95,6 +95,7 @@ export function ArrivalChrome({
 						borderRadius: CTA_H / 2,
 						height: CTA_H,
 					}}
+					testID="arrival-next"
 				>
 					<CtaLabel color={ctaInk} eng={eng} first={first} total={total} />
 				</PressScale>

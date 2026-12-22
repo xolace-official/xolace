@@ -1,6 +1,10 @@
+import type { ComponentType } from "react";
 import { ScrollView, View } from "react-native";
 import { Loading } from "@/components/shared/loading";
+import type { RailCardProps } from "@/components/support-kit/kit-card";
+import { KitRail } from "@/components/support-kit/kit-rail";
 import { HOME } from "@/features/explore/copy";
+import { HOME_S } from "@/features/explore/explore-style";
 import { useHome } from "@/features/explore/home/home-data";
 import {
 	fromShort,
@@ -21,7 +25,6 @@ import {
 	ShortSkeleton,
 	TilesSkeleton,
 } from "@/features/explore/home/parts/home-skeletons";
-import { KitsShelf } from "@/features/explore/home/parts/kits-shelf";
 import {
 	HourList,
 	ShortShelf,
@@ -32,7 +35,12 @@ import { useMiniPlayerInset } from "@/lib/now-playing/now-playing-store";
 const DOORS_TOP = 8;
 const BOTTOM = 40;
 
-export function HomeScreen() {
+/** `KitCard`: a support kit's card with its peek, which the kits feature draws. */
+export function HomeScreen({
+	KitCard,
+}: {
+	KitCard: ComponentType<RailCardProps>;
+}) {
 	const { state, actions } = useHome();
 	const playerInset = useMiniPlayerInset();
 	const { cont, featured, forYou, fresh, hour, kits, short } = state;
@@ -55,8 +63,17 @@ export function HomeScreen() {
 				</HomeSection>
 			) : null}
 			{kits ? (
-				<HomeSection title={kits.title} why={kits.line}>
-					<KitsShelf kits={kits.kits} />
+				<HomeSection
+					onSeeAll={actions.seeAllKits}
+					title={kits.title}
+					why={kits.line}
+				>
+					<KitRail
+						Card={KitCard}
+						gutter={HOME_S.gutter}
+						kits={kits.kits}
+						testID="kits-shelf"
+					/>
 				</HomeSection>
 			) : null}
 			{featured === null ? null : (

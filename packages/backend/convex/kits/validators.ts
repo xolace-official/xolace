@@ -31,6 +31,9 @@ export const creditValidator = v.union(
 );
 export type KitCredit = Infer<typeof creditValidator>;
 
+/** Who on the team changed something, by their Clerk id, and when. */
+export const changeValidator = v.object({ at: v.number(), by: v.string() });
+
 export const shelfStateValidator = v.union(
 	v.literal("none"),
 	v.literal("listed"),

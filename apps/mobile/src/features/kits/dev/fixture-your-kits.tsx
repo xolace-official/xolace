@@ -3,7 +3,7 @@ import { YourKitsProvider } from "../mine/your-kits-data";
 import type { RemixNotice, YourKitsState } from "../mine/your-kits-model";
 import { YourKitsScreen } from "../mine/your-kits-screen";
 
-/** "Your kits" on fixtures: no backend; a row opens nothing, Find a kit goes to Explore. */
+/** "Your kits" on fixtures: no backend; a row opens nothing, Find a kit goes to the shelf. */
 export function FixtureYourKits({
 	remixed = [],
 	state,
@@ -15,7 +15,7 @@ export function FixtureYourKits({
 		<YourKitsProvider
 			value={{
 				actions: {
-					findAKit: () => router.dismissTo("/explore"),
+					findAKit: () => router.push("/kits/shelf"),
 					makeAKit: () => undefined,
 					makeFromScratch: () => undefined,
 					openKit: () => undefined,

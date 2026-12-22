@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
 	KIT_LINK,
 	kitFromLink,
+	kitFromPaste,
 	kitFromReferrer,
 	kitLinkHref,
 } from "./kit-link-model";
@@ -30,6 +31,26 @@ describe("a kit's share link", () => {
 			kitFromLink("xolace://kit/..%2Fsettings%2Faccount0")
 		).toBeUndefined();
 		expect(kitFromReferrer("gift_K7QX29PM")).toBeUndefined();
+	});
+
+	it("is found in what someone pasted, and nothing else is", () => {
+		const url = `https://app.xolaceinc.com/kit/${ID}`;
+		expect(kitFromPaste(`${url}\n`)).toBe(ID);
+		expect(kitFromPaste(`Try this one: ${url} it helped me`)).toBe(ID);
+		for (const text of [`(${url})`, `${url}, it helped.`, `Kit:${url}!`]) {
+			expect(kitFromPaste(text), text).toBe(ID);
+		}
+		expect(kitFromPaste(`xolace://kit/${ID}`)).toBe(ID);
+		for (const other of ["https://evil.example", "foo://", "xolace.evil://"]) {
+			expect(kitFromPaste(`${other}/kit/${ID}`), other).toBeUndefined();
+			expect(kitFromPaste(`${other}kit/${ID}`), other).toBeUndefined();
+		}
+		expect(
+			kitFromPaste(
+				`https://evil.example/?u=https://app.xolaceinc.com/kit/${ID}`
+			)
+		).toBeUndefined();
+		expect(kitFromPaste(ID)).toBeUndefined();
 	});
 
 	it("goes to the kit's real route, at the very path the opener watches for", () => {

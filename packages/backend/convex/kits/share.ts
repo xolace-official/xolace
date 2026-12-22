@@ -508,6 +508,28 @@ export const stop = mutation({
 	),
 });
 
+/** No safeguard holds a kit link back now. For at most three days (`linksOpen`). */
+async function noSafeguardOn(
+	ctx: QueryCtx,
+	profileId: Id<"emotional_profiles">,
+	clock: number | undefined
+): Promise<boolean> {
+	const now = hourlyNow(clock);
+	const latest = await ctx.db
+		.query("sessions")
+		.withIndex("by_profile_time", (q) => q.eq("emotionalProfileId", profileId))
+		.order("desc")
+		.first();
+	if (
+		latest &&
+		safeguardActiveOn(latest) &&
+		latest.createdAt > now - ESCALATION_HOLD_MS
+	) {
+		return false;
+	}
+	return !(await escalatedRecently(ctx, profileId, now));
+}
+
 /**
  * Whether a kit link that came in may open now (#1194): not while the
  * safeguard is on, when it waits on the phone. For at most three days, so a
@@ -521,22 +543,20 @@ export const linksOpen = query({
 	args: { now: queryNowArg },
 	handler: async (ctx, args) => {
 		const { profile } = await requireAuth(ctx);
-		const now = hourlyNow(args.now);
-		const latest = await ctx.db
-			.query("sessions")
-			.withIndex("by_profile_time", (q) =>
-				q.eq("emotionalProfileId", profile._id)
-			)
-			.order("desc")
-			.first();
-		if (
-			latest &&
-			safeguardActiveOn(latest) &&
-			latest.createdAt > now - ESCALATION_HOLD_MS
-		) {
-			return false;
-		}
-		return !(await escalatedRecently(ctx, profile._id, now));
+		return await noSafeguardOn(ctx, profile._id, args.now);
+	},
+	returns: v.boolean(),
+});
+
+/**
+ * Whether the app may ask for a kit link after a sign-in, with iOS's Paste
+ * button (#1242): kits are switched on, and a link pasted now would open.
+ */
+export const asksForLink = query({
+	args: { now: queryNowArg },
+	handler: async (ctx, args) => {
+		const { profile } = await requireAuth(ctx);
+		return kitsEnabled() && (await noSafeguardOn(ctx, profile._id, args.now));
 	},
 	returns: v.boolean(),
 });

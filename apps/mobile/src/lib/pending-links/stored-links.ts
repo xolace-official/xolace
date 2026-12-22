@@ -46,6 +46,7 @@ const validKept = (value: unknown): KeptLink | undefined => {
 		return;
 	}
 	return {
+		asked: kept.asked === true,
 		newerThanReferrer: kept.newerThanReferrer === true,
 		origin: isLinkOrigin(kept.origin) ? kept.origin : "link",
 		promptDue: kept.promptDue === true,
@@ -78,6 +79,7 @@ export function validStored(stored: unknown): Partial<Stored> {
 	// Gifts-only data, or written by a rolled-back bundle (which drops `kept`).
 	if ("code" in fields || "promptDue" in fields) {
 		kept[FIRST_KIND] ??= {
+			asked: false,
 			newerThanReferrer: giftsOnly && fields.referrerRead === true,
 			origin: "link",
 			promptDue: fields.promptDue === true,

@@ -5,6 +5,7 @@ import { Loading } from "@/components/shared/loading";
 import { PressScale } from "@/components/shared/press-scale";
 import type { KitNeed } from "@/components/support-kit/support-kit-model";
 import { cn } from "@/lib/cn";
+import { NO_AUTOCAPTURE } from "@/lib/no-autocapture";
 import { MAKE_KIT } from "../copy";
 import { WordsField } from "../item/words-field";
 import { useMakeKitScreen } from "../make-data";
@@ -12,7 +13,10 @@ import type { MakeKit } from "../make-model";
 
 const COPY = MAKE_KIT.steps.when;
 
-/** For when: the moment it's for, in their words, and one to three needs. */
+/**
+ * For when: the moment it's for, in their words, and one to three needs. The
+ * needs' taps never reach PostHog: a need says what someone is going through.
+ */
 export function WhenStep({
 	kit,
 	needs,
@@ -38,7 +42,7 @@ export function WhenStep({
 				{COPY.line}
 			</AppText>
 			{needs ? (
-				<View className="flex-row flex-wrap gap-2">
+				<View className="flex-row flex-wrap gap-2" {...NO_AUTOCAPTURE}>
 					{needs.map(({ label, slug }) => {
 						const on = kit.needs.includes(slug);
 						return (

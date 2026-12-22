@@ -1,3 +1,4 @@
+import { opensKitPrompt } from "@/features/kits/link/kit-link-model";
 import { LINK_KINDS } from "@/features/navigation/link-kinds";
 import { noteWidgetOpen } from "@/features/widgets/widget-opens";
 import { lanternSystemPath } from "@/lib/lantern-share-links";
@@ -27,6 +28,9 @@ export function redirectSystemPath({
 }) {
 	try {
 		noteWidgetOpen(path);
+		if (opensKitPrompt(path)) {
+			return heldLinkPath(initial);
+		}
 		const held = navigationHeld();
 		const route = routeKeepingLinks(LINK_KINDS, path, held);
 		return route === null

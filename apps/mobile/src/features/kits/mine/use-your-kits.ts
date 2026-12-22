@@ -30,7 +30,8 @@ export function useYourKits(): YourKitsScreenData {
 	}, [contacts, mine]);
 	return {
 		actions: {
-			findAKit: () => router.dismissTo("/explore"),
+			findAKit: () =>
+				router.push({ params: { from: "yours" }, pathname: "/kits/shelf" }),
 			makeAKit: () => {
 				playSoftPress();
 				router.push({ params: { prompted: "1" }, pathname: "/kits/make" });

@@ -105,6 +105,16 @@ export const KIT_PAGE = {
 	yours: "You made this kit",
 } as const;
 
+/** Pasting a kit's link after a sign-in, for a new iPhone install (#1242). */
+export const KIT_PASTE = {
+	// iOS turns down a paste of something copied a while ago, and tells the app
+	// nothing, so the line says what to do when the button stays quiet.
+	line: "Paste it here. If nothing happens, tap the link again.",
+	notALink: "That isn't a kit link. Copy the link again, then tap Paste.",
+	notNow: "Not now",
+	title: "Got a kit link?",
+} as const;
+
 /** Every string on "Your kits". */
 export const YOUR_KITS = {
 	closed: "Kits aren't available right now",

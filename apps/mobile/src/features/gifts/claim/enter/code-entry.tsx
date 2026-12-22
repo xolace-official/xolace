@@ -1,9 +1,10 @@
 import { useState } from "react";
-import { TextInput, View } from "react-native";
+import { TextInput, type TextInputInstance, View } from "react-native";
 import { Footnote, SettingsCard } from "@/components/settings-kit/parts";
 import { SheetButton } from "@/components/settings-kit/sheet-button";
 import { GIFTS_COPY } from "../../copy";
 import { enteredCode } from "../claim-model";
+import { useFocusWhen } from "./use-focus-when";
 
 const C = GIFTS_COPY.claim.enter;
 /** Room for a code typed with spaces and a dash, not an essay. */
@@ -40,12 +41,15 @@ export function useCodeEntry(onCode: (code: string) => void) {
 
 /** The code field and the line under it; the button is the caller's. */
 export function CodeField({
+	autoFocus = true,
 	entry,
 	footnote = C.footnote,
 }: {
+	autoFocus?: boolean;
 	entry: CodeEntryState;
 	footnote?: string;
 }) {
+	const field = useFocusWhen<TextInputInstance>(autoFocus);
 	return (
 		<>
 			<SettingsCard className="px-4 py-3">
@@ -55,13 +59,14 @@ export function CodeField({
 					autoCapitalize="characters"
 					autoComplete="off"
 					autoCorrect={false}
-					autoFocus
+					autoFocus={autoFocus}
 					className="py-2 text-center font-semibold text-[22px] text-foreground tracking-[3px]"
 					maxLength={MAX_TYPED}
 					onChangeText={entry.setTyped}
 					onSubmitEditing={entry.next}
 					placeholder={C.placeholder}
 					placeholderTextColorClassName="accent-foreground/30"
+					ref={field}
 					returnKeyType="go"
 					spellCheck={false}
 					value={entry.typed}
@@ -93,16 +98,18 @@ export function CodeNextButton({ entry }: { entry: CodeEntryState }) {
  * Settings › Claim a gift keeps its button over the keyboard instead.
  */
 export function CodeEntry({
+	autoFocus,
 	onCode,
 	footnote,
 }: {
+	autoFocus?: boolean;
 	onCode: (code: string) => void;
 	footnote?: string;
 }) {
 	const entry = useCodeEntry(onCode);
 	return (
 		<>
-			<CodeField entry={entry} footnote={footnote} />
+			<CodeField autoFocus={autoFocus} entry={entry} footnote={footnote} />
 			<View className="px-gutter">
 				<CodeNextButton entry={entry} />
 			</View>

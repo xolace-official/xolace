@@ -22,6 +22,7 @@
     "lucide-react": "catalog:",
     "next": "catalog:",
     "next-themes": "catalog:",
+    "posthog-js": "^1.467.4",
     "react": "catalog:",
     "react-dom": "catalog:",
     "sonner": "catalog:",

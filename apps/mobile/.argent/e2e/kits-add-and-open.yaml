@@ -7,6 +7,13 @@ requires:
   platform: ios
 steps:
   - run: sign-in-onboarded
+  # A phone with a Xolace widget on its home screen earns "Within reach" too,
+  # a few seconds later.
+  - wait: 8000
+  - when: { visible: { id: arrival-close } }
+    steps:
+      - tap: { id: arrival-close }
+      - await: { hidden: { id: arrival-close } }
   - echo: On Today. Open Explore; expect the kits shelf
   - tap: { id: tab-explore }
   - await: { visible: { id: kits-shelf-0 }, timeout: 15000 }
@@ -20,9 +27,11 @@ steps:
   - await: { visible: { id: kit-in-your-kits }, timeout: 10000 }
   - assert: { hidden: { id: kit-add } }
   # A first add earns "Borrowed a kit"; its moment covers the page.
+  # The "Added" toast is over its close button, so leave by the one below.
   - when: { visible: { id: arrival-close } }
     steps:
-      - tap: { id: arrival-close }
+      - wait: 1500
+      - tap: { id: arrival-next }
       - await: { hidden: { id: arrival-close } }
   - echo: Open the exercise item; expect Sit with this
   - scroll-to: { target: { id: kit-item-open-0 } }

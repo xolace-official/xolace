@@ -1,4 +1,5 @@
 import { fitSheet, type RootScreen } from "@/lib/root-screen";
+import { KIT_SHELF } from "./shelf/copy";
 
 export const kitsScreens: readonly RootScreen[] = [
 	{
@@ -9,6 +10,17 @@ export const kitsScreens: readonly RootScreen[] = [
 			headerShadowVisible: false,
 			headerShown: true,
 			title: "Your kits",
+		},
+	},
+	// Explore's "See all" and "Find a kit" (#1237).
+	{
+		capture: "follows",
+		name: "kits/shelf",
+		options: {
+			headerBackButtonDisplayMode: "minimal",
+			headerShadowVisible: false,
+			headerShown: true,
+			title: KIT_SHELF.title,
 		},
 	},
 	{
@@ -46,4 +58,5 @@ export const kitsScreens: readonly RootScreen[] = [
 	},
 	{ capture: "follows", name: "kits/reach-out", options: fitSheet },
 	{ capture: "follows", name: "kits/share", options: fitSheet },
+	{ capture: "follows", name: "kits/link", options: fitSheet },
 ];

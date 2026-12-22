@@ -1,5 +1,6 @@
 import { Stack } from "expo-router";
 import { useState } from "react";
+import { KitCard } from "@/components/support-kit/kit-card";
 import {
 	CONT,
 	FEATURED,
@@ -83,10 +84,10 @@ export function FixtureHome({
 		hearEnd: (key) => setHeard((h) => (h === key ? null : h)),
 		hearStart: setHeard,
 		open: () => undefined,
-		openKit: () => undefined,
 		playHere: (t) => play(t.slug),
 		removeContinue: (c) => setCont((all) => all.filter((x) => x.id !== c.id)),
 		resume: () => undefined,
+		seeAllKits: () => undefined,
 		stopUsingSessions: () => setNamed(false),
 	};
 	return (
@@ -95,7 +96,7 @@ export function FixtureHome({
 				hideWhenScrolling={false}
 				placeholder="Search audio, music and Lantern"
 			/>
-			<HomeScreen />
+			<HomeScreen KitCard={KitCard} />
 		</HomeProvider>
 	);
 }

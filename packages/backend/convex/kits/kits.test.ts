@@ -946,3 +946,32 @@ describe("What Xolace remembers", () => {
 		).toEqual(reset);
 	});
 });
+
+describe("kits.mine.ids", () => {
+	it("lists the kits they have a copy of, and the ones they made with or without one", async () => {
+		const u = await asNewUser(1);
+		const other = await asNewUser(2, u.root);
+		const theirs = await seedExamKit(u);
+		const made = await seedExamKit(u);
+		await seedExamKit(u);
+		await u.root.run((ctx) =>
+			ctx.db.patch("kits", made, {
+				makerType: "user",
+				makerUserId: u.profileId,
+			})
+		);
+		await u.t.mutation(api.kits.install.add, {
+			kitId: theirs,
+			source: "shelf",
+		});
+
+		expect(await u.t.query(api.kits.mine.ids, {})).toEqual({
+			installed: [theirs],
+			made: [made],
+		});
+		expect(await other.t.query(api.kits.mine.ids, {})).toEqual({
+			installed: [],
+			made: [],
+		});
+	});
+});

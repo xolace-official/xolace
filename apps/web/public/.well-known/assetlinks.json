@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.xolaceincorg.xolace",
+      "sha256_cert_fingerprints": [
+        "E6:B3:1E:44:DB:89:2F:47:F4:B2:21:31:E0:C9:7B:74:E6:1C:32:4F:13:81:D6:8D:EF:66:42:F9:4F:C2:DF:0E"
+      ]
+    }
+  }
+]

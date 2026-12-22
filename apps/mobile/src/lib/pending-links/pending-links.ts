@@ -1,56 +1,30 @@
-import { create } from "zustand";
-import { createJSONStorage, persist } from "zustand/middleware";
-import { zustandJSONStorage } from "@/lib/storage/unified-storage";
-import { anyLinkOpener, clearLinkOpeners, linkOpener } from "./link-openers";
+import {
+	anyLinkOpener,
+	canPromptFor,
+	clearLinkOpeners,
+	linkOpener,
+	useLinkOpening,
+} from "./link-openers";
+import {
+	emptyLinkStore,
+	keptOf,
+	setKept,
+	usePendingLinks,
+	withKept,
+} from "./link-store";
 import {
 	type KeptLink,
 	type LinkKind,
 	type LinkOrigin,
 	linkRoute,
-	NOTHING_KEPT,
 	type PendingOpen,
 	pendingOpen,
 	referrerLink,
 } from "./pending-link-model";
-import { type Stored, storedForEveryBundle, validStored } from "./stored-links";
+import type { Stored } from "./stored-links";
 
-const EMPTY: Stored = { installReferrerRead: false, kept: {} };
-
-/**
- * What each link kind keeps between a link (or the referrer, or a typed value)
- * and its screen. On the device, not the account: whoever signs in on it next
- * opens it. Read synchronously, so `+native-intent` can keep a value before the
- * app has rendered.
- */
-const usePendingLinks = create<Stored>()(
-	persist((): Stored => EMPTY, {
-		// Reads gifts-only data too (`validStored`), and writes it beside the kinds
-		// (`storedForEveryBundle`). Same version, so a rolled-back bundle reads it.
-		merge: (stored, current) => ({ ...current, ...validStored(stored) }),
-		// Named when gifts were the one kind; kept so what a device holds survives.
-		name: "xolace-pending-gift",
-		partialize: storedForEveryBundle,
-		storage: createJSONStorage(() => zustandJSONStorage),
-		version: 1,
-	})
-);
-
-const keptOf = (state: Stored, kindName: string): KeptLink =>
-	state.kept[kindName] ?? NOTHING_KEPT;
-
-const withKept = (
-	state: Stored,
-	kindName: string,
-	change: Partial<KeptLink>
-): Stored["kept"] => ({
-	...state.kept,
-	[kindName]: { ...keptOf(state, kindName), ...change },
-});
-
-const setKept = (kindName: string, change: Partial<KeptLink>) =>
-	usePendingLinks.setState((state) => ({
-		kept: withKept(state, kindName, change),
-	}));
+/** Nothing left to open or ask for; that it was asked for stays. */
+const OPENED = { promptDue: false, value: null } as const;
 
 /**
  * A link or a typed value: newer than Play's install referrer, so the
@@ -82,7 +56,7 @@ export function routeKeepingLinks(
 			return null;
 		}
 	} else if ("opened" in route) {
-		setNewest(route.opened, NOTHING_KEPT);
+		setNewest(route.opened, OPENED);
 	}
 	return route.path;
 }
@@ -93,7 +67,7 @@ export function routeKeepingLinks(
  * dropped, and none opens after it.
  */
 export function noteLinkOpened(kind: LinkKind) {
-	setNewest(kind.name, NOTHING_KEPT);
+	setNewest(kind.name, OPENED);
 }
 
 /**
@@ -151,47 +125,61 @@ export function keepReferrerLink(
 	}));
 }
 
-/** Onboarding is under way: prompt for this kind once it finishes. */
-export function noteLinkPromptDue(kind: LinkKind) {
-	setKept(kind.name, { promptDue: true });
-}
-
 /** What this kind's host opens now; hands it over and forgets it. */
 export function takePendingLink(kind: LinkKind): PendingOpen | null {
 	const open = pendingOpen(keptOf(usePendingLinks.getState(), kind.name));
 	if (open !== null) {
-		setKept(kind.name, { promptDue: false, value: null });
+		setKept(kind.name, OPENED);
 	}
 	return open;
 }
 
 /**
- * The next kept link to open, in `kinds` order, and forgets it: the first kind
- * whose host is mounted, that isn't waiting for the install referrer, and that
- * kept a value or is due its prompt. One at a time; the opener asks again
- * once its screen has gone.
+ * The next thing to open, and forgets it: the first kind, in `kinds` order,
+ * that kept a value, whose host is mounted and that isn't waiting for the
+ * install referrer. With no value kept for any kind, the first prompt due that
+ * its host can show, and only on the landing: someone who came by a link gets
+ * what they came for first, and no prompt over what they open from it. One at a
+ * time; the opener asks again once its screen has gone.
  */
 export function takeNextPendingLink(
 	kinds: readonly LinkKind[],
-	os: string
+	os: string,
+	landed: boolean
 ): { kindName: string; open: PendingOpen } | null {
 	const state = usePendingLinks.getState();
-	for (const kind of kinds) {
-		if (linkOpener(kind.name) !== undefined && !awaits(state, kind.name, os)) {
-			const open = takePendingLink(kind);
-			if (open !== null) {
-				return { kindName: kind.name, open };
-			}
-		}
-	}
-	return null;
+	const hasValue = (kind: LinkKind) => keptOf(state, kind.name).value !== null;
+	const openable = kinds.filter(
+		(kind) =>
+			linkOpener(kind.name) !== undefined && !awaits(state, kind.name, os)
+	);
+	const promptable = landed && !kinds.some(hasValue) ? openable : [];
+	const next =
+		openable.find(hasValue) ??
+		promptable.find(
+			(kind) => canPromptFor(kind.name) && keptOf(state, kind.name).promptDue
+		);
+	const open = next ? takePendingLink(next) : null;
+	return next && open ? { kindName: next.name, open } : null;
 }
 
 /** Re-renders on any change to what the device keeps, so the opener looks again. */
 export const usePendingLinksChanged = () => usePendingLinks();
 
+/**
+ * Whether a link, or the prompt for one, comes before anything else that shows
+ * by itself: one waits, or the screen the opener sent them to hasn't gone yet.
+ */
+export function useLinkOpensFirst(kinds: readonly LinkKind[]): boolean {
+	const opening = useLinkOpening();
+	const waits = usePendingLinks((state) =>
+		kinds.some((kind) => pendingOpen(keptOf(state, kind.name)) !== null)
+	);
+	return opening || waits;
+}
+
 /** Tests only. */
 export function resetPendingLinksForTest() {
 	clearLinkOpeners();
-	usePendingLinks.setState(EMPTY);
+	emptyLinkStore();
 }

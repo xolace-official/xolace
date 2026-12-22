@@ -4,7 +4,7 @@ import type { RemixNotice, YourKitsState } from "./your-kits-model";
 
 export interface YourKitsScreenData {
 	actions: {
-		/** Explore, where the shelf is. */
+		/** The shelf. */
 		findAKit: () => void;
 		/** Making a kit from the tools the offer names. */
 		makeAKit: () => void;
