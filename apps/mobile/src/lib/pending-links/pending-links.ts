@@ -196,6 +196,13 @@ export function takeNextPendingLink(
 /** Re-renders on any change to what the device keeps, so the opener looks again. */
 export const usePendingLinksChanged = () => usePendingLinks();
 
+/** Whether a link of this kind ever reached this install, waiting or opened. */
+export const useCameByLink = (kind: LinkKind): boolean =>
+	usePendingLinks((state) => {
+		const { newerThanReferrer, value } = keptOf(state, kind.name);
+		return newerThanReferrer || value !== null;
+	});
+
 /** Tests only. */
 export function resetPendingLinksForTest() {
 	clearLinkOpeners();

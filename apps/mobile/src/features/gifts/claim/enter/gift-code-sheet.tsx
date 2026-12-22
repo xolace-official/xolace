@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { View } from "react-native";
 import { SheetButton } from "@/components/settings-kit/sheet-button";
 import { AppText } from "@/components/shared/app-text";
@@ -17,10 +17,13 @@ const MARK_SIZE = 36;
  * After onboarding, the code goes straight to the claim sheet.
  */
 export function GiftCodeSheet({
+	children,
 	keep,
 	onCode,
 	onClose,
 }: {
+	/** What else they may have come with, under the code. */
+	children?: ReactNode;
 	keep: boolean;
 	onCode: (code: string) => void;
 	onClose: () => void;
@@ -45,6 +48,8 @@ export function GiftCodeSheet({
 			</View>
 			{saved ? null : (
 				<CodeEntry
+					// Asked, not opened by them: the keyboard would cover what's under the code.
+					autoFocus={keep}
 					footnote={keep ? C.prompt.keepLine : undefined}
 					onCode={(code) => {
 						onCode(code);
@@ -54,6 +59,7 @@ export function GiftCodeSheet({
 					}}
 				/>
 			)}
+			{children}
 			<View className="px-gutter">
 				<SheetButton
 					label={saved ? C.buttons.done : C.buttons.notNow}

@@ -17,6 +17,8 @@ const KIT_PATH = /^\/?kit\/([^/?#]+)\/?(?:[?#].*)?$/;
 /** As the server mints them (`kits/links.ts`), with room to grow. */
 const SHARE_ID = /^[a-z0-9]{20,64}$/;
 
+const SPACES = /\s+/;
+
 const shareId = (raw: string | undefined): string | undefined => {
 	const id = decodedPart(raw ?? "").toLowerCase();
 	return SHARE_ID.test(id) ? id : undefined;
@@ -35,6 +37,13 @@ export function kitFromLink(path: string): string | undefined {
 /** The kit page's store button passes `referrer=kit_<id>` through Play (#1241). */
 export const kitFromReferrer = (referrer: string): string | undefined =>
 	shareId(referrerValue(referrer, "kit"));
+
+/** The kit link in what someone pasted, which may have words around it. */
+export const kitFromPaste = (text: string): string | undefined =>
+	text
+		.split(SPACES)
+		.map(kitFromLink)
+		.find((id) => id !== undefined);
 
 /** Kits as a pending-link kind: a link waits until someone can open it. */
 export const KIT_LINK: LinkKind = {

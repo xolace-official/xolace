@@ -40,9 +40,11 @@ export function useCodeEntry(onCode: (code: string) => void) {
 
 /** The code field and the line under it; the button is the caller's. */
 export function CodeField({
+	autoFocus = true,
 	entry,
 	footnote = C.footnote,
 }: {
+	autoFocus?: boolean;
 	entry: CodeEntryState;
 	footnote?: string;
 }) {
@@ -55,7 +57,7 @@ export function CodeField({
 					autoCapitalize="characters"
 					autoComplete="off"
 					autoCorrect={false}
-					autoFocus
+					autoFocus={autoFocus}
 					className="py-2 text-center font-semibold text-[22px] text-foreground tracking-[3px]"
 					maxLength={MAX_TYPED}
 					onChangeText={entry.setTyped}
@@ -93,16 +95,18 @@ export function CodeNextButton({ entry }: { entry: CodeEntryState }) {
  * Settings › Claim a gift keeps its button over the keyboard instead.
  */
 export function CodeEntry({
+	autoFocus,
 	onCode,
 	footnote,
 }: {
+	autoFocus?: boolean;
 	onCode: (code: string) => void;
 	footnote?: string;
 }) {
 	const entry = useCodeEntry(onCode);
 	return (
 		<>
-			<CodeField entry={entry} footnote={footnote} />
+			<CodeField autoFocus={autoFocus} entry={entry} footnote={footnote} />
 			<View className="px-gutter">
 				<CodeNextButton entry={entry} />
 			</View>
