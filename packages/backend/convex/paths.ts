@@ -8,8 +8,9 @@ import { r2 } from "./ai/paths/audioTracks";
 import { CATALOG_BY_KEY } from "./ai/paths/catalog";
 import { isTryThis } from "./ai/paths/tryThis";
 import { requireAuth, requireSessionOwnership } from "./lib/auth";
-import { hasPremium, requirePremium } from "./lib/premium";
+import { hasPremium } from "./lib/premium";
 import { clientNow, queryNowArg } from "./lib/queryClock";
+import { ERROR_CODES } from "./lib/shared";
 import { trackPeaksValidator } from "./lib/validators";
 import { qualifiesForKindling, queueKindling } from "./paths/settingUp";
 import {
@@ -88,12 +89,31 @@ const twigValidator = v.object({
 const NO_OFFER = { flagged: true, paused: true } as const;
 
 /**
- * The one active kindling, or null — null being the common answer: free user,
- * no qualifying session yet, or the last one tended and closed.
+ * Sent by a client that shows a kindling, and plays its tracks, without Plus
+ * (ADR 0021).
+ * @deprecated Pre-#1333 clients omit it and get no kindling without Plus: they
+ * would open the paywall on its tracks.
+ */
+// DEPRECATED(remove-after: app >= first version that sends it): answer whatever the plan once no client omits this.
+const withFreeArg = v.optional(v.boolean());
+
+const activePath = (ctx: QueryCtx, profileId: Id<"emotional_profiles">) =>
+	ctx.db
+		.query("paths")
+		.withIndex("by_profile_and_status", (q) =>
+			q.eq("emotionalProfileId", profileId).eq("status", "active")
+		)
+		.first();
+
+/**
+ * The one active kindling, or null — null being the common answer: no
+ * qualifying session yet, or the last one tended and closed. One made on Plus
+ * outlives it (ADR 0021), for a client that sends `withFree`.
  */
 export const getActive = query({
 	args: {
 		now: queryNowArg,
+		withFree: withFreeArg,
 		/** @deprecated Pre-#412 clients omit it and get no read twigs — they have no card for one. */
 		// DEPRECATED(remove-after: app >= 1.11.0): return read twigs unconditionally once no client omits this.
 		withRead: v.optional(v.boolean()),
@@ -103,16 +123,11 @@ export const getActive = query({
 	},
 	handler: async (ctx, args) => {
 		const { profile } = await requireAuth(ctx);
-		if (!(await hasPremium(ctx, profile))) {
+		if (!(args.withFree || (await hasPremium(ctx, profile)))) {
 			return null;
 		}
 
-		const path = await ctx.db
-			.query("paths")
-			.withIndex("by_profile_and_status", (q) =>
-				q.eq("emotionalProfileId", profile._id).eq("status", "active")
-			)
-			.first();
+		const path = await activePath(ctx, profile._id);
 		if (!path) {
 			return null;
 		}
@@ -177,13 +192,13 @@ export const getActive = query({
 
 /**
  * How your latest kindling ended up: its status and each twig's state, or null
- * (free user, or none yet). Premium-gated like `getActive`.
+ * (none yet). Takes `withFree` like `getActive`.
  */
 export const getLatest = query({
-	args: {},
-	handler: async (ctx) => {
+	args: { withFree: withFreeArg },
+	handler: async (ctx, args) => {
 		const { profile } = await requireAuth(ctx);
-		if (!(await hasPremium(ctx, profile))) {
+		if (!(args.withFree || (await hasPremium(ctx, profile)))) {
 			return null;
 		}
 		const path = await ctx.db
@@ -249,9 +264,34 @@ export const isKindlingQualifyingSession = query({
 
 const AUDIO_URL_TTL_SEC = 3600;
 
+/** Whether a track is a twig in this user's own active kindling (ADR 0021). */
+async function inActiveKindling(
+	ctx: QueryCtx,
+	profileId: Id<"emotional_profiles">,
+	trackSlug: string
+): Promise<boolean> {
+	const path = await activePath(ctx, profileId);
+	if (!path) {
+		return false;
+	}
+	const steps = await ctx.db
+		.query("path_steps")
+		.withIndex("by_path", (q) => q.eq("pathId", path._id))
+		.collect();
+	return steps.some((step) => {
+		const kind = twigKind(step.actionType);
+		// A read twig's slug names a Lantern entry, not a track.
+		return (
+			(kind === "audio" || kind === "music") &&
+			(step.params as { slug?: string } | null)?.slug === trackSlug
+		);
+	});
+}
+
 /**
  * A bound track's playable shape — the one read every player goes through,
- * kindling twig or Browse. Premium-gated: a free user never receives a URL.
+ * kindling twig or Browse. Needs Plus, or the track to be a twig in the
+ * caller's active kindling (ADR 0021); nobody else receives a URL.
  * URLs are minted per request and `expiresAt` tells the client when to come
  * back for a fresh one.
  */
@@ -259,10 +299,26 @@ export const getBoundAudioTrack = query({
 	args: {
 		now: queryNowArg,
 		slug: v.string(),
+		/**
+		 * Refuse with the `plus_required` code. Clients never retry a coded error,
+		 * so one that has Plus leaves this out: right after a purchase its retries
+		 * outlast the wait for the server to hear of it.
+		 */
+		withRefusal: v.optional(v.boolean()),
 	},
 	handler: async (ctx, args) => {
 		const { profile } = await requireAuth(ctx);
-		await requirePremium(ctx, profile, "audio playback");
+		if (
+			!(
+				(await hasPremium(ctx, profile)) ||
+				(await inActiveKindling(ctx, profile._id, args.slug))
+			)
+		) {
+			const message = "Xolace+ required: audio playback";
+			throw args.withRefusal
+				? new ConvexError({ code: ERROR_CODES.plusRequired, message })
+				: new Error(message);
+		}
 
 		const track = await ctx.db
 			.query("audio_tracks")

@@ -30,6 +30,8 @@ export const ERROR_CODES = {
 	memoryItemGone: "memory_item_gone",
 	/** A topic to forget that names nothing, or is too long. */
 	memoryTopicRefused: "memory_topic_refused",
+	/** Only Xolace+ allows this: for a track, unless it's a twig in the caller's active kindling (ADR 0021). */
+	plusRequired: "plus_required",
 	rateLimited: "rate_limited",
 	reflectionRateLimited: "reflection_rate_limited",
 	safeguardRejected: "content_policy_violation",

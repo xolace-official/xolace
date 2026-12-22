@@ -120,8 +120,8 @@ export const clear = internalMutation({
  * Whether a kindling is being set up for you right now, and from which
  * session; null when none is. Today's card shows "setting up" while this
  * returns a session, and nothing else decides it: no client timer. A live
- * kindling always wins, so this is null whenever `paths.getActive` has one,
- * and Plus-gated like it, so the two can never disagree.
+ * kindling always wins, so this is null whenever `paths.getActive` has one.
+ * Plus only, as setting one up is; a live kindling outlasts Plus (ADR 0021).
  */
 export const get = query({
 	args: {},
