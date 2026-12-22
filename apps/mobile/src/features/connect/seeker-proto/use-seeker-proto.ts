@@ -9,7 +9,7 @@ import {
 	XOLACERS,
 } from "./seeker-fixtures";
 
-export type Take = "a" | "b" | "c";
+export type Take = "a" | "b" | "c" | "d";
 /** The screens a take can be on. Not every take uses every one. */
 export type Screen = "connect" | "roster" | "profile" | "request";
 

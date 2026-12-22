@@ -19,10 +19,17 @@ import { actions, type Take } from "../use-seeker-proto";
 
 export const BACK = { android: "arrow_back", ios: "chevron.left" } as const;
 
-/** The accepted chat, in the thread prototype's decided D, seen from the seeker's side. */
+/**
+ * The accepted chat, in the thread prototype's decided D, seen from the seeker's side.
+ * Take D (the mix) has no thread take of its own yet: it opens C's, and the thread's own
+ * chips switch between A, B and C for the safety card and rating.
+ */
 export function openThread(take: Take) {
-	router.push(`/proto-thread?variant=blend&seeker=${take}&stage=first`);
+	const seat = threadSeat(take);
+	router.push(`/proto-thread?variant=blend&seeker=${seat}&stage=first`);
 }
+
+export const threadSeat = (take: Take) => (take === "d" ? "c" : take);
 
 export function TopBar({
 	title,

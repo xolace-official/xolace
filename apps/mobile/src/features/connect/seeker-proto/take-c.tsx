@@ -43,7 +43,12 @@ export function TakeC() {
 	);
 }
 
-function RosterSheet() {
+/** `onOpen`: a card opens the Xolacer's page (take D) instead of opening in place. */
+export function RosterSheet({
+	onOpen,
+}: {
+	onOpen?: (id: string) => void;
+} = {}) {
 	const s = useSeeker();
 	const [open, setOpen] = useState<string | null>(null);
 	const everyone =
@@ -76,10 +81,12 @@ function RosterSheet() {
 			{XOLACERS.map((x) => (
 				<Animated.View key={x.id} layout={LinearTransition}>
 					<RosterCard
-						onPress={() => setOpen(open === x.id ? null : x.id)}
+						onPress={() =>
+							onOpen ? onOpen(x.id) : setOpen(open === x.id ? null : x.id)
+						}
 						x={x}
 					>
-						<CardFoot expanded={open === x.id} id={x.id} />
+						<CardFoot expanded={!onOpen && open === x.id} id={x.id} />
 					</RosterCard>
 				</Animated.View>
 			))}
@@ -144,13 +151,13 @@ function CardFoot({ id, expanded }: { id: string; expanded: boolean }) {
 	);
 }
 
-function sendAndClose() {
+export function sendAndClose() {
 	actions.send();
 	actions.go("connect");
 }
 
 /** The primer as three pages in the sheet. Swipe through; the last one sends. */
-function PrimerPages() {
+export function PrimerPages() {
 	const { width } = useWindowDimensions();
 	const [page, setPage] = useState(0);
 	const ink = useTokenColor("accent-ink");

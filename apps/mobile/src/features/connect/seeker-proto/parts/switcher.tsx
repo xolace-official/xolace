@@ -13,11 +13,13 @@ import { oppositeVariant } from "@/design/themes";
 import { cn } from "@/lib/cn";
 import { type Outcome, REFUSALS } from "../seeker-fixtures";
 import { actions, type Take, useSeeker } from "../use-seeker-proto";
+import { threadSeat } from "./bits";
 
 export const TAKES: { key: Take; label: string }[] = [
 	{ key: "a", label: "A · Profile is home" },
 	{ key: "b", label: "B · Chat is home" },
 	{ key: "c", label: "C · Stay on Connect" },
+	{ key: "d", label: "D · Mix" },
 ];
 
 const OUTCOMES: { key: Outcome; label: string }[] = [
@@ -70,7 +72,9 @@ export function Switcher({
 	const dark = theme.endsWith("dark");
 	const label = TAKES.find((t) => t.key === take)?.label ?? "";
 	const thread = (stage: "first" | "rating") =>
-		router.push(`/proto-thread?variant=blend&seeker=${take}&stage=${stage}`);
+		router.push(
+			`/proto-thread?variant=blend&seeker=${threadSeat(take)}&stage=${stage}`
+		);
 	return (
 		<View
 			className="absolute items-center gap-2 self-center"

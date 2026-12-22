@@ -154,7 +154,7 @@ export function ConnectMini({ take }: { take: Take }) {
 	const insets = useSafeAreaInsets();
 	const onAccent = useTokenColor("accent-foreground");
 	const req =
-		take === "c" && s.request?.status !== "accepted"
+		(take === "c" || take === "d") && s.request?.status !== "accepted"
 			? null
 			: requestRow(s, take);
 	return (
@@ -168,7 +168,7 @@ export function ConnectMini({ take }: { take: Take }) {
 				<AppText className="px-4 pb-3" variant="title">
 					Connect
 				</AppText>
-				{take === "c" ? <WaitingStrip /> : null}
+				{take === "c" || take === "d" ? <WaitingStrip /> : null}
 				{req ? <Row {...req} onPress={req.press} /> : null}
 				{OTHERS.map((o) => (
 					<Row key={o.id} {...o} onPress={() => undefined} />
