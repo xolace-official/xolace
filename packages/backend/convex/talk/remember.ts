@@ -294,7 +294,11 @@ async function toolBlock(
 	ctx: QueryCtx,
 	session: Doc<"sessions">,
 	ids: Id<"memory_items">[]
-): Promise<{ kitTool?: Id<"memory_items">; tools: NonNullable<ToolBlock> }> {
+): Promise<{
+	generation?: number;
+	kitTool?: Id<"memory_items">;
+	tools: NonNullable<ToolBlock>;
+}> {
 	const access = await memoryAccess(ctx, session.emotionalProfileId, "talk");
 	// A lock on a chain since purged frees the conversation for another kit.
 	const locked = session.talkKit?.toolId;
@@ -321,25 +325,31 @@ async function toolBlock(
 		kitTool = held.chain;
 		tools.push({ id, kit: true, line: held.line });
 	}
-	return { tools, ...(kitTool ? { kitTool } : {}) };
+	return {
+		generation: access.generation,
+		tools,
+		...(kitTool ? { kitTool } : {}),
+	};
 }
 
 /**
- * The conversation's kit lock, stamped each time its item is shown. Memory
- * off's sweep clears only locks stamped before memory went off, so an item
- * shown again once memory is back (a reopened Talk, say) keeps its lock.
+ * The conversation's kit lock, stamped with the memory generation each time
+ * its item is shown. Memory off's sweep clears only locks stamped before
+ * memory went off, so an item shown again once memory is back (a reopened
+ * Talk, say) keeps its lock.
  */
 function lockFor(
 	session: Doc<"sessions">,
-	kitTool: Id<"memory_items"> | undefined,
-	shown: boolean
+	block: { generation?: number; kitTool?: Id<"memory_items">; tools: ToolBlock }
 ): Doc<"sessions">["talkKit"] {
+	const { generation, kitTool } = block;
 	if (!kitTool) {
 		return;
 	}
+	const shown = (block.tools ?? []).some((tool) => tool.kit);
 	return !shown && session.talkKit?.toolId === kitTool
 		? session.talkKit
-		: { at: Date.now(), toolId: kitTool };
+		: { at: Date.now(), generation, toolId: kitTool };
 }
 
 /**
@@ -433,11 +443,7 @@ export const storeRecall = internalMutation({
 			? { kitTool: session.talkKit?.toolId, tools: [] }
 			: await toolBlock(ctx, session, tools ?? []);
 		await ctx.db.patch("sessions", sessionId, {
-			talkKit: lockFor(
-				session,
-				block.kitTool,
-				block.tools.some((tool) => tool.kit)
-			),
+			talkKit: lockFor(session, block),
 			talkRecall: {
 				lines,
 				surfaced: [...surfaced].slice(-MAX_SURFACED),

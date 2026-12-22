@@ -493,6 +493,28 @@ describe("turning personal memory back on", () => {
 			);
 		expect(await held(before)).toBeNull();
 		expect(await held(after)).toEqual({ at: off + 1, toolId: kitTool });
+
+		// Off and back on within the same millisecond: the memory generation,
+		// not the clock, tells a lock stamped since apart (#1250).
+		const tied = (generation: number) =>
+			seedSession(user.root, user.profileId, {
+				entryType: "talk",
+				state: "initiated",
+				talkKit: { at: off, generation, toolId: kitTool },
+			});
+		const stale = await tied(4);
+		const fresh = await tied(6);
+		await user.root.mutation(internal.memory.purge.clearTalkKits, {
+			before: off,
+			emotionalProfileId: user.profileId,
+			generation: 5,
+		});
+		expect(await held(stale)).toBeNull();
+		expect(await held(fresh)).toEqual({
+			at: off,
+			generation: 6,
+			toolId: kitTool,
+		});
 	});
 
 	it("carries no daily-quote reply from before into tomorrow's quote", async () => {
