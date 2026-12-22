@@ -19,6 +19,7 @@ export function useDevTools() {
 	const { userId } = useAuth();
 	const setStreak = useMutation(api.devTools.setStreak);
 	const seedFollowUpCard = useMutation(api.devTools.seedFollowUpCard);
+	const seedHelpingTools = useMutation(api.devTools.seedHelpingTools);
 	const seedToolCheckIn = useMutation(api.devTools.seedToolCheckIn);
 	const seedEventCheckIn = useMutation(api.devTools.seedEventCheckIn);
 	const seedMomentCheckIn = useMutation(api.devTools.seedMomentCheckIn);
@@ -116,6 +117,16 @@ export function useDevTools() {
 					.then(() =>
 						toast(`Follow-up card seeded · ${tier}`, {
 							description: "Reopen Today for the greeting, or find it in You.",
+						})
+					)
+					.catch(failed("Seed failed"))
+			),
+		seedHelpingTools: () =>
+			once(() =>
+				seedHelpingTools()
+					.then(() =>
+						toast("Helping tools seeded", {
+							description: "Your kits offers to make them a kit.",
 						})
 					)
 					.catch(failed("Seed failed"))
