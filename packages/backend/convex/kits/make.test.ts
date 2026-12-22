@@ -269,6 +269,27 @@ describe("the offer to make a kit", () => {
 });
 
 describe("ai.kits.draft", () => {
+	it("doesn't spend the day's limit when there's nothing to send the model", async () => {
+		const u = await asNewUser();
+		await withTools(u, {
+			tools: TOOLS.map((tool) => ({ ...tool, opens: { kind: "vent" } })),
+		});
+		for (let i = 0; i < 10; i++) {
+			await u.t.action(api.ai.kits.draft, { from: "tools" });
+		}
+		expect(model.calls).toHaveLength(0);
+
+		await u.root.run(async (ctx) => {
+			for (const item of await ctx.db.query("memory_items").collect()) {
+				const { opens: _, ...tool } = item.tool as Tool;
+				await ctx.db.patch("memory_items", item._id, { tool });
+			}
+		});
+		expect(
+			await u.t.action(api.ai.kits.draft, { from: "tools" })
+		).toMatchObject({ ok: true, wordsChecked: true });
+	});
+
 	it("drafts from their tools, flags wording as suggestions, records its cost and stores nothing", async () => {
 		const u = await asNewUser();
 		await withTools(u);

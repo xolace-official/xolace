@@ -113,13 +113,13 @@ export const draft = action({
 		const sent = tools.filter(
 			(tool) => !(tool.kind === "vent" || tool.kind === "reflection")
 		);
-		const { ok: allowed } = await rateLimiter.limit(ctx, "kitDraft", {
-			key: profileId,
-		});
-		const response =
-			allowed && sent.length > 0
-				? await askForDraft(buildKitDraftPrompt({ needs, tools: sent }))
-				: null;
+		// Only a draft that asks the model counts towards the day's limit.
+		const allowed =
+			sent.length > 0 &&
+			(await rateLimiter.limit(ctx, "kitDraft", { key: profileId })).ok;
+		const response = allowed
+			? await askForDraft(buildKitDraftPrompt({ needs, tools: sent }))
+			: null;
 		if (response) {
 			await recordAnthropicCall(ctx, {
 				feature: "kit_draft",
