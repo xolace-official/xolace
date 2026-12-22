@@ -1,0 +1,71 @@
+# Make a support kit from tools that keep helping, and save it (#1238).
+# Needs E2E_ENABLED=1 and DEV_TOOLS_ENABLED=true on the deployment, a dev build
+# (Dev tools render under __DEV__) and ANTHROPIC_API_KEY for the draft (one
+# short Haiku call). Kits are on unless KITS_ENABLED is off.
+version: 2
+requires:
+  platform: ios
+steps:
+  - echo: A brand-new onboarded account on Today
+  - run: sign-in-onboarded
+  - echo: Seed three tools that keep helping, the last credited by a lighter check-in today
+  - tool: open-url
+    args: { url: "xolace://settings/account" }
+  - await: { exists: "Your name", timeout: 15000 }
+  - wait: 3000
+  # A simulator with a Xolace widget placed awards "Within reach" a few seconds in.
+  - when: { visible: { id: arrival-close } }
+    steps:
+      - tap: { id: arrival-close }
+      - await: { hidden: { id: arrival-close } }
+  - scroll-to: "Bump streak +1"
+  - await: { visible: "Bump streak +1" }
+  - wait: 500
+  - scroll-to: { target: { id: dev-seed-helping-tools } }
+  - tap: { id: dev-seed-helping-tools }
+  - await: { visible: "Helping tools seeded", timeout: 10000 }
+  - echo: Your kits offers to make them a kit
+  - tool: open-url
+    args: { url: "xolace://kits" }
+  - await: { visible: { id: your-kits-make }, timeout: 15000 }
+  - await: { idle: true }
+  - tap: { id: your-kits-make }
+  - echo: Xolace drafts it as four cards
+  - await: { visible: { id: make-kit-overview }, timeout: 30000 }
+  - await: { visible: { id: make-kit-card-when } }
+  - echo: What's in it holds the three tools; taking one out asks for one more
+  - tap: { id: make-kit-card-pick }
+  - await: { visible: "3 in your kit", timeout: 10000 }
+  - await: { idle: true }
+  - tap: { id: make-kit-pick-0 }
+  - await: { visible: "Add 1 more to continue" }
+  - echo: A step of their own fills the gap
+  - tap: { id: make-kit-add }
+  # The rows behind the system sheet say "Your own step" too, and match first,
+  # so its first choice is tapped by place.
+  - await: { visible: "Add to this kit" }
+  - await: { idle: true }
+  - tap: { x: 0.5, y: 0.35 }
+  - await: { visible: { id: make-kit-item-name }, timeout: 10000 }
+  - await: { idle: true }
+  - type: { into: { id: make-kit-item-name }, text: "Make tea" }
+  - type: { into: { id: make-kit-item-when }, text: "When starting feels too big" }
+  - tap: "Add"
+  - await: { visible: "3 in your kit", timeout: 10000 }
+  - tap: "Done"
+  - await: { visible: { id: make-kit-overview }, timeout: 10000 }
+  - echo: Save it as it is; today's check-in was lighter, so sharing is offered
+  - tap: "Save kit"
+  - await: { visible: { id: make-kit-saved }, timeout: 15000 }
+  # A first made kit earns "Made a kit"; its moment covers the screen.
+  - wait: 2000
+  - when: { visible: { id: arrival-close } }
+    steps:
+      - tap: { id: arrival-close }
+      - await: { hidden: { id: arrival-close } }
+  - await: { visible: { id: make-kit-share-offer } }
+  - await: { idle: true }
+  - echo: Kits you made lists it as a draft
+  - tap: { id: make-kit-done }
+  - await: { visible: { id: your-kits-made-0 }, timeout: 10000 }
+  - await: { visible: "Draft" }
