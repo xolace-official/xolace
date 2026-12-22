@@ -5,8 +5,8 @@
 //   last of which sends; once seen, Ask sends straight away;
 // - sent, the sheet closes and the request waits in C's strip over Connect. Reopening the
 //   person's page shows the request's state in the button's place, as in A.
-import { Modal } from "react-native";
-import Animated, { FadeIn, SlideInRight } from "react-native-reanimated";
+import { Modal, View } from "react-native";
+import Animated, { SlideInRight, SlideOutRight } from "react-native-reanimated";
 import { ConnectMini } from "./parts/connect-mini";
 import { Profile } from "./take-a";
 import { PrimerPages, RosterSheet, sendAndClose } from "./take-c";
@@ -29,34 +29,38 @@ export function TakeD() {
 	);
 }
 
-/** Each step slides in from the right, as a push inside the sheet; back fades in. */
+/**
+ * A push inside the sheet: the roster stays mounted underneath, the page slides over it
+ * and back off, and the primer slides over the page. Nothing unmounts mid-slide, so the
+ * sheet's own (white) backing never shows through.
+ */
 function SheetBody() {
 	const s = useSeeker();
-	let step: "primer" | "profile" | "roster" = "roster";
-	if (s.primer) {
-		step = "primer";
-	} else if (s.screen === "profile") {
-		step = "profile";
-	}
 	return (
-		<Animated.View
-			className="flex-1 bg-background"
-			entering={
-				step === "roster" ? FadeIn.duration(200) : SlideInRight.duration(280)
-			}
-			key={step}
-		>
-			{step === "primer" ? <PrimerPages /> : null}
-			{step === "profile" ? (
-				<Profile
-					onAsk={() => (s.primerSeen ? sendAndClose() : actions.ask())}
-					sheet
-					take="d"
-				/>
+		<View className="flex-1 bg-background">
+			<RosterSheet onOpen={(id) => actions.go("profile", id)} />
+			{s.screen === "profile" ? (
+				<Animated.View
+					className="absolute inset-0 bg-background"
+					entering={SlideInRight.duration(280)}
+					exiting={SlideOutRight.duration(240)}
+				>
+					<Profile
+						onAsk={() => (s.primerSeen ? sendAndClose() : actions.ask())}
+						sheet
+						take="d"
+					/>
+				</Animated.View>
 			) : null}
-			{step === "roster" ? (
-				<RosterSheet onOpen={(id) => actions.go("profile", id)} />
+			{s.primer ? (
+				<Animated.View
+					className="absolute inset-0 bg-background"
+					entering={SlideInRight.duration(280)}
+					exiting={SlideOutRight.duration(240)}
+				>
+					<PrimerPages />
+				</Animated.View>
 			) : null}
-		</Animated.View>
+		</View>
 	);
 }
