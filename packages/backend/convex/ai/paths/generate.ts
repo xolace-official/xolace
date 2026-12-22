@@ -2,8 +2,8 @@ import { v } from "convex/values";
 import { internal } from "../../_generated/api";
 import type { Id } from "../../_generated/dataModel";
 import { type ActionCtx, internalAction } from "../../_generated/server";
+import { captureKindling, type NoShipReason } from "../../paths/analytics";
 import { kindlingSlotOpen } from "../../paths/settingUp";
-import { posthog } from "../../posthog";
 import { embedSessionText } from "../helpers/embedSessionText";
 import {
 	extractTextFromResponse,
@@ -44,10 +44,9 @@ async function logDrops(ctx: ActionCtx, args: Args, dropped: Dropped[]) {
 			sessionId: args.sessionId,
 			...drop,
 		});
-		await posthog.capture(ctx, {
-			distinctId: args.emotionalProfileId,
-			event: "path_twig_dropped",
-			properties: { sessionId: args.sessionId, ...drop },
+		await captureKindling(ctx, "path_twig_dropped", args.emotionalProfileId, {
+			sessionId: args.sessionId,
+			...drop,
 		});
 	}
 }
@@ -55,7 +54,7 @@ async function logDrops(ctx: ActionCtx, args: Args, dropped: Dropped[]) {
 async function logNoShip(
 	ctx: ActionCtx,
 	args: Args,
-	reason: string,
+	reason: NoShipReason,
 	surviving: number
 ) {
 	console.error("kindling: no-ship", {
@@ -63,10 +62,10 @@ async function logNoShip(
 		sessionId: args.sessionId,
 		surviving,
 	});
-	await posthog.capture(ctx, {
-		distinctId: args.emotionalProfileId,
-		event: "path_no_ship",
-		properties: { reason, sessionId: args.sessionId, surviving },
+	await captureKindling(ctx, "path_no_ship", args.emotionalProfileId, {
+		reason,
+		sessionId: args.sessionId,
+		surviving,
 	});
 }
 

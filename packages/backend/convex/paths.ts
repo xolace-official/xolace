@@ -12,6 +12,7 @@ import { hasPremium } from "./lib/premium";
 import { clientNow, queryNowArg } from "./lib/queryClock";
 import { ERROR_CODES } from "./lib/shared";
 import { trackPeaksValidator } from "./lib/validators";
+import { captureKindling } from "./paths/analytics";
 import { qualifiesForKindling, queueKindling } from "./paths/settingUp";
 import {
 	isMusicTwig,
@@ -19,7 +20,6 @@ import {
 	twigMake,
 	twigPieceValidator,
 } from "./pieces/kindling";
-import { posthog } from "./posthog";
 import { recordActivity } from "./streaks/activityLog";
 import type { Understanding } from "./understanding";
 
@@ -424,10 +424,9 @@ async function settle(
 	}
 	await ctx.db.patch("paths", path._id, { status: "completed" });
 	await awardAchievement(ctx, profileId, "first-kindling");
-	await posthog.capture(ctx, {
-		distinctId: profileId,
-		event: "path_completed",
-		properties: { pathId: path._id, twigs: steps.length },
+	await captureKindling(ctx, "path_completed", profileId, {
+		pathId: path._id,
+		twigs: steps.length,
 	});
 }
 
@@ -456,15 +455,11 @@ const setState = (
 					emotionalProfileId: profile._id,
 				});
 			}
-			await posthog.capture(ctx, {
-				distinctId: profile._id,
-				event,
-				properties: {
-					actionType: step.actionType,
-					...(args.by && { by: args.by }),
-					order: step.order,
-					pathId: path._id,
-				},
+			await captureKindling(ctx, event, profile._id, {
+				actionType: step.actionType,
+				...(args.by && { by: args.by }),
+				order: step.order,
+				pathId: path._id,
 			});
 			await settle(ctx, path, profile._id);
 			return null;
@@ -518,10 +513,8 @@ export const dismiss = mutation({
 			return null;
 		}
 		await ctx.db.patch("paths", path._id, { status: "dismissed" });
-		await posthog.capture(ctx, {
-			distinctId: profile._id,
-			event: "path_dismissed",
-			properties: { pathId: path._id },
+		await captureKindling(ctx, "path_dismissed", profile._id, {
+			pathId: path._id,
 		});
 		return null;
 	},

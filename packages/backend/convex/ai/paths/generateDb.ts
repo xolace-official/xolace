@@ -9,8 +9,8 @@ import { rateLimiter } from "../../lib/rateLimits";
 import { domainOf, lifeAreasOf } from "../../lib/understandingVocab";
 import { readRow } from "../../library/reads";
 import { openMemory } from "../../memory/gate";
+import { captureKindling } from "../../paths/analytics";
 import { clearSettingUp, kindlingSlot } from "../../paths/settingUp";
-import { posthog } from "../../posthog";
 import { MAX_TURNS } from "../../sessionTurns";
 import { buildAccumulatedInput, entryForAi } from "../prompts/accumulatedInput";
 import {
@@ -290,28 +290,23 @@ export const write = internalMutation({
 		}
 
 		for (const path of previous) {
-			await posthog.capture(ctx, {
-				distinctId: args.emotionalProfileId,
-				event: "path_replaced",
-				properties: { pathId: path._id, replacedBySessionId: args.sessionId },
+			await captureKindling(ctx, "path_replaced", args.emotionalProfileId, {
+				pathId: path._id,
+				replacedBySessionId: args.sessionId,
 			});
 		}
-		await posthog.capture(ctx, {
-			distinctId: args.emotionalProfileId,
-			event: "path_generated",
-			properties: {
-				actionTypes: args.twigs.map((t) => t.actionType),
-				historyKinds: args.historyKinds ?? [],
-				modelVersion: args.modelVersion,
-				pathId,
-				readFallback: args.readFallback,
-				readSearch: args.readSearch,
-				readTopScore: args.readTopScore,
-				sessionId: args.sessionId,
-				trackSearch: args.trackSearch ?? [],
-				twigs: args.twigs.length,
-				withheld: args.withheld ?? [],
-			},
+		await captureKindling(ctx, "path_generated", args.emotionalProfileId, {
+			actionTypes: args.twigs.map((t) => t.actionType),
+			historyKinds: args.historyKinds ?? [],
+			modelVersion: args.modelVersion,
+			pathId,
+			readFallback: args.readFallback,
+			readSearch: args.readSearch,
+			readTopScore: args.readTopScore,
+			sessionId: args.sessionId,
+			trackSearch: args.trackSearch ?? [],
+			twigs: args.twigs.length,
+			withheld: args.withheld ?? [],
 		});
 		return pathId;
 	},

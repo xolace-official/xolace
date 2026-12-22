@@ -4,19 +4,18 @@ import rateLimiterSchema from "../../../node_modules/@convex-dev/rate-limiter/sr
 import { internal } from "../../_generated/api";
 import { seedSession } from "../../test/fixtures.helpers";
 import { asNewUser } from "../../test/harness.helpers";
-import { aggregatesMock } from "../../test/mocks.helpers";
+import { aggregatesMock, posthogMock } from "../../test/mocks.helpers";
 
-const stub = vi.hoisted(() => ({ throwOnCapture: false }));
+const stub = vi.hoisted(() => ({ writeFails: false }));
 vi.mock("../../lib/aggregates", () => aggregatesMock());
-vi.mock("../../posthog", () => ({
-	posthog: {
-		capture: () => {
-			if (stub.throwOnCapture) {
-				return Promise.reject(new Error("posthog down"));
-			}
-			return Promise.resolve();
-		},
-	},
+vi.mock("../../posthog", () => posthogMock());
+// The write's last step, once the slot is taken and the kindling is in.
+vi.mock("../../paths/settingUp", async (orig) => ({
+	...(await orig<typeof import("../../paths/settingUp")>()),
+	clearSettingUp: () =>
+		stub.writeFails
+			? Promise.reject(new Error("write failed"))
+			: Promise.resolve(),
 }));
 
 const rateLimiterModules = import.meta.glob(
@@ -37,14 +36,15 @@ describe("generateDb.write", () => {
 			model: "m",
 			modelVersion: "v",
 			sessionId,
+			settingUpAt: 1,
 			twigs: [{ actionType: "breathe", order: 1, params: {}, why: "w" }],
 		};
 
-		stub.throwOnCapture = true;
+		stub.writeFails = true;
 		await expect(
 			root.mutation(internal.ai.paths.generateDb.write, args)
-		).rejects.toThrow("posthog down");
-		stub.throwOnCapture = false;
+		).rejects.toThrow("write failed");
+		stub.writeFails = false;
 
 		await expect(
 			root.mutation(internal.ai.paths.generateDb.write, args)

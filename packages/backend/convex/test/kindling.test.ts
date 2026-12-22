@@ -51,6 +51,7 @@ const stub = vi.hoisted(() => ({
 	embedFails: false,
 	entitlementThrows: false,
 	events: [] as { event: string; properties: Record<string, unknown> }[],
+	eventsDown: false,
 	isPlus: true,
 	libraryHits: [] as { key: string; scores: number[] }[],
 	limit: { ok: true } as { ok: boolean; retryAfter?: number },
@@ -68,6 +69,9 @@ vi.mock("../posthog", () => ({
 			_ctx: unknown,
 			e: { event: string; properties: Record<string, unknown> }
 		) => {
+			if (stub.eventsDown) {
+				return Promise.reject(new Error("posthog down"));
+			}
 			stub.events.push(e);
 			return Promise.resolve();
 		},
@@ -176,6 +180,7 @@ vi.mock("../lib/pushNotifications", () => ({
 beforeEach(() => {
 	stub.isPlus = true;
 	stub.entitlementThrows = false;
+	stub.eventsDown = false;
 	stub.reply = goodReply;
 	stub.limit = { ok: true };
 	stub.requests = [];
@@ -800,6 +805,176 @@ describe("the active-kindling screen API (#333)", () => {
 		await expect(
 			other.t.mutation(api.paths.dismiss, { pathId: active._id })
 		).rejects.toThrow();
+	});
+});
+
+describe("kindling events say the plan the user is on (#1334)", () => {
+	beforeEach(() => {
+		vi.useFakeTimers({ now: Date.now() });
+		vi.spyOn(console, "error").mockImplementation(() => undefined);
+	});
+	afterEach(() => {
+		vi.useRealTimers();
+	});
+
+	/** The kindling events sent since the last call, without outreach's own. */
+	const sent = () => {
+		const events = stub.events.filter(
+			(e) => e.event.startsWith("path_") || e.event.startsWith("step_")
+		);
+		stub.events = [];
+		return events.map((e) => [e.event, e.properties]);
+	};
+
+	async function make(user: SeededUser) {
+		const sessionId = await seedQualifying(user);
+		await generate(user, sessionId);
+		const active = must(
+			await user.t.query(api.paths.getActive, { withFree: true }),
+			"an active kindling"
+		);
+		return { pathId: active._id, sessionId, twigs: active.twigs };
+	}
+
+	it("on every event, read as it is sent, beside all it already carried", async () => {
+		stub.reply = JSON.stringify([
+			twig("breathing", 1),
+			twig("bridge", 2),
+			twig("not_a_key", 3),
+		]);
+		const user = await asNotifiableUser();
+		const first = await make(user);
+		const generated = {
+			actionTypes: ["breathing", "bridge"],
+			historyKinds: [],
+			modelVersion: expect.any(String),
+			readFallback: expect.any(Boolean),
+			readSearch: "skipped",
+			tier: "plus",
+			trackSearch: [],
+			twigs: 2,
+			withheld: [],
+		};
+		const dropped = {
+			actionType: "not_a_key",
+			reason: "unknown_action_type",
+			tier: "plus",
+		};
+		expect(sent()).toEqual([
+			["path_twig_dropped", { ...dropped, sessionId: first.sessionId }],
+			[
+				"path_generated",
+				{ ...generated, pathId: first.pathId, sessionId: first.sessionId },
+			],
+			["path_notified", { pathId: first.pathId, tier: "plus" }],
+		]);
+
+		// Made on Plus, tended after it ended: the event says free.
+		stub.isPlus = false;
+		const [breathing, bridge] = first.twigs;
+		await user.t.mutation(api.paths.completeStep, {
+			by: "track",
+			stepId: breathing._id,
+		});
+		await user.t.mutation(api.paths.skipStep, { stepId: bridge._id });
+		expect(sent()).toEqual([
+			[
+				"step_completed",
+				{
+					actionType: "breathing",
+					by: "track",
+					order: 1,
+					pathId: first.pathId,
+					tier: "free",
+				},
+			],
+			[
+				"step_skipped",
+				{
+					actionType: "bridge",
+					order: 2,
+					pathId: first.pathId,
+					tier: "free",
+				},
+			],
+			["path_completed", { pathId: first.pathId, tier: "free", twigs: 2 }],
+		]);
+
+		stub.isPlus = true;
+		const second = await make(user);
+		sent();
+		const third = await make(user);
+		expect(sent()).toContainEqual([
+			"path_replaced",
+			{
+				pathId: second.pathId,
+				replacedBySessionId: third.sessionId,
+				tier: "plus",
+			},
+		]);
+
+		stub.isPlus = false;
+		await user.t.mutation(api.paths.dismiss, { pathId: third.pathId });
+		expect(sent()).toEqual([
+			["path_dismissed", { pathId: third.pathId, tier: "free" }],
+		]);
+
+		stub.isPlus = true;
+		stub.limit = { ok: false };
+		const refused = await seedQualifying(user);
+		await generate(user, refused);
+		expect(sent()).toEqual([
+			[
+				"path_no_ship",
+				{
+					reason: "rate_limited",
+					sessionId: refused,
+					surviving: 0,
+					tier: "plus",
+				},
+			],
+		]);
+	});
+
+	it("goes without a plan it can't read, and a failed capture leaves the twig tended", async () => {
+		const user = await asNotifiableUser();
+		const { pathId, twigs } = await make(user);
+		sent();
+
+		stub.entitlementThrows = true;
+		await user.t.mutation(api.paths.skipStep, { stepId: twigs[0]._id });
+		expect(sent()).toEqual([
+			["step_skipped", { actionType: "breathing", order: 1, pathId }],
+		]);
+
+		stub.eventsDown = true;
+		await user.t.mutation(api.paths.completeStep, { stepId: twigs[1]._id });
+		expect((await readSteps(user, pathId)).map((s) => s.state)).toEqual([
+			"skipped",
+			"done",
+			"pending",
+		]);
+	});
+
+	it("drops a key the event doesn't list, and sends nothing that says crisis", async () => {
+		stub.reply = JSON.stringify([
+			twig("breathing", 1),
+			twig("bridge", 2),
+			twig("crisis", 3),
+		]);
+		const user = await asNotifiableUser();
+		const { pathId } = await make(user);
+		expect(sent().map(([event]) => event)).toEqual([
+			"path_generated",
+			"path_notified",
+		]);
+
+		const { captureKindling } = await import("../paths/analytics");
+		const sneaked = { pathId, tier: "free", why: WHY };
+		await user.root.run((ctx) =>
+			captureKindling(ctx, "path_dismissed", user.profileId, sneaked)
+		);
+		expect(sent()).toEqual([["path_dismissed", { pathId, tier: "plus" }]]);
 	});
 });
 
