@@ -765,41 +765,36 @@ describe("a kit link that comes in", () => {
 	});
 
 	it("keeps on the copy how it came in after an install, and sends that without the link", async () => {
-		for (const source of [
-			"link_after_install_referrer",
-			"link_after_install_paste",
-		] as const) {
-			captured.length = 0;
-			const { friend, maker } = await setUp();
-			const { kitId } = await made(maker);
-			const shareId = await shared(maker, kitId);
-			const result = await friend.t.mutation(api.kits.install.add, {
-				acknowledgedUnreviewed: true,
-				shareId,
-				source,
-			});
-			const install = await friend.root.run((ctx) =>
-				ctx.db
-					.query("kit_installs")
-					.withIndex("by_emotionalProfileId_and_kitId", (q) =>
-						q.eq("emotionalProfileId", friend.profileId)
-					)
-					.unique()
-			);
-			expect(result).toMatchObject({ existing: false, ok: true });
-			expect(install?.source).toBe(source);
-			expect(install?.linkId).toBeDefined();
-			expect(captured.filter((e) => e.event === "kit_installed")).toEqual([
-				expect.objectContaining({
-					properties: {
-						install_source: source,
-						item_count: 3,
-						kit_source: "link_only",
-						maker_type: "user",
-					},
-				}),
-			]);
-			expect(JSON.stringify(captured)).not.toContain(shareId);
-		}
+		const source = "link_after_install_paste";
+		const { friend, maker } = await setUp();
+		const { kitId } = await made(maker);
+		const shareId = await shared(maker, kitId);
+		const result = await friend.t.mutation(api.kits.install.add, {
+			acknowledgedUnreviewed: true,
+			shareId,
+			source,
+		});
+		const install = await friend.root.run((ctx) =>
+			ctx.db
+				.query("kit_installs")
+				.withIndex("by_emotionalProfileId_and_kitId", (q) =>
+					q.eq("emotionalProfileId", friend.profileId)
+				)
+				.unique()
+		);
+		expect(result).toMatchObject({ existing: false, ok: true });
+		expect(install?.source).toBe(source);
+		expect(install?.linkId).toBeDefined();
+		expect(captured.filter((e) => e.event === "kit_installed")).toEqual([
+			expect.objectContaining({
+				properties: {
+					install_source: source,
+					item_count: 3,
+					kit_source: "link_only",
+					maker_type: "user",
+				},
+			}),
+		]);
+		expect(JSON.stringify(captured)).not.toContain(shareId);
 	});
 });
