@@ -45,7 +45,7 @@ steps:
   # so its first choice is tapped by place.
   - await: { visible: "Add to this kit" }
   - await: { idle: true }
-  - tap: { x: 0.5, y: 0.35 }
+  - tap: { x: 0.5, y: 0.319 }
   - await: { visible: { id: make-kit-item-name }, timeout: 10000 }
   - await: { idle: true }
   - type: { into: { id: make-kit-item-name }, text: "Make tea" }

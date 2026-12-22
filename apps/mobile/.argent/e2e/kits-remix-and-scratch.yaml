@@ -1,0 +1,77 @@
+# Remix a support kit with a note of your own, then make one from scratch (#1239).
+# Needs E2E_ENABLED=1 on the deployment, ANTHROPIC_API_KEY for the drafts (two
+# short Haiku calls), and a team kit on Explore's shelf whose first item is the
+# "reset" exercise with no steps: on your own dev deployment run
+# `seed:seedExercises`, then `kits/seed:seedTeamKit` with a section, shelfRank 1,
+# a need with the slug `exams` and that item first.
+version: 2
+requires:
+  platform: ios
+steps:
+  - run: sign-in-onboarded
+  - wait: 5000
+  # A simulator with a Xolace widget placed awards "Within reach" a few seconds in.
+  - when: { visible: { id: arrival-close } }
+    steps:
+      - tap: { id: arrival-close }
+      - await: { hidden: { id: arrival-close } }
+  - echo: Add the first kit on Explore's shelf
+  - tap: { id: tab-explore }
+  - await: { visible: { id: kits-shelf-0 }, timeout: 15000 }
+  - await: { idle: true }
+  - tap: { id: kits-shelf-0 }
+  - await: { visible: { id: kit-add }, timeout: 15000 }
+  - await: { idle: true }
+  - tap: { id: kit-add }
+  - await: { visible: { id: kit-in-your-kits }, timeout: 10000 }
+  # A first add earns "Borrowed a kit"; its moment covers the page, and its
+  # close button takes no tap while the "Added" toast is up.
+  - wait: 6000
+  - when: { visible: { id: arrival-close } }
+    steps:
+      - tap: { id: arrival-close }
+      - await: { hidden: { id: arrival-close } }
+  - echo: Make your own from it; expect a draft holding its items
+  - wait: 1500
+  - tap: "More"
+  - await: { visible: "Make your own from this" }
+  - await: { idle: true }
+  - tap: "Make your own from this"
+  - await: { visible: { id: make-kit-overview }, timeout: 40000 }
+  - tap: { id: make-kit-card-pick }
+  - await: { visible: "From the kit", timeout: 10000 }
+  - await: { idle: true }
+  - echo: The maker's note stayed behind; write one of your own
+  - tap: { id: make-kit-row-0 }
+  - await: { visible: "+ Add a note from you" }
+  - tap: "+ Add a note from you"
+  - await: { visible: { id: make-kit-item-note }, timeout: 10000 }
+  - await: { idle: true }
+  - type: { into: { id: make-kit-item-note }, text: "This got me through finals" }
+  - tap: "Save"
+  - await: { visible: "This got me through finals", timeout: 10000 }
+  - tap: "Done"
+  - await: { visible: { id: make-kit-overview }, timeout: 10000 }
+  - tap: "Save kit"
+  - await: { visible: { id: make-kit-saved }, timeout: 15000 }
+  - wait: 5000
+  - when: { visible: { id: arrival-close } }
+    steps:
+      - tap: { id: arrival-close }
+      - await: { hidden: { id: arrival-close } }
+  - echo: Your kits credits the original
+  - wait: 1500
+  - tap: { id: make-kit-done }
+  - await: { visible: { id: your-kits-made-0 }, timeout: 10000 }
+  - await: { visible: { text: "Remixed from" } }
+  - echo: From scratch, say when it's for; expect Xolace's picks
+  - await: { idle: true }
+  - tap: { id: your-kits-make-new }
+  - await: { visible: { id: make-kit-for-when }, timeout: 10000 }
+  - await: { idle: true }
+  - tap: { id: make-kit-need-exams }
+  - type: { into: { id: make-kit-for-when }, text: "Sunday evenings, when Monday feels heavy" }
+  - tap: "Next"
+  - await: { visible: { id: make-kit-overview }, timeout: 40000 }
+  - tap: { id: make-kit-card-pick }
+  - await: { visible: "From Xolace", timeout: 10000 }

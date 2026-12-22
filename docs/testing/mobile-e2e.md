@@ -163,7 +163,8 @@ Rules that keep tests honest:
   (`kit-page`), Add (`kit-add`, then `kit-in-your-kits` once added), each item's open
   button (`kit-item-open-<n>`), Your kits (`your-kits-screen`, each installed kit
   `your-kits-installed-<n>`, `your-kits-find`), You's row (`you-kits-row`) and Sit with
-  this (`sit-screen`). `kits-add-and-open` needs a team kit seeded on your deployment.
+  this (`sit-screen`). `kits-add-and-open` and `kits-remix-and-scratch`
+  need a team kit seeded on your deployment (the second says which at its top).
 - **Read a field or switch whole.** The runner reads a text field as its label then its
   text ("What helped? Optional Music on the way home"), and a switch as its label then
   `0` or `1`: check a field with `contains`, a switch's state with the whole string.
