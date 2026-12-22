@@ -5,12 +5,14 @@ import { useNavigation, useRouter } from "expo-router";
 import { usePostHog } from "posthog-react-native";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "@/components/shared/toast";
+import { usePlusEntitlement } from "@/features/purchases/use-plus-entitlement";
 import { useOffline } from "@/lib/connection/use-connection";
 import { HOUR_MS, useQueryNow } from "@/lib/convex/use-query-now";
 import { useStableQuery } from "@/lib/convex/use-stable-query";
 import { goHome } from "@/lib/landing";
 import { trackLibrary } from "@/lib/library-analytics";
 import { trackOfferShown, trackOfferTapped } from "@/lib/piece-analytics";
+import { trackKindlingOpened, trackTwigStarted } from "./analytics";
 import { COPY } from "./copy";
 import type { Kindling } from "./kindling-data";
 import {
@@ -31,6 +33,7 @@ export function useKindlingData(): Kindling {
 	const router = useRouter();
 	const navigation = useNavigation();
 	const posthog = usePostHog();
+	const { status: plan } = usePlusEntitlement();
 	const offline = useOffline();
 	const now = useQueryNow(HOUR_MS);
 	const active = useStableQuery(api.paths.getActive, {
@@ -60,7 +63,7 @@ export function useKindlingData(): Kindling {
 			return;
 		}
 		opened.current = last._id;
-		posthog.capture("path_opened", { pathId: last._id });
+		trackKindlingOpened(posthog, last._id, plan);
 		for (const twig of last.twigs) {
 			const slug = twigSlug(twig);
 			if (twig.kind === "read" && slug) {
@@ -70,9 +73,12 @@ export function useKindlingData(): Kindling {
 				});
 			}
 		}
-	}, [last, posthog]);
+	}, [last, plan, posthog]);
 
 	const twigOf = (id: string) => last?.twigs.find((t) => t._id === id);
+
+	const started = (pathId: string, actionType: string) =>
+		trackTwigStarted(posthog, { actionType, pathId }, plan);
 
 	const open = async (id: string, again: boolean) => {
 		const twig = twigOf(id);
@@ -91,10 +97,7 @@ export function useKindlingData(): Kindling {
 			return;
 		}
 		if (!again) {
-			posthog.capture("step_started", {
-				actionType: twig.actionType,
-				pathId: last._id,
-			});
+			started(last._id, twig.actionType);
 		}
 		router.push(href);
 	};
@@ -161,10 +164,7 @@ export function useKindlingData(): Kindling {
 					return;
 				}
 				if (!again) {
-					posthog.capture("step_started", {
-						actionType: twig.actionType,
-						pathId: last._id,
-					});
+					started(last._id, twig.actionType);
 				}
 				router.push({
 					params: { id: twig.piece._id, stepId: twig._id },

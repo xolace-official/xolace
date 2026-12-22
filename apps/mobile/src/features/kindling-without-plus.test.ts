@@ -36,12 +36,14 @@ const server = vi.hoisted(() => ({
 	loading: false,
 	status: "active" as "active" | "completed",
 }));
+const plan = vi.hoisted(() => ({ status: "free" as "free" | "loading" }));
 const kindling = vi.hoisted(() => {
 	const twig = {
 		_id: "k57twig",
 		actionType: "audio_topic_sleep",
 		kind: "audio",
 		order: 0,
+		params: { slug: "rain" },
 		title: "Rain",
 		why: "For tonight.",
 	};
@@ -93,18 +95,18 @@ vi.mock("convex/react", () => ({
 	},
 }));
 vi.mock("@/features/purchases/use-plus-entitlement", () => ({
-	usePlusEntitlement: () => ({ isPlus: false, status: "free" }),
+	usePlusEntitlement: () => ({ isPlus: false, status: plan.status }),
 }));
 vi.mock("expo-router", () => ({
 	router: {},
 	useFocusEffect: () => undefined,
 	useIsFocused: () => true,
 	useNavigation: () => ({ isFocused: () => true }),
-	useRouter: () => ({}),
+	useRouter: () => ({ push: () => undefined }),
 }));
 vi.mock("expo-glass-effect", () => ({ isLiquidGlassAvailable: () => true }));
 vi.mock("@sentry/react-native", () => ({ captureException: () => undefined }));
-const posthog = vi.hoisted(() => ({ capture: () => undefined }));
+const posthog = vi.hoisted(() => ({ capture: vi.fn() }));
 vi.mock("posthog-react-native", () => ({ usePostHog: () => posthog }));
 vi.mock("@/components/shared/toast", () => ({ toast: () => undefined }));
 vi.mock("@/lib/connection/use-connection", () => ({ useOffline: () => false }));
@@ -141,6 +143,8 @@ describe("a kindling without Plus", () => {
 		vi.useFakeTimers();
 		server.loading = false;
 		server.status = "active";
+		plan.status = "free";
+		posthog.capture.mockClear();
 	});
 	afterEach(() => {
 		vi.useRealTimers();
@@ -164,6 +168,34 @@ describe("a kindling without Plus", () => {
 		screen.rerender(undefined);
 		expect(screen.result().view?.states).toEqual(["done"]);
 		screen.unmount();
+	});
+
+	it("tells PostHog the plan once it's known, and never waits for it (#1334)", async () => {
+		plan.status = "loading";
+		const screen = renderHook(() => useKindlingData().actions, undefined);
+		const opened = ["path_opened", { pathId: "k97path" }];
+		expect(posthog.capture.mock.calls).toEqual([opened]);
+		screen.result().open("k57twig", false);
+		await act(() => vi.advanceTimersByTimeAsync(0));
+
+		plan.status = "free";
+		screen.rerender(undefined);
+		screen.result().open("k57twig", false);
+		await act(() => vi.advanceTimersByTimeAsync(0));
+
+		const started = { actionType: "audio_topic_sleep", pathId: "k97path" };
+		expect(posthog.capture.mock.calls).toEqual([
+			opened,
+			["step_started", started],
+			["step_started", { ...started, tier: "free" }],
+		]);
+		screen.unmount();
+
+		posthog.capture.mockClear();
+		renderHook(() => useKindlingData(), undefined).unmount();
+		expect(posthog.capture.mock.calls).toEqual([
+			["path_opened", { pathId: "k97path", tier: "free" }],
+		]);
 	});
 
 	it("shows at session end, with no pitch while it loads", async () => {
