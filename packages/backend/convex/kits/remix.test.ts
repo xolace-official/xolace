@@ -317,10 +317,12 @@ describe("a remix's credit", () => {
 });
 
 describe("the note to the original's maker", () => {
-	it("comes once per remix, says nothing of who, and goes once seen by them", async () => {
+	it("comes once per person however often they save, says nothing of who, and goes once seen", async () => {
 		const { kitId, maker, remixer } = await setUp();
 		await remixed(remixer, kitId);
-		await remix(remixer, kitId);
+		expect(await remix(remixer, kitId)).toMatchObject({ ok: true });
+		const other = await asNewUser(3, maker.root);
+		await remixed(other, kitId);
 
 		const notices = await maker.t.query(api.kits.notices.list, {});
 		expect(notices).toEqual([
@@ -333,6 +335,10 @@ describe("the note to the original's maker", () => {
 		await remixer.t.mutation(api.kits.notices.markSeen, { noticeIds });
 		expect(await maker.t.query(api.kits.notices.list, {})).toHaveLength(2);
 		await maker.t.mutation(api.kits.notices.markSeen, { noticeIds });
+		expect(await maker.t.query(api.kits.notices.list, {})).toEqual([]);
+
+		// Seen, and still not told again by someone who already counted.
+		await remix(remixer, kitId);
 		expect(await maker.t.query(api.kits.notices.list, {})).toEqual([]);
 	});
 

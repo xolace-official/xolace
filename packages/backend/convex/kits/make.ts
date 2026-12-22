@@ -328,7 +328,8 @@ const saveResult = v.union(
 /**
  * Save a made kit: private to its maker until they share it (#1240), so it has
  * no credit yet and reads as a draft. `prompted` says Xolace offered it. A
- * remix keeps which kit it came from, and that kit's maker gets one quiet note.
+ * remix keeps which kit it came from; that kit's maker gets one quiet note for
+ * the first a person saves. The app asks `care.check` before this.
  */
 export const save = mutation({
 	args: {
@@ -420,7 +421,7 @@ export const save = mutation({
 		});
 		await awardAchievement(ctx, profile._id, "first-kit-made", now);
 		if (original) {
-			await noteRemix(ctx, original.kit, profile._id);
+			await noteRemix(ctx, original);
 		}
 		await captureKit(ctx, "kit_made", profile._id, {
 			from: madeFromSent(args.from),

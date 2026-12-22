@@ -31,6 +31,11 @@ export const kitsTables = {
 		kitId: v.id("kits"),
 		/** The per-kit "offer from this kit" switch, off when true (#1195). */
 		offersOff: v.optional(v.boolean()),
+		/**
+		 * They've saved a kit remixed from this one, and its maker was told: once
+		 * per person, however many they save (`./notices.ts`).
+		 */
+		remixNoted: v.optional(v.boolean()),
 		source: v.optional(installSourceValidator),
 		/** The version installed, and its number. */
 		version: v.number(),

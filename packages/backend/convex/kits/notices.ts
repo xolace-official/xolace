@@ -14,24 +14,30 @@ const NOTICES_SHOWN = 20;
 const BATCH = 50;
 
 /**
- * Someone made their own kit from `original`: one note to its maker per remix,
- * never saying who. None for a team or partner kit, for a maker remixing their
- * own, or for one whose account is being erased.
+ * Someone made their own kit from `original`: a note to its maker, never saying
+ * who. Each save makes a new kit, so it's the first from their copy that counts:
+ * saving over and over can't add up. None for a team or partner kit, for a maker
+ * remixing their own, or for one whose account is being erased.
  */
 export async function noteRemix(
 	ctx: MutationCtx,
-	original: Doc<"kits">,
-	remixer: Id<"emotional_profiles">
+	{ install, kit }: { install: Doc<"kit_installs">; kit: Doc<"kits"> }
 ): Promise<void> {
-	const maker = original.makerUserId;
-	if (!maker || maker === remixer || (await beingErased(ctx, maker))) {
+	const maker = kit.makerUserId;
+	if (
+		!maker ||
+		maker === install.emotionalProfileId ||
+		install.remixNoted ||
+		(await beingErased(ctx, maker))
+	) {
 		return;
 	}
+	await ctx.db.patch("kit_installs", install._id, { remixNoted: true });
 	await ctx.db.insert("kit_notices", {
 		createdAt: Date.now(),
 		emotionalProfileId: maker,
 		kind: "remixed",
-		kitId: original._id,
+		kitId: kit._id,
 	});
 }
 
