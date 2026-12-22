@@ -74,18 +74,23 @@ const CONVEX_CLOUD = /\.convex\.cloud\/?$/;
 const siteUrl = () =>
 	ENV.NEXT_PUBLIC_CONVEX_URL.replace(CONVEX_CLOUD, ".convex.site");
 
+const CACHE_SECONDS = 60;
+
 /**
- * What a share link opens. Read on every view, never from Next's data cache,
- * which would show a kit once more after it's stopped or taken down, however
- * long ago. Errors carry no share id: they reach the server's log.
+ * What a share link opens, read from Convex at most once a minute. The minute is
+ * part of the address because `revalidate` alone hands the next reader the old
+ * copy, however old: a kit taken down last week would show once more. Errors
+ * carry no share id: they reach the server's log.
  */
 export async function readKitPage(shareId: string): Promise<PublicKitPage> {
 	if (!SHARE_ID.test(shareId)) {
 		return { kind: "closed" };
 	}
-	const response = await fetch(`${siteUrl()}/kits/page?id=${shareId}`, {
-		cache: "no-store",
-	});
+	const minute = Math.floor(Date.now() / (CACHE_SECONDS * 1000));
+	const response = await fetch(
+		`${siteUrl()}/kits/page?id=${shareId}&minute=${minute}`,
+		{ next: { revalidate: CACHE_SECONDS } }
+	);
 	if (!response.ok) {
 		throw new Error(`The kit page read answered ${response.status}`);
 	}
