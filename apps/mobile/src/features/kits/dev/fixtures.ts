@@ -87,6 +87,20 @@ export const XOLACER_KIT: KitPageKit = {
 	],
 };
 
+/** A remix of the Xolacer's kit, with a piece of its maker's in it (#1239). */
+export const REMIX_KIT: KitPageKit = {
+	...TEAM_KIT,
+	id: "kit_remix" as Id<"kits">,
+	items: TEAM_KIT.items.map((item, i) =>
+		i === 0
+			? { ...item, contentKey: "piece_1", kind: "piece", name: "My calm one" }
+			: item
+	),
+	maker: { credit: { firstName: "Kojo", kind: "person" }, type: "user" },
+	name: "My first week",
+	remixOf: { original: { maker: XOLACER_KIT.maker, name: XOLACER_KIT.name } },
+};
+
 /** The team kit with its exercise gone from Xolace: it draws as a plain item marked unavailable. */
 export const GONE_KIT: KitPageKit = {
 	...TEAM_KIT,
@@ -164,7 +178,12 @@ export const YOUR_INSTALLED: InstalledRow[] = [TEAM_KIT, XOLACER_KIT].map(
 
 export const YOUR_MADE: MadeRow[] = YOUR_INSTALLED.slice(0, 1).map(
 	({ kit }) => ({
-		kit: { ...kit, coverKey: "ember", maker: { type: "user" } },
+		kit: {
+			...kit,
+			coverKey: "ember",
+			maker: { type: "user" as const },
+			remixOf: {},
+		},
 		state: "draft",
 	})
 );

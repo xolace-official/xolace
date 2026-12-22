@@ -14,14 +14,21 @@ type DraftItem = KitDraft["draft"]["items"][number];
 export type ItemSuggestion = NonNullable<DraftItem["suggestion"]>;
 type SaveArgs = FunctionArgs<typeof api.kits.make.save>;
 type SavedItem = SaveArgs["items"][number];
+/** The three ways into the maker: from their tools, from scratch, or a remix. */
+export type MadeFrom = SaveArgs["from"];
 export type ItemAction = Extract<SavedItem, { kind: "plain" }>["action"];
+
+export const madeFrom = (param: string | undefined): MadeFrom =>
+	param === "scratch" || param === "remix" ? param : "tools";
 
 export interface MakeItem extends DraftItem {
 	action?: ItemAction;
-	/** Where it's listed: their own tools, or something added from Xolace. */
-	from: "yours" | "xolace";
+	/** Where it's listed: their own, from the kit remixed, or from Xolace. */
+	from: "yours" | "kit" | "xolace";
 	/** They kept their words over the suggestion. */
 	kept?: boolean;
+	/** Why it helped them: shown with the item, and never kept as a tool's words. */
+	note?: string;
 	/** The maker's words, never looked over by Xolace. */
 	unread?: boolean;
 }
@@ -31,6 +38,7 @@ export type FlaggedItem = MakeItem & { suggestion: ItemSuggestion };
 export interface MakeKit {
 	coverKey: string;
 	forWhen: string;
+	from: MadeFrom;
 	items: MakeItem[];
 	name: string;
 	needs: string[];
@@ -50,12 +58,43 @@ export function nextStep(step: MakeStep): MakeStep | null {
 	return STEPS[STEPS.indexOf(step) + 1] ?? null;
 }
 
-export function kitFromDraft({ draft, wordsChecked }: KitDraft): MakeKit {
+/** From scratch, before anything is in it: they say when it's for first. */
+export const BLANK_KIT: MakeKit = {
+	coverKey: "dawn",
+	forWhen: "",
+	from: "scratch",
+	items: [],
+	name: "",
+	needs: [],
+	wordsChecked: false,
+};
+
+/** How they can tell, for what Xolace put in without saying (`MAKE_KIT.defaults`). */
+const defaultHowToTell = (kind: string): string =>
+	Object.hasOwn(MAKE_KIT.defaults, kind)
+		? MAKE_KIT.defaults[kind as keyof typeof MAKE_KIT.defaults].howToTell
+		: "";
+
+function listedUnder(item: DraftItem, from: MadeFrom): MakeItem["from"] {
+	if (from === "remix") {
+		return "kit";
+	}
+	return item.draftedBy === "xolace" ? "xolace" : "yours";
+}
+
+export function kitFromDraft(
+	{ draft, wordsChecked }: KitDraft,
+	from: MadeFrom = "tools"
+): MakeKit {
 	return {
 		...draft,
+		from,
 		items: draft.items.map((item) => ({
 			...item,
-			from: "yours" as const,
+			from: listedUnder(item, from),
+			howToTell:
+				item.howToTell ||
+				(item.draftedBy === "xolace" ? defaultHowToTell(item.kind) : ""),
 			// Xolace never reads what a vent or a reflection says (#1189).
 			unread: item.kind === "vent" || item.kind === "reflection",
 		})),
@@ -121,6 +160,7 @@ export function addItem(
 export interface ItemWords {
 	howToTell: string;
 	name: string;
+	note?: string;
 	whenToUse: string;
 }
 
@@ -179,6 +219,7 @@ function savedItem(item: MakeItem): SavedItem {
 		// A flag never answered was kept too: they saved over it.
 		...(item.suggestion ? { keptFlags: item.suggestion.flags } : {}),
 		name: item.name,
+		...(item.note ? { note: item.note } : {}),
 		steps: item.steps,
 		// Drafted from a tool of theirs: they keep that one, not a copy.
 		...(item.toolId ? { toolId: item.toolId } : {}),
@@ -208,16 +249,21 @@ function startOfToday(at: number): number {
 
 export function saveArgs(
 	kit: MakeKit,
-	{ now, prompted }: { now: number; prompted: boolean }
+	{
+		now,
+		prompted,
+		remixOfKitId,
+	}: { now: number; prompted: boolean; remixOfKitId?: string }
 ): SaveArgs {
 	return {
 		coverKey: kit.coverKey,
 		forWhen: kit.forWhen,
-		from: "tools",
+		from: kit.from,
 		items: inKit(kit).map(savedItem),
 		name: kit.name,
 		needs: kit.needs,
 		prompted,
+		...(remixOfKitId ? { remixOfKitId } : {}),
 		todayStartsAt: startOfToday(now),
 	};
 }

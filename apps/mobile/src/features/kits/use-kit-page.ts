@@ -102,6 +102,11 @@ export function useKitPage(
 			getHelp: () => router.push("/crisis-resources"),
 			openItem,
 			reachOut: plain.reachOut,
+			remix: () =>
+				router.push({
+					params: { from: "remix", kitId },
+					pathname: "/kits/make",
+				}),
 			removeItem: changes.removeItem,
 			removeKit: changes.removeKit,
 			restoreItem: changes.restoreItem,

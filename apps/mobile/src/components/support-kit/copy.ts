@@ -10,7 +10,16 @@ export const SUPPORT_KIT = {
 		vent: "A vent",
 		xolacer: "A Xolacer",
 	},
+	/** How a remix names the original's maker: "by Ama", "by the Xolace team". */
+	maker: {
+		former: "a former maker",
+		team: "the Xolace team",
+	},
 	reachOut: (slot: string) => `Reach out: ${slot.toLowerCase()}`,
+	remixedFrom: (kit: string, maker: string | null) =>
+		maker ? `Remixed from ${kit} by ${maker}` : `Remixed from ${kit}`,
+	/** The original is link-only, taken down or gone: neither name may show. */
+	remixedFromAKit: "Remixed from a kit on Xolace",
 	team: "Xolace team",
 	thingsToTry: (n: number) => `${n} ${n === 1 ? "thing" : "things"} to try`,
 	timer: (minutes: number) => `${minutes}-minute timer`,

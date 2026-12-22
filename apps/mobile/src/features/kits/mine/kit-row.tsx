@@ -4,7 +4,11 @@ import { Icon } from "@/components/shared/icon";
 import { PressScale } from "@/components/shared/press-scale";
 import { KitCover } from "@/components/support-kit/kit-cover";
 import { MakerLine } from "@/components/support-kit/maker-line";
-import type { KitCard } from "@/components/support-kit/support-kit-model";
+import { RemixLine } from "@/components/support-kit/remix-line";
+import {
+	type KitCard,
+	remixLine,
+} from "@/components/support-kit/support-kit-model";
 import { useTokenColor } from "@/lib/use-token-color";
 
 const COVER = 48;
@@ -26,7 +30,9 @@ export function KitRow({
 	const subtle = useTokenColor("subtle");
 	return (
 		<PressScale
-			accessibilityLabel={line ? `${kit.name}. ${line}` : kit.name}
+			accessibilityLabel={[kit.name, line, remixLine(kit)]
+				.filter(Boolean)
+				.join(". ")}
 			accessibilityRole="button"
 			className="flex-row items-center gap-3 py-2"
 			onPress={onPress}
@@ -44,6 +50,7 @@ export function KitRow({
 						{line}
 					</AppText>
 				)}
+				<RemixLine kit={kit} />
 			</View>
 			<Icon color={subtle} name={CHEVRON} size={14} />
 		</PressScale>

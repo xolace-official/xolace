@@ -156,6 +156,68 @@ describe("Xolace's wording", () => {
 	});
 });
 
+describe("the other ways in (#1239)", () => {
+	const [walk, call] = DRAFT.draft.items;
+	const breathing = {
+		contentKey: "slow_exhale",
+		draftedBy: "xolace" as const,
+		howToTell: "",
+		key: "x1",
+		kind: "exercise" as const,
+		name: "Slow exhale",
+		picked: true,
+		steps: [],
+		whenToUse: "When you can't sleep",
+	};
+
+	it("from scratch, lists what Xolace put in apart from their own, with a way to tell it worked", () => {
+		const scratch = kitFromDraft(
+			{
+				...DRAFT,
+				draft: { ...DRAFT.draft, items: [walk, breathing] as MakeItem[] },
+			},
+			"scratch"
+		);
+		expect(scratch.items.map((i) => i.from)).toEqual(["yours", "xolace"]);
+		expect(saveArgs(scratch, AT)).toMatchObject({
+			from: "scratch",
+			items: [{}, { howToTell: MAKE_KIT.defaults.exercise.howToTell }],
+		});
+	});
+
+	it("a remix saves which kit it came from, and a timer it started with", () => {
+		const timed = {
+			...call,
+			action: { kind: "timer", minutes: 10 },
+		} as MakeItem;
+		const remix = kitFromDraft(
+			{ ...DRAFT, draft: { ...DRAFT.draft, items: [timed] } },
+			"remix"
+		);
+		expect(remix.items[0]?.from).toBe("kit");
+		expect(saveArgs(remix, { ...AT, remixOfKitId: "kit_1" })).toMatchObject({
+			from: "remix",
+			items: [{ action: { kind: "timer", minutes: 10 } }],
+			remixOfKitId: "kit_1",
+		});
+	});
+
+	it("a note is saved with its item, and leaves who drafted the words as it was", () => {
+		const taken = takeSuggestion(kit, "call");
+		const same = taken.items[1] as MakeItem;
+		const noted = editItem(taken, "call", { ...same, note: " It helped me " });
+		expect(savedItem(noted, 1)).toMatchObject({
+			draftedBy: "xolace",
+			note: "It helped me",
+		});
+		expect(wordsLine(takeSuggestion(noted, "breaths"))).toBe(
+			MAKE_KIT.overview.words.unread
+		);
+		const cleared = editItem(noted, "call", { ...same, note: "  " });
+		expect(savedItem(cleared, 1)).not.toHaveProperty("note");
+	});
+});
+
 describe("saving", () => {
 	it("sends only what's in the kit, with today starting at their midnight", () => {
 		const args = saveArgs(kit, AT);

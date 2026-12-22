@@ -33,7 +33,7 @@ export function Overview({
 						{kit.name || COPY.nameIt}
 					</AppText>
 					<AppText center color="muted" variant="footnote">
-						{kit.wordsChecked ? COPY.drafted : COPY.undrafted}
+						{(kit.wordsChecked ? COPY.drafted : COPY.undrafted)[kit.from]}
 					</AppText>
 				</View>
 				<StepCards kit={kit} needs={needs} />

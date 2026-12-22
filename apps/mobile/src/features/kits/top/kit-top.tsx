@@ -2,6 +2,7 @@ import { View } from "react-native";
 import { AppText } from "@/components/shared/app-text";
 import { KitPile } from "@/components/support-kit/kit-pile";
 import { MakerLine } from "@/components/support-kit/maker-line";
+import { RemixLine } from "@/components/support-kit/remix-line";
 import { forLine, needsLine } from "@/components/support-kit/support-kit-model";
 import { useReadyKit } from "../kit-page-data";
 import { AddControl } from "./add-control";
@@ -18,6 +19,7 @@ export function KitTop() {
 				{kit.name}
 			</AppText>
 			<MakerLine center maker={kit.maker} variant="callout" />
+			<RemixLine center kit={kit} />
 			<AppText center color="subtle" variant="footnote">
 				{needsLine(kit.needs, kit.items.length)}
 			</AppText>

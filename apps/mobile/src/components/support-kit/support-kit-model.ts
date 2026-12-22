@@ -93,6 +93,40 @@ export function makerLine(maker: KitMaker): string | null {
 	}
 }
 
+/** The maker's name inside a sentence; null for a credit this build doesn't know. */
+function makerName({ credit, type }: KitMaker): string | null {
+	switch (credit?.kind) {
+		case "person":
+			return type === "xolacer"
+				? SUPPORT_KIT.xolacer(credit.firstName)
+				: credit.firstName;
+		case "partner":
+			return credit.name;
+		case "team":
+		case "former":
+			return SUPPORT_KIT.maker[credit.kind];
+		default:
+			return null;
+	}
+}
+
+/**
+ * The credit every remix carries, however much it changed (#1239): "Remixed
+ * from ‹kit› by ‹maker›", or "Remixed from a kit on Xolace" while the server
+ * sends no names. Null for a kit that isn't a remix.
+ */
+export function remixLine({
+	remixOf,
+}: Pick<KitCard, "remixOf">): string | null {
+	if (!remixOf) {
+		return null;
+	}
+	const { original } = remixOf;
+	return original
+		? SUPPORT_KIT.remixedFrom(original.name, makerName(original.maker))
+		: SUPPORT_KIT.remixedFromAKit;
+}
+
 /** Xolacers and partners carry the vouched mark: it vouches for the person, not the results. */
 export function vouchedMark(maker: KitMaker): string | null {
 	if (maker.credit?.kind === "former") {

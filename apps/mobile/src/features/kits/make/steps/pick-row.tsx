@@ -109,6 +109,12 @@ function Details({ item }: { item: MakeItem }) {
 				label={COPY.howToTell.label}
 				words={item.howToTell}
 			/>
+			<Detail
+				ask={COPY.addNote}
+				item={item}
+				label={COPY.note.label}
+				words={item.note ?? ""}
+			/>
 			<PressScale
 				accessibilityLabel={`${COPY.edit} ${item.name}`}
 				accessibilityRole="button"

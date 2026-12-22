@@ -1,8 +1,10 @@
 import { type ReactNode, useState } from "react";
 import { MakeKitProvider, type MakeKitScreenData } from "../make-data";
 import {
+	BLANK_KIT,
 	type KitDraft,
 	kitFromDraft,
+	type MadeFrom,
 	type MakeKit,
 	toggleItem,
 	toggleNeed,
@@ -16,19 +18,25 @@ const nothing = () => undefined;
 export function FixtureMakeKit({
 	children,
 	draft = DRAFT,
+	from = "tools",
 	phase = "making",
 	walking = false,
 }: {
 	children: ReactNode;
 	draft?: KitDraft;
+	from?: MadeFrom;
 	phase?: MakeKitScreenData["state"]["phase"];
 	walking?: boolean;
 }) {
-	const [kit, setKit] = useState<MakeKit>(() => kitFromDraft(draft));
+	const [kit, setKit] = useState<MakeKit>(() =>
+		phase === "starting" ? BLANK_KIT : kitFromDraft(draft, from)
+	);
 	const state = (): MakeKitScreenData["state"] => {
 		switch (phase) {
 			case "making":
 				return { kit, needs: NEEDS, phase, saving: false, walking };
+			case "starting":
+				return { kit, needs: NEEDS, phase };
 			case "saved":
 				return { kit, offerShare: true, phase };
 			default:
@@ -41,11 +49,13 @@ export function FixtureMakeKit({
 				actions: {
 					add: nothing,
 					addContent: nothing,
+					askForPicks: nothing,
 					done: nothing,
 					editItem: nothing,
 					keepMine: (key) => setKit(keepMine(kit, key)),
 					leaveSheet: nothing,
 					leaveStep: nothing,
+					makePiece: nothing,
 					openStep: nothing,
 					retry: nothing,
 					save: nothing,
@@ -60,6 +70,7 @@ export function FixtureMakeKit({
 					walk: nothing,
 					writeItem: nothing,
 				},
+				from,
 				state: state(),
 			}}
 		>

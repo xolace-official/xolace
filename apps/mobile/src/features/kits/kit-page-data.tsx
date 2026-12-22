@@ -36,6 +36,8 @@ export interface KitPageScreenData {
 		getHelp: () => void;
 		/** Opens what the item points at; a no-op for one that opens nothing. */
 		openItem: (item: KitPageItem) => void;
+		/** Opens the maker on this kit's items (#1239): "Make your own from this". */
+		remix: () => void;
 		/** Takes one item off their copy, after the card's confirm (#1236). */
 		removeItem: (item: KitPageItem) => void;
 		/** Takes the whole kit off their copy, after the menu's confirm (#1236). */

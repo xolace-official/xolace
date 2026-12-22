@@ -1,12 +1,18 @@
 import { createContext, type ReactNode, use } from "react";
 import type { KitNeed } from "@/components/support-kit/support-kit-model";
 import type { Addable } from "./item/addable";
-import type { ItemWords, MakeKit, MakeStep } from "./make-model";
+import type { ItemWords, MadeFrom, MakeKit, MakeStep } from "./make-model";
 import type { AddableContent } from "./new-items";
-import { useMakeKit } from "./use-make-kit";
+import { type MakeWay, useMakeKit } from "./use-make-kit";
 
 export type MakeKitState =
 	| { phase: "drafting" | "failed" | "closed" | "too_few" }
+	/** From scratch: saying when it's for, before Xolace picks (#1239). */
+	| {
+			kit: MakeKit;
+			needs: readonly KitNeed[] | undefined;
+			phase: "starting";
+	  }
 	| {
 			kit: MakeKit;
 			/** The needs to pick from; undefined while they load. */
@@ -26,6 +32,8 @@ export interface MakeKitScreenData {
 			kind: AddableContent,
 			content: { key: string; name: string }
 		) => void;
+		/** From scratch, once they've said when it's for: Xolace picks what fits. */
+		askForPicks: () => void;
 		/** Leaves for "Your kits", once saved. */
 		done: () => void;
 		editItem: (key: string) => void;
@@ -33,6 +41,8 @@ export interface MakeKitScreenData {
 		leaveSheet: () => void;
 		/** Next in the walk, else back to the overview. */
 		leaveStep: (step: MakeStep) => void;
+		/** "Make a piece for this kit": Make, starting from its "for when…" (#1239). */
+		makePiece: () => void;
 		openStep: (step: MakeStep) => void;
 		retry: () => void;
 		save: () => void;
@@ -49,6 +59,8 @@ export interface MakeKitScreenData {
 		/** Their words from the item sheet: a new step, or over the item's own. */
 		writeItem: (words: ItemWords, key?: string) => void;
 	};
+	/** Which way in: their tools, from scratch, or a kit they have. */
+	from: MadeFrom;
 	state: MakeKitState;
 }
 
@@ -66,14 +78,12 @@ export function MakeKitProvider({
 
 export function MakeKitData({
 	children,
-	prompted,
+	way,
 }: {
 	children: ReactNode;
-	prompted: boolean;
+	way: MakeWay;
 }) {
-	return (
-		<MakeKitProvider value={useMakeKit(prompted)}>{children}</MakeKitProvider>
-	);
+	return <MakeKitProvider value={useMakeKit(way)}>{children}</MakeKitProvider>;
 }
 
 export function useMakeKitScreen(): MakeKitScreenData {

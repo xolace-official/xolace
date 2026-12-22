@@ -6,10 +6,18 @@ import { MAKE_KIT } from "./copy";
 import { useMakeKitScreen } from "./make-data";
 import { Overview } from "./overview/overview";
 import { Saved } from "./saved/saved";
+import { StartScreen } from "./steps/start-screen";
 
-/** Making a kit (#1191): Xolace's draft as four cards, then where it went. */
+/** Making a kit (#1191): from scratch, when it's for; Xolace's draft as four cards; then where it went. */
 export function MakeKitScreen() {
-	const { actions, state } = useMakeKitScreen();
+	const { actions, from, state } = useMakeKitScreen();
+	if (state.phase === "starting") {
+		return (
+			<View className="flex-1 bg-background">
+				<StartScreen starting={state} />
+			</View>
+		);
+	}
 	if (state.phase === "making") {
 		return (
 			<View className="flex-1 bg-background">
@@ -41,9 +49,14 @@ export function MakeKitScreen() {
 					retryLabel={MAKE_KIT.retry}
 				/>
 			) : null}
-			{state.phase === "closed" || state.phase === "too_few" ? (
+			{state.phase === "closed" ? (
 				<AppText center variant="headline">
-					{state.phase === "closed" ? MAKE_KIT.closed : MAKE_KIT.tooFew}
+					{from === "remix" ? MAKE_KIT.closedRemix : MAKE_KIT.closed}
+				</AppText>
+			) : null}
+			{state.phase === "too_few" ? (
+				<AppText center variant="headline">
+					{MAKE_KIT.tooFew}
 				</AppText>
 			) : null}
 		</View>

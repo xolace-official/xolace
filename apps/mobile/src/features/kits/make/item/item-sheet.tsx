@@ -13,12 +13,13 @@ import { WordsField } from "./words-field";
 
 const COPY = MAKE_KIT.item;
 const MAX = KIT_LIMITS.itemFieldMaxChars;
-const BLANK: ItemWords = { howToTell: "", name: "", whenToUse: "" };
+const BLANK: ItemWords = { howToTell: "", name: "", note: "", whenToUse: "" };
 
 /**
  * The page sheet for a step of their own, or changing an item's words. Add and
  * Save stay off until what to do and when to use it have words. What a Xolace
- * item is keeps its name: only when to use it and how to tell are theirs to say.
+ * item is keeps its name: only when to use it, how to tell and their note are
+ * theirs to say. A piece is theirs, so they name it.
  */
 export function ItemSheet({ itemKey }: { itemKey?: string }) {
 	const { actions } = useMakeKitScreen();
@@ -28,11 +29,12 @@ export function ItemSheet({ itemKey }: { itemKey?: string }) {
 			? {
 					howToTell: item.howToTell,
 					name: item.name,
+					note: item.note ?? "",
 					whenToUse: item.whenToUse,
 				}
 			: BLANK
 	);
-	const own = !item || item.kind === "plain";
+	const own = !item || item.kind === "plain" || item.kind === "piece";
 	const ready = wordsReady(words);
 	return (
 		<View className="flex-1 bg-background">
@@ -102,6 +104,16 @@ export function ItemSheet({ itemKey }: { itemKey?: string }) {
 						onChange={(howToTell) => setWords({ ...words, howToTell })}
 						optional
 						value={words.howToTell}
+					/>
+					<WordsField
+						example={COPY.note.example}
+						hint={COPY.note.hint}
+						label={COPY.note.label}
+						max={KIT_LIMITS.noteMaxChars}
+						onChange={(note) => setWords({ ...words, note })}
+						optional
+						testID="make-kit-item-note"
+						value={words.note ?? ""}
 					/>
 					{ready ? null : (
 						<AppText className="px-1" color="subtle" variant="footnote">

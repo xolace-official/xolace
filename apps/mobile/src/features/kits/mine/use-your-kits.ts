@@ -6,12 +6,13 @@ import { DAY_MS, useQueryNow } from "@/lib/convex/use-query-now";
 import { useStableQuery } from "@/lib/convex/use-stable-query";
 import { playSoftPress } from "@/lib/haptics";
 import { forgetContacts, useReachOutMemory } from "../items/reach-out-memory";
+import { useKitNotices } from "./use-kit-notices";
 import type { YourKitsScreenData } from "./your-kits-data";
 import { contactsToSweep, yourKitsState } from "./your-kits-model";
 
 /**
- * "Your kits" under You: the offer to make one, the kits they made and the ones
- * they've added, newest first. Once it loads,
+ * "Your kits" under You: the offer to make one, notes on their kits others
+ * remixed, the kits they made and the ones they've added, newest first. Once it loads,
  * this phone drops contacts it kept for kits no longer in it (#1236).
  */
 export function useYourKits(): YourKitsScreenData {
@@ -20,6 +21,7 @@ export function useYourKits(): YourKitsScreenData {
 	const offer = useStableQuery(api.kits.make.offer, {
 		now: useQueryNow(DAY_MS),
 	});
+	const remixed = useKitNotices();
 	const contacts = useReachOutMemory((s) => s.contacts);
 
 	// biome-ignore lint/plugin/no-unreasoned-effect: drops this phone's contacts for kits the server no longer lists (removed with no reply, on another phone, or taken down), so a third party's details don't outlive their kit.
@@ -33,12 +35,17 @@ export function useYourKits(): YourKitsScreenData {
 				playSoftPress();
 				router.push({ params: { prompted: "1" }, pathname: "/kits/make" });
 			},
+			makeFromScratch: () => {
+				playSoftPress();
+				router.push({ params: { from: "scratch" }, pathname: "/kits/make" });
+			},
 			openKit: (kitId) =>
 				router.push({
 					params: { from: "installed", kitId },
 					pathname: "/kits/[kitId]",
 				}),
 		},
+		remixed,
 		state: yourKitsState(mine, made, offer),
 	};
 }

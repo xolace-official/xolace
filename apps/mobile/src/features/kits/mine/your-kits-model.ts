@@ -5,10 +5,17 @@ import { type DeviceContact, orphanFills } from "../items/device-fills";
 
 type MineRead = FunctionReturnType<typeof api.kits.mine.list>;
 type MadeRead = FunctionReturnType<typeof api.kits.mine.made>;
+type NoticeRow = FunctionReturnType<typeof api.kits.notices.list>[number];
 type OfferRead = FunctionReturnType<typeof api.kits.make.offer>;
 export type MadeRow = NonNullable<MadeRead>[number];
 export type MakeOffer = NonNullable<OfferRead>;
 export type InstalledRow = NonNullable<MineRead>["installed"][number];
+
+/** A kit of theirs, and how many made their own from it since they last looked. */
+export interface RemixNote {
+	kitName: string;
+	times: number;
+}
 
 export type YourKitsState =
 	| { phase: "loading" }
@@ -43,6 +50,19 @@ export function yourKitsState(
 		offer: offer ?? null,
 		phase: "ready",
 	};
+}
+
+/** One line per kit, newest first; a kind of note this build doesn't know is left out. */
+export function remixNotes(
+	notices: readonly Pick<NoticeRow, "kind" | "kitName">[]
+): RemixNote[] {
+	const times = new Map<string, number>();
+	for (const { kind, kitName } of notices) {
+		if (kind === "remixed") {
+			times.set(kitName, (times.get(kitName) ?? 0) + 1);
+		}
+	}
+	return [...times].map(([kitName, n]) => ({ kitName, times: n }));
 }
 
 /** "Draft", "On the shelf"; null for a state this build doesn't know. */

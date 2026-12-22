@@ -9,6 +9,7 @@ import {
 	INSTALLED_PERSON,
 	INSTALLED_REMOVED,
 	MAKE_OFFER,
+	REMIX_KIT,
 	TEAM_KIT,
 	XOLACER_KIT,
 	YOUR_INSTALLED,
@@ -50,6 +51,22 @@ export const devStates: readonly DevState[] = [
 			/>
 		),
 		title: "Kit page: a Xolacer's, unknown cover and item kind",
+	},
+	{
+		id: "kit-remix",
+		options: PAGE,
+		Screen: () => (
+			<FixtureKitPage
+				state={{
+					contacts: {},
+					installed: INSTALLED,
+					isMaker: false,
+					kit: REMIX_KIT,
+					phase: "ready",
+				}}
+			/>
+		),
+		title: "Kit page: a remix, added, with its maker's piece",
 	},
 	{
 		id: "kit-yours",
@@ -165,6 +182,7 @@ export const devStates: readonly DevState[] = [
 		options: { headerShown: true, title: "Your kits" },
 		Screen: () => (
 			<FixtureYourKits
+				remixed={[{ kitName: "First week on campus", times: 1 }]}
 				state={{
 					installed: YOUR_INSTALLED,
 					made: YOUR_MADE,
@@ -173,7 +191,7 @@ export const devStates: readonly DevState[] = [
 				}}
 			/>
 		),
-		title: "Your kits: one made, two added",
+		title: "Your kits: one made and remixed by someone, two added",
 	},
 	{
 		id: "your-kits-empty",

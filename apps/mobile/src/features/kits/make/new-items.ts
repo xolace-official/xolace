@@ -3,10 +3,12 @@ import { MAKE_KIT } from "./copy";
 import type { ItemWords, MakeItem } from "./make-model";
 
 /** What the maker can add besides their own step. */
-export type AddableContent = "exercise" | "read" | "xolacer";
+export type AddableContent = "exercise" | "read" | "xolacer" | "piece";
 
 export const addableContent = (param: string | undefined): AddableContent =>
-	param === "read" || param === "xolacer" ? param : "exercise";
+	param === "read" || param === "xolacer" || param === "piece"
+		? param
+		: "exercise";
 
 type NewItem = Omit<MakeItem, "key" | "picked">;
 
@@ -33,12 +35,14 @@ export function openingItem(kind: "vent" | "reflection"): NewItem {
 }
 
 export function ownItem(words: ItemWords): NewItem {
+	const note = words.note?.trim();
 	return {
 		draftedBy: "maker",
 		from: "yours",
 		howToTell: words.howToTell.trim(),
 		kind: "plain",
 		name: words.name.trim(),
+		...(note ? { note } : {}),
 		steps: [],
 		unread: true,
 		whenToUse: words.whenToUse.trim(),

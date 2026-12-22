@@ -5,6 +5,7 @@ import {
 	type KitPageItem,
 	knownKind,
 	makerLine,
+	remixLine,
 	vouchedMark,
 } from "@/components/support-kit/support-kit-model";
 
@@ -34,6 +35,27 @@ describe("a kit from a newer server (store-gap)", () => {
 			type: "partner",
 		} as unknown as Parameters<typeof makerLine>[0];
 		expect(makerLine(maker)).toBeNull();
+	});
+});
+
+describe("a remix's credit", () => {
+	const from = (credit?: unknown) =>
+		remixLine({
+			remixOf: {
+				original: { maker: { credit, type: "user" }, name: "Exam night" },
+			},
+		} as Parameters<typeof remixLine>[0]);
+
+	it("names the original and its maker, or neither when the server sends neither", () => {
+		expect(from({ firstName: "Ama", kind: "person" })).toBe(
+			"Remixed from Exam night by Ama"
+		);
+		expect(from({ kind: "team" })).toBe(
+			"Remixed from Exam night by the Xolace team"
+		);
+		expect(from({ kind: "collective" })).toBe("Remixed from Exam night");
+		expect(remixLine({ remixOf: {} })).toBe("Remixed from a kit on Xolace");
+		expect(remixLine({})).toBeNull();
 	});
 });
 

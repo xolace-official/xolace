@@ -1,6 +1,6 @@
 import { createContext, type ReactNode, use } from "react";
 import { useYourKits } from "./use-your-kits";
-import type { YourKitsState } from "./your-kits-model";
+import type { RemixNote, YourKitsState } from "./your-kits-model";
 
 export interface YourKitsScreenData {
 	actions: {
@@ -8,8 +8,12 @@ export interface YourKitsScreenData {
 		findAKit: () => void;
 		/** Making a kit from the tools the offer names. */
 		makeAKit: () => void;
+		/** Making one from scratch: always there, whatever the offer does (#1239). */
+		makeFromScratch: () => void;
 		openKit: (kitId: string) => void;
 	};
+	/** Kits of theirs others made their own from, until they leave the screen. */
+	remixed: readonly RemixNote[];
 	state: YourKitsState;
 }
 

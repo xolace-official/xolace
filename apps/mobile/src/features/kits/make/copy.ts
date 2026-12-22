@@ -7,6 +7,7 @@ export const MAKE_KIT = {
 		menu: {
 			exercise: "An exercise",
 			own: "Your own step",
+			piece: "A piece for this kit",
 			read: "A Lantern read",
 			reflection: "A reflection",
 			vent: "A vent",
@@ -16,11 +17,17 @@ export const MAKE_KIT = {
 		title: "Add to this kit",
 	},
 	closed: "Kits aren't available right now",
+	/** Remixing a kit that's gone since: no reason, as on its page. */
+	closedRemix: "This kit isn't available anymore",
 	content: {
 		empty: "Nothing here yet.",
 		exercise: "Add an exercise",
 		minutes: (n: number) => `${n} min`,
 		none: "Nothing matches that.",
+		noPieces: "Pieces you make show up here once they're ready.",
+		piece: "Add a piece",
+		pieceLine: "Whoever adds your kit can play it. It stays yours.",
+		pieceMaking: "Still being made",
 		read: "Add a Lantern read",
 		search: "Search Lantern",
 		xolacer: "Add a Xolacer",
@@ -31,6 +38,11 @@ export const MAKE_KIT = {
 		exercise: {
 			howToTell: "Your body feels a little quieter",
 			whenToUse: "When you need a few steady minutes",
+		},
+		piece: {
+			howToTell: "You're breathing a little slower by the end",
+			name: "A piece I made",
+			whenToUse: "When you want something to listen to",
 		},
 		read: {
 			howToTell: "Something in it stays with you",
@@ -63,6 +75,7 @@ export const MAKE_KIT = {
 	item: {
 		add: "Add",
 		addHowToTell: "Add how you can tell it worked",
+		addNote: "Add a note from you",
 		addWhenToUse: "Add when to use it",
 		cancel: "Cancel",
 		collapse: "Hide details",
@@ -81,6 +94,11 @@ export const MAKE_KIT = {
 		},
 		needsBoth: "Fill in what to do and when to use it to add it.",
 		needsWhen: "Say when to use it to save.",
+		note: {
+			example: "e.g. I do this in the library toilets. Nobody knows.",
+			hint: "Why it helped you. Shows with this item to anyone who has the kit.",
+			label: "A note from you",
+		},
 		optional: "Optional",
 		own: "Your own step",
 		putIn: (name: string) => `Put in ${name}`,
@@ -93,6 +111,8 @@ export const MAKE_KIT = {
 			label: "When to use it",
 		},
 	},
+	/** In the piece sheet: opens Make with the kit's "for when…" in it (#1239). */
+	makePiece: "Make a piece for this kit",
 	missing: {
 		name: "Give your kit a name to save it.",
 		pick: "Say when to use each item to save it.",
@@ -108,15 +128,28 @@ export const MAKE_KIT = {
 		title: "What works for you",
 	},
 	overview: {
-		drafted:
-			"Xolace drafted this from what keeps helping you. Change anything, or save it as it is.",
+		/** Where the draft came from, by the way in. */
+		drafted: {
+			remix:
+				"This starts from the kit you have, which stays as it is. Change anything, or save it.",
+			scratch:
+				"Xolace picked what might fit. Change anything, or save it as it is.",
+			tools:
+				"Xolace drafted this from what keeps helping you. Change anything, or save it as it is.",
+		},
 		items: (n: number) => (n === 1 ? "1 item" : `${n} items`),
 		nameIt: "Name your kit",
 		save: "Save kit",
 		saving: "Saving…",
 		toLookAt: (n: number) => `${n} to look at`,
-		undrafted:
-			"These are the things that help you. Say when they're for and give them a name.",
+		undrafted: {
+			remix:
+				"This starts from the kit you have, which stays as it is. Change anything, or save it.",
+			scratch:
+				"Xolace couldn't pick anything this time. Put in what helps you, and give it a name.",
+			tools:
+				"These are the things that help you. Say when they're for and give them a name.",
+		},
 		walk: "Walk me through it",
 		whenIsIt: "When is it for?",
 		words: {
@@ -148,6 +181,10 @@ export const MAKE_KIT = {
 		},
 		title: "Saved to your kits",
 	},
+	start: {
+		line: "Xolace picks a few things that fit. You choose what stays.",
+		next: "Next",
+	},
 	steps: {
 		name: {
 			cover: "Cover",
@@ -158,11 +195,15 @@ export const MAKE_KIT = {
 		},
 		next: "Next",
 		pick: {
-			fromXolace: "From Xolace",
+			/** Each part's title, by where its items are from. */
+			from: {
+				kit: "From the kit",
+				xolace: "From Xolace",
+				yours: "Things that help you",
+			},
 			label: "What's in it",
 			line: "Tap one to see or change it. The circle puts it in.",
 			title: "What goes in it?",
-			yours: "Things that help you",
 		},
 		saveNow: "Looks good, save",
 		when: {

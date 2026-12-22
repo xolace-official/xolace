@@ -1,4 +1,4 @@
-/** What a maker can add, in the sheet's order. A piece for this kit joins with #1239. */
+/** What a maker can add, in the sheet's order. */
 export const ADDABLE = [
 	"own",
 	"exercise",
@@ -6,5 +6,6 @@ export const ADDABLE = [
 	"reflection",
 	"read",
 	"xolacer",
+	"piece",
 ] as const;
 export type Addable = (typeof ADDABLE)[number];

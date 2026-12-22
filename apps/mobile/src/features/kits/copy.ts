@@ -17,6 +17,7 @@ export const KIT_PAGE = {
 		/** The item's button, by what it opens. */
 		open: {
 			exercise: "Start the exercise",
+			piece: "Play the piece",
 			read: "Read it",
 			reflection: "Reflect",
 			track: "Play the track",
@@ -68,6 +69,7 @@ export const KIT_PAGE = {
 	madeBy: "Made by",
 	/** The ⋯ menu on their copy, and taking the whole kit off (#1236). */
 	menu: {
+		makeYourOwn: "Make your own from this",
 		more: "More",
 		remove: "Remove from my kits",
 		removing: "Removing from your kits…",
@@ -101,6 +103,13 @@ export const YOUR_KITS = {
 	installed: "Installed",
 	loading: "Loading your kits",
 	made: "Kits you made",
+	/** The permanent way into making one (#1239), once the offer has gone. */
+	make: "Make a kit",
+	/** A quiet note on kits of theirs others remixed: never who (#1239). */
+	remixed: (kit: string, times: number) =>
+		times === 1
+			? `Someone made their own kit from ${kit}.`
+			: `${times} kits have been made from ${kit}.`,
 	/** Where a made kit stands, by the server's `state`; one it doesn't know shows none. */
 	state: {
 		delisted: "Off the shelf",

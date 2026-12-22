@@ -20,7 +20,13 @@ function stillSays(
 	says: readonly string[]
 ): boolean {
 	const text = bare(
-		[item.name, item.whenToUse, item.howToTell, ...item.steps].join(" ")
+		[
+			item.name,
+			item.whenToUse,
+			item.howToTell,
+			item.note ?? "",
+			...item.steps,
+		].join(" ")
 	);
 	return says.some((words) => text.includes(bare(words)));
 }
@@ -37,7 +43,8 @@ export const hasXolaces = ({
 /**
  * Their own words over an item's: theirs from here on, and unread by Xolace. A
  * flag stands until the words it was for are gone, or for good when Xolace
- * didn't say which they were.
+ * didn't say which they were. The note is only ever theirs, so writing one
+ * leaves who drafted the rest as it was.
  */
 export function editItem(kit: MakeKit, key: string, words: ItemWords): MakeKit {
 	const item = kit.items.find((i) => i.key === key);
@@ -48,20 +55,21 @@ export function editItem(kit: MakeKit, key: string, words: ItemWords): MakeKit {
 		...item,
 		howToTell: words.howToTell.trim(),
 		name: words.name.trim(),
+		note: words.note?.trim() || undefined,
 		whenToUse: words.whenToUse.trim(),
 	};
-	if (
+	const sameWords =
 		next.howToTell === item.howToTell &&
 		next.name === item.name &&
-		next.whenToUse === item.whenToUse
-	) {
+		next.whenToUse === item.whenToUse;
+	if (sameWords && next.note === item.note) {
 		return kit;
 	}
 	const says = item.suggestion?.says ?? [];
 	const flagged = says.length === 0 || stillSays(next, says);
 	return replaceItem(kit, {
 		...next,
-		draftedBy: "maker",
+		draftedBy: sameWords ? item.draftedBy : "maker",
 		kept: flagged ? item.kept : undefined,
 		suggestion: flagged ? item.suggestion : undefined,
 		unread: true,
@@ -107,6 +115,7 @@ export function changedWords(item: FlaggedItem): {
 			item.name,
 			item.whenToUse,
 			item.howToTell,
+			item.note ?? "",
 			...item.steps,
 		].filter((words) => words !== "");
 		const flagged = lines.filter((line) =>

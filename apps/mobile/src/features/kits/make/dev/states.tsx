@@ -10,6 +10,15 @@ const EXERCISES = [
 	{ key: "let_it_land", line: "3 min", name: "Let it land" },
 	{ key: "slow_exhale", line: "2 min", name: "Slow exhale" },
 ];
+const PIECES = [
+	{
+		key: "p1",
+		line: "Still being made",
+		name: "Soft rain, slow piano",
+		notReady: true,
+	},
+	{ key: "p2", name: "Morning Glass" },
+];
 const PAGE = { headerShown: true, title: "Make a kit" };
 
 /** @public Found by `src/dev/discovered.ts` (`require.context`), which knip can't follow. */
@@ -71,6 +80,7 @@ export const devStates: readonly DevState[] = [
 			<FixtureMakeKit>
 				<ContentSheet
 					kind="exercise"
+					loadMore={() => undefined}
 					rows={EXERCISES}
 					search=""
 					setSearch={() => undefined}
@@ -78,6 +88,42 @@ export const devStates: readonly DevState[] = [
 			</FixtureMakeKit>
 		),
 		title: "Make a kit: adding an exercise",
+	},
+	{
+		id: "make-kit-pieces",
+		options: PAGE,
+		Screen: () => (
+			<FixtureMakeKit>
+				<ContentSheet
+					kind="piece"
+					loadMore={() => undefined}
+					rows={PIECES}
+					search=""
+					setSearch={() => undefined}
+				/>
+			</FixtureMakeKit>
+		),
+		title: "Make a kit: adding a piece, one still being made",
+	},
+	{
+		id: "make-kit-start",
+		options: PAGE,
+		Screen: () => (
+			<FixtureMakeKit from="scratch" phase="starting">
+				<MakeKitScreen />
+			</FixtureMakeKit>
+		),
+		title: "Make a kit: from scratch, when it's for",
+	},
+	{
+		id: "make-kit-remix",
+		options: PAGE,
+		Screen: () => (
+			<FixtureMakeKit from="remix" walking>
+				<StepScreen step="pick" />
+			</FixtureMakeKit>
+		),
+		title: "Make a kit: from a kit they have",
 	},
 	{
 		id: "make-kit-saved",
