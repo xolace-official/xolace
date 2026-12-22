@@ -45,7 +45,7 @@ export function useTrackPlayback(
 	const completeStep = useMutation(api.paths.completeStep);
 	const recordListen = useMutation(api.audio.listens.recordListen);
 	const markToolUsed = useMarkToolUsed();
-	const { isPlus } = usePlusEntitlement();
+	const { status: plus } = usePlusEntitlement();
 	const markListened = useEffectEvent(() =>
 		markToolUsed({ key: slug, kind: "track" }, "track_listened")
 	);
@@ -58,7 +58,7 @@ export function useTrackPlayback(
 			convex.query(api.paths.getBoundAudioTrack, {
 				now: queryNow(MINUTE_MS),
 				slug,
-				withRefusal: !isPlus,
+				withRefusal: plus === "free",
 			}),
 		getLockScreenMetadata,
 		{ gain: options.gain, stopAtEnd: options.stopAtEnd }

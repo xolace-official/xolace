@@ -182,6 +182,8 @@ let twig: Id<"path_steps">;
 let newerTwig: Id<"path_steps">;
 const RAIN = "rain";
 const LINK_MS = 3_600_000;
+/** Longer than a player keeps retrying an uncoded error. */
+const RETRIES_MS = 10_000;
 
 /** Lets a link arrive, or be refused: requests, and what they set off. */
 const settle = (ms = 0) => act(() => vi.advanceTimersByTimeAsync(ms));
@@ -335,6 +337,31 @@ describe("a library track without Xolace+", () => {
 		expect(native.status.playing).toBe(true);
 		expect(app.sent).toEqual([]);
 	});
+
+	it("asks once when the plan is known, so a refusal is told at once", async () => {
+		server.activeTwig = null;
+		mountHost();
+		await open({ slug: RAIN, stepId: twig });
+		await settle(RETRIES_MS);
+		expect(server.requests).toBe(1);
+	});
+
+	it.each(["plus", "loading"] as const)(
+		"keeps asking until the server hears of a purchase, while the plan is %s",
+		async (plan) => {
+			app.plus = plan;
+			server.activeTwig = null;
+			mountHost();
+			act(() => setNowPlaying({ slug: RAIN, stepId: twig }));
+			await settle();
+
+			server.plus = true;
+			await settle(RETRIES_MS);
+			app.plus = "plus";
+			const player = await open({ slug: RAIN, stepId: twig });
+			expect(statusOf(player)).toBe("ready");
+		}
+	);
 
 	it("stops a browse track when Plus ends, and leaves a twig's playing", async () => {
 		app.plus = "plus";
