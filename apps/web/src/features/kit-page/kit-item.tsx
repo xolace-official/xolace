@@ -60,6 +60,9 @@ export function KitItem({ item }: { item: PublicKitItem }) {
 			{item.howToTell ? (
 				<Field label={KIT_WEB.item.howToTell} text={item.howToTell} />
 			) : null}
+			{item.note ? (
+				<p className="type-body text-ink-muted italic">{`“${item.note}”`}</p>
+			) : null}
 		</li>
 	);
 }

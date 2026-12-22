@@ -133,6 +133,7 @@ describe("GET /kits/page", () => {
 						howToTell: "Your shoulders drop",
 						kind: "exercise",
 						name: "Reset",
+						note: "It got me through finals",
 						steps: [],
 						unavailable: true,
 						whenToUse: "When your head won't stop",

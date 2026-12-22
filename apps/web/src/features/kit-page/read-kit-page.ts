@@ -34,6 +34,7 @@ const itemSchema = z.object({
 	howToTell: z.string(),
 	kind: z.string(),
 	name: z.string(),
+	note: z.string().optional(),
 	steps: z.array(z.string()),
 	unavailable: z.literal(true).optional(),
 	whenToUse: z.string(),

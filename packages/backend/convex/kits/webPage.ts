@@ -23,12 +23,14 @@ export const KIT_PAGE_PATH = "/kits/page";
 /** How long a stopped or taken down kit's page may still show. */
 const CACHE_CONTROL = "public, max-age=60";
 
-/** An item as the app draws it, without its key, its content's or the maker's note. */
+/** An item as the app draws it, without its key or its content's. */
 const webItemValidator = v.object({
 	action: v.optional(plainActionValidator),
 	howToTell: v.string(),
 	kind: v.string(),
 	name: v.string(),
+	/** The maker's own words on it, reviewed with the version. */
+	note: v.optional(v.string()),
 	steps: v.array(v.string()),
 	/** The content it opens is gone: draw it as a plain item marked unavailable. */
 	unavailable: v.optional(v.literal(true)),
@@ -76,6 +78,7 @@ export const byShareId = internalQuery({
 				name: item.name,
 				steps: item.steps,
 				whenToUse: item.whenToUse,
+				...(item.note ? { note: item.note } : {}),
 				...(item.kind === "plain" && item.action
 					? { action: item.action }
 					: {}),
