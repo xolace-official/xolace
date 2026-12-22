@@ -4,7 +4,7 @@ import { memoryAccess, ownToolOnChain } from "../memory/gate";
 import { beingErased } from "../memory/items";
 import { isKitTool } from "../memory/kitTools";
 import { addKitTool } from "../memory/tools";
-import { installOf } from "./installItems";
+import { installOf, makersItem } from "./installItems";
 import { purgeItemTool } from "./purge";
 import type { InstallItem } from "./validators";
 
@@ -148,13 +148,7 @@ export async function ownToolsGone(
 		if (left) {
 			return left === entry.toolId ? null : { ...entry, toolId: left };
 		}
-		const version = await ctx.db
-			.query("kit_versions")
-			.withIndex("by_kit_and_number", (q) =>
-				q.eq("kitId", install.kitId).eq("number", entry.version)
-			)
-			.unique();
-		const item = version?.items.find((i) => i.itemKey === entry.itemKey);
+		const item = await makersItem(ctx, install.kitId, entry);
 		if (!item) {
 			return null;
 		}

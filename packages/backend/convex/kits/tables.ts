@@ -142,7 +142,7 @@ export const kitsTables = {
 	}),
 
 	/**
-	 * Immutable snapshots of a kit. Items carry a stable `itemKey` so an
+	 * Snapshots of a kit, their words never changed. Items carry a stable `itemKey` so an
 	 * installed copy's per-item edits merge across versions.
 	 */
 	kit_versions: defineTable({
@@ -155,6 +155,11 @@ export const kitsTables = {
 		name: v.string(),
 		needs: v.array(v.string()),
 		number: v.number(),
+		/**
+		 * When its maker sent it by link (`./share.ts`). One never sent is theirs
+		 * alone: a wipe and account deletion take it (`./erasure.ts`).
+		 */
+		sentAt: v.optional(v.number()),
 	}).index("by_kit_and_number", ["kitId", "number"]),
 	/**
 	 * A kit's identity and state. State is separate fields, not one enum: the

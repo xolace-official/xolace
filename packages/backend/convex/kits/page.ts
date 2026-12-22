@@ -9,7 +9,9 @@ import {
 	installedReachOut,
 	installedReachOutValidator,
 	installOf,
+	inTheirWords,
 	KEPT_FOR_COPIES,
+	makersItem,
 } from "./installItems";
 import { linkedKit, linkOnlyTo, openLinkOf } from "./links";
 import { neverShared } from "./neverShared";
@@ -26,6 +28,7 @@ import {
 	clientItemValidator,
 	clientMakerValidator,
 	clientNeedValidator,
+	type InstallItem,
 	type KitItem,
 	remixOfValidator,
 } from "./validators";
@@ -80,8 +83,10 @@ async function kitByLink(
 
 /**
  * The items a page draws: the shown version's, except that on their installed
- * kit each item comes from the version its entry holds. An item added back
- * takes the kit's current version (#1236), so it can be ahead of its kit's.
+ * kit each is as they hold it. That's from the version its entry took, which can
+ * be ahead of the kit's for an item added back (#1236), in their own words once
+ * they edited it, and after the rest come the items the maker has since dropped,
+ * which stay theirs (#1243).
  */
 export async function itemsShown(
 	ctx: QueryCtx,
@@ -91,33 +96,50 @@ export async function itemsShown(
 	if (install?.versionId !== version._id) {
 		return version.items;
 	}
-	const versions = new Map<number, Doc<"kit_versions"> | null>([
-		[version.number, version],
-	]);
 	const items: KitItem[] = [];
 	for (const item of version.items) {
-		const held = install.items.find((e) => e.itemKey === item.itemKey)?.version;
-		if (held !== undefined && !versions.has(held)) {
-			versions.set(
-				held,
-				await ctx.db
-					.query("kit_versions")
-					.withIndex("by_kit_and_number", (q) =>
-						q.eq("kitId", install.kitId).eq("number", held)
-					)
-					.unique()
-			);
+		const entry = install.items.find((e) => e.itemKey === item.itemKey);
+		items.push(entry ? await heldItem(ctx, install, entry, item) : item);
+	}
+	for (const entry of droppedFrom(version, install)) {
+		const item = await makersItem(ctx, install.kitId, entry);
+		if (item) {
+			items.push(await heldItem(ctx, install, entry, item));
 		}
-		const ahead =
-			held === undefined
-				? undefined
-				: versions.get(held)?.items.find((i) => i.itemKey === item.itemKey);
-		items.push(ahead ?? item);
 	}
 	return items;
 }
 
+async function heldItem(
+	ctx: QueryCtx,
+	install: Doc<"kit_installs">,
+	entry: InstallItem,
+	item: KitItem
+): Promise<KitItem> {
+	if (entry.userEditedAt !== undefined) {
+		return await inTheirWords(ctx, install.emotionalProfileId, entry, item);
+	}
+	// A removed one is drawn as it would come back.
+	return entry.removed || entry.version === install.version
+		? item
+		: ((await makersItem(ctx, install.kitId, entry)) ?? item);
+}
+
+/** What their copy still holds and this version of the kit no longer has. */
+const droppedFrom = (
+	version: Doc<"kit_versions">,
+	install: Doc<"kit_installs">
+): InstallItem[] =>
+	install.items.filter(
+		(entry) =>
+			!(entry.removed || version.items.some((i) => i.itemKey === entry.itemKey))
+	);
+
 const installedToolValidator = v.object({
+	/** The maker's newer version no longer has it; it stays theirs (#1243). */
+	dropped: v.optional(v.literal(true)),
+	/** In their own words: "Use the maker's version" gives them the maker's. */
+	edited: v.optional(v.literal(true)),
 	itemKey: v.string(),
 	/** A reach out slot's fill; absent while unfilled (#1235). */
 	reachOut: v.optional(installedReachOutValidator),
@@ -135,8 +157,13 @@ type InstalledTool = Infer<typeof installedToolValidator>;
 async function installedTools(
 	ctx: QueryCtx,
 	install: Doc<"kit_installs">,
+	version: Doc<"kit_versions">,
 	now: number
 ) {
+	// By a link, the page shows another version than their copy's.
+	const dropped = new Set(
+		install.versionId === version._id ? droppedFrom(version, install) : []
+	);
 	const access = await memoryAccess(
 		ctx,
 		install.emotionalProfileId,
@@ -149,6 +176,8 @@ async function installedTools(
 		}
 		const reachOut = await installedReachOut(ctx, access, entry, now);
 		tools.push({
+			...(dropped.has(entry) ? { dropped: true as const } : {}),
+			...(entry.userEditedAt === undefined ? {} : { edited: true as const }),
 			itemKey: entry.itemKey,
 			toolId: entry.toolId,
 			...(entry.timerMinutes === undefined
@@ -161,6 +190,8 @@ async function installedTools(
 }
 
 const pageFields = {
+	/** A kit of theirs they may change (`kits.make.saveVersion`, #1243). */
+	canEdit: v.optional(v.literal(true)),
 	/** They may send its link on (#1240): `kits.share.link` takes the same id. */
 	canShare: v.boolean(),
 	/** Their copy, when they've added the kit. */
@@ -188,7 +219,37 @@ const pageFields = {
 	neverShared: v.optional(v.literal(true)),
 	/** A kit of theirs, off the shelf, whose link is open: they can stop sharing. */
 	sharing: v.optional(v.literal(true)),
+	/**
+	 * Its open link still opens an older version than theirs (#1243): nobody gets
+	 * their changes until they send it again (`kits.share.link`).
+	 */
+	unsent: v.optional(v.literal(true)),
 };
+
+/** What only the maker of a kit is told of it. */
+async function makersOwn(
+	ctx: QueryCtx,
+	kit: Doc<"kits">,
+	hasCopy: boolean
+): Promise<{
+	canEdit?: true;
+	neverShared?: true;
+	sharing?: true;
+	unsent?: true;
+}> {
+	if (kit.shelf !== "none") {
+		return {};
+	}
+	const link = await openLinkOf(ctx, kit._id);
+	return {
+		...(hasCopy ? { canEdit: true } : {}),
+		...(neverShared(kit) ? { neverShared: true } : {}),
+		...(link ? { sharing: true } : {}),
+		...(link && link.sentVersionId !== kit.liveVersionId
+			? { unsent: true }
+			: {}),
+	};
+}
 
 /**
  * A kit's "album" page (#1192), by the kit's id or by a share link's. A kit
@@ -219,10 +280,7 @@ export const get = query({
 		}
 		const { install, kit, version } = shown;
 		const isMaker = kit.makerUserId === profile._id;
-		const sharing =
-			isMaker &&
-			kit.shelf === "none" &&
-			(await openLinkOf(ctx, kit._id)) !== null;
+		const makers = isMaker ? await makersOwn(ctx, kit, install !== null) : {};
 		const remix = await remixOf(ctx, kit);
 		const items: ClientItem[] = [];
 		for (const item of await itemsShown(
@@ -247,13 +305,18 @@ export const get = query({
 							removed: install.items
 								.filter((entry) => entry.removed)
 								.map((entry) => entry.itemKey),
-							tools: await installedTools(ctx, install, clientNow(args.now)),
+							tools: await installedTools(
+								ctx,
+								install,
+								version,
+								clientNow(args.now)
+							),
 						},
 					}
 				: {}),
 			isMaker,
 			kind:
-				sharing || linkOnlyTo(kit, profile._id)
+				makers.sharing || linkOnlyTo(kit, profile._id)
 					? ("link_only" as const)
 					: ("shelf" as const),
 			kit: {
@@ -267,8 +330,7 @@ export const get = query({
 				...(remix ? { remixOf: remix } : {}),
 				version: version.number,
 			},
-			...(isMaker && neverShared(kit) ? { neverShared: true as const } : {}),
-			...(sharing ? { sharing: true as const } : {}),
+			...makers,
 		};
 	},
 	returns: v.union(

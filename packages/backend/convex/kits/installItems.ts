@@ -1,7 +1,11 @@
 import { v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
-import { filledPerson, type MemoryAccess } from "../memory/gate";
+import {
+	filledPerson,
+	kitToolOnChain,
+	type MemoryAccess,
+} from "../memory/gate";
 import { tokensOf, touchesCare, wordsOf } from "../memory/itemPolicy";
 import { isKitTool, kitSourceOf } from "../memory/kitTools";
 import { linkOnlyTo } from "./links";
@@ -48,10 +52,54 @@ export function installOf(
 		.first();
 }
 
+/** The version of a kit with this number. */
+export const versionNumbered = (
+	ctx: QueryCtx,
+	kitId: Id<"kits">,
+	number: number
+) =>
+	ctx.db
+		.query("kit_versions")
+		.withIndex("by_kit_and_number", (q) =>
+			q.eq("kitId", kitId).eq("number", number)
+		)
+		.unique();
+
+/** The maker's item an entry holds: in the version it last took its words from. */
+export async function makersItem(
+	ctx: QueryCtx,
+	kitId: Id<"kits">,
+	entry: Pick<InstallItem, "itemKey" | "version">
+): Promise<KitItem | null> {
+	const version = await versionNumbered(ctx, kitId, entry.version);
+	return version?.items.find((i) => i.itemKey === entry.itemKey) ?? null;
+}
+
+/** An item as they hold it: in their own words once they edited it (#1243). */
+export async function inTheirWords(
+	ctx: QueryCtx,
+	profileId: Id<"emotional_profiles">,
+	entry: InstallItem,
+	item: KitItem
+): Promise<KitItem> {
+	const tool =
+		entry.userEditedAt === undefined
+			? null
+			: (await kitToolOnChain(ctx, profileId, entry.toolId))?.tool;
+	return tool
+		? {
+				...item,
+				howToTell: tool.howToTell ?? "",
+				name: tool.name ?? item.name,
+				steps: tool.steps,
+				whenToUse: tool.whenToUse,
+			}
+		: item;
+}
+
 /**
- * One item of their installed copy, with the words of the version it last
- * took: null when the copy isn't theirs, its kit is gone or taken down, or the
- * item was removed.
+ * One item of their installed copy, as they hold it (`inTheirWords`): null when
+ * the copy isn't theirs, its kit is gone or taken down, or the item was removed.
  */
 export async function theirInstalledItem(
 	ctx: QueryCtx,
@@ -72,14 +120,14 @@ export async function theirInstalledItem(
 	if (!(kit && KEPT_FOR_COPIES.has(kit.shelf) && entry) || entry.removed) {
 		return null;
 	}
-	const version = await ctx.db
-		.query("kit_versions")
-		.withIndex("by_kit_and_number", (q) =>
-			q.eq("kitId", install.kitId).eq("number", entry.version)
-		)
-		.unique();
-	const item = version?.items.find((i) => i.itemKey === itemKey);
-	return item ? { entry, install, item } : null;
+	const item = await makersItem(ctx, install.kitId, entry);
+	return item
+		? {
+				entry,
+				install,
+				item: await inTheirWords(ctx, profileId, entry, item),
+			}
+		: null;
 }
 
 /**

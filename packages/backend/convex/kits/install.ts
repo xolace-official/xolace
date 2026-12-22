@@ -1,6 +1,11 @@
 import { v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
-import { type MutationCtx, mutation, query } from "../_generated/server";
+import {
+	type MutationCtx,
+	mutation,
+	type QueryCtx,
+	query,
+} from "../_generated/server";
 import { awardAchievement } from "../achievements/award";
 import { requireAuth } from "../lib/auth";
 import { clientNow, queryNowArg } from "../lib/queryClock";
@@ -21,15 +26,24 @@ import {
 	isDeviceKey,
 	itemChangeResult,
 	KEPT_FOR_COPIES,
+	makersItem,
 	theirInstalledItem,
 	unavailable,
 } from "./installItems";
 import { linkedKit, linkOnlyTo, versionForHolder } from "./links";
 import { keepMakerTools, takeMakerTools } from "./ownTools";
 import { purgeInstall, purgeItem } from "./purge";
-import { listedKit, ownKit } from "./read";
+import { clientItem, listedKit, ownKit } from "./read";
 import { kitsEnabled } from "./switch";
 import {
+	changesTo,
+	moveTo,
+	newerVersion,
+	takeMakersWords,
+	theirCopy,
+} from "./updates";
+import {
+	clientItemValidator,
 	type InstallItem,
 	type InstallSource,
 	installSourceValidator,
@@ -41,6 +55,19 @@ const needsAcknowledgement = {
 	code: "needs_acknowledgement" as const,
 	ok: false as const,
 };
+
+/** An item change that can take words Xolace hasn't checked, so it can ask first. */
+const takesUncheckedResult = v.union(
+	v.object({ ok: v.literal(true) }),
+	v.object({
+		code: v.union(
+			v.literal("closed"),
+			v.literal("needs_acknowledgement"),
+			v.literal("unavailable")
+		),
+		ok: v.literal(false),
+	})
+);
 
 /**
  * Makes a version of a kit theirs: the install record, and each item as a
@@ -483,15 +510,134 @@ export const restoreItem = mutation({
 		});
 		return done;
 	},
+	returns: takesUncheckedResult,
+});
+
+/** Their copy and the newer version they may take, or null: nothing to update. */
+async function updateFor(
+	ctx: QueryCtx,
+	profileId: Id<"emotional_profiles">,
+	installId: Id<"kit_installs">
+) {
+	const theirs = kitsEnabled()
+		? await theirCopy(ctx, profileId, installId)
+		: null;
+	const next = theirs && (await newerVersion(ctx, theirs.install, theirs.kit));
+	return theirs && next ? { ...theirs, next } : null;
+}
+
+/**
+ * What the update badge in Your kits opens (#1243): each item the newest
+ * version its maker sent would change, before they choose. `edited` is one they
+ * put in their own words: it stays theirs, with the maker's text here to take
+ * instead (`applyUpdate`'s `useMakersFor`). `dropped` stays in their kit. Null
+ * with nothing to update. Choosing "Not now" calls nothing.
+ */
+export const updateSummary = query({
+	args: { installId: v.id("kit_installs") },
+	handler: async (ctx, { installId }) => {
+		const { profile } = await requireAuth(ctx);
+		const update = await updateFor(ctx, profile._id, installId);
+		if (!update) {
+			return null;
+		}
+		const { install, kit, next } = update;
+		const changes = await changesTo(ctx, install, next);
+		return {
+			items: changes.map(({ item, kind }) => ({
+				change: kind,
+				item: clientItem(item),
+			})),
+			...(linkOnlyTo(kit, profile._id) ? { linkOnly: true as const } : {}),
+			name: next.name,
+			version: next.number,
+		};
+	},
 	returns: v.union(
-		v.object({ ok: v.literal(true) }),
+		v.null(),
 		v.object({
-			code: v.union(
-				v.literal("closed"),
-				v.literal("needs_acknowledgement"),
-				v.literal("unavailable")
+			items: v.array(
+				v.object({
+					change: v.union(
+						v.literal("changed"),
+						v.literal("new"),
+						v.literal("dropped"),
+						v.literal("edited")
+					),
+					/** The maker's words: from the new version, or their last for a dropped one. */
+					item: clientItemValidator,
+				})
 			),
-			ok: v.literal(false),
+			/** Not checked by Xolace: say so beside Update, which then says yes to it. */
+			linkOnly: v.optional(v.literal(true)),
+			/** The kit's name in the new version. */
+			name: v.string(),
+			version: v.number(),
 		})
 	),
+});
+
+/**
+ * Update their copy to the version `updateSummary` showed (#1190), merged item
+ * by item (`moveTo`). `useMakersFor` names the items they edited that take the
+ * maker's words after all. A kit Xolace hasn't checked takes the same yes as
+ * `add`. `unavailable` when that version isn't the newest one any more, so
+ * nobody takes words they weren't shown; `closed` with nothing to update.
+ */
+export const applyUpdate = mutation({
+	args: {
+		acknowledgedUnreviewed: v.optional(v.boolean()),
+		installId: v.id("kit_installs"),
+		useMakersFor: v.optional(v.array(v.string())),
+		version: v.number(),
+	},
+	handler: async (ctx, args) => {
+		const { profile } = await requireAuth(ctx);
+		const update = await updateFor(ctx, profile._id, args.installId);
+		if (!update) {
+			return closed;
+		}
+		if (linkOnlyTo(update.kit, profile._id) && !args.acknowledgedUnreviewed) {
+			return needsAcknowledgement;
+		}
+		if (update.next.number !== args.version) {
+			return unavailable;
+		}
+		await moveTo(ctx, update.install, update.next, {
+			makersFor: new Set(args.useMakersFor),
+		});
+		return done;
+	},
+	returns: takesUncheckedResult,
+});
+
+/**
+ * "Use the maker's version" of one item they edited (#1190): the words of the
+ * kit version their copy's item is from, as a new version of its tool, so what
+ * it earned stays. `unavailable` when it isn't edited.
+ */
+export const useMakersVersion = mutation({
+	args: { installId: v.id("kit_installs"), itemKey: v.string() },
+	handler: async (ctx, { installId, itemKey }) => {
+		const { profile } = await requireAuth(ctx);
+		const theirs = kitsEnabled()
+			? await theirCopy(ctx, profile._id, installId)
+			: null;
+		const entry = theirs?.install.items.find((i) => i.itemKey === itemKey);
+		if (!(theirs && entry) || entry.removed) {
+			return closed;
+		}
+		const { install } = theirs;
+		const item = await makersItem(ctx, install.kitId, entry);
+		if (!item || entry.userEditedAt === undefined) {
+			return unavailable;
+		}
+		await patchEntry(
+			ctx,
+			install,
+			await takeMakersWords(ctx, install, entry, item, entry.version)
+		);
+		return done;
+	},
+	returns: itemChangeResult,
 });

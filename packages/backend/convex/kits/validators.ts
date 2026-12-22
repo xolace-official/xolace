@@ -117,6 +117,8 @@ export const kitItemValidator = v.union(
 const madeItem = {
 	...itemWords,
 	...itemProvenance,
+	/** Editing a kit (`saveVersion`): the item it was, by its key; `save` ignores it. */
+	itemKey: v.optional(v.string()),
 	/** The maker's own tool it was drafted from: they keep that, not a copy. */
 	toolId: v.optional(v.id("memory_items")),
 };
@@ -168,6 +170,16 @@ export const draftToolValidator = v.object({
 	/** The tool it's drafted from, sent back on save. */
 	toolId: v.optional(v.id("memory_items")),
 	whenToUse: v.string(),
+});
+
+/** One item of a kit its maker is editing (`make.editing`): its key goes back on save. */
+export const editingItemValidator = v.object({
+	...draftToolValidator.fields,
+	draftedBy: itemProvenance.draftedBy,
+	/** Unset on what it doesn't hold yet: the maker's other tools. */
+	itemKey: v.optional(v.string()),
+	keptFlags: itemProvenance.keptFlags,
+	note: itemWords.note,
 });
 
 /** Which way into the maker a kit started from (#1191): one maker, one draft. */
@@ -224,6 +236,7 @@ export const installItemValidator = v.object({
 	timerMinutes: v.optional(v.number()),
 	/** The tool chain the item became, or is (`own`): its first version's id. */
 	toolId: v.id("memory_items"),
+	/** Set while the words are their own, not the maker's (`./edits.ts`). */
 	userEditedAt: v.optional(v.number()),
 	/** The kit version this item last took its words from. */
 	version: v.number(),

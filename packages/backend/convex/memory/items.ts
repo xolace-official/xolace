@@ -69,6 +69,7 @@ import {
 import {
 	type MemoryItemEvent,
 	type MemoryItemMoment,
+	type MemoryItemTool,
 	memoryItemEventValidator,
 	memoryItemMomentValidator,
 	memoryItemOriginValidator,
@@ -1602,6 +1603,60 @@ export async function correctOnScreen(
 	}
 	return changed.length > 0;
 }
+
+/** What a kit tool says, as a kit item holds it; what it opens never changes. */
+export type KitToolWords = Pick<MemoryItemTool, "steps" | "whenToUse"> & {
+	howToTell: string;
+	name: string;
+};
+
+/**
+ * New words on a kit tool (#1243): the maker's from an update, or the person's
+ * own. The next version on its chain, so what it earned (weight, uses) and the
+ * kit it came from stay, and it leaves the tool lane as it was for the lane as
+ * it is. Nothing when the words are the same.
+ */
+export async function reviseKitTool(
+	ctx: MutationCtx,
+	previous: Doc<"memory_items">,
+	words: KitToolWords,
+	/** The kit version the words came from; unset when they're the person's own. */
+	kitVersion?: number
+): Promise<void> {
+	const source = kitSourceOf(previous);
+	if (!(source && previous.tool) || sameToolWords(previous.tool, words)) {
+		return;
+	}
+	const { _creationTime, _id, ...kept } = previous;
+	const { howToTell, name, steps, whenToUse } = words;
+	const next = {
+		...kept,
+		chainId: previous.chainId ?? _id,
+		createdAt: Date.now(),
+		latest: true,
+		source: { ...source, version: kitVersion ?? source.version },
+		text: name,
+		tool: { ...previous.tool, howToTell, name, steps, whenToUse },
+		version: previous.version + 1,
+	};
+	const id = await ctx.db.insert("memory_items", next);
+	await ctx.db.patch("memory_items", _id, { latest: false });
+	await deleteItemEntries(ctx, previous.emotionalProfileId, [_id]);
+	await ctx.scheduler.runAfter(0, internal.memory.items.embedKitTools, {
+		items: [{ id, ...itemLaneEntry(next) }],
+		profileId: previous.emotionalProfileId,
+	});
+}
+
+export const sameToolWords = (
+	a: Pick<MemoryItemTool, "howToTell" | "name" | "steps" | "whenToUse">,
+	b: KitToolWords
+): boolean =>
+	a.name === b.name &&
+	a.whenToUse === b.whenToUse &&
+	(a.howToTell ?? "") === b.howToTell &&
+	a.steps.length === b.steps.length &&
+	a.steps.every((step, at) => step === b.steps[at]);
 
 export async function moveEventOnScreen(
 	ctx: MutationCtx,

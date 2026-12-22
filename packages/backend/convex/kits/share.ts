@@ -7,6 +7,7 @@ import {
 	action,
 	internalMutation,
 	internalQuery,
+	type MutationCtx,
 	mutation,
 	type QueryCtx,
 	query,
@@ -329,6 +330,18 @@ async function agreedToShare(
 	return { agreedPieces: [...(kit.agreedPieces ?? []), ...pieces], credit };
 }
 
+/** Someone may hold this version from now on; the first time counts. */
+async function markSent(
+	ctx: MutationCtx,
+	id: Id<"kit_versions"> | undefined,
+	now: number
+): Promise<void> {
+	const version = id && (await ctx.db.get("kit_versions", id));
+	if (version && version.sentAt === undefined) {
+		await ctx.db.patch("kit_versions", version._id, { sentAt: now });
+	}
+}
+
 /**
  * Opens the kit's link, or answers the one it has. Everything the action read
  * is read again: a kit taken off the shelf, a new version, or an account being
@@ -366,6 +379,9 @@ export const mint = internalMutation({
 		const now = Date.now();
 		// `agreedToShare` held this version to be the live, checked one.
 		const sent = theirs ? { sentVersionId: args.versionId } : {};
+		for (const id of theirs ? [open?.sentVersionId, args.versionId] : []) {
+			await markSent(ctx, id, now);
+		}
 		if (open) {
 			await ctx.db.patch("kit_links", open._id, sent);
 		} else {

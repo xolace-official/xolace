@@ -2033,6 +2033,42 @@ export async function ownToolOnChain(
 }
 
 /**
+ * A kit tool of theirs as it is now, by its chain (an installed kit's `toolId`):
+ * for their own kit's page, its edits and its updates (#1243). Whatever the
+ * memory setting: a kit they added stays theirs with memory off (`keptItem`),
+ * and so does what they wrote on it. Null for any other item.
+ */
+export async function kitToolOnChain(
+	ctx: QueryCtx,
+	profileId: Id<"emotional_profiles">,
+	chainId: Id<"memory_items">
+): Promise<Doc<"memory_items"> | null> {
+	const later = await ctx.db
+		.query("memory_items")
+		.withIndex("by_chainId", (q) => q.eq("chainId", chainId))
+		.order("desc")
+		.first();
+	const tool = later ?? (await ctx.db.get("memory_items", chainId));
+	return tool?.latest &&
+		isKitTool(tool) &&
+		tool.emotionalProfileId === profileId
+		? tool
+		: null;
+}
+
+/** The kit tool of theirs this id is, or was in an earlier version; else null. */
+export async function kitToolById(
+	ctx: QueryCtx,
+	profileId: Id<"emotional_profiles">,
+	itemId: Id<"memory_items">
+): Promise<Doc<"memory_items"> | null> {
+	const item = await ctx.db.get("memory_items", itemId);
+	return item && isKitTool(item)
+		? await kitToolOnChain(ctx, profileId, item.chainId ?? item._id)
+		: null;
+}
+
+/**
  * Whether a Talk's one kit item (`sessions.talkKit`) is still theirs: a
  * chain since purged frees the conversation for another kit (#1250).
  */

@@ -6,6 +6,7 @@ import { openLinkOf } from "./links";
 import { neverShared } from "./neverShared";
 import { type KitCard, kitCard } from "./read";
 import { kitsEnabled } from "./switch";
+import { newerVersion } from "./updates";
 import { kitCardValidator } from "./validators";
 
 /** More installed kits than anyone keeps. */
@@ -19,7 +20,9 @@ const INSTALLS_READ = 200;
  * app hides the row. Their copy of a kit they made is `madeByYou`: the app
  * draws it from `made` instead. `complete` says every
  * install of theirs was read, so the list leaves out only taken-down kits:
- * the app sweeps a kit's saved contacts only then (#1236).
+ * the app sweeps a kit's saved contacts only then (#1236). `update` is the quiet
+ * badge for a newer version to look at (`install.updateSummary`): it stays until
+ * they take it, and nothing else ever says so (#1243).
  */
 export const list = query({
 	args: {},
@@ -32,6 +35,7 @@ export const list = query({
 			installId: Id<"kit_installs">;
 			kit: KitCard;
 			madeByYou?: true;
+			update?: true;
 		}[] = [];
 		const newestFirst = ctx.db
 			.query("kit_installs")
@@ -56,6 +60,9 @@ export const list = query({
 					...(kit.makerUserId === profile._id
 						? { madeByYou: true as const }
 						: {}),
+					...((await newerVersion(ctx, install, kit))
+						? { update: true as const }
+						: {}),
 				});
 			}
 		}
@@ -70,6 +77,7 @@ export const list = query({
 					installId: v.id("kit_installs"),
 					kit: kitCardValidator,
 					madeByYou: v.optional(v.literal(true)),
+					update: v.optional(v.literal(true)),
 				})
 			),
 		})
