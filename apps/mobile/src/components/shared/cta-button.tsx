@@ -15,6 +15,7 @@ interface Props {
 	haptic?: () => void;
 	label: string;
 	onPress: () => void;
+	testID?: string;
 }
 
 /** The screen's one committing action: a full-width glass capsule. */
@@ -27,6 +28,7 @@ export function CtaButton({
 	haptic,
 	accessibilityLabel,
 	children,
+	testID,
 }: Props) {
 	return (
 		<GlassButton
@@ -40,6 +42,7 @@ export function CtaButton({
 			haptic={haptic}
 			onPress={onPress}
 			style={{ height: HEIGHT }}
+			testID={testID}
 		>
 			{children ? <View className="absolute inset-0">{children}</View> : null}
 			<AppText

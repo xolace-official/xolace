@@ -119,6 +119,7 @@ export function ShareAskScreen() {
 				disabled={busy || !ready}
 				label={busy ? KIT_SHARE.getting : label}
 				onPress={actions.send}
+				testID="kit-share-send"
 			/>
 		</View>
 	);

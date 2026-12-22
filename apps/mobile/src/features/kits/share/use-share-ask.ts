@@ -1,15 +1,8 @@
-import { captureException } from "@sentry/react-native";
-import { api } from "@xolace/backend/api";
-import { useAction } from "convex/react";
 import { router } from "expo-router";
-import { usePostHog } from "posthog-react-native";
 import { useState } from "react";
-import { toast } from "@/components/shared/toast";
-import { useSingleFlight } from "@/lib/use-single-flight";
-import { KIT_SHARE } from "./copy";
-import { shareLink } from "./native-share";
-import type { ShareAskData } from "./share-ask-data";
-import { nameReady, refusalLine, type ShareAsk } from "./share-model";
+import type { ShareAskScreenData } from "./share-ask-data";
+import { nameReady, type ShareAsk } from "./share-model";
+import { useSendLink } from "./use-send-link";
 import type { KitToShare } from "./use-share-kit";
 
 /**
@@ -17,54 +10,31 @@ import type { KitToShare } from "./use-share-kit";
  * everything it shows: the name, their piece going along, and the words that
  * give something away. The server may ask again, when the kit changed meanwhile.
  */
-export function useShareAsk(kit: KitToShare, asked: ShareAsk): ShareAskData {
-	const getLink = useAction(api.kits.share.link);
-	const posthog = usePostHog();
+export function useShareAsk(
+	kit: KitToShare,
+	asked: ShareAsk
+): ShareAskScreenData {
 	const [ask, setAsk] = useState(asked);
 	const [firstName, setFirstName] = useState("");
-	const sending = useSingleFlight();
+	const { busy, send } = useSendLink(true, {
+		// The name they typed still stands: keep its field.
+		onAsk: (again) => setAsk({ ...again, firstName: ask.firstName }),
+		onCrisis: () => router.replace("/crisis-resources"),
+		onSent: () => router.back(),
+	});
 
-	const send = () =>
-		sending.run(async () => {
-			try {
-				const result = await getLink({
+	return {
+		actions: {
+			send: () => {
+				send({
 					...kit,
 					acknowledged: true,
 					agreedPiece: ask.piece ? true : undefined,
 					firstName: ask.firstName ? firstName.trim() : undefined,
 				});
-				if (result.ok) {
-					await shareLink(posthog, result, true);
-					router.back();
-				} else if (result.code === "ask") {
-					setAsk({
-						...result.ask,
-						// The name they typed still stands: keep its field.
-						firstName: ask.firstName,
-					});
-				} else if (result.code === "crisis") {
-					router.replace("/crisis-resources");
-				} else {
-					toast(refusalLine(result.code), { variant: "warning" });
-				}
-			} catch (error) {
-				captureException(error);
-				toast(KIT_SHARE.failed, { variant: "danger" });
-			}
-		});
-
-	return {
-		actions: {
-			send: () => {
-				send();
 			},
 			setFirstName,
 		},
-		state: {
-			ask,
-			busy: sending.busy,
-			firstName,
-			ready: nameReady(ask, firstName),
-		},
+		state: { ask, busy, firstName, ready: nameReady(ask, firstName) },
 	};
 }

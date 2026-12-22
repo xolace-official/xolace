@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { MAKE_OFFER, YOUR_INSTALLED, YOUR_MADE } from "../dev/fixtures";
+import {
+	MAKE_OFFER,
+	YOUR_INSTALLED,
+	YOUR_MADE,
+} from "../dev/fixtures-your-kits";
 import { deviceFillKey } from "../items/device-fills";
 import {
 	contactsToSweep,

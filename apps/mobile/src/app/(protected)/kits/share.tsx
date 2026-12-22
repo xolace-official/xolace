@@ -1,5 +1,5 @@
 import { useLocalSearchParams } from "expo-router";
-import { ShareAskFor } from "@/features/kits/share/share-ask-data";
+import { ShareAskData } from "@/features/kits/share/share-ask-data";
 import { ShareAskScreen } from "@/features/kits/share/share-ask-screen";
 import { askFrom } from "@/features/kits/share/share-model";
 
@@ -13,11 +13,11 @@ export default function ShareKitRoute() {
 		shareId?: string;
 	}>();
 	return (
-		<ShareAskFor
+		<ShareAskData
 			ask={askFrom(ask)}
 			kit={shareId ? { shareId } : { kitId: kitId ?? "" }}
 		>
 			<ShareAskScreen />
-		</ShareAskFor>
+		</ShareAskData>
 	);
 }

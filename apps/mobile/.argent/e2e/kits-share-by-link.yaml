@@ -18,12 +18,12 @@ steps:
   - await: { idle: true }
   - tap: { id: kit-share }
   - await: { visible: { id: kit-share-name }, timeout: 40000 }
-  - await: { visible: { text: "still mention" } }
+  - await: { visible: { id: kit-share-flagged } }
   - await: { idle: true }
   - type: { into: { id: kit-share-name }, text: "Efua" }
   - echo: The phone's share sheet holds the link alone
   - await: { idle: true }
-  - tap: "Send the link"
+  - tap: { id: kit-share-send }
   - tool: await-ui-element
     args: { condition: visible, selector: { identifier: LP.CaptionBar.BottomCaption }, timeoutMs: 20000 }
   - wait: 1000
@@ -50,7 +50,7 @@ steps:
   - await: { idle: true }
   - type: { into: { id: kit-share-name }, text: "Efua" }
   - await: { idle: true }
-  - tap: "Send the link"
+  - tap: { id: kit-share-send }
   - tool: await-ui-element
     args: { condition: visible, selector: { identifier: LP.CaptionBar.BottomCaption }, timeoutMs: 20000 }
   - wait: 1000

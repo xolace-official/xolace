@@ -10,12 +10,10 @@ import {
 	INSTALLED_FILLED,
 	INSTALLED_PERSON,
 	INSTALLED_REMOVED,
-	MAKE_OFFER,
 	REMIX_KIT,
 	XOLACER_KIT,
-	YOUR_INSTALLED,
-	YOUR_MADE,
 } from "./fixtures";
+import { MAKE_OFFER, YOUR_INSTALLED, YOUR_MADE } from "./fixtures-your-kits";
 
 const PAGE = { headerShown: true, title: "" };
 

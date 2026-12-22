@@ -166,8 +166,8 @@ Rules that keep tests honest:
   this (`sit-screen`). `kits-add-and-open` and `kits-remix-and-scratch`
   need a team kit seeded on your deployment (the second says which at its top).
   Sharing by link (#1240): Share (`kit-share`), the name on the sheet before the first
-  link (`kit-share-name`), the saved screen's `make-kit-send-link`, and the line on a kit
-  shared by link (`kit-shared-by-link`). `kits-share-by-link` shares, stops and opens a
+  link (`kit-share-name`) and its button (`kit-share-send`), the saved screen's
+  `make-kit-send-link`, and the line on a kit shared by link (`kit-shared-by-link`). `kits-share-by-link` shares, stops and opens a
   link as someone new; its top says how it reads the link and taps iOS's share sheet.
 - **Read a field or switch whole.** The runner reads a text field as its label then its
   text ("What helped? Optional Music on the way home"), and a switch as its label then
