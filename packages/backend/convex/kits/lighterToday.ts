@@ -3,7 +3,6 @@ import type { QueryCtx } from "../_generated/server";
 import { safeguardActiveOn } from "../lib/offerSafeguard";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-const ANSWERS_READ = 20;
 
 const LIGHTER = new Set<string | undefined>(["lighter", "processed"]);
 
@@ -25,33 +24,43 @@ export async function lighterToday(
 		.withIndex("by_profile_time", (q) => q.eq("emotionalProfileId", profileId))
 		.order("desc")
 		.first();
-	if (
-		safeguardActiveOn(latestSession ?? undefined) ||
-		(latestSession &&
-			latestSession.createdAt >= from &&
-			latestSession.postSessionMood === "heavier")
-	) {
+	if (safeguardActiveOn(latestSession ?? undefined)) {
 		return false;
 	}
-	const answered = (
-		await ctx.db
-			.query("follow_up_cards")
-			.withIndex("by_profile_resolvedAt", (q) =>
-				q.eq("emotionalProfileId", profileId).gte("resolvedAt", from)
-			)
-			.order("desc")
-			.take(ANSWERS_READ)
-	).filter(
-		(card) =>
-			card.status === "resolved" &&
-			card.userResponse !== undefined &&
-			card.userResponse !== "dismissed"
-	);
-	const hard = answered.some(
-		(card) =>
-			card.userResponse === "heavier" ||
+	const sessionsToday = ctx.db
+		.query("sessions")
+		.withIndex("by_profile_time", (q) =>
+			q.eq("emotionalProfileId", profileId).gte("createdAt", from)
+		);
+	for await (const session of sessionsToday) {
+		if (session.postSessionMood === "heavier") {
+			return false;
+		}
+	}
+	const answersToday = ctx.db
+		.query("follow_up_cards")
+		.withIndex("by_profile_resolvedAt", (q) =>
+			q.eq("emotionalProfileId", profileId).gte("resolvedAt", from)
+		)
+		.order("desc");
+	let newest: string | undefined;
+	for await (const card of answersToday) {
+		const { status, userResponse } = card;
+		if (
+			status !== "resolved" ||
+			userResponse === undefined ||
+			userResponse === "dismissed"
+		) {
+			continue;
+		}
+		if (
+			userResponse === "heavier" ||
 			card.tier === "acute" ||
 			card.escalationDerived
-	);
-	return !hard && LIGHTER.has(answered[0]?.userResponse);
+		) {
+			return false;
+		}
+		newest ??= userResponse;
+	}
+	return LIGHTER.has(newest);
 }

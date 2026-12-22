@@ -1958,17 +1958,21 @@ export async function toolsForKit(
 	}
 	const net = new Map<Id<"memory_items">, number>();
 	const chains = new Map<Id<"memory_items">, Id<"memory_items">>();
-	const credits = await ctx.db
+	const credits = ctx.db
 		.query("memory_outcome_events")
 		.withIndex("by_emotionalProfileId", (q) =>
 			q.eq("emotionalProfileId", access.profileId)
 		)
-		.order("desc")
-		.take(CREDITS_READ);
-	for (const { answer, itemId } of credits) {
+		.order("desc");
+	let counted = 0;
+	for await (const { answer, itemId } of credits) {
 		if (answer === "still_here") {
 			continue;
 		}
+		if (counted === CREDITS_READ) {
+			break;
+		}
+		counted += 1;
 		let chain = chains.get(itemId);
 		if (!chain) {
 			const credited = await ctx.db.get("memory_items", itemId);

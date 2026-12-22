@@ -12,7 +12,7 @@ App (`apps/mobile/src/lib/kit-analytics.ts`, called only from data hooks):
 
 | Event | When | Properties |
 |---|---|---|
-| `kit_page_opened` | a kit's page shows a kit on the shelf, once per kit per visit | `from` (shelf, link, installed), `kit_source` (shelf, link_only), `maker_type` (team, xolacer, partner, user) |
+| `kit_page_opened` | a kit's page shows a kit on the shelf, once per kit per visit; not to its own maker | `from` (shelf, link, installed), `kit_source` (shelf, link_only), `maker_type` (team, xolacer, partner, user) |
 
 Server (`packages/backend/convex/kits/analytics.ts`, `convex/memory/analytics.ts`):
 
