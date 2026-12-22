@@ -17,7 +17,10 @@ const KIT_PATH = /^\/?kit\/([^/?#]+)\/?(?:[?#].*)?$/;
 /** As the server mints them (`kits/links.ts`), with room to grow. */
 const SHARE_ID = /^[a-z0-9]{20,64}$/;
 
-const SPACES = /\s+/;
+/** Any link in a text, up to the next space. */
+const LINKS = /[a-z][a-z0-9+.-]{0,30}:\/\/\S+/gi;
+/** What a sentence leaves on a link's end: "…/kit/<id>)." */
+const AFTER_LINK = /[^a-z0-9/]+$/i;
 
 const shareId = (raw: string | undefined): string | undefined => {
 	const id = decodedPart(raw ?? "").toLowerCase();
@@ -41,8 +44,8 @@ export const kitFromReferrer = (referrer: string): string | undefined =>
 /** The kit link in what someone pasted, which may have words around it. */
 export const kitFromPaste = (text: string): string | undefined =>
 	text
-		.split(SPACES)
-		.map(kitFromLink)
+		.match(LINKS)
+		?.map((link) => kitFromLink(link.replace(AFTER_LINK, "")))
 		.find((id) => id !== undefined);
 
 /** Kits as a pending-link kind: a link waits until someone can open it. */

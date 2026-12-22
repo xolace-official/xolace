@@ -196,7 +196,10 @@ export function takeNextPendingLink(
 /** Re-renders on any change to what the device keeps, so the opener looks again. */
 export const usePendingLinksChanged = () => usePendingLinks();
 
-/** Whether a link of this kind ever reached this install, waiting or opened. */
+/**
+ * Whether a link of this kind waits, or one that didn't come by Play's referrer
+ * ever reached this install: so on an iPhone, whether any did.
+ */
 export const useCameByLink = (kind: LinkKind): boolean =>
 	usePendingLinks((state) => {
 		const { newerThanReferrer, value } = keptOf(state, kind.name);

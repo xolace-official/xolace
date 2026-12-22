@@ -19,7 +19,7 @@ export function PasteKitLinkRow({
 }) {
 	const [accent, onAccent] = useTokenColors(["accent", "accent-foreground"]);
 	return (
-		<View accessibilityLiveRegion="polite" testID="kit-paste">
+		<View testID="kit-paste">
 			<SettingsCard className="flex-row items-center gap-3 px-4 py-3">
 				<View className="flex-1">
 					<AppText variant="body" weight="semibold">

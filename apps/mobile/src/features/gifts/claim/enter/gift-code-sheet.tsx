@@ -17,11 +17,14 @@ const MARK_SIZE = 36;
  * After onboarding, the code goes straight to the claim sheet.
  */
 export function GiftCodeSheet({
+	autoFocus,
 	children,
 	keep,
 	onCode,
 	onClose,
 }: {
+	/** False when the keyboard would cover `children`. */
+	autoFocus?: boolean;
 	/** What else they may have come with, under the code. */
 	children?: ReactNode;
 	keep: boolean;
@@ -48,8 +51,7 @@ export function GiftCodeSheet({
 			</View>
 			{saved ? null : (
 				<CodeEntry
-					// Asked, not opened by them: the keyboard would cover what's under the code.
-					autoFocus={keep}
+					autoFocus={autoFocus}
 					footnote={keep ? C.prompt.keepLine : undefined}
 					onCode={(code) => {
 						onCode(code);
