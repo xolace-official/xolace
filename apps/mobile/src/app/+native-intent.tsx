@@ -11,7 +11,7 @@ import { routeKeepingLinks } from "@/lib/pending-links/pending-links";
 /**
  * Rewrites a deep link before the router sees it. Lantern shares link to
  * `https://www.xolaceinc.com/lantern/<slug>`; the reader lives at
- * `library/<slug>`. Pending links (`LINK_KINDS`: gift links, `/gift/<code>`)
+ * `library/<slug>`. Pending links (`LINK_KINDS`: `/gift/<code>`, `/kit/<id>`)
  * open their screen, or keep their value until someone signed in and onboarded
  * can open it (#1027). Every other link passes through untouched. Every link passes here, cold
  * start or warm, so a widget open is noted here (#958). While the app lock covers

@@ -7,15 +7,16 @@ import {
 import type { KitPageFrom } from "@/lib/kit-analytics";
 import { type DeviceContact, fillsFor } from "./items/device-fills";
 import type { KitPageState } from "./kit-page-data";
+import type { KitLinkOrigin } from "./link/kit-link-model";
 
 type PageRead = FunctionReturnType<typeof api.kits.page.get>;
 export type InstalledKit = NonNullable<
-	Extract<PageRead, { kind: "shelf" }>["installed"]
+	Exclude<PageRead, { kind: "closed" }>["installed"]
 >;
 
 /**
  * What the page draws from `kits.page.get`: loading until it answers, closed
- * unless on the shelf. `contacts` is every reach out contact this phone keeps.
+ * unless on the shelf or shared by link. `contacts` is every reach out contact this phone keeps.
  */
 export function pageState(
 	page: PageRead | undefined,
@@ -25,13 +26,19 @@ export function pageState(
 	if (page === undefined) {
 		return { phase: "loading" };
 	}
-	if (page.kind === "shelf") {
+	if (page.kind === "shelf" || page.kind === "link_only") {
+		const linkOnly = page.kind === "link_only";
 		return {
+			canShare: page.canShare,
 			contacts: fillsFor(page.installed ?? null, contacts, deviceKey),
 			installed: page.installed ?? null,
 			isMaker: page.isMaker,
 			kit: page.kit,
+			linkOnly,
+			neverShared: page.neverShared === true,
 			phase: "ready",
+			sharing: page.sharing === true,
+			unchecked: linkOnly && !page.isMaker,
 		};
 	}
 	return { phase: "closed" };
@@ -51,15 +58,25 @@ export function addControl(kit: {
 	return kit.isMaker ? null : "add";
 }
 
-/** How the route was reached, from its `from` param; anything else is the shelf. */
+/** Which kit a page is for: by its id, or by a share link's and how that came in. */
+export type KitAt =
+	| { kitId: string }
+	| { origin: KitLinkOrigin; shareId: string };
+
+/** How a kit's own route was reached, from its `from` param; anything else is the shelf. */
 export function kitPageFrom(param: string | undefined): KitPageFrom {
-	return param === "link" || param === "installed" ? param : "shelf";
+	return param === "installed" ? param : "shelf";
 }
 
+const LINK_SOURCE = {
+	link: "link_in_app",
+	paste: "link_after_install_paste",
+	referrer: "link_after_install_referrer",
+} as const satisfies Record<KitLinkOrigin, string>;
+
 /** Where an Add from this page came from, as `kits.install.add`'s `source`. */
-export function installSource(from: KitPageFrom) {
-	return from === "link" ? ("link_in_app" as const) : ("shelf" as const);
-}
+export const installSource = (at: KitAt) =>
+	"shareId" in at ? LINK_SOURCE[at.origin] : ("shelf" as const);
 
 /** What a kit item opens when tapped; null draws it as a card that opens nothing. */
 export type ItemOpen =

@@ -1,4 +1,5 @@
 import { GIFT_LINK } from "@/features/gifts/link/gift-link-model";
+import { KIT_LINK } from "@/features/kits/link/kit-link-model";
 import type { LinkKind } from "@/lib/pending-links/pending-link-model";
 
 /**
@@ -8,4 +9,4 @@ import type { LinkKind } from "@/lib/pending-links/pending-link-model";
  * own host in `hosts.ts`. The first kind that reads a link takes it, and when
  * several kinds wait at once, they open one at a time in this order.
  */
-export const LINK_KINDS: readonly LinkKind[] = [GIFT_LINK];
+export const LINK_KINDS: readonly LinkKind[] = [GIFT_LINK, KIT_LINK];

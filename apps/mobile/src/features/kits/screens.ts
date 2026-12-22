@@ -21,6 +21,17 @@ export const kitsScreens: readonly RootScreen[] = [
 			title: "",
 		},
 	},
+	// A share link's kit (#1240): the same page, by the link's id.
+	{
+		capture: "follows",
+		name: "kit/[shareId]",
+		options: {
+			headerBackButtonDisplayMode: "minimal",
+			headerShadowVisible: false,
+			headerShown: true,
+			title: "",
+		},
+	},
 	// Their own tools' words fill it, and it nests its own stack.
 	{ capture: "blocked", name: "kits/make" },
 	{
@@ -34,4 +45,5 @@ export const kitsScreens: readonly RootScreen[] = [
 		}),
 	},
 	{ capture: "follows", name: "kits/reach-out", options: fitSheet },
+	{ capture: "follows", name: "kits/share", options: fitSheet },
 ];

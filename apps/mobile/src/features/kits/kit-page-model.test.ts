@@ -29,15 +29,28 @@ describe("pageState", () => {
 	});
 
 	it("is ready for a kit on the shelf, saying whether you made it and added it", () => {
-		expect(pageState({ isMaker: true, kind: "shelf", kit: TEAM_KIT })).toEqual({
+		expect(
+			pageState({
+				canShare: true,
+				isMaker: true,
+				kind: "shelf",
+				kit: TEAM_KIT,
+			})
+		).toEqual({
+			canShare: true,
 			contacts: {},
 			installed: null,
 			isMaker: true,
 			kit: TEAM_KIT,
+			linkOnly: false,
+			neverShared: false,
 			phase: "ready",
+			sharing: false,
+			unchecked: false,
 		});
 		expect(
 			pageState({
+				canShare: true,
 				installed: INSTALLED,
 				isMaker: false,
 				kind: "shelf",
@@ -53,6 +66,7 @@ describe("pageState", () => {
 			"install_other:i4": { ...kofi, name: "Someone else's" },
 		};
 		const page = {
+			canShare: true,
 			installed: INSTALLED_FILLED,
 			isMaker: false,
 			kind: "shelf" as const,
@@ -68,7 +82,7 @@ describe("pageState", () => {
 		expect(
 			contactsOf(
 				pageState(
-					{ isMaker: false, kind: "shelf", kit: TEAM_KIT },
+					{ canShare: true, isMaker: false, kind: "shelf", kit: TEAM_KIT },
 					{ "install_other:i4": kofi },
 					THIS_PHONE
 				)
@@ -76,9 +90,22 @@ describe("pageState", () => {
 		).toEqual({});
 	});
 
+	it("asks before adding from someone else's kit shared by link, not from their own", () => {
+		const page = { canShare: true, kind: "link_only" as const, kit: TEAM_KIT };
+		expect(pageState({ ...page, isMaker: false })).toMatchObject({
+			linkOnly: true,
+			unchecked: true,
+		});
+		expect(pageState({ ...page, isMaker: true, sharing: true })).toMatchObject({
+			linkOnly: true,
+			sharing: true,
+			unchecked: false,
+		});
+	});
+
 	it("is closed for anything else, including a kind a newer server sends", () => {
 		expect(pageState({ kind: "closed" })).toEqual({ phase: "closed" });
-		const newer = { kind: "link_only" } as unknown as Parameters<
+		const newer = { kind: "from_the_future" } as unknown as Parameters<
 			typeof pageState
 		>[0];
 		expect(pageState(newer)).toEqual({ phase: "closed" });
@@ -90,8 +117,12 @@ describe("adding from the page", () => {
 		expect(kitPageFrom("installed")).toBe("installed");
 		expect(kitPageFrom(undefined)).toBe("shelf");
 		expect(kitPageFrom("anything")).toBe("shelf");
-		expect(installSource("link")).toBe("link_in_app");
-		expect(installSource("shelf")).toBe("shelf");
+		expect(installSource({ kitId: "k1" })).toBe("shelf");
+		const from = (origin: "link" | "paste" | "referrer") =>
+			installSource({ origin, shareId: "s1" });
+		expect(from("link")).toBe("link_in_app");
+		expect(from("referrer")).toBe("link_after_install_referrer");
+		expect(from("paste")).toBe("link_after_install_paste");
 	});
 });
 

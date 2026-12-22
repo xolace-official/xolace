@@ -1,4 +1,5 @@
 import { type ReactNode, useState } from "react";
+import { NO_SHARE } from "../../dev/fixtures";
 import { MakeKitProvider, type MakeKitScreenData } from "../make-data";
 import {
 	BLANK_KIT,
@@ -66,7 +67,6 @@ export function FixtureMakeKit({
 					setCover: (coverKey) => setKit({ ...kit, coverKey }),
 					setForWhen: (forWhen) => setKit({ ...kit, forWhen }),
 					setName: (name) => setKit({ ...kit, name }),
-					share: nothing,
 					takeXolaces: (key) => setKit(takeSuggestion(kit, key)),
 					toggleItem: (key) => setKit(toggleItem(kit, key) ?? kit),
 					toggleNeed: (slug) => setKit(toggleNeed(kit, slug)),
@@ -76,6 +76,7 @@ export function FixtureMakeKit({
 				},
 				care,
 				from,
+				share: NO_SHARE,
 				state: state(),
 			}}
 		>

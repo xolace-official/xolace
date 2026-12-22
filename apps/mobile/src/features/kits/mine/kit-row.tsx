@@ -2,13 +2,16 @@ import { View } from "react-native";
 import { AppText } from "@/components/shared/app-text";
 import { Icon } from "@/components/shared/icon";
 import { PressScale } from "@/components/shared/press-scale";
+import { SUPPORT_KIT } from "@/components/support-kit/copy";
 import { KitCover } from "@/components/support-kit/kit-cover";
 import { MakerLine } from "@/components/support-kit/maker-line";
 import { RemixLine } from "@/components/support-kit/remix-line";
 import {
 	type KitCard,
 	remixLine,
+	uncheckedMaker,
 } from "@/components/support-kit/support-kit-model";
+import { UncheckedLine } from "@/components/support-kit/unchecked-line";
 import { useTokenColor } from "@/lib/use-token-color";
 
 const COVER = 48;
@@ -28,9 +31,16 @@ export function KitRow({
 	testID?: string;
 }) {
 	const subtle = useTokenColor("subtle");
+	// A kit they made says so in its own line.
+	const unchecked = kit.linkOnly === true && line === undefined;
 	return (
 		<PressScale
-			accessibilityLabel={[kit.name, line, remixLine(kit)]
+			accessibilityLabel={[
+				kit.name,
+				line,
+				unchecked ? SUPPORT_KIT.sharedByLink : null,
+				remixLine(kit),
+			]
 				.filter(Boolean)
 				.join(". ")}
 			accessibilityRole="button"
@@ -44,12 +54,15 @@ export function KitRow({
 					{kit.name}
 				</AppText>
 				{line === undefined ? (
-					<MakerLine maker={kit.maker} />
+					<MakerLine
+						maker={kit.linkOnly ? uncheckedMaker(kit.maker) : kit.maker}
+					/>
 				) : (
 					<AppText color="muted" variant="footnote">
 						{line}
 					</AppText>
 				)}
+				{unchecked ? <UncheckedLine /> : null}
 				<RemixLine kit={kit} />
 			</View>
 			<Icon color={subtle} name={CHEVRON} size={14} />

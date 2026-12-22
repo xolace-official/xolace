@@ -18,6 +18,13 @@ type ItemChange =
 	| FunctionReturnType<typeof api.kits.install.removeItem>
 	| FunctionReturnType<typeof api.kits.install.restoreItem>;
 
+/** By the code. The last is a kit taken off the shelf since the page asked. */
+const REFUSED = {
+	closed: KIT_PAGE.closed,
+	needs_acknowledgement: ITEM.failed,
+	unavailable: ITEM.gone,
+} as const;
+
 /** Null when the call itself failed (offline, a server error): reported, not thrown. */
 function reported<T>(call: Promise<T>): Promise<T | null> {
 	return call.catch((error: unknown) => {
@@ -31,9 +38,7 @@ function toastRefused(result: ItemChange | null) {
 	if (!result) {
 		toast(ITEM.failed, { variant: "danger" });
 	} else if (!result.ok) {
-		toast(result.code === "unavailable" ? ITEM.gone : KIT_PAGE.closed, {
-			variant: "warning",
-		});
+		toast(REFUSED[result.code], { variant: "warning" });
 	}
 }
 
@@ -45,9 +50,13 @@ function toastRefused(result: ItemChange | null) {
  * the item changing, and one asked for meanwhile says so rather than vanish.
  * Removing the kit, or one item, drops the contacts this phone kept for it
  * as soon as the server says so, page open or not; the page's stale-fill
- * sweep catches the rest.
+ * sweep catches the rest. `unchecked`: a kit shared by link, where adding an
+ * item back comes after its own alert, which the server asks for (#1240).
  */
-export function useInstalledKitChanges(installed: InstalledKit | null) {
+export function useInstalledKitChanges(
+	installed: InstalledKit | null,
+	unchecked: boolean
+) {
 	const uninstall = useMutation(api.kits.install.uninstall);
 	const remove = useMutation(api.kits.install.removeItem);
 	const restore = useMutation(api.kits.install.restoreItem);
@@ -103,7 +112,11 @@ export function useInstalledKitChanges(installed: InstalledKit | null) {
 	const restoreItem = (item: KitPageItem) =>
 		run({ itemKey: item.itemKey, kind: "restore" }, async (copy) => {
 			const result = await reported(
-				restore({ installId: copy.installId, itemKey: item.itemKey })
+				restore({
+					acknowledgedUnreviewed: unchecked,
+					installId: copy.installId,
+					itemKey: item.itemKey,
+				})
 			);
 			if (result?.ok) {
 				toast(ITEM.addedBack, { haptic: playAffirmativePress });

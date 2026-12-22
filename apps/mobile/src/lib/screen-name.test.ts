@@ -39,7 +39,8 @@ describe("screenName", () => {
 		expect(screenName(`/pieces/${id}`)).toBe("/pieces/[id]");
 		expect(screenName("/kits/make/item")).toBe("/kits/make/item");
 		expect(screenName("/pieces/compose")).toBe("/pieces/compose");
-		for (const param of ["kitId", "installId", "itemKey"]) {
+		expect(screenName("/kit/k3x9p2m7q1w8e5r4t6y0u2i9")).toBe("/kit/[shareId]");
+		for (const param of ["kitId", "shareId", "installId", "itemKey"]) {
 			expect(OBSERVE_FILTERED_PARAMS).toContain(param);
 		}
 	});

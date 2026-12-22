@@ -1,5 +1,6 @@
 import { createContext, type ReactNode, use } from "react";
 import type { KitNeed } from "@/components/support-kit/support-kit-model";
+import type { ShareKit } from "../share/use-share-kit";
 import type { Addable } from "./item/addable";
 import type { ItemWords, MadeFrom, MakeKit, MakeStep } from "./make-model";
 import type { AddableContent } from "./new-items";
@@ -49,8 +50,6 @@ export interface MakeKitScreenData {
 		openStep: (step: MakeStep) => void;
 		retry: () => void;
 		save: () => void;
-		/** "Send a link" and "Put it on the shelf", until sharing ships (#1240). */
-		share: () => void;
 		setCover: (coverKey: string) => void;
 		setForWhen: (forWhen: string) => void;
 		setName: (name: string) => void;
@@ -66,6 +65,8 @@ export interface MakeKitScreenData {
 	care: boolean;
 	/** Which way in: their tools, from scratch, or a kit they have. */
 	from: MadeFrom;
+	/** "Send a link", once saved (#1240). */
+	share: ShareKit;
 	state: MakeKitState;
 }
 

@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
 	allowlisted,
 	KIT_CLIENT_EVENT_KEYS,
+	trackKitLinkShared,
 	trackKitPageOpened,
 } from "./kit-analytics";
 
@@ -17,6 +18,19 @@ describe("kit analytics: only coarse properties leave the app (#1223)", () => {
 			from: "shelf",
 			kit_source: "shelf",
 			maker_type: "team",
+		});
+	});
+
+	it("sends a share with whose kit and what kind only, never the link", () => {
+		const posthog = { capture: vi.fn() };
+		trackKitLinkShared(posthog, {
+			kitSource: "link_only",
+			ownKit: true,
+			url: "https://app.xolaceinc.com/kit/k3x9",
+		} as Parameters<typeof trackKitLinkShared>[1]);
+		expect(posthog.capture).toHaveBeenCalledWith("kit_link_shared", {
+			kit_source: "link_only",
+			own_kit: true,
 		});
 	});
 
@@ -37,7 +51,16 @@ describe("kit analytics: only coarse properties leave the app (#1223)", () => {
 	});
 
 	it("never allows a key for a kit, need, item, maker or note", () => {
-		const banned = new Set(["kitId", "need", "item", "name", "maker", "note"]);
+		const banned = new Set([
+			"kitId",
+			"shareId",
+			"url",
+			"need",
+			"item",
+			"name",
+			"maker",
+			"note",
+		]);
 		for (const keys of Object.values(KIT_CLIENT_EVENT_KEYS)) {
 			for (const key of keys) {
 				expect(banned.has(key)).toBe(false);

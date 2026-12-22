@@ -184,9 +184,6 @@ export const MAKE_KIT = {
 		open: "See your kit",
 		share: {
 			body: "Only if you want to. You can share it any time from your kits.",
-			link: "Send a link",
-			shelf: "Put it on the shelf",
-			soon: "Sharing kits is coming soon.",
 			title: "Someone else might need this",
 		},
 		title: "Saved to your kits",

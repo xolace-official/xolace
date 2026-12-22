@@ -2,6 +2,7 @@ import { ActivityIndicator, View } from "react-native";
 import { AppText } from "@/components/shared/app-text";
 import { ErrorRetry } from "@/components/shared/error-retry";
 import { Loading } from "@/components/shared/loading";
+import { ShareCare } from "../share/share-care";
 import { MAKE_KIT } from "./copy";
 import { MakeCare } from "./make-care";
 import { useMakeKitScreen } from "./make-data";
@@ -11,7 +12,7 @@ import { StartScreen } from "./steps/start-screen";
 
 /** Making a kit (#1191): from scratch, when it's for; Xolace's draft as four cards; then where it went. */
 export function MakeKitScreen() {
-	const { actions, from, state } = useMakeKitScreen();
+	const { actions, from, share, state } = useMakeKitScreen();
 	if (state.phase === "starting") {
 		return (
 			<View className="flex-1 bg-background">
@@ -32,6 +33,7 @@ export function MakeKitScreen() {
 		return (
 			<View className="flex-1 bg-background">
 				<Saved saved={state} />
+				<ShareCare share={share} />
 			</View>
 		);
 	}

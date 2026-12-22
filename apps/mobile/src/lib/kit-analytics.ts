@@ -18,6 +18,11 @@ export type KitSource = "shelf" | "link_only";
 export type KitMakerType = "team" | "xolacer" | "partner" | "user";
 
 interface KitClientEvents {
+	kit_link_shared: {
+		kit_source: KitSource;
+		/** They made it. */
+		own_kit: boolean;
+	};
 	kit_page_opened: {
 		from: KitPageFrom;
 		kit_source: KitSource;
@@ -31,6 +36,7 @@ type KitClientEvent = keyof KitClientEvents;
  * types above: a key added there and not here fails to compile.
  */
 export const KIT_CLIENT_EVENT_KEYS = {
+	kit_link_shared: ["kit_source", "own_kit"],
 	kit_page_opened: ["from", "kit_source", "maker_type"],
 } as const satisfies {
 	[E in KitClientEvent]: readonly (keyof KitClientEvents[E])[];
@@ -78,4 +84,14 @@ export const trackKitPageOpened = (
 		from: page.from,
 		kit_source: page.kitSource,
 		maker_type: page.makerType,
+	});
+
+/** A kit's link went out from the phone's share sheet (#1240): never the link. */
+export const trackKitLinkShared = (
+	posthog: Capture,
+	{ kitSource, ownKit }: { kitSource: KitSource; ownKit: boolean }
+) =>
+	capture(posthog, "kit_link_shared", {
+		kit_source: kitSource,
+		own_kit: ownKit,
 	});

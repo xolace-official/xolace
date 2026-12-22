@@ -15,14 +15,18 @@ import { forgetContacts, useReachOutMemory } from "./items/reach-out-memory";
 import { useOpenKitItem } from "./items/use-open-kit-item";
 import { usePlainItems } from "./items/use-plain-items";
 import type { KitPageScreenData } from "./kit-page-data";
-import { installSource, pageState } from "./kit-page-model";
+import { installSource, type KitAt, pageState } from "./kit-page-model";
+import { useShareKit } from "./share/use-share-kit";
+import { useStopSharing } from "./share/use-stop-sharing";
 import { useInstalledKitChanges } from "./use-installed-kit-changes";
 
 type AddResult = FunctionReturnType<typeof api.kits.install.add>;
 
 function toastAdded(result: AddResult, viewYourKits: () => void) {
 	if (!result.ok) {
-		toast(KIT_PAGE.closed, { variant: "warning" });
+		toast(result.code === "closed" ? KIT_PAGE.closed : KIT_PAGE.add.failed, {
+			variant: "warning",
+		});
 		return;
 	}
 	toast(result.existing ? KIT_PAGE.add.already : KIT_PAGE.add.added, {
@@ -32,17 +36,15 @@ function toastAdded(result: AddResult, viewYourKits: () => void) {
 }
 
 /**
- * A support kit's page: the one place it reads Convex and sends `kit_page_opened`,
- * once per kit, with only coarse properties (no kit id, need or maker). Adding
- * sends `kit_installed` from the server.
+ * A support kit's page, by its id or a share link's: the one place it reads
+ * Convex and sends `kit_page_opened`, once per kit, with only coarse properties
+ * (no kit id, need or maker). Adding sends `kit_installed` from the server.
  */
-export function useKitPage(
-	kitId: string,
-	from: KitPageFrom
-): KitPageScreenData {
+export function useKitPage(at: KitAt, from: KitPageFrom): KitPageScreenData {
 	// Only a reach out slot's person reads the clock, and none expires: a day is plenty.
+	const which = "shareId" in at ? { shareId: at.shareId } : { kitId: at.kitId };
 	const page = useQuery(api.kits.page.get, {
-		kitId,
+		...which,
 		now: useQueryNow(DAY_MS),
 	});
 	const addKit = useMutation(api.kits.install.add);
@@ -55,23 +57,31 @@ export function useKitPage(
 	const installed = read.phase === "ready" ? read.installed : null;
 	const openItem = useOpenKitItem(installed);
 	const plain = usePlainItems(installed);
-	const changes = useInstalledKitChanges(installed);
+	const unchecked = read.phase === "ready" && read.unchecked;
+	const changes = useInstalledKitChanges(installed, unchecked);
+	const share = useShareKit(which, read.phase === "ready" && read.isMaker);
+	const stopSharing = useStopSharing();
 	const state =
 		read.phase === "ready" ? { ...read, changing: changes.changing } : read;
 
-	// biome-ignore lint/plugin/no-unreasoned-effect: tells PostHog the kit page opened, once per kit, when the read first says it is on the shelf.
+	// biome-ignore lint/plugin/no-unreasoned-effect: tells PostHog the kit page opened, once per kit, when the read first shows it.
 	useEffect(() => {
 		// A maker opening their own kit isn't someone finding one.
-		if (page?.kind !== "shelf" || page.isMaker || sentFor.current === kitId) {
+		if (
+			!page ||
+			page.kind === "closed" ||
+			page.isMaker ||
+			sentFor.current === page.kit.id
+		) {
 			return;
 		}
-		sentFor.current = kitId;
+		sentFor.current = page.kit.id;
 		trackKitPageOpened(posthog, {
 			from,
-			kitSource: "shelf",
+			kitSource: page.kind,
 			makerType: page.kit.maker.type,
 		});
-	}, [from, kitId, page, posthog]);
+	}, [from, page, posthog]);
 
 	// biome-ignore lint/plugin/no-unreasoned-effect: drops the contacts this phone kept for slots the server says are no longer its fill (another phone refilled them, a person took them), so a third party's details don't outlive their use.
 	useEffect(() => {
@@ -87,7 +97,11 @@ export function useKitPage(
 	const add = () =>
 		adding.run(async () => {
 			try {
-				const result = await addKit({ kitId, source: installSource(from) });
+				const result = await addKit({
+					...which,
+					acknowledgedUnreviewed: unchecked,
+					source: installSource(at),
+				});
 				toastAdded(result, viewYourKits);
 			} catch {
 				toast(KIT_PAGE.add.failed, { variant: "danger" });
@@ -102,18 +116,27 @@ export function useKitPage(
 			getHelp: () => router.push("/crisis-resources"),
 			openItem,
 			reachOut: plain.reachOut,
-			remix: () =>
-				router.push({
-					params: { from: "remix", kitId },
-					pathname: "/kits/make",
-				}),
+			remix: () => {
+				if (read.phase === "ready") {
+					router.push({
+						params: { from: "remix", kitId: read.kit.id },
+						pathname: "/kits/make",
+					});
+				}
+			},
 			removeItem: changes.removeItem,
 			removeKit: changes.removeKit,
 			restoreItem: changes.restoreItem,
 			setTimerMinutes: plain.setTimerMinutes,
 			startTimer: plain.startTimer,
+			stopSharing: () => {
+				if (read.phase === "ready") {
+					stopSharing(read.kit.id);
+				}
+			},
 			viewYourKits,
 		},
+		share,
 		state,
 	};
 }

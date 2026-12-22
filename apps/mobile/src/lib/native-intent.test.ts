@@ -6,8 +6,10 @@ const router = vi.hoisted(() => ({ navigate: vi.fn(), push: vi.fn() }));
 const keepsGift = (_kinds: unknown, path: string, held: boolean) =>
 	held && path.includes("/gift/") ? "/" : path;
 const gift = vi.hoisted(() => ({ route: vi.fn() }));
-/** Every link kind, gifts the one today; the module reloads per test, so by name. */
-const LINK_KINDS = [expect.objectContaining({ name: "gift" })];
+/** Every link kind; the module reloads per test, so by name. */
+const LINK_KINDS = ["gift", "kit"].map((name) =>
+	expect.objectContaining({ name })
+);
 const widget = vi.hoisted(() => ({ note: vi.fn() }));
 vi.mock("expo-router", () => ({ router }));
 vi.mock("@/lib/landing", () => ({ goHome: vi.fn() }));

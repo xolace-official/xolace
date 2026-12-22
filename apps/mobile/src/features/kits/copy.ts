@@ -6,6 +6,13 @@ export const KIT_PAGE = {
 		button: "Add",
 		failed: "Couldn't add the kit. Try again.",
 		inYourKits: "In your kits",
+		/** Before adding a kit shared by link, or an item of one, every time (#1240). */
+		unchecked: {
+			body: "Xolace hasn't checked this kit. It was shared by link, not put on the shelf. Look through it before you add it.",
+			confirm: "Add anyway",
+			notNow: "Not now",
+			title: "This kit hasn't been checked",
+		},
 		view: "View",
 	},
 	/** No reason: switched off, delisted, taken down and unknown all read the same. */
@@ -79,6 +86,9 @@ export const KIT_PAGE = {
 		/** A kit they made and never shared goes with their copy. */
 		bodyMade:
 			"You made this kit and no one else has it, so it's gone for good. Tools you already had stay yours.",
+		/** One they ever shared stays theirs, and with whoever added it (#1240). */
+		bodyMadeShared:
+			"It stays in Kits you made, and anyone who added it keeps theirs. Tools you already had stay yours.",
 		/** A change asked for while another still runs: never dropped silently. */
 		busy: "Still changing your kit. Try again in a moment.",
 		cancel: "Cancel",
@@ -114,9 +124,10 @@ export const YOUR_KITS = {
 	state: {
 		delisted: "Off the shelf",
 		draft: "Draft",
+		link_only: "Shared by link",
 		listed: "On the shelf",
 		taken_down: "Taken down",
-		withdrawn: "Withdrawn",
+		withdrawn: "Not shared anymore",
 	},
 	title: "Your kits",
 } as const;

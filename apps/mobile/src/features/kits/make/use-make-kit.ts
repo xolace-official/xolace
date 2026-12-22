@@ -11,6 +11,7 @@ import { forLine } from "@/components/support-kit/support-kit-model";
 import { playAffirmativePress, playSoftPress } from "@/lib/haptics";
 import { askForKitPiece } from "@/lib/piece-for-kit";
 import { useSingleFlight } from "@/lib/use-single-flight";
+import { useShareKit } from "../share/use-share-kit";
 import { MAKE_KIT } from "./copy";
 import type { Addable } from "./item/addable";
 import type { MakeKitScreenData, MakeKitState } from "./make-data";
@@ -89,6 +90,7 @@ export function useMakeKit(openedAs: MakeWay): MakeKitScreenData {
 	const [saved, setSaved] = useState<Saved | null>(null);
 	const [walking, setWalking] = useState(false);
 	const saving = useSingleFlight();
+	const share = useShareKit(saved ? { kitId: saved.kitId } : null, true);
 	const navigation = useNavigation();
 
 	const change = (to: (kit: MakeKit) => MakeKit) =>
@@ -203,7 +205,6 @@ export function useMakeKit(openedAs: MakeWay): MakeKitScreenData {
 			setCover: (coverKey) => change((now) => ({ ...now, coverKey })),
 			setForWhen: (forWhen) => change((now) => ({ ...now, forWhen })),
 			setName: (name) => change((now) => ({ ...now, name })),
-			share: () => toast(MAKE_KIT.saved.share.soon),
 			takeXolaces: (key) => change((now) => takeSuggestion(now, key)),
 			toggleItem: (key) => {
 				playSoftPress();
@@ -234,6 +235,7 @@ export function useMakeKit(openedAs: MakeWay): MakeKitScreenData {
 		},
 		care,
 		from,
+		share,
 		state: stateOf(phase, kit, saved, {
 			needs,
 			saving: saving.busy,

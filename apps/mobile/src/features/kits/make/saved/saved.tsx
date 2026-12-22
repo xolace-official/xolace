@@ -4,15 +4,16 @@ import { CtaButton } from "@/components/shared/cta-button";
 import { PressScale } from "@/components/shared/press-scale";
 import { KitPile } from "@/components/support-kit/kit-pile";
 import { KIT_PAGE } from "../../copy";
+import { KIT_SHARE } from "../../share/copy";
 import { MAKE_KIT } from "../copy";
 import { type MakeKitState, useMakeKitScreen } from "../make-data";
 
 const COPY = MAKE_KIT.saved;
 const PILE = 112;
 
-/** Shown only after a lighter check-in today; sharing itself comes with #1240. */
+/** Shown only after a lighter check-in today: the kit's link, in the share sheet (#1240). */
 function ShareOffer() {
-	const { actions } = useMakeKitScreen();
+	const { share } = useMakeKitScreen();
 	return (
 		<View
 			className="gap-3 rounded-card bg-accent-wash p-4"
@@ -22,20 +23,18 @@ function ShareOffer() {
 			<AppText color="muted" variant="callout">
 				{COPY.share.body}
 			</AppText>
-			<View className="flex-row flex-wrap gap-2">
-				{[COPY.share.link, COPY.share.shelf].map((label) => (
-					<PressScale
-						accessibilityRole="button"
-						className="rounded-full bg-surface px-4 py-2.5"
-						key={label}
-						onPress={actions.share}
-					>
-						<AppText color="accentInk" variant="callout" weight="semibold">
-							{label}
-						</AppText>
-					</PressScale>
-				))}
-			</View>
+			<PressScale
+				accessibilityRole="button"
+				accessibilityState={{ busy: share.busy, disabled: share.busy }}
+				className="self-start rounded-full bg-surface px-4 py-2.5"
+				disabled={share.busy}
+				onPress={share.send}
+				testID="make-kit-send-link"
+			>
+				<AppText color="accentInk" variant="callout" weight="semibold">
+					{share.busy ? KIT_SHARE.getting : KIT_SHARE.send}
+				</AppText>
+			</PressScale>
 		</View>
 	);
 }

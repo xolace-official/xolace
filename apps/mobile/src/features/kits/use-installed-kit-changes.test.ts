@@ -30,7 +30,10 @@ const KOFI = { contactId: "c1", name: "Kofi (test)", number: "+233200000000" };
 const removeWith = async (answer: unknown) => {
 	useReachOutMemory.setState({ contacts: { [KEY]: KOFI } });
 	server.removeItem.mockResolvedValue(answer);
-	const hook = renderHook(useInstalledKitChanges, COPY);
+	const hook = renderHook(
+		(copy: InstalledKit) => useInstalledKitChanges(copy, false),
+		COPY
+	);
 	await act(() => hook.result().removeItem(ITEM));
 	return useReachOutMemory.getState().contacts;
 };
