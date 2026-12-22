@@ -22,20 +22,17 @@ export function yourKitsState(read: MineRead | undefined): YourKitsState {
 	return { installed: read.installed, phase: "ready" };
 }
 
-/** `kits.mine.list` lists at most this many; a full list may leave some out. */
-const LISTED_AT_MOST = 100;
-
 /**
  * Contacts this phone keeps for kits no longer in Your kits (#1236): removed
  * where the reply never came, removed on another phone, or taken down. Only
- * once the list has loaded, with kits on and every kit in it: never while
- * loading, switched off, or possibly cut short.
+ * once the list has loaded, with kits on and the server saying it read every
+ * install (`complete`): never while loading, switched off, or cut short.
  */
 export function contactsToSweep(
 	read: MineRead | undefined,
 	contacts: Readonly<Record<string, DeviceContact>>
 ): string[] {
-	if (!read || read.installed.length >= LISTED_AT_MOST) {
+	if (read?.complete !== true) {
 		return [];
 	}
 	return orphanFills(

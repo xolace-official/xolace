@@ -10,7 +10,9 @@ describe("Your kits", () => {
 	});
 
 	it("lists what the server sends, in its order", () => {
-		expect(yourKitsState({ installed: YOUR_INSTALLED })).toEqual({
+		expect(
+			yourKitsState({ complete: true, installed: YOUR_INSTALLED })
+		).toEqual({
 			installed: YOUR_INSTALLED,
 			phase: "ready",
 		});
@@ -29,18 +31,19 @@ describe("contacts for kits no longer in Your kits", () => {
 	const contacts = { [kept]: contact, [orphan]: contact };
 
 	it("sweeps only the contacts of installs the list no longer holds", () => {
-		expect(contactsToSweep({ installed: YOUR_INSTALLED }, contacts)).toEqual([
-			orphan,
-		]);
+		expect(
+			contactsToSweep({ complete: true, installed: YOUR_INSTALLED }, contacts)
+		).toEqual([orphan]);
 	});
 
-	it("sweeps nothing while the list loads, with kits off, or on a list that may be cut short", () => {
+	it("sweeps nothing while the list loads, with kits off, or unless the server read every install", () => {
 		expect(contactsToSweep(undefined, contacts)).toEqual([]);
 		expect(contactsToSweep(null, contacts)).toEqual([]);
-		const full = Array.from({ length: 100 }, (_, i) => ({
-			...(YOUR_INSTALLED[0] as NonNullable<(typeof YOUR_INSTALLED)[0]>),
-			installId: `install_${i}` as never,
-		}));
-		expect(contactsToSweep({ installed: full }, contacts)).toEqual([]);
+		// A short list can still be cut short: taken-down kits are skipped.
+		expect(
+			contactsToSweep({ complete: false, installed: [] }, contacts)
+		).toEqual([]);
+		// An older backend doesn't say.
+		expect(contactsToSweep({ installed: [] } as never, contacts)).toEqual([]);
 	});
 });
