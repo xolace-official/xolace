@@ -44,6 +44,12 @@ export const KIT_LINK: LinkKind = {
 	openPath: (id) => `/kit/${id}`,
 };
 
+/** Where a kept link goes; at `KIT_LINK.openPath`, which the opener watches for. */
+export const kitLinkHref = (id: string, origin: LinkOrigin) => ({
+	params: { origin, shareId: id },
+	pathname: "/kit/[shareId]" as const,
+});
+
 /** How a link reached the app, as the kit's page passes it on to an Add. */
 export type KitLinkOrigin = Exclude<LinkOrigin, "typed">;
 

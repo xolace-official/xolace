@@ -1,7 +1,7 @@
 import { sendRoute } from "@/lib/navigation-gate";
 import { PendingLinkHost } from "@/lib/pending-links/pending-link-host";
 import type { PendingOpen } from "@/lib/pending-links/pending-link-model";
-import { KIT_LINK } from "./kit-link-model";
+import { KIT_LINK, kitLinkHref } from "./kit-link-model";
 import { useKitLinksOpen } from "./use-kit-links-open";
 
 /** The kept link's kit page; returns its path. Kits have no prompt, so only a link comes. */
@@ -9,13 +9,7 @@ function openKit(open: PendingOpen): string {
 	if (open.type === "prompt") {
 		return "/kits";
 	}
-	sendRoute({
-		action: "push",
-		href: {
-			params: { origin: open.origin, shareId: open.value },
-			pathname: "/kit/[shareId]",
-		},
-	});
+	sendRoute({ action: "push", href: kitLinkHref(open.value, open.origin) });
 	return KIT_LINK.openPath(open.value);
 }
 
