@@ -1,16 +1,15 @@
 import type { Id } from "@xolace/backend/dataModel";
-import { ERROR_CODES } from "@xolace/backend/shared";
 import { router, useLocalSearchParams } from "expo-router";
 import { useIsFocused } from "expo-router/react-navigation";
 import { usePostHog } from "posthog-react-native";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import type { PaywallSurface } from "@/features/purchases/use-paywall";
 import { usePlusEntitlement } from "@/features/purchases/use-plus-entitlement";
-import { convexErrorCode } from "@/lib/convex-error-code";
 import { sendRoute, useNavigationHeld } from "@/lib/navigation-gate";
 import {
 	type BrowseFrom,
 	clearNowPlaying,
+	needsPlus,
 	nowPlaying,
 	nowPlayingPlayback,
 	releaseMiniPlayerAttention,
@@ -18,6 +17,7 @@ import {
 	setNowPlaying,
 	togglePlayback,
 	useNowPlayingPlayback,
+	useTwigRefused,
 } from "@/lib/now-playing/now-playing-store";
 import {
 	pickSleep,
@@ -49,23 +49,8 @@ export function usePlayerData(): { player: Player; clock: PlayerClock } {
 	const { status: plus } = usePlusEntitlement();
 	const posthog = usePostHog();
 	const p = useNowPlayingPlayback(slug);
-	// The twig's kindling has ended, so the server refused its track a link. One
-	// that's playing plays on (ADR 0021): only a refusal while it's stopped counts.
-	// Kept in state, since clearing the track drops the error.
-	const refused = convexErrorCode(p.error) === ERROR_CODES.plusRequired;
-	const [seenError, setSeenError] = useState<Error | null>(null);
-	const [refusedTwig, setRefusedTwig] = useState<string | null>(null);
-	if (p.error !== seenError) {
-		setSeenError(p.error);
-		if (stepId && refused && !p.isPlaying) {
-			setRefusedTwig(stepId);
-		}
-	}
-	const access = trackAccess({
-		plus,
-		refused: stepId !== undefined && stepId === refusedTwig,
-		stepId,
-	});
+	const refused = useTwigRefused(stepId);
+	const access = trackAccess({ plus, refused, stepId });
 	const locked = access === "locked";
 
 	// biome-ignore lint/plugin/no-unreasoned-effect: clears the now-playing track (its store) once it needs Xolace+.
@@ -120,7 +105,7 @@ export function usePlayerData(): { player: Player; clock: PlayerClock } {
 	const slept = useSleepTimer((t) => t.slept);
 	const status = playerStatus({
 		access,
-		error: !!p.error && !(refused && p.track),
+		error: !!p.error && !(needsPlus(p.error) && p.track),
 		track: p.track,
 	});
 	const { track, isPlaying, loop, volume, pausedOffline } = p;

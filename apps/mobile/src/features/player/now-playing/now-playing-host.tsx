@@ -5,6 +5,7 @@ import {
 	clearNowPlaying,
 	useNowPlaying,
 	useNowPlayingAttempt,
+	useTwigRefused,
 } from "@/lib/now-playing/now-playing-store";
 import {
 	clearNowPlayingPiece,
@@ -26,7 +27,9 @@ export function NowPlayingHost() {
 	const piece = useNowPlayingPiece();
 	const pieceAttempt = useNowPlayingPieceAttempt();
 	const { status: plus } = usePlusEntitlement();
-	const locked = trackAccess({ plus, stepId: np?.stepId }) === "locked";
+	const refused = useTwigRefused(np?.stepId);
+	const locked =
+		trackAccess({ plus, refused, stepId: np?.stepId }) === "locked";
 	// biome-ignore lint/plugin/no-unreasoned-effect: clears the now-playing track (its store) on unmount.
 	useEffect(() => clearNowPlaying, []);
 	// biome-ignore lint/plugin/no-unreasoned-effect: clears the now-playing piece (its store) on unmount.

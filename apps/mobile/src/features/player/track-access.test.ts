@@ -7,7 +7,15 @@ import type { Id } from "@xolace/backend/dataModel";
 import { ERROR_CODES } from "@xolace/backend/shared";
 import { ConvexError } from "convex/values";
 import { act, createElement } from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+	afterEach,
+	beforeEach,
+	describe,
+	expect,
+	it,
+	onTestFinished,
+	vi,
+} from "vitest";
 import {
 	clearNowPlaying,
 	nowPlaying,
@@ -15,6 +23,7 @@ import {
 } from "@/lib/now-playing/now-playing-store";
 import { renderHook, renderTree } from "@/lib/test/mount-hook";
 import { NowPlayingHost } from "./now-playing/now-playing-host";
+import { useMiniPlayer } from "./now-playing/use-mini-player";
 import { usePlayerData } from "./use-player";
 
 const app = vi.hoisted(() => ({
@@ -167,16 +176,26 @@ vi.mock("./now-playing/use-piece-sound", () => ({
 	usePieceSound: () => undefined,
 }));
 
-const TWIG = "k57twig" as Id<"path_steps">;
+// New each test: an ended kindling's twigs never come back.
+let twigs = 0;
+let twig: Id<"path_steps">;
+let newerTwig: Id<"path_steps">;
 const RAIN = "rain";
 const LINK_MS = 3_600_000;
 
 /** Lets a link arrive, or be refused: requests, and what they set off. */
 const settle = (ms = 0) => act(() => vi.advanceTimersByTimeAsync(ms));
 
+// Unmounted even when a test fails, so it can't play on into the next one.
+const mountHost = () => {
+	const host = renderTree(createElement(NowPlayingHost));
+	onTestFinished(host.unmount);
+	return host;
+};
 const open = async (params: typeof app.params) => {
 	app.params = params;
 	const player = renderHook(() => usePlayerData().player, undefined);
+	onTestFinished(player.unmount);
 	await settle();
 	return player;
 };
@@ -191,10 +210,13 @@ describe("a library track without Xolace+", () => {
 	beforeEach(() => {
 		vi.useFakeTimers();
 		vi.spyOn(console, "error").mockImplementation(() => undefined);
+		twigs += 1;
+		twig = `k57twig${twigs}` as Id<"path_steps">;
+		newerTwig = `k57newer${twigs}` as Id<"path_steps">;
 		app.plus = "free";
 		app.sent = [];
 		Object.assign(server, {
-			activeTwig: TWIG,
+			activeTwig: twig,
 			links: 0,
 			plus: false,
 			requests: 0,
@@ -209,15 +231,15 @@ describe("a library track without Xolace+", () => {
 	});
 
 	it("tends the last twig when its track finishes, and the sound carries on", async () => {
-		const host = renderTree(createElement(NowPlayingHost));
-		const player = await open({ slug: RAIN, stepId: TWIG });
+		mountHost();
+		const player = await open({ slug: RAIN, stepId: twig });
 		await tapPlay(player);
 		act(() => player.result().actions.setRepeat(true));
 
 		act(() => native.emit({ currentTime: 299.5 }));
 		act(() => native.emit({ currentTime: 0.2 }));
 		await settle();
-		expect(server.tended).toEqual([{ by: "track", stepId: TWIG }]);
+		expect(server.tended).toEqual([{ by: "track", stepId: twig }]);
 		expect(server.activeTwig).toBeNull();
 		expect(statusOf(player)).toBe("ready");
 		expect(native.status.playing).toBe(true);
@@ -225,10 +247,9 @@ describe("a library track without Xolace+", () => {
 		// And in the mini player, once the player closes.
 		player.unmount();
 		await settle();
-		expect(nowPlaying()).toMatchObject({ slug: RAIN, stepId: TWIG });
+		expect(nowPlaying()).toMatchObject({ slug: RAIN, stepId: twig });
 		expect(native.status.playing).toBe(true);
 		expect(app.sent).toEqual([]);
-		host.unmount();
 	});
 
 	it("opens the paywall from anywhere else", async () => {
@@ -237,24 +258,21 @@ describe("a library track without Xolace+", () => {
 		expect(statusOf(player)).toBe("gated");
 		expect(nowPlaying()).toBeNull();
 		expect(app.sent).toHaveLength(1);
-		player.unmount();
 	});
 
 	it("opens the paywall, once, on a twig whose kindling has ended", async () => {
 		server.activeTwig = null;
-		const host = renderTree(createElement(NowPlayingHost));
-		const player = await open({ slug: RAIN, stepId: TWIG });
+		mountHost();
+		const player = await open({ slug: RAIN, stepId: twig });
 
 		expect(statusOf(player)).toBe("gated");
 		expect(nowPlaying()).toBeNull();
 		expect(app.sent).toHaveLength(1);
-		player.unmount();
-		host.unmount();
 	});
 
 	it("keeps a playing track when a fresh link is refused, until play needs one", async () => {
-		const host = renderTree(createElement(NowPlayingHost));
-		const player = await open({ slug: RAIN, stepId: TWIG });
+		mountHost();
+		const player = await open({ slug: RAIN, stepId: twig });
 		await tapPlay(player);
 
 		// The kindling ends and the link runs out; a seek asks for another.
@@ -276,14 +294,52 @@ describe("a library track without Xolace+", () => {
 		expect(statusOf(player)).toBe("gated");
 		expect(nowPlaying()).toBeNull();
 		expect(app.sent).toHaveLength(1);
-		player.unmount();
-		host.unmount();
+	});
+
+	it("drops the mini player's track when play is refused, so a newer kindling's opens", async () => {
+		mountHost();
+		const evening = await open({ slug: RAIN, stepId: twig });
+		await tapPlay(evening);
+		evening.unmount();
+		// It plays to its end, tending the last twig, and the link runs out overnight.
+		act(() => native.emit({ didJustFinish: true, playing: false }));
+		await settle(LINK_MS);
+
+		const mini = renderHook(() => useMiniPlayer(), undefined);
+		act(() => mini.result()?.actions.toggle());
+		await settle();
+		expect(mini.result()).toBeNull();
+		mini.unmount();
+
+		server.activeTwig = newerTwig;
+		const morning = await open({ slug: RAIN, stepId: newerTwig });
+		expect(statusOf(morning)).toBe("ready");
+		expect(app.sent).toEqual([]);
+	});
+
+	it("opens a newer kindling's twig on a track refused a link while it played", async () => {
+		mountHost();
+		const first = await open({ slug: RAIN, stepId: twig });
+		await tapPlay(first);
+		server.activeTwig = null;
+		await settle(LINK_MS);
+		act(() => first.result().actions.seek(60));
+		await settle();
+		await tapPlay(first);
+		first.unmount();
+
+		server.activeTwig = newerTwig;
+		const newer = await open({ slug: RAIN, stepId: newerTwig });
+		expect(statusOf(newer)).toBe("ready");
+		await tapPlay(newer);
+		expect(native.status.playing).toBe(true);
+		expect(app.sent).toEqual([]);
 	});
 
 	it("stops a browse track when Plus ends, and leaves a twig's playing", async () => {
 		app.plus = "plus";
 		server.plus = true;
-		const host = renderTree(createElement(NowPlayingHost));
+		const host = mountHost();
 		act(() => setNowPlaying({ from: "topic", slug: RAIN }));
 		await settle();
 		app.plus = "free";
@@ -292,11 +348,10 @@ describe("a library track without Xolace+", () => {
 
 		app.plus = "plus";
 		host.rerender(createElement(NowPlayingHost));
-		act(() => setNowPlaying({ slug: RAIN, stepId: TWIG }));
+		act(() => setNowPlaying({ slug: RAIN, stepId: twig }));
 		await settle();
 		app.plus = "free";
 		host.rerender(createElement(NowPlayingHost));
-		expect(nowPlaying()).toMatchObject({ slug: RAIN, stepId: TWIG });
-		host.unmount();
+		expect(nowPlaying()).toMatchObject({ slug: RAIN, stepId: twig });
 	});
 });
