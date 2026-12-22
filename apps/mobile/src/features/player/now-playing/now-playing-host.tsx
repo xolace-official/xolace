@@ -11,31 +11,33 @@ import {
 	useNowPlayingPiece,
 	useNowPlayingPieceAttempt,
 } from "@/lib/now-playing/piece-now-playing";
+import { trackAccess } from "../player-model";
 import { useNowPlayingAudio } from "./use-now-playing-audio";
 import { usePieceSound } from "./use-piece-sound";
 
 /**
  * What's playing, kept above every screen so it plays on after its player
- * closes: a library track (Plus only) or one of the maker's pieces (#1006),
- * never both.
+ * closes: a library track (Plus only, unless a twig opened it) or one of the
+ * maker's pieces (#1006), never both.
  */
 export function NowPlayingHost() {
 	const np = useNowPlaying();
 	const attempt = useNowPlayingAttempt();
 	const piece = useNowPlayingPiece();
 	const pieceAttempt = useNowPlayingPieceAttempt();
-	const lapsed = usePlusEntitlement().status === "free";
+	const { status: plus } = usePlusEntitlement();
+	const locked = trackAccess({ plus, stepId: np?.stepId }) === "locked";
 	// biome-ignore lint/plugin/no-unreasoned-effect: clears the now-playing track (its store) on unmount.
 	useEffect(() => clearNowPlaying, []);
 	// biome-ignore lint/plugin/no-unreasoned-effect: clears the now-playing piece (its store) on unmount.
 	useEffect(() => clearNowPlayingPiece, []);
-	// biome-ignore lint/correctness/useExhaustiveDependencies: np retriggers the clear: a track opened while lapsed is cleared too.
-	// biome-ignore lint/plugin/no-unreasoned-effect: clears the now-playing track (its store) once Xolace+ has lapsed.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: np retriggers the clear: a track opened while locked is cleared too.
+	// biome-ignore lint/plugin/no-unreasoned-effect: clears the now-playing track (its store) once it needs Xolace+.
 	useEffect(() => {
-		if (lapsed) {
+		if (locked) {
 			clearNowPlaying();
 		}
-	}, [lapsed, np]);
+	}, [locked, np]);
 	if (np) {
 		return (
 			<Runner

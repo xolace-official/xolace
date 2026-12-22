@@ -1,10 +1,12 @@
 import type { Id } from "@xolace/backend/dataModel";
+import { ERROR_CODES } from "@xolace/backend/shared";
 import { router, useLocalSearchParams } from "expo-router";
 import { useIsFocused } from "expo-router/react-navigation";
 import { usePostHog } from "posthog-react-native";
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { PaywallSurface } from "@/features/purchases/use-paywall";
 import { usePlusEntitlement } from "@/features/purchases/use-plus-entitlement";
+import { convexErrorCode } from "@/lib/convex-error-code";
 import { sendRoute, useNavigationHeld } from "@/lib/navigation-gate";
 import {
 	type BrowseFrom,
@@ -32,6 +34,7 @@ import {
 	sleepPill,
 	sleepVoice,
 	toPlayerTrack,
+	trackAccess,
 } from "./player-model";
 
 // biome-ignore lint/style/useConsistentTypeDefinitions: expo-router's useLocalSearchParams needs an index signature, which an interface lacks.
@@ -43,16 +46,34 @@ type Params = {
 
 export function usePlayerData(): { player: Player; clock: PlayerClock } {
 	const { slug, from, stepId } = useLocalSearchParams<Params>();
-	const { status: plus, isPlus } = usePlusEntitlement();
+	const { status: plus } = usePlusEntitlement();
 	const posthog = usePostHog();
-	const lapsed = plus === "free";
+	const p = useNowPlayingPlayback(slug);
+	// The twig's kindling has ended, so the server refused its track a link. One
+	// that's playing plays on (ADR 0021): only a refusal while it's stopped counts.
+	// Kept in state, since clearing the track drops the error.
+	const refused = convexErrorCode(p.error) === ERROR_CODES.plusRequired;
+	const [seenError, setSeenError] = useState<Error | null>(null);
+	const [refusedTwig, setRefusedTwig] = useState<string | null>(null);
+	if (p.error !== seenError) {
+		setSeenError(p.error);
+		if (stepId && refused && !p.isPlaying) {
+			setRefusedTwig(stepId);
+		}
+	}
+	const access = trackAccess({
+		plus,
+		refused: stepId !== undefined && stepId === refusedTwig,
+		stepId,
+	});
+	const locked = access === "locked";
 
-	// biome-ignore lint/plugin/no-unreasoned-effect: clears the now-playing track (its store) once Xolace+ has lapsed.
+	// biome-ignore lint/plugin/no-unreasoned-effect: clears the now-playing track (its store) once it needs Xolace+.
 	useEffect(() => {
-		if (lapsed) {
+		if (locked) {
 			clearNowPlaying();
 		}
-	}, [lapsed]);
+	}, [locked]);
 	// Plus can lapse while the player sits beneath the app lock: the paywall waits for
 	// unlock, and for the player to be on top, since a replace swaps whatever is (#1140).
 	// One held and then replaced by another route is sent again when the player is back.
@@ -60,9 +81,9 @@ export function usePlayerData(): { player: Player; clock: PlayerClock } {
 	const focused = useIsFocused();
 	const held = useNavigationHeld();
 	const paywallPending = useRef(false);
-	// biome-ignore lint/plugin/no-unreasoned-effect: opens the paywall (the router, after unlock) when Xolace+ has lapsed on a focused player.
+	// biome-ignore lint/plugin/no-unreasoned-effect: opens the paywall (the router, after unlock) when a focused player's track needs Xolace+.
 	useEffect(() => {
-		if (!(lapsed && focused) || held || paywallPending.current) {
+		if (!(locked && focused) || held || paywallPending.current) {
 			return;
 		}
 		paywallPending.current = true;
@@ -80,26 +101,26 @@ export function usePlayerData(): { player: Player; clock: PlayerClock } {
 				posthog.capture("browse_paywall_shown", { from: from ?? null, slug });
 			},
 		});
-	}, [lapsed, focused, held, slug, from, posthog]);
+	}, [locked, focused, held, slug, from, posthog]);
 
-	// biome-ignore lint/plugin/no-unreasoned-effect: sets the now-playing track (its store) for Xolace+.
+	const playable = access === "open";
+	// biome-ignore lint/plugin/no-unreasoned-effect: sets the now-playing track (its store) once it may play.
 	useEffect(() => {
-		if (isPlus) {
+		if (playable) {
 			setNowPlaying({ from, slug, stepId });
 		}
-	}, [isPlus, slug, stepId, from]);
+	}, [playable, slug, stepId, from]);
 	// biome-ignore lint/plugin/no-unreasoned-effect: releases the mini player's attention (its store) on unmount.
 	useEffect(() => releaseMiniPlayerAttention, []);
 
-	const p = useNowPlayingPlayback(slug);
 	const choice = useSleepTimer((t) => t.choice);
 	const pill = useSleepTimer(sleepPill);
 	const fading = useSleepTimer(sleepFading);
 	const voice = useSleepTimer(sleepVoice);
 	const slept = useSleepTimer((t) => t.slept);
 	const status = playerStatus({
-		error: !!p.error,
-		plus,
+		access,
+		error: !!p.error && !(refused && p.track),
 		track: p.track,
 	});
 	const { track, isPlaying, loop, volume, pausedOffline } = p;

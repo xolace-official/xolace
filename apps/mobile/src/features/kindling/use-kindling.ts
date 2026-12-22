@@ -35,6 +35,7 @@ export function useKindlingData(): Kindling {
 	const now = useQueryNow(HOUR_MS);
 	const active = useStableQuery(api.paths.getActive, {
 		now,
+		withFree: true,
 		withRead: true,
 		withTry: true,
 	});
@@ -44,7 +45,7 @@ export function useKindlingData(): Kindling {
 	}
 	const latest = useQuery(
 		api.paths.getLatest,
-		active === null && last ? {} : "skip"
+		active === null && last ? { withFree: true } : "skip"
 	);
 	const view = keptView(active, last ? trailView(last) : null, latest);
 	const completeStep = useMutation(api.paths.completeStep);

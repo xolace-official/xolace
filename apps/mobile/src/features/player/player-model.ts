@@ -62,17 +62,35 @@ export function toPlayerTrack(t: BoundTrackFields): PlayerTrack {
 	};
 }
 
+export type TrackAccess = "loading" | "locked" | "open";
+
+/**
+ * Whether a library track may play. Without Xolace+ only one opened from a
+ * twig may, until the server refuses it: it alone knows whether the twig's
+ * kindling is still active (ADR 0021).
+ */
+export function trackAccess(input: {
+	plus: PlusStatus;
+	refused?: boolean;
+	stepId: string | undefined;
+}): TrackAccess {
+	if (input.plus !== "free") {
+		return input.plus === "plus" ? "open" : "loading";
+	}
+	return input.stepId && !input.refused ? "open" : "locked";
+}
+
 export type PlayerStatus = "gated" | "loading" | "gone" | "error" | "ready";
 
 export function playerStatus(input: {
-	plus: PlusStatus;
+	access: TrackAccess;
 	error: boolean;
 	track: unknown;
 }): PlayerStatus {
-	if (input.plus === "free") {
+	if (input.access === "locked") {
 		return "gated";
 	}
-	if (input.plus === "loading") {
+	if (input.access === "loading") {
 		return "loading";
 	}
 	if (input.error) {
