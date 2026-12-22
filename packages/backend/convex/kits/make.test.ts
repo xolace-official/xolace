@@ -1,0 +1,537 @@
+// @vitest-environment edge-runtime
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import rateLimiterSchema from "../../node_modules/@convex-dev/rate-limiter/src/component/schema";
+import { api, internal } from "../_generated/api";
+import type { Doc, Id } from "../_generated/dataModel";
+import { asNewUser, type SeededUser } from "../test/harness.helpers";
+import type { FakeRagEntry } from "../test/mocks.helpers";
+import type { MadeItem } from "./validators";
+
+/** Making a kit from their own tools (#1238): the offer, the draft and the save. */
+
+const store = vi.hoisted(() => new Map<string, FakeRagEntry>());
+const mocks = vi.hoisted(() => () => import("../test/mocks.helpers"));
+const captured = vi.hoisted(
+	() => [] as { event: string; properties?: Record<string, unknown> }[]
+);
+vi.mock("../posthog", () => ({
+	posthog: {
+		capture: (
+			_ctx: unknown,
+			args: { event: string; properties?: Record<string, unknown> }
+		) => {
+			captured.push(args);
+			return Promise.resolve();
+		},
+	},
+}));
+vi.mock("../lib/aggregates", async () => (await mocks()).aggregatesMock());
+vi.mock("../rag", async () => (await mocks()).ragFake(store));
+vi.mock("../revenuecat", async () => (await mocks()).revenuecatMock(false));
+vi.mock("../lib/pushNotifications", async (orig) => ({
+	...(await orig<typeof import("../lib/pushNotifications")>()),
+	pushNotifications: { removeToken: async () => null },
+}));
+
+const model = vi.hoisted(() => ({ calls: [] as string[], reply: "" }));
+vi.mock("../ai/providers/anthropic", async (orig) => ({
+	...(await orig<typeof import("../ai/providers/anthropic")>()),
+	getAnthropicClient: () => ({
+		messages: {
+			create: (args: { messages: { content: string }[]; system: string }) => {
+				model.calls.push(`${args.system}\n${args.messages[0]?.content}`);
+				return model.reply === ""
+					? Promise.reject(new Error("model down"))
+					: Promise.resolve({
+							content: [{ text: model.reply, type: "text" }],
+							id: `msg_${model.calls.length}`,
+							usage: { input_tokens: 900, output_tokens: 200 },
+						});
+			},
+		},
+	}),
+}));
+
+const rateLimiterModules = import.meta.glob(
+	"../../node_modules/@convex-dev/rate-limiter/src/component/**/*.ts"
+);
+
+const HOUR = 3_600_000;
+const NOW = Date.UTC(2026, 11, 20, 15);
+const TODAY = Date.UTC(2026, 11, 20);
+
+const REPLY = {
+	cover: "ember",
+	flags: [
+		{
+			name: "Call someone who makes you laugh",
+			slot: "someone who makes you laugh",
+			tool: 2,
+			why: ["names_person"],
+		},
+		{
+			tool: 3,
+			whenToUse: "When your thoughts start racing",
+			why: ["names_condition"],
+		},
+	],
+	forWhen: "The night before an exam",
+	name: "Exam night",
+	needs: ["exams", "not-a-need"],
+};
+
+beforeEach(() => {
+	captured.length = 0;
+	model.calls.length = 0;
+	model.reply = JSON.stringify(REPLY);
+	store.clear();
+	vi.useFakeTimers();
+	vi.setSystemTime(NOW);
+});
+
+afterEach(() => {
+	vi.useRealTimers();
+	vi.unstubAllEnvs();
+});
+
+type Tool = NonNullable<Doc<"memory_items">["tool"]>;
+
+const TOOLS: Tool[] = [
+	{
+		howToTell: "My shoulders drop",
+		name: "Walk the long way round",
+		steps: ["Shoes on"],
+		whenToUse: "When my chest goes tight",
+	},
+	{ name: "Call Kofi", steps: [], whenToUse: "When I'm in my own head" },
+	{
+		name: "Three slow breaths",
+		steps: [],
+		whenToUse: "When my anxiety disorder flares up",
+	},
+];
+
+/** Their own tools, the first `helped` of them credited with a lighter answer. */
+async function withTools(
+	u: SeededUser,
+	{ helped = 3, tools = TOOLS }: { helped?: number; tools?: Tool[] } = {}
+) {
+	u.root.registerComponent(
+		"rateLimiter",
+		rateLimiterSchema,
+		rateLimiterModules
+	);
+	const cardId = await answered(u, "lighter", NOW - 5 * 24 * HOUR);
+	await u.root.run(async (ctx) => {
+		await ctx.db.insert("kit_needs", {
+			active: true,
+			label: "Exams",
+			order: 0,
+			slug: "exams",
+			updatedAt: NOW,
+			updatedBy: "test",
+		});
+		for (const [at, tool] of tools.entries()) {
+			const itemId = await ctx.db.insert("memory_items", {
+				createdAt: NOW - HOUR,
+				emotionalProfileId: u.profileId,
+				importance: 0.9 - at / 100,
+				lastSeenAt: NOW - HOUR,
+				latest: true,
+				origin: "stated",
+				sightings: 1,
+				source: { kind: "user" },
+				status: "confirmed",
+				text: tool.name ?? "",
+				tool,
+				type: "tool",
+				version: 1,
+			});
+			if (at < helped) {
+				await ctx.db.insert("memory_outcome_events", {
+					answer: "lighter",
+					cardId,
+					createdAt: NOW - HOUR,
+					emotionalProfileId: u.profileId,
+					importance: 0.9,
+					itemId,
+				});
+			}
+		}
+	});
+}
+
+const answered = (
+	u: SeededUser,
+	userResponse: Doc<"follow_up_cards">["userResponse"],
+	resolvedAt: number
+): Promise<Id<"follow_up_cards">> =>
+	u.root.run((ctx) =>
+		ctx.db.insert("follow_up_cards", {
+			cardText: "How's it sitting now?",
+			createdAt: resolvedAt - HOUR,
+			emotionalProfileId: u.profileId,
+			escalationDerived: false,
+			resolvedAt,
+			status: "resolved",
+			tier: "standard",
+			userResponse,
+		})
+	);
+
+const plain = (name: string, more: Partial<MadeItem> = {}): MadeItem =>
+	({
+		draftedBy: "maker",
+		howToTell: "",
+		kind: "plain",
+		name,
+		steps: [],
+		whenToUse: "When it all gets loud",
+		...more,
+	}) as MadeItem;
+
+const KIT = {
+	coverKey: "ember",
+	forWhen: "The night before an exam",
+	from: "tools" as const,
+	items: [
+		plain("Walk the long way round"),
+		plain("Call Kofi", { keptFlags: ["names_person"] }),
+		plain("Make tea", { steps: ["Kettle on", "  "] }),
+	],
+	name: "Exam night",
+	needs: ["exams"],
+	prompted: true,
+	todayStartsAt: TODAY,
+};
+
+const saved = async (u: SeededUser, kit: Partial<typeof KIT> = {}) => {
+	const result = await u.t.mutation(api.kits.make.save, { ...KIT, ...kit });
+	if (!result.ok) {
+		throw new Error(`not saved: ${result.code}`);
+	}
+	return result;
+};
+
+const kitRows = (u: SeededUser) =>
+	u.root.run(async (ctx) => ({
+		installs: (await ctx.db.query("kit_installs").collect()).length,
+		kits: (await ctx.db.query("kits").collect()).length,
+		versions: (await ctx.db.query("kit_versions").collect()).length,
+	}));
+const NO_KITS = { installs: 0, kits: 0, versions: 0 };
+
+const settle = (u: SeededUser) =>
+	u.root.finishAllScheduledFunctions(vi.runAllTimers);
+
+describe("the offer to make a kit", () => {
+	it("names the tools that keep helping, until they've made one", async () => {
+		const u = await asNewUser();
+		await withTools(u);
+
+		expect(await u.t.query(api.kits.make.offer, { now: NOW })).toEqual({
+			more: 1,
+			names: ["Walk the long way round", "Call Kofi"],
+		});
+
+		await saved(u);
+		expect(await u.t.query(api.kits.make.offer, { now: NOW })).toBeNull();
+	});
+
+	it("stays away with too few that help, with memory off and with kits off", async () => {
+		const u = await asNewUser();
+		await withTools(u, { helped: 2 });
+		expect(await u.t.query(api.kits.make.offer, { now: NOW })).toBeNull();
+
+		const v = await asNewUser();
+		await withTools(v);
+		vi.stubEnv("KITS_ENABLED", "false");
+		expect(await v.t.query(api.kits.make.offer, { now: NOW })).toBeNull();
+		vi.unstubAllEnvs();
+		await v.t.mutation(api.preferences.update, {
+			personalMemoryEnabled: false,
+		});
+		expect(await v.t.query(api.kits.make.offer, { now: NOW })).toBeNull();
+	});
+});
+
+describe("ai.kits.draft", () => {
+	it("drafts from their tools, flags wording as suggestions, records its cost and stores nothing", async () => {
+		const u = await asNewUser();
+		await withTools(u);
+
+		const result = await u.t.action(api.ai.kits.draft, { from: "tools" });
+
+		expect(result).toMatchObject({
+			draft: {
+				coverKey: "ember",
+				forWhen: "The night before an exam",
+				items: [
+					{ draftedBy: "maker", name: "Walk the long way round" },
+					{
+						draftedBy: "maker",
+						name: "Call Kofi",
+						suggestion: {
+							action: {
+								kind: "reach_out",
+								slot: "someone who makes you laugh",
+							},
+							flags: ["names_person"],
+							name: "Call someone who makes you laugh",
+						},
+					},
+					{
+						name: "Three slow breaths",
+						suggestion: {
+							flags: ["names_condition"],
+							whenToUse: "When your thoughts start racing",
+						},
+						whenToUse: "When my anxiety disorder flares up",
+					},
+				],
+				name: "Exam night",
+				needs: ["exams"],
+			},
+			ok: true,
+			wordsChecked: true,
+		});
+		expect(await kitRows(u)).toEqual(NO_KITS);
+		const costs = await u.root.run((ctx) =>
+			ctx.db.query("memory_cost_events").collect()
+		);
+		expect(costs).toMatchObject([{ feature: "kit_draft" }]);
+	});
+
+	it("never sends the model a vent or reflection item's words", async () => {
+		const u = await asNewUser();
+		await withTools(u, {
+			tools: [
+				...TOOLS,
+				{
+					name: "Say the unsayable",
+					opens: { kind: "vent" },
+					steps: [],
+					whenToUse: "After dad rings",
+				},
+				{
+					name: "Write to my old self",
+					opens: { kind: "reflection" },
+					steps: [],
+					whenToUse: "On the bad anniversary",
+				},
+			],
+		});
+
+		const result = await u.t.action(api.ai.kits.draft, { from: "tools" });
+
+		expect(result.ok && result.draft.items.map((i) => i.kind)).toEqual([
+			"plain",
+			"plain",
+			"plain",
+			"vent",
+			"reflection",
+		]);
+		expect(model.calls).toHaveLength(1);
+		expect(model.calls[0]).toContain("Call Kofi");
+		for (const words of [
+			"Say the unsayable",
+			"After dad rings",
+			"Write to my old self",
+			"On the bad anniversary",
+		]) {
+			expect(model.calls[0]).not.toContain(words);
+		}
+	});
+
+	it("still drafts their tools when the model is down, and past the daily limit asks it nothing", async () => {
+		const u = await asNewUser();
+		await withTools(u);
+		model.reply = "";
+		const down = await u.t.action(api.ai.kits.draft, { from: "tools" });
+		expect(down).toMatchObject({
+			draft: { items: [{}, {}, {}], name: "" },
+			ok: true,
+			wordsChecked: false,
+		});
+
+		model.reply = JSON.stringify(REPLY);
+		for (let i = 0; i < 9; i++) {
+			await u.t.action(api.ai.kits.draft, { from: "tools" });
+		}
+		const asked = model.calls.length;
+		const past = await u.t.action(api.ai.kits.draft, { from: "tools" });
+		expect(past).toMatchObject({ ok: true, wordsChecked: false });
+		expect(model.calls).toHaveLength(asked);
+	});
+});
+
+describe("saving a made kit", () => {
+	it("makes the kit, its first version and the maker's copy, each item their tool", async () => {
+		const u = await asNewUser();
+		await withTools(u);
+
+		const { kitId } = await saved(u);
+
+		expect(await kitRows(u)).toEqual({ installs: 1, kits: 1, versions: 1 });
+		const page = await u.t.query(api.kits.page.get, { kitId, now: NOW });
+		expect(page).toMatchObject({
+			installed: { tools: [{}, {}, {}] },
+			isMaker: true,
+			kit: {
+				items: [
+					{ name: "Walk the long way round" },
+					{ name: "Call Kofi" },
+					{ name: "Make tea", steps: ["Kettle on"] },
+				],
+				name: "Exam night",
+				version: 1,
+			},
+		});
+		const { flags, tools } = await u.root.run(async (ctx) => {
+			const items = await ctx.db.query("memory_items").collect();
+			const version = await ctx.db.query("kit_versions").first();
+			return {
+				flags: version?.items.map((i) => i.keptFlags ?? []),
+				tools: items.filter((i) => i.fromKit),
+			};
+		});
+		expect(flags).toEqual([[], ["names_person"], []]);
+		expect(tools.map((t) => [t.text, t.status])).toEqual([
+			["Walk the long way round", "confirmed"],
+			["Call Kofi", "confirmed"],
+			["Make tea", "confirmed"],
+		]);
+		expect(await u.t.query(api.kits.mine.made, {})).toMatchObject([
+			{ kit: { id: kitId, name: "Exam night" }, state: "draft" },
+		]);
+		expect((await u.t.query(api.kits.mine.list, {}))?.installed).toMatchObject([
+			{ kit: { id: kitId }, madeByYou: true },
+		]);
+	});
+
+	it("sends kit_made alone, and earns Made a kit, not Borrowed a kit", async () => {
+		const u = await asNewUser();
+		await withTools(u);
+
+		await saved(u);
+
+		expect(captured.filter((c) => c.event.startsWith("kit_"))).toMatchObject([
+			{
+				event: "kit_made",
+				properties: { from: "own_tools", prompted: true },
+			},
+		]);
+		const earned = await u.root.run((ctx) =>
+			ctx.db.query("user_achievements").collect()
+		);
+		const ids = earned.map((a) => a.achievementId);
+		expect(ids).toContain("first-kit-made");
+		expect(ids).not.toContain("first-kit");
+	});
+
+	it("refuses a kit past its limits, with content that's gone, or with kits off, keeping nothing", async () => {
+		const u = await asNewUser();
+		await withTools(u);
+		const save = (kit: Partial<typeof KIT>) =>
+			u.t.mutation(api.kits.make.save, { ...KIT, ...kit });
+		const nine = Array.from({ length: 9 }, (_, i) => plain(`Step ${i}`));
+		const gone = {
+			contentKey: "no-such-exercise",
+			kind: "exercise",
+		} as Partial<MadeItem>;
+
+		for (const kit of [
+			{ items: KIT.items.slice(0, 2) },
+			{ items: nine },
+			{ items: [...KIT.items, plain("  ")] },
+			{ name: "x".repeat(41) },
+			{ needs: [] },
+			{ needs: ["unknown"] },
+		]) {
+			expect(await save(kit)).toEqual({ code: "invalid", ok: false });
+		}
+		expect(await save({ items: [...KIT.items, plain("Reset", gone)] })).toEqual(
+			{ code: "unavailable", ok: false }
+		);
+		vi.stubEnv("KITS_ENABLED", "false");
+		expect(await save({})).toEqual({ code: "closed", ok: false });
+		expect(await kitRows(u)).toEqual(NO_KITS);
+	});
+
+	it("is closed to everyone else until it's shared", async () => {
+		const u = await asNewUser();
+		await withTools(u);
+		const { kitId } = await saved(u);
+		const { t: other } = await asNewUser(2, u.root);
+
+		expect(await other.query(api.kits.page.get, { kitId, now: NOW })).toEqual({
+			kind: "closed",
+		});
+		expect(
+			await other.mutation(api.kits.install.add, { kitId, source: "shelf" })
+		).toEqual({ code: "closed", ok: false });
+	});
+});
+
+describe("offering to share after saving", () => {
+	it.each([
+		["a lighter check-in today", [["lighter", 13]], true],
+		["no check-in", [], false],
+		["yesterday's lighter one", [["lighter", -2]], false],
+		["one still sitting with them", [["still_here", 13]], false],
+		[
+			"a heavier one before the lighter one",
+			[
+				["heavier", 9],
+				["lighter", 13],
+			],
+			false,
+		],
+	] as const)("after %s", async (_, answers, offered) => {
+		const u = await asNewUser();
+		await withTools(u, { helped: 0 });
+		for (const [response, hour] of answers) {
+			await answered(u, response, TODAY + hour * HOUR);
+		}
+
+		expect((await saved(u)).offerShare).toBe(offered);
+	});
+});
+
+describe("a made kit goes with its maker's wishes", () => {
+	it("removing it deletes a kit no one else has", async () => {
+		const u = await asNewUser();
+		await withTools(u);
+		const { installId } = await saved(u);
+
+		await u.t.mutation(api.kits.install.uninstall, { installId });
+		await settle(u);
+
+		expect(await kitRows(u)).toEqual(NO_KITS);
+		expect(await u.t.query(api.kits.mine.made, {})).toEqual([]);
+	});
+
+	it("the data wipe and account deletion take its words", async () => {
+		for (const erase of ["wipe", "delete"] as const) {
+			const u = await asNewUser();
+			await withTools(u);
+			await saved(u);
+
+			if (erase === "wipe") {
+				await u.root.mutation(internal.jobs.dataWipe.wipe, {
+					emotionalProfileId: u.profileId,
+				});
+			} else {
+				await u.root.run((ctx) =>
+					ctx.db.patch("users", u.userId, { accountStatus: "purging" })
+				);
+				await u.root.mutation(internal.jobs.accountDeletion.purgeUser, {
+					userId: u.userId,
+				});
+			}
+			await settle(u);
+
+			expect(await kitRows(u)).toEqual(NO_KITS);
+		}
+	});
+});

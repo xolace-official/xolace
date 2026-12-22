@@ -1930,6 +1930,70 @@ export async function talkTool(
 	return offerable(tool) ? tool : null;
 }
 
+/** The newest follow-up credits read to tell which tools keep helping. */
+const CREDITS_READ = 200;
+
+/** A tool of their own a kit may be made from, and whether it keeps helping. */
+export interface ToolForKit {
+	helps: boolean;
+	id: Id<"memory_items">;
+	text: string;
+	tool: NonNullable<Doc<"memory_items">["tool"]>;
+}
+
+/**
+ * Their own tools a kit may be made from (#1238): told tools they still hold,
+ * never a kit tool, those that keep helping first, then by weight. A tool
+ * `helps` when their answers credited it with a lighter day more often than a
+ * heavier one, over every version of it. Empty with personal memory off.
+ */
+export async function toolsForKit(
+	ctx: QueryCtx,
+	access: MemoryAccess,
+	now: number
+): Promise<ToolForKit[]> {
+	if (!access.personalMemory) {
+		return [];
+	}
+	const net = new Map<Id<"memory_items">, number>();
+	const chains = new Map<Id<"memory_items">, Id<"memory_items">>();
+	const credits = await ctx.db
+		.query("memory_outcome_events")
+		.withIndex("by_emotionalProfileId", (q) =>
+			q.eq("emotionalProfileId", access.profileId)
+		)
+		.order("desc")
+		.take(CREDITS_READ);
+	for (const { answer, itemId } of credits) {
+		if (answer === "still_here") {
+			continue;
+		}
+		let chain = chains.get(itemId);
+		if (!chain) {
+			const credited = await ctx.db.get("memory_items", itemId);
+			chain = credited?.chainId ?? itemId;
+			chains.set(itemId, chain);
+		}
+		net.set(chain, (net.get(chain) ?? 0) + (answer === "lighter" ? 1 : -1));
+	}
+	const tools: (ToolForKit & { weight: number })[] = [];
+	for (const item of await latestOfType(ctx, access, "tool", TOOLS_READ)) {
+		const held = await heldItem(ctx, access, item, now);
+		if (held?.tool && isTold(held)) {
+			tools.push({
+				helps: (net.get(held.chainId ?? held._id) ?? 0) > 0,
+				id: held._id,
+				text: held.text,
+				tool: held.tool,
+				weight: held.importance,
+			});
+		}
+	}
+	return tools
+		.sort((a, b) => Number(b.helps) - Number(a.helps) || b.weight - a.weight)
+		.map(({ weight: _, ...tool }) => tool);
+}
+
 /**
  * Whether a Talk's one kit item (`sessions.talkKit`) is still theirs: a
  * chain since purged frees the conversation for another kit (#1250).

@@ -374,6 +374,33 @@ export const BRIDGE_ADDRESS_TERM_MAX_CHARS = 40;
 export const KIT_TIMER_MINUTES = { max: 120, min: 1 } as const;
 
 /**
+ * What a kit someone makes may hold (#1183, #1238): its name, its "for when…"
+ * line, 1–3 needs, 3–8 items, and each item's words. Save refuses past these.
+ */
+export const KIT_LIMITS = {
+	forWhenMaxChars: 140,
+	itemFieldMaxChars: 200,
+	itemsMax: 8,
+	itemsMin: 3,
+	nameMaxChars: 40,
+	needsMax: 3,
+	needsMin: 1,
+	noteMaxChars: 280,
+	stepMaxChars: 140,
+	stepsMax: 6,
+} as const;
+
+/** The fixed set of kit covers, by key; an app draws a key it doesn't know as the first. */
+export const KIT_COVER_KEYS = [
+	"dawn",
+	"ember",
+	"fern",
+	"dusk",
+	"clay",
+	"stone",
+] as const;
+
+/**
  * What staff and the feedback inbox call each `product_feedback` kind,
  * in the order admin lists them.
  */

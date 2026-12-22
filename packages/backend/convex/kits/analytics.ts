@@ -7,6 +7,9 @@ import type { InstallSource, MakerType } from "./validators";
  * or note: coarse properties only. Per-kit numbers come from Convex.
  */
 
+/** Where a made kit started; scratch and remix join with #1239. */
+type MadeFrom = "own_tools";
+
 type KitSource = "shelf" | "link_only";
 
 /** How long a kit was kept, banded so it never singles anyone out. */
@@ -33,6 +36,11 @@ interface KitEvents {
 		kit_source: KitSource;
 		maker_type: MakerType;
 	};
+	kit_made: {
+		from: MadeFrom;
+		/** Xolace offered it: kits that make themselves. */
+		prompted: boolean;
+	};
 	kit_uninstalled: {
 		days_installed: DaysInstalled;
 		kit_source: KitSource;
@@ -43,6 +51,7 @@ type KitEvent = keyof KitEvents;
 
 export const KIT_EVENT_KEYS = {
 	kit_installed: ["install_source", "item_count", "kit_source", "maker_type"],
+	kit_made: ["from", "prompted"],
 	kit_uninstalled: ["days_installed", "kit_source", "maker_type"],
 } as const satisfies {
 	[E in KitEvent]: readonly (keyof KitEvents[E])[];

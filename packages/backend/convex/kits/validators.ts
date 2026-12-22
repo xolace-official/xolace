@@ -40,10 +40,8 @@ export const shelfStateValidator = v.union(
 );
 
 /** What an item's text says, the same shape as a tool memory item. */
-const itemText = {
+const itemWords = {
 	howToTell: v.string(),
-	/** Stable across versions; a new key when what the item opens changes. */
-	itemKey: v.string(),
 	name: v.string(),
 	/** The maker's "why it helped me". Never becomes a memory item. */
 	note: v.optional(v.string()),
@@ -51,12 +49,23 @@ const itemText = {
 	whenToUse: v.string(),
 };
 
+const itemText = {
+	...itemWords,
+	/** Stable across versions; a new key when what the item opens changes. */
+	itemKey: v.string(),
+};
+
+/** What Xolace flags in an item's words before anyone else reads them (#1191). */
+export const wordingFlagValidator = v.union(
+	v.literal("names_person"),
+	v.literal("names_condition")
+);
+export type WordingFlag = Infer<typeof wordingFlagValidator>;
+
 /** Who wrote an item's words, and which of Xolace's flags the maker kept. */
 const itemProvenance = {
 	draftedBy: v.union(v.literal("xolace"), v.literal("maker")),
-	keptFlags: v.optional(
-		v.array(v.union(v.literal("names_person"), v.literal("names_condition")))
-	),
+	keptFlags: v.optional(v.array(wordingFlagValidator)),
 };
 
 /**
@@ -98,6 +107,35 @@ export const kitItemValidator = v.union(
 		kind: v.literal("plain"),
 	})
 );
+/**
+ * One item as its maker saves it (#1238): a kit item without its key, which
+ * the server mints. The maker's own piece joins with #1239.
+ */
+export const madeItemValidator = v.union(
+	v.object({
+		...itemWords,
+		...itemProvenance,
+		contentKey: v.string(),
+		kind: v.union(
+			v.literal("exercise"),
+			v.literal("track"),
+			v.literal("read"),
+			v.literal("xolacer")
+		),
+	}),
+	v.object({
+		...itemWords,
+		...itemProvenance,
+		kind: v.union(v.literal("vent"), v.literal("reflection")),
+	}),
+	v.object({
+		...itemWords,
+		...itemProvenance,
+		action: v.optional(plainActionValidator),
+		kind: v.literal("plain"),
+	})
+);
+export type MadeItem = Infer<typeof madeItemValidator>;
 export type KitItem = Infer<typeof kitItemValidator>;
 export type KitItemKind = KitItem["kind"];
 

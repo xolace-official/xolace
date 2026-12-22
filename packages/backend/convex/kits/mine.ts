@@ -1,5 +1,5 @@
 import { v } from "convex/values";
-import type { Id } from "../_generated/dataModel";
+import type { Doc, Id } from "../_generated/dataModel";
 import { query } from "../_generated/server";
 import { requireAuth } from "../lib/auth";
 import { type KitCard, kitCard } from "./read";
@@ -14,7 +14,8 @@ const INSTALLS_READ = 200;
 /**
  * Your kits, under You: the kits they've installed, newest first, each as the
  * card of the version they have. `null` when kits are switched off, so the
- * app hides the row. Made by you joins with #1238. `complete` says every
+ * app hides the row. Their copy of a kit they made is `madeByYou`: the app
+ * draws it from `made` instead. `complete` says every
  * install of theirs was read, so the list leaves out only taken-down kits:
  * the app sweeps a kit's saved contacts only then (#1236).
  */
@@ -25,7 +26,11 @@ export const list = query({
 		if (!kitsEnabled()) {
 			return null;
 		}
-		const installed: { installId: Id<"kit_installs">; kit: KitCard }[] = [];
+		const installed: {
+			installId: Id<"kit_installs">;
+			kit: KitCard;
+			madeByYou?: true;
+		}[] = [];
 		const newestFirst = ctx.db
 			.query("kit_installs")
 			.withIndex("by_emotionalProfileId_and_createdAt", (q) =>
@@ -46,6 +51,9 @@ export const list = query({
 				installed.push({
 					installId: install._id,
 					kit: await kitCard(ctx, kit, version),
+					...(kit.makerUserId === profile._id
+						? { madeByYou: true as const }
+						: {}),
 				});
 			}
 		}
@@ -56,9 +64,58 @@ export const list = query({
 		v.object({
 			complete: v.optional(v.boolean()),
 			installed: v.array(
-				v.object({ installId: v.id("kit_installs"), kit: kitCardValidator })
+				v.object({
+					installId: v.id("kit_installs"),
+					kit: kitCardValidator,
+					madeByYou: v.optional(v.literal(true)),
+				})
 			),
 		})
+	),
+});
+
+/**
+ * Where a made kit stands, worked out from its state fields: never stored. A
+ * kit never shared is a draft; link only and in review join with links (#1240)
+ * and submitting (#1237).
+ */
+function madeState(kit: Doc<"kits">): string {
+	return kit.shelf === "none" ? "draft" : kit.shelf;
+}
+
+/**
+ * "Kits you made", newest first, each with where it stands. An app that
+ * doesn't know a `state` shows none. `null` when kits are switched off.
+ */
+export const made = query({
+	args: {},
+	handler: async (ctx) => {
+		const { profile } = await requireAuth(ctx);
+		if (!kitsEnabled()) {
+			return null;
+		}
+		const kits = await ctx.db
+			.query("kits")
+			.withIndex("by_maker", (q) => q.eq("makerUserId", profile._id))
+			.order("desc")
+			.take(INSTALLS_SHOWN);
+		const shown: { kit: KitCard; state: string }[] = [];
+		for (const kit of kits) {
+			const version = kit.liveVersionId
+				? await ctx.db.get("kit_versions", kit.liveVersionId)
+				: null;
+			if (version) {
+				shown.push({
+					kit: await kitCard(ctx, kit, version),
+					state: madeState(kit),
+				});
+			}
+		}
+		return shown;
+	},
+	returns: v.union(
+		v.null(),
+		v.array(v.object({ kit: kitCardValidator, state: v.string() }))
 	),
 });
 

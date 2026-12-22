@@ -10,14 +10,10 @@ import { awardAchievement } from "../achievements/award";
 import { requireAuth } from "../lib/auth";
 import { clientNow, queryNowArg } from "../lib/queryClock";
 import { KIT_TIMER_MINUTES } from "../lib/shared";
-import {
-	filledPerson,
-	memoryAccess,
-	memorySetting,
-	toldPeople,
-} from "../memory/gate";
+import { filledPerson, memoryAccess, toldPeople } from "../memory/gate";
 import { addKitTool } from "../memory/tools";
 import { captureKit, daysInstalledBand, kitSourceOf } from "./analytics";
+import { deleteUnsharedKit } from "./erasure";
 import {
 	closed,
 	done,
@@ -32,6 +28,7 @@ import { listedKit } from "./read";
 import { kitsEnabled } from "./switch";
 import {
 	type InstallItem,
+	type InstallSource,
 	installSourceValidator,
 	reachOutFillValidator,
 } from "./validators";
@@ -48,6 +45,46 @@ export function installOf(
 			q.eq("emotionalProfileId", profileId).eq("kitId", kitId)
 		)
 		.first();
+}
+
+/**
+ * Makes a version of a kit theirs: the install record, and each item as a
+ * confirmed tool. The one way an installed kit starts, whether they added it
+ * or made it (`./make.ts`).
+ */
+export async function installVersion(
+	ctx: MutationCtx,
+	profileId: Id<"emotional_profiles">,
+	from: {
+		kit: Pick<Doc<"kits">, "_id">;
+		now: number;
+		/** Unset on the maker's own copy, which they never added. */
+		source?: InstallSource;
+		version: Pick<Doc<"kit_versions">, "_id" | "items" | "number">;
+	}
+): Promise<{ installId: Id<"kit_installs">; items: InstallItem[] }> {
+	const { kit, now, source, version } = from;
+	const installId = await ctx.db.insert("kit_installs", {
+		createdAt: now,
+		emotionalProfileId: profileId,
+		items: [],
+		kitId: kit._id,
+		...(source ? { source } : {}),
+		version: version.number,
+		versionId: version._id,
+	});
+	const items: InstallItem[] = [];
+	for (const item of version.items) {
+		const toolId = await addKitTool(
+			ctx,
+			{ profileId },
+			{ installId, kitId: kit._id, version: version.number },
+			item
+		);
+		items.push({ itemKey: item.itemKey, toolId, version: version.number });
+	}
+	await ctx.db.patch("kit_installs", installId, { items });
+	return { installId, items };
 }
 
 /**
@@ -74,32 +111,12 @@ export const add = mutation({
 		if (!listed) {
 			return closed;
 		}
-		const { version } = listed;
 		const now = Date.now();
-		const installId = await ctx.db.insert("kit_installs", {
-			createdAt: now,
-			emotionalProfileId: profile._id,
-			items: [],
-			kitId: listed.kit._id,
+		const { installId, items } = await installVersion(ctx, profile._id, {
+			...listed,
+			now,
 			source,
-			version: version.number,
-			versionId: version._id,
 		});
-		const access = {
-			...(await memorySetting(ctx, profile._id)),
-			profileId: profile._id,
-		};
-		const items: InstallItem[] = [];
-		for (const item of version.items) {
-			const toolId = await addKitTool(
-				ctx,
-				access,
-				{ installId, kitId: listed.kit._id, version: version.number },
-				item
-			);
-			items.push({ itemKey: item.itemKey, toolId, version: version.number });
-		}
-		await ctx.db.patch("kit_installs", installId, { items });
 		await awardAchievement(ctx, profile._id, "first-kit", now);
 		// The maker's own copy sends nothing (#1223).
 		if (listed.kit.makerUserId !== profile._id) {
@@ -267,7 +284,8 @@ export const people = query({
  * purge (`./purge.ts`) takes every version of its tool chains and all Xolace
  * learned from them, so adding it again starts fresh. The "first kit" achievement
  * stays. Sends `kit_uninstalled` (not for the maker's own copy). `closed` when
- * the copy isn't theirs. Works with kits switched off: removing is a clean way
+ * the copy isn't theirs. A kit they made and never shared goes with their copy:
+ * no one else has it. Works with kits switched off: removing is a clean way
  * out, never a way in.
  */
 export const uninstall = mutation({
@@ -280,6 +298,9 @@ export const uninstall = mutation({
 		}
 		const kit = await ctx.db.get("kits", install.kitId);
 		await purgeInstall(ctx, install);
+		if (kit?.makerUserId === profile._id && kit.shelf === "none") {
+			await deleteUnsharedKit(ctx, kit._id);
+		}
 		if (kit && kit.makerUserId !== profile._id) {
 			await captureKit(ctx, "kit_uninstalled", profile._id, {
 				days_installed: daysInstalledBand(Date.now() - install.createdAt),

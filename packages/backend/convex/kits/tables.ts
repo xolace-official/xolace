@@ -128,5 +128,6 @@ export const kitsTables = {
 		withdrawnAt: v.optional(v.number()),
 	})
 		.index("by_shelf_and_rank", ["shelf", "shelfRank"])
-		.index("by_maker", ["makerUserId"]),
+		.index("by_maker", ["makerUserId"])
+		.index("by_maker_and_shelf", ["makerUserId", "shelf"]),
 };

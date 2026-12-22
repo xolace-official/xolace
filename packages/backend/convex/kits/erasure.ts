@@ -6,14 +6,54 @@ import { purgeInstall, purgeLeftOverTools, purgePage } from "./purge";
 const BATCH = 50;
 
 /**
- * Account deletion: the kits a person made stay with everyone who installed
- * them, credited to "a former maker", and lose the maker's id. Returns true
+ * Deletes a kit only its maker ever had: its versions, then the kit. A kit
+ * that was never on the shelf can't be with anyone else yet; once links ship
+ * (#1240), one that has had a link can, and must not come here.
+ */
+export async function deleteUnsharedKit(
+	ctx: MutationCtx,
+	kitId: Id<"kits">
+): Promise<void> {
+	for await (const version of ctx.db
+		.query("kit_versions")
+		.withIndex("by_kit_and_number", (q) => q.eq("kitId", kitId))) {
+		await ctx.db.delete("kit_versions", version._id);
+	}
+	await ctx.db.delete("kits", kitId);
+}
+
+/**
+ * A data wipe, and account deletion's first step: the kits they made and never
+ * shared go, words and all. Returns true while more remain.
+ */
+export async function drainUnsharedKits(
+	ctx: MutationCtx,
+	profileId: Id<"emotional_profiles">
+): Promise<boolean> {
+	const unshared = await ctx.db
+		.query("kits")
+		.withIndex("by_maker_and_shelf", (q) =>
+			q.eq("makerUserId", profileId).eq("shelf", "none")
+		)
+		.take(BATCH);
+	for (const kit of unshared) {
+		await deleteUnsharedKit(ctx, kit._id);
+	}
+	return unshared.length === BATCH;
+}
+
+/**
+ * Account deletion: the kits a person shared stay with everyone who installed
+ * them, once `drainUnsharedKits` has taken the rest, credited to "a former maker", and lose the maker's id. Returns true
  * while more remain.
  */
 export async function releaseKitsForDeletion(
 	ctx: MutationCtx,
 	profileId: Id<"emotional_profiles">
 ): Promise<boolean> {
+	if (await drainUnsharedKits(ctx, profileId)) {
+		return true;
+	}
 	const made = await ctx.db
 		.query("kits")
 		.withIndex("by_maker", (q) => q.eq("makerUserId", profileId))
