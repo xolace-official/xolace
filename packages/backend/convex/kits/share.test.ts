@@ -7,7 +7,7 @@ import type { PieceWordsCheck } from "../ai/pieces/check";
 import { seedSession } from "../test/fixtures.helpers";
 import { asNewUser, type SeededUser } from "../test/harness.helpers";
 import type { FakeRagEntry } from "../test/mocks.helpers";
-import type { MadeItem } from "./validators";
+import type { InstallSource, MadeItem } from "./validators";
 
 /**
  * Sharing a kit by link (#1240): what's checked and asked before a link goes
@@ -764,16 +764,20 @@ describe("a kit link that comes in", () => {
 		expect(await asks()).toBe(false);
 	});
 
-	it("keeps on the copy how it came in after an install, and sends that without the link", async () => {
-		const source = "link_after_install_paste";
+	/** An add of a kit someone else made, now on the shelf: what the copy keeps and what's sent. */
+	async function addedAs(by: "kitId" | "shareId", source?: InstallSource) {
 		const { friend, maker } = await setUp();
 		const { kitId } = await made(maker);
 		const shareId = await shared(maker, kitId);
+		await maker.root.run((ctx) =>
+			ctx.db.patch("kits", kitId, { shelf: "listed" })
+		);
+		captured.length = 0;
 		const result = await friend.t.mutation(api.kits.install.add, {
-			acknowledgedUnreviewed: true,
-			shareId,
-			source,
+			...(by === "kitId" ? { kitId } : { shareId }),
+			...(source ? { source } : {}),
 		});
+		expect(result).toMatchObject({ existing: false, ok: true });
 		const install = await friend.root.run((ctx) =>
 			ctx.db
 				.query("kit_installs")
@@ -782,19 +786,39 @@ describe("a kit link that comes in", () => {
 				)
 				.unique()
 		);
-		expect(result).toMatchObject({ existing: false, ok: true });
+		const [sent] = captured.filter((e) => e.event === "kit_installed");
+		expect(JSON.stringify(captured)).not.toContain(shareId);
+		return { install, sent: sent?.properties };
+	}
+
+	it("keeps on the copy how it came in after an install, and sends that without the link", async () => {
+		const source = "link_after_install_paste";
+		const { install, sent } = await addedAs("shareId", source);
 		expect(install?.source).toBe(source);
 		expect(install?.linkId).toBeDefined();
-		expect(captured.filter((e) => e.event === "kit_installed")).toEqual([
-			expect.objectContaining({
-				properties: {
-					install_source: source,
-					item_count: 3,
-					kit_source: "link_only",
-					maker_type: "user",
-				},
-			}),
-		]);
-		expect(JSON.stringify(captured)).not.toContain(shareId);
+		expect(sent).toEqual({
+			install_source: source,
+			item_count: 3,
+			kit_source: "shelf",
+			maker_type: "user",
+		});
 	});
+
+	it.each([
+		["leaves it out", "shareId", undefined],
+		["calls a link's add the shelf's", "shareId", "shelf"],
+		["calls a shelf add a link's", "kitId", "link_after_install_paste"],
+	] as const)(
+		"adds the kit but keeps and sends no source when the app %s",
+		async (_, by, source) => {
+			const { install, sent } = await addedAs(by, source);
+			expect(install).not.toBeNull();
+			expect(install).not.toHaveProperty("source");
+			expect(sent).toEqual({
+				item_count: 3,
+				kit_source: "shelf",
+				maker_type: "user",
+			});
+		}
+	);
 });

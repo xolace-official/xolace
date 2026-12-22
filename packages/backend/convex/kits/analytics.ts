@@ -34,7 +34,8 @@ export function daysInstalledBand(installedMs: number): DaysInstalled {
 
 interface KitEvents {
 	kit_installed: {
-		install_source: InstallSource;
+		/** Unset when the app didn't say, or what it said can't be true. */
+		install_source?: InstallSource;
 		item_count: number;
 		kit_source: KitSource;
 		maker_type: MakerType;
