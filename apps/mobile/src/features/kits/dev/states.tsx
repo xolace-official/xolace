@@ -8,9 +8,11 @@ import {
 	INSTALLED_FILLED,
 	INSTALLED_PERSON,
 	INSTALLED_REMOVED,
+	MAKE_OFFER,
 	TEAM_KIT,
 	XOLACER_KIT,
 	YOUR_INSTALLED,
+	YOUR_MADE,
 } from "./fixtures";
 
 const PAGE = { headerShown: true, title: "" };
@@ -162,14 +164,25 @@ export const devStates: readonly DevState[] = [
 		id: "your-kits",
 		options: { headerShown: true, title: "Your kits" },
 		Screen: () => (
-			<FixtureYourKits state={{ installed: YOUR_INSTALLED, phase: "ready" }} />
+			<FixtureYourKits
+				state={{
+					installed: YOUR_INSTALLED,
+					made: YOUR_MADE,
+					offer: null,
+					phase: "ready",
+				}}
+			/>
 		),
-		title: "Your kits: two added",
+		title: "Your kits: one made, two added",
 	},
 	{
 		id: "your-kits-empty",
 		options: { headerShown: true, title: "Your kits" },
-		Screen: () => <FixtureYourKits state={{ installed: [], phase: "ready" }} />,
-		title: "Your kits: none yet",
+		Screen: () => (
+			<FixtureYourKits
+				state={{ installed: [], made: [], offer: MAKE_OFFER, phase: "ready" }}
+			/>
+		),
+		title: "Your kits: none yet, offered to make one",
 	},
 ];

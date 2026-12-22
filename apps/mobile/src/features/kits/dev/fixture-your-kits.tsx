@@ -10,6 +10,7 @@ export function FixtureYourKits({ state }: { state: YourKitsState }) {
 			value={{
 				actions: {
 					findAKit: () => router.dismissTo("/explore"),
+					makeAKit: () => undefined,
 					openKit: () => undefined,
 				},
 				state,

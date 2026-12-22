@@ -14,12 +14,12 @@ const IOS = process.env.EXPO_OS === "ios";
  */
 export function KitMenu() {
 	const { actions } = useKitPageScreen();
-	const { changing } = useReadyKit();
+	const { changing, isMaker } = useReadyKit();
 	const removing = changing?.kind === "kit";
 	const ask = () =>
 		Alert.alert(
 			KIT_PAGE.remove.title,
-			KIT_PAGE.remove.body,
+			isMaker ? KIT_PAGE.remove.bodyMade : KIT_PAGE.remove.body,
 			[
 				{ style: "cancel", text: KIT_PAGE.remove.cancel },
 				{

@@ -2,7 +2,7 @@ import type { Id } from "@xolace/backend/dataModel";
 import type { KitPageKit } from "@/components/support-kit/support-kit-model";
 import type { DeviceFills } from "../items/device-fills";
 import type { InstalledKit } from "../kit-page-model";
-import type { InstalledRow } from "../mine/your-kits-model";
+import type { InstalledRow, MadeRow, MakeOffer } from "../mine/your-kits-model";
 
 /** A team kit with every field an item can carry, as the page read returns it. */
 export const TEAM_KIT: KitPageKit = {
@@ -161,3 +161,15 @@ export const YOUR_INSTALLED: InstalledRow[] = [TEAM_KIT, XOLACER_KIT].map(
 		},
 	})
 );
+
+export const YOUR_MADE: MadeRow[] = YOUR_INSTALLED.slice(0, 1).map(
+	({ kit }) => ({
+		kit: { ...kit, coverKey: "ember", maker: { type: "user" } },
+		state: "draft",
+	})
+);
+
+export const MAKE_OFFER: MakeOffer = {
+	more: 3,
+	names: ["your walk round the block", "your call with Kofi"],
+};

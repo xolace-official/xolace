@@ -18,7 +18,12 @@ const ANY_CONTEXT: ScreenContext = {
 	surface: "",
 };
 
-export const NESTED_SHEETS = ["settings/reach", "settings/delete"] as const;
+export const NESTED_SHEETS = [
+	"settings/reach",
+	"settings/delete",
+	"kits/make/item",
+	"kits/make/content",
+] as const;
 
 const PRESENTED_ROUTES: readonly string[] = [
 	...ROOT_SCREENS.filter((screen) => {

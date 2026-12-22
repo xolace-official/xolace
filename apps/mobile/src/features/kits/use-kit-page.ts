@@ -61,7 +61,8 @@ export function useKitPage(
 
 	// biome-ignore lint/plugin/no-unreasoned-effect: tells PostHog the kit page opened, once per kit, when the read first says it is on the shelf.
 	useEffect(() => {
-		if (page?.kind !== "shelf" || sentFor.current === kitId) {
+		// A maker opening their own kit isn't someone finding one.
+		if (page?.kind !== "shelf" || page.isMaker || sentFor.current === kitId) {
 			return;
 		}
 		sentFor.current = kitId;

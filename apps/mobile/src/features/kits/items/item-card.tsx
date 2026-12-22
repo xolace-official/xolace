@@ -88,7 +88,9 @@ export function ItemCard({
 					))}
 				</View>
 			) : null}
-			<Field label={KIT_PAGE.item.howToTell}>{item.howToTell}</Field>
+			{item.howToTell ? (
+				<Field label={KIT_PAGE.item.howToTell}>{item.howToTell}</Field>
+			) : null}
 			{item.note ? (
 				<AppText color="muted" italic variant="callout">
 					{`“${item.note}”`}

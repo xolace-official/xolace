@@ -71,6 +71,9 @@ export const KIT_PAGE = {
 	},
 	remove: {
 		body: "Its items stop being your tools. Anything you changed in them goes too.",
+		/** A kit they made and never shared goes with their copy. */
+		bodyMade:
+			"You made this kit and no one else has it, so it's gone for good. Its items stop being your tools.",
 		/** A change asked for while another still runs: never dropped silently. */
 		busy: "Still changing your kit. Try again in a moment.",
 		cancel: "Cancel",
@@ -94,6 +97,15 @@ export const YOUR_KITS = {
 	find: "Find a kit",
 	installed: "Installed",
 	loading: "Loading your kits",
+	made: "Kits you made",
+	/** Where a made kit stands, by the server's `state`; one it doesn't know shows none. */
+	state: {
+		delisted: "Off the shelf",
+		draft: "Draft",
+		listed: "On the shelf",
+		taken_down: "Taken down",
+		withdrawn: "Withdrawn",
+	},
 	title: "Your kits",
 } as const;
 

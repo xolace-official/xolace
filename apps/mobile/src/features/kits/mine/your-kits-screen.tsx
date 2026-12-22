@@ -8,7 +8,9 @@ import { useHeaderOptions } from "@/lib/header-options";
 import { useTokenColor } from "@/lib/use-token-color";
 import { KIT_PAGE, YOUR_KITS } from "../copy";
 import { KitRow } from "./kit-row";
+import { MakeOfferCard } from "./make-offer-card";
 import { useYourKitsScreen } from "./your-kits-data";
+import { type MadeRow, madeStateLabel } from "./your-kits-model";
 
 const SEARCH = { android: "search", ios: "magnifyingglass" } as const;
 
@@ -33,7 +35,28 @@ function FindAKit() {
 	);
 }
 
-/** "Your kits" under You: Installed, then a "Find a kit" row. */
+/** The kits they made, each with where it stands. */
+function KitsYouMade({ made }: { made: MadeRow[] }) {
+	const { actions } = useYourKitsScreen();
+	return made.length > 0 ? (
+		<View className="mb-4 gap-2">
+			<AppText color="muted" variant="footnote">
+				{YOUR_KITS.made}
+			</AppText>
+			{made.map(({ kit, state }, i) => (
+				<KitRow
+					key={kit.id}
+					kit={kit}
+					line={madeStateLabel(state)}
+					onPress={() => actions.openKit(kit.id)}
+					testID={`your-kits-made-${i}`}
+				/>
+			))}
+		</View>
+	) : null;
+}
+
+/** "Your kits" under You: the offer, Kits you made, Installed, then "Find a kit". */
 export function YourKitsScreen() {
 	const { actions, state } = useYourKitsScreen();
 	const header = (
@@ -65,6 +88,8 @@ export function YourKitsScreen() {
 				contentInsetAdjustmentBehavior="automatic"
 				testID="your-kits-screen"
 			>
+				{state.offer ? <MakeOfferCard offer={state.offer} /> : null}
+				<KitsYouMade made={state.made} />
 				<AppText color="muted" variant="footnote">
 					{YOUR_KITS.installed}
 				</AppText>

@@ -21,6 +21,8 @@ export const kitsScreens: readonly RootScreen[] = [
 			title: "",
 		},
 	},
+	// Their own tools' words fill it, and it nests its own stack.
+	{ capture: "blocked", name: "kits/make" },
 	{
 		capture: "follows",
 		name: "kits/timer",

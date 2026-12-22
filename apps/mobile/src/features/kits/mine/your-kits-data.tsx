@@ -6,6 +6,8 @@ export interface YourKitsScreenData {
 	actions: {
 		/** Explore, where the shelf is. */
 		findAKit: () => void;
+		/** Making a kit from the tools the offer names. */
+		makeAKit: () => void;
 		openKit: (kitId: string) => void;
 	};
 	state: YourKitsState;
