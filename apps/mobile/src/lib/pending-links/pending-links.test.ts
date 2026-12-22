@@ -229,18 +229,22 @@ describe("what a device stored before link kinds", () => {
 		vi.resetModules();
 		const { default: storage } = await import("expo-sqlite/kv-store");
 		const write = storage.setItem.bind(storage);
-		const landing: (() => unknown)[] = [];
-		// expo-sqlite's async writes run on a concurrent queue: worst case, newest first.
+		vi.useFakeTimers();
+		// expo-sqlite's async writes run side by side: worst case, the first is the slowest.
+		let takes = 100;
 		const setItem = vi
 			.spyOn(storage, "setItem")
 			.mockImplementation((name, value) => {
-				landing.unshift(() => write(name, value));
-				return Promise.resolve();
+				takes -= 10;
+				return new Promise((resolve) => {
+					setTimeout(() => resolve(write(name, value)), takes);
+				});
 			});
 		const before = await import("./pending-links");
 		before.keepLink(OTHER, "xyz", "paste");
 		expect(before.takePendingLink(OTHER)).toEqual(link("xyz", "paste"));
-		await Promise.all(landing.map((land) => land()));
+		await vi.runAllTimersAsync();
+		vi.useRealTimers();
 		setItem.mockRestore();
 		vi.resetModules();
 		const relaunched = await import("./pending-links");
@@ -261,14 +265,16 @@ describe("what a device stored before link kinds", () => {
 
 	it("writes a gift code where a rolled-back bundle reads it", async () => {
 		vi.resetModules();
-		const { default: storage } = await import("expo-sqlite/kv-store");
+		const { zustandJSONStorage } = await import(
+			"@/lib/storage/unified-storage"
+		);
 		const links = await import("./pending-links");
 		const prompts = await import("./link-prompts");
 		prompts.noteLinkPromptDue(GIFT);
 		links.keepLink(GIFT, "K7QX-29PM", "typed");
 		links.keepLink(OTHER, "xyz", "paste");
 		const written = JSON.parse(
-			storage.getItemSync("xolace-pending-gift") ?? ""
+			zustandJSONStorage.getItem("xolace-pending-gift") ?? ""
 		);
 		expect(written.version).toBe(1);
 		expect(giftsOnlyReader(written.state)).toEqual({

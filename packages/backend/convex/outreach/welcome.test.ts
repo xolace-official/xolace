@@ -168,7 +168,7 @@ describe("the welcome after sign-up", () => {
 		];
 		const help = [
 			`${SITE}/email/open/support`,
-			"https://www.iasp.info/resources/Crisis_Centres/",
+			"https://www.iasp.info/crisis-centres-helplines/",
 		];
 		for (const part of [email?.html, email?.text]) {
 			for (const link of [...appLinks, ...help]) {

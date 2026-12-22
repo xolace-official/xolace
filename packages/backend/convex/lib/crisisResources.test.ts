@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
 	COUNTRY_RESOURCES,
 	crisisContactsFor,
+	IASP_DIRECTORY_URL,
 	type Resource,
 } from "./crisisResources";
 
@@ -114,5 +115,15 @@ describe("crisisContactsFor", () => {
 
 	it("returns null for a missing country", () => {
 		expect(crisisContactsFor(undefined)).toBeNull();
+	});
+});
+
+describe("IASP_DIRECTORY_URL", () => {
+	// IASP moved its list: /resources/Crisis_Centres/ now redirects to its home
+	// page, so a person in crisis would land on a general page.
+	it("points at IASP's Crisis Centres & Helplines page", () => {
+		expect(IASP_DIRECTORY_URL).toBe(
+			"https://www.iasp.info/crisis-centres-helplines/"
+		);
 	});
 });

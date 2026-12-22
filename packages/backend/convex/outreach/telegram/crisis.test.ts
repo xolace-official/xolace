@@ -355,7 +355,7 @@ describe("when the country is unknown", () => {
 		expect(buttonsOf(lastReply())).toEqual([
 			{
 				text: FIND_A_HELPLINE_BUTTON,
-				url: "https://www.iasp.info/resources/Crisis_Centres/",
+				url: "https://www.iasp.info/crisis-centres-helplines/",
 			},
 			{ text: MORE_SUPPORT_BUTTON, url: appLink("support") },
 			{ text: OPEN_XOLACE_BUTTON, url: appLink("app") },

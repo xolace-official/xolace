@@ -727,9 +727,12 @@ export const COUNTRY_RESOURCES: Record<CountryCode, CountryData> = {
 	},
 };
 
-/** IASP's directory of crisis centres: where to go when the country is unknown. */
+/**
+ * IASP's Crisis Centres & Helplines page: where to go when the country is unknown.
+ * The old /resources/Crisis_Centres/ path now redirects to IASP's home page.
+ */
 export const IASP_DIRECTORY_URL =
-	"https://www.iasp.info/resources/Crisis_Centres/";
+	"https://www.iasp.info/crisis-centres-helplines/";
 
 /** True when `code` is a country this list has resources for. */
 export function isCountryCode(

@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
-import { syncJSONStorage } from "@/lib/storage/unified-storage";
+import { zustandJSONStorage } from "@/lib/storage/unified-storage";
 import { type KeptLink, NOTHING_KEPT } from "./pending-link-model";
 import { type Stored, storedForEveryBundle, validStored } from "./stored-links";
 
@@ -20,8 +20,7 @@ export const usePendingLinks = create<Stored>()(
 		// Named when gifts were the one kind; kept so what a device holds survives.
 		name: "xolace-pending-gift",
 		partialize: storedForEveryBundle,
-		// In order: a stale write would open a link again at the next launch.
-		storage: createJSONStorage(() => syncJSONStorage),
+		storage: createJSONStorage(() => zustandJSONStorage),
 		version: 1,
 	})
 );

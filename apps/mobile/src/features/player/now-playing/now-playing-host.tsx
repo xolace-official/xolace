@@ -35,10 +35,10 @@ export function NowPlayingHost() {
 	useEffect(() => clearNowPlaying, []);
 	// biome-ignore lint/plugin/no-unreasoned-effect: clears the now-playing piece (its store) on unmount.
 	useEffect(() => clearNowPlayingPiece, []);
-	// biome-ignore lint/correctness/useExhaustiveDependencies: np retriggers the clear: a track opened while locked is cleared too.
+	// Only a track this render saw: with none, one the player has just set would go.
 	// biome-ignore lint/plugin/no-unreasoned-effect: clears the now-playing track (its store) once it needs Xolace+.
 	useEffect(() => {
-		if (locked) {
+		if (locked && np) {
 			clearNowPlaying();
 		}
 	}, [locked, np]);
