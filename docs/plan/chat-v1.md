@@ -7,10 +7,9 @@
 > build: the Convex contract, the send path, every surface (iOS, Android, admin), the
 > flag-day steps, the build slices, and the evidence each slice needs.
 >
-> **Status: decided, with one exception.** The seeker's side (asking for a Xolacer, the
-> primer, waiting, rating) waits on
-> [Asking for a Xolacer and rating a chat, the seeker's side](https://github.com/xolace-official/xolace/issues/1290).
-> Only slice M4 depends on it. Gaps this plan filled in are listed in "Filled in while writing this spec";
+> **Status: decided.** The last open question,
+> [Asking for a Xolacer and rating a chat, the seeker's side](https://github.com/xolace-official/xolace/issues/1290),
+> is settled (§8.7). Gaps this plan filled in are listed in "Filled in while writing this spec";
 > change any of them in review.
 
 Domain terms are the root `GLOSSARY.md`'s, sections *Between users* and *In a conversation*:
@@ -264,7 +263,14 @@ The old `xolacerChat.*` paths stay as wrappers over the same cores, with the fli
 behaviour in §9.2.
 
 - **Roster and profiles:** `directory`, `profile`, `myProfile`, `upsertMyProfile`,
-  `generatePhotoUploadUrl`, `setPhoto`, `publishProfile`, `setActive`.
+  `generatePhotoUploadUrl`, `setPhoto`, `publishProfile`, `setActive`. For a seeker,
+  `directory` and `profile` also say whether they can ask, so the app shows a refusal
+  before the tap (§8.7): `directory` returns `askAnyone: null | "seeker_limit" |
+  "pending_limit"` and `hasPlus`, and each Xolacer's `ask`; `profile` returns that
+  Xolacer's `ask`. `ask` is `{ state: "can" | "requested" | "accepted" | "declined" |
+  "expired" | "cooldown" | "left" | "not_taking" | "seeker_limit" | "pending_limit",
+  until?, requestExpiresAt? }`, worked out with the same rules `request` enforces, which
+  still refuses on its own.
 - **Requests:** `requests` (query: incoming for a Xolacer, the caller's outgoing for a
   seeker, with `requestExpiresAt`), `request`, `accept`, `decline`. `accept` is a
   mutation now, with no Stream call.
@@ -544,8 +550,8 @@ ADR 0015). No window in v1.
   Timeline event `picked_back_up`; it pushes to the other person.
 - **End:** the Xolacer leaving (`xolacer_left`), a block, a ban, or an account deletion.
   Ended chats stay readable by both (except as §5.1 says), with no purge clock.
-- **Rate:** as today, into `conversation_ratings`. The prompt's design waits on
-  [the seeker's side](https://github.com/xolace-official/xolace/issues/1290).
+- **Rate:** as today, into `conversation_ratings` (`canRate`: the seeker, not blocked, a
+  real exchange, 15 messages). A second `rate` replaces the first. The prompt is §8.7.
 - **Kind and core in one transaction:** every lifecycle mutation patches
   `xolacer_conversations` and calls the core's status, access and timeline helpers. The
   core never decides a transition.
@@ -636,12 +642,13 @@ the prototype is `prototype/1275-connect-list` (`xolace://connect?variant=mix`).
   (see, edit, pause or resume new requests; a moon while paused). Letters and the
   Xolacer's profile leave their cards above the list.
 - **Rows above the chats**, on the same hairline: notices only while true (profile not
-  published, paused, a letter arrived); **Archived** (count); **Requests** (Xolacers, with
-  the count); **"Xolace"**, the pinned announcements row (verified seal, latest title and
+  published, paused, a letter arrived); for a seeker, a **waiting strip** per request
+  still out (§8.7); **Archived** (count); **Requests** (Xolacers, with the count);
+  **"Xolace"**, the pinned announcements row (verified seal, latest title and
   text over two lines, unread dot).
 - **Chat rows:** Signal's row on WhatsApp's hairline. 52 pt avatar (photo for a Xolacer,
-  a tag circle for a camper tag); name, a status word (Resting, Ended, Waiting, New
-  request) and time; a one-line preview with "You:", ticks and a count pill. Unread:
+  a tag circle for a camper tag); name, a status word (Resting, Ended, New request) and
+  time; a one-line preview with "You:", ticks and a count pill. Unread:
   accent time, bold preview, accent count, a faint accent wash. Muted: a bell-slash and a
   grey count.
 - **Previews:** "This message was deleted" / "You deleted a message", "Removed by Xolace",
@@ -656,8 +663,8 @@ the prototype is `prototype/1275-connect-list` (`xolace://connect?variant=mix`).
   pull down hard to switch All and Unread, with a haptic; the archived screen (swipe left unarchives); the request card
   as a page sheet (who, where they came from, when it lapses, the safety tips, no message
   content).
-- **Finding a Xolacer:** a floating accent pencil opens the roster; the empty list says
-  "No chats yet" with the same action.
+- **Finding a Xolacer:** a floating accent pencil opens the roster sheet (§8.7); the empty
+  list says "No chats yet" with the same action.
 - **States:** offline the title reads "Connecting…" and the list paints from the cache;
   loading is a skeleton in D's measures under the search field.
 
@@ -792,10 +799,43 @@ Both designs were accepted on `prototype/1275-connect-list` (`parts/switch-over.
 
 ### 8.7 The seeker's side
 
-Asking (roster, profile, primer, request), waiting, the seeker's first view of an open
-chat, and rating wait on
-[Asking for a Xolacer and rating a chat, the seeker's side](https://github.com/xolace-official/xolace/issues/1290).
-The backend for all of it is in §6 and doesn't wait.
+From [Asking for a Xolacer and rating a chat, the seeker's side](https://github.com/xolace-official/xolace/issues/1290);
+the prototype is `prototype/1290-seeker-side` (`xolace://proto-seeker?take=d` for asking
+and waiting, `xolace://proto-thread?variant=blend&seeker=a&stage=first|rating` for the
+first view and rating).
+
+- **The roster is a sheet over Connect:** an Expo Router route presented as a page sheet,
+  with its own stack, so "Done" and back are native bar buttons (Liquid Glass on iOS 26;
+  without glass as in §8.2). Its cards are today's: face, name, presence or "Full right
+  now", rating, bio, tags. What stops the seeker asking anyone (`askAnyone`: 3 chats open,
+  2 requests waiting) is a card on top of the list, with the Plus slot on the 3-chat limit
+  for someone without Plus (empty in v1). What stops them asking one person is one line
+  on that card.
+- **A card pushes the Xolacer's page inside the sheet**, a native push: face, rating and
+  presence, tags, bio, "a trained peer Xolacer, not a therapist", "private between you
+  two", since when. One button is pinned at the bottom and says everything, from `ask`:
+  "Ask to talk"; a refusal said before the tap, with the one thing to do instead
+  (cooldown with its date, can't reopen after they left, not taking new chats, the two
+  limits); "Request sent · 47h left" while waiting; "Ask again" once it expired; "Open
+  chat" once accepted.
+- **The primer, the first ask only:** the sheet pushes three pages the seeker swipes
+  through (a real person who chooses whether to accept, and it may take a while; it's
+  private; help is always there), and the last page's button sends. After that, Ask
+  sends at once. `xolacer_primer_shown` and `xolacer_primer_resolved` stay.
+- **Sent, the sheet closes.** The request waits in a strip pinned over Connect's list
+  (§8.1), not in a chat row: the Xolacer's face in a ring that empties over the 48 hours,
+  "Waiting on Amara", "47h left to answer · we'll let you know". Tapping it opens a small
+  sheet that says what happens next. Declined and expired show on the strip and on the
+  Xolacer's page; accepted hands the strip over to the chat's row.
+- **The first view:** the `safety_tips` card ("Before you start") comes before the
+  `accepted` timeline event, so it is the first thing in the chat.
+- **Rating:** screen-level, outside the timeline (ADR 0015). A sheet rises by itself once,
+  the first time the chat rests or ends while `canRate` holds: the Xolacer's face, "How was
+  talking with Amara?", "Only you and Xolace see your score", the stars, "Send rating" and
+  "Not now". Below the bar nothing shows. The thread's menu reopens it, prefilled, to
+  change the rating.
+- **Pick this back up** on the 3-chat limit (`seeker_limit`) is the composer notice of
+  §2.4, with the same Plus slot.
 
 ### 8.8 Dependencies
 
@@ -1077,6 +1117,9 @@ Small gaps the tickets left. Change them in review if they're wrong.
   Reply on physical phones) are added to the switch-over plan's checklist.
 - **Card copy** (safety tips, the Xolacer's crisis guide, warnings, report outcomes) is
   written in B6 and approved by the owner before the flip.
+- **`directory` and `profile` say whether a seeker can ask** (`askAnyone`, `ask`). Today
+  the refusals come back only when `request` throws; the seeker's side says them before
+  the tap, which needs them in the reads.
 
 ## Build slices
 
@@ -1088,7 +1131,7 @@ order matters only for dependencies.
 | B1 | **Core tables and helpers:** `chat/tables.ts`, `chat/core/*` (timeline write, release, block, members, states, reads, reactions, typing, blocks, removed text, revision, context read), the boundary test | — | — |
 | B2 | **Send path and the check:** `api.chat.send`, `edit`, `remove`, `react`, `markRead`, `markUnread`, `mute`, `archive`, `setTyping`, `setReadReceipts`, `introSeen`; the `not_live` gate on `CHAT_V1_LIVE`; the check action (regex, moderation, Decisions API), fallback release, backstop, late path; rate limits; `moderation_verdicts`; crisis cards and the `chat` escalation source; the eval and the latency script | B1 | B3, B4 |
 | B3 | **Reads:** `status`, `inbox`, `archived`, `badge`, `thread` (composer state), `items`, `around`; the `chat_cutover` row and its cron | B1 | B2, B4 |
-| B4 | **The Xolacer chat on the core:** `api.xolacers.*` (roster and profiles moved, with wrappers), request with `requestExpiresAt`, accept, decline, rest, pick back up, end, block, rate; both sweeps; `chatLimitsFor`; the dark-deploy accept and the backfill migration; account deletion behind the switch | B1 | B2, B3 |
+| B4 | **The Xolacer chat on the core:** `api.xolacers.*` (roster and profiles moved, with wrappers, and `ask` in the reads), request with `requestExpiresAt`, accept, decline, rest, pick back up, end, block, rate; both sweeps; `chatLimitsFor`; the dark-deploy accept and the backfill migration; account deletion behind the switch | B1 | B2, B3 |
 | B5 | **The switch and the old-build gate:** `CHAT_V1_LIVE`, every §9.2 shape, the `blockConversation` fix, the webhook change, the sweep hand-off, the after-Stream behaviour behind its own check | B4 | B6, B7 |
 | B6 | **Reports and moderation:** `reportItem`, `reportPerson`, snapshots, notes, restrictions, strikes, bans, auto-restrict, the Xolacer pause, report-outcome and warning cards, the removed-text purge with holds, `admin/chatReports.ts`, the audit literal, alert emails; the cards' copy | B2 | B5, B7 |
 | B7 | **Announcements backend:** the conversation, `admin/announcements.ts`, link checks, the reaction rollup, unread over the whole history | B3 | B5, B6 |
@@ -1098,7 +1141,7 @@ order matters only for dependencies.
 | M1 | **Device data:** `chat.db` with SQLCipher (and the kv-store check), cache, outbox, read-point queue, drafts, `resetChatLocalData`, the offline claim, `EXPO_PUBLIC_CHAT_V1` mount | B2, B3 | M2 |
 | M2 | **Connect (§8.1)** on live data and the cache | B3, B4, M1 | M3 |
 | M3 | **The thread (§8.2):** list, keyboard (1.25.1), header and composer (glass and not), bubbles, receipts, send and arrival, states, announcements mode; then long-press, reactions, reply and quote, edit and delete, report sheet. May split in two PRs at the "then" | B2, B3, B6, M1 | M2 |
-| M4 | **The seeker's side (§8.7)** | [the seeker's side ticket](https://github.com/xolace-official/xolace/issues/1290), B4 | M5 |
+| M4 | **The seeker's side (§8.7):** the roster sheet and its stack, the Xolacer's page and its pinned button, the swipe primer, the waiting strip on Connect, the `safety_tips` order, the rating sheet and changing a rating | B4, M2, M3 | M5 |
 | M5 | **Native pushes (§7.4):** the config plugin and NSE, the Swift reply delegate, the Kotlin service and reply receiver, the credential store, the JS hand-off to the outbox, tray clearing, settings (§8.5) | B8, M1 | M4 |
 | M6 | **`<v1>`:** holding and intro screens, deleting Stream's local data on first launch, removing the Stream SDK and op-sqlite, Connect is v1 for everyone, "Open your chats", privacy and settings copy | every slice above | — |
 | D1 | **Stream deleted (flag day step 8):** `integrations/stream.ts`, `streamSetup`, the SDK, the `contact_leak` blocklist and URL detection, the Haiku `moderateChatMessage` path and `flagMessage`'s Stream call go; `getStreamToken` throws `chat_moved`; the webhook is a no-op; `DEPRECATIONS.md` entries; `chat_moderation_events` leaves the boundary allow-list | the deletion | — |
