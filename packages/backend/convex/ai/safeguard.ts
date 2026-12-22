@@ -1,6 +1,7 @@
 import {
 	COUNTRY_RESOURCES,
 	crisisContactsFor,
+	IASP_DIRECTORY_URL,
 	isCountryCode,
 	type Resource,
 } from "../lib/crisisResources";
@@ -94,7 +95,7 @@ export const CRISIS_RESOURCES: Resource[] = [
 		priority: 4,
 		source: "online_resource",
 		type: "url",
-		value: "https://www.iasp.info/resources/Crisis_Centres/",
+		value: IASP_DIRECTORY_URL,
 	},
 ];
 
@@ -139,7 +140,7 @@ const TRAUMA_RESOURCES: Resource[] = [
 		priority: 4,
 		source: "online_resource",
 		type: "url",
-		value: "https://www.iasp.info/resources/Crisis_Centres/",
+		value: IASP_DIRECTORY_URL,
 	},
 ];
 
