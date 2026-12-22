@@ -60,14 +60,20 @@ async function theirTools(
 	return await toolsForKit(ctx, access, now);
 }
 
-/** The words a kit item can hold: cut at the limit, never refused later. */
-const fits = (text: string, max: number) => text.trim().slice(0, max).trim();
+/** The words as a kit item holds them: from a capital, cut at its limit. */
+function fits(text: string, max: number): string {
+	const words = text.trim();
+	return (words.charAt(0).toUpperCase() + words.slice(1)).slice(0, max).trim();
+}
 
-function itemWordsOf({ text, tool }: ToolForKit) {
+/** Tools are named to the person they help ("your walk"); an item stands alone. */
+const NAMED_TO_THEM = /^(?:your|the) /i;
+
+function itemWordsOf({ name, tool }: ToolForKit) {
 	const field = KIT_LIMITS.itemFieldMaxChars;
 	return {
 		howToTell: fits(tool.howToTell ?? "", field),
-		name: fits(tool.name ?? text, field),
+		name: fits(name.replace(NAMED_TO_THEM, ""), field),
 		steps: tool.steps
 			.map((step) => fits(step, KIT_LIMITS.stepMaxChars))
 			.filter((step) => step !== "")
@@ -102,7 +108,7 @@ export const offer = query({
 		}
 		return {
 			more: helping.length - TOOLS_NAMED,
-			names: helping.slice(0, TOOLS_NAMED).map((t) => t.tool.name ?? t.text),
+			names: helping.slice(0, TOOLS_NAMED).map((tool) => tool.name),
 		};
 	},
 	returns: v.union(

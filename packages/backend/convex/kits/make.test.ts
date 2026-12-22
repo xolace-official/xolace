@@ -98,10 +98,10 @@ type Tool = NonNullable<Doc<"memory_items">["tool"]>;
 
 const TOOLS: Tool[] = [
 	{
-		howToTell: "My shoulders drop",
-		name: "Walk the long way round",
+		howToTell: "your shoulders drop",
+		name: "your walk round the block",
 		steps: ["Shoes on"],
-		whenToUse: "When my chest goes tight",
+		whenToUse: "when your chest goes tight",
 	},
 	{ name: "Call Kofi", steps: [], whenToUse: "When I'm in my own head" },
 	{
@@ -231,7 +231,7 @@ describe("the offer to make a kit", () => {
 
 		expect(await u.t.query(api.kits.make.offer, { now: NOW })).toEqual({
 			more: 1,
-			names: ["Walk the long way round", "Call Kofi"],
+			names: ["your walk round the block", "Call Kofi"],
 		});
 
 		await saved(u);
@@ -267,7 +267,12 @@ describe("ai.kits.draft", () => {
 				coverKey: "ember",
 				forWhen: "The night before an exam",
 				items: [
-					{ draftedBy: "maker", name: "Walk the long way round" },
+					{
+						draftedBy: "maker",
+						howToTell: "Your shoulders drop",
+						name: "Walk round the block",
+						whenToUse: "When your chest goes tight",
+					},
 					{
 						draftedBy: "maker",
 						name: "Call Kofi",

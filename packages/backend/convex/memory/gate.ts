@@ -1937,13 +1937,14 @@ const CREDITS_READ = 200;
 export interface ToolForKit {
 	helps: boolean;
 	id: Id<"memory_items">;
-	text: string;
+	/** What it is, as Xolace says it to them: "your walk round the block". */
+	name: string;
 	tool: NonNullable<Doc<"memory_items">["tool"]>;
 }
 
 /**
- * Their own tools a kit may be made from (#1238): told tools they still hold,
- * never a kit tool, those that keep helping first, then by weight. A tool
+ * Their own tools a kit may be made from (#1238): told, named tools they still
+ * hold, never a kit tool, those that keep helping first, then by weight. A tool
  * `helps` when their answers credited it with a lighter day more often than a
  * heavier one, over every version of it. Empty with personal memory off.
  */
@@ -1979,11 +1980,11 @@ export async function toolsForKit(
 	const tools: (ToolForKit & { weight: number })[] = [];
 	for (const item of await latestOfType(ctx, access, "tool", TOOLS_READ)) {
 		const held = await heldItem(ctx, access, item, now);
-		if (held?.tool && isTold(held)) {
+		if (held?.tool?.name && isTold(held)) {
 			tools.push({
 				helps: (net.get(held.chainId ?? held._id) ?? 0) > 0,
 				id: held._id,
-				text: held.text,
+				name: held.tool.name,
 				tool: held.tool,
 				weight: held.importance,
 			});
