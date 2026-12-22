@@ -54,8 +54,15 @@ const askValidator = v.object({
 	piece: v.boolean(),
 });
 
+const kitSource = v.union(v.literal("shelf"), v.literal("link_only"));
+
 const linkResult = v.union(
-	v.object({ ok: v.literal(true), url: v.string() }),
+	v.object({
+		/** What kind of kit went out, for the app's `kit_link_shared` (#1223). */
+		kitSource,
+		ok: v.literal(true),
+		url: v.string(),
+	}),
 	v.object({ ask: askValidator, code: v.literal("ask"), ok: v.literal(false) }),
 	v.object({
 		/**
@@ -98,7 +105,7 @@ async function piecesToAgree(
 
 const targetResult = v.union(
 	v.object({ kind: v.literal("closed") }),
-	v.object({ kind: v.literal("open"), shareId: v.string() }),
+	v.object({ kind: v.literal("open"), kitSource, shareId: v.string() }),
 	/** On the shelf, reviewed: nothing to check or ask. */
 	v.object({ kind: v.literal("listed"), kitId: v.id("kits") }),
 	v.object({
@@ -166,11 +173,13 @@ export const target = internalQuery({
 		}
 		if (kit.shelf !== "listed") {
 			// Someone else's link-only kit: the link they opened, and no other.
-			return found.shareId ? { kind: "open", shareId: found.shareId } : none;
+			return found.shareId
+				? { kind: "open", kitSource: "link_only", shareId: found.shareId }
+				: none;
 		}
 		const open = await openLinkOf(ctx, kit._id);
 		return open
-			? { kind: "open", shareId: open.shareId }
+			? { kind: "open", kitSource: "shelf", shareId: open.shareId }
 			: { kind: "listed", kitId: kit._id };
 	},
 	returns: targetResult,
@@ -372,6 +381,7 @@ export const mint = internalMutation({
 /** Makes the link with a fresh id, trying again should one be taken. */
 async function opened(
 	ctx: ActionCtx,
+	source: Infer<typeof kitSource>,
 	from: Omit<FunctionArgs<typeof internal.kits.share.mint>, "shareId">
 ): Promise<Infer<typeof linkResult>> {
 	for (let tried = 0; tried < ID_TRIES; tried++) {
@@ -380,7 +390,7 @@ async function opened(
 			shareId: newShareId(),
 		});
 		if (minted.ok) {
-			return { ok: true, url: kitLink(minted.shareId) };
+			return { kitSource: source, ok: true, url: kitLink(minted.shareId) };
 		}
 		if (minted.code !== "taken") {
 			return refused(minted.code);
@@ -414,10 +424,10 @@ export const link = action({
 			return closed;
 		}
 		if (kit.kind === "open") {
-			return { ok: true, url: kitLink(kit.shareId) };
+			return { kitSource: kit.kitSource, ok: true, url: kitLink(kit.shareId) };
 		}
 		if (kit.kind === "listed") {
-			return await opened(ctx, { kitId: kit.kitId });
+			return await opened(ctx, "shelf", { kitId: kit.kitId });
 		}
 		const firstName = args.firstName?.trim();
 		if (
@@ -451,7 +461,7 @@ export const link = action({
 		if (ask.firstName || ask.piece || !wordingHeard) {
 			return { ask, code: "ask", ok: false };
 		}
-		return await opened(ctx, {
+		return await opened(ctx, "link_only", {
 			agreedPiece,
 			firstName,
 			kitId: kit.kitId,
