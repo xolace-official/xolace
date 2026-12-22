@@ -76,26 +76,39 @@ describe("pending links of two kinds", () => {
 		setLinkOpener(GIFT, mounted);
 		setLinkOpener(OTHER, mounted);
 		keepLink(OTHER, "xyz", "paste");
+		keepLink(GIFT, "abc", "typed");
+		expect(takeNextPendingLink(KINDS, "ios", true)?.kindName).toBe("gift");
+		expect(takeNextPendingLink(KINDS, "ios", true)?.kindName).toBe("other");
+		expect(takeNextPendingLink(KINDS, "ios", true)).toBe(null);
+	});
+
+	it("prompts only once no kept link waits, and only on the landing", () => {
+		setLinkOpener(GIFT, mounted);
 		noteLinkPromptDue(GIFT);
-		expect(takeNextPendingLink(KINDS, "ios")).toEqual({
+		keepLink(OTHER, "xyz", "link");
+		// Its host isn't up yet: the link they came for still comes before the prompt.
+		expect(takeNextPendingLink(KINDS, "ios", true)).toBe(null);
+		setLinkOpener(OTHER, mounted);
+		expect(takeNextPendingLink(KINDS, "ios", true)).toEqual({
+			kindName: "other",
+			open: link("xyz", "link"),
+		});
+		// Further in from the kit they just opened.
+		expect(takeNextPendingLink(KINDS, "ios", false)).toBe(null);
+		expect(takeNextPendingLink(KINDS, "ios", true)).toEqual({
 			kindName: "gift",
 			open: { type: "prompt" },
 		});
-		expect(takeNextPendingLink(KINDS, "ios")).toEqual({
-			kindName: "other",
-			open: link("xyz", "paste"),
-		});
-		expect(takeNextPendingLink(KINDS, "ios")).toBe(null);
 	});
 
 	it("skips a kind whose host isn't mounted, keeping its value for later", () => {
 		setLinkOpener(OTHER, mounted);
 		keepLink(GIFT, "abc", "typed");
 		keepLink(OTHER, "xyz", "paste");
-		expect(takeNextPendingLink(KINDS, "ios")?.kindName).toBe("other");
-		expect(takeNextPendingLink(KINDS, "ios")).toBe(null);
+		expect(takeNextPendingLink(KINDS, "ios", true)?.kindName).toBe("other");
+		expect(takeNextPendingLink(KINDS, "ios", true)).toBe(null);
 		setLinkOpener(GIFT, mounted);
-		expect(takeNextPendingLink(KINDS, "ios")?.kindName).toBe("gift");
+		expect(takeNextPendingLink(KINDS, "ios", true)?.kindName).toBe("gift");
 	});
 
 	it("skips a kind still waiting for the install referrer on Android", () => {
@@ -103,10 +116,10 @@ describe("pending links of two kinds", () => {
 		setLinkOpener(OTHER, mounted);
 		noteLinkPromptDue(GIFT);
 		keepLink(OTHER, "xyz", "paste");
-		expect(takeNextPendingLink(KINDS, "android")?.kindName).toBe("other");
-		expect(takeNextPendingLink(KINDS, "android")).toBe(null);
+		expect(takeNextPendingLink(KINDS, "android", true)?.kindName).toBe("other");
+		expect(takeNextPendingLink(KINDS, "android", true)).toBe(null);
 		keepReferrerLink(KINDS, null);
-		expect(takeNextPendingLink(KINDS, "android")?.kindName).toBe("gift");
+		expect(takeNextPendingLink(KINDS, "android", true)?.kindName).toBe("gift");
 	});
 
 	it("a newer value drops only its own kind's referrer value", () => {

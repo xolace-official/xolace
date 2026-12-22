@@ -167,25 +167,30 @@ export function takePendingLink(kind: LinkKind): PendingOpen | null {
 }
 
 /**
- * The next kept link to open, in `kinds` order, and forgets it: the first kind
- * whose host is mounted, that isn't waiting for the install referrer, and that
- * kept a value or is due its prompt. One at a time; the opener asks again
- * once its screen has gone.
+ * The next thing to open, and forgets it: the first kind, in `kinds` order,
+ * that kept a value, whose host is mounted and that isn't waiting for the
+ * install referrer. With no value kept for any kind, the first prompt due, and
+ * only on the landing: someone who came by a link gets what they came for
+ * first, and no prompt over what they open from it. One at a time; the opener
+ * asks again once its screen has gone.
  */
 export function takeNextPendingLink(
 	kinds: readonly LinkKind[],
-	os: string
+	os: string,
+	landed: boolean
 ): { kindName: string; open: PendingOpen } | null {
 	const state = usePendingLinks.getState();
-	for (const kind of kinds) {
-		if (linkOpener(kind.name) !== undefined && !awaits(state, kind.name, os)) {
-			const open = takePendingLink(kind);
-			if (open !== null) {
-				return { kindName: kind.name, open };
-			}
-		}
-	}
-	return null;
+	const hasValue = (kind: LinkKind) => keptOf(state, kind.name).value !== null;
+	const openable = kinds.filter(
+		(kind) =>
+			linkOpener(kind.name) !== undefined && !awaits(state, kind.name, os)
+	);
+	const promptable = landed && !kinds.some(hasValue) ? openable : [];
+	const next =
+		openable.find(hasValue) ??
+		promptable.find((kind) => keptOf(state, kind.name).promptDue);
+	const open = next ? takePendingLink(next) : null;
+	return next && open ? { kindName: next.name, open } : null;
 }
 
 /** Re-renders on any change to what the device keeps, so the opener looks again. */
