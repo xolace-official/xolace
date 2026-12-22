@@ -11,7 +11,7 @@ export const KIT_WEB = {
 		 * paste of something copied a while ago, so it names the way back too.
 		 */
 		copied:
-			"We copied this kit's link. Once you've signed up, tap Paste, or tap the link again.",
+			"We copied this kit's link. Once you're in, tap Paste, or tap the link again.",
 		desktop: "Xolace is on iPhone and Android. Open this link on your phone.",
 		stores: { android: "Google Play", ios: "App Store" },
 		/** iPhone: the App Store carries no link over, so the link is tapped again. */
