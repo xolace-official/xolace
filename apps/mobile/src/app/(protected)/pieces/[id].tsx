@@ -28,14 +28,27 @@ function WithMenu({ pieceId }: { pieceId: Id<"pieces"> }) {
 /**
  * One of the maker's pieces in the full-screen player (#1006), zoomed from
  * its card; from a Kindling twig (`?stepId=`), playing it to the end tends
- * the twig (#1010).
+ * the twig (#1010). From a kit item (`?installId=&itemKey=`, #1239) it's the
+ * kit's piece: no ⋯ menu, since it may not be theirs to change.
  */
 export default function PieceRoute() {
-	const { id, stepId } = useLocalSearchParams<{
+	const { id, installId, itemKey, stepId } = useLocalSearchParams<{
 		id: string;
+		installId?: string;
+		itemKey?: string;
 		stepId?: string;
 	}>();
 	const pieceId = id as Id<"pieces">;
+	if (installId && itemKey) {
+		return (
+			<PiecePlayerData
+				kitItem={{ installId: installId as Id<"kit_installs">, itemKey }}
+				pieceId={pieceId}
+			>
+				<PieceScreen />
+			</PiecePlayerData>
+		);
+	}
 	return (
 		<PiecePlayerData
 			pieceId={pieceId}

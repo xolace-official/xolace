@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { KitPageItem } from "@/components/support-kit/support-kit-model";
 import {
 	GONE_KIT,
 	INSTALLED,
@@ -98,25 +99,32 @@ describe("what a kit item opens", () => {
 	const [exercise, timer, vent] = TEAM_KIT.items;
 
 	it("opens its content by kind and key, a vent with no key", () => {
-		expect(exercise && itemOpen(exercise)).toEqual({
+		expect(exercise && itemOpen(exercise, null)).toEqual({
 			key: "reset",
 			kind: "exercise",
 		});
-		expect(vent && itemOpen(vent)).toEqual({ kind: "vent" });
+		expect(vent && itemOpen(vent, null)).toEqual({ kind: "vent" });
 	});
 
 	it("opens nothing for a plain item, a kind this build doesn't know, or content that's gone", () => {
-		expect(timer && itemOpen(timer)).toBeNull();
+		expect(timer && itemOpen(timer, null)).toBeNull();
 		const [unknown] = XOLACER_KIT.items;
-		expect(unknown && itemOpen(unknown)).toBeNull();
+		expect(unknown && itemOpen(unknown, null)).toBeNull();
 		const [gone] = GONE_KIT.items;
-		expect(gone && itemOpen(gone)).toBeNull();
+		expect(gone && itemOpen(gone, null)).toBeNull();
 	});
 
-	it("opens nothing for a maker's piece, which plays only for its owner", () => {
-		expect(
-			exercise && itemOpen({ ...exercise, contentKey: "p1", kind: "piece" })
-		).toBeNull();
+	it("plays a maker's piece only from a copy that still has it", () => {
+		const piece = { ...TEAM_KIT.items[0], contentKey: "p1", kind: "piece" };
+		const open = (installed: typeof INSTALLED | null) =>
+			itemOpen(piece as KitPageItem, installed);
+		expect(open(null)).toBeNull();
+		expect(open(INSTALLED_REMOVED)).toBeNull();
+		expect(open(INSTALLED)).toEqual({
+			installId: "install_1",
+			key: "p1",
+			kind: "piece",
+		});
 	});
 
 	it("finds the installed copy's tool for an item, none before adding", () => {

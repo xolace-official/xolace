@@ -9,6 +9,7 @@ import {
 	releaseMiniPlayerAttention,
 } from "@/lib/now-playing/now-playing-store";
 import {
+	type KitItemRef,
 	retryNowPlayingPiece,
 	usePiecePlayback,
 } from "@/lib/now-playing/piece-now-playing";
@@ -34,20 +35,26 @@ import { pieceStatus, pieceTrack } from "./piece-model";
  * makes the piece what's playing; its sound runs in the now-playing host
  * (`usePieceSound`), so closing the player leaves it playing in the mini
  * player and on the lock screen, like a library track. Opened from a
- * Kindling twig (`stepId`), playing it to the end tends the twig (#1010).
+ * Kindling twig (`stepId`), playing it to the end tends the twig (#1010);
+ * from a kit item (`kitItem`, #1239), it plays while they have the kit.
  */
 export function usePiecePlayerData(
 	pieceId: Id<"pieces">,
-	stepId?: Id<"path_steps">
+	{ kitItem, stepId }: { kitItem?: KitItemRef; stepId?: Id<"path_steps"> } = {}
 ): {
 	player: Player;
 	clock: PlayerClock;
 } {
-	const piece = useQuery(api.pieces.pieces.listen, { pieceId });
+	const piece = useQuery(api.pieces.pieces.listen, { kitItem, pieceId });
+	const { installId, itemKey } = kitItem ?? {};
 	// biome-ignore lint/plugin/no-unreasoned-effect: opens the piece in the now-playing store.
 	useEffect(() => {
-		playPiece({ pieceId, stepId });
-	}, [pieceId, stepId]);
+		playPiece({
+			...(installId && itemKey && { kitItem: { installId, itemKey } }),
+			pieceId,
+			stepId,
+		});
+	}, [installId, itemKey, pieceId, stepId]);
 	// biome-ignore lint/plugin/no-unreasoned-effect: releases the mini player's attention (its store) on unmount.
 	useEffect(() => releaseMiniPlayerAttention, []);
 
@@ -106,7 +113,7 @@ export function usePiecePlayerData(
 			sleep: { choice, fading, pill, voice },
 			slept,
 			status,
-			track: piece ? pieceTrack(piece) : null,
+			track: piece ? pieceTrack(piece, kitItem !== undefined) : null,
 			volume: playback.volume,
 		},
 	};

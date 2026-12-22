@@ -59,10 +59,10 @@ import {
 	toggleLyrics,
 } from "./words-model";
 import {
+	useComposerSlot,
 	useComposing,
 	useProvenance,
 	useTwigSeeded,
-	useTwigSlot,
 	useUpdateWords,
 } from "./words-store";
 
@@ -76,7 +76,8 @@ import {
  * piece starts from them (#1008). A ready piece's ⋯ menu (#1007) acts from
  * wherever it sits (`place`; the player names its piece). Opened from a Kindling twig (#1010), the
  * composer drafts its words from the session's coded mood, links the piece
- * to the twig and goes back to the card once it starts. Only `pieces.*`
+ * to the twig and goes back to the card once it starts; opened from a kit
+ * being made (#1239), it starts from its "for when…" and goes back too. Only `pieces.*`
  * and the credit balance.
  */
 export function usePieces({
@@ -131,7 +132,9 @@ export function usePieces({
 	const { started: wordsStarted, update: updateWords } = useUpdateWords();
 	const [drafting, setDrafting] = useState(false);
 	const [draftingLyrics, setDraftingLyrics] = useState(false);
-	const twig = useTwigSlot();
+	const slot = useComposerSlot();
+	const forKit = slot?.kind === "kit" || undefined;
+	const twig = slot?.kind === "twig" ? slot.route.twig : null;
 	const posthog = usePostHog();
 	const { status: plusStatus } = usePlusEntitlement();
 	// Where the words came from, for piece_started's flags (#1011).
@@ -151,7 +154,7 @@ export function usePieces({
 			"short";
 	useComposerVisit({
 		active: thread,
-		kindling: twig !== null,
+		entry: entryOf(slot?.kind),
 		quoted,
 		short: shortNow ? (credits?.total ?? null) : null,
 		words,
@@ -243,10 +246,12 @@ export function usePieces({
 				// Flags only, never words (#1011).
 				composed: composedOf(provenance.read(), words),
 				description: description.trim(),
+				// Made for a kit (#1239): the piece says so, for its events.
+				forKit,
 				lengthS,
 				lyrics,
 				// Make again (#1007): its own piece, which remembers the one before.
-				madeFrom: twig ? undefined : (madeFrom ?? undefined),
+				madeFrom: slot ? undefined : (madeFrom ?? undefined),
 				price: priceToSend(lengthS, quoted),
 				requestId: randomUUID(),
 				sections,
@@ -269,8 +274,9 @@ export function usePieces({
 				visitStarted();
 				provenance.forget();
 				wordsStarted();
-				// Back to the Kindling card, which says it's being made (#1010).
-				if (twig && router.canGoBack()) {
+				// Back to the Kindling card, which says it's being made (#1010), or
+				// to the kit it's for (#1239).
+				if (slot && router.canGoBack()) {
 					router.back();
 				}
 			}
@@ -337,11 +343,7 @@ export function usePieces({
 			openCredits: () =>
 				router.push({ params: { for: "piece" }, pathname: "/more-talk-time" }),
 			openSections: () =>
-				router.push(
-					twig
-						? { params: { twig }, pathname: "/pieces/sections" }
-						: "/pieces/sections"
-				),
+				router.push({ params: slot?.route, pathname: "/pieces/sections" }),
 			// The short line's shorter length (#1002), never switched for them.
 			pickShorter: (lengthS) => {
 				trackShorterPicked(posthog, words.lengthS, lengthS);
@@ -381,6 +383,13 @@ export function usePieces({
 		},
 	};
 }
+
+const entryOf = (slot: "twig" | "kit" | undefined) => {
+	if (slot === "twig") {
+		return "kindling" as const;
+	}
+	return slot ?? ("make_tab" as const);
+};
 
 /**
  * Kindling's composer (#1010) opens with words drafted from the session's

@@ -9,6 +9,7 @@ import { usePlayback } from "@/lib/audio/use-playback";
 import { MINUTE_MS, queryNow } from "@/lib/convex/use-query-now";
 import {
 	clearNowPlayingPiece,
+	type KitItemRef,
 	piecePlayback,
 	publishPiecePlayback,
 	takePieceResume,
@@ -25,8 +26,11 @@ import {
 	trackPlayed,
 } from "@/lib/piece-analytics";
 import { pieceCoverFile } from "@/lib/piece-cover-file";
+import { pieceStopped } from "@/lib/tool-use/tool-use-store";
+import { useMarkToolUsed } from "@/lib/tool-use/use-mark-tool-used";
 import { useTokenColor } from "@/lib/use-token-color";
 import { PLAYER_COPY } from "../copy";
+import { useListened } from "./use-listened";
 import { useSleepCountdown } from "./use-sleep-countdown";
 
 type Listened = FunctionReturnType<typeof api.pieces.pieces.listen>;
@@ -39,14 +43,19 @@ type Listened = FunctionReturnType<typeof api.pieces.pieces.listen>;
  * sleep timer, counts plays and finishes (#1011), and tends the twig it was
  * opened from once it plays to the end (#1010). The lock screen gets the
  * piece's cover, drawn to a file. A piece that's gone (deleted) stops.
+ *
+ * Opened from a kit item (`kitItem`, #1239) it may be another maker's: the
+ * server lets it play while they have the kit, and a listen marks the item's
+ * tool used. It sends no piece event then, which would tie the listener to
+ * the maker's piece, and isn't a play of the maker's New piece.
  */
 export function usePieceSound(
 	pieceId: Id<"pieces">,
 	attempt: number,
-	stepId?: Id<"path_steps">
+	{ kitItem, stepId }: { kitItem?: KitItemRef; stepId?: Id<"path_steps"> } = {}
 ) {
 	const convex = useConvex();
-	const piece = useQuery(api.pieces.pieces.listen, { pieceId });
+	const piece = useQuery(api.pieces.pieces.listen, { kitItem, pieceId });
 	const markPlayed = useMutation(api.pieces.notice.markPlayed);
 	const timer = useSleepTimerState();
 	const ink = useTokenColor("piece-cover-ink");
@@ -54,10 +63,13 @@ export function usePieceSound(
 		`${pieceId}:${attempt}`,
 		// It plays once the link is in: that's a play, so not New any more (#1005).
 		() => {
-			markPlayed({ pieceId }).catch((e: unknown) => {
-				console.error("[piece player] markPlayed failed:", e);
-			});
+			if (!kitItem) {
+				markPlayed({ pieceId }).catch((e: unknown) => {
+					console.error("[piece player] markPlayed failed:", e);
+				});
+			}
 			return convex.query(api.pieces.pieces.playable, {
+				kitItem,
 				now: queryNow(MINUTE_MS),
 				pieceId,
 			});
@@ -75,7 +87,8 @@ export function usePieceSound(
 	useEffect(() => () => publishPiecePlayback(null), []);
 	useSleepCountdown(p, piecePlayback);
 	useTendOnFinish(p, stepId);
-	useListenEvents(p, piece, stepId);
+	useListenEvents(p, kitItem ? undefined : piece, stepId);
+	useKitToolUse(p, pieceId);
 
 	// The timer was the piece's: it goes with it, as when it's dismissed.
 	// biome-ignore lint/plugin/no-unreasoned-effect: clears the now-playing piece and its sleep timer (their stores) when the piece goes.
@@ -117,6 +130,19 @@ export function usePieceSound(
 			})
 			.catch((e: unknown) => console.error("[piece player] resume failed:", e));
 	}, [p.isLoaded]);
+}
+
+/** A kit item's piece listened past the threshold used its tool, like a track. */
+function useKitToolUse(
+	playback: Parameters<typeof useListened>[0],
+	pieceId: Id<"pieces">
+) {
+	const markToolUsed = useMarkToolUsed();
+	useListened(playback, () =>
+		markToolUsed({ key: pieceId, kind: "piece" }, "track_listened")
+	);
+	// biome-ignore lint/plugin/no-unreasoned-effect: ends the opened tool's use (the tool-use store) when this piece's player closes for good, not on a retry.
+	useEffect(() => () => pieceStopped(pieceId), [pieceId]);
 }
 
 /**

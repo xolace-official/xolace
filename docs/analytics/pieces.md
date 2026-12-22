@@ -36,7 +36,7 @@ App (`apps/mobile/src/lib/piece-analytics.ts`):
 | `piece_words_reused` | "Use these words", Use this, Edit mine | `pieceId` |
 | `piece_short_shown` | the short-of-credits line, once a visit | `entry`, `length_s`, `price`, `plan`, `short_by` (up_to_100, up_to_300, more) |
 | `piece_shorter_picked` | the line's shorter length | `from_length_s`, `to_length_s` |
-| `piece_played` | a play starts (not a resume) | `pieceId`, `origin`, `surface` (thread, player, kindling, kit: opened from a kit item; also list, the Make tab's list, which #993 didn't list), `first_play` (the first play of a New piece only, never a replay) |
+| `piece_played` | a play starts (not a resume) | `pieceId`, `origin`, `surface` (thread, player, kindling; a play from a kit item sends none, only `tool_used`; also list, the Make tab's list, which #993 didn't list), `first_play` (the first play of a New piece only, never a replay) |
 | `piece_finished` | a play reaches the end | same as `piece_played` |
 | `piece_notice_shown` | the in-app banner | `outcome` |
 | `piece_notice_opened` | the banner or the push, tapped | `via` (banner, push), `outcome` |

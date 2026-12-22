@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-	afterTrackStopped,
+	afterSoundStopped,
 	finishes,
 	keptOnReturn,
 	TOOL_IN_USE_MS,
@@ -49,20 +49,32 @@ describe("what stays in use", () => {
 		toolId: "tool_2",
 	};
 
-	it("keeps a playing track's tool on return, and nothing else", () => {
+	const PIECE: ToolInUse = { ...TRACK, key: "p1", kind: "piece" };
+	const rain = { key: "rain", kind: "track" } as const;
+
+	it("keeps a playing track's or piece's tool on return, and nothing else", () => {
 		expect(keptOnReturn(TRACK)).toBe(TRACK);
+		expect(keptOnReturn(PIECE)).toBe(PIECE);
 		expect(keptOnReturn(OPENED)).toBeNull();
 		expect(keptOnReturn(null)).toBeNull();
 	});
 
-	it("ends a track's tool when that track stops, not another", () => {
-		expect(afterTrackStopped(TRACK, "rain", undefined)).toBeNull();
-		expect(afterTrackStopped(TRACK, "rain", "waves")).toBeNull();
-		expect(afterTrackStopped(TRACK, "waves", "rain")).toBe(TRACK);
-		expect(afterTrackStopped(OPENED, "reset", undefined)).toBe(OPENED);
+	it("ends a sound's tool when that sound stops, not another", () => {
+		expect(afterSoundStopped(TRACK, rain, undefined)).toBeNull();
+		expect(afterSoundStopped(TRACK, rain, "waves")).toBeNull();
+		expect(afterSoundStopped(TRACK, { ...rain, key: "waves" }, "rain")).toBe(
+			TRACK
+		);
+		expect(
+			afterSoundStopped(PIECE, { key: "p1", kind: "piece" }, undefined)
+		).toBeNull();
+		expect(afterSoundStopped(PIECE, rain, undefined)).toBe(PIECE);
+		expect(
+			afterSoundStopped(OPENED, { ...rain, key: "reset" }, undefined)
+		).toBe(OPENED);
 	});
 
 	it("keeps a track's tool when a retry remounts the same track's player", () => {
-		expect(afterTrackStopped(TRACK, "rain", "rain")).toBe(TRACK);
+		expect(afterSoundStopped(TRACK, rain, "rain")).toBe(TRACK);
 	});
 });

@@ -1,13 +1,13 @@
 /**
  * A piece in the full-screen player (#1006): the maker's own, so it says so,
- * with its lyrics as phrase rows when it is sung.
+ * or a kit's (#1239), with its lyrics as phrase rows when it is sung.
  */
 import { coverColors } from "@/lib/piece-cover";
 import { PLAYER_COPY } from "../copy";
 import type { SungWord } from "../lyrics/lyrics-model";
 import type { PlayerStatus, PlayerTrack } from "../player-model";
 
-/** A ready piece, as `pieces.pieces.listen` sends it to its maker. */
+/** A ready piece, as `pieces.pieces.listen` sends it to its maker, or whoever has a kit it's in. */
 export interface ListenedPiece {
 	_id: string;
 	durationSec: number;
@@ -17,14 +17,15 @@ export interface ListenedPiece {
 	words?: readonly SungWord[];
 }
 
-export function pieceTrack(piece: ListenedPiece): PlayerTrack {
+export function pieceTrack(piece: ListenedPiece, fromKit = false): PlayerTrack {
+	const { label, made } = fromKit ? PLAYER_COPY.kitPiece : PLAYER_COPY.piece;
 	const words = piece.instrumental ? undefined : piece.words;
 	return {
-		attribution: PLAYER_COPY.piece.made,
+		attribution: made,
 		crisis: false,
 		durationSec: piece.durationSec,
 		isMusic: true,
-		label: PLAYER_COPY.piece.label,
+		label,
 		peaks: piece.peaks?.length ? piece.peaks : null,
 		tint: coverColors(piece._id),
 		title: piece.title,

@@ -7,6 +7,11 @@ export const PLAYER_COPY = {
 	family: { music: "Music", support: "Support audio" },
 	fwd15: "Forward 15 seconds",
 	gone: "This one isn’t here anymore.",
+	/** A piece opened from a kit item (#1239): its maker's, not always theirs. */
+	kitPiece: {
+		label: "The maker's piece",
+		made: "From one of your kits",
+	},
 	mini: {
 		close: "Stop and close",
 		closeHint: "Stops this track and removes the mini-player",

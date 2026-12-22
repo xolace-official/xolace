@@ -64,13 +64,19 @@ export function installSource(from: KitPageFrom) {
 /** What a kit item opens when tapped; null draws it as a card that opens nothing. */
 export type ItemOpen =
 	| { kind: "exercise" | "track" | "read" | "xolacer"; key: string }
+	| { kind: "piece"; key: string; installId: InstalledKit["installId"] }
 	| { kind: "vent" | "reflection" };
 
 /**
- * A maker's piece plays only for its owner today, so a piece item opens nothing
- * yet, like a plain item, a kind this build doesn't know, or content that's gone.
+ * What this item opens for them. A maker's piece plays only from a copy that
+ * still has it (the server checks too, #1239), so before the kit is added it
+ * opens nothing, like a plain item, a kind this build doesn't know, or content
+ * that's gone.
  */
-export function itemOpen(item: KitPageItem): ItemOpen | null {
+export function itemOpen(
+	item: KitPageItem,
+	installed: InstalledKit | null
+): ItemOpen | null {
 	if (item.unavailable) {
 		return null;
 	}
@@ -81,6 +87,10 @@ export function itemOpen(item: KitPageItem): ItemOpen | null {
 		case "read":
 		case "xolacer":
 			return item.contentKey ? { key: item.contentKey, kind } : null;
+		case "piece":
+			return installed && item.contentKey && toolFor(installed, item.itemKey)
+				? { installId: installed.installId, key: item.contentKey, kind }
+				: null;
 		case "vent":
 		case "reflection":
 			return { kind };

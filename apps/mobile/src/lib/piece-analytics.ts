@@ -15,12 +15,13 @@ import type { PostHog } from "posthog-react-native";
  */
 
 /** Where a piece was started, as the server's events name it. */
-export type PieceOrigin = "make_tab" | "kindling";
+export type PieceOrigin = "make_tab" | "kindling" | "kit";
 
 /** How the maker came into the composer. */
 export type ComposerEntry =
 	| "make_tab"
 	| "kindling"
+	| "kit"
 	| "make_again"
 	| "use_these_words";
 
@@ -143,14 +144,15 @@ function shortByOf(missing: number): ShortBy {
 	return missing <= SHORT_MEDIUM ? "up_to_300" : "more";
 }
 
+type StoredOrigin = "make" | "kindling" | "kit";
+
 /** A piece's origin as the server stores it, as the events name it. */
-const originOf = (
-	origin: "make" | "kindling" | undefined
-): PieceOrigin | undefined => (origin === "make" ? "make_tab" : origin);
+const originOf = (origin: StoredOrigin | undefined): PieceOrigin | undefined =>
+	origin === "make" ? "make_tab" : origin;
 
 /** What a play or finish says of a piece (#1011), wherever it played. */
 export const listenOf = (
-	piece: { _id: string; origin?: "make" | "kindling" },
+	piece: { _id: string; origin?: StoredOrigin },
 	surface: ListenSurface,
 	firstPlay: boolean
 ): Listen => ({

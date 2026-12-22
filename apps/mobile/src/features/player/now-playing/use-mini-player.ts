@@ -96,16 +96,21 @@ function usePieceMini(sleeping: boolean): MiniPlayer | null {
 	const p = usePiecePlayback();
 	const piece = useQuery(
 		api.pieces.pieces.listen,
-		np ? { pieceId: np.pieceId } : "skip"
+		np ? { kitItem: np.kitItem, pieceId: np.pieceId } : "skip"
 	);
 	if (!(np && p.track)) {
 		return null;
 	}
 
+	const { label } = np.kitItem ? PLAYER_COPY.kitPiece : PLAYER_COPY.piece;
 	const open = () => {
 		playSoftPress();
 		router.push({
-			params: { id: np.pieceId, ...(np.stepId && { stepId: np.stepId }) },
+			params: {
+				id: np.pieceId,
+				...(np.stepId && { stepId: np.stepId }),
+				...np.kitItem,
+			},
 			pathname: "/pieces/[id]",
 		});
 	};
@@ -130,9 +135,9 @@ function usePieceMini(sleeping: boolean): MiniPlayer | null {
 		state: {
 			art: { pieceId: np.pieceId },
 			isPlaying: p.isPlaying,
-			kicker: PLAYER_COPY.piece.label,
+			kicker: label,
 			sleeping,
-			title: piece?.title ?? PLAYER_COPY.piece.label,
+			title: piece?.title ?? label,
 		},
 	};
 }

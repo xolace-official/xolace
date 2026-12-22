@@ -25,13 +25,14 @@ const hadWords = (words: Words) =>
  */
 export function useComposerVisit({
 	active,
-	kindling,
+	entry,
 	quoted,
 	short,
 	words,
 }: {
 	active: boolean;
-	kindling: boolean;
+	/** Where this composer opens from, unless Make again or its like opened it. */
+	entry: "make_tab" | "kindling" | "kit";
 	quoted: Quote | null;
 	/** The balance, when it can't cover the price; null otherwise. */
 	short: number | null;
@@ -48,17 +49,13 @@ export function useComposerVisit({
 		if (!active) {
 			return;
 		}
-		trackComposerOpened(
-			posthog,
-			enterComposer(kindling ? "kindling" : "make_tab"),
-			planNow()
-		);
+		trackComposerOpened(posthog, enterComposer(entry), planNow());
 		return () => {
 			if (leaveComposer()) {
 				trackComposerLeft(posthog, wroteAny());
 			}
 		};
-	}, [active, kindling, posthog]);
+	}, [active, entry, posthog]);
 
 	const { lengthS } = words;
 	// biome-ignore lint/plugin/no-unreasoned-effect: tells PostHog the first time a visit is short of credits.
@@ -66,10 +63,10 @@ export function useComposerVisit({
 		if (!active || short === null || status === "loading") {
 			return;
 		}
-		const entry = firstShort();
-		if (entry) {
+		const cameBy = firstShort();
+		if (cameBy) {
 			trackShortShown(posthog, {
-				entry,
+				entry: cameBy,
 				lengthS,
 				plan: status,
 				price: priceToSend(lengthS, quoted),
