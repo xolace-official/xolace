@@ -165,6 +165,10 @@ Rules that keep tests honest:
   `your-kits-installed-<n>`, `your-kits-find`), You's row (`you-kits-row`) and Sit with
   this (`sit-screen`). `kits-add-and-open` and `kits-remix-and-scratch`
   need a team kit seeded on your deployment (the second says which at its top).
+  Sharing by link (#1240): Share (`kit-share`), the name on the sheet before the first
+  link (`kit-share-name`), the saved screen's `make-kit-send-link`, and the line on a kit
+  shared by link (`kit-shared-by-link`). `kits-share-by-link` shares, stops and opens a
+  link as someone new; its top says how it reads the link and taps iOS's share sheet.
 - **Read a field or switch whole.** The runner reads a text field as its label then its
   text ("What helped? Optional Music on the way home"), and a switch as its label then
   `0` or `1`: check a field with `contains`, a switch's state with the whole string.

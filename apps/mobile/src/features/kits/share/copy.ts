@@ -27,7 +27,7 @@ export const KIT_SHARE = {
 		line: "Anyone with the link can open this kit. You can stop sharing it any time.",
 		name: "Your first name",
 		nameExample: "Efua",
-		nameHint: "It shows on the kit. Nothing else about you does.",
+		nameHint: "It shows on the kit, so people know who made it.",
 		piece:
 			"The piece you made goes with it. Anyone who adds the kit can play it.",
 		send: "Send the link",
