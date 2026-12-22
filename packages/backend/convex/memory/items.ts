@@ -22,7 +22,7 @@ import {
 import { extractTextFromResponse } from "../ai/providers/anthropic";
 import { keepsWordsPrivate } from "../ai/safeguard";
 import { queueRewrite } from "../followUps/rewrite";
-import { makersWordsOf } from "../kits/installItems";
+import { copyOfTool, makersItem } from "../kits/installItems";
 import { ownToolsGone } from "../kits/ownTools";
 import { hasPremium } from "../lib/premium";
 import { clientNow, queryNowArg } from "../lib/queryClock";
@@ -84,7 +84,12 @@ import { memoryPool } from "./pools";
 import { dropLinesCiting, queueProfileBuild } from "./profileStore";
 import { extractionOf, teaches, UNSCREENED_STATES } from "./readMarks";
 import { KIT_TOOL_WEIGHT } from "./toolOutcomes";
-import { itemLaneEntry, purgeItemOutcomes } from "./tools";
+import {
+	itemLaneEntry,
+	purgeItemOutcomes,
+	queueKitToolLane,
+	TOOL_LANE_IMPORTANCE,
+} from "./tools";
 
 const WORKER = "memoryItems";
 
@@ -1642,10 +1647,7 @@ export async function reviseKitTool(
 	const id = await ctx.db.insert("memory_items", next);
 	await ctx.db.patch("memory_items", _id, { latest: false });
 	await deleteItemEntries(ctx, previous.emotionalProfileId, [_id]);
-	await ctx.scheduler.runAfter(0, internal.memory.items.embedKitTools, {
-		items: [{ id, ...itemLaneEntry(next) }],
-		profileId: previous.emotionalProfileId,
-	});
+	await queueKitToolLane(ctx, previous.emotionalProfileId, [id]);
 }
 
 export const sameToolWords = (
@@ -1779,27 +1781,32 @@ export const embedItems = internalAction({
 export const embedKitTools = internalAction({
 	args: {
 		attempt: v.optional(v.number()),
-		items: laneItemsValidator,
+		items: v.array(
+			v.object({
+				id: v.id("memory_items"),
+				// Ignored: jobs queued before they went by id alone carry the rest.
+				importance: v.optional(v.number()),
+				label: v.optional(v.string()),
+				text: v.optional(v.string()),
+			})
+		),
 		profileId: v.id("emotional_profiles"),
 	},
 	handler: async (ctx, { attempt = 0, items, profileId }) => {
-		const failed: LaneItem[] = [];
-		for (const item of items) {
+		const failed: { id: Id<"memory_items"> }[] = [];
+		for (const { id } of items) {
 			const words = () =>
-				ctx.runQuery(internal.memory.items.kitLaneText, {
-					id: item.id,
-					profileId,
-				});
+				ctx.runQuery(internal.memory.items.kitLaneText, { id, profileId });
 			const text = await words();
 			if (text === null) {
 				continue;
 			}
-			const said = { ...item, text };
+			const said = { id, importance: TOOL_LANE_IMPORTANCE, text };
 			const lane = kitLane(ctx, profileId, said);
 			const kept = await embedItem(ctx, profileId, said, lane, "kit_tools");
 			const now = kept ? await words() : null;
 			if (!kept || (now !== null && now !== text)) {
-				failed.push(item);
+				failed.push({ id });
 			}
 		}
 		const delay = EMBED_RETRY_MS[attempt];
@@ -1822,7 +1829,8 @@ export const embedKitTools = internalAction({
 /**
  * What a kit tool is embedded as: its words, or the maker's own for one they
  * reworded while personal memory is off (#1243), so nothing of theirs reaches
- * the model then. Null once it's gone or replaced.
+ * the model then. Null once it's gone or replaced, and with memory off when
+ * whose words it has, or the maker's own, can't be found.
  */
 export const kitLaneText = internalQuery({
 	args: {
@@ -1838,8 +1846,15 @@ export const kitLaneText = internalQuery({
 		if ((await memorySetting(ctx, profileId)).personalMemory) {
 			return theirs;
 		}
-		const makers = await makersWordsOf(ctx, tool);
-		return makers ? `${makers.name} ${makers.whenToUse}` : theirs;
+		const copy = await copyOfTool(ctx, tool);
+		if (!copy) {
+			return null;
+		}
+		if (copy.entry.userEditedAt === undefined) {
+			return theirs;
+		}
+		const makers = await makersItem(ctx, copy.install.kitId, copy.entry);
+		return makers && `${makers.name} ${makers.whenToUse}`;
 	},
 	returns: v.union(v.string(), v.null()),
 });

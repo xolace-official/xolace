@@ -101,20 +101,18 @@ export async function inTheirWords(
 		: item;
 }
 
-/** The maker's item behind a kit tool they put in their own words; null for any other. */
-export async function makersWordsOf(
+/** The installed copy a kit tool is from, and its entry there; null once neither has it. */
+export async function copyOfTool(
 	ctx: QueryCtx,
 	tool: Pick<Doc<"memory_items">, "_id" | "chainId" | "fromKit" | "source">
-): Promise<KitItem | null> {
+): Promise<{ entry: InstallItem; install: Doc<"kit_installs"> } | null> {
 	const source = kitSourceOf(tool);
 	const installId =
 		source && ctx.db.normalizeId("kit_installs", source.installId);
 	const install = installId && (await ctx.db.get("kit_installs", installId));
 	const chain = tool.chainId ?? tool._id;
-	const entry = install?.items.find(
-		(i) => i.toolId === chain && i.userEditedAt !== undefined
-	);
-	return install && entry ? await makersItem(ctx, install.kitId, entry) : null;
+	const entry = install?.items.find((i) => i.toolId === chain);
+	return install && entry ? { entry, install } : null;
 }
 
 /**

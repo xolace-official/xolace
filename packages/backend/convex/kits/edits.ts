@@ -1,5 +1,4 @@
 import { type Infer, v } from "convex/values";
-import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { keepsToolLines } from "../memory/correctionPolicy";
@@ -11,7 +10,7 @@ import {
 	sameToolWords,
 } from "../memory/items";
 import { kitSourceOf } from "../memory/kitTools";
-import { itemLaneEntry } from "../memory/tools";
+import { queueKitToolLane } from "../memory/tools";
 import { KEPT_FOR_COPIES, makersItem } from "./installItems";
 import { fitWords } from "./itemWords";
 import { kitsEnabled } from "./switch";
@@ -110,9 +109,7 @@ export async function embedReworded(
 	ctx: MutationCtx,
 	profileId: Id<"emotional_profiles">
 ): Promise<void> {
-	const items: ({ id: Id<"memory_items"> } & ReturnType<
-		typeof itemLaneEntry
-	>)[] = [];
+	const tools: Id<"memory_items">[] = [];
 	for await (const install of ctx.db
 		.query("kit_installs")
 		.withIndex("by_emotionalProfileId_and_kitId", (q) =>
@@ -124,14 +121,9 @@ export async function embedReworded(
 					? null
 					: await kitToolOnChain(ctx, profileId, entry.toolId);
 			if (tool) {
-				items.push({ id: tool._id, ...itemLaneEntry(tool) });
+				tools.push(tool._id);
 			}
 		}
 	}
-	if (items.length > 0) {
-		await ctx.scheduler.runAfter(0, internal.memory.items.embedKitTools, {
-			items,
-			profileId,
-		});
-	}
+	await queueKitToolLane(ctx, profileId, tools);
 }

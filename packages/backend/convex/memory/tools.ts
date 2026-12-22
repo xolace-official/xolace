@@ -22,7 +22,6 @@ import {
 	toolUsedBetween,
 } from "./gate";
 import { isTold } from "./itemPolicy";
-import type { LaneItem } from "./items";
 import type {
 	MemoryItemTool,
 	MemoryItemType,
@@ -31,7 +30,7 @@ import type {
 import { isKitTool, KIT_TOOL_MARK, kitSourceOf, mayShowTool } from "./kitTools";
 import { answerCredit, KIT_TOOL_WEIGHT, toolWeightAfter } from "./toolOutcomes";
 
-const TOOL_LANE_IMPORTANCE = 1;
+export const TOOL_LANE_IMPORTANCE = 1;
 
 export function itemLaneEntry(item: {
 	importance: number;
@@ -435,34 +434,25 @@ export async function addKitTool(
 		type: "tool",
 		version: 1,
 	});
-	await queueKitToolLane(ctx, access.profileId, [
-		{
-			id,
-			...itemLaneEntry({
-				importance: KIT_TOOL_WEIGHT,
-				text: item.name,
-				tool,
-				type: "tool",
-			}),
-		},
-	]);
+	await queueKitToolLane(ctx, access.profileId, [id]);
 	return id;
 }
 
 /**
  * Embeds kit tools into the tool lane whatever personal memory is; reruns
- * replace an entry by its key.
+ * replace an entry by its key. By id alone: the words are read as each is
+ * embedded, so a queued job never holds any of theirs.
  */
-async function queueKitToolLane(
+export async function queueKitToolLane(
 	ctx: MutationCtx,
 	profileId: Id<"emotional_profiles">,
-	items: LaneItem[]
+	ids: Id<"memory_items">[]
 ): Promise<void> {
-	if (items.length === 0) {
+	if (ids.length === 0) {
 		return;
 	}
 	await ctx.scheduler.runAfter(0, internal.memory.items.embedKitTools, {
-		items,
+		items: ids.map((id) => ({ id })),
 		profileId,
 	});
 }

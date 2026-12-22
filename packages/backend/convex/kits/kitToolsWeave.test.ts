@@ -970,6 +970,64 @@ describe("an item in the person's own words", () => {
 			talk: expect.stringContaining("Ten minutes at Ama's"),
 		});
 	});
+
+	it("is queued by its id, never its words", async () => {
+		const u = await asNewUser();
+		const copy = await install(u, await seedKit(u));
+		await u.t.mutation(api.memory.remember.correct, {
+			itemId: toolOf(copy, 0),
+			text: THEIRS,
+		});
+		await memory(u, false);
+		const queued = await u.root.run((ctx) =>
+			ctx.db.system.query("_scheduled_functions").collect()
+		);
+		const embeds = queued.filter(({ name }) => name.includes("embedKitTools"));
+		expect(embeds.length).toBeGreaterThan(copy.items.length);
+		expect(JSON.stringify(embeds)).not.toContain("Ten minutes");
+		await settle(u);
+	});
+
+	it("isn't embedded while memory is off when its maker's words can't be found", async () => {
+		const u = await asNewUser();
+		const copy = await install(u, await seedKit(u));
+		const itemId = toolOf(copy, 0);
+		await u.t.mutation(api.memory.remember.correct, { itemId, text: THEIRS });
+		await settle(u);
+		await memory(u, false);
+		await settle(u);
+		const tool = await u.root.run((ctx) =>
+			ctx.db
+				.query("memory_items")
+				.withIndex("by_chainId", (q) => q.eq("chainId", itemId))
+				.unique()
+		);
+		if (!tool) {
+			throw new Error("not reworded");
+		}
+		const sent = vi.spyOn(rag, "add");
+		const embed = async () => {
+			sent.mockClear();
+			await u.root.action(internal.memory.items.embedKitTools, {
+				items: [{ id: tool._id }],
+				profileId: u.profileId,
+			});
+			await settle(u);
+			return sent.mock.calls.map(([, args]) =>
+				"text" in args ? args.text : args
+			);
+		};
+		expect(await embed()).toEqual([`${MAKERS} When revision stops going in`]);
+
+		// The version it came from is gone.
+		await u.root.run((ctx) => ctx.db.delete("kit_versions", copy.versionId));
+		expect(await embed()).toEqual([]);
+		// So is the item in their copy.
+		await u.root.run((ctx) =>
+			ctx.db.patch("kit_installs", copy._id, { items: copy.items.slice(1) })
+		);
+		expect(await embed()).toEqual([]);
+	});
 });
 
 describe("a kit timer's end notice", () => {
