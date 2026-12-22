@@ -8,6 +8,7 @@ export const KIT_WEB = {
 		button: "Add to Xolace",
 		desktop: "Xolace is on iPhone and Android. Open this link on your phone.",
 		stores: { android: "Google Play", ios: "App Store" },
+		update: "Update Xolace",
 	},
 	/** No reason: switched off, delisted, taken down and unknown all read the same. */
 	closed: "This kit isn't available anymore",

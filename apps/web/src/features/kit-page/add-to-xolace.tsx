@@ -1,6 +1,7 @@
 "use client";
 
 import { buttonVariants } from "@xolace/ui/components/button";
+import { cn } from "@xolace/ui/lib/utils";
 import { type MouseEvent, useSyncExternalStore } from "react";
 
 import { APP_STORE, androidLink, appLink, playStore } from "./add-links";
@@ -46,6 +47,8 @@ const never = () => () => undefined;
 /**
  * "Add to Xolace": the app, or its store. Nothing is added from the web. On a
  * computer, which has no Xolace to open, both stores and a word on where to go.
+ * A build from before kits opens the link on "not found", so its store sits
+ * underneath; that tap isn't counted, being no try at adding.
  */
 export function AddToXolace({
 	kitSource,
@@ -98,12 +101,21 @@ export function AddToXolace({
 		}
 	};
 	return (
-		<a
-			className={buttonVariants({ size: "lg" })}
-			href={ios ? APP_STORE : androidLink(shareId)}
-			onClick={onClick}
-		>
-			{KIT_WEB.add.button}
-		</a>
+		<div className="flex flex-col items-center gap-3">
+			<a
+				className={buttonVariants({ size: "lg" })}
+				href={ios ? APP_STORE : androidLink(shareId)}
+				onClick={onClick}
+			>
+				{KIT_WEB.add.button}
+			</a>
+			<a
+				className={cn(buttonVariants({ size: "sm", variant: "link" }))}
+				href={ios ? APP_STORE : playStore(shareId)}
+				rel="noopener"
+			>
+				{KIT_WEB.add.update}
+			</a>
+		</div>
 	);
 }
