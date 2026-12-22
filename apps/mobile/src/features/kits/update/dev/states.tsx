@@ -7,16 +7,16 @@ import { UpdateScreen } from "../update-screen";
 import { SUMMARY } from "./fixtures";
 
 function FixtureUpdate({ state }: { state: KitUpdateState }) {
-	const [useMakersFor, setUseMakersFor] = useState<readonly string[]>([]);
+	const [makersFor, setMakersFor] = useState<readonly string[]>([]);
 	return (
 		<UpdateProvider
 			value={{
 				actions: {
 					notNow: () => undefined,
-					toggleMakers: (key) => setUseMakersFor(toggled(useMakersFor, key)),
+					toggleMakers: (key) => setMakersFor(toggled(makersFor, key)),
 					update: () => undefined,
 				},
-				state: state.phase === "ready" ? { ...state, useMakersFor } : state,
+				state: state.phase === "ready" ? { ...state, makersFor } : state,
 			}}
 		>
 			<View className="flex-1 justify-end pb-8">
@@ -33,10 +33,10 @@ export const devStates: readonly DevState[] = [
 		Screen: () => (
 			<FixtureUpdate
 				state={{
+					makersFor: [],
 					phase: "ready",
 					summary: SUMMARY,
 					updating: false,
-					useMakersFor: [],
 				}}
 			/>
 		),
@@ -47,10 +47,10 @@ export const devStates: readonly DevState[] = [
 		Screen: () => (
 			<FixtureUpdate
 				state={{
+					makersFor: [],
 					phase: "ready",
 					summary: { ...SUMMARY, items: [], linkOnly: undefined },
 					updating: false,
-					useMakersFor: [],
 				}}
 			/>
 		),

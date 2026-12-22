@@ -11,7 +11,7 @@ import { makersLines, type UpdateRow } from "./update-model";
 const CHECK = { android: "check", ios: "checkmark" } as const;
 
 /** On an item they edited: the maker's words instead of theirs. */
-function UseMakers({
+function MakersCheckbox({
 	index,
 	on,
 	onToggle,
@@ -23,7 +23,7 @@ function UseMakers({
 	const ink = useTokenColor("accent-foreground");
 	return (
 		<PressScale
-			accessibilityLabel={KIT_UPDATE.useMakers}
+			accessibilityLabel={KIT_UPDATE.takeMakers}
 			accessibilityRole="checkbox"
 			accessibilityState={{ checked: on }}
 			className="flex-row items-center gap-2 pt-1"
@@ -39,7 +39,7 @@ function UseMakers({
 				{on ? <Icon color={ink} name={CHECK} size={11} /> : null}
 			</View>
 			<AppText color="accentInk" variant="footnote" weight="semibold">
-				{KIT_UPDATE.useMakers}
+				{KIT_UPDATE.takeMakers}
 			</AppText>
 		</PressScale>
 	);
@@ -77,7 +77,7 @@ export function UpdateItem({
 						</AppText>
 					))}
 			{change === "edited" ? (
-				<UseMakers index={index} on={takesMakers} onToggle={onToggle} />
+				<MakersCheckbox index={index} on={takesMakers} onToggle={onToggle} />
 			) : null}
 		</View>
 	);

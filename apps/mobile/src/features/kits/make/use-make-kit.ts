@@ -123,6 +123,8 @@ export function useMakeKit(openedAs: MakeWay): MakeKitScreenData {
 			if (!kit) {
 				return;
 			}
+			// Out here: the React Compiler skips a file with `??` inside a try.
+			const changed = { from: "installed", kitId: kitId ?? "" } as const;
 			try {
 				if (await readsAsCrisis(kit)) {
 					Keyboard.dismiss();
@@ -143,7 +145,7 @@ export function useMakeKit(openedAs: MakeWay): MakeKitScreenData {
 					// Changed: back to its page, which says if the link is still behind.
 					toast(MAKE_KIT.saved.changes, { haptic: playAffirmativePress });
 					router.dismissTo({
-						params: { from: "installed", kitId: kitId ?? "" },
+						params: changed,
 						pathname: "/kits/[kitId]",
 					});
 					return;

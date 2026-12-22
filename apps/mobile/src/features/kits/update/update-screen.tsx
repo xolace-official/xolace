@@ -40,7 +40,7 @@ export function UpdateScreen() {
 			</AppText>
 		);
 	}
-	const { summary, updating, useMakersFor } = state;
+	const { summary, updating, makersFor } = state;
 	return (
 		<View className="gap-5 px-gutter pt-8 pb-6" testID="kit-update-sheet">
 			<View className="gap-2">
@@ -67,7 +67,7 @@ export function UpdateScreen() {
 							key={`${row.change}-${row.item.itemKey}`}
 							onToggle={() => actions.toggleMakers(row.item.itemKey)}
 							row={row}
-							takesMakers={useMakersFor.includes(row.item.itemKey)}
+							takesMakers={makersFor.includes(row.item.itemKey)}
 						/>
 					))}
 				</ScrollView>

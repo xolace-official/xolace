@@ -24,7 +24,7 @@ export function useKitUpdate(installId: string): UpdateScreenData {
 	const id = installId as Id<"kit_installs">;
 	const read = useQuery(api.kits.install.updateSummary, { installId: id });
 	const apply = useMutation(api.kits.install.applyUpdate);
-	const [useMakersFor, setUseMakersFor] = useState<readonly string[]>([]);
+	const [makersFor, setMakersFor] = useState<readonly string[]>([]);
 	/** The one being taken: its summary goes the moment it's in, before the sheet does. */
 	const [taking, setTaking] = useState<UpdateSummary | null>(null);
 	const updating = useSingleFlight();
@@ -41,7 +41,7 @@ export function useKitUpdate(installId: string): UpdateScreenData {
 				// The sheet says the kit is unchecked, right above Update.
 				acknowledgedUnreviewed: summary.linkOnly === true,
 				installId: id,
-				useMakersFor: [...useMakersFor],
+				makersFor: [...makersFor],
 				version: summary.version,
 			}).catch((error: unknown) => {
 				captureException(error);
@@ -69,15 +69,14 @@ export function useKitUpdate(installId: string): UpdateScreenData {
 			return { phase: "loading" };
 		}
 		return summary
-			? { phase: "ready", summary, updating: updating.busy, useMakersFor }
+			? { makersFor, phase: "ready", summary, updating: updating.busy }
 			: { phase: "none" };
 	};
 
 	return {
 		actions: {
 			notNow: () => router.back(),
-			toggleMakers: (itemKey) =>
-				setUseMakersFor((keys) => toggled(keys, itemKey)),
+			toggleMakers: (itemKey) => setMakersFor((keys) => toggled(keys, itemKey)),
 			update: () => {
 				update();
 			},

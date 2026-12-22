@@ -217,12 +217,12 @@ const update = (
 	u: SeededUser,
 	installId: Id<"kit_installs">,
 	version: number,
-	useMakersFor?: string[]
+	makersFor?: string[]
 ) =>
 	u.t.mutation(api.kits.install.applyUpdate, {
 		acknowledgedUnreviewed: true,
 		installId,
-		useMakersFor,
+		makersFor,
 		version,
 	});
 
@@ -607,7 +607,7 @@ describe("taking an update", () => {
 
 		const makers = { installId, itemKey: call.itemKey };
 		const use = () =>
-			friend.t.mutation(api.kits.install.useMakersVersion, makers);
+			friend.t.mutation(api.kits.install.takeMakersVersion, makers);
 		expect(await use()).toEqual({ ok: true });
 		expect(await held(friend, kitId, "Call home")).toEqual({
 			itemKey: call.itemKey,
@@ -621,7 +621,7 @@ describe("taking an update", () => {
 		});
 		expect(await use()).toEqual({ code: "unavailable", ok: false });
 		expect(
-			await maker.t.mutation(api.kits.install.useMakersVersion, makers)
+			await maker.t.mutation(api.kits.install.takeMakersVersion, makers)
 		).toEqual({ code: "closed", ok: false });
 	});
 
@@ -792,6 +792,23 @@ describe("a version its maker never sent", () => {
 		await edit(maker, kitId, reword("Walk", { name: "Walk two" }));
 		await send(maker, kitId);
 		await edit(maker, kitId, reword("Walk two", { name: "Walk with Kofi" }));
+		// More unsent ones than one run deletes.
+		await maker.root.run(async (ctx) => {
+			const kit = await ctx.db.get("kits", kitId);
+			const live =
+				kit?.liveVersionId &&
+				(await ctx.db.get("kit_versions", kit.liveVersionId));
+			if (!live) {
+				throw new Error("no live version");
+			}
+			const { _creationTime, _id, ...fields } = live;
+			for (let more = 1; more <= 60; more += 1) {
+				await ctx.db.insert("kit_versions", {
+					...fields,
+					number: live.number + more,
+				});
+			}
+		});
 
 		await maker.root.mutation(internal.jobs.dataWipe.wipe, {
 			emotionalProfileId: maker.profileId,

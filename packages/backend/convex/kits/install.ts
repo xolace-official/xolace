@@ -530,7 +530,7 @@ async function updateFor(
  * What the update badge in Your kits opens (#1243): each item the newest
  * version its maker sent would change, before they choose. `edited` is one they
  * put in their own words: it stays theirs, with the maker's text here to take
- * instead (`applyUpdate`'s `useMakersFor`). `dropped` stays in their kit. Null
+ * instead (`applyUpdate`'s `makersFor`). `dropped` stays in their kit. Null
  * with nothing to update. Choosing "Not now" calls nothing.
  */
 export const updateSummary = query({
@@ -579,7 +579,7 @@ export const updateSummary = query({
 
 /**
  * Update their copy to the version `updateSummary` showed (#1190), merged item
- * by item (`moveTo`). `useMakersFor` names the items they edited that take the
+ * by item (`moveTo`). `makersFor` names the items they edited that take the
  * maker's words after all. A kit Xolace hasn't checked takes the same yes as
  * `add`. `unavailable` when that version isn't the newest one any more, so
  * nobody takes words they weren't shown; `closed` with nothing to update.
@@ -588,7 +588,7 @@ export const applyUpdate = mutation({
 	args: {
 		acknowledgedUnreviewed: v.optional(v.boolean()),
 		installId: v.id("kit_installs"),
-		useMakersFor: v.optional(v.array(v.string())),
+		makersFor: v.optional(v.array(v.string())),
 		version: v.number(),
 	},
 	handler: async (ctx, args) => {
@@ -604,7 +604,7 @@ export const applyUpdate = mutation({
 			return unavailable;
 		}
 		await moveTo(ctx, update.install, update.next, {
-			makersFor: new Set(args.useMakersFor),
+			makersFor: new Set(args.makersFor),
 		});
 		return done;
 	},
@@ -616,7 +616,7 @@ export const applyUpdate = mutation({
  * kit version their copy's item is from, as a new version of its tool, so what
  * it earned stays. `unavailable` when it isn't edited.
  */
-export const useMakersVersion = mutation({
+export const takeMakersVersion = mutation({
 	args: { installId: v.id("kit_installs"), itemKey: v.string() },
 	handler: async (ctx, { installId, itemKey }) => {
 		const { profile } = await requireAuth(ctx);

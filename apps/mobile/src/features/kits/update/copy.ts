@@ -22,8 +22,8 @@ export const KIT_UPDATE = {
 	new: (n: number) => `${n} new`,
 	none: "There's nothing to update right now",
 	notNow: "Not now",
+	takeMakers: "Use the maker's version",
 	title: (kit: string) => `What's new in ${kit}`,
 	update: "Update",
 	updating: "Updating…",
-	useMakers: "Use the maker's version",
 } as const;

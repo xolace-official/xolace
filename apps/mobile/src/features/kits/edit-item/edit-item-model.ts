@@ -55,7 +55,7 @@ export const wordsOf = (item: KitPageItem): EditedWords => ({
 export const canRename = (item: KitPageItem): boolean =>
 	["plain", "piece"].includes(knownKind(item.kind));
 
-export const stepsFrom = (steps: string): string[] =>
+const stepsFrom = (steps: string): string[] =>
 	steps
 		.split("\n")
 		.map((step) => step.trim())

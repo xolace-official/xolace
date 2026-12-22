@@ -15,7 +15,7 @@ export type KitUpdateState =
 			summary: UpdateSummary;
 			updating: boolean;
 			/** Items they edited that take the maker's words after all, by key. */
-			useMakersFor: readonly string[];
+			makersFor: readonly string[];
 	  };
 
 const COUNTED = ["changed", "new", "edited", "dropped"] as const;
