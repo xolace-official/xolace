@@ -4,7 +4,11 @@ import {
 	MODERATION_UNAVAILABLE,
 	type ModerationResult,
 } from "./providers/moderation";
-import { evaluateSafeguard, resolveSupportNeed } from "./safeguard";
+import {
+	evaluateSafeguard,
+	resolveSupportNeed,
+	resourcesFor,
+} from "./safeguard";
 
 const classification = (
 	overrides: Partial<ClassificationResult> = {}
@@ -122,5 +126,21 @@ describe("resolveSupportNeed", () => {
 
 	it("forces none at crisis regardless of the classifier's grade", () => {
 		expect(resolveSupportNeed("active", "crisis")).toBe("none");
+	});
+});
+
+describe("resourcesFor", () => {
+	const urlsOf = (set: "crisis" | "support" | "trauma") =>
+		resourcesFor(set, undefined)
+			.filter((r) => r.type === "url")
+			.map((r) => r.value);
+
+	it("sends a person with no known country to IASP's crisis-centre list", () => {
+		expect(urlsOf("crisis")).toEqual([
+			"https://www.iasp.info/crisis-centres-helplines/",
+		]);
+		expect(urlsOf("trauma")).toEqual([
+			"https://www.iasp.info/crisis-centres-helplines/",
+		]);
 	});
 });
