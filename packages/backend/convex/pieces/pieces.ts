@@ -288,8 +288,9 @@ const kitItemValidator = v.object({
  * A ready piece the caller may play: their own, or the maker's piece in a kit
  * they have (#1239), named by the item it was opened from. Checked on every
  * read, so it stops with the kit: removed, taken down, or kits switched off.
- * From a kit it's called what its maker called it, never by the words it was
- * made from (`kitName`, the item's own name, stands in).
+ * From a kit it's called what the kit calls it (`kitName`, the item's name),
+ * never its own title or the words it was made from: a title changed later
+ * would reach people the maker no longer shares with.
  */
 async function readyToPlay(
 	ctx: QueryCtx,
@@ -373,7 +374,7 @@ export const listen = query({
 			isNew: kitName === undefined && piece.playedAt === undefined,
 			origin: piece.origin,
 			...(piece.peaks && { peaks: piece.peaks }),
-			title: titleOf(piece) ?? kitName ?? piece.description,
+			title: kitName ?? titleOf(piece) ?? piece.description,
 			...(words?.length && { words }),
 		};
 	},

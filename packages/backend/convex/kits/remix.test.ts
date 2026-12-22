@@ -381,6 +381,24 @@ describe("the maker's piece", () => {
 		});
 	});
 
+	it("is called what the kit calls it, whatever its maker titles it since", async () => {
+		const { kitId, maker, pieceId, remixer } = await setUp();
+		const installId = await install(remixer, kitId);
+		await maker.root.run((ctx) =>
+			ctx.db.patch("pieces", pieceId, { title: "For Kwame" })
+		);
+		const titled = async (u: SeededUser) =>
+			(
+				await u.t.query(api.pieces.pieces.listen, {
+					kitItem: { installId, itemKey: "piece" },
+					pieceId,
+				})
+			)?.title;
+
+		expect(await titled(remixer)).toBe("My calm one");
+		expect(await titled(maker)).toBe("For Kwame");
+	});
+
 	it("plays for whoever has the kit, never by the words it was made from, and stops with the kit", async () => {
 		const { kitId, maker, pieceId, remixer } = await setUp();
 		const installId = await install(remixer, kitId);
