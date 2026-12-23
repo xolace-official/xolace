@@ -45,8 +45,8 @@ function SendBar() {
 }
 
 /**
- * Shelf consent (#1244): the name and campus to show, everything that will be
- * public, what must change first, the rules in short and three consents. Its
+ * Shelf consent (#1244): what must change first, the name and campus to
+ * show, everything that will be public, the rules in short and three consents. Its
  * taps never reach PostHog: they'd carry the kit's words, a name and a campus.
  */
 export function SubmitScreen() {
@@ -89,9 +89,9 @@ export function SubmitScreen() {
 					pointerEvents={state.sending ? "none" : "auto"}
 					testID="kit-submit"
 				>
+					<ChangeFirst />
 					<CreditFields />
 					<Preview />
-					<ChangeFirst />
 					<Rules />
 					<Consents />
 				</ScrollView>

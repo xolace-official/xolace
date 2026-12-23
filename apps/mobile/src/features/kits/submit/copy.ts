@@ -82,6 +82,7 @@ export const KIT_SUBMIT = {
 	put: "Put it on the shelf",
 	/** On their kit's page: where the review stands. */
 	review: {
+		again: "Send it again",
 		changes_asked: {
 			body: "Change it, then send it again.",
 			title: "We asked for a change",

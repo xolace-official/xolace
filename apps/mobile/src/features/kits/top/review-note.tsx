@@ -10,7 +10,7 @@ const COPY = KIT_SUBMIT.review;
 /** On a kit of theirs: in review, or what the team said of it (#1244). Theirs alone. */
 export function ReviewNote() {
 	const { actions } = useKitPageScreen();
-	const { canEdit, review, takingBack } = useReadyKit();
+	const { canEdit, canSubmit, review, takingBack } = useReadyKit();
 	if (!review) {
 		return null;
 	}
@@ -43,6 +43,14 @@ export function ReviewNote() {
 					label={COPY.edit}
 					onPress={actions.editKit}
 					testID="kit-review-edit"
+				/>
+			) : null}
+			{review.state === "changes_asked" && canSubmit ? (
+				<ItemButton
+					label={COPY.again}
+					onPress={actions.putOnShelf}
+					quiet
+					testID="kit-review-again"
 				/>
 			) : null}
 		</View>
