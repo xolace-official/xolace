@@ -165,8 +165,9 @@ const IDENTIFYING_DIGITS = 6;
 const DATE = /\b(\d{1,4})[-./](\d{1,2})[-./](\d{1,4})\b/g;
 const DIGIT_RUN = /\+?\d(?:[\s.-]?\d)*/g;
 const EMAIL = /[\p{L}\p{N}._%+-]+@[\p{L}\p{N}.-]+\.\p{L}{2,}/u;
+/** "A 20 minute walk" is a length of time, not a number on a street called Walk. */
 const STREET =
-	/\b\d{1,5}[a-z]?,?\s+(?:[\p{L}'-]+\s+){1,3}(?:street|st|road|rd|avenue|ave|lane|ln|drive|dr|close|crescent|court|ct|boulevard|blvd|way|place|pl|terrace|grove|gardens|square|sq|hill|row|mews|parade|walk)\b/iu;
+	/\b\d{1,5}[a-z]?,?\s+(?!(?:minutes?|mins?|hours?|seconds)\b)(?:[\p{L}'-]+\s+){1,3}(?:street|st|road|rd|avenue|ave|lane|ln|drive|dr|close|crescent|court|ct|boulevard|blvd|way|place|pl|terrace|grove|gardens|square|sq|hill|row|mews|parade|walk)\b/iu;
 const POSTCODE =
 	/\b[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}\b|\b[A-Z]{2}\s+\d{5}(?:-\d{4})?\b/;
 

@@ -2,12 +2,11 @@ import { captureException } from "@sentry/react-native";
 import { api } from "@xolace/backend/api";
 import { useAction } from "convex/react";
 import type { FunctionArgs, FunctionReturnType } from "convex/server";
-import { useFocusEffect } from "expo-router";
 import { usePostHog } from "posthog-react-native";
-import { useRef } from "react";
 import { toast } from "@/components/shared/toast";
 import { trackKitLinkShared } from "@/lib/kit-analytics";
 import { useSingleFlight } from "@/lib/use-single-flight";
+import { useHere } from "../use-here";
 import { KIT_SHARE } from "./copy";
 import { shareLink } from "./native-share";
 import { refusalLine, type ShareAsk } from "./share-model";
@@ -33,14 +32,7 @@ export function useSendLink({ onAsk, onCrisis, onSent }: Answers) {
 	const getLink = useAction(api.kits.share.link);
 	const posthog = usePostHog();
 	const sending = useSingleFlight();
-	const here = useRef<boolean>(true);
-	// A screen under another one stays mounted, so leaving is losing focus.
-	useFocusEffect(() => {
-		here.current = true;
-		return () => {
-			here.current = false;
-		};
-	});
+	const here = useHere();
 
 	const answer = async (result: Result, sent: Sent, ownKit: boolean) => {
 		if (result.ok) {

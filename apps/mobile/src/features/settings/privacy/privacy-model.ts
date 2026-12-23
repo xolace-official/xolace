@@ -75,16 +75,53 @@ export function keepCard({
 export const deletionAlreadyRequested = (code: string | undefined) =>
 	code === "account_inactive";
 
+/** What of theirs is with the team, by "Kits you made": one at a time. */
+export type KitWaiting = keyof typeof DELETE_COPY.kitWaiting;
+
+const WAITING: Record<string, KitWaiting | undefined> = {
+	appeal: "appeal",
+	in_review: "review",
+	update_in_review: "review",
+};
+
+export const kitWaiting = (
+	made: readonly { state: string }[] | null | undefined
+): KitWaiting | null =>
+	made?.map(({ state }) => WAITING[state]).find(Boolean) ?? null;
+
+/**
+ * Whether to say the team may have a record of a kit of theirs: whenever kits
+ * are on, with "if" in the line. The kits they have now can't tell, since the
+ * record outlives a data wipe and the kit leaves their list with it.
+ */
+export const kitRecord = (made: readonly unknown[] | null | undefined) =>
+	Array.isArray(made);
+
 export function deleteSheet(
 	kind: SheetKind,
 	plus: PlusStatus,
-	os: "ios" | "android"
+	os: "ios" | "android",
+	kits: { record: boolean; waiting: KitWaiting | null } = {
+		record: false,
+		waiting: null,
+	}
 ): DeleteSheetCopy {
 	const sheet = DELETE_COPY.sheets[kind];
-	if (kind !== "account" || plus === "free") {
-		return sheet;
-	}
-	return { ...sheet, stays: [...sheet.stays, DELETE_COPY.plusBilling[os]] };
+	const goes =
+		kind === "data" && kits.waiting
+			? [DELETE_COPY.kitWaiting[kits.waiting]]
+			: [];
+	const stays = [
+		...(kits.record ? [DELETE_COPY.kitRecord] : []),
+		...(kind === "account" && plus !== "free"
+			? [DELETE_COPY.plusBilling[os]]
+			: []),
+	];
+	return {
+		...sheet,
+		goes: [...sheet.goes, ...goes],
+		stays: [...sheet.stays, ...stays],
+	};
 }
 
 /**

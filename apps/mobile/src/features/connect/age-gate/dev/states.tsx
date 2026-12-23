@@ -41,4 +41,18 @@ export const devStates: readonly DevState[] = [
 		Screen: () => <FixtureAgeGate step="not_available" surface="letters" />,
 		title: "Age gate for Letters: 13 to 17",
 	},
+	{
+		id: "age-ask-kit",
+		options: SHEET,
+		Screen: () => <FixtureAgeGate surface="kit_submission" />,
+		title: "Age gate for the shelf",
+	},
+	{
+		id: "age-teen-kit",
+		options: SHEET,
+		Screen: () => (
+			<FixtureAgeGate step="not_available" surface="kit_submission" />
+		),
+		title: "Age gate for the shelf: 13 to 17",
+	},
 ];

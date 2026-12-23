@@ -14,6 +14,8 @@ export const YOUR_INSTALLED: InstalledRow[] = [TEAM_KIT, XOLACER_KIT].map(
 			name: kit.name,
 			needs: kit.needs,
 		},
+		// The second one's maker sent a newer version (#1243).
+		...(i === 1 ? { update: true as const } : {}),
 	})
 );
 

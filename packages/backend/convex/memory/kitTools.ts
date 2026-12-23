@@ -33,7 +33,8 @@ import { kitsEnabled } from "../kits/switch";
  * and tool search reaches them only while kits are on. Memory off keeps the
  * entries, as it keeps the tools: they hold the maker's words, nothing learned
  * about the person, and the gate keeps every reader off them until memory is
- * back on. The kit purge deletes them (`kits/purge.ts`).
+ * back on. A tool the person reworded (#1243) goes back to the maker's words
+ * there while memory is off (`kitLaneText`); their kit still shows theirs. The kit purge deletes them (`kits/purge.ts`).
  */
 export const isKitTool = (item: Pick<Doc<"memory_items">, "fromKit">) =>
 	item.fromKit === true;

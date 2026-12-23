@@ -5,10 +5,12 @@ import {
 } from "@/features/settings/privacy/dev/fixture-privacy";
 import {
 	DELETE_ACCOUNT,
+	DELETE_ACCOUNT_KIT_RECORD,
 	DELETE_ACCOUNT_PLUS,
 	DELETE_ACCOUNT_PLUS_LOADING,
 	DELETE_ACCOUNT_SIGN_OUT_LEFT,
 	DELETE_DATA,
+	DELETE_DATA_APPEAL,
 	DELETE_DATA_BUSY,
 	PRIVACY_1_YEAR_ALERT,
 	PRIVACY_6_MONTHS,
@@ -122,6 +124,12 @@ export const devStates: readonly DevState[] = [
 		title: "Delete all my data sheet (27)",
 	},
 	{
+		id: "delete-data-appeal",
+		options: DATA_SHEET,
+		Screen: () => <FixtureDeleteSheet state={DELETE_DATA_APPEAL} />,
+		title: "Delete all my data sheet, a kit getting another look",
+	},
+	{
 		id: "delete-data-busy",
 		options: DATA_SHEET,
 		Screen: () => <FixtureDeleteSheet state={DELETE_DATA_BUSY} />,
@@ -132,6 +140,12 @@ export const devStates: readonly DevState[] = [
 		options: ACCOUNT_SHEET,
 		Screen: () => <FixtureDeleteSheet state={DELETE_ACCOUNT} />,
 		title: "Delete account sheet, free",
+	},
+	{
+		id: "delete-account-kit-record",
+		options: ACCOUNT_SHEET,
+		Screen: () => <FixtureDeleteSheet state={DELETE_ACCOUNT_KIT_RECORD} />,
+		title: "Delete account sheet, support kits on",
 	},
 	{
 		id: "delete-account-plus",

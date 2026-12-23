@@ -3,17 +3,18 @@ import { Stack, useLocalSearchParams } from "expo-router";
 import { goBack } from "@/components/shared/back-button";
 import { MAKE_KIT } from "@/features/kits/make/copy";
 import { MakeKitData } from "@/features/kits/make/make-data";
-import { madeFrom } from "@/features/kits/make/make-model";
+import { makeFrom } from "@/features/kits/make/make-model";
 import { playSoftPress } from "@/lib/haptics";
 import { useHeaderOptions } from "@/lib/header-options";
 
-const INDEX_OPTIONS = { title: MAKE_KIT.title };
+const MAKE_OPTIONS = { title: MAKE_KIT.title };
+const EDIT_OPTIONS = { title: MAKE_KIT.titleEdit };
 const SHEET_OPTIONS = { presentation: "pageSheet" } as const;
 
 /**
- * Making a kit: the overview, its four steps, and the page sheets that add or
+ * Making a kit, or changing one: the overview, its four steps, and the page sheets that add or
  * change an item, all over one draft held here. `from` is the way in (their
- * tools unless it says `scratch`, or `remix` with the `kitId` to start from);
+ * tools unless it says `scratch`, or `remix` or `edit` with the `kitId`);
  * `prompted` says Xolace offered it.
  */
 export default function MakeKitLayout() {
@@ -25,13 +26,16 @@ export default function MakeKitLayout() {
 	return (
 		<MakeKitData
 			way={{
-				from: madeFrom(from),
+				from: makeFrom(from),
+				kitId,
 				prompted: prompted === "1",
-				remixOfKitId: kitId,
 			}}
 		>
 			<Stack screenOptions={useHeaderOptions("small")}>
-				<Stack.Screen name="index" options={INDEX_OPTIONS}>
+				<Stack.Screen
+					name="index"
+					options={from === "edit" ? EDIT_OPTIONS : MAKE_OPTIONS}
+				>
 					<Stack.Toolbar placement="left">
 						<Stack.Toolbar.Button
 							accessibilityLabel="Back"

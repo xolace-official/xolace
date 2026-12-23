@@ -1,0 +1,49 @@
+/** Every string on "Your kits". */
+export const YOUR_KITS = {
+	closed: "Kits aren't available right now",
+	empty: "Kits you add show up here.",
+	find: "Find a kit",
+	installed: "Installed",
+	loading: "Loading your kits",
+	made: "Kits you made",
+	/** The permanent way into making one (#1239), once the offer has gone. */
+	make: "Make a kit",
+	/** A quiet note on kits of theirs others remixed: never who (#1239). */
+	remixed: (kit: string, times: number) =>
+		times === 1
+			? `Someone made their own kit from ${kit}.`
+			: `${times} more kits were made from ${kit}.`,
+	/** The team decided on a kit of theirs (#1244); why follows. */
+	reviewed: {
+		appeal_rejected: (kit: string) =>
+			`We looked at ${kit} again. Our answer stays the same.`,
+		approved: (kit: string) => `${kit} is on the shelf.`,
+		changes_asked: (kit: string) => `We asked for a change to ${kit}.`,
+		content_changes_asked: (kit: string) =>
+			`Something in ${kit} is gone. We asked for a change.`,
+		rejected: (kit: string) => `${kit} isn't going on the shelf.`,
+		update_approved: (kit: string) =>
+			`Your new version of ${kit} is on the shelf.`,
+		update_changes_asked: (kit: string) =>
+			`We asked for a change to your new version of ${kit}.`,
+		update_rejected: (kit: string) =>
+			`Your new version of ${kit} isn't going up. The one before stays.`,
+	},
+	/** Where a made kit stands, by the server's `state`; one it doesn't know shows none. */
+	state: {
+		appeal: "Getting another look",
+		changes_asked: "Changes asked for",
+		content_gone: "Closed: nothing in it opens",
+		delisted: "Off the shelf",
+		draft: "Draft",
+		in_review: "In review",
+		link_only: "Shared by link",
+		listed: "On the shelf",
+		rejected: "Not on the shelf",
+		taken_back: "Taken back",
+		taken_down: "Taken down",
+		update_in_review: "New version in review",
+		withdrawn: "Not shared anymore",
+	},
+	title: "Your kits",
+} as const;

@@ -55,7 +55,11 @@ async function seasonPick(ctx: QueryCtx, ids: readonly Id<"kits">[]) {
 			? await ctx.db.get("kit_versions", kit.liveVersionId)
 			: null;
 		if (kit && version) {
-			pick.push({ id, name: version.name, onShelf: kit.shelf === "listed" });
+			pick.push({
+				id,
+				name: version.name,
+				onShelf: kit.shelf === "listed" && !kit.nothingLeft,
+			});
 		}
 	}
 	return pick;

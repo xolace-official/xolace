@@ -1,5 +1,6 @@
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
+import reviewRules from "../../../../docs/support-kits/review-rules.md?raw";
 import { MAX_DICTATION_BYTES } from "../dictation/plus";
 import { VOICE_CATALOG } from "./elevenLabsVoices";
 import {
@@ -13,6 +14,8 @@ import {
 	isAppVersion,
 	isStreakMilestone,
 	isVoiceSlug,
+	KIT_REVIEW,
+	KIT_REVIEW_REASONS,
 	RETENTION_KEEPS_LONGER,
 	retentionShortens,
 	VOICE_SLUGS,
@@ -174,6 +177,14 @@ describe("lib/shared, the values every client bundles", () => {
 			  "GOODWILL_MAX_CREDITS": 3600,
 			  "GOODWILL_REASON_MAX_CHARS": 500,
 			  "INTAKE_MAX_SELECTIONS": 3,
+			  "KIT_CAMPUSES": [
+			    "KNUST",
+			    "University of Ghana",
+			    "Ashesi University",
+			  ],
+			  "KIT_CONSENT_VERSIONS": [
+			    "shelf.v1",
+			  ],
 			  "KIT_COVER_KEYS": [
 			    "dawn",
 			    "ember",
@@ -194,6 +205,25 @@ describe("lib/shared, the values every client bundles", () => {
 			    "noteMaxChars": 280,
 			    "stepMaxChars": 140,
 			    "stepsMax": 6,
+			  },
+			  "KIT_REVIEW": {
+			    "appealNoteMaxChars": 500,
+			    "dueMs": 259200000,
+			    "noteMaxChars": 500,
+			    "rulesVersion": "1",
+			  },
+			  "KIT_REVIEW_REASONS": {
+			    "content_gone": "Something it opens isn't on Xolace any more",
+			    "eating_disorders": "It touches on eating disorders in a way we can't share",
+			    "extreme_cold": "It uses extreme cold, like an ice bath",
+			    "fasting": "It's about fasting or eating less",
+			    "health_claim": "It promises a health result, or says therapy or treatment",
+			    "medication": "It's about starting, stopping or changing medication",
+			    "names_condition": "It names a health condition as what it helps with",
+			    "names_person": "It names or points to someone",
+			    "self_harm": "It touches on suicide or self-harm in a way we can't share",
+			    "something_else": "Something else, in the note",
+			    "substances": "It uses supplements, herbs, alcohol, drugs or caffeine as a fix",
 			  },
 			  "KIT_SHELF_LIMITS": {
 			    "kitsPerRail": 10,
@@ -350,5 +380,14 @@ describe("app versions (required update)", () => {
 	it("takes one to three whole-number parts", () => {
 		expect(["1", "1.20", "1.20.0"].every(isAppVersion)).toBe(true);
 		expect(["", "1.", "v1", "1.2O", "1.2.3.4"].some(isAppVersion)).toBe(false);
+	});
+});
+
+describe("the kit review rules", () => {
+	it("are the version every decision records, and give every reason a rule", () => {
+		expect(reviewRules).toContain(`\nVersion: ${KIT_REVIEW.rulesVersion}\n`);
+		for (const reason of Object.keys(KIT_REVIEW_REASONS)) {
+			expect(reviewRules).toContain(`\`${reason}\``);
+		}
 	});
 });

@@ -893,7 +893,7 @@ describe("the memory profile", () => {
 });
 
 describe("What Xolace remembers", () => {
-	it("never shows a kit's tool, and refuses to confirm, decline, correct or forget one", async () => {
+	it("never shows a kit's tool, and refuses to confirm, decline or forget one", async () => {
 		const u = await asNewUser();
 		workpoolTest.register(u.root, "memoryWork");
 		const kitId = await seedExamKit(u);
@@ -930,7 +930,6 @@ describe("What Xolace remembers", () => {
 		for (const acting of [
 			u.t.mutation(api.memory.remember.confirm, { itemId }),
 			u.t.mutation(api.memory.remember.decline, { itemId }),
-			u.t.mutation(api.memory.remember.correct, { itemId, text: "A run" }),
 			u.t.mutation(api.memory.remember.forget, { itemId }),
 		]) {
 			await expect(acting).rejects.toMatchObject({

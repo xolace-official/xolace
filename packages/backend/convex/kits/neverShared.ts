@@ -6,7 +6,8 @@ import type { Doc } from "../_generated/dataModel";
  * unlisted kit isn't enough: it can be in review, or held through a link.
  *
  * Each way out of the maker's hands adds its field here with its own ticket:
- * any review, also one that's over, is `submittedAt` (#1244); any link ever
+ * any review, also one that's over or taken back, is `submittedAt` (#1244),
+ * written once and never cleared; any link ever
  * made, also one turned off (#1240), is `linkedAt`.
  */
 export const neverShared = (kit: Doc<"kits">): boolean =>

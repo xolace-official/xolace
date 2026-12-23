@@ -18,7 +18,10 @@ const MAKER_TYPE = {
 } as const satisfies Record<ShelfKit["makerType"], string>;
 
 /** "Student · Efua, KNUST": who made a kit, as its credit says it. */
-export function makerLine({ credit, makerType }: ShelfKit): string {
+export function makerLine({
+	credit,
+	makerType,
+}: Pick<ShelfKit, "credit" | "makerType">): string {
 	const type = MAKER_TYPE[makerType];
 	switch (credit?.kind) {
 		case "person":

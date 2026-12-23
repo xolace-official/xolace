@@ -5,7 +5,7 @@ import { PressScale } from "@/components/shared/press-scale";
 import { KitCover } from "@/components/support-kit/kit-cover";
 import { MAKE_KIT } from "../copy";
 import { type MakeKitState, useMakeKitScreen } from "../make-data";
-import { whatsMissing } from "../make-model";
+import { overviewLine, whatsMissing } from "../make-model";
 import { StepCards } from "./step-cards";
 
 const COPY = MAKE_KIT.overview;
@@ -33,7 +33,7 @@ export function Overview({
 						{kit.name || COPY.nameIt}
 					</AppText>
 					<AppText center color="muted" variant="footnote">
-						{(kit.wordsChecked ? COPY.drafted : COPY.undrafted)[kit.from]}
+						{overviewLine(kit)}
 					</AppText>
 				</View>
 				<StepCards kit={kit} needs={needs} />

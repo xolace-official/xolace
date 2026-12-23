@@ -746,47 +746,6 @@ describe("a made kit goes with its maker's wishes", () => {
 		expect(await u.t.query(api.kits.mine.made, {})).toEqual([]);
 	});
 
-	it("a kit in review is no draft, and outlives its maker's copy, wipe and account", async () => {
-		const u = await asNewUser();
-		await withTools(u);
-		const { installId, kitId } = await saved(u);
-		const review = (id: Id<"kits">) =>
-			u.root.run(async (ctx) => {
-				const kit = await ctx.db.get("kits", id);
-				await ctx.db.patch("kits", id, {
-					pendingVersionId: kit?.liveVersionId,
-				});
-			});
-		await review(kitId);
-		expect(await u.t.query(api.kits.mine.made, {})).toMatchObject([
-			{ state: "none" },
-		]);
-
-		await u.t.mutation(api.kits.install.uninstall, { installId });
-		await settle(u);
-		const kept = { installs: 0, kits: 1, versions: 1 };
-		expect(await kitRows(u)).toEqual(kept);
-
-		// A draft made since still goes, past the one that stays.
-		await saved(u);
-		await u.root.mutation(internal.jobs.dataWipe.wipe, {
-			emotionalProfileId: u.profileId,
-		});
-		await settle(u);
-		expect(await kitRows(u)).toEqual(kept);
-
-		await u.root.run((ctx) =>
-			ctx.db.patch("users", u.userId, { accountStatus: "purging" })
-		);
-		await u.root.mutation(internal.jobs.accountDeletion.purgeUser, {
-			userId: u.userId,
-		});
-		await settle(u);
-		const kit = await u.root.run((ctx) => ctx.db.get("kits", kitId));
-		expect(kit?.credit).toEqual({ kind: "former" });
-		expect(kit?.makerUserId).toBeUndefined();
-	});
-
 	it("a kit whose review is over still outlives its maker's copy", async () => {
 		const u = await asNewUser();
 		await withTools(u);
@@ -798,7 +757,19 @@ describe("a made kit goes with its maker's wishes", () => {
 		await u.t.mutation(api.kits.install.uninstall, { installId });
 		await settle(u);
 
-		expect(await kitRows(u)).toEqual({ installs: 0, kits: 1, versions: 1 });
+		const kept = { installs: 0, kits: 1, versions: 1 };
+		expect(await kitRows(u)).toEqual(kept);
+		expect(await u.t.query(api.kits.mine.made, {})).toMatchObject([
+			{ state: "none" },
+		]);
+
+		// A draft made since still goes, past the one that stays.
+		const draft = await saved(u);
+		await u.t.mutation(api.kits.install.uninstall, {
+			installId: draft.installId,
+		});
+		await settle(u);
+		expect(await kitRows(u)).toEqual(kept);
 	});
 
 	it("the data wipe and account deletion take its words", async () => {

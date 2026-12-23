@@ -229,6 +229,14 @@ describe("notificationTapPlan", () => {
 		}
 	});
 
+	it("opens Your kits when there's news of one (#1244)", () => {
+		expect(notificationTapPlan({ type: "kit_news" }, null, 1, ON_TABS)).toEqual(
+			{
+				navigation: { action: "navigate", href: "/(protected)/kits" },
+			}
+		);
+	});
+
 	it("opens Gifts you've given when the giver's gift was claimed (#1032), without stacking a copy", () => {
 		expect(
 			notificationTapPlan({ type: "gift_claimed" }, null, 1, ON_TABS)

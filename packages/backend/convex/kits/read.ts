@@ -1,7 +1,7 @@
 import type { Infer } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
-import { linkOnlyTo } from "./links";
+import { shownUnchecked } from "./installItems";
 import { clientMaker, remixOf } from "./remix";
 import type {
 	clientItemValidator,
@@ -57,50 +57,65 @@ export function clientItem(item: KitItem): ClientItem {
 	return "contentKey" in item ? { ...base, contentKey: item.contentKey } : base;
 }
 
-/** A kit on the shelf with a live version, or null. */
+/** A kit on the shelf with a live version that opens something, or null. */
 export async function listedKit(
 	ctx: QueryCtx,
 	kit: Doc<"kits"> | null
 ): Promise<{ kit: Doc<"kits">; version: Doc<"kit_versions"> } | null> {
-	if (!kit?.liveVersionId || kit.shelf !== "listed") {
+	if (!kit?.liveVersionId || kit.shelf !== "listed" || kit.nothingLeft) {
 		return null;
 	}
 	const version = await ctx.db.get("kit_versions", kit.liveVersionId);
 	return version ? { kit, version } : null;
 }
 
-/** A kit of theirs that's off the shelf, in its live version, or null (#1240). */
+/**
+ * A kit of theirs they may still change, in the version they last saved, or
+ * null (#1240): off the shelf that's its live one, on it the one that waits to
+ * be reviewed (#1245), if they saved any since. A delisted one joins with #1247.
+ */
 export async function ownKit(
 	ctx: QueryCtx,
 	kit: Doc<"kits"> | null,
 	profileId: Id<"emotional_profiles">
 ): Promise<{ kit: Doc<"kits">; version: Doc<"kit_versions"> } | null> {
-	if (
-		!(kit?.liveVersionId && kit.shelf === "none") ||
-		kit.makerUserId !== profileId
-	) {
-		return null;
-	}
-	const version = await ctx.db.get("kit_versions", kit.liveVersionId);
-	return version ? { kit, version } : null;
+	const theirs =
+		kit?.makerUserId === profileId &&
+		(kit.shelf === "none" || kit.shelf === "listed");
+	const version = theirs ? await savedVersion(ctx, kit) : null;
+	return kit && version ? { kit, version } : null;
+}
+
+/** The version of a kit its maker last saved: what they see and edit. */
+export async function savedVersion(
+	ctx: QueryCtx,
+	kit: Doc<"kits">
+): Promise<Doc<"kit_versions"> | null> {
+	const id = kit.pendingVersionId ?? kit.liveVersionId;
+	return id ? await ctx.db.get("kit_versions", id) : null;
 }
 
 export async function kitCard(
 	ctx: QueryCtx,
 	kit: Doc<"kits">,
 	version: Doc<"kit_versions">,
-	/** Whose list it's in; a shelf card is the same for everyone. */
-	viewerId?: Id<"emotional_profiles">
+	/** Whose list it's in, and their copy; a shelf card is the same for everyone. */
+	viewer?: { id: Id<"emotional_profiles">; install: Doc<"kit_installs"> | null }
 ): Promise<KitCard> {
+	const unchecked =
+		viewer !== undefined &&
+		(await shownUnchecked(
+			ctx,
+			{ install: viewer.install, kit, version },
+			viewer.id
+		));
 	const remix = await remixOf(ctx, kit);
 	return {
 		coverKey: version.coverKey,
 		id: kit._id,
 		itemKinds: version.items.map((i) => i.kind),
-		...(viewerId && linkOnlyTo(kit, viewerId)
-			? { linkOnly: true as const }
-			: {}),
-		maker: clientMaker(kit, viewerId),
+		...(unchecked ? { linkOnly: true as const } : {}),
+		maker: clientMaker(kit, viewer && { unchecked, viewerId: viewer.id }),
 		name: version.name,
 		needs: await clientNeeds(ctx, kit.needs),
 		...(remix ? { remixOf: remix } : {}),

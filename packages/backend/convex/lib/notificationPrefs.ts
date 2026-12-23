@@ -63,7 +63,8 @@ export type PushGate =
 export async function featurePushGate(
 	ctx: MutationCtx,
 	emotionalProfileId: Id<"emotional_profiles">,
-	feature: PushFeature
+	/** Null for news with no switch of its own (a kit's review, #1196). */
+	feature: PushFeature | null
 ): Promise<PushGate> {
 	const user = await ctx.db
 		.query("users")
@@ -79,7 +80,7 @@ export async function featurePushGate(
 	if (!notifications?.enabled) {
 		return { open: false, why: "notifications_off" };
 	}
-	if (notifications[feature] === false) {
+	if (feature && notifications[feature] === false) {
 		return { open: false, why: "feature_off" };
 	}
 	return { notifications, open: true };

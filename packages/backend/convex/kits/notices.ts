@@ -1,13 +1,17 @@
-import { v } from "convex/values";
+import { type Infer, v } from "convex/values";
+import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import { type MutationCtx, mutation, query } from "../_generated/server";
 import { requireAuth } from "../lib/auth";
 import { beingErased } from "../memory/items";
+import { noticeOf } from "./reviews";
 import { kitsEnabled } from "./switch";
+import { type ReviewOutcome, reviewReasonValidator } from "./validators";
 
 /**
  * Quiet in-app notes about someone's kits (#1217): Your kits shows the unseen
- * ones, and nothing is ever pushed.
+ * ones. Only what a review decided is pushed too, saying nothing of it
+ * (`./push.ts`).
  */
 
 const NOTICES_SHOWN = 20;
@@ -62,6 +66,37 @@ export async function noteRemix(
 	});
 }
 
+/** What a review decided, for the kit's maker: here, and a push that says only that there's news. */
+export async function noteReview(
+	ctx: MutationCtx,
+	review: Doc<"kit_reviews">,
+	outcome: ReviewOutcome
+): Promise<void> {
+	const maker = review.makerUserId;
+	const kind = noticeOf(review, outcome);
+	if (!(maker && kind) || (await beingErased(ctx, maker))) {
+		return;
+	}
+	const noticeId = await ctx.db.insert("kit_notices", {
+		createdAt: Date.now(),
+		emotionalProfileId: maker,
+		kind,
+		kitId: review.kitId,
+		reviewId: review._id,
+	});
+	await ctx.scheduler.runAfter(0, internal.kits.push.send, { noticeId });
+}
+
+const noticeValidator = v.object({
+	id: v.id("kit_notices"),
+	kind: v.string(),
+	kitId: v.id("kits"),
+	kitName: v.string(),
+	/** The reviewer's own words, and why, when a review didn't list the kit. */
+	note: v.optional(v.string()),
+	reason: v.optional(reviewReasonValidator),
+});
+
 /**
  * Their unseen notes, newest first, each with its kit's name. An app skips a
  * `kind` it doesn't know. None with kits switched off.
@@ -80,22 +115,27 @@ export const list = query({
 			)
 			.order("desc")
 			.take(NOTICES_SHOWN);
-		const shown: { id: Id<"kit_notices">; kind: string; kitName: string }[] =
-			[];
-		for (const { _id, kind, kitId } of unseen) {
+		const shown: Infer<typeof noticeValidator>[] = [];
+		for (const { _id, kind, kitId, reviewId } of unseen) {
 			const kit = await ctx.db.get("kits", kitId);
 			const version = kit?.liveVersionId
 				? await ctx.db.get("kit_versions", kit.liveVersionId)
 				: null;
 			if (version) {
-				shown.push({ id: _id, kind, kitName: version.name });
+				const review = reviewId && (await ctx.db.get("kit_reviews", reviewId));
+				shown.push({
+					id: _id,
+					kind,
+					kitId,
+					kitName: version.name,
+					note: review?.note,
+					reason: review?.reason,
+				});
 			}
 		}
 		return shown;
 	},
-	returns: v.array(
-		v.object({ id: v.id("kit_notices"), kind: v.string(), kitName: v.string() })
-	),
+	returns: v.array(noticeValidator),
 });
 
 /** They've seen these: they don't show again. Anyone else's are left alone. */

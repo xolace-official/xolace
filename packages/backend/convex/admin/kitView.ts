@@ -1,0 +1,179 @@
+import { type Infer, v } from "convex/values";
+import type { Doc, Id } from "../_generated/dataModel";
+import type { QueryCtx } from "../_generated/server";
+import { contentAvailable } from "../kits/content";
+import { clientItem, clientNeeds } from "../kits/read";
+import { sentByMaker } from "../kits/reviews";
+import { makerPaused } from "../kits/standing";
+import {
+	clientItemValidator,
+	clientNeedValidator,
+	creditValidator,
+	makerTypeValidator,
+	reviewKindValidator,
+	reviewReasonValidator,
+	reviewStateValidator,
+	wordingFlagValidator,
+} from "../kits/validators";
+
+/**
+ * A kit as staff read it (#1244, #1228): the version, item by item, as the app
+ * draws it, plus who wrote each item's words, and its maker's standing. Never
+ * who installed one, or anything from a maker's memory or sessions.
+ */
+
+const MAKER_COUNT_MAX = 200;
+
+const staffItemValidator = v.object({
+	...clientItemValidator.fields,
+	draftedBy: v.union(v.literal("xolace"), v.literal("maker")),
+	/** What Xolace flagged and the maker kept. */
+	keptFlags: v.array(wordingFlagValidator),
+});
+
+export const staffVersionValidator = v.object({
+	coverKey: v.string(),
+	forWhen: v.string(),
+	id: v.id("kit_versions"),
+	items: v.array(staffItemValidator),
+	name: v.string(),
+	needs: v.array(clientNeedValidator),
+	number: v.number(),
+});
+
+export async function staffVersion(
+	ctx: QueryCtx,
+	kit: Doc<"kits">,
+	version: Doc<"kit_versions">
+): Promise<Infer<typeof staffVersionValidator>> {
+	const items: Infer<typeof staffItemValidator>[] = [];
+	for (const item of version.items) {
+		items.push({
+			...clientItem(item),
+			draftedBy: item.draftedBy,
+			keptFlags: item.keptFlags ?? [],
+			...((await contentAvailable(ctx, item))
+				? {}
+				: { unavailable: true as const }),
+		});
+	}
+	return {
+		coverKey: version.coverKey,
+		forWhen: version.forWhen,
+		id: version._id,
+		items,
+		name: version.name,
+		needs: await clientNeeds(ctx, kit.needs),
+		number: version.number,
+	};
+}
+
+export const staffReviewValidator = v.object({
+	/** It asks to look at a rejection again, with what its maker wrote (#1245). */
+	appeal: v.optional(v.object({ note: v.optional(v.string()) })),
+	/** Absent once the maker's data is erased. */
+	credit: v.optional(creditValidator),
+	decidedAt: v.optional(v.number()),
+	decidedBy: v.optional(v.string()),
+	dueAt: v.number(),
+	id: v.id("kit_reviews"),
+	/** Unset on a kit's first way onto the shelf. */
+	kind: v.optional(reviewKindValidator),
+	note: v.optional(v.string()),
+	reason: v.optional(reviewReasonValidator),
+	rulesVersion: v.optional(v.string()),
+	state: reviewStateValidator,
+	submittedAt: v.number(),
+	versionId: v.id("kit_versions"),
+});
+
+export const staffReview = (
+	review: Doc<"kit_reviews">
+): Infer<typeof staffReviewValidator> => ({
+	...(review.appealOf ? { appeal: { note: review.appealNote } } : {}),
+	credit: review.credit,
+	decidedAt: review.decidedAt,
+	decidedBy: review.decidedBy,
+	dueAt: review.dueAt,
+	id: review._id,
+	kind: review.kind,
+	note: review.note,
+	reason: review.reason,
+	rulesVersion: review.rulesVersion,
+	state: review.state,
+	submittedAt: review.submittedAt,
+	versionId: review.versionId,
+});
+
+export const staffMakerValidator = v.object({
+	/**
+	 * Kits of theirs that are delisted now. #1228 asks for delistings in the last
+	 * 90 days: that needs when each happened, which nothing records until
+	 * delisting is built (#1247), so nothing here may call it that yet.
+	 */
+	delisted: v.number(),
+	/** Their past reviews, by what was decided. */
+	past: v.object({
+		approved: v.number(),
+		changesAsked: v.number(),
+		rejected: v.number(),
+	}),
+	paused: v.boolean(),
+	/** For their credits page; staff only. Absent on a team or partner kit. */
+	profileId: v.optional(v.id("emotional_profiles")),
+	takenDown: v.number(),
+	type: makerTypeValidator,
+});
+
+export async function staffMaker(
+	ctx: QueryCtx,
+	type: Doc<"kits">["makerType"],
+	profileId: Id<"emotional_profiles"> | undefined
+): Promise<Infer<typeof staffMakerValidator>> {
+	const maker = {
+		delisted: 0,
+		past: { approved: 0, changesAsked: 0, rejected: 0 },
+		paused: false,
+		takenDown: 0,
+		type,
+	};
+	if (!profileId) {
+		return maker;
+	}
+	// Content that went away says nothing of its maker.
+	const decided = async (state: Doc<"kit_reviews">["state"]) => {
+		let count = 0;
+		for await (const review of ctx.db
+			.query("kit_reviews")
+			.withIndex("by_makerUserId_and_state", (q) =>
+				q.eq("makerUserId", profileId).eq("state", state)
+			)) {
+			count += sentByMaker(review) ? 1 : 0;
+			if (count === MAKER_COUNT_MAX) {
+				break;
+			}
+		}
+		return count;
+	};
+	const off = async (shelf: Doc<"kits">["shelf"]) =>
+		(
+			await ctx.db
+				.query("kits")
+				.withIndex("by_maker_and_shelf", (q) =>
+					q.eq("makerUserId", profileId).eq("shelf", shelf)
+				)
+				.take(MAKER_COUNT_MAX)
+		).length;
+	return {
+		...maker,
+		delisted: await off("delisted"),
+		past: {
+			approved: await decided("approved"),
+			changesAsked: await decided("changes_asked"),
+			rejected: await decided("rejected"),
+		},
+		paused: await makerPaused(ctx, profileId),
+		profileId,
+		takenDown: await off("taken_down"),
+	};
+}

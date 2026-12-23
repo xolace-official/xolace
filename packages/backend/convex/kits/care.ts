@@ -60,12 +60,14 @@ async function crisisIn(
 	return read.kind === "unavailable" ? phraseCrisis(line) : null;
 }
 
-/** Whether the line reads as a crisis; if so, it's raised for the team too. */
+/** Whether the words read as a crisis; if so, it's raised for the team too. */
 export async function readsAsCrisis(
 	ctx: ActionCtx,
-	forWhen: string
+	words: string,
+	/** How much of them anyone could have typed: the rest isn't read. */
+	maxChars: number = KIT_LIMITS.forWhenMaxChars
 ): Promise<boolean> {
-	const line = forWhen.trim().slice(0, KIT_LIMITS.forWhenMaxChars);
+	const line = words.trim().slice(0, maxChars);
 	const crisis = line ? await crisisIn(ctx, line) : null;
 	if (crisis) {
 		await ctx.runMutation(internal.kits.care.raise, crisis);

@@ -30,6 +30,7 @@ import {
 	HandshakeIcon,
 	HourglassIcon,
 	LibraryBigIcon,
+	ListChecksIcon,
 	type LucideIcon,
 	MusicIcon,
 	OctagonAlertIcon,
@@ -46,6 +47,8 @@ import { EmptyState } from "@/features/flux/empty-state";
 import { useImports } from "@/features/imports/imports-provider";
 import { RunStateBadge } from "@/features/imports/imports-screen";
 import { runLabel, TARGET_LABEL } from "@/features/imports/types";
+import { kitsAttention } from "@/features/kits/queue/review-model";
+import { useKitWorkload } from "@/features/kits/queue/use-kit-workload";
 import { useLibrary } from "@/features/library/library-provider";
 import { formatDate } from "@/features/library/types";
 import { makeAttention } from "@/features/make/make-model";
@@ -72,6 +75,7 @@ const KIND_STYLE: Record<AttentionKind, { icon: LucideIcon; tone: string }> = {
 	consent: { icon: HandshakeIcon, tone: "bg-ember-soft text-ember-text" },
 	failed: { icon: OctagonAlertIcon, tone: "bg-coral-soft text-coral-text" },
 	hub: { icon: EyeOffIcon, tone: "bg-sky-soft text-sky-text" },
+	kits: { icon: ListChecksIcon, tone: "bg-sky-soft text-sky-text" },
 	make: { icon: MusicIcon, tone: "bg-coral-soft text-coral-text" },
 	permission: { icon: HourglassIcon, tone: "bg-ember-soft text-ember-text" },
 	safety: { icon: ShieldAlertIcon, tone: "bg-ember-soft text-ember-text" },
@@ -89,7 +93,9 @@ export function OverviewScreen() {
 	} = useImports();
 	const { entries, hubs, sources } = library.state;
 	const make = useMakeSettings();
+	const { workload } = useKitWorkload();
 	const attention = [
+		...(workload ? kitsAttention(workload) : []),
 		...(make ? makeAttention(make) : []),
 		...needsAttention({
 			entries,
@@ -123,8 +129,8 @@ export function OverviewScreen() {
 					</PageHeaderActions>
 				</PageHeaderHeading>
 				<PageHeaderDescription>
-					What needs someone across Library, Audio and Make, and the latest
-					imports.
+					What needs someone across Library, Audio, Make and Support kits, and
+					the latest imports.
 				</PageHeaderDescription>
 			</PageHeader>
 

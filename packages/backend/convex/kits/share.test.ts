@@ -467,7 +467,7 @@ describe("the check before a link goes out", () => {
 			plain("Tea", { note: "for when I want to kill myself" }),
 			plain("Sleep"),
 		]);
-		while (await maker.t.mutation(internal.kits.share.beginCheck, {})) {
+		while (await maker.t.mutation(internal.kits.wordsCheck.beginCheck, {})) {
 			// Uses up the day's checks.
 		}
 

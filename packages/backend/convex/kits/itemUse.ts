@@ -7,6 +7,7 @@ import {
 	closed,
 	done,
 	itemChangeResult,
+	sayableItem,
 	sayableItemName,
 	theirInstalledItem,
 	unavailable,
@@ -44,7 +45,7 @@ export const timer = query({
 		if (!found) {
 			return null;
 		}
-		const { entry, install, item } = found;
+		const { entry, install, item, makers } = found;
 		if (!(item.kind === "plain" && item.action?.kind === "timer")) {
 			return null;
 		}
@@ -52,10 +53,11 @@ export const timer = query({
 		const version = await ctx.db.get("kit_versions", install.versionId);
 		const sayable =
 			kit && version
-				? await sayableItemName(ctx, item.name, {
-						name: version.name,
-						needs: kit.needs,
-					})
+				? await sayableItemName(
+						ctx,
+						(await sayableItem(ctx, profile._id, entry, makers)).name,
+						{ name: version.name, needs: kit.needs }
+					)
 				: undefined;
 		return {
 			minutes: entry.timerMinutes ?? item.action.minutes,
@@ -70,7 +72,7 @@ export const timer = query({
 			name: v.string(),
 			/**
 			 * The item's name as its end notice may show it on a lock screen
-			 * (#1250): absent when it touches care or shares a word with the
+			 * (#1250), the maker's own while personal memory is off: absent when it touches care or shares a word with the
 			 * kit's name or needs, and the notice then names nothing.
 			 */
 			sayable: v.optional(v.string()),

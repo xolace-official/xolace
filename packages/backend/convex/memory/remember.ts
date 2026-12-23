@@ -4,7 +4,13 @@ import {
 } from "convex/server";
 import { ConvexError, type Infer, v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
-import { mutation, type QueryCtx, query } from "../_generated/server";
+import {
+	type MutationCtx,
+	mutation,
+	type QueryCtx,
+	query,
+} from "../_generated/server";
+import { type EditedFields, editedFields, editKitTool } from "../kits/edits";
 import { ownToolsGone } from "../kits/ownTools";
 import { requireAuth } from "../lib/auth";
 import { clientNow, queryNowArg } from "../lib/queryClock";
@@ -13,6 +19,7 @@ import { admitCorrection, isCorrectable } from "./correctionPolicy";
 import { doNotRecordOf, wordsToBlock } from "./doNotRecord";
 import { forgetItems, recordTopic, undoForget as undo } from "./forget";
 import {
+	kitToolById,
 	type MemoryAccess,
 	memoryAccess,
 	type RememberedItem,
@@ -234,6 +241,22 @@ async function ownItem(
 	return item && !isKitTool(item) ? item : null;
 }
 
+const gone = () =>
+	new ConvexError({
+		code: ERROR_CODES.memoryItemGone,
+		message: "That memory is gone.",
+	});
+const refused = () =>
+	new ConvexError({
+		code: ERROR_CODES.memoryCorrectionRefused,
+		message: "Xolace can't keep that.",
+	});
+const neverLearn = () =>
+	new ConvexError({
+		code: ERROR_CODES.memoryCorrectionNeverLearn,
+		message: "That's on their Never learn list.",
+	});
+
 async function theirItem(
 	ctx: QueryCtx,
 	itemId: Id<"memory_items">
@@ -241,10 +264,7 @@ async function theirItem(
 	const access = await screenAccess(ctx);
 	const item = await ownItem(ctx, access, itemId, Date.now());
 	if (!item) {
-		throw new ConvexError({
-			code: ERROR_CODES.memoryItemGone,
-			message: "That memory is gone.",
-		});
+		throw gone();
 	}
 	return { access, item };
 }
@@ -276,14 +296,48 @@ export const decline = mutation({
 	returns: v.null(),
 });
 
+/** A kit tool in their words (#1243), or the refusal a correction answers. */
+async function correctKitTool(
+	ctx: MutationCtx,
+	tool: Doc<"memory_items">,
+	name: string,
+	fields: EditedFields
+): Promise<null> {
+	const said = await editKitTool(ctx, tool, { ...fields, name });
+	switch (said) {
+		case "gone":
+			throw gone();
+		case "refused":
+			throw refused();
+		case "never_learn":
+			throw neverLearn();
+		default:
+			return null;
+	}
+}
+
 /**
  * Correct an item in their words: a new version every reader sees in place of
  * the old one, as a correction by talking makes. Refused with
  * `memoryCorrectionRefused` when memory can't keep it.
+ *
+ * An item of an installed kit is edited here too (#1243), by its tool's id:
+ * `text` is its name and `tool` the rest, each part left out staying as it is.
+ * It keeps its kit, and the installed kit marks it edited. `tool` means nothing
+ * on any other item.
  */
 export const correct = mutation({
-	args: { itemId: v.id("memory_items"), text: v.string() },
-	handler: async (ctx, { itemId, text }) => {
+	args: {
+		itemId: v.id("memory_items"),
+		text: v.string(),
+		tool: v.optional(editedFields),
+	},
+	handler: async (ctx, { itemId, text, tool }) => {
+		const { profile } = await requireAuth(ctx);
+		const kitTool = await kitToolById(ctx, profile._id, itemId);
+		if (kitTool) {
+			return await correctKitTool(ctx, kitTool, text, tool ?? {});
+		}
 		const { access, item } = await theirItem(ctx, itemId);
 		const words = text.trim();
 		const candidate = { item, quote: words, text: words };
@@ -293,17 +347,11 @@ export const correct = mutation({
 			words.length <= MEMORY_CORRECTION_MAX_CHARS &&
 			admitCorrection(candidate, source, []);
 		if (!admitted) {
-			throw new ConvexError({
-				code: ERROR_CODES.memoryCorrectionRefused,
-				message: "Xolace can't keep that.",
-			});
+			throw refused();
 		}
 		const never = await doNotRecordOf(ctx, access.profileId);
 		if (!admitCorrection(candidate, source, never.flatMap(wordsToBlock))) {
-			throw new ConvexError({
-				code: ERROR_CODES.memoryCorrectionNeverLearn,
-				message: "That's on their Never learn list.",
-			});
+			throw neverLearn();
 		}
 		await correctOnScreen(ctx, access.profileId, access.generation, {
 			id: item._id,

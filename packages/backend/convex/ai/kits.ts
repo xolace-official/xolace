@@ -7,8 +7,7 @@ import { readsAsCrisis } from "../kits/care";
 import {
 	draftToolValidator,
 	madeFromValidator,
-	plainActionValidator,
-	wordingFlagValidator,
+	suggestionValidator,
 } from "../kits/validators";
 import { within } from "../lib/deadline";
 import { rateLimiter } from "../lib/rateLimits";
@@ -17,6 +16,7 @@ import { recordAnthropicCall } from "../memory/costLedger";
 import {
 	buildKitDraftPrompt,
 	type KitDraftReply,
+	offeredWords,
 	parseKitDraft,
 	type ScratchAsk,
 	type WordingSuggestion,
@@ -31,21 +31,6 @@ import {
 const KIT_DRAFT_MODEL = CLASSIFIER_MODEL;
 const KIT_DRAFT_MAX_TOKENS = 2500;
 const DRAFT_DEADLINE_MS = 20_000;
-
-/**
- * What Xolace flags in an item's words, and its wording for them, whole
- * fields, to take or leave. A flag can come with no wording at all.
- */
-const suggestionValidator = v.object({
-	action: v.optional(plainActionValidator),
-	flags: v.array(wordingFlagValidator),
-	howToTell: v.optional(v.string()),
-	name: v.optional(v.string()),
-	/** Their words it flagged ("Kofi"); empty when it didn't say which. */
-	says: v.array(v.string()),
-	steps: v.optional(v.array(v.string())),
-	whenToUse: v.optional(v.string()),
-});
 
 const draftItemValidator = v.object({
 	...draftToolValidator.fields,
@@ -121,18 +106,7 @@ function withSuggestion(
 	if (!said) {
 		return { ...tool, draftedBy: "maker" };
 	}
-	const { slot, ...words } = said;
-	// Only a plain item can hold a slot, and only where it does nothing yet:
-	// content keeps what it opens, and a timer its minutes.
-	const slotAction =
-		slot && tool.kind === "plain" && tool.action?.kind !== "timer"
-			? { action: { kind: "reach_out" as const, slot } }
-			: {};
-	return {
-		...tool,
-		draftedBy: "maker",
-		suggestion: { ...words, ...slotAction },
-	};
+	return { ...tool, draftedBy: "maker", suggestion: offeredWords(tool, said) };
 }
 
 /**
@@ -181,12 +155,21 @@ function draftedItems(
  * - `remix`: from the items of `remixOfKitId`, a kit they have; its line, needs
  *   and cover come along.
  *
- * An item that opens a vent or a reflection is left out of the draft's prompt,
- * whoever wrote it, and comes back as it is. What #1189 rules out is its words
- * steering someone else's session as a prompt, not reading them: the check
- * before a link goes out reads every item (`./kitWording.ts`). Past the daily limit, or when the
- * model doesn't answer, the draft still comes with its items
- * (`wordsChecked: false`); from scratch, those are the tools that keep helping.
+ * What stays out of the draft's prompt, and comes back as it is, with no
+ * suggestion:
+ * - an item that opens a vent or a reflection, whoever wrote it (#1189);
+ * - remixing, an item whose words Xolace never checked for them (`unchecked`:
+ *   a link-only kit's, or a version never reviewed). A stranger's words never
+ *   steer someone else's session (#1189), and the reply does land in the
+ *   remixer's: it names their kit and offers them rewrites. Framing the words
+ *   as data isn't enough; Talk leaves the same tools out (`talk/remember.ts`).
+ *   Words Xolace reviewed for the shelf may go, as they do to Talk.
+ *
+ * The check before a link goes out (`./kitWording.ts`) reads a maker's own
+ * kit, in their own session, which is a different case. Past the daily limit,
+ * or when the model doesn't answer or nothing is left to send, the draft still
+ * comes with its items (`wordsChecked: false`); from scratch, those are the
+ * tools that keep helping.
  */
 export const draft = action({
 	args: {
@@ -216,8 +199,14 @@ export const draft = action({
 			return { code: "crisis", ok: false };
 		}
 		const { kit, needs, profileId, tools, xolaces } = input;
+		const unchecked = new Set(input.unchecked);
 		const sent = tools.filter(
-			(tool) => !(tool.kind === "vent" || tool.kind === "reflection")
+			(tool) =>
+				!(
+					tool.kind === "vent" ||
+					tool.kind === "reflection" ||
+					unchecked.has(tool.key)
+				)
 		);
 		const theirs = needs.filter((need) => args.needs?.includes(need.slug));
 		const scratch =

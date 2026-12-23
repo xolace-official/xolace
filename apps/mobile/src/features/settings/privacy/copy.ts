@@ -133,6 +133,14 @@ export const DELETE_COPY = {
 	confirmHint: "Can't be undone.",
 	failed: { description: "Please try again.", title: "Something went wrong" },
 	goes: "Goes",
+	/** On both sheets while support kits are on (#1245). */
+	kitRecord:
+		"If Xolace reviewed a support kit of yours, the team’s record of it: its name, when it’s for, and each thing in it with its steps and when to use it. Your notes, contacts and links go.",
+	/** On the data sheet while a support kit of theirs is with the team (#1245). */
+	kitWaiting: {
+		appeal: "The other look at your support kit. You can’t ask again",
+		review: "The review of your support kit",
+	},
 	plusBilling: {
 		android:
 			"Xolace+ billing, which is Google Play’s: cancel it in Google Play",

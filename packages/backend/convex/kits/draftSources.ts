@@ -6,7 +6,13 @@ import { SPECIALTIES } from "../lib/specialties";
 import { entriesMatching, queryWords } from "../library/search";
 import { memoryAccess, type ToolForKit, toolsForKit } from "../memory/gate";
 import { contentAvailable } from "./content";
-import { installOf, KEPT_FOR_COPIES } from "./installItems";
+import {
+	entryUnchecked,
+	installOf,
+	KEPT_FOR_COPIES,
+	sayableItem,
+} from "./installItems";
+import { linkOnlyTo } from "./links";
 import { itemsShown } from "./page";
 import type { draftToolValidator, KitItem } from "./validators";
 
@@ -231,28 +237,49 @@ async function remixedItem(
 
 /**
  * The original's items as a remix starts with them, in its order: the ones they
- * removed from their kit are there, not picked. Left behind: the original
+ * removed from their kit are there, not picked, and so is what's past a kit's
+ * limit, since a copy keeps what its maker dropped (#1243). Left behind: the original
  * maker's notes ("why it helped me" is theirs to say) and their piece, which
  * only they can put in a kit. An item whose content is gone stays as a plain
- * item.
+ * item. With personal memory off, an item they reworded starts in its maker's
+ * words (`sayableItem`).
+ *
+ * `unchecked` keys the items whose words Xolace never checked for them
+ * (`entryUnchecked`, as Talk asks): a link-only kit's, or a version never
+ * reviewed. The draft keeps those away from the model, since a stranger's
+ * words never steer someone else's session (#1189).
  */
 export async function remixedItems(
 	ctx: QueryCtx,
 	profileId: Id<"emotional_profiles">,
-	{
-		install,
-		version,
-	}: { install: Doc<"kit_installs">; version: Doc<"kit_versions"> }
-): Promise<DraftTool[]> {
+	original: {
+		install: Doc<"kit_installs">;
+		kit: Doc<"kits">;
+		version: Doc<"kit_versions">;
+	}
+): Promise<{ tools: DraftTool[]; unchecked: string[] }> {
+	const { install, kit, version } = original;
 	const removed = new Set(
 		install.items.filter((entry) => entry.removed).map((e) => e.itemKey)
 	);
-	const items: DraftTool[] = [];
-	for (const item of await itemsShown(ctx, version, install)) {
+	const tools: DraftTool[] = [];
+	const unchecked: string[] = [];
+	let room: number = KIT_LIMITS.itemsMax;
+	for (const item of await itemsShown(ctx, version, install, sayableItem)) {
 		const started = await remixedItem(ctx, profileId, item);
-		if (started) {
-			items.push({ ...started, picked: !removed.has(item.itemKey) });
+		if (!started) {
+			continue;
+		}
+		const picked = !removed.has(item.itemKey) && room > 0;
+		tools.push({ ...started, picked });
+		room -= picked ? 1 : 0;
+		const entry = install.items.find((e) => e.itemKey === item.itemKey);
+		const neverChecked = entry
+			? await entryUnchecked(ctx, original, entry)
+			: linkOnlyTo(kit, version, profileId);
+		if (neverChecked) {
+			unchecked.push(item.itemKey);
 		}
 	}
-	return items;
+	return { tools, unchecked };
 }

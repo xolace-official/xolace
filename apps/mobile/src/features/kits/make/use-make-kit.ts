@@ -1,7 +1,6 @@
 import { captureException } from "@sentry/react-native";
 import { api } from "@xolace/backend/api";
-import { useAction, useMutation, useQuery } from "convex/react";
-import type { FunctionReturnType } from "convex/server";
+import { useAction, useQuery } from "convex/react";
 import { randomUUID } from "expo-crypto";
 import { router, useNavigation } from "expo-router";
 import { useState } from "react";
@@ -23,18 +22,13 @@ import {
 	type MakeKit,
 	type MakeStep,
 	nextStep,
-	saveArgs,
 	toggleItem,
 	toggleNeed,
 } from "./make-model";
 import { contentItem, openingItem, ownItem } from "./new-items";
 import { type DraftPhase, type MakeWay, useDraft } from "./use-draft";
+import { type Saved, type SaveRefusal, useSaveKit } from "./use-save-kit";
 import { editItem, keepMine, takeSuggestion } from "./wording";
-
-type Saved = Extract<
-	FunctionReturnType<typeof api.kits.make.save>,
-	{ ok: true }
->;
 
 function stateOf(
 	phase: DraftPhase,
@@ -56,12 +50,9 @@ function stateOf(
 		: { phase };
 }
 
-/** Why it didn't save: a remix can't be saved once its original is gone. */
-const refusal = (
-	code: Exclude<FunctionReturnType<typeof api.kits.make.save>, Saved>["code"],
-	from: MakeWay["from"]
-): string =>
-	code === "closed" && from === "remix"
+/** Why it didn't save: a kit gone since, whether they were remixing or changing it. */
+const refusal = (code: SaveRefusal, from: MakeWay["from"]): string =>
+	code === "closed" && (from === "remix" || from === "edit")
 		? MAKE_KIT.closedRemix
 		: MAKE_KIT.save[code];
 
@@ -73,17 +64,17 @@ const openStep = (step: MakeStep) =>
 
 /**
  * Making a kit (#1191) from their own tools, from scratch or from a kit they
- * have (#1239): holds what the maker does to Xolace's draft (`useDraft`) and
+ * have (#1239), or changing one they made (#1243): holds what the maker does to Xolace's draft (`useDraft`) and
  * saves it. Nothing is kept before Save, so leaving drops the draft. The
  * server sends `kit_made`.
  */
 export function useMakeKit(openedAs: MakeWay): MakeKitScreenData {
 	// As it opened: going back to the overview (`dismissTo`) drops the route's params.
 	const [way] = useState(openedAs);
-	const { from, prompted, remixOfKitId } = way;
+	const { from, kitId } = way;
 	const { ask, care, kit, phase, setCare, setKit } = useDraft(way);
 	const checkLine = useAction(api.kits.care.check);
-	const saveKit = useMutation(api.kits.make.save);
+	const saveKit = useSaveKit(way);
 	const needs = useQuery(api.kits.make.needs);
 	/** Names this kit to the composer, which keeps its piece's words under it. */
 	const [pieceKey] = useState(randomUUID);
@@ -132,15 +123,15 @@ export function useMakeKit(openedAs: MakeWay): MakeKitScreenData {
 			if (!kit) {
 				return;
 			}
+			// Out here: the React Compiler skips a file with `??` inside a try.
+			const changed = { from: "installed", kitId: kitId ?? "" } as const;
 			try {
 				if (await readsAsCrisis(kit)) {
 					Keyboard.dismiss();
 					setCare(true);
 					return;
 				}
-				const result = await saveKit(
-					saveArgs(kit, { now: Date.now(), prompted, remixOfKitId })
-				);
+				const result = await saveKit(kit);
 				if (!result.ok) {
 					toast(refusal(result.code, from), { variant: "warning" });
 					return;
@@ -150,7 +141,16 @@ export function useMakeKit(openedAs: MakeWay): MakeKitScreenData {
 				if (!stillOpen()) {
 					return;
 				}
-				setSaved(result);
+				if (!result.saved) {
+					// Changed: back to its page, which says if the link is still behind.
+					toast(MAKE_KIT.saved.changes, { haptic: playAffirmativePress });
+					router.dismissTo({
+						params: changed,
+						pathname: "/kits/[kitId]",
+					});
+					return;
+				}
+				setSaved(result.saved);
 				playAffirmativePress();
 				router.dismissTo("/kits/make");
 			} catch (error) {

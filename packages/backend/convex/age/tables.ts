@@ -1,6 +1,7 @@
 import { defineTable } from "convex/server";
 import { v } from "convex/values";
 import { platformValidator } from "../lib/validators";
+import { ageSurfaceValidator } from "./validators";
 
 export const ageTables = {
 	age_declarations: defineTable({
@@ -10,7 +11,7 @@ export const ageTables = {
 		platform: platformValidator,
 		promptVersion: v.string(),
 		source: v.literal("self"),
-		surface: v.union(v.literal("xolacer_chat"), v.literal("letters")),
+		surface: ageSurfaceValidator,
 		userId: v.id("users"),
 	}).index("by_user_declared", ["userId", "declaredAt"]),
 };

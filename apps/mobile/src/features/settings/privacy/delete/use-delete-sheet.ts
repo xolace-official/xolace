@@ -1,13 +1,17 @@
 import { useAuth } from "@clerk/expo";
 import { api } from "@xolace/backend/api";
-import { useMutation } from "convex/react";
+import { useMutation, useQuery } from "convex/react";
 import { router, useNavigation } from "expo-router";
 import { useEffect, useState } from "react";
 import { toast } from "@/components/shared/toast";
 import { usePlusEntitlement } from "@/features/purchases/use-plus-entitlement";
 import { DELETE_COPY, type SheetKind } from "@/features/settings/privacy/copy";
 import type { DeleteSheet } from "@/features/settings/privacy/delete/delete-sheet-data";
-import { deletionAlreadyRequested } from "@/features/settings/privacy/privacy-model";
+import {
+	deletionAlreadyRequested,
+	kitRecord,
+	kitWaiting,
+} from "@/features/settings/privacy/privacy-model";
 import { convexErrorCode } from "@/lib/convex-error-code";
 import { useSingleFlight } from "@/lib/use-single-flight";
 import { clearingWidget } from "@/lib/widgets/widget-store";
@@ -30,6 +34,14 @@ export function useDeleteSheet(
 	const flight = useSingleFlight();
 	const [deleted, setDeleted] = useState(false);
 	const locked = flight.busy || deleted;
+	// Null with kits switched off: nothing is said of them then. Not asked once
+	// they confirm, since a deleted account may not ask, and the sheet goes on
+	// saying what it said.
+	const asked = useQuery(api.kits.mine.made, locked ? "skip" : {});
+	const [made, setMade] = useState(asked);
+	if (asked !== undefined && asked !== made) {
+		setMade(asked);
+	}
 
 	// biome-ignore lint/plugin/no-unreasoned-effect: turns the navigator's swipe-to-close off while deletion is locked.
 	useEffect(() => {
@@ -84,6 +96,12 @@ export function useDeleteSheet(
 				}
 			},
 		},
-		state: { busy: flight.busy, deleted, kind, plus: status },
+		state: {
+			busy: flight.busy,
+			deleted,
+			kind,
+			kits: { record: kitRecord(made), waiting: kitWaiting(made) },
+			plus: status,
+		},
 	};
 }

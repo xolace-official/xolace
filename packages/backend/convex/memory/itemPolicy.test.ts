@@ -155,6 +155,7 @@ describe("numbers and addresses", () => {
 		["an ID shaped like a date", "Their ID is 123-45-6789."],
 		["an impossible date holding a number", "Their code is 45/67/8901."],
 		["a street address", "They live at 14 Elm Street."],
+		["an address a walk away", "A 20 minute walk to 14 Elm Street."],
 		["a postcode", "They live near SW1A 1AA."],
 		["an email address", "Their email is ade@example.com."],
 	])("drops %s", (_case, text) => {

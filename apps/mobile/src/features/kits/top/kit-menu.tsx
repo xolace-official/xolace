@@ -3,13 +3,34 @@ import Edit from "@expo/material-symbols/edit.xml";
 import LinkOff from "@expo/material-symbols/link_off.xml";
 import MoreVert from "@expo/material-symbols/more_vert.xml";
 import ShareIcon from "@expo/material-symbols/share.xml";
+import Storefront from "@expo/material-symbols/storefront.xml";
 import { Stack } from "expo-router";
 import { Alert } from "react-native";
 import { KIT_PAGE } from "../copy";
 import { useKitPageScreen, useReadyKit } from "../kit-page-data";
 import { KIT_SHARE } from "../share/copy";
+import { KIT_SUBMIT } from "../submit/copy";
 
-const IOS = process.env.EXPO_OS === "ios";
+const ICONS =
+	process.env.EXPO_OS === "ios"
+		? ({
+				edit: "pencil",
+				more: "ellipsis",
+				remix: "square.and.pencil",
+				remove: "trash",
+				send: "square.and.arrow.up",
+				shelf: "books.vertical",
+				stop: "xmark.circle",
+			} as const)
+		: {
+				edit: Edit,
+				more: MoreVert,
+				remix: Edit,
+				remove: Delete,
+				send: ShareIcon,
+				shelf: Storefront,
+				stop: LinkOff,
+			};
 
 interface Confirm {
 	body: string;
@@ -32,15 +53,24 @@ const confirmed = (copy: Confirm, onPress: () => void) =>
 
 /**
  * The page's ⋯ menu, when there's something in it. Send a link, where they may
- * (#1240). On their copy: Make your own from this (#1239), not on a kit they
- * made; and Remove from my kits, disabled while a change to their copy runs
+ * (#1240), and on a kit of theirs, Put it on the shelf (#1244). On their copy: Make your own from this (#1239), not on a kit they
+ * made, which they Edit instead (#1243); and Remove from my kits, disabled while a change to their copy runs
  * (#1236). On a kit of theirs with a link: Stop sharing. The last two confirm
  * first. Report joins with #1247.
  */
 export function KitMenu() {
 	const { actions, share } = useKitPageScreen();
-	const { canShare, changing, installed, isMaker, neverShared, sharing } =
-		useReadyKit();
+	const {
+		canEdit,
+		canShare,
+		canSubmit,
+		changing,
+		installed,
+		isMaker,
+		neverShared,
+		onShelf,
+		sharing,
+	} = useReadyKit();
 	if (!(canShare || installed || sharing)) {
 		return null;
 	}
@@ -51,29 +81,39 @@ export function KitMenu() {
 		<Stack.Toolbar placement="right">
 			<Stack.Toolbar.Menu
 				accessibilityLabel={KIT_PAGE.menu.more}
-				icon={IOS ? "ellipsis" : MoreVert}
+				icon={ICONS.more}
 			>
 				{canShare ? (
 					<Stack.Toolbar.MenuAction
 						disabled={share.busy}
-						icon={IOS ? "square.and.arrow.up" : ShareIcon}
+						icon={ICONS.send}
 						onPress={share.send}
 					>
 						{KIT_SHARE.send}
 					</Stack.Toolbar.MenuAction>
 				) : null}
-				{installed && !isMaker ? (
+				{canSubmit ? (
 					<Stack.Toolbar.MenuAction
-						icon={IOS ? "square.and.pencil" : Edit}
-						onPress={actions.remix}
+						icon={ICONS.shelf}
+						onPress={actions.putOnShelf}
 					>
+						{onShelf ? KIT_SUBMIT.putUpdate : KIT_SUBMIT.put}
+					</Stack.Toolbar.MenuAction>
+				) : null}
+				{canEdit ? (
+					<Stack.Toolbar.MenuAction icon={ICONS.edit} onPress={actions.editKit}>
+						{KIT_PAGE.menu.edit}
+					</Stack.Toolbar.MenuAction>
+				) : null}
+				{installed && !isMaker ? (
+					<Stack.Toolbar.MenuAction icon={ICONS.remix} onPress={actions.remix}>
 						{KIT_PAGE.menu.makeYourOwn}
 					</Stack.Toolbar.MenuAction>
 				) : null}
 				{sharing ? (
 					<Stack.Toolbar.MenuAction
 						destructive
-						icon={IOS ? "xmark.circle" : LinkOff}
+						icon={ICONS.stop}
 						onPress={() => confirmed(KIT_SHARE.stop, actions.stopSharing)}
 					>
 						{KIT_SHARE.stop.button}
@@ -83,7 +123,7 @@ export function KitMenu() {
 					<Stack.Toolbar.MenuAction
 						destructive
 						disabled={Boolean(changing)}
-						icon={IOS ? "trash" : Delete}
+						icon={ICONS.remove}
 						onPress={() =>
 							confirmed(
 								{ ...removal, body: isMaker ? madeBody : body },

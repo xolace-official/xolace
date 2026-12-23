@@ -5,14 +5,20 @@ import { useEffect, useEffectEvent } from "react";
 import {
 	knownNotices,
 	type RemixNotice,
+	type ReviewNotice,
 	remixNotices,
+	reviewNotices,
 } from "./your-kits-model";
 
 /**
- * Quiet notices on kits of theirs that others remixed (#1239). Seen once they
+ * Quiet notices on kits of theirs: others remixed one (#1239), or the team
+ * decided on one (#1244). Seen once they
  * leave Your kits, not on opening it: marked then, they'd go while being read.
  */
-export function useKitNotices(): RemixNotice[] {
+export function useKitNotices(): {
+	remixed: RemixNotice[];
+	reviewed: ReviewNotice[];
+} {
 	const notices = knownNotices(useQuery(api.kits.notices.list) ?? []);
 	const markSeen = useMutation(api.kits.notices.markSeen);
 	const leave = useEffectEvent(() => {
@@ -24,5 +30,5 @@ export function useKitNotices(): RemixNotice[] {
 	});
 	// biome-ignore lint/plugin/no-unreasoned-effect: tells the server (Convex) the notices were seen when the screen closes.
 	useEffect(() => () => leave(), []);
-	return remixNotices(notices);
+	return { remixed: remixNotices(notices), reviewed: reviewNotices(notices) };
 }

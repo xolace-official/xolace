@@ -6,6 +6,7 @@ import { platformValidator } from "../lib/validators";
 import { posthog } from "../posthog";
 import { ageStatusOn, ageStatusValidator, isDateOfBirth } from "./ageStatus";
 import { effectiveAgeStatus, latestDeclaration, userLocalDay } from "./status";
+import { ageSurfaceValidator } from "./validators";
 
 /**
  * Records the caller's date of birth, asked at the gate that needs it.
@@ -20,7 +21,7 @@ export const declare = mutation({
 		dateOfBirth: v.string(),
 		platform: platformValidator,
 		promptVersion: v.string(),
-		surface: v.union(v.literal("xolacer_chat"), v.literal("letters")),
+		surface: ageSurfaceValidator,
 	},
 	handler: async (ctx, args) => {
 		const { profile, user } = await requireAuth(ctx);

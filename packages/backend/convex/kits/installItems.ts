@@ -1,12 +1,22 @@
 import { v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
-import { filledPerson, type MemoryAccess } from "../memory/gate";
+import {
+	filledPerson,
+	kitToolOnChain,
+	type MemoryAccess,
+	personalMemoryOn,
+} from "../memory/gate";
 import { tokensOf, touchesCare, wordsOf } from "../memory/itemPolicy";
 import { isKitTool, kitSourceOf } from "../memory/kitTools";
 import { linkOnlyTo } from "./links";
 import type { InstallItem, KitItem } from "./validators";
 
+/** A refusal the app reads by its code. */
+export const refused = <C extends string>(code: C) => ({
+	code,
+	ok: false as const,
+});
 export const closed = { code: "closed" as const, ok: false as const };
 export const unavailable = { code: "unavailable" as const, ok: false as const };
 export const done = { ok: true as const };
@@ -48,10 +58,86 @@ export function installOf(
 		.first();
 }
 
+/** The version of a kit with this number. */
+export const versionNumbered = (
+	ctx: QueryCtx,
+	kitId: Id<"kits">,
+	number: number
+) =>
+	ctx.db
+		.query("kit_versions")
+		.withIndex("by_kit_and_number", (q) =>
+			q.eq("kitId", kitId).eq("number", number)
+		)
+		.unique();
+
+/** The maker's item an entry holds: in the version it last took its words from. */
+export async function makersItem(
+	ctx: QueryCtx,
+	kitId: Id<"kits">,
+	entry: Pick<InstallItem, "itemKey" | "version">
+): Promise<KitItem | null> {
+	const version = await versionNumbered(ctx, kitId, entry.version);
+	return version?.items.find((i) => i.itemKey === entry.itemKey) ?? null;
+}
+
 /**
- * One item of their installed copy, with the words of the version it last
- * took: null when the copy isn't theirs, its kit is gone or taken down, or the
- * item was removed.
+ * An item as they hold it: in their own words once they edited it (#1243). For
+ * them to read; what an AI or a lock screen may say is `sayableItem`.
+ */
+export async function inTheirWords(
+	ctx: QueryCtx,
+	profileId: Id<"emotional_profiles">,
+	entry: InstallItem,
+	item: KitItem
+): Promise<KitItem> {
+	const tool =
+		entry.userEditedAt === undefined
+			? null
+			: (await kitToolOnChain(ctx, profileId, entry.toolId))?.tool;
+	return tool
+		? {
+				...item,
+				howToTell: tool.howToTell ?? "",
+				name: tool.name ?? item.name,
+				steps: tool.steps,
+				whenToUse: tool.whenToUse,
+			}
+		: item;
+}
+
+/** The installed copy a kit tool is from, and its entry there; null once neither has it. */
+export async function copyOfTool(
+	ctx: QueryCtx,
+	tool: Pick<Doc<"memory_items">, "_id" | "chainId" | "fromKit" | "source">
+): Promise<{ entry: InstallItem; install: Doc<"kit_installs"> } | null> {
+	const source = kitSourceOf(tool);
+	const installId =
+		source && ctx.db.normalizeId("kit_installs", source.installId);
+	const install = installId && (await ctx.db.get("kit_installs", installId));
+	const chain = tool.chainId ?? tool._id;
+	const entry = install?.items.find((i) => i.toolId === chain);
+	return install && entry ? { entry, install } : null;
+}
+
+/**
+ * An item in the words an AI or a lock screen may use: theirs while personal
+ * memory is on, the maker's while it's off.
+ */
+export async function sayableItem(
+	ctx: QueryCtx,
+	profileId: Id<"emotional_profiles">,
+	entry: InstallItem,
+	item: KitItem
+): Promise<KitItem> {
+	return (await personalMemoryOn(ctx, profileId))
+		? await inTheirWords(ctx, profileId, entry, item)
+		: item;
+}
+
+/**
+ * One item of their installed copy, as they hold it (`inTheirWords`): null when
+ * the copy isn't theirs, its kit is gone or taken down, or the item was removed.
  */
 export async function theirInstalledItem(
 	ctx: QueryCtx,
@@ -62,6 +148,8 @@ export async function theirInstalledItem(
 	entry: InstallItem;
 	install: Doc<"kit_installs">;
 	item: KitItem;
+	/** The same item in its maker's words. */
+	makers: KitItem;
 } | null> {
 	const install = await ctx.db.get("kit_installs", installId);
 	if (!install || install.emotionalProfileId !== profileId) {
@@ -72,14 +160,15 @@ export async function theirInstalledItem(
 	if (!(kit && KEPT_FOR_COPIES.has(kit.shelf) && entry) || entry.removed) {
 		return null;
 	}
-	const version = await ctx.db
-		.query("kit_versions")
-		.withIndex("by_kit_and_number", (q) =>
-			q.eq("kitId", install.kitId).eq("number", entry.version)
-		)
-		.unique();
-	const item = version?.items.find((i) => i.itemKey === itemKey);
-	return item ? { entry, install, item } : null;
+	const item = await makersItem(ctx, install.kitId, entry);
+	return item
+		? {
+				entry,
+				install,
+				item: await inTheirWords(ctx, profileId, entry, item),
+				makers: item,
+			}
+		: null;
 }
 
 /**
@@ -119,10 +208,74 @@ export async function installedReachOut(
 }
 
 /**
+ * Whether what an entry of their copy says was never checked by Xolace: the
+ * version they have, or the one its words are from, since one the maker dropped
+ * stays as it was (#1245). Every mark asks here: Talk's, a page's, a card's
+ * and a remix draft's (`remixedItems`).
+ */
+export async function entryUnchecked(
+	ctx: QueryCtx,
+	{
+		install,
+		kit,
+		version,
+	}: {
+		install: Doc<"kit_installs">;
+		kit: Doc<"kits">;
+		version: Doc<"kit_versions">;
+	},
+	entry: InstallItem
+): Promise<boolean> {
+	const wordsFrom =
+		entry.version === version.number
+			? version
+			: await versionNumbered(ctx, kit._id, entry.version);
+	return [version, wordsFrom].some(
+		(from) => from && linkOnlyTo(kit, from, install.emotionalProfileId)
+	);
+}
+
+/**
+ * Whether anything a viewer is shown of a kit was never checked: the version, or
+ * on their own copy an item they still have (`entryUnchecked`). By a link the
+ * page can show another version than their copy's, and then only that counts.
+ */
+export async function shownUnchecked(
+	ctx: QueryCtx,
+	{
+		install,
+		kit,
+		version,
+	}: {
+		install: Doc<"kit_installs"> | null;
+		kit: Doc<"kits">;
+		version: Doc<"kit_versions">;
+	},
+	viewerId: Id<"emotional_profiles">
+): Promise<boolean> {
+	if (linkOnlyTo(kit, version, viewerId)) {
+		return true;
+	}
+	if (install?.versionId !== version._id) {
+		return false;
+	}
+	for (const entry of install.items) {
+		if (
+			!entry.removed &&
+			(await entryUnchecked(ctx, { install, kit, version }, entry))
+		) {
+			return true;
+		}
+	}
+	return false;
+}
+
+/**
  * The installed kit a kit tool came from (#1250), as Talk and a check-in's
  * sheet name it: the name of the version their copy took. Null for their own
  * tool, and for a copy gone, an item removed (or added back, whose old chain
  * the purge hasn't reached yet) or a kit taken down, which then isn't offered.
+ * `linkOnly` when Xolace never checked the item (`entryUnchecked`).
  */
 export async function toolKit(
 	ctx: QueryCtx,
@@ -130,7 +283,7 @@ export async function toolKit(
 		Doc<"memory_items">,
 		"_id" | "chainId" | "emotionalProfileId" | "fromKit" | "source"
 	>
-): Promise<{ kit: Doc<"kits">; name: string } | null> {
+): Promise<{ linkOnly: boolean; name: string } | null> {
 	const source = kitSourceOf(tool);
 	const installId =
 		source && ctx.db.normalizeId("kit_installs", source.installId);
@@ -141,7 +294,7 @@ export async function toolKit(
 		return null;
 	}
 	const chain = tool.chainId ?? tool._id;
-	const held = install.items.some(
+	const held = install.items.find(
 		(entry) =>
 			entry.itemKey === source?.itemKey &&
 			entry.removed !== true &&
@@ -152,9 +305,13 @@ export async function toolKit(
 	}
 	const kit = await ctx.db.get("kits", install.kitId);
 	const version = await ctx.db.get("kit_versions", install.versionId);
-	return kit && version && KEPT_FOR_COPIES.has(kit.shelf)
-		? { kit, name: version.name }
-		: null;
+	if (!(kit && version && KEPT_FOR_COPIES.has(kit.shelf))) {
+		return null;
+	}
+	return {
+		linkOnly: await entryUnchecked(ctx, { install, kit, version }, held),
+		name: version.name,
+	};
 }
 
 /** A tool as a check-in or Talk shows it: a kit tool carries its kit's name. */
@@ -183,9 +340,7 @@ export async function shownTool(
 	}
 	return {
 		kit: from.name,
-		...(linkOnlyTo(from.kit, tool.emotionalProfileId)
-			? { linkOnly: true as const }
-			: {}),
+		...(from.linkOnly ? { linkOnly: true as const } : {}),
 		tool,
 	};
 }

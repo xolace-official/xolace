@@ -526,6 +526,23 @@ link can install it; Xolace hasn't reviewed it, and says so before it is added. 
 kit on the shelf, which is reviewed before it lists.
 _Avoid_: unlisted kit, private kit, shared kit
 
+**shelf consent**:
+What a maker gives to put their support kit on the shelf: the first name to show, a
+campus if they like, and three yeses, over everything that will be public.
+_Avoid_: publish form, submission form
+
+**kit review**:
+A person on the Xolace team deciding on the one version a maker sent for the shelf:
+approved, changes asked for, or rejected, with the reason. They never edit it. A new
+version of a kit already on the shelf is reviewed the same way, and so is a listed kit
+when something it opens is gone, which nobody sends.
+_Avoid_: moderation (that comes after a report), approval (one outcome of it)
+
+**appeal**:
+A maker asking for another look at one rejection, once even if they take it back, with a note only the team reads.
+Another admin than the one who rejected it decides, and a second no is final.
+_Avoid_: resubmission (sending a changed kit again), dispute
+
 **takedown**:
 Xolace removing a support kit, or one item of it, for content its rules ban. It reaches
 every installed copy. Not a **delisting** or a **withdrawal**.
