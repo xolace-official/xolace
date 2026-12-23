@@ -90,6 +90,16 @@ const takeDown = (
 
 const settle = (u: SeededUser) =>
 	u.root.finishAllScheduledFunctions(vi.runAllTimers);
+/** Every batch of this job still to run fails to. */
+const stopJobs = (u: SeededUser, job: string) =>
+	u.root.run(async (ctx) => {
+		const jobs = await ctx.db.system.query("_scheduled_functions").collect();
+		for (const { _id, name, state } of jobs) {
+			if (state.kind === "pending" && name.includes(job)) {
+				await ctx.scheduler.cancel(_id);
+			}
+		}
+	});
 const notices = (u: SeededUser) => u.t.query(api.kits.notices.list, {});
 const mine = async (u: SeededUser) =>
 	(await u.t.query(api.kits.mine.list, {}))?.installed.length;
@@ -269,17 +279,7 @@ describe("taking a kit down", () => {
 				(await admin(maker).query(api.admin.kits.get, { kitId }))?.takedowns;
 			const told = async () =>
 				(await Promise.all(holders.map(notices))).map((all) => all.length);
-			const stop = () =>
-				maker.root.run(async (ctx) => {
-					const jobs = await ctx.db.system
-						.query("_scheduled_functions")
-						.collect();
-					for (const { _id, name, state } of jobs) {
-						if (state.kind === "pending" && name.includes("takedown")) {
-							await ctx.scheduler.cancel(_id);
-						}
-					}
-				});
+			const stop = () => stopJobs(maker, "kits/takedown");
 			await stop();
 			const [takedown] = await maker.root.run((ctx) =>
 				ctx.db.query("kit_takedowns").collect()
@@ -306,6 +306,52 @@ describe("taking a kit down", () => {
 			});
 			await settle(maker);
 			expect(await told()).toEqual(holders.map(() => 1));
+		}
+	);
+
+	it.each([
+		["the kit", undefined, 0],
+		["an item of it", "Walk", 3],
+	])(
+		"isn't finished with %s while a copy's tools are left, and goes on with those that stopped",
+		async (_, item, kept) => {
+			const { maker, other } = await setUp();
+			const kitId = await listed(maker, FOUR);
+			await add(other, kitId);
+			const itemKey = item && (await keyOf(maker, kitId, item));
+			await takeDown(maker, kitId, { itemKey });
+			await stopJobs(maker, "kits/takedown");
+			const takedown = await maker.root.run((ctx) =>
+				ctx.db.query("kit_takedowns").unique()
+			);
+			if (!takedown) {
+				throw new Error("no takedown");
+			}
+			const toolsOfOther = () =>
+				maker.root.run(
+					async (ctx) =>
+						(await ctx.db.query("memory_items").collect()).filter(
+							({ emotionalProfileId, source }) =>
+								emotionalProfileId === other.profileId && source.kind === "kit"
+						).length
+				);
+			const takedowns = async () =>
+				(await admin(maker).query(api.admin.kits.get, { kitId }))?.takedowns;
+
+			// Every copy lost it, but what was to clear its tools stopped.
+			await maker.root.mutation(internal.kits.takedown.purge, {
+				takedownId: takedown._id,
+			});
+			await stopJobs(maker, "kits/purge");
+			await settle(maker);
+			expect(await toolsOfOther()).toBe(FOUR.items.length);
+			expect(await takedowns()).toMatchObject([{ unfinished: true }]);
+
+			vi.setSystemTime(Date.now() + 60 * 60 * 1000);
+			await maker.root.mutation(internal.kits.takedown.resume, {});
+			await settle(maker);
+			expect(await toolsOfOther()).toBe(kept);
+			expect((await takedowns())?.[0]).not.toHaveProperty("unfinished");
 		}
 	);
 

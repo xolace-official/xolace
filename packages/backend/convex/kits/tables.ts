@@ -198,9 +198,13 @@ export const kitsTables = {
 		/** Removing one item: only its tools. */
 		itemKey: v.optional(v.string()),
 		phase: v.union(v.literal("tools"), v.literal("cards")),
+		/** The takedown it's part of (#1248), finished once none of its purges is left. */
+		takedownId: v.optional(v.id("kit_takedowns")),
 		/** A whole install's next page of kit tools, while phase is "tools". */
 		toolsCursor: v.optional(v.string()),
-	}).index("by_emotionalProfileId", ["emotionalProfileId"]),
+	})
+		.index("by_emotionalProfileId", ["emotionalProfileId"])
+		.index("by_takedownId", ["takedownId"]),
 
 	/**
 	 * The reports of one kit that are decided together (#1247): at most one open
@@ -325,6 +329,8 @@ export const kitsTables = {
 		/** The admin's Clerk id. */
 		admin: v.string(),
 		at: v.number(),
+		/** When the last copy lost it; its tools may still be going (`kit_purges`). */
+		copiesGoneAt: v.optional(v.number()),
 		/** Where the next batch of copies starts, while some still have it. */
 		cursor: v.optional(v.string()),
 		itemKey: v.optional(v.string()),
@@ -333,12 +339,12 @@ export const kitsTables = {
 		makerUserId: v.optional(v.id("emotional_profiles")),
 		/** The team's words to the maker, gone with their data. */
 		note: v.optional(v.string()),
-		/** When the last copy lost it; unset while the purge is still to finish. */
+		/** When nothing of it was left in anyone's copy; unset until then. */
 		purgedAt: v.optional(v.number()),
 		reason: takedownReasonValidator,
 	})
 		.index("by_kitId_and_at", ["kitId", "at"])
-		.index("by_purgedAt_and_at", ["purgedAt", "at"])
+		.index("by_copiesGoneAt_and_at", ["copiesGoneAt", "at"])
 		.index("by_kitId_and_itemKey", ["kitId", "itemKey"])
 		.index("by_makerUserId_and_at", ["makerUserId", "at"]),
 

@@ -16,7 +16,7 @@ import {
 } from "./delist";
 import { withdrawLink } from "./links";
 import { noteCopyTakenDown, noteStanding } from "./notices";
-import { purgeInstall, purgeItem } from "./purge";
+import { finishTakedown, purgeInstall, purgeItem } from "./purge";
 import { callOffReview } from "./reviews";
 import { pauseMaker } from "./standing";
 import { leaveShelf } from "./withdraw";
@@ -37,6 +37,7 @@ const COPIES = 25;
 /** Longer than a purge takes, so one still running is left alone. */
 const PURGED_WITHIN_MS = 30 * 60 * 1000;
 const RESUMED = 50;
+const PURGES_RESUMED = 500;
 
 /** The takedown of a whole kit, if there was one. */
 export const takedownOf = (ctx: QueryCtx, kitId: Id<"kits">) =>
@@ -138,6 +139,8 @@ export async function takeDownItem(
 
 /**
  * One batch of copies: each loses the kit, or the item, and whose it was is told.
+ * Its tools go in batches of their own (`./purge.ts`), the last of which finishes
+ * the takedown.
  * How far it got is kept with the takedown, so it can go on after a stop
  * (`resume`), and a batch run twice finds nothing left to do.
  */
@@ -146,7 +149,7 @@ export const purge = internalMutation({
 	handler: async (ctx, { takedownId }) => {
 		const takedown = await ctx.db.get("kit_takedowns", takedownId);
 		const kit = takedown && (await ctx.db.get("kits", takedown.kitId));
-		if (!(takedown && kit) || takedown.purgedAt !== undefined) {
+		if (!(takedown && kit) || takedown.copiesGoneAt !== undefined) {
 			return null;
 		}
 		const { cursor, itemKey } = takedown;
@@ -156,21 +159,22 @@ export const purge = internalMutation({
 			.paginate({ cursor: cursor ?? null, numItems: COPIES });
 		for (const install of copies.page) {
 			if (itemKey === undefined) {
-				await purgeInstall(ctx, install);
+				await purgeInstall(ctx, install, { takedownId });
 				await noteCopyTakenDown(ctx, kit, install, "copy_taken_down");
 				continue;
 			}
 			const entry = install.items.find((i) => i.itemKey === itemKey);
 			if (entry && !entry.removed) {
-				await purgeItem(ctx, install, entry);
+				await purgeItem(ctx, install, entry, takedownId);
 				await noteCopyTakenDown(ctx, kit, install, "copy_item_taken_down");
 			}
 		}
 		if (copies.isDone) {
 			await ctx.db.patch("kit_takedowns", takedownId, {
+				copiesGoneAt: Date.now(),
 				cursor: undefined,
-				purgedAt: Date.now(),
 			});
+			await finishTakedown(ctx, takedownId);
 			return null;
 		}
 		await ctx.db.patch("kit_takedowns", takedownId, {
@@ -185,22 +189,32 @@ export const purge = internalMutation({
 });
 
 /**
- * Goes on with every purge that should have finished by now and hasn't: a batch
- * that failed schedules no next one, so nothing else would.
+ * Goes on with everything that should have finished by now and hasn't, since a
+ * batch that failed schedules no next one: takedowns with copies still to go
+ * through, and purges of a copy's tools. Those of an uninstall count too, as what
+ * was taken down may be in a copy its holder had removed already.
  */
 export const resume = internalMutation({
 	args: {},
 	handler: async (ctx) => {
+		const startedBy = Date.now() - PURGED_WITHIN_MS;
 		const stopped = await ctx.db
 			.query("kit_takedowns")
-			.withIndex("by_purgedAt_and_at", (q) =>
-				q.eq("purgedAt", undefined).lt("at", Date.now() - PURGED_WITHIN_MS)
+			.withIndex("by_copiesGoneAt_and_at", (q) =>
+				q.eq("copiesGoneAt", undefined).lt("at", startedBy)
 			)
 			.take(RESUMED);
 		for (const { _id: takedownId } of stopped) {
 			await ctx.scheduler.runAfter(0, internal.kits.takedown.purge, {
 				takedownId,
 			});
+		}
+		const purges = await ctx.db
+			.query("kit_purges")
+			.withIndex("by_creation_time", (q) => q.lt("_creationTime", startedBy))
+			.take(PURGES_RESUMED);
+		for (const { _id: purgeId } of purges) {
+			await ctx.scheduler.runAfter(0, internal.kits.purge.step, { purgeId });
 		}
 		return null;
 	},
