@@ -2,7 +2,7 @@
 
 import { api } from "@xolace/backend/api";
 import { useConvexAuth, useQuery } from "convex/react";
-import { useRef } from "react";
+import { useState } from "react";
 import { useHourNow } from "@/features/shell/use-hour-now";
 import { weekStart } from "./review-model";
 
@@ -17,9 +17,9 @@ export function useKitWorkload() {
 		api.admin.kits.workload,
 		isAuthenticated ? { now, since: weekStart(now) } : "skip"
 	);
-	const last = useRef(result);
-	if (result !== undefined || !isAuthenticated) {
-		last.current = result;
+	const [last, setLast] = useState(result);
+	if (result !== undefined && result !== last) {
+		setLast(result);
 	}
-	return { now, workload: last.current };
+	return { now, workload: isAuthenticated ? (result ?? last) : undefined };
 }

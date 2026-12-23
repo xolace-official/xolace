@@ -55,6 +55,7 @@ import type * as age_declarations from "../age/declarations.js";
 import type * as age_gate from "../age/gate.js";
 import type * as age_status from "../age/status.js";
 import type * as age_tables from "../age/tables.js";
+import type * as age_validators from "../age/validators.js";
 import type * as ai_bridge from "../ai/bridge.js";
 import type * as ai_cached from "../ai/cached.js";
 import type * as ai_cachedActions from "../ai/cachedActions.js";
@@ -657,6 +658,7 @@ declare const fullApi: ApiFromModules<{
   "age/gate": typeof age_gate;
   "age/status": typeof age_status;
   "age/tables": typeof age_tables;
+  "age/validators": typeof age_validators;
   "ai/bridge": typeof ai_bridge;
   "ai/cached": typeof ai_cached;
   "ai/cachedActions": typeof ai_cachedActions;

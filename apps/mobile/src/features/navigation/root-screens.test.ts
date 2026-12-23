@@ -57,6 +57,7 @@ const BLOCKED = [
 	"check-in", // check-ins
 	"kits/edit-item", // a kit item in their own words: memory
 	"kits/make", // making a kit from their own tools: memory, in their words
+	"kits/submit", // their kit before it's public, with the words to change in it
 	"letters/read/[id]", // letters, reading
 	"letters/write", // letters, writing
 	"moments/index", // the Moments list: past feelings and lines quoted from them

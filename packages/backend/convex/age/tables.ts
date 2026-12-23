@@ -1,14 +1,7 @@
 import { defineTable } from "convex/server";
 import { v } from "convex/values";
 import { platformValidator } from "../lib/validators";
-
-/** The gates that ask for a date of birth. Widened, never narrowed (store-gap). */
-export const ageSurfaceValidator = v.union(
-	v.literal("xolacer_chat"),
-	v.literal("letters"),
-	/** Putting a support kit on the shelf (#1244). */
-	v.literal("kit_submission")
-);
+import { ageSurfaceValidator } from "./validators";
 
 export const ageTables = {
 	age_declarations: defineTable({

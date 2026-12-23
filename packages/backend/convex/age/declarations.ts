@@ -6,7 +6,7 @@ import { platformValidator } from "../lib/validators";
 import { posthog } from "../posthog";
 import { ageStatusOn, ageStatusValidator, isDateOfBirth } from "./ageStatus";
 import { effectiveAgeStatus, latestDeclaration, userLocalDay } from "./status";
-import { ageSurfaceValidator } from "./tables";
+import { ageSurfaceValidator } from "./validators";
 
 /**
  * Records the caller's date of birth, asked at the gate that needs it.
