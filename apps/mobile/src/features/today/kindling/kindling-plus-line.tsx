@@ -12,6 +12,8 @@ import { useAboveFold, useTodayFrame } from "../today-frame";
 
 const CHEVRON = 11;
 const FADE_MS = 240;
+/** On screen this long, it was seen: a flick past or a layout still settling isn't. */
+const SEEN_AFTER_MS = 500;
 
 /**
  * One quiet line under a free user's kindling (#1337): it opens the paywall.
@@ -23,14 +25,16 @@ export function KindlingPlusLine({ bottom }: { bottom: SharedValue<number> }) {
 	const { reduced, waiting } = useTodayFrame();
 	const muted = useTokenColor("muted");
 	const inView = useAboveFold(bottom);
-	const seen = useIsFocused() && inView && !waiting;
-	const tell = useEffectEvent(actions.plusLineShown);
-	// biome-ignore lint/plugin/no-unreasoned-effect: tells the data hook the line was seen on this kindling (PostHog, the device).
+	const inSight = useIsFocused() && inView && !waiting;
+	const tell = useEffectEvent(actions.markPlusLineSeen);
+	// biome-ignore lint/plugin/no-unreasoned-effect: a timer that tells the data hook the line was seen (PostHog, the device).
 	useEffect(() => {
-		if (seen) {
-			tell();
+		if (!inSight) {
+			return;
 		}
-	}, [seen]);
+		const id = setTimeout(tell, SEEN_AFTER_MS);
+		return () => clearTimeout(id);
+	}, [inSight]);
 
 	return (
 		<Animated.View entering={fadeUp(0, FADE_MS, 0, reduced)}>

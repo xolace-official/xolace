@@ -103,7 +103,7 @@ const shows = (t: Today) => {
 	return t.result().plusLine.shows;
 };
 const see = (t: Today) => {
-	t.result().plusLine.shown();
+	t.result().plusLine.markSeen();
 	t.rerender(undefined);
 };
 

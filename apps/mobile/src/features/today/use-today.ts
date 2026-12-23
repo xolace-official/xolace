@@ -144,12 +144,12 @@ export function useTodayData(): Today {
 			...moduleActions,
 			answerFinding: finding.answer,
 			dismissFinding: finding.dismiss,
+			markPlusLineSeen: plusLine.markSeen,
 			openDoor: (door) => pushOnce(() => router.push(DOOR_HREF[door])),
 			openHelp: () => router.push("/crisis-resources"),
 			openKindling: () => pressOnce(() => router.push("/kindling")),
 			openPlusLine: () => pressOnce(plusLine.open),
 			openStreak: () => router.navigate("/you"),
-			plusLineShown: plusLine.shown,
 			pressReflect: playSoftPress,
 			rekindle: () => {
 				spendSaver();

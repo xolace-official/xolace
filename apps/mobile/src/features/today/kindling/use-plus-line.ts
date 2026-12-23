@@ -17,9 +17,9 @@ import { zustandJSONStorage } from "@/lib/storage/unified-storage";
 const SEEN_KEY = "today-plus-line-kindling";
 
 export interface PlusLine {
+	/** They saw it: recorded once per kindling. */
+	markSeen: () => void;
 	open: () => void;
-	/** The line is on screen. */
-	shown: () => void;
 	shows: boolean;
 }
 
@@ -50,19 +50,19 @@ export function usePlusLine(
 			seen ? { ...facts, previousSessionId: null, sessionId: null } : facts
 		);
 	return {
-		open: () => {
-			if (pathId !== null) {
-				trackPlusLineTapped(posthog, pathId);
-			}
-			usePaywall.getState().open(KINDLING_LINE);
-		},
-		shown: () => {
+		markSeen: () => {
 			if (!shows || seen) {
 				return;
 			}
 			setSeenOn(pathId);
 			zustandJSONStorage.setItem(SEEN_KEY, pathId).catch(() => undefined);
 			trackPlusLineShown(posthog, pathId);
+		},
+		open: () => {
+			if (pathId !== null) {
+				trackPlusLineTapped(posthog, pathId);
+			}
+			usePaywall.getState().open(KINDLING_LINE);
 		},
 		shows,
 	};

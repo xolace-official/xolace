@@ -8,6 +8,8 @@ import {
 import { scheduleOnRN } from "react-native-worklets";
 
 export interface TodayFrameValue {
+	/** How far down the window content shows clear of the tab bar and mini player. */
+	fold: number;
 	intro: boolean;
 	live: boolean;
 	low: boolean;
@@ -38,12 +40,12 @@ export function useOnScreen(
 	});
 }
 
-/** Whether a bottom edge has been laid out and sits above the fold. */
+/** Whether a bottom edge has been laid out and sits clear of the tab bar and mini player. */
 export function useAboveFold(bottom: SharedValue<number>): boolean {
-	const { scrollY, viewH } = useTodayFrame();
+	const { fold, scrollY } = useTodayFrame();
 	const [above, setAbove] = useState(false);
 	useAnimatedReaction(
-		() => bottom.get() > scrollY.get() && bottom.get() < scrollY.get() + viewH,
+		() => bottom.get() > scrollY.get() && bottom.get() < scrollY.get() + fold,
 		(now, before) => {
 			if (now !== (before ?? false)) {
 				scheduleOnRN(setAbove, now);

@@ -6,9 +6,10 @@ this file in the same PR. In code a kindling is a `path` and a twig a `path_step
 
 ## `tier`
 
-Every event below but the Xolace+ line's two carries `tier`: `free` or `plus`, **the user's plan as the event is
-sent**. A kindling has no tier of its own, so one made on Plus and tended after Plus
-ended has `path_generated` on `plus` and `step_completed` on `free`.
+Every event below carries `tier`, except those of the Xolace+ line on Today: `free` or
+`plus`, **the user's plan as the event is sent**. A kindling has no tier of its own, so
+one made on Plus and tended after Plus ended has `path_generated` on `plus` and
+`step_completed` on `free`.
 
 - **Absent means unknown, never free.** The app sends `path_opened` and `step_started`
   when they happen, without `tier` while it's still loading the plan; the server leaves
@@ -41,6 +42,12 @@ App (`apps/mobile/src/lib/kindling-analytics.ts`):
 | `path_opened` | the Kindling screen shows a kindling, once per kindling per visit | `pathId` |
 | `step_started` | a twig opened to do, not again once it's done | `pathId`, `actionType` |
 
+`sessionId`, `replacedBySessionId` and the lists predate the rules against them. They
+stay so the counts compare with their own past; don't add another.
+
+`path_selected` isn't one of these: it is the path someone took at the end of a session
+(solo, peers, exit).
+
 ## The Xolace+ line on Today
 
 A free user's kindling on Today can carry one quiet line that opens the paywall (#1337).
@@ -50,15 +57,9 @@ Only a free user sees it, so its events carry no `tier`.
 
 | Event | When | Properties |
 |---|---|---|
-| `plus_upsell_shown` | the line was on screen, once per kindling on a device | `surface: kindling_line`, `pathId` |
+| `plus_upsell_shown` | the line was on screen for half a second, clear of the tab bar; once per kindling on a device | `surface: kindling_line`, `pathId` |
 | `plus_upsell_tapped` | each tap on it | `surface: kindling_line`, `pathId` |
 | `paywall_opened` | the paywall it opens, as from anywhere else | `surface: kindling_line`, `session_count` |
 
 `surface: kindling` on the same events is session end's pitch, and on `paywall_opened`
 also Today's card with no kindling ("See how").
-
-`sessionId`, `replacedBySessionId` and the lists predate the rules against them. They
-stay so the counts compare with their own past; don't add another.
-
-`path_selected` isn't one of these: it is the path someone took at the end of a session
-(solo, peers, exit).

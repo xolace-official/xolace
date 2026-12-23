@@ -22,7 +22,7 @@ export interface Today {
 		talkForKindling: () => void;
 		seeKindlingPlus: () => void;
 		openPlusLine: () => void;
-		plusLineShown: () => void;
+		markPlusLineSeen: () => void;
 		openTrack: (tile: RailTile) => void;
 		openExplore: () => void;
 		openMoment: (id: string) => void;
