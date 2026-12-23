@@ -18,6 +18,10 @@ import { NEXT_STEP } from "./copy";
 /** What memory adds to the next step (#1108); null keeps today's steps. */
 export type NextStep = FunctionReturnType<typeof api.followUps.nextStep.get>;
 
+/** The step under a kit item the server refused as it was shown. */
+const withoutKitItem = (step: NextStep): NextStep =>
+	step?.tool ? { tool: step.tool } : null;
+
 /**
  * The check-in's next step built from their own memory (#1108), asked as
  * soon as a not-good answer is tapped: their tool, Talk it through and Let
@@ -62,12 +66,13 @@ export function useNextStep(
 				}
 			: "skip"
 	);
-	const nextStep = cantReach ? null : (asked ?? null);
-	const kitItem = nextStep?.kitItem ?? null;
-	const { pass, take } = useKitOffer(
+	const answered = cantReach ? null : (asked ?? null);
+	const kitItem = answered?.kitItem ?? null;
+	const { pass, refused, take } = useKitOffer(
 		kitItem,
 		card ? { cardId: card._id, moment: "next_step" } : null
 	);
+	const nextStep = refused ? withoutKitItem(answered) : answered;
 	const props = card &&
 		response && {
 			anchor_kind: card.anchor?.kind ?? "mirror",
@@ -128,10 +133,9 @@ export function useNextStep(
 		/** Talk tapped, waiting for the answer to be saved. */
 		talking,
 		tryKitItem: () => {
-			if (!kitItem) {
+			if (!(kitItem && take())) {
 				return;
 			}
-			take();
 			leave();
 			router.dismissTo(LANDING);
 			router.navigate(offerHref(kitItem));

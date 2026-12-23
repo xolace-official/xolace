@@ -35,6 +35,8 @@ const backend = vi.hoisted(() => ({
 	nextStep: undefined as unknown,
 	outcome: "accepted" as unknown,
 	params: {} as Record<string, string>,
+	/** Whether the server lets a kit item stand as it's shown. */
+	stands: true,
 	/** The waiting cards, newest first. */
 	waiting: [] as WaitingCard[],
 }));
@@ -42,7 +44,11 @@ const backend = vi.hoisted(() => ({
 vi.mock("convex/react", () => ({
 	useMutation: (ref: never) => (args: unknown) => {
 		backend.called.push([getFunctionName(ref), args]);
-		return Promise.resolve(backend.outcome);
+		return Promise.resolve(
+			getFunctionName(ref) === "kits/experimentCard:shown"
+				? backend.stands
+				: backend.outcome
+		);
 	},
 	useQuery: (ref: never, args: { cardId?: string } | "skip") => {
 		if (args === "skip") {
@@ -133,6 +139,7 @@ describe("useCheckInData", () => {
 		backend.nextStep = undefined;
 		backend.outcome = "accepted";
 		backend.params = {};
+		backend.stands = true;
 		backend.waiting = [];
 		vi.clearAllMocks();
 	});
@@ -204,6 +211,21 @@ describe("useCheckInData", () => {
 		});
 		expect(router.navigate).toHaveBeenCalledWith(offerHref(FIXTURE_KIT_OFFER));
 		expect(told("dismiss")).toEqual([]);
+		hook.unmount();
+	});
+
+	it("takes a kit item down once it's refused, and a tap as it goes opens nothing", async () => {
+		backend.stands = false;
+		const hook = offeredKitItem();
+		expect(hook.result().state.nextStep?.kitItem).toEqual(FIXTURE_KIT_OFFER);
+		const tapped = hook.result().actions;
+		await act(async () => {
+			await Promise.resolve();
+		});
+		expect(hook.result().state.nextStep).toBeNull();
+
+		act(() => tapped.tryKitItem());
+		expect(router.navigate).not.toHaveBeenCalled();
 		hook.unmount();
 	});
 

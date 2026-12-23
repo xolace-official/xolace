@@ -160,6 +160,8 @@ async function calmEnough(
 		card?.escalationDerived ||
 		card?.tier === "acute" ||
 		AT_GENTLE_OR_ABOVE.has(session?.safeguardLevel) ||
+		// "Not quite" lowered it since: it was still said on a hard day.
+		session?.flagLoweredAt !== undefined ||
 		session?.escalationTriggered
 	) {
 		return false;

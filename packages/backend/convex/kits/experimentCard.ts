@@ -164,7 +164,10 @@ export async function startExperiment(
 	return cardId;
 }
 
-/** "Not now", or picking something else, where the open offer is drawn. */
+/**
+ * "Not now", or picking something else, where the open offer is drawn. One that
+ * can't be offered any more was taken down, not passed on: it teaches nothing.
+ */
 export const dismiss = mutation({
 	args: { from: offeredAtValidator },
 	handler: async (ctx, { from }) => {
@@ -173,8 +176,11 @@ export const dismiss = mutation({
 		const open =
 			source && (await openOfferHere(ctx, profile._id, from.moment, source));
 		// Already back to be asked about: that's the check-in's to answer.
-		if (open?.status === "pending") {
-			await closeExperiment(ctx, open, "dismissed");
+		if (source && open?.status === "pending") {
+			const stands = await offerShown(ctx, open, source, Date.now());
+			await closeExperiment(ctx, open, "dismissed", {
+				learns: stands !== null,
+			});
 		}
 		return null;
 	},

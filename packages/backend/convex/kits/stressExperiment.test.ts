@@ -737,6 +737,11 @@ describe("the safety holds, one at a time", () => {
 		["an acute check-in", {}, { tier: "acute" }],
 		["a session that escalated", { escalationTriggered: true }, {}],
 		["a session at gentle", { safeguardLevel: "gentle" }, {}],
+		[
+			"a session whose flag Not quite lowered",
+			{ flagLoweredAt: NOW, safeguardLevel: "none" },
+			{},
+		],
 	])("%s", async (_what, session, card) => {
 		const u = await asNewUser();
 		const copy = await install(u);
@@ -762,6 +767,73 @@ describe("the safety holds, one at a time", () => {
 		const cardId = await answered(u);
 		await refuses(u, copy, { cardId, moment: "next_step" });
 	});
+});
+
+it.each<[string, (u: SeededUser, copy: Doc<"kit_installs">) => unknown]>([
+	[
+		"three days after an escalation",
+		(u) =>
+			u.root.run((ctx) =>
+				ctx.db.insert("escalation_events", {
+					actionTaken: "resources_shown",
+					createdAt: Date.now() - DAY,
+					emotionalProfileId: u.profileId,
+					resourcesPresented: [],
+					reviewedByHuman: false,
+					triggerConfidence: 1,
+					triggerEvidence: "",
+					triggerType: "crisis_keywords",
+				})
+			),
+	],
+	[
+		"an item's 30 days",
+		(u, copy) => patchFirst(u, copy, { quietUntil: Date.now() + DAY }),
+	],
+])("a phone days fast doesn't end %s early", async (_what, hold) => {
+	const u = await asNewUser();
+	const copy = await install(u);
+	const cardId = await answered(u);
+	const onFastPhone = () =>
+		u.t.query(api.followUps.nextStep.get, {
+			answer: "still_here",
+			canShowKitItem: true,
+			cardId,
+			now: Date.now() + 4 * DAY,
+		});
+	expect((await onFastPhone())?.kitItem?.itemKey).toBe(keyOf(copy));
+	await hold(u, copy);
+	expect((await onFastPhone())?.kitItem?.itemKey).not.toBe(keyOf(copy));
+});
+
+describe("leaving an offer that was drawn", () => {
+	const left = async (moment: From["moment"], escalates: boolean) => {
+		const u = await asNewUser();
+		const copy = await install(u);
+		const from: From =
+			moment === "next_step"
+				? { cardId: await answered(u), moment }
+				: { moment, sessionId: (await solo(u)).sessionId };
+		expect(await showItem(u, copy, from)).toBe(true);
+		if (escalates) {
+			await seedSession(u.root, u.profileId, {
+				createdAt: Date.now() + 1,
+				safeguardLevel: "elevated",
+			});
+			expect(await showItem(u, copy, from)).toBe(false);
+		}
+		await u.t.mutation(api.kits.experimentCard.dismiss, { from });
+		expect((await checkIns(u)).map((c) => c.status)).toEqual(["expired"]);
+		return (await copyOf(u, copy._id)).items[0]?.ignoredCount;
+	};
+
+	it.each(["next_step", "solo_path"] as const)(
+		"counts as passing on it, unless it was refused since: %s",
+		async (moment) => {
+			expect(await left(moment, false)).toBe(1);
+			expect(await left(moment, true)).toBeUndefined();
+		}
+	);
 });
 
 /** A tool they told Xolace about themselves. */

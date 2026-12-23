@@ -12,7 +12,7 @@ import {
 } from "../_generated/server";
 import { kitItemOffer, kitItemOfferValidator } from "../kits/stressExperiment";
 import { requireAuth } from "../lib/auth";
-import { clientNow, queryNowArg } from "../lib/queryClock";
+import { clientNow, hourlyNow, queryNowArg } from "../lib/queryClock";
 import {
 	anchoredTool,
 	cardRecitable,
@@ -197,11 +197,12 @@ export async function memoryNextStep(
 		now
 	);
 	// The tool row is their own unless the app can show a kit item, and one may
-	// be offered unasked (#1195).
+	// be offered unasked (#1195). Its holds run on the server's clock, as when it's
+	// shown: a fast phone mustn't end one early.
 	const kitItem =
 		canShowKitItem && !again && anchor.answers.some(readsStill(answer))
 			? await kitItemHere(ctx, access, card, {
-					now,
+					now: hourlyNow(now),
 					ranked: ranked.filter((t) => t._id !== askedTool?._id),
 				})
 			: null;

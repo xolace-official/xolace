@@ -99,7 +99,8 @@ describe("useSoloOffer", () => {
 		expect(hook.result().offer).toBeNull();
 		expect(tapped.take()).toBe(false);
 		hook.unmount();
-		// Shown, then passed on: one drawn before it was refused ends too.
+		// Still told they left, so one drawn before ends. The server doesn't hold
+		// it against the item: it was refused, not ignored.
 		expect(server.told).toHaveBeenCalledTimes(2);
 	});
 
