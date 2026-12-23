@@ -34,7 +34,7 @@ export function usePathSession() {
 			return Promise.resolve(false);
 		}
 		return flight.complete(() =>
-			completePathMutation({ pathCompleted, sessionId })
+			completePathMutation({ pathCompleted, sessionId, withFree: true })
 		);
 	};
 

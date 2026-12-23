@@ -202,6 +202,8 @@ export interface NextInput {
 	pitchAllowed: boolean;
 	plus: boolean;
 	qualifies: boolean | undefined;
+	/** The server started on this session's kindling, whatever the plan. */
+	settingUp: boolean;
 	step: number | null;
 	unlock: boolean | undefined;
 	upsell: boolean | undefined;
@@ -268,7 +270,7 @@ export function nextKey(input: NextInput): NextKey {
 	if (qualifies && input.kindlingReady) {
 		return "kindling";
 	}
-	if (plus && qualifies) {
+	if (qualifies && (plus || input.settingUp)) {
 		return "kindlingSettingUp";
 	}
 	if (steady && letters.write) {

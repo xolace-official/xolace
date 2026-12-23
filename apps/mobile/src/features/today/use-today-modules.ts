@@ -72,8 +72,8 @@ export function useModules() {
 		withRead: true,
 		withTry: true,
 	});
-	const { status, isPlus } = usePlusEntitlement();
-	const settingUp = useQuery(api.paths.settingUp.get, isPlus ? {} : "skip");
+	const { status } = usePlusEntitlement();
+	const settingUp = useQuery(api.paths.settingUp.get, { withFree: true });
 	const empty = kindlingEmptyMode({ plus: status, settingUp });
 	const [lastEmpty, setLastEmpty] = useState(empty);
 	if (empty !== undefined && empty !== lastEmpty) {

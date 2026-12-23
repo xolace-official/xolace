@@ -1,8 +1,10 @@
 /**
- * A kindling outlives Plus on every screen that shows one (#1333). The server
- * answers a user not on Plus only when asked with `withFree`. Failure modes:
- * a screen that forgets it loses the kindling when Plus ends, or its last
- * twig's tend; session end pitches a kindling to someone who has one.
+ * A user not on Plus has a kindling on every screen that shows one (#1333), and
+ * sees a free one being made (#1335). The server answers them only when asked
+ * with `withFree`. Failure modes: a screen that forgets it loses the kindling
+ * when Plus ends, or its last twig's tend; the end of a session that forgets it
+ * never makes a free one; session end pitches a kindling to someone who has one,
+ * or is getting one.
  */
 import type { Id } from "@xolace/backend/dataModel";
 import { getFunctionName } from "convex/server";
@@ -16,9 +18,11 @@ import {
 	it,
 	vi,
 } from "vitest";
+import { usePathSession } from "@/lib/path-session/use-path-session";
 import { renderHook } from "@/lib/test/mount-hook";
 import { useKindlingData } from "./kindling/use-kindling";
 import type { PlusStatus } from "./purchases/plus-status";
+import { useSession } from "./reflect/session/use-session";
 import { nextKey } from "./session-end/session-end-model";
 import { useNextStep } from "./session-end/use-next-step";
 import { useModules } from "./today/use-today-modules";
@@ -35,8 +39,9 @@ const SESSION = "k17session" as Id<"sessions">;
 /** The server's side, for a user not on Plus. */
 const server = vi.hoisted(() => ({
 	loading: false,
-	status: "active" as "active" | "completed",
+	status: "active" as "active" | "completed" | "settingUp",
 }));
+const sent = vi.hoisted(() => [] as [name: string, args: unknown][]);
 const plan = vi.hoisted(() => ({ status: "free" as PlusStatus }));
 const kindling = vi.hoisted(() => {
 	const twig = {
@@ -64,7 +69,10 @@ vi.mock("convex/react", () => ({
 	useAction: () => () => Promise.resolve(null),
 	useConvex: () => ({ query: () => Promise.resolve(null) }),
 	useConvexAuth: () => ({ isAuthenticated: true, isLoading: false }),
-	useMutation: () => () => Promise.resolve(null),
+	useMutation: (ref: never) => (args: unknown) => {
+		sent.push([getFunctionName(ref), args]);
+		return Promise.resolve(null);
+	},
 	useQuery: (ref: never, args: { withFree?: boolean } | "skip") => {
 		if (args === "skip") {
 			return;
@@ -79,6 +87,12 @@ vi.mock("convex/react", () => ({
 					: null;
 			case "paths:getLatest":
 				return args.withFree ? kindling.completed : null;
+			case "paths/settingUp:get":
+				return args.withFree && server.status === "settingUp"
+					? { sessionId: SESSION, startedAt: 1 }
+					: null;
+			case "sessions:getActive":
+				return { _id: SESSION, state: "path_in_progress" };
 			case "paths:isKindlingQualifyingSession":
 				return true;
 			case "plusOffers:offerContext":
@@ -120,6 +134,9 @@ vi.mock("@/lib/convex/use-query-now", () => ({
 	useQueryNow: () => 0,
 	useQueryUtcDay: () => 0,
 }));
+vi.mock("@/context/session-mode-context", () => ({
+	useSessionMode: () => ({ mode: "day" }),
+}));
 vi.mock("@/store/store", () => ({
 	useAppStore: (pick: (s: object) => unknown) =>
 		pick({
@@ -147,6 +164,7 @@ describe("a kindling without Plus", () => {
 		server.status = "active";
 		plan.status = "free";
 		posthog.capture.mockClear();
+		sent.length = 0;
 	});
 	afterEach(() => {
 		vi.useRealTimers();
@@ -239,5 +257,60 @@ describe("a kindling without Plus", () => {
 		end.rerender(undefined);
 		expect(end.result()).toBe("kindling");
 		end.unmount();
+	});
+
+	it("shows on Today while it's being set up (#1335)", () => {
+		server.status = "settingUp";
+		const today = renderHook(() => useModules(), undefined);
+		expect(today.result()).toMatchObject({
+			kindling: null,
+			kindlingEmpty: "setting-up",
+		});
+		today.unmount();
+	});
+
+	it("shows at session end from setting up to ready, never the pitch (#1335)", async () => {
+		server.status = "settingUp";
+		type Session = Parameters<typeof useNextStep>[1];
+		const end = renderHook(
+			(session: Session) =>
+				nextKey({
+					...useNextStep(SESSION, session, LETTERS).slot,
+					late: false,
+					step: 1,
+				}),
+			undefined as Session
+		);
+		await act(() => vi.advanceTimersByTimeAsync(0));
+		expect(end.result()).toBe("loading");
+
+		end.rerender({ kindlingSettingUpAt: 1 });
+		expect(end.result()).toBe("kindlingSettingUp");
+
+		// The run ended without one: they still weren't refused it for want of Plus.
+		end.rerender({});
+		expect(end.result()).toBe("kindlingSettingUp");
+
+		server.status = "active";
+		end.rerender({});
+		expect(end.result()).toBe("kindling");
+		end.unmount();
+	});
+
+	it("is asked for by every way the app ends a session (#1335)", async () => {
+		const path = renderHook(() => usePathSession(), undefined);
+		await path.result().completePath(true);
+		path.unmount();
+		const reflect = renderHook(() => useSession(), undefined);
+		await reflect.result().completePath(true);
+		await reflect.result().completeAsExit();
+		reflect.unmount();
+
+		const ended = { sessionId: SESSION, withFree: true };
+		expect(sent).toEqual([
+			["sessions:completePath", { ...ended, pathCompleted: true }],
+			["sessions:completePath", { ...ended, pathCompleted: true }],
+			["sessions:completeSession", ended],
+		]);
 	});
 });

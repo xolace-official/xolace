@@ -45,7 +45,10 @@ function useHeld<T>(live: T | null | undefined): T | null | undefined {
 export function useNextStep(
 	sessionId: Id<"sessions"> | null,
 	session:
-		| (SafeguardFields & { domainUnlock?: SessionUnlock })
+		| (SafeguardFields & {
+				domainUnlock?: SessionUnlock;
+				kindlingSettingUpAt?: number;
+		  })
 		| null
 		| undefined,
 	letters: EndLetters
@@ -71,6 +74,11 @@ export function useNextStep(
 	// Without Plus, a kindling still loading would show as the pitch for one.
 	const kindlingUnknown =
 		sessionId !== null && status === "free" && active === undefined;
+	// Held: a run that comes to nothing must not turn into a pitch for one.
+	const [settingUp, setSettingUp] = useState(false);
+	if (!settingUp && session?.kindlingSettingUpAt !== undefined) {
+		setSettingUp(true);
+	}
 	const context = useStableQuery(api.plusOffers.offerContext, { now });
 	const lastDismissedAt = useAppStore(
 		(s) => s.plusOfferLastDismissedAt.session_close
@@ -120,6 +128,7 @@ export function useNextStep(
 				status === "loading" || kindlingUnknown
 					? undefined
 					: sessionId !== null && qualifies,
+			settingUp,
 			unlock: unlock === undefined ? undefined : unlock !== null,
 			upsell: upsell === undefined ? undefined : upsell !== null,
 			waitedOut,

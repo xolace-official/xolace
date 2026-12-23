@@ -7,16 +7,10 @@ export function kindlingEmptyMode(s: {
 	plus: PlusStatus;
 	settingUp: object | null | undefined;
 }): KindlingEmptyMode | undefined {
-	if (s.plus === "loading") {
+	if (s.plus === "loading" || s.settingUp === undefined) {
 		return;
 	}
-	if (s.plus === "free") {
-		return "free";
-	}
-	if (s.settingUp === undefined) {
-		return;
-	}
-	return s.settingUp === null ? "plus" : "setting-up";
+	return s.settingUp === null ? s.plus : "setting-up";
 }
 
 export function kindlingCardMode(

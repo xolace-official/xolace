@@ -18,11 +18,14 @@ describe("kindlingEmptyMode", () => {
 		expect(kindlingEmptyMode({ plus: "plus", settingUp: null })).toBe("plus");
 	});
 
-	it("shows free members what Xolace+ adds, never setting up", () => {
-		expect(kindlingEmptyMode({ plus: "free", settingUp: MARK })).toBe("free");
-		expect(kindlingEmptyMode({ plus: "free", settingUp: undefined })).toBe(
-			"free"
+	it("shows free members theirs being set up, else what Xolace+ adds, once it knows (#1335)", () => {
+		expect(kindlingEmptyMode({ plus: "free", settingUp: MARK })).toBe(
+			"setting-up"
 		);
+		expect(kindlingEmptyMode({ plus: "free", settingUp: null })).toBe("free");
+		expect(
+			kindlingEmptyMode({ plus: "free", settingUp: undefined })
+		).toBeUndefined();
 	});
 });
 
@@ -47,7 +50,7 @@ describe("kindlingCardMode", () => {
 
 describe("heldEmptyMode", () => {
 	it("keeps the last mode while a re-read loads (free → Xolace+ mid-session)", () => {
-		const free = kindlingEmptyMode({ plus: "free", settingUp: undefined });
+		const free = kindlingEmptyMode({ plus: "free", settingUp: null });
 		const loading = kindlingEmptyMode({ plus: "plus", settingUp: undefined });
 		expect(loading).toBeUndefined();
 		expect(heldEmptyMode(free, loading)).toBe("free");

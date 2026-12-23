@@ -23,6 +23,7 @@ export const STATE: SessionEnd["state"] = {
 		pitchAllowed: true,
 		plus: true,
 		qualifies: true,
+		settingUp: false,
 		unlock: false,
 		upsell: false,
 		waitedOut: false,
