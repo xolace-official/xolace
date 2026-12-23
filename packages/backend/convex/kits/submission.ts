@@ -15,7 +15,7 @@ import { captureKit } from "./analytics";
 import { closed, done, refused } from "./installItems";
 import { allThere } from "./make";
 import { ownKit } from "./read";
-import { latestReview, turnedDown } from "./reviews";
+import { latestReview, sentByMaker, turnedDown } from "./reviews";
 import { makerPaused } from "./standing";
 import { kitsEnabled } from "./switch";
 import { creditValidator, kitItemValidator } from "./validators";
@@ -99,12 +99,12 @@ export async function oneWaiting(
 	ctx: QueryCtx,
 	profileId: Id<"emotional_profiles">
 ): Promise<boolean> {
-	for await (const { kind } of ctx.db
+	for await (const review of ctx.db
 		.query("kit_reviews")
 		.withIndex("by_makerUserId_and_state", (q) =>
 			q.eq("makerUserId", profileId).eq("state", "waiting")
 		)) {
-		if (kind !== "content_gone") {
+		if (sentByMaker(review)) {
 			return true;
 		}
 	}

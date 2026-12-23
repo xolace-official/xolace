@@ -11,8 +11,10 @@ import { type ReviewNotice, reviewReasonValidator } from "./validators";
  * they sent, so it never stands for a decision on their words.
  */
 
-const makersOwn = (review: Doc<"kit_reviews">): boolean =>
-	review.kind !== "content_gone";
+/** Whether its maker sent this one, or appealed with it. */
+export const sentByMaker = ({
+	kind,
+}: Pick<Doc<"kit_reviews">, "kind">): boolean => kind !== "content_gone";
 
 /** What was decided on a kit, the last first. */
 export const decidedOn = (ctx: QueryCtx, kitId: Id<"kits">) =>
@@ -28,7 +30,7 @@ async function firstOwn(
 	reviews: AsyncIterable<Doc<"kit_reviews">>
 ): Promise<Doc<"kit_reviews"> | null> {
 	for await (const review of reviews) {
-		if (makersOwn(review)) {
+		if (sentByMaker(review)) {
 			return review;
 		}
 	}
@@ -90,7 +92,8 @@ export const reviewedOn = ({ kind }: Pick<Doc<"kit_reviews">, "kind">) =>
 /**
  * The rejection its maker may appeal (#1245): the last decision on what they
  * sent, unless that was on an appeal itself, which is final. Null too once the
- * version it was about is gone.
+ * version it was about is gone, or the credit they agreed to was wiped with
+ * their data: an approval would have none to show.
  */
 export async function appealable(
 	ctx: QueryCtx,
@@ -100,6 +103,7 @@ export async function appealable(
 	const open =
 		last?.state === "rejected" &&
 		last.appealOf === undefined &&
+		last.credit !== undefined &&
 		reviewedOn(last) === kit.shelf &&
 		(await ctx.db.get("kit_versions", last.versionId)) !== null;
 	return open ? last : null;
@@ -193,8 +197,9 @@ async function contentAsked(
 /**
  * The review its maker still has something to hear of or do about: the one
  * that's waiting, else the last that didn't approve. On the shelf a decision on
- * an update counts only while they have a version that isn't live, and the
- * newest of it and what's asked about gone content is the one.
+ * an update counts only while they have a version that isn't live. Beside what's
+ * asked about gone content the newest is the one, but for a rejection they may
+ * still appeal: nowhere else offers that.
  */
 export async function openReviewOf(
 	ctx: QueryCtx,
@@ -211,6 +216,9 @@ export async function openReviewOf(
 		latest && latest.state !== "approved" && kit.pendingVersionId
 			? latest
 			: null;
+	if (own && (await appealable(ctx, kit))?._id === own._id) {
+		return own;
+	}
 	const asked = await contentAsked(ctx, kit);
 	return own && (own.decidedAt ?? 0) > (asked?.decidedAt ?? 0) ? own : asked;
 }

@@ -3,6 +3,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
 import { contentAvailable } from "../kits/content";
 import { clientItem, clientNeeds } from "../kits/read";
+import { sentByMaker } from "../kits/reviews";
 import { makerPaused } from "../kits/standing";
 import {
 	clientItemValidator,
@@ -140,15 +141,20 @@ export async function staffMaker(
 		return maker;
 	}
 	// Content that went away says nothing of its maker.
-	const decided = async (state: Doc<"kit_reviews">["state"]) =>
-		(
-			await ctx.db
-				.query("kit_reviews")
-				.withIndex("by_makerUserId_and_state", (q) =>
-					q.eq("makerUserId", profileId).eq("state", state)
-				)
-				.take(MAKER_COUNT_MAX)
-		).filter(({ kind }) => kind !== "content_gone").length;
+	const decided = async (state: Doc<"kit_reviews">["state"]) => {
+		let count = 0;
+		for await (const review of ctx.db
+			.query("kit_reviews")
+			.withIndex("by_makerUserId_and_state", (q) =>
+				q.eq("makerUserId", profileId).eq("state", state)
+			)) {
+			count += sentByMaker(review) ? 1 : 0;
+			if (count === MAKER_COUNT_MAX) {
+				break;
+			}
+		}
+		return count;
+	};
 	const off = async (shelf: Doc<"kits">["shelf"]) =>
 		(
 			await ctx.db

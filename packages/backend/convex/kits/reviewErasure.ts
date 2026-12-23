@@ -1,5 +1,6 @@
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
+import { sentByMaker } from "./reviews";
 
 const BATCH = 50;
 
@@ -44,7 +45,7 @@ async function drained(
 	review: Doc<"kit_reviews">,
 	forget: boolean
 ): Promise<boolean> {
-	const theirs = review.kind !== "content_gone";
+	const theirs = sentByMaker(review);
 	if (theirs && review.state === "waiting") {
 		const kit = await ctx.db.get("kits", review.kitId);
 		if (kit?.pendingReviewId === review._id) {

@@ -368,7 +368,7 @@ export const get = query({
 		}
 		return {
 			canShare:
-				kit.shelf === "listed" ||
+				(kit.shelf === "listed" && !kit.nothingLeft) ||
 				(kit.shelf === "none" && (isMaker || args.shareId !== undefined)),
 			...(install
 				? {

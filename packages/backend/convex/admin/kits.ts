@@ -269,9 +269,7 @@ export const decide = adminMutation({
 				"The review rules changed: reload and read them"
 			);
 		}
-		const decision = decisionOf(
-			contentGone ? { ...args, reason: "content_gone" } : args
-		);
+		const decision = decisionOf({ ...args, kind: review.kind });
 		const now = Date.now();
 		if (args.outcome === "approved" && !contentGone) {
 			await listOnShelf(ctx, review, kit, now);
@@ -369,21 +367,29 @@ async function staffVersions(
 }
 
 /**
- * A kit's reviews, newest first: the one waiting and what was decided, apart
- * from the ones its maker took back, so no number of those hides a decision.
+ * A kit's reviews, newest first: what waits, its maker's and the one the server
+ * opened, and what was decided, apart from the ones its maker took back, so no
+ * number of those hides either.
  */
-async function reviewsOf(ctx: QueryCtx, kitId: Id<"kits">) {
+async function reviewsOf(ctx: QueryCtx, kit: Doc<"kits">) {
+	const waiting: Doc<"kit_reviews">[] = [];
+	for (const id of [kit.pendingReviewId, kit.contentReviewId]) {
+		const review = id && (await ctx.db.get("kit_reviews", id));
+		if (review?.state === "waiting") {
+			waiting.push(review);
+		}
+	}
 	const undecided = await ctx.db
 		.query("kit_reviews")
 		.withIndex("by_kitId_and_decidedAt", (q) =>
-			q.eq("kitId", kitId).eq("decidedAt", undefined)
+			q.eq("kitId", kit._id).eq("decidedAt", undefined)
 		)
 		.order("desc")
 		.take(TAKEN_BACK_SHOWN);
 	return {
 		reviews: [
-			...undecided.filter(({ state }) => state === "waiting"),
-			...(await decidedOn(ctx, kitId).take(REVIEWS_SHOWN)),
+			...waiting.sort((a, b) => b.submittedAt - a.submittedAt),
+			...(await decidedOn(ctx, kit._id).take(REVIEWS_SHOWN)),
 		],
 		takenBack: undecided.filter(({ state }) => state === "taken_back"),
 	};
@@ -412,7 +418,7 @@ export const get = adminQuery({
 		if (!kit || neverShared(kit)) {
 			return null;
 		}
-		const { reviews, takenBack } = await reviewsOf(ctx, kit._id);
+		const { reviews, takenBack } = await reviewsOf(ctx, kit);
 		const versions: Infer<typeof kitVersionValidator>[] = [];
 		for (const version of await staffVersions(
 			ctx,

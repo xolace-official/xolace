@@ -45,6 +45,15 @@ export function linkByShareId(ctx: QueryCtx, shareId: string) {
 }
 
 /**
+ * The version of a listed kit anyone may have: the live one, or none while
+ * everything it opens is gone (`./goneContent.ts`).
+ */
+export const versionOnShelf = (
+	kit: Pick<Doc<"kits">, "liveVersionId" | "nothingLeft">
+): Id<"kit_versions"> | undefined =>
+	kit.nothingLeft ? undefined : kit.liveVersionId;
+
+/**
  * The version a kit's link opens: a shelf kit's live one, which Xolace
  * reviewed; off the shelf, the one its maker last sent, whose words passed the
  * check. So a new version stays home until it's checked and sent, and a kit
@@ -56,7 +65,7 @@ function versionOpened(
 	link: Doc<"kit_links">
 ): Id<"kit_versions"> | undefined {
 	if (kit.shelf === "listed") {
-		return kit.nothingLeft ? undefined : kit.liveVersionId;
+		return versionOnShelf(kit);
 	}
 	return kit.shelf === "none" ? link.sentVersionId : undefined;
 }

@@ -426,7 +426,8 @@ export const KIT_REVIEW = {
 
 /**
  * Why a kit isn't on the shelf yet, by reason code: what the maker reads and
- * the reviewer picks from. Each is a rule in the review rules.
+ * the reviewer picks from, but for `content_gone`, which the server gives. Each
+ * is a rule in the review rules.
  */
 export const KIT_REVIEW_REASONS = {
 	content_gone: "Something it opens isn't on Xolace any more",

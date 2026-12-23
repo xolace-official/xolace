@@ -326,6 +326,15 @@ describe("a decision", () => {
 				}),
 			"reason_needed"
 		);
+		// The server's own, on a review it opened.
+		await expectCode(
+			() =>
+				decide(maker, reviewId, {
+					outcome: "changes_asked",
+					reason: "content_gone",
+				}),
+			"invalid_args"
+		);
 		await expectCode(
 			() => decide(maker, reviewId, { note: "x".repeat(501) }),
 			"invalid_args"

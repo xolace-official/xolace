@@ -4,7 +4,7 @@ import { kitToolOnChain } from "../memory/gate";
 import { reviseKitTool, sameToolWords } from "../memory/items";
 import { addKitTool } from "../memory/tools";
 import { KEPT_FOR_COPIES, makersItem } from "./installItems";
-import { versionForHolder } from "./links";
+import { versionForHolder, versionOnShelf } from "./links";
 import type { InstallItem, KitItem } from "./validators";
 
 /**
@@ -42,7 +42,7 @@ async function versionOffered(
 	kit: Doc<"kits">
 ): Promise<Id<"kit_versions"> | undefined> {
 	if (kit.shelf === "listed") {
-		return kit.nothingLeft ? undefined : kit.liveVersionId;
+		return versionOnShelf(kit);
 	}
 	return kit.shelf === "none"
 		? await versionForHolder(ctx, install)

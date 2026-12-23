@@ -49,10 +49,15 @@ export const STEPS = [
 ] as const;
 export type StepId = (typeof STEPS)[number]["id"];
 
-/** Typed as what `decide` takes: a code it doesn't know fails here. */
+/**
+ * What a reviewer picks from, typed as what `decide` takes: a code it doesn't
+ * know fails here. The server gives `content_gone` itself.
+ */
 export const REASONS: readonly { label: string; value: Reason }[] = (
 	Object.keys(KIT_REVIEW_REASONS) as KitReviewReason[]
-).map((value) => ({ label: KIT_REVIEW_REASONS[value], value }));
+)
+	.filter((value) => value !== "content_gone")
+	.map((value) => ({ label: KIT_REVIEW_REASONS[value], value }));
 
 /** What a review is besides a kit's first: an appeal, a new version, content gone (#1245). */
 export function reviewTags({
