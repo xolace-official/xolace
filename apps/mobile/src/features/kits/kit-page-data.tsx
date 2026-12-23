@@ -118,9 +118,9 @@ export interface KitPageScreenData {
 		/** "Your kits" under You. */
 		viewYourKits: () => void;
 	};
-	/** "Share" and "Send a link" (#1240). */
 	/** Sends a delisted kit of theirs to have its link opened again (#1247). */
 	fix: ShareKit;
+	/** "Share" and "Send a link" (#1240). */
 	share: ShareKit;
 	state: KitPageState;
 }

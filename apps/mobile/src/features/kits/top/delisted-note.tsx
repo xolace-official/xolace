@@ -11,7 +11,7 @@ const COPY = KIT_SUBMIT.delisted;
 /**
  * On a kit of theirs that's off the shelf until it's fixed (#1247): what the team
  * said, or only that a report is being looked at. While a review has something to
- * say, `ReviewNote` holds the buttons.
+ * say, `ReviewNote` holds the buttons and what comes next.
  */
 export function DelistedNote() {
 	const { actions } = useKitPageScreen();
@@ -32,9 +32,11 @@ export function DelistedNote() {
 					{title}
 				</AppText>
 				<ReviewWhy note={note} reason={reason} />
-				<AppText color="muted" variant="footnote">
-					{next}
-				</AppText>
+				{by === "team" && review ? null : (
+					<AppText color="muted" variant="footnote">
+						{next}
+					</AppText>
+				)}
 			</View>
 			{canEdit && !review ? (
 				<ItemButton
