@@ -52,9 +52,10 @@ stay so the counts compare with their own past; don't add another.
 
 A free user's kindling on Today can carry one quiet line that opens the paywall (#1337).
 It rests when pitches do (`pitchesRest`, `features/purchases/plus-offer-policy.ts`: a
-safeguard, the week after a dismissal, the full stop) and stays off a kindling after any
-crisis since (`mayCarryPlusLine`, `convex/paths.ts`). It isn't a pitch: it can show in
-sessions running, sends no `plus_offer_shown`, and closing its paywall is no dismissal.
+safeguard, the week after a dismissal, the full stop, the session of a gift offer and the
+one after) and stays off a kindling after any crisis since (`mayCarryPlusLine`,
+`convex/paths.ts`). It isn't a pitch: it can show two sessions running, sends no
+`plus_offer_shown`, and closing its paywall is no dismissal.
 Only a free user sees it, so its events carry no `tier`.
 
 | Event | When | Properties |

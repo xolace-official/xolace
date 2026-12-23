@@ -1,7 +1,8 @@
 /**
  * The quiet Xolace+ line on a free user's kindling on Today (#1337). Failure
  * modes: it sells to someone it mustn't (on Plus, not known to be free, under a
- * safeguard, on a kindling the server says no for, in a cooldown or full stop);
+ * safeguard, on a kindling the server says no for, in a cooldown or full stop,
+ * beside a gift offer);
  * someone who talks every few days hardly sees it; its paywall opens can't be told apart, or
  * ask for a kindling the user already has.
  */
@@ -220,12 +221,25 @@ describe("the Xolace+ line on Today's kindling", () => {
 		t.unmount();
 	});
 
-	it.each(["s1", "s2"])("shows though a gift offer showed in %s", (gift) => {
-		world.offer = { ...OFFER, giftOfferSessionId: gift };
-		const t = today();
-		expect(shows(t)).toBe(true);
-		t.unmount();
-	});
+	it.each([false, true])(
+		"rests beside a gift offer and the session after, then comes back (seen before: %s)",
+		(seenBefore) => {
+			const t = today();
+			if (seenBefore) {
+				see(t);
+			}
+			const offered = { ...OFFER, giftOfferSessionId: "s2" };
+			world.offer = offered;
+			expect(shows(t)).toBe(false);
+
+			world.offer = { ...offered, previousSessionId: "s2", sessionId: "s3" };
+			expect(shows(t)).toBe(false);
+
+			world.offer = { ...offered, previousSessionId: "s3", sessionId: "s4" };
+			expect(shows(t)).toBe(true);
+			t.unmount();
+		}
+	);
 
 	it("tells PostHog it was seen once per kindling, across returns and launches", () => {
 		const t = today();
