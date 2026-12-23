@@ -19,7 +19,7 @@ import {
 import { adminMutation, adminQuery } from "../lib/adminAuth";
 import { KIT_REVIEW } from "../lib/shared";
 import { ADMIN_LIST_LIMIT } from "./edits";
-import { decisionOf, listOnShelf, refuse } from "./kitDecision";
+import { decisionOf, listOnShelf, refuse, reopenLink } from "./kitDecision";
 import { kitDiff, kitDiffValidator } from "./kitDiff";
 import {
 	auditRow,
@@ -292,7 +292,8 @@ export const decide = adminMutation({
 		const decision = decisionOf({ ...args, kind: review.kind });
 		const now = Date.now();
 		if (args.outcome === "approved" && !contentGone) {
-			await listOnShelf(ctx, review, kit, now);
+			const put = review.kind === "link_fix" ? reopenLink : listOnShelf;
+			await put(ctx, review, kit, now);
 		}
 		if (kit.pendingReviewId === review._id) {
 			await ctx.db.patch("kits", kit._id, { pendingReviewId: undefined });

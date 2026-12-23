@@ -43,12 +43,13 @@ export const decidedOn = (ctx: QueryCtx, kitId: Id<"kits">) =>
 		)
 		.order("desc");
 
-/** The first its maker sent of these. */
+/** The first its maker sent of these; `counts` narrows that. */
 async function firstOwn(
-	reviews: AsyncIterable<Doc<"kit_reviews">>
+	reviews: AsyncIterable<Doc<"kit_reviews">>,
+	counts = sentByMaker
 ): Promise<Doc<"kit_reviews"> | null> {
 	for await (const review of reviews) {
-		if (sentByMaker(review)) {
+		if (counts(review)) {
 			return review;
 		}
 	}
@@ -68,6 +69,13 @@ export const lastSent = (ctx: QueryCtx, kitId: Id<"kits">) =>
 export const lastDecided = (ctx: QueryCtx, kitId: Id<"kits">) =>
 	firstOwn(decidedOn(ctx, kitId));
 
+/** The last decision on whether what they sent may go on the shelf. */
+const lastForShelf = (ctx: QueryCtx, kitId: Id<"kits">) =>
+	firstOwn(
+		decidedOn(ctx, kitId),
+		(review) => sentByMaker(review) && review.kind !== "link_fix"
+	);
+
 /** The last one they sent, decided or waiting. */
 export async function latestReview(
 	ctx: QueryCtx,
@@ -78,12 +86,38 @@ export async function latestReview(
 		: await lastDecided(ctx, kit._id);
 }
 
+/** The last decision on what they sent to get a kit back, since this delisting. */
+export async function decidedOnFix(
+	ctx: QueryCtx,
+	kit: Doc<"kits">
+): Promise<Doc<"kit_reviews"> | null> {
+	const last = kit.delistingId ? await lastDecided(ctx, kit._id) : null;
+	return last &&
+		reviewedOn(last) === "delisted" &&
+		!(await beforeDelisting(ctx, kit, last))
+		? last
+		: null;
+}
+
+/**
+ * Whether the fix of a kit that was never on the shelf was rejected: final but
+ * for an appeal, whichever way back it was for. One the team relists is over it.
+ */
+export const fixRejected = async (
+	ctx: QueryCtx,
+	kit: Doc<"kits">
+): Promise<boolean> =>
+	kit.listedAt === undefined &&
+	(await decidedOnFix(ctx, kit))?.state === "rejected";
+
 /**
  * Whether this kit was rejected before it was ever on the shelf, or one of the
  * same maker's it was remixed from, however far back: a copy of their own is no
  * way round a rejection. Someone else's remix is their own kit, and gets its own
- * review. Once a kit has been approved, a rejection is about that update alone
- * (#1245): its maker may send another, and remixes of it are free to go.
+ * review. What was decided on its link alone (`link_fix`) says nothing of the
+ * shelf, but a delisted kit's rejected fix closes both. Once a kit has been
+ * approved, a rejection is about that update alone (#1245): its maker may send
+ * another, and remixes of it are free to go.
  */
 export async function turnedDown(
 	ctx: QueryCtx,
@@ -92,7 +126,10 @@ export async function turnedDown(
 	if (kit.listedAt !== undefined) {
 		return false;
 	}
-	if ((await lastDecided(ctx, kit._id))?.state === "rejected") {
+	if (
+		(await fixRejected(ctx, kit)) ||
+		(await lastForShelf(ctx, kit._id))?.state === "rejected"
+	) {
 		return true;
 	}
 	const from = kit.remixOfKitId
@@ -108,7 +145,9 @@ export function reviewedOn({ kind }: Pick<Doc<"kit_reviews">, "kind">) {
 	if (kind === undefined) {
 		return "none" as const;
 	}
-	return kind === "fix" ? ("delisted" as const) : ("listed" as const);
+	return kind === "fix" || kind === "link_fix"
+		? ("delisted" as const)
+		: ("listed" as const);
 }
 
 /** What a version sent for review now is, by where its kit stands. */
@@ -177,7 +216,7 @@ export const reviewNewsValidator = v.object({
 	 * `waiting`, `changes_asked` or `rejected` for a kit's first way onto the
 	 * shelf; `update_…` for a new version of one that's on it; `appeal_waiting`
 	 * and `appeal_rejected`; `content_changes_asked` when something it opens is
-	 * gone. More may come.
+	 * gone; `link_rejected` when its link stays closed. More may come.
 	 */
 	state: v.string(),
 });
@@ -197,6 +236,11 @@ const NOTICES = {
 		approved: "relisted",
 		changes_asked: "changes_asked",
 		rejected: "rejected",
+	},
+	link_fix: {
+		approved: "relisted",
+		changes_asked: "changes_asked",
+		rejected: "link_rejected",
 	},
 	update: {
 		approved: "update_approved",

@@ -50,7 +50,9 @@ async function toAppeal(
 	if (!(kit && rejection)) {
 		return closed;
 	}
-	const why = await makerRefusal(ctx, maker, now);
+	// A link asks no one's age, and a pause leaves it open.
+	const why =
+		rejection.kind === "link_fix" ? null : await makerRefusal(ctx, maker, now);
 	if (why) {
 		return refused(why);
 	}

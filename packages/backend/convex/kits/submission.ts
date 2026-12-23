@@ -12,11 +12,19 @@ import { rateLimiter } from "../lib/rateLimits";
 import { KIT_REVIEW } from "../lib/shared";
 import { beingErased } from "../memory/items";
 import { captureKit } from "./analytics";
+import { delistingOf } from "./delist";
 import { closed, done, refused } from "./installItems";
 import { sentLinkOf } from "./links";
 import { allThere } from "./make";
 import { keepsLive, ownKit } from "./read";
-import { kindSent, latestReview, sentByMaker, turnedDown } from "./reviews";
+import {
+	decidedOnFix,
+	fixRejected,
+	kindSent,
+	latestReview,
+	sentByMaker,
+	turnedDown,
+} from "./reviews";
 import { makerPaused } from "./standing";
 import { kitsEnabled } from "./switch";
 import { creditValidator, kitItemValidator } from "./validators";
@@ -145,6 +153,38 @@ export async function whyNotSubmit(
 	return (await allThere(ctx, profileId, version.items))
 		? null
 		: "content_unavailable";
+}
+
+/**
+ * Whether a review of this delisted kit is about its link alone (`link_fix`,
+ * #1247): it was only shared by link, which asks no one's age, and its maker can't
+ * put it on the shelf, for who they are, a pause, or a rejection before.
+ */
+export async function linkFixOnly(
+	ctx: QueryCtx,
+	maker: AgeSubject,
+	kit: Doc<"kits">,
+	now: number
+): Promise<boolean> {
+	const delisting = await delistingOf(ctx, kit);
+	return (
+		delisting?.from === "none" &&
+		((await makerRefusal(ctx, maker, now)) !== null ||
+			(await turnedDown(ctx, kit)))
+	);
+}
+
+/** Whether they have a fix of it to send for that: a version nobody has decided on. */
+export async function linkFixToSend(
+	ctx: QueryCtx,
+	{ kit, version }: { kit: Doc<"kits">; version: Doc<"kit_versions"> }
+): Promise<boolean> {
+	return (
+		!kit.pendingReviewId &&
+		version._id !== kit.liveVersionId &&
+		!(await fixRejected(ctx, kit)) &&
+		(await decidedOnFix(ctx, kit))?.versionId !== version._id
+	);
 }
 
 const target = {

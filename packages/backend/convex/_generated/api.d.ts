@@ -316,6 +316,7 @@ import type * as kits_itemUse from "../kits/itemUse.js";
 import type * as kits_itemWords from "../kits/itemWords.js";
 import type * as kits_kept from "../kits/kept.js";
 import type * as kits_lighterToday from "../kits/lighterToday.js";
+import type * as kits_linkFix from "../kits/linkFix.js";
 import type * as kits_links from "../kits/links.js";
 import type * as kits_make from "../kits/make.js";
 import type * as kits_mine from "../kits/mine.js";
@@ -939,6 +940,7 @@ declare const fullApi: ApiFromModules<{
   "kits/itemWords": typeof kits_itemWords;
   "kits/kept": typeof kits_kept;
   "kits/lighterToday": typeof kits_lighterToday;
+  "kits/linkFix": typeof kits_linkFix;
   "kits/links": typeof kits_links;
   "kits/make": typeof kits_make;
   "kits/mine": typeof kits_mine;

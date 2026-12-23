@@ -4,7 +4,8 @@ import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { contentAvailable } from "../kits/content";
 import { endDelisting } from "../kits/delist";
 import { dropContentReview } from "../kits/goneContent";
-import { keepsLive } from "../kits/read";
+import { openLinkOf } from "../kits/links";
+import { keepsLive, savedVersion } from "../kits/read";
 import { openCaseOf } from "../kits/reportCases";
 import { reviewedOn } from "../kits/reviews";
 import { markSent } from "../kits/share";
@@ -25,7 +26,10 @@ async function approvable(
 ): Promise<Doc<"kit_versions">> {
 	const version = await ctx.db.get("kit_versions", review.versionId);
 	if (!version || kit.shelf !== reviewedOn(review)) {
-		throw refuse("review_closed", "This kit can't go on the shelf any more");
+		throw refuse(
+			"review_closed",
+			"This kit has moved since: nothing to approve"
+		);
 	}
 	if (await openCaseOf(ctx, kit._id)) {
 		throw refuse("report_open", "This kit was reported: decide that first");
@@ -97,9 +101,6 @@ export async function listOnShelf(
 	now: number
 ): Promise<void> {
 	const version = await approvable(ctx, review, kit);
-	const pieces = version.items.flatMap((item) =>
-		item.kind === "piece" ? [item.contentKey] : []
-	);
 	const listed = kit.shelf === "listed";
 	const delisting = await endDelisting(ctx, kit, now);
 	// Off the shelf the live version is just what they last saved.
@@ -123,7 +124,7 @@ export async function listOnShelf(
 	}
 	await dropContentReview(ctx, kit);
 	await ctx.db.patch("kits", kit._id, {
-		agreedPieces: [...new Set([...(kit.agreedPieces ?? []), ...pieces])],
+		agreedPieces: withPieces(kit, version),
 		coverKey: version.coverKey,
 		credit: review.credit,
 		listedAt: listed || delisting?.from === "listed" ? kit.listedAt : now,
@@ -136,6 +137,53 @@ export async function listOnShelf(
 		withdrawnAt: undefined,
 	});
 }
+
+/**
+ * Opens a delisted kit's link again, on the version that was sent (`link_fix`,
+ * #1247), and nothing more: it doesn't go on the shelf, and stays unchecked to
+ * whoever opens it, as any kit shared by link. What the maker saved since is
+ * theirs to send. With its link closed meanwhile, they may share it anew.
+ */
+export async function reopenLink(
+	ctx: MutationCtx,
+	review: Doc<"kit_reviews">,
+	kit: Doc<"kits">,
+	now: number
+): Promise<void> {
+	const version = await approvable(ctx, review, kit);
+	await endDelisting(ctx, kit, now);
+	const link = await openLinkOf(ctx, kit._id);
+	const newest = await madeNewest(ctx, version, now);
+	if (link) {
+		await ctx.db.patch("kit_links", link._id, { sentVersionId: newest });
+		await markSent(ctx, newest, now);
+	}
+	const saved = (await savedVersion(ctx, kit)) ?? version;
+	const live =
+		saved._id === version._id
+			? { coverKey: version.coverKey, liveVersionId: newest }
+			: { coverKey: saved.coverKey, liveVersionId: saved._id };
+	await ctx.db.patch("kits", kit._id, {
+		...live,
+		agreedPieces: withPieces(kit, version),
+		credit: review.credit,
+		pendingVersionId: undefined,
+		shelf: "none",
+	});
+}
+
+/** The pieces their maker agreed to by sending this version, with the ones before. */
+const withPieces = (
+	{ agreedPieces = [] }: Doc<"kits">,
+	{ items }: Doc<"kit_versions">
+): string[] => [
+	...new Set([
+		...agreedPieces,
+		...items.flatMap((item) =>
+			item.kind === "piece" ? [item.contentKey] : []
+		),
+	]),
+];
 
 /**
  * The reason and note as kept; refused when the maker would be left guessing.

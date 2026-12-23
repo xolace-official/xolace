@@ -110,12 +110,14 @@ export const reviewStateValidator = v.union(
  * What a review is about, when it isn't a kit's first way onto the shelf
  * (#1245): `update`, a new version of a kit on it; `content_gone`, one the
  * server opened itself, since something the listed version opens is gone; `fix`,
- * a changed version of a delisted kit, to put it back on the shelf (#1247).
+ * a changed version of a delisted kit, to put it back on the shelf, and
+ * `link_fix`, one that opens its link again and nothing more (#1247).
  */
 export const reviewKindValidator = v.union(
 	v.literal("update"),
 	v.literal("content_gone"),
-	v.literal("fix")
+	v.literal("fix"),
+	v.literal("link_fix")
 );
 
 /** What a kit is reported for: the codes of `KIT_REPORT_REASONS` (#1247). */
@@ -155,6 +157,7 @@ export const reviewNoticeValidator = v.union(
 	reviewOutcomeValidator,
 	v.literal("appeal_rejected"),
 	v.literal("content_changes_asked"),
+	v.literal("link_rejected"),
 	v.literal("update_approved"),
 	v.literal("update_changes_asked"),
 	v.literal("update_rejected")

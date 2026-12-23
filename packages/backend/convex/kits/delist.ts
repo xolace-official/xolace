@@ -3,14 +3,14 @@ import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { checkContent } from "./goneContent";
 import { openLinkOf } from "./links";
 import { noteStanding } from "./notices";
-import { lastSent } from "./reviews";
+import { callOffReview, lastSent } from "./reviews";
 import { liftForDismissed, pauseForDelistings } from "./standing";
 import { leaveShelf } from "./withdraw";
 
 /**
  * A delisting and the way back (#1247, #1193): the kit is off the shelf and its
  * link opens nothing until it's relisted, or a changed version of it is approved
- * (a `fix` review). The link's row stays open and so do the copies people have.
+ * (a `fix` review, or a `link_fix` for its link alone). The link's row stays open and so do the copies people have.
  * On the shelf or off it, while it's delisted `liveVersionId` is the version
  * others had and `pendingVersionId` what its maker saved since.
  */
@@ -206,8 +206,14 @@ export async function relistKit(
 					shelf: "none",
 				}
 	);
-	// A fix they sent goes on waiting, as what it would be without the delisting.
-	if (kit.pendingReviewId) {
+	const waiting =
+		kit.pendingReviewId &&
+		(await ctx.db.get("kit_reviews", kit.pendingReviewId));
+	if (waiting?.kind === "link_fix") {
+		// Its link is open again: they send what they changed on it themselves.
+		await callOffReview(ctx, kit);
+	} else if (kit.pendingReviewId) {
+		// A fix they sent goes on waiting, as what it would be without the delisting.
 		await ctx.db.patch("kit_reviews", kit.pendingReviewId, {
 			kind: onShelf ? "update" : undefined,
 		});

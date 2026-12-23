@@ -1,6 +1,7 @@
 import { type Infer, v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import { type QueryCtx, query } from "../_generated/server";
+import type { AgeSubject } from "../age/status";
 import { requireAuth } from "../lib/auth";
 import { clientNow, queryNowArg } from "../lib/queryClock";
 import { memoryAccess } from "../memory/gate";
@@ -34,7 +35,7 @@ import {
 } from "./read";
 import { clientMaker, remixOf } from "./remix";
 import { reviewNews, reviewNewsValidator, turnedDown } from "./reviews";
-import { alreadyReviewed } from "./submission";
+import { alreadyReviewed, linkFixOnly, linkFixToSend } from "./submission";
 import { kitsEnabled } from "./switch";
 import {
 	clientItemValidator,
@@ -214,10 +215,12 @@ async function installedTools(
 /**
  * That their kit was delisted (#1247): by the team, with what to fix, or by a
  * report nobody has looked at yet, which is all it says. `linkOnly` when it was
- * shared by link and not on the shelf.
+ * shared by link and not on the shelf, and `linkFix` when a fix of it opens that
+ * link again and nothing more, since they can't put it on the shelf.
  */
 const delistedValidator = v.object({
 	by: v.union(v.literal("report"), v.literal("team")),
+	linkFix: v.optional(v.literal(true)),
 	linkOnly: v.optional(v.literal(true)),
 	note: v.optional(v.string()),
 	reason: v.optional(reviewReasonValidator),
@@ -230,7 +233,10 @@ const pageFields = {
 	canRemix: v.optional(v.literal(true)),
 	/** They may send its link on (#1240): `kits.share.link` takes the same id. */
 	canShare: v.boolean(),
-	/** They may put it on the shelf (`kits.review.start`, #1244). */
+	/**
+	 * They may send it for review: to put it on the shelf (`kits.review.start`,
+	 * #1244), or with `delisted.linkFix` for its link (`kits.linkFix.send`, #1247).
+	 */
 	canSubmit: v.optional(v.literal(true)),
 	/** A kit of theirs that's off the shelf, its link closed, until it's fixed. */
 	delisted: v.optional(delistedValidator),
@@ -313,7 +319,11 @@ async function removedItems(
  * for an appeal; on it or delisted, there's only something to send once they saved a version
  * that nobody has decided on yet, or that another name could settle (#1245).
  */
-async function maySend(ctx: QueryCtx, kit: Doc<"kits">): Promise<boolean> {
+async function maySend(
+	ctx: QueryCtx,
+	kit: Doc<"kits">,
+	linkFix: boolean
+): Promise<boolean> {
 	if (!keepsLive(kit)) {
 		return !(await turnedDown(ctx, kit));
 	}
@@ -322,6 +332,9 @@ async function maySend(ctx: QueryCtx, kit: Doc<"kits">): Promise<boolean> {
 		(await ctx.db.get("kit_versions", kit.pendingVersionId));
 	if (!version) {
 		return false;
+	}
+	if (linkFix) {
+		return await linkFixToSend(ctx, { kit, version });
 	}
 	if (kit.shelf === "delisted" && (await turnedDown(ctx, kit))) {
 		return false;
@@ -344,10 +357,22 @@ async function remixable(
 	return version && mayRemix(kit, version, profileId) ? { canRemix: true } : {};
 }
 
+const whyDelisted = (
+	{ admin, from, note, reason }: Doc<"kit_delistings">,
+	linkFix: boolean
+): Infer<typeof delistedValidator> => ({
+	by: admin ? "team" : "report",
+	...(linkFix ? { linkFix: true } : {}),
+	...(from === "none" ? { linkOnly: true } : {}),
+	...(admin ? { note, reason } : {}),
+});
+
 /** What only the maker of a kit is told of it. */
 async function makersOwn(
 	ctx: QueryCtx,
-	kit: Doc<"kits">
+	kit: Doc<"kits">,
+	maker: AgeSubject,
+	now: number
 ): Promise<{
 	canEdit?: true;
 	canSubmit?: true;
@@ -363,10 +388,11 @@ async function makersOwn(
 		return {};
 	}
 	const review = await reviewNews(ctx, kit);
+	const linkFix = await linkFixOnly(ctx, maker, kit, now);
 	const told = {
 		// In review it's taken back first (`review.takeBack`).
 		...(kit.pendingReviewId ? {} : { canEdit: true as const }),
-		...(!kit.pendingReviewId && (await maySend(ctx, kit))
+		...(!kit.pendingReviewId && (await maySend(ctx, kit, linkFix))
 			? { canSubmit: true as const }
 			: {}),
 		...(review ? { review } : {}),
@@ -380,15 +406,7 @@ async function makersOwn(
 	}
 	const delisting = await delistingOf(ctx, kit);
 	if (delisting) {
-		const { admin, from, note, reason } = delisting;
-		return {
-			...told,
-			delisted: {
-				by: admin ? "team" : "report",
-				...(from === "none" ? { linkOnly: true } : {}),
-				...(admin ? { note, reason } : {}),
-			},
-		};
+		return { ...told, delisted: whyDelisted(delisting, linkFix) };
 	}
 	const link = await sentLinkOf(ctx, kit._id);
 	return {
@@ -434,10 +452,11 @@ export const get = query({
 		shareId: v.optional(v.string()),
 	},
 	handler: async (ctx, args) => {
-		const { profile } = await requireAuth(ctx);
+		const { profile, user } = await requireAuth(ctx);
 		if (!kitsEnabled()) {
 			return closed;
 		}
+		const now = clientNow(args.now);
 		const shown =
 			args.shareId === undefined
 				? await kitById(ctx, args.kitId ?? "", profile._id)
@@ -447,7 +466,9 @@ export const get = query({
 		}
 		const { install, kit, version } = shown;
 		const isMaker = kit.makerUserId === profile._id;
-		const makers = isMaker ? await makersOwn(ctx, kit) : {};
+		const makers = isMaker
+			? await makersOwn(ctx, kit, { profile, user }, now)
+			: {};
 		const remix = await remixOf(ctx, kit);
 		const unchecked = await shownUnchecked(ctx, shown, profile._id);
 		const maker = await clientMaker(ctx, kit, version, {
@@ -476,12 +497,7 @@ export const get = query({
 						installed: {
 							installId: install._id,
 							removed: removed?.canComeBack,
-							tools: await installedTools(
-								ctx,
-								install,
-								version,
-								clientNow(args.now)
-							),
+							tools: await installedTools(ctx, install, version, now),
 						},
 					}
 				: {}),
