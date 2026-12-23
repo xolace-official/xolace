@@ -12,7 +12,7 @@ import {
 
 /**
  * Quiet notices on kits of theirs: others remixed one (#1239), or the team
- * decided on one (#1244). Seen once they
+ * decided on one (#1244), or looked at a kit they reported (#1247). Seen once they
  * leave Your kits, not on opening it: marked then, they'd go while being read.
  */
 export function useKitNotices(): {

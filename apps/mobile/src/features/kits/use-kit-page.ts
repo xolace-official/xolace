@@ -16,6 +16,7 @@ import {
 	pageState,
 	takeOut,
 } from "./kit-page-model";
+import type { ReportSurface } from "./report/report-model";
 import { useShareKit } from "./share/use-share-kit";
 import { useStopSharing } from "./share/use-stop-sharing";
 import { useAddKit } from "./use-add-kit";
@@ -150,6 +151,19 @@ export function useKitPage(at: KitAt, from: KitPageFrom): KitPageScreenData {
 			},
 			removeItem: changes.removeItem,
 			removeKit: changes.removeKit,
+			report: () => {
+				if (read.phase === "ready") {
+					router.push({
+						params: {
+							...which,
+							surface: (read.installed
+								? "installed"
+								: "page") satisfies ReportSurface,
+						},
+						pathname: "/kits/report",
+					});
+				}
+			},
 			restoreItem: changes.restoreItem,
 			setTimerMinutes: plain.setTimerMinutes,
 			startTimer: plain.startTimer,

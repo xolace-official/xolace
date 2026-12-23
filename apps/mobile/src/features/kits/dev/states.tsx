@@ -1,6 +1,7 @@
 import type { Id } from "@xolace/backend/dataModel";
 import type { DevState } from "@/dev/dev-state";
 import { FixtureKitPage } from "./fixture-kit-page";
+import { FixtureReport } from "./fixture-report";
 import { FixtureShareAsk } from "./fixture-share-ask";
 import { FixtureShelf } from "./fixture-shelf";
 import { FixtureYourKits } from "./fixture-your-kits";
@@ -140,6 +141,48 @@ export const devStates: readonly DevState[] = [
 		title: "Kit page: your own kit, on the shelf",
 	},
 	{
+		id: "kit-yours-delisted-report",
+		options: PAGE,
+		Screen: () => (
+			<FixtureKitPage
+				state={{
+					...FOUND,
+					canEdit: true,
+					canShare: false,
+					delisted: { by: "report" },
+					isMaker: true,
+				}}
+			/>
+		),
+		title: "Kit page: your own kit, off the shelf by a report",
+	},
+	{
+		id: "kit-yours-delisted",
+		options: PAGE,
+		Screen: () => (
+			<FixtureKitPage
+				state={{
+					...FOUND,
+					canEdit: true,
+					canShare: false,
+					canSubmit: true,
+					delisted: {
+						by: "team",
+						note: "Take out the part about skipping dinner.",
+						reason: "fasting",
+					},
+					isMaker: true,
+				}}
+			/>
+		),
+		title: "Kit page: your own kit, off the shelf by the team, changed since",
+	},
+	{
+		id: "kit-report",
+		Screen: FixtureReport,
+		title: "Report a kit: what's wrong, what could hurt, then keep or hide",
+	},
+	{
 		id: "kit-installed",
 		options: PAGE,
 		Screen: () => (
@@ -235,6 +278,20 @@ export const devStates: readonly DevState[] = [
 		Screen: () => (
 			<FixtureYourKits
 				remixed={[{ kitName: "First week on campus", times: 1 }]}
+				reviewed={[
+					{
+						id: "n1",
+						kind: "delisted_by_report",
+						kitId: "k1",
+						kitName: "Exam night",
+					},
+					{
+						id: "n2",
+						kind: "report_looked_at",
+						kitId: "k2",
+						kitName: "Slow Sundays",
+					},
+				]}
 				state={{
 					installed: YOUR_INSTALLED,
 					made: YOUR_MADE,

@@ -9,6 +9,7 @@ import { ItemCards } from "./items/item-cards";
 import { useKitPageScreen } from "./kit-page-data";
 import { MakerCard } from "./maker/maker-card";
 import { ShareCare } from "./share/share-care";
+import { DelistedNote } from "./top/delisted-note";
 import { KitMenu } from "./top/kit-menu";
 import { KitTop } from "./top/kit-top";
 import { NewVersionNote } from "./top/new-version-note";
@@ -18,7 +19,7 @@ import { UnsentNote } from "./top/unsent-note";
 
 /**
  * A support kit's page. Add and Share sit in the top block; the ⋯ menu sends
- * its link too, and removes their copy (#1236). Reports join with #1247.
+ * its link too, removes their copy (#1236) and reports it (#1247).
  */
 export function KitPageScreen() {
 	const { share, state } = useKitPageScreen();
@@ -56,6 +57,7 @@ export function KitPageScreen() {
 				testID="kit-page"
 			>
 				<KitTop />
+				<DelistedNote />
 				<NothingLeftNote />
 				<ReviewNote />
 				<UnsentNote />

@@ -21,7 +21,16 @@ export const YOUR_KITS = {
 		changes_asked: (kit: string) => `We asked for a change to ${kit}.`,
 		content_changes_asked: (kit: string) =>
 			`Something in ${kit} is gone. We asked for a change.`,
+		delisted: (kit: string) => `We took ${kit} off the shelf.`,
+		delisted_by_report: (kit: string) =>
+			`${kit} is off the shelf while we look at a report.`,
 		rejected: (kit: string) => `${kit} isn't going on the shelf.`,
+		relisted: (kit: string) => `${kit} is back.`,
+		/** To someone who reported it: never what came of it, or whose it is. */
+		report_looked_at: (kit: string) =>
+			`You reported ${kit}. We've looked at this. Thank you.`,
+		submissions_paused: () =>
+			"Your shelf submissions are paused. The kits you have stay yours.",
 		update_approved: (kit: string) =>
 			`Your new version of ${kit} is on the shelf.`,
 		update_changes_asked: (kit: string) =>

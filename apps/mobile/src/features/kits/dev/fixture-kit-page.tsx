@@ -24,6 +24,7 @@ export function FixtureKitPage({ state }: { state: KitPageState }) {
 					remix: () => undefined,
 					removeItem: () => undefined,
 					removeKit: () => undefined,
+					report: () => undefined,
 					restoreItem: () => undefined,
 					setTimerMinutes: () => undefined,
 					startTimer: () => undefined,

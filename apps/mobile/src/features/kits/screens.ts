@@ -59,6 +59,7 @@ export const kitsScreens: readonly RootScreen[] = [
 		}),
 	},
 	{ capture: "follows", name: "kits/reach-out", options: fitSheet },
+	{ capture: "follows", name: "kits/report", options: fitSheet },
 	{ capture: "follows", name: "kits/share", options: fitSheet },
 	{ capture: "follows", name: "kits/update", options: fitSheet },
 	// Shelf consent (#1244): a name, a campus and the words they're changing.

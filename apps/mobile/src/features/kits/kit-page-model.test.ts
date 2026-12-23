@@ -114,6 +114,20 @@ describe("pageState", () => {
 		expect(page("escalated")).toMatchObject({ review: null });
 	});
 
+	it("tells a maker their kit is off the shelf, and says nothing of it on any other", () => {
+		const page = {
+			canEdit: true as const,
+			canShare: false,
+			isMaker: true,
+			kind: "shelf" as const,
+			kit: TEAM_KIT,
+		};
+		expect(
+			pageState({ ...page, delisted: { by: "team", reason: "fasting" } })
+		).toMatchObject({ delisted: { by: "team", reason: "fasting" } });
+		expect(pageState(page)).not.toHaveProperty("delisted");
+	});
+
 	it("on a closed kit of theirs, says that, and no review says the version before is still up", () => {
 		const closed = pageState({
 			canShare: false,

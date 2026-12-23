@@ -1,0 +1,54 @@
+import { View } from "react-native";
+import { AppText } from "@/components/shared/app-text";
+import { ItemButton } from "../items/item-button";
+import { useKitPageScreen, useReadyKit } from "../kit-page-data";
+import { ReviewWhy } from "../review-why";
+import { KIT_SUBMIT } from "../submit/copy";
+
+const COPY = KIT_SUBMIT.delisted;
+
+/**
+ * On a kit of theirs that's off the shelf until it's fixed (#1247): what the team
+ * said, or only that a report is being looked at. While a review has something to
+ * say, `ReviewNote` holds the buttons.
+ */
+export function DelistedNote() {
+	const { actions } = useKitPageScreen();
+	const { canEdit, canSubmit, delisted, review } = useReadyKit();
+	if (!delisted) {
+		return null;
+	}
+	const { by, linkOnly, note, reason } = delisted;
+	const { body, title } = COPY[linkOnly ? "link" : "shelf"][by];
+	return (
+		<View
+			className="mx-gutter gap-3 rounded-card border border-border bg-surface p-4"
+			testID="kit-delisted"
+		>
+			<View className="gap-1">
+				<AppText variant="callout" weight="semibold">
+					{title}
+				</AppText>
+				<ReviewWhy note={note} reason={reason} />
+				<AppText color="muted" variant="footnote">
+					{body}
+				</AppText>
+			</View>
+			{canEdit && !review ? (
+				<ItemButton
+					label={KIT_SUBMIT.review.edit}
+					onPress={actions.editKit}
+					testID="kit-delisted-edit"
+				/>
+			) : null}
+			{canSubmit && !review ? (
+				<ItemButton
+					label={KIT_SUBMIT.send}
+					onPress={actions.putOnShelf}
+					quiet
+					testID="kit-delisted-send"
+				/>
+			) : null}
+		</View>
+	);
+}

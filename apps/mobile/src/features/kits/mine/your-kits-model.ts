@@ -26,8 +26,21 @@ const DECISIONS = [
 	"update_rejected",
 	"appeal_rejected",
 	"content_changes_asked",
+	"delisted",
+	"delisted_by_report",
+	"relisted",
+	"submissions_paused",
+	"report_looked_at",
 ] as const;
-/** What the team decided on a kit of theirs, a new version or an appeal, and why (#1244, #1245). */
+/** Said whatever came after it: neither is where a kit of theirs stands (#1247). */
+const APART: ReadonlySet<ReviewNotice["kind"]> = new Set([
+	"report_looked_at",
+	"submissions_paused",
+]);
+/**
+ * What the team decided on a kit of theirs, a new version, an appeal or a report,
+ * and why (#1244, #1245, #1247), or that it looked at one they reported.
+ */
 export interface ReviewNotice
 	extends Pick<NoticeRow, "kitName" | "note" | "reason"> {
 	id: string;
@@ -90,18 +103,25 @@ export function remixNotices(
 	return [...times].map(([kitName, n]) => ({ kitName, times: n }));
 }
 
+/** What a tap opens: nothing for a report they sent, whose outcome isn't theirs to know. */
+export const opensKit = ({ kind }: Pick<ReviewNotice, "kind">): boolean =>
+	kind !== "report_looked_at";
+
 /** Each kit's latest decision, newest first: one since changed says nothing more. */
 export function reviewNotices(
 	notices: readonly (Omit<ReviewNotice, "kind"> & { kind: string })[]
 ): ReviewNotice[] {
-	const latest = new Map<string, ReviewNotice>();
-	for (const notice of notices) {
+	const decided = new Set<string>();
+	return notices.flatMap((notice) => {
 		const kind = decisionOf(notice.kind);
-		if (kind && !latest.has(notice.kitId)) {
-			latest.set(notice.kitId, { ...notice, kind });
+		if (!kind || (decided.has(notice.kitId) && !APART.has(kind))) {
+			return [];
 		}
-	}
-	return [...latest.values()];
+		if (!APART.has(kind)) {
+			decided.add(notice.kitId);
+		}
+		return [{ ...notice, kind }];
+	});
 }
 
 /** "Draft", "On the shelf"; null for a state this build doesn't know. */

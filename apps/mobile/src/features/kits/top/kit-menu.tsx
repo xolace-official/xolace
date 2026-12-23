@@ -1,5 +1,6 @@
 import Delete from "@expo/material-symbols/delete.xml";
 import Edit from "@expo/material-symbols/edit.xml";
+import Flag from "@expo/material-symbols/flag.xml";
 import LinkOff from "@expo/material-symbols/link_off.xml";
 import MoreVert from "@expo/material-symbols/more_vert.xml";
 import ShareIcon from "@expo/material-symbols/share.xml";
@@ -9,6 +10,7 @@ import { Alert } from "react-native";
 import { KIT_PAGE } from "../copy";
 import { useKitPageScreen, useReadyKit } from "../kit-page-data";
 import { takeOut } from "../kit-page-model";
+import { KIT_REPORTING } from "../report/copy";
 import { KIT_SHARE } from "../share/copy";
 import { KIT_SUBMIT } from "../submit/copy";
 
@@ -19,6 +21,7 @@ const ICONS =
 				more: "ellipsis",
 				remix: "square.and.pencil",
 				remove: "trash",
+				report: "flag",
 				send: "square.and.arrow.up",
 				shelf: "books.vertical",
 				stop: "xmark.circle",
@@ -28,6 +31,7 @@ const ICONS =
 				more: MoreVert,
 				remix: Edit,
 				remove: Delete,
+				report: Flag,
 				send: ShareIcon,
 				shelf: Storefront,
 				stop: LinkOff,
@@ -57,7 +61,8 @@ const confirmed = (copy: Confirm, onPress: () => void) =>
  * (#1240), and on a kit of theirs, Put it on the shelf (#1244). On their copy: Make your own from this (#1239), not on a kit they
  * made, which they Edit instead (#1243); and Remove from my kits, disabled while a change to their copy runs
  * (#1236). On a kit of theirs: Take it off the shelf (#1246), or with only a
- * link, Stop sharing. The last two confirm first. Report joins with #1247.
+ * link, Stop sharing. The last two confirm first. On anyone else's: Report this
+ * kit (#1247), the one way to it on a card for Android, which has no long press.
  */
 export function KitMenu() {
 	const { actions, share } = useKitPageScreen();
@@ -66,6 +71,7 @@ export function KitMenu() {
 		canShare,
 		canSubmit,
 		changing,
+		delisted,
 		installed,
 		isMaker,
 		neverShared,
@@ -73,7 +79,7 @@ export function KitMenu() {
 		sharing,
 	} = useReadyKit();
 	const out = takeOut({ onShelf, sharing });
-	if (!(canShare || installed || out)) {
+	if (isMaker && !(canShare || canEdit || canSubmit || installed || out)) {
 		return null;
 	}
 	const taking = out && (out === "shelf" ? KIT_SHARE.offShelf : KIT_SHARE.stop);
@@ -100,7 +106,7 @@ export function KitMenu() {
 						icon={ICONS.shelf}
 						onPress={actions.putOnShelf}
 					>
-						{onShelf ? KIT_SUBMIT.putUpdate : KIT_SUBMIT.put}
+						{onShelf || delisted ? KIT_SUBMIT.putUpdate : KIT_SUBMIT.put}
 					</Stack.Toolbar.MenuAction>
 				) : null}
 				{canEdit ? (
@@ -113,6 +119,15 @@ export function KitMenu() {
 						{KIT_PAGE.menu.makeYourOwn}
 					</Stack.Toolbar.MenuAction>
 				) : null}
+				{isMaker ? null : (
+					<Stack.Toolbar.MenuAction
+						destructive
+						icon={ICONS.report}
+						onPress={actions.report}
+					>
+						{KIT_REPORTING.flag}
+					</Stack.Toolbar.MenuAction>
+				)}
 				{taking ? (
 					<Stack.Toolbar.MenuAction
 						destructive

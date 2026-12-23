@@ -11,6 +11,9 @@ import type { KitLinkOrigin } from "./link/kit-link-model";
 import { reviewShown } from "./review-state";
 
 type PageRead = FunctionReturnType<typeof api.kits.page.get>;
+export type DelistedKit = NonNullable<
+	Exclude<PageRead, { kind: "closed" }>["delisted"]
+>;
 export type InstalledKit = NonNullable<
 	Exclude<PageRead, { kind: "closed" }>["installed"]
 >;
@@ -34,6 +37,7 @@ export function pageState(
 			canShare: page.canShare,
 			canSubmit: page.canSubmit === true,
 			contacts: fillsFor(page.installed ?? null, contacts, deviceKey),
+			...(page.delisted ? { delisted: page.delisted } : {}),
 			installed: page.installed ?? null,
 			isMaker: page.isMaker,
 			kit: page.kit,

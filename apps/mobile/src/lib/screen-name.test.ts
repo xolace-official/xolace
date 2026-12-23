@@ -45,6 +45,10 @@ describe("screenName", () => {
 		}
 	});
 
+	it("says nothing of a kit being reported", () => {
+		expect(screenName("/kits/report")).toBeNull();
+	});
+
 	it("never names a letter id among the letters screens", () => {
 		const paths = [
 			"/letters",

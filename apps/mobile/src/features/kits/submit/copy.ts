@@ -79,6 +79,32 @@ export const KIT_SUBMIT = {
 		nameExample: "Efua",
 		nameHint: "It shows on the kit, so people know who made it.",
 	},
+	/**
+	 * On their kit's page while it's delisted (#1247). After a report, never why or
+	 * who: nobody has looked at it yet.
+	 */
+	delisted: {
+		link: {
+			report: {
+				body: "Its link opens nothing until we've looked, within a day. People who added it keep their copy.",
+				title: "Your link is closed while we look at a report",
+			},
+			team: {
+				body: "Change it, then send it for review. Its link opens again, and it goes on the shelf, once we approve it. People who added it keep their copy.",
+				title: "We closed your kit's link",
+			},
+		},
+		shelf: {
+			report: {
+				body: "No one new can find it until we've looked, within a day. People who added it keep their copy.",
+				title: "Off the shelf while we look at a report",
+			},
+			team: {
+				body: "Change it, then send it for review. It goes back once we approve it. People who added it keep their copy.",
+				title: "We took your kit off the shelf",
+			},
+		},
+	},
 	failed: "Couldn't send it. Try again.",
 	/** What's still to do, under a button that waits for it. */
 	left: {

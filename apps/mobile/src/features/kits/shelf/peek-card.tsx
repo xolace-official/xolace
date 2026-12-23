@@ -7,6 +7,7 @@ import type { KitCard as Card } from "@/components/support-kit/support-kit-model
 import { canAppleZoom } from "@/lib/apple-zoom";
 import { useEffectiveReducedMotion } from "@/lib/motion/use-effective-reduced-motion";
 import { KitRow } from "../mine/kit-row";
+import { KIT_REPORTING } from "../report/copy";
 import { KIT_SHARE } from "../share/copy";
 import { KIT_SHELF } from "./copy";
 import { usePeek } from "./kit-peek-data";
@@ -45,6 +46,15 @@ function PeekLink({ children, kit }: { children: ReactNode; kit: Card }) {
 					>
 						{KIT_SHARE.send}
 					</Link.MenuAction>
+					{state.made(kit.id) ? null : (
+						<Link.MenuAction
+							destructive
+							icon="flag"
+							onPress={() => actions.report(kit.id)}
+						>
+							{KIT_REPORTING.flag}
+						</Link.MenuAction>
+					)}
 				</Link.Menu>
 			</Link>
 		</View>

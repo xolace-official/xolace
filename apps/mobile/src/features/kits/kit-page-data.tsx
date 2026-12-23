@@ -7,7 +7,12 @@ import type {
 import type { KitPageFrom } from "@/lib/kit-analytics";
 import type { DeviceFills } from "./items/device-fills";
 import type { ReachOutFill } from "./items/plain-item-model";
-import type { InstalledKit, KitAt, KitChange } from "./kit-page-model";
+import type {
+	DelistedKit,
+	InstalledKit,
+	KitAt,
+	KitChange,
+} from "./kit-page-model";
 import type { KitReview } from "./review-state";
 import type { ShareKit } from "./share/use-share-kit";
 import { useKitPage } from "./use-kit-page";
@@ -26,6 +31,8 @@ export type KitPageState =
 			canSubmit: boolean;
 			/** A change to their copy still running (#1236); absent when none. */
 			changing?: KitChange | null;
+			/** A kit of theirs that's off the shelf until it's fixed, and why (#1247). */
+			delisted?: DelistedKit;
 			/** This phone's contacts in their copy's reach out slots, by item key. */
 			contacts: DeviceFills;
 			/** Their copy, once they've added the kit; null before. */
@@ -77,6 +84,8 @@ export interface KitPageScreenData {
 		putOnShelf: () => void;
 		/** Opens the maker on this kit's items (#1239): "Make your own from this". */
 		remix: () => void;
+		/** Opens the sheet that reports it (#1247). */
+		report: () => void;
 		/** Takes one item off their copy, after the card's confirm (#1236). */
 		removeItem: (item: KitPageItem) => void;
 		/** Takes the whole kit off their copy, after the menu's confirm (#1236). */
