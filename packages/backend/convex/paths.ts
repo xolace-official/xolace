@@ -7,6 +7,7 @@ import { awardAchievement } from "./achievements/award";
 import { r2 } from "./ai/paths/audioTracks";
 import { CATALOG_BY_KEY } from "./ai/paths/catalog";
 import { isTryThis } from "./ai/paths/tryThis";
+import { CHANNEL_DEDUPE_MS } from "./escalation/events";
 import { requireAuth, requireSessionOwnership } from "./lib/auth";
 import { hasPremium } from "./lib/premium";
 import { clientNow, queryNowArg } from "./lib/queryClock";
@@ -103,41 +104,68 @@ const FLAGGED_LEVELS = ["gentle", "elevated", "crisis"] as const;
 const TALK_LEVELS = ["elevated", "crisis"] as const;
 
 /**
- * Whether any of the user's sessions from `since` on was flagged at any level,
- * by the session or its Understanding, or escalated. One indexed row each, so a
- * flag is found however many sessions came after it, and one with no
- * Understanding yet says nothing either way.
- *
- * A talk's own level counts from the moment it's raised: it becomes a flag only
- * once the talk is processed, which can fail or never finish. A level the talk
- * opened with from earlier sessions (`fromHistory`) doesn't.
+ * Whether a crisis was recorded from `since` on, in a session or outside one: a
+ * letter, gift, piece, kit or Telegram. A repeat adds no event of its own, so an
+ * outside one from up to `CHANNEL_DEDUPE_MS` before counts too, and Telegram's
+ * latest is read from the profile (its card's one event can be older still).
  */
-async function flaggedSince(
+async function escalatedSince(
+	ctx: QueryCtx,
+	profileId: Id<"emotional_profiles">,
+	since: number
+): Promise<boolean> {
+	const [profile, event, justBefore] = await Promise.all([
+		ctx.db.get("emotional_profiles", profileId),
+		ctx.db
+			.query("escalation_events")
+			.withIndex("by_profile", (q) =>
+				q.eq("emotionalProfileId", profileId).gte("createdAt", since)
+			)
+			.first(),
+		// A day of one person's events, at most one a session and one a source.
+		ctx.db
+			.query("escalation_events")
+			.withIndex("by_profile", (q) =>
+				q
+					.eq("emotionalProfileId", profileId)
+					.gte("createdAt", since - CHANNEL_DEDUPE_MS)
+					.lt("createdAt", since)
+			)
+			.collect(),
+	]);
+	return (
+		event !== null ||
+		(profile?.lastTelegramCrisisAt ?? 0) >= since ||
+		justBefore.some((e) => (e.source ?? "session") !== "session")
+	);
+}
+
+/**
+ * Whether any of the user's sessions was flagged from `since` on, at any level,
+ * by the session, its talk or its Understanding. Escalation events don't say all
+ * of it: a gentle flag has none, nor does a talk until it's processed, which can
+ * fail for good, nor a second crisis in one session.
+ *
+ * Sessions go by `updatedAt`, so an older one reopened or read again counts. One
+ * indexed row each: a flag is found however many sessions came after it, and one
+ * with no Understanding yet says nothing either way. A level a talk opened with
+ * from earlier sessions (`fromHistory`) doesn't count.
+ */
+async function sessionFlaggedSince(
 	ctx: QueryCtx,
 	profileId: Id<"emotional_profiles">,
 	since: number
 ): Promise<boolean> {
 	const found = await Promise.all([
-		ctx.db
-			.query("sessions")
-			.withIndex(
-				"by_emotionalProfileId_and_escalationTriggered_and_createdAt",
-				(q) =>
-					q
-						.eq("emotionalProfileId", profileId)
-						.eq("escalationTriggered", true)
-						.gte("createdAt", since)
-			)
-			.first(),
 		...TALK_LEVELS.map((level) =>
 			ctx.db
 				.query("sessions")
-				.withIndex("by_profile_and_talkSafety_and_createdAt", (q) =>
+				.withIndex("by_profile_and_talkSafety_and_updatedAt", (q) =>
 					q
 						.eq("emotionalProfileId", profileId)
 						.eq("talkSafety.fromHistory", undefined)
 						.eq("talkSafety.level", level)
-						.gte("createdAt", since)
+						.gte("updatedAt", since)
 				)
 				.first()
 		),
@@ -145,12 +173,12 @@ async function flaggedSince(
 			ctx.db
 				.query("sessions")
 				.withIndex(
-					"by_emotionalProfileId_and_safeguardLevel_and_createdAt",
+					"by_emotionalProfileId_and_safeguardLevel_and_updatedAt",
 					(q) =>
 						q
 							.eq("emotionalProfileId", profileId)
 							.eq("safeguardLevel", level)
-							.gte("createdAt", since)
+							.gte("updatedAt", since)
 				)
 				.first(),
 			ctx.db
@@ -171,23 +199,33 @@ async function flaggedSince(
 
 /**
  * Whether the app may put its quiet Xolace+ line on this kindling (#1337): never
- * once its own session, or any started since, was flagged. A calmer session
- * after that doesn't bring it back; the next kindling starts afresh. Nor when
- * its session or that session's Understanding is gone and nothing can say. The
- * plan and the safeguard in force now are the app's to check, with the rest of
- * the pitch rules (`plusOffers.offerContext`).
+ * once its own session was flagged, or anything since it started was. A calmer
+ * session after that doesn't bring it back; the next kindling starts afresh. Nor
+ * when its session or that session's Understanding is gone and nothing can say.
+ * The plan and the safeguard in force now are the app's to check, with the rest
+ * of the pitch rules (`plusOffers.offerContext`).
  */
 async function mayCarryPlusLine(
 	ctx: QueryCtx,
 	path: Doc<"paths">
 ): Promise<boolean> {
 	const session = await ctx.db.get("sessions", path.sessionId);
-	const understanding = session && (await understandingOf(ctx, session._id));
-	return (
-		!!understanding &&
-		!isFlagged(understanding.safeguardLevel) &&
-		!(await flaggedSince(ctx, path.emotionalProfileId, session.createdAt))
-	);
+	if (
+		!session ||
+		session.escalationTriggered ||
+		isFlagged(session.safeguardLevel)
+	) {
+		return false;
+	}
+	const understanding = await understandingOf(ctx, session._id);
+	if (!understanding || isFlagged(understanding.safeguardLevel)) {
+		return false;
+	}
+	const flagged = await Promise.all([
+		sessionFlaggedSince(ctx, path.emotionalProfileId, session.createdAt),
+		escalatedSince(ctx, path.emotionalProfileId, session.createdAt),
+	]);
+	return !flagged.includes(true);
 }
 
 /**

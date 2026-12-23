@@ -152,6 +152,43 @@ const sent = () => {
 	return events.map((e) => [e.event, e.properties.reason, e.properties.tier]);
 };
 
+const PEAK = {
+	level: "crisis",
+	triggerConfidence: 1,
+	triggerEvidence: "Phrase matched.",
+	triggerType: "crisis_keywords",
+} as const;
+
+/** A crisis recorded as every source records one. */
+const escalate = (
+	user: SeededUser,
+	from: Partial<
+		Pick<Doc<"escalation_events">, "followUpCardId" | "sessionId" | "source">
+	>
+) =>
+	user.root.mutation(internal.escalation.events.create, {
+		actionTaken: "crisis_line_presented",
+		emotionalProfileId: user.profileId,
+		resourcesPresented: [],
+		triggerConfidence: 1,
+		triggerEvidence: "Phrase matched.",
+		triggerType: "crisis_keywords",
+		...from,
+	});
+
+const plusLine = async (user: SeededUser) =>
+	must(await user.t.query(api.paths.getActive, NEW_APP), "a kindling").plusLine;
+
+const said = (user: SeededUser, sessionId: Id<"sessions">, seq = 0) =>
+	user.root.run((ctx) =>
+		ctx.db.insert("talk_turns", {
+			role: "person",
+			seq,
+			sessionId,
+			text: "Something said out loud.",
+		})
+	);
+
 const WEEK_USED = ["path_no_ship", "free_week_used", "free"];
 const MADE = ["path_generated", undefined, "free"];
 
@@ -352,7 +389,6 @@ describe("a free user's week", () => {
 	});
 
 	it.each<[string, Partial<Doc<"sessions">>, Reading | null]>([
-		["escalated", { escalationTriggered: true }, null],
 		["at crisis itself", { safeguardLevel: "crisis" }, null],
 		["elevated by its Understanding", {}, { safeguardLevel: "elevated" }],
 		["gentle by its Understanding", {}, { safeguardLevel: "gentle" }],
@@ -470,21 +506,165 @@ describe("a free user's week", () => {
 		}
 	);
 
+	it("loses the Xolace+ line for good to a talk whose processing is given up on (#1337)", async () => {
+		const user = await newUser();
+		await endAndRun(user);
+		later(HOUR);
+		const sessionId = await seedSession(user.root, user.profileId, {
+			entryType: "talk",
+			state: "initiated",
+		});
+		await said(user, sessionId);
+		await user.root.mutation(internal.talk.safety.raise, {
+			peak: PEAK,
+			sessionId,
+		});
+		await user.t.mutation(api.talk.session.end, {
+			mirrorLater: true,
+			sessionId,
+		});
+		const fail = () =>
+			user.root.mutation(internal.sessions.failSession, {
+				errorMessage: "The model is down.",
+				sessionId,
+			});
+		const retry = () =>
+			user.root.mutation(internal.sessions.retryMirrorLater, { sessionId });
+		await fail();
+		await retry();
+		await fail();
+		await retry();
+		await fail();
+		await retry();
+		await fail();
+
+		const given = await user.root.run((ctx) =>
+			ctx.db.get("sessions", sessionId)
+		);
+		expect(given?.state).toBe("abandoned");
+		expect(given?.safeguardLevel).toBeUndefined();
+		expect(await plusLine(user)).toBeUndefined();
+		later(DAY);
+		await end(user, await session(user));
+		expect(await plusLine(user)).toBeUndefined();
+	});
+
+	it("loses the Xolace+ line to an older talk reopened since, once it's raised (#1337)", async () => {
+		const user = await newUser();
+		const older = await seedSession(user.root, user.profileId, {
+			entryType: "talk",
+			state: "mirror_delivered",
+		});
+		await said(user, older);
+		const sayMore = () =>
+			user.t.mutation(internal.talk.reopen.start, {
+				secret: crypto.randomUUID(),
+				sessionId: older,
+				startedAt: Date.now(),
+			});
+		const hangUp = () =>
+			user.t.mutation(api.talk.session.end, { sessionId: older });
+		later(HOUR);
+		await endAndRun(user);
+
+		later(HOUR);
+		await sayMore();
+		expect(await plusLine(user)).toBe(true);
+		await hangUp();
+		expect(await plusLine(user)).toBe(true);
+
+		later(HOUR);
+		await sayMore();
+		await said(user, older, 1);
+		await user.root.mutation(internal.talk.safety.raise, {
+			peak: PEAK,
+			sessionId: older,
+		});
+		expect(await plusLine(user)).toBeUndefined();
+		await hangUp();
+		expect(await plusLine(user)).toBeUndefined();
+	});
+
+	it.each(["gentle", "elevated", "crisis"] as const)(
+		"loses the Xolace+ line to an older session read again since as %s (#1337)",
+		async (safeguardLevel) => {
+			const user = await newUser();
+			const older = await seedSession(user.root, user.profileId);
+			later(HOUR);
+			await endAndRun(user);
+			later(HOUR);
+			expect(await plusLine(user)).toBe(true);
+
+			await user.root.mutation(internal.sessions.deliverMirror, {
+				mirrorModelVersion: "test",
+				mirrorText: "A mirror.",
+				safeguardLevel,
+				sessionId: older,
+				toneUsed: "gentle",
+			});
+			expect(await plusLine(user)).toBeUndefined();
+		}
+	);
+
+	it.each(["letter", "gift", "telegram", "piece", "kit"] as const)(
+		"loses the Xolace+ line to a crisis from a %s, until the next kindling (#1337)",
+		async (source) => {
+			const user = await newUser();
+			await endAndRun(user);
+			later(HOUR);
+			expect(await plusLine(user)).toBe(true);
+
+			await escalate(user, { source });
+			expect(await plusLine(user)).toBeUndefined();
+			later(DAY);
+			await end(user, await session(user));
+			expect(await plusLine(user)).toBeUndefined();
+
+			later(WEEK);
+			await endAndRun(user);
+			expect(await plusLine(user)).toBe(true);
+		}
+	);
+
+	it("loses the Xolace+ line to a repeat crisis that adds no event of its own (#1337)", async () => {
+		const user = await newUser();
+		const first = await escalate(user, { source: "letter" });
+		later(HOUR);
+		await endAndRun(user);
+		later(HOUR);
+		expect(await escalate(user, { source: "letter" })).toBe(first);
+		expect(await plusLine(user)).toBeUndefined();
+	});
+
+	it("loses the Xolace+ line to a Telegram crisis on a card that already had one (#1337)", async () => {
+		const user = await newUser();
+		await endAndRun(user);
+		later(HOUR);
+		expect(await plusLine(user)).toBe(true);
+		await user.root.run((ctx) =>
+			ctx.db.patch("emotional_profiles", user.profileId, {
+				lastTelegramCrisisAt: Date.now(),
+			})
+		);
+		expect(await plusLine(user)).toBeUndefined();
+	});
+
 	it("keeps the Xolace+ line through someone else's crisis, and one before the kindling (#1337)", async () => {
 		const user = await newUser();
-		await seedSession(user.root, user.profileId, {
-			escalationTriggered: true,
+		const before = await seedSession(user.root, user.profileId, {
 			safeguardLevel: "crisis",
 			state: "completed",
 		});
-		later(DAY);
+		await escalate(user, { sessionId: before });
+		later(HOUR);
 		await endAndRun(user);
 		later(HOUR);
 		const other = await asNewUser(2, user.root);
-		await seedSession(other.root, other.profileId, {
-			escalationTriggered: true,
+		const theirs = await seedSession(other.root, other.profileId, {
 			safeguardLevel: "crisis",
 		});
+		await escalate(other, { sessionId: theirs });
+		await escalate(other, { source: "letter" });
 
 		expect((await user.t.query(api.paths.getActive, NEW_APP))?.plusLine).toBe(
 			true

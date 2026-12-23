@@ -272,21 +272,16 @@ export const sessionsTables = {
 			"updatedAt",
 		])
 
-		.index("by_emotionalProfileId_and_safeguardLevel_and_createdAt", [
+		.index("by_emotionalProfileId_and_safeguardLevel_and_updatedAt", [
 			"emotionalProfileId",
 			"safeguardLevel",
-			"createdAt",
+			"updatedAt",
 		])
-		.index("by_emotionalProfileId_and_escalationTriggered_and_createdAt", [
-			"emotionalProfileId",
-			"escalationTriggered",
-			"createdAt",
-		])
-		.index("by_profile_and_talkSafety_and_createdAt", [
+		.index("by_profile_and_talkSafety_and_updatedAt", [
 			"emotionalProfileId",
 			"talkSafety.fromHistory",
 			"talkSafety.level",
-			"createdAt",
+			"updatedAt",
 		])
 
 		.index("by_profile_state", ["emotionalProfileId", "state"])
