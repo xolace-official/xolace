@@ -11,8 +11,8 @@ import { appealResult } from "./appeal";
 import { readsAsCrisis } from "./care";
 import { closed, done, refused } from "./installItems";
 import { clientNeeds } from "./read";
-import { remixOf } from "./remix";
-import { appealable, lastSent } from "./reviews";
+import { makerTypeNow, remixOf } from "./remix";
+import { appealable, callOffReview, lastSent } from "./reviews";
 import { firstNameFits, piecesToAgree } from "./share";
 import {
 	alreadyReviewed,
@@ -71,7 +71,7 @@ export const start = query({
 			...(why === "already_reviewed" && decided?.creditHelps
 				? { creditHelps: true }
 				: {}),
-			makerType: kit.makerType,
+			makerType: await makerTypeNow(ctx, kit),
 			needs: await clientNeeds(ctx, kit.needs),
 			...(remix ? { remixOf: remix } : {}),
 			...(kit.shelf === "listed" ? { update: true as const } : {}),
@@ -332,10 +332,7 @@ export const takeBack = mutation({
 		if (!(kit?.pendingReviewId && kit.makerUserId === profile._id)) {
 			return closed;
 		}
-		await ctx.db.patch("kit_reviews", kit.pendingReviewId, {
-			state: "taken_back",
-		});
-		await ctx.db.patch("kits", kit._id, { pendingReviewId: undefined });
+		await callOffReview(ctx, kit);
 		return done;
 	},
 	returns: v.union(

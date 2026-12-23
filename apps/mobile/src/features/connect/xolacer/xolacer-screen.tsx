@@ -1,4 +1,6 @@
+import type { Id } from "@xolace/backend/dataModel";
 import { Stack } from "expo-router";
+import type { ComponentType } from "react";
 import { ScrollView, View } from "react-native";
 import { AppText } from "@/components/shared/app-text";
 import { ProfileSkeleton } from "@/components/shared/skeleton-shapes";
@@ -11,7 +13,18 @@ import { ProfileCta } from "./profile-cta";
 import { XolacerBlockDialog, XolacerToolbar } from "./xolacer-chrome";
 import { useXolacerScreen } from "./xolacer-data";
 
-export function XolacerScreen() {
+/** `px-4`: the page's side padding, which a rail runs past. */
+const GUTTER = 16;
+
+export function XolacerScreen({
+	Kits,
+}: {
+	/** Their kits on the shelf (#1246): the kits feature's, handed in by the route. */
+	Kits?: ComponentType<{
+		gutter: number;
+		profileId: Id<"emotional_profiles">;
+	}>;
+}) {
 	const { state, actions } = useXolacerScreen();
 	const header = (
 		<Stack.Screen options={{ ...useHeaderOptions("small"), title: "" }} />
@@ -52,6 +65,7 @@ export function XolacerScreen() {
 			>
 				<ProfileHero />
 				<ProfileFacts />
+				{Kits ? <Kits gutter={GUTTER} profileId={state.id} /> : null}
 			</ScrollView>
 			<View className="px-4 pt-2">
 				<ProfileCta />

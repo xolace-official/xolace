@@ -59,8 +59,15 @@ export const sameOrder = (a: readonly string[], b: readonly string[]) =>
 	a.length === b.length && a.every((id, i) => id === b[i]);
 
 /** The needs a kit can be put under: the shelf's, and hidden ones it already has. */
-export const needsToPick = (kit: ShelfKit, needs: readonly Need[]): Need[] =>
+export const needsToPick = (
+	kit: Pick<ShelfKit, "needs">,
+	needs: readonly Need[]
+): Need[] =>
 	needs.filter((need) => need.active || kit.needs.includes(need.slug));
+
+/** A need as staff read it: a hidden one says so. */
+export const needLabel = (need: { hidden?: boolean; label: string }): string =>
+	need.hidden ? `${need.label} (hidden)` : need.label;
 
 /** Why these needs can't be saved for a kit, or null when they can. */
 export function needsProblem(slugs: readonly string[]): string | null {

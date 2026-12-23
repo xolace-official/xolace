@@ -35,7 +35,7 @@ export const beginCheck = internalMutation({
 	returns: v.boolean(),
 });
 
-/** Keeps that this version's words passed; nothing if it's no longer the live one. */
+/** Keeps that this version's words passed; nothing if they've saved another since. */
 export const keepCheck = internalMutation({
 	args: {
 		flagged: v.optional(v.number()),
@@ -45,7 +45,10 @@ export const keepCheck = internalMutation({
 	handler: async (ctx, { flagged, kitId, versionId }) => {
 		const { profile } = await requireAuth(ctx);
 		const kit = await ctx.db.get("kits", kitId);
-		if (kit?.makerUserId === profile._id && kit.liveVersionId === versionId) {
+		if (
+			kit?.makerUserId === profile._id &&
+			(kit.liveVersionId === versionId || kit.pendingVersionId === versionId)
+		) {
 			await ctx.db.patch("kits", kitId, {
 				shareCheck: { flagged, versionId },
 			});

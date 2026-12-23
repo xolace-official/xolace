@@ -18,6 +18,9 @@ import {
 import { PendingLinksOpener } from "@/lib/pending-links/pending-links-opener";
 import { renderTree } from "@/lib/test/mount-hook";
 
+// Files share a worker's modules: the navigation gate may hold another file's router.
+vi.hoisted(() => vi.resetModules());
+
 /** Where the app is (`usePathname`), and what was pushed. */
 const app = vi.hoisted(() => ({ opened: [] as string[], path: "/today" }));
 

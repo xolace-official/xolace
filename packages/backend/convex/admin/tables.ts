@@ -11,13 +11,23 @@ export const adminTables = {
 			v.literal("memory_backfill_started"),
 			v.literal("memory_backfill_paused"),
 			v.literal("memory_backfill_resumed"),
-			v.literal("kit_needs_retag")
+			v.literal("kit_needs_retag"),
+			v.literal("kit_enter"),
+			v.literal("kit_withdraw"),
+			v.literal("kit_delist"),
+			v.literal("kit_relist"),
+			v.literal("kit_report_dismiss"),
+			v.literal("kit_report_uphold"),
+			v.literal("kit_takedown"),
+			v.literal("kit_item_takedown"),
+			v.literal("kit_maker_pause"),
+			v.literal("kit_maker_lift")
 		),
 		adminClerkUserId: v.string(),
 		at: v.number(),
 		backfillId: v.optional(v.id("memory_backfills")),
 		kitId: v.optional(v.id("kits")),
-		/** A re-tag's need slugs, before and after (#1237). */
+		/** A re-tag's need slugs, before and after (#1237), or a new version's (#1246). */
 		kitNeeds: v.optional(
 			v.object({ from: v.array(v.string()), to: v.array(v.string()) })
 		),

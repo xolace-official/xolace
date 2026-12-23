@@ -6,6 +6,7 @@ import { KitNotice } from "./kit-notice";
 import { KitPageViewed } from "./kit-page-viewed";
 import type { Platform } from "./platform";
 import type { PublicKitPage } from "./read-kit-page";
+import { ReportForm } from "./report-form";
 
 /**
  * A kit's public page: a shelf kit in full, a card that says nothing of a
@@ -35,7 +36,7 @@ export function KitPage({
 		/>
 	);
 	return (
-		<KitFrame>
+		<KitFrame report={<ReportForm shareId={shareId} />}>
 			<KitPageViewed kitSource={page.kind} />
 			{page.kind === "shelf" ? (
 				<KitAlbum add={add} kit={page.kit} />

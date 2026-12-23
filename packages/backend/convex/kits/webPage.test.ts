@@ -117,6 +117,16 @@ describe("GET /kits/page", () => {
 			makerType: "xolacer",
 			makerUserId: u.profileId,
 		});
+		await u.root.run(async (ctx) => {
+			await ctx.db.patch("users", u.userId, { isXolacer: true });
+			await ctx.db.insert("xolacer_profiles", {
+				active: true,
+				complete: true,
+				createdAt: 0,
+				emotionalProfileId: u.profileId,
+				updatedAt: 0,
+			});
+		});
 
 		const res = await get(u);
 

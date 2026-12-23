@@ -11,6 +11,7 @@ type VersionArgs = FunctionArgs<typeof api.kits.make.saveVersion>;
  */
 export const kitFromEditing = ({
 	coverKey,
+	delisted,
 	forWhen,
 	items,
 	name,
@@ -18,6 +19,7 @@ export const kitFromEditing = ({
 	versionId,
 }: EditingKit): MakeKit => ({
 	coverKey,
+	...(delisted ? { delisted } : {}),
 	draftedForWhen: forWhen,
 	forWhen,
 	from: "edit",

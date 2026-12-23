@@ -10,7 +10,14 @@ const MASKED: readonly { pattern: RegExp; name: string }[] = [
 	{ name: "/letters/read/[id]", pattern: /^\/letters\/read\/[^/]+\/?$/ },
 ];
 
-export function screenName(pathname: string): string {
+/** Reporting a kit is never sent to PostHog, not even that the sheet opened (#1247). */
+const UNSENT = /^\/kits\/report\/?$/;
+
+/** A screen as PostHog is told of it; null for one it's told nothing of. */
+export function screenName(pathname: string): string | null {
+	if (UNSENT.test(pathname)) {
+		return null;
+	}
 	return MASKED.find((m) => m.pattern.test(pathname))?.name ?? pathname;
 }
 

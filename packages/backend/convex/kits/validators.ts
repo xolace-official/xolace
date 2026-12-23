@@ -31,6 +31,17 @@ export const creditValidator = v.union(
 );
 export type KitCredit = Infer<typeof creditValidator>;
 
+/**
+ * "Wording approved in writing by ‹partner› on ‹date›", as the admin who entered
+ * a version of a partner's kit says it (#1246), for staff alone.
+ */
+export const partnerApprovalValidator = v.object({
+	/** The day on the letter or email: "2026-12-18". */
+	approvedOn: v.string(),
+	/** Where the team keeps it: nothing is uploaded. */
+	keptAt: v.string(),
+});
+
 /** Who on the team changed something, by their Clerk id, and when. */
 export const changeValidator = v.object({ at: v.number(), by: v.string() });
 
@@ -80,6 +91,21 @@ export const reviewReasonValidator = v.union(
 	v.literal("substances")
 );
 
+/** Why a kit or an item was taken down (#1248): `KIT_TAKEDOWN_REASONS`. */
+export const takedownReasonValidator = v.union(
+	v.literal("child_safety"),
+	v.literal("eating_disorders"),
+	v.literal("illegal"),
+	v.literal("self_harm")
+);
+
+/** Any reason a maker can be given: a review's or a delisting's, or a takedown's. */
+export const whyReasonValidator = v.union(
+	...reviewReasonValidator.members,
+	v.literal("child_safety"),
+	v.literal("illegal")
+);
+
 /** What a review decides. */
 export const reviewOutcomeValidator = v.union(
 	v.literal("approved"),
@@ -98,11 +124,47 @@ export const reviewStateValidator = v.union(
 /**
  * What a review is about, when it isn't a kit's first way onto the shelf
  * (#1245): `update`, a new version of a kit on it; `content_gone`, one the
- * server opened itself, since something the listed version opens is gone.
+ * server opened itself, since something the listed version opens is gone; `fix`,
+ * a changed version of a delisted kit, to put it back on the shelf, and
+ * `link_fix`, one that opens its link again and nothing more (#1247).
  */
 export const reviewKindValidator = v.union(
 	v.literal("update"),
-	v.literal("content_gone")
+	v.literal("content_gone"),
+	v.literal("fix"),
+	v.literal("link_fix")
+);
+
+/** What a kit is reported for: the codes of `KIT_REPORT_REASONS` (#1247). */
+export const reportReasonValidator = v.union(
+	v.literal("child_safety"),
+	v.literal("dangerous_advice"),
+	v.literal("eating_disorders"),
+	v.literal("harassment"),
+	v.literal("medical_claims"),
+	v.literal("private_info"),
+	v.literal("self_harm"),
+	v.literal("something_else")
+);
+export type ReportReason = Infer<typeof reportReasonValidator>;
+
+/** Where someone in the app reports a kit from. */
+export const appSurfaceValidator = v.union(
+	v.literal("shelf"),
+	v.literal("page"),
+	v.literal("installed")
+);
+
+export const reportSurfaceValidator = v.union(
+	appSurfaceValidator,
+	v.literal("web")
+);
+
+/** `upheld` whatever was done about it; what that was is on the kit. */
+export const reportCaseStateValidator = v.union(
+	v.literal("open"),
+	v.literal("dismissed"),
+	v.literal("upheld")
 );
 
 /** What a maker is told a review decided; an app skips one it doesn't know. */
@@ -110,11 +172,33 @@ export const reviewNoticeValidator = v.union(
 	reviewOutcomeValidator,
 	v.literal("appeal_rejected"),
 	v.literal("content_changes_asked"),
+	v.literal("link_rejected"),
 	v.literal("update_approved"),
 	v.literal("update_changes_asked"),
 	v.literal("update_rejected")
 );
 export type ReviewNotice = Infer<typeof reviewNoticeValidator>;
+
+/**
+ * What else is told in Your kits (#1247). To a maker: `delisted_by_report`, off
+ * the shelf while someone looks; `delisted`, by the team, with why; `relisted`;
+ * `submissions_paused`; `taken_down` and `item_taken_down`, with why (#1248). To
+ * someone who reported a kit: `report_looked_at`, never what came of it. To
+ * someone who had a copy of what was taken down: `copy_taken_down` or
+ * `copy_item_taken_down`, never why.
+ */
+export const standingNoticeValidator = v.union(
+	v.literal("delisted_by_report"),
+	v.literal("delisted"),
+	v.literal("relisted"),
+	v.literal("submissions_paused"),
+	v.literal("report_looked_at"),
+	v.literal("taken_down"),
+	v.literal("item_taken_down"),
+	v.literal("copy_taken_down"),
+	v.literal("copy_item_taken_down")
+);
+export type StandingNotice = Infer<typeof standingNoticeValidator>;
 
 /** Who wrote an item's words, and which of Xolace's flags the maker kept. */
 const itemProvenance = {
@@ -201,7 +285,7 @@ export const kitItemValidator = v.union(
 const madeItem = {
 	...itemWords,
 	...itemProvenance,
-	/** Editing a kit (`saveVersion`): the item it was, by its key; `save` ignores it. */
+	/** Editing a kit (`saveVersion`), or remixing one (`save`): the item it was, by its key there. */
 	itemKey: v.optional(v.string()),
 	/** The maker's own tool it was drafted from: they keep that, not a copy. */
 	toolId: v.optional(v.id("memory_items")),

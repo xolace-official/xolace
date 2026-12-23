@@ -20,6 +20,7 @@ import { TagsIcon } from "lucide-react";
 import { useState } from "react";
 import {
 	type Need,
+	needLabel,
 	needsProblem,
 	needsToPick,
 	type ShelfKit,
@@ -90,7 +91,7 @@ export function RetagDialog({
 					>
 						{needsToPick(kit, needs).map((need) => (
 							<ToggleGroupItem key={need.slug} value={need.slug}>
-								{need.active ? need.label : `${need.label} (hidden)`}
+								{needLabel({ hidden: !need.active, label: need.label })}
 							</ToggleGroupItem>
 						))}
 					</ToggleGroup>

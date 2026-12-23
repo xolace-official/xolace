@@ -15,13 +15,20 @@ const spaceGrotesk = Space_Grotesk({
 });
 
 /** What every kit page has around it, a closed one and a failed one too: the safety footer. */
-export function KitFrame({ children }: { children: ReactNode }) {
+export function KitFrame({
+	children,
+	report,
+}: {
+	children: ReactNode;
+	/** The form that reports the kit, where there is one. */
+	report?: ReactNode;
+}) {
 	return (
 		<div
 			className={`${nunito.variable} ${spaceGrotesk.variable} mx-auto flex min-h-svh w-full max-w-xl flex-col gap-10 px-5 py-10 font-sans`}
 		>
 			<main className="flex flex-1 flex-col gap-10">{children}</main>
-			<KitFooter />
+			<KitFooter report={report} />
 		</div>
 	);
 }

@@ -2,6 +2,7 @@
 
 import { api } from "@xolace/backend/api";
 import { Badge } from "@xolace/ui/components/badge";
+import { buttonVariants } from "@xolace/ui/components/button";
 import {
 	Card,
 	CardContent,
@@ -18,9 +19,21 @@ import { Decided } from "../queue/decided";
 import { KitVersion } from "../queue/kit-version";
 import { MakerCard } from "../queue/maker-card";
 import { Reading } from "../queue/reading";
-import { type StaffKit, stateLabel, takenBackLabel } from "./kits-model";
+import { Delisted, KitReports, TakenDown } from "./kit-reports";
+import {
+	canChange,
+	canWithdraw,
+	isEntered,
+	openReport,
+	type StaffKit,
+	stateLabel,
+	takenBackLabel,
+} from "./kits-model";
+import { MakerPause } from "./maker-pause";
+import { ShelfActions } from "./shelf-actions";
+import { WithdrawDialog } from "./withdraw-dialog";
 
-/** `/kits/[id]`: a kit's versions and reviews (#1244). */
+/** `/kits/[id]`: a kit's versions, reviews and reports (#1244, #1247). */
 export function KitScreen({ id }: { id: string }) {
 	const { isAuthenticated } = useConvexAuth();
 	// The raw URL segment: the query reads a mistyped one as not found.
@@ -28,12 +41,25 @@ export function KitScreen({ id }: { id: string }) {
 		api.admin.kits.get,
 		isAuthenticated ? { kitId: id } : "skip"
 	);
+	const name = kit?.versions[0]?.name ?? "A kit";
 	return (
 		<>
-			<KitHeader
-				from={{ href: "/kits", label: "Kits" }}
-				title={kit?.versions[0]?.name ?? "A kit"}
-			/>
+			<KitHeader from={{ href: "/kits", label: "Kits" }} title={name}>
+				{kit && canChange(kit) ? (
+					<Link
+						className={buttonVariants({ variant: "outline" })}
+						href={`/kits/${kit.id}/new-version` as Route}
+					>
+						New version
+					</Link>
+				) : null}
+				{kit && canWithdraw(kit) ? (
+					<WithdrawDialog kit={kit} name={name} />
+				) : null}
+				{kit && !openReport(kit) ? (
+					<ShelfActions kit={kit} name={name} />
+				) : null}
+			</KitHeader>
 			{kit === undefined ? <Reading>Reading the kit…</Reading> : null}
 			{kit === null ? (
 				<EmptyState
@@ -76,6 +102,8 @@ function KitBody({ kit }: { kit: StaffKit }) {
 								? null
 								: ` · listed ${formatDateTime(kit.listedAt)}`}
 						</p>
+						<Delisted kit={kit} />
+						<TakenDown takedowns={kit.takedowns} />
 						{waiting.map(({ id, kind }) => (
 							<Link
 								className="underline underline-offset-4"
@@ -89,7 +117,10 @@ function KitBody({ kit }: { kit: StaffKit }) {
 						))}
 					</CardContent>
 				</Card>
-				<MakerCard credit={kit.credit} maker={kit.maker} />
+				<MakerCard credit={kit.credit} maker={kit.maker}>
+					<MakerPause kit={kit} />
+				</MakerCard>
+				<KitReports reports={kit.reports} />
 				<Card size="sm">
 					<CardHeader>
 						<CardTitle>Reviews</CardTitle>
@@ -108,7 +139,7 @@ function KitBody({ kit }: { kit: StaffKit }) {
 								))}
 							</ul>
 						)}
-						<TakenBack reviews={kit.takenBack} />
+						<TakenBack entered={isEntered(kit)} reviews={kit.takenBack} />
 					</CardContent>
 				</Card>
 			</div>
@@ -117,14 +148,20 @@ function KitBody({ kit }: { kit: StaffKit }) {
 }
 
 /** Folded away, so the decisions stand out: nobody decided on these. */
-function TakenBack({ reviews }: { reviews: StaffKit["takenBack"] }) {
+function TakenBack({
+	entered,
+	reviews,
+}: {
+	entered: boolean;
+	reviews: StaffKit["takenBack"];
+}) {
 	if (reviews.length === 0) {
 		return null;
 	}
 	return (
 		<details className="mt-5">
 			<summary className="cursor-pointer">
-				{takenBackLabel(reviews.length)}
+				{takenBackLabel(reviews.length, entered)}
 			</summary>
 			<ul className="type-small mt-2 flex flex-col gap-1 text-ink-muted">
 				{reviews.map((review) => (

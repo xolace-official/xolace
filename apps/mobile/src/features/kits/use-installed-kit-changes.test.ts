@@ -20,7 +20,6 @@ vi.mock("@/lib/haptics", () => ({
 	playSoftPress: vi.fn(),
 }));
 vi.mock("@sentry/react-native", () => ({ captureException: vi.fn() }));
-vi.mock("expo-crypto", () => ({ randomUUID: () => "device-key" }));
 
 const COPY = { installId: "install_1" } as unknown as InstalledKit;
 const ITEM = { itemKey: "i4" } as never;

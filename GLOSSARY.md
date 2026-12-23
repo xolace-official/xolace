@@ -526,6 +526,17 @@ link can install it; Xolace hasn't reviewed it, and says so before it is added. 
 kit on the shelf, which is reviewed before it lists.
 _Avoid_: unlisted kit, private kit, shared kit
 
+**partner kit**:
+A support kit made with an organization outside Xolace, credited "With ‹partner›". An
+admin enters it, with when the partner approved the wording in writing; another admin
+reviews it.
+_Avoid_: sponsored kit, brand kit
+
+**vouched**:
+The mark on a kit by a partner or by a Xolacer in good standing (not paused, no
+**takedown** of a kit of theirs or an item of one): we know who made this. Never that the kit works.
+_Avoid_: verified, certified, trusted
+
 **shelf consent**:
 What a maker gives to put their support kit on the shelf: the first name to show, a
 campus if they like, and three yeses, over everything that will be public.
@@ -543,6 +554,12 @@ A maker asking for another look at one rejection, once even if they take it back
 Another admin than the one who rejected it decides, and a second no is final.
 _Avoid_: resubmission (sending a changed kit again), dispute
 
+**kit report**:
+Someone telling Xolace a support kit is wrong, from the app or its public page, with or
+without an account. All of one kit's open reports are one case an admin dismisses or
+upholds. The reporter hears that it was looked at, never the outcome.
+_Avoid_: flag (a word check's finding), complaint
+
 **takedown**:
 Xolace removing a support kit, or one item of it, for content its rules ban. It reaches
 every installed copy. Not a **delisting** or a **withdrawal**.
@@ -551,13 +568,16 @@ _Avoid_: ban, removal (alone)
 **delisting**:
 Xolace taking a support kit off the shelf and closing its link until the maker fixes
 it, for wording that breaks its rules without being banned content. Installed copies
-stay, and the maker can submit it again. Not a **takedown** or a **withdrawal**.
+stay, and the maker can submit it again: for the shelf, or, when they can't use it, to
+have its link opened again and nothing more. A serious **kit report** causes one at once,
+before anyone has looked. Not a **takedown** or a **withdrawal**.
 _Avoid_: suspension, hiding
 
 **withdrawal**:
-A maker taking their support kit off the shelf, ending its link, or leaving Xolace.
-Installed copies stay with the people who installed them. Not a **takedown** or a
-**delisting**.
+A maker taking their support kit off the shelf, ending its link, or leaving Xolace; an
+admin does it for a **partner kit** or a team kit, whose maker has no account. Installed
+copies stay with the people who installed them, by "a former maker". Not a **takedown**
+or a **delisting**.
 _Avoid_: unpublish, delete (for a kit)
 
 **stress experiment**:

@@ -31,8 +31,12 @@ export function FixtureShelf({
 		>
 			<KitPeekProvider
 				value={{
-					actions: { add: () => undefined, sendLink: () => undefined },
-					state: { has: (kitId) => kitId === held?.id },
+					actions: {
+						add: () => undefined,
+						report: () => undefined,
+						sendLink: () => undefined,
+					},
+					state: { has: (kitId) => kitId === held?.id, made: () => false },
 				}}
 			>
 				<ShelfScreen />

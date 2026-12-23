@@ -30,7 +30,13 @@ import {
 	theirInstalledItem,
 	unavailable,
 } from "./installItems";
-import { linkedKit, linkOnlyTo, restoredFrom } from "./links";
+import {
+	itemTakenDown,
+	linkedKit,
+	linkOnlyTo,
+	mayAddBack,
+	restoredFrom,
+} from "./links";
 import { keepMakerTools, takeMakerTools } from "./ownTools";
 import { purgeInstall, purgeItem } from "./purge";
 import { clientItem, listedKit, ownKit } from "./read";
@@ -81,7 +87,8 @@ export async function installVersion(
 	from: {
 		/** Tools of the maker's own that are gone, by item key: a kit tool each. */
 		gone?: ReadonlyMap<string, Id<"memory_items">>;
-		kit: Pick<Doc<"kits">, "_id">;
+		/** One made just now has nothing taken down. */
+		kit: Pick<Doc<"kits">, "_id" | "itemsTakenDown">;
 		/** The share link they came by. */
 		linkId?: Id<"kit_links">;
 		now: number;
@@ -105,6 +112,10 @@ export async function installVersion(
 	});
 	const items: InstallItem[] = [];
 	for (const item of version.items) {
+		// Its maker may add a delisted kit back before they've saved it without this one.
+		if (itemTakenDown(kit, item.itemKey)) {
+			continue;
+		}
 		const theirs = own?.get(item.itemKey);
 		if (theirs) {
 			items.push({
@@ -440,9 +451,10 @@ export const removeItem = mutation({
  * Add a removed item back (#1190), fresh: a new tool from the kit's current
  * version of it, with none of its old minutes, fill or learning. A maker's item
  * that stood for a tool of their own stands for it again while they hold it.
- * `unavailable` when the kit's current version no longer has the item; `closed`
- * when kits are off, the copy isn't theirs, its kit is gone, or the item isn't
- * removed. On a kit Xolace hasn't checked it takes the same yes as `add`, and
+ * `unavailable` when the kit's current version no longer has the item, or it was
+ * taken down (#1248); `closed`
+ * when kits are off, the copy isn't theirs, its kit is gone or delisted, or the
+ * item isn't removed. On a kit Xolace hasn't checked it takes the same yes as `add`, and
  * the item comes from the version `versionForHolder` allows: what its maker
  * writes after they stop sharing stays theirs (#1240).
  */
@@ -464,7 +476,14 @@ export const restoreItem = mutation({
 		const entry = install.items.find((i) => i.itemKey === itemKey);
 		const wasRemoved = entry?.removed === true;
 		const kit = await ctx.db.get("kits", install.kitId);
-		if (!(wasRemoved && kit && KEPT_FOR_COPIES.has(kit.shelf))) {
+		if (
+			!(
+				wasRemoved &&
+				kit &&
+				KEPT_FOR_COPIES.has(kit.shelf) &&
+				mayAddBack(kit, profile._id)
+			)
+		) {
 			return closed;
 		}
 		const version = await restoredFrom(ctx, kit, install);
@@ -476,7 +495,7 @@ export const restoreItem = mutation({
 			return needsAcknowledgement;
 		}
 		const item = version?.items.find((i) => i.itemKey === itemKey);
-		if (!(version && item)) {
+		if (!(version && item) || itemTakenDown(kit, itemKey)) {
 			return unavailable;
 		}
 		const stoodFor = entry?.own ? entry.toolId : entry?.goneToolId;

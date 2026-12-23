@@ -9,7 +9,7 @@ import {
 } from "../memory/gate";
 import { tokensOf, touchesCare, wordsOf } from "../memory/itemPolicy";
 import { isKitTool, kitSourceOf } from "../memory/kitTools";
-import { linkOnlyTo } from "./links";
+import { itemTakenDown, keptFromAi, linkOnlyTo } from "./links";
 import type { InstallItem, KitItem } from "./validators";
 
 /** A refusal the app reads by its code. */
@@ -70,6 +70,23 @@ export const versionNumbered = (
 			q.eq("kitId", kitId).eq("number", number)
 		)
 		.unique();
+
+/** What an item of a kit was last called, by key: its maker may have dropped it since. */
+export async function itemNamed(
+	ctx: QueryCtx,
+	kitId: Id<"kits">,
+	itemKey: string
+): Promise<string | undefined> {
+	for await (const { items } of ctx.db
+		.query("kit_versions")
+		.withIndex("by_kit_and_number", (q) => q.eq("kitId", kitId))
+		.order("desc")) {
+		const item = items.find((i) => i.itemKey === itemKey);
+		if (item) {
+			return item.name;
+		}
+	}
+}
 
 /** The maker's item an entry holds: in the version it last took its words from. */
 export async function makersItem(
@@ -137,7 +154,8 @@ export async function sayableItem(
 
 /**
  * One item of their installed copy, as they hold it (`inTheirWords`): null when
- * the copy isn't theirs, its kit is gone or taken down, or the item was removed.
+ * the copy isn't theirs, its kit is gone or taken down, or the item was removed
+ * or taken down.
  */
 export async function theirInstalledItem(
 	ctx: QueryCtx,
@@ -157,7 +175,11 @@ export async function theirInstalledItem(
 	}
 	const kit = await ctx.db.get("kits", install.kitId);
 	const entry = install.items.find((i) => i.itemKey === itemKey);
-	if (!(kit && KEPT_FOR_COPIES.has(kit.shelf) && entry) || entry.removed) {
+	if (
+		!(kit && KEPT_FOR_COPIES.has(kit.shelf) && entry) ||
+		entry.removed ||
+		itemTakenDown(kit, itemKey)
+	) {
 		return null;
 	}
 	const item = await makersItem(ctx, install.kitId, entry);
@@ -226,12 +248,39 @@ export async function entryUnchecked(
 	},
 	entry: InstallItem
 ): Promise<boolean> {
+	return (await entryFrom(ctx, { kit, version }, entry)).some((from) =>
+		linkOnlyTo(kit, from, install.emotionalProfileId)
+	);
+}
+
+/** The version they have, and the one an entry's words are from when it's another. */
+async function entryFrom(
+	ctx: QueryCtx,
+	{ kit, version }: { kit: Doc<"kits">; version: Doc<"kit_versions"> },
+	entry: InstallItem
+): Promise<Doc<"kit_versions">[]> {
 	const wordsFrom =
 		entry.version === version.number
-			? version
+			? null
 			: await versionNumbered(ctx, kit._id, entry.version);
-	return [version, wordsFrom].some(
-		(from) => from && linkOnlyTo(kit, from, install.emotionalProfileId)
+	return wordsFrom ? [version, wordsFrom] : [version];
+}
+
+/** Whether the model must not read an entry's words: `entryUnchecked`, or delisted (`keptFromAi`). */
+export async function entryKeptFromAi(
+	ctx: QueryCtx,
+	held: {
+		install: Doc<"kit_installs">;
+		kit: Doc<"kits">;
+		version: Doc<"kit_versions">;
+	},
+	entry: InstallItem
+): Promise<boolean> {
+	return (
+		(await entryUnchecked(ctx, held, entry)) ||
+		(await entryFrom(ctx, held, entry)).some((from) =>
+			keptFromAi(held.kit, from, held.install.emotionalProfileId)
+		)
 	);
 }
 
@@ -274,8 +323,8 @@ export async function shownUnchecked(
  * The installed kit a kit tool came from (#1250), as Talk and a check-in's
  * sheet name it: the name of the version their copy took. Null for their own
  * tool, and for a copy gone, an item removed (or added back, whose old chain
- * the purge hasn't reached yet) or a kit taken down, which then isn't offered.
- * `linkOnly` when Xolace never checked the item (`entryUnchecked`).
+ * the purge hasn't reached yet) or a kit or item taken down, which then isn't offered.
+ * `aiSafe` unless the model must not read its words (`entryKeptFromAi`).
  */
 export async function toolKit(
 	ctx: QueryCtx,
@@ -283,7 +332,7 @@ export async function toolKit(
 		Doc<"memory_items">,
 		"_id" | "chainId" | "emotionalProfileId" | "fromKit" | "source"
 	>
-): Promise<{ linkOnly: boolean; name: string } | null> {
+): Promise<{ aiSafe: boolean; name: string } | null> {
 	const source = kitSourceOf(tool);
 	const installId =
 		source && ctx.db.normalizeId("kit_installs", source.installId);
@@ -305,20 +354,23 @@ export async function toolKit(
 	}
 	const kit = await ctx.db.get("kits", install.kitId);
 	const version = await ctx.db.get("kit_versions", install.versionId);
-	if (!(kit && version && KEPT_FOR_COPIES.has(kit.shelf))) {
+	if (
+		!(kit && version && KEPT_FOR_COPIES.has(kit.shelf)) ||
+		itemTakenDown(kit, held.itemKey)
+	) {
 		return null;
 	}
 	return {
-		linkOnly: await entryUnchecked(ctx, { install, kit, version }, held),
+		aiSafe: !(await entryKeptFromAi(ctx, { install, kit, version }, held)),
 		name: version.name,
 	};
 }
 
 /** A tool as a check-in or Talk shows it: a kit tool carries its kit's name. */
 export interface ShownTool {
+	/** From someone else's kit, never checked by Xolace (#1240) or delisted (#1247): not for the model. */
+	keptFromAi?: true;
 	kit?: string;
-	/** From someone else's kit, shared by link and never checked by Xolace (#1240). */
-	linkOnly?: true;
 	tool: Doc<"memory_items">;
 }
 
@@ -340,7 +392,7 @@ export async function shownTool(
 	}
 	return {
 		kit: from.name,
-		...(from.linkOnly ? { linkOnly: true as const } : {}),
+		...(from.aiSafe ? {} : { keptFromAi: true as const }),
 		tool,
 	};
 }

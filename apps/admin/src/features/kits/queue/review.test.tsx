@@ -25,6 +25,7 @@ afterEach(cleanup);
 
 const HOUR = 3_600_000;
 const CHANGE_TAGS = /New|Reworded|What it does changed/;
+const OPENS_LINK = /opens its link again and nothing more/;
 const STEPS = [
 	"Banned for everyone",
 	"Not on the shelf",
@@ -136,7 +137,7 @@ describe("Decision", () => {
 		).toBeTruthy();
 	});
 
-	it("keeps a kit whose content is gone, or asks its maker, and never rejects it", async () => {
+	it("keeps a kit whose content is gone, asks its maker, or delists it", async () => {
 		const onDecide = renderDecision({ kind: "content_gone" });
 		expect(screen.queryByRole("button", { name: "Reject" })).toBeNull();
 		expect(screen.queryByRole("checkbox")).toBeNull();
@@ -146,9 +147,11 @@ describe("Decision", () => {
 			"Try the slow one"
 		);
 		await userEvent.click(button("Ask for changes"));
+		await userEvent.click(button("Delist until it's fixed"));
 		expect(onDecide.mock.calls).toEqual([
 			[{ note: undefined, outcome: "approved" }],
 			[{ note: "Try the slow one", outcome: "changes_asked" }],
+			[{ note: "Try the slow one", outcome: "rejected" }],
 		]);
 	});
 });
@@ -191,6 +194,10 @@ describe("KitVersion", () => {
 						{ change: "removed", itemKey: "tea", was: item("Make tea") },
 					],
 					name: "Exams",
+					needs: [
+						{ label: "Sleep", slug: "sleep" },
+						{ label: "Money", slug: "money" },
+					],
 					since: 3,
 				}}
 				version={version([
@@ -212,6 +219,28 @@ describe("KitVersion", () => {
 		const kit = screen.getByRole("region", { name: "What changes" });
 		expect(kit.textContent).toContain("Against version 3");
 		expect(kit.textContent).toContain("Name was: Exams");
+		expect(kit.textContent).toContain("Needs were: Sleep · Money");
+	});
+});
+
+describe("a delisted kit's fix", () => {
+	it("says that approving one for its link doesn't put it on the shelf", () => {
+		renderDecision({ kind: "link_fix" });
+		expect(screen.getByText(OPENS_LINK)).toBeTruthy();
+		cleanup();
+		renderDecision({ kind: "fix" });
+		expect(screen.queryByText(OPENS_LINK)).toBeNull();
+	});
+
+	it("doesn't call the version before one that's on the shelf", () => {
+		const diff = { items: [], since: 3 };
+		const changes = () =>
+			screen.getByRole("region", { name: "What changes" }).textContent;
+		render(<KitVersion diff={diff} kind="link_fix" version={version([])} />);
+		expect(changes()).toBe("The same as version 3, which was delisted.");
+		cleanup();
+		render(<KitVersion diff={diff} kind="update" version={version([])} />);
+		expect(changes()).toBe("The same as version 3, which is on the shelf.");
 	});
 });
 
@@ -241,6 +270,8 @@ describe("QueueTable", () => {
 					row("Update", 1, { kind: "update" }),
 					row("Asked again", 1, { appeal: true, rejectedIt: true }),
 					row("Gone", 1, { kind: "content_gone" }),
+					row("Fixed", 1, { kind: "fix" }),
+					row("Teen's", 1, { kind: "link_fix" }),
 				]}
 			/>
 		);
@@ -250,6 +281,8 @@ describe("QueueTable", () => {
 		expect(tags("Update")).toBe("UpdateNew version");
 		expect(tags("Asked again")).toBe("Asked againAppealYou rejected it");
 		expect(tags("Gone")).toBe("GoneContent gone");
+		expect(tags("Fixed")).toBe("FixedFix");
+		expect(tags("Teen's")).toBe("Teen'sFix, link only");
 	});
 
 	it("shows a late kit in red, with how late", () => {

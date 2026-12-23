@@ -8,6 +8,7 @@ import {
 	type ModerationResult,
 } from "../ai/providers/moderation";
 import type schema from "../schema";
+import type { SeededUser } from "./harness.helpers";
 
 type Root = TestConvex<typeof schema>;
 
@@ -19,6 +20,20 @@ type StoredMetadata = Omit<
 export async function expectCode(run: () => Promise<unknown>, code: string) {
 	await expect(run()).rejects.toMatchObject({ data: { code } });
 }
+
+/** Makes them a Xolacer with a finished profile: what vouching for a kit asks (#1246). */
+export const becomeXolacer = (u: SeededUser) =>
+	u.root.run(async (ctx) => {
+		await ctx.db.patch("users", u.userId, { isXolacer: true });
+		await ctx.db.insert("xolacer_profiles", {
+			active: true,
+			complete: true,
+			createdAt: 0,
+			displayName: "River",
+			emotionalProfileId: u.profileId,
+			updatedAt: 0,
+		});
+	});
 
 export async function scheduledCalls(
 	root: Root

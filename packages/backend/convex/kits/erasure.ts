@@ -1,12 +1,14 @@
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { anyKitToolInstall } from "../memory/items";
+import { delistingOf } from "./delist";
 import { openLinkOf, withdrawLink } from "./links";
 import { neverShared } from "./neverShared";
 import { dropMakerTools } from "./ownTools";
 import { purgeInstall, purgeLeftOverTools, purgePage } from "./purge";
-import { drainReviews } from "./reviewErasure";
+import { drainReviews, drainStandingNotes } from "./reviewErasure";
 import { decidedVersions, stripVersion } from "./reviewRecord";
+import { withdrawKit } from "./withdraw";
 
 const BATCH = 50;
 
@@ -70,6 +72,7 @@ async function eraseReviewedKit(
 	}
 	await ctx.db.patch("kits", kit._id, {
 		agreedPieces: undefined,
+		ancestorKitIds: undefined,
 		credit: { kind: "former" },
 		liveVersionId: undefined,
 		makerUserId: undefined,
@@ -82,9 +85,8 @@ async function eraseReviewedKit(
 /**
  * The versions of a shared kit its maker saved and never sent (#1243): words
  * only they ever saw. The kit goes back to the newest one anyone may hold. The
- * version a link was opening before `sentAt` was kept counts as sent. A kit that
- * was ever on the shelf keeps its live version whatever happened to it since, and
- * lets go of the one that waited behind it, in review or not (#1245). A version a
+ * version a link was opening before `sentAt` was kept counts as sent. A kit on
+ * the shelf, or taken off it by the team, keeps its live version, and lets go of the one that waited behind it, in review or not (#1245). A version a
  * reviewer decided on stays as the record of that, for staff alone, stripped
  * (`./reviewRecord.ts`). Answers how many went or were stripped, at most `BATCH`.
  */
@@ -92,9 +94,10 @@ async function dropUnsentVersions(
 	ctx: MutationCtx,
 	kit: Doc<"kits">
 ): Promise<number> {
-	const wasListed = kit.listedAt !== undefined;
+	// A withdrawn one's live version is what its maker last saved, sent or not.
+	const keepsLive = kit.shelf !== "none";
 	const opened = new Set<Id<"kit_versions"> | undefined>(
-		wasListed ? [kit.liveVersionId] : []
+		keepsLive ? [kit.liveVersionId] : []
 	);
 	for await (const link of ctx.db
 		.query("kit_links")
@@ -136,7 +139,7 @@ async function dropUnsentVersions(
 		}
 	}
 	await ctx.db.patch("kits", kit._id, {
-		...(wasListed
+		...(keepsLive
 			? {}
 			: { coverKey: newest.coverKey, liveVersionId: newest._id }),
 		pendingVersionId: undefined,
@@ -144,6 +147,14 @@ async function dropUnsentVersions(
 	});
 	return changed;
 }
+
+/** What the team wrote to them on a review, a delisting or a takedown. */
+const drainStaffWords = async (
+	ctx: MutationCtx,
+	profileId: Id<"emotional_profiles">
+): Promise<boolean> =>
+	(await drainReviews(ctx, profileId)) ||
+	(await drainStandingNotes(ctx, profileId));
 
 /**
  * A data wipe, and account deletion's first step: a review that's waiting is
@@ -159,7 +170,7 @@ export async function drainUnsharedKits(
 	profileId: Id<"emotional_profiles">
 ): Promise<boolean> {
 	await dropMakerTools(ctx, profileId);
-	if (await drainReviews(ctx, profileId)) {
+	if (await drainStaffWords(ctx, profileId)) {
 		return true;
 	}
 	const unlisted = ctx.db
@@ -185,12 +196,25 @@ export async function drainUnsharedKits(
 			return true;
 		}
 	}
-	for (const shelf of ["listed", "delisted", "withdrawn"] as const) {
+	for (const shelf of [
+		"listed",
+		"delisted",
+		"withdrawn",
+		"taken_down",
+	] as const) {
 		for await (const kit of ctx.db
 			.query("kits")
 			.withIndex("by_maker_and_shelf", (q) =>
 				q.eq("makerUserId", profileId).eq("shelf", shelf)
 			)) {
+			// One shared by link closes for good, delisted or not.
+			if (
+				(await delistingOf(ctx, kit))?.from === "none" &&
+				(await openLinkOf(ctx, kit._id))
+			) {
+				await withdrawLink(ctx, kit._id);
+				changed += 1;
+			}
 			changed += await dropUnsentVersions(ctx, kit);
 			if (changed >= BATCH) {
 				return true;
@@ -203,7 +227,8 @@ export async function drainUnsharedKits(
 /**
  * Account deletion: the kits a person shared stay with everyone who installed
  * them, credited to "a former maker", and lose the maker's id, once
- * `drainUnsharedKits` has taken the rest. Returns true while more remain.
+ * `drainUnsharedKits` has taken the rest. One on the shelf is withdrawn, and a
+ * delisted one can only go back to the copies people have. Returns true while more remain.
  */
 export async function releaseKitsForDeletion(
 	ctx: MutationCtx,
@@ -220,6 +245,14 @@ export async function releaseKitsForDeletion(
 		.withIndex("by_maker", (q) => q.eq("makerUserId", profileId))
 		.take(BATCH);
 	for (const kit of made) {
+		if (kit.shelf === "listed") {
+			await withdrawKit(ctx, kit);
+		}
+		// It stays delisted, but with its maker gone it never goes back on the shelf.
+		if (kit.delistingId) {
+			await withdrawLink(ctx, kit._id);
+			await ctx.db.patch("kit_delistings", kit.delistingId, { from: "none" });
+		}
 		await ctx.db.patch("kits", kit._id, {
 			credit: { kind: "former" },
 			makerUserId: undefined,

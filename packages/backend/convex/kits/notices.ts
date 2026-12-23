@@ -1,17 +1,27 @@
 import { type Infer, v } from "convex/values";
 import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
-import { type MutationCtx, mutation, query } from "../_generated/server";
+import {
+	type MutationCtx,
+	mutation,
+	type QueryCtx,
+	query,
+} from "../_generated/server";
 import { requireAuth } from "../lib/auth";
 import { beingErased } from "../memory/items";
+import { itemNamed } from "./installItems";
 import { noticeOf } from "./reviews";
 import { kitsEnabled } from "./switch";
-import { type ReviewOutcome, reviewReasonValidator } from "./validators";
+import {
+	type ReviewOutcome,
+	type StandingNotice,
+	whyReasonValidator,
+} from "./validators";
 
 /**
  * Quiet in-app notes about someone's kits (#1217): Your kits shows the unseen
- * ones. Only what a review decided is pushed too, saying nothing of it
- * (`./push.ts`).
+ * ones. Only what a review decided, a delisting and a takedown are pushed too, to
+ * the kit's maker, saying nothing of it (`./push.ts`).
  */
 
 const NOTICES_SHOWN = 20;
@@ -87,14 +97,130 @@ export async function noteReview(
 	await ctx.scheduler.runAfter(0, internal.kits.push.send, { noticeId });
 }
 
+const PUSHED: ReadonlySet<StandingNotice> = new Set([
+	"delisted",
+	"delisted_by_report",
+	"item_taken_down",
+	"taken_down",
+]);
+
+/** What the team did about their kit, for its maker (#1247, #1248): a team or partner kit has none to tell. */
+export async function noteStanding(
+	ctx: MutationCtx,
+	{ _id: kitId, makerUserId }: Pick<Doc<"kits">, "_id" | "makerUserId">,
+	{
+		delistingId,
+		kind,
+		takedownId,
+	}: {
+		delistingId?: Id<"kit_delistings">;
+		kind: Exclude<
+			StandingNotice,
+			"copy_item_taken_down" | "copy_taken_down" | "report_looked_at"
+		>;
+		takedownId?: Id<"kit_takedowns">;
+	}
+): Promise<void> {
+	if (!makerUserId || (await beingErased(ctx, makerUserId))) {
+		return;
+	}
+	const noticeId = await ctx.db.insert("kit_notices", {
+		createdAt: Date.now(),
+		delistingId,
+		emotionalProfileId: makerUserId,
+		kind,
+		kitId,
+		takedownId,
+	});
+	if (PUSHED.has(kind)) {
+		await ctx.scheduler.runAfter(0, internal.kits.push.send, { noticeId });
+	}
+}
+
+/** The pause they haven't heard of yet is over: nothing to say. */
+export async function dropPauseNotices(
+	ctx: MutationCtx,
+	profileId: Id<"emotional_profiles">
+): Promise<void> {
+	for await (const { _id, kind } of ctx.db
+		.query("kit_notices")
+		.withIndex("by_emotionalProfileId_and_seenAt", (q) =>
+			q.eq("emotionalProfileId", profileId).eq("seenAt", undefined)
+		)) {
+		if (kind === "submissions_paused") {
+			await ctx.db.delete("kit_notices", _id);
+		}
+	}
+}
+
+/** "We've looked at this", for someone who reported a kit: never what came of it. */
+export async function noteLookedAt(
+	ctx: MutationCtx,
+	{ reporterId, versionId }: Doc<"kit_reports">,
+	kitId: Id<"kits">
+): Promise<void> {
+	if (reporterId && !(await beingErased(ctx, reporterId))) {
+		await ctx.db.insert("kit_notices", {
+			createdAt: Date.now(),
+			emotionalProfileId: reporterId,
+			kind: "report_looked_at",
+			kitId,
+			versionId,
+		});
+	}
+}
+
+/**
+ * That a kit, or an item of one, is gone from someone's copy (#1248): not why, and
+ * never which item, whose name may be what it was taken down for. Its maker hears
+ * of the takedown itself.
+ */
+export async function noteCopyTakenDown(
+	ctx: MutationCtx,
+	kit: Doc<"kits">,
+	{ emotionalProfileId, versionId }: Doc<"kit_installs">,
+	kind: "copy_item_taken_down" | "copy_taken_down"
+): Promise<void> {
+	if (
+		emotionalProfileId !== kit.makerUserId &&
+		!(await beingErased(ctx, emotionalProfileId))
+	) {
+		await ctx.db.insert("kit_notices", {
+			createdAt: Date.now(),
+			emotionalProfileId,
+			kind,
+			kitId: kit._id,
+			versionId,
+		});
+	}
+}
+
+/** The words that go with a notice: a review's, a takedown's, or a delisting's once an admin gave some. */
+async function whyOf(
+	ctx: QueryCtx,
+	{ delistingId, kind, reviewId, takedownId }: Doc<"kit_notices">
+) {
+	if (reviewId) {
+		return await ctx.db.get("kit_reviews", reviewId);
+	}
+	if (takedownId) {
+		return await ctx.db.get("kit_takedowns", takedownId);
+	}
+	return delistingId && kind === "delisted"
+		? await ctx.db.get("kit_delistings", delistingId)
+		: null;
+}
+
 const noticeValidator = v.object({
 	id: v.id("kit_notices"),
+	/** On `item_taken_down`, the item, as its maker named it. */
+	item: v.optional(v.string()),
 	kind: v.string(),
 	kitId: v.id("kits"),
 	kitName: v.string(),
-	/** The reviewer's own words, and why, when a review didn't list the kit. */
+	/** The team's own words, and why, when a review didn't list the kit or an admin delisted it or took it down. */
 	note: v.optional(v.string()),
-	reason: v.optional(reviewReasonValidator),
+	reason: v.optional(whyReasonValidator),
 });
 
 /**
@@ -116,20 +242,24 @@ export const list = query({
 			.order("desc")
 			.take(NOTICES_SHOWN);
 		const shown: Infer<typeof noticeValidator>[] = [];
-		for (const { _id, kind, kitId, reviewId } of unseen) {
+		for (const notice of unseen) {
+			const { _id, kind, kitId } = notice;
 			const kit = await ctx.db.get("kits", kitId);
-			const version = kit?.liveVersionId
-				? await ctx.db.get("kit_versions", kit.liveVersionId)
+			const versionId = notice.versionId ?? kit?.liveVersionId;
+			const version = versionId
+				? await ctx.db.get("kit_versions", versionId)
 				: null;
 			if (version) {
-				const review = reviewId && (await ctx.db.get("kit_reviews", reviewId));
+				const why = await whyOf(ctx, notice);
+				const itemKey = why && "itemKey" in why ? why.itemKey : undefined;
 				shown.push({
 					id: _id,
+					item: itemKey && (await itemNamed(ctx, kitId, itemKey)),
 					kind,
 					kitId,
 					kitName: version.name,
-					note: review?.note,
-					reason: review?.reason,
+					note: why?.note,
+					reason: why?.reason,
 				});
 			}
 		}

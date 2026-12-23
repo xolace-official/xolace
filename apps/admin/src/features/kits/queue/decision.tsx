@@ -23,11 +23,14 @@ function barred({
 
 /** What this admin may do about a review that waits. */
 export function Decision({
+	entered = false,
 	kind,
 	onDecide,
 	own,
 	rejectedIt,
 }: Pick<OpenReview, "own" | "rejectedIt"> & {
+	/** An admin entered it, so there's no maker to tell (#1246). */
+	entered?: boolean;
 	kind: OpenReview["review"]["kind"];
 	onDecide: (decision: Decided) => Promise<boolean>;
 }) {
@@ -43,8 +46,12 @@ export function Decision({
 		);
 	}
 	return kind === "content_gone" ? (
-		<ContentGoneCard onDecide={onDecide} />
+		<ContentGoneCard entered={entered} onDecide={onDecide} />
 	) : (
-		<DecisionCard onDecide={onDecide} />
+		<DecisionCard
+			entered={entered}
+			linkOnly={kind === "link_fix"}
+			onDecide={onDecide}
+		/>
 	);
 }

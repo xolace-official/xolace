@@ -164,7 +164,7 @@ describe("the queue", () => {
 
 		expect(await opened(maker, again.reviewId)).toMatchObject({
 			maker: {
-				delisted: 0,
+				delistedAt: [],
 				past: { approved: 0, changesAsked: 0, rejected: 1 },
 				paused: false,
 				profileId: maker.profileId,

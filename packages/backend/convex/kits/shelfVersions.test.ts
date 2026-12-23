@@ -9,17 +9,21 @@ import { asNewUser, type SeededUser } from "../test/harness.helpers";
 import type { FakeRagEntry } from "../test/mocks.helpers";
 import { shownTools } from "./installItems";
 import {
+	add,
+	addByLink,
 	admin,
 	decide,
 	declareAge,
 	edit,
 	KIT,
+	listed,
 	made,
 	NOW,
 	ownPiece,
 	pageOf,
 	plain,
 	remixed,
+	removeCopy,
 	setUp,
 	starting,
 	submit,
@@ -137,47 +141,6 @@ async function shown(u: SeededUser, kitId: Id<"kits">) {
 
 const firstItem = async (u: SeededUser, kitId: Id<"kits">) =>
 	(await shown(u, kitId)).kit.items[0]?.name;
-
-/** A kit of `maker`'s that's on the shelf. */
-async function listed(maker: SeededUser, more: Partial<typeof KIT> = {}) {
-	const { kitId, reviewId } = await submitted(maker, more);
-	await decide(maker, reviewId);
-	return kitId;
-}
-
-async function add(u: SeededUser, kitId: Id<"kits">) {
-	const added = await u.t.mutation(api.kits.install.add, {
-		kitId,
-		source: "shelf",
-	});
-	if (!added.ok) {
-		throw new Error(added.code);
-	}
-	return added.installId;
-}
-
-/** The maker sends the version they saved last by link, and `u` adds it from there. */
-async function addByLink(maker: SeededUser, u: SeededUser, kitId: Id<"kits">) {
-	const shareId = "a".repeat(24);
-	await maker.root.run(async (ctx) => {
-		await ctx.db.insert("kit_links", {
-			createdAt: NOW,
-			kitId,
-			sentVersionId: (await ctx.db.get("kits", kitId))?.liveVersionId,
-			shareId,
-		});
-		await ctx.db.patch("kits", kitId, { linkedAt: NOW });
-	});
-	const added = await u.t.mutation(api.kits.install.add, {
-		acknowledgedUnreviewed: true,
-		shareId,
-		source: "link_in_app",
-	});
-	if (!added.ok) {
-		throw new Error(added.code);
-	}
-	return added.installId;
-}
 
 const raised = (u: SeededUser) =>
 	u.root.run((ctx) => ctx.db.query("escalation_events").collect());
@@ -622,7 +585,10 @@ describe("an appeal", () => {
 				ctx,
 				tools.filter((tool) => tool !== null)
 			);
-			return all.map(({ linkOnly, tool }) => [tool.text, linkOnly === true]);
+			return all.map(({ keptFromAi, tool }) => [
+				tool.text,
+				keptFromAi === true,
+			]);
 		});
 		expect(marks).toHaveLength(4);
 		expect(marks.filter(([, marked]) => marked)).toEqual([["Stretch", true]]);
@@ -854,7 +820,6 @@ describe("content that's gone from a kit on the shelf", () => {
 		const [row] = await queue(maker);
 		const reviewId = row?.id as Id<"kit_reviews">;
 
-		await expectCode(() => reject(maker, reviewId), "cant_reject");
 		await decide(maker, reviewId);
 		await sweep(maker);
 		expect(await queue(maker)).toEqual([]);
@@ -984,6 +949,235 @@ describe("content that's gone from a kit on the shelf", () => {
 		await turn(maker, "One", true);
 		await sweep(maker);
 		expect((await pageOf(other, { kitId })).kind).toBe("shelf");
+	});
+});
+
+const stop = (u: SeededUser, kitId: Id<"kits">) =>
+	u.t.mutation(api.kits.share.stop, { kitId, offShelf: true });
+
+/** Removes the copy's first item and adds it back: the name it comes with. */
+async function firstItemAgain(
+	u: SeededUser,
+	kitId: Id<"kits">,
+	installId: Id<"kit_installs">
+) {
+	await restoreFirst(u, kitId, installId, { acknowledgedUnreviewed: true });
+	return await firstItem(u, kitId);
+}
+
+async function restoreFirst(
+	u: SeededUser,
+	kitId: Id<"kits">,
+	installId: Id<"kit_installs">,
+	more: { acknowledgedUnreviewed?: true } = {}
+) {
+	const itemKey = (await shown(u, kitId)).kit.items[0]?.itemKey ?? "";
+	await u.t.mutation(api.kits.install.removeItem, { installId, itemKey });
+	return await u.t.mutation(api.kits.install.restoreItem, {
+		...more,
+		installId,
+		itemKey,
+	});
+}
+
+describe("a maker taking their kit off the shelf", () => {
+	it("closes it and its link to everyone new; copies stay, unmarked, by a former maker", async () => {
+		const { maker, other } = await setUp();
+		const kitId = await listed(maker);
+		const installId = await add(other, kitId);
+		const link = await other.t.action(api.kits.share.link, { kitId });
+		const shareId = link.ok ? (link.url.split("/").pop() ?? "") : "";
+		const friend = await asNewUser(3, maker.root);
+		expect((await pageOf(friend, { shareId })).kind).toBe("shelf");
+
+		expect(await stop(other, kitId)).toEqual({ code: "closed", ok: false });
+		// A clean way out works with kits switched off.
+		vi.stubEnv("KITS_ENABLED", "false");
+		expect(await stop(maker, kitId)).toEqual({ ok: true });
+		vi.unstubAllEnvs();
+
+		expect(await pageOf(friend, { kitId })).toEqual({ kind: "closed" });
+		expect(await pageOf(friend, { shareId })).toEqual({ kind: "closed" });
+		const browse = await friend.t.query(api.kits.shelf.browse, {});
+		expect(browse?.newest).toEqual([]);
+		expect(await shown(other, kitId)).toMatchObject({
+			canShare: false,
+			kind: "shelf",
+			kit: { maker: { credit: { kind: "former" } } },
+		});
+		expect(await firstItemAgain(other, kitId, installId)).toBe("Walk");
+		expect(await stateOf(maker)).toEqual(["withdrawn"]);
+	});
+
+	it("asks nothing of someone adding an item back to a copy that was reviewed", async () => {
+		const { maker, other } = await setUp();
+		const kitId = await listed(maker);
+		const installId = await add(other, kitId);
+		await stop(maker, kitId);
+
+		expect(await restoreFirst(other, kitId, installId)).toMatchObject({
+			ok: true,
+		});
+		expect(await shown(other, kitId)).toMatchObject({
+			kind: "shelf",
+			kit: { items: [{ name: "Walk" }, {}, {}] },
+		});
+		expect((await mine(other))?.kit).not.toHaveProperty("linkOnly");
+	});
+
+	it("is left there by a stop sharing that was asked about its link alone", async () => {
+		const { maker } = await setUp();
+		const kitId = await listed(maker);
+		// The kit was approved while "Stop sharing" was still open.
+		expect(await maker.t.mutation(api.kits.share.stop, { kitId })).toEqual({
+			code: "closed",
+			ok: false,
+		});
+		expect(await stateOf(maker)).toEqual(["listed"]);
+	});
+
+	it("calls off the update that waits, keeps it theirs alone, and lets them send the kit again", async () => {
+		const { maker, other } = await setUp();
+		const kitId = await listed(maker);
+		await add(other, kitId);
+		await edit(maker, kitId, "Walk far");
+		await submit(maker, kitId);
+		const reviewId = await waitingOn(maker, kitId);
+
+		await stop(maker, kitId);
+
+		await expectCode(() => decide(maker, reviewId), "review_not_found");
+		expect(await firstItem(maker, kitId)).toBe("Walk far");
+		expect(await firstItem(other, kitId)).toBe("Walk");
+		expect(await stateOf(maker)).toEqual(["withdrawn"]);
+
+		expect(await submit(maker, kitId)).toEqual({ ok: true });
+		await decide(maker, await waitingOn(maker, kitId));
+		expect(await shown(other, kitId)).toMatchObject({
+			kit: { maker: { credit: { firstName: "Efua", kind: "person" } } },
+		});
+		expect((await mine(other))?.update).toBe(true);
+	});
+
+	it("can send the very version that was on the shelf again", async () => {
+		const { maker } = await setUp();
+		const kitId = await listed(maker);
+		await stop(maker, kitId);
+		expect(await submit(maker, kitId)).toEqual({ ok: true });
+	});
+
+	it("says nothing any more of an update that was turned down", async () => {
+		const { maker } = await setUp();
+		const kitId = await listed(maker);
+		await edit(maker, kitId, "Cure your nerves");
+		await submit(maker, kitId);
+		await reject(maker, await waitingOn(maker, kitId));
+		await stop(maker, kitId);
+		expect(await stateOf(maker)).toEqual(["withdrawn"]);
+		expect((await shown(maker, kitId)).review).toBeUndefined();
+	});
+
+	it("keeps what they write after from staff, and a data wipe takes it", async () => {
+		const { maker } = await setUp();
+		const kitId = await listed(maker);
+		await stop(maker, kitId);
+		await edit(maker, kitId, "Text Kofi");
+		const staff = await admin(maker).query(api.admin.kits.get, { kitId });
+		expect(staff?.versions).toHaveLength(1);
+		expect(JSON.stringify(staff)).not.toMatch(KOFI);
+
+		await maker.root.mutation(internal.jobs.dataWipe.wipe, {
+			emotionalProfileId: maker.profileId,
+		});
+		await settle(maker);
+		expect(await firstItem(maker, kitId)).toBe("Walk");
+	});
+});
+
+describe("a kit that's off the shelf with a link still open", () => {
+	const offShelf = (u: SeededUser, kitId: Id<"kits">) =>
+		u.root.run((ctx) => ctx.db.patch("kits", kitId, { shelf: "none" }));
+	/** The same, by the way there is: a delisting. */
+	const delist = (u: SeededUser, kitId: Id<"kits">) =>
+		admin(u).mutation(api.admin.kitReports.delist, {
+			kitId,
+			note: "Take the claim out",
+			reason: "health_claim",
+		});
+
+	it("isn't shared by one that only ever opened the shelf's version", async () => {
+		const { maker, other } = await setUp();
+		const kitId = await listed(maker);
+		await other.t.action(api.kits.share.link, { kitId });
+		await offShelf(maker, kitId);
+
+		const page = await shown(maker, kitId);
+		expect(page.sharing).toBeUndefined();
+		expect(page.unsent).toBeUndefined();
+		expect(await stateOf(maker)).not.toEqual(["link_only"]);
+	});
+
+	it("shares nothing once delisted either, and says so", async () => {
+		const { maker, other } = await setUp();
+		const kitId = await listed(maker);
+		const sent = await other.t.action(api.kits.share.link, { kitId });
+		if (!sent.ok) {
+			throw new Error(`no link: ${sent.code}`);
+		}
+		const shareId = sent.url.split("/").at(-1) ?? "";
+		expect(await pageOf(other, { shareId })).toMatchObject({ kind: "shelf" });
+		await delist(maker, kitId);
+
+		expect(await pageOf(other, { shareId })).toEqual({ kind: "closed" });
+		expect(await maker.t.action(api.kits.share.link, { kitId })).toEqual({
+			code: "closed",
+			ok: false,
+		});
+		expect(await shown(maker, kitId)).toMatchObject({
+			delisted: { by: "team" },
+			kind: "shelf",
+		});
+		expect(await stateOf(maker)).toEqual(["delisted"]);
+	});
+
+	it("gives an item back in the version the copy has, not the older one the link was sent with", async () => {
+		const { maker, other } = await setUp();
+		const kitId = await made(maker);
+		const installId = await addByLink(maker, other, kitId);
+		await edit(maker, kitId, "Walk far");
+		await submit(maker, kitId);
+		await decide(maker, await waitingOn(maker, kitId));
+		await other.t.mutation(api.kits.install.applyUpdate, {
+			installId,
+			version: 2,
+		});
+		expect(await firstItem(other, kitId)).toBe("Walk far");
+		await offShelf(maker, kitId);
+
+		expect(await firstItemAgain(other, kitId, installId)).toBe("Walk far");
+	});
+
+	it("gives a removed item back only once a delisted kit is back, in the version the copy has", async () => {
+		const { maker, other } = await setUp();
+		const kitId = await made(maker);
+		const installId = await addByLink(maker, other, kitId);
+		await edit(maker, kitId, "Walk far");
+		await submit(maker, kitId);
+		await decide(maker, await waitingOn(maker, kitId));
+		await other.t.mutation(api.kits.install.applyUpdate, {
+			installId,
+			version: 2,
+		});
+		const itemKey = (await shown(other, kitId)).kit.items[0]?.itemKey ?? "";
+		await other.t.mutation(api.kits.install.removeItem, { installId, itemKey });
+		await delist(maker, kitId);
+
+		const again = () =>
+			other.t.mutation(api.kits.install.restoreItem, { installId, itemKey });
+		expect(await again()).toMatchObject({ code: "closed", ok: false });
+		await admin(maker).mutation(api.admin.kitReports.relist, { kitId });
+		expect(await again()).toMatchObject({ ok: true });
+		expect(await firstItem(other, kitId)).toBe("Walk far");
 	});
 });
 
@@ -1163,11 +1357,12 @@ describe("erasing the maker of a kit on the shelf", () => {
 	});
 
 	it.each([
-		["a data wipe", wipe, true],
-		["account deletion", purge, false],
-	])(
-		"%s takes the version that waits and an appeal's words, and leaves the live one listed",
-		async (_, erase, keepsMaker) => {
+		["a data wipe", wipe, true, "listed"],
+		// It withdraws the kit: whoever has it keeps it (#1246).
+		["account deletion", purge, false, "none"],
+	] as const)(
+		"%s takes the version that waits and an appeal's words, and leaves the live one to whoever has it",
+		async (_, erase, keepsMaker, shelf) => {
 			const { maker, other } = await setUp();
 			const kitId = await listed(maker);
 			const live = (await kitRow(maker, kitId))?.liveVersionId;
@@ -1189,7 +1384,7 @@ describe("erasing the maker of a kit on the shelf", () => {
 			await settle(maker);
 
 			const kit = await kitRow(maker, kitId);
-			expect(kit).toMatchObject({ liveVersionId: live, shelf: "listed" });
+			expect(kit).toMatchObject({ liveVersionId: live, shelf });
 			expect(kit?.pendingReviewId).toBeUndefined();
 			expect(kit?.pendingVersionId).toBeUndefined();
 			// The one they never got an answer on goes; what was decided on stays,
@@ -1257,10 +1452,14 @@ describe("erasing the maker of a kit on the shelf", () => {
 		expect(JSON.stringify(theirs)).not.toMatch(KOFI);
 	});
 
-	it("leaves a review of gone content waiting: the kit is still on the shelf", async () => {
-		const { maker } = await setUp();
+	it.each([
+		["a data wipe leaves a review of gone content waiting", wipe, true],
+		["account deletion ends one, with the kit off the shelf", purge, false],
+	] as const)("%s", async (_, erase, waits) => {
+		const { maker, other } = await setUp();
 		const kitId = await listed(maker);
 		const live = (await kitRow(maker, kitId))?.liveVersionId;
+		const shareId = "d".repeat(24);
 		await maker.root.run(async (ctx) => {
 			const contentReviewId = await ctx.db.insert("kit_reviews", {
 				dueAt: NOW,
@@ -1274,14 +1473,18 @@ describe("erasing the maker of a kit on the shelf", () => {
 				versionId: live as Id<"kit_versions">,
 			});
 			await ctx.db.patch("kits", kitId, { contentReviewId });
+			await ctx.db.insert("kit_links", { createdAt: NOW, kitId, shareId });
 		});
 
-		await purge(maker);
+		await erase(maker);
 		await settle(maker);
 
-		const [, review] = await reviews(maker);
-		expect(review).toMatchObject({ kind: "content_gone", state: "waiting" });
-		expect(review?.makerUserId).toBeUndefined();
+		const kind = waits ? "shelf" : "closed";
+		expect((await pageOf(other, { kitId })).kind).toBe(kind);
+		expect((await pageOf(other, { shareId })).kind).toBe(kind);
+		expect(
+			(await reviews(maker)).filter((r) => r.state === "waiting")
+		).toHaveLength(waits ? 1 : 0);
 	});
 });
 
@@ -1294,5 +1497,25 @@ it("keeps one waiting kit per maker, updates and appeals included", async () => 
 	expect(await submit(maker, kitId)).toEqual({
 		code: "one_waiting",
 		ok: false,
+	});
+});
+
+describe("a rejected kit", () => {
+	it("has no way round it in a remix, also once the one between them is deleted", async () => {
+		const { maker } = await setUp();
+		const kitId = await made(maker);
+		await submit(maker, kitId);
+		await decide(maker, await waitingOn(maker, kitId), {
+			note: "Not for the shelf",
+			outcome: "rejected",
+			reason: "something_else",
+		});
+		const between = await remixed(maker, kitId);
+		const last = await remixed(maker, between);
+		expect((await starting(maker, last))?.blocked).toBe("rejected");
+
+		await removeCopy(maker, between);
+		expect((await starting(maker, last))?.blocked).toBe("rejected");
+		expect(await submit(maker, last)).toMatchObject({ code: "rejected" });
 	});
 });

@@ -13,6 +13,8 @@ export interface ShareAskScreenData {
 		ask: ShareAsk;
 		busy: boolean;
 		firstName: string;
+		/** To the team, to have a delisted kit's link opened again (#1247). */
+		fix: boolean;
 		ready: boolean;
 	};
 }
@@ -32,14 +34,16 @@ export function ShareAskProvider({
 export function ShareAskData({
 	ask,
 	children,
+	fix,
 	kit,
 }: {
 	ask: ShareAsk;
 	children: ReactNode;
+	fix: boolean;
 	kit: KitToShare;
 }) {
 	return (
-		<ShareAskProvider value={useShareAsk(kit, ask)}>
+		<ShareAskProvider value={useShareAsk(kit, ask, fix)}>
 			{children}
 		</ShareAskProvider>
 	);

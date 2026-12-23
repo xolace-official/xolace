@@ -53,6 +53,7 @@ export function FixtureSubmit({
 	care = false,
 	creditHelps,
 	looking = false,
+	makerType = "user",
 	wording,
 }: {
 	blocked?: Blocked;
@@ -60,6 +61,7 @@ export function FixtureSubmit({
 	care?: boolean;
 	creditHelps?: boolean;
 	looking?: boolean;
+	makerType?: "user" | "xolacer";
 	wording?: Wording;
 }) {
 	const [shelf, setShelf] = useState(() => shelfKit(KIT, wording));
@@ -83,7 +85,7 @@ export function FixtureSubmit({
 				start: {
 					campuses: [...KIT_CAMPUSES],
 					hasPiece: true,
-					makerType: "user",
+					makerType,
 					needs: TEAM_KIT.needs,
 					versionId: "version_1" as never,
 				},

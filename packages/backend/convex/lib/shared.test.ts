@@ -16,6 +16,7 @@ import {
 	isVoiceSlug,
 	KIT_REVIEW,
 	KIT_REVIEW_REASONS,
+	KIT_TAKEDOWN_REASONS,
 	RETENTION_KEEPS_LONGER,
 	retentionShortens,
 	VOICE_SLUGS,
@@ -206,6 +207,28 @@ describe("lib/shared, the values every client bundles", () => {
 			    "stepMaxChars": 140,
 			    "stepsMax": 6,
 			  },
+			  "KIT_PARTNER_LIMITS": {
+			    "keptAtMaxChars": 200,
+			    "nameMaxChars": 60,
+			  },
+			  "KIT_REPORT": {
+			    "delistingsToPause": 3,
+			    "dueMs": 259200000,
+			    "emailMaxChars": 254,
+			    "noteMaxChars": 500,
+			    "pauseWindowMs": 7776000000,
+			    "seriousDueMs": 86400000,
+			  },
+			  "KIT_REPORT_REASONS": {
+			    "child_safety": "Child safety",
+			    "dangerous_advice": "Dangerous advice",
+			    "eating_disorders": "Eating disorders",
+			    "harassment": "Harassment",
+			    "medical_claims": "Medical claims",
+			    "private_info": "Someone's private information",
+			    "self_harm": "Suicide or self-harm",
+			    "something_else": "Something else",
+			  },
 			  "KIT_REVIEW": {
 			    "appealNoteMaxChars": 500,
 			    "dueMs": 259200000,
@@ -225,15 +248,42 @@ describe("lib/shared, the values every client bundles", () => {
 			    "something_else": "Something else, in the note",
 			    "substances": "It uses supplements, herbs, alcohol, drugs or caffeine as a fix",
 			  },
+			  "KIT_SERIOUS_REPORT_REASONS": [
+			    "self_harm",
+			    "eating_disorders",
+			    "dangerous_advice",
+			    "child_safety",
+			  ],
 			  "KIT_SHELF_LIMITS": {
 			    "kitsPerRail": 10,
 			    "lineMaxChars": 80,
 			    "needLabelMaxChars": 24,
 			    "titleMaxChars": 40,
 			  },
+			  "KIT_TAKEDOWN_REASONS": {
+			    "child_safety": "It puts children or teens at risk",
+			    "eating_disorders": "It touches on eating disorders in a way we can't share",
+			    "illegal": "It's against the law, or helps someone break it",
+			    "self_harm": "It touches on suicide or self-harm in a way we can't share",
+			  },
 			  "KIT_TIMER_MINUTES": {
 			    "max": 120,
 			    "min": 1,
+			  },
+			  "KIT_WHY_REASONS": {
+			    "child_safety": "It puts children or teens at risk",
+			    "content_gone": "Something it opens isn't on Xolace any more",
+			    "eating_disorders": "It touches on eating disorders in a way we can't share",
+			    "extreme_cold": "It uses extreme cold, like an ice bath",
+			    "fasting": "It's about fasting or eating less",
+			    "health_claim": "It promises a health result, or says therapy or treatment",
+			    "illegal": "It's against the law, or helps someone break it",
+			    "medication": "It's about starting, stopping or changing medication",
+			    "names_condition": "It names a health condition as what it helps with",
+			    "names_person": "It names or points to someone",
+			    "self_harm": "It touches on suicide or self-harm in a way we can't share",
+			    "something_else": "Something else, in the note",
+			    "substances": "It uses supplements, herbs, alcohol, drugs or caffeine as a fix",
 			  },
 			  "LETTER_MAX_CHARS": 500,
 			  "LETTER_MIN_CHARS": 40,
@@ -386,7 +436,10 @@ describe("app versions (required update)", () => {
 describe("the kit review rules", () => {
 	it("are the version every decision records, and give every reason a rule", () => {
 		expect(reviewRules).toContain(`\nVersion: ${KIT_REVIEW.rulesVersion}\n`);
-		for (const reason of Object.keys(KIT_REVIEW_REASONS)) {
+		for (const reason of Object.keys({
+			...KIT_REVIEW_REASONS,
+			...KIT_TAKEDOWN_REASONS,
+		})) {
 			expect(reviewRules).toContain(`\`${reason}\``);
 		}
 	});

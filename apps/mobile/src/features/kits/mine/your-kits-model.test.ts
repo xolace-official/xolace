@@ -9,6 +9,7 @@ import {
 	contactsToSweep,
 	type InstalledRow,
 	knownNotices,
+	opensKit,
 	remixNotices,
 	reviewNotices,
 	yourKitsState,
@@ -47,6 +48,56 @@ describe("notes on kits others remixed", () => {
 });
 
 describe("what the team decided on their kits", () => {
+	it("keeps a pause and a kit they reported apart from where their kit stands", () => {
+		const news = (id: string, kitId: string, kind: string) => ({
+			id,
+			kind,
+			kitId,
+			kitName: "Exam night",
+		});
+		const shown = reviewNotices([
+			news("n5", "a", "relisted"),
+			news("n4", "a", "submissions_paused"),
+			news("n3", "a", "delisted_by_report"),
+			news("n2", "b", "report_looked_at"),
+			news("n1", "b", "report_looked_at"),
+		]);
+		expect(shown.map(({ kind }) => kind)).toEqual([
+			"relisted",
+			"submissions_paused",
+			"report_looked_at",
+			"report_looked_at",
+		]);
+		// Never what came of it: a tap would show whether it's gone.
+		expect(shown.filter(opensKit).map(({ kitId }) => kitId)).toEqual([
+			"a",
+			"a",
+		]);
+	});
+
+	it("tells of a kit they had that's gone, or an item of it, and opens only what's left (#1248)", () => {
+		const news = (id: string, kitId: string, kind: string, item?: string) => ({
+			id,
+			item,
+			kind,
+			kitId,
+			kitName: "Exam night",
+		});
+		const shown = reviewNotices([
+			news("n4", "a", "copy_taken_down"),
+			news("n3", "a", "copy_item_taken_down"),
+			news("n2", "b", "copy_item_taken_down"),
+			news("n1", "c", "item_taken_down", "Skip dinner"),
+			news("n0", "d", "taken_down"),
+		]);
+		expect(shown.map((notice) => [notice.kind, opensKit(notice)])).toEqual([
+			["copy_taken_down", false],
+			["copy_item_taken_down", true],
+			["item_taken_down", true],
+			["taken_down", true],
+		]);
+	});
+
 	it("is each kit's latest, with why, beside the remixes", () => {
 		const news = (id: string, kitId: string, kind: string, note?: string) => ({
 			id,

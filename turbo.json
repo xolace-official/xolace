@@ -22,6 +22,7 @@
         "NEXT_PUBLIC_*",
         "EXPO_PUBLIC_*",
         "CLERK_SECRET_KEY",
+        "KIT_REPORT_SECRET",
         "TAURI_BUILD",
         "VERCEL",
         "VERCEL_ENV",
@@ -33,7 +34,11 @@
     },
     "check-types": {
       "dependsOn": ["^codegen", "codegen"],
-      "passThroughEnv": ["NEXT_PUBLIC_*", "CLERK_SECRET_KEY"]
+      "passThroughEnv": [
+        "NEXT_PUBLIC_*",
+        "CLERK_SECRET_KEY",
+        "KIT_REPORT_SECRET"
+      ]
     },
     "lint": {},
     "test": {
@@ -54,6 +59,7 @@
         "NEXT_PUBLIC_*",
         "EXPO_PUBLIC_*",
         "CLERK_SECRET_KEY",
+        "KIT_REPORT_SECRET",
         "CLERK_JWT_ISSUER_DOMAIN",
         "CONVEX_DEPLOYMENT",
         "CONVEX_DEPLOY_KEY",

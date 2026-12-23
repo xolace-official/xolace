@@ -3,8 +3,9 @@
 What the "Support kits" PostHog dashboard reads (#1223, spec #1230). Rules for every
 event: `.agents/rules/analytics.md`. Change an event and this file in the same PR.
 
-**Never sent:** a kit id, a share link or its id, a need, an item name, a maker or a note. Per-kit numbers come
-from Convex, never PostHog.
+**Never sent:** a kit id, a share link or its id, a need, an item name, a maker or a note.
+Reporting or hiding a kit sends nothing at all, its sheet and web form included. Per-kit
+numbers come from Convex, never PostHog.
 
 ## Events
 

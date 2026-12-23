@@ -100,6 +100,18 @@ export const rateLimiter = new RateLimiter(components.rateLimiter, {
 	/** AI drafts of a support kit (#1238); past it a draft comes without Xolace's words. */
 	kitDraft: { kind: "fixed window", period: DAY, rate: 10 },
 
+	/** Reports of kits from the app (#1247), one person's. */
+	kitReport: { kind: "fixed window", period: DAY, rate: 20 },
+
+	/** The same from the web, by visitor and from everyone. */
+	kitReportVisitor: {
+		capacity: 5,
+		kind: "token bucket",
+		period: HOUR,
+		rate: 5,
+	},
+	kitReportWeb: { capacity: 60, kind: "token bucket", period: HOUR, rate: 120 },
+
 	/** Checks of a kit's words before its link goes out (#1240); past it, no link they'd need one for. */
 	kitShareCheck: { kind: "fixed window", period: DAY, rate: 20 },
 

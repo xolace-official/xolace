@@ -4,6 +4,7 @@ import { AppText } from "@/components/shared/app-text";
 import { CtaButton } from "@/components/shared/cta-button";
 import { useScheme } from "@/design/scheme";
 import { BODY_MAX_SCALE } from "@/design/type";
+import { KIT_SUBMIT } from "../submit/copy";
 import { KIT_SHARE } from "./copy";
 import { useShareAskScreen } from "./share-ask-data";
 
@@ -95,12 +96,15 @@ function WordingNote() {
 /**
  * The sheet before a maker's link goes out (#1240): the first name to show, a
  * yes to their own piece going along, and how many parts still mention things
- * only they know. Only what's still open shows.
+ * only they know. Only what's still open shows. A delisted kit's fix goes to the
+ * team from here instead (#1247).
  */
 export function ShareAskScreen() {
 	const { actions, state } = useShareAskScreen();
-	const { ask, busy, ready } = state;
-	const label = ask.piece ? COPY.agreeAndSend : COPY.send;
+	const { ask, busy, fix, ready } = state;
+	const { agreeAndSend, line, send } = fix ? KIT_SHARE.sheetFix : COPY;
+	const label = ask.piece ? agreeAndSend : send;
+	const sending = fix ? KIT_SUBMIT.sending : KIT_SHARE.getting;
 	return (
 		<View className="gap-5 px-gutter pt-8 pb-6" testID="kit-share-sheet">
 			<View className="gap-2">
@@ -108,7 +112,7 @@ export function ShareAskScreen() {
 					{COPY.title}
 				</AppText>
 				<AppText center color="muted" variant="callout">
-					{COPY.line}
+					{line}
 				</AppText>
 			</View>
 			{ask.firstName ? <NameField /> : null}
@@ -117,7 +121,7 @@ export function ShareAskScreen() {
 			<CtaButton
 				busy={busy}
 				disabled={busy || !ready}
-				label={busy ? KIT_SHARE.getting : label}
+				label={busy ? sending : label}
 				onPress={actions.send}
 				testID="kit-share-send"
 			/>

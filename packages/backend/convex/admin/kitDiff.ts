@@ -1,9 +1,11 @@
 import { type Infer, v } from "convex/values";
 import type { Doc } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
-import { clientItem } from "../kits/read";
+import { clientItem, keepsLive } from "../kits/read";
 import { sameAction, saysSame } from "../kits/updates";
 import { clientItemValidator } from "../kits/validators";
+import { needsOf } from "./enteredKit";
+import { staffNeeds, staffNeedValidator } from "./kitView";
 
 /**
  * What a new version of a shelf kit changes (#1245): item by item on the stable
@@ -30,6 +32,8 @@ export const kitDiffValidator = v.object({
 		})
 	),
 	name: v.optional(v.string()),
+	/** The kit's now, when the new version puts it under others (#1246). */
+	needs: v.optional(v.array(staffNeedValidator)),
 	/** The items both have come in another order. */
 	reordered: v.optional(v.literal(true)),
 	/** The live version's number. */
@@ -83,27 +87,31 @@ const sharedOrder = (of: Version, other: Version): string => {
 		.join(" ");
 };
 
-/** Null unless `version` waits to replace one that's on the shelf. */
+/** Null unless `version` waits to replace one that's on the shelf, or was delisted. */
 export async function kitDiff(
 	ctx: QueryCtx,
 	kit: Doc<"kits">,
 	version: Version
 ): Promise<KitDiff | null> {
 	const live =
-		kit.shelf === "listed" &&
-		kit.liveVersionId &&
-		kit.liveVersionId !== version._id
+		keepsLive(kit) && kit.liveVersionId && kit.liveVersionId !== version._id
 			? await ctx.db.get("kit_versions", kit.liveVersionId)
 			: null;
 	if (!live) {
 		return null;
 	}
 	const { coverKey, forWhen, name } = live;
+	const needs = await staffNeeds(ctx, kit.needs);
+	const next = await staffNeeds(ctx, needsOf(kit, version));
+	const sameNeeds =
+		needs.map(({ slug }) => slug).join() ===
+		next.map(({ slug }) => slug).join();
 	return {
 		...(coverKey === version.coverKey ? {} : { coverKey }),
 		...(forWhen === version.forWhen ? {} : { forWhen }),
 		items: itemChanges(live, version),
 		...(name === version.name ? {} : { name }),
+		...(sameNeeds ? {} : { needs }),
 		...(sharedOrder(live, version) === sharedOrder(version, live)
 			? {}
 			: { reordered: true as const }),

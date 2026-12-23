@@ -4,7 +4,7 @@ import { expect, it } from "vitest";
 import { CONSENT_VERSION, KIT_SUBMIT } from "./copy";
 
 const PINNED: Record<string, string> = {
-	"shelf.v1": "4dfc84cd930fbca8",
+	"shelf.v1": "3bf8cbeaffb27935",
 };
 
 it("names the exact wording of the three consents a maker gave", () => {

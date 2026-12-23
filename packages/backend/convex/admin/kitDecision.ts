@@ -2,11 +2,17 @@ import { ConvexError, type Infer } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { contentAvailable } from "../kits/content";
+import { endDelisting } from "../kits/delist";
 import { dropContentReview } from "../kits/goneContent";
+import { itemTakenDown, openLinkOf } from "../kits/links";
+import { keepsLive, savedVersion } from "../kits/read";
+import { openCaseOf } from "../kits/reportCases";
 import { reviewedOn } from "../kits/reviews";
 import { markSent } from "../kits/share";
+import { takenWordsIn } from "../kits/takenWords";
 import type { ReviewOutcome, reviewReasonValidator } from "../kits/validators";
 import { KIT_REVIEW } from "../lib/shared";
+import { needsOf } from "./enteredKit";
 
 /** What a decision on a submission checks and writes (`./kits.ts` `decide`, #1244). */
 
@@ -21,7 +27,30 @@ async function approvable(
 ): Promise<Doc<"kit_versions">> {
 	const version = await ctx.db.get("kit_versions", review.versionId);
 	if (!version || kit.shelf !== reviewedOn(review)) {
-		throw refuse("review_closed", "This kit can't go on the shelf any more");
+		throw refuse(
+			"review_closed",
+			"This kit has moved since: nothing to approve"
+		);
+	}
+	if (await openCaseOf(ctx, kit._id)) {
+		throw refuse("report_open", "This kit was reported: decide that first");
+	}
+	const takenDown = version.items.find(({ itemKey }) =>
+		itemTakenDown(kit, itemKey)
+	);
+	if (takenDown) {
+		throw refuse(
+			"item_taken_down",
+			`"${takenDown.name}" was taken down: it can't go back up`
+		);
+	}
+	const from = await takenWordsIn(ctx, kit, version);
+	if (from) {
+		const [item] = from.items;
+		throw refuse(
+			"item_taken_down",
+			`${item === undefined ? "Its name or “for when” line" : `"${item}"`} came from a kit or an item that was taken down. Ask for changes instead`
+		);
 	}
 	const { makerUserId } = review;
 	const maker =
@@ -50,11 +79,13 @@ async function approvable(
  * The version an approval makes live. An appeal can get through one that later
  * versions followed, which people may have by link: it then goes live as a copy
  * numbered after them, since only a higher number is offered (`newerVersion`).
+ * `sentAt` when it goes out at once.
  */
 async function madeNewest(
 	ctx: MutationCtx,
 	version: Doc<"kit_versions">,
-	now: number
+	now: number,
+	sentAt?: number
 ): Promise<Id<"kit_versions">> {
 	const newest = await ctx.db
 		.query("kit_versions")
@@ -68,8 +99,9 @@ async function madeNewest(
 	return await ctx.db.insert("kit_versions", {
 		...rest,
 		createdAt: now,
+		delistedAt: undefined,
 		number: newest.number + 1,
-		sentAt: now,
+		sentAt,
 	});
 }
 
@@ -80,7 +112,8 @@ async function madeNewest(
  * of the version that was live, on its spot on the shelf, and is offered to
  * everyone who has the kit (`newerVersion`). What the maker saved after a version
  * that only an appeal got through waits to be sent, as any change to a listed
- * kit does (#1245).
+ * kit does (#1245). A fix puts a delisted kit back in its place, with the date it
+ * first had, and what was wrong with the version before stays so (#1247).
  */
 export async function listOnShelf(
 	ctx: MutationCtx,
@@ -89,13 +122,11 @@ export async function listOnShelf(
 	now: number
 ): Promise<void> {
 	const version = await approvable(ctx, review, kit);
-	const pieces = version.items.flatMap((item) =>
-		item.kind === "piece" ? [item.contentKey] : []
-	);
 	const listed = kit.shelf === "listed";
+	const delisting = await endDelisting(ctx, kit, now);
 	// Off the shelf the live version is just what they last saved.
-	const saved = listed ? kit.pendingVersionId : kit.liveVersionId;
-	const liveVersionId = await madeNewest(ctx, version, now);
+	const saved = keepsLive(kit) ? kit.pendingVersionId : kit.liveVersionId;
+	const liveVersionId = await madeNewest(ctx, version, now, now);
 	await markSent(ctx, liveVersionId, now);
 	// The words were checked in the version they were sent in too, and in the one
 	// that was live: copies of either stay unmarked.
@@ -105,23 +136,76 @@ export async function listOnShelf(
 		...(listed && kit.liveVersionId ? [kit.liveVersionId] : []),
 	]) {
 		const checked = await ctx.db.get("kit_versions", id);
-		if (checked && checked.reviewedAt === undefined) {
-			await ctx.db.patch("kit_versions", id, { reviewedAt: now });
+		if (checked) {
+			await ctx.db.patch("kit_versions", id, {
+				delistedAt: undefined,
+				reviewedAt: checked.reviewedAt ?? now,
+			});
 		}
 	}
 	await dropContentReview(ctx, kit);
 	await ctx.db.patch("kits", kit._id, {
-		agreedPieces: [...new Set([...(kit.agreedPieces ?? []), ...pieces])],
+		agreedPieces: withPieces(kit, version),
 		coverKey: version.coverKey,
 		credit: review.credit,
-		listedAt: listed ? kit.listedAt : now,
+		listedAt: listed || delisting?.from === "listed" ? kit.listedAt : now,
 		liveVersionId,
+		needs: needsOf(kit, version),
 		nothingLeft: undefined,
 		pendingVersionId: saved === version._id ? undefined : saved,
 		shelf: "listed",
+		...(delisting ? { shelfRank: delisting.shelfRank } : {}),
 		withdrawnAt: undefined,
 	});
 }
+
+/**
+ * Opens a delisted kit's link again, on the version that was sent (`link_fix`,
+ * #1247), and nothing more: it doesn't go on the shelf, and stays unchecked to
+ * whoever opens it, as any kit shared by link. What the maker saved since is
+ * theirs to send. With its link closed meanwhile, they may share it anew.
+ */
+export async function reopenLink(
+	ctx: MutationCtx,
+	review: Doc<"kit_reviews">,
+	kit: Doc<"kits">,
+	now: number
+): Promise<void> {
+	const version = await approvable(ctx, review, kit);
+	await endDelisting(ctx, kit, now);
+	const link = await openLinkOf(ctx, kit._id);
+	const opened = await madeNewest(ctx, version, now, now);
+	await ctx.db.patch("kit_versions", opened, { delistedAt: undefined });
+	if (link) {
+		await ctx.db.patch("kit_links", link._id, { sentVersionId: opened });
+		await markSent(ctx, opened, now);
+	}
+	// What they saved since an appealed version comes after it, or whoever takes
+	// this one would never be offered it.
+	const saved = (await savedVersion(ctx, kit)) ?? version;
+	await ctx.db.patch("kits", kit._id, {
+		agreedPieces: withPieces(kit, version),
+		coverKey: saved.coverKey,
+		credit: review.credit,
+		liveVersionId:
+			saved._id === version._id ? opened : await madeNewest(ctx, saved, now),
+		pendingVersionId: undefined,
+		shelf: "none",
+	});
+}
+
+/** The pieces their maker agreed to by sending this version, with the ones before. */
+const withPieces = (
+	{ agreedPieces = [] }: Doc<"kits">,
+	{ items }: Doc<"kit_versions">
+): string[] => [
+	...new Set([
+		...agreedPieces,
+		...items.flatMap((item) =>
+			item.kind === "piece" ? [item.contentKey] : []
+		),
+	]),
+];
 
 /**
  * The reason and note as kept; refused when the maker would be left guessing.

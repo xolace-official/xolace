@@ -49,6 +49,8 @@ import { RunStateBadge } from "@/features/imports/imports-screen";
 import { runLabel, TARGET_LABEL } from "@/features/imports/types";
 import { kitsAttention } from "@/features/kits/queue/review-model";
 import { useKitWorkload } from "@/features/kits/queue/use-kit-workload";
+import { reportsAttention } from "@/features/kits/reports/report-model";
+import { useKitCases } from "@/features/kits/reports/use-kit-cases";
 import { useLibrary } from "@/features/library/library-provider";
 import { formatDate } from "@/features/library/types";
 import { makeAttention } from "@/features/make/make-model";
@@ -94,7 +96,9 @@ export function OverviewScreen() {
 	const { entries, hubs, sources } = library.state;
 	const make = useMakeSettings();
 	const { workload } = useKitWorkload();
+	const reported = useKitCases();
 	const attention = [
+		...reportsAttention(reported ?? []),
 		...(workload ? kitsAttention(workload) : []),
 		...(make ? makeAttention(make) : []),
 		...needsAttention({

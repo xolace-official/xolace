@@ -11,9 +11,9 @@ import { ShareControl } from "./share-control";
 
 const PILE = 132;
 
-/** The page's top: the stacked cover, name, maker, needs, "For …", Add and Share. */
+/** The page's top: the stacked cover, name, maker, needs, "For …", Add and Share; one that was taken down has nothing to add. */
 export function KitTop() {
-	const { kit, linkOnly } = useReadyKit();
+	const { kit, linkOnly, takenDown } = useReadyKit();
 	return (
 		<View className="items-center gap-2 px-6 pt-2">
 			<KitPile coverKey={kit.coverKey} size={PILE} />
@@ -23,16 +23,20 @@ export function KitTop() {
 			<MakerLine center maker={kit.maker} variant="callout" />
 			{linkOnly ? <UncheckedLine center /> : null}
 			<RemixLine center kit={kit} />
-			<AppText center color="subtle" variant="footnote">
-				{needsLine(kit.needs, kit.items.length)}
-			</AppText>
+			{takenDown ? null : (
+				<AppText center color="subtle" variant="footnote">
+					{needsLine(kit.needs, kit.items.length)}
+				</AppText>
+			)}
 			<AppText center color="muted" variant="callout">
 				{forLine(kit.forWhen)}
 			</AppText>
-			<View className="mt-2 flex-row flex-wrap items-center justify-center gap-2">
-				<AddControl />
-				<ShareControl />
-			</View>
+			{takenDown ? null : (
+				<View className="mt-2 flex-row flex-wrap items-center justify-center gap-2">
+					<AddControl />
+					<ShareControl />
+				</View>
+			)}
 		</View>
 	);
 }

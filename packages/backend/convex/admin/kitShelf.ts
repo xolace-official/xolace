@@ -11,6 +11,7 @@ import {
 import { adminMutation, adminQuery } from "../lib/adminAuth";
 import { KIT_LIMITS, KIT_SHELF_LIMITS } from "../lib/shared";
 import { ADMIN_LIST_LIMIT, assertSlug } from "./edits";
+import { isEntered } from "./enteredKit";
 
 /**
  * Admin's Shelf screen (#1237, #1228): the order, the season's pick, Explore's
@@ -338,10 +339,37 @@ export const setNeedOrder = adminMutation({
 	returns: v.null(),
 });
 
+/** One to three needs, each once and on the shelf, but for hidden ones the kit is under. */
+export async function assertNeeds(
+	ctx: QueryCtx,
+	needs: readonly string[],
+	under: readonly string[]
+): Promise<void> {
+	assertUnique(needs, "need");
+	if (
+		needs.length < KIT_LIMITS.needsMin ||
+		needs.length > KIT_LIMITS.needsMax
+	) {
+		throw refuse(
+			`A kit is under ${KIT_LIMITS.needsMin} to ${KIT_LIMITS.needsMax} needs`
+		);
+	}
+	const curated = new Map(
+		(await curatedNeeds(ctx)).map((need) => [need.slug, need])
+	);
+	for (const slug of needs) {
+		if (!(curated.get(slug)?.active || under.includes(slug))) {
+			throw refuse(`"${slug}" isn't a need on the shelf`);
+		}
+	}
+}
+
 /**
  * Puts a kit on the shelf under other needs, without a new version or a new
  * review: needs are the team's list, not the maker's words (#1228). Audited. A
- * hidden need stays only where the kit already has it.
+ * hidden need stays only where the kit already has it. A team or partner kit's
+ * version that isn't on the shelf yet takes them too, waiting or sent back for
+ * changes, or approving it or the next one would undo this (#1246).
  */
 export const retagKit = adminMutation({
 	args: { kitId: v.id("kits"), needs: v.array(v.string()) },
@@ -350,27 +378,14 @@ export const retagKit = adminMutation({
 		if (kit?.shelf !== "listed") {
 			throw refuse("This kit isn't on the shelf anymore");
 		}
-		assertUnique(needs, "need");
-		if (
-			needs.length < KIT_LIMITS.needsMin ||
-			needs.length > KIT_LIMITS.needsMax
-		) {
-			throw refuse(
-				`A kit is under ${KIT_LIMITS.needsMin} to ${KIT_LIMITS.needsMax} needs`
-			);
-		}
-		const curated = new Map(
-			(await curatedNeeds(ctx)).map((need) => [need.slug, need])
-		);
-		for (const slug of needs) {
-			if (!(curated.get(slug)?.active || kit.needs.includes(slug))) {
-				throw refuse(`"${slug}" isn't a need on the shelf`);
-			}
-		}
+		await assertNeeds(ctx, needs, kit.needs);
 		if (needs.join() === kit.needs.join()) {
 			return null;
 		}
 		await ctx.db.patch("kits", kitId, { needs });
+		if (isEntered(kit) && kit.pendingVersionId) {
+			await ctx.db.patch("kit_versions", kit.pendingVersionId, { needs });
+		}
 		await ctx.db.insert("admin_audit_log", {
 			action: "kit_needs_retag",
 			adminClerkUserId: ctx.identity.subject,

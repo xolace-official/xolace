@@ -2,6 +2,7 @@ import type { api } from "@xolace/backend/api";
 import { KIT_LIMITS } from "@xolace/backend/shared";
 import type { FunctionReturnType } from "convex/server";
 import { KIT_PAGE } from "../copy";
+import { KIT_SUBMIT } from "../submit/copy";
 import { KIT_SHARE } from "./copy";
 
 type LinkResult = FunctionReturnType<typeof api.kits.share.link>;
@@ -9,6 +10,14 @@ type LinkResult = FunctionReturnType<typeof api.kits.share.link>;
 export type ShareAsk = Extract<LinkResult, { code: "ask" }>["ask"];
 export type ShareRefusal = Exclude<
 	Extract<LinkResult, { ok: false }>["code"],
+	"ask" | "crisis"
+>;
+
+export type FixRefusal = Exclude<
+	Extract<
+		FunctionReturnType<typeof api.kits.linkFix.send>,
+		{ ok: false }
+	>["code"],
 	"ask" | "crisis"
 >;
 
@@ -51,5 +60,18 @@ export const refusalLine = (code: ShareRefusal): string => {
 			return KIT_SHARE.unavailable;
 		default:
 			return KIT_PAGE.closed;
+	}
+};
+
+/** The same for a delisted kit's fix, sent to the team for its link (#1247). */
+export const fixRefusalLine = (code: FixRefusal): string => {
+	switch (code) {
+		case "content_unavailable":
+		case "one_waiting":
+			return KIT_SUBMIT.blocked[code].body;
+		case "too_many":
+			return KIT_SUBMIT.say.too_many;
+		default:
+			return refusalLine(code);
 	}
 };

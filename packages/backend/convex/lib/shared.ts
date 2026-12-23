@@ -413,6 +413,12 @@ export const KIT_CAMPUSES = [
  */
 export const KIT_CONSENT_VERSIONS = ["shelf.v1"] as const;
 
+/** What an admin types about the partner a kit is made with (#1246). */
+export const KIT_PARTNER_LIMITS = {
+	keptAtMaxChars: 200,
+	nameMaxChars: 60,
+} as const;
+
 /** Reviewing a kit for the shelf (#1193). */
 export const KIT_REVIEW = {
 	/** What a maker writes when they appeal a rejection (#1245). */
@@ -443,6 +449,62 @@ export const KIT_REVIEW_REASONS = {
 	substances: "It uses supplements, herbs, alcohol, drugs or caffeine as a fix",
 } as const;
 export type KitReviewReason = keyof typeof KIT_REVIEW_REASONS;
+
+/**
+ * Why a kit, or one item of it, was taken down (#1248, #1193): only what's banned
+ * for everyone, child safety and what's illegal. The maker reads these too.
+ */
+export const KIT_TAKEDOWN_REASONS = {
+	child_safety: "It puts children or teens at risk",
+	eating_disorders: KIT_REVIEW_REASONS.eating_disorders,
+	illegal: "It's against the law, or helps someone break it",
+	self_harm: KIT_REVIEW_REASONS.self_harm,
+} as const;
+export type KitTakedownReason = keyof typeof KIT_TAKEDOWN_REASONS;
+
+/** Every reason a maker may read, whatever was decided. */
+export const KIT_WHY_REASONS = {
+	...KIT_REVIEW_REASONS,
+	...KIT_TAKEDOWN_REASONS,
+} as const;
+export type KitWhyReason = keyof typeof KIT_WHY_REASONS;
+
+/** Reporting a kit, and what follows (#1247, #1193). */
+export const KIT_REPORT = {
+	/** This many delistings within `pauseWindowMs` pause a maker's submissions. */
+	delistingsToPause: 3,
+	/** A report is decided within this, */
+	dueMs: 3 * DAY_MS,
+	emailMaxChars: 254,
+	noteMaxChars: 500,
+	pauseWindowMs: 90 * DAY_MS,
+	/** and a serious one, which delists the kit meanwhile, within this. */
+	seriousDueMs: DAY_MS,
+} as const;
+
+/**
+ * What a kit can be reported for: the list in the review rules, as staff read it.
+ * An app asks in its own friendlier words and sends one of these.
+ */
+export const KIT_REPORT_REASONS = {
+	child_safety: "Child safety",
+	dangerous_advice: "Dangerous advice",
+	eating_disorders: "Eating disorders",
+	harassment: "Harassment",
+	medical_claims: "Medical claims",
+	private_info: "Someone's private information",
+	self_harm: "Suicide or self-harm",
+	something_else: "Something else",
+} as const;
+export type KitReportReason = keyof typeof KIT_REPORT_REASONS;
+
+/** The ones that take a kit off the shelf before anyone has looked. */
+export const KIT_SERIOUS_REPORT_REASONS = [
+	"self_harm",
+	"eating_disorders",
+	"dangerous_advice",
+	"child_safety",
+] as const satisfies readonly KitReportReason[];
 
 /** What the team writes on the shelf (#1237), kept short enough for a phone. */
 export const KIT_SHELF_LIMITS = {

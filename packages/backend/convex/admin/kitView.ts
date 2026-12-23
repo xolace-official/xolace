@@ -2,19 +2,23 @@ import { type Infer, v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
 import { contentAvailable } from "../kits/content";
-import { clientItem, clientNeeds } from "../kits/read";
+import { curatedNeeds } from "../kits/curation";
+import { itemTakenDown } from "../kits/links";
+import { clientItem } from "../kits/read";
 import { sentByMaker } from "../kits/reviews";
-import { makerPaused } from "../kits/standing";
+import { delistedTimes, standingOf } from "../kits/standing";
 import {
 	clientItemValidator,
 	clientNeedValidator,
 	creditValidator,
 	makerTypeValidator,
+	partnerApprovalValidator,
 	reviewKindValidator,
 	reviewReasonValidator,
 	reviewStateValidator,
 	wordingFlagValidator,
 } from "../kits/validators";
+import { needsOf } from "./enteredKit";
 
 /**
  * A kit as staff read it (#1244, #1228): the version, item by item, as the app
@@ -23,12 +27,84 @@ import {
  */
 
 const MAKER_COUNT_MAX = 200;
+const DELISTINGS_SHOWN = 20;
+
+export const staffNeedValidator = v.object({
+	...clientNeedValidator.fields,
+	/** Not on the shelf any more: nobody but staff sees the kit under it. */
+	hidden: v.optional(v.literal(true)),
+});
+
+/** Needs as staff read them: hidden ones too, which a kit may still be under. */
+export async function staffNeeds(
+	ctx: QueryCtx,
+	slugs: readonly string[]
+): Promise<Infer<typeof staffNeedValidator>[]> {
+	const curated = new Map(
+		(await curatedNeeds(ctx)).map((need) => [need.slug, need])
+	);
+	return slugs.flatMap((slug) => {
+		const need = curated.get(slug);
+		return need
+			? [
+					{
+						...(need.active ? {} : { hidden: true as const }),
+						label: need.label,
+						slug,
+					},
+				]
+			: [];
+	});
+}
+
+/**
+ * Whether staff may read this version of a kit: sent by link or to review
+ * (`reviewed`; one taken back too, since staff may have read it), or on the
+ * shelf. One saved and never sent is still its maker's alone.
+ */
+export const staffMayRead = (
+	kit: Doc<"kits">,
+	version: Doc<"kit_versions">,
+	reviewed: ReadonlySet<Id<"kit_versions">>
+): boolean =>
+	version.sentAt !== undefined ||
+	reviewed.has(version._id) ||
+	version.reviewedAt !== undefined ||
+	(kit.shelf !== "none" && version._id === kit.liveVersionId);
+
+/**
+ * What an item was last called where staff may read it, by key: its maker may
+ * have dropped or renamed it since, in a version they never sent.
+ */
+export async function staffItemNamed(
+	ctx: QueryCtx,
+	kit: Doc<"kits">,
+	itemKey: string
+): Promise<string | undefined> {
+	const reviewed = new Set<Id<"kit_versions">>();
+	for await (const { versionId } of ctx.db
+		.query("kit_reviews")
+		.withIndex("by_kitId_and_submittedAt", (q) => q.eq("kitId", kit._id))) {
+		reviewed.add(versionId);
+	}
+	for await (const version of ctx.db
+		.query("kit_versions")
+		.withIndex("by_kit_and_number", (q) => q.eq("kitId", kit._id))
+		.order("desc")) {
+		const item = version.items.find((i) => i.itemKey === itemKey);
+		if (item && staffMayRead(kit, version, reviewed)) {
+			return item.name;
+		}
+	}
+}
 
 const staffItemValidator = v.object({
 	...clientItemValidator.fields,
 	draftedBy: v.union(v.literal("xolace"), v.literal("maker")),
 	/** What Xolace flagged and the maker kept. */
 	keptFlags: v.array(wordingFlagValidator),
+	/** It was taken down (#1248): no copy has it any more. */
+	takenDown: v.optional(v.literal(true)),
 });
 
 export const staffVersionValidator = v.object({
@@ -37,7 +113,7 @@ export const staffVersionValidator = v.object({
 	id: v.id("kit_versions"),
 	items: v.array(staffItemValidator),
 	name: v.string(),
-	needs: v.array(clientNeedValidator),
+	needs: v.array(staffNeedValidator),
 	number: v.number(),
 });
 
@@ -52,6 +128,7 @@ export async function staffVersion(
 			...clientItem(item),
 			draftedBy: item.draftedBy,
 			keptFlags: item.keptFlags ?? [],
+			...(itemTakenDown(kit, item.itemKey) ? { takenDown: true as const } : {}),
 			...((await contentAvailable(ctx, item))
 				? {}
 				: { unavailable: true as const }),
@@ -63,7 +140,7 @@ export async function staffVersion(
 		id: version._id,
 		items,
 		name: version.name,
-		needs: await clientNeeds(ctx, kit.needs),
+		needs: await staffNeeds(ctx, needsOf(kit, version)),
 		number: version.number,
 	};
 }
@@ -80,6 +157,8 @@ export const staffReviewValidator = v.object({
 	/** Unset on a kit's first way onto the shelf. */
 	kind: v.optional(reviewKindValidator),
 	note: v.optional(v.string()),
+	/** On a partner's kit: when they approved this wording, and where that's kept. */
+	partnerApproval: v.optional(partnerApprovalValidator),
 	reason: v.optional(reviewReasonValidator),
 	rulesVersion: v.optional(v.string()),
 	state: reviewStateValidator,
@@ -98,6 +177,7 @@ export const staffReview = (
 	id: review._id,
 	kind: review.kind,
 	note: review.note,
+	partnerApproval: review.partnerApproval,
 	reason: review.reason,
 	rulesVersion: review.rulesVersion,
 	state: review.state,
@@ -107,11 +187,12 @@ export const staffReview = (
 
 export const staffMakerValidator = v.object({
 	/**
-	 * Kits of theirs that are delisted now. #1228 asks for delistings in the last
-	 * 90 days: that needs when each happened, which nothing records until
-	 * delisting is built (#1247), so nothing here may call it that yet.
+	 * When kits of theirs were delisted, newest first, as the pause rule counts
+	 * them: the browser counts the last 90 days, since a query can't read the clock.
 	 */
-	delisted: v.number(),
+	delistedAt: v.array(v.number()),
+	/** When a pause was last lifted: the rule counts none before (#1248). */
+	liftedAt: v.optional(v.number()),
 	/** Their past reviews, by what was decided. */
 	past: v.object({
 		approved: v.number(),
@@ -119,8 +200,11 @@ export const staffMakerValidator = v.object({
 		rejected: v.number(),
 	}),
 	paused: v.boolean(),
+	/** The rule that paused them, so a dismissed report can lift it; unset once an admin did (#1248). */
+	pausedFor: v.optional(v.literal("delistings")),
 	/** For their credits page; staff only. Absent on a team or partner kit. */
 	profileId: v.optional(v.id("emotional_profiles")),
+	/** Times a kit of theirs, or an item of one, was taken down. */
 	takenDown: v.number(),
 	type: makerTypeValidator,
 });
@@ -130,8 +214,8 @@ export async function staffMaker(
 	type: Doc<"kits">["makerType"],
 	profileId: Id<"emotional_profiles"> | undefined
 ): Promise<Infer<typeof staffMakerValidator>> {
-	const maker = {
-		delisted: 0,
+	const maker: Infer<typeof staffMakerValidator> = {
+		delistedAt: [],
 		past: { approved: 0, changesAsked: 0, rejected: 0 },
 		paused: false,
 		takenDown: 0,
@@ -155,25 +239,25 @@ export async function staffMaker(
 		}
 		return count;
 	};
-	const off = async (shelf: Doc<"kits">["shelf"]) =>
-		(
-			await ctx.db
-				.query("kits")
-				.withIndex("by_maker_and_shelf", (q) =>
-					q.eq("makerUserId", profileId).eq("shelf", shelf)
-				)
-				.take(MAKER_COUNT_MAX)
-		).length;
+	const standing = await standingOf(ctx, profileId);
+	const takedowns = await ctx.db
+		.query("kit_takedowns")
+		.withIndex("by_makerUserId_and_at", (q) => q.eq("makerUserId", profileId))
+		.take(MAKER_COUNT_MAX);
 	return {
 		...maker,
-		delisted: await off("delisted"),
+		delistedAt: await delistedTimes(ctx, profileId, {
+			limit: DELISTINGS_SHOWN,
+		}),
+		liftedAt: standing?.liftedAt,
 		past: {
 			approved: await decided("approved"),
 			changesAsked: await decided("changes_asked"),
 			rejected: await decided("rejected"),
 		},
-		paused: await makerPaused(ctx, profileId),
+		paused: standing?.pausedAt !== undefined,
+		pausedFor: standing?.pausedFor,
 		profileId,
-		takenDown: await off("taken_down"),
+		takenDown: takedowns.length,
 	};
 }

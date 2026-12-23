@@ -29,7 +29,9 @@ import {
 	withdrawLink,
 } from "./links";
 import { kitsEnabled } from "./switch";
+import { carriesTakenDown, liveCarriesTakenDown } from "./takenWords";
 import { kitItemValidator } from "./validators";
+import { withdrawKit } from "./withdraw";
 import { checkWords } from "./wordsCheck";
 
 /**
@@ -57,13 +59,8 @@ const askValidator = v.object({
 
 const kitSource = v.union(v.literal("shelf"), v.literal("link_only"));
 
-const linkResult = v.union(
-	v.object({
-		/** What kind of kit went out, for the app's `kit_link_shared` (#1223). */
-		kitSource,
-		ok: v.literal(true),
-		url: v.string(),
-	}),
+/** What stops a kit of theirs going out by link, or what's still to give or hear. */
+const heldBack = [
 	v.object({ ask: askValidator, code: v.literal("ask"), ok: v.literal(false) }),
 	v.object({
 		/**
@@ -79,7 +76,18 @@ const linkResult = v.union(
 			v.literal("unavailable")
 		),
 		ok: v.literal(false),
-	})
+	}),
+] as const;
+export const heldBackValidator = v.union(...heldBack);
+
+const linkResult = v.union(
+	v.object({
+		/** What kind of kit went out, for the app's `kit_link_shared` (#1223). */
+		kitSource,
+		ok: v.literal(true),
+		url: v.string(),
+	}),
+	...heldBack
 );
 
 /** A first name alone, never a full one. */
@@ -106,24 +114,49 @@ export async function piecesToAgree(
 	return pieces;
 }
 
+/** A version of theirs, as it's checked and asked about before it goes out by link. */
+export const madeKitValidator = v.object({
+	/** Set once this version's words passed the safety check. */
+	check: v.optional(v.object({ flagged: v.optional(v.number()) })),
+	forWhen: v.string(),
+	items: v.array(kitItemValidator),
+	kitId: v.id("kits"),
+	name: v.string(),
+	needsName: v.boolean(),
+	needsPiece: v.boolean(),
+	profileId: v.id("emotional_profiles"),
+	versionId: v.id("kit_versions"),
+});
+type MadeKit = Infer<typeof madeKitValidator>;
+
+export async function madeKit(
+	ctx: QueryCtx,
+	kit: Doc<"kits">,
+	version: Doc<"kit_versions">,
+	profileId: Id<"emotional_profiles">
+): Promise<MadeKit> {
+	const { shareCheck } = kit;
+	return {
+		...(shareCheck?.versionId === version._id
+			? { check: { flagged: shareCheck.flagged } }
+			: {}),
+		forWhen: version.forWhen,
+		items: version.items,
+		kitId: kit._id,
+		name: version.name,
+		needsName: kit.credit?.kind !== "person",
+		needsPiece: (await piecesToAgree(ctx, kit, version, profileId)).length > 0,
+		profileId,
+		versionId: version._id,
+	};
+}
+
 const targetResult = v.union(
 	v.object({ kind: v.literal("closed") }),
 	v.object({ kind: v.literal("open"), kitSource, shareId: v.string() }),
 	/** On the shelf, reviewed: nothing to check or ask. */
 	v.object({ kind: v.literal("listed"), kitId: v.id("kits") }),
-	v.object({
-		/** Set once this version's words passed the safety check. */
-		check: v.optional(v.object({ flagged: v.optional(v.number()) })),
-		forWhen: v.string(),
-		items: v.array(kitItemValidator),
-		kind: v.literal("made"),
-		kitId: v.id("kits"),
-		name: v.string(),
-		needsName: v.boolean(),
-		needsPiece: v.boolean(),
-		profileId: v.id("emotional_profiles"),
-		versionId: v.id("kit_versions"),
-	})
+	v.object({ kind: v.literal("made"), made: madeKitValidator })
 );
 
 /** What they want to send: by its link, for whoever opened one, or by its id. */
@@ -150,29 +183,21 @@ export const target = internalQuery({
 			return none;
 		}
 		const { kit } = found;
-		if (kit.shelf === "none" && kit.makerUserId === profile._id) {
+		const theirs = kit.makerUserId === profile._id;
+		// What was taken down goes to no one, in a remix either, until it's out (#1248).
+		if (theirs && (await liveCarriesTakenDown(ctx, kit))) {
+			return none;
+		}
+		if (kit.shelf === "none" && theirs) {
 			const version =
 				kit.liveVersionId &&
 				(await ctx.db.get("kit_versions", kit.liveVersionId));
-			if (!version) {
-				return none;
-			}
-			const { shareCheck } = kit;
-			return {
-				...(shareCheck?.versionId === version._id
-					? { check: { flagged: shareCheck.flagged } }
-					: {}),
-				forWhen: version.forWhen,
-				items: version.items,
-				kind: "made",
-				kitId: kit._id,
-				name: version.name,
-				needsName: kit.credit?.kind !== "person",
-				needsPiece:
-					(await piecesToAgree(ctx, kit, version, profile._id)).length > 0,
-				profileId: profile._id,
-				versionId: version._id,
-			};
+			return version
+				? {
+						kind: "made",
+						made: await madeKit(ctx, kit, version, profile._id),
+					}
+				: none;
 		}
 		if (kit.shelf !== "listed") {
 			// Someone else's link-only kit: the link they opened, and no other.
@@ -204,11 +229,11 @@ const mintResult = v.union(
 );
 
 /**
- * What a maker's own kit takes on as its link goes out: their name and the
- * pieces they agreed to. Null when the version they shared isn't the live,
+ * What a maker's own kit takes on as it goes out by link: their name and the
+ * pieces they agreed to. Null when the version they shared isn't the last saved,
  * checked one any more, or something is still to ask.
  */
-async function agreedToShare(
+export async function agreedToShare(
 	ctx: QueryCtx,
 	kit: Doc<"kits">,
 	profileId: Id<"emotional_profiles">,
@@ -221,11 +246,11 @@ async function agreedToShare(
 	const { agreedPiece, firstName, versionId } = said;
 	const version =
 		versionId &&
-		kit.liveVersionId === versionId &&
+		(kit.pendingVersionId ?? kit.liveVersionId) === versionId &&
 		kit.shareCheck?.versionId === versionId
 			? await ctx.db.get("kit_versions", versionId)
 			: null;
-	if (!version) {
+	if (!version || (await carriesTakenDown(ctx, kit, version))) {
 		return null;
 	}
 	let { credit } = kit;
@@ -237,6 +262,47 @@ async function agreedToShare(
 		return null;
 	}
 	return { agreedPieces: [...(kit.agreedPieces ?? []), ...pieces], credit };
+}
+
+/**
+ * Checks a version of theirs before it goes out by link, and says what stops it
+ * or what they're still to give or hear; null when nothing is. A yes to the
+ * wording counts (`acknowledged`) only once they've been told of this version's.
+ */
+export async function whatHoldsBack(
+	ctx: ActionCtx,
+	kit: MadeKit,
+	{
+		acknowledged,
+		agreedPiece,
+		firstName,
+	}: { acknowledged?: boolean; agreedPiece?: boolean; firstName?: string }
+): Promise<Infer<typeof heldBackValidator> | null> {
+	if (firstName && !firstNameFits(firstName)) {
+		return refused("invalid_name");
+	}
+	// Words already checked aren't read again, unless their wording couldn't be
+	// and the maker hasn't said to send it anyway.
+	const told =
+		kit.check !== undefined &&
+		(kit.check.flagged !== undefined || acknowledged === true);
+	let flagged = kit.check?.flagged;
+	if (!told) {
+		const read = await checkWords(ctx, kit);
+		if (!read.ok) {
+			return read;
+		}
+		flagged = read.flagged?.size;
+	}
+	const ask = {
+		firstName: kit.needsName && !firstName,
+		flagged: flagged ?? null,
+		piece: kit.needsPiece && agreedPiece !== true,
+	};
+	const wordingHeard = ask.flagged === 0 || (told && acknowledged === true);
+	return ask.firstName || ask.piece || !wordingHeard
+		? { ask, code: "ask", ok: false }
+		: null;
 }
 
 /** Someone may hold this version from now on; the first time counts. */
@@ -336,8 +402,7 @@ async function opened(
  * The link to a kit, for the share sheet: the same one for everyone, for as
  * long as it's open. By `kitId`, for a shelf kit or one they made; by
  * `shareId`, for whoever opened a link and passes it on. `ask` says what the
- * maker is still to give or hear: a yes to the wording counts (`acknowledged`)
- * only once they've been told of this version's.
+ * maker is still to give or hear (`whatHoldsBack`).
  */
 export const link = action({
 	args: {
@@ -363,63 +428,49 @@ export const link = action({
 			return await opened(ctx, "shelf", { kitId: kit.kitId });
 		}
 		const firstName = args.firstName?.trim();
-		if (firstName && !firstNameFits(firstName)) {
-			return refused("invalid_name");
-		}
-		// Words already checked aren't read again, unless their wording couldn't be
-		// and the maker hasn't said to send it anyway.
-		const told =
-			kit.check !== undefined &&
-			(kit.check.flagged !== undefined || acknowledged === true);
-		let flagged = kit.check?.flagged;
-		if (!told) {
-			const read = await checkWords(ctx, kit);
-			if (!read.ok) {
-				return read;
-			}
-			flagged = read.flagged?.size;
-		}
-		const ask = {
-			firstName: kit.needsName && !firstName,
-			flagged: flagged ?? null,
-			piece: kit.needsPiece && agreedPiece !== true,
-		};
-		const wordingHeard = ask.flagged === 0 || (told && acknowledged === true);
-		if (ask.firstName || ask.piece || !wordingHeard) {
-			return { ask, code: "ask", ok: false };
-		}
-		return await opened(ctx, "link_only", {
-			agreedPiece,
-			firstName,
-			kitId: kit.kitId,
-			versionId: kit.versionId,
-		});
+		const said = { acknowledged, agreedPiece, firstName };
+		const { kitId: id, versionId } = kit.made;
+		return (
+			(await whatHoldsBack(ctx, kit.made, said)) ??
+			(await opened(ctx, "link_only", {
+				agreedPiece,
+				firstName,
+				kitId: id,
+				versionId,
+			}))
+		);
 	},
 	returns: linkResult,
 });
 
 /**
  * Stop sharing a kit they made: its link never opens again, copies people have
- * stay, and sharing it later makes a new link. Works with kits switched off: a
- * clean way out. A shelf kit's link closes with the kit's own withdrawal.
+ * stay, and sharing it later makes a new link. One on the shelf comes off it too
+ * (`./withdraw.ts`, #1246), but only when that's what they were asked. Works with
+ * kits switched off: a clean way out.
  */
 export const stop = mutation({
-	args: { kitId: v.string() },
+	args: {
+		kitId: v.string(),
+		/** They were asked about the shelf: a kit that went up meanwhile stays there. */
+		offShelf: v.optional(v.boolean()),
+	},
 	handler: async (ctx, args) => {
 		const { profile } = await requireAuth(ctx);
 		const id = ctx.db.normalizeId("kits", args.kitId);
 		const kit = id ? await ctx.db.get("kits", id) : null;
-		if (
-			!(
-				kit?.makerUserId === profile._id &&
-				kit.shelf === "none" &&
-				(await openLinkOf(ctx, kit._id))
-			)
-		) {
+		if (kit?.makerUserId !== profile._id) {
 			return closed;
 		}
-		await withdrawLink(ctx, kit._id);
-		return done;
+		if (kit.shelf === "listed" && args.offShelf) {
+			await withdrawKit(ctx, kit);
+			return done;
+		}
+		if (kit.shelf === "none" && (await openLinkOf(ctx, kit._id))) {
+			await withdrawLink(ctx, kit._id);
+			return done;
+		}
+		return closed;
 	},
 	returns: v.union(
 		v.object({ ok: v.literal(true) }),
