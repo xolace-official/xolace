@@ -165,11 +165,21 @@ export function useDevTools() {
 			),
 		seedMomentCheckIn: () =>
 			once(() =>
-				seedMomentCheckIn()
+				seedMomentCheckIn({})
 					.then(() =>
 						toast("Moment check-in seeded", {
 							description:
 								"Asks how tonight is sitting; Don't check in about this declines it.",
+						})
+					)
+					.catch(failed("Seed failed"))
+			),
+		seedMomentKitOffer: () =>
+			once(() =>
+				seedMomentCheckIn({ offersKitItem: true })
+					.then(() =>
+						toast("Moment's kit offer seeded", {
+							description: "Nervous offers an item to try.",
 						})
 					)
 					.catch(failed("Seed failed"))

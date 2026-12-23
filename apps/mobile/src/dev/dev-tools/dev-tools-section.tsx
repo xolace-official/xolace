@@ -93,6 +93,12 @@ export function DevToolsSection() {
 				/>
 				<TileRow
 					icon={I.followUp}
+					label="Seed follow-up · a moment's, offers a kit item"
+					onPress={dev.seedMomentKitOffer}
+					testID="dev-seed-follow-up-moment-kit-offer"
+				/>
+				<TileRow
+					icon={I.followUp}
 					label="Open a check-in answered on Telegram"
 					onPress={dev.seedAnsweredCheckIn}
 					testID="dev-seed-follow-up-answered"

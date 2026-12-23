@@ -13,6 +13,12 @@ import {
 } from "expo-notifications";
 import { Platform } from "react-native";
 
+/**
+ * What this build tells the server with every token it registers: it draws a
+ * kit item on a check-in's next step, so its pushes may hint at one (#1252).
+ */
+export const PUSH_BUILD = { canShowKitItem: true } as const;
+
 export type PushPermissionState = "granted" | "undetermined" | "blocked";
 
 /** Permission state. `blocked`: iOS allows one ask and Android hard-denies after two, so only
