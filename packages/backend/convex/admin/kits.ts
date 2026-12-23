@@ -4,6 +4,7 @@ import type { QueryCtx } from "../_generated/server";
 import { madeState } from "../kits/mine";
 import { neverShared } from "../kits/neverShared";
 import { noteReview } from "../kits/notices";
+import { decidedOn, lastSent } from "../kits/submission";
 import {
 	creditValidator,
 	makerTypeValidator,
@@ -37,6 +38,7 @@ const DAY_MS = 86_400_000;
 const WORKLOAD_DAYS_MAX = 8;
 const VERSIONS_SHOWN = 50;
 const REVIEWS_SHOWN = 50;
+const TAKEN_BACK_SHOWN = 50;
 /** Each row reads its versions and reviews, so fewer than other lists. */
 const KITS_READ = 500;
 
@@ -314,20 +316,34 @@ async function staffVersions(
 	return shown;
 }
 
-const reviewsOf = (ctx: QueryCtx, kitId: Id<"kits">) =>
-	ctx.db
+/**
+ * A kit's reviews, newest first: the one waiting and what was decided, apart
+ * from the ones its maker took back, so no number of those hides a decision.
+ */
+async function reviewsOf(ctx: QueryCtx, kitId: Id<"kits">) {
+	const undecided = await ctx.db
 		.query("kit_reviews")
-		.withIndex("by_kitId_and_submittedAt", (q) => q.eq("kitId", kitId))
+		.withIndex("by_kitId_and_decidedAt", (q) =>
+			q.eq("kitId", kitId).eq("decidedAt", undefined)
+		)
 		.order("desc")
-		.take(REVIEWS_SHOWN);
+		.take(TAKEN_BACK_SHOWN);
+	return {
+		reviews: [
+			...undecided.filter(({ state }) => state === "waiting"),
+			...(await decidedOn(ctx, kitId).take(REVIEWS_SHOWN)),
+		],
+		takenBack: undecided.filter(({ state }) => state === "taken_back"),
+	};
+}
 
 async function staffLiveVersion(
 	ctx: QueryCtx,
 	kit: Doc<"kits">
 ): Promise<Doc<"kit_versions"> | undefined> {
-	const reviewed = new Set(
-		(await reviewsOf(ctx, kit._id)).map(({ versionId }) => versionId)
-	);
+	// The last one sent is the newest of those: a kit only ever sends its live version.
+	const last = await lastSent(ctx, kit._id);
+	const reviewed = new Set(last ? [last.versionId] : []);
 	return (await staffVersions(ctx, kit, reviewed, 1))[0];
 }
 
@@ -340,12 +356,12 @@ export const get = adminQuery({
 		if (!kit || neverShared(kit)) {
 			return null;
 		}
-		const reviews = await reviewsOf(ctx, kit._id);
+		const { reviews, takenBack } = await reviewsOf(ctx, kit._id);
 		const versions: Infer<typeof kitVersionValidator>[] = [];
 		for (const version of await staffVersions(
 			ctx,
 			kit,
-			new Set(reviews.map(({ versionId }) => versionId))
+			new Set([...reviews, ...takenBack].map(({ versionId }) => versionId))
 		)) {
 			versions.push({
 				...(await staffVersion(ctx, kit, version)),
@@ -362,6 +378,7 @@ export const get = adminQuery({
 			reviews: reviews.map(staffReview),
 			shelf: kit.shelf,
 			state: await madeState(ctx, kit),
+			takenBack: takenBack.map(staffReview),
 			versions,
 		};
 	},
@@ -376,6 +393,8 @@ export const get = adminQuery({
 			reviews: v.array(staffReviewValidator),
 			shelf: shelfStateValidator,
 			state: v.string(),
+			/** Sent and taken back before anyone decided; the last ones only. */
+			takenBack: v.array(staffReviewValidator),
 			versions: v.array(kitVersionValidator),
 		})
 	),

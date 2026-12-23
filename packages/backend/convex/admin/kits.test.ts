@@ -11,6 +11,7 @@ import {
 	ownPiece,
 	pageOf,
 	plain,
+	remixed,
 	setUp,
 	starting,
 	submit,
@@ -422,6 +423,56 @@ describe("a decision", () => {
 		).toMatchObject({ code: "rejected" });
 	});
 
+	it("to reject holds for what its maker remixes from it too, before or after, and for nobody else's", async () => {
+		const { maker, other } = await setUp();
+		const kitId = await made(maker);
+		const link = await maker.t.action(api.kits.share.link, {
+			firstName: "Efua",
+			kitId,
+		});
+		const before = await remixed(maker, await remixed(maker, kitId));
+		await submit(maker, kitId);
+		const [row] = await admin(maker).query(api.admin.kits.listQueue, {});
+		await decide(maker, row?.id as Id<"kit_reviews">, {
+			outcome: "rejected",
+			reason: "names_person",
+		});
+		const after = await remixed(maker, kitId);
+
+		for (const again of [before, after]) {
+			expect(await submit(maker, again)).toMatchObject({ code: "rejected" });
+			expect(await pageOf(maker, { kitId: again })).not.toHaveProperty(
+				"canSubmit"
+			);
+		}
+
+		await declareAge(other);
+		await other.t.mutation(api.kits.install.add, {
+			acknowledgedUnreviewed: true,
+			shareId: link.ok ? (link.url.split("/").pop() ?? "") : "",
+		});
+		expect(await submit(other, await remixed(other, kitId))).toEqual({
+			ok: true,
+		});
+	});
+
+	it("is answered by another name or campus only when changes were asked", async () => {
+		const { maker } = await setUp();
+		const { kitId, reviewId } = await submitted(maker);
+		await decide(maker, reviewId);
+		// Off the shelf again, as a delisting its maker may answer will leave it (#1247).
+		await maker.root.run((ctx) =>
+			ctx.db.patch("kits", kitId, { shelf: "none" })
+		);
+
+		const shown = await starting(maker, kitId);
+		expect(shown).toMatchObject({ blocked: "already_reviewed" });
+		expect(shown).not.toHaveProperty("creditHelps");
+		expect(
+			await submit(maker, kitId, { credit: { firstName: "Ama" } })
+		).toMatchObject({ code: "already_reviewed" });
+	});
+
 	it("on how they're shown is answered by changing that alone", async () => {
 		const { maker } = await setUp();
 		const { kitId, reviewId } = await submitted(maker);
@@ -431,6 +482,10 @@ describe("a decision", () => {
 			reason: "names_person",
 		});
 
+		expect(await starting(maker, kitId)).toMatchObject({
+			blocked: "already_reviewed",
+			creditHelps: true,
+		});
 		expect(
 			await submit(maker, kitId, { credit: { firstName: "Ama" } })
 		).toEqual({ ok: true });
@@ -547,11 +602,42 @@ describe("Kits", () => {
 		const page = await admin(maker).query(api.admin.kits.get, { kitId });
 		expect(page).toMatchObject({
 			maker: { past: { approved: 0, changesAsked: 0, rejected: 0 } },
-			reviews: [{ id: reviewId, state: "taken_back" }],
+			reviews: [],
+			takenBack: [{ id: reviewId, state: "taken_back" }],
 			versions: [{ number: 1 }],
 		});
 		expect(JSON.stringify(page)).not.toContain("Kofi");
 		expect(await admin(maker).query(api.admin.kits.listQueue, {})).toEqual([]);
+	});
+
+	it("shows every decision, however often it was sent and taken back since", async () => {
+		const { maker } = await setUp();
+		const { kitId, reviewId } = await submitted(maker);
+		await decide(maker, reviewId, {
+			outcome: "changes_asked",
+			reason: "names_person",
+		});
+		await maker.root.run(async (ctx) => {
+			const row = await ctx.db.get("kit_reviews", reviewId);
+			const { _creationTime, _id, decidedAt, reason, ...sent } =
+				row as NonNullable<typeof row>;
+			await Promise.all(
+				Array.from({ length: 60 }, (_, at) =>
+					ctx.db.insert("kit_reviews", {
+						...sent,
+						state: "taken_back",
+						submittedAt: NOW + at + 1,
+					})
+				)
+			);
+		});
+
+		const page = await admin(maker).query(api.admin.kits.get, { kitId });
+		expect(page?.reviews).toMatchObject([
+			{ id: reviewId, state: "changes_asked" },
+		]);
+		expect(page?.takenBack).toHaveLength(50);
+		expect(page?.state).toBe("changes_asked");
 	});
 
 	it("still finds the version that was sent under any number of unsent ones", async () => {

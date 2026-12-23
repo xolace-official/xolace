@@ -23,7 +23,12 @@ import {
 	ownKit,
 } from "./read";
 import { clientMaker, remixOf } from "./remix";
-import { latestReview, reviewNews, reviewNewsValidator } from "./submission";
+import {
+	latestReview,
+	reviewNews,
+	reviewNewsValidator,
+	turnedDown,
+} from "./submission";
 import { kitsEnabled } from "./switch";
 import {
 	clientItemValidator,
@@ -278,12 +283,12 @@ async function makersOwn(
 		return {};
 	}
 	const link = await openLinkOf(ctx, kit._id);
-	const review = await latestReview(ctx, kit._id);
+	const review = await latestReview(ctx, kit);
 	return {
 		// In review it's taken back first (`review.takeBack`).
 		...(kit.pendingReviewId ? {} : { canEdit: true }),
 		// A rejection stands but for an appeal (#1245).
-		...(kit.pendingReviewId || review?.state === "rejected"
+		...(kit.pendingReviewId || (await turnedDown(ctx, kit))
 			? {}
 			: { canSubmit: true }),
 		...(review && review.state !== "approved"

@@ -178,6 +178,8 @@ export const kitsTables = {
 		/** One waiting per maker, and their past reviews. */
 		.index("by_makerUserId_and_state", ["makerUserId", "state"])
 		.index("by_kitId_and_submittedAt", ["kitId", "submittedAt"])
+		/** What was decided on a kit, past any number its maker took back. */
+		.index("by_kitId_and_decidedAt", ["kitId", "decidedAt"])
 		.index("by_decidedAt", ["decidedAt"]),
 
 	/**

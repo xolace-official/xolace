@@ -18,9 +18,8 @@ export const KIT_SUBMIT = {
 			title: "The shelf isn't open to you yet",
 		},
 		already_reviewed: {
-			body: "The team has already looked at this version. Change the kit, or how you're named on it, then send it again.",
+			body: "The team has already looked at this version. Change the kit, then send it again.",
 			button: "Edit your kit",
-			credit: "Change your name or campus",
 			title: "Change it first",
 		},
 		content_unavailable: {
@@ -37,9 +36,14 @@ export const KIT_SUBMIT = {
 			title: "One at a time",
 		},
 		rejected: {
-			body: "The team looked at this kit and it won't go up. It's still yours to use.",
+			body: "The team decided this kit, or the one it was made from, won't go up. It's still yours to use.",
 			title: "This one isn't going on the shelf",
 		},
+	},
+	/** `already_reviewed`, when the team asked for changes: how they're named may be all of it. */
+	blockedCredit: {
+		body: "The team has already looked at this version. Change the kit, or how you're named on it, then send it again.",
+		button: "Change your name or campus",
 	},
 	/** Something in it mentions what only they know: each must change first. */
 	change: {
@@ -126,6 +130,7 @@ export const KIT_SUBMIT = {
 		invalid_name: "Just your first name: one word, in letters.",
 		kept_wording: "Some words still need changing.",
 		save: "Couldn't save your changes. Something may be too long or missing.",
+		too_many: "You've sent a few today. Try again tomorrow.",
 		unavailable: "Couldn't check the kit's words just now. Try again in a bit.",
 	},
 	send: "Send it for review",

@@ -50,11 +50,13 @@ export const FLAGGED: Wording = {
 export function FixtureSubmit({
 	blocked,
 	care = false,
+	creditHelps,
 	looking = false,
 	wording,
 }: {
 	blocked?: Blocked;
 	care?: boolean;
+	creditHelps?: boolean;
 	looking?: boolean;
 	wording?: Wording;
 }) {
@@ -67,7 +69,7 @@ export function FixtureSubmit({
 		licence: false,
 	});
 	const state: SubmitState = blocked
-		? { phase: "blocked", why: blocked }
+		? { creditHelps, phase: "blocked", why: blocked }
 		: {
 				campus,
 				consents,

@@ -8,6 +8,7 @@ import {
 import { adultRefusal } from "../age/gate";
 import type { AgeSubject } from "../age/status";
 import { requireAuth } from "../lib/auth";
+import { rateLimiter } from "../lib/rateLimits";
 import { KIT_REVIEW } from "../lib/shared";
 import { beingErased } from "../memory/items";
 import { captureKit } from "./analytics";
@@ -32,9 +33,9 @@ import {
  * `age_required`: they haven't said when they were born. `age_restricted`:
  * under 18. `maker_paused`: an admin paused their submissions. `one_waiting`:
  * a kit of theirs is in review already. `already_reviewed`: this very version
- * was decided, and it or its credit needs a change first. `rejected`: this kit
- * was turned down, for good but for an appeal (#1245). `content_unavailable`: something an
- * item opens is gone.
+ * was decided, and it or its credit needs a change first. `rejected`: this kit,
+ * or one of theirs it was remixed from, was turned down, for good but for an
+ * appeal (#1245). `content_unavailable`: something an item opens is gone.
  */
 export const submitRefusalValidator = v.union(
 	v.literal("age_required"),
@@ -57,27 +58,51 @@ export async function kitToSubmit(
 	return await ownKit(ctx, id ? await ctx.db.get("kits", id) : null, profileId);
 }
 
-const reviewsOf = (ctx: QueryCtx, kitId: Id<"kits">) =>
+/** The last one they sent, taken back or not: the credit to start from. */
+export const lastSent = (ctx: QueryCtx, kitId: Id<"kits">) =>
 	ctx.db
 		.query("kit_reviews")
 		.withIndex("by_kitId_and_submittedAt", (q) => q.eq("kitId", kitId))
-		.order("desc");
+		.order("desc")
+		.first();
 
-/** The last one they sent, taken back or not: the credit to start from. */
-export const lastSent = (ctx: QueryCtx, kitId: Id<"kits">) =>
-	reviewsOf(ctx, kitId).first();
+/** What was decided on a kit, the last first. */
+export const decidedOn = (ctx: QueryCtx, kitId: Id<"kits">) =>
+	ctx.db
+		.query("kit_reviews")
+		.withIndex("by_kitId_and_decidedAt", (q) =>
+			q.eq("kitId", kitId).gt("decidedAt", 0)
+		)
+		.order("desc");
 
 /** The kit's last review, decided or waiting: one taken back changed nothing. */
 export async function latestReview(
 	ctx: QueryCtx,
-	kitId: Id<"kits">
+	kit: Doc<"kits">
 ): Promise<Doc<"kit_reviews"> | null> {
-	for await (const review of reviewsOf(ctx, kitId)) {
-		if (review.state !== "taken_back") {
-			return review;
-		}
+	return kit.pendingReviewId
+		? await ctx.db.get("kit_reviews", kit.pendingReviewId)
+		: await decidedOn(ctx, kit._id).first();
+}
+
+/**
+ * Whether this kit was rejected, or one of the same maker's it was remixed from,
+ * however far back: a copy of their own is no way round a rejection. Someone
+ * else's remix is their own kit, and gets its own review.
+ */
+export async function turnedDown(
+	ctx: QueryCtx,
+	kit: Doc<"kits">
+): Promise<boolean> {
+	if ((await latestReview(ctx, kit))?.state === "rejected") {
+		return true;
 	}
-	return null;
+	const from = kit.remixOfKitId
+		? await ctx.db.get("kits", kit.remixOfKitId)
+		: null;
+	return from !== null && from.makerUserId === kit.makerUserId
+		? await turnedDown(ctx, from)
+		: false;
 }
 
 /** What its maker is told of a review: never who decided. */
@@ -96,26 +121,25 @@ export const reviewNews = ({ note, reason, state }: Doc<"kit_reviews">) => ({
 
 /**
  * Whether this version was decided with this credit: the same again would get
- * the same answer. Another credit is an answer only to changes asked. Without a
- * `credit`, whether it was decided at all. A review whose credit was erased
- * counts as the same.
+ * the same answer. Without a `credit`, whether it was decided at all, and then
+ * `creditHelps` says whether another credit would do: only after changes asked.
  */
 export async function alreadyReviewed(
 	ctx: QueryCtx,
 	{ kit, version }: { kit: Doc<"kits">; version: Doc<"kit_versions"> },
 	credit?: Infer<typeof creditValidator>
-): Promise<boolean> {
-	const last = await latestReview(ctx, kit._id);
+): Promise<{ creditHelps: boolean } | null> {
+	const last = await latestReview(ctx, kit);
 	if (last?.versionId !== version._id) {
-		return false;
+		return null;
 	}
 	const [was, now] = [last.credit, credit];
-	return (
-		last.state !== "changes_asked" ||
-		was?.kind !== "person" ||
-		now?.kind !== "person" ||
-		(was.firstName === now.firstName && was.campus === now.campus)
-	);
+	const creditHelps = last.state === "changes_asked" && was?.kind === "person";
+	const another =
+		was?.kind === "person" &&
+		now?.kind === "person" &&
+		!(was.firstName === now.firstName && was.campus === now.campus);
+	return creditHelps && another ? null : { creditHelps };
 }
 
 /**
@@ -136,7 +160,7 @@ export async function whyNotSubmit(
 	if (await makerPaused(ctx, profileId)) {
 		return "maker_paused";
 	}
-	if ((await latestReview(ctx, kit._id))?.state === "rejected") {
+	if (await turnedDown(ctx, kit)) {
 		return "rejected";
 	}
 	const waiting = await ctx.db
@@ -175,6 +199,7 @@ const readResult = v.union(
 		code: v.union(
 			v.literal("closed"),
 			v.literal("changed"),
+			v.literal("too_many"),
 			submitRefusalValidator
 		),
 		ok: v.literal(false),
@@ -205,6 +230,13 @@ export const read = internalQuery({
 		if (args.credit && (await alreadyReviewed(ctx, found, args.credit))) {
 			return refused("already_reviewed");
 		}
+		// Before its words are read, which costs; `record` is what counts.
+		if (
+			args.credit &&
+			!(await rateLimiter.check(ctx, "kitSubmit", { key: profile._id })).ok
+		) {
+			return refused("too_many");
+		}
 		const { _id, forWhen, items, name } = found.version;
 		return {
 			kit: {
@@ -227,6 +259,7 @@ const recordResult = v.union(
 		code: v.union(
 			v.literal("closed"),
 			v.literal("changed"),
+			v.literal("too_many"),
 			submitRefusalValidator
 		),
 		ok: v.literal(false),
@@ -258,6 +291,12 @@ export const record = internalMutation({
 		}
 		if (await alreadyReviewed(ctx, found, args.credit)) {
 			return refused("already_reviewed");
+		}
+		const { ok } = await rateLimiter.limit(ctx, "kitSubmit", {
+			key: profile._id,
+		});
+		if (!ok) {
+			return refused("too_many");
 		}
 		const pendingReviewId = await ctx.db.insert("kit_reviews", {
 			consentVersion: args.consentVersion,

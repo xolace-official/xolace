@@ -106,7 +106,7 @@ export async function madeState(
 	if (kit.pendingReviewId) {
 		return "in_review";
 	}
-	const review = await latestReview(ctx, kit._id);
+	const review = await latestReview(ctx, kit);
 	if (review && review.state !== "approved") {
 		return review.state;
 	}

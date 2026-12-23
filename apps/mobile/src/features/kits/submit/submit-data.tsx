@@ -6,7 +6,12 @@ import { useSubmitKit } from "./use-submit-kit";
 export type SubmitState =
 	| { phase: "loading" | "failed" | "closed" }
 	/** It can't go up now, and why. */
-	| { phase: "blocked"; why: Blocked }
+	| {
+			/** Another name or campus alone would do. */
+			creditHelps?: boolean;
+			phase: "blocked";
+			why: Blocked;
+	  }
 	| {
 			campus: string | null;
 			consents: Consents;

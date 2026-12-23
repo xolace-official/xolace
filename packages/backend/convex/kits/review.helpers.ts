@@ -98,6 +98,22 @@ export async function made(
 	return result.kitId;
 }
 
+/** Their own kit made from one they have, as "Make your own" saves it. */
+export async function remixed(u: SeededUser, remixOfKitId: Id<"kits">) {
+	const result = await u.t.mutation(api.kits.make.save, {
+		...KIT,
+		from: "remix",
+		needs: ["exams"],
+		prompted: false,
+		remixOfKitId,
+		todayStartsAt: NOW,
+	});
+	if (!result.ok) {
+		throw new Error(`not saved: ${result.code}`);
+	}
+	return result.kitId;
+}
+
 export const starting = (u: SeededUser, kitId: string) =>
 	u.t.query(api.kits.review.start, { kitId, now: NOW });
 

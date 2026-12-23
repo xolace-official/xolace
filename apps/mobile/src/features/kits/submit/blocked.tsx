@@ -32,9 +32,9 @@ function WayOn({ state }: { state: Stopped }) {
 				}
 				testID="kit-submit-way-on"
 			/>
-			{"credit" in copy ? (
+			{state.creditHelps ? (
 				<ItemButton
-					label={copy.credit}
+					label={KIT_SUBMIT.blockedCredit.button}
 					onPress={actions.changeCredit}
 					quiet
 					testID="kit-submit-credit"
@@ -46,9 +46,12 @@ function WayOn({ state }: { state: Stopped }) {
 
 /** Why the kit can't go up now. */
 export function Blocked({ state }: { state: Stopped }) {
-	const said =
+	const said: { body: string | null; title: string } =
 		state.phase === "blocked"
-			? KIT_SUBMIT.blocked[state.why]
+			? {
+					...KIT_SUBMIT.blocked[state.why],
+					...(state.creditHelps ? { body: KIT_SUBMIT.blockedCredit.body } : {}),
+				}
 			: {
 					body: null,
 					title:

@@ -48,18 +48,22 @@ export const start = query({
 		const last = (await lastSent(ctx, kit._id))?.credit ?? kit.credit;
 		const credit = last?.kind === "person" ? last : undefined;
 		const remix = await remixOf(ctx, kit);
+		const decided = await alreadyReviewed(ctx, found);
 		const why =
 			(await whyNotSubmit(
 				ctx,
 				{ profile, user },
 				found,
 				clientNow(args.now)
-			)) ?? ((await alreadyReviewed(ctx, found)) ? "already_reviewed" : null);
+			)) ?? (decided ? "already_reviewed" : null);
 		return {
 			...(why ? { blocked: why } : {}),
 			campuses: [...KIT_CAMPUSES],
 			...(credit
 				? { credit: { campus: credit.campus, firstName: credit.firstName } }
+				: {}),
+			...(why === "already_reviewed" && decided?.creditHelps
+				? { creditHelps: true }
 				: {}),
 			makerType: kit.makerType,
 			needs: await clientNeeds(ctx, kit.needs),
@@ -86,6 +90,8 @@ export const start = query({
 			credit: v.optional(
 				v.object({ campus: v.optional(v.string()), firstName: v.string() })
 			),
+			/** With `already_reviewed`: another name or campus alone would do. */
+			creditHelps: v.optional(v.boolean()),
 			/** A piece of theirs is in it, so the licence covers that too. */
 			hasPiece: v.boolean(),
 			/** With its needs and credit, what the shelf shows besides its words. */
@@ -103,6 +109,7 @@ const wordingResult = v.union(
 		code: v.union(
 			v.literal("closed"),
 			v.literal("changed"),
+			v.literal("too_many"),
 			v.literal("unread"),
 			submitRefusalValidator
 		),
@@ -157,7 +164,8 @@ const submitResult = v.union(
 		 * newer version than the one they were shown. `consent`: not all three
 		 * were given, or to wording this server doesn't know. `crisis`: its words
 		 * read as one; the app opens the care sheet. `content`: its words can't be
-		 * public. `unavailable`: they couldn't be checked.
+		 * public. `too_many`: past what they may send in a day. `unavailable`: its
+		 * words couldn't be checked.
 		 */
 		code: v.union(
 			v.literal("closed"),
@@ -166,6 +174,7 @@ const submitResult = v.union(
 			v.literal("content"),
 			v.literal("crisis"),
 			v.literal("invalid_name"),
+			v.literal("too_many"),
 			v.literal("unavailable"),
 			submitRefusalValidator
 		),

@@ -18,7 +18,7 @@ import { Decided } from "../queue/decided";
 import { KitVersion } from "../queue/kit-version";
 import { MakerCard } from "../queue/maker-card";
 import { Reading } from "../queue/reading";
-import { type StaffKit, stateLabel } from "./kits-model";
+import { type StaffKit, stateLabel, takenBackLabel } from "./kits-model";
 
 /** `/kits/[id]`: a kit's versions and reviews (#1244). */
 export function KitScreen({ id }: { id: string }) {
@@ -92,7 +92,7 @@ function KitBody({ kit }: { kit: StaffKit }) {
 						<CardTitle>Reviews</CardTitle>
 					</CardHeader>
 					<CardContent>
-						{kit.reviews.length === 0 ? (
+						{kit.reviews.length + kit.takenBack.length === 0 ? (
 							<p className="text-ink-muted">
 								Never sent for review: it's shared by link only.
 							</p>
@@ -105,9 +105,29 @@ function KitBody({ kit }: { kit: StaffKit }) {
 								))}
 							</ul>
 						)}
+						<TakenBack reviews={kit.takenBack} />
 					</CardContent>
 				</Card>
 			</div>
 		</div>
+	);
+}
+
+/** Folded away, so the decisions stand out: nobody decided on these. */
+function TakenBack({ reviews }: { reviews: StaffKit["takenBack"] }) {
+	if (reviews.length === 0) {
+		return null;
+	}
+	return (
+		<details className="mt-5">
+			<summary className="cursor-pointer">
+				{takenBackLabel(reviews.length)}
+			</summary>
+			<ul className="type-small mt-2 flex flex-col gap-1 text-ink-muted">
+				{reviews.map((review) => (
+					<li key={review.id}>Sent {formatDateTime(review.submittedAt)}</li>
+				))}
+			</ul>
+		</details>
 	);
 }

@@ -119,7 +119,11 @@ export function useSubmitKit(kitId: string): SubmitScreenData {
 		}
 		const refusal = submitRefusal(result.code);
 		if ("blocked" in refusal) {
-			setRead({ phase: "blocked", why: refusal.blocked });
+			setRead({
+				creditHelps: kit.start.creditHelps,
+				phase: "blocked",
+				why: refusal.blocked,
+			});
 			return;
 		}
 		say(refusal.say);

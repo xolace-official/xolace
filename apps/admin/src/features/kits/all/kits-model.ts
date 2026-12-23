@@ -26,6 +26,14 @@ const STATE: Record<string, string> = {
 
 export const stateLabel = (state: string) => STATE[state] ?? state;
 
+/** As many as `admin.kits.get` sends. */
+const TAKEN_BACK_SENT = 50;
+
+export const takenBackLabel = (times: number) =>
+	times === 1
+		? "Taken back by its maker once"
+		: `Taken back by its maker ${times}${times === TAKEN_BACK_SENT ? " or more" : ""} times`;
+
 const SPACES = /\s+/;
 
 /** The kits whose name or maker holds every word typed. */

@@ -548,6 +548,27 @@ describe("while a kit waits", () => {
 		expect(await submit(maker, kitId)).toEqual({ ok: true });
 	});
 
+	it("can be sent and taken back only so often in a day, and the words aren't read past that", async () => {
+		const { maker } = await setUp();
+		const kitId = await made(maker);
+		const sendAndTakeBack = async (left: number): Promise<void> => {
+			expect(await submit(maker, kitId)).toEqual({ ok: true });
+			await maker.t.mutation(api.kits.review.takeBack, { kitId });
+			if (left > 1) {
+				await sendAndTakeBack(left - 1);
+			}
+		};
+		await sendAndTakeBack(10);
+		const read = care.asked.length;
+
+		expect(await submit(maker, kitId)).toEqual({ code: "too_many", ok: false });
+		expect(care.asked).toHaveLength(read);
+		expect(await reviews(maker)).toHaveLength(10);
+
+		vi.setSystemTime(NOW + 25 * 3_600_000);
+		expect(await submit(maker, kitId)).toEqual({ ok: true });
+	});
+
 	it("outlives its maker's own copy once taken back, since staff may have read it", async () => {
 		const { maker } = await setUp();
 		const { kitId } = await submitted(maker);

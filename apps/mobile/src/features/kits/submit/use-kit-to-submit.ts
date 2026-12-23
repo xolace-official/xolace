@@ -22,7 +22,7 @@ export interface OpenKit {
 
 export type KitToSubmit =
 	| { phase: "loading" | "failed" | "closed" }
-	| { phase: "blocked"; why: Blocked }
+	| { creditHelps?: boolean; phase: "blocked"; why: Blocked }
 	| OpenKit;
 
 /**
@@ -40,7 +40,11 @@ export function useKitToSubmit(kitId: string) {
 		const at = { kitId, now: queryNow(MINUTE_MS) };
 		const start = await convex.query(api.kits.review.start, at);
 		if (start?.blocked && !(again && start.blocked === "already_reviewed")) {
-			return { phase: "blocked", why: start.blocked };
+			return {
+				creditHelps: start.creditHelps,
+				phase: "blocked",
+				why: start.blocked,
+			};
 		}
 		// After `start`: a version newer than the one it names is refused as `changed`.
 		const editing = start && (await convex.query(api.kits.make.editing, at));
