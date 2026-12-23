@@ -119,6 +119,7 @@ export async function kitCard(
 		maker: await clientMaker(
 			ctx,
 			kit,
+			version,
 			viewer && { unchecked, viewerId: viewer.id }
 		),
 		name: version.name,

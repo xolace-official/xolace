@@ -1,6 +1,7 @@
 // @vitest-environment edge-runtime
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../_generated/api";
+import { becomeXolacer } from "../test/fixtures.helpers";
 import type { SeededUser } from "../test/harness.helpers";
 import type { FakeRagEntry } from "../test/mocks.helpers";
 import {
@@ -54,19 +55,6 @@ afterEach(() => {
 	vi.useRealTimers();
 	vi.unstubAllEnvs();
 });
-
-const becomeXolacer = (u: SeededUser) =>
-	u.root.run(async (ctx) => {
-		await ctx.db.patch("users", u.userId, { isXolacer: true });
-		await ctx.db.insert("xolacer_profiles", {
-			active: true,
-			complete: true,
-			createdAt: NOW,
-			displayName: "River",
-			emotionalProfileId: u.profileId,
-			updatedAt: NOW,
-		});
-	});
 
 const kitsOf = (viewer: SeededUser, xolacer: SeededUser) =>
 	viewer.t.query(api.kits.xolacer.onShelf, {
@@ -223,5 +211,49 @@ describe("a Xolacer's kit on the shelf", () => {
 		expect(await makerShown(other, kitId)).toEqual({ type: "user" });
 		const staff = await admin(maker).query(api.admin.kits.get, { kitId });
 		expect(staff?.state).toBe("withdrawn");
+	});
+
+	it("keeps their credit on the words Xolace checked when they share it by link after, and not on what they write next", async () => {
+		const { kitId, maker, other } = await xolacerWithKit();
+		await other.t.mutation(api.kits.install.add, { kitId });
+		await maker.t.mutation(api.kits.share.stop, { kitId, offShelf: true });
+		const link = () =>
+			maker.t.action(api.kits.share.link, { firstName: "Efua", kitId });
+		const makerOn = async (at: { kitId?: string; shareId?: string }) => {
+			const page = await pageOf(other, at);
+			return page.kind === "closed"
+				? null
+				: { ...page.kit.maker, kind: page.kind, to: page.xolacerProfileId };
+		};
+		const first = await link();
+		const shareId = first.ok ? first.url.split("/").pop() : undefined;
+
+		// Off the shelf, it doesn't lead to them: they said yes to that for the shelf.
+		const checked = {
+			credit: { firstName: "Efua", kind: "person" },
+			kind: "shelf",
+			to: undefined,
+			type: "xolacer",
+		};
+		expect(await makerOn({ kitId })).toEqual(checked);
+		expect(await makerOn({ shareId })).toEqual(checked);
+
+		const draft = await maker.t.query(api.kits.make.editing, {
+			kitId,
+			now: NOW,
+		});
+		await maker.t.mutation(api.kits.make.saveVersion, {
+			...KIT,
+			kitId,
+			name: "Unread words",
+			versionId: draft?.versionId ?? "",
+		});
+		await link();
+		expect(await makerOn({ shareId })).toEqual({
+			...checked,
+			kind: "link_only",
+			type: "user",
+		});
+		expect(await makerOn({ kitId })).toEqual(checked);
 	});
 });

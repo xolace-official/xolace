@@ -145,6 +145,16 @@ export async function restoredFrom(
 }
 
 /**
+ * Whether a kit off the shelf says, in this version, words Xolace never checked:
+ * so to whoever looks, its maker too. Once reviewed they stay checked, whatever
+ * the kit does next (#1246).
+ */
+export const offShelfUnchecked = (
+	kit: Pick<Doc<"kits">, "shelf">,
+	version: Pick<Doc<"kit_versions">, "reviewedAt">
+): boolean => kit.shelf === "none" && version.reviewedAt === undefined;
+
+/**
  * Whether this version is link-only to this person: words Xolace never checked,
  * in someone else's kit. It's the version that counts, not the kit: a copy
  * added by link stays so once the kit is on the shelf, until its holder takes a
@@ -157,9 +167,9 @@ export const linkOnlyTo = (
 	profileId: Id<"emotional_profiles">
 ): boolean =>
 	kit.makerUserId !== profileId &&
-	version.reviewedAt === undefined &&
-	// The live one may have been listed before `reviewedAt` was kept.
-	(kit.shelf === "none" || version._id !== kit.liveVersionId);
+	(offShelfUnchecked(kit, version) ||
+		// The live one may have been listed before `reviewedAt` was kept.
+		(version.reviewedAt === undefined && version._id !== kit.liveVersionId));
 
 /**
  * A withdrawal of a link-only kit, and part of one of a shelf kit

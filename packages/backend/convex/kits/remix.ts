@@ -1,6 +1,7 @@
 import type { Infer } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
+import { offShelfUnchecked } from "./links";
 import { xolacerInGoodStanding } from "./standing";
 import type { clientMakerValidator, remixOfValidator } from "./validators";
 
@@ -25,12 +26,14 @@ export async function makerTypeNow(
 /**
  * The maker as a viewer sees them on the version they have; with no `seen`, as
  * the shelf shows them. On words Xolace hasn't checked a person is their first
- * name and nothing more: a campus and "Xolacer" are for a reviewed kit (#1240). A
- * maker who stopped sharing isn't told their own kit is by "a former maker".
+ * name and nothing more: a campus and "Xolacer" are for a reviewed kit (#1240).
+ * "A former maker" isn't said to be a Xolacer, and a maker who stopped sharing
+ * isn't told their own kit is by one.
  */
 export async function clientMaker(
 	ctx: QueryCtx,
 	kit: Doc<"kits">,
+	version: Doc<"kit_versions">,
 	seen?: {
 		/** Something they're shown was never checked (`shownUnchecked`). */
 		unchecked: boolean;
@@ -38,9 +41,9 @@ export async function clientMaker(
 	}
 ): Promise<ClientMaker> {
 	const { credit } = kit;
-	const unchecked = kit.shelf === "none" || seen?.unchecked === true;
+	const unchecked = seen?.unchecked === true || offShelfUnchecked(kit, version);
 	const type =
-		unchecked && kit.makerType === "xolacer"
+		(unchecked || credit?.kind === "former") && kit.makerType === "xolacer"
 			? "user"
 			: await makerTypeNow(ctx, kit);
 	const ownFormer =
@@ -84,7 +87,7 @@ export async function remixOf(
 	return original && version
 		? {
 				original: {
-					maker: await clientMaker(ctx, original),
+					maker: await clientMaker(ctx, original, version),
 					name: version.name,
 				},
 			}

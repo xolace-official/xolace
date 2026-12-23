@@ -95,7 +95,7 @@ export const byShareId = internalQuery({
 				coverKey: version.coverKey,
 				forWhen: version.forWhen,
 				items,
-				maker: await clientMaker(ctx, kit),
+				maker: await clientMaker(ctx, kit, version),
 				name: version.name,
 				needs: needs.map((need) => need.label),
 				...(remix ? { remixOf: remix } : {}),

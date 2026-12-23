@@ -342,13 +342,19 @@ async function makersOwn(
 	};
 }
 
-/** The Xolacer whose kit it is, for whoever may open their profile. */
+/**
+ * The Xolacer whose kit it is, for whoever may open their profile. Off the shelf
+ * none: they agreed to be found from a kit that's on it.
+ */
 async function xolacerBehind(
 	ctx: QueryCtx,
-	{ makerUserId }: Doc<"kits">,
+	{ makerUserId, shelf }: Doc<"kits">,
 	viewerId: Id<"emotional_profiles">
 ): Promise<{ xolacerProfileId?: Id<"emotional_profiles"> }> {
-	const open = makerUserId && (await xolacerOpenTo(ctx, viewerId, makerUserId));
+	const open =
+		makerUserId &&
+		shelf !== "none" &&
+		(await xolacerOpenTo(ctx, viewerId, makerUserId));
 	return open ? { xolacerProfileId: makerUserId } : {};
 }
 
@@ -385,7 +391,7 @@ export const get = query({
 		const makers = isMaker ? await makersOwn(ctx, kit) : {};
 		const remix = await remixOf(ctx, kit);
 		const unchecked = await shownUnchecked(ctx, shown, profile._id);
-		const maker = await clientMaker(ctx, kit, {
+		const maker = await clientMaker(ctx, kit, version, {
 			unchecked,
 			viewerId: profile._id,
 		});
