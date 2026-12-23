@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import type { PieceWordsCheck } from "../ai/pieces/check";
+import { expectCode } from "../test/fixtures.helpers";
 import { asNewUser, type SeededUser } from "../test/harness.helpers";
 import type { FakeRagEntry } from "../test/mocks.helpers";
 import {
@@ -330,8 +331,12 @@ describe("a teen's delisted kit", () => {
 		expect(
 			await teen.t.action(api.kits.review.appeal, { kitId, note: "Look again" })
 		).toEqual({ ok: true });
+		// Whoever turned it down doesn't decide on it again.
+		const appealed = await waiting(teen, kitId);
+		await expectCode(() => decide(teen, appealed), "first_reviewer");
+		expect(await firstByLink(third)).toBe("closed");
 		// The version that was turned down, with the later one still theirs to send.
-		await decide(teen, await waiting(teen, kitId), {}, 8);
+		await decide(teen, appealed, {}, 8);
 		expect(await firstByLink(third)).toBe("Walk far");
 		expect(await theirs(teen, kitId)).toMatchObject({
 			sharing: true,
