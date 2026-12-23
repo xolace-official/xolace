@@ -526,6 +526,17 @@ link can install it; Xolace hasn't reviewed it, and says so before it is added. 
 kit on the shelf, which is reviewed before it lists.
 _Avoid_: unlisted kit, private kit, shared kit
 
+**partner kit**:
+A support kit made with an organization outside Xolace, credited "With ‹partner›". An
+admin enters it, with when the partner approved the wording in writing; another admin
+reviews it.
+_Avoid_: sponsored kit, brand kit
+
+**vouched**:
+The mark on a kit by a partner or by a Xolacer in good standing (not paused, none of
+their kits taken down): we know who made this. Never that the kit works.
+_Avoid_: verified, certified, trusted
+
 **shelf consent**:
 What a maker gives to put their support kit on the shelf: the first name to show, a
 campus if they like, and three yeses, over everything that will be public.
@@ -555,9 +566,10 @@ stay, and the maker can submit it again. Not a **takedown** or a **withdrawal**.
 _Avoid_: suspension, hiding
 
 **withdrawal**:
-A maker taking their support kit off the shelf, ending its link, or leaving Xolace.
-Installed copies stay with the people who installed them. Not a **takedown** or a
-**delisting**.
+A maker taking their support kit off the shelf, ending its link, or leaving Xolace; an
+admin does it for a **partner kit** or a team kit, whose maker has no account. Installed
+copies stay with the people who installed them, by "a former maker". Not a **takedown**
+or a **delisting**.
 _Avoid_: unpublish, delete (for a kit)
 
 **stress experiment**:
