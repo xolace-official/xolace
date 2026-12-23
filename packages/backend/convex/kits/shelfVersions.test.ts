@@ -998,8 +998,8 @@ describe("erasing the maker of a kit on the shelf", () => {
 				action: { kind: "reach_out", slot: "Text Kofi" },
 				howToTell: "Kofi makes me laugh",
 				note: "Kofi got me through May",
-				steps: ["Ring Kofi on 024 123 4567"],
-				whenToUse: "When Kofi is up",
+				steps: ["Sit down", "Ring Kofi on 024 123 4567"],
+				whenToUse: "When it all gets loud",
 			}),
 			plain("Breathe", { action: { kind: "timer", minutes: 5 } }),
 			plain("Make tea"),
@@ -1012,8 +1012,8 @@ describe("erasing the maker of a kit on the shelf", () => {
 				action: { kind: "reach_out", slot: "(removed)" },
 				howToTell: "",
 				name: "Reach out",
-				steps: [],
-				whenToUse: "",
+				steps: ["Sit down", "(removed)"],
+				whenToUse: "When it all gets loud",
 			},
 			{ action: { kind: "timer", minutes: 5 }, name: "Breathe" },
 			{ name: "Make tea" },
@@ -1063,10 +1063,17 @@ describe("erasing the maker of a kit on the shelf", () => {
 		}
 	);
 
-	it("keeps no titles of a version rejected for naming someone, or one with a contact in it", async () => {
+	it("keeps none of the words of a version rejected for naming someone", async () => {
 		const { maker } = await setUp();
 		const { reviewId } = await submitted(maker, {
-			items: [plain("Text Kofi"), plain("Make tea"), plain("Nap")],
+			items: [
+				plain("Text Kofi", {
+					steps: ["Find Kofi"],
+					whenToUse: "When Kofi is up",
+				}),
+				plain("Make tea"),
+				plain("Nap"),
+			],
 			name: "Kofi's kit",
 		});
 		await decide(maker, reviewId, {
@@ -1076,20 +1083,73 @@ describe("erasing the maker of a kit on the shelf", () => {
 		await wipe(maker);
 		await settle(maker);
 		expect(JSON.stringify(await everyVersion(maker))).not.toMatch(KOFI);
-		expect((await opened(maker, reviewId))?.version.name).toBe("(removed)");
-
-		const { reviewId: second } = await submitted(maker, {
-			items: [plain("Ring 024 123 4567"), plain("Make tea"), plain("Nap")],
+		const kept = (await opened(maker, reviewId))?.version;
+		expect(kept?.name).toBe("(removed)");
+		expect(kept?.items[0]).toMatchObject({
+			name: "(removed)",
+			steps: ["(removed)"],
+			whenToUse: "(removed)",
 		});
-		await reject(maker, second);
+	});
+
+	it.each([
+		["a phone number", "Ring 024 123 4567"],
+		["a bare domain", "Message facebook.com/kofi.mensah"],
+		["a link", "See https://example.org/kofi"],
+	])(
+		"keeps no title, step or when to use with %s in it, and the ones beside it",
+		async (_, words) => {
+			const { maker } = await setUp();
+			const { reviewId } = await submitted(maker, {
+				items: [
+					plain(words),
+					plain("Make tea", { steps: ["Boil water", words] }),
+					plain("Nap", { whenToUse: words }),
+				],
+			});
+			await reject(maker, reviewId);
+			await wipe(maker);
+			await settle(maker);
+			const kept = (await opened(maker, reviewId))?.version;
+			expect(kept?.items).toMatchObject([
+				{ name: "(removed)" },
+				{ name: "Make tea", steps: ["Boil water", "(removed)"] },
+				{ name: "Nap", whenToUse: "(removed)" },
+			]);
+		}
+	);
+
+	it("keeps no words of an item whose names-a-person flag its maker kept, only of that one", async () => {
+		const { maker } = await setUp();
+		const { reviewId } = await submitted(maker, {
+			items: [
+				plain("Text Kofi", {
+					steps: ["Find Kofi"],
+					whenToUse: "When Kofi is up",
+				}),
+				plain("Make tea", { steps: ["Boil water"] }),
+				plain("Nap"),
+			],
+		});
+		await maker.root.run(async (ctx) => {
+			const [version] = await ctx.db.query("kit_versions").collect();
+			if (version) {
+				await ctx.db.patch("kit_versions", version._id, {
+					items: version.items.map((item, i) =>
+						i === 0 ? { ...item, keptFlags: ["names_person"] } : item
+					),
+				});
+			}
+		});
+		await reject(maker, reviewId);
 		await wipe(maker);
 		await settle(maker);
-		const kept = (await opened(maker, second))?.version;
-		expect(kept?.items.map(({ name }) => name)).toEqual([
-			"(removed)",
-			"Make tea",
-			"Nap",
-		]);
+		const kept = (await opened(maker, reviewId))?.version;
+		expect(JSON.stringify(kept)).not.toMatch(KOFI);
+		expect(kept?.items[1]).toMatchObject({
+			name: "Make tea",
+			steps: ["Boil water"],
+		});
 	});
 
 	it.each([
