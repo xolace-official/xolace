@@ -1,8 +1,19 @@
 import { captureException } from "@sentry/react-native";
 import { api } from "@xolace/backend/api";
 import { useMutation } from "convex/react";
-import { useEffect, useRef } from "react";
+import { type RefObject, useEffect, useRef } from "react";
 import type { KitOffer, KitOfferPlace } from "./kit-offer";
+
+function passOn(
+	open: RefObject<KitOfferPlace | null>,
+	dismiss: (args: { from: KitOfferPlace }) => Promise<unknown>
+) {
+	const passed = open.current;
+	open.current = null;
+	if (passed) {
+		dismiss({ from: passed }).catch(captureException);
+	}
+}
 
 /**
  * Tells the server what became of an offered kit item: shown, which is when it
@@ -34,15 +45,12 @@ export function useKitOffer(
 		}).catch(captureException);
 	}, [key, markShown, offer, place]);
 
+	// biome-ignore lint/plugin/no-unreasoned-effect: a swipe or Android back only unmounts the screen, and leaving that way passes on the offer too.
+	useEffect(() => () => passOn(open, dismiss), [dismiss]);
+
 	return {
 		/** They chose something else, or left. Nothing once they took it. */
-		pass: () => {
-			const passed = open.current;
-			open.current = null;
-			if (passed) {
-				dismiss({ from: passed }).catch(captureException);
-			}
-		},
+		pass: () => passOn(open, dismiss),
 		/** They're going to try it: leaving is no longer passing on it. */
 		take: () => {
 			open.current = null;

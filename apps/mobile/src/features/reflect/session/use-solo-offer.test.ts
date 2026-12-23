@@ -4,11 +4,18 @@
  * another's, and an offer counted that was never drawn.
  */
 import { act } from "react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { FIXTURE_KIT_OFFER } from "@/lib/kit-offer/fixture-kit-offer";
 import { renderHook } from "@/lib/test/mount-hook";
 import type { ReflectStage } from "../reflect-model";
 import { useSoloOffer } from "./use-solo-offer";
+
+// Files in a worker share loaded modules, which keep the mocks they loaded with:
+// `useKitOffer` is mounted by two of them, so each starts from none and leaves none.
+vi.hoisted(() => vi.resetModules());
+afterAll(() => {
+	vi.resetModules();
+});
 
 const server = vi.hoisted(() => ({
 	answers: [] as ((offer: unknown) => void)[],
@@ -63,6 +70,21 @@ describe("useSoloOffer", () => {
 		expect(hook.result().offer).toEqual(FIXTURE_KIT_OFFER);
 		expect(server.told).toHaveBeenCalledTimes(1);
 		hook.unmount();
+	});
+
+	it.each([
+		["passes on the offer", false, 2],
+		["isn't passing on one they took", true, 1],
+	])("swiping away from the tiles %s", async (_, taken, told) => {
+		const hook = mounted({ stage: "mirror" });
+		await answer(0, FIXTURE_KIT_OFFER);
+		hook.rerender({ stage: "next" });
+		if (taken) {
+			hook.result().take();
+		}
+		hook.unmount();
+		// Shown, then passed on.
+		expect(server.told).toHaveBeenCalledTimes(told);
 	});
 
 	it("leaves today's tiles alone once they're drawn", async () => {

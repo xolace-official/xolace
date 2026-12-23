@@ -2,8 +2,8 @@ import { api } from "@xolace/backend/api";
 import { validateSpaceName } from "@xolace/backend/convex/lib/spaceName";
 import type { Id } from "@xolace/backend/dataModel";
 import { useMutation } from "convex/react";
-import { type Href, useRouter } from "expo-router";
-import { useState } from "react";
+import { type Href, useFocusEffect, useRouter } from "expo-router";
+import { useRef, useState } from "react";
 import { Linking } from "react-native";
 import { toast } from "@/components/shared/toast";
 import { useFullContext } from "@/lib/convex/use-full-context";
@@ -47,6 +47,19 @@ export function useWhereNext(
 	const clearReplySeed = useAppStore((s) => s.clearReplySeed);
 	const endHref = useSessionEndHref(heard);
 	const going = useSingleFlight();
+	// Taking a path waits on a save; it opens nothing once they've left Reflect.
+	const onReflect = useRef<boolean>(true);
+	useFocusEffect(() => {
+		onReflect.current = true;
+		return () => {
+			onReflect.current = false;
+		};
+	});
+	const goOn = (href: Href) => {
+		if (onReflect.current) {
+			router.replace(href);
+		}
+	};
 
 	if (heard && m.state.screen === "error") {
 		setHeard(null);
@@ -77,7 +90,7 @@ export function useWhereNext(
 		if (!(sessionId && (await m.handleSelectSolo()))) {
 			return;
 		}
-		router.replace(offerHref(offer));
+		goOn(offerHref(offer));
 		await completePath({ pathCompleted: true, sessionId });
 	};
 
@@ -105,7 +118,7 @@ export function useWhereNext(
 				? m.handleSelectSolo()
 				: m.handleSelectPeers());
 			if (selected) {
-				router.replace(ACTIVITY[path]);
+				goOn(ACTIVITY[path]);
 			}
 		});
 

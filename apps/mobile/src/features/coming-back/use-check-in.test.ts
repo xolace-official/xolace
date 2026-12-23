@@ -13,7 +13,7 @@ import type { Id } from "@xolace/backend/dataModel";
 import { getFunctionName } from "convex/server";
 import { router } from "expo-router";
 import { act } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import { toast } from "@/components/shared/toast";
 import { FIXTURE_KIT_OFFER } from "@/lib/kit-offer/fixture-kit-offer";
 import { offerHref } from "@/lib/kit-offer/kit-offer";
@@ -21,6 +21,13 @@ import { renderHook } from "@/lib/test/mount-hook";
 import type { CheckInAnswer, WaitingCard } from "./coming-back-model";
 import { CHECK_IN, NEXT_STEP } from "./copy";
 import { useCheckInData } from "./use-check-in";
+
+// Files in a worker share loaded modules, which keep the mocks they loaded with:
+// `useKitOffer` is mounted by two of them, so each starts from none and leaves none.
+vi.hoisted(() => vi.resetModules());
+afterAll(() => {
+	vi.resetModules();
+});
 
 const backend = vi.hoisted(() => ({
 	answered: {} as Record<string, unknown>,
