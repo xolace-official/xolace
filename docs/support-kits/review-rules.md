@@ -114,10 +114,10 @@ If none of the reasons fits, use `something_else` and say what in the note.
   reason and note you give, never that of the person who reported it.
 - A delisted kit comes back when a changed version passes review, or when an admin
   relists it from the kit's page. People who added it keep their copy.
-- A **Fix, link only** comes from a maker who can't put kits on the shelf: under 18
-  (or their age not given), paused, or turned down for the shelf before. Go through the same four steps. Approving
-  it opens the kit's link again and nothing more. Rejecting it keeps the link closed, and
-  its maker can appeal once.
+- A **Fix, link only** comes from a maker who can't put kits on the shelf: under 18 (or
+  their age not given), paused, or turned down for the shelf before. Go through the
+  same four steps. Approving it opens the kit's link again and nothing more. Rejecting
+  it keeps the link closed, and its maker can appeal once.
 - Three delistings in 90 days pause its maker's submissions. Dismissing the report
   behind one takes it off that count.
 - The admin who made or entered a kit doesn't decide on reports about it.
