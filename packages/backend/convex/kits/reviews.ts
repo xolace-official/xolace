@@ -89,9 +89,28 @@ export async function turnedDown(
 export const reviewedOn = ({ kind }: Pick<Doc<"kit_reviews">, "kind">) =>
 	kind === undefined ? ("none" as const) : ("listed" as const);
 
+/** Whether they ever appealed this rejection: once, and one taken back counts. */
+async function appealedOnce(
+	ctx: QueryCtx,
+	rejection: Doc<"kit_reviews">
+): Promise<boolean> {
+	for await (const review of ctx.db
+		.query("kit_reviews")
+		.withIndex("by_kitId_and_submittedAt", (q) =>
+			q.eq("kitId", rejection.kitId).gte("submittedAt", rejection.submittedAt)
+		)) {
+		if (review.appealOf === rejection._id) {
+			return true;
+		}
+	}
+	return false;
+}
+
 /**
  * The rejection its maker may appeal (#1245): the last decision on what they
- * sent, unless that was on an appeal itself, which is final. Null too once the
+ * sent, unless that was on an appeal itself, which is final, or they already
+ * appealed it. On the shelf it's about a version they still mean to send: once
+ * they saved the kit back to what's listed there's nothing to ask for. Null too once the
  * version it was about is gone, or the credit they agreed to was wiped with
  * their data: an approval would have none to show.
  */
@@ -105,12 +124,16 @@ export async function appealable(
 		last.appealOf === undefined &&
 		last.credit !== undefined &&
 		reviewedOn(last) === kit.shelf &&
+		(kit.shelf !== "listed" || kit.pendingVersionId !== undefined) &&
+		!(await appealedOnce(ctx, last)) &&
 		(await ctx.db.get("kit_versions", last.versionId)) !== null;
 	return open ? last : null;
 }
 
 /** What its maker is told of a review: never who decided. */
 export const reviewNewsValidator = v.object({
+	/** A rejection they appealed and then took back: that was their one appeal. */
+	appealUsed: v.optional(v.literal(true)),
 	/** A rejection they may still appeal (`kits.review.appeal`). */
 	canAppeal: v.optional(v.literal(true)),
 	note: v.optional(v.string()),
@@ -234,7 +257,10 @@ export async function reviewNews(
 	}
 	const { note, reason } = review;
 	const canAppeal = (await appealable(ctx, kit))?._id === review._id;
+	const appealUsed =
+		review.state === "rejected" && (await appealedOnce(ctx, review));
 	return {
+		...(appealUsed ? { appealUsed: true as const } : {}),
 		...(canAppeal ? { canAppeal: true as const } : {}),
 		note,
 		reason,

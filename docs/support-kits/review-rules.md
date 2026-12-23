@@ -22,7 +22,7 @@ fails until they match.
 - The maker reads the reason and the note. Say what to change, plainly.
 - Ask for changes when a change would fix it. A rejected kit can't be sent again: its
   maker can appeal once, with a note only the team reads, and another admin decides.
-  Rejected again, it's final.
+  Taking the appeal back uses it up. Rejected again, it's final.
 - A **new version** of a kit on the shelf gets the same four steps. The queue shows what
   it changes; the version that's live stays on the shelf until you approve. Rejecting one
   is about that version alone: the kit stays, and its maker can send another.

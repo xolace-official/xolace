@@ -297,15 +297,17 @@ export const appeal = action({
 		if (note.length === 0 || note.length > maxChars) {
 			return refused("invalid");
 		}
+		// Before anything can refuse it: whoever writes this gets the care sheet,
+		// also past a limit or with nothing left to appeal.
+		if (await readsAsCrisis(ctx, note, maxChars)) {
+			return refused("crisis");
+		}
 		const found = await ctx.runQuery(internal.kits.appeal.read, {
 			kitId,
 			now: Date.now(),
 		});
 		if (!found.ok) {
 			return found;
-		}
-		if (await readsAsCrisis(ctx, note, maxChars)) {
-			return refused("crisis");
 		}
 		return await ctx.runMutation(internal.kits.appeal.record, {
 			kitId,

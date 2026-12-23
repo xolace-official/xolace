@@ -6,6 +6,7 @@ import { neverShared } from "./neverShared";
 import { dropMakerTools } from "./ownTools";
 import { purgeInstall, purgeLeftOverTools, purgePage } from "./purge";
 import { drainReviews } from "./reviewErasure";
+import { decidedOn } from "./reviews";
 
 const BATCH = 50;
 
@@ -48,8 +49,9 @@ async function deleteKit(ctx: MutationCtx, kit: Doc<"kits">): Promise<void> {
  * only they ever saw. The kit goes back to the newest one anyone may hold. The
  * version a link was opening before `sentAt` was kept counts as sent. A kit that
  * was ever on the shelf keeps its live version whatever happened to it since, and
- * loses the one that waited behind it, in review or not (#1245). Answers how many
- * went, at most `BATCH`.
+ * lets go of the one that waited behind it, in review or not (#1245). A version a
+ * reviewer decided on stays as the record of that, for staff alone. Answers how
+ * many went, at most `BATCH`.
  */
 async function dropUnsentVersions(
 	ctx: MutationCtx,
@@ -81,9 +83,13 @@ async function dropUnsentVersions(
 	if (!newest) {
 		return 0;
 	}
+	const decided = new Set<Id<"kit_versions">>();
+	for await (const { versionId } of decidedOn(ctx, kit._id)) {
+		decided.add(versionId);
+	}
 	let dropped = 0;
 	for await (const version of versions()) {
-		if (wasSent(version)) {
+		if (wasSent(version) || decided.has(version._id)) {
 			continue;
 		}
 		await ctx.db.delete("kit_versions", version._id);
@@ -92,15 +98,13 @@ async function dropUnsentVersions(
 			break;
 		}
 	}
-	if (dropped > 0) {
-		await ctx.db.patch("kits", kit._id, {
-			...(wasListed
-				? {}
-				: { coverKey: newest.coverKey, liveVersionId: newest._id }),
-			pendingVersionId: undefined,
-			shareCheck: undefined,
-		});
-	}
+	await ctx.db.patch("kits", kit._id, {
+		...(wasListed
+			? {}
+			: { coverKey: newest.coverKey, liveVersionId: newest._id }),
+		pendingVersionId: undefined,
+		shareCheck: undefined,
+	});
 	return dropped;
 }
 

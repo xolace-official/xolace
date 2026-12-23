@@ -539,7 +539,7 @@ when something it opens is gone, which nobody sends.
 _Avoid_: moderation (that comes after a report), approval (one outcome of it)
 
 **appeal**:
-A maker asking for another look at one rejection, once, with a note only the team reads.
+A maker asking for another look at one rejection, once even if they take it back, with a note only the team reads.
 Another admin than the one who rejected it decides, and a second no is final.
 _Avoid_: resubmission (sending a changed kit again), dispute
 

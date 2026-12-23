@@ -16,7 +16,8 @@ import { makerRefusal, oneWaiting } from "./submission";
 import { kitsEnabled } from "./switch";
 
 /**
- * Asking for another look at a rejection (#1245, #1193): once, with a note for
+ * Asking for another look at a rejection (#1245, #1193): once, even when they
+ * take it back, with a note for
  * the reviewer, who can't be the one who rejected it (`../admin/kits.ts`). It's
  * the same version with the same credit, so nothing but the note is read again.
  */
@@ -67,7 +68,7 @@ export const read = internalQuery({
 		if ("code" in found) {
 			return found;
 		}
-		// Before the note is read, which costs; `record` is what counts.
+		// Said early; `record` is what counts.
 		const { ok } = await rateLimiter.check(ctx, "kitSubmit", {
 			key: profile._id,
 		});

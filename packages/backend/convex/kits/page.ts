@@ -230,6 +230,12 @@ const pageFields = {
 	}),
 	/** A kit of theirs no one else has ever had: removing it deletes it. */
 	neverShared: v.optional(v.literal(true)),
+	/**
+	 * A shelf kit of theirs that's closed to everyone else because nothing in it
+	 * opens any more (`./goneContent.ts`): it opens again with an approved new
+	 * version, or once something is back.
+	 */
+	nothingLeft: v.optional(v.literal(true)),
 	/** A kit of theirs that's on the shelf: what they save waits for review (#1245). */
 	onShelf: v.optional(v.literal(true)),
 	/**
@@ -292,6 +298,7 @@ async function makersOwn(
 	canEdit?: true;
 	canSubmit?: true;
 	neverShared?: true;
+	nothingLeft?: true;
 	onShelf?: true;
 	review?: Infer<typeof reviewNewsValidator>;
 	sharing?: true;
@@ -310,7 +317,11 @@ async function makersOwn(
 		...(review ? { review } : {}),
 	};
 	if (kit.shelf === "listed") {
-		return { ...told, onShelf: true };
+		return {
+			...told,
+			...(kit.nothingLeft ? { nothingLeft: true } : {}),
+			onShelf: true,
+		};
 	}
 	const link = await openLinkOf(ctx, kit._id);
 	return {

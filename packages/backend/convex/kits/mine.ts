@@ -94,7 +94,8 @@ export const list = query({
  * and took back, with nothing decided. "none" is anything else. A kit on the
  * shelf is `listed` but while a new version is reviewed (`update_in_review`, or
  * `appeal`) or something is asked of its maker (`changes_asked`): a rejected
- * update leaves it as it was (#1245).
+ * update leaves it as it was (#1245). `content_gone` is one closed because
+ * nothing in it opens any more.
  */
 export async function madeState(
 	ctx: QueryCtx,
@@ -113,6 +114,9 @@ export async function madeState(
 			return "appeal";
 		}
 		return onShelf ? "update_in_review" : "in_review";
+	}
+	if (onShelf && kit.nothingLeft) {
+		return "content_gone";
 	}
 	if (onShelf) {
 		return review?.state === "changes_asked" ? "changes_asked" : "listed";
