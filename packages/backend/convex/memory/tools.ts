@@ -9,7 +9,7 @@ import {
 } from "../_generated/server";
 import { creditsAnchoredTool } from "../followUps/anchors";
 import { sessionOfCard } from "../followUps/cardSession";
-import { usedKitTool } from "../kits/experimentCard";
+import { triedFromOffer, usedKitTool } from "../kits/experimentCard";
 import type { KitItem } from "../kits/validators";
 import { requireAuth } from "../lib/auth";
 import { TOOL_LABEL } from "../rag";
@@ -129,7 +129,10 @@ async function creditCard(
 		// (#1249) is made the day after: its tool may be one used on the day.
 		const since = session?.createdAt ?? (await sessionlessSince(ctx, card));
 		const from = Math.min(since, started?.toolStarted?.at ?? since);
-		tool = await toolUsedBetween(ctx, access, from, answeredAt);
+		// One tried from an offer is its own check-in's to credit (#1252).
+		tool = await toolUsedBetween(ctx, access, from, answeredAt, (t) =>
+			triedFromOffer(ctx, t)
+		);
 	}
 	if (!tool) {
 		return;

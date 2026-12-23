@@ -123,6 +123,9 @@ export const outreachTables = {
 		emotionalProfileId: v.id("emotional_profiles"),
 		followUpId: v.optional(v.id("follow_up_cards")),
 		intent: outreachIntentValidator,
+		// An event check-in queued on push whose next step was going to offer a
+		// kit item (#1252). Asked again as it's sent (`kits/checkInHint.ts`).
+		kitHint: v.optional(v.literal(true)),
 		moment: v.optional(outreachMomentValidator),
 		outcome: outreachOutcomeValidator,
 		provenance: outreachProvenanceValidator,

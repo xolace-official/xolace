@@ -71,6 +71,9 @@ export const notificationsTables = {
 
 	// The push component stores exactly one token per recipient key.
 	push_devices: defineTable({
+		// Its build draws a kit item on a check-in's next step (#1252), as it
+		// last registered. Absent on older builds, whose pushes never hint at one.
+		canShowKitItem: v.optional(v.literal(true)),
 		emotionalProfileId: v.id("emotional_profiles"),
 		expoPushToken: v.string(),
 		historyWatch: v.optional(

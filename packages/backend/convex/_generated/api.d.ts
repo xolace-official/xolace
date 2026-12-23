@@ -305,6 +305,7 @@ import type * as kits_analytics from "../kits/analytics.js";
 import type * as kits_ancestors from "../kits/ancestors.js";
 import type * as kits_appeal from "../kits/appeal.js";
 import type * as kits_care from "../kits/care.js";
+import type * as kits_checkInHint from "../kits/checkInHint.js";
 import type * as kits_content from "../kits/content.js";
 import type * as kits_curation from "../kits/curation.js";
 import type * as kits_delist from "../kits/delist.js";
@@ -943,6 +944,7 @@ declare const fullApi: ApiFromModules<{
   "kits/ancestors": typeof kits_ancestors;
   "kits/appeal": typeof kits_appeal;
   "kits/care": typeof kits_care;
+  "kits/checkInHint": typeof kits_checkInHint;
   "kits/content": typeof kits_content;
   "kits/curation": typeof kits_curation;
   "kits/delist": typeof kits_delist;

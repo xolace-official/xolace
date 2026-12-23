@@ -179,7 +179,7 @@ crons.interval(
 crons.interval(
 	"send event check-ins",
 	isProd ? { minutes: 15 } : { hours: 1 },
-	internal.memory.checkIns.sweep,
+	internal.kits.checkInHint.sweep,
 	{}
 );
 

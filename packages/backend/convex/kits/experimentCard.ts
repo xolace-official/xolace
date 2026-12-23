@@ -15,12 +15,14 @@ import { requireAuth } from "../lib/auth";
 import { followUpCadence, isCardWaiting } from "../lib/followUpCadence";
 import { planOf } from "../memory/analytics";
 import { kitToolById, kitToolOnChain, memoryAccess } from "../memory/gate";
+import { kitSourceOf as toolSourceOf } from "../memory/kitTools";
 import { collapseCard } from "../outreach/telegram/checkIn";
 import { captureKit, kitSourceOf } from "./analytics";
 import { copyOfTool } from "./installItems";
 import {
 	isOpenExperiment,
 	mayOffer,
+	momentOf,
 	type OfferSource,
 	offerOf,
 	offerShown,
@@ -43,8 +45,12 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const IGNORED_QUIETS_AT = 2;
 const QUIET_MS = 30 * DAY_MS;
 
-/** Where an offer was drawn: the check-in, or the session. */
-const offeredAtValidator = v.union(
+/**
+ * Where an offer was drawn: a check-in's next step, or a session's solo path.
+ * An event or moment check-in's is a next step too; which moment it counts as
+ * is read off its card (`momentOf`).
+ */
+const offeredFromValidator = v.union(
 	v.object({
 		cardId: v.id("follow_up_cards"),
 		moment: v.literal("next_step"),
@@ -55,15 +61,17 @@ const offeredAtValidator = v.union(
 	})
 );
 
-/** What it was offered on, checked theirs; null when it isn't a moment that may offer. */
-async function sourceOf(
+/** The moment, and what it was offered on, checked theirs; null when it isn't. */
+async function whereOffered(
 	ctx: QueryCtx,
 	profileId: Id<"emotional_profiles">,
-	from: Infer<typeof offeredAtValidator>
-): Promise<OfferSource | null> {
+	from: Infer<typeof offeredFromValidator>
+): Promise<{ moment: ExperimentMoment; source: OfferSource } | null> {
 	if (from.moment === "solo_path") {
 		const session = await ctx.db.get("sessions", from.sessionId);
-		return session?.emotionalProfileId === profileId ? { session } : null;
+		return session?.emotionalProfileId === profileId
+			? { moment: from.moment, source: { session } }
+			: null;
 	}
 	const card = await ctx.db.get("follow_up_cards", from.cardId);
 	if (card?.emotionalProfileId !== profileId) {
@@ -72,7 +80,9 @@ async function sourceOf(
 	const session = card.sessionId
 		? await ctx.db.get("sessions", card.sessionId)
 		: undefined;
-	return session === null ? null : { card, session };
+	return session === null
+		? null
+		: { moment: momentOf(card), source: { card, session } };
 }
 
 /**
@@ -83,22 +93,21 @@ async function sourceOf(
  */
 export const shown = mutation({
 	args: {
-		from: offeredAtValidator,
+		from: offeredFromValidator,
 		installId: v.id("kit_installs"),
 		itemKey: v.string(),
 	},
 	handler: async (ctx, { from, installId, itemKey }) => {
 		const { profile } = await requireAuth(ctx);
-		const source = await sourceOf(ctx, profile._id, from);
-		if (!source) {
+		const at = await whereOffered(ctx, profile._id, from);
+		if (!at) {
 			return false;
 		}
 		const checkIn = await startExperiment(ctx, {
 			installId,
 			itemKey,
-			moment: from.moment,
 			profileId: profile._id,
-			source,
+			...at,
 		});
 		return checkIn !== null;
 	},
@@ -169,15 +178,15 @@ export async function startExperiment(
  * can't be offered any more was taken down, not passed on: it teaches nothing.
  */
 export const dismiss = mutation({
-	args: { from: offeredAtValidator },
+	args: { from: offeredFromValidator },
 	handler: async (ctx, { from }) => {
 		const { profile } = await requireAuth(ctx);
-		const source = await sourceOf(ctx, profile._id, from);
+		const at = await whereOffered(ctx, profile._id, from);
 		const open =
-			source && (await openOfferHere(ctx, profile._id, from.moment, source));
+			at && (await openOfferHere(ctx, profile._id, at.moment, at.source));
 		// Already back to be asked about: that's the check-in's to answer.
-		if (source && open?.status === "pending") {
-			const stands = await offerShown(ctx, open, source, Date.now());
+		if (at && open?.status === "pending") {
+			const stands = await offerShown(ctx, open, at.source, Date.now());
 			await closeExperiment(ctx, open, "dismissed", {
 				learns: stands !== null,
 			});
@@ -331,6 +340,42 @@ export async function usedKitTool(
 					: { ...i, heavierCount }
 			),
 		});
+	}
+	return false;
+}
+
+/** Longer than any offer stays open: 14 days to be asked about, then 3 waiting. */
+const OFFER_READ_MS = 30 * DAY_MS;
+
+/**
+ * Whether their last use of a kit tool was while an offer of it stood: that
+ * offer's own check-in credits it, never a guess from another card's answer.
+ */
+export async function triedFromOffer(
+	ctx: QueryCtx,
+	tool: Doc<"memory_items">
+): Promise<boolean> {
+	const copy = toolSourceOf(tool);
+	const { usedAt } = tool;
+	if (!copy || usedAt === undefined) {
+		return false;
+	}
+	const cards = ctx.db
+		.query("follow_up_cards")
+		.withIndex("by_profile_created", (q) =>
+			q
+				.eq("emotionalProfileId", tool.emotionalProfileId)
+				.gte("createdAt", usedAt - OFFER_READ_MS)
+				.lte("createdAt", usedAt)
+		);
+	for await (const { stressExperiment: offer } of cards) {
+		if (
+			offer?.installId === copy.installId &&
+			offer.itemKey === copy.itemKey &&
+			(offer.endedAt ?? usedAt) >= usedAt
+		) {
+			return true;
+		}
 	}
 	return false;
 }

@@ -10,7 +10,14 @@ import {
 	type QueryCtx,
 	query,
 } from "../_generated/server";
-import { kitItemOffer, kitItemOfferValidator } from "../kits/stressExperiment";
+import {
+	type KitItemOffer,
+	kitItemOffer,
+	kitItemOfferValidator,
+	momentOf,
+	type OfferSource,
+} from "../kits/stressExperiment";
+import type { ExperimentMoment } from "../kits/validators";
 import { requireAuth } from "../lib/auth";
 import { clientNow, hourlyNow, queryNowArg } from "../lib/queryClock";
 import {
@@ -136,21 +143,22 @@ async function fittingOf(
 	return tools.filter((t) => held.has(t._id));
 }
 
-async function kitItemHere(
+/** The kit item a check-in's next step offers, of `ranked` those that fit it. */
+export async function kitItemHere(
 	ctx: QueryCtx,
 	access: MemoryAccess,
-	card: Doc<"follow_up_cards">,
-	{ now, ranked }: { now: number; ranked: Doc<"memory_items">[] }
-) {
+	at: { moment: ExperimentMoment; source: OfferSource },
+	tools: {
+		fitting: Id<"memory_items">[];
+		now: number;
+		ranked: Doc<"memory_items">[];
+	}
+): Promise<KitItemOffer | null> {
 	return await kitItemOffer(ctx, {
-		moment: "next_step",
-		now,
-		profileId: card.emotionalProfileId,
-		ranked: await fittingOf(ctx, access, ranked, {
-			fitting: card.fittingTools ?? [],
-			now,
-		}),
-		source: { card, session: (await sessionOfCard(ctx, card)) ?? undefined },
+		...at,
+		now: tools.now,
+		profileId: access.profileId,
+		ranked: await fittingOf(ctx, access, tools.ranked, tools),
 	});
 }
 
@@ -201,10 +209,22 @@ export async function memoryNextStep(
 	// shown: a fast phone mustn't end one early.
 	const kitItem =
 		canShowKitItem && !again && anchor.answers.some(readsStill(answer))
-			? await kitItemHere(ctx, access, card, {
-					now: hourlyNow(now),
-					ranked: ranked.filter((t) => t._id !== askedTool?._id),
-				})
+			? await kitItemHere(
+					ctx,
+					access,
+					{
+						moment: momentOf(card),
+						source: {
+							card,
+							session: (await sessionOfCard(ctx, card)) ?? undefined,
+						},
+					},
+					{
+						fitting,
+						now: hourlyNow(now),
+						ranked: ranked.filter((t) => t._id !== askedTool?._id),
+					}
+				)
 			: null;
 	const offered = kitItem ? { kitItem } : {};
 	const tools = ranked.filter((t) => !isKitTool(t));
@@ -283,6 +303,33 @@ export async function queueFit(
 	}
 }
 
+/** What a check-in is fitted to: its question, and its mirror or its own words. */
+export async function fitText(
+	ctx: QueryCtx,
+	access: MemoryAccess,
+	{
+		card,
+		session,
+	}: {
+		card: Parameters<typeof heldAnchor>[1];
+		session?: Doc<"sessions">;
+	},
+	now: number
+): Promise<string> {
+	// A card without a session has no mirror: its question and text fit.
+	const mirror =
+		session &&
+		recitable(access, session) &&
+		session.confirmationState !== "gave_up"
+			? session.mirrorText
+			: undefined;
+	const anchor = await heldAnchor(ctx, card, now);
+	const question = anchor.kind === "mirror" ? undefined : anchor.question;
+	return [question, mirror ?? card.cardText]
+		.filter((line): line is string => Boolean(line))
+		.join("\n");
+}
+
 export const fitInput = internalQuery({
 	args: { cardId: v.id("follow_up_cards"), now: queryNowArg },
 	handler: async (ctx, { cardId, ...args }) => {
@@ -294,19 +341,7 @@ export const fitInput = internalQuery({
 		if (!(card && access && session !== null && tools?.length)) {
 			return null;
 		}
-		// A card without a session has no mirror: its question and text fit.
-		const mirror =
-			session &&
-			recitable(access, session) &&
-			session.confirmationState !== "gave_up"
-				? session.mirrorText
-				: undefined;
-		const anchor = await heldAnchor(ctx, card, now);
-		const question = anchor.kind === "mirror" ? undefined : anchor.question;
-		const text = [question, mirror ?? card.cardText]
-			.filter((line): line is string => Boolean(line))
-			.join("\n");
-		return { access, text };
+		return { access, text: await fitText(ctx, access, { card, session }, now) };
 	},
 	returns: v.union(
 		v.object({ access: memoryAccessValidator, text: v.string() }),

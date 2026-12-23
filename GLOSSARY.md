@@ -245,7 +245,8 @@ of its own (or the session's card already on that event and day) on the check-in
 screen, eyebrow "Checking in": how they feel on the day, how it went the day after,
 or the moment's own question. A card it opens of its own closes when the message's
 day ends, or unanswered when "It got moved" moves the event (the new day gets its own
-check-in); a session's card keeps its follow-up's lifecycle, re-dated by a move.
+check-in); a session's card keeps its follow-up's lifecycle, re-dated by a move. On the
+day and at a moment it may offer a **stress experiment**, never the day after.
 
 **welcome**:
 The one outreach every user gets once, after signing up. Never sent twice, never to

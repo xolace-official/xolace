@@ -780,6 +780,21 @@ async function offerKit(ctx: MutationCtx): Promise<Id<"kits">> {
 	});
 }
 
+/** Adds the kit to theirs, and returns its first item as a tool. */
+async function addOfferKit(ctx: MutationCtx): Promise<Id<"memory_items">> {
+	const added = await ctx.runMutation(api.kits.install.add, {
+		kitId: await offerKit(ctx),
+		source: "shelf",
+	});
+	const install =
+		added.ok && (await ctx.db.get("kit_installs", added.installId));
+	const toolId = install ? install.items[0]?.toolId : undefined;
+	if (!toolId) {
+		throw new ConvexError("Couldn't add the kit: is KITS_ENABLED off?");
+	}
+	return toolId;
+}
+
 /**
  * Seed a ready check-in whose not-good answer offers a kit item (#1251): their
  * own copy of a team kit, its first item kept as what fits.
@@ -789,17 +804,7 @@ export const seedKitOffer = mutation({
 	handler: async (ctx) => {
 		assertDevToolsEnabled();
 		const { profile } = await requireAuth(ctx);
-		const kitId = await offerKit(ctx);
-		const added = await ctx.runMutation(api.kits.install.add, {
-			kitId,
-			source: "shelf",
-		});
-		const install =
-			added.ok && (await ctx.db.get("kit_installs", added.installId));
-		const toolId = install ? install.items[0]?.toolId : undefined;
-		if (!toolId) {
-			throw new ConvexError("Couldn't add the kit: is KITS_ENABLED off?");
-		}
+		const toolId = await addOfferKit(ctx);
 		const now = Date.now();
 		await ctx.db.insert("follow_up_cards", {
 			cardText:
@@ -923,8 +928,11 @@ export const seedEventCheckIn = mutation({
  * card its check-in opens, with Don't check in about this. No push is sent.
  */
 export const seedMomentCheckIn = mutation({
-	args: {},
-	handler: async (ctx) => {
+	args: {
+		/** Its Nervous answer offers an item from their own copy of a kit (#1252). */
+		offersKitItem: v.optional(v.literal(true)),
+	},
+	handler: async (ctx, { offersKitItem }) => {
 		assertDevToolsEnabled();
 		const { profile } = await requireAuth(ctx);
 		await clearForSeedCard(ctx, profile._id);
@@ -968,6 +976,11 @@ export const seedMomentCheckIn = mutation({
 		const cardId = outreach && (await openEventCheckInCard(ctx, outreach));
 		if (!cardId) {
 			throw new ConvexError("Memory is off: no moment check-in to seed");
+		}
+		if (offersKitItem) {
+			await ctx.db.patch("follow_up_cards", cardId, {
+				fittingTools: [await addOfferKit(ctx)],
+			});
 		}
 		await ctx.db.patch("outreach", outreachId, {
 			followUpId: cardId,

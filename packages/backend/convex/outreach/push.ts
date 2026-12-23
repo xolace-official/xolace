@@ -1,4 +1,5 @@
 import type { Doc } from "../_generated/dataModel";
+import { hintStands, KIT_HINT } from "../kits/checkInHint";
 import { NUDGE_NOTIFICATION_SOUND } from "../lib/notificationSounds";
 import { sendPushToProfile } from "../lib/pushNotifications";
 import type { MutationAdapter } from "./adapters";
@@ -75,6 +76,9 @@ export const pushAdapter: Omit<MutationAdapter, "pool"> = {
 
 		const reached = await sendPushToProfile(ctx, {
 			emotionalProfileId: outreach.emotionalProfileId,
+			...((await hintStands(ctx, outreach, now)) && {
+				kitItemBody: `${outreach.content.body}${KIT_HINT}`,
+			}),
 			notification: {
 				body: outreach.content.body,
 				channelId: NUDGE_NOTIFICATION_SOUND.channelId,

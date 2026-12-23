@@ -207,6 +207,8 @@ export async function sendPushToProfile(
 	ctx: MutationCtx,
 	args: {
 		emotionalProfileId: Id<"emotional_profiles">;
+		/** The body for a device whose build can draw a kit item (#1252). */
+		kitItemBody?: string;
 		notification: Notification;
 	}
 ): Promise<number> {
@@ -235,7 +237,10 @@ export async function sendPushToProfile(
 	const ids = await pushNotifications.sendPushNotificationBatch(ctx, {
 		allowUnregisteredTokens: true,
 		notifications: live.map((device) => ({
-			notification: args.notification,
+			notification:
+				args.kitItemBody && device.canShowKitItem
+					? { ...args.notification, body: args.kitItemBody }
+					: args.notification,
 			userId: device._id,
 		})),
 	});

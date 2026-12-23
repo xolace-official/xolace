@@ -177,6 +177,8 @@ export const registerToken = mutation({
 		 * the first-grant auto-enable below, which shipped builds rely on.
 		 */
 		autoEnable: v.optional(v.boolean()),
+		/** This build draws a `kitItem` on a check-in's next step (#1252). */
+		canShowKitItem: v.optional(v.literal(true)),
 		pushToken: v.string(),
 	},
 	handler: async (ctx, args) => {
@@ -205,11 +207,13 @@ export const registerToken = mutation({
 		);
 		if (deviceId) {
 			await ctx.db.patch("push_devices", deviceId, {
+				canShowKitItem: args.canShowKitItem,
 				lastRegisteredAt: now,
 				retiringSince: undefined,
 			});
 		} else {
 			deviceId = await ctx.db.insert("push_devices", {
+				...(args.canShowKitItem && { canShowKitItem: true as const }),
 				emotionalProfileId: profile._id,
 				expoPushToken: args.pushToken,
 				lastRegisteredAt: now,

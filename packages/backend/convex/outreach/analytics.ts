@@ -83,6 +83,8 @@ interface OutreachEvents {
 	outreach_routed: {
 		channel?: OutreachChannel;
 		intent: OutreachIntent;
+		/** On an event check-in's push that says there's one thing to try (#1252). */
+		kit_hint?: true;
 		outcome: "routed" | "deferred" | "suppressed" | "no_channel";
 		passed_event?: "named" | "unnamed";
 		suppressed_by?: "escalation" | "dormancy" | "rate_limit";
@@ -142,6 +144,7 @@ export const OUTREACH_EVENT_KEYS = {
 	outreach_routed: [
 		"channel",
 		"intent",
+		"kit_hint",
 		"outcome",
 		"passed_event",
 		"suppressed_by",
@@ -215,7 +218,12 @@ export async function captureRouted(
 	},
 	outcome:
 		| { kind: "suppressed"; reason: SuppressedReason }
-		| { channel: OutreachChannel; kind: "queued"; deferred: boolean }
+		| {
+				channel: OutreachChannel;
+				kind: "queued";
+				deferred: boolean;
+				kitHint: boolean;
+		  }
 ): Promise<void> {
 	const passedEvent = input.provenance?.passedEvent;
 	const base = {
@@ -227,6 +235,7 @@ export async function captureRouted(
 		await captureOutreach(ctx, "outreach_routed", input.emotionalProfileId, {
 			...base,
 			channel: outcome.channel,
+			...(outcome.kitHint && { kit_hint: true as const }),
 			outcome: outcome.deferred ? "deferred" : "routed",
 		});
 		return;

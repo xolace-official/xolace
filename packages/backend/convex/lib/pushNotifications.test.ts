@@ -71,6 +71,46 @@ describe("sendPushToProfile", () => {
 		expect(await send(u)).toBe(1);
 	});
 
+	it("gives the kit item's body only to a build that says it can draw one, as it last registered (#1252)", async () => {
+		const u = await user();
+		const kitItemBody = `${notification.body} There's one thing.`;
+		const register = (n: number, canShowKitItem?: true) =>
+			u.t.mutation(api.notifications.registerToken, {
+				autoEnable: false,
+				pushToken: `ExponentPushToken[device-${n}]`,
+				...(canShowKitItem && { canShowKitItem }),
+			});
+		const lastSent = () =>
+			u.root.run(async (ctx) => {
+				const bodies: Record<string, unknown> = {};
+				for (const d of await ctx.db.query("push_devices").collect()) {
+					const [last] = await pushNotifications.getNotificationsForUser(ctx, {
+						userId: d._id,
+					});
+					bodies[d.expoPushToken] = last?.body;
+				}
+				return Object.values(bodies);
+			});
+		const push = () =>
+			u.root.run((ctx) =>
+				sendPushToProfile(ctx, {
+					emotionalProfileId: u.profileId,
+					kitItemBody,
+					notification,
+				})
+			);
+
+		await register(1);
+		await register(2, true);
+		await push();
+		expect(await lastSent()).toEqual([notification.body, kitItemBody]);
+
+		// Back on an older build.
+		await register(2);
+		await push();
+		expect(await lastSent()).toEqual([notification.body, notification.body]);
+	});
+
 	it("reaches nobody once every device has been reaped", async () => {
 		const u = await user();
 		const deviceId: Id<"push_devices"> = await addDevice(

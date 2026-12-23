@@ -1479,7 +1479,9 @@ export async function toolUsedBetween(
 	ctx: QueryCtx,
 	access: MemoryAccess,
 	from: number,
-	to: number
+	to: number,
+	/** Uses that aren't the caller's to credit. */
+	skip: (tool: Doc<"memory_items">) => Promise<boolean>
 ): Promise<Doc<"memory_items"> | null> {
 	const used = await ctx.db
 		.query("memory_items")
@@ -1493,7 +1495,11 @@ export async function toolUsedBetween(
 		.take(TOOL_SEARCH);
 	const now = Date.now();
 	for (const item of used) {
-		if (item.type === "tool" && (await itemInReach(ctx, access, item, now))) {
+		if (
+			item.type === "tool" &&
+			(await itemInReach(ctx, access, item, now)) &&
+			!(await skip(item))
+		) {
 			return item;
 		}
 	}

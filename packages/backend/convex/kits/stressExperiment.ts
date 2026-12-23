@@ -1,6 +1,7 @@
 import { type Infer, v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
+import { anchorVersion } from "../followUps/eventVersion";
 import { safeguardActiveOn } from "../lib/offerSafeguard";
 import { hasPremium } from "../lib/premium";
 import { ventMinutes } from "../lib/ventMinutes";
@@ -143,6 +144,37 @@ async function withinCaps(
 	return thisWeek < OFFERS_A_WEEK;
 }
 
+/**
+ * The moment a check-in's next step is: an event check-in's own card is that
+ * check-in's (#1252), any session's card its follow-up's. Read off the card,
+ * never told by the app.
+ */
+export function momentOf({
+	checkInKind,
+	origin,
+}: Pick<Doc<"follow_up_cards">, "checkInKind" | "origin">): Exclude<
+	ExperimentMoment,
+	"solo_path"
+> {
+	if (origin !== "event_check_in") {
+		return "next_step";
+	}
+	return checkInKind === "moment" ? "moment_check_in" : "event_check_in";
+}
+
+/**
+ * The day after an event, whichever card asks and whatever was answered: no
+ * offer then (#1220). A moment has no day after; its card asks one question
+ * before and after midnight.
+ */
+const theDayAfter = async (
+	ctx: QueryCtx,
+	card: Doc<"follow_up_cards">,
+	now: number
+): Promise<boolean> =>
+	card.checkInKind === "day_after" ||
+	(await anchorVersion(ctx, card, now)) === "after";
+
 const AT_GENTLE_OR_ABOVE = new Set<string | undefined>([
 	"gentle",
 	"elevated",
@@ -204,8 +236,7 @@ async function offersAllowed(
 		kitsEnabled() &&
 		// The check-in after an offer never makes another.
 		source.card?.stressExperiment === undefined &&
-		// An event or moment check-in's offers are #1252's.
-		source.card?.origin !== "event_check_in" &&
+		!(source.card && (await theDayAfter(ctx, source.card, now))) &&
 		(await personalMemoryOn(ctx, profileId)) &&
 		(await suggestionsOn(ctx, profileId)) &&
 		(await calmEnough(ctx, profileId, source, now))

@@ -28,6 +28,8 @@ const enqueueArgs = {
 	emotionalProfileId: v.id("emotional_profiles"),
 	followUpId: v.optional(v.id("follow_up_cards")),
 	intent: outreachIntentValidator,
+	/** Its push may add the kit hint (#1252); no other channel does. */
+	kitHint: v.optional(v.literal(true)),
 	moment: v.optional(outreachMomentValidator),
 	provenance: outreachProvenanceValidator,
 	tier: v.optional(followUpTierValidator),
@@ -65,7 +67,7 @@ export const enqueue = internalMutation({
 		const record = async (
 			outcome:
 				| { kind: "suppressed"; reason: SuppressedReason }
-				| { kind: "queued"; sendAt: number | null }
+				| { kind: "queued"; kitHint: boolean; sendAt: number | null }
 		): Promise<Id<"outreach">> => {
 			const keepsMessage = !(
 				outcome.kind === "suppressed" && outcome.reason === "account_deleted"
@@ -85,6 +87,7 @@ export const enqueue = internalMutation({
 					? { outcome: "suppressed", suppressedReason: outcome.reason }
 					: {
 							outcome: "queued",
+							...(outcome.kitHint && { kitHint: true as const }),
 							...(outcome.sendAt !== null && { sendAt: outcome.sendAt }),
 						}),
 			});
@@ -117,7 +120,8 @@ export const enqueue = internalMutation({
 			? quietWindowEndsAt(notifications, now)
 			: null;
 
-		const outreachId = await record({ kind: "queued", sendAt });
+		const kitHint = args.kitHint === true && channel === "push";
+		const outreachId = await record({ kind: "queued", kitHint, sendAt });
 		await startDelivery(ctx, {
 			channel,
 			isFallback: false,
@@ -128,6 +132,7 @@ export const enqueue = internalMutation({
 			channel,
 			deferred: sendAt !== null,
 			kind: "queued",
+			kitHint,
 		});
 		return { outcome: "queued", outreachId };
 	},
