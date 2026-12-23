@@ -92,10 +92,23 @@ async function markVersions(
 	}
 }
 
+/** Whether what waits in the Queue has nothing that was taken down in it (#1248). */
+export async function waitsWithoutIt(
+	ctx: QueryCtx,
+	kit: Doc<"kits">
+): Promise<boolean> {
+	const { pendingReviewId } = kit;
+	const review =
+		pendingReviewId && (await ctx.db.get("kit_reviews", pendingReviewId));
+	const sent = review && (await ctx.db.get("kit_versions", review.versionId));
+	return sent ? !holdsTakenDown(kit, sent) : false;
+}
+
 /**
  * Delists a kit that's on the shelf or shared by link, and tells its maker. With
  * no `why` a report did it, before anyone looked. One behind an item takedown is
- * told of there (`./takedown.ts`).
+ * told of there (`./takedown.ts`), and a version in review without the item goes on
+ * waiting, now as the fix.
  */
 export async function delistKit(
 	ctx: MutationCtx,
@@ -108,19 +121,31 @@ export async function delistKit(
 	}
 	const at = Date.now();
 	const stands = await asOthersHad(ctx, kit);
+	const fixId =
+		why.takedownId && (await waitsWithoutIt(ctx, kit))
+			? kit.pendingReviewId
+			: undefined;
+	const calledOffReviewId = fixId ? undefined : kit.pendingReviewId;
 	const delistingId = await ctx.db.insert("kit_delistings", {
 		...why,
 		at,
-		calledOffReviewId: kit.pendingReviewId,
+		calledOffReviewId,
 		from,
 		kitId: kit._id,
 		makerUserId: kit.makerUserId,
 		shelfRank: kit.shelfRank,
 	});
-	if (kit.pendingReviewId) {
-		await ctx.db.patch("kit_reviews", kit.pendingReviewId, { calledOff: true });
+	if (calledOffReviewId) {
+		await ctx.db.patch("kit_reviews", calledOffReviewId, { calledOff: true });
 	}
-	await leaveShelf(ctx, kit, "delisted");
+	if (fixId) {
+		await ctx.db.patch("kit_reviews", fixId, { kind: "fix" });
+	}
+	await leaveShelf(
+		ctx,
+		{ ...kit, pendingReviewId: calledOffReviewId },
+		"delisted"
+	);
 	await ctx.db.patch("kits", kit._id, { ...stands, delistingId });
 	await markVersions(ctx, kit._id, stands.liveVersionId, at);
 	if (!why.takedownId) {

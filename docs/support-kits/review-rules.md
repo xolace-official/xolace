@@ -135,10 +135,13 @@ If none of the reasons fits, use `something_else` and say what in the note.
 - **The whole kit** goes from the shelf and from every copy people have, and its link
   closes for good.
 - **One item** goes from every copy too. If the kit still has that item, it's delisted
-  until a version without it passes review; relisting it by hand isn't offered.
+  until a version without it passes review; relisting it by hand isn't offered. A version
+  already in review without it goes on waiting. An item only older copies had leaves the
+  kit, and any open report of it, as they are: decide the report too.
 - People who had it are told it's gone, not why. Its maker reads the reason and the note.
 - Either one pauses its maker's submissions, and a Xolacer loses the mark on their kits.
-  Their other kits stay up.
+  Their other kits stay up. They can't send a fix, for the shelf, until you lift the pause.
+  Their own remix of a kit that was taken down can't go on the shelf, even then.
 - An admin can pause a maker by hand, or lift a pause, from any of their kits. After a
   lift, only later delistings count toward the next pause. It doesn't give the mark back.
 - The admin who made or entered a kit doesn't take it down, nor pause its maker.

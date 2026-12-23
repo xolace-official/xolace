@@ -34,8 +34,8 @@ const DECISIONS = [
 	"report_looked_at",
 	"taken_down",
 	"item_taken_down",
-	"kit_removed",
-	"kit_item_removed",
+	"copy_taken_down",
+	"copy_item_taken_down",
 ] as const;
 /** Said whatever came after it: neither is where a kit of theirs stands (#1247). */
 const APART: ReadonlySet<ReviewNotice["kind"]> = new Set([
@@ -111,7 +111,7 @@ export function remixNotices(
 
 /** What a tap opens: nothing for a report they sent, whose outcome isn't theirs to know, or a kit that's gone. */
 export const opensKit = ({ kind }: Pick<ReviewNotice, "kind">): boolean =>
-	kind !== "report_looked_at" && kind !== "kit_removed";
+	kind !== "report_looked_at" && kind !== "copy_taken_down";
 
 /** Each kit's latest decision, newest first: one since changed says nothing more. */
 export function reviewNotices(

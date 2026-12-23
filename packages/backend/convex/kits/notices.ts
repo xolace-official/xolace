@@ -116,7 +116,7 @@ export async function noteStanding(
 		delistingId?: Id<"kit_delistings">;
 		kind: Exclude<
 			StandingNotice,
-			"kit_item_removed" | "kit_removed" | "report_looked_at"
+			"copy_item_taken_down" | "copy_taken_down" | "report_looked_at"
 		>;
 		takedownId?: Id<"kit_takedowns">;
 	}
@@ -175,11 +175,11 @@ export async function noteLookedAt(
  * never which item, whose name may be what it was taken down for. Its maker hears
  * of the takedown itself.
  */
-export async function noteRemoved(
+export async function noteCopyTakenDown(
 	ctx: MutationCtx,
 	kit: Doc<"kits">,
 	{ emotionalProfileId, versionId }: Doc<"kit_installs">,
-	kind: "kit_item_removed" | "kit_removed"
+	kind: "copy_item_taken_down" | "copy_taken_down"
 ): Promise<void> {
 	if (
 		emotionalProfileId !== kit.makerUserId &&

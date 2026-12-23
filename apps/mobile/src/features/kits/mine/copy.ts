@@ -21,16 +21,16 @@ export const YOUR_KITS = {
 		changes_asked: (kit: string) => `We asked for a change to ${kit}.`,
 		content_changes_asked: (kit: string) =>
 			`Something in ${kit} is gone. We asked for a change.`,
+		/** To someone who has it (#1248): never why, nor which item. */
+		copy_item_taken_down: (kit: string) =>
+			`Something in ${kit} isn't on Xolace anymore, so it's gone from your copy.`,
+		copy_taken_down: (kit: string) =>
+			`${kit} isn't on Xolace anymore, so it's gone from your kits.`,
 		delisted: (kit: string) => `We took ${kit} off the shelf.`,
 		delisted_by_report: (kit: string) =>
 			`${kit} is off the shelf while we look at a report.`,
 		item_taken_down: (kit: string, item?: string) =>
 			`We took ${item ? `“${item}”` : "one item"} out of ${kit}.`,
-		/** To someone who has it (#1248): never why, nor which item. */
-		kit_item_removed: (kit: string) =>
-			`Something in ${kit} isn't on Xolace anymore, so it's gone from your copy.`,
-		kit_removed: (kit: string) =>
-			`${kit} isn't on Xolace anymore, so it's gone from your kits.`,
 		link_rejected: (kit: string) => `${kit}'s link stays closed.`,
 		rejected: (kit: string) => `${kit} isn't going on the shelf.`,
 		relisted: (kit: string) => `${kit} is back.`,

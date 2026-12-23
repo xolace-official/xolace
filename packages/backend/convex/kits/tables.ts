@@ -333,6 +333,7 @@ export const kitsTables = {
 		note: v.optional(v.string()),
 		reason: takedownReasonValidator,
 	})
+		.index("by_kitId_and_at", ["kitId", "at"])
 		.index("by_kitId_and_itemKey", ["kitId", "itemKey"])
 		.index("by_makerUserId_and_at", ["makerUserId", "at"]),
 

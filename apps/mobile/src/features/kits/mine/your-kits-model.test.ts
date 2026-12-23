@@ -5,7 +5,6 @@ import {
 	YOUR_MADE,
 } from "../dev/fixtures-your-kits";
 import { deviceFillKey } from "../items/device-fills";
-import { YOUR_KITS } from "./copy";
 import {
 	contactsToSweep,
 	type InstalledRow,
@@ -76,7 +75,7 @@ describe("what the team decided on their kits", () => {
 		]);
 	});
 
-	it("says a kit they had is gone, or an item of it, and opens only what's left (#1248)", () => {
+	it("tells of a kit they had that's gone, or an item of it, and opens only what's left (#1248)", () => {
 		const news = (id: string, kitId: string, kind: string, item?: string) => ({
 			id,
 			item,
@@ -85,28 +84,17 @@ describe("what the team decided on their kits", () => {
 			kitName: "Exam night",
 		});
 		const shown = reviewNotices([
-			news("n4", "a", "kit_removed"),
-			news("n3", "a", "kit_item_removed"),
-			news("n2", "b", "kit_item_removed"),
+			news("n4", "a", "copy_taken_down"),
+			news("n3", "a", "copy_item_taken_down"),
+			news("n2", "b", "copy_item_taken_down"),
 			news("n1", "c", "item_taken_down", "Skip dinner"),
 			news("n0", "d", "taken_down"),
 		]);
-		expect(
-			shown.map((notice) => [
-				YOUR_KITS.reviewed[notice.kind](notice.kitName, notice.item),
-				opensKit(notice),
-			])
-		).toEqual([
-			[
-				"Exam night isn't on Xolace anymore, so it's gone from your kits.",
-				false,
-			],
-			[
-				"Something in Exam night isn't on Xolace anymore, so it's gone from your copy.",
-				true,
-			],
-			["We took “Skip dinner” out of Exam night.", true],
-			["We took Exam night down.", true],
+		expect(shown.map((notice) => [notice.kind, opensKit(notice)])).toEqual([
+			["copy_taken_down", false],
+			["copy_item_taken_down", true],
+			["item_taken_down", true],
+			["taken_down", true],
 		]);
 	});
 

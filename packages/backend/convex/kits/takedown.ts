@@ -11,11 +11,11 @@ import {
 	delistingOf,
 	delistKit,
 	endDelisting,
-	relistKit,
 	upholdDelisting,
+	waitsWithoutIt,
 } from "./delist";
-import { holdsTakenDown, withdrawLink } from "./links";
-import { noteRemoved, noteStanding } from "./notices";
+import { withdrawLink } from "./links";
+import { noteCopyTakenDown, noteStanding } from "./notices";
 import { purgeInstall, purgeItem } from "./purge";
 import { callOffReview } from "./reviews";
 import { pauseMaker } from "./standing";
@@ -48,7 +48,7 @@ export const takedownOf = (ctx: QueryCtx, kitId: Id<"kits">) =>
 type Why = Pick<Doc<"kit_takedowns">, "admin" | "note" | "reason">;
 
 /** Kept on record, told to its maker, whose submissions stop, and purged from every copy. */
-async function takeDown(
+async function announceAndPurge(
 	ctx: MutationCtx,
 	kit: Doc<"kits">,
 	takedownId: Id<"kit_takedowns">,
@@ -82,37 +82,21 @@ export async function takeDownKit(
 		kitId: kit._id,
 		makerUserId: kit.makerUserId,
 	});
-	await takeDown(ctx, kit, takedownId, why, "taken_down");
-}
-
-/** The kit, its review called off if what waits still has the item: one without it can still be what puts the kit back. */
-async function withoutBadReview(
-	ctx: MutationCtx,
-	kit: Doc<"kits">
-): Promise<Doc<"kits">> {
-	const { pendingReviewId } = kit;
-	const review =
-		pendingReviewId && (await ctx.db.get("kit_reviews", pendingReviewId));
-	const sent = review && (await ctx.db.get("kit_versions", review.versionId));
-	if (!(sent && holdsTakenDown(kit, sent))) {
-		return kit;
-	}
-	await callOffReview(ctx, kit);
-	return { ...kit, pendingReviewId: undefined };
+	await announceAndPurge(ctx, kit, takedownId, why, "taken_down");
 }
 
 /**
  * One item: gone from every copy, also where its maker had dropped it since. The
  * kit is delisted until a version without it is approved, unless the one others
- * get has none: then only the copies held it, and a kit just a report had
- * delisted goes back.
+ * get has none: then only the copies held it, and the kit stays where it is, a
+ * report of it too. Says whether it had it.
  */
 export async function takeDownItem(
 	ctx: MutationCtx,
 	before: Doc<"kits">,
 	itemKey: string,
 	why: Why
-): Promise<void> {
+): Promise<boolean> {
 	const takedownId = await ctx.db.insert("kit_takedowns", {
 		...why,
 		at: Date.now(),
@@ -122,24 +106,30 @@ export async function takeDownItem(
 	});
 	const itemsTakenDown = [...(before.itemsTakenDown ?? []), itemKey];
 	await ctx.db.patch("kits", before._id, { itemsTakenDown });
-	let kit: Doc<"kits"> = { ...before, itemsTakenDown };
+	const kit: Doc<"kits"> = { ...before, itemsTakenDown };
 
 	const { liveVersionId } = await asOthersHad(ctx, kit);
 	const live =
 		liveVersionId && (await ctx.db.get("kit_versions", liveVersionId));
-	const inLive = live ? holdsTakenDown(kit, live) : false;
+	const inLive = live
+		? live.items.some((item) => item.itemKey === itemKey)
+		: false;
 	const delisting = await delistingOf(ctx, kit);
 	if (inLive && !delisting) {
 		await delistKit(ctx, kit, { ...why, takedownId });
 	} else {
-		kit = await withoutBadReview(ctx, kit);
+		if (kit.pendingReviewId && !(await waitsWithoutIt(ctx, kit))) {
+			await ctx.db.patch("kit_reviews", kit.pendingReviewId, {
+				calledOff: true,
+			});
+			await callOffReview(ctx, kit);
+		}
 		if (inLive && delisting) {
 			await upholdDelisting(ctx, kit, delisting, { ...why, takedownId });
-		} else if (delisting && !delisting.admin) {
-			await relistKit(ctx, kit);
 		}
 	}
-	await takeDown(ctx, kit, takedownId, why, "item_taken_down");
+	await announceAndPurge(ctx, kit, takedownId, why, "item_taken_down");
+	return inLive;
 }
 
 /** One batch of copies: each loses the kit, or the item, and whose it was is told. */
@@ -162,13 +152,13 @@ export const purge = internalMutation({
 		for (const install of copies.page) {
 			if (itemKey === undefined) {
 				await purgeInstall(ctx, install);
-				await noteRemoved(ctx, kit, install, "kit_removed");
+				await noteCopyTakenDown(ctx, kit, install, "copy_taken_down");
 				continue;
 			}
 			const entry = install.items.find((i) => i.itemKey === itemKey);
 			if (entry && !entry.removed) {
 				await purgeItem(ctx, install, entry);
-				await noteRemoved(ctx, kit, install, "kit_item_removed");
+				await noteCopyTakenDown(ctx, kit, install, "copy_item_taken_down");
 			}
 		}
 		if (!copies.isDone) {

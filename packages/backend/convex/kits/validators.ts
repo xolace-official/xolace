@@ -184,8 +184,8 @@ export type ReviewNotice = Infer<typeof reviewNoticeValidator>;
  * the shelf while someone looks; `delisted`, by the team, with why; `relisted`;
  * `submissions_paused`; `taken_down` and `item_taken_down`, with why (#1248). To
  * someone who reported a kit: `report_looked_at`, never what came of it. To
- * someone who had a copy of what was taken down: `kit_removed` or
- * `kit_item_removed`, never why.
+ * someone who had a copy of what was taken down: `copy_taken_down` or
+ * `copy_item_taken_down`, never why.
  */
 export const standingNoticeValidator = v.union(
 	v.literal("delisted_by_report"),
@@ -195,8 +195,8 @@ export const standingNoticeValidator = v.union(
 	v.literal("report_looked_at"),
 	v.literal("taken_down"),
 	v.literal("item_taken_down"),
-	v.literal("kit_removed"),
-	v.literal("kit_item_removed")
+	v.literal("copy_taken_down"),
+	v.literal("copy_item_taken_down")
 );
 export type StandingNotice = Infer<typeof standingNoticeValidator>;
 

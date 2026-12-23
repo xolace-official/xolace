@@ -39,6 +39,7 @@ import {
 } from "./read";
 import { clientMaker, remixOf } from "./remix";
 import { reviewNews, reviewNewsValidator, turnedDown } from "./reviews";
+import { makerPaused } from "./standing";
 import { alreadyReviewed, linkFixOnly, linkFixToSend } from "./submission";
 import { kitsEnabled } from "./switch";
 import { takedownOf } from "./takedown";
@@ -235,6 +236,8 @@ const delistedValidator = v.object({
 	linkFix: v.optional(v.literal(true)),
 	linkOnly: v.optional(v.literal(true)),
 	note: v.optional(v.string()),
+	/** Their submissions are paused, so a fix waits until an admin lifts that (#1248). */
+	paused: v.optional(v.literal(true)),
 	reason: v.optional(whyReasonValidator),
 });
 
@@ -380,7 +383,7 @@ async function remixable(
 async function whyDelisted(
 	ctx: QueryCtx,
 	{ admin, from, kitId, note, reason, takedownId }: Doc<"kit_delistings">,
-	linkFix: boolean
+	{ linkFix, paused }: { linkFix: boolean; paused: boolean }
 ): Promise<Infer<typeof delistedValidator>> {
 	const takedown =
 		takedownId && (await ctx.db.get("kit_takedowns", takedownId));
@@ -392,6 +395,7 @@ async function whyDelisted(
 		...(linkFix ? { linkFix: true } : {}),
 		...(from === "none" ? { linkOnly: true } : {}),
 		...(admin ? { note, reason } : {}),
+		...(paused ? { paused: true } : {}),
 	};
 }
 
@@ -432,10 +436,14 @@ async function makersOwn(
 	}
 	const review = await reviewNews(ctx, kit);
 	const linkFix = await linkFixOnly(ctx, maker, kit, now);
+	const paused =
+		kit.shelf === "delisted" &&
+		!linkFix &&
+		(await makerPaused(ctx, maker.profile._id));
 	const told = {
 		// In review it's taken back first (`review.takeBack`).
 		...(kit.pendingReviewId ? {} : { canEdit: true as const }),
-		...(!kit.pendingReviewId && (await maySend(ctx, kit, linkFix))
+		...(!(kit.pendingReviewId || paused) && (await maySend(ctx, kit, linkFix))
 			? { canSubmit: true as const }
 			: {}),
 		...(review ? { review } : {}),
@@ -451,7 +459,7 @@ async function makersOwn(
 	if (delisting) {
 		return {
 			...told,
-			delisted: await whyDelisted(ctx, delisting, linkFix),
+			delisted: await whyDelisted(ctx, delisting, { linkFix, paused }),
 		};
 	}
 	const link = await sentLinkOf(ctx, kit._id);

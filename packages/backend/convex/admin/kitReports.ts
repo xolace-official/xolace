@@ -344,10 +344,7 @@ export const relist = adminMutation({
 				"You made or entered this kit: another admin decides"
 			);
 		}
-		const live =
-			kit.liveVersionId &&
-			(await ctx.db.get("kit_versions", kit.liveVersionId));
-		if (live && holdsTakenDown(kit, live)) {
+		if (await liveHoldsTakenDown(ctx, kit)) {
 			throw refuse(
 				"item_taken_down",
 				"An item of it was taken down: it goes back with a version without it"
@@ -393,6 +390,16 @@ export async function casesOf(
 	return rows;
 }
 
+/** Whether relisting it as it is would bring back an item that was taken down (#1248). */
+async function liveHoldsTakenDown(
+	ctx: QueryCtx,
+	kit: Doc<"kits">
+): Promise<boolean> {
+	const live =
+		kit.liveVersionId && (await ctx.db.get("kit_versions", kit.liveVersionId));
+	return live ? holdsTakenDown(kit, live) : false;
+}
+
 /** That a kit is off the shelf until it's fixed, since when, and why. */
 export const staffDelistingValidator = v.object({
 	/** Unset while only a report has. */
@@ -414,15 +421,13 @@ export async function staffDelisting(
 		return;
 	}
 	const { admin, at, from, note, reason } = delisting;
-	const live =
-		kit.liveVersionId && (await ctx.db.get("kit_versions", kit.liveVersionId));
 	return {
 		admin,
 		at,
 		from,
 		note,
 		reason,
-		...(live && holdsTakenDown(kit, live)
+		...((await liveHoldsTakenDown(ctx, kit))
 			? { itemTakenDown: true as const }
 			: {}),
 	};

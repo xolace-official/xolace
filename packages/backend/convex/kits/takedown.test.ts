@@ -144,11 +144,7 @@ const itemNames = async (u: SeededUser, kitId: Id<"kits">) => {
 };
 
 /** Saves the kit without an item, sends that for review and has it approved. */
-async function dropAndApprove(
-	u: SeededUser,
-	kitId: Id<"kits">,
-	dropped?: string
-) {
+async function dropAndSend(u: SeededUser, kitId: Id<"kits">, dropped?: string) {
 	const kit = await u.t.query(api.kits.make.editing, { kitId, now: NOW });
 	if (!kit) {
 		throw new Error("not editable");
@@ -163,8 +159,11 @@ async function dropAndApprove(
 	if (!reviewId) {
 		throw new Error("not sent");
 	}
-	await decide(u, reviewId);
+	return reviewId;
 }
+
+const dropAndApprove = async (...args: Parameters<typeof dropAndSend>) =>
+	await decide(args[0], await dropAndSend(...args));
 
 describe("taking a kit down", () => {
 	it("purges every copy, closes its link for good and tells whoever had it, without a push", async () => {
@@ -193,7 +192,7 @@ describe("taking a kit down", () => {
 		});
 		for (const holder of [other, ...holders]) {
 			expect(await notices(holder)).toMatchObject([
-				{ kind: "kit_removed", kitName: "Exam night" },
+				{ kind: "copy_taken_down", kitName: "Exam night" },
 			]);
 		}
 	});
@@ -239,7 +238,9 @@ describe("taking a kit down", () => {
 		const next = await made(maker, { name: "Another" });
 		expect((await starting(maker, next))?.blocked).toBe("maker_paused");
 		await lift(maker, kitId);
-		expect((await starting(maker, next))?.blocked).toBeUndefined();
+		const start = await starting(maker, next);
+		expect(start).not.toBeNull();
+		expect(start?.blocked).toBeUndefined();
 		expect(await audited(maker)).toEqual(["kit_takedown", "kit_maker_lift"]);
 	});
 
@@ -314,7 +315,7 @@ describe("taking one item down", () => {
 		await settle(maker);
 		expect(await copiesLeft(maker)).toMatchObject({ installs: 2, purges: 0 });
 		expect(await notices(other)).toMatchObject([
-			{ kind: "kit_item_removed", kitName: "Exam night" },
+			{ kind: "copy_item_taken_down", kitName: "Exam night" },
 		]);
 		expect(
 			await other.t.mutation(api.kits.install.restoreItem, {
@@ -368,9 +369,58 @@ describe("taking one item down", () => {
 		await takeDown(maker, kitId, { itemKey });
 
 		expect(await admin(maker).query(api.admin.kits.listQueue, {})).toEqual([]);
-		if (reviewId) {
-			await expectCode(() => decide(maker, reviewId), "review_not_found");
+		if (!reviewId) {
+			throw new Error("never sent");
 		}
+		await expectCode(() => decide(maker, reviewId), "review_not_found");
+	});
+
+	it("keeps a version in review that has none of it, and puts the kit back with that", async () => {
+		const { maker, other } = await setUp();
+		const kitId = await listed(maker, FOUR);
+		const itemKey = await keyOf(maker, kitId, "Walk");
+		const reviewId = await dropAndSend(maker, kitId, "Walk");
+		await takeDown(maker, kitId, { itemKey });
+
+		expect(await onShelf(other)).toEqual([]);
+		await decide(maker, reviewId);
+		expect(await onShelf(other)).toEqual([kitId]);
+		expect(await itemNames(other, kitId)).not.toContain("Walk");
+	});
+
+	it("decides nothing about a report of a version without it", async () => {
+		const { maker, other } = await setUp();
+		const kitId = await listed(maker, FOUR);
+		const itemKey = await keyOf(maker, kitId, "Walk");
+		await dropAndApprove(maker, kitId, "Walk");
+		await other.t.mutation(api.kits.report.send, {
+			kitId,
+			reason: "self_harm",
+			surface: "page",
+		});
+		await takeDown(maker, kitId, { itemKey });
+
+		expect(await onShelf(other)).toEqual([]);
+		expect(
+			await admin(maker).query(api.admin.kits.get, { kitId })
+		).toMatchObject({ reports: [{ state: "open" }], shelf: "delisted" });
+	});
+
+	it("tells a paused maker the fix has to wait, and lets them send it once that's lifted", async () => {
+		const { maker } = await setUp();
+		const kitId = await listed(maker, FOUR);
+		await takeDown(maker, kitId, {
+			itemKey: await keyOf(maker, kitId, "Walk"),
+		});
+		await edit(maker, kitId, "Slow walk");
+
+		const held = await pageOf(maker, { kitId });
+		expect(held).toMatchObject({ canEdit: true, delisted: { paused: true } });
+		expect(held).not.toHaveProperty("canSubmit");
+		await lift(maker, kitId);
+		const open = await pageOf(maker, { kitId });
+		expect(open).toMatchObject({ canSubmit: true });
+		expect(open).not.toMatchObject({ delisted: { paused: true } });
 	});
 
 	it("keeps a kit only shared by link from going out with it", async () => {

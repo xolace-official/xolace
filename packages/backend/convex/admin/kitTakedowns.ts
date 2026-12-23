@@ -39,7 +39,8 @@ async function kitOf(
 /**
  * For what's banned for everyone, child safety or illegal content: the kit, or
  * with `itemKey` that item, goes from every copy for good. A report of the kit
- * that's open is upheld with it.
+ * that's open is upheld with it, but not by an item only older copies had: what
+ * people get now is still to be looked at.
  */
 export const takeDown = adminMutation({
 	args: {
@@ -64,6 +65,7 @@ export const takeDown = adminMutation({
 			throw refuse("invalid_args", "The note is too long");
 		}
 		const admin = ctx.identity.subject;
+		let answersReport = true;
 		if (itemKey === undefined) {
 			await takeDownKit(ctx, kit, { admin, note, reason });
 		} else {
@@ -73,10 +75,14 @@ export const takeDown = adminMutation({
 			if (!(await itemNamed(ctx, kitId, itemKey))) {
 				throw refuse("item_not_found", "This kit never had that item");
 			}
-			await takeDownItem(ctx, kit, itemKey, { admin, note, reason });
+			answersReport = await takeDownItem(ctx, kit, itemKey, {
+				admin,
+				note,
+				reason,
+			});
 		}
 		const open = await openCaseOf(ctx, kitId);
-		if (open) {
+		if (open && answersReport) {
 			await closeCase(ctx, open, "upheld", admin);
 		}
 		await auditRow(
@@ -153,12 +159,13 @@ export async function staffTakedowns(
 ): Promise<Infer<typeof staffTakedownValidator>[]> {
 	const takedowns = await ctx.db
 		.query("kit_takedowns")
-		.withIndex("by_kitId_and_itemKey", (q) => q.eq("kitId", kitId))
+		.withIndex("by_kitId_and_at", (q) => q.eq("kitId", kitId))
+		.order("desc")
 		.take(TAKEDOWNS_SHOWN);
 	const rows: Infer<typeof staffTakedownValidator>[] = [];
 	for (const { admin, at, itemKey, note, reason } of takedowns) {
 		const item = itemKey && (await itemNamed(ctx, kitId, itemKey));
 		rows.push({ admin, at, note, reason, ...(item ? { item } : {}) });
 	}
-	return rows.sort((a, b) => b.at - a.at);
+	return rows;
 }
