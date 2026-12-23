@@ -27,8 +27,10 @@ export const get = query({
 			withFree: true,
 		});
 		if (allowance.allowed) {
-			return { week: "open" as const };
+			return { status: "open" as const };
 		}
+		// The daily slot keeps its own clock (the rate limiter's, on the server), so
+		// it can reopen without this query re-running; a new `now` re-reads it.
 		const buyingMakesOne =
 			!(await boughtTooSoon(ctx, profile._id, now)) &&
 			(await kindlingSlotOpen(ctx, profile._id));
@@ -36,17 +38,17 @@ export const get = query({
 			? {
 					buyingMakesOne,
 					nextFreeAt: allowance.nextFreeAt,
-					week: "used" as const,
+					status: "used" as const,
 				}
-			: { buyingMakesOne, week: "off" as const };
+			: { buyingMakesOne, status: "off" as const };
 	},
 	returns: v.union(
-		v.object({ week: v.literal("open") }),
+		v.object({ status: v.literal("open") }),
 		v.object({
 			buyingMakesOne: v.boolean(),
 			nextFreeAt: v.number(),
-			week: v.literal("used"),
+			status: v.literal("used"),
 		}),
-		v.object({ buyingMakesOne: v.boolean(), week: v.literal("off") })
+		v.object({ buyingMakesOne: v.boolean(), status: v.literal("off") })
 	),
 });

@@ -1,3 +1,4 @@
+import { startOfDay } from "@/lib/date";
 import { COPY } from "../copy";
 import type {
 	KindlingPitch,
@@ -10,7 +11,7 @@ import type { NextKey } from "../session-end-model";
 const L = COPY.next.listener;
 
 const DAY_MS = 86_400_000;
-const midnight = (at: number) => new Date(at).setHours(0, 0, 0, 0);
+const midnight = (at: number) => startOfDay(new Date(at)).getTime();
 
 /** When the next free kindling can come, in the device's days. */
 export function nextFreeLine(at: number, now: number, locale?: string): string {

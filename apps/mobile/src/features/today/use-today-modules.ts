@@ -8,6 +8,7 @@ import { usePlusEntitlement } from "@/features/purchases/use-plus-entitlement";
 import { useFullContext } from "@/lib/convex/use-full-context";
 import {
 	HOUR_MS,
+	MINUTE_MS,
 	useQueryNow,
 	useQueryUtcDay,
 } from "@/lib/convex/use-query-now";
@@ -78,10 +79,13 @@ export function useModules() {
 		api.paths.week.get,
 		status === "free" ? { now } : "skip"
 	);
+	// The server is asked by the hour; the week ends on the minute.
+	const minute = useQueryNow(MINUTE_MS);
 	const empty = kindlingEmptyMode({
+		now: minute,
 		plus: status,
 		settingUp,
-		week: week?.week,
+		week,
 	});
 	const [lastEmpty, setLastEmpty] = useState(empty);
 	if (empty !== undefined && empty !== lastEmpty) {

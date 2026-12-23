@@ -25,6 +25,7 @@ import type { PlusStatus } from "./purchases/plus-status";
 import { useSession } from "./reflect/session/use-session";
 import { nextKey } from "./session-end/session-end-model";
 import { useNextStep } from "./session-end/use-next-step";
+import type { KindlingWeek } from "./today/kindling/card-mode";
 import { useModules } from "./today/use-today-modules";
 
 // Files in a worker share loaded modules, which keep the mocks they loaded with:
@@ -39,12 +40,16 @@ const SESSION = "k17session" as Id<"sessions">;
 /** The server's side, for a user not on Plus. */
 const server = vi.hoisted(() => ({
 	loading: false,
+	now: 0,
 	status: "active" as "active" | "completed" | "settingUp",
 	upsell: null as object | null,
-	week: { week: "open" } as { week: "open" | "used" | "off" } | undefined,
+	week: { status: "open" } as KindlingWeek | undefined,
 }));
-const USED = { buyingMakesOne: true, nextFreeAt: 0, week: "used" } as const;
-const OFF = { buyingMakesOne: true, week: "off" } as const;
+const USED = {
+	buyingMakesOne: true,
+	nextFreeAt: 1000,
+	status: "used",
+} as const;
 const sent = vi.hoisted(() => [] as [name: string, args: unknown][]);
 const plan = vi.hoisted(() => ({ status: "free" as PlusStatus }));
 const kindling = vi.hoisted(() => {
@@ -138,7 +143,7 @@ vi.mock("@/lib/convex/use-full-context", () => ({
 vi.mock("@/lib/convex/use-query-now", () => ({
 	HOUR_MS: 3_600_000,
 	MINUTE_MS: 60_000,
-	useQueryNow: () => 0,
+	useQueryNow: () => server.now,
 	useQueryUtcDay: () => 0,
 }));
 vi.mock("@/context/session-mode-context", () => ({
@@ -169,8 +174,9 @@ describe("a kindling without Plus", () => {
 		vi.useFakeTimers();
 		server.loading = false;
 		server.status = "active";
+		server.now = 0;
 		server.upsell = null;
-		server.week = { week: "open" };
+		server.week = { status: "open" };
 		plan.status = "free";
 		posthog.capture.mockClear();
 		sent.length = 0;
@@ -278,18 +284,21 @@ describe("a kindling without Plus", () => {
 		today.unmount();
 	});
 
-	it("shows at session end from setting up to ready, never the pitch (#1335)", async () => {
-		server.status = "settingUp";
-		type Session = Parameters<typeof useNextStep>[1];
-		const end = renderHook(
+	type Session = Parameters<typeof useNextStep>[1];
+	const atSessionEnd = (opened: Session) =>
+		renderHook(
 			(session: Session) =>
 				nextKey({
 					...useNextStep(SESSION, session, LETTERS).slot,
 					late: false,
 					step: 1,
 				}),
-			undefined as Session
+			opened
 		);
+
+	it("shows at session end from setting up to ready, never the pitch (#1335)", async () => {
+		server.status = "settingUp";
+		const end = atSessionEnd(undefined);
 		await act(() => vi.advanceTimersByTimeAsync(0));
 		expect(end.result()).toBe("loading");
 
@@ -310,28 +319,17 @@ describe("a kindling without Plus", () => {
 		end.unmount();
 	});
 
-	const atSessionEnd = () =>
-		renderHook(
-			(session: Parameters<typeof useNextStep>[1]) =>
-				nextKey({
-					...useNextStep(SESSION, session, LETTERS).slot,
-					late: false,
-					step: 1,
-				}),
-			{ state: "path_selected" } as Parameters<typeof useNextStep>[1]
-		);
-
 	it.each([
 		["the pitch in a used week", USED, null, "kfree"],
 		["the insights pitch in a used week", USED, {}, "upsell"],
-		["no pitch in an open week", { week: "open" }, {}, "none"],
+		["no pitch in an open week", { status: "open" }, {}, "none"],
 	] as const)(
 		"waits 2 s at session end for a slow server, then shows %s until it's being set up (#1335)",
 		async (_, week, upsell, card) => {
 			server.status = "settingUp";
 			server.upsell = upsell;
 			server.week = week;
-			const end = atSessionEnd();
+			const end = atSessionEnd({ state: "path_selected" });
 			await act(() => vi.advanceTimersByTimeAsync(1999));
 			expect(end.result()).toBe("loading");
 
@@ -345,15 +343,14 @@ describe("a kindling without Plus", () => {
 	);
 
 	it.each([
-		["open", { week: "open" }, "none"],
+		["open", { status: "open" }, "none"],
 		["used", USED, "kfree"],
-		["off", OFF, "kfree"],
 	] as const)(
 		"with no kindling coming, session end waits for the week, then answers for one that's %s (#1336)",
 		async (_, week, card) => {
 			server.status = "completed";
 			server.week = undefined;
-			const end = atSessionEnd();
+			const end = atSessionEnd({ state: "path_selected" });
 			end.rerender({ state: "completed" });
 			await act(() => vi.advanceTimersByTimeAsync(0));
 			expect(end.result()).toBe("loading");
@@ -368,31 +365,58 @@ describe("a kindling without Plus", () => {
 	it("never pitches a kindling at session end while the week is unknown, past the wait too (#1336)", async () => {
 		server.status = "completed";
 		server.week = undefined;
-		const end = atSessionEnd();
+		const end = atSessionEnd({ state: "path_selected" });
 		end.rerender({ state: "completed" });
 		await act(() => vi.advanceTimersByTimeAsync(2000));
 		expect(end.result()).toBe("none");
 		end.unmount();
 	});
 
-	it.each([
-		["open", { week: "open" }, "open"],
-		["used", USED, "pitch"],
-		["off", OFF, "pitch"],
-	] as const)(
-		"with none on Today, the card waits for the week, then answers for one that's %s (#1336)",
-		(_, week, card) => {
-			server.status = "completed";
-			server.week = undefined;
-			const today = renderHook(() => useModules().kindlingEmpty, undefined);
-			expect(today.result()).toBeUndefined();
+	it("shows a kindling the app knows of without waiting for the week (#1336)", async () => {
+		server.status = "completed";
+		server.week = undefined;
+		const end = atSessionEnd({ state: "path_selected" });
+		end.rerender({ kindlingSettingUpAt: 1, state: "completed" });
+		await act(() => vi.advanceTimersByTimeAsync(0));
+		expect(end.result()).toBe("kindlingSettingUp");
 
-			server.week = week;
-			today.rerender(undefined);
-			expect(today.result()).toBe(card);
-			today.unmount();
-		}
-	);
+		server.status = "active";
+		end.rerender({ state: "completed" });
+		expect(end.result()).toBe("kindling");
+		end.unmount();
+	});
+
+	it("keeps the pitch's words, without the date, when the week opens under it (#1336)", async () => {
+		server.status = "completed";
+		server.week = USED;
+		const end = renderHook(
+			() => useNextStep(SESSION, { state: "completed" }, LETTERS).pitch,
+			undefined
+		);
+		await act(() => vi.advanceTimersByTimeAsync(0));
+		expect(end.result()).toMatchObject({ nextFreeAt: USED.nextFreeAt });
+
+		server.now = USED.nextFreeAt;
+		server.week = { status: "open" };
+		end.rerender(undefined);
+		expect(end.result()).toMatchObject({
+			buyingMakesOne: true,
+			nextFreeAt: null,
+		});
+		end.unmount();
+	});
+
+	it("with none on Today, the card waits for the week before it pitches (#1336)", () => {
+		server.status = "completed";
+		server.week = undefined;
+		const today = renderHook(() => useModules().kindlingEmpty, undefined);
+		expect(today.result()).toBeUndefined();
+
+		server.week = USED;
+		today.rerender(undefined);
+		expect(today.result()).toBe("pitch");
+		today.unmount();
+	});
 
 	it("is asked for by every way the app ends a session (#1335)", async () => {
 		const path = renderHook(() => usePathSession(), undefined);

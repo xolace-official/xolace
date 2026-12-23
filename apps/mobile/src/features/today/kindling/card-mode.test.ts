@@ -7,15 +7,27 @@ import {
 
 const MARK = { sessionId: "s1", startedAt: 1 };
 
+const NOW = 1000;
+const USED = {
+	buyingMakesOne: true,
+	nextFreeAt: NOW + 1,
+	status: "used",
+} as const;
+
 describe("kindlingEmptyMode", () => {
 	it("on Plus, never waits for the free week", () => {
-		const plus = { plus: "plus", week: undefined } as const;
+		const plus = { now: NOW, plus: "plus", week: undefined } as const;
 		expect(kindlingEmptyMode({ ...plus, settingUp: MARK })).toBe("setting-up");
 		expect(kindlingEmptyMode({ ...plus, settingUp: null })).toBe("open");
 	});
 
 	it("waits while the entitlement, the setting-up or a free member's week loads", () => {
-		const free = { plus: "free", settingUp: null, week: "used" } as const;
+		const free = {
+			now: NOW,
+			plus: "free",
+			settingUp: null,
+			week: USED,
+		} as const;
 		expect(kindlingEmptyMode({ ...free, plus: "loading" })).toBeUndefined();
 		expect(
 			kindlingEmptyMode({ ...free, settingUp: undefined })
@@ -25,15 +37,38 @@ describe("kindlingEmptyMode", () => {
 
 	it("shows free members theirs being set up, whatever their week (#1335)", () => {
 		expect(
-			kindlingEmptyMode({ plus: "free", settingUp: MARK, week: undefined })
+			kindlingEmptyMode({
+				now: NOW,
+				plus: "free",
+				settingUp: MARK,
+				week: undefined,
+			})
 		).toBe("setting-up");
 	});
 
 	it("invites a session while the free week is open, else pitches Xolace+ (#1336)", () => {
-		const free = { plus: "free", settingUp: null } as const;
-		expect(kindlingEmptyMode({ ...free, week: "open" })).toBe("open");
-		expect(kindlingEmptyMode({ ...free, week: "used" })).toBe("pitch");
-		expect(kindlingEmptyMode({ ...free, week: "off" })).toBe("pitch");
+		const free = { now: NOW, plus: "free", settingUp: null } as const;
+		expect(kindlingEmptyMode({ ...free, week: { status: "open" } })).toBe(
+			"open"
+		);
+		expect(kindlingEmptyMode({ ...free, week: USED })).toBe("pitch");
+		expect(
+			kindlingEmptyMode({
+				...free,
+				week: { buyingMakesOne: true, status: "off" },
+			})
+		).toBe("pitch");
+	});
+
+	it("opens a used week the moment it ends, before the server is asked again (#1336)", () => {
+		expect(
+			kindlingEmptyMode({
+				now: USED.nextFreeAt,
+				plus: "free",
+				settingUp: null,
+				week: USED,
+			})
+		).toBe("open");
 	});
 });
 
@@ -59,14 +94,16 @@ describe("kindlingCardMode", () => {
 describe("heldEmptyMode", () => {
 	it("keeps the last mode while a re-read loads (free → Xolace+ mid-session)", () => {
 		const pitch = kindlingEmptyMode({
+			now: NOW,
 			plus: "free",
 			settingUp: null,
-			week: "used",
+			week: USED,
 		});
 		const loading = kindlingEmptyMode({
+			now: NOW,
 			plus: "plus",
 			settingUp: undefined,
-			week: "used",
+			week: USED,
 		});
 		expect(loading).toBeUndefined();
 		expect(heldEmptyMode(pitch, loading)).toBe("pitch");

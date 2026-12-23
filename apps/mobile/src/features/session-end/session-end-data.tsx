@@ -33,7 +33,7 @@ export interface NextParts {
 /** What the kindling pitch may say (`api.paths.week.get`). */
 export interface KindlingPitch {
 	buyingMakesOne: boolean;
-	/** `null` with free kindlings switched off: the pitch gives no date. */
+	/** `null` gives no date: free kindlings are off, or the next is already due. */
 	nextFreeAt: number | null;
 	now: number;
 }

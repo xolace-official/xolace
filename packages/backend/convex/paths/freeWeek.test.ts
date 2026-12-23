@@ -524,7 +524,7 @@ describe("what a user is told of their week (#1336)", () => {
 
 	it("open until a kindling is made, then used until 7 days after it", async () => {
 		const user = await newUser();
-		expect(await week(user)).toEqual({ week: "open" });
+		expect(await week(user)).toEqual({ status: "open" });
 
 		await endAndRun(user);
 		const made = must(
@@ -533,13 +533,13 @@ describe("what a user is told of their week (#1336)", () => {
 		).generatedAt;
 		expect(await week(user)).toMatchObject({
 			nextFreeAt: made + WEEK,
-			week: "used",
+			status: "used",
 		});
 
 		vi.setSystemTime(made + WEEK - 1);
-		expect(await week(user)).toMatchObject({ week: "used" });
+		expect(await week(user)).toMatchObject({ status: "used" });
 		vi.setSystemTime(made + WEEK);
-		expect(await week(user)).toEqual({ week: "open" });
+		expect(await week(user)).toEqual({ status: "open" });
 	});
 
 	it("says buying Plus makes one now only once a day has passed since the last, as buying it does", async () => {
@@ -551,30 +551,30 @@ describe("what a user is told of their week (#1336)", () => {
 		later(HOUR);
 		expect(await week(user)).toMatchObject({
 			buyingMakesOne: false,
-			week: "used",
+			status: "used",
 		});
 		later(DAY - HOUR);
 		expect(await week(user)).toMatchObject({
 			buyingMakesOne: true,
-			week: "used",
+			status: "used",
 		});
 	});
 
 	it("off with the switch off, with no date, and buying makes one unless today's was made", async () => {
 		const user = await newUser();
 		vi.stubEnv("KINDLING_FREE_WEEKLY", undefined);
-		expect(await week(user)).toEqual({ buyingMakesOne: true, week: "off" });
+		expect(await week(user)).toEqual({ buyingMakesOne: true, status: "off" });
 
 		stub.isPlus = true;
 		await endAndRun(user);
 		stub.isPlus = false;
-		expect(await week(user)).toEqual({ buyingMakesOne: false, week: "off" });
+		expect(await week(user)).toEqual({ buyingMakesOne: false, status: "off" });
 	});
 
 	it("never says a user on Plus has used theirs", async () => {
 		const user = await newUser();
 		await endAndRun(user);
 		stub.isPlus = true;
-		expect(await week(user)).toEqual({ week: "open" });
+		expect(await week(user)).toEqual({ status: "open" });
 	});
 });
