@@ -542,7 +542,12 @@ describe("Talk's tool block", () => {
 		const u = await asNewUser();
 		const kitId = await seedKit(u);
 		await install(u, kitId);
-		await u.root.run((ctx) => ctx.db.patch("kits", kitId, { shelf: "none" }));
+		await u.root.run(async (ctx) => {
+			await ctx.db.patch("kits", kitId, { shelf: "none" });
+			for (const { _id } of await ctx.db.query("kit_versions").collect()) {
+				await ctx.db.patch("kit_versions", _id, { reviewedAt: undefined });
+			}
+		});
 		await ownTool(u, "A run round the park", "When revision stops going in");
 		const talk = await liveTalk(u);
 		const asked = "revision stops going in, I need ten minutes away";

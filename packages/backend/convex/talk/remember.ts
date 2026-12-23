@@ -357,7 +357,7 @@ function lockFor(
  * kit tool (with its chain, for the one-kit-item rule) while kits are on and
  * its item is still installed. Null for one not offered, and for one from a kit
  * shared by link: no one at Xolace has read its words, and a stranger's words
- * never steer someone's Talk (#1240). It stays in "What helped?" and Tools.
+ * never steer someone's Talk (#1240); nor from one that was delisted (#1247). It stays in "What helped?" and Tools.
  */
 async function readTool(
 	ctx: QueryCtx,
@@ -372,7 +372,11 @@ async function readTool(
 	const name = tool.tool.name ?? tool.text;
 	const { whenToUse } = tool.tool;
 	const shown = await shownTool(ctx, tool);
-	if (!shown || shown.linkOnly || (shown.kit !== undefined && !kitsEnabled())) {
+	if (
+		!shown ||
+		shown.keptFromAi ||
+		(shown.kit !== undefined && !kitsEnabled())
+	) {
 		return null;
 	}
 	return shown.kit === undefined

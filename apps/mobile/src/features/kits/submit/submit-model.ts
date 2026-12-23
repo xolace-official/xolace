@@ -29,6 +29,18 @@ export const CONSENTS = ["everyone", "health", "licence"] as const;
 export type Consent = (typeof CONSENTS)[number];
 export type Consents = Record<Consent, boolean>;
 
+/** What each one says of their kit: more for a Xolacer's, and one with a piece in it. */
+export function consentWords(
+	one: Consent,
+	{ hasPiece, makerType }: Pick<Start, "hasPiece" | "makerType">
+): string {
+	const { consents } = KIT_SUBMIT;
+	if (one === "everyone" && makerType === "xolacer") {
+		return consents.everyoneXolacer;
+	}
+	return one === "licence" && hasPiece ? consents.licencePiece : consents[one];
+}
+
 /** What's left before it can be sent, first things first; null when nothing is. */
 export function whatsLeft({
 	consents,

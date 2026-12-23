@@ -23,6 +23,12 @@ vi.mock("@/lib/screen-privacy/screen-privacy", () => ({
 	showPrivateScreens: () => undefined,
 }));
 
+// One for every file: they share a worker's modules, so whichever loads a module
+// that uses it first decides which mock that module keeps.
+vi.mock("expo-crypto", () => ({
+	randomUUID: () => globalThis.crypto.randomUUID(),
+}));
+
 vi.mock("expo-sqlite/kv-store", () => {
 	const store = new Map<string, string>();
 	return {

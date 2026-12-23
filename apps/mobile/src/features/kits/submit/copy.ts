@@ -27,6 +27,11 @@ export const KIT_SUBMIT = {
 			button: "Edit your kit",
 			title: "One item is gone",
 		},
+		item_taken_down: {
+			body: "Something in this kit was taken down. Edit the kit to take it out, then send it again.",
+			button: "Edit your kit",
+			title: "Something was taken down",
+		},
 		maker_paused: {
 			body: "You can't put kits on the shelf right now. The kits you have stay yours.",
 			title: "Not right now",
@@ -63,6 +68,9 @@ export const KIT_SUBMIT = {
 	/** Shown word for word; a change here is a new `CONSENT_VERSION`. */
 	consents: {
 		everyone: "Anyone on Xolace, and anyone with the link, will see this kit.",
+		/** A Xolacer's, since the credit on it opens their profile (#1246). */
+		everyoneXolacer:
+			"Anyone on Xolace, and anyone with the link, will see this kit. It links to my Xolacer profile, and my profile lists it.",
 		health: "It may reveal something about my health.",
 		licence: "I give Xolace a licence to show it.",
 		licencePiece:
@@ -76,7 +84,57 @@ export const KIT_SUBMIT = {
 		nameExample: "Efua",
 		nameHint: "It shows on the kit, so people know who made it.",
 	},
+	/**
+	 * On their kit's page while it's delisted (#1247). After a report, never why or
+	 * who: nobody has looked at it yet.
+	 */
+	delisted: {
+		/** By an item that was taken down (#1248), which editing leaves out. */
+		item: {
+			link: "Edit your kit, which leaves it out, then send it for review. Its link opens again once we approve it. Everyone's copy lost that item.",
+			shelf:
+				"Edit your kit, which leaves it out, then send it for review. It goes back once we approve it. Everyone's copy lost that item.",
+			title: (item: string) => `We took “${item}” out of your kit`,
+		},
+		link: {
+			report: {
+				body: "Its link opens nothing until we've looked, within a day. People who added it keep their copy.",
+				title: "Your link is closed while we look at a report",
+			},
+			team: {
+				body: "Change it, then send it for review. Its link opens again, and it goes on the shelf, once we approve it. People who added it keep their copy.",
+				/** When they can't put it on the shelf: only its link opens again. */
+				bodyLink:
+					"Change it, then send it for review. Someone on the team reads it within 3 days, and its link opens again once we approve it. People who added it keep their copy.",
+				title: "We closed your kit's link",
+			},
+		},
+		/** In place of what to do next, while their submissions are paused (#1248). */
+		paused:
+			"Your shelf submissions are paused, so this one stays off for now. You can still change it.",
+		shelf: {
+			report: {
+				body: "No one new can find it until we've looked, within a day. People who added it keep their copy.",
+				title: "Off the shelf while we look at a report",
+			},
+			team: {
+				body: "Change it, then send it for review. It goes back once we approve it. People who added it keep their copy.",
+				title: "We took your kit off the shelf",
+			},
+		},
+	},
 	failed: "Couldn't send it. Try again.",
+	/**
+	 * On a remix of theirs with words from a kit or an item that was taken down
+	 * (#1248): never why, which only its maker is told.
+	 */
+	heldBack: {
+		body: "Some of it came from something we took down. You can keep using it. Before you can share it:",
+		forWhen: 'Change its "For when" line',
+		item: (name: string) => `Take out “${name}”`,
+		name: "Change its name",
+		title: "This one can't be shared yet",
+	},
 	/** What's still to do, under a button that waits for it. */
 	left: {
 		consents: "Agree to all three to send it.",
@@ -135,6 +193,11 @@ export const KIT_SUBMIT = {
 			title: "One item is gone",
 		},
 		edit: "Edit your kit",
+		/** A delisted kit's fix, sent for its link alone (#1247). */
+		link_rejected: {
+			body: "It's still yours to use.",
+			title: "This kit's link stays closed",
+		},
 		rejected: {
 			body: "It's still yours to use.",
 			title: "This one isn't going on the shelf",
@@ -186,6 +249,11 @@ export const KIT_SUBMIT = {
 	send: "Send it for review",
 	sending: "Checking and sending…",
 	sent: "Sent. We'll look within 3 days.",
+	/** On their kit's page once it's taken down (#1248). */
+	takenDown: {
+		body: "It's gone from everyone who had it, and its link is closed for good.",
+		title: "We took this kit down",
+	},
 	unread:
 		"Xolace couldn't look over the words this time. It tries again when you send it.",
 } as const;

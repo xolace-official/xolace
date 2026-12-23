@@ -4,8 +4,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import { KIT_SHELF_LIMITS } from "../lib/shared";
+import { becomeXolacer } from "../test/fixtures.helpers";
 import {
 	asAdmin,
+	asNewUser,
 	asUnauthed,
 	asUser,
 	makeIdentity,
@@ -14,6 +16,12 @@ import {
 // What can go wrong (#1237): the app orders kits its own way, or shows a hidden
 // need; a kit that left the shelf stays on a rail; a re-tag leaves no trace, or
 // makes a new version. `admin.test.ts` covers who is refused.
+
+const mocks = vi.hoisted(() => () => import("../test/mocks.helpers"));
+vi.mock("../posthog", () => ({
+	posthog: { capture: () => Promise.resolve() },
+}));
+vi.mock("../lib/aggregates", async () => (await mocks()).aggregatesMock());
 
 const NOW = Date.UTC(2026, 11, 20, 12);
 
@@ -129,7 +137,13 @@ describe("the shelf under All", () => {
 	it("splits kits by who made them, with the newest listed first", async () => {
 		const { root, user } = setUp();
 		await onShelf(root, "Student", { listedAt: 1, makerType: "user" });
-		await onShelf(root, "Xolacer", { listedAt: 3, makerType: "xolacer" });
+		const xolacer = await asNewUser(5, root);
+		await becomeXolacer(xolacer);
+		await onShelf(root, "Xolacer", {
+			listedAt: 3,
+			makerType: "xolacer",
+			makerUserId: xolacer.profileId,
+		});
 		await onShelf(root, "Partner", { listedAt: 2, makerType: "partner" });
 		await onShelf(root, "Off", { listedAt: 4, shelf: "delisted" });
 

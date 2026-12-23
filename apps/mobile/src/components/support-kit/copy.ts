@@ -15,6 +15,7 @@ export const SUPPORT_KIT = {
 		former: "a former maker",
 		team: "the Xolace team",
 	},
+	openMakerHint: "Opens their profile",
 	reachOut: (slot: string) => `Reach out: ${slot.toLowerCase()}`,
 	remixedFrom: (kit: string, maker: string | null) =>
 		maker ? `Remixed from ${kit} by ${maker}` : `Remixed from ${kit}`,
@@ -27,6 +28,7 @@ export const SUPPORT_KIT = {
 	timer: (minutes: number) => `${minutes}-minute timer`,
 	vouched: "Vouched",
 	vouchedByXolace: "vouched by Xolace",
+	vouchedHint: "Says what this means",
 	vouchedTitle: "Vouched by Xolace",
 	vouchedWhy:
 		"We know who made this. It's not a promise that it will work for you: only you can tell that.",

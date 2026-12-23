@@ -10,7 +10,14 @@ import { forgetContacts, useReachOutMemory } from "./items/reach-out-memory";
 import { useOpenKitItem } from "./items/use-open-kit-item";
 import { usePlainItems } from "./items/use-plain-items";
 import type { KitPageScreenData } from "./kit-page-data";
-import { installSource, type KitAt, pageState } from "./kit-page-model";
+import {
+	installSource,
+	type KitAt,
+	pageState,
+	takeOut,
+} from "./kit-page-model";
+import type { ReportSurface } from "./report/report-model";
+import { useFixKit } from "./share/use-send-fix";
 import { useShareKit } from "./share/use-share-kit";
 import { useStopSharing } from "./share/use-stop-sharing";
 import { useAddKit } from "./use-add-kit";
@@ -41,6 +48,7 @@ export function useKitPage(at: KitAt, from: KitPageFrom): KitPageScreenData {
 	const unchecked = read.phase === "ready" && read.unchecked;
 	const changes = useInstalledKitChanges(installed, unchecked);
 	const share = useShareKit(which, read.phase === "ready" && read.isMaker);
+	const fix = useFixKit(read.phase === "ready" ? read.kit.id : null);
 	const stopSharing = useStopSharing();
 	const review = useTakeBack();
 	const state =
@@ -118,6 +126,14 @@ export function useKitPage(at: KitAt, from: KitPageFrom): KitPageScreenData {
 			fillReachOut: plain.fillReachOut,
 			getHelp: () => router.push("/crisis-resources"),
 			openItem,
+			openMaker: () => {
+				if (read.phase === "ready" && read.xolacerProfileId) {
+					router.push({
+						params: { profileId: read.xolacerProfileId },
+						pathname: "/xolacer/[profileId]",
+					});
+				}
+			},
 			putOnShelf: () => {
 				if (read.phase === "ready") {
 					router.push({
@@ -137,12 +153,25 @@ export function useKitPage(at: KitAt, from: KitPageFrom): KitPageScreenData {
 			},
 			removeItem: changes.removeItem,
 			removeKit: changes.removeKit,
+			report: () => {
+				if (read.phase === "ready") {
+					router.push({
+						params: {
+							...which,
+							surface: (read.installed
+								? "installed"
+								: "page") satisfies ReportSurface,
+						},
+						pathname: "/kits/report",
+					});
+				}
+			},
 			restoreItem: changes.restoreItem,
 			setTimerMinutes: plain.setTimerMinutes,
 			startTimer: plain.startTimer,
 			stopSharing: () => {
 				if (read.phase === "ready") {
-					stopSharing(read.kit.id);
+					stopSharing(read.kit.id, takeOut(read) ?? "link");
 				}
 			},
 			takeBack: () => {
@@ -153,6 +182,7 @@ export function useKitPage(at: KitAt, from: KitPageFrom): KitPageScreenData {
 			takeMakers: changes.takeMakers,
 			viewYourKits,
 		},
+		fix,
 		share,
 		state,
 	};

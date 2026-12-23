@@ -7,12 +7,13 @@ import { entriesMatching, queryWords } from "../library/search";
 import { memoryAccess, type ToolForKit, toolsForKit } from "../memory/gate";
 import { contentAvailable } from "./content";
 import {
-	entryUnchecked,
+	entryKeptFromAi,
 	installOf,
 	KEPT_FOR_COPIES,
 	sayableItem,
+	versionNumbered,
 } from "./installItems";
-import { linkOnlyTo } from "./links";
+import { itemTakenDown, keptFromAi, linkOnlyTo, mayRemix } from "./links";
 import { itemsShown } from "./page";
 import type { draftToolValidator, KitItem } from "./validators";
 
@@ -122,7 +123,7 @@ export async function ownTools(
 }
 
 /** "let_it_land" as a name: an exercise's title is its key. */
-const exerciseName = (title: string) =>
+export const exerciseName = (title: string) =>
 	fits(title.replaceAll("_", " "), KIT_LIMITS.itemFieldMaxChars);
 
 /** Something of Xolace's a kit from scratch can hold, and what it is, in a line. */
@@ -184,8 +185,8 @@ export async function xolaceItems(
 
 /**
  * The kit they're remixing: their installed kit, while it's still theirs to
- * use. Null when they don't have it, or it was taken down. The draft and the
- * save both check here.
+ * use. Null when they don't have it, it was taken down, or what they have was
+ * delisted (`mayRemix`). The draft and the save both check here.
  */
 export async function remixedKit(
 	ctx: QueryCtx,
@@ -203,7 +204,7 @@ export async function remixedKit(
 		return null;
 	}
 	const version = await ctx.db.get("kit_versions", install.versionId);
-	return version ? { install, kit, version } : null;
+	return version && mayRemix(kit, version) ? { install, kit, version } : null;
 }
 
 /** One item of the original as the remix starts with it; null when it can't. */
@@ -238,15 +239,17 @@ async function remixedItem(
 /**
  * The original's items as a remix starts with them, in its order: the ones they
  * removed from their kit are there, not picked, and so is what's past a kit's
- * limit, since a copy keeps what its maker dropped (#1243). Left behind: the original
+ * limit, since a copy keeps what its maker dropped (#1243). Left behind: one that was
+ * taken down (#1248), the original
  * maker's notes ("why it helped me" is theirs to say) and their piece, which
  * only they can put in a kit. An item whose content is gone stays as a plain
- * item. With personal memory off, an item they reworded starts in its maker's
- * words (`sayableItem`).
+ * item. One its maker dropped since a version that was delisted stays behind, as
+ * that whole version would (`mayRemix`). With personal memory off, an item they
+ * reworded starts in its maker's words (`sayableItem`).
  *
  * `unchecked` keys the items whose words Xolace never checked for them
- * (`entryUnchecked`, as Talk asks): a link-only kit's, or a version never
- * reviewed. The draft keeps those away from the model, since a stranger's
+ * (`entryKeptFromAi`, as Talk asks): a link-only kit's, a version never
+ * reviewed, or one that was delisted (#1247). The draft keeps those away from the model, since a stranger's
  * words never steer someone else's session (#1189).
  */
 export async function remixedItems(
@@ -266,18 +269,30 @@ export async function remixedItems(
 	const unchecked: string[] = [];
 	let room: number = KIT_LIMITS.itemsMax;
 	for (const item of await itemsShown(ctx, version, install, sayableItem)) {
-		const started = await remixedItem(ctx, profileId, item);
+		if (itemTakenDown(kit, item.itemKey)) {
+			continue;
+		}
+		const entry = install.items.find((e) => e.itemKey === item.itemKey);
+		// A removed one is shown in the words of the version they have.
+		const from =
+			entry && !entry.removed && entry.version !== version.number
+				? await versionNumbered(ctx, kit._id, entry.version)
+				: null;
+		const started =
+			from && !mayRemix(kit, from)
+				? null
+				: await remixedItem(ctx, profileId, item);
 		if (!started) {
 			continue;
 		}
 		const picked = !removed.has(item.itemKey) && room > 0;
 		tools.push({ ...started, picked });
 		room -= picked ? 1 : 0;
-		const entry = install.items.find((e) => e.itemKey === item.itemKey);
-		const neverChecked = entry
-			? await entryUnchecked(ctx, original, entry)
-			: linkOnlyTo(kit, version, profileId);
-		if (neverChecked) {
+		const kept = entry
+			? await entryKeptFromAi(ctx, original, entry)
+			: linkOnlyTo(kit, version, profileId) ||
+				keptFromAi(kit, version, profileId);
+		if (kept) {
 			unchecked.push(item.itemKey);
 		}
 	}

@@ -186,7 +186,7 @@ const AppContent = () => {
 	// biome-ignore lint/plugin/no-unreasoned-effect: reports each new screen to PostHog.
 	useEffect(() => {
 		const screen = screenName(pathname);
-		if (previousPathname.current !== screen) {
+		if (screen !== null && previousPathname.current !== screen) {
 			posthog.screen(screen, {
 				path: typeof params.path === "string" ? params.path : null,
 				previous_screen: previousPathname.current ?? null,

@@ -5,14 +5,15 @@ import { toast } from "sonner";
  * Convex rejects what the UI's gates missed (a stale view, a rule the UI doesn't
  * check), so every store action can fail. Editors run them through this: a toast
  * either way, and `true` only when the write landed, so a draft is kept on failure.
+ * What it says may depend on what the action answered.
  */
-export async function runAction(
-	action: () => Promise<unknown>,
-	success: string
+export async function runAction<T>(
+	action: () => Promise<T>,
+	success: string | ((result: T) => string)
 ): Promise<boolean> {
 	try {
-		await action();
-		toast.success(success);
+		const result = await action();
+		toast.success(typeof success === "string" ? success : success(result));
 		return true;
 	} catch (error) {
 		toast.error(errorMessage(error));

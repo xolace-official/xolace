@@ -1,5 +1,7 @@
+import type { Id } from "@xolace/backend/dataModel";
 import type { DevState } from "@/dev/dev-state";
 import { FixtureKitPage } from "./fixture-kit-page";
+import { FixtureReport } from "./fixture-report";
 import { FixtureShareAsk } from "./fixture-share-ask";
 import { FixtureShelf } from "./fixture-shelf";
 import { FixtureYourKits } from "./fixture-your-kits";
@@ -13,6 +15,7 @@ import {
 	INSTALLED_PERSON,
 	INSTALLED_REMOVED,
 	REMIX_KIT,
+	TEAM_KIT,
 	XOLACER_KIT,
 } from "./fixtures";
 import { EMPTY_SHELF, SHELF } from "./fixtures-shelf";
@@ -32,7 +35,15 @@ export const devStates: readonly DevState[] = [
 	{
 		id: "kit-xolacer",
 		options: PAGE,
-		Screen: () => <FixtureKitPage state={{ ...FOUND, kit: XOLACER_KIT }} />,
+		Screen: () => (
+			<FixtureKitPage
+				state={{
+					...FOUND,
+					kit: XOLACER_KIT,
+					xolacerProfileId: "profile_ama" as Id<"emotional_profiles">,
+				}}
+			/>
+		),
 		title: "Kit page: a Xolacer's, unknown cover and item kind",
 	},
 	{
@@ -107,6 +118,16 @@ export const devStates: readonly DevState[] = [
 		title: "Before you send it: name, two parts, a piece",
 	},
 	{
+		id: "kit-share-ask-fix",
+		Screen: () => (
+			<FixtureShareAsk
+				ask={{ firstName: false, flagged: 1, piece: true }}
+				fix
+			/>
+		),
+		title: "Before a closed link's fix goes to the team: one part, a piece",
+	},
+	{
 		id: "kit-share-ask-unread",
 		Screen: () => (
 			<FixtureShareAsk
@@ -119,16 +140,173 @@ export const devStates: readonly DevState[] = [
 		id: "kit-yours",
 		options: PAGE,
 		Screen: () => (
-			<FixtureKitPage state={{ ...FOUND, isMaker: true, kit: XOLACER_KIT }} />
+			<FixtureKitPage
+				state={{
+					...FOUND,
+					isMaker: true,
+					kit: XOLACER_KIT,
+					onShelf: true,
+				}}
+			/>
 		),
-		title: "Kit page: your own kit",
+		title: "Kit page: your own kit, on the shelf",
+	},
+	{
+		id: "kit-yours-delisted-report",
+		options: PAGE,
+		Screen: () => (
+			<FixtureKitPage
+				state={{
+					...FOUND,
+					canEdit: true,
+					canShare: false,
+					delisted: { by: "report" },
+					isMaker: true,
+				}}
+			/>
+		),
+		title: "Kit page: your own kit, off the shelf by a report",
+	},
+	{
+		id: "kit-yours-delisted",
+		options: PAGE,
+		Screen: () => (
+			<FixtureKitPage
+				state={{
+					...FOUND,
+					canEdit: true,
+					canShare: false,
+					canSubmit: true,
+					delisted: {
+						by: "team",
+						note: "Take out the part about skipping dinner.",
+						reason: "fasting",
+					},
+					isMaker: true,
+				}}
+			/>
+		),
+		title: "Kit page: your own kit, off the shelf by the team, changed since",
+	},
+	{
+		id: "kit-yours-item-taken-down",
+		options: PAGE,
+		Screen: () => (
+			<FixtureKitPage
+				state={{
+					...FOUND,
+					canEdit: true,
+					canShare: false,
+					delisted: {
+						by: "team",
+						item: "Skip dinner",
+						paused: true,
+						reason: "eating_disorders",
+					},
+					isMaker: true,
+				}}
+			/>
+		),
+		title: "Kit page: your own kit, one item taken down",
+	},
+	{
+		id: "kit-yours-held-back",
+		options: PAGE,
+		Screen: () => (
+			<FixtureKitPage
+				state={{
+					...FOUND,
+					canEdit: true,
+					canShare: false,
+					heldBack: {
+						items: ["Skip dinner", "Walk until you're tired"],
+						name: true,
+					},
+					isMaker: true,
+				}}
+			/>
+		),
+		title: "Kit page: your remix of a kit that was taken down",
+	},
+	{
+		id: "kit-yours-taken-down",
+		options: PAGE,
+		Screen: () => (
+			<FixtureKitPage
+				state={{
+					...FOUND,
+					canShare: false,
+					isMaker: true,
+					kit: { ...TEAM_KIT, items: [] },
+					takenDown: {
+						note: "It tells people where to buy pills.",
+						reason: "illegal",
+					},
+				}}
+			/>
+		),
+		title: "Kit page: your own kit, taken down",
+	},
+	{
+		id: "kit-yours-delisted-link",
+		options: PAGE,
+		Screen: () => (
+			<FixtureKitPage
+				state={{
+					...FOUND,
+					canEdit: true,
+					canSendFix: true,
+					canShare: false,
+					delisted: {
+						by: "team",
+						linkFix: true,
+						linkOnly: true,
+						note: "Take out the part about skipping dinner.",
+						reason: "fasting",
+					},
+					isMaker: true,
+				}}
+			/>
+		),
+		title: "Kit page: your own kit, its link closed by the team, changed since",
+	},
+	{
+		id: "kit-yours-link-rejected",
+		options: PAGE,
+		Screen: () => (
+			<FixtureKitPage
+				state={{
+					...FOUND,
+					canEdit: true,
+					canShare: false,
+					delisted: { by: "team", linkFix: true, linkOnly: true },
+					isMaker: true,
+					review: {
+						canAppeal: true,
+						reason: "fasting",
+						state: "link_rejected",
+					},
+				}}
+			/>
+		),
+		title: "Kit page: your own kit, its link staying closed",
+	},
+	{
+		id: "kit-report",
+		Screen: FixtureReport,
+		title: "Report a kit: what's wrong, what could hurt, then keep or hide",
 	},
 	{
 		id: "kit-installed",
 		options: PAGE,
 		Screen: () => (
 			<FixtureKitPage
-				state={{ ...FOUND, installed: INSTALLED, kit: GONE_KIT }}
+				state={{
+					...FOUND,
+					canRemix: true,
+					installed: INSTALLED,
+					kit: GONE_KIT,
+				}}
 			/>
 		),
 		title: "Kit page: added, with an exercise that's gone",
@@ -219,6 +397,34 @@ export const devStates: readonly DevState[] = [
 		Screen: () => (
 			<FixtureYourKits
 				remixed={[{ kitName: "First week on campus", times: 1 }]}
+				reviewed={[
+					{
+						id: "n1",
+						kind: "delisted_by_report",
+						kitId: "k1",
+						kitName: "Exam night",
+					},
+					{
+						id: "n2",
+						kind: "report_looked_at",
+						kitId: "k2",
+						kitName: "Slow Sundays",
+					},
+					{
+						id: "n3",
+						item: "Skip dinner",
+						kind: "item_taken_down",
+						kitId: "k3",
+						kitName: "Finals week",
+						reason: "eating_disorders",
+					},
+					{
+						id: "n4",
+						kind: "copy_taken_down",
+						kitId: "k4",
+						kitName: "All-nighter",
+					},
+				]}
 				state={{
 					installed: YOUR_INSTALLED,
 					made: YOUR_MADE,

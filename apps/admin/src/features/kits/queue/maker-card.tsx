@@ -1,3 +1,5 @@
+"use client";
+
 import { Badge } from "@xolace/ui/components/badge";
 import {
 	Card,
@@ -7,18 +9,25 @@ import {
 } from "@xolace/ui/components/card";
 import type { Route } from "next";
 import Link from "next/link";
+import type { ReactNode } from "react";
+import { useHourNow } from "@/features/shell/use-hour-now";
+import { isEntered } from "../all/kits-model";
 import { makerLine, type ShelfKit } from "../shelf-model";
 import { type StaffMaker, standingLine } from "./review-model";
 
 /** Who made a kit, the credit it would show, and how they stand. */
 export function MakerCard({
+	children,
 	credit,
 	maker,
 }: {
+	/** What an admin can do about them here. */
+	children?: ReactNode;
 	credit: ShelfKit["credit"];
 	maker: StaffMaker;
 }) {
 	const { profileId } = maker;
+	const now = useHourNow();
 	return (
 		<Card size="sm">
 			<CardHeader>
@@ -26,10 +35,18 @@ export function MakerCard({
 			</CardHeader>
 			<CardContent className="flex flex-col gap-2">
 				<p>{makerLine({ credit, makerType: maker.type })}</p>
-				<p className="text-ink-muted">{standingLine(maker)}</p>
+				<p className="text-ink-muted">
+					{isEntered({ maker })
+						? "Entered by an admin: there's no account behind it"
+						: standingLine(maker, now)}
+				</p>
 				{maker.paused ? (
 					<div>
-						<Badge variant="coral">Paused from submitting</Badge>
+						<Badge variant="coral">
+							{maker.pausedFor
+								? "Paused from submitting, by the delistings"
+								: "Paused from submitting"}
+						</Badge>
 					</div>
 				) : null}
 				{profileId ? (
@@ -40,6 +57,7 @@ export function MakerCard({
 						{profileId}
 					</Link>
 				) : null}
+				{children ? <div>{children}</div> : null}
 			</CardContent>
 		</Card>
 	);

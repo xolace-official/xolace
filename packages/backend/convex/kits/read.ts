@@ -2,6 +2,7 @@ import type { Infer } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
 import { shownUnchecked } from "./installItems";
+import { itemTakenDown } from "./links";
 import { clientMaker, remixOf } from "./remix";
 import type {
 	clientItemValidator,
@@ -12,7 +13,8 @@ import type {
 
 /**
  * What a client may see of a kit. Every client read builds its return here,
- * so the maker's id never leaves the server: only the credit snapshot does.
+ * so the maker's id never leaves the server: only the credit snapshot does. The
+ * one exception is `./page.ts`, for a vouched Xolacer's public profile.
  */
 
 export type ClientNeed = Infer<typeof clientNeedValidator>;
@@ -71,8 +73,8 @@ export async function listedKit(
 
 /**
  * A kit of theirs they may still change, in the version they last saved, or
- * null (#1240): off the shelf that's its live one, on it the one that waits to
- * be reviewed (#1245), if they saved any since. A delisted one joins with #1247.
+ * null (#1240): off the shelf that's its live one, on it or delisted the one that
+ * waits to be reviewed (#1245, #1247), if they saved any since.
  */
 export async function ownKit(
 	ctx: QueryCtx,
@@ -80,11 +82,17 @@ export async function ownKit(
 	profileId: Id<"emotional_profiles">
 ): Promise<{ kit: Doc<"kits">; version: Doc<"kit_versions"> } | null> {
 	const theirs =
-		kit?.makerUserId === profileId &&
-		(kit.shelf === "none" || kit.shelf === "listed");
+		kit?.makerUserId === profileId && (kit.shelf === "none" || keepsLive(kit));
 	const version = theirs ? await savedVersion(ctx, kit) : null;
 	return kit && version ? { kit, version } : null;
 }
+
+/**
+ * Whether `liveVersionId` is what others have, so what its maker saves waits
+ * beside it for a review: on the shelf, or delisted.
+ */
+export const keepsLive = ({ shelf }: Pick<Doc<"kits">, "shelf">): boolean =>
+	shelf === "listed" || shelf === "delisted";
 
 /** The version of a kit its maker last saved: what they see and edit. */
 export async function savedVersion(
@@ -113,9 +121,16 @@ export async function kitCard(
 	return {
 		coverKey: version.coverKey,
 		id: kit._id,
-		itemKinds: version.items.map((i) => i.kind),
+		itemKinds: version.items
+			.filter(({ itemKey }) => !itemTakenDown(kit, itemKey))
+			.map((i) => i.kind),
 		...(unchecked ? { linkOnly: true as const } : {}),
-		maker: clientMaker(kit, viewer && { unchecked, viewerId: viewer.id }),
+		maker: await clientMaker(
+			ctx,
+			kit,
+			version,
+			viewer && { unchecked, viewerId: viewer.id }
+		),
 		name: version.name,
 		needs: await clientNeeds(ctx, kit.needs),
 		...(remix ? { remixOf: remix } : {}),

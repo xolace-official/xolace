@@ -153,6 +153,7 @@ the agent's **Voice settings** in ElevenLabs. Every agent needs it, prod's inclu
 | `REVENUECAT_PROJECT_ID` | The RevenueCat project that key belongs to | The project id |
 | `REVENUECAT_ALLOW_TEST_STORE` | `true` grants RevenueCat Test Store purchases of packs and gifts. App Store and Play sandbox purchases are granted everywhere without it, so TestFlight and App Review work against prod. Replaces `REVENUECAT_PACKS_ALLOW_SANDBOX`, which nothing reads | `true` on staging and dev; never set on prod |
 | `GIFT_LOOKUP_SECRET` | Bearer secret the website's gift page sends to `POST /gifts/lookup` (#1037). Unset rejects every lookup | New random value; the website deployment pointed at staging must send the same |
+| `KIT_REPORT_SECRET` | Bearer secret the website sends to `POST /kits/report` when someone reports a kit (#1247). Unset rejects every report | New random value; the website deployment pointed at staging must send the same |
 | `R2_ACCESS_KEY_ID` | Cloudflare R2 (audio tracks) | Dev bucket OK |
 | `R2_SECRET_ACCESS_KEY` | Cloudflare R2 | Dev bucket OK |
 | `R2_ENDPOINT` | Cloudflare R2 | Dev bucket OK |

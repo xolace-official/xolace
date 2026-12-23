@@ -25,6 +25,12 @@ export const devStates: readonly DevState[] = [
 		title: "Put it on the shelf: nothing to change",
 	},
 	{
+		id: "kit-submit-xolacer",
+		options: SUBMIT,
+		Screen: () => <FixtureSubmit makerType="xolacer" />,
+		title: "Put it on the shelf: a Xolacer's, which links to their profile",
+	},
+	{
 		id: "kit-submit-change",
 		options: SUBMIT,
 		Screen: () => <FixtureSubmit wording={FLAGGED} />,

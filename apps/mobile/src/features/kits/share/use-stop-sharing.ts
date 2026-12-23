@@ -7,22 +7,27 @@ import { useSingleFlight } from "@/lib/use-single-flight";
 import { KIT_PAGE } from "../copy";
 import { KIT_SHARE } from "./copy";
 
-/** "Stop sharing", after its confirm: the link closes for good (#1240). */
+/**
+ * "Stop sharing", after its confirm: the link closes for good (#1240). On a kit
+ * that's on the shelf it's "Take it off the shelf", the link with it (#1246).
+ */
 export function useStopSharing() {
 	const stop = useMutation(api.kits.share.stop);
 	const stopping = useSingleFlight();
-	return (kitId: string) =>
+	return (kitId: string, from: "link" | "shelf") =>
 		stopping.run(async () => {
+			const copy = from === "shelf" ? KIT_SHARE.offShelf : KIT_SHARE.stop;
+			const which = from === "shelf" ? { kitId, offShelf: true } : { kitId };
 			try {
-				const { ok } = await stop({ kitId });
+				const { ok } = await stop(which);
 				if (ok) {
-					toast(KIT_SHARE.stop.done, { haptic: playSoftPress });
+					toast(copy.done, { haptic: playSoftPress });
 				} else {
 					toast(KIT_PAGE.closed, { variant: "warning" });
 				}
 			} catch (error) {
 				captureException(error);
-				toast(KIT_SHARE.stop.failed, { variant: "danger" });
+				toast(copy.failed, { variant: "danger" });
 			}
 		});
 }

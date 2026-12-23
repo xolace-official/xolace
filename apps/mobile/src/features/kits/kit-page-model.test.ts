@@ -1,3 +1,4 @@
+import type { Id } from "@xolace/backend/dataModel";
 import { describe, expect, it } from "vitest";
 import type { KitPageItem } from "@/components/support-kit/support-kit-model";
 import {
@@ -20,10 +21,20 @@ import {
 	itemOpen,
 	kitPageFrom,
 	pageState,
+	takeOut,
 	toolFor,
 } from "./kit-page-model";
 import { reviewBody } from "./review-state";
 import { KIT_SUBMIT } from "./submit/copy";
+
+describe("takeOut", () => {
+	it("offers a maker one way to take their kit back: off the shelf, or its link closed", () => {
+		expect(takeOut({ onShelf: true, sharing: false })).toBe("shelf");
+		expect(takeOut({ onShelf: true, sharing: true })).toBe("shelf");
+		expect(takeOut({ onShelf: false, sharing: true })).toBe("link");
+		expect(takeOut({ onShelf: false, sharing: false })).toBeNull();
+	});
+});
 
 describe("pageState", () => {
 	it("is loading until the read answers", () => {
@@ -40,6 +51,8 @@ describe("pageState", () => {
 			})
 		).toEqual({
 			canEdit: false,
+			canRemix: false,
+			canSendFix: false,
 			canShare: true,
 			canSubmit: false,
 			contacts: {},
@@ -67,6 +80,20 @@ describe("pageState", () => {
 		).toMatchObject({ installed: INSTALLED, phase: "ready" });
 	});
 
+	it("leads to a Xolacer's profile only when the server says whose it is", () => {
+		const page = {
+			canShare: true,
+			isMaker: false,
+			kind: "shelf" as const,
+			kit: XOLACER_KIT,
+		};
+		const profileId = "profile_ama" as Id<"emotional_profiles">;
+		expect(pageState({ ...page, xolacerProfileId: profileId })).toMatchObject({
+			xolacerProfileId: profileId,
+		});
+		expect(pageState(page)).not.toHaveProperty("xolacerProfileId");
+	});
+
 	it("says where their kit stands with the team, and nothing for a state it doesn't know", () => {
 		const page = (state: string) =>
 			pageState({
@@ -86,7 +113,72 @@ describe("pageState", () => {
 		expect(page("update_rejected")).toMatchObject({
 			review: { state: "update_rejected" },
 		});
+		expect(page("link_rejected")).toMatchObject({
+			review: { state: "link_rejected" },
+		});
 		expect(page("escalated")).toMatchObject({ review: null });
+	});
+
+	it("doesn't ask them to send the new version of one that can't go out", () => {
+		const page = {
+			canShare: false,
+			isMaker: true,
+			kind: "link_only" as const,
+			kit: TEAM_KIT,
+			unsent: true as const,
+		};
+		expect(pageState(page)).toMatchObject({ unsent: true });
+		expect(
+			pageState({ ...page, heldBack: { items: ["Skip dinner"] } })
+		).toMatchObject({ heldBack: { items: ["Skip dinner"] }, unsent: false });
+	});
+
+	it("tells a maker their kit is off the shelf, and says nothing of it on any other", () => {
+		const page = {
+			canEdit: true as const,
+			canShare: false,
+			isMaker: true,
+			kind: "shelf" as const,
+			kit: TEAM_KIT,
+		};
+		expect(
+			pageState({ ...page, delisted: { by: "team", reason: "fasting" } })
+		).toMatchObject({ delisted: { by: "team", reason: "fasting" } });
+		expect(pageState(page)).not.toHaveProperty("delisted");
+	});
+
+	it("tells a maker their kit was taken down, and why (#1248)", () => {
+		const page = {
+			canShare: false,
+			isMaker: true,
+			kind: "shelf" as const,
+			kit: { ...TEAM_KIT, items: [] },
+			takenDown: { note: "It sells pills", reason: "illegal" as const },
+		};
+		expect(pageState(page)).toMatchObject({
+			canEdit: false,
+			canShare: false,
+			takenDown: { note: "It sells pills", reason: "illegal" },
+		});
+	});
+
+	it("sends a fix for its link alone, not for the shelf, when that's all it can open", () => {
+		const page = {
+			canShare: false,
+			canSubmit: true as const,
+			isMaker: true,
+			kind: "shelf" as const,
+			kit: TEAM_KIT,
+		};
+		expect(
+			pageState({
+				...page,
+				delisted: { by: "team", linkFix: true, linkOnly: true },
+			})
+		).toMatchObject({ canSendFix: true, canSubmit: false });
+		expect(
+			pageState({ ...page, delisted: { by: "team", linkOnly: true } })
+		).toMatchObject({ canSendFix: false, canSubmit: true });
 	});
 
 	it("on a closed kit of theirs, says that, and no review says the version before is still up", () => {

@@ -1,6 +1,8 @@
 /** Every string on the kits shelf (#1192, #1237). The team writes the season's title and the needs. */
 export const KIT_SHELF = {
 	all: "All",
+	/** On a Xolacer's profile (#1246). */
+	byXolacer: "Their kits",
 	closed: "Kits aren't available right now",
 	empty: "No kits here yet. Check back soon.",
 	filter: "Kits for",

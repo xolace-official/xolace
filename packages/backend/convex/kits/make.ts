@@ -1,8 +1,7 @@
 import { type Infer, v } from "convex/values";
-import type { Doc, Id } from "../_generated/dataModel";
+import type { Id } from "../_generated/dataModel";
 import {
 	internalQuery,
-	type MutationCtx,
 	mutation,
 	type QueryCtx,
 	query,
@@ -10,9 +9,10 @@ import {
 import { awardAchievement } from "../achievements/award";
 import { requireAuth } from "../lib/auth";
 import { clientNow, queryNowArg } from "../lib/queryClock";
-import { KIT_COVER_KEYS, KIT_LIMITS, KIT_TIMER_MINUTES } from "../lib/shared";
+import { KIT_LIMITS } from "../lib/shared";
 import { memoryAccess, ownToolChain } from "../memory/gate";
 import { captureKit, madeFromSent } from "./analytics";
+import { ancestorsWith } from "./ancestors";
 import { contentAvailable } from "./content";
 import { activeNeeds } from "./curation";
 import {
@@ -33,19 +33,21 @@ import {
 	refused,
 	unavailable,
 } from "./installItems";
-import { fitsLimit, fitWords } from "./itemWords";
+import { keptKit, needsFit, newKey, originKeys, stableKeys } from "./kept";
 import { lighterToday } from "./lighterToday";
+import { holdsTakenDown, itemTakenDown } from "./links";
 import { noteRemix } from "./notices";
 import { addMakerTools } from "./ownTools";
-import { ownKit } from "./read";
+import { keepsLive, ownKit } from "./read";
+import { isXolacerNow } from "./standing";
 import { kitsEnabled } from "./switch";
-import { moveMakersCopy, sameKit, sameOpens, sameWords } from "./updates";
+import { withoutTakenDown } from "./takenWords";
+import { moveMakersCopy, sameKit, sameWords } from "./updates";
 import {
 	clientNeedValidator,
 	draftToolValidator,
 	editingItemValidator,
 	type KitItem,
-	type MadeItem,
 	madeFromValidator,
 	madeItemValidator,
 } from "./validators";
@@ -224,43 +226,6 @@ export const draftInput = internalQuery({
 	returns: draftInputResult,
 });
 
-/** The item as it's kept (`fitWords`), by the key it's to have; null past a limit. */
-function keptItem(item: MadeItem, itemKey: string): KitItem | null {
-	const words = fitWords(item);
-	const note = item.note?.trim();
-	if (
-		!(
-			words &&
-			fitsLimit(note ?? "", KIT_LIMITS.noteMaxChars, 0) &&
-			actionFits(item)
-		)
-	) {
-		return null;
-	}
-	const { note: _, toolId: __, ...rest } = item;
-	return { ...rest, ...words, ...(note ? { note } : {}), itemKey };
-}
-
-/** The kit's own words and items as they're kept; null past a limit the app also holds. */
-function keptKit(
-	kit: { coverKey: string; forWhen: string; items: MadeItem[]; name: string },
-	keyOf: (item: MadeItem) => string
-) {
-	const name = kit.name.trim();
-	const forWhen = kit.forWhen.trim();
-	const items = kit.items
-		.map((item) => keptItem(item, keyOf(item)))
-		.filter((item) => item !== null);
-	const fits =
-		fitsLimit(name, KIT_LIMITS.nameMaxChars) &&
-		fitsLimit(forWhen, KIT_LIMITS.forWhenMaxChars) &&
-		KIT_COVER_KEYS.some((key) => key === kit.coverKey) &&
-		items.length === kit.items.length &&
-		items.length >= KIT_LIMITS.itemsMin &&
-		items.length <= KIT_LIMITS.itemsMax;
-	return fits ? { coverKey: kit.coverKey, forWhen, items, name } : null;
-}
-
 /** What each item opens is there for the maker to give; a piece only their own. */
 export async function allThere(
 	ctx: QueryCtx,
@@ -277,21 +242,6 @@ export async function allThere(
 		}
 	}
 	return true;
-}
-
-function actionFits(item: MadeItem): boolean {
-	const action = item.kind === "plain" ? item.action : undefined;
-	if (action?.kind === "timer") {
-		return (
-			Number.isInteger(action.minutes) &&
-			action.minutes >= KIT_TIMER_MINUTES.min &&
-			action.minutes <= KIT_TIMER_MINUTES.max
-		);
-	}
-	return (
-		action === undefined ||
-		fitsLimit(action.slot.trim(), KIT_LIMITS.itemFieldMaxChars)
-	);
 }
 
 /**
@@ -318,30 +268,6 @@ async function ownToolsOf(
 	return own;
 }
 
-async function needsFit(ctx: QueryCtx, slugs: string[]): Promise<boolean> {
-	if (
-		slugs.length < KIT_LIMITS.needsMin ||
-		slugs.length > KIT_LIMITS.needsMax ||
-		new Set(slugs).size !== slugs.length
-	) {
-		return false;
-	}
-	const known = new Set((await activeNeeds(ctx)).map((need) => need.slug));
-	return slugs.every((slug) => known.has(slug));
-}
-
-/** A Xolacer's kit says so, like the rest of what they make here. */
-async function makerTypeOf(
-	ctx: MutationCtx,
-	profileId: Id<"emotional_profiles">
-): Promise<Doc<"kits">["makerType"]> {
-	const xolacer = await ctx.db
-		.query("xolacer_profiles")
-		.withIndex("by_profile", (q) => q.eq("emotionalProfileId", profileId))
-		.first();
-	return xolacer?.active && xolacer.complete ? "xolacer" : "user";
-}
-
 const saveResult = v.union(
 	v.object({
 		installId: v.id("kit_installs"),
@@ -354,7 +280,8 @@ const saveResult = v.union(
 		/**
 		 * `closed`: kits are off, or the kit they're remixing isn't theirs any
 		 * more. `invalid`: past a limit the app also holds.
-		 * `unavailable`: content an item opens is gone.
+		 * `unavailable`: content an item opens is gone, or too few are left
+		 * without what was taken down since the draft (#1248).
 		 */
 		code: v.union(
 			v.literal("closed"),
@@ -369,7 +296,9 @@ const saveResult = v.union(
  * Save a made kit: private to its maker until they share it (#1240), so it has
  * no credit yet and reads as a draft. `prompted` says Xolace offered it. A
  * remix keeps which kit it came from; that kit's maker gets one quiet note for
- * the first a person saves. The app asks `care.check` before this.
+ * the first a person saves, and its items keep the keys they have there, so what
+ * is taken down later is found in it (`./takenWords.ts`, #1248). The app asks
+ * `care.check` before this.
  */
 export const save = mutation({
 	args: {
@@ -390,14 +319,6 @@ export const save = mutation({
 		if (!kitsEnabled()) {
 			return closed;
 		}
-		const kept = keptKit(args, () => crypto.randomUUID());
-		if (!(kept && (await needsFit(ctx, args.needs)))) {
-			return invalid;
-		}
-		const { items } = kept;
-		if (!(await allThere(ctx, profile._id, items))) {
-			return unavailable;
-		}
 		const original =
 			args.from === "remix"
 				? await remixedKit(ctx, profile._id, args.remixOfKitId)
@@ -405,37 +326,56 @@ export const save = mutation({
 		if (args.from === "remix" && !original) {
 			return closed;
 		}
+		const kept = keptKit(args, original ? originKeys(original) : newKey);
+		if (!(kept && (await needsFit(ctx, args.needs)))) {
+			return invalid;
+		}
+		// Taken down since the draft: a remix never starts with it.
+		const items = original
+			? await withoutTakenDown(ctx, original.kit, kept.items)
+			: kept.items;
+		if (
+			items.length < KIT_LIMITS.itemsMin ||
+			!(await allThere(ctx, profile._id, items))
+		) {
+			return unavailable;
+		}
 		const now = Date.now();
 		const kitId = await ctx.db.insert("kits", {
 			coverKey: args.coverKey,
 			createdAt: now,
-			makerType: await makerTypeOf(ctx, profile._id),
+			makerType: (await isXolacerNow(ctx, profile._id)) ? "xolacer" : "user",
 			makerUserId: profile._id,
 			needs: args.needs,
-			...(original ? { remixOfKitId: original.kit._id } : {}),
+			...(original
+				? {
+						ancestorKitIds: ancestorsWith(original.kit),
+						remixOfKitId: original.kit._id,
+					}
+				: {}),
 			shelf: "none",
 		});
 		const version = { items, number: 1 };
 		const versionId = await ctx.db.insert("kit_versions", {
-			...version,
 			...kept,
+			...version,
 			createdAt: now,
 			kitId,
 			language: "en",
 			needs: args.needs,
 		});
 		await ctx.db.patch("kits", kitId, { liveVersionId: versionId });
+		// Every item was kept, or the save was refused above.
+		const toolOf = new Map(
+			kept.items.map(({ itemKey }, at) => [itemKey, args.items[at]?.toolId])
+		);
 		const { installId } = await installVersion(ctx, profile._id, {
 			kit: { _id: kitId },
 			now,
 			own: await ownToolsOf(
 				ctx,
 				profile._id,
-				// Every item was kept, or the save was refused above.
-				items.map(({ itemKey }, at) => ({
-					itemKey,
-					toolId: args.items[at]?.toolId,
-				})),
+				items.map(({ itemKey }) => ({ itemKey, toolId: toolOf.get(itemKey) })),
 				now
 			),
 			version: { ...version, _id: versionId },
@@ -488,7 +428,7 @@ async function kitToEdit(
  * A kit they made, as they edit it (#1243): the version they last saved, then the tools of
  * theirs it doesn't hold, to add. Every item has the words it has for others.
  * What they wrote on their own copy, or on a tool of theirs it stands for, may
- * name people and never starts here. Null when it isn't theirs to edit.
+ * name people and never starts here, nor does an item that was taken down (#1248). Null when it isn't theirs to edit.
  */
 export const editing = query({
 	args: { kitId: v.string(), now: queryNowArg },
@@ -499,9 +439,9 @@ export const editing = query({
 			return null;
 		}
 		const { install, kit, version } = found;
-		const items: Infer<typeof editingItemValidator>[] = version.items.map(
-			(item) => ({ ...item, key: item.itemKey, picked: true })
-		);
+		const items: Infer<typeof editingItemValidator>[] = version.items
+			.filter(({ itemKey }) => !itemTakenDown(kit, itemKey))
+			.map((item) => ({ ...item, key: item.itemKey, picked: true }));
 		const inKit = new Set(version.items.map((item) => item.itemKey));
 		const theirs = install
 			? install.items.filter((entry) => entry.own)
@@ -528,7 +468,8 @@ export const editing = query({
 			forWhen,
 			items,
 			name,
-			...(kit.shelf === "listed" ? { onShelf: true as const } : {}),
+			...(kit.shelf === "delisted" ? { delisted: true as const } : {}),
+			...(keepsLive(kit) ? { onShelf: true as const } : {}),
 			versionId: version._id,
 		};
 	},
@@ -536,10 +477,12 @@ export const editing = query({
 		v.null(),
 		v.object({
 			coverKey: v.string(),
+			/** Delisted: no one else has a version to keep on the shelf (#1247). */
+			delisted: v.optional(v.literal(true)),
 			forWhen: v.string(),
 			items: v.array(editingItemValidator),
 			name: v.string(),
-			/** Listed: what they save waits for a review before anyone gets it (#1245). */
+			/** Listed or delisted: what they save waits for a review before anyone gets it (#1245). */
 			onShelf: v.optional(v.literal(true)),
 			/** The version this is, for `saveVersion`. */
 			versionId: v.id("kit_versions"),
@@ -549,7 +492,7 @@ export const editing = query({
 
 /**
  * Save changes to a kit they made (#1243): the next version, live at once off
- * the shelf. On the shelf it waits as the pending one (#1245): what's listed, and
+ * the shelf. On the shelf, or delisted, it waits as the pending one (#1245): what's listed, and
  * everyone who has it, stays as it is until the maker sends it for review, which
  * saving never does, and it's approved. Either way their own copy, if they kept one, moves to it. An item sent with its `itemKey` stays that item
  * while it opens the same thing; opening something else makes it another one,
@@ -558,7 +501,8 @@ export const editing = query({
  * link doesn't open it, until its maker sends it (`share.link`). Saving the
  * same words again makes no version, and going back to the ones on the shelf
  * leaves nothing to review. `closed` when it isn't theirs to edit, `changed`
- * when they saved another version after the one this started from.
+ * when they saved another version after the one this started from, or an item it
+ * has was taken down meanwhile.
  */
 export const saveVersion = mutation({
 	args: {
@@ -578,17 +522,12 @@ export const saveVersion = mutation({
 		}
 		const { install, kit, version: saved } = found;
 		const before = new Map(saved.items.map((item) => [item.itemKey, item]));
-		const taken = new Set<string>();
-		const kept = keptKit(args, (item) => {
-			const was = item.itemKey ? before.get(item.itemKey) : undefined;
-			if (was && !taken.has(was.itemKey) && sameOpens(was, item)) {
-				taken.add(was.itemKey);
-				return was.itemKey;
-			}
-			return crypto.randomUUID();
-		});
+		const kept = keptKit(args, stableKeys(before));
 		if (!kept) {
 			return invalid;
+		}
+		if (holdsTakenDown(kit, kept)) {
+			return refused("changed");
 		}
 		if (sameKit(kept, saved)) {
 			return done;
@@ -637,7 +576,7 @@ export const saveVersion = mutation({
 			needs: kit.needs,
 			number: (newest ?? saved).number + 1,
 		});
-		if (kit.shelf === "listed") {
+		if (keepsLive(kit)) {
 			const listed =
 				kit.liveVersionId &&
 				(await ctx.db.get("kit_versions", kit.liveVersionId));

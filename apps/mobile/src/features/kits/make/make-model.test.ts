@@ -193,7 +193,7 @@ describe("the other ways in (#1239)", () => {
 		});
 	});
 
-	it("a remix saves which kit it came from, and a timer it started with", () => {
+	it("a remix saves which kit it came from, each item's key there, and a timer it started with", () => {
 		const timed = {
 			...call,
 			action: { kind: "timer", minutes: 10 },
@@ -203,11 +203,18 @@ describe("the other ways in (#1239)", () => {
 			"remix"
 		);
 		expect(remix.items[0]?.from).toBe("kit");
+		const reworded = editItem(remix, "call", words({ name: "Ring a pal" }));
 		expect(
-			saveArgs(remix, { ...AT, from: "remix", remixOfKitId: "kit_1" })
+			saveArgs(reworded, { ...AT, from: "remix", remixOfKitId: "kit_1" })
 		).toMatchObject({
 			from: "remix",
-			items: [{ action: { kind: "timer", minutes: 10 } }],
+			items: [
+				{
+					action: { kind: "timer", minutes: 10 },
+					itemKey: "call",
+					name: "Ring a pal",
+				},
+			],
 			remixOfKitId: "kit_1",
 		});
 	});
@@ -341,5 +348,9 @@ describe("changing a kit they made (#1243)", () => {
 		const listed: MakeKit = { ...editing, onShelf: true };
 		expect(overviewLine(listed)).toBe(undrafted.editOnShelf);
 		expect(wordsLine(listed)).toBe(said.editOnShelf);
+		// Delisted, there's no version on the shelf for anyone to keep (#1247).
+		const delisted: MakeKit = { ...listed, delisted: true };
+		expect(overviewLine(delisted)).toBe(undrafted.editDelisted);
+		expect(wordsLine(delisted)).toBe(said.editOnShelf);
 	});
 });

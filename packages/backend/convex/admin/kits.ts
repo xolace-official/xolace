@@ -1,10 +1,14 @@
 import { type Infer, v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
+import { delistKit } from "../kits/delist";
 import { madeState } from "../kits/mine";
 import { neverShared } from "../kits/neverShared";
 import { noteReview } from "../kits/notices";
+import { keepsLive } from "../kits/read";
 import { decidedOn, lastSent } from "../kits/reviews";
+import { makerPaused } from "../kits/standing";
+import { sameKit } from "../kits/updates";
 import {
 	creditValidator,
 	makerTypeValidator,
@@ -16,16 +20,27 @@ import {
 import { adminMutation, adminQuery } from "../lib/adminAuth";
 import { KIT_REVIEW } from "../lib/shared";
 import { ADMIN_LIST_LIMIT } from "./edits";
-import { decisionOf, listOnShelf, refuse } from "./kitDecision";
+import { decisionOf, listOnShelf, refuse, reopenLink } from "./kitDecision";
 import { kitDiff, kitDiffValidator } from "./kitDiff";
+import {
+	auditRow,
+	canDelist,
+	casesOf,
+	kitCaseValidator,
+	staffDelisting,
+	staffDelistingValidator,
+} from "./kitReports";
+import { staffTakedowns, staffTakedownValidator } from "./kitTakedowns";
 import {
 	staffMaker,
 	staffMakerValidator,
+	staffMayRead,
 	staffReview,
 	staffReviewValidator,
 	staffVersion,
 	staffVersionValidator,
 } from "./kitView";
+import { isMaker, ownsKit } from "./ownKit";
 
 /**
  * Admin's Queue and Kits screens (#1244, #1228). An admin decides on the exact
@@ -51,25 +66,40 @@ const kitVersionValidator = v.object({
 	live: v.boolean(),
 });
 
-/** Whether this admin made the kit or entered it: nobody reviews their own. */
+async function enteredWords(
+	ctx: QueryCtx & { identity: { subject: string } },
+	review: Doc<"kit_reviews">
+): Promise<boolean> {
+	const version = await ctx.db.get("kit_versions", review.versionId);
+	for await (const { enteredBy, versionId } of ctx.db
+		.query("kit_reviews")
+		.withIndex("by_kitId_and_decidedAt", (q) => q.eq("kitId", review.kitId))) {
+		if (enteredBy !== ctx.identity.subject) {
+			continue;
+		}
+		const theirs = await ctx.db.get("kit_versions", versionId);
+		if (
+			versionId === review.versionId ||
+			(version && theirs && sameKit(version, theirs))
+		) {
+			return true;
+		}
+	}
+	return false;
+}
+
+/**
+ * Whether this admin made the kit or entered it: nobody reviews their own. Words
+ * they entered stay theirs when another admin sends the same ones again.
+ */
 async function isOwn(
 	ctx: QueryCtx & { identity: { subject: string; tokenIdentifier: string } },
 	review: Doc<"kit_reviews">
 ): Promise<boolean> {
-	if (review.enteredBy === ctx.identity.subject) {
+	if (review.enteredBy && (await enteredWords(ctx, review))) {
 		return true;
 	}
-	const user = await ctx.db
-		.query("users")
-		.withIndex("by_token", (q) =>
-			q.eq("tokenIdentifier", ctx.identity.tokenIdentifier)
-		)
-		.unique();
-	return (
-		user !== null &&
-		review.makerUserId !== undefined &&
-		review.makerUserId === user.emotionalProfileId
-	);
+	return await isMaker(ctx, review.makerUserId);
 }
 
 /** The rejection an appeal is about; null on anything else (#1245). */
@@ -223,9 +253,8 @@ export const openReview = adminQuery({
  * Decide on a submission. A kit that isn't approved needs a reason, which its
  * maker reads with the note. `rulesVersion` is the one the admin had open: if
  * the rules changed since, they read them first. An appeal goes to anyone but
- * the admin it's about. What the server sent back because content was gone is
- * kept as it is or sent to its maker: taking a kit off the shelf isn't decided
- * here (#1247).
+ * the admin it's about. A listed kit whose content is gone is kept as it is, sent
+ * to its maker, or, when `rejected`, delisted (#1247).
  */
 export const decide = adminMutation({
 	args: {
@@ -239,7 +268,7 @@ export const decide = adminMutation({
 		const review = await ctx.db.get("kit_reviews", args.reviewId);
 		const kit = review && (await ctx.db.get("kits", review.kitId));
 		if (!(review && kit) || review.state === "taken_back") {
-			throw refuse("review_not_found", "The maker took this kit back");
+			throw refuse("review_not_found", "This kit was taken back");
 		}
 		if (review.state !== "waiting") {
 			throw refuse("review_decided", "This kit was already decided");
@@ -257,12 +286,6 @@ export const decide = adminMutation({
 			);
 		}
 		const contentGone = review.kind === "content_gone";
-		if (contentGone && args.outcome === "rejected") {
-			throw refuse(
-				"cant_reject",
-				"This kit is on the shelf already. Keep it, or ask for changes"
-			);
-		}
 		if (args.rulesVersion !== KIT_REVIEW.rulesVersion) {
 			throw refuse(
 				"rules_changed",
@@ -272,7 +295,8 @@ export const decide = adminMutation({
 		const decision = decisionOf({ ...args, kind: review.kind });
 		const now = Date.now();
 		if (args.outcome === "approved" && !contentGone) {
-			await listOnShelf(ctx, review, kit, now);
+			const put = review.kind === "link_fix" ? reopenLink : listOnShelf;
+			await put(ctx, review, kit, now);
 		}
 		if (kit.pendingReviewId === review._id) {
 			await ctx.db.patch("kits", kit._id, { pendingReviewId: undefined });
@@ -285,6 +309,17 @@ export const decide = adminMutation({
 			state: args.outcome,
 		});
 		await noteReview(ctx, review, args.outcome);
+		if (contentGone && args.outcome === "rejected") {
+			// As it is now: this review no longer waits on it.
+			const decided = await ctx.db.get("kits", kit._id);
+			if (decided) {
+				await delistKit(ctx, decided, {
+					...decision,
+					admin: ctx.identity.subject,
+				});
+			}
+			await auditRow(ctx, kit._id, "kit_delist");
+		}
 		return null;
 	},
 	returns: v.null(),
@@ -297,6 +332,8 @@ const kitRowValidator = v.object({
 	listedAt: v.optional(v.number()),
 	makerType: makerTypeValidator,
 	name: v.string(),
+	/** Its maker's submissions are paused. */
+	paused: v.optional(v.literal(true)),
 	/** Where it stands, as "Kits you made" works it out (`../kits/mine.ts`). */
 	state: v.string(),
 });
@@ -309,6 +346,16 @@ export const list = adminQuery({
 	args: {},
 	handler: async (ctx) => {
 		const kits: Infer<typeof kitRowValidator>[] = [];
+		const paused = new Map<Id<"emotional_profiles">, boolean>();
+		const isPaused = async ({ makerUserId }: Doc<"kits">) => {
+			if (!makerUserId) {
+				return false;
+			}
+			const known = paused.get(makerUserId);
+			const is = known ?? (await makerPaused(ctx, makerUserId));
+			paused.set(makerUserId, is);
+			return is;
+		};
 		let read = 0;
 		for await (const kit of ctx.db.query("kits").order("desc")) {
 			read += 1;
@@ -324,6 +371,7 @@ export const list = adminQuery({
 					listedAt: kit.listedAt,
 					makerType: kit.makerType,
 					name: version.name,
+					...((await isPaused(kit)) ? { paused: true as const } : {}),
 					state: await madeState(ctx, kit),
 				});
 			}
@@ -336,10 +384,7 @@ export const list = adminQuery({
 	}),
 });
 
-/**
- * The versions of a kit staff may read: sent by link or to review (one taken
- * back too, since staff may have read it), or on the shelf. One saved and never sent is still its maker's alone.
- */
+/** The versions of a kit staff may read (`staffMayRead`), newest first. */
 async function staffVersions(
 	ctx: QueryCtx,
 	kit: Doc<"kits">,
@@ -352,11 +397,7 @@ async function staffVersions(
 		.query("kit_versions")
 		.withIndex("by_kit_and_number", (q) => q.eq("kitId", kit._id))
 		.order("desc")) {
-		if (
-			version.sentAt !== undefined ||
-			reviewed.has(version._id) ||
-			(kit.listedAt !== undefined && version._id === kit.liveVersionId)
-		) {
+		if (staffMayRead(kit, version, reviewed)) {
 			shown.push(version);
 		}
 		if (shown.length === limit) {
@@ -395,12 +436,12 @@ async function reviewsOf(ctx: QueryCtx, kit: Doc<"kits">) {
 	};
 }
 
-/** What the list calls a kit: the version on the shelf, else the last staff may read. */
+/** What the list calls a kit: the version on the shelf or delisted, else the last staff may read. */
 async function staffLiveVersion(
 	ctx: QueryCtx,
 	kit: Doc<"kits">
 ): Promise<Doc<"kit_versions"> | null | undefined> {
-	if (kit.shelf === "listed" && kit.liveVersionId) {
+	if (keepsLive(kit) && kit.liveVersionId) {
 		return await ctx.db.get("kit_versions", kit.liveVersionId);
 	}
 	// The last one sent is the newest of those: only the last version saved goes to review.
@@ -409,7 +450,7 @@ async function staffLiveVersion(
 	return (await staffVersions(ctx, kit, reviewed, 1))[0];
 }
 
-/** One kit's page: its maker, the versions staff may read, and its reviews. */
+/** One kit's page: its maker, the versions staff may read, its reviews and its reports. */
 export const get = adminQuery({
 	args: { kitId: v.string() },
 	handler: async (ctx, args) => {
@@ -432,14 +473,19 @@ export const get = adminQuery({
 			});
 		}
 		return {
+			canDelist: await canDelist(ctx, kit),
 			createdAt: kit.createdAt,
 			credit: kit.credit,
+			delisting: await staffDelisting(ctx, kit),
 			id: kit._id,
 			listedAt: kit.listedAt,
 			maker: await staffMaker(ctx, kit.makerType, kit.makerUserId),
+			own: await ownsKit(ctx, kit),
+			reports: await casesOf(ctx, kit._id),
 			reviews: reviews.map(staffReview),
 			shelf: kit.shelf,
 			state: await madeState(ctx, kit),
+			takedowns: await staffTakedowns(ctx, kit),
 			takenBack: takenBack.map(staffReview),
 			versions,
 		};
@@ -447,14 +493,23 @@ export const get = adminQuery({
 	returns: v.union(
 		v.null(),
 		v.object({
+			/** On the shelf, or its link open: anyone new can get it. */
+			canDelist: v.boolean(),
 			createdAt: v.number(),
 			credit: v.optional(creditValidator),
+			/** Set while it's delisted. */
+			delisting: v.optional(staffDelistingValidator),
 			id: v.id("kits"),
 			listedAt: v.optional(v.number()),
 			maker: staffMakerValidator,
+			/** This admin made or entered it, so another relists it or takes it down. */
+			own: v.boolean(),
+			reports: v.array(kitCaseValidator),
 			reviews: v.array(staffReviewValidator),
 			shelf: shelfStateValidator,
 			state: v.string(),
+			/** Of the whole kit or an item of it, newest first (#1248). */
+			takedowns: v.array(staffTakedownValidator),
 			/** Sent and taken back before anyone decided; the last ones only. */
 			takenBack: v.array(staffReviewValidator),
 			versions: v.array(kitVersionValidator),

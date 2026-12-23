@@ -1,4 +1,5 @@
 import { LifeBuoy } from "lucide-react";
+import type { ReactNode } from "react";
 
 import { KIT_WEB } from "./copy";
 
@@ -8,13 +9,16 @@ const CRISIS_DIRECTORY = "https://www.iasp.info/crisis-centres-helplines/";
 const TAKEDOWN_EMAIL = "support@xolaceinc.com";
 const TAKEDOWN_LINK = `mailto:${TAKEDOWN_EMAIL}?subject=${encodeURIComponent(KIT_WEB.footer.reportSubject)}`;
 
-/** On every kit page: how to report it, then the fixed safety footer. */
-export function KitFooter() {
+/**
+ * On every kit page: how to report it, then the fixed safety footer. The form
+ * (#1247) needs a kit to report, so a closed page has only the address.
+ */
+export function KitFooter({ report }: { report?: ReactNode }) {
 	return (
 		<footer className="type-small flex flex-col gap-4 text-ink-muted">
-			{/* The report form that needs no account goes here (#1247); the address stays. */}
+			{report}
 			<p>
-				{KIT_WEB.footer.report}{" "}
+				{report ? KIT_WEB.footer.reportForm : KIT_WEB.footer.report}{" "}
 				<a className="text-lavender-text underline" href={TAKEDOWN_LINK}>
 					{TAKEDOWN_EMAIL}
 				</a>

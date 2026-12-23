@@ -5,11 +5,14 @@ import { useKitPeek } from "./use-kit-peek";
 export interface KitPeek {
 	actions: {
 		add: (kitId: Id<"kits">) => void;
+		report: (kitId: Id<"kits">) => void;
 		sendLink: (kitId: Id<"kits">) => void;
 	};
 	state: {
 		/** They have a copy, so its menu has no Add. */
 		has: (kitId: Id<"kits">) => boolean;
+		/** They made it, so its menu has no Report. */
+		made: (kitId: Id<"kits">) => boolean;
 	};
 }
 

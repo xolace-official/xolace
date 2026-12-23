@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { ENV } from "@/env";
+import { siteUrl } from "./convex-site";
 
 /**
  * A kit's page as the backend publishes it (`packages/backend/convex/kits/webPage.ts`,
@@ -67,12 +67,6 @@ export type PublicKitMaker = z.infer<typeof makerSchema>;
 
 /** The app reads the same ids (`kit-link-model.ts`). */
 const SHARE_ID = /^[a-z0-9]{20,64}$/;
-
-const CONVEX_CLOUD = /\.convex\.cloud\/?$/;
-
-/** Convex serves a deployment's HTTP routes beside its functions, on `.convex.site`. */
-const siteUrl = () =>
-	ENV.NEXT_PUBLIC_CONVEX_URL.replace(CONVEX_CLOUD, ".convex.site");
 
 const CACHE_SECONDS = 60;
 

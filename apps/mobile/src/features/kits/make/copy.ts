@@ -4,6 +4,8 @@ const CHANGING_IT =
 	"Your own copy changes when you save. Nobody else's does until you send the link again.";
 const CHANGING_A_SHELF_KIT =
 	"Your own copy changes when you save. Everyone else keeps the version on the shelf until we've checked the new one.";
+const CHANGING_A_DELISTED_KIT =
+	"Your own copy changes when you save. Nobody else gets it until you send it for review and we approve it.";
 const FROM_THE_KIT =
 	"This starts from the kit you have, which stays as it is. Change anything, or save it.";
 
@@ -162,6 +164,7 @@ export const MAKE_KIT = {
 		toLookAt: (n: number) => `${n} to look at`,
 		undrafted: {
 			edit: CHANGING_IT,
+			editDelisted: CHANGING_A_DELISTED_KIT,
 			editOnShelf: CHANGING_A_SHELF_KIT,
 			remix: FROM_THE_KIT,
 			scratch:

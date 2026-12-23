@@ -9,7 +9,7 @@ const CARDS_PAGE = 100;
 
 /**
  * The one kit purge (#1236). Uninstall, the data wipe, account deletion and
- * takedown (#1247) call `purgeInstall`; removing an item and item takedown call
+ * takedown (#1248) call `purgeInstall`; removing an item and item takedown call
  * `purgeItem`. Each takes the installed kit (or the item's entry) out of their
  * kits at once; a `kit_purges` row then takes, in scheduled batches, every
  * version of the tool chains with that install id and their item-lane entries,
@@ -26,8 +26,15 @@ const CARDS_PAGE = 100;
 async function startPurge(
 	ctx: MutationCtx,
 	install: { _id: string; emotionalProfileId: Id<"emotional_profiles"> },
-	item?: { chainId: Id<"memory_items">; itemKey: string },
-	schedule = true
+	{
+		item,
+		schedule = true,
+		takedownId,
+	}: {
+		item?: { chainId: Id<"memory_items">; itemKey: string };
+		schedule?: boolean;
+		takedownId?: Id<"kit_takedowns">;
+	} = {}
 ): Promise<void> {
 	const purgeId = await ctx.db.insert("kit_purges", {
 		createdAt: Date.now(),
@@ -36,6 +43,7 @@ async function startPurge(
 		installId: install._id,
 		phase: "tools",
 		...(item ? { chainId: item.chainId, itemKey: item.itemKey } : {}),
+		...(takedownId ? { takedownId } : {}),
 	});
 	if (schedule) {
 		await ctx.scheduler.runAfter(0, internal.kits.purge.step, { purgeId });
@@ -50,10 +58,10 @@ async function startPurge(
 export async function purgeInstall(
 	ctx: MutationCtx,
 	install: Doc<"kit_installs">,
-	{ schedule = true }: { schedule?: boolean } = {}
+	options: { schedule?: boolean; takedownId?: Id<"kit_takedowns"> } = {}
 ): Promise<void> {
 	await ctx.db.delete("kit_installs", install._id);
-	await startPurge(ctx, install, undefined, schedule);
+	await startPurge(ctx, install, options);
 }
 
 /**
@@ -64,7 +72,8 @@ export async function purgeInstall(
 export async function purgeItem(
 	ctx: MutationCtx,
 	install: Doc<"kit_installs">,
-	entry: InstallItem
+	entry: InstallItem,
+	takedownId?: Id<"kit_takedowns">
 ): Promise<void> {
 	await ctx.db.patch("kit_installs", install._id, {
 		items: install.items.map((i) =>
@@ -81,7 +90,7 @@ export async function purgeItem(
 		),
 	});
 	if (!entry.own) {
-		await purgeItemTool(ctx, install, entry);
+		await purgeItemTool(ctx, install, entry, takedownId);
 	}
 }
 
@@ -89,11 +98,12 @@ export async function purgeItem(
 export async function purgeItemTool(
 	ctx: MutationCtx,
 	install: Doc<"kit_installs">,
-	entry: InstallItem
+	entry: InstallItem,
+	takedownId?: Id<"kit_takedowns">
 ): Promise<void> {
 	await startPurge(ctx, install, {
-		chainId: entry.toolId,
-		itemKey: entry.itemKey,
+		item: { chainId: entry.toolId, itemKey: entry.itemKey },
+		takedownId,
 	});
 }
 
@@ -110,9 +120,40 @@ export async function purgeLeftOverTools(
 	await startPurge(
 		ctx,
 		{ _id: installId, emotionalProfileId: profileId },
-		undefined,
-		false
+		{ schedule: false }
 	);
+}
+
+/**
+ * A takedown is finished once every copy lost it and none of the purges that
+ * started is left (#1248): whichever ends last says so.
+ */
+export async function finishTakedown(
+	ctx: MutationCtx,
+	takedownId: Id<"kit_takedowns">
+): Promise<void> {
+	const takedown = await ctx.db.get("kit_takedowns", takedownId);
+	if (takedown?.copiesGoneAt === undefined || takedown.purgedAt !== undefined) {
+		return;
+	}
+	const left = await ctx.db
+		.query("kit_purges")
+		.withIndex("by_takedownId", (q) => q.eq("takedownId", takedownId))
+		.first();
+	if (!left) {
+		await ctx.db.patch("kit_takedowns", takedownId, { purgedAt: Date.now() });
+	}
+}
+
+/** Nothing left of what this purge was for. */
+async function endPurge(
+	ctx: MutationCtx,
+	{ _id, takedownId }: Doc<"kit_purges">
+): Promise<void> {
+	await ctx.db.delete("kit_purges", _id);
+	if (takedownId) {
+		await finishTakedown(ctx, takedownId);
+	}
 }
 
 export const step = internalMutation({
@@ -153,7 +194,7 @@ export async function purgePage(
 			return true;
 		}
 		if (deleted.length === 0) {
-			await ctx.db.delete("kit_purges", purge._id);
+			await endPurge(ctx, purge);
 			return false;
 		}
 		await clearToolsInTalk(ctx, purge.emotionalProfileId, new Set(deleted));
@@ -171,7 +212,7 @@ export async function purgePage(
 		await clearToolsOnCard(ctx, card, gone);
 	}
 	if (page.isDone) {
-		await ctx.db.delete("kit_purges", purge._id);
+		await endPurge(ctx, purge);
 		return false;
 	}
 	await ctx.db.patch("kit_purges", purge._id, {

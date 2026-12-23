@@ -13,6 +13,7 @@ import { kitSourceOf } from "../memory/kitTools";
 import { queueKitToolLane } from "../memory/tools";
 import { KEPT_FOR_COPIES, makersItem } from "./installItems";
 import { fitWords } from "./itemWords";
+import { itemTakenDown } from "./links";
 import { kitsEnabled } from "./switch";
 
 /** What they may change on an item beside its name (#1190); a part left out stays. */
@@ -34,9 +35,10 @@ const linesOf = ({ howToTell, name, steps, whenToUse }: KitToolWords) => [
  * An item of their installed kit in their own words (#1243), reached through
  * `memory.remember.correct`: a new version of its tool, and `userEditedAt` on
  * its entry, so an update leaves it theirs. The maker's words typed back are the
- * maker's again. `gone` when kits are off or no installed kit holds the tool;
- * only lines they changed are held to what memory can keep, since the maker's
- * are already there.
+ * maker's again. `gone` when kits are off, no installed kit holds the tool or its
+ * item was taken down, though the purge has still to reach it (#1248); only lines
+ * they changed are held to what memory can keep, since the maker's are already
+ * there.
  */
 export async function editKitTool(
 	ctx: MutationCtx,
@@ -56,6 +58,7 @@ export async function editKitTool(
 	);
 	if (
 		!(kitsEnabled() && kit && KEPT_FOR_COPIES.has(kit.shelf) && entry) ||
+		itemTakenDown(kit, entry.itemKey) ||
 		install.emotionalProfileId !== tool.emotionalProfileId ||
 		!tool.tool
 	) {

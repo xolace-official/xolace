@@ -8,8 +8,10 @@ import {
 } from "@xolace/ui/components/breadcrumb";
 import type { Route } from "next";
 import Link from "next/link";
+import type { ReactNode } from "react";
 import {
 	PageHeader,
+	PageHeaderActions,
 	PageHeaderBreadcrumbs,
 	PageHeaderHeading,
 	PageHeaderTitle,
@@ -19,7 +21,10 @@ import {
 export function KitHeader({
 	from,
 	title,
+	children,
 }: {
+	/** What can be done from here. */
+	children?: ReactNode;
 	from: { href: Route; label: string };
 	title: string;
 }) {
@@ -42,6 +47,7 @@ export function KitHeader({
 			</PageHeaderBreadcrumbs>
 			<PageHeaderHeading>
 				<PageHeaderTitle>{title}</PageHeaderTitle>
+				{children ? <PageHeaderActions>{children}</PageHeaderActions> : null}
 			</PageHeaderHeading>
 		</PageHeader>
 	);

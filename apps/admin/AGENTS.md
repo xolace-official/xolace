@@ -117,6 +117,11 @@ bundled into the user web app or desktop.
 - Support kits (`/kits*`, `api.admin.kits`, #1244): a reviewer never edits a kit's
   words, and never sees who added one. A kit its maker never shared isn't listed, and
   a version never sent isn't shown. Decisions live on `kit_reviews`, not the audit log.
+  Team and partner kits have no account behind them: New kit, New version and Withdraw
+  (`api.admin.kitEntry`, #1246) are audited, and another admin approves each entry.
+  Reports (`api.admin.kitReports`, #1247) says how many reported a kit, never who; a
+  web reporter's email shows only while the case is open. Takedowns and maker pauses
+  (`api.admin.kitTakedowns`, #1248) are audited.
 - Next.js 16 differs from training data; read `node_modules/next/dist/docs/` first.
 - The managed block below is re-added by `next dev` if missing; keep it verbatim.
 

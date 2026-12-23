@@ -16,18 +16,21 @@ import {
 	FieldLabel,
 } from "@xolace/ui/components/field";
 import { Textarea } from "@xolace/ui/components/textarea";
-import { CheckIcon, Undo2Icon } from "lucide-react";
+import { CheckIcon, PackageXIcon, Undo2Icon } from "lucide-react";
 import { useState } from "react";
 import type { Decision } from "./review-model";
 
 /**
  * A kit on the shelf that opens something that's gone (#1245). Its words were
- * approved already, so there are no steps to go through and nothing to reject:
- * it's fine without that item, or its maker changes it. The server gives the reason.
+ * approved already, so there are no steps to go through: it's fine without that
+ * item, its maker changes it, or it comes off the shelf until they do (#1247).
+ * The server gives the reason.
  */
 export function ContentGoneCard({
+	entered,
 	onDecide,
 }: {
+	entered: boolean;
 	onDecide: (decision: Decision) => Promise<boolean>;
 }) {
 	const [note, setNote] = useState("");
@@ -52,7 +55,9 @@ export function ContentGoneCard({
 			<CardContent>
 				<FieldGroup>
 					<Field>
-						<FieldLabel htmlFor="gone-note">Note to the maker</FieldLabel>
+						<FieldLabel htmlFor="gone-note">
+							{entered ? "Note to the team" : "Note to the maker"}
+						</FieldLabel>
 						<Textarea
 							disabled={saving}
 							id="gone-note"
@@ -62,7 +67,9 @@ export function ContentGoneCard({
 							value={note}
 						/>
 						<FieldDescription>
-							Optional. They read it only if you ask for changes.
+							{entered
+								? "Optional. It shows on the kit's page here; nobody is notified."
+								: "Optional. They read it unless you keep the kit as it is."}
 						</FieldDescription>
 					</Field>
 					<div className="flex flex-wrap gap-3">
@@ -77,6 +84,14 @@ export function ContentGoneCard({
 						>
 							<Undo2Icon />
 							Ask for changes
+						</Button>
+						<Button
+							disabled={saving}
+							onClick={() => decide("rejected")}
+							variant="outline"
+						>
+							<PackageXIcon />
+							Delist until it's fixed
 						</Button>
 					</div>
 				</FieldGroup>

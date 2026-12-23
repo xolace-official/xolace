@@ -32,7 +32,8 @@ fails until they match.
   someone.
 - **Content gone**: when something a kit on the shelf opens is no longer on Xolace, the
   kit comes back to the queue by itself. Keep it as it is if it still helps without that
-  item, or ask its maker for changes. The item shows as unavailable meanwhile, and a kit
+  item, ask its maker for changes, or delist it until it's fixed. The item shows as
+  unavailable meanwhile, and a kit
   with nothing left to open is off the shelf until something is back. Reason:
   `content_gone`, set for you.
 
@@ -47,6 +48,10 @@ Coping ideas, where to get help, and what someone lived through, without methods
 fine.
 
 Reasons: `self_harm`, `eating_disorders`.
+
+What puts children or teens at risk, or breaks the law, breaks them too. Those two are
+reasons to take a kit down (`child_safety`, `illegal`), not to send one back: see "Taking
+a kit or an item down".
 
 ## 2. Not on the shelf
 
@@ -99,3 +104,51 @@ If none of the reasons fits, use `something_else` and say what in the note.
 6. Harassment
 7. Child safety (serious)
 8. Something else
+
+## How to decide a report
+
+- Admin's Reports holds one case per kit, however many reported it. A serious one takes
+  the kit off the shelf and closes its link at once, and is due within 24 hours. The
+  rest are due within 72, and the kit stays up meanwhile.
+- You see where each report came from, its reason and its note, never who sent it. A web
+  report may carry an email: use it only to reply. It's deleted when the case closes.
+- **Dismiss** when the kit is fine under the rules above. A kit the report took off the
+  shelf goes back.
+- **Uphold** when it breaks them. The kit is delisted until its maker fixes it, with the
+  reason and note you give, never that of the person who reported it.
+- A delisted kit comes back when a changed version passes review, or when an admin
+  relists it from the kit's page. People who added it keep their copy.
+- A **Fix, link only** comes from a maker who can't put kits on the shelf: under 18 (or
+  their age not given), paused, or turned down for the shelf before. Go through the
+  same four steps. Approving it opens the kit's link again and nothing more. Rejecting
+  it keeps the link closed, and its maker can appeal once.
+- Three delistings in 90 days pause its maker's submissions. Dismissing the report
+  behind one takes it off that count.
+- The admin who made or entered a kit doesn't decide on reports about it.
+
+## Taking a kit or an item down
+
+- **Take down** is for four things only: `self_harm`, `eating_disorders`,
+  `child_safety` and `illegal`. For anything else, delist the kit. It's on the kit's page,
+  or, once the kit is reported, on the report beside Uphold, which it closes as upheld.
+- You type the kit's name to confirm, because nothing brings back what goes.
+- **The whole kit** goes from the shelf and from every copy people have, and its link
+  closes for good.
+- **One item** goes from every copy too. If the kit still has that item, it's delisted
+  until a version without it passes review; relisting it by hand isn't offered. A version
+  already in review without it goes on waiting, one that a report had called off too. An item only older copies had leaves the
+  kit, and any open report of it, as they are: decide the report too.
+- Nobody can open it from that moment. Clearing it from every copy can take a while; the
+  kit's page says so until it's done, and it starts again by itself if it stops.
+- People who had it are told it's gone, not why. Its maker reads the reason and the note.
+- Either one pauses its maker's submissions, and a Xolacer loses the mark on their kits.
+  Their other kits stay up. They can't send a fix, for the shelf, until you lift the pause.
+- **Kits made from it** (remixes) aren't looked for: one that's up stays up until you act
+  on it. But nobody who made one, the maker included, can share its link or send it for
+  review until every item that came with it is out, reworded or not, and its name and "For
+  when" line are their own. After an item takedown that's only the item. They can go on
+  using theirs. One already in review can't be approved: ask for changes.
+- An admin can pause a maker by hand, or lift a pause, from any of their kits. A pause
+  their delistings gave can be kept by hand too: then dismissing a report doesn't lift it. After a
+  lift, only later delistings count toward the next pause. It doesn't give the mark back.
+- The admin who made or entered a kit doesn't take it down, nor pause its maker.

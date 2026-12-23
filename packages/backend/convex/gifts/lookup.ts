@@ -3,16 +3,10 @@ import { internal } from "../_generated/api";
 import { httpAction, internalMutation } from "../_generated/server";
 import { rateLimiter } from "../lib/rateLimits";
 import { ERROR_CODES } from "../lib/shared";
-import { timingSafeEqual } from "../lib/timingSafeEqual";
+import { json, webCaller } from "../lib/webCaller";
 import { giftByCode, giftViewValidator, viewOf } from "./claim";
 
-const LEADING_ZEROS = /^0+(?=.)/;
-
 export const GIFT_LOOKUP_PATH = "/gifts/lookup";
-
-export const VISITOR_HEADER = "X-Visitor-Ip";
-
-const UNAUTHORIZED = 401;
 
 const NOT_FOUND = "not_found";
 
@@ -61,15 +55,6 @@ export const byCode = internalMutation({
 	),
 });
 
-const json = (body: unknown, status: number) =>
-	new Response(JSON.stringify(body), {
-		headers: {
-			"Cache-Control": "no-store",
-			"Content-Type": "application/json",
-		},
-		status,
-	});
-
 async function codeIn(request: Request) {
 	try {
 		const body: unknown = await request.json();
@@ -84,63 +69,6 @@ async function codeIn(request: Request) {
 	}
 }
 
-const IPV6_GROUPS = 8;
-/** An IPv6 /64: the groups one home network or phone is handed. */
-const IPV6_NETWORK_GROUPS = 4;
-
-/** The groups of an IPv4-mapped IPv6 address before the IPv4 part: `::ffff:`. */
-const MAPPED_PREFIX = ["0", "0", "0", "0", "0", "ffff"];
-const BYTE = 256;
-
-function dottedOf(high: string, low: string) {
-	const words = [Number.parseInt(high, 16), Number.parseInt(low, 16)];
-	return words.flatMap((w) => [Math.floor(w / BYTE), w % BYTE]).join(".");
-}
-
-function visitorOf(address: string) {
-	const a = address.trim().toLowerCase();
-	if (!a.includes(":") || a.includes(".")) {
-		return a.split(":").find((part) => part.includes(".")) ?? a;
-	}
-	const [head = "", tail] = a.split("::");
-	const left = head ? head.split(":") : [];
-	const right = tail ? tail.split(":") : [];
-	const zeros = Array.from(
-		{ length: Math.max(0, IPV6_GROUPS - left.length - right.length) },
-		() => "0"
-	);
-	const groups = (
-		tail === undefined ? left : [...left, ...zeros, ...right]
-	).map((g) => g.replace(LEADING_ZEROS, ""));
-	const [high = "0", low = "0"] = groups.slice(MAPPED_PREFIX.length);
-	if (MAPPED_PREFIX.every((g, i) => groups[i] === g)) {
-		return dottedOf(high, low);
-	}
-	return `${groups
-		.slice(0, IPV6_NETWORK_GROUPS)
-		.map((g) => g.replace(LEADING_ZEROS, ""))
-		.join(":")}::/64`;
-}
-
-async function hmacHex(key: string, value: string) {
-	const encoder = new TextEncoder();
-	const cryptoKey = await crypto.subtle.importKey(
-		"raw",
-		encoder.encode(key),
-		{ hash: "SHA-256", name: "HMAC" },
-		false,
-		["sign"]
-	);
-	const mac = await crypto.subtle.sign(
-		"HMAC",
-		cryptoKey,
-		encoder.encode(value)
-	);
-	return Array.from(new Uint8Array(mac), (b) =>
-		b.toString(16).padStart(2, "0")
-	).join("");
-}
-
 /**
  * `POST /gifts/lookup` with `{ "code": "K7QX-29PM" }`, from the website's
  * server, with `Authorization: Bearer <GIFT_LOOKUP_SECRET>` and the
@@ -150,26 +78,13 @@ async function hmacHex(key: string, value: string) {
  * nothing. Never cached: whether it can be claimed changes.
  */
 export const giftLookup = httpAction(async (ctx, request) => {
-	const secret = process.env.GIFT_LOOKUP_SECRET;
-	const auth = request.headers.get("Authorization") ?? "";
-	if (
-		!(
-			secret &&
-			timingSafeEqual(
-				await hmacHex(secret, auth),
-				await hmacHex(secret, `Bearer ${secret}`)
-			)
-		)
-	) {
-		return new Response(null, { status: UNAUTHORIZED });
+	const caller = await webCaller(request, process.env.GIFT_LOOKUP_SECRET);
+	if (!caller.ok) {
+		return caller.refusal;
 	}
-	const visitor = await hmacHex(
-		secret,
-		`visitor:${visitorOf(request.headers.get(VISITOR_HEADER) ?? "")}`
-	);
 	const found = await ctx.runMutation(internal.gifts.lookup.byCode, {
 		code: await codeIn(request),
-		visitor,
+		visitor: caller.visitor,
 	});
 	return found.ok
 		? json(found.gift, 200)

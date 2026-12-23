@@ -5,6 +5,7 @@ import { useKitPageScreen, useReadyKit } from "../kit-page-data";
 import { inReview, reviewBody } from "../review-state";
 import { ReviewWhy } from "../review-why";
 import { KIT_SUBMIT } from "../submit/copy";
+import { SendForReview } from "./send-for-review";
 
 const COPY = KIT_SUBMIT.review;
 
@@ -14,8 +15,7 @@ const COPY = KIT_SUBMIT.review;
  */
 export function ReviewNote() {
 	const { actions } = useKitPageScreen();
-	const { canEdit, canSubmit, nothingLeft, onShelf, review, takingBack } =
-		useReadyKit();
+	const { canEdit, nothingLeft, onShelf, review, takingBack } = useReadyKit();
 	// `NothingLeftNote` says it, and asks the same of them.
 	if (!review || (nothingLeft && review.state === "content_changes_asked")) {
 		return null;
@@ -59,14 +59,9 @@ export function ReviewNote() {
 					testID="kit-review-edit"
 				/>
 			) : null}
-			{!waiting && canSubmit ? (
-				<ItemButton
-					label={COPY.again}
-					onPress={actions.putOnShelf}
-					quiet
-					testID="kit-review-again"
-				/>
-			) : null}
+			{waiting ? null : (
+				<SendForReview label={COPY.again} testID="kit-review-again" />
+			)}
 			{review.canAppeal ? (
 				<ItemButton
 					label={COPY.appeal}

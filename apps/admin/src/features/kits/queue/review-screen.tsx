@@ -14,12 +14,14 @@ import Link from "next/link";
 import { runAction } from "@/features/content/run-action";
 import { EmptyState } from "@/features/flux/empty-state";
 import { useHourNow } from "@/features/shell/use-hour-now";
+import { isEntered } from "../all/kits-model";
 import { KitHeader } from "../kit-header";
 import { AppealCard } from "./appeal-card";
 import { Decided } from "./decided";
 import { Decision } from "./decision";
 import { KitVersion } from "./kit-version";
 import { MakerCard } from "./maker-card";
+import { PartnerApproval } from "./partner-approval";
 import { Reading } from "./reading";
 import { type OpenReview, STATE_LABEL, timeLeft } from "./review-model";
 
@@ -55,7 +57,7 @@ function ReviewBody({ open }: { open: OpenReview }) {
 	const { diff, first, maker, own, rejectedIt, review, version } = open;
 	return (
 		<div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_26rem]">
-			<KitVersion diff={diff} version={version} />
+			<KitVersion diff={diff} kind={review.kind} version={version} />
 			<div className="flex flex-col gap-6">
 				<MakerCard credit={review.credit} maker={maker} />
 				{first ? (
@@ -67,8 +69,10 @@ function ReviewBody({ open }: { open: OpenReview }) {
 				) : null}
 				{review.state === "waiting" ? (
 					<>
+						<PartnerApproval review={review} />
 						<TimeLeft dueAt={review.dueAt} />
 						<Decision
+							entered={isEntered({ maker })}
 							kind={review.kind}
 							onDecide={(decision) =>
 								runAction(
