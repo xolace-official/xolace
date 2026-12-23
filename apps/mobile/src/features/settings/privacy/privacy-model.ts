@@ -90,13 +90,12 @@ export const kitWaiting = (
 	made?.map(({ state }) => WAITING[state]).find(Boolean) ?? null;
 
 /**
- * Whether the team may have a record of a kit of theirs, which outlives their
- * data: any that isn't a draft. Which ones were decided on isn't told apart, so
- * the line says "if".
+ * Whether to say the team may have a record of a kit of theirs: whenever kits
+ * are on, with "if" in the line. The kits they have now can't tell, since the
+ * record outlives a data wipe and the kit leaves their list with it.
  */
-export const kitRecord = (
-	made: readonly { state: string }[] | null | undefined
-): boolean => made?.some(({ state }) => state !== "draft") ?? false;
+export const kitRecord = (made: readonly unknown[] | null | undefined) =>
+	Array.isArray(made);
 
 export function deleteSheet(
 	kind: SheetKind,

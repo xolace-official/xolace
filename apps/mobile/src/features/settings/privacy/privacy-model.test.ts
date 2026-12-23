@@ -142,17 +142,16 @@ describe("deleteSheet", () => {
 		expect(kitWaiting(undefined)).toBeNull();
 	});
 
-	it("says on both sheets that the team keeps what it reviewed, once a kit of theirs isn't a draft", () => {
+	it("says on both sheets that the team keeps what it reviewed, also once a wipe has emptied their kits", () => {
 		const stays = (kind: "account" | "data", states: string[]) =>
 			deleteSheet(kind, "free", "ios", {
 				record: kitRecord(states.map((state) => ({ state }))),
 				waiting: null,
 			}).stays;
 		for (const kind of ["account", "data"] as const) {
-			for (const state of ["rejected", "listed", "from_the_future"]) {
-				expect(stays(kind, ["draft", state])).toContain(DELETE_COPY.kitRecord);
+			for (const states of [[], ["draft"], ["rejected", "listed"]]) {
+				expect(stays(kind, states)).toContain(DELETE_COPY.kitRecord);
 			}
-			expect(stays(kind, ["draft"])).toEqual(DELETE_COPY.sheets[kind].stays);
 		}
 		// Kits switched off, or still loading.
 		expect(kitRecord(null)).toBe(false);

@@ -145,7 +145,7 @@ export const devStates: readonly DevState[] = [
 		id: "delete-account-kit-record",
 		options: ACCOUNT_SHEET,
 		Screen: () => <FixtureDeleteSheet state={DELETE_ACCOUNT_KIT_RECORD} />,
-		title: "Delete account sheet, a kit of theirs was reviewed",
+		title: "Delete account sheet, support kits on",
 	},
 	{
 		id: "delete-account-plus",
