@@ -334,16 +334,19 @@ describe("a free user's week", () => {
 		);
 		expect(await line()).toBeUndefined();
 
-		// With its reading gone nothing says it wasn't flagged.
+		// With its Understanding gone nothing says it wasn't flagged.
 		later(WEEK);
 		const unread = await endAndRun(user);
 		expect(await line()).toBe(true);
 		await user.root.run(async (ctx) => {
-			const reading = await ctx.db
+			const understanding = await ctx.db
 				.query("emotional_metadata")
 				.withIndex("by_session", (q) => q.eq("sessionId", unread))
 				.unique();
-			await ctx.db.delete("emotional_metadata", must(reading, "a reading")._id);
+			await ctx.db.delete(
+				"emotional_metadata",
+				must(understanding, "an Understanding")._id
+			);
 		});
 		expect(await line()).toBeUndefined();
 	});

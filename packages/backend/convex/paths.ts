@@ -21,6 +21,7 @@ import {
 	kindlingGates,
 	twigMake,
 	twigPieceValidator,
+	understandingOf,
 } from "./pieces/kindling";
 import { recordActivity } from "./streaks/activityLog";
 import type { Understanding } from "./understanding";
@@ -100,10 +101,10 @@ const activePath = (ctx: QueryCtx, profileId: Id<"emotional_profiles">) =>
 
 /**
  * Whether the app may put its quiet Xolace+ line on this kindling: never when
- * its session was flagged at any level, by its reading or since, nor when the
- * session or its reading is gone and nothing can say (#1337). The plan and
- * the safeguard in force now are the app's to check, with the rest of the pitch
- * rules (`plusOffers.offerContext`).
+ * its session was flagged at any level, by its Understanding or since, nor when
+ * the session or its Understanding is gone and nothing can say (#1337). The plan
+ * and the safeguard in force now are the app's to check, with the rest of the
+ * pitch rules (`plusOffers.offerContext`).
  */
 async function mayCarryPlusLine(
 	ctx: QueryCtx,
@@ -117,11 +118,8 @@ async function mayCarryPlusLine(
 	) {
 		return false;
 	}
-	const reading = await ctx.db
-		.query("emotional_metadata")
-		.withIndex("by_session", (q) => q.eq("sessionId", session._id))
-		.unique();
-	return reading !== null && !isFlagged(reading.safeguardLevel);
+	const understanding = await understandingOf(ctx, session._id);
+	return understanding !== null && !isFlagged(understanding.safeguardLevel);
 }
 
 /**

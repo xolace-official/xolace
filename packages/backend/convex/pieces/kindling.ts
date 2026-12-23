@@ -40,14 +40,17 @@ export const isMusicTwig = (actionType: string) =>
 export const isFlagged = (level: Doc<"sessions">["safeguardLevel"]) =>
 	level !== undefined && level !== "none";
 
+export const understandingOf = (ctx: QueryCtx, sessionId: Id<"sessions">) =>
+	ctx.db
+		.query("emotional_metadata")
+		.withIndex("by_session", (q) => q.eq("sessionId", sessionId))
+		.unique();
+
 export async function sessionFlagged(
 	ctx: QueryCtx,
 	sessionId: Id<"sessions">
 ): Promise<boolean> {
-	const u = await ctx.db
-		.query("emotional_metadata")
-		.withIndex("by_session", (q) => q.eq("sessionId", sessionId))
-		.unique();
+	const u = await understandingOf(ctx, sessionId);
 	return isFlagged(u?.safeguardLevel);
 }
 
