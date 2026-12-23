@@ -17,7 +17,10 @@ import { safeguardActiveOn } from "../lib/offerSafeguard";
 import { hourlyNow, queryNowArg } from "../lib/queryClock";
 import { KIT_LIMITS } from "../lib/shared";
 import { beingErased } from "../memory/items";
-import { ESCALATION_HOLD_MS, escalatedRecently } from "../outreach/router";
+import {
+	ESCALATION_HOLD_MS,
+	escalatedRecently,
+} from "../outreach/escalationHold";
 import { ownReadyPiece } from "./draftSources";
 import { closed, done, refused } from "./installItems";
 import {

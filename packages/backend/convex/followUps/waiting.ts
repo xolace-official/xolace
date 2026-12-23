@@ -1,6 +1,7 @@
 import { type Infer, v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import { internalMutation, type QueryCtx, query } from "../_generated/server";
+import { endExperiment } from "../kits/experimentCard";
 import { requireAuth } from "../lib/auth";
 import {
 	isCardWaiting,
@@ -14,6 +15,7 @@ import {
 	anchorAnswerValidator,
 	anchorOf,
 	anchorValidator,
+	answeredByFeeling,
 	answerResponseValidator,
 	cardTextOf,
 	saysHowItWent,
@@ -153,9 +155,10 @@ export const getAnswered = query({
 			: "before";
 		const held = await heldAnchor(ctx, card, clientNow(args.now), version);
 		const given = card.anchorAnswer ?? card.userResponse;
-		const anchor = held.answers.some((a) => a.answer === given)
-			? held
-			: anchorOf({ ...card, anchorKind: undefined });
+		const anchor =
+			held.answers.some((a) => a.answer === given) && !answeredByFeeling(card)
+				? held
+				: anchorOf({ ...card, anchorKind: undefined });
 		const answer = anchor.answers.find(
 			(a) => a.answer === (anchor === held ? given : card.userResponse)
 		);
@@ -260,6 +263,7 @@ export const expireShownCard = internalMutation({
 		}
 		await ctx.db.patch("follow_up_cards", card._id, { status: "expired" });
 		await collapseCard(ctx, card._id);
+		await endExperiment(ctx, card, { how: "lapsed" });
 		return null;
 	},
 	returns: v.null(),

@@ -3,6 +3,7 @@ import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import { internalMutation, type MutationCtx } from "../_generated/server";
 import { purgeKitToolsPage } from "../memory/items";
+import { forgetExperiment } from "./experimentCard";
 import type { InstallItem } from "./validators";
 
 const CARDS_PAGE = 100;
@@ -273,6 +274,9 @@ async function clearToolsOnCard(
 	const picked = namesGoneTool(card.helpedPick);
 	const pickUndone = namesGoneTool(card.helpedPickUndone);
 	const started = namesGoneTool(card.toolStarted);
+	if (anchored) {
+		await forgetExperiment(ctx, card);
+	}
 	if (anchored || fittingChanged || picked || pickUndone || started) {
 		await ctx.db.patch("follow_up_cards", card._id, {
 			// The anchor's answer and its planned nudge go with it, as memory's purge clears them.

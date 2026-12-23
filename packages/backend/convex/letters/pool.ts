@@ -6,8 +6,8 @@ import {
 	SUPPRESSED_THEMES,
 	TAP_ONLY_ENTRY_TYPES,
 } from "../lib/xolacerSuggestion";
+import { ESCALATION_HOLD_MS, followUpHoldMs } from "../outreach/escalationHold";
 import { quietWindowEndsAt } from "../outreach/quietWindow";
-import { ESCALATION_HOLD_MS, followUpHoldMs } from "../outreach/router";
 import { letterAimOf } from "./aims";
 import { languageOfLocale, letterProfileOf } from "./profiles";
 import {

@@ -22,7 +22,7 @@ import {
 } from "./lib/pushNotifications";
 import { clientNow, queryNowArg } from "./lib/queryClock";
 import { openMemory, readUnderstandings } from "./memory/gate";
-import { openEscalationCard } from "./outreach/router";
+import { openEscalationCard } from "./outreach/escalationHold";
 import type { OutreachIntent } from "./outreach/validators";
 import { streakState } from "./streaks/state";
 

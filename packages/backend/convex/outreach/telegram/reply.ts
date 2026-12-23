@@ -45,7 +45,7 @@ import {
 	escalatedRecently,
 	openEscalationCard,
 	telegramCrisisSince,
-} from "../router";
+} from "../escalationHold";
 import {
 	type BurstLevel,
 	burstLevelValidator,
@@ -157,13 +157,20 @@ async function cardInView(
 			return card;
 		}
 	}
-	return await ctx.db
+	const [latest, before] = await ctx.db
 		.query("follow_up_cards")
 		.withIndex("by_profile_created", (q) =>
 			q.eq("emotionalProfileId", identity.emotionalProfileId)
 		)
 		.order("desc")
-		.first();
+		.take(2);
+	// A kit offer's check-in (#1251) hasn't been asked while it's pending, and
+	// only one is ever open.
+	return (
+		(latest?.stressExperiment && latest.status === "pending"
+			? before
+			: latest) ?? null
+	);
 }
 
 const isTapAnswer = (value: string | undefined): value is TapAnswer =>

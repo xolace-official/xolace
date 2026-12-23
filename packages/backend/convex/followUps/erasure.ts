@@ -1,9 +1,10 @@
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { deleteResponsesForCard } from "../followUpResponses";
-import { ACTIVE_STATUSES, cancelFollowUpWorkflow } from "../followUps";
+import { ACTIVE_STATUSES } from "../followUps";
 import { purgeNoteItems } from "../memory/items";
 import { collapseCard } from "../outreach/telegram/checkIn";
+import { cancelFollowUpWorkflow } from "./cadence";
 
 // Batches inside the account deletion and retention jobs, among their other steps.
 const BATCH_SIZE = 50;

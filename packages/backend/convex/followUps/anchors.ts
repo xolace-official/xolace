@@ -143,6 +143,7 @@ export const TOOL_ANSWERS: readonly OfferedAnswer[] = [
 	{ answer: "helped", label: "It helped", response: "lighter" },
 	{ answer: "a_little", label: "A little", response: "lighter" },
 	{ answer: "not_this_time", label: "Not this time", response: "still_here" },
+	{ answer: "heavier", label: "Felt worse after", response: "heavier" },
 	{
 		answer: "didnt_get_to_it",
 		label: "Didn't get to it",
@@ -304,6 +305,18 @@ export function answersTaken(card: AnchoredCard): OfferedAnswer[] {
 		),
 	];
 }
+
+/**
+ * Answered by how they feel, not by the anchor's own answers: a Telegram check-in
+ * before its question is revealed. "Heavier" is on both a tool and a mirror
+ * (#1251), so the word alone can't tell them apart.
+ */
+export const answeredByFeeling = (
+	card: Pick<Doc<"follow_up_cards">, "anchorAnswer" | "anchorKind" | "status">
+): boolean =>
+	card.anchorKind === "tool" &&
+	card.status === "resolved" &&
+	card.anchorAnswer === undefined;
 
 export const saysHowItWent = (
 	kind: AnchorKind | undefined,

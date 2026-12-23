@@ -185,6 +185,7 @@ const updateArgs = {
 	registerComplaint: v.optional(v.boolean()),
 	spaceName: v.optional(v.union(v.string(), v.null())),
 	spaceNamePromptDismissed: v.optional(v.boolean()),
+	suggestFromKits: v.optional(v.boolean()),
 	talkDirectness: v.optional(v.union(talkDirectnessValidator, v.null())),
 	talkLook: v.optional(talkLookValidator),
 	talkPace: v.optional(talkPaceValidator),
@@ -284,6 +285,9 @@ export async function updatePreferences(
 	}
 	if (args.spaceNamePromptDismissed !== undefined) {
 		patch.spaceNamePromptDismissed = args.spaceNamePromptDismissed;
+	}
+	if (args.suggestFromKits !== undefined) {
+		patch.suggestFromKits = args.suggestFromKits;
 	}
 	if (args.voice !== undefined) {
 		patch.voice = args.voice ?? undefined;

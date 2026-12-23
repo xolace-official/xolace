@@ -1,6 +1,7 @@
 import { vWorkflowId } from "@convex-dev/workflow";
 import { defineTable } from "convex/server";
 import { v } from "convex/values";
+import { stressExperimentValidator } from "../kits/validators";
 import { domainValidator } from "../lib/validators";
 import {
 	anchorAnswerValidator,
@@ -69,6 +70,10 @@ export const followUpsTables = {
 			v.literal("expired"),
 			v.literal("superseded")
 		),
+
+		// Set on the check-in after an unasked kit offer (#1251), made as the
+		// offer is shown. The card has no session and names no item in its text.
+		stressExperiment: v.optional(stressExperimentValidator),
 
 		tier: v.union(
 			v.literal("acute"),

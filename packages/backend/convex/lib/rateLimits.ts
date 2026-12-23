@@ -118,6 +118,9 @@ export const rateLimiter = new RateLimiter(components.rateLimiter, {
 	/** Readings of a kit's wording as its maker opens the shelf consent (#1244); past it, submitting reads it. */
 	kitShelfWording: { kind: "fixed window", period: DAY, rate: 20 },
 
+	/** Searches for a kit item to offer after a mirror (#1251); past it none is offered. */
+	kitSoloFit: { kind: "fixed window", period: DAY, rate: 20 },
+
 	/** Kits sent for review (#1244), ones taken back too; each also spends a `kitShareCheck`. */
 	kitSubmit: { kind: "fixed window", period: DAY, rate: 10 },
 

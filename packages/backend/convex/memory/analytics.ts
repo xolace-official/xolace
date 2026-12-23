@@ -1,7 +1,8 @@
-import type { Id } from "../_generated/dataModel";
+import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
 import { hasPremium } from "../lib/premium";
 import { posthog } from "../posthog";
+import { isKitTool, kitSourceOf } from "./kitTools";
 
 /**
  * Memory's PostHog events (#1223). Tools are memory's feature, so `tool_used`
@@ -103,4 +104,22 @@ export async function planOf(
 ): Promise<Plan> {
 	const profile = await ctx.db.get("emotional_profiles", profileId);
 	return profile && (await hasPremium(ctx, profile)) ? "plus" : "free";
+}
+
+/** Whose tool it was, and for a kit's, what sort of kit: never which. */
+export async function toolOrigin(ctx: QueryCtx, tool: Doc<"memory_items">) {
+	const source = kitSourceOf(tool);
+	const kitId = source && ctx.db.normalizeId("kits", source.kitId);
+	const kit = kitId && (await ctx.db.get("kits", kitId));
+	return {
+		item_kind: tool.tool?.opens?.kind ?? ("plain" as const),
+		tool_origin: isKitTool(tool) ? ("kit" as const) : ("own" as const),
+		...(kit
+			? {
+					kit_source:
+						kit.shelf === "none" ? ("link_only" as const) : ("shelf" as const),
+					maker_type: kit.makerType,
+				}
+			: {}),
+	};
 }

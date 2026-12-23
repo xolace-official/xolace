@@ -12,7 +12,7 @@ import { crisisContactsFor } from "../../lib/crisisResources";
 import { seedSession } from "../../test/fixtures.helpers";
 import { asNewUser, type SeededUser } from "../../test/harness.helpers";
 import { aggregatesMock, revenuecatMock } from "../../test/mocks.helpers";
-import { ESCALATION_HOLD_MS } from "../router";
+import { ESCALATION_HOLD_MS } from "../escalationHold";
 import { appLink } from "./appLinks";
 import { BURST_WAIT_MS, DAILY_REPLY_CAP } from "./caps";
 import type { Keyboard } from "./checkIn";

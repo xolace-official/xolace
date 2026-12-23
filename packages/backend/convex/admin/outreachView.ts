@@ -7,13 +7,15 @@ import { rateLimiter } from "../lib/rateLimits";
 import { routingOrder } from "../outreach/channels";
 import { emailStateOf } from "../outreach/email/state";
 import {
-	channelIneligibility,
 	ESCALATION_HOLD_MS,
-	isDormant,
 	lastTelegramCrisisAt,
 	latestHeldEscalation,
-	loadNotifications,
 	openEscalationCard,
+} from "../outreach/escalationHold";
+import {
+	channelIneligibility,
+	isDormant,
+	loadNotifications,
 } from "../outreach/router";
 import { DAILY_REPLY_CAP } from "../outreach/telegram/caps";
 import {

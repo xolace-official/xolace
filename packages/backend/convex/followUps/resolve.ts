@@ -2,6 +2,7 @@ import { ConvexError, type Infer, v } from "convex/values";
 import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
+import { endExperiment } from "../kits/experimentCard";
 import { isFollowUpPoolable } from "../lib/poolability";
 import { answerCredit } from "../memory/toolOutcomes";
 import { captureResolved } from "../outreach/analytics";
@@ -9,7 +10,7 @@ import { collapseCard } from "../outreach/telegram/checkIn";
 import { type AnchorAnswer, answersTaken } from "./anchors";
 import { sessionOfCard } from "./cardSession";
 import { anchorVersion } from "./eventVersion";
-import { heldAnchor } from "./rewrite";
+import { heldAnchorWithItem } from "./rewrite";
 
 export const REFLECTION_MAX_LENGTH = 2000;
 
@@ -94,7 +95,7 @@ export async function resolveCardCore(
 	}
 
 	if (args.response) {
-		const anchor = await heldAnchor(ctx, card, Date.now());
+		const { anchor, item } = await heldAnchorWithItem(ctx, card, Date.now());
 		const taken =
 			anchor.kind === "mirror" ? anchor.answers : answersTaken(card);
 		const offered = taken.find((a) => a.answer === args.anchorAnswer);
@@ -113,7 +114,15 @@ export async function resolveCardCore(
 			anchorKind: anchor.kind,
 			declined: args.declined,
 			response,
+			tool: item,
 		});
+		await endExperiment(
+			ctx,
+			card,
+			response === "dismissed"
+				? { how: "dismissed" }
+				: { answer: anchorAnswer, how: "answered" }
+		);
 		await afterAnswer(ctx, card, {
 			anchorAnswer,
 			anchorKind: anchor.kind,
@@ -133,7 +142,9 @@ async function afterAnswer(
 	card: Doc<"follow_up_cards">,
 	answer: {
 		anchorAnswer: AnchorAnswer | undefined;
-		anchorKind: Awaited<ReturnType<typeof heldAnchor>>["kind"];
+		anchorKind: Awaited<
+			ReturnType<typeof heldAnchorWithItem>
+		>["anchor"]["kind"];
 		resolvedAt: number;
 		response: Infer<typeof userResponseValidator>;
 	}

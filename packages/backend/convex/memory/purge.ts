@@ -9,6 +9,7 @@ import {
 	type MutationCtx,
 } from "../_generated/server";
 import { ingestEpisode } from "../episodicMemory";
+import { forgetExperiment } from "../kits/experimentCard";
 import { memorySetting } from "./gate";
 import { drainMemoryProfile } from "./profileStore";
 
@@ -208,6 +209,7 @@ export const clearFollowUpAnchors = internalMutation({
 		const kept = (stamp: { at: number } | undefined) =>
 			before !== undefined && stamp !== undefined && stamp.at > before;
 		for (const card of page.page) {
+			await forgetExperiment(ctx, card);
 			const helpedNote = kept(card.helpedNote) ? card.helpedNote : undefined;
 			const helpedPick = kept(card.helpedPick) ? card.helpedPick : undefined;
 			const helpedPickUndone = kept(card.helpedPickUndone)

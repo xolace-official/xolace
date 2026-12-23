@@ -16,7 +16,7 @@ import { writeVentAcknowledgement } from "./ai/ventAcknowledge";
 import { requireAuth } from "./lib/auth";
 import { resolveVoiceId, VENT_DEFAULT_VOICE_ID } from "./lib/elevenLabsVoices";
 import { hasPremium } from "./lib/premium";
-import { startOfTodayUTC } from "./lib/timeOfDay";
+import { ventMinutes } from "./lib/ventMinutes";
 import { recordActivity } from "./streaks/activityLog";
 
 const CRISIS_FALLBACK = "you don't have to carry this alone";
@@ -42,31 +42,16 @@ export const checkAndIncrementCap = internalMutation({
 			getMaxIncrementMinutes(premium)
 		);
 
-		const todayStart = startOfTodayUTC();
-		const capRaw = Number(
-			process.env[
-				premium
-					? "ELEVENLABS_DAILY_CAP_MINUTES_PLUS"
-					: "ELEVENLABS_DAILY_CAP_MINUTES_FREE"
-			] ?? (premium ? "8" : "2")
-		);
-		const defaultCap = premium ? 8 : 2;
-		const cap =
-			Number.isFinite(capRaw) && capRaw >= 0 ? Math.floor(capRaw) : defaultCap;
-
-		const needsReset =
-			!profile.ventDailyResetAt || profile.ventDailyResetAt < todayStart;
-
-		const currentUsed = needsReset ? 0 : (profile.ventDailyMinutesUsed ?? 0);
-
-		if (currentUsed >= cap) {
+		const now = Date.now();
+		const { left, resetAt, used } = ventMinutes(profile, premium, now);
+		if (left <= 0) {
 			return { allowed: false as const };
 		}
 
 		await ctx.db.patch("emotional_profiles", profile._id, {
-			updatedAt: Date.now(),
-			ventDailyMinutesUsed: currentUsed + minutes,
-			ventDailyResetAt: needsReset ? todayStart : profile.ventDailyResetAt,
+			updatedAt: now,
+			ventDailyMinutesUsed: used + minutes,
+			ventDailyResetAt: resetAt,
 		});
 		await recordActivity(ctx, {
 			actionType: "vent",

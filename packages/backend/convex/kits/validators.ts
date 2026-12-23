@@ -381,6 +381,34 @@ export const reachOutFillValidator = v.union(
 	v.object({ deviceKey: v.optional(v.string()), onDevice: v.literal(true) })
 );
 
+/** The moments that may offer a kit item unasked (#1195). */
+export const experimentMomentValidator = v.union(
+	v.literal("event_check_in"),
+	v.literal("moment_check_in"),
+	v.literal("solo_path"),
+	v.literal("next_step")
+);
+export type ExperimentMoment = Infer<typeof experimentMomentValidator>;
+
+/**
+ * A stress experiment (#1251), on the check-in that asks about it after. It
+ * names the item, never its words. `installId` and `itemKey` go with the item;
+ * the rest stays, so the week's count holds.
+ */
+export const stressExperimentValidator = v.object({
+	/** Set once, when it's answered, dismissed or lapses (`./experimentCard.ts`). */
+	endedAt: v.optional(v.number()),
+	/** The check-in whose next step offered it. */
+	fromCardId: v.optional(v.id("follow_up_cards")),
+	installId: v.optional(v.id("kit_installs")),
+	itemKey: v.optional(v.string()),
+	moment: experimentMomentValidator,
+	offeredAt: v.number(),
+	/** The session it was offered on. Not the card's own: it isn't about that session. */
+	sessionId: v.optional(v.id("sessions")),
+});
+export type StressExperiment = Infer<typeof stressExperimentValidator>;
+
 /** One kit item in someone's installed kit: membership, never the words. */
 export const installItemValidator = v.object({
 	/**

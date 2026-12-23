@@ -1,7 +1,5 @@
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
-import { sourceEventSince } from "../escalation/events";
-import { followUpLifetimeMs } from "../lib/followUpCadence";
 import { hasPremium } from "../lib/premium";
 import { rateLimiter } from "../lib/rateLimits";
 import { ADAPTERS } from "./adapters";
@@ -12,6 +10,13 @@ import {
 	routingOrder,
 } from "./channels";
 import { emailStateOf } from "./email/state";
+import {
+	ESCALATION_HOLD_MS,
+	escalatedRecently,
+	openEscalationCard,
+	telegramCrisisSince,
+	UNRESOLVED_CARD_STATUSES,
+} from "./escalationHold";
 import { telegramConfigured } from "./telegram/bot";
 import { identitiesOf } from "./telegram/lifecycle";
 import type {
@@ -23,16 +28,8 @@ import type {
 } from "./validators";
 
 const HOUR = 3_600_000;
-export const ESCALATION_HOLD_MS = 72 * HOUR;
 
 export const INACTIVE_THRESHOLD_MS = 30 * 24 * HOUR;
-
-const UNRESOLVED_CARD_STATUSES = [
-	"pending",
-	"ready",
-	"shown",
-	"superseded",
-] as const;
 
 const DORMANCY_INTENTS: ReadonlySet<OutreachIntent> = new Set([
 	"gentle_return",
@@ -78,88 +75,6 @@ export async function accountDeleted(
 		user.accountStatus === "deleted" ||
 		user.accountStatus === "purging"
 	);
-}
-
-export function followUpHoldMs(card: Doc<"follow_up_cards">): number {
-	return Math.min(followUpLifetimeMs(card.tier), ESCALATION_HOLD_MS);
-}
-
-export async function openEscalationCard(
-	ctx: QueryCtx,
-	emotionalProfileId: Id<"emotional_profiles">,
-	now: number
-): Promise<Doc<"follow_up_cards"> | null> {
-	for (const status of UNRESOLVED_CARD_STATUSES) {
-		const cards = ctx.db
-			.query("follow_up_cards")
-			.withIndex("by_profile_escalation_status", (q) =>
-				q
-					.eq("emotionalProfileId", emotionalProfileId)
-					.eq("escalationDerived", true)
-					.eq("status", status)
-			)
-			.order("desc");
-		for await (const card of cards) {
-			if (card._creationTime <= now - ESCALATION_HOLD_MS) {
-				break;
-			}
-			if (card.createdAt + followUpHoldMs(card) > now) {
-				return card;
-			}
-		}
-	}
-	return null;
-}
-
-export async function latestHeldEscalation(
-	ctx: QueryCtx,
-	emotionalProfileId: Id<"emotional_profiles">,
-	now: number
-): Promise<Doc<"escalation_events"> | null> {
-	return await ctx.db
-		.query("escalation_events")
-		.withIndex("by_profile", (q) =>
-			q
-				.eq("emotionalProfileId", emotionalProfileId)
-				.gte("createdAt", now - ESCALATION_HOLD_MS)
-		)
-		.order("desc")
-		.first();
-}
-
-export async function lastTelegramCrisisAt(
-	ctx: QueryCtx,
-	emotionalProfileId: Id<"emotional_profiles">
-): Promise<number | null> {
-	const profile = await ctx.db.get("emotional_profiles", emotionalProfileId);
-	return profile?.lastTelegramCrisisAt ?? null;
-}
-
-export async function telegramCrisisSince(
-	ctx: QueryCtx,
-	emotionalProfileId: Id<"emotional_profiles">,
-	since: number
-): Promise<boolean> {
-	if (
-		(await sourceEventSince(ctx, emotionalProfileId, "telegram", since)) !==
-		null
-	) {
-		return true;
-	}
-	const latest = await lastTelegramCrisisAt(ctx, emotionalProfileId);
-	return latest !== null && latest >= since;
-}
-
-export async function escalatedRecently(
-	ctx: QueryCtx,
-	emotionalProfileId: Id<"emotional_profiles">,
-	now: number
-): Promise<boolean> {
-	if ((await latestHeldEscalation(ctx, emotionalProfileId, now)) !== null) {
-		return true;
-	}
-	const latest = await lastTelegramCrisisAt(ctx, emotionalProfileId);
-	return latest !== null && latest >= now - ESCALATION_HOLD_MS;
 }
 
 export async function escalationOrDormancy(

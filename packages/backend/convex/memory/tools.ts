@@ -9,10 +9,11 @@ import {
 } from "../_generated/server";
 import { creditsAnchoredTool } from "../followUps/anchors";
 import { sessionOfCard } from "../followUps/cardSession";
+import { usedKitTool } from "../kits/experimentCard";
 import type { KitItem } from "../kits/validators";
 import { requireAuth } from "../lib/auth";
 import { TOOL_LABEL } from "../rag";
-import { captureMemory, planOf } from "./analytics";
+import { captureMemory, planOf, toolOrigin } from "./analytics";
 import { checkInDueAt } from "./eventPolicy";
 import {
 	anchoredTool,
@@ -27,7 +28,7 @@ import type {
 	MemoryItemType,
 	ToolOpens,
 } from "./itemValidators";
-import { isKitTool, KIT_TOOL_MARK, kitSourceOf, mayShowTool } from "./kitTools";
+import { isKitTool, KIT_TOOL_MARK, mayShowTool } from "./kitTools";
 import { answerCredit, KIT_TOOL_WEIGHT, toolWeightAfter } from "./toolOutcomes";
 
 export const TOOL_LANE_IMPORTANCE = 1;
@@ -269,13 +270,15 @@ export async function markToolUsed(
 	now: number
 ): Promise<Id<"memory_items"> | null> {
 	return (
-		(await markToolUsedNow(ctx, access, toolId, now, mayShowTool))?._id ?? null
+		(await markToolUsedNow(ctx, access, toolId, now, mayShowTool))?.tool._id ??
+		null
 	);
 }
 
 /**
  * Marks the newest version of a told tool used; null when it isn't theirs to
  * use, or `accept` turns it down (checked before anything is written).
+ * `fromOffer` when an open stress experiment offered it (#1251).
  */
 async function markToolUsedNow(
 	ctx: MutationCtx,
@@ -283,13 +286,13 @@ async function markToolUsedNow(
 	toolId: Id<"memory_items">,
 	now: number,
 	accept: (tool: Doc<"memory_items">) => boolean = () => true
-): Promise<Doc<"memory_items"> | null> {
+): Promise<{ fromOffer: boolean; tool: Doc<"memory_items"> } | null> {
 	const tool = await anchoredTool(ctx, access, toolId, now);
 	if (!(tool && isTold(tool) && accept(tool))) {
 		return null;
 	}
 	await ctx.db.patch("memory_items", tool._id, { usedAt: now });
-	return tool;
+	return { fromOffer: isKitTool(tool) && (await usedKitTool(ctx, tool)), tool };
 }
 
 export const usedSignalValidator = v.union(
@@ -358,32 +361,20 @@ export async function markUsedBy(
 	if (!access.personalMemory) {
 		return false;
 	}
-	const tool = await markToolUsedNow(ctx, access, toolId, Date.now(), accept);
-	if (!tool) {
+	const marked = await markToolUsedNow(ctx, access, toolId, Date.now(), accept);
+	if (!marked) {
 		return false;
 	}
-	const fromKit = kitSourceOf(tool);
-	const kit = fromKit ? await sourceKit(ctx, fromKit.kitId) : null;
+	const { fromOffer, tool } = marked;
+	const { tool_origin: origin, ...from } = await toolOrigin(ctx, tool);
 	await captureMemory(ctx, "tool_used", profileId, {
-		// Stress experiments (#1244) derive this from an open card's offer.
-		from_stress_experiment: false,
-		item_kind: tool.tool?.opens?.kind ?? "plain",
-		origin: isKitTool(tool) ? "kit" : "own",
+		from_stress_experiment: fromOffer,
+		origin,
 		plan: await planOf(ctx, profileId),
 		signal,
-		...(kit
-			? {
-					kit_source: kit.shelf === "none" ? "link_only" : "shelf",
-					maker_type: kit.makerType,
-				}
-			: {}),
+		...from,
 	});
 	return true;
-}
-
-async function sourceKit(ctx: QueryCtx, kitId: string) {
-	const id = ctx.db.normalizeId("kits", kitId);
-	return id ? await ctx.db.get("kits", id) : null;
 }
 
 /**

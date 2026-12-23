@@ -537,6 +537,7 @@ export const preferencesDocValidator = v.object({
 	registerComplaint: v.optional(v.boolean()),
 	spaceName: v.optional(v.string()),
 	spaceNamePromptDismissed: v.optional(v.boolean()),
+	suggestFromKits: v.optional(v.boolean()),
 	talkDirectness: v.optional(talkDirectnessValidator),
 	talkLook: v.optional(talkLookValidator),
 	talkNameAsked: v.optional(v.boolean()),
