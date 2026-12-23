@@ -15,13 +15,10 @@ import { captureKit } from "./analytics";
 import { closed, done, refused } from "./installItems";
 import { allThere } from "./make";
 import { ownKit } from "./read";
+import { latestReview, turnedDown } from "./reviews";
 import { makerPaused } from "./standing";
 import { kitsEnabled } from "./switch";
-import {
-	creditValidator,
-	kitItemValidator,
-	reviewReasonValidator,
-} from "./validators";
+import { creditValidator, kitItemValidator } from "./validators";
 
 /**
  * Whether a kit may go to review, and the row that says it did (#1244). Asked
@@ -33,9 +30,9 @@ import {
  * `age_required`: they haven't said when they were born. `age_restricted`:
  * under 18. `maker_paused`: an admin paused their submissions. `one_waiting`:
  * a kit of theirs is in review already. `already_reviewed`: this very version
- * was decided, and it or its credit needs a change first. `rejected`: this kit,
- * or one of theirs it was remixed from, was turned down, for good but for an
- * appeal (#1245). `content_unavailable`: something an item opens is gone.
+ * was decided or is the one on the shelf, and it or its credit needs a change
+ * first. `rejected`: this kit, or one of theirs it was remixed from, was turned
+ * down before it was ever listed, for good but for an appeal. `content_unavailable`: something an item opens is gone.
  */
 export const submitRefusalValidator = v.union(
 	v.literal("age_required"),
@@ -48,7 +45,7 @@ export const submitRefusalValidator = v.union(
 );
 export type SubmitRefusal = Infer<typeof submitRefusalValidator>;
 
-/** Their kit, off the shelf, in the version they'd send now; null when it isn't theirs to submit. */
+/** Their kit, in the version they'd send now; null when it isn't theirs to submit. */
 export async function kitToSubmit(
 	ctx: QueryCtx,
 	profileId: Id<"emotional_profiles">,
@@ -57,67 +54,6 @@ export async function kitToSubmit(
 	const id = kitsEnabled() ? ctx.db.normalizeId("kits", kitId) : null;
 	return await ownKit(ctx, id ? await ctx.db.get("kits", id) : null, profileId);
 }
-
-/** The last one they sent, taken back or not: the credit to start from. */
-export const lastSent = (ctx: QueryCtx, kitId: Id<"kits">) =>
-	ctx.db
-		.query("kit_reviews")
-		.withIndex("by_kitId_and_submittedAt", (q) => q.eq("kitId", kitId))
-		.order("desc")
-		.first();
-
-/** What was decided on a kit, the last first. */
-export const decidedOn = (ctx: QueryCtx, kitId: Id<"kits">) =>
-	ctx.db
-		.query("kit_reviews")
-		.withIndex("by_kitId_and_decidedAt", (q) =>
-			q.eq("kitId", kitId).gt("decidedAt", 0)
-		)
-		.order("desc");
-
-/** The kit's last review, decided or waiting: one taken back changed nothing. */
-export async function latestReview(
-	ctx: QueryCtx,
-	kit: Doc<"kits">
-): Promise<Doc<"kit_reviews"> | null> {
-	return kit.pendingReviewId
-		? await ctx.db.get("kit_reviews", kit.pendingReviewId)
-		: await decidedOn(ctx, kit._id).first();
-}
-
-/**
- * Whether this kit was rejected, or one of the same maker's it was remixed from,
- * however far back: a copy of their own is no way round a rejection. Someone
- * else's remix is their own kit, and gets its own review.
- */
-export async function turnedDown(
-	ctx: QueryCtx,
-	kit: Doc<"kits">
-): Promise<boolean> {
-	if ((await latestReview(ctx, kit))?.state === "rejected") {
-		return true;
-	}
-	const from = kit.remixOfKitId
-		? await ctx.db.get("kits", kit.remixOfKitId)
-		: null;
-	return from !== null && from.makerUserId === kit.makerUserId
-		? await turnedDown(ctx, from)
-		: false;
-}
-
-/** What its maker is told of a review: never who decided. */
-export const reviewNewsValidator = v.object({
-	note: v.optional(v.string()),
-	reason: v.optional(reviewReasonValidator),
-	/** `waiting`, `approved`, `changes_asked` or `rejected`; more may come. */
-	state: v.string(),
-});
-
-export const reviewNews = ({ note, reason, state }: Doc<"kit_reviews">) => ({
-	note,
-	reason,
-	state,
-});
 
 /**
  * Whether this version was decided with this credit: the same again would get
@@ -129,6 +65,9 @@ export async function alreadyReviewed(
 	{ kit, version }: { kit: Doc<"kits">; version: Doc<"kit_versions"> },
 	credit?: Infer<typeof creditValidator>
 ): Promise<{ creditHelps: boolean } | null> {
+	if (kit.shelf === "listed" && version._id === kit.liveVersionId) {
+		return { creditHelps: false };
+	}
 	const last = await latestReview(ctx, kit);
 	if (last?.versionId !== version._id) {
 		return null;
@@ -142,6 +81,36 @@ export async function alreadyReviewed(
 	return creditHelps && another ? null : { creditHelps };
 }
 
+/** Why this maker can't have a kit reviewed now, whichever kit; null when they can. */
+export async function makerRefusal(
+	ctx: QueryCtx,
+	maker: AgeSubject,
+	now: number
+): Promise<"age_required" | "age_restricted" | "maker_paused" | null> {
+	const age = await adultRefusal(ctx, maker, "ask", now);
+	if (age) {
+		return age.code;
+	}
+	return (await makerPaused(ctx, maker.profile._id)) ? "maker_paused" : null;
+}
+
+/** Whether something they sent waits: a review the server opened doesn't count. */
+export async function oneWaiting(
+	ctx: QueryCtx,
+	profileId: Id<"emotional_profiles">
+): Promise<boolean> {
+	for await (const { kind } of ctx.db
+		.query("kit_reviews")
+		.withIndex("by_makerUserId_and_state", (q) =>
+			q.eq("makerUserId", profileId).eq("state", "waiting")
+		)) {
+		if (kind !== "content_gone") {
+			return true;
+		}
+	}
+	return false;
+}
+
 /**
  * Why this version can't go to review, its words and an earlier decision
  * (`alreadyReviewed`) aside; null when it can.
@@ -152,24 +121,15 @@ export async function whyNotSubmit(
 	{ kit, version }: { kit: Doc<"kits">; version: Doc<"kit_versions"> },
 	now: number
 ): Promise<SubmitRefusal | null> {
-	const age = await adultRefusal(ctx, maker, "ask", now);
-	if (age) {
-		return age.code;
+	const refusal = await makerRefusal(ctx, maker, now);
+	if (refusal) {
+		return refusal;
 	}
 	const profileId = maker.profile._id;
-	if (await makerPaused(ctx, profileId)) {
-		return "maker_paused";
-	}
 	if (await turnedDown(ctx, kit)) {
 		return "rejected";
 	}
-	const waiting = await ctx.db
-		.query("kit_reviews")
-		.withIndex("by_makerUserId_and_state", (q) =>
-			q.eq("makerUserId", profileId).eq("state", "waiting")
-		)
-		.first();
-	if (waiting) {
+	if (await oneWaiting(ctx, profileId)) {
 		return "one_waiting";
 	}
 	return (await allThere(ctx, profileId, version.items))
@@ -268,8 +228,9 @@ const recordResult = v.union(
 
 /**
  * Sends the version for review: the row the reviewer opens and an approval
- * lists from. The kit keeps its own credit until then, so a link that's open
- * doesn't change. Agreeing to the shelf covers the maker's own pieces in it,
+ * lists from. A kit on the shelf stays there as it is meanwhile, and this is an
+ * `update` of it (#1245). The kit keeps its own credit until then, so a link
+ * that's open doesn't change. Agreeing to the shelf covers the maker's own pieces in it,
  * which an approval keeps (`../admin/kitDecision.ts`).
  */
 export const record = internalMutation({
@@ -302,6 +263,7 @@ export const record = internalMutation({
 			consentVersion: args.consentVersion,
 			credit: args.credit,
 			dueAt: now + KIT_REVIEW.dueMs,
+			...(kit.shelf === "listed" ? { kind: "update" as const } : {}),
 			kitId: kit._id,
 			makerType: kit.makerType,
 			makerUserId: profile._id,

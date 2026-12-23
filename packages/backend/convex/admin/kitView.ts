@@ -9,6 +9,7 @@ import {
 	clientNeedValidator,
 	creditValidator,
 	makerTypeValidator,
+	reviewKindValidator,
 	reviewReasonValidator,
 	reviewStateValidator,
 	wordingFlagValidator,
@@ -67,12 +68,16 @@ export async function staffVersion(
 }
 
 export const staffReviewValidator = v.object({
+	/** It asks to look at a rejection again, with what its maker wrote (#1245). */
+	appeal: v.optional(v.object({ note: v.optional(v.string()) })),
 	/** Absent once the maker's data is erased. */
 	credit: v.optional(creditValidator),
 	decidedAt: v.optional(v.number()),
 	decidedBy: v.optional(v.string()),
 	dueAt: v.number(),
 	id: v.id("kit_reviews"),
+	/** Unset on a kit's first way onto the shelf. */
+	kind: v.optional(reviewKindValidator),
 	note: v.optional(v.string()),
 	reason: v.optional(reviewReasonValidator),
 	rulesVersion: v.optional(v.string()),
@@ -84,11 +89,13 @@ export const staffReviewValidator = v.object({
 export const staffReview = (
 	review: Doc<"kit_reviews">
 ): Infer<typeof staffReviewValidator> => ({
+	...(review.appealOf ? { appeal: { note: review.appealNote } } : {}),
 	credit: review.credit,
 	decidedAt: review.decidedAt,
 	decidedBy: review.decidedBy,
 	dueAt: review.dueAt,
 	id: review._id,
+	kind: review.kind,
 	note: review.note,
 	reason: review.reason,
 	rulesVersion: review.rulesVersion,
@@ -132,6 +139,7 @@ export async function staffMaker(
 	if (!profileId) {
 		return maker;
 	}
+	// Content that went away says nothing of its maker.
 	const decided = async (state: Doc<"kit_reviews">["state"]) =>
 		(
 			await ctx.db
@@ -140,7 +148,7 @@ export async function staffMaker(
 					q.eq("makerUserId", profileId).eq("state", state)
 				)
 				.take(MAKER_COUNT_MAX)
-		).length;
+		).filter(({ kind }) => kind !== "content_gone").length;
 	const off = async (shelf: Doc<"kits">["shelf"]) =>
 		(
 			await ctx.db

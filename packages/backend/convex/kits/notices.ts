@@ -4,6 +4,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import { type MutationCtx, mutation, query } from "../_generated/server";
 import { requireAuth } from "../lib/auth";
 import { beingErased } from "../memory/items";
+import { noticeOf } from "./reviews";
 import { kitsEnabled } from "./switch";
 import { type ReviewOutcome, reviewReasonValidator } from "./validators";
 
@@ -69,10 +70,11 @@ export async function noteRemix(
 export async function noteReview(
 	ctx: MutationCtx,
 	review: Doc<"kit_reviews">,
-	kind: ReviewOutcome
+	outcome: ReviewOutcome
 ): Promise<void> {
 	const maker = review.makerUserId;
-	if (!maker || (await beingErased(ctx, maker))) {
+	const kind = noticeOf(review, outcome);
+	if (!(maker && kind) || (await beingErased(ctx, maker))) {
 		return;
 	}
 	const noticeId = await ctx.db.insert("kit_notices", {

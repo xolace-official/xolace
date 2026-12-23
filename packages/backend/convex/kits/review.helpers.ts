@@ -2,7 +2,7 @@ import type { FunctionArgs } from "convex/server";
 import rateLimiterSchema from "../../node_modules/@convex-dev/rate-limiter/src/component/schema";
 import { api } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
-import { asNewUser, type SeededUser } from "../test/harness.helpers";
+import { asAdmin, asNewUser, type SeededUser } from "../test/harness.helpers";
 import type { MadeItem } from "./validators";
 
 /** A maker with a kit to put on the shelf, for the tests of a review's two sides (#1244). */
@@ -151,6 +151,22 @@ export async function submitted(u: SeededUser, more: Partial<typeof KIT> = {}) {
 	}
 	return { kitId, reviewId };
 }
+
+/** One of the made-up admins who may decide. */
+export const admin = (u: SeededUser, n = 9) => asAdmin(n, u.root);
+
+export const decide = (
+	u: SeededUser,
+	reviewId: Id<"kit_reviews">,
+	more: Partial<FunctionArgs<typeof api.admin.kits.decide>> = {},
+	n = 9
+) =>
+	admin(u, n).mutation(api.admin.kits.decide, {
+		outcome: "approved",
+		reviewId,
+		rulesVersion: "1",
+		...more,
+	});
 
 export const pageOf = (
 	u: SeededUser,

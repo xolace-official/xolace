@@ -48,14 +48,15 @@ export function linkByShareId(ctx: QueryCtx, shareId: string) {
  * The version a kit's link opens: a shelf kit's live one, which Xolace
  * reviewed; off the shelf, the one its maker last sent, whose words passed the
  * check. So a new version stays home until it's checked and sent, and a kit
- * that leaves the shelf opens nothing until its maker sends it.
+ * that leaves the shelf opens nothing until its maker sends it. Nor does one
+ * whose every item opens something that's gone.
  */
 function versionOpened(
 	kit: Doc<"kits">,
 	link: Doc<"kit_links">
 ): Id<"kit_versions"> | undefined {
 	if (kit.shelf === "listed") {
-		return kit.liveVersionId;
+		return kit.nothingLeft ? undefined : kit.liveVersionId;
 	}
 	return kit.shelf === "none" ? link.sentVersionId : undefined;
 }
@@ -101,16 +102,21 @@ export async function versionForHolder(
 
 /**
  * The version an item they removed comes back from (`restoreItem`): the kit's
- * current one, or on someone else's link-only kit the one they may take.
+ * current one, which for its maker is what they last saved, or on someone
+ * else's link-only kit the one they may take.
  */
 export async function restoredFrom(
 	ctx: QueryCtx,
 	kit: Doc<"kits">,
 	install: Doc<"kit_installs">
 ): Promise<Doc<"kit_versions"> | null> {
+	const saved =
+		kit.makerUserId === install.emotionalProfileId
+			? kit.pendingVersionId
+			: undefined;
 	const current = linkOnlyTo(kit, install.emotionalProfileId)
 		? await versionForHolder(ctx, install)
-		: kit.liveVersionId;
+		: (saved ?? kit.liveVersionId);
 	return await ctx.db.get("kit_versions", current ?? install.versionId);
 }
 

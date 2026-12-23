@@ -2,6 +2,8 @@ import { ConvexError, type Infer } from "convex/values";
 import type { Doc } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { contentAvailable } from "../kits/content";
+import { dropContentReview } from "../kits/goneContent";
+import { reviewedOn } from "../kits/reviews";
 import { markSent } from "../kits/share";
 import type { ReviewOutcome, reviewReasonValidator } from "../kits/validators";
 import { KIT_REVIEW } from "../lib/shared";
@@ -18,7 +20,7 @@ async function approvable(
 	kit: Doc<"kits">
 ): Promise<Doc<"kit_versions">> {
 	const version = await ctx.db.get("kit_versions", review.versionId);
-	if (!version || kit.shelf !== "none") {
+	if (!version || kit.shelf !== reviewedOn(review)) {
 		throw refuse("review_closed", "This kit can't go on the shelf any more");
 	}
 	const { makerUserId } = review;
@@ -47,7 +49,11 @@ async function approvable(
 /**
  * Lists the version that was sent, whatever the kit has become since: it's now
  * the live one, anyone may hold it, and the credit is the one they agreed to.
- * A link that was open stays, and shows the full page.
+ * A link that was open stays, and shows the full page. An update takes the place
+ * of the version that was live, on its spot on the shelf, and is offered to
+ * everyone who has the kit (`newerVersion`). What the maker saved after a version
+ * that only an appeal got through waits to be sent, as any change to a listed
+ * kit does (#1245).
  */
 export async function listOnShelf(
 	ctx: MutationCtx,
@@ -59,13 +65,17 @@ export async function listOnShelf(
 	const pieces = version.items.flatMap((item) =>
 		item.kind === "piece" ? [item.contentKey] : []
 	);
+	const saved = kit.pendingVersionId ?? kit.liveVersionId;
 	await markSent(ctx, version._id, now);
+	await dropContentReview(ctx, kit);
 	await ctx.db.patch("kits", kit._id, {
 		agreedPieces: [...new Set([...(kit.agreedPieces ?? []), ...pieces])],
 		coverKey: version.coverKey,
 		credit: review.credit,
-		listedAt: now,
+		listedAt: kit.shelf === "listed" ? kit.listedAt : now,
 		liveVersionId: version._id,
+		nothingLeft: undefined,
+		pendingVersionId: saved === version._id ? undefined : saved,
 		shelf: "listed",
 		withdrawnAt: undefined,
 	});

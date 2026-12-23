@@ -151,7 +151,7 @@ const possibleSource = (
  * its words as they are; by another link, what they add back from then on
  * comes from what that link opens (`versionForHolder`).
  * By `kitId`, a kit on the shelf or one they made; by `shareId`, whatever its
- * link opens (#1240). A maker adding their own back gets the tools it stood for
+ * link opens (#1240). Their own comes as they last saved it. A maker adding their own back gets the tools it stood for
  * again, not copies. A kit Xolace hasn't checked is added only with
  * `acknowledgedUnreviewed`, each time: else `needs_acknowledgement`. Refused
  * with `closed` when kits are switched off or neither opens a kit.
@@ -181,10 +181,11 @@ export const add = mutation({
 			}
 			return { existing: true, installId: existing._id, ok: true as const };
 		}
+		// A maker gets what they last saved, however they came.
 		const listed =
+			(await ownKit(ctx, kit, profile._id)) ??
 			linked ??
-			(await listedKit(ctx, kit)) ??
-			(await ownKit(ctx, kit, profile._id));
+			(await listedKit(ctx, kit));
 		if (!listed) {
 			return closed;
 		}

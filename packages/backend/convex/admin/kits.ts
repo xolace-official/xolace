@@ -4,10 +4,11 @@ import type { QueryCtx } from "../_generated/server";
 import { madeState } from "../kits/mine";
 import { neverShared } from "../kits/neverShared";
 import { noteReview } from "../kits/notices";
-import { decidedOn, lastSent } from "../kits/submission";
+import { decidedOn, lastSent } from "../kits/reviews";
 import {
 	creditValidator,
 	makerTypeValidator,
+	reviewKindValidator,
 	reviewOutcomeValidator,
 	reviewReasonValidator,
 	shelfStateValidator,
@@ -16,6 +17,7 @@ import { adminMutation, adminQuery } from "../lib/adminAuth";
 import { KIT_REVIEW } from "../lib/shared";
 import { ADMIN_LIST_LIMIT } from "./edits";
 import { decisionOf, listOnShelf, refuse } from "./kitDecision";
+import { kitDiff, kitDiffValidator } from "./kitDiff";
 import {
 	staffMaker,
 	staffMakerValidator,
@@ -70,14 +72,27 @@ async function isOwn(
 	);
 }
 
+/** The rejection an appeal is about; null on anything else (#1245). */
+const appealed = async (
+	ctx: QueryCtx,
+	{ appealOf }: Doc<"kit_reviews">
+): Promise<Doc<"kit_reviews"> | null> =>
+	appealOf ? await ctx.db.get("kit_reviews", appealOf) : null;
+
 const queueRowValidator = v.object({
+	/** Its maker asks for another look at a rejection. */
+	appeal: v.boolean(),
 	credit: v.optional(creditValidator),
 	dueAt: v.number(),
 	id: v.id("kit_reviews"),
+	/** Unset on a kit's first way onto the shelf. */
+	kind: v.optional(reviewKindValidator),
 	makerType: makerTypeValidator,
 	name: v.string(),
 	/** This admin made it or entered it, so another decides. */
 	own: v.boolean(),
+	/** It appeals a decision of this admin's, so another decides. */
+	rejectedIt: v.boolean(),
 	submittedAt: v.number(),
 });
 
@@ -93,13 +108,17 @@ export const listQueue = adminQuery({
 		for (const review of waiting) {
 			const version = await ctx.db.get("kit_versions", review.versionId);
 			if (version) {
+				const first = await appealed(ctx, review);
 				rows.push({
+					appeal: review.appealOf !== undefined,
 					credit: review.credit,
 					dueAt: review.dueAt,
 					id: review._id,
+					kind: review.kind,
 					makerType: review.makerType,
 					name: version.name,
 					own: await isOwn(ctx, review),
+					rejectedIt: first?.decidedBy === ctx.identity.subject,
 					submittedAt: review.submittedAt,
 				});
 			}
@@ -155,7 +174,10 @@ export const workload = adminQuery({
 	}),
 });
 
-/** One submission: the version sent, who made it, and what was decided, if it was. */
+/**
+ * One review: the version it's about, who made it, and what was decided, if it
+ * was. On a new version what it changes, on an appeal the first decision.
+ */
 export const openReview = adminQuery({
 	args: { reviewId: v.string() },
 	handler: async (ctx, args) => {
@@ -167,10 +189,15 @@ export const openReview = adminQuery({
 		if (!(review && kit && version)) {
 			return null;
 		}
+		const first = await appealed(ctx, review);
 		return {
+			diff:
+				review.state === "waiting" ? await kitDiff(ctx, kit, version) : null,
+			first: first && staffReview(first),
 			kitId: kit._id,
 			maker: await staffMaker(ctx, review.makerType, review.makerUserId),
 			own: await isOwn(ctx, review),
+			rejectedIt: first?.decidedBy === ctx.identity.subject,
 			review: staffReview(review),
 			version: await staffVersion(ctx, kit, version),
 		};
@@ -178,9 +205,14 @@ export const openReview = adminQuery({
 	returns: v.union(
 		v.null(),
 		v.object({
+			/** What it changes on the shelf, while it waits (`./kitDiff.ts`). */
+			diff: v.union(v.null(), kitDiffValidator),
+			/** On an appeal, the rejection it's about. */
+			first: v.union(v.null(), staffReviewValidator),
 			kitId: v.id("kits"),
 			maker: staffMakerValidator,
 			own: v.boolean(),
+			rejectedIt: v.boolean(),
 			review: staffReviewValidator,
 			version: staffVersionValidator,
 		})
@@ -190,7 +222,10 @@ export const openReview = adminQuery({
 /**
  * Decide on a submission. A kit that isn't approved needs a reason, which its
  * maker reads with the note. `rulesVersion` is the one the admin had open: if
- * the rules changed since, they read them first.
+ * the rules changed since, they read them first. An appeal goes to anyone but
+ * the admin it's about. What the server sent back because content was gone is
+ * kept as it is or sent to its maker: taking a kit off the shelf isn't decided
+ * here (#1247).
  */
 export const decide = adminMutation({
 	args: {
@@ -215,18 +250,35 @@ export const decide = adminMutation({
 				"You made or entered this kit: another admin decides"
 			);
 		}
+		if ((await appealed(ctx, review))?.decidedBy === ctx.identity.subject) {
+			throw refuse(
+				"first_reviewer",
+				"You rejected this kit: another admin decides on the appeal"
+			);
+		}
+		const contentGone = review.kind === "content_gone";
+		if (contentGone && args.outcome === "rejected") {
+			throw refuse(
+				"cant_reject",
+				"This kit is on the shelf already. Keep it, or ask for changes"
+			);
+		}
 		if (args.rulesVersion !== KIT_REVIEW.rulesVersion) {
 			throw refuse(
 				"rules_changed",
 				"The review rules changed: reload and read them"
 			);
 		}
-		const decision = decisionOf(args);
+		const decision = decisionOf(
+			contentGone ? { ...args, reason: "content_gone" } : args
+		);
 		const now = Date.now();
-		if (args.outcome === "approved") {
+		if (args.outcome === "approved" && !contentGone) {
 			await listOnShelf(ctx, review, kit, now);
 		}
-		await ctx.db.patch("kits", kit._id, { pendingReviewId: undefined });
+		if (kit.pendingReviewId === review._id) {
+			await ctx.db.patch("kits", kit._id, { pendingReviewId: undefined });
+		}
 		await ctx.db.patch("kit_reviews", review._id, {
 			...decision,
 			decidedAt: now,
@@ -337,11 +389,15 @@ async function reviewsOf(ctx: QueryCtx, kitId: Id<"kits">) {
 	};
 }
 
+/** What the list calls a kit: the version on the shelf, else the last staff may read. */
 async function staffLiveVersion(
 	ctx: QueryCtx,
 	kit: Doc<"kits">
-): Promise<Doc<"kit_versions"> | undefined> {
-	// The last one sent is the newest of those: a kit only ever sends its live version.
+): Promise<Doc<"kit_versions"> | null | undefined> {
+	if (kit.shelf === "listed" && kit.liveVersionId) {
+		return await ctx.db.get("kit_versions", kit.liveVersionId);
+	}
+	// The last one sent is the newest of those: only the last version saved goes to review.
 	const last = await lastSent(ctx, kit._id);
 	const reviewed = new Set(last ? [last.versionId] : []);
 	return (await staffVersions(ctx, kit, reviewed, 1))[0];

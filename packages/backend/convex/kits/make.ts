@@ -38,7 +38,7 @@ import { noteRemix } from "./notices";
 import { addMakerTools } from "./ownTools";
 import { ownKit } from "./read";
 import { kitsEnabled } from "./switch";
-import { moveMakersCopy, sameItem, sameOpens, sameWords } from "./updates";
+import { moveMakersCopy, sameKit, sameOpens, sameWords } from "./updates";
 import {
 	clientNeedValidator,
 	draftToolValidator,
@@ -455,9 +455,9 @@ export const save = mutation({
 });
 
 /**
- * A kit of theirs they may edit: off the shelf, not in review (the reviewer
- * decides on the version they were sent, so it's taken back first:
- * `review.takeBack`), with a live version. `install` is
+ * A kit of theirs they may edit, in the version they last saved (`ownKit`), and
+ * not in review: the reviewer decides on the version they were sent, so it's
+ * taken back first (`review.takeBack`). `install` is
  * null once they removed their own copy: people still hold theirs, so its maker
  * can go on changing it.
  */
@@ -478,11 +478,10 @@ async function kitToEdit(
 }
 
 /**
- * A kit they made, as they edit it (#1243): its live version, then the tools of
+ * A kit they made, as they edit it (#1243): the version they last saved, then the tools of
  * theirs it doesn't hold, to add. Every item has the words it has for others.
  * What they wrote on their own copy, or on a tool of theirs it stands for, may
- * name people and never starts here. Null when it isn't theirs to edit: one on
- * the shelf is edited with its review (#1245).
+ * name people and never starts here. Null when it isn't theirs to edit.
  */
 export const editing = query({
 	args: { kitId: v.string(), now: queryNowArg },
@@ -531,14 +530,16 @@ export const editing = query({
 });
 
 /**
- * Save changes to a kit they made (#1243): the next version, live at once, and
- * their own copy, if they kept one, moves to it. An item sent with its `itemKey` stays that item
+ * Save changes to a kit they made (#1243): the next version, live at once off
+ * the shelf. On the shelf it waits as the pending one (#1245): what's listed, and
+ * everyone who has it, stays as it is until the maker sends it for review, which
+ * saving never does, and it's approved. Either way their own copy, if they kept one, moves to it. An item sent with its `itemKey` stays that item
  * while it opens the same thing; opening something else makes it another one,
  * so copies keep the old item and gain the new. The kit's needs are the team's
  * to keep and don't change here. Nobody else is offered this version, and the
  * link doesn't open it, until its maker sends it (`share.link`). Saving the
- * same words again makes no version. `closed` when it isn't theirs to edit: a
- * kit on the shelf gets no new version until #1245.
+ * same words again makes no version, and going back to the ones on the shelf
+ * leaves nothing to review. `closed` when it isn't theirs to edit.
  */
 export const saveVersion = mutation({
 	args: {
@@ -554,8 +555,8 @@ export const saveVersion = mutation({
 		if (!found) {
 			return closed;
 		}
-		const { install, kit, version: live } = found;
-		const before = new Map(live.items.map((item) => [item.itemKey, item]));
+		const { install, kit, version: saved } = found;
+		const before = new Map(saved.items.map((item) => [item.itemKey, item]));
 		const taken = new Set<string>();
 		const kept = keptKit(args, (item) => {
 			const was = item.itemKey ? before.get(item.itemKey) : undefined;
@@ -593,34 +594,41 @@ export const saveVersion = mutation({
 			),
 			now
 		);
-		const same =
-			kept.name === live.name &&
-			kept.forWhen === live.forWhen &&
-			kept.coverKey === live.coverKey &&
-			kept.items.length === live.items.length &&
-			kept.items.every((item, at) => {
-				const was = live.items[at];
-				return was?.itemKey === item.itemKey && sameItem(was, item);
-			});
-		if (same) {
+		if (sameKit(kept, saved)) {
 			return done;
 		}
+		// Not always the one they edited: a version can be left behind (`sameKit`).
+		const newest = await ctx.db
+			.query("kit_versions")
+			.withIndex("by_kit_and_number", (q) => q.eq("kitId", kit._id))
+			.order("desc")
+			.first();
 		const versionId = await ctx.db.insert("kit_versions", {
 			...kept,
 			createdAt: now,
 			items,
 			kitId: kit._id,
-			language: live.language,
+			language: saved.language,
 			needs: kit.needs,
-			number: live.number + 1,
+			number: (newest ?? saved).number + 1,
 		});
-		await ctx.db.patch("kits", kit._id, {
-			coverKey: kept.coverKey,
-			liveVersionId: versionId,
-		});
+		if (kit.shelf === "listed") {
+			const listed =
+				kit.liveVersionId &&
+				(await ctx.db.get("kit_versions", kit.liveVersionId));
+			await ctx.db.patch("kits", kit._id, {
+				pendingVersionId:
+					listed && sameKit(kept, listed) ? undefined : versionId,
+			});
+		} else {
+			await ctx.db.patch("kits", kit._id, {
+				coverKey: kept.coverKey,
+				liveVersionId: versionId,
+			});
+		}
 		const version = await ctx.db.get("kit_versions", versionId);
 		if (version && install) {
-			await moveMakersCopy(ctx, install, { live, next: version }, own);
+			await moveMakersCopy(ctx, install, { next: version, saved }, own);
 		} else if (own.size > 0) {
 			await addMakerTools(ctx, kit, items, own);
 		}

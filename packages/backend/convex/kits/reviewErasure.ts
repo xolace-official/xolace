@@ -6,10 +6,14 @@ const BATCH = 50;
 /**
  * A maker's reviews in a data wipe and account deletion (#1244). One that's
  * waiting is called off and deleted, and so is one they took back: nobody
- * decided on it. A decided one is the record of what the team did, so it stays,
- * with no trace of the person: which version, when, by whom, on which rules, the
- * outcome and its reason. Their name and campus and the reviewer's note go. Account deletion (`forget`) takes who sent it too; a
- * wipe keeps that, or it would clear what a maker's standing is read from.
+ * decided on it. So go their appeals, with what they wrote (#1245). A decided one
+ * is the record of what the team did, so it stays, with no trace of the person:
+ * which version, when, by whom, on which rules, the outcome and its reason. Their
+ * name and campus, the reviewer's note and their own note on an appeal go.
+ * Account deletion (`forget`) takes who sent it too; a wipe keeps that, or it
+ * would clear what a maker's standing is read from. One the server opened about
+ * content that's gone is the kit's, which stays on the shelf, so it goes on
+ * waiting; it holds nothing of theirs but whose kit it was.
  * Returns true while more remain.
  */
 export async function drainReviews(
@@ -40,20 +44,26 @@ async function drained(
 	review: Doc<"kit_reviews">,
 	forget: boolean
 ): Promise<boolean> {
-	if (review.state === "waiting") {
+	const theirs = review.kind !== "content_gone";
+	if (theirs && review.state === "waiting") {
 		const kit = await ctx.db.get("kits", review.kitId);
 		if (kit?.pendingReviewId === review._id) {
 			await ctx.db.patch("kits", kit._id, { pendingReviewId: undefined });
 		}
 	}
-	if (review.state === "waiting" || review.state === "taken_back") {
+	if (theirs && (review.state === "waiting" || review.state === "taken_back")) {
 		await ctx.db.delete("kit_reviews", review._id);
 		return true;
 	}
-	if (!forget && review.credit === undefined && review.note === undefined) {
+	const holdsWords =
+		review.credit !== undefined ||
+		review.note !== undefined ||
+		review.appealNote !== undefined;
+	if (!(forget || holdsWords)) {
 		return false;
 	}
 	await ctx.db.patch("kit_reviews", review._id, {
+		appealNote: undefined,
 		credit: undefined,
 		note: undefined,
 		...(forget ? { makerUserId: undefined } : {}),

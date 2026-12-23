@@ -373,7 +373,7 @@ describe("a new version of a link-only kit", () => {
 		expect(await summary(friend, installId)).toBeNull();
 	});
 
-	it("isn't made for the same words, someone else's kit or one on the shelf", async () => {
+	it("isn't made for the same words, someone else's kit or one taken down", async () => {
 		const { friend, kitId, maker } = await setUp(THREE);
 		await add(friend, await send(maker, kitId));
 		await edit(maker, kitId, (items) => items);
@@ -388,7 +388,7 @@ describe("a new version of a link-only kit", () => {
 			await friend.t.query(api.kits.make.editing, { kitId, now: NOW })
 		).toBeNull();
 		await maker.root.run((ctx) =>
-			ctx.db.patch("kits", kitId, { listedAt: NOW, shelf: "listed" })
+			ctx.db.patch("kits", kitId, { listedAt: NOW, shelf: "taken_down" })
 		);
 		expect(await maker.t.mutation(api.kits.make.saveVersion, args)).toEqual(
 			closed

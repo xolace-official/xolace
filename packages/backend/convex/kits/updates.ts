@@ -14,31 +14,45 @@ import type { InstallItem, KitItem } from "./validators";
  */
 
 /**
- * The newer version someone may take, or null: only ever what the very link
- * they came by opens now (`versionForHolder`), so a version its maker saved and
- * hasn't sent is never offered, nor one older than theirs. Newer versions of a
- * shelf kit join with their review (#1245). The maker's own copy already moved.
+ * The newer version someone may take, or null. On the shelf it's the live one,
+ * which Xolace reviewed, however they came by the kit (#1245); off it, only what
+ * the very link they came by opens now (`versionForHolder`). So a version its
+ * maker saved and hasn't sent, or that still waits for review, is never offered,
+ * nor one older than theirs. The maker's own copy already moved.
  */
 export async function newerVersion(
 	ctx: QueryCtx,
 	install: Doc<"kit_installs">,
 	kit: Doc<"kits"> | null
 ): Promise<Doc<"kit_versions"> | null> {
-	if (kit?.shelf !== "none" || kit.makerUserId === install.emotionalProfileId) {
+	if (!kit || kit.makerUserId === install.emotionalProfileId) {
 		return null;
 	}
-	const versionId = await versionForHolder(ctx, install);
+	const versionId = await versionOffered(ctx, install, kit);
 	const version =
-		versionId === install.versionId
+		!versionId || versionId === install.versionId
 			? null
 			: await ctx.db.get("kit_versions", versionId);
 	return version && version.number > install.version ? version : null;
 }
 
+async function versionOffered(
+	ctx: QueryCtx,
+	install: Doc<"kit_installs">,
+	kit: Doc<"kits">
+): Promise<Id<"kit_versions"> | undefined> {
+	if (kit.shelf === "listed") {
+		return kit.nothingLeft ? undefined : kit.liveVersionId;
+	}
+	return kit.shelf === "none"
+		? await versionForHolder(ctx, install)
+		: undefined;
+}
+
 const actionOf = (item: KitItem) =>
 	item.kind === "plain" ? item.action : undefined;
 
-function sameAction(a: KitItem, b: KitItem): boolean {
+export function sameAction(a: KitItem, b: KitItem): boolean {
 	const [one, other] = [actionOf(a), actionOf(b)];
 	if (one?.kind === "timer" && other?.kind === "timer") {
 		return one.minutes === other.minutes;
@@ -55,7 +69,7 @@ const slotOf = (item: KitItem) => {
 };
 
 /** Whether an item has the same words in two versions, its maker's note among them. */
-const saysSame = (a: KitItem, b: KitItem): boolean =>
+export const saysSame = (a: KitItem, b: KitItem): boolean =>
 	sameToolWords(a, b) && (a.note ?? "") === (b.note ?? "");
 
 /** Whether every word of an item is the same in two versions, who to reach too. */
@@ -65,6 +79,22 @@ export const sameWords = (a: KitItem, b: KitItem): boolean =>
 /** Whether an item says and does the same in two versions, as anyone holding it sees. */
 export const sameItem = (a: KitItem, b: KitItem): boolean =>
 	saysSame(a, b) && sameAction(a, b);
+
+type KitWords = Pick<
+	Doc<"kit_versions">,
+	"coverKey" | "forWhen" | "items" | "name"
+>;
+
+/** Whether two versions of a kit say and do the same, item for item, in order. */
+export const sameKit = (a: KitWords, b: KitWords): boolean =>
+	a.name === b.name &&
+	a.forWhen === b.forWhen &&
+	a.coverKey === b.coverKey &&
+	a.items.length === b.items.length &&
+	a.items.every((item, at) => {
+		const other = b.items[at];
+		return other?.itemKey === item.itemKey && sameItem(other, item);
+	});
 
 /** Whether two items open the same thing: else it's another item, with its own key. */
 export const sameOpens = (
@@ -284,10 +314,11 @@ export async function moveTo(
 export async function moveMakersCopy(
 	ctx: MutationCtx,
 	install: Doc<"kit_installs">,
-	{ live, next }: { live: Doc<"kit_versions">; next: Doc<"kit_versions"> },
+	/** The version they edited, and the one that made. */
+	{ next, saved }: { next: Doc<"kit_versions">; saved: Doc<"kit_versions"> },
 	own: ReadonlyMap<string, Id<"memory_items">>
 ): Promise<void> {
-	const before = new Map(live.items.map((item) => [item.itemKey, item]));
+	const before = new Map(saved.items.map((item) => [item.itemKey, item]));
 	const reworded = next.items.filter((item) => {
 		const was = before.get(item.itemKey);
 		return was && !sameToolWords(was, item);

@@ -4,8 +4,8 @@ import { type QueryCtx, query } from "../_generated/server";
 import { requireAuth } from "../lib/auth";
 import { openLinkOf } from "./links";
 import { neverShared } from "./neverShared";
-import { type KitCard, kitCard } from "./read";
-import { lastSent, latestReview } from "./submission";
+import { type KitCard, kitCard, savedVersion } from "./read";
+import { lastSent, openReviewOf } from "./reviews";
 import { kitsEnabled } from "./switch";
 import { newerVersion } from "./updates";
 import { kitCardValidator } from "./validators";
@@ -89,9 +89,12 @@ export const list = query({
  * Where a made kit stands, worked out from its state fields: never stored. A
  * kit never shared is a draft; off the shelf, one with an open link is link
  * only and one whose link they closed is withdrawn. A review comes first, also
- * for a link-only kit: `in_review`, then what it asked until they send the kit
- * again. `taken_back` is one they sent and took back, with nothing decided.
- * "none" is anything else.
+ * for a link-only kit: `in_review`, or `appeal` for a rejection they asked about,
+ * then what it asked until they send the kit again. `taken_back` is one they sent
+ * and took back, with nothing decided. "none" is anything else. A kit on the
+ * shelf is `listed` but while a new version is reviewed (`update_in_review`, or
+ * `appeal`) or something is asked of its maker (`changes_asked`): a rejected
+ * update leaves it as it was (#1245).
  */
 export async function madeState(
 	ctx: QueryCtx,
@@ -100,14 +103,21 @@ export async function madeState(
 	if (neverShared(kit)) {
 		return "draft";
 	}
-	if (kit.shelf !== "none") {
+	const onShelf = kit.shelf === "listed";
+	if (!onShelf && kit.shelf !== "none") {
 		return kit.shelf;
 	}
-	if (kit.pendingReviewId) {
-		return "in_review";
+	const review = await openReviewOf(ctx, kit);
+	if (review?.state === "waiting") {
+		if (review.appealOf) {
+			return "appeal";
+		}
+		return onShelf ? "update_in_review" : "in_review";
 	}
-	const review = await latestReview(ctx, kit);
-	if (review && review.state !== "approved") {
+	if (onShelf) {
+		return review?.state === "changes_asked" ? "changes_asked" : "listed";
+	}
+	if (review) {
 		return review.state;
 	}
 	if (await openLinkOf(ctx, kit._id)) {
@@ -120,7 +130,7 @@ export async function madeState(
 }
 
 /**
- * "Kits you made", newest first, each with where it stands. An app that
+ * "Kits you made", newest first, each as they last saved it and with where it stands. An app that
  * doesn't know a `state` shows none. `null` when kits are switched off.
  */
 export const made = query({
@@ -137,9 +147,7 @@ export const made = query({
 			.take(INSTALLS_SHOWN);
 		const shown: { kit: KitCard; state: string }[] = [];
 		for (const kit of kits) {
-			const version = kit.liveVersionId
-				? await ctx.db.get("kit_versions", kit.liveVersionId)
-				: null;
+			const version = await savedVersion(ctx, kit);
 			if (version) {
 				shown.push({
 					kit: await kitCard(ctx, kit, version, profile._id),

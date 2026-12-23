@@ -6,15 +6,17 @@ import { privateParts } from "../ai/kitWording";
 import { requireAuth } from "../lib/auth";
 import { clientNow, queryNowArg } from "../lib/queryClock";
 import { rateLimiter } from "../lib/rateLimits";
-import { KIT_CAMPUSES, KIT_CONSENT_VERSIONS } from "../lib/shared";
+import { KIT_CAMPUSES, KIT_CONSENT_VERSIONS, KIT_REVIEW } from "../lib/shared";
+import { appealResult } from "./appeal";
+import { readsAsCrisis } from "./care";
 import { closed, done, refused } from "./installItems";
 import { clientNeeds } from "./read";
 import { remixOf } from "./remix";
+import { appealable, lastSent } from "./reviews";
 import { firstNameFits, piecesToAgree } from "./share";
 import {
 	alreadyReviewed,
 	kitToSubmit,
-	lastSent,
 	submitRefusalValidator,
 	whyNotSubmit,
 } from "./submission";
@@ -32,7 +34,8 @@ import { checkWords } from "./wordsCheck";
  * three consents and sends it; an admin decides (`../admin/kits.ts`). What's
  * sent is one version, which is what the reviewer sees and an approval lists.
  * While it waits the kit can't be edited (`make.ts`): the maker takes it back
- * to change it, and sends it again.
+ * to change it, and sends it again. A new version of a kit that's on the shelf
+ * goes the same way, with the old one listed until it's approved (#1245).
  */
 
 /** What the consent screen shows and asks. Null when the kit isn't theirs to submit. */
@@ -59,6 +62,9 @@ export const start = query({
 		return {
 			...(why ? { blocked: why } : {}),
 			campuses: [...KIT_CAMPUSES],
+			...(why === "rejected" && (await appealable(ctx, kit))
+				? { canAppeal: true as const }
+				: {}),
 			...(credit
 				? { credit: { campus: credit.campus, firstName: credit.firstName } }
 				: {}),
@@ -68,6 +74,7 @@ export const start = query({
 			makerType: kit.makerType,
 			needs: await clientNeeds(ctx, kit.needs),
 			...(remix ? { remixOf: remix } : {}),
+			...(kit.shelf === "listed" ? { update: true as const } : {}),
 			hasPiece:
 				(
 					await piecesToAgree(
@@ -86,6 +93,8 @@ export const start = query({
 			/** Why it can't go now; the words are looked at apart (`wording`). */
 			blocked: v.optional(submitRefusalValidator),
 			campuses: v.array(v.string()),
+			/** With `rejected`: they may still ask for another look (`appeal`). */
+			canAppeal: v.optional(v.literal(true)),
 			/** What they last gave, to start from. */
 			credit: v.optional(
 				v.object({ campus: v.optional(v.string()), firstName: v.string() })
@@ -98,6 +107,8 @@ export const start = query({
 			makerType: makerTypeValidator,
 			needs: v.array(clientNeedValidator),
 			remixOf: v.optional(remixOfValidator),
+			/** It's on the shelf already: this is a new version of it. */
+			update: v.optional(v.literal(true)),
 			versionId: v.id("kit_versions"),
 		})
 	),
@@ -272,7 +283,41 @@ export const submit = action({
 });
 
 /**
- * Take a kit back out of review, to change it or keep it: nobody decides on it,
+ * Ask for another look at a rejection (#1245): once for each, decided by another
+ * admin. Only the team reads the note. One that reads as a crisis sends nothing,
+ * as a "for when…" line does: the team hears of it, and the app opens the care
+ * sheet.
+ */
+export const appeal = action({
+	args: { kitId: v.string(), note: v.string() },
+	handler: async (ctx, args): Promise<Infer<typeof appealResult>> => {
+		const { kitId } = args;
+		const note = args.note.trim();
+		const maxChars = KIT_REVIEW.appealNoteMaxChars;
+		if (note.length === 0 || note.length > maxChars) {
+			return refused("invalid");
+		}
+		const found = await ctx.runQuery(internal.kits.appeal.read, {
+			kitId,
+			now: Date.now(),
+		});
+		if (!found.ok) {
+			return found;
+		}
+		if (await readsAsCrisis(ctx, note, maxChars)) {
+			return refused("crisis");
+		}
+		return await ctx.runMutation(internal.kits.appeal.record, {
+			kitId,
+			note,
+			reviewId: found.reviewId,
+		});
+	},
+	returns: appealResult,
+});
+
+/**
+ * Take a kit, or an appeal, back out of review, to change it or keep it: nobody decides on it,
  * and it leaves the Queue. The submission stays for staff, who may have read it
  * (`taken_back`). Works with kits switched off: a clean way out.
  */

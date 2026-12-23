@@ -67,6 +67,7 @@ export type WordingFlag = Infer<typeof wordingFlagValidator>;
 
 /** Why a review didn't put a kit on the shelf: the codes of `KIT_REVIEW_REASONS`. */
 export const reviewReasonValidator = v.union(
+	v.literal("content_gone"),
 	v.literal("eating_disorders"),
 	v.literal("extreme_cold"),
 	v.literal("fasting"),
@@ -93,6 +94,27 @@ export const reviewStateValidator = v.union(
 	v.literal("taken_back"),
 	reviewOutcomeValidator
 );
+
+/**
+ * What a review is about, when it isn't a kit's first way onto the shelf
+ * (#1245): `update`, a new version of a kit on it; `content_gone`, one the
+ * server opened itself, since something the listed version opens is gone.
+ */
+export const reviewKindValidator = v.union(
+	v.literal("update"),
+	v.literal("content_gone")
+);
+
+/** What a maker is told a review decided; an app skips one it doesn't know. */
+export const reviewNoticeValidator = v.union(
+	reviewOutcomeValidator,
+	v.literal("appeal_rejected"),
+	v.literal("content_changes_asked"),
+	v.literal("update_approved"),
+	v.literal("update_changes_asked"),
+	v.literal("update_rejected")
+);
+export type ReviewNotice = Infer<typeof reviewNoticeValidator>;
 
 /** Who wrote an item's words, and which of Xolace's flags the maker kept. */
 const itemProvenance = {

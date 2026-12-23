@@ -207,11 +207,13 @@ describe("lib/shared, the values every client bundles", () => {
 			    "stepsMax": 6,
 			  },
 			  "KIT_REVIEW": {
+			    "appealNoteMaxChars": 500,
 			    "dueMs": 259200000,
 			    "noteMaxChars": 500,
 			    "rulesVersion": "1",
 			  },
 			  "KIT_REVIEW_REASONS": {
+			    "content_gone": "Something it opens isn't on Xolace any more",
 			    "eating_disorders": "It touches on eating disorders in a way we can't share",
 			    "extreme_cold": "It uses extreme cold, like an ice bath",
 			    "fasting": "It's about fasting or eating less",

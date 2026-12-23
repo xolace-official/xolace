@@ -15,12 +15,22 @@ fails until they match.
 - **Never edit a kit.** Send it back with a reason and, if it helps, a note.
 - Assume any kit on the shelf can reach a 13-year-old: they can see it and add it.
 - Decide within 72 hours of the submission. A maker has one kit waiting at a time.
-- An admin who made or entered a kit doesn't decide on it.
+- An admin who made or entered a kit doesn't decide on it, and the admin who rejected
+  one doesn't decide on its appeal.
 - Go through the four steps below before you approve. Words Xolace flagged and the
   maker kept are marked: read those first.
 - The maker reads the reason and the note. Say what to change, plainly.
 - Ask for changes when a change would fix it. A rejected kit can't be sent again: its
-  maker can appeal once, and a different admin decides that where possible.
+  maker can appeal once, with a note only the team reads, and another admin decides.
+  Rejected again, it's final.
+- A **new version** of a kit on the shelf gets the same four steps. The queue shows what
+  it changes; the version that's live stays on the shelf until you approve. Rejecting one
+  is about that version alone: the kit stays, and its maker can send another.
+- **Content gone**: when something a kit on the shelf opens is no longer on Xolace, the
+  kit comes back to the queue by itself. Keep it as it is if it still helps without that
+  item, or ask its maker for changes. The item shows as unavailable meanwhile, and a kit
+  with nothing left to open is off the shelf until something is back. Reason:
+  `content_gone`, set for you.
 
 ## 1. Banned for everyone
 

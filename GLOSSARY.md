@@ -533,8 +533,15 @@ _Avoid_: publish form, submission form
 
 **kit review**:
 A person on the Xolace team deciding on the one version a maker sent for the shelf:
-approved, changes asked for, or rejected, with the reason. They never edit it.
+approved, changes asked for, or rejected, with the reason. They never edit it. A new
+version of a kit already on the shelf is reviewed the same way, and so is a listed kit
+when something it opens is gone, which nobody sends.
 _Avoid_: moderation (that comes after a report), approval (one outcome of it)
+
+**appeal**:
+A maker asking for another look at one rejection, once, with a note only the team reads.
+Another admin than the one who rejected it decides, and a second no is final.
+_Avoid_: resubmission (sending a changed kit again), dispute
 
 **takedown**:
 Xolace removing a support kit, or one item of it, for content its rules ban. It reaches

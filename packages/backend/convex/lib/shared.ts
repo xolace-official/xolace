@@ -415,6 +415,8 @@ export const KIT_CONSENT_VERSIONS = ["shelf.v1"] as const;
 
 /** Reviewing a kit for the shelf (#1193). */
 export const KIT_REVIEW = {
+	/** What a maker writes when they appeal a rejection (#1245). */
+	appealNoteMaxChars: 500,
 	/** A submission is decided within this. */
 	dueMs: 3 * DAY_MS,
 	noteMaxChars: 500,
@@ -427,6 +429,7 @@ export const KIT_REVIEW = {
  * the reviewer picks from. Each is a rule in the review rules.
  */
 export const KIT_REVIEW_REASONS = {
+	content_gone: "Something it opens isn't on Xolace any more",
 	eating_disorders: "It touches on eating disorders in a way we can't share",
 	extreme_cold: "It uses extreme cold, like an ice bath",
 	fasting: "It's about fasting or eating less",

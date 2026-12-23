@@ -1,9 +1,10 @@
 // @vitest-environment edge-runtime
-import type { FunctionArgs } from "convex/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import {
+	admin,
+	decide,
 	declareAge,
 	edit,
 	made,
@@ -18,7 +19,7 @@ import {
 	submitted,
 } from "../kits/review.helpers";
 import { expectCode } from "../test/fixtures.helpers";
-import { asAdmin, type SeededUser } from "../test/harness.helpers";
+import type { SeededUser } from "../test/harness.helpers";
 import type { FakeRagEntry } from "../test/mocks.helpers";
 
 /**
@@ -86,21 +87,6 @@ afterEach(() => {
 	vi.useRealTimers();
 	vi.unstubAllEnvs();
 });
-
-const admin = (u: SeededUser, n = 9) => asAdmin(n, u.root);
-
-const decide = (
-	u: SeededUser,
-	reviewId: Id<"kit_reviews">,
-	more: Partial<FunctionArgs<typeof api.admin.kits.decide>> = {},
-	n = 9
-) =>
-	admin(u, n).mutation(api.admin.kits.decide, {
-		outcome: "approved",
-		reviewId,
-		rulesVersion: "1",
-		...more,
-	});
 
 const opened = (u: SeededUser, reviewId: string, n = 9) =>
 	admin(u, n).query(api.admin.kits.openReview, { reviewId });
@@ -236,7 +222,6 @@ describe("an approval", () => {
 			kind: "shelf",
 			kit: { maker: { credit: { campus: "KNUST", firstName: "Efua" } } },
 		});
-		expect(await edit(maker, kitId, "Something else")).toBe("not editable");
 	});
 
 	it("keeps the piece of theirs they agreed to send", async () => {

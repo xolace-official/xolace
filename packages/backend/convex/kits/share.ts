@@ -180,6 +180,9 @@ export const target = internalQuery({
 				? { kind: "open", kitSource: "link_only", shareId: found.shareId }
 				: none;
 		}
+		if (kit.nothingLeft) {
+			return none;
+		}
 		const open = await openLinkOf(ctx, kit._id);
 		return open
 			? { kind: "open", kitSource: "shelf", shareId: open.shareId }

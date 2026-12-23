@@ -23,12 +23,8 @@ import {
 	ownKit,
 } from "./read";
 import { clientMaker, remixOf } from "./remix";
-import {
-	latestReview,
-	reviewNews,
-	reviewNewsValidator,
-	turnedDown,
-} from "./submission";
+import { reviewNews, reviewNewsValidator, turnedDown } from "./reviews";
+import { alreadyReviewed } from "./submission";
 import { kitsEnabled } from "./switch";
 import {
 	clientItemValidator,
@@ -49,8 +45,8 @@ interface ShownKit {
 
 /**
  * The kit and version a page shows, by the kit's id: their own copy's version
- * when they have one (a delisting or withdrawal leaves copies alone), else the
- * live version of a kit on the shelf or one they made themselves.
+ * when they have one (a delisting or withdrawal leaves copies alone), else one
+ * they made as they last saved it, or the live version of a kit on the shelf.
  */
 async function kitById(
 	ctx: QueryCtx,
@@ -68,7 +64,7 @@ async function kitById(
 		return version ? { install, kit, version } : null;
 	}
 	const live =
-		(await listedKit(ctx, kit)) ?? (await ownKit(ctx, kit, profileId));
+		(await ownKit(ctx, kit, profileId)) ?? (await listedKit(ctx, kit));
 	return live ? { ...live, install } : null;
 }
 
@@ -234,9 +230,11 @@ const pageFields = {
 	}),
 	/** A kit of theirs no one else has ever had: removing it deletes it. */
 	neverShared: v.optional(v.literal(true)),
+	/** A kit of theirs that's on the shelf: what they save waits for review (#1245). */
+	onShelf: v.optional(v.literal(true)),
 	/**
-	 * Its last review, while it's off the shelf (#1244): `waiting`, or what was
-	 * asked for, with why. Theirs alone.
+	 * The review they have something to hear of (`reviewNews`): one that waits,
+	 * or what was asked for, with why. Theirs alone.
 	 */
 	review: v.optional(reviewNewsValidator),
 	/** A kit of theirs, off the shelf, whose link is open: they can stop sharing. */
@@ -267,6 +265,25 @@ async function removedItems(
 	};
 }
 
+/**
+ * Whether its maker has a version to send. Off the shelf a rejection stands but
+ * for an appeal; on it, there's only something to send once they saved a version
+ * that nobody has decided on yet, or that another name could settle (#1245).
+ */
+async function maySend(ctx: QueryCtx, kit: Doc<"kits">): Promise<boolean> {
+	if (kit.shelf !== "listed") {
+		return !(await turnedDown(ctx, kit));
+	}
+	const version =
+		kit.pendingVersionId &&
+		(await ctx.db.get("kit_versions", kit.pendingVersionId));
+	if (!version) {
+		return false;
+	}
+	const decided = await alreadyReviewed(ctx, { kit, version });
+	return decided === null || decided.creditHelps;
+}
+
 /** What only the maker of a kit is told of it. */
 async function makersOwn(
 	ctx: QueryCtx,
@@ -275,25 +292,29 @@ async function makersOwn(
 	canEdit?: true;
 	canSubmit?: true;
 	neverShared?: true;
+	onShelf?: true;
 	review?: Infer<typeof reviewNewsValidator>;
 	sharing?: true;
 	unsent?: true;
 }> {
-	if (kit.shelf !== "none") {
+	if (kit.shelf !== "none" && kit.shelf !== "listed") {
 		return {};
 	}
-	const link = await openLinkOf(ctx, kit._id);
-	const review = await latestReview(ctx, kit);
-	return {
+	const review = await reviewNews(ctx, kit);
+	const told = {
 		// In review it's taken back first (`review.takeBack`).
-		...(kit.pendingReviewId ? {} : { canEdit: true }),
-		// A rejection stands but for an appeal (#1245).
-		...(kit.pendingReviewId || (await turnedDown(ctx, kit))
-			? {}
-			: { canSubmit: true }),
-		...(review && review.state !== "approved"
-			? { review: reviewNews(review) }
+		...(kit.pendingReviewId ? {} : { canEdit: true as const }),
+		...(!kit.pendingReviewId && (await maySend(ctx, kit))
+			? { canSubmit: true as const }
 			: {}),
+		...(review ? { review } : {}),
+	};
+	if (kit.shelf === "listed") {
+		return { ...told, onShelf: true };
+	}
+	const link = await openLinkOf(ctx, kit._id);
+	return {
+		...told,
 		...(neverShared(kit) ? { neverShared: true } : {}),
 		...(link ? { sharing: true } : {}),
 		...(link && link.sentVersionId !== kit.liveVersionId

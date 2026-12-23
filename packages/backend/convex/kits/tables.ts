@@ -7,7 +7,8 @@ import {
 	installSourceValidator,
 	kitItemValidator,
 	makerTypeValidator,
-	reviewOutcomeValidator,
+	reviewKindValidator,
+	reviewNoticeValidator,
 	reviewReasonValidator,
 	reviewStateValidator,
 	shelfStateValidator,
@@ -104,9 +105,9 @@ export const kitsTables = {
 		emotionalProfileId: v.id("emotional_profiles"),
 		/**
 		 * `remixed`: someone made their own kit from this one (#1239). The others
-		 * are what a review of it decided (#1244).
+		 * are what a review of it decided (#1244, #1245).
 		 */
-		kind: v.union(v.literal("remixed"), reviewOutcomeValidator),
+		kind: v.union(v.literal("remixed"), reviewNoticeValidator),
 		kitId: v.id("kits"),
 		/** The review it tells of: its reason and note are read from there. */
 		reviewId: v.optional(v.id("kit_reviews")),
@@ -143,15 +144,20 @@ export const kitsTables = {
 	}).index("by_emotionalProfileId", ["emotionalProfileId"]),
 
 	/**
-	 * One submission to the shelf and what was decided (#1193): the record is the
-	 * audit. It holds the version it was made for, which is what the reviewer sees
+	 * One submission to the shelf, or one appeal, and what was decided (#1193): the
+	 * record is the audit. One of kind `content_gone` nobody sent: the server opened
+	 * it (`./goneContent.ts`). It holds the version it was made for, which is what the reviewer sees
 	 * and what an approval lists. One its maker takes back stays, since staff may
 	 * have read it; a decided one outlives its maker's account without them
 	 * (`./reviewErasure.ts`).
 	 */
 	kit_reviews: defineTable({
-		/** The wording of the three consents they gave, as submitted. */
-		consentVersion: v.string(),
+		/** What the maker wrote on an appeal: for staff alone, gone with their data. */
+		appealNote: v.optional(v.string()),
+		/** Set on an appeal (#1245): the rejection it asks to look at again. */
+		appealOf: v.optional(v.id("kit_reviews")),
+		/** The wording of the three consents they gave, as submitted; unset on `content_gone`. */
+		consentVersion: v.optional(v.string()),
 		/** What the shelf will credit; the kit takes it on approval. */
 		credit: v.optional(creditValidator),
 		decidedAt: v.optional(v.number()),
@@ -161,9 +167,13 @@ export const kitsTables = {
 		dueAt: v.number(),
 		/** The admin who entered a team or partner kit (#1246), by Clerk id. */
 		enteredBy: v.optional(v.string()),
+		/** On `content_gone`: the items, by key, whose content is gone. */
+		goneItems: v.optional(v.array(v.string())),
+		/** Unset on a kit's first way onto the shelf; an appeal has its rejection's. */
+		kind: v.optional(reviewKindValidator),
 		kitId: v.id("kits"),
 		makerType: makerTypeValidator,
-		/** Who submitted it. Never reaches a client app. */
+		/** Whose kit it is. Never reaches a client app. */
 		makerUserId: v.optional(v.id("emotional_profiles")),
 		/** The reviewer's words to the maker. */
 		note: v.optional(v.string()),
@@ -227,6 +237,12 @@ export const kitsTables = {
 	kits: defineTable({
 		/** The pieces of theirs, by id, the maker agreed to send with the kit (#1240). */
 		agreedPieces: v.optional(v.array(v.string())),
+		/**
+		 * The last review the server opened because content of the listed version
+		 * was gone (`./goneContent.ts`), waiting or decided. It holds up nothing
+		 * its maker does, and a newer version on the shelf ends it.
+		 */
+		contentReviewId: v.optional(v.id("kit_reviews")),
 		coverKey: v.string(),
 		createdAt: v.number(),
 		credit: v.optional(creditValidator),
@@ -251,8 +267,17 @@ export const kitsTables = {
 		 * re-tags them here without a new version (#1237).
 		 */
 		needs: v.array(v.string()),
-		/** The review it's waiting for (#1244): no edits until it's decided or taken back. */
+		/**
+		 * Everything the listed version opens is gone, so it's off the shelf and
+		 * its link opens nothing until something is back (`./goneContent.ts`).
+		 */
+		nothingLeft: v.optional(v.literal(true)),
+		/** Their submission or appeal that's waiting (#1244): no edits until it's decided or taken back. */
 		pendingReviewId: v.optional(v.id("kit_reviews")),
+		/**
+		 * What its maker last saved of a kit that's on the shelf (#1245), in review
+		 * or not. Nobody else sees it: an approval makes it the live version.
+		 */
 		pendingVersionId: v.optional(v.id("kit_versions")),
 		/** The kit it was remixed from; read only through `./remix.ts`. */
 		remixOfKitId: v.optional(v.id("kits")),

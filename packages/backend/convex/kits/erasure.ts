@@ -46,18 +46,19 @@ async function deleteKit(ctx: MutationCtx, kit: Doc<"kits">): Promise<void> {
 /**
  * The versions of a shared kit its maker saved and never sent (#1243): words
  * only they ever saw. The kit goes back to the newest one anyone may hold. The
- * version a link was opening before `sentAt` was kept counts as sent. A kit
- * that was ever on the shelf is left alone: copies added there hold versions no
- * link sent. Answers how many went, at most `BATCH`.
+ * version a link was opening before `sentAt` was kept counts as sent. A kit that
+ * was ever on the shelf keeps its live version whatever happened to it since, and
+ * loses the one that waited behind it, in review or not (#1245). Answers how many
+ * went, at most `BATCH`.
  */
 async function dropUnsentVersions(
 	ctx: MutationCtx,
 	kit: Doc<"kits">
 ): Promise<number> {
-	if (kit.listedAt !== undefined) {
-		return 0;
-	}
-	const opened = new Set<Id<"kit_versions"> | undefined>();
+	const wasListed = kit.listedAt !== undefined;
+	const opened = new Set<Id<"kit_versions"> | undefined>(
+		wasListed ? [kit.liveVersionId] : []
+	);
 	for await (const link of ctx.db
 		.query("kit_links")
 		.withIndex("by_kitId_and_closedAt", (q) => q.eq("kitId", kit._id))) {
@@ -93,8 +94,10 @@ async function dropUnsentVersions(
 	}
 	if (dropped > 0) {
 		await ctx.db.patch("kits", kit._id, {
-			coverKey: newest.coverKey,
-			liveVersionId: newest._id,
+			...(wasListed
+				? {}
+				: { coverKey: newest.coverKey, liveVersionId: newest._id }),
+			pendingVersionId: undefined,
 			shareCheck: undefined,
 		});
 	}
@@ -106,8 +109,9 @@ async function dropUnsentVersions(
  * called off (`./reviewErasure.ts`), the kits they made that nobody else had
  * go, words and all, and the links to the ones they shared close for
  * good, their name with them (#1240), and any version they never sent goes
- * (#1243). None keeps which tools were theirs. A shelf kit's link stays with
- * the kit. Returns true while more remain.
+ * (#1243), a new version of a shelf kit too (#1245). None keeps which tools were
+ * theirs. A shelf kit's link stays with the kit, as it's listed. Returns true
+ * while more remain.
  */
 export async function drainUnsharedKits(
 	ctx: MutationCtx,
@@ -138,6 +142,18 @@ export async function drainUnsharedKits(
 		changed += (await dropUnsentVersions(ctx, kit)) + (linked ? 1 : 0);
 		if (changed >= BATCH) {
 			return true;
+		}
+	}
+	for (const shelf of ["listed", "delisted", "withdrawn"] as const) {
+		for await (const kit of ctx.db
+			.query("kits")
+			.withIndex("by_maker_and_shelf", (q) =>
+				q.eq("makerUserId", profileId).eq("shelf", shelf)
+			)) {
+			changed += await dropUnsentVersions(ctx, kit);
+			if (changed >= BATCH) {
+				return true;
+			}
 		}
 	}
 	return false;
