@@ -1,6 +1,7 @@
 "use client";
 
 import { api } from "@xolace/backend/api";
+import { KIT_REVIEW } from "@xolace/backend/shared";
 import { useConvexAuth, useQuery } from "convex/react";
 import { EmptyState } from "@/features/flux/empty-state";
 import {
@@ -9,9 +10,9 @@ import {
 	PageHeaderHeading,
 	PageHeaderTitle,
 } from "@/features/shell/page-header";
+import { RulesLink } from "../rules/rules-link";
 import { QueueTable } from "./queue-table";
 import { Reading } from "./reading";
-import { RULES_URL } from "./review-model";
 import { useKitWorkload } from "./use-kit-workload";
 import { WorkloadStrip } from "./workload-strip";
 
@@ -33,15 +34,8 @@ export function QueueScreen() {
 				<PageHeaderDescription>
 					Kits people sent for the shelf, the least time left first. Each is
 					decided within 72 hours, against the{" "}
-					<a
-						className="underline underline-offset-4"
-						href={RULES_URL}
-						rel="noreferrer"
-						target="_blank"
-					>
-						review rules
-					</a>
-					. Nothing goes on the shelf without an approval here.
+					<RulesLink version={KIT_REVIEW.rulesVersion}>review rules</RulesLink>.
+					Nothing goes on the shelf without an approval here.
 				</PageHeaderDescription>
 			</PageHeader>
 

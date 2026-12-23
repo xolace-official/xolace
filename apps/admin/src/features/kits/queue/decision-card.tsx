@@ -30,11 +30,11 @@ import {
 import { Textarea } from "@xolace/ui/components/textarea";
 import { CheckIcon, Undo2Icon, XIcon } from "lucide-react";
 import { useState } from "react";
+import { RulesLink } from "../rules/rules-link";
 import {
 	type Decision,
 	REASONS,
 	type Reason,
-	RULES_URL,
 	STEPS,
 	type StepId,
 } from "./review-model";
@@ -88,14 +88,9 @@ export function DecisionCard({
 				<CardTitle>Decision</CardTitle>
 				<CardDescription>
 					Against the{" "}
-					<a
-						className="underline underline-offset-4"
-						href={RULES_URL}
-						rel="noreferrer"
-						target="_blank"
-					>
+					<RulesLink version={KIT_REVIEW.rulesVersion}>
 						review rules, version {KIT_REVIEW.rulesVersion}
-					</a>
+					</RulesLink>
 					. It's final, and records you and the time.
 				</CardDescription>
 			</CardHeader>

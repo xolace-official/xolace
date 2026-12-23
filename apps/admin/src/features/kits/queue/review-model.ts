@@ -23,10 +23,6 @@ export type Decision = Omit<
 >;
 export type Reason = NonNullable<Decision["reason"]>;
 
-/** Where the written rules live: the file every decision names a version of. */
-export const RULES_URL =
-	"https://github.com/xolace-official/xolace/blob/main/docs/support-kits/review-rules.md";
-
 /** The four steps of the rules. All are ticked before a kit can be approved. */
 export const STEPS = [
 	{
