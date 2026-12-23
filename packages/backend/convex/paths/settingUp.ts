@@ -4,10 +4,9 @@ import type { Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { internalMutation, query } from "../_generated/server";
 import { requireAuth } from "../lib/auth";
-import { hasPremium } from "../lib/premium";
 import { rateLimiter } from "../lib/rateLimits";
 import { type Understanding, understandingOf } from "../understanding";
-import { kindlingAllowance, withFreeArg } from "./freeWeek";
+import { kindlingAllowance, showsKindling, withFreeArg } from "./freeWeek";
 
 const MINUTE_MS = 60_000;
 
@@ -137,7 +136,7 @@ export const get = query({
 	args: { withFree: withFreeArg },
 	handler: async (ctx, args) => {
 		const { profile } = await requireAuth(ctx);
-		if (!(args.withFree || (await hasPremium(ctx, profile)))) {
+		if (!(await showsKindling(ctx, profile, args.withFree))) {
 			return null;
 		}
 		const live = await ctx.db

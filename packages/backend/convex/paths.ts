@@ -13,7 +13,7 @@ import { clientNow, queryNowArg } from "./lib/queryClock";
 import { ERROR_CODES } from "./lib/shared";
 import { trackPeaksValidator } from "./lib/validators";
 import { captureKindling } from "./paths/analytics";
-import { withFreeArg } from "./paths/freeWeek";
+import { showsKindling, withFreeArg } from "./paths/freeWeek";
 import { qualifiesForKindling, queueKindling } from "./paths/settingUp";
 import {
 	isMusicTwig,
@@ -115,7 +115,7 @@ export const getActive = query({
 	},
 	handler: async (ctx, args) => {
 		const { profile } = await requireAuth(ctx);
-		if (!(args.withFree || (await hasPremium(ctx, profile)))) {
+		if (!(await showsKindling(ctx, profile, args.withFree))) {
 			return null;
 		}
 
@@ -190,7 +190,7 @@ export const getLatest = query({
 	args: { withFree: withFreeArg },
 	handler: async (ctx, args) => {
 		const { profile } = await requireAuth(ctx);
-		if (!(args.withFree || (await hasPremium(ctx, profile)))) {
+		if (!(await showsKindling(ctx, profile, args.withFree))) {
 			return null;
 		}
 		const path = await ctx.db

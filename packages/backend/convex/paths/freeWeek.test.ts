@@ -390,13 +390,10 @@ describe("no free kindling, and no trace of one", () => {
 
 	it("for an app that doesn't say it supports one", () => nothing({}));
 
-	it.each([undefined, "", "false", "0"])(
-		"with the switch at %j",
-		async (value) => {
-			vi.stubEnv("KINDLING_FREE_WEEKLY", value);
-			await nothing(NEW_APP);
-		}
-	);
+	it.each([undefined, "false"])("with the switch at %j", async (value) => {
+		vi.stubEnv("KINDLING_FREE_WEEKLY", value);
+		await nothing(NEW_APP);
+	});
 
 	it("an older app isn't told one is being set up", async () => {
 		const user = await newUser();

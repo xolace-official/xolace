@@ -30,6 +30,13 @@ const FREE_WEEK_MS = 7 * 86_400_000;
 // DEPRECATED(remove-after: app >= first version that sends it): answer whatever the plan once no client omits this.
 export const withFreeArg = v.optional(v.boolean());
 
+/** Whether to show a kindling to this caller: on Plus, or in an app that can. */
+export const showsKindling = async (
+	ctx: QueryCtx,
+	profile: Doc<"emotional_profiles">,
+	withFree: boolean | undefined
+) => withFree === true || (await hasPremium(ctx, profile));
+
 export type KindlingAllowance =
 	| { allowed: true }
 	/** Not on Plus, and the switch is off or the app is too old to show one. */
