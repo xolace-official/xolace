@@ -1,6 +1,7 @@
 import type { Doc } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
 import { sameToolWords } from "../memory/items";
+import { ancestorsOf } from "./ancestors";
 import { holdsTakenDown, itemTakenDown } from "./links";
 import type { KitItem } from "./validators";
 
@@ -69,10 +70,8 @@ export async function takenWordsIn(
 ): Promise<TakenWords | null> {
 	const items = new Set<KitItem>();
 	const lines: Words[] = [];
-	let fromId = kit.remixOfKitId;
-	while (fromId) {
-		const from: Doc<"kits"> | null = await ctx.db.get("kits", fromId);
-		const taken = from && (await takenDownOf(ctx, from));
+	for await (const from of ancestorsOf(ctx, kit)) {
+		const taken = await takenDownOf(ctx, from);
 		if (taken) {
 			lines.push(...taken.lines);
 			for (const item of version.items) {
@@ -81,7 +80,6 @@ export async function takenWordsIn(
 				}
 			}
 		}
-		fromId = from?.remixOfKitId;
 	}
 	const says = (key: "forWhen" | "name") =>
 		lines.some((line) => plainly(line[key]) === plainly(version[key]));

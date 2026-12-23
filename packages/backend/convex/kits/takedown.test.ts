@@ -697,6 +697,22 @@ async function remixOfTheirs(
 	return result.kitId;
 }
 
+/** Removes their copy; a kit of theirs nobody else had goes with it. */
+async function removeCopy(u: SeededUser, kitId: Id<"kits">) {
+	const install = await u.root.run((ctx) =>
+		ctx.db
+			.query("kit_installs")
+			.withIndex("by_emotionalProfileId_and_kitId", (q) =>
+				q.eq("emotionalProfileId", u.profileId).eq("kitId", kitId)
+			)
+			.unique()
+	);
+	if (!install) {
+		throw new Error("no copy");
+	}
+	await u.t.mutation(api.kits.install.uninstall, { installId: install._id });
+}
+
 /** Saves their kit with only the items `keep` picks, by the name `name`. */
 async function cutTo(
 	u: SeededUser,
@@ -798,6 +814,41 @@ describe("a kit someone made from one that was taken down", () => {
 		await cutTo(other, again, (name) => name !== "My Walk");
 		expect(await share(other, again)).not.toMatchObject({ code: "closed" });
 	});
+
+	it.each([
+		["the kit", undefined, { forWhen: true, name: true }],
+		["one item of it", "Walk", {}],
+	])(
+		"is held back when %s goes, also once the remix between them is deleted",
+		async (_, item, lines) => {
+			const { maker, other } = await setUp();
+			await declareAge(other);
+			const kitId = await listed(maker, FOUR);
+			await add(other, kitId);
+			const between = await remixOfTheirs(other, kitId, {
+				added: ["Hum"],
+				reworded: "Walk",
+			});
+			const last = await remixOfTheirs(other, between, { added: ["Draw"] });
+			await removeCopy(other, between);
+			expect(await kitRow(other, between)).toBeNull();
+			await takeDown(maker, kitId, {
+				itemKey: item && (await keyOf(maker, kitId, item)),
+			});
+
+			const { heldBack } = (await pageOf(other, { kitId: last })) as {
+				heldBack?: { items: string[] };
+			};
+			expect(heldBack).toEqual({
+				...lines,
+				items: item
+					? ["My Walk"]
+					: ["My Walk", "Call a friend", "Make tea", "Stretch"],
+			});
+			expect(await share(other, last)).toMatchObject({ code: "closed" });
+			expect((await starting(other, last))?.blocked).toBe("item_taken_down");
+		}
+	);
 
 	it("saves without an item taken down while they were making it, and not at all with too few left", async () => {
 		const { maker, other } = await setUp();

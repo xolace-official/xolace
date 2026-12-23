@@ -12,6 +12,7 @@ import { clientNow, queryNowArg } from "../lib/queryClock";
 import { KIT_LIMITS } from "../lib/shared";
 import { memoryAccess, ownToolChain } from "../memory/gate";
 import { captureKit, madeFromSent } from "./analytics";
+import { ancestorsWith } from "./ancestors";
 import { contentAvailable } from "./content";
 import { activeNeeds } from "./curation";
 import {
@@ -346,7 +347,12 @@ export const save = mutation({
 			makerType: (await isXolacerNow(ctx, profile._id)) ? "xolacer" : "user",
 			makerUserId: profile._id,
 			needs: args.needs,
-			...(original ? { remixOfKitId: original.kit._id } : {}),
+			...(original
+				? {
+						ancestorKitIds: ancestorsWith(original.kit),
+						remixOfKitId: original.kit._id,
+					}
+				: {}),
 			shelf: "none",
 		});
 		const version = { items, number: 1 };

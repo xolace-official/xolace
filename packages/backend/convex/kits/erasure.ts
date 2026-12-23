@@ -72,6 +72,7 @@ async function eraseReviewedKit(
 	}
 	await ctx.db.patch("kits", kit._id, {
 		agreedPieces: undefined,
+		ancestorKitIds: undefined,
 		credit: { kind: "former" },
 		liveVersionId: undefined,
 		makerUserId: undefined,

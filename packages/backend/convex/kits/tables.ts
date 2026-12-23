@@ -377,6 +377,11 @@ export const kitsTables = {
 		/** The pieces of theirs, by id, the maker agreed to send with the kit (#1240). */
 		agreedPieces: v.optional(v.array(v.string())),
 		/**
+		 * Every kit a remix goes back to, nearest first, kept on it since a kit in
+		 * between can be deleted; read only through `./ancestors.ts` (#1248).
+		 */
+		ancestorKitIds: v.optional(v.array(v.id("kits"))),
+		/**
 		 * The last review the server opened because content of the listed version
 		 * was gone (`./goneContent.ts`), waiting or decided. It holds up nothing
 		 * its maker does, and a newer version on the shelf ends it.
