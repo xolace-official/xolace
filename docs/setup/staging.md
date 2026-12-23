@@ -171,7 +171,7 @@ the agent's **Voice settings** in ElevenLabs. Every agent needs it, prod's inclu
 | `XOLACER_CHAT_ENABLED` | Xolacer chat kill switch | Match dev |
 | `KITS_ENABLED` | Support kits switch; unset means on, `false` hides kits | Leave unset |
 
-That's **38 names**. Not in the list on purpose: `CONVEX_SITE_URL` (Convex sets it),
+That's **39 names**. Not in the list on purpose: `CONVEX_SITE_URL` (Convex sets it),
 and `EVAL_OUT` / `TALK_EVAL_MODEL` (local eval runs only).
 
 Telegram is outside that count: staging gets its own shared bot, never prod's or a
