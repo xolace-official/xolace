@@ -34,6 +34,8 @@ export const kitsTables = {
 		/** The admin who delisted it or upheld the report, by Clerk id. Unset while only a report has. */
 		admin: v.optional(v.string()),
 		at: v.number(),
+		/** What waited in the Queue when it was delisted: it waits again once relisted. */
+		calledOffReviewId: v.optional(v.id("kit_reviews")),
 		/** A report did it and the team found nothing wrong: it never counts. */
 		dismissed: v.optional(v.literal(true)),
 		/** Set once the kit is back, relisted or fixed. */
@@ -245,7 +247,7 @@ export const kitsTables = {
 		appealNote: v.optional(v.string()),
 		/** Set on an appeal (#1245): the rejection it asks to look at again. */
 		appealOf: v.optional(v.id("kit_reviews")),
-		/** Taken back by a delisting, not by its maker: an appeal may be sent again. */
+		/** Taken back by a delisting, not by its maker: an appeal still counts as unused. */
 		calledOff: v.optional(v.literal(true)),
 		/** The wording of the three consents they gave, as submitted; unset on `content_gone`. */
 		consentVersion: v.optional(v.string()),

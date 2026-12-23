@@ -3,6 +3,7 @@ import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { checkContent } from "./goneContent";
 import { openLinkOf } from "./links";
 import { noteStanding } from "./notices";
+import { lastSent } from "./reviews";
 import { liftForDismissed, pauseForDelistings } from "./standing";
 import { leaveShelf } from "./withdraw";
 
@@ -86,6 +87,7 @@ export async function delistKit(
 	const delistingId = await ctx.db.insert("kit_delistings", {
 		...why,
 		at,
+		calledOffReviewId: kit.pendingReviewId,
 		from,
 		kitId: kit._id,
 		makerUserId: kit.makerUserId,
@@ -129,6 +131,33 @@ export async function upholdDelisting(
 	});
 }
 
+/**
+ * What waited in the Queue when the kit was delisted waits again, as it did and
+ * due when it was: its maker did nothing to lose it. Not once they saved another
+ * version meanwhile, or sent anything since.
+ */
+async function waitAgain(
+	ctx: MutationCtx,
+	kit: Doc<"kits">,
+	{ at, calledOffReviewId }: Doc<"kit_delistings">
+): Promise<void> {
+	const review =
+		calledOffReviewId && (await ctx.db.get("kit_reviews", calledOffReviewId));
+	const newest = await versionsOf(ctx, kit._id).first();
+	if (
+		!review ||
+		(newest && newest.createdAt > at) ||
+		(await lastSent(ctx, kit._id))?._id !== review._id
+	) {
+		return;
+	}
+	await ctx.db.patch("kit_reviews", review._id, {
+		calledOff: undefined,
+		state: "waiting",
+	});
+	await ctx.db.patch("kits", kit._id, { pendingReviewId: review._id });
+}
+
 /** The delisting is over: what the kit goes back with. */
 export async function endDelisting(
 	ctx: MutationCtx,
@@ -145,8 +174,8 @@ export async function endDelisting(
 
 /**
  * Puts a delisted kit back where it was, in the version it had: on the shelf in
- * its place, or behind its link. What its maker changed meanwhile waits to be
- * sent, as it would have. `dismissed` when nothing was wrong with it: then it
+ * its place, or behind its link, with what was in review then (`waitAgain`). What
+ * its maker changed meanwhile waits to be sent, as it would have. `dismissed` when nothing was wrong with it: then it
  * doesn't count against them.
  */
 export async function relistKit(
@@ -182,6 +211,8 @@ export async function relistKit(
 		await ctx.db.patch("kit_reviews", kit.pendingReviewId, {
 			kind: onShelf ? "update" : undefined,
 		});
+	} else {
+		await waitAgain(ctx, kit, delisting);
 	}
 	for await (const version of versionsOf(ctx, kit._id)) {
 		if (version.delistedAt === delisting.at) {

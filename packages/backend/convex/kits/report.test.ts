@@ -545,6 +545,77 @@ describe("a kit shared by link", () => {
 	});
 });
 
+describe("a review that waited when a report took the kit down", () => {
+	const reviewOf = async (u: SeededUser, kitId: Id<"kits">) => {
+		const page = await pageOf(u, { kitId });
+		return page.kind === "closed" ? "closed" : page.review?.state;
+	};
+
+	it("waits again once the report is dismissed, due when it was, and can be approved", async () => {
+		const { maker, other } = await setUp();
+		const kitId = await listed(maker);
+		const update = await newVersion(maker, kitId, "Walk far");
+		const queue = () => admin(maker).query(api.admin.kits.listQueue, {});
+		const [before] = await queue();
+		vi.setSystemTime(NOW + HOUR);
+		await report(other, kitId);
+		expect(await queue()).toEqual([]);
+
+		await dismiss(maker);
+		expect(await queue()).toEqual([before]);
+		expect(await reviewOf(maker, kitId)).toBe("update_waiting");
+		await decide(maker, update);
+		expect((await kinds(maker))[0]).toBe("update_approved");
+		const page = await pageOf(other, { kitId });
+		expect(page.kind !== "closed" && page.kit.items[0]?.name).toBe("Walk far");
+	});
+
+	it("comes back for a kit only shared by link, on its first way to the shelf", async () => {
+		const { maker, other } = await setUp();
+		const third = await asNewUser(3, maker.root);
+		const kitId = await made(maker);
+		await addByLink(maker, other, kitId);
+		await submit(maker, kitId);
+		await report(third, kitId, "self_harm", {
+			kitId: undefined,
+			shareId: SHARE_ID,
+		});
+		expect(await reviewOf(maker, kitId)).toBeUndefined();
+
+		await dismiss(maker);
+		expect(await reviewOf(maker, kitId)).toBe("waiting");
+		await decide(maker, (await kitRow(maker, kitId))?.pendingReviewId as never);
+		expect(await onShelf(third)).toEqual([kitId]);
+	});
+
+	it("doesn't once its maker has changed the kit, which they send themselves", async () => {
+		const { maker, other } = await setUp();
+		const kitId = await listed(maker);
+		await newVersion(maker, kitId, "Walk far");
+		vi.setSystemTime(NOW + HOUR);
+		await report(other, kitId);
+		vi.setSystemTime(NOW + 2 * HOUR);
+		await edit(maker, kitId, "Walk home");
+		await dismiss(maker);
+
+		expect(await reviewOf(maker, kitId)).toBeUndefined();
+		expect(await submit(maker, kitId)).toEqual({ ok: true });
+	});
+
+	it("doesn't once they sent it as the fix and took that back", async () => {
+		const { maker, other } = await setUp();
+		const kitId = await listed(maker);
+		await newVersion(maker, kitId, "Walk far");
+		vi.setSystemTime(NOW + HOUR);
+		await report(other, kitId);
+		await submit(maker, kitId);
+		await maker.t.mutation(api.kits.review.takeBack, { kitId });
+		await dismiss(maker);
+
+		expect(await reviewOf(maker, kitId)).toBeUndefined();
+	});
+});
+
 describe("delistings and their maker", () => {
 	it("pauses submissions at three in 90 days, and a dismissed report lifts that", async () => {
 		const { maker, other } = await setUp();
@@ -604,7 +675,7 @@ describe("delistings and their maker", () => {
 		expect(JSON.stringify(staff)).not.toContain(WHY.note);
 	});
 
-	it("doesn't use up the one appeal they had waiting", async () => {
+	it("give back the appeal they had waiting", async () => {
 		const { maker } = await setUp();
 		const kitId = await listed(maker);
 		const update = await newVersion(maker, kitId, "Walk far");
@@ -619,7 +690,9 @@ describe("delistings and their maker", () => {
 		await delist(maker, kitId);
 		await relist(maker, kitId);
 
-		expect(await appeal()).toMatchObject({ ok: true });
+		expect(await pageOf(maker, { kitId })).toMatchObject({
+			review: { state: "appeal_waiting" },
+		});
 		expect(await audited(maker)).toEqual(["kit_delist", "kit_relist"]);
 	});
 
