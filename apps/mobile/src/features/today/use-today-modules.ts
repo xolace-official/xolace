@@ -4,9 +4,9 @@ import { useConvex, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { useEffect, useState } from "react";
 import { AppState } from "react-native";
-import { useKindlingWeek } from "@/features/kindling/use-kindling-week";
 import { usePlusEntitlement } from "@/features/purchases/use-plus-entitlement";
 import { useFullContext } from "@/lib/convex/use-full-context";
+import { useKindlingWeek } from "@/lib/convex/use-kindling-week";
 import {
 	HOUR_MS,
 	useQueryNow,

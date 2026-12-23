@@ -1,8 +1,8 @@
 import { api } from "@xolace/backend/api";
 import type { FunctionReturnType } from "convex/server";
 import { useState } from "react";
-import { MINUTE_MS, useQueryNow } from "@/lib/convex/use-query-now";
-import { useStableQuery } from "@/lib/convex/use-stable-query";
+import { MINUTE_MS, useQueryNow } from "./use-query-now";
+import { useStableQuery } from "./use-stable-query";
 
 export type KindlingWeek = FunctionReturnType<typeof api.paths.week.get>;
 

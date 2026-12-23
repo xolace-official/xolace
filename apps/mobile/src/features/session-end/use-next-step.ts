@@ -2,11 +2,11 @@ import { api } from "@xolace/backend/convex/_generated/api";
 import type { Id } from "@xolace/backend/convex/_generated/dataModel";
 import { useQuery } from "convex/react";
 import { useEffect, useState } from "react";
+import { usePlusEntitlement } from "@/features/purchases/use-plus-entitlement";
 import {
 	type KindlingWeek,
 	useKindlingWeek,
-} from "@/features/kindling/use-kindling-week";
-import { usePlusEntitlement } from "@/features/purchases/use-plus-entitlement";
+} from "@/lib/convex/use-kindling-week";
 import { HOUR_MS, useQueryNow } from "@/lib/convex/use-query-now";
 import { useStableQuery } from "@/lib/convex/use-stable-query";
 import { useAppStore } from "@/store/store";

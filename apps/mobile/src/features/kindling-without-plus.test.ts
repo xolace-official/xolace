@@ -18,10 +18,10 @@ import {
 	it,
 	vi,
 } from "vitest";
+import type { KindlingWeek } from "@/lib/convex/use-kindling-week";
 import { usePathSession } from "@/lib/path-session/use-path-session";
 import { renderHook } from "@/lib/test/mount-hook";
 import { useKindlingData } from "./kindling/use-kindling";
-import type { KindlingWeek } from "./kindling/use-kindling-week";
 import type { PlusStatus } from "./purchases/plus-status";
 import { useSession } from "./reflect/session/use-session";
 import { nextFreeLine, nextText } from "./session-end/moment-two/next-text";
