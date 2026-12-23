@@ -248,6 +248,34 @@ describe("New version", () => {
 	});
 });
 
+describe("a new version of a kit under a need hidden since", () => {
+	it("shows that need, so it can be seen and dropped", async () => {
+		const [last] = staffKit().versions;
+		server.kit = staffKit({
+			versions: last
+				? [
+						{
+							...last,
+							needs: [
+								{ label: "EXAMS", slug: "exams" },
+								{ hidden: true, label: "OLD", slug: "old" },
+							],
+						},
+					]
+				: [],
+		});
+		render(<NewVersionScreen id="k1" />);
+		await fill("Wording approved in writing by Campus Care on", "2026-05-06");
+		await fill("Where the approval is kept", "Drive, folder 9");
+		await click("Send to the queue");
+		expect(server.sent.mock.calls[0]?.[1].needs).toEqual(["exams", "old"]);
+
+		await click("OLD (hidden)");
+		await click("Send to the queue");
+		expect(server.sent.mock.calls[1]?.[1].needs).toEqual(["exams"]);
+	});
+});
+
 describe("an entered kit's page", () => {
 	it("withdraws it only once confirmed, and shows what the partner approved", async () => {
 		server.kit = staffKit();

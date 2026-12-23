@@ -18,7 +18,7 @@ import { useRouter } from "next/navigation";
 import { type FormEvent, type ReactNode, useState } from "react";
 import { runAction } from "@/features/content/run-action";
 import { Reading } from "../queue/reading";
-import type { Need } from "../shelf-model";
+import { type Need, needsToPick } from "../shelf-model";
 import { problemIn } from "./entry-args";
 import {
 	blankItem,
@@ -98,7 +98,11 @@ function Entry({
 				<MakerFields draft={draft} fixed={fixed} onChange={change} />
 			</Section>
 			<Section title="The kit">
-				<KitFields draft={draft} needs={needs} onChange={change} />
+				<KitFields
+					draft={draft}
+					needs={needsToPick(initial, needs)}
+					onChange={change}
+				/>
 			</Section>
 			<Section
 				about={`${KIT_LIMITS.itemsMin} to ${KIT_LIMITS.itemsMax}, in the order people see them.`}

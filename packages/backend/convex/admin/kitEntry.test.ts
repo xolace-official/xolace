@@ -431,6 +431,8 @@ describe("the needs of a new version", () => {
 	};
 	const opened = (u: SeededUser, reviewId: Id<"kit_reviews">) =>
 		admin(u).query(api.admin.kits.openReview, { reviewId });
+	const hide = (u: SeededUser, slug: string) =>
+		admin(u).mutation(api.admin.kitShelf.updateNeed, { active: false, slug });
 	const retag = (u: SeededUser, kitId: Id<"kits">, needs: string[]) =>
 		admin(u).mutation(api.admin.kitShelf.retagKit, { kitId, needs });
 
@@ -485,13 +487,32 @@ describe("the needs of a new version", () => {
 		expect(await needsOn(maker, kitId)).toEqual(["sleep"]);
 	});
 
-	it("are one to three that are on the shelf", async () => {
+	it("may keep one the kit is under that was hidden since, marked so for staff", async () => {
+		const { maker } = await setUpNeeds();
+		const kitId = await listed(maker);
+		await hide(maker, "exams");
+
+		const { reviewId } = await enterVersion(maker, kitId, {
+			name: "Exam week",
+		});
+		const open = await opened(maker, reviewId);
+		expect(open?.version.needs).toEqual([
+			{ hidden: true, label: "Exams", slug: "exams" },
+		]);
+		expect(open?.diff).not.toHaveProperty("needs");
+		await decide(maker, reviewId);
+		expect((await kitDoc(maker, kitId))?.needs).toEqual(["exams"]);
+
+		const next = await enterVersion(maker, kitId, { needs: ["sleep"] });
+		expect((await opened(maker, next.reviewId))?.diff?.needs).toEqual([
+			{ hidden: true, label: "Exams", slug: "exams" },
+		]);
+	});
+
+	it("are one to three, and no hidden one the kit isn't under", async () => {
 		const { maker } = await setUpNeeds();
 		const { kitId } = await enter(maker);
-		await admin(maker).mutation(api.admin.kitShelf.updateNeed, {
-			active: false,
-			slug: "sleep",
-		});
+		await hide(maker, "sleep");
 		for (const needs of [["sleep"], [], ["exams", "exams"]]) {
 			await expectCode(
 				() => enterVersion(maker, kitId, { name: "Exam week", needs }),

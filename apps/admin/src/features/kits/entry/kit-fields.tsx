@@ -9,7 +9,7 @@ import {
 	ToggleGroup,
 	ToggleGroupItem,
 } from "@xolace/ui/components/toggle-group";
-import type { Need } from "../shelf-model";
+import { type Need, needLabel } from "../shelf-model";
 import type { KitDraft } from "./entry-model";
 import { PickField } from "./pick-field";
 import { TextField } from "./text-field";
@@ -26,6 +26,7 @@ export function KitFields({
 	onChange,
 }: {
 	draft: KitDraft;
+	/** The ones on the shelf, and hidden ones the kit came with. */
 	needs: readonly Need[];
 	onChange: (change: Partial<KitDraft>) => void;
 }) {
@@ -58,13 +59,11 @@ export function KitFields({
 					onValueChange={(next) => onChange({ needs: next as string[] })}
 					value={draft.needs}
 				>
-					{needs
-						.filter(({ active }) => active)
-						.map(({ label, slug }) => (
-							<ToggleGroupItem key={slug} value={slug}>
-								{label}
-							</ToggleGroupItem>
-						))}
+					{needs.map(({ active, label, slug }) => (
+						<ToggleGroupItem key={slug} value={slug}>
+							{needLabel({ hidden: !active, label })}
+						</ToggleGroupItem>
+					))}
 				</ToggleGroup>
 				<FieldDescription>
 					Up to {KIT_LIMITS.needsMax}: where people find it on the shelf.

@@ -5,6 +5,7 @@ import {
 	CardHeader,
 	CardTitle,
 } from "@xolace/ui/components/card";
+import { needLabel } from "../shelf-model";
 import { kindLabel, type StaffItem } from "./item-label";
 import { ItemTags, ItemWas, KitChanges, TakenOut } from "./kit-changes";
 import type { KitDiff, StaffVersion } from "./review-model";
@@ -37,8 +38,7 @@ export function KitVersion({
 					{forWhen.slice(1)}
 				</p>
 				<p className="type-small text-ink-muted">
-					{version.needs.map(({ label }) => label).join(" · ")} · version{" "}
-					{version.number}
+					{version.needs.map(needLabel).join(" · ")} · version {version.number}
 				</p>
 				{diff ? <KitChanges diff={diff} /> : null}
 			</CardHeader>

@@ -2,7 +2,8 @@ import { type Infer, v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
 import { contentAvailable } from "../kits/content";
-import { clientItem, clientNeeds } from "../kits/read";
+import { curatedNeeds } from "../kits/curation";
+import { clientItem } from "../kits/read";
 import { sentByMaker } from "../kits/reviews";
 import { makerPaused } from "../kits/standing";
 import {
@@ -26,6 +27,34 @@ import { needsOf } from "./enteredKit";
 
 const MAKER_COUNT_MAX = 200;
 
+export const staffNeedValidator = v.object({
+	...clientNeedValidator.fields,
+	/** Not on the shelf any more: nobody but staff sees the kit under it. */
+	hidden: v.optional(v.literal(true)),
+});
+
+/** Needs as staff read them: hidden ones too, which a kit may still be under. */
+export async function staffNeeds(
+	ctx: QueryCtx,
+	slugs: readonly string[]
+): Promise<Infer<typeof staffNeedValidator>[]> {
+	const curated = new Map(
+		(await curatedNeeds(ctx)).map((need) => [need.slug, need])
+	);
+	return slugs.flatMap((slug) => {
+		const need = curated.get(slug);
+		return need
+			? [
+					{
+						...(need.active ? {} : { hidden: true as const }),
+						label: need.label,
+						slug,
+					},
+				]
+			: [];
+	});
+}
+
 const staffItemValidator = v.object({
 	...clientItemValidator.fields,
 	draftedBy: v.union(v.literal("xolace"), v.literal("maker")),
@@ -39,7 +68,7 @@ export const staffVersionValidator = v.object({
 	id: v.id("kit_versions"),
 	items: v.array(staffItemValidator),
 	name: v.string(),
-	needs: v.array(clientNeedValidator),
+	needs: v.array(staffNeedValidator),
 	number: v.number(),
 });
 
@@ -65,7 +94,7 @@ export async function staffVersion(
 		id: version._id,
 		items,
 		name: version.name,
-		needs: await clientNeeds(ctx, needsOf(kit, version)),
+		needs: await staffNeeds(ctx, needsOf(kit, version)),
 		number: version.number,
 	};
 }

@@ -339,6 +339,31 @@ export const setNeedOrder = adminMutation({
 	returns: v.null(),
 });
 
+/** One to three needs, each once and on the shelf, but for hidden ones the kit is under. */
+export async function assertNeeds(
+	ctx: QueryCtx,
+	needs: readonly string[],
+	under: readonly string[]
+): Promise<void> {
+	assertUnique(needs, "need");
+	if (
+		needs.length < KIT_LIMITS.needsMin ||
+		needs.length > KIT_LIMITS.needsMax
+	) {
+		throw refuse(
+			`A kit is under ${KIT_LIMITS.needsMin} to ${KIT_LIMITS.needsMax} needs`
+		);
+	}
+	const curated = new Map(
+		(await curatedNeeds(ctx)).map((need) => [need.slug, need])
+	);
+	for (const slug of needs) {
+		if (!(curated.get(slug)?.active || under.includes(slug))) {
+			throw refuse(`"${slug}" isn't a need on the shelf`);
+		}
+	}
+}
+
 /**
  * Puts a kit on the shelf under other needs, without a new version or a new
  * review: needs are the team's list, not the maker's words (#1228). Audited. A
@@ -352,23 +377,7 @@ export const retagKit = adminMutation({
 		if (kit?.shelf !== "listed") {
 			throw refuse("This kit isn't on the shelf anymore");
 		}
-		assertUnique(needs, "need");
-		if (
-			needs.length < KIT_LIMITS.needsMin ||
-			needs.length > KIT_LIMITS.needsMax
-		) {
-			throw refuse(
-				`A kit is under ${KIT_LIMITS.needsMin} to ${KIT_LIMITS.needsMax} needs`
-			);
-		}
-		const curated = new Map(
-			(await curatedNeeds(ctx)).map((need) => [need.slug, need])
-		);
-		for (const slug of needs) {
-			if (!(curated.get(slug)?.active || kit.needs.includes(slug))) {
-				throw refuse(`"${slug}" isn't a need on the shelf`);
-			}
-		}
+		await assertNeeds(ctx, needs, kit.needs);
 		if (needs.join() === kit.needs.join()) {
 			return null;
 		}

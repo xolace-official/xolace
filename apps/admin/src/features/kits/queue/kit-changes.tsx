@@ -1,4 +1,5 @@
 import { Badge } from "@xolace/ui/components/badge";
+import { needLabel } from "../shelf-model";
 import { kindLabel, type StaffItem } from "./item-label";
 import type { KitDiff } from "./review-model";
 
@@ -75,7 +76,7 @@ export function KitChanges({ diff }: { diff: KitDiff }) {
 		{ from: forWhen, label: "For when" },
 		{ from: coverKey, label: "Cover" },
 		{
-			from: needs?.map(({ label }) => label).join(" · "),
+			from: needs?.map(needLabel).join(" · "),
 			label: "Needs",
 			verb: "were",
 		},

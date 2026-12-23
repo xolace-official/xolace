@@ -4,7 +4,7 @@ import type { MutationCtx } from "../_generated/server";
 import { localDay } from "../ai/context";
 import { contentAvailable } from "../kits/content";
 import { activeExercises, exerciseName } from "../kits/draftSources";
-import { keptKit, needsFit, stableKeys } from "../kits/kept";
+import { keptKit, stableKeys } from "../kits/kept";
 import { savedVersion } from "../kits/read";
 import { callOffReview, decidedOn } from "../kits/reviews";
 import { sameKit } from "../kits/updates";
@@ -21,6 +21,7 @@ import { KIT_PARTNER_LIMITS, KIT_REVIEW } from "../lib/shared";
 import { SPECIALTIES } from "../lib/specialties";
 import { isEntered, needsOf } from "./enteredKit";
 import { refuse } from "./kitDecision";
+import { assertNeeds } from "./kitShelf";
 
 /**
  * Admin's "New kit" (#1246): a team kit, or one made with a partner, entered by
@@ -148,11 +149,11 @@ async function keptEntry(
 		name: string;
 		needs: string[];
 	},
-	before: ReadonlyMap<string, KitItem>
+	before: ReadonlyMap<string, KitItem>,
+	/** What the kit is under now. */
+	under: readonly string[]
 ) {
-	if (!(await needsFit(ctx, args.needs))) {
-		throw refuse("invalid_args", "Pick 1 to 3 needs that are on the shelf");
-	}
+	await assertNeeds(ctx, args.needs, under);
 	const kept = keptKit(args, stableKeys(before));
 	if (!kept) {
 		throw refuse("invalid_args", "Something is missing or too long");
@@ -217,7 +218,7 @@ export const enter = adminMutation({
 	handler: async (ctx, { partner, ...args }) => {
 		const now = Date.now();
 		const credited = creditOf(partner, now);
-		const kept = await keptEntry(ctx, args, new Map());
+		const kept = await keptEntry(ctx, args, new Map(), []);
 		const { needs } = kept;
 		const kitId = await ctx.db.insert("kits", {
 			coverKey: kept.coverKey,
@@ -306,7 +307,7 @@ export const enterVersion = adminMutation({
 		}
 		const credited = creditOf(partner, now);
 		const before = new Map(saved.items.map((item) => [item.itemKey, item]));
-		const kept = await keptEntry(ctx, args, before);
+		const kept = await keptEntry(ctx, args, before, kit.needs);
 		if (await justTurnedDown(ctx, kit, kept, credited)) {
 			throw refuse(
 				"unchanged",
