@@ -1,10 +1,11 @@
 import { Badge } from "@xolace/ui/components/badge";
 import { needLabel } from "../shelf-model";
 import { kindLabel, type StaffItem } from "./item-label";
-import type { KitDiff } from "./review-model";
+import type { KitDiff, Review } from "./review-model";
 
 /**
- * What a new version changes against the one on the shelf (#1245), drawn on the
+ * What a new version changes against the one on the shelf (#1245), or a
+ * fix against the one that was delisted (#1247), drawn on the
  * version itself: what it says now is in place, what it said before under it.
  */
 
@@ -69,7 +70,13 @@ function WasLines({
 }
 
 /** Over the items: which version it replaces, and what changed about the kit itself. */
-export function KitChanges({ diff }: { diff: KitDiff }) {
+export function KitChanges({
+	diff,
+	kind,
+}: {
+	diff: KitDiff;
+	kind?: Review["kind"];
+}) {
 	const { coverKey, forWhen, items, name, needs, reordered, since } = diff;
 	const lines = [
 		{ from: name, label: "Name" },
@@ -84,12 +91,14 @@ export function KitChanges({ diff }: { diff: KitDiff }) {
 		from === undefined ? [] : [{ ...line, from }]
 	);
 	const same = lines.length === 0 && items.length === 0 && !reordered;
+	const against =
+		kind === "fix" || kind === "link_fix"
+			? `version ${since}, which was delisted`
+			: `version ${since}, which is on the shelf`;
 	return (
 		<section aria-label="What changes" className="flex flex-col gap-2">
 			<p className="type-small text-ink-muted">
-				{same
-					? `The same as version ${since}, which is on the shelf`
-					: `Against version ${since}, which is on the shelf`}
+				{same ? `The same as ${against}` : `Against ${against}`}
 				{reordered ? ". The items come in another order" : ""}.
 			</p>
 			{lines.length > 0 ? <WasLines lines={lines} /> : null}

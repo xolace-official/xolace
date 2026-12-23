@@ -8,7 +8,7 @@ import {
 import { needLabel } from "../shelf-model";
 import { kindLabel, type StaffItem } from "./item-label";
 import { ItemTags, ItemWas, KitChanges, TakenOut } from "./kit-changes";
-import type { KitDiff, StaffVersion } from "./review-model";
+import type { KitDiff, Review, StaffVersion } from "./review-model";
 
 const FLAG = {
 	names_condition: "Names a condition",
@@ -22,9 +22,11 @@ const FLAG = {
  */
 export function KitVersion({
 	diff,
+	kind,
 	version,
 }: {
 	diff?: KitDiff | null;
+	kind?: Review["kind"];
 	version: StaffVersion;
 }) {
 	const changes = new Map(diff?.items.map((item) => [item.itemKey, item]));
@@ -40,7 +42,7 @@ export function KitVersion({
 				<p className="type-small text-ink-muted">
 					{version.needs.map(needLabel).join(" · ")} · version {version.number}
 				</p>
-				{diff ? <KitChanges diff={diff} /> : null}
+				{diff ? <KitChanges diff={diff} kind={kind} /> : null}
 			</CardHeader>
 			<CardContent>
 				<ol className="flex flex-col divide-y-2 divide-line">

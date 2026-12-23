@@ -37,9 +37,12 @@ import {
  */
 export function DecisionCard({
 	entered,
+	linkOnly,
 	onDecide,
 }: {
 	entered: boolean;
+	/** A delisted kit's fix, for its link and not the shelf (#1247). */
+	linkOnly: boolean;
 	onDecide: (decision: Decision) => Promise<boolean>;
 }) {
 	const [ticked, setTicked] = useState<ReadonlySet<StepId>>(new Set());
@@ -68,6 +71,12 @@ export function DecisionCard({
 					</RulesLink>
 					. Your decision stands, and records you and the time.
 				</CardDescription>
+				{linkOnly ? (
+					<CardDescription>
+						Its maker can't put it on the shelf. Approving it opens its link
+						again and nothing more.
+					</CardDescription>
+				) : null}
 			</CardHeader>
 			<CardContent>
 				<FieldGroup>

@@ -48,6 +48,10 @@ export function Decision({
 	return kind === "content_gone" ? (
 		<ContentGoneCard entered={entered} onDecide={onDecide} />
 	) : (
-		<DecisionCard entered={entered} onDecide={onDecide} />
+		<DecisionCard
+			entered={entered}
+			linkOnly={kind === "link_fix"}
+			onDecide={onDecide}
+		/>
 	);
 }

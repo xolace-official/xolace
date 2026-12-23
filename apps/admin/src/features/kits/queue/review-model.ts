@@ -74,6 +74,9 @@ export function reviewTags({
 			? [{ label: "New version", variant: "sky" as const }]
 			: []),
 		...(kind === "fix" ? [{ label: "Fix", variant: "mint" as const }] : []),
+		...(kind === "link_fix"
+			? [{ label: "Fix, link only", variant: "mint" as const }]
+			: []),
 		...(kind === "content_gone"
 			? [{ label: "Content gone", variant: "ember" as const }]
 			: []),

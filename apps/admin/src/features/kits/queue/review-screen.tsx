@@ -57,7 +57,7 @@ function ReviewBody({ open }: { open: OpenReview }) {
 	const { diff, first, maker, own, rejectedIt, review, version } = open;
 	return (
 		<div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_26rem]">
-			<KitVersion diff={diff} version={version} />
+			<KitVersion diff={diff} kind={review.kind} version={version} />
 			<div className="flex flex-col gap-6">
 				<MakerCard credit={review.credit} maker={maker} />
 				{first ? (
