@@ -5,6 +5,7 @@ import { formatDateTime } from "@/features/credits/format";
 import { ListTable } from "@/features/credits/list-table";
 import { makerLine } from "../shelf-model";
 import { type QueueRow, timeLeft } from "./review-model";
+import { ReviewTags } from "./review-tags";
 
 /** Kits waiting, in the server's order: the least time left first. */
 export function QueueTable({
@@ -29,7 +30,11 @@ export function QueueTable({
 							>
 								{row.name}
 							</Link>
+							<ReviewTags appeal={row.appeal} kind={row.kind} />
 							{row.own ? <Badge variant="neutral">Yours</Badge> : null}
+							{row.rejectedIt ? (
+								<Badge variant="neutral">You rejected it</Badge>
+							) : null}
 						</span>,
 						makerLine(row),
 						overdue ? (

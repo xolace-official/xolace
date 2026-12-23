@@ -5,42 +5,28 @@ import {
 	CardHeader,
 	CardTitle,
 } from "@xolace/ui/components/card";
-import type { StaffVersion } from "./review-model";
-
-/** The app's words for each kind (`apps/mobile/src/components/support-kit/copy.ts`). */
-const KIND: Record<string, string> = {
-	exercise: "Exercise",
-	piece: "The maker's piece",
-	plain: "Something to do",
-	read: "Lantern read",
-	reflection: "A reflection",
-	track: "Track",
-	vent: "A vent",
-	xolacer: "A Xolacer",
-};
+import { kindLabel, type StaffItem } from "./item-label";
+import { ItemTags, ItemWas, KitChanges, TakenOut } from "./kit-changes";
+import type { KitDiff, StaffVersion } from "./review-model";
 
 const FLAG = {
 	names_condition: "Names a condition",
 	names_person: "Names a person",
 } as const satisfies Record<StaffItem["keptFlags"][number], string>;
 
-type StaffItem = StaffVersion["items"][number];
-
-function kindLabel({ action, kind }: StaffItem): string {
-	if (action?.kind === "timer") {
-		return `${action.minutes}-minute timer`;
-	}
-	if (action?.kind === "reach_out") {
-		return `Reach out: ${action.slot}`;
-	}
-	return KIND[kind] ?? kind;
-}
-
 /**
  * A version of a kit, word for word and in the order the app draws it. What
- * the app doesn't show is marked: words Xolace drafted, and flags kept.
+ * the app doesn't show is marked: words Xolace drafted, and flags kept. With a
+ * `diff`, so is what it changes on the shelf (#1245).
  */
-export function KitVersion({ version }: { version: StaffVersion }) {
+export function KitVersion({
+	diff,
+	version,
+}: {
+	diff?: KitDiff | null;
+	version: StaffVersion;
+}) {
+	const changes = new Map(diff?.items.map((item) => [item.itemKey, item]));
 	const forWhen = version.forWhen.trim();
 	return (
 		<Card>
@@ -54,23 +40,36 @@ export function KitVersion({ version }: { version: StaffVersion }) {
 					{version.needs.map(({ label }) => label).join(" · ")} · version{" "}
 					{version.number}
 				</p>
+				{diff ? <KitChanges diff={diff} /> : null}
 			</CardHeader>
 			<CardContent>
 				<ol className="flex flex-col divide-y-2 divide-line">
 					{version.items.map((item) => (
-						<KitItem item={item} key={item.itemKey} />
+						<KitItem
+							diff={changes.get(item.itemKey)}
+							item={item}
+							key={item.itemKey}
+						/>
 					))}
 				</ol>
+				{diff ? <TakenOut items={diff.items} /> : null}
 			</CardContent>
 		</Card>
 	);
 }
 
-function KitItem({ item }: { item: StaffItem }) {
+function KitItem({
+	diff,
+	item,
+}: {
+	diff?: KitDiff["items"][number];
+	item: StaffItem;
+}) {
 	return (
 		<li className="flex flex-col gap-2 py-5 first:pt-0 last:pb-0">
 			<div className="flex flex-wrap items-center gap-2">
 				<span className="type-eyebrow text-ink-muted">{kindLabel(item)}</span>
+				<ItemTags diff={diff} />
 				{item.draftedBy === "xolace" ? (
 					<Badge variant="sky">Drafted by Xolace</Badge>
 				) : null}
@@ -95,6 +94,7 @@ function KitItem({ item }: { item: StaffItem }) {
 			) : null}
 			<Words label="How to tell it's helping">{item.howToTell}</Words>
 			<Words label="The maker's note">{item.note}</Words>
+			<ItemWas diff={diff} item={item} />
 			{item.contentKey ? (
 				<p className="type-small text-ink-muted">
 					Opens <code>{item.contentKey}</code>

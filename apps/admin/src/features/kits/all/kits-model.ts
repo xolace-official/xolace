@@ -12,6 +12,7 @@ export type StaffKit = NonNullable<
 
 /** Where a kit stands, by the state its maker sees too (`kits/mine.ts`). */
 const STATE: Record<string, string> = {
+	appeal: "Appeal in review",
 	changes_asked: "Changes asked for",
 	delisted: "Delisted",
 	in_review: "In review",
@@ -21,6 +22,7 @@ const STATE: Record<string, string> = {
 	rejected: "Rejected",
 	taken_back: "Taken back from review",
 	taken_down: "Taken down",
+	update_in_review: "On the shelf, new version in review",
 	withdrawn: "Withdrawn",
 };
 

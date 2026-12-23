@@ -15,14 +15,15 @@ import { runAction } from "@/features/content/run-action";
 import { EmptyState } from "@/features/flux/empty-state";
 import { useHourNow } from "@/features/shell/use-hour-now";
 import { KitHeader } from "../kit-header";
+import { AppealCard } from "./appeal-card";
 import { Decided } from "./decided";
-import { DecisionCard } from "./decision-card";
+import { Decision } from "./decision";
 import { KitVersion } from "./kit-version";
 import { MakerCard } from "./maker-card";
 import { Reading } from "./reading";
 import { type OpenReview, STATE_LABEL, timeLeft } from "./review-model";
 
-/** `/kits/queue/[id]`: one kit someone sent, and the decision on it (#1244). */
+/** `/kits/queue/[id]`: one kit to review, and the decision on it (#1244, #1245). */
 export function ReviewScreen({ id }: { id: string }) {
 	const { isAuthenticated } = useConvexAuth();
 	// The raw URL segment: the query reads a mistyped one as not found.
@@ -51,16 +52,24 @@ export function ReviewScreen({ id }: { id: string }) {
 
 function ReviewBody({ open }: { open: OpenReview }) {
 	const decide = useMutation(api.admin.kits.decide);
-	const { maker, own, review, version } = open;
+	const { diff, first, maker, own, rejectedIt, review, version } = open;
 	return (
 		<div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_26rem]">
-			<KitVersion version={version} />
+			<KitVersion diff={diff} version={version} />
 			<div className="flex flex-col gap-6">
 				<MakerCard credit={review.credit} maker={maker} />
+				{first ? (
+					<AppealCard
+						first={first}
+						// Once decided, the decision below carries it.
+						note={review.state === "waiting" ? review.appeal?.note : undefined}
+					/>
+				) : null}
 				{review.state === "waiting" ? (
 					<>
 						<TimeLeft dueAt={review.dueAt} />
-						<DecisionCard
+						<Decision
+							kind={review.kind}
 							onDecide={(decision) =>
 								runAction(
 									() =>
@@ -73,6 +82,7 @@ function ReviewBody({ open }: { open: OpenReview }) {
 								)
 							}
 							own={own}
+							rejectedIt={rejectedIt}
 						/>
 					</>
 				) : (

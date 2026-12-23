@@ -17,6 +17,7 @@ export type OpenReview = NonNullable<
 export type Review = OpenReview["review"];
 export type StaffMaker = OpenReview["maker"];
 export type StaffVersion = OpenReview["version"];
+export type KitDiff = NonNullable<OpenReview["diff"]>;
 export type Decision = Omit<
 	FunctionArgs<typeof api.admin.kits.decide>,
 	"reviewId" | "rulesVersion"
@@ -52,6 +53,25 @@ export type StepId = (typeof STEPS)[number]["id"];
 export const REASONS: readonly { label: string; value: Reason }[] = (
 	Object.keys(KIT_REVIEW_REASONS) as KitReviewReason[]
 ).map((value) => ({ label: KIT_REVIEW_REASONS[value], value }));
+
+/** What a review is besides a kit's first: an appeal, a new version, content gone (#1245). */
+export function reviewTags({
+	appeal,
+	kind,
+}: {
+	appeal?: Review["appeal"] | boolean;
+	kind?: Review["kind"];
+}) {
+	return [
+		...(appeal ? [{ label: "Appeal", variant: "coral" as const }] : []),
+		...(kind === "update"
+			? [{ label: "New version", variant: "sky" as const }]
+			: []),
+		...(kind === "content_gone"
+			? [{ label: "Content gone", variant: "ember" as const }]
+			: []),
+	];
+}
 
 export const STATE_LABEL = {
 	approved: "Approved",

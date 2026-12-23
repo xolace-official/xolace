@@ -45,11 +45,8 @@ import {
  */
 export function DecisionCard({
 	onDecide,
-	own,
 }: {
 	onDecide: (decision: Decision) => Promise<boolean>;
-	/** This admin made or entered the kit: the server refuses them too. */
-	own: boolean;
 }) {
 	const [ticked, setTicked] = useState<ReadonlySet<StepId>>(new Set());
 	const [reason, setReason] = useState<Reason | null>(null);
@@ -69,19 +66,6 @@ export function DecisionCard({
 		setSaving(false);
 	}
 
-	if (own) {
-		return (
-			<Card size="sm">
-				<CardHeader>
-					<CardTitle>Decision</CardTitle>
-					<CardDescription>
-						You made or entered this kit, so another admin decides.
-					</CardDescription>
-				</CardHeader>
-			</Card>
-		);
-	}
-
 	return (
 		<Card size="sm">
 			<CardHeader>
@@ -91,7 +75,7 @@ export function DecisionCard({
 					<RulesLink version={KIT_REVIEW.rulesVersion}>
 						review rules, version {KIT_REVIEW.rulesVersion}
 					</RulesLink>
-					. It's final, and records you and the time.
+					. Your decision stands, and records you and the time.
 				</CardDescription>
 			</CardHeader>
 			<CardContent>

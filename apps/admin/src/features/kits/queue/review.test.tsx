@@ -1,9 +1,11 @@
 import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { Id } from "@xolace/backend/dataModel";
+import type { ComponentProps } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { AppealCard } from "./appeal-card";
 import { Decided } from "./decided";
-import { DecisionCard } from "./decision-card";
+import { Decision } from "./decision";
 import { KitVersion } from "./kit-version";
 import { QueueTable } from "./queue-table";
 import {
@@ -15,11 +17,14 @@ import {
 
 // What can go wrong (#1244): a kit approved before every step is checked, or
 // by whoever made it; a kit sent back with nothing to tell its maker; words
-// Xolace flagged read past; a submission that's late not standing out.
+// Xolace flagged read past; a submission that's late not standing out. And
+// (#1245) an appeal decided by who rejected it, or read without what it's
+// about; a new version whose change is missed among what was approved before.
 
 afterEach(cleanup);
 
 const HOUR = 3_600_000;
+const CHANGE_TAGS = /New|Reworded|What it does changed/;
 const STEPS = [
 	"Banned for everyone",
 	"Not on the shelf",
@@ -32,11 +37,44 @@ const tick = (name: string) =>
 	userEvent.click(screen.getByRole("checkbox", { name }));
 const isOff = (name: string) => button(name).hasAttribute("disabled");
 
-function renderDecision(own = false) {
+function renderDecision(props: Partial<ComponentProps<typeof Decision>> = {}) {
 	const onDecide = vi.fn(async () => true);
-	render(<DecisionCard onDecide={onDecide} own={own} />);
+	render(
+		<Decision
+			kind={undefined}
+			onDecide={onDecide}
+			own={false}
+			rejectedIt={false}
+			{...props}
+		/>
+	);
 	return onDecide;
 }
+
+const item = (
+	name: string,
+	more: Partial<StaffVersion["items"][number]> = {}
+): StaffVersion["items"][number] => ({
+	draftedBy: "maker",
+	howToTell: "",
+	itemKey: name,
+	keptFlags: [],
+	kind: "plain",
+	name,
+	steps: [],
+	whenToUse: "",
+	...more,
+});
+
+const version = (items: StaffVersion["items"]): StaffVersion => ({
+	coverKey: "ember",
+	forWhen: "The night before an exam",
+	id: "v1" as Id<"kit_versions">,
+	items,
+	name: "Exam night",
+	needs: [{ label: "Exams", slug: "exams" }],
+	number: 1,
+});
 
 async function pickReason(name: string) {
 	await userEvent.click(
@@ -45,7 +83,7 @@ async function pickReason(name: string) {
 	await userEvent.click(await screen.findByRole("option", { name }));
 }
 
-describe("DecisionCard", () => {
+describe("Decision", () => {
 	it("keeps Approve disabled until all four steps are ticked, and again if one is unticked", async () => {
 		const onDecide = renderDecision();
 		expect(isOff("Approve")).toBe(true);
@@ -87,46 +125,43 @@ describe("DecisionCard", () => {
 		});
 	});
 
-	it("gives an admin who made or entered the kit nothing to decide with", () => {
-		renderDecision(true);
+	it.each([
+		["made or entered the kit", { own: true }],
+		["rejected it and it's appealed", { rejectedIt: true }],
+	])("gives an admin who %s nothing to decide with", (_, who) => {
+		renderDecision(who);
 		expect(screen.queryByRole("button")).toBeNull();
 		expect(
 			screen.getByText("another admin decides", { exact: false })
 		).toBeTruthy();
 	});
+
+	it("keeps a kit whose content is gone, or asks its maker, and never rejects it", async () => {
+		const onDecide = renderDecision({ kind: "content_gone" });
+		expect(screen.queryByRole("button", { name: "Reject" })).toBeNull();
+		expect(screen.queryByRole("checkbox")).toBeNull();
+		await userEvent.click(button("Keep it as it is"));
+		await userEvent.type(
+			screen.getByRole("textbox", { name: "Note to the maker" }),
+			"Try the slow one"
+		);
+		await userEvent.click(button("Ask for changes"));
+		expect(onDecide.mock.calls).toEqual([
+			[{ note: undefined, outcome: "approved" }],
+			[{ note: "Try the slow one", outcome: "changes_asked" }],
+		]);
+	});
 });
 
 describe("KitVersion", () => {
 	it("marks what Xolace drafted and the flags the maker kept, on the items they're on", () => {
-		const item = (
-			name: string,
-			more: Partial<StaffVersion["items"][number]> = {}
-		): StaffVersion["items"][number] => ({
-			draftedBy: "maker",
-			howToTell: "",
-			itemKey: name,
-			keptFlags: [],
-			kind: "plain",
-			name,
-			steps: [],
-			whenToUse: "",
-			...more,
-		});
 		render(
 			<KitVersion
-				version={{
-					coverKey: "ember",
-					forWhen: "The night before an exam",
-					id: "v1" as Id<"kit_versions">,
-					items: [
-						item("Walk"),
-						item("Breathe", { draftedBy: "xolace" }),
-						item("Call Kofi", { keptFlags: ["names_person"] }),
-					],
-					name: "Exam night",
-					needs: [{ label: "Exams", slug: "exams" }],
-					number: 1,
-				}}
+				version={version([
+					item("Walk"),
+					item("Breathe", { draftedBy: "xolace" }),
+					item("Call Kofi", { keptFlags: ["names_person"] }),
+				])}
 			/>
 		);
 		const [walk, breathe, call] = screen.getAllByRole("listitem");
@@ -138,18 +173,86 @@ describe("KitVersion", () => {
 		expect(marks(breathe)).toEqual(["Drafted by Xolace"]);
 		expect(marks(call)).toEqual(["Names a person, kept"]);
 	});
+
+	it("says what a new version changes, on the item it's about and as it was", () => {
+		const timer = (minutes: number) => ({ kind: "timer" as const, minutes });
+		render(
+			<KitVersion
+				diff={{
+					items: [
+						{
+							actionChanged: true,
+							change: "changed",
+							itemKey: "breathe",
+							reworded: true,
+							was: item("Breathe", { action: timer(5), itemKey: "breathe" }),
+						},
+						{ change: "added", itemKey: "nap" },
+						{ change: "removed", itemKey: "tea", was: item("Make tea") },
+					],
+					name: "Exams",
+					since: 3,
+				}}
+				version={version([
+					item("Walk"),
+					item("Breathe out", { action: timer(10), itemKey: "breathe" }),
+					item("Nap", { itemKey: "nap" }),
+				])}
+			/>
+		);
+		const text = (name: string) =>
+			screen.getByRole("heading", { name }).closest("li")?.textContent ?? "";
+		expect(text("Walk")).not.toMatch(CHANGE_TAGS);
+		expect(text("Breathe out")).toMatch(CHANGE_TAGS);
+		expect(text("Breathe out")).toContain("Does was: 5-minute timer");
+		expect(text("Breathe out")).toContain("Name was: Breathe");
+		expect(text("Nap")).toContain("New");
+		const taken = screen.getByRole("region", { name: "Taken out" });
+		expect(taken.textContent).toContain("Make tea");
+		const kit = screen.getByRole("region", { name: "What changes" });
+		expect(kit.textContent).toContain("Against version 3");
+		expect(kit.textContent).toContain("Name was: Exams");
+	});
 });
 
 describe("QueueTable", () => {
+	const row = (
+		name: string,
+		dueAt: number,
+		more: Partial<QueueRow> = {}
+	): QueueRow => ({
+		appeal: false,
+		dueAt,
+		id: name as Id<"kit_reviews">,
+		makerType: "user",
+		name,
+		own: false,
+		rejectedIt: false,
+		submittedAt: 0,
+		...more,
+	});
+
+	it("tags what isn't a kit's first review", () => {
+		render(
+			<QueueTable
+				now={0}
+				rows={[
+					row("First", 1),
+					row("Update", 1, { kind: "update" }),
+					row("Asked again", 1, { appeal: true, rejectedIt: true }),
+					row("Gone", 1, { kind: "content_gone" }),
+				]}
+			/>
+		);
+		const tags = (name: string) =>
+			screen.getByRole("link", { name }).parentElement?.textContent;
+		expect(tags("First")).toBe("First");
+		expect(tags("Update")).toBe("UpdateNew version");
+		expect(tags("Asked again")).toBe("Asked againAppealYou rejected it");
+		expect(tags("Gone")).toBe("GoneContent gone");
+	});
+
 	it("shows a late kit in red, with how late", () => {
-		const row = (name: string, dueAt: number): QueueRow => ({
-			dueAt,
-			id: name as Id<"kit_reviews">,
-			makerType: "user",
-			name,
-			own: false,
-			submittedAt: 0,
-		});
 		render(
 			<QueueTable
 				now={100 * HOUR}
@@ -206,5 +309,22 @@ describe("Decided", () => {
 
 		rerender(<Decided review={review} />);
 		expect(line()?.endsWith("by user_1")).toBe(true);
+	});
+
+	it("stands beside the maker's note on an appeal", () => {
+		render(
+			<AppealCard
+				first={{
+					...review,
+					note: "The title promises too much",
+					reason: "health_claim",
+					state: "rejected",
+				}}
+				note="It's about resting"
+			/>
+		);
+		expect(screen.getByText("“It's about resting”")).toBeTruthy();
+		expect(screen.getByText("Rejected")).toBeTruthy();
+		expect(screen.getByText("“The title promises too much”")).toBeTruthy();
 	});
 });

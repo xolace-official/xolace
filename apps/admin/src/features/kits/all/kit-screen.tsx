@@ -48,7 +48,7 @@ export function KitScreen({ id }: { id: string }) {
 }
 
 function KitBody({ kit }: { kit: StaffKit }) {
-	const waiting = kit.reviews.find(({ state }) => state === "waiting");
+	const waiting = kit.reviews.filter(({ state }) => state === "waiting");
 	return (
 		<div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_26rem]">
 			<section aria-label="Versions" className="flex flex-col gap-6">
@@ -76,14 +76,17 @@ function KitBody({ kit }: { kit: StaffKit }) {
 								? null
 								: ` · listed ${formatDateTime(kit.listedAt)}`}
 						</p>
-						{waiting ? (
+						{waiting.map(({ id, kind }) => (
 							<Link
 								className="underline underline-offset-4"
-								href={`/kits/queue/${waiting.id}` as Route}
+								href={`/kits/queue/${id}` as Route}
+								key={id}
 							>
-								Review it
+								{kind === "content_gone"
+									? "Review what's gone from it"
+									: "Review it"}
 							</Link>
-						) : null}
+						))}
 					</CardContent>
 				</Card>
 				<MakerCard credit={kit.credit} maker={kit.maker} />
