@@ -28,9 +28,9 @@ export const KIT_SUBMIT = {
 			title: "One item is gone",
 		},
 		item_taken_down: {
-			body: "We took one item out of this kit. Edit the kit, then send it without that item.",
+			body: "Something in this kit was taken down. Edit the kit to take it out, then send it again.",
 			button: "Edit your kit",
-			title: "One item was taken down",
+			title: "Something was taken down",
 		},
 		maker_paused: {
 			body: "You can't put kits on the shelf right now. The kits you have stay yours.",
@@ -124,6 +124,17 @@ export const KIT_SUBMIT = {
 		},
 	},
 	failed: "Couldn't send it. Try again.",
+	/**
+	 * On a remix of theirs with words from a kit or an item that was taken down
+	 * (#1248): never why, which only its maker is told.
+	 */
+	heldBack: {
+		body: "Some of it came from something we took down. You can keep using it. Before you can share it:",
+		forWhen: 'Change its "For when" line',
+		item: (name: string) => `Take out “${name}”`,
+		name: "Change its name",
+		title: "This one can't be shared yet",
+	},
 	/** What's still to do, under a button that waits for it. */
 	left: {
 		consents: "Agree to all three to send it.",

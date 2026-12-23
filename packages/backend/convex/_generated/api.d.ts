@@ -344,6 +344,7 @@ import type * as kits_submission from "../kits/submission.js";
 import type * as kits_switch from "../kits/switch.js";
 import type * as kits_tables from "../kits/tables.js";
 import type * as kits_takedown from "../kits/takedown.js";
+import type * as kits_takenWords from "../kits/takenWords.js";
 import type * as kits_updates from "../kits/updates.js";
 import type * as kits_validators from "../kits/validators.js";
 import type * as kits_webPage from "../kits/webPage.js";
@@ -970,6 +971,7 @@ declare const fullApi: ApiFromModules<{
   "kits/switch": typeof kits_switch;
   "kits/tables": typeof kits_tables;
   "kits/takedown": typeof kits_takedown;
+  "kits/takenWords": typeof kits_takenWords;
   "kits/updates": typeof kits_updates;
   "kits/validators": typeof kits_validators;
   "kits/webPage": typeof kits_webPage;

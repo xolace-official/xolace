@@ -10,6 +10,7 @@ import { useKitPageScreen } from "./kit-page-data";
 import { MakerCard } from "./maker/maker-card";
 import { ShareCare } from "./share/share-care";
 import { DelistedNote } from "./top/delisted-note";
+import { HeldBackNote } from "./top/held-back-note";
 import { KitMenu } from "./top/kit-menu";
 import { KitTop } from "./top/kit-top";
 import { NewVersionNote } from "./top/new-version-note";
@@ -60,6 +61,7 @@ export function KitPageScreen() {
 				<KitTop />
 				<TakenDownNote />
 				<DelistedNote />
+				<HeldBackNote />
 				<NothingLeftNote />
 				<ReviewNote />
 				<UnsentNote />

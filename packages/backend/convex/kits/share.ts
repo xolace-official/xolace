@@ -21,7 +21,6 @@ import { ESCALATION_HOLD_MS, escalatedRecently } from "../outreach/router";
 import { ownReadyPiece } from "./draftSources";
 import { closed, done, refused } from "./installItems";
 import {
-	holdsTakenDown,
 	kitLink,
 	linkByShareId,
 	linkedKit,
@@ -30,6 +29,7 @@ import {
 	withdrawLink,
 } from "./links";
 import { kitsEnabled } from "./switch";
+import { carriesTakenDown, liveCarriesTakenDown } from "./takenWords";
 import { kitItemValidator } from "./validators";
 import { withdrawKit } from "./withdraw";
 import { checkWords } from "./wordsCheck";
@@ -183,12 +183,16 @@ export const target = internalQuery({
 			return none;
 		}
 		const { kit } = found;
-		if (kit.shelf === "none" && kit.makerUserId === profile._id) {
+		const theirs = kit.makerUserId === profile._id;
+		// What was taken down goes to no one, in a remix either, until it's out (#1248).
+		if (theirs && (await liveCarriesTakenDown(ctx, kit))) {
+			return none;
+		}
+		if (kit.shelf === "none" && theirs) {
 			const version =
 				kit.liveVersionId &&
 				(await ctx.db.get("kit_versions", kit.liveVersionId));
-			// One with an item that was taken down goes to no one until it's changed (#1248).
-			return version && !holdsTakenDown(kit, version)
+			return version
 				? {
 						kind: "made",
 						made: await madeKit(ctx, kit, version, profile._id),
@@ -246,7 +250,7 @@ export async function agreedToShare(
 		kit.shareCheck?.versionId === versionId
 			? await ctx.db.get("kit_versions", versionId)
 			: null;
-	if (!version || holdsTakenDown(kit, version)) {
+	if (!version || (await carriesTakenDown(ctx, kit, version))) {
 		return null;
 	}
 	let { credit } = kit;

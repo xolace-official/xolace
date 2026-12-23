@@ -210,6 +210,25 @@ export const devStates: readonly DevState[] = [
 		title: "Kit page: your own kit, one item taken down",
 	},
 	{
+		id: "kit-yours-held-back",
+		options: PAGE,
+		Screen: () => (
+			<FixtureKitPage
+				state={{
+					...FOUND,
+					canEdit: true,
+					canShare: false,
+					heldBack: {
+						items: ["Skip dinner", "Walk until you're tired"],
+						name: true,
+					},
+					isMaker: true,
+				}}
+			/>
+		),
+		title: "Kit page: your remix of a kit that was taken down",
+	},
+	{
 		id: "kit-yours-taken-down",
 		options: PAGE,
 		Screen: () => (

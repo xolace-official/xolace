@@ -9,6 +9,7 @@ import type { DeviceFills } from "./items/device-fills";
 import type { ReachOutFill } from "./items/plain-item-model";
 import type {
 	DelistedKit,
+	HeldBackKit,
 	InstalledKit,
 	KitAt,
 	KitChange,
@@ -40,6 +41,8 @@ export type KitPageState =
 			delisted?: DelistedKit;
 			/** This phone's contacts in their copy's reach out slots, by item key. */
 			contacts: DeviceFills;
+			/** What a remix of theirs has from something taken down since: only they can use it (#1248). */
+			heldBack?: HeldBackKit;
 			/** Their copy, once they've added the kit; null before. */
 			installed: InstalledKit | null;
 			isMaker: boolean;

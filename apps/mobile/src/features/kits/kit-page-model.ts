@@ -17,6 +17,9 @@ export type DelistedKit = NonNullable<
 export type TakenDownKit = NonNullable<
 	Exclude<PageRead, { kind: "closed" }>["takenDown"]
 >;
+export type HeldBackKit = NonNullable<
+	Exclude<PageRead, { kind: "closed" }>["heldBack"]
+>;
 export type InstalledKit = NonNullable<
 	Exclude<PageRead, { kind: "closed" }>["installed"]
 >;
@@ -45,6 +48,7 @@ export function pageState(
 			canSubmit: canSend && !forLink,
 			contacts: fillsFor(page.installed ?? null, contacts, deviceKey),
 			...(page.delisted ? { delisted: page.delisted } : {}),
+			...(page.heldBack ? { heldBack: page.heldBack } : {}),
 			installed: page.installed ?? null,
 			isMaker: page.isMaker,
 			kit: page.kit,
@@ -57,7 +61,8 @@ export function pageState(
 			sharing: page.sharing === true,
 			...(page.takenDown ? { takenDown: page.takenDown } : {}),
 			unchecked: linkOnly && !page.isMaker,
-			unsent: page.unsent === true,
+			// Nothing to send while part of it can't go out.
+			unsent: page.unsent === true && !page.heldBack,
 			...(page.xolacerProfileId
 				? { xolacerProfileId: page.xolacerProfileId }
 				: {}),

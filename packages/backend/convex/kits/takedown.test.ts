@@ -11,6 +11,7 @@ import {
 	addByLink,
 	admin,
 	decide,
+	declareAge,
 	edit,
 	KIT,
 	listed,
@@ -18,6 +19,7 @@ import {
 	NOW,
 	pageOf,
 	plain,
+	remixed,
 	setUp,
 	starting,
 	submit,
@@ -437,6 +439,186 @@ describe("taking one item down", () => {
 		expect(
 			await maker.t.action(api.kits.linkFix.send, { kitId })
 		).toMatchObject({ code: "closed" });
+	});
+});
+
+/** What "Make your own" starts them with, as the app sends it on. */
+async function draftOf(u: SeededUser, remixOfKitId: Id<"kits">) {
+	const drafted = await u.t.action(api.ai.kits.draft, {
+		from: "remix",
+		now: NOW,
+		remixOfKitId,
+	});
+	if (!drafted.ok) {
+		throw new Error(drafted.code);
+	}
+	const { draft } = drafted;
+	return {
+		...draft,
+		items: draft.items.map(
+			({ key, picked: _, suggestion: __, ...item }) =>
+				({ ...item, itemKey: key }) as MadeItem
+		),
+		remixOfKitId,
+	};
+}
+
+const saveRemix = (u: SeededUser, draft: Awaited<ReturnType<typeof draftOf>>) =>
+	u.t.mutation(api.kits.make.save, {
+		...draft,
+		from: "remix",
+		needs: ["exams"],
+		prompted: false,
+		todayStartsAt: NOW,
+	});
+
+/** Their own kit from one they have, with items of theirs `added`, and one `reworded`. */
+async function remixOfTheirs(
+	u: SeededUser,
+	remixOfKitId: Id<"kits">,
+	{
+		added = ["Hum", "Draw", "Sit outside"],
+		reworded,
+	}: { added?: string[]; reworded?: string } = {}
+) {
+	const draft = await draftOf(u, remixOfKitId);
+	const result = await saveRemix(u, {
+		...draft,
+		items: [
+			...draft.items.map((item) =>
+				item.name === reworded ? { ...item, name: `My ${item.name}` } : item
+			),
+			...added.map((name) => plain(name)),
+		],
+	});
+	if (!result.ok) {
+		throw new Error(result.code);
+	}
+	return result.kitId;
+}
+
+/** Saves their kit with only the items `keep` picks, by the name `name`. */
+async function cutTo(
+	u: SeededUser,
+	kitId: Id<"kits">,
+	keep: (name: string) => boolean,
+	more: { forWhen?: string; name?: string } = {}
+) {
+	const kit = await u.t.query(api.kits.make.editing, { kitId, now: NOW });
+	if (!kit) {
+		throw new Error("not editable");
+	}
+	const { delisted: _delisted, onShelf: _onShelf, ...words } = kit;
+	const items = kit.items
+		.filter(({ itemKey, name }) => itemKey && keep(name))
+		.map(({ key: _, picked: __, ...item }) => item) as MadeItem[];
+	return await u.t.mutation(api.kits.make.saveVersion, {
+		...words,
+		...more,
+		items,
+		kitId,
+	});
+}
+
+const share = (u: SeededUser, kitId: Id<"kits">) =>
+	u.t.action(api.kits.share.link, { firstName: "Ama", kitId });
+
+describe("a kit someone made from one that was taken down", () => {
+	it("goes to no one until everything that came with it is out, and stays theirs to use", async () => {
+		const { maker, other } = await setUp();
+		await declareAge(other);
+		const kitId = await listed(maker);
+		await add(other, kitId);
+		const mineId = await remixOfTheirs(other, kitId, { reworded: "Walk" });
+		expect((await starting(other, mineId))?.blocked).toBeUndefined();
+		await takeDown(maker, kitId);
+		await settle(maker);
+
+		const page = await pageOf(other, { kitId: mineId });
+		expect(page).toMatchObject({
+			canShare: false,
+			heldBack: {
+				forWhen: true,
+				items: ["My Walk", "Call a friend", "Make tea"],
+				name: true,
+			},
+		});
+		expect(page).not.toHaveProperty("canSubmit");
+		expect(await itemNames(other, mineId)).toHaveLength(6);
+		expect(await share(other, mineId)).toMatchObject({ code: "closed" });
+		expect((await starting(other, mineId))?.blocked).toBe("item_taken_down");
+		expect(await submit(other, mineId)).toMatchObject({
+			code: "item_taken_down",
+		});
+
+		const theirs = (name: string) =>
+			["Hum", "Draw", "Sit outside"].includes(name);
+		await cutTo(other, mineId, theirs);
+		expect(await pageOf(other, { kitId: mineId })).toMatchObject({
+			heldBack: { forWhen: true, items: [], name: true },
+		});
+		await cutTo(other, mineId, theirs, { forWhen: "Any night", name: "Mine" });
+		const clean = await pageOf(other, { kitId: mineId });
+		expect(clean).toMatchObject({ canShare: true, canSubmit: true });
+		expect(clean).not.toHaveProperty("heldBack");
+		expect(await share(other, mineId)).not.toMatchObject({ code: "closed" });
+		expect((await starting(other, mineId))?.blocked).toBeUndefined();
+	});
+
+	it("is held back by one item of it, also reworded, retyped or in a remix of a remix, its maker's own too", async () => {
+		const { maker, other } = await setUp();
+		const kitId = await listed(maker, FOUR);
+		await add(other, kitId);
+		const reworded = await remixOfTheirs(other, kitId, {
+			added: ["Hum"],
+			reworded: "Walk",
+		});
+		const again = await remixOfTheirs(other, reworded, { added: ["Draw"] });
+		const makers = await remixOfTheirs(maker, kitId);
+		const retyped = await remixed(other, kitId);
+		await takeDown(maker, kitId, {
+			itemKey: await keyOf(maker, kitId, "Walk"),
+		});
+		await lift(maker, kitId);
+
+		for (const [u, id, name] of [
+			[other, reworded, "My Walk"],
+			[other, again, "My Walk"],
+			[maker, makers, "Walk"],
+			[other, retyped, "Walk"],
+		] as const) {
+			const page = await pageOf(u, { kitId: id });
+			expect(page).toMatchObject({ heldBack: { items: [name] } });
+			expect(page).not.toMatchObject({ heldBack: { name: true } });
+			expect(await share(u, id)).toMatchObject({ code: "closed" });
+		}
+		expect((await starting(maker, makers))?.blocked).toBe("item_taken_down");
+		await cutTo(maker, makers, (name) => name !== "Walk");
+		expect((await starting(maker, makers))?.blocked).toBeUndefined();
+		await cutTo(other, again, (name) => name !== "My Walk");
+		expect(await share(other, again)).not.toMatchObject({ code: "closed" });
+	});
+
+	it("isn't approved when it was in review already", async () => {
+		const { maker, other } = await setUp();
+		await declareAge(other);
+		const kitId = await listed(maker);
+		await add(other, kitId);
+		const mineId = await remixOfTheirs(other, kitId);
+		await submit(other, mineId);
+		const reviewId = (await kitRow(other, mineId))?.pendingReviewId;
+		await takeDown(maker, kitId);
+
+		if (!reviewId) {
+			throw new Error("never sent");
+		}
+		await expectCode(() => decide(maker, reviewId), "item_taken_down");
+		await decide(maker, reviewId, {
+			note: "Take out what came from the other kit",
+			outcome: "changes_asked",
+			reason: "something_else",
+		});
+		expect(await onShelf(maker)).toEqual([]);
 	});
 });
 

@@ -14,7 +14,7 @@ import { beingErased } from "../memory/items";
 import { captureKit } from "./analytics";
 import { delistingOf } from "./delist";
 import { closed, done, refused } from "./installItems";
-import { holdsTakenDown, sentLinkOf } from "./links";
+import { sentLinkOf } from "./links";
 import { allThere } from "./make";
 import { keepsLive, ownKit } from "./read";
 import {
@@ -27,6 +27,7 @@ import {
 } from "./reviews";
 import { makerPaused } from "./standing";
 import { kitsEnabled } from "./switch";
+import { carriesTakenDown } from "./takenWords";
 import { creditValidator, kitItemValidator } from "./validators";
 
 /**
@@ -152,7 +153,7 @@ export async function whyNotSubmit(
 	if (await oneWaiting(ctx, profileId)) {
 		return "one_waiting";
 	}
-	if (holdsTakenDown(kit, version)) {
+	if (await carriesTakenDown(ctx, kit, version)) {
 		return "item_taken_down";
 	}
 	return (await allThere(ctx, profileId, version.items))
@@ -187,7 +188,7 @@ export async function linkFixToSend(
 	return (
 		!kit.pendingReviewId &&
 		version._id !== kit.liveVersionId &&
-		!holdsTakenDown(kit, version) &&
+		!(await carriesTakenDown(ctx, kit, version)) &&
 		!(await fixRejected(ctx, kit)) &&
 		(await decidedOnFix(ctx, kit))?.versionId !== version._id
 	);

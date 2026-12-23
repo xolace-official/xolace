@@ -285,7 +285,7 @@ export const kitItemValidator = v.union(
 const madeItem = {
 	...itemWords,
 	...itemProvenance,
-	/** Editing a kit (`saveVersion`): the item it was, by its key; `save` ignores it. */
+	/** Editing a kit (`saveVersion`), or remixing one (`save`): the item it was, by its key there. */
 	itemKey: v.optional(v.string()),
 	/** The maker's own tool it was drafted from: they keep that, not a copy. */
 	toolId: v.optional(v.id("memory_items")),

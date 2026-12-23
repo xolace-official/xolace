@@ -69,8 +69,8 @@ const mayBeNamed = (original: Doc<"kits">): boolean =>
 /**
  * The credit a remix shows, however much it changed (#1191): "Remixed from
  * ‹kit› by ‹maker›", or, with no `original`, "Remixed from a kit on Xolace".
- * Null for a kit that isn't a remix. The one reader of `remixOfKitId`: every
- * page and card asks here, so a state that hides a name is added here alone.
+ * Null for a kit that isn't a remix. Every page and card that credits one
+ * asks here, so a state that hides a name is added here alone.
  */
 export async function remixOf(
 	ctx: QueryCtx,

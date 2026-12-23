@@ -1,3 +1,4 @@
+import type { Doc } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
 import { KIT_COVER_KEYS, KIT_LIMITS, KIT_TIMER_MINUTES } from "../lib/shared";
 import { activeNeeds } from "./curation";
@@ -62,6 +63,27 @@ function actionFits(item: MadeItem): boolean {
 	);
 }
 
+export const newKey = (): string => crypto.randomUUID();
+
+/**
+ * The key each item of a remix is kept under: the one it has in the kit it came
+ * from, each once, however it was changed since (`./takenWords.ts`, #1248), else
+ * a new one. Every read of a key names its kit or copy too, so the two never mix.
+ */
+export function originKeys({
+	install,
+	version,
+}: {
+	install: Pick<Doc<"kit_installs">, "items">;
+	version: Pick<Doc<"kit_versions">, "items">;
+}): (item: MadeItem) => string {
+	const theirs = new Set(
+		[...install.items, ...version.items].map(({ itemKey }) => itemKey)
+	);
+	return ({ itemKey }) =>
+		itemKey !== undefined && theirs.delete(itemKey) ? itemKey : newKey();
+}
+
 /**
  * The key each item of a new version is kept under: its own while it opens the
  * same thing as in the version before, each once, else a new one.
@@ -76,7 +98,7 @@ export function stableKeys(
 			taken.add(was.itemKey);
 			return was.itemKey;
 		}
-		return crypto.randomUUID();
+		return newKey();
 	};
 }
 

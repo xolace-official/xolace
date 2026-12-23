@@ -32,7 +32,7 @@ import {
 	refused,
 	unavailable,
 } from "./installItems";
-import { keptKit, needsFit, stableKeys } from "./kept";
+import { keptKit, needsFit, newKey, originKeys, stableKeys } from "./kept";
 import { lighterToday } from "./lighterToday";
 import { holdsTakenDown, itemTakenDown } from "./links";
 import { noteRemix } from "./notices";
@@ -293,7 +293,9 @@ const saveResult = v.union(
  * Save a made kit: private to its maker until they share it (#1240), so it has
  * no credit yet and reads as a draft. `prompted` says Xolace offered it. A
  * remix keeps which kit it came from; that kit's maker gets one quiet note for
- * the first a person saves. The app asks `care.check` before this.
+ * the first a person saves, and its items keep the keys they have there, so what
+ * is taken down later is found in it (`./takenWords.ts`, #1248). The app asks
+ * `care.check` before this.
  */
 export const save = mutation({
 	args: {
@@ -314,20 +316,20 @@ export const save = mutation({
 		if (!kitsEnabled()) {
 			return closed;
 		}
-		const kept = keptKit(args, () => crypto.randomUUID());
-		if (!(kept && (await needsFit(ctx, args.needs)))) {
-			return invalid;
-		}
-		const { items } = kept;
-		if (!(await allThere(ctx, profile._id, items))) {
-			return unavailable;
-		}
 		const original =
 			args.from === "remix"
 				? await remixedKit(ctx, profile._id, args.remixOfKitId)
 				: null;
 		if (args.from === "remix" && !original) {
 			return closed;
+		}
+		const kept = keptKit(args, original ? originKeys(original) : newKey);
+		if (!(kept && (await needsFit(ctx, args.needs)))) {
+			return invalid;
+		}
+		const { items } = kept;
+		if (!(await allThere(ctx, profile._id, items))) {
+			return unavailable;
 		}
 		const now = Date.now();
 		const kitId = await ctx.db.insert("kits", {

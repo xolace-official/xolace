@@ -2,7 +2,7 @@ import { type Infer, v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { contentAvailable } from "./content";
-import { holdsTakenDown } from "./links";
+import { carriesTakenDown } from "./takenWords";
 import {
 	type ReviewNotice,
 	reviewReasonValidator,
@@ -130,15 +130,20 @@ export async function fixRejected(
  * review. What was decided on its link alone (`link_fix`) says nothing of the
  * shelf, but a delisted kit's rejected fix closes both. Once a kit has been
  * approved, a rejection is about that update alone (#1245): its maker may send
- * another, and remixes of it are free to go; not once it was taken down (#1248).
+ * another, and remixes of it are free to go; not once it was taken down (#1248),
+ * though a remix may go once nothing of it is left (`./takenWords.ts`).
  */
 export async function turnedDown(
 	ctx: QueryCtx,
 	kit: Doc<"kits">
 ): Promise<boolean> {
-	if (kit.shelf === "taken_down") {
-		return true;
-	}
+	return kit.shelf === "taken_down" || (await rejectedBefore(ctx, kit));
+}
+
+async function rejectedBefore(
+	ctx: QueryCtx,
+	kit: Doc<"kits">
+): Promise<boolean> {
 	if (kit.listedAt !== undefined) {
 		return false;
 	}
@@ -152,7 +157,7 @@ export async function turnedDown(
 		? await ctx.db.get("kits", kit.remixOfKitId)
 		: null;
 	return from !== null && from.makerUserId === kit.makerUserId
-		? await turnedDown(ctx, from)
+		? await rejectedBefore(ctx, from)
 		: false;
 }
 
@@ -201,7 +206,7 @@ async function appealedOnce(
  * sent, unless that was on an appeal itself, which is final, they already
  * appealed it, or it was about an earlier delisting. On the shelf it's about a version they still mean to send: once
  * they saved the kit back to what's listed there's nothing to ask for. Null too once the
- * version it was about is gone or has an item that was taken down since, or the credit they agreed to was wiped with
+ * version it was about is gone or has something that was taken down since, or the credit they agreed to was wiped with
  * their data: an approval would have none to show.
  */
 export async function appealable(
@@ -214,7 +219,7 @@ export async function appealable(
 	const open =
 		last?.state === "rejected" &&
 		version !== null &&
-		!holdsTakenDown(kit, version) &&
+		!(await carriesTakenDown(ctx, kit, version)) &&
 		last.appealOf === undefined &&
 		last.credit !== undefined &&
 		reviewedOn(last) === kit.shelf &&

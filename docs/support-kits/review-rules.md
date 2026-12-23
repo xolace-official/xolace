@@ -141,7 +141,11 @@ If none of the reasons fits, use `something_else` and say what in the note.
 - People who had it are told it's gone, not why. Its maker reads the reason and the note.
 - Either one pauses its maker's submissions, and a Xolacer loses the mark on their kits.
   Their other kits stay up. They can't send a fix, for the shelf, until you lift the pause.
-  Their own remix of a kit that was taken down can't go on the shelf, even then.
+- **Kits made from it** (remixes) aren't looked for: one that's up stays up until you act
+  on it. But nobody who made one, the maker included, can share its link or send it for
+  review until every item that came with it is out, reworded or not, and its name and "For
+  when" line are their own. After an item takedown that's only the item. They can go on
+  using theirs. One already in review can't be approved: ask for changes.
 - An admin can pause a maker by hand, or lift a pause, from any of their kits. After a
   lift, only later delistings count toward the next pause. It doesn't give the mark back.
 - The admin who made or entered a kit doesn't take it down, nor pause its maker.

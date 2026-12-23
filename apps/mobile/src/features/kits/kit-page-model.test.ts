@@ -119,6 +119,20 @@ describe("pageState", () => {
 		expect(page("escalated")).toMatchObject({ review: null });
 	});
 
+	it("doesn't ask them to send the new version of one that can't go out", () => {
+		const page = {
+			canShare: false,
+			isMaker: true,
+			kind: "link_only" as const,
+			kit: TEAM_KIT,
+			unsent: true as const,
+		};
+		expect(pageState(page)).toMatchObject({ unsent: true });
+		expect(
+			pageState({ ...page, heldBack: { items: ["Skip dinner"] } })
+		).toMatchObject({ heldBack: { items: ["Skip dinner"] }, unsent: false });
+	});
+
 	it("tells a maker their kit is off the shelf, and says nothing of it on any other", () => {
 		const page = {
 			canEdit: true as const,

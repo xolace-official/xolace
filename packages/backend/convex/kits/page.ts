@@ -44,6 +44,11 @@ import { alreadyReviewed, linkFixOnly, linkFixToSend } from "./submission";
 import { kitsEnabled } from "./switch";
 import { takedownOf } from "./takedown";
 import {
+	carriesTakenDown,
+	liveCarriesTakenDown,
+	takenWordsIn,
+} from "./takenWords";
+import {
 	clientItemValidator,
 	clientMakerValidator,
 	clientNeedValidator,
@@ -246,6 +251,13 @@ const takenDownValidator = v.object({
 	reason: takedownReasonValidator,
 });
 
+const heldBackValidator = v.object({
+	forWhen: v.optional(v.literal(true)),
+	/** The items' names, as their kit has them. */
+	items: v.array(v.string()),
+	name: v.optional(v.literal(true)),
+});
+
 const pageFields = {
 	/** A kit of theirs they may change (`kits.make.saveVersion`, #1243). */
 	canEdit: v.optional(v.literal(true)),
@@ -260,6 +272,11 @@ const pageFields = {
 	canSubmit: v.optional(v.literal(true)),
 	/** A kit of theirs that's off the shelf, its link closed, until it's fixed. */
 	delisted: v.optional(delistedValidator),
+	/**
+	 * What a remix of theirs has from a kit or an item that was taken down since:
+	 * it's theirs to use, and goes to no one else until that's out (#1248).
+	 */
+	heldBack: v.optional(heldBackValidator),
 	/** Their copy, when they've added the kit. */
 	installed: v.optional(
 		v.object({
@@ -347,14 +364,13 @@ async function maySend(
 	kit: Doc<"kits">,
 	linkFix: boolean
 ): Promise<boolean> {
+	const id = keepsLive(kit) ? kit.pendingVersionId : kit.liveVersionId;
+	const version = id && (await ctx.db.get("kit_versions", id));
+	if (!version || (await carriesTakenDown(ctx, kit, version))) {
+		return false;
+	}
 	if (!keepsLive(kit)) {
 		return !(await turnedDown(ctx, kit));
-	}
-	const version =
-		kit.pendingVersionId &&
-		(await ctx.db.get("kit_versions", kit.pendingVersionId));
-	if (!version || holdsTakenDown(kit, version)) {
-		return false;
 	}
 	if (linkFix) {
 		return await linkFixToSend(ctx, { kit, version });
@@ -364,6 +380,20 @@ async function maySend(
 	}
 	const decided = await alreadyReviewed(ctx, { kit, version });
 	return decided === null || decided.creditHelps;
+}
+
+/** Whether they may send its link on (`share.target`). */
+async function mayShare(
+	ctx: QueryCtx,
+	{ kit, version }: ShownKit,
+	{ byLink, isMaker }: { byLink: boolean; isMaker: boolean }
+): Promise<boolean> {
+	const open =
+		(kit.shelf === "listed" && !kit.nothingLeft) ||
+		(kit.shelf === "none" &&
+			(isMaker || byLink) &&
+			!holdsTakenDown(kit, version));
+	return open && !(isMaker && (await liveCarriesTakenDown(ctx, kit)));
 }
 
 /** That they may make their own from their copy of someone else's kit. */
@@ -420,6 +450,7 @@ async function makersOwn(
 	canEdit?: true;
 	canSubmit?: true;
 	delisted?: Infer<typeof delistedValidator>;
+	heldBack?: Infer<typeof heldBackValidator>;
 	neverShared?: true;
 	nothingLeft?: true;
 	onShelf?: true;
@@ -434,6 +465,8 @@ async function makersOwn(
 	if (kit.shelf !== "none" && !keepsLive(kit)) {
 		return {};
 	}
+	const saved = await savedVersion(ctx, kit);
+	const heldBack = saved && (await takenWordsIn(ctx, kit, saved));
 	const review = await reviewNews(ctx, kit);
 	const linkFix = await linkFixOnly(ctx, maker, kit, now);
 	const paused =
@@ -446,6 +479,7 @@ async function makersOwn(
 		...(!(kit.pendingReviewId || paused) && (await maySend(ctx, kit, linkFix))
 			? { canSubmit: true as const }
 			: {}),
+		...(heldBack ? { heldBack } : {}),
 		...(review ? { review } : {}),
 	};
 	if (kit.shelf === "listed") {
@@ -555,11 +589,10 @@ export const get = query({
 		const removed = install ? await removedItems(ctx, kit, install) : null;
 		return {
 			...(await remixable(ctx, shown, profile._id)),
-			canShare:
-				(kit.shelf === "listed" && !kit.nothingLeft) ||
-				(kit.shelf === "none" &&
-					(isMaker || args.shareId !== undefined) &&
-					!holdsTakenDown(kit, version)),
+			canShare: await mayShare(ctx, shown, {
+				byLink: args.shareId !== undefined,
+				isMaker,
+			}),
 			...(install
 				? {
 						installed: {

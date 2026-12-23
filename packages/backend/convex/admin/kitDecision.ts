@@ -9,6 +9,7 @@ import { keepsLive, savedVersion } from "../kits/read";
 import { openCaseOf } from "../kits/reportCases";
 import { reviewedOn } from "../kits/reviews";
 import { markSent } from "../kits/share";
+import { takenWordsIn } from "../kits/takenWords";
 import type { ReviewOutcome, reviewReasonValidator } from "../kits/validators";
 import { KIT_REVIEW } from "../lib/shared";
 import { needsOf } from "./enteredKit";
@@ -41,6 +42,14 @@ async function approvable(
 		throw refuse(
 			"item_taken_down",
 			`"${takenDown.name}" was taken down: it can't go back up`
+		);
+	}
+	const from = await takenWordsIn(ctx, kit, version);
+	if (from) {
+		const [item] = from.items;
+		throw refuse(
+			"item_taken_down",
+			`${item === undefined ? "Its name or “for when” line" : `"${item}"`} came from a kit or an item that was taken down. Ask for changes instead`
 		);
 	}
 	const { makerUserId } = review;

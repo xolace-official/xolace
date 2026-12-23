@@ -29,7 +29,7 @@ export interface MakeItem extends DraftItem {
 	action?: ItemAction;
 	/** Where it's listed: their own, from the kit remixed, or from Xolace. */
 	from: "yours" | "kit" | "xolace";
-	/** The kit's own key for it, on a kit being changed: people's copies follow it. */
+	/** Its key in the kit being changed, which people's copies follow, or in the one being remixed. */
 	itemKey?: string;
 	/** They kept their words over the suggestion. */
 	kept?: boolean;
@@ -108,6 +108,8 @@ export function kitFromDraft(
 		items: draft.items.map((item) => ({
 			...item,
 			from: listedUnder(item, from),
+			// The server finds what's taken down later by it (#1248).
+			...(from === "remix" ? { itemKey: item.key } : {}),
 			howToTell:
 				item.howToTell ||
 				(item.draftedBy === "xolace" ? defaultHowToTell(item.kind) : ""),
