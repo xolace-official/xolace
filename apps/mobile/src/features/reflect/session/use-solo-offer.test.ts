@@ -19,7 +19,7 @@ afterAll(() => {
 
 const server = vi.hoisted(() => ({
 	answers: [] as ((offer: unknown) => void)[],
-	told: vi.fn((_: unknown) => Promise.resolve(null)),
+	told: vi.fn((_: unknown) => Promise.resolve(true)),
 }));
 vi.mock("convex/react", () => ({
 	useAction: () => () =>
@@ -85,6 +85,22 @@ describe("useSoloOffer", () => {
 		hook.unmount();
 		// Shown, then passed on.
 		expect(server.told).toHaveBeenCalledTimes(told);
+	});
+
+	it("takes the offer down when the server refuses it, even as they tap it", async () => {
+		server.told.mockResolvedValueOnce(false);
+		const hook = mounted({ stage: "mirror" });
+		await answer(0, FIXTURE_KIT_OFFER);
+		hook.rerender({ stage: "next" });
+		const tapped = hook.result();
+		await act(async () => {
+			await Promise.resolve();
+		});
+		expect(hook.result().offer).toBeNull();
+		expect(tapped.take()).toBe(false);
+		hook.unmount();
+		// Shown, then passed on: one drawn before it was refused ends too.
+		expect(server.told).toHaveBeenCalledTimes(2);
 	});
 
 	it("leaves today's tiles alone once they're drawn", async () => {

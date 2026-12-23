@@ -1,8 +1,10 @@
 // @vitest-environment edge-runtime
 import type { WorkflowId } from "@convex-dev/workflow";
+import type { FunctionArgs } from "convex/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
+import type { AnchorAnswer } from "../followUps/anchors";
 import { cancelWelcome, seedSession } from "../test/fixtures.helpers";
 import { asNewUser, type SeededUser } from "../test/harness.helpers";
 import type { FakeRagEntry } from "../test/mocks.helpers";
@@ -152,9 +154,13 @@ async function answered(
 	return cardId;
 }
 
-const nextStep = (u: SeededUser, cardId: Id<"follow_up_cards">) =>
+const nextStep = (
+	u: SeededUser,
+	cardId: Id<"follow_up_cards">,
+	answer: AnchorAnswer = "still_here"
+) =>
 	u.t.query(api.followUps.nextStep.get, {
-		answer: "still_here",
+		answer,
 		canShowKitItem: true,
 		cardId,
 		now: Date.now(),
@@ -543,6 +549,299 @@ describe("only what they can use", () => {
 	});
 });
 
+type From = FunctionArgs<typeof api.kits.experimentCard.shown>["from"];
+
+/** The app draws this item of their copy: whether the server lets it stand. */
+const showItem = async (u: SeededUser, copy: Doc<"kit_installs">, from: From) =>
+	await u.t.mutation(api.kits.experimentCard.shown, {
+		from,
+		installId: copy._id,
+		itemKey: keyOf(copy),
+	});
+
+/** Refused, whoever asks, with nothing written or counted. */
+async function refuses(u: SeededUser, copy: Doc<"kit_installs">, from: From) {
+	expect(await showItem(u, copy, from)).toBe(false);
+	expect(await checkIns(u)).toEqual([]);
+	expect(sent("stress_experiment_offered")).toEqual([]);
+}
+
+const versionOf = (u: SeededUser, copy: Doc<"kit_installs">) =>
+	u.root.run(async (ctx) => {
+		const version = await ctx.db
+			.query("kit_versions")
+			.withIndex("by_kit_and_number", (q) => q.eq("kitId", copy.kitId))
+			.first();
+		if (!version) {
+			throw new Error("no version");
+		}
+		return version._id;
+	});
+
+const patchFirst = (
+	u: SeededUser,
+	copy: Doc<"kit_installs">,
+	fields: Partial<Doc<"kit_installs">["items"][number]>
+) =>
+	u.root.run((ctx) =>
+		ctx.db.patch("kit_installs", copy._id, {
+			items: copy.items.map((item, i) =>
+				i === 0 ? { ...item, ...fields } : item
+			),
+		})
+	);
+
+/** An offer drawn just before something changed: the server asks every rule again. */
+describe("refused as it's shown", () => {
+	type Change = (u: SeededUser, copy: Doc<"kit_installs">) => Promise<unknown>;
+	const changes: [string, SeedItem, Change][] = [
+		[
+			"the kit was delisted",
+			FIRST,
+			async (u, copy) => {
+				const version = await versionOf(u, copy);
+				await u.root.run((ctx) =>
+					ctx.db.patch("kit_versions", version, { delistedAt: Date.now() })
+				);
+			},
+		],
+		[
+			"the item was taken down",
+			FIRST,
+			(u, copy) =>
+				u.root.run((ctx) =>
+					ctx.db.patch("kits", copy.kitId, { itemsTakenDown: [keyOf(copy)] })
+				),
+		],
+		[
+			"they stopped this kit's suggestions",
+			FIRST,
+			(u, copy) =>
+				u.t.mutation(api.kits.install.setOffers, {
+					installId: copy._id,
+					on: false,
+				}),
+		],
+		[
+			"it felt worse after twice",
+			FIRST,
+			(u, copy) => patchFirst(u, copy, { heavierCount: 2 }),
+		],
+		[
+			"it's paused for 30 days",
+			FIRST,
+			(u, copy) => patchFirst(u, copy, { quietUntil: Date.now() + DAY }),
+		],
+		[
+			"their Xolace+ ended, on a track",
+			TRACK,
+			() => {
+				h.plus = false;
+				return Promise.resolve();
+			},
+		],
+		[
+			"the track was retired",
+			TRACK,
+			(u) =>
+				u.root.run(async (ctx) => {
+					for (const track of await ctx.db.query("audio_tracks").collect()) {
+						await ctx.db.patch("audio_tracks", track._id, {
+							retiredAt: Date.now(),
+						});
+					}
+				}),
+		],
+		[
+			"today's vent minutes ran out",
+			VENT,
+			(u) => {
+				h.plus = false;
+				return u.root.run((ctx) =>
+					ctx.db.patch("emotional_profiles", u.profileId, {
+						ventDailyMinutesUsed: 2,
+						ventDailyResetAt: Date.now(),
+					})
+				);
+			},
+		],
+		[
+			"memory went off",
+			FIRST,
+			(u) =>
+				u.root.run(async (ctx) => {
+					const prefs = await ctx.db
+						.query("preferences")
+						.withIndex("by_profile", (q) =>
+							q.eq("emotionalProfileId", u.profileId)
+						)
+						.unique();
+					if (prefs) {
+						await ctx.db.patch("preferences", prefs._id, {
+							personalMemoryEnabled: false,
+						});
+					}
+				}),
+		],
+	];
+
+	it.each(changes)("%s", async (_what, item, change) => {
+		h.plus = true;
+		const u = await asNewUser();
+		await seedTrack(u);
+		await u.t.mutation(api.preferences.update, { personalMemoryEnabled: true });
+		const copy = await install(u, [item, ...FILLER]);
+		const { sessionId } = await solo(u);
+		await change(u, copy);
+		await refuses(u, copy, { moment: "solo_path", sessionId });
+	});
+
+	it("each of them stands with nothing changed", async () => {
+		h.plus = true;
+		const u = await asNewUser();
+		await seedTrack(u);
+		for (const [n, item] of [FIRST, TRACK].entries()) {
+			const copy = await install(u, [item, ...FILLER], `Kit ${n}`);
+			const { sessionId } = await solo(u);
+			const from = { moment: "solo_path" as const, sessionId };
+			expect(await showItem(u, copy, from)).toBe(true);
+			expect(await showItem(u, copy, from)).toBe(true);
+			await u.t.mutation(api.kits.experimentCard.dismiss, { from });
+		}
+		vi.setSystemTime(NOW + 8 * DAY);
+		const copy = await install(u, [VENT, ...FILLER], "Kit 3");
+		const { sessionId } = await solo(u);
+		expect(await showItem(u, copy, { moment: "solo_path", sessionId })).toBe(
+			true
+		);
+	});
+});
+
+it("refuses an offer drawn again once an escalation lands, though it stood before", async () => {
+	const u = await asNewUser();
+	const copy = await install(u);
+	const { sessionId } = await solo(u);
+	const from = { moment: "solo_path" as const, sessionId };
+	expect(await showItem(u, copy, from)).toBe(true);
+	await seedSession(u.root, u.profileId, {
+		createdAt: Date.now() + 1,
+		safeguardLevel: "elevated",
+	});
+	expect(await showItem(u, copy, from)).toBe(false);
+});
+
+/** Each on its own, with their latest session calm and nothing else held. */
+describe("the safety holds, one at a time", () => {
+	it.each<[string, Partial<Doc<"sessions">>, Partial<Doc<"follow_up_cards">>]>([
+		["a check-in from an escalation", {}, { escalationDerived: true }],
+		["an acute check-in", {}, { tier: "acute" }],
+		["a session that escalated", { escalationTriggered: true }, {}],
+		["a session at gentle", { safeguardLevel: "gentle" }, {}],
+	])("%s", async (_what, session, card) => {
+		const u = await asNewUser();
+		const copy = await install(u);
+		const cardId = await answered(u, session, card);
+		await seedSession(u.root, u.profileId, { createdAt: Date.now() + 1 });
+		await refuses(u, copy, { cardId, moment: "next_step" });
+	});
+
+	it("another check-in from an escalation, still open", async () => {
+		const u = await asNewUser();
+		const copy = await install(u);
+		await answered(
+			u,
+			{},
+			{
+				escalationDerived: true,
+				resolvedAt: undefined,
+				status: "pending",
+				tier: "acute",
+				userResponse: undefined,
+			}
+		);
+		const cardId = await answered(u);
+		await refuses(u, copy, { cardId, moment: "next_step" });
+	});
+});
+
+/** A tool they told Xolace about themselves. */
+const ownTool = (u: SeededUser) =>
+	u.root.run((ctx) =>
+		ctx.db.insert("memory_items", {
+			createdAt: Date.now(),
+			emotionalProfileId: u.profileId,
+			importance: 0.9,
+			lastSeenAt: Date.now(),
+			latest: true,
+			origin: "stated",
+			sightings: 1,
+			source: { kind: "user" },
+			status: "confirmed",
+			text: "A walk helps when revision stops going in.",
+			tool: { name: "a walk", steps: [], whenToUse: FIRST.whenToUse },
+			type: "tool",
+			version: 1,
+		})
+	);
+
+describe("which of their tools", () => {
+	const kitToolOf = (copy: Doc<"kit_installs">) =>
+		copy.items[0]?.toolId as Id<"memory_items">;
+	const fits = (
+		u: SeededUser,
+		cardId: Id<"follow_up_cards">,
+		fittingTools: Id<"memory_items">[]
+	) =>
+		u.root.run((ctx) =>
+			ctx.db.patch("follow_up_cards", cardId, { fittingTools })
+		);
+
+	it("offers no kit item when none was found to fit", async () => {
+		const u = await asNewUser();
+		const copy = await install(u);
+		const cardId = await answered(u);
+		await fits(u, cardId, []);
+		expect(await offered(u, cardId)).toBe(false);
+		await fits(u, cardId, [kitToolOf(copy)]);
+		expect(await offered(u, cardId)).toBe(true);
+	});
+
+	it("offers none when one of their own fits better", async () => {
+		const u = await asNewUser();
+		const copy = await install(u);
+		const own = await ownTool(u);
+		const cardId = await answered(u);
+		await fits(u, cardId, [own, kitToolOf(copy)]);
+		expect(await nextStep(u, cardId)).toMatchObject({ tool: { id: own } });
+		expect(await offered(u, cardId)).toBe(false);
+		await fits(u, cardId, [kitToolOf(copy), own]);
+		expect(await offered(u, cardId)).toBe(true);
+	});
+
+	it("offers none after Didn't get to it, which keeps the tool asked about", async () => {
+		const u = await asNewUser();
+		const copy = await install(u);
+		const own = await ownTool(u);
+		const cardId = await answered(
+			u,
+			{},
+			{
+				anchorItemId: own,
+				anchorKind: "tool",
+				anchorQuestion: "Did a walk help?",
+				resolvedAt: undefined,
+				status: "shown",
+				userResponse: undefined,
+			}
+		);
+		await fits(u, cardId, [kitToolOf(copy)]);
+		expect((await nextStep(u, cardId, "not_this_time"))?.kitItem).toBeDefined();
+		const again = await nextStep(u, cardId, "didnt_get_to_it");
+		expect(again).toMatchObject({ tool: { id: own } });
+		expect(again?.kitItem).toBeUndefined();
+	});
+});
+
 const later = (ms: number) => vi.setSystemTime(Date.now() + ms);
 
 /** The check-in after an offer, back once they open the app the next day. */
@@ -557,7 +856,7 @@ async function comeBack(u: SeededUser) {
 const respond = async (
 	u: SeededUser,
 	cardId: Id<"follow_up_cards">,
-	anchorAnswer: "heavier" | "helped" | "didnt_get_to_it"
+	anchorAnswer: "heavier" | "helped" | "didnt_get_to_it" | "not_this_time"
 ) =>
 	await u.t.mutation(api.followUps.resolveCard, {
 		anchorAnswer,
@@ -676,6 +975,48 @@ describe("the check-in after", () => {
 		expect((await comeBack(u))?._id).toBe((await checkIns(u))[0]?._id);
 	});
 
+	it("never offers another item from its own next step", async () => {
+		const u = await asNewUser();
+		await cancelWelcome(u.root);
+		await install(u);
+		const second = await install(
+			u,
+			[plain("A page of notes", FIRST.whenToUse), ...FILLER],
+			"Revision, calmer"
+		);
+		await shown(u, await answered(u));
+		const back = await comeBack(u);
+		const cardId = back?._id as Id<"follow_up_cards">;
+		await respond(u, cardId, "not_this_time");
+		await u.root.run((ctx) =>
+			ctx.db.patch("follow_up_cards", cardId, {
+				fittingTools: [second.items[0]?.toolId as Id<"memory_items">],
+			})
+		);
+
+		expect(
+			(await nextStep(u, cardId, "not_this_time"))?.kitItem
+		).toBeUndefined();
+		expect(await showItem(u, second, { cardId, moment: "next_step" })).toBe(
+			false
+		);
+		expect(await checkIns(u)).toHaveLength(1);
+	});
+
+	it("isn't closed by a late Not now once it's back to be answered", async () => {
+		const u = await asNewUser();
+		await cancelWelcome(u.root);
+		await install(u);
+		const cardId = await answered(u);
+		await shown(u, cardId);
+		const back = await comeBack(u);
+		await notNow(u, cardId);
+		expect(await checkIns(u)).toEqual([
+			expect.objectContaining({ _id: back?._id, status: "ready" }),
+		]);
+		expect(sent("stress_experiment_ended")).toEqual([]);
+	});
+
 	it("stops offering an item after two Felt worse after, until they use it themselves", async () => {
 		const u = await asNewUser();
 		await cancelWelcome(u.root);
@@ -720,6 +1061,14 @@ it("leaves another person's kits, check-ins and sessions alone", async () => {
 	// On their check-in, then on the other person's own but with this kit.
 	await showAs(other, cardId);
 	await showAs(other, await answered(other));
+	// And with a kit of their own, on this person's check-in and session.
+	const own = await install(other, [FIRST, ...FILLER], "Their own kit");
+	for (const from of [
+		{ cardId, moment: "next_step" as const },
+		{ moment: "solo_path" as const, sessionId: mine.sessionId },
+	]) {
+		expect(await showItem(other, own, from)).toBe(false);
+	}
 	expect(await checkIns(u)).toEqual([]);
 	expect(
 		await other.t.action(api.kits.soloOffer.get, {

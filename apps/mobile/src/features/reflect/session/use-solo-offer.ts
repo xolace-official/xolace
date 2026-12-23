@@ -12,7 +12,8 @@ type Machine = ReturnType<typeof useReflectionMachine>;
 /**
  * The kit item the solo path offers in place of "Sit with this" (#1251). Asked
  * while they read the mirror, so the tiles never change once drawn: whatever
- * hasn't answered by then isn't offered.
+ * hasn't answered by then isn't offered. One refused as it's shown goes back
+ * to "Sit with this".
  */
 export function useSoloOffer(m: Machine, stage: ReflectStage, gaveUp: boolean) {
 	const ask = useAction(api.kits.soloOffer.get);
@@ -50,9 +51,9 @@ export function useSoloOffer(m: Machine, stage: ReflectStage, gaveUp: boolean) {
 	}
 	const offer = drawn ?? null;
 
-	const { pass, take } = useKitOffer(
+	const { pass, refused, take } = useKitOffer(
 		stage === "next" ? offer : null,
 		sessionId ? { moment: "solo_path", sessionId } : null
 	);
-	return { offer, pass, take };
+	return { offer: refused ? null : offer, pass, take };
 }

@@ -23,6 +23,7 @@ import {
 	mayOffer,
 	type OfferSource,
 	offerOf,
+	offerShown,
 	openExperiment,
 	openOfferHere,
 } from "./stressExperiment";
@@ -77,7 +78,8 @@ async function sourceOf(
 /**
  * The offer's row is on screen: it counts from here, and its check-in is made.
  * The rules are asked again, so nothing is written for an item that stopped
- * being offerable. Showing it again writes nothing.
+ * being offerable. Showing it again writes nothing. False when it's refused:
+ * the app takes the offer down.
  */
 export const shown = mutation({
 	args: {
@@ -88,18 +90,19 @@ export const shown = mutation({
 	handler: async (ctx, { from, installId, itemKey }) => {
 		const { profile } = await requireAuth(ctx);
 		const source = await sourceOf(ctx, profile._id, from);
-		if (source) {
-			await startExperiment(ctx, {
-				installId,
-				itemKey,
-				moment: from.moment,
-				profileId: profile._id,
-				source,
-			});
+		if (!source) {
+			return false;
 		}
-		return null;
+		const checkIn = await startExperiment(ctx, {
+			installId,
+			itemKey,
+			moment: from.moment,
+			profileId: profile._id,
+			source,
+		});
+		return checkIn !== null;
 	},
-	returns: v.null(),
+	returns: v.boolean(),
 });
 
 /** The write behind every moment's "shown"; the check-in's id, or null when refused. */
@@ -117,7 +120,7 @@ export async function startExperiment(
 	const now = Date.now();
 	const here = await openOfferHere(ctx, profileId, moment, source);
 	if (here) {
-		return here._id;
+		return (await offerShown(ctx, here, source, now)) ? here._id : null;
 	}
 	if (!(await mayOffer(ctx, profileId, source, now))) {
 		return null;

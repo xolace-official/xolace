@@ -86,7 +86,6 @@ export function useWhereNext(
 	 */
 	const tryKitItem = async (offer: KitOffer) => {
 		const { sessionId } = m;
-		solo.take();
 		if (!(sessionId && (await m.handleSelectSolo()))) {
 			return;
 		}
@@ -110,7 +109,7 @@ export function useWhereNext(
 				await m.handleSelectExit();
 				return;
 			}
-			if (path === "solo" && solo.offer) {
+			if (path === "solo" && solo.offer && solo.take()) {
 				await tryKitItem(solo.offer).catch(reportFailure);
 				return;
 			}

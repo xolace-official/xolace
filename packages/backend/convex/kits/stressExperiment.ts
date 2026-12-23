@@ -321,9 +321,7 @@ export async function kitItemOffer(
 	}
 	const here = await openOfferHere(ctx, profileId, moment, source);
 	if (here) {
-		return (await offersAllowed(ctx, profileId, source, now))
-			? await offerShown(ctx, here, now)
-			: null;
+		return await offerShown(ctx, here, source, now);
 	}
 	if (!(await mayOffer(ctx, profileId, source, now))) {
 		return null;
@@ -341,11 +339,15 @@ export async function kitItemOffer(
 }
 
 /** An offer already shown, as it's drawn again; null once it mustn't be offered. */
-async function offerShown(
+export async function offerShown(
 	ctx: QueryCtx,
 	{ emotionalProfileId, stressExperiment }: ExperimentCard,
+	source: OfferSource,
 	now: number
 ): Promise<KitItemOffer | null> {
+	if (!(await offersAllowed(ctx, emotionalProfileId, source, now))) {
+		return null;
+	}
 	const { installId, itemKey, moment } = stressExperiment;
 	const install = installId && (await ctx.db.get("kit_installs", installId));
 	const entry = install
