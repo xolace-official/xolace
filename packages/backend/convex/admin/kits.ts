@@ -239,7 +239,7 @@ export const decide = adminMutation({
 		const review = await ctx.db.get("kit_reviews", args.reviewId);
 		const kit = review && (await ctx.db.get("kits", review.kitId));
 		if (!(review && kit) || review.state === "taken_back") {
-			throw refuse("review_not_found", "The maker took this kit back");
+			throw refuse("review_not_found", "This kit was taken back");
 		}
 		if (review.state !== "waiting") {
 			throw refuse("review_decided", "This kit was already decided");
@@ -355,7 +355,8 @@ async function staffVersions(
 		if (
 			version.sentAt !== undefined ||
 			reviewed.has(version._id) ||
-			(kit.listedAt !== undefined && version._id === kit.liveVersionId)
+			version.reviewedAt !== undefined ||
+			(kit.shelf !== "none" && version._id === kit.liveVersionId)
 		) {
 			shown.push(version);
 		}

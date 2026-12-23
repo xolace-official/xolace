@@ -12,7 +12,7 @@ import { readsAsCrisis } from "./care";
 import { closed, done, refused } from "./installItems";
 import { clientNeeds } from "./read";
 import { remixOf } from "./remix";
-import { appealable, lastSent } from "./reviews";
+import { appealable, callOffReview, lastSent } from "./reviews";
 import { firstNameFits, piecesToAgree } from "./share";
 import {
 	alreadyReviewed,
@@ -332,10 +332,7 @@ export const takeBack = mutation({
 		if (!(kit?.pendingReviewId && kit.makerUserId === profile._id)) {
 			return closed;
 		}
-		await ctx.db.patch("kit_reviews", kit.pendingReviewId, {
-			state: "taken_back",
-		});
-		await ctx.db.patch("kits", kit._id, { pendingReviewId: undefined });
+		await callOffReview(ctx, kit);
 		return done;
 	},
 	returns: v.union(

@@ -36,6 +36,15 @@ export function openLinkOf(ctx: QueryCtx, kitId: Id<"kits">) {
 		.first();
 }
 
+/**
+ * The link its maker shares a kit off the shelf by. One only ever made for the
+ * shelf has nothing they sent, so it opens nothing and shares nothing.
+ */
+export async function sentLinkOf(ctx: QueryCtx, kitId: Id<"kits">) {
+	const link = await openLinkOf(ctx, kitId);
+	return link?.sentVersionId ? link : null;
+}
+
 /** Any link with this id, closed ones too: an id is never used twice. */
 export function linkByShareId(ctx: QueryCtx, shareId: string) {
 	return ctx.db
@@ -96,7 +105,8 @@ export async function linkedKit(
 /**
  * The version of a link-only kit that someone who added it may still take
  * from: what the very link they came by opens now. Once that one is closed it's
- * the version they have, however often the maker shares again (#1240).
+ * the version they have, however often the maker shares again (#1240). Never one
+ * older than theirs: they may have taken a later one from the shelf since.
  */
 export async function versionForHolder(
 	ctx: QueryCtx,
@@ -106,7 +116,10 @@ export async function versionForHolder(
 		install.linkId && (await ctx.db.get("kit_links", install.linkId));
 	const sent =
 		link && link.closedAt === undefined ? link.sentVersionId : undefined;
-	return sent ?? install.versionId;
+	const version = sent && (await ctx.db.get("kit_versions", sent));
+	return version && version.number > install.version
+		? version._id
+		: install.versionId;
 }
 
 /**
@@ -135,7 +148,8 @@ export async function restoredFrom(
  * Whether this version is link-only to this person: words Xolace never checked,
  * in someone else's kit. It's the version that counts, not the kit: a copy
  * added by link stays so once the kit is on the shelf, until its holder takes a
- * version that was reviewed (#1245). Their own kit asks them nothing.
+ * version that was reviewed (#1245), and one that was reviewed isn't once the kit
+ * leaves the shelf (#1246). Their own kit asks them nothing.
  */
 export const linkOnlyTo = (
 	kit: Pick<Doc<"kits">, "liveVersionId" | "makerUserId" | "shelf">,
@@ -143,13 +157,14 @@ export const linkOnlyTo = (
 	profileId: Id<"emotional_profiles">
 ): boolean =>
 	kit.makerUserId !== profileId &&
-	(kit.shelf === "none" ||
-		// The live one may have been listed before `reviewedAt` was kept.
-		(version.reviewedAt === undefined && version._id !== kit.liveVersionId));
+	version.reviewedAt === undefined &&
+	// The live one may have been listed before `reviewedAt` was kept.
+	(kit.shelf === "none" || version._id !== kit.liveVersionId);
 
 /**
- * A withdrawal of a link-only kit: its link closes for good and its maker's
- * name goes, while the copies people have stay. Sharing it again asks for a name
+ * A withdrawal of a link-only kit, and part of one of a shelf kit
+ * (`./withdraw.ts`): its link closes for good and its maker's name goes, while
+ * the copies people have stay. Sharing it again asks for a name
  * and a yes to their pieces, and makes a new link.
  */
 export async function withdrawLink(

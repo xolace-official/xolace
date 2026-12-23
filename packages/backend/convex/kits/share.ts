@@ -30,6 +30,7 @@ import {
 } from "./links";
 import { kitsEnabled } from "./switch";
 import { kitItemValidator } from "./validators";
+import { withdrawKit } from "./withdraw";
 import { checkWords } from "./wordsCheck";
 
 /**
@@ -400,8 +401,8 @@ export const link = action({
 
 /**
  * Stop sharing a kit they made: its link never opens again, copies people have
- * stay, and sharing it later makes a new link. Works with kits switched off: a
- * clean way out. A shelf kit's link closes with the kit's own withdrawal.
+ * stay, and sharing it later makes a new link. One on the shelf comes off it too
+ * (`./withdraw.ts`, #1246). Works with kits switched off: a clean way out.
  */
 export const stop = mutation({
 	args: { kitId: v.string() },
@@ -412,13 +413,15 @@ export const stop = mutation({
 		if (
 			!(
 				kit?.makerUserId === profile._id &&
-				kit.shelf === "none" &&
-				(await openLinkOf(ctx, kit._id))
+				(kit.shelf === "listed" ||
+					(kit.shelf === "none" && (await openLinkOf(ctx, kit._id))))
 			)
 		) {
 			return closed;
 		}
-		await withdrawLink(ctx, kit._id);
+		await (kit.shelf === "listed"
+			? withdrawKit(ctx, kit)
+			: withdrawLink(ctx, kit._id));
 		return done;
 	},
 	returns: v.union(

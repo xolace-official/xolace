@@ -14,7 +14,7 @@ import {
 	makersItem,
 	shownUnchecked,
 } from "./installItems";
-import { linkedKit, openLinkOf, restoredFrom } from "./links";
+import { linkedKit, restoredFrom, sentLinkOf } from "./links";
 import { neverShared } from "./neverShared";
 import {
 	type ClientItem,
@@ -324,7 +324,7 @@ async function makersOwn(
 			onShelf: true,
 		};
 	}
-	const link = await openLinkOf(ctx, kit._id);
+	const link = await sentLinkOf(ctx, kit._id);
 	return {
 		...told,
 		...(neverShared(kit) ? { neverShared: true } : {}),

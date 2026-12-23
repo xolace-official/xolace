@@ -13,6 +13,7 @@ import { KIT_REVIEW } from "../lib/shared";
 import { beingErased } from "../memory/items";
 import { captureKit } from "./analytics";
 import { closed, done, refused } from "./installItems";
+import { sentLinkOf } from "./links";
 import { allThere } from "./make";
 import { ownKit } from "./read";
 import { latestReview, sentByMaker, turnedDown } from "./reviews";
@@ -55,9 +56,15 @@ export async function kitToSubmit(
 	return await ownKit(ctx, id ? await ctx.db.get("kits", id) : null, profileId);
 }
 
+/** Whether its maker withdrew it, also once they share it by link since (#1246). */
+const leftByMaker = async (ctx: QueryCtx, kit: Doc<"kits">): Promise<boolean> =>
+	kit.shelf === "none" &&
+	(kit.withdrawnAt !== undefined || (await sentLinkOf(ctx, kit._id)) !== null);
+
 /**
  * Whether this version was decided with this credit: the same again would get
- * the same answer. Without a `credit`, whether it was decided at all, and then
+ * the same answer, but for one that was approved and that its maker has withdrawn.
+ * Without a `credit`, whether it was decided at all, and then
  * `creditHelps` says whether another credit would do: only after changes asked.
  */
 export async function alreadyReviewed(
@@ -70,6 +77,9 @@ export async function alreadyReviewed(
 	}
 	const last = await latestReview(ctx, kit);
 	if (last?.versionId !== version._id) {
+		return null;
+	}
+	if (last.state === "approved" && (await leftByMaker(ctx, kit))) {
 		return null;
 	}
 	const [was, now] = [last.credit, credit];

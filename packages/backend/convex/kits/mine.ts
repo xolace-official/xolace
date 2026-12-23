@@ -2,7 +2,7 @@ import { v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import { type QueryCtx, query } from "../_generated/server";
 import { requireAuth } from "../lib/auth";
-import { openLinkOf } from "./links";
+import { sentLinkOf } from "./links";
 import { neverShared } from "./neverShared";
 import { type KitCard, kitCard, savedVersion } from "./read";
 import { lastSent, openReviewOf } from "./reviews";
@@ -88,7 +88,7 @@ export const list = query({
 /**
  * Where a made kit stands, worked out from its state fields: never stored. A
  * kit never shared is a draft; off the shelf, one with an open link is link
- * only and one whose link they closed is withdrawn. A review comes first, also
+ * only and one they withdrew, from the shelf or by its link, is withdrawn. A review comes first, also
  * for a link-only kit: `in_review`, or `appeal` for a rejection they asked about,
  * then what it asked until they send the kit again. `taken_back` is one they sent
  * and took back, with nothing decided. "none" is anything else. A kit on the
@@ -124,7 +124,7 @@ export async function madeState(
 	if (review) {
 		return review.state;
 	}
-	if (await openLinkOf(ctx, kit._id)) {
+	if (await sentLinkOf(ctx, kit._id)) {
 		return "link_only";
 	}
 	if (kit.withdrawnAt !== undefined) {

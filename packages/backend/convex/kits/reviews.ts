@@ -1,6 +1,6 @@
 import { type Infer, v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
-import type { QueryCtx } from "../_generated/server";
+import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { contentAvailable } from "./content";
 import { type ReviewNotice, reviewReasonValidator } from "./validators";
 
@@ -15,6 +15,20 @@ import { type ReviewNotice, reviewReasonValidator } from "./validators";
 export const sentByMaker = ({
 	kind,
 }: Pick<Doc<"kit_reviews">, "kind">): boolean => kind !== "content_gone";
+
+/**
+ * Takes what waits out of the Queue before anyone decided on it. The row stays,
+ * since staff may have read it.
+ */
+export async function callOffReview(
+	ctx: MutationCtx,
+	{ _id, pendingReviewId }: Pick<Doc<"kits">, "_id" | "pendingReviewId">
+): Promise<void> {
+	if (pendingReviewId) {
+		await ctx.db.patch("kit_reviews", pendingReviewId, { state: "taken_back" });
+		await ctx.db.patch("kits", _id, { pendingReviewId: undefined });
+	}
+}
 
 /** What was decided on a kit, the last first. */
 export const decidedOn = (ctx: QueryCtx, kitId: Id<"kits">) =>
@@ -230,7 +244,10 @@ export async function openReviewOf(
 ): Promise<Doc<"kit_reviews"> | null> {
 	const latest = await latestReview(ctx, kit);
 	if (kit.shelf !== "listed") {
-		return latest?.state === "approved" ? null : latest;
+		// One of an update was about the kit on the shelf: it has since left.
+		return latest?.state === "approved" || latest?.kind === "update"
+			? null
+			: latest;
 	}
 	if (latest?.state === "waiting") {
 		return latest;
