@@ -67,6 +67,13 @@ export const PRIVACY_COPY = {
 	shareOn: "After a session, “Yes” to sharing is picked for you",
 	shareRow: "Share by default",
 	sharing: "Sharing",
+	suggest: "Support kits",
+	/** Unasked offers only (#1251): their kits open, and Talk finds them, either way. */
+	suggestMemoryOff:
+		"With memory off, no suggestions from kits. Your kits still open.",
+	suggestNote:
+		"Lets Xolace offer one thing to try from your kits, at most twice a week, and ask if it helped.",
+	suggestRow: "Suggest from my kits",
 	title: "Privacy & Data",
 	yourData: "Your data",
 } as const;

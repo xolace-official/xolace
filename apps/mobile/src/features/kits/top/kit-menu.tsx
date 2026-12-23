@@ -1,6 +1,8 @@
 import Delete from "@expo/material-symbols/delete.xml";
 import Edit from "@expo/material-symbols/edit.xml";
 import Flag from "@expo/material-symbols/flag.xml";
+import LightOff from "@expo/material-symbols/light_off.xml";
+import Lightbulb from "@expo/material-symbols/lightbulb.xml";
 import LinkOff from "@expo/material-symbols/link_off.xml";
 import MoreVert from "@expo/material-symbols/more_vert.xml";
 import ShareIcon from "@expo/material-symbols/share.xml";
@@ -9,7 +11,7 @@ import { Stack } from "expo-router";
 import { Alert } from "react-native";
 import { KIT_PAGE } from "../copy";
 import { useKitPageScreen, useReadyKit } from "../kit-page-data";
-import { takeOut } from "../kit-page-model";
+import { type InstalledKit, takeOut } from "../kit-page-model";
 import { KIT_REPORTING } from "../report/copy";
 import { KIT_SHARE } from "../share/copy";
 import { KIT_SUBMIT } from "../submit/copy";
@@ -25,6 +27,8 @@ const ICONS =
 				send: "square.and.arrow.up",
 				shelf: "books.vertical",
 				stop: "xmark.circle",
+				suggest: "lightbulb",
+				suggestOff: "lightbulb.slash",
 			} as const)
 		: {
 				edit: Edit,
@@ -35,6 +39,8 @@ const ICONS =
 				send: ShareIcon,
 				shelf: Storefront,
 				stop: LinkOff,
+				suggest: Lightbulb,
+				suggestOff: LightOff,
 			};
 
 interface Confirm {
@@ -56,10 +62,23 @@ const confirmed = (copy: Confirm, onPress: () => void) =>
 		{ cancelable: true }
 	);
 
+/** Called, not rendered: the native menu reads its actions as direct children. */
+const suggestAction = (
+	{ offersOff }: InstalledKit,
+	setSuggestions: (on: boolean) => void
+) => (
+	<Stack.Toolbar.MenuAction
+		icon={offersOff ? ICONS.suggest : ICONS.suggestOff}
+		onPress={() => setSuggestions(offersOff === true)}
+	>
+		{offersOff ? KIT_PAGE.menu.suggest : KIT_PAGE.menu.suggestOff}
+	</Stack.Toolbar.MenuAction>
+);
+
 /**
  * The page's ⋯ menu, when there's something in it. Send a link, where they may
  * (#1240), and on a kit of theirs, Put it on the shelf (#1244). On their copy: Make your own from this (#1239), not on a kit they
- * made, which they Edit instead (#1243), or on a delisted one (#1247); and Remove from my kits, disabled while a change to their copy runs
+ * made, which they Edit instead (#1243), or on a delisted one (#1247); Don't suggest from this kit (#1251); and Remove from my kits, disabled while a change to their copy runs
  * (#1236). On a kit of theirs: Take it off the shelf (#1246), or with only a
  * link, Stop sharing. The last two confirm first. On anyone else's: Report this
  * kit (#1247), the one way to it on a card for Android, which has no long press.
@@ -130,6 +149,7 @@ export function KitMenu() {
 						{KIT_PAGE.menu.makeYourOwn}
 					</Stack.Toolbar.MenuAction>
 				) : null}
+				{installed ? suggestAction(installed, actions.setSuggestions) : null}
 				{isMaker ? null : (
 					<Stack.Toolbar.MenuAction
 						destructive

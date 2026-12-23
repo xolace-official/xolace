@@ -1,0 +1,71 @@
+# A stress experiment (#1251): a check-in's next step offers one item from their
+# kit, tapping it opens the kit there, and later Xolace asks whether it helped.
+# Felt worse after gets the heavier step, crisis help first.
+# Needs E2E_ENABLED=1 and DEV_TOOLS_ENABLED=true on the deployment, and a dev
+# build (Dev tools render under __DEV__). The seed makes a team kit the first time
+# and says which item fits, so no model picks it; adding a kit embeds its items.
+steps:
+  - echo: A brand-new onboarded account on Today
+  - run: sign-in-onboarded
+  - echo: Seed their copy of a kit and a ready check-in
+  - tool: open-url
+    args: { url: "xolace://settings/account" }
+  - await: { exists: "Your name", timeout: 15000 }
+  - wait: 3000
+  # A simulator with a Xolace widget placed awards "Within reach" to the new
+  # account a few seconds in; its moment covers the screen until closed.
+  - when: { visible: { id: arrival-close } }
+    steps:
+      - tap: { id: arrival-close }
+      - await: { hidden: { id: arrival-close } }
+  - scroll-to: "Bump streak +1"
+  - await: { visible: "Bump streak +1" }
+  - wait: 500
+  - scroll-to: { target: { id: dev-seed-follow-up-kit-offer } }
+  - tap: { id: dev-seed-follow-up-kit-offer }
+  - await: { visible: "Kit offer seeded", timeout: 15000 }
+  # A first kit earns "Borrowed a kit". The toast is over its close button, so
+  # leave by the one below.
+  - await: { visible: { id: arrival-close }, timeout: 15000 }
+  - wait: 1500
+  - tap: { id: arrival-next }
+  - await: { hidden: { id: arrival-close } }
+  - echo: Still sitting with it offers one thing to try, over Talk it through and Let it out
+  - tool: open-url
+    args: { url: "xolace://" }
+  - when: { visible: { id: arrival-close } }
+    steps:
+      - tap: { id: arrival-close }
+      - await: { hidden: { id: arrival-close } }
+  - await: { visible: { id: welcome-back-check-in }, timeout: 15000 }
+  - tap: { id: welcome-back-check-in }
+  - await: { visible: { id: check-in-answer-still_here }, timeout: 10000 }
+  - await: { idle: true }
+  - tap: { id: check-in-answer-still_here }
+  - await: { visible: { id: check-in-kit-item }, timeout: 10000 }
+  - await: { visible: { id: check-in-talk } }
+  - assert: { hidden: { id: check-in-tool } }
+  - echo: Tapping it opens their kit
+  - tap: { id: check-in-kit-item }
+  - await: { visible: { id: kit-page }, timeout: 15000 }
+  - await: { visible: "Ten minutes away from the desk" }
+  - echo: The check-in afterwards, brought back without the days between
+  - tool: open-url
+    args: { url: "xolace://settings/account" }
+  - await: { exists: "Your name", timeout: 15000 }
+  - scroll-to: "Bump streak +1"
+  - wait: 500
+  - scroll-to: { target: { id: dev-bring-back-kit-offer } }
+  - tap: { id: dev-bring-back-kit-offer }
+  - await: { visible: "Kit item's check-in is back", timeout: 10000 }
+  - tool: open-url
+    args: { url: "xolace://" }
+  - await: { visible: { id: welcome-back-check-in }, timeout: 15000 }
+  - tap: { id: welcome-back-check-in }
+  - await: { visible: "You tried Ten minutes away from the desk. Did it help?", timeout: 10000 }
+  - await: { visible: { id: check-in-answer-helped } }
+  - await: { visible: { id: check-in-answer-didnt_get_to_it } }
+  - await: { idle: true }
+  - echo: Felt worse after gets the heavier step
+  - tap: { id: check-in-answer-heavier }
+  - await: { visible: "Thank you for telling me. You don’t have to carry it alone.", timeout: 10000 }

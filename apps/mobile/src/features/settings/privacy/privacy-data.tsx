@@ -23,6 +23,8 @@ export interface Privacy {
 		pickAppLockTimeout: (timeout: LockTimeout) => void;
 		setMemory: (on: boolean) => void;
 		openRemember: () => void;
+		/** Whether Xolace offers something from their kits unasked (#1251). */
+		setSuggestFromKits: (on: boolean) => void;
 		setShare: (on: boolean) => void;
 		setReceiveLetters: (on: boolean) => void;
 		pickRetention: (retention: Retention) => void;
@@ -46,6 +48,7 @@ export interface Privacy {
 		/** Guesses waiting on What Xolace remembers (#1080); undefined while it loads. */
 		guessesToCheck: number | undefined;
 		share: boolean;
+		suggest: boolean;
 		receiveLetters: boolean | null;
 		retention: Retention;
 		pending: Retention | null;

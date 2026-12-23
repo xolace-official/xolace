@@ -1,3 +1,4 @@
+import { yourKit } from "@/lib/kit-offer/kit-offer";
 import { HEAVIER_PLACES, NEXT_STEP, type Place, STILL_PLACES } from "./copy";
 import type { NextStep } from "./use-next-step";
 
@@ -18,15 +19,16 @@ export const toolTitle = (tool: OfferedTool) =>
 export function ownStepOf(
 	answer: "still_here" | "heavier",
 	careful: boolean,
-	hasTool: boolean
+	{ kitItem, tool }: NonNullable<NextStep>
 ): { crisisFirst: boolean; message: string; places: readonly Place[] } {
 	const heavier = answer === "heavier";
 	const crisisFirst = heavier && careful;
 	const places = heavier ? HEAVIER_PLACES : STILL_PLACES;
-	const messages = hasTool ? NEXT_STEP.messages.tool : NEXT_STEP.messages.talk;
+	const messages = tool ? NEXT_STEP.messages.tool : NEXT_STEP.messages.talk;
+	const own = heavier ? messages.heavier : messages.still;
 	return {
 		crisisFirst,
-		message: heavier ? messages.heavier : messages.still,
+		message: kitItem ? NEXT_STEP.kitItem.message(yourKit(kitItem)) : own,
 		places: crisisFirst
 			? places.filter((p) => p !== "crisis_resources")
 			: places,

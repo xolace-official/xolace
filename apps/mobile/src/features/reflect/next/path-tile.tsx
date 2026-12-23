@@ -46,6 +46,7 @@ interface Props {
 	onPress: () => void;
 	reduced: boolean;
 	sub: string;
+	testID: string;
 	title: string;
 }
 
@@ -56,6 +57,7 @@ export function PathTile({
 	chosen,
 	onPress,
 	reduced,
+	testID,
 }: Props) {
 	const [ember, separator, subtle, shadow] = useTokenColors([
 		"ember",
@@ -115,6 +117,7 @@ export function PathTile({
 					accessibilityState={{ selected: chosen }}
 					className="flex-row items-center gap-4 py-4 pr-4.5 pl-3.5"
 					onPress={onPress}
+					testID={testID}
 				>
 					<View
 						className="items-center justify-center rounded-[16px] bg-surface-secondary"

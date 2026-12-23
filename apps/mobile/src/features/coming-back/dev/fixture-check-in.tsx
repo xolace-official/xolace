@@ -98,6 +98,7 @@ export function FixtureCheckIn({
 							setNote,
 							setShare,
 							talk: noop,
+							tryKitItem: noop,
 							undoHelped: () =>
 								setHelped((h) => h && { ...h, picked: undefined }),
 							vent: noop,

@@ -1,0 +1,51 @@
+import { captureException } from "@sentry/react-native";
+import { api } from "@xolace/backend/api";
+import { useMutation } from "convex/react";
+import { useEffect, useRef } from "react";
+import type { KitOffer, KitOfferPlace } from "./kit-offer";
+
+/**
+ * Tells the server what became of an offered kit item: shown, which is when it
+ * counts, and passed on, when they pick something else or leave. Pass the offer
+ * only while it's drawn.
+ */
+export function useKitOffer(
+	offer: KitOffer | null,
+	place: KitOfferPlace | null
+) {
+	const markShown = useMutation(api.kits.experimentCard.shown);
+	const dismiss = useMutation(api.kits.experimentCard.dismiss);
+	/** The offer on screen, until they take it or pass on it. */
+	const open = useRef<KitOfferPlace | null>(null);
+	const key = offer && place ? JSON.stringify([place, offer.itemKey]) : null;
+	const sentFor = useRef<string | null>(null);
+
+	// biome-ignore lint/plugin/no-unreasoned-effect: tells the server (Convex) the offer is on screen, once per offer.
+	useEffect(() => {
+		if (!(offer && place && key) || sentFor.current === key) {
+			return;
+		}
+		sentFor.current = key;
+		open.current = place;
+		markShown({
+			from: place,
+			installId: offer.installId,
+			itemKey: offer.itemKey,
+		}).catch(captureException);
+	}, [key, markShown, offer, place]);
+
+	return {
+		/** They chose something else, or left. Nothing once they took it. */
+		pass: () => {
+			const passed = open.current;
+			open.current = null;
+			if (passed) {
+				dismiss({ from: passed }).catch(captureException);
+			}
+		},
+		/** They're going to try it: leaving is no longer passing on it. */
+		take: () => {
+			open.current = null;
+		},
+	};
+}

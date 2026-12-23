@@ -70,6 +70,9 @@ export const usePreferenceMutation = () =>
 					...(args.contributeByDefault !== undefined && {
 						contributeByDefault: args.contributeByDefault,
 					}),
+					...(args.suggestFromKits !== undefined && {
+						suggestFromKits: args.suggestFromKits,
+					}),
 					...(args.dataRetentionPreference !== undefined && {
 						dataRetentionPreference: args.dataRetentionPreference,
 					}),

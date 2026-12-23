@@ -21,6 +21,8 @@ export function useDevTools() {
 	const seedFollowUpCard = useMutation(api.devTools.seedFollowUpCard);
 	const seedHelpingTools = useMutation(api.devTools.seedHelpingTools);
 	const seedToolCheckIn = useMutation(api.devTools.seedToolCheckIn);
+	const seedKitOffer = useMutation(api.devTools.seedKitOffer);
+	const bringBackKitOffer = useMutation(api.devTools.bringBackKitOffer);
 	const seedEventCheckIn = useMutation(api.devTools.seedEventCheckIn);
 	const seedMomentCheckIn = useMutation(api.devTools.seedMomentCheckIn);
 	const seedAnsweredToolCheckIn = useMutation(
@@ -42,6 +44,16 @@ export function useDevTools() {
 	};
 
 	return {
+		bringBackKitOffer: () =>
+			once(() =>
+				bringBackKitOffer()
+					.then(() =>
+						toast("Kit item's check-in is back", {
+							description: "Today's greeting asks whether it helped.",
+						})
+					)
+					.catch(failed("Couldn't bring it back"))
+			),
 		clearAgeGate: () =>
 			clearAgeDeclarations()
 				.then(() =>
@@ -127,6 +139,16 @@ export function useDevTools() {
 					.then(() =>
 						toast("Helping tools seeded", {
 							description: "Your kits offers to make them a kit.",
+						})
+					)
+					.catch(failed("Seed failed"))
+			),
+		seedKitOffer: () =>
+			once(() =>
+				seedKitOffer()
+					.then(() =>
+						toast("Kit offer seeded", {
+							description: "Still sitting with it offers an item to try.",
 						})
 					)
 					.catch(failed("Seed failed"))

@@ -2,10 +2,13 @@ import { captureException } from "@sentry/react-native";
 import { api } from "@xolace/backend/api";
 import { useMutation } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
+import { usePostHog } from "posthog-react-native";
 import { useRef, useState } from "react";
 import { toast } from "@/components/shared/toast";
 import type { KitPageItem } from "@/components/support-kit/support-kit-model";
+import { usePlusEntitlement } from "@/features/purchases/use-plus-entitlement";
 import { playAffirmativePress, playSoftPress } from "@/lib/haptics";
+import { trackKitSuggestionsSwitched } from "@/lib/kit-analytics";
 import { KIT_PAGE } from "./copy";
 import { deviceFillKey, installFills } from "./items/device-fills";
 import { forgetContacts, useReachOutMemory } from "./items/reach-out-memory";
@@ -52,6 +55,7 @@ function toastRefused(result: ItemChange | null) {
  * as soon as the server says so, page open or not; the page's stale-fill
  * sweep catches the rest. `unchecked`: a kit shared by link, where adding an
  * item back comes after its own alert, which the server asks for (#1240).
+ * And whether Xolace offers anything from it unasked (#1251).
  */
 export function useInstalledKitChanges(
 	installed: InstalledKit | null,
@@ -61,6 +65,9 @@ export function useInstalledKitChanges(
 	const remove = useMutation(api.kits.install.removeItem);
 	const restore = useMutation(api.kits.install.restoreItem);
 	const makers = useMutation(api.kits.install.takeMakersVersion);
+	const setOffers = useMutation(api.kits.install.setOffers);
+	const posthog = usePostHog();
+	const { status: plan } = usePlusEntitlement();
 	const [changing, setChanging] = useState<KitChange | null>(null);
 	// The state lags a render; this guards two taps in one.
 	const running = useRef<boolean>(false);
@@ -133,5 +140,30 @@ export function useInstalledKitChanges(
 			);
 		});
 
-	return { changing, removeItem, removeKit, restoreItem, takeMakers };
+	// Not through `run`: it changes no item, so nothing on the page waits for it.
+	const setSuggestions = async (on: boolean) => {
+		if (!installed) {
+			return;
+		}
+		const result = await reported(
+			setOffers({ installId: installed.installId, on })
+		);
+		if (!result?.ok) {
+			toast(KIT_PAGE.suggestions.failed, { variant: "danger" });
+			return;
+		}
+		trackKitSuggestionsSwitched(posthog, { on, plan, scope: "one_kit" });
+		if (!on) {
+			toast(KIT_PAGE.suggestions.off, { haptic: playSoftPress });
+		}
+	};
+
+	return {
+		changing,
+		removeItem,
+		removeKit,
+		restoreItem,
+		setSuggestions,
+		takeMakers,
+	};
 }

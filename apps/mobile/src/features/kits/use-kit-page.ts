@@ -167,6 +167,7 @@ export function useKitPage(at: KitAt, from: KitPageFrom): KitPageScreenData {
 				}
 			},
 			restoreItem: changes.restoreItem,
+			setSuggestions: changes.setSuggestions,
 			setTimerMinutes: plain.setTimerMinutes,
 			startTimer: plain.startTimer,
 			stopSharing: () => {

@@ -16,6 +16,7 @@ import {
 	keepCard,
 	memoryNote,
 	shownRetention,
+	suggestSection,
 } from "@/features/settings/privacy/privacy-model";
 import { Section } from "@/features/settings/privacy/section";
 import { SettingsSwitchRow } from "@/features/settings/settings-switch-row";
@@ -27,6 +28,7 @@ export function PrivacyScreen({
 }) {
 	const { state, actions } = usePrivacyScreen();
 	const scroll = useRef<ScrollViewInstance>(null);
+	const suggest = suggestSection(state);
 	const card = keepCard({
 		memory: state.memory,
 		retention: shownRetention(state.retention, state.pending),
@@ -69,6 +71,18 @@ export function PrivacyScreen({
 						</Rows>
 					</SettingsCard>
 				</Section>
+				{suggest ? (
+					<Section note={suggest.note} title={C.suggest}>
+						<SettingsCard>
+							<SettingsSwitchRow
+								disabled={suggest.disabled}
+								label={C.suggestRow}
+								onChange={actions.setSuggestFromKits}
+								value={suggest.on}
+							/>
+						</SettingsCard>
+					</Section>
+				) : null}
 				<Section note={C.shareNote} title={C.sharing}>
 					<SettingsCard>
 						<SettingsSwitchRow

@@ -7,6 +7,7 @@ import { useState } from "react";
 import { Linking } from "react-native";
 import { toast } from "@/components/shared/toast";
 import { useFullContext } from "@/lib/convex/use-full-context";
+import { type KitOffer, offerHref } from "@/lib/kit-offer/kit-offer";
 import { LANDING } from "@/lib/landing";
 import { useSessionEndHref } from "@/lib/path-session/session-end-href";
 import { useProfileSummary } from "@/lib/profile-summary";
@@ -17,6 +18,7 @@ import type { ResourceRow } from "../reflect-model";
 import { reportFailure } from "./report-failure";
 import { extractErrorMessage } from "./session-service";
 import type { useReflectionMachine } from "./use-reflection-machine";
+import type { useSoloOffer } from "./use-solo-offer";
 
 type Machine = ReturnType<typeof useReflectionMachine>;
 
@@ -25,13 +27,24 @@ const ACTIVITY: Record<Exclude<PathId, "exit">, Href> = {
 	solo: "/sit-with-this",
 };
 
-export function useWhereNext(m: Machine) {
+export function useWhereNext(
+	m: Machine,
+	{
+		heard,
+		setHeard,
+		solo,
+	}: {
+		/** The session they left with "I just needed to say it". */
+		heard: Id<"sessions"> | null;
+		setHeard: (heard: Id<"sessions"> | null) => void;
+		solo: ReturnType<typeof useSoloOffer>;
+	}
+) {
 	const router = useRouter();
 	const context = useFullContext();
 	const summary = useProfileSummary();
 	const updatePreferences = useMutation(api.preferences.update);
 	const clearReplySeed = useAppStore((s) => s.clearReplySeed);
-	const [heard, setHeard] = useState<Id<"sessions"> | null>(null);
 	const endHref = useSessionEndHref(heard);
 	const going = useSingleFlight();
 
@@ -53,7 +66,23 @@ export function useWhereNext(m: Machine) {
 		setSpaceNameOpen(true);
 	}
 
+	const completePath = useMutation(api.sessions.completePath);
+	/**
+	 * Trying the offered item is the solo path taken: it closes the session, as
+	 * a sit's end would, since the kit's page doesn't come back here (#1251).
+	 */
+	const tryKitItem = async (offer: KitOffer) => {
+		const { sessionId } = m;
+		solo.take();
+		if (!(sessionId && (await m.handleSelectSolo()))) {
+			return;
+		}
+		router.replace(offerHref(offer));
+		await completePath({ pathCompleted: true, sessionId });
+	};
+
 	const leave = () => {
+		solo.pass();
 		if (router.canGoBack()) {
 			router.back();
 		} else {
@@ -66,6 +95,10 @@ export function useWhereNext(m: Machine) {
 			if (path === "exit") {
 				setHeard(m.sessionId);
 				await m.handleSelectExit();
+				return;
+			}
+			if (path === "solo" && solo.offer) {
+				await tryKitItem(solo.offer).catch(reportFailure);
 				return;
 			}
 			const selected = await (path === "solo"
@@ -96,7 +129,6 @@ export function useWhereNext(m: Machine) {
 		goPath: (path: PathId) => {
 			goPath(path);
 		},
-		heard,
 		openHelp: () => router.push("/crisis-resources?from=idle_button"),
 		openResource: (row: ResourceRow) => {
 			if (row.href) {

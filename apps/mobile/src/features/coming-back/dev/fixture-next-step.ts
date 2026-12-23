@@ -1,6 +1,7 @@
 import type { Id } from "@xolace/backend/dataModel";
 import type { NextStep } from "@/features/coming-back/use-next-step";
 import type { WhatHelped } from "@/features/coming-back/use-what-helped";
+import { FIXTURE_KIT_OFFER } from "@/lib/kit-offer/fixture-kit-offer";
 
 const BOX_BREATHING = {
 	askedAbout: false,
@@ -19,6 +20,12 @@ const BOX_BREATHING = {
 
 /** Their own tool, as the next step offers it after a not-good answer (#1108). */
 export const FIXTURE_NEXT_STEP: NonNullable<NextStep> = { tool: BOX_BREATHING };
+
+/** One kit item to try, in the tool's place (#1251). */
+export const FIXTURE_NEXT_STEP_KIT_ITEM: NonNullable<NextStep> = {
+	kitItem: FIXTURE_KIT_OFFER,
+	tool: BOX_BREATHING,
+};
 
 /** The same tool with no name kept (extracted before #1108): a generic title. */
 export const FIXTURE_NEXT_STEP_UNNAMED: NonNullable<NextStep> = {

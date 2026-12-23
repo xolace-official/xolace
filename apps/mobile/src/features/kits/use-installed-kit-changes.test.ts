@@ -19,6 +19,12 @@ vi.mock("@/lib/haptics", () => ({
 	playAffirmativePress: vi.fn(),
 	playSoftPress: vi.fn(),
 }));
+vi.mock("posthog-react-native", () => ({
+	usePostHog: () => ({ capture: vi.fn() }),
+}));
+vi.mock("@/features/purchases/use-plus-entitlement", () => ({
+	usePlusEntitlement: () => ({ status: "free" }),
+}));
 vi.mock("@sentry/react-native", () => ({ captureException: vi.fn() }));
 
 const COPY = { installId: "install_1" } as unknown as InstalledKit;

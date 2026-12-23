@@ -1,8 +1,10 @@
 import { api } from "@xolace/backend/api";
 import { useConvex, useMutation, useQuery } from "convex/react";
 import { router } from "expo-router";
+import { usePostHog } from "posthog-react-native";
 import { useRef, useState } from "react";
 import { Linking } from "react-native";
+import { usePlusEntitlement } from "@/features/purchases/use-plus-entitlement";
 import {
 	PRIVACY_COPY as C,
 	type Retention,
@@ -21,6 +23,7 @@ import { saveFailed } from "@/features/settings/use-save-failed";
 import type { ComposedSwitch } from "@/lib/convex/use-push-switch";
 import { HOUR_MS, useQueryNow } from "@/lib/convex/use-query-now";
 import { useStableQuery } from "@/lib/convex/use-stable-query";
+import { trackKitSuggestionsSwitched } from "@/lib/kit-analytics";
 import { usePreferenceMutation } from "@/lib/use-preference-mutation";
 
 export function usePrivacy(
@@ -38,6 +41,8 @@ export function usePrivacy(
 		api.privacy.retention.applyRetentionNow
 	);
 	const convex = useConvex();
+	const posthog = usePostHog();
+	const { status: plan } = usePlusEntitlement();
 	const [pending, setPending] = useState<Retention | null>(null);
 	const [past, setPast] = useState<PastRetention | null>(null);
 	const [applying, setApplying] = useState(false);
@@ -131,6 +136,13 @@ export function usePrivacy(
 			setShare: (on) => {
 				updatePreferences({ contributeByDefault: on }).catch(saveFailed);
 			},
+			setSuggestFromKits: (on) => {
+				updatePreferences({ suggestFromKits: on })
+					.then(() =>
+						trackKitSuggestionsSwitched(posthog, { on, plan, scope: "all" })
+					)
+					.catch(saveFailed);
+			},
 		},
 		state: {
 			appLock: {
@@ -149,6 +161,7 @@ export function usePrivacy(
 			receiveLetters: letters ? letters.on : null,
 			retention,
 			share: preferences?.contributeByDefault ?? false,
+			suggest: preferences?.suggestFromKits !== false,
 		},
 	};
 }

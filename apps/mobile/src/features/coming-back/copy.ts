@@ -206,6 +206,13 @@ export const CHECK_IN = {
  * that has helped them, Talk it through, Let it out, then today's places.
  */
 export const NEXT_STEP = {
+	/** One kit item to try, in the tool's row (#1251): Xolace asks about it after. */
+	kitItem: {
+		icon: { android: "lightbulb", ios: "lightbulb" },
+		message: (kit: string) =>
+			`Nothing to do here. If you want to try one thing, here’s one from ${kit}. I’ll ask after if it helped.`,
+		tag: "One thing to try",
+	},
 	messages: {
 		/** No tool to offer: Talk it through leads. */
 		talk: {
@@ -238,6 +245,7 @@ export const NEXT_STEP = {
 		title: "Let it out",
 	},
 } as const satisfies {
+	kitItem: { icon: IconName; message: (kit: string) => string; tag: string };
 	messages: Record<"talk" | "tool", { heavier: string; still: string }>;
 	others: string;
 	talk: { icon: IconName; sub: string; title: string; unsaved: string };

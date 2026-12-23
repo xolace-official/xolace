@@ -108,6 +108,8 @@ export interface KitPageScreenData {
 			fill: ReachOutFill,
 			how: "call" | "message"
 		) => void;
+		/** Whether Xolace may offer something from this kit unasked (#1251). */
+		setSuggestions: (on: boolean) => void;
 		/** Their own minutes for a timer item. */
 		setTimerMinutes: (item: KitPageItem, minutes: number) => void;
 		/**

@@ -24,6 +24,27 @@ export const memoryOn = (personalMemoryEnabled: boolean | undefined) =>
 export const memoryNote = (holdsKits: boolean) =>
 	holdsKits ? `${C.memoryNote} ${C.memoryKitsNote}` : C.memoryNote;
 
+/**
+ * "Suggest from my kits" (#1251), once they hold one: on unless turned off, and
+ * nothing to switch while memory is off, since offers need it.
+ */
+export const suggestSection = ({
+	holdsKits,
+	memory,
+	suggest,
+}: {
+	holdsKits: boolean;
+	memory: boolean;
+	suggest: boolean;
+}) =>
+	holdsKits
+		? {
+				disabled: !memory,
+				note: memory ? C.suggestNote : C.suggestMemoryOff,
+				on: memory && suggest,
+			}
+		: null;
+
 export function retentionPick(
 	from: Retention,
 	to: Retention

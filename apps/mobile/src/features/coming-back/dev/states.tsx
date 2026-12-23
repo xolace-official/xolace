@@ -166,6 +166,7 @@ export const devStates: readonly DevState[] = [
 	},
 	{ id: "tool-check-in", ...ANCHORED.tool },
 	{ id: "tool-helped", ...ANCHORED.toolHelped },
+	{ id: "next-step-kit-item", ...ANCHORED.toolKitItem },
 	{ id: "tool-not-this-time", ...ANCHORED.toolNotThisTime },
 	{ id: "tool-again", ...ANCHORED.toolAgain },
 	{ id: "tool-only-one", ...ANCHORED.toolOnlyOne },

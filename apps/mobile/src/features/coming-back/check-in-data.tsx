@@ -27,6 +27,8 @@ export interface CheckIn {
 		move: (day: string) => void;
 		/** The next step's tool: its sheet (#1108). */
 		openTool: () => void;
+		/** The kit item offered to try (#1251): its place on their kit's page. */
+		tryKitItem: () => void;
 		/** Talk it through: a talk that starts knowing the check-in. */
 		talk: () => void;
 		/** Let it out, once answered: voice vent. */

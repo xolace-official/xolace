@@ -1,5 +1,6 @@
 import { createContext, type ReactNode, use } from "react";
 import type { Reach } from "@/lib/connection/connection-model";
+import type { KitOffer } from "@/lib/kit-offer/kit-offer";
 import type { NotQuiteReason, PathId } from "./copy";
 import type {
 	CareStep,
@@ -115,6 +116,8 @@ export interface Reflect {
 		resources: readonly ResourceRow[];
 
 		nextPick: PathId | null;
+		/** A kit item to try, in place of Sit with this (#1251); null: today's tiles. */
+		kitOffer: KitOffer | null;
 		spaceNameOpen: boolean;
 		whatHappened: boolean;
 

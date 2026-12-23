@@ -4,6 +4,7 @@ import {
 	KIT_CLIENT_EVENT_KEYS,
 	trackKitLinkShared,
 	trackKitPageOpened,
+	trackKitSuggestionsSwitched,
 } from "./kit-analytics";
 
 describe("kit analytics: only coarse properties leave the app (#1223)", () => {
@@ -31,6 +32,19 @@ describe("kit analytics: only coarse properties leave the app (#1223)", () => {
 		expect(posthog.capture).toHaveBeenCalledWith("kit_link_shared", {
 			kit_source: "link_only",
 			own_kit: true,
+		});
+	});
+
+	it("sends the suggestions switch once the plan is known, never guessing free", () => {
+		const posthog = { capture: vi.fn() };
+		const off = { on: false, scope: "one_kit" } as const;
+		trackKitSuggestionsSwitched(posthog, { ...off, plan: "loading" });
+		expect(posthog.capture).not.toHaveBeenCalled();
+		trackKitSuggestionsSwitched(posthog, { ...off, plan: "plus" });
+		expect(posthog.capture).toHaveBeenCalledWith("kit_suggestions_switched", {
+			on: false,
+			plan: "plus",
+			scope: "one_kit",
 		});
 	});
 

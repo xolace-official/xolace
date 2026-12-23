@@ -34,11 +34,14 @@ import { useLanding } from "./session/use-landing";
 import { useMirrorVersions } from "./session/use-mirror-versions";
 import { useReflectBridge } from "./session/use-reflect-bridge";
 import { useReflectionMachine } from "./session/use-reflection-machine";
+import { useSoloOffer } from "./session/use-solo-offer";
 import { useTypingPause } from "./session/use-typing-pause";
 import { useWaitClock } from "./session/use-wait-clock";
 import { useWhereNext } from "./session/use-where-next";
 import { MAX_TEXTURES } from "./texture-sets";
 import { useDictationTakes } from "./write/dictation/use-dictation-takes";
+
+type Machine = ReturnType<typeof useReflectionMachine>;
 
 const FRESH_UI: ReflectUi = {
 	care: "main",
@@ -71,11 +74,13 @@ export function useReflectData(): ReflectValue {
 	const [missTurn, setMissTurn] = useState(-1);
 	const [asked, setAsked] = useState<"asking" | "answered" | null>(null);
 
-	const next = useWhereNext(m);
+	const [heard, setHeard] = useState<Machine["sessionId"]>(null);
 	const refining = s.screen === "processing" && s.lastFeedbackType !== null;
 	const stage = useLanding(
-		stageOf(s.screen, { heard: next.heard !== null, refining })
+		stageOf(s.screen, { heard: heard !== null, refining })
 	);
+	const solo = useSoloOffer(m, stage, asked !== null);
+	const next = useWhereNext(m, { heard, setHeard, solo });
 	const { status: plusStatus } = usePlusEntitlement();
 	const openPaywall = usePaywall((p) => p.open);
 	const error =
@@ -140,7 +145,12 @@ export function useReflectData(): ReflectValue {
 					.catch(reportFailure);
 			},
 			cancelSpeaking: takes.cancel,
-			choosePath: (path) => setUi((u) => ({ ...u, nextPick: path })),
+			choosePath: (path) => {
+				setUi((u) => ({ ...u, nextPick: path }));
+				if (path !== "solo") {
+					solo.pass();
+				}
+			},
 			close: next.close,
 			closeNotQuite: () => {
 				dispatch({ type: "BACK_TO_MIRROR" });
@@ -273,6 +283,7 @@ export function useReflectData(): ReflectValue {
 			error,
 			flash,
 			heavy: s.screen === "escalation",
+			kitOffer: solo.offer,
 			landN: versions.landN,
 			late,
 			liftN,
