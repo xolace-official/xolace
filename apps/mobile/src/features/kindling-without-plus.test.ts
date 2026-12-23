@@ -243,7 +243,7 @@ describe("a kindling without Plus", () => {
 		const end = renderHook(
 			() =>
 				nextKey({
-					...useNextStep(SESSION, {}, LETTERS).slot,
+					...useNextStep(SESSION, { state: "completed" }, LETTERS).slot,
 					late: false,
 					step: 1,
 				}),
@@ -284,15 +284,19 @@ describe("a kindling without Plus", () => {
 		await act(() => vi.advanceTimersByTimeAsync(0));
 		expect(end.result()).toBe("loading");
 
-		end.rerender({ kindlingSettingUpAt: 1 });
+		// Session end opened before the exit reached the server.
+		end.rerender({ state: "path_selected" });
+		expect(end.result()).toBe("loading");
+
+		end.rerender({ kindlingSettingUpAt: 1, state: "completed" });
 		expect(end.result()).toBe("kindlingSettingUp");
 
 		// The run ended without one: they still weren't refused it for want of Plus.
-		end.rerender({});
+		end.rerender({ state: "completed" });
 		expect(end.result()).toBe("kindlingSettingUp");
 
 		server.status = "active";
-		end.rerender({});
+		end.rerender({ state: "completed" });
 		expect(end.result()).toBe("kindling");
 		end.unmount();
 	});

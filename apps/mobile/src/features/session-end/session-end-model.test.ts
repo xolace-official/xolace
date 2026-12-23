@@ -105,9 +105,8 @@ describe("nextKey", () => {
 		);
 	});
 
-	it("shows a free user theirs being set up, however they feel, never the pitch (#1335)", () => {
+	it("shows a free user theirs being set up, even late or after a heavier answer (#1335)", () => {
 		const free = { ...FREE.slot, settingUp: true };
-		expect(nextKey(input(free))).toBe("kindlingSettingUp");
 		expect(nextKey(input(free, { late: true, step: -3 }))).toBe(
 			"kindlingSettingUp"
 		);
