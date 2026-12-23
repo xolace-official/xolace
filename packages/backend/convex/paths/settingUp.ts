@@ -6,7 +6,12 @@ import { internalMutation, query } from "../_generated/server";
 import { requireAuth } from "../lib/auth";
 import { rateLimiter } from "../lib/rateLimits";
 import { type Understanding, understandingOf } from "../understanding";
-import { kindlingAllowance, showsKindling, withFreeArg } from "./freeWeek";
+import {
+	type KindlingAsk,
+	kindlingAllowance,
+	showsKindling,
+	withFreeArg,
+} from "./freeWeek";
 
 const MINUTE_MS = 60_000;
 
@@ -37,19 +42,19 @@ export async function kindlingSlotOpen(
 	).ok;
 }
 
-/** `withFree`: the app that ended the session sent it (`withFreeArg`). */
 export async function queueKindling(
 	ctx: MutationCtx,
 	profileId: Id<"emotional_profiles">,
 	sessionId: Id<"sessions">,
-	withFree?: boolean
+	ask: KindlingAsk
 ): Promise<void> {
-	const settingUpAt = await markSettingUp(ctx, profileId, sessionId, withFree);
+	const settingUpAt = await markSettingUp(ctx, profileId, sessionId, ask);
 	await ctx.scheduler.runAfter(0, internal.ai.paths.generate.run, {
 		emotionalProfileId: profileId,
 		sessionId,
 		...(settingUpAt === undefined ? {} : { settingUpAt }),
-		...(withFree ? { withFree } : {}),
+		...(ask.bought ? { bought: true } : {}),
+		...(ask.withFree ? { withFree: true } : {}),
 	});
 }
 
@@ -57,10 +62,10 @@ async function markSettingUp(
 	ctx: MutationCtx,
 	profileId: Id<"emotional_profiles">,
 	sessionId: Id<"sessions">,
-	withFree: boolean | undefined
+	ask: KindlingAsk
 ): Promise<number | undefined> {
 	try {
-		if (!(await willTry(ctx, profileId, sessionId, withFree))) {
+		if (!(await willTry(ctx, profileId, sessionId, ask))) {
 			return undefined;
 		}
 		const settingUpAt = Date.now();
@@ -86,7 +91,7 @@ async function willTry(
 	ctx: MutationCtx,
 	profileId: Id<"emotional_profiles">,
 	sessionId: Id<"sessions">,
-	withFree: boolean | undefined
+	ask: KindlingAsk
 ): Promise<boolean> {
 	if (!qualifiesForKindling(await understandingOf(ctx, sessionId))) {
 		return false;
@@ -96,8 +101,8 @@ async function willTry(
 		return false;
 	}
 	const { allowed } = await kindlingAllowance(ctx, profile, {
+		...ask,
 		now: Date.now(),
-		withFree,
 	});
 	return allowed && (await kindlingSlotOpen(ctx, profileId));
 }

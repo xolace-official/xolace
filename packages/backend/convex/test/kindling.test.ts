@@ -622,6 +622,7 @@ describe("requestKindling (free → Plus at session-end)", () => {
 		);
 		expect(runs.map((c) => c.args)).toEqual([
 			{
+				bought: true,
 				emotionalProfileId: user.profileId,
 				sessionId,
 				settingUpAt: expect.any(Number),
@@ -639,6 +640,7 @@ describe("requestKindling (free → Plus at session-end)", () => {
 			"ai/paths/generate:run"
 		);
 		expect(call?.args).toEqual({
+			bought: true,
 			emotionalProfileId: user.profileId,
 			sessionId,
 			settingUpAt: expect.any(Number),

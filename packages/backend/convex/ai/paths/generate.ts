@@ -3,6 +3,7 @@ import { internal } from "../../_generated/api";
 import type { Id } from "../../_generated/dataModel";
 import { type ActionCtx, internalAction } from "../../_generated/server";
 import { captureKindling, type NoShipReason } from "../../paths/analytics";
+import type { KindlingAsk } from "../../paths/freeWeek";
 import { kindlingSlotOpen } from "../../paths/settingUp";
 import { embedSessionText } from "../helpers/embedSessionText";
 import {
@@ -29,11 +30,10 @@ import { isTryThis } from "./tryThis";
 
 const MAX_TOKENS = 512;
 
-interface Args {
+interface Args extends KindlingAsk {
 	emotionalProfileId: Id<"emotional_profiles">;
 	sessionId: Id<"sessions">;
 	settingUpAt?: number;
-	withFree?: boolean;
 }
 
 const bind = (actionType: string, ctx: GenerateContext) =>
@@ -78,20 +78,21 @@ async function logNoShip(
 	});
 }
 
-/** A used week is news; a user who simply isn't on Plus never was. */
+/** A spent day or week is news; a user who simply isn't on Plus never was. */
 async function logRefused(
 	ctx: ActionCtx,
 	args: Args,
 	{ refused }: NotAllowed,
 	surviving: number
 ) {
-	if (refused === "free_week_used") {
+	if (refused !== "plus_required") {
 		await logNoShip(ctx, args, refused, surviving);
 	}
 }
 
 async function generate(ctx: ActionCtx, args: Args): Promise<boolean> {
 	const context = await ctx.runQuery(internal.ai.paths.generateDb.getContext, {
+		bought: args.bought,
 		emotionalProfileId: args.emotionalProfileId,
 		now: Date.now(),
 		sessionId: args.sessionId,
@@ -233,6 +234,7 @@ async function generate(ctx: ActionCtx, args: Args): Promise<boolean> {
 
 export const run = internalAction({
 	args: {
+		bought: v.optional(v.boolean()),
 		emotionalProfileId: v.id("emotional_profiles"),
 		sessionId: v.id("sessions"),
 		settingUpAt: v.optional(v.number()),

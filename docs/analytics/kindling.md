@@ -29,7 +29,7 @@ Server (`packages/backend/convex/paths/analytics.ts`), keyed by profile id:
 | `path_replaced` | a newer kindling took its place | `pathId`, `replacedBySessionId` |
 | `path_completed` | its last waiting twig was tended or skipped | `pathId`, `twigs` |
 | `path_dismissed` | put out | `pathId` |
-| `path_no_ship` | a session that qualified got none: the daily limit, a free user's week already used, or too few twigs survived. One that errors sends nothing | `reason` (rate_limited, fewer_than_min_twigs, free_week_used: once per session, only with `KINDLING_FREE_WEEKLY` on and an app that can show a free kindling), `surviving` (twigs left), `sessionId` |
+| `path_no_ship` | a session that qualified got none: the daily limit, a free user's week already used, or too few twigs survived. One that errors sends nothing | `reason` (rate_limited: also Plus bought within a day of their last kindling, fewer_than_min_twigs, free_week_used: once per session, only with `KINDLING_FREE_WEEKLY` on and an app that can show a free kindling), `surviving` (twigs left), `sessionId` |
 | `path_twig_dropped` | a twig the model picked was refused | `actionType` (null when it named none, or made up a type that isn't in the catalog), `reason` (`DropReason`, `convex/ai/paths/prompt.ts`), `sessionId` |
 | `step_completed` | a twig was tended | `pathId`, `actionType`, `order`, `by` (piece, track: what tended a music twig; older apps send none) |
 | `step_skipped` | "Not for me" | same as `step_completed` |

@@ -479,7 +479,7 @@ export const requestKindling = mutation({
 			args.sessionId
 		);
 		if (await hasPremium(ctx, profile)) {
-			await queueKindling(ctx, profile._id, session._id);
+			await queueKindling(ctx, profile._id, session._id, { bought: true });
 		} else {
 			await ctx.db.patch("emotional_profiles", profile._id, {
 				pendingKindlingSessionId: session._id,

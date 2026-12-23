@@ -116,6 +116,7 @@ async function touchedCompounding(
 
 export const getContext = internalQuery({
 	args: {
+		bought: v.optional(v.boolean()),
 		emotionalProfileId: v.id("emotional_profiles"),
 		now: queryNowArg,
 		sessionId: v.id("sessions"),
@@ -141,6 +142,7 @@ export const getContext = internalQuery({
 
 		const now = clientNow(args.now);
 		const allowance = await kindlingAllowance(ctx, profile, {
+			bought: args.bought,
 			now,
 			withFree: args.withFree,
 		});
@@ -247,6 +249,7 @@ const twigValidator = v.object({
 
 export const write = internalMutation({
 	args: {
+		bought: v.optional(v.boolean()),
 		completionTokens: v.optional(v.number()),
 		emotionalProfileId: v.id("emotional_profiles"),
 		historyKinds: v.optional(v.array(v.string())),
@@ -275,6 +278,7 @@ export const write = internalMutation({
 		);
 		const allowance: KindlingAllowance = profile
 			? await kindlingAllowance(ctx, profile, {
+					bought: args.bought,
 					now: Date.now(),
 					withFree: args.withFree,
 				})
@@ -346,7 +350,11 @@ export const write = internalMutation({
 	returns: v.union(
 		v.id("paths"),
 		v.object({
-			refused: v.union(v.literal("free_week_used"), v.literal("plus_required")),
+			refused: v.union(
+				v.literal("free_week_used"),
+				v.literal("plus_required"),
+				v.literal("rate_limited")
+			),
 		}),
 		v.null()
 	),

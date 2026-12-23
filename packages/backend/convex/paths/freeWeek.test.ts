@@ -27,7 +27,8 @@ import {
 import { must } from "../test/must.helpers";
 
 const MINUTE = 60_000;
-const DAY = 24 * 60 * MINUTE;
+const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
 const WEEK = 7 * DAY;
 
 const WHY =
@@ -360,10 +361,10 @@ describe("Plus", () => {
 		expect(await active(user)).toBe(onPlus);
 	});
 
-	it("bought from the session-end pitch makes one for that session, though the week was used", async () => {
+	it("bought from the session-end pitch a day after makes one for that session, though the week was used", async () => {
 		const user = await newUser();
 		await endAndRun(user);
-		later(2 * DAY);
+		later(DAY);
 		const pitched = await endAndRun(user);
 		expect(await active(user)).not.toBe(pitched);
 
@@ -378,19 +379,92 @@ describe("Plus", () => {
 		expect(await active(user)).toBe(pitched);
 	});
 
-	it("bought the day they got a free one makes no second that day", async () => {
-		const user = await newUser();
-		const free = await endAndRun(user);
-		later(MINUTE);
-		const pitched = await endAndRun(user);
-		sent();
+	describe("within a day of a kindling, once the daily limit has reset", () => {
+		beforeEach(() => {
+			vi.spyOn(Math, "random").mockReturnValue(1 - (30 * MINUTE) / DAY);
+		});
 
-		await user.t.mutation(api.paths.requestKindling, { sessionId: pitched });
-		await activate(user);
-		await run(user, pitched);
+		const buy = async (
+			user: SeededUser,
+			sessionId: Id<"sessions">,
+			first: "app" | "webhook"
+		) => {
+			if (first === "webhook") {
+				await activate(user);
+			}
+			await user.t.mutation(api.paths.requestKindling, { sessionId });
+			if (first === "app") {
+				await activate(user);
+			}
+		};
+		const markOf = async (user: SeededUser, sessionId: Id<"sessions">) =>
+			(await user.root.run((ctx) => ctx.db.get("sessions", sessionId)))
+				?.kindlingSettingUpAt;
 
-		expect(await active(user)).toBe(free);
-		expect(sent()).toEqual([["path_no_ship", "rate_limited", "plus"]]);
+		it.each(["app", "webhook"] as const)(
+			"buying makes no second one and never says it's setting one up (the %s first)",
+			async (first) => {
+				const user = await newUser();
+				const free = await endAndRun(user);
+				later(HOUR);
+				const pitched = await endAndRun(user);
+				sent();
+				stub.reply = new Error("the model was asked for nothing");
+
+				await buy(user, pitched, first);
+				expect(await markOf(user, pitched)).toBeUndefined();
+				await run(user, pitched);
+
+				expect(await active(user)).toBe(free);
+				expect(sent()).toEqual([["path_no_ship", "rate_limited", "plus"]]);
+			}
+		);
+
+		it("a free one that lands while the bought one is written still stops it", async () => {
+			const user = await newUser();
+			const free = await endAndRun(user);
+			later(HOUR);
+			stub.isPlus = true;
+
+			const written = await user.root.mutation(
+				internal.ai.paths.generateDb.write,
+				{
+					bought: true,
+					emotionalProfileId: user.profileId,
+					model: "m",
+					modelVersion: "v",
+					sessionId: await session(user),
+					twigs: [{ actionType: "breathing", order: 1, params: {}, why: WHY }],
+				}
+			);
+
+			expect(written).toEqual({ refused: "rate_limited" });
+			expect(await active(user)).toBe(free);
+		});
+
+		it("someone already on Plus still gets a second", async () => {
+			const user = await newUser();
+			stub.isPlus = true;
+			await endAndRun(user);
+			later(HOUR);
+
+			const second = await endAndRun(user);
+
+			expect(await active(user)).toBe(second);
+		});
+
+		it("buying with the switch off still makes one", async () => {
+			const user = await newUser();
+			await endAndRun(user);
+			vi.stubEnv("KINDLING_FREE_WEEKLY", "false");
+			later(HOUR);
+			const pitched = await endAndRun(user);
+
+			await buy(user, pitched, "app");
+			await run(user, pitched);
+
+			expect(await active(user)).toBe(pitched);
+		});
 	});
 });
 

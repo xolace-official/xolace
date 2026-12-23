@@ -179,12 +179,9 @@ async function finalizeCompletion(
 		}
 	);
 	if (opts.pathCompleted && pathChosen) {
-		await queueKindling(
-			ctx,
-			session.emotionalProfileId,
-			session._id,
-			opts.withFree
-		);
+		await queueKindling(ctx, session.emotionalProfileId, session._id, {
+			withFree: opts.withFree,
+		});
 	}
 
 	await finalizeFollowUp(ctx, session, requiresFollowUp);

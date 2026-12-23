@@ -125,7 +125,9 @@ export const onEntitlementActivated = internalMutation({
 		await ctx.db.patch("emotional_profiles", profile._id, {
 			pendingKindlingSessionId: undefined,
 		});
-		await queueKindling(ctx, profile._id, profile.pendingKindlingSessionId);
+		await queueKindling(ctx, profile._id, profile.pendingKindlingSessionId, {
+			bought: true,
+		});
 	},
 });
 
