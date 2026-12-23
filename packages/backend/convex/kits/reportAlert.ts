@@ -1,6 +1,6 @@
 import { v } from "convex/values";
 import { internalAction } from "../_generated/server";
-import { KIT_REPORT_REASONS } from "../lib/shared";
+import { KIT_REPORT, KIT_REPORT_REASONS } from "../lib/shared";
 import {
 	formatTime,
 	sendStaffAlert,
@@ -8,6 +8,7 @@ import {
 } from "../outreach/email/staff";
 import { reportReasonValidator, reportSurfaceValidator } from "./validators";
 
+const HOUR_MS = 60 * 60 * 1000;
 const SURFACES = {
 	installed: "A kit they added",
 	page: "The kit's page",
@@ -38,7 +39,7 @@ export const send = internalAction({
 					["Reason", KIT_REPORT_REASONS[reason]],
 					["From", SURFACES[surface]],
 					["Raised", formatTime(Date.now())],
-					["Decide within", "24 hours"],
+					["Decide within", `${KIT_REPORT.seriousDueMs / HOUR_MS} hours`],
 				],
 				screen: "Reports",
 				subject: `Kit report: ${KIT_REPORT_REASONS[reason].toLowerCase()}`,

@@ -23,7 +23,13 @@ import { CheckIcon, Undo2Icon, XIcon } from "lucide-react";
 import { useState } from "react";
 import { RulesLink } from "../rules/rules-link";
 import { type Decision, STEPS, type StepId } from "./review-model";
-import { NO_WHY, type Why, WhyFields, whyComplete } from "./why-fields";
+import {
+	NO_WHY,
+	type Why,
+	WhyFields,
+	whyArgs,
+	whyComplete,
+} from "./why-fields";
 
 /**
  * The four steps, then the decision. Approve waits for every tick; the ticks
@@ -45,9 +51,8 @@ export function DecisionCard({
 	async function decide(outcome: Decision["outcome"]) {
 		setSaving(true);
 		await onDecide({
-			note: why.note.trim() || undefined,
+			...whyArgs(outcome === "approved" ? { ...why, reason: null } : why),
 			outcome,
-			reason: outcome === "approved" ? undefined : (why.reason ?? undefined),
 		});
 		setSaving(false);
 	}

@@ -71,3 +71,31 @@ async function drained(
 	});
 	return true;
 }
+
+/**
+ * The team's words to a maker about a kit it delisted (#1247): they may say what
+ * the maker wrote, so they go as a review's note does. The reason stays, and so
+ * does whose kit it was until the account goes (`drainMakerStanding`).
+ * Returns true while more remain.
+ */
+export async function drainDelistingNotes(
+	ctx: MutationCtx,
+	profileId: Id<"emotional_profiles">
+): Promise<boolean> {
+	let changed = 0;
+	for await (const { _id, note } of ctx.db
+		.query("kit_delistings")
+		.withIndex("by_makerUserId_and_at", (q) =>
+			q.eq("makerUserId", profileId)
+		)) {
+		if (note === undefined) {
+			continue;
+		}
+		await ctx.db.patch("kit_delistings", _id, { note: undefined });
+		changed += 1;
+		if (changed === BATCH) {
+			return true;
+		}
+	}
+	return false;
+}

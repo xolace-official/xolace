@@ -382,8 +382,36 @@ describe("deciding a report", () => {
 		await report(other, kitId);
 		await expectCode(() => dismiss(maker), "own_kit");
 		await expectCode(() => uphold(maker), "own_kit");
-		expect((await cases(maker))[0]?.own).toBe(true);
-		expect((await cases(maker, 8))[0]?.own).toBe(false);
+		const [own] = await cases(maker);
+		expect(own).toMatchObject({ own: true, reasons: [], reports: 1 });
+		const caseId = own?.id ?? "";
+		const open = (n?: number) =>
+			admin(maker, n).query(api.admin.kitReports.openCase, { caseId });
+		expect(await open()).toMatchObject({ list: [], own: true, reports: 1 });
+		expect(await open(8)).toMatchObject({
+			list: [{ reason: "self_harm" }],
+			own: false,
+		});
+	});
+
+	it("stays on the kit's page, however many were dismissed before it", async () => {
+		const { maker, other } = await setUp();
+		const kitId = await listed(maker);
+		await maker.root.run(async (ctx) => {
+			for (let day = 1; day <= 25; day += 1) {
+				await ctx.db.insert("kit_report_cases", {
+					dueAt: NOW - day * DAY,
+					kitId,
+					openedAt: NOW - day * DAY,
+					serious: false,
+					state: "dismissed",
+				});
+			}
+		});
+		await report(other, kitId);
+
+		const staff = await admin(maker).query(api.admin.kits.get, { kitId });
+		expect(staff?.reports[0]).toMatchObject({ openedAt: NOW, state: "open" });
 	});
 });
 
@@ -449,6 +477,37 @@ describe("delistings and their maker", () => {
 		await dismiss(maker);
 		expect(await kinds(maker)).not.toContain("submissions_paused");
 		expect(await submit(maker, drafted)).toMatchObject({ ok: true });
+	});
+
+	it("keeps a pause they earned when a later report is dismissed", async () => {
+		const { maker, other } = await setUp();
+		const last = await listed(maker);
+		for (const name of ["Two", "Three", "Four"]) {
+			await delist(maker, await listed(maker, { name }));
+		}
+		vi.setSystemTime(NOW + 95 * DAY);
+		await report(other, last);
+		await dismiss(maker);
+
+		expect(await kinds(maker)).toContain("submissions_paused");
+		const drafted = await made(maker, { name: "Five" });
+		expect(await submit(maker, drafted)).toMatchObject({
+			code: "maker_paused",
+		});
+	});
+
+	it("leave none of the team's words to them once they erase their data", async () => {
+		const { maker } = await setUp();
+		const kitId = await listed(maker);
+		await delist(maker, kitId);
+		await maker.root.mutation(internal.jobs.dataWipe.wipe, {
+			emotionalProfileId: maker.profileId,
+		});
+		await settle(maker);
+
+		const staff = await admin(maker).query(api.admin.kits.get, { kitId });
+		expect(staff?.delisting).toMatchObject({ reason: WHY.reason });
+		expect(JSON.stringify(staff)).not.toContain(WHY.note);
 	});
 
 	it("doesn't use up the one appeal they had waiting", async () => {

@@ -17,7 +17,13 @@ import { FieldGroup } from "@xolace/ui/components/field";
 import { useMutation } from "convex/react";
 import { useState } from "react";
 import { runAction } from "@/features/content/run-action";
-import { NO_WHY, type Why, WhyFields, whyComplete } from "../queue/why-fields";
+import {
+	NO_WHY,
+	type Why,
+	WhyFields,
+	whyArgs,
+	whyComplete,
+} from "../queue/why-fields";
 import { isEntered, type StaffKit } from "./kits-model";
 
 /** Delist or Relist, whichever the kit is up for; a reported one is decided under Reports (#1247). */
@@ -67,8 +73,7 @@ function DelistDialog({ kit, name }: { kit: StaffKit; name: string }) {
 								() =>
 									delist({
 										kitId: kit.id,
-										note: why.note.trim() || undefined,
-										reason: why.reason ?? undefined,
+										...whyArgs(why),
 									}),
 								`“${name}” delisted`
 							)

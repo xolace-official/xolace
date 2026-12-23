@@ -72,7 +72,7 @@ const caseRowValidator = v.object({
 	name: v.string(),
 	/** This admin made or entered it, so another decides. */
 	own: v.boolean(),
-	/** What it was reported for, each reason once. */
+	/** What it was reported for, each reason once; empty on their own kit. */
 	reasons: v.array(reportReasonValidator),
 });
 
@@ -93,6 +93,7 @@ export const listCases = adminQuery({
 				const reports = await reportsOf(ctx, id);
 				const version = await versionReported(ctx, reports);
 				if (kit && version) {
+					const own = await ownsKit(ctx, kit);
 					rows.push({
 						dueAt,
 						id,
@@ -100,8 +101,10 @@ export const listCases = adminQuery({
 						makerType: kit.makerType,
 						name: version.name,
 						openedAt,
-						own: await ownsKit(ctx, kit),
-						reasons: [...new Set(reports.map(({ reason }) => reason))],
+						own,
+						reasons: own
+							? []
+							: [...new Set(reports.map(({ reason }) => reason))],
 						reports: reports.length,
 						serious,
 						state,
@@ -142,8 +145,9 @@ export const openCase = adminQuery({
 		if (!version) {
 			return null;
 		}
+		const own = await ownsKit(ctx, kit);
 		const list: Infer<typeof staffReportValidator>[] = [];
-		for (const report of reports) {
+		for (const report of own ? [] : reports) {
 			const had = await ctx.db.get("kit_versions", report.versionId);
 			list.push({
 				createdAt: report.createdAt,
@@ -166,7 +170,7 @@ export const openCase = adminQuery({
 			list,
 			maker: await staffMaker(ctx, kit.makerType, kit.makerUserId),
 			openedAt: found.openedAt,
-			own: await ownsKit(ctx, kit),
+			own,
 			reports: reports.length,
 			serious: found.serious,
 			shelf: kit.shelf,
@@ -181,6 +185,7 @@ export const openCase = adminQuery({
 			credit: v.optional(creditValidator),
 			decidedAt: v.optional(v.number()),
 			decidedBy: v.optional(v.string()),
+			/** Empty on their own kit: no maker learns what a report says. */
 			list: v.array(staffReportValidator),
 			maker: staffMakerValidator,
 			own: v.boolean(),
@@ -190,7 +195,7 @@ export const openCase = adminQuery({
 	),
 });
 
-const auditRow = (
+export const auditRow = (
 	ctx: MutationCtx & { identity: { subject: string } },
 	kitId: Id<"kits">,
 	action: Extract<
@@ -348,7 +353,8 @@ export async function casesOf(
 ): Promise<Infer<typeof kitCaseValidator>[]> {
 	const cases = await ctx.db
 		.query("kit_report_cases")
-		.withIndex("by_kitId_and_state", (q) => q.eq("kitId", kitId))
+		.withIndex("by_kitId_and_openedAt", (q) => q.eq("kitId", kitId))
+		.order("desc")
 		.take(CASES_SHOWN);
 	const rows: Infer<typeof kitCaseValidator>[] = [];
 	for (const found of cases) {
@@ -364,7 +370,7 @@ export async function casesOf(
 			state: found.state,
 		});
 	}
-	return rows.sort((a, b) => b.openedAt - a.openedAt);
+	return rows;
 }
 
 /** That a kit is off the shelf until it's fixed, since when, and why. */

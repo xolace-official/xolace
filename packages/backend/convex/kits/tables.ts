@@ -205,6 +205,7 @@ export const kitsTables = {
 		state: reportCaseStateValidator,
 	})
 		.index("by_state_and_serious_and_dueAt", ["state", "serious", "dueAt"])
+		.index("by_kitId_and_openedAt", ["kitId", "openedAt"])
 		.index("by_kitId_and_state", ["kitId", "state"]),
 
 	/**

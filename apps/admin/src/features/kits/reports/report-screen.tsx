@@ -75,11 +75,18 @@ function ReportBody({ open }: { open: OpenCase }) {
 						</div>
 					</CardHeader>
 					<CardContent>
-						<ul className="flex flex-col gap-5">
-							{open.list.map((report) => (
-								<ReportRow key={report.id} report={report} />
-							))}
-						</ul>
+						{open.own ? (
+							<p className="text-ink-muted">
+								You made or entered this kit, so what they said is for another
+								admin to read.
+							</p>
+						) : (
+							<ul className="flex flex-col gap-5">
+								{open.list.map((report) => (
+									<ReportRow key={report.id} report={report} />
+								))}
+							</ul>
+						)}
 					</CardContent>
 				</Card>
 				<MakerCard credit={open.credit} maker={maker} />

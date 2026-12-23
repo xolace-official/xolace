@@ -6,7 +6,7 @@ import { openLinkOf, withdrawLink } from "./links";
 import { neverShared } from "./neverShared";
 import { dropMakerTools } from "./ownTools";
 import { purgeInstall, purgeLeftOverTools, purgePage } from "./purge";
-import { drainReviews } from "./reviewErasure";
+import { drainDelistingNotes, drainReviews } from "./reviewErasure";
 import { decidedVersions, stripVersion } from "./reviewRecord";
 import { withdrawKit } from "./withdraw";
 
@@ -147,6 +147,14 @@ async function dropUnsentVersions(
 	return changed;
 }
 
+/** What the team wrote to them on a review or a delisting. */
+const drainStaffWords = async (
+	ctx: MutationCtx,
+	profileId: Id<"emotional_profiles">
+): Promise<boolean> =>
+	(await drainReviews(ctx, profileId)) ||
+	(await drainDelistingNotes(ctx, profileId));
+
 /**
  * A data wipe, and account deletion's first step: a review that's waiting is
  * called off (`./reviewErasure.ts`), the kits they made that nobody else had
@@ -161,7 +169,7 @@ export async function drainUnsharedKits(
 	profileId: Id<"emotional_profiles">
 ): Promise<boolean> {
 	await dropMakerTools(ctx, profileId);
-	if (await drainReviews(ctx, profileId)) {
+	if (await drainStaffWords(ctx, profileId)) {
 		return true;
 	}
 	const unlisted = ctx.db

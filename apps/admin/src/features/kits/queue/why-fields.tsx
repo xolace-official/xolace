@@ -33,6 +33,12 @@ const noteNeeded = ({ note, reason }: Why) =>
 export const whyComplete = (why: Why) =>
 	why.reason !== null && !noteNeeded(why);
 
+/** As the server takes it. */
+export const whyArgs = ({ note, reason }: Why) => ({
+	note: note.trim() || undefined,
+	reason: reason ?? undefined,
+});
+
 const NOTE_HELP = {
 	maker:
 		"Optional. They read it in the app; the push says only that there's news.",

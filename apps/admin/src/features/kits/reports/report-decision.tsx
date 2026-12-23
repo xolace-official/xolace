@@ -15,7 +15,13 @@ import { CheckIcon, PackageXIcon } from "lucide-react";
 import { useState } from "react";
 import { runAction } from "@/features/content/run-action";
 import { isEntered } from "../all/kits-model";
-import { NO_WHY, type Why, WhyFields, whyComplete } from "../queue/why-fields";
+import {
+	NO_WHY,
+	type Why,
+	WhyFields,
+	whyArgs,
+	whyComplete,
+} from "../queue/why-fields";
 import type { OpenCase } from "./report-model";
 
 /**
@@ -82,8 +88,7 @@ export function ReportDecision({ open }: { open: OpenCase }) {
 									() =>
 										uphold({
 											caseId,
-											note: why.note.trim() || undefined,
-											reason: why.reason ?? undefined,
+											...whyArgs(why),
 										}),
 									"delisted"
 								)

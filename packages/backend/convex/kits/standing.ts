@@ -133,15 +133,20 @@ export async function delistedTimes(
 	return times;
 }
 
+/** Whether enough delistings to pause came within 90 days of each other, in the 90 up to `end` or since. */
 const tooManyDelistings = async (
 	ctx: QueryCtx,
-	profileId: Id<"emotional_profiles">
+	profileId: Id<"emotional_profiles">,
+	end: number
 ): Promise<boolean> => {
-	const limit = KIT_REPORT.delistingsToPause;
-	const since = Date.now() - KIT_REPORT.pauseWindowMs;
-	return (
-		(await delistedTimes(ctx, profileId, { limit, since })).length === limit
-	);
+	const times = await delistedTimes(ctx, profileId, {
+		limit: BATCH,
+		since: end - KIT_REPORT.pauseWindowMs,
+	});
+	return times.some((newest, i) => {
+		const oldest = times[i + KIT_REPORT.delistingsToPause - 1];
+		return oldest !== undefined && newest - oldest <= KIT_REPORT.pauseWindowMs;
+	});
 };
 
 export async function pauseForDelistings(
@@ -149,20 +154,24 @@ export async function pauseForDelistings(
 	profileId: Id<"emotional_profiles">,
 	kit: Doc<"kits">
 ): Promise<void> {
-	if (await tooManyDelistings(ctx, profileId)) {
+	if (await tooManyDelistings(ctx, profileId, Date.now())) {
 		await pauseMaker(ctx, profileId, kit, { pausedFor: "delistings" });
 	}
 }
 
-/** A dismissed report leaves no pause behind; one an admin gave stays. */
+/**
+ * A dismissed report leaves no pause behind. One the other delistings earn
+ * without it stays, however long ago that was, and so does one an admin gave.
+ */
 export async function liftForDismissed(
 	ctx: MutationCtx,
 	profileId: Id<"emotional_profiles">
 ): Promise<void> {
 	const standing = await standingOf(ctx, profileId);
 	if (
-		standing?.pausedFor === "delistings" &&
-		!(await tooManyDelistings(ctx, profileId))
+		standing?.pausedAt !== undefined &&
+		standing.pausedFor === "delistings" &&
+		!(await tooManyDelistings(ctx, profileId, standing.pausedAt))
 	) {
 		await ctx.db.patch("kit_maker_standing", standing._id, {
 			pausedAt: undefined,

@@ -22,6 +22,7 @@ import { ADMIN_LIST_LIMIT } from "./edits";
 import { decisionOf, listOnShelf, refuse } from "./kitDecision";
 import { kitDiff, kitDiffValidator } from "./kitDiff";
 import {
+	auditRow,
 	canDelist,
 	casesOf,
 	kitCaseValidator,
@@ -313,12 +314,7 @@ export const decide = adminMutation({
 					admin: ctx.identity.subject,
 				});
 			}
-			await ctx.db.insert("admin_audit_log", {
-				action: "kit_delist",
-				adminClerkUserId: ctx.identity.subject,
-				at: now,
-				kitId: kit._id,
-			});
+			await auditRow(ctx, kit._id, "kit_delist");
 		}
 		return null;
 	},
