@@ -212,6 +212,8 @@ export async function installedReachOut(
  * sheet name it: the name of the version their copy took. Null for their own
  * tool, and for a copy gone, an item removed (or added back, whose old chain
  * the purge hasn't reached yet) or a kit taken down, which then isn't offered.
+ * `linkOnly` when Xolace never checked the version they have, or the one this
+ * item's words are from: one the maker dropped since stays as it was (#1245).
  */
 export async function toolKit(
 	ctx: QueryCtx,
@@ -219,7 +221,7 @@ export async function toolKit(
 		Doc<"memory_items">,
 		"_id" | "chainId" | "emotionalProfileId" | "fromKit" | "source"
 	>
-): Promise<{ kit: Doc<"kits">; name: string } | null> {
+): Promise<{ linkOnly: boolean; name: string } | null> {
 	const source = kitSourceOf(tool);
 	const installId =
 		source && ctx.db.normalizeId("kit_installs", source.installId);
@@ -230,7 +232,7 @@ export async function toolKit(
 		return null;
 	}
 	const chain = tool.chainId ?? tool._id;
-	const held = install.items.some(
+	const held = install.items.find(
 		(entry) =>
 			entry.itemKey === source?.itemKey &&
 			entry.removed !== true &&
@@ -241,9 +243,19 @@ export async function toolKit(
 	}
 	const kit = await ctx.db.get("kits", install.kitId);
 	const version = await ctx.db.get("kit_versions", install.versionId);
-	return kit && version && KEPT_FOR_COPIES.has(kit.shelf)
-		? { kit, name: version.name }
-		: null;
+	if (!(kit && version && KEPT_FOR_COPIES.has(kit.shelf))) {
+		return null;
+	}
+	const wordsFrom =
+		held.version === version.number
+			? version
+			: await versionNumbered(ctx, kit._id, held.version);
+	return {
+		linkOnly: [version, wordsFrom].some(
+			(from) => from && linkOnlyTo(kit, from, install.emotionalProfileId)
+		),
+		name: version.name,
+	};
 }
 
 /** A tool as a check-in or Talk shows it: a kit tool carries its kit's name. */
@@ -272,9 +284,7 @@ export async function shownTool(
 	}
 	return {
 		kit: from.name,
-		...(linkOnlyTo(from.kit, tool.emotionalProfileId)
-			? { linkOnly: true as const }
-			: {}),
+		...(from.linkOnly ? { linkOnly: true as const } : {}),
 		tool,
 	};
 }

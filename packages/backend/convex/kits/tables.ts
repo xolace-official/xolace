@@ -224,6 +224,8 @@ export const kitsTables = {
 		name: v.string(),
 		needs: v.array(v.string()),
 		number: v.number(),
+		/** When Xolace approved these words (#1245): a copy of any other version stays marked as not checked (`linkOnlyTo`). */
+		reviewedAt: v.optional(v.number()),
 		/**
 		 * When its maker sent it by link (`./share.ts`), or it was approved for the
 		 * shelf (`../admin/kits.ts`). One never sent is theirs alone: a wipe and account deletion take it (`./erasure.ts`).

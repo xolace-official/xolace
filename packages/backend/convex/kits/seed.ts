@@ -163,6 +163,7 @@ export const seedTeamKit = internalMutation({
 			name: args.name,
 			needs,
 			number: 1,
+			reviewedAt: now,
 		});
 		await ctx.db.patch("kits", kitId, { liveVersionId: versionId });
 		if (args.section) {

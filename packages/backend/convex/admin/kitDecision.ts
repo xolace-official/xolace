@@ -92,15 +92,29 @@ export async function listOnShelf(
 	const pieces = version.items.flatMap((item) =>
 		item.kind === "piece" ? [item.contentKey] : []
 	);
-	const saved = kit.pendingVersionId ?? kit.liveVersionId;
+	const listed = kit.shelf === "listed";
+	// Off the shelf the live version is just what they last saved.
+	const saved = listed ? kit.pendingVersionId : kit.liveVersionId;
 	const liveVersionId = await madeNewest(ctx, version, now);
 	await markSent(ctx, liveVersionId, now);
+	// The words were checked in the version they were sent in too, and in the one
+	// that was live: copies of either stay unmarked.
+	for (const id of [
+		liveVersionId,
+		version._id,
+		...(listed && kit.liveVersionId ? [kit.liveVersionId] : []),
+	]) {
+		const checked = await ctx.db.get("kit_versions", id);
+		if (checked && checked.reviewedAt === undefined) {
+			await ctx.db.patch("kit_versions", id, { reviewedAt: now });
+		}
+	}
 	await dropContentReview(ctx, kit);
 	await ctx.db.patch("kits", kit._id, {
 		agreedPieces: [...new Set([...(kit.agreedPieces ?? []), ...pieces])],
 		coverKey: version.coverKey,
 		credit: review.credit,
-		listedAt: kit.shelf === "listed" ? kit.listedAt : now,
+		listedAt: listed ? kit.listedAt : now,
 		liveVersionId,
 		nothingLeft: undefined,
 		pendingVersionId: saved === version._id ? undefined : saved,

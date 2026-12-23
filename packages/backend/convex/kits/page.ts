@@ -386,7 +386,7 @@ export const get = query({
 				: {}),
 			isMaker,
 			kind:
-				makers.sharing || linkOnlyTo(kit, profile._id)
+				makers.sharing || linkOnlyTo(kit, version, profile._id)
 					? ("link_only" as const)
 					: ("shelf" as const),
 			kit: {
@@ -394,7 +394,7 @@ export const get = query({
 				forWhen: version.forWhen,
 				id: kit._id,
 				items,
-				maker: clientMaker(kit, profile._id),
+				maker: clientMaker(kit, { version, viewerId: profile._id }),
 				name: version.name,
 				needs: await clientNeeds(ctx, kit.needs),
 				...(remix ? { remixOf: remix } : {}),

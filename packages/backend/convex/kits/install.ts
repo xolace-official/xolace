@@ -189,7 +189,10 @@ export const add = mutation({
 		if (!listed) {
 			return closed;
 		}
-		if (linkOnlyTo(listed.kit, profile._id) && !acknowledgedUnreviewed) {
+		if (
+			linkOnlyTo(listed.kit, listed.version, profile._id) &&
+			!acknowledgedUnreviewed
+		) {
 			return needsAcknowledgement;
 		}
 		const source = possibleSource(sent.source, linked !== null);
@@ -464,10 +467,14 @@ export const restoreItem = mutation({
 		if (!(wasRemoved && kit && KEPT_FOR_COPIES.has(kit.shelf))) {
 			return closed;
 		}
-		if (linkOnlyTo(kit, profile._id) && !acknowledgedUnreviewed) {
+		const version = await restoredFrom(ctx, kit, install);
+		if (
+			version &&
+			linkOnlyTo(kit, version, profile._id) &&
+			!acknowledgedUnreviewed
+		) {
 			return needsAcknowledgement;
 		}
-		const version = await restoredFrom(ctx, kit, install);
 		const item = version?.items.find((i) => i.itemKey === itemKey);
 		if (!(version && item)) {
 			return unavailable;
@@ -545,7 +552,9 @@ export const updateSummary = query({
 					? { takes: change.takes }
 					: {}),
 			})),
-			...(linkOnlyTo(kit, profile._id) ? { linkOnly: true as const } : {}),
+			...(linkOnlyTo(kit, next, profile._id)
+				? { linkOnly: true as const }
+				: {}),
 			name: next.name,
 			version: next.number,
 		};
@@ -605,7 +614,10 @@ export const applyUpdate = mutation({
 		if (!update) {
 			return closed;
 		}
-		if (linkOnlyTo(update.kit, profile._id) && !args.acknowledgedUnreviewed) {
+		if (
+			linkOnlyTo(update.kit, update.next, profile._id) &&
+			!args.acknowledgedUnreviewed
+		) {
 			return needsAcknowledgement;
 		}
 		if (update.next.number !== args.version) {

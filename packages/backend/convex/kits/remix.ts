@@ -1,32 +1,38 @@
 import type { Infer } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
+import { linkOnlyTo } from "./links";
 import type { clientMakerValidator, remixOfValidator } from "./validators";
 
 export type ClientMaker = Infer<typeof clientMakerValidator>;
 
 /**
- * The maker as `viewerId` sees them. Off the shelf a person is their first name
- * and nothing more: a campus and "Xolacer" are for a reviewed kit (#1240). A
+ * The maker as a viewer sees them on the version they have; with no `seen`, as
+ * the shelf shows them. On words Xolace hasn't checked a person is their first
+ * name and nothing more: a campus and "Xolacer" are for a reviewed kit (#1240). A
  * maker who stopped sharing isn't told their own kit is by "a former maker".
  */
 export function clientMaker(
 	kit: Doc<"kits">,
-	viewerId?: Id<"emotional_profiles">
+	seen?: {
+		version: Doc<"kit_versions">;
+		viewerId: Id<"emotional_profiles">;
+	}
 ): ClientMaker {
 	const { credit } = kit;
+	const unchecked =
+		kit.shelf === "none" ||
+		(seen !== undefined && linkOnlyTo(kit, seen.version, seen.viewerId));
 	const type =
-		kit.shelf === "none" && kit.makerType === "xolacer"
-			? "user"
-			: kit.makerType;
+		unchecked && kit.makerType === "xolacer" ? "user" : kit.makerType;
 	const ownFormer =
 		credit?.kind === "former" &&
-		viewerId !== undefined &&
-		kit.makerUserId === viewerId;
+		seen !== undefined &&
+		kit.makerUserId === seen.viewerId;
 	if (!credit || ownFormer) {
 		return { type };
 	}
-	return credit.kind === "person" && kit.shelf === "none"
+	return credit.kind === "person" && unchecked
 		? { credit: { firstName: credit.firstName, kind: "person" }, type }
 		: { credit, type };
 }

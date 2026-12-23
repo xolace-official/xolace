@@ -123,20 +123,29 @@ export async function restoredFrom(
 		kit.makerUserId === install.emotionalProfileId
 			? kit.pendingVersionId
 			: undefined;
-	const current = linkOnlyTo(kit, install.emotionalProfileId)
+	const byLink =
+		kit.shelf === "none" && kit.makerUserId !== install.emotionalProfileId;
+	const current = byLink
 		? await versionForHolder(ctx, install)
 		: (saved ?? kit.liveVersionId);
 	return await ctx.db.get("kit_versions", current ?? install.versionId);
 }
 
 /**
- * Whether this kit is link-only to this person: off the shelf, so never
- * checked by Xolace, and someone else's. Their own kit asks them nothing.
+ * Whether this version is link-only to this person: words Xolace never checked,
+ * in someone else's kit. It's the version that counts, not the kit: a copy
+ * added by link stays so once the kit is on the shelf, until its holder takes a
+ * version that was reviewed (#1245). Their own kit asks them nothing.
  */
 export const linkOnlyTo = (
-	kit: Pick<Doc<"kits">, "makerUserId" | "shelf">,
+	kit: Pick<Doc<"kits">, "liveVersionId" | "makerUserId" | "shelf">,
+	version: Pick<Doc<"kit_versions">, "_id" | "reviewedAt">,
 	profileId: Id<"emotional_profiles">
-): boolean => kit.shelf === "none" && kit.makerUserId !== profileId;
+): boolean =>
+	kit.makerUserId !== profileId &&
+	(kit.shelf === "none" ||
+		// The live one may have been listed before `reviewedAt` was kept.
+		(version.reviewedAt === undefined && version._id !== kit.liveVersionId));
 
 /**
  * A withdrawal of a link-only kit: its link closes for good and its maker's

@@ -107,10 +107,10 @@ export async function kitCard(
 		coverKey: version.coverKey,
 		id: kit._id,
 		itemKinds: version.items.map((i) => i.kind),
-		...(viewerId && linkOnlyTo(kit, viewerId)
+		...(viewerId && linkOnlyTo(kit, version, viewerId)
 			? { linkOnly: true as const }
 			: {}),
-		maker: clientMaker(kit, viewerId),
+		maker: clientMaker(kit, viewerId && { version, viewerId }),
 		name: version.name,
 		needs: await clientNeeds(ctx, kit.needs),
 		...(remix ? { remixOf: remix } : {}),
