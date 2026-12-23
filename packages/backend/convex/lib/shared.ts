@@ -413,6 +413,12 @@ export const KIT_CAMPUSES = [
  */
 export const KIT_CONSENT_VERSIONS = ["shelf.v1"] as const;
 
+/** What an admin types about the partner a kit is made with (#1246). */
+export const KIT_PARTNER_LIMITS = {
+	keptAtMaxChars: 200,
+	nameMaxChars: 60,
+} as const;
+
 /** Reviewing a kit for the shelf (#1193). */
 export const KIT_REVIEW = {
 	/** What a maker writes when they appeal a rejection (#1245). */

@@ -10,7 +10,7 @@ import {
 import { awardAchievement } from "../achievements/award";
 import { requireAuth } from "../lib/auth";
 import { clientNow, queryNowArg } from "../lib/queryClock";
-import { KIT_COVER_KEYS, KIT_LIMITS, KIT_TIMER_MINUTES } from "../lib/shared";
+import { KIT_LIMITS } from "../lib/shared";
 import { memoryAccess, ownToolChain } from "../memory/gate";
 import { captureKit, madeFromSent } from "./analytics";
 import { contentAvailable } from "./content";
@@ -33,19 +33,18 @@ import {
 	refused,
 	unavailable,
 } from "./installItems";
-import { fitsLimit, fitWords } from "./itemWords";
+import { keptKit, needsFit, stableKeys } from "./kept";
 import { lighterToday } from "./lighterToday";
 import { noteRemix } from "./notices";
 import { addMakerTools } from "./ownTools";
 import { ownKit } from "./read";
 import { kitsEnabled } from "./switch";
-import { moveMakersCopy, sameKit, sameOpens, sameWords } from "./updates";
+import { moveMakersCopy, sameKit, sameWords } from "./updates";
 import {
 	clientNeedValidator,
 	draftToolValidator,
 	editingItemValidator,
 	type KitItem,
-	type MadeItem,
 	madeFromValidator,
 	madeItemValidator,
 } from "./validators";
@@ -224,43 +223,6 @@ export const draftInput = internalQuery({
 	returns: draftInputResult,
 });
 
-/** The item as it's kept (`fitWords`), by the key it's to have; null past a limit. */
-function keptItem(item: MadeItem, itemKey: string): KitItem | null {
-	const words = fitWords(item);
-	const note = item.note?.trim();
-	if (
-		!(
-			words &&
-			fitsLimit(note ?? "", KIT_LIMITS.noteMaxChars, 0) &&
-			actionFits(item)
-		)
-	) {
-		return null;
-	}
-	const { note: _, toolId: __, ...rest } = item;
-	return { ...rest, ...words, ...(note ? { note } : {}), itemKey };
-}
-
-/** The kit's own words and items as they're kept; null past a limit the app also holds. */
-function keptKit(
-	kit: { coverKey: string; forWhen: string; items: MadeItem[]; name: string },
-	keyOf: (item: MadeItem) => string
-) {
-	const name = kit.name.trim();
-	const forWhen = kit.forWhen.trim();
-	const items = kit.items
-		.map((item) => keptItem(item, keyOf(item)))
-		.filter((item) => item !== null);
-	const fits =
-		fitsLimit(name, KIT_LIMITS.nameMaxChars) &&
-		fitsLimit(forWhen, KIT_LIMITS.forWhenMaxChars) &&
-		KIT_COVER_KEYS.some((key) => key === kit.coverKey) &&
-		items.length === kit.items.length &&
-		items.length >= KIT_LIMITS.itemsMin &&
-		items.length <= KIT_LIMITS.itemsMax;
-	return fits ? { coverKey: kit.coverKey, forWhen, items, name } : null;
-}
-
 /** What each item opens is there for the maker to give; a piece only their own. */
 export async function allThere(
 	ctx: QueryCtx,
@@ -277,21 +239,6 @@ export async function allThere(
 		}
 	}
 	return true;
-}
-
-function actionFits(item: MadeItem): boolean {
-	const action = item.kind === "plain" ? item.action : undefined;
-	if (action?.kind === "timer") {
-		return (
-			Number.isInteger(action.minutes) &&
-			action.minutes >= KIT_TIMER_MINUTES.min &&
-			action.minutes <= KIT_TIMER_MINUTES.max
-		);
-	}
-	return (
-		action === undefined ||
-		fitsLimit(action.slot.trim(), KIT_LIMITS.itemFieldMaxChars)
-	);
 }
 
 /**
@@ -316,18 +263,6 @@ async function ownToolsOf(
 		}
 	}
 	return own;
-}
-
-async function needsFit(ctx: QueryCtx, slugs: string[]): Promise<boolean> {
-	if (
-		slugs.length < KIT_LIMITS.needsMin ||
-		slugs.length > KIT_LIMITS.needsMax ||
-		new Set(slugs).size !== slugs.length
-	) {
-		return false;
-	}
-	const known = new Set((await activeNeeds(ctx)).map((need) => need.slug));
-	return slugs.every((slug) => known.has(slug));
 }
 
 /** A Xolacer's kit says so, like the rest of what they make here. */
@@ -578,15 +513,7 @@ export const saveVersion = mutation({
 		}
 		const { install, kit, version: saved } = found;
 		const before = new Map(saved.items.map((item) => [item.itemKey, item]));
-		const taken = new Set<string>();
-		const kept = keptKit(args, (item) => {
-			const was = item.itemKey ? before.get(item.itemKey) : undefined;
-			if (was && !taken.has(was.itemKey) && sameOpens(was, item)) {
-				taken.add(was.itemKey);
-				return was.itemKey;
-			}
-			return crypto.randomUUID();
-		});
+		const kept = keptKit(args, stableKeys(before));
 		if (!kept) {
 			return invalid;
 		}

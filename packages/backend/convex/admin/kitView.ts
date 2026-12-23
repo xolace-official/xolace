@@ -10,6 +10,7 @@ import {
 	clientNeedValidator,
 	creditValidator,
 	makerTypeValidator,
+	partnerApprovalValidator,
 	reviewKindValidator,
 	reviewReasonValidator,
 	reviewStateValidator,
@@ -80,6 +81,8 @@ export const staffReviewValidator = v.object({
 	/** Unset on a kit's first way onto the shelf. */
 	kind: v.optional(reviewKindValidator),
 	note: v.optional(v.string()),
+	/** On a partner's kit: when they approved this wording, and where that's kept. */
+	partnerApproval: v.optional(partnerApprovalValidator),
 	reason: v.optional(reviewReasonValidator),
 	rulesVersion: v.optional(v.string()),
 	state: reviewStateValidator,
@@ -98,6 +101,7 @@ export const staffReview = (
 	id: review._id,
 	kind: review.kind,
 	note: review.note,
+	partnerApproval: review.partnerApproval,
 	reason: review.reason,
 	rulesVersion: review.rulesVersion,
 	state: review.state,

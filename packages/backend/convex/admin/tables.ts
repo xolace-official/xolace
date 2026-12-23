@@ -11,7 +11,9 @@ export const adminTables = {
 			v.literal("memory_backfill_started"),
 			v.literal("memory_backfill_paused"),
 			v.literal("memory_backfill_resumed"),
-			v.literal("kit_needs_retag")
+			v.literal("kit_needs_retag"),
+			v.literal("kit_enter"),
+			v.literal("kit_withdraw")
 		),
 		adminClerkUserId: v.string(),
 		at: v.number(),

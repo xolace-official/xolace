@@ -31,6 +31,17 @@ export const creditValidator = v.union(
 );
 export type KitCredit = Infer<typeof creditValidator>;
 
+/**
+ * "Wording approved in writing by ‹partner› on ‹date›", as the admin who entered
+ * a version of a partner's kit says it (#1246), for staff alone.
+ */
+export const partnerApprovalValidator = v.object({
+	/** The day on the letter or email: "2026-12-18". */
+	approvedOn: v.string(),
+	/** Where the team keeps it: nothing is uploaded. */
+	keptAt: v.string(),
+});
+
 /** Who on the team changed something, by their Clerk id, and when. */
 export const changeValidator = v.object({ at: v.number(), by: v.string() });
 

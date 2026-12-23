@@ -122,7 +122,7 @@ export async function ownTools(
 }
 
 /** "let_it_land" as a name: an exercise's title is its key. */
-const exerciseName = (title: string) =>
+export const exerciseName = (title: string) =>
 	fits(title.replaceAll("_", " "), KIT_LIMITS.itemFieldMaxChars);
 
 /** Something of Xolace's a kit from scratch can hold, and what it is, in a line. */

@@ -7,6 +7,7 @@ import {
 	installSourceValidator,
 	kitItemValidator,
 	makerTypeValidator,
+	partnerApprovalValidator,
 	reviewKindValidator,
 	reviewNoticeValidator,
 	reviewReasonValidator,
@@ -177,6 +178,8 @@ export const kitsTables = {
 		makerUserId: v.optional(v.id("emotional_profiles")),
 		/** The reviewer's words to the maker. */
 		note: v.optional(v.string()),
+		/** On a partner's kit: that they approved this wording in writing (#1246). */
+		partnerApproval: v.optional(partnerApprovalValidator),
 		reason: v.optional(reviewReasonValidator),
 		/** The version of the review rules it was decided against. */
 		rulesVersion: v.optional(v.string()),

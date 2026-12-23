@@ -4,6 +4,7 @@ import type { Doc } from "../_generated/dataModel";
 import { internalMutation, type MutationCtx } from "../_generated/server";
 import { KIT_REVIEW } from "../lib/shared";
 import { contentAvailable } from "./content";
+import { decidedOn } from "./reviews";
 
 /**
  * Kits on the shelf whose content went away (#1245, #1183): an exercise switched
@@ -19,6 +20,18 @@ import { contentAvailable } from "./content";
 
 const KITS_PER_RUN = 20;
 
+/** The admin who entered this version, on a team or partner kit. */
+async function whoEntered(
+	ctx: MutationCtx,
+	version: Doc<"kit_versions">
+): Promise<string | undefined> {
+	for await (const review of decidedOn(ctx, version.kitId)) {
+		if (review.versionId === version._id && review.enteredBy) {
+			return review.enteredBy;
+		}
+	}
+}
+
 async function openContentReview(
 	ctx: MutationCtx,
 	kit: Doc<"kits">,
@@ -28,6 +41,8 @@ async function openContentReview(
 	const now = Date.now();
 	const contentReviewId = await ctx.db.insert("kit_reviews", {
 		dueAt: now + KIT_REVIEW.dueMs,
+		// Whoever entered a team or partner kit doesn't decide on it here either.
+		enteredBy: await whoEntered(ctx, version),
 		goneItems: gone,
 		kind: "content_gone",
 		kitId: kit._id,
