@@ -4,7 +4,7 @@ import { memoryAccess, ownToolOnChain } from "../memory/gate";
 import { beingErased } from "../memory/items";
 import { isKitTool } from "../memory/kitTools";
 import { addKitTool } from "../memory/tools";
-import { installOf } from "./installItems";
+import { installOf, makersItem } from "./installItems";
 import { purgeItemTool } from "./purge";
 import type { InstallItem } from "./validators";
 
@@ -83,6 +83,28 @@ export async function keepMakerTools(
 }
 
 /**
+ * A maker with no copy put tools of theirs in the kit: it keeps those too, each
+ * tool once, by the item in the kit that stands for it now.
+ */
+export async function addMakerTools(
+	ctx: MutationCtx,
+	{ _id, makerTools = [] }: Doc<"kits">,
+	items: readonly { itemKey: string }[],
+	added: ReadonlyMap<string, Id<"memory_items">>
+): Promise<void> {
+	const inKit = new Set(items.map((item) => item.itemKey));
+	const again = new Set(added.values());
+	const kept = makerTools.filter(
+		(t) => inKit.has(t.itemKey) || !again.has(t.toolId)
+	);
+	const held = new Set(kept.map((t) => t.toolId));
+	const fresh = [...added]
+		.filter(([, toolId]) => !held.has(toolId))
+		.map(([itemKey, toolId]) => ({ itemKey, toolId }));
+	await ctx.db.patch("kits", _id, { makerTools: [...kept, ...fresh] });
+}
+
+/**
  * A maker adds their own kit back: by item key, the tools of theirs its items
  * stand for again (`own`), and those they no longer hold (`gone`), in case a
  * forget is undone.
@@ -148,13 +170,7 @@ export async function ownToolsGone(
 		if (left) {
 			return left === entry.toolId ? null : { ...entry, toolId: left };
 		}
-		const version = await ctx.db
-			.query("kit_versions")
-			.withIndex("by_kit_and_number", (q) =>
-				q.eq("kitId", install.kitId).eq("number", entry.version)
-			)
-			.unique();
-		const item = version?.items.find((i) => i.itemKey === entry.itemKey);
+		const item = await makersItem(ctx, install.kitId, entry);
 		if (!item) {
 			return null;
 		}

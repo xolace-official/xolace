@@ -14,17 +14,23 @@ type DraftItem = KitDraft["draft"]["items"][number];
 export type ItemSuggestion = NonNullable<DraftItem["suggestion"]>;
 type SaveArgs = FunctionArgs<typeof api.kits.make.save>;
 type SavedItem = SaveArgs["items"][number];
-/** The three ways into the maker: from their tools, from scratch, or a remix. */
-export type MadeFrom = SaveArgs["from"];
+/** The three ways to make a kit: from their tools, from scratch, or a remix. */
+type MadeFrom = SaveArgs["from"];
+/** Every way into the maker: making one, or changing one they made (#1243). */
+export type MakeFrom = MadeFrom | "edit";
 export type ItemAction = Extract<SavedItem, { kind: "plain" }>["action"];
 
-export const madeFrom = (param: string | undefined): MadeFrom =>
-	param === "scratch" || param === "remix" ? param : "tools";
+export const makeFrom = (param: string | undefined): MakeFrom =>
+	param === "scratch" || param === "remix" || param === "edit"
+		? param
+		: "tools";
 
 export interface MakeItem extends DraftItem {
 	action?: ItemAction;
 	/** Where it's listed: their own, from the kit remixed, or from Xolace. */
 	from: "yours" | "kit" | "xolace";
+	/** The kit's own key for it, on a kit being changed: people's copies follow it. */
+	itemKey?: string;
 	/** They kept their words over the suggestion. */
 	kept?: boolean;
 	/** Why it helped them: shown with the item, and never kept as a tool's words. */
@@ -40,10 +46,14 @@ export interface MakeKit {
 	/** The "for when…" line the draft came with: only one they wrote since is checked. */
 	draftedForWhen: string;
 	forWhen: string;
-	from: MadeFrom;
+	from: MakeFrom;
 	items: MakeItem[];
 	name: string;
 	needs: string[];
+	/** Changing a kit that's on the shelf: only a review gets it to anyone else (#1245). */
+	onShelf?: true;
+	/** Changing a kit: the version it started from, which the save names. */
+	versionId?: string;
 	/** False when Xolace never looked over the words. */
 	wordsChecked: boolean;
 }
@@ -78,7 +88,7 @@ const defaultHowToTell = (kind: string): string =>
 		? MAKE_KIT.defaults[kind as keyof typeof MAKE_KIT.defaults].howToTell
 		: "";
 
-function listedUnder(item: DraftItem, from: MadeFrom): MakeItem["from"] {
+function listedUnder(item: DraftItem, from: MakeFrom): MakeItem["from"] {
 	if (from === "remix") {
 		return "kit";
 	}
@@ -87,7 +97,7 @@ function listedUnder(item: DraftItem, from: MadeFrom): MakeItem["from"] {
 
 export function kitFromDraft(
 	{ draft, wordsChecked }: KitDraft,
-	from: MadeFrom = "tools"
+	from: MakeFrom = "tools"
 ): MakeKit {
 	return {
 		...draft,
@@ -125,9 +135,21 @@ export const toLookAt = (kit: MakeKit) =>
 const keptWords = (kit: MakeKit) =>
 	inKit(kit).filter((item) => item.suggestion && item.kept);
 
+/** What the overview says over the kit: how it came to be, or what saving does. */
+export function overviewLine({ from, onShelf, wordsChecked }: MakeKit): string {
+	const { drafted, undrafted } = MAKE_KIT.overview;
+	if (onShelf) {
+		return undrafted.editOnShelf;
+	}
+	return (wordsChecked ? drafted : undrafted)[from];
+}
+
 /** Where the words stand, in a line. */
 export function wordsLine(kit: MakeKit): string {
 	const { words } = MAKE_KIT.overview;
+	if (kit.from === "edit") {
+		return kit.onShelf ? words.editOnShelf : words.edit;
+	}
 	if (!kit.wordsChecked) {
 		return words.unchecked;
 	}
@@ -205,7 +227,8 @@ export function footerLine(kit: MakeKit): string {
 export function whatsMissing(
 	kit: MakeKit
 ): { say: string; step: MakeStep } | null {
-	if (kit.forWhen.trim() === "" || kit.needs.length < KIT_LIMITS.needsMin) {
+	const noNeeds = kit.from !== "edit" && kit.needs.length < KIT_LIMITS.needsMin;
+	if (kit.forWhen.trim() === "" || noNeeds) {
 		return { say: MAKE_KIT.missing.when, step: "when" };
 	}
 	if (stillNeeded(kit) > 0) {
@@ -224,12 +247,15 @@ export function stepReady(kit: MakeKit, step: MakeStep): boolean {
 	return step === "words" || whatsMissing(kit)?.step !== step;
 }
 
-function savedItem(item: MakeItem): SavedItem {
+export function savedItem(item: MakeItem): SavedItem {
+	// On a kit being changed, the server keeps an item's old flags with its old words.
+	const keptFlags = item.suggestion?.flags;
 	const words = {
 		draftedBy: item.draftedBy,
 		howToTell: item.howToTell,
 		// A flag never answered was kept too: they saved over it.
-		...(item.suggestion ? { keptFlags: item.suggestion.flags } : {}),
+		...(item.itemKey ? { itemKey: item.itemKey } : {}),
+		...(keptFlags ? { keptFlags } : {}),
 		name: item.name,
 		...(item.note ? { note: item.note } : {}),
 		steps: item.steps,
@@ -262,15 +288,21 @@ function startOfToday(at: number): number {
 export function saveArgs(
 	kit: MakeKit,
 	{
+		from,
 		now,
 		prompted,
 		remixOfKitId,
-	}: { now: number; prompted: boolean; remixOfKitId?: string }
+	}: {
+		from: MadeFrom;
+		now: number;
+		prompted: boolean;
+		remixOfKitId?: string;
+	}
 ): SaveArgs {
 	return {
 		coverKey: kit.coverKey,
 		forWhen: kit.forWhen,
-		from: kit.from,
+		from,
 		items: inKit(kit).map(savedItem),
 		name: kit.name,
 		needs: kit.needs,

@@ -103,6 +103,12 @@ export const rateLimiter = new RateLimiter(components.rateLimiter, {
 	/** Checks of a kit's words before its link goes out (#1240); past it, no link they'd need one for. */
 	kitShareCheck: { kind: "fixed window", period: DAY, rate: 20 },
 
+	/** Readings of a kit's wording as its maker opens the shelf consent (#1244); past it, submitting reads it. */
+	kitShelfWording: { kind: "fixed window", period: DAY, rate: 20 },
+
+	/** Kits sent for review (#1244), ones taken back too; each also spends a `kitShareCheck`. */
+	kitSubmit: { kind: "fixed window", period: DAY, rate: 10 },
+
 	letterCheck: { kind: "fixed window", period: DAY, rate: 20 },
 
 	notification: { kind: "fixed window", period: DAY, rate: 1 },

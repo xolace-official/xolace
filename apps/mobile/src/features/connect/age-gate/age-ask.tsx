@@ -32,7 +32,7 @@ export function AgeAsk() {
 	const picked = state.dateOfBirth !== null;
 	return (
 		<View>
-			<AgeHeading body={AGE.ask.lead} title={AGE.ask.title} />
+			<AgeHeading body={AGE.ask.lead[state.surface]} title={AGE.ask.title} />
 			<View className="mt-4.5">
 				<DateOfBirthPicker
 					onChange={actions.setDateOfBirth}

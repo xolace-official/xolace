@@ -65,6 +65,57 @@ export const wordingFlagValidator = v.union(
 );
 export type WordingFlag = Infer<typeof wordingFlagValidator>;
 
+/** Why a review didn't put a kit on the shelf: the codes of `KIT_REVIEW_REASONS`. */
+export const reviewReasonValidator = v.union(
+	v.literal("content_gone"),
+	v.literal("eating_disorders"),
+	v.literal("extreme_cold"),
+	v.literal("fasting"),
+	v.literal("health_claim"),
+	v.literal("medication"),
+	v.literal("names_condition"),
+	v.literal("names_person"),
+	v.literal("self_harm"),
+	v.literal("something_else"),
+	v.literal("substances")
+);
+
+/** What a review decides. */
+export const reviewOutcomeValidator = v.union(
+	v.literal("approved"),
+	v.literal("changes_asked"),
+	v.literal("rejected")
+);
+export type ReviewOutcome = Infer<typeof reviewOutcomeValidator>;
+
+/** Where a review stands; `taken_back` by its maker before anyone decided. */
+export const reviewStateValidator = v.union(
+	v.literal("waiting"),
+	v.literal("taken_back"),
+	reviewOutcomeValidator
+);
+
+/**
+ * What a review is about, when it isn't a kit's first way onto the shelf
+ * (#1245): `update`, a new version of a kit on it; `content_gone`, one the
+ * server opened itself, since something the listed version opens is gone.
+ */
+export const reviewKindValidator = v.union(
+	v.literal("update"),
+	v.literal("content_gone")
+);
+
+/** What a maker is told a review decided; an app skips one it doesn't know. */
+export const reviewNoticeValidator = v.union(
+	reviewOutcomeValidator,
+	v.literal("appeal_rejected"),
+	v.literal("content_changes_asked"),
+	v.literal("update_approved"),
+	v.literal("update_changes_asked"),
+	v.literal("update_rejected")
+);
+export type ReviewNotice = Infer<typeof reviewNoticeValidator>;
+
 /** Who wrote an item's words, and which of Xolace's flags the maker kept. */
 const itemProvenance = {
 	draftedBy: v.union(v.literal("xolace"), v.literal("maker")),
@@ -90,6 +141,39 @@ export const plainActionValidator = v.union(
 	/** A slot the installer fills from their own people, e.g. "someone who makes you laugh". */
 	v.object({ kind: v.literal("reach_out"), slot: v.string() })
 );
+
+/**
+ * What Xolace flags in an item's words, and its wording for them, whole
+ * fields, to take or leave. A flag can come with no wording at all.
+ */
+export const suggestionValidator = v.object({
+	action: v.optional(plainActionValidator),
+	flags: v.array(wordingFlagValidator),
+	howToTell: v.optional(v.string()),
+	name: v.optional(v.string()),
+	/** Only before a kit is submitted (#1244): a draft has no notes yet. */
+	note: v.optional(v.string()),
+	/** Their words it flagged ("Kofi"); empty when it didn't say which. */
+	says: v.array(v.string()),
+	steps: v.optional(v.array(v.string())),
+	whenToUse: v.optional(v.string()),
+});
+
+/** New words for the kit's name or its "for when…" line, if Xolace has some. */
+const newWords = v.object({ xolaces: v.optional(v.string()) });
+
+/**
+ * What still mentions things only the maker knows, before a kit goes to review
+ * (#1244): each part to change, with Xolace's words for it where it has some.
+ */
+export const kitWordingValidator = v.object({
+	forWhen: v.optional(newWords),
+	items: v.array(
+		v.object({ itemKey: v.string(), suggestion: suggestionValidator })
+	),
+	name: v.optional(newWords),
+});
+export type KitWording = Infer<typeof kitWordingValidator>;
 
 export const kitItemValidator = v.union(
 	v.object({
@@ -117,6 +201,8 @@ export const kitItemValidator = v.union(
 const madeItem = {
 	...itemWords,
 	...itemProvenance,
+	/** Editing a kit (`saveVersion`): the item it was, by its key; `save` ignores it. */
+	itemKey: v.optional(v.string()),
 	/** The maker's own tool it was drafted from: they keep that, not a copy. */
 	toolId: v.optional(v.id("memory_items")),
 };
@@ -168,6 +254,16 @@ export const draftToolValidator = v.object({
 	/** The tool it's drafted from, sent back on save. */
 	toolId: v.optional(v.id("memory_items")),
 	whenToUse: v.string(),
+});
+
+/** One item of a kit its maker is editing (`make.editing`): its key goes back on save. */
+export const editingItemValidator = v.object({
+	...draftToolValidator.fields,
+	draftedBy: itemProvenance.draftedBy,
+	/** Unset on what it doesn't hold yet: the maker's other tools. */
+	itemKey: v.optional(v.string()),
+	keptFlags: itemProvenance.keptFlags,
+	note: itemWords.note,
 });
 
 /** Which way into the maker a kit started from (#1191): one maker, one draft. */
@@ -224,6 +320,7 @@ export const installItemValidator = v.object({
 	timerMinutes: v.optional(v.number()),
 	/** The tool chain the item became, or is (`own`): its first version's id. */
 	toolId: v.id("memory_items"),
+	/** Set while the words are their own, not the maker's (`./edits.ts`). */
 	userEditedAt: v.optional(v.number()),
 	/** The kit version this item last took its words from. */
 	version: v.number(),

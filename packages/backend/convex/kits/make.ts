@@ -25,13 +25,25 @@ import {
 	xolaceItems,
 } from "./draftSources";
 import { installVersion } from "./install";
-import { closed, unavailable } from "./installItems";
+import {
+	closed,
+	done,
+	installOf,
+	itemChangeResult,
+	refused,
+	unavailable,
+} from "./installItems";
+import { fitsLimit, fitWords } from "./itemWords";
 import { lighterToday } from "./lighterToday";
 import { noteRemix } from "./notices";
+import { addMakerTools } from "./ownTools";
+import { ownKit } from "./read";
 import { kitsEnabled } from "./switch";
+import { moveMakersCopy, sameKit, sameOpens, sameWords } from "./updates";
 import {
 	clientNeedValidator,
 	draftToolValidator,
+	editingItemValidator,
 	type KitItem,
 	type MadeItem,
 	madeFromValidator,
@@ -206,37 +218,59 @@ export const draftInput = internalQuery({
 	returns: draftInputResult,
 });
 
-const fitsLimit = (text: string, max: number, min = 1) =>
-	text.length >= min && text.length <= max;
-
-/** The item as it's kept: trimmed, empty steps gone; null past a limit (#1183). */
-function keptItem(item: MadeItem): KitItem | null {
-	const field = KIT_LIMITS.itemFieldMaxChars;
-	const steps = item.steps.map((s) => s.trim()).filter((s) => s !== "");
+/** The item as it's kept (`fitWords`), by the key it's to have; null past a limit. */
+function keptItem(item: MadeItem, itemKey: string): KitItem | null {
+	const words = fitWords(item);
 	const note = item.note?.trim();
-	const words = {
-		howToTell: item.howToTell.trim(),
-		name: item.name.trim(),
-		steps,
-		whenToUse: item.whenToUse.trim(),
-	};
-	const wordsFit =
-		fitsLimit(words.name, field) &&
-		fitsLimit(words.whenToUse, field) &&
-		fitsLimit(words.howToTell, field, 0) &&
-		fitsLimit(note ?? "", KIT_LIMITS.noteMaxChars, 0) &&
-		steps.length <= KIT_LIMITS.stepsMax &&
-		steps.every((step) => fitsLimit(step, KIT_LIMITS.stepMaxChars));
-	if (!(wordsFit && actionFits(item))) {
+	if (
+		!(
+			words &&
+			fitsLimit(note ?? "", KIT_LIMITS.noteMaxChars, 0) &&
+			actionFits(item)
+		)
+	) {
 		return null;
 	}
 	const { note: _, toolId: __, ...rest } = item;
-	return {
-		...rest,
-		...words,
-		...(note ? { note } : {}),
-		itemKey: crypto.randomUUID(),
-	};
+	return { ...rest, ...words, ...(note ? { note } : {}), itemKey };
+}
+
+/** The kit's own words and items as they're kept; null past a limit the app also holds. */
+function keptKit(
+	kit: { coverKey: string; forWhen: string; items: MadeItem[]; name: string },
+	keyOf: (item: MadeItem) => string
+) {
+	const name = kit.name.trim();
+	const forWhen = kit.forWhen.trim();
+	const items = kit.items
+		.map((item) => keptItem(item, keyOf(item)))
+		.filter((item) => item !== null);
+	const fits =
+		fitsLimit(name, KIT_LIMITS.nameMaxChars) &&
+		fitsLimit(forWhen, KIT_LIMITS.forWhenMaxChars) &&
+		KIT_COVER_KEYS.some((key) => key === kit.coverKey) &&
+		items.length === kit.items.length &&
+		items.length >= KIT_LIMITS.itemsMin &&
+		items.length <= KIT_LIMITS.itemsMax;
+	return fits ? { coverKey: kit.coverKey, forWhen, items, name } : null;
+}
+
+/** What each item opens is there for the maker to give; a piece only their own. */
+export async function allThere(
+	ctx: QueryCtx,
+	profileId: Id<"emotional_profiles">,
+	items: KitItem[]
+): Promise<boolean> {
+	for (const item of items) {
+		const there =
+			item.kind === "piece"
+				? await ownReadyPiece(ctx, profileId, item.contentKey)
+				: await contentAvailable(ctx, item);
+		if (!there) {
+			return false;
+		}
+	}
+	return true;
 }
 
 function actionFits(item: MadeItem): boolean {
@@ -350,30 +384,13 @@ export const save = mutation({
 		if (!kitsEnabled()) {
 			return closed;
 		}
-		const name = args.name.trim();
-		const forWhen = args.forWhen.trim();
-		const items = args.items.map(keptItem).filter((item) => item !== null);
-		if (
-			!(
-				fitsLimit(name, KIT_LIMITS.nameMaxChars) &&
-				fitsLimit(forWhen, KIT_LIMITS.forWhenMaxChars) &&
-				KIT_COVER_KEYS.some((key) => key === args.coverKey) &&
-				items.length === args.items.length &&
-				items.length >= KIT_LIMITS.itemsMin &&
-				items.length <= KIT_LIMITS.itemsMax &&
-				(await needsFit(ctx, args.needs))
-			)
-		) {
+		const kept = keptKit(args, () => crypto.randomUUID());
+		if (!(kept && (await needsFit(ctx, args.needs)))) {
 			return invalid;
 		}
-		for (const item of items) {
-			const there =
-				item.kind === "piece"
-					? await ownReadyPiece(ctx, profile._id, item.contentKey)
-					: await contentAvailable(ctx, item);
-			if (!there) {
-				return unavailable;
-			}
+		const { items } = kept;
+		if (!(await allThere(ctx, profile._id, items))) {
+			return unavailable;
 		}
 		const original =
 			args.from === "remix"
@@ -395,12 +412,10 @@ export const save = mutation({
 		const version = { items, number: 1 };
 		const versionId = await ctx.db.insert("kit_versions", {
 			...version,
-			coverKey: args.coverKey,
+			...kept,
 			createdAt: now,
-			forWhen,
 			kitId,
 			language: "en",
-			name,
 			needs: args.needs,
 		});
 		await ctx.db.patch("kits", kitId, { liveVersionId: versionId });
@@ -438,4 +453,211 @@ export const save = mutation({
 		};
 	},
 	returns: saveResult,
+});
+
+/**
+ * A kit of theirs they may edit, in the version they last saved (`ownKit`), and
+ * not in review: the reviewer decides on the version they were sent, so it's
+ * taken back first (`review.takeBack`). `install` is
+ * null once they removed their own copy: people still hold theirs, so its maker
+ * can go on changing it.
+ */
+async function kitToEdit(
+	ctx: QueryCtx,
+	profileId: Id<"emotional_profiles">,
+	kitId: string
+) {
+	const id = kitsEnabled() ? ctx.db.normalizeId("kits", kitId) : null;
+	const own = await ownKit(
+		ctx,
+		id ? await ctx.db.get("kits", id) : null,
+		profileId
+	);
+	return own && !own.kit.pendingReviewId
+		? { ...own, install: await installOf(ctx, profileId, own.kit._id) }
+		: null;
+}
+
+/**
+ * A kit they made, as they edit it (#1243): the version they last saved, then the tools of
+ * theirs it doesn't hold, to add. Every item has the words it has for others.
+ * What they wrote on their own copy, or on a tool of theirs it stands for, may
+ * name people and never starts here. Null when it isn't theirs to edit.
+ */
+export const editing = query({
+	args: { kitId: v.string(), now: queryNowArg },
+	handler: async (ctx, args) => {
+		const { profile } = await requireAuth(ctx);
+		const found = await kitToEdit(ctx, profile._id, args.kitId);
+		if (!found) {
+			return null;
+		}
+		const { install, kit, version } = found;
+		const items: Infer<typeof editingItemValidator>[] = version.items.map(
+			(item) => ({ ...item, key: item.itemKey, picked: true })
+		);
+		const inKit = new Set(version.items.map((item) => item.itemKey));
+		const theirs = install
+			? install.items.filter((entry) => entry.own)
+			: (kit.makerTools ?? []);
+		const stoodFor = new Set<string>(
+			theirs.filter((t) => inKit.has(t.itemKey)).map((t) => t.toolId)
+		);
+		const { tools } = await ownTools(ctx, profile._id, {
+			atLeast: 0,
+			now: clientNow(args.now),
+		});
+		const access = await memoryAccess(ctx, profile._id, "rememberScreen");
+		for (const tool of tools) {
+			const chain =
+				tool.toolId &&
+				(await ownToolChain(ctx, access, tool.toolId, clientNow(args.now)));
+			if (!(chain && stoodFor.has(chain))) {
+				items.push({ ...tool, draftedBy: "maker", picked: false });
+			}
+		}
+		const { coverKey, forWhen, name } = version;
+		return {
+			coverKey,
+			forWhen,
+			items,
+			name,
+			...(kit.shelf === "listed" ? { onShelf: true as const } : {}),
+			versionId: version._id,
+		};
+	},
+	returns: v.union(
+		v.null(),
+		v.object({
+			coverKey: v.string(),
+			forWhen: v.string(),
+			items: v.array(editingItemValidator),
+			name: v.string(),
+			/** Listed: what they save waits for a review before anyone gets it (#1245). */
+			onShelf: v.optional(v.literal(true)),
+			/** The version this is, for `saveVersion`. */
+			versionId: v.id("kit_versions"),
+		})
+	),
+});
+
+/**
+ * Save changes to a kit they made (#1243): the next version, live at once off
+ * the shelf. On the shelf it waits as the pending one (#1245): what's listed, and
+ * everyone who has it, stays as it is until the maker sends it for review, which
+ * saving never does, and it's approved. Either way their own copy, if they kept one, moves to it. An item sent with its `itemKey` stays that item
+ * while it opens the same thing; opening something else makes it another one,
+ * so copies keep the old item and gain the new. The kit's needs are the team's
+ * to keep and don't change here. Nobody else is offered this version, and the
+ * link doesn't open it, until its maker sends it (`share.link`). Saving the
+ * same words again makes no version, and going back to the ones on the shelf
+ * leaves nothing to review. `closed` when it isn't theirs to edit, `changed`
+ * when they saved another version after the one this started from.
+ */
+export const saveVersion = mutation({
+	args: {
+		coverKey: v.string(),
+		forWhen: v.string(),
+		items: v.array(madeItemValidator),
+		kitId: v.string(),
+		name: v.string(),
+		/** The version they started from (`editing`): a later one is refused as `changed`. */
+		versionId: v.string(),
+	},
+	handler: async (ctx, { kitId, versionId: from, ...args }) => {
+		const { profile } = await requireAuth(ctx);
+		const found = await kitToEdit(ctx, profile._id, kitId);
+		if (!found) {
+			return closed;
+		}
+		const { install, kit, version: saved } = found;
+		const before = new Map(saved.items.map((item) => [item.itemKey, item]));
+		const taken = new Set<string>();
+		const kept = keptKit(args, (item) => {
+			const was = item.itemKey ? before.get(item.itemKey) : undefined;
+			if (was && !taken.has(was.itemKey) && sameOpens(was, item)) {
+				taken.add(was.itemKey);
+				return was.itemKey;
+			}
+			return crypto.randomUUID();
+		});
+		if (!kept) {
+			return invalid;
+		}
+		if (sameKit(kept, saved)) {
+			return done;
+		}
+		// Saved since, on another phone: this one would write over what that changed.
+		if (saved._id !== from) {
+			return refused("changed");
+		}
+		// What's gone since it was made stays as it is, drawn as unavailable, so
+		// it never stops them changing the rest.
+		const added = kept.items.filter((item) => !before.has(item.itemKey));
+		if (!(await allThere(ctx, profile._id, added))) {
+			return unavailable;
+		}
+		// What they kept over Xolace's suggestion was about the words it had then,
+		// and only making a kit suggests any: whatever the client sends is dropped,
+		// and the check at sending reads the new words (`privateParts`).
+		const items = kept.items.map((item) => {
+			const was = before.get(item.itemKey);
+			return {
+				...item,
+				keptFlags: was && sameWords(was, item) ? was.keptFlags : undefined,
+			};
+		});
+		const now = Date.now();
+		const own = await ownToolsOf(
+			ctx,
+			profile._id,
+			kept.items.flatMap(({ itemKey }, at) =>
+				before.has(itemKey) ? [] : [{ itemKey, toolId: args.items[at]?.toolId }]
+			),
+			now
+		);
+		// Not always the one they edited: a version can be left behind (`sameKit`).
+		const newest = await ctx.db
+			.query("kit_versions")
+			.withIndex("by_kit_and_number", (q) => q.eq("kitId", kit._id))
+			.order("desc")
+			.first();
+		const versionId = await ctx.db.insert("kit_versions", {
+			...kept,
+			createdAt: now,
+			items,
+			kitId: kit._id,
+			language: saved.language,
+			needs: kit.needs,
+			number: (newest ?? saved).number + 1,
+		});
+		if (kit.shelf === "listed") {
+			const listed =
+				kit.liveVersionId &&
+				(await ctx.db.get("kit_versions", kit.liveVersionId));
+			await ctx.db.patch("kits", kit._id, {
+				pendingVersionId:
+					listed && sameKit(kept, listed) ? undefined : versionId,
+			});
+		} else {
+			await ctx.db.patch("kits", kit._id, {
+				coverKey: kept.coverKey,
+				liveVersionId: versionId,
+			});
+		}
+		const version = await ctx.db.get("kit_versions", versionId);
+		if (version && install) {
+			await moveMakersCopy(ctx, install, { next: version, saved }, own);
+		} else if (own.size > 0) {
+			await addMakerTools(ctx, kit, items, own);
+		}
+		return done;
+	},
+	returns: v.union(
+		itemChangeResult,
+		v.object({
+			code: v.union(v.literal("invalid"), v.literal("changed")),
+			ok: v.literal(false),
+		})
+	),
 });

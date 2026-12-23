@@ -1,5 +1,9 @@
 import { KIT_LIMITS } from "@xolace/backend/shared";
 
+const CHANGING_IT =
+	"Your own copy changes when you save. Nobody else's does until you send the link again.";
+const CHANGING_A_SHELF_KIT =
+	"Your own copy changes when you save. Everyone else keeps the version on the shelf until we've checked the new one.";
 const FROM_THE_KIT =
 	"This starts from the kit you have, which stays as it is. Change anything, or save it.";
 
@@ -29,7 +33,7 @@ export const MAKE_KIT = {
 		title: "I hear you.",
 	},
 	closed: "Kits aren't available right now",
-	/** Remixing a kit that's gone since: no reason, as on its page. */
+	/** Remixing or changing a kit that's gone since: no reason, as on its page. */
 	closedRemix: "This kit isn't available anymore",
 	content: {
 		empty: "Nothing here yet.",
@@ -139,9 +143,12 @@ export const MAKE_KIT = {
 		button: "Make them a kit",
 		title: "What works for you",
 	},
+	/** Getting a kit of theirs ready to change (#1243). */
+	opening: "Opening your kit…",
 	overview: {
 		/** Where the draft came from, by the way in. */
 		drafted: {
+			edit: CHANGING_IT,
 			remix: FROM_THE_KIT,
 			scratch:
 				"Xolace picked what might fit. Change anything, or save it as it is.",
@@ -154,6 +161,8 @@ export const MAKE_KIT = {
 		saving: "Saving…",
 		toLookAt: (n: number) => `${n} to look at`,
 		undrafted: {
+			edit: CHANGING_IT,
+			editOnShelf: CHANGING_A_SHELF_KIT,
 			remix: FROM_THE_KIT,
 			scratch:
 				"Xolace couldn't pick anything this time. Put in what helps you, and give it a name.",
@@ -163,6 +172,8 @@ export const MAKE_KIT = {
 		walk: "Walk me through it",
 		whenIsIt: "When is it for?",
 		words: {
+			edit: "Xolace looks over the words when you send the link.",
+			editOnShelf: "Xolace looks over the words when you send it for review.",
 			kept: (n: number) =>
 				`You kept your own words on ${n}. Fine for a kit just for you.`,
 			tidy: "Every item makes sense to someone who isn't you.",
@@ -173,6 +184,8 @@ export const MAKE_KIT = {
 	},
 	retry: "Try again",
 	save: {
+		changed:
+			"You changed this kit somewhere else since. Open it again to edit the newest one.",
 		closed: "Kits aren't available right now.",
 		failed: "Couldn't save your kit. Try again.",
 		invalid: "Something in your kit is too long or missing. Check each step.",
@@ -180,6 +193,7 @@ export const MAKE_KIT = {
 	},
 	saved: {
 		body: "Its items are your tools now, so Xolace can bring one up when the moment comes.",
+		changes: "Changes saved",
 		done: "Done",
 		open: "See your kit",
 		share: {
@@ -239,5 +253,6 @@ export const MAKE_KIT = {
 		},
 	},
 	title: "Make a kit",
+	titleEdit: "Edit your kit",
 	tooFew: `Xolace needs to know at least ${KIT_LIMITS.itemsMin} things that help you first.`,
 } as const;

@@ -9,6 +9,7 @@ import {
 	dailyQuoteChoiceValidator,
 	dailyQuoteSettingValidator,
 } from "./dailyQuotes/validators";
+import { embedReworded } from "./kits/edits";
 import { requireAuth } from "./lib/auth";
 import { updateNotificationPrefs } from "./lib/notificationPrefs";
 import { hasPremium, requirePremium } from "./lib/premium";
@@ -309,6 +310,9 @@ export async function updatePreferences(
 
 	if (memoryTurnedOff) {
 		await purgeMemoryOff(ctx, profile._id);
+	}
+	if (memoryTurnedOff || memoryTurnedOn) {
+		await embedReworded(ctx, profile._id);
 	}
 
 	if (args.notifications !== undefined) {

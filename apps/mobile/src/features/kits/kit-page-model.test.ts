@@ -22,6 +22,8 @@ import {
 	pageState,
 	toolFor,
 } from "./kit-page-model";
+import { reviewBody } from "./review-state";
+import { KIT_SUBMIT } from "./submit/copy";
 
 describe("pageState", () => {
 	it("is loading until the read answers", () => {
@@ -37,16 +39,22 @@ describe("pageState", () => {
 				kit: TEAM_KIT,
 			})
 		).toEqual({
+			canEdit: false,
 			canShare: true,
+			canSubmit: false,
 			contacts: {},
 			installed: null,
 			isMaker: true,
 			kit: TEAM_KIT,
 			linkOnly: false,
 			neverShared: false,
+			nothingLeft: false,
+			onShelf: false,
 			phase: "ready",
+			review: null,
 			sharing: false,
 			unchecked: false,
+			unsent: false,
 		});
 		expect(
 			pageState({
@@ -57,6 +65,54 @@ describe("pageState", () => {
 				kit: TEAM_KIT,
 			})
 		).toMatchObject({ installed: INSTALLED, phase: "ready" });
+	});
+
+	it("says where their kit stands with the team, and nothing for a state it doesn't know", () => {
+		const page = (state: string) =>
+			pageState({
+				canShare: true,
+				isMaker: true,
+				kind: "shelf",
+				kit: TEAM_KIT,
+				review: { note: "Which tea?", reason: "medication", state },
+			});
+		expect(page("changes_asked")).toMatchObject({
+			review: {
+				note: "Which tea?",
+				reason: "medication",
+				state: "changes_asked",
+			},
+		});
+		expect(page("update_rejected")).toMatchObject({
+			review: { state: "update_rejected" },
+		});
+		expect(page("escalated")).toMatchObject({ review: null });
+	});
+
+	it("on a closed kit of theirs, says that, and no review says the version before is still up", () => {
+		const closed = pageState({
+			canShare: false,
+			isMaker: true,
+			kind: "shelf",
+			kit: TEAM_KIT,
+			nothingLeft: true,
+			onShelf: true,
+			review: { state: "update_waiting" },
+		});
+		expect(closed).toMatchObject({ nothingLeft: true });
+		for (const state of [
+			"update_waiting",
+			"update_changes_asked",
+			"update_rejected",
+		] as const) {
+			expect(reviewBody({ state }, false)).toBe(KIT_SUBMIT.review[state].body);
+			expect(reviewBody({ state }, true)).toBe(
+				KIT_SUBMIT.nothingLeft.review[state]
+			);
+		}
+		expect(reviewBody({ state: "appeal_waiting" }, true)).toBe(
+			KIT_SUBMIT.review.appeal_waiting.body
+		);
 	});
 
 	it("takes only this copy's contacts out of every one this phone keeps, while the server says they're this phone's", () => {

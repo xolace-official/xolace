@@ -4,8 +4,10 @@ import { type QueryCtx, query } from "../_generated/server";
 import { requireAuth } from "../lib/auth";
 import { openLinkOf } from "./links";
 import { neverShared } from "./neverShared";
-import { type KitCard, kitCard } from "./read";
+import { type KitCard, kitCard, savedVersion } from "./read";
+import { lastSent, openReviewOf } from "./reviews";
 import { kitsEnabled } from "./switch";
+import { newerVersion } from "./updates";
 import { kitCardValidator } from "./validators";
 
 /** More installed kits than anyone keeps. */
@@ -19,7 +21,9 @@ const INSTALLS_READ = 200;
  * app hides the row. Their copy of a kit they made is `madeByYou`: the app
  * draws it from `made` instead. `complete` says every
  * install of theirs was read, so the list leaves out only taken-down kits:
- * the app sweeps a kit's saved contacts only then (#1236).
+ * the app sweeps a kit's saved contacts only then (#1236). `update` is the quiet
+ * badge for a newer version to look at (`install.updateSummary`): it stays until
+ * they take it, and nothing else ever says so (#1243).
  */
 export const list = query({
 	args: {},
@@ -32,6 +36,7 @@ export const list = query({
 			installId: Id<"kit_installs">;
 			kit: KitCard;
 			madeByYou?: true;
+			update?: true;
 		}[] = [];
 		const newestFirst = ctx.db
 			.query("kit_installs")
@@ -52,9 +57,12 @@ export const list = query({
 			if (kit && version && kit.shelf !== "taken_down") {
 				installed.push({
 					installId: install._id,
-					kit: await kitCard(ctx, kit, version, profile._id),
+					kit: await kitCard(ctx, kit, version, { id: profile._id, install }),
 					...(kit.makerUserId === profile._id
 						? { madeByYou: true as const }
+						: {}),
+					...((await newerVersion(ctx, install, kit))
+						? { update: true as const }
 						: {}),
 				});
 			}
@@ -70,6 +78,7 @@ export const list = query({
 					installId: v.id("kit_installs"),
 					kit: kitCardValidator,
 					madeByYou: v.optional(v.literal(true)),
+					update: v.optional(v.literal(true)),
 				})
 			),
 		})
@@ -79,24 +88,53 @@ export const list = query({
 /**
  * Where a made kit stands, worked out from its state fields: never stored. A
  * kit never shared is a draft; off the shelf, one with an open link is link
- * only and one whose link they closed is withdrawn. "none" is anything else,
- * until in review joins (#1244).
+ * only and one whose link they closed is withdrawn. A review comes first, also
+ * for a link-only kit: `in_review`, or `appeal` for a rejection they asked about,
+ * then what it asked until they send the kit again. `taken_back` is one they sent
+ * and took back, with nothing decided. "none" is anything else. A kit on the
+ * shelf is `listed` but while a new version is reviewed (`update_in_review`, or
+ * `appeal`) or something is asked of its maker (`changes_asked`): a rejected
+ * update leaves it as it was (#1245). `content_gone` is one closed because
+ * nothing in it opens any more.
  */
-async function madeState(ctx: QueryCtx, kit: Doc<"kits">): Promise<string> {
+export async function madeState(
+	ctx: QueryCtx,
+	kit: Doc<"kits">
+): Promise<string> {
 	if (neverShared(kit)) {
 		return "draft";
 	}
-	if (kit.shelf !== "none") {
+	const onShelf = kit.shelf === "listed";
+	if (!onShelf && kit.shelf !== "none") {
 		return kit.shelf;
+	}
+	const review = await openReviewOf(ctx, kit);
+	if (review?.state === "waiting") {
+		if (review.appealOf) {
+			return "appeal";
+		}
+		return onShelf ? "update_in_review" : "in_review";
+	}
+	if (onShelf && kit.nothingLeft) {
+		return "content_gone";
+	}
+	if (onShelf) {
+		return review?.state === "changes_asked" ? "changes_asked" : "listed";
+	}
+	if (review) {
+		return review.state;
 	}
 	if (await openLinkOf(ctx, kit._id)) {
 		return "link_only";
 	}
-	return kit.withdrawnAt === undefined ? "none" : "withdrawn";
+	if (kit.withdrawnAt !== undefined) {
+		return "withdrawn";
+	}
+	return (await lastSent(ctx, kit._id)) ? "taken_back" : "none";
 }
 
 /**
- * "Kits you made", newest first, each with where it stands. An app that
+ * "Kits you made", newest first, each as they last saved it and with where it stands. An app that
  * doesn't know a `state` shows none. `null` when kits are switched off.
  */
 export const made = query({
@@ -113,12 +151,13 @@ export const made = query({
 			.take(INSTALLS_SHOWN);
 		const shown: { kit: KitCard; state: string }[] = [];
 		for (const kit of kits) {
-			const version = kit.liveVersionId
-				? await ctx.db.get("kit_versions", kit.liveVersionId)
-				: null;
+			const version = await savedVersion(ctx, kit);
 			if (version) {
 				shown.push({
-					kit: await kitCard(ctx, kit, version, profile._id),
+					kit: await kitCard(ctx, kit, version, {
+						id: profile._id,
+						install: null,
+					}),
 					state: await madeState(ctx, kit),
 				});
 			}

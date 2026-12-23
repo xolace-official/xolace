@@ -6,6 +6,8 @@ const withVarlock = varlockNextConfigPlugin();
 
 const nextConfig: NextConfig = {
 	reactCompiler: true,
+	// The kit review rules page imports its text from docs/support-kits.
+	turbopack: { rules: { "*.md": { type: "raw" } } },
 	typedRoutes: true,
 };
 

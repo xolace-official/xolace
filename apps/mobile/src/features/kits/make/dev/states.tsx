@@ -34,6 +34,16 @@ export const devStates: readonly DevState[] = [
 		title: "Make a kit: the draft, two items to look at",
 	},
 	{
+		id: "make-kit-edit",
+		options: { headerShown: true, title: "Edit your kit" },
+		Screen: () => (
+			<FixtureMakeKit from="edit">
+				<MakeKitScreen />
+			</FixtureMakeKit>
+		),
+		title: "Edit your kit: the kit as it is",
+	},
+	{
 		id: "make-kit-pick",
 		options: PAGE,
 		Screen: () => (

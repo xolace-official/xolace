@@ -1,11 +1,13 @@
 import { captureException } from "@sentry/react-native";
 import { api } from "@xolace/backend/api";
-import { useAction } from "convex/react";
+import { useAction, useConvex } from "convex/react";
 import { useEffect, useRef, useState } from "react";
+import { MINUTE_MS, queryNow } from "@/lib/convex/use-query-now";
+import { kitFromEditing } from "./edit-kit";
 import {
 	BLANK_KIT,
 	kitFromDraft,
-	type MadeFrom,
+	type MakeFrom,
 	type MakeKit,
 } from "./make-model";
 
@@ -17,19 +19,21 @@ export type DraftPhase =
 	| "too_few"
 	| "making";
 
-/** How they came to the maker: the way in, the kit they're remixing, and whether Xolace offered it. */
+/** How they came to the maker: the way in, the kit they're remixing or changing, and whether Xolace offered it. */
 export interface MakeWay {
-	from: MadeFrom;
+	from: MakeFrom;
+	kitId?: string;
 	prompted: boolean;
-	remixOfKitId?: string;
 }
 
 /**
  * The kit being made, from Xolace's draft: asked for once as the maker opens,
  * or, from scratch, once they've said when it's for (`ask`, which also tries
- * again after a failure).
+ * again after a failure). Changing a kit of theirs (#1243) starts from the kit
+ * as it is, read once: nothing that arrives later writes over their changes.
  */
-export function useDraft({ from, remixOfKitId }: MakeWay) {
+export function useDraft({ from, kitId }: MakeWay) {
+	const convex = useConvex();
 	const draft = useAction(api.ai.kits.draft);
 	const scratch = from === "scratch";
 	const [phase, setPhase] = useState<DraftPhase>(
@@ -39,6 +43,16 @@ export function useDraft({ from, remixOfKitId }: MakeWay) {
 	const [care, setCare] = useState(false);
 	const asked = useRef<boolean>(false);
 
+	/** The kit they're changing; closed when it isn't theirs to change. */
+	const open = async () => {
+		const editing = await convex.query(api.kits.make.editing, {
+			kitId: kitId ?? "",
+			now: queryNow(MINUTE_MS),
+		});
+		setKit(editing && kitFromEditing(editing));
+		setPhase(editing ? "making" : "closed");
+	};
+
 	const ask = async () => {
 		// From scratch, their own line and needs are what Xolace picks for.
 		const said = scratch
@@ -46,11 +60,15 @@ export function useDraft({ from, remixOfKitId }: MakeWay) {
 			: undefined;
 		setPhase("drafting");
 		try {
+			if (from === "edit") {
+				await open();
+				return;
+			}
 			const result = await draft({
 				...said,
 				from,
 				now: Date.now(),
-				remixOfKitId,
+				remixOfKitId: kitId,
 			});
 			if (result.ok) {
 				setKit(kitFromDraft(result, from));

@@ -4,18 +4,35 @@ import { type AgeSubject, effectiveAgeStatus } from "./status";
 
 type WhenUnknown = "ask" | "allow";
 
+type AgeRefusal =
+	| { code: "age_required" }
+	| { code: "age_restricted"; status: "13_17" | "under_13" };
+
+/** Why an adults-only action is closed to them; null for an adult. */
+export async function adultRefusal(
+	ctx: QueryCtx,
+	subject: AgeSubject,
+	whenUnknown: WhenUnknown,
+	now: number
+): Promise<AgeRefusal | null> {
+	const status = await effectiveAgeStatus(ctx, subject, now);
+	if (status === "13_17" || status === "under_13") {
+		return { code: "age_restricted", status };
+	}
+	return status === "unknown" && whenUnknown === "ask"
+		? { code: "age_required" }
+		: null;
+}
+
 export async function requireAdult(
 	ctx: QueryCtx,
 	subject: AgeSubject,
 	whenUnknown: WhenUnknown,
 	now: number
 ): Promise<void> {
-	const status = await effectiveAgeStatus(ctx, subject, now);
-	if (status === "13_17" || status === "under_13") {
-		throw new ConvexError({ code: "age_restricted", status });
-	}
-	if (status === "unknown" && whenUnknown === "ask") {
-		throw new ConvexError({ code: "age_required" });
+	const refusal = await adultRefusal(ctx, subject, whenUnknown, now);
+	if (refusal) {
+		throw new ConvexError({ ...refusal });
 	}
 }
 

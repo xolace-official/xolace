@@ -114,6 +114,9 @@ bundled into the user web app or desktop.
   was (profile id linked to their credits page, Clerk user id, session), so staff
   can find them in an emergency; the list doesn't. A review is final. The staff inbox's alert for each new
   event: `docs/setup/email.md`, "Escalation alerts".
+- Support kits (`/kits*`, `api.admin.kits`, #1244): a reviewer never edits a kit's
+  words, and never sees who added one. A kit its maker never shared isn't listed, and
+  a version never sent isn't shown. Decisions live on `kit_reviews`, not the audit log.
 - Next.js 16 differs from training data; read `node_modules/next/dist/docs/` first.
 - The managed block below is re-added by `next dev` if missing; keep it verbatim.
 

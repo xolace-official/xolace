@@ -45,17 +45,27 @@ export function linkByShareId(ctx: QueryCtx, shareId: string) {
 }
 
 /**
+ * The version of a listed kit anyone may have: the live one, or none while
+ * everything it opens is gone (`./goneContent.ts`).
+ */
+export const versionOnShelf = (
+	kit: Pick<Doc<"kits">, "liveVersionId" | "nothingLeft">
+): Id<"kit_versions"> | undefined =>
+	kit.nothingLeft ? undefined : kit.liveVersionId;
+
+/**
  * The version a kit's link opens: a shelf kit's live one, which Xolace
  * reviewed; off the shelf, the one its maker last sent, whose words passed the
  * check. So a new version stays home until it's checked and sent, and a kit
- * that leaves the shelf opens nothing until its maker sends it.
+ * that leaves the shelf opens nothing until its maker sends it. Nor does one
+ * whose every item opens something that's gone.
  */
 function versionOpened(
 	kit: Doc<"kits">,
 	link: Doc<"kit_links">
 ): Id<"kit_versions"> | undefined {
 	if (kit.shelf === "listed") {
-		return kit.liveVersionId;
+		return versionOnShelf(kit);
 	}
 	return kit.shelf === "none" ? link.sentVersionId : undefined;
 }
@@ -100,13 +110,42 @@ export async function versionForHolder(
 }
 
 /**
- * Whether this kit is link-only to this person: off the shelf, so never
- * checked by Xolace, and someone else's. Their own kit asks them nothing.
+ * The version an item they removed comes back from (`restoreItem`): the kit's
+ * current one, which for its maker is what they last saved, or on someone
+ * else's link-only kit the one they may take.
+ */
+export async function restoredFrom(
+	ctx: QueryCtx,
+	kit: Doc<"kits">,
+	install: Doc<"kit_installs">
+): Promise<Doc<"kit_versions"> | null> {
+	const saved =
+		kit.makerUserId === install.emotionalProfileId
+			? kit.pendingVersionId
+			: undefined;
+	const byLink =
+		kit.shelf === "none" && kit.makerUserId !== install.emotionalProfileId;
+	const current = byLink
+		? await versionForHolder(ctx, install)
+		: (saved ?? kit.liveVersionId);
+	return await ctx.db.get("kit_versions", current ?? install.versionId);
+}
+
+/**
+ * Whether this version is link-only to this person: words Xolace never checked,
+ * in someone else's kit. It's the version that counts, not the kit: a copy
+ * added by link stays so once the kit is on the shelf, until its holder takes a
+ * version that was reviewed (#1245). Their own kit asks them nothing.
  */
 export const linkOnlyTo = (
-	kit: Pick<Doc<"kits">, "makerUserId" | "shelf">,
+	kit: Pick<Doc<"kits">, "liveVersionId" | "makerUserId" | "shelf">,
+	version: Pick<Doc<"kit_versions">, "_id" | "reviewedAt">,
 	profileId: Id<"emotional_profiles">
-): boolean => kit.shelf === "none" && kit.makerUserId !== profileId;
+): boolean =>
+	kit.makerUserId !== profileId &&
+	(kit.shelf === "none" ||
+		// The live one may have been listed before `reviewedAt` was kept.
+		(version.reviewedAt === undefined && version._id !== kit.liveVersionId));
 
 /**
  * A withdrawal of a link-only kit: its link closes for good and its maker's

@@ -5,7 +5,7 @@ import {
 	BLANK_KIT,
 	type KitDraft,
 	kitFromDraft,
-	type MadeFrom,
+	type MakeFrom,
 	type MakeKit,
 	toggleItem,
 	toggleNeed,
@@ -27,7 +27,7 @@ export function FixtureMakeKit({
 	care?: boolean;
 	children: ReactNode;
 	draft?: KitDraft;
-	from?: MadeFrom;
+	from?: MakeFrom;
 	phase?: MakeKitScreenData["state"]["phase"];
 	walking?: boolean;
 }) {

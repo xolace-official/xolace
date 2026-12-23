@@ -7,22 +7,19 @@ import {
 	action,
 	internalMutation,
 	internalQuery,
+	type MutationCtx,
 	mutation,
 	type QueryCtx,
 	query,
 } from "../_generated/server";
-import { itemWords, privateMentions } from "../ai/kitWording";
-import { checkPieceWords, type PieceWordsCheck } from "../ai/pieces/check";
 import { requireAuth } from "../lib/auth";
 import { safeguardActiveOn } from "../lib/offerSafeguard";
 import { hourlyNow, queryNowArg } from "../lib/queryClock";
-import { rateLimiter } from "../lib/rateLimits";
 import { KIT_LIMITS } from "../lib/shared";
 import { beingErased } from "../memory/items";
 import { ESCALATION_HOLD_MS, escalatedRecently } from "../outreach/router";
-import { phraseCrisis } from "./care";
 import { ownReadyPiece } from "./draftSources";
-import { closed, done } from "./installItems";
+import { closed, done, refused } from "./installItems";
 import {
 	kitLink,
 	linkByShareId,
@@ -33,6 +30,7 @@ import {
 } from "./links";
 import { kitsEnabled } from "./switch";
 import { kitItemValidator } from "./validators";
+import { checkWords } from "./wordsCheck";
 
 /**
  * Sharing a kit by link (#1240). A shelf kit's link is for anyone to send. Any
@@ -84,10 +82,12 @@ const linkResult = v.union(
 	})
 );
 
-const refused = <C extends string>(code: C) => ({ code, ok: false as const });
+/** A first name alone, never a full one. */
+export const firstNameFits = (name: string): boolean =>
+	name.length <= KIT_LIMITS.firstNameMaxChars && FIRST_NAME.test(name);
 
 /** The maker's own pieces in this version they haven't agreed to send. */
-async function piecesToAgree(
+export async function piecesToAgree(
 	ctx: QueryCtx,
 	kit: Doc<"kits">,
 	version: Doc<"kit_versions">,
@@ -180,6 +180,9 @@ export const target = internalQuery({
 				? { kind: "open", kitSource: "link_only", shareId: found.shareId }
 				: none;
 		}
+		if (kit.nothingLeft) {
+			return none;
+		}
 		const open = await openLinkOf(ctx, kit._id);
 		return open
 			? { kind: "open", kitSource: "shelf", shareId: open.shareId }
@@ -187,99 +190,6 @@ export const target = internalQuery({
 	},
 	returns: targetResult,
 });
-
-type Made = Extract<Infer<typeof targetResult>, { kind: "made" }>;
-
-/** Whether the words may be checked: a few model calls, so a day has a limit. */
-export const beginCheck = internalMutation({
-	args: {},
-	handler: async (ctx) => {
-		const { profile } = await requireAuth(ctx);
-		const { ok } = await rateLimiter.limit(ctx, "kitShareCheck", {
-			key: profile._id,
-		});
-		return ok;
-	},
-	returns: v.boolean(),
-});
-
-/** Keeps that this version's words passed; nothing if it's no longer the live one. */
-export const keepCheck = internalMutation({
-	args: {
-		flagged: v.optional(v.number()),
-		kitId: v.id("kits"),
-		versionId: v.id("kit_versions"),
-	},
-	handler: async (ctx, { flagged, kitId, versionId }) => {
-		const { profile } = await requireAuth(ctx);
-		const kit = await ctx.db.get("kits", kitId);
-		if (kit?.makerUserId === profile._id && kit.liveVersionId === versionId) {
-			await ctx.db.patch("kits", kitId, {
-				shareCheck: { flagged, versionId },
-			});
-		}
-		return null;
-	},
-	returns: v.null(),
-});
-
-/** The safety check over some of the kit's words; a crisis phrase counts with it down. */
-async function safetyOf(words: string[]): Promise<PieceWordsCheck> {
-	const read = await checkPieceWords(words);
-	if (read.kind !== "unavailable") {
-		return read;
-	}
-	const crisis = phraseCrisis(words.join("\n"));
-	return crisis ? { kind: "crisis", ...crisis } : read;
-}
-
-/**
- * Checks every word that would go out, on the server, whatever the app said
- * while the kit was made (#1240). The "for when…" line is read on its own, as
- * the kit maker's check reads it, so a long kit can't drown it out. A crisis is
- * raised for the team too. Words that couldn't be checked don't go out; ones
- * only the wording read missed do, with the maker told.
- */
-async function checkWords(
-	ctx: ActionCtx,
-	kit: Made
-): Promise<
-	| { flagged?: number; ok: true }
-	| { code: "content" | "crisis" | "unavailable"; ok: false }
-> {
-	const line = [kit.forWhen];
-	const rest = [kit.name, ...kit.items.flatMap(itemWords)];
-	if (!(await ctx.runMutation(internal.kits.share.beginCheck, {}))) {
-		const crisis = phraseCrisis([...line, ...rest].join("\n"));
-		if (crisis) {
-			await ctx.runMutation(internal.kits.care.raise, crisis);
-		}
-		return refused(crisis ? "crisis" : "unavailable");
-	}
-	const [ofLine, ofRest, flagged] = await Promise.all([
-		safetyOf(line),
-		safetyOf(rest),
-		privateMentions(ctx, kit.profileId, kit),
-	]);
-	const reads = [ofLine, ofRest];
-	const crisis = reads.find((read) => read.kind === "crisis");
-	if (crisis) {
-		await ctx.runMutation(internal.kits.care.raise, { peak: crisis.peak });
-		return refused("crisis");
-	}
-	if (reads.some((read) => read.kind === "content")) {
-		return refused("content");
-	}
-	if (reads.some((read) => read.kind === "unavailable")) {
-		return refused("unavailable");
-	}
-	await ctx.runMutation(internal.kits.share.keepCheck, {
-		flagged,
-		kitId: kit.kitId,
-		versionId: kit.versionId,
-	});
-	return { flagged, ok: true };
-}
 
 const mintResult = v.union(
 	v.object({ ok: v.literal(true), shareId: v.string() }),
@@ -329,6 +239,18 @@ async function agreedToShare(
 	return { agreedPieces: [...(kit.agreedPieces ?? []), ...pieces], credit };
 }
 
+/** Someone may hold this version from now on; the first time counts. */
+export async function markSent(
+	ctx: MutationCtx,
+	id: Id<"kit_versions"> | undefined,
+	now: number
+): Promise<void> {
+	const version = id && (await ctx.db.get("kit_versions", id));
+	if (version && version.sentAt === undefined) {
+		await ctx.db.patch("kit_versions", version._id, { sentAt: now });
+	}
+}
+
 /**
  * Opens the kit's link, or answers the one it has. Everything the action read
  * is read again: a kit taken off the shelf, a new version, or an account being
@@ -366,6 +288,9 @@ export const mint = internalMutation({
 		const now = Date.now();
 		// `agreedToShare` held this version to be the live, checked one.
 		const sent = theirs ? { sentVersionId: args.versionId } : {};
+		for (const id of theirs ? [open?.sentVersionId, args.versionId] : []) {
+			await markSent(ctx, id, now);
+		}
 		if (open) {
 			await ctx.db.patch("kit_links", open._id, sent);
 		} else {
@@ -438,13 +363,7 @@ export const link = action({
 			return await opened(ctx, "shelf", { kitId: kit.kitId });
 		}
 		const firstName = args.firstName?.trim();
-		if (
-			firstName &&
-			!(
-				firstName.length <= KIT_LIMITS.firstNameMaxChars &&
-				FIRST_NAME.test(firstName)
-			)
-		) {
+		if (firstName && !firstNameFits(firstName)) {
 			return refused("invalid_name");
 		}
 		// Words already checked aren't read again, unless their wording couldn't be
@@ -458,7 +377,7 @@ export const link = action({
 			if (!read.ok) {
 				return read;
 			}
-			({ flagged } = read);
+			flagged = read.flagged?.size;
 		}
 		const ask = {
 			firstName: kit.needsName && !firstName,

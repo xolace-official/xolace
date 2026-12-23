@@ -8,6 +8,7 @@ import {
 	FOUND,
 	GONE_KIT,
 	INSTALLED,
+	INSTALLED_EDITED,
 	INSTALLED_FILLED,
 	INSTALLED_PERSON,
 	INSTALLED_REMOVED,
@@ -70,6 +71,33 @@ export const devStates: readonly DevState[] = [
 			/>
 		),
 		title: "Kit page: your own kit, shared by link",
+	},
+	{
+		id: "kit-yours-unsent",
+		options: PAGE,
+		Screen: () => (
+			<FixtureKitPage
+				state={{
+					...FOUND,
+					canEdit: true,
+					installed: INSTALLED,
+					isMaker: true,
+					kit: REMIX_KIT,
+					linkOnly: true,
+					sharing: true,
+					unsent: true,
+				}}
+			/>
+		),
+		title: "Kit page: your own kit, changed since you sent it",
+	},
+	{
+		id: "kit-edited-item",
+		options: PAGE,
+		Screen: () => (
+			<FixtureKitPage state={{ ...FOUND, installed: INSTALLED_EDITED }} />
+		),
+		title: "Kit page: added, one item edited, one no longer in the kit",
 	},
 	{
 		id: "kit-share-ask",
@@ -199,7 +227,8 @@ export const devStates: readonly DevState[] = [
 				}}
 			/>
 		),
-		title: "Your kits: one made and remixed by someone, two added",
+		title:
+			"Your kits: one made and remixed by someone, two added, one with an update",
 	},
 	{
 		id: "your-kits-empty",

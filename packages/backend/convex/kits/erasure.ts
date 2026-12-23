@@ -5,6 +5,8 @@ import { openLinkOf, withdrawLink } from "./links";
 import { neverShared } from "./neverShared";
 import { dropMakerTools } from "./ownTools";
 import { purgeInstall, purgeLeftOverTools, purgePage } from "./purge";
+import { drainReviews } from "./reviewErasure";
+import { decidedVersions, stripVersion } from "./reviewRecord";
 
 const BATCH = 50;
 
@@ -19,26 +21,147 @@ export async function deleteUnsharedKit(
 	if (!neverShared(kit)) {
 		return false;
 	}
+	await deleteKit(ctx, kit);
+	return true;
+}
+
+/**
+ * Whether only its maker and a reviewer ever had it: one sent for review that
+ * never got on the shelf (#1244), or taken back. Not a draft while its maker is
+ * here, but nobody else's, so it goes when they do (`eraseReviewedKit`).
+ */
+const onlyReviewed = (kit: Doc<"kits">): boolean =>
+	kit.shelf === "none" &&
+	kit.linkedAt === undefined &&
+	kit.listedAt === undefined;
+
+async function deleteKit(ctx: MutationCtx, kit: Doc<"kits">): Promise<void> {
 	for await (const version of ctx.db
 		.query("kit_versions")
 		.withIndex("by_kit_and_number", (q) => q.eq("kitId", kit._id))) {
 		await ctx.db.delete("kit_versions", version._id);
 	}
 	await ctx.db.delete("kits", kit._id);
-	return true;
 }
 
 /**
- * A data wipe, and account deletion's first step: the kits they made and never
- * shared go, words and all, and the links to the ones they shared close for
- * good, their name with them (#1240). None keeps which tools were theirs. A
- * shelf kit's link stays with the kit. Returns true while more remain.
+ * A kit only its maker and staff ever had (`onlyReviewed`): it goes, but for the
+ * versions staff decided on, stripped (`./reviewRecord.ts`). Those stay with a
+ * kit that's nobody's and opens nothing, so only the review leads to them.
+ */
+async function eraseReviewedKit(
+	ctx: MutationCtx,
+	kit: Doc<"kits">
+): Promise<void> {
+	const decided = await decidedVersions(ctx, kit._id);
+	if (decided.size === 0) {
+		await deleteKit(ctx, kit);
+		return;
+	}
+	for await (const version of ctx.db
+		.query("kit_versions")
+		.withIndex("by_kit_and_number", (q) => q.eq("kitId", kit._id))) {
+		const namesPerson = decided.get(version._id);
+		if (namesPerson === undefined) {
+			await ctx.db.delete("kit_versions", version._id);
+		} else {
+			await stripVersion(ctx, version, namesPerson);
+		}
+	}
+	await ctx.db.patch("kits", kit._id, {
+		agreedPieces: undefined,
+		credit: { kind: "former" },
+		liveVersionId: undefined,
+		makerUserId: undefined,
+		pendingVersionId: undefined,
+		remixOfKitId: undefined,
+		shareCheck: undefined,
+	});
+}
+
+/**
+ * The versions of a shared kit its maker saved and never sent (#1243): words
+ * only they ever saw. The kit goes back to the newest one anyone may hold. The
+ * version a link was opening before `sentAt` was kept counts as sent. A kit that
+ * was ever on the shelf keeps its live version whatever happened to it since, and
+ * lets go of the one that waited behind it, in review or not (#1245). A version a
+ * reviewer decided on stays as the record of that, for staff alone, stripped
+ * (`./reviewRecord.ts`). Answers how many went or were stripped, at most `BATCH`.
+ */
+async function dropUnsentVersions(
+	ctx: MutationCtx,
+	kit: Doc<"kits">
+): Promise<number> {
+	const wasListed = kit.listedAt !== undefined;
+	const opened = new Set<Id<"kit_versions"> | undefined>(
+		wasListed ? [kit.liveVersionId] : []
+	);
+	for await (const link of ctx.db
+		.query("kit_links")
+		.withIndex("by_kitId_and_closedAt", (q) => q.eq("kitId", kit._id))) {
+		opened.add(link.sentVersionId);
+	}
+	const wasSent = (version: Doc<"kit_versions">) =>
+		version.sentAt !== undefined || opened.has(version._id);
+	const versions = () =>
+		ctx.db
+			.query("kit_versions")
+			.withIndex("by_kit_and_number", (q) => q.eq("kitId", kit._id))
+			.order("desc");
+	let newest: Doc<"kit_versions"> | undefined;
+	for await (const version of versions()) {
+		if (wasSent(version)) {
+			newest = version;
+			break;
+		}
+	}
+	if (!newest) {
+		return 0;
+	}
+	const decided = await decidedVersions(ctx, kit._id);
+	let changed = 0;
+	for await (const version of versions()) {
+		if (wasSent(version)) {
+			continue;
+		}
+		const namesPerson = decided.get(version._id);
+		if (namesPerson === undefined) {
+			await ctx.db.delete("kit_versions", version._id);
+			changed += 1;
+		} else if (await stripVersion(ctx, version, namesPerson)) {
+			changed += 1;
+		}
+		if (changed === BATCH) {
+			break;
+		}
+	}
+	await ctx.db.patch("kits", kit._id, {
+		...(wasListed
+			? {}
+			: { coverKey: newest.coverKey, liveVersionId: newest._id }),
+		pendingVersionId: undefined,
+		shareCheck: undefined,
+	});
+	return changed;
+}
+
+/**
+ * A data wipe, and account deletion's first step: a review that's waiting is
+ * called off (`./reviewErasure.ts`), the kits they made that nobody else had
+ * go, words and all, but for what staff decided on, and the links to the ones they shared close for
+ * good, their name with them (#1240), and any version they never sent goes
+ * (#1243), a new version of a shelf kit too (#1245). None keeps which tools were
+ * theirs. A shelf kit's link stays with the kit, as it's listed. Returns true
+ * while more remain.
  */
 export async function drainUnsharedKits(
 	ctx: MutationCtx,
 	profileId: Id<"emotional_profiles">
 ): Promise<boolean> {
 	await dropMakerTools(ctx, profileId);
+	if (await drainReviews(ctx, profileId)) {
+		return true;
+	}
 	const unlisted = ctx.db
 		.query("kits")
 		.withIndex("by_maker_and_shelf", (q) =>
@@ -48,14 +171,30 @@ export async function drainUnsharedKits(
 	// of them must neither hide the rest nor ask for another run forever.
 	let changed = 0;
 	for await (const kit of unlisted) {
-		if (await deleteUnsharedKit(ctx, kit)) {
+		if (onlyReviewed(kit)) {
+			await eraseReviewedKit(ctx, kit);
 			changed += 1;
-		} else if (await openLinkOf(ctx, kit._id)) {
-			await withdrawLink(ctx, kit._id);
-			changed += 1;
+			continue;
 		}
-		if (changed === BATCH) {
+		const linked = await openLinkOf(ctx, kit._id);
+		if (linked) {
+			await withdrawLink(ctx, kit._id);
+		}
+		changed += (await dropUnsentVersions(ctx, kit)) + (linked ? 1 : 0);
+		if (changed >= BATCH) {
 			return true;
+		}
+	}
+	for (const shelf of ["listed", "delisted", "withdrawn"] as const) {
+		for await (const kit of ctx.db
+			.query("kits")
+			.withIndex("by_maker_and_shelf", (q) =>
+				q.eq("makerUserId", profileId).eq("shelf", shelf)
+			)) {
+			changed += await dropUnsentVersions(ctx, kit);
+			if (changed >= BATCH) {
+				return true;
+			}
 		}
 	}
 	return false;
@@ -70,7 +209,10 @@ export async function releaseKitsForDeletion(
 	ctx: MutationCtx,
 	profileId: Id<"emotional_profiles">
 ): Promise<boolean> {
-	if (await drainUnsharedKits(ctx, profileId)) {
+	if (
+		(await drainReviews(ctx, profileId, { forget: true })) ||
+		(await drainUnsharedKits(ctx, profileId))
+	) {
 		return true;
 	}
 	const made = await ctx.db

@@ -37,13 +37,18 @@ export function MakeKitScreen() {
 			</View>
 		);
 	}
+	const drafting = from === "edit" ? MAKE_KIT.opening : MAKE_KIT.drafting;
+	const closed =
+		from === "remix" || from === "edit"
+			? MAKE_KIT.closedRemix
+			: MAKE_KIT.closed;
 	return (
 		<View className="flex-1 items-center justify-center gap-4 bg-background px-10">
 			{state.phase === "drafting" ? (
 				<Loading>
-					<ActivityIndicator accessibilityLabel={MAKE_KIT.drafting} />
+					<ActivityIndicator accessibilityLabel={drafting} />
 					<AppText center color="muted" variant="callout">
-						{MAKE_KIT.drafting}
+						{drafting}
 					</AppText>
 				</Loading>
 			) : null}
@@ -56,7 +61,7 @@ export function MakeKitScreen() {
 			) : null}
 			{state.phase === "closed" ? (
 				<AppText center variant="headline">
-					{from === "remix" ? MAKE_KIT.closedRemix : MAKE_KIT.closed}
+					{closed}
 				</AppText>
 			) : null}
 			{state.phase === "too_few" ? (

@@ -1,6 +1,6 @@
 import { create } from "zustand";
 
-export type AgeAskSurface = "letters";
+export type AgeAskSurface = "letters" | "kit_submission";
 
 export interface AgeAsk {
 	error: unknown;

@@ -7,6 +7,7 @@ import type { KitPageFrom } from "@/lib/kit-analytics";
 import type { DeviceFills } from "./items/device-fills";
 import type { ReachOutFill } from "./items/plain-item-model";
 import type { InstalledKit, KitAt, KitChange } from "./kit-page-model";
+import type { KitReview } from "./review-state";
 import type { ShareKit } from "./share/use-share-kit";
 import { useKitPage } from "./use-kit-page";
 
@@ -16,8 +17,12 @@ export type KitPageState =
 	| { phase: "closed" }
 	| {
 			phase: "ready";
+			/** A kit of theirs they can change (#1243). */
+			canEdit: boolean;
 			/** They may send its link on (#1240). */
 			canShare: boolean;
+			/** A kit of theirs they may put on the shelf (#1244). */
+			canSubmit: boolean;
 			/** A change to their copy still running (#1236); absent when none. */
 			changing?: KitChange | null;
 			/** This phone's contacts in their copy's reach out slots, by item key. */
@@ -30,23 +35,41 @@ export type KitPageState =
 			linkOnly: boolean;
 			/** A kit of theirs no one else ever had: removing it deletes it. */
 			neverShared: boolean;
+			/** A shelf kit of theirs, closed to anyone new: nothing in it opens (#1245). */
+			nothingLeft: boolean;
+			/** A kit of theirs that's on the shelf: their changes go up by review (#1245). */
+			onShelf: boolean;
+			/** What a review still has to tell or ask them, gone content too: theirs alone (#1244). */
+			review: KitReview | null;
 			/** A kit of theirs whose link is open. */
 			sharing: boolean;
+			/** "Take it back" is still running. */
+			takingBack?: boolean;
 			/** Someone else's kit Xolace hasn't checked: adding from it asks first. */
 			unchecked: boolean;
+			/** Their changes aren't out: its link still opens the version before (#1243). */
+			unsent: boolean;
 	  };
 
 export interface KitPageScreenData {
 	actions: {
 		/** Adds the kit; one that's unchecked, after its alert (`top/unchecked.ts`). */
 		add: () => void;
+		/** Opens the note to the team about a rejection (#1245). */
+		appeal: () => void;
 		/** "I did it" on a plain item: marks its tool used. */
 		didIt: (item: KitPageItem) => void;
 		/** Opens the sheet that fills (or changes) a reach out slot. */
 		fillReachOut: (item: KitPageItem, slot: string) => void;
+		/** Puts an item of their copy in their own words (#1243). */
+		editItem: (item: KitPageItem) => void;
+		/** Opens the maker on a kit of theirs, to change it (#1243). */
+		editKit: () => void;
 		getHelp: () => void;
 		/** Opens what the item points at; a no-op for one that opens nothing. */
 		openItem: (item: KitPageItem) => void;
+		/** Opens the shelf consent (#1244): "Put it on the shelf". */
+		putOnShelf: () => void;
 		/** Opens the maker on this kit's items (#1239): "Make your own from this". */
 		remix: () => void;
 		/** Takes one item off their copy, after the card's confirm (#1236). */
@@ -67,6 +90,10 @@ export interface KitPageScreenData {
 		stopSharing: () => void;
 		/** Runs a timer item for these minutes, on its own screen. */
 		startTimer: (item: KitPageItem, minutes: number) => void;
+		/** Takes their kit out of review, to change it (#1244). */
+		takeBack: () => void;
+		/** An item they edited goes back to the maker's words, after the card's confirm. */
+		takeMakers: (item: KitPageItem) => void;
 		/** "Your kits" under You. */
 		viewYourKits: () => void;
 	};

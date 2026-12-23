@@ -1,4 +1,4 @@
-import { admitItems, type SessionSource } from "./itemPolicy";
+import { admitItems, onDoNotRecord, type SessionSource } from "./itemPolicy";
 import type { MemoryItemType } from "./itemValidators";
 
 const NON_WORD_CHARS = /[^\p{L}']+/u;
@@ -135,4 +135,38 @@ export function admitCorrection(
 	return admitted?.origin === "stated" && admitted.quote
 		? { quote: admitted.quote }
 		: null;
+}
+
+/**
+ * Whether memory can keep lines a person wrote on a kit tool (#1243): never a
+ * number, an address or a full name, nor what's on their Never learn list. A
+ * feeling is fine here: "when I feel anxious" is what a tool is for.
+ */
+export function keepsToolLines(
+	lines: string[],
+	doNotRecord: string[]
+): "kept" | "never_learn" | "refused" {
+	const written = lines.filter((line) => line !== "");
+	const admitted = written.every(
+		(line) =>
+			admitItems(
+				[
+					{
+						importance: 0,
+						origin: "stated",
+						quote: line,
+						text: line,
+						type: "tool",
+					},
+				],
+				{ crisis: false, peopleOnly: false, text: line },
+				[]
+			).length > 0
+	);
+	if (!admitted) {
+		return "refused";
+	}
+	return onDoNotRecord({ text: written.join(" ") }, doNotRecord)
+		? "never_learn"
+		: "kept";
 }

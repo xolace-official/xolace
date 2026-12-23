@@ -1,4 +1,4 @@
-import { Platform, View } from "react-native";
+import { Platform, ScrollView, useWindowDimensions, View } from "react-native";
 import { AppText } from "@/components/shared/app-text";
 import { PressScale } from "@/components/shared/press-scale";
 import { DELETE_COPY as C } from "@/features/settings/privacy/copy";
@@ -6,6 +6,13 @@ import { useDeleteSheetScreen } from "@/features/settings/privacy/delete/delete-
 import { deleteSheet } from "@/features/settings/privacy/privacy-model";
 import { cn } from "@/lib/cn";
 import { playAffirmativePress, playSoftPress } from "@/lib/haptics";
+
+/**
+ * What the window needs outside the lists, in points: the sheet's words and
+ * buttons, and what's above it. On a short phone the lists scroll, so the
+ * buttons always show.
+ */
+const AROUND_LISTS = 355;
 
 function Item({ text, goes }: { text: string; goes: boolean }) {
 	return (
@@ -57,14 +64,18 @@ function List({
 
 export function DeleteSheetScreen() {
 	const { state, actions } = useDeleteSheetScreen();
+	const { height } = useWindowDimensions();
 	const sheet = deleteSheet(
 		state.kind,
 		state.plus,
-		Platform.OS === "android" ? "android" : "ios"
+		Platform.OS === "android" ? "android" : "ios",
+		state.kits
 	);
 	const left = state.deleted ? C.signOutLeft : null;
 	return (
-		<View className="bg-surface px-5 pt-6.5 pb-8.5">
+		// Flattened away, it would leave the lists the sheet's own scroll view on
+		// iOS, which react-native-screens stretches over the whole sheet.
+		<View className="bg-surface px-5 pt-6.5 pb-8.5" collapsable={false}>
 			<AppText
 				accessibilityRole="header"
 				className="text-[22px] leading-7"
@@ -79,10 +90,16 @@ export function DeleteSheetScreen() {
 			>
 				{left?.lead ?? sheet.lead}
 			</AppText>
-			<View className="mt-4.5 mb-5 rounded-[18px] border-continuous bg-surface-secondary px-4 py-1">
+			<ScrollView
+				alwaysBounceVertical={false}
+				className="mt-4.5 mb-5 rounded-[18px] border-continuous bg-surface-secondary"
+				contentContainerClassName="px-4 py-1"
+				nestedScrollEnabled
+				style={{ flexGrow: 0, maxHeight: height - AROUND_LISTS }}
+			>
 				<List goes items={sheet.goes} title={C.goes} />
 				<List goes={false} items={sheet.stays} title={C.stays} />
-			</View>
+			</ScrollView>
 			<PressScale
 				accessibilityHint={left ? undefined : C.confirmHint}
 				accessibilityState={{ busy: state.busy, disabled: state.busy }}

@@ -20,7 +20,20 @@ export const KIT_PAGE = {
 	crisis: "Not safe right now? Get help now",
 	disclaimer: "Tips from people, not medical advice or treatment.",
 	item: {
+		/** Its maker took it out, and they keep it (#1243). */
+		dropped: "No longer in the kit. It's yours to keep.",
+		/** Putting it in their own words, and going back to the maker's (#1243). */
+		edit: "Edit",
+		edited: "In your own words",
 		howToTell: "How you can tell it worked",
+		makers: {
+			body: "Your words for this item go.",
+			button: "Use the maker's version",
+			cancel: "Keep mine",
+			confirm: "Use the maker's",
+			taking: "Changing it back…",
+			title: "Use the maker's version?",
+		},
 		/** The item's button, by what it opens. */
 		open: {
 			exercise: "Start the exercise",
@@ -76,6 +89,7 @@ export const KIT_PAGE = {
 	madeBy: "Made by",
 	/** The ⋯ menu on their copy, and taking the whole kit off (#1236). */
 	menu: {
+		edit: "Edit",
 		makeYourOwn: "Make your own from this",
 		more: "More",
 		remove: "Remove from my kits",
@@ -113,33 +127,6 @@ export const KIT_PASTE = {
 	notALink: "That isn't a kit link. Copy the link again, then tap Paste.",
 	notNow: "Not now",
 	title: "Got a kit link?",
-} as const;
-
-/** Every string on "Your kits". */
-export const YOUR_KITS = {
-	closed: "Kits aren't available right now",
-	empty: "Kits you add show up here.",
-	find: "Find a kit",
-	installed: "Installed",
-	loading: "Loading your kits",
-	made: "Kits you made",
-	/** The permanent way into making one (#1239), once the offer has gone. */
-	make: "Make a kit",
-	/** A quiet note on kits of theirs others remixed: never who (#1239). */
-	remixed: (kit: string, times: number) =>
-		times === 1
-			? `Someone made their own kit from ${kit}.`
-			: `${times} more kits were made from ${kit}.`,
-	/** Where a made kit stands, by the server's `state`; one it doesn't know shows none. */
-	state: {
-		delisted: "Off the shelf",
-		draft: "Draft",
-		link_only: "Shared by link",
-		listed: "On the shelf",
-		taken_down: "Taken down",
-		withdrawn: "Not shared anymore",
-	},
-	title: "Your kits",
 } as const;
 
 /** The kit timer screen (#1235). */

@@ -46,4 +46,10 @@ export const KIT_SHARE = {
 		title: "Stop sharing this kit?",
 	},
 	unavailable: "Couldn't check the kit's words just now. Try again in a bit.",
+	/** On their kit, changed since its link last went out (#1243). */
+	unsent: {
+		body: "The link still opens the version you sent before, and anyone with your kit still has that one. Send it again to share your changes.",
+		send: "Send the new version",
+		title: "Your changes aren't out yet",
+	},
 } as const;

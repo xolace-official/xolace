@@ -2,7 +2,6 @@ import { View } from "react-native";
 import { AppText } from "@/components/shared/app-text";
 import { GlassButton } from "@/components/shared/glass-button";
 import { PressScale } from "@/components/shared/press-scale";
-import { cn } from "@/lib/cn";
 import { MAKE_KIT } from "../copy";
 import { KindIcon } from "../item/kind-icon";
 import { useMakeKitScreen } from "../make-data";
@@ -13,36 +12,9 @@ import {
 	wordsLine,
 } from "../make-model";
 import { changedWords, hasXolaces } from "../wording";
+import { WordsSide } from "../words-side";
 
 const COPY = MAKE_KIT.steps.words;
-
-function Side({
-	label,
-	lines,
-	theirs,
-}: {
-	label: string;
-	lines: string[];
-	theirs?: boolean;
-}) {
-	return (
-		<View
-			className={cn(
-				"gap-1 rounded-row p-3",
-				theirs ? "bg-accent-wash" : "bg-surface-secondary"
-			)}
-		>
-			<AppText color={theirs ? "accentInk" : "muted"} variant="caption">
-				{label}
-			</AppText>
-			{lines.map((line) => (
-				<AppText key={line} variant="callout">
-					{line}
-				</AppText>
-			))}
-		</View>
-	);
-}
 
 /** One item's words beside Xolace's, to take or leave; with none of its own, to edit. */
 function Suggestion({ item, left }: { item: FlaggedItem; left: number }) {
@@ -69,8 +41,10 @@ function Suggestion({ item, left }: { item: FlaggedItem; left: number }) {
 					{COPY.why[flag]}
 				</AppText>
 			))}
-			<Side label={COPY.yours} lines={mine} />
-			{toTake ? <Side label={COPY.suggests} lines={xolaces} theirs /> : null}
+			<WordsSide label={COPY.yours} lines={mine} />
+			{toTake ? (
+				<WordsSide label={COPY.suggests} lines={xolaces} theirs />
+			) : null}
 			{suggestion.action ? (
 				<AppText color="accentInk" variant="footnote">
 					{COPY.reachOut}

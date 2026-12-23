@@ -1,6 +1,10 @@
 import { createContext, type ReactNode, use } from "react";
 import { useYourKits } from "./use-your-kits";
-import type { RemixNotice, YourKitsState } from "./your-kits-model";
+import type {
+	RemixNotice,
+	ReviewNotice,
+	YourKitsState,
+} from "./your-kits-model";
 
 export interface YourKitsScreenData {
 	actions: {
@@ -11,9 +15,13 @@ export interface YourKitsScreenData {
 		/** Making one from scratch: always there, whatever the offer does (#1239). */
 		makeFromScratch: () => void;
 		openKit: (kitId: string) => void;
+		/** What a kit's newer version would change, from its badge (#1243). */
+		openUpdate: (installId: string) => void;
 	};
 	/** Kits of theirs others made their own from, until they leave the screen. */
 	remixed: readonly RemixNotice[];
+	/** What the team decided on kits of theirs, until they leave the screen (#1244). */
+	reviewed: readonly ReviewNotice[];
 	state: YourKitsState;
 }
 

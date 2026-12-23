@@ -91,6 +91,13 @@ crons.interval(
 );
 
 crons.interval(
+	"review kits whose content is gone",
+	isProd ? { hours: 1 } : { hours: 12 },
+	internal.kits.goneContent.sweep,
+	{}
+);
+
+crons.interval(
 	"sweep xolacer index",
 	isProd ? { hours: 24 } : { hours: 72 },
 	internal.ai.xolacers.embed.sweepIndex,

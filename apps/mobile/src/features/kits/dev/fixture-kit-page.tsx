@@ -11,10 +11,14 @@ export function FixtureKitPage({ state }: { state: KitPageState }) {
 			value={{
 				actions: {
 					add: () => undefined,
+					appeal: () => undefined,
 					didIt: () => undefined,
+					editItem: () => undefined,
+					editKit: () => undefined,
 					fillReachOut: () => undefined,
 					getHelp: () => router.push("/crisis-resources"),
 					openItem: () => undefined,
+					putOnShelf: () => undefined,
 					reachOut: () => undefined,
 					remix: () => undefined,
 					removeItem: () => undefined,
@@ -23,6 +27,8 @@ export function FixtureKitPage({ state }: { state: KitPageState }) {
 					setTimerMinutes: () => undefined,
 					startTimer: () => undefined,
 					stopSharing: () => undefined,
+					takeBack: () => undefined,
+					takeMakers: () => undefined,
 					viewYourKits: () => router.push("/kits"),
 				},
 				share: NO_SHARE,

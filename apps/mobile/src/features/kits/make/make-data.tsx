@@ -2,7 +2,7 @@ import { createContext, type ReactNode, use } from "react";
 import type { KitNeed } from "@/components/support-kit/support-kit-model";
 import type { ShareKit } from "../share/use-share-kit";
 import type { Addable } from "./item/addable";
-import type { ItemWords, MadeFrom, MakeKit, MakeStep } from "./make-model";
+import type { ItemWords, MakeFrom, MakeKit, MakeStep } from "./make-model";
 import type { AddableContent } from "./new-items";
 import type { MakeWay } from "./use-draft";
 import { useMakeKit } from "./use-make-kit";
@@ -63,8 +63,8 @@ export interface MakeKitScreenData {
 	};
 	/** Their "for when…" line reads as a crisis: the care sheet is open (#1239). */
 	care: boolean;
-	/** Which way in: their tools, from scratch, or a kit they have. */
-	from: MadeFrom;
+	/** Which way in: their tools, from scratch, a kit they have, or one they made. */
+	from: MakeFrom;
 	/** "Send a link", once saved (#1240). */
 	share: ShareKit;
 	state: MakeKitState;

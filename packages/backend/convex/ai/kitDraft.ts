@@ -1,4 +1,9 @@
-import type { WordingFlag } from "../kits/validators";
+import type { Infer } from "convex/values";
+import type {
+	KitItem,
+	suggestionValidator,
+	WordingFlag,
+} from "../kits/validators";
 import { KIT_COVER_KEYS, KIT_LIMITS } from "../lib/shared";
 import { tagged } from "./pieces/draft";
 
@@ -12,6 +17,8 @@ import { tagged } from "./pieces/draft";
 export interface DraftTool {
 	howToTell: string;
 	name: string;
+	/** Only on a kit already made: a draft's tools have none. */
+	note?: string;
 	steps: string[];
 	whenToUse: string;
 }
@@ -21,6 +28,7 @@ export interface WordingSuggestion {
 	flags: WordingFlag[];
 	howToTell?: string;
 	name?: string;
+	note?: string;
 	/** The maker's words it flagged ("Kofi"), as they stand in the tool. */
 	says: string[];
 	/** The reach out slot, when the item named a person. */
@@ -118,11 +126,11 @@ export function buildKitDraftPrompt(ask: {
 	};
 }
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
+export const isRecord = (value: unknown): value is Record<string, unknown> =>
 	typeof value === "object" && value !== null && !Array.isArray(value);
 
 /** The words on one line if they fit, else nothing: a cut-off line reads as broken. */
-const line = (value: unknown, max: number): string | undefined => {
+export const line = (value: unknown, max: number): string | undefined => {
 	if (typeof value !== "string") {
 		return;
 	}
@@ -148,7 +156,13 @@ function stepsOf(value: unknown): string[] | undefined {
 
 /** The flagged words that are really in the tool. */
 function saysOf(value: unknown, tool: DraftTool): string[] {
-	const theirs = [tool.name, tool.whenToUse, tool.howToTell, ...tool.steps]
+	const theirs = [
+		tool.name,
+		tool.whenToUse,
+		tool.howToTell,
+		tool.note ?? "",
+		...tool.steps,
+	]
 		.join("\n")
 		.toLowerCase();
 	return (Array.isArray(value) ? value : [])
@@ -164,20 +178,20 @@ const changed = <T extends string | string[]>(
 ): T | undefined =>
 	JSON.stringify(next) === JSON.stringify(theirs) ? undefined : next;
 
-/** The flag stands even when no new words came with it, or none that fit. */
-function suggestionOf(
+/** What an entry says of a tool's words: which to change, and to what. */
+export function rewordingOf(
 	entry: Record<string, unknown>,
-	tool: DraftTool
-): WordingSuggestion | null {
-	const why = Array.isArray(entry.why) ? entry.why : [];
-	const flags = FLAGS.filter((flag) => why.includes(flag));
-	if (flags.length === 0) {
-		return null;
-	}
+	tool: DraftTool,
+	flags: WordingFlag[]
+): WordingSuggestion {
 	const field = KIT_LIMITS.itemFieldMaxChars;
 	const words = {
 		howToTell: changed(line(entry.howToTell, field), tool.howToTell),
 		name: changed(line(entry.name, field), tool.name),
+		note:
+			tool.note === undefined
+				? undefined
+				: changed(line(entry.note, KIT_LIMITS.noteMaxChars), tool.note),
 		steps: changed(stepsOf(entry.steps), tool.steps),
 		whenToUse: changed(line(entry.whenToUse, field), tool.whenToUse),
 	};
@@ -191,6 +205,35 @@ function suggestionOf(
 				? line(entry.slot, field)
 				: undefined,
 	};
+}
+
+/** The wording as the maker is offered it: a slot as what the item does. */
+export function offeredWords(
+	item: {
+		action?: Extract<KitItem, { kind: "plain" }>["action"];
+		kind: KitItem["kind"];
+	},
+	{ slot, ...words }: WordingSuggestion
+): Infer<typeof suggestionValidator> {
+	// Only a plain item can hold a slot, and only where it does nothing yet:
+	// content keeps what it opens, and a timer its minutes.
+	return slot && item.kind === "plain" && item.action?.kind !== "timer"
+		? { ...words, action: { kind: "reach_out", slot } }
+		: words;
+}
+
+export const flagsOf = (entry: Record<string, unknown>): WordingFlag[] => {
+	const why = Array.isArray(entry.why) ? entry.why : [];
+	return FLAGS.filter((flag) => why.includes(flag));
+};
+
+/** The flag stands even when no new words came with it, or none that fit. */
+function suggestionOf(
+	entry: Record<string, unknown>,
+	tool: DraftTool
+): WordingSuggestion | null {
+	const flags = flagsOf(entry);
+	return flags.length === 0 ? null : rewordingOf(entry, tool, flags);
 }
 
 /** Two entries for one tool: every flag, and the later words where both have some. */

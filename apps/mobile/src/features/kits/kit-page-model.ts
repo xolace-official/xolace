@@ -8,6 +8,7 @@ import type { KitPageFrom } from "@/lib/kit-analytics";
 import { type DeviceContact, fillsFor } from "./items/device-fills";
 import type { KitPageState } from "./kit-page-data";
 import type { KitLinkOrigin } from "./link/kit-link-model";
+import { reviewShown } from "./review-state";
 
 type PageRead = FunctionReturnType<typeof api.kits.page.get>;
 export type InstalledKit = NonNullable<
@@ -29,16 +30,22 @@ export function pageState(
 	if (page.kind === "shelf" || page.kind === "link_only") {
 		const linkOnly = page.kind === "link_only";
 		return {
+			canEdit: page.canEdit === true,
 			canShare: page.canShare,
+			canSubmit: page.canSubmit === true,
 			contacts: fillsFor(page.installed ?? null, contacts, deviceKey),
 			installed: page.installed ?? null,
 			isMaker: page.isMaker,
 			kit: page.kit,
 			linkOnly,
 			neverShared: page.neverShared === true,
+			nothingLeft: page.nothingLeft === true,
+			onShelf: page.onShelf === true,
 			phase: "ready",
+			review: reviewShown(page.review),
 			sharing: page.sharing === true,
 			unchecked: linkOnly && !page.isMaker,
+			unsent: page.unsent === true,
 		};
 	}
 	return { phase: "closed" };
@@ -110,6 +117,18 @@ export function itemOpen(
 	}
 }
 
+/**
+ * What an item on their copy is besides the kit's (#1243): in their own words,
+ * or kept after its maker took it out.
+ */
+export function itemMarks(
+	installed: InstalledKit | null,
+	itemKey: string
+): { dropped: boolean; edited: boolean } {
+	const tool = installed?.tools.find((t) => t.itemKey === itemKey);
+	return { dropped: tool?.dropped === true, edited: tool?.edited === true };
+}
+
 /** The installed copy's tool for an item, when the kit is added. */
 export function toolFor(
 	installed: InstalledKit | null,
@@ -135,7 +154,13 @@ export function itemOnInstalledKit(
 /** A change to their copy while it runs (#1236): the whole kit, or one item. */
 export type KitChange =
 	| { kind: "kit" }
-	| { itemKey: string; kind: "remove" | "restore" };
+	| { itemKey: string; kind: "makers" | "remove" | "restore" };
+
+const ITEM_CHANGING = {
+	makers: "taking_makers",
+	remove: "removing",
+	restore: "adding_back",
+} as const;
 
 /**
  * What one item's Remove or Add it back shows while a change runs: this item
@@ -145,12 +170,12 @@ export type KitChange =
 export function itemChanging(
 	changing: KitChange | null | undefined,
 	itemKey: string
-): "removing" | "adding_back" | "waiting" | null {
+): "removing" | "adding_back" | "taking_makers" | "waiting" | null {
 	if (!changing) {
 		return null;
 	}
 	if (changing.kind === "kit" || changing.itemKey !== itemKey) {
 		return "waiting";
 	}
-	return changing.kind === "remove" ? "removing" : "adding_back";
+	return ITEM_CHANGING[changing.kind];
 }

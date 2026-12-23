@@ -6,6 +6,7 @@ import { useKitPageScreen, useReadyKit } from "../kit-page-data";
 import { itemChanging, itemOnInstalledKit } from "../kit-page-model";
 import { askUnchecked } from "../top/unchecked";
 import { ItemButton } from "./item-button";
+import { ItemWords } from "./item-words";
 
 const COPY = KIT_PAGE.item.remove;
 
@@ -62,12 +63,15 @@ export function InstalledItemActions({
 			{ cancelable: true }
 		);
 	return (
-		<ItemButton
-			disabled={now !== null}
-			label={now === "removing" ? COPY.removing : COPY.button}
-			onPress={ask}
-			quiet
-			testID={`kit-item-remove-${index}`}
-		/>
+		<View className="gap-2">
+			<ItemWords index={index} item={item} />
+			<ItemButton
+				disabled={now !== null}
+				label={now === "removing" ? COPY.removing : COPY.button}
+				onPress={ask}
+				quiet
+				testID={`kit-item-remove-${index}`}
+			/>
+		</View>
 	);
 }
