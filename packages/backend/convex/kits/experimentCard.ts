@@ -23,14 +23,14 @@ import {
 	isOpenExperiment,
 	mayOffer,
 	momentOf,
-	type OfferSource,
+	type OfferPlace,
 	offerOf,
 	offerShown,
 	openExperiment,
 	openOfferHere,
 } from "./stressExperiment";
 import { TRIED_SOMETHING } from "./triedWords";
-import type { ExperimentMoment, InstallItem } from "./validators";
+import type { InstallItem } from "./validators";
 
 /**
  * A stress experiment's check-in (#1251), from its offer being shown to its one
@@ -66,7 +66,7 @@ async function whereOffered(
 	ctx: QueryCtx,
 	profileId: Id<"emotional_profiles">,
 	from: Infer<typeof offeredFromValidator>
-): Promise<{ moment: ExperimentMoment; source: OfferSource } | null> {
+): Promise<OfferPlace | null> {
 	if (from.moment === "solo_path") {
 		const session = await ctx.db.get("sessions", from.sessionId);
 		return session?.emotionalProfileId === profileId
@@ -117,12 +117,10 @@ export const shown = mutation({
 /** The write behind every moment's "shown"; the check-in's id, or null when refused. */
 export async function startExperiment(
 	ctx: MutationCtx,
-	args: {
+	args: OfferPlace & {
 		installId: Id<"kit_installs">;
 		itemKey: string;
-		moment: ExperimentMoment;
 		profileId: Id<"emotional_profiles">;
-		source: OfferSource;
 	}
 ): Promise<Id<"follow_up_cards"> | null> {
 	const { installId, itemKey, moment, profileId, source } = args;
@@ -349,7 +347,7 @@ const OFFER_READ_MS = 30 * DAY_MS;
 
 /**
  * Whether their last use of a kit tool was while an offer of it stood: that
- * offer's own check-in credits it, never a guess from another card's answer.
+ * offer's own check-in asks about it and credits it, no other card's answer.
  */
 export async function triedFromOffer(
 	ctx: QueryCtx,

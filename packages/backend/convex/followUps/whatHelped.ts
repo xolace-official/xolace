@@ -1,6 +1,7 @@
 import { ConvexError, v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import { mutation, type QueryCtx, query } from "../_generated/server";
+import { triedFromOffer } from "../kits/experimentCard";
 import { shownTools } from "../kits/installItems";
 import { requireAuth } from "../lib/auth";
 import { clientNow, queryNowArg } from "../lib/queryClock";
@@ -72,11 +73,17 @@ async function choicesFor(
 		ctx,
 		await toolsToOffer(ctx, access, card.fittingTools ?? [], now)
 	);
-	return tools
-		.flatMap(({ tool: t }) =>
-			t.tool?.name ? [{ id: t._id, name: t.tool.name }] : []
-		)
-		.slice(0, HELPED_CHOICES);
+	const choices: { id: Id<"memory_items">; name: string }[] = [];
+	for (const { tool: t } of tools) {
+		if (choices.length === HELPED_CHOICES) {
+			break;
+		}
+		// One tried from an offer is its own check-in's to ask about (#1252).
+		if (t.tool?.name && !(await triedFromOffer(ctx, t))) {
+			choices.push({ id: t._id, name: t.tool.name });
+		}
+	}
+	return choices;
 }
 
 async function readingOf(

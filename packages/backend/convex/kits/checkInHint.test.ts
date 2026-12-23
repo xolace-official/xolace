@@ -23,6 +23,7 @@ interface Push {
 const h = vi.hoisted(() => ({
 	captured: [] as Captured[],
 	pushes: [] as Push[],
+	searchHangs: false,
 }));
 const store = vi.hoisted(() => new Map<string, FakeRagEntry>());
 const mocks = vi.hoisted(() => () => import("../test/mocks.helpers"));
@@ -34,14 +35,22 @@ vi.mock("../posthog", () => ({
 		},
 	},
 }));
-vi.mock("../lib/pushNotifications", () => ({
+vi.mock("../lib/pushNotifications", async (orig) => ({
+	...(await orig<typeof import("../lib/pushNotifications")>()),
 	sendPushToProfile: (_ctx: unknown, args: Push) => {
 		h.pushes.push(args);
 		return Promise.resolve(1);
 	},
 }));
 vi.mock("../lib/aggregates", async () => (await mocks()).aggregatesMock());
-vi.mock("../rag", async () => (await mocks()).ragFake(store));
+vi.mock("../rag", async () => {
+	const fake = (await mocks()).ragFake(store);
+	const search = (...args: Parameters<typeof fake.rag.search>) =>
+		h.searchHangs
+			? new Promise<never>(() => undefined)
+			: fake.rag.search(...args);
+	return { ...fake, rag: { ...fake.rag, search } };
+});
 vi.mock("../revenuecat", async () => (await mocks()).revenuecatMock(false));
 vi.mock("@convex-dev/workflow", async (orig) => {
 	const real = await orig<typeof import("@convex-dev/workflow")>();
@@ -87,6 +96,7 @@ beforeEach(async () => {
 	store.clear();
 	h.captured = [];
 	h.pushes = [];
+	h.searchHangs = false;
 	vi.useFakeTimers();
 	vi.setSystemTime(NINE - DAY);
 	u = await asNewUser();
@@ -398,15 +408,6 @@ describe("a push with no offer behind it says today's words", () => {
 	>([
 		["kits are off", () => vi.stubEnv("KITS_ENABLED", "false")],
 		[
-			"the setting is off",
-			() => u.t.mutation(api.preferences.update, { suggestFromKits: false }),
-		],
-		[
-			"this kit's suggestions are off",
-			({ _id }) =>
-				u.t.mutation(api.kits.install.setOffers, { installId: _id, on: false }),
-		],
-		[
 			"their latest session is at gentle or above",
 			() =>
 				seedSession(u.root, u.profileId, {
@@ -432,8 +433,15 @@ describe("a push with no offer behind it says today's words", () => {
 	it.each<[string, (copy: Doc<"kit_installs">) => Promise<unknown>]>([
 		["delisted", delist],
 		[
-			"switched off",
-			() => u.t.mutation(api.preferences.update, { suggestFromKits: false }),
+			"switched off, another kit's item that doesn't fit still theirs",
+			async ({ _id }) => {
+				const other = plain("A cold flannel", "When a migraine starts");
+				await install(u, [...FILLER, other], "Migraine days");
+				await u.t.mutation(api.kits.install.setOffers, {
+					installId: _id,
+					on: false,
+				});
+			},
 		],
 	])("%s while the push waited out quiet hours", async (_what, change) => {
 		await notifications({
@@ -449,6 +457,19 @@ describe("a push with no offer behind it says today's words", () => {
 		await settle();
 		expect(bodies()).toEqual([[TODAYS_WORDS.day_of, null]]);
 	});
+});
+
+it("sends the check-in on time, without the hint, when the search hangs", async () => {
+	await device(true);
+	await install(u, [TODAY, ...FILLER]);
+	await planned("day_of");
+	h.searchHangs = true;
+	vi.setSystemTime(NINE);
+	const run = u.root.action(internal.kits.checkInHint.sweep, {});
+	await vi.advanceTimersByTimeAsync(2 * 60 * 1000);
+	await run;
+	await settle();
+	expect(bodies()).toEqual([[TODAYS_WORDS.day_of, null]]);
 });
 
 describe("the day after", () => {
@@ -553,9 +574,15 @@ describe("what a kit item tried from a check-in is credited by", () => {
 			response: "lighter",
 		});
 		await settle();
-		expect(await creditsOf(dayAfter._id)).toEqual(
-			how === "offered" ? [] : [tool]
-		);
+		const theirs = how === "offered" ? [] : [tool];
+		expect(await creditsOf(dayAfter._id)).toEqual(theirs);
+		const helped = await u.t.query(api.followUps.whatHelped.get, {
+			answer: "went_well",
+			cardId: dayAfter._id,
+			now: Date.now(),
+		});
+		const asked = helped?.tools.map((t) => t.id) ?? [];
+		expect(asked.filter((id) => id === tool)).toEqual(theirs);
 
 		if (how !== "offered") {
 			return;

@@ -1,4 +1,4 @@
-import { v } from "convex/values";
+import { type Infer, v } from "convex/values";
 import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import {
@@ -10,6 +10,8 @@ import {
 import { sessionOfCard } from "../followUps/cardSession";
 import { checkInCard } from "../followUps/eventCheckIn";
 import { fitText, kitItemHere, toolAccess } from "../followUps/nextStep";
+import { profilePushDevices } from "../lib/pushNotifications";
+import { type kitHintValidator, SWEEP_BATCH } from "../memory/checkIns";
 import {
 	fittingTools,
 	type MemoryAccess,
@@ -19,14 +21,8 @@ import {
 	toolsToOffer,
 } from "../memory/gate";
 import { isKitTool } from "../memory/kitTools";
-import {
-	mayOffer,
-	momentOf,
-	type OfferSource,
-	offerOf,
-} from "./stressExperiment";
+import { mayOffer, momentOf, type OfferPlace } from "./stressExperiment";
 import { kitsEnabled } from "./switch";
-import type { ExperimentMoment } from "./validators";
 
 /**
  * The line an event or moment check-in's push adds when its next step will
@@ -40,25 +36,16 @@ import type { ExperimentMoment } from "./validators";
 /** Names nothing: a push is a public surface (ADR 0005). */
 export const KIT_HINT = " There's one thing you could try, if you want it.";
 
-const DUE_READ = 100;
 const AT_ONCE = 10;
+const HINTS_WITHIN_MS = 60_000;
 
 /** Whether one of their devices runs a build that can draw a kit item. */
 async function canShowKitItem(
 	ctx: QueryCtx,
 	profileId: Id<"emotional_profiles">
 ): Promise<boolean> {
-	const devices = ctx.db
-		.query("push_devices")
-		.withIndex("by_profile_live", (q) =>
-			q.eq("emotionalProfileId", profileId).eq("retiringSince", undefined)
-		);
-	for await (const device of devices) {
-		if (device.canShowKitItem) {
-			return true;
-		}
-	}
-	return false;
+	const devices = await profilePushDevices(ctx, profileId);
+	return devices.some((device) => device.canShowKitItem);
 }
 
 /** The due check-ins a hint could go with, before any rule about offers. */
@@ -71,7 +58,7 @@ export const due = internalQuery({
 		const rows = await ctx.db
 			.query("event_check_ins")
 			.withIndex("by_dueAt", (q) => q.lte("dueAt", now))
-			.take(DUE_READ);
+			.take(SWEEP_BATCH);
 		const ids: Id<"event_check_ins">[] = [];
 		for (const row of rows) {
 			if (
@@ -93,7 +80,7 @@ async function nextStepOf(
 	now: number
 ): Promise<{
 	access: MemoryAccess;
-	at: { moment: ExperimentMoment; source: OfferSource };
+	at: OfferPlace;
 	fitting?: Id<"memory_items">[];
 	text: string;
 } | null> {
@@ -159,6 +146,19 @@ export const fitInput = internalQuery({
 	),
 });
 
+/** Whether a kit item is offered there, as the app asks it, of the tools that fit. */
+async function offersAmong(
+	ctx: QueryCtx,
+	access: MemoryAccess,
+	at: OfferPlace,
+	fitting: Id<"memory_items">[],
+	now: number
+): Promise<boolean> {
+	const ranked = await toolsToOffer(ctx, access, fitting, now);
+	const offer = await kitItemHere(ctx, access, at, { fitting, now, ranked });
+	return offer !== null;
+}
+
 /** Whether an answer that reads as still would be offered a kit item. */
 export const willOffer = internalQuery({
 	args: {
@@ -171,59 +171,79 @@ export const willOffer = internalQuery({
 		if (!step) {
 			return false;
 		}
-		const ranked = await toolsToOffer(ctx, step.access, fitting, now);
-		return (
-			(await kitItemHere(ctx, step.access, step.at, {
-				fitting,
-				now,
-				ranked,
-			})) !== null
-		);
+		return await offersAmong(ctx, step.access, step.at, fitting, now);
 	},
 	returns: v.boolean(),
 });
 
-async function hinted(
+type Hint = Infer<typeof kitHintValidator>;
+
+async function hintFor(
 	ctx: ActionCtx,
 	rowId: Id<"event_check_ins">
-): Promise<boolean> {
+): Promise<Hint | null> {
 	try {
 		const input = await ctx.runQuery(internal.kits.checkInHint.fitInput, {
 			now: Date.now(),
 			rowId,
 		});
-		return (
-			input !== null &&
-			(await ctx.runQuery(internal.kits.checkInHint.willOffer, {
-				fitting:
-					input.fitting ?? (await fittingTools(ctx, input.access, input.text)),
-				now: Date.now(),
-				rowId,
-			}))
-		);
+		if (!input) {
+			return null;
+		}
+		const fitting =
+			input.fitting ?? (await fittingTools(ctx, input.access, input.text));
+		const offers = await ctx.runQuery(internal.kits.checkInHint.willOffer, {
+			fitting,
+			now: Date.now(),
+			rowId,
+		});
+		return offers ? { fitting, rowId } : null;
 	} catch (error) {
 		console.error("check-in hint failed; the push goes without it", error);
-		return false;
+		return null;
+	}
+}
+
+/** Adds each hint to `hints` as it's found, until `by`. */
+async function findHints(
+	ctx: ActionCtx,
+	hints: Hint[],
+	by: number
+): Promise<void> {
+	try {
+		const rows = await ctx.runQuery(internal.kits.checkInHint.due, {
+			now: Date.now(),
+		});
+		for (let i = 0; i < rows.length && Date.now() < by; i += AT_ONCE) {
+			const some = rows.slice(i, i + AT_ONCE);
+			const found = await Promise.all(some.map((id) => hintFor(ctx, id)));
+			hints.push(...found.filter((hint) => hint !== null));
+		}
+	} catch (error) {
+		console.error("check-in hints failed; the pushes go without them", error);
 	}
 }
 
 /**
- * The event check-in cron: which pushes carry the hint, then the sweep. The
- * sweep alone sends and deletes, so a run cut short here is only a late one.
+ * The event check-in cron: which pushes carry the hint, then the sweep, which
+ * alone sends and deletes. The sweep never waits past `HINTS_WITHIN_MS` on a
+ * search, nor fails with one: a check-in goes stale within hours.
  */
 export const sweep = internalAction({
 	args: {},
 	handler: async (ctx) => {
-		const hints: Id<"event_check_ins">[] = [];
-		const rows = await ctx.runQuery(internal.kits.checkInHint.due, {
-			now: Date.now(),
+		const hints: Hint[] = [];
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		await Promise.race([
+			findHints(ctx, hints, Date.now() + HINTS_WITHIN_MS),
+			new Promise((resolve) => {
+				timer = setTimeout(resolve, HINTS_WITHIN_MS);
+			}),
+		]);
+		clearTimeout(timer);
+		await ctx.runMutation(internal.memory.checkIns.sweep, {
+			hints: [...hints],
 		});
-		for (let i = 0; i < rows.length; i += AT_ONCE) {
-			const some = rows.slice(i, i + AT_ONCE);
-			const kept = await Promise.all(some.map((id) => hinted(ctx, id)));
-			hints.push(...some.filter((_, n) => kept[n]));
-		}
-		await ctx.runMutation(internal.memory.checkIns.sweep, { hints });
 		return null;
 	},
 	returns: v.null(),
@@ -244,20 +264,9 @@ export async function hintStands(
 			: null;
 	const access = card && (await toolAccess(ctx, card));
 	const session = card && (await sessionOfCard(ctx, card));
-	if (
-		!(
-			card &&
-			access &&
-			session !== null &&
-			(await mayOffer(ctx, card.emotionalProfileId, { card, session }, now))
-		)
-	) {
+	if (!(card && access && session !== null)) {
 		return false;
 	}
-	for (const tool of await toolsToOffer(ctx, access, [], now)) {
-		if (await offerOf(ctx, tool, momentOf(card), now)) {
-			return true;
-		}
-	}
-	return false;
+	const at = { moment: momentOf(card), source: { card, session } };
+	return await offersAmong(ctx, access, at, outreach.kitHint ?? [], now);
 }

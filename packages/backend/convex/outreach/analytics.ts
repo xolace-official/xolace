@@ -83,7 +83,7 @@ interface OutreachEvents {
 	outreach_routed: {
 		channel?: OutreachChannel;
 		intent: OutreachIntent;
-		/** On an event check-in's push that says there's one thing to try (#1252). */
+		/** On an event check-in queued as a push that says there's one thing to try (#1252). */
 		kit_hint?: true;
 		outcome: "routed" | "deferred" | "suppressed" | "no_channel";
 		passed_event?: "named" | "unnamed";

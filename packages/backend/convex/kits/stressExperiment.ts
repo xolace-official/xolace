@@ -56,6 +56,12 @@ export interface OfferSource {
 	session?: Doc<"sessions">;
 }
 
+/** The moment an offer is made at, and what it's made on. */
+export interface OfferPlace {
+	moment: ExperimentMoment;
+	source: OfferSource;
+}
+
 export type ExperimentCard = Doc<"follow_up_cards"> & {
 	stressExperiment: StressExperiment;
 };
@@ -340,12 +346,10 @@ async function drawn(
  */
 export async function kitItemOffer(
 	ctx: QueryCtx,
-	args: {
-		moment: ExperimentMoment;
+	args: OfferPlace & {
 		now: number;
 		profileId: Id<"emotional_profiles">;
 		ranked: Doc<"memory_items">[];
-		source: OfferSource;
 	}
 ): Promise<KitItemOffer | null> {
 	const { moment, now, profileId, ranked, source } = args;

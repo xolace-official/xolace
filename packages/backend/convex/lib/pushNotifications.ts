@@ -1,7 +1,7 @@
 import { PushNotifications } from "@convex-dev/expo-push-notifications";
 import { components, internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
-import type { MutationCtx } from "../_generated/server";
+import type { MutationCtx, QueryCtx } from "../_generated/server";
 import {
 	classifyPushDevice,
 	decidePushHistoryPrune,
@@ -149,7 +149,7 @@ export async function prunePushDeviceHistory(
 }
 
 export async function profilePushDevices(
-	ctx: MutationCtx,
+	ctx: QueryCtx,
 	emotionalProfileId: Id<"emotional_profiles">
 ) {
 	return await ctx.db

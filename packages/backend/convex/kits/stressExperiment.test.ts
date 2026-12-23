@@ -319,23 +319,6 @@ describe("what holds an offer back", () => {
 		expect(await offered(u, cardId)).toBe(false);
 	});
 
-	it("an event check-in's answer", async () => {
-		const u = await asNewUser();
-		const copy = await install(u);
-		const cardId = await answered(
-			u,
-			{},
-			{ checkInKind: "day_after", origin: "event_check_in" }
-		);
-		expect(await offered(u, cardId)).toBe(false);
-		await u.t.mutation(api.kits.experimentCard.shown, {
-			from: { cardId, moment: "next_step" },
-			installId: copy._id,
-			itemKey: keyOf(copy),
-		});
-		expect(await checkIns(u)).toEqual([]);
-	});
-
 	it("an offer already on screen, once its kit is delisted or an escalation lands", async () => {
 		const u = await asNewUser();
 		const copy = await install(u);

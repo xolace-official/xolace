@@ -15,9 +15,8 @@ import {
 	kitItemOffer,
 	kitItemOfferValidator,
 	momentOf,
-	type OfferSource,
+	type OfferPlace,
 } from "../kits/stressExperiment";
-import type { ExperimentMoment } from "../kits/validators";
 import { requireAuth } from "../lib/auth";
 import { clientNow, hourlyNow, queryNowArg } from "../lib/queryClock";
 import {
@@ -147,7 +146,7 @@ async function fittingOf(
 export async function kitItemHere(
 	ctx: QueryCtx,
 	access: MemoryAccess,
-	at: { moment: ExperimentMoment; source: OfferSource },
+	at: OfferPlace,
 	tools: {
 		fitting: Id<"memory_items">[];
 		now: number;

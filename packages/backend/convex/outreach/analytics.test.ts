@@ -221,7 +221,7 @@ describe("outreach_routed", () => {
 			content: { body: "Today's the day you mentioned." },
 			emotionalProfileId: user.profileId,
 			intent: "event_check_in",
-			kitHint: true,
+			kitHint: [],
 			provenance: { triggerReason: "event_check_in" },
 		});
 		return h.captured.map((c) => c.properties);
