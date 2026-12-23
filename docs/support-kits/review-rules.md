@@ -57,6 +57,11 @@ everywhere.
 | A Xolacer or partner sharing what they do | | "Therapy", "treatment", "your pocket therapist", "instead of meds", "instead of your doctor" |
 | Breathing, grounding, journaling, walking, music, calling a friend | | Doses; scores from standard measures (PHQ-9, GAD-7) |
 
+Why PHQ-9 and GAD-7 are out: a severity someone scores themselves reads like a
+diagnosis, item 9 of the PHQ-9 asks about self-harm with nobody there to follow up, and
+any kit on the shelf can reach a 13-year-old. A kit may still say "if you've felt low for
+weeks, talk to someone", with the crisis link.
+
 A clinician can advise on these rules, but doesn't make kits for the shelf.
 
 Reasons: `health_claim`, `names_condition`.
