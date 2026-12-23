@@ -554,6 +554,12 @@ A maker asking for another look at one rejection, once even if they take it back
 Another admin than the one who rejected it decides, and a second no is final.
 _Avoid_: resubmission (sending a changed kit again), dispute
 
+**kit report**:
+Someone telling Xolace a support kit is wrong, from the app or its public page, with or
+without an account. All of one kit's open reports are one case an admin dismisses or
+upholds. The reporter hears that it was looked at, never the outcome.
+_Avoid_: flag (a word check's finding), complaint
+
 **takedown**:
 Xolace removing a support kit, or one item of it, for content its rules ban. It reaches
 every installed copy. Not a **delisting** or a **withdrawal**.
@@ -562,7 +568,8 @@ _Avoid_: ban, removal (alone)
 **delisting**:
 Xolace taking a support kit off the shelf and closing its link until the maker fixes
 it, for wording that breaks its rules without being banned content. Installed copies
-stay, and the maker can submit it again. Not a **takedown** or a **withdrawal**.
+stay, and the maker can submit it again. A serious **kit report** causes one at once,
+before anyone has looked. Not a **takedown** or a **withdrawal**.
 _Avoid_: suspension, hiding
 
 **withdrawal**:

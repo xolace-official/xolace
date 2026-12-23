@@ -32,7 +32,8 @@ fails until they match.
   someone.
 - **Content gone**: when something a kit on the shelf opens is no longer on Xolace, the
   kit comes back to the queue by itself. Keep it as it is if it still helps without that
-  item, or ask its maker for changes. The item shows as unavailable meanwhile, and a kit
+  item, ask its maker for changes, or delist it until it's fixed. The item shows as
+  unavailable meanwhile, and a kit
   with nothing left to open is off the shelf until something is back. Reason:
   `content_gone`, set for you.
 
@@ -99,3 +100,20 @@ If none of the reasons fits, use `something_else` and say what in the note.
 6. Harassment
 7. Child safety (serious)
 8. Something else
+
+## How to decide a report
+
+- Admin's Reports holds one case per kit, however many reported it. A serious one takes
+  the kit off the shelf and closes its link at once, and is due within 24 hours. The
+  rest are due within 72, and the kit stays up meanwhile.
+- You see where each report came from, its reason and its note, never who sent it. A web
+  report may carry an email: use it only to reply. It's deleted when the case closes.
+- **Dismiss** when the kit is fine under the rules above. A kit the report took off the
+  shelf goes back.
+- **Uphold** when it breaks them. The kit is delisted until its maker fixes it, with the
+  reason and note you give, never that of the person who reported it.
+- A delisted kit comes back when a changed version passes review, or when an admin
+  relists it from the kit's page. People who added it keep their copy.
+- Three delistings in 90 days pause its maker's submissions. Dismissing the report
+  behind one takes it off that count.
+- The admin who made or entered a kit doesn't decide on reports about it.

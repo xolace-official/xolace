@@ -15,7 +15,8 @@ Clerk via `@clerk/nextjs`, Convex). Two builds from one codebase:
 
 ## Boundaries
 
-- May import: `@xolace/ui/*`, `@xolace/backend/api`, `@xolace/backend/dataModel`.
+- May import: `@xolace/ui/*`, `@xolace/backend/api`, `@xolace/backend/dataModel`,
+  `@xolace/backend/shared`.
 - Must not import: `api.admin.*`, anything admin-only, `apps/*`, server-only backend code.
 - Shared UI that admin also needs goes in `packages/ui`, not here.
 

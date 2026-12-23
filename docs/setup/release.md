@@ -108,11 +108,13 @@ the ones a row doesn't belong to.
 | `NEXT_PUBLIC_CONVEX_URL` | `https://energetic-guineapig-283.convex.cloud` | the staging URL ([staging.md](./staging.md) Step 1) |
 | `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` | `pk_live_…` | `pk_test_…` |
 | `CLERK_SECRET_KEY` | `sk_live_…` (Sensitive) | `sk_test_…` (Sensitive) |
+| `KIT_REPORT_SECRET` (web only) | same value as prod Convex (Sensitive) | same value as staging Convex (Sensitive) |
 | `NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN` | the project token the mobile app uses | leave out |
 | `NEXT_PUBLIC_POSTHOG_HOST` | the same host as mobile's `POSTHOG_HOST` | leave out |
 
 The PostHog pair is optional and read only by a kit's public page; without both, it
-sends nothing.
+sends nothing. Without `KIT_REPORT_SECRET`, that page's report form says it couldn't
+send.
 
 Never add `CONVEX_DEPLOY_KEY` here; the build refuses it. Leave Development empty;
 local dev uses your `.env` files.
