@@ -55,7 +55,7 @@ export function TakenDown({ takedowns }: Pick<StaffKit, "takedowns">) {
 			{unfinished ? (
 				<p className="text-ink-muted">
 					Still clearing it from people's copies. Nobody can open it meanwhile,
-					and if this stops it starts again within the hour.
+					and if this stops it starts again by itself.
 				</p>
 			) : null}
 		</div>

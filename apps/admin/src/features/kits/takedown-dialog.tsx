@@ -88,7 +88,7 @@ export function TakedownDialog({
 				({ reportOpen }) =>
 					`“${item?.name ?? name}” taken down${
 						reportOpen
-							? ". The report is still open: what people get now never had it, so dismiss or uphold it too"
+							? ". The report is still open: what people get now doesn't have it, so dismiss or uphold it too"
 							: ""
 					}`
 			);
