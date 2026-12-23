@@ -28,7 +28,7 @@ export function KindlingPlusLine({ bottom }: { bottom: SharedValue<number> }) {
 			<PressScale
 				accessibilityHint={COPY.kindling.plusLine.hint}
 				accessibilityLabel={COPY.kindling.plusLine.text}
-				className="mt-1.5 -mb-2 min-h-11 flex-row items-center gap-1.5"
+				className="mt-1.5 -mb-2 min-h-11 flex-row items-center gap-1.5 py-2"
 				onPress={actions.openPlusLine}
 			>
 				<AppText className="shrink" color="muted" variant="footnote">
