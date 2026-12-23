@@ -8,7 +8,7 @@ import { opensKit } from "./your-kits-model";
 /** "Exam night is on the shelf.", or what the team asked for and why: a tap opens the kit. */
 export function ReviewNotices() {
 	const { actions, reviewed } = useYourKitsScreen();
-	return reviewed.map(({ id, kind, kitId, kitName, note, reason }, i) => {
+	return reviewed.map(({ id, item, kind, kitId, kitName, note, reason }, i) => {
 		const opens = opensKit({ kind });
 		return (
 			<PressScale
@@ -20,7 +20,7 @@ export function ReviewNotices() {
 				testID={`your-kits-reviewed-${i}`}
 			>
 				<AppText variant="callout" weight="semibold">
-					{YOUR_KITS.reviewed[kind](kitName)}
+					{YOUR_KITS.reviewed[kind](kitName, item)}
 				</AppText>
 				<ReviewWhy note={note} reason={reason} />
 			</PressScale>

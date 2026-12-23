@@ -2,15 +2,30 @@ import { View } from "react-native";
 import { AppText } from "@/components/shared/app-text";
 import { ItemButton } from "../items/item-button";
 import { useKitPageScreen, useReadyKit } from "../kit-page-data";
+import type { DelistedKit } from "../kit-page-model";
 import { ReviewWhy } from "../review-why";
 import { KIT_SUBMIT } from "../submit/copy";
 import { SendForReview } from "./send-for-review";
 
 const COPY = KIT_SUBMIT.delisted;
 
+function wordsFor({ by, item, linkFix, linkOnly }: DelistedKit) {
+	if (item) {
+		return {
+			next: COPY.item[linkOnly ? "link" : "shelf"],
+			title: COPY.item.title(item),
+		};
+	}
+	const { body, title } = COPY[linkOnly ? "link" : "shelf"][by];
+	return {
+		next: by === "team" && linkFix ? COPY.link.team.bodyLink : body,
+		title,
+	};
+}
+
 /**
  * On a kit of theirs that's off the shelf until it's fixed (#1247): what the team
- * said, or only that a report is being looked at. While a review has something to
+ * said, which item was taken down (#1248), or only that a report is being looked at. While a review has something to
  * say, `ReviewNote` holds the buttons and what comes next.
  */
 export function DelistedNote() {
@@ -19,9 +34,8 @@ export function DelistedNote() {
 	if (!delisted) {
 		return null;
 	}
-	const { by, linkFix, linkOnly, note, reason } = delisted;
-	const { body, title } = COPY[linkOnly ? "link" : "shelf"][by];
-	const next = by === "team" && linkFix ? COPY.link.team.bodyLink : body;
+	const { by, note, reason } = delisted;
+	const { next, title } = wordsFor(delisted);
 	return (
 		<View
 			className="mx-gutter gap-3 rounded-card border border-border bg-surface p-4"

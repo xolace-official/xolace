@@ -14,6 +14,9 @@ type PageRead = FunctionReturnType<typeof api.kits.page.get>;
 export type DelistedKit = NonNullable<
 	Exclude<PageRead, { kind: "closed" }>["delisted"]
 >;
+export type TakenDownKit = NonNullable<
+	Exclude<PageRead, { kind: "closed" }>["takenDown"]
+>;
 export type InstalledKit = NonNullable<
 	Exclude<PageRead, { kind: "closed" }>["installed"]
 >;
@@ -52,6 +55,7 @@ export function pageState(
 			phase: "ready",
 			review: reviewShown(page.review),
 			sharing: page.sharing === true,
+			...(page.takenDown ? { takenDown: page.takenDown } : {}),
 			unchecked: linkOnly && !page.isMaker,
 			unsent: page.unsent === true,
 			...(page.xolacerProfileId

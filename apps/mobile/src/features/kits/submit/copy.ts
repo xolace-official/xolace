@@ -27,6 +27,11 @@ export const KIT_SUBMIT = {
 			button: "Edit your kit",
 			title: "One item is gone",
 		},
+		item_taken_down: {
+			body: "We took one item out of this kit. Edit the kit, then send it without that item.",
+			button: "Edit your kit",
+			title: "One item was taken down",
+		},
 		maker_paused: {
 			body: "You can't put kits on the shelf right now. The kits you have stay yours.",
 			title: "Not right now",
@@ -84,6 +89,13 @@ export const KIT_SUBMIT = {
 	 * who: nobody has looked at it yet.
 	 */
 	delisted: {
+		/** By an item that was taken down (#1248), which editing leaves out. */
+		item: {
+			link: "Edit your kit, which leaves it out, then send it for review. Its link opens again once we approve it. Everyone's copy lost that item.",
+			shelf:
+				"Edit your kit, which leaves it out, then send it for review. It goes back once we approve it. Everyone's copy lost that item.",
+			title: (item: string) => `We took “${item}” out of your kit`,
+		},
 		link: {
 			report: {
 				body: "Its link opens nothing until we've looked, within a day. People who added it keep their copy.",
@@ -223,6 +235,11 @@ export const KIT_SUBMIT = {
 	send: "Send it for review",
 	sending: "Checking and sending…",
 	sent: "Sent. We'll look within 3 days.",
+	/** On their kit's page once it's taken down (#1248). */
+	takenDown: {
+		body: "It's gone from everyone who had it, and its link is closed for good.",
+		title: "We took this kit down",
+	},
 	unread:
 		"Xolace couldn't look over the words this time. It tries again when you send it.",
 } as const;

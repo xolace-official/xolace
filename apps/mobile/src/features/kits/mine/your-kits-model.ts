@@ -32,6 +32,10 @@ const DECISIONS = [
 	"relisted",
 	"submissions_paused",
 	"report_looked_at",
+	"taken_down",
+	"item_taken_down",
+	"kit_removed",
+	"kit_item_removed",
 ] as const;
 /** Said whatever came after it: neither is where a kit of theirs stands (#1247). */
 const APART: ReadonlySet<ReviewNotice["kind"]> = new Set([
@@ -40,10 +44,11 @@ const APART: ReadonlySet<ReviewNotice["kind"]> = new Set([
 ]);
 /**
  * What the team decided on a kit of theirs, a new version, an appeal or a report,
- * and why (#1244, #1245, #1247), or that it looked at one they reported.
+ * and why (#1244, #1245, #1247), that it looked at one they reported, or that one
+ * they had, or an item of it, was taken down (#1248).
  */
 export interface ReviewNotice
-	extends Pick<NoticeRow, "kitName" | "note" | "reason"> {
+	extends Pick<NoticeRow, "item" | "kitName" | "note" | "reason"> {
 	id: string;
 	kind: (typeof DECISIONS)[number];
 	kitId: string;
@@ -104,9 +109,9 @@ export function remixNotices(
 	return [...times].map(([kitName, n]) => ({ kitName, times: n }));
 }
 
-/** What a tap opens: nothing for a report they sent, whose outcome isn't theirs to know. */
+/** What a tap opens: nothing for a report they sent, whose outcome isn't theirs to know, or a kit that's gone. */
 export const opensKit = ({ kind }: Pick<ReviewNotice, "kind">): boolean =>
-	kind !== "report_looked_at";
+	kind !== "report_looked_at" && kind !== "kit_removed";
 
 /** Each kit's latest decision, newest first: one since changed says nothing more. */
 export function reviewNotices(

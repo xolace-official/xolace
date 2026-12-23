@@ -133,6 +133,21 @@ describe("pageState", () => {
 		expect(pageState(page)).not.toHaveProperty("delisted");
 	});
 
+	it("tells a maker their kit was taken down, and why (#1248)", () => {
+		const page = {
+			canShare: false,
+			isMaker: true,
+			kind: "shelf" as const,
+			kit: { ...TEAM_KIT, items: [] },
+			takenDown: { note: "It sells pills", reason: "illegal" as const },
+		};
+		expect(pageState(page)).toMatchObject({
+			canEdit: false,
+			canShare: false,
+			takenDown: { note: "It sells pills", reason: "illegal" },
+		});
+	});
+
 	it("sends a fix for its link alone, not for the shelf, when that's all it can open", () => {
 		const page = {
 			canShare: false,

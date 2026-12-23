@@ -1,7 +1,4 @@
-import {
-	KIT_REVIEW_REASONS,
-	type KitReviewReason,
-} from "@xolace/backend/shared";
+import { KIT_WHY_REASONS, type KitWhyReason } from "@xolace/backend/shared";
 import { AppText } from "@/components/shared/app-text";
 
 /** Why, as the team put it: the rule it's about, and the reviewer's own words. */
@@ -14,8 +11,8 @@ export function ReviewWhy({
 }) {
 	// A reason this build doesn't know shows only its note.
 	const rule =
-		reason && Object.hasOwn(KIT_REVIEW_REASONS, reason)
-			? `${KIT_REVIEW_REASONS[reason as KitReviewReason]}.`
+		reason && Object.hasOwn(KIT_WHY_REASONS, reason)
+			? `${KIT_WHY_REASONS[reason as KitWhyReason]}.`
 			: null;
 	return (
 		<>

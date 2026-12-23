@@ -15,6 +15,7 @@ import { KitTop } from "./top/kit-top";
 import { NewVersionNote } from "./top/new-version-note";
 import { NothingLeftNote } from "./top/nothing-left-note";
 import { ReviewNote } from "./top/review-note";
+import { TakenDownNote } from "./top/taken-down-note";
 import { UnsentNote } from "./top/unsent-note";
 
 /**
@@ -57,12 +58,13 @@ export function KitPageScreen() {
 				testID="kit-page"
 			>
 				<KitTop />
+				<TakenDownNote />
 				<DelistedNote />
 				<NothingLeftNote />
 				<ReviewNote />
 				<UnsentNote />
 				<NewVersionNote />
-				<ItemCards />
+				{state.takenDown ? null : <ItemCards />}
 				<MakerCard />
 				<KitFooter />
 			</ScrollView>

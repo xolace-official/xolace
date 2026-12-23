@@ -15,6 +15,7 @@ import {
 	INSTALLED_PERSON,
 	INSTALLED_REMOVED,
 	REMIX_KIT,
+	TEAM_KIT,
 	XOLACER_KIT,
 } from "./fixtures";
 import { EMPTY_SHELF, SHELF } from "./fixtures-shelf";
@@ -188,6 +189,45 @@ export const devStates: readonly DevState[] = [
 		title: "Kit page: your own kit, off the shelf by the team, changed since",
 	},
 	{
+		id: "kit-yours-item-taken-down",
+		options: PAGE,
+		Screen: () => (
+			<FixtureKitPage
+				state={{
+					...FOUND,
+					canEdit: true,
+					canShare: false,
+					delisted: {
+						by: "team",
+						item: "Skip dinner",
+						reason: "eating_disorders",
+					},
+					isMaker: true,
+				}}
+			/>
+		),
+		title: "Kit page: your own kit, one item taken down",
+	},
+	{
+		id: "kit-yours-taken-down",
+		options: PAGE,
+		Screen: () => (
+			<FixtureKitPage
+				state={{
+					...FOUND,
+					canShare: false,
+					isMaker: true,
+					kit: { ...TEAM_KIT, items: [] },
+					takenDown: {
+						note: "It tells people where to buy pills.",
+						reason: "illegal",
+					},
+				}}
+			/>
+		),
+		title: "Kit page: your own kit, taken down",
+	},
+	{
 		id: "kit-yours-delisted-link",
 		options: PAGE,
 		Screen: () => (
@@ -349,6 +389,20 @@ export const devStates: readonly DevState[] = [
 						kind: "report_looked_at",
 						kitId: "k2",
 						kitName: "Slow Sundays",
+					},
+					{
+						id: "n3",
+						item: "Skip dinner",
+						kind: "item_taken_down",
+						kitId: "k3",
+						kitName: "Finals week",
+						reason: "eating_disorders",
+					},
+					{
+						id: "n4",
+						kind: "kit_removed",
+						kitId: "k4",
+						kitName: "All-nighter",
 					},
 				]}
 				state={{

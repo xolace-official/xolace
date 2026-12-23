@@ -12,6 +12,7 @@ import type {
 	InstalledKit,
 	KitAt,
 	KitChange,
+	TakenDownKit,
 } from "./kit-page-model";
 import type { KitReview } from "./review-state";
 import type { ShareKit } from "./share/use-share-kit";
@@ -19,7 +20,7 @@ import { useKitPage } from "./use-kit-page";
 
 export type KitPageState =
 	| { phase: "loading" }
-	/** Switched off, taken down, delisted, withdrawn, its link closed, or never was. */
+	/** Switched off, someone else's that was taken down or delisted, withdrawn, its link closed, or never was. */
 	| { phase: "closed" }
 	| {
 			phase: "ready";
@@ -55,6 +56,8 @@ export type KitPageState =
 			review: KitReview | null;
 			/** A kit of theirs whose link is open. */
 			sharing: boolean;
+			/** A kit of theirs that was taken down, and why (#1248): nothing of it is left to use. */
+			takenDown?: TakenDownKit;
 			/** "Take it back" is still running. */
 			takingBack?: boolean;
 			/** Someone else's kit Xolace hasn't checked: adding from it asks first. */
