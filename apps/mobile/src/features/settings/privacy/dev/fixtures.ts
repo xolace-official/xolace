@@ -106,6 +106,7 @@ export const DELETE_DATA: Sheet = {
 	deleted: false,
 	kind: "data",
 	plus: "free",
+	waiting: null,
 };
 export const DELETE_DATA_BUSY: Sheet = { ...DELETE_DATA, busy: true };
 export const DELETE_ACCOUNT: Sheet = {
@@ -113,7 +114,9 @@ export const DELETE_ACCOUNT: Sheet = {
 	deleted: false,
 	kind: "account",
 	plus: "free",
+	waiting: null,
 };
+export const DELETE_DATA_APPEAL: Sheet = { ...DELETE_DATA, waiting: "appeal" };
 export const DELETE_ACCOUNT_PLUS: Sheet = { ...DELETE_ACCOUNT, plus: "plus" };
 export const DELETE_ACCOUNT_PLUS_LOADING: Sheet = {
 	...DELETE_ACCOUNT,

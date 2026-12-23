@@ -11,6 +11,7 @@ import {
 	askAfterCount,
 	deleteSheet,
 	deletionAlreadyRequested,
+	kitWaiting,
 	memoryNote,
 	memoryOn,
 	retentionPick,
@@ -114,6 +115,30 @@ describe("deleteSheet", () => {
 			expect(deleteSheet("account", plus, "ios").goes).toContain(line);
 		}
 		expect(deleteSheet("data", "free", "ios").goes).not.toContain(line);
+	});
+
+	it("says deleting their data closes a kit's review or another look, only while one waits", () => {
+		const { goes } = DELETE_COPY.sheets.data;
+		const goesWith = (states: string[]) =>
+			deleteSheet(
+				"data",
+				"free",
+				"ios",
+				kitWaiting(states.map((state) => ({ state })))
+			).goes;
+		expect(goesWith(["listed", "appeal"])).toEqual([
+			...goes,
+			DELETE_COPY.kitWaiting.appeal,
+		]);
+		for (const state of ["in_review", "update_in_review"]) {
+			expect(goesWith([state])).toEqual([
+				...goes,
+				DELETE_COPY.kitWaiting.review,
+			]);
+		}
+		expect(goesWith(["listed", "rejected", "from_the_future"])).toEqual(goes);
+		expect(kitWaiting(null)).toBeNull();
+		expect(kitWaiting(undefined)).toBeNull();
 	});
 
 	it("names the pieces a maker made on both sheets (#1008)", () => {

@@ -133,6 +133,11 @@ export const DELETE_COPY = {
 	confirmHint: "Can't be undone.",
 	failed: { description: "Please try again.", title: "Something went wrong" },
 	goes: "Goes",
+	/** On the data sheet while a support kit of theirs is with the team (#1245). */
+	kitWaiting: {
+		appeal: "The other look at your support kit. You can’t ask again",
+		review: "The review of your support kit",
+	},
 	plusBilling: {
 		android:
 			"Xolace+ billing, which is Google Play’s: cancel it in Google Play",

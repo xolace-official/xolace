@@ -2,6 +2,7 @@ import { createContext, type ReactNode, use } from "react";
 import type { PlusStatus } from "@/features/purchases/plus-status";
 import type { SheetKind } from "@/features/settings/privacy/copy";
 import { useDeleteSheet } from "@/features/settings/privacy/delete/use-delete-sheet";
+import type { KitWaiting } from "@/features/settings/privacy/privacy-model";
 
 export interface DeleteSheet {
 	actions: {
@@ -13,6 +14,8 @@ export interface DeleteSheet {
 		plus: PlusStatus;
 		busy: boolean;
 		deleted: boolean;
+		/** A support kit of theirs with the team: deleting their data closes that. */
+		waiting: KitWaiting | null;
 	};
 }
 

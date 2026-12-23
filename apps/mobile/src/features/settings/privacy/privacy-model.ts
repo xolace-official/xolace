@@ -75,12 +75,30 @@ export function keepCard({
 export const deletionAlreadyRequested = (code: string | undefined) =>
 	code === "account_inactive";
 
+/** What of theirs is with the team, by "Kits you made": one at a time. */
+export type KitWaiting = keyof typeof DELETE_COPY.kitWaiting;
+
+const WAITING: Record<string, KitWaiting | undefined> = {
+	appeal: "appeal",
+	in_review: "review",
+	update_in_review: "review",
+};
+
+export const kitWaiting = (
+	made: readonly { state: string }[] | null | undefined
+): KitWaiting | null =>
+	made?.map(({ state }) => WAITING[state]).find(Boolean) ?? null;
+
 export function deleteSheet(
 	kind: SheetKind,
 	plus: PlusStatus,
-	os: "ios" | "android"
+	os: "ios" | "android",
+	waiting: KitWaiting | null = null
 ): DeleteSheetCopy {
 	const sheet = DELETE_COPY.sheets[kind];
+	if (kind === "data" && waiting) {
+		return { ...sheet, goes: [...sheet.goes, DELETE_COPY.kitWaiting[waiting]] };
+	}
 	if (kind !== "account" || plus === "free") {
 		return sheet;
 	}

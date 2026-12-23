@@ -1,13 +1,16 @@
 import { useAuth } from "@clerk/expo";
 import { api } from "@xolace/backend/api";
-import { useMutation } from "convex/react";
+import { useMutation, useQuery } from "convex/react";
 import { router, useNavigation } from "expo-router";
 import { useEffect, useState } from "react";
 import { toast } from "@/components/shared/toast";
 import { usePlusEntitlement } from "@/features/purchases/use-plus-entitlement";
 import { DELETE_COPY, type SheetKind } from "@/features/settings/privacy/copy";
 import type { DeleteSheet } from "@/features/settings/privacy/delete/delete-sheet-data";
-import { deletionAlreadyRequested } from "@/features/settings/privacy/privacy-model";
+import {
+	deletionAlreadyRequested,
+	kitWaiting,
+} from "@/features/settings/privacy/privacy-model";
 import { convexErrorCode } from "@/lib/convex-error-code";
 import { useSingleFlight } from "@/lib/use-single-flight";
 import { clearingWidget } from "@/lib/widgets/widget-store";
@@ -22,6 +25,8 @@ export function useDeleteSheet(
 ): DeleteSheet {
 	const requestDataWipe = useMutation(api.users.requestDataWipe);
 	const requestDeletion = useMutation(api.users.requestDeletion);
+	// Null with kits switched off: nothing is said of them then.
+	const made = useQuery(api.kits.mine.made, kind === "data" ? {} : "skip");
 	const auth = useAuth();
 	const { userId } = auth;
 	const signOut = clearingWidget(auth.signOut);
@@ -84,6 +89,12 @@ export function useDeleteSheet(
 				}
 			},
 		},
-		state: { busy: flight.busy, deleted, kind, plus: status },
+		state: {
+			busy: flight.busy,
+			deleted,
+			kind,
+			plus: status,
+			waiting: kitWaiting(made),
+		},
 	};
 }

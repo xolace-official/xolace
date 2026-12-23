@@ -9,6 +9,7 @@ import {
 	DELETE_ACCOUNT_PLUS_LOADING,
 	DELETE_ACCOUNT_SIGN_OUT_LEFT,
 	DELETE_DATA,
+	DELETE_DATA_APPEAL,
 	DELETE_DATA_BUSY,
 	PRIVACY_1_YEAR_ALERT,
 	PRIVACY_6_MONTHS,
@@ -120,6 +121,12 @@ export const devStates: readonly DevState[] = [
 		options: DATA_SHEET,
 		Screen: () => <FixtureDeleteSheet state={DELETE_DATA} />,
 		title: "Delete all my data sheet (27)",
+	},
+	{
+		id: "delete-data-appeal",
+		options: DATA_SHEET,
+		Screen: () => <FixtureDeleteSheet state={DELETE_DATA_APPEAL} />,
+		title: "Delete all my data sheet, a kit getting another look",
 	},
 	{
 		id: "delete-data-busy",
