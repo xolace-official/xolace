@@ -291,19 +291,27 @@ export const list = adminQuery({
 async function staffVersions(
 	ctx: QueryCtx,
 	kit: Doc<"kits">,
-	reviewed: ReadonlySet<Id<"kit_versions">>
+	reviewed: ReadonlySet<Id<"kit_versions">>,
+	limit = VERSIONS_SHOWN
 ): Promise<Doc<"kit_versions">[]> {
-	const versions = await ctx.db
+	const shown: Doc<"kit_versions">[] = [];
+	// Read until enough are found: any number of unsent edits may come first.
+	for await (const version of ctx.db
 		.query("kit_versions")
 		.withIndex("by_kit_and_number", (q) => q.eq("kitId", kit._id))
-		.order("desc")
-		.take(VERSIONS_SHOWN);
-	return versions.filter(
-		(version) =>
+		.order("desc")) {
+		if (
 			version.sentAt !== undefined ||
 			reviewed.has(version._id) ||
 			(kit.listedAt !== undefined && version._id === kit.liveVersionId)
-	);
+		) {
+			shown.push(version);
+		}
+		if (shown.length === limit) {
+			break;
+		}
+	}
+	return shown;
 }
 
 const reviewsOf = (ctx: QueryCtx, kitId: Id<"kits">) =>
@@ -320,7 +328,7 @@ async function staffLiveVersion(
 	const reviewed = new Set(
 		(await reviewsOf(ctx, kit._id)).map(({ versionId }) => versionId)
 	);
-	return (await staffVersions(ctx, kit, reviewed))[0];
+	return (await staffVersions(ctx, kit, reviewed, 1))[0];
 }
 
 /** One kit's page: its maker, the versions staff may read, and its reviews. */

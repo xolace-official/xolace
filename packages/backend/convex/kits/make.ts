@@ -38,7 +38,7 @@ import { noteRemix } from "./notices";
 import { addMakerTools } from "./ownTools";
 import { ownKit } from "./read";
 import { kitsEnabled } from "./switch";
-import { moveMakersCopy, sameItem, sameOpens, saysSame } from "./updates";
+import { moveMakersCopy, sameItem, sameOpens, sameWords } from "./updates";
 import {
 	clientNeedValidator,
 	draftToolValidator,
@@ -581,7 +581,7 @@ export const saveVersion = mutation({
 			const was = before.get(item.itemKey);
 			return {
 				...item,
-				keptFlags: was && saysSame(was, item) ? was.keptFlags : undefined,
+				keptFlags: was && sameWords(was, item) ? was.keptFlags : undefined,
 			};
 		});
 		const now = Date.now();

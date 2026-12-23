@@ -12,6 +12,11 @@ import { isKitTool, kitSourceOf } from "../memory/kitTools";
 import { linkOnlyTo } from "./links";
 import type { InstallItem, KitItem } from "./validators";
 
+/** A refusal the app reads by its code. */
+export const refused = <C extends string>(code: C) => ({
+	code,
+	ok: false as const,
+});
 export const closed = { code: "closed" as const, ok: false as const };
 export const unavailable = { code: "unavailable" as const, ok: false as const };
 export const done = { ok: true as const };

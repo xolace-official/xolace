@@ -49,9 +49,18 @@ function sameAction(a: KitItem, b: KitItem): boolean {
 	return one === undefined && other === undefined;
 }
 
+const slotOf = (item: KitItem) => {
+	const action = actionOf(item);
+	return action?.kind === "reach_out" ? action.slot : undefined;
+};
+
 /** Whether an item has the same words in two versions, its maker's note among them. */
-export const saysSame = (a: KitItem, b: KitItem): boolean =>
+const saysSame = (a: KitItem, b: KitItem): boolean =>
 	sameToolWords(a, b) && (a.note ?? "") === (b.note ?? "");
+
+/** Whether every word of an item is the same in two versions, who to reach too. */
+export const sameWords = (a: KitItem, b: KitItem): boolean =>
+	saysSame(a, b) && slotOf(a) === slotOf(b);
 
 /** Whether an item says and does the same in two versions, as anyone holding it sees. */
 export const sameItem = (a: KitItem, b: KitItem): boolean =>

@@ -382,6 +382,37 @@ describe("a decision", () => {
 			expect(await submit(maker, kitId)).toEqual({ ok: true });
 		}
 	);
+
+	it("on how they're shown is answered by changing that alone", async () => {
+		const { maker } = await setUp();
+		const { kitId, reviewId } = await submitted(maker);
+		await decide(maker, reviewId, {
+			note: "Use a first name",
+			outcome: "changes_asked",
+			reason: "names_person",
+		});
+
+		expect(
+			await submit(maker, kitId, { credit: { firstName: "Ama" } })
+		).toEqual({ ok: true });
+	});
+
+	it("still stands once a later try is taken back", async () => {
+		const { maker } = await setUp();
+		const { kitId, reviewId } = await submitted(maker);
+		await decide(maker, reviewId, {
+			outcome: "changes_asked",
+			reason: "fasting",
+		});
+		await edit(maker, kitId, "Walk far");
+		vi.setSystemTime(NOW + HOUR);
+		await submit(maker, kitId);
+		await maker.t.mutation(api.kits.review.takeBack, { kitId });
+
+		expect(await maker.t.query(api.kits.mine.made, {})).toMatchObject([
+			{ state: "changes_asked" },
+		]);
+	});
 });
 
 describe("what the maker hears", () => {
@@ -463,6 +494,29 @@ describe("Kits", () => {
 		const page = await get(kitId);
 		expect(page?.versions.map(({ number }) => number)).toEqual([1]);
 		expect(JSON.stringify(page)).not.toContain("Kofi");
+	});
+
+	it("still finds the version that was sent under any number of unsent ones", async () => {
+		const { maker } = await setUp();
+		const kitId = await made(maker, { name: "Shared once" });
+		await sentLink(maker, kitId);
+		await maker.root.run(async (ctx) => {
+			const sent = await ctx.db
+				.query("kit_versions")
+				.withIndex("by_kit_and_number", (q) => q.eq("kitId", kitId))
+				.first();
+			if (!sent) {
+				throw new Error("no version");
+			}
+			const { _creationTime, _id, sentAt, ...words } = sent;
+			for (let number = 2; number <= 60; number += 1) {
+				await ctx.db.insert("kit_versions", { ...words, number });
+			}
+		});
+
+		expect((await list(maker)).kits).toMatchObject([{ id: kitId }]);
+		const page = await admin(maker).query(api.admin.kits.get, { kitId });
+		expect(page?.versions.map(({ number }) => number)).toEqual([1]);
 	});
 
 	it("shows a kit's versions and its reviews, newest first", async () => {

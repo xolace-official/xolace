@@ -7,11 +7,12 @@ import { requireAuth } from "../lib/auth";
 import { clientNow, queryNowArg } from "../lib/queryClock";
 import { rateLimiter } from "../lib/rateLimits";
 import { KIT_CAMPUSES, KIT_CONSENT_VERSIONS } from "../lib/shared";
-import { closed, done } from "./installItems";
+import { closed, done, refused } from "./installItems";
 import { clientNeeds } from "./read";
 import { remixOf } from "./remix";
 import { firstNameFits, piecesToAgree } from "./share";
 import {
+	alreadyReviewed,
 	kitToSubmit,
 	latestReview,
 	submitRefusalValidator,
@@ -34,8 +35,6 @@ import { checkWords } from "./wordsCheck";
  * to change it, and sends it again.
  */
 
-const refused = <C extends string>(code: C) => ({ code, ok: false as const });
-
 /** What the consent screen shows and asks. Null when the kit isn't theirs to submit. */
 export const start = query({
 	args: { kitId: v.string(), now: queryNowArg },
@@ -49,12 +48,13 @@ export const start = query({
 		const last = (await latestReview(ctx, kit._id))?.credit ?? kit.credit;
 		const credit = last?.kind === "person" ? last : undefined;
 		const remix = await remixOf(ctx, kit);
-		const why = await whyNotSubmit(
-			ctx,
-			{ profile, user },
-			found,
-			clientNow(args.now)
-		);
+		const why =
+			(await whyNotSubmit(
+				ctx,
+				{ profile, user },
+				version,
+				clientNow(args.now)
+			)) ?? ((await alreadyReviewed(ctx, found)) ? "already_reviewed" : null);
 		return {
 			...(why ? { blocked: why } : {}),
 			campuses: [...KIT_CAMPUSES],
@@ -230,6 +230,7 @@ export const submit = action({
 			return refused("consent");
 		}
 		const found = await ctx.runQuery(internal.kits.submission.read, {
+			credit,
 			kitId,
 			now: Date.now(),
 			versionId,
@@ -263,7 +264,8 @@ export const submit = action({
 
 /**
  * Take a kit back out of review, to change it or keep it: nobody decides on it,
- * and the submission goes. Works with kits switched off: a clean way out.
+ * and the submission goes. A kit nobody else ever had is a draft of theirs
+ * again. Works with kits switched off: a clean way out.
  */
 export const takeBack = mutation({
 	args: { kitId: v.string() },
@@ -275,7 +277,11 @@ export const takeBack = mutation({
 			return closed;
 		}
 		await ctx.db.delete("kit_reviews", kit.pendingReviewId);
-		await ctx.db.patch("kits", kit._id, { pendingReviewId: undefined });
+		const decided = await latestReview(ctx, kit._id);
+		await ctx.db.patch("kits", kit._id, {
+			pendingReviewId: undefined,
+			...(decided ? {} : { submittedAt: undefined }),
+		});
 		return done;
 	},
 	returns: v.union(

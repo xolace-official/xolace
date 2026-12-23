@@ -414,6 +414,38 @@ describe("the words of a submission", () => {
 		expect(await submit(maker, kitId)).toEqual({ ok: true });
 	});
 
+	it("kept in who to reach goes once that changes, with nothing else", async () => {
+		const { maker } = await setUp();
+		const reach = (slot: string) => ({
+			...KIT,
+			items: [
+				plain("Reach out", {
+					action: { kind: "reach_out", slot },
+					keptFlags: ["names_person"],
+				} as never),
+				plain("Walk"),
+				plain("Make tea"),
+			],
+		});
+		const kitId = await made(maker, reach("Kofi"));
+		const editing = await maker.t.query(api.kits.make.editing, {
+			kitId,
+			now: NOW,
+		});
+		const itemKeys = editing?.items.map(({ itemKey }) => itemKey) ?? [];
+
+		await maker.t.mutation(api.kits.make.saveVersion, {
+			...reach("someone who gets it"),
+			items: reach("someone who gets it").items.map((item, i) => ({
+				...item,
+				itemKey: itemKeys[i],
+			})),
+			kitId,
+		});
+
+		expect(await submit(maker, kitId)).toEqual({ ok: true });
+	});
+
 	it("in a vent never go to the model that writes: they come back to edit", async () => {
 		const { maker } = await setUp();
 		const kitId = await made(maker, {
@@ -447,7 +479,7 @@ describe("the consent screen", () => {
 });
 
 describe("a maker's own piece", () => {
-	it("is covered by the licence they give, and kept as agreed", async () => {
+	it("is covered by the licence they give, which a take-back takes back", async () => {
 		const { maker } = await setUp();
 		const pieceId = await maker.root.run((ctx) =>
 			ctx.db.insert("pieces", {
@@ -475,7 +507,10 @@ describe("a maker's own piece", () => {
 
 		await submit(maker, kitId);
 
-		expect((await kitDoc(maker, kitId))?.agreedPieces).toEqual([pieceId]);
+		await maker.t.mutation(api.kits.review.takeBack, { kitId });
+
+		// So sending it by link asks for the piece again.
+		expect((await kitDoc(maker, kitId))?.agreedPieces ?? []).toEqual([]);
 	});
 });
 
@@ -500,8 +535,10 @@ describe("while a kit waits", () => {
 		);
 
 		expect(await reviews(maker)).toEqual([]);
-		// It was submitted once, so it never reads as a draft again.
-		expect((await kitDoc(maker, kitId))?.submittedAt).toBe(NOW);
+		// Nobody but its maker has had it, so it's a draft of theirs again.
+		expect(await maker.t.query(api.kits.mine.made, {})).toMatchObject([
+			{ state: "draft" },
+		]);
 		expect(await pageOf(maker, { kitId })).toMatchObject({
 			canEdit: true,
 			canSubmit: true,

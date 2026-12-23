@@ -19,7 +19,7 @@ import { KIT_LIMITS } from "../lib/shared";
 import { beingErased } from "../memory/items";
 import { ESCALATION_HOLD_MS, escalatedRecently } from "../outreach/router";
 import { ownReadyPiece } from "./draftSources";
-import { closed, done } from "./installItems";
+import { closed, done, refused } from "./installItems";
 import {
 	kitLink,
 	linkByShareId,
@@ -81,8 +81,6 @@ const linkResult = v.union(
 		ok: v.literal(false),
 	})
 );
-
-const refused = <C extends string>(code: C) => ({ code, ok: false as const });
 
 /** A first name alone, never a full one. */
 export const firstNameFits = (name: string): boolean =>

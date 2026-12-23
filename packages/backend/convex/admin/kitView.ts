@@ -10,6 +10,7 @@ import {
 	creditValidator,
 	makerTypeValidator,
 	reviewReasonValidator,
+	reviewStateValidator,
 	wordingFlagValidator,
 } from "../kits/validators";
 
@@ -19,8 +20,7 @@ import {
  * who installed one, or anything from a maker's memory or sessions.
  */
 
-const MAKER_KITS_READ = 200;
-const MAKER_REVIEWS_READ = 200;
+const MAKER_COUNT_MAX = 200;
 
 const staffItemValidator = v.object({
 	...clientItemValidator.fields,
@@ -65,13 +65,6 @@ export async function staffVersion(
 		number: version.number,
 	};
 }
-
-const reviewStateValidator = v.union(
-	v.literal("waiting"),
-	v.literal("approved"),
-	v.literal("changes_asked"),
-	v.literal("rejected")
-);
 
 export const staffReviewValidator = v.object({
 	/** Absent once the maker's data is erased. */
@@ -135,30 +128,34 @@ export async function staffMaker(
 	if (!profileId) {
 		return maker;
 	}
-	const reviews = await ctx.db
-		.query("kit_reviews")
-		.withIndex("by_makerUserId_and_state", (q) =>
-			q.eq("makerUserId", profileId)
-		)
-		.take(MAKER_REVIEWS_READ);
-	const kits = await ctx.db
-		.query("kits")
-		.withIndex("by_maker", (q) => q.eq("makerUserId", profileId))
-		.take(MAKER_KITS_READ);
-	const decided = (state: Doc<"kit_reviews">["state"]) =>
-		reviews.filter((review) => review.state === state).length;
-	const off = (shelf: Doc<"kits">["shelf"]) =>
-		kits.filter((kit) => kit.shelf === shelf).length;
+	const decided = async (state: Doc<"kit_reviews">["state"]) =>
+		(
+			await ctx.db
+				.query("kit_reviews")
+				.withIndex("by_makerUserId_and_state", (q) =>
+					q.eq("makerUserId", profileId).eq("state", state)
+				)
+				.take(MAKER_COUNT_MAX)
+		).length;
+	const off = async (shelf: Doc<"kits">["shelf"]) =>
+		(
+			await ctx.db
+				.query("kits")
+				.withIndex("by_maker_and_shelf", (q) =>
+					q.eq("makerUserId", profileId).eq("shelf", shelf)
+				)
+				.take(MAKER_COUNT_MAX)
+		).length;
 	return {
 		...maker,
-		delisted: off("delisted"),
+		delisted: await off("delisted"),
 		past: {
-			approved: decided("approved"),
-			changesAsked: decided("changes_asked"),
-			rejected: decided("rejected"),
+			approved: await decided("approved"),
+			changesAsked: await decided("changes_asked"),
+			rejected: await decided("rejected"),
 		},
 		paused: await makerPaused(ctx, profileId),
 		profileId,
-		takenDown: off("taken_down"),
+		takenDown: await off("taken_down"),
 	};
 }

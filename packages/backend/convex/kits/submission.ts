@@ -11,10 +11,9 @@ import { requireAuth } from "../lib/auth";
 import { KIT_REVIEW } from "../lib/shared";
 import { beingErased } from "../memory/items";
 import { captureKit } from "./analytics";
-import { closed, done } from "./installItems";
+import { closed, done, refused } from "./installItems";
 import { allThere } from "./make";
 import { ownKit } from "./read";
-import { piecesToAgree } from "./share";
 import { makerPaused } from "./standing";
 import { kitsEnabled } from "./switch";
 import {
@@ -33,7 +32,7 @@ import {
  * `age_required`: they haven't said when they were born. `age_restricted`:
  * under 18. `maker_paused`: an admin paused their submissions. `one_waiting`:
  * a kit of theirs is in review already. `already_reviewed`: this very version
- * was decided, and needs a change first. `content_unavailable`: something an
+ * was decided, and it or its credit needs a change first. `content_unavailable`: something an
  * item opens is gone.
  */
 export const submitRefusalValidator = v.union(
@@ -78,11 +77,36 @@ export const reviewNews = ({ note, reason, state }: Doc<"kit_reviews">) => ({
 	state,
 });
 
-/** Why this version can't go to review; null when it can, its words aside. */
+/**
+ * Whether this version was decided with this credit: the same again would get
+ * the same answer. Without a `credit`, whether it was decided at all. A review
+ * whose credit was erased counts as the same.
+ */
+export async function alreadyReviewed(
+	ctx: QueryCtx,
+	{ kit, version }: { kit: Doc<"kits">; version: Doc<"kit_versions"> },
+	credit?: Infer<typeof creditValidator>
+): Promise<boolean> {
+	const last = await latestReview(ctx, kit._id);
+	if (last?.versionId !== version._id) {
+		return false;
+	}
+	const [was, now] = [last.credit, credit];
+	return (
+		was?.kind !== "person" ||
+		now?.kind !== "person" ||
+		(was.firstName === now.firstName && was.campus === now.campus)
+	);
+}
+
+/**
+ * Why this version can't go to review, its words and an earlier decision
+ * (`alreadyReviewed`) aside; null when it can.
+ */
 export async function whyNotSubmit(
 	ctx: QueryCtx,
 	maker: AgeSubject,
-	{ kit, version }: { kit: Doc<"kits">; version: Doc<"kit_versions"> },
+	version: Doc<"kit_versions">,
 	now: number
 ): Promise<SubmitRefusal | null> {
 	const age = await adultRefusal(ctx, maker, "ask", now);
@@ -102,15 +126,10 @@ export async function whyNotSubmit(
 	if (waiting) {
 		return "one_waiting";
 	}
-	if ((await latestReview(ctx, kit._id))?.versionId === version._id) {
-		return "already_reviewed";
-	}
 	return (await allThere(ctx, profileId, version.items))
 		? null
 		: "content_unavailable";
 }
-
-const refused = <C extends string>(code: C) => ({ code, ok: false as const });
 
 const target = {
 	kitId: v.string(),
@@ -142,7 +161,12 @@ const readResult = v.union(
 
 /** The version to check, once nothing but its words can refuse it. */
 export const read = internalQuery({
-	args: { ...target, now: v.number() },
+	args: {
+		...target,
+		/** What they're sending it with; none while its words are looked over. */
+		credit: v.optional(creditValidator),
+		now: v.number(),
+	},
 	handler: async (ctx, args): Promise<Infer<typeof readResult>> => {
 		const { profile, user } = await requireAuth(ctx);
 		const found = await kitToSubmit(ctx, profile._id, args.kitId);
@@ -152,9 +176,17 @@ export const read = internalQuery({
 		if (found.version._id !== args.versionId) {
 			return refused("changed");
 		}
-		const why = await whyNotSubmit(ctx, { profile, user }, found, args.now);
+		const why = await whyNotSubmit(
+			ctx,
+			{ profile, user },
+			found.version,
+			args.now
+		);
 		if (why) {
 			return refused(why);
+		}
+		if (args.credit && (await alreadyReviewed(ctx, found, args.credit))) {
+			return refused("already_reviewed");
 		}
 		const { _id, forWhen, items, name } = found.version;
 		return {
@@ -187,7 +219,8 @@ const recordResult = v.union(
 /**
  * Sends the version for review: the row the reviewer opens and an approval
  * lists from. The kit keeps its own credit until then, so a link that's open
- * doesn't change. Agreeing to the shelf covers the maker's own pieces in it.
+ * doesn't change. Agreeing to the shelf covers the maker's own pieces in it,
+ * which an approval keeps (`../admin/kitDecision.ts`).
  */
 export const record = internalMutation({
 	args: { ...target, consentVersion: v.string(), credit: creditValidator },
@@ -202,9 +235,12 @@ export const record = internalMutation({
 			return refused("changed");
 		}
 		const now = Date.now();
-		const why = await whyNotSubmit(ctx, { profile, user }, found, now);
+		const why = await whyNotSubmit(ctx, { profile, user }, version, now);
 		if (why) {
 			return refused(why);
+		}
+		if (await alreadyReviewed(ctx, found, args.credit)) {
+			return refused("already_reviewed");
 		}
 		const pendingReviewId = await ctx.db.insert("kit_reviews", {
 			consentVersion: args.consentVersion,
@@ -217,9 +253,7 @@ export const record = internalMutation({
 			submittedAt: now,
 			versionId: version._id,
 		});
-		const pieces = await piecesToAgree(ctx, kit, version, profile._id);
 		await ctx.db.patch("kits", kit._id, {
-			agreedPieces: [...(kit.agreedPieces ?? []), ...pieces],
 			pendingReviewId,
 			submittedAt: kit.submittedAt ?? now,
 		});

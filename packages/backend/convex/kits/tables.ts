@@ -9,6 +9,7 @@ import {
 	makerTypeValidator,
 	reviewOutcomeValidator,
 	reviewReasonValidator,
+	reviewStateValidator,
 	shelfStateValidator,
 } from "./validators";
 
@@ -168,7 +169,7 @@ export const kitsTables = {
 		reason: v.optional(reviewReasonValidator),
 		/** The version of the review rules it was decided against. */
 		rulesVersion: v.optional(v.string()),
-		state: v.union(v.literal("waiting"), reviewOutcomeValidator),
+		state: reviewStateValidator,
 		submittedAt: v.number(),
 		versionId: v.id("kit_versions"),
 	})

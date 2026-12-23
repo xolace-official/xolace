@@ -1,5 +1,8 @@
 import type { api } from "@xolace/backend/api";
-import { KIT_REVIEW_REASONS } from "@xolace/backend/shared";
+import {
+	KIT_REVIEW_REASONS,
+	type KitReviewReason,
+} from "@xolace/backend/shared";
 import type { FunctionArgs, FunctionReturnType } from "convex/server";
 import type { AttentionItem } from "@/features/overview/attention";
 
@@ -49,9 +52,10 @@ export const STEPS = [
 ] as const;
 export type StepId = (typeof STEPS)[number]["id"];
 
-export const REASONS = Object.entries(KIT_REVIEW_REASONS).map(
-	([value, label]) => ({ label, value: value as Reason })
-);
+/** Typed as what `decide` takes: a code it doesn't know fails here. */
+export const REASONS: readonly { label: string; value: Reason }[] = (
+	Object.keys(KIT_REVIEW_REASONS) as KitReviewReason[]
+).map((value) => ({ label: KIT_REVIEW_REASONS[value], value }));
 
 export const STATE_LABEL = {
 	approved: "Approved",

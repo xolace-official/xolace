@@ -87,6 +87,12 @@ export const reviewOutcomeValidator = v.union(
 );
 export type ReviewOutcome = Infer<typeof reviewOutcomeValidator>;
 
+/** Where a review stands. */
+export const reviewStateValidator = v.union(
+	v.literal("waiting"),
+	reviewOutcomeValidator
+);
+
 /** Who wrote an item's words, and which of Xolace's flags the maker kept. */
 const itemProvenance = {
 	draftedBy: v.union(v.literal("xolace"), v.literal("maker")),

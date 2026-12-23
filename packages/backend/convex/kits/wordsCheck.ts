@@ -7,6 +7,7 @@ import { checkPieceWords, type PieceWordsCheck } from "../ai/pieces/check";
 import { requireAuth } from "../lib/auth";
 import { rateLimiter } from "../lib/rateLimits";
 import { phraseCrisis } from "./care";
+import { refused } from "./installItems";
 import type { KitItem } from "./validators";
 
 /** The check of a made kit's words before anyone else reads them (#1240). */
@@ -20,8 +21,6 @@ export interface CheckedKit {
 	profileId: Id<"emotional_profiles">;
 	versionId: Id<"kit_versions">;
 }
-
-const refused = <C extends string>(code: C) => ({ code, ok: false as const });
 
 /** Whether the words may be checked: a few model calls, so a day has a limit. */
 export const beginCheck = internalMutation({
