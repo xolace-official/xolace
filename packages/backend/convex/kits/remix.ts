@@ -1,7 +1,6 @@
 import type { Infer } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
-import { linkOnlyTo } from "./links";
 import type { clientMakerValidator, remixOfValidator } from "./validators";
 
 export type ClientMaker = Infer<typeof clientMakerValidator>;
@@ -15,14 +14,13 @@ export type ClientMaker = Infer<typeof clientMakerValidator>;
 export function clientMaker(
 	kit: Doc<"kits">,
 	seen?: {
-		version: Doc<"kit_versions">;
+		/** Something they're shown was never checked (`shownUnchecked`). */
+		unchecked: boolean;
 		viewerId: Id<"emotional_profiles">;
 	}
 ): ClientMaker {
 	const { credit } = kit;
-	const unchecked =
-		kit.shelf === "none" ||
-		(seen !== undefined && linkOnlyTo(kit, seen.version, seen.viewerId));
+	const unchecked = kit.shelf === "none" || seen?.unchecked === true;
 	const type =
 		unchecked && kit.makerType === "xolacer" ? "user" : kit.makerType;
 	const ownFormer =

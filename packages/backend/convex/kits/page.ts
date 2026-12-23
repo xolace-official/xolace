@@ -12,8 +12,9 @@ import {
 	inTheirWords,
 	KEPT_FOR_COPIES,
 	makersItem,
+	shownUnchecked,
 } from "./installItems";
-import { linkedKit, linkOnlyTo, openLinkOf, restoredFrom } from "./links";
+import { linkedKit, openLinkOf, restoredFrom } from "./links";
 import { neverShared } from "./neverShared";
 import {
 	type ClientItem,
@@ -340,8 +341,9 @@ async function makersOwn(
  * reads as `closed`, never as not-found, so a page can't tell the reasons
  * apart. With their copy installed, `installed` names each item's tool, which
  * an item passes on so finishing it marks that tool used. `link_only` is a kit
- * shared by link that Xolace hasn't checked (#1240): someone else's, or their
- * own while its link is open.
+ * shared by link that Xolace hasn't checked (#1240), whole or in an item their
+ * copy still has (`shownUnchecked`): someone else's, or their own while its link
+ * is open.
  */
 export const get = query({
 	args: {
@@ -365,6 +367,7 @@ export const get = query({
 		const isMaker = kit.makerUserId === profile._id;
 		const makers = isMaker ? await makersOwn(ctx, kit) : {};
 		const remix = await remixOf(ctx, kit);
+		const unchecked = await shownUnchecked(ctx, shown, profile._id);
 		const items: ClientItem[] = [];
 		const removed = install ? await removedItems(ctx, kit, install) : null;
 		for (const item of await itemsShown(ctx, version, install)) {
@@ -397,7 +400,7 @@ export const get = query({
 				: {}),
 			isMaker,
 			kind:
-				makers.sharing || linkOnlyTo(kit, version, profile._id)
+				makers.sharing || unchecked
 					? ("link_only" as const)
 					: ("shelf" as const),
 			kit: {
@@ -405,7 +408,7 @@ export const get = query({
 				forWhen: version.forWhen,
 				id: kit._id,
 				items,
-				maker: clientMaker(kit, { version, viewerId: profile._id }),
+				maker: clientMaker(kit, { unchecked, viewerId: profile._id }),
 				name: version.name,
 				needs: await clientNeeds(ctx, kit.needs),
 				...(remix ? { remixOf: remix } : {}),

@@ -57,7 +57,7 @@ export const list = query({
 			if (kit && version && kit.shelf !== "taken_down") {
 				installed.push({
 					installId: install._id,
-					kit: await kitCard(ctx, kit, version, profile._id),
+					kit: await kitCard(ctx, kit, version, { id: profile._id, install }),
 					...(kit.makerUserId === profile._id
 						? { madeByYou: true as const }
 						: {}),
@@ -154,7 +154,10 @@ export const made = query({
 			const version = await savedVersion(ctx, kit);
 			if (version) {
 				shown.push({
-					kit: await kitCard(ctx, kit, version, profile._id),
+					kit: await kitCard(ctx, kit, version, {
+						id: profile._id,
+						install: null,
+					}),
 					state: await madeState(ctx, kit),
 				});
 			}

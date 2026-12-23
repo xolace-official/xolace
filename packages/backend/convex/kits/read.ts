@@ -1,7 +1,7 @@
 import type { Infer } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
-import { linkOnlyTo } from "./links";
+import { shownUnchecked } from "./installItems";
 import { clientMaker, remixOf } from "./remix";
 import type {
 	clientItemValidator,
@@ -99,18 +99,23 @@ export async function kitCard(
 	ctx: QueryCtx,
 	kit: Doc<"kits">,
 	version: Doc<"kit_versions">,
-	/** Whose list it's in; a shelf card is the same for everyone. */
-	viewerId?: Id<"emotional_profiles">
+	/** Whose list it's in, and their copy; a shelf card is the same for everyone. */
+	viewer?: { id: Id<"emotional_profiles">; install: Doc<"kit_installs"> | null }
 ): Promise<KitCard> {
+	const unchecked =
+		viewer !== undefined &&
+		(await shownUnchecked(
+			ctx,
+			{ install: viewer.install, kit, version },
+			viewer.id
+		));
 	const remix = await remixOf(ctx, kit);
 	return {
 		coverKey: version.coverKey,
 		id: kit._id,
 		itemKinds: version.items.map((i) => i.kind),
-		...(viewerId && linkOnlyTo(kit, version, viewerId)
-			? { linkOnly: true as const }
-			: {}),
-		maker: clientMaker(kit, viewerId && { version, viewerId }),
+		...(unchecked ? { linkOnly: true as const } : {}),
+		maker: clientMaker(kit, viewer && { unchecked, viewerId: viewer.id }),
 		name: version.name,
 		needs: await clientNeeds(ctx, kit.needs),
 		...(remix ? { remixOf: remix } : {}),

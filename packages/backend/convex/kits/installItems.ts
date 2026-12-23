@@ -208,12 +208,73 @@ export async function installedReachOut(
 }
 
 /**
+ * Whether what an entry of their copy says was never checked by Xolace: the
+ * version they have, or the one its words are from, since one the maker dropped
+ * stays as it was (#1245). Every mark asks here: Talk's, a page's and a card's.
+ */
+async function entryUnchecked(
+	ctx: QueryCtx,
+	{
+		install,
+		kit,
+		version,
+	}: {
+		install: Doc<"kit_installs">;
+		kit: Doc<"kits">;
+		version: Doc<"kit_versions">;
+	},
+	entry: InstallItem
+): Promise<boolean> {
+	const wordsFrom =
+		entry.version === version.number
+			? version
+			: await versionNumbered(ctx, kit._id, entry.version);
+	return [version, wordsFrom].some(
+		(from) => from && linkOnlyTo(kit, from, install.emotionalProfileId)
+	);
+}
+
+/**
+ * Whether anything a viewer is shown of a kit was never checked: the version, or
+ * on their own copy an item they still have (`entryUnchecked`). By a link the
+ * page can show another version than their copy's, and then only that counts.
+ */
+export async function shownUnchecked(
+	ctx: QueryCtx,
+	{
+		install,
+		kit,
+		version,
+	}: {
+		install: Doc<"kit_installs"> | null;
+		kit: Doc<"kits">;
+		version: Doc<"kit_versions">;
+	},
+	viewerId: Id<"emotional_profiles">
+): Promise<boolean> {
+	if (linkOnlyTo(kit, version, viewerId)) {
+		return true;
+	}
+	if (install?.versionId !== version._id) {
+		return false;
+	}
+	for (const entry of install.items) {
+		if (
+			!entry.removed &&
+			(await entryUnchecked(ctx, { install, kit, version }, entry))
+		) {
+			return true;
+		}
+	}
+	return false;
+}
+
+/**
  * The installed kit a kit tool came from (#1250), as Talk and a check-in's
  * sheet name it: the name of the version their copy took. Null for their own
  * tool, and for a copy gone, an item removed (or added back, whose old chain
  * the purge hasn't reached yet) or a kit taken down, which then isn't offered.
- * `linkOnly` when Xolace never checked the version they have, or the one this
- * item's words are from: one the maker dropped since stays as it was (#1245).
+ * `linkOnly` when Xolace never checked the item (`entryUnchecked`).
  */
 export async function toolKit(
 	ctx: QueryCtx,
@@ -246,14 +307,8 @@ export async function toolKit(
 	if (!(kit && version && KEPT_FOR_COPIES.has(kit.shelf))) {
 		return null;
 	}
-	const wordsFrom =
-		held.version === version.number
-			? version
-			: await versionNumbered(ctx, kit._id, held.version);
 	return {
-		linkOnly: [version, wordsFrom].some(
-			(from) => from && linkOnlyTo(kit, from, install.emotionalProfileId)
-		),
+		linkOnly: await entryUnchecked(ctx, { install, kit, version }, held),
 		name: version.name,
 	};
 }

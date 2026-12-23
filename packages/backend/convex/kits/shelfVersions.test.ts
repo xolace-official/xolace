@@ -310,6 +310,26 @@ describe("a new version of a kit on the shelf", () => {
 		expect(await reviews(maker)).toHaveLength(1);
 	});
 
+	it("leaves a copy of the one it replaces unmarked, also one listed before that was kept", async () => {
+		const { maker, other } = await setUp();
+		const kitId = await listed(maker);
+		await add(other, kitId);
+		const live = (await kitRow(maker, kitId))?.liveVersionId;
+		await maker.root.run((ctx) =>
+			ctx.db.patch("kit_versions", live as Id<"kit_versions">, {
+				reviewedAt: undefined,
+			})
+		);
+		await edit(maker, kitId, "Walk far");
+		await submit(maker, kitId);
+		await decide(maker, await waitingOn(maker, kitId));
+
+		expect((await kitRow(maker, kitId))?.liveVersionId).not.toBe(live);
+		expect(await firstItem(other, kitId)).toBe("Walk");
+		expect(await shown(other, kitId)).toMatchObject({ kind: "shelf" });
+		expect((await mine(other))?.kit).not.toHaveProperty("linkOnly");
+	});
+
 	it("turned down leaves the kit as it was, and the next one goes", async () => {
 		const { maker, other } = await setUp();
 		const kitId = await listed(maker);
@@ -594,6 +614,28 @@ describe("an appeal", () => {
 		});
 		expect(marks).toHaveLength(4);
 		expect(marks.filter(([, marked]) => marked)).toEqual([["Stretch", true]]);
+
+		// The page and the card say so too, by a first name alone, until it goes.
+		expect(await shown(other, kitId)).toMatchObject({ kind: "link_only" });
+		expect((await shown(other, kitId)).kit.maker.credit).toEqual({
+			firstName: "Efua",
+			kind: "person",
+		});
+		expect((await mine(other))?.kit).toMatchObject({
+			linkOnly: true,
+			maker: { credit: { firstName: "Efua", kind: "person" } },
+		});
+		const page = await shown(other, kitId);
+		const dropped = page.installed?.tools.find((tool) => tool.dropped);
+		await other.t.mutation(api.kits.install.removeItem, {
+			installId,
+			itemKey: dropped?.itemKey ?? "",
+		});
+		expect(await shown(other, kitId)).toMatchObject({
+			kind: "shelf",
+			kit: { maker: { credit: { campus: "KNUST" } } },
+		});
+		expect((await mine(other))?.kit).not.toHaveProperty("linkOnly");
 	});
 
 	it("of an update is about that update: the kit stays listed either way", async () => {
@@ -613,6 +655,7 @@ describe("an appeal", () => {
 		const { maker } = await setUp();
 		const { kitId, reviewId } = await submitted(maker);
 		await reject(maker, reviewId);
+		expect(await starting(maker, kitId)).toMatchObject({ canAppeal: true });
 		await appeal(maker, kitId);
 
 		await maker.t.mutation(api.kits.review.takeBack, { kitId });
@@ -621,7 +664,9 @@ describe("an appeal", () => {
 		const { review } = await shown(maker, kitId);
 		expect(review).toMatchObject({ appealUsed: true, state: "rejected" });
 		expect(review).not.toHaveProperty("canAppeal");
-		expect(await starting(maker, kitId)).not.toHaveProperty("canAppeal");
+		const start = await starting(maker, kitId);
+		expect(start).toMatchObject({ blocked: "rejected" });
+		expect(start).not.toHaveProperty("canAppeal");
 		expect(await appeal(maker, kitId)).toEqual({ code: "closed", ok: false });
 	});
 
