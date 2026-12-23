@@ -301,6 +301,7 @@ import type * as jobs_rankAudit from "../jobs/rankAudit.js";
 import type * as jobs_reflectionAnonymizer from "../jobs/reflectionAnonymizer.js";
 import type * as jobs_reflectionDistiller from "../jobs/reflectionDistiller.js";
 import type * as kits_analytics from "../kits/analytics.js";
+import type * as kits_ancestors from "../kits/ancestors.js";
 import type * as kits_appeal from "../kits/appeal.js";
 import type * as kits_care from "../kits/care.js";
 import type * as kits_content from "../kits/content.js";
@@ -928,6 +929,7 @@ declare const fullApi: ApiFromModules<{
   "jobs/reflectionAnonymizer": typeof jobs_reflectionAnonymizer;
   "jobs/reflectionDistiller": typeof jobs_reflectionDistiller;
   "kits/analytics": typeof kits_analytics;
+  "kits/ancestors": typeof kits_ancestors;
   "kits/appeal": typeof kits_appeal;
   "kits/care": typeof kits_care;
   "kits/content": typeof kits_content;
