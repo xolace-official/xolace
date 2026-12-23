@@ -131,6 +131,7 @@ const SAMPLE_ARGS: Record<string, Record<string, unknown>> = {
 		items: [],
 		kitId: "1kits",
 		name: "x",
+		needs: [],
 	},
 	"admin/kitEntry:withdraw": { kitId: "1kits" },
 	"admin/kitShelf:addNeed": { label: "x", slug: "x" },
