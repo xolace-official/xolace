@@ -23,6 +23,7 @@ import {
 	ownKit,
 } from "./read";
 import { clientMaker, remixOf } from "./remix";
+import { latestReview, reviewNews, reviewNewsValidator } from "./submission";
 import { kitsEnabled } from "./switch";
 import {
 	clientItemValidator,
@@ -203,6 +204,8 @@ const pageFields = {
 	canEdit: v.optional(v.literal(true)),
 	/** They may send its link on (#1240): `kits.share.link` takes the same id. */
 	canShare: v.boolean(),
+	/** They may put it on the shelf (`kits.review.start`, #1244). */
+	canSubmit: v.optional(v.literal(true)),
 	/** Their copy, when they've added the kit. */
 	installed: v.optional(
 		v.object({
@@ -226,6 +229,11 @@ const pageFields = {
 	}),
 	/** A kit of theirs no one else has ever had: removing it deletes it. */
 	neverShared: v.optional(v.literal(true)),
+	/**
+	 * Its last review, while it's off the shelf (#1244): `waiting`, or what was
+	 * asked for, with why. Theirs alone.
+	 */
+	review: v.optional(reviewNewsValidator),
 	/** A kit of theirs, off the shelf, whose link is open: they can stop sharing. */
 	sharing: v.optional(v.literal(true)),
 	/**
@@ -260,7 +268,9 @@ async function makersOwn(
 	kit: Doc<"kits">
 ): Promise<{
 	canEdit?: true;
+	canSubmit?: true;
 	neverShared?: true;
+	review?: Infer<typeof reviewNewsValidator>;
 	sharing?: true;
 	unsent?: true;
 }> {
@@ -268,8 +278,13 @@ async function makersOwn(
 		return {};
 	}
 	const link = await openLinkOf(ctx, kit._id);
+	const review = await latestReview(ctx, kit._id);
 	return {
-		canEdit: true,
+		// In review it's taken back first (`review.takeBack`).
+		...(kit.pendingReviewId ? {} : { canEdit: true, canSubmit: true }),
+		...(review && review.state !== "approved"
+			? { review: reviewNews(review) }
+			: {}),
 		...(neverShared(kit) ? { neverShared: true } : {}),
 		...(link ? { sharing: true } : {}),
 		...(link && link.sentVersionId !== kit.liveVersionId

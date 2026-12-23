@@ -5,6 +5,7 @@ import { openLinkOf, withdrawLink } from "./links";
 import { neverShared } from "./neverShared";
 import { dropMakerTools } from "./ownTools";
 import { purgeInstall, purgeLeftOverTools, purgePage } from "./purge";
+import { drainReviews } from "./reviewErasure";
 
 const BATCH = 50;
 
@@ -19,13 +20,27 @@ export async function deleteUnsharedKit(
 	if (!neverShared(kit)) {
 		return false;
 	}
+	await deleteKit(ctx, kit);
+	return true;
+}
+
+/**
+ * Whether only its maker and a reviewer ever had it: one sent for review that
+ * never got on the shelf (#1244), or taken back. Not a draft while its maker is
+ * here, but nobody else's, so it goes when they do.
+ */
+const onlyReviewed = (kit: Doc<"kits">): boolean =>
+	kit.shelf === "none" &&
+	kit.linkedAt === undefined &&
+	kit.listedAt === undefined;
+
+async function deleteKit(ctx: MutationCtx, kit: Doc<"kits">): Promise<void> {
 	for await (const version of ctx.db
 		.query("kit_versions")
 		.withIndex("by_kit_and_number", (q) => q.eq("kitId", kit._id))) {
 		await ctx.db.delete("kit_versions", version._id);
 	}
 	await ctx.db.delete("kits", kit._id);
-	return true;
 }
 
 /**
@@ -87,8 +102,9 @@ async function dropUnsentVersions(
 }
 
 /**
- * A data wipe, and account deletion's first step: the kits they made and never
- * shared go, words and all, and the links to the ones they shared close for
+ * A data wipe, and account deletion's first step: a review that's waiting is
+ * called off (`./reviewErasure.ts`), the kits they made that nobody else had
+ * go, words and all, and the links to the ones they shared close for
  * good, their name with them (#1240), and any version they never sent goes
  * (#1243). None keeps which tools were theirs. A shelf kit's link stays with
  * the kit. Returns true while more remain.
@@ -98,6 +114,9 @@ export async function drainUnsharedKits(
 	profileId: Id<"emotional_profiles">
 ): Promise<boolean> {
 	await dropMakerTools(ctx, profileId);
+	if (await drainReviews(ctx, profileId)) {
+		return true;
+	}
 	const unlisted = ctx.db
 		.query("kits")
 		.withIndex("by_maker_and_shelf", (q) =>
@@ -107,7 +126,8 @@ export async function drainUnsharedKits(
 	// of them must neither hide the rest nor ask for another run forever.
 	let changed = 0;
 	for await (const kit of unlisted) {
-		if (await deleteUnsharedKit(ctx, kit)) {
+		if (onlyReviewed(kit)) {
+			await deleteKit(ctx, kit);
 			changed += 1;
 			continue;
 		}
@@ -132,7 +152,10 @@ export async function releaseKitsForDeletion(
 	ctx: MutationCtx,
 	profileId: Id<"emotional_profiles">
 ): Promise<boolean> {
-	if (await drainUnsharedKits(ctx, profileId)) {
+	if (
+		(await drainReviews(ctx, profileId, { forget: true })) ||
+		(await drainUnsharedKits(ctx, profileId))
+	) {
 		return true;
 	}
 	const made = await ctx.db

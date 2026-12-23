@@ -394,6 +394,49 @@ export const KIT_LIMITS = {
 	stepsMax: 6,
 } as const;
 
+/**
+ * The campuses a maker can show beside their first name on the shelf (#1244),
+ * as the credit reads: picked, never typed, so it can't hold anything else.
+ */
+export const KIT_CAMPUSES = [
+	"KNUST",
+	"University of Ghana",
+	"Ashesi University",
+] as const;
+
+/**
+ * The wording of the three consents a maker gives before a review (#1244). The
+ * app sends the version it showed; add one here when the wording changes.
+ */
+export const KIT_CONSENT_VERSIONS = ["shelf.v1"] as const;
+
+/** Reviewing a kit for the shelf (#1193). */
+export const KIT_REVIEW = {
+	/** A submission is decided within this. */
+	dueMs: 3 * DAY_MS,
+	noteMaxChars: 500,
+	/** The version at the top of `docs/support-kits/review-rules.md`. */
+	rulesVersion: "1",
+} as const;
+
+/**
+ * Why a kit isn't on the shelf yet, by reason code: what the maker reads and
+ * the reviewer picks from. Each is a rule in the review rules.
+ */
+export const KIT_REVIEW_REASONS = {
+	eating_disorders: "It touches on eating disorders in a way we can't share",
+	extreme_cold: "It uses extreme cold, like an ice bath",
+	fasting: "It's about fasting or eating less",
+	health_claim: "It promises a health result, or says therapy or treatment",
+	medication: "It's about starting, stopping or changing medication",
+	names_condition: "It names a health condition as what it helps with",
+	names_person: "It names or points to someone",
+	self_harm: "It touches on suicide or self-harm in a way we can't share",
+	something_else: "Something else, in the note",
+	substances: "It uses supplements, herbs, alcohol, drugs or caffeine as a fix",
+} as const;
+export type KitReviewReason = keyof typeof KIT_REVIEW_REASONS;
+
 /** What the team writes on the shelf (#1237), kept short enough for a phone. */
 export const KIT_SHELF_LIMITS = {
 	/** Also the most the season's pick holds: a rail shows no more. */

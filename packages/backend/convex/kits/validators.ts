@@ -65,6 +65,28 @@ export const wordingFlagValidator = v.union(
 );
 export type WordingFlag = Infer<typeof wordingFlagValidator>;
 
+/** Why a review didn't put a kit on the shelf: the codes of `KIT_REVIEW_REASONS`. */
+export const reviewReasonValidator = v.union(
+	v.literal("eating_disorders"),
+	v.literal("extreme_cold"),
+	v.literal("fasting"),
+	v.literal("health_claim"),
+	v.literal("medication"),
+	v.literal("names_condition"),
+	v.literal("names_person"),
+	v.literal("self_harm"),
+	v.literal("something_else"),
+	v.literal("substances")
+);
+
+/** What a review decides. */
+export const reviewOutcomeValidator = v.union(
+	v.literal("approved"),
+	v.literal("changes_asked"),
+	v.literal("rejected")
+);
+export type ReviewOutcome = Infer<typeof reviewOutcomeValidator>;
+
 /** Who wrote an item's words, and which of Xolace's flags the maker kept. */
 const itemProvenance = {
 	draftedBy: v.union(v.literal("xolace"), v.literal("maker")),
@@ -90,6 +112,39 @@ export const plainActionValidator = v.union(
 	/** A slot the installer fills from their own people, e.g. "someone who makes you laugh". */
 	v.object({ kind: v.literal("reach_out"), slot: v.string() })
 );
+
+/**
+ * What Xolace flags in an item's words, and its wording for them, whole
+ * fields, to take or leave. A flag can come with no wording at all.
+ */
+export const suggestionValidator = v.object({
+	action: v.optional(plainActionValidator),
+	flags: v.array(wordingFlagValidator),
+	howToTell: v.optional(v.string()),
+	name: v.optional(v.string()),
+	/** Only before a kit is submitted (#1244): a draft has no notes yet. */
+	note: v.optional(v.string()),
+	/** Their words it flagged ("Kofi"); empty when it didn't say which. */
+	says: v.array(v.string()),
+	steps: v.optional(v.array(v.string())),
+	whenToUse: v.optional(v.string()),
+});
+
+/** New words for the kit's name or its "for when…" line, if Xolace has some. */
+const newWords = v.object({ xolaces: v.optional(v.string()) });
+
+/**
+ * What still mentions things only the maker knows, before a kit goes to review
+ * (#1244): each part to change, with Xolace's words for it where it has some.
+ */
+export const kitWordingValidator = v.object({
+	forWhen: v.optional(newWords),
+	items: v.array(
+		v.object({ itemKey: v.string(), suggestion: suggestionValidator })
+	),
+	name: v.optional(newWords),
+});
+export type KitWording = Infer<typeof kitWordingValidator>;
 
 export const kitItemValidator = v.union(
 	v.object({

@@ -45,6 +45,8 @@ interface KitEvents {
 		/** Xolace offered it: kits that make themselves. */
 		prompted: boolean;
 	};
+	/** Sent for review (#1244): that it happened, and nothing of what. */
+	kit_submitted: Record<never, never>;
 	kit_uninstalled: {
 		days_installed: DaysInstalled;
 		kit_source: KitSource;
@@ -56,6 +58,7 @@ type KitEvent = keyof KitEvents;
 export const KIT_EVENT_KEYS = {
 	kit_installed: ["install_source", "item_count", "kit_source", "maker_type"],
 	kit_made: ["from", "prompted"],
+	kit_submitted: [],
 	kit_uninstalled: ["days_installed", "kit_source", "maker_type"],
 } as const satisfies {
 	[E in KitEvent]: readonly (keyof KitEvents[E])[];

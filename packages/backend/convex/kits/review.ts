@@ -1,0 +1,269 @@
+import { type Infer, v } from "convex/values";
+import { internal } from "../_generated/api";
+import { action, mutation, query } from "../_generated/server";
+import { wordingFor } from "../ai/kitRewrite";
+import { privateParts } from "../ai/kitWording";
+import { requireAuth } from "../lib/auth";
+import { clientNow, queryNowArg } from "../lib/queryClock";
+import { rateLimiter } from "../lib/rateLimits";
+import { KIT_CAMPUSES, KIT_CONSENT_VERSIONS } from "../lib/shared";
+import { closed, done } from "./installItems";
+import { firstNameFits, piecesToAgree } from "./share";
+import {
+	kitToSubmit,
+	latestReview,
+	submitRefusalValidator,
+	whyNotSubmit,
+} from "./submission";
+import { type KitCredit, kitWordingValidator } from "./validators";
+import { checkWords } from "./wordsCheck";
+
+/**
+ * Putting a kit on the shelf (#1244): the maker sees what will be public, gives
+ * three consents and sends it; an admin decides (`../admin/kits.ts`). What's
+ * sent is one version, which is what the reviewer sees and an approval lists.
+ * While it waits the kit can't be edited (`make.ts`): the maker takes it back
+ * to change it, and sends it again.
+ */
+
+const refused = <C extends string>(code: C) => ({ code, ok: false as const });
+
+/** What the consent screen shows and asks. Null when the kit isn't theirs to submit. */
+export const start = query({
+	args: { kitId: v.string(), now: queryNowArg },
+	handler: async (ctx, args) => {
+		const { profile, user } = await requireAuth(ctx);
+		const found = await kitToSubmit(ctx, profile._id, args.kitId);
+		if (!found) {
+			return null;
+		}
+		const { kit, version } = found;
+		const last = (await latestReview(ctx, kit._id))?.credit ?? kit.credit;
+		const credit = last?.kind === "person" ? last : undefined;
+		const why = await whyNotSubmit(
+			ctx,
+			{ profile, user },
+			found,
+			clientNow(args.now)
+		);
+		return {
+			...(why ? { blocked: why } : {}),
+			campuses: [...KIT_CAMPUSES],
+			...(credit
+				? { credit: { campus: credit.campus, firstName: credit.firstName } }
+				: {}),
+			hasPiece:
+				(
+					await piecesToAgree(
+						ctx,
+						{ ...kit, agreedPieces: [] },
+						version,
+						profile._id
+					)
+				).length > 0,
+			versionId: version._id,
+		};
+	},
+	returns: v.union(
+		v.null(),
+		v.object({
+			/** Why it can't go now; the words are looked at apart (`wording`). */
+			blocked: v.optional(submitRefusalValidator),
+			campuses: v.array(v.string()),
+			/** What they last gave, to start from. */
+			credit: v.optional(
+				v.object({ campus: v.optional(v.string()), firstName: v.string() })
+			),
+			/** A piece of theirs is in it, so the licence covers that too. */
+			hasPiece: v.boolean(),
+			versionId: v.id("kit_versions"),
+		})
+	),
+});
+
+const wordingResult = v.union(
+	v.object({ ok: v.literal(true), wording: kitWordingValidator }),
+	v.object({
+		code: v.union(
+			v.literal("closed"),
+			v.literal("changed"),
+			v.literal("unread"),
+			submitRefusalValidator
+		),
+		ok: v.literal(false),
+	})
+);
+
+/**
+ * What still mentions things only the maker knows, for the consent screen to
+ * have changed first. `unread` when it couldn't be read; `submit` reads it
+ * again either way.
+ */
+export const wording = action({
+	args: { kitId: v.string(), versionId: v.string() },
+	handler: async (ctx, args): Promise<Infer<typeof wordingResult>> => {
+		const found = await ctx.runQuery(internal.kits.submission.read, {
+			...args,
+			now: Date.now(),
+		});
+		if (!found.ok) {
+			return refused(found.code);
+		}
+		const { kit } = found;
+		const { ok } = await rateLimiter.limit(ctx, "kitShelfWording", {
+			key: kit.profileId,
+		});
+		const flagged = ok
+			? await privateParts(ctx, kit.profileId, kit)
+			: undefined;
+		if (!flagged) {
+			return refused("unread");
+		}
+		return {
+			ok: true,
+			wording: await wordingFor(ctx, kit.profileId, kit, flagged),
+		};
+	},
+	returns: wordingResult,
+});
+
+const submitResult = v.union(
+	v.object({ ok: v.literal(true) }),
+	v.object({
+		/** Parts still mention things only they know: each must change first. */
+		code: v.literal("kept_wording"),
+		ok: v.literal(false),
+		wording: kitWordingValidator,
+	}),
+	v.object({
+		/**
+		 * `closed`: kits are off, or it isn't theirs to submit. `changed`: it has a
+		 * newer version than the one they were shown. `consent`: not all three
+		 * were given, or to wording this server doesn't know. `crisis`: its words
+		 * read as one; the app opens the care sheet. `content`: its words can't be
+		 * public. `unavailable`: they couldn't be checked.
+		 */
+		code: v.union(
+			v.literal("closed"),
+			v.literal("changed"),
+			v.literal("consent"),
+			v.literal("content"),
+			v.literal("crisis"),
+			v.literal("invalid_name"),
+			v.literal("unavailable"),
+			submitRefusalValidator
+		),
+		ok: v.literal(false),
+	})
+);
+
+/** The credit as the shelf shows it; null for a name or campus it can't show. */
+function creditOf(said: {
+	campus?: string;
+	firstName: string;
+}): KitCredit | null {
+	const firstName = said.firstName.trim();
+	const campus = KIT_CAMPUSES.find((known) => known === said.campus);
+	return firstNameFits(firstName) && campus === said.campus
+		? { firstName, kind: "person", ...(campus ? { campus } : {}) }
+		: null;
+}
+
+/**
+ * Send a kit for review. Everything is checked here, on the exact version,
+ * whatever the app says or an earlier check found: who may submit, that what it
+ * opens is there, and every word anyone would read. `checkWords` reads the
+ * "for when…" line by itself, with the same check as `care.readsAsCrisis`, so
+ * that one read stands for both. A crisis leaves no review: the team hears of
+ * it, and the app opens the care sheet.
+ */
+export const submit = action({
+	args: {
+		/** The three consents (#1193), each asked on its own. */
+		consents: v.object({
+			/** Anyone on Xolace and anyone with the link will see it. */
+			everyone: v.boolean(),
+			/** It may reveal something about their health. */
+			health: v.boolean(),
+			/** Xolace may show it, their own piece in it too. */
+			licence: v.boolean(),
+		}),
+		/** Which wording of them they were shown. */
+		consentVersion: v.string(),
+		credit: v.object({
+			campus: v.optional(v.string()),
+			firstName: v.string(),
+		}),
+		kitId: v.string(),
+		versionId: v.string(),
+	},
+	handler: async (ctx, args): Promise<Infer<typeof submitResult>> => {
+		const { consents, consentVersion, kitId, versionId } = args;
+		const credit = creditOf(args.credit);
+		if (!credit) {
+			return refused("invalid_name");
+		}
+		if (
+			!(
+				consents.everyone &&
+				consents.health &&
+				consents.licence &&
+				KIT_CONSENT_VERSIONS.some((known) => known === consentVersion)
+			)
+		) {
+			return refused("consent");
+		}
+		const found = await ctx.runQuery(internal.kits.submission.read, {
+			kitId,
+			now: Date.now(),
+			versionId,
+		});
+		if (!found.ok) {
+			return found;
+		}
+		const { kit } = found;
+		const read = await checkWords(ctx, kit);
+		if (!read.ok) {
+			return read;
+		}
+		if (!read.flagged) {
+			return refused("unavailable");
+		}
+		if (read.flagged.size > 0) {
+			return {
+				...refused("kept_wording"),
+				wording: await wordingFor(ctx, kit.profileId, kit, read.flagged),
+			};
+		}
+		return await ctx.runMutation(internal.kits.submission.record, {
+			consentVersion,
+			credit,
+			kitId,
+			versionId,
+		});
+	},
+	returns: submitResult,
+});
+
+/**
+ * Take a kit back out of review, to change it or keep it: nobody decides on it,
+ * and the submission goes. Works with kits switched off: a clean way out.
+ */
+export const takeBack = mutation({
+	args: { kitId: v.string() },
+	handler: async (ctx, args) => {
+		const { profile } = await requireAuth(ctx);
+		const id = ctx.db.normalizeId("kits", args.kitId);
+		const kit = id ? await ctx.db.get("kits", id) : null;
+		if (!(kit?.pendingReviewId && kit.makerUserId === profile._id)) {
+			return closed;
+		}
+		await ctx.db.delete("kit_reviews", kit.pendingReviewId);
+		await ctx.db.patch("kits", kit._id, { pendingReviewId: undefined });
+		return done;
+	},
+	returns: v.union(
+		v.object({ ok: v.literal(true) }),
+		v.object({ code: v.literal("closed"), ok: v.literal(false) })
+	),
+});

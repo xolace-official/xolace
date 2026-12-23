@@ -255,7 +255,7 @@ function keptKit(
 }
 
 /** What each item opens is there for the maker to give; a piece only their own. */
-async function allThere(
+export async function allThere(
 	ctx: QueryCtx,
 	profileId: Id<"emotional_profiles">,
 	items: KitItem[]
@@ -455,7 +455,9 @@ export const save = mutation({
 });
 
 /**
- * A kit of theirs they may edit: off the shelf, with a live version. `install` is
+ * A kit of theirs they may edit: off the shelf, not in review (the reviewer
+ * decides on the version they were sent, so it's taken back first:
+ * `review.takeBack`), with a live version. `install` is
  * null once they removed their own copy: people still hold theirs, so its maker
  * can go on changing it.
  */
@@ -470,9 +472,9 @@ async function kitToEdit(
 		id ? await ctx.db.get("kits", id) : null,
 		profileId
 	);
-	return (
-		own && { ...own, install: await installOf(ctx, profileId, own.kit._id) }
-	);
+	return own && !own.kit.pendingReviewId
+		? { ...own, install: await installOf(ctx, profileId, own.kit._id) }
+		: null;
 }
 
 /**
@@ -574,7 +576,7 @@ export const saveVersion = mutation({
 		}
 		// What they kept over Xolace's suggestion was about the words it had then,
 		// and only making a kit suggests any: whatever the client sends is dropped,
-		// and the check at sending reads the new words (`privateMentions`).
+		// and the check at sending reads the new words (`privateParts`).
 		const items = kept.items.map((item) => {
 			const was = before.get(item.itemKey);
 			return {

@@ -5,6 +5,7 @@ import { requireAuth } from "../lib/auth";
 import { openLinkOf } from "./links";
 import { neverShared } from "./neverShared";
 import { type KitCard, kitCard } from "./read";
+import { latestReview } from "./submission";
 import { kitsEnabled } from "./switch";
 import { newerVersion } from "./updates";
 import { kitCardValidator } from "./validators";
@@ -87,15 +88,26 @@ export const list = query({
 /**
  * Where a made kit stands, worked out from its state fields: never stored. A
  * kit never shared is a draft; off the shelf, one with an open link is link
- * only and one whose link they closed is withdrawn. "none" is anything else,
- * until in review joins (#1244).
+ * only and one whose link they closed is withdrawn. A review comes first, also
+ * for a link-only kit: `in_review`, then what it asked until they send the kit
+ * again. "none" is anything else.
  */
-async function madeState(ctx: QueryCtx, kit: Doc<"kits">): Promise<string> {
+export async function madeState(
+	ctx: QueryCtx,
+	kit: Doc<"kits">
+): Promise<string> {
 	if (neverShared(kit)) {
 		return "draft";
 	}
 	if (kit.shelf !== "none") {
 		return kit.shelf;
+	}
+	if (kit.pendingReviewId) {
+		return "in_review";
+	}
+	const review = await latestReview(ctx, kit._id);
+	if (review && review.state !== "approved") {
+		return review.state;
 	}
 	if (await openLinkOf(ctx, kit._id)) {
 		return "link_only";

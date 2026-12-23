@@ -326,8 +326,18 @@ describe("the note to the original's maker", () => {
 
 		const notices = await maker.t.query(api.kits.notices.list, {});
 		expect(notices).toEqual([
-			{ id: expect.any(String), kind: "remixed", kitName: "Exam night" },
-			{ id: expect.any(String), kind: "remixed", kitName: "Exam night" },
+			{
+				id: expect.any(String),
+				kind: "remixed",
+				kitId,
+				kitName: "Exam night",
+			},
+			{
+				id: expect.any(String),
+				kind: "remixed",
+				kitId,
+				kitName: "Exam night",
+			},
 		]);
 		expect(await remixer.t.query(api.kits.notices.list, {})).toEqual([]);
 

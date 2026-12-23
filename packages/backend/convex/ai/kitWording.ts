@@ -13,9 +13,10 @@ import {
 } from "./providers/anthropic";
 
 /**
- * Reads a kit's final words before its link goes out (#1240): which parts of
- * it still mention things only the maker knows. It rewrites nothing and stops
- * nothing; the maker hears how many and decides. Every item is read, a vent's
+ * Reads a kit's final words before its link goes out (#1240) or it's sent for
+ * review (#1244): which parts of it still mention things only the maker knows.
+ * It rewrites nothing. By link the maker hears how many and decides; the shelf
+ * takes none. Every item is read, a vent's
  * and a reflection's too, the maker's own notes, and the kit's name and "for when…" line: all of it goes
  * out. This reads their words and steers nothing with them, so #1189, which
  * keeps them out of anyone else's session as a prompt, still holds.
@@ -100,12 +101,15 @@ async function askWhichStandOut(
 	return await within(call, DEADLINE_MS, () => null, abort);
 }
 
+/** Where a kit's parts stand among those read: its name, its line, then each item. */
+export const KIT_PARTS = { firstItem: 2, forWhen: 1, name: 0 } as const;
+
 /**
- * How many of a kit's items, its name and its "for when…" line mention things
- * only the maker knows: those it flags, and items whose flag the maker kept when
+ * The parts of a kit that mention things only the maker knows, by place
+ * (`KIT_PARTS`): those it flags, and items whose flag the maker kept when
  * making the kit. Undefined when it couldn't be read.
  */
-export async function privateMentions(
+export async function privateParts(
 	ctx: ActionCtx,
 	profileId: Id<"emotional_profiles">,
 	{
@@ -113,17 +117,10 @@ export async function privateMentions(
 		items,
 		name,
 	}: { forWhen: string; items: readonly KitItem[]; name: string }
-): Promise<number | undefined> {
+): Promise<ReadonlySet<number> | undefined> {
 	const startedAt = Date.now();
-	const parts = [
-		{ kept: false, words: [name] },
-		{ kept: false, words: [`For when: ${forWhen}`] },
-		...items.map((item) => ({
-			kept: (item.keptFlags?.length ?? 0) > 0,
-			words: itemWords(item),
-		})),
-	];
-	const response = await askWhichStandOut(parts.map(({ words }) => words));
+	const parts = [[name], [`For when: ${forWhen}`], ...items.map(itemWords)];
+	const response = await askWhichStandOut(parts);
 	if (!response) {
 		return;
 	}
@@ -135,7 +132,10 @@ export async function privateMentions(
 		startedAt,
 	});
 	const flagged = flaggedIn(extractTextFromResponse(response), parts.length);
-	return flagged
-		? parts.filter(({ kept }, at) => kept || flagged.has(at)).length
-		: undefined;
+	for (const [at, item] of items.entries()) {
+		if (flagged && item.keptFlags?.length) {
+			flagged.add(at + KIT_PARTS.firstItem);
+		}
+	}
+	return flagged ?? undefined;
 }

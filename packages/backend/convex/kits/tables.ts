@@ -7,14 +7,15 @@ import {
 	installSourceValidator,
 	kitItemValidator,
 	makerTypeValidator,
+	reviewOutcomeValidator,
+	reviewReasonValidator,
 	shelfStateValidator,
 } from "./validators";
 
 /**
  * Support kits (#1217). This file holds the tables the shelf, a kit's page
- * and an installed kit read; stats, reviews, reports, maker standing and
- * blocks join it in their own tickets, as new tables beside these (with
- * `kits.pendingReviewId` once `kit_reviews` exists).
+ * and an installed kit read, and its reviews; stats, reports and blocks join it
+ * in their own tickets, as new tables beside these.
  */
 export const kitsTables = {
 	/**
@@ -70,6 +71,18 @@ export const kitsTables = {
 		.index("by_shareId", ["shareId"])
 		.index("by_kitId_and_closedAt", ["kitId", "closedAt"]),
 
+	/**
+	 * A maker whose shelf submissions are paused (#1193): `pausedAt` set, with no
+	 * end, until an admin lifts it. Read by `./standing.ts`; written with
+	 * takedowns (#1248).
+	 */
+	kit_maker_standing: defineTable({
+		emotionalProfileId: v.id("emotional_profiles"),
+		pausedAt: v.optional(v.number()),
+		/** The admin's Clerk id; unset when the rules paused them. */
+		pausedBy: v.optional(v.string()),
+	}).index("by_emotionalProfileId", ["emotionalProfileId"]),
+
 	/** The needs admin curates. An app hides a slug it doesn't know. */
 	kit_needs: defineTable({
 		active: v.boolean(),
@@ -81,16 +94,21 @@ export const kitsTables = {
 	}).index("by_slug", ["slug"]),
 
 	/**
-	 * In-app notes about a kit, never pushed (`./notices.ts`). It says nothing of
-	 * who did it. Later kinds (review news, a takedown) widen `kind`.
+	 * In-app notes about a kit (`./notices.ts`). A remix's says nothing of who made
+	 * it. Later kinds (a takedown) widen `kind`.
 	 */
 	kit_notices: defineTable({
 		createdAt: v.number(),
 		/** Who reads it. */
 		emotionalProfileId: v.id("emotional_profiles"),
-		/** `remixed`: someone made their own kit from this one (#1239). */
-		kind: v.literal("remixed"),
+		/**
+		 * `remixed`: someone made their own kit from this one (#1239). The others
+		 * are what a review of it decided (#1244).
+		 */
+		kind: v.union(v.literal("remixed"), reviewOutcomeValidator),
 		kitId: v.id("kits"),
+		/** The review it tells of: its reason and note are read from there. */
+		reviewId: v.optional(v.id("kit_reviews")),
 		seenAt: v.optional(v.number()),
 	}).index("by_emotionalProfileId_and_seenAt", [
 		"emotionalProfileId",
@@ -122,6 +140,43 @@ export const kitsTables = {
 		/** A whole install's next page of kit tools, while phase is "tools". */
 		toolsCursor: v.optional(v.string()),
 	}).index("by_emotionalProfileId", ["emotionalProfileId"]),
+
+	/**
+	 * One submission to the shelf and what was decided (#1193): the record is the
+	 * audit. It holds the version it was made for, which is what the reviewer sees
+	 * and what an approval lists. A submission its maker takes back is deleted; a
+	 * decided one outlives its maker's account without them (`./reviewErasure.ts`).
+	 */
+	kit_reviews: defineTable({
+		/** The wording of the three consents they gave, as submitted. */
+		consentVersion: v.string(),
+		/** What the shelf will credit; the kit takes it on approval. */
+		credit: v.optional(creditValidator),
+		decidedAt: v.optional(v.number()),
+		/** The reviewer's Clerk id. */
+		decidedBy: v.optional(v.string()),
+		/** When a decision is due: the Queue's order. */
+		dueAt: v.number(),
+		/** The admin who entered a team or partner kit (#1246), by Clerk id. */
+		enteredBy: v.optional(v.string()),
+		kitId: v.id("kits"),
+		makerType: makerTypeValidator,
+		/** Who submitted it. Never reaches a client app. */
+		makerUserId: v.optional(v.id("emotional_profiles")),
+		/** The reviewer's words to the maker. */
+		note: v.optional(v.string()),
+		reason: v.optional(reviewReasonValidator),
+		/** The version of the review rules it was decided against. */
+		rulesVersion: v.optional(v.string()),
+		state: v.union(v.literal("waiting"), reviewOutcomeValidator),
+		submittedAt: v.number(),
+		versionId: v.id("kit_versions"),
+	})
+		.index("by_state_and_dueAt", ["state", "dueAt"])
+		/** One waiting per maker, and their past reviews. */
+		.index("by_makerUserId_and_state", ["makerUserId", "state"])
+		.index("by_kitId_and_submittedAt", ["kitId", "submittedAt"])
+		.index("by_decidedAt", ["decidedAt"]),
 
 	/**
 	 * One document: Explore's section title and line, and the season's pick, each
@@ -156,8 +211,8 @@ export const kitsTables = {
 		needs: v.array(v.string()),
 		number: v.number(),
 		/**
-		 * When its maker sent it by link (`./share.ts`). One never sent is theirs
-		 * alone: a wipe and account deletion take it (`./erasure.ts`).
+		 * When its maker sent it by link (`./share.ts`), or it was approved for the
+		 * shelf (`../admin/kits.ts`). One never sent is theirs alone: a wipe and account deletion take it (`./erasure.ts`).
 		 */
 		sentAt: v.optional(v.number()),
 	}).index("by_kit_and_number", ["kitId", "number"]),
@@ -192,6 +247,8 @@ export const kitsTables = {
 		 * re-tags them here without a new version (#1237).
 		 */
 		needs: v.array(v.string()),
+		/** The review it's waiting for (#1244): no edits until it's decided or taken back. */
+		pendingReviewId: v.optional(v.id("kit_reviews")),
 		pendingVersionId: v.optional(v.id("kit_versions")),
 		/** The kit it was remixed from; read only through `./remix.ts`. */
 		remixOfKitId: v.optional(v.id("kits")),

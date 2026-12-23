@@ -7,8 +7,7 @@ import { readsAsCrisis } from "../kits/care";
 import {
 	draftToolValidator,
 	madeFromValidator,
-	plainActionValidator,
-	wordingFlagValidator,
+	suggestionValidator,
 } from "../kits/validators";
 import { within } from "../lib/deadline";
 import { rateLimiter } from "../lib/rateLimits";
@@ -17,6 +16,7 @@ import { recordAnthropicCall } from "../memory/costLedger";
 import {
 	buildKitDraftPrompt,
 	type KitDraftReply,
+	offeredWords,
 	parseKitDraft,
 	type ScratchAsk,
 	type WordingSuggestion,
@@ -31,21 +31,6 @@ import {
 const KIT_DRAFT_MODEL = CLASSIFIER_MODEL;
 const KIT_DRAFT_MAX_TOKENS = 2500;
 const DRAFT_DEADLINE_MS = 20_000;
-
-/**
- * What Xolace flags in an item's words, and its wording for them, whole
- * fields, to take or leave. A flag can come with no wording at all.
- */
-const suggestionValidator = v.object({
-	action: v.optional(plainActionValidator),
-	flags: v.array(wordingFlagValidator),
-	howToTell: v.optional(v.string()),
-	name: v.optional(v.string()),
-	/** Their words it flagged ("Kofi"); empty when it didn't say which. */
-	says: v.array(v.string()),
-	steps: v.optional(v.array(v.string())),
-	whenToUse: v.optional(v.string()),
-});
 
 const draftItemValidator = v.object({
 	...draftToolValidator.fields,
@@ -121,18 +106,7 @@ function withSuggestion(
 	if (!said) {
 		return { ...tool, draftedBy: "maker" };
 	}
-	const { slot, ...words } = said;
-	// Only a plain item can hold a slot, and only where it does nothing yet:
-	// content keeps what it opens, and a timer its minutes.
-	const slotAction =
-		slot && tool.kind === "plain" && tool.action?.kind !== "timer"
-			? { action: { kind: "reach_out" as const, slot } }
-			: {};
-	return {
-		...tool,
-		draftedBy: "maker",
-		suggestion: { ...words, ...slotAction },
-	};
+	return { ...tool, draftedBy: "maker", suggestion: offeredWords(tool, said) };
 }
 
 /**
