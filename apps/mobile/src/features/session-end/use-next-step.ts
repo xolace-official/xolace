@@ -72,12 +72,12 @@ export function useNextStep(
 		api.paths.getActive,
 		sessionId ? { now, withFree: true, withRead: true, withTry: true } : "skip"
 	);
-	// Without Plus, a kindling still loading, or a session the server hasn't ended
-	// yet (the exit doesn't wait for it), would show as the pitch for one.
+	// The exit doesn't wait for the server to end the session. Past the wait, the
+	// rest decides: an unended session must not count as one that doesn't qualify.
+	const ending = !waitedOut && !!session && session.state !== "completed";
+	// Without Plus, either would show as the pitch for a kindling.
 	const kindlingUnknown =
-		sessionId !== null &&
-		status === "free" &&
-		(active === undefined || (!!session && session.state !== "completed"));
+		sessionId !== null && status === "free" && (active === undefined || ending);
 	// Held: a run seen to start and come to nothing must not turn into a pitch.
 	const settingUp = useHeld(session?.kindlingSettingUpAt) !== undefined;
 	const context = useStableQuery(api.plusOffers.offerContext, { now });

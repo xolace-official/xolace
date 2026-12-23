@@ -40,6 +40,7 @@ const SESSION = "k17session" as Id<"sessions">;
 const server = vi.hoisted(() => ({
 	loading: false,
 	status: "active" as "active" | "completed" | "settingUp",
+	upsell: null as object | null,
 }));
 const sent = vi.hoisted(() => [] as [name: string, args: unknown][]);
 const plan = vi.hoisted(() => ({ status: "free" as PlusStatus }));
@@ -104,7 +105,7 @@ vi.mock("convex/react", () => ({
 					sessionId: SESSION,
 				};
 			case "compounding/upsell:get":
-				return null;
+				return server.upsell;
 			default:
 				return;
 		}
@@ -162,6 +163,7 @@ describe("a kindling without Plus", () => {
 		vi.useFakeTimers();
 		server.loading = false;
 		server.status = "active";
+		server.upsell = null;
 		plan.status = "free";
 		posthog.capture.mockClear();
 		sent.length = 0;
@@ -300,6 +302,36 @@ describe("a kindling without Plus", () => {
 		expect(end.result()).toBe("kindling");
 		end.unmount();
 	});
+
+	it.each([
+		["kfree", null],
+		["upsell", { domain: "work", stretchStartedAt: 0 }],
+	])(
+		"waits 2 s at session end for a slow server, then shows %s until it's being set up (#1335)",
+		async (card, upsell) => {
+			server.status = "settingUp";
+			server.upsell = upsell;
+			type Session = Parameters<typeof useNextStep>[1];
+			const end = renderHook(
+				(session: Session) =>
+					nextKey({
+						...useNextStep(SESSION, session, LETTERS).slot,
+						late: false,
+						step: 1,
+					}),
+				{ state: "path_selected" } as Session
+			);
+			await act(() => vi.advanceTimersByTimeAsync(1999));
+			expect(end.result()).toBe("loading");
+
+			await act(() => vi.advanceTimersByTimeAsync(1));
+			expect(end.result()).toBe(card);
+
+			end.rerender({ kindlingSettingUpAt: 1, state: "completed" });
+			expect(end.result()).toBe("kindlingSettingUp");
+			end.unmount();
+		}
+	);
 
 	it("is asked for by every way the app ends a session (#1335)", async () => {
 		const path = renderHook(() => usePathSession(), undefined);
