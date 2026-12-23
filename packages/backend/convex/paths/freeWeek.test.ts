@@ -570,12 +570,11 @@ describe("what a user is told of their week (#1336)", () => {
 		later(HOUR);
 		const now = Date.now();
 		expect(await week(user, DAY)).toMatchObject({ buyingMakesOne: false });
-		const fast = await week(user, 8 * DAY);
-		expect(fast).toMatchObject({ status: "used" });
-		// The words on the due date count from this, never from the phone's clock.
-		expect(Math.abs(("now" in fast ? fast.now : 0) - now)).toBeLessThanOrEqual(
-			HOUR
-		);
+		// The app counts the days to the due date from `now`, never from the phone's.
+		expect(await week(user, 8 * DAY)).toMatchObject({
+			now: now + HOUR,
+			status: "used",
+		});
 
 		later(WEEK);
 		expect(await week(user, -DAY)).toEqual({ status: "open" });
