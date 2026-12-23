@@ -97,6 +97,14 @@ crons.interval(
 	{}
 );
 
+// A batch that failed schedules no next one, so nothing else would.
+crons.interval(
+	"finish kit takedowns that stopped",
+	isProd ? { hours: 1 } : { hours: 12 },
+	internal.kits.takedown.resume,
+	{}
+);
+
 crons.interval(
 	"sweep xolacer index",
 	isProd ? { hours: 24 } : { hours: 72 },

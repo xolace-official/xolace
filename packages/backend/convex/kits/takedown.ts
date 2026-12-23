@@ -34,6 +34,9 @@ import { leaveShelf } from "./withdraw";
  */
 
 const COPIES = 25;
+/** Longer than a purge takes, so one still running is left alone. */
+const PURGED_WITHIN_MS = 30 * 60 * 1000;
+const RESUMED = 50;
 
 /** The takedown of a whole kit, if there was one. */
 export const takedownOf = (ctx: QueryCtx, kitId: Id<"kits">) =>
@@ -133,19 +136,20 @@ export async function takeDownItem(
 	return inLive;
 }
 
-/** One batch of copies: each loses the kit, or the item, and whose it was is told. */
+/**
+ * One batch of copies: each loses the kit, or the item, and whose it was is told.
+ * How far it got is kept with the takedown, so it can go on after a stop
+ * (`resume`), and a batch run twice finds nothing left to do.
+ */
 export const purge = internalMutation({
-	args: {
-		cursor: v.optional(v.string()),
-		takedownId: v.id("kit_takedowns"),
-	},
-	handler: async (ctx, { cursor, takedownId }) => {
+	args: { takedownId: v.id("kit_takedowns") },
+	handler: async (ctx, { takedownId }) => {
 		const takedown = await ctx.db.get("kit_takedowns", takedownId);
 		const kit = takedown && (await ctx.db.get("kits", takedown.kitId));
-		if (!(takedown && kit)) {
+		if (!(takedown && kit) || takedown.purgedAt !== undefined) {
 			return null;
 		}
-		const { itemKey } = takedown;
+		const { cursor, itemKey } = takedown;
 		const copies = await ctx.db
 			.query("kit_installs")
 			.withIndex("by_kitId", (q) => q.eq("kitId", kit._id))
@@ -162,9 +166,39 @@ export const purge = internalMutation({
 				await noteCopyTakenDown(ctx, kit, install, "copy_item_taken_down");
 			}
 		}
-		if (!copies.isDone) {
+		if (copies.isDone) {
+			await ctx.db.patch("kit_takedowns", takedownId, {
+				cursor: undefined,
+				purgedAt: Date.now(),
+			});
+			return null;
+		}
+		await ctx.db.patch("kit_takedowns", takedownId, {
+			cursor: copies.continueCursor,
+		});
+		await ctx.scheduler.runAfter(0, internal.kits.takedown.purge, {
+			takedownId,
+		});
+		return null;
+	},
+	returns: v.null(),
+});
+
+/**
+ * Goes on with every purge that should have finished by now and hasn't: a batch
+ * that failed schedules no next one, so nothing else would.
+ */
+export const resume = internalMutation({
+	args: {},
+	handler: async (ctx) => {
+		const stopped = await ctx.db
+			.query("kit_takedowns")
+			.withIndex("by_purgedAt_and_at", (q) =>
+				q.eq("purgedAt", undefined).lt("at", Date.now() - PURGED_WITHIN_MS)
+			)
+			.take(RESUMED);
+		for (const { _id: takedownId } of stopped) {
 			await ctx.scheduler.runAfter(0, internal.kits.takedown.purge, {
-				cursor: copies.continueCursor,
 				takedownId,
 			});
 		}

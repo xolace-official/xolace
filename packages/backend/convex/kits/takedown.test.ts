@@ -155,6 +155,22 @@ async function keyOf(u: SeededUser, kitId: Id<"kits">, name: string) {
 	return item.itemKey;
 }
 
+/** The tool their copy keeps for an item. */
+async function toolOf(
+	u: SeededUser,
+	installId: Id<"kit_installs">,
+	itemKey: string
+) {
+	const install = await u.root.run((ctx) =>
+		ctx.db.get("kit_installs", installId)
+	);
+	const entry = install?.items.find((i) => i.itemKey === itemKey);
+	if (!entry) {
+		throw new Error("no tool");
+	}
+	return entry.toolId;
+}
+
 const itemNames = async (u: SeededUser, kitId: Id<"kits">) => {
 	const page = await pageOf(u, { kitId });
 	return page.kind === "closed" ? [] : page.kit.items.map(({ name }) => name);
@@ -213,6 +229,67 @@ describe("taking a kit down", () => {
 			]);
 		}
 	});
+
+	it.each([
+		["the kit", undefined],
+		["an item of it", "Walk"],
+	])(
+		"finishes taking %s from every copy after it stopped halfway, telling each holder once",
+		async (_, item) => {
+			const { maker, other } = await setUp();
+			const kitId = await listed(maker, FOUR);
+			await add(other, kitId);
+			const holders = [other];
+			for (let n = 3; n <= 30; n += 1) {
+				const holder = await asNewUser(n, maker.root);
+				await add(holder, kitId);
+				holders.push(holder);
+			}
+			const itemKey = item && (await keyOf(maker, kitId, item));
+			await takeDown(maker, kitId, { itemKey });
+			const takedowns = async () =>
+				(await admin(maker).query(api.admin.kits.get, { kitId }))?.takedowns;
+			const told = async () =>
+				(await Promise.all(holders.map(notices))).map((all) => all.length);
+			const stop = () =>
+				maker.root.run(async (ctx) => {
+					const jobs = await ctx.db.system
+						.query("_scheduled_functions")
+						.collect();
+					for (const { _id, name, state } of jobs) {
+						if (state.kind === "pending" && name.includes("takedown")) {
+							await ctx.scheduler.cancel(_id);
+						}
+					}
+				});
+			await stop();
+			const [takedown] = await maker.root.run((ctx) =>
+				ctx.db.query("kit_takedowns").collect()
+			);
+			if (!takedown) {
+				throw new Error("no takedown");
+			}
+			await maker.root.mutation(internal.kits.takedown.purge, {
+				takedownId: takedown._id,
+			});
+			await stop();
+			expect((await told()).filter((count) => count === 0)).not.toEqual([]);
+			expect(await takedowns()).toMatchObject([{ unfinished: true }]);
+
+			vi.setSystemTime(NOW + 60 * 60 * 1000);
+			await maker.root.mutation(internal.kits.takedown.resume, {});
+			await settle(maker);
+			expect(await told()).toEqual(holders.map(() => 1));
+			expect((await takedowns())?.[0]).not.toHaveProperty("unfinished");
+
+			// Done, so running it again does nothing.
+			await maker.root.mutation(internal.kits.takedown.purge, {
+				takedownId: takedown._id,
+			});
+			await settle(maker);
+			expect(await told()).toEqual(holders.map(() => 1));
+		}
+	);
 
 	it("closes its link for good, and its maker reads why and nothing more of it", async () => {
 		const { maker, other } = await setUp();
@@ -353,12 +430,19 @@ describe("taking one item down", () => {
 		const kitId = await listed(maker, FOUR);
 		const installId = await add(other, kitId);
 		const itemKey = await keyOf(maker, kitId, "Walk");
+		const walkId = await toolOf(other, installId, itemKey);
 		await dropAndApprove(maker, kitId, "Walk");
 		expect(await itemNames(other, kitId)).toContain("Walk");
 		await takeDown(maker, kitId, { itemKey });
 
 		// At once, before any batch has run.
 		expect(await itemNames(other, kitId)).not.toContain("Walk");
+		await expect(
+			other.t.mutation(api.memory.remember.correct, {
+				itemId: walkId,
+				text: "Walk my way",
+			})
+		).rejects.toMatchObject({ data: { code: "memory_item_gone" } });
 		await settle(maker);
 		expect(await copiesLeft(maker)).toMatchObject({ installs: 2, purges: 0 });
 		expect(await notices(other)).toMatchObject([

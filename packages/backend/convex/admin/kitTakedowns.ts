@@ -167,6 +167,8 @@ export const staffTakedownValidator = v.object({
 	item: v.optional(v.string()),
 	note: v.optional(v.string()),
 	reason: takedownReasonValidator,
+	/** Some copies haven't lost it yet (`kits/takedown.purge`), though none opens it. */
+	unfinished: v.optional(v.literal(true)),
 });
 
 export async function staffTakedowns(
@@ -179,9 +181,16 @@ export async function staffTakedowns(
 		.order("desc")
 		.take(TAKEDOWNS_SHOWN);
 	const rows: Infer<typeof staffTakedownValidator>[] = [];
-	for (const { admin, at, itemKey, note, reason } of takedowns) {
+	for (const { admin, at, itemKey, note, purgedAt, reason } of takedowns) {
 		const item = itemKey && (await itemNamed(ctx, kitId, itemKey));
-		rows.push({ admin, at, note, reason, ...(item ? { item } : {}) });
+		rows.push({
+			admin,
+			at,
+			note,
+			reason,
+			...(item ? { item } : {}),
+			...(purgedAt === undefined ? { unfinished: true } : {}),
+		});
 	}
 	return rows;
 }

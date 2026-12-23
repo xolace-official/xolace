@@ -44,7 +44,7 @@ export function Delisted({ kit: { delisting } }: { kit: StaffKit }) {
 
 /** What was taken down of it, by whom and why (#1248). */
 export function TakenDown({ takedowns }: Pick<StaffKit, "takedowns">) {
-	return takedowns.map(({ admin, at, item, note, reason }) => (
+	return takedowns.map(({ admin, at, item, note, reason, unfinished }) => (
 		<div className="flex flex-col gap-1" key={at}>
 			<p>
 				{item ? `“${item}” taken down` : "Taken down"} {formatDateTime(at)} by{" "}
@@ -52,6 +52,12 @@ export function TakenDown({ takedowns }: Pick<StaffKit, "takedowns">) {
 			</p>
 			<p>{KIT_WHY_REASONS[reason]}</p>
 			{note ? <p className="whitespace-pre-wrap">“{note}”</p> : null}
+			{unfinished ? (
+				<p className="text-ink-muted">
+					Still clearing it from people's copies. Nobody can open it meanwhile,
+					and if this stops it starts again within the hour.
+				</p>
+			) : null}
 		</div>
 	));
 }

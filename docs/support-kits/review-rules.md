@@ -138,6 +138,8 @@ If none of the reasons fits, use `something_else` and say what in the note.
   until a version without it passes review; relisting it by hand isn't offered. A version
   already in review without it goes on waiting, one that a report had called off too. An item only older copies had leaves the
   kit, and any open report of it, as they are: decide the report too.
+- Nobody can open it from that moment. Clearing it from every copy can take a while; the
+  kit's page says so until it's done, and it starts again by itself if it stops.
 - People who had it are told it's gone, not why. Its maker reads the reason and the note.
 - Either one pauses its maker's submissions, and a Xolacer loses the mark on their kits.
   Their other kits stay up. They can't send a fix, for the shelf, until you lift the pause.

@@ -325,15 +325,20 @@ export const kitsTables = {
 		/** The admin's Clerk id. */
 		admin: v.string(),
 		at: v.number(),
+		/** Where the next batch of copies starts, while some still have it. */
+		cursor: v.optional(v.string()),
 		itemKey: v.optional(v.string()),
 		kitId: v.id("kits"),
 		/** Whose it was; unset on a team or partner kit, and once their account is gone. */
 		makerUserId: v.optional(v.id("emotional_profiles")),
 		/** The team's words to the maker, gone with their data. */
 		note: v.optional(v.string()),
+		/** When the last copy lost it; unset while the purge is still to finish. */
+		purgedAt: v.optional(v.number()),
 		reason: takedownReasonValidator,
 	})
 		.index("by_kitId_and_at", ["kitId", "at"])
+		.index("by_purgedAt_and_at", ["purgedAt", "at"])
 		.index("by_kitId_and_itemKey", ["kitId", "itemKey"])
 		.index("by_makerUserId_and_at", ["makerUserId", "at"]),
 
