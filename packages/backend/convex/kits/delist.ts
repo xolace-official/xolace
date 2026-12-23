@@ -134,7 +134,8 @@ export async function upholdDelisting(
 /**
  * What waited in the Queue when the kit was delisted waits again, as it did and
  * due when it was: its maker did nothing to lose it. Not once they saved another
- * version meanwhile, or sent anything since.
+ * version meanwhile, or sent anything since for this kit. Another kit of theirs
+ * may wait by now: two then do, rather than one lost without a word.
  */
 async function waitAgain(
 	ctx: MutationCtx,

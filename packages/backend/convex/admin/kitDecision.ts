@@ -61,11 +61,13 @@ async function approvable(
  * The version an approval makes live. An appeal can get through one that later
  * versions followed, which people may have by link: it then goes live as a copy
  * numbered after them, since only a higher number is offered (`newerVersion`).
+ * `sentAt` when it goes out at once.
  */
 async function madeNewest(
 	ctx: MutationCtx,
 	version: Doc<"kit_versions">,
-	now: number
+	now: number,
+	sentAt?: number
 ): Promise<Id<"kit_versions">> {
 	const newest = await ctx.db
 		.query("kit_versions")
@@ -79,8 +81,9 @@ async function madeNewest(
 	return await ctx.db.insert("kit_versions", {
 		...rest,
 		createdAt: now,
+		delistedAt: undefined,
 		number: newest.number + 1,
-		sentAt: now,
+		sentAt,
 	});
 }
 
@@ -105,7 +108,7 @@ export async function listOnShelf(
 	const delisting = await endDelisting(ctx, kit, now);
 	// Off the shelf the live version is just what they last saved.
 	const saved = keepsLive(kit) ? kit.pendingVersionId : kit.liveVersionId;
-	const liveVersionId = await madeNewest(ctx, version, now);
+	const liveVersionId = await madeNewest(ctx, version, now, now);
 	await markSent(ctx, liveVersionId, now);
 	// The words were checked in the version they were sent in too, and in the one
 	// that was live: copies of either stay unmarked.
@@ -153,20 +156,21 @@ export async function reopenLink(
 	const version = await approvable(ctx, review, kit);
 	await endDelisting(ctx, kit, now);
 	const link = await openLinkOf(ctx, kit._id);
-	const newest = await madeNewest(ctx, version, now);
+	const opened = await madeNewest(ctx, version, now, now);
+	await ctx.db.patch("kit_versions", opened, { delistedAt: undefined });
 	if (link) {
-		await ctx.db.patch("kit_links", link._id, { sentVersionId: newest });
-		await markSent(ctx, newest, now);
+		await ctx.db.patch("kit_links", link._id, { sentVersionId: opened });
+		await markSent(ctx, opened, now);
 	}
+	// What they saved since an appealed version comes after it, or whoever takes
+	// this one would never be offered it.
 	const saved = (await savedVersion(ctx, kit)) ?? version;
-	const live =
-		saved._id === version._id
-			? { coverKey: version.coverKey, liveVersionId: newest }
-			: { coverKey: saved.coverKey, liveVersionId: saved._id };
 	await ctx.db.patch("kits", kit._id, {
-		...live,
 		agreedPieces: withPieces(kit, version),
+		coverKey: saved.coverKey,
 		credit: review.credit,
+		liveVersionId:
+			saved._id === version._id ? opened : await madeNewest(ctx, saved, now),
 		pendingVersionId: undefined,
 		shelf: "none",
 	});

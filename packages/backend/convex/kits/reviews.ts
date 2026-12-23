@@ -76,6 +76,13 @@ const lastForShelf = (ctx: QueryCtx, kitId: Id<"kits">) =>
 		(review) => sentByMaker(review) && review.kind !== "link_fix"
 	);
 
+/**
+ * The last decision that bears on where the kit is: one on its link alone counts
+ * only while it's delisted.
+ */
+const lastHere = (ctx: QueryCtx, { _id, shelf }: Doc<"kits">) =>
+	shelf === "delisted" ? lastDecided(ctx, _id) : lastForShelf(ctx, _id);
+
 /** The last one they sent, decided or waiting. */
 export async function latestReview(
 	ctx: QueryCtx,
@@ -83,7 +90,7 @@ export async function latestReview(
 ): Promise<Doc<"kit_reviews"> | null> {
 	return kit.pendingReviewId
 		? await ctx.db.get("kit_reviews", kit.pendingReviewId)
-		: await lastDecided(ctx, kit._id);
+		: await lastHere(ctx, kit);
 }
 
 /** The last decision on what they sent to get a kit back, since this delisting. */
@@ -100,15 +107,20 @@ export async function decidedOnFix(
 }
 
 /**
- * Whether the fix of a kit that was never on the shelf was rejected: final but
- * for an appeal, whichever way back it was for. One the team relists is over it.
+ * Whether a delisted kit's fix was rejected for good, but for an appeal: any fix
+ * of one that was never on the shelf, whichever way back it was for, and any for
+ * a link alone. One the team relists is over it.
  */
-export const fixRejected = async (
+export async function fixRejected(
 	ctx: QueryCtx,
 	kit: Doc<"kits">
-): Promise<boolean> =>
-	kit.listedAt === undefined &&
-	(await decidedOnFix(ctx, kit))?.state === "rejected";
+): Promise<boolean> {
+	const last = await decidedOnFix(ctx, kit);
+	return (
+		last?.state === "rejected" &&
+		(kit.listedAt === undefined || last.kind === "link_fix")
+	);
+}
 
 /**
  * Whether this kit was rejected before it was ever on the shelf, or one of the
@@ -182,8 +194,8 @@ async function appealedOnce(
 
 /**
  * The rejection its maker may appeal (#1245): the last decision on what they
- * sent, unless that was on an appeal itself, which is final, or they already
- * appealed it. On the shelf it's about a version they still mean to send: once
+ * sent, unless that was on an appeal itself, which is final, they already
+ * appealed it, or it was about an earlier delisting. On the shelf it's about a version they still mean to send: once
  * they saved the kit back to what's listed there's nothing to ask for. Null too once the
  * version it was about is gone, or the credit they agreed to was wiped with
  * their data: an approval would have none to show.
@@ -192,7 +204,8 @@ export async function appealable(
 	ctx: QueryCtx,
 	kit: Doc<"kits">
 ): Promise<Doc<"kit_reviews"> | null> {
-	const last = kit.pendingReviewId ? null : await lastDecided(ctx, kit._id);
+	const decided = kit.pendingReviewId ? null : await lastHere(ctx, kit);
+	const last = (await beforeDelisting(ctx, kit, decided)) ? null : decided;
 	const open =
 		last?.state === "rejected" &&
 		last.appealOf === undefined &&
