@@ -6,7 +6,7 @@ import { cn } from "@/lib/cn";
 import { useTokenColor } from "@/lib/use-token-color";
 import { KIT_SUBMIT } from "../copy";
 import { useKitForShelf, useSubmitScreen } from "../submit-data";
-import { CONSENTS } from "../submit-model";
+import { CONSENTS, consentWords } from "../submit-model";
 
 const COPY = KIT_SUBMIT.consents;
 const CHECK = { android: "check", ios: "checkmark" } as const;
@@ -23,8 +23,7 @@ export function Consents() {
 			</AppText>
 			{CONSENTS.map((one) => {
 				const on = consents[one];
-				const words =
-					one === "licence" && start.hasPiece ? COPY.licencePiece : COPY[one];
+				const words = consentWords(one, start);
 				return (
 					<PressScale
 						accessibilityLabel={words}

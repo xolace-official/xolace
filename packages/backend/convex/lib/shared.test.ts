@@ -184,6 +184,7 @@ describe("lib/shared, the values every client bundles", () => {
 			  ],
 			  "KIT_CONSENT_VERSIONS": [
 			    "shelf.v1",
+			    "shelf.v2",
 			  ],
 			  "KIT_COVER_KEYS": [
 			    "dawn",

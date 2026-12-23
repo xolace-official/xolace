@@ -11,7 +11,12 @@ import {
 	type Wording,
 	wordsOf,
 } from "./shelf-words";
-import { previewMaker, submitRefusal, whatsLeft } from "./submit-model";
+import {
+	consentWords,
+	previewMaker,
+	submitRefusal,
+	whatsLeft,
+} from "./submit-model";
 
 const item = (key: string, more: Partial<MakeItem> = {}): MakeItem => ({
 	draftedBy: "maker",
@@ -208,5 +213,24 @@ describe("an item of Xolace's", () => {
 		expect(nameIsFixed(vent("Vent", ["Kofi"]))).toBe(true);
 		expect(nameIsFixed(vent("Vent about Kofi", ["Kofi"]))).toBe(false);
 		expect(nameIsFixed(vent("Vent about Kofi", []))).toBe(false);
+	});
+});
+
+describe("what a maker agrees to", () => {
+	const words = (makerType: "user" | "xolacer", hasPiece = false) =>
+		(["everyone", "health", "licence"] as const).map((one) =>
+			consentWords(one, { hasPiece, makerType })
+		);
+
+	it("says a Xolacer's kit links to their profile, and nobody else's", () => {
+		expect(words("xolacer")[0]).toBe(
+			"Anyone on Xolace, and anyone with the link, will see this kit. It links to my Xolacer profile, and my profile lists it."
+		);
+		expect(words("user").join()).not.toContain("profile");
+	});
+
+	it("names the piece they made only when there's one in it", () => {
+		expect(words("user", true)[2]).toContain("the piece I made");
+		expect(words("user")[2]).not.toContain("piece");
 	});
 });

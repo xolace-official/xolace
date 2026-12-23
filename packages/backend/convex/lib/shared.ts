@@ -409,9 +409,10 @@ export const KIT_CAMPUSES = [
 
 /**
  * The wording of the three consents a maker gives before a review (#1244). The
- * app sends the version it showed; add one here when the wording changes.
+ * app sends the version it showed; add one here when the wording changes. `v2`
+ * tells a Xolacer that their kit links to their profile (#1246).
  */
-export const KIT_CONSENT_VERSIONS = ["shelf.v1"] as const;
+export const KIT_CONSENT_VERSIONS = ["shelf.v1", "shelf.v2"] as const;
 
 /** What an admin types about the partner a kit is made with (#1246). */
 export const KIT_PARTNER_LIMITS = {

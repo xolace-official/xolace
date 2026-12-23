@@ -2,7 +2,7 @@ import type { KIT_CONSENT_VERSIONS } from "@xolace/backend/shared";
 
 /** Which wording of `consents` below the maker is shown (`consent-version.test.ts` pins it). */
 export const CONSENT_VERSION =
-	"shelf.v1" satisfies (typeof KIT_CONSENT_VERSIONS)[number];
+	"shelf.v2" satisfies (typeof KIT_CONSENT_VERSIONS)[number];
 
 /** Every string on putting a kit on the shelf (#1244). */
 export const KIT_SUBMIT = {
@@ -63,6 +63,9 @@ export const KIT_SUBMIT = {
 	/** Shown word for word; a change here is a new `CONSENT_VERSION`. */
 	consents: {
 		everyone: "Anyone on Xolace, and anyone with the link, will see this kit.",
+		/** A Xolacer's, since the credit on it opens their profile (#1246). */
+		everyoneXolacer:
+			"Anyone on Xolace, and anyone with the link, will see this kit. It links to my Xolacer profile, and my profile lists it.",
 		health: "It may reveal something about my health.",
 		licence: "I give Xolace a licence to show it.",
 		licencePiece:
