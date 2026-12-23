@@ -99,27 +99,78 @@ const activePath = (ctx: QueryCtx, profileId: Id<"emotional_profiles">) =>
 		)
 		.first();
 
+const FLAGGED_LEVELS = ["gentle", "elevated", "crisis"] as const;
+
 /**
- * Whether the app may put its quiet Xolace+ line on this kindling: never when
- * its session was flagged at any level, by its Understanding or since, nor when
- * the session or its Understanding is gone and nothing can say (#1337). The plan
- * and the safeguard in force now are the app's to check, with the rest of the
- * pitch rules (`plusOffers.offerContext`).
+ * Whether any of the user's sessions from `since` on was flagged at any level,
+ * by the session or its Understanding, or escalated. One indexed row each, so a
+ * flag is found however many sessions came after it, and one with no
+ * Understanding yet says nothing either way.
+ */
+async function flaggedSince(
+	ctx: QueryCtx,
+	profileId: Id<"emotional_profiles">,
+	since: number
+): Promise<boolean> {
+	const found = await Promise.all([
+		ctx.db
+			.query("sessions")
+			.withIndex(
+				"by_emotionalProfileId_and_escalationTriggered_and_createdAt",
+				(q) =>
+					q
+						.eq("emotionalProfileId", profileId)
+						.eq("escalationTriggered", true)
+						.gte("createdAt", since)
+			)
+			.first(),
+		...FLAGGED_LEVELS.flatMap((level) => [
+			ctx.db
+				.query("sessions")
+				.withIndex(
+					"by_emotionalProfileId_and_safeguardLevel_and_createdAt",
+					(q) =>
+						q
+							.eq("emotionalProfileId", profileId)
+							.eq("safeguardLevel", level)
+							.gte("createdAt", since)
+				)
+				.first(),
+			ctx.db
+				.query("emotional_metadata")
+				.withIndex(
+					"by_emotionalProfileId_and_safeguardLevel_and_createdAt",
+					(q) =>
+						q
+							.eq("emotionalProfileId", profileId)
+							.eq("safeguardLevel", level)
+							.gte("createdAt", since)
+				)
+				.first(),
+		]),
+	]);
+	return found.some((row) => row !== null);
+}
+
+/**
+ * Whether the app may put its quiet Xolace+ line on this kindling (#1337): never
+ * once its own session, or any started since, was flagged. A calmer session
+ * after that doesn't bring it back; the next kindling starts afresh. Nor when
+ * its session or that session's Understanding is gone and nothing can say. The
+ * plan and the safeguard in force now are the app's to check, with the rest of
+ * the pitch rules (`plusOffers.offerContext`).
  */
 async function mayCarryPlusLine(
 	ctx: QueryCtx,
 	path: Doc<"paths">
 ): Promise<boolean> {
 	const session = await ctx.db.get("sessions", path.sessionId);
-	if (
-		!session ||
-		session.escalationTriggered ||
-		isFlagged(session.safeguardLevel)
-	) {
-		return false;
-	}
-	const understanding = await understandingOf(ctx, session._id);
-	return understanding !== null && !isFlagged(understanding.safeguardLevel);
+	const understanding = session && (await understandingOf(ctx, session._id));
+	return (
+		!!understanding &&
+		!isFlagged(understanding.safeguardLevel) &&
+		!(await flaggedSince(ctx, path.emotionalProfileId, session.createdAt))
+	);
 }
 
 /**

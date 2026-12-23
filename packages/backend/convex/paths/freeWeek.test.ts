@@ -350,6 +350,71 @@ describe("a free user's week", () => {
 		});
 		expect(await line()).toBeUndefined();
 	});
+
+	it.each<[string, Partial<Doc<"sessions">>, Reading | null]>([
+		["escalated", { escalationTriggered: true }, null],
+		["at crisis itself", { safeguardLevel: "crisis" }, null],
+		["elevated by its Understanding", {}, { safeguardLevel: "elevated" }],
+		["gentle by its Understanding", {}, { safeguardLevel: "gentle" }],
+	])(
+		"loses the Xolace+ line to a later session %s, and only the next kindling has it again (#1337)",
+		async (_, flags, reading) => {
+			const user = await newUser();
+			const line = async () =>
+				must(await user.t.query(api.paths.getActive, NEW_APP), "a kindling")
+					.plusLine;
+			const emptyTalk = () =>
+				seedSession(user.root, user.profileId, { entryType: "talk" });
+
+			await endAndRun(user);
+			later(HOUR);
+			await emptyTalk();
+			expect(await line()).toBe(true);
+
+			later(HOUR);
+			const flagged = await seedSession(user.root, user.profileId, {
+				state: "completed",
+				...flags,
+			});
+			if (reading) {
+				await seedMetadata(user.root, flagged, user.profileId, reading);
+			}
+			expect(await line()).toBeUndefined();
+
+			later(MINUTE);
+			await emptyTalk();
+			expect(await line()).toBeUndefined();
+
+			later(DAY);
+			await end(user, await session(user));
+			expect(await line()).toBeUndefined();
+
+			later(WEEK);
+			await endAndRun(user);
+			expect(await line()).toBe(true);
+		}
+	);
+
+	it("keeps the Xolace+ line through someone else's crisis, and one before the kindling (#1337)", async () => {
+		const user = await newUser();
+		await seedSession(user.root, user.profileId, {
+			escalationTriggered: true,
+			safeguardLevel: "crisis",
+			state: "completed",
+		});
+		later(DAY);
+		await endAndRun(user);
+		later(HOUR);
+		const other = await asNewUser(2, user.root);
+		await seedSession(other.root, other.profileId, {
+			escalationTriggered: true,
+			safeguardLevel: "crisis",
+		});
+
+		expect((await user.t.query(api.paths.getActive, NEW_APP))?.plusLine).toBe(
+			true
+		);
+	});
 });
 
 describe("the ready push", () => {

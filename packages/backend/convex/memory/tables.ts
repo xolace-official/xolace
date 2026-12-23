@@ -90,6 +90,11 @@ export const memoryTables = {
 		.index("by_profile_theme", ["emotionalProfileId"])
 
 		.index("by_profile_createdAt", ["emotionalProfileId", "createdAt"])
+		.index("by_emotionalProfileId_and_safeguardLevel_and_createdAt", [
+			"emotionalProfileId",
+			"safeguardLevel",
+			"createdAt",
+		])
 
 		.index("by_classifier_version", ["classifierVersion"])
 
