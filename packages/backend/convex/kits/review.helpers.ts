@@ -179,13 +179,14 @@ export async function edit(u: SeededUser, kitId: string, name: string) {
 	if (!kit) {
 		return "not editable" as const;
 	}
+	const { onShelf: _onShelf, ...words } = kit;
 	const items = kit.items
 		.filter((item) => item.itemKey)
 		.map(({ key: _, picked: __, ...item }, at) =>
 			at === 0 ? { ...item, name } : item
 		) as MadeItem[];
 	return await u.t.mutation(api.kits.make.saveVersion, {
-		...kit,
+		...words,
 		items,
 		kitId,
 	});

@@ -50,6 +50,8 @@ export interface MakeKit {
 	items: MakeItem[];
 	name: string;
 	needs: string[];
+	/** Changing a kit that's on the shelf: only a review gets it to anyone else (#1245). */
+	onShelf?: true;
 	/** False when Xolace never looked over the words. */
 	wordsChecked: boolean;
 }
@@ -131,11 +133,20 @@ export const toLookAt = (kit: MakeKit) =>
 const keptWords = (kit: MakeKit) =>
 	inKit(kit).filter((item) => item.suggestion && item.kept);
 
+/** What the overview says over the kit: how it came to be, or what saving does. */
+export function overviewLine({ from, onShelf, wordsChecked }: MakeKit): string {
+	const { drafted, undrafted } = MAKE_KIT.overview;
+	if (onShelf) {
+		return undrafted.editOnShelf;
+	}
+	return (wordsChecked ? drafted : undrafted)[from];
+}
+
 /** Where the words stand, in a line. */
 export function wordsLine(kit: MakeKit): string {
 	const { words } = MAKE_KIT.overview;
 	if (kit.from === "edit") {
-		return words.edit;
+		return kit.onShelf ? words.editOnShelf : words.edit;
 	}
 	if (!kit.wordsChecked) {
 		return words.unchecked;

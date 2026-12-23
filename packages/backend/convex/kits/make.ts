@@ -516,7 +516,13 @@ export const editing = query({
 			}
 		}
 		const { coverKey, forWhen, name } = version;
-		return { coverKey, forWhen, items, name };
+		return {
+			coverKey,
+			forWhen,
+			items,
+			name,
+			...(kit.shelf === "listed" ? { onShelf: true as const } : {}),
+		};
 	},
 	returns: v.union(
 		v.null(),
@@ -525,6 +531,8 @@ export const editing = query({
 			forWhen: v.string(),
 			items: v.array(editingItemValidator),
 			name: v.string(),
+			/** Listed: what they save waits for a review before anyone gets it (#1245). */
+			onShelf: v.optional(v.literal(true)),
 		})
 	),
 });

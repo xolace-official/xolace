@@ -2,6 +2,8 @@ import { KIT_LIMITS } from "@xolace/backend/shared";
 
 const CHANGING_IT =
 	"Your own copy changes when you save. Nobody else's does until you send the link again.";
+const CHANGING_A_SHELF_KIT =
+	"Your own copy changes when you save. Everyone else keeps the version on the shelf until we've checked the new one.";
 const FROM_THE_KIT =
 	"This starts from the kit you have, which stays as it is. Change anything, or save it.";
 
@@ -160,6 +162,7 @@ export const MAKE_KIT = {
 		toLookAt: (n: number) => `${n} to look at`,
 		undrafted: {
 			edit: CHANGING_IT,
+			editOnShelf: CHANGING_A_SHELF_KIT,
 			remix: FROM_THE_KIT,
 			scratch:
 				"Xolace couldn't pick anything this time. Put in what helps you, and give it a name.",
@@ -170,6 +173,7 @@ export const MAKE_KIT = {
 		whenIsIt: "When is it for?",
 		words: {
 			edit: "Xolace looks over the words when you send the link.",
+			editOnShelf: "Xolace looks over the words when you send it for review.",
 			kept: (n: number) =>
 				`You kept your own words on ${n}. Fine for a kit just for you.`,
 			tidy: "Every item makes sense to someone who isn't you.",

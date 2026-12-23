@@ -328,6 +328,8 @@ describe("a new version of a kit on the shelf", () => {
 			kitId,
 			now: NOW,
 		});
+		// So the app says what saving does: only a review gets it to anyone else.
+		expect(draft?.onShelf).toBe(true);
 		const [walk, breathe, tea, call] = (draft?.items ?? [])
 			.filter((item) => item.picked)
 			.map(({ key: _, picked: __, ...item }) => item);

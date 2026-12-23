@@ -14,6 +14,7 @@ export const kitFromEditing = ({
 	forWhen,
 	items,
 	name,
+	onShelf,
 }: EditingKit): MakeKit => ({
 	coverKey,
 	draftedForWhen: forWhen,
@@ -25,6 +26,7 @@ export const kitFromEditing = ({
 	})),
 	name,
 	needs: [],
+	...(onShelf ? { onShelf } : {}),
 	wordsChecked: false,
 });
 

@@ -11,6 +11,7 @@ import {
 	lineToCheck,
 	type MakeItem,
 	type MakeKit,
+	overviewLine,
 	saveArgs,
 	stepReady,
 	toggleItem,
@@ -325,5 +326,13 @@ describe("changing a kit they made (#1243)", () => {
 		expect(whatsMissing(editing)).toBeNull();
 		expect(whatsMissing({ ...editing, forWhen: " " })?.step).toBe("when");
 		expect(lineToCheck(editing)).toBe(false);
+	});
+
+	it("says a shelf kit's changes reach others by review, not by sending the link", () => {
+		const said = (made: MakeKit) => `${overviewLine(made)} ${wordsLine(made)}`;
+		expect(said(editing)).toContain("send the link");
+		const listed = said({ ...editing, onShelf: true });
+		expect(listed).toContain("review");
+		expect(listed).not.toContain("link");
 	});
 });
