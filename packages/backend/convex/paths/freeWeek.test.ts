@@ -517,3 +517,64 @@ describe("no free kindling, and no trace of one", () => {
 		expect(await settingUp(user)).toBeNull();
 	});
 });
+
+describe("what a user is told of their week (#1336)", () => {
+	const week = (user: SeededUser) =>
+		user.t.query(api.paths.week.get, { now: Date.now() });
+
+	it("open until a kindling is made, then used until 7 days after it", async () => {
+		const user = await newUser();
+		expect(await week(user)).toEqual({ week: "open" });
+
+		await endAndRun(user);
+		const made = must(
+			await user.t.query(api.paths.getActive, NEW_APP),
+			"a kindling"
+		).generatedAt;
+		expect(await week(user)).toMatchObject({
+			nextFreeAt: made + WEEK,
+			week: "used",
+		});
+
+		vi.setSystemTime(made + WEEK - 1);
+		expect(await week(user)).toMatchObject({ week: "used" });
+		vi.setSystemTime(made + WEEK);
+		expect(await week(user)).toEqual({ week: "open" });
+	});
+
+	it("says buying Plus makes one now only once a day has passed since the last, as buying it does", async () => {
+		// The daily limit has reset by then: only the day since the last one counts.
+		vi.spyOn(Math, "random").mockReturnValue(1 - (30 * MINUTE) / DAY);
+		const user = await newUser();
+		await endAndRun(user);
+
+		later(HOUR);
+		expect(await week(user)).toMatchObject({
+			buyingMakesOne: false,
+			week: "used",
+		});
+		later(DAY - HOUR);
+		expect(await week(user)).toMatchObject({
+			buyingMakesOne: true,
+			week: "used",
+		});
+	});
+
+	it("off with the switch off, with no date, and buying makes one unless today's was made", async () => {
+		const user = await newUser();
+		vi.stubEnv("KINDLING_FREE_WEEKLY", undefined);
+		expect(await week(user)).toEqual({ buyingMakesOne: true, week: "off" });
+
+		stub.isPlus = true;
+		await endAndRun(user);
+		stub.isPlus = false;
+		expect(await week(user)).toEqual({ buyingMakesOne: false, week: "off" });
+	});
+
+	it("never says a user on Plus has used theirs", async () => {
+		const user = await newUser();
+		await endAndRun(user);
+		stub.isPlus = true;
+		expect(await week(user)).toEqual({ week: "open" });
+	});
+});

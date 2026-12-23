@@ -70,13 +70,24 @@ export interface KindlingAsk {
 }
 
 /**
+ * Whether buying Plus now makes no kindling, for want of a day since the newest
+ * one. The one-a-day limit doesn't cover that: its day starts at a random time
+ * for each user, so it can end an hour after a free kindling. Only while the
+ * switch is on: off, a purchase works as it did before free kindlings.
+ */
+export async function boughtTooSoon(
+	ctx: QueryCtx,
+	profileId: Id<"emotional_profiles">,
+	now: number
+): Promise<boolean> {
+	const newest = freeWeeklyOn() ? await newestAt(ctx, profileId) : undefined;
+	return newest !== undefined && now < newest + DAY_MS;
+}
+
+/**
  * The one rule for "may this user get a kindling now?". The week is a rolling 7
  * days from their newest kindling, whatever plan they were on when it was made.
- *
- * Buying Plus makes none within a day of the newest one. The one-a-day limit
- * doesn't cover that: its day starts at a random time for each user, so it can
- * end an hour after a free kindling. Only while the switch is on: off, a
- * purchase works as it did before free kindlings.
+ * Buying Plus makes none within a day of the newest one (`boughtTooSoon`).
  */
 export async function kindlingAllowance(
 	ctx: QueryCtx,
@@ -84,9 +95,7 @@ export async function kindlingAllowance(
 	{ bought, now, withFree }: KindlingAsk & { now: number }
 ): Promise<KindlingAllowance> {
 	if (await hasPremium(ctx, profile)) {
-		const newest =
-			bought && freeWeeklyOn() ? await newestAt(ctx, profile._id) : undefined;
-		return newest !== undefined && now < newest + DAY_MS
+		return bought && (await boughtTooSoon(ctx, profile._id, now))
 			? { allowed: false, reason: "rate_limited" }
 			: { allowed: true };
 	}
