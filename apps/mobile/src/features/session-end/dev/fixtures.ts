@@ -8,7 +8,7 @@ const PARTS: NextParts = {
 
 export const STATE: SessionEnd["state"] = {
 	canAskFollowUp: true,
-	cards: { listener: null, unlock: null, upsell: null },
+	cards: { kfree: null, listener: null, unlock: null, upsell: null },
 	day: { from: 12, to: 13 },
 	from: "peers",
 	late: false,
@@ -27,13 +27,44 @@ export const STATE: SessionEnd["state"] = {
 		unlock: false,
 		upsell: false,
 		waitedOut: false,
+		weekOpen: false,
 	},
 	words: "I hold everything together, and nobody sees how tired that makes me.",
 };
 
+const DAY_MS = 86_400_000;
+const NOW = Date.now();
+
+/** The week used, and a day gone since the last kindling. */
 export const FREE: SessionEnd["state"] = {
 	...STATE,
+	cards: {
+		...STATE.cards,
+		kfree: { buyingMakesOne: true, nextFreeAt: NOW + 5 * DAY_MS, now: NOW },
+	},
 	slot: { ...STATE.slot, kindlingReady: false, plus: false },
+};
+
+export const FREE_SAME_DAY: SessionEnd["state"] = {
+	...FREE,
+	cards: {
+		...FREE.cards,
+		kfree: { buyingMakesOne: false, nextFreeAt: NOW + 7 * DAY_MS, now: NOW },
+	},
+};
+
+export const FREE_OFF: SessionEnd["state"] = {
+	...FREE,
+	cards: {
+		...FREE.cards,
+		kfree: { buyingMakesOne: true, nextFreeAt: null, now: NOW },
+	},
+};
+
+export const FREE_WEEK_OPEN: SessionEnd["state"] = {
+	...FREE,
+	cards: { ...FREE.cards, kfree: null },
+	slot: { ...FREE.slot, weekOpen: true },
 };
 
 export const LISTENER: SessionEnd["state"] = {

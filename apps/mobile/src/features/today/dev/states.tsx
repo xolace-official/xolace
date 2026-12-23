@@ -148,22 +148,22 @@ export const devStates: readonly DevState[] = [
 	{
 		id: "no-kindling",
 		title: "No kindling, Xolace+: none right now (Talk)",
-		...today({ empty: "plus", kindling: "none", phase: "day" }),
+		...today({ empty: "open", kindling: "none", phase: "day" }),
 	},
 	{
 		id: "no-kindling-dark",
 		title: "No kindling, Xolace+, dark",
-		...today({ empty: "plus", kindling: "none", phase: "day", theme: "dark" }),
+		...today({ empty: "open", kindling: "none", phase: "day", theme: "dark" }),
 	},
 	{
 		id: "kindling-free",
 		title: "No kindling, free: part of Xolace+ (See how)",
-		...today({ empty: "free", kindling: "none", phase: "day" }),
+		...today({ empty: "pitch", kindling: "none", phase: "day" }),
 	},
 	{
 		id: "kindling-free-dark",
 		title: "No kindling, free, dark",
-		...today({ empty: "free", kindling: "none", phase: "day", theme: "dark" }),
+		...today({ empty: "pitch", kindling: "none", phase: "day", theme: "dark" }),
 	},
 	{
 		id: "kindling-setting-up",

@@ -233,6 +233,7 @@ export function useSessionEndData({
 		state: {
 			canAskFollowUp: canAsk === true,
 			cards: {
+				kfree: next.pitch,
 				listener: next.listener.card,
 				unlock: next.unlock,
 				upsell: next.upsell?.domain ?? null,

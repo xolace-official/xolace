@@ -1,8 +1,43 @@
 import { COPY } from "../copy";
-import type { ListenerCard, NextCards, NextParts } from "../session-end-data";
+import type {
+	KindlingPitch,
+	ListenerCard,
+	NextCards,
+	NextParts,
+} from "../session-end-data";
 import type { NextKey } from "../session-end-model";
 
 const L = COPY.next.listener;
+
+const DAY_MS = 86_400_000;
+const midnight = (at: number) => new Date(at).setHours(0, 0, 0, 0);
+
+/** When the next free kindling can come, in the device's days. */
+export function nextFreeLine(at: number, now: number, locale?: string): string {
+	// Rounded: a day the clocks change isn't 24 hours long.
+	const days = Math.round((midnight(at) - midnight(now)) / DAY_MS);
+	const { nextFree } = COPY.next.kfree;
+	if (days <= 0) {
+		return nextFree.today;
+	}
+	return days === 1
+		? nextFree.tomorrow
+		: nextFree.on(
+				new Date(at).toLocaleDateString(locale, {
+					day: "numeric",
+					month: "short",
+					weekday: "short",
+				})
+			);
+}
+
+function pitchText({ buyingMakesOne, nextFreeAt, now }: KindlingPitch) {
+	const { makesOne, notToday } = COPY.next.kfree;
+	const { sub, title } = buyingMakesOne ? makesOne : notToday;
+	return nextFreeAt === null
+		? { sub, title }
+		: { sub: `${sub}. ${nextFreeLine(nextFreeAt, now)}.`, title };
+}
 
 const standingOf = (listener: ListenerCard): string =>
 	`${listener.rating === undefined ? L.newXolacer : L.rated(listener.rating)}, ${listener.present ? L.hereNow : L.repliesInADay}`;
@@ -12,7 +47,10 @@ export function nextText(
 	cards: NextCards,
 	partName: NextParts["partName"]
 ): { title: string; sub: string } | null {
-	const { listener, unlock, upsell } = cards;
+	const { kfree, listener, unlock, upsell } = cards;
+	if (k === "kfree" && kfree) {
+		return pitchText(kfree);
+	}
 	if (k === "listener" && listener) {
 		return {
 			sub: L.sub,
@@ -34,7 +72,6 @@ export function nextText(
 	if (
 		k === "kindling" ||
 		k === "kindlingSettingUp" ||
-		k === "kfree" ||
 		k === "listen" ||
 		k === "letterRead" ||
 		k === "letterWrite"

@@ -3,10 +3,10 @@ import type { Id } from "@xolace/backend/convex/_generated/dataModel";
 import { useQuery } from "convex/react";
 import { useEffect, useState } from "react";
 import { usePlusEntitlement } from "@/features/purchases/use-plus-entitlement";
-import { HOUR_MS, useQueryNow } from "@/lib/convex/use-query-now";
+import { HOUR_MS, MINUTE_MS, useQueryNow } from "@/lib/convex/use-query-now";
 import { useStableQuery } from "@/lib/convex/use-stable-query";
 import { useAppStore } from "@/store/store";
-import type { Domain, EndLetters } from "./session-end-data";
+import type { Domain, EndLetters, KindlingPitch } from "./session-end-data";
 import {
 	endLetterOffer,
 	type NextInput,
@@ -22,6 +22,7 @@ export interface EndUpsell {
 
 export interface NextStep {
 	listener: ListenerMatch;
+	pitch: KindlingPitch | null;
 	slot: Omit<NextInput, "late" | "step">;
 	unlock: readonly Domain[] | null;
 	upsell: EndUpsell | null;
@@ -72,12 +73,21 @@ export function useNextStep(
 		api.paths.getActive,
 		sessionId ? { now, withFree: true, withRead: true, withTry: true } : "skip"
 	);
+	// By the minute: the pitch may promise a kindling only from the moment buying
+	// Plus makes one.
+	const minute = useQueryNow(MINUTE_MS);
+	const week = useStableQuery(
+		api.paths.week.get,
+		sessionId && status === "free" ? { now: minute } : "skip"
+	);
 	// The exit doesn't wait for the server to end the session. Past the wait, the
 	// rest decides: an unended session must not count as one that doesn't qualify.
 	const ending = !waitedOut && !!session && session.state !== "completed";
 	// Without Plus, either would show as the pitch for a kindling.
 	const kindlingUnknown =
-		sessionId !== null && status === "free" && (active === undefined || ending);
+		sessionId !== null &&
+		status === "free" &&
+		(active === undefined || week === undefined || ending);
 	// Held: a run seen to start and come to nothing must not turn into a pitch.
 	const settingUp = useHeld(session?.kindlingSettingUpAt) !== undefined;
 	const context = useStableQuery(api.plusOffers.offerContext, { now });
@@ -115,6 +125,14 @@ export function useNextStep(
 
 	return {
 		listener,
+		pitch:
+			week === undefined || week.week === "open"
+				? null
+				: {
+						buyingMakesOne: week.buyingMakesOne,
+						nextFreeAt: week.week === "used" ? week.nextFreeAt : null,
+						now: minute,
+					},
 		slot: {
 			kindlingReady:
 				active !== null &&
@@ -133,6 +151,7 @@ export function useNextStep(
 			unlock: unlock === undefined ? undefined : unlock !== null,
 			upsell: upsell === undefined ? undefined : upsell !== null,
 			waitedOut,
+			weekOpen: week?.week === "open",
 		},
 		unlock: unlock ?? null,
 		upsell: upsell ?? null,

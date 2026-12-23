@@ -74,7 +74,15 @@ export function useModules() {
 	});
 	const { status } = usePlusEntitlement();
 	const settingUp = useQuery(api.paths.settingUp.get, { withFree: true });
-	const empty = kindlingEmptyMode({ plus: status, settingUp });
+	const week = useStableQuery(
+		api.paths.week.get,
+		status === "free" ? { now } : "skip"
+	);
+	const empty = kindlingEmptyMode({
+		plus: status,
+		settingUp,
+		week: week?.week,
+	});
 	const [lastEmpty, setLastEmpty] = useState(empty);
 	if (empty !== undefined && empty !== lastEmpty) {
 		setLastEmpty(empty);

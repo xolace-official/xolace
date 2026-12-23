@@ -28,8 +28,8 @@ const TOKENS = [
 const ACTIVATE = [{ name: "activate" }];
 
 const TEXT = {
-	free: COPY.kindling.empty.free,
-	plus: COPY.kindling.empty.plus,
+	open: COPY.kindling.empty.open,
+	pitch: COPY.kindling.empty.pitch,
 	"setting-up": COPY.kindling.empty.settingUp,
 } as const;
 
@@ -49,9 +49,9 @@ export function KindlingEmpty({ mode, width, onScreen }: Props) {
 	const geo = pathGeometry(width, NO_STEPS.length);
 	const text = TEXT[mode];
 	let action: (() => void) | undefined;
-	if (mode === "plus") {
+	if (mode === "open") {
 		action = actions.talkForKindling;
-	} else if (mode === "free") {
+	} else if (mode === "pitch") {
 		action = actions.seeKindlingPlus;
 	}
 

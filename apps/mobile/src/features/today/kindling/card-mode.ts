@@ -1,16 +1,27 @@
 import type { PlusStatus } from "@/features/purchases/plus-status";
 
-export type KindlingEmptyMode = "plus" | "free" | "setting-up";
+/** `open`: the next session can light one, on Plus or in an open free week. */
+export type KindlingEmptyMode = "open" | "pitch" | "setting-up";
 export type KindlingCardMode = "live" | KindlingEmptyMode;
 
 export function kindlingEmptyMode(s: {
 	plus: PlusStatus;
 	settingUp: object | null | undefined;
+	week: "open" | "used" | "off" | undefined;
 }): KindlingEmptyMode | undefined {
 	if (s.plus === "loading" || s.settingUp === undefined) {
 		return;
 	}
-	return s.settingUp === null ? s.plus : "setting-up";
+	if (s.settingUp !== null) {
+		return "setting-up";
+	}
+	if (s.plus === "plus") {
+		return "open";
+	}
+	if (s.week === undefined) {
+		return;
+	}
+	return s.week === "open" ? "open" : "pitch";
 }
 
 export function kindlingCardMode(

@@ -31,7 +31,7 @@ function useAfter(on: boolean, ms: number): boolean {
 
 export function useFixtureKindling({
 	kindling = "board",
-	empty = "plus",
+	empty = "open",
 	arrives = false,
 	tend = false,
 	putOut = false,

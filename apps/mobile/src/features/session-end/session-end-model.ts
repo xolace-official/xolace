@@ -208,6 +208,8 @@ export interface NextInput {
 	unlock: boolean | undefined;
 	upsell: boolean | undefined;
 	waitedOut: boolean;
+	/** A user without Plus whose next qualifying session makes a kindling. */
+	weekOpen: boolean;
 }
 
 export interface SafeguardFields {
@@ -276,7 +278,9 @@ export function nextKey(input: NextInput): NextKey {
 	if (steady && letters.write) {
 		return "letterWrite";
 	}
-	if (plus) {
+	// With the week open there's no kindling to sell: one that didn't come shows
+	// what it does on Plus.
+	if (plus || (qualifies && input.weekOpen)) {
 		return input.listen ? "listen" : "none";
 	}
 	if (late || asksFollowUp(step) || !input.pitchAllowed) {
