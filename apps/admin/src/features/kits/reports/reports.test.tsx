@@ -24,6 +24,7 @@ vi.mock("convex/react", () => ({
 	useQuery: () => server.open,
 }));
 
+const NAME_FIELD = /Type the kit's name/;
 const NOW = Date.UTC(2026, 11, 20, 15);
 const DAY = 86_400_000;
 
@@ -120,9 +121,23 @@ describe("a reported kit", () => {
 		expect(screen.queryByText("delisting", { exact: false })).toBeNull();
 	});
 
-	it("can be answered by taking the kit down", () => {
+	it("can be answered by taking the kit down", async () => {
 		renderCase();
-		expect(button("Take down")).toBeTruthy();
+		await userEvent.click(button("Take down"));
+		await userEvent.click(screen.getByRole("combobox", { name: "Reason" }));
+		await userEvent.click(
+			await screen.findByRole("option", {
+				name: "It puts children or teens at risk",
+			})
+		);
+		await userEvent.type(
+			screen.getByRole("textbox", { name: NAME_FIELD }),
+			"Exam night"
+		);
+		await userEvent.click(button("Take the kit down"));
+		expect(server.sent).toMatchObject([
+			["admin/kitTakedowns:takeDown", { kitId: "k1", reason: "child_safety" }],
+		]);
 	});
 
 	it("is dismissed as it is, or upheld only with a reason for its maker", async () => {
