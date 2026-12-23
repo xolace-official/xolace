@@ -211,7 +211,7 @@ export const kitsTables = {
 	}),
 
 	/**
-	 * Snapshots of a kit, their words never changed. Items carry a stable `itemKey` so an
+	 * Snapshots of a kit, their words never changed but to erase a maker's. Items carry a stable `itemKey` so an
 	 * installed copy's per-item edits merge across versions.
 	 */
 	kit_versions: defineTable({
@@ -228,7 +228,7 @@ export const kitsTables = {
 		reviewedAt: v.optional(v.number()),
 		/**
 		 * When its maker sent it by link (`./share.ts`), or it was approved for the
-		 * shelf (`../admin/kits.ts`). One never sent is theirs alone: a wipe and account deletion take it (`./erasure.ts`).
+		 * shelf (`../admin/kits.ts`). One never sent is theirs alone: a wipe and account deletion take it (`./erasure.ts`), or strip it if staff decided on it (`./reviewRecord.ts`).
 		 */
 		sentAt: v.optional(v.number()),
 	}).index("by_kit_and_number", ["kitId", "number"]),

@@ -81,6 +81,9 @@ afterEach(() => {
 	vi.unstubAllEnvs();
 });
 
+/** The person and number in `PERSONAL`. */
+const KOFI = /Kofi|024 123/;
+
 const settle = (u: SeededUser) =>
 	u.root.finishAllScheduledFunctions(vi.runAllTimers);
 
@@ -988,6 +991,107 @@ describe("erasing the maker of a kit on the shelf", () => {
 		});
 	};
 
+	/** A kit whose first item says things of theirs everywhere it can. */
+	const PERSONAL = {
+		items: [
+			plain("Reach out", {
+				action: { kind: "reach_out", slot: "Text Kofi" },
+				howToTell: "Kofi makes me laugh",
+				note: "Kofi got me through May",
+				steps: ["Ring Kofi on 024 123 4567"],
+				whenToUse: "When Kofi is up",
+			}),
+			plain("Breathe", { action: { kind: "timer", minutes: 5 } }),
+			plain("Make tea"),
+		],
+	};
+	const STRIPPED = {
+		forWhen: KIT.forWhen,
+		items: [
+			{
+				action: { kind: "reach_out", slot: "(removed)" },
+				howToTell: "",
+				name: "Reach out",
+				steps: [],
+				whenToUse: "",
+			},
+			{ action: { kind: "timer", minutes: 5 }, name: "Breathe" },
+			{ name: "Make tea" },
+		],
+		name: KIT.name,
+	};
+	const everyVersion = (u: SeededUser) =>
+		u.root.run((ctx) => ctx.db.query("kit_versions").collect());
+
+	it.each([
+		["a data wipe", wipe, true],
+		["account deletion", purge, false],
+	])(
+		"%s keeps a rejected first submission for staff, without what's personal in it",
+		async (_, erase, keepsMaker) => {
+			const { maker, other } = await setUp();
+			const { kitId, reviewId } = await submitted(maker, PERSONAL);
+			await reject(maker, reviewId);
+			await edit(maker, kitId, "Text Ama");
+
+			await erase(maker);
+			await settle(maker);
+
+			const [version, ...more] = await everyVersion(maker);
+			expect(more).toEqual([]);
+			expect(JSON.stringify(version)).not.toMatch(KOFI);
+			const read = await opened(maker, reviewId);
+			expect(read?.version).toMatchObject(STRIPPED);
+			expect(read?.version.items[0]).not.toHaveProperty("note");
+			expect(read?.review).toMatchObject({
+				reason: "health_claim",
+				state: "rejected",
+			});
+			const kit = await kitRow(maker, kitId);
+			expect(kit?.makerUserId).toBeUndefined();
+			expect(kit?.liveVersionId).toBeUndefined();
+			expect(
+				await admin(maker).query(api.admin.kits.get, { kitId })
+			).toMatchObject({ state: "rejected", versions: [STRIPPED] });
+			expect((await pageOf(other, { kitId })).kind).toBe("closed");
+			if (keepsMaker) {
+				expect((await pageOf(maker, { kitId })).kind).toBe("closed");
+				expect(await stateOf(maker)).toEqual([]);
+				expect(await starting(maker, kitId)).toBeNull();
+				expect(await edit(maker, kitId, "Walk")).toBe("not editable");
+			}
+		}
+	);
+
+	it("keeps no titles of a version rejected for naming someone, or one with a contact in it", async () => {
+		const { maker } = await setUp();
+		const { reviewId } = await submitted(maker, {
+			items: [plain("Text Kofi"), plain("Make tea"), plain("Nap")],
+			name: "Kofi's kit",
+		});
+		await decide(maker, reviewId, {
+			outcome: "rejected",
+			reason: "names_person",
+		});
+		await wipe(maker);
+		await settle(maker);
+		expect(JSON.stringify(await everyVersion(maker))).not.toMatch(KOFI);
+		expect((await opened(maker, reviewId))?.version.name).toBe("(removed)");
+
+		const { reviewId: second } = await submitted(maker, {
+			items: [plain("Ring 024 123 4567"), plain("Make tea"), plain("Nap")],
+		});
+		await reject(maker, second);
+		await wipe(maker);
+		await settle(maker);
+		const kept = (await opened(maker, second))?.version;
+		expect(kept?.items.map(({ name }) => name)).toEqual([
+			"(removed)",
+			"Make tea",
+			"Nap",
+		]);
+	});
+
 	it.each([
 		["a data wipe", wipe, true],
 		["account deletion", purge, false],
@@ -998,7 +1102,11 @@ describe("erasing the maker of a kit on the shelf", () => {
 			const kitId = await listed(maker);
 			const live = (await kitRow(maker, kitId))?.liveVersionId;
 			await add(other, kitId);
-			await edit(maker, kitId, "Text Kofi");
+			await maker.t.mutation(api.kits.make.saveVersion, {
+				...KIT,
+				...PERSONAL,
+				kitId,
+			});
 			await submit(maker, kitId);
 			await reject(maker, await waitingOn(maker, kitId));
 			await appeal(maker, kitId, "Kofi said it helped");
@@ -1013,14 +1121,16 @@ describe("erasing the maker of a kit on the shelf", () => {
 			expect(kit).toMatchObject({ liveVersionId: live, shelf: "listed" });
 			expect(kit?.pendingReviewId).toBeUndefined();
 			expect(kit?.pendingVersionId).toBeUndefined();
-			// The one they never got an answer on goes; what was decided on stays.
-			const versions = await maker.root.run((ctx) =>
-				ctx.db.query("kit_versions").collect()
-			);
-			expect(versions.map(({ items }) => items[0]?.name)).toEqual([
-				"Walk",
-				"Text Kofi",
-			]);
+			// The one they never got an answer on goes; what was decided on stays,
+			// stripped of what's personal, and the live one is as it was.
+			const versions = await everyVersion(maker);
+			expect(versions).toHaveLength(2);
+			expect(versions[0]?.items[0]).toMatchObject({
+				name: "Walk",
+				whenToUse: "When it all gets loud",
+			});
+			expect(versions[1]).toMatchObject(STRIPPED);
+			expect(JSON.stringify(versions)).not.toMatch(KOFI);
 			const left = await reviews(maker);
 			for (const { _id } of left) {
 				expect((await opened(maker, _id))?.version).toBeDefined();
@@ -1046,7 +1156,11 @@ describe("erasing the maker of a kit on the shelf", () => {
 		const kitId = await made(maker);
 		await addByLink(maker, other, kitId);
 		const sent = (await kitRow(maker, kitId))?.liveVersionId;
-		await edit(maker, kitId, "Text Kofi");
+		await maker.t.mutation(api.kits.make.saveVersion, {
+			...KIT,
+			...PERSONAL,
+			kitId,
+		});
 		await submit(maker, kitId);
 		const reviewId = await waitingOn(maker, kitId);
 		await reject(maker, reviewId);
@@ -1057,9 +1171,18 @@ describe("erasing the maker of a kit on the shelf", () => {
 		expect((await kitRow(maker, kitId))?.liveVersionId).toBe(sent);
 		expect(await firstItem(maker, kitId)).toBe("Walk");
 		expect(await firstItem(other, kitId)).toBe("Walk");
-		expect((await opened(maker, reviewId))?.version.items[0]?.name).toBe(
-			"Text Kofi"
-		);
+		expect((await opened(maker, reviewId))?.version).toMatchObject(STRIPPED);
+		// Nothing its maker can open has it: not the page, the editor, the list or
+		// what they'd send.
+		const theirs = [
+			await shown(maker, kitId),
+			await maker.t.query(api.kits.make.editing, { kitId, now: NOW }),
+			await maker.t.query(api.kits.mine.made, {}),
+			await starting(maker, kitId),
+		];
+		expect(theirs).not.toContain(null);
+		expect(JSON.stringify(theirs)).not.toContain("Reach out");
+		expect(JSON.stringify(theirs)).not.toMatch(KOFI);
 	});
 
 	it("leaves a review of gone content waiting: the kit is still on the shelf", async () => {

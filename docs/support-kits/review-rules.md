@@ -26,6 +26,9 @@ fails until they match.
 - A **new version** of a kit on the shelf gets the same four steps. The queue shows what
   it changes; the version that's live stays on the shelf until you approve. Rejecting one
   is about that version alone: the kit stays, and its maker can send another.
+- When a maker deletes their data or account, what you decided on stays, without their
+  notes, steps, "when" and "how to tell". "(removed)" stands where a contact or a person
+  was.
 - **Content gone**: when something a kit on the shelf opens is no longer on Xolace, the
   kit comes back to the queue by itself. Keep it as it is if it still helps without that
   item, or ask its maker for changes. The item shows as unavailable meanwhile, and a kit

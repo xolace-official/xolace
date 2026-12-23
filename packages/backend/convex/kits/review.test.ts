@@ -694,9 +694,10 @@ describe("erasing a maker", () => {
 			expect(review?.credit).toBeUndefined();
 			expect(review?.makerUserId !== undefined).toBe(keepsMaker);
 			expect(await left(maker)).toMatchObject({
-				kits: 0,
+				// With the version it was about, for staff to open.
+				kits: 1,
 				standing: keepsMaker ? 1 : 0,
-				versions: 0,
+				versions: 1,
 			});
 		}
 	);
