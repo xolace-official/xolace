@@ -599,6 +599,40 @@ describe("a kit someone made from one that was taken down", () => {
 		expect(await share(other, again)).not.toMatchObject({ code: "closed" });
 	});
 
+	it("saves without an item taken down while they were making it, and not at all with too few left", async () => {
+		const { maker, other } = await setUp();
+		const kitId = await listed(maker, FOUR);
+		await add(other, kitId);
+		const itemKey = await keyOf(maker, kitId, "Walk");
+		// Only their copy still has it, so the kit stays up and can be remixed.
+		await dropAndApprove(maker, kitId, "Walk");
+		const draft = await draftOf(other, kitId);
+		const [walk, ...rest] = draft.items;
+		if (walk?.name !== "Walk") {
+			throw new Error("not drafted");
+		}
+		await takeDown(maker, kitId, { itemKey });
+
+		const saved = await saveRemix(other, {
+			...draft,
+			items: [{ ...walk, name: "My walk" }, ...rest],
+		});
+		if (!saved.ok) {
+			throw new Error(saved.code);
+		}
+		expect(await itemNames(other, saved.kitId)).toEqual([
+			"Call a friend",
+			"Make tea",
+			"Stretch",
+		]);
+		expect(await pageOf(other, { kitId: saved.kitId })).toMatchObject({
+			canShare: true,
+		});
+		expect(
+			await saveRemix(other, { ...draft, items: draft.items.slice(0, 3) })
+		).toMatchObject({ code: "unavailable" });
+	});
+
 	it("isn't approved when it was in review already", async () => {
 		const { maker, other } = await setUp();
 		await declareAge(other);

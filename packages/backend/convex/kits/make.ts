@@ -40,6 +40,7 @@ import { addMakerTools } from "./ownTools";
 import { keepsLive, ownKit } from "./read";
 import { isXolacerNow } from "./standing";
 import { kitsEnabled } from "./switch";
+import { withoutTakenDown } from "./takenWords";
 import { moveMakersCopy, sameKit, sameWords } from "./updates";
 import {
 	clientNeedValidator,
@@ -278,7 +279,8 @@ const saveResult = v.union(
 		/**
 		 * `closed`: kits are off, or the kit they're remixing isn't theirs any
 		 * more. `invalid`: past a limit the app also holds.
-		 * `unavailable`: content an item opens is gone.
+		 * `unavailable`: content an item opens is gone, or too few are left
+		 * without what was taken down since the draft (#1248).
 		 */
 		code: v.union(
 			v.literal("closed"),
@@ -327,8 +329,14 @@ export const save = mutation({
 		if (!(kept && (await needsFit(ctx, args.needs)))) {
 			return invalid;
 		}
-		const { items } = kept;
-		if (!(await allThere(ctx, profile._id, items))) {
+		// Taken down since the draft: a remix never starts with it.
+		const items = original
+			? await withoutTakenDown(ctx, original.kit, kept.items)
+			: kept.items;
+		if (
+			items.length < KIT_LIMITS.itemsMin ||
+			!(await allThere(ctx, profile._id, items))
+		) {
 			return unavailable;
 		}
 		const now = Date.now();
@@ -343,25 +351,25 @@ export const save = mutation({
 		});
 		const version = { items, number: 1 };
 		const versionId = await ctx.db.insert("kit_versions", {
-			...version,
 			...kept,
+			...version,
 			createdAt: now,
 			kitId,
 			language: "en",
 			needs: args.needs,
 		});
 		await ctx.db.patch("kits", kitId, { liveVersionId: versionId });
+		// Every item was kept, or the save was refused above.
+		const toolOf = new Map(
+			kept.items.map(({ itemKey }, at) => [itemKey, args.items[at]?.toolId])
+		);
 		const { installId } = await installVersion(ctx, profile._id, {
 			kit: { _id: kitId },
 			now,
 			own: await ownToolsOf(
 				ctx,
 				profile._id,
-				// Every item was kept, or the save was refused above.
-				items.map(({ itemKey }, at) => ({
-					itemKey,
-					toolId: args.items[at]?.toolId,
-				})),
+				items.map(({ itemKey }) => ({ itemKey, toolId: toolOf.get(itemKey) })),
 				now
 			),
 			version: { ...version, _id: versionId },
