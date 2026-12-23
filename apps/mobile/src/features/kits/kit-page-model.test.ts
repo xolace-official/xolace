@@ -51,6 +51,7 @@ describe("pageState", () => {
 			})
 		).toEqual({
 			canEdit: false,
+			canRemix: false,
 			canShare: true,
 			canSubmit: false,
 			contacts: {},

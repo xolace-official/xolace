@@ -34,6 +34,7 @@ export function pageState(
 		const linkOnly = page.kind === "link_only";
 		return {
 			canEdit: page.canEdit === true,
+			canRemix: page.canRemix === true,
 			canShare: page.canShare,
 			canSubmit: page.canSubmit === true,
 			contacts: fillsFor(page.installed ?? null, contacts, deviceKey),

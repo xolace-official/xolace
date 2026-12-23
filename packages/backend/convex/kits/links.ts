@@ -165,6 +165,19 @@ export const keptFromAi = (
 ): boolean => kit.makerUserId !== profileId && version.delistedAt !== undefined;
 
 /**
+ * Whether someone may make their own kit from a copy of this version (#1239):
+ * its maker always, and nobody else once it was delisted (#1247). Saved as their
+ * own, its words would read as theirs to Talk, and to whoever they share it with.
+ */
+export const mayRemix = (
+	kit: Pick<Doc<"kits">, "makerUserId" | "shelf">,
+	version: Pick<Doc<"kit_versions">, "delistedAt">,
+	profileId: Id<"emotional_profiles">
+): boolean =>
+	kit.makerUserId === profileId ||
+	(kit.shelf !== "delisted" && version.delistedAt === undefined);
+
+/**
  * Whether a kit off the shelf says, in this version, words Xolace never checked:
  * so to whoever looks, its maker too. Once reviewed they stay checked, whatever
  * the kit does next (#1246).

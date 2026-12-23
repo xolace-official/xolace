@@ -187,7 +187,12 @@ export const devStates: readonly DevState[] = [
 		options: PAGE,
 		Screen: () => (
 			<FixtureKitPage
-				state={{ ...FOUND, installed: INSTALLED, kit: GONE_KIT }}
+				state={{
+					...FOUND,
+					canRemix: true,
+					installed: INSTALLED,
+					kit: GONE_KIT,
+				}}
 			/>
 		),
 		title: "Kit page: added, with an exercise that's gone",

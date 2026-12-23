@@ -183,6 +183,7 @@ export const NO_SHARE: ShareKit = {
 /** The page as someone finds a shelf kit: not theirs, not added yet. */
 export const FOUND: Extract<KitPageState, { phase: "ready" }> = {
 	canEdit: false,
+	canRemix: false,
 	canShare: true,
 	canSubmit: false,
 	contacts: {},

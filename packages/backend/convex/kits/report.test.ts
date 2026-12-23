@@ -13,10 +13,13 @@ import {
 	admin,
 	decide,
 	edit,
+	KIT,
 	listed,
 	made,
 	NOW,
 	pageOf,
+	plain,
+	remixed,
 	setUp,
 	submit,
 	submitted,
@@ -352,6 +355,97 @@ describe("deciding a report", () => {
 			version: 2,
 		});
 		expect(await forTheModel(holder, installId)).toBe(3);
+	});
+
+	it("can't be got round by making their own from a copy, before or after the fix", async () => {
+		const { maker, other } = await setUp();
+		const holder = await asNewUser(3, maker.root);
+		const kitId = await listed(maker);
+		const installId = await add(holder, kitId);
+		const page = async () => {
+			const read = await pageOf(holder, { kitId });
+			return read.kind === "closed" ? null : read;
+		};
+		const itemKey = (await page())?.kit.items[0]?.itemKey ?? "";
+		await holder.t.mutation(api.kits.install.removeItem, {
+			installId,
+			itemKey,
+		});
+		const starts = () =>
+			holder.t.query(internal.kits.make.draftInput, {
+				forWhen: "",
+				from: "remix",
+				needs: [],
+				now: NOW,
+				remixOfKitId: kitId,
+			});
+		expect((await page())?.canRemix).toBe(true);
+
+		await report(other, kitId);
+		const closed = { code: "closed", ok: false };
+		expect(await starts()).toEqual(closed);
+		await expect(remixed(holder, kitId)).rejects.toThrow("closed");
+		expect((await page())?.canRemix).toBeUndefined();
+		// Its maker's words are theirs to start again from.
+		await expect(remixed(maker, kitId)).resolves.toBeTruthy();
+
+		await uphold(maker);
+		await decide(maker, await newVersion(maker, kitId, "Walk far"));
+		expect(await starts()).toEqual(closed);
+
+		await holder.t.mutation(api.kits.install.applyUpdate, {
+			installId,
+			version: 2,
+		});
+		expect((await page())?.canRemix).toBe(true);
+		const begun = await starts();
+		expect(begun.ok && begun.tools.map(({ name }) => name)).toEqual([
+			"Walk far",
+			"Call a friend",
+			"Make tea",
+		]);
+	});
+
+	it("leaves an item the fix took out of what they start their own from", async () => {
+		const { maker, other } = await setUp();
+		const holder = await asNewUser(3, maker.root);
+		const four = ["Walk", "Call a friend", "Make tea", "Skip dinner"];
+		const kitId = await listed(maker, { items: four.map((n) => plain(n)) });
+		const installId = await add(holder, kitId);
+		await report(other, kitId);
+		await uphold(maker);
+		const editing = await maker.t.query(api.kits.make.editing, {
+			kitId,
+			now: NOW,
+		});
+		await maker.t.mutation(api.kits.make.saveVersion, {
+			...KIT,
+			items: (editing?.items ?? [])
+				.filter(({ name }) => name !== "Skip dinner")
+				.map(({ itemKey, name }) => ({ ...plain(name), itemKey })),
+			kitId,
+			versionId: editing?.versionId ?? "",
+		});
+		await submit(maker, kitId);
+		const fix = (await kitRow(maker, kitId))?.pendingReviewId;
+		await decide(maker, fix as Id<"kit_reviews">);
+		await holder.t.mutation(api.kits.install.applyUpdate, {
+			installId,
+			version: 2,
+		});
+
+		const page = await pageOf(holder, { kitId });
+		expect(page.kind !== "closed" && page.kit.items).toHaveLength(4);
+		const begun = await holder.t.query(internal.kits.make.draftInput, {
+			forWhen: "",
+			from: "remix",
+			needs: [],
+			now: NOW,
+			remixOfKitId: kitId,
+		});
+		expect(begun.ok && begun.tools.map(({ name }) => name)).toEqual(
+			four.slice(0, 3)
+		);
 	});
 
 	it("comes before a fix, and before Relist", async () => {

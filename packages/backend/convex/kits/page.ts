@@ -16,7 +16,13 @@ import {
 	makersItem,
 	shownUnchecked,
 } from "./installItems";
-import { linkedKit, mayAddBack, restoredFrom, sentLinkOf } from "./links";
+import {
+	linkedKit,
+	mayAddBack,
+	mayRemix,
+	restoredFrom,
+	sentLinkOf,
+} from "./links";
 import { neverShared } from "./neverShared";
 import {
 	type ClientItem,
@@ -220,6 +226,8 @@ const delistedValidator = v.object({
 const pageFields = {
 	/** A kit of theirs they may change (`kits.make.saveVersion`, #1243). */
 	canEdit: v.optional(v.literal(true)),
+	/** They may make their own from their copy of someone else's (`mayRemix`, #1239). */
+	canRemix: v.optional(v.literal(true)),
 	/** They may send its link on (#1240): `kits.share.link` takes the same id. */
 	canShare: v.boolean(),
 	/** They may put it on the shelf (`kits.review.start`, #1244). */
@@ -320,6 +328,20 @@ async function maySend(ctx: QueryCtx, kit: Doc<"kits">): Promise<boolean> {
 	}
 	const decided = await alreadyReviewed(ctx, { kit, version });
 	return decided === null || decided.creditHelps;
+}
+
+/** That they may make their own from their copy of someone else's kit. */
+async function remixable(
+	ctx: QueryCtx,
+	{ install, kit }: ShownKit,
+	profileId: Id<"emotional_profiles">
+): Promise<{ canRemix?: true }> {
+	// By a link the page can show another version than their copy's.
+	const version =
+		install &&
+		kit.makerUserId !== profileId &&
+		(await ctx.db.get("kit_versions", install.versionId));
+	return version && mayRemix(kit, version, profileId) ? { canRemix: true } : {};
 }
 
 /** What only the maker of a kit is told of it. */
@@ -445,6 +467,7 @@ export const get = query({
 			);
 		}
 		return {
+			...(await remixable(ctx, shown, profile._id)),
 			canShare:
 				(kit.shelf === "listed" && !kit.nothingLeft) ||
 				(kit.shelf === "none" && (isMaker || args.shareId !== undefined)),

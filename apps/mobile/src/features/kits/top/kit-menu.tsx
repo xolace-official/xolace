@@ -59,7 +59,7 @@ const confirmed = (copy: Confirm, onPress: () => void) =>
 /**
  * The page's ⋯ menu, when there's something in it. Send a link, where they may
  * (#1240), and on a kit of theirs, Put it on the shelf (#1244). On their copy: Make your own from this (#1239), not on a kit they
- * made, which they Edit instead (#1243); and Remove from my kits, disabled while a change to their copy runs
+ * made, which they Edit instead (#1243), or on a delisted one (#1247); and Remove from my kits, disabled while a change to their copy runs
  * (#1236). On a kit of theirs: Take it off the shelf (#1246), or with only a
  * link, Stop sharing. The last two confirm first. On anyone else's: Report this
  * kit (#1247), the one way to it on a card for Android, which has no long press.
@@ -68,6 +68,7 @@ export function KitMenu() {
 	const { actions, share } = useKitPageScreen();
 	const {
 		canEdit,
+		canRemix,
 		canShare,
 		canSubmit,
 		changing,
@@ -114,7 +115,7 @@ export function KitMenu() {
 						{KIT_PAGE.menu.edit}
 					</Stack.Toolbar.MenuAction>
 				) : null}
-				{installed && !isMaker ? (
+				{canRemix ? (
 					<Stack.Toolbar.MenuAction icon={ICONS.remix} onPress={actions.remix}>
 						{KIT_PAGE.menu.makeYourOwn}
 					</Stack.Toolbar.MenuAction>

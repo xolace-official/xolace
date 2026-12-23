@@ -25,6 +25,8 @@ export type KitPageState =
 			phase: "ready";
 			/** A kit of theirs they can change (#1243). */
 			canEdit: boolean;
+			/** They may make their own from their copy: someone else's, and not a delisted one (#1239, #1247). */
+			canRemix: boolean;
 			/** They may send its link on (#1240). */
 			canShare: boolean;
 			/** A kit of theirs they may put on the shelf (#1244). */

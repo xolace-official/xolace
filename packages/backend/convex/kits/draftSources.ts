@@ -11,8 +11,9 @@ import {
 	installOf,
 	KEPT_FOR_COPIES,
 	sayableItem,
+	versionNumbered,
 } from "./installItems";
-import { keptFromAi, linkOnlyTo } from "./links";
+import { keptFromAi, linkOnlyTo, mayRemix } from "./links";
 import { itemsShown } from "./page";
 import type { draftToolValidator, KitItem } from "./validators";
 
@@ -184,8 +185,8 @@ export async function xolaceItems(
 
 /**
  * The kit they're remixing: their installed kit, while it's still theirs to
- * use. Null when they don't have it, or it was taken down. The draft and the
- * save both check here.
+ * use. Null when they don't have it, it was taken down, or what they have was
+ * delisted (`mayRemix`). The draft and the save both check here.
  */
 export async function remixedKit(
 	ctx: QueryCtx,
@@ -203,7 +204,9 @@ export async function remixedKit(
 		return null;
 	}
 	const version = await ctx.db.get("kit_versions", install.versionId);
-	return version ? { install, kit, version } : null;
+	return version && mayRemix(kit, version, profileId)
+		? { install, kit, version }
+		: null;
 }
 
 /** One item of the original as the remix starts with it; null when it can't. */
@@ -241,8 +244,9 @@ async function remixedItem(
  * limit, since a copy keeps what its maker dropped (#1243). Left behind: the original
  * maker's notes ("why it helped me" is theirs to say) and their piece, which
  * only they can put in a kit. An item whose content is gone stays as a plain
- * item. With personal memory off, an item they reworded starts in its maker's
- * words (`sayableItem`).
+ * item. One its maker dropped since a version that was delisted stays behind, as
+ * that whole version would (`mayRemix`). With personal memory off, an item they
+ * reworded starts in its maker's words (`sayableItem`).
  *
  * `unchecked` keys the items whose words Xolace never checked for them
  * (`entryKeptFromAi`, as Talk asks): a link-only kit's, a version never
@@ -266,14 +270,22 @@ export async function remixedItems(
 	const unchecked: string[] = [];
 	let room: number = KIT_LIMITS.itemsMax;
 	for (const item of await itemsShown(ctx, version, install, sayableItem)) {
-		const started = await remixedItem(ctx, profileId, item);
+		const entry = install.items.find((e) => e.itemKey === item.itemKey);
+		// A removed one is shown in the words of the version they have.
+		const from =
+			entry && !entry.removed && entry.version !== version.number
+				? await versionNumbered(ctx, kit._id, entry.version)
+				: null;
+		const started =
+			from && !mayRemix(kit, from, profileId)
+				? null
+				: await remixedItem(ctx, profileId, item);
 		if (!started) {
 			continue;
 		}
 		const picked = !removed.has(item.itemKey) && room > 0;
 		tools.push({ ...started, picked });
 		room -= picked ? 1 : 0;
-		const entry = install.items.find((e) => e.itemKey === item.itemKey);
 		const kept = entry
 			? await entryKeptFromAi(ctx, original, entry)
 			: linkOnlyTo(kit, version, profileId) ||
