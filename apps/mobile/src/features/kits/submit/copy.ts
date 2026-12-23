@@ -2,7 +2,7 @@ import type { KIT_CONSENT_VERSIONS } from "@xolace/backend/shared";
 
 /** Which wording of `consents` below the maker is shown (`consent-version.test.ts` pins it). */
 export const CONSENT_VERSION =
-	"shelf.v2" satisfies (typeof KIT_CONSENT_VERSIONS)[number];
+	"shelf.v1" satisfies (typeof KIT_CONSENT_VERSIONS)[number];
 
 /** Every string on putting a kit on the shelf (#1244). */
 export const KIT_SUBMIT = {

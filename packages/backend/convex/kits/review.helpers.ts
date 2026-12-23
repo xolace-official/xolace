@@ -128,7 +128,7 @@ export async function submit(
 	const shown = await starting(u, kitId);
 	return await u.t.action(api.kits.review.submit, {
 		consents: { everyone: true, health: true, licence: true },
-		consentVersion: "shelf.v2",
+		consentVersion: "shelf.v1",
 		credit: { campus: "KNUST", firstName: "Efua" },
 		kitId,
 		versionId: shown?.versionId ?? "",

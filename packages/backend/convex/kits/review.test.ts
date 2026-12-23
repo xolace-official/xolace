@@ -142,7 +142,7 @@ describe("submitting a kit", () => {
 
 		expect(await reviews(maker)).toMatchObject([
 			{
-				consentVersion: "shelf.v2",
+				consentVersion: "shelf.v1",
 				credit: { campus: "KNUST", firstName: "Efua", kind: "person" },
 				dueAt: NOW + 72 * 3_600_000,
 				kitId,
