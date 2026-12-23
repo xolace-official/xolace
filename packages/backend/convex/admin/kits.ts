@@ -34,6 +34,7 @@ import { staffTakedowns, staffTakedownValidator } from "./kitTakedowns";
 import {
 	staffMaker,
 	staffMakerValidator,
+	staffMayRead,
 	staffReview,
 	staffReviewValidator,
 	staffVersion,
@@ -383,10 +384,7 @@ export const list = adminQuery({
 	}),
 });
 
-/**
- * The versions of a kit staff may read: sent by link or to review (one taken
- * back too, since staff may have read it), or on the shelf. One saved and never sent is still its maker's alone.
- */
+/** The versions of a kit staff may read (`staffMayRead`), newest first. */
 async function staffVersions(
 	ctx: QueryCtx,
 	kit: Doc<"kits">,
@@ -399,12 +397,7 @@ async function staffVersions(
 		.query("kit_versions")
 		.withIndex("by_kit_and_number", (q) => q.eq("kitId", kit._id))
 		.order("desc")) {
-		if (
-			version.sentAt !== undefined ||
-			reviewed.has(version._id) ||
-			version.reviewedAt !== undefined ||
-			(kit.shelf !== "none" && version._id === kit.liveVersionId)
-		) {
+		if (staffMayRead(kit, version, reviewed)) {
 			shown.push(version);
 		}
 		if (shown.length === limit) {
@@ -492,7 +485,7 @@ export const get = adminQuery({
 			reviews: reviews.map(staffReview),
 			shelf: kit.shelf,
 			state: await madeState(ctx, kit),
-			takedowns: await staffTakedowns(ctx, kit._id),
+			takedowns: await staffTakedowns(ctx, kit),
 			takenBack: takenBack.map(staffReview),
 			versions,
 		};

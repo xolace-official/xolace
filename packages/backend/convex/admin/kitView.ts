@@ -57,6 +57,47 @@ export async function staffNeeds(
 	});
 }
 
+/**
+ * Whether staff may read this version of a kit: sent by link or to review
+ * (`reviewed`; one taken back too, since staff may have read it), or on the
+ * shelf. One saved and never sent is still its maker's alone.
+ */
+export const staffMayRead = (
+	kit: Doc<"kits">,
+	version: Doc<"kit_versions">,
+	reviewed: ReadonlySet<Id<"kit_versions">>
+): boolean =>
+	version.sentAt !== undefined ||
+	reviewed.has(version._id) ||
+	version.reviewedAt !== undefined ||
+	(kit.shelf !== "none" && version._id === kit.liveVersionId);
+
+/**
+ * What an item was last called where staff may read it, by key: its maker may
+ * have dropped or renamed it since, in a version they never sent.
+ */
+export async function staffItemNamed(
+	ctx: QueryCtx,
+	kit: Doc<"kits">,
+	itemKey: string
+): Promise<string | undefined> {
+	const reviewed = new Set<Id<"kit_versions">>();
+	for await (const { versionId } of ctx.db
+		.query("kit_reviews")
+		.withIndex("by_kitId_and_submittedAt", (q) => q.eq("kitId", kit._id))) {
+		reviewed.add(versionId);
+	}
+	for await (const version of ctx.db
+		.query("kit_versions")
+		.withIndex("by_kit_and_number", (q) => q.eq("kitId", kit._id))
+		.order("desc")) {
+		const item = version.items.find((i) => i.itemKey === itemKey);
+		if (item && staffMayRead(kit, version, reviewed)) {
+			return item.name;
+		}
+	}
+}
+
 const staffItemValidator = v.object({
 	...clientItemValidator.fields,
 	draftedBy: v.union(v.literal("xolace"), v.literal("maker")),

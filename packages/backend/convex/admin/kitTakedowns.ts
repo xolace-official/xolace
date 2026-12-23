@@ -17,6 +17,7 @@ import { adminMutation } from "../lib/adminAuth";
 import { KIT_REVIEW } from "../lib/shared";
 import { refuse } from "./kitDecision";
 import { auditRow, decidable, unreported } from "./kitReports";
+import { staffItemNamed } from "./kitView";
 import { isMaker, ownsKit } from "./ownKit";
 
 /**
@@ -163,26 +164,26 @@ const TAKEDOWNS_SHOWN = 50;
 export const staffTakedownValidator = v.object({
 	admin: v.string(),
 	at: v.number(),
-	/** The item, as its maker named it; unset for the whole kit. */
+	/** The item, as staff could last read it (`staffItemNamed`); unset for the whole kit. */
 	item: v.optional(v.string()),
 	note: v.optional(v.string()),
 	reason: takedownReasonValidator,
-	/** Some copies haven't lost it yet (`kits/takedown.purge`), though none opens it. */
+	/** Some of it is still in people's copies (`kits/takedown.purge`), though none opens it. */
 	unfinished: v.optional(v.literal(true)),
 });
 
 export async function staffTakedowns(
 	ctx: QueryCtx,
-	kitId: Id<"kits">
+	kit: Doc<"kits">
 ): Promise<Infer<typeof staffTakedownValidator>[]> {
 	const takedowns = await ctx.db
 		.query("kit_takedowns")
-		.withIndex("by_kitId_and_at", (q) => q.eq("kitId", kitId))
+		.withIndex("by_kitId_and_at", (q) => q.eq("kitId", kit._id))
 		.order("desc")
 		.take(TAKEDOWNS_SHOWN);
 	const rows: Infer<typeof staffTakedownValidator>[] = [];
 	for (const { admin, at, itemKey, note, purgedAt, reason } of takedowns) {
-		const item = itemKey && (await itemNamed(ctx, kitId, itemKey));
+		const item = itemKey && (await staffItemNamed(ctx, kit, itemKey));
 		rows.push({
 			admin,
 			at,

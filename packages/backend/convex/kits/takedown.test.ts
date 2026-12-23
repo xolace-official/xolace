@@ -522,6 +522,20 @@ describe("taking one item down", () => {
 		expect(await onShelf(other)).toEqual([kitId]);
 	});
 
+	it("names it to staff as they could read it, never as its maker renamed it since", async () => {
+		const { maker } = await setUp();
+		const kitId = await listed(maker, FOUR);
+		const [first] = FOUR.items;
+		const name = first?.name ?? "";
+		const itemKey = await keyOf(maker, kitId, name);
+		await edit(maker, kitId, "Text Kofi");
+		await takeDown(maker, kitId, { itemKey });
+
+		const page = await admin(maker).query(api.admin.kits.get, { kitId });
+		expect(page?.takedowns).toMatchObject([{ item: name }]);
+		expect(JSON.stringify(page)).not.toContain("Text Kofi");
+	});
+
 	it("keeps the kit off the shelf until a version without it is approved", async () => {
 		const { maker, other } = await setUp();
 		const kitId = await listed(maker, FOUR);
