@@ -27,7 +27,6 @@ export function nextFreeLine(at: number, now: number, locale?: string): string {
 				new Date(at).toLocaleDateString(locale, {
 					day: "numeric",
 					month: "short",
-					weekday: "short",
 				})
 			);
 }
@@ -37,7 +36,7 @@ function pitchText({ buyingMakesOne, nextFreeAt, now }: KindlingPitch) {
 	const { sub, title } = buyingMakesOne ? makesOne : notToday;
 	return nextFreeAt === null
 		? { sub, title }
-		: { sub: `${sub}. ${nextFreeLine(nextFreeAt, now)}.`, title };
+		: { sub: `${sub}\n${nextFreeLine(nextFreeAt, now)}`, title };
 }
 
 const standingOf = (listener: ListenerCard): string =>
@@ -93,5 +92,5 @@ export function nextLabel(
 	if (k === "listener" && cards.listener) {
 		return `${text.title}. ${standingOf(cards.listener)}. ${text.sub}`;
 	}
-	return `${text.title}. ${text.sub}`;
+	return `${text.title}. ${text.sub.replace("\n", ". ")}`;
 }

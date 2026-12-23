@@ -45,8 +45,8 @@ export const COPY = {
 			},
 			/** Buying Xolace+ now makes none: today's was already made. */
 			notToday: {
-				sub: "Up to one a day",
-				title: "More kindling, with Xolace+",
+				sub: "Up to one a day, with Xolace+",
+				title: "More kindling",
 			},
 		},
 		kindling: {
