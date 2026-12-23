@@ -362,6 +362,49 @@ describe("what holds an offer back", () => {
 		expect(await offered(u, cardId)).toBe(false);
 	});
 
+	it("an event check-in's answer", async () => {
+		const u = await asNewUser();
+		const copy = await install(u);
+		const cardId = await answered(
+			u,
+			{},
+			{ checkInKind: "day_after", origin: "event_check_in" }
+		);
+		expect(await offered(u, cardId)).toBe(false);
+		await u.t.mutation(api.kits.experimentCard.shown, {
+			from: { cardId, moment: "next_step" },
+			installId: copy._id,
+			itemKey: keyOf(copy),
+		});
+		expect(await checkIns(u)).toEqual([]);
+	});
+
+	it("an offer already on screen, once its kit is delisted or an escalation lands", async () => {
+		const u = await asNewUser();
+		const copy = await install(u);
+		const cardId = await answered(u);
+		await shown(u, cardId);
+		expect(await offered(u, cardId)).toBe(true);
+
+		const delist = (delistedAt?: number) =>
+			u.root.run(async (ctx) => {
+				const version = await ctx.db
+					.query("kit_versions")
+					.withIndex("by_kit_and_number", (q) => q.eq("kitId", copy.kitId))
+					.first();
+				if (version) {
+					await ctx.db.patch("kit_versions", version._id, { delistedAt });
+				}
+			});
+		await delist(Date.now());
+		expect(await offered(u, cardId)).toBe(false);
+		await delist();
+		expect(await offered(u, cardId)).toBe(true);
+
+		await seedSession(u.root, u.profileId, { safeguardLevel: "elevated" });
+		expect(await offered(u, cardId)).toBe(false);
+	});
+
 	it("a kit the AI may not read, or a taken down item", async () => {
 		const u = await asNewUser();
 		const copy = await install(u);
@@ -613,6 +656,26 @@ describe("the check-in after", () => {
 		expect((await checkIns(u))[0]?.status).toBe("pending");
 	});
 
+	it("comes back though an old follow-up was never opened", async () => {
+		const u = await asNewUser();
+		await cancelWelcome(u.root);
+		await install(u);
+		const stale = Date.now() - 4 * DAY;
+		await answered(
+			u,
+			{},
+			{
+				createdAt: stale,
+				readyAt: stale,
+				resolvedAt: undefined,
+				status: "ready",
+				userResponse: undefined,
+			}
+		);
+		await shown(u, await answered(u));
+		expect((await comeBack(u))?._id).toBe((await checkIns(u))[0]?._id);
+	});
+
 	it("stops offering an item after two Felt worse after, until they use it themselves", async () => {
 		const u = await asNewUser();
 		await cancelWelcome(u.root);
@@ -639,6 +702,45 @@ describe("the check-in after", () => {
 		later(24 * DAY);
 		expect(await firstOffered(u)).toBe(FIRST.name);
 	});
+});
+
+it("leaves another person's kits, check-ins and sessions alone", async () => {
+	const u = await asNewUser();
+	const other = await asNewUser(2, u.root);
+	const copy = await install(u);
+	const cardId = await answered(u);
+	const mine = await solo(u);
+	const at = { installId: copy._id, itemKey: keyOf(copy) };
+	const showAs = (who: SeededUser, onCard: Id<"follow_up_cards">) =>
+		who.t.mutation(api.kits.experimentCard.shown, {
+			...at,
+			from: { cardId: onCard, moment: "next_step" },
+		});
+
+	// On their check-in, then on the other person's own but with this kit.
+	await showAs(other, cardId);
+	await showAs(other, await answered(other));
+	expect(await checkIns(u)).toEqual([]);
+	expect(
+		await other.t.action(api.kits.soloOffer.get, {
+			canShowKitItem: true,
+			sessionId: mine.sessionId,
+		})
+	).toEqual({});
+
+	await showAs(u, cardId);
+	await notNow(other, cardId);
+	await other.t.mutation(api.kits.install.setOffers, {
+		installId: copy._id,
+		on: false,
+	});
+	expect(await checkIns(u)).toEqual([
+		expect.objectContaining({
+			emotionalProfileId: u.profileId,
+			status: "pending",
+		}),
+	]);
+	expect((await copyOf(u, copy._id)).offersOff).toBeUndefined();
 });
 
 describe("one end for every offer", () => {

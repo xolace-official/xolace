@@ -48,6 +48,7 @@ import { requireAuth } from "./lib/auth";
 import {
 	followUpCadence,
 	followUpTier,
+	isCardWaiting,
 	minReturnGapForTier,
 	shouldEmitReturn,
 	shouldReshowShownCard,
@@ -458,16 +459,7 @@ export const markReturn = mutation({
 			return null;
 		}
 
-		if (returnsOnOpen(card)) {
-			await returnTo(ctx, card);
-		} else if (
-			shouldEmitReturn({
-				cardCreatedAt: card.createdAt,
-				cardStatus: card.status,
-				minGapMs: minReturnGapForTier(card.tier),
-				now: Date.now(),
-			})
-		) {
+		if (returnsOnOpen(card) || isDue(card, Date.now())) {
 			await returnTo(ctx, card);
 		}
 		return null;
@@ -779,15 +771,28 @@ async function getActiveCardForProfile(
 }
 
 /**
- * The card an app open may bring back: the session's, else the check-in after a
- * kit offer (#1251), which waits its turn so only one comes back at a time.
+ * The card an app open may bring back: the session's while it's due or waiting
+ * on them, else the check-in after a kit offer (#1251), which waits its turn so
+ * only one comes back at a time. A session's card they never opened stays
+ * `ready` for good, so one that's done waiting doesn't hold the other up.
  */
 async function returningCard(
 	ctx: QueryCtx,
 	emotionalProfileId: Id<"emotional_profiles">
 ): Promise<Doc<"follow_up_cards"> | null> {
-	return (
-		(await getActiveCardForProfile(ctx, emotionalProfileId)) ??
-		(await openExperiment(ctx, emotionalProfileId))
-	);
+	const own = await getActiveCardForProfile(ctx, emotionalProfileId);
+	const now = Date.now();
+	if (own && (isDue(own, now) || isCardWaiting(own, now))) {
+		return own;
+	}
+	return (await openExperiment(ctx, emotionalProfileId)) ?? own;
 }
+
+/** Pending, and past the gap that keeps it out of the same sitting. */
+const isDue = (card: Doc<"follow_up_cards">, now: number): boolean =>
+	shouldEmitReturn({
+		cardCreatedAt: card.createdAt,
+		cardStatus: card.status,
+		minGapMs: minReturnGapForTier(card.tier),
+		now,
+	});

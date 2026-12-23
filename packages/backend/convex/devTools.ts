@@ -16,6 +16,7 @@ import { sessionOfCard } from "./followUps/cardSession";
 import { openEventCheckInCard } from "./followUps/eventCheckIn";
 import { resolveCardCore } from "./followUps/resolve";
 import { findIntake } from "./intake/save";
+import { endExperiment } from "./kits/experimentCard";
 import { openExperiment } from "./kits/stressExperiment";
 import { rankReplace, reflectionRank } from "./lib/aggregates";
 import { requireAuth } from "./lib/auth";
@@ -188,6 +189,7 @@ export const cleanupStuckFollowUps = mutation({
 				}
 				await ctx.db.patch("follow_up_cards", card._id, { status: "expired" });
 				await collapseCard(ctx, card._id);
+				await endExperiment(ctx, card, { how: "lapsed" });
 
 				const session = await sessionOfCard(ctx, card);
 				if (session?.followUpWorkflowId) {
@@ -742,40 +744,40 @@ const OFFER_KIT = "Exam night, sorted";
 
 /** A team kit of plain items on this deployment's shelf, made once. */
 async function offerKit(ctx: MutationCtx): Promise<Id<"kits">> {
-	const versions = await ctx.db.query("kit_versions").order("desc").take(200);
-	const kit = versions.find((made) => made.name === OFFER_KIT);
-	return (
-		kit?.kitId ??
-		(await ctx.runMutation(internal.kits.seed.seedTeamKit, {
-			coverKey: "dawn",
-			forWhen: "The night before an exam",
-			items: [
-				{
-					howToTell: "You can read a line and take it in",
-					kind: "plain",
-					name: "Ten minutes away from the desk",
-					steps: ["Close the book", "Walk to another room", "Come back at ten"],
-					whenToUse: "When revision stops going in",
-				},
-				{
-					howToTell: "Your breathing slows",
-					kind: "plain",
-					name: "Cold water on your wrists",
-					steps: ["Run the cold tap", "Hold your wrists under it"],
-					whenToUse: "When panic spikes",
-				},
-				{
-					howToTell: "You feel a bit steadier",
-					kind: "plain",
-					name: "Three slow breaths",
-					steps: ["In", "Hold", "Out"],
-					whenToUse: "Before you walk in",
-				},
-			],
-			name: OFFER_KIT,
-			needs: [{ label: "Exams", slug: "exams" }],
-		}))
-	);
+	for await (const made of ctx.db.query("kit_versions").order("desc")) {
+		if (made.name === OFFER_KIT) {
+			return made.kitId;
+		}
+	}
+	return await ctx.runMutation(internal.kits.seed.seedTeamKit, {
+		coverKey: "dawn",
+		forWhen: "The night before an exam",
+		items: [
+			{
+				howToTell: "You can read a line and take it in",
+				kind: "plain",
+				name: "Ten minutes away from the desk",
+				steps: ["Close the book", "Walk to another room", "Come back at ten"],
+				whenToUse: "When revision stops going in",
+			},
+			{
+				howToTell: "Your breathing slows",
+				kind: "plain",
+				name: "Cold water on your wrists",
+				steps: ["Run the cold tap", "Hold your wrists under it"],
+				whenToUse: "When panic spikes",
+			},
+			{
+				howToTell: "You feel a bit steadier",
+				kind: "plain",
+				name: "Three slow breaths",
+				steps: ["In", "Hold", "Out"],
+				whenToUse: "Before you walk in",
+			},
+		],
+		name: OFFER_KIT,
+		needs: [{ label: "Exams", slug: "exams" }],
+	});
 }
 
 /**

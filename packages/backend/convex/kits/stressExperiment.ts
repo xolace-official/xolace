@@ -4,7 +4,7 @@ import type { QueryCtx } from "../_generated/server";
 import { safeguardActiveOn } from "../lib/offerSafeguard";
 import { hasPremium } from "../lib/premium";
 import { ventMinutes } from "../lib/ventMinutes";
-import { personalMemoryOn } from "../memory/gate";
+import { kitToolOnChain, personalMemoryOn } from "../memory/gate";
 import { isKitTool } from "../memory/kitTools";
 import {
 	escalatedRecently,
@@ -188,8 +188,11 @@ async function suggestionsOn(
 	return prefs?.suggestFromKits !== false;
 }
 
-/** Whether any item may be offered now, before which one. */
-export async function mayOffer(
+/**
+ * Whether they and this moment allow an offer at all: asked before one is made,
+ * and again while it's still on screen.
+ */
+async function offersAllowed(
 	ctx: QueryCtx,
 	profileId: Id<"emotional_profiles">,
 	source: OfferSource,
@@ -199,9 +202,23 @@ export async function mayOffer(
 		kitsEnabled() &&
 		// The check-in after an offer never makes another.
 		source.card?.stressExperiment === undefined &&
+		// An event or moment check-in's offers are #1252's.
+		source.card?.origin !== "event_check_in" &&
 		(await personalMemoryOn(ctx, profileId)) &&
 		(await suggestionsOn(ctx, profileId)) &&
-		(await calmEnough(ctx, profileId, source, now)) &&
+		(await calmEnough(ctx, profileId, source, now))
+	);
+}
+
+/** Whether any item may be offered now, before which one. */
+export async function mayOffer(
+	ctx: QueryCtx,
+	profileId: Id<"emotional_profiles">,
+	source: OfferSource,
+	now: number
+): Promise<boolean> {
+	return (
+		(await offersAllowed(ctx, profileId, source, now)) &&
 		(await withinCaps(ctx, profileId, source, now))
 	);
 }
@@ -286,7 +303,7 @@ async function drawn(
  * The kit item to offer unasked at this moment, or null. `ranked` is their
  * tools that fit, best first (fit × weight, own and kit tools together): one of
  * their own ahead of every offerable kit tool wins, and nothing is offered. An
- * offer already shown here stays until it ends.
+ * offer already shown here stays until it ends, while it still may be offered.
  */
 export async function kitItemOffer(
 	ctx: QueryCtx,
@@ -304,7 +321,9 @@ export async function kitItemOffer(
 	}
 	const here = await openOfferHere(ctx, profileId, moment, source);
 	if (here) {
-		return await offerShown(ctx, here);
+		return (await offersAllowed(ctx, profileId, source, now))
+			? await offerShown(ctx, here, now)
+			: null;
 	}
 	if (!(await mayOffer(ctx, profileId, source, now))) {
 		return null;
@@ -321,15 +340,18 @@ export async function kitItemOffer(
 	return null;
 }
 
-/** An offer already shown, as it's drawn again; null once its item is gone. */
-export async function offerShown(
+/** An offer already shown, as it's drawn again; null once it mustn't be offered. */
+async function offerShown(
 	ctx: QueryCtx,
-	{ emotionalProfileId, stressExperiment }: ExperimentCard
+	{ emotionalProfileId, stressExperiment }: ExperimentCard,
+	now: number
 ): Promise<KitItemOffer | null> {
-	const { installId, itemKey } = stressExperiment;
-	const found =
-		installId && itemKey !== undefined
-			? await theirInstalledItem(ctx, emotionalProfileId, installId, itemKey)
-			: null;
-	return found ? await drawn(ctx, found) : null;
+	const { installId, itemKey, moment } = stressExperiment;
+	const install = installId && (await ctx.db.get("kit_installs", installId));
+	const entry = install
+		? install.items.find((i) => i.itemKey === itemKey)
+		: undefined;
+	const tool =
+		entry && (await kitToolOnChain(ctx, emotionalProfileId, entry.toolId));
+	return tool ? await offerOf(ctx, tool, moment, now) : null;
 }

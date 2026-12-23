@@ -157,21 +157,27 @@ async function cardInView(
 			return card;
 		}
 	}
-	const [latest, before] = await ctx.db
+	const cards = ctx.db
 		.query("follow_up_cards")
 		.withIndex("by_profile_created", (q) =>
 			q.eq("emotionalProfileId", identity.emotionalProfileId)
 		)
-		.order("desc")
-		.take(2);
-	// A kit offer's check-in (#1251) hasn't been asked while it's pending, and
-	// only one is ever open.
-	return (
-		(latest?.stressExperiment && latest.status === "pending"
-			? before
-			: latest) ?? null
-	);
+		.order("desc");
+	for await (const card of cards) {
+		if (!neverAnswered(card)) {
+			return card;
+		}
+	}
+	return null;
 }
+
+/**
+ * A kit offer's check-in (#1251) that hasn't come back yet, or closed with no
+ * answer: turning the offer down closes it before anything was asked.
+ */
+const neverAnswered = (card: Doc<"follow_up_cards">): boolean =>
+	card.stressExperiment !== undefined &&
+	(card.status === "pending" || card.status === "expired");
 
 const isTapAnswer = (value: string | undefined): value is TapAnswer =>
 	value === "lighter" || value === "still_here" || value === "heavier";

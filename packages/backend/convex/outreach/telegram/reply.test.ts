@@ -820,6 +820,37 @@ describe("the daily reply cap", () => {
 		expect(lastReply()?.params.text).toBe(CAP_UPSELL);
 	});
 
+	it("reads past kit offers they turned down to the check-in they answered", async () => {
+		const c = await checkedIn({
+			resolvedAt: Date.now(),
+			status: "resolved",
+			userResponse: "heavier",
+		});
+		for (const n of [1, 2]) {
+			await c.user.root.run((ctx) =>
+				ctx.db.insert("follow_up_cards", {
+					cardText: "You tried something new. Did it help?",
+					createdAt: Date.now() + n,
+					emotionalProfileId: c.user.profileId,
+					escalationDerived: false,
+					status: "expired",
+					stressExperiment: {
+						endedAt: Date.now() + n,
+						moment: "solo_path",
+						offeredAt: Date.now() + n,
+					},
+					tier: "standard",
+				})
+			);
+		}
+		await c.useReplies(DAILY_REPLY_CAP.free);
+		expect(stub.asked[0]?.user).toContain(CARD_TEXT);
+
+		await c.write("One more thing");
+
+		expect(lastReply()?.params.text).toBe(CAP_REPLY);
+	});
+
 	it("keeps Support resources on the cap line when the safeguard couldn't run", async () => {
 		const { useReplies, write } = await checkedIn();
 		await useReplies(DAILY_REPLY_CAP.free);
