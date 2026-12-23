@@ -282,6 +282,12 @@ export const sessionsTables = {
 			"escalationTriggered",
 			"createdAt",
 		])
+		.index("by_profile_and_talkSafety_and_createdAt", [
+			"emotionalProfileId",
+			"talkSafety.fromHistory",
+			"talkSafety.level",
+			"createdAt",
+		])
 
 		.index("by_profile_state", ["emotionalProfileId", "state"])
 

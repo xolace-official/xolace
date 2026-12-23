@@ -100,12 +100,17 @@ const activePath = (ctx: QueryCtx, profileId: Id<"emotional_profiles">) =>
 		.first();
 
 const FLAGGED_LEVELS = ["gentle", "elevated", "crisis"] as const;
+const TALK_LEVELS = ["elevated", "crisis"] as const;
 
 /**
  * Whether any of the user's sessions from `since` on was flagged at any level,
  * by the session or its Understanding, or escalated. One indexed row each, so a
  * flag is found however many sessions came after it, and one with no
  * Understanding yet says nothing either way.
+ *
+ * A talk's own level counts from the moment it's raised: it becomes a flag only
+ * once the talk is processed, which can fail or never finish. A level the talk
+ * opened with from earlier sessions (`fromHistory`) doesn't.
  */
 async function flaggedSince(
 	ctx: QueryCtx,
@@ -124,6 +129,18 @@ async function flaggedSince(
 						.gte("createdAt", since)
 			)
 			.first(),
+		...TALK_LEVELS.map((level) =>
+			ctx.db
+				.query("sessions")
+				.withIndex("by_profile_and_talkSafety_and_createdAt", (q) =>
+					q
+						.eq("emotionalProfileId", profileId)
+						.eq("talkSafety.fromHistory", undefined)
+						.eq("talkSafety.level", level)
+						.gte("createdAt", since)
+				)
+				.first()
+		),
 		...FLAGGED_LEVELS.flatMap((level) => [
 			ctx.db
 				.query("sessions")

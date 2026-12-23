@@ -395,6 +395,81 @@ describe("a free user's week", () => {
 		}
 	);
 
+	it.each(["elevated", "crisis"] as const)(
+		"loses the Xolace+ line to a talk raised to %s, from the moment it is and whether or not it's ever processed (#1337)",
+		async (level) => {
+			const user = await newUser();
+			const line = async () =>
+				must(await user.t.query(api.paths.getActive, NEW_APP), "a kindling")
+					.plusLine;
+			const peak = {
+				level,
+				triggerConfidence: 1,
+				triggerEvidence: "Phrase matched.",
+				triggerType: "crisis_keywords" as const,
+			};
+			const talk = (talkSafety?: Doc<"sessions">["talkSafety"]) =>
+				seedSession(user.root, user.profileId, {
+					entryType: "talk",
+					state: "initiated",
+					talkSafety,
+				});
+			const hangUp = (sessionId: Id<"sessions">) =>
+				user.t.mutation(api.talk.session.end, { sessionId });
+			const stateOf = async (sessionId: Id<"sessions">) =>
+				(await user.root.run((ctx) => ctx.db.get("sessions", sessionId)))
+					?.state;
+
+			await endAndRun(user);
+			later(HOUR);
+			// Opened at a level from earlier sessions, then hung up unspoken.
+			const carried = {
+				...peak,
+				fromHistory: true,
+				level: "elevated" as const,
+			};
+			await hangUp(await talk(carried));
+			expect(await line()).toBe(true);
+
+			later(HOUR);
+			const raised = await talk(carried);
+			await user.root.run((ctx) =>
+				ctx.db.insert("talk_turns", {
+					role: "person",
+					seq: 0,
+					sessionId: raised,
+					text: "Something said out loud.",
+				})
+			);
+			expect(await line()).toBe(true);
+			await user.root.mutation(internal.talk.safety.raise, {
+				peak,
+				sessionId: raised,
+			});
+			expect(await stateOf(raised)).toBe("initiated");
+			expect(await line()).toBeUndefined();
+
+			await hangUp(raised);
+			expect(await stateOf(raised)).toBe("processing");
+			expect(await line()).toBeUndefined();
+
+			later(DAY);
+			await hangUp(await talk());
+			expect(await line()).toBeUndefined();
+
+			await user.root.mutation(internal.sessions.failSession, {
+				errorMessage: "The model is down.",
+				sessionId: raised,
+			});
+			expect(await stateOf(raised)).toBe("error");
+			expect(await line()).toBeUndefined();
+
+			later(WEEK);
+			await endAndRun(user);
+			expect(await line()).toBe(true);
+		}
+	);
+
 	it("keeps the Xolace+ line through someone else's crisis, and one before the kindling (#1337)", async () => {
 		const user = await newUser();
 		await seedSession(user.root, user.profileId, {
