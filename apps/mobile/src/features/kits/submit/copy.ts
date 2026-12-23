@@ -109,6 +109,9 @@ export const KIT_SUBMIT = {
 				title: "We closed your kit's link",
 			},
 		},
+		/** In place of what to do next, while their submissions are paused (#1248). */
+		paused:
+			"Your shelf submissions are paused, so this one stays off for now. You can still change it.",
 		shelf: {
 			report: {
 				body: "No one new can find it until we've looked, within a day. People who added it keep their copy.",

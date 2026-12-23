@@ -9,14 +9,17 @@ import { SendForReview } from "./send-for-review";
 
 const COPY = KIT_SUBMIT.delisted;
 
-function wordsFor({ by, item, linkFix, linkOnly }: DelistedKit) {
+function wordsFor({ by, item, linkFix, linkOnly, paused }: DelistedKit) {
 	if (item) {
 		return {
-			next: COPY.item[linkOnly ? "link" : "shelf"],
+			next: paused ? COPY.paused : COPY.item[linkOnly ? "link" : "shelf"],
 			title: COPY.item.title(item),
 		};
 	}
 	const { body, title } = COPY[linkOnly ? "link" : "shelf"][by];
+	if (by === "team" && paused) {
+		return { next: COPY.paused, title };
+	}
 	return {
 		next: by === "team" && linkFix ? COPY.link.team.bodyLink : body,
 		title,

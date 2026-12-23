@@ -200,6 +200,7 @@ export const devStates: readonly DevState[] = [
 					delisted: {
 						by: "team",
 						item: "Skip dinner",
+						paused: true,
 						reason: "eating_disorders",
 					},
 					isMaker: true,
@@ -400,7 +401,7 @@ export const devStates: readonly DevState[] = [
 					},
 					{
 						id: "n4",
-						kind: "kit_removed",
+						kind: "copy_taken_down",
 						kitId: "k4",
 						kitName: "All-nighter",
 					},
