@@ -218,6 +218,23 @@ describe("a free user's week", () => {
 		expect(sent()).toEqual([WEEK_USED]);
 	});
 
+	it("stays used after they dismiss the kindling", async () => {
+		const user = await newUser();
+		await endAndRun(user);
+		const kindling = must(
+			await user.t.query(api.paths.getActive, NEW_APP),
+			"a kindling"
+		);
+		await user.t.mutation(api.paths.dismiss, { pathId: kindling._id });
+		sent();
+
+		later(2 * DAY);
+		await endAndRun(user);
+
+		expect(await active(user)).toBeNull();
+		expect(sent()).toEqual([WEEK_USED]);
+	});
+
 	it("counts a kindling made on Plus once Plus ends", async () => {
 		const user = await newUser();
 		stub.isPlus = true;
