@@ -114,6 +114,22 @@ export async function remixed(u: SeededUser, remixOfKitId: Id<"kits">) {
 	return result.kitId;
 }
 
+/** Removes their copy; a kit of theirs nobody else had goes with it. */
+export async function removeCopy(u: SeededUser, kitId: Id<"kits">) {
+	const install = await u.root.run((ctx) =>
+		ctx.db
+			.query("kit_installs")
+			.withIndex("by_emotionalProfileId_and_kitId", (q) =>
+				q.eq("emotionalProfileId", u.profileId).eq("kitId", kitId)
+			)
+			.unique()
+	);
+	if (!install) {
+		throw new Error("no copy");
+	}
+	await u.t.mutation(api.kits.install.uninstall, { installId: install._id });
+}
+
 export const starting = (u: SeededUser, kitId: string) =>
 	u.t.query(api.kits.review.start, { kitId, now: NOW });
 

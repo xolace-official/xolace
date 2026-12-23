@@ -23,6 +23,7 @@ import {
 	pageOf,
 	plain,
 	remixed,
+	removeCopy,
 	setUp,
 	starting,
 	submit,
@@ -1496,5 +1497,25 @@ it("keeps one waiting kit per maker, updates and appeals included", async () => 
 	expect(await submit(maker, kitId)).toEqual({
 		code: "one_waiting",
 		ok: false,
+	});
+});
+
+describe("a rejected kit", () => {
+	it("has no way round it in a remix, also once the one between them is deleted", async () => {
+		const { maker } = await setUp();
+		const kitId = await made(maker);
+		await submit(maker, kitId);
+		await decide(maker, await waitingOn(maker, kitId), {
+			note: "Not for the shelf",
+			outcome: "rejected",
+			reason: "something_else",
+		});
+		const between = await remixed(maker, kitId);
+		const last = await remixed(maker, between);
+		expect((await starting(maker, last))?.blocked).toBe("rejected");
+
+		await removeCopy(maker, between);
+		expect((await starting(maker, last))?.blocked).toBe("rejected");
+		expect(await submit(maker, last)).toMatchObject({ code: "rejected" });
 	});
 });

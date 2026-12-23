@@ -1,6 +1,7 @@
 import { type Infer, v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
+import { ancestorsOf } from "./ancestors";
 import { contentAvailable } from "./content";
 import { carriesTakenDown } from "./takenWords";
 import {
@@ -147,19 +148,27 @@ async function rejectedBefore(
 	if (kit.listedAt !== undefined) {
 		return false;
 	}
-	if (
-		(await fixRejected(ctx, kit)) ||
-		(await lastForShelf(ctx, kit._id))?.state === "rejected"
-	) {
+	if (await rejectedItself(ctx, kit)) {
 		return true;
 	}
-	const from = kit.remixOfKitId
-		? await ctx.db.get("kits", kit.remixOfKitId)
-		: null;
-	return from !== null && from.makerUserId === kit.makerUserId
-		? await rejectedBefore(ctx, from)
-		: false;
+	for await (const from of ancestorsOf(ctx, kit)) {
+		if (from.makerUserId !== kit.makerUserId || from.listedAt !== undefined) {
+			return false;
+		}
+		if (await rejectedItself(ctx, from)) {
+			return true;
+		}
+	}
+	return false;
 }
+
+/** For a kit that was never on the shelf. */
+const rejectedItself = async (
+	ctx: QueryCtx,
+	kit: Doc<"kits">
+): Promise<boolean> =>
+	(await fixRejected(ctx, kit)) ||
+	(await lastForShelf(ctx, kit._id))?.state === "rejected";
 
 /** The shelf state a kit has to be in for this review to decide anything. */
 export function reviewedOn({ kind }: Pick<Doc<"kit_reviews">, "kind">) {

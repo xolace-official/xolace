@@ -20,6 +20,7 @@ import {
 	pageOf,
 	plain,
 	remixed,
+	removeCopy,
 	setUp,
 	starting,
 	submit,
@@ -695,22 +696,6 @@ async function remixOfTheirs(
 		throw new Error(result.code);
 	}
 	return result.kitId;
-}
-
-/** Removes their copy; a kit of theirs nobody else had goes with it. */
-async function removeCopy(u: SeededUser, kitId: Id<"kits">) {
-	const install = await u.root.run((ctx) =>
-		ctx.db
-			.query("kit_installs")
-			.withIndex("by_emotionalProfileId_and_kitId", (q) =>
-				q.eq("emotionalProfileId", u.profileId).eq("kitId", kitId)
-			)
-			.unique()
-	);
-	if (!install) {
-		throw new Error("no copy");
-	}
-	await u.t.mutation(api.kits.install.uninstall, { installId: install._id });
 }
 
 /** Saves their kit with only the items `keep` picks, by the name `name`. */
