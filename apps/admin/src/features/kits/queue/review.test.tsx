@@ -2,6 +2,7 @@ import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { Id } from "@xolace/backend/dataModel";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { Decided } from "./decided";
 import { DecisionCard } from "./decision-card";
 import { KitVersion } from "./kit-version";
 import { QueueTable } from "./queue-table";
@@ -182,5 +183,28 @@ describe("Overview's count", () => {
 		const monday = new Date(2026, 11, 21, 1).getTime();
 		expect(weekStart(sunday)).toBe(new Date(2026, 11, 14).getTime());
 		expect(weekStart(monday)).toBe(new Date(2026, 11, 21).getTime());
+	});
+});
+
+describe("Decided", () => {
+	const review = {
+		decidedAt: 1,
+		decidedBy: "user_1",
+		dueAt: 2,
+		id: "r1" as Id<"kit_reviews">,
+		state: "approved" as const,
+		submittedAt: 0,
+		versionId: "v1" as Id<"kit_versions">,
+	};
+	const line = () => screen.getByText("user_1").parentElement?.textContent;
+
+	it("names the rules it was decided on, and ends cleanly with none kept", () => {
+		const { rerender } = render(
+			<Decided review={{ ...review, rulesVersion: "1" }} />
+		);
+		expect(line()?.endsWith("by user_1, rules version 1")).toBe(true);
+
+		rerender(<Decided review={review} />);
+		expect(line()?.endsWith("by user_1")).toBe(true);
 	});
 });

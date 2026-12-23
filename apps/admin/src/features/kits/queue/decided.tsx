@@ -17,11 +17,14 @@ export function Decided({ review }: { review: Review }) {
 			</p>
 			{decidedAt === undefined ? null : (
 				<p className="type-small text-ink-muted">
-					Decided {formatDateTime(decidedAt)} by <code>{decidedBy}</code>,{" "}
+					Decided {formatDateTime(decidedAt)} by <code>{decidedBy}</code>
 					{rulesVersion === undefined ? null : (
-						<RulesLink version={rulesVersion}>
-							rules version {rulesVersion}
-						</RulesLink>
+						<>
+							,{" "}
+							<RulesLink version={rulesVersion}>
+								rules version {rulesVersion}
+							</RulesLink>
+						</>
 					)}
 				</p>
 			)}
