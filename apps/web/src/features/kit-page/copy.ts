@@ -1,3 +1,5 @@
+import type { WebReason } from "./report-model";
+
 /**
  * Every string on a kit's public page. Where the app says the same thing, the
  * words match its own (`apps/mobile/src/features/kits/copy.ts`,
@@ -28,6 +30,8 @@ export const KIT_WEB = {
 		crisis: "Not safe right now? Get help now",
 		disclaimer: "Tips from people, not medical advice or treatment.",
 		report: "Something wrong with this kit? Email",
+		/** Where the page has the form (`report`): the address asks for one to come down. */
+		reportForm: "Or email",
 		reportSubject: "A kit that should come down",
 	},
 	item: {
@@ -72,6 +76,40 @@ export const KIT_WEB = {
 	remixedFrom: (kit: string, maker: string | null) =>
 		maker ? `Remixed from ${kit} by ${maker}` : `Remixed from ${kit}`,
 	remixedFromAKit: "Remixed from a kit on Xolace",
+	/** Reporting it with no account (#1247). */
+	report: {
+		email: "Your email, if you'd like us to reply",
+		emailHint: "We only use it to reply, and delete it once we've decided.",
+		failed: {
+			closed: "This kit isn't available anymore, so there's nothing to report.",
+			email: "That email doesn't look right. Fix it, or leave it empty.",
+			invalid: "Pick what's wrong, then send it again.",
+			too_many:
+				"That's a lot of reports for now. Try again later, or email us.",
+			unsent: "Couldn't send that. Try again, or email us.",
+		},
+		note: "Anything we should know? (optional)",
+		open: "Something wrong with this kit? Let us know",
+		/** What a report is for, by what it's sent as; spam is stored as something else. */
+		reasons: {
+			child_safety: "A child isn't safe",
+			dangerous_advice: "Dangerous advice: medicine, drugs, alcohol or food",
+			eating_disorders: "It encourages an eating disorder",
+			harassment: "It bullies or targets someone",
+			medical_claims: "It gives medical advice",
+			private_info: "It shares someone's private information",
+			self_harm: "It could lead to suicide or self-harm",
+			something_else: "Something else",
+			spam: "Selling something or spam",
+		} satisfies Record<WebReason, string>,
+		send: "Send it",
+		sending: "Sending…",
+		sent: {
+			body: "A person at Xolace will read it. The maker isn't told who reported it.",
+			title: "Thanks for telling us",
+		},
+		title: "What's wrong with this kit?",
+	},
 	thingsToTry: (n: number) => `${n} ${n === 1 ? "thing" : "things"} to try`,
 	timer: (minutes: number) => `${minutes}-minute timer`,
 	vouched: "Vouched",
