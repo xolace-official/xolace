@@ -9,11 +9,15 @@ import { useHeaderOptions } from "@/lib/header-options";
 import { NO_AUTOCAPTURE } from "@/lib/no-autocapture";
 import { WordsField } from "../make/item/words-field";
 import { ShareCare } from "../share/share-care";
+import { useAppealScreen } from "./appeal-data";
 import { APPEAL } from "./copy";
-import type { Appeal } from "./use-appeal";
 
 /** A note to the team about a kit it turned down (#1245): sent once, read by someone else. */
-export function AppealScreen({ care, closeCare, send, sending }: Appeal) {
+export function AppealScreen() {
+	const {
+		actions: { closeCare, send },
+		state: { care, sending },
+	} = useAppealScreen();
 	const [note, setNote] = useState("");
 	return (
 		<View className="flex-1 bg-background" {...NO_AUTOCAPTURE}>

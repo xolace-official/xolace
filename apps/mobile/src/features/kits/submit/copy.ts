@@ -85,6 +85,11 @@ export const KIT_SUBMIT = {
 		words: "Change the words above to send it.",
 	},
 	load: { failed: "Couldn't open this. Try again.", retry: "Try again" },
+	/** On their shelf kit's page, once they've changed it (#1245). */
+	newVersion: {
+		body: "People still see the version before. Send yours when it's ready.",
+		title: "Your changes aren't on the shelf yet",
+	},
 	preview: {
 		line: "This is everything people will see.",
 		title: "On the shelf",
@@ -165,11 +170,6 @@ export const KIT_SUBMIT = {
 	send: "Send it for review",
 	sending: "Checking and sending…",
 	sent: "Sent. We'll look within 3 days.",
-	/** On their shelf kit's page, once they've changed it (#1245). */
-	unlisted: {
-		body: "People still see the version before. Send yours when it's ready.",
-		title: "Your changes aren't on the shelf yet",
-	},
 	unread:
 		"Xolace couldn't look over the words this time. It tries again when you send it.",
 } as const;

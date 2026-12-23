@@ -1,4 +1,5 @@
 import type { DevState } from "@/dev/dev-state";
+import { AppealProvider } from "../appeal-data";
 import { AppealScreen } from "../appeal-screen";
 import { APPEAL } from "../copy";
 
@@ -8,12 +9,14 @@ export const devStates: readonly DevState[] = [
 		id: "kit-appeal",
 		options: { headerShown: true, title: APPEAL.title },
 		Screen: () => (
-			<AppealScreen
-				care={false}
-				closeCare={() => undefined}
-				send={() => undefined}
-				sending={false}
-			/>
+			<AppealProvider
+				value={{
+					actions: { closeCare: () => undefined, send: () => undefined },
+					state: { care: false, sending: false },
+				}}
+			>
+				<AppealScreen />
+			</AppealProvider>
 		),
 		title: "Ask for another look at a kit",
 	},

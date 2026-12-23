@@ -329,10 +329,11 @@ describe("changing a kit they made (#1243)", () => {
 	});
 
 	it("says a shelf kit's changes reach others by review, not by sending the link", () => {
-		const said = (made: MakeKit) => `${overviewLine(made)} ${wordsLine(made)}`;
-		expect(said(editing)).toContain("send the link");
-		const listed = said({ ...editing, onShelf: true });
-		expect(listed).toContain("review");
-		expect(listed).not.toContain("link");
+		const { undrafted, words: said } = MAKE_KIT.overview;
+		expect(overviewLine(editing)).toBe(undrafted.edit);
+		expect(wordsLine(editing)).toBe(said.edit);
+		const listed: MakeKit = { ...editing, onShelf: true };
+		expect(overviewLine(listed)).toBe(undrafted.editOnShelf);
+		expect(wordsLine(listed)).toBe(said.editOnShelf);
 	});
 });

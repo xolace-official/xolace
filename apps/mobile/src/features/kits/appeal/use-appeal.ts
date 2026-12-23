@@ -10,20 +10,13 @@ import { askAge } from "@/lib/age-ask";
 import { playAffirmativePress } from "@/lib/haptics";
 import { useSingleFlight } from "@/lib/use-single-flight";
 import { useHere } from "../use-here";
+import type { AppealScreenData } from "./appeal-data";
 import { APPEAL } from "./copy";
 
 const AGE_NEEDED = new ConvexError({ code: "age_required" });
 
-export interface Appeal {
-	/** The note reads as a crisis: the care sheet is open, and nothing was sent. */
-	care: boolean;
-	closeCare: () => void;
-	send: (note: string) => void;
-	sending: boolean;
-}
-
 /** Asking for another look at a kit the team turned down (#1245). */
-export function useAppeal(kitId: string): Appeal {
+export function useAppeal(kitId: string): AppealScreenData {
 	const appeal = useAction(api.kits.review.appeal);
 	const sending = useSingleFlight();
 	const here = useHere();
@@ -73,9 +66,7 @@ export function useAppeal(kitId: string): Appeal {
 	};
 
 	return {
-		care,
-		closeCare: () => setCare(false),
-		send,
-		sending: sending.busy,
+		actions: { closeCare: () => setCare(false), send },
+		state: { care, sending: sending.busy },
 	};
 }

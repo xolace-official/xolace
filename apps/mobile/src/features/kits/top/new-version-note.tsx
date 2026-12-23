@@ -4,14 +4,14 @@ import { ItemButton } from "../items/item-button";
 import { useKitPageScreen, useReadyKit } from "../kit-page-data";
 import { KIT_SUBMIT } from "../submit/copy";
 
-const COPY = KIT_SUBMIT.unlisted;
+const COPY = KIT_SUBMIT.newVersion;
 
 /**
  * On a shelf kit of theirs they changed (#1245): everyone else still has the
  * version before, until they send this one and the team approves it. Once the
  * team has said something of it, `ReviewNote` offers to send it instead.
  */
-export function UnlistedNote() {
+export function NewVersionNote() {
 	const { actions } = useKitPageScreen();
 	const { canSubmit, onShelf, review } = useReadyKit();
 	if (!(onShelf && canSubmit) || review) {
@@ -20,7 +20,7 @@ export function UnlistedNote() {
 	return (
 		<View
 			className="mx-gutter gap-3 rounded-card border border-border bg-surface p-4"
-			testID="kit-unlisted"
+			testID="kit-new-version"
 		>
 			<View className="gap-1">
 				<AppText variant="callout" weight="semibold">

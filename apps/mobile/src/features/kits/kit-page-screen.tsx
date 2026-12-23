@@ -11,8 +11,8 @@ import { MakerCard } from "./maker/maker-card";
 import { ShareCare } from "./share/share-care";
 import { KitMenu } from "./top/kit-menu";
 import { KitTop } from "./top/kit-top";
+import { NewVersionNote } from "./top/new-version-note";
 import { ReviewNote } from "./top/review-note";
-import { UnlistedNote } from "./top/unlisted-note";
 import { UnsentNote } from "./top/unsent-note";
 
 /**
@@ -57,7 +57,7 @@ export function KitPageScreen() {
 				<KitTop />
 				<ReviewNote />
 				<UnsentNote />
-				<UnlistedNote />
+				<NewVersionNote />
 				<ItemCards />
 				<MakerCard />
 				<KitFooter />

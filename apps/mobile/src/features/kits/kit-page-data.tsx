@@ -37,7 +37,7 @@ export type KitPageState =
 			neverShared: boolean;
 			/** A kit of theirs that's on the shelf: their changes go up by review (#1245). */
 			onShelf: boolean;
-			/** Its last review, when that isn't an approval: theirs alone (#1244). */
+			/** What a review still has to tell or ask them, gone content too: theirs alone (#1244). */
 			review: KitReview | null;
 			/** A kit of theirs whose link is open. */
 			sharing: boolean;
