@@ -19,7 +19,7 @@ export const adminTables = {
 		at: v.number(),
 		backfillId: v.optional(v.id("memory_backfills")),
 		kitId: v.optional(v.id("kits")),
-		/** A re-tag's need slugs, before and after (#1237). */
+		/** A re-tag's need slugs, before and after (#1237), or a new version's (#1246). */
 		kitNeeds: v.optional(
 			v.object({ from: v.array(v.string()), to: v.array(v.string()) })
 		),

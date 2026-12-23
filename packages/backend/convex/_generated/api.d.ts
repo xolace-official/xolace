@@ -24,6 +24,7 @@ import type * as admin_appVersion from "../admin/appVersion.js";
 import type * as admin_audio from "../admin/audio.js";
 import type * as admin_credits from "../admin/credits.js";
 import type * as admin_edits from "../admin/edits.js";
+import type * as admin_enteredKit from "../admin/enteredKit.js";
 import type * as admin_escalations from "../admin/escalations.js";
 import type * as admin_gifts from "../admin/gifts.js";
 import type * as admin_hubs from "../admin/hubs.js";
@@ -636,6 +637,7 @@ declare const fullApi: ApiFromModules<{
   "admin/audio": typeof admin_audio;
   "admin/credits": typeof admin_credits;
   "admin/edits": typeof admin_edits;
+  "admin/enteredKit": typeof admin_enteredKit;
   "admin/escalations": typeof admin_escalations;
   "admin/gifts": typeof admin_gifts;
   "admin/hubs": typeof admin_hubs;

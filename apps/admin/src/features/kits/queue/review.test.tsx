@@ -191,6 +191,10 @@ describe("KitVersion", () => {
 						{ change: "removed", itemKey: "tea", was: item("Make tea") },
 					],
 					name: "Exams",
+					needs: [
+						{ label: "Sleep", slug: "sleep" },
+						{ label: "Money", slug: "money" },
+					],
 					since: 3,
 				}}
 				version={version([
@@ -212,6 +216,7 @@ describe("KitVersion", () => {
 		const kit = screen.getByRole("region", { name: "What changes" });
 		expect(kit.textContent).toContain("Against version 3");
 		expect(kit.textContent).toContain("Name was: Exams");
+		expect(kit.textContent).toContain("Needs were: Sleep · Money");
 	});
 });
 

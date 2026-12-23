@@ -7,6 +7,7 @@ import { reviewedOn } from "../kits/reviews";
 import { markSent } from "../kits/share";
 import type { ReviewOutcome, reviewReasonValidator } from "../kits/validators";
 import { KIT_REVIEW } from "../lib/shared";
+import { needsOf } from "./enteredKit";
 
 /** What a decision on a submission checks and writes (`./kits.ts` `decide`, #1244). */
 
@@ -116,6 +117,7 @@ export async function listOnShelf(
 		credit: review.credit,
 		listedAt: listed ? kit.listedAt : now,
 		liveVersionId,
+		needs: needsOf(kit, version),
 		nothingLeft: undefined,
 		pendingVersionId: saved === version._id ? undefined : saved,
 		shelf: "listed",

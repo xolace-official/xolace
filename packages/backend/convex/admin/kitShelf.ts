@@ -11,6 +11,7 @@ import {
 import { adminMutation, adminQuery } from "../lib/adminAuth";
 import { KIT_LIMITS, KIT_SHELF_LIMITS } from "../lib/shared";
 import { ADMIN_LIST_LIMIT, assertSlug } from "./edits";
+import { isEntered } from "./enteredKit";
 
 /**
  * Admin's Shelf screen (#1237, #1228): the order, the season's pick, Explore's
@@ -341,7 +342,8 @@ export const setNeedOrder = adminMutation({
 /**
  * Puts a kit on the shelf under other needs, without a new version or a new
  * review: needs are the team's list, not the maker's words (#1228). Audited. A
- * hidden need stays only where the kit already has it.
+ * hidden need stays only where the kit already has it. A version of a team or
+ * partner kit that waits takes them too, or its approval would undo this (#1246).
  */
 export const retagKit = adminMutation({
 	args: { kitId: v.id("kits"), needs: v.array(v.string()) },
@@ -371,6 +373,9 @@ export const retagKit = adminMutation({
 			return null;
 		}
 		await ctx.db.patch("kits", kitId, { needs });
+		if (isEntered(kit) && kit.pendingReviewId && kit.pendingVersionId) {
+			await ctx.db.patch("kit_versions", kit.pendingVersionId, { needs });
+		}
 		await ctx.db.insert("admin_audit_log", {
 			action: "kit_needs_retag",
 			adminClerkUserId: ctx.identity.subject,

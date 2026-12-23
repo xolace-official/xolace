@@ -121,13 +121,14 @@ function toItem(item: ItemDraft): EntryItem {
 }
 
 /** What `enter` and `enterVersion` both take. */
-export function toEntry(draft: KitDraft): Omit<Entry, "needs"> {
+export function toEntry(draft: KitDraft): Entry {
 	const { partner } = draft;
 	return {
 		coverKey: draft.coverKey,
 		forWhen: draft.forWhen.trim(),
 		items: draft.items.map(toItem),
 		name: draft.name.trim(),
+		needs: draft.needs,
 		...(draft.maker === "partner"
 			? {
 					partner: {

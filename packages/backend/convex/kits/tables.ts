@@ -272,7 +272,8 @@ export const kitsTables = {
 		makerUserId: v.optional(v.id("emotional_profiles")),
 		/**
 		 * Curated need slugs (1–3): the source of truth every read uses. The team
-		 * re-tags them here without a new version (#1237).
+		 * re-tags them here without a new version (#1237), or approves a team or
+		 * partner kit's version that has others (#1246).
 		 */
 		needs: v.array(v.string()),
 		/**

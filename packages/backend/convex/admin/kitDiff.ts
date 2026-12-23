@@ -1,9 +1,10 @@
 import { type Infer, v } from "convex/values";
 import type { Doc } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
-import { clientItem } from "../kits/read";
+import { clientItem, clientNeeds } from "../kits/read";
 import { sameAction, saysSame } from "../kits/updates";
-import { clientItemValidator } from "../kits/validators";
+import { clientItemValidator, clientNeedValidator } from "../kits/validators";
+import { needsOf } from "./enteredKit";
 
 /**
  * What a new version of a shelf kit changes (#1245): item by item on the stable
@@ -30,6 +31,8 @@ export const kitDiffValidator = v.object({
 		})
 	),
 	name: v.optional(v.string()),
+	/** The kit's now, when the new version puts it under others (#1246). */
+	needs: v.optional(v.array(clientNeedValidator)),
 	/** The items both have come in another order. */
 	reordered: v.optional(v.literal(true)),
 	/** The live version's number. */
@@ -99,11 +102,17 @@ export async function kitDiff(
 		return null;
 	}
 	const { coverKey, forWhen, name } = live;
+	const needs = await clientNeeds(ctx, kit.needs);
+	const next = await clientNeeds(ctx, needsOf(kit, version));
+	const sameNeeds =
+		needs.map(({ slug }) => slug).join() ===
+		next.map(({ slug }) => slug).join();
 	return {
 		...(coverKey === version.coverKey ? {} : { coverKey }),
 		...(forWhen === version.forWhen ? {} : { forWhen }),
 		items: itemChanges(live, version),
 		...(name === version.name ? {} : { name }),
+		...(sameNeeds ? {} : { needs }),
 		...(sharedOrder(live, version) === sharedOrder(version, live)
 			? {}
 			: { reordered: true as const }),

@@ -46,12 +46,18 @@ export function ItemWas({ diff, item }: { diff?: ItemDiff; item: StaffItem }) {
 	return diff?.was ? <WasLines lines={wasLines(diff.was, item)} /> : null;
 }
 
-function WasLines({ lines }: { lines: { from: string; label: string }[] }) {
+function WasLines({
+	lines,
+}: {
+	lines: { from: string; label: string; verb?: string }[];
+}) {
 	return (
 		<dl className="border-line border-l-2 pl-3 text-ink-muted">
-			{lines.map(({ from, label }) => (
+			{lines.map(({ from, label, verb = "was" }) => (
 				<div key={label}>
-					<dt className="inline">{label} was: </dt>
+					<dt className="inline">
+						{label} {verb}:{" "}
+					</dt>
 					<dd className="inline">
 						{from ? <del>{from}</del> : "nothing written"}
 					</dd>
@@ -63,12 +69,19 @@ function WasLines({ lines }: { lines: { from: string; label: string }[] }) {
 
 /** Over the items: which version it replaces, and what changed about the kit itself. */
 export function KitChanges({ diff }: { diff: KitDiff }) {
-	const { coverKey, forWhen, items, name, reordered, since } = diff;
+	const { coverKey, forWhen, items, name, needs, reordered, since } = diff;
 	const lines = [
 		{ from: name, label: "Name" },
 		{ from: forWhen, label: "For when" },
 		{ from: coverKey, label: "Cover" },
-	].flatMap(({ from, label }) => (from === undefined ? [] : [{ from, label }]));
+		{
+			from: needs?.map(({ label }) => label).join(" · "),
+			label: "Needs",
+			verb: "were",
+		},
+	].flatMap(({ from, ...line }) =>
+		from === undefined ? [] : [{ ...line, from }]
+	);
 	const same = lines.length === 0 && items.length === 0 && !reordered;
 	return (
 		<section aria-label="What changes" className="flex flex-col gap-2">

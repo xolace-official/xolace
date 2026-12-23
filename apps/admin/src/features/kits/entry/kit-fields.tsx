@@ -19,15 +19,14 @@ const COVERS = KIT_COVER_KEYS.map((key) => ({
 	value: key as string,
 }));
 
-/** The kit's own words, its cover and, on a new one, its needs. */
+/** The kit's own words, its cover and its needs. */
 export function KitFields({
 	draft,
 	needs,
 	onChange,
 }: {
 	draft: KitDraft;
-	/** None on a new version: they're set on the Shelf screen. */
-	needs: readonly Need[] | null;
+	needs: readonly Need[];
 	onChange: (change: Partial<KitDraft>) => void;
 }) {
 	return (
@@ -51,28 +50,26 @@ export function KitFields({
 				options={COVERS}
 				value={draft.coverKey}
 			/>
-			{needs ? (
-				<Field>
-					<FieldTitle>Needs</FieldTitle>
-					<ToggleGroup
-						aria-label="Needs"
-						multiple
-						onValueChange={(next) => onChange({ needs: next as string[] })}
-						value={draft.needs}
-					>
-						{needs
-							.filter(({ active }) => active)
-							.map(({ label, slug }) => (
-								<ToggleGroupItem key={slug} value={slug}>
-									{label}
-								</ToggleGroupItem>
-							))}
-					</ToggleGroup>
-					<FieldDescription>
-						Up to {KIT_LIMITS.needsMax}: where people find it on the shelf.
-					</FieldDescription>
-				</Field>
-			) : null}
+			<Field>
+				<FieldTitle>Needs</FieldTitle>
+				<ToggleGroup
+					aria-label="Needs"
+					multiple
+					onValueChange={(next) => onChange({ needs: next as string[] })}
+					value={draft.needs}
+				>
+					{needs
+						.filter(({ active }) => active)
+						.map(({ label, slug }) => (
+							<ToggleGroupItem key={slug} value={slug}>
+								{label}
+							</ToggleGroupItem>
+						))}
+				</ToggleGroup>
+				<FieldDescription>
+					Up to {KIT_LIMITS.needsMax}: where people find it on the shelf.
+				</FieldDescription>
+			</Field>
 		</FieldGroup>
 	);
 }

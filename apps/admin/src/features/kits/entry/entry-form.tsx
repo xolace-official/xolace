@@ -31,7 +31,7 @@ import { KitFields } from "./kit-fields";
 import { MakerFields } from "./maker-fields";
 
 interface EntryProps {
-	/** A new version keeps its maker and its needs. */
+	/** A new version keeps its maker. */
 	fixed: boolean;
 	initial: KitDraft;
 	/** Sends it to the queue; gives the review it opened. */
@@ -98,11 +98,7 @@ function Entry({
 				<MakerFields draft={draft} fixed={fixed} onChange={change} />
 			</Section>
 			<Section title="The kit">
-				<KitFields
-					draft={draft}
-					needs={fixed ? null : needs}
-					onChange={change}
-				/>
+				<KitFields draft={draft} needs={needs} onChange={change} />
 			</Section>
 			<Section
 				about={`${KIT_LIMITS.itemsMin} to ${KIT_LIMITS.itemsMax}, in the order people see them.`}

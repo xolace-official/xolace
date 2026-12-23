@@ -192,7 +192,8 @@ describe("New kit", () => {
 			needs: ["exams"],
 		});
 		expect(server.push).toHaveBeenCalledWith("/kits/queue/r9");
-	});
+		// Types in a whole kit: over the default five seconds on a busy machine.
+	}, 20_000);
 
 	it("says what's missing, and sends nothing until it's there", async () => {
 		render(<NewKitScreen />);
@@ -225,6 +226,7 @@ describe("New version", () => {
 
 		await fill("Wording approved in writing by Campus Care on", "2026-05-06");
 		await fill("Where the approval is kept", "Drive, folder 9");
+		await click("SLEEP");
 		await click("Send to the queue");
 
 		const [name, args] = server.sent.mock.calls[0] ?? [];
@@ -232,6 +234,7 @@ describe("New version", () => {
 		expect(args).toMatchObject({
 			from: "v1",
 			kitId: "k1",
+			needs: ["exams", "sleep"],
 			partner: {
 				approvedOn: "2026-05-06",
 				keptAt: "Drive, folder 9",
@@ -239,7 +242,6 @@ describe("New version", () => {
 				timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
 			},
 		});
-		expect(args).not.toHaveProperty("needs");
 		expect(args.items.map((item: { itemKey: string }) => item.itemKey)).toEqual(
 			["key-Breathe", "key-Rest", "key-Pack"]
 		);

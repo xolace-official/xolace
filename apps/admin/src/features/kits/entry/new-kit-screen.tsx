@@ -18,7 +18,7 @@ export function NewKitScreen() {
 			<EntryForm
 				fixed={false}
 				initial={initial}
-				onSend={(draft) => enter({ ...toEntry(draft), needs: draft.needs })}
+				onSend={(draft) => enter(toEntry(draft))}
 			/>
 		</>
 	);

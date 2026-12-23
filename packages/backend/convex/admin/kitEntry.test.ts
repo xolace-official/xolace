@@ -100,6 +100,7 @@ async function enterVersion(
 		items: saved.items.map(({ itemKey, name }) => plain(name, { itemKey })),
 		kitId,
 		name: saved.name,
+		needs: saved.needs.map(({ slug }) => slug),
 		partner: kit.maker.type === "partner" ? PARTNER : undefined,
 		...more,
 	});
@@ -410,6 +411,93 @@ describe("a new version of an entered kit", () => {
 			() => enterVersion(maker, theirs.kitId, { name: "Not yours" }),
 			"not_entered"
 		);
+	});
+});
+
+describe("the needs of a new version", () => {
+	const setUpNeeds = async () => {
+		const users = await setUp();
+		await admin(users.maker).mutation(api.admin.kitShelf.addNeed, {
+			label: "Sleep",
+			slug: "sleep",
+		});
+		return users;
+	};
+	const needsOn = async (u: SeededUser, kitId: Id<"kits">) => {
+		const page = await pageOf(u, { kitId });
+		return page.kind === "closed"
+			? null
+			: page.kit.needs.map(({ slug }) => slug);
+	};
+	const opened = (u: SeededUser, reviewId: Id<"kit_reviews">) =>
+		admin(u).query(api.admin.kits.openReview, { reviewId });
+	const retag = (u: SeededUser, kitId: Id<"kits">, needs: string[]) =>
+		admin(u).mutation(api.admin.kitShelf.retagKit, { kitId, needs });
+
+	it("can change alone after a kit was turned down, and are what it's listed under", async () => {
+		const { maker } = await setUpNeeds();
+		const { kitId, reviewId } = await enter(maker);
+		await decide(maker, reviewId, {
+			outcome: "changes_asked",
+			reason: "health_claim",
+		});
+
+		const next = await enterVersion(maker, kitId, { needs: ["sleep"] });
+		expect(await opened(maker, next.reviewId)).toMatchObject({
+			version: { needs: [{ slug: "sleep" }] },
+		});
+		await decide(maker, next.reviewId);
+		expect(await needsOn(maker, kitId)).toEqual(["sleep"]);
+	});
+
+	it("wait for another admin on a listed kit, who sees what they were", async () => {
+		const { maker } = await setUpNeeds();
+		const kitId = await listed(maker);
+		const { reviewId } = await enterVersion(maker, kitId, {
+			needs: ["sleep"],
+		});
+
+		expect(await needsOn(maker, kitId)).toEqual(["exams"]);
+		expect(await opened(maker, reviewId)).toMatchObject({
+			diff: { items: [], needs: [{ slug: "exams" }] },
+			version: { needs: [{ slug: "sleep" }] },
+		});
+		const rows = await maker.root.run((ctx) =>
+			ctx.db.query("admin_audit_log").collect()
+		);
+		expect(rows.map(({ kitNeeds }) => kitNeeds)).toEqual([
+			undefined,
+			{ from: ["exams"], to: ["sleep"] },
+		]);
+
+		await decide(maker, reviewId);
+		expect(await needsOn(maker, kitId)).toEqual(["sleep"]);
+	});
+
+	it("follow a re-tag made while it waits, so approving it doesn't undo that", async () => {
+		const { maker } = await setUpNeeds();
+		const kitId = await listed(maker);
+		const { reviewId } = await enterVersion(maker, kitId, {
+			name: "Exam week",
+		});
+		await retag(maker, kitId, ["sleep"]);
+		await decide(maker, reviewId);
+		expect(await needsOn(maker, kitId)).toEqual(["sleep"]);
+	});
+
+	it("are one to three that are on the shelf", async () => {
+		const { maker } = await setUpNeeds();
+		const { kitId } = await enter(maker);
+		await admin(maker).mutation(api.admin.kitShelf.updateNeed, {
+			active: false,
+			slug: "sleep",
+		});
+		for (const needs of [["sleep"], [], ["exams", "exams"]]) {
+			await expectCode(
+				() => enterVersion(maker, kitId, { name: "Exam week", needs }),
+				"invalid_args"
+			);
+		}
 	});
 });
 

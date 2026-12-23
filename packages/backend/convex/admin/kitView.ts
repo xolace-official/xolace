@@ -16,6 +16,7 @@ import {
 	reviewStateValidator,
 	wordingFlagValidator,
 } from "../kits/validators";
+import { needsOf } from "./enteredKit";
 
 /**
  * A kit as staff read it (#1244, #1228): the version, item by item, as the app
@@ -64,7 +65,7 @@ export async function staffVersion(
 		id: version._id,
 		items,
 		name: version.name,
-		needs: await clientNeeds(ctx, kit.needs),
+		needs: await clientNeeds(ctx, needsOf(kit, version)),
 		number: version.number,
 	};
 }

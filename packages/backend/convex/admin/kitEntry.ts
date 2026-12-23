@@ -19,6 +19,7 @@ import { withdrawKit } from "../kits/withdraw";
 import { adminMutation, adminQuery } from "../lib/adminAuth";
 import { KIT_PARTNER_LIMITS, KIT_REVIEW } from "../lib/shared";
 import { SPECIALTIES } from "../lib/specialties";
+import { isEntered, needsOf } from "./enteredKit";
 import { refuse } from "./kitDecision";
 
 /**
@@ -44,6 +45,7 @@ const entryFields = {
 	/** By stable keys; an item sent with its `itemKey` stays that item. */
 	items: v.array(madeItemValidator),
 	name: v.string(),
+	needs: v.array(v.string()),
 	/** Who it's made with, and that they approved this wording; none on a team kit. */
 	partner: v.optional(partnerValidator),
 };
@@ -139,9 +141,18 @@ function creditOf(
 /** The words as they're kept, each item opening something that's there. */
 async function keptEntry(
 	ctx: MutationCtx,
-	args: { coverKey: string; forWhen: string; items: MadeItem[]; name: string },
+	args: {
+		coverKey: string;
+		forWhen: string;
+		items: MadeItem[];
+		name: string;
+		needs: string[];
+	},
 	before: ReadonlyMap<string, KitItem>
 ) {
+	if (!(await needsFit(ctx, args.needs))) {
+		throw refuse("invalid_args", "Pick 1 to 3 needs that are on the shelf");
+	}
 	const kept = keptKit(args, stableKeys(before));
 	if (!kept) {
 		throw refuse("invalid_args", "Something is missing or too long");
@@ -159,14 +170,17 @@ async function keptEntry(
 	const items = kept.items.map(
 		(item): KitItem => ({ ...item, draftedBy: "maker", keptFlags: undefined })
 	);
-	return { ...kept, items };
+	return { ...kept, items, needs: args.needs };
 }
 
-/** Sends an entered version to the Queue, in place of one still waiting there. */
+/**
+ * Sends an entered version to the Queue, in place of one still waiting there. The
+ * audit says which needs it would put the kit under instead of its own.
+ */
 async function sendToQueue(
 	ctx: MutationCtx & { identity: { subject: string } },
 	kit: Doc<"kits">,
-	versionId: Id<"kit_versions">,
+	{ _id: versionId, needs }: { _id: Id<"kit_versions">; needs: string[] },
 	{ now, ...credited }: ReturnType<typeof creditOf> & { now: number }
 ): Promise<Id<"kit_reviews">> {
 	const enteredBy = ctx.identity.subject;
@@ -190,20 +204,21 @@ async function sendToQueue(
 		adminClerkUserId: enteredBy,
 		at: now,
 		kitId: kit._id,
+		...(needs.join() === kit.needs.join()
+			? {}
+			: { kitNeeds: { from: kit.needs, to: needs } }),
 	});
 	return reviewId;
 }
 
 /** Enters a kit: off the shelf until another admin approves it. */
 export const enter = adminMutation({
-	args: { ...entryFields, needs: v.array(v.string()) },
-	handler: async (ctx, { needs, partner, ...args }) => {
+	args: entryFields,
+	handler: async (ctx, { partner, ...args }) => {
 		const now = Date.now();
 		const credited = creditOf(partner, now);
-		if (!(await needsFit(ctx, needs))) {
-			throw refuse("invalid_args", "Pick 1 to 3 needs that are on the shelf");
-		}
 		const kept = await keptEntry(ctx, args, new Map());
+		const { needs } = kept;
 		const kitId = await ctx.db.insert("kits", {
 			coverKey: kept.coverKey,
 			createdAt: now,
@@ -217,7 +232,6 @@ export const enter = adminMutation({
 			createdAt: now,
 			kitId,
 			language: "en",
-			needs,
 			number: 1,
 		});
 		await ctx.db.patch("kits", kitId, { liveVersionId: versionId });
@@ -225,30 +239,25 @@ export const enter = adminMutation({
 		if (!kit) {
 			throw new Error("The kit just entered is gone");
 		}
-		const reviewId = await sendToQueue(ctx, kit, versionId, {
-			...credited,
-			now,
-		});
+		const reviewId = await sendToQueue(
+			ctx,
+			kit,
+			{ _id: versionId, needs },
+			{ ...credited, now }
+		);
 		return { kitId, reviewId };
 	},
 	returns: v.object({ kitId: v.id("kits"), reviewId: v.id("kit_reviews") }),
 });
 
-/** Whether it's a team or partner kit: one someone made never is, whoever is left of it. */
-export const isEntered = (
-	kit: Pick<Doc<"kits">, "makerType" | "makerUserId">
-): boolean =>
-	(kit.makerType === "team" || kit.makerType === "partner") &&
-	kit.makerUserId === undefined;
-
 /** Whether the last decision on the kit was to turn down just this. */
 async function justTurnedDown(
 	ctx: MutationCtx,
-	kitId: Id<"kits">,
-	kept: Parameters<typeof sameKit>[0],
+	kit: Doc<"kits">,
+	kept: Parameters<typeof sameKit>[0] & { needs: string[] },
 	{ credit, partnerApproval }: ReturnType<typeof creditOf>
 ): Promise<boolean> {
-	const last = await decidedOn(ctx, kitId).first();
+	const last = await decidedOn(ctx, kit._id).first();
 	if (!last || last.state === "approved") {
 		return false;
 	}
@@ -256,6 +265,7 @@ async function justTurnedDown(
 	return (
 		version !== null &&
 		sameKit(kept, version) &&
+		kept.needs.join() === needsOf(kit, version).join() &&
 		partnerName(credit) === partnerName(last.credit) &&
 		partnerApproval?.approvedOn === last.partnerApproval?.approvedOn &&
 		partnerApproval?.keptAt === last.partnerApproval?.keptAt
@@ -265,8 +275,8 @@ async function justTurnedDown(
 /**
  * Enters a new version of a team or partner kit, from the last one saved. On the
  * shelf the kit stays as it is until another admin approves this one; one still
- * waiting is called off, so there's one to decide on. Its needs don't change
- * here: they're the team's to set on the Shelf screen.
+ * waiting is called off, so there's one to decide on. Its needs go with it:
+ * they're the kit's once this version is approved.
  */
 export const enterVersion = adminMutation({
 	args: {
@@ -297,7 +307,7 @@ export const enterVersion = adminMutation({
 		const credited = creditOf(partner, now);
 		const before = new Map(saved.items.map((item) => [item.itemKey, item]));
 		const kept = await keptEntry(ctx, args, before);
-		if (await justTurnedDown(ctx, kitId, kept, credited)) {
+		if (await justTurnedDown(ctx, kit, kept, credited)) {
 			throw refuse(
 				"unchanged",
 				"This is what was turned down: change it first"
@@ -310,6 +320,7 @@ export const enterVersion = adminMutation({
 		if (
 			live &&
 			sameKit(kept, live) &&
+			kept.needs.join() === kit.needs.join() &&
 			partnerName(kit.credit) === partnerName(credited.credit)
 		) {
 			throw refuse("unchanged", "This is what's on the shelf already");
@@ -325,7 +336,6 @@ export const enterVersion = adminMutation({
 			createdAt: now,
 			kitId,
 			language: saved.language,
-			needs: kit.needs,
 			number: (newest ?? saved).number + 1,
 		});
 		await ctx.db.patch(
@@ -337,7 +347,12 @@ export const enterVersion = adminMutation({
 		);
 		return {
 			kitId,
-			reviewId: await sendToQueue(ctx, kit, versionId, { ...credited, now }),
+			reviewId: await sendToQueue(
+				ctx,
+				kit,
+				{ _id: versionId, needs: kept.needs },
+				{ ...credited, now }
+			),
 		};
 	},
 	returns: v.object({ kitId: v.id("kits"), reviewId: v.id("kit_reviews") }),
