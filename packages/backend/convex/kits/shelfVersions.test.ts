@@ -996,14 +996,23 @@ async function firstItemAgain(
 	kitId: Id<"kits">,
 	installId: Id<"kit_installs">
 ) {
+	await restoreFirst(u, kitId, installId, { acknowledgedUnreviewed: true });
+	return await firstItem(u, kitId);
+}
+
+async function restoreFirst(
+	u: SeededUser,
+	kitId: Id<"kits">,
+	installId: Id<"kit_installs">,
+	more: { acknowledgedUnreviewed?: true } = {}
+) {
 	const itemKey = (await shown(u, kitId)).kit.items[0]?.itemKey ?? "";
 	await u.t.mutation(api.kits.install.removeItem, { installId, itemKey });
-	await u.t.mutation(api.kits.install.restoreItem, {
-		acknowledgedUnreviewed: true,
+	return await u.t.mutation(api.kits.install.restoreItem, {
+		...more,
 		installId,
 		itemKey,
 	});
-	return await firstItem(u, kitId);
 }
 
 describe("a maker taking their kit off the shelf", () => {
@@ -1033,6 +1042,22 @@ describe("a maker taking their kit off the shelf", () => {
 		});
 		expect(await firstItemAgain(other, kitId, installId)).toBe("Walk");
 		expect(await stateOf(maker)).toEqual(["withdrawn"]);
+	});
+
+	it("asks nothing of someone adding an item back to a copy that was reviewed", async () => {
+		const { maker, other } = await setUp();
+		const kitId = await listed(maker);
+		const installId = await add(other, kitId);
+		await stop(maker, kitId);
+
+		expect(await restoreFirst(other, kitId, installId)).toMatchObject({
+			ok: true,
+		});
+		expect(await shown(other, kitId)).toMatchObject({
+			kind: "shelf",
+			kit: { items: [{ name: "Walk" }, {}, {}] },
+		});
+		expect((await mine(other))?.kit).not.toHaveProperty("linkOnly");
 	});
 
 	it("is left there by a stop sharing that was asked about its link alone", async () => {
