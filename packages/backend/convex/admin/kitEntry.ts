@@ -1,6 +1,7 @@
 import { type Infer, v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
+import { localDay } from "../ai/context";
 import { contentAvailable } from "../kits/content";
 import { activeExercises, exerciseName } from "../kits/draftSources";
 import { keptKit, needsFit, stableKeys } from "../kits/kept";
@@ -32,6 +33,8 @@ const partnerValidator = v.object({
 	...partnerApprovalValidator.fields,
 	/** As the credit reads: "With ‹name›". */
 	name: v.string(),
+	/** The admin's: `approvedOn` is their day. */
+	timezone: v.string(),
 });
 type Partner = Infer<typeof partnerValidator>;
 
@@ -94,12 +97,12 @@ export const content = adminQuery({
 });
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
-const DAY_MS = 86_400_000;
 
-/** A real day, and not one to come wherever the admin is. */
-function isPastDay(day: string, now: number): boolean {
+/** A real day, today where the admin is at the latest. */
+function isDayBy(day: string, today: string): boolean {
 	const at = DAY.test(day) ? Date.parse(day) : Number.NaN;
-	return new Date(at || 0).toISOString().startsWith(day) && at <= now + DAY_MS;
+	// 31 February reads as 3 March, which isn't the day they gave.
+	return new Date(at || 0).toISOString().startsWith(day) && day <= today;
 }
 
 const partnerName = (credit: KitCredit | undefined) =>
@@ -118,8 +121,11 @@ function creditOf(
 	if (!name || name.length > KIT_PARTNER_LIMITS.nameMaxChars) {
 		throw refuse("invalid_args", "Give the partner's name");
 	}
-	if (!isPastDay(partner.approvedOn, now)) {
-		throw refuse("invalid_args", "Give the day the partner approved it");
+	if (!isDayBy(partner.approvedOn, localDay(now, partner.timezone))) {
+		throw refuse(
+			"invalid_args",
+			"Give the day the partner approved it, today at the latest"
+		);
 	}
 	if (!keptAt || keptAt.length > KIT_PARTNER_LIMITS.keptAtMaxChars) {
 		throw refuse("invalid_args", "Say where the partner's approval is kept");

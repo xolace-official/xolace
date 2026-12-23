@@ -65,6 +65,7 @@ const PARTNER = {
 	approvedOn: "2026-12-18",
 	keptAt: "Partners folder, Campus Care letter",
 	name: "Campus Care",
+	timezone: "Africa/Accra",
 };
 
 const ENTERED_BY = 7;
@@ -196,8 +197,8 @@ describe("entering a kit", () => {
 			"invalid_args",
 		],
 		[
-			"an approval dated after today",
-			{ partner: { ...PARTNER, approvedOn: "2026-12-25" } },
+			"an approval dated tomorrow",
+			{ partner: { ...PARTNER, approvedOn: "2026-12-21" } },
 			"invalid_args",
 		],
 		[
@@ -225,6 +226,18 @@ describe("entering a kit", () => {
 		const { maker } = await setUp();
 		await expectCode(() => enter(maker, more), code);
 		expect(await audits(maker)).toEqual([]);
+	});
+
+	it("takes an approval dated today where the admin is, though it's still yesterday in UTC", async () => {
+		const { maker } = await setUp();
+		await enter(maker, {
+			partner: {
+				...PARTNER,
+				approvedOn: "2026-12-21",
+				timezone: "Pacific/Kiritimati",
+			},
+		});
+		expect(await audits(maker)).toHaveLength(1);
 	});
 
 	it("refuses someone's own piece: a team kit has no maker to give it", async () => {

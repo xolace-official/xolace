@@ -134,6 +134,7 @@ export function toEntry(draft: KitDraft): Omit<Entry, "needs"> {
 						approvedOn: partner.approvedOn,
 						keptAt: partner.keptAt.trim(),
 						name: partner.name.trim(),
+						timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
 					},
 				}
 			: {}),

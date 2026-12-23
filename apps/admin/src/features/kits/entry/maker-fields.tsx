@@ -1,5 +1,6 @@
 import { KIT_PARTNER_LIMITS } from "@xolace/backend/shared";
 import { FieldGroup } from "@xolace/ui/components/field";
+import { localToday } from "@/features/events/types";
 import type { KitDraft } from "./entry-model";
 import { PickField } from "./pick-field";
 import { TextField } from "./text-field";
@@ -43,6 +44,7 @@ export function MakerFields({
 					/>
 					<TextField
 						label={`Wording approved in writing by ${partner.name.trim() || "the partner"} on`}
+						max={localToday()}
 						onChange={(approvedOn) => change({ approvedOn })}
 						type="date"
 						value={partner.approvedOn}

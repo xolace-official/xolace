@@ -236,6 +236,7 @@ describe("New version", () => {
 				approvedOn: "2026-05-06",
 				keptAt: "Drive, folder 9",
 				name: "Campus Care",
+				timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
 			},
 		});
 		expect(args).not.toHaveProperty("needs");
