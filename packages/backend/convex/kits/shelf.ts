@@ -6,6 +6,7 @@ import { queryNowArg } from "../lib/queryClock";
 import { KIT_SHELF_LIMITS } from "../lib/shared";
 import { activeNeeds, inTeamOrder, shelfConfig } from "./curation";
 import { type KitCard, kitCard, listedKit } from "./read";
+import { makerTypeNow } from "./remix";
 import { kitsEnabled } from "./switch";
 import {
 	clientNeedValidator,
@@ -32,11 +33,11 @@ async function cardsOf(
 	ctx: QueryCtx,
 	kits: AsyncIterable<Doc<"kits">>,
 	size: number,
-	keep: (kit: Doc<"kits">) => boolean = () => true
+	keep: (kit: Doc<"kits">) => boolean | Promise<boolean> = () => true
 ): Promise<KitCard[]> {
 	const cards: KitCard[] = [];
 	for await (const kit of kits) {
-		const card = keep(kit) ? await shelfCard(ctx, kit) : null;
+		const card = (await keep(kit)) ? await shelfCard(ctx, kit) : null;
 		if (card) {
 			cards.push(card);
 		}
@@ -95,9 +96,9 @@ export const section = query({
 });
 
 const madeBy =
-	(...makers: MakerType[]) =>
-	(kit: Doc<"kits">) =>
-		makers.includes(kit.makerType);
+	(ctx: QueryCtx, ...makers: MakerType[]) =>
+	async (kit: Doc<"kits">) =>
+		makers.includes(await makerTypeNow(ctx, kit));
 
 /**
  * The shelf (#1192): the need chips, and the rails under "All". The season's
@@ -119,13 +120,13 @@ export const browse = query({
 				ctx,
 				inTeamOrder(ctx),
 				RAIL_SIZE,
-				madeBy("user")
+				madeBy(ctx, "user")
 			),
 			fromXolacersAndPartners: await cardsOf(
 				ctx,
 				inTeamOrder(ctx),
 				RAIL_SIZE,
-				madeBy("xolacer", "partner")
+				madeBy(ctx, "xolacer", "partner")
 			),
 			needs: await activeNeeds(ctx),
 			newest: await cardsOf(

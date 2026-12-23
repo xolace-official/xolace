@@ -359,6 +359,27 @@ async function getXolacerProfileByProfileId(
 		.unique();
 }
 
+/**
+ * A Xolacer's profile as this person may open it: null while the chat is off, for
+ * one who hasn't finished setting up, and when either of the two blocked the other.
+ */
+export async function xolacerOpenTo(
+	ctx: QueryCtx,
+	viewerId: Id<"emotional_profiles">,
+	xolacerProfileId: Id<"emotional_profiles">
+): Promise<Doc<"xolacer_profiles"> | null> {
+	const xolacer = chatEnabled()
+		? await getXolacerProfileByProfileId(ctx, xolacerProfileId)
+		: null;
+	if (!xolacer?.complete) {
+		return null;
+	}
+	return viewerId !== xolacerProfileId &&
+		(await loadPairBlocked(ctx, viewerId, xolacerProfileId))
+		? null
+		: xolacer;
+}
+
 async function findRating(
 	ctx: QueryCtx,
 	conversationId: Id<"xolacer_conversations">
@@ -487,19 +508,12 @@ export const xolacerProfile = query({
 			return null;
 		}
 		const { profile } = await requireAuth(ctx);
-
-		const xolacer = await getXolacerProfileByProfileId(
+		const xolacer = await xolacerOpenTo(
 			ctx,
+			profile._id,
 			args.xolacerProfileId
 		);
-		if (!xolacer?.complete) {
-			return null;
-		}
-
-		if (
-			profile._id !== args.xolacerProfileId &&
-			(await loadPairBlocked(ctx, profile._id, args.xolacerProfileId))
-		) {
+		if (!xolacer) {
 			return null;
 		}
 

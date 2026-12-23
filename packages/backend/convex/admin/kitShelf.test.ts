@@ -129,18 +129,14 @@ describe("the shelf under All", () => {
 	it("splits kits by who made them, with the newest listed first", async () => {
 		const { root, user } = setUp();
 		await onShelf(root, "Student", { listedAt: 1, makerType: "user" });
-		await onShelf(root, "Xolacer", { listedAt: 3, makerType: "xolacer" });
 		await onShelf(root, "Partner", { listedAt: 2, makerType: "partner" });
 		await onShelf(root, "Off", { listedAt: 4, shelf: "delisted" });
 
 		const shelf = await user.query(api.kits.shelf.browse, {});
 
 		expect(names(shelf?.fromStudents)).toEqual(["Student"]);
-		expect(names(shelf?.fromXolacersAndPartners)).toEqual([
-			"Xolacer",
-			"Partner",
-		]);
-		expect(names(shelf?.newest)).toEqual(["Xolacer", "Partner", "Student"]);
+		expect(names(shelf?.fromXolacersAndPartners)).toEqual(["Partner"]);
+		expect(names(shelf?.newest)).toEqual(["Partner", "Student"]);
 		expect(shelf?.season).toBeUndefined();
 	});
 

@@ -206,6 +206,10 @@ describe("lib/shared, the values every client bundles", () => {
 			    "stepMaxChars": 140,
 			    "stepsMax": 6,
 			  },
+			  "KIT_PARTNER_LIMITS": {
+			    "keptAtMaxChars": 200,
+			    "nameMaxChars": 60,
+			  },
 			  "KIT_REVIEW": {
 			    "appealNoteMaxChars": 500,
 			    "dueMs": 259200000,

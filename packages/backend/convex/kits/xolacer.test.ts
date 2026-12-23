@@ -1,0 +1,195 @@
+// @vitest-environment edge-runtime
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { api } from "../_generated/api";
+import type { SeededUser } from "../test/harness.helpers";
+import type { FakeRagEntry } from "../test/mocks.helpers";
+import {
+	admin,
+	decide,
+	KIT,
+	made,
+	NOW,
+	pageOf,
+	setUp,
+	submitted,
+} from "./review.helpers";
+
+/**
+ * A Xolacer's kits on the shelf (#1246): the vouched credit while they're in
+ * good standing, their profile's list of them, and the way there from a kit.
+ */
+
+const store = vi.hoisted(() => new Map<string, FakeRagEntry>());
+const mocks = vi.hoisted(() => () => import("../test/mocks.helpers"));
+vi.mock("../posthog", () => ({
+	posthog: { capture: () => Promise.resolve() },
+}));
+vi.mock("../lib/aggregates", async () => (await mocks()).aggregatesMock());
+vi.mock("../rag", async () => (await mocks()).ragFake(store));
+vi.mock("../revenuecat", async () => (await mocks()).revenuecatMock(false));
+vi.mock("../ai/providers/anthropic", async (orig) => ({
+	...(await orig<typeof import("../ai/providers/anthropic")>()),
+	getAnthropicClient: () => ({
+		messages: {
+			create: () =>
+				Promise.resolve({
+					content: [{ text: '{"flagged": []}', type: "text" }],
+					id: crypto.randomUUID(),
+					usage: { input_tokens: 500, output_tokens: 20 },
+				}),
+		},
+	}),
+}));
+vi.mock("../ai/pieces/check", () => ({
+	checkPieceWords: () => Promise.resolve({ kind: "pass" }),
+}));
+
+beforeEach(() => {
+	store.clear();
+	vi.useFakeTimers();
+	vi.setSystemTime(NOW);
+	vi.stubEnv("XOLACER_CHAT_ENABLED", "true");
+});
+afterEach(() => {
+	vi.useRealTimers();
+	vi.unstubAllEnvs();
+});
+
+const becomeXolacer = (u: SeededUser) =>
+	u.root.run(async (ctx) => {
+		await ctx.db.patch("users", u.userId, { isXolacer: true });
+		await ctx.db.insert("xolacer_profiles", {
+			active: true,
+			complete: true,
+			createdAt: NOW,
+			displayName: "River",
+			emotionalProfileId: u.profileId,
+			updatedAt: NOW,
+		});
+	});
+
+const kitsOf = (viewer: SeededUser, xolacer: SeededUser) =>
+	viewer.t.query(api.kits.xolacer.onShelf, {
+		xolacerProfileId: xolacer.profileId,
+	});
+
+/** A Xolacer with a kit on the shelf, and one they keep to themselves. */
+async function xolacerWithKit() {
+	const { maker, other } = await setUp();
+	await becomeXolacer(maker);
+	const { kitId, reviewId } = await submitted(maker);
+	await decide(maker, reviewId);
+	await made(maker, { name: "Mine alone" });
+	return { kitId, maker, other };
+}
+
+const makerShown = async (viewer: SeededUser, kitId: string) => {
+	const page = await pageOf(viewer, { kitId });
+	return page.kind === "closed"
+		? null
+		: { type: page.kit.maker.type, xolacer: page.xolacerProfileId };
+};
+
+describe("a Xolacer's kit on the shelf", () => {
+	it("is on their profile, alone, and its page leads there", async () => {
+		const { kitId, maker, other } = await xolacerWithKit();
+
+		expect(await kitsOf(other, maker)).toMatchObject([
+			{ id: kitId, maker: { type: "xolacer" }, name: KIT.name },
+		]);
+		expect(await makerShown(other, kitId)).toEqual({
+			type: "xolacer",
+			xolacer: maker.profileId,
+		});
+		const browse = await other.t.query(api.kits.shelf.browse, {});
+		expect(browse?.fromXolacersAndPartners.map(({ id }) => id)).toEqual([
+			kitId,
+		]);
+		expect(browse?.fromStudents).toEqual([]);
+	});
+
+	it("doesn't name the Xolacer behind a kit they made before they were one", async () => {
+		const { maker, other } = await setUp();
+		const { kitId, reviewId } = await submitted(maker);
+		await decide(maker, reviewId);
+		await becomeXolacer(maker);
+
+		expect(await kitsOf(other, maker)).toEqual([]);
+		expect(await makerShown(other, kitId)).toEqual({ type: "user" });
+	});
+
+	it.each<[string, (u: SeededUser) => Promise<unknown>]>([
+		[
+			"isn't a Xolacer any more",
+			(u) =>
+				u.root.run((ctx) =>
+					ctx.db.patch("users", u.userId, { isXolacer: false })
+				),
+		],
+		[
+			"has their submissions paused",
+			(u) =>
+				u.root.run((ctx) =>
+					ctx.db.insert("kit_maker_standing", {
+						emotionalProfileId: u.profileId,
+						pausedAt: NOW,
+					})
+				),
+		],
+		[
+			"had another kit taken down",
+			(u) =>
+				u.root.run(async (ctx) => {
+					const kits = await ctx.db.query("kits").collect();
+					const spare = kits.find(({ shelf }) => shelf === "none");
+					if (spare) {
+						await ctx.db.patch("kits", spare._id, { shelf: "taken_down" });
+					}
+				}),
+		],
+	])("loses the vouched mark when its maker %s", async (_, change) => {
+		const { kitId, maker, other } = await xolacerWithKit();
+		await change(maker);
+
+		expect(await makerShown(other, kitId)).toEqual({ type: "user" });
+		expect(await kitsOf(other, maker)).toEqual([]);
+		const browse = await other.t.query(api.kits.shelf.browse, {});
+		expect(browse?.fromXolacersAndPartners).toEqual([]);
+		expect(browse?.fromStudents.map(({ id }) => id)).toEqual([kitId]);
+	});
+
+	it("leads nowhere for someone they blocked, or with chat or kits off", async () => {
+		const { kitId, maker, other } = await xolacerWithKit();
+
+		vi.stubEnv("XOLACER_CHAT_ENABLED", "false");
+		expect(await kitsOf(other, maker)).toEqual([]);
+		expect(await makerShown(other, kitId)).toEqual({ type: "xolacer" });
+		vi.stubEnv("XOLACER_CHAT_ENABLED", "true");
+		vi.stubEnv("KITS_ENABLED", "false");
+		expect(await kitsOf(other, maker)).toEqual([]);
+		vi.stubEnv("KITS_ENABLED", "true");
+
+		await maker.root.run((ctx) =>
+			ctx.db.insert("xolacer_conversations", {
+				closedReason: "blocked",
+				requestedAt: NOW,
+				status: "closed",
+				userProfileId: other.profileId,
+				xolacerProfileId: maker.profileId,
+			})
+		);
+		expect(await kitsOf(other, maker)).toEqual([]);
+		expect(await makerShown(other, kitId)).toEqual({ type: "xolacer" });
+	});
+
+	it("is credited to a former maker with no way to their profile once withdrawn", async () => {
+		const { kitId, maker, other } = await xolacerWithKit();
+		await other.t.mutation(api.kits.install.add, { kitId });
+		await maker.t.mutation(api.kits.share.stop, { kitId });
+
+		expect(await kitsOf(other, maker)).toEqual([]);
+		expect(await makerShown(other, kitId)).toEqual({ type: "user" });
+		const staff = await admin(maker).query(api.admin.kits.get, { kitId });
+		expect(staff?.state).toBe("withdrawn");
+	});
+});

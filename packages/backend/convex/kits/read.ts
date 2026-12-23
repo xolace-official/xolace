@@ -115,7 +115,11 @@ export async function kitCard(
 		id: kit._id,
 		itemKinds: version.items.map((i) => i.kind),
 		...(unchecked ? { linkOnly: true as const } : {}),
-		maker: clientMaker(kit, viewer && { unchecked, viewerId: viewer.id }),
+		maker: await clientMaker(
+			ctx,
+			kit,
+			viewer && { unchecked, viewerId: viewer.id }
+		),
 		name: version.name,
 		needs: await clientNeeds(ctx, kit.needs),
 		...(remix ? { remixOf: remix } : {}),

@@ -338,6 +338,7 @@ import type * as kits_validators from "../kits/validators.js";
 import type * as kits_webPage from "../kits/webPage.js";
 import type * as kits_withdraw from "../kits/withdraw.js";
 import type * as kits_wordsCheck from "../kits/wordsCheck.js";
+import type * as kits_xolacer from "../kits/xolacer.js";
 import type * as letters_aims from "../letters/aims.js";
 import type * as letters_analytics from "../letters/analytics.js";
 import type * as letters_check from "../letters/check.js";
@@ -949,6 +950,7 @@ declare const fullApi: ApiFromModules<{
   "kits/webPage": typeof kits_webPage;
   "kits/withdraw": typeof kits_withdraw;
   "kits/wordsCheck": typeof kits_wordsCheck;
+  "kits/xolacer": typeof kits_xolacer;
   "letters/aims": typeof letters_aims;
   "letters/analytics": typeof letters_analytics;
   "letters/check": typeof letters_check;

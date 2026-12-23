@@ -4,6 +4,7 @@ import { type QueryCtx, query } from "../_generated/server";
 import { requireAuth } from "../lib/auth";
 import { clientNow, queryNowArg } from "../lib/queryClock";
 import { memoryAccess } from "../memory/gate";
+import { xolacerOpenTo } from "../xolacerChat";
 import { contentAvailable } from "./content";
 import {
 	installedReachOut,
@@ -251,6 +252,12 @@ const pageFields = {
 	 * their changes until they send it again (`kits.share.link`).
 	 */
 	unsent: v.optional(v.literal(true)),
+	/**
+	 * Its maker is a Xolacer whose profile this person may open, where their kits
+	 * are listed too (`./xolacer.ts`, #1246). The one maker a client is told of:
+	 * the profile is public, and only what they made as a Xolacer leads to it.
+	 */
+	xolacerProfileId: v.optional(v.id("emotional_profiles")),
 };
 
 /**
@@ -335,6 +342,16 @@ async function makersOwn(
 	};
 }
 
+/** The Xolacer whose kit it is, for whoever may open their profile. */
+async function xolacerBehind(
+	ctx: QueryCtx,
+	{ makerUserId }: Doc<"kits">,
+	viewerId: Id<"emotional_profiles">
+): Promise<{ xolacerProfileId?: Id<"emotional_profiles"> }> {
+	const open = makerUserId && (await xolacerOpenTo(ctx, viewerId, makerUserId));
+	return open ? { xolacerProfileId: makerUserId } : {};
+}
+
 /**
  * A kit's "album" page (#1192), by the kit's id or by a share link's. A kit
  * that's switched off, unknown, not theirs to see, or whose link is closed
@@ -368,6 +385,10 @@ export const get = query({
 		const makers = isMaker ? await makersOwn(ctx, kit) : {};
 		const remix = await remixOf(ctx, kit);
 		const unchecked = await shownUnchecked(ctx, shown, profile._id);
+		const maker = await clientMaker(ctx, kit, {
+			unchecked,
+			viewerId: profile._id,
+		});
 		const items: ClientItem[] = [];
 		const removed = install ? await removedItems(ctx, kit, install) : null;
 		for (const item of await itemsShown(ctx, version, install)) {
@@ -408,13 +429,16 @@ export const get = query({
 				forWhen: version.forWhen,
 				id: kit._id,
 				items,
-				maker: clientMaker(kit, { unchecked, viewerId: profile._id }),
+				maker,
 				name: version.name,
 				needs: await clientNeeds(ctx, kit.needs),
 				...(remix ? { remixOf: remix } : {}),
 				version: version.number,
 			},
 			...makers,
+			...(maker.type === "xolacer"
+				? await xolacerBehind(ctx, kit, profile._id)
+				: {}),
 		};
 	},
 	returns: v.union(

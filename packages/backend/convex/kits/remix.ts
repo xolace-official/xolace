@@ -1,9 +1,26 @@
 import type { Infer } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
+import { xolacerInGoodStanding } from "./standing";
 import type { clientMakerValidator, remixOfValidator } from "./validators";
 
 export type ClientMaker = Infer<typeof clientMakerValidator>;
+
+/**
+ * What a kit's maker shows as now: a Xolacer only while they're in good
+ * standing, and like anyone else after. Nobody who became one since shows as one
+ * on what they made before: that would name them.
+ */
+export async function makerTypeNow(
+	ctx: QueryCtx,
+	kit: Pick<Doc<"kits">, "makerType" | "makerUserId">
+): Promise<ClientMaker["type"]> {
+	const { makerType, makerUserId } = kit;
+	return makerType === "xolacer" &&
+		!(makerUserId && (await xolacerInGoodStanding(ctx, makerUserId)))
+		? "user"
+		: makerType;
+}
 
 /**
  * The maker as a viewer sees them on the version they have; with no `seen`, as
@@ -11,18 +28,21 @@ export type ClientMaker = Infer<typeof clientMakerValidator>;
  * name and nothing more: a campus and "Xolacer" are for a reviewed kit (#1240). A
  * maker who stopped sharing isn't told their own kit is by "a former maker".
  */
-export function clientMaker(
+export async function clientMaker(
+	ctx: QueryCtx,
 	kit: Doc<"kits">,
 	seen?: {
 		/** Something they're shown was never checked (`shownUnchecked`). */
 		unchecked: boolean;
 		viewerId: Id<"emotional_profiles">;
 	}
-): ClientMaker {
+): Promise<ClientMaker> {
 	const { credit } = kit;
 	const unchecked = kit.shelf === "none" || seen?.unchecked === true;
 	const type =
-		unchecked && kit.makerType === "xolacer" ? "user" : kit.makerType;
+		unchecked && kit.makerType === "xolacer"
+			? "user"
+			: await makerTypeNow(ctx, kit);
 	const ownFormer =
 		credit?.kind === "former" &&
 		seen !== undefined &&
@@ -62,6 +82,11 @@ export async function remixOf(
 			? await ctx.db.get("kit_versions", original.liveVersionId)
 			: null;
 	return original && version
-		? { original: { maker: clientMaker(original), name: version.name } }
+		? {
+				original: {
+					maker: await clientMaker(ctx, original),
+					name: version.name,
+				},
+			}
 		: {};
 }
