@@ -1,12 +1,16 @@
-import type { Id } from "../_generated/dataModel";
+import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
+import { KIT_REPORT } from "../lib/shared";
+import { dropPauseNotices, noteStanding } from "./notices";
 
 /**
  * How a maker stands with the shelf (#1193). A pause has no end: it lasts until
  * an admin lifts it. It holds back submissions, never sharing by link, and a
- * Xolacer's kits aren't vouched for meanwhile.
- * Nothing pauses anyone yet: takedowns will (#1248).
+ * Xolacer's kits aren't vouched for meanwhile. Three delistings in 90 days pause
+ * a maker (#1247); takedowns and admins will too (#1248), through `pauseMaker`.
  */
+
+const BATCH = 50;
 
 export const standingOf = (
 	ctx: QueryCtx,
@@ -72,6 +76,102 @@ export async function xolacerInGoodStanding(
 	return takenDown === null;
 }
 
+/**
+ * Pauses a maker's submissions; one paused already stays as they were. `kit` is
+ * the one that brought it on, for the notice.
+ */
+export async function pauseMaker(
+	ctx: MutationCtx,
+	profileId: Id<"emotional_profiles">,
+	kit: Doc<"kits">,
+	by: Pick<Doc<"kit_maker_standing">, "pausedBy" | "pausedFor">
+): Promise<void> {
+	const standing = await standingOf(ctx, profileId);
+	if (standing?.pausedAt !== undefined) {
+		return;
+	}
+	const pause = {
+		pausedAt: Date.now(),
+		pausedBy: by.pausedBy,
+		pausedFor: by.pausedFor,
+	};
+	if (standing) {
+		await ctx.db.patch("kit_maker_standing", standing._id, pause);
+	} else {
+		await ctx.db.insert("kit_maker_standing", {
+			emotionalProfileId: profileId,
+			...pause,
+		});
+	}
+	await noteStanding(ctx, kit, { kind: "submissions_paused" });
+}
+
+/**
+ * When a maker's kits were delisted, newest first: what the rules count and
+ * admin shows. Not one the team dismissed, nor one for content that went away,
+ * which says nothing of its maker.
+ */
+export async function delistedTimes(
+	ctx: QueryCtx,
+	profileId: Id<"emotional_profiles">,
+	{ limit, since = 0 }: { limit: number; since?: number }
+): Promise<number[]> {
+	const times: number[] = [];
+	for await (const { at, dismissed, reason } of ctx.db
+		.query("kit_delistings")
+		.withIndex("by_makerUserId_and_at", (q) =>
+			q.eq("makerUserId", profileId).gte("at", since)
+		)
+		.order("desc")) {
+		if (!dismissed && reason !== "content_gone") {
+			times.push(at);
+		}
+		if (times.length === limit) {
+			break;
+		}
+	}
+	return times;
+}
+
+const tooManyDelistings = async (
+	ctx: QueryCtx,
+	profileId: Id<"emotional_profiles">
+): Promise<boolean> => {
+	const limit = KIT_REPORT.delistingsToPause;
+	const since = Date.now() - KIT_REPORT.pauseWindowMs;
+	return (
+		(await delistedTimes(ctx, profileId, { limit, since })).length === limit
+	);
+};
+
+export async function pauseForDelistings(
+	ctx: MutationCtx,
+	profileId: Id<"emotional_profiles">,
+	kit: Doc<"kits">
+): Promise<void> {
+	if (await tooManyDelistings(ctx, profileId)) {
+		await pauseMaker(ctx, profileId, kit, { pausedFor: "delistings" });
+	}
+}
+
+/** A dismissed report leaves no pause behind; one an admin gave stays. */
+export async function liftForDismissed(
+	ctx: MutationCtx,
+	profileId: Id<"emotional_profiles">
+): Promise<void> {
+	const standing = await standingOf(ctx, profileId);
+	if (
+		standing?.pausedFor === "delistings" &&
+		!(await tooManyDelistings(ctx, profileId))
+	) {
+		await ctx.db.patch("kit_maker_standing", standing._id, {
+			pausedAt: undefined,
+			pausedFor: undefined,
+		});
+		await dropPauseNotices(ctx, profileId);
+	}
+}
+
 /** Account deletion alone: a data wipe keeps a pause, or it would lift one. */
 export async function drainMakerStanding(
 	ctx: MutationCtx,
@@ -81,5 +181,13 @@ export async function drainMakerStanding(
 	if (standing) {
 		await ctx.db.delete("kit_maker_standing", standing._id);
 	}
-	return false;
+	const delistings = await ctx.db
+		.query("kit_delistings")
+		.withIndex("by_makerUserId_and_at", (q) => q.eq("makerUserId", profileId))
+		.take(BATCH);
+	// What was done to the kit stays on record; whose it was goes.
+	for (const { _id } of delistings) {
+		await ctx.db.patch("kit_delistings", _id, { makerUserId: undefined });
+	}
+	return delistings.length === BATCH;
 }

@@ -210,6 +210,24 @@ describe("lib/shared, the values every client bundles", () => {
 			    "keptAtMaxChars": 200,
 			    "nameMaxChars": 60,
 			  },
+			  "KIT_REPORT": {
+			    "delistingsToPause": 3,
+			    "dueMs": 259200000,
+			    "emailMaxChars": 254,
+			    "noteMaxChars": 500,
+			    "pauseWindowMs": 7776000000,
+			    "seriousDueMs": 86400000,
+			  },
+			  "KIT_REPORT_REASONS": {
+			    "child_safety": "Child safety",
+			    "dangerous_advice": "Dangerous advice",
+			    "eating_disorders": "Eating disorders",
+			    "harassment": "Harassment",
+			    "medical_claims": "Medical claims",
+			    "private_info": "Someone's private information",
+			    "self_harm": "Suicide or self-harm",
+			    "something_else": "Something else",
+			  },
 			  "KIT_REVIEW": {
 			    "appealNoteMaxChars": 500,
 			    "dueMs": 259200000,
@@ -229,6 +247,12 @@ describe("lib/shared, the values every client bundles", () => {
 			    "something_else": "Something else, in the note",
 			    "substances": "It uses supplements, herbs, alcohol, drugs or caffeine as a fix",
 			  },
+			  "KIT_SERIOUS_REPORT_REASONS": [
+			    "self_harm",
+			    "eating_disorders",
+			    "dangerous_advice",
+			    "child_safety",
+			  ],
 			  "KIT_SHELF_LIMITS": {
 			    "kitsPerRail": 10,
 			    "lineMaxChars": 80,

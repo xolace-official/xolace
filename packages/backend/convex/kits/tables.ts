@@ -8,19 +8,54 @@ import {
 	kitItemValidator,
 	makerTypeValidator,
 	partnerApprovalValidator,
+	reportCaseStateValidator,
+	reportReasonValidator,
+	reportSurfaceValidator,
 	reviewKindValidator,
 	reviewNoticeValidator,
 	reviewReasonValidator,
 	reviewStateValidator,
 	shelfStateValidator,
+	standingNoticeValidator,
 } from "./validators";
 
 /**
  * Support kits (#1217). This file holds the tables the shelf, a kit's page
- * and an installed kit read, and its reviews; stats, reports and blocks join it
+ * and an installed kit read, its reviews and its reports; stats and blocks join it
  * in their own tickets, as new tables beside these.
  */
 export const kitsTables = {
+	/**
+	 * Each time a kit was delisted (#1247), by the team or by a serious report:
+	 * how many a maker had in 90 days, and how a relisting puts the kit back
+	 * (`./delist.ts`). Kept once it's over.
+	 */
+	kit_delistings: defineTable({
+		/** The admin who delisted it or upheld the report, by Clerk id. Unset while only a report has. */
+		admin: v.optional(v.string()),
+		at: v.number(),
+		/** A report did it and the team found nothing wrong: it never counts. */
+		dismissed: v.optional(v.literal(true)),
+		/** Set once the kit is back, relisted or fixed. */
+		endedAt: v.optional(v.number()),
+		/** Where the kit was, and goes back to: `none` was shared by link. */
+		from: v.union(v.literal("none"), v.literal("listed")),
+		kitId: v.id("kits"),
+		makerUserId: v.optional(v.id("emotional_profiles")),
+		/** What to fix, in the admin's words to its maker. */
+		note: v.optional(v.string()),
+		reason: v.optional(reviewReasonValidator),
+		/** Its place in the team's order, to give it back. */
+		shelfRank: v.optional(v.number()),
+	}).index("by_makerUserId_and_at", ["makerUserId", "at"]),
+
+	/** Kits someone reported and asked not to see on the shelf again (#1247). */
+	kit_hides: defineTable({
+		createdAt: v.number(),
+		emotionalProfileId: v.id("emotional_profiles"),
+		kitId: v.id("kits"),
+	}).index("by_emotionalProfileId_and_kitId", ["emotionalProfileId", "kitId"]),
+
 	/**
 	 * An installed kit: one per person and kit. It holds membership (which
 	 * item became which tool chain); the confirmed `tool` memory items
@@ -76,14 +111,15 @@ export const kitsTables = {
 
 	/**
 	 * A maker whose shelf submissions are paused (#1193): `pausedAt` set, with no
-	 * end, until an admin lifts it. Read by `./standing.ts`; written with
-	 * takedowns (#1248).
+	 * end, until an admin lifts it. Read and written in `./standing.ts`.
 	 */
 	kit_maker_standing: defineTable({
 		emotionalProfileId: v.id("emotional_profiles"),
 		pausedAt: v.optional(v.number()),
 		/** The admin's Clerk id; unset when the rules paused them. */
 		pausedBy: v.optional(v.string()),
+		/** Which rule paused them, when none of the team did. */
+		pausedFor: v.optional(v.literal("delistings")),
 	}).index("by_emotionalProfileId", ["emotionalProfileId"]),
 
 	/** The needs admin curates. An app hides a slug it doesn't know. */
@@ -102,17 +138,26 @@ export const kitsTables = {
 	 */
 	kit_notices: defineTable({
 		createdAt: v.number(),
+		/** The delisting it tells of: its reason and note are read from there. */
+		delistingId: v.optional(v.id("kit_delistings")),
 		/** Who reads it. */
 		emotionalProfileId: v.id("emotional_profiles"),
 		/**
 		 * `remixed`: someone made their own kit from this one (#1239). The others
-		 * are what a review of it decided (#1244, #1245).
+		 * are what a review of it decided (#1244, #1245), or what came of a report
+		 * (#1247), whose reader may be the one who sent it.
 		 */
-		kind: v.union(v.literal("remixed"), reviewNoticeValidator),
+		kind: v.union(
+			v.literal("remixed"),
+			reviewNoticeValidator,
+			standingNoticeValidator
+		),
 		kitId: v.id("kits"),
 		/** The review it tells of: its reason and note are read from there. */
 		reviewId: v.optional(v.id("kit_reviews")),
 		seenAt: v.optional(v.number()),
+		/** The version they reported, which names the kit: its maker's may be unsent. */
+		versionId: v.optional(v.id("kit_versions")),
 	}).index("by_emotionalProfileId_and_seenAt", [
 		"emotionalProfileId",
 		"seenAt",
@@ -145,6 +190,48 @@ export const kitsTables = {
 	}).index("by_emotionalProfileId", ["emotionalProfileId"]),
 
 	/**
+	 * The reports of one kit that are decided together (#1247): at most one open
+	 * per kit (`./reportCases.ts`).
+	 */
+	kit_report_cases: defineTable({
+		decidedAt: v.optional(v.number()),
+		/** The admin's Clerk id. */
+		decidedBy: v.optional(v.string()),
+		dueAt: v.number(),
+		kitId: v.id("kits"),
+		openedAt: v.number(),
+		/** One of its reports has a serious reason: the kit is off the shelf meanwhile. */
+		serious: v.boolean(),
+		state: reportCaseStateValidator,
+	})
+		.index("by_state_and_serious_and_dueAt", ["state", "serious", "dueAt"])
+		.index("by_kitId_and_state", ["kitId", "state"]),
+
+	/**
+	 * One report of a kit (#1247): one per person while its case is open, any
+	 * number from the web, where nobody is signed in.
+	 */
+	kit_reports: defineTable({
+		caseId: v.id("kit_report_cases"),
+		createdAt: v.number(),
+		/** From the web, to answer them. Deleted once the case is decided. */
+		email: v.optional(v.string()),
+		/** Set once the case is decided and whoever sent it was told. */
+		handledAt: v.optional(v.number()),
+		note: v.optional(v.string()),
+		reason: reportReasonValidator,
+		/** Never reaches a client or admin; unset from the web and once erased. */
+		reporterId: v.optional(v.id("emotional_profiles")),
+		/** With `something_else`: "Selling something or spam". */
+		spam: v.optional(v.literal(true)),
+		surface: reportSurfaceValidator,
+		/** The version they had in front of them. */
+		versionId: v.id("kit_versions"),
+	})
+		.index("by_caseId_and_handledAt", ["caseId", "handledAt"])
+		.index("by_reporterId_and_caseId", ["reporterId", "caseId"]),
+
+	/**
 	 * One submission to the shelf, or one appeal, and what was decided (#1193): the
 	 * record is the audit. One of kind `content_gone` nobody sent: the server opened
 	 * it (`./goneContent.ts`). It holds the version it was made for, which is what the reviewer sees
@@ -157,6 +244,8 @@ export const kitsTables = {
 		appealNote: v.optional(v.string()),
 		/** Set on an appeal (#1245): the rejection it asks to look at again. */
 		appealOf: v.optional(v.id("kit_reviews")),
+		/** Taken back by a delisting, not by its maker: an appeal may be sent again. */
+		calledOff: v.optional(v.literal(true)),
 		/** The wording of the three consents they gave, as submitted; unset on `content_gone`. */
 		consentVersion: v.optional(v.string()),
 		/** What the shelf will credit; the kit takes it on approval. */
@@ -220,6 +309,11 @@ export const kitsTables = {
 	kit_versions: defineTable({
 		coverKey: v.string(),
 		createdAt: v.number(),
+		/**
+		 * The kit was delisted while it said this, or later than this, and that
+		 * wasn't taken back: the model never reads it (`keptFromAi`, #1247).
+		 */
+		delistedAt: v.optional(v.number()),
 		forWhen: v.string(),
 		items: v.array(kitItemValidator),
 		kitId: v.id("kits"),
@@ -251,6 +345,8 @@ export const kitsTables = {
 		coverKey: v.string(),
 		createdAt: v.number(),
 		credit: v.optional(creditValidator),
+		/** Set while it's delisted (`./delist.ts`). */
+		delistingId: v.optional(v.id("kit_delistings")),
 		/** When a link to it was first made, kept once every link is closed. */
 		linkedAt: v.optional(v.number()),
 		/** When it went on the shelf: the order of "New on the shelf". */
@@ -284,8 +380,8 @@ export const kitsTables = {
 		/** Their submission or appeal that's waiting (#1244): no edits until it's decided or taken back. */
 		pendingReviewId: v.optional(v.id("kit_reviews")),
 		/**
-		 * What its maker last saved of a kit that's on the shelf (#1245), in review
-		 * or not. Nobody else sees it: an approval makes it the live version.
+		 * What its maker last saved of a kit that's on the shelf (#1245) or was
+		 * delisted (#1247), in review or not. Nobody else sees it: an approval makes it the live version.
 		 */
 		pendingVersionId: v.optional(v.id("kit_versions")),
 		/** The kit it was remixed from; read only through `./remix.ts`. */

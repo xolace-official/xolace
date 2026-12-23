@@ -6,10 +6,11 @@ import { savedVersion } from "./read";
 import { callOffReview } from "./reviews";
 
 /**
- * Takes a listed kit off the shelf, into the state it's left in, and calls off
- * whatever waits in the Queue about it. Copies people have stay. It leaves the
- * link's row, the credit and a version that waited as they are, since a delisted
- * kit may come back with them; `withdrawKit` ends those too.
+ * Takes a kit off the shelf, or a link-only one out of reach (`./delist.ts`), into
+ * the state it's left in, and calls off whatever waits in the Queue about it.
+ * Copies people have stay. It leaves the link's row, the credit and a version that
+ * waited as they are, since a delisted kit may come back with them; `withdrawKit`
+ * ends those too.
  */
 export async function leaveShelf(
 	ctx: MutationCtx,

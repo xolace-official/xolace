@@ -2,7 +2,11 @@ import { type Infer, v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { contentAvailable } from "./content";
-import { type ReviewNotice, reviewReasonValidator } from "./validators";
+import {
+	type ReviewNotice,
+	reviewReasonValidator,
+	type StandingNotice,
+} from "./validators";
 
 /**
  * A kit's reviews as its maker and the rules read them (#1244, #1245). Its
@@ -100,10 +104,27 @@ export async function turnedDown(
 }
 
 /** The shelf state a kit has to be in for this review to decide anything. */
-export const reviewedOn = ({ kind }: Pick<Doc<"kit_reviews">, "kind">) =>
-	kind === undefined ? ("none" as const) : ("listed" as const);
+export function reviewedOn({ kind }: Pick<Doc<"kit_reviews">, "kind">) {
+	if (kind === undefined) {
+		return "none" as const;
+	}
+	return kind === "fix" ? ("delisted" as const) : ("listed" as const);
+}
 
-/** Whether they ever appealed this rejection: once, and one taken back counts. */
+/** What a version sent for review now is, by where its kit stands. */
+export function kindSent({
+	shelf,
+}: Pick<Doc<"kits">, "shelf">): Pick<Doc<"kit_reviews">, "kind"> {
+	if (shelf === "listed") {
+		return { kind: "update" };
+	}
+	return shelf === "delisted" ? { kind: "fix" } : {};
+}
+
+/**
+ * Whether they ever appealed this rejection: once, and one taken back counts,
+ * but not one a delisting called off (#1247).
+ */
 async function appealedOnce(
 	ctx: QueryCtx,
 	rejection: Doc<"kit_reviews">
@@ -113,7 +134,7 @@ async function appealedOnce(
 		.withIndex("by_kitId_and_submittedAt", (q) =>
 			q.eq("kitId", rejection.kitId).gte("submittedAt", rejection.submittedAt)
 		)) {
-		if (review.appealOf === rejection._id) {
+		if (review.appealOf === rejection._id && !review.calledOff) {
 			return true;
 		}
 	}
@@ -172,18 +193,26 @@ const NOTICES = {
 		changes_asked: "changes_asked",
 		rejected: "rejected",
 	},
+	fix: {
+		approved: "relisted",
+		changes_asked: "changes_asked",
+		rejected: "rejected",
+	},
 	update: {
 		approved: "update_approved",
 		changes_asked: "update_changes_asked",
 		rejected: "update_rejected",
 	},
-} as const satisfies Record<string, Record<string, ReviewNotice | null>>;
+} as const satisfies Record<
+	string,
+	Record<string, ReviewNotice | StandingNotice | null>
+>;
 
 /** Which of the maker's notices a decision is; null when there's nothing to tell them. */
 export function noticeOf(
 	{ appealOf, kind }: Pick<Doc<"kit_reviews">, "appealOf" | "kind">,
 	outcome: keyof typeof NOTICES.first
-): ReviewNotice | null {
+): ReviewNotice | StandingNotice | null {
 	if (kind === "content_gone") {
 		return NOTICES.content[outcome];
 	}
@@ -231,6 +260,17 @@ async function contentAsked(
 	return null;
 }
 
+/** Whether a delisted kit's review was sent before it was, so about an earlier delisting. */
+async function beforeDelisting(
+	ctx: QueryCtx,
+	{ delistingId }: Doc<"kits">,
+	review: Doc<"kit_reviews"> | null
+): Promise<boolean> {
+	const delisting =
+		delistingId && (await ctx.db.get("kit_delistings", delistingId));
+	return delisting && review ? review.submittedAt < delisting.at : false;
+}
+
 /**
  * The review its maker still has something to hear of or do about: the one
  * that's waiting, else the last that didn't approve. On the shelf a decision on
@@ -244,8 +284,11 @@ export async function openReviewOf(
 ): Promise<Doc<"kit_reviews"> | null> {
 	const latest = await latestReview(ctx, kit);
 	if (kit.shelf !== "listed") {
-		// One of an update was about the kit on the shelf: it has since left.
-		return latest?.state === "approved" || latest?.kind === "update"
+		// One of another kind was about the kit where it was before: on the shelf,
+		// or delisted another time.
+		return latest?.state === "approved" ||
+			(latest && reviewedOn(latest) !== kit.shelf) ||
+			(await beforeDelisting(ctx, kit, latest))
 			? null
 			: latest;
 	}

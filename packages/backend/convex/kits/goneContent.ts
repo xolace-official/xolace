@@ -74,7 +74,10 @@ export async function dropContentReview(
 }
 
 /** Brings one listed kit's content review in line with what's gone now. */
-async function checkKit(ctx: MutationCtx, kit: Doc<"kits">): Promise<void> {
+export async function checkContent(
+	ctx: MutationCtx,
+	kit: Doc<"kits">
+): Promise<void> {
 	const version =
 		kit.liveVersionId && (await ctx.db.get("kit_versions", kit.liveVersionId));
 	if (!version) {
@@ -121,7 +124,7 @@ export const sweep = internalMutation({
 			.withIndex("by_shelf_and_listedAt", (q) => q.eq("shelf", "listed"))
 			.paginate({ cursor: cursor ?? null, numItems: KITS_PER_RUN });
 		for (const kit of page) {
-			await checkKit(ctx, kit);
+			await checkContent(ctx, kit);
 		}
 		if (!isDone) {
 			await ctx.scheduler.runAfter(0, internal.kits.goneContent.sweep, {

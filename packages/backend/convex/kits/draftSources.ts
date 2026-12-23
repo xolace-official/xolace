@@ -7,12 +7,12 @@ import { entriesMatching, queryWords } from "../library/search";
 import { memoryAccess, type ToolForKit, toolsForKit } from "../memory/gate";
 import { contentAvailable } from "./content";
 import {
-	entryUnchecked,
+	entryKeptFromAi,
 	installOf,
 	KEPT_FOR_COPIES,
 	sayableItem,
 } from "./installItems";
-import { linkOnlyTo } from "./links";
+import { keptFromAi, linkOnlyTo } from "./links";
 import { itemsShown } from "./page";
 import type { draftToolValidator, KitItem } from "./validators";
 
@@ -245,8 +245,8 @@ async function remixedItem(
  * words (`sayableItem`).
  *
  * `unchecked` keys the items whose words Xolace never checked for them
- * (`entryUnchecked`, as Talk asks): a link-only kit's, or a version never
- * reviewed. The draft keeps those away from the model, since a stranger's
+ * (`entryKeptFromAi`, as Talk asks): a link-only kit's, a version never
+ * reviewed, or one that was delisted (#1247). The draft keeps those away from the model, since a stranger's
  * words never steer someone else's session (#1189).
  */
 export async function remixedItems(
@@ -274,10 +274,11 @@ export async function remixedItems(
 		tools.push({ ...started, picked });
 		room -= picked ? 1 : 0;
 		const entry = install.items.find((e) => e.itemKey === item.itemKey);
-		const neverChecked = entry
-			? await entryUnchecked(ctx, original, entry)
-			: linkOnlyTo(kit, version, profileId);
-		if (neverChecked) {
+		const kept = entry
+			? await entryKeptFromAi(ctx, original, entry)
+			: linkOnlyTo(kit, version, profileId) ||
+				keptFromAi(kit, version, profileId);
+		if (kept) {
 			unchecked.push(item.itemKey);
 		}
 	}

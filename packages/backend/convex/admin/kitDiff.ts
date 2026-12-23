@@ -1,7 +1,7 @@
 import { type Infer, v } from "convex/values";
 import type { Doc } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
-import { clientItem } from "../kits/read";
+import { clientItem, keepsLive } from "../kits/read";
 import { sameAction, saysSame } from "../kits/updates";
 import { clientItemValidator } from "../kits/validators";
 import { needsOf } from "./enteredKit";
@@ -87,16 +87,14 @@ const sharedOrder = (of: Version, other: Version): string => {
 		.join(" ");
 };
 
-/** Null unless `version` waits to replace one that's on the shelf. */
+/** Null unless `version` waits to replace one that's on the shelf, or was delisted. */
 export async function kitDiff(
 	ctx: QueryCtx,
 	kit: Doc<"kits">,
 	version: Version
 ): Promise<KitDiff | null> {
 	const live =
-		kit.shelf === "listed" &&
-		kit.liveVersionId &&
-		kit.liveVersionId !== version._id
+		keepsLive(kit) && kit.liveVersionId && kit.liveVersionId !== version._id
 			? await ctx.db.get("kit_versions", kit.liveVersionId)
 			: null;
 	if (!live) {

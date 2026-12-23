@@ -17,15 +17,11 @@ import {
 	triggerTypeValidator,
 } from "../lib/validators";
 import {
-	allowlisted,
-	emailConfigured,
-	emailSender,
-	emailTestMode,
-	TEST_MODE_RECIPIENT,
-} from "../outreach/email/config";
-import { resendClient } from "../outreach/email/resend";
-
-const TRAILING_SLASHES = /\/+$/;
+	formatTime,
+	type StaffAlert,
+	sendStaffAlert,
+	staffInbox,
+} from "../outreach/email/staff";
 
 export async function scheduleEscalationAlert(
 	ctx: MutationCtx,
@@ -68,8 +64,7 @@ export const facts = internalQuery({
 export const send = internalAction({
 	args: { eventId: v.id("escalation_events") },
 	handler: async (ctx, { eventId }) => {
-		const inbox = process.env.ESCALATION_ALERT_TO?.trim();
-		if (!(inbox && emailConfigured() && allowlisted(inbox))) {
+		if (!staffInbox()) {
 			return null;
 		}
 		const event = await ctx.runQuery(internal.escalation.alert.facts, {
@@ -78,69 +73,32 @@ export const send = internalAction({
 		if (!event) {
 			return null;
 		}
-		await resendClient().sendEmail(ctx, {
-			...emailSender(),
+		await sendStaffAlert(ctx, {
 			...renderAlert(eventId, event),
 			idempotencyKey: `escalation_event:${eventId}`,
-			to: emailTestMode() ? TEST_MODE_RECIPIENT : inbox,
 		});
 		return null;
 	},
 	returns: v.null(),
 });
 
-const formatTime = (ms: number) =>
-	`${new Date(ms).toISOString().slice(0, 16).replace("T", " ")} UTC`;
-
-function adminLink(eventId: Id<"escalation_events">): string | null {
-	const base = process.env.ADMIN_APP_URL?.trim().replace(TRAILING_SLASHES, "");
-	return base ? `${base}/escalations/${eventId}` : null;
-}
-
-const escapeHtml = (value: string) =>
-	value
-		.replaceAll("&", "&amp;")
-		.replaceAll("<", "&lt;")
-		.replaceAll(">", "&gt;")
-		.replaceAll('"', "&quot;");
-
 function renderAlert(
 	eventId: Id<"escalation_events">,
 	event: Facts
-): { html: string; subject: string; text: string } {
+): Omit<StaffAlert, "idempotencyKey"> {
 	const source = ESCALATION_SOURCE_LABELS[event.source];
 	const trigger = ESCALATION_TRIGGER_LABELS[event.triggerType];
-	const rows: [string, string][] = [
-		["From", source],
-		["Trigger", trigger],
-		["Confidence", event.triggerConfidence.toFixed(2)],
-		["App did", ESCALATION_ACTION_LABELS[event.actionTaken]],
-		["Raised", formatTime(event.createdAt)],
-	];
-	const link = adminLink(eventId);
-	const open = link
-		? `Review it in admin: ${link}`
-		: "Review it in admin, under Escalations.";
-	const text = [
-		"The safeguard raised an escalation event.",
-		"",
-		...rows.map(([name, value]) => `${name}: ${value}`),
-		"",
-		open,
-	].join("\n");
-	const table = rows
-		.map(
-			([name, value]) =>
-				`<tr><td style="padding:2px 12px 2px 0;color:#666">${name}</td><td>${escapeHtml(value)}</td></tr>`
-		)
-		.join("");
-	const action = link
-		? `<p><a href="${escapeHtml(link)}">Review it in admin</a><br>${escapeHtml(link)}</p>`
-		: "<p>Review it in admin, under Escalations.</p>";
-	const html = `<p>The safeguard raised an <strong>escalation event</strong>.</p><table>${table}</table>${action}`;
 	return {
-		html,
+		lead: ["The safeguard raised an ", "escalation event"],
+		path: `/escalations/${eventId}`,
+		rows: [
+			["From", source],
+			["Trigger", trigger],
+			["Confidence", event.triggerConfidence.toFixed(2)],
+			["App did", ESCALATION_ACTION_LABELS[event.actionTaken]],
+			["Raised", formatTime(event.createdAt)],
+		],
+		screen: "Escalations",
 		subject: `Escalation: ${source}, ${trigger.toLowerCase()}`,
-		text,
 	};
 }

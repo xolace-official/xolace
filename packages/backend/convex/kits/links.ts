@@ -145,6 +145,26 @@ export async function restoredFrom(
 }
 
 /**
+ * Whether anything they removed from their copy may come back now: not from a
+ * delisted kit, whose words nobody new should get, but to its maker (#1247).
+ */
+export const mayAddBack = (
+	kit: Pick<Doc<"kits">, "makerUserId" | "shelf">,
+	profileId: Id<"emotional_profiles">
+): boolean => kit.shelf !== "delisted" || kit.makerUserId === profileId;
+
+/**
+ * Whether the model must not read this version's words for this person: someone
+ * else's, and delisted while it said them (#1247). They stay out until it's
+ * relisted; a copy that never took the fixed version keeps them out for good.
+ */
+export const keptFromAi = (
+	kit: Pick<Doc<"kits">, "makerUserId">,
+	version: Pick<Doc<"kit_versions">, "delistedAt">,
+	profileId: Id<"emotional_profiles">
+): boolean => kit.makerUserId !== profileId && version.delistedAt !== undefined;
+
+/**
  * Whether a kit off the shelf says, in this version, words Xolace never checked:
  * so to whoever looks, its maker too. Once reviewed they stay checked, whatever
  * the kit does next (#1246).
@@ -152,7 +172,9 @@ export async function restoredFrom(
 export const offShelfUnchecked = (
 	kit: Pick<Doc<"kits">, "shelf">,
 	version: Pick<Doc<"kit_versions">, "reviewedAt">
-): boolean => kit.shelf === "none" && version.reviewedAt === undefined;
+): boolean =>
+	(kit.shelf === "none" || kit.shelf === "delisted") &&
+	version.reviewedAt === undefined;
 
 /**
  * Whether this version is link-only to this person: words Xolace never checked,

@@ -2,7 +2,10 @@ import { ConvexError, type Infer } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { contentAvailable } from "../kits/content";
+import { endDelisting } from "../kits/delist";
 import { dropContentReview } from "../kits/goneContent";
+import { keepsLive } from "../kits/read";
+import { openCaseOf } from "../kits/reportCases";
 import { reviewedOn } from "../kits/reviews";
 import { markSent } from "../kits/share";
 import type { ReviewOutcome, reviewReasonValidator } from "../kits/validators";
@@ -23,6 +26,9 @@ async function approvable(
 	const version = await ctx.db.get("kit_versions", review.versionId);
 	if (!version || kit.shelf !== reviewedOn(review)) {
 		throw refuse("review_closed", "This kit can't go on the shelf any more");
+	}
+	if (await openCaseOf(ctx, kit._id)) {
+		throw refuse("report_open", "This kit was reported: decide that first");
 	}
 	const { makerUserId } = review;
 	const maker =
@@ -81,7 +87,8 @@ async function madeNewest(
  * of the version that was live, on its spot on the shelf, and is offered to
  * everyone who has the kit (`newerVersion`). What the maker saved after a version
  * that only an appeal got through waits to be sent, as any change to a listed
- * kit does (#1245).
+ * kit does (#1245). A fix puts a delisted kit back in its place, with the date it
+ * first had, and what was wrong with the version before stays so (#1247).
  */
 export async function listOnShelf(
 	ctx: MutationCtx,
@@ -94,8 +101,9 @@ export async function listOnShelf(
 		item.kind === "piece" ? [item.contentKey] : []
 	);
 	const listed = kit.shelf === "listed";
+	const delisting = await endDelisting(ctx, kit, now);
 	// Off the shelf the live version is just what they last saved.
-	const saved = listed ? kit.pendingVersionId : kit.liveVersionId;
+	const saved = keepsLive(kit) ? kit.pendingVersionId : kit.liveVersionId;
 	const liveVersionId = await madeNewest(ctx, version, now);
 	await markSent(ctx, liveVersionId, now);
 	// The words were checked in the version they were sent in too, and in the one
@@ -106,8 +114,11 @@ export async function listOnShelf(
 		...(listed && kit.liveVersionId ? [kit.liveVersionId] : []),
 	]) {
 		const checked = await ctx.db.get("kit_versions", id);
-		if (checked && checked.reviewedAt === undefined) {
-			await ctx.db.patch("kit_versions", id, { reviewedAt: now });
+		if (checked) {
+			await ctx.db.patch("kit_versions", id, {
+				delistedAt: undefined,
+				reviewedAt: checked.reviewedAt ?? now,
+			});
 		}
 	}
 	await dropContentReview(ctx, kit);
@@ -115,12 +126,13 @@ export async function listOnShelf(
 		agreedPieces: [...new Set([...(kit.agreedPieces ?? []), ...pieces])],
 		coverKey: version.coverKey,
 		credit: review.credit,
-		listedAt: listed ? kit.listedAt : now,
+		listedAt: listed || delisting?.from === "listed" ? kit.listedAt : now,
 		liveVersionId,
 		needs: needsOf(kit, version),
 		nothingLeft: undefined,
 		pendingVersionId: saved === version._id ? undefined : saved,
 		shelf: "listed",
+		...(delisting ? { shelfRank: delisting.shelfRank } : {}),
 		withdrawnAt: undefined,
 	});
 }

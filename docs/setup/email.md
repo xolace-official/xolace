@@ -124,6 +124,16 @@ the response. The alert never says who it was; the event's page in admin does (p
 id, Clerk user id, session), behind the admin role, so staff can find the person when
 a life may depend on it.
 
+## Kit report alerts
+
+A serious report (suicide or self-harm, eating disorders, dangerous advice, child
+safety) takes a kit off the shelf at once and emails `ESCALATION_ALERT_TO`, so an admin
+decides within 24 hours (#1247). It says the reason, where the report came from and the
+time, with a link to `<ADMIN_APP_URL>/kits/reports/<id>`: never the kit's words, its
+maker, or who reported it. One email per case, however many reports it gets. The rest
+wait 72 hours in admin's **Reports** and send nothing. `kits/reportAlert.ts` sends it, on
+the same terms as an escalation alert.
+
 ## Bounces and spam complaints
 
 Resend tells each deployment what happened to an email through a webhook at
@@ -210,7 +220,7 @@ Set per deployment in the Convex dashboard (staging, prod) or with `bunx convex 
 | `EMAIL_ALLOWLIST` | unset | yes | unset | Comma-separated staff addresses, compared case-insensitively. Unset means anyone. |
 | `CLERK_SECRET_KEY` | yes | yes | yes | Already set for account deletion; the adapter reads addresses with it. |
 | `FEEDBACK_ALERT_TO` | yes | optional | unset | The team inbox told about each product feedback item ([alerts](#product-feedback-alerts)). Unset means no alert. On staging it must also be on `EMAIL_ALLOWLIST`. |
-| `ESCALATION_ALERT_TO` | yes | optional | unset | The staff inbox told about each new escalation event ([alerts](#escalation-alerts)). Unset means no alert. On staging it must also be on `EMAIL_ALLOWLIST`. |
+| `ESCALATION_ALERT_TO` | yes | optional | unset | The staff inbox told about each new escalation event ([alerts](#escalation-alerts)) and each kit a serious report took off the shelf ([alerts](#kit-report-alerts)). Unset means no alert. On staging it must also be on `EMAIL_ALLOWLIST`. |
 | `ADMIN_APP_URL` | yes | optional | unset | Admin's base URL for that deployment, for the alerts' links (e.g. the admin domain, no trailing path). Unset, an alert names the page instead. |
 
 ## One-time setup (product owner)

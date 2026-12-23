@@ -191,3 +191,51 @@ export async function edit(u: SeededUser, kitId: string, name: string) {
 		kitId,
 	});
 }
+
+/** A kit of `maker`'s that's on the shelf. */
+export async function listed(
+	maker: SeededUser,
+	more: Partial<typeof KIT> = {}
+) {
+	const { kitId, reviewId } = await submitted(maker, more);
+	await decide(maker, reviewId);
+	return kitId;
+}
+
+export async function add(u: SeededUser, kitId: Id<"kits">) {
+	const added = await u.t.mutation(api.kits.install.add, {
+		kitId,
+		source: "shelf",
+	});
+	if (!added.ok) {
+		throw new Error(added.code);
+	}
+	return added.installId;
+}
+
+/** The maker sends the version they saved last by link, and `u` adds it from there. */
+export async function addByLink(
+	maker: SeededUser,
+	u: SeededUser,
+	kitId: Id<"kits">
+) {
+	const shareId = "a".repeat(24);
+	await maker.root.run(async (ctx) => {
+		await ctx.db.insert("kit_links", {
+			createdAt: NOW,
+			kitId,
+			sentVersionId: (await ctx.db.get("kits", kitId))?.liveVersionId,
+			shareId,
+		});
+		await ctx.db.patch("kits", kitId, { linkedAt: NOW });
+	});
+	const added = await u.t.mutation(api.kits.install.add, {
+		acknowledgedUnreviewed: true,
+		shareId,
+		source: "link_in_app",
+	});
+	if (!added.ok) {
+		throw new Error(added.code);
+	}
+	return added.installId;
+}

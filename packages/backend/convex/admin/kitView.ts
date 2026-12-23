@@ -5,7 +5,7 @@ import { contentAvailable } from "../kits/content";
 import { curatedNeeds } from "../kits/curation";
 import { clientItem } from "../kits/read";
 import { sentByMaker } from "../kits/reviews";
-import { makerPaused } from "../kits/standing";
+import { delistedTimes, makerPaused } from "../kits/standing";
 import {
 	clientItemValidator,
 	clientNeedValidator,
@@ -26,6 +26,7 @@ import { needsOf } from "./enteredKit";
  */
 
 const MAKER_COUNT_MAX = 200;
+const DELISTINGS_SHOWN = 20;
 
 export const staffNeedValidator = v.object({
 	...clientNeedValidator.fields,
@@ -141,11 +142,10 @@ export const staffReview = (
 
 export const staffMakerValidator = v.object({
 	/**
-	 * Kits of theirs that are delisted now. #1228 asks for delistings in the last
-	 * 90 days: that needs when each happened, which nothing records until
-	 * delisting is built (#1247), so nothing here may call it that yet.
+	 * When kits of theirs were delisted, newest first, as the pause rule counts
+	 * them: the browser counts the last 90 days, since a query can't read the clock.
 	 */
-	delisted: v.number(),
+	delistedAt: v.array(v.number()),
 	/** Their past reviews, by what was decided. */
 	past: v.object({
 		approved: v.number(),
@@ -164,8 +164,8 @@ export async function staffMaker(
 	type: Doc<"kits">["makerType"],
 	profileId: Id<"emotional_profiles"> | undefined
 ): Promise<Infer<typeof staffMakerValidator>> {
-	const maker = {
-		delisted: 0,
+	const maker: Infer<typeof staffMakerValidator> = {
+		delistedAt: [],
 		past: { approved: 0, changesAsked: 0, rejected: 0 },
 		paused: false,
 		takenDown: 0,
@@ -200,7 +200,9 @@ export async function staffMaker(
 		).length;
 	return {
 		...maker,
-		delisted: await off("delisted"),
+		delistedAt: await delistedTimes(ctx, profileId, {
+			limit: DELISTINGS_SHOWN,
+		}),
 		past: {
 			approved: await decided("approved"),
 			changesAsked: await decided("changes_asked"),

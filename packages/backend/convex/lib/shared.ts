@@ -450,6 +450,43 @@ export const KIT_REVIEW_REASONS = {
 } as const;
 export type KitReviewReason = keyof typeof KIT_REVIEW_REASONS;
 
+/** Reporting a kit, and what follows (#1247, #1193). */
+export const KIT_REPORT = {
+	/** This many delistings within `pauseWindowMs` pause a maker's submissions. */
+	delistingsToPause: 3,
+	/** A report is decided within this, */
+	dueMs: 3 * DAY_MS,
+	emailMaxChars: 254,
+	noteMaxChars: 500,
+	pauseWindowMs: 90 * DAY_MS,
+	/** and a serious one, which delists the kit meanwhile, within this. */
+	seriousDueMs: DAY_MS,
+} as const;
+
+/**
+ * What a kit can be reported for: the list in the review rules, as staff read it.
+ * An app asks in its own friendlier words and sends one of these.
+ */
+export const KIT_REPORT_REASONS = {
+	child_safety: "Child safety",
+	dangerous_advice: "Dangerous advice",
+	eating_disorders: "Eating disorders",
+	harassment: "Harassment",
+	medical_claims: "Medical claims",
+	private_info: "Someone's private information",
+	self_harm: "Suicide or self-harm",
+	something_else: "Something else",
+} as const;
+export type KitReportReason = keyof typeof KIT_REPORT_REASONS;
+
+/** The ones that take a kit off the shelf before anyone has looked. */
+export const KIT_SERIOUS_REPORT_REASONS = [
+	"self_harm",
+	"eating_disorders",
+	"dangerous_advice",
+	"child_safety",
+] as const satisfies readonly KitReportReason[];
+
 /** What the team writes on the shelf (#1237), kept short enough for a phone. */
 export const KIT_SHELF_LIMITS = {
 	/** Also the most the season's pick holds: a rail shows no more. */

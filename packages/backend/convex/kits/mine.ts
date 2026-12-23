@@ -95,7 +95,8 @@ export const list = query({
  * shelf is `listed` but while a new version is reviewed (`update_in_review`, or
  * `appeal`) or something is asked of its maker (`changes_asked`): a rejected
  * update leaves it as it was (#1245). `content_gone` is one closed because
- * nothing in it opens any more.
+ * nothing in it opens any more. A delisted one is `delisted` until a fix of it is
+ * in review, whatever that asked for: the page says.
  */
 export async function madeState(
 	ctx: QueryCtx,
@@ -105,7 +106,7 @@ export async function madeState(
 		return "draft";
 	}
 	const onShelf = kit.shelf === "listed";
-	if (!onShelf && kit.shelf !== "none") {
+	if (!onShelf && kit.shelf !== "none" && kit.shelf !== "delisted") {
 		return kit.shelf;
 	}
 	const review = await openReviewOf(ctx, kit);
@@ -114,6 +115,9 @@ export async function madeState(
 			return "appeal";
 		}
 		return onShelf ? "update_in_review" : "in_review";
+	}
+	if (kit.shelf === "delisted") {
+		return kit.shelf;
 	}
 	if (onShelf && kit.nothingLeft) {
 		return "content_gone";

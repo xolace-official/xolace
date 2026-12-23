@@ -5,8 +5,8 @@ import { localDay } from "../ai/context";
 import { contentAvailable } from "../kits/content";
 import { activeExercises, exerciseName } from "../kits/draftSources";
 import { keptKit, stableKeys } from "../kits/kept";
-import { savedVersion } from "../kits/read";
-import { callOffReview, decidedOn } from "../kits/reviews";
+import { keepsLive, savedVersion } from "../kits/read";
+import { callOffReview, decidedOn, kindSent } from "../kits/reviews";
 import { sameKit } from "../kits/updates";
 import {
 	type KitCredit,
@@ -189,7 +189,7 @@ async function sendToQueue(
 		...credited,
 		dueAt: now + KIT_REVIEW.dueMs,
 		enteredBy,
-		...(kit.shelf === "listed" ? { kind: "update" as const } : {}),
+		...kindSent(kit),
 		kitId: kit._id,
 		makerType: kit.makerType,
 		state: "waiting",
@@ -275,7 +275,7 @@ async function justTurnedDown(
 
 /**
  * Enters a new version of a team or partner kit, from the last one saved. On the
- * shelf the kit stays as it is until another admin approves this one; one still
+ * shelf or delisted the kit stays as it is until another admin approves this one; one still
  * waiting is called off, so there's one to decide on. Its needs go with it:
  * they're the kit's once this version is approved.
  */
@@ -293,7 +293,7 @@ export const enterVersion = adminMutation({
 		if (!(kit && saved && isEntered(kit))) {
 			throw refuse("not_entered", "Only its maker can change this kit");
 		}
-		if (kit.shelf !== "none" && kit.shelf !== "listed") {
+		if (kit.shelf !== "none" && !keepsLive(kit)) {
 			throw refuse("not_entered", "This kit was taken off the shelf");
 		}
 		if (saved._id !== from) {
@@ -315,7 +315,7 @@ export const enterVersion = adminMutation({
 			);
 		}
 		const live =
-			kit.shelf === "listed" && kit.liveVersionId
+			keepsLive(kit) && kit.liveVersionId
 				? await ctx.db.get("kit_versions", kit.liveVersionId)
 				: null;
 		if (
@@ -324,7 +324,12 @@ export const enterVersion = adminMutation({
 			kept.needs.join() === kit.needs.join() &&
 			partnerName(kit.credit) === partnerName(credited.credit)
 		) {
-			throw refuse("unchanged", "This is what's on the shelf already");
+			throw refuse(
+				"unchanged",
+				kit.shelf === "listed"
+					? "This is what's on the shelf already"
+					: "This is what was taken off the shelf: change it first"
+			);
 		}
 		await callOffReview(ctx, kit);
 		const newest = await ctx.db

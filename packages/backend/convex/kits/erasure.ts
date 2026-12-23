@@ -1,6 +1,7 @@
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { anyKitToolInstall } from "../memory/items";
+import { delistingOf } from "./delist";
 import { openLinkOf, withdrawLink } from "./links";
 import { neverShared } from "./neverShared";
 import { dropMakerTools } from "./ownTools";
@@ -192,6 +193,14 @@ export async function drainUnsharedKits(
 			.withIndex("by_maker_and_shelf", (q) =>
 				q.eq("makerUserId", profileId).eq("shelf", shelf)
 			)) {
+			// One shared by link closes for good, delisted or not.
+			if (
+				(await delistingOf(ctx, kit))?.from === "none" &&
+				(await openLinkOf(ctx, kit._id))
+			) {
+				await withdrawLink(ctx, kit._id);
+				changed += 1;
+			}
 			changed += await dropUnsentVersions(ctx, kit);
 			if (changed >= BATCH) {
 				return true;
@@ -204,7 +213,8 @@ export async function drainUnsharedKits(
 /**
  * Account deletion: the kits a person shared stay with everyone who installed
  * them, credited to "a former maker", and lose the maker's id, once
- * `drainUnsharedKits` has taken the rest. One on the shelf is withdrawn. Returns true while more remain.
+ * `drainUnsharedKits` has taken the rest. One on the shelf is withdrawn, and a
+ * delisted one can only go back to the copies people have. Returns true while more remain.
  */
 export async function releaseKitsForDeletion(
 	ctx: MutationCtx,
@@ -223,6 +233,11 @@ export async function releaseKitsForDeletion(
 	for (const kit of made) {
 		if (kit.shelf === "listed") {
 			await withdrawKit(ctx, kit);
+		}
+		// It stays delisted, but with its maker gone it never goes back on the shelf.
+		if (kit.delistingId) {
+			await withdrawLink(ctx, kit._id);
+			await ctx.db.patch("kit_delistings", kit.delistingId, { from: "none" });
 		}
 		await ctx.db.patch("kits", kit._id, {
 			credit: { kind: "former" },

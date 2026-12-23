@@ -6,6 +6,7 @@ import { clientNow, queryNowArg } from "../lib/queryClock";
 import { memoryAccess } from "../memory/gate";
 import { xolacerOpenTo } from "../xolacerChat";
 import { contentAvailable } from "./content";
+import { delistingOf } from "./delist";
 import {
 	installedReachOut,
 	installedReachOutValidator,
@@ -15,12 +16,13 @@ import {
 	makersItem,
 	shownUnchecked,
 } from "./installItems";
-import { linkedKit, restoredFrom, sentLinkOf } from "./links";
+import { linkedKit, mayAddBack, restoredFrom, sentLinkOf } from "./links";
 import { neverShared } from "./neverShared";
 import {
 	type ClientItem,
 	clientItem,
 	clientNeeds,
+	keepsLive,
 	listedKit,
 	ownKit,
 } from "./read";
@@ -35,6 +37,7 @@ import {
 	type InstallItem,
 	type KitItem,
 	remixOfValidator,
+	reviewReasonValidator,
 } from "./validators";
 
 const closed = { kind: "closed" as const };
@@ -202,6 +205,18 @@ async function installedTools(
 	return tools;
 }
 
+/**
+ * That their kit was delisted (#1247): by the team, with what to fix, or by a
+ * report nobody has looked at yet, which is all it says. `linkOnly` when it was
+ * shared by link and not on the shelf.
+ */
+const delistedValidator = v.object({
+	by: v.union(v.literal("report"), v.literal("team")),
+	linkOnly: v.optional(v.literal(true)),
+	note: v.optional(v.string()),
+	reason: v.optional(reviewReasonValidator),
+});
+
 const pageFields = {
 	/** A kit of theirs they may change (`kits.make.saveVersion`, #1243). */
 	canEdit: v.optional(v.literal(true)),
@@ -209,6 +224,8 @@ const pageFields = {
 	canShare: v.boolean(),
 	/** They may put it on the shelf (`kits.review.start`, #1244). */
 	canSubmit: v.optional(v.literal(true)),
+	/** A kit of theirs that's off the shelf, its link closed, until it's fixed. */
+	delisted: v.optional(delistedValidator),
 	/** Their copy, when they've added the kit. */
 	installed: v.optional(
 		v.object({
@@ -262,7 +279,8 @@ const pageFields = {
 
 /**
  * What they removed from their copy, by key: what `restoreItem` can give back,
- * and what's gone, dropped by the maker since, which isn't drawn at all.
+ * and what's gone, dropped by the maker since or the kit delisted, which isn't
+ * drawn at all.
  */
 async function removedItems(
 	ctx: QueryCtx,
@@ -270,7 +288,10 @@ async function removedItems(
 	install: Doc<"kit_installs">
 ): Promise<{ canComeBack: string[]; gone: ReadonlySet<string> }> {
 	const keys = install.items.filter((e) => e.removed).map((e) => e.itemKey);
-	const from = keys.length > 0 ? await restoredFrom(ctx, kit, install) : null;
+	const from =
+		keys.length > 0 && mayAddBack(kit, install.emotionalProfileId)
+			? await restoredFrom(ctx, kit, install)
+			: null;
 	const has = (key: string) =>
 		from?.items.some((item) => item.itemKey === key) === true;
 	return {
@@ -281,17 +302,20 @@ async function removedItems(
 
 /**
  * Whether its maker has a version to send. Off the shelf a rejection stands but
- * for an appeal; on it, there's only something to send once they saved a version
+ * for an appeal; on it or delisted, there's only something to send once they saved a version
  * that nobody has decided on yet, or that another name could settle (#1245).
  */
 async function maySend(ctx: QueryCtx, kit: Doc<"kits">): Promise<boolean> {
-	if (kit.shelf !== "listed") {
+	if (!keepsLive(kit)) {
 		return !(await turnedDown(ctx, kit));
 	}
 	const version =
 		kit.pendingVersionId &&
 		(await ctx.db.get("kit_versions", kit.pendingVersionId));
 	if (!version) {
+		return false;
+	}
+	if (kit.shelf === "delisted" && (await turnedDown(ctx, kit))) {
 		return false;
 	}
 	const decided = await alreadyReviewed(ctx, { kit, version });
@@ -305,6 +329,7 @@ async function makersOwn(
 ): Promise<{
 	canEdit?: true;
 	canSubmit?: true;
+	delisted?: Infer<typeof delistedValidator>;
 	neverShared?: true;
 	nothingLeft?: true;
 	onShelf?: true;
@@ -312,7 +337,7 @@ async function makersOwn(
 	sharing?: true;
 	unsent?: true;
 }> {
-	if (kit.shelf !== "none" && kit.shelf !== "listed") {
+	if (kit.shelf !== "none" && !keepsLive(kit)) {
 		return {};
 	}
 	const review = await reviewNews(ctx, kit);
@@ -329,6 +354,18 @@ async function makersOwn(
 			...told,
 			...(kit.nothingLeft ? { nothingLeft: true } : {}),
 			onShelf: true,
+		};
+	}
+	const delisting = await delistingOf(ctx, kit);
+	if (delisting) {
+		const { admin, from, note, reason } = delisting;
+		return {
+			...told,
+			delisted: {
+				by: admin ? "team" : "report",
+				...(from === "none" ? { linkOnly: true } : {}),
+				...(admin ? { note, reason } : {}),
+			},
 		};
 	}
 	const link = await sentLinkOf(ctx, kit._id);
@@ -353,7 +390,7 @@ async function xolacerBehind(
 ): Promise<{ xolacerProfileId?: Id<"emotional_profiles"> }> {
 	const open =
 		makerUserId &&
-		shelf !== "none" &&
+		shelf === "listed" &&
 		(await xolacerOpenTo(ctx, viewerId, makerUserId));
 	return open ? { xolacerProfileId: makerUserId } : {};
 }

@@ -1,0 +1,204 @@
+import type { Doc, Id } from "../_generated/dataModel";
+import type { MutationCtx, QueryCtx } from "../_generated/server";
+import { checkContent } from "./goneContent";
+import { openLinkOf } from "./links";
+import { noteStanding } from "./notices";
+import { liftForDismissed, pauseForDelistings } from "./standing";
+import { leaveShelf } from "./withdraw";
+
+/**
+ * A delisting and the way back (#1247, #1193): the kit is off the shelf and its
+ * link opens nothing until it's relisted, or a changed version of it is approved
+ * (a `fix` review). The link's row stays open and so do the copies people have.
+ * On the shelf or off it, while it's delisted `liveVersionId` is the version
+ * others had and `pendingVersionId` what its maker saved since.
+ */
+
+/** The team's words to the maker, once an admin has looked. */
+type Why = Pick<Doc<"kit_delistings">, "admin" | "note" | "reason">;
+
+export const delistingOf = async (
+	ctx: QueryCtx,
+	{ delistingId }: Pick<Doc<"kits">, "delistingId">
+): Promise<Doc<"kit_delistings"> | null> =>
+	delistingId ? await ctx.db.get("kit_delistings", delistingId) : null;
+
+const versionsOf = (ctx: QueryCtx, kitId: Id<"kits">) =>
+	ctx.db
+		.query("kit_versions")
+		.withIndex("by_kit_and_number", (q) => q.eq("kitId", kitId))
+		.order("desc");
+
+/** The version of a kit off the shelf that others had: what its link opened, else the last sent. */
+async function versionOthersHad(
+	ctx: QueryCtx,
+	kit: Doc<"kits">
+): Promise<Id<"kit_versions"> | undefined> {
+	const link = await openLinkOf(ctx, kit._id);
+	if (link?.sentVersionId) {
+		return link.sentVersionId;
+	}
+	for await (const version of versionsOf(ctx, kit._id)) {
+		if (version.sentAt !== undefined) {
+			return version._id;
+		}
+	}
+	return kit.liveVersionId;
+}
+
+/** Marks what it said until now, so no copy of it reaches the model (`keptFromAi`). */
+async function markVersions(
+	ctx: MutationCtx,
+	kitId: Id<"kits">,
+	liveVersionId: Id<"kit_versions"> | undefined,
+	at: number
+): Promise<void> {
+	const live =
+		liveVersionId && (await ctx.db.get("kit_versions", liveVersionId));
+	if (!live) {
+		return;
+	}
+	for await (const version of versionsOf(ctx, kitId)) {
+		if (version.number <= live.number && version.delistedAt === undefined) {
+			await ctx.db.patch("kit_versions", version._id, { delistedAt: at });
+		}
+	}
+}
+
+/**
+ * Delists a kit that's on the shelf or shared by link, and tells its maker. With
+ * no `why` a report did it, before anyone looked.
+ */
+export async function delistKit(
+	ctx: MutationCtx,
+	kit: Doc<"kits">,
+	why: Why = {}
+): Promise<void> {
+	const from = kit.shelf;
+	if (from !== "listed" && from !== "none") {
+		return;
+	}
+	const at = Date.now();
+	const liveVersionId =
+		from === "listed" ? kit.liveVersionId : await versionOthersHad(ctx, kit);
+	const others =
+		liveVersionId && (await ctx.db.get("kit_versions", liveVersionId));
+	const delistingId = await ctx.db.insert("kit_delistings", {
+		...why,
+		at,
+		from,
+		kitId: kit._id,
+		makerUserId: kit.makerUserId,
+		shelfRank: kit.shelfRank,
+	});
+	if (kit.pendingReviewId) {
+		await ctx.db.patch("kit_reviews", kit.pendingReviewId, { calledOff: true });
+	}
+	await leaveShelf(ctx, kit, "delisted");
+	await ctx.db.patch("kits", kit._id, {
+		delistingId,
+		...(others && liveVersionId !== kit.liveVersionId
+			? {
+					coverKey: others.coverKey,
+					liveVersionId,
+					pendingVersionId: kit.liveVersionId,
+				}
+			: {}),
+	});
+	await markVersions(ctx, kit._id, liveVersionId, at);
+	await noteStanding(ctx, kit, {
+		delistingId,
+		kind: why.admin ? "delisted" : "delisted_by_report",
+	});
+	if (kit.makerUserId) {
+		await pauseForDelistings(ctx, kit.makerUserId, kit);
+	}
+}
+
+/** An admin looked at a kit a report had delisted, and it stays so: now with why. */
+export async function upholdDelisting(
+	ctx: MutationCtx,
+	kit: Doc<"kits">,
+	delisting: Doc<"kit_delistings">,
+	why: Why
+): Promise<void> {
+	await ctx.db.patch("kit_delistings", delisting._id, why);
+	await noteStanding(ctx, kit, {
+		delistingId: delisting._id,
+		kind: "delisted",
+	});
+}
+
+/** The delisting is over: what the kit goes back with. */
+export async function endDelisting(
+	ctx: MutationCtx,
+	kit: Doc<"kits">,
+	now: number
+): Promise<Doc<"kit_delistings"> | null> {
+	const delisting = await delistingOf(ctx, kit);
+	if (delisting) {
+		await ctx.db.patch("kit_delistings", delisting._id, { endedAt: now });
+		await ctx.db.patch("kits", kit._id, { delistingId: undefined });
+	}
+	return delisting;
+}
+
+/**
+ * Puts a delisted kit back where it was, in the version it had: on the shelf in
+ * its place, or behind its link. What its maker changed meanwhile waits to be
+ * sent, as it would have. `dismissed` when nothing was wrong with it: then it
+ * doesn't count against them.
+ */
+export async function relistKit(
+	ctx: MutationCtx,
+	kit: Doc<"kits">,
+	{ dismissed = false }: { dismissed?: boolean } = {}
+): Promise<void> {
+	const now = Date.now();
+	const delisting = await endDelisting(ctx, kit, now);
+	if (!delisting) {
+		return;
+	}
+	const onShelf = delisting.from === "listed";
+	const saved =
+		kit.pendingVersionId &&
+		(await ctx.db.get("kit_versions", kit.pendingVersionId));
+	await ctx.db.patch(
+		"kits",
+		kit._id,
+		onShelf
+			? { shelf: "listed", shelfRank: delisting.shelfRank }
+			: {
+					// Off the shelf the live version is the one last saved.
+					...(saved
+						? { coverKey: saved.coverKey, liveVersionId: saved._id }
+						: {}),
+					pendingVersionId: undefined,
+					shelf: "none",
+				}
+	);
+	// A fix they sent goes on waiting, as what it would be without the delisting.
+	if (kit.pendingReviewId) {
+		await ctx.db.patch("kit_reviews", kit.pendingReviewId, {
+			kind: onShelf ? "update" : undefined,
+		});
+	}
+	for await (const version of versionsOf(ctx, kit._id)) {
+		if (version.delistedAt === delisting.at) {
+			await ctx.db.patch("kit_versions", version._id, {
+				delistedAt: undefined,
+			});
+		}
+	}
+	const back = await ctx.db.get("kits", kit._id);
+	if (back && onShelf) {
+		await checkContent(ctx, back);
+	}
+	await noteStanding(ctx, kit, { kind: "relisted" });
+	if (dismissed) {
+		await ctx.db.patch("kit_delistings", delisting._id, { dismissed: true });
+		if (kit.makerUserId) {
+			await liftForDismissed(ctx, kit.makerUserId);
+		}
+	}
+}

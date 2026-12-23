@@ -36,7 +36,7 @@ import { keptKit, needsFit, stableKeys } from "./kept";
 import { lighterToday } from "./lighterToday";
 import { noteRemix } from "./notices";
 import { addMakerTools } from "./ownTools";
-import { ownKit } from "./read";
+import { keepsLive, ownKit } from "./read";
 import { isXolacerNow } from "./standing";
 import { kitsEnabled } from "./switch";
 import { moveMakersCopy, sameKit, sameWords } from "./updates";
@@ -451,7 +451,7 @@ export const editing = query({
 			forWhen,
 			items,
 			name,
-			...(kit.shelf === "listed" ? { onShelf: true as const } : {}),
+			...(keepsLive(kit) ? { onShelf: true as const } : {}),
 			versionId: version._id,
 		};
 	},
@@ -462,7 +462,7 @@ export const editing = query({
 			forWhen: v.string(),
 			items: v.array(editingItemValidator),
 			name: v.string(),
-			/** Listed: what they save waits for a review before anyone gets it (#1245). */
+			/** Listed or delisted: what they save waits for a review before anyone gets it (#1245). */
 			onShelf: v.optional(v.literal(true)),
 			/** The version this is, for `saveVersion`. */
 			versionId: v.id("kit_versions"),
@@ -472,7 +472,7 @@ export const editing = query({
 
 /**
  * Save changes to a kit they made (#1243): the next version, live at once off
- * the shelf. On the shelf it waits as the pending one (#1245): what's listed, and
+ * the shelf. On the shelf, or delisted, it waits as the pending one (#1245): what's listed, and
  * everyone who has it, stays as it is until the maker sends it for review, which
  * saving never does, and it's approved. Either way their own copy, if they kept one, moves to it. An item sent with its `itemKey` stays that item
  * while it opens the same thing; opening something else makes it another one,
@@ -552,7 +552,7 @@ export const saveVersion = mutation({
 			needs: kit.needs,
 			number: (newest ?? saved).number + 1,
 		});
-		if (kit.shelf === "listed") {
+		if (keepsLive(kit)) {
 			const listed =
 				kit.liveVersionId &&
 				(await ctx.db.get("kit_versions", kit.liveVersionId));
