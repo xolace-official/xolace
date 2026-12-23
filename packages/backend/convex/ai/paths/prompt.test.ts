@@ -98,7 +98,6 @@ describe("buildPathsPrompt", () => {
 	const base = {
 		catalog: CATALOG,
 		profile: null,
-		tier: "plus" as const,
 		understanding: {
 			granularLabel: "heavy",
 			intensity: 6,
@@ -209,7 +208,6 @@ describe("past outcomes stay out of the why line (#565)", () => {
 		const ctx = {
 			catalog: CATALOG,
 			profile: null,
-			tier: "plus" as const,
 			understanding: {
 				intensity: 5,
 				primaryEmotion: "sadness",

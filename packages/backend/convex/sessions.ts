@@ -37,6 +37,7 @@ import {
 	resourceValidator,
 	sessionErrorCodeValidator,
 } from "./lib/validators";
+import { withFreeArg } from "./paths/freeWeek";
 import { queueKindling } from "./paths/settingUp";
 import schema from "./schema";
 import { recordActivity } from "./streaks/activityLog";
@@ -113,6 +114,7 @@ async function finalizeCompletion(
 		pathCompleted: boolean;
 		pathChosen?: Doc<"sessions">["pathChosen"];
 		stranded?: boolean;
+		withFree?: boolean;
 	}
 ): Promise<void> {
 	const now = Date.now();
@@ -177,7 +179,12 @@ async function finalizeCompletion(
 		}
 	);
 	if (opts.pathCompleted && pathChosen) {
-		await queueKindling(ctx, session.emotionalProfileId, session._id);
+		await queueKindling(
+			ctx,
+			session.emotionalProfileId,
+			session._id,
+			opts.withFree
+		);
 	}
 
 	await finalizeFollowUp(ctx, session, requiresFollowUp);
@@ -450,6 +457,7 @@ export const completePath = mutation({
 		pathCompleted: v.boolean(),
 		postSessionMood: v.optional(postSessionMoodValidator),
 		sessionId: v.id("sessions"),
+		withFree: withFreeArg,
 	},
 	handler: async (ctx, args) => {
 		const { session } = await requireSessionOwnership(ctx, args.sessionId);
@@ -484,7 +492,10 @@ export const completePath = mutation({
 		const pathCompleted =
 			session.state === "confirmed" ? false : args.pathCompleted;
 
-		await finalizeCompletion(ctx, session, { pathCompleted });
+		await finalizeCompletion(ctx, session, {
+			pathCompleted,
+			withFree: args.withFree,
+		});
 
 		if (hasLegacyFeedback) {
 			await applyPostSessionFeedback(ctx, session, legacyFeedback, true);
@@ -540,6 +551,7 @@ export const recordPostSessionFeedback = mutation({
 export const completeSession = mutation({
 	args: {
 		sessionId: v.id("sessions"),
+		withFree: withFreeArg,
 	},
 	handler: async (ctx, args) => {
 		const { session } = await requireSessionOwnership(ctx, args.sessionId);
@@ -551,6 +563,7 @@ export const completeSession = mutation({
 		await finalizeCompletion(ctx, session, {
 			pathChosen: "exit",
 			pathCompleted: true,
+			withFree: args.withFree,
 		});
 
 		return null;

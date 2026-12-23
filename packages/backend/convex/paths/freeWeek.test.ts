@@ -1,0 +1,431 @@
+// @vitest-environment edge-runtime
+/**
+ * One kindling a week without Plus (#1335), from the end of a session to the
+ * kindling on Today, with the real rate limiter and only the model mocked.
+ *
+ * Fake timers, as in `settingUp.test.ts`: the queued run would otherwise race
+ * each assertion.
+ */
+
+import workpoolTest from "@convex-dev/workpool/test";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import rateLimiterSchema from "../../node_modules/@convex-dev/rate-limiter/src/component/schema";
+import { api, internal } from "../_generated/api";
+import type { Doc, Id } from "../_generated/dataModel";
+import {
+	scheduledCalls,
+	seedMetadata,
+	seedSession,
+} from "../test/fixtures.helpers";
+import { asNewUser, type SeededUser } from "../test/harness.helpers";
+import {
+	aggregatesMock,
+	anthropicMock,
+	ragMock,
+	revenuecatMock,
+} from "../test/mocks.helpers";
+import { must } from "../test/must.helpers";
+
+const MINUTE = 60_000;
+const DAY = 24 * 60 * MINUTE;
+const WEEK = 7 * DAY;
+
+const WHY =
+	"You said the mornings are the hardest, so this is one slow minute before the day starts.";
+const reply = (...actionTypes: string[]) =>
+	JSON.stringify(
+		actionTypes.map((actionType, i) => ({ actionType, order: i + 1, why: WHY }))
+	);
+const GOOD = reply("breathing", "xolacer", "bridge");
+
+const stub = vi.hoisted(() => ({
+	events: [] as { event: string; properties: Record<string, unknown> }[],
+	isPlus: false,
+	reply: "" as string | Error,
+}));
+
+vi.mock("../lib/aggregates", () => aggregatesMock());
+vi.mock("../posthog", () => ({
+	posthog: {
+		capture: (_ctx: unknown, e: (typeof stub.events)[number]) => {
+			stub.events.push(e);
+			return Promise.resolve();
+		},
+	},
+}));
+vi.mock("../rag", () => ragMock());
+vi.mock("../ai/providers/anthropic", async (orig) => ({
+	...(await orig<typeof import("../ai/providers/anthropic")>()),
+	...anthropicMock(() => stub.reply),
+}));
+vi.mock("../revenuecat", () => revenuecatMock(() => stub.isPlus));
+
+const rateLimiterModules = import.meta.glob(
+	"../../node_modules/@convex-dev/rate-limiter/src/component/**/*.ts"
+);
+
+beforeEach(() => {
+	vi.useFakeTimers();
+	// The limiter starts a day at random: here, at the first kindling.
+	vi.spyOn(Math, "random").mockReturnValue(0);
+	vi.spyOn(console, "error").mockImplementation(() => undefined);
+	vi.stubEnv("KINDLING_FREE_WEEKLY", "true");
+	stub.events = [];
+	stub.isPlus = false;
+	stub.reply = GOOD;
+});
+afterEach(() => {
+	vi.useRealTimers();
+	vi.unstubAllEnvs();
+	vi.restoreAllMocks();
+});
+
+async function newUser(): Promise<SeededUser> {
+	const user = await asNewUser();
+	user.root.registerComponent(
+		"rateLimiter",
+		rateLimiterSchema,
+		rateLimiterModules
+	);
+	workpoolTest.register(user.root, "outreachPush");
+	return user;
+}
+
+type Reading = Partial<
+	Pick<Doc<"emotional_metadata">, "safeguardLevel" | "supportNeed">
+>;
+
+/** A session ready to end, that earns a kindling unless `reading` says not. */
+async function session(user: SeededUser, reading: Reading = {}) {
+	const sessionId = await seedSession(user.root, user.profileId, {
+		state: "confirmed",
+	});
+	await seedMetadata(user.root, sessionId, user.profileId, {
+		suggestedSpecialty: "burnout",
+		supportNeed: "light",
+		...reading,
+	});
+	return sessionId;
+}
+
+const NEW_APP = { withFree: true };
+interface App {
+	withFree?: boolean;
+}
+
+const end = (user: SeededUser, sessionId: Id<"sessions">, app: App = NEW_APP) =>
+	user.t.mutation(api.sessions.completeSession, { sessionId, ...app });
+
+/** Runs what ending the session queued, as the scheduler would. */
+async function run(user: SeededUser, sessionId: Id<"sessions">) {
+	const queued = (await scheduledCalls(user.root)).filter(
+		(c) =>
+			c.name.endsWith("ai/paths/generate:run") && c.args.sessionId === sessionId
+	);
+	await user.root.action(
+		internal.ai.paths.generate.run,
+		must(queued.at(-1), "a queued run").args as {
+			emotionalProfileId: Id<"emotional_profiles">;
+			sessionId: Id<"sessions">;
+		}
+	);
+}
+
+async function endAndRun(user: SeededUser, app?: App, reading?: Reading) {
+	const sessionId = await session(user, reading);
+	await end(user, sessionId, app);
+	await run(user, sessionId);
+	return sessionId;
+}
+
+const active = async (user: SeededUser) =>
+	(await user.t.query(api.paths.getActive, NEW_APP))?.sessionId ?? null;
+const settingUp = async (user: SeededUser, app: App = NEW_APP) =>
+	(await user.t.query(api.paths.settingUp.get, app))?.sessionId ?? null;
+const later = (ms: number) => vi.setSystemTime(Date.now() + ms);
+
+/** The kindling events since the last call, as `[event, reason, tier]`. */
+const sent = () => {
+	const events = stub.events.filter((e) => e.event.startsWith("path_"));
+	stub.events = [];
+	return events.map((e) => [e.event, e.properties.reason, e.properties.tier]);
+};
+
+const WEEK_USED = ["path_no_ship", "free_week_used", "free"];
+const MADE = ["path_generated", undefined, "free"];
+
+describe("a free user's week", () => {
+	it("open: their session sets one up, then it's ready, as on Plus", async () => {
+		const user = await newUser();
+		const sessionId = await session(user);
+
+		await end(user, sessionId);
+		expect(await settingUp(user)).toBe(sessionId);
+		expect(await active(user)).toBeNull();
+
+		await run(user, sessionId);
+		expect(await settingUp(user)).toBeNull();
+		expect(await active(user)).toBe(sessionId);
+		expect(sent()).toContainEqual(MADE);
+	});
+
+	it("open: sitting with an exercise to the end earns one too", async () => {
+		const user = await newUser();
+		const sessionId = await session(user);
+		await user.root.run((ctx) =>
+			ctx.db.patch("sessions", sessionId, {
+				pathChosen: "solo",
+				state: "path_in_progress",
+			})
+		);
+
+		await user.t.mutation(api.sessions.completePath, {
+			pathCompleted: true,
+			sessionId,
+			...NEW_APP,
+		});
+		await run(user, sessionId);
+
+		expect(await active(user)).toBe(sessionId);
+	});
+
+	it("used for 7 days from the kindling, then open again", async () => {
+		const user = await newUser();
+		const first = await endAndRun(user);
+		sent();
+
+		later(WEEK - 1);
+		const second = await session(user);
+		await end(user, second);
+		expect(await settingUp(user)).toBeNull();
+		await run(user, second);
+		expect(sent()).toEqual([WEEK_USED]);
+		expect(await active(user)).toBe(first);
+
+		later(1);
+		const third = await endAndRun(user);
+		expect(await active(user)).toBe(third);
+	});
+
+	it("says it was used the same day too, never the daily limit", async () => {
+		const user = await newUser();
+		await endAndRun(user);
+		sent();
+
+		later(MINUTE);
+		await endAndRun(user);
+
+		expect(sent()).toEqual([WEEK_USED]);
+	});
+
+	it("counts a kindling made on Plus once Plus ends", async () => {
+		const user = await newUser();
+		stub.isPlus = true;
+		const onPlus = await endAndRun(user);
+		stub.isPlus = false;
+		sent();
+
+		later(3 * DAY);
+		await endAndRun(user);
+
+		expect(sent()).toEqual([WEEK_USED]);
+		expect(await active(user)).toBe(onPlus);
+	});
+
+	it.each([
+		["the model fails", new Error("anthropic down")],
+		["too few twigs survive", reply("breathing")],
+	])("isn't used up when %s", async (_, bad) => {
+		const user = await newUser();
+		stub.reply = bad;
+		await endAndRun(user);
+		expect(await active(user)).toBeNull();
+		expect(await settingUp(user)).toBeNull();
+
+		stub.reply = GOOD;
+		const next = await endAndRun(user);
+		expect(await active(user)).toBe(next);
+	});
+
+	it("two sessions ending together make one between them", async () => {
+		const user = await newUser();
+		const [a, b] = [await session(user), await session(user)];
+		await end(user, a);
+		await end(user, b);
+
+		await Promise.all([run(user, a), run(user, b)]);
+
+		const made = await user.root.run((ctx) => ctx.db.query("paths").take(10));
+		expect(made).toHaveLength(1);
+		const events = sent();
+		expect(events.filter(([e]) => e === "path_generated")).toEqual([MADE]);
+		expect(events.filter(([e]) => e === "path_no_ship")).toEqual([WEEK_USED]);
+	});
+
+	it("records nothing for a session that wouldn't have earned one", async () => {
+		const user = await newUser();
+		await endAndRun(user);
+		sent();
+
+		await endAndRun(user, NEW_APP, { supportNeed: "none" });
+
+		expect(sent()).toEqual([]);
+	});
+
+	it("a flagged session earns one, never with a try-this twig", async () => {
+		const user = await newUser();
+		stub.reply = reply("try_brisk_walk", "breathing", "bridge");
+
+		const flagged = await endAndRun(user, NEW_APP, {
+			safeguardLevel: "gentle",
+		});
+
+		const kindling = await user.t.query(api.paths.getActive, {
+			withFree: true,
+			withTry: true,
+		});
+		expect(kindling?.sessionId).toBe(flagged);
+		expect(kindling?.twigs.map((t) => t.kind)).toEqual(["breathing", "bridge"]);
+	});
+});
+
+describe("the ready push", () => {
+	const notified = async (enabled: boolean) => {
+		const user = await newUser();
+		await user.root.run(async (ctx) => {
+			const prefs = must(
+				await ctx.db
+					.query("preferences")
+					.withIndex("by_profile", (q) =>
+						q.eq("emotionalProfileId", user.profileId)
+					)
+					.unique(),
+				"preferences"
+			);
+			await ctx.db.patch("preferences", prefs._id, {
+				notifications: { ...prefs.notifications, enabled },
+			});
+		});
+		await endAndRun(user);
+		return sent().some(([event]) => event === "path_notified");
+	};
+
+	it("goes out for a free kindling, unless notifications are off", async () => {
+		expect(await notified(true)).toBe(true);
+		expect(await notified(false)).toBe(false);
+	});
+});
+
+describe("Plus", () => {
+	const activate = (user: SeededUser) => {
+		stub.isPlus = true;
+		return user.root.mutation(internal.premium.onEntitlementActivated, {
+			appUserId: user.profileId,
+			entitlementId: "xolace-plus",
+			isSandbox: true,
+			sourceEventType: "INITIAL_PURCHASE",
+		});
+	};
+
+	it("ends the weekly limit at once, and keeps the daily one", async () => {
+		const user = await newUser();
+		await endAndRun(user);
+		later(2 * DAY);
+		stub.isPlus = true;
+
+		const onPlus = await endAndRun(user);
+		expect(await active(user)).toBe(onPlus);
+		sent();
+
+		later(MINUTE);
+		await endAndRun(user);
+		expect(sent()).toEqual([["path_no_ship", "rate_limited", "plus"]]);
+		expect(await active(user)).toBe(onPlus);
+	});
+
+	it("bought from the session-end pitch makes one for that session, though the week was used", async () => {
+		const user = await newUser();
+		await endAndRun(user);
+		later(2 * DAY);
+		const pitched = await endAndRun(user);
+		expect(await active(user)).not.toBe(pitched);
+
+		await user.t.mutation(api.paths.requestKindling, { sessionId: pitched });
+		await activate(user);
+		expect(
+			(await user.root.run((ctx) => ctx.db.get("sessions", pitched)))
+				?.kindlingSettingUpAt
+		).toEqual(expect.any(Number));
+		await run(user, pitched);
+
+		expect(await active(user)).toBe(pitched);
+	});
+
+	it("bought the day they got a free one makes no second that day", async () => {
+		const user = await newUser();
+		const free = await endAndRun(user);
+		later(MINUTE);
+		const pitched = await endAndRun(user);
+		sent();
+
+		await user.t.mutation(api.paths.requestKindling, { sessionId: pitched });
+		await activate(user);
+		await run(user, pitched);
+
+		expect(await active(user)).toBe(free);
+		expect(sent()).toEqual([["path_no_ship", "rate_limited", "plus"]]);
+	});
+});
+
+describe("no free kindling, and no trace of one", () => {
+	const nothing = async (app: App) => {
+		const user = await newUser();
+		const sessionId = await session(user);
+		await end(user, sessionId, app);
+		expect(await settingUp(user)).toBeNull();
+		await run(user, sessionId);
+		expect(await active(user)).toBeNull();
+		expect(sent()).toEqual([]);
+	};
+
+	it("for an app that doesn't say it supports one", () => nothing({}));
+
+	it.each([undefined, "", "false", "0"])(
+		"with the switch at %j",
+		async (value) => {
+			vi.stubEnv("KINDLING_FREE_WEEKLY", value);
+			await nothing(NEW_APP);
+		}
+	);
+
+	it("an older app isn't told one is being set up", async () => {
+		const user = await newUser();
+		await end(user, await session(user));
+		expect(await settingUp(user, {})).toBeNull();
+	});
+
+	it("switching off keeps the one they have, and a used week goes unrecorded", async () => {
+		const user = await newUser();
+		const mine = await endAndRun(user);
+		sent();
+		vi.stubEnv("KINDLING_FREE_WEEKLY", "false");
+
+		later(DAY);
+		await endAndRun(user);
+
+		expect(await active(user)).toBe(mine);
+		expect(sent()).toEqual([]);
+	});
+
+	it("switching off while one is being set up makes none", async () => {
+		const user = await newUser();
+		const sessionId = await session(user);
+		await end(user, sessionId);
+		vi.stubEnv("KINDLING_FREE_WEEKLY", "false");
+
+		await run(user, sessionId);
+
+		expect(await active(user)).toBeNull();
+		expect(await settingUp(user)).toBeNull();
+	});
+});

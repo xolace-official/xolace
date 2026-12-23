@@ -3,13 +3,16 @@ import type { Doc, Id } from "../../_generated/dataModel";
 import type { QueryCtx } from "../../_generated/server";
 import { internalMutation, internalQuery } from "../../_generated/server";
 import { type Compounding, compoundingFor } from "../../compounding/stretches";
-import { hasPremium } from "../../lib/premium";
 import { clientNow, queryNowArg } from "../../lib/queryClock";
 import { rateLimiter } from "../../lib/rateLimits";
 import { domainOf, lifeAreasOf } from "../../lib/understandingVocab";
 import { readRow } from "../../library/reads";
 import { openMemory } from "../../memory/gate";
 import { captureKindling } from "../../paths/analytics";
+import {
+	type KindlingAllowance,
+	kindlingAllowance,
+} from "../../paths/freeWeek";
 import { clearSettingUp, kindlingSlot } from "../../paths/settingUp";
 import { MAX_TURNS } from "../../sessionTurns";
 import { buildAccumulatedInput, entryForAi } from "../prompts/accumulatedInput";
@@ -35,6 +38,11 @@ export interface GenerateContext {
 	sessionText: string | null;
 	tracks: BindTrack[];
 	understanding: PathsPromptUnderstanding;
+}
+
+/** Why the user may not get one: `kindlingAllowance`'s reason. */
+export interface NotAllowed {
+	refused: Extract<KindlingAllowance, { allowed: false }>["reason"];
 }
 
 const MAX_TRACKS = 2000;
@@ -111,13 +119,14 @@ export const getContext = internalQuery({
 		emotionalProfileId: v.id("emotional_profiles"),
 		now: queryNowArg,
 		sessionId: v.id("sessions"),
+		withFree: v.optional(v.boolean()),
 	},
-	handler: async (ctx, args): Promise<GenerateContext | null> => {
+	handler: async (ctx, args): Promise<GenerateContext | NotAllowed | null> => {
 		const profile = await ctx.db.get(
 			"emotional_profiles",
 			args.emotionalProfileId
 		);
-		if (!(profile && (await hasPremium(ctx, profile)))) {
+		if (!profile) {
 			return null;
 		}
 
@@ -131,6 +140,13 @@ export const getContext = internalQuery({
 		}
 
 		const now = clientNow(args.now);
+		const allowance = await kindlingAllowance(ctx, profile, {
+			now,
+			withFree: args.withFree,
+		});
+		if (!allowance.allowed) {
+			return { refused: allowance.reason };
+		}
 		const memory = await openMemory(ctx, profile._id, "kindling", now);
 
 		const compounding: PromptCompounding[] = [];
@@ -247,9 +263,25 @@ export const write = internalMutation({
 		settingUpAt: v.optional(v.number()),
 		trackSearch: v.optional(v.array(trackSearchLogValidator)),
 		twigs: v.array(twigValidator),
+		withFree: v.optional(v.boolean()),
 		withheld: v.optional(v.array(v.string())),
 	},
 	handler: async (ctx, args) => {
+		// Again here, in the transaction that writes: two sessions ending close
+		// together both passed `getContext`.
+		const profile = await ctx.db.get(
+			"emotional_profiles",
+			args.emotionalProfileId
+		);
+		const allowance: KindlingAllowance = profile
+			? await kindlingAllowance(ctx, profile, {
+					now: Date.now(),
+					withFree: args.withFree,
+				})
+			: { allowed: false, reason: "plus_required" };
+		if (!allowance.allowed) {
+			return { refused: allowance.reason };
+		}
 		const slot = await rateLimiter.limit(
 			ctx,
 			"pathsGenerate",
@@ -310,5 +342,12 @@ export const write = internalMutation({
 		});
 		return pathId;
 	},
-	returns: v.union(v.id("paths"), v.null()),
+	/** Null when today's slot is spent. */
+	returns: v.union(
+		v.id("paths"),
+		v.object({
+			refused: v.union(v.literal("free_week_used"), v.literal("plus_required")),
+		}),
+		v.null()
+	),
 });

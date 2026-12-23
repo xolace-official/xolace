@@ -14,7 +14,7 @@ import {
 } from "../providers/anthropic";
 import { type BoundParams, bindTwig, bindTwigFit } from "./bind";
 import { CATALOG, CATALOG_BY_KEY } from "./catalog";
-import type { GenerateContext } from "./generateDb";
+import type { GenerateContext, NotAllowed } from "./generateDb";
 import { withhold } from "./history";
 import {
 	buildPathsPrompt,
@@ -33,6 +33,7 @@ interface Args {
 	emotionalProfileId: Id<"emotional_profiles">;
 	sessionId: Id<"sessions">;
 	settingUpAt?: number;
+	withFree?: boolean;
 }
 
 const bind = (actionType: string, ctx: GenerateContext) =>
@@ -77,13 +78,30 @@ async function logNoShip(
 	});
 }
 
+/** A used week is news; a user who simply isn't on Plus never was. */
+async function logRefused(
+	ctx: ActionCtx,
+	args: Args,
+	{ refused }: NotAllowed,
+	surviving: number
+) {
+	if (refused === "free_week_used") {
+		await logNoShip(ctx, args, refused, surviving);
+	}
+}
+
 async function generate(ctx: ActionCtx, args: Args): Promise<boolean> {
 	const context = await ctx.runQuery(internal.ai.paths.generateDb.getContext, {
 		emotionalProfileId: args.emotionalProfileId,
 		now: Date.now(),
 		sessionId: args.sessionId,
+		withFree: args.withFree,
 	});
 	if (!context) {
+		return false;
+	}
+	if ("refused" in context) {
+		await logRefused(ctx, args, context, 0);
 		return false;
 	}
 
@@ -126,7 +144,6 @@ async function generate(ctx: ActionCtx, args: Args): Promise<boolean> {
 		compounding: context.compounding,
 		history: context.history.kinds,
 		profile: context.profile,
-		tier: "plus",
 		understanding: context.understanding,
 	});
 	const response = await getAnthropicClient().messages.create({
@@ -183,7 +200,7 @@ async function generate(ctx: ActionCtx, args: Args): Promise<boolean> {
 		return false;
 	}
 
-	const pathId = await ctx.runMutation(internal.ai.paths.generateDb.write, {
+	const written = await ctx.runMutation(internal.ai.paths.generateDb.write, {
 		...args,
 		completionTokens: response.usage.output_tokens,
 		historyKinds: context.history.kinds.map((k) => k.actionType),
@@ -198,14 +215,18 @@ async function generate(ctx: ActionCtx, args: Args): Promise<boolean> {
 		twigs: twigs.map((t, i) => ({ ...t, order: i + 1 })),
 		withheld,
 	});
-	if (pathId === null) {
+	if (written === null) {
 		await logNoShip(ctx, args, "rate_limited", twigs.length);
+		return false;
+	}
+	if (typeof written === "object") {
+		await logRefused(ctx, args, written, twigs.length);
 		return false;
 	}
 
 	await ctx.runMutation(internal.ai.paths.notify.notifyReady, {
 		emotionalProfileId: args.emotionalProfileId,
-		pathId,
+		pathId: written,
 	});
 	return true;
 }
@@ -215,6 +236,7 @@ export const run = internalAction({
 		emotionalProfileId: v.id("emotional_profiles"),
 		sessionId: v.id("sessions"),
 		settingUpAt: v.optional(v.number()),
+		withFree: v.optional(v.boolean()),
 	},
 	handler: async (ctx, args) => {
 		let made = false;

@@ -22,7 +22,10 @@ type PathId = Id<"paths">;
 type SessionId = Id<"sessions">;
 
 /** Why a session that qualified got no kindling. */
-export type NoShipReason = "fewer_than_min_twigs" | "rate_limited";
+export type NoShipReason =
+	| "fewer_than_min_twigs"
+	| "free_week_used"
+	| "rate_limited";
 
 interface Twig {
 	actionType: string;

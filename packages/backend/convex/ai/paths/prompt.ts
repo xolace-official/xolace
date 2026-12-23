@@ -1,5 +1,4 @@
 import type { Compounding } from "../../compounding/stretches";
-import type { PremiumTier } from "../../lib/premium";
 import type { SupportNeed } from "../providers/anthropic";
 import type { CatalogEntry } from "./catalog";
 import type { KindRecord } from "./history";
@@ -34,7 +33,6 @@ export interface PathsPromptContext {
 	compounding?: readonly PromptCompounding[];
 	history?: readonly KindRecord[];
 	profile: string | null;
-	tier: PremiumTier;
 	understanding: PathsPromptUnderstanding;
 }
 
@@ -150,7 +148,7 @@ Respond with ONLY a JSON array, no fences, no prose:
 		? `\n\n## How they've met past offers\nEach line is that action's own record, never a ranking against the others. Background for your pick only, never something the why line says.\n${history.map(kindPhrase).join("\n")}`
 		: "";
 
-	const user = `## This session\n${understandingBlock}\n\n${profileBlock}${historyBlock}\n\n## Catalog (${ctx.tier} member — every action is available)\n${catalogBlock}`;
+	const user = `## This session\n${understandingBlock}\n\n${profileBlock}${historyBlock}\n\n## Catalog (every action is available)\n${catalogBlock}`;
 
 	return { system, user };
 }

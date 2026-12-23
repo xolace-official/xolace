@@ -13,6 +13,7 @@ import { clientNow, queryNowArg } from "./lib/queryClock";
 import { ERROR_CODES } from "./lib/shared";
 import { trackPeaksValidator } from "./lib/validators";
 import { captureKindling } from "./paths/analytics";
+import { withFreeArg } from "./paths/freeWeek";
 import { qualifiesForKindling, queueKindling } from "./paths/settingUp";
 import {
 	isMusicTwig,
@@ -88,15 +89,6 @@ const twigValidator = v.object({
 
 const NO_OFFER = { flagged: true, paused: true } as const;
 
-/**
- * Sent by a client that shows a kindling, and plays its tracks, without Plus
- * (ADR 0021).
- * @deprecated Pre-#1333 clients omit it and get no kindling without Plus: they
- * would open the paywall on its tracks.
- */
-// DEPRECATED(remove-after: app >= first version that sends it): answer whatever the plan once no client omits this.
-const withFreeArg = v.optional(v.boolean());
-
 const activePath = (ctx: QueryCtx, profileId: Id<"emotional_profiles">) =>
 	ctx.db
 		.query("paths")
@@ -107,8 +99,8 @@ const activePath = (ctx: QueryCtx, profileId: Id<"emotional_profiles">) =>
 
 /**
  * The one active kindling, or null — null being the common answer: no
- * qualifying session yet, or the last one tended and closed. One made on Plus
- * outlives it (ADR 0021), for a client that sends `withFree`.
+ * qualifying session yet, or the last one tended and closed. A user not on Plus
+ * has one too (ADR 0021), for a client that sends `withFree`.
  */
 export const getActive = query({
 	args: {

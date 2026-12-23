@@ -4,11 +4,16 @@ import rateLimiterSchema from "../../../node_modules/@convex-dev/rate-limiter/sr
 import { internal } from "../../_generated/api";
 import { seedSession } from "../../test/fixtures.helpers";
 import { asNewUser } from "../../test/harness.helpers";
-import { aggregatesMock, posthogMock } from "../../test/mocks.helpers";
+import {
+	aggregatesMock,
+	posthogMock,
+	revenuecatMock,
+} from "../../test/mocks.helpers";
 
 const stub = vi.hoisted(() => ({ writeFails: false }));
 vi.mock("../../lib/aggregates", () => aggregatesMock());
 vi.mock("../../posthog", () => posthogMock());
+vi.mock("../../revenuecat", () => revenuecatMock(true));
 // The write's last step, once the slot is taken and the kindling is in.
 vi.mock("../../paths/settingUp", async (orig) => ({
 	...(await orig<typeof import("../../paths/settingUp")>()),
