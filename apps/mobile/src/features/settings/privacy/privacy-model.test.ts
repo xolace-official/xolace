@@ -11,6 +11,7 @@ import {
 	askAfterCount,
 	deleteSheet,
 	deletionAlreadyRequested,
+	kitRecord,
 	kitWaiting,
 	memoryNote,
 	memoryOn,
@@ -99,14 +100,16 @@ describe("deleteSheet", () => {
 			DELETE_COPY.plusBilling.android
 		);
 		expect(deleteSheet("account", "free", "ios").stays).toHaveLength(2);
-		expect(deleteSheet("data", "plus", "ios")).toBe(DELETE_COPY.sheets.data);
+		expect(deleteSheet("data", "plus", "ios")).toEqual(DELETE_COPY.sheets.data);
 	});
 
 	it("keeps the billing line while Xolace+ loads, so a Plus user is never told less", () => {
 		expect(deleteSheet("account", "loading", "ios").stays.at(-1)).toBe(
 			DELETE_COPY.plusBilling.ios
 		);
-		expect(deleteSheet("data", "loading", "ios")).toBe(DELETE_COPY.sheets.data);
+		expect(deleteSheet("data", "loading", "ios")).toEqual(
+			DELETE_COPY.sheets.data
+		);
 	});
 
 	it("says credits are forfeited, purchased ones too, on every account sheet (#968)", () => {
@@ -120,12 +123,10 @@ describe("deleteSheet", () => {
 	it("says deleting their data closes a kit's review or another look, only while one waits", () => {
 		const { goes } = DELETE_COPY.sheets.data;
 		const goesWith = (states: string[]) =>
-			deleteSheet(
-				"data",
-				"free",
-				"ios",
-				kitWaiting(states.map((state) => ({ state })))
-			).goes;
+			deleteSheet("data", "free", "ios", {
+				record: true,
+				waiting: kitWaiting(states.map((state) => ({ state }))),
+			}).goes;
 		expect(goesWith(["listed", "appeal"])).toEqual([
 			...goes,
 			DELETE_COPY.kitWaiting.appeal,
@@ -139,6 +140,23 @@ describe("deleteSheet", () => {
 		expect(goesWith(["listed", "rejected", "from_the_future"])).toEqual(goes);
 		expect(kitWaiting(null)).toBeNull();
 		expect(kitWaiting(undefined)).toBeNull();
+	});
+
+	it("says on both sheets that the team keeps what it reviewed, once a kit of theirs isn't a draft", () => {
+		const stays = (kind: "account" | "data", states: string[]) =>
+			deleteSheet(kind, "free", "ios", {
+				record: kitRecord(states.map((state) => ({ state }))),
+				waiting: null,
+			}).stays;
+		for (const kind of ["account", "data"] as const) {
+			for (const state of ["rejected", "listed", "from_the_future"]) {
+				expect(stays(kind, ["draft", state])).toContain(DELETE_COPY.kitRecord);
+			}
+			expect(stays(kind, ["draft"])).toEqual(DELETE_COPY.sheets[kind].stays);
+		}
+		// Kits switched off, or still loading.
+		expect(kitRecord(null)).toBe(false);
+		expect(kitRecord(undefined)).toBe(false);
 	});
 
 	it("names the pieces a maker made on both sheets (#1008)", () => {

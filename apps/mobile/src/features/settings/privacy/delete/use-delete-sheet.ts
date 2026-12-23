@@ -9,6 +9,7 @@ import { DELETE_COPY, type SheetKind } from "@/features/settings/privacy/copy";
 import type { DeleteSheet } from "@/features/settings/privacy/delete/delete-sheet-data";
 import {
 	deletionAlreadyRequested,
+	kitRecord,
 	kitWaiting,
 } from "@/features/settings/privacy/privacy-model";
 import { convexErrorCode } from "@/lib/convex-error-code";
@@ -25,8 +26,6 @@ export function useDeleteSheet(
 ): DeleteSheet {
 	const requestDataWipe = useMutation(api.users.requestDataWipe);
 	const requestDeletion = useMutation(api.users.requestDeletion);
-	// Null with kits switched off: nothing is said of them then.
-	const made = useQuery(api.kits.mine.made, kind === "data" ? {} : "skip");
 	const auth = useAuth();
 	const { userId } = auth;
 	const signOut = clearingWidget(auth.signOut);
@@ -35,6 +34,14 @@ export function useDeleteSheet(
 	const flight = useSingleFlight();
 	const [deleted, setDeleted] = useState(false);
 	const locked = flight.busy || deleted;
+	// Null with kits switched off: nothing is said of them then. Not asked once
+	// they confirm, since a deleted account may not ask, and the sheet goes on
+	// saying what it said.
+	const asked = useQuery(api.kits.mine.made, locked ? "skip" : {});
+	const [made, setMade] = useState(asked);
+	if (asked !== undefined && asked !== made) {
+		setMade(asked);
+	}
 
 	// biome-ignore lint/plugin/no-unreasoned-effect: turns the navigator's swipe-to-close off while deletion is locked.
 	useEffect(() => {
@@ -93,8 +100,8 @@ export function useDeleteSheet(
 			busy: flight.busy,
 			deleted,
 			kind,
+			kits: { record: kitRecord(made), waiting: kitWaiting(made) },
 			plus: status,
-			waiting: kitWaiting(made),
 		},
 	};
 }

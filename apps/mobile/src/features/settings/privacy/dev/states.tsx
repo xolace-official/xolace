@@ -5,6 +5,7 @@ import {
 } from "@/features/settings/privacy/dev/fixture-privacy";
 import {
 	DELETE_ACCOUNT,
+	DELETE_ACCOUNT_KIT_RECORD,
 	DELETE_ACCOUNT_PLUS,
 	DELETE_ACCOUNT_PLUS_LOADING,
 	DELETE_ACCOUNT_SIGN_OUT_LEFT,
@@ -139,6 +140,12 @@ export const devStates: readonly DevState[] = [
 		options: ACCOUNT_SHEET,
 		Screen: () => <FixtureDeleteSheet state={DELETE_ACCOUNT} />,
 		title: "Delete account sheet, free",
+	},
+	{
+		id: "delete-account-kit-record",
+		options: ACCOUNT_SHEET,
+		Screen: () => <FixtureDeleteSheet state={DELETE_ACCOUNT_KIT_RECORD} />,
+		title: "Delete account sheet, a kit of theirs was reviewed",
 	},
 	{
 		id: "delete-account-plus",

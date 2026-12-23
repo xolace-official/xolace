@@ -89,20 +89,40 @@ export const kitWaiting = (
 ): KitWaiting | null =>
 	made?.map(({ state }) => WAITING[state]).find(Boolean) ?? null;
 
+/**
+ * Whether the team may have a record of a kit of theirs, which outlives their
+ * data: any that isn't a draft. Which ones were decided on isn't told apart, so
+ * the line says "if".
+ */
+export const kitRecord = (
+	made: readonly { state: string }[] | null | undefined
+): boolean => made?.some(({ state }) => state !== "draft") ?? false;
+
 export function deleteSheet(
 	kind: SheetKind,
 	plus: PlusStatus,
 	os: "ios" | "android",
-	waiting: KitWaiting | null = null
+	kits: { record: boolean; waiting: KitWaiting | null } = {
+		record: false,
+		waiting: null,
+	}
 ): DeleteSheetCopy {
 	const sheet = DELETE_COPY.sheets[kind];
-	if (kind === "data" && waiting) {
-		return { ...sheet, goes: [...sheet.goes, DELETE_COPY.kitWaiting[waiting]] };
-	}
-	if (kind !== "account" || plus === "free") {
-		return sheet;
-	}
-	return { ...sheet, stays: [...sheet.stays, DELETE_COPY.plusBilling[os]] };
+	const goes =
+		kind === "data" && kits.waiting
+			? [DELETE_COPY.kitWaiting[kits.waiting]]
+			: [];
+	const stays = [
+		...(kits.record ? [DELETE_COPY.kitRecord] : []),
+		...(kind === "account" && plus !== "free"
+			? [DELETE_COPY.plusBilling[os]]
+			: []),
+	];
+	return {
+		...sheet,
+		goes: [...sheet.goes, ...goes],
+		stays: [...sheet.stays, ...stays],
+	};
 }
 
 /**

@@ -133,6 +133,9 @@ export const DELETE_COPY = {
 	confirmHint: "Can't be undone.",
 	failed: { description: "Please try again.", title: "Something went wrong" },
 	goes: "Goes",
+	/** On both sheets once anyone else had a support kit of theirs (#1245). */
+	kitRecord:
+		"If Xolace reviewed a support kit of yours, the team’s record of it: the kit’s name, when it’s for and what each thing in it was. Your notes and the rest of its words go.",
 	/** On the data sheet while a support kit of theirs is with the team (#1245). */
 	kitWaiting: {
 		appeal: "The other look at your support kit. You can’t ask again",

@@ -14,8 +14,12 @@ export interface DeleteSheet {
 		plus: PlusStatus;
 		busy: boolean;
 		deleted: boolean;
-		/** A support kit of theirs with the team: deleting their data closes that. */
-		waiting: KitWaiting | null;
+		kits: {
+			/** The team may have a record of one of theirs, which stays. */
+			record: boolean;
+			/** One of theirs is with the team: deleting their data closes that. */
+			waiting: KitWaiting | null;
+		};
 	};
 }
 
