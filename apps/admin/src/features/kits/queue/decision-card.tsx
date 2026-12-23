@@ -19,31 +19,11 @@ import {
 	FieldLegend,
 	FieldSet,
 } from "@xolace/ui/components/field";
-import {
-	Select,
-	SelectContent,
-	SelectGroup,
-	SelectItem,
-	SelectTrigger,
-	SelectValue,
-} from "@xolace/ui/components/select";
-import { Textarea } from "@xolace/ui/components/textarea";
 import { CheckIcon, Undo2Icon, XIcon } from "lucide-react";
 import { useState } from "react";
 import { RulesLink } from "../rules/rules-link";
-import {
-	type Decision,
-	REASONS,
-	type Reason,
-	STEPS,
-	type StepId,
-} from "./review-model";
-
-const NOTE_HELP = {
-	maker:
-		"Optional. They read it in the app; the push says only that there's news.",
-	team: "Optional. It shows on the kit's page here; nobody is notified, so tell whoever entered it.",
-} as const;
+import { type Decision, STEPS, type StepId } from "./review-model";
+import { NO_WHY, type Why, WhyFields, whyComplete } from "./why-fields";
 
 /**
  * The four steps, then the decision. Approve waits for every tick; the ticks
@@ -57,19 +37,17 @@ export function DecisionCard({
 	onDecide: (decision: Decision) => Promise<boolean>;
 }) {
 	const [ticked, setTicked] = useState<ReadonlySet<StepId>>(new Set());
-	const [reason, setReason] = useState<Reason | null>(null);
-	const [note, setNote] = useState("");
+	const [why, setWhy] = useState<Why>(NO_WHY);
 	const [saving, setSaving] = useState(false);
 	const allTicked = STEPS.every(({ id }) => ticked.has(id));
-	const noteNeeded = reason === "something_else" && note.trim() === "";
-	const canSendBack = reason !== null && !noteNeeded && !saving;
+	const canSendBack = whyComplete(why) && !saving;
 
 	async function decide(outcome: Decision["outcome"]) {
 		setSaving(true);
 		await onDecide({
-			note: note.trim() || undefined,
+			note: why.note.trim() || undefined,
 			outcome,
-			reason: outcome === "approved" ? undefined : (reason ?? undefined),
+			reason: outcome === "approved" ? undefined : (why.reason ?? undefined),
 		});
 		setSaving(false);
 	}
@@ -113,52 +91,13 @@ export function DecisionCard({
 							</Field>
 						))}
 					</FieldSet>
-					<Field>
-						<FieldLabel htmlFor="decision-reason">
-							Reason, unless you approve
-						</FieldLabel>
-						<Select
-							disabled={saving}
-							items={REASONS}
-							onValueChange={(next) => setReason(next)}
-							value={reason}
-						>
-							<SelectTrigger id="decision-reason">
-								<SelectValue
-									placeholder={
-										entered ? "Pick why" : "Pick what the maker reads"
-									}
-								/>
-							</SelectTrigger>
-							<SelectContent>
-								<SelectGroup>
-									{REASONS.map(({ label, value }) => (
-										<SelectItem key={value} value={value}>
-											{label}
-										</SelectItem>
-									))}
-								</SelectGroup>
-							</SelectContent>
-						</Select>
-					</Field>
-					<Field>
-						<FieldLabel htmlFor="decision-note">
-							{entered ? "Note to the team" : "Note to the maker"}
-						</FieldLabel>
-						<Textarea
-							disabled={saving}
-							id="decision-note"
-							maxLength={KIT_REVIEW.noteMaxChars}
-							onChange={(event) => setNote(event.target.value)}
-							placeholder="What to change, plainly"
-							value={note}
-						/>
-						<FieldDescription>
-							{noteNeeded
-								? "Say what: this reason tells them nothing by itself."
-								: NOTE_HELP[entered ? "team" : "maker"]}
-						</FieldDescription>
-					</Field>
+					<WhyFields
+						disabled={saving}
+						entered={entered}
+						label="Reason, unless you approve"
+						onChange={setWhy}
+						why={why}
+					/>
 					<div className="flex flex-wrap gap-3">
 						<Button
 							disabled={!allTicked || saving}

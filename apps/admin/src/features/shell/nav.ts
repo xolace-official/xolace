@@ -25,6 +25,7 @@ import {
 	ScanSearchIcon,
 	ShapesIcon,
 	ShieldAlertIcon,
+	SirenIcon,
 	SmartphoneIcon,
 } from "lucide-react";
 import type { Route } from "next";
@@ -65,6 +66,7 @@ export const NAV: NavGroup[] = [
 	{
 		items: [
 			{ href: "/kits/queue", icon: ListChecksIcon, label: "Queue" },
+			{ href: "/kits/reports", icon: SirenIcon, label: "Reports" },
 			{ href: "/kits", icon: PackageIcon, label: "Kits" },
 			{ href: "/kits/shelf", icon: LayersIcon, label: "Shelf" },
 		],

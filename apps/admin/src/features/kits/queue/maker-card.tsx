@@ -1,3 +1,5 @@
+"use client";
+
 import { Badge } from "@xolace/ui/components/badge";
 import {
 	Card,
@@ -7,6 +9,7 @@ import {
 } from "@xolace/ui/components/card";
 import type { Route } from "next";
 import Link from "next/link";
+import { useHourNow } from "@/features/shell/use-hour-now";
 import { isEntered } from "../all/kits-model";
 import { makerLine, type ShelfKit } from "../shelf-model";
 import { type StaffMaker, standingLine } from "./review-model";
@@ -20,6 +23,7 @@ export function MakerCard({
 	maker: StaffMaker;
 }) {
 	const { profileId } = maker;
+	const now = useHourNow();
 	return (
 		<Card size="sm">
 			<CardHeader>
@@ -30,7 +34,7 @@ export function MakerCard({
 				<p className="text-ink-muted">
 					{isEntered({ maker })
 						? "Entered by an admin: there's no account behind it"
-						: standingLine(maker)}
+						: standingLine(maker, now)}
 				</p>
 				{maker.paused ? (
 					<div>

@@ -19,17 +19,20 @@ import { Decided } from "../queue/decided";
 import { KitVersion } from "../queue/kit-version";
 import { MakerCard } from "../queue/maker-card";
 import { Reading } from "../queue/reading";
+import { Delisted, KitReports } from "./kit-reports";
 import {
 	canChange,
 	canWithdraw,
 	isEntered,
+	openReport,
 	type StaffKit,
 	stateLabel,
 	takenBackLabel,
 } from "./kits-model";
+import { ShelfActions } from "./shelf-actions";
 import { WithdrawDialog } from "./withdraw-dialog";
 
-/** `/kits/[id]`: a kit's versions and reviews (#1244). */
+/** `/kits/[id]`: a kit's versions, reviews and reports (#1244, #1247). */
 export function KitScreen({ id }: { id: string }) {
 	const { isAuthenticated } = useConvexAuth();
 	// The raw URL segment: the query reads a mistyped one as not found.
@@ -51,6 +54,9 @@ export function KitScreen({ id }: { id: string }) {
 				) : null}
 				{kit && canWithdraw(kit) ? (
 					<WithdrawDialog kit={kit} name={name} />
+				) : null}
+				{kit && !openReport(kit) ? (
+					<ShelfActions kit={kit} name={name} />
 				) : null}
 			</KitHeader>
 			{kit === undefined ? <Reading>Reading the kit…</Reading> : null}
@@ -95,6 +101,7 @@ function KitBody({ kit }: { kit: StaffKit }) {
 								? null
 								: ` · listed ${formatDateTime(kit.listedAt)}`}
 						</p>
+						<Delisted kit={kit} />
 						{waiting.map(({ id, kind }) => (
 							<Link
 								className="underline underline-offset-4"
@@ -109,6 +116,7 @@ function KitBody({ kit }: { kit: StaffKit }) {
 					</CardContent>
 				</Card>
 				<MakerCard credit={kit.credit} maker={kit.maker} />
+				<KitReports reports={kit.reports} />
 				<Card size="sm">
 					<CardHeader>
 						<CardTitle>Reviews</CardTitle>

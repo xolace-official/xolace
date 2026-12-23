@@ -21,9 +21,13 @@ export const canWithdraw = (kit: StaffKit) =>
 		(kit.shelf === "none" &&
 			kit.reviews.some(({ state }) => state === "waiting")));
 
-/** Off the shelf by a decision, it stays as it is. */
+/** A new version of a delisted kit is what puts it back (#1247); taken down, it stays as it is. */
 export const canChange = (kit: StaffKit) =>
-	isEntered(kit) && (kit.shelf === "listed" || kit.shelf === "none");
+	isEntered(kit) && ["delisted", "listed", "none"].includes(kit.shelf);
+
+/** The report to decide before anything else about the kit (#1247). */
+export const openReport = ({ reports }: StaffKit) =>
+	reports.find(({ state }) => state === "open");
 
 /** Where a kit stands, by the state its maker sees too (`kits/mine.ts`). */
 const STATE: Record<string, string> = {

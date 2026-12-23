@@ -136,7 +136,7 @@ describe("Decision", () => {
 		).toBeTruthy();
 	});
 
-	it("keeps a kit whose content is gone, or asks its maker, and never rejects it", async () => {
+	it("keeps a kit whose content is gone, asks its maker, or delists it", async () => {
 		const onDecide = renderDecision({ kind: "content_gone" });
 		expect(screen.queryByRole("button", { name: "Reject" })).toBeNull();
 		expect(screen.queryByRole("checkbox")).toBeNull();
@@ -146,9 +146,11 @@ describe("Decision", () => {
 			"Try the slow one"
 		);
 		await userEvent.click(button("Ask for changes"));
+		await userEvent.click(button("Delist until it's fixed"));
 		expect(onDecide.mock.calls).toEqual([
 			[{ note: undefined, outcome: "approved" }],
 			[{ note: "Try the slow one", outcome: "changes_asked" }],
+			[{ note: "Try the slow one", outcome: "rejected" }],
 		]);
 	});
 });

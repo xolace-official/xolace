@@ -1,5 +1,6 @@
 import type { api } from "@xolace/backend/api";
 import {
+	KIT_REPORT,
 	KIT_REVIEW_REASONS,
 	type KitReviewReason,
 } from "@xolace/backend/shared";
@@ -59,7 +60,7 @@ export const REASONS: readonly { label: string; value: Reason }[] = (
 	.filter((value) => value !== "content_gone")
 	.map((value) => ({ label: KIT_REVIEW_REASONS[value], value }));
 
-/** What a review is besides a kit's first: an appeal, a new version, content gone (#1245). */
+/** What a review is besides a kit's first: an appeal, a new version, content gone (#1245), a delisted kit's fix (#1247). */
 export function reviewTags({
 	appeal,
 	kind,
@@ -72,6 +73,7 @@ export function reviewTags({
 		...(kind === "update"
 			? [{ label: "New version", variant: "sky" as const }]
 			: []),
+		...(kind === "fix" ? [{ label: "Fix", variant: "mint" as const }] : []),
 		...(kind === "content_gone"
 			? [{ label: "Content gone", variant: "ember" as const }]
 			: []),
@@ -130,8 +132,15 @@ export function kitsAttention({ overdue, waiting }: Workload): AttentionItem[] {
 const plural = (n: number, one: string, many: string) =>
 	`${n} ${n === 1 ? one : many}`;
 
-/** How a maker stands: "2 approved, 1 rejected · 1 kit delisted now". */
-export function standingLine({ delisted, past, takenDown }: StaffMaker) {
+const { delistingsToPause, pauseWindowMs } = KIT_REPORT;
+const PAUSE_DAYS = pauseWindowMs / (24 * HOUR);
+
+/** How a maker stands: "2 approved, 1 rejected · 1 delisting in 90 days (3 pause them)". */
+export function standingLine(
+	{ delistedAt, past, takenDown }: StaffMaker,
+	now: number
+) {
+	const delisted = delistedAt.filter((at) => at > now - pauseWindowMs).length;
 	const reviews = [
 		past.approved > 0 && `${past.approved} approved`,
 		past.changesAsked > 0 && `${past.changesAsked} sent back`,
@@ -139,7 +148,8 @@ export function standingLine({ delisted, past, takenDown }: StaffMaker) {
 	].filter(Boolean);
 	return [
 		reviews.length === 0 ? "No reviews before this" : reviews.join(", "),
-		delisted > 0 && plural(delisted, "kit delisted now", "kits delisted now"),
+		delisted > 0 &&
+			`${plural(delisted, "delisting", "delistings")} in ${PAUSE_DAYS} days (${delistingsToPause} pause them)`,
 		takenDown > 0 && plural(takenDown, "kit taken down", "kits taken down"),
 	]
 		.filter(Boolean)

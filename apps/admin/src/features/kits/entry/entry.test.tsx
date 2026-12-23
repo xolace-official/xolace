@@ -90,17 +90,21 @@ const plain = (name: string): Version["items"][number] => ({
 });
 
 const staffKit = (more: Partial<StaffKit> = {}): StaffKit => ({
+	canDelist: false,
 	createdAt: 0,
 	credit: { kind: "partner", name: "Campus Care" },
+	delisting: undefined,
 	id: "k1" as Id<"kits">,
 	listedAt: 1,
 	maker: {
-		delisted: 0,
+		delistedAt: [],
 		past: { approved: 0, changesAsked: 0, rejected: 0 },
 		paused: false,
 		takenDown: 0,
 		type: "partner",
 	},
+	own: false,
+	reports: [],
 	reviews: [
 		{
 			credit: { kind: "partner", name: "Campus Care" },

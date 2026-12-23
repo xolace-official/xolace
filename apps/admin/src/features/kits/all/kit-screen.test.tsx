@@ -1,20 +1,32 @@
 import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { Id } from "@xolace/backend/dataModel";
+import { getFunctionName } from "convex/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { KitScreen } from "./kit-screen";
 import type { StaffKit } from "./kits-model";
 
 // What can go wrong (#1244): a decision lost among the tries its maker took
-// back, or a kit staff may have read shown as never sent.
+// back, or a kit staff may have read shown as never sent. And (#1247) a kit
+// taken off or put back in one click, or while a report of it waits.
 
-const server = vi.hoisted(() => ({ kit: null as unknown }));
+const server = vi.hoisted(() => ({
+	kit: null as unknown,
+	sent: [] as unknown[],
+}));
 vi.mock("convex/react", () => ({
 	useConvexAuth: () => ({ isAuthenticated: true }),
+	useMutation:
+		(fn: Parameters<typeof getFunctionName>[0]) => (args: unknown) => {
+			server.sent.push([getFunctionName(fn), args]);
+			return Promise.resolve(null);
+		},
 	useQuery: () => server.kit,
 }));
 
 afterEach(cleanup);
+
+const REPORTED = /Reported 2 times/;
 
 type Review = StaffKit["reviews"][number];
 
@@ -27,21 +39,27 @@ const review = (id: string, more: Partial<Review> = {}): Review => ({
 	...more,
 });
 
-function renderKit(sent: Pick<StaffKit, "reviews" | "takenBack">) {
+function renderKit(sent: Partial<StaffKit>) {
 	server.kit = {
+		canDelist: false,
 		createdAt: 0,
 		credit: undefined,
+		delisting: undefined,
 		id: "k1" as Id<"kits">,
 		listedAt: undefined,
 		maker: {
-			delisted: 0,
+			delistedAt: [],
 			past: { approved: 0, changesAsked: 0, rejected: 0 },
 			paused: false,
 			takenDown: 0,
 			type: "user",
 		},
+		own: false,
+		reports: [],
+		reviews: [],
 		shelf: "none",
 		state: "taken_back",
+		takenBack: [],
 		versions: [],
 		...sent,
 	} satisfies StaffKit;
@@ -88,5 +106,63 @@ describe("a kit's reviews", () => {
 		renderKit({ reviews: [], takenBack: [] });
 		expect(folded()).toBeNull();
 		expect(screen.getByText("Never sent", { exact: false })).toBeTruthy();
+	});
+});
+
+describe("taking a kit off the shelf, and putting it back", () => {
+	const DELISTING = { at: 1, from: "listed", reason: "fasting" } as const;
+	const pressed = (name: string) =>
+		userEvent.click(screen.getByRole("button", { name }));
+
+	it("asks for a reason to delist, and to confirm a relisting", async () => {
+		renderKit({ canDelist: true, shelf: "listed", state: "listed" });
+		await pressed("Delist");
+		const confirm = screen.getByRole("button", { name: "Delist it" });
+		expect(confirm.hasAttribute("disabled")).toBe(true);
+		await userEvent.click(screen.getByRole("combobox", { name: "Reason" }));
+		await userEvent.click(
+			await screen.findByRole("option", {
+				name: "It's about fasting or eating less",
+			})
+		);
+		await userEvent.click(confirm);
+		cleanup();
+
+		renderKit({ delisting: DELISTING, shelf: "delisted", state: "delisted" });
+		await pressed("Relist");
+		await pressed("Relist it");
+
+		expect(server.sent).toEqual([
+			[
+				"admin/kitReports:delist",
+				{ kitId: "k1", note: undefined, reason: "fasting" },
+			],
+			["admin/kitReports:relist", { kitId: "k1" }],
+		]);
+	});
+
+	it("waits for the report to be decided", () => {
+		renderKit({
+			delisting: { at: 1, from: "listed" },
+			reports: [
+				{
+					decidedAt: undefined,
+					decidedBy: undefined,
+					dueAt: 2,
+					id: "c1" as Id<"kit_report_cases">,
+					kitId: "k1" as Id<"kits">,
+					openedAt: 1,
+					reports: 2,
+					serious: true,
+					state: "open",
+				},
+			],
+			shelf: "delisted",
+			state: "delisted",
+		});
+		expect(screen.queryByRole("button")).toBeNull();
+		expect(
+			screen.getByRole("link", { name: REPORTED }).getAttribute("href")
+		).toBe("/kits/reports/c1");
 	});
 });
