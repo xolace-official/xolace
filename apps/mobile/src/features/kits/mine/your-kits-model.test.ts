@@ -9,7 +9,6 @@ import {
 	contactsToSweep,
 	type InstalledRow,
 	knownNotices,
-	madeStateLabel,
 	remixNotices,
 	reviewNotices,
 	yourKitsState,
@@ -77,12 +76,6 @@ describe("what the team decided on their kits", () => {
 		expect(knownNotices([...notices, news("n0", "a", "featured")])).toEqual(
 			notices
 		);
-	});
-
-	it("shows on the kit's row", () => {
-		expect(madeStateLabel("in_review")).toBe("In review");
-		expect(madeStateLabel("changes_asked")).toBe("Changes asked for");
-		expect(madeStateLabel("rejected")).toBe("Not on the shelf");
 	});
 });
 

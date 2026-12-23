@@ -24,6 +24,8 @@ export type SubmitState =
 export interface SubmitScreenData {
 	actions: {
 		addBirthDate: () => void;
+		/** Send a decided version again, with another name or campus. */
+		changeCredit: () => void;
 		closeCare: () => void;
 		/** The whole kit, in the maker. */
 		editKit: () => void;

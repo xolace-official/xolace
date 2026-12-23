@@ -13,9 +13,9 @@ import type { KitPageScreenData } from "./kit-page-data";
 import { installSource, type KitAt, pageState } from "./kit-page-model";
 import { useShareKit } from "./share/use-share-kit";
 import { useStopSharing } from "./share/use-stop-sharing";
-import { useTakeBack } from "./submit/use-take-back";
 import { useAddKit } from "./use-add-kit";
 import { useInstalledKitChanges } from "./use-installed-kit-changes";
+import { useTakeBack } from "./use-take-back";
 
 /**
  * A support kit's page, by its id or a share link's: the one place it reads

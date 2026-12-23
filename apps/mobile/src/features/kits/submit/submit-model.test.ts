@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { inKit, type MakeItem, type MakeKit } from "../make/make-model";
 import { KIT_SUBMIT } from "./copy";
 import {
+	nameIsFixed,
 	rewrite,
 	type ShelfKit,
 	shelfKit,
@@ -193,5 +194,19 @@ describe("sending it", () => {
 		expect(submitRefusal("invalid_name")).toEqual({
 			say: KIT_SUBMIT.say.invalid_name,
 		});
+	});
+});
+
+describe("an item of Xolace's", () => {
+	const vent = (name: string, says: string[]) =>
+		({
+			...item("v", { kind: "vent", name }),
+			suggestion: { flags: [], says },
+		}) as Parameters<typeof nameIsFixed>[0];
+
+	it("keeps its name, unless that may be what must change", () => {
+		expect(nameIsFixed(vent("Vent", ["Kofi"]))).toBe(true);
+		expect(nameIsFixed(vent("Vent about Kofi", ["Kofi"]))).toBe(false);
+		expect(nameIsFixed(vent("Vent about Kofi", []))).toBe(false);
 	});
 });

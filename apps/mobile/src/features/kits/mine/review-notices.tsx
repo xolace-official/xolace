@@ -1,7 +1,7 @@
 import { AppText } from "@/components/shared/app-text";
 import { PressScale } from "@/components/shared/press-scale";
 import { YOUR_KITS } from "../copy";
-import { ReviewWhy } from "../submit/review-why";
+import { ReviewWhy } from "../review-why";
 import { useYourKitsScreen } from "./your-kits-data";
 
 /** "Exam night is on the shelf.", or what the team asked for and why: a tap opens the kit. */

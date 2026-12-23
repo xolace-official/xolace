@@ -4,7 +4,7 @@ import { useMutation } from "convex/react";
 import { toast } from "@/components/shared/toast";
 import { playSoftPress } from "@/lib/haptics";
 import { useSingleFlight } from "@/lib/use-single-flight";
-import { KIT_SUBMIT } from "./copy";
+import { KIT_SUBMIT } from "./submit/copy";
 
 /** "Take it back": out of review, to change it or keep it (#1244). */
 export function useTakeBack() {

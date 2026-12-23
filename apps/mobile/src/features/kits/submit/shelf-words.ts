@@ -110,6 +110,19 @@ export function takeXolaces(shelf: ShelfKit, key: string): ShelfKit {
 	return xolaces ? { ...shelf, kit: { ...shelf.kit, [key]: xolaces } } : shelf;
 }
 
+/**
+ * Whether an item's name stays Xolace's. It names its own content, but someone
+ * can have renamed their copy: a name that may hold what must change is theirs.
+ */
+export const nameIsFixed = ({ kind, name, suggestion }: FlaggedItem) =>
+	kind !== "plain" &&
+	kind !== "piece" &&
+	suggestion.says.length > 0 &&
+	!stillSays(
+		{ howToTell: "", name, steps: [], whenToUse: "" },
+		suggestion.says
+	);
+
 /** A part as its form holds it: a line of the kit's is only a `name`. */
 export interface PartWords extends ItemWords {
 	/** Who a reach out is for; undefined for any other item. */

@@ -90,6 +90,7 @@ export function FixtureSubmit({
 			value={{
 				actions: {
 					addBirthDate: () => undefined,
+					changeCredit: () => undefined,
 					closeCare: () => undefined,
 					editKit: () => undefined,
 					retry: () => undefined,

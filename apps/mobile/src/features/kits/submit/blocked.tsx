@@ -24,13 +24,23 @@ function WayOn({ state }: { state: Stopped }) {
 	}
 	const copy = KIT_SUBMIT.blocked[state.why];
 	return "button" in copy ? (
-		<ItemButton
-			label={copy.button}
-			onPress={
-				state.why === "age_required" ? actions.addBirthDate : actions.editKit
-			}
-			testID="kit-submit-way-on"
-		/>
+		<>
+			<ItemButton
+				label={copy.button}
+				onPress={
+					state.why === "age_required" ? actions.addBirthDate : actions.editKit
+				}
+				testID="kit-submit-way-on"
+			/>
+			{"credit" in copy ? (
+				<ItemButton
+					label={copy.credit}
+					onPress={actions.changeCredit}
+					quiet
+					testID="kit-submit-credit"
+				/>
+			) : null}
+		</>
 	) : null;
 }
 

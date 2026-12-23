@@ -1,7 +1,7 @@
 import { captureException } from "@sentry/react-native";
 import { api } from "@xolace/backend/api";
 import { useAction, useConvex } from "convex/react";
-import { useState } from "react";
+import { type SetStateAction, useRef, useState } from "react";
 import { MINUTE_MS, queryNow } from "@/lib/convex/use-query-now";
 import { kitFromEditing } from "../make/edit-kit";
 import type { MakeKit } from "../make/make-model";
@@ -35,10 +35,11 @@ export function useKitToSubmit(kitId: string) {
 	const look = useAction(api.kits.review.wording);
 	const [read, setRead] = useState<KitToSubmit>({ phase: "loading" });
 
-	const open = async (): Promise<KitToSubmit> => {
+	/** `again`: a version that was decided, to send with another name or campus. */
+	const open = async (again = false): Promise<KitToSubmit> => {
 		const at = { kitId, now: queryNow(MINUTE_MS) };
 		const start = await convex.query(api.kits.review.start, at);
-		if (start?.blocked) {
+		if (start?.blocked && !(again && start.blocked === "already_reviewed")) {
 			return { phase: "blocked", why: start.blocked };
 		}
 		// After `start`: a version newer than the one it names is refused as `changed`.
@@ -72,19 +73,28 @@ export function useKitToSubmit(kitId: string) {
 			: { phase: "closed" };
 	};
 
-	const load = async () => {
+	/** The newest load's number: an older one that answers late changes nothing. */
+	const newest = useRef(0);
+	const load = async (again = false) => {
+		newest.current += 1;
+		const mine = newest.current;
+		const show = (to: SetStateAction<KitToSubmit>) => {
+			if (mine === newest.current) {
+				setRead(to);
+			}
+		};
 		try {
-			const kit = await open();
+			const kit = await open(again);
 			if (kit.phase !== "ready") {
-				setRead(kit);
+				show(kit);
 				return;
 			}
-			setRead({ ...kit, looking: true });
-			setRead(await lookOver(kit));
+			show({ ...kit, looking: true });
+			show(await lookOver(kit));
 		} catch (error) {
 			captureException(error);
 			// The kit is on screen: only its words went unread.
-			setRead((now) =>
+			show((now) =>
 				now.phase === "ready"
 					? { ...now, looking: false, unread: true }
 					: { phase: "failed" }

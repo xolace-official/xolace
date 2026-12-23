@@ -5,6 +5,7 @@ import { MAKE_KIT } from "../../make/copy";
 import { WordsField } from "../../make/item/words-field";
 import { KIT_SUBMIT } from "../copy";
 import {
+	nameIsFixed,
 	type PartWords,
 	partReady,
 	type ToChange,
@@ -22,7 +23,7 @@ function ItemFields({
 	onChange,
 	words,
 }: {
-	/** What Xolace calls its own content isn't theirs to say. */
+	/** The item keeps the name Xolace gave it (`nameIsFixed`). */
 	fixedName: boolean;
 	onChange: (words: PartWords) => void;
 	words: PartWords;
@@ -109,7 +110,7 @@ export function ChangeForm({
 		<>
 			{item ? (
 				<ItemFields
-					fixedName={item.kind !== "plain" && item.kind !== "piece"}
+					fixedName={nameIsFixed(item)}
 					onChange={setWords}
 					words={words}
 				/>

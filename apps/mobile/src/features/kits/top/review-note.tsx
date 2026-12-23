@@ -2,8 +2,8 @@ import { View } from "react-native";
 import { AppText } from "@/components/shared/app-text";
 import { ItemButton } from "../items/item-button";
 import { useKitPageScreen, useReadyKit } from "../kit-page-data";
+import { ReviewWhy } from "../review-why";
 import { KIT_SUBMIT } from "../submit/copy";
-import { ReviewWhy } from "../submit/review-why";
 
 const COPY = KIT_SUBMIT.review;
 

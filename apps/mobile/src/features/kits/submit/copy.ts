@@ -18,8 +18,9 @@ export const KIT_SUBMIT = {
 			title: "The shelf isn't open to you yet",
 		},
 		already_reviewed: {
-			body: "The team has already looked at this version. Change it, then send it again.",
+			body: "The team has already looked at this version. Change the kit, or how you're named on it, then send it again.",
 			button: "Edit your kit",
+			credit: "Change your name or campus",
 			title: "Change it first",
 		},
 		content_unavailable: {

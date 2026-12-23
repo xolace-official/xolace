@@ -59,6 +59,13 @@ export function useSubmitKit(kitId: string): SubmitScreenData {
 		}
 	}, [focused]);
 
+	/** Says nothing over another screen once they've left. */
+	const say = (words: string, variant: "danger" | "warning" = "warning") => {
+		if (here.current) {
+			toast(words, { variant });
+		}
+	};
+
 	const change = (to: (shelf: ShelfKit) => ShelfKit) =>
 		setRead((now) =>
 			now.phase === "ready" ? { ...now, shelf: to(now.shelf) } : now
@@ -71,7 +78,7 @@ export function useSubmitKit(kitId: string): SubmitScreenData {
 		}
 		const result = await saveVersion(versionArgs(now.shelf.kit, kitId));
 		if (!result.ok) {
-			toast(KIT_SUBMIT.say.save, { variant: "warning" });
+			say(KIT_SUBMIT.say.save);
 			return null;
 		}
 		const next = await open();
@@ -107,7 +114,7 @@ export function useSubmitKit(kitId: string): SubmitScreenData {
 		if (result.code === "kept_wording") {
 			const shelf = shelfKit(kit.shelf.kit, result.wording);
 			setRead({ ...kit, savedKit: shelf.kit, shelf });
-			toast(KIT_SUBMIT.say.kept_wording, { variant: "warning" });
+			say(KIT_SUBMIT.say.kept_wording);
 			return;
 		}
 		const refusal = submitRefusal(result.code);
@@ -115,9 +122,7 @@ export function useSubmitKit(kitId: string): SubmitScreenData {
 			setRead({ phase: "blocked", why: refusal.blocked });
 			return;
 		}
-		if (here.current) {
-			toast(refusal.say, { variant: "warning" });
-		}
+		say(refusal.say);
 		if (result.code === "changed") {
 			load();
 		}
@@ -130,7 +135,7 @@ export function useSubmitKit(kitId: string): SubmitScreenData {
 					await sendIt(read);
 				} catch (error) {
 					captureException(error);
-					toast(KIT_SUBMIT.failed, { variant: "danger" });
+					say(KIT_SUBMIT.failed, "danger");
 				}
 			});
 		}
@@ -139,7 +144,15 @@ export function useSubmitKit(kitId: string): SubmitScreenData {
 	return {
 		actions: {
 			addBirthDate: () =>
-				askAge({ error: AGE_NEEDED, retry: load, surface: "kit_submission" }),
+				askAge({
+					error: AGE_NEEDED,
+					retry: () => load(),
+					surface: "kit_submission",
+				}),
+			changeCredit: () => {
+				setRead({ phase: "loading" });
+				load(true);
+			},
 			closeCare: () => setCare(false),
 			editKit: () =>
 				router.push({
