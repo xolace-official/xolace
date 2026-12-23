@@ -1,22 +1,28 @@
 import type { PlusStatus } from "@/features/purchases/plus-status";
+import type { KindlingWeek } from "@/lib/convex/use-kindling-week";
 
-export type KindlingEmptyMode = "plus" | "free" | "setting-up";
+/** `open`: the next session can light one, on Plus or in an open free week. */
+export type KindlingEmptyMode = "open" | "pitch" | "setting-up";
 export type KindlingCardMode = "live" | KindlingEmptyMode;
 
 export function kindlingEmptyMode(s: {
 	plus: PlusStatus;
 	settingUp: object | null | undefined;
+	week: KindlingWeek | undefined;
 }): KindlingEmptyMode | undefined {
-	if (s.plus === "loading") {
+	if (s.plus === "loading" || s.settingUp === undefined) {
 		return;
 	}
-	if (s.plus === "free") {
-		return "free";
+	if (s.settingUp !== null) {
+		return "setting-up";
 	}
-	if (s.settingUp === undefined) {
+	if (s.plus === "plus") {
+		return "open";
+	}
+	if (s.week === undefined) {
 		return;
 	}
-	return s.settingUp === null ? "plus" : "setting-up";
+	return s.week.status === "open" ? "open" : "pitch";
 }
 
 export function kindlingCardMode(

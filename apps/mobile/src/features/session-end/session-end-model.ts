@@ -1,8 +1,3 @@
-import {
-	PLUS_OFFER_COOLDOWN_MS,
-	PLUS_OFFER_DISMISSAL_LIMIT,
-	PLUS_OFFER_FULL_STOP_MS,
-} from "@/features/purchases/plus-offer-policy";
 import type { RatingsSignal } from "@/store/ratings-slice";
 import { asksFollowUp, moodOf, stepOf } from "./mood-scale";
 
@@ -202,10 +197,14 @@ export interface NextInput {
 	pitchAllowed: boolean;
 	plus: boolean;
 	qualifies: boolean | undefined;
+	/** The server started on this session's kindling, whatever the plan. */
+	settingUp: boolean;
 	step: number | null;
 	unlock: boolean | undefined;
 	upsell: boolean | undefined;
 	waitedOut: boolean;
+	/** A user without Plus whose next qualifying session makes a kindling. */
+	weekOpen: boolean;
 }
 
 export interface SafeguardFields {
@@ -268,13 +267,15 @@ export function nextKey(input: NextInput): NextKey {
 	if (qualifies && input.kindlingReady) {
 		return "kindling";
 	}
-	if (plus && qualifies) {
+	if (qualifies && (plus || input.settingUp)) {
 		return "kindlingSettingUp";
 	}
 	if (steady && letters.write) {
 		return "letterWrite";
 	}
-	if (plus) {
+	// With the week open there's no kindling to sell: one that didn't come shows
+	// what it does on Plus.
+	if (plus || (qualifies && input.weekOpen)) {
 		return input.listen ? "listen" : "none";
 	}
 	if (late || asksFollowUp(step) || !input.pitchAllowed) {
@@ -288,39 +289,6 @@ export function nextKey(input: NextInput): NextKey {
 
 export const isPitch = (key: NextKey | null): boolean =>
 	key === "kfree" || key === "upsell";
-
-export interface PitchContext {
-	dismissalCount: number;
-	fullStopSince: number | null;
-	/** The session a gift offer last showed in (#1035): one budget for both offers. */
-	giftShownSessionId?: string | null;
-	lastDismissedAt: number | undefined;
-	now: number;
-	previousSessionId: string | null;
-	safeguardActive: boolean;
-	sessionId: string | null;
-	shownSessionId: string | null;
-}
-
-export function pitchAllowed(c: PitchContext): boolean {
-	if (c.safeguardActive) {
-		return false;
-	}
-	const stopped =
-		c.dismissalCount >= PLUS_OFFER_DISMISSAL_LIMIT &&
-		c.fullStopSince !== null &&
-		c.now - c.fullStopSince < PLUS_OFFER_FULL_STOP_MS;
-	const shownThis = c.sessionId !== null && c.shownSessionId === c.sessionId;
-	const shownLast =
-		c.previousSessionId !== null && c.shownSessionId === c.previousSessionId;
-	const cooling =
-		c.lastDismissedAt !== undefined &&
-		c.now - c.lastDismissedAt < PLUS_OFFER_COOLDOWN_MS;
-	const gift = c.giftShownSessionId ?? null;
-	const giftShown =
-		gift !== null && (gift === c.sessionId || gift === c.previousSessionId);
-	return !(stopped || cooling || giftShown || (shownLast && !shownThis));
-}
 
 export function keptAtMoment2<T>(
 	kept: { value: T } | null,

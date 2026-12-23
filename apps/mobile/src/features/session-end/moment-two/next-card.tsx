@@ -109,7 +109,7 @@ export function NextCard({
 				</AppText>
 				<AppText
 					color={k === "kfree" ? "accentInk" : "muted"}
-					numberOfLines={1}
+					numberOfLines={k === "kfree" ? undefined : 1}
 					style={{ fontSize: N.sub, lineHeight: N.subLine }}
 					variant="detail"
 				>

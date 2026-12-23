@@ -105,6 +105,14 @@ export const sessionsTables = {
 		exerciseSimilarity: v.optional(v.record(v.string(), v.number())),
 
 		exerciseSlots: v.optional(v.record(v.string(), v.string())),
+
+		/**
+		 * When a new reading ("Not quite", "Say more") last took this session's
+		 * `safeguardLevel` from flagged to none. The level keeps only the newest
+		 * reading and a gentle flag has no escalation event, so this is all that
+		 * says there was one (`paths.ts` `sessionFlaggedSince`).
+		 */
+		flagLoweredAt: v.optional(v.number()),
 		followUpDecidedBy: v.optional(followUpDecisionSourceValidator),
 
 		followUpWorkflowId: v.optional(vWorkflowId),
@@ -269,6 +277,22 @@ export const sessionsTables = {
 		.index("by_profile_time", ["emotionalProfileId", "createdAt"])
 		.index("by_emotionalProfileId_and_updatedAt", [
 			"emotionalProfileId",
+			"updatedAt",
+		])
+
+		.index("by_emotionalProfileId_and_safeguardLevel_and_updatedAt", [
+			"emotionalProfileId",
+			"safeguardLevel",
+			"updatedAt",
+		])
+		.index("by_emotionalProfileId_and_flagLoweredAt", [
+			"emotionalProfileId",
+			"flagLoweredAt",
+		])
+		.index("by_profile_and_talkSafety_and_updatedAt", [
+			"emotionalProfileId",
+			"talkSafety.fromHistory",
+			"talkSafety.level",
 			"updatedAt",
 		])
 

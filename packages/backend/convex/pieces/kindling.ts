@@ -36,16 +36,22 @@ export interface TwigMake {
 export const isMusicTwig = (actionType: string) =>
 	actionType.startsWith("music_topic_");
 
+/** Any level counts, "gentle" too. */
+export const isFlagged = (level: Doc<"sessions">["safeguardLevel"]) =>
+	level !== undefined && level !== "none";
+
+export const understandingOf = (ctx: QueryCtx, sessionId: Id<"sessions">) =>
+	ctx.db
+		.query("emotional_metadata")
+		.withIndex("by_session", (q) => q.eq("sessionId", sessionId))
+		.unique();
+
 export async function sessionFlagged(
 	ctx: QueryCtx,
 	sessionId: Id<"sessions">
 ): Promise<boolean> {
-	const u = await ctx.db
-		.query("emotional_metadata")
-		.withIndex("by_session", (q) => q.eq("sessionId", sessionId))
-		.unique();
-	const level = u?.safeguardLevel;
-	return level !== undefined && level !== "none";
+	const u = await understandingOf(ctx, sessionId);
+	return isFlagged(u?.safeguardLevel);
 }
 
 export async function twigMake(

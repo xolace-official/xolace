@@ -30,7 +30,15 @@ export interface NextParts {
 	partName: (domain: Domain) => string;
 }
 
+/** What the kindling pitch may say (`api.paths.week.get`). */
+export interface KindlingPitch {
+	buyingMakesOne: boolean;
+	/** `null` gives no date: free kindlings are off, or the next is already due. */
+	nextFree: { at: number; now: number } | null;
+}
+
 export interface NextCards {
+	kfree: KindlingPitch | null;
 	listener: ListenerCard | null;
 	unlock: readonly Domain[] | null;
 	upsell: Domain | null;

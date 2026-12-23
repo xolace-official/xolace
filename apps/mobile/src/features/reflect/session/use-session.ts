@@ -129,7 +129,7 @@ export function useSession() {
 		if (!sessionId) {
 			return;
 		}
-		await completeSessionMutation({ sessionId });
+		await completeSessionMutation({ sessionId, withFree: true });
 	}, [sessionId, completeSessionMutation]);
 
 	const selectPath = useCallback(
@@ -160,7 +160,7 @@ export function useSession() {
 			if (!sessionId) {
 				return;
 			}
-			await completePathMutation({ pathCompleted, sessionId });
+			await completePathMutation({ pathCompleted, sessionId, withFree: true });
 		},
 		[sessionId, completePathMutation]
 	);

@@ -59,6 +59,8 @@ export type FixtureProps = FixtureKindling & {
 	campfire?: keyof typeof FIXTURE_CAMPFIRE | "none";
 	free?: boolean;
 	lateWord?: boolean;
+	/** A free user's kindling carries the quiet Xolace+ line. */
+	plusLine?: boolean;
 	longWord?: boolean;
 	finding?: boolean;
 	modules?: FixtureModules;
@@ -81,6 +83,7 @@ export function FixtureToday({
 	lateWord = false,
 	longWord = false,
 	free = false,
+	plusLine = false,
 	rekindle = false,
 	...kindlingProps
 }: FixtureProps) {
@@ -127,6 +130,7 @@ export function FixtureToday({
 		greeting,
 		intro,
 		...kindling,
+		kindlingPlusLine: plusLine,
 		...lowerModules(noData ? "loading" : modules, covers),
 		...(longWord && !noData && modules === "board"
 			? { word: FIXTURE_LONG_WORD }

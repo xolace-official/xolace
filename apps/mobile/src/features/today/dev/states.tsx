@@ -146,24 +146,34 @@ export const devStates: readonly DevState[] = [
 		...today({ phase: "evening", theme: "dark" }),
 	},
 	{
+		id: "kindling-plus-line",
+		title: "Kindling, free: the quiet Xolace+ line",
+		...today({ free: true, phase: "day", plusLine: true }),
+	},
+	{
+		id: "kindling-plus-line-dark",
+		title: "Kindling, free: the quiet Xolace+ line, dark",
+		...today({ free: true, phase: "day", plusLine: true, theme: "dark" }),
+	},
+	{
 		id: "no-kindling",
-		title: "No kindling, Xolace+: none right now (Talk)",
-		...today({ empty: "plus", kindling: "none", phase: "day" }),
+		title: "No kindling, Xolace+ or an open free week: none right now (Talk)",
+		...today({ empty: "open", kindling: "none", phase: "day" }),
 	},
 	{
 		id: "no-kindling-dark",
-		title: "No kindling, Xolace+, dark",
-		...today({ empty: "plus", kindling: "none", phase: "day", theme: "dark" }),
+		title: "No kindling, Xolace+ or an open free week, dark",
+		...today({ empty: "open", kindling: "none", phase: "day", theme: "dark" }),
 	},
 	{
 		id: "kindling-free",
-		title: "No kindling, free: part of Xolace+ (See how)",
-		...today({ empty: "free", kindling: "none", phase: "day" }),
+		title: "No kindling, free week used or off: part of Xolace+ (See how)",
+		...today({ empty: "pitch", kindling: "none", phase: "day" }),
 	},
 	{
 		id: "kindling-free-dark",
-		title: "No kindling, free, dark",
-		...today({ empty: "free", kindling: "none", phase: "day", theme: "dark" }),
+		title: "No kindling, free week used or off, dark",
+		...today({ empty: "pitch", kindling: "none", phase: "day", theme: "dark" }),
 	},
 	{
 		id: "kindling-setting-up",

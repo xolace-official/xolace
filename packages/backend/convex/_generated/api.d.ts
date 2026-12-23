@@ -527,8 +527,11 @@ import type * as outreach_telegram_webhook from "../outreach/telegram/webhook.js
 import type * as outreach_validators from "../outreach/validators.js";
 import type * as outreach_welcome from "../outreach/welcome.js";
 import type * as paths from "../paths.js";
+import type * as paths_analytics from "../paths/analytics.js";
+import type * as paths_freeWeek from "../paths/freeWeek.js";
 import type * as paths_settingUp from "../paths/settingUp.js";
 import type * as paths_tables from "../paths/tables.js";
+import type * as paths_week from "../paths/week.js";
 import type * as pieces_analytics from "../pieces/analytics.js";
 import type * as pieces_draft from "../pieces/draft.js";
 import type * as pieces_erasure from "../pieces/erasure.js";
@@ -1155,8 +1158,11 @@ declare const fullApi: ApiFromModules<{
   "outreach/validators": typeof outreach_validators;
   "outreach/welcome": typeof outreach_welcome;
   paths: typeof paths;
+  "paths/analytics": typeof paths_analytics;
+  "paths/freeWeek": typeof paths_freeWeek;
   "paths/settingUp": typeof paths_settingUp;
   "paths/tables": typeof paths_tables;
+  "paths/week": typeof paths_week;
   "pieces/analytics": typeof pieces_analytics;
   "pieces/draft": typeof pieces_draft;
   "pieces/erasure": typeof pieces_erasure;

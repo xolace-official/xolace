@@ -2,15 +2,19 @@ import { api } from "@xolace/backend/convex/_generated/api";
 import type { Id } from "@xolace/backend/convex/_generated/dataModel";
 import { useQuery } from "convex/react";
 import { useEffect, useState } from "react";
+import { pitchAllowed } from "@/features/purchases/plus-offer-policy";
+import { usePitchFacts } from "@/features/purchases/use-pitch-facts";
 import { usePlusEntitlement } from "@/features/purchases/use-plus-entitlement";
+import {
+	type KindlingWeek,
+	useKindlingWeek,
+} from "@/lib/convex/use-kindling-week";
 import { HOUR_MS, useQueryNow } from "@/lib/convex/use-query-now";
 import { useStableQuery } from "@/lib/convex/use-stable-query";
-import { useAppStore } from "@/store/store";
-import type { Domain, EndLetters } from "./session-end-data";
+import type { Domain, EndLetters, KindlingPitch } from "./session-end-data";
 import {
 	endLetterOffer,
 	type NextInput,
-	pitchAllowed,
 	type SafeguardFields,
 } from "./session-end-model";
 import { type ListenerMatch, useListenerMatch } from "./use-listener-match";
@@ -22,6 +26,7 @@ export interface EndUpsell {
 
 export interface NextStep {
 	listener: ListenerMatch;
+	pitch: KindlingPitch | null;
 	slot: Omit<NextInput, "late" | "step">;
 	unlock: readonly Domain[] | null;
 	upsell: EndUpsell | null;
@@ -32,6 +37,27 @@ const SLOT_WAIT_MS = 2000;
 interface SessionUnlock {
 	domains: Domain[];
 	seenAt?: number;
+}
+
+/** Holds the last week that had a pitch, so one on screen keeps its words. */
+function usePitch(
+	week: KindlingWeek | undefined,
+	now: number
+): KindlingPitch | null {
+	const [shut, setShut] = useState<Exclude<KindlingWeek, { status: "open" }>>();
+	if (week && week.status !== "open" && week !== shut) {
+		setShut(week);
+	}
+	if (!shut) {
+		return null;
+	}
+	return {
+		buyingMakesOne: shut.buyingMakesOne,
+		nextFree:
+			shut.status === "used" && week?.status !== "open"
+				? { at: shut.nextFreeAt, now }
+				: null,
+	};
 }
 
 function useHeld<T>(live: T | null | undefined): T | null | undefined {
@@ -45,7 +71,11 @@ function useHeld<T>(live: T | null | undefined): T | null | undefined {
 export function useNextStep(
 	sessionId: Id<"sessions"> | null,
 	session:
-		| (SafeguardFields & { domainUnlock?: SessionUnlock })
+		| (SafeguardFields & {
+				domainUnlock?: SessionUnlock;
+				kindlingSettingUpAt?: number;
+				state: string;
+		  })
 		| null
 		| undefined,
 	letters: EndLetters
@@ -68,16 +98,27 @@ export function useNextStep(
 		api.paths.getActive,
 		sessionId ? { now, withFree: true, withRead: true, withTry: true } : "skip"
 	);
-	// Without Plus, a kindling still loading would show as the pitch for one.
-	const kindlingUnknown =
-		sessionId !== null && status === "free" && active === undefined;
-	const context = useStableQuery(api.plusOffers.offerContext, { now });
-	const lastDismissedAt = useAppStore(
-		(s) => s.plusOfferLastDismissedAt.session_close
+	// By the minute: the pitch may promise a kindling only from the moment buying
+	// Plus makes one.
+	const { now: weekNow, week } = useKindlingWeek(
+		sessionId !== null && status === "free"
 	);
-	const dismissalCount = useAppStore((s) => s.plusOfferDismissalCount);
-	const fullStopSince = useAppStore((s) => s.plusOfferFullStopAt);
-	const shownSessionId = useAppStore((s) => s.plusOfferShownSessionId);
+	const pitch = usePitch(week, weekNow);
+	// The exit doesn't wait for the server to end the session. Past the wait, the
+	// rest decides: an unended session must not count as one that doesn't qualify.
+	const ending = !waitedOut && !!session && session.state !== "completed";
+	// Not held: the mark clearing with no kindling means none is coming. When one
+	// is, the server saves it and clears the mark in one transaction, and Convex
+	// hands the app both at once, so nothing shows in between.
+	const settingUp = session?.kindlingSettingUpAt !== undefined;
+	const kindlingReady = !!active && active.sessionId === sessionId;
+	const weekUnknown = week === undefined && !(settingUp || kindlingReady);
+	// Without Plus, any of these would show as the pitch for a kindling.
+	const kindlingUnknown =
+		sessionId !== null &&
+		status === "free" &&
+		(active === undefined || weekUnknown || ending);
+	const { context, facts } = usePitchFacts();
 	const upsellLive = useQuery(
 		api.compounding.upsell.get,
 		sessionId && status === "free" ? { now, sessionId } : "skip"
@@ -90,27 +131,14 @@ export function useNextStep(
 	const unlock = useHeld(session === undefined ? undefined : unseenUnlock);
 
 	const allowed =
-		context !== null &&
-		context !== undefined &&
-		pitchAllowed({
-			dismissalCount,
-			fullStopSince,
-			giftShownSessionId: context.giftOfferSessionId,
-			lastDismissedAt,
-			now: context.now,
-			previousSessionId: context.previousSessionId,
-			safeguardActive: context.safeguardActive,
-			sessionId: sessionId ?? context.sessionId,
-			shownSessionId,
-		});
+		facts !== null &&
+		pitchAllowed({ ...facts, sessionId: sessionId ?? facts.sessionId });
 
 	return {
 		listener,
+		pitch,
 		slot: {
-			kindlingReady:
-				active !== null &&
-				active !== undefined &&
-				active.sessionId === sessionId,
+			kindlingReady,
 			letters: endLetterOffer(session, context, letters.offer),
 			listen: false,
 			listener: listener.status,
@@ -120,9 +148,11 @@ export function useNextStep(
 				status === "loading" || kindlingUnknown
 					? undefined
 					: sessionId !== null && qualifies,
+			settingUp,
 			unlock: unlock === undefined ? undefined : unlock !== null,
 			upsell: upsell === undefined ? undefined : upsell !== null,
 			waitedOut,
+			weekOpen: week?.status === "open",
 		},
 		unlock: unlock ?? null,
 		upsell: upsell ?? null,

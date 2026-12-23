@@ -87,6 +87,7 @@ export function TodayScreen({ pill, revealed = true }: Props) {
 					/>
 					<TodayBody
 						flameClock={flameClock}
+						fold={height - BOTTOM_ROOM - tail}
 						key={state.day}
 						live={live}
 						pill={pill}

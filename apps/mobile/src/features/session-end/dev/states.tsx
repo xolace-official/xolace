@@ -7,6 +7,9 @@ import {
 import { FixtureScreen } from "./fixture-screen";
 import {
 	FREE,
+	FREE_OFF,
+	FREE_SAME_DAY,
+	FREE_WEEK_OPEN,
 	LATE,
 	LISTEN,
 	LISTENER,
@@ -140,7 +143,27 @@ export const devStates: readonly DevState[] = [
 		id: "free-pitch",
 		options: OPTIONS,
 		Screen: () => <FixtureScreen scene={{ moment: 2 }} state={FREE} />,
-		title: "15 Free: the kindling pitch",
+		title: "15 Free, week used: the kindling pitch",
+	},
+	{
+		id: "free-pitch-same-day",
+		options: OPTIONS,
+		Screen: () => <FixtureScreen scene={{ moment: 2 }} state={FREE_SAME_DAY} />,
+		title: "15b Free, a kindling already made today",
+	},
+	{
+		id: "free-pitch-off",
+		options: OPTIONS,
+		Screen: () => <FixtureScreen scene={{ moment: 2 }} state={FREE_OFF} />,
+		title: "15c Free kindlings off: the pitch, no date",
+	},
+	{
+		id: "free-week-open",
+		options: OPTIONS,
+		Screen: () => (
+			<FixtureScreen scene={{ moment: 2 }} state={FREE_WEEK_OPEN} />
+		),
+		title: "15d Free, week open, none coming: no pitch",
 	},
 	{
 		id: "free-after-heavier",
