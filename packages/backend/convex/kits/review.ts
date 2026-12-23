@@ -8,6 +8,8 @@ import { clientNow, queryNowArg } from "../lib/queryClock";
 import { rateLimiter } from "../lib/rateLimits";
 import { KIT_CAMPUSES, KIT_CONSENT_VERSIONS } from "../lib/shared";
 import { closed, done } from "./installItems";
+import { clientNeeds } from "./read";
+import { remixOf } from "./remix";
 import { firstNameFits, piecesToAgree } from "./share";
 import {
 	kitToSubmit,
@@ -15,7 +17,13 @@ import {
 	submitRefusalValidator,
 	whyNotSubmit,
 } from "./submission";
-import { type KitCredit, kitWordingValidator } from "./validators";
+import {
+	clientNeedValidator,
+	type KitCredit,
+	kitWordingValidator,
+	makerTypeValidator,
+	remixOfValidator,
+} from "./validators";
 import { checkWords } from "./wordsCheck";
 
 /**
@@ -40,6 +48,7 @@ export const start = query({
 		const { kit, version } = found;
 		const last = (await latestReview(ctx, kit._id))?.credit ?? kit.credit;
 		const credit = last?.kind === "person" ? last : undefined;
+		const remix = await remixOf(ctx, kit);
 		const why = await whyNotSubmit(
 			ctx,
 			{ profile, user },
@@ -52,6 +61,9 @@ export const start = query({
 			...(credit
 				? { credit: { campus: credit.campus, firstName: credit.firstName } }
 				: {}),
+			makerType: kit.makerType,
+			needs: await clientNeeds(ctx, kit.needs),
+			...(remix ? { remixOf: remix } : {}),
 			hasPiece:
 				(
 					await piecesToAgree(
@@ -76,6 +88,10 @@ export const start = query({
 			),
 			/** A piece of theirs is in it, so the licence covers that too. */
 			hasPiece: v.boolean(),
+			/** With its needs and credit, what the shelf shows besides its words. */
+			makerType: makerTypeValidator,
+			needs: v.array(clientNeedValidator),
+			remixOf: v.optional(remixOfValidator),
 			versionId: v.id("kit_versions"),
 		})
 	),

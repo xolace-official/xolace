@@ -14,6 +14,20 @@ export type InstalledKit = NonNullable<
 	Exclude<PageRead, { kind: "closed" }>["installed"]
 >;
 
+type ReviewRead = NonNullable<Exclude<PageRead, { kind: "closed" }>["review"]>;
+
+const REVIEW_STATES = ["waiting", "changes_asked", "rejected"] as const;
+/** Where a kit of theirs stands with the team, and why. */
+export interface KitReview extends Omit<ReviewRead, "state"> {
+	state: (typeof REVIEW_STATES)[number];
+}
+
+/** The review to show; null for none, or a state this build doesn't know. */
+function reviewShown(review: ReviewRead | undefined): KitReview | null {
+	const state = REVIEW_STATES.find((known) => known === review?.state);
+	return review && state ? { ...review, state } : null;
+}
+
 /**
  * What the page draws from `kits.page.get`: loading until it answers, closed
  * unless on the shelf or shared by link. `contacts` is every reach out contact this phone keeps.
@@ -31,6 +45,7 @@ export function pageState(
 		return {
 			canEdit: page.canEdit === true,
 			canShare: page.canShare,
+			canSubmit: page.canSubmit === true,
 			contacts: fillsFor(page.installed ?? null, contacts, deviceKey),
 			installed: page.installed ?? null,
 			isMaker: page.isMaker,
@@ -38,6 +53,7 @@ export function pageState(
 			linkOnly,
 			neverShared: page.neverShared === true,
 			phase: "ready",
+			review: reviewShown(page.review),
 			sharing: page.sharing === true,
 			unchecked: linkOnly && !page.isMaker,
 			unsent: page.unsent === true,

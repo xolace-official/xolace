@@ -6,7 +6,12 @@ import type {
 import type { KitPageFrom } from "@/lib/kit-analytics";
 import type { DeviceFills } from "./items/device-fills";
 import type { ReachOutFill } from "./items/plain-item-model";
-import type { InstalledKit, KitAt, KitChange } from "./kit-page-model";
+import type {
+	InstalledKit,
+	KitAt,
+	KitChange,
+	KitReview,
+} from "./kit-page-model";
 import type { ShareKit } from "./share/use-share-kit";
 import { useKitPage } from "./use-kit-page";
 
@@ -20,6 +25,8 @@ export type KitPageState =
 			canEdit: boolean;
 			/** They may send its link on (#1240). */
 			canShare: boolean;
+			/** A kit of theirs they may put on the shelf (#1244). */
+			canSubmit: boolean;
 			/** A change to their copy still running (#1236); absent when none. */
 			changing?: KitChange | null;
 			/** This phone's contacts in their copy's reach out slots, by item key. */
@@ -32,8 +39,12 @@ export type KitPageState =
 			linkOnly: boolean;
 			/** A kit of theirs no one else ever had: removing it deletes it. */
 			neverShared: boolean;
+			/** Its last review, when that isn't an approval: theirs alone (#1244). */
+			review: KitReview | null;
 			/** A kit of theirs whose link is open. */
 			sharing: boolean;
+			/** "Take it back" is still running. */
+			takingBack?: boolean;
 			/** Someone else's kit Xolace hasn't checked: adding from it asks first. */
 			unchecked: boolean;
 			/** Their changes aren't out: its link still opens the version before (#1243). */
@@ -55,6 +66,8 @@ export interface KitPageScreenData {
 		getHelp: () => void;
 		/** Opens what the item points at; a no-op for one that opens nothing. */
 		openItem: (item: KitPageItem) => void;
+		/** Opens the shelf consent (#1244): "Put it on the shelf". */
+		putOnShelf: () => void;
 		/** Opens the maker on this kit's items (#1239): "Make your own from this". */
 		remix: () => void;
 		/** Takes one item off their copy, after the card's confirm (#1236). */
@@ -75,6 +88,8 @@ export interface KitPageScreenData {
 		stopSharing: () => void;
 		/** Runs a timer item for these minutes, on its own screen. */
 		startTimer: (item: KitPageItem, minutes: number) => void;
+		/** Takes their kit out of review, to change it (#1244). */
+		takeBack: () => void;
 		/** An item they edited goes back to the maker's words, after the card's confirm. */
 		takeMakers: (item: KitPageItem) => void;
 		/** "Your kits" under You. */

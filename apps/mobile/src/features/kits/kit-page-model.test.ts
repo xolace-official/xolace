@@ -39,6 +39,7 @@ describe("pageState", () => {
 		).toEqual({
 			canEdit: false,
 			canShare: true,
+			canSubmit: false,
 			contacts: {},
 			installed: null,
 			isMaker: true,
@@ -46,6 +47,7 @@ describe("pageState", () => {
 			linkOnly: false,
 			neverShared: false,
 			phase: "ready",
+			review: null,
 			sharing: false,
 			unchecked: false,
 			unsent: false,
@@ -59,6 +61,25 @@ describe("pageState", () => {
 				kit: TEAM_KIT,
 			})
 		).toMatchObject({ installed: INSTALLED, phase: "ready" });
+	});
+
+	it("says where their kit stands with the team, and nothing for a state it doesn't know", () => {
+		const page = (state: string) =>
+			pageState({
+				canShare: true,
+				isMaker: true,
+				kind: "shelf",
+				kit: TEAM_KIT,
+				review: { note: "Which tea?", reason: "medication", state },
+			});
+		expect(page("changes_asked")).toMatchObject({
+			review: {
+				note: "Which tea?",
+				reason: "medication",
+				state: "changes_asked",
+			},
+		});
+		expect(page("escalated")).toMatchObject({ review: null });
 	});
 
 	it("takes only this copy's contacts out of every one this phone keeps, while the server says they're this phone's", () => {

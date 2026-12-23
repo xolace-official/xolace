@@ -13,6 +13,7 @@ import type { KitPageScreenData } from "./kit-page-data";
 import { installSource, type KitAt, pageState } from "./kit-page-model";
 import { useShareKit } from "./share/use-share-kit";
 import { useStopSharing } from "./share/use-stop-sharing";
+import { useTakeBack } from "./submit/use-take-back";
 import { useAddKit } from "./use-add-kit";
 import { useInstalledKitChanges } from "./use-installed-kit-changes";
 
@@ -41,8 +42,11 @@ export function useKitPage(at: KitAt, from: KitPageFrom): KitPageScreenData {
 	const changes = useInstalledKitChanges(installed, unchecked);
 	const share = useShareKit(which, read.phase === "ready" && read.isMaker);
 	const stopSharing = useStopSharing();
+	const review = useTakeBack();
 	const state =
-		read.phase === "ready" ? { ...read, changing: changes.changing } : read;
+		read.phase === "ready"
+			? { ...read, changing: changes.changing, takingBack: review.busy }
+			: read;
 
 	// biome-ignore lint/plugin/no-unreasoned-effect: tells PostHog the kit page opened, once per kit, when the read first shows it.
 	useEffect(() => {
@@ -106,6 +110,14 @@ export function useKitPage(at: KitAt, from: KitPageFrom): KitPageScreenData {
 			fillReachOut: plain.fillReachOut,
 			getHelp: () => router.push("/crisis-resources"),
 			openItem,
+			putOnShelf: () => {
+				if (read.phase === "ready") {
+					router.push({
+						params: { kitId: read.kit.id },
+						pathname: "/kits/submit",
+					});
+				}
+			},
 			reachOut: plain.reachOut,
 			remix: () => {
 				if (read.phase === "ready") {
@@ -123,6 +135,11 @@ export function useKitPage(at: KitAt, from: KitPageFrom): KitPageScreenData {
 			stopSharing: () => {
 				if (read.phase === "ready") {
 					stopSharing(read.kit.id);
+				}
+			},
+			takeBack: () => {
+				if (read.phase === "ready") {
+					review.takeBack(read.kit.id);
 				}
 			},
 			takeMakers: changes.takeMakers,

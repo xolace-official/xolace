@@ -144,12 +144,21 @@ export const YOUR_KITS = {
 		times === 1
 			? `Someone made their own kit from ${kit}.`
 			: `${times} more kits were made from ${kit}.`,
+	/** The team decided on a kit of theirs (#1244); why follows. */
+	reviewed: {
+		approved: (kit: string) => `${kit} is on the shelf.`,
+		changes_asked: (kit: string) => `We asked for a change to ${kit}.`,
+		rejected: (kit: string) => `${kit} isn't going on the shelf.`,
+	},
 	/** Where a made kit stands, by the server's `state`; one it doesn't know shows none. */
 	state: {
+		changes_asked: "Changes asked for",
 		delisted: "Off the shelf",
 		draft: "Draft",
+		in_review: "In review",
 		link_only: "Shared by link",
 		listed: "On the shelf",
+		rejected: "Not on the shelf",
 		taken_down: "Taken down",
 		withdrawn: "Not shared anymore",
 	},

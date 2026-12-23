@@ -10,6 +10,7 @@ import { KIT_PAGE, YOUR_KITS } from "../copy";
 import { InstalledKitRow } from "./installed-kit-row";
 import { KitRow } from "./kit-row";
 import { MakeOfferCard } from "./make-offer-card";
+import { ReviewNotices } from "./review-notices";
 import { useYourKitsScreen } from "./your-kits-data";
 import { type MadeRow, madeStateLabel } from "./your-kits-model";
 
@@ -124,6 +125,7 @@ export function YourKitsScreen() {
 				testID="your-kits-screen"
 			>
 				{state.offer ? <MakeOfferCard offer={state.offer} /> : null}
+				<ReviewNotices />
 				<RemixNotices />
 				<KitsYouMade made={state.made} />
 				<AppText color="muted" variant="footnote">

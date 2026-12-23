@@ -21,7 +21,7 @@ export function useYourKits(): YourKitsScreenData {
 	const offer = useStableQuery(api.kits.make.offer, {
 		now: useQueryNow(DAY_MS),
 	});
-	const remixed = useKitNotices();
+	const { remixed, reviewed } = useKitNotices();
 	const contacts = useReachOutMemory((s) => s.contacts);
 
 	// biome-ignore lint/plugin/no-unreasoned-effect: drops this phone's contacts for kits the server no longer lists (removed with no reply, on another phone, or taken down), so a third party's details don't outlive their kit.
@@ -51,6 +51,7 @@ export function useYourKits(): YourKitsScreenData {
 			},
 		},
 		remixed,
+		reviewed,
 		state: yourKitsState(mine, made, offer),
 	};
 }

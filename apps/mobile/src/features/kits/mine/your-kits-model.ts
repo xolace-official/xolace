@@ -17,6 +17,15 @@ export interface RemixNotice {
 	times: number;
 }
 
+const DECISIONS = ["approved", "changes_asked", "rejected"] as const;
+/** What the team decided on a kit of theirs, and why (#1244). */
+export interface ReviewNotice
+	extends Pick<NoticeRow, "kitName" | "note" | "reason"> {
+	id: string;
+	kind: (typeof DECISIONS)[number];
+	kitId: string;
+}
+
 export type YourKitsState =
 	| { phase: "loading" }
 	/** Kits are switched off: the screen says so, and You hides its row. */
@@ -55,17 +64,35 @@ export function yourKitsState(
 /** The notices this build can show: a kind it doesn't know stays unseen, for one that does. */
 export const knownNotices = <N extends Pick<NoticeRow, "kind">>(
 	notices: readonly N[]
-): N[] => notices.filter(({ kind }) => kind === "remixed");
+): N[] => notices.filter(({ kind }) => kind === "remixed" || decisionOf(kind));
+
+const decisionOf = (kind: string) => DECISIONS.find((known) => known === kind);
 
 /** One line per kit, newest first. */
 export function remixNotices(
 	notices: readonly Pick<NoticeRow, "kind" | "kitName">[]
 ): RemixNotice[] {
 	const times = new Map<string, number>();
-	for (const { kitName } of knownNotices(notices)) {
-		times.set(kitName, (times.get(kitName) ?? 0) + 1);
+	for (const { kind, kitName } of notices) {
+		if (kind === "remixed") {
+			times.set(kitName, (times.get(kitName) ?? 0) + 1);
+		}
 	}
 	return [...times].map(([kitName, n]) => ({ kitName, times: n }));
+}
+
+/** Each kit's latest decision, newest first: one since changed says nothing more. */
+export function reviewNotices(
+	notices: readonly (Omit<ReviewNotice, "kind"> & { kind: string })[]
+): ReviewNotice[] {
+	const latest = new Map<string, ReviewNotice>();
+	for (const notice of notices) {
+		const kind = decisionOf(notice.kind);
+		if (kind && !latest.has(notice.kitId)) {
+			latest.set(notice.kitId, { ...notice, kind });
+		}
+	}
+	return [...latest.values()];
 }
 
 /** "Draft", "On the shelf"; null for a state this build doesn't know. */

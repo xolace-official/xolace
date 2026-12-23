@@ -3,8 +3,12 @@ import { useEffectiveReducedMotion } from "@/lib/motion/use-effective-reduced-mo
 import { KIT_SHARE } from "./copy";
 import type { ShareKit } from "./use-share-kit";
 
-/** Over the screen they shared from, when the kit's words read as a crisis: nothing went out. */
-export function ShareCare({ share }: { share: ShareKit }) {
+/** Over the screen they sent it from, by link or to the shelf, when the kit's words read as a crisis: nothing went out. */
+export function ShareCare({
+	share,
+}: {
+	share: Pick<ShareKit, "care" | "closeCare">;
+}) {
 	return (
 		<CareSheet
 			copy={KIT_SHARE.care}

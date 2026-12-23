@@ -8,9 +8,10 @@ type AgeStatus = FunctionReturnType<
 
 export type AgeGateStep = "ask" | "declined" | "not_available" | "under_13";
 
-export type AgeGateSurface = "xolacer_chat" | "letters";
+export type AgeGateSurface = "xolacer_chat" | "letters" | "kit_submission";
 
 export const AGE_PROMPT_VERSIONS: Record<AgeGateSurface, string> = {
+	kit_submission: "kit_submission.v1",
 	letters: "letters.v1",
 	xolacer_chat: "xolacer_chat.v1",
 };

@@ -1,5 +1,6 @@
 import { fitSheet, type RootScreen } from "@/lib/root-screen";
 import { KIT_SHELF } from "./shelf/copy";
+import { KIT_SUBMIT } from "./submit/copy";
 
 export const kitsScreens: readonly RootScreen[] = [
 	{
@@ -59,6 +60,17 @@ export const kitsScreens: readonly RootScreen[] = [
 	{ capture: "follows", name: "kits/reach-out", options: fitSheet },
 	{ capture: "follows", name: "kits/share", options: fitSheet },
 	{ capture: "follows", name: "kits/update", options: fitSheet },
+	// Shelf consent (#1244): a name, a campus and the words they're changing.
+	{
+		capture: "blocked",
+		name: "kits/submit",
+		options: {
+			headerBackButtonDisplayMode: "minimal",
+			headerShadowVisible: false,
+			headerShown: true,
+			title: KIT_SUBMIT.put,
+		},
+	},
 	// A kit's item in their own words (#1243).
 	{
 		capture: "blocked",

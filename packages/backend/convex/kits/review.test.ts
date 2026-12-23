@@ -433,6 +433,19 @@ describe("the words of a submission", () => {
 	});
 });
 
+describe("the consent screen", () => {
+	it("is told what the shelf shows besides the kit's own words", async () => {
+		const { maker } = await setUp();
+		const kitId = await made(maker);
+
+		expect(await starting(maker, kitId)).toMatchObject({
+			makerType: "user",
+			needs: [{ label: "Exams", slug: "exams" }],
+		});
+		expect(await starting(maker, kitId)).not.toHaveProperty("remixOf");
+	});
+});
+
 describe("a maker's own piece", () => {
 	it("is covered by the licence they give, and kept as agreed", async () => {
 		const { maker } = await setUp();

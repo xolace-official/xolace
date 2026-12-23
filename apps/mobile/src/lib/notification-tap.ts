@@ -68,6 +68,7 @@ export type TapNavigation =
 				| ReturnType<typeof chatNotificationRoute>
 				| "/(protected)/achievements"
 				| "/(protected)/letters"
+				| "/(protected)/kits"
 				| {
 						pathname: "/settings/gifts";
 						params: { show: "given"; t: string };
@@ -111,6 +112,9 @@ const LETTER_SENT_TYPES: ReadonlySet<unknown> = new Set([
 	"letter_received",
 	"letter_acknowledged",
 ]);
+
+/** The team decided on a kit of theirs (#1244): opens Your kits, where it says what. */
+const KIT_NEWS = "kit_news";
 
 /** The giver's gift was claimed (#1032): opens "Gifts you've given". */
 const GIFT_CLAIMED = "gift_claimed";
@@ -164,6 +168,8 @@ export function notificationTapPlan(
 		}
 	} else if (LETTER_SENT_TYPES.has(data?.type)) {
 		plan.navigation = { action: "navigate", href: "/(protected)/letters" };
+	} else if (data?.type === KIT_NEWS) {
+		plan.navigation = { action: "navigate", href: "/(protected)/kits" };
 	} else if (data?.type === GIFT_CLAIMED) {
 		// Give a gift, scrolled to "Gifts you've given", where it says Claimed.
 		// `t` is new on each tap, so a screen already open follows again.

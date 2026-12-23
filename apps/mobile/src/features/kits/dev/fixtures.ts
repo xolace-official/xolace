@@ -184,6 +184,7 @@ export const NO_SHARE: ShareKit = {
 export const FOUND: Extract<KitPageState, { phase: "ready" }> = {
 	canEdit: false,
 	canShare: true,
+	canSubmit: false,
 	contacts: {},
 	installed: null,
 	isMaker: false,
@@ -191,6 +192,7 @@ export const FOUND: Extract<KitPageState, { phase: "ready" }> = {
 	linkOnly: false,
 	neverShared: false,
 	phase: "ready",
+	review: null,
 	sharing: false,
 	unchecked: false,
 	unsent: false,

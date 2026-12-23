@@ -3,11 +3,13 @@ import Edit from "@expo/material-symbols/edit.xml";
 import LinkOff from "@expo/material-symbols/link_off.xml";
 import MoreVert from "@expo/material-symbols/more_vert.xml";
 import ShareIcon from "@expo/material-symbols/share.xml";
+import Storefront from "@expo/material-symbols/storefront.xml";
 import { Stack } from "expo-router";
 import { Alert } from "react-native";
 import { KIT_PAGE } from "../copy";
 import { useKitPageScreen, useReadyKit } from "../kit-page-data";
 import { KIT_SHARE } from "../share/copy";
+import { KIT_SUBMIT } from "../submit/copy";
 
 const ICONS =
 	process.env.EXPO_OS === "ios"
@@ -17,6 +19,7 @@ const ICONS =
 				remix: "square.and.pencil",
 				remove: "trash",
 				send: "square.and.arrow.up",
+				shelf: "books.vertical",
 				stop: "xmark.circle",
 			} as const)
 		: {
@@ -25,6 +28,7 @@ const ICONS =
 				remix: Edit,
 				remove: Delete,
 				send: ShareIcon,
+				shelf: Storefront,
 				stop: LinkOff,
 			};
 
@@ -49,7 +53,7 @@ const confirmed = (copy: Confirm, onPress: () => void) =>
 
 /**
  * The page's ⋯ menu, when there's something in it. Send a link, where they may
- * (#1240). On their copy: Make your own from this (#1239), not on a kit they
+ * (#1240), and on a kit of theirs, Put it on the shelf (#1244). On their copy: Make your own from this (#1239), not on a kit they
  * made, which they Edit instead (#1243); and Remove from my kits, disabled while a change to their copy runs
  * (#1236). On a kit of theirs with a link: Stop sharing. The last two confirm
  * first. Report joins with #1247.
@@ -59,6 +63,7 @@ export function KitMenu() {
 	const {
 		canEdit,
 		canShare,
+		canSubmit,
 		changing,
 		installed,
 		isMaker,
@@ -84,6 +89,14 @@ export function KitMenu() {
 						onPress={share.send}
 					>
 						{KIT_SHARE.send}
+					</Stack.Toolbar.MenuAction>
+				) : null}
+				{canSubmit ? (
+					<Stack.Toolbar.MenuAction
+						icon={ICONS.shelf}
+						onPress={actions.putOnShelf}
+					>
+						{KIT_SUBMIT.put}
 					</Stack.Toolbar.MenuAction>
 				) : null}
 				{canEdit ? (

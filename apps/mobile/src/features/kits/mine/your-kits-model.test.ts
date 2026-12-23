@@ -8,7 +8,10 @@ import { deviceFillKey } from "../items/device-fills";
 import {
 	contactsToSweep,
 	type InstalledRow,
+	knownNotices,
+	madeStateLabel,
 	remixNotices,
+	reviewNotices,
 	yourKitsState,
 } from "./your-kits-model";
 
@@ -41,6 +44,45 @@ describe("notes on kits others remixed", () => {
 			{ kitName: "A", times: 2 },
 			{ kitName: "B", times: 1 },
 		]);
+	});
+});
+
+describe("what the team decided on their kits", () => {
+	it("is each kit's latest, with why, beside the remixes", () => {
+		const news = (id: string, kitId: string, kind: string, note?: string) => ({
+			id,
+			kind,
+			kitId,
+			kitName: `Kit ${kitId}`,
+			note,
+		});
+		const notices = [
+			news("n4", "a", "approved"),
+			news("n3", "b", "rejected", "It names your sister"),
+			news("n2", "a", "changes_asked", "Which tea?"),
+			news("n1", "a", "remixed"),
+		];
+		expect(reviewNotices(notices)).toEqual([
+			{ id: "n4", kind: "approved", kitId: "a", kitName: "Kit a" },
+			{
+				id: "n3",
+				kind: "rejected",
+				kitId: "b",
+				kitName: "Kit b",
+				note: "It names your sister",
+			},
+		]);
+		expect(remixNotices(notices)).toEqual([{ kitName: "Kit a", times: 1 }]);
+		// All of them are seen, the older one the latest stands for too.
+		expect(knownNotices([...notices, news("n0", "a", "featured")])).toEqual(
+			notices
+		);
+	});
+
+	it("shows on the kit's row", () => {
+		expect(madeStateLabel("in_review")).toBe("In review");
+		expect(madeStateLabel("changes_asked")).toBe("Changes asked for");
+		expect(madeStateLabel("rejected")).toBe("Not on the shelf");
 	});
 });
 

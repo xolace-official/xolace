@@ -1,0 +1,130 @@
+import type { KIT_CONSENT_VERSIONS } from "@xolace/backend/shared";
+
+/** Which wording of `consents` below the maker is shown (`consent-version.test.ts` pins it). */
+export const CONSENT_VERSION =
+	"shelf.v1" satisfies (typeof KIT_CONSENT_VERSIONS)[number];
+
+/** Every string on putting a kit on the shelf (#1244). */
+export const KIT_SUBMIT = {
+	/** Why it can't go up now, whatever they do on this screen. */
+	blocked: {
+		age_required: {
+			body: "The shelf is for people 18 and over, so we need your date of birth first.",
+			button: "Add your date of birth",
+			title: "When were you born?",
+		},
+		age_restricted: {
+			body: "Putting a kit on the shelf is for people 18 and over. You can keep making and using your own.",
+			title: "The shelf isn't open to you yet",
+		},
+		already_reviewed: {
+			body: "The team has already looked at this version. Change it, then send it again.",
+			button: "Edit your kit",
+			title: "Change it first",
+		},
+		content_unavailable: {
+			body: "Something in this kit isn't in Xolace anymore. Take it out, then send it again.",
+			button: "Edit your kit",
+			title: "One item is gone",
+		},
+		maker_paused: {
+			body: "You can't put kits on the shelf right now. The kits you have stay yours.",
+			title: "Not right now",
+		},
+		one_waiting: {
+			body: "You have a kit in review already. You can send this one once we've looked at it.",
+			title: "One at a time",
+		},
+	},
+	/** Something in it mentions what only they know: each must change first. */
+	change: {
+		cancel: "Cancel",
+		edit: "Edit",
+		forWhen: "For when",
+		line: "These mention something only you know, so they won't make sense to someone else. Change each one to go on.",
+		name: "The kit's name",
+		save: "Save",
+		slot: "Who to reach",
+		step: (n: number) => `Step ${n}`,
+		title: "Change these first",
+		why: "This mentions something only you know.",
+	},
+	/** Shown word for word; a change here is a new `CONSENT_VERSION`. */
+	consents: {
+		everyone: "Anyone on Xolace, and anyone with the link, will see this kit.",
+		health: "It may reveal something about my health.",
+		licence: "I give Xolace a licence to show it.",
+		licencePiece:
+			"I give Xolace a licence to show it, and to play the piece I made in it.",
+		title: "Before it goes up",
+	},
+	credit: {
+		campus: "Your campus",
+		campusHint: "Only if you want it to show.",
+		name: "Your first name",
+		nameExample: "Efua",
+		nameHint: "It shows on the kit, so people know who made it.",
+	},
+	failed: "Couldn't send it. Try again.",
+	/** What's still to do, under a button that waits for it. */
+	left: {
+		consents: "Agree to all three to send it.",
+		looking: "Looking over the words…",
+		name: "Add your first name to send it.",
+		words: "Change the words above to send it.",
+	},
+	load: { failed: "Couldn't open this. Try again.", retry: "Try again" },
+	preview: {
+		line: "This is everything people will see.",
+		title: "On the shelf",
+	},
+	/** The menu's, and this screen's title. */
+	put: "Put it on the shelf",
+	/** On their kit's page: where the review stands. */
+	review: {
+		changes_asked: {
+			body: "Change it, then send it again.",
+			title: "We asked for a change",
+		},
+		edit: "Edit your kit",
+		rejected: {
+			body: "It's still yours to use.",
+			title: "This one isn't going on the shelf",
+		},
+		takeBack: "Take it back",
+		takeBackDone: "You took it back",
+		takeBackFailed: "Couldn't take it back. Try again.",
+		waiting: {
+			body: "Someone on the team is reading it, within 3 days. To change it, take it back first.",
+			title: "In review",
+		},
+	},
+	/** A short form of `docs/support-kits/review-rules.md`. */
+	rules: {
+		lines: [
+			"Nothing that encourages, promotes or teaches suicide, self-harm or eating disorders. What helped you through is fine.",
+			"No eating less, no extreme cold, and nothing about starting, stopping or changing medication.",
+			"No supplements, herbs, alcohol, drugs or caffeine as a fix.",
+			"No health condition as what it's for, and no calling it therapy or treatment.",
+			"No one else named, or easy to work out.",
+		],
+		title: "What the team checks",
+		who: "Someone on the team reads it within 3 days. You'll hear in the app either way.",
+	},
+	/** Why this try didn't go. */
+	say: {
+		changed: "Your kit changed since. Look it over again.",
+		closed: "This kit can't go on the shelf right now.",
+		consent: "Update Xolace to put a kit on the shelf.",
+		content: "Some words in this kit can't go on the shelf.",
+		invalid_name: "Just your first name: one word, in letters.",
+		kept_wording: "Some words still need changing.",
+		save: "Couldn't save your changes. Something may be too long or missing.",
+		unavailable: "Couldn't check the kit's words just now. Try again in a bit.",
+	},
+	send: "Send it for review",
+	sending: "Checking and sending…",
+	sent: "Sent. We'll look within 3 days.",
+	unread:
+		"Xolace couldn't look over the words this time. It tries again when you send it.",
+} as const;

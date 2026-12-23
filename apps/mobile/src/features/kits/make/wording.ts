@@ -14,9 +14,13 @@ const WORD = /[\p{L}\p{N}]+/gu;
 const bare = (text: string) =>
 	` ${(text.toLowerCase().match(WORD) ?? []).join(" ")} `;
 
+/** Who a reach out item is for, in words; undefined for any other item. */
+export const slotOf = ({ action }: Pick<MakeItem, "action">) =>
+	action?.kind === "reach_out" ? action.slot : undefined;
+
 /** Whether the item still has any of the words Xolace flagged in it ("Kofi"). */
-function stillSays(
-	item: ItemWords & Pick<MakeItem, "steps">,
+export function stillSays(
+	item: ItemWords & Pick<MakeItem, "action" | "steps">,
 	says: readonly string[]
 ): boolean {
 	const text = bare(
@@ -25,6 +29,7 @@ function stillSays(
 			item.whenToUse,
 			item.howToTell,
 			item.note ?? "",
+			slotOf(item) ?? "",
 			...item.steps,
 		].join(" ")
 	);
@@ -33,12 +38,16 @@ function stillSays(
 
 /** Whether Xolace has words of its own for what it flagged. */
 export const hasXolaces = ({
+	action,
 	howToTell,
 	name,
+	note,
 	steps,
 	whenToUse,
 }: ItemSuggestion) =>
-	[howToTell, name, steps, whenToUse].some((words) => words !== undefined);
+	[action, howToTell, name, note, steps, whenToUse].some(
+		(words) => words !== undefined
+	);
 
 /**
  * Their own words over an item's: theirs from here on, and unread by Xolace. A
@@ -116,6 +125,7 @@ export function changedWords(item: FlaggedItem): {
 			item.whenToUse,
 			item.howToTell,
 			item.note ?? "",
+			slotOf(item) ?? "",
 			...item.steps,
 		].filter((words) => words !== "");
 		const flagged = lines.filter((line) =>
@@ -135,6 +145,15 @@ export function changedWords(item: FlaggedItem): {
 	if (suggestion.steps) {
 		mine.push(...item.steps);
 		xolaces.push(...suggestion.steps);
+	}
+	if (suggestion.note !== undefined) {
+		mine.push(item.note ?? "");
+		xolaces.push(suggestion.note);
+	}
+	const slot = slotOf(item);
+	if (slot && suggestion.action?.kind === "reach_out") {
+		mine.push(slot);
+		xolaces.push(suggestion.action.slot);
 	}
 	return {
 		mine: mine.filter((words) => words !== ""),
