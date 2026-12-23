@@ -9,7 +9,6 @@ export type KindlingEmptyMode = "open" | "pitch" | "setting-up";
 export type KindlingCardMode = "live" | KindlingEmptyMode;
 
 export function kindlingEmptyMode(s: {
-	now: number;
 	plus: PlusStatus;
 	settingUp: object | null | undefined;
 	week: KindlingWeek | undefined;
@@ -26,10 +25,7 @@ export function kindlingEmptyMode(s: {
 	if (s.week === undefined) {
 		return;
 	}
-	const open =
-		s.week.status === "open" ||
-		(s.week.status === "used" && s.week.nextFreeAt <= s.now);
-	return open ? "open" : "pitch";
+	return s.week.status === "open" ? "open" : "pitch";
 }
 
 export function kindlingCardMode(

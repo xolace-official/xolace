@@ -519,8 +519,9 @@ describe("no free kindling, and no trace of one", () => {
 });
 
 describe("what a user is told of their week (#1336)", () => {
-	const week = (user: SeededUser) =>
-		user.t.query(api.paths.week.get, { now: Date.now() });
+	/** Asked by a phone whose clock is `ahead` of the server's. */
+	const week = (user: SeededUser, ahead = 0) =>
+		user.t.query(api.paths.week.get, { now: Date.now() + ahead });
 
 	it("open until a kindling is made, then used until 7 days after it", async () => {
 		const user = await newUser();
@@ -558,6 +559,26 @@ describe("what a user is told of their week (#1336)", () => {
 			buyingMakesOne: true,
 			status: "used",
 		});
+	});
+
+	it("answers a phone whose clock is days wrong by the server's", async () => {
+		// The daily limit has reset by then: only the day since the last one counts.
+		vi.spyOn(Math, "random").mockReturnValue(1 - (30 * MINUTE) / DAY);
+		const user = await newUser();
+		await endAndRun(user);
+
+		later(HOUR);
+		const now = Date.now();
+		expect(await week(user, DAY)).toMatchObject({ buyingMakesOne: false });
+		const fast = await week(user, 8 * DAY);
+		expect(fast).toMatchObject({ status: "used" });
+		// The words on the due date count from this, never from the phone's clock.
+		expect(Math.abs(("now" in fast ? fast.now : 0) - now)).toBeLessThanOrEqual(
+			HOUR
+		);
+
+		later(WEEK);
+		expect(await week(user, -DAY)).toEqual({ status: "open" });
 	});
 
 	it("off with the switch off, with no date, and buying makes one unless today's was made", async () => {

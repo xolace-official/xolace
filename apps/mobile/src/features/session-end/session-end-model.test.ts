@@ -5,6 +5,7 @@ import {
 } from "@/features/purchases/plus-offer-policy";
 import {
 	FREE,
+	FREE_WEEK_OPEN,
 	LETTER_WAITING,
 	LETTER_WRITE,
 	LISTENER,
@@ -114,6 +115,12 @@ describe("nextKey", () => {
 
 	it("shows a kindling this session already made after Plus ends, never the pitch", () => {
 		expect(nextKey(input({ ...STATE.slot, plus: false }))).toBe("kindling");
+	});
+
+	it("in an open week, pitches insights only after a session that earns no kindling (#1336)", () => {
+		const open = { ...FREE_WEEK_OPEN.slot, upsell: true };
+		expect(nextKey(input(open))).toBe("none");
+		expect(nextKey(input({ ...open, qualifies: false }))).toBe("upsell");
 	});
 
 	it("never pitches late, after a heavier answer, or against the cadence", () => {

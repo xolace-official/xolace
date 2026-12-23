@@ -31,12 +31,12 @@ export function nextFreeLine(at: number, now: number, locale?: string): string {
 			);
 }
 
-function pitchText({ buyingMakesOne, nextFreeAt, now }: KindlingPitch) {
+function pitchText({ buyingMakesOne, nextFree }: KindlingPitch) {
 	const { makesOne, notToday } = COPY.next.kfree;
 	const { sub, title } = buyingMakesOne ? makesOne : notToday;
-	return nextFreeAt === null
+	return nextFree === null
 		? { sub, title }
-		: { sub: `${sub}\n${nextFreeLine(nextFreeAt, now)}`, title };
+		: { sub: `${sub}\n${nextFreeLine(nextFree.at, nextFree.now)}`, title };
 }
 
 const standingOf = (listener: ListenerCard): string =>

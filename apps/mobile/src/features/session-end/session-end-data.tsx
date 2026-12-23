@@ -34,8 +34,7 @@ export interface NextParts {
 export interface KindlingPitch {
 	buyingMakesOne: boolean;
 	/** `null` gives no date: free kindlings are off, or the next is already due. */
-	nextFreeAt: number | null;
-	now: number;
+	nextFree: { at: number; now: number } | null;
 }
 
 export interface NextCards {

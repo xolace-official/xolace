@@ -39,7 +39,7 @@ interface SessionUnlock {
 type Week = FunctionReturnType<typeof api.paths.week.get>;
 
 /** Holds the last week that had a pitch, so one on screen keeps its words. */
-function usePitch(week: Week | undefined, now: number): KindlingPitch | null {
+function usePitch(week: Week | undefined): KindlingPitch | null {
 	const [shut, setShut] = useState<Exclude<Week, { status: "open" }>>();
 	if (week && week.status !== "open" && week !== shut) {
 		setShut(week);
@@ -47,11 +47,12 @@ function usePitch(week: Week | undefined, now: number): KindlingPitch | null {
 	if (!shut) {
 		return null;
 	}
-	const due = shut.status === "used" ? shut.nextFreeAt : null;
 	return {
 		buyingMakesOne: shut.buyingMakesOne,
-		nextFreeAt: due !== null && due > now ? due : null,
-		now,
+		nextFree:
+			shut.status === "used" && week?.status !== "open"
+				? { at: shut.nextFreeAt, now: shut.now }
+				: null,
 	};
 }
 
@@ -100,12 +101,14 @@ export function useNextStep(
 		api.paths.week.get,
 		sessionId && status === "free" ? { now: minute } : "skip"
 	);
-	const pitch = usePitch(week, minute);
+	const pitch = usePitch(week);
 	// The exit doesn't wait for the server to end the session. Past the wait, the
 	// rest decides: an unended session must not count as one that doesn't qualify.
 	const ending = !waitedOut && !!session && session.state !== "completed";
-	// Held: a run seen to start and come to nothing must not turn into a pitch.
-	const settingUp = useHeld(session?.kindlingSettingUpAt) !== undefined;
+	// Not held: the mark clearing with no kindling means none is coming. When one
+	// is, the server saves it and clears the mark in one transaction, and Convex
+	// hands the app both at once, so nothing shows in between.
+	const settingUp = session?.kindlingSettingUpAt !== undefined;
 	const kindlingReady = !!active && active.sessionId === sessionId;
 	const weekUnknown = week === undefined && !(settingUp || kindlingReady);
 	// Without Plus, any of these would show as the pitch for a kindling.

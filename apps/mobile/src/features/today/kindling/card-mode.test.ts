@@ -7,23 +7,22 @@ import {
 
 const MARK = { sessionId: "s1", startedAt: 1 };
 
-const NOW = 1000;
 const USED = {
 	buyingMakesOne: true,
-	nextFreeAt: NOW + 1,
+	nextFreeAt: 1,
+	now: 0,
 	status: "used",
 } as const;
 
 describe("kindlingEmptyMode", () => {
 	it("on Plus, never waits for the free week", () => {
-		const plus = { now: NOW, plus: "plus", week: undefined } as const;
+		const plus = { plus: "plus", week: undefined } as const;
 		expect(kindlingEmptyMode({ ...plus, settingUp: MARK })).toBe("setting-up");
 		expect(kindlingEmptyMode({ ...plus, settingUp: null })).toBe("open");
 	});
 
 	it("waits while the entitlement, the setting-up or a free member's week loads", () => {
 		const free = {
-			now: NOW,
 			plus: "free",
 			settingUp: null,
 			week: USED,
@@ -38,7 +37,6 @@ describe("kindlingEmptyMode", () => {
 	it("shows free members theirs being set up, whatever their week (#1335)", () => {
 		expect(
 			kindlingEmptyMode({
-				now: NOW,
 				plus: "free",
 				settingUp: MARK,
 				week: undefined,
@@ -47,7 +45,7 @@ describe("kindlingEmptyMode", () => {
 	});
 
 	it("invites a session while the free week is open, else pitches Xolace+ (#1336)", () => {
-		const free = { now: NOW, plus: "free", settingUp: null } as const;
+		const free = { plus: "free", settingUp: null } as const;
 		expect(kindlingEmptyMode({ ...free, week: { status: "open" } })).toBe(
 			"open"
 		);
@@ -58,17 +56,6 @@ describe("kindlingEmptyMode", () => {
 				week: { buyingMakesOne: true, status: "off" },
 			})
 		).toBe("pitch");
-	});
-
-	it("opens a used week the moment it ends, before the server is asked again (#1336)", () => {
-		expect(
-			kindlingEmptyMode({
-				now: USED.nextFreeAt,
-				plus: "free",
-				settingUp: null,
-				week: USED,
-			})
-		).toBe("open");
 	});
 });
 
@@ -94,13 +81,11 @@ describe("kindlingCardMode", () => {
 describe("heldEmptyMode", () => {
 	it("keeps the last mode while a re-read loads (free → Xolace+ mid-session)", () => {
 		const pitch = kindlingEmptyMode({
-			now: NOW,
 			plus: "free",
 			settingUp: null,
 			week: USED,
 		});
 		const loading = kindlingEmptyMode({
-			now: NOW,
 			plus: "plus",
 			settingUp: undefined,
 			week: USED,

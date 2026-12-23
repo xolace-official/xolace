@@ -1,6 +1,6 @@
 import { api } from "@xolace/backend/convex/_generated/api";
 import type { Id } from "@xolace/backend/convex/_generated/dataModel";
-import { useMutation, useQuery } from "convex/react";
+import { useMutation } from "convex/react";
 import { useRouter } from "expo-router";
 import { usePostHog } from "posthog-react-native";
 import { useEffect, useRef, useState } from "react";
@@ -59,7 +59,7 @@ export function useSessionEndData({
 	const posthog = usePostHog();
 	const { isNight } = useSessionMode();
 	const now = useQueryNow(HOUR_MS);
-	const session = useQuery(
+	const session = useStableQuery(
 		api.sessions.getById,
 		sessionId ? { now, sessionId } : "skip"
 	);

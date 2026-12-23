@@ -23,8 +23,11 @@ import { renderHook } from "@/lib/test/mount-hook";
 import { useKindlingData } from "./kindling/use-kindling";
 import type { PlusStatus } from "./purchases/plus-status";
 import { useSession } from "./reflect/session/use-session";
+import { nextFreeLine, nextText } from "./session-end/moment-two/next-text";
+import type { NextParts } from "./session-end/session-end-data";
 import { nextKey } from "./session-end/session-end-model";
 import { useNextStep } from "./session-end/use-next-step";
+import { useSessionEndData } from "./session-end/use-session-end";
 import type { KindlingWeek } from "./today/kindling/card-mode";
 import { useModules } from "./today/use-today-modules";
 
@@ -39,15 +42,22 @@ const SESSION = "k17session" as Id<"sessions">;
 
 /** The server's side, for a user not on Plus. */
 const server = vi.hoisted(() => ({
+	/** Set, the phone's clock is wrong and the server answers by this one. */
+	clock: null as number | null,
 	loading: false,
+	/** The phone's clock. */
 	now: 0,
+	session: undefined as object | undefined,
 	status: "active" as "active" | "completed" | "settingUp",
 	upsell: null as object | null,
 	week: { status: "open" } as KindlingWeek | undefined,
 }));
+const MINUTE = 60_000;
+/** The week ends off the hour: an app that asks by the hour is late to it. */
 const USED = {
 	buyingMakesOne: true,
-	nextFreeAt: 1000,
+	nextFreeAt: 30 * MINUTE,
+	now: 0,
 	status: "used",
 } as const;
 const sent = vi.hoisted(() => [] as [name: string, args: unknown][]);
@@ -82,7 +92,10 @@ vi.mock("convex/react", () => ({
 		sent.push([getFunctionName(ref), args]);
 		return Promise.resolve(null);
 	},
-	useQuery: (ref: never, args: { withFree?: boolean } | "skip") => {
+	useQuery: (
+		ref: never,
+		args: { now: number; withFree?: boolean } | "skip"
+	) => {
 		if (args === "skip") {
 			return;
 		}
@@ -101,7 +114,12 @@ vi.mock("convex/react", () => ({
 					? { sessionId: SESSION, startedAt: 1 }
 					: null;
 			case "paths/week:get":
-				return server.week;
+				return server.week?.status === "used" &&
+					server.week.nextFreeAt <= (server.clock ?? args.now)
+					? { status: "open" }
+					: server.week;
+			case "sessions:getById":
+				return server.session;
 			case "sessions:getActive":
 				return { _id: SESSION, state: "path_in_progress" };
 			case "paths:isKindlingQualifyingSession":
@@ -143,7 +161,7 @@ vi.mock("@/lib/convex/use-full-context", () => ({
 vi.mock("@/lib/convex/use-query-now", () => ({
 	HOUR_MS: 3_600_000,
 	MINUTE_MS: 60_000,
-	useQueryNow: () => server.now,
+	useQueryNow: (step: number) => Math.floor(server.now / step) * step,
 	useQueryUtcDay: () => 0,
 }));
 vi.mock("@/context/session-mode-context", () => ({
@@ -172,9 +190,11 @@ const LETTERS = {
 describe("a kindling without Plus", () => {
 	beforeEach(() => {
 		vi.useFakeTimers();
+		server.clock = null;
 		server.loading = false;
 		server.status = "active";
 		server.now = 0;
+		server.session = undefined;
 		server.upsell = null;
 		server.week = { status: "open" };
 		plan.status = "free";
@@ -309,15 +329,31 @@ describe("a kindling without Plus", () => {
 		end.rerender({ kindlingSettingUpAt: 1, state: "completed" });
 		expect(end.result()).toBe("kindlingSettingUp");
 
-		// The run ended without one: they still weren't refused it for want of Plus.
-		end.rerender({ state: "completed" });
-		expect(end.result()).toBe("kindlingSettingUp");
-
+		// The server saves the kindling and clears the mark in one transaction.
 		server.status = "active";
 		end.rerender({ state: "completed" });
 		expect(end.result()).toBe("kindling");
 		end.unmount();
 	});
+
+	it.each([
+		["nothing in an open week", { status: "open" }, "none"],
+		["the pitch in a week another session used", USED, "kfree"],
+	] as const)(
+		"stops saying it's being set up once none is coming, and shows %s (#1336)",
+		async (_, week, card) => {
+			server.status = "settingUp";
+			const end = atSessionEnd({ kindlingSettingUpAt: 1, state: "completed" });
+			await act(() => vi.advanceTimersByTimeAsync(0));
+			expect(end.result()).toBe("kindlingSettingUp");
+
+			server.status = "completed";
+			server.week = week;
+			end.rerender({ state: "completed" });
+			expect(end.result()).toBe(card);
+			end.unmount();
+		}
+	);
 
 	it.each([
 		["the pitch in a used week", USED, null, "kfree"],
@@ -386,23 +422,70 @@ describe("a kindling without Plus", () => {
 		end.unmount();
 	});
 
-	it("keeps the pitch's words, without the date, when the week opens under it (#1336)", async () => {
+	const PARTS: NextParts = {
+		listenerAvatar: () => null,
+		partIcon: () => "circle",
+		partName: () => "",
+	};
+	const wholeSessionEnd = () =>
+		renderHook(() => {
+			const { state } = useSessionEndData({
+				letters: LETTERS,
+				parts: PARTS,
+				path: "exit",
+				sessionId: SESSION,
+			});
+			return {
+				key: nextKey({ ...state.slot, late: false, step: 1 }),
+				pitch: nextText("kfree", state.cards, PARTS.partName),
+			};
+		}, undefined);
+
+	it("dates the pitch on session end's card, and drops only the date once the week opens under it (#1336)", async () => {
 		server.status = "completed";
+		server.session = { state: "completed" };
 		server.week = USED;
-		const end = renderHook(
-			() => useNextStep(SESSION, { state: "completed" }, LETTERS).pitch,
-			undefined
-		);
+		const end = wholeSessionEnd();
 		await act(() => vi.advanceTimersByTimeAsync(0));
-		expect(end.result()).toMatchObject({ nextFreeAt: USED.nextFreeAt });
+		const { key, pitch } = end.result();
+		expect(key).toBe("kfree");
+		const [promise, due] = pitch?.sub.split("\n") ?? [];
+		expect(due).toBe(nextFreeLine(USED.nextFreeAt, USED.now));
 
 		server.now = USED.nextFreeAt;
-		server.week = { status: "open" };
 		end.rerender(undefined);
-		expect(end.result()).toMatchObject({
-			buyingMakesOne: true,
-			nextFreeAt: null,
-		});
+		expect(end.result().pitch).toEqual({ sub: promise, title: pitch?.title });
+		end.unmount();
+	});
+
+	it("goes by the server's clock on a phone that's days ahead (#1336)", async () => {
+		server.status = "completed";
+		server.session = { state: "completed" };
+		server.week = USED;
+		server.clock = 0;
+		server.now = 8 * 24 * 60 * MINUTE;
+		const end = wholeSessionEnd();
+		await act(() => vi.advanceTimersByTimeAsync(0));
+		expect(end.result().pitch?.sub).toContain(
+			nextFreeLine(USED.nextFreeAt, USED.now)
+		);
+		end.unmount();
+
+		const today = renderHook(() => useModules().kindlingEmpty, undefined);
+		expect(today.result()).toBe("pitch");
+		today.unmount();
+	});
+
+	it("keeps saying it's being set up while the session is read again on the hour (#1336)", async () => {
+		server.status = "settingUp";
+		server.session = { kindlingSettingUpAt: 1, state: "completed" };
+		const end = wholeSessionEnd();
+		await act(() => vi.advanceTimersByTimeAsync(0));
+		expect(end.result().key).toBe("kindlingSettingUp");
+
+		server.session = undefined;
+		end.rerender(undefined);
+		expect(end.result().key).toBe("kindlingSettingUp");
 		end.unmount();
 	});
 
@@ -415,6 +498,11 @@ describe("a kindling without Plus", () => {
 		server.week = USED;
 		today.rerender(undefined);
 		expect(today.result()).toBe("pitch");
+
+		// The minute the week ends, not at the next hour.
+		server.now = USED.nextFreeAt;
+		today.rerender(undefined);
+		expect(today.result()).toBe("open");
 		today.unmount();
 	});
 

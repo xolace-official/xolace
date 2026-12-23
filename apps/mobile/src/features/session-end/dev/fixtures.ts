@@ -40,7 +40,10 @@ export const FREE: SessionEnd["state"] = {
 	...STATE,
 	cards: {
 		...STATE.cards,
-		kfree: { buyingMakesOne: true, nextFreeAt: NOW + 5 * DAY_MS, now: NOW },
+		kfree: {
+			buyingMakesOne: true,
+			nextFree: { at: NOW + 5 * DAY_MS, now: NOW },
+		},
 	},
 	slot: { ...STATE.slot, kindlingReady: false, plus: false },
 };
@@ -49,7 +52,10 @@ export const FREE_SAME_DAY: SessionEnd["state"] = {
 	...FREE,
 	cards: {
 		...FREE.cards,
-		kfree: { buyingMakesOne: false, nextFreeAt: NOW + 7 * DAY_MS, now: NOW },
+		kfree: {
+			buyingMakesOne: false,
+			nextFree: { at: NOW + 7 * DAY_MS, now: NOW },
+		},
 	},
 };
 
@@ -57,7 +63,7 @@ export const FREE_OFF: SessionEnd["state"] = {
 	...FREE,
 	cards: {
 		...FREE.cards,
-		kfree: { buyingMakesOne: true, nextFreeAt: null, now: NOW },
+		kfree: { buyingMakesOne: true, nextFree: null },
 	},
 };
 

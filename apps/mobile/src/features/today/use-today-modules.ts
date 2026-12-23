@@ -75,14 +75,13 @@ export function useModules() {
 	});
 	const { status } = usePlusEntitlement();
 	const settingUp = useQuery(api.paths.settingUp.get, { withFree: true });
+	// By the minute: the week ends on one, and only the server's clock can say so.
+	const minute = useQueryNow(MINUTE_MS);
 	const week = useStableQuery(
 		api.paths.week.get,
-		status === "free" ? { now } : "skip"
+		status === "free" ? { now: minute } : "skip"
 	);
-	// The server is asked by the hour; the week ends on the minute.
-	const minute = useQueryNow(MINUTE_MS);
 	const empty = kindlingEmptyMode({
-		now: minute,
 		plus: status,
 		settingUp,
 		week,
