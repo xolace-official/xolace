@@ -397,6 +397,9 @@ export const KIT_LIMITS = {
 /**
  * The campuses a maker can show beside their first name on the shelf (#1244),
  * as the credit reads: picked, never typed, so it can't hold anything else.
+ *
+ * PLACEHOLDER: these three stand in until the owner sends the real list. Replace
+ * them before `KITS_ENABLED` is turned on in production.
  */
 export const KIT_CAMPUSES = [
 	"KNUST",
