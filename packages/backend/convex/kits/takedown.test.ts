@@ -422,18 +422,31 @@ describe("taking one item down", () => {
 		await expectCode(() => decide(maker, reviewId), "review_not_found");
 	});
 
-	it("keeps a version in review that has none of it, and puts the kit back with that", async () => {
-		const { maker, other } = await setUp();
-		const kitId = await listed(maker, FOUR);
-		const itemKey = await keyOf(maker, kitId, "Walk");
-		const reviewId = await dropAndSend(maker, kitId, "Walk");
-		await takeDown(maker, kitId, { itemKey });
+	it.each([
+		["the kit was up", false],
+		["a report had taken the kit off first", true],
+	])(
+		"keeps a version in review that has none of it, when %s, and puts the kit back with that",
+		async (_, reported) => {
+			const { maker, other } = await setUp();
+			const kitId = await listed(maker, FOUR);
+			const itemKey = await keyOf(maker, kitId, "Walk");
+			const reviewId = await dropAndSend(maker, kitId, "Walk");
+			const caseId = reported ? await report(other, kitId) : undefined;
+			await takeDown(maker, kitId, { caseId, itemKey });
 
-		expect(await onShelf(other)).toEqual([]);
-		await decide(maker, reviewId);
-		expect(await onShelf(other)).toEqual([kitId]);
-		expect(await itemNames(other, kitId)).not.toContain("Walk");
-	});
+			expect(await onShelf(other)).toEqual([]);
+			expect(
+				await admin(maker).query(api.admin.kits.listQueue, {})
+			).toMatchObject([{ id: reviewId, kind: "fix" }]);
+			expect(await pageOf(maker, { kitId })).toMatchObject({
+				review: { state: "waiting" },
+			});
+			await decide(maker, reviewId);
+			expect(await onShelf(other)).toEqual([kitId]);
+			expect(await itemNames(other, kitId)).not.toContain("Walk");
+		}
+	);
 
 	it("decides nothing about a report of a version without it", async () => {
 		const { maker, other } = await setUp();

@@ -11,7 +11,7 @@ import {
 	delistingOf,
 	delistKit,
 	endDelisting,
-	upholdDelisting,
+	upholdForItem,
 	waitsWithoutIt,
 } from "./delist";
 import { withdrawLink } from "./links";
@@ -87,7 +87,8 @@ export async function takeDownKit(
 
 /**
  * One item: gone from every copy, also where its maker had dropped it since. The
- * kit is delisted until a version without it is approved, unless the one others
+ * kit is delisted until a version without it is approved, which may be one in
+ * review already, unless the one others
  * get has none: then only the copies held it, and the kit stays where it is, a
  * report of it too. Says whether it had it.
  */
@@ -125,7 +126,7 @@ export async function takeDownItem(
 			await callOffReview(ctx, kit);
 		}
 		if (inLive && delisting) {
-			await upholdDelisting(ctx, kit, delisting, { ...why, takedownId });
+			await upholdForItem(ctx, kit, delisting, { ...why, takedownId });
 		}
 	}
 	await announceAndPurge(ctx, kit, takedownId, why, "item_taken_down");

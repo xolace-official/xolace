@@ -185,7 +185,8 @@ export async function upholdDelisting(
 async function waitAgain(
 	ctx: MutationCtx,
 	kit: Doc<"kits">,
-	{ at, calledOffReviewId }: Doc<"kit_delistings">
+	{ at, calledOffReviewId }: Doc<"kit_delistings">,
+	as: Pick<Doc<"kit_reviews">, "kind"> = {}
 ): Promise<void> {
 	const review =
 		calledOffReviewId && (await ctx.db.get("kit_reviews", calledOffReviewId));
@@ -200,10 +201,29 @@ async function waitAgain(
 		return;
 	}
 	await ctx.db.patch("kit_reviews", review._id, {
+		...as,
 		calledOff: undefined,
 		state: "waiting",
 	});
 	await ctx.db.patch("kits", kit._id, { pendingReviewId: review._id });
+}
+
+/**
+ * An item was taken down of a kit that was delisted already, and the version
+ * others had has it. What was called off then waits again as the fix when it has
+ * none of it, as it goes on waiting had the takedown come first (`delistKit`).
+ */
+export async function upholdForItem(
+	ctx: MutationCtx,
+	kit: Doc<"kits">,
+	delisting: Doc<"kit_delistings">,
+	why: Why
+): Promise<void> {
+	await upholdDelisting(ctx, kit, delisting, why);
+	await waitAgain(ctx, kit, delisting, { kind: "fix" });
+	await ctx.db.patch("kit_delistings", delisting._id, {
+		calledOffReviewId: undefined,
+	});
 }
 
 /** The delisting is over: what the kit goes back with. */
