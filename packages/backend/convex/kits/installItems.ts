@@ -210,9 +210,10 @@ export async function installedReachOut(
 /**
  * Whether what an entry of their copy says was never checked by Xolace: the
  * version they have, or the one its words are from, since one the maker dropped
- * stays as it was (#1245). Every mark asks here: Talk's, a page's and a card's.
+ * stays as it was (#1245). Every mark asks here: Talk's, a page's, a card's
+ * and a remix draft's (`remixedItems`).
  */
-async function entryUnchecked(
+export async function entryUnchecked(
 	ctx: QueryCtx,
 	{
 		install,

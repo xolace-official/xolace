@@ -1219,7 +1219,19 @@ describe("their own words on a kit item", () => {
 
 	it("start a kit made from this one only while memory is on, since the draft is read by the model", async () => {
 		const { friend, kitId, maker } = await setUp(THREE);
-		await add(friend, await send(maker, kitId));
+		const installId = await add(friend, await send(maker, kitId));
+		// Xolace reviewed these words since: a link-only kit's never reach the
+		// model at all (`remix.test.ts`).
+		await maker.root.run(async (ctx) => {
+			const copy = await ctx.db.get("kit_installs", installId);
+			if (copy) {
+				await ctx.db.patch("kit_versions", copy.versionId, { reviewedAt: NOW });
+				await ctx.db.patch("kits", kitId, {
+					liveVersionId: copy.versionId,
+					shelf: "listed",
+				});
+			}
+		});
 		const { toolId } = await held(friend, kitId, "Call home");
 		await correct(friend, toolId, "Call Kofi");
 		const started = async () => {

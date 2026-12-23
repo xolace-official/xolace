@@ -141,6 +141,11 @@ const draftInputResult = v.union(
 		ok: v.literal(true),
 		profileId: v.id("emotional_profiles"),
 		tools: v.array(draftToolValidator),
+		/**
+		 * Remixing, the keys of the tools whose words Xolace never checked for
+		 * them (`remixedItems`): they stay out of the model's prompt (#1189).
+		 */
+		unchecked: v.array(v.string()),
 		/** From scratch: what Xolace has to pick from, and what each is. */
 		xolaces: v.array(v.object({ about: v.string(), item: draftToolValidator })),
 	}),
@@ -175,6 +180,7 @@ export const draftInput = internalQuery({
 			needs: active,
 			ok: true as const,
 			profileId: profile._id,
+			unchecked: [],
 			xolaces: [],
 		};
 		if (args.from === "remix") {
@@ -192,7 +198,7 @@ export const draftInput = internalQuery({
 					name,
 					needs: original.kit.needs.filter((slug) => slugs.has(slug)),
 				},
-				tools: await remixedItems(ctx, profile._id, original),
+				...(await remixedItems(ctx, profile._id, original)),
 			};
 		}
 		if (args.from === "scratch") {
