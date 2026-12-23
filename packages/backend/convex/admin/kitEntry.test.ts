@@ -487,6 +487,24 @@ describe("the needs of a new version", () => {
 		expect(await needsOn(maker, kitId)).toEqual(["sleep"]);
 	});
 
+	it("follow a re-tag made after changes were asked for, too", async () => {
+		const { maker } = await setUpNeeds();
+		const kitId = await listed(maker);
+		const { reviewId } = await enterVersion(maker, kitId, {
+			name: "Exam week",
+		});
+		await decide(maker, reviewId, {
+			outcome: "changes_asked",
+			reason: "health_claim",
+		});
+		await retag(maker, kitId, ["sleep"]);
+
+		// Starts from the needs the last version has, as the form does.
+		const next = await enterVersion(maker, kitId, { name: "Exam month" });
+		await decide(maker, next.reviewId);
+		expect(await needsOn(maker, kitId)).toEqual(["sleep"]);
+	});
+
 	it("may keep one the kit is under that was hidden since, marked so for staff", async () => {
 		const { maker } = await setUpNeeds();
 		const kitId = await listed(maker);

@@ -367,8 +367,9 @@ export async function assertNeeds(
 /**
  * Puts a kit on the shelf under other needs, without a new version or a new
  * review: needs are the team's list, not the maker's words (#1228). Audited. A
- * hidden need stays only where the kit already has it. A version of a team or
- * partner kit that waits takes them too, or its approval would undo this (#1246).
+ * hidden need stays only where the kit already has it. A team or partner kit's
+ * version that isn't on the shelf yet takes them too, waiting or sent back for
+ * changes, or approving it or the next one would undo this (#1246).
  */
 export const retagKit = adminMutation({
 	args: { kitId: v.id("kits"), needs: v.array(v.string()) },
@@ -382,7 +383,7 @@ export const retagKit = adminMutation({
 			return null;
 		}
 		await ctx.db.patch("kits", kitId, { needs });
-		if (isEntered(kit) && kit.pendingReviewId && kit.pendingVersionId) {
+		if (isEntered(kit) && kit.pendingVersionId) {
 			await ctx.db.patch("kit_versions", kit.pendingVersionId, { needs });
 		}
 		await ctx.db.insert("admin_audit_log", {
