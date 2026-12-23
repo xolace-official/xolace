@@ -47,6 +47,8 @@ const server = vi.hoisted(() => ({
 	loading: false,
 	/** The phone's clock. */
 	now: 0,
+	/** What a test changes of the pitch rules' server half. */
+	offer: {} as object,
 	/** One object: Convex hands back the same answer until a new one comes. */
 	opened: { status: "open" },
 	session: undefined as object | undefined,
@@ -63,6 +65,8 @@ const USED = {
 	status: "used",
 } as const;
 const sent = vi.hoisted(() => [] as [name: string, args: unknown][]);
+/** What a test changes of the pitch rules' half on the phone. */
+const phone = vi.hoisted(() => ({ offers: {} as object }));
 const plan = vi.hoisted(() => ({ status: "free" as PlusStatus }));
 const kindling = vi.hoisted(() => {
 	const twig = {
@@ -133,6 +137,7 @@ vi.mock("convex/react", () => ({
 					previousSessionId: null,
 					safeguardActive: false,
 					sessionId: SESSION,
+					...server.offer,
 				};
 			case "compounding/upsell:get":
 				return server.upsell;
@@ -176,6 +181,7 @@ vi.mock("@/store/store", () => ({
 			plusOfferFullStopAt: null,
 			plusOfferLastDismissedAt: {},
 			plusOfferShownSessionId: null,
+			...phone.offers,
 		}),
 }));
 
@@ -196,6 +202,8 @@ describe("a kindling without Plus", () => {
 		server.loading = false;
 		server.status = "active";
 		server.now = 0;
+		server.offer = {};
+		phone.offers = {};
 		server.session = undefined;
 		server.upsell = null;
 		server.week = { status: "open" };
@@ -421,6 +429,51 @@ describe("a kindling without Plus", () => {
 		server.status = "active";
 		end.rerender({ state: "completed" });
 		expect(end.result()).toBe("kindling");
+		end.unmount();
+	});
+
+	const NEWER = { previousSessionId: SESSION, sessionId: "k17newer" };
+	it.each<[string, { offer?: object; offers?: object }, string]>([
+		["pitches with nothing against it", {}, "kfree"],
+		[
+			"never pitches under a safeguard",
+			{ offer: { safeguardActive: true } },
+			"none",
+		],
+		[
+			"never pitches in a cooldown",
+			{ offers: { plusOfferLastDismissedAt: { session_close: 0 } } },
+			"none",
+		],
+		[
+			"never pitches in the full stop",
+			{ offers: { plusOfferDismissalCount: 3, plusOfferFullStopAt: 0 } },
+			"none",
+		],
+		[
+			"keeps its own session's pitch once a newer session starts",
+			{ offer: NEWER, offers: { plusOfferShownSessionId: SESSION } },
+			"kfree",
+		],
+		[
+			"never pitches after its own session's gift offer, whatever is newer",
+			{
+				offer: {
+					...NEWER,
+					giftOfferSessionId: SESSION,
+					previousSessionId: null,
+				},
+			},
+			"none",
+		],
+	])("session end %s (#1337)", async (_, { offer = {}, offers = {} }, card) => {
+		server.status = "completed";
+		server.week = USED;
+		server.offer = offer;
+		phone.offers = offers;
+		const end = atSessionEnd({ state: "completed" });
+		await act(() => vi.advanceTimersByTimeAsync(0));
+		expect(end.result()).toBe(card);
 		end.unmount();
 	});
 
