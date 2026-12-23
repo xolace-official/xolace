@@ -88,3 +88,42 @@ export function choosePlusOffer({
 
 	return { moment: candidates[0], show: true, variant };
 }
+
+export interface PitchContext {
+	dismissalCount: number;
+	fullStopSince: number | null;
+	/** The session a gift offer last showed in (#1035): one budget for both offers. */
+	giftShownSessionId?: string | null;
+	lastDismissedAt: number | undefined;
+	now: number;
+	previousSessionId: string | null;
+	safeguardActive: boolean;
+	sessionId: string | null;
+	shownSessionId: string | null;
+}
+
+/**
+ * Whether Xolace may pitch Xolace+ now: at the end of a session, or on Today's
+ * kindling. `sessionId` is the session in play; with it and `previousSessionId`
+ * null, the once-a-session rules have nothing to go by and only the safeguard,
+ * the cooldown and the full stop decide.
+ */
+export function pitchAllowed(c: PitchContext): boolean {
+	if (c.safeguardActive) {
+		return false;
+	}
+	const stopped =
+		c.dismissalCount >= PLUS_OFFER_DISMISSAL_LIMIT &&
+		c.fullStopSince !== null &&
+		c.now - c.fullStopSince < PLUS_OFFER_FULL_STOP_MS;
+	const shownThis = c.sessionId !== null && c.shownSessionId === c.sessionId;
+	const shownLast =
+		c.previousSessionId !== null && c.shownSessionId === c.previousSessionId;
+	const cooling =
+		c.lastDismissedAt !== undefined &&
+		c.now - c.lastDismissedAt < PLUS_OFFER_COOLDOWN_MS;
+	const gift = c.giftShownSessionId ?? null;
+	const giftShown =
+		gift !== null && (gift === c.sessionId || gift === c.previousSessionId);
+	return !(stopped || cooling || giftShown || (shownLast && !shownThis));
+}

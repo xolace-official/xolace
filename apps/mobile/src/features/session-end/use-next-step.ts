@@ -2,6 +2,8 @@ import { api } from "@xolace/backend/convex/_generated/api";
 import type { Id } from "@xolace/backend/convex/_generated/dataModel";
 import { useQuery } from "convex/react";
 import { useEffect, useState } from "react";
+import { pitchAllowed } from "@/features/purchases/plus-offer-policy";
+import { usePitchFacts } from "@/features/purchases/use-pitch-facts";
 import { usePlusEntitlement } from "@/features/purchases/use-plus-entitlement";
 import {
 	type KindlingWeek,
@@ -9,12 +11,10 @@ import {
 } from "@/lib/convex/use-kindling-week";
 import { HOUR_MS, useQueryNow } from "@/lib/convex/use-query-now";
 import { useStableQuery } from "@/lib/convex/use-stable-query";
-import { useAppStore } from "@/store/store";
 import type { Domain, EndLetters, KindlingPitch } from "./session-end-data";
 import {
 	endLetterOffer,
 	type NextInput,
-	pitchAllowed,
 	type SafeguardFields,
 } from "./session-end-model";
 import { type ListenerMatch, useListenerMatch } from "./use-listener-match";
@@ -118,13 +118,7 @@ export function useNextStep(
 		sessionId !== null &&
 		status === "free" &&
 		(active === undefined || weekUnknown || ending);
-	const context = useStableQuery(api.plusOffers.offerContext, { now });
-	const lastDismissedAt = useAppStore(
-		(s) => s.plusOfferLastDismissedAt.session_close
-	);
-	const dismissalCount = useAppStore((s) => s.plusOfferDismissalCount);
-	const fullStopSince = useAppStore((s) => s.plusOfferFullStopAt);
-	const shownSessionId = useAppStore((s) => s.plusOfferShownSessionId);
+	const { context, facts } = usePitchFacts();
 	const upsellLive = useQuery(
 		api.compounding.upsell.get,
 		sessionId && status === "free" ? { now, sessionId } : "skip"
@@ -137,19 +131,8 @@ export function useNextStep(
 	const unlock = useHeld(session === undefined ? undefined : unseenUnlock);
 
 	const allowed =
-		context !== null &&
-		context !== undefined &&
-		pitchAllowed({
-			dismissalCount,
-			fullStopSince,
-			giftShownSessionId: context.giftOfferSessionId,
-			lastDismissedAt,
-			now: context.now,
-			previousSessionId: context.previousSessionId,
-			safeguardActive: context.safeguardActive,
-			sessionId: sessionId ?? context.sessionId,
-			shownSessionId,
-		});
+		facts !== null &&
+		pitchAllowed({ ...facts, sessionId: sessionId ?? facts.sessionId });
 
 	return {
 		listener,
