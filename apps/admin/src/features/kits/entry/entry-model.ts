@@ -118,7 +118,8 @@ export function draftOf(
 		draft: {
 			coverKey: last.coverKey,
 			forWhen: last.forWhen,
-			items: last.items.map(itemDraft),
+			// One that was taken down can't go in again (#1248).
+			items: last.items.filter(({ takenDown }) => !takenDown).map(itemDraft),
 			maker: kit.maker.type === "partner" ? "partner" : "team",
 			name: last.name,
 			needs: last.needs.map(({ slug }) => slug),

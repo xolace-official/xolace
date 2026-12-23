@@ -9,6 +9,7 @@ import {
 } from "@xolace/ui/components/card";
 import type { Route } from "next";
 import Link from "next/link";
+import type { ReactNode } from "react";
 import { useHourNow } from "@/features/shell/use-hour-now";
 import { isEntered } from "../all/kits-model";
 import { makerLine, type ShelfKit } from "../shelf-model";
@@ -16,9 +17,12 @@ import { type StaffMaker, standingLine } from "./review-model";
 
 /** Who made a kit, the credit it would show, and how they stand. */
 export function MakerCard({
+	children,
 	credit,
 	maker,
 }: {
+	/** What an admin can do about them here. */
+	children?: ReactNode;
 	credit: ShelfKit["credit"];
 	maker: StaffMaker;
 }) {
@@ -49,6 +53,7 @@ export function MakerCard({
 						{profileId}
 					</Link>
 				) : null}
+				{children ? <div>{children}</div> : null}
 			</CardContent>
 		</Card>
 	);

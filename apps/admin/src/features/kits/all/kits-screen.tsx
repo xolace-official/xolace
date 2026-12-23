@@ -2,7 +2,9 @@
 
 import { api } from "@xolace/backend/api";
 import { buttonVariants } from "@xolace/ui/components/button";
+import { Checkbox } from "@xolace/ui/components/checkbox";
 import { Input } from "@xolace/ui/components/input";
+import { Label } from "@xolace/ui/components/label";
 import { useConvexAuth, useQuery } from "convex/react";
 import type { Route } from "next";
 import Link from "next/link";
@@ -25,6 +27,7 @@ export function KitsScreen() {
 	const { isAuthenticated } = useConvexAuth();
 	const result = useQuery(api.admin.kits.list, isAuthenticated ? {} : "skip");
 	const [typed, setTyped] = useState("");
+	const [pausedOnly, setPausedOnly] = useState(false);
 
 	return (
 		<>
@@ -48,18 +51,28 @@ export function KitsScreen() {
 				<Reading>Reading the kits…</Reading>
 			) : (
 				<div className="flex flex-col gap-4">
-					<Input
-						aria-label="Find a kit"
-						className="md:w-80"
-						onChange={(event) => setTyped(event.target.value)}
-						placeholder="Kit or maker"
-						type="search"
-						value={typed}
-					/>
+					<div className="flex flex-wrap items-center gap-4">
+						<Input
+							aria-label="Find a kit"
+							className="md:w-80"
+							onChange={(event) => setTyped(event.target.value)}
+							placeholder="Kit or maker"
+							type="search"
+							value={typed}
+						/>
+						<Label>
+							<Checkbox checked={pausedOnly} onCheckedChange={setPausedOnly} />
+							Paused makers
+						</Label>
+					</div>
 					<ListTable
-						empty={typed ? "No kit matches." : "Nobody has shared a kit yet."}
+						empty={
+							typed || pausedOnly
+								? "No kit matches."
+								: "Nobody has shared a kit yet."
+						}
 						head={["Kit", "Maker", "Where", "Made"]}
-						rows={kitsMatching(result.kits, typed).map((kit) => ({
+						rows={kitsMatching(result.kits, typed, pausedOnly).map((kit) => ({
 							cells: [
 								<Link
 									className="text-ink underline-offset-4 hover:underline"

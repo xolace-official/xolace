@@ -80,6 +80,7 @@ function KitItem({
 						{FLAG[flag]}, kept
 					</Badge>
 				))}
+				{item.takenDown ? <Badge variant="coral">Taken down</Badge> : null}
 				{item.unavailable ? (
 					<Badge variant="ember">What it opens is gone</Badge>
 				) : null}

@@ -22,7 +22,7 @@ import {
 import { CheckIcon, Undo2Icon, XIcon } from "lucide-react";
 import { useState } from "react";
 import { RulesLink } from "../rules/rules-link";
-import { type Decision, STEPS, type StepId } from "./review-model";
+import { type Decision, REASONS, STEPS, type StepId } from "./review-model";
 import {
 	NO_WHY,
 	type Why,
@@ -110,6 +110,7 @@ export function DecisionCard({
 						entered={entered}
 						label="Reason, unless you approve"
 						onChange={setWhy}
+						reasons={REASONS}
 						why={why}
 					/>
 					<div className="flex flex-wrap gap-3">

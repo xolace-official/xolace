@@ -19,7 +19,7 @@ import { Decided } from "../queue/decided";
 import { KitVersion } from "../queue/kit-version";
 import { MakerCard } from "../queue/maker-card";
 import { Reading } from "../queue/reading";
-import { Delisted, KitReports } from "./kit-reports";
+import { Delisted, KitReports, TakenDown } from "./kit-reports";
 import {
 	canChange,
 	canWithdraw,
@@ -29,6 +29,7 @@ import {
 	stateLabel,
 	takenBackLabel,
 } from "./kits-model";
+import { MakerPause } from "./maker-pause";
 import { ShelfActions } from "./shelf-actions";
 import { WithdrawDialog } from "./withdraw-dialog";
 
@@ -102,6 +103,7 @@ function KitBody({ kit }: { kit: StaffKit }) {
 								: ` · listed ${formatDateTime(kit.listedAt)}`}
 						</p>
 						<Delisted kit={kit} />
+						<TakenDown takedowns={kit.takedowns} />
 						{waiting.map(({ id, kind }) => (
 							<Link
 								className="underline underline-offset-4"
@@ -115,7 +117,9 @@ function KitBody({ kit }: { kit: StaffKit }) {
 						))}
 					</CardContent>
 				</Card>
-				<MakerCard credit={kit.credit} maker={kit.maker} />
+				<MakerCard credit={kit.credit} maker={kit.maker}>
+					<MakerPause kit={kit} />
+				</MakerCard>
 				<KitReports reports={kit.reports} />
 				<Card size="sm">
 					<CardHeader>

@@ -1,4 +1,4 @@
-import { KIT_REVIEW_REASONS } from "@xolace/backend/shared";
+import { KIT_WHY_REASONS } from "@xolace/backend/shared";
 import { Badge } from "@xolace/ui/components/badge";
 import {
 	Card,
@@ -17,7 +17,7 @@ export function Delisted({ kit: { delisting } }: { kit: StaffKit }) {
 	if (!delisting) {
 		return null;
 	}
-	const { admin, at, from, note, reason } = delisting;
+	const { admin, at, from, itemTakenDown, note, reason } = delisting;
 	return (
 		<div className="flex flex-col gap-1">
 			<p>
@@ -31,10 +31,29 @@ export function Delisted({ kit: { delisting } }: { kit: StaffKit }) {
 					"by a serious report"
 				)}
 			</p>
-			{reason ? <p>{KIT_REVIEW_REASONS[reason]}</p> : null}
+			{reason ? <p>{KIT_WHY_REASONS[reason]}</p> : null}
 			{note ? <p className="whitespace-pre-wrap">“{note}”</p> : null}
+			{itemTakenDown ? (
+				<p>
+					It goes back once a version without what was taken down is approved.
+				</p>
+			) : null}
 		</div>
 	);
+}
+
+/** What was taken down of it, by whom and why (#1248). */
+export function TakenDown({ takedowns }: Pick<StaffKit, "takedowns">) {
+	return takedowns.map(({ admin, at, item, note, reason }) => (
+		<div className="flex flex-col gap-1" key={at}>
+			<p>
+				{item ? `“${item}” taken down` : "Taken down"} {formatDateTime(at)} by{" "}
+				<code>{admin}</code>
+			</p>
+			<p>{KIT_WHY_REASONS[reason]}</p>
+			{note ? <p className="whitespace-pre-wrap">“{note}”</p> : null}
+		</div>
+	));
 }
 
 /** Every time a kit was reported, and what came of it. */

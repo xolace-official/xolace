@@ -140,10 +140,13 @@ const PAUSE_DAYS = pauseWindowMs / (24 * HOUR);
 
 /** How a maker stands: "2 approved, 1 rejected · 1 delisting in 90 days (3 pause them)". */
 export function standingLine(
-	{ delistedAt, past, takenDown }: StaffMaker,
+	{ delistedAt, liftedAt = 0, past, takenDown }: StaffMaker,
 	now: number
 ) {
-	const delisted = delistedAt.filter((at) => at > now - pauseWindowMs).length;
+	// As the pause rule counts them: none from before a pause was lifted (#1248).
+	const delisted = delistedAt.filter(
+		(at) => at > now - pauseWindowMs && at >= liftedAt
+	).length;
 	const reviews = [
 		past.approved > 0 && `${past.approved} approved`,
 		past.changesAsked > 0 && `${past.changesAsked} sent back`,
@@ -153,7 +156,7 @@ export function standingLine(
 		reviews.length === 0 ? "No reviews before this" : reviews.join(", "),
 		delisted > 0 &&
 			`${plural(delisted, "delisting", "delistings")} in ${PAUSE_DAYS} days (${delistingsToPause} pause them)`,
-		takenDown > 0 && plural(takenDown, "kit taken down", "kits taken down"),
+		takenDown > 0 && plural(takenDown, "takedown", "takedowns"),
 	]
 		.filter(Boolean)
 		.join(" · ");

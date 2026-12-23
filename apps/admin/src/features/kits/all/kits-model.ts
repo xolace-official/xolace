@@ -25,6 +25,25 @@ export const canWithdraw = (kit: StaffKit) =>
 export const canChange = (kit: StaffKit) =>
 	isEntered(kit) && ["delisted", "listed", "none"].includes(kit.shelf);
 
+/** Anything anyone else has had can be taken down, once, and never by who made or entered it (#1248). */
+export const canTakeDown = ({ own, shelf }: StaffKit) =>
+	!own && shelf !== "taken_down";
+
+/** The items to take down one of, newest name first, but those already gone. */
+export function itemsOf(
+	versions: readonly Pick<StaffKit["versions"][number], "items">[]
+): { itemKey: string; name: string }[] {
+	const items = new Map<string, string>();
+	for (const { itemKey, name, takenDown } of versions.flatMap(
+		(version) => version.items
+	)) {
+		if (!(takenDown || items.has(itemKey))) {
+			items.set(itemKey, name);
+		}
+	}
+	return [...items].map(([itemKey, name]) => ({ itemKey, name }));
+}
+
 /** The report to decide before anything else about the kit (#1247). */
 export const openReport = ({ reports }: StaffKit) =>
 	reports.find(({ state }) => state === "open");
@@ -59,10 +78,17 @@ export function takenBackLabel(times: number, entered: boolean): string {
 
 const SPACES = /\s+/;
 
-/** The kits whose name or maker holds every word typed. */
-export function kitsMatching(kits: readonly KitRow[], typed: string): KitRow[] {
+/** The kits whose name or maker holds every word typed, or of those only paused makers' (#1248). */
+export function kitsMatching(
+	kits: readonly KitRow[],
+	typed: string,
+	pausedOnly = false
+): KitRow[] {
 	const words = typed.toLowerCase().split(SPACES).filter(Boolean);
 	return kits.filter((kit) => {
+		if (pausedOnly && !kit.paused) {
+			return false;
+		}
 		const text = `${kit.name} ${makerLine(kit)}`.toLowerCase();
 		return words.every((word) => text.includes(word));
 	});

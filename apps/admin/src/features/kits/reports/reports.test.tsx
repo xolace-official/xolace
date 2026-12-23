@@ -106,6 +106,25 @@ describe("a reported kit", () => {
 		).toBeTruthy();
 	});
 
+	it("stops counting the delistings from before a pause was lifted", () => {
+		renderCase({
+			maker: {
+				delistedAt: [NOW - DAY],
+				liftedAt: NOW - 1,
+				past: { approved: 1, changesAsked: 0, rejected: 0 },
+				paused: false,
+				takenDown: 0,
+				type: "user",
+			},
+		});
+		expect(screen.queryByText("delisting", { exact: false })).toBeNull();
+	});
+
+	it("can be answered by taking the kit down", () => {
+		renderCase();
+		expect(button("Take down")).toBeTruthy();
+	});
+
 	it("is dismissed as it is, or upheld only with a reason for its maker", async () => {
 		renderCase();
 		expect(button("Uphold and delist").hasAttribute("disabled")).toBe(true);

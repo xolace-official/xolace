@@ -17,6 +17,7 @@ import { FieldGroup } from "@xolace/ui/components/field";
 import { useMutation } from "convex/react";
 import { useState } from "react";
 import { runAction } from "@/features/content/run-action";
+import { REASONS } from "../queue/review-model";
 import {
 	NO_WHY,
 	type Why,
@@ -24,16 +25,31 @@ import {
 	whyArgs,
 	whyComplete,
 } from "../queue/why-fields";
-import { isEntered, type StaffKit } from "./kits-model";
+import { TakedownDialog } from "../takedown-dialog";
+import { canTakeDown, isEntered, itemsOf, type StaffKit } from "./kits-model";
 
-/** Delist or Relist, whichever the kit is up for; a reported one is decided under Reports (#1247). */
+/**
+ * Delist or Relist, whichever the kit is up for, and Take down; a reported one is
+ * decided under Reports (#1247, #1248).
+ */
 export function ShelfActions({ kit, name }: { kit: StaffKit; name: string }) {
-	if (kit.canDelist) {
-		return <DelistDialog kit={kit} name={name} />;
-	}
-	return kit.delisting && !kit.own ? (
-		<RelistDialog kit={kit} name={name} />
-	) : null;
+	const { delisting } = kit;
+	return (
+		<>
+			{kit.canDelist ? <DelistDialog kit={kit} name={name} /> : null}
+			{delisting && !delisting.itemTakenDown && !kit.own ? (
+				<RelistDialog kit={kit} name={name} />
+			) : null}
+			{canTakeDown(kit) ? (
+				<TakedownDialog
+					entered={isEntered(kit)}
+					items={itemsOf(kit.versions)}
+					kitId={kit.id}
+					name={name}
+				/>
+			) : null}
+		</>
+	);
 }
 
 function DelistDialog({ kit, name }: { kit: StaffKit; name: string }) {
@@ -61,6 +77,7 @@ function DelistDialog({ kit, name }: { kit: StaffKit; name: string }) {
 						entered={entered}
 						label="Reason"
 						onChange={setWhy}
+						reasons={REASONS}
 						why={why}
 					/>
 				</FieldGroup>
