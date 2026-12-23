@@ -1,8 +1,5 @@
-import type { api } from "@xolace/backend/api";
-import type { FunctionReturnType } from "convex/server";
+import type { KindlingWeek } from "@/features/kindling/use-kindling-week";
 import type { PlusStatus } from "@/features/purchases/plus-status";
-
-export type KindlingWeek = FunctionReturnType<typeof api.paths.week.get>;
 
 /** `open`: the next session can light one, on Plus or in an open free week. */
 export type KindlingEmptyMode = "open" | "pitch" | "setting-up";

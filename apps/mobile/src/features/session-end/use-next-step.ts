@@ -1,10 +1,13 @@
 import { api } from "@xolace/backend/convex/_generated/api";
 import type { Id } from "@xolace/backend/convex/_generated/dataModel";
 import { useQuery } from "convex/react";
-import type { FunctionReturnType } from "convex/server";
 import { useEffect, useState } from "react";
+import {
+	type KindlingWeek,
+	useKindlingWeek,
+} from "@/features/kindling/use-kindling-week";
 import { usePlusEntitlement } from "@/features/purchases/use-plus-entitlement";
-import { HOUR_MS, MINUTE_MS, useQueryNow } from "@/lib/convex/use-query-now";
+import { HOUR_MS, useQueryNow } from "@/lib/convex/use-query-now";
 import { useStableQuery } from "@/lib/convex/use-stable-query";
 import { useAppStore } from "@/store/store";
 import type { Domain, EndLetters, KindlingPitch } from "./session-end-data";
@@ -36,11 +39,12 @@ interface SessionUnlock {
 	seenAt?: number;
 }
 
-type Week = FunctionReturnType<typeof api.paths.week.get>;
-
 /** Holds the last week that had a pitch, so one on screen keeps its words. */
-function usePitch(week: Week | undefined): KindlingPitch | null {
-	const [shut, setShut] = useState<Exclude<Week, { status: "open" }>>();
+function usePitch(
+	week: KindlingWeek | undefined,
+	now: number
+): KindlingPitch | null {
+	const [shut, setShut] = useState<Exclude<KindlingWeek, { status: "open" }>>();
 	if (week && week.status !== "open" && week !== shut) {
 		setShut(week);
 	}
@@ -51,7 +55,7 @@ function usePitch(week: Week | undefined): KindlingPitch | null {
 		buyingMakesOne: shut.buyingMakesOne,
 		nextFree:
 			shut.status === "used" && week?.status !== "open"
-				? { at: shut.nextFreeAt, now: shut.now }
+				? { at: shut.nextFreeAt, now }
 				: null,
 	};
 }
@@ -96,12 +100,10 @@ export function useNextStep(
 	);
 	// By the minute: the pitch may promise a kindling only from the moment buying
 	// Plus makes one.
-	const minute = useQueryNow(MINUTE_MS);
-	const week = useStableQuery(
-		api.paths.week.get,
-		sessionId && status === "free" ? { now: minute } : "skip"
+	const { now: weekNow, week } = useKindlingWeek(
+		sessionId !== null && status === "free"
 	);
-	const pitch = usePitch(week);
+	const pitch = usePitch(week, weekNow);
 	// The exit doesn't wait for the server to end the session. Past the wait, the
 	// rest decides: an unended session must not count as one that doesn't qualify.
 	const ending = !waitedOut && !!session && session.state !== "completed";

@@ -21,6 +21,7 @@ import {
 import { usePathSession } from "@/lib/path-session/use-path-session";
 import { renderHook } from "@/lib/test/mount-hook";
 import { useKindlingData } from "./kindling/use-kindling";
+import type { KindlingWeek } from "./kindling/use-kindling-week";
 import type { PlusStatus } from "./purchases/plus-status";
 import { useSession } from "./reflect/session/use-session";
 import { nextFreeLine, nextText } from "./session-end/moment-two/next-text";
@@ -28,7 +29,6 @@ import type { NextParts } from "./session-end/session-end-data";
 import { nextKey } from "./session-end/session-end-model";
 import { useNextStep } from "./session-end/use-next-step";
 import { useSessionEndData } from "./session-end/use-session-end";
-import type { KindlingWeek } from "./today/kindling/card-mode";
 import { useModules } from "./today/use-today-modules";
 
 // Files in a worker share loaded modules, which keep the mocks they loaded with:
@@ -47,6 +47,8 @@ const server = vi.hoisted(() => ({
 	loading: false,
 	/** The phone's clock. */
 	now: 0,
+	/** One object: Convex hands back the same answer until a new one comes. */
+	opened: { status: "open" },
 	session: undefined as object | undefined,
 	status: "active" as "active" | "completed" | "settingUp",
 	upsell: null as object | null,
@@ -116,7 +118,7 @@ vi.mock("convex/react", () => ({
 			case "paths/week:get":
 				return server.week?.status === "used" &&
 					server.week.nextFreeAt <= (server.clock ?? args.now)
-					? { status: "open" }
+					? server.opened
 					: server.week;
 			case "sessions:getById":
 				return server.session;
@@ -474,6 +476,55 @@ describe("a kindling without Plus", () => {
 		const today = renderHook(() => useModules().kindlingEmpty, undefined);
 		expect(today.result()).toBe("pitch");
 		today.unmount();
+	});
+
+	it("opens a week that ended while the app was away, before the server answers again (#1336)", async () => {
+		server.status = "completed";
+		server.session = { state: "completed" };
+		server.week = USED;
+		// Days ahead: only the time gone by counts, never the phone's date.
+		const start = 8 * 24 * 60 * MINUTE;
+		server.clock = 0;
+		server.now = start;
+		const today = renderHook(() => useModules().kindlingEmpty, undefined);
+		const end = wholeSessionEnd();
+		await act(() => vi.advanceTimersByTimeAsync(0));
+		expect(today.result()).toBe("pitch");
+		expect(end.result().key).toBe("kfree");
+
+		// Back, with no answer yet: `undefined` is a query still loading.
+		server.week = undefined;
+		server.now = start + USED.nextFreeAt - MINUTE;
+		today.rerender(undefined);
+		end.rerender(undefined);
+		expect(today.result()).toBe("pitch");
+		expect(end.result().key).toBe("kfree");
+
+		server.now = start + USED.nextFreeAt;
+		today.rerender(undefined);
+		end.rerender(undefined);
+		expect(today.result()).toBe("open");
+		expect(end.result().key).toBe("none");
+		today.unmount();
+		end.unmount();
+	});
+
+	it("counts the days to the next free one from now, not from the last answer (#1336)", async () => {
+		const day = 24 * 60 * MINUTE;
+		const nextFreeAt = 3 * day;
+		server.status = "completed";
+		server.session = { state: "completed" };
+		server.week = { ...USED, nextFreeAt };
+		const end = wholeSessionEnd();
+		await act(() => vi.advanceTimersByTimeAsync(0));
+
+		server.week = undefined;
+		server.now = 2 * day;
+		end.rerender(undefined);
+		expect(end.result().pitch?.sub).toContain(
+			nextFreeLine(nextFreeAt, 2 * day)
+		);
+		end.unmount();
 	});
 
 	it("keeps saying it's being set up while the session is read again on the hour (#1336)", async () => {

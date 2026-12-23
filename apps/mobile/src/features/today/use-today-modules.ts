@@ -4,11 +4,11 @@ import { useConvex, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { useEffect, useState } from "react";
 import { AppState } from "react-native";
+import { useKindlingWeek } from "@/features/kindling/use-kindling-week";
 import { usePlusEntitlement } from "@/features/purchases/use-plus-entitlement";
 import { useFullContext } from "@/lib/convex/use-full-context";
 import {
 	HOUR_MS,
-	MINUTE_MS,
 	useQueryNow,
 	useQueryUtcDay,
 } from "@/lib/convex/use-query-now";
@@ -75,12 +75,7 @@ export function useModules() {
 	});
 	const { status } = usePlusEntitlement();
 	const settingUp = useQuery(api.paths.settingUp.get, { withFree: true });
-	// By the minute: the week ends on one, and only the server's clock can say so.
-	const minute = useQueryNow(MINUTE_MS);
-	const week = useStableQuery(
-		api.paths.week.get,
-		status === "free" ? { now: minute } : "skip"
-	);
+	const { week } = useKindlingWeek(status === "free");
 	const empty = kindlingEmptyMode({
 		plus: status,
 		settingUp,
