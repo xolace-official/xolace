@@ -1,8 +1,7 @@
 import { type Infer, v } from "convex/values";
-import type { Doc, Id } from "../_generated/dataModel";
+import type { Id } from "../_generated/dataModel";
 import {
 	internalQuery,
-	type MutationCtx,
 	mutation,
 	type QueryCtx,
 	query,
@@ -38,6 +37,7 @@ import { lighterToday } from "./lighterToday";
 import { noteRemix } from "./notices";
 import { addMakerTools } from "./ownTools";
 import { ownKit } from "./read";
+import { isXolacerNow } from "./standing";
 import { kitsEnabled } from "./switch";
 import { moveMakersCopy, sameKit, sameWords } from "./updates";
 import {
@@ -265,18 +265,6 @@ async function ownToolsOf(
 	return own;
 }
 
-/** A Xolacer's kit says so, like the rest of what they make here. */
-async function makerTypeOf(
-	ctx: MutationCtx,
-	profileId: Id<"emotional_profiles">
-): Promise<Doc<"kits">["makerType"]> {
-	const xolacer = await ctx.db
-		.query("xolacer_profiles")
-		.withIndex("by_profile", (q) => q.eq("emotionalProfileId", profileId))
-		.first();
-	return xolacer?.active && xolacer.complete ? "xolacer" : "user";
-}
-
 const saveResult = v.union(
 	v.object({
 		installId: v.id("kit_installs"),
@@ -344,7 +332,7 @@ export const save = mutation({
 		const kitId = await ctx.db.insert("kits", {
 			coverKey: args.coverKey,
 			createdAt: now,
-			makerType: await makerTypeOf(ctx, profile._id),
+			makerType: (await isXolacerNow(ctx, profile._id)) ? "xolacer" : "user",
 			makerUserId: profile._id,
 			needs: args.needs,
 			...(original ? { remixOfKitId: original.kit._id } : {}),

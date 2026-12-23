@@ -11,7 +11,7 @@ import { appealResult } from "./appeal";
 import { readsAsCrisis } from "./care";
 import { closed, done, refused } from "./installItems";
 import { clientNeeds } from "./read";
-import { remixOf } from "./remix";
+import { makerTypeNow, remixOf } from "./remix";
 import { appealable, callOffReview, lastSent } from "./reviews";
 import { firstNameFits, piecesToAgree } from "./share";
 import {
@@ -71,7 +71,7 @@ export const start = query({
 			...(why === "already_reviewed" && decided?.creditHelps
 				? { creditHelps: true }
 				: {}),
-			makerType: kit.makerType,
+			makerType: await makerTypeNow(ctx, kit),
 			needs: await clientNeeds(ctx, kit.needs),
 			...(remix ? { remixOf: remix } : {}),
 			...(kit.shelf === "listed" ? { update: true as const } : {}),

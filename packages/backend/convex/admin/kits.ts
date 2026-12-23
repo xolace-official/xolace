@@ -5,6 +5,7 @@ import { madeState } from "../kits/mine";
 import { neverShared } from "../kits/neverShared";
 import { noteReview } from "../kits/notices";
 import { decidedOn, lastSent } from "../kits/reviews";
+import { sameKit } from "../kits/updates";
 import {
 	creditValidator,
 	makerTypeValidator,
@@ -51,12 +52,37 @@ const kitVersionValidator = v.object({
 	live: v.boolean(),
 });
 
-/** Whether this admin made the kit or entered it: nobody reviews their own. */
+async function enteredWords(
+	ctx: QueryCtx & { identity: { subject: string } },
+	review: Doc<"kit_reviews">
+): Promise<boolean> {
+	const version = await ctx.db.get("kit_versions", review.versionId);
+	for await (const { enteredBy, versionId } of ctx.db
+		.query("kit_reviews")
+		.withIndex("by_kitId_and_decidedAt", (q) => q.eq("kitId", review.kitId))) {
+		if (enteredBy !== ctx.identity.subject) {
+			continue;
+		}
+		const theirs = await ctx.db.get("kit_versions", versionId);
+		if (
+			versionId === review.versionId ||
+			(version && theirs && sameKit(version, theirs))
+		) {
+			return true;
+		}
+	}
+	return false;
+}
+
+/**
+ * Whether this admin made the kit or entered it: nobody reviews their own. Words
+ * they entered stay theirs when another admin sends the same ones again.
+ */
 async function isOwn(
 	ctx: QueryCtx & { identity: { subject: string; tokenIdentifier: string } },
 	review: Doc<"kit_reviews">
 ): Promise<boolean> {
-	if (review.enteredBy === ctx.identity.subject) {
+	if (review.enteredBy && (await enteredWords(ctx, review))) {
 		return true;
 	}
 	const user = await ctx.db

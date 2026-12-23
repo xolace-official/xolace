@@ -3,7 +3,8 @@ import type { MutationCtx, QueryCtx } from "../_generated/server";
 
 /**
  * How a maker stands with the shelf (#1193). A pause has no end: it lasts until
- * an admin lifts it, and holds back submissions alone, never sharing by link.
+ * an admin lifts it. It holds back submissions, never sharing by link, and a
+ * Xolacer's kits aren't vouched for meanwhile.
  * Nothing pauses anyone yet: takedowns will (#1248).
  */
 
@@ -25,11 +26,10 @@ export const makerPaused = async (
 	(await standingOf(ctx, profileId))?.pausedAt !== undefined;
 
 /**
- * Whether Xolace still vouches for a Xolacer's kits (#1246): they're one now,
- * their submissions aren't paused and none of their kits was taken down. Pausing
- * their own chats changes nothing here.
+ * Whether they're a Xolacer now, with a profile to show. Pausing their own chats
+ * changes nothing here: that profile stays theirs.
  */
-export async function xolacerInGoodStanding(
+export async function isXolacerNow(
 	ctx: QueryCtx,
 	profileId: Id<"emotional_profiles">
 ): Promise<boolean> {
@@ -39,20 +39,37 @@ export async function xolacerInGoodStanding(
 			q.eq("emotionalProfileId", profileId)
 		)
 		.unique();
-	if (!user?.isXolacer || (await makerPaused(ctx, profileId))) {
+	if (!user?.isXolacer) {
 		return false;
 	}
 	const profile = await ctx.db
 		.query("xolacer_profiles")
 		.withIndex("by_profile", (q) => q.eq("emotionalProfileId", profileId))
 		.unique();
+	return profile?.complete === true;
+}
+
+/**
+ * Whether Xolace still vouches for a Xolacer's kits (#1246): they're one now,
+ * their submissions aren't paused and none of their kits was taken down.
+ */
+export async function xolacerInGoodStanding(
+	ctx: QueryCtx,
+	profileId: Id<"emotional_profiles">
+): Promise<boolean> {
+	if (
+		!(await isXolacerNow(ctx, profileId)) ||
+		(await makerPaused(ctx, profileId))
+	) {
+		return false;
+	}
 	const takenDown = await ctx.db
 		.query("kits")
 		.withIndex("by_maker_and_shelf", (q) =>
 			q.eq("makerUserId", profileId).eq("shelf", "taken_down")
 		)
 		.first();
-	return profile?.complete === true && takenDown === null;
+	return takenDown === null;
 }
 
 /** Account deletion alone: a data wipe keeps a pause, or it would lift one. */

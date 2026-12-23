@@ -988,7 +988,7 @@ describe("content that's gone from a kit on the shelf", () => {
 });
 
 const stop = (u: SeededUser, kitId: Id<"kits">) =>
-	u.t.mutation(api.kits.share.stop, { kitId });
+	u.t.mutation(api.kits.share.stop, { kitId, offShelf: true });
 
 /** Removes the copy's first item and adds it back: the name it comes with. */
 async function firstItemAgain(
@@ -1033,6 +1033,17 @@ describe("a maker taking their kit off the shelf", () => {
 		});
 		expect(await firstItemAgain(other, kitId, installId)).toBe("Walk");
 		expect(await stateOf(maker)).toEqual(["withdrawn"]);
+	});
+
+	it("is left there by a stop sharing that was asked about its link alone", async () => {
+		const { maker } = await setUp();
+		const kitId = await listed(maker);
+		// The kit was approved while "Stop sharing" was still open.
+		expect(await maker.t.mutation(api.kits.share.stop, { kitId })).toEqual({
+			code: "closed",
+			ok: false,
+		});
+		expect(await stateOf(maker)).toEqual(["listed"]);
 	});
 
 	it("calls off the update that waits, keeps it theirs alone, and lets them send the kit again", async () => {

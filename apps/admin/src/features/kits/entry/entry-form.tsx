@@ -78,9 +78,12 @@ function Entry({
 			return;
 		}
 		setSending(true);
+		const here = window.location.pathname;
 		await runAction(async () => {
 			const { reviewId } = await onSend(draft);
-			router.push(`/kits/queue/${reviewId}` as Route);
+			if (window.location.pathname === here) {
+				router.push(`/kits/queue/${reviewId}` as Route);
+			}
 		}, `“${draft.name.trim()}” is in the queue`);
 		setSending(false);
 	}

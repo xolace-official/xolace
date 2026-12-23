@@ -5,7 +5,7 @@ import { contentAvailable } from "../kits/content";
 import { activeExercises, exerciseName } from "../kits/draftSources";
 import { keptKit, needsFit, stableKeys } from "../kits/kept";
 import { savedVersion } from "../kits/read";
-import { callOffReview } from "../kits/reviews";
+import { callOffReview, decidedOn } from "../kits/reviews";
 import { sameKit } from "../kits/updates";
 import {
 	type KitCredit,
@@ -101,6 +101,9 @@ function isPastDay(day: string, now: number): boolean {
 	const at = DAY.test(day) ? Date.parse(day) : Number.NaN;
 	return new Date(at || 0).toISOString().startsWith(day) && at <= now + DAY_MS;
 }
+
+const partnerName = (credit: KitCredit | undefined) =>
+	credit?.kind === "partner" ? credit.name : undefined;
 
 /** What the shelf will credit, and what's kept of the partner's approval. */
 function creditOf(
@@ -225,12 +228,33 @@ export const enter = adminMutation({
 	returns: v.object({ kitId: v.id("kits"), reviewId: v.id("kit_reviews") }),
 });
 
-/** A team or partner kit; null for a kit someone made, whoever is left of it. */
+/** Whether it's a team or partner kit: one someone made never is, whoever is left of it. */
 export const isEntered = (
 	kit: Pick<Doc<"kits">, "makerType" | "makerUserId">
 ): boolean =>
 	(kit.makerType === "team" || kit.makerType === "partner") &&
 	kit.makerUserId === undefined;
+
+/** Whether the last decision on the kit was to turn down just this. */
+async function justTurnedDown(
+	ctx: MutationCtx,
+	kitId: Id<"kits">,
+	kept: Parameters<typeof sameKit>[0],
+	{ credit, partnerApproval }: ReturnType<typeof creditOf>
+): Promise<boolean> {
+	const last = await decidedOn(ctx, kitId).first();
+	if (!last || last.state === "approved") {
+		return false;
+	}
+	const version = await ctx.db.get("kit_versions", last.versionId);
+	return (
+		version !== null &&
+		sameKit(kept, version) &&
+		partnerName(credit) === partnerName(last.credit) &&
+		partnerApproval?.approvedOn === last.partnerApproval?.approvedOn &&
+		partnerApproval?.keptAt === last.partnerApproval?.keptAt
+	);
+}
 
 /**
  * Enters a new version of a team or partner kit, from the last one saved. On the
@@ -267,15 +291,21 @@ export const enterVersion = adminMutation({
 		const credited = creditOf(partner, now);
 		const before = new Map(saved.items.map((item) => [item.itemKey, item]));
 		const kept = await keptEntry(ctx, args, before);
+		if (await justTurnedDown(ctx, kitId, kept, credited)) {
+			throw refuse(
+				"unchanged",
+				"This is what was turned down: change it first"
+			);
+		}
 		const live =
 			kit.shelf === "listed" && kit.liveVersionId
 				? await ctx.db.get("kit_versions", kit.liveVersionId)
 				: null;
-		const sameCredit =
-			kit.credit?.kind !== "partner" ||
-			credited.credit.kind !== "partner" ||
-			kit.credit.name === credited.credit.name;
-		if (live && sameKit(kept, live) && sameCredit) {
+		if (
+			live &&
+			sameKit(kept, live) &&
+			partnerName(kit.credit) === partnerName(credited.credit)
+		) {
 			throw refuse("unchanged", "This is what's on the shelf already");
 		}
 		await callOffReview(ctx, kit);

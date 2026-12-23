@@ -265,7 +265,10 @@ export const kitsTables = {
 			v.array(v.object({ itemKey: v.string(), toolId: v.id("memory_items") }))
 		),
 		makerType: makerTypeValidator,
-		/** Empty for team and partner kits. Never reaches a client. */
+		/**
+		 * Empty for team and partner kits. Never reaches a client, but for the way
+		 * to a vouched Xolacer's public profile (`./page.ts`, #1246).
+		 */
 		makerUserId: v.optional(v.id("emotional_profiles")),
 		/**
 		 * Curated need slugs (1–3): the source of truth every read uses. The team

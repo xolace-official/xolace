@@ -7,16 +7,24 @@ import { KitPeekData } from "../shelf/kit-peek-data";
 import { PeekCard } from "../shelf/peek-card";
 import { useXolacerKits } from "./use-xolacer-kits";
 
-/** The kits a Xolacer has on the shelf, on their profile (#1246); nothing with none. */
+/** The profile's side padding, which the rail runs past. */
+interface Gutter {
+	gutter: number;
+}
+
+/** The kits a Xolacer has on the shelf, on their profile (#1246). */
 export function XolacerKits({
 	gutter,
 	profileId,
-}: {
-	/** The profile's side padding, which the rail runs past. */
-	gutter: number;
-	profileId: Id<"emotional_profiles">;
-}) {
-	const kits = useXolacerKits(profileId);
+}: Gutter & { profileId: Id<"emotional_profiles"> }) {
+	return <XolacerKitsRail gutter={gutter} kits={useXolacerKits(profileId)} />;
+}
+
+/** Nothing with no kits. */
+function XolacerKitsRail({
+	gutter,
+	kits,
+}: Gutter & { kits: ReturnType<typeof useXolacerKits> }) {
 	if (kits.length === 0) {
 		return null;
 	}

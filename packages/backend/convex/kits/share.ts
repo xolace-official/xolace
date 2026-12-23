@@ -402,27 +402,31 @@ export const link = action({
 /**
  * Stop sharing a kit they made: its link never opens again, copies people have
  * stay, and sharing it later makes a new link. One on the shelf comes off it too
- * (`./withdraw.ts`, #1246). Works with kits switched off: a clean way out.
+ * (`./withdraw.ts`, #1246), but only when that's what they were asked. Works with
+ * kits switched off: a clean way out.
  */
 export const stop = mutation({
-	args: { kitId: v.string() },
+	args: {
+		kitId: v.string(),
+		/** They were asked about the shelf: a kit that went up meanwhile stays there. */
+		offShelf: v.optional(v.boolean()),
+	},
 	handler: async (ctx, args) => {
 		const { profile } = await requireAuth(ctx);
 		const id = ctx.db.normalizeId("kits", args.kitId);
 		const kit = id ? await ctx.db.get("kits", id) : null;
-		if (
-			!(
-				kit?.makerUserId === profile._id &&
-				(kit.shelf === "listed" ||
-					(kit.shelf === "none" && (await openLinkOf(ctx, kit._id))))
-			)
-		) {
+		if (kit?.makerUserId !== profile._id) {
 			return closed;
 		}
-		await (kit.shelf === "listed"
-			? withdrawKit(ctx, kit)
-			: withdrawLink(ctx, kit._id));
-		return done;
+		if (kit.shelf === "listed" && args.offShelf) {
+			await withdrawKit(ctx, kit);
+			return done;
+		}
+		if (kit.shelf === "none" && (await openLinkOf(ctx, kit._id))) {
+			await withdrawLink(ctx, kit._id);
+			return done;
+		}
+		return closed;
 	},
 	returns: v.union(
 		v.object({ ok: v.literal(true) }),

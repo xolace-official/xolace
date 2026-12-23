@@ -12,7 +12,8 @@ import type {
 
 /**
  * What a client may see of a kit. Every client read builds its return here,
- * so the maker's id never leaves the server: only the credit snapshot does.
+ * so the maker's id never leaves the server: only the credit snapshot does. The
+ * one exception is `./page.ts`, for a vouched Xolacer's public profile.
  */
 
 export type ClientNeed = Infer<typeof clientNeedValidator>;

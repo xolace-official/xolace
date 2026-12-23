@@ -93,9 +93,9 @@ async function dropUnsentVersions(
 	kit: Doc<"kits">
 ): Promise<number> {
 	// A withdrawn one's live version is what its maker last saved, sent or not.
-	const wasListed = kit.shelf !== "none";
+	const keepsLive = kit.shelf !== "none";
 	const opened = new Set<Id<"kit_versions"> | undefined>(
-		wasListed ? [kit.liveVersionId] : []
+		keepsLive ? [kit.liveVersionId] : []
 	);
 	for await (const link of ctx.db
 		.query("kit_links")
@@ -137,7 +137,7 @@ async function dropUnsentVersions(
 		}
 	}
 	await ctx.db.patch("kits", kit._id, {
-		...(wasListed
+		...(keepsLive
 			? {}
 			: { coverKey: newest.coverKey, liveVersionId: newest._id }),
 		pendingVersionId: undefined,

@@ -18,7 +18,10 @@ export function useStopSharing() {
 		stopping.run(async () => {
 			const copy = from === "shelf" ? KIT_SHARE.offShelf : KIT_SHARE.stop;
 			try {
-				const { ok } = await stop({ kitId });
+				const { ok } = await stop({
+					kitId,
+					...(from === "shelf" ? { offShelf: true } : {}),
+				});
 				if (ok) {
 					toast(copy.done, { haptic: playSoftPress });
 				} else {

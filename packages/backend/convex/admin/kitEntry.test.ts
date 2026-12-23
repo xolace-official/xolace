@@ -341,6 +341,36 @@ describe("a new version of an entered kit", () => {
 		});
 	});
 
+	it("is refused when it says what was just rejected, whoever sends it", async () => {
+		const { maker } = await setUp();
+		const { kitId, reviewId } = await enter(maker);
+		await decide(maker, reviewId, {
+			outcome: "rejected",
+			reason: "health_claim",
+		});
+
+		await expectCode(() => enterVersion(maker, kitId), "unchanged");
+		await expectCode(
+			() => enterVersion(maker, kitId, {}, REVIEWER),
+			"unchanged"
+		);
+		await enterVersion(maker, kitId, { name: "Exam week" });
+	});
+
+	it("can't be approved by the admin whose words another one sent again", async () => {
+		const { maker } = await setUp();
+		const { kitId } = await enter(maker);
+		await withdraw(maker, kitId);
+		const again = await enterVersion(maker, kitId, {}, REVIEWER);
+
+		await expectCode(
+			() => decide(maker, again.reviewId, {}, ENTERED_BY),
+			"own_kit"
+		);
+		await expectCode(() => decide(maker, again.reviewId), "own_kit");
+		await decide(maker, again.reviewId, {}, 11);
+	});
+
 	it("takes the place of one still waiting, which can't be approved any more", async () => {
 		const { maker } = await setUp();
 		const { kitId, reviewId } = await enter(maker);
