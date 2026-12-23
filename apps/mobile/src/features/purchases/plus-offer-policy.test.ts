@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
 	choosePlusOffer,
+	type PitchContext,
 	PLUS_OFFER_COOLDOWN_MS,
 	PLUS_OFFER_FULL_STOP_MS,
 	type PlusOfferInput,
+	pitchAllowed,
 } from "./plus-offer-policy";
 
 const NOW = 1_700_000_000_000;
@@ -100,5 +102,46 @@ describe("choosePlusOffer", () => {
 			show: true,
 			variant: "default",
 		});
+	});
+});
+
+describe("pitchAllowed", () => {
+	const quiet: PitchContext = {
+		dismissalCount: 0,
+		fullStopSince: null,
+		lastDismissedAt: undefined,
+		now: NOW,
+		previousSessionId: "s1",
+		safeguardActive: false,
+		sessionId: "s2",
+		shownSessionId: null,
+	};
+
+	it("never sells during a safeguard", () => {
+		expect(pitchAllowed({ ...quiet, safeguardActive: true })).toBe(false);
+	});
+
+	it("never shows two sessions running, but keeps this session's", () => {
+		expect(pitchAllowed({ ...quiet, shownSessionId: "s1" })).toBe(false);
+		expect(pitchAllowed({ ...quiet, shownSessionId: "s2" })).toBe(true);
+	});
+
+	it("shares its budget with the gift offer (#1035)", () => {
+		expect(pitchAllowed({ ...quiet, giftShownSessionId: "s2" })).toBe(false);
+		expect(pitchAllowed({ ...quiet, giftShownSessionId: "s1" })).toBe(false);
+		expect(pitchAllowed({ ...quiet, giftShownSessionId: "s0" })).toBe(true);
+	});
+
+	it("rests a week after a dismissal, and a month after three", () => {
+		const day = 24 * 60 * 60 * 1000;
+		expect(pitchAllowed({ ...quiet, lastDismissedAt: NOW - day })).toBe(false);
+		expect(
+			pitchAllowed({ ...quiet, lastDismissedAt: NOW - PLUS_OFFER_COOLDOWN_MS })
+		).toBe(true);
+		const stopped = { ...quiet, dismissalCount: 3, fullStopSince: NOW - day };
+		expect(pitchAllowed(stopped)).toBe(false);
+		expect(
+			pitchAllowed({ ...stopped, fullStopSince: NOW - PLUS_OFFER_FULL_STOP_MS })
+		).toBe(true);
 	});
 });

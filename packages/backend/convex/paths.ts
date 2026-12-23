@@ -7,19 +7,23 @@ import { awardAchievement } from "./achievements/award";
 import { r2 } from "./ai/paths/audioTracks";
 import { CATALOG_BY_KEY } from "./ai/paths/catalog";
 import { isTryThis } from "./ai/paths/tryThis";
+import { CHANNEL_DEDUPE_MS } from "./escalation/events";
 import { requireAuth, requireSessionOwnership } from "./lib/auth";
 import { hasPremium } from "./lib/premium";
 import { clientNow, queryNowArg } from "./lib/queryClock";
 import { ERROR_CODES } from "./lib/shared";
 import { trackPeaksValidator } from "./lib/validators";
+import { captureKindling } from "./paths/analytics";
+import { showsKindling, withFreeArg } from "./paths/freeWeek";
 import { qualifiesForKindling, queueKindling } from "./paths/settingUp";
 import {
+	isFlagged,
 	isMusicTwig,
 	kindlingGates,
 	twigMake,
 	twigPieceValidator,
+	understandingOf,
 } from "./pieces/kindling";
-import { posthog } from "./posthog";
 import { recordActivity } from "./streaks/activityLog";
 import type { Understanding } from "./understanding";
 
@@ -88,15 +92,6 @@ const twigValidator = v.object({
 
 const NO_OFFER = { flagged: true, paused: true } as const;
 
-/**
- * Sent by a client that shows a kindling, and plays its tracks, without Plus
- * (ADR 0021).
- * @deprecated Pre-#1333 clients omit it and get no kindling without Plus: they
- * would open the paywall on its tracks.
- */
-// DEPRECATED(remove-after: app >= first version that sends it): answer whatever the plan once no client omits this.
-const withFreeArg = v.optional(v.boolean());
-
 const activePath = (ctx: QueryCtx, profileId: Id<"emotional_profiles">) =>
 	ctx.db
 		.query("paths")
@@ -105,10 +100,145 @@ const activePath = (ctx: QueryCtx, profileId: Id<"emotional_profiles">) =>
 		)
 		.first();
 
+const FLAGGED_LEVELS = ["gentle", "elevated", "crisis"] as const;
+const TALK_LEVELS = ["elevated", "crisis"] as const;
+
+/**
+ * Whether a crisis was recorded from `since` on, in a session or outside one: a
+ * letter, gift, piece, kit or Telegram. A repeat adds no event of its own, so an
+ * outside one from up to `CHANNEL_DEDUPE_MS` before counts too, and Telegram's
+ * latest is read from the profile (its card's one event can be older still).
+ */
+async function escalatedSince(
+	ctx: QueryCtx,
+	profileId: Id<"emotional_profiles">,
+	since: number
+): Promise<boolean> {
+	const [profile, event, justBefore] = await Promise.all([
+		ctx.db.get("emotional_profiles", profileId),
+		ctx.db
+			.query("escalation_events")
+			.withIndex("by_profile", (q) =>
+				q.eq("emotionalProfileId", profileId).gte("createdAt", since)
+			)
+			.first(),
+		// A day of one person's events, at most one a session and one a source.
+		ctx.db
+			.query("escalation_events")
+			.withIndex("by_profile", (q) =>
+				q
+					.eq("emotionalProfileId", profileId)
+					.gte("createdAt", since - CHANNEL_DEDUPE_MS)
+					.lt("createdAt", since)
+			)
+			.collect(),
+	]);
+	return (
+		event !== null ||
+		(profile?.lastTelegramCrisisAt ?? 0) >= since ||
+		justBefore.some((e) => (e.source ?? "session") !== "session")
+	);
+}
+
+/**
+ * Whether any of the user's sessions was flagged from `since` on, at any level,
+ * by the session, its talk or its Understanding. Escalation events don't say all
+ * of it: a gentle flag has none, nor does a talk until it's processed, which can
+ * fail for good, nor a second crisis in one session.
+ *
+ * Sessions go by `updatedAt`, so an older one reopened or read again counts. One
+ * indexed row each: a flag is found however many sessions came after it, and one
+ * with no Understanding yet says nothing either way. A flag a later reading of
+ * the same session lowered still counts (`flagLoweredAt`). A level a talk opened
+ * with from earlier sessions (`fromHistory`) doesn't.
+ */
+async function sessionFlaggedSince(
+	ctx: QueryCtx,
+	profileId: Id<"emotional_profiles">,
+	since: number
+): Promise<boolean> {
+	const found = await Promise.all([
+		ctx.db
+			.query("sessions")
+			.withIndex("by_emotionalProfileId_and_flagLoweredAt", (q) =>
+				q.eq("emotionalProfileId", profileId).gte("flagLoweredAt", since)
+			)
+			.first(),
+		...TALK_LEVELS.map((level) =>
+			ctx.db
+				.query("sessions")
+				.withIndex("by_profile_and_talkSafety_and_updatedAt", (q) =>
+					q
+						.eq("emotionalProfileId", profileId)
+						.eq("talkSafety.fromHistory", undefined)
+						.eq("talkSafety.level", level)
+						.gte("updatedAt", since)
+				)
+				.first()
+		),
+		...FLAGGED_LEVELS.flatMap((level) => [
+			ctx.db
+				.query("sessions")
+				.withIndex(
+					"by_emotionalProfileId_and_safeguardLevel_and_updatedAt",
+					(q) =>
+						q
+							.eq("emotionalProfileId", profileId)
+							.eq("safeguardLevel", level)
+							.gte("updatedAt", since)
+				)
+				.first(),
+			ctx.db
+				.query("emotional_metadata")
+				.withIndex(
+					"by_emotionalProfileId_and_safeguardLevel_and_createdAt",
+					(q) =>
+						q
+							.eq("emotionalProfileId", profileId)
+							.eq("safeguardLevel", level)
+							.gte("createdAt", since)
+				)
+				.first(),
+		]),
+	]);
+	return found.some((row) => row !== null);
+}
+
+/**
+ * Whether the app may put its quiet Xolace+ line on this kindling (#1337): never
+ * once its own session was flagged, or anything since it started was. A calmer
+ * session after that doesn't bring it back; the next kindling starts afresh. Nor
+ * when its session or that session's Understanding is gone and nothing can say.
+ * The plan and the safeguard in force now are the app's to check, with the rest
+ * of the pitch rules (`plusOffers.offerContext`).
+ */
+async function mayCarryPlusLine(
+	ctx: QueryCtx,
+	path: Doc<"paths">
+): Promise<boolean> {
+	const session = await ctx.db.get("sessions", path.sessionId);
+	if (
+		!session ||
+		session.escalationTriggered ||
+		isFlagged(session.safeguardLevel)
+	) {
+		return false;
+	}
+	const understanding = await understandingOf(ctx, session._id);
+	if (!understanding || isFlagged(understanding.safeguardLevel)) {
+		return false;
+	}
+	const flagged = await Promise.all([
+		sessionFlaggedSince(ctx, path.emotionalProfileId, session.createdAt),
+		escalatedSince(ctx, path.emotionalProfileId, session.createdAt),
+	]);
+	return !flagged.includes(true);
+}
+
 /**
  * The one active kindling, or null — null being the common answer: no
- * qualifying session yet, or the last one tended and closed. One made on Plus
- * outlives it (ADR 0021), for a client that sends `withFree`.
+ * qualifying session yet, or the last one tended and closed. A user not on Plus
+ * has one too (ADR 0021), for a client that sends `withFree`.
  */
 export const getActive = query({
 	args: {
@@ -123,7 +253,7 @@ export const getActive = query({
 	},
 	handler: async (ctx, args) => {
 		const { profile } = await requireAuth(ctx);
-		if (!(args.withFree || (await hasPremium(ctx, profile)))) {
+		if (!(await showsKindling(ctx, profile, args.withFree))) {
 			return null;
 		}
 
@@ -175,6 +305,7 @@ export const getActive = query({
 		return {
 			_id: path._id,
 			generatedAt: path.generatedAt,
+			...((await mayCarryPlusLine(ctx, path)) && { plusLine: true }),
 			sessionId: path.sessionId,
 			twigs,
 		};
@@ -184,6 +315,8 @@ export const getActive = query({
 		v.object({
 			_id: v.id("paths"),
 			generatedAt: v.number(),
+			/** The quiet Xolace+ line may sit on it. Absent for no, with no reason given. */
+			plusLine: v.optional(v.boolean()),
 			sessionId: v.id("sessions"),
 			twigs: v.array(twigValidator),
 		})
@@ -198,7 +331,7 @@ export const getLatest = query({
 	args: { withFree: withFreeArg },
 	handler: async (ctx, args) => {
 		const { profile } = await requireAuth(ctx);
-		if (!(args.withFree || (await hasPremium(ctx, profile)))) {
+		if (!(await showsKindling(ctx, profile, args.withFree))) {
 			return null;
 		}
 		const path = await ctx.db
@@ -424,10 +557,9 @@ async function settle(
 	}
 	await ctx.db.patch("paths", path._id, { status: "completed" });
 	await awardAchievement(ctx, profileId, "first-kindling");
-	await posthog.capture(ctx, {
-		distinctId: profileId,
-		event: "path_completed",
-		properties: { pathId: path._id, twigs: steps.length },
+	await captureKindling(ctx, "path_completed", profileId, {
+		pathId: path._id,
+		twigs: steps.length,
 	});
 }
 
@@ -456,15 +588,11 @@ const setState = (
 					emotionalProfileId: profile._id,
 				});
 			}
-			await posthog.capture(ctx, {
-				distinctId: profile._id,
-				event,
-				properties: {
-					actionType: step.actionType,
-					...(args.by && { by: args.by }),
-					order: step.order,
-					pathId: path._id,
-				},
+			await captureKindling(ctx, event, profile._id, {
+				actionType: step.actionType,
+				...(args.by && { by: args.by }),
+				order: step.order,
+				pathId: path._id,
 			});
 			await settle(ctx, path, profile._id);
 			return null;
@@ -492,7 +620,7 @@ export const requestKindling = mutation({
 			args.sessionId
 		);
 		if (await hasPremium(ctx, profile)) {
-			await queueKindling(ctx, profile._id, session._id);
+			await queueKindling(ctx, profile._id, session._id, { bought: true });
 		} else {
 			await ctx.db.patch("emotional_profiles", profile._id, {
 				pendingKindlingSessionId: session._id,
@@ -518,10 +646,8 @@ export const dismiss = mutation({
 			return null;
 		}
 		await ctx.db.patch("paths", path._id, { status: "dismissed" });
-		await posthog.capture(ctx, {
-			distinctId: profile._id,
-			event: "path_dismissed",
-			properties: { pathId: path._id },
+		await captureKindling(ctx, "path_dismissed", profile._id, {
+			pathId: path._id,
 		});
 		return null;
 	},

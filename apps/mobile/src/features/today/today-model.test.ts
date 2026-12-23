@@ -146,7 +146,7 @@ describe("todayReady", () => {
 	const drawn = {
 		campfireSettled: true,
 		kindling: null,
-		kindlingEmpty: "plus",
+		kindlingEmpty: "open",
 		phase: "evening",
 		rail: undefined,
 		session: null,

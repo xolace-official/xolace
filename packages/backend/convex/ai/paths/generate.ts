@@ -2,8 +2,9 @@ import { v } from "convex/values";
 import { internal } from "../../_generated/api";
 import type { Id } from "../../_generated/dataModel";
 import { type ActionCtx, internalAction } from "../../_generated/server";
+import { captureKindling, type NoShipReason } from "../../paths/analytics";
+import type { KindlingAsk } from "../../paths/freeWeek";
 import { kindlingSlotOpen } from "../../paths/settingUp";
-import { posthog } from "../../posthog";
 import { embedSessionText } from "../helpers/embedSessionText";
 import {
 	extractTextFromResponse,
@@ -13,8 +14,8 @@ import {
 	thinkingOff,
 } from "../providers/anthropic";
 import { type BoundParams, bindTwig, bindTwigFit } from "./bind";
-import { CATALOG } from "./catalog";
-import type { GenerateContext } from "./generateDb";
+import { CATALOG, CATALOG_BY_KEY } from "./catalog";
+import type { GenerateContext, NotAllowed } from "./generateDb";
 import { withhold } from "./history";
 import {
 	buildPathsPrompt,
@@ -29,7 +30,7 @@ import { isTryThis } from "./tryThis";
 
 const MAX_TOKENS = 512;
 
-interface Args {
+interface Args extends KindlingAsk {
 	emotionalProfileId: Id<"emotional_profiles">;
 	sessionId: Id<"sessions">;
 	settingUpAt?: number;
@@ -38,16 +39,23 @@ interface Args {
 const bind = (actionType: string, ctx: GenerateContext) =>
 	bindTwig(actionType, ctx.binding, ctx.tracks, ctx.entries);
 
+/**
+ * A twig type as PostHog may have it: one of ours by name, offered this time or
+ * not; null for one the model made up, which is its own words.
+ */
+const ourActionType = (actionType: string | null) =>
+	actionType !== null && CATALOG_BY_KEY.has(actionType) ? actionType : null;
+
 async function logDrops(ctx: ActionCtx, args: Args, dropped: Dropped[]) {
 	for (const drop of dropped) {
 		console.error("kindling: twig dropped", {
 			sessionId: args.sessionId,
 			...drop,
 		});
-		await posthog.capture(ctx, {
-			distinctId: args.emotionalProfileId,
-			event: "path_twig_dropped",
-			properties: { sessionId: args.sessionId, ...drop },
+		await captureKindling(ctx, "path_twig_dropped", args.emotionalProfileId, {
+			actionType: ourActionType(drop.actionType),
+			reason: drop.reason,
+			sessionId: args.sessionId,
 		});
 	}
 }
@@ -55,7 +63,7 @@ async function logDrops(ctx: ActionCtx, args: Args, dropped: Dropped[]) {
 async function logNoShip(
 	ctx: ActionCtx,
 	args: Args,
-	reason: string,
+	reason: NoShipReason,
 	surviving: number
 ) {
 	console.error("kindling: no-ship", {
@@ -63,20 +71,38 @@ async function logNoShip(
 		sessionId: args.sessionId,
 		surviving,
 	});
-	await posthog.capture(ctx, {
-		distinctId: args.emotionalProfileId,
-		event: "path_no_ship",
-		properties: { reason, sessionId: args.sessionId, surviving },
+	await captureKindling(ctx, "path_no_ship", args.emotionalProfileId, {
+		reason,
+		sessionId: args.sessionId,
+		surviving,
 	});
+}
+
+/** A spent day or week is news; a user who simply isn't on Plus never was. */
+async function logRefused(
+	ctx: ActionCtx,
+	args: Args,
+	{ refused }: NotAllowed,
+	surviving: number
+) {
+	if (refused !== "plus_required") {
+		await logNoShip(ctx, args, refused, surviving);
+	}
 }
 
 async function generate(ctx: ActionCtx, args: Args): Promise<boolean> {
 	const context = await ctx.runQuery(internal.ai.paths.generateDb.getContext, {
+		bought: args.bought,
 		emotionalProfileId: args.emotionalProfileId,
 		now: Date.now(),
 		sessionId: args.sessionId,
+		withFree: args.withFree,
 	});
 	if (!context) {
+		return false;
+	}
+	if ("refused" in context) {
+		await logRefused(ctx, args, context, 0);
 		return false;
 	}
 
@@ -119,7 +145,6 @@ async function generate(ctx: ActionCtx, args: Args): Promise<boolean> {
 		compounding: context.compounding,
 		history: context.history.kinds,
 		profile: context.profile,
-		tier: "plus",
 		understanding: context.understanding,
 	});
 	const response = await getAnthropicClient().messages.create({
@@ -176,7 +201,7 @@ async function generate(ctx: ActionCtx, args: Args): Promise<boolean> {
 		return false;
 	}
 
-	const pathId = await ctx.runMutation(internal.ai.paths.generateDb.write, {
+	const written = await ctx.runMutation(internal.ai.paths.generateDb.write, {
 		...args,
 		completionTokens: response.usage.output_tokens,
 		historyKinds: context.history.kinds.map((k) => k.actionType),
@@ -191,23 +216,29 @@ async function generate(ctx: ActionCtx, args: Args): Promise<boolean> {
 		twigs: twigs.map((t, i) => ({ ...t, order: i + 1 })),
 		withheld,
 	});
-	if (pathId === null) {
+	if (written === null) {
 		await logNoShip(ctx, args, "rate_limited", twigs.length);
+		return false;
+	}
+	if (typeof written === "object") {
+		await logRefused(ctx, args, written, twigs.length);
 		return false;
 	}
 
 	await ctx.runMutation(internal.ai.paths.notify.notifyReady, {
 		emotionalProfileId: args.emotionalProfileId,
-		pathId,
+		pathId: written,
 	});
 	return true;
 }
 
 export const run = internalAction({
 	args: {
+		bought: v.optional(v.boolean()),
 		emotionalProfileId: v.id("emotional_profiles"),
 		sessionId: v.id("sessions"),
 		settingUpAt: v.optional(v.number()),
+		withFree: v.optional(v.boolean()),
 	},
 	handler: async (ctx, args) => {
 		let made = false;

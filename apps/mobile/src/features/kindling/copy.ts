@@ -100,7 +100,7 @@ export const COPY = {
 	},
 	aiLabel: "Written by AI",
 	alert: {
-		body: "Anything you haven’t tended stays untended. A new one comes with your next session.",
+		body: "Anything you haven’t tended stays untended. A later session can light a new one.",
 		cancel: "Cancel",
 		confirm: "Put it out",
 		title: "Put this kindling out?",
@@ -109,10 +109,10 @@ export const COPY = {
 		back: "Back to Today",
 		body: (n: number, total: number) =>
 			n === total
-				? `You tended all ${word(n)}. A new kindling comes with your next session.`
-				: `You tended ${word(n)}. A new kindling comes with your next session.`,
+				? `You tended all ${word(n)}. A later session can light a new one.`
+				: `You tended ${word(n)}. A later session can light a new one.`,
 		bodyNone:
-			"Nothing was tended this time. A new kindling comes with your next session.",
+			"Nothing was tended this time. A later session can light a new one.",
 		eyebrowAll: "All tended",
 		eyebrowNone: "That’s this one",
 		eyebrowSome: "This kindling is done",
@@ -134,7 +134,7 @@ export const COPY = {
 		playYours: "Play yours",
 	},
 	more: "More",
-	none: "When a session leaves something to sit with, a little kindling shows up here.",
+	none: "When a session leaves something to sit with, a little kindling can show up here.",
 	notForMe: "Not for me",
 	notForYou: "Not for you",
 	offline: "You’re offline. Your kindling shows up here when you’re back.",

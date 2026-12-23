@@ -4,9 +4,14 @@ import type { Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { internalMutation, query } from "../_generated/server";
 import { requireAuth } from "../lib/auth";
-import { hasPremium } from "../lib/premium";
 import { rateLimiter } from "../lib/rateLimits";
 import { type Understanding, understandingOf } from "../understanding";
+import {
+	type KindlingAsk,
+	kindlingAllowance,
+	showsKindling,
+	withFreeArg,
+} from "./freeWeek";
 
 const MINUTE_MS = 60_000;
 
@@ -40,23 +45,27 @@ export async function kindlingSlotOpen(
 export async function queueKindling(
 	ctx: MutationCtx,
 	profileId: Id<"emotional_profiles">,
-	sessionId: Id<"sessions">
+	sessionId: Id<"sessions">,
+	ask: KindlingAsk
 ): Promise<void> {
-	const settingUpAt = await markSettingUp(ctx, profileId, sessionId);
+	const settingUpAt = await markSettingUp(ctx, profileId, sessionId, ask);
 	await ctx.scheduler.runAfter(0, internal.ai.paths.generate.run, {
 		emotionalProfileId: profileId,
 		sessionId,
 		...(settingUpAt === undefined ? {} : { settingUpAt }),
+		...(ask.bought ? { bought: true } : {}),
+		...(ask.withFree ? { withFree: true } : {}),
 	});
 }
 
 async function markSettingUp(
 	ctx: MutationCtx,
 	profileId: Id<"emotional_profiles">,
-	sessionId: Id<"sessions">
+	sessionId: Id<"sessions">,
+	ask: KindlingAsk
 ): Promise<number | undefined> {
 	try {
-		if (!(await willTry(ctx, profileId, sessionId))) {
+		if (!(await willTry(ctx, profileId, sessionId, ask))) {
 			return undefined;
 		}
 		const settingUpAt = Date.now();
@@ -81,16 +90,21 @@ async function markSettingUp(
 async function willTry(
 	ctx: MutationCtx,
 	profileId: Id<"emotional_profiles">,
-	sessionId: Id<"sessions">
+	sessionId: Id<"sessions">,
+	ask: KindlingAsk
 ): Promise<boolean> {
 	if (!qualifiesForKindling(await understandingOf(ctx, sessionId))) {
 		return false;
 	}
 	const profile = await ctx.db.get("emotional_profiles", profileId);
-	if (!(profile && (await hasPremium(ctx, profile)))) {
+	if (!profile) {
 		return false;
 	}
-	return await kindlingSlotOpen(ctx, profileId);
+	const { allowed } = await kindlingAllowance(ctx, profile, {
+		...ask,
+		now: Date.now(),
+	});
+	return allowed && (await kindlingSlotOpen(ctx, profileId));
 }
 
 export async function clearSettingUp(
@@ -121,13 +135,13 @@ export const clear = internalMutation({
  * session; null when none is. Today's card shows "setting up" while this
  * returns a session, and nothing else decides it: no client timer. A live
  * kindling always wins, so this is null whenever `paths.getActive` has one.
- * Plus only, as setting one up is; a live kindling outlasts Plus (ADR 0021).
+ * Takes `withFree` like `getActive`.
  */
 export const get = query({
-	args: {},
-	handler: async (ctx) => {
+	args: { withFree: withFreeArg },
+	handler: async (ctx, args) => {
 		const { profile } = await requireAuth(ctx);
-		if (!(await hasPremium(ctx, profile))) {
+		if (!(await showsKindling(ctx, profile, args.withFree))) {
 			return null;
 		}
 		const live = await ctx.db

@@ -1,5 +1,7 @@
 import type { HeaderPart, TodayPhase } from "./today-model";
 
+const COUNT_WORDS: Record<number, string> = { 3: "THREE", 4: "FOUR" };
+
 export const COPY = {
 	campfire: {
 		campers: (n: number) => (n === 1 ? " camper" : " campers"),
@@ -95,27 +97,26 @@ export const COPY = {
 			peekHint: "Shows this step below",
 			tended: "Tended",
 		},
-		all: (n: number) =>
-			`ALL ${n === 3 ? "THREE" : n === 4 ? "FOUR" : n} TENDED`,
+		all: (n: number) => `ALL ${COUNT_WORDS[n] ?? n} TENDED`,
 		allTitle: "The fire's kept. Flux saved it.",
 		anyKind: { length: "WHEN YOU'RE READY", title: "A small step" },
 		begin: "Begin",
 		done: "DONE",
 		doneEyebrow: "THIS KINDLING IS DONE",
 		empty: {
-			free: {
-				action: "See how",
-				eyebrow: "PART OF XOLACE+",
-				hint: "Shows Xolace+",
-				label: "Your kindling, part of Xolace+. A few steps after each talk.",
-				title: "A few steps after each talk",
-			},
-			plus: {
+			open: {
 				action: "Talk",
 				eyebrow: "NONE RIGHT NOW",
 				hint: "Opens Talk",
 				label: "Your kindling. None right now. Your next talk lights one.",
 				title: "Your next talk lights one",
+			},
+			pitch: {
+				action: "See how",
+				eyebrow: "PART OF XOLACE+",
+				hint: "Shows Xolace+",
+				label: "Your kindling, part of Xolace+. A few steps, up to once a day.",
+				title: "A few steps, up to once a day",
 			},
 			settingUp: {
 				eyebrow: "SETTING UP",
@@ -123,7 +124,7 @@ export const COPY = {
 				title: "It lands here when it’s ready",
 			},
 		},
-		info: "A few small steps of support, picked for what you brought: a breath, something to hear or read, something to try. A session that leaves something to sit with lights one. Tend them at your own pace.",
+		info: "A few small steps of support, picked for what you brought: a breath, something to hear or read, something to try. A session that leaves something to sit with can light one. Tend them at your own pace.",
 		infoLabel: "About your kindling",
 		kinds: {
 			audio: { length: "SOMETHING TO HEAR", title: "A voice for this" },
@@ -142,6 +143,11 @@ export const COPY = {
 		of: (n: number) => ` of ${n} tended`,
 		open: "Open your kindling",
 		passed: "PASSED BY",
+		// Up to one a day is the limit on Xolace+: never "after every talk", nor one right now.
+		plusLine: {
+			hint: "Shows Xolace+",
+			text: "Up to one kindling a day with Xolace+",
+		},
 		seeIt: "See it",
 		title: "Your kindling",
 	},

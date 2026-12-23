@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { AppState } from "react-native";
 import { usePlusEntitlement } from "@/features/purchases/use-plus-entitlement";
 import { useFullContext } from "@/lib/convex/use-full-context";
+import { useKindlingWeek } from "@/lib/convex/use-kindling-week";
 import {
 	HOUR_MS,
 	useQueryNow,
@@ -23,6 +24,7 @@ import { campfireView } from "./campfire/campfire-model";
 import { heldEmptyMode, kindlingEmptyMode } from "./kindling/card-mode";
 import { kindlingView } from "./kindling/kindling-model";
 import { useKeptKindling } from "./kindling/use-kept-kindling";
+import { usePlusLine } from "./kindling/use-plus-line";
 import { momentView } from "./moments/moments-model";
 import { railTiles } from "./rail/rail-model";
 import { campfireSettled } from "./today-model";
@@ -72,9 +74,15 @@ export function useModules() {
 		withRead: true,
 		withTry: true,
 	});
-	const { status, isPlus } = usePlusEntitlement();
-	const settingUp = useQuery(api.paths.settingUp.get, isPlus ? {} : "skip");
-	const empty = kindlingEmptyMode({ plus: status, settingUp });
+	const { status } = usePlusEntitlement();
+	const plusLine = usePlusLine(active, status);
+	const settingUp = useQuery(api.paths.settingUp.get, { withFree: true });
+	const { week } = useKindlingWeek(status === "free");
+	const empty = kindlingEmptyMode({
+		plus: status,
+		settingUp,
+		week,
+	});
 	const [lastEmpty, setLastEmpty] = useState(empty);
 	if (empty !== undefined && empty !== lastEmpty) {
 		setLastEmpty(empty);
@@ -97,6 +105,7 @@ export function useModules() {
 		),
 		kindling,
 		kindlingEmpty: heldEmptyMode(lastEmpty, empty),
+		plusLine,
 	};
 }
 

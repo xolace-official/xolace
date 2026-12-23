@@ -1,7 +1,7 @@
 import { v } from "convex/values";
 import { internal } from "../../_generated/api";
 import { internalMutation } from "../../_generated/server";
-import { posthog } from "../../posthog";
+import { captureKindling } from "../../paths/analytics";
 
 const CONTENT = "Your kindling is ready: a few small things picked for you.";
 
@@ -25,10 +25,8 @@ export const notifyReady = internalMutation({
 			return null;
 		}
 
-		await posthog.capture(ctx, {
-			distinctId: args.emotionalProfileId,
-			event: "path_notified",
-			properties: { pathId: args.pathId },
+		await captureKindling(ctx, "path_notified", args.emotionalProfileId, {
+			pathId: args.pathId,
 		});
 		return null;
 	},

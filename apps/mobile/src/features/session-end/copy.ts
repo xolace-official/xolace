@@ -34,11 +34,23 @@ export const COPY = {
 	lighter: "lighter",
 	next: {
 		kfree: {
-			sub: "3 small steps, with Xolace+",
-			title: "Turn this into kindling",
+			makesOne: {
+				sub: "A few small steps, with Xolace+",
+				title: "Turn this into kindling",
+			},
+			nextFree: {
+				on: (day: string) => `Next free one from ${day}`,
+				today: "Next free one later today",
+				tomorrow: "Next free one from tomorrow",
+			},
+			/** Buying Xolace+ now makes none: today's was already made. */
+			notToday: {
+				sub: "Up to one a day, with Xolace+",
+				title: "More kindling",
+			},
 		},
 		kindling: {
-			sub: "3 small steps from tonight",
+			sub: "A few small steps from tonight",
 			title: "Your kindling is ready",
 		},
 		kindlingSettingUp: {
