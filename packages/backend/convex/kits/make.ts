@@ -451,6 +451,7 @@ export const editing = query({
 			forWhen,
 			items,
 			name,
+			...(kit.shelf === "delisted" ? { delisted: true as const } : {}),
 			...(keepsLive(kit) ? { onShelf: true as const } : {}),
 			versionId: version._id,
 		};
@@ -459,6 +460,8 @@ export const editing = query({
 		v.null(),
 		v.object({
 			coverKey: v.string(),
+			/** Delisted: no one else has a version to keep on the shelf (#1247). */
+			delisted: v.optional(v.literal(true)),
 			forWhen: v.string(),
 			items: v.array(editingItemValidator),
 			name: v.string(),

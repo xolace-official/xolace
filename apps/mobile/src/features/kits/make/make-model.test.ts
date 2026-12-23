@@ -341,5 +341,9 @@ describe("changing a kit they made (#1243)", () => {
 		const listed: MakeKit = { ...editing, onShelf: true };
 		expect(overviewLine(listed)).toBe(undrafted.editOnShelf);
 		expect(wordsLine(listed)).toBe(said.editOnShelf);
+		// Delisted, there's no version on the shelf for anyone to keep (#1247).
+		const delisted: MakeKit = { ...listed, delisted: true };
+		expect(overviewLine(delisted)).toBe(undrafted.editDelisted);
+		expect(wordsLine(delisted)).toBe(said.editOnShelf);
 	});
 });

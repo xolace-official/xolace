@@ -43,6 +43,8 @@ export type FlaggedItem = MakeItem & { suggestion: ItemSuggestion };
 
 export interface MakeKit {
 	coverKey: string;
+	/** Changing a kit that's off the shelf until it's fixed (#1247). */
+	delisted?: true;
 	/** The "for when…" line the draft came with: only one they wrote since is checked. */
 	draftedForWhen: string;
 	forWhen: string;
@@ -136,8 +138,16 @@ const keptWords = (kit: MakeKit) =>
 	inKit(kit).filter((item) => item.suggestion && item.kept);
 
 /** What the overview says over the kit: how it came to be, or what saving does. */
-export function overviewLine({ from, onShelf, wordsChecked }: MakeKit): string {
+export function overviewLine({
+	delisted,
+	from,
+	onShelf,
+	wordsChecked,
+}: MakeKit): string {
 	const { drafted, undrafted } = MAKE_KIT.overview;
+	if (delisted) {
+		return undrafted.editDelisted;
+	}
 	if (onShelf) {
 		return undrafted.editOnShelf;
 	}
