@@ -39,7 +39,7 @@ export function ReviewScreen({ id }: { id: string }) {
 			{open === undefined ? <Reading>Reading the kit…</Reading> : null}
 			{open === null ? (
 				<EmptyState
-					description="Its maker took it back or deleted it, or there's no review with this id."
+					description="Its maker deleted it, or there's no review with this id."
 					pose="curious"
 					title="Nothing to review here"
 				/>
@@ -78,7 +78,9 @@ function ReviewBody({ open }: { open: OpenReview }) {
 				) : (
 					<Card size="sm">
 						<CardHeader>
-							<CardTitle>Decision</CardTitle>
+							<CardTitle>
+								{review.state === "taken_back" ? "No decision" : "Decision"}
+							</CardTitle>
 						</CardHeader>
 						<CardContent>
 							<Decided review={review} />

@@ -159,6 +159,7 @@ export const YOUR_KITS = {
 		link_only: "Shared by link",
 		listed: "On the shelf",
 		rejected: "Not on the shelf",
+		taken_back: "Taken back",
 		taken_down: "Taken down",
 		withdrawn: "Not shared anymore",
 	},

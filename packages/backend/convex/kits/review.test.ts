@@ -1,6 +1,7 @@
 // @vitest-environment edge-runtime
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
+import type { Id } from "../_generated/dataModel";
 import type { PieceWordsCheck } from "../ai/pieces/check";
 import type { SeededUser } from "../test/harness.helpers";
 import type { FakeRagEntry } from "../test/mocks.helpers";
@@ -10,6 +11,7 @@ import {
 	KIT,
 	made,
 	NOW,
+	ownPiece,
 	pageOf,
 	plain,
 	setUp,
@@ -479,23 +481,9 @@ describe("the consent screen", () => {
 });
 
 describe("a maker's own piece", () => {
-	it("is covered by the licence they give, which a take-back takes back", async () => {
+	it("isn't agreed to for a link by sending the kit for review", async () => {
 		const { maker } = await setUp();
-		const pieceId = await maker.root.run((ctx) =>
-			ctx.db.insert("pieces", {
-				audioKey: "pieces/one.mp3",
-				description: "slow piano",
-				emotionalProfileId: maker.profileId,
-				instrumental: true,
-				lengthS: 60,
-				modelId: "music_v1",
-				origin: "kit",
-				price: 100,
-				requestedAt: NOW,
-				requestId: "r1",
-				state: "ready",
-			})
-		);
+		const pieceId = await ownPiece(maker);
 		const kitId = await made(maker, {
 			items: [
 				plain("My calm one", { contentKey: pieceId, kind: "piece" } as never),
@@ -505,12 +493,20 @@ describe("a maker's own piece", () => {
 		});
 		expect((await starting(maker, kitId))?.hasPiece).toBe(true);
 
-		await submit(maker, kitId);
-
+		expect(await submit(maker, kitId)).toEqual({ ok: true });
 		await maker.t.mutation(api.kits.review.takeBack, { kitId });
+		const byLink = (agreedPiece?: true) =>
+			maker.t.action(api.kits.share.link, {
+				agreedPiece,
+				firstName: "Efua",
+				kitId,
+			});
 
-		// So sending it by link asks for the piece again.
-		expect((await kitDoc(maker, kitId))?.agreedPieces ?? []).toEqual([]);
+		expect(await byLink()).toMatchObject({
+			ask: { piece: true },
+			ok: false,
+		});
+		expect(await byLink(true)).toMatchObject({ ok: true });
 	});
 });
 
@@ -534,17 +530,39 @@ describe("while a kit waits", () => {
 			{ ok: true }
 		);
 
-		expect(await reviews(maker)).toEqual([]);
-		// Nobody but its maker has had it, so it's a draft of theirs again.
+		expect(await reviews(maker)).toMatchObject([{ state: "taken_back" }]);
+		// It was submitted once, so it never reads as a draft again.
+		expect((await kitDoc(maker, kitId))?.submittedAt).toBe(NOW);
 		expect(await maker.t.query(api.kits.mine.made, {})).toMatchObject([
-			{ state: "draft" },
+			{ state: "taken_back" },
 		]);
 		expect(await pageOf(maker, { kitId })).toMatchObject({
 			canEdit: true,
 			canSubmit: true,
 		});
+		expect((await starting(maker, kitId))?.credit).toEqual({
+			campus: "KNUST",
+			firstName: "Efua",
+		});
 		expect(await edit(maker, kitId, "Walk far")).toEqual({ ok: true });
 		expect(await submit(maker, kitId)).toEqual({ ok: true });
+	});
+
+	it("outlives its maker's own copy once taken back, since staff may have read it", async () => {
+		const { maker } = await setUp();
+		const { kitId } = await submitted(maker);
+		await maker.t.mutation(api.kits.review.takeBack, { kitId });
+		const install = await maker.root.run((ctx) =>
+			ctx.db.query("kit_installs").first()
+		);
+
+		await maker.t.mutation(api.kits.install.uninstall, {
+			installId: install?._id as Id<"kit_installs">,
+		});
+		await settle(maker);
+
+		expect(await kitDoc(maker, kitId)).toMatchObject({ submittedAt: NOW });
+		expect(await reviews(maker)).toMatchObject([{ state: "taken_back" }]);
 	});
 
 	it("keeps an open link as it was: the first name, unchecked, no campus", async () => {
@@ -595,10 +613,12 @@ describe("erasing a maker", () => {
 		["a data wipe", wipe],
 		["account deletion", purge],
 	])(
-		"%s calls off a waiting review and takes the kit with it",
+		"%s calls off a waiting review, forgets one taken back, and takes the kit with them",
 		async (_, erase) => {
 			const { maker } = await setUp();
-			await submitted(maker);
+			const { kitId } = await submitted(maker);
+			await maker.t.mutation(api.kits.review.takeBack, { kitId });
+			await submit(maker, kitId);
 
 			await erase(maker);
 

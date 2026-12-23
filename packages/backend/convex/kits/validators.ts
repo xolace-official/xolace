@@ -87,9 +87,10 @@ export const reviewOutcomeValidator = v.union(
 );
 export type ReviewOutcome = Infer<typeof reviewOutcomeValidator>;
 
-/** Where a review stands. */
+/** Where a review stands; `taken_back` by its maker before anyone decided. */
 export const reviewStateValidator = v.union(
 	v.literal("waiting"),
+	v.literal("taken_back"),
 	reviewOutcomeValidator
 );
 

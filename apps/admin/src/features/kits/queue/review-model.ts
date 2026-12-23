@@ -57,6 +57,7 @@ export const STATE_LABEL = {
 	approved: "Approved",
 	changes_asked: "Changes asked for",
 	rejected: "Rejected",
+	taken_back: "Taken back by its maker",
 	waiting: "Waiting",
 } as const satisfies Record<Review["state"], string>;
 
@@ -64,6 +65,7 @@ export const STATE_VARIANT = {
 	approved: "mint",
 	changes_asked: "ember",
 	rejected: "coral",
+	taken_back: "neutral",
 	waiting: "lavender",
 } as const satisfies Record<Review["state"], string>;
 
@@ -103,7 +105,7 @@ export function kitsAttention({ overdue, waiting }: Workload): AttentionItem[] {
 const plural = (n: number, one: string, many: string) =>
 	`${n} ${n === 1 ? one : many}`;
 
-/** How a maker stands: "2 approved, 1 rejected · 1 delisted". */
+/** How a maker stands: "2 approved, 1 rejected · 1 kit delisted now". */
 export function standingLine({ delisted, past, takenDown }: StaffMaker) {
 	const reviews = [
 		past.approved > 0 && `${past.approved} approved`,
@@ -112,7 +114,7 @@ export function standingLine({ delisted, past, takenDown }: StaffMaker) {
 	].filter(Boolean);
 	return [
 		reviews.length === 0 ? "No reviews before this" : reviews.join(", "),
-		delisted > 0 && plural(delisted, "kit delisted", "kits delisted"),
+		delisted > 0 && plural(delisted, "kit delisted now", "kits delisted now"),
 		takenDown > 0 && plural(takenDown, "kit taken down", "kits taken down"),
 	]
 		.filter(Boolean)

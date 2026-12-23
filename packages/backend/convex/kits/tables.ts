@@ -145,8 +145,9 @@ export const kitsTables = {
 	/**
 	 * One submission to the shelf and what was decided (#1193): the record is the
 	 * audit. It holds the version it was made for, which is what the reviewer sees
-	 * and what an approval lists. A submission its maker takes back is deleted; a
-	 * decided one outlives its maker's account without them (`./reviewErasure.ts`).
+	 * and what an approval lists. One its maker takes back stays, since staff may
+	 * have read it; a decided one outlives its maker's account without them
+	 * (`./reviewErasure.ts`).
 	 */
 	kit_reviews: defineTable({
 		/** The wording of the three consents they gave, as submitted. */

@@ -281,7 +281,11 @@ async function makersOwn(
 	const review = await latestReview(ctx, kit._id);
 	return {
 		// In review it's taken back first (`review.takeBack`).
-		...(kit.pendingReviewId ? {} : { canEdit: true, canSubmit: true }),
+		...(kit.pendingReviewId ? {} : { canEdit: true }),
+		// A rejection stands but for an appeal (#1245).
+		...(kit.pendingReviewId || review?.state === "rejected"
+			? {}
+			: { canSubmit: true }),
 		...(review && review.state !== "approved"
 			? { review: reviewNews(review) }
 			: {}),

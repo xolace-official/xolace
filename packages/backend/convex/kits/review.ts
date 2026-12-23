@@ -14,7 +14,7 @@ import { firstNameFits, piecesToAgree } from "./share";
 import {
 	alreadyReviewed,
 	kitToSubmit,
-	latestReview,
+	lastSent,
 	submitRefusalValidator,
 	whyNotSubmit,
 } from "./submission";
@@ -45,14 +45,14 @@ export const start = query({
 			return null;
 		}
 		const { kit, version } = found;
-		const last = (await latestReview(ctx, kit._id))?.credit ?? kit.credit;
+		const last = (await lastSent(ctx, kit._id))?.credit ?? kit.credit;
 		const credit = last?.kind === "person" ? last : undefined;
 		const remix = await remixOf(ctx, kit);
 		const why =
 			(await whyNotSubmit(
 				ctx,
 				{ profile, user },
-				version,
+				found,
 				clientNow(args.now)
 			)) ?? ((await alreadyReviewed(ctx, found)) ? "already_reviewed" : null);
 		return {
@@ -264,8 +264,8 @@ export const submit = action({
 
 /**
  * Take a kit back out of review, to change it or keep it: nobody decides on it,
- * and the submission goes. A kit nobody else ever had is a draft of theirs
- * again. Works with kits switched off: a clean way out.
+ * and it leaves the Queue. The submission stays for staff, who may have read it
+ * (`taken_back`). Works with kits switched off: a clean way out.
  */
 export const takeBack = mutation({
 	args: { kitId: v.string() },
@@ -276,12 +276,10 @@ export const takeBack = mutation({
 		if (!(kit?.pendingReviewId && kit.makerUserId === profile._id)) {
 			return closed;
 		}
-		await ctx.db.delete("kit_reviews", kit.pendingReviewId);
-		const decided = await latestReview(ctx, kit._id);
-		await ctx.db.patch("kits", kit._id, {
-			pendingReviewId: undefined,
-			...(decided ? {} : { submittedAt: undefined }),
+		await ctx.db.patch("kit_reviews", kit.pendingReviewId, {
+			state: "taken_back",
 		});
+		await ctx.db.patch("kits", kit._id, { pendingReviewId: undefined });
 		return done;
 	},
 	returns: v.union(

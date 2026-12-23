@@ -5,10 +5,10 @@ const BATCH = 50;
 
 /**
  * A maker's reviews in a data wipe and account deletion (#1244). One that's
- * waiting is called off and deleted. A decided one is the record of what the
- * team did, so it stays, with no trace of the person: which version, when, by
- * whom, on which rules, the outcome and its reason. Their name and campus and
- * the reviewer's note go. Account deletion (`forget`) takes who sent it too; a
+ * waiting is called off and deleted, and so is one they took back: nobody
+ * decided on it. A decided one is the record of what the team did, so it stays,
+ * with no trace of the person: which version, when, by whom, on which rules, the
+ * outcome and its reason. Their name and campus and the reviewer's note go. Account deletion (`forget`) takes who sent it too; a
  * wipe keeps that, or it would clear what a maker's standing is read from.
  * Returns true while more remain.
  */
@@ -45,6 +45,8 @@ async function drained(
 		if (kit?.pendingReviewId === review._id) {
 			await ctx.db.patch("kits", kit._id, { pendingReviewId: undefined });
 		}
+	}
+	if (review.state === "waiting" || review.state === "taken_back") {
 		await ctx.db.delete("kit_reviews", review._id);
 		return true;
 	}

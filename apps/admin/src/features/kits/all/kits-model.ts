@@ -19,6 +19,7 @@ const STATE: Record<string, string> = {
 	listed: "On the shelf",
 	none: "Shared no more",
 	rejected: "Rejected",
+	taken_back: "Taken back from review",
 	taken_down: "Taken down",
 	withdrawn: "Withdrawn",
 };

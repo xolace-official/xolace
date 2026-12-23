@@ -5,7 +5,7 @@ import { requireAuth } from "../lib/auth";
 import { openLinkOf } from "./links";
 import { neverShared } from "./neverShared";
 import { type KitCard, kitCard } from "./read";
-import { latestReview } from "./submission";
+import { lastSent, latestReview } from "./submission";
 import { kitsEnabled } from "./switch";
 import { newerVersion } from "./updates";
 import { kitCardValidator } from "./validators";
@@ -90,7 +90,8 @@ export const list = query({
  * kit never shared is a draft; off the shelf, one with an open link is link
  * only and one whose link they closed is withdrawn. A review comes first, also
  * for a link-only kit: `in_review`, then what it asked until they send the kit
- * again. "none" is anything else.
+ * again. `taken_back` is one they sent and took back, with nothing decided.
+ * "none" is anything else.
  */
 export async function madeState(
 	ctx: QueryCtx,
@@ -112,7 +113,10 @@ export async function madeState(
 	if (await openLinkOf(ctx, kit._id)) {
 		return "link_only";
 	}
-	return kit.withdrawnAt === undefined ? "none" : "withdrawn";
+	if (kit.withdrawnAt !== undefined) {
+		return "withdrawn";
+	}
+	return (await lastSent(ctx, kit._id)) ? "taken_back" : "none";
 }
 
 /**

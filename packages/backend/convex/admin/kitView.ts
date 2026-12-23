@@ -98,7 +98,11 @@ export const staffReview = (
 });
 
 export const staffMakerValidator = v.object({
-	/** Kits of theirs off the shelf now, by a delisting or a takedown. */
+	/**
+	 * Kits of theirs that are delisted now. #1228 asks for delistings in the last
+	 * 90 days: that needs when each happened, which nothing records until
+	 * delisting is built (#1247), so nothing here may call it that yet.
+	 */
 	delisted: v.number(),
 	/** Their past reviews, by what was decided. */
 	past: v.object({

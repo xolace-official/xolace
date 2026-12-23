@@ -55,6 +55,12 @@ export const devStates: readonly DevState[] = [
 		title: "Put it on the shelf: this version was looked at",
 	},
 	{
+		id: "kit-submit-rejected",
+		options: SUBMIT,
+		Screen: () => <FixtureSubmit blocked="rejected" />,
+		title: "Put it on the shelf: the kit was turned down",
+	},
+	{
 		id: "kit-in-review",
 		options: PAGE,
 		Screen: () => (

@@ -32,13 +32,15 @@ import {
  * `age_required`: they haven't said when they were born. `age_restricted`:
  * under 18. `maker_paused`: an admin paused their submissions. `one_waiting`:
  * a kit of theirs is in review already. `already_reviewed`: this very version
- * was decided, and it or its credit needs a change first. `content_unavailable`: something an
+ * was decided, and it or its credit needs a change first. `rejected`: this kit
+ * was turned down, for good but for an appeal (#1245). `content_unavailable`: something an
  * item opens is gone.
  */
 export const submitRefusalValidator = v.union(
 	v.literal("age_required"),
 	v.literal("age_restricted"),
 	v.literal("maker_paused"),
+	v.literal("rejected"),
 	v.literal("one_waiting"),
 	v.literal("already_reviewed"),
 	v.literal("content_unavailable")
@@ -55,13 +57,28 @@ export async function kitToSubmit(
 	return await ownKit(ctx, id ? await ctx.db.get("kits", id) : null, profileId);
 }
 
-/** The kit's last review, decided or waiting. */
-export const latestReview = (ctx: QueryCtx, kitId: Id<"kits">) =>
+const reviewsOf = (ctx: QueryCtx, kitId: Id<"kits">) =>
 	ctx.db
 		.query("kit_reviews")
 		.withIndex("by_kitId_and_submittedAt", (q) => q.eq("kitId", kitId))
-		.order("desc")
-		.first();
+		.order("desc");
+
+/** The last one they sent, taken back or not: the credit to start from. */
+export const lastSent = (ctx: QueryCtx, kitId: Id<"kits">) =>
+	reviewsOf(ctx, kitId).first();
+
+/** The kit's last review, decided or waiting: one taken back changed nothing. */
+export async function latestReview(
+	ctx: QueryCtx,
+	kitId: Id<"kits">
+): Promise<Doc<"kit_reviews"> | null> {
+	for await (const review of reviewsOf(ctx, kitId)) {
+		if (review.state !== "taken_back") {
+			return review;
+		}
+	}
+	return null;
+}
 
 /** What its maker is told of a review: never who decided. */
 export const reviewNewsValidator = v.object({
@@ -79,8 +96,9 @@ export const reviewNews = ({ note, reason, state }: Doc<"kit_reviews">) => ({
 
 /**
  * Whether this version was decided with this credit: the same again would get
- * the same answer. Without a `credit`, whether it was decided at all. A review
- * whose credit was erased counts as the same.
+ * the same answer. Another credit is an answer only to changes asked. Without a
+ * `credit`, whether it was decided at all. A review whose credit was erased
+ * counts as the same.
  */
 export async function alreadyReviewed(
 	ctx: QueryCtx,
@@ -93,6 +111,7 @@ export async function alreadyReviewed(
 	}
 	const [was, now] = [last.credit, credit];
 	return (
+		last.state !== "changes_asked" ||
 		was?.kind !== "person" ||
 		now?.kind !== "person" ||
 		(was.firstName === now.firstName && was.campus === now.campus)
@@ -106,7 +125,7 @@ export async function alreadyReviewed(
 export async function whyNotSubmit(
 	ctx: QueryCtx,
 	maker: AgeSubject,
-	version: Doc<"kit_versions">,
+	{ kit, version }: { kit: Doc<"kits">; version: Doc<"kit_versions"> },
 	now: number
 ): Promise<SubmitRefusal | null> {
 	const age = await adultRefusal(ctx, maker, "ask", now);
@@ -116,6 +135,9 @@ export async function whyNotSubmit(
 	const profileId = maker.profile._id;
 	if (await makerPaused(ctx, profileId)) {
 		return "maker_paused";
+	}
+	if ((await latestReview(ctx, kit._id))?.state === "rejected") {
+		return "rejected";
 	}
 	const waiting = await ctx.db
 		.query("kit_reviews")
@@ -176,12 +198,7 @@ export const read = internalQuery({
 		if (found.version._id !== args.versionId) {
 			return refused("changed");
 		}
-		const why = await whyNotSubmit(
-			ctx,
-			{ profile, user },
-			found.version,
-			args.now
-		);
+		const why = await whyNotSubmit(ctx, { profile, user }, found, args.now);
 		if (why) {
 			return refused(why);
 		}
@@ -235,7 +252,7 @@ export const record = internalMutation({
 			return refused("changed");
 		}
 		const now = Date.now();
-		const why = await whyNotSubmit(ctx, { profile, user }, version, now);
+		const why = await whyNotSubmit(ctx, { profile, user }, found, now);
 		if (why) {
 			return refused(why);
 		}

@@ -201,7 +201,7 @@ export const decide = adminMutation({
 	handler: async (ctx, args) => {
 		const review = await ctx.db.get("kit_reviews", args.reviewId);
 		const kit = review && (await ctx.db.get("kits", review.kitId));
-		if (!(review && kit)) {
+		if (!(review && kit) || review.state === "taken_back") {
 			throw refuse("review_not_found", "The maker took this kit back");
 		}
 		if (review.state !== "waiting") {
@@ -285,8 +285,8 @@ export const list = adminQuery({
 });
 
 /**
- * The versions of a kit staff may read: sent by link or to review, or on the
- * shelf. One saved and never sent is still its maker's alone.
+ * The versions of a kit staff may read: sent by link or to review (one taken
+ * back too, since staff may have read it), or on the shelf. One saved and never sent is still its maker's alone.
  */
 async function staffVersions(
 	ctx: QueryCtx,

@@ -36,6 +36,10 @@ export const KIT_SUBMIT = {
 			body: "You have a kit in review already. You can send this one once we've looked at it.",
 			title: "One at a time",
 		},
+		rejected: {
+			body: "The team looked at this kit and it won't go up. It's still yours to use.",
+			title: "This one isn't going on the shelf",
+		},
 	},
 	/** Something in it mentions what only they know: each must change first. */
 	change: {

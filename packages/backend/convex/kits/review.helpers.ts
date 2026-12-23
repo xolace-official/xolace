@@ -55,6 +55,24 @@ export async function setUp() {
 	return { maker, other };
 }
 
+/** A piece of theirs, ready to put in a kit. */
+export const ownPiece = (u: SeededUser) =>
+	u.root.run((ctx) =>
+		ctx.db.insert("pieces", {
+			audioKey: "pieces/one.mp3",
+			description: "slow piano",
+			emotionalProfileId: u.profileId,
+			instrumental: true,
+			lengthS: 60,
+			modelId: "music_v1",
+			origin: "kit",
+			price: 100,
+			requestedAt: NOW,
+			requestId: "r1",
+			state: "ready",
+		})
+	);
+
 export const KIT = {
 	coverKey: "ember",
 	forWhen: "The night before an exam",

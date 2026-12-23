@@ -8,8 +8,11 @@ import {
 	edit,
 	made,
 	NOW,
+	ownPiece,
 	pageOf,
+	plain,
 	setUp,
+	starting,
 	submit,
 	submitted,
 } from "../kits/review.helpers";
@@ -235,6 +238,23 @@ describe("an approval", () => {
 		expect(await edit(maker, kitId, "Something else")).toBe("not editable");
 	});
 
+	it("keeps the piece of theirs they agreed to send", async () => {
+		const { maker } = await setUp();
+		const pieceId = await ownPiece(maker);
+		const { kitId, reviewId } = await submitted(maker, {
+			items: [
+				plain("My calm one", { contentKey: pieceId, kind: "piece" } as never),
+				plain("Walk"),
+				plain("Make tea"),
+			],
+		});
+
+		await decide(maker, reviewId);
+
+		const kit = await maker.root.run((ctx) => ctx.db.get("kits", kitId));
+		expect(kit?.agreedPieces).toEqual([pieceId]);
+	});
+
 	it("keeps a link-only kit's link, which now shows the full page", async () => {
 		const { maker, other } = await setUp();
 		const kitId = await made(maker);
@@ -351,9 +371,12 @@ describe("a decision", () => {
 		expect(await pageOf(maker, { kitId })).toMatchObject({ canEdit: true });
 	});
 
-	it.each(["changes_asked", "rejected"] as const)(
-		"of %s leaves the kit off the shelf, its maker told why, and it goes again only once changed",
-		async (outcome) => {
+	it.each([
+		["changes_asked", "already_reviewed", { ok: true }],
+		["rejected", "rejected", { code: "rejected", ok: false }],
+	] as const)(
+		"of %s leaves the kit off the shelf, its maker told why, and goes again only for changes asked",
+		async (outcome, code, changed) => {
 			const { maker, other } = await setUp();
 			const { kitId, reviewId } = await submitted(maker);
 
@@ -375,13 +398,29 @@ describe("a decision", () => {
 			expect(await maker.t.query(api.kits.mine.made, {})).toMatchObject([
 				{ state: outcome },
 			]);
-			expect(await submit(maker, kitId)).toMatchObject({
-				code: "already_reviewed",
-			});
+			expect(await submit(maker, kitId)).toMatchObject({ code });
 			await edit(maker, kitId, "A cold shower");
-			expect(await submit(maker, kitId)).toEqual({ ok: true });
+			expect(await submit(maker, kitId)).toEqual(changed);
 		}
 	);
+
+	it("to reject is final: not offered again, whatever changes", async () => {
+		const { maker } = await setUp();
+		const { kitId, reviewId } = await submitted(maker);
+		expect(await pageOf(maker, { kitId })).not.toHaveProperty("canSubmit");
+		await decide(maker, reviewId, {
+			outcome: "rejected",
+			reason: "names_person",
+		});
+
+		const page = await pageOf(maker, { kitId });
+		expect(page).toMatchObject({ canEdit: true });
+		expect(page).not.toHaveProperty("canSubmit");
+		expect(await starting(maker, kitId)).toMatchObject({ blocked: "rejected" });
+		expect(
+			await submit(maker, kitId, { credit: { firstName: "Ama" } })
+		).toMatchObject({ code: "rejected" });
+	});
 
 	it("on how they're shown is answered by changing that alone", async () => {
 		const { maker } = await setUp();
@@ -494,6 +533,25 @@ describe("Kits", () => {
 		const page = await get(kitId);
 		expect(page?.versions.map(({ number }) => number)).toEqual([1]);
 		expect(JSON.stringify(page)).not.toContain("Kofi");
+	});
+
+	it("keeps one taken back, as staff saw it and no newer", async () => {
+		const { maker } = await setUp();
+		const { kitId, reviewId } = await submitted(maker);
+		await maker.t.mutation(api.kits.review.takeBack, { kitId });
+		await edit(maker, kitId, "Text Kofi");
+
+		expect((await list(maker)).kits).toMatchObject([
+			{ id: kitId, state: "taken_back" },
+		]);
+		const page = await admin(maker).query(api.admin.kits.get, { kitId });
+		expect(page).toMatchObject({
+			maker: { past: { approved: 0, changesAsked: 0, rejected: 0 } },
+			reviews: [{ id: reviewId, state: "taken_back" }],
+			versions: [{ number: 1 }],
+		});
+		expect(JSON.stringify(page)).not.toContain("Kofi");
+		expect(await admin(maker).query(api.admin.kits.listQueue, {})).toEqual([]);
 	});
 
 	it("still finds the version that was sent under any number of unsent ones", async () => {
