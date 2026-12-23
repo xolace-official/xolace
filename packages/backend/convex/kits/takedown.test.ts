@@ -103,6 +103,21 @@ const copiesLeft = (u: SeededUser) =>
 		).length,
 	}));
 
+/** Whose notices a push was scheduled for, sent or not. */
+const pushedTo = (u: SeededUser) =>
+	u.root.run(async (ctx) => {
+		const jobs = await ctx.db.system.query("_scheduled_functions").collect();
+		const sent: (Id<"emotional_profiles"> | undefined)[] = [];
+		for (const { args, name } of jobs) {
+			if (name.includes("kits/push")) {
+				const [{ noticeId }] = args as [{ noticeId: Id<"kit_notices"> }];
+				const notice = await ctx.db.get("kit_notices", noticeId);
+				sent.push(notice?.emotionalProfileId);
+			}
+		}
+		return sent;
+	});
+
 const audited = (u: SeededUser) =>
 	u.root.run(async (ctx) =>
 		(await ctx.db.query("admin_audit_log").collect()).map(
@@ -228,6 +243,8 @@ describe("taking a kit down", () => {
 				{ kind: "copy_taken_down", kitName: "Exam night" },
 			]);
 		}
+		// Its maker's phone alone, for the approval and for this.
+		expect(await pushedTo(maker)).toEqual([maker.profileId, maker.profileId]);
 	});
 
 	it.each([
@@ -566,20 +583,62 @@ describe("taking one item down", () => {
 		expect(open).not.toMatchObject({ delisted: { paused: true } });
 	});
 
-	it("keeps a kit only shared by link from going out with it", async () => {
+	it("keeps the fix of a kit only shared by link from going for review with it", async () => {
 		const { maker, other } = await setUp();
 		const kitId = await made(maker, FOUR);
 		await addByLink(maker, other, kitId);
-		await takeDown(maker, kitId, {
-			itemKey: await keyOf(maker, kitId, "Walk"),
-		});
+		const itemKey = await keyOf(maker, kitId, "Walk");
+		// Changed, and not sent yet: it still has the item.
+		await edit(maker, kitId, "Walk far");
+		await takeDown(maker, kitId, { itemKey });
+		const send = () =>
+			maker.t.action(api.kits.linkFix.send, { firstName: "Efua", kitId });
 
 		expect(await pageOf(other, { shareId: SHARE_ID })).toEqual({
 			kind: "closed",
 		});
+		expect(await send()).toMatchObject({ code: "closed" });
+		await cutTo(maker, kitId, (name) => name !== "Walk far");
+		expect(await send()).toMatchObject({ ok: true });
+	});
+
+	it("keeps a version its maker never sent from going out by link with it", async () => {
+		const { maker, other } = await setUp();
+		const kitId = await made(maker);
+		await addByLink(maker, other, kitId);
+		const { liveVersionId: sent } = (await kitRow(maker, kitId)) ?? {};
+		await maker.t.mutation(api.kits.make.saveVersion, {
+			...KIT,
+			items: [...KIT.items, plain("Fast all day")],
+			kitId,
+			versionId: sent ?? "",
+		});
+		const { liveVersionId: saved } = (await kitRow(maker, kitId)) ?? {};
+		await maker.root.run((ctx) =>
+			ctx.db.patch("kits", kitId, {
+				shareCheck: { flagged: 0, versionId: saved as Id<"kit_versions"> },
+			})
+		);
+		await takeDown(maker, kitId, {
+			itemKey: await keyOf(maker, kitId, "Fast all day"),
+		});
+
+		// What the link opens never had it, so it stays open on that.
+		expect(await pageOf(other, { shareId: SHARE_ID })).toMatchObject({
+			kind: "link_only",
+		});
+		expect(await share(maker, kitId)).toMatchObject({ code: "closed" });
+		// One that was on its way out when the item was taken down.
 		expect(
-			await maker.t.action(api.kits.linkFix.send, { kitId })
-		).toMatchObject({ code: "closed" });
+			await maker.t.mutation(internal.kits.share.mint, {
+				firstName: "Efua",
+				kitId,
+				shareId: "b".repeat(24),
+				versionId: saved,
+			})
+		).toMatchObject({ code: "unavailable" });
+		await cutTo(maker, kitId, (name) => name !== "Fast all day");
+		expect(await share(maker, kitId)).toMatchObject({ ok: true });
 	});
 });
 
