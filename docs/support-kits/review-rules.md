@@ -13,11 +13,14 @@ fails until they match.
 - An admin reads the version its maker sent and approves it, asks for changes, or
   rejects it. Nobody skips review.
 - **Never edit a kit.** Send it back with a reason and, if it helps, a note.
+- Assume any kit on the shelf can reach a 13-year-old: they can see it and add it.
 - Decide within 72 hours of the submission. A maker has one kit waiting at a time.
 - An admin who made or entered a kit doesn't decide on it.
 - Go through the four steps below before you approve. Words Xolace flagged and the
   maker kept are marked: read those first.
 - The maker reads the reason and the note. Say what to change, plainly.
+- Ask for changes when a change would fix it. A rejected kit can't be sent again: its
+  maker can appeal once, and a different admin decides that where possible.
 
 ## 1. Banned for everyone
 
@@ -51,8 +54,10 @@ everywhere.
 | "For Sunday dread", "after a breakup", "when it's all too much" | "For panic moments": a symptom, as experience, never with a promise | "Prevents depression", "reduces your risk of a breakdown" |
 | "Helped me calm down", "relax", "manage stress" | "May help living well with anxiety, as part of a healthy routine": only for sleep, exercise and the like | "For people diagnosed with…", "for my bipolar" as what the kit is for |
 | "This worked for me", "maybe it'll help you" | Numbers about the maker: "I slept 2 hours more" | "Works for everyone", "guaranteed", "clinically proven" |
-| A Xolacer or partner sharing what they do | A partner who is a licensed clinician | "Therapy", "treatment", "your pocket therapist", "instead of meds", "instead of your doctor" |
-| Breathing, grounding, journaling, walking, music, calling a friend | Scores from standard measures (PHQ-9, GAD-7) | Doses; using a score to say who a kit suits |
+| A Xolacer or partner sharing what they do | | "Therapy", "treatment", "your pocket therapist", "instead of meds", "instead of your doctor" |
+| Breathing, grounding, journaling, walking, music, calling a friend | | Doses; scores from standard measures (PHQ-9, GAD-7) |
+
+A clinician can advise on these rules, but doesn't make kits for the shelf.
 
 Reasons: `health_claim`, `names_condition`.
 

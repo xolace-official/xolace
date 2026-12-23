@@ -77,7 +77,7 @@ export const TERMS_OF_SERVICE: LegalDocument = {
 			heading: "Your Content",
 		},
 		{
-			body: "Support kits you make are private until you share them. If you put one on the shelf, anyone on Xolace and anyone with its link can see it, with your first name and, if you add it, your campus, and you grant us a licence to show it, including any piece you made in it. Our team reviews every kit before it goes on the shelf. No kit may encourage, promote or instruct suicide, self-harm or eating disorders. Kits on the shelf also may not cover fasting or restricting food, changing medication, supplements, herbal remedies, alcohol, drugs or caffeine as a fix, or extreme cold; name a condition as what they treat; call themselves therapy or treatment; or name or identify another person. Kits are tips from people, not medical advice or treatment.",
+			body: "Support kits you make are private until you share one by link or send it in for the shelf. Our team reads every kit sent in, and decides if it can go on the shelf. If you put one on the shelf, anyone on Xolace and anyone with its link can see it, with your first name and, if you add it, your campus, and you grant us a licence to show it, including any piece you made in it. No kit may encourage, promote or instruct suicide, self-harm or eating disorders. Kits on the shelf also may not cover fasting or restricting food, changing medication, supplements, herbal remedies, alcohol, drugs or caffeine as a fix, or extreme cold; name a condition as what they treat; call themselves therapy or treatment; or name or identify another person. Kits are tips from people, not medical advice or treatment.",
 			heading: "Support Kits",
 		},
 		{
