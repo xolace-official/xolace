@@ -22,7 +22,7 @@ import { UnsentNote } from "./top/unsent-note";
  * its link too, removes their copy (#1236) and reports it (#1247).
  */
 export function KitPageScreen() {
-	const { share, state } = useKitPageScreen();
+	const { fix, share, state } = useKitPageScreen();
 	const header = (
 		<Stack.Screen options={{ ...useHeaderOptions("small"), title: "" }} />
 	);
@@ -67,6 +67,7 @@ export function KitPageScreen() {
 				<KitFooter />
 			</ScrollView>
 			<ShareCare share={share} />
+			<ShareCare share={fix} />
 		</View>
 	);
 }

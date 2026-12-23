@@ -46,6 +46,12 @@ export const KIT_SHARE = {
 		unread: "Xolace couldn't look over the words this time.",
 		unreadLine: "Check nothing in it is meant only for you.",
 	},
+	/** The same sheet, before the fix of a delisted kit goes to the team, for its link (#1247). */
+	sheetFix: {
+		agreeAndSend: "Agree and send it for review",
+		line: "Someone on the team reads it first. Once we approve it, anyone with the link can open this kit.",
+		send: "Send it for review",
+	},
 	stop: {
 		body: "The link stops working for good. People who added the kit keep their copy. If you share it again, it gets a new link.",
 		button: "Stop sharing",

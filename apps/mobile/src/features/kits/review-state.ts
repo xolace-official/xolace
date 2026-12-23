@@ -19,6 +19,7 @@ const REVIEW_STATES = [
 	"appeal_waiting",
 	"appeal_rejected",
 	"content_changes_asked",
+	"link_rejected",
 ] as const;
 /** Where a kit of theirs stands with the team, and why. */
 export interface KitReview extends Omit<ReviewRead, "state"> {

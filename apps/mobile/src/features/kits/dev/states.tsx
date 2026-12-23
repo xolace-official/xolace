@@ -117,6 +117,16 @@ export const devStates: readonly DevState[] = [
 		title: "Before you send it: name, two parts, a piece",
 	},
 	{
+		id: "kit-share-ask-fix",
+		Screen: () => (
+			<FixtureShareAsk
+				ask={{ firstName: false, flagged: 1, piece: true }}
+				fix
+			/>
+		),
+		title: "Before a closed link's fix goes to the team: one part, a piece",
+	},
+	{
 		id: "kit-share-ask-unread",
 		Screen: () => (
 			<FixtureShareAsk
@@ -176,6 +186,50 @@ export const devStates: readonly DevState[] = [
 			/>
 		),
 		title: "Kit page: your own kit, off the shelf by the team, changed since",
+	},
+	{
+		id: "kit-yours-delisted-link",
+		options: PAGE,
+		Screen: () => (
+			<FixtureKitPage
+				state={{
+					...FOUND,
+					canEdit: true,
+					canSendFix: true,
+					canShare: false,
+					delisted: {
+						by: "team",
+						linkFix: true,
+						linkOnly: true,
+						note: "Take out the part about skipping dinner.",
+						reason: "fasting",
+					},
+					isMaker: true,
+				}}
+			/>
+		),
+		title: "Kit page: your own kit, its link closed by the team, changed since",
+	},
+	{
+		id: "kit-yours-link-rejected",
+		options: PAGE,
+		Screen: () => (
+			<FixtureKitPage
+				state={{
+					...FOUND,
+					canEdit: true,
+					canShare: false,
+					delisted: { by: "team", linkFix: true, linkOnly: true },
+					isMaker: true,
+					review: {
+						canAppeal: true,
+						reason: "fasting",
+						state: "link_rejected",
+					},
+				}}
+			/>
+		),
+		title: "Kit page: your own kit, its link staying closed",
 	},
 	{
 		id: "kit-report",

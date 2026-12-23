@@ -65,10 +65,11 @@ const confirmed = (copy: Confirm, onPress: () => void) =>
  * kit (#1247), the one way to it on a card for Android, which has no long press.
  */
 export function KitMenu() {
-	const { actions, share } = useKitPageScreen();
+	const { actions, fix, share } = useKitPageScreen();
 	const {
 		canEdit,
 		canRemix,
+		canSendFix,
 		canShare,
 		canSubmit,
 		changing,
@@ -108,6 +109,15 @@ export function KitMenu() {
 						onPress={actions.putOnShelf}
 					>
 						{onShelf || delisted ? KIT_SUBMIT.putUpdate : KIT_SUBMIT.put}
+					</Stack.Toolbar.MenuAction>
+				) : null}
+				{canSendFix ? (
+					<Stack.Toolbar.MenuAction
+						disabled={fix.busy}
+						icon={ICONS.shelf}
+						onPress={fix.send}
+					>
+						{KIT_SUBMIT.putUpdate}
 					</Stack.Toolbar.MenuAction>
 				) : null}
 				{canEdit ? (

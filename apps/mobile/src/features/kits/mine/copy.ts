@@ -24,6 +24,7 @@ export const YOUR_KITS = {
 		delisted: (kit: string) => `We took ${kit} off the shelf.`,
 		delisted_by_report: (kit: string) =>
 			`${kit} is off the shelf while we look at a report.`,
+		link_rejected: (kit: string) => `${kit}'s link stays closed.`,
 		rejected: (kit: string) => `${kit} isn't going on the shelf.`,
 		relisted: (kit: string) => `${kit} is back.`,
 		/** To someone who reported it: never what came of it, or whose it is. */

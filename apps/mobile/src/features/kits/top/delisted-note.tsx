@@ -4,6 +4,7 @@ import { ItemButton } from "../items/item-button";
 import { useKitPageScreen, useReadyKit } from "../kit-page-data";
 import { ReviewWhy } from "../review-why";
 import { KIT_SUBMIT } from "../submit/copy";
+import { SendForReview } from "./send-for-review";
 
 const COPY = KIT_SUBMIT.delisted;
 
@@ -14,12 +15,13 @@ const COPY = KIT_SUBMIT.delisted;
  */
 export function DelistedNote() {
 	const { actions } = useKitPageScreen();
-	const { canEdit, canSubmit, delisted, review } = useReadyKit();
+	const { canEdit, delisted, review } = useReadyKit();
 	if (!delisted) {
 		return null;
 	}
-	const { by, linkOnly, note, reason } = delisted;
+	const { by, linkFix, linkOnly, note, reason } = delisted;
 	const { body, title } = COPY[linkOnly ? "link" : "shelf"][by];
+	const next = by === "team" && linkFix ? COPY.link.team.bodyLink : body;
 	return (
 		<View
 			className="mx-gutter gap-3 rounded-card border border-border bg-surface p-4"
@@ -31,7 +33,7 @@ export function DelistedNote() {
 				</AppText>
 				<ReviewWhy note={note} reason={reason} />
 				<AppText color="muted" variant="footnote">
-					{body}
+					{next}
 				</AppText>
 			</View>
 			{canEdit && !review ? (
@@ -41,14 +43,9 @@ export function DelistedNote() {
 					testID="kit-delisted-edit"
 				/>
 			) : null}
-			{canSubmit && !review ? (
-				<ItemButton
-					label={KIT_SUBMIT.send}
-					onPress={actions.putOnShelf}
-					quiet
-					testID="kit-delisted-send"
-				/>
-			) : null}
+			{review ? null : (
+				<SendForReview label={KIT_SUBMIT.send} testID="kit-delisted-send" />
+			)}
 		</View>
 	);
 }

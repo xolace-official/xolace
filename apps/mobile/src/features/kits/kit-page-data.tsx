@@ -27,6 +27,8 @@ export type KitPageState =
 			canEdit: boolean;
 			/** They may make their own from their copy: someone else's, and not a delisted one (#1239, #1247). */
 			canRemix: boolean;
+			/** A delisted kit of theirs, changed: they may send it to have its link opened again (#1247). */
+			canSendFix: boolean;
 			/** They may send its link on (#1240). */
 			canShare: boolean;
 			/** A kit of theirs they may put on the shelf (#1244). */
@@ -117,6 +119,8 @@ export interface KitPageScreenData {
 		viewYourKits: () => void;
 	};
 	/** "Share" and "Send a link" (#1240). */
+	/** Sends a delisted kit of theirs to have its link opened again (#1247). */
+	fix: ShareKit;
 	share: ShareKit;
 	state: KitPageState;
 }

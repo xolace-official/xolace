@@ -32,11 +32,14 @@ export function pageState(
 	}
 	if (page.kind === "shelf" || page.kind === "link_only") {
 		const linkOnly = page.kind === "link_only";
+		const canSend = page.canSubmit === true;
+		const forLink = page.delisted?.linkFix === true;
 		return {
 			canEdit: page.canEdit === true,
 			canRemix: page.canRemix === true,
+			canSendFix: canSend && forLink,
 			canShare: page.canShare,
-			canSubmit: page.canSubmit === true,
+			canSubmit: canSend && !forLink,
 			contacts: fillsFor(page.installed ?? null, contacts, deviceKey),
 			...(page.delisted ? { delisted: page.delisted } : {}),
 			installed: page.installed ?? null,

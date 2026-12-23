@@ -33,6 +33,7 @@ export function FixtureKitPage({ state }: { state: KitPageState }) {
 					takeMakers: () => undefined,
 					viewYourKits: () => router.push("/kits"),
 				},
+				fix: NO_SHARE,
 				share: NO_SHARE,
 				state,
 			}}

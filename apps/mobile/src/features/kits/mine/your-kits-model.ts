@@ -26,6 +26,7 @@ const DECISIONS = [
 	"update_rejected",
 	"appeal_rejected",
 	"content_changes_asked",
+	"link_rejected",
 	"delisted",
 	"delisted_by_report",
 	"relisted",

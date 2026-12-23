@@ -17,6 +17,7 @@ import {
 	takeOut,
 } from "./kit-page-model";
 import type { ReportSurface } from "./report/report-model";
+import { useFixKit } from "./share/use-send-fix";
 import { useShareKit } from "./share/use-share-kit";
 import { useStopSharing } from "./share/use-stop-sharing";
 import { useAddKit } from "./use-add-kit";
@@ -47,6 +48,7 @@ export function useKitPage(at: KitAt, from: KitPageFrom): KitPageScreenData {
 	const unchecked = read.phase === "ready" && read.unchecked;
 	const changes = useInstalledKitChanges(installed, unchecked);
 	const share = useShareKit(which, read.phase === "ready" && read.isMaker);
+	const fix = useFixKit(read.phase === "ready" ? read.kit.id : null);
 	const stopSharing = useStopSharing();
 	const review = useTakeBack();
 	const state =
@@ -180,6 +182,7 @@ export function useKitPage(at: KitAt, from: KitPageFrom): KitPageScreenData {
 			takeMakers: changes.takeMakers,
 			viewYourKits,
 		},
+		fix,
 		share,
 		state,
 	};

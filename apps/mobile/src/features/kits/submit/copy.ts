@@ -91,6 +91,9 @@ export const KIT_SUBMIT = {
 			},
 			team: {
 				body: "Change it, then send it for review. Its link opens again, and it goes on the shelf, once we approve it. People who added it keep their copy.",
+				/** When they can't put it on the shelf: only its link opens again. */
+				bodyLink:
+					"Change it, then send it for review. Someone on the team reads it within 3 days, and its link opens again once we approve it. People who added it keep their copy.",
 				title: "We closed your kit's link",
 			},
 		},
@@ -164,6 +167,11 @@ export const KIT_SUBMIT = {
 			title: "One item is gone",
 		},
 		edit: "Edit your kit",
+		/** A delisted kit's fix, sent for its link alone (#1247). */
+		link_rejected: {
+			body: "It's still yours to use.",
+			title: "This kit's link stays closed",
+		},
 		rejected: {
 			body: "It's still yours to use.",
 			title: "This one isn't going on the shelf",

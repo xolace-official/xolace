@@ -14,7 +14,7 @@ import { refusalLine, type ShareAsk } from "./share-model";
 type Sent = FunctionArgs<typeof api.kits.share.link>;
 type Result = FunctionReturnType<typeof api.kits.share.link>;
 
-interface Answers {
+export interface Answers {
 	/** The maker is still to give or hear something first. */
 	onAsk: (ask: ShareAsk, sent: Sent) => void;
 	/** The kit's words read as a crisis: nothing went out. */

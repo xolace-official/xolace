@@ -52,6 +52,7 @@ describe("pageState", () => {
 		).toEqual({
 			canEdit: false,
 			canRemix: false,
+			canSendFix: false,
 			canShare: true,
 			canSubmit: false,
 			contacts: {},
@@ -112,6 +113,9 @@ describe("pageState", () => {
 		expect(page("update_rejected")).toMatchObject({
 			review: { state: "update_rejected" },
 		});
+		expect(page("link_rejected")).toMatchObject({
+			review: { state: "link_rejected" },
+		});
 		expect(page("escalated")).toMatchObject({ review: null });
 	});
 
@@ -127,6 +131,25 @@ describe("pageState", () => {
 			pageState({ ...page, delisted: { by: "team", reason: "fasting" } })
 		).toMatchObject({ delisted: { by: "team", reason: "fasting" } });
 		expect(pageState(page)).not.toHaveProperty("delisted");
+	});
+
+	it("sends a fix for its link alone, not for the shelf, when that's all it can open", () => {
+		const page = {
+			canShare: false,
+			canSubmit: true as const,
+			isMaker: true,
+			kind: "shelf" as const,
+			kit: TEAM_KIT,
+		};
+		expect(
+			pageState({
+				...page,
+				delisted: { by: "team", linkFix: true, linkOnly: true },
+			})
+		).toMatchObject({ canSendFix: true, canSubmit: false });
+		expect(
+			pageState({ ...page, delisted: { by: "team", linkOnly: true } })
+		).toMatchObject({ canSendFix: false, canSubmit: true });
 	});
 
 	it("on a closed kit of theirs, says that, and no review says the version before is still up", () => {
