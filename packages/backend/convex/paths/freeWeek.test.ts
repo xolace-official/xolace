@@ -305,6 +305,48 @@ describe("a free user's week", () => {
 		expect(kindling?.sessionId).toBe(flagged);
 		expect(kindling?.twigs.map((t) => t.kind)).toEqual(["breathing", "bridge"]);
 	});
+
+	it("carries the quiet Xolace+ line only when nothing flagged its session (#1337)", async () => {
+		const user = await newUser();
+		const line = async () =>
+			must(await user.t.query(api.paths.getActive, NEW_APP), "a kindling")
+				.plusLine;
+
+		await endAndRun(user);
+		expect(await line()).toBe(true);
+
+		later(WEEK);
+		await endAndRun(user, NEW_APP, { safeguardLevel: "gentle" });
+		expect(await line()).toBeUndefined();
+
+		later(WEEK);
+		const raisedLater = await endAndRun(user);
+		expect(await line()).toBe(true);
+		await user.root.run((ctx) =>
+			ctx.db.patch("sessions", raisedLater, { escalationTriggered: true })
+		);
+		expect(await line()).toBeUndefined();
+		await user.root.run((ctx) =>
+			ctx.db.patch("sessions", raisedLater, {
+				escalationTriggered: undefined,
+				safeguardLevel: "gentle",
+			})
+		);
+		expect(await line()).toBeUndefined();
+
+		// With its reading gone nothing says it wasn't flagged.
+		later(WEEK);
+		const unread = await endAndRun(user);
+		expect(await line()).toBe(true);
+		await user.root.run(async (ctx) => {
+			const reading = await ctx.db
+				.query("emotional_metadata")
+				.withIndex("by_session", (q) => q.eq("sessionId", unread))
+				.unique();
+			await ctx.db.delete("emotional_metadata", must(reading, "a reading")._id);
+		});
+		expect(await line()).toBeUndefined();
+	});
 });
 
 describe("the ready push", () => {

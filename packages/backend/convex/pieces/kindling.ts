@@ -36,6 +36,10 @@ export interface TwigMake {
 export const isMusicTwig = (actionType: string) =>
 	actionType.startsWith("music_topic_");
 
+/** Any level counts, "gentle" too. */
+export const isFlagged = (level: Doc<"sessions">["safeguardLevel"]) =>
+	level !== undefined && level !== "none";
+
 export async function sessionFlagged(
 	ctx: QueryCtx,
 	sessionId: Id<"sessions">
@@ -44,8 +48,7 @@ export async function sessionFlagged(
 		.query("emotional_metadata")
 		.withIndex("by_session", (q) => q.eq("sessionId", sessionId))
 		.unique();
-	const level = u?.safeguardLevel;
-	return level !== undefined && level !== "none";
+	return isFlagged(u?.safeguardLevel);
 }
 
 export async function twigMake(

@@ -16,6 +16,7 @@ import { captureKindling } from "./paths/analytics";
 import { showsKindling, withFreeArg } from "./paths/freeWeek";
 import { qualifiesForKindling, queueKindling } from "./paths/settingUp";
 import {
+	isFlagged,
 	isMusicTwig,
 	kindlingGates,
 	twigMake,
@@ -98,6 +99,32 @@ const activePath = (ctx: QueryCtx, profileId: Id<"emotional_profiles">) =>
 		.first();
 
 /**
+ * Whether the app may put its quiet Xolace+ line on this kindling: never when
+ * its session was flagged at any level, by its reading or since, nor when the
+ * session or its reading is gone and nothing can say (#1337). The plan and
+ * the safeguard in force now are the app's to check, with the rest of the pitch
+ * rules (`plusOffers.offerContext`).
+ */
+async function mayCarryPlusLine(
+	ctx: QueryCtx,
+	path: Doc<"paths">
+): Promise<boolean> {
+	const session = await ctx.db.get("sessions", path.sessionId);
+	if (
+		!session ||
+		session.escalationTriggered ||
+		isFlagged(session.safeguardLevel)
+	) {
+		return false;
+	}
+	const reading = await ctx.db
+		.query("emotional_metadata")
+		.withIndex("by_session", (q) => q.eq("sessionId", session._id))
+		.unique();
+	return reading !== null && !isFlagged(reading.safeguardLevel);
+}
+
+/**
  * The one active kindling, or null — null being the common answer: no
  * qualifying session yet, or the last one tended and closed. A user not on Plus
  * has one too (ADR 0021), for a client that sends `withFree`.
@@ -167,6 +194,7 @@ export const getActive = query({
 		return {
 			_id: path._id,
 			generatedAt: path.generatedAt,
+			...((await mayCarryPlusLine(ctx, path)) && { plusLine: true }),
 			sessionId: path.sessionId,
 			twigs,
 		};
@@ -176,6 +204,8 @@ export const getActive = query({
 		v.object({
 			_id: v.id("paths"),
 			generatedAt: v.number(),
+			/** The quiet Xolace+ line may sit on it. Absent for no, with no reason given. */
+			plusLine: v.optional(v.boolean()),
 			sessionId: v.id("sessions"),
 			twigs: v.array(twigValidator),
 		})
