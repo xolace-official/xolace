@@ -37,9 +37,11 @@ describe("what's wrong with a kit", () => {
 });
 
 describe("a report the server answered", () => {
-	it("is thanked when it's in, or the kit closed meanwhile, and says why otherwise", () => {
+	it("is thanked only when it was kept, and says why otherwise", () => {
 		expect(refusedReport({ ok: true })).toBeNull();
-		expect(refusedReport({ code: "closed", ok: false })).toBeNull();
+		expect(refusedReport({ code: "closed", ok: false })).toBe(
+			"This kit isn't available anymore, so there's nothing to report."
+		);
 		expect(refusedReport({ code: "too_many", ok: false })).toBe(
 			"You've reported a lot today. Try again tomorrow."
 		);

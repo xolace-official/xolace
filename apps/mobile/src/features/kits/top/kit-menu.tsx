@@ -125,7 +125,7 @@ export function KitMenu() {
 						icon={ICONS.report}
 						onPress={actions.report}
 					>
-						{KIT_REPORTING.flag}
+						{KIT_REPORTING.menu}
 					</Stack.Toolbar.MenuAction>
 				)}
 				{taking ? (

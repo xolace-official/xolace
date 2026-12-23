@@ -52,7 +52,7 @@ function PeekLink({ children, kit }: { children: ReactNode; kit: Card }) {
 							icon="flag"
 							onPress={() => actions.report(kit.id)}
 						>
-							{KIT_REPORTING.flag}
+							{KIT_REPORTING.menu}
 						</Link.MenuAction>
 					)}
 				</Link.Menu>

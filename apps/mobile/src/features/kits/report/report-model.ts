@@ -62,8 +62,8 @@ export const HURT_CHOICES: readonly ReportChoice[] =
 export type ReportStep = "hurt" | "sent" | "what";
 
 /**
- * What to say of a report that didn't go in; null for one that did. A kit that
- * closed meanwhile has nothing left to report, so it's thanked all the same.
+ * What to say of a report that didn't go in; null for one that did. One for a kit
+ * that closed meanwhile isn't kept, so nobody is thanked for it.
  */
 export function refusedReport(
 	result: FunctionReturnType<typeof api.kits.report.send> | null
@@ -71,8 +71,11 @@ export function refusedReport(
 	if (!result) {
 		return KIT_REPORTING.failed;
 	}
-	if (result.ok || result.code === "closed") {
+	if (result.ok) {
 		return null;
+	}
+	if (result.code === "closed") {
+		return KIT_REPORTING.closed;
 	}
 	return result.code === "too_many"
 		? KIT_REPORTING.tooMany

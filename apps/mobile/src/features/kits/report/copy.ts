@@ -9,9 +9,8 @@ export const KIT_REPORTING = {
 		person: "It's about a real person",
 		selling: "Selling something or spam",
 	},
+	closed: "This kit isn't available anymore, so there's nothing to report.",
 	failed: "Couldn't send that. Try again.",
-	/** The menus'. */
-	flag: "Report this kit",
 	hidden: "You won't see it on the shelf",
 	hideFailed: "Couldn't hide it. Try again.",
 	/** What "It could hurt someone" asks next. */
@@ -24,6 +23,8 @@ export const KIT_REPORTING = {
 		},
 		title: "What could hurt someone?",
 	},
+	/** In a kit's menus. */
+	menu: "Report this kit",
 	sent: {
 		body: "A person at Xolace will read it. The maker isn't told who reported it.",
 		hide: "Hide it from me",
