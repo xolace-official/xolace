@@ -39,6 +39,7 @@ import {
 } from "./lib/validators";
 import { withFreeArg } from "./paths/freeWeek";
 import { queueKindling } from "./paths/settingUp";
+import { isFlagged } from "./pieces/kindling";
 import schema from "./schema";
 import { recordActivity } from "./streaks/activityLog";
 import { finalizeTalk } from "./talk/session";
@@ -969,6 +970,9 @@ export const deliverMirror = internalMutation({
 			state: "mirror_delivered",
 			toneUsed: args.toneUsed,
 			...(args.safeguardLevel ? { safeguardLevel: args.safeguardLevel } : {}),
+			...(args.safeguardLevel === "none" && isFlagged(session.safeguardLevel)
+				? { flagLoweredAt: Date.now() }
+				: {}),
 			...(args.escalationTriggered ? { escalationTriggered: true } : {}),
 			...(args.escalationResources
 				? { escalationResources: args.escalationResources }

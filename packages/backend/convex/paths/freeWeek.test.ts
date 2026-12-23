@@ -431,6 +431,62 @@ describe("a free user's week", () => {
 		}
 	);
 
+	it.each(["its own session", "a later session"])(
+		'keeps the Xolace+ line off when a "Not quite" lowers the flag on %s (#1337)',
+		async (which) => {
+			const user = await newUser();
+			const line = () => plusLine(user);
+			const read = (level: "gentle" | "none") => ({
+				safeguardLevel: level,
+				sessionId: flagged,
+			});
+			const readAgain = async (level: "gentle" | "none") => {
+				later(MINUTE);
+				await user.root.run((ctx) =>
+					ctx.db.patch("sessions", flagged, { state: "processing" })
+				);
+				await user.root.mutation(internal.sessions.deliverMirror, {
+					...read(level),
+					mirrorModelVersion: "m",
+					mirrorText: "Said again.",
+					toneUsed: "gentle",
+				});
+				await user.root.mutation(
+					internal.emotionalMetadata.replaceForRefinement,
+					{
+						...read(level),
+						classifierVersion: "c",
+						intensity: 0.5,
+						primaryEmotion: "sadness",
+						primaryEmotionConfidence: 0.8,
+						specificity: 0.5,
+						thematicTags: [],
+						userLanguageTags: [],
+					}
+				);
+			};
+
+			let flagged = await endAndRun(user);
+			if (which === "a later session") {
+				later(HOUR);
+				flagged = await session(user);
+			}
+			await readAgain("none");
+			expect(await line()).toBe(true);
+
+			await readAgain("gentle");
+			expect(await line()).toBeUndefined();
+			await readAgain("none");
+			expect(await line()).toBeUndefined();
+			await readAgain("none");
+			expect(await line()).toBeUndefined();
+
+			later(WEEK);
+			await endAndRun(user);
+			expect(await line()).toBe(true);
+		}
+	);
+
 	it.each(["elevated", "crisis"] as const)(
 		"loses the Xolace+ line to a talk raised to %s, from the moment it is and whether or not it's ever processed (#1337)",
 		async (level) => {

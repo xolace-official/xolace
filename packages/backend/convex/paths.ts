@@ -148,8 +148,9 @@ async function escalatedSince(
  *
  * Sessions go by `updatedAt`, so an older one reopened or read again counts. One
  * indexed row each: a flag is found however many sessions came after it, and one
- * with no Understanding yet says nothing either way. A level a talk opened with
- * from earlier sessions (`fromHistory`) doesn't count.
+ * with no Understanding yet says nothing either way. A flag a later reading of
+ * the same session lowered still counts (`flagLoweredAt`). A level a talk opened
+ * with from earlier sessions (`fromHistory`) doesn't.
  */
 async function sessionFlaggedSince(
 	ctx: QueryCtx,
@@ -157,6 +158,12 @@ async function sessionFlaggedSince(
 	since: number
 ): Promise<boolean> {
 	const found = await Promise.all([
+		ctx.db
+			.query("sessions")
+			.withIndex("by_emotionalProfileId_and_flagLoweredAt", (q) =>
+				q.eq("emotionalProfileId", profileId).gte("flagLoweredAt", since)
+			)
+			.first(),
 		...TALK_LEVELS.map((level) =>
 			ctx.db
 				.query("sessions")
