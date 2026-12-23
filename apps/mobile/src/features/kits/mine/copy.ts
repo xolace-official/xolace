@@ -33,6 +33,7 @@ export const YOUR_KITS = {
 	state: {
 		appeal: "Getting another look",
 		changes_asked: "Changes asked for",
+		content_gone: "Closed: nothing in it opens",
 		delisted: "Off the shelf",
 		draft: "Draft",
 		in_review: "In review",

@@ -1,5 +1,6 @@
 import type { api } from "@xolace/backend/api";
 import type { FunctionReturnType } from "convex/server";
+import { KIT_SUBMIT } from "./submit/copy";
 
 type ReviewRead = NonNullable<
 	Exclude<
@@ -33,3 +34,12 @@ export function reviewShown(review: ReviewRead | undefined): KitReview | null {
 /** Whether it's with the team now: all they can do is take it back. */
 export const inReview = ({ state }: KitReview): boolean =>
 	["waiting", "update_waiting", "appeal_waiting"].includes(state);
+
+/** What a review says beneath its title: on a closed kit, not that the version before is still up. */
+export function reviewBody({ state }: KitReview, nothingLeft: boolean): string {
+	const closed: Partial<Record<KitReview["state"], string>> =
+		KIT_SUBMIT.nothingLeft.review;
+	return (
+		(nothingLeft ? closed[state] : undefined) ?? KIT_SUBMIT.review[state].body
+	);
+}

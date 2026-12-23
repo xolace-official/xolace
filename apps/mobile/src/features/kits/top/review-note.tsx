@@ -2,7 +2,7 @@ import { View } from "react-native";
 import { AppText } from "@/components/shared/app-text";
 import { ItemButton } from "../items/item-button";
 import { useKitPageScreen, useReadyKit } from "../kit-page-data";
-import { inReview } from "../review-state";
+import { inReview, reviewBody } from "../review-state";
 import { ReviewWhy } from "../review-why";
 import { KIT_SUBMIT } from "../submit/copy";
 
@@ -14,11 +14,13 @@ const COPY = KIT_SUBMIT.review;
  */
 export function ReviewNote() {
 	const { actions } = useKitPageScreen();
-	const { canEdit, canSubmit, onShelf, review, takingBack } = useReadyKit();
-	if (!review) {
+	const { canEdit, canSubmit, nothingLeft, onShelf, review, takingBack } =
+		useReadyKit();
+	// `NothingLeftNote` says it, and asks the same of them.
+	if (!review || (nothingLeft && review.state === "content_changes_asked")) {
 		return null;
 	}
-	const { body, title } = COPY[review.state];
+	const { title } = COPY[review.state];
 	const waiting = inReview(review);
 	// Off the shelf, a rejection isn't answered by changing the kit.
 	const changeable = canEdit && (onShelf || review.state === "changes_asked");
@@ -33,8 +35,13 @@ export function ReviewNote() {
 				</AppText>
 				<ReviewWhy note={review.note} reason={review.reason} />
 				<AppText color="muted" variant="footnote">
-					{body}
+					{reviewBody(review, nothingLeft)}
 				</AppText>
+				{review.appealUsed ? (
+					<AppText color="muted" variant="footnote">
+						{COPY.appealUsed}
+					</AppText>
+				) : null}
 			</View>
 			{waiting ? (
 				<ItemButton

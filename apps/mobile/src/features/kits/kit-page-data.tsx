@@ -35,6 +35,8 @@ export type KitPageState =
 			linkOnly: boolean;
 			/** A kit of theirs no one else ever had: removing it deletes it. */
 			neverShared: boolean;
+			/** A shelf kit of theirs, closed to anyone new: nothing in it opens (#1245). */
+			nothingLeft: boolean;
 			/** A kit of theirs that's on the shelf: their changes go up by review (#1245). */
 			onShelf: boolean;
 			/** What a review still has to tell or ask them, gone content too: theirs alone (#1244). */

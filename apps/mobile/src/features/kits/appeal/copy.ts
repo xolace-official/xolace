@@ -3,7 +3,7 @@ import { KIT_SUBMIT } from "../submit/copy";
 /** Every string on asking for another look at a rejection (#1245). */
 export const APPEAL = {
 	failed: KIT_SUBMIT.failed,
-	line: "Someone else on the team will read your kit, within 3 days. You can ask once, and what they decide is final.",
+	line: "Someone else on the team will read your kit, within 3 days. You can ask once, even if you take it back, and what they decide is final.",
 	note: {
 		example: "The second item is about resting, not medicine.",
 		hint: "Only the team reads this.",

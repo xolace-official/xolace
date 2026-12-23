@@ -39,6 +39,7 @@ export function pageState(
 			kit: page.kit,
 			linkOnly,
 			neverShared: page.neverShared === true,
+			nothingLeft: page.nothingLeft === true,
 			onShelf: page.onShelf === true,
 			phase: "ready",
 			review: reviewShown(page.review),

@@ -9,12 +9,13 @@ const COPY = KIT_SUBMIT.newVersion;
 /**
  * On a shelf kit of theirs they changed (#1245): everyone else still has the
  * version before, until they send this one and the team approves it. Once the
- * team has said something of it, `ReviewNote` offers to send it instead.
+ * team has said something of it, `ReviewNote` offers to send it instead, and on a
+ * closed kit `NothingLeftNote` does.
  */
 export function NewVersionNote() {
 	const { actions } = useKitPageScreen();
-	const { canSubmit, onShelf, review } = useReadyKit();
-	if (!(onShelf && canSubmit) || review) {
+	const { canSubmit, nothingLeft, onShelf, review } = useReadyKit();
+	if (!(onShelf && canSubmit) || review || nothingLeft) {
 		return null;
 	}
 	return (

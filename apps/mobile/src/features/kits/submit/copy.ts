@@ -90,6 +90,20 @@ export const KIT_SUBMIT = {
 		body: "People still see the version before. Send yours when it's ready.",
 		title: "Your changes aren't on the shelf yet",
 	},
+	/**
+	 * On a shelf kit of theirs with nothing left that opens (#1245). A review's own
+	 * words then can't say the version before is still up, so `review` is by state.
+	 */
+	nothingLeft: {
+		body: "Nothing in it opens anymore, so only people who already have it can see it. Swap what's gone, then send it for review. It opens again once we approve it.",
+		review: {
+			update_changes_asked: "Change it, then send it again.",
+			update_rejected: "You can change yours and send that.",
+			update_waiting:
+				"Someone on the team is reading it, within 3 days. To change it, take it back first.",
+		},
+		title: "Your kit is closed for now",
+	},
 	preview: {
 		line: "This is everything people will see.",
 		title: "On the shelf",
@@ -107,9 +121,11 @@ export const KIT_SUBMIT = {
 			title: "We looked again, and it's still a no",
 		},
 		appeal_waiting: {
-			body: "Someone else on the team is reading it, within 3 days.",
+			body: "Someone else on the team is reading it, within 3 days. Taking it back uses up your one ask.",
 			title: "We're taking another look",
 		},
+		appealUsed:
+			"You asked for another look, then took it back. You could only ask once.",
 		changes_asked: {
 			body: "Change it, then send it again.",
 			title: "We asked for a change",

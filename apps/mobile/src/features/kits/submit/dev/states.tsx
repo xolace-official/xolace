@@ -122,6 +122,40 @@ export const devStates: readonly DevState[] = [
 		title: "Kit page: your shelf kit, one item gone",
 	},
 	{
+		id: "kit-nothing-left",
+		options: PAGE,
+		Screen: () => (
+			<FixtureKitPage
+				state={{
+					...THEIRS,
+					canEdit: true,
+					canShare: false,
+					nothingLeft: true,
+					onShelf: true,
+					review: { reason: "content_gone", state: "content_changes_asked" },
+				}}
+			/>
+		),
+		title: "Kit page: your shelf kit, closed with nothing left",
+	},
+	{
+		id: "kit-appeal-used",
+		options: PAGE,
+		Screen: () => (
+			<FixtureKitPage
+				state={{
+					...THEIRS,
+					review: {
+						appealUsed: true,
+						reason: "health_claim",
+						state: "rejected",
+					},
+				}}
+			/>
+		),
+		title: "Kit page: your own kit, another look taken back",
+	},
+	{
 		id: "kit-in-review",
 		options: PAGE,
 		Screen: () => (
