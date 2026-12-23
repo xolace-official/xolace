@@ -147,6 +147,15 @@ export async function whyNotSubmit(
 		: "content_unavailable";
 }
 
+/**
+ * Whether the consent they gave says all it has to: a kit made by a Xolacer links
+ * to their profile, which `shelf.v1` didn't say (#1246).
+ */
+const consentCovers = (
+	{ makerType }: Doc<"kits">,
+	consentVersion: string
+): boolean => makerType !== "xolacer" || consentVersion !== "shelf.v1";
+
 const target = {
 	kitId: v.string(),
 	/** The version they were shown: a later one is refused as `changed`. */
@@ -229,6 +238,7 @@ const recordResult = v.union(
 		code: v.union(
 			v.literal("closed"),
 			v.literal("changed"),
+			v.literal("consent"),
 			v.literal("too_many"),
 			submitRefusalValidator
 		),
@@ -254,6 +264,9 @@ export const record = internalMutation({
 		const { kit, version } = found;
 		if (version._id !== args.versionId) {
 			return refused("changed");
+		}
+		if (!consentCovers(kit, args.consentVersion)) {
+			return refused("consent");
 		}
 		const now = Date.now();
 		const why = await whyNotSubmit(ctx, { profile, user }, found, now);

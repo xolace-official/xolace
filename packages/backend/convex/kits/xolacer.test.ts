@@ -7,11 +7,13 @@ import type { FakeRagEntry } from "../test/mocks.helpers";
 import {
 	admin,
 	decide,
+	declareAge,
 	KIT,
 	made,
 	NOW,
 	pageOf,
 	setUp,
+	submit,
 	submitted,
 } from "./review.helpers";
 
@@ -94,6 +96,25 @@ describe("a Xolacer's kit on the shelf", () => {
 			kitId,
 		]);
 		expect(browse?.fromStudents).toEqual([]);
+	});
+
+	it("isn't sent for review on the consent that didn't say it links to them", async () => {
+		const { maker, other } = await setUp();
+		await becomeXolacer(maker);
+		const old = { consentVersion: "shelf.v1" };
+		const theirs = await made(maker);
+		expect(await submit(maker, theirs, old)).toEqual({
+			code: "consent",
+			ok: false,
+		});
+		expect(
+			await maker.root.run((ctx) => ctx.db.query("kit_reviews").collect())
+		).toEqual([]);
+		expect(await submit(maker, theirs)).toEqual({ ok: true });
+
+		// It says all there is to say to anyone else.
+		await declareAge(other);
+		expect(await submit(other, await made(other), old)).toEqual({ ok: true });
 	});
 
 	it("never names someone who made it while they weren't a Xolacer", async () => {
