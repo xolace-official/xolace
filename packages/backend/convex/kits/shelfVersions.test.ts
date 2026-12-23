@@ -1119,12 +1119,23 @@ describe("a kit that's off the shelf with a link still open", () => {
 	it("shares nothing once delisted either, and says so", async () => {
 		const { maker, other } = await setUp();
 		const kitId = await listed(maker);
-		await other.t.action(api.kits.share.link, { kitId });
+		const sent = await other.t.action(api.kits.share.link, { kitId });
+		if (!sent.ok) {
+			throw new Error(`no link: ${sent.code}`);
+		}
+		const shareId = sent.url.split("/").at(-1) ?? "";
+		expect(await pageOf(other, { shareId })).toMatchObject({ kind: "shelf" });
 		await delist(maker, kitId);
 
-		const page = await shown(maker, kitId);
-		expect(page.sharing).toBeUndefined();
-		expect(page.unsent).toBeUndefined();
+		expect(await pageOf(other, { shareId })).toEqual({ kind: "closed" });
+		expect(await maker.t.action(api.kits.share.link, { kitId })).toEqual({
+			code: "closed",
+			ok: false,
+		});
+		expect(await shown(maker, kitId)).toMatchObject({
+			delisted: { by: "team" },
+			kind: "shelf",
+		});
 		expect(await stateOf(maker)).toEqual(["delisted"]);
 	});
 
