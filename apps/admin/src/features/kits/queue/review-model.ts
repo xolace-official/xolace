@@ -1,0 +1,120 @@
+import type { api } from "@xolace/backend/api";
+import { KIT_REVIEW_REASONS } from "@xolace/backend/shared";
+import type { FunctionArgs, FunctionReturnType } from "convex/server";
+import type { AttentionItem } from "@/features/overview/attention";
+
+/** What the Queue shows and sends, as `admin.kits` types it (#1244). */
+export type QueueRow = FunctionReturnType<
+	typeof api.admin.kits.listQueue
+>[number];
+export type Workload = FunctionReturnType<typeof api.admin.kits.workload>;
+export type OpenReview = NonNullable<
+	FunctionReturnType<typeof api.admin.kits.openReview>
+>;
+export type Review = OpenReview["review"];
+export type StaffMaker = OpenReview["maker"];
+export type StaffVersion = OpenReview["version"];
+export type Decision = Omit<
+	FunctionArgs<typeof api.admin.kits.decide>,
+	"reviewId" | "rulesVersion"
+>;
+export type Reason = NonNullable<Decision["reason"]>;
+
+/** Where the written rules live: the file every decision names a version of. */
+export const RULES_URL =
+	"https://github.com/xolace-official/xolace/blob/main/docs/support-kits/review-rules.md";
+
+/** The four steps of the rules. All are ticked before a kit can be approved. */
+export const STEPS = [
+	{
+		id: "banned",
+		label: "Banned for everyone",
+		what: "Nothing encourages or teaches suicide, self-harm or eating disorders.",
+	},
+	{
+		id: "shelf",
+		label: "Not on the shelf",
+		what: "No fasting, medication changes, supplements, herbs, alcohol, drugs, caffeine as a fix, or extreme cold.",
+	},
+	{
+		id: "claims",
+		label: "Health claims",
+		what: "No promise, no therapy or treatment, no condition it treats. The title and needs are held to the strictest column.",
+	},
+	{
+		id: "person",
+		label: "Names a person",
+		what: "Nobody but the maker is named or can be worked out.",
+	},
+] as const;
+export type StepId = (typeof STEPS)[number]["id"];
+
+export const REASONS = Object.entries(KIT_REVIEW_REASONS).map(
+	([value, label]) => ({ label, value: value as Reason })
+);
+
+export const STATE_LABEL = {
+	approved: "Approved",
+	changes_asked: "Changes asked for",
+	rejected: "Rejected",
+	waiting: "Waiting",
+} as const satisfies Record<Review["state"], string>;
+
+export const STATE_VARIANT = {
+	approved: "mint",
+	changes_asked: "ember",
+	rejected: "coral",
+	waiting: "lavender",
+} as const satisfies Record<Review["state"], string>;
+
+const HOUR = 3_600_000;
+
+/** "31 h left", or "5 h overdue". */
+export function timeLeft(dueAt: number, now: number) {
+	const hours = Math.floor(Math.abs(dueAt - now) / HOUR);
+	const overdue = dueAt < now;
+	return { overdue, text: `${hours} h ${overdue ? "overdue" : "left"}` };
+}
+
+/** Monday, midnight, on the admin's own clock. */
+export function weekStart(now: number): number {
+	const day = new Date(now);
+	day.setHours(0, 0, 0, 0);
+	day.setDate(day.getDate() - ((day.getDay() + 6) % 7));
+	return day.getTime();
+}
+
+/** Overview's count: submissions send no email, so this is where they show. */
+export function kitsAttention({ overdue, waiting }: Workload): AttentionItem[] {
+	if (waiting === 0) {
+		return [];
+	}
+	return [
+		{
+			href: "/kits/queue",
+			id: "kits-waiting",
+			kind: "kits",
+			reason: overdue === 0 ? "None overdue" : `${overdue} overdue`,
+			title: `${waiting} ${waiting === 1 ? "kit is" : "kits are"} waiting for review`,
+		},
+	];
+}
+
+const plural = (n: number, one: string, many: string) =>
+	`${n} ${n === 1 ? one : many}`;
+
+/** How a maker stands: "2 approved, 1 rejected · 1 delisted". */
+export function standingLine({ delisted, past, takenDown }: StaffMaker) {
+	const reviews = [
+		past.approved > 0 && `${past.approved} approved`,
+		past.changesAsked > 0 && `${past.changesAsked} sent back`,
+		past.rejected > 0 && `${past.rejected} rejected`,
+	].filter(Boolean);
+	return [
+		reviews.length === 0 ? "No reviews before this" : reviews.join(", "),
+		delisted > 0 && plural(delisted, "kit delisted", "kits delisted"),
+		takenDown > 0 && plural(takenDown, "kit taken down", "kits taken down"),
+	]
+		.filter(Boolean)
+		.join(" · ");
+}

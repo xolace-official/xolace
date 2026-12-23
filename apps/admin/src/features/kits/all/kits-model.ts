@@ -1,0 +1,37 @@
+import type { api } from "@xolace/backend/api";
+import type { FunctionReturnType } from "convex/server";
+import { makerLine } from "../shelf-model";
+
+/** The Kits list and a kit's page, as `admin.kits` sends them (#1244). */
+export type KitRow = FunctionReturnType<
+	typeof api.admin.kits.list
+>["kits"][number];
+export type StaffKit = NonNullable<
+	FunctionReturnType<typeof api.admin.kits.get>
+>;
+
+/** Where a kit stands, by the state its maker sees too (`kits/mine.ts`). */
+const STATE: Record<string, string> = {
+	changes_asked: "Changes asked for",
+	delisted: "Delisted",
+	in_review: "In review",
+	link_only: "Shared by link",
+	listed: "On the shelf",
+	none: "Shared no more",
+	rejected: "Rejected",
+	taken_down: "Taken down",
+	withdrawn: "Withdrawn",
+};
+
+export const stateLabel = (state: string) => STATE[state] ?? state;
+
+const SPACES = /\s+/;
+
+/** The kits whose name or maker holds every word typed. */
+export function kitsMatching(kits: readonly KitRow[], typed: string): KitRow[] {
+	const words = typed.toLowerCase().split(SPACES).filter(Boolean);
+	return kits.filter((kit) => {
+		const text = `${kit.name} ${makerLine(kit)}`.toLowerCase();
+		return words.every((word) => text.includes(word));
+	});
+}

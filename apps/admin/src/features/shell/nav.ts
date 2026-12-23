@@ -15,9 +15,11 @@ import {
 	LayersIcon,
 	LayoutDashboardIcon,
 	LibraryBigIcon,
+	ListChecksIcon,
 	type LucideIcon,
 	MessageSquareWarningIcon,
 	MusicIcon,
+	PackageIcon,
 	PaletteIcon,
 	RadioTowerIcon,
 	ScanSearchIcon,
@@ -61,7 +63,11 @@ export const NAV: NavGroup[] = [
 		title: "Audio",
 	},
 	{
-		items: [{ href: "/kits/shelf", icon: LayersIcon, label: "Shelf" }],
+		items: [
+			{ href: "/kits/queue", icon: ListChecksIcon, label: "Queue" },
+			{ href: "/kits", icon: PackageIcon, label: "Kits" },
+			{ href: "/kits/shelf", icon: LayersIcon, label: "Shelf" },
+		],
 		title: "Support kits",
 	},
 	{

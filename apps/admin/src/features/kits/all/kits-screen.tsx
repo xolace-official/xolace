@@ -1,0 +1,80 @@
+"use client";
+
+import { api } from "@xolace/backend/api";
+import { Input } from "@xolace/ui/components/input";
+import { useConvexAuth, useQuery } from "convex/react";
+import type { Route } from "next";
+import Link from "next/link";
+import { useState } from "react";
+import { formatDateTime } from "@/features/credits/format";
+import { ListTable } from "@/features/credits/list-table";
+import {
+	PageHeader,
+	PageHeaderDescription,
+	PageHeaderHeading,
+	PageHeaderTitle,
+} from "@/features/shell/page-header";
+import { Reading } from "../queue/reading";
+import { makerLine } from "../shelf-model";
+import { kitsMatching, stateLabel } from "./kits-model";
+
+/** `/kits`: every kit anyone but its maker has had or was sent (#1244). */
+export function KitsScreen() {
+	const { isAuthenticated } = useConvexAuth();
+	const result = useQuery(api.admin.kits.list, isAuthenticated ? {} : "skip");
+	const [typed, setTyped] = useState("");
+
+	return (
+		<>
+			<PageHeader>
+				<PageHeaderHeading>
+					<PageHeaderTitle>Kits</PageHeaderTitle>
+				</PageHeaderHeading>
+				<PageHeaderDescription>
+					Every kit that was shared by link, sent for review or put on the
+					shelf, newest first. A kit its maker never shared is theirs alone, so
+					it isn't here.
+				</PageHeaderDescription>
+			</PageHeader>
+
+			{result === undefined ? (
+				<Reading>Reading the kits…</Reading>
+			) : (
+				<div className="flex flex-col gap-4">
+					<Input
+						aria-label="Find a kit"
+						className="md:w-80"
+						onChange={(event) => setTyped(event.target.value)}
+						placeholder="Kit or maker"
+						type="search"
+						value={typed}
+					/>
+					<ListTable
+						empty={typed ? "No kit matches." : "Nobody has shared a kit yet."}
+						head={["Kit", "Maker", "Where", "Made"]}
+						rows={kitsMatching(result.kits, typed).map((kit) => ({
+							cells: [
+								<Link
+									className="text-ink underline-offset-4 hover:underline"
+									href={`/kits/${kit.id}` as Route}
+									key="kit"
+								>
+									{kit.name}
+								</Link>,
+								makerLine(kit),
+								stateLabel(kit.state),
+								formatDateTime(kit.createdAt),
+							],
+							key: kit.id,
+						}))}
+					/>
+					{result.complete ? null : (
+						<p className="type-small text-ink-muted">
+							Only the newest kits show: there are more than this list reads.
+						</p>
+					)}
+				</div>
+			)}
+		</>
+	);
+}

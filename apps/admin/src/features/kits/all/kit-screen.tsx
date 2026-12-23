@@ -1,0 +1,113 @@
+"use client";
+
+import { api } from "@xolace/backend/api";
+import { Badge } from "@xolace/ui/components/badge";
+import {
+	Card,
+	CardContent,
+	CardHeader,
+	CardTitle,
+} from "@xolace/ui/components/card";
+import { useConvexAuth, useQuery } from "convex/react";
+import type { Route } from "next";
+import Link from "next/link";
+import { formatDateTime } from "@/features/credits/format";
+import { EmptyState } from "@/features/flux/empty-state";
+import { KitHeader } from "../kit-header";
+import { Decided } from "../queue/decided";
+import { KitVersion } from "../queue/kit-version";
+import { MakerCard } from "../queue/maker-card";
+import { Reading } from "../queue/reading";
+import { type StaffKit, stateLabel } from "./kits-model";
+
+/** `/kits/[id]`: a kit's versions and reviews (#1244). */
+export function KitScreen({ id }: { id: string }) {
+	const { isAuthenticated } = useConvexAuth();
+	// The raw URL segment: the query reads a mistyped one as not found.
+	const kit = useQuery(
+		api.admin.kits.get,
+		isAuthenticated ? { kitId: id } : "skip"
+	);
+	return (
+		<>
+			<KitHeader
+				from={{ href: "/kits", label: "Kits" }}
+				title={kit?.versions[0]?.name ?? "A kit"}
+			/>
+			{kit === undefined ? <Reading>Reading the kit…</Reading> : null}
+			{kit === null ? (
+				<EmptyState
+					description="It was deleted, its maker never shared it, or there's no kit with this id."
+					pose="curious"
+					title="Not found"
+				/>
+			) : null}
+			{kit ? <KitBody kit={kit} /> : null}
+		</>
+	);
+}
+
+function KitBody({ kit }: { kit: StaffKit }) {
+	const waiting = kit.reviews.find(({ state }) => state === "waiting");
+	return (
+		<div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_26rem]">
+			<section aria-label="Versions" className="flex flex-col gap-6">
+				{kit.versions.map((version) => (
+					<div className="flex flex-col gap-2" key={version.id}>
+						<div className="flex flex-wrap items-center gap-2">
+							<span className="type-small text-ink-muted">
+								Saved {formatDateTime(version.createdAt)}
+							</span>
+							{version.live ? <Badge variant="mint">On the shelf</Badge> : null}
+						</div>
+						<KitVersion version={version} />
+					</div>
+				))}
+			</section>
+			<div className="flex flex-col gap-6">
+				<Card size="sm">
+					<CardHeader>
+						<CardTitle>{stateLabel(kit.state)}</CardTitle>
+					</CardHeader>
+					<CardContent className="flex flex-col gap-2">
+						<p className="text-ink-muted">
+							Made {formatDateTime(kit.createdAt)}
+							{kit.listedAt === undefined
+								? null
+								: ` · listed ${formatDateTime(kit.listedAt)}`}
+						</p>
+						{waiting ? (
+							<Link
+								className="underline underline-offset-4"
+								href={`/kits/queue/${waiting.id}` as Route}
+							>
+								Review it
+							</Link>
+						) : null}
+					</CardContent>
+				</Card>
+				<MakerCard credit={kit.credit} maker={kit.maker} />
+				<Card size="sm">
+					<CardHeader>
+						<CardTitle>Reviews</CardTitle>
+					</CardHeader>
+					<CardContent>
+						{kit.reviews.length === 0 ? (
+							<p className="text-ink-muted">
+								Never sent for review: it's shared by link only.
+							</p>
+						) : (
+							<ul className="flex flex-col gap-5">
+								{kit.reviews.map((review) => (
+									<li key={review.id}>
+										<Decided review={review} />
+									</li>
+								))}
+							</ul>
+						)}
+					</CardContent>
+				</Card>
+			</div>
+		</div>
+	);
+}
