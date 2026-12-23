@@ -17,6 +17,8 @@ import {
 	reviewStateValidator,
 	shelfStateValidator,
 	standingNoticeValidator,
+	takedownReasonValidator,
+	whyReasonValidator,
 } from "./validators";
 
 /**
@@ -38,7 +40,7 @@ export const kitsTables = {
 		calledOffReviewId: v.optional(v.id("kit_reviews")),
 		/** A report did it and the team found nothing wrong: it never counts. */
 		dismissed: v.optional(v.literal(true)),
-		/** Set once the kit is back, relisted or fixed. */
+		/** Set once the kit is back, relisted or fixed, or taken down. */
 		endedAt: v.optional(v.number()),
 		/** Where the kit was, and goes back to: `none` was shared by link. */
 		from: v.union(v.literal("none"), v.literal("listed")),
@@ -46,9 +48,11 @@ export const kitsTables = {
 		makerUserId: v.optional(v.id("emotional_profiles")),
 		/** What to fix, in the admin's words to its maker. */
 		note: v.optional(v.string()),
-		reason: v.optional(reviewReasonValidator),
+		reason: v.optional(whyReasonValidator),
 		/** Its place in the team's order, to give it back. */
 		shelfRank: v.optional(v.number()),
+		/** The item takedown behind it (#1248): off the shelf until a version without that item. */
+		takedownId: v.optional(v.id("kit_takedowns")),
 	}).index("by_makerUserId_and_at", ["makerUserId", "at"]),
 
 	/** Kits someone reported and asked not to see on the shelf again (#1247). */
@@ -90,7 +94,9 @@ export const kitsTables = {
 		.index("by_emotionalProfileId_and_createdAt", [
 			"emotionalProfileId",
 			"createdAt",
-		]),
+		])
+		/** Everyone's copies of a kit, for a takedown to purge (`./takedown.ts`). */
+		.index("by_kitId", ["kitId"]),
 	/**
 	 * A kit's share link (#1240): one opaque id, at most one open per kit, the
 	 * same for everyone who sends it. A delisting leaves the row open (the read
@@ -117,6 +123,8 @@ export const kitsTables = {
 	 */
 	kit_maker_standing: defineTable({
 		emotionalProfileId: v.id("emotional_profiles"),
+		/** When an admin last lifted a pause (#1248): no delisting before it counts any more. */
+		liftedAt: v.optional(v.number()),
 		pausedAt: v.optional(v.number()),
 		/** The admin's Clerk id; unset when the rules paused them. */
 		pausedBy: v.optional(v.string()),
@@ -136,7 +144,7 @@ export const kitsTables = {
 
 	/**
 	 * In-app notes about a kit (`./notices.ts`). A remix's says nothing of who made
-	 * it. Later kinds (a takedown) widen `kind`.
+	 * it.
 	 */
 	kit_notices: defineTable({
 		createdAt: v.number(),
@@ -146,8 +154,9 @@ export const kitsTables = {
 		emotionalProfileId: v.id("emotional_profiles"),
 		/**
 		 * `remixed`: someone made their own kit from this one (#1239). The others
-		 * are what a review of it decided (#1244, #1245), or what came of a report
-		 * (#1247), whose reader may be the one who sent it.
+		 * are what a review of it decided (#1244, #1245), what came of a report
+		 * (#1247), whose reader may be the one who sent it, or a takedown (#1248),
+		 * whose reader may be anyone who had a copy.
 		 */
 		kind: v.union(
 			v.literal("remixed"),
@@ -158,7 +167,9 @@ export const kitsTables = {
 		/** The review it tells of: its reason and note are read from there. */
 		reviewId: v.optional(v.id("kit_reviews")),
 		seenAt: v.optional(v.number()),
-		/** The version they reported, which names the kit: its maker's may be unsent. */
+		/** To its maker, the takedown it tells of: its reason and note are read from there. */
+		takedownId: v.optional(v.id("kit_takedowns")),
+		/** The version they reported or had, which names the kit: its maker's may be unsent. */
 		versionId: v.optional(v.id("kit_versions")),
 	}).index("by_emotionalProfileId_and_seenAt", [
 		"emotionalProfileId",
@@ -306,6 +317,26 @@ export const kitsTables = {
 	}),
 
 	/**
+	 * One takedown each (#1248), of a kit or, with `itemKey`, of one item of it:
+	 * at most one of the whole kit. What was done and why stays on record
+	 * (`./takedown.ts`).
+	 */
+	kit_takedowns: defineTable({
+		/** The admin's Clerk id. */
+		admin: v.string(),
+		at: v.number(),
+		itemKey: v.optional(v.string()),
+		kitId: v.id("kits"),
+		/** Whose it was; unset on a team or partner kit, and once their account is gone. */
+		makerUserId: v.optional(v.id("emotional_profiles")),
+		/** The team's words to the maker, gone with their data. */
+		note: v.optional(v.string()),
+		reason: takedownReasonValidator,
+	})
+		.index("by_kitId_and_itemKey", ["kitId", "itemKey"])
+		.index("by_makerUserId_and_at", ["makerUserId", "at"]),
+
+	/**
 	 * Snapshots of a kit, their words never changed but to erase a maker's. Items carry a stable `itemKey` so an
 	 * installed copy's per-item edits merge across versions.
 	 */
@@ -350,6 +381,11 @@ export const kitsTables = {
 		credit: v.optional(creditValidator),
 		/** Set while it's delisted (`./delist.ts`). */
 		delistingId: v.optional(v.id("kit_delistings")),
+		/**
+		 * The items of it that were taken down (#1248), by key: no copy, and no
+		 * version anyone new gets, has one again (`itemTakenDown`).
+		 */
+		itemsTakenDown: v.optional(v.array(v.string())),
 		/** When a link to it was first made, kept once every link is closed. */
 		linkedAt: v.optional(v.number()),
 		/** When it went on the shelf: the order of "New on the shelf". */

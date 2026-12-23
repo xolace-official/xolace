@@ -4,7 +4,7 @@ import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { contentAvailable } from "../kits/content";
 import { endDelisting } from "../kits/delist";
 import { dropContentReview } from "../kits/goneContent";
-import { openLinkOf } from "../kits/links";
+import { itemTakenDown, openLinkOf } from "../kits/links";
 import { keepsLive, savedVersion } from "../kits/read";
 import { openCaseOf } from "../kits/reportCases";
 import { reviewedOn } from "../kits/reviews";
@@ -33,6 +33,15 @@ async function approvable(
 	}
 	if (await openCaseOf(ctx, kit._id)) {
 		throw refuse("report_open", "This kit was reported: decide that first");
+	}
+	const takenDown = version.items.find(({ itemKey }) =>
+		itemTakenDown(kit, itemKey)
+	);
+	if (takenDown) {
+		throw refuse(
+			"item_taken_down",
+			`"${takenDown.name}" was taken down: it can't go back up`
+		);
 	}
 	const { makerUserId } = review;
 	const maker =

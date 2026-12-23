@@ -153,6 +153,18 @@ export const mayAddBack = (
 	profileId: Id<"emotional_profiles">
 ): boolean => kit.shelf !== "delisted" || kit.makerUserId === profileId;
 
+/** Whether this item of the kit was taken down (#1248): no copy has it any more, or gets it back. */
+export const itemTakenDown = (
+	kit: Pick<Doc<"kits">, "itemsTakenDown">,
+	itemKey: string
+): boolean => kit.itemsTakenDown?.includes(itemKey) === true;
+
+/** Whether a version still has an item that was taken down, so it can go to no one. */
+export const holdsTakenDown = (
+	kit: Pick<Doc<"kits">, "itemsTakenDown">,
+	{ items }: { items: readonly { itemKey: string }[] }
+): boolean => items.some(({ itemKey }) => itemTakenDown(kit, itemKey));
+
 /**
  * Whether the model must not read this version's words for this person: someone
  * else's, and delisted while it said them (#1247). They stay out until it's
@@ -166,14 +178,17 @@ export const keptFromAi = (
 
 /**
  * Whether anyone may make their own kit from a copy of this version (#1239): not
- * while the kit is delisted, nor once this version was, its maker included
- * (#1247). The new kit could be shared by link with nobody having looked at it,
+ * while the kit is delisted or once it's taken down, nor once this version was
+ * delisted, its maker included (#1247). The new kit could be shared by link with nobody having looked at it,
  * and its words would read as its new maker's own to Talk.
  */
 export const mayRemix = (
 	kit: Pick<Doc<"kits">, "shelf">,
 	version: Pick<Doc<"kit_versions">, "delistedAt">
-): boolean => kit.shelf !== "delisted" && version.delistedAt === undefined;
+): boolean =>
+	kit.shelf !== "delisted" &&
+	kit.shelf !== "taken_down" &&
+	version.delistedAt === undefined;
 
 /**
  * Whether a kit off the shelf says, in this version, words Xolace never checked:

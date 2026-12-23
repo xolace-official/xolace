@@ -9,18 +9,19 @@ import {
 } from "../_generated/server";
 import { requireAuth } from "../lib/auth";
 import { beingErased } from "../memory/items";
+import { itemNamed } from "./installItems";
 import { noticeOf } from "./reviews";
 import { kitsEnabled } from "./switch";
 import {
 	type ReviewOutcome,
-	reviewReasonValidator,
 	type StandingNotice,
+	whyReasonValidator,
 } from "./validators";
 
 /**
  * Quiet in-app notes about someone's kits (#1217): Your kits shows the unseen
- * ones. Only what a review decided and a delisting are pushed too, saying
- * nothing of it (`./push.ts`).
+ * ones. Only what a review decided, a delisting and a takedown are pushed too, to
+ * the kit's maker, saying nothing of it (`./push.ts`).
  */
 
 const NOTICES_SHOWN = 20;
@@ -99,18 +100,25 @@ export async function noteReview(
 const PUSHED: ReadonlySet<StandingNotice> = new Set([
 	"delisted",
 	"delisted_by_report",
+	"item_taken_down",
+	"taken_down",
 ]);
 
-/** What came of a report of their kit, for its maker (#1247): a team or partner kit has none to tell. */
+/** What the team did about their kit, for its maker (#1247, #1248): a team or partner kit has none to tell. */
 export async function noteStanding(
 	ctx: MutationCtx,
 	{ _id: kitId, makerUserId }: Pick<Doc<"kits">, "_id" | "makerUserId">,
 	{
 		delistingId,
 		kind,
+		takedownId,
 	}: {
 		delistingId?: Id<"kit_delistings">;
-		kind: Exclude<StandingNotice, "report_looked_at">;
+		kind: Exclude<
+			StandingNotice,
+			"kit_item_removed" | "kit_removed" | "report_looked_at"
+		>;
+		takedownId?: Id<"kit_takedowns">;
 	}
 ): Promise<void> {
 	if (!makerUserId || (await beingErased(ctx, makerUserId))) {
@@ -122,6 +130,7 @@ export async function noteStanding(
 		emotionalProfileId: makerUserId,
 		kind,
 		kitId,
+		takedownId,
 	});
 	if (PUSHED.has(kind)) {
 		await ctx.scheduler.runAfter(0, internal.kits.push.send, { noticeId });
@@ -161,13 +170,41 @@ export async function noteLookedAt(
 	}
 }
 
-/** The words that go with a notice: a review's, or a delisting's once an admin gave some. */
+/**
+ * That a kit, or an item of one, is gone from someone's copy (#1248): not why, and
+ * never which item, whose name may be what it was taken down for. Its maker hears
+ * of the takedown itself.
+ */
+export async function noteRemoved(
+	ctx: MutationCtx,
+	kit: Doc<"kits">,
+	{ emotionalProfileId, versionId }: Doc<"kit_installs">,
+	kind: "kit_item_removed" | "kit_removed"
+): Promise<void> {
+	if (
+		emotionalProfileId !== kit.makerUserId &&
+		!(await beingErased(ctx, emotionalProfileId))
+	) {
+		await ctx.db.insert("kit_notices", {
+			createdAt: Date.now(),
+			emotionalProfileId,
+			kind,
+			kitId: kit._id,
+			versionId,
+		});
+	}
+}
+
+/** The words that go with a notice: a review's, a takedown's, or a delisting's once an admin gave some. */
 async function whyOf(
 	ctx: QueryCtx,
-	{ delistingId, kind, reviewId }: Doc<"kit_notices">
+	{ delistingId, kind, reviewId, takedownId }: Doc<"kit_notices">
 ) {
 	if (reviewId) {
 		return await ctx.db.get("kit_reviews", reviewId);
+	}
+	if (takedownId) {
+		return await ctx.db.get("kit_takedowns", takedownId);
 	}
 	return delistingId && kind === "delisted"
 		? await ctx.db.get("kit_delistings", delistingId)
@@ -176,12 +213,14 @@ async function whyOf(
 
 const noticeValidator = v.object({
 	id: v.id("kit_notices"),
+	/** On `item_taken_down`, the item, as its maker named it. */
+	item: v.optional(v.string()),
 	kind: v.string(),
 	kitId: v.id("kits"),
 	kitName: v.string(),
-	/** The team's own words, and why, when a review didn't list the kit or an admin delisted it. */
+	/** The team's own words, and why, when a review didn't list the kit or an admin delisted it or took it down. */
 	note: v.optional(v.string()),
-	reason: v.optional(reviewReasonValidator),
+	reason: v.optional(whyReasonValidator),
 });
 
 /**
@@ -212,8 +251,10 @@ export const list = query({
 				: null;
 			if (version) {
 				const why = await whyOf(ctx, notice);
+				const itemKey = why && "itemKey" in why ? why.itemKey : undefined;
 				shown.push({
 					id: _id,
+					item: itemKey && (await itemNamed(ctx, kitId, itemKey)),
 					kind,
 					kitId,
 					kitName: version.name,

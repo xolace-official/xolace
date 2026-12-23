@@ -13,11 +13,14 @@ import {
 	installedReachOutValidator,
 	installOf,
 	inTheirWords,
+	itemNamed,
 	KEPT_FOR_COPIES,
 	makersItem,
 	shownUnchecked,
 } from "./installItems";
 import {
+	holdsTakenDown,
+	itemTakenDown,
 	linkedKit,
 	mayAddBack,
 	mayRemix,
@@ -32,11 +35,13 @@ import {
 	keepsLive,
 	listedKit,
 	ownKit,
+	savedVersion,
 } from "./read";
 import { clientMaker, remixOf } from "./remix";
 import { reviewNews, reviewNewsValidator, turnedDown } from "./reviews";
 import { alreadyReviewed, linkFixOnly, linkFixToSend } from "./submission";
 import { kitsEnabled } from "./switch";
+import { takedownOf } from "./takedown";
 import {
 	clientItemValidator,
 	clientMakerValidator,
@@ -44,7 +49,8 @@ import {
 	type InstallItem,
 	type KitItem,
 	remixOfValidator,
-	reviewReasonValidator,
+	takedownReasonValidator,
+	whyReasonValidator,
 } from "./validators";
 
 const closed = { kind: "closed" as const };
@@ -59,6 +65,7 @@ interface ShownKit {
  * The kit and version a page shows, by the kit's id: their own copy's version
  * when they have one (a delisting or withdrawal leaves copies alone), else one
  * they made as they last saved it, or the live version of a kit on the shelf.
+ * One of theirs that was taken down still opens, to say why (`makersOwn`).
  */
 async function kitById(
 	ctx: QueryCtx,
@@ -71,6 +78,10 @@ async function kitById(
 		return null;
 	}
 	const install = await installOf(ctx, profileId, kit._id);
+	if (kit.shelf === "taken_down" && kit.makerUserId === profileId) {
+		const version = await savedVersion(ctx, kit);
+		return version ? { install: null, kit, version } : null;
+	}
 	if (install && KEPT_FOR_COPIES.has(kit.shelf)) {
 		const version = await ctx.db.get("kit_versions", install.versionId);
 		return version ? { install, kit, version } : null;
@@ -177,8 +188,7 @@ type InstalledTool = Infer<typeof installedToolValidator>;
  */
 async function installedTools(
 	ctx: QueryCtx,
-	install: Doc<"kit_installs">,
-	version: Doc<"kit_versions">,
+	{ install, kit, version }: ShownKit & { install: Doc<"kit_installs"> },
 	now: number
 ) {
 	// By a link, the page can show another version than their copy's, in the
@@ -192,7 +202,7 @@ async function installedTools(
 	);
 	const tools: InstalledTool[] = [];
 	for (const entry of install.items) {
-		if (entry.removed) {
+		if (entry.removed || itemTakenDown(kit, entry.itemKey)) {
 			continue;
 		}
 		const reachOut = await installedReachOut(ctx, access, entry, now);
@@ -216,14 +226,21 @@ async function installedTools(
  * That their kit was delisted (#1247): by the team, with what to fix, or by a
  * report nobody has looked at yet, which is all it says. `linkOnly` when it was
  * shared by link and not on the shelf, and `linkFix` when a fix of it opens that
- * link again and nothing more, since they can't put it on the shelf.
+ * link again and nothing more, since they can't put it on the shelf. `item` names
+ * the one that was taken down (#1248): only a version without it goes back.
  */
 const delistedValidator = v.object({
 	by: v.union(v.literal("report"), v.literal("team")),
+	item: v.optional(v.string()),
 	linkFix: v.optional(v.literal(true)),
 	linkOnly: v.optional(v.literal(true)),
 	note: v.optional(v.string()),
-	reason: v.optional(reviewReasonValidator),
+	reason: v.optional(whyReasonValidator),
+});
+
+const takenDownValidator = v.object({
+	note: v.optional(v.string()),
+	reason: takedownReasonValidator,
 });
 
 const pageFields = {
@@ -278,6 +295,8 @@ const pageFields = {
 	review: v.optional(reviewNewsValidator),
 	/** A kit of theirs, off the shelf, whose link is open: they can stop sharing. */
 	sharing: v.optional(v.literal(true)),
+	/** A kit of theirs that was taken down for good, and why (#1248): it has no items. */
+	takenDown: v.optional(takenDownValidator),
 	/**
 	 * Its open link still opens an older version than theirs (#1243): nobody gets
 	 * their changes until they send it again (`kits.share.link`).
@@ -293,8 +312,8 @@ const pageFields = {
 
 /**
  * What they removed from their copy, by key: what `restoreItem` can give back,
- * and what's gone, dropped by the maker since or the kit delisted, which isn't
- * drawn at all.
+ * and what's gone, dropped by the maker since, taken down or the kit delisted,
+ * which isn't drawn at all.
  */
 async function removedItems(
 	ctx: QueryCtx,
@@ -307,6 +326,7 @@ async function removedItems(
 			? await restoredFrom(ctx, kit, install)
 			: null;
 	const has = (key: string) =>
+		!itemTakenDown(kit, key) &&
 		from?.items.some((item) => item.itemKey === key) === true;
 	return {
 		canComeBack: keys.filter(has),
@@ -330,7 +350,7 @@ async function maySend(
 	const version =
 		kit.pendingVersionId &&
 		(await ctx.db.get("kit_versions", kit.pendingVersionId));
-	if (!version) {
+	if (!version || holdsTakenDown(kit, version)) {
 		return false;
 	}
 	if (linkFix) {
@@ -357,15 +377,34 @@ async function remixable(
 	return version && mayRemix(kit, version) ? { canRemix: true } : {};
 }
 
-const whyDelisted = (
-	{ admin, from, note, reason }: Doc<"kit_delistings">,
+async function whyDelisted(
+	ctx: QueryCtx,
+	{ admin, from, kitId, note, reason, takedownId }: Doc<"kit_delistings">,
 	linkFix: boolean
-): Infer<typeof delistedValidator> => ({
-	by: admin ? "team" : "report",
-	...(linkFix ? { linkFix: true } : {}),
-	...(from === "none" ? { linkOnly: true } : {}),
-	...(admin ? { note, reason } : {}),
-});
+): Promise<Infer<typeof delistedValidator>> {
+	const takedown =
+		takedownId && (await ctx.db.get("kit_takedowns", takedownId));
+	const item =
+		takedown?.itemKey && (await itemNamed(ctx, kitId, takedown.itemKey));
+	return {
+		by: admin ? "team" : "report",
+		...(item ? { item } : {}),
+		...(linkFix ? { linkFix: true } : {}),
+		...(from === "none" ? { linkOnly: true } : {}),
+		...(admin ? { note, reason } : {}),
+	};
+}
+
+/** Why a kit of theirs was taken down. */
+async function whyTakenDown(
+	ctx: QueryCtx,
+	kitId: Id<"kits">
+): Promise<{ takenDown?: Infer<typeof takenDownValidator> }> {
+	const takedown = await takedownOf(ctx, kitId);
+	return takedown
+		? { takenDown: { note: takedown.note, reason: takedown.reason } }
+		: {};
+}
 
 /** What only the maker of a kit is told of it. */
 async function makersOwn(
@@ -382,8 +421,12 @@ async function makersOwn(
 	onShelf?: true;
 	review?: Infer<typeof reviewNewsValidator>;
 	sharing?: true;
+	takenDown?: Infer<typeof takenDownValidator>;
 	unsent?: true;
 }> {
+	if (kit.shelf === "taken_down") {
+		return await whyTakenDown(ctx, kit._id);
+	}
 	if (kit.shelf !== "none" && !keepsLive(kit)) {
 		return {};
 	}
@@ -406,7 +449,10 @@ async function makersOwn(
 	}
 	const delisting = await delistingOf(ctx, kit);
 	if (delisting) {
-		return { ...told, delisted: whyDelisted(delisting, linkFix) };
+		return {
+			...told,
+			delisted: await whyDelisted(ctx, delisting, linkFix),
+		};
 	}
 	const link = await sentLinkOf(ctx, kit._id);
 	return {
@@ -433,6 +479,29 @@ async function xolacerBehind(
 		shelf === "listed" &&
 		(await xolacerOpenTo(ctx, viewerId, makerUserId));
 	return open ? { xolacerProfileId: makerUserId } : {};
+}
+
+/** The items the page draws: none of a kit taken down, nor one that's gone or was taken down (#1248). */
+async function itemsDrawn(
+	ctx: QueryCtx,
+	{ install, kit, version }: ShownKit,
+	gone: ReadonlySet<string> = new Set()
+): Promise<ClientItem[]> {
+	if (kit.shelf === "taken_down") {
+		return [];
+	}
+	const items: ClientItem[] = [];
+	for (const item of await itemsShown(ctx, version, install)) {
+		if (gone.has(item.itemKey) || itemTakenDown(kit, item.itemKey)) {
+			continue;
+		}
+		items.push(
+			(await contentAvailable(ctx, item))
+				? clientItem(item)
+				: { ...clientItem(item), unavailable: true as const }
+		);
+	}
+	return items;
 }
 
 /**
@@ -475,29 +544,20 @@ export const get = query({
 			unchecked,
 			viewerId: profile._id,
 		});
-		const items: ClientItem[] = [];
 		const removed = install ? await removedItems(ctx, kit, install) : null;
-		for (const item of await itemsShown(ctx, version, install)) {
-			if (removed?.gone.has(item.itemKey)) {
-				continue;
-			}
-			items.push(
-				(await contentAvailable(ctx, item))
-					? clientItem(item)
-					: { ...clientItem(item), unavailable: true as const }
-			);
-		}
 		return {
 			...(await remixable(ctx, shown, profile._id)),
 			canShare:
 				(kit.shelf === "listed" && !kit.nothingLeft) ||
-				(kit.shelf === "none" && (isMaker || args.shareId !== undefined)),
+				(kit.shelf === "none" &&
+					(isMaker || args.shareId !== undefined) &&
+					!holdsTakenDown(kit, version)),
 			...(install
 				? {
 						installed: {
 							installId: install._id,
 							removed: removed?.canComeBack,
-							tools: await installedTools(ctx, install, version, now),
+							tools: await installedTools(ctx, { install, kit, version }, now),
 						},
 					}
 				: {}),
@@ -510,7 +570,7 @@ export const get = query({
 				coverKey: version.coverKey,
 				forWhen: version.forWhen,
 				id: kit._id,
-				items,
+				items: await itemsDrawn(ctx, shown, removed?.gone),
 				maker,
 				name: version.name,
 				needs: await clientNeeds(ctx, kit.needs),

@@ -9,7 +9,7 @@ import {
 } from "../memory/gate";
 import { tokensOf, touchesCare, wordsOf } from "../memory/itemPolicy";
 import { isKitTool, kitSourceOf } from "../memory/kitTools";
-import { keptFromAi, linkOnlyTo } from "./links";
+import { itemTakenDown, keptFromAi, linkOnlyTo } from "./links";
 import type { InstallItem, KitItem } from "./validators";
 
 /** A refusal the app reads by its code. */
@@ -70,6 +70,23 @@ export const versionNumbered = (
 			q.eq("kitId", kitId).eq("number", number)
 		)
 		.unique();
+
+/** What an item of a kit was last called, by key: its maker may have dropped it since. */
+export async function itemNamed(
+	ctx: QueryCtx,
+	kitId: Id<"kits">,
+	itemKey: string
+): Promise<string | undefined> {
+	for await (const { items } of ctx.db
+		.query("kit_versions")
+		.withIndex("by_kit_and_number", (q) => q.eq("kitId", kitId))
+		.order("desc")) {
+		const item = items.find((i) => i.itemKey === itemKey);
+		if (item) {
+			return item.name;
+		}
+	}
+}
 
 /** The maker's item an entry holds: in the version it last took its words from. */
 export async function makersItem(
@@ -137,7 +154,8 @@ export async function sayableItem(
 
 /**
  * One item of their installed copy, as they hold it (`inTheirWords`): null when
- * the copy isn't theirs, its kit is gone or taken down, or the item was removed.
+ * the copy isn't theirs, its kit is gone or taken down, or the item was removed
+ * or taken down.
  */
 export async function theirInstalledItem(
 	ctx: QueryCtx,
@@ -157,7 +175,11 @@ export async function theirInstalledItem(
 	}
 	const kit = await ctx.db.get("kits", install.kitId);
 	const entry = install.items.find((i) => i.itemKey === itemKey);
-	if (!(kit && KEPT_FOR_COPIES.has(kit.shelf) && entry) || entry.removed) {
+	if (
+		!(kit && KEPT_FOR_COPIES.has(kit.shelf) && entry) ||
+		entry.removed ||
+		itemTakenDown(kit, itemKey)
+	) {
 		return null;
 	}
 	const item = await makersItem(ctx, install.kitId, entry);
@@ -301,7 +323,7 @@ export async function shownUnchecked(
  * The installed kit a kit tool came from (#1250), as Talk and a check-in's
  * sheet name it: the name of the version their copy took. Null for their own
  * tool, and for a copy gone, an item removed (or added back, whose old chain
- * the purge hasn't reached yet) or a kit taken down, which then isn't offered.
+ * the purge hasn't reached yet) or a kit or item taken down, which then isn't offered.
  * `aiSafe` unless the model must not read its words (`entryKeptFromAi`).
  */
 export async function toolKit(
@@ -332,7 +354,10 @@ export async function toolKit(
 	}
 	const kit = await ctx.db.get("kits", install.kitId);
 	const version = await ctx.db.get("kit_versions", install.versionId);
-	if (!(kit && version && KEPT_FOR_COPIES.has(kit.shelf))) {
+	if (
+		!(kit && version && KEPT_FOR_COPIES.has(kit.shelf)) ||
+		itemTakenDown(kit, held.itemKey)
+	) {
 		return null;
 	}
 	return {

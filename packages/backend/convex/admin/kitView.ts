@@ -3,9 +3,10 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
 import { contentAvailable } from "../kits/content";
 import { curatedNeeds } from "../kits/curation";
+import { itemTakenDown } from "../kits/links";
 import { clientItem } from "../kits/read";
 import { sentByMaker } from "../kits/reviews";
-import { delistedTimes, makerPaused } from "../kits/standing";
+import { delistedTimes, standingOf } from "../kits/standing";
 import {
 	clientItemValidator,
 	clientNeedValidator,
@@ -61,6 +62,8 @@ const staffItemValidator = v.object({
 	draftedBy: v.union(v.literal("xolace"), v.literal("maker")),
 	/** What Xolace flagged and the maker kept. */
 	keptFlags: v.array(wordingFlagValidator),
+	/** It was taken down (#1248): no copy has it any more. */
+	takenDown: v.optional(v.literal(true)),
 });
 
 export const staffVersionValidator = v.object({
@@ -84,6 +87,7 @@ export async function staffVersion(
 			...clientItem(item),
 			draftedBy: item.draftedBy,
 			keptFlags: item.keptFlags ?? [],
+			...(itemTakenDown(kit, item.itemKey) ? { takenDown: true as const } : {}),
 			...((await contentAvailable(ctx, item))
 				? {}
 				: { unavailable: true as const }),
@@ -146,6 +150,8 @@ export const staffMakerValidator = v.object({
 	 * them: the browser counts the last 90 days, since a query can't read the clock.
 	 */
 	delistedAt: v.array(v.number()),
+	/** When a pause was last lifted: the rule counts none before (#1248). */
+	liftedAt: v.optional(v.number()),
 	/** Their past reviews, by what was decided. */
 	past: v.object({
 		approved: v.number(),
@@ -155,6 +161,7 @@ export const staffMakerValidator = v.object({
 	paused: v.boolean(),
 	/** For their credits page; staff only. Absent on a team or partner kit. */
 	profileId: v.optional(v.id("emotional_profiles")),
+	/** Times a kit of theirs, or an item of one, was taken down. */
 	takenDown: v.number(),
 	type: makerTypeValidator,
 });
@@ -189,27 +196,24 @@ export async function staffMaker(
 		}
 		return count;
 	};
-	const off = async (shelf: Doc<"kits">["shelf"]) =>
-		(
-			await ctx.db
-				.query("kits")
-				.withIndex("by_maker_and_shelf", (q) =>
-					q.eq("makerUserId", profileId).eq("shelf", shelf)
-				)
-				.take(MAKER_COUNT_MAX)
-		).length;
+	const standing = await standingOf(ctx, profileId);
+	const takedowns = await ctx.db
+		.query("kit_takedowns")
+		.withIndex("by_makerUserId_and_at", (q) => q.eq("makerUserId", profileId))
+		.take(MAKER_COUNT_MAX);
 	return {
 		...maker,
 		delistedAt: await delistedTimes(ctx, profileId, {
 			limit: DELISTINGS_SHOWN,
 		}),
+		liftedAt: standing?.liftedAt,
 		past: {
 			approved: await decided("approved"),
 			changesAsked: await decided("changes_asked"),
 			rejected: await decided("rejected"),
 		},
-		paused: await makerPaused(ctx, profileId),
+		paused: standing?.pausedAt !== undefined,
 		profileId,
-		takenDown: await off("taken_down"),
+		takenDown: takedowns.length,
 	};
 }

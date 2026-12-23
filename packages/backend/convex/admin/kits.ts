@@ -7,6 +7,7 @@ import { neverShared } from "../kits/neverShared";
 import { noteReview } from "../kits/notices";
 import { keepsLive } from "../kits/read";
 import { decidedOn, lastSent } from "../kits/reviews";
+import { makerPaused } from "../kits/standing";
 import { sameKit } from "../kits/updates";
 import {
 	creditValidator,
@@ -29,6 +30,7 @@ import {
 	staffDelisting,
 	staffDelistingValidator,
 } from "./kitReports";
+import { staffTakedowns, staffTakedownValidator } from "./kitTakedowns";
 import {
 	staffMaker,
 	staffMakerValidator,
@@ -329,6 +331,8 @@ const kitRowValidator = v.object({
 	listedAt: v.optional(v.number()),
 	makerType: makerTypeValidator,
 	name: v.string(),
+	/** Its maker's submissions are paused. */
+	paused: v.optional(v.literal(true)),
 	/** Where it stands, as "Kits you made" works it out (`../kits/mine.ts`). */
 	state: v.string(),
 });
@@ -341,6 +345,16 @@ export const list = adminQuery({
 	args: {},
 	handler: async (ctx) => {
 		const kits: Infer<typeof kitRowValidator>[] = [];
+		const paused = new Map<Id<"emotional_profiles">, boolean>();
+		const isPaused = async ({ makerUserId }: Doc<"kits">) => {
+			if (!makerUserId) {
+				return false;
+			}
+			const known = paused.get(makerUserId);
+			const is = known ?? (await makerPaused(ctx, makerUserId));
+			paused.set(makerUserId, is);
+			return is;
+		};
 		let read = 0;
 		for await (const kit of ctx.db.query("kits").order("desc")) {
 			read += 1;
@@ -356,6 +370,7 @@ export const list = adminQuery({
 					listedAt: kit.listedAt,
 					makerType: kit.makerType,
 					name: version.name,
+					...((await isPaused(kit)) ? { paused: true as const } : {}),
 					state: await madeState(ctx, kit),
 				});
 			}
@@ -477,6 +492,7 @@ export const get = adminQuery({
 			reviews: reviews.map(staffReview),
 			shelf: kit.shelf,
 			state: await madeState(ctx, kit),
+			takedowns: await staffTakedowns(ctx, kit._id),
 			takenBack: takenBack.map(staffReview),
 			versions,
 		};
@@ -493,12 +509,14 @@ export const get = adminQuery({
 			id: v.id("kits"),
 			listedAt: v.optional(v.number()),
 			maker: staffMakerValidator,
-			/** This admin made or entered it, so another relists it. */
+			/** This admin made or entered it, so another relists it or takes it down. */
 			own: v.boolean(),
 			reports: v.array(kitCaseValidator),
 			reviews: v.array(staffReviewValidator),
 			shelf: shelfStateValidator,
 			state: v.string(),
+			/** Of the whole kit or an item of it, newest first (#1248). */
+			takedowns: v.array(staffTakedownValidator),
 			/** Sent and taken back before anyone decided; the last ones only. */
 			takenBack: v.array(staffReviewValidator),
 			versions: v.array(kitVersionValidator),

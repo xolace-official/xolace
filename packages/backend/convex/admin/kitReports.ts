@@ -7,7 +7,7 @@ import {
 	relistKit,
 	upholdDelisting,
 } from "../kits/delist";
-import { sentLinkOf } from "../kits/links";
+import { holdsTakenDown, sentLinkOf } from "../kits/links";
 import { closeCase, openCaseOf } from "../kits/reportCases";
 import {
 	creditValidator,
@@ -17,6 +17,7 @@ import {
 	reportSurfaceValidator,
 	reviewReasonValidator,
 	shelfStateValidator,
+	whyReasonValidator,
 } from "../kits/validators";
 import { adminMutation, adminQuery } from "../lib/adminAuth";
 import { ADMIN_LIST_LIMIT } from "./edits";
@@ -33,7 +34,7 @@ import { ownsKit } from "./ownKit";
  * Admin's Reports screen and a kit page's Delist and Relist (#1247, #1228). A
  * case is every open report of one kit, decided once: dismissed, which puts back
  * a kit a report had delisted, or upheld, which delists it with a reason for its
- * maker. Never who sent a report: only how many did. Each decision is audited.
+ * maker, or takes it or an item of it down (`./kitTakedowns.ts`). Never who sent a report: only how many did. Each decision is audited.
  */
 
 const REPORTS_SHOWN = 200;
@@ -200,7 +201,14 @@ export const auditRow = (
 	kitId: Id<"kits">,
 	action: Extract<
 		Doc<"admin_audit_log">["action"],
-		"kit_delist" | "kit_relist" | "kit_report_dismiss" | "kit_report_uphold"
+		| "kit_delist"
+		| "kit_item_takedown"
+		| "kit_maker_lift"
+		| "kit_maker_pause"
+		| "kit_relist"
+		| "kit_report_dismiss"
+		| "kit_report_uphold"
+		| "kit_takedown"
 	>
 ) =>
 	ctx.db.insert("admin_audit_log", {
@@ -319,7 +327,10 @@ export const delist = adminMutation({
 	returns: v.null(),
 });
 
-/** Puts a delisted kit back as it was, without a new version of it. */
+/**
+ * Puts a delisted kit back as it was, without a new version of it. Not one whose
+ * version still has an item that was taken down (#1248).
+ */
 export const relist = adminMutation({
 	args: { kitId: v.id("kits") },
 	handler: async (ctx, { kitId }) => {
@@ -331,6 +342,15 @@ export const relist = adminMutation({
 			throw refuse(
 				"own_kit",
 				"You made or entered this kit: another admin decides"
+			);
+		}
+		const live =
+			kit.liveVersionId &&
+			(await ctx.db.get("kit_versions", kit.liveVersionId));
+		if (live && holdsTakenDown(kit, live)) {
+			throw refuse(
+				"item_taken_down",
+				"An item of it was taken down: it goes back with a version without it"
 			);
 		}
 		await relistKit(ctx, kit);
@@ -379,8 +399,10 @@ export const staffDelistingValidator = v.object({
 	admin: v.optional(v.string()),
 	at: v.number(),
 	from: v.union(v.literal("none"), v.literal("listed")),
+	/** Its version still has an item that was taken down: only another puts it back. */
+	itemTakenDown: v.optional(v.literal(true)),
 	note: v.optional(v.string()),
-	reason: v.optional(reviewReasonValidator),
+	reason: v.optional(whyReasonValidator),
 });
 
 export async function staffDelisting(
@@ -392,5 +414,16 @@ export async function staffDelisting(
 		return;
 	}
 	const { admin, at, from, note, reason } = delisting;
-	return { admin, at, from, note, reason };
+	const live =
+		kit.liveVersionId && (await ctx.db.get("kit_versions", kit.liveVersionId));
+	return {
+		admin,
+		at,
+		from,
+		note,
+		reason,
+		...(live && holdsTakenDown(kit, live)
+			? { itemTakenDown: true as const }
+			: {}),
+	};
 }

@@ -34,6 +34,7 @@ import {
 } from "./installItems";
 import { keptKit, needsFit, stableKeys } from "./kept";
 import { lighterToday } from "./lighterToday";
+import { holdsTakenDown, itemTakenDown } from "./links";
 import { noteRemix } from "./notices";
 import { addMakerTools } from "./ownTools";
 import { keepsLive, ownKit } from "./read";
@@ -411,7 +412,7 @@ async function kitToEdit(
  * A kit they made, as they edit it (#1243): the version they last saved, then the tools of
  * theirs it doesn't hold, to add. Every item has the words it has for others.
  * What they wrote on their own copy, or on a tool of theirs it stands for, may
- * name people and never starts here. Null when it isn't theirs to edit.
+ * name people and never starts here, nor does an item that was taken down (#1248). Null when it isn't theirs to edit.
  */
 export const editing = query({
 	args: { kitId: v.string(), now: queryNowArg },
@@ -422,9 +423,9 @@ export const editing = query({
 			return null;
 		}
 		const { install, kit, version } = found;
-		const items: Infer<typeof editingItemValidator>[] = version.items.map(
-			(item) => ({ ...item, key: item.itemKey, picked: true })
-		);
+		const items: Infer<typeof editingItemValidator>[] = version.items
+			.filter(({ itemKey }) => !itemTakenDown(kit, itemKey))
+			.map((item) => ({ ...item, key: item.itemKey, picked: true }));
 		const inKit = new Set(version.items.map((item) => item.itemKey));
 		const theirs = install
 			? install.items.filter((entry) => entry.own)
@@ -484,7 +485,8 @@ export const editing = query({
  * link doesn't open it, until its maker sends it (`share.link`). Saving the
  * same words again makes no version, and going back to the ones on the shelf
  * leaves nothing to review. `closed` when it isn't theirs to edit, `changed`
- * when they saved another version after the one this started from.
+ * when they saved another version after the one this started from, or an item it
+ * has was taken down meanwhile.
  */
 export const saveVersion = mutation({
 	args: {
@@ -507,6 +509,9 @@ export const saveVersion = mutation({
 		const kept = keptKit(args, stableKeys(before));
 		if (!kept) {
 			return invalid;
+		}
+		if (holdsTakenDown(kit, kept)) {
+			return refused("changed");
 		}
 		if (sameKit(kept, saved)) {
 			return done;

@@ -91,6 +91,21 @@ export const reviewReasonValidator = v.union(
 	v.literal("substances")
 );
 
+/** Why a kit or an item was taken down (#1248): `KIT_TAKEDOWN_REASONS`. */
+export const takedownReasonValidator = v.union(
+	v.literal("child_safety"),
+	v.literal("eating_disorders"),
+	v.literal("illegal"),
+	v.literal("self_harm")
+);
+
+/** Any reason a maker can be given: a review's or a delisting's, or a takedown's. */
+export const whyReasonValidator = v.union(
+	...reviewReasonValidator.members,
+	v.literal("child_safety"),
+	v.literal("illegal")
+);
+
 /** What a review decides. */
 export const reviewOutcomeValidator = v.union(
 	v.literal("approved"),
@@ -167,15 +182,21 @@ export type ReviewNotice = Infer<typeof reviewNoticeValidator>;
 /**
  * What else is told in Your kits (#1247). To a maker: `delisted_by_report`, off
  * the shelf while someone looks; `delisted`, by the team, with why; `relisted`;
- * `submissions_paused`. To someone who reported a kit: `report_looked_at`, never
- * what came of it.
+ * `submissions_paused`; `taken_down` and `item_taken_down`, with why (#1248). To
+ * someone who reported a kit: `report_looked_at`, never what came of it. To
+ * someone who had a copy of what was taken down: `kit_removed` or
+ * `kit_item_removed`, never why.
  */
 export const standingNoticeValidator = v.union(
 	v.literal("delisted_by_report"),
 	v.literal("delisted"),
 	v.literal("relisted"),
 	v.literal("submissions_paused"),
-	v.literal("report_looked_at")
+	v.literal("report_looked_at"),
+	v.literal("taken_down"),
+	v.literal("item_taken_down"),
+	v.literal("kit_removed"),
+	v.literal("kit_item_removed")
 );
 export type StandingNotice = Infer<typeof standingNoticeValidator>;
 

@@ -5,6 +5,7 @@ import { localDay } from "../ai/context";
 import { contentAvailable } from "../kits/content";
 import { activeExercises, exerciseName } from "../kits/draftSources";
 import { keptKit, stableKeys } from "../kits/kept";
+import { itemTakenDown } from "../kits/links";
 import { keepsLive, savedVersion } from "../kits/read";
 import { callOffReview, decidedOn, kindSent } from "../kits/reviews";
 import { sameKit } from "../kits/updates";
@@ -308,6 +309,15 @@ export const enterVersion = adminMutation({
 		const credited = creditOf(partner, now);
 		const before = new Map(saved.items.map((item) => [item.itemKey, item]));
 		const kept = await keptEntry(ctx, args, before, kit.needs);
+		const takenDown = kept.items.find(({ itemKey }) =>
+			itemTakenDown(kit, itemKey)
+		);
+		if (takenDown) {
+			throw refuse(
+				"item_taken_down",
+				`"${takenDown.name}" was taken down: leave it out`
+			);
+		}
 		if (await justTurnedDown(ctx, kit, kept, credited)) {
 			throw refuse(
 				"unchanged",

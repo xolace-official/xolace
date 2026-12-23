@@ -14,7 +14,7 @@ import { beingErased } from "../memory/items";
 import { captureKit } from "./analytics";
 import { delistingOf } from "./delist";
 import { closed, done, refused } from "./installItems";
-import { sentLinkOf } from "./links";
+import { holdsTakenDown, sentLinkOf } from "./links";
 import { allThere } from "./make";
 import { keepsLive, ownKit } from "./read";
 import {
@@ -42,6 +42,7 @@ import { creditValidator, kitItemValidator } from "./validators";
  * was decided, is the one on the shelf or was delisted, and it or its credit needs a change
  * first. `rejected`: this kit, or one of theirs it was remixed from, was turned
  * down before it was ever listed, for good but for an appeal. `content_unavailable`: something an item opens is gone.
+ * `item_taken_down`: this version still has an item that was taken down (#1248).
  */
 export const submitRefusalValidator = v.union(
 	v.literal("age_required"),
@@ -50,7 +51,8 @@ export const submitRefusalValidator = v.union(
 	v.literal("rejected"),
 	v.literal("one_waiting"),
 	v.literal("already_reviewed"),
-	v.literal("content_unavailable")
+	v.literal("content_unavailable"),
+	v.literal("item_taken_down")
 );
 export type SubmitRefusal = Infer<typeof submitRefusalValidator>;
 
@@ -150,6 +152,9 @@ export async function whyNotSubmit(
 	if (await oneWaiting(ctx, profileId)) {
 		return "one_waiting";
 	}
+	if (holdsTakenDown(kit, version)) {
+		return "item_taken_down";
+	}
 	return (await allThere(ctx, profileId, version.items))
 		? null
 		: "content_unavailable";
@@ -174,7 +179,7 @@ export async function linkFixOnly(
 	);
 }
 
-/** Whether they have a fix of it to send for that: a version nobody has decided on. */
+/** Whether they have a fix of it to send for that: a version nobody has decided on, without what was taken down. */
 export async function linkFixToSend(
 	ctx: QueryCtx,
 	{ kit, version }: { kit: Doc<"kits">; version: Doc<"kit_versions"> }
@@ -182,6 +187,7 @@ export async function linkFixToSend(
 	return (
 		!kit.pendingReviewId &&
 		version._id !== kit.liveVersionId &&
+		!holdsTakenDown(kit, version) &&
 		!(await fixRejected(ctx, kit)) &&
 		(await decidedOnFix(ctx, kit))?.versionId !== version._id
 	);

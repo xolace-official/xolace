@@ -2,6 +2,7 @@ import type { Infer } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
 import { shownUnchecked } from "./installItems";
+import { itemTakenDown } from "./links";
 import { clientMaker, remixOf } from "./remix";
 import type {
 	clientItemValidator,
@@ -120,7 +121,9 @@ export async function kitCard(
 	return {
 		coverKey: version.coverKey,
 		id: kit._id,
-		itemKinds: version.items.map((i) => i.kind),
+		itemKinds: version.items
+			.filter(({ itemKey }) => !itemTakenDown(kit, itemKey))
+			.map((i) => i.kind),
 		...(unchecked ? { linkOnly: true as const } : {}),
 		maker: await clientMaker(
 			ctx,

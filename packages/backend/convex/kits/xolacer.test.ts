@@ -159,13 +159,15 @@ describe("a Xolacer's kit on the shelf", () => {
 		[
 			"had another kit taken down",
 			(u) =>
-				u.root.run(async (ctx) => {
-					const kits = await ctx.db.query("kits").collect();
-					const spare = kits.find(({ shelf }) => shelf === "none");
-					if (spare) {
-						await ctx.db.patch("kits", spare._id, { shelf: "taken_down" });
-					}
-				}),
+				(async () => {
+					const { kitId } = await submitted(u, { name: "Spare" });
+					await admin(u).mutation(api.admin.kitTakedowns.takeDown, {
+						kitId,
+						reason: "illegal",
+					});
+					// Lifting the pause doesn't give the mark back.
+					await admin(u).mutation(api.admin.kitTakedowns.lift, { kitId });
+				})(),
 		],
 	])("loses the vouched mark when its maker %s", async (_, change) => {
 		const { kitId, maker, other } = await xolacerWithKit();

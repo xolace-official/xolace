@@ -13,7 +13,7 @@ import {
 	sayableItem,
 	versionNumbered,
 } from "./installItems";
-import { keptFromAi, linkOnlyTo, mayRemix } from "./links";
+import { itemTakenDown, keptFromAi, linkOnlyTo, mayRemix } from "./links";
 import { itemsShown } from "./page";
 import type { draftToolValidator, KitItem } from "./validators";
 
@@ -239,7 +239,8 @@ async function remixedItem(
 /**
  * The original's items as a remix starts with them, in its order: the ones they
  * removed from their kit are there, not picked, and so is what's past a kit's
- * limit, since a copy keeps what its maker dropped (#1243). Left behind: the original
+ * limit, since a copy keeps what its maker dropped (#1243). Left behind: one that was
+ * taken down (#1248), the original
  * maker's notes ("why it helped me" is theirs to say) and their piece, which
  * only they can put in a kit. An item whose content is gone stays as a plain
  * item. One its maker dropped since a version that was delisted stays behind, as
@@ -268,6 +269,9 @@ export async function remixedItems(
 	const unchecked: string[] = [];
 	let room: number = KIT_LIMITS.itemsMax;
 	for (const item of await itemsShown(ctx, version, install, sayableItem)) {
+		if (itemTakenDown(kit, item.itemKey)) {
+			continue;
+		}
 		const entry = install.items.find((e) => e.itemKey === item.itemKey);
 		// A removed one is shown in the words of the version they have.
 		const from =

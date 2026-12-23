@@ -9,7 +9,7 @@ const CARDS_PAGE = 100;
 
 /**
  * The one kit purge (#1236). Uninstall, the data wipe, account deletion and
- * takedown (#1247) call `purgeInstall`; removing an item and item takedown call
+ * takedown (#1248) call `purgeInstall`; removing an item and item takedown call
  * `purgeItem`. Each takes the installed kit (or the item's entry) out of their
  * kits at once; a `kit_purges` row then takes, in scheduled batches, every
  * version of the tool chains with that install id and their item-lane entries,

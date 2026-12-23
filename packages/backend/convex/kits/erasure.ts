@@ -6,7 +6,7 @@ import { openLinkOf, withdrawLink } from "./links";
 import { neverShared } from "./neverShared";
 import { dropMakerTools } from "./ownTools";
 import { purgeInstall, purgeLeftOverTools, purgePage } from "./purge";
-import { drainDelistingNotes, drainReviews } from "./reviewErasure";
+import { drainReviews, drainStandingNotes } from "./reviewErasure";
 import { decidedVersions, stripVersion } from "./reviewRecord";
 import { withdrawKit } from "./withdraw";
 
@@ -147,13 +147,13 @@ async function dropUnsentVersions(
 	return changed;
 }
 
-/** What the team wrote to them on a review or a delisting. */
+/** What the team wrote to them on a review, a delisting or a takedown. */
 const drainStaffWords = async (
 	ctx: MutationCtx,
 	profileId: Id<"emotional_profiles">
 ): Promise<boolean> =>
 	(await drainReviews(ctx, profileId)) ||
-	(await drainDelistingNotes(ctx, profileId));
+	(await drainStandingNotes(ctx, profileId));
 
 /**
  * A data wipe, and account deletion's first step: a review that's waiting is
@@ -195,7 +195,12 @@ export async function drainUnsharedKits(
 			return true;
 		}
 	}
-	for (const shelf of ["listed", "delisted", "withdrawn"] as const) {
+	for (const shelf of [
+		"listed",
+		"delisted",
+		"withdrawn",
+		"taken_down",
+	] as const) {
 		for await (const kit of ctx.db
 			.query("kits")
 			.withIndex("by_maker_and_shelf", (q) =>

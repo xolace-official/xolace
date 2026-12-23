@@ -21,6 +21,7 @@ import { ESCALATION_HOLD_MS, escalatedRecently } from "../outreach/router";
 import { ownReadyPiece } from "./draftSources";
 import { closed, done, refused } from "./installItems";
 import {
+	holdsTakenDown,
 	kitLink,
 	linkByShareId,
 	linkedKit,
@@ -186,7 +187,8 @@ export const target = internalQuery({
 			const version =
 				kit.liveVersionId &&
 				(await ctx.db.get("kit_versions", kit.liveVersionId));
-			return version
+			// One with an item that was taken down goes to no one until it's changed (#1248).
+			return version && !holdsTakenDown(kit, version)
 				? {
 						kind: "made",
 						made: await madeKit(ctx, kit, version, profile._id),
@@ -244,7 +246,7 @@ export async function agreedToShare(
 		kit.shareCheck?.versionId === versionId
 			? await ctx.db.get("kit_versions", versionId)
 			: null;
-	if (!version) {
+	if (!version || holdsTakenDown(kit, version)) {
 		return null;
 	}
 	let { credit } = kit;

@@ -450,6 +450,25 @@ export const KIT_REVIEW_REASONS = {
 } as const;
 export type KitReviewReason = keyof typeof KIT_REVIEW_REASONS;
 
+/**
+ * Why a kit, or one item of it, was taken down (#1248, #1193): only what's banned
+ * for everyone, child safety and what's illegal. The maker reads these too.
+ */
+export const KIT_TAKEDOWN_REASONS = {
+	child_safety: "It puts children or teens at risk",
+	eating_disorders: KIT_REVIEW_REASONS.eating_disorders,
+	illegal: "It's against the law, or helps someone break it",
+	self_harm: KIT_REVIEW_REASONS.self_harm,
+} as const;
+export type KitTakedownReason = keyof typeof KIT_TAKEDOWN_REASONS;
+
+/** Every reason a maker may read, whatever was decided. */
+export const KIT_WHY_REASONS = {
+	...KIT_REVIEW_REASONS,
+	...KIT_TAKEDOWN_REASONS,
+} as const;
+export type KitWhyReason = keyof typeof KIT_WHY_REASONS;
+
 /** Reporting a kit, and what follows (#1247, #1193). */
 export const KIT_REPORT = {
 	/** This many delistings within `pauseWindowMs` pause a maker's submissions. */

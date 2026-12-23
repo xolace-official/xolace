@@ -41,6 +41,7 @@ const ERASED: Record<string, string> = {
 	kit_purges: "kits/purge.ts",
 	kit_reports: "kits/reportCases.ts",
 	kit_reviews: "kits/reviewErasure.ts",
+	kit_takedowns: "kits/standing.ts",
 	kits: "kits/erasure.ts",
 	letter_blocks: "letters/erasure.ts",
 	letter_profiles: "letters/erasure.ts",

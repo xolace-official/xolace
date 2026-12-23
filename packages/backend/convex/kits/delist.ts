@@ -1,7 +1,7 @@
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { checkContent } from "./goneContent";
-import { openLinkOf } from "./links";
+import { holdsTakenDown, openLinkOf } from "./links";
 import { noteStanding } from "./notices";
 import { callOffReview, lastSent } from "./reviews";
 import { liftForDismissed, pauseForDelistings } from "./standing";
@@ -16,7 +16,10 @@ import { leaveShelf } from "./withdraw";
  */
 
 /** The team's words to the maker, once an admin has looked. */
-type Why = Pick<Doc<"kit_delistings">, "admin" | "note" | "reason">;
+type Why = Pick<
+	Doc<"kit_delistings">,
+	"admin" | "note" | "reason" | "takedownId"
+>;
 
 export const delistingOf = async (
 	ctx: QueryCtx,
@@ -47,6 +50,29 @@ async function versionOthersHad(
 	return kit.liveVersionId;
 }
 
+/**
+ * The versions a kit off the shelf stands with once it's delisted or taken down:
+ * the one others had as its live one, and what its maker saved since behind it.
+ */
+export async function asOthersHad(
+	ctx: QueryCtx,
+	kit: Doc<"kits">
+): Promise<
+	Pick<Doc<"kits">, "coverKey" | "liveVersionId" | "pendingVersionId">
+> {
+	const { coverKey, liveVersionId, pendingVersionId } = kit;
+	const othersId =
+		kit.shelf === "none" ? await versionOthersHad(ctx, kit) : liveVersionId;
+	const others = othersId && (await ctx.db.get("kit_versions", othersId));
+	return others && othersId !== liveVersionId
+		? {
+				coverKey: others.coverKey,
+				liveVersionId: othersId,
+				pendingVersionId: liveVersionId,
+			}
+		: { coverKey, liveVersionId, pendingVersionId };
+}
+
 /** Marks what it said until now, so no copy of it reaches the model (`keptFromAi`). */
 async function markVersions(
 	ctx: MutationCtx,
@@ -68,7 +94,8 @@ async function markVersions(
 
 /**
  * Delists a kit that's on the shelf or shared by link, and tells its maker. With
- * no `why` a report did it, before anyone looked.
+ * no `why` a report did it, before anyone looked. One behind an item takedown is
+ * told of there (`./takedown.ts`).
  */
 export async function delistKit(
 	ctx: MutationCtx,
@@ -80,10 +107,7 @@ export async function delistKit(
 		return;
 	}
 	const at = Date.now();
-	const liveVersionId =
-		from === "listed" ? kit.liveVersionId : await versionOthersHad(ctx, kit);
-	const others =
-		liveVersionId && (await ctx.db.get("kit_versions", liveVersionId));
+	const stands = await asOthersHad(ctx, kit);
 	const delistingId = await ctx.db.insert("kit_delistings", {
 		...why,
 		at,
@@ -97,21 +121,14 @@ export async function delistKit(
 		await ctx.db.patch("kit_reviews", kit.pendingReviewId, { calledOff: true });
 	}
 	await leaveShelf(ctx, kit, "delisted");
-	await ctx.db.patch("kits", kit._id, {
-		delistingId,
-		...(others && liveVersionId !== kit.liveVersionId
-			? {
-					coverKey: others.coverKey,
-					liveVersionId,
-					pendingVersionId: kit.liveVersionId,
-				}
-			: {}),
-	});
-	await markVersions(ctx, kit._id, liveVersionId, at);
-	await noteStanding(ctx, kit, {
-		delistingId,
-		kind: why.admin ? "delisted" : "delisted_by_report",
-	});
+	await ctx.db.patch("kits", kit._id, { ...stands, delistingId });
+	await markVersions(ctx, kit._id, stands.liveVersionId, at);
+	if (!why.takedownId) {
+		await noteStanding(ctx, kit, {
+			delistingId,
+			kind: why.admin ? "delisted" : "delisted_by_report",
+		});
+	}
 	if (kit.makerUserId) {
 		await pauseForDelistings(ctx, kit.makerUserId, kit);
 	}
@@ -125,16 +142,19 @@ export async function upholdDelisting(
 	why: Why
 ): Promise<void> {
 	await ctx.db.patch("kit_delistings", delisting._id, why);
-	await noteStanding(ctx, kit, {
-		delistingId: delisting._id,
-		kind: "delisted",
-	});
+	if (!why.takedownId) {
+		await noteStanding(ctx, kit, {
+			delistingId: delisting._id,
+			kind: "delisted",
+		});
+	}
 }
 
 /**
  * What waited in the Queue when the kit was delisted waits again, as it did and
  * due when it was: its maker did nothing to lose it. Not once they saved another
- * version meanwhile, or sent anything since for this kit. Another kit of theirs
+ * version meanwhile, or sent anything since for this kit, nor with an item that
+ * was taken down in it. Another kit of theirs
  * may wait by now: two then do, rather than one lost without a word.
  */
 async function waitAgain(
@@ -145,8 +165,10 @@ async function waitAgain(
 	const review =
 		calledOffReviewId && (await ctx.db.get("kit_reviews", calledOffReviewId));
 	const newest = await versionsOf(ctx, kit._id).first();
+	const sent = review && (await ctx.db.get("kit_versions", review.versionId));
 	if (
-		!review ||
+		!(review && sent) ||
+		holdsTakenDown(kit, sent) ||
 		(newest && newest.createdAt > at) ||
 		(await lastSent(ctx, kit._id))?._id !== review._id
 	) {

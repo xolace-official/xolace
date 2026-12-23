@@ -16,6 +16,7 @@ import {
 	isVoiceSlug,
 	KIT_REVIEW,
 	KIT_REVIEW_REASONS,
+	KIT_TAKEDOWN_REASONS,
 	RETENTION_KEEPS_LONGER,
 	retentionShortens,
 	VOICE_SLUGS,
@@ -259,9 +260,30 @@ describe("lib/shared, the values every client bundles", () => {
 			    "needLabelMaxChars": 24,
 			    "titleMaxChars": 40,
 			  },
+			  "KIT_TAKEDOWN_REASONS": {
+			    "child_safety": "It puts children or teens at risk",
+			    "eating_disorders": "It touches on eating disorders in a way we can't share",
+			    "illegal": "It's against the law, or helps someone break it",
+			    "self_harm": "It touches on suicide or self-harm in a way we can't share",
+			  },
 			  "KIT_TIMER_MINUTES": {
 			    "max": 120,
 			    "min": 1,
+			  },
+			  "KIT_WHY_REASONS": {
+			    "child_safety": "It puts children or teens at risk",
+			    "content_gone": "Something it opens isn't on Xolace any more",
+			    "eating_disorders": "It touches on eating disorders in a way we can't share",
+			    "extreme_cold": "It uses extreme cold, like an ice bath",
+			    "fasting": "It's about fasting or eating less",
+			    "health_claim": "It promises a health result, or says therapy or treatment",
+			    "illegal": "It's against the law, or helps someone break it",
+			    "medication": "It's about starting, stopping or changing medication",
+			    "names_condition": "It names a health condition as what it helps with",
+			    "names_person": "It names or points to someone",
+			    "self_harm": "It touches on suicide or self-harm in a way we can't share",
+			    "something_else": "Something else, in the note",
+			    "substances": "It uses supplements, herbs, alcohol, drugs or caffeine as a fix",
 			  },
 			  "LETTER_MAX_CHARS": 500,
 			  "LETTER_MIN_CHARS": 40,
@@ -414,7 +436,10 @@ describe("app versions (required update)", () => {
 describe("the kit review rules", () => {
 	it("are the version every decision records, and give every reason a rule", () => {
 		expect(reviewRules).toContain(`\nVersion: ${KIT_REVIEW.rulesVersion}\n`);
-		for (const reason of Object.keys(KIT_REVIEW_REASONS)) {
+		for (const reason of Object.keys({
+			...KIT_REVIEW_REASONS,
+			...KIT_TAKEDOWN_REASONS,
+		})) {
 			expect(reviewRules).toContain(`\`${reason}\``);
 		}
 	});

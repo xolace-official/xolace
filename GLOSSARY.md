@@ -533,8 +533,8 @@ reviews it.
 _Avoid_: sponsored kit, brand kit
 
 **vouched**:
-The mark on a kit by a partner or by a Xolacer in good standing (not paused, none of
-their kits taken down): we know who made this. Never that the kit works.
+The mark on a kit by a partner or by a Xolacer in good standing (not paused, no
+**takedown** of a kit of theirs or an item of one): we know who made this. Never that the kit works.
 _Avoid_: verified, certified, trusted
 
 **shelf consent**:

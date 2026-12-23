@@ -49,6 +49,10 @@ fine.
 
 Reasons: `self_harm`, `eating_disorders`.
 
+What puts children or teens at risk, or breaks the law, breaks them too. Those two are
+reasons to take a kit down (`child_safety`, `illegal`), not to send one back: see "Taking
+a kit or an item down".
+
 ## 2. Not on the shelf
 
 - Fasting, or restricting food. `fasting`
@@ -121,3 +125,20 @@ If none of the reasons fits, use `something_else` and say what in the note.
 - Three delistings in 90 days pause its maker's submissions. Dismissing the report
   behind one takes it off that count.
 - The admin who made or entered a kit doesn't decide on reports about it.
+
+## Taking a kit or an item down
+
+- **Take down** is for four things only: `self_harm`, `eating_disorders`,
+  `child_safety` and `illegal`. For anything else, delist the kit. It's on the kit's page,
+  and on a report beside Uphold, which it closes as upheld.
+- You type the kit's name to confirm, because nothing brings back what goes.
+- **The whole kit** goes from the shelf and from every copy people have, and its link
+  closes for good.
+- **One item** goes from every copy too. If the kit still has that item, it's delisted
+  until a version without it passes review; relisting it by hand isn't offered.
+- People who had it are told it's gone, not why. Its maker reads the reason and the note.
+- Either one pauses its maker's submissions, and a Xolacer loses the mark on their kits.
+  Their other kits stay up.
+- An admin can pause a maker by hand, or lift a pause, from any of their kits. After a
+  lift, only later delistings count toward the next pause. It doesn't give the mark back.
+- The admin who made or entered a kit doesn't take it down, nor pause its maker.

@@ -17,7 +17,11 @@ export const adminTables = {
 			v.literal("kit_delist"),
 			v.literal("kit_relist"),
 			v.literal("kit_report_dismiss"),
-			v.literal("kit_report_uphold")
+			v.literal("kit_report_uphold"),
+			v.literal("kit_takedown"),
+			v.literal("kit_item_takedown"),
+			v.literal("kit_maker_pause"),
+			v.literal("kit_maker_lift")
 		),
 		adminClerkUserId: v.string(),
 		at: v.number(),
