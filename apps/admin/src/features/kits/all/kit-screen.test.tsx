@@ -173,6 +173,38 @@ describe("taking a kit off the shelf, and putting it back", () => {
 	});
 });
 
+describe("a maker's pause", () => {
+	const maker = (more: Partial<StaffKit["maker"]>): StaffKit["maker"] => ({
+		delistedAt: [],
+		past: { approved: 0, changesAsked: 0, rejected: 0 },
+		paused: true,
+		profileId: "p1" as Id<"emotional_profiles">,
+		takenDown: 0,
+		type: "user",
+		...more,
+	});
+
+	it("can be kept by hand only when the delistings gave it", async () => {
+		renderKit({ maker: maker({ pausedFor: "delistings" }) });
+		await userEvent.click(
+			screen.getByRole("button", { name: "Keep them paused" })
+		);
+		await userEvent.click(
+			screen.getByRole("button", { name: "Keep the pause" })
+		);
+		expect(server.sent).toEqual([
+			["admin/kitTakedowns:pause", { kitId: "k1" }],
+		]);
+		cleanup();
+
+		renderKit({ maker: maker({}) });
+		expect(
+			screen.getAllByRole("button").map(({ textContent }) => textContent)
+		).not.toContain("Keep them paused");
+		expect(screen.getByRole("button", { name: "Lift the pause" })).toBeTruthy();
+	});
+});
+
 describe("taking a kit down", () => {
 	const VERSION: StaffKit["versions"][number] = {
 		coverKey: "ember",

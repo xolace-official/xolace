@@ -146,6 +146,7 @@ If none of the reasons fits, use `something_else` and say what in the note.
   review until every item that came with it is out, reworded or not, and its name and "For
   when" line are their own. After an item takedown that's only the item. They can go on
   using theirs. One already in review can't be approved: ask for changes.
-- An admin can pause a maker by hand, or lift a pause, from any of their kits. After a
+- An admin can pause a maker by hand, or lift a pause, from any of their kits. A pause
+  their delistings gave can be kept by hand too: then dismissing a report doesn't lift it. After a
   lift, only later delistings count toward the next pause. It doesn't give the mark back.
 - The admin who made or entered a kit doesn't take it down, nor pause its maker.

@@ -714,6 +714,41 @@ describe("a kit someone made from one that was taken down", () => {
 });
 
 describe("a pause by hand", () => {
+	it("takes over one the delistings gave, so a dismissed report doesn't lift it", async () => {
+		const { maker, other } = await setUp();
+		const kits: Id<"kits">[] = [];
+		for (const name of ["One", "Two", "Three"]) {
+			kits.push(await listed(maker, { name }));
+		}
+		const [first, second, third] = kits as [Id<"kits">, Id<"kits">, Id<"kits">];
+		await delist(maker, first);
+		await delist(maker, second);
+		const caseId = await report(other, third);
+		const paused = async () =>
+			(await admin(maker).query(api.admin.kits.get, { kitId: third }))?.maker;
+		expect(await paused()).toMatchObject({
+			paused: true,
+			pausedFor: "delistings",
+		});
+
+		await pause(maker, third);
+		expect(await paused()).toMatchObject({ paused: true });
+		expect(await paused()).not.toMatchObject({ pausedFor: "delistings" });
+		await expectCode(() => pause(maker, third), "already_paused");
+		await admin(maker).mutation(api.admin.kitReports.dismiss, { caseId });
+
+		expect((await starting(maker, third))?.blocked).toBe("maker_paused");
+		expect(await audited(maker)).toEqual([
+			"kit_delist",
+			"kit_delist",
+			"kit_maker_pause",
+			"kit_report_dismiss",
+		]);
+		expect(
+			(await notices(maker)).filter(({ kind }) => kind === "submissions_paused")
+		).toHaveLength(1);
+	});
+
 	it("holds back submissions until it's lifted, and leaves earlier delistings behind", async () => {
 		const { maker } = await setUp();
 		const kits: Id<"kits">[] = [];

@@ -159,6 +159,8 @@ export const staffMakerValidator = v.object({
 		rejected: v.number(),
 	}),
 	paused: v.boolean(),
+	/** The rule that paused them, so a dismissed report can lift it; unset once an admin did (#1248). */
+	pausedFor: v.optional(v.literal("delistings")),
 	/** For their credits page; staff only. Absent on a team or partner kit. */
 	profileId: v.optional(v.id("emotional_profiles")),
 	/** Times a kit of theirs, or an item of one, was taken down. */
@@ -213,6 +215,7 @@ export async function staffMaker(
 			rejected: await decided("rejected"),
 		},
 		paused: standing?.pausedAt !== undefined,
+		pausedFor: standing?.pausedFor,
 		profileId,
 		takenDown: takedowns.length,
 	};

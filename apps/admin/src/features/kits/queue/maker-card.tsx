@@ -42,7 +42,11 @@ export function MakerCard({
 				</p>
 				{maker.paused ? (
 					<div>
-						<Badge variant="coral">Paused from submitting</Badge>
+						<Badge variant="coral">
+							{maker.pausedFor
+								? "Paused from submitting, by the delistings"
+								: "Paused from submitting"}
+						</Badge>
 					</div>
 				) : null}
 				{profileId ? (

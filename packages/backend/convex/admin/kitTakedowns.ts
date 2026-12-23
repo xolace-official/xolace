@@ -5,7 +5,12 @@ import { itemNamed } from "../kits/installItems";
 import { itemTakenDown } from "../kits/links";
 import { neverShared } from "../kits/neverShared";
 import { closeCase } from "../kits/reportCases";
-import { liftMaker, makerPaused, pauseMaker } from "../kits/standing";
+import {
+	liftMaker,
+	makerPaused,
+	pauseMaker,
+	standingOf,
+} from "../kits/standing";
 import { takeDownItem, takeDownKit } from "../kits/takedown";
 import { takedownReasonValidator } from "../kits/validators";
 import { adminMutation } from "../lib/adminAuth";
@@ -119,13 +124,16 @@ async function makerOf(
 	return { kit, makerId };
 }
 
-/** Holds back this kit's maker from the shelf until an admin lifts it. Their kits stay. */
+/**
+ * Holds back this kit's maker from the shelf until an admin lifts it. Their kits
+ * stay. A pause the rules gave becomes this admin's (`pauseMaker`).
+ */
 export const pause = adminMutation({
 	args: { kitId: v.id("kits") },
 	handler: async (ctx, { kitId }) => {
 		const { kit, makerId } = await makerOf(ctx, kitId);
-		if (await makerPaused(ctx, makerId)) {
-			throw refuse("already_paused", "This maker is paused already");
+		if ((await standingOf(ctx, makerId))?.pausedBy) {
+			throw refuse("already_paused", "An admin paused this maker already");
 		}
 		await pauseMaker(ctx, makerId, kit, { pausedBy: ctx.identity.subject });
 		await auditRow(ctx, kitId, "kit_maker_pause");
