@@ -33,6 +33,8 @@ export type PaywallSurface =
 	// session) and Today's kindling card with none (S16, "See how"). The spec keeps both on
 	// this one placement, so paywall_opened doesn't tell them apart.
 	| "kindling"
+	// The quiet line on a free user's kindling on Today (#1337), apart from the two above.
+	| "kindling_line"
 	// The Lantern reader's audio dock at the end of the 30s preview (#411).
 	| "library_audio"
 	// The insights screen's free-only "Unlock numbers" pill (#517, copy #513).

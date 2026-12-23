@@ -21,6 +21,8 @@ export interface Today {
 		openKindling: () => void;
 		talkForKindling: () => void;
 		seeKindlingPlus: () => void;
+		openPlusLine: () => void;
+		plusLineShown: () => void;
 		openTrack: (tile: RailTile) => void;
 		openExplore: () => void;
 		openMoment: (id: string) => void;
@@ -45,6 +47,8 @@ export interface Today {
 		};
 		kindling: KindlingView | null | undefined;
 		kindlingEmpty: KindlingEmptyMode | undefined;
+		/** The quiet Xolace+ line sits on the kindling. */
+		kindlingPlusLine: boolean;
 		campfire: CampfireView | null;
 		findingDue: boolean;
 		day: string;

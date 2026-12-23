@@ -146,6 +146,16 @@ export const devStates: readonly DevState[] = [
 		...today({ phase: "evening", theme: "dark" }),
 	},
 	{
+		id: "kindling-plus-line",
+		title: "Kindling, free: the quiet Xolace+ line",
+		...today({ free: true, phase: "day", plusLine: true }),
+	},
+	{
+		id: "kindling-plus-line-dark",
+		title: "Kindling, free: the quiet Xolace+ line, dark",
+		...today({ free: true, phase: "day", plusLine: true, theme: "dark" }),
+	},
+	{
 		id: "no-kindling",
 		title: "No kindling, Xolace+ or an open free week: none right now (Talk)",
 		...today({ empty: "open", kindling: "none", phase: "day" }),

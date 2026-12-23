@@ -24,6 +24,7 @@ import { campfireView } from "./campfire/campfire-model";
 import { heldEmptyMode, kindlingEmptyMode } from "./kindling/card-mode";
 import { kindlingView } from "./kindling/kindling-model";
 import { useKeptKindling } from "./kindling/use-kept-kindling";
+import { usePlusLine } from "./kindling/use-plus-line";
 import { momentView } from "./moments/moments-model";
 import { railTiles } from "./rail/rail-model";
 import { campfireSettled } from "./today-model";
@@ -74,6 +75,7 @@ export function useModules() {
 		withTry: true,
 	});
 	const { status } = usePlusEntitlement();
+	const plusLine = usePlusLine(active, status);
 	const settingUp = useQuery(api.paths.settingUp.get, { withFree: true });
 	const { week } = useKindlingWeek(status === "free");
 	const empty = kindlingEmptyMode({
@@ -103,6 +105,7 @@ export function useModules() {
 		),
 		kindling,
 		kindlingEmpty: heldEmptyMode(lastEmpty, empty),
+		plusLine,
 	};
 }
 

@@ -10,7 +10,7 @@ import { posthog } from "../posthog";
 
 /**
  * What the server tells PostHog about kindlings: made, notified, tended, closed.
- * The app sends taps and screens from `features/kindling/analytics.ts`. Events
+ * The app sends taps and screens from `lib/kindling-analytics.ts`. Events
  * and what they carry: `docs/analytics/kindling.md`. Rules for every feature:
  * `.agents/rules/analytics.md`.
  *

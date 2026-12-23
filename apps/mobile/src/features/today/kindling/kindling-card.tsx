@@ -12,6 +12,7 @@ import { KindlingEmpty } from "./kindling-empty";
 import { KindlingInfo } from "./kindling-info";
 import { KindlingLive } from "./kindling-live";
 import type { KindlingView } from "./kindling-model";
+import { KindlingPlusLine } from "./kindling-plus-line";
 import { SWAP, SwapLayer } from "./swap-layer";
 
 const PAD_X = 18;
@@ -56,6 +57,7 @@ export function KindlingCard({ width }: { width: number }) {
 	const { state } = useToday();
 	const { reduced, intro, waiting } = useTodayFrame();
 	const top = useSharedValue(0);
+	const bottom = useSharedValue(0);
 	const onScreen = useOnScreen(top, CARD_H);
 	const { kindling, kindlingEmpty } = state;
 	const mode = kindlingCardMode(kindling, kindlingEmpty);
@@ -75,7 +77,10 @@ export function KindlingCard({ width }: { width: number }) {
 		<EaseView
 			{...todayRiseProps(RISE_SLOT, intro, reduced, waiting)}
 			className="mx-4"
-			onLayout={(e) => top.set(e.nativeEvent.layout.y)}
+			onLayout={({ nativeEvent: { layout } }) => {
+				top.set(layout.y);
+				bottom.set(layout.y + layout.height);
+			}}
 			style={{ marginTop: MODULE_GAP }}
 		>
 			<Card
@@ -92,6 +97,7 @@ export function KindlingCard({ width }: { width: number }) {
 							reduced={reduced}
 						>
 							<Body
+								bottom={bottom}
 								kindling={lastLive}
 								layer={l.layer}
 								onScreen={onScreen}
@@ -107,19 +113,26 @@ export function KindlingCard({ width }: { width: number }) {
 }
 
 interface BodyProps {
+	bottom: SharedValue<number>;
 	kindling: KindlingView | null | undefined;
 	layer: Layer;
 	onScreen: SharedValue<boolean>;
 	width: number;
 }
 
-function Body({ layer, kindling, width, onScreen }: BodyProps) {
+function Body({ bottom, layer, kindling, width, onScreen }: BodyProps) {
+	const { state } = useToday();
 	if (layer === SKELETON) {
 		return <View style={{ height: CARD_H - PAD_Y * 2 }} />;
 	}
 	if (layer === "live") {
 		return kindling ? (
-			<KindlingLive kindling={kindling} onScreen={onScreen} width={width} />
+			<>
+				<KindlingLive kindling={kindling} onScreen={onScreen} width={width} />
+				{state.kindlingPlusLine ? (
+					<KindlingPlusLine bottom={bottom} key={kindling.id} />
+				) : null}
+			</>
 		) : null;
 	}
 	return <KindlingEmpty mode={layer} onScreen={onScreen} width={width} />;

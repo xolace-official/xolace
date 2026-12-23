@@ -9,10 +9,13 @@ import { usePlusEntitlement } from "@/features/purchases/use-plus-entitlement";
 import { useOffline } from "@/lib/connection/use-connection";
 import { HOUR_MS, useQueryNow } from "@/lib/convex/use-query-now";
 import { useStableQuery } from "@/lib/convex/use-stable-query";
+import {
+	trackKindlingOpened,
+	trackTwigStarted,
+} from "@/lib/kindling-analytics";
 import { goHome } from "@/lib/landing";
 import { trackLibrary } from "@/lib/library-analytics";
 import { trackOfferShown, trackOfferTapped } from "@/lib/piece-analytics";
-import { trackKindlingOpened, trackTwigStarted } from "./analytics";
 import { COPY } from "./copy";
 import type { Kindling } from "./kindling-data";
 import {

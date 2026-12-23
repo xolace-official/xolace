@@ -38,6 +38,21 @@ export function useOnScreen(
 	});
 }
 
+/** Whether a bottom edge has been laid out and sits above the fold. */
+export function useAboveFold(bottom: SharedValue<number>): boolean {
+	const { scrollY, viewH } = useTodayFrame();
+	const [above, setAbove] = useState(false);
+	useAnimatedReaction(
+		() => bottom.get() > scrollY.get() && bottom.get() < scrollY.get() + viewH,
+		(now, before) => {
+			if (now !== (before ?? false)) {
+				scheduleOnRN(setAbove, now);
+			}
+		}
+	);
+	return above;
+}
+
 export function useShown(onScreen: SharedValue<boolean>): boolean {
 	const [shown, setShown] = useState(true);
 	useAnimatedReaction(

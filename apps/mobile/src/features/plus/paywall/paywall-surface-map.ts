@@ -31,6 +31,7 @@ export const PAYWALL_SURFACE_FEATURE: Record<
 	intake: null,
 	intake_same_week: null,
 	kindling: "audio",
+	kindling_line: "audio",
 	kit_item: "audio",
 	library_audio: "audio",
 	mirror_landed: "insights",

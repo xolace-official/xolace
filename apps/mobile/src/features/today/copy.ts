@@ -143,6 +143,11 @@ export const COPY = {
 		of: (n: number) => ` of ${n} tended`,
 		open: "Open your kindling",
 		passed: "PASSED BY",
+		// Up to one a day is the limit on Xolace+: never "after every talk", nor one right now.
+		plusLine: {
+			hint: "Shows Xolace+",
+			text: "Up to one kindling a day with Xolace+",
+		},
 		seeIt: "See it",
 		title: "Your kindling",
 	},

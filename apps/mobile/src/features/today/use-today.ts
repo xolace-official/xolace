@@ -124,7 +124,8 @@ export function useTodayData(): Today {
 	const streak = useStreak(summary?.currentStreak, day, userId);
 	const intro = useIntro(day, userId);
 	const monthPrompt = useMonthPrompt(now);
-	const { campfire, campfireSettled, kindling, kindlingEmpty } = useModules();
+	const { campfire, campfireSettled, kindling, kindlingEmpty, plusLine } =
+		useModules();
 	const active = useQuery(api.sessions.getActive);
 	const lower = useLowerModules();
 	const moduleActions = useTodayActions();
@@ -132,6 +133,11 @@ export function useTodayData(): Today {
 	const finding = useFinding(now);
 
 	const pushOnce = usePushOnce();
+	const pressOnce = (push: () => void) =>
+		pushOnce(() => {
+			playSoftPress();
+			push();
+		});
 
 	return {
 		actions: {
@@ -140,26 +146,17 @@ export function useTodayData(): Today {
 			dismissFinding: finding.dismiss,
 			openDoor: (door) => pushOnce(() => router.push(DOOR_HREF[door])),
 			openHelp: () => router.push("/crisis-resources"),
-			openKindling: () =>
-				pushOnce(() => {
-					playSoftPress();
-					router.push("/kindling");
-				}),
+			openKindling: () => pressOnce(() => router.push("/kindling")),
+			openPlusLine: () => pressOnce(plusLine.open),
 			openStreak: () => router.navigate("/you"),
+			plusLineShown: plusLine.shown,
 			pressReflect: playSoftPress,
 			rekindle: () => {
 				spendSaver();
 			},
 			seeKindlingPlus: () =>
-				pushOnce(() => {
-					playSoftPress();
-					usePaywall.getState().open("kindling");
-				}),
-			talkForKindling: () =>
-				pushOnce(() => {
-					playSoftPress();
-					router.push(DOOR_HREF.talk);
-				}),
+				pressOnce(() => usePaywall.getState().open("kindling")),
+			talkForKindling: () => pressOnce(() => router.push(DOOR_HREF.talk)),
 		},
 		state: {
 			campfire,
@@ -176,6 +173,7 @@ export function useTodayData(): Today {
 			intro,
 			kindling,
 			kindlingEmpty,
+			kindlingPlusLine: plusLine.shows,
 			phase,
 			ready: todayReady({
 				campfireSettled,
