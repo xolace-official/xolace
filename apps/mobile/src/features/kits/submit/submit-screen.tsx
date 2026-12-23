@@ -53,7 +53,13 @@ export function SubmitScreen() {
 	const { actions, care, state } = useSubmitScreen();
 	const header = (
 		<Stack.Screen
-			options={{ ...useHeaderOptions("small"), title: KIT_SUBMIT.put }}
+			options={{
+				...useHeaderOptions("small"),
+				title:
+					state.phase === "ready" && state.start.update
+						? KIT_SUBMIT.putUpdate
+						: KIT_SUBMIT.put,
+			}}
 		/>
 	);
 	if (state.phase === "loading") {

@@ -11,6 +11,7 @@ export function FixtureKitPage({ state }: { state: KitPageState }) {
 			value={{
 				actions: {
 					add: () => undefined,
+					appeal: () => undefined,
 					didIt: () => undefined,
 					editItem: () => undefined,
 					editKit: () => undefined,

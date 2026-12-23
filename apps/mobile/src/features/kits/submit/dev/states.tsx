@@ -63,8 +63,63 @@ export const devStates: readonly DevState[] = [
 	{
 		id: "kit-submit-rejected",
 		options: SUBMIT,
-		Screen: () => <FixtureSubmit blocked="rejected" />,
-		title: "Put it on the shelf: the kit was turned down",
+		Screen: () => <FixtureSubmit blocked="rejected" canAppeal />,
+		title: "Put it on the shelf: turned down, with an appeal left",
+	},
+	{
+		id: "kit-shelf-changed",
+		options: PAGE,
+		Screen: () => (
+			<FixtureKitPage
+				state={{ ...THEIRS, canEdit: true, canSubmit: true, onShelf: true }}
+			/>
+		),
+		title: "Kit page: your shelf kit, with changes not sent",
+	},
+	{
+		id: "kit-update-rejected",
+		options: PAGE,
+		Screen: () => (
+			<FixtureKitPage
+				state={{
+					...THEIRS,
+					canEdit: true,
+					onShelf: true,
+					review: {
+						canAppeal: true,
+						note: "The new title promises too much.",
+						reason: "health_claim",
+						state: "update_rejected",
+					},
+				}}
+			/>
+		),
+		title: "Kit page: your shelf kit, new version turned down",
+	},
+	{
+		id: "kit-appeal-waiting",
+		options: PAGE,
+		Screen: () => (
+			<FixtureKitPage
+				state={{ ...THEIRS, review: { state: "appeal_waiting" } }}
+			/>
+		),
+		title: "Kit page: your own kit, another look",
+	},
+	{
+		id: "kit-content-asked",
+		options: PAGE,
+		Screen: () => (
+			<FixtureKitPage
+				state={{
+					...THEIRS,
+					canEdit: true,
+					onShelf: true,
+					review: { reason: "content_gone", state: "content_changes_asked" },
+				}}
+			/>
+		),
+		title: "Kit page: your shelf kit, one item gone",
 	},
 	{
 		id: "kit-in-review",

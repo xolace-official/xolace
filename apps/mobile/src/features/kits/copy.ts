@@ -129,43 +129,6 @@ export const KIT_PASTE = {
 	title: "Got a kit link?",
 } as const;
 
-/** Every string on "Your kits". */
-export const YOUR_KITS = {
-	closed: "Kits aren't available right now",
-	empty: "Kits you add show up here.",
-	find: "Find a kit",
-	installed: "Installed",
-	loading: "Loading your kits",
-	made: "Kits you made",
-	/** The permanent way into making one (#1239), once the offer has gone. */
-	make: "Make a kit",
-	/** A quiet note on kits of theirs others remixed: never who (#1239). */
-	remixed: (kit: string, times: number) =>
-		times === 1
-			? `Someone made their own kit from ${kit}.`
-			: `${times} more kits were made from ${kit}.`,
-	/** The team decided on a kit of theirs (#1244); why follows. */
-	reviewed: {
-		approved: (kit: string) => `${kit} is on the shelf.`,
-		changes_asked: (kit: string) => `We asked for a change to ${kit}.`,
-		rejected: (kit: string) => `${kit} isn't going on the shelf.`,
-	},
-	/** Where a made kit stands, by the server's `state`; one it doesn't know shows none. */
-	state: {
-		changes_asked: "Changes asked for",
-		delisted: "Off the shelf",
-		draft: "Draft",
-		in_review: "In review",
-		link_only: "Shared by link",
-		listed: "On the shelf",
-		rejected: "Not on the shelf",
-		taken_back: "Taken back",
-		taken_down: "Taken down",
-		withdrawn: "Not shared anymore",
-	},
-	title: "Your kits",
-} as const;
-
 /** The kit timer screen (#1235). */
 export const KIT_TIMER = {
 	close: "Stop the timer",

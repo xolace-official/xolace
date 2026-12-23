@@ -1,7 +1,7 @@
 import type { api } from "@xolace/backend/api";
 import type { FunctionReturnType } from "convex/server";
-import { YOUR_KITS } from "../copy";
 import { type DeviceContact, orphanFills } from "../items/device-fills";
+import { YOUR_KITS } from "./copy";
 
 type MineRead = FunctionReturnType<typeof api.kits.mine.list>;
 type MadeRead = FunctionReturnType<typeof api.kits.mine.made>;
@@ -17,8 +17,17 @@ export interface RemixNotice {
 	times: number;
 }
 
-const DECISIONS = ["approved", "changes_asked", "rejected"] as const;
-/** What the team decided on a kit of theirs, and why (#1244). */
+const DECISIONS = [
+	"approved",
+	"changes_asked",
+	"rejected",
+	"update_approved",
+	"update_changes_asked",
+	"update_rejected",
+	"appeal_rejected",
+	"content_changes_asked",
+] as const;
+/** What the team decided on a kit of theirs, a new version or an appeal, and why (#1244, #1245). */
 export interface ReviewNotice
 	extends Pick<NoticeRow, "kitName" | "note" | "reason"> {
 	id: string;

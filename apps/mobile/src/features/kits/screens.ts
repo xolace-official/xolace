@@ -1,4 +1,5 @@
 import { fitSheet, type RootScreen } from "@/lib/root-screen";
+import { APPEAL } from "./appeal/copy";
 import { KIT_SHELF } from "./shelf/copy";
 import { KIT_SUBMIT } from "./submit/copy";
 
@@ -69,6 +70,17 @@ export const kitsScreens: readonly RootScreen[] = [
 			headerShadowVisible: false,
 			headerShown: true,
 			title: KIT_SUBMIT.put,
+		},
+	},
+	// Their note to the team about a rejection (#1245).
+	{
+		capture: "blocked",
+		name: "kits/appeal",
+		options: {
+			headerBackButtonDisplayMode: "minimal",
+			headerShadowVisible: false,
+			headerShown: true,
+			title: APPEAL.title,
 		},
 	},
 	// A kit's item in their own words (#1243).

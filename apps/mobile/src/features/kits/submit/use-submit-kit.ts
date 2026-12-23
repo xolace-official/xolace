@@ -60,11 +60,8 @@ export function useSubmitKit(kitId: string): SubmitScreenData {
 	}, [focused]);
 
 	/** Says nothing over another screen once they've left. */
-	const say = (words: string, variant: "danger" | "warning" = "warning") => {
-		if (here.current) {
-			toast(words, { variant });
-		}
-	};
+	const say = (words: string, variant: "danger" | "warning" = "warning") =>
+		here.current && toast(words, { variant });
 
 	const change = (to: (shelf: ShelfKit) => ShelfKit) =>
 		setRead((now) =>
@@ -153,6 +150,8 @@ export function useSubmitKit(kitId: string): SubmitScreenData {
 					retry: () => load(),
 					surface: "kit_submission",
 				}),
+			appeal: () =>
+				router.push({ params: { kitId }, pathname: "/kits/appeal" }),
 			changeCredit: () => {
 				setRead({ phase: "loading" });
 				load(true);

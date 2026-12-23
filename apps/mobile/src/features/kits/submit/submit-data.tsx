@@ -7,6 +7,8 @@ export type SubmitState =
 	| { phase: "loading" | "failed" | "closed" }
 	/** It can't go up now, and why. */
 	| {
+			/** `rejected`, and they may still ask for another look (#1245). */
+			canAppeal?: boolean;
 			/** Another name or campus alone would do. */
 			creditHelps?: boolean;
 			phase: "blocked";
@@ -29,6 +31,8 @@ export type SubmitState =
 export interface SubmitScreenData {
 	actions: {
 		addBirthDate: () => void;
+		/** Opens the note to the team about a rejection (#1245). */
+		appeal: () => void;
 		/** Send a decided version again, with another name or campus. */
 		changeCredit: () => void;
 		closeCare: () => void;

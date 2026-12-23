@@ -68,6 +68,7 @@ export function KitMenu() {
 		installed,
 		isMaker,
 		neverShared,
+		onShelf,
 		sharing,
 	} = useReadyKit();
 	if (!(canShare || installed || sharing)) {
@@ -96,7 +97,7 @@ export function KitMenu() {
 						icon={ICONS.shelf}
 						onPress={actions.putOnShelf}
 					>
-						{KIT_SUBMIT.put}
+						{onShelf ? KIT_SUBMIT.putUpdate : KIT_SUBMIT.put}
 					</Stack.Toolbar.MenuAction>
 				) : null}
 				{canEdit ? (

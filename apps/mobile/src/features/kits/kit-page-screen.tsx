@@ -12,6 +12,7 @@ import { ShareCare } from "./share/share-care";
 import { KitMenu } from "./top/kit-menu";
 import { KitTop } from "./top/kit-top";
 import { ReviewNote } from "./top/review-note";
+import { UnlistedNote } from "./top/unlisted-note";
 import { UnsentNote } from "./top/unsent-note";
 
 /**
@@ -56,6 +57,7 @@ export function KitPageScreen() {
 				<KitTop />
 				<ReviewNote />
 				<UnsentNote />
+				<UnlistedNote />
 				<ItemCards />
 				<MakerCard />
 				<KitFooter />

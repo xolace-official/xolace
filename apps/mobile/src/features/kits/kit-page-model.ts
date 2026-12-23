@@ -8,25 +8,12 @@ import type { KitPageFrom } from "@/lib/kit-analytics";
 import { type DeviceContact, fillsFor } from "./items/device-fills";
 import type { KitPageState } from "./kit-page-data";
 import type { KitLinkOrigin } from "./link/kit-link-model";
+import { reviewShown } from "./review-state";
 
 type PageRead = FunctionReturnType<typeof api.kits.page.get>;
 export type InstalledKit = NonNullable<
 	Exclude<PageRead, { kind: "closed" }>["installed"]
 >;
-
-type ReviewRead = NonNullable<Exclude<PageRead, { kind: "closed" }>["review"]>;
-
-const REVIEW_STATES = ["waiting", "changes_asked", "rejected"] as const;
-/** Where a kit of theirs stands with the team, and why. */
-export interface KitReview extends Omit<ReviewRead, "state"> {
-	state: (typeof REVIEW_STATES)[number];
-}
-
-/** The review to show; null for none, or a state this build doesn't know. */
-function reviewShown(review: ReviewRead | undefined): KitReview | null {
-	const state = REVIEW_STATES.find((known) => known === review?.state);
-	return review && state ? { ...review, state } : null;
-}
 
 /**
  * What the page draws from `kits.page.get`: loading until it answers, closed
@@ -52,6 +39,7 @@ export function pageState(
 			kit: page.kit,
 			linkOnly,
 			neverShared: page.neverShared === true,
+			onShelf: page.onShelf === true,
 			phase: "ready",
 			review: reviewShown(page.review),
 			sharing: page.sharing === true,

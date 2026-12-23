@@ -22,7 +22,12 @@ export interface OpenKit {
 
 export type KitToSubmit =
 	| { phase: "loading" | "failed" | "closed" }
-	| { creditHelps?: boolean; phase: "blocked"; why: Blocked }
+	| {
+			canAppeal?: boolean;
+			creditHelps?: boolean;
+			phase: "blocked";
+			why: Blocked;
+	  }
 	| OpenKit;
 
 /**
@@ -41,6 +46,7 @@ export function useKitToSubmit(kitId: string) {
 		const start = await convex.query(api.kits.review.start, at);
 		if (start?.blocked && !(again && start.blocked === "already_reviewed")) {
 			return {
+				canAppeal: start.canAppeal,
 				creditHelps: start.creditHelps,
 				phase: "blocked",
 				why: start.blocked,

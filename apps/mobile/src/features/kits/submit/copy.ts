@@ -40,6 +40,8 @@ export const KIT_SUBMIT = {
 			title: "This one isn't going on the shelf",
 		},
 	},
+	/** `rejected`, while they may still ask about it (#1245). */
+	blockedAppeal: "You can ask us to look again, once.",
 	/** `already_reviewed`, when the team asked for changes: how they're named may be all of it. */
 	blockedCredit: {
 		body: "The team has already looked at this version. Change the kit, or how you're named on it, then send it again.",
@@ -89,12 +91,27 @@ export const KIT_SUBMIT = {
 	},
 	/** The menu's, and this screen's title. */
 	put: "Put it on the shelf",
+	/** The menu's, and this screen's title, for a new version of one that's on it (#1245). */
+	putUpdate: "Send your changes for review",
 	/** On their kit's page: where the review stands. */
 	review: {
 		again: "Send it again",
+		appeal: "Ask for another look",
+		appeal_rejected: {
+			body: "Someone else read it this time, so this is our last word on it. It's still yours to use.",
+			title: "We looked again, and it's still a no",
+		},
+		appeal_waiting: {
+			body: "Someone else on the team is reading it, within 3 days.",
+			title: "We're taking another look",
+		},
 		changes_asked: {
 			body: "Change it, then send it again.",
 			title: "We asked for a change",
+		},
+		content_changes_asked: {
+			body: "Swap it or take it out, then send your kit again. It stays on the shelf meanwhile.",
+			title: "One item is gone",
 		},
 		edit: "Edit your kit",
 		rejected: {
@@ -104,6 +121,18 @@ export const KIT_SUBMIT = {
 		takeBack: "Take it back",
 		takeBackDone: "You took it back",
 		takeBackFailed: "Couldn't take it back. Try again.",
+		update_changes_asked: {
+			body: "The version before stays on the shelf. Change yours, then send it again.",
+			title: "We asked for a change to your new version",
+		},
+		update_rejected: {
+			body: "The version before stays on the shelf. You can change yours and send that.",
+			title: "Your new version isn't going up",
+		},
+		update_waiting: {
+			body: "Someone on the team is reading it, within 3 days. People see the version before until then. To change it, take it back first.",
+			title: "New version in review",
+		},
 		waiting: {
 			body: "Someone on the team is reading it, within 3 days. To change it, take it back first.",
 			title: "In review",
@@ -136,6 +165,11 @@ export const KIT_SUBMIT = {
 	send: "Send it for review",
 	sending: "Checking and sending…",
 	sent: "Sent. We'll look within 3 days.",
+	/** On their shelf kit's page, once they've changed it (#1245). */
+	unlisted: {
+		body: "People still see the version before. Send yours when it's ready.",
+		title: "Your changes aren't on the shelf yet",
+	},
 	unread:
 		"Xolace couldn't look over the words this time. It tries again when you send it.",
 } as const;

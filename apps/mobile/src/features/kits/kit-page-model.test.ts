@@ -46,6 +46,7 @@ describe("pageState", () => {
 			kit: TEAM_KIT,
 			linkOnly: false,
 			neverShared: false,
+			onShelf: false,
 			phase: "ready",
 			review: null,
 			sharing: false,
@@ -78,6 +79,9 @@ describe("pageState", () => {
 				reason: "medication",
 				state: "changes_asked",
 			},
+		});
+		expect(page("update_rejected")).toMatchObject({
+			review: { state: "update_rejected" },
 		});
 		expect(page("escalated")).toMatchObject({ review: null });
 	});

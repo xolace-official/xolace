@@ -90,6 +90,14 @@ export function useKitPage(at: KitAt, from: KitPageFrom): KitPageScreenData {
 					acknowledgedUnreviewed: unchecked,
 					source: installSource(at),
 				}),
+			appeal: () => {
+				if (read.phase === "ready") {
+					router.push({
+						params: { kitId: read.kit.id },
+						pathname: "/kits/appeal",
+					});
+				}
+			},
 			didIt: plain.didIt,
 			editItem: ({ itemKey }) => {
 				if (read.phase === "ready") {

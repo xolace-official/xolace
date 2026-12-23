@@ -60,6 +60,7 @@ describe("what the team decided on their kits", () => {
 			news("n3", "b", "rejected", "It names your sister"),
 			news("n2", "a", "changes_asked", "Which tea?"),
 			news("n1", "a", "remixed"),
+			news("n0", "c", "update_rejected"),
 		];
 		expect(reviewNotices(notices)).toEqual([
 			{ id: "n4", kind: "approved", kitId: "a", kitName: "Kit a" },
@@ -70,10 +71,11 @@ describe("what the team decided on their kits", () => {
 				kitName: "Kit b",
 				note: "It names your sister",
 			},
+			{ id: "n0", kind: "update_rejected", kitId: "c", kitName: "Kit c" },
 		]);
 		expect(remixNotices(notices)).toEqual([{ kitName: "Kit a", times: 1 }]);
 		// All of them are seen, the older one the latest stands for too.
-		expect(knownNotices([...notices, news("n0", "a", "featured")])).toEqual(
+		expect(knownNotices([...notices, news("n5", "a", "featured")])).toEqual(
 			notices
 		);
 	});

@@ -191,6 +191,7 @@ export const FOUND: Extract<KitPageState, { phase: "ready" }> = {
 	kit: TEAM_KIT,
 	linkOnly: false,
 	neverShared: false,
+	onShelf: false,
 	phase: "ready",
 	review: null,
 	sharing: false,

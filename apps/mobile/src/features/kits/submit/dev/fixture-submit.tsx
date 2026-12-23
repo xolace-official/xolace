@@ -49,12 +49,14 @@ export const FLAGGED: Wording = {
 /** Shelf consent on a fixed kit: changing and agreeing work, sending does nothing. */
 export function FixtureSubmit({
 	blocked,
+	canAppeal,
 	care = false,
 	creditHelps,
 	looking = false,
 	wording,
 }: {
 	blocked?: Blocked;
+	canAppeal?: boolean;
 	care?: boolean;
 	creditHelps?: boolean;
 	looking?: boolean;
@@ -69,7 +71,7 @@ export function FixtureSubmit({
 		licence: false,
 	});
 	const state: SubmitState = blocked
-		? { creditHelps, phase: "blocked", why: blocked }
+		? { canAppeal, creditHelps, phase: "blocked", why: blocked }
 		: {
 				campus,
 				consents,
@@ -92,6 +94,7 @@ export function FixtureSubmit({
 			value={{
 				actions: {
 					addBirthDate: () => undefined,
+					appeal: () => undefined,
 					changeCredit: () => undefined,
 					closeCare: () => undefined,
 					editKit: () => undefined,

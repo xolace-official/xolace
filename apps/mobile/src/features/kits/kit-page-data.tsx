@@ -6,12 +6,8 @@ import type {
 import type { KitPageFrom } from "@/lib/kit-analytics";
 import type { DeviceFills } from "./items/device-fills";
 import type { ReachOutFill } from "./items/plain-item-model";
-import type {
-	InstalledKit,
-	KitAt,
-	KitChange,
-	KitReview,
-} from "./kit-page-model";
+import type { InstalledKit, KitAt, KitChange } from "./kit-page-model";
+import type { KitReview } from "./review-state";
 import type { ShareKit } from "./share/use-share-kit";
 import { useKitPage } from "./use-kit-page";
 
@@ -39,6 +35,8 @@ export type KitPageState =
 			linkOnly: boolean;
 			/** A kit of theirs no one else ever had: removing it deletes it. */
 			neverShared: boolean;
+			/** A kit of theirs that's on the shelf: their changes go up by review (#1245). */
+			onShelf: boolean;
 			/** Its last review, when that isn't an approval: theirs alone (#1244). */
 			review: KitReview | null;
 			/** A kit of theirs whose link is open. */
@@ -55,6 +53,8 @@ export interface KitPageScreenData {
 	actions: {
 		/** Adds the kit; one that's unchecked, after its alert (`top/unchecked.ts`). */
 		add: () => void;
+		/** Opens the note to the team about a rejection (#1245). */
+		appeal: () => void;
 		/** "I did it" on a plain item: marks its tool used. */
 		didIt: (item: KitPageItem) => void;
 		/** Opens the sheet that fills (or changes) a reach out slot. */
