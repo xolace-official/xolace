@@ -46,9 +46,29 @@ export function pageState(
 			sharing: page.sharing === true,
 			unchecked: linkOnly && !page.isMaker,
 			unsent: page.unsent === true,
+			...(page.xolacerProfileId
+				? { xolacerProfileId: page.xolacerProfileId }
+				: {}),
 		};
 	}
 	return { phase: "closed" };
+}
+
+/**
+ * How a maker takes their kit back from the page's menu (#1246): off the shelf,
+ * its link with it, or by closing the link of one that's only shared.
+ */
+export function takeOut({
+	onShelf,
+	sharing,
+}: {
+	onShelf: boolean;
+	sharing: boolean;
+}): "link" | "shelf" | null {
+	if (onShelf) {
+		return "shelf";
+	}
+	return sharing ? "link" : null;
 }
 
 /**

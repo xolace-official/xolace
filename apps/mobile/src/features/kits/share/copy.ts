@@ -12,6 +12,16 @@ export const KIT_SHARE = {
 	failed: "Couldn't get the link. Try again.",
 	getting: "Getting the link…",
 	invalidName: "Just your first name: one word, in letters.",
+	/** Taking a kit of theirs off the shelf, from its menu (#1246). */
+	offShelf: {
+		body: "No one new can find it, and its link stops working for good. People who added it keep their copy, without your name. To put it back, you send it for review again.",
+		button: "Take it off the shelf",
+		cancel: "Cancel",
+		confirm: "Take it off",
+		done: "It's off the shelf",
+		failed: "Couldn't take it off the shelf. Try again.",
+		title: "Take this kit off the shelf?",
+	},
 	/** The menu's, and the "lighter day" offer's; the page's button is `share`. */
 	send: "Send a link",
 	share: "Share",

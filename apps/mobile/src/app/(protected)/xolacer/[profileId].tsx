@@ -2,6 +2,7 @@ import { useLocalSearchParams, usePathname, useRouter } from "expo-router";
 import { XolacerData } from "@/features/connect/xolacer/xolacer-data";
 import { XolacerScreen } from "@/features/connect/xolacer/xolacer-screen";
 import { concernParams } from "@/features/feedback/feedback-model";
+import { XolacerKits } from "@/features/kits/maker/xolacer-kits";
 
 export default function XolacerProfileRoute() {
 	const { profileId, specialty, stepId } = useLocalSearchParams<{
@@ -21,7 +22,7 @@ export default function XolacerProfileRoute() {
 			}
 			route={{ profileId, specialty, stepId }}
 		>
-			<XolacerScreen />
+			<XolacerScreen Kits={XolacerKits} />
 		</XolacerData>
 	);
 }

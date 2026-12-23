@@ -8,6 +8,7 @@ import { Stack } from "expo-router";
 import { Alert } from "react-native";
 import { KIT_PAGE } from "../copy";
 import { useKitPageScreen, useReadyKit } from "../kit-page-data";
+import { takeOut } from "../kit-page-model";
 import { KIT_SHARE } from "../share/copy";
 import { KIT_SUBMIT } from "../submit/copy";
 
@@ -55,8 +56,8 @@ const confirmed = (copy: Confirm, onPress: () => void) =>
  * The page's ⋯ menu, when there's something in it. Send a link, where they may
  * (#1240), and on a kit of theirs, Put it on the shelf (#1244). On their copy: Make your own from this (#1239), not on a kit they
  * made, which they Edit instead (#1243); and Remove from my kits, disabled while a change to their copy runs
- * (#1236). On a kit of theirs with a link: Stop sharing. The last two confirm
- * first. Report joins with #1247.
+ * (#1236). On a kit of theirs: Take it off the shelf (#1246), or with only a
+ * link, Stop sharing. The last two confirm first. Report joins with #1247.
  */
 export function KitMenu() {
 	const { actions, share } = useKitPageScreen();
@@ -71,9 +72,11 @@ export function KitMenu() {
 		onShelf,
 		sharing,
 	} = useReadyKit();
-	if (!(canShare || installed || sharing)) {
+	const out = takeOut({ onShelf, sharing });
+	if (!(canShare || installed || out)) {
 		return null;
 	}
+	const taking = out && (out === "shelf" ? KIT_SHARE.offShelf : KIT_SHARE.stop);
 	const removing = changing?.kind === "kit";
 	const { body, bodyMade, bodyMadeShared, ...removal } = KIT_PAGE.remove;
 	const madeBody = neverShared ? bodyMade : bodyMadeShared;
@@ -110,13 +113,13 @@ export function KitMenu() {
 						{KIT_PAGE.menu.makeYourOwn}
 					</Stack.Toolbar.MenuAction>
 				) : null}
-				{sharing ? (
+				{taking ? (
 					<Stack.Toolbar.MenuAction
 						destructive
 						icon={ICONS.stop}
-						onPress={() => confirmed(KIT_SHARE.stop, actions.stopSharing)}
+						onPress={() => confirmed(taking, actions.stopSharing)}
 					>
-						{KIT_SHARE.stop.button}
+						{taking.button}
 					</Stack.Toolbar.MenuAction>
 				) : null}
 				{installed ? (

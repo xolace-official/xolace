@@ -10,7 +10,12 @@ import { forgetContacts, useReachOutMemory } from "./items/reach-out-memory";
 import { useOpenKitItem } from "./items/use-open-kit-item";
 import { usePlainItems } from "./items/use-plain-items";
 import type { KitPageScreenData } from "./kit-page-data";
-import { installSource, type KitAt, pageState } from "./kit-page-model";
+import {
+	installSource,
+	type KitAt,
+	pageState,
+	takeOut,
+} from "./kit-page-model";
 import { useShareKit } from "./share/use-share-kit";
 import { useStopSharing } from "./share/use-stop-sharing";
 import { useAddKit } from "./use-add-kit";
@@ -118,6 +123,14 @@ export function useKitPage(at: KitAt, from: KitPageFrom): KitPageScreenData {
 			fillReachOut: plain.fillReachOut,
 			getHelp: () => router.push("/crisis-resources"),
 			openItem,
+			openMaker: () => {
+				if (read.phase === "ready" && read.xolacerProfileId) {
+					router.push({
+						params: { profileId: read.xolacerProfileId },
+						pathname: "/xolacer/[profileId]",
+					});
+				}
+			},
 			putOnShelf: () => {
 				if (read.phase === "ready") {
 					router.push({
@@ -142,7 +155,7 @@ export function useKitPage(at: KitAt, from: KitPageFrom): KitPageScreenData {
 			startTimer: plain.startTimer,
 			stopSharing: () => {
 				if (read.phase === "ready") {
-					stopSharing(read.kit.id);
+					stopSharing(read.kit.id, takeOut(read) ?? "link");
 				}
 			},
 			takeBack: () => {

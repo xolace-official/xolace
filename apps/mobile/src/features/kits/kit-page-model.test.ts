@@ -1,3 +1,4 @@
+import type { Id } from "@xolace/backend/dataModel";
 import { describe, expect, it } from "vitest";
 import type { KitPageItem } from "@/components/support-kit/support-kit-model";
 import {
@@ -20,10 +21,20 @@ import {
 	itemOpen,
 	kitPageFrom,
 	pageState,
+	takeOut,
 	toolFor,
 } from "./kit-page-model";
 import { reviewBody } from "./review-state";
 import { KIT_SUBMIT } from "./submit/copy";
+
+describe("takeOut", () => {
+	it("offers a maker one way to take their kit back: off the shelf, or its link closed", () => {
+		expect(takeOut({ onShelf: true, sharing: false })).toBe("shelf");
+		expect(takeOut({ onShelf: true, sharing: true })).toBe("shelf");
+		expect(takeOut({ onShelf: false, sharing: true })).toBe("link");
+		expect(takeOut({ onShelf: false, sharing: false })).toBeNull();
+	});
+});
 
 describe("pageState", () => {
 	it("is loading until the read answers", () => {
@@ -65,6 +76,20 @@ describe("pageState", () => {
 				kit: TEAM_KIT,
 			})
 		).toMatchObject({ installed: INSTALLED, phase: "ready" });
+	});
+
+	it("leads to a Xolacer's profile only when the server says whose it is", () => {
+		const page = {
+			canShare: true,
+			isMaker: false,
+			kind: "shelf" as const,
+			kit: XOLACER_KIT,
+		};
+		const profileId = "profile_ama" as Id<"emotional_profiles">;
+		expect(pageState({ ...page, xolacerProfileId: profileId })).toMatchObject({
+			xolacerProfileId: profileId,
+		});
+		expect(pageState(page)).not.toHaveProperty("xolacerProfileId");
 	});
 
 	it("says where their kit stands with the team, and nothing for a state it doesn't know", () => {

@@ -1,3 +1,4 @@
+import type { Id } from "@xolace/backend/dataModel";
 import type { DevState } from "@/dev/dev-state";
 import { FixtureKitPage } from "./fixture-kit-page";
 import { FixtureShareAsk } from "./fixture-share-ask";
@@ -32,7 +33,15 @@ export const devStates: readonly DevState[] = [
 	{
 		id: "kit-xolacer",
 		options: PAGE,
-		Screen: () => <FixtureKitPage state={{ ...FOUND, kit: XOLACER_KIT }} />,
+		Screen: () => (
+			<FixtureKitPage
+				state={{
+					...FOUND,
+					kit: XOLACER_KIT,
+					xolacerProfileId: "profile_ama" as Id<"emotional_profiles">,
+				}}
+			/>
+		),
 		title: "Kit page: a Xolacer's, unknown cover and item kind",
 	},
 	{
@@ -119,9 +128,16 @@ export const devStates: readonly DevState[] = [
 		id: "kit-yours",
 		options: PAGE,
 		Screen: () => (
-			<FixtureKitPage state={{ ...FOUND, isMaker: true, kit: XOLACER_KIT }} />
+			<FixtureKitPage
+				state={{
+					...FOUND,
+					isMaker: true,
+					kit: XOLACER_KIT,
+					onShelf: true,
+				}}
+			/>
 		),
-		title: "Kit page: your own kit",
+		title: "Kit page: your own kit, on the shelf",
 	},
 	{
 		id: "kit-installed",

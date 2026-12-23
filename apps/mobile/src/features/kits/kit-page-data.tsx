@@ -1,3 +1,4 @@
+import type { Id } from "@xolace/backend/dataModel";
 import { createContext, type ReactNode, use } from "react";
 import type {
 	KitPageItem,
@@ -49,6 +50,8 @@ export type KitPageState =
 			unchecked: boolean;
 			/** Their changes aren't out: its link still opens the version before (#1243). */
 			unsent: boolean;
+			/** The Xolacer who made it, when their profile opens for this person (#1246). */
+			xolacerProfileId?: Id<"emotional_profiles">;
 	  };
 
 export interface KitPageScreenData {
@@ -66,6 +69,8 @@ export interface KitPageScreenData {
 		/** Opens the maker on a kit of theirs, to change it (#1243). */
 		editKit: () => void;
 		getHelp: () => void;
+		/** Opens the profile of the Xolacer who made it, with their other kits (#1246). */
+		openMaker: () => void;
 		/** Opens what the item points at; a no-op for one that opens nothing. */
 		openItem: (item: KitPageItem) => void;
 		/** Opens the shelf consent (#1244): "Put it on the shelf". */
@@ -86,7 +91,10 @@ export interface KitPageScreenData {
 		) => void;
 		/** Their own minutes for a timer item. */
 		setTimerMinutes: (item: KitPageItem, minutes: number) => void;
-		/** Closes their kit's link for good, after the menu's confirm (#1240). */
+		/**
+		 * Closes their kit's link for good, after the menu's confirm (#1240). On the
+		 * shelf, it leaves that too (#1246).
+		 */
 		stopSharing: () => void;
 		/** Runs a timer item for these minutes, on its own screen. */
 		startTimer: (item: KitPageItem, minutes: number) => void;

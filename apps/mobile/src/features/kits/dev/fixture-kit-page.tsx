@@ -18,6 +18,7 @@ export function FixtureKitPage({ state }: { state: KitPageState }) {
 					fillReachOut: () => undefined,
 					getHelp: () => router.push("/crisis-resources"),
 					openItem: () => undefined,
+					openMaker: () => undefined,
 					putOnShelf: () => undefined,
 					reachOut: () => undefined,
 					remix: () => undefined,
