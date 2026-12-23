@@ -8,7 +8,7 @@ import { useAppStore } from "@/store/store";
 type OfferContext = FunctionReturnType<typeof api.plusOffers.offerContext>;
 
 /**
- * What `pitchAllowed` goes by: the server's half and this phone's. `facts` is
+ * What `pitchAllowed` and `pitchesRest` go by: the server's half and this phone's. `facts` is
  * null for a user on Plus and while the server hasn't answered, so nothing is
  * pitched then. `context` is the server's answer as it came. `ask` false leaves
  * the server alone.

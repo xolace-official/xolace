@@ -2,7 +2,7 @@
  * The quiet Xolace+ line on a free user's kindling on Today (#1337). Failure
  * modes: it sells to someone it mustn't (on Plus, not known to be free, under a
  * safeguard, on a kindling the server says no for, in a cooldown or full stop);
- * it comes and goes as sessions pass; its paywall opens can't be told apart, or
+ * someone who talks every few days hardly sees it; its paywall opens can't be told apart, or
  * ask for a kindling the user already has.
  */
 import { getFunctionName } from "convex/server";
@@ -146,16 +146,11 @@ describe("the Xolace+ line on Today's kindling", () => {
 		["the server says no for it", { active: kindling("k1") }],
 		["the pitch rules haven't loaded", { offer: undefined }],
 		["a safeguard is active", { offer: { ...OFFER, safeguardActive: true } }],
-	])("doesn't show while %s, seen before or not", (_, change) => {
+	])("doesn't show while %s", (_, change) => {
 		Object.assign(world, change);
-		const fresh = today();
-		expect(shows(fresh)).toBe(false);
-		fresh.unmount();
-
-		world.kept.set("today-plus-line-kindling", "k1");
-		const seen = today();
-		expect(shows(seen)).toBe(false);
-		seen.unmount();
+		const t = today();
+		expect(shows(t)).toBe(false);
+		t.unmount();
 	});
 
 	it("rests a week after a pitch is dismissed, then comes back", () => {
@@ -188,49 +183,49 @@ describe("the Xolace+ line on Today's kindling", () => {
 		t.unmount();
 	});
 
-	it.each([
-		["a pitch", { device: "s1", gift: null }],
-		["a gift offer", { device: null, gift: "s1" }],
-	])(
-		"waits its turn after %s in the last session, but once seen stays as sessions pass",
-		(_, { device, gift }) => {
-			world.device = { ...world.device, plusOfferShownSessionId: device };
-			world.offer = { ...OFFER, giftOfferSessionId: gift };
-			const t = today();
-			expect(shows(t)).toBe(false);
-
-			world.offer = {
-				...OFFER,
-				giftOfferSessionId: gift,
-				previousSessionId: "s2",
-				sessionId: "s3",
-			};
-			expect(shows(t)).toBe(true);
-			see(t);
-
-			// The next offer shows in s3, then a session starts after it.
+	it("comes back once the cooldown ends for someone who talks every few days, though a pitch showed last session", () => {
+		const t = today();
+		see(t);
+		// Every session end pitches, and they dismiss the first.
+		const atSession = (days: number, session: number, id: string) => {
+			world.active = kindling(id, true);
 			world.device = {
 				...world.device,
-				plusOfferShownSessionId: device && "s3",
+				plusOfferDismissalCount: 1,
+				plusOfferLastDismissedAt: { session_close: NOW },
+				plusOfferShownSessionId: `s${session}`,
 			};
 			world.offer = {
 				...OFFER,
-				giftOfferSessionId: gift && "s3",
-				previousSessionId: "s3",
-				sessionId: "s4",
+				now: NOW + days * DAY,
+				previousSessionId: `s${session - 1}`,
+				sessionId: `s${session}`,
 			};
-			expect(shows(t)).toBe(true);
-			t.unmount();
+			const shown = shows(t);
+			world.offer = {
+				...world.offer,
+				previousSessionId: `s${session}`,
+				sessionId: `s${session + 1}`,
+			};
+			return [shown, shows(t)];
+		};
+		expect(atSession(0, 2, "k1")).toEqual([false, false]);
+		expect(atSession(5, 3, "k1")).toEqual([false, false]);
+		expect(atSession(9, 4, "k2")).toEqual([true, true]);
+		posthog.capture.mockClear();
+		see(t);
+		expect(posthog.capture).toHaveBeenCalledTimes(1);
+		expect(atSession(15, 5, "k2")).toEqual([true, true]);
+		expect(atSession(19, 6, "k3")).toEqual([true, true]);
+		t.unmount();
+	});
 
-			const relaunched = today();
-			expect(shows(relaunched)).toBe(true);
-
-			// A new kindling's line waits its turn again.
-			world.active = kindling("k2", true);
-			expect(shows(relaunched)).toBe(false);
-			relaunched.unmount();
-		}
-	);
+	it.each(["s1", "s2"])("shows though a gift offer showed in %s", (gift) => {
+		world.offer = { ...OFFER, giftOfferSessionId: gift };
+		const t = today();
+		expect(shows(t)).toBe(true);
+		t.unmount();
+	});
 
 	it("tells PostHog it was seen once per kindling, across returns and launches", () => {
 		const t = today();

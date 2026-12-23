@@ -51,8 +51,10 @@ stay so the counts compare with their own past; don't add another.
 ## The Xolace+ line on Today
 
 A free user's kindling on Today can carry one quiet line that opens the paywall (#1337).
-It follows the pitch rules (`pitchAllowed`, `features/purchases/plus-offer-policy.ts`) but
-isn't a pitch: it sends no `plus_offer_shown`, and closing its paywall is no dismissal.
+It rests when pitches do (`pitchesRest`, `features/purchases/plus-offer-policy.ts`: a
+safeguard, the week after a dismissal, the full stop) and stays off a kindling after any
+crisis since (`mayCarryPlusLine`, `convex/paths.ts`). It isn't a pitch: it can show in
+sessions running, sends no `plus_offer_shown`, and closing its paywall is no dismissal.
 Only a free user sees it, so its events carry no `tier`.
 
 | Event | When | Properties |

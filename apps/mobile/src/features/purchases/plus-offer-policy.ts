@@ -103,27 +103,31 @@ export interface PitchContext {
 }
 
 /**
- * Whether Xolace may pitch Xolace+ now: at the end of a session, or on Today's
- * kindling. `sessionId` is the session in play; with it and `previousSessionId`
- * null, the once-a-session rules have nothing to go by and only the safeguard,
- * the cooldown and the full stop decide.
+ * Whether every mention of Xolace+ is resting: under a safeguard, in the week
+ * after a pitch is dismissed, or in the full stop. All that Today's line goes by
+ * (#1337).
  */
-export function pitchAllowed(c: PitchContext): boolean {
-	if (c.safeguardActive) {
-		return false;
-	}
+export function pitchesRest(c: PitchContext): boolean {
 	const stopped =
 		c.dismissalCount >= PLUS_OFFER_DISMISSAL_LIMIT &&
 		c.fullStopSince !== null &&
 		c.now - c.fullStopSince < PLUS_OFFER_FULL_STOP_MS;
-	const shownThis = c.sessionId !== null && c.shownSessionId === c.sessionId;
-	const shownLast =
-		c.previousSessionId !== null && c.shownSessionId === c.previousSessionId;
 	const cooling =
 		c.lastDismissedAt !== undefined &&
 		c.now - c.lastDismissedAt < PLUS_OFFER_COOLDOWN_MS;
+	return c.safeguardActive || stopped || cooling;
+}
+
+/**
+ * Whether the end of a session may pitch Xolace+: not while pitches rest, not
+ * two sessions running, and not beside or right after a gift offer.
+ */
+export function pitchAllowed(c: PitchContext): boolean {
+	const shownThis = c.sessionId !== null && c.shownSessionId === c.sessionId;
+	const shownLast =
+		c.previousSessionId !== null && c.shownSessionId === c.previousSessionId;
 	const gift = c.giftShownSessionId ?? null;
 	const giftShown =
 		gift !== null && (gift === c.sessionId || gift === c.previousSessionId);
-	return !(stopped || cooling || giftShown || (shownLast && !shownThis));
+	return !(pitchesRest(c) || giftShown || (shownLast && !shownThis));
 }

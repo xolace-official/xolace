@@ -2,7 +2,7 @@ import type { api } from "@xolace/backend/api";
 import type { FunctionReturnType } from "convex/server";
 import { usePostHog } from "posthog-react-native";
 import { useState } from "react";
-import { pitchAllowed } from "@/features/purchases/plus-offer-policy";
+import { pitchesRest } from "@/features/purchases/plus-offer-policy";
 import type { PlusStatus } from "@/features/purchases/plus-status";
 import { usePaywall } from "@/features/purchases/use-paywall";
 import { usePitchFacts } from "@/features/purchases/use-pitch-facts";
@@ -24,12 +24,9 @@ export interface PlusLine {
 }
 
 /**
- * The quiet Xolace+ line on a free user's kindling (#1337). It follows the pitch
- * rules without counting as a pitch: it never uses up the one at session end.
- *
- * It sits there for days, so "not two sessions running" only decides when it may
- * first be seen on a kindling. Once seen it stays as sessions pass, until a
- * safeguard, the cooldown or the full stop hides it.
+ * The quiet Xolace+ line on a free user's kindling (#1337). It rests when pitches
+ * do, but isn't one: it never uses up the one at session end, nor waits a session
+ * after it, or someone who talks every few days would hardly see it.
  */
 export function usePlusLine(
 	active: FunctionReturnType<typeof api.paths.getActive> | undefined,
@@ -41,17 +38,11 @@ export function usePlusLine(
 		zustandJSONStorage.getItem(SEEN_KEY)
 	);
 	const pathId = active?.plusLine ? active._id : null;
-	const seen = pathId !== null && seenOn === pathId;
 	const shows =
-		plan === "free" &&
-		pathId !== null &&
-		facts !== null &&
-		pitchAllowed(
-			seen ? { ...facts, previousSessionId: null, sessionId: null } : facts
-		);
+		plan === "free" && pathId !== null && facts !== null && !pitchesRest(facts);
 	return {
 		markSeen: () => {
-			if (!shows || seen) {
+			if (!shows || seenOn === pathId) {
 				return;
 			}
 			setSeenOn(pathId);
