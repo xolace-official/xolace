@@ -10,6 +10,21 @@ export type StaffKit = NonNullable<
 	FunctionReturnType<typeof api.admin.kits.get>
 >;
 
+/** A team or partner kit: an admin entered it, so an admin changes and withdraws it (#1246). */
+export const isEntered = ({ maker }: Pick<StaffKit, "maker">) =>
+	(maker.type === "team" || maker.type === "partner") && !maker.profileId;
+
+/** Whether there's anything to take back: a kit on the shelf, or one in the queue. */
+export const canWithdraw = (kit: StaffKit) =>
+	isEntered(kit) &&
+	(kit.shelf === "listed" ||
+		(kit.shelf === "none" &&
+			kit.reviews.some(({ state }) => state === "waiting")));
+
+/** Off the shelf by a decision, it stays as it is. */
+export const canChange = (kit: StaffKit) =>
+	isEntered(kit) && (kit.shelf === "listed" || kit.shelf === "none");
+
 /** Where a kit stands, by the state its maker sees too (`kits/mine.ts`). */
 const STATE: Record<string, string> = {
 	appeal: "Appeal in review",
@@ -31,10 +46,12 @@ export const stateLabel = (state: string) => STATE[state] ?? state;
 /** As many as `admin.kits.get` sends. */
 const TAKEN_BACK_SENT = 50;
 
-export const takenBackLabel = (times: number) =>
-	times === 1
-		? "Taken back by its maker once"
-		: `Taken back by its maker ${times}${times === TAKEN_BACK_SENT ? " or more" : ""} times`;
+export function takenBackLabel(times: number, entered: boolean): string {
+	const what = entered ? "Called off by an admin" : "Taken back by its maker";
+	return times === 1
+		? `${what} once`
+		: `${what} ${times}${times === TAKEN_BACK_SENT ? " or more" : ""} times`;
+}
 
 const SPACES = /\s+/;
 

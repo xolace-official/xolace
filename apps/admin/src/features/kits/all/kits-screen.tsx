@@ -1,6 +1,7 @@
 "use client";
 
 import { api } from "@xolace/backend/api";
+import { buttonVariants } from "@xolace/ui/components/button";
 import { Input } from "@xolace/ui/components/input";
 import { useConvexAuth, useQuery } from "convex/react";
 import type { Route } from "next";
@@ -10,6 +11,7 @@ import { formatDateTime } from "@/features/credits/format";
 import { ListTable } from "@/features/credits/list-table";
 import {
 	PageHeader,
+	PageHeaderActions,
 	PageHeaderDescription,
 	PageHeaderHeading,
 	PageHeaderTitle,
@@ -29,11 +31,16 @@ export function KitsScreen() {
 			<PageHeader>
 				<PageHeaderHeading>
 					<PageHeaderTitle>Kits</PageHeaderTitle>
+					<PageHeaderActions>
+						<Link className={buttonVariants()} href="/kits/new">
+							New kit
+						</Link>
+					</PageHeaderActions>
 				</PageHeaderHeading>
 				<PageHeaderDescription>
 					Every kit that was shared by link, sent for review or put on the
 					shelf, newest first. A kit its maker never shared is theirs alone, so
-					it isn't here.
+					it isn't here. New kit enters one for the team or a partner.
 				</PageHeaderDescription>
 			</PageHeader>
 

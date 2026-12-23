@@ -7,6 +7,7 @@ import {
 } from "@xolace/ui/components/card";
 import type { Route } from "next";
 import Link from "next/link";
+import { isEntered } from "../all/kits-model";
 import { makerLine, type ShelfKit } from "../shelf-model";
 import { type StaffMaker, standingLine } from "./review-model";
 
@@ -26,7 +27,11 @@ export function MakerCard({
 			</CardHeader>
 			<CardContent className="flex flex-col gap-2">
 				<p>{makerLine({ credit, makerType: maker.type })}</p>
-				<p className="text-ink-muted">{standingLine(maker)}</p>
+				<p className="text-ink-muted">
+					{isEntered({ maker })
+						? "Entered by an admin: there's no account behind it"
+						: standingLine(maker)}
+				</p>
 				{maker.paused ? (
 					<div>
 						<Badge variant="coral">Paused from submitting</Badge>

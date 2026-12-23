@@ -26,8 +26,10 @@ import type { Decision } from "./review-model";
  * it's fine without that item, or its maker changes it. The server gives the reason.
  */
 export function ContentGoneCard({
+	entered,
 	onDecide,
 }: {
+	entered: boolean;
 	onDecide: (decision: Decision) => Promise<boolean>;
 }) {
 	const [note, setNote] = useState("");
@@ -52,7 +54,9 @@ export function ContentGoneCard({
 			<CardContent>
 				<FieldGroup>
 					<Field>
-						<FieldLabel htmlFor="gone-note">Note to the maker</FieldLabel>
+						<FieldLabel htmlFor="gone-note">
+							{entered ? "Note to the team" : "Note to the maker"}
+						</FieldLabel>
 						<Textarea
 							disabled={saving}
 							id="gone-note"
@@ -62,7 +66,9 @@ export function ContentGoneCard({
 							value={note}
 						/>
 						<FieldDescription>
-							Optional. They read it only if you ask for changes.
+							{entered
+								? "Optional. It shows on the kit's page here; nobody is notified."
+								: "Optional. They read it only if you ask for changes."}
 						</FieldDescription>
 					</Field>
 					<div className="flex flex-wrap gap-3">

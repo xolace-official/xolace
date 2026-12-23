@@ -2,6 +2,7 @@ import { KIT_REVIEW_REASONS } from "@xolace/backend/shared";
 import { Badge } from "@xolace/ui/components/badge";
 import { formatDateTime } from "@/features/credits/format";
 import { RulesLink } from "../rules/rules-link";
+import { PartnerApproval } from "./partner-approval";
 import { type Review, STATE_LABEL, STATE_VARIANT } from "./review-model";
 import { ReviewTags } from "./review-tags";
 
@@ -31,6 +32,7 @@ export function Decided({ review }: { review: Review }) {
 					)}
 				</p>
 			)}
+			<PartnerApproval review={review} />
 			{reason ? <p>{KIT_REVIEW_REASONS[reason]}</p> : null}
 			{note ? <p className="whitespace-pre-wrap">“{note}”</p> : null}
 			{review.appeal?.note ? (

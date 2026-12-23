@@ -82,7 +82,7 @@ export const STATE_LABEL = {
 	approved: "Approved",
 	changes_asked: "Changes asked for",
 	rejected: "Rejected",
-	taken_back: "Taken back by its maker",
+	taken_back: "Taken back",
 	waiting: "Waiting",
 } as const satisfies Record<Review["state"], string>;
 

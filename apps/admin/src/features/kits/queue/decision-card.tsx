@@ -39,13 +39,21 @@ import {
 	type StepId,
 } from "./review-model";
 
+const NOTE_HELP = {
+	maker:
+		"Optional. They read it in the app; the push says only that there's news.",
+	team: "Optional. It shows on the kit's page here; nobody is notified, so tell whoever entered it.",
+} as const;
+
 /**
  * The four steps, then the decision. Approve waits for every tick; the ticks
  * themselves aren't kept. The other two need a reason, which the maker reads.
  */
 export function DecisionCard({
+	entered,
 	onDecide,
 }: {
+	entered: boolean;
 	onDecide: (decision: Decision) => Promise<boolean>;
 }) {
 	const [ticked, setTicked] = useState<ReadonlySet<StepId>>(new Set());
@@ -116,7 +124,11 @@ export function DecisionCard({
 							value={reason}
 						>
 							<SelectTrigger id="decision-reason">
-								<SelectValue placeholder="Pick what the maker reads" />
+								<SelectValue
+									placeholder={
+										entered ? "Pick why" : "Pick what the maker reads"
+									}
+								/>
 							</SelectTrigger>
 							<SelectContent>
 								<SelectGroup>
@@ -130,7 +142,9 @@ export function DecisionCard({
 						</Select>
 					</Field>
 					<Field>
-						<FieldLabel htmlFor="decision-note">Note to the maker</FieldLabel>
+						<FieldLabel htmlFor="decision-note">
+							{entered ? "Note to the team" : "Note to the maker"}
+						</FieldLabel>
 						<Textarea
 							disabled={saving}
 							id="decision-note"
@@ -142,7 +156,7 @@ export function DecisionCard({
 						<FieldDescription>
 							{noteNeeded
 								? "Say what: this reason tells them nothing by itself."
-								: "Optional. They read it in the app; the push says only that there's news."}
+								: NOTE_HELP[entered ? "team" : "maker"]}
 						</FieldDescription>
 					</Field>
 					<div className="flex flex-wrap gap-3">
