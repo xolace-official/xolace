@@ -16,7 +16,7 @@ export function useShareAsk(
 ): ShareAskScreenData {
 	const [ask, setAsk] = useState(asked);
 	const [firstName, setFirstName] = useState("");
-	const { busy, send } = useSendLink(true, {
+	const { busy, send } = useSendLink({
 		// The name they typed still stands: keep its field.
 		onAsk: (again) => setAsk({ ...again, firstName: ask.firstName }),
 		onCrisis: () => router.replace("/crisis-resources"),
@@ -26,12 +26,15 @@ export function useShareAsk(
 	return {
 		actions: {
 			send: () => {
-				send({
-					...kit,
-					acknowledged: true,
-					agreedPiece: ask.piece ? true : undefined,
-					firstName: ask.firstName ? firstName.trim() : undefined,
-				});
+				send(
+					{
+						...kit,
+						acknowledged: true,
+						agreedPiece: ask.piece ? true : undefined,
+						firstName: ask.firstName ? firstName.trim() : undefined,
+					},
+					{ ownKit: true }
+				);
 			},
 			setFirstName,
 		},

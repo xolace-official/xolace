@@ -1,12 +1,9 @@
-import { ClerkProvider } from "@clerk/nextjs";
 import type { Metadata } from "next";
 
 import "../index.css";
 import { Geist, Geist_Mono } from "next/font/google";
 
-import Header from "@/components/header";
-import Providers from "@/components/providers";
-import PwaRegistration from "@/components/pwa-registration";
+import { ThemeProvider } from "@/components/theme-provider";
 
 const geistSans = Geist({
 	subsets: ["latin"],
@@ -33,16 +30,14 @@ export default function RootLayout({
 			<body
 				className={`${geistSans.variable} ${geistMono.variable} antialiased`}
 			>
-				<PwaRegistration />
-
-				<ClerkProvider>
-					<Providers>
-						<div className="grid h-svh grid-rows-[auto_1fr]">
-							<Header />
-							{children}
-						</div>
-					</Providers>
-				</ClerkProvider>
+				<ThemeProvider
+					attribute="class"
+					defaultTheme="system"
+					disableTransitionOnChange
+					enableSystem
+				>
+					{children}
+				</ThemeProvider>
 			</body>
 		</html>
 	);

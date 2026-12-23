@@ -28,6 +28,8 @@ export const isLinkOrigin = (value: unknown): value is LinkOrigin =>
 
 /** What the device holds for one link kind, between a link and its screen. */
 export interface KeptLink {
+	/** For a kind asked for once per install: they were asked, or the only time for it has passed. */
+	asked: boolean;
 	/**
 	 * A link or a typed value of this kind came first: newer than Play's install
 	 * referrer, so the referrer's value of this kind is dropped. Other kinds keep theirs.
@@ -35,12 +37,13 @@ export interface KeptLink {
 	newerThanReferrer: boolean;
 	/** Where the kept value came from; meaningless while none is kept. */
 	origin: LinkOrigin;
-	/** Ask for one once, onboarding having just finished with none kept. */
+	/** Ask for one once they land, having just come in with none kept. */
 	promptDue: boolean;
 	value: string | null;
 }
 
 export const NOTHING_KEPT: KeptLink = {
+	asked: false,
 	newerThanReferrer: false,
 	origin: "link",
 	promptDue: false,

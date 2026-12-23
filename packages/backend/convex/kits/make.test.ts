@@ -787,6 +787,20 @@ describe("a made kit goes with its maker's wishes", () => {
 		expect(kit?.makerUserId).toBeUndefined();
 	});
 
+	it("a kit whose review is over still outlives its maker's copy", async () => {
+		const u = await asNewUser();
+		await withTools(u);
+		const { installId, kitId } = await saved(u);
+		await u.root.run((ctx) =>
+			ctx.db.patch("kits", kitId, { submittedAt: Date.now() })
+		);
+
+		await u.t.mutation(api.kits.install.uninstall, { installId });
+		await settle(u);
+
+		expect(await kitRows(u)).toEqual({ installs: 0, kits: 1, versions: 1 });
+	});
+
 	it("the data wipe and account deletion take its words", async () => {
 		for (const erase of ["wipe", "delete"] as const) {
 			const u = await asNewUser();

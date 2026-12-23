@@ -1,3 +1,4 @@
+import type { ComponentProps, ReactNode } from "react";
 import { View } from "react-native";
 import { AppText } from "@/components/shared/app-text";
 import { Icon } from "@/components/shared/icon";
@@ -16,19 +17,22 @@ import { useTokenColor } from "@/lib/use-token-color";
 const COVER = 48;
 const CHEVRON = { android: "chevron_right", ios: "chevron.right" } as const;
 
-/** One kit in a list: its cover, name and maker (or its state), opening its page. */
+/**
+ * One kit in a list: its cover, name and maker (or its state), opening its page.
+ * The rest goes to the pressable, so a `Link` can wrap it.
+ */
 export function KitRow({
+	children,
 	kit,
 	line,
-	onPress,
-	testID,
+	...rest
 }: {
+	/** Under its lines. */
+	children?: ReactNode;
 	kit: KitCard;
 	/** In place of the maker: where a kit they made stands. */
 	line?: string | null;
-	onPress: () => void;
-	testID?: string;
-}) {
+} & Omit<ComponentProps<typeof PressScale>, "children">) {
 	const subtle = useTokenColor("subtle");
 	// A kit they made says so in its own line.
 	const unchecked = kit.linkOnly === true && line === undefined;
@@ -44,8 +48,7 @@ export function KitRow({
 				.join(". ")}
 			accessibilityRole="button"
 			className="flex-row items-center gap-3 py-2"
-			onPress={onPress}
-			testID={testID}
+			{...rest}
 		>
 			<KitCover coverKey={kit.coverKey} size={COVER} />
 			<View className="flex-1 gap-0.5">
@@ -61,6 +64,7 @@ export function KitRow({
 				)}
 				{unchecked ? <UncheckedLine /> : null}
 				<RemixLine kit={kit} />
+				{children}
 			</View>
 			<Icon color={subtle} name={CHEVRON} size={14} />
 		</PressScale>

@@ -1,0 +1,10 @@
+{
+	"applinks": {
+		"details": [
+			{
+				"appIDs": ["KH72W5N8KJ.com.xolaceincorg.xolace"],
+				"components": [{ "/": "/kit/*" }]
+			}
+		]
+	}
+}

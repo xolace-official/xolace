@@ -6,7 +6,7 @@ import { type KitItem, plainActionValidator } from "./validators";
 
 /**
  * Seeds a team kit onto the shelf, by hand on a dev deployment (`convex run
- * kits/seed:seedTeamKit`), until admin's "enter a kit" (#1238) does it. Items
+ * kits/seed:seedTeamKit`), until admin's "enter a kit" (#1246) does it. Items
  * name their content by keys that are the same on every deployment, never a
  * database id, and the seed refuses a key this deployment doesn't have.
  */
@@ -147,6 +147,7 @@ export const seedTeamKit = internalMutation({
 			coverKey: args.coverKey,
 			createdAt: now,
 			credit: { kind: "team" },
+			listedAt: now,
 			makerType: "team",
 			needs,
 			shelf: "listed",

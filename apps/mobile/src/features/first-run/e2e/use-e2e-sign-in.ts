@@ -3,6 +3,7 @@ import { api } from "@xolace/backend/api";
 import { useMutation } from "convex/react";
 import { randomUUID } from "expo-crypto";
 import { useEffect, useRef, useState } from "react";
+import { dropLinkPrompts } from "@/lib/pending-links/link-prompts";
 import { clearingWidget } from "@/lib/widgets/widget-store";
 import { useAppStore } from "@/store/store";
 import { runSignIn, type SeatHold } from "../sign-in-flow";
@@ -18,7 +19,10 @@ const describe = (error: unknown) =>
 	error instanceof Error ? error.message : String(error);
 
 export interface E2ESignInOptions {
-	/** Finish intake with canned answers, through the real `intake.v2.complete`. */
+	/**
+	 * Finish intake with canned answers, through the real `intake.v2.complete`,
+	 * and land with no sheet asking for a gift's code.
+	 */
 	onboarded: boolean;
 	/** Start the account over first (`testing.reset.resetMe`). */
 	reset: boolean;
@@ -33,7 +37,7 @@ const E2E_DISPLAY_NAME = "Agent";
  * `users.getOrCreate`. The root guard then moves on to intake or the tabs by itself. With `reset`, the account is
  * detached first (`testing.reset.resetMe`, E2E_ENABLED deployments only), so the
  * sign-in lands as a brand-new user. Dev and E2E builds only (`e2e-access.ts`); no
- * analytics, since these are test accounts.
+ * analytics, since these are test accounts. It lands with no prompt for a link.
  */
 export function useE2ESignIn(
 	email: string,
@@ -96,6 +100,8 @@ export function useE2ESignIn(
 					if (onboarded) {
 						await completeIntake({ displayName: E2E_DISPLAY_NAME });
 					}
+					// No flow expects "Got a kit link?" on a fresh simulator.
+					dropLinkPrompts();
 					return userId;
 				},
 				hold: seat,

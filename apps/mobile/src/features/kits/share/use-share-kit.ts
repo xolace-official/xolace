@@ -22,7 +22,7 @@ export type KitToShare = { kitId: string } | { shareId: string };
  */
 export function useShareKit(kit: KitToShare | null, ownKit: boolean): ShareKit {
 	const [care, setCare] = useState(false);
-	const { busy, send } = useSendLink(ownKit, {
+	const { busy, send } = useSendLink({
 		onAsk: (ask) =>
 			router.push({
 				params: { ...kit, ...askParams(ask) },
@@ -38,7 +38,7 @@ export function useShareKit(kit: KitToShare | null, ownKit: boolean): ShareKit {
 		closeCare: () => setCare(false),
 		send: () => {
 			if (kit) {
-				send(kit);
+				send(kit, { ownKit });
 			}
 		},
 	};

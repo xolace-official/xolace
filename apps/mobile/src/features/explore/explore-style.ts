@@ -2,7 +2,6 @@ import type { CubicBezier } from "@/design/ease";
 
 export const EXS = {
 	bottom: 120,
-	chip: { h: 40, padH: 15, r: 20 },
 	lock: { glyph: 9, inset: 4, size: 18 },
 	row: { art: 52, artR: 14, gap: 12, padH: 16, padV: 8 },
 	rule: { left: 80, right: 16 },
@@ -45,7 +44,6 @@ export const NAME_TYPE = {
 } as const;
 
 export const EX_TIMING = {
-	chipMs: 220,
 	edgeMs: 220,
 	rise: 8,
 	riseMs: 260,

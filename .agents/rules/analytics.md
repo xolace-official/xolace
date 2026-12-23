@@ -1,7 +1,8 @@
 # Analytics (PostHog)
 
-Product events go to PostHog from the server (`@posthog/convex`, `convex/posthog.ts`)
-and from mobile (`posthog-react-native`). They tell us whether a feature works; they
+Product events go to PostHog from the server (`@posthog/convex`, `convex/posthog.ts`),
+from mobile (`posthog-react-native`) and, on a kit's public page only, from web
+(`posthog-js`, with no person or cookie). They tell us whether a feature works; they
 are never a record of what someone said or felt.
 
 ## Never sent
@@ -27,6 +28,7 @@ calls `capture` for that feature:
 |---|---|
 | server | `convex/pieces/analytics.ts`, `convex/outreach/analytics.ts` |
 | mobile | `src/lib/piece-analytics.ts`, `src/lib/library-analytics.ts` |
+| web | `src/features/kit-page/kit-page-analytics.ts` |
 
 - A type per event and an `*_EVENT_KEYS` allowlist that `satisfies` it, so a key
   added to the type and not the list fails to compile.

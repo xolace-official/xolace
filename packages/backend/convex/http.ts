@@ -2,6 +2,7 @@ import { httpRouter } from "convex/server";
 import { chatCompletions } from "./ai/talk/chatCompletions";
 import { PACKS_WEBHOOK_PATH, packWebhook } from "./credits/packs";
 import { GIFT_LOOKUP_PATH, giftLookup } from "./gifts/lookup";
+import { KIT_PAGE_PATH, kitWebPage } from "./kits/webPage";
 import { lanternPreview, PREVIEW_PATH } from "./library/preview";
 import {
 	EMAIL_LINK_PATH_PREFIX,
@@ -76,6 +77,12 @@ http.route({
 	handler: lanternPreview,
 	method: "GET",
 	path: PREVIEW_PATH,
+});
+
+http.route({
+	handler: kitWebPage,
+	method: "GET",
+	path: KIT_PAGE_PATH,
 });
 
 http.route({

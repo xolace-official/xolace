@@ -80,6 +80,8 @@ export const HOME = {
 	readShare: (pct: number) => `${pct}% read`,
 	remove: "Remove from here",
 	resume: "Resume",
+	seeAll: "See all",
+	seeAllOf: (section: string) => `See all, ${section}`,
 } as const;
 
 export type DoorId = (typeof HOME.doors)[number]["id"];

@@ -60,7 +60,7 @@ export async function installVersion(
 		now: number;
 		/** The maker's own tool chains, by item key. */
 		own?: ReadonlyMap<string, Id<"memory_items">>;
-		/** Unset on the maker's own copy, which they never added. */
+		/** Unset on the maker's own copy, which they never added, and when unknown. */
 		source?: InstallSource;
 		version: Pick<Doc<"kit_versions">, "_id" | "items" | "number">;
 	}
@@ -107,6 +107,17 @@ export async function installVersion(
 }
 
 /**
+ * The app's word for how an add came in, when it can be true: `shelf` came by no
+ * link, and every other source by one. Otherwise unknown, never a guess, and
+ * the add still goes through (#1242).
+ */
+const possibleSource = (
+	source: InstallSource | undefined,
+	byLink: boolean
+): InstallSource | undefined =>
+	source !== undefined && (source === "shelf") !== byLink ? source : undefined;
+
+/**
  * Add a kit (#1190): one tap, all items. Each kit item becomes a confirmed
  * tool (`source: kit`), and the install record keeps which item became which
  * tool chain. Adding a kit they already have returns that copy (`existing`),
@@ -123,9 +134,9 @@ export const add = mutation({
 		acknowledgedUnreviewed: v.optional(v.boolean()),
 		kitId: v.optional(v.string()),
 		shareId: v.optional(v.string()),
-		source: installSourceValidator,
+		source: v.optional(installSourceValidator),
 	},
-	handler: async (ctx, { acknowledgedUnreviewed, kitId, shareId, source }) => {
+	handler: async (ctx, { acknowledgedUnreviewed, kitId, shareId, ...sent }) => {
 		const { profile } = await requireAuth(ctx);
 		if (!kitsEnabled()) {
 			return closed;
@@ -153,6 +164,7 @@ export const add = mutation({
 		if (linkOnlyTo(listed.kit, profile._id) && !acknowledgedUnreviewed) {
 			return needsAcknowledgement;
 		}
+		const source = possibleSource(sent.source, linked !== null);
 		const now = Date.now();
 		const { installId, items } = await installVersion(ctx, profile._id, {
 			...listed,
@@ -166,7 +178,7 @@ export const add = mutation({
 		// The maker's own copy sends nothing (#1223).
 		if (listed.kit.makerUserId !== profile._id) {
 			await captureKit(ctx, "kit_installed", profile._id, {
-				install_source: source,
+				...(source ? { install_source: source } : {}),
 				item_count: items.length,
 				kit_source: kitSourceOf(listed.kit),
 				maker_type: listed.kit.makerType,

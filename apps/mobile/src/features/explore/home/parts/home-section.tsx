@@ -2,9 +2,10 @@ import { type ReactNode, useState } from "react";
 import { View } from "react-native";
 import { AppText } from "@/components/shared/app-text";
 import { useLoadingStalled } from "@/components/shared/loading";
+import { PressScale } from "@/components/shared/press-scale";
 import { SkeletonBreath } from "@/components/shared/skeleton";
 import { EASING, EaseView } from "@/design/ease";
-import { COPY } from "@/features/explore/copy";
+import { COPY, HOME } from "@/features/explore/copy";
 import { HOME_S, HOME_TIMING } from "@/features/explore/explore-style";
 import { useEffectiveReducedMotion } from "@/lib/motion/use-effective-reduced-motion";
 
@@ -12,6 +13,8 @@ interface Props {
 	children: ReactNode;
 	headerWrap?: (header: ReactNode) => ReactNode;
 	loading?: boolean;
+	/** Opens the whole of what the section shows some of. */
+	onSeeAll?: () => void;
 	skeleton?: ReactNode;
 	title?: string;
 	top?: number;
@@ -22,6 +25,7 @@ export function HomeSection({
 	title,
 	why,
 	headerWrap,
+	onSeeAll,
 	top = HOME_S.sectionTop,
 	loading = false,
 	skeleton,
@@ -32,7 +36,9 @@ export function HomeSection({
 	if (stalled) {
 		return null;
 	}
-	const header = title ? <SectionHeader title={title} why={why} /> : null;
+	const header = title ? (
+		<SectionHeader onSeeAll={onSeeAll} title={title} why={why} />
+	) : null;
 	const wrapped = header && headerWrap ? headerWrap(header) : header;
 	return (
 		<View style={{ gap: HOME_S.headerGap, paddingTop: top }}>
@@ -85,16 +91,37 @@ function SectionBody({
 	);
 }
 
-function SectionHeader({ title, why }: { title: string; why?: string }) {
+function SectionHeader({
+	onSeeAll,
+	title,
+	why,
+}: Pick<Props, "onSeeAll" | "why"> & { title: string }) {
 	return (
-		<View style={{ paddingHorizontal: HOME_S.gutter }}>
-			<AppText accessibilityRole="header" variant="headline">
-				{title}
-			</AppText>
-			{why ? (
-				<AppText className="mt-0.75" color="muted" variant="detail">
-					{why}
+		<View
+			className="flex-row items-end justify-between gap-3"
+			style={{ paddingHorizontal: HOME_S.gutter }}
+		>
+			<View className="shrink">
+				<AppText accessibilityRole="header" variant="headline">
+					{title}
 				</AppText>
+				{why ? (
+					<AppText className="mt-0.75" color="muted" variant="detail">
+						{why}
+					</AppText>
+				) : null}
+			</View>
+			{onSeeAll ? (
+				<PressScale
+					accessibilityLabel={HOME.seeAllOf(title)}
+					hitSlop={12}
+					onPress={onSeeAll}
+					testID="home-see-all"
+				>
+					<AppText color="accentInk" variant="callout">
+						{HOME.seeAll}
+					</AppText>
+				</PressScale>
 			) : null}
 		</View>
 	);

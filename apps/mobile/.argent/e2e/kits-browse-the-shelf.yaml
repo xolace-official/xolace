@@ -1,0 +1,58 @@
+# Browse the kits shelf from Explore, peek at a kit and add it (#1237).
+# Needs two team kits on the shelf, both with the need "exams" (so its list has
+# two): on your own dev deployment run `seed:seedExercises`, then
+# `kits/seed:seedTeamKit` twice, the first with a section and shelfRank 1.
+version: 2
+requires:
+  platform: ios
+steps:
+  - run: sign-in-onboarded
+  # A phone with a Xolace widget on its home screen earns "Within reach" too,
+  # a few seconds later.
+  - wait: 8000
+  - when: { visible: { id: arrival-close } }
+    steps:
+      - tap: { id: arrival-close }
+      - await: { hidden: { id: arrival-close } }
+  - echo: On Today. Open Explore, then See all; expect the shelf on All, season first
+  - tap: { id: tab-explore }
+  - await: { visible: { id: kits-shelf-0 }, timeout: 15000 }
+  - await: { idle: true }
+  - tap: { id: home-see-all }
+  - await: { visible: { id: kits-season-0 }, timeout: 15000 }
+  - await: { visible: { id: kits-newest-0 } }
+  - await: { idle: true }
+  - echo: Pick a need; expect its kits as a list, and no rails
+  - tap: { id: kits-need-exams }
+  - await: { visible: { id: kits-need-kit-1 }, timeout: 10000 }
+  - assert: { hidden: { id: kits-season-0 } }
+  - await: { idle: true }
+  - echo: Hold the first one; its menu adds it without opening it
+  - long-press: { id: kits-need-kit-0 }
+  - await: { visible: "Send a link" }
+  - await: { idle: true }
+  - tap: "Add to my kits"
+  - await: { hidden: "Send a link" }
+  # A first add earns "Borrowed a kit"; its moment covers the shelf.
+  # The "Added" toast is over its close button, so leave by the one below.
+  - await: { visible: { id: arrival-close }, timeout: 15000 }
+  - wait: 1500
+  - tap: { id: arrival-next }
+  - await: { hidden: { id: arrival-close } }
+  - await: { idle: true }
+  - echo: Hold it again; it's theirs now, so there's nothing to add
+  - long-press: { id: kits-need-kit-0 }
+  - await: { visible: "Send a link" }
+  - await: { idle: true }
+  - assert: { hidden: "Add to my kits" }
+  # Beside the menu closes it; its backdrop is the system's, with no selector.
+  - tap: { x: 0.5, y: 0.93 }
+  - await: { hidden: "Send a link" }
+  - await: { idle: true }
+  - echo: Back to All brings the rails back
+  - tap: { id: kits-need-all }
+  - await: { visible: { id: kits-season-0 } }
+  - await: { idle: true }
+  - echo: Tap a kit; expect its page, already theirs
+  - tap: { id: kits-season-0 }
+  - await: { visible: { id: kit-in-your-kits }, timeout: 15000 }

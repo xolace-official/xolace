@@ -1,8 +1,9 @@
 import { usePathname } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { Platform } from "react-native";
+import { LANDING } from "@/lib/landing";
 import { navigationHeld } from "@/lib/navigation-gate";
-import { linkOpener, useOpenableKinds } from "./link-openers";
+import { linkOpener, setLinkOpening, useOpenableKinds } from "./link-openers";
 import { msUntilShowTimeout, type OpenGate, openerStep } from "./open-gate";
 import type { LinkKind } from "./pending-link-model";
 import { takeNextPendingLink, usePendingLinksChanged } from "./pending-links";
@@ -20,7 +21,8 @@ interface Props {
  * The one opener of kept links, for every kind whose host is mounted: after
  * sign-in, signup and onboarding, and once the app is uncovered. It opens one
  * at a time, in `kinds` order: the next waits until the screen the last one
- * opened has shown and gone (`openerStep`). On Android a kind with nothing
+ * opened has shown and gone (`openerStep`), and prompts come last, on the
+ * landing (`takeNextPendingLink`). On Android a kind with nothing
  * newer of its own first waits for the install referrer (`LinkReferrerHost`).
  */
 export function PendingLinksOpener({ isPresented, kinds, uncovered }: Props) {
@@ -42,9 +44,14 @@ export function PendingLinksOpener({ isPresented, kinds, uncovered }: Props) {
 			uncovered: uncovered && !navigationHeld(),
 		};
 		gate.current = openerStep(gate.current, view, () => {
-			const next = takeNextPendingLink(kinds, Platform.OS);
+			const next = takeNextPendingLink(
+				kinds,
+				Platform.OS,
+				pathname === LANDING
+			);
 			return next && (linkOpener(next.kindName)?.(next.open) ?? null);
 		});
+		setLinkOpening(gate.current !== null);
 		const wait = msUntilShowTimeout(gate.current, view);
 		if (wait === null) {
 			return;
@@ -52,6 +59,9 @@ export function PendingLinksOpener({ isPresented, kinds, uncovered }: Props) {
 		const timer = setTimeout(() => setTimedOut((n) => n + 1), wait);
 		return () => clearTimeout(timer);
 	}, [stored, openable, timedOut, pathname, uncovered, isPresented, kinds]);
+
+	// biome-ignore lint/plugin/no-unreasoned-effect: nothing is opening once the opener is gone (they signed out).
+	useEffect(() => () => setLinkOpening(false), []);
 
 	return null;
 }

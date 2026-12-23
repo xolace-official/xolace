@@ -509,6 +509,17 @@ kit it came from, however much it changes, and the original is untouched. Not ed
 **installed kit**, which changes only the user's copy and keeps it the same kit.
 _Avoid_: fork, copy, clone
 
+**shelf**:
+Where the support kits Xolace has reviewed are browsed, in the order the Xolace team
+sets, never by what fits a person. A kit is on it or not; being picked for the season or
+placed first is separate.
+_Avoid_: store, marketplace, gallery, catalogue
+
+**need** (of a support kit):
+A moment a support kit is for (Exams, Can't sleep), from a short list the Xolace team
+keeps. The shelf is browsed by it. Never a diagnosis.
+_Avoid_: category, tag, topic (a topic is Explore's), condition
+
 **link-only kit**:
 A support kit its maker shares by link without putting it on the shelf. Anyone with the
 link can install it; Xolace hasn't reviewed it, and says so before it is added. Not a

@@ -12,6 +12,7 @@ import {
 	GiftIcon,
 	HistoryIcon,
 	LandmarkIcon,
+	LayersIcon,
 	LayoutDashboardIcon,
 	LibraryBigIcon,
 	type LucideIcon,
@@ -58,6 +59,10 @@ export const NAV: NavGroup[] = [
 			{ href: "/audio/topics", icon: ShapesIcon, label: "Topics" },
 		],
 		title: "Audio",
+	},
+	{
+		items: [{ href: "/kits/shelf", icon: LayersIcon, label: "Shelf" }],
+		title: "Support kits",
 	},
 	{
 		items: [

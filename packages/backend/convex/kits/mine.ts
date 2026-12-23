@@ -80,7 +80,7 @@ export const list = query({
  * Where a made kit stands, worked out from its state fields: never stored. A
  * kit never shared is a draft; off the shelf, one with an open link is link
  * only and one whose link they closed is withdrawn. "none" is anything else,
- * until in review joins (#1237).
+ * until in review joins (#1244).
  */
 async function madeState(ctx: QueryCtx, kit: Doc<"kits">): Promise<string> {
 	if (neverShared(kit)) {
@@ -129,6 +129,41 @@ export const made = query({
 		v.null(),
 		v.array(v.object({ kit: kitCardValidator, state: v.string() }))
 	),
+});
+
+/**
+ * The kits they have a copy of and the ones they made, by id: what a kit's card
+ * on the shelf offers to do (#1237). Past the caps one can be missing; adding it
+ * again just says they have it.
+ */
+export const ids = query({
+	args: {},
+	handler: async (ctx) => {
+		const { profile } = await requireAuth(ctx);
+		if (!kitsEnabled()) {
+			return { installed: [], made: [] };
+		}
+		const installs = await ctx.db
+			.query("kit_installs")
+			.withIndex("by_emotionalProfileId_and_createdAt", (q) =>
+				q.eq("emotionalProfileId", profile._id)
+			)
+			.order("desc")
+			.take(INSTALLS_READ);
+		const kits = await ctx.db
+			.query("kits")
+			.withIndex("by_maker", (q) => q.eq("makerUserId", profile._id))
+			.order("desc")
+			.take(INSTALLS_READ);
+		return {
+			installed: installs.map(({ kitId }) => kitId),
+			made: kits.map(({ _id }) => _id),
+		};
+	},
+	returns: v.object({
+		installed: v.array(v.id("kits")),
+		made: v.array(v.id("kits")),
+	}),
 });
 
 /**

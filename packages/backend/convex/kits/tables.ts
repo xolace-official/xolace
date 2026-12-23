@@ -1,6 +1,7 @@
 import { defineTable } from "convex/server";
 import { v } from "convex/values";
 import {
+	changeValidator,
 	creditValidator,
 	installItemValidator,
 	installSourceValidator,
@@ -122,11 +123,20 @@ export const kitsTables = {
 		toolsCursor: v.optional(v.string()),
 	}).index("by_emotionalProfileId", ["emotionalProfileId"]),
 
-	/** One document: Explore's section title and line, and the season's pick. */
+	/**
+	 * One document: Explore's section title and line, and the season's pick, each
+	 * with who set it last. Written only by admin (`../admin/kitShelf.ts`).
+	 */
 	kit_shelf_config: defineTable({
 		line: v.string(),
+		/** Who last set the shelf's order, which the kits hold (`kits.shelfRank`). */
+		orderChange: v.optional(changeValidator),
 		seasonPick: v.array(v.id("kits")),
+		/** Who last set the season's pick. */
+		seasonPickChange: v.optional(changeValidator),
+		/** Empty until the team writes one: no section, and no season on the shelf. */
 		title: v.string(),
+		/** Who last wrote the title and line. */
 		updatedAt: v.number(),
 		updatedBy: v.string(),
 	}),
@@ -158,6 +168,8 @@ export const kitsTables = {
 		credit: v.optional(creditValidator),
 		/** When a link to it was first made, kept once every link is closed. */
 		linkedAt: v.optional(v.number()),
+		/** When it went on the shelf: the order of "New on the shelf". */
+		listedAt: v.optional(v.number()),
 		liveVersionId: v.optional(v.id("kit_versions")),
 		/**
 		 * Which items stood for tools of the maker's own when they removed their
@@ -192,9 +204,12 @@ export const kitsTables = {
 		shelf: shelfStateValidator,
 		/** The team's order on the shelf; lower first. */
 		shelfRank: v.optional(v.number()),
+		/** When it was first sent for review, kept once the review is over. */
+		submittedAt: v.optional(v.number()),
 		withdrawnAt: v.optional(v.number()),
 	})
 		.index("by_shelf_and_rank", ["shelf", "shelfRank"])
+		.index("by_shelf_and_listedAt", ["shelf", "listedAt"])
 		.index("by_maker", ["makerUserId"])
 		.index("by_maker_and_shelf", ["makerUserId", "shelf"]),
 };

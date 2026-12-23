@@ -1,4 +1,5 @@
 import { GlassView, isLiquidGlassAvailable } from "expo-glass-effect";
+import { useIsPreview } from "expo-router";
 import type { ComponentProps, ReactNode, Ref } from "react";
 import { StyleSheet, type ViewInstance, type ViewStyle } from "react-native";
 import { useResolveClassNames } from "uniwind";
@@ -49,7 +50,9 @@ export function GlassButton({
 }: Props) {
 	const scheme = useScheme();
 	const tint = useTokenColor(fill);
-	const glass = GLASS && fill !== "secondary";
+	// iOS draws no Liquid Glass inside a link's long-press preview.
+	const isPreview = useIsPreview();
+	const glass = GLASS && fill !== "secondary" && !isPreview;
 	const resolved = useResolveClassNames(glass ? (className ?? "") : "");
 	if (!glass) {
 		return (

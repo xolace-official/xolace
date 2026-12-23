@@ -1,8 +1,5 @@
-import {
-	keepLink,
-	noteLinkOpened,
-	noteLinkPromptDue,
-} from "@/lib/pending-links/pending-links";
+import { noteLinkPromptDue } from "@/lib/pending-links/link-prompts";
+import { keepLink, noteLinkOpened } from "@/lib/pending-links/pending-links";
 import { GIFT_LINK } from "./gift-link-model";
 
 // A gift's code between the link (or the referrer, or a typed code) and the

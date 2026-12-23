@@ -10,11 +10,17 @@ export const adminTables = {
 			v.literal("memory_backfill_planned"),
 			v.literal("memory_backfill_started"),
 			v.literal("memory_backfill_paused"),
-			v.literal("memory_backfill_resumed")
+			v.literal("memory_backfill_resumed"),
+			v.literal("kit_needs_retag")
 		),
 		adminClerkUserId: v.string(),
 		at: v.number(),
 		backfillId: v.optional(v.id("memory_backfills")),
+		kitId: v.optional(v.id("kits")),
+		/** A re-tag's need slugs, before and after (#1237). */
+		kitNeeds: v.optional(
+			v.object({ from: v.array(v.string()), to: v.array(v.string()) })
+		),
 		letterReviewId: v.optional(v.id("letter_reviews")),
 		targetClerkUserId: v.optional(v.string()),
 	})

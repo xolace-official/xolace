@@ -7,7 +7,7 @@ import type { PieceWordsCheck } from "../ai/pieces/check";
 import { seedSession } from "../test/fixtures.helpers";
 import { asNewUser, type SeededUser } from "../test/harness.helpers";
 import type { FakeRagEntry } from "../test/mocks.helpers";
-import type { MadeItem } from "./validators";
+import type { InstallSource, MadeItem } from "./validators";
 
 /**
  * Sharing a kit by link (#1240): what's checked and asked before a link goes
@@ -16,8 +16,16 @@ import type { MadeItem } from "./validators";
 
 const store = vi.hoisted(() => new Map<string, FakeRagEntry>());
 const mocks = vi.hoisted(() => () => import("../test/mocks.helpers"));
+const captured = vi.hoisted(
+	() => [] as { event: string; properties: object }[]
+);
 vi.mock("../posthog", () => ({
-	posthog: { capture: () => Promise.resolve() },
+	posthog: {
+		capture: (_ctx: unknown, event: (typeof captured)[number]) => {
+			captured.push(event);
+			return Promise.resolve();
+		},
+	},
 }));
 vi.mock("../lib/aggregates", async () => (await mocks()).aggregatesMock());
 vi.mock("../rag", async () => (await mocks()).ragFake(store));
@@ -81,6 +89,7 @@ beforeEach(() => {
 	care.about = "";
 	care.asked.length = 0;
 	care.says = { kind: "pass" };
+	captured.length = 0;
 	store.clear();
 	vi.useFakeTimers();
 	vi.setSystemTime(NOW);
@@ -740,4 +749,76 @@ describe("a kit link that comes in", () => {
 		vi.setSystemTime(NOW + 72 * HOUR);
 		expect(await opens(NOW + 72 * HOUR)).toBe(true);
 	});
+
+	it("is asked for after onboarding only with kits on and no safeguard", async () => {
+		const { friend } = await setUp();
+		const asks = () => friend.t.query(api.kits.share.asksForLink, { now: NOW });
+		expect(await asks()).toBe(true);
+		vi.stubEnv("KITS_ENABLED", "false");
+		expect(await asks()).toBe(false);
+		vi.unstubAllEnvs();
+		await seedSession(friend.root, friend.profileId, {
+			createdAt: NOW - HOUR,
+			safeguardLevel: "elevated",
+		});
+		expect(await asks()).toBe(false);
+	});
+
+	/** An add of a kit someone else made, now on the shelf: what the copy keeps and what's sent. */
+	async function addedAs(by: "kitId" | "shareId", source?: InstallSource) {
+		const { friend, maker } = await setUp();
+		const { kitId } = await made(maker);
+		const shareId = await shared(maker, kitId);
+		await maker.root.run((ctx) =>
+			ctx.db.patch("kits", kitId, { shelf: "listed" })
+		);
+		captured.length = 0;
+		const result = await friend.t.mutation(api.kits.install.add, {
+			...(by === "kitId" ? { kitId } : { shareId }),
+			...(source ? { source } : {}),
+		});
+		expect(result).toMatchObject({ existing: false, ok: true });
+		const install = await friend.root.run((ctx) =>
+			ctx.db
+				.query("kit_installs")
+				.withIndex("by_emotionalProfileId_and_kitId", (q) =>
+					q.eq("emotionalProfileId", friend.profileId)
+				)
+				.unique()
+		);
+		const [sent] = captured.filter((e) => e.event === "kit_installed");
+		expect(JSON.stringify(captured)).not.toContain(shareId);
+		return { install, sent: sent?.properties };
+	}
+
+	it("keeps on the copy how it came in after an install, and sends that without the link", async () => {
+		const source = "link_after_install_paste";
+		const { install, sent } = await addedAs("shareId", source);
+		expect(install?.source).toBe(source);
+		expect(install?.linkId).toBeDefined();
+		expect(sent).toEqual({
+			install_source: source,
+			item_count: 3,
+			kit_source: "shelf",
+			maker_type: "user",
+		});
+	});
+
+	it.each([
+		["leaves it out", "shareId", undefined],
+		["calls a link's add the shelf's", "shareId", "shelf"],
+		["calls a shelf add a link's", "kitId", "link_after_install_paste"],
+	] as const)(
+		"adds the kit but keeps and sends no source when the app %s",
+		async (_, by, source) => {
+			const { install, sent } = await addedAs(by, source);
+			expect(install).not.toBeNull();
+			expect(install).not.toHaveProperty("source");
+			expect(sent).toEqual({
+				item_count: 3,
+				kit_source: "shelf",
+				maker_type: "user",
+			});
+		}
+	);
 });
