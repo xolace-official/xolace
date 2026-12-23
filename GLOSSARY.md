@@ -568,7 +568,8 @@ _Avoid_: ban, removal (alone)
 **delisting**:
 Xolace taking a support kit off the shelf and closing its link until the maker fixes
 it, for wording that breaks its rules without being banned content. Installed copies
-stay, and the maker can submit it again. A serious **kit report** causes one at once,
+stay, and the maker can submit it again: for the shelf, or, when they can't use it, to
+have its link opened again and nothing more. A serious **kit report** causes one at once,
 before anyone has looked. Not a **takedown** or a **withdrawal**.
 _Avoid_: suspension, hiding
 

@@ -133,7 +133,11 @@ export async function delistedTimes(
 	return times;
 }
 
-/** Whether enough delistings to pause came within 90 days of each other, in the 90 up to `end` or since. */
+/**
+ * Whether enough delistings to pause came within 90 days of each other, in the 90
+ * up to `end` or since. Once an admin can lift a pause by hand (#1248), only those
+ * after the lift count: `since` then starts no earlier than when they lifted it.
+ */
 const tooManyDelistings = async (
 	ctx: QueryCtx,
 	profileId: Id<"emotional_profiles">,
