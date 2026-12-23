@@ -1,3 +1,4 @@
+import type { Id } from "@xolace/backend/dataModel";
 import { describe, expect, it } from "vitest";
 import { MAKE_KIT } from "./copy";
 import { DRAFT } from "./dev/fixtures";
@@ -297,6 +298,7 @@ describe("changing a kit they made (#1243)", () => {
 			item("Stretch", { picked: false }),
 		],
 		name: "Exam night",
+		versionId: "version_1" as Id<"kit_versions">,
 	});
 
 	it("keeps each item's key through an edit, so people's copies can follow it", () => {
@@ -319,7 +321,11 @@ describe("changing a kit they made (#1243)", () => {
 			expect.objectContaining({ name: "Stretch" }),
 		]);
 		expect(args.items.at(-1)).not.toHaveProperty("itemKey");
-		expect(args).toMatchObject({ kitId: "kit_1", name: "Exam night" });
+		expect(args).toMatchObject({
+			kitId: "kit_1",
+			name: "Exam night",
+			versionId: "version_1",
+		});
 	});
 
 	it("can be saved without needs, which aren't theirs to change", () => {

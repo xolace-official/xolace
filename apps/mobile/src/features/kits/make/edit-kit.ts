@@ -15,6 +15,7 @@ export const kitFromEditing = ({
 	items,
 	name,
 	onShelf,
+	versionId,
 }: EditingKit): MakeKit => ({
 	coverKey,
 	draftedForWhen: forWhen,
@@ -27,6 +28,7 @@ export const kitFromEditing = ({
 	name,
 	needs: [],
 	...(onShelf ? { onShelf } : {}),
+	versionId,
 	wordsChecked: false,
 });
 
@@ -37,4 +39,6 @@ export const versionArgs = (kit: MakeKit, kitId: string): VersionArgs => ({
 	items: inKit(kit).map(savedItem),
 	kitId,
 	name: kit.name,
+	// Without one it's refused as `changed`, never saved over a newer version.
+	versionId: kit.versionId ?? "",
 });

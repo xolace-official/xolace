@@ -443,6 +443,7 @@ describe("the words of a submission", () => {
 				itemKey: itemKeys[i],
 			})),
 			kitId,
+			versionId: editing?.versionId ?? "",
 		});
 
 		expect(await submit(maker, kitId)).toEqual({ ok: true });
@@ -520,7 +521,11 @@ describe("while a kit waits", () => {
 		expect(page).not.toHaveProperty("canSubmit");
 		expect(await edit(maker, kitId, "Walk far")).toBe("not editable");
 		expect(
-			await maker.t.mutation(api.kits.make.saveVersion, { ...KIT, kitId })
+			await maker.t.mutation(api.kits.make.saveVersion, {
+				...KIT,
+				kitId,
+				versionId: "",
+			})
 		).toMatchObject({ code: "closed" });
 
 		expect(

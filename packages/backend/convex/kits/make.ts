@@ -30,6 +30,7 @@ import {
 	done,
 	installOf,
 	itemChangeResult,
+	refused,
 	unavailable,
 } from "./installItems";
 import { fitsLimit, fitWords } from "./itemWords";
@@ -522,6 +523,7 @@ export const editing = query({
 			items,
 			name,
 			...(kit.shelf === "listed" ? { onShelf: true as const } : {}),
+			versionId: version._id,
 		};
 	},
 	returns: v.union(
@@ -533,6 +535,8 @@ export const editing = query({
 			name: v.string(),
 			/** Listed: what they save waits for a review before anyone gets it (#1245). */
 			onShelf: v.optional(v.literal(true)),
+			/** The version this is, for `saveVersion`. */
+			versionId: v.id("kit_versions"),
 		})
 	),
 });
@@ -547,7 +551,8 @@ export const editing = query({
  * to keep and don't change here. Nobody else is offered this version, and the
  * link doesn't open it, until its maker sends it (`share.link`). Saving the
  * same words again makes no version, and going back to the ones on the shelf
- * leaves nothing to review. `closed` when it isn't theirs to edit.
+ * leaves nothing to review. `closed` when it isn't theirs to edit, `changed`
+ * when they saved another version after the one this started from.
  */
 export const saveVersion = mutation({
 	args: {
@@ -556,8 +561,10 @@ export const saveVersion = mutation({
 		items: v.array(madeItemValidator),
 		kitId: v.string(),
 		name: v.string(),
+		/** The version they started from (`editing`): a later one is refused as `changed`. */
+		versionId: v.string(),
 	},
-	handler: async (ctx, { kitId, ...args }) => {
+	handler: async (ctx, { kitId, versionId: from, ...args }) => {
 		const { profile } = await requireAuth(ctx);
 		const found = await kitToEdit(ctx, profile._id, kitId);
 		if (!found) {
@@ -576,6 +583,13 @@ export const saveVersion = mutation({
 		});
 		if (!kept) {
 			return invalid;
+		}
+		if (sameKit(kept, saved)) {
+			return done;
+		}
+		// Saved since, on another phone: this one would write over what that changed.
+		if (saved._id !== from) {
+			return refused("changed");
 		}
 		// What's gone since it was made stays as it is, drawn as unavailable, so
 		// it never stops them changing the rest.
@@ -602,9 +616,6 @@ export const saveVersion = mutation({
 			),
 			now
 		);
-		if (sameKit(kept, saved)) {
-			return done;
-		}
 		// Not always the one they edited: a version can be left behind (`sameKit`).
 		const newest = await ctx.db
 			.query("kit_versions")
@@ -644,6 +655,9 @@ export const saveVersion = mutation({
 	},
 	returns: v.union(
 		itemChangeResult,
-		v.object({ code: v.literal("invalid"), ok: v.literal(false) })
+		v.object({
+			code: v.union(v.literal("invalid"), v.literal("changed")),
+			ok: v.literal(false),
+		})
 	),
 });

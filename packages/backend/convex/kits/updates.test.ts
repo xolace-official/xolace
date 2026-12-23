@@ -150,16 +150,20 @@ async function add(u: SeededUser, shareId: string) {
 	return added.installId;
 }
 
-/** The kit's items as its maker starts editing them. */
-async function editing(maker: SeededUser, kitId: Id<"kits">) {
+/** The kit's items as its maker starts editing them, and the version they're from. */
+async function startEditing(maker: SeededUser, kitId: Id<"kits">) {
 	const draft = await maker.t.query(api.kits.make.editing, { kitId, now: NOW });
 	if (!draft) {
 		throw new Error("not theirs to edit");
 	}
-	return draft.items
+	const items = draft.items
 		.filter((item) => item.picked)
 		.map(({ key: _, picked: __, ...item }) => item as MadeItem);
+	return { items, versionId: draft.versionId };
 }
+
+const editing = async (maker: SeededUser, kitId: Id<"kits">) =>
+	(await startEditing(maker, kitId)).items;
 
 /** Saves the kit with `change` made to its items, and any of its own words. */
 async function edit(
@@ -168,13 +172,14 @@ async function edit(
 	change: (items: MadeItem[]) => MadeItem[],
 	words: Partial<typeof WORDS> = {}
 ) {
-	const items = change(await editing(maker, kitId));
+	const { items, versionId } = await startEditing(maker, kitId);
 	expect(
 		await maker.t.mutation(api.kits.make.saveVersion, {
 			...WORDS,
 			...words,
-			items,
+			items: change(items),
 			kitId,
+			versionId,
 		})
 	).toEqual({ ok: true });
 }
@@ -379,7 +384,8 @@ describe("a new version of a link-only kit", () => {
 		await edit(maker, kitId, (items) => items);
 		expect((await page(maker, { kitId })).kit.version).toBe(1);
 
-		const args = { ...WORDS, items: THREE, kitId };
+		const { versionId } = await startEditing(maker, kitId);
+		const args = { ...WORDS, items: THREE, kitId, versionId };
 		const closed = { code: "closed", ok: false };
 		expect(await friend.t.mutation(api.kits.make.saveVersion, args)).toEqual(
 			closed
@@ -393,6 +399,34 @@ describe("a new version of a link-only kit", () => {
 		expect(await maker.t.mutation(api.kits.make.saveVersion, args)).toEqual(
 			closed
 		);
+	});
+
+	it("isn't made from an older version than the one saved since, on another phone", async () => {
+		const { kitId, maker } = await setUp(THREE);
+		const { items, versionId } = await startEditing(maker, kitId);
+		const save = (to: MadeItem[]) =>
+			maker.t.mutation(api.kits.make.saveVersion, {
+				...WORDS,
+				items: to,
+				kitId,
+				versionId,
+			});
+		const further = reword("Walk", { name: "Walk further" })(items);
+		expect(await save(further)).toEqual({ ok: true });
+
+		expect(
+			await save(reword("Make tea", { name: "Make cocoa" })(items))
+		).toEqual({ code: "changed", ok: false });
+		const { kit } = await page(maker, { kitId });
+		expect(kit.version).toBe(2);
+		expect(kit.items.map((i) => i.name)).toEqual([
+			"Walk further",
+			"Call home",
+			"Make tea",
+		]);
+		// The same words sent again are already saved, so there's nothing to refuse.
+		expect(await save(further)).toEqual({ ok: true });
+		expect((await page(maker, { kitId })).kit.version).toBe(2);
 	});
 
 	it("leaves a tool of the maker's own as it is, and keeps in their copy what they took out", async () => {
@@ -908,6 +942,34 @@ describe("taking an update", () => {
 			"Walk past Kofi's",
 			"Call home",
 			"Stretch",
+		]);
+	});
+
+	it("keeps their words on an item the update no longer changes, whatever was chosen before", async () => {
+		const { friend, kitId, maker } = await setUp(THREE);
+		const installId = await add(friend, await send(maker, kitId));
+		const walk = await held(friend, kitId, "Walk");
+		await correct(friend, walk.toolId, "Run");
+		await edit(maker, kitId, reword("Walk", { name: "Walk further" }));
+		await send(maker, kitId);
+		expect(await news(friend, installId)).toEqual({ "Walk further": "edited" });
+
+		// Back to the words their copy is from: nothing about it in the summary.
+		await edit(maker, kitId, (items) =>
+			reword("Make tea", { name: "Make cocoa" })(
+				reword("Walk further", { name: "Walk" })(items)
+			)
+		);
+		await send(maker, kitId);
+		expect(await news(friend, installId)).toEqual({ "Make cocoa": "changed" });
+
+		expect(await update(friend, installId, 3, [walk.itemKey])).toEqual({
+			ok: true,
+		});
+		expect(await names(friend, { kitId })).toEqual([
+			"Run",
+			"Call home",
+			"Make cocoa",
 		]);
 	});
 

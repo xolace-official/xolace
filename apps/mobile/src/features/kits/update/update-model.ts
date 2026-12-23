@@ -51,5 +51,17 @@ export const makersLines = ({ item }: UpdateRow): string[] =>
 		item.note ? `“${item.note}”` : "",
 	].filter((line) => line !== "");
 
+/** The items they chose the maker's words for, and the version that showed them. */
+export interface MakersChoice {
+	keys: readonly string[];
+	version: number;
+}
+
+/** What they chose on this version: a newer one shows other words, so none carry over. */
+export const chosenOn = (
+	choice: MakersChoice | null,
+	version: number
+): readonly string[] => (choice?.version === version ? choice.keys : []);
+
 export const toggled = (keys: readonly string[], key: string): string[] =>
 	keys.includes(key) ? keys.filter((k) => k !== key) : [...keys, key];

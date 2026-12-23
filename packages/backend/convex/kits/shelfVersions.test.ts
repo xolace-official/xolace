@@ -90,6 +90,12 @@ const settle = (u: SeededUser) =>
 const kitRow = (u: SeededUser, kitId: Id<"kits">) =>
 	u.root.run((ctx) => ctx.db.get("kits", kitId));
 
+/** The version of a kit its maker last saved. */
+const savedId = async (u: SeededUser, kitId: Id<"kits">) => {
+	const kit = await kitRow(u, kitId);
+	return kit?.pendingVersionId ?? kit?.liveVersionId ?? "";
+};
+
 const reviews = (u: SeededUser) =>
 	u.root.run((ctx) => ctx.db.query("kit_reviews").collect());
 
@@ -302,6 +308,7 @@ describe("a new version of a kit on the shelf", () => {
 				} as never,
 			],
 			kitId,
+			versionId: draft?.versionId ?? "",
 		});
 		expect(await starting(maker, kitId)).toMatchObject({ hasPiece: true });
 		await maker.root.run((ctx) =>
@@ -426,6 +433,7 @@ describe("a new version of a kit on the shelf", () => {
 				plain("Nap"),
 			] as never,
 			kitId,
+			versionId: draft?.versionId ?? "",
 		});
 		await submit(maker, kitId);
 
@@ -594,6 +602,7 @@ describe("an appeal", () => {
 				plain("Stretch"),
 			],
 			kitId,
+			versionId: draft?.versionId ?? "",
 		});
 		const installId = await addByLink(maker, other, kitId);
 		await appeal(maker, kitId);
@@ -895,6 +904,7 @@ describe("content that's gone from a kit on the shelf", () => {
 				plain("Make tea"),
 			],
 			kitId,
+			versionId: draft?.versionId ?? "",
 		});
 		expect(await submit(maker, kitId)).toEqual({ ok: true });
 		await decide(maker, await waitingOn(maker, kitId));
@@ -1166,6 +1176,7 @@ describe("erasing the maker of a kit on the shelf", () => {
 				...KIT,
 				...PERSONAL,
 				kitId,
+				versionId: await savedId(maker, kitId),
 			});
 			await submit(maker, kitId);
 			await reject(maker, await waitingOn(maker, kitId));
@@ -1220,6 +1231,7 @@ describe("erasing the maker of a kit on the shelf", () => {
 			...KIT,
 			...PERSONAL,
 			kitId,
+			versionId: await savedId(maker, kitId),
 		});
 		await submit(maker, kitId);
 		const reviewId = await waitingOn(maker, kitId);

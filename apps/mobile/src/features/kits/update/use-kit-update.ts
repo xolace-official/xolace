@@ -10,7 +10,9 @@ import { useSingleFlight } from "@/lib/use-single-flight";
 import { KIT_UPDATE } from "./copy";
 import type { UpdateScreenData } from "./update-data";
 import {
+	chosenOn,
 	type KitUpdateState,
+	type MakersChoice,
 	toggled,
 	type UpdateSummary,
 } from "./update-model";
@@ -24,12 +26,13 @@ export function useKitUpdate(installId: string): UpdateScreenData {
 	const id = installId as Id<"kit_installs">;
 	const read = useQuery(api.kits.install.updateSummary, { installId: id });
 	const apply = useMutation(api.kits.install.applyUpdate);
-	const [makersFor, setMakersFor] = useState<readonly string[]>([]);
+	const [choice, setChoice] = useState<MakersChoice | null>(null);
 	/** The one being taken: its summary goes the moment it's in, before the sheet does. */
 	const [taking, setTaking] = useState<UpdateSummary | null>(null);
 	const updating = useSingleFlight();
 	const navigation = useNavigation();
 	const summary = taking ?? read;
+	const makersFor = summary ? chosenOn(choice, summary.version) : [];
 
 	const update = () =>
 		updating.run(async () => {
@@ -76,7 +79,15 @@ export function useKitUpdate(installId: string): UpdateScreenData {
 	return {
 		actions: {
 			notNow: () => router.back(),
-			toggleMakers: (itemKey) => setMakersFor((keys) => toggled(keys, itemKey)),
+			toggleMakers: (itemKey) => {
+				if (summary) {
+					const { version } = summary;
+					setChoice((now) => ({
+						keys: toggled(chosenOn(now, version), itemKey),
+						version,
+					}));
+				}
+			},
 			update: () => {
 				update();
 			},

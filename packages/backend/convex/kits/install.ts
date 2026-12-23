@@ -597,7 +597,8 @@ export const updateSummary = query({
 /**
  * Update their copy to the version `updateSummary` showed (#1190), merged item
  * by item (`moveTo`). `makersFor` names the items they edited that take the
- * maker's words after all. A kit Xolace hasn't checked takes the same yes as
+ * maker's words after all; one the summary doesn't show as `edited` keeps
+ * theirs, whatever is sent. A kit Xolace hasn't checked takes the same yes as
  * `add`. `unavailable` when that version isn't the newest one any more, so
  * nobody takes words they weren't shown; `closed` with nothing to update.
  */
@@ -623,8 +624,12 @@ export const applyUpdate = mutation({
 		if (update.next.number !== args.version) {
 			return unavailable;
 		}
+		const changes = await changesTo(ctx, update.install, update.next);
+		const edited = new Set(
+			changes.flatMap((c) => (c.kind === "edited" ? [c.item.itemKey] : []))
+		);
 		await moveTo(ctx, update.install, update.next, {
-			makersFor: new Set(args.makersFor),
+			makersFor: new Set(args.makersFor?.filter((key) => edited.has(key))),
 		});
 		return done;
 	},

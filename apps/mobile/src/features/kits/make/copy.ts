@@ -184,6 +184,8 @@ export const MAKE_KIT = {
 	},
 	retry: "Try again",
 	save: {
+		changed:
+			"You changed this kit somewhere else since. Open it again to edit the newest one.",
 		closed: "Kits aren't available right now.",
 		failed: "Couldn't save your kit. Try again.",
 		invalid: "Something in your kit is too long or missing. Check each step.",

@@ -52,6 +52,8 @@ export interface MakeKit {
 	needs: string[];
 	/** Changing a kit that's on the shelf: only a review gets it to anyone else (#1245). */
 	onShelf?: true;
+	/** Changing a kit: the version it started from, which the save names. */
+	versionId?: string;
 	/** False when Xolace never looked over the words. */
 	wordsChecked: boolean;
 }

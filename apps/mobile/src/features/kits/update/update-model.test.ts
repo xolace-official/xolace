@@ -1,6 +1,18 @@
 import { describe, expect, it } from "vitest";
 import { SUMMARY } from "./dev/fixtures";
-import { changeLine, type UpdateRow, updateLine } from "./update-model";
+import {
+	changeLine,
+	chosenOn,
+	type UpdateRow,
+	updateLine,
+} from "./update-model";
+
+it("drops what they chose once a newer version is offered", () => {
+	const choice = { keys: ["k1"], version: 2 };
+	expect(chosenOn(choice, 2)).toEqual(["k1"]);
+	expect(chosenOn(choice, 3)).toEqual([]);
+	expect(chosenOn(null, 2)).toEqual([]);
+});
 
 describe("what an update says it changes", () => {
 	it("counts each kind of change, and leaves out the ones there are none of", () => {

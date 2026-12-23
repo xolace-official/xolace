@@ -7,7 +7,11 @@ import type { MakeWay } from "./use-draft";
 
 type SaveResult = FunctionReturnType<typeof api.kits.make.save>;
 export type Saved = Extract<SaveResult, { ok: true }>;
-export type SaveRefusal = Exclude<SaveResult, Saved>["code"];
+type VersionResult = FunctionReturnType<typeof api.kits.make.saveVersion>;
+export type SaveRefusal = Exclude<
+	SaveResult | VersionResult,
+	{ ok: true }
+>["code"];
 
 /**
  * Saves the kit in hand: a new one, or the next version of one they made
