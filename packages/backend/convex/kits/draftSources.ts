@@ -204,9 +204,7 @@ export async function remixedKit(
 		return null;
 	}
 	const version = await ctx.db.get("kit_versions", install.versionId);
-	return version && mayRemix(kit, version, profileId)
-		? { install, kit, version }
-		: null;
+	return version && mayRemix(kit, version) ? { install, kit, version } : null;
 }
 
 /** One item of the original as the remix starts with it; null when it can't. */
@@ -277,7 +275,7 @@ export async function remixedItems(
 				? await versionNumbered(ctx, kit._id, entry.version)
 				: null;
 		const started =
-			from && !mayRemix(kit, from, profileId)
+			from && !mayRemix(kit, from)
 				? null
 				: await remixedItem(ctx, profileId, item);
 		if (!started) {

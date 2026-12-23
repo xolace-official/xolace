@@ -354,7 +354,7 @@ async function remixable(
 		install &&
 		kit.makerUserId !== profileId &&
 		(await ctx.db.get("kit_versions", install.versionId));
-	return version && mayRemix(kit, version, profileId) ? { canRemix: true } : {};
+	return version && mayRemix(kit, version) ? { canRemix: true } : {};
 }
 
 const whyDelisted = (

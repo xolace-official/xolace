@@ -386,9 +386,6 @@ describe("deciding a report", () => {
 		expect(await starts()).toEqual(closed);
 		await expect(remixed(holder, kitId)).rejects.toThrow("closed");
 		expect((await page())?.canRemix).toBeUndefined();
-		// Its maker's words are theirs to start again from.
-		await expect(remixed(maker, kitId)).resolves.toBeTruthy();
-
 		await uphold(maker);
 		await decide(maker, await newVersion(maker, kitId, "Walk far"));
 		expect(await starts()).toEqual(closed);
@@ -404,6 +401,56 @@ describe("deciding a report", () => {
 			"Call a friend",
 			"Make tea",
 		]);
+	});
+
+	it("can't be got round by its maker making another from it, until it's back", async () => {
+		const { maker, other } = await setUp();
+		const four = ["Walk", "Call a friend", "Make tea", "Skip dinner"];
+		const kitId = await listed(maker, { items: four.map((n) => plain(n)) });
+		const starts = () =>
+			maker.t.query(internal.kits.make.draftInput, {
+				forWhen: "",
+				from: "remix",
+				needs: [],
+				now: NOW,
+				remixOfKitId: kitId,
+			});
+		const closed = { code: "closed", ok: false };
+		expect(await starts()).toMatchObject({ ok: true });
+
+		await report(other, kitId);
+		expect(await starts()).toEqual(closed);
+		await expect(remixed(maker, kitId)).rejects.toThrow("closed");
+		const page = await pageOf(maker, { kitId });
+		expect(page.kind !== "closed" && page.canRemix).toBeUndefined();
+
+		// What they've saved since is no way round it either: nobody checked it.
+		await uphold(maker);
+		const editing = await maker.t.query(api.kits.make.editing, {
+			kitId,
+			now: NOW,
+		});
+		await maker.t.mutation(api.kits.make.saveVersion, {
+			...KIT,
+			items: (editing?.items ?? [])
+				.filter(({ name }) => name !== "Skip dinner")
+				.map(({ itemKey, name }) => ({ ...plain(name), itemKey })),
+			kitId,
+			versionId: editing?.versionId ?? "",
+		});
+		expect(await starts()).toEqual(closed);
+		await expect(remixed(maker, kitId)).rejects.toThrow("closed");
+
+		await submit(maker, kitId);
+		const fix = (await kitRow(maker, kitId))?.pendingReviewId;
+		await decide(maker, fix as Id<"kit_reviews">);
+		const begun = await starts();
+		expect(begun.ok && begun.tools.map(({ name }) => name)).toEqual([
+			"Walk",
+			"Call a friend",
+			"Make tea",
+		]);
+		await expect(remixed(maker, kitId)).resolves.toBeTruthy();
 	});
 
 	it("leaves an item the fix took out of what they start their own from", async () => {
