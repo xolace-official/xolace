@@ -222,7 +222,8 @@ type AdminCtx = MutationCtx & {
 	identity: { subject: string; tokenIdentifier: string };
 };
 
-async function decidable(
+/** An open report, on a kit that isn't this admin's own; refused once someone decided it. */
+export async function decidable(
 	ctx: AdminCtx,
 	caseId: Id<"kit_report_cases">
 ): Promise<{ kit: Doc<"kits">; open: Doc<"kit_report_cases"> }> {
@@ -286,8 +287,8 @@ export const uphold = adminMutation({
 	returns: v.null(),
 });
 
-/** The kit a page's Delist or Relist is about: a reported one is decided under Reports. */
-async function unreported(
+/** The kit a page's Delist, Relist or Take down is about: a reported one is decided under Reports. */
+export async function unreported(
 	ctx: MutationCtx,
 	kitId: Id<"kits">
 ): Promise<Doc<"kits">> {

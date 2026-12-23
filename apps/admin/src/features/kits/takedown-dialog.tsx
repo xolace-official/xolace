@@ -47,11 +47,14 @@ const BLANK: Blank = { note: "", reason: null, typed: "", what: WHOLE_KIT };
  * page, or in answer to a report. It stays disabled until the kit's name is typed.
  */
 export function TakedownDialog({
+	caseId,
 	entered,
 	items,
 	kitId,
 	name,
 }: {
+	/** The report it answers, and upholds. */
+	caseId?: Id<"kit_report_cases">;
 	/** An admin entered the kit, so there's no maker to tell or pause. */
 	entered: boolean;
 	items: readonly { itemKey: string; name: string }[];
@@ -76,12 +79,18 @@ export function TakedownDialog({
 			runAction(
 				() =>
 					takeDown({
+						caseId,
 						itemKey: item?.itemKey,
 						kitId,
 						note: note.trim() || undefined,
 						reason,
 					}),
-				`“${item?.name ?? name}” taken down`
+				({ reportOpen }) =>
+					`“${item?.name ?? name}” taken down${
+						reportOpen
+							? ". The report is still open: what people get now never had it, so dismiss or uphold it too"
+							: ""
+					}`
 			);
 		}
 	}
@@ -98,6 +107,9 @@ export function TakedownDialog({
 						{item
 							? "It goes from every copy people have, for good. If the kit still has it, it's off the shelf until a version without it is approved."
 							: "It goes from the shelf and from every copy people have, and its link closes for good. This can't be undone."}{" "}
+						{item && caseId
+							? "If it was only in an older version, the report stays open for you to decide. "
+							: ""}
 						Whoever had it is told it's gone, not why.{" "}
 						{entered
 							? ""

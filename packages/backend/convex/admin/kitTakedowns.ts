@@ -4,14 +4,14 @@ import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { itemNamed } from "../kits/installItems";
 import { itemTakenDown } from "../kits/links";
 import { neverShared } from "../kits/neverShared";
-import { closeCase, openCaseOf } from "../kits/reportCases";
+import { closeCase } from "../kits/reportCases";
 import { liftMaker, makerPaused, pauseMaker } from "../kits/standing";
 import { takeDownItem, takeDownKit } from "../kits/takedown";
 import { takedownReasonValidator } from "../kits/validators";
 import { adminMutation } from "../lib/adminAuth";
 import { KIT_REVIEW } from "../lib/shared";
 import { refuse } from "./kitDecision";
-import { auditRow } from "./kitReports";
+import { auditRow, decidable, unreported } from "./kitReports";
 import { isMaker, ownsKit } from "./ownKit";
 
 /**
@@ -38,18 +38,24 @@ async function kitOf(
 
 /**
  * For what's banned for everyone, child safety or illegal content: the kit, or
- * with `itemKey` that item, goes from every copy for good. A report of the kit
- * that's open is upheld with it, but not by an item only older copies had: what
- * people get now is still to be looked at.
+ * with `itemKey` that item, goes from every copy for good. `caseId` is the report
+ * it answers, which it upholds: a kit with one open is decided there. An item only
+ * older copies had doesn't answer it (`reportOpen`), since what people get now is
+ * still to be looked at.
  */
 export const takeDown = adminMutation({
 	args: {
+		caseId: v.optional(v.id("kit_report_cases")),
 		itemKey: v.optional(v.string()),
 		kitId: v.id("kits"),
 		note: v.optional(v.string()),
 		reason: takedownReasonValidator,
 	},
-	handler: async (ctx, { itemKey, kitId, reason, ...args }) => {
+	handler: async (ctx, { caseId, itemKey, kitId, reason, ...args }) => {
+		const answered = caseId && (await decidable(ctx, caseId));
+		if (answered && answered.kit._id !== kitId) {
+			throw refuse("case_not_found", "This report is of another kit");
+		}
 		const kit = await kitOf(ctx, kitId);
 		if (await ownsKit(ctx, kit)) {
 			throw refuse(
@@ -59,6 +65,9 @@ export const takeDown = adminMutation({
 		}
 		if (kit.shelf === "taken_down") {
 			throw refuse("taken_down", "This kit was already taken down");
+		}
+		if (!answered) {
+			await unreported(ctx, kitId);
 		}
 		const note = args.note?.trim() || undefined;
 		if ((note?.length ?? 0) > KIT_REVIEW.noteMaxChars) {
@@ -81,18 +90,17 @@ export const takeDown = adminMutation({
 				reason,
 			});
 		}
-		const open = await openCaseOf(ctx, kitId);
-		if (open && answersReport) {
-			await closeCase(ctx, open, "upheld", admin);
+		if (answered && answersReport) {
+			await closeCase(ctx, answered.open, "upheld", admin);
 		}
 		await auditRow(
 			ctx,
 			kitId,
 			itemKey === undefined ? "kit_takedown" : "kit_item_takedown"
 		);
-		return null;
+		return { reportOpen: answered !== undefined && !answersReport };
 	},
-	returns: v.null(),
+	returns: v.object({ reportOpen: v.boolean() }),
 });
 
 /** Whose submissions a kit's page pauses or lifts: never an admin's own. */

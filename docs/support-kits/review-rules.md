@@ -130,7 +130,7 @@ If none of the reasons fits, use `something_else` and say what in the note.
 
 - **Take down** is for four things only: `self_harm`, `eating_disorders`,
   `child_safety` and `illegal`. For anything else, delist the kit. It's on the kit's page,
-  and on a report beside Uphold, which it closes as upheld.
+  or, once the kit is reported, on the report beside Uphold, which it closes as upheld.
 - You type the kit's name to confirm, because nothing brings back what goes.
 - **The whole kit** goes from the shelf and from every copy people have, and its link
   closes for good.

@@ -104,6 +104,7 @@ export function ReportDecision({ open }: { open: OpenCase }) {
 							Uphold and delist
 						</Button>
 						<TakedownDialog
+							caseId={caseId}
 							entered={isEntered({ maker })}
 							items={itemsOf([version])}
 							kitId={kitId}

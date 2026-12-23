@@ -127,6 +127,21 @@ const delist = (u: SeededUser, kitId: Id<"kits">) =>
 		reason: "health_claim",
 	});
 
+/** Reports the kit for something serious, which delists it; the case that opens. */
+async function report(u: SeededUser, kitId: Id<"kits">) {
+	await u.t.mutation(api.kits.report.send, {
+		kitId,
+		reason: "self_harm",
+		surface: "page",
+	});
+	const cases = await admin(u).query(api.admin.kitReports.listCases, {});
+	const found = cases.find((open) => open.kitId === kitId);
+	if (!found) {
+		throw new Error("no report");
+	}
+	return found.id;
+}
+
 /** The key of an item of the version others get. */
 async function keyOf(u: SeededUser, kitId: Id<"kits">, name: string) {
 	const { liveVersionId } = (await kitRow(u, kitId)) ?? {};
@@ -249,12 +264,10 @@ describe("taking a kit down", () => {
 	it("upholds the report that led to it", async () => {
 		const { maker, other } = await setUp();
 		const kitId = await listed(maker);
-		await other.t.mutation(api.kits.report.send, {
-			kitId,
-			reason: "self_harm",
-			surface: "page",
+		const caseId = await report(other, kitId);
+		expect(await takeDown(maker, kitId, { caseId })).toEqual({
+			reportOpen: false,
 		});
-		await takeDown(maker, kitId);
 
 		expect(
 			await admin(maker).query(api.admin.kitReports.listCases, {})
@@ -265,6 +278,38 @@ describe("taking a kit down", () => {
 			reports: [{ state: "upheld" }],
 			shelf: "taken_down",
 			takedowns: [WHY],
+		});
+	});
+
+	it("answers only the report the admin was looking at, never one decided or sent since", async () => {
+		const { maker, other } = await setUp();
+		const kitId = await listed(maker, FOUR);
+		const itemKey = await keyOf(maker, kitId, "Walk");
+		const seen = await report(other, kitId);
+		// From the kit's page, a report nobody opened yet is decided first.
+		await expectCode(() => takeDown(maker, kitId), "report_open");
+		await expectCode(() => takeDown(maker, kitId, { itemKey }), "report_open");
+		await admin(maker, 8).mutation(api.admin.kitReports.dismiss, {
+			caseId: seen,
+		});
+		const next = await report(other, kitId);
+		await expectCode(
+			() => takeDown(maker, kitId, { caseId: seen }),
+			"case_decided"
+		);
+		const elsewhere = await listed(maker, { name: "Another" });
+		await expectCode(
+			() => takeDown(maker, elsewhere, { caseId: next }),
+			"case_not_found"
+		);
+
+		const page = await admin(maker).query(api.admin.kits.get, { kitId });
+		expect(page).toMatchObject({
+			reports: [
+				{ id: next, state: "open" },
+				{ id: seen, state: "dismissed" },
+			],
+			takedowns: [],
 		});
 	});
 
@@ -395,12 +440,11 @@ describe("taking one item down", () => {
 		const kitId = await listed(maker, FOUR);
 		const itemKey = await keyOf(maker, kitId, "Walk");
 		await dropAndApprove(maker, kitId, "Walk");
-		await other.t.mutation(api.kits.report.send, {
-			kitId,
-			reason: "self_harm",
-			surface: "page",
+		const caseId = await report(other, kitId);
+		// The admin is told, since they answered it with this.
+		expect(await takeDown(maker, kitId, { caseId, itemKey })).toEqual({
+			reportOpen: true,
 		});
-		await takeDown(maker, kitId, { itemKey });
 
 		expect(await onShelf(other)).toEqual([]);
 		expect(

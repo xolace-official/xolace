@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { Id } from "@xolace/backend/dataModel";
 import { getFunctionName } from "convex/server";
@@ -11,15 +11,18 @@ import { ReportScreen } from "./report-screen";
 // but a reply; a decided report that can be decided again.
 
 const server = vi.hoisted(() => ({
+	answer: null as unknown,
 	open: null as unknown,
 	sent: [] as unknown[],
 }));
+const toast = vi.hoisted(() => ({ error: vi.fn(), success: vi.fn() }));
+vi.mock("sonner", () => ({ toast }));
 vi.mock("convex/react", () => ({
 	useConvexAuth: () => ({ isAuthenticated: true }),
 	useMutation:
 		(fn: Parameters<typeof getFunctionName>[0]) => (args: unknown) => {
 			server.sent.push([getFunctionName(fn), args]);
-			return Promise.resolve(null);
+			return Promise.resolve(server.answer);
 		},
 	useQuery: () => server.open,
 }));
@@ -121,7 +124,8 @@ describe("a reported kit", () => {
 		expect(screen.queryByText("delisting", { exact: false })).toBeNull();
 	});
 
-	it("can be answered by taking the kit down", async () => {
+	it("can be answered by taking the kit down, and says when that leaves the report open", async () => {
+		server.answer = { reportOpen: true };
 		renderCase();
 		await userEvent.click(button("Take down"));
 		await userEvent.click(screen.getByRole("combobox", { name: "Reason" }));
@@ -136,8 +140,16 @@ describe("a reported kit", () => {
 		);
 		await userEvent.click(button("Take the kit down"));
 		expect(server.sent).toMatchObject([
-			["admin/kitTakedowns:takeDown", { kitId: "k1", reason: "child_safety" }],
+			[
+				"admin/kitTakedowns:takeDown",
+				{ caseId: "c1", kitId: "k1", reason: "child_safety" },
+			],
 		]);
+		await waitFor(() =>
+			expect(toast.success).toHaveBeenCalledWith(
+				expect.stringContaining("The report is still open")
+			)
+		);
 	});
 
 	it("is dismissed as it is, or upheld only with a reason for its maker", async () => {

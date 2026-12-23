@@ -20,7 +20,7 @@ vi.mock("convex/react", () => ({
 	useMutation:
 		(fn: Parameters<typeof getFunctionName>[0]) => (args: unknown) => {
 			server.sent.push([getFunctionName(fn), args]);
-			return Promise.resolve(null);
+			return Promise.resolve({ reportOpen: false });
 		},
 	useQuery: () => server.kit,
 }));
@@ -219,7 +219,13 @@ describe("taking a kit down", () => {
 		expect(server.sent).toEqual([
 			[
 				"admin/kitTakedowns:takeDown",
-				{ itemKey: undefined, kitId: "k1", note: undefined, reason: "illegal" },
+				{
+					caseId: undefined,
+					itemKey: undefined,
+					kitId: "k1",
+					note: undefined,
+					reason: "illegal",
+				},
 			],
 		]);
 	});
