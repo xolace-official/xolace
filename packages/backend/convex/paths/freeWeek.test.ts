@@ -606,6 +606,23 @@ describe("a free user's week", () => {
 		}
 	);
 
+	it("loses the Xolace+ line to an Understanding that lands after its session was left (#1337)", async () => {
+		const user = await newUser();
+		const left = await seedSession(user.root, user.profileId, {
+			state: "abandoned",
+		});
+		later(MINUTE);
+		const next = await session(user);
+		later(MINUTE);
+		await seedMetadata(user.root, left, user.profileId, {
+			safeguardLevel: "gentle",
+		});
+		await end(user, next);
+		await run(user, next);
+
+		expect(await plusLine(user)).toBeUndefined();
+	});
+
 	it.each(["letter", "gift", "telegram", "piece", "kit"] as const)(
 		"loses the Xolace+ line to a crisis from a %s, until the next kindling (#1337)",
 		async (source) => {
