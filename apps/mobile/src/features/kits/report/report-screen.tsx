@@ -17,7 +17,7 @@ export function ReportScreen() {
 	const { actions, state } = useReportSheet();
 	return (
 		<View
-			className="px-gutter pt-8 pb-safe-offset-4"
+			className="px-gutter pt-8 pb-6"
 			{...NO_AUTOCAPTURE}
 			testID="kit-report"
 		>
