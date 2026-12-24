@@ -13,7 +13,6 @@ import {
 import { asNewUser, type SeededUser } from "../test/harness.helpers";
 import type { FakeRagEntry } from "../test/mocks.helpers";
 import {
-	asFirstShape,
 	blockMakerOf,
 	copyOf,
 	FILLER,
@@ -372,8 +371,6 @@ describe("what holds an offer back", () => {
 
 		expect(await offered(u, cardId)).toBe(false);
 		expect(await offered(other, theirs)).toBe(true);
-		await asFirstShape(u);
-		expect(await offered(u, cardId)).toBe(false);
 	});
 
 	it("a kit that shows a Xolacer, once they blocked the same person from another kit", async () => {

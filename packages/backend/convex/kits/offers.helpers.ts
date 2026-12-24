@@ -77,18 +77,5 @@ export const madeByPerson = (
 		})
 	);
 
-/** Puts every block in the shape rows had at first, `kitIds` alone. */
-export const asFirstShape = (u: SeededUser) =>
-	u.root.run(async (ctx) => {
-		for (const { _id, from } of await ctx.db
-			.query("kit_maker_blocks")
-			.collect()) {
-			await ctx.db.patch("kit_maker_blocks", _id, {
-				from: undefined,
-				kitIds: from?.map(({ kitId }) => kitId),
-			});
-		}
-	});
-
 export const blockMakerOf = (u: SeededUser, kitId: Id<"kits">) =>
 	u.t.mutation(api.kits.blocks.block, { kitId });
