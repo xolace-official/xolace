@@ -33,16 +33,6 @@ export interface WidgetWeekDay {
 	today: boolean;
 }
 
-export const WIDGET_WEEK_KEYS = [
-	"state",
-	"title",
-	"summary",
-	"spoken",
-	"days",
-	"actionLabel",
-	"url",
-] as const satisfies readonly (keyof WidgetWeek)[];
-
 /** Signed out, or before the app has run: no week, and no Plus pitch either. */
 export const NO_WEEK: WidgetWeek = {
 	actionLabel: "",

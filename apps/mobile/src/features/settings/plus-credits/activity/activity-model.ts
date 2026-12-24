@@ -33,7 +33,7 @@ const { kind: K } = C.activity;
  * "Talk · −540", "Pack · +1,200", "Monthly refill"… A kind a newer server
  * sends (the query says kinds may grow) reads as an adjustment.
  */
-export function activityLabel({ kind, credits, pending }: ActivityEntry) {
+function activityLabel({ kind, credits, pending }: ActivityEntry) {
 	switch (kind) {
 		case "talk":
 			return pending ? K.talkPending : K.talk(credits);

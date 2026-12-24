@@ -47,7 +47,7 @@ export function declineCooldownActive(
 	return until !== undefined && until > now;
 }
 
-export function daysUntil(timestamp: number, now = Date.now()): number {
+function daysUntil(timestamp: number, now = Date.now()): number {
 	return Math.max(1, Math.ceil((timestamp - now) / 86_400_000));
 }
 

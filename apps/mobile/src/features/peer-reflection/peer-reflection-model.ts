@@ -73,7 +73,7 @@ export const wantsRecent = (
 	matched: readonly unknown[] | undefined
 ) => kept?.set === "recent" || matched?.length === 0;
 
-export function othersOf(count: number, youResonated: boolean): number {
+function othersOf(count: number, youResonated: boolean): number {
 	return Math.max(0, count - (youResonated ? 1 : 0));
 }
 

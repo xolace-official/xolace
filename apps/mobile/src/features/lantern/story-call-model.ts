@@ -1,7 +1,6 @@
 /**
  * The "share your story" call-out: people write to the founders by email, nothing is written in
- * the app yet. Pure, so the link and the fallback are tested (`story-call-model.test.ts`); the
- * opener, the clipboard and the toast come in from `use-story-call.ts`.
+ * the app yet. Pure: the opener, the clipboard and the toast come in from `use-story-call.ts`.
  */
 import { COPY } from "@/features/lantern/copy";
 
@@ -18,7 +17,7 @@ export const STORY_MAIL: Mail = {
 };
 
 /** `mailto:` with the subject and body encoded (spaces as `%20`, which mail apps read; never `+`). */
-export function mailtoOf({ to, subject, body }: Mail): string {
+function mailtoOf({ to, subject, body }: Mail): string {
 	return `mailto:${to}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
 }
 

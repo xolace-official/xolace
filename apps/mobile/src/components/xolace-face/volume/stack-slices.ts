@@ -56,7 +56,7 @@ const TINY_PT = 80;
 const BOX = 100;
 
 /** The slice spacing, points, an avatar `size` points wide keeps. */
-export function sliceGapPt(size: number): number {
+function sliceGapPt(size: number): number {
 	if (size < TINY_PT) {
 		return TINY_GAP_PT;
 	}

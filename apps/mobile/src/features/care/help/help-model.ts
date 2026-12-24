@@ -48,7 +48,7 @@ const SERVICE_SOURCES: readonly Resource["source"][] = [
 	"online_resource",
 ];
 
-export function actionOf(resource: Resource): LineView["action"] {
+function actionOf(resource: Resource): LineView["action"] {
 	switch (resource.type) {
 		case "phone":
 			return {

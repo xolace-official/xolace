@@ -1,6 +1,6 @@
 import type { TalkLook } from "@xolace/backend/convex/lib/voices";
 
-export const TALK_LOOKS: readonly TalkLook[] = [
+const TALK_LOOKS: readonly TalkLook[] = [
 	"xolace",
 	"tide",
 	"moss",

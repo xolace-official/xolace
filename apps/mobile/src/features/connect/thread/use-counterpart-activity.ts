@@ -13,7 +13,7 @@ interface CounterpartActivity {
 
 const IDLE: CounterpartActivity = { presence: null, typing: false };
 
-export function sameActivity(a: Activity, b: Activity): boolean {
+function sameActivity(a: Activity, b: Activity): boolean {
 	if (a.typing !== b.typing) {
 		return false;
 	}

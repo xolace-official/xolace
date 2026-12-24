@@ -86,7 +86,7 @@ export function offersDidIt(
 }
 
 /** The minutes a timer's picker offers, within the server's range. */
-export const TIMER_CHOICES = [1, 2, 3, 5, 10, 15, 20, 25, 30, 45, 60, 90, 120]
+const TIMER_CHOICES = [1, 2, 3, 5, 10, 15, 20, 25, 30, 45, 60, 90, 120]
 	.filter((m) => m >= KIT_TIMER_MINUTES.min && m <= KIT_TIMER_MINUTES.max)
 	.sort((a, b) => a - b);
 

@@ -61,7 +61,7 @@ function canHoldUnread(status: Status): boolean {
 	return status === "open" || status === "resting";
 }
 
-export function unreadBadge(count: number): Badge | null {
+function unreadBadge(count: number): Badge | null {
 	if (count <= 0) {
 		return null;
 	}
@@ -207,7 +207,7 @@ function channelRow(
 	};
 }
 
-export function pairRow(
+function pairRow(
 	c: PairConversation,
 	stream: StreamSnapshot,
 	now: number,

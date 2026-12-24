@@ -94,7 +94,7 @@ export const ESI = pair({
 	streamChannelId: "ch_esi",
 	xolacerProfileId: PEOPLE.esi,
 });
-export const ADE_DECLINED = pair({
+const ADE_DECLINED = pair({
 	archived: true,
 	closedReason: "declined",
 	counterpartName: "Ade",
@@ -104,7 +104,7 @@ export const ADE_DECLINED = pair({
 	status: "closed",
 	xolacerProfileId: PEOPLE.ade,
 });
-export const REN_ARCHIVED = pair({
+const REN_ARCHIVED = pair({
 	archived: true,
 	counterpartName: "Ren",
 	counterpartProfileId: PEOPLE.ren,

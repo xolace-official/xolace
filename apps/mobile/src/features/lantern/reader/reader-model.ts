@@ -36,7 +36,7 @@ export const pickUpAt = (
 	position: number | null | undefined
 ) => (opensAt === "top" ? usable(position) : null);
 
-export const MOVED = 60;
+const MOVED = 60;
 
 export function leaveShare(y: number, maxScroll: number) {
 	if (y < MOVED || maxScroll <= 0) {

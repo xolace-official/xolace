@@ -92,10 +92,7 @@ export type ThreadBody =
 	| { kind: "unavailable" }
 	| { kind: "messages" };
 
-export function threadBody(
-	c: ThreadConversation,
-	stream: StreamStatus
-): ThreadBody {
+function threadBody(c: ThreadConversation, stream: StreamStatus): ThreadBody {
 	if (!c.streamChannelId) {
 		let note: string = THREAD.appearsOnAccept;
 		if (c.status === "closed") {

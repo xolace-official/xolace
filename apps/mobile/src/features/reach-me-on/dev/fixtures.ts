@@ -1,6 +1,6 @@
 import type { ChannelEntry } from "@/features/reach-me-on/reach-view";
 
-export const push = (partial: Partial<ChannelEntry> = {}): ChannelEntry => ({
+const push = (partial: Partial<ChannelEntry> = {}): ChannelEntry => ({
 	available: true,
 	channel: "push",
 	isFirst: false,
@@ -10,9 +10,7 @@ export const push = (partial: Partial<ChannelEntry> = {}): ChannelEntry => ({
 	...partial,
 });
 
-export const telegram = (
-	partial: Partial<ChannelEntry> = {}
-): ChannelEntry => ({
+const telegram = (partial: Partial<ChannelEntry> = {}): ChannelEntry => ({
 	available: true,
 	channel: "telegram",
 	isFirst: false,

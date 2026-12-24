@@ -17,7 +17,7 @@ export function keptExpiry(
 	return reviveStreak === undefined ? undefined : expired;
 }
 
-export function rekindleFailure(error: unknown): "gone" | "retry" {
+function rekindleFailure(error: unknown): "gone" | "retry" {
 	if (typeof error !== "object" || error === null || !("data" in error)) {
 		return "retry";
 	}

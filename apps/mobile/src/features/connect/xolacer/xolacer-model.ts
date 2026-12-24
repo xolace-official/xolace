@@ -108,11 +108,7 @@ function rateViewOf(p: Profile): ProfileView["rate"] {
 	return rate === "prompt" ? { kind: "prompt" } : { kind: "hidden" };
 }
 
-export function profileView(
-	p: Profile,
-	now: number,
-	locale?: string
-): ProfileView {
+function profileView(p: Profile, now: number, locale?: string): ProfileView {
 	const presence = p.present ? PROFILE.hereNow : PROFILE.repliesInADay;
 	const rating =
 		p.rating === undefined

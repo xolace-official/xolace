@@ -24,13 +24,13 @@ import { TYPE_CLASS } from "@/design/type-classes.generated";
 
 const TYPE_PREFIX = /^type-/;
 
-export const TYPE_NAMES = Object.values(TYPE_CLASS).map((c) =>
+const TYPE_NAMES = Object.values(TYPE_CLASS).map((c) =>
 	c.replace(TYPE_PREFIX, "")
 );
 
 const LEGACY_FONT_NAMES = ["poppins-medium"];
 
-export const FONT_NAMES = [
+const FONT_NAMES = [
 	...FONT_ROLES,
 	...Object.keys(FIXED_FACES),
 	...LEGACY_FONT_NAMES,
@@ -38,18 +38,11 @@ export const FONT_NAMES = [
 
 const WEIGHT_KEYWORDS = ["thin", "extralight", "light", "extrabold", "black"];
 
-export const RADIUS_NAMES = ["row", "tile", "card", "hero", "field"];
+const RADIUS_NAMES = ["row", "tile", "card", "hero", "field"];
 
-export const SPACING_NAMES = ["gutter", "module", "section"];
+const SPACING_NAMES = ["gutter", "module", "section"];
 
-export const SHADOW_NAMES = [
-	"card",
-	"dialog",
-	"sheet",
-	"surface",
-	"overlay",
-	"field",
-];
+const SHADOW_NAMES = ["card", "dialog", "sheet", "surface", "overlay", "field"];
 
 const SAFE_OFFSET = /^safe-(or|offset)-/;
 

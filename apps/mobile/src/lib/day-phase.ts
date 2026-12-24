@@ -5,7 +5,7 @@ const PHASE_HOURS = { dawn: 4, day: 9, evening: 17, late: 22 } as const;
 /** Where the day phase turns from morning to afternoon in words; the phase itself runs on. */
 export const NOON = 12;
 
-export function phaseForHour(hour: number): DayPhase {
+function phaseForHour(hour: number): DayPhase {
 	if (hour >= PHASE_HOURS.late || hour < PHASE_HOURS.dawn) {
 		return "late";
 	}

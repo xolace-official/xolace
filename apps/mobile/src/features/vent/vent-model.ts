@@ -25,7 +25,7 @@ export type AfterBurn =
 export const ceilingMs = (plus: PlusStatus) =>
 	plus === "free" ? FREE_CEILING_MS : PLUS_CEILING_MS;
 
-export function displayWords(words: string | null): string | null {
+function displayWords(words: string | null): string | null {
 	if (!words) {
 		return null;
 	}

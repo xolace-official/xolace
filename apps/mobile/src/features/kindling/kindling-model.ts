@@ -176,9 +176,6 @@ export const restingCard = (states: readonly TwigState[]) => {
 	return s >= 0 ? s : states.length;
 };
 
-export const suggestionOf = (states: readonly TwigState[]) =>
-	states.findIndex((s) => s === "wait" || s === "undo");
-
 export function progressText(states: readonly TwigState[]) {
 	const n = tendedCount(states);
 	const p = passedCount(states);

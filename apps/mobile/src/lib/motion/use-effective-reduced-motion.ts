@@ -12,7 +12,7 @@ export function resolveMotionPreference(
 	return motionPreference ?? (reducedMotion ? "reduced" : "system");
 }
 
-export function isReducedMotion(
+function isReducedMotion(
 	preference: MotionPreference,
 	osReduceMotionEnabled: boolean
 ): boolean {

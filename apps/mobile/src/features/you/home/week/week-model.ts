@@ -46,7 +46,7 @@ export function barHeight(intensity: number | null): number {
 	return intensity === null ? BAR_MIN : Math.max(BAR_MIN, levelY(intensity));
 }
 
-export function relationTo(value: number, usual: Usual): Relation {
+function relationTo(value: number, usual: Usual): Relation {
 	if (value > usual.high) {
 		return "above";
 	}
@@ -117,7 +117,7 @@ export function weekStart(now: Date, offset: number): Date {
 	return monday;
 }
 
-export function shortDate(start: Date, index: number): string {
+function shortDate(start: Date, index: number): string {
 	const date = new Date(start.getTime() + index * DAY_MS);
 	return `${COPY.week.weekdays[index]} ${date.getUTCDate()} ${MONTH.format(date)}`;
 }
@@ -164,7 +164,7 @@ const isDomain = (key: string): key is DetailDomain =>
 const DROP_DOMAIN_ABOVE = 1.1;
 const DROP_FEELING_ABOVE = 1.36;
 
-export function detailLine(
+function detailLine(
 	detail: DayDetail | undefined,
 	fontScale = 1
 ): string | null {

@@ -137,7 +137,7 @@ const CI_ONLY = [
 ] as const;
 
 // ---------------------------------------------------------------------------
-// Pure planning (unit-tested in check-changed.test.ts)
+// Pure planning
 // ---------------------------------------------------------------------------
 
 export const isInertPath = (file: string): boolean =>

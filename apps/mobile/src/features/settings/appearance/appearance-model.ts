@@ -36,7 +36,7 @@ export function motionNote(pref: MotionPreference, osReduce: boolean): string {
 	return lead + (pref === "full" && osReduce ? C.motionOverride : C.motionFull);
 }
 
-export const PICKER_THEMES = [...FREE_THEMES, ...PREMIUM_THEMES];
+const PICKER_THEMES = [...FREE_THEMES, ...PREMIUM_THEMES];
 const FIRST_PLUS = FREE_THEMES.length;
 
 export type ThemeTap = "pick" | "locked" | "wait";

@@ -41,7 +41,7 @@ export function useTalkStyle(mirrorVoice = true) {
 	};
 }
 
-export function talkVoiceOf(
+function talkVoiceOf(
 	talkVoice: string | undefined,
 	mirrorVoice: string | undefined
 ): VoiceSlug {

@@ -91,7 +91,7 @@ export function useLoopRun(running: boolean, periodMs = 0): number {
 	return next.n;
 }
 
-export const SETTLE_BACK_MS = 400;
+const SETTLE_BACK_MS = 400;
 
 export function loopOrSettle(
 	options: LoopOptions & { running: boolean }
