@@ -258,6 +258,7 @@ export async function staffMaker(
 		paused: standing?.pausedAt !== undefined,
 		pausedFor: standing?.pausedFor,
 		profileId,
-		takenDown: takedowns.length,
+		// One that only followed a kit theirs was made from isn't theirs to answer for.
+		takenDown: takedowns.filter((t) => t.ofTakedownId === undefined).length,
 	};
 }

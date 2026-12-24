@@ -94,6 +94,34 @@ export async function takenWordsIn(
 	};
 }
 
+/**
+ * The items of a remix, in any version of it, that are of a kit it was made from
+ * and were taken down there, by key: the ones not taken down of the remix yet.
+ */
+export async function takenKeysIn(
+	ctx: QueryCtx,
+	kit: Doc<"kits">
+): Promise<string[]> {
+	const taken: KitItem[] = [];
+	for await (const from of ancestorsOf(ctx, kit)) {
+		taken.push(...((await takenDownOf(ctx, from))?.items ?? []));
+	}
+	if (taken.length === 0) {
+		return [];
+	}
+	const keys = new Set<string>();
+	for await (const { items } of ctx.db
+		.query("kit_versions")
+		.withIndex("by_kit_and_number", (q) => q.eq("kitId", kit._id))) {
+		for (const item of items) {
+			if (!itemTakenDown(kit, item.itemKey) && isOneOf(taken, item)) {
+				keys.add(item.itemKey);
+			}
+		}
+	}
+	return [...keys];
+}
+
 /** Whether a version has anything that was taken down, of this kit or one it was made from: it goes to no one new. */
 export const carriesTakenDown = async (
 	ctx: QueryCtx,

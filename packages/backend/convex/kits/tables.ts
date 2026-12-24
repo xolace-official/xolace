@@ -398,9 +398,18 @@ export const kitsTables = {
 		makerUserId: v.optional(v.id("emotional_profiles")),
 		/** The team's words to the maker, gone with their data. */
 		note: v.optional(v.string()),
+		/**
+		 * The takedown of a kit this one was remixed from, which took the item from
+		 * this remix too (`reach`, `./takedown.ts`): never counted against its maker.
+		 */
+		ofTakedownId: v.optional(v.id("kit_takedowns")),
 		/** When nothing of it was left in anyone's copy; unset until then. */
 		purgedAt: v.optional(v.number()),
 		reason: takedownReasonValidator,
+		/** Where the next batch of remixes starts, while some are still to look at. */
+		remixesCursor: v.optional(v.string()),
+		/** When the last kit made from it was looked at; its copies go after. */
+		remixesReachedAt: v.optional(v.number()),
 	})
 		.index("by_kitId_and_at", ["kitId", "at"])
 		.index("by_copiesGoneAt_and_at", ["copiesGoneAt", "at"])
