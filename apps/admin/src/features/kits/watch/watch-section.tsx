@@ -13,7 +13,8 @@ import { Reading } from "../queue/reading";
 import type { RowOf, WatchKind } from "./watch-model";
 
 const PAGE_SIZE = 20;
-const DAY_MS = 86_400_000;
+const HOUR_MS = 3_600_000;
+const DAY_MS = 24 * HOUR_MS;
 
 /** One kind of flag, newest first: what it means, then its rows a page at a time. */
 export function WatchSection<K extends WatchKind>({
@@ -36,8 +37,10 @@ export function WatchSection<K extends WatchKind>({
 	const id = useId();
 	const { isAuthenticated } = useConvexAuth();
 	const hour = useHourNow();
-	// The UTC day is enough to tell a week has ended, and keeps the loaded pages.
-	const now = hour - (hour % DAY_MS);
+	// Only makes the query run again, for a week that has ended since. Once a day, to
+	// keep the loaded pages, and an hour past UTC midnight: asked by a clock a little
+	// fast, it would run before the server's week had turned, and not again for a day.
+	const now = Math.floor((hour - HOUR_MS) / DAY_MS) * DAY_MS;
 	const { loadMore, results, status } = usePaginatedQuery(
 		api.admin.kitWatch.list,
 		isAuthenticated ? { kind, now } : "skip",

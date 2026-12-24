@@ -13,7 +13,7 @@ import {
 } from "../kits/validators";
 import { adminQuery } from "../lib/adminAuth";
 import { weekStartUtc } from "../lib/cohortCard";
-import { pastNow } from "../lib/queryClock";
+import { serverNow } from "../lib/queryClock";
 import { staffLiveVersion } from "./kits";
 import { staffItemNamed } from "./kitView";
 import { type AdminCtx, isMaker } from "./ownKit";
@@ -120,17 +120,18 @@ async function rowOf(
 export const list = adminQuery({
 	args: {
 		kind: watchKindValidator,
+		/** Runs it again once a week may have ended; the server's clock says if it has. */
 		now: v.number(),
 		paginationOpts: paginationOptsValidator,
 	},
-	handler: async (ctx, { kind, now, paginationOpts }) => {
+	handler: async (ctx, { kind, paginationOpts }) => {
 		const flags = await ctx.db
 			.query("kit_watch_flags")
 			.withIndex("by_kind_and_at_and_said", (q) => {
 				const ofKind = q.eq("kind", kind);
 				// In the range, not after it: a page would say it had left some out.
 				return kind === "crisis"
-					? ofKind.lt("at", weekStartUtc(pastNow(now)))
+					? ofKind.lt("at", weekStartUtc(serverNow()))
 					: ofKind;
 			})
 			.order("desc")

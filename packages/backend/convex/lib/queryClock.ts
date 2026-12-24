@@ -48,11 +48,11 @@ export function hourlyNow(now: number | undefined): number {
 }
 
 /**
- * The client's `now`, never later than the server's: for what a query shows only
- * once a time has passed, so a client can't see it early by sending a later one.
+ * The server's own time, for what a query mustn't show before then. The client's
+ * `now` is only what makes the query run again: no value of it decides anything.
  */
-export function pastNow(now: number): number {
-	return Math.min(now, Date.now());
+export function serverNow(): number {
+	return Date.now();
 }
 
 const GATE_SLACK_MS = 2 * 86_400_000;

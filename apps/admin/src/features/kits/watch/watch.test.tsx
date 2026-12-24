@@ -1,4 +1,4 @@
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { act, cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { Id } from "@xolace/backend/dataModel";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -10,21 +10,32 @@ import { WatchScreen } from "./watch-screen";
 // past the first page nobody can reach.
 
 const server = vi.hoisted(() => ({
+	asked: [] as number[],
 	loadMore: vi.fn(),
 	rows: {} as Record<string, unknown[]>,
 	status: "Exhausted",
 }));
 vi.mock("convex/react", () => ({
 	useConvexAuth: () => ({ isAuthenticated: true }),
-	usePaginatedQuery: (_: unknown, { kind }: { kind: WatchKind }) => ({
-		loadMore: server.loadMore,
-		results: server.rows[kind] ?? [],
-		status: server.status,
-	}),
+	usePaginatedQuery: (
+		_: unknown,
+		{ kind, now }: { kind: WatchKind; now: number }
+	) => {
+		if (kind === "crisis") {
+			server.asked.push(now);
+		}
+		return {
+			loadMore: server.loadMore,
+			results: server.rows[kind] ?? [],
+			status: server.status,
+		};
+	},
 }));
 
 afterEach(() => {
 	cleanup();
+	vi.useRealTimers();
+	server.asked = [];
 	server.loadMore.mockClear();
 	server.rows = {};
 	server.status = "Exhausted";
@@ -113,6 +124,22 @@ describe("Watch", () => {
 				exact: false,
 			})
 		).toBeTruthy();
+	});
+
+	it("asks again once a day, well after UTC midnight, so a fast clock isn't ahead of the server's week", () => {
+		vi.useFakeTimers();
+		vi.setSystemTime(Date.UTC(2026, 11, 20, 22, 30));
+		show({});
+		const [before] = server.asked;
+		const wait = (minutes: number) =>
+			act(() => vi.advanceTimersByTime(minutes * 60_000));
+		// To 00:30 on the Monday, then 01:30, then 23:30.
+		wait(120);
+		expect(new Set(server.asked)).toEqual(new Set([before]));
+		wait(60);
+		expect(new Set(server.asked).size).toBe(2);
+		wait(22 * 60);
+		expect(new Set(server.asked).size).toBe(2);
 	});
 
 	it("says so when nothing is flagged, and loads more when there is more", async () => {

@@ -638,13 +638,22 @@ describe("when a crisis row is shown", () => {
 		await crisis(u);
 		await sweep(u);
 		vi.setSystemTime(ENDS - 1);
-		const early = await admin(u).query(api.admin.kitWatch.list, {
-			kind: "crisis",
-			now: ENDS + 7 * DAY,
-			paginationOpts: { cursor: null, numItems: 50 },
-		});
-		// An empty page with more behind it would say there was one.
-		expect(early).toMatchObject({ isDone: true, page: [] });
+		// The last is no date, which sorts after every one there is.
+		for (const now of [
+			ENDS + 7 * DAY,
+			Number.NaN,
+			Number.POSITIVE_INFINITY,
+			Number.NEGATIVE_INFINITY,
+			-1e300,
+		]) {
+			const early = await admin(u).query(api.admin.kitWatch.list, {
+				kind: "crisis",
+				now,
+				paginationOpts: { cursor: null, numItems: 50 },
+			});
+			// An empty page with more behind it would say there was one.
+			expect(early, `${now}`).toMatchObject({ isDone: true, page: [] });
+		}
 
 		vi.setSystemTime(ENDS);
 		expect(await watch(u, "crisis")).toMatchObject([{ cases: 1, week: WEEK }]);
@@ -992,6 +1001,24 @@ describe("banned content found on the shelf", () => {
 		await delist(maker, kitId, "eating_disorders");
 		expect(await watch(maker, "banned")).toMatchObject([
 			{ at: NOW + HOUR, reason: "eating_disorders" },
+			{ at: NOW, reason: "self_harm" },
+		]);
+	});
+
+	it("is another when a report upheld later finds something else on it", async () => {
+		const { maker, other } = await setUp();
+		const kitId = await listed(maker);
+		await delist(maker, kitId, "self_harm");
+		wait(HOUR);
+		await admin(maker).mutation(api.admin.kitReports.relist, { kitId });
+		wait(HOUR);
+		await report(other, kitId, "something_else");
+		wait(HOUR);
+		await uphold(maker, "eating_disorders");
+		const rows = await watch(maker, "banned");
+		expect(rows).toHaveLength(2);
+		expect(rows).toMatchObject([
+			{ at: NOW + 3 * HOUR, reason: "eating_disorders" },
 			{ at: NOW, reason: "self_harm" },
 		]);
 	});
