@@ -9,6 +9,7 @@ import {
 } from "../_generated/server";
 import { requireAuth } from "../lib/auth";
 import { beingErased } from "../memory/items";
+import { remixesTold } from "./howItsGoing";
 import { itemNamed } from "./installItems";
 import { noticeOf } from "./reviews";
 import { kitsEnabled } from "./switch";
@@ -44,11 +45,27 @@ async function noteMaker(
 }
 
 /**
- * Someone made their own kit from this one, for the first time (`countRemix`): a
- * note to its maker, never saying who.
+ * A kit is on the shelf for the first time: when it was made from another, a note
+ * to that one's maker, never saying who (#1196). One kept private or shared by link
+ * sends none, or its maker could count people their numbers don't show yet.
  */
-export const noteRemix = async (ctx: MutationCtx, kit: Doc<"kits">) =>
-	await noteMaker(ctx, kit, "remixed");
+export async function noteRemixListed(
+	ctx: MutationCtx,
+	remixId: Id<"kits">
+): Promise<void> {
+	const remix = await ctx.db.get("kits", remixId);
+	if (!remix?.remixOfKitId) {
+		return;
+	}
+	const original = await ctx.db.get("kits", remix.remixOfKitId);
+	if (!original?.makerUserId) {
+		return;
+	}
+	const told = await remixesTold(ctx, original, original.makerUserId);
+	if (await told?.(remix)) {
+		await noteMaker(ctx, original, "remixed");
+	}
+}
 
 /**
  * A kit's numbers show for the first time (#1254): to its maker, here alone. A

@@ -16,11 +16,11 @@ export const YOUR_KITS = {
 		asOf: "as of Monday",
 		helped: (tenths: number) => `About ${tenths} in 10 say it helped`,
 	},
-	/** A quiet note on kits of theirs others remixed: never who (#1239). */
+	/** Kits others made from theirs are on the shelf now (#1196): never who. */
 	remixed: (kit: string, times: number) =>
 		times === 1
-			? `Someone made their own kit from ${kit}.`
-			: `${times} more kits were made from ${kit}.`,
+			? `Someone made their own kit from ${kit}, and it's on the shelf.`
+			: `${times} more kits made from ${kit} are on the shelf.`,
 	/** The team decided on a kit of theirs (#1244); why follows. */
 	reviewed: {
 		appeal_rejected: (kit: string) =>

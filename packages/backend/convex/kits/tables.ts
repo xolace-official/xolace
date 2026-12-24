@@ -84,8 +84,8 @@ export const kitsTables = {
 		/** The per-kit "offer from this kit" switch, off when true (#1195). */
 		offersOff: v.optional(v.boolean()),
 		/**
-		 * They've saved a kit remixed from this one: counted, and its maker told,
-		 * once per person, however many they save (`countRemix`).
+		 * They've saved a kit remixed from this one: counted once per person,
+		 * however many they save (`countRemix`).
 		 */
 		remixNoted: v.optional(v.boolean()),
 		source: v.optional(installSourceValidator),
@@ -168,7 +168,8 @@ export const kitsTables = {
 		/** Who reads it. */
 		emotionalProfileId: v.id("emotional_profiles"),
 		/**
-		 * `remixed`: someone made their own kit from this one (#1239).
+		 * `remixed`: someone made their own kit from this one, and it's on the
+		 * shelf (#1239, #1254).
 		 * `first_numbers`: its numbers show for the first time (#1254). The others
 		 * are what a review of it decided (#1244, #1245), what came of a report
 		 * (#1247), whose reader may be the one who sent it, or a takedown (#1248),

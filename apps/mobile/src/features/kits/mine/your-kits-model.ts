@@ -12,7 +12,7 @@ export type MadeRow = NonNullable<MadeRead>[number];
 export type MakeOffer = NonNullable<OfferRead>;
 export type InstalledRow = NonNullable<MineRead>["installed"][number];
 
-/** A kit of theirs, and how many made their own from it since they last looked. */
+/** A kit of theirs, and how many made from it are on the shelf since they last looked. */
 export interface RemixNotice {
 	kitName: string;
 	times: number;

@@ -5,6 +5,7 @@ import { contentAvailable } from "../kits/content";
 import { endDelisting } from "../kits/delist";
 import { dropContentReview } from "../kits/goneContent";
 import { itemTakenDown, openLinkOf } from "../kits/links";
+import { noteRemixListed } from "../kits/notices";
 import { keepsLive, savedVersion } from "../kits/read";
 import { openCaseOf } from "../kits/reportCases";
 import { reviewedOn } from "../kits/reviews";
@@ -157,6 +158,9 @@ export async function listOnShelf(
 		...(delisting ? { shelfRank: delisting.shelfRank } : {}),
 		withdrawnAt: undefined,
 	});
+	if (kit.listedAt === undefined) {
+		await noteRemixListed(ctx, kit._id);
+	}
 }
 
 /**

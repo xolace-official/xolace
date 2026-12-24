@@ -76,7 +76,7 @@ function KitsYouMade({ made }: { made: MadeRow[] }) {
 	);
 }
 
-/** "Someone made their own kit from Exam night." No who, and nothing to open. */
+/** "Someone made their own kit from Exam night, and it's on the shelf." Never who. */
 function RemixNotices() {
 	const { remixed } = useYourKitsScreen();
 	return remixed.length > 0 ? (

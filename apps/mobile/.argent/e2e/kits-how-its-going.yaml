@@ -20,9 +20,10 @@ steps:
   - await: { visible: "Fewer than 5 people have added it so far", timeout: 15000 }
   - await: { hidden: "About 7 in 10 who tried it say it helped" }
   - await: { idle: true }
-  - echo: Your kits notes the first numbers, and shows them under the kit they made
+  - echo: Your kits notes the first numbers and a remix on the shelf, and shows the numbers under the kit they made
   - tool: open-url
     args: { url: "xolace://dev/kits/your-kits" }
   - await: { visible: { id: your-kits-numbers-0 }, timeout: 15000 }
   - await: { idle: true }
   - assert: { text: { in: { id: your-kits-made-0 }, contains: "20+ people added it" } }
+  - assert: { visible: "Someone made their own kit from First week on campus, and it's on the shelf." }

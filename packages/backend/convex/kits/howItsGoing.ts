@@ -64,19 +64,33 @@ export async function howItsGoing(
 }
 
 /**
- * Kits others made from it, while they credit it by name (`mayBeNamed`): from a kit
- * shared by link one would say who had the link. None that a block of the maker's or
- * "Hide it from me" keeps off the shelf for them.
+ * Which of the kits made from theirs a maker is told of once on the shelf: others',
+ * while those credit it by name (`mayBeNamed`), since from a kit shared by link one
+ * would say who had the link. None that a block of the maker's or "Hide it from me"
+ * keeps off the shelf for them. Null when none may be.
  */
+export async function remixesTold(
+	ctx: QueryCtx,
+	original: Doc<"kits">,
+	makerId: Id<"emotional_profiles">
+): Promise<((remix: Doc<"kits">) => Promise<boolean>) | null> {
+	if (!mayBeNamed(original)) {
+		return null;
+	}
+	const hidden = await hiddenFor(ctx, makerId);
+	return async (remix) =>
+		remix.makerUserId !== makerId && !(await hidden(remix));
+}
+
 async function remixesOnShelf(
 	ctx: QueryCtx,
 	kit: Doc<"kits">,
 	makerId: Id<"emotional_profiles">
 ) {
-	if (!mayBeNamed(kit)) {
+	const told = await remixesTold(ctx, kit, makerId);
+	if (!told) {
 		return [];
 	}
-	const hidden = await hiddenFor(ctx, makerId);
 	const newestFirst = ctx.db
 		.query("kits")
 		.withIndex("by_remixOfKitId_and_shelf", (q) =>
@@ -86,7 +100,7 @@ async function remixesOnShelf(
 	const shown: { id: Id<"kits">; name: string }[] = [];
 	for await (const remix of newestFirst) {
 		const listed = await listedKit(ctx, remix);
-		if (listed && remix.makerUserId !== makerId && !(await hidden(remix))) {
+		if (listed && (await told(remix))) {
 			shown.push({ id: remix._id, name: listed.version.name });
 		}
 		if (shown.length === REMIXES_SHOWN) {

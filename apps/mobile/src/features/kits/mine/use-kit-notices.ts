@@ -13,7 +13,8 @@ import {
 } from "./your-kits-model";
 
 /**
- * Quiet notices on kits of theirs: others remixed one (#1239), its numbers show
+ * Quiet notices on kits of theirs: one made from theirs is on the
+ * shelf (#1239), its numbers show
  * for the first time (#1254), or the team
  * decided on one (#1244), looked at a kit they reported (#1247), or took
  * down one they had (#1248). Seen once they

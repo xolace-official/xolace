@@ -182,25 +182,24 @@ async function remixedBefore(
 }
 
 /**
- * They made their own kit from their copy: true when it counts, which is the
- * first time. Each save makes a new kit, so saving over and over can't add up, nor
- * can removing the original and adding it again while they keep a remix of it.
+ * They made their own kit from their copy: it counts the first time. Each save
+ * makes a new kit, so saving over and over can't add up, nor can removing the
+ * original and adding it again while they keep a remix of it.
  */
 export async function countRemix(
 	ctx: MutationCtx,
 	{ install, kit }: { install: Doc<"kit_installs">; kit: Doc<"kits"> },
 	/** The kit they just made from it. */
 	madeId: Id<"kits">
-): Promise<boolean> {
+): Promise<void> {
 	const profileId = install.emotionalProfileId;
 	if (
 		kit.makerUserId === profileId ||
 		install.remixNoted ||
 		(await remixedBefore(ctx, profileId, kit._id, madeId))
 	) {
-		return false;
+		return;
 	}
 	await ctx.db.patch("kit_installs", install._id, { remixNoted: true });
 	await count(ctx, kit, { remixed: true });
-	return true;
 }
