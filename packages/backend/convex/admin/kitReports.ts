@@ -126,6 +126,7 @@ const staffReportValidator = v.object({
 	/** From the web, to answer them; gone once the case is decided. */
 	email: v.optional(v.string()),
 	id: v.id("kit_reports"),
+	/** From the web, gone with the email. */
 	note: v.optional(v.string()),
 	reason: reportReasonValidator,
 	spam: v.optional(v.literal(true)),

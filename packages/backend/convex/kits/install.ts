@@ -1,4 +1,5 @@
 import { v } from "convex/values";
+import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import {
 	type MutationCtx,
@@ -36,7 +37,6 @@ import { isBlocked } from "./makerBlocks";
 import { keepMakerTools, takeMakerTools } from "./ownTools";
 import { purgeInstall, purgeItem } from "./purge";
 import { clientItem, listedKit, ownKit } from "./read";
-import { countAdded } from "./stats";
 import { kitsEnabled } from "./switch";
 import {
 	changesTo,
@@ -221,7 +221,9 @@ export const add = mutation({
 		await awardAchievement(ctx, profile._id, "first-kit", now);
 		// The maker's own copy sends nothing (#1223) and counts for nothing.
 		if (listed.kit.makerUserId !== profile._id) {
-			await countAdded(ctx, listed.kit);
+			await ctx.scheduler.runAfter(0, internal.kits.stats.countAdded, {
+				kitId: listed.kit._id,
+			});
 			await captureKit(ctx, "kit_installed", profile._id, {
 				...(source ? { install_source: source } : {}),
 				item_count: items.length,
@@ -580,13 +582,16 @@ async function updateFor(
  * version its maker sent would change, before they choose. `edited` is one they
  * put in their own words: it stays theirs, with the maker's text here to take
  * instead (`applyUpdate`'s `makersFor`). `dropped` stays in their kit. Null
- * with nothing to update. Choosing "Not now" calls nothing.
+ * with nothing to update. Choosing "Not now" calls nothing. It takes the
+ * install id as the route's text, so a link with a broken id reads as nothing
+ * to update rather than failing.
  */
 export const updateSummary = query({
-	args: { installId: v.id("kit_installs") },
-	handler: async (ctx, { installId }) => {
+	args: { installId: v.string() },
+	handler: async (ctx, args) => {
 		const { profile } = await requireAuth(ctx);
-		const update = await updateFor(ctx, profile._id, installId);
+		const installId = ctx.db.normalizeId("kit_installs", args.installId);
+		const update = installId && (await updateFor(ctx, profile._id, installId));
 		if (!update) {
 			return null;
 		}

@@ -240,6 +240,7 @@ export const KIT_SUBMIT = {
 		closed: "This kit can't go on the shelf right now.",
 		consent: "Update Xolace to put a kit on the shelf.",
 		content: "Some words in this kit can't go on the shelf.",
+		full: "This kit can't take more changes. Make a new kit to change it.",
 		invalid_name: "Just your first name: one word, in letters.",
 		kept_wording: "Some words still need changing.",
 		save: "Couldn't save your changes. Something may be too long or missing.",

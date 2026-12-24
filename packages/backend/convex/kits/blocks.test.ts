@@ -5,7 +5,6 @@ import type { Id } from "../_generated/dataModel";
 import { becomeXolacer } from "../test/fixtures.helpers";
 import { asNewUser, type SeededUser } from "../test/harness.helpers";
 import type { FakeRagEntry } from "../test/mocks.helpers";
-import { asFirstShape } from "./offers.helpers";
 import {
 	add,
 	admin,
@@ -545,44 +544,6 @@ describe("a maker whose standing or kit changes", () => {
 
 		expect((await shelfOf(other)).need).toEqual([first]);
 		expect(await saysOf(other, { kitId: second })).toBe("blocked");
-	});
-
-	it("is still blocked by a row that holds only `kitIds`, until they're unblocked", async () => {
-		const { first, maker, other, second } = await blockedFromTheFirst();
-		await block(other, { kitId: second });
-		await asFirstShape(other);
-
-		expect((await shelfOf(other)).need).toEqual([]);
-		expect(await profileOf(other, maker)).toEqual([]);
-		expect(await kindOf(other, { kitId: first })).toBe("closed");
-		expect(await addTo(other, { kitId: first })).toEqual(refusedAsBlocked);
-		expect(await saysOf(other, { kitId: second })).toBe("blocked");
-		expect(await installsOf(other)).not.toMatchObject([{ update: true }]);
-
-		expect(await unblock(other, { kitId: first })).toEqual({ ok: true });
-		expect((await shelfOf(other)).need.sort()).toEqual([first, second].sort());
-		expect(await installsOf(other)).toMatchObject([{ update: true }]);
-	});
-
-	it("keeps the kit in `kitIds` through a block from another and its Undo", async () => {
-		const { first, other, second } = await blockedFromTheFirst();
-		await asFirstShape(other);
-		const rows = () =>
-			other.root.run((ctx) => ctx.db.query("kit_maker_blocks").collect());
-
-		const undoId = await blockToUndo(other, { kitId: second });
-		const [row] = await rows();
-		expect(row?.from).toEqual([{ kitId: first }, { kitId: second, undoId }]);
-		expect(row).not.toHaveProperty("kitIds");
-		expect((await shelfOf(other)).need).toEqual([]);
-
-		await undo(other, undoId);
-		expect((await shelfOf(other)).need).toEqual([second]);
-		expect(await kindOf(other, { kitId: first })).toBe("closed");
-
-		// Only Unblock lifts the old one, which has nothing to undo it by.
-		expect(await unblock(other, { kitId: first })).toEqual({ ok: true });
-		expect(await rows()).toEqual([]);
 	});
 
 	it("stays blocked on the kit it was done from once they're a Xolacer again, and can be unblocked there", async () => {

@@ -124,7 +124,10 @@ export async function closeCase(
 	await finishBatch(ctx, caseId);
 }
 
-/** Each report's email goes and its sender is told, once. */
+/**
+ * Each report's sender is told, once. What a web visitor wrote goes with their
+ * email: nobody signed in, so no account deletion would ever take it.
+ */
 async function finishBatch(
 	ctx: MutationCtx,
 	caseId: Id<"kit_report_cases">
@@ -140,6 +143,7 @@ async function finishBatch(
 		await ctx.db.patch("kit_reports", report._id, {
 			email: undefined,
 			handledAt: Date.now(),
+			...(report.surface === "web" ? { note: undefined } : {}),
 		});
 		if (decided) {
 			await noteLookedAt(ctx, report, decided.kitId);

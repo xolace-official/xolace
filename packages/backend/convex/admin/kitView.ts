@@ -240,10 +240,18 @@ export async function staffMaker(
 		return count;
 	};
 	const standing = await standingOf(ctx, profileId);
-	const takedowns = await ctx.db
+	// One that only followed a kit theirs was made from isn't theirs to answer for.
+	let takenDown = 0;
+	for await (const takedown of ctx.db
 		.query("kit_takedowns")
-		.withIndex("by_makerUserId_and_at", (q) => q.eq("makerUserId", profileId))
-		.take(MAKER_COUNT_MAX);
+		.withIndex("by_makerUserId_and_at", (q) =>
+			q.eq("makerUserId", profileId)
+		)) {
+		takenDown += takedown.ofTakedownId === undefined ? 1 : 0;
+		if (takenDown === MAKER_COUNT_MAX) {
+			break;
+		}
+	}
 	return {
 		...maker,
 		delistedAt: await delistedTimes(ctx, profileId, {
@@ -258,6 +266,6 @@ export async function staffMaker(
 		paused: standing?.pausedAt !== undefined,
 		pausedFor: standing?.pausedFor,
 		profileId,
-		takenDown: takedowns.length,
+		takenDown,
 	};
 }

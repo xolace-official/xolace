@@ -398,12 +398,7 @@ describe("a remix's credit", () => {
 		const named = { original: { maker: MAKER, name: "Exam night" } };
 		expect(await credits()).toEqual([named, named]);
 
-		for (const shelf of [
-			"none",
-			"taken_down",
-			"withdrawn",
-			"delisted",
-		] as const) {
+		for (const shelf of ["none", "taken_down", "delisted"] as const) {
 			await maker.root.run((ctx) => ctx.db.patch("kits", kitId, { shelf }));
 			expect(await credits()).toEqual([{}, {}]);
 		}

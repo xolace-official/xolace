@@ -134,6 +134,7 @@ const SAMPLE_ARGS: Record<string, Record<string, unknown>> = {
 		needs: [],
 	},
 	"admin/kitEntry:withdraw": { kitId: "1kits" },
+	"admin/kitRemixes:list": { kitId: "1kits" },
 	"admin/kitReports:delist": { kitId: "1kits" },
 	"admin/kitReports:dismiss": { caseId: "1kit_report_cases" },
 	"admin/kitReports:listCases": {},

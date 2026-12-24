@@ -32,6 +32,7 @@ import type * as admin_imports from "../admin/imports.js";
 import type * as admin_kitDecision from "../admin/kitDecision.js";
 import type * as admin_kitDiff from "../admin/kitDiff.js";
 import type * as admin_kitEntry from "../admin/kitEntry.js";
+import type * as admin_kitRemixes from "../admin/kitRemixes.js";
 import type * as admin_kitReports from "../admin/kitReports.js";
 import type * as admin_kitShelf from "../admin/kitShelf.js";
 import type * as admin_kitStats from "../admin/kitStats.js";
@@ -681,6 +682,7 @@ declare const fullApi: ApiFromModules<{
   "admin/kitDecision": typeof admin_kitDecision;
   "admin/kitDiff": typeof admin_kitDiff;
   "admin/kitEntry": typeof admin_kitEntry;
+  "admin/kitRemixes": typeof admin_kitRemixes;
   "admin/kitReports": typeof admin_kitReports;
   "admin/kitShelf": typeof admin_kitShelf;
   "admin/kitStats": typeof admin_kitStats;

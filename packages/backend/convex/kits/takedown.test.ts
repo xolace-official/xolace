@@ -338,7 +338,12 @@ describe("taking a kit down", () => {
 			const takedowns = async () =>
 				(await admin(maker).query(api.admin.kits.get, { kitId }))?.takedowns;
 
-			// Every copy lost it, but what was to clear its tools stopped.
+			// The kits made from it come first; then every copy lost it, but what
+			// was to clear its tools stopped.
+			await maker.root.mutation(internal.kits.takedown.reach, {
+				takedownId: takedown._id,
+			});
+			await stopJobs(maker, "kits/takedown");
 			await maker.root.mutation(internal.kits.takedown.purge, {
 				takedownId: takedown._id,
 			});
@@ -949,6 +954,233 @@ describe("a kit someone made from one that was taken down", () => {
 			reason: "something_else",
 		});
 		expect(await onShelf(maker)).toEqual([]);
+	});
+});
+
+/** How many items someone's copy still has. */
+const copyOf = (u: SeededUser, installId: Id<"kit_installs">) =>
+	u.root.run(async (ctx) => {
+		const install = await ctx.db.get("kit_installs", installId);
+		return install?.items.filter((item) => !item.removed).length;
+	});
+
+const pausedAt = (u: SeededUser) =>
+	u.root.run(
+		async (ctx) =>
+			(await ctx.db.query("kit_maker_standing").collect()).find(
+				(standing) => standing.emotionalProfileId === u.profileId
+			)?.pausedAt ?? null
+	);
+
+describe("a kit made from one that's taken down, and out already", () => {
+	it("leaves the shelf and loses the item in every copy, reworded too, without pausing its maker", async () => {
+		const { maker, other } = await setUp();
+		await declareAge(other);
+		const kitId = await listed(maker, FOUR);
+		await add(other, kitId);
+		const mineId = await remixOfTheirs(other, kitId, {
+			added: ["Hum"],
+			reworded: "Walk",
+		});
+		expect(await submit(other, mineId)).toMatchObject({ ok: true });
+		const reviewId = (await kitRow(other, mineId))?.pendingReviewId;
+		if (!reviewId) {
+			throw new Error("never sent");
+		}
+		await decide(maker, reviewId);
+		const holder = await asNewUser(3, maker.root);
+		const installId = await add(holder, mineId);
+		expect(await onShelf(holder)).toContain(mineId);
+		expect(await copyOf(holder, installId)).toBe(5);
+
+		await takeDown(maker, kitId, {
+			itemKey: await keyOf(maker, kitId, "Walk"),
+		});
+		await settle(maker);
+
+		expect(await onShelf(holder)).toEqual([]);
+		expect(await kitRow(other, mineId)).toMatchObject({ shelf: "delisted" });
+		expect(await copyOf(holder, installId)).toBe(4);
+		expect(await notices(holder)).toMatchObject([
+			{ kind: "copy_item_taken_down", kitId: mineId },
+		]);
+		expect(await notices(other)).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({
+					item: "My Walk",
+					kind: "item_taken_down",
+					kitId: mineId,
+					reason: WHY.reason,
+				}),
+			])
+		);
+		expect(
+			(await notices(other)).find(({ kitId: of }) => of === mineId)
+		).not.toHaveProperty("note");
+		expect(await pausedAt(maker)).toEqual(expect.any(Number));
+		expect(await pausedAt(other)).toBeNull();
+		expect(await copiesLeft(maker)).toMatchObject({ purges: 0 });
+	});
+
+	it("opens by no link, and its copies keep only what its maker added", async () => {
+		const { maker, other } = await setUp();
+		const kitId = await listed(maker);
+		await add(other, kitId);
+		const mineId = await remixOfTheirs(other, kitId);
+		const holder = await asNewUser(3, maker.root);
+		const installId = await addByLink(other, holder, mineId);
+		const stranger = await asNewUser(4, maker.root);
+		expect(await pageOf(stranger, { shareId: SHARE_ID })).not.toEqual({
+			kind: "closed",
+		});
+
+		await takeDown(maker, kitId);
+		await settle(maker);
+
+		expect(await pageOf(stranger, { shareId: SHARE_ID })).toEqual({
+			kind: "closed",
+		});
+		expect(await kitRow(other, mineId)).toMatchObject({ shelf: "delisted" });
+		expect(await copyOf(holder, installId)).toBe(3);
+	});
+
+	it("is delisted for the kit's name alone, and stays as it is when only its maker ever had it", async () => {
+		const { maker, other } = await setUp();
+		const kitId = await listed(maker);
+		await add(other, kitId);
+		const mineId = await remixOfTheirs(other, kitId);
+		await cutTo(other, mineId, (name) =>
+			["Hum", "Draw", "Sit outside"].includes(name)
+		);
+		const holder = await asNewUser(3, maker.root);
+		const installId = await addByLink(other, holder, mineId);
+		const privateId = await remixOfTheirs(other, kitId);
+
+		await takeDown(maker, kitId);
+		await settle(maker);
+
+		expect(await kitRow(other, mineId)).toMatchObject({ shelf: "delisted" });
+		expect(await copyOf(holder, installId)).toBe(3);
+		expect(await kitRow(other, privateId)).toMatchObject({ shelf: "none" });
+		expect(await itemNames(other, privateId)).toHaveLength(6);
+	});
+	it("is delisted for the name its link still opens, whatever its maker saved since and never sent", async () => {
+		const { maker, other } = await setUp();
+		const kitId = await listed(maker);
+		await add(other, kitId);
+		const mineId = await remixOfTheirs(other, kitId);
+		const own = (name: string) => ["Hum", "Draw", "Sit outside"].includes(name);
+		await cutTo(other, mineId, own);
+		expect(await share(other, mineId)).toMatchObject({ ok: true });
+		expect(
+			await cutTo(other, mineId, own, {
+				forWhen: "For when it rains",
+				name: "Mine alone",
+			})
+		).toMatchObject({ ok: true });
+		const remixes = async () =>
+			(await admin(maker).query(api.admin.kitRemixes.list, { kitId })).remixes;
+
+		await takeDown(maker, kitId);
+		expect(await remixes()).toMatchObject([{ carries: true, id: mineId }]);
+		await settle(maker);
+
+		// Delisted, a link opens nothing (`linkedKit`).
+		expect(await kitRow(other, mineId)).toMatchObject({ shelf: "delisted" });
+	});
+
+	it("loses the item under the key a remix between them gave it, whichever of the two is looked at first", async () => {
+		const { maker, other } = await setUp();
+		const kitId = await listed(maker, FOUR);
+		await add(other, kitId);
+		// The same words, typed again: under keys of its own.
+		const retyped = await remixed(other, kitId);
+		expect(await share(other, retyped)).toMatchObject({ ok: true });
+		const last = await remixOfTheirs(other, retyped, {
+			added: ["Draw"],
+			reworded: "Walk",
+		});
+		const holder = await asNewUser(3, maker.root);
+		const installId = await addByLink(other, holder, last);
+		const had = await copyOf(holder, installId);
+
+		await takeDown(maker, kitId, {
+			itemKey: await keyOf(maker, kitId, "Walk"),
+		});
+		await settle(maker);
+
+		expect((await kitRow(other, retyped))?.itemsTakenDown).toHaveLength(1);
+		expect((await kitRow(other, last))?.itemsTakenDown).toEqual(
+			(await kitRow(other, retyped))?.itemsTakenDown
+		);
+		expect(await kitRow(other, last)).toMatchObject({ shelf: "delisted" });
+		expect(await copyOf(holder, installId)).toBe((had ?? 0) - 1);
+	});
+
+	it("never pauses its maker, however many of their kits it delists", async () => {
+		const { maker, other } = await setUp();
+		await declareAge(other);
+		const kitId = await listed(maker, FOUR);
+		await add(other, kitId);
+		const theirs: Id<"kits">[] = [];
+		for (const added of ["Hum", "Draw", "Sit outside"]) {
+			const id = await remixOfTheirs(other, kitId, { added: [added] });
+			expect(await share(other, id)).toMatchObject({ ok: true });
+			theirs.push(id);
+		}
+
+		await takeDown(maker, kitId, {
+			itemKey: await keyOf(maker, kitId, "Walk"),
+		});
+		await settle(maker);
+
+		for (const id of theirs) {
+			expect(await kitRow(other, id)).toMatchObject({ shelf: "delisted" });
+		}
+		expect(await pausedAt(other)).toBeNull();
+		// Nor do they count later, with one that's of their own doing.
+		const ownId = await listed(other);
+		await delist(maker, ownId);
+		expect(await pausedAt(other)).toBeNull();
+	});
+
+	it("is listed for staff on the kit's page, a remix of a remix too, but never one only its maker had", async () => {
+		const { maker, other } = await setUp();
+		const kitId = await listed(maker, FOUR);
+		await add(other, kitId);
+		const mineId = await remixOfTheirs(other, kitId, { added: ["Hum"] });
+		expect(await share(other, mineId)).toMatchObject({ ok: true });
+		const againId = await remixOfTheirs(other, mineId, { added: ["Draw"] });
+		expect(await share(other, againId)).toMatchObject({ ok: true });
+		await remixOfTheirs(other, kitId);
+		const remixes = async (of: string = kitId) =>
+			(await admin(maker).query(api.admin.kitRemixes.list, { kitId: of }))
+				.remixes;
+
+		expect(await remixes()).toEqual([
+			expect.objectContaining({ direct: false, id: againId }),
+			{
+				credit: { firstName: "Ama", kind: "person" },
+				direct: true,
+				id: mineId,
+				makerType: "user",
+				name: "Exam night",
+				state: "link_only",
+			},
+		]);
+		expect(await remixes(mineId)).toMatchObject([
+			{ direct: true, id: againId },
+		]);
+		expect(await remixes("nothing")).toEqual([]);
+
+		await takeDown(maker, kitId, {
+			itemKey: await keyOf(maker, kitId, "Walk"),
+		});
+		await settle(maker);
+		expect(await remixes()).toMatchObject([
+			{ id: againId },
+			{ carries: true, id: mineId, state: "delisted" },
+		]);
 	});
 });
 

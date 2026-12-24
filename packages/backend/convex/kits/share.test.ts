@@ -350,7 +350,7 @@ describe("a kit's link", () => {
 		const { kitId } = await made(maker);
 		const id = await shared(maker, kitId);
 		expect(await open(friend, { shareId: "nosuchlink" })).toEqual(CLOSED);
-		for (const shelf of ["delisted", "taken_down", "withdrawn"] as const) {
+		for (const shelf of ["delisted", "taken_down"] as const) {
 			await maker.root.run((ctx) => ctx.db.patch("kits", kitId, { shelf }));
 			expect(await open(friend, { shareId: id })).toEqual(CLOSED);
 			expect(await add(friend, id)).toEqual({ code: "closed", ok: false });

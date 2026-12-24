@@ -20,6 +20,7 @@ import { KitVersion } from "../queue/kit-version";
 import { MakerCard } from "../queue/maker-card";
 import { Reading } from "../queue/reading";
 import { KitNumbers } from "./kit-numbers";
+import { KitRemixes } from "./kit-remixes";
 import { Delisted, KitReports, TakenDown } from "./kit-reports";
 import {
 	canChange,
@@ -123,6 +124,7 @@ function KitBody({ kit }: { kit: StaffKit }) {
 				</MakerCard>
 				<KitNumbers stats={kit.stats} />
 				<KitReports reports={kit.reports} />
+				<KitRemixes kitId={kit.id} />
 				<Card size="sm">
 					<CardHeader>
 						<CardTitle>Reviews</CardTitle>

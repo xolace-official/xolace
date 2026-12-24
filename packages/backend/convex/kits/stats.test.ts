@@ -13,8 +13,8 @@ import type { FakeRagEntry } from "../test/mocks.helpers";
 import { made as getMade } from "./mine";
 import { get as getPage } from "./page";
 import {
-	add,
 	addByLink,
+	add as addKit,
 	admin,
 	decide,
 	declareAge,
@@ -103,6 +103,13 @@ const copyOf = async (u: SeededUser, kitId: Id<"kits">) => {
 async function runNow(u: SeededUser) {
 	vi.advanceTimersByTime(1);
 	await u.root.finishInProgressScheduledFunctions();
+}
+
+/** Adds the kit, and the count the add set going has run. */
+async function add(...kit: Parameters<typeof addKit>) {
+	const added = await addKit(...kit);
+	await runNow(kit[0]);
+	return added;
 }
 
 /** Answers a check-in that asked about this item of their copy, and counts it. */

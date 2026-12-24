@@ -9,6 +9,7 @@ import {
 import { awardAchievement } from "../achievements/award";
 import { requireAuth } from "../lib/auth";
 import { clientNow, queryNowArg } from "../lib/queryClock";
+import { rateLimiter } from "../lib/rateLimits";
 import { KIT_LIMITS } from "../lib/shared";
 import { memoryAccess, ownToolChain } from "../memory/gate";
 import { captureKit, madeFromSent } from "./analytics";
@@ -64,6 +65,12 @@ import {
 /** Tools the offer names before "and three more". */
 const TOOLS_NAMED = 2;
 const invalid = { code: "invalid" as const, ok: false as const };
+/**
+ * The most versions a kit ever has. A delisting, a relisting and the admin page
+ * each read every one in a single transaction (`./delist.ts`), so their number
+ * has an end, and no maker can save a kit past being delisted.
+ */
+export const KIT_VERSIONS_MAX = 100;
 
 /**
  * "Make them a kit" (#1191): offered once at least a kit's worth of their own
@@ -279,13 +286,15 @@ const saveResult = v.union(
 	v.object({
 		/**
 		 * `closed`: kits are off, or the kit they're remixing isn't theirs any
-		 * more. `invalid`: past a limit the app also holds.
+		 * more. `invalid`: past a limit the app also holds. `too_many`: they made
+		 * a day's worth of kits (`kitMake`).
 		 * `unavailable`: content an item opens is gone, or too few are left
 		 * without what was taken down since the draft (#1248).
 		 */
 		code: v.union(
 			v.literal("closed"),
 			v.literal("invalid"),
+			v.literal("too_many"),
 			v.literal("unavailable")
 		),
 		ok: v.literal(false),
@@ -339,6 +348,9 @@ export const save = mutation({
 			!(await allThere(ctx, profile._id, items))
 		) {
 			return unavailable;
+		}
+		if (!(await rateLimiter.limit(ctx, "kitMake", { key: profile._id })).ok) {
+			return refused("too_many");
 		}
 		const now = Date.now();
 		const kitId = await ctx.db.insert("kits", {
@@ -502,7 +514,8 @@ export const editing = query({
  * same words again makes no version, and going back to the ones on the shelf
  * leaves nothing to review. `closed` when it isn't theirs to edit, `changed`
  * when they saved another version after the one this started from, or an item it
- * has was taken down meanwhile.
+ * has was taken down meanwhile. `too_many` past a day's saves (`kitVersion`),
+ * and `full` once the kit has all the versions one may (`KIT_VERSIONS_MAX`).
  */
 export const saveVersion = mutation({
 	args: {
@@ -567,6 +580,15 @@ export const saveVersion = mutation({
 			.withIndex("by_kit_and_number", (q) => q.eq("kitId", kit._id))
 			.order("desc")
 			.first();
+		const number = (newest ?? saved).number + 1;
+		if (number > KIT_VERSIONS_MAX) {
+			return refused("full");
+		}
+		if (
+			!(await rateLimiter.limit(ctx, "kitVersion", { key: profile._id })).ok
+		) {
+			return refused("too_many");
+		}
 		const versionId = await ctx.db.insert("kit_versions", {
 			...kept,
 			createdAt: now,
@@ -574,7 +596,7 @@ export const saveVersion = mutation({
 			kitId: kit._id,
 			language: saved.language,
 			needs: kit.needs,
-			number: (newest ?? saved).number + 1,
+			number,
 		});
 		if (keepsLive(kit)) {
 			const listed =
@@ -601,7 +623,12 @@ export const saveVersion = mutation({
 	returns: v.union(
 		itemChangeResult,
 		v.object({
-			code: v.union(v.literal("invalid"), v.literal("changed")),
+			code: v.union(
+				v.literal("invalid"),
+				v.literal("changed"),
+				v.literal("too_many"),
+				v.literal("full")
+			),
 			ok: v.literal(false),
 		})
 	),

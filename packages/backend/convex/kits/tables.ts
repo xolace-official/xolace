@@ -44,6 +44,11 @@ export const kitsTables = {
 		dismissed: v.optional(v.literal(true)),
 		/** Set once the kit is back, relisted or fixed, or taken down. */
 		endedAt: v.optional(v.number()),
+		/**
+		 * It only followed the takedown of a kit this one was made from (`reach`,
+		 * `./takedown.ts`): never counted against its maker.
+		 */
+		followed: v.optional(v.literal(true)),
 		/** Where the kit was, and goes back to: `none` was shared by link. */
 		from: v.union(v.literal("none"), v.literal("listed")),
 		kitId: v.id("kits"),
@@ -128,15 +133,9 @@ export const kitsTables = {
 		createdAt: v.number(),
 		/**
 		 * Every kit they did it from: always covered, and where they can unblock.
-		 * `undoId` names that one time, for its Undo; none on one from `kitIds`.
-		 * Read through `fromOf` (`./makerBlocks.ts`).
+		 * `undoId` names that one time, for its Undo.
 		 */
-		from: v.optional(
-			v.array(v.object({ kitId: v.id("kits"), undoId: v.optional(v.string()) }))
-		),
-		// DEPRECATED(remove-after: data): what `from` was at first. Nothing writes
-		// it; drop it, and require `from`, once a backfill leaves no row with it.
-		kitIds: v.optional(v.array(v.id("kits"))),
+		from: v.array(v.object({ kitId: v.id("kits"), undoId: v.string() })),
 		makerUserId: v.id("emotional_profiles"),
 	})
 		.index("by_blockerId_and_makerUserId", ["blockerId", "makerUserId"])
@@ -266,6 +265,7 @@ export const kitsTables = {
 		email: v.optional(v.string()),
 		/** Set once the case is decided and whoever sent it was told. */
 		handledAt: v.optional(v.number()),
+		/** From the web, deleted with the email. */
 		note: v.optional(v.string()),
 		reason: reportReasonValidator,
 		/** Never reaches a client or admin; unset from the web and once erased. */
@@ -404,9 +404,24 @@ export const kitsTables = {
 		makerUserId: v.optional(v.id("emotional_profiles")),
 		/** The team's words to the maker, gone with their data. */
 		note: v.optional(v.string()),
+		/**
+		 * The takedown of a kit this one was remixed from, which took the item from
+		 * this remix too (`reach`, `./takedown.ts`): never counted against its maker.
+		 */
+		ofTakedownId: v.optional(v.id("kit_takedowns")),
 		/** When nothing of it was left in anyone's copy; unset until then. */
 		purgedAt: v.optional(v.number()),
 		reason: takedownReasonValidator,
+		/**
+		 * A remix lost an item on this pass. One made from that remix may have the
+		 * item under its key and have been passed already, so they're gone through
+		 * once more (`reach`).
+		 */
+		remixesAgain: v.optional(v.literal(true)),
+		/** Where the next batch of remixes starts, while some are still to look at. */
+		remixesCursor: v.optional(v.string()),
+		/** When the last kit made from it was looked at; its copies go after. */
+		remixesReachedAt: v.optional(v.number()),
 	})
 		.index("by_kitId_and_at", ["kitId", "at"])
 		.index("by_copiesGoneAt_and_at", ["copiesGoneAt", "at"])

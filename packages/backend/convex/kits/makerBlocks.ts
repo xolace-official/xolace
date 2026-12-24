@@ -19,12 +19,8 @@ type Block = Doc<"kit_maker_blocks">;
 const BLOCKS_READ = 500;
 const BATCH = 50;
 
-/** The kits a block was done from, in the row's first shape too (`kitIds`). */
-const fromOf = ({ from, kitIds = [] }: Block): NonNullable<Block["from"]> =>
-	from ?? kitIds.map((kitId) => ({ kitId }));
-
 const doneFrom = (block: Block, { _id }: Doc<"kits">): boolean =>
-	fromOf(block).some(({ kitId }) => kitId === _id);
+	block.from.some(({ kitId }) => kitId === _id);
 
 const blockOn = (ctx: QueryCtx, blockerId: ProfileId, makerUserId: ProfileId) =>
 	ctx.db
@@ -149,8 +145,7 @@ export async function blockMaker(
 	if (block) {
 		// Theirs from another kit, which doesn't cover this one: that one stays covered.
 		await ctx.db.patch("kit_maker_blocks", block._id, {
-			from: [...fromOf(block), { kitId, undoId }],
-			kitIds: undefined,
+			from: [...block.from, { kitId, undoId }],
 		});
 		return undoId;
 	}
@@ -174,13 +169,13 @@ export async function undoBlock(
 	undoId: string
 ): Promise<void> {
 	const blocks = await blocksBy(ctx, blockerId);
-	const block = blocks.find((each) =>
-		fromOf(each).some((one) => one.undoId === undoId)
+	const block = blocks.find(({ from }) =>
+		from.some((one) => one.undoId === undoId)
 	);
 	if (!block) {
 		return;
 	}
-	const left = fromOf(block).filter((one) => one.undoId !== undoId);
+	const left = block.from.filter((one) => one.undoId !== undoId);
 	if (left.length > 0) {
 		await ctx.db.patch("kit_maker_blocks", block._id, { from: left });
 	} else {

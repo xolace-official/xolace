@@ -19,7 +19,7 @@ import { leaveShelf } from "./withdraw";
 /** The team's words to the maker, once an admin has looked. */
 type Why = Pick<
 	Doc<"kit_delistings">,
-	"admin" | "note" | "reason" | "takedownId"
+	"admin" | "followed" | "note" | "reason" | "takedownId"
 >;
 
 export const delistingOf = async (
@@ -165,7 +165,8 @@ export async function delistKit(
 			kind: why.admin ? "delisted" : "delisted_by_report",
 		});
 	}
-	if (kit.makerUserId) {
+	// Following a kit theirs was made from says nothing of them.
+	if (kit.makerUserId && !why.followed) {
 		await pauseForDelistings(ctx, kit.makerUserId, kit);
 	}
 }

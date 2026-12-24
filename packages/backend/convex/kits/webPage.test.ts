@@ -217,7 +217,7 @@ describe("GET /kits/page", () => {
 		// Off the shelf with no version its maker sent.
 		await patchKit(u, kitId, { shelf: "none" });
 		await ask();
-		for (const shelf of ["delisted", "taken_down", "withdrawn"] as const) {
+		for (const shelf of ["delisted", "taken_down"] as const) {
 			await patchKit(u, kitId, { shelf });
 			await ask();
 		}
@@ -234,7 +234,7 @@ describe("GET /kits/page", () => {
 		});
 		await ask();
 
-		expect(answers).toHaveLength(9);
+		expect(answers).toHaveLength(8);
 		for (const answer of answers) {
 			expect(answer).toEqual([CLOSED, "public, max-age=60", 200]);
 		}
