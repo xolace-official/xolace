@@ -18,6 +18,8 @@ export const YOUR_KITS = {
 		asOf: "as of Monday",
 		helped: (tenths: number) => `About ${tenths} in 10 say it helped`,
 	},
+	/** On a note a tap opens the kit from. */
+	open: "Open",
 	/** Kits others made from theirs are on the shelf now (#1196): never who. */
 	remixed: (kit: string, times: number) =>
 		times === 1
@@ -72,6 +74,12 @@ export const YOUR_KITS = {
 		taken_down: "Taken down",
 		update_in_review: "New version in review",
 		withdrawn: "Not shared anymore",
+	},
+	/** The same numbers as figures, each over what it counts. */
+	stats: {
+		added: "people added it",
+		helped: "say it helped",
+		tenths: (tenths: number) => `${tenths} in 10`,
 	},
 	title: "Your kits",
 } as const;

@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { ScrollView, useWindowDimensions, View } from "react-native";
 import { AppText } from "@/components/shared/app-text";
-import { cn } from "@/lib/cn";
 import { KIT_PAGE } from "../copy";
+import { Dots } from "../dots";
 import { useReadyKit } from "../kit-page-data";
 import { ItemCard } from "./item-card";
 
@@ -12,28 +12,6 @@ const GUTTER = 16;
 const GAP = 12;
 /** How much of the next card shows, so the row reads as swipeable. */
 const PEEK = 40;
-
-/** Which card the row rests on: one dot each, the current one drawn long. */
-function Dots({ at, count }: { at: number; count: number }) {
-	return (
-		<View
-			accessibilityElementsHidden
-			className="flex-row items-center justify-center gap-1.5"
-			importantForAccessibility="no-hide-descendants"
-		>
-			{Array.from({ length: count }, (_, i) => (
-				<View
-					className={cn(
-						"h-1.5 rounded-full",
-						i === at ? "w-4 bg-accent-ink" : "w-1.5 bg-border"
-					)}
-					// biome-ignore lint/suspicious/noArrayIndexKey: one dot per position, nothing else to key on.
-					key={i}
-				/>
-			))}
-		</View>
-	);
-}
 
 /** "What you'll get": the kit's items, one card each, swiped sideways, from `start`. */
 export function ItemCards({ start }: { start?: string }) {

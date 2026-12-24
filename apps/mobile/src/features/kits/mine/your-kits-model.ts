@@ -175,6 +175,26 @@ export function madeStanding({
 	};
 }
 
+/** A made kit's numbers as figures to draw large, each over what it counts (#1254). */
+export function madeStats({
+	numbers,
+}: Pick<MadeRow, "numbers">): { label: string; value: string }[] {
+	const { addedBand, helpedTenths } = numbers ?? {};
+	return [
+		...(addedBand
+			? [{ label: YOUR_KITS.stats.added, value: peopleIn(addedBand) }]
+			: []),
+		...(helpedTenths
+			? [
+					{
+						label: YOUR_KITS.stats.helped,
+						value: YOUR_KITS.stats.tenths(helpedTenths),
+					},
+				]
+			: []),
+	];
+}
+
 const GOOD_NEWS: ReadonlySet<ReviewNotice["kind"]> = new Set([
 	"approved",
 	"relisted",
