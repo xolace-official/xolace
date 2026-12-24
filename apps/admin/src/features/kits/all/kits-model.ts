@@ -76,6 +76,25 @@ export function takenBackLabel(times: number, entered: boolean): string {
 		: `${what} ${times}${times === TAKEN_BACK_SENT ? " or more" : ""} times`;
 }
 
+/** From here up the people are rounded to the nearest 10, and below it a band. */
+const BANDS_END = 50;
+const people = (band: number) =>
+	band > BANDS_END ? `About ${band}` : `${band}+`;
+
+/** The numbers its maker sees, in the app's words. */
+export function shownNumbers(shown: StaffKit["stats"]["shown"]): string[] {
+	const { addedBand, helpedTenths, remixedBand } = shown ?? {};
+	return [
+		addedBand
+			? `${people(addedBand)} people have added it`
+			: "Fewer than 5 people have added it so far",
+		...(helpedTenths
+			? [`About ${helpedTenths} in 10 who tried it say it helped`]
+			: []),
+		...(remixedBand ? [`Remixed by ${people(remixedBand).toLowerCase()}`] : []),
+	];
+}
+
 const SPACES = /\s+/;
 
 /** The kits whose name or maker holds every word typed, or of those only paused makers' (#1248). */

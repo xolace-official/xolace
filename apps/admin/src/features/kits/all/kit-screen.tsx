@@ -19,6 +19,7 @@ import { Decided } from "../queue/decided";
 import { KitVersion } from "../queue/kit-version";
 import { MakerCard } from "../queue/maker-card";
 import { Reading } from "../queue/reading";
+import { KitNumbers } from "./kit-numbers";
 import { Delisted, KitReports, TakenDown } from "./kit-reports";
 import {
 	canChange,
@@ -120,6 +121,7 @@ function KitBody({ kit }: { kit: StaffKit }) {
 				<MakerCard credit={kit.credit} maker={kit.maker}>
 					<MakerPause kit={kit} />
 				</MakerCard>
+				<KitNumbers stats={kit.stats} />
 				<KitReports reports={kit.reports} />
 				<Card size="sm">
 					<CardHeader>
