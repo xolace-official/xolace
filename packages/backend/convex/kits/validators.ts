@@ -59,8 +59,7 @@ export const shelfStateValidator = v.union(
 	v.literal("none"),
 	v.literal("listed"),
 	v.literal("delisted"),
-	v.literal("taken_down"),
-	v.literal("withdrawn")
+	v.literal("taken_down")
 );
 
 /** What an item's text says, the same shape as a tool memory item. */

@@ -198,12 +198,7 @@ export async function drainUnsharedKits(
 			return true;
 		}
 	}
-	for (const shelf of [
-		"listed",
-		"delisted",
-		"withdrawn",
-		"taken_down",
-	] as const) {
+	for (const shelf of ["listed", "delisted", "taken_down"] as const) {
 		for await (const kit of ctx.db
 			.query("kits")
 			.withIndex("by_maker_and_shelf", (q) =>

@@ -41,7 +41,6 @@ export const KEPT_FOR_COPIES = new Set<Doc<"kits">["shelf"]>([
 	"none",
 	"listed",
 	"delisted",
-	"withdrawn",
 ]);
 
 /** Their installed copy of a kit, if they have one: at most one per kit. */
