@@ -67,6 +67,35 @@ export const devStates: readonly DevState[] = [
 		title: "Kit page: someone else's, shared by link",
 	},
 	{
+		id: "kit-person-made",
+		options: PAGE,
+		Screen: () => (
+			<FixtureKitPage
+				state={{
+					...FOUND,
+					kit: REMIX_KIT,
+					makerBlock: { blocked: false, name: "Kojo" },
+				}}
+			/>
+		),
+		title: "Kit page: a person's (⋯ Block Kojo)",
+	},
+	{
+		id: "kit-maker-blocked",
+		options: PAGE,
+		Screen: () => (
+			<FixtureKitPage
+				state={{
+					...FOUND,
+					installed: INSTALLED,
+					kit: REMIX_KIT,
+					makerBlock: { blocked: true, name: "Kojo" },
+				}}
+			/>
+		),
+		title: "Kit page: added, its maker blocked (⋯ Unblock Kojo)",
+	},
+	{
 		id: "kit-yours-shared",
 		options: PAGE,
 		Screen: () => (

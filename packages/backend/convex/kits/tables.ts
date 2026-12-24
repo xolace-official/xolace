@@ -23,8 +23,8 @@ import {
 
 /**
  * Support kits (#1217). This file holds the tables the shelf, a kit's page
- * and an installed kit read, its reviews and its reports; stats and blocks join it
- * in their own tickets, as new tables beside these.
+ * and an installed kit read, its reviews, its reports and who blocked its maker;
+ * stats join it in their own ticket, as new tables beside these.
  */
 export const kitsTables = {
 	/**
@@ -116,6 +116,17 @@ export const kitsTables = {
 	})
 		.index("by_shareId", ["shareId"])
 		.index("by_kitId_and_closedAt", ["kitId", "closedAt"]),
+
+	/** Makers someone blocked (#1253): theirs alone, and never told to the maker. */
+	kit_maker_blocks: defineTable({
+		blockerId: v.id("emotional_profiles"),
+		createdAt: v.number(),
+		/** The kit they last did it from: always covered, and where it can be undone. */
+		kitId: v.id("kits"),
+		makerUserId: v.id("emotional_profiles"),
+	})
+		.index("by_blockerId_and_makerUserId", ["blockerId", "makerUserId"])
+		.index("by_makerUserId", ["makerUserId"]),
 
 	/**
 	 * A maker whose shelf submissions are paused (#1193): `pausedAt` set, with no

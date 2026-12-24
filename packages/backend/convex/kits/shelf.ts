@@ -5,7 +5,7 @@ import { requireSignedIn } from "../lib/auth";
 import { queryNowArg } from "../lib/queryClock";
 import { KIT_SHELF_LIMITS } from "../lib/shared";
 import { activeNeeds, inTeamOrder, shelfConfig } from "./curation";
-import { type HiddenKits, hiddenFrom } from "./hides";
+import { hiddenFrom, type IsHidden } from "./hides";
 import { type KitCard, kitCard, listedKit } from "./read";
 import { makerTypeNow } from "./remix";
 import { kitsEnabled } from "./switch";
@@ -23,24 +23,24 @@ const NEED_SIZE = 100;
 /** The kit's shelf card, or null while it isn't on the shelf. */
 async function shelfCard(
 	ctx: QueryCtx,
-	kit: Doc<"kits"> | null
+	kit: Doc<"kits">
 ): Promise<KitCard | null> {
 	const listed = await listedKit(ctx, kit);
 	return listed ? await kitCard(ctx, listed.kit, listed.version) : null;
 }
 
-/** The first `size` kits that are on the shelf and fit `keep`, as cards, but for what they hid. */
+/** The first `size` kits that are on the shelf and fit `keep`, as cards, but for what's hidden from them. */
 async function cardsOf(
 	ctx: QueryCtx,
 	kits: AsyncIterable<Doc<"kits">>,
 	size: number,
-	hidden: HiddenKits,
+	isHidden: IsHidden,
 	keep: (kit: Doc<"kits">) => boolean | Promise<boolean> = () => true
 ): Promise<KitCard[]> {
 	const cards: KitCard[] = [];
 	for await (const kit of kits) {
 		const card =
-			!hidden.has(kit._id) && (await keep(kit))
+			!(await isHidden(kit)) && (await keep(kit))
 				? await shelfCard(ctx, kit)
 				: null;
 		if (card) {
@@ -57,13 +57,13 @@ async function cardsOf(
 async function seasonCards(
 	ctx: QueryCtx,
 	config: Doc<"kit_shelf_config">,
-	hidden: HiddenKits
+	isHidden: IsHidden
 ): Promise<KitCard[]> {
 	const cards: KitCard[] = [];
 	for (const id of config.seasonPick) {
-		const card = hidden.has(id)
-			? null
-			: await shelfCard(ctx, await ctx.db.get("kits", id));
+		const kit = await ctx.db.get("kits", id);
+		const card =
+			kit && !(await isHidden(kit)) ? await shelfCard(ctx, kit) : null;
 		if (card) {
 			cards.push(card);
 		}
@@ -85,12 +85,12 @@ export const section = query({
 		if (!config?.title) {
 			return null;
 		}
-		const hidden = await hiddenFrom(ctx, identity);
-		const pick = await seasonCards(ctx, config, hidden);
+		const isHidden = await hiddenFrom(ctx, identity);
+		const pick = await seasonCards(ctx, config, isHidden);
 		const kits =
 			pick.length > 0
 				? pick
-				: await cardsOf(ctx, inTeamOrder(ctx), RAIL_SIZE, hidden);
+				: await cardsOf(ctx, inTeamOrder(ctx), RAIL_SIZE, isHidden);
 		if (kits.length === 0) {
 			return null;
 		}
@@ -124,22 +124,22 @@ export const browse = query({
 		if (!kitsEnabled()) {
 			return null;
 		}
-		const hidden = await hiddenFrom(ctx, identity);
+		const isHidden = await hiddenFrom(ctx, identity);
 		const config = await shelfConfig(ctx);
-		const pick = config?.title ? await seasonCards(ctx, config, hidden) : [];
+		const pick = config?.title ? await seasonCards(ctx, config, isHidden) : [];
 		return {
 			fromStudents: await cardsOf(
 				ctx,
 				inTeamOrder(ctx),
 				RAIL_SIZE,
-				hidden,
+				isHidden,
 				madeBy(ctx, "user")
 			),
 			fromXolacersAndPartners: await cardsOf(
 				ctx,
 				inTeamOrder(ctx),
 				RAIL_SIZE,
-				hidden,
+				isHidden,
 				madeBy(ctx, "xolacer", "partner")
 			),
 			needs: await activeNeeds(ctx),
@@ -150,7 +150,7 @@ export const browse = query({
 					.withIndex("by_shelf_and_listedAt", (q) => q.eq("shelf", "listed"))
 					.order("desc"),
 				RAIL_SIZE,
-				hidden
+				isHidden
 			),
 			...(config && pick.length > 0
 				? { season: { kits: pick, title: config.title } }

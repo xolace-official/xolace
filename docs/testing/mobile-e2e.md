@@ -175,6 +175,8 @@ Rules that keep tests honest:
   link (`kit-share-name`) and its button (`kit-share-send`), the saved screen's
   `make-kit-send-link`, and the line on a kit shared by link (`kit-shared-by-link`). `kits-share-by-link` shares, stops and opens a
   link as someone new; its top says how it reads the link and taps iOS's share sheet.
+  Blocking a maker (#1253): `kits-block-a-maker` needs a person's kit seeded too (its top
+  says how), and taps the native menu, the dialog and the toast's Undo by their words.
 - **Read a field or switch whole.** The runner reads a text field as its label then its
   text ("What helped? Optional Music on the way home"), and a switch as its label then
   `0` or `1`: check a field with `contains`, a switch's state with the whole string.

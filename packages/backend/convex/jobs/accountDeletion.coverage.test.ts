@@ -36,6 +36,7 @@ const ERASED: Record<string, string> = {
 	kit_delistings: "kits/standing.ts",
 	kit_hides: "kits/hides.ts",
 	kit_installs: "kits/erasure.ts",
+	kit_maker_blocks: "kits/makerBlocks.ts",
 	kit_maker_standing: "kits/standing.ts",
 	kit_notices: "kits/notices.ts",
 	kit_purges: "kits/purge.ts",

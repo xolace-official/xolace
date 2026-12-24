@@ -12,6 +12,7 @@ export function FixtureKitPage({ state }: { state: KitPageState }) {
 				actions: {
 					add: () => undefined,
 					appeal: () => undefined,
+					blockMaker: () => undefined,
 					didIt: () => undefined,
 					editItem: () => undefined,
 					editKit: () => undefined,
@@ -32,6 +33,7 @@ export function FixtureKitPage({ state }: { state: KitPageState }) {
 					stopSharing: () => undefined,
 					takeBack: () => undefined,
 					takeMakers: () => undefined,
+					unblockMaker: () => undefined,
 					viewYourKits: () => router.push("/kits"),
 				},
 				fix: NO_SHARE,

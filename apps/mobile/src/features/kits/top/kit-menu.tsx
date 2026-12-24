@@ -8,13 +8,14 @@ import MoreVert from "@expo/material-symbols/more_vert.xml";
 import ShareIcon from "@expo/material-symbols/share.xml";
 import Storefront from "@expo/material-symbols/storefront.xml";
 import { Stack } from "expo-router";
-import { Alert } from "react-native";
+import { blockAction } from "../block/block-action";
 import { KIT_PAGE } from "../copy";
 import { useKitPageScreen, useReadyKit } from "../kit-page-data";
 import { type InstalledKit, takeOut } from "../kit-page-model";
 import { KIT_REPORTING } from "../report/copy";
 import { KIT_SHARE } from "../share/copy";
 import { KIT_SUBMIT } from "../submit/copy";
+import { confirmed } from "./confirmed";
 
 const ICONS =
 	process.env.EXPO_OS === "ios"
@@ -43,25 +44,6 @@ const ICONS =
 				suggestOff: LightOff,
 			};
 
-interface Confirm {
-	body: string;
-	cancel: string;
-	confirm: string;
-	title: string;
-}
-
-const confirmed = (copy: Confirm, onPress: () => void) =>
-	Alert.alert(
-		copy.title,
-		copy.body,
-		[
-			{ style: "cancel", text: copy.cancel },
-			{ onPress, style: "destructive", text: copy.confirm },
-		],
-		// Android: tapping outside the alert cancels it too.
-		{ cancelable: true }
-	);
-
 /** Called, not rendered: the native menu reads its actions as direct children. */
 const suggestAction = (
 	{ offersOff }: InstalledKit,
@@ -77,11 +59,14 @@ const suggestAction = (
 
 /**
  * The page's ⋯ menu, when there's something in it. Send a link, where they may
- * (#1240), and on a kit of theirs, Put it on the shelf (#1244). On their copy: Make your own from this (#1239), not on a kit they
- * made, which they Edit instead (#1243), or on a delisted one (#1247); Don't suggest from this kit (#1251); and Remove from my kits, disabled while a change to their copy runs
+ * (#1240), and on a kit of theirs, Put it on the shelf (#1244). On their copy:
+ * Make your own from this (#1239), not on a kit they made, which they Edit
+ * instead (#1243), or on a delisted one (#1247); Don't suggest from this kit
+ * (#1251); and Remove from my kits, disabled while a change to their copy runs
  * (#1236). On a kit of theirs: Take it off the shelf (#1246), or with only a
- * link, Stop sharing. The last two confirm first. On anyone else's: Report this
- * kit (#1247), the one way to it on a card for Android, which has no long press.
+ * link, Stop sharing. On anyone else's: Report this kit (#1247), the one way to
+ * it on a card for Android, which has no long press, and on a person's, Block
+ * ‹name› or Unblock ‹name› (#1253). Block, and what takes a kit away, confirm first.
  */
 export function KitMenu() {
 	const { actions, fix, share } = useKitPageScreen();
@@ -95,6 +80,7 @@ export function KitMenu() {
 		delisted,
 		installed,
 		isMaker,
+		makerBlock,
 		neverShared,
 		onShelf,
 		sharing,
@@ -159,6 +145,7 @@ export function KitMenu() {
 						{KIT_REPORTING.menu}
 					</Stack.Toolbar.MenuAction>
 				)}
+				{blockAction(makerBlock, actions)}
 				{taking ? (
 					<Stack.Toolbar.MenuAction
 						destructive

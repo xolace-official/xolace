@@ -5,6 +5,7 @@ import {
 	knownKind,
 } from "@/components/support-kit/support-kit-model";
 import type { KitPageFrom } from "@/lib/kit-analytics";
+import { makerBlockOf } from "./block/block-model";
 import { type DeviceContact, fillsFor } from "./items/device-fills";
 import type { KitPageState } from "./kit-page-data";
 import type { KitLinkOrigin } from "./link/kit-link-model";
@@ -53,6 +54,7 @@ export function pageState(
 			isMaker: page.isMaker,
 			kit: page.kit,
 			linkOnly,
+			...makerBlockOf(page),
 			neverShared: page.neverShared === true,
 			nothingLeft: page.nothingLeft === true,
 			onShelf: page.onShelf === true,

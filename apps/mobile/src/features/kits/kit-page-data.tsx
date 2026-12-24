@@ -5,6 +5,7 @@ import type {
 	KitPageKit,
 } from "@/components/support-kit/support-kit-model";
 import type { KitPageFrom } from "@/lib/kit-analytics";
+import type { MakerBlock } from "./block/block-model";
 import type { DeviceFills } from "./items/device-fills";
 import type { ReachOutFill } from "./items/plain-item-model";
 import type {
@@ -49,6 +50,8 @@ export type KitPageState =
 			kit: KitPageKit;
 			/** Shared by link, and never checked by Xolace. */
 			linkOnly: boolean;
+			/** Who made it, when they may block that person or did (#1253). */
+			makerBlock?: MakerBlock;
 			/** A kit of theirs no one else ever had: removing it deletes it. */
 			neverShared: boolean;
 			/** A shelf kit of theirs, closed to anyone new: nothing in it opens (#1245). */
@@ -77,6 +80,8 @@ export interface KitPageScreenData {
 		add: () => void;
 		/** Opens the note to the team about a rejection (#1245). */
 		appeal: () => void;
+		/** Blocks the person who made it, after the menu's confirm (#1253). */
+		blockMaker: () => void;
 		/** "I did it" on a plain item: marks its tool used. */
 		didIt: (item: KitPageItem) => void;
 		/** Opens the sheet that fills (or changes) a reach out slot. */
@@ -123,6 +128,7 @@ export interface KitPageScreenData {
 		takeBack: () => void;
 		/** An item they edited goes back to the maker's words, after the card's confirm. */
 		takeMakers: (item: KitPageItem) => void;
+		unblockMaker: () => void;
 		/** "Your kits" under You. */
 		viewYourKits: () => void;
 	};

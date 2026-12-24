@@ -9,6 +9,7 @@ import { type KitItem, plainActionValidator } from "./validators";
  * kits/seed:seedTeamKit`), until admin's "enter a kit" (#1246) does it. Items
  * name their content by keys that are the same on every deployment, never a
  * database id, and the seed refuses a key this deployment doesn't have.
+ * `madeBy` makes it a person's kit instead, to try blocking its maker (#1253).
  */
 
 const seedItemValidator = v.object({
@@ -124,6 +125,9 @@ export const seedTeamKit = internalMutation({
 		coverKey: v.string(),
 		forWhen: v.string(),
 		items: v.array(seedItemValidator),
+		madeBy: v.optional(
+			v.object({ firstName: v.string(), profileId: v.id("emotional_profiles") })
+		),
 		name: v.string(),
 		needs: v.array(v.object({ label: v.string(), slug: v.string() })),
 		/** Puts the kit in Explore's section with this title and line. */
@@ -146,9 +150,14 @@ export const seedTeamKit = internalMutation({
 		const kitId = await ctx.db.insert("kits", {
 			coverKey: args.coverKey,
 			createdAt: now,
-			credit: { kind: "team" },
 			listedAt: now,
-			makerType: "team",
+			...(args.madeBy
+				? {
+						credit: { firstName: args.madeBy.firstName, kind: "person" },
+						makerType: "user",
+						makerUserId: args.madeBy.profileId,
+					}
+				: { credit: { kind: "team" }, makerType: "team" }),
 			needs,
 			shelf: "listed",
 			shelfRank: args.shelfRank,

@@ -6,6 +6,7 @@ import { forgetDailyQuotePushHistory } from "../dailyQuotes/schedule";
 import { purgeReplyEntries } from "../episodicMemory";
 import { drainGiftOffers, drainGiftSignatureChecks } from "../gifts/erasure";
 import { drainKitInstalls, drainUnsharedKits } from "../kits/erasure";
+import { drainMakerBlocks } from "../kits/makerBlocks";
 import { drainKitNotices } from "../kits/notices";
 import { drainKitReports } from "../kits/reportCases";
 import { wipeLetters } from "../letters/erasure";
@@ -153,6 +154,10 @@ export const wipe = internalMutation({
 		}
 
 		if (await drainKitReports(ctx, emotionalProfileId)) {
+			hasMore = true;
+		}
+
+		if (await drainMakerBlocks(ctx, emotionalProfileId)) {
 			hasMore = true;
 		}
 

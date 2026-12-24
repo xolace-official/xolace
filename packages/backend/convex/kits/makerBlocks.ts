@@ -1,0 +1,167 @@
+import type { Doc, Id } from "../_generated/dataModel";
+import type { MutationCtx, QueryCtx } from "../_generated/server";
+import { offShelfUnchecked } from "./links";
+import { type ClientMaker, makerTypeNow } from "./remix";
+
+/**
+ * Who someone blocked as a kit's maker (#1253). It hides that person's kits
+ * from them, and keeps those kits' updates and items from being offered to
+ * them. What they installed stays theirs, and the maker is never told. What
+ * shows or offers a kit asks `isBlocked`, or `blockedAmong` for a list. A
+ * remix's credit doesn't: it's the remix that's shown.
+ */
+
+type ProfileId = Id<"emotional_profiles">;
+type Block = Doc<"kit_maker_blocks">;
+
+/** More makers than anyone will block. */
+const BLOCKS_READ = 500;
+const BATCH = 50;
+
+const blockOn = (ctx: QueryCtx, blockerId: ProfileId, makerUserId: ProfileId) =>
+	ctx.db
+		.query("kit_maker_blocks")
+		.withIndex("by_blockerId_and_makerUserId", (q) =>
+			q.eq("blockerId", blockerId).eq("makerUserId", makerUserId)
+		)
+		.unique();
+
+/**
+ * Whether a kit shows its maker as a person: made as one, or a Xolacer's that
+ * doesn't say so, out of good standing or in words Xolace never checked.
+ */
+async function showsAPerson(ctx: QueryCtx, kit: Doc<"kits">): Promise<boolean> {
+	const type = await makerTypeNow(ctx, kit);
+	if (type !== "xolacer") {
+		return type === "user";
+	}
+	const live =
+		kit.liveVersionId && (await ctx.db.get("kit_versions", kit.liveVersionId));
+	return Boolean(live && offShelfUnchecked(kit, live));
+}
+
+/**
+ * Whether a block on its maker covers a kit: the one it was done from, and every
+ * other that shows a person. What they show as a Xolacer stays, or its going
+ * would say who made the ones that don't.
+ */
+const covers = async (
+	ctx: QueryCtx,
+	block: Block,
+	kit: Doc<"kits">
+): Promise<boolean> =>
+	block.kitId === kit._id || (await showsAPerson(ctx, kit));
+
+/** The same as `isBlocked` for a list of kits, with who they blocked read once. */
+export async function blockedAmong(
+	ctx: QueryCtx,
+	profileId: ProfileId
+): Promise<(kit: Doc<"kits">) => Promise<boolean>> {
+	const blocks = await ctx.db
+		.query("kit_maker_blocks")
+		.withIndex("by_blockerId_and_makerUserId", (q) =>
+			q.eq("blockerId", profileId)
+		)
+		.take(BLOCKS_READ);
+	const byMaker = new Map(blocks.map((block) => [block.makerUserId, block]));
+	return async (kit) => {
+		const block = kit.makerUserId && byMaker.get(kit.makerUserId);
+		return block ? await covers(ctx, block, kit) : false;
+	};
+}
+
+/** Whether this person blocked the maker of this kit. */
+export async function isBlocked(
+	ctx: QueryCtx,
+	profileId: ProfileId,
+	kit: Doc<"kits">
+): Promise<boolean> {
+	const block =
+		kit.makerUserId && (await blockOn(ctx, profileId, kit.makerUserId));
+	return block ? await covers(ctx, block, kit) : false;
+}
+
+/**
+ * What someone may do about the maker of a kit, going by `shown`, the maker as
+ * the kit shows them to this person: `can_block` one it names as a person, so not
+ * the team, a partner, a Xolacer or "a former maker"; `blocked` when they did.
+ * On a kit that names nobody it's said only where they did it, since anywhere
+ * else it would say whose that kit is.
+ */
+export async function makerBlockFor(
+	ctx: QueryCtx,
+	profileId: ProfileId,
+	kit: Doc<"kits">,
+	shown: ClientMaker
+): Promise<"blocked" | "can_block" | null> {
+	if (!kit.makerUserId || kit.makerUserId === profileId) {
+		return null;
+	}
+	const named = shown.type === "user" && shown.credit?.kind === "person";
+	const block = await blockOn(ctx, profileId, kit.makerUserId);
+	if (
+		block &&
+		(block.kitId === kit._id || (named && (await covers(ctx, block, kit))))
+	) {
+		return "blocked";
+	}
+	return named ? "can_block" : null;
+}
+
+/** Blocks the maker of a kit `makerBlockFor` says they can. */
+export async function blockMaker(
+	ctx: MutationCtx,
+	blockerId: ProfileId,
+	{ _id: kitId, makerUserId }: Doc<"kits">
+): Promise<void> {
+	if (!makerUserId) {
+		return;
+	}
+	const block = await blockOn(ctx, blockerId, makerUserId);
+	if (block) {
+		// Theirs from another kit, which doesn't cover this one.
+		await ctx.db.patch("kit_maker_blocks", block._id, { kitId });
+		return;
+	}
+	await ctx.db.insert("kit_maker_blocks", {
+		blockerId,
+		createdAt: Date.now(),
+		kitId,
+		makerUserId,
+	});
+}
+
+export async function unblockMaker(
+	ctx: MutationCtx,
+	blockerId: ProfileId,
+	{ makerUserId }: Doc<"kits">
+): Promise<void> {
+	const block = makerUserId && (await blockOn(ctx, blockerId, makerUserId));
+	if (block) {
+		await ctx.db.delete("kit_maker_blocks", block._id);
+	}
+}
+
+/**
+ * Account deletion and a data wipe, of either person: the blocks they made, and
+ * the ones on them. Returns true while more remain.
+ */
+export async function drainMakerBlocks(
+	ctx: MutationCtx,
+	profileId: ProfileId
+): Promise<boolean> {
+	const made = await ctx.db
+		.query("kit_maker_blocks")
+		.withIndex("by_blockerId_and_makerUserId", (q) =>
+			q.eq("blockerId", profileId)
+		)
+		.take(BATCH);
+	const onThem = await ctx.db
+		.query("kit_maker_blocks")
+		.withIndex("by_makerUserId", (q) => q.eq("makerUserId", profileId))
+		.take(BATCH);
+	for (const { _id } of [...made, ...onThem]) {
+		await ctx.db.delete("kit_maker_blocks", _id);
+	}
+	return made.length === BATCH || onThem.length === BATCH;
+}

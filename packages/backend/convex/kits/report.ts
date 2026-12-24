@@ -1,4 +1,4 @@
-import { type Infer, v } from "convex/values";
+import { type Infer, type ObjectType, v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import {
 	type MutationCtx,
@@ -88,17 +88,19 @@ async function reportedById(
 		: shownUntilNow(kit);
 }
 
-const kitArgs = {
+/** The kit someone in the app has in front of them. */
+export const kitArgs = {
 	kitId: v.optional(v.string()),
 	/** On a page a link opened. */
 	shareId: v.optional(v.string()),
 };
+export type KitAt = ObjectType<typeof kitArgs>;
 
 /** The kit someone in the app means, unless it's their own. */
-async function theirKit(
+export async function theirKit(
 	ctx: MutationCtx,
 	profileId: Id<"emotional_profiles">,
-	{ kitId, shareId }: { kitId?: string; shareId?: string }
+	{ kitId, shareId }: KitAt
 ): Promise<Reported | null> {
 	const byId =
 		kitId === undefined ? null : await reportedById(ctx, profileId, kitId);

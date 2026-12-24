@@ -1,6 +1,9 @@
 import type { Id } from "@xolace/backend/dataModel";
 import { describe, expect, it } from "vitest";
-import type { KitPageItem } from "@/components/support-kit/support-kit-model";
+import type {
+	KitPageItem,
+	KitPageKit,
+} from "@/components/support-kit/support-kit-model";
 import {
 	GONE_KIT,
 	INSTALLED,
@@ -37,6 +40,40 @@ describe("takeOut", () => {
 });
 
 describe("pageState", () => {
+	it("names a person's kit's maker to block, or to unblock, and no one else's", () => {
+		const blockOf = (
+			maker: KitPageKit["maker"],
+			makerBlock?: "blocked" | "can_block"
+		) => {
+			const state = pageState({
+				canShare: true,
+				isMaker: false,
+				kind: "shelf",
+				kit: { ...TEAM_KIT, maker },
+				makerBlock,
+			});
+			return state.phase === "ready" ? state.makerBlock : null;
+		};
+		const kojo: KitPageKit["maker"] = {
+			credit: { firstName: "Kojo", kind: "person" },
+			type: "user",
+		};
+		expect(blockOf(kojo, "can_block")).toEqual({
+			blocked: false,
+			name: "Kojo",
+		});
+		expect(blockOf(kojo, "blocked")).toEqual({
+			blocked: true,
+			name: "Kojo",
+		});
+		// Withdrawn since: it can still be undone, with nobody named.
+		expect(
+			blockOf({ credit: { kind: "former" }, type: "user" }, "blocked")
+		).toEqual({ blocked: true, name: undefined });
+		expect(blockOf(kojo)).toBeUndefined();
+		expect(blockOf(TEAM_KIT.maker)).toBeUndefined();
+	});
+
 	it("is loading until the read answers", () => {
 		expect(pageState(undefined)).toEqual({ phase: "loading" });
 	});

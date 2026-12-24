@@ -1,0 +1,75 @@
+# Block the person who made a kit, undo it, then block them with their kit added
+# and unblock them from it (#1253). Needs a kit by "Kojo" first on Explore's
+# shelf and a team kit second: on your own dev deployment, sign up a second
+# person (`convex run users:getOrCreate '{"authProvider":"email"}' --identity
+# '{"subject":"kitmaker", ...}'`), then run `kits/seed:seedTeamKit` twice with a
+# section, the first with `madeBy: { firstName: "Kojo", profileId }`.
+version: 2
+requires:
+  platform: ios
+steps:
+  - run: sign-in-onboarded
+  # A phone with a Xolace widget on its home screen earns "Within reach" too,
+  # a few seconds later.
+  - wait: 8000
+  - when: { visible: { id: arrival-close } }
+    steps:
+      - tap: { id: arrival-close }
+      - await: { hidden: { id: arrival-close } }
+  - echo: On Today. Open Explore; Kojo's kit is on the shelf beside the team's
+  - tap: { id: tab-explore }
+  - await: { visible: "Before the paper", timeout: 15000 }
+  - await: { visible: { id: kits-shelf-1 } }
+  - await: { idle: true }
+  - echo: Open it and block Kojo; expect the page to close and the kit to leave the shelf
+  - tap: { id: kits-shelf-0 }
+  - await: { visible: { id: kit-add }, timeout: 15000 }
+  - await: { idle: true }
+  - tap: "More"
+  - await: { visible: "Block Kojo" }
+  - await: { idle: true }
+  - tap: "Block Kojo"
+  - await: { visible: "Block Kojo?" }
+  - await: { idle: true }
+  - tap: "Block"
+  # Its words are in the dialog too, so the toast is known by its Undo.
+  - await: { visible: "Undo", timeout: 10000 }
+  - await: { hidden: { id: kit-page } }
+  - await: { hidden: "Before the paper", timeout: 10000 }
+  - assert: { visible: "Exam night, sorted" }
+  - echo: Undo on the toast brings it back
+  - tap: "Undo"
+  - await: { visible: "Before the paper", timeout: 10000 }
+  - await: { idle: true }
+  - echo: Add it, then block Kojo again; expect the copy to stay, on its page
+  - tap: { id: kits-shelf-0 }
+  - await: { visible: { id: kit-add }, timeout: 15000 }
+  - await: { idle: true }
+  - tap: { id: kit-add }
+  - await: { visible: { id: kit-in-your-kits }, timeout: 10000 }
+  # A first add earns "Borrowed a kit"; its moment covers the page.
+  # The "Added" toast is over its close button, so leave by the one below.
+  - wait: 3000
+  - when: { visible: { id: arrival-close } }
+    steps:
+      - tap: { id: arrival-next }
+      - await: { hidden: { id: arrival-close } }
+  - await: { idle: true }
+  - tap: "More"
+  - await: { visible: "Block Kojo" }
+  - await: { idle: true }
+  - tap: "Block Kojo"
+  - await: { visible: "Block Kojo?" }
+  - await: { idle: true }
+  - tap: "Block"
+  - await: { visible: "Undo", timeout: 10000 }
+  - assert: { visible: { id: kit-in-your-kits } }
+  # The toast covers the ⋯ button until it goes.
+  - await: { hidden: "Undo", timeout: 15000 }
+  - await: { idle: true }
+  - echo: Its menu now unblocks Kojo
+  - tap: "More"
+  - await: { visible: "Unblock Kojo" }
+  - await: { idle: true }
+  - tap: "Unblock Kojo"
+  - await: { visible: "You'll see Kojo's kits again", timeout: 10000 }

@@ -429,7 +429,9 @@ Unread still counts.
 **block**:
 A user stopping another user from reaching them anywhere in chat. It is between two
 people, not one conversation: it ends a Xolacer chat between them, and in a huddle the
-blocker no longer sees the other's messages.
+blocker no longer sees the other's messages. Blocking a support kit's maker is separate:
+that person's kits leave the blocker's shelf, links, updates and offers, kits already
+installed stay, and chat between them doesn't change. The maker isn't told.
 _Avoid_: ban (that is Xolace's action, not a user's)
 
 ### On the device

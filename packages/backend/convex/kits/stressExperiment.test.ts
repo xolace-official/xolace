@@ -9,11 +9,13 @@ import { cancelWelcome, seedSession } from "../test/fixtures.helpers";
 import { asNewUser, type SeededUser } from "../test/harness.helpers";
 import type { FakeRagEntry } from "../test/mocks.helpers";
 import {
+	blockMakerOf,
 	copyOf,
 	FILLER,
 	FIRST,
 	install,
 	keyOf,
+	madeByPerson,
 	plain,
 	type SeedItem,
 } from "./offers.helpers";
@@ -345,6 +347,28 @@ describe("what holds an offer back", () => {
 		expect(await offered(u, cardId)).toBe(false);
 	});
 
+	it("a kit whose maker they blocked, one already on screen too, and for them alone", async () => {
+		const u = await asNewUser();
+		const other = await asNewUser(2, u.root);
+		const copy = await install(u);
+		await madeByPerson(copy, await asNewUser(3, u.root));
+		await other.t.mutation(api.kits.install.add, {
+			kitId: copy.kitId,
+			source: "shelf",
+		});
+		await vi.advanceTimersByTimeAsync(1);
+		await u.root.finishInProgressScheduledFunctions();
+		const cardId = await answered(u);
+		const theirs = await answered(other);
+		await shown(u, cardId);
+		expect(await offered(u, cardId)).toBe(true);
+
+		await blockMakerOf(u, copy.kitId);
+
+		expect(await offered(u, cardId)).toBe(false);
+		expect(await offered(other, theirs)).toBe(true);
+	});
+
 	it("a kit the AI may not read, or a taken down item", async () => {
 		const u = await asNewUser();
 		const copy = await install(u);
@@ -454,6 +478,13 @@ describe("the solo path", () => {
 					installId: copy._id,
 					on: false,
 				}),
+		],
+		[
+			"they blocked its maker",
+			async (u, copy) => {
+				await madeByPerson(copy, await asNewUser(2, u.root));
+				await blockMakerOf(u, copy.kitId);
+			},
 		],
 		[
 			"every item is quiet",
