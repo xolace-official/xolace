@@ -126,8 +126,11 @@ export const kitsTables = {
 	kit_maker_blocks: defineTable({
 		blockerId: v.id("emotional_profiles"),
 		createdAt: v.number(),
-		/** Every kit they did it from: always covered, and where it can be undone. */
-		kitIds: v.array(v.id("kits")),
+		/**
+		 * Every kit they did it from: always covered, and where they can unblock.
+		 * `undoId` names that one time, for its Undo.
+		 */
+		from: v.array(v.object({ kitId: v.id("kits"), undoId: v.string() })),
 		makerUserId: v.id("emotional_profiles"),
 	})
 		.index("by_blockerId_and_makerUserId", ["blockerId", "makerUserId"])

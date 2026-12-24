@@ -10,10 +10,14 @@ import { KIT_PAGE } from "../copy";
 import type { KitPageState } from "../kit-page-data";
 import { KIT_BLOCK } from "./copy";
 
-type Result = FunctionReturnType<typeof api.kits.blocks.block>;
+type Answer = FunctionReturnType<
+	(typeof api.kits.blocks)["block" | "unblock" | "undo"]
+>;
 
-/** Whether it was done; says why when it wasn't. */
-async function went(call: Promise<Result>): Promise<boolean> {
+/** What it answered once done, or null; says why when it wasn't. */
+async function went<A extends Answer>(
+	call: Promise<A>
+): Promise<Extract<A, { ok: true }> | null> {
 	const result = await call.catch((error: unknown) => {
 		captureException(error);
 		return null;
@@ -25,13 +29,15 @@ async function went(call: Promise<Result>): Promise<boolean> {
 			variant: "warning",
 		});
 	}
-	return result?.ok === true;
+	return result?.ok ? (result as Extract<A, { ok: true }>) : null;
 }
 
 /**
  * Blocking who made the kit on the page, and back (#1253). Blocked, a kit they
  * never added has nothing left to show, so its page closes; the toast's Undo
- * still works from wherever that leaves them. Nothing of it is sent to PostHog.
+ * still works from wherever that leaves them. Undo takes back that one block;
+ * Unblock lifts all of it, blocks from the maker's other kits too. Nothing of it
+ * is sent to PostHog.
  */
 export function useBlockMaker(
 	kit: { kitId: string } | { shareId: string },
@@ -39,6 +45,7 @@ export function useBlockMaker(
 ) {
 	const block = useMutation(api.kits.blocks.block);
 	const unblock = useMutation(api.kits.blocks.unblock);
+	const undo = useMutation(api.kits.blocks.undo);
 	const { run } = useSingleFlight();
 	const navigation = useNavigation();
 
@@ -49,17 +56,29 @@ export function useBlockMaker(
 	const unblockMaker = () =>
 		run(async () => {
 			if (await went(unblock(kit))) {
-				toast(KIT_BLOCK.undone(name), { haptic: playSoftPress });
+				toast(KIT_BLOCK.unblocked(name), { haptic: playSoftPress });
+			}
+		});
+
+	const undoBlock = (undoId: string) =>
+		run(async () => {
+			if (await went(undo({ undoId }))) {
+				toast(KIT_BLOCK.undoDone, { haptic: playSoftPress });
 			}
 		});
 
 	const blockMaker = () =>
 		run(async () => {
-			if (!(name && (await went(block(kit))))) {
+			const blocked = name && (await went(block(kit)));
+			if (!blocked) {
 				return;
 			}
+			const { undoId } = blocked;
 			toast(KIT_BLOCK.done(name), {
-				action: { label: KIT_BLOCK.undo, onPress: unblockMaker },
+				// Blocked already, from another phone: this did nothing to take back.
+				action: undoId
+					? { label: KIT_BLOCK.undo, onPress: () => undoBlock(undoId) }
+					: undefined,
 				haptic: playSoftPress,
 			});
 			// Swiped away meanwhile: back would close the screen under it.
