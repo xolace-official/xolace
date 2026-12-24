@@ -27,6 +27,7 @@ const HTTP_STATUS = {
 const reportFields = {
 	/** To answer them; gone once the report is decided. */
 	email: v.optional(v.string()),
+	/** Gone with the email. */
 	note: v.optional(v.string()),
 	reason: reportReasonValidator,
 	shareId: v.string(),

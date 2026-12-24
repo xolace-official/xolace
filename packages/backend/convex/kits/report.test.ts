@@ -845,7 +845,7 @@ describe("the web page's report form", () => {
 		reason: "medical_claims",
 	};
 
-	it("keeps an email to answer until the case is decided", async () => {
+	it("keeps an email to answer, and what they wrote, until the case is decided", async () => {
 		const { maker } = await shared();
 		const sent = await post(maker, BODY);
 		expect(sent.status).toBe(200);
@@ -862,7 +862,10 @@ describe("the web page's report form", () => {
 			},
 		]);
 		await uphold(maker);
-		expect((await read())?.list[0]?.email).toBeUndefined();
+		const [decided] = (await read())?.list ?? [];
+		expect(decided).toMatchObject({ surface: "web" });
+		expect(decided?.email).toBeUndefined();
+		expect(decided?.note).toBeUndefined();
 	});
 
 	it("says no with a code, and to anyone without the secret nothing at all", async () => {

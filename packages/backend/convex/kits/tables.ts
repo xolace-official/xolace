@@ -260,6 +260,7 @@ export const kitsTables = {
 		email: v.optional(v.string()),
 		/** Set once the case is decided and whoever sent it was told. */
 		handledAt: v.optional(v.number()),
+		/** From the web, deleted with the email. */
 		note: v.optional(v.string()),
 		reason: reportReasonValidator,
 		/** Never reaches a client or admin; unset from the web and once erased. */
