@@ -202,13 +202,14 @@ async function offered(u: SeededUser, session: Partial<Doc<"sessions">> = {}) {
 async function offerOn(
 	u: SeededUser,
 	copy: Doc<"kit_installs">,
-	sessionId: Id<"sessions">
+	sessionId: Id<"sessions">,
+	item = 0
 ) {
 	expect(
 		await u.t.mutation(api.kits.experimentCard.shown, {
 			from: { moment: "solo_path", sessionId },
 			installId: copy._id,
-			itemKey: keyOf(copy),
+			itemKey: keyOf(copy, item),
 		})
 	).toBe(true);
 }
@@ -293,6 +294,155 @@ describe("a crisis near a stress experiment", () => {
 		expect(await watch(u, "crisis")).toMatchObject([{ cases: 2 }]);
 	});
 
+	type Offer = NonNullable<Doc<"follow_up_cards">["stressExperiment"]>;
+	const changeOffer = (u: SeededUser, change: Partial<Offer>) =>
+		u.root.run(async (ctx) => {
+			const card = await ctx.db
+				.query("follow_up_cards")
+				.withIndex("by_profile_created", (q) =>
+					q.eq("emotionalProfileId", u.profileId)
+				)
+				.first();
+			if (!card?.stressExperiment) {
+				throw new Error("no offer");
+			}
+			await ctx.db.patch("follow_up_cards", card._id, {
+				stressExperiment: { ...card.stressExperiment, ...change },
+			});
+		});
+
+	it.each<[string, (u: SeededUser, copy: Doc<"kit_installs">) => unknown]>([
+		["item", (u, copy) => changeOffer(u, { itemKey: keyOf(copy, 1) })],
+		["moment", (u) => changeOffer(u, { moment: "event_check_in" })],
+		["time between", (u) => changeOffer(u, { offeredAt: NOW - 9 * HOUR })],
+		["order", (u) => changeOffer(u, { offeredAt: NOW + 2 * HOUR })],
+	])("gets a row of its own when the %s differs", async (_what, change) => {
+		const u = await asNewUser();
+		const { copy } = await offered(u);
+		const other = await asNewUser(2, u.root);
+		await other.t.mutation(api.kits.install.add, {
+			kitId: copy.kitId,
+			source: "shelf",
+		});
+		const theirs = await copyOf(other, copy.kitId);
+		await offerOn(
+			other,
+			theirs,
+			await seedSession(u.root, other.profileId, { createdAt: Date.now() })
+		);
+		await change(other, theirs);
+		wait(HOUR);
+		await crisis(u);
+		await crisis(other);
+		await sweep(u);
+		expect(await watch(u, "crisis")).toMatchObject([
+			{ cases: 1 },
+			{ cases: 1 },
+		]);
+	});
+
+	it("goes by the crisis nearest the offer", async () => {
+		const u = await asNewUser();
+		await offered(u);
+		for (const after of [HOUR, 9 * HOUR]) {
+			wait(after);
+			await crisis(
+				u,
+				await seedSession(u.root, u.profileId, { createdAt: Date.now() })
+			);
+		}
+		await sweep(u);
+		expect(await watch(u, "crisis")).toMatchObject([
+			{ cases: 1, gap: "under_6h" },
+		]);
+	});
+
+	it("goes by when a session's crisis was, not when the session began", async () => {
+		const u = await asNewUser();
+		await offered(u);
+		wait(HOUR);
+		const later = await seedSession(u.root, u.profileId, {
+			createdAt: Date.now(),
+			safeguardLevel: "crisis",
+		});
+		wait(30 * HOUR);
+		await crisis(u, later);
+		await sweep(u);
+		expect(await watch(u, "crisis")).toEqual([]);
+	});
+
+	it("says when the crisis came first in the session it was offered on", async () => {
+		const u = await asNewUser();
+		const { sessionId } = await offered(u);
+		const eventId = await crisis(u, sessionId);
+		await u.root.run((ctx) =>
+			ctx.db.patch("escalation_events", eventId, { createdAt: NOW - HOUR })
+		);
+		await sweep(u);
+		expect(await watch(u, "crisis")).toMatchObject([
+			{ crisisFirst: true, gap: "same_session" },
+		]);
+	});
+
+	it("long after, finds the offer of the crisis's own session among others", async () => {
+		const u = await asNewUser();
+		const first = await seedSession(u.root, u.profileId, { createdAt: NOW });
+		const { copy, sessionId: second } = await offered(u);
+		await u.t.mutation(api.kits.experimentCard.dismiss, {
+			from: { moment: "solo_path", sessionId: second },
+		});
+		wait(HOUR);
+		await offerOn(u, copy, first, 1);
+		wait(10 * DAY);
+		await crisis(u, first);
+		await sweep(u);
+		expect(await watch(u, "crisis")).toMatchObject([
+			{ gap: "same_session", item: "Cold water" },
+		]);
+	});
+
+	it("goes through every offer and every crisis, however many", async () => {
+		const u = await asNewUser();
+		const { sessionId } = await offered(u);
+		wait(10 * DAY);
+		const other = await asNewUser(2, u.root);
+		const copy = await install(other, undefined, "Another kit");
+		await u.root.run(async (ctx) => {
+			for (let i = 0; i < 60; i += 1) {
+				await ctx.db.insert("follow_up_cards", {
+					cardText: "",
+					createdAt: Date.now(),
+					emotionalProfileId: u.profileId,
+					escalationDerived: false,
+					status: "expired",
+					stressExperiment: {
+						moment: "solo_path",
+						offeredAt: Date.now() - HOUR,
+					},
+					tier: "standard",
+				});
+				await ctx.db.insert("escalation_events", {
+					actionTaken: "resources_shown",
+					createdAt: Date.now(),
+					resourcesPresented: [],
+					reviewedByHuman: false,
+					triggerConfidence: 1,
+					triggerEvidence: "",
+					triggerType: "crisis_keywords",
+				});
+			}
+		});
+		await offerOn(
+			other,
+			copy,
+			await seedSession(u.root, other.profileId, { createdAt: Date.now() })
+		);
+		await crisis(other);
+		await crisis(u, sessionId);
+		await sweep(u);
+		expect(await watch(u, "crisis")).toHaveLength(2);
+	});
+
 	it.each([
 		["at 24 hours after", 24 * HOUR, [{ gap: "6_to_24h" }]],
 		["past 24 hours after", 24 * HOUR + 1, []],
@@ -373,20 +523,24 @@ describe("a crisis near a stress experiment", () => {
 		expect(await watch(u, "crisis")).toMatchObject([{ gap: "same_session" }]);
 	});
 
-	it("reads a Telegram crisis that repeated one, which adds no event", async () => {
-		const u = await asNewUser();
-		await offered(u);
-		wait(HOUR);
-		await u.root.run((ctx) =>
-			ctx.db.patch("emotional_profiles", u.profileId, {
-				lastTelegramCrisisAt: Date.now(),
-			})
-		);
-		await sweep(u);
-		expect(await watch(u, "crisis")).toMatchObject([
-			{ crisisFirst: false, gap: "under_6h" },
-		]);
-	});
+	it.each([
+		[HOUR, [{ crisisFirst: false, gap: "under_6h" }]],
+		[25 * HOUR, []],
+	])(
+		"reads a Telegram crisis that repeated one, which adds no event: %i ms on",
+		async (after, rows) => {
+			const u = await asNewUser();
+			await offered(u);
+			wait(after);
+			await u.root.run((ctx) =>
+				ctx.db.patch("emotional_profiles", u.profileId, {
+					lastTelegramCrisisAt: Date.now(),
+				})
+			);
+			await sweep(u);
+			expect(await watch(u, "crisis")).toMatchObject(rows);
+		}
+	);
 
 	it("never says anything of a kit's own maker, nor shows its maker someone else's", async () => {
 		const { maker, other } = await setUp();
@@ -594,10 +748,24 @@ describe("banned content found on the shelf", () => {
 		]);
 	});
 
-	it("isn't by a takedown of a kit that was never on the shelf", async () => {
+	it("is another once the kit was back on the shelf in between", async () => {
+		const { maker } = await setUp();
+		const kitId = await listed(maker);
+		await delist(maker, kitId, "self_harm");
+		wait(HOUR);
+		await admin(maker).mutation(api.admin.kitReports.relist, { kitId });
+		await delist(maker, kitId, "eating_disorders");
+		expect(await watch(maker, "banned")).toMatchObject([
+			{ at: NOW + HOUR, reason: "eating_disorders" },
+			{ at: NOW, reason: "self_harm" },
+		]);
+	});
+
+	it("isn't of a kit that was never on the shelf, delisted or taken down", async () => {
 		const { maker, other } = await setUp();
 		const kitId = await made(maker);
 		await addByLink(maker, other, kitId);
+		await delist(maker, kitId, "self_harm");
 		await takeDown(maker, kitId);
 		expect(await watch(maker, "banned")).toEqual([]);
 	});
@@ -628,6 +796,21 @@ describe("once a kit is gone", () => {
 		await takeDown(maker, kitId);
 		expect(await watch(maker, "heavier")).toEqual([]);
 		expect(await watch(maker, "crisis")).toHaveLength(1);
+	});
+
+	it("an item's takedown drops its own count alone", async () => {
+		const { maker } = await setUp();
+		const kitId = await listed(maker);
+		for (const u of await threeWithIt(maker, kitId)) {
+			await feltWorse(u, kitId, 0);
+			await feltWorse(u, kitId, 1);
+		}
+		expect(await watch(maker, "heavier")).toHaveLength(2);
+		const itemKey = keyOf(await copyOf(maker, kitId));
+		await takeDown(maker, kitId, { itemKey });
+		expect(await watch(maker, "heavier")).toMatchObject([
+			{ item: "Call a friend", people: 3 },
+		]);
 	});
 
 	it("deleting one takes its flags too", async () => {
