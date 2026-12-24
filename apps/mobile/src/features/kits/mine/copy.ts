@@ -13,6 +13,7 @@ export const YOUR_KITS = {
 	/** A made kit's numbers, after where it stands (#1254). */
 	numbers: {
 		added: (people: string) => `${people} people added it`,
+		asOf: "as of Monday",
 		helped: (tenths: number) => `About ${tenths} in 10 say it helped`,
 	},
 	/** A quiet note on kits of theirs others remixed: never who (#1239). */

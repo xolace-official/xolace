@@ -55,9 +55,11 @@ describe("the numbers of a kit they made (#1254)", () => {
 		expect(madeLine({ numbers: {}, state: "listed" })).toBe("On the shelf");
 		expect(
 			madeLine({ numbers: { addedBand: 50, helpedTenths: 7 }, state: "listed" })
-		).toBe("On the shelf · 50+ people added it · About 7 in 10 say it helped");
+		).toBe(
+			"On the shelf · 50+ people added it · About 7 in 10 say it helped · as of Monday"
+		);
 		expect(madeLine({ numbers: { addedBand: 60 }, state: "new_state" })).toBe(
-			"About 60 people added it"
+			"About 60 people added it · as of Monday"
 		);
 	});
 

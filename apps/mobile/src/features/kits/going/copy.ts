@@ -4,7 +4,7 @@ export const HOW_ITS_GOING = {
 	added: (people: string) => `${people} people have added it`,
 	asOf: "As of Monday",
 	atLeast: (people: number) => `${people}+`,
-	few: "Fewer than 5 people have added it so far",
+	few: (from: number) => `Fewer than ${from} people have added it so far`,
 	helped: (tenths: number) =>
 		`About ${tenths} in 10 who tried it say it helped`,
 	remixed: (people: string) =>

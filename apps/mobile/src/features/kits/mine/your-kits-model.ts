@@ -147,7 +147,7 @@ export function reviewNotices(
 }
 
 /** "Draft", "On the shelf"; null for a state this build doesn't know. */
-export function madeStateLabel(state: string): string | null {
+function madeStateLabel(state: string): string | null {
 	return Object.hasOwn(YOUR_KITS.state, state)
 		? YOUR_KITS.state[state as keyof typeof YOUR_KITS.state]
 		: null;
@@ -164,6 +164,7 @@ export function madeLine({
 			madeStateLabel(state),
 			addedBand ? YOUR_KITS.numbers.added(peopleIn(addedBand)) : null,
 			helpedTenths ? YOUR_KITS.numbers.helped(helpedTenths) : null,
+			addedBand || helpedTenths ? YOUR_KITS.numbers.asOf : null,
 		]
 			.filter(Boolean)
 			.join(" · ") || null
