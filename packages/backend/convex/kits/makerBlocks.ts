@@ -19,6 +19,13 @@ type Block = Doc<"kit_maker_blocks">;
 const BLOCKS_READ = 500;
 const BATCH = 50;
 
+/** The kits a block was done from, in the row's first shape too (`kitIds`). */
+const fromOf = ({ from, kitIds = [] }: Block): NonNullable<Block["from"]> =>
+	from ?? kitIds.map((kitId) => ({ kitId }));
+
+const doneFrom = (block: Block, { _id }: Doc<"kits">): boolean =>
+	fromOf(block).some(({ kitId }) => kitId === _id);
+
 const blockOn = (ctx: QueryCtx, blockerId: ProfileId, makerUserId: ProfileId) =>
 	ctx.db
 		.query("kit_maker_blocks")
@@ -26,6 +33,14 @@ const blockOn = (ctx: QueryCtx, blockerId: ProfileId, makerUserId: ProfileId) =>
 			q.eq("blockerId", blockerId).eq("makerUserId", makerUserId)
 		)
 		.unique();
+
+const blocksBy = (ctx: QueryCtx, blockerId: ProfileId) =>
+	ctx.db
+		.query("kit_maker_blocks")
+		.withIndex("by_blockerId_and_makerUserId", (q) =>
+			q.eq("blockerId", blockerId)
+		)
+		.take(BLOCKS_READ);
 
 /**
  * Whether a kit shows its maker as a person: made as one, or a Xolacer's that
@@ -50,20 +65,14 @@ const covers = async (
 	ctx: QueryCtx,
 	block: Block,
 	kit: Doc<"kits">
-): Promise<boolean> =>
-	block.kitIds.includes(kit._id) || (await showsAPerson(ctx, kit));
+): Promise<boolean> => doneFrom(block, kit) || (await showsAPerson(ctx, kit));
 
 /** The same as `isBlocked` for a list of kits, with who they blocked read once. */
 export async function blockedAmong(
 	ctx: QueryCtx,
 	profileId: ProfileId
 ): Promise<(kit: Doc<"kits">) => Promise<boolean>> {
-	const blocks = await ctx.db
-		.query("kit_maker_blocks")
-		.withIndex("by_blockerId_and_makerUserId", (q) =>
-			q.eq("blockerId", profileId)
-		)
-		.take(BLOCKS_READ);
+	const blocks = await blocksBy(ctx, profileId);
 	const byMaker = new Map(blocks.map((block) => [block.makerUserId, block]));
 	return async (kit) => {
 		const block = kit.makerUserId && byMaker.get(kit.makerUserId);
@@ -115,39 +124,71 @@ export async function makerBlockFor(
 	const block = await blockOn(ctx, profileId, kit.makerUserId);
 	if (
 		block &&
-		(block.kitIds.includes(kit._id) ||
-			(named && (await covers(ctx, block, kit))))
+		(doneFrom(block, kit) || (named && (await covers(ctx, block, kit))))
 	) {
 		return "blocked";
 	}
 	return named ? "can_block" : null;
 }
 
-/** Blocks the maker of a kit `makerBlockFor` says they can. */
+/**
+ * Blocks the maker of a kit `makerBlockFor` says they can. Returns what undoes
+ * this one block (`undoBlock`): random, never the row's id, which would be the
+ * same from two kits of one maker and so say they share one.
+ */
 export async function blockMaker(
 	ctx: MutationCtx,
 	blockerId: ProfileId,
 	{ _id: kitId, makerUserId }: Doc<"kits">
-): Promise<void> {
+): Promise<string | undefined> {
 	if (!makerUserId) {
 		return;
 	}
 	const block = await blockOn(ctx, blockerId, makerUserId);
+	const undoId = crypto.randomUUID();
 	if (block) {
 		// Theirs from another kit, which doesn't cover this one: that one stays covered.
 		await ctx.db.patch("kit_maker_blocks", block._id, {
-			kitIds: [...block.kitIds, kitId],
+			from: [...fromOf(block), { kitId, undoId }],
+			kitIds: undefined,
 		});
-		return;
+		return undoId;
 	}
 	await ctx.db.insert("kit_maker_blocks", {
 		blockerId,
 		createdAt: Date.now(),
-		kitIds: [kitId],
+		from: [{ kitId, undoId }],
 		makerUserId,
 	});
+	return undoId;
 }
 
+/**
+ * Takes back one block of theirs, by what `blockMaker` returned for it: only the
+ * kit it was done from, and the whole block once no other is left. Looked up
+ * among their own, so no one else's can go. Nothing once it's already gone.
+ */
+export async function undoBlock(
+	ctx: MutationCtx,
+	blockerId: ProfileId,
+	undoId: string
+): Promise<void> {
+	const blocks = await blocksBy(ctx, blockerId);
+	const block = blocks.find((each) =>
+		fromOf(each).some((one) => one.undoId === undoId)
+	);
+	if (!block) {
+		return;
+	}
+	const left = fromOf(block).filter((one) => one.undoId !== undoId);
+	if (left.length > 0) {
+		await ctx.db.patch("kit_maker_blocks", block._id, { from: left });
+	} else {
+		await ctx.db.delete("kit_maker_blocks", block._id);
+	}
+}
+
+/** Lifts the whole block on a kit's maker, whichever kits it was done from. */
 export async function unblockMaker(
 	ctx: MutationCtx,
 	blockerId: ProfileId,

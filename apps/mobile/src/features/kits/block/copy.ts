@@ -14,7 +14,9 @@ export const KIT_BLOCK = {
 	},
 	/** Their maker can't be blocked now, such as a Xolacer since the page opened. */
 	refused: "This maker can't be blocked",
-	undo: "Undo",
-	undone: (name?: string) =>
+	unblocked: (name?: string) =>
 		`You'll see ${name ? `${name}'s` : "their"} kits again`,
+	undo: "Undo",
+	/** Says no more: an earlier block on them may still hide their kits. */
+	undoDone: "Block undone",
 } as const;

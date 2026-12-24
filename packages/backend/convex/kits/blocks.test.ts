@@ -5,6 +5,7 @@ import type { Id } from "../_generated/dataModel";
 import { becomeXolacer } from "../test/fixtures.helpers";
 import { asNewUser, type SeededUser } from "../test/harness.helpers";
 import type { FakeRagEntry } from "../test/mocks.helpers";
+import { asFirstShape } from "./offers.helpers";
 import {
 	add,
 	admin,
@@ -78,6 +79,18 @@ const block = (u: SeededUser, at: At) =>
 	u.t.mutation(api.kits.blocks.block, at);
 const unblock = (u: SeededUser, at: At) =>
 	u.t.mutation(api.kits.blocks.unblock, at);
+const undo = (u: SeededUser, undoId: string) =>
+	u.t.mutation(api.kits.blocks.undo, { undoId });
+/** Blocks a kit's maker, and gives what its Undo sends. */
+async function blockToUndo(u: SeededUser, at: At): Promise<string> {
+	const result = await block(u, at);
+	if (!(result.ok && result.undoId)) {
+		throw new Error("nothing to undo");
+	}
+	return result.undoId;
+}
+/** That it was done, whatever it gave to undo it. */
+const blockedNow = { ok: true, undoId: expect.any(String) };
 
 const settle = (u: SeededUser) =>
 	u.root.finishAllScheduledFunctions(vi.runAllTimers);
@@ -175,7 +188,8 @@ describe("on the shelf", () => {
 		expect(everything.season).toEqual([kitId, theirs]);
 		expect(everything.students).toHaveLength(2);
 
-		expect(await block(blocker, { kitId })).toEqual({ ok: true });
+		expect(await block(blocker, { kitId })).toEqual(blockedNow);
+		// Done already, so there's nothing for an Undo to take back.
 		expect(await block(blocker, { kitId })).toEqual({ ok: true });
 
 		const only = [theirs];
@@ -191,6 +205,41 @@ describe("on the shelf", () => {
 
 		expect(await unblock(blocker, { kitId })).toEqual({ ok: true });
 		expect(await shelfOf(blocker)).toEqual(everything);
+	});
+});
+
+describe("Undo", () => {
+	it("leaves no block when it took back the only one, and does nothing sent again", async () => {
+		const { blocker, kitId } = await threePeople();
+		const everything = await shelfOf(blocker);
+		const undoId = await blockToUndo(blocker, { kitId });
+
+		expect(await undo(blocker, undoId)).toEqual({ ok: true });
+
+		expect(await shelfOf(blocker)).toEqual(everything);
+		expect(
+			await blocker.root.run((ctx) =>
+				ctx.db.query("kit_maker_blocks").collect()
+			)
+		).toEqual([]);
+
+		await block(blocker, { kitId });
+		await undo(blocker, undoId);
+		expect(await kindOf(blocker, { kitId })).toBe("closed");
+	});
+
+	it("is only theirs: no one else can undo or lift their block", async () => {
+		const { blocker, bystander, kitId, maker } = await threePeople();
+		const undoId = await blockToUndo(blocker, { kitId });
+		await block(bystander, { kitId });
+
+		for (const u of [bystander, maker]) {
+			await undo(u, undoId);
+			await unblock(u, { kitId });
+		}
+
+		expect(await kindOf(bystander, { kitId })).toBe("shelf");
+		expect(await kindOf(blocker, { kitId })).toBe("closed");
 	});
 });
 
@@ -267,7 +316,7 @@ describe("a blocked maker's kit", () => {
 			ok: false,
 		});
 
-		expect(await block(other, at)).toEqual({ ok: true });
+		expect(await block(other, at)).toEqual(blockedNow);
 		expect(await pageOf(other, at)).toEqual(closed);
 		expect(await addTo(other, at)).toEqual(refusedAsBlocked);
 
@@ -375,7 +424,7 @@ it("leaves the kits they made as a Xolacer, which would say whose the earlier on
 	await becomeXolacer(maker);
 	const asXolacer = await listed(maker, { name: "River's kit" });
 
-	expect(await block(other, { kitId: before })).toEqual({ ok: true });
+	expect(await block(other, { kitId: before })).toEqual(blockedNow);
 
 	expect((await shelfOf(other)).need).toEqual([asXolacer]);
 	expect(await kindOf(other, { kitId: before })).toBe("closed");
@@ -409,7 +458,7 @@ describe("a maker whose standing or kit changes", () => {
 		const at = { shareId: SHARE_ID };
 		expect(await saysOf(other, at)).toBe("can_block");
 
-		expect(await block(other, at)).toEqual({ ok: true });
+		expect(await block(other, at)).toEqual(blockedNow);
 
 		expect(await kindOf(other, at)).toBe("closed");
 		expect(await kindOf(other, second)).toBe("closed");
@@ -431,28 +480,34 @@ describe("a maker whose standing or kit changes", () => {
 		expect((await shelfOf(other)).need).toEqual([kitId]);
 		expect(await saysOf(other, { kitId })).toBe("can_block");
 
-		expect(await block(other, { kitId })).toEqual({ ok: true });
+		expect(await block(other, { kitId })).toEqual(blockedNow);
 
 		expect(await saysOf(other, { kitId })).toBe("blocked");
 		expect((await shelfOf(other)).need).toEqual([]);
 		expect(await kindOf(other, first)).toBe("closed");
 	});
 
-	it("stays blocked on every kit it was done from, once they're all on the shelf as a Xolacer's", async () => {
+	/** Blocked from the first of two link kits, both on the shelf as a Xolacer's since. */
+	async function blockedFromTheFirst() {
 		const { maker, other } = await setUp();
 		await becomeXolacer(maker);
 		const firstLink = { shareId: "b".repeat(24) };
 		const first = await linkOnly(maker, firstLink.shareId);
 		const second = await linkOnly(maker);
 		await addTo(other, { shareId: SHARE_ID });
-		await block(other, firstLink);
+		const undoFirst = await blockToUndo(other, firstLink);
 		for (const kitId of [first, second]) {
 			await edit(maker, kitId, "Walk further");
 			await approved(maker, kitId);
 		}
+		return { first, maker, other, second, undoFirst };
+	}
+
+	it("stays blocked on every kit it was done from, once they're all on the shelf as a Xolacer's", async () => {
+		const { first, other, second } = await blockedFromTheFirst();
 		expect((await shelfOf(other)).need).toEqual([second]);
 
-		expect(await block(other, { kitId: second })).toEqual({ ok: true });
+		expect(await block(other, { kitId: second })).toEqual(blockedNow);
 
 		expect((await shelfOf(other)).need).toEqual([]);
 		expect(await kindOf(other, { kitId: first })).toBe("closed");
@@ -464,13 +519,79 @@ describe("a maker whose standing or kit changes", () => {
 		expect((await shelfOf(other)).need.sort()).toEqual([first, second].sort());
 	});
 
+	it("is still blocked from the earlier kit after Undo, which brings back the later one alone", async () => {
+		const { first, maker, other, second } = await blockedFromTheFirst();
+		const before = await profileOf(other, maker);
+		expect(before).toEqual([second]);
+		const undoId = await blockToUndo(other, { kitId: second });
+		expect(await profileOf(other, maker)).toEqual([]);
+		expect(await installsOf(other)).not.toMatchObject([{ update: true }]);
+
+		expect(await undo(other, undoId)).toEqual({ ok: true });
+
+		expect((await shelfOf(other)).need).toEqual([second]);
+		expect(await profileOf(other, maker)).toEqual(before);
+		expect(await saysOf(other, { kitId: second })).toBe("can_block");
+		expect(await installsOf(other)).toMatchObject([{ update: true }]);
+		expect(await kindOf(other, { kitId: first })).toBe("closed");
+		expect(await addTo(other, { kitId: first })).toEqual(refusedAsBlocked);
+	});
+
+	it("is still blocked from the later kit when the earlier block is the one undone", async () => {
+		const { first, other, second, undoFirst } = await blockedFromTheFirst();
+		await block(other, { kitId: second });
+
+		await undo(other, undoFirst);
+
+		expect((await shelfOf(other)).need).toEqual([first]);
+		expect(await saysOf(other, { kitId: second })).toBe("blocked");
+	});
+
+	it("is still blocked by a row that holds only `kitIds`, until they're unblocked", async () => {
+		const { first, maker, other, second } = await blockedFromTheFirst();
+		await block(other, { kitId: second });
+		await asFirstShape(other);
+
+		expect((await shelfOf(other)).need).toEqual([]);
+		expect(await profileOf(other, maker)).toEqual([]);
+		expect(await kindOf(other, { kitId: first })).toBe("closed");
+		expect(await addTo(other, { kitId: first })).toEqual(refusedAsBlocked);
+		expect(await saysOf(other, { kitId: second })).toBe("blocked");
+		expect(await installsOf(other)).not.toMatchObject([{ update: true }]);
+
+		expect(await unblock(other, { kitId: first })).toEqual({ ok: true });
+		expect((await shelfOf(other)).need.sort()).toEqual([first, second].sort());
+		expect(await installsOf(other)).toMatchObject([{ update: true }]);
+	});
+
+	it("keeps the kit in `kitIds` through a block from another and its Undo", async () => {
+		const { first, other, second } = await blockedFromTheFirst();
+		await asFirstShape(other);
+		const rows = () =>
+			other.root.run((ctx) => ctx.db.query("kit_maker_blocks").collect());
+
+		const undoId = await blockToUndo(other, { kitId: second });
+		const [row] = await rows();
+		expect(row?.from).toEqual([{ kitId: first }, { kitId: second, undoId }]);
+		expect(row).not.toHaveProperty("kitIds");
+		expect((await shelfOf(other)).need).toEqual([]);
+
+		await undo(other, undoId);
+		expect((await shelfOf(other)).need).toEqual([second]);
+		expect(await kindOf(other, { kitId: first })).toBe("closed");
+
+		// Only Unblock lifts the old one, which has nothing to undo it by.
+		expect(await unblock(other, { kitId: first })).toEqual({ ok: true });
+		expect(await rows()).toEqual([]);
+	});
+
 	it("stays blocked on the kit it was done from once they're a Xolacer again, and can be unblocked there", async () => {
 		const { maker, other } = await setUp();
 		await becomeXolacer(maker);
 		const kitId = await listed(maker);
 		await add(other, kitId);
 		await active(maker, false);
-		expect(await block(other, { kitId })).toEqual({ ok: true });
+		expect(await block(other, { kitId })).toEqual(blockedNow);
 
 		await active(maker, true);
 		const second = await listed(maker, { name: "River's other kit" });
@@ -549,8 +670,10 @@ describe("the maker", () => {
 		const closedCode = { code: "closed", ok: false };
 		expect(await block(maker, { kitId })).toEqual(closedCode);
 		expect(await block(other, { kitId: draft })).toEqual(closedCode);
+		const undoId = await blockToUndo(other, { kitId });
 		vi.stubEnv("KITS_ENABLED", "false");
 		expect(await block(other, { kitId })).toEqual(closedCode);
+		expect(await undo(other, undoId)).toEqual(closedCode);
 	});
 });
 

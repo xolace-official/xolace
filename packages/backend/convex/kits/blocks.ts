@@ -9,7 +9,12 @@ import {
 	refused,
 	shownUnchecked,
 } from "./installItems";
-import { blockMaker, makerBlockFor, unblockMaker } from "./makerBlocks";
+import {
+	blockMaker,
+	makerBlockFor,
+	unblockMaker,
+	undoBlock,
+} from "./makerBlocks";
 import { clientMaker } from "./remix";
 import { type KitAt, kitArgs, theirKit } from "./report";
 import { kitsEnabled } from "./switch";
@@ -19,18 +24,15 @@ import { kitsEnabled } from "./switch";
  * by its id or the link it opened, and is never given its maker's id.
  */
 
-const blockResult = v.union(
-	v.object({ ok: v.literal(true) }),
-	v.object({
-		code: v.union(
-			/** Kits are off, or it's their own or nothing they could have opened. */
-			v.literal("closed"),
-			/** The team's, a partner's or a Xolacer's, or one that names nobody. */
-			v.literal("not_blockable")
-		),
-		ok: v.literal(false),
-	})
-);
+const blockRefused = v.object({
+	code: v.union(
+		/** Kits are off, or it's their own or nothing they could have opened. */
+		v.literal("closed"),
+		/** The team's, a partner's or a Xolacer's, or one that names nobody. */
+		v.literal("not_blockable")
+	),
+	ok: v.literal(false),
+});
 
 /** The kit they mean, and what they may do about its maker as they're shown it. */
 async function makerOf(
@@ -60,12 +62,40 @@ export const block = mutation({
 		if (!maker?.state) {
 			return maker ? refused("not_blockable") : closed;
 		}
-		if (maker.state === "can_block") {
-			await blockMaker(ctx, profile._id, maker.kit);
+		const undoId =
+			maker.state === "can_block"
+				? await blockMaker(ctx, profile._id, maker.kit)
+				: undefined;
+		return { ...done, undoId };
+	},
+	returns: v.union(
+		v.object({
+			ok: v.literal(true),
+			/** What `undo` takes to reverse this. Unset when they were blocked already. */
+			undoId: v.optional(v.string()),
+		}),
+		blockRefused
+	),
+});
+
+/**
+ * Undo, right after a block: takes back that one alone, so an earlier block on
+ * the same maker stays. `unblock` lifts all of it.
+ */
+export const undo = mutation({
+	args: { undoId: v.string() },
+	handler: async (ctx, { undoId }) => {
+		const { profile } = await requireAuth(ctx);
+		if (!kitsEnabled()) {
+			return closed;
 		}
+		await undoBlock(ctx, profile._id, undoId);
 		return done;
 	},
-	returns: blockResult,
+	returns: v.union(
+		v.object({ ok: v.literal(true) }),
+		v.object({ code: v.literal("closed"), ok: v.literal(false) })
+	),
 });
 
 export const unblock = mutation({
@@ -81,5 +111,5 @@ export const unblock = mutation({
 		}
 		return done;
 	},
-	returns: blockResult,
+	returns: v.union(v.object({ ok: v.literal(true) }), blockRefused),
 });
