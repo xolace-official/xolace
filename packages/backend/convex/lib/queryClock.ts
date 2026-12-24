@@ -28,12 +28,23 @@ export function clientNow(now: number | undefined): number {
 const HOUR_MS = 3_600_000;
 
 /**
+ * `v.number()` takes NaN and the infinities. NaN gets through `Math.min` and
+ * `Math.max`, compares false with every time and sorts after them all in an index,
+ * so a hold or a window it reached would be off.
+ */
+const realOr = (now: number | undefined, server: number) =>
+	now !== undefined && Number.isFinite(now) ? now : server;
+
+/**
  * The client's `now`, within an hour of the server's: for a query whose client
  * rounds it to the hour, where a phone's wrong clock would change the answer.
  */
 export function hourlyNow(now: number | undefined): number {
 	const server = Date.now();
-	return Math.min(Math.max(now ?? server, server - HOUR_MS), server + HOUR_MS);
+	return Math.min(
+		Math.max(realOr(now, server), server - HOUR_MS),
+		server + HOUR_MS
+	);
 }
 
 /**
@@ -48,5 +59,5 @@ const GATE_SLACK_MS = 2 * 86_400_000;
 
 export function gateNow(now: number | undefined): number {
 	const server = Date.now();
-	return Math.max(now ?? server, server - GATE_SLACK_MS);
+	return Math.max(realOr(now, server), server - GATE_SLACK_MS);
 }
