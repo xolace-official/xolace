@@ -12,6 +12,7 @@ import {
 	markCheckInSent,
 	openEventCheckInCard,
 } from "../followUps/eventCheckIn";
+import { waitsItsTurn } from "../followUps/turn";
 import { cameBackSince } from "../memory/checkIns";
 import { memoryAccess, reachableItem } from "../memory/gate";
 import { ADAPTERS, type ChannelAdapter } from "./adapters";
@@ -165,6 +166,9 @@ async function heldSince(
 				: isCardOpen(card);
 		if (!waiting) {
 			return { kind: "held", reason: "card_closed" };
+		}
+		if (card && (await waitsItsTurn(ctx, card, Date.now()))) {
+			return { kind: "held", reason: "waits_its_turn" };
 		}
 	}
 	if (outreach.moment?.kind === "memory_item") {

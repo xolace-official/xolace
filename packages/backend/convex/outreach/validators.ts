@@ -80,7 +80,9 @@ export const suppressedReasonValidator = v.union(
 	v.literal("moment_seen"),
 	v.literal("memory_gone"),
 	v.literal("moment_passed"),
-	v.literal("came_back")
+	v.literal("came_back"),
+	// A kit offer's check-in, behind a session's own follow-up (#1251).
+	v.literal("waits_its_turn")
 );
 export type SuppressedReason = Infer<typeof suppressedReasonValidator>;
 

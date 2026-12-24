@@ -446,6 +446,35 @@ describe("the solo path", () => {
 		expect(await offer(true)).toEqual({});
 	});
 
+	it.each<[string, (u: SeededUser, copy: Doc<"kit_installs">) => unknown]>([
+		[
+			"their kit's suggestions are off",
+			(u, copy) =>
+				u.t.mutation(api.kits.install.setOffers, {
+					installId: copy._id,
+					on: false,
+				}),
+		],
+		[
+			"every item is quiet",
+			(u, copy) =>
+				u.root.run((ctx) =>
+					ctx.db.patch("kit_installs", copy._id, {
+						items: copy.items.map((i) => ({ ...i, quietUntil: NOW + DAY })),
+					})
+				),
+		],
+	])("fits nothing to the mirror when %s", async (_what, change) => {
+		const u = await asNewUser();
+		const copy = await install(u);
+		const { sessionId } = await solo(u);
+		const begin = () =>
+			u.t.mutation(internal.kits.soloOffer.begin, { sessionId });
+		expect(await begin()).not.toBeNull();
+		await change(u, copy);
+		expect(await begin()).toBeNull();
+	});
+
 	it("never offers a reflection, which the next step may", async () => {
 		const u = await asNewUser();
 		await install(u, [REFLECTION, ...FILLER]);
@@ -959,6 +988,39 @@ describe("the check-in after", () => {
 		);
 		expect((await comeBack(u))?._id).toBe(own);
 		expect((await checkIns(u))[0]?.status).toBe("pending");
+	});
+
+	it("isn't nudged about while a session's own follow-up is due or waiting", async () => {
+		const u = await asNewUser();
+		await install(u);
+		await shown(u, await answered(u));
+		const [card] = await checkIns(u);
+		const own = await answered(
+			u,
+			{},
+			{ resolvedAt: undefined, status: "pending", userResponse: undefined }
+		);
+		const nudges = async () => {
+			await u.root.mutation(internal.followUps.sendFollowUpNudge, {
+				workflowId: card.workflowId as WorkflowId,
+			});
+			return await u.root.run(async (ctx) => {
+				const rows = await ctx.db
+					.query("outreach")
+					.withIndex("by_follow_up", (q) => q.eq("followUpId", card._id))
+					.collect();
+				return rows.length;
+			});
+		};
+		const setOwn = (change: Partial<Doc<"follow_up_cards">>) =>
+			u.root.run((ctx) => ctx.db.patch("follow_up_cards", own, change));
+
+		later(DAY);
+		expect(await nudges()).toBe(0);
+		await setOwn({ readyAt: Date.now(), status: "ready" });
+		expect(await nudges()).toBe(0);
+		await setOwn({ status: "resolved" });
+		expect(await nudges()).toBe(1);
 	});
 
 	it("comes back though an old follow-up was never opened", async () => {

@@ -95,7 +95,9 @@ Literal unions:
   `kindling_ready`, `domain_unlock`, `achievement`. `affirmation` is no longer an
   intent but `provenance.affirmation`; `streak_milestone` is dead.
 - **`suppressedReason`:** `rate_limit`, `escalation_active` (also used for the 72 h crisis
-  hold), `user_inactive`, `toggle_off`, `no_channel`, `account_deleted`.
+  hold), `user_inactive`, `toggle_off`, `no_channel`, `account_deleted`,
+  `waits_its_turn` (a kit offer's check-in, behind a session's own follow-up; #1251). The
+  rest are in `outreach/validators.ts`.
 - **`revokedReason`:** `user_app`, `user_telegram`, `relinked`, `blocked`,
   `unreachable`, `account_deleted`.
 - **Channel ineligibility reasons** (computed, not stored; used by `listChannels` and

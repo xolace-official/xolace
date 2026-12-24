@@ -592,6 +592,31 @@ describe("gates", () => {
 		}
 	);
 
+	it("drops a kit offer's deferred nudge once a session's own follow-up is due", async () => {
+		vi.setSystemTime(Date.UTC(2026, 10, 13, 23, 30));
+		const user = await reachable();
+		await setNotifications(user, {
+			quietWindow: { dontReachAfter: 21, dontReachBefore: 8 },
+			timezone: "UTC",
+		});
+		const { outreachId } = await enqueue(user, {
+			followUpId: await seedCard(user, {
+				stressExperiment: { moment: "next_step", offeredAt: Date.now() },
+			}),
+			intent: "nudge",
+			tier: "standard",
+		});
+		// In the same sitting as the queueing, and due by the morning.
+		await seedCard(user);
+
+		await drain(user);
+		expect(h.pushes).toHaveLength(0);
+		expect(await outreachRow(user, outreachId)).toMatchObject({
+			outcome: "suppressed",
+			suppressedReason: "waits_its_turn",
+		});
+	});
+
 	it("drops a deferred outreach whose toggle went off before it sends", async () => {
 		vi.setSystemTime(Date.UTC(2026, 10, 13, 23, 30));
 		const user = await reachable();

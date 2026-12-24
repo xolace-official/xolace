@@ -253,6 +253,7 @@ import type * as followUps_publicSurface from "../followUps/publicSurface.js";
 import type * as followUps_resolve from "../followUps/resolve.js";
 import type * as followUps_rewrite from "../followUps/rewrite.js";
 import type * as followUps_tables from "../followUps/tables.js";
+import type * as followUps_turn from "../followUps/turn.js";
 import type * as followUps_waiting from "../followUps/waiting.js";
 import type * as followUps_whatHelped from "../followUps/whatHelped.js";
 import type * as gifts_analytics from "../gifts/analytics.js";
@@ -892,6 +893,7 @@ declare const fullApi: ApiFromModules<{
   "followUps/resolve": typeof followUps_resolve;
   "followUps/rewrite": typeof followUps_rewrite;
   "followUps/tables": typeof followUps_tables;
+  "followUps/turn": typeof followUps_turn;
   "followUps/waiting": typeof followUps_waiting;
   "followUps/whatHelped": typeof followUps_whatHelped;
   "gifts/analytics": typeof gifts_analytics;

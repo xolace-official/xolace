@@ -21,10 +21,10 @@ import {
 	toolsToOffer,
 } from "../memory/gate";
 import {
+	anyOfferable,
 	mayOffer,
 	momentOf,
 	type OfferPlace,
-	offerOf,
 } from "./stressExperiment";
 import { kitsEnabled } from "./switch";
 
@@ -77,24 +77,6 @@ export const due = internalQuery({
 	returns: v.array(v.id("event_check_ins")),
 });
 
-/** Whether any kit item could be offered there, before asking which one fits. */
-async function anyOfferable(
-	ctx: QueryCtx,
-	access: MemoryAccess,
-	{ moment, source }: OfferPlace,
-	now: number
-): Promise<boolean> {
-	if (!(await mayOffer(ctx, access.profileId, source, now))) {
-		return false;
-	}
-	for (const tool of await toolsToOffer(ctx, access, [], now)) {
-		if (await offerOf(ctx, tool, moment, now)) {
-			return true;
-		}
-	}
-	return false;
-}
-
 /** The next step of the card this check-in will open; null when it can't offer. */
 async function nextStepOf(
 	ctx: QueryCtx,
@@ -135,7 +117,17 @@ async function nextStepOf(
 		source: { card: open ?? undefined, session },
 	};
 	// Asked before the search, which costs; `willOffer` asks every rule after it.
-	if (!(await anyOfferable(ctx, access, at, now))) {
+	if (
+		!(
+			(await mayOffer(ctx, profileId, at.source, now)) &&
+			(await anyOfferable(
+				ctx,
+				await toolsToOffer(ctx, access, [], now),
+				at.moment,
+				now
+			))
+		)
+	) {
 		return null;
 	}
 	return {

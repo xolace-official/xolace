@@ -322,6 +322,21 @@ export async function offerOf(
 	return await drawn(ctx, found);
 }
 
+/** Whether any of their tools could be offered then: asked before a search, which costs. */
+export async function anyOfferable(
+	ctx: QueryCtx,
+	tools: Doc<"memory_items">[],
+	moment: ExperimentMoment,
+	now: number
+): Promise<boolean> {
+	for (const tool of tools) {
+		if (await offerOf(ctx, tool, moment, now)) {
+			return true;
+		}
+	}
+	return false;
+}
+
 async function drawn(
 	ctx: QueryCtx,
 	{ install, item }: { install: Doc<"kit_installs">; item: KitItem }

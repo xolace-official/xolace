@@ -16,8 +16,8 @@ import {
 	recitable,
 	toolsToOffer,
 } from "../memory/gate";
-import { isKitTool } from "../memory/kitTools";
 import {
+	anyOfferable,
 	type KitItemOffer,
 	kitItemOffer,
 	kitItemOfferValidator,
@@ -62,7 +62,12 @@ export const begin = internalMutation({
 				recitable(access, session) &&
 				((await openOfferHere(ctx, profile._id, "solo_path", { session })) ||
 					(await mayOffer(ctx, profile._id, { session }, now))) &&
-				(await toolsToOffer(ctx, access, [], now)).some(isKitTool)
+				(await anyOfferable(
+					ctx,
+					await toolsToOffer(ctx, access, [], now),
+					"solo_path",
+					now
+				))
 			)
 		) {
 			return null;

@@ -42,15 +42,18 @@ import {
 	userResponseValidator,
 } from "./followUps/resolve";
 import { queueRewrite } from "./followUps/rewrite";
+import {
+	getActiveCardForProfile,
+	goesFirst,
+	isDue,
+	waitsItsTurn,
+} from "./followUps/turn";
 import { endExperiment } from "./kits/experimentCard";
 import { openExperiment } from "./kits/stressExperiment";
 import { requireAuth } from "./lib/auth";
 import {
 	followUpCadence,
 	followUpTier,
-	isCardWaiting,
-	minReturnGapForTier,
-	shouldEmitReturn,
 	shouldReshowShownCard,
 	shouldSupersede,
 	WAITING_CARD_LIFETIME_MS,
@@ -415,7 +418,10 @@ export const sendFollowUpNudge = internalMutation({
 		if (card?.status !== "pending" || card.nudgeAt !== undefined) {
 			return null;
 		}
-		await nudgeCard(ctx, card);
+		// Held, not moved: the next nudge asks again, and so does opening the app.
+		if (!(await waitsItsTurn(ctx, card, Date.now()))) {
+			await nudgeCard(ctx, card);
+		}
 		return null;
 	},
 });
@@ -740,59 +746,18 @@ async function getCardByWorkflow(
 		.unique();
 }
 
-const ACTIVE_CARDS_READ = 10;
-
-/**
- * The session's follow-up card still open, newest first by status. An event
- * check-in's card is never it (#1249): only its own window, or the morning
- * after's card, closes one, so a new session's card leaves it open. Nor is the
- * check-in after a kit offer (#1251), which ends by its answer or lapse.
- */
-async function getActiveCardForProfile(
-	ctx: QueryCtx,
-	emotionalProfileId: Id<"emotional_profiles">
-): Promise<Doc<"follow_up_cards"> | null> {
-	for (const status of ["pending", "ready", "shown"] as const) {
-		const cards = await ctx.db
-			.query("follow_up_cards")
-			.withIndex("by_profile_status", (q) =>
-				q.eq("emotionalProfileId", emotionalProfileId).eq("status", status)
-			)
-			.order("desc")
-			.take(ACTIVE_CARDS_READ);
-		const card = cards.find(
-			(c) => c.origin !== "event_check_in" && !c.stressExperiment
-		);
-		if (card) {
-			return card;
-		}
-	}
-	return null;
-}
-
 /**
  * The card an app open may bring back: the session's while it's due or waiting
  * on them, else the check-in after a kit offer (#1251), which waits its turn so
- * only one comes back at a time. A session's card they never opened stays
- * `ready` for good, so one that's done waiting doesn't hold the other up.
+ * only one comes back at a time.
  */
 async function returningCard(
 	ctx: QueryCtx,
 	emotionalProfileId: Id<"emotional_profiles">
 ): Promise<Doc<"follow_up_cards"> | null> {
 	const own = await getActiveCardForProfile(ctx, emotionalProfileId);
-	const now = Date.now();
-	if (own && (isDue(own, now) || isCardWaiting(own, now))) {
+	if (own && goesFirst(own, Date.now())) {
 		return own;
 	}
 	return (await openExperiment(ctx, emotionalProfileId)) ?? own;
 }
-
-/** Pending, and past the gap that keeps it out of the same sitting. */
-const isDue = (card: Doc<"follow_up_cards">, now: number): boolean =>
-	shouldEmitReturn({
-		cardCreatedAt: card.createdAt,
-		cardStatus: card.status,
-		minGapMs: minReturnGapForTier(card.tier),
-		now,
-	});
