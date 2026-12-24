@@ -7,6 +7,7 @@ import {
 	CalendarHeartIcon,
 	ChartColumnIcon,
 	CoinsIcon,
+	EyeIcon,
 	FileUpIcon,
 	FlagIcon,
 	GiftIcon,
@@ -67,6 +68,7 @@ export const NAV: NavGroup[] = [
 		items: [
 			{ href: "/kits/queue", icon: ListChecksIcon, label: "Queue" },
 			{ href: "/kits/reports", icon: SirenIcon, label: "Reports" },
+			{ href: "/kits/watch", icon: EyeIcon, label: "Watch" },
 			{ href: "/kits", icon: PackageIcon, label: "Kits" },
 			{ href: "/kits/shelf", icon: LayersIcon, label: "Shelf" },
 		],
