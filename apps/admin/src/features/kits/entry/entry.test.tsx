@@ -46,6 +46,8 @@ vi.mock("convex/react", () => {
 			switch (getFunctionName(ref)) {
 				case "admin/kitEntry:content":
 					return CONTENT;
+				case "admin/kitRemixes:list":
+					return { complete: true, remixes: [] };
 				case "admin/kitShelf:get":
 					return { needs: [need("exams"), need("sleep"), need("old", false)] };
 				default:
