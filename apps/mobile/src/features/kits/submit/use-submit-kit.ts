@@ -75,9 +75,11 @@ export function useSubmitKit(kitId: string): SubmitScreenData {
 		}
 		const result = await saveVersion(versionArgs(now.shelf.kit, kitId));
 		if (!result.ok) {
-			const changed = result.code === "changed";
-			say(KIT_SUBMIT.say[changed ? "changed" : "save"]);
-			if (changed) {
+			const { code } = result;
+			const known =
+				code === "changed" || code === "full" || code === "too_many";
+			say(KIT_SUBMIT.say[known ? code : "save"]);
+			if (code === "changed") {
 				load();
 			}
 			return null;
