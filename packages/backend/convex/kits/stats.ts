@@ -124,9 +124,21 @@ export async function dropItemStats(
 	await dropHeavierFlags(ctx, kitId, itemKey);
 }
 
-/** Someone added it, who didn't make it. */
-export const countAdded = async (ctx: MutationCtx, kit: Doc<"kits">) =>
-	await count(ctx, kit, { added: true });
+/**
+ * Someone added it, who didn't make it. Scheduled by the add (`./install.ts`),
+ * so a burst of adds on one kit never retries an install over its row.
+ */
+export const countAdded = internalMutation({
+	args: { kitId: v.id("kits") },
+	handler: async (ctx, { kitId }) => {
+		const kit = await ctx.db.get("kits", kitId);
+		if (kit) {
+			await count(ctx, kit, { added: true });
+		}
+		return null;
+	},
+	returns: v.null(),
+});
 
 /** "Didn't get to it" says nothing of the item, so it isn't here. */
 const SAID: Partial<Record<AnchorAnswer, "heavier" | "helped" | "notHelped">> =
