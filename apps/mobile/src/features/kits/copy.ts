@@ -78,6 +78,8 @@ export const KIT_PAGE = {
 			gone: "This item isn't in the kit anymore.",
 			removed: "You removed this",
 			removing: "Removing…",
+			/** Beside Edit, where the card already says whose it is; read out in full. */
+			short: "Remove",
 			title: "Remove this item?",
 		},
 		steps: "Steps",

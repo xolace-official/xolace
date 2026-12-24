@@ -21,7 +21,7 @@ export function ShareControl() {
 			accessibilityLabel={share.busy ? KIT_SHARE.getting : KIT_SHARE.share}
 			accessibilityRole="button"
 			accessibilityState={{ busy: share.busy, disabled: share.busy }}
-			className="h-11 flex-row items-center gap-1.5 rounded-full bg-surface px-4"
+			className="h-12 flex-row items-center gap-1.5 rounded-full border border-border bg-surface px-5"
 			disabled={share.busy}
 			onPress={share.send}
 			testID="kit-share"
