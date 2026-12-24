@@ -1,4 +1,4 @@
-# Support kits: events and dashboard
+# Support kits: events, dashboard and how v1 is judged
 
 What the "Support kits" PostHog dashboard reads (#1223, spec #1230). Rules for every
 event: `.agents/rules/analytics.md`. Change an event and this file in the same PR.
@@ -71,3 +71,76 @@ carry `origin: kit_item` when the reader was opened from a kit item.
 - **Did it help:** `stress_experiment_ended` where `how = answered`, broken down by `answer`.
   Watch `heavier`.
 - **Offers turned off:** `kit_suggestions_switched` where `on = false`, broken down by `scope`.
+
+## How v1 is judged
+
+Settled in [#1198](https://github.com/xolace-official/xolace/issues/1198). **Every bar here
+is a draft**, to be re-set from the concierge test
+([#1188](https://github.com/xolace-official/xolace/issues/1188)) before launch. With about
+40 weekly users a bar is a count of people and a share, never a significance test: show
+both ("9 of 31"), and count people, not events, unless it says otherwise.
+
+**No bar ever acts on its own.** Nothing is turned off, paused or hidden by a number: the
+team reads them and decides.
+
+### Headline numbers
+
+| Number | How | Draft bar |
+|---|---|---|
+| **Kit use** | people with a `tool_used` where `origin = kit` that week ÷ weekly active users (any app activity that week) | at least 20% and at least 8 people, in each of the two weeks before the review |
+| **Take-up** of stress experiments | people with a `stress_experiment_ended` where `tried` ÷ people with a `stress_experiment_offered` | at least 30% |
+| **Helped** | of people whose `stress_experiment_ended` has an `answer` other than `didnt_get_to_it`: `helped` and `a_little`, shown apart and counted together | at least half, with at least 15 people answering |
+
+Read beside them, with no bar:
+
+- **Kit items against people's own tools:** `follow_up_resolved` where `tool_origin = kit`
+  against `own`, for people who answered about both: the share of `anchor_answer` that is
+  `helped` or `a_little`. Kit items more than 15 points lower is a signal to change who
+  fills the shelf.
+- **Acquisition:** `kit_page_viewed`, `kit_add_tapped` (views, never people) and
+  `kit_installed` where `install_source` is a link.
+- **Steadiness** against each person's 90-day usual: read in Convex, never a claim. It's
+  noise at this scale.
+
+### Counter-metrics
+
+| Number | How | Draft bar |
+|---|---|---|
+| **Heavier** | `follow_up_resolved` where `tool_origin = kit` and `anchor_answer = heavier` ÷ those with any `anchor_answer` but `didnt_get_to_it`; check-ins, not people | at most 10% |
+| **"Suggest from my kits" turned off** | people with `kit_suggestions_switched` where `on = false` and `scope = all` ÷ people ever in `stress_experiment_offered` | at most 25% |
+
+Reported with no bar: `not_this_time` answers; offers `dismissed` or `lapsed`; reports per
+kit on the shelf (admin's Reports: reporting sends no event); `kit_uninstalled` where
+`days_installed` is `under_1` or `1_to_6`.
+
+### Splits
+
+Every number above by `maker_type` (team, xolacer, partner, user) and by `kit_source`
+(shelf, link_only), to read only, with no bars of their own.
+
+- `stress_experiment_ended` carries neither. Break its funnel down by the property on
+  `stress_experiment_offered`.
+- "Made themselves", the third source #1198 names, can't be told apart yet: a person's own
+  kit reads as `link_only` or `shelf`, and an item drafted from their own tool as
+  `origin = own`.
+
+### Tripwires
+
+Not in PostHog, which never gets anything about a crisis. Admin's **Watch** (`/kits/watch`,
+`packages/backend/convex/kits/watch.ts`) flags them from Convex: banned content found on
+the shelf, a crisis in the same session as a stress experiment or within 24 hours of one,
+an upheld report of a shelf kit, and an item 3 or more people felt worse after. Crises are
+looked for once a day.
+
+### Reviews
+
+- **4 weeks** after the shelf goes live: safety and wiring, no verdict.
+- **8 weeks:** the team decides, and records it on
+  [the map](https://github.com/xolace-official/xolace/issues/1181). A missed bar decides
+  nothing by itself.
+  - **Continue:** both headline bars met (kit use; stress experiments, take-up and
+    helped), no counter-metric over its bar.
+  - **Change course:** kit use met but not stress experiments: keep the shelf, rethink the
+    moments. The other way round: lean on kits people make themselves, rethink the shelf's
+    place in Explore. Kit items far below people's own tools: change who fills the shelf.
+  - **Stop:** hide the shelf and make no new offers. Kits people have stay theirs.
