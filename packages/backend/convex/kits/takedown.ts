@@ -15,7 +15,7 @@ import {
 	waitsWithoutIt,
 } from "./delist";
 import { withdrawLink } from "./links";
-import { noteCopyTakenDown, noteStanding } from "./notices";
+import { dropNumbersNotice, noteCopyTakenDown, noteStanding } from "./notices";
 import { finishTakedown, purgeInstall, purgeItem } from "./purge";
 import { callOffReview } from "./reviews";
 import { pauseMaker } from "./standing";
@@ -82,6 +82,7 @@ export async function takeDownKit(
 	await withdrawLink(ctx, kit._id);
 	await ctx.db.patch("kits", kit._id, { ...stands, makerTools: undefined });
 	await dropStats(ctx, kit._id);
+	await dropNumbersNotice(ctx, kit);
 	const takedownId = await ctx.db.insert("kit_takedowns", {
 		...why,
 		at,

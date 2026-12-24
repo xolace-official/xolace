@@ -15,6 +15,7 @@ import {
 	reviewNoticeValidator,
 	reviewReasonValidator,
 	reviewStateValidator,
+	roundedNumbers,
 	shelfStateValidator,
 	standingNoticeValidator,
 	takedownReasonValidator,
@@ -358,11 +359,9 @@ export const kitsTables = {
 		/** All its maker sees, as of a Monday (`./statsSnapshot.ts`). */
 		snapshot: v.optional(
 			v.object({
-				addedBand: v.optional(v.number()),
+				...roundedNumbers,
 				/** The Monday it's from, at midnight UTC. */
 				asOf: v.number(),
-				helpedTenths: v.optional(v.number()),
-				remixedBand: v.optional(v.number()),
 			})
 		),
 	}).index("by_kitId", ["kitId"]),

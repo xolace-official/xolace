@@ -3,6 +3,7 @@ import { internal } from "../_generated/api";
 import type { Doc } from "../_generated/dataModel";
 import { internalMutation } from "../_generated/server";
 import { weekStartUtc } from "../lib/cohortCard";
+import { KIT_NUMBERS } from "../lib/shared";
 import { noteFirstNumbers } from "./notices";
 
 /**
@@ -13,22 +14,25 @@ import { noteFirstNumbers } from "./notices";
  */
 
 const BATCH = 100;
-/** Up to 50 people, the band they fill; past it, the nearest 10. */
-const BANDS = [50, 20, 10, 5] as const;
+const BANDS = [KIT_NUMBERS.bandsTo, 20, 10, KIT_NUMBERS.from] as const;
 const ANSWERED_MIN = 10;
 
 const peopleBand = (people: number): number | undefined =>
-	people > BANDS[0]
+	people > KIT_NUMBERS.bandsTo
 		? Math.round(people / 10) * 10
 		: BANDS.find((band) => people >= band);
 
 /** None helped reads as "didn't help", which a maker is never told. */
-const helpedTenths = ({
+function helpedTenths({
 	answered,
 	helped,
-}: Doc<"kit_stats">): number | undefined =>
-	(answered >= ANSWERED_MIN && Math.round((helped / answered) * 10)) ||
-	undefined;
+}: Doc<"kit_stats">): number | undefined {
+	if (answered < ANSWERED_MIN) {
+		return;
+	}
+	const tenths = Math.round((helped / answered) * 10);
+	return tenths > 0 ? tenths : undefined;
+}
 
 /**
  * Takes this week's snapshot of every kit, a batch at a time. One that has this

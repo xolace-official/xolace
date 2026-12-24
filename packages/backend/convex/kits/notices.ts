@@ -27,24 +27,28 @@ import {
 const NOTICES_SHOWN = 20;
 const BATCH = 50;
 
-/**
- * Someone made their own kit from this one, for the first time (`countRemix`): a
- * note to its maker, never saying who. None for a team or partner kit, or for a
- * maker whose account is being erased.
- */
-export async function noteRemix(
+/** One for the kit's maker: none for a team or partner kit, or while their account is erased. */
+async function noteMaker(
 	ctx: MutationCtx,
-	{ _id: kitId, makerUserId }: Doc<"kits">
+	{ _id: kitId, makerUserId }: Doc<"kits">,
+	kind: "first_numbers" | "remixed"
 ): Promise<void> {
 	if (makerUserId && !(await beingErased(ctx, makerUserId))) {
 		await ctx.db.insert("kit_notices", {
 			createdAt: Date.now(),
 			emotionalProfileId: makerUserId,
-			kind: "remixed",
+			kind,
 			kitId,
 		});
 	}
 }
+
+/**
+ * Someone made their own kit from this one, for the first time (`countRemix`): a
+ * note to its maker, never saying who.
+ */
+export const noteRemix = async (ctx: MutationCtx, kit: Doc<"kits">) =>
+	await noteMaker(ctx, kit, "remixed");
 
 /**
  * A kit's numbers show for the first time (#1254): to its maker, here alone. A
@@ -54,14 +58,9 @@ export async function noteFirstNumbers(
 	ctx: MutationCtx,
 	kitId: Id<"kits">
 ): Promise<void> {
-	const maker = (await ctx.db.get("kits", kitId))?.makerUserId;
-	if (maker && !(await beingErased(ctx, maker))) {
-		await ctx.db.insert("kit_notices", {
-			createdAt: Date.now(),
-			emotionalProfileId: maker,
-			kind: "first_numbers",
-			kitId,
-		});
+	const kit = await ctx.db.get("kits", kitId);
+	if (kit) {
+		await noteMaker(ctx, kit, "first_numbers");
 	}
 }
 
@@ -126,19 +125,41 @@ export async function noteStanding(
 	}
 }
 
-/** The pause they haven't heard of yet is over: nothing to say. */
-export async function dropPauseNotices(
+/** The unseen ones that say something no longer so. */
+async function dropUnseen(
 	ctx: MutationCtx,
-	profileId: Id<"emotional_profiles">
+	profileId: Id<"emotional_profiles">,
+	stale: (notice: Doc<"kit_notices">) => boolean
 ): Promise<void> {
-	for await (const { _id, kind } of ctx.db
+	for await (const notice of ctx.db
 		.query("kit_notices")
 		.withIndex("by_emotionalProfileId_and_seenAt", (q) =>
 			q.eq("emotionalProfileId", profileId).eq("seenAt", undefined)
 		)) {
-		if (kind === "submissions_paused") {
-			await ctx.db.delete("kit_notices", _id);
+		if (stale(notice)) {
+			await ctx.db.delete("kit_notices", notice._id);
 		}
+	}
+}
+
+/** The pause they haven't heard of yet is over: nothing to say. */
+export const dropPauseNotices = async (
+	ctx: MutationCtx,
+	profileId: Id<"emotional_profiles">
+) =>
+	await dropUnseen(ctx, profileId, ({ kind }) => kind === "submissions_paused");
+
+/** The kit was taken down, and its numbers with it: none to go and see. */
+export async function dropNumbersNotice(
+	ctx: MutationCtx,
+	{ _id, makerUserId }: Doc<"kits">
+): Promise<void> {
+	if (makerUserId) {
+		await dropUnseen(
+			ctx,
+			makerUserId,
+			({ kind, kitId }) => kind === "first_numbers" && kitId === _id
+		);
 	}
 }
 
@@ -234,10 +255,6 @@ export const list = query({
 		for (const notice of unseen) {
 			const { _id, kind, kitId } = notice;
 			const kit = await ctx.db.get("kits", kitId);
-			// Its numbers went with it.
-			if (kind === "first_numbers" && kit?.shelf === "taken_down") {
-				continue;
-			}
 			const versionId = notice.versionId ?? kit?.liveVersionId;
 			const version = versionId
 				? await ctx.db.get("kit_versions", versionId)

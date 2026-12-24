@@ -301,6 +301,23 @@ describe("what its maker sees", () => {
 		expect(await going(maker, kitId)).toEqual({ ...seen, remixes: [] });
 	});
 
+	it("reads the same with nobody and with a few", async () => {
+		const { maker, other } = await setUp();
+		const kitId = await listed(maker);
+		const seen = async () => ({
+			made: await maker.t.query(api.kits.mine.made, {}),
+			page: await going(maker, kitId),
+		});
+		await snapshot(maker, MONDAY);
+		const nobody = await seen();
+		expect(nobody.made).toMatchObject([{ numbers: {} }]);
+
+		await add(other, kitId);
+		expect(await seen()).toEqual(nobody);
+		await snapshot(maker, MONDAY + 7 * DAY);
+		expect(await seen()).toEqual(nobody);
+	});
+
 	it("is theirs alone, and the raw split the team's", async () => {
 		const { maker, other } = await setUp();
 		const kitId = await listed(maker);
@@ -443,9 +460,12 @@ describe("what ends the counting", () => {
 		expect(await going(maker, kitId)).toBeUndefined();
 		const [row] = (await maker.t.query(api.kits.mine.made, {})) ?? [];
 		expect(row).not.toHaveProperty("numbers");
-		expect(await notes(maker)).toEqual([]);
 		await settle(maker);
 		expect(await split(maker, kitId)).toEqual(NOBODY);
+		const left = await maker.root.run((ctx) =>
+			ctx.db.query("kit_notices").collect()
+		);
+		expect(left.map(({ kind }) => kind)).not.toContain("first_numbers");
 	});
 
 	it("an item's takedown drops that item's alone, for good", async () => {
@@ -497,6 +517,29 @@ describe("what ends the counting", () => {
 			expect(await going(maker, kitId)).toEqual({ addedBand: 10, remixes: [] });
 		}
 	);
+
+	it("not someone's data wipe, which leaves no link to them", async () => {
+		const { maker, other } = await setUp();
+		const kitId = await listed(maker);
+		await add(other, kitId);
+		await answer(other, kitId, "heavier");
+		const before = await split(maker, kitId);
+		await other.root.mutation(internal.jobs.dataWipe.wipe, {
+			emotionalProfileId: other.profileId,
+		});
+		await settle(other);
+		expect(
+			await other.root.run((ctx) =>
+				ctx.db
+					.query("kit_installs")
+					.withIndex("by_emotionalProfileId_and_kitId", (q) =>
+						q.eq("emotionalProfileId", other.profileId).eq("kitId", kitId)
+					)
+					.collect()
+			)
+		).toEqual([]);
+		expect(await split(maker, kitId)).toEqual(before);
+	});
 
 	it("not someone's account going, nor the maker's, who leaves no link to it", async () => {
 		const { maker, other } = await setUp();

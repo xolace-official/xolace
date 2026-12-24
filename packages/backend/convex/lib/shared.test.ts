@@ -207,6 +207,10 @@ describe("lib/shared, the values every client bundles", () => {
 			    "stepMaxChars": 140,
 			    "stepsMax": 6,
 			  },
+			  "KIT_NUMBERS": {
+			    "bandsTo": 50,
+			    "from": 5,
+			  },
 			  "KIT_PARTNER_LIMITS": {
 			    "keptAtMaxChars": 200,
 			    "nameMaxChars": 60,

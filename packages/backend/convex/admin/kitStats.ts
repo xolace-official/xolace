@@ -2,6 +2,7 @@ import { type Infer, v } from "convex/values";
 import type { Doc } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
 import { NOBODY, statsOf } from "../kits/stats";
+import { roundedNumbers } from "../kits/validators";
 import { staffItemNamed } from "./kitView";
 
 /**
@@ -24,14 +25,7 @@ export const staffStatsValidator = v.object({
 	notHelped: v.number(),
 	remixed: v.number(),
 	/** As of its Monday; unset before the first. */
-	shown: v.optional(
-		v.object({
-			addedBand: v.optional(v.number()),
-			asOf: v.number(),
-			helpedTenths: v.optional(v.number()),
-			remixedBand: v.optional(v.number()),
-		})
-	),
+	shown: v.optional(v.object({ ...roundedNumbers, asOf: v.number() })),
 });
 
 export async function staffStats(

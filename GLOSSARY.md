@@ -587,7 +587,7 @@ _Avoid_: unpublish, delete (for a kit)
 How a support kit is going, in people: who added it, who said something in it helped, who
 made a **remix** of it. Its maker reads them rounded, as of Monday, and never who, or what
 didn't help; admins read the raw counts. The maker's own copy never counts.
-_Avoid_: stats, analytics, downloads
+_Avoid_: analytics, downloads, installs (for how many people)
 
 **stress experiment**:
 One support kit item Xolace offers a user on its own to try, with a check-in afterwards

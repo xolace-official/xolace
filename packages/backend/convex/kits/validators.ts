@@ -6,6 +6,16 @@ import { type Infer, v } from "convex/values";
  * doesn't know draws a plain item or no maker line.
  */
 
+/** A kit's numbers as its maker reads them (#1254), each unset below its threshold. */
+export const roundedNumbers = {
+	/** From 5 people: the band they fill (5, 10, 20, 50), then the nearest 10. */
+	addedBand: v.optional(v.number()),
+	/** How many in 10 said it helped, once 10 have answered. */
+	helpedTenths: v.optional(v.number()),
+	/** As `addedBand`. */
+	remixedBand: v.optional(v.number()),
+};
+
 export const makerTypeValidator = v.union(
 	v.literal("user"),
 	v.literal("xolacer"),
