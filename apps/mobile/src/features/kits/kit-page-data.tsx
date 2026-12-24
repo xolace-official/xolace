@@ -6,6 +6,7 @@ import type {
 } from "@/components/support-kit/support-kit-model";
 import type { KitPageFrom } from "@/lib/kit-analytics";
 import type { MakerBlock } from "./block/block-model";
+import type { HowItsGoing } from "./going/going-model";
 import type { DeviceFills } from "./items/device-fills";
 import type { ReachOutFill } from "./items/plain-item-model";
 import type {
@@ -44,6 +45,8 @@ export type KitPageState =
 			contacts: DeviceFills;
 			/** What a remix of theirs has from something taken down since: only they can use it (#1248). */
 			heldBack?: HeldBackKit;
+			/** A kit of theirs others could have added: its numbers, as of Monday (#1254). */
+			howItsGoing?: HowItsGoing;
 			/** Their copy, once they've added the kit; null before. */
 			installed: InstalledKit | null;
 			isMaker: boolean;
@@ -95,6 +98,8 @@ export interface KitPageScreenData {
 		openMaker: () => void;
 		/** Opens what the item points at; a no-op for one that opens nothing. */
 		openItem: (item: KitPageItem) => void;
+		/** Opens a kit someone made from theirs, on the shelf (#1254). */
+		openRemix: (kitId: string) => void;
 		/** Opens the shelf consent (#1244): "Put it on the shelf". */
 		putOnShelf: () => void;
 		/** Opens the maker on this kit's items (#1239): "Make your own from this". */

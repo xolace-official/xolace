@@ -3,11 +3,18 @@ export const YOUR_KITS = {
 	closed: "Kits aren't available right now",
 	empty: "Kits you add show up here.",
 	find: "Find a kit",
+	/** Its numbers show for the first time (#1254); a tap opens it. */
+	firstNumbers: (kit: string) => `You can now see how ${kit} is going.`,
 	installed: "Installed",
 	loading: "Loading your kits",
 	made: "Kits you made",
 	/** The permanent way into making one (#1239), once the offer has gone. */
 	make: "Make a kit",
+	/** A made kit's numbers, after where it stands (#1254). */
+	numbers: {
+		added: (people: string) => `${people} people added it`,
+		helped: (tenths: number) => `About ${tenths} in 10 say it helped`,
+	},
 	/** A quiet note on kits of theirs others remixed: never who (#1239). */
 	remixed: (kit: string, times: number) =>
 		times === 1

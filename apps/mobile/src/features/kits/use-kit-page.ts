@@ -4,6 +4,7 @@ import { router, useIsPreview } from "expo-router";
 import { usePostHog } from "posthog-react-native";
 import { useEffect, useRef } from "react";
 import { DAY_MS, useQueryNow } from "@/lib/convex/use-query-now";
+import { playSoftPress } from "@/lib/haptics";
 import { type KitPageFrom, trackKitPageOpened } from "@/lib/kit-analytics";
 import { useBlockMaker } from "./block/use-block-maker";
 import { staleFills } from "./items/device-fills";
@@ -136,6 +137,10 @@ export function useKitPage(at: KitAt, from: KitPageFrom): KitPageScreenData {
 						pathname: "/xolacer/[profileId]",
 					});
 				}
+			},
+			openRemix: (kitId) => {
+				playSoftPress();
+				router.push({ params: { kitId }, pathname: "/kits/[kitId]" });
 			},
 			putOnShelf: () => {
 				if (read.phase === "ready") {

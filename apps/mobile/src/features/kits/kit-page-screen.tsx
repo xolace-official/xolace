@@ -12,6 +12,7 @@ import { Loading } from "@/components/shared/loading";
 import { useHeaderOptions } from "@/lib/header-options";
 import { KIT_PAGE } from "./copy";
 import { KitFooter } from "./footer/kit-footer";
+import { HowItsGoing } from "./going/how-its-going";
 import { ItemCards } from "./items/item-cards";
 import { useKitPageScreen } from "./kit-page-data";
 import { MakerCard } from "./maker/maker-card";
@@ -72,6 +73,7 @@ export function KitPageScreen({ item }: { item?: string }) {
 				testID="kit-page"
 			>
 				<KitTop />
+				<HowItsGoing />
 				<TakenDownNote />
 				<DelistedNote />
 				<HeldBackNote />

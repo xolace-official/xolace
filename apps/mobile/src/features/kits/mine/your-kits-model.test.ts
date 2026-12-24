@@ -9,6 +9,8 @@ import {
 	contactsToSweep,
 	type InstalledRow,
 	knownNotices,
+	madeLine,
+	numbersNotices,
 	opensKit,
 	remixNotices,
 	reviewNotices,
@@ -44,6 +46,34 @@ describe("notes on kits others remixed", () => {
 			{ kitName: "A", times: 2 },
 			{ kitName: "B", times: 1 },
 		]);
+	});
+});
+
+describe("the numbers of a kit they made (#1254)", () => {
+	it("come after where it stands, once there are any", () => {
+		expect(madeLine({ state: "listed" })).toBe("On the shelf");
+		expect(madeLine({ numbers: {}, state: "listed" })).toBe("On the shelf");
+		expect(
+			madeLine({ numbers: { addedBand: 50, helpedTenths: 7 }, state: "listed" })
+		).toBe("On the shelf · 50+ people added it · About 7 in 10 say it helped");
+		expect(madeLine({ numbers: { addedBand: 60 }, state: "new_state" })).toBe(
+			"About 60 people added it"
+		);
+	});
+
+	it("say so once in a note of their own, and hide no decision", () => {
+		const news = (id: string, kind: string) => ({
+			id,
+			kind,
+			kitId: "a",
+			kitName: "Exam night",
+		});
+		const notices = [news("n2", "first_numbers"), news("n1", "approved")];
+		expect(knownNotices(notices)).toEqual(notices);
+		expect(numbersNotices(notices)).toEqual([
+			{ id: "n2", kitId: "a", kitName: "Exam night" },
+		]);
+		expect(reviewNotices(notices).map(({ id }) => id)).toEqual(["n1"]);
 	});
 });
 

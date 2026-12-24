@@ -50,6 +50,7 @@ export function pageState(
 			contacts: fillsFor(page.installed ?? null, contacts, deviceKey),
 			...(page.delisted ? { delisted: page.delisted } : {}),
 			...(page.heldBack ? { heldBack: page.heldBack } : {}),
+			...(page.howItsGoing ? { howItsGoing: page.howItsGoing } : {}),
 			installed: page.installed ?? null,
 			isMaker: page.isMaker,
 			kit: page.kit,

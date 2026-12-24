@@ -181,6 +181,44 @@ export const devStates: readonly DevState[] = [
 		title: "Kit page: your own kit, on the shelf",
 	},
 	{
+		id: "kit-yours-numbers",
+		options: PAGE,
+		Screen: () => (
+			<FixtureKitPage
+				state={{
+					...FOUND,
+					howItsGoing: {
+						addedBand: 60,
+						helpedTenths: 7,
+						remixedBand: 5,
+						remixes: [
+							{ id: "k_calm" as Id<"kits">, name: "Calm before class" },
+							{ id: "k_dorm" as Id<"kits">, name: "First week in a dorm" },
+						],
+					},
+					isMaker: true,
+					onShelf: true,
+				}}
+			/>
+		),
+		title: "Kit page: your own kit, how it's going",
+	},
+	{
+		id: "kit-yours-numbers-few",
+		options: PAGE,
+		Screen: () => (
+			<FixtureKitPage
+				state={{
+					...FOUND,
+					howItsGoing: { remixes: [] },
+					isMaker: true,
+					onShelf: true,
+				}}
+			/>
+		),
+		title: "Kit page: your own kit, fewer than 5 have it",
+	},
+	{
 		id: "kit-yours-delisted-report",
 		options: PAGE,
 		Screen: () => (
@@ -425,6 +463,7 @@ export const devStates: readonly DevState[] = [
 		options: { headerShown: true, title: "Your kits" },
 		Screen: () => (
 			<FixtureYourKits
+				numbers={[{ id: "n0", kitId: "k0", kitName: "Exam night" }]}
 				remixed={[{ kitName: "First week on campus", times: 1 }]}
 				reviewed={[
 					{

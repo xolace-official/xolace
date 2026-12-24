@@ -1,0 +1,28 @@
+# What a maker sees of how their kit is going (#1254), on dev states: numbers for
+# a real account would need five people to add its kit and a Monday to pass. The
+# counting, rounding and weekly job are covered by `convex/kits/stats.test.ts`.
+version: 2
+requires:
+  platform: ios
+executionPrerequisite: A dev build running from this worktree's Metro, past its launcher, signed in or out
+steps:
+  - echo: A kit that's going well shows rounded numbers and the kits made from it
+  - tool: open-url
+    args: { url: "xolace://dev/kits/kit-yours-numbers" }
+  - await: { visible: "About 60 people have added it", timeout: 15000 }
+  - await: { idle: true }
+  - assert: { visible: "About 7 in 10 who tried it say it helped" }
+  - assert: { visible: "Remixed by 5+" }
+  - assert: { visible: { id: kit-remix-1 } }
+  - echo: Below five people it says only that, and nothing about helping
+  - tool: open-url
+    args: { url: "xolace://dev/kits/kit-yours-numbers-few" }
+  - await: { visible: "Fewer than 5 people have added it so far", timeout: 15000 }
+  - await: { hidden: "About 7 in 10 who tried it say it helped" }
+  - await: { idle: true }
+  - echo: Your kits notes the first numbers, and shows them under the kit they made
+  - tool: open-url
+    args: { url: "xolace://dev/kits/your-kits" }
+  - await: { visible: { id: your-kits-numbers-0 }, timeout: 15000 }
+  - await: { idle: true }
+  - assert: { text: { in: { id: your-kits-made-0 }, contains: "20+ people added it" } }

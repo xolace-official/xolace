@@ -1,5 +1,6 @@
 import type { api } from "@xolace/backend/api";
 import type { FunctionReturnType } from "convex/server";
+import { peopleIn } from "../going/going-model";
 import { type DeviceContact, orphanFills } from "../items/device-fills";
 import { YOUR_KITS } from "./copy";
 
@@ -16,6 +17,9 @@ export interface RemixNotice {
 	kitName: string;
 	times: number;
 }
+
+/** A kit of theirs whose numbers show for the first time (#1254). */
+export type NumbersNotice = Pick<ReviewNotice, "id" | "kitId" | "kitName">;
 
 const DECISIONS = [
 	"approved",
@@ -92,7 +96,11 @@ export function yourKitsState(
 /** The notices this build can show: a kind it doesn't know stays unseen, for one that does. */
 export const knownNotices = <N extends Pick<NoticeRow, "kind">>(
 	notices: readonly N[]
-): N[] => notices.filter(({ kind }) => kind === "remixed" || decisionOf(kind));
+): N[] =>
+	notices.filter(
+		({ kind }) =>
+			kind === "remixed" || kind === "first_numbers" || decisionOf(kind)
+	);
 
 const decisionOf = (kind: string) => DECISIONS.find((known) => known === kind);
 
@@ -108,6 +116,14 @@ export function remixNotices(
 	}
 	return [...times].map(([kitName, n]) => ({ kitName, times: n }));
 }
+
+/** Newest first. */
+export const numbersNotices = (
+	notices: readonly (NumbersNotice & Pick<NoticeRow, "kind">)[]
+): NumbersNotice[] =>
+	notices
+		.filter(({ kind }) => kind === "first_numbers")
+		.map(({ id, kitId, kitName }) => ({ id, kitId, kitName }));
 
 /** What a tap opens: nothing for a report they sent, whose outcome isn't theirs to know, or a kit that's gone. */
 export const opensKit = ({ kind }: Pick<ReviewNotice, "kind">): boolean =>
@@ -135,6 +151,23 @@ export function madeStateLabel(state: string): string | null {
 	return Object.hasOwn(YOUR_KITS.state, state)
 		? YOUR_KITS.state[state as keyof typeof YOUR_KITS.state]
 		: null;
+}
+
+/** Where a made kit stands, then its numbers once it has any (#1254). */
+export function madeLine({
+	numbers,
+	state,
+}: Pick<MadeRow, "numbers" | "state">): string | null {
+	const { addedBand, helpedTenths } = numbers ?? {};
+	return (
+		[
+			madeStateLabel(state),
+			addedBand ? YOUR_KITS.numbers.added(peopleIn(addedBand)) : null,
+			helpedTenths ? YOUR_KITS.numbers.helped(helpedTenths) : null,
+		]
+			.filter(Boolean)
+			.join(" · ") || null
+	);
 }
 
 /**
