@@ -589,6 +589,12 @@ made a **remix** of it. Its maker reads them rounded, as of Monday, and never wh
 didn't help; admins read the raw counts. The maker's own copy never counts.
 _Avoid_: analytics, downloads, installs (for how many people)
 
+**watch flag**:
+Something about a support kit for the Xolace team to look at and decide on: banned content
+found on the shelf, an upheld **kit report**, an item several people felt worse after, or a
+crisis near a **stress experiment**. Nothing acts on one, and it never says who.
+_Avoid_: alert, escalation (the crisis itself)
+
 **stress experiment**:
 One support kit item Xolace offers a user on its own to try, with a check-in afterwards
 asking whether it helped. A way of offering a kit item, not a separate thing.

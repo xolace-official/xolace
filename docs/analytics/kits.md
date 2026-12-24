@@ -115,18 +115,21 @@ kit on the shelf (admin's Reports: reporting sends no event); `kit_uninstalled` 
 
 ### Splits
 
-Every number above by `maker_type` (team, xolacer, partner, user) and by `kit_source`
-(shelf, link_only), to read only, with no bars of their own.
+By `maker_type` (team, xolacer, partner, user) and by `kit_source` (shelf, link_only), to
+read only, with no bars of their own: kit use, take-up, helped, heavier, installs from a
+link and uninstalls.
 
 - `stress_experiment_ended` carries neither. Break its funnel down by the property on
   `stress_experiment_offered`.
+- `kit_suggestions_switched` carries neither, and the web page's events only `kit_source`.
 - "Made themselves", the third source #1198 names, can't be told apart yet: a person's own
   kit reads as `link_only` or `shelf`, and an item drafted from their own tool as
   `origin = own`.
 
 ### Tripwires
 
-Not in PostHog, which never gets anything about a crisis. Admin's **Watch** (`/kits/watch`,
+Never built in PostHog, where nothing about a crisis belongs
+(`.agents/rules/analytics.md`). Admin's **Watch** (`/kits/watch`,
 `packages/backend/convex/kits/watch.ts`) flags them from Convex: banned content found on
 the shelf, a crisis in the same session as a stress experiment or within 24 hours of one,
 an upheld report of a shelf kit, and an item 3 or more people felt worse after. Crises are
