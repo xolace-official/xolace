@@ -3,6 +3,7 @@ import {
 	GIFT_NOTE_MAX_CHARS,
 } from "@xolace/backend/shared";
 import { TextInput, View } from "react-native";
+import { KeyboardController } from "react-native-keyboard-controller";
 import {
 	Footnote,
 	SectionTitle,
@@ -38,9 +39,11 @@ export function SignSection() {
 						editable={!sign.locked}
 						maxLength={GIFT_NAME_MAX_CHARS}
 						onChangeText={actions.setName}
+						onSubmitEditing={() => KeyboardController.setFocusTo("next")}
 						placeholder={C.namePlaceholder}
 						placeholderTextColorClassName="accent-foreground/30"
 						returnKeyType="next"
+						submitBehavior="submit"
 						textContentType="name"
 						value={sign.name}
 					/>

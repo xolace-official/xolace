@@ -5,6 +5,7 @@ import { AppText } from "@/components/shared/app-text";
 import { GlassButton } from "@/components/shared/glass-button";
 import { PressScale } from "@/components/shared/press-scale";
 import { EaseView, FADE_IN, fadeTiming } from "@/design/ease";
+import { useSheetBottom } from "@/lib/keyboard/use-sheet-bottom";
 import { useEffectiveReducedMotion } from "@/lib/motion/use-effective-reduced-motion";
 import { TELL_US_COPY as C } from "../copy";
 import { SCENE_MOTION } from "../rate/ember-scene";
@@ -57,13 +58,11 @@ function Thanks({ onDone }: { onDone: () => void }) {
 export function TellUsSheet() {
 	const { state, actions } = useTellUsSheet();
 	const insets = useSafeAreaInsets();
+	const bottom = useSheetBottom(Math.max(insets.bottom, BOTTOM));
 	const ready = canSend(state.text) && !state.limited && !state.sending;
 
 	return (
-		<View
-			className="px-6 pt-2.5"
-			style={{ paddingBottom: Math.max(insets.bottom, BOTTOM) }}
-		>
+		<View className="px-6 pt-2.5" style={bottom}>
 			<Pressable
 				accessibilityRole="button"
 				className="h-11 justify-center self-start"

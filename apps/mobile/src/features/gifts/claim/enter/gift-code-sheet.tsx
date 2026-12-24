@@ -3,6 +3,7 @@ import { View } from "react-native";
 import { SheetButton } from "@/components/settings-kit/sheet-button";
 import { AppText } from "@/components/shared/app-text";
 import { Icon } from "@/components/shared/icon";
+import { useSheetBottom } from "@/lib/keyboard/use-sheet-bottom";
 import { useTokenColors } from "@/lib/use-token-color";
 import { GIFTS_COPY, GIFTS_ICONS } from "../../copy";
 import { CodeEntry } from "./code-entry";
@@ -10,6 +11,7 @@ import { CodeEntry } from "./code-entry";
 const C = GIFTS_COPY.claim;
 /** The gift mark over the title, the claim sheet's size. */
 const MARK_SIZE = 36;
+const BOTTOM = 32;
 
 /**
  * "Have a gift code?" (#1027). Signed out (`keep`), the code is kept on the
@@ -32,11 +34,12 @@ export function GiftCodeSheet({
 	onClose: () => void;
 }) {
 	const [accent] = useTokenColors(["accent"]);
+	const bottom = useSheetBottom(BOTTOM);
 	const [saved, setSaved] = useState(false);
 	const title = saved ? C.prompt.saved.title : C.prompt.title;
 	const line = saved ? C.prompt.saved.line : C.prompt.line;
 	return (
-		<View className="gap-4 pt-9 pb-8">
+		<View className="gap-4 pt-9" style={bottom}>
 			<View
 				accessibilityLiveRegion="polite"
 				className="items-center gap-2 px-6"

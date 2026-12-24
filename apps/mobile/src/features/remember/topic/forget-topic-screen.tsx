@@ -1,6 +1,6 @@
 import { MEMORY_TOPIC_MAX_CHARS } from "@xolace/backend/shared";
 import { Stack } from "expo-router";
-import { ScrollView, TextInput, View } from "react-native";
+import { TextInput, View } from "react-native";
 import {
 	Footnote,
 	SectionTitle,
@@ -11,6 +11,7 @@ import { Action } from "@/features/remember/list/action";
 import { useForgetTopicScreen } from "@/features/remember/topic/forget-topic-data";
 import { TopicPreview } from "@/features/remember/topic/topic-preview";
 import { useHeaderOptions } from "@/lib/header-options";
+import { KeyboardForm } from "@/lib/keyboard/keyboard-form";
 import { useTokenColor } from "@/lib/use-token-color";
 
 /**
@@ -28,11 +29,9 @@ export function ForgetTopicScreen() {
 			<Stack.Screen
 				options={{ ...header, headerShown: true, title: C.topic.title }}
 			/>
-			<ScrollView
+			<KeyboardForm
 				className="bg-background"
-				contentContainerClassName="pt-1 pb-10"
-				contentInsetAdjustmentBehavior="automatic"
-				keyboardShouldPersistTaps="handled"
+				contentClassName="pt-1 pb-10"
 				testID="topic-screen"
 			>
 				<View className="mt-4">
@@ -70,7 +69,7 @@ export function ForgetTopicScreen() {
 					</View>
 				) : null}
 				<TopicPreview />
-			</ScrollView>
+			</KeyboardForm>
 		</>
 	);
 }

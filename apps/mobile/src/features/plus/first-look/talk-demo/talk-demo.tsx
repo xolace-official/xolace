@@ -12,6 +12,7 @@ import { DemoControls } from "@/features/plus/first-look/talk-demo/demo-controls
 import type { DemoPhase } from "@/features/plus/first-look/talk-demo/demo-machine";
 import { useTalkDemo } from "@/features/plus/first-look/talk-demo/use-talk-demo";
 import { playSoftPress } from "@/lib/haptics";
+import { KEYBOARD_GAP } from "@/lib/keyboard/keyboard-lift-math";
 import { TALK_CAST } from "@/lib/talk/voice-options";
 import { useTokenColor } from "@/lib/use-token-color";
 
@@ -20,6 +21,8 @@ const CLOSE_ICON = { android: "close", ios: "xmark", web: "close" } as const;
 const CLOSE_ICON_SIZE = 16;
 const MIN_BOTTOM_PADDING = 16;
 const FLEX_1 = { flex: 1 };
+/** What the controls keep under their last button. */
+const CONTROLS_FOOT = 16;
 
 export interface TalkDemoProps {
 	keepTalkingLabel: string;
@@ -108,7 +111,12 @@ function DemoScreen(props: Omit<TalkDemoProps, "visible">) {
 					resources={state.resources}
 				/>
 			) : (
-				<KeyboardAvoidingView automaticOffset behavior="padding" style={FLEX_1}>
+				<KeyboardAvoidingView
+					automaticOffset
+					behavior="padding"
+					keyboardVerticalOffset={KEYBOARD_GAP - CONTROLS_FOOT}
+					style={FLEX_1}
+				>
 					<View className="items-center pt-2">
 						<MoodFlux
 							mood={moodOf(state.phase, saying)}

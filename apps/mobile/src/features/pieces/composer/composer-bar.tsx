@@ -3,6 +3,7 @@ import { TextInput, View } from "react-native";
 import { KeyboardStickyView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { GlassSurface } from "@/components/shared/glass-surface";
+import { KEYBOARD_GAP } from "@/lib/keyboard/keyboard-lift-math";
 import { useTokenColor } from "@/lib/use-token-color";
 import { PIECES_COPY as C } from "../copy";
 import { usePiecesScreen } from "../pieces-data";
@@ -17,7 +18,6 @@ import { SectionsNote } from "./sections-note";
 
 const RADIUS = 28;
 const FIELD = { fontSize: 17, maxHeight: 110, minHeight: 28 };
-const KEYBOARD_GAP = 8;
 const UNDER = 4;
 
 /**
@@ -47,7 +47,7 @@ export function ComposerBar() {
 	});
 	return (
 		<KeyboardStickyView
-			offset={{ closed: 0, opened: insets.bottom - KEYBOARD_GAP }}
+			offset={{ closed: 0, opened: insets.bottom + UNDER - KEYBOARD_GAP }}
 			style={{ bottom: 0, left: 0, position: "absolute", right: 0 }}
 		>
 			<View className="px-3" style={{ paddingBottom: insets.bottom + UNDER }}>

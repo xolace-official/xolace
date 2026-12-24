@@ -21,6 +21,7 @@ import type { ThreadConversation } from "../thread-model";
 import {
 	CHANNEL_ROOT_PROPS,
 	COMPONENT_OVERRIDES,
+	COMPOSER_TUCK,
 	minimalMessageActions,
 	SUPPORTED_REACTIONS,
 	TEXT_ONLY_CAPABILITIES,
@@ -71,7 +72,7 @@ export function ThreadMessages({
 							hasFilePicker={false}
 							hasImagePicker={false}
 							// Must be explicit: Channel passes `undefined`, not 0, when omitted.
-							keyboardVerticalOffset={headerOffset}
+							keyboardVerticalOffset={headerOffset + COMPOSER_TUCK}
 							messageActions={(params) =>
 								minimalMessageActions(params, actions.flag)
 							}
@@ -85,7 +86,8 @@ export function ThreadMessages({
 									<ConnectionStrip />
 									<MessageComposer />
 								</>
-							) : state.phase === "ready" ? (
+							) : null}
+							{conversation.status !== "open" && state.phase === "ready" ? (
 								<StatusBar bar={state.bar} />
 							) : null}
 						</Channel>

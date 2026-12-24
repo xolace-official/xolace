@@ -12,6 +12,7 @@ import { AppText } from "@/components/shared/app-text";
 import { XolaceFace } from "@/components/xolace-face/xolace-face";
 import { fadeUp } from "@/design/entering";
 import { PLAY_AS_CHOSEN } from "@/design/springs";
+import { KEYBOARD_GAP } from "@/lib/keyboard/keyboard-lift-math";
 import {
 	useKeyboardLift,
 	useLiftStyle,
@@ -31,7 +32,7 @@ import { WritingBox } from "./writing-box";
 const W = LAYOUT.write;
 const BAR = LAYOUT.bar;
 const HEADER_BOTTOM = LAYOUT.header.top + LAYOUT.header.height;
-const KEYBOARD_BOTTOM_OFFSET = 12 + BAR.height + CARET_CLEAR;
+const KEYBOARD_BOTTOM_OFFSET = KEYBOARD_GAP + BAR.height + CARET_CLEAR;
 const QUESTION = {
 	fontSize: 26,
 	letterSpacing: -0.65,
