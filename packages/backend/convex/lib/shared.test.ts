@@ -274,6 +274,10 @@ describe("lib/shared, the values every client bundles", () => {
 			    "max": 120,
 			    "min": 1,
 			  },
+			  "KIT_WATCH": {
+			    "crisisWithinHours": 24,
+			    "heavierPeople": 3,
+			  },
 			  "KIT_WHY_REASONS": {
 			    "child_safety": "It puts children or teens at risk",
 			    "content_gone": "Something it opens isn't on Xolace any more",

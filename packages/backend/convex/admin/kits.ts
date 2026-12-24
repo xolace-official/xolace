@@ -438,7 +438,7 @@ async function reviewsOf(ctx: QueryCtx, kit: Doc<"kits">) {
 }
 
 /** What the list calls a kit: the version on the shelf or delisted, else the last staff may read. */
-async function staffLiveVersion(
+export async function staffLiveVersion(
 	ctx: QueryCtx,
 	kit: Doc<"kits">
 ): Promise<Doc<"kit_versions"> | null | undefined> {

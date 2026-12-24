@@ -5,6 +5,7 @@ import { holdsTakenDown, openLinkOf } from "./links";
 import { noteStanding } from "./notices";
 import { callOffReview, lastSent } from "./reviews";
 import { liftForDismissed, pauseForDelistings } from "./standing";
+import { flagBanned } from "./watch";
 import { leaveShelf } from "./withdraw";
 
 /**
@@ -26,6 +27,13 @@ export const delistingOf = async (
 	{ delistingId }: Pick<Doc<"kits">, "delistingId">
 ): Promise<Doc<"kit_delistings"> | null> =>
 	delistingId ? await ctx.db.get("kit_delistings", delistingId) : null;
+
+/** On the shelf, or only off it for as long as it's delisted. */
+export const fromShelf = async (
+	ctx: QueryCtx,
+	kit: Doc<"kits">
+): Promise<boolean> =>
+	kit.shelf === "listed" || (await delistingOf(ctx, kit))?.from === "listed";
 
 const versionsOf = (ctx: QueryCtx, kitId: Id<"kits">) =>
 	ctx.db
@@ -148,6 +156,9 @@ export async function delistKit(
 	);
 	await ctx.db.patch("kits", kit._id, { ...stands, delistingId });
 	await markVersions(ctx, kit._id, stands.liveVersionId, at);
+	if (from === "listed") {
+		await flagBanned(ctx, kit._id, why.reason, at);
+	}
 	if (!why.takedownId) {
 		await noteStanding(ctx, kit, {
 			delistingId,
@@ -167,6 +178,9 @@ export async function upholdDelisting(
 	why: Why
 ): Promise<void> {
 	await ctx.db.patch("kit_delistings", delisting._id, why);
+	if (delisting.from === "listed") {
+		await flagBanned(ctx, kit._id, why.reason, delisting.at);
+	}
 	if (!why.takedownId) {
 		await noteStanding(ctx, kit, {
 			delistingId: delisting._id,

@@ -170,6 +170,13 @@ crons.cron(
 );
 
 crons.cron(
+	"flag crises near stress experiments",
+	"45 23 * * *",
+	internal.kits.watchCrises.sweep,
+	{}
+);
+
+crons.cron(
 	"nightly daily quotes",
 	"0 0 * * *",
 	internal.jobs.quotesGenerator.generateForNextBatch,

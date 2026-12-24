@@ -9,6 +9,7 @@ import type { AnchorAnswer } from "../followUps/anchors";
 import { anchoredTool, memoryAccess } from "../memory/gate";
 import { copyOfTool } from "./installItems";
 import { itemTakenDown } from "./links";
+import { dropHeavierFlags, flagHeavier } from "./watch";
 
 /**
  * A kit's numbers (#1254, #1196): people, never answers, and nothing that says who.
@@ -66,7 +67,8 @@ async function count(
 	const { added, answered, heavier, helped, notHelped, remixed } =
 		stats ?? NOBODY;
 	const heavierItems = stats?.heavierItems ?? [];
-	const people = heavierItems.find((i) => i.itemKey === heavierItem)?.people;
+	const people =
+		(heavierItems.find((i) => i.itemKey === heavierItem)?.people ?? 0) + 1;
 	const next = {
 		added: added + Number(counted.added ?? 0),
 		answered: answered + Number(counted.answered ?? 0),
@@ -74,7 +76,7 @@ async function count(
 		heavierItems: heavierItem
 			? [
 					...heavierItems.filter((i) => i.itemKey !== heavierItem),
-					{ itemKey: heavierItem, people: (people ?? 0) + 1 },
+					{ itemKey: heavierItem, people },
 				]
 			: heavierItems,
 		helped: helped + Number(counted.helped ?? 0),
@@ -85,6 +87,9 @@ async function count(
 		await ctx.db.patch("kit_stats", stats._id, next);
 	} else {
 		await ctx.db.insert("kit_stats", { ...next, kitId: kit._id });
+	}
+	if (heavierItem) {
+		await flagHeavier(ctx, kit._id, heavierItem, people);
 	}
 }
 
@@ -101,6 +106,7 @@ export async function dropStats(
 	if (snapshot) {
 		await ctx.db.delete("kit_stats_snapshots", snapshot._id);
 	}
+	await dropHeavierFlags(ctx, kitId);
 }
 
 /** A takedown of one item: how many felt worse after it goes, the kit's own numbers stay. */
@@ -115,6 +121,7 @@ export async function dropItemStats(
 			heavierItems: stats.heavierItems.filter((i) => i.itemKey !== itemKey),
 		});
 	}
+	await dropHeavierFlags(ctx, kitId, itemKey);
 }
 
 /** Someone added it, who didn't make it. */

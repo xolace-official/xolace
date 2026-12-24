@@ -4,7 +4,6 @@ import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { itemNamed } from "../kits/installItems";
 import { itemTakenDown } from "../kits/links";
 import { neverShared } from "../kits/neverShared";
-import { closeCase } from "../kits/reportCases";
 import {
 	liftMaker,
 	makerPaused,
@@ -16,7 +15,7 @@ import { takedownReasonValidator } from "../kits/validators";
 import { adminMutation } from "../lib/adminAuth";
 import { KIT_REVIEW } from "../lib/shared";
 import { refuse } from "./kitDecision";
-import { auditRow, decidable, unreported } from "./kitReports";
+import { auditRow, decidable, unreported, upholdCase } from "./kitReports";
 import { staffItemNamed } from "./kitView";
 import { isMaker, ownsKit } from "./ownKit";
 
@@ -97,7 +96,7 @@ export const takeDown = adminMutation({
 			});
 		}
 		if (answered && answersReport) {
-			await closeCase(ctx, answered.open, "upheld", admin);
+			await upholdCase(ctx, answered, admin);
 		}
 		await auditRow(
 			ctx,

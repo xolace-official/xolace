@@ -11,6 +11,7 @@ import {
 	delistingOf,
 	delistKit,
 	endDelisting,
+	fromShelf,
 	upholdForItem,
 	waitsWithoutIt,
 } from "./delist";
@@ -20,6 +21,7 @@ import { finishTakedown, purgeInstall, purgeItem } from "./purge";
 import { callOffReview } from "./reviews";
 import { pauseMaker } from "./standing";
 import { dropItemStats, dropStats } from "./stats";
+import { flagBanned } from "./watch";
 import { leaveShelf } from "./withdraw";
 
 /**
@@ -77,7 +79,11 @@ export async function takeDownKit(
 ): Promise<void> {
 	const at = Date.now();
 	const stands = await asOthersHad(ctx, kit);
-	await endDelisting(ctx, kit, at);
+	const onShelf = await fromShelf(ctx, kit);
+	const delisting = await endDelisting(ctx, kit, at);
+	if (onShelf) {
+		await flagBanned(ctx, kit._id, why.reason, delisting?.at ?? at);
+	}
 	await leaveShelf(ctx, kit, "taken_down");
 	await withdrawLink(ctx, kit._id);
 	await ctx.db.patch("kits", kit._id, { ...stands, makerTools: undefined });

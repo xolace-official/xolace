@@ -118,6 +118,8 @@ export const followUpsTables = {
 
 		.index("by_session", ["sessionId"])
 
+		.index("by_stressExperiment_offeredAt", ["stressExperiment.offeredAt"])
+
 		// A card without a session has no session to be purged with: retention
 		// finds it here (`sessionId` undefined).
 		.index("by_profile_session_created", [

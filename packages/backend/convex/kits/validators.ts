@@ -406,6 +406,8 @@ export type ExperimentMoment = Infer<typeof experimentMomentValidator>;
  * the rest stays, so the week's count holds.
  */
 export const stressExperimentValidator = v.object({
+	/** A crisis near it is counted on admin's Watch, so it isn't twice (`./watchCrises.ts`). */
+	crisisFlagged: v.optional(v.literal(true)),
 	/** Set once, when it's answered, dismissed or lapses (`./experimentCard.ts`). */
 	endedAt: v.optional(v.number()),
 	/** The check-in whose next step offered it. */
@@ -497,3 +499,58 @@ export const clientItemValidator = v.object({
 	unavailable: v.optional(v.literal(true)),
 	whenToUse: v.string(),
 });
+
+/** How long lay between a stress experiment and a crisis, in bands (`./watchCrises.ts`). */
+export const crisisGapValidator = v.union(
+	v.literal("same_session"),
+	v.literal("under_6h"),
+	v.literal("6_to_24h")
+);
+export type CrisisGap = Infer<typeof crisisGapValidator>;
+
+/** What a crisis flag says: a kit, an item and a moment, and nothing that leads to anyone. */
+export const crisisFlagFields = {
+	/** How many times in the week it came out the same. */
+	cases: v.number(),
+	/** The crisis came first: the offer shouldn't have been made. */
+	crisisFirst: v.boolean(),
+	gap: crisisGapValidator,
+	itemKey: v.string(),
+	moment: experimentMomentValidator,
+};
+
+/**
+ * A flag on admin's Watch (#1255, #1198): for the team to look at, and nothing
+ * acts on it. `at` orders them, and is only as exact as may be told: the time of
+ * an admin's decision, the UTC day of a third "heavier", the UTC week of a crisis.
+ */
+export const watchFlagValidator = v.union(
+	v.object({
+		at: v.number(),
+		kind: v.literal("banned"),
+		kitId: v.id("kits"),
+		reason: takedownReasonValidator,
+	}),
+	v.object({
+		...crisisFlagFields,
+		at: v.number(),
+		kind: v.literal("crisis"),
+		kitId: v.id("kits"),
+	}),
+	v.object({
+		at: v.number(),
+		itemKey: v.string(),
+		kind: v.literal("heavier"),
+		kitId: v.id("kits"),
+	}),
+	v.object({
+		at: v.number(),
+		caseId: v.id("kit_report_cases"),
+		kind: v.literal("report"),
+		kitId: v.id("kits"),
+	})
+);
+export const watchKindValidator = v.union(
+	...watchFlagValidator.members.map((m) => m.fields.kind)
+);
+export type WatchKind = Infer<typeof watchKindValidator>;

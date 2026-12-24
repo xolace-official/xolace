@@ -8,6 +8,7 @@ import { dropMakerTools } from "./ownTools";
 import { purgeInstall, purgeLeftOverTools, purgePage } from "./purge";
 import { drainReviews, drainStandingNotes } from "./reviewErasure";
 import { decidedVersions, stripVersion } from "./reviewRecord";
+import { dropFlags } from "./watch";
 import { withdrawKit } from "./withdraw";
 
 const BATCH = 50;
@@ -43,6 +44,7 @@ async function deleteKit(ctx: MutationCtx, kit: Doc<"kits">): Promise<void> {
 		.withIndex("by_kit_and_number", (q) => q.eq("kitId", kit._id))) {
 		await ctx.db.delete("kit_versions", version._id);
 	}
+	await dropFlags(ctx, kit._id);
 	await ctx.db.delete("kits", kit._id);
 }
 
