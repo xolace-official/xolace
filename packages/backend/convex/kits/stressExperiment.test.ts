@@ -5,7 +5,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { AnchorAnswer } from "../followUps/anchors";
-import { cancelWelcome, seedSession } from "../test/fixtures.helpers";
+import {
+	becomeXolacer,
+	cancelWelcome,
+	seedSession,
+} from "../test/fixtures.helpers";
 import { asNewUser, type SeededUser } from "../test/harness.helpers";
 import type { FakeRagEntry } from "../test/mocks.helpers";
 import {
@@ -367,6 +371,27 @@ describe("what holds an offer back", () => {
 
 		expect(await offered(u, cardId)).toBe(false);
 		expect(await offered(other, theirs)).toBe(true);
+	});
+
+	it("a kit that shows a Xolacer, once they blocked the same person from another kit", async () => {
+		const u = await asNewUser();
+		const maker = await asNewUser(2, u.root);
+		const theirs = await install(u, FILLER.concat(plain("Rest", "Later")), "2");
+		await madeByPerson(theirs, maker);
+		const copy = await install(u);
+		await madeByPerson(copy, maker);
+		await becomeXolacer(maker);
+		await u.root.run((ctx) =>
+			ctx.db.patch("kits", copy.kitId, { makerType: "xolacer" })
+		);
+		const cardId = await answered(u);
+		expect((await nextStep(u, cardId))?.kitItem?.installId).toBe(copy._id);
+
+		await blockMakerOf(u, theirs.kitId);
+
+		const page = await u.t.query(api.kits.page.get, { kitId: copy.kitId });
+		expect(page).toMatchObject({ kit: { maker: { type: "xolacer" } } });
+		expect(await offered(u, cardId)).toBe(false);
 	});
 
 	it("a kit the AI may not read, or a taken down item", async () => {

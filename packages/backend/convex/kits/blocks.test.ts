@@ -124,6 +124,16 @@ describe("who can be blocked", () => {
 	});
 });
 
+/** What its maker saved last, sent for the shelf and approved. */
+async function approved(maker: SeededUser, kitId: Id<"kits">) {
+	await submit(maker, kitId);
+	const kit = await maker.root.run((ctx) => ctx.db.get("kits", kitId));
+	if (!kit?.pendingReviewId) {
+		throw new Error("not sent");
+	}
+	await decide(maker, kit.pendingReviewId);
+}
+
 /** The maker, the person who blocks them, and another maker with a kit of their own. */
 async function threePeople() {
 	const { maker, other: blocker } = await setUp();
@@ -230,7 +240,7 @@ const addTo = (u: SeededUser, at: At) =>
 	u.t.mutation(api.kits.install.add, { ...at, acknowledgedUnreviewed: true });
 
 const closed = { kind: "closed" };
-const blocked = { code: "blocked", ok: false };
+const refusedAsBlocked = { code: "blocked", ok: false };
 
 describe("a blocked maker's kit", () => {
 	it("reads as gone and can't be added, from the shelf or by its link", async () => {
@@ -241,7 +251,7 @@ describe("a blocked maker's kit", () => {
 
 		for (const at of [{ kitId }, { shareId: SHARE_ID }]) {
 			expect(await pageOf(blocker, at)).toEqual(closed);
-			expect(await addTo(blocker, at)).toEqual(blocked);
+			expect(await addTo(blocker, at)).toEqual(refusedAsBlocked);
 			expect(await kindOf(bystander, at)).toBe("shelf");
 			expect(await addTo(bystander, at)).toMatchObject({ ok: true });
 		}
@@ -259,7 +269,7 @@ describe("a blocked maker's kit", () => {
 
 		expect(await block(other, at)).toEqual({ ok: true });
 		expect(await pageOf(other, at)).toEqual(closed);
-		expect(await addTo(other, at)).toEqual(blocked);
+		expect(await addTo(other, at)).toEqual(refusedAsBlocked);
 
 		await unblock(other, at);
 		expect(await kindOf(other, at)).toBe("link_only");
@@ -371,12 +381,24 @@ it("leaves the kits they made as a Xolacer, which would say whose the earlier on
 	expect(await kindOf(other, { kitId: before })).toBe("closed");
 	expect(await kindOf(other, { kitId: asXolacer })).toBe("shelf");
 	expect(await addTo(other, { kitId: asXolacer })).toMatchObject({ ok: true });
+	await edit(maker, asXolacer, "Walk further");
+	await approved(maker, asXolacer);
+	expect(await installsOf(other)).toMatchObject([{ update: true }]);
 });
 
 describe("a maker whose standing or kit changes", () => {
 	/** A Xolacer stepping away, or back. */
 	const active = (u: SeededUser, on: boolean) =>
 		u.root.run((ctx) => ctx.db.patch("users", u.userId, { isXolacer: on }));
+	/** The kits on a Xolacer's profile, as someone who may open it sees them. */
+	const profileOf = async (viewer: SeededUser, xolacer: SeededUser) => {
+		vi.stubEnv("XOLACER_CHAT_ENABLED", "true");
+		const kits = await viewer.t.query(api.kits.xolacer.onShelf, {
+			xolacerProfileId: xolacer.profileId,
+		});
+		return kits.map(({ id }) => id);
+	};
+
 	it("is blocked like anyone on a link that doesn't say they're a Xolacer", async () => {
 		const { maker, other } = await setUp();
 		await becomeXolacer(maker);
@@ -405,12 +427,7 @@ describe("a maker whose standing or kit changes", () => {
 		await addTo(other, { shareId: SHARE_ID });
 		await block(other, first);
 		await edit(maker, kitId, "Walk further");
-		await submit(maker, kitId);
-		const kit = await maker.root.run((ctx) => ctx.db.get("kits", kitId));
-		if (!kit?.pendingReviewId) {
-			throw new Error("not sent");
-		}
-		await decide(maker, kit.pendingReviewId);
+		await approved(maker, kitId);
 		expect((await shelfOf(other)).need).toEqual([kitId]);
 		expect(await saysOf(other, { kitId })).toBe("can_block");
 
@@ -430,11 +447,14 @@ describe("a maker whose standing or kit changes", () => {
 		expect(await block(other, { kitId })).toEqual({ ok: true });
 
 		await active(maker, true);
+		const second = await listed(maker, { name: "River's other kit" });
 
-		expect((await shelfOf(other)).need).toEqual([]);
+		expect((await shelfOf(other)).need).toEqual([second]);
+		expect(await profileOf(other, maker)).toEqual([second]);
 		expect(await saysOf(other, { kitId })).toBe("blocked");
 		expect(await unblock(other, { kitId })).toEqual({ ok: true });
-		expect((await shelfOf(other)).need).toEqual([kitId]);
+		expect((await shelfOf(other)).need).toContain(kitId);
+		expect(await profileOf(other, maker)).toEqual([second, kitId]);
 		expect(await saysOf(other, { kitId })).toBe("nothing");
 	});
 
@@ -461,12 +481,7 @@ describe("a remix", () => {
 		await add(maker, theirs);
 		const putUp = async (u: SeededUser, of: Id<"kits">) => {
 			const id = await remixed(u, of);
-			await submit(u, id);
-			const review = await u.root.run((ctx) => ctx.db.get("kits", id));
-			if (!review?.pendingReviewId) {
-				throw new Error("not sent");
-			}
-			await decide(u, review.pendingReviewId);
+			await approved(u, id);
 			return id;
 		};
 		const byBystander = await putUp(bystander, kitId);
@@ -537,25 +552,48 @@ describe("erasing", () => {
 			)
 		);
 
-	it.each([
-		["a data wipe", wipe],
-		["account deletion", purge],
-	])(
-		"%s takes the blocks they made and the ones on them, and no one else's",
-		async (_what, erase) => {
-			const { blocker, bystander, kitId, maker, theirs } = await threePeople();
-			await block(blocker, { kitId });
-			await block(blocker, { kitId: theirs });
-			await block(bystander, { kitId });
-			await block(maker, { kitId: theirs });
+	/** The maker blocked by two people, and with a block of their own. */
+	async function blocked() {
+		const people = await threePeople();
+		const { blocker, bystander, kitId, maker, theirs } = people;
+		await block(blocker, { kitId });
+		await block(blocker, { kitId: theirs });
+		await block(bystander, { kitId });
+		await block(maker, { kitId: theirs });
+		return people;
+	}
 
-			await erase(maker);
-			expect(await blocks(maker)).toEqual([
-				[blocker.profileId, bystander.profileId],
-			]);
+	it("a data wipe takes the blocks they made, and leaves the ones on them, whose kits stay up", async () => {
+		const { blocker, bystander, kitId, maker, theirs } = await blocked();
 
-			await erase(blocker);
-			expect(await blocks(maker)).toEqual([]);
-		}
-	);
+		await wipe(maker);
+
+		expect(await blocks(maker)).toEqual([
+			[blocker.profileId, maker.profileId],
+			[blocker.profileId, bystander.profileId],
+			[bystander.profileId, maker.profileId],
+		]);
+		expect((await shelfOf(maker)).need).toContain(kitId);
+		expect((await shelfOf(blocker)).need).toEqual([]);
+		expect(await kindOf(blocker, { kitId })).toBe("closed");
+		expect(await addTo(blocker, { kitId })).toEqual(refusedAsBlocked);
+		expect(await addTo(blocker, { kitId: theirs })).toEqual(refusedAsBlocked);
+
+		await wipe(blocker);
+		expect(await blocks(maker)).toEqual([
+			[bystander.profileId, maker.profileId],
+		]);
+	});
+
+	it("account deletion takes the blocks they made and the ones on them, and no one else's", async () => {
+		const { blocker, bystander, maker } = await blocked();
+
+		await purge(maker);
+		expect(await blocks(maker)).toEqual([
+			[blocker.profileId, bystander.profileId],
+		]);
+
+		await purge(blocker);
+		expect(await blocks(maker)).toEqual([]);
+	});
 });

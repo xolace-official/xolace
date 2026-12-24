@@ -7,8 +7,9 @@ import { type ClientMaker, makerTypeNow } from "./remix";
  * Who someone blocked as a kit's maker (#1253). It hides that person's kits
  * from them, and keeps those kits' updates and items from being offered to
  * them. What they installed stays theirs, and the maker is never told. What
- * shows or offers a kit asks `isBlocked`, or `blockedAmong` for a list. A
- * remix's credit doesn't: it's the remix that's shown.
+ * shows a kit or its updates asks `isBlocked`, or `blockedAmong` for a list,
+ * and what offers an item of theirs unasked asks `makerBlocked`. A remix's
+ * credit doesn't: it's the remix that's shown.
  */
 
 type ProfileId = Id<"emotional_profiles">;
@@ -70,7 +71,20 @@ export async function blockedAmong(
 	};
 }
 
-/** Whether this person blocked the maker of this kit. */
+/**
+ * Whether this person blocked the maker of this kit, whatever the kit shows them
+ * as now. For offers (`offerOf`), which are never to come from someone they
+ * blocked: one that doesn't come says nothing of who made the kit.
+ */
+export async function makerBlocked(
+	ctx: QueryCtx,
+	profileId: ProfileId,
+	{ makerUserId }: Doc<"kits">
+): Promise<boolean> {
+	return Boolean(makerUserId && (await blockOn(ctx, profileId, makerUserId)));
+}
+
+/** Whether a block of theirs on its maker covers this kit (`covers`). */
 export async function isBlocked(
 	ctx: QueryCtx,
 	profileId: ProfileId,
@@ -142,26 +156,41 @@ export async function unblockMaker(
 	}
 }
 
-/**
- * Account deletion and a data wipe, of either person: the blocks they made, and
- * the ones on them. Returns true while more remain.
- */
-export async function drainMakerBlocks(
-	ctx: MutationCtx,
-	profileId: ProfileId
-): Promise<boolean> {
-	const made = await ctx.db
-		.query("kit_maker_blocks")
-		.withIndex("by_blockerId_and_makerUserId", (q) =>
-			q.eq("blockerId", profileId)
-		)
-		.take(BATCH);
-	const onThem = await ctx.db
-		.query("kit_maker_blocks")
-		.withIndex("by_makerUserId", (q) => q.eq("makerUserId", profileId))
-		.take(BATCH);
-	for (const { _id } of [...made, ...onThem]) {
+async function dropBlocks(ctx: MutationCtx, blocks: Block[]): Promise<boolean> {
+	for (const { _id } of blocks) {
 		await ctx.db.delete("kit_maker_blocks", _id);
 	}
-	return made.length === BATCH || onThem.length === BATCH;
+	return blocks.length === BATCH;
 }
+
+/** Account deletion and a data wipe: the blocks they made. True while more remain. */
+export const drainBlocksMade = async (
+	ctx: MutationCtx,
+	profileId: ProfileId
+): Promise<boolean> =>
+	await dropBlocks(
+		ctx,
+		await ctx.db
+			.query("kit_maker_blocks")
+			.withIndex("by_blockerId_and_makerUserId", (q) =>
+				q.eq("blockerId", profileId)
+			)
+			.take(BATCH)
+	);
+
+/**
+ * Account deletion alone: the blocks on them. A data wipe leaves a maker's kits
+ * on the shelf, so dropping these there would show the kits again to whoever
+ * blocked them. True while more remain.
+ */
+export const drainBlocksOnMaker = async (
+	ctx: MutationCtx,
+	profileId: ProfileId
+): Promise<boolean> =>
+	await dropBlocks(
+		ctx,
+		await ctx.db
+			.query("kit_maker_blocks")
+			.withIndex("by_makerUserId", (q) => q.eq("makerUserId", profileId))
+			.take(BATCH)
+	);

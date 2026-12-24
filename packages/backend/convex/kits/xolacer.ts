@@ -2,7 +2,7 @@ import { v } from "convex/values";
 import { query } from "../_generated/server";
 import { requireAuth } from "../lib/auth";
 import { xolacerOpenTo } from "../xolacerChat";
-import { hiddenBy } from "./hides";
+import { hiddenFor } from "./hides";
 import { type KitCard, kitCard, listedKit } from "./read";
 import { makerTypeNow } from "./remix";
 import { kitsEnabled } from "./switch";
@@ -28,7 +28,7 @@ export const onShelf = query({
 		) {
 			return [];
 		}
-		const hidden = await hiddenBy(ctx, profile._id);
+		const isHidden = await hiddenFor(ctx, profile._id);
 		const kits: KitCard[] = [];
 		for await (const kit of ctx.db
 			.query("kits")
@@ -37,7 +37,7 @@ export const onShelf = query({
 			)
 			.order("desc")) {
 			const listed =
-				!hidden.has(kit._id) && (await makerTypeNow(ctx, kit)) === "xolacer"
+				!(await isHidden(kit)) && (await makerTypeNow(ctx, kit)) === "xolacer"
 					? await listedKit(ctx, kit)
 					: null;
 			if (listed) {
