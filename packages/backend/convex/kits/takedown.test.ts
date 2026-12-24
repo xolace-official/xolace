@@ -1064,6 +1064,34 @@ describe("a kit made from one that's taken down, and out already", () => {
 		expect(await kitRow(other, privateId)).toMatchObject({ shelf: "none" });
 		expect(await itemNames(other, privateId)).toHaveLength(6);
 	});
+	it("loses the item under the key a remix between them gave it, whichever of the two is looked at first", async () => {
+		const { maker, other } = await setUp();
+		const kitId = await listed(maker, FOUR);
+		await add(other, kitId);
+		// The same words, typed again: under keys of its own.
+		const retyped = await remixed(other, kitId);
+		expect(await share(other, retyped)).toMatchObject({ ok: true });
+		const last = await remixOfTheirs(other, retyped, {
+			added: ["Draw"],
+			reworded: "Walk",
+		});
+		const holder = await asNewUser(3, maker.root);
+		const installId = await addByLink(other, holder, last);
+		const had = await copyOf(holder, installId);
+
+		await takeDown(maker, kitId, {
+			itemKey: await keyOf(maker, kitId, "Walk"),
+		});
+		await settle(maker);
+
+		expect((await kitRow(other, retyped))?.itemsTakenDown).toHaveLength(1);
+		expect((await kitRow(other, last))?.itemsTakenDown).toEqual(
+			(await kitRow(other, retyped))?.itemsTakenDown
+		);
+		expect(await kitRow(other, last)).toMatchObject({ shelf: "delisted" });
+		expect(await copyOf(holder, installId)).toBe((had ?? 0) - 1);
+	});
+
 	it("is listed for staff on the kit's page, a remix of a remix too, but never one only its maker had", async () => {
 		const { maker, other } = await setUp();
 		const kitId = await listed(maker, FOUR);

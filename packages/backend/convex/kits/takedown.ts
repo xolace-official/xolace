@@ -176,22 +176,25 @@ export async function takeDownItem(
  * item it has of what was taken down, reworded or not, goes from it as from the
  * kit it came from. With the name or the "for when…" line of a kit taken down
  * whole and nothing else of it, it's delisted until those are out. Its maker
- * reads why, never the team's note, which was to someone else.
+ * reads why, never the team's note, which was to someone else. Says whether an
+ * item went from it.
  */
 async function takeFromRemix(
 	ctx: MutationCtx,
 	remixId: Id<"kits">,
 	{ _id: takedownId, admin, reason }: Doc<"kit_takedowns">
-): Promise<void> {
+): Promise<boolean> {
 	const current = () => ctx.db.get("kits", remixId);
 	const remix = await current();
 	if (!remix || neverShared(remix) || remix.shelf === "taken_down") {
-		return;
+		return false;
 	}
+	let took = false;
 	for (const itemKey of await takenKeysIn(ctx, remix)) {
 		const kit = await current();
 		if (kit && !itemTakenDown(kit, itemKey)) {
 			await takeDownItem(ctx, kit, itemKey, { admin, reason }, takedownId);
+			took = true;
 		}
 	}
 	const left = await current();
@@ -201,15 +204,19 @@ async function takeFromRemix(
 	if (left && others && (await liveCarriesTakenDown(ctx, left))) {
 		await delistKit(ctx, left, { admin, reason });
 	}
+	return took;
 }
 
 /**
  * One batch of the kits made from another, of everyone's: those that go back to
  * the kit of this takedown, however far, lose what they have of it
  * (`takeFromRemix`). `ancestorKitIds` can't be looked up by one of its ids, so
- * every remix is passed over once; with the newest id first they come before
- * the kits made from nothing, where it stops. Then the kit's own copies go
- * (`purge`). A batch run twice finds nothing left to do.
+ * every remix is passed over; with the newest id first they come before
+ * the kits made from nothing, where it stops. A remix that loses an item may
+ * have given it a key of its own, which one made from it has and may have been
+ * passed with already: they're passed over again until a pass takes nothing
+ * (`remixesAgain`), each pass taking at least one item more. Then the kit's own
+ * copies go (`purge`). A batch run twice finds nothing left to do.
  */
 export const reach = internalMutation({
 	args: { takedownId: v.id("kit_takedowns") },
@@ -225,28 +232,29 @@ export const reach = internalMutation({
 			.order("desc")
 			.paginate({ cursor: takedown.remixesCursor ?? null, numItems: REMIXES });
 		let { isDone } = remixes;
+		let again = takedown.remixesAgain === true;
 		for (const remix of remixes.page) {
 			if (remix.remixOfKitId === undefined) {
 				isDone = true;
 				break;
 			}
 			if (
-				remix.remixOfKitId === kitId ||
-				remix.ancestorKitIds?.includes(kitId)
+				(remix.remixOfKitId === kitId ||
+					remix.ancestorKitIds?.includes(kitId)) &&
+				(await takeFromRemix(ctx, remix._id, takedown))
 			) {
-				await takeFromRemix(ctx, remix._id, takedown);
+				again = true;
 			}
 		}
-		await ctx.db.patch(
-			"kit_takedowns",
-			takedownId,
-			isDone
-				? { remixesCursor: undefined, remixesReachedAt: Date.now() }
-				: { remixesCursor: remixes.continueCursor }
-		);
+		const reached = isDone && !again;
+		await ctx.db.patch("kit_takedowns", takedownId, {
+			remixesAgain: again && !isDone ? true : undefined,
+			remixesCursor: isDone ? undefined : remixes.continueCursor,
+			...(reached ? { remixesReachedAt: Date.now() } : {}),
+		});
 		await ctx.scheduler.runAfter(
 			0,
-			isDone ? internal.kits.takedown.purge : internal.kits.takedown.reach,
+			reached ? internal.kits.takedown.purge : internal.kits.takedown.reach,
 			{ takedownId }
 		);
 		return null;

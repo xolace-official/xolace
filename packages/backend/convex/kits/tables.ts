@@ -407,6 +407,12 @@ export const kitsTables = {
 		/** When nothing of it was left in anyone's copy; unset until then. */
 		purgedAt: v.optional(v.number()),
 		reason: takedownReasonValidator,
+		/**
+		 * A remix lost an item on this pass. One made from that remix may have the
+		 * item under its key and have been passed already, so they're gone through
+		 * once more (`reach`).
+		 */
+		remixesAgain: v.optional(v.literal(true)),
 		/** Where the next batch of remixes starts, while some are still to look at. */
 		remixesCursor: v.optional(v.string()),
 		/** When the last kit made from it was looked at; its copies go after. */
