@@ -1,12 +1,13 @@
-import { ConvexError, type Infer, v } from "convex/values";
-import type { Id } from "../_generated/dataModel";
+import { ConvexError, type Infer, type ObjectType, v } from "convex/values";
+import type { Doc, Id } from "../_generated/dataModel";
 import { internalMutation, type MutationCtx } from "../_generated/server";
 import { contentAvailable } from "./content";
 import { type KitItem, plainActionValidator } from "./validators";
 
 /**
  * Seeds a team kit onto the shelf, by hand on a dev deployment (`convex run
- * kits/seed:seedTeamKit`), until admin's "enter a kit" (#1246) does it. Items
+ * kits/seed:seedTeamKit`), without the review an entered one waits for (#1246).
+ * A ready-made set of partner kits is `./seedPartnerKits.ts`. Items
  * name their content by keys that are the same on every deployment, never a
  * database id, and the seed refuses a key this deployment doesn't have.
  * `madeBy` makes it a person's kit instead, to try blocking its maker (#1253).
@@ -34,7 +35,7 @@ const seedItemValidator = v.object({
 });
 type SeedItem = Infer<typeof seedItemValidator>;
 
-const SEEDED_BY = "seed";
+export const SEEDED_BY = "seed";
 const MIN_ITEMS = 3;
 const MAX_ITEMS = 8;
 /** More than the curated list of needs will ever hold. */
@@ -120,63 +121,82 @@ async function pickForSection(
 	});
 }
 
+const seedKitFields = {
+	coverKey: v.string(),
+	forWhen: v.string(),
+	items: v.array(seedItemValidator),
+	name: v.string(),
+	needs: v.array(v.object({ label: v.string(), slug: v.string() })),
+	shelfRank: v.optional(v.number()),
+};
+export type SeedKit = ObjectType<typeof seedKitFields>;
+
+/** Puts a kit on the shelf, listed as if reviewed, credited to `maker`. */
+export async function shelveKit(
+	ctx: MutationCtx,
+	kit: SeedKit,
+	maker: Pick<Doc<"kits">, "credit" | "makerType" | "makerUserId">
+): Promise<Id<"kits">> {
+	if (kit.items.length < MIN_ITEMS || kit.items.length > MAX_ITEMS) {
+		refuse(`A kit holds ${MIN_ITEMS} to ${MAX_ITEMS} items.`);
+	}
+	const now = Date.now();
+	const items: KitItem[] = [];
+	for (const item of kit.items) {
+		items.push(await toKitItem(ctx, item));
+	}
+	for (const need of kit.needs) {
+		await upsertNeed(ctx, need, now);
+	}
+	const needs = kit.needs.map((n) => n.slug);
+	const kitId = await ctx.db.insert("kits", {
+		...maker,
+		coverKey: kit.coverKey,
+		createdAt: now,
+		listedAt: now,
+		needs,
+		shelf: "listed",
+		shelfRank: kit.shelfRank,
+	});
+	const versionId = await ctx.db.insert("kit_versions", {
+		coverKey: kit.coverKey,
+		createdAt: now,
+		forWhen: kit.forWhen,
+		items,
+		kitId,
+		language: "en",
+		name: kit.name,
+		needs,
+		number: 1,
+		reviewedAt: now,
+	});
+	await ctx.db.patch("kits", kitId, { liveVersionId: versionId });
+	return kitId;
+}
+
 export const seedTeamKit = internalMutation({
 	args: {
-		coverKey: v.string(),
-		forWhen: v.string(),
-		items: v.array(seedItemValidator),
+		...seedKitFields,
 		madeBy: v.optional(
 			v.object({ firstName: v.string(), profileId: v.id("emotional_profiles") })
 		),
-		name: v.string(),
-		needs: v.array(v.object({ label: v.string(), slug: v.string() })),
 		/** Puts the kit in Explore's section with this title and line. */
 		section: v.optional(v.object({ line: v.string(), title: v.string() })),
-		shelfRank: v.optional(v.number()),
 	},
-	handler: async (ctx, args) => {
-		if (args.items.length < MIN_ITEMS || args.items.length > MAX_ITEMS) {
-			refuse(`A kit holds ${MIN_ITEMS} to ${MAX_ITEMS} items.`);
-		}
-		const now = Date.now();
-		const items: KitItem[] = [];
-		for (const item of args.items) {
-			items.push(await toKitItem(ctx, item));
-		}
-		for (const need of args.needs) {
-			await upsertNeed(ctx, need, now);
-		}
-		const needs = args.needs.map((n) => n.slug);
-		const kitId = await ctx.db.insert("kits", {
-			coverKey: args.coverKey,
-			createdAt: now,
-			listedAt: now,
-			...(args.madeBy
+	handler: async (ctx, { madeBy, section, ...kit }) => {
+		const kitId = await shelveKit(
+			ctx,
+			kit,
+			madeBy
 				? {
-						credit: { firstName: args.madeBy.firstName, kind: "person" },
+						credit: { firstName: madeBy.firstName, kind: "person" },
 						makerType: "user",
-						makerUserId: args.madeBy.profileId,
+						makerUserId: madeBy.profileId,
 					}
-				: { credit: { kind: "team" }, makerType: "team" }),
-			needs,
-			shelf: "listed",
-			shelfRank: args.shelfRank,
-		});
-		const versionId = await ctx.db.insert("kit_versions", {
-			coverKey: args.coverKey,
-			createdAt: now,
-			forWhen: args.forWhen,
-			items,
-			kitId,
-			language: "en",
-			name: args.name,
-			needs,
-			number: 1,
-			reviewedAt: now,
-		});
-		await ctx.db.patch("kits", kitId, { liveVersionId: versionId });
-		if (args.section) {
-			await pickForSection(ctx, kitId, args.section, now);
+				: { credit: { kind: "team" }, makerType: "team" }
+		);
+		if (section) {
+			await pickForSection(ctx, kitId, section, Date.now());
 		}
 		return kitId;
 	},

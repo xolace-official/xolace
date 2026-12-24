@@ -348,6 +348,7 @@ import type * as kits_reviewErasure from "../kits/reviewErasure.js";
 import type * as kits_reviewRecord from "../kits/reviewRecord.js";
 import type * as kits_reviews from "../kits/reviews.js";
 import type * as kits_seed from "../kits/seed.js";
+import type * as kits_seedPartnerKits from "../kits/seedPartnerKits.js";
 import type * as kits_share from "../kits/share.js";
 import type * as kits_shelf from "../kits/shelf.js";
 import type * as kits_soloOffer from "../kits/soloOffer.js";
@@ -998,6 +999,7 @@ declare const fullApi: ApiFromModules<{
   "kits/reviewRecord": typeof kits_reviewRecord;
   "kits/reviews": typeof kits_reviews;
   "kits/seed": typeof kits_seed;
+  "kits/seedPartnerKits": typeof kits_seedPartnerKits;
   "kits/share": typeof kits_share;
   "kits/shelf": typeof kits_shelf;
   "kits/soloOffer": typeof kits_soloOffer;

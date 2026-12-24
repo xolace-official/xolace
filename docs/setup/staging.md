@@ -276,6 +276,9 @@ or read it from your password manager; don't save it to a file):
 4. `bun run kindling:ingest:key`: Kindling topics and tracks. Run it before the
    Library, whose hubs can point at Kindling audio.
 5. `bun run library:ingest:key`: Library sources, entries, hubs and narration.
+6. Example partner kits, no key needed: Convex dashboard → `xolace-staging` →
+   **Functions** → `kits/seedPartnerKits:run` → **Run function** with `{}`. It adds
+   the needs and exercises it uses, so it works without the steps above.
 
 Add `--dry-run` to steps 4 and 5 first: it prints the target, the tree and any
 missing media, and calls nothing. Every step is idempotent, so re-run one that
