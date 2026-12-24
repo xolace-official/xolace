@@ -438,6 +438,32 @@ describe("a maker whose standing or kit changes", () => {
 		expect(await kindOf(other, first)).toBe("closed");
 	});
 
+	it("stays blocked on every kit it was done from, once they're all on the shelf as a Xolacer's", async () => {
+		const { maker, other } = await setUp();
+		await becomeXolacer(maker);
+		const firstLink = { shareId: "b".repeat(24) };
+		const first = await linkOnly(maker, firstLink.shareId);
+		const second = await linkOnly(maker);
+		await addTo(other, { shareId: SHARE_ID });
+		await block(other, firstLink);
+		for (const kitId of [first, second]) {
+			await edit(maker, kitId, "Walk further");
+			await approved(maker, kitId);
+		}
+		expect((await shelfOf(other)).need).toEqual([second]);
+
+		expect(await block(other, { kitId: second })).toEqual({ ok: true });
+
+		expect((await shelfOf(other)).need).toEqual([]);
+		expect(await kindOf(other, { kitId: first })).toBe("closed");
+		expect(await addTo(other, { kitId: first })).toEqual(refusedAsBlocked);
+		expect(await saysOf(other, { kitId: second })).toBe("blocked");
+
+		// It's one block on one person, undone from any of them.
+		expect(await unblock(other, { kitId: first })).toEqual({ ok: true });
+		expect((await shelfOf(other)).need.sort()).toEqual([first, second].sort());
+	});
+
 	it("stays blocked on the kit it was done from once they're a Xolacer again, and can be unblocked there", async () => {
 		const { maker, other } = await setUp();
 		await becomeXolacer(maker);

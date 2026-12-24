@@ -42,7 +42,7 @@ async function showsAPerson(ctx: QueryCtx, kit: Doc<"kits">): Promise<boolean> {
 }
 
 /**
- * Whether a block on its maker covers a kit: the one it was done from, and every
+ * Whether a block on its maker covers a kit: any it was done from, and every
  * other that shows a person. What they show as a Xolacer stays, or its going
  * would say who made the ones that don't.
  */
@@ -51,7 +51,7 @@ const covers = async (
 	block: Block,
 	kit: Doc<"kits">
 ): Promise<boolean> =>
-	block.kitId === kit._id || (await showsAPerson(ctx, kit));
+	block.kitIds.includes(kit._id) || (await showsAPerson(ctx, kit));
 
 /** The same as `isBlocked` for a list of kits, with who they blocked read once. */
 export async function blockedAmong(
@@ -115,7 +115,8 @@ export async function makerBlockFor(
 	const block = await blockOn(ctx, profileId, kit.makerUserId);
 	if (
 		block &&
-		(block.kitId === kit._id || (named && (await covers(ctx, block, kit))))
+		(block.kitIds.includes(kit._id) ||
+			(named && (await covers(ctx, block, kit))))
 	) {
 		return "blocked";
 	}
@@ -133,14 +134,16 @@ export async function blockMaker(
 	}
 	const block = await blockOn(ctx, blockerId, makerUserId);
 	if (block) {
-		// Theirs from another kit, which doesn't cover this one.
-		await ctx.db.patch("kit_maker_blocks", block._id, { kitId });
+		// Theirs from another kit, which doesn't cover this one: that one stays covered.
+		await ctx.db.patch("kit_maker_blocks", block._id, {
+			kitIds: [...block.kitIds, kitId],
+		});
 		return;
 	}
 	await ctx.db.insert("kit_maker_blocks", {
 		blockerId,
 		createdAt: Date.now(),
-		kitId,
+		kitIds: [kitId],
 		makerUserId,
 	});
 }
