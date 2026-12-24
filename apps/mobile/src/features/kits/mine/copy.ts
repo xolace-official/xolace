@@ -3,16 +3,24 @@ export const YOUR_KITS = {
 	closed: "Kits aren't available right now",
 	empty: "Kits you add show up here.",
 	find: "Find a kit",
+	/** Its numbers show for the first time (#1254); a tap opens it. */
+	firstNumbers: (kit: string) => `You can now see how ${kit} is going.`,
 	installed: "Installed",
 	loading: "Loading your kits",
 	made: "Kits you made",
 	/** The permanent way into making one (#1239), once the offer has gone. */
 	make: "Make a kit",
-	/** A quiet note on kits of theirs others remixed: never who (#1239). */
+	/** A made kit's numbers, after where it stands (#1254). */
+	numbers: {
+		added: (people: string) => `${people} people added it`,
+		asOf: "as of Monday",
+		helped: (tenths: number) => `About ${tenths} in 10 say it helped`,
+	},
+	/** Kits others made from theirs are on the shelf now (#1196): never who. */
 	remixed: (kit: string, times: number) =>
 		times === 1
-			? `Someone made their own kit from ${kit}.`
-			: `${times} more kits were made from ${kit}.`,
+			? `Someone made their own kit from ${kit}, and it's on the shelf.`
+			: `${times} more kits made from ${kit} are on the shelf.`,
 	/** The team decided on a kit of theirs (#1244); why follows. */
 	reviewed: {
 		appeal_rejected: (kit: string) =>

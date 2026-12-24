@@ -11,6 +11,7 @@ import {
 	drainGiftsGiven,
 } from "../gifts/erasure";
 import { drainKitInstalls, releaseKitsForDeletion } from "../kits/erasure";
+import { drainBlocksMade, drainBlocksOnMaker } from "../kits/makerBlocks";
 import { drainKitNotices } from "../kits/notices";
 import { drainKitReports } from "../kits/reportCases";
 import { drainMakerStanding } from "../kits/standing";
@@ -134,6 +135,8 @@ export const purgeUser = internalMutation({
 			drainLettersForDeletion,
 			releaseKitsForDeletion,
 			drainMakerStanding,
+			drainBlocksMade,
+			drainBlocksOnMaker,
 			drainKitNotices,
 			drainKitReports,
 			// The only step that paginates (a kit purge batch): Convex allows one

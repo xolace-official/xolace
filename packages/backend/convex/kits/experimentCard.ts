@@ -306,7 +306,7 @@ export async function forgetExperiment(
 	const kept = (await ctx.db.get("follow_up_cards", card._id))
 		?.stressExperiment;
 	if (kept?.installId) {
-		const { installId: _, itemKey: __, ...rest } = kept;
+		const { crisisFlagged: _, installId: __, itemKey: ___, ...rest } = kept;
 		await ctx.db.patch("follow_up_cards", card._id, { stressExperiment: rest });
 	}
 }

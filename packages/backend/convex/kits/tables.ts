@@ -15,16 +15,18 @@ import {
 	reviewNoticeValidator,
 	reviewReasonValidator,
 	reviewStateValidator,
+	roundedNumbers,
 	shelfStateValidator,
 	standingNoticeValidator,
 	takedownReasonValidator,
+	watchFlagValidator,
 	whyReasonValidator,
 } from "./validators";
 
 /**
  * Support kits (#1217). This file holds the tables the shelf, a kit's page
- * and an installed kit read, its reviews and its reports; stats and blocks join it
- * in their own tickets, as new tables beside these.
+ * and an installed kit read, its reviews, its reports, who blocked its maker and
+ * its numbers.
  */
 export const kitsTables = {
 	/**
@@ -68,9 +70,12 @@ export const kitsTables = {
 	 * (`source: kit`) hold the words, so edits are new tool versions.
 	 */
 	kit_installs: defineTable({
-		/** Counted once in the kit's "answered" and "helped" (#1196). */
+		/** Already counted in the kit's numbers (`./stats.ts`): once per person. */
 		countedAnswered: v.optional(v.boolean()),
+		/** The items they said they felt worse after, by key. */
+		countedHeavierItems: v.optional(v.array(v.string())),
 		countedHelped: v.optional(v.boolean()),
+		countedNotHelped: v.optional(v.boolean()),
 		createdAt: v.number(),
 		emotionalProfileId: v.id("emotional_profiles"),
 		items: v.array(installItemValidator),
@@ -80,8 +85,8 @@ export const kitsTables = {
 		/** The per-kit "offer from this kit" switch, off when true (#1195). */
 		offersOff: v.optional(v.boolean()),
 		/**
-		 * They've saved a kit remixed from this one, and its maker was told: once
-		 * per person, however many they save (`./notices.ts`).
+		 * They've saved a kit remixed from this one: counted once per person,
+		 * however many they save (`countRemix`).
 		 */
 		remixNoted: v.optional(v.boolean()),
 		source: v.optional(installSourceValidator),
@@ -116,6 +121,17 @@ export const kitsTables = {
 	})
 		.index("by_shareId", ["shareId"])
 		.index("by_kitId_and_closedAt", ["kitId", "closedAt"]),
+
+	/** Makers someone blocked (#1253): theirs alone, and never told to the maker. */
+	kit_maker_blocks: defineTable({
+		blockerId: v.id("emotional_profiles"),
+		createdAt: v.number(),
+		/** Every kit they did it from: always covered, and where it can be undone. */
+		kitIds: v.array(v.id("kits")),
+		makerUserId: v.id("emotional_profiles"),
+	})
+		.index("by_blockerId_and_makerUserId", ["blockerId", "makerUserId"])
+		.index("by_makerUserId", ["makerUserId"]),
 
 	/**
 	 * A maker whose shelf submissions are paused (#1193): `pausedAt` set, with no
@@ -153,13 +169,16 @@ export const kitsTables = {
 		/** Who reads it. */
 		emotionalProfileId: v.id("emotional_profiles"),
 		/**
-		 * `remixed`: someone made their own kit from this one (#1239). The others
+		 * `remixed`: someone made their own kit from this one, and it's on the
+		 * shelf (#1239, #1254).
+		 * `first_numbers`: its numbers show for the first time (#1254). The others
 		 * are what a review of it decided (#1244, #1245), what came of a report
 		 * (#1247), whose reader may be the one who sent it, or a takedown (#1248),
 		 * whose reader may be anyone who had a copy.
 		 */
 		kind: v.union(
 			v.literal("remixed"),
+			v.literal("first_numbers"),
 			reviewNoticeValidator,
 			standingNoticeValidator
 		),
@@ -216,6 +235,8 @@ export const kitsTables = {
 		decidedBy: v.optional(v.string()),
 		dueAt: v.number(),
 		kitId: v.id("kits"),
+		/** It was on the shelf as it was first reported, wherever it is once decided. */
+		onShelf: v.optional(v.literal(true)),
 		openedAt: v.number(),
 		/** One of its reports has a serious reason: the kit is off the shelf meanwhile. */
 		serious: v.boolean(),
@@ -321,6 +342,41 @@ export const kitsTables = {
 	}),
 
 	/**
+	 * A kit's numbers, in people who aren't its maker (`./stats.ts`): counts that
+	 * only go up and lead back to nobody. Gone once the kit is taken down.
+	 */
+	kit_stats: defineTable({
+		added: v.number(),
+		/** Answered a check-in about any of its items. */
+		answered: v.number(),
+		/** Felt worse after any of its items. */
+		heavier: v.number(),
+		/** The same by item, for the team alone. */
+		heavierItems: v.array(
+			v.object({ itemKey: v.string(), people: v.number() })
+		),
+		helped: v.number(),
+		kitId: v.id("kits"),
+		notHelped: v.number(),
+		/** Made their own kit from it. */
+		remixed: v.number(),
+		/** The last Monday it was rounded for its maker (`./statsSnapshot.ts`). */
+		roundedAsOf: v.optional(v.number()),
+	}).index("by_kitId", ["kitId"]),
+
+	/**
+	 * All a kit's maker sees of its numbers, once there's any to show, written on
+	 * Mondays (`./statsSnapshot.ts`). Apart from `kit_stats`, so a maker's open app
+	 * hears nothing when a count moves.
+	 */
+	kit_stats_snapshots: defineTable({
+		...roundedNumbers,
+		/** The Monday it's from, at midnight UTC. */
+		asOf: v.number(),
+		kitId: v.id("kits"),
+	}).index("by_kitId", ["kitId"]),
+
+	/**
 	 * One takedown each (#1248), of a kit or, with `itemKey`, of one item of it:
 	 * at most one of the whole kit. What was done and why stays on record
 	 * (`./takedown.ts`).
@@ -375,6 +431,25 @@ export const kitsTables = {
 		 */
 		sentAt: v.optional(v.number()),
 	}).index("by_kit_and_number", ["kitId", "number"]),
+
+	/**
+	 * What admin's Watch flags (#1255), one row a flag (`./watch.ts`). A crisis one
+	 * names no person, session, check-in or escalation, by id or otherwise. Its
+	 * index goes on through all it says, so no two of a week come in the order they
+	 * were flagged in, which would say the day.
+	 */
+	kit_watch_flags: defineTable(watchFlagValidator)
+		.index("by_kind_and_at_and_said", [
+			"kind",
+			"at",
+			"kitId",
+			"itemKey",
+			"moment",
+			"gap",
+			"crisisFirst",
+		])
+		.index("by_kitId_and_kind_and_at", ["kitId", "kind", "at"]),
+
 	/**
 	 * A kit's identity and state. State is separate fields, not one enum: the
 	 * label "Kits you made" shows (draft, link only, in review …) is derived.
@@ -463,5 +538,7 @@ export const kitsTables = {
 		.index("by_shelf_and_rank", ["shelf", "shelfRank"])
 		.index("by_shelf_and_listedAt", ["shelf", "listedAt"])
 		.index("by_maker", ["makerUserId"])
-		.index("by_maker_and_shelf", ["makerUserId", "shelf"]),
+		.index("by_maker_and_shelf", ["makerUserId", "shelf"])
+		/** The kits made from one, for its maker (`./howItsGoing.ts`). */
+		.index("by_remixOfKitId_and_shelf", ["remixOfKitId", "shelf"]),
 };

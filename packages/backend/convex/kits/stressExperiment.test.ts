@@ -5,15 +5,21 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { AnchorAnswer } from "../followUps/anchors";
-import { cancelWelcome, seedSession } from "../test/fixtures.helpers";
+import {
+	becomeXolacer,
+	cancelWelcome,
+	seedSession,
+} from "../test/fixtures.helpers";
 import { asNewUser, type SeededUser } from "../test/harness.helpers";
 import type { FakeRagEntry } from "../test/mocks.helpers";
 import {
+	blockMakerOf,
 	copyOf,
 	FILLER,
 	FIRST,
 	install,
 	keyOf,
+	madeByPerson,
 	plain,
 	type SeedItem,
 } from "./offers.helpers";
@@ -345,6 +351,49 @@ describe("what holds an offer back", () => {
 		expect(await offered(u, cardId)).toBe(false);
 	});
 
+	it("a kit whose maker they blocked, one already on screen too, and for them alone", async () => {
+		const u = await asNewUser();
+		const other = await asNewUser(2, u.root);
+		const copy = await install(u);
+		await madeByPerson(copy, await asNewUser(3, u.root));
+		await other.t.mutation(api.kits.install.add, {
+			kitId: copy.kitId,
+			source: "shelf",
+		});
+		await vi.advanceTimersByTimeAsync(1);
+		await u.root.finishInProgressScheduledFunctions();
+		const cardId = await answered(u);
+		const theirs = await answered(other);
+		await shown(u, cardId);
+		expect(await offered(u, cardId)).toBe(true);
+
+		await blockMakerOf(u, copy.kitId);
+
+		expect(await offered(u, cardId)).toBe(false);
+		expect(await offered(other, theirs)).toBe(true);
+	});
+
+	it("a kit that shows a Xolacer, once they blocked the same person from another kit", async () => {
+		const u = await asNewUser();
+		const maker = await asNewUser(2, u.root);
+		const theirs = await install(u, FILLER.concat(plain("Rest", "Later")), "2");
+		await madeByPerson(theirs, maker);
+		const copy = await install(u);
+		await madeByPerson(copy, maker);
+		await becomeXolacer(maker);
+		await u.root.run((ctx) =>
+			ctx.db.patch("kits", copy.kitId, { makerType: "xolacer" })
+		);
+		const cardId = await answered(u);
+		expect((await nextStep(u, cardId))?.kitItem?.installId).toBe(copy._id);
+
+		await blockMakerOf(u, theirs.kitId);
+
+		const page = await u.t.query(api.kits.page.get, { kitId: copy.kitId });
+		expect(page).toMatchObject({ kit: { maker: { type: "xolacer" } } });
+		expect(await offered(u, cardId)).toBe(false);
+	});
+
 	it("a kit the AI may not read, or a taken down item", async () => {
 		const u = await asNewUser();
 		const copy = await install(u);
@@ -454,6 +503,13 @@ describe("the solo path", () => {
 					installId: copy._id,
 					on: false,
 				}),
+		],
+		[
+			"they blocked its maker",
+			async (u, copy) => {
+				await madeByPerson(copy, await asNewUser(2, u.root));
+				await blockMakerOf(u, copy.kitId);
+			},
 		],
 		[
 			"every item is quiet",
@@ -753,21 +809,27 @@ it.each<[string, (u: SeededUser, copy: Doc<"kit_installs">) => unknown]>([
 		"an item's 30 days",
 		(u, copy) => patchFirst(u, copy, { quietUntil: Date.now() + DAY }),
 	],
-])("a phone days fast doesn't end %s early", async (_what, hold) => {
-	const u = await asNewUser();
-	const copy = await install(u);
-	const cardId = await answered(u);
-	const onFastPhone = () =>
-		u.t.query(api.followUps.nextStep.get, {
-			answer: "still_here",
-			canShowKitItem: true,
-			cardId,
-			now: Date.now() + 4 * DAY,
-		});
-	expect((await onFastPhone())?.kitItem?.itemKey).toBe(keyOf(copy));
-	await hold(u, copy);
-	expect((await onFastPhone())?.kitItem?.itemKey).not.toBe(keyOf(copy));
-});
+])(
+	"a phone days fast, or sending no real time, doesn't end %s early",
+	async (_what, hold) => {
+		const u = await asNewUser();
+		const copy = await install(u);
+		const cardId = await answered(u);
+		const onPhone = (now: number) =>
+			u.t.query(api.followUps.nextStep.get, {
+				answer: "still_here",
+				canShowKitItem: true,
+				cardId,
+				now,
+			});
+		const fast = Date.now() + 4 * DAY;
+		expect((await onPhone(fast))?.kitItem?.itemKey).toBe(keyOf(copy));
+		await hold(u, copy);
+		for (const now of [fast, Number.NaN]) {
+			expect((await onPhone(now))?.kitItem?.itemKey).not.toBe(keyOf(copy));
+		}
+	}
+);
 
 describe("leaving an offer that was drawn", () => {
 	const left = async (moment: From["moment"], escalates: boolean) => {

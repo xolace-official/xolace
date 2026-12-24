@@ -4,6 +4,7 @@ import type { MutationCtx, QueryCtx } from "../_generated/server";
 import {
 	delistingOf,
 	delistKit,
+	fromShelf,
 	relistKit,
 	upholdDelisting,
 } from "../kits/delist";
@@ -19,7 +20,9 @@ import {
 	shelfStateValidator,
 	whyReasonValidator,
 } from "../kits/validators";
+import { flagBanned, flagReport } from "../kits/watch";
 import { adminMutation, adminQuery } from "../lib/adminAuth";
+import type { KitWhyReason } from "../lib/shared";
 import { ADMIN_LIST_LIMIT } from "./edits";
 import { decisionOf, refuse } from "./kitDecision";
 import {
@@ -222,11 +225,40 @@ type AdminCtx = MutationCtx & {
 	identity: { subject: string; tokenIdentifier: string };
 };
 
+interface Reported {
+	/**
+	 * When it was reported or, if it was delisted by then, when that was: what an
+	 * admin found from then on is one find. Read before a takedown ends the delisting.
+	 */
+	foundSince: number;
+	kit: Doc<"kits">;
+	/** The kit was on the shelf when it was reported, or is as it's decided. */
+	onShelf: boolean;
+	open: Doc<"kit_report_cases">;
+}
+
+/**
+ * Closes a report that was right. If the kit was on the shelf, it's flagged on
+ * Watch, and as banned content for a reason that is: its maker may have taken it
+ * off, or left, since.
+ */
+export async function upholdCase(
+	ctx: MutationCtx,
+	{ foundSince, onShelf, open }: Reported,
+	{ admin, reason }: { admin: string; reason?: KitWhyReason }
+): Promise<void> {
+	await closeCase(ctx, open, "upheld", admin);
+	if (onShelf) {
+		await flagReport(ctx, open);
+		await flagBanned(ctx, open.kitId, reason, foundSince);
+	}
+}
+
 /** An open report, on a kit that isn't this admin's own; refused once someone decided it. */
 export async function decidable(
 	ctx: AdminCtx,
 	caseId: Id<"kit_report_cases">
-): Promise<{ kit: Doc<"kits">; open: Doc<"kit_report_cases"> }> {
+): Promise<Reported> {
 	const open = await ctx.db.get("kit_report_cases", caseId);
 	const kit = open && (await ctx.db.get("kits", open.kitId));
 	if (!(open && kit)) {
@@ -241,7 +273,13 @@ export async function decidable(
 			"You made or entered this kit: another admin decides"
 		);
 	}
-	return { kit, open };
+	const delisting = await delistingOf(ctx, kit);
+	return {
+		foundSince: Math.min(open.openedAt, delisting?.at ?? open.openedAt),
+		kit,
+		onShelf: open.onShelf ?? (await fromShelf(ctx, kit)),
+		open,
+	};
 }
 
 const whyArgs = {
@@ -269,7 +307,8 @@ export const dismiss = adminMutation({
 export const uphold = adminMutation({
 	args: { ...whyArgs, caseId: v.id("kit_report_cases") },
 	handler: async (ctx, { caseId, ...args }) => {
-		const { kit, open } = await decidable(ctx, caseId);
+		const reported = await decidable(ctx, caseId);
+		const { kit } = reported;
 		const why = {
 			...decisionOf({ ...args, kind: undefined, outcome: "rejected" }),
 			admin: ctx.identity.subject,
@@ -280,7 +319,7 @@ export const uphold = adminMutation({
 		} else {
 			await delistKit(ctx, kit, why);
 		}
-		await closeCase(ctx, open, "upheld", ctx.identity.subject);
+		await upholdCase(ctx, reported, why);
 		await auditRow(ctx, kit._id, "kit_report_uphold");
 		return null;
 	},

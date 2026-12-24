@@ -13,6 +13,7 @@ import {
 } from "../outreach/escalationHold";
 import { contentAvailable } from "./content";
 import { copyOfTool, shownTool, theirInstalledItem } from "./installItems";
+import { makerBlocked } from "./makerBlocks";
 import { clientNeeds } from "./read";
 import { kitsEnabled } from "./switch";
 import {
@@ -302,6 +303,10 @@ export async function offerOf(
 	const shown = await shownTool(ctx, tool);
 	const copy = shown && !shown.keptFromAi && (await copyOfTool(ctx, tool));
 	if (!copy || copy.install.offersOff || backedOff(copy.entry, now)) {
+		return null;
+	}
+	const kit = await ctx.db.get("kits", copy.install.kitId);
+	if (!kit || (await makerBlocked(ctx, profileId, kit))) {
 		return null;
 	}
 	const found = await theirInstalledItem(

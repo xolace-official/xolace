@@ -429,7 +429,9 @@ Unread still counts.
 **block**:
 A user stopping another user from reaching them anywhere in chat. It is between two
 people, not one conversation: it ends a Xolacer chat between them, and in a huddle the
-blocker no longer sees the other's messages.
+blocker no longer sees the other's messages. Blocking a support kit's maker is separate:
+that person's kits leave the blocker's shelf, links, updates and offers, kits already
+installed stay, and chat between them doesn't change. The maker isn't told.
 _Avoid_: ban (that is Xolace's action, not a user's)
 
 ### On the device
@@ -580,6 +582,18 @@ admin does it for a **partner kit** or a team kit, whose maker has no account. I
 copies stay with the people who installed them, by "a former maker". Not a **takedown**
 or a **delisting**.
 _Avoid_: unpublish, delete (for a kit)
+
+**kit numbers**:
+How a support kit is going, in people: who added it, who said something in it helped, who
+made a **remix** of it. Its maker reads them rounded, as of Monday, and never who, or what
+didn't help; admins read the raw counts. The maker's own copy never counts.
+_Avoid_: analytics, downloads, installs (for how many people)
+
+**watch flag**:
+Something about a support kit for the Xolace team to look at and decide on: banned content
+found on the shelf, an upheld **kit report**, an item several people felt worse after, or a
+crisis near a **stress experiment**. Nothing acts on one, and it never says who.
+_Avoid_: alert, escalation (the crisis itself)
 
 **stress experiment**:
 One support kit item Xolace offers a user on its own to try, with a check-in afterwards

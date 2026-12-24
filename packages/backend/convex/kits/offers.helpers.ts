@@ -63,3 +63,19 @@ export const keyOf = (copy: Doc<"kit_installs">, i = 0) => {
 	}
 	return key;
 };
+
+/** Says a person made the kit, under their first name. */
+export const madeByPerson = (
+	{ kitId }: Doc<"kit_installs">,
+	maker: SeededUser
+) =>
+	maker.root.run((ctx) =>
+		ctx.db.patch("kits", kitId, {
+			credit: { firstName: "Efua", kind: "person" },
+			makerType: "user",
+			makerUserId: maker.profileId,
+		})
+	);
+
+export const blockMakerOf = (u: SeededUser, kitId: Id<"kits">) =>
+	u.t.mutation(api.kits.blocks.block, { kitId });

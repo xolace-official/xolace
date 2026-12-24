@@ -7,7 +7,7 @@ import {
 	type QueryCtx,
 } from "../_generated/server";
 import { KIT_REPORT, KIT_SERIOUS_REPORT_REASONS } from "../lib/shared";
-import { delistKit } from "./delist";
+import { delistKit, fromShelf } from "./delist";
 import { drainKitHides } from "./hides";
 import { noteLookedAt } from "./notices";
 import type { ReportReason } from "./validators";
@@ -33,9 +33,10 @@ export const openCaseOf = (ctx: QueryCtx, kitId: Id<"kits">) =>
 /** The case a report joins, opened by the first. */
 async function caseFor(
 	ctx: MutationCtx,
-	kitId: Id<"kits">,
+	kit: Doc<"kits">,
 	now: number
 ): Promise<Doc<"kit_report_cases">> {
+	const kitId = kit._id;
 	const open = await openCaseOf(ctx, kitId);
 	if (open) {
 		return open;
@@ -43,6 +44,7 @@ async function caseFor(
 	const id = await ctx.db.insert("kit_report_cases", {
 		dueAt: now + KIT_REPORT.dueMs,
 		kitId,
+		...((await fromShelf(ctx, kit)) ? { onShelf: true as const } : {}),
 		openedAt: now,
 		serious: false,
 		state: "open",
@@ -69,7 +71,7 @@ export async function fileReport(
 	report: NewReport
 ): Promise<void> {
 	const now = Date.now();
-	const { _id: caseId, dueAt, serious } = await caseFor(ctx, kit._id, now);
+	const { _id: caseId, dueAt, serious } = await caseFor(ctx, kit, now);
 	const before =
 		report.reporterId &&
 		(await ctx.db

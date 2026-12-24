@@ -8,7 +8,14 @@ import { itemKey } from "../memory/items";
 import { cancelWelcome, seedSession } from "../test/fixtures.helpers";
 import { asNewUser, type SeededUser } from "../test/harness.helpers";
 import type { FakeRagEntry } from "../test/mocks.helpers";
-import { FILLER, install, keyOf, plain } from "./offers.helpers";
+import {
+	blockMakerOf,
+	FILLER,
+	install,
+	keyOf,
+	madeByPerson,
+	plain,
+} from "./offers.helpers";
 
 /** Kit offers at event and moment check-ins, and the push that hints at one (#1252). */
 
@@ -372,6 +379,13 @@ describe.each([
 	it.each<[string, (copy: Doc<"kit_installs">) => Promise<unknown>]>([
 		["an escalation lands", escalates],
 		["the kit is delisted", delist],
+		[
+			"they block its maker",
+			async (copy) => {
+				await madeByPerson(copy, await asNewUser(2, u.root));
+				await blockMakerOf(u, copy.kitId);
+			},
+		],
 	])(
 		"offers nothing though its push said so, once %s",
 		async (_what, change) => {

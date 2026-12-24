@@ -49,18 +49,21 @@ describe("free timeline window", () => {
 		expect(info.hasOlderSessions).toBe(true);
 	});
 
-	it("doesn't widen when a client sends an old now", async () => {
-		const { recent, user } = await freeUserWithHistory();
+	it.each([0, Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY])(
+		"doesn't move when a client sends an old now, or no real one: %s",
+		async (now) => {
+			const { recent, user } = await freeUserWithHistory();
 
-		const timeline = await user.t.query(api.sessions.listForTimeline, {
-			now: 0,
-			paginationOpts: { cursor: null, numItems: 10 },
-		});
-		const info = await user.t.query(api.sessions.getTimelineWindowInfo, {
-			now: 0,
-		});
+			const timeline = await user.t.query(api.sessions.listForTimeline, {
+				now,
+				paginationOpts: { cursor: null, numItems: 10 },
+			});
+			const info = await user.t.query(api.sessions.getTimelineWindowInfo, {
+				now,
+			});
 
-		expect(timeline.page.map((s) => s._id)).toEqual([recent]);
-		expect(info.hasOlderSessions).toBe(true);
-	});
+			expect(timeline.page.map((s) => s._id)).toEqual([recent]);
+			expect(info.hasOlderSessions).toBe(true);
+		}
+	);
 });

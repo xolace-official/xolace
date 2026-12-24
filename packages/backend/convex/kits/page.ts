@@ -8,6 +8,7 @@ import { memoryAccess } from "../memory/gate";
 import { xolacerOpenTo } from "../xolacerChat";
 import { contentAvailable } from "./content";
 import { delistingOf } from "./delist";
+import { howItsGoing, howItsGoingValidator } from "./howItsGoing";
 import {
 	installedReachOut,
 	installedReachOutValidator,
@@ -24,9 +25,9 @@ import {
 	linkedKit,
 	mayAddBack,
 	mayRemix,
-	restoredFrom,
 	sentLinkOf,
 } from "./links";
+import { isBlocked, makerBlockFor } from "./makerBlocks";
 import { neverShared } from "./neverShared";
 import {
 	type ClientItem,
@@ -48,6 +49,7 @@ import {
 	liveCarriesTakenDown,
 	takenWordsIn,
 } from "./takenWords";
+import { restoredFrom } from "./updates";
 import {
 	clientItemValidator,
 	clientMakerValidator,
@@ -110,6 +112,24 @@ async function kitByLink(
 	return linked
 		? { ...linked, install: await installOf(ctx, profileId, linked.kit._id) }
 		: null;
+}
+
+/**
+ * What of it is left for someone who blocked its maker (#1253): their own copy
+ * as they have it, by a link too, or nothing.
+ */
+async function pastBlock(
+	ctx: QueryCtx,
+	shown: ShownKit | null,
+	profileId: Id<"emotional_profiles">
+): Promise<ShownKit | null> {
+	if (!(shown && (await isBlocked(ctx, profileId, shown.kit)))) {
+		return shown;
+	}
+	const { install, kit } = shown;
+	const version =
+		install && (await ctx.db.get("kit_versions", install.versionId));
+	return version ? { install, kit, version } : null;
 }
 
 /**
@@ -277,6 +297,8 @@ const pageFields = {
 	 * it's theirs to use, and goes to no one else until that's out (#1248).
 	 */
 	heldBack: v.optional(heldBackValidator),
+	/** A kit of theirs that others could have added: its numbers, as of Monday (#1254). */
+	howItsGoing: v.optional(howItsGoingValidator),
 	/** Their copy, when they've added the kit. */
 	installed: v.optional(
 		v.object({
@@ -300,6 +322,11 @@ const pageFields = {
 		remixOf: v.optional(remixOfValidator),
 		version: v.number(),
 	}),
+	/**
+	 * They may block the person who made it (`kits.blocks.block`, #1253), or did:
+	 * that only on their copy, and `kits.blocks.unblock` undoes it.
+	 */
+	makerBlock: v.optional(v.union(v.literal("blocked"), v.literal("can_block"))),
 	/** A kit of theirs no one else has ever had: removing it deletes it. */
 	neverShared: v.optional(v.literal(true)),
 	/**
@@ -552,7 +579,8 @@ async function itemsDrawn(
  * A kit's "album" page (#1192), by the kit's id or by a share link's. A kit
  * that's switched off, unknown, not theirs to see, or whose link is closed
  * reads as `closed`, never as not-found, so a page can't tell the reasons
- * apart. With their copy installed, `installed` names each item's tool, which
+ * apart. A kit whose maker they blocked is closed too, but for their own copy
+ * (`pastBlock`). With their copy installed, `installed` names each item's tool, which
  * an item passes on so finishing it marks that tool used. `link_only` is a kit
  * shared by link that Xolace hasn't checked (#1240), whole or in an item their
  * copy still has (`shownUnchecked`): someone else's, or their own while its link
@@ -570,10 +598,11 @@ export const get = query({
 			return closed;
 		}
 		const now = clientNow(args.now);
-		const shown =
+		const found =
 			args.shareId === undefined
 				? await kitById(ctx, args.kitId ?? "", profile._id)
 				: await kitByLink(ctx, args.shareId, profile._id);
+		const shown = await pastBlock(ctx, found, profile._id);
 		if (!shown) {
 			return closed;
 		}
@@ -588,9 +617,12 @@ export const get = query({
 			unchecked,
 			viewerId: profile._id,
 		});
+		const makerBlock = await makerBlockFor(ctx, profile._id, kit, maker);
+		const going = isMaker ? await howItsGoing(ctx, kit, profile._id) : null;
 		const removed = install ? await removedItems(ctx, kit, install) : null;
 		return {
 			...(await remixable(ctx, shown, profile._id)),
+			...(makerBlock ? { makerBlock } : {}),
 			canShare: await mayShare(ctx, shown, {
 				byLink: args.shareId !== undefined,
 				isMaker,
@@ -622,6 +654,7 @@ export const get = query({
 				version: version.number,
 			},
 			...makers,
+			...(going ? { howItsGoing: going } : {}),
 			...(maker.type === "xolacer"
 				? await xolacerBehind(ctx, kit, profile._id)
 				: {}),

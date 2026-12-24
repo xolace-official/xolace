@@ -126,6 +126,7 @@ export async function resolveCardCore(
 		await afterAnswer(ctx, card, {
 			anchorAnswer,
 			anchorKind: anchor.kind,
+			item,
 			resolvedAt,
 			response,
 		});
@@ -135,7 +136,8 @@ export async function resolveCardCore(
 
 /**
  * What an answer sets going: patterns, an event's answer kept on its item
- * (`askedBefore`/`askedAfter`), and the tool's credit.
+ * (`askedBefore`/`askedAfter`), the tool's credit, and a kit item's place in its
+ * kit's numbers (`kits/stats.ts`, #1254).
  */
 async function afterAnswer(
 	ctx: MutationCtx,
@@ -145,6 +147,7 @@ async function afterAnswer(
 		anchorKind: Awaited<
 			ReturnType<typeof heldAnchorWithItem>
 		>["anchor"]["kind"];
+		item: Awaited<ReturnType<typeof heldAnchorWithItem>>["item"];
 		resolvedAt: number;
 		response: Infer<typeof userResponseValidator>;
 	}
@@ -152,6 +155,11 @@ async function afterAnswer(
 	await ctx.scheduler.runAfter(0, internal.compounding.stretches.evaluate, {
 		profileId: card.emotionalProfileId,
 	});
+	if (answer.anchorKind === "tool" && answer.item && answer.anchorAnswer) {
+		await ctx.scheduler.runAfter(0, internal.kits.stats.countAnswer, {
+			cardId: card._id,
+		});
+	}
 	if (answer.anchorKind === "event" && answer.anchorAnswer) {
 		await ctx.scheduler.runAfter(0, internal.memory.eventAsked.markAsked, {
 			cardId: card._id,

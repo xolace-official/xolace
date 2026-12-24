@@ -1,6 +1,7 @@
 import { createContext, type ReactNode, use } from "react";
 import { useYourKits } from "./use-your-kits";
 import type {
+	NumbersNotice,
 	RemixNotice,
 	ReviewNotice,
 	YourKitsState,
@@ -18,6 +19,8 @@ export interface YourKitsScreenData {
 		/** What a kit's newer version would change, from its badge (#1243). */
 		openUpdate: (installId: string) => void;
 	};
+	/** Kits of theirs whose numbers are new, until they leave the screen (#1254). */
+	numbers: readonly NumbersNotice[];
 	/** Kits of theirs others made their own from, until they leave the screen. */
 	remixed: readonly RemixNotice[];
 	/** What the team decided on kits of theirs, until they leave the screen (#1244). */

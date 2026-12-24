@@ -5,6 +5,7 @@ import { reviseKitTool, sameToolWords } from "../memory/items";
 import { addKitTool } from "../memory/tools";
 import { KEPT_FOR_COPIES, makersItem } from "./installItems";
 import { versionForHolder, versionOnShelf } from "./links";
+import { isBlocked } from "./makerBlocks";
 import type { InstallItem, KitItem } from "./validators";
 
 /**
@@ -18,7 +19,8 @@ import type { InstallItem, KitItem } from "./validators";
  * which Xolace reviewed, however they came by the kit (#1245); off it, only what
  * the very link they came by opens now (`versionForHolder`). So a version its
  * maker saved and hasn't sent, or that still waits for review, is never offered,
- * nor one older than theirs. The maker's own copy already moved.
+ * nor one older than theirs. The maker's own copy already moved. Nothing comes
+ * from a maker they blocked (#1253).
  */
 export async function newerVersion(
 	ctx: QueryCtx,
@@ -33,7 +35,11 @@ export async function newerVersion(
 		!versionId || versionId === install.versionId
 			? null
 			: await ctx.db.get("kit_versions", versionId);
-	return version && version.number > install.version ? version : null;
+	return version &&
+		version.number > install.version &&
+		!(await isBlocked(ctx, install.emotionalProfileId, kit))
+		? version
+		: null;
 }
 
 async function versionOffered(
@@ -47,6 +53,32 @@ async function versionOffered(
 	return kit.shelf === "none"
 		? await versionForHolder(ctx, install)
 		: undefined;
+}
+
+/**
+ * The version an item they removed comes back from (`restoreItem`): the kit's
+ * current one, which for its maker is what they last saved, or on someone
+ * else's link-only kit the one they may take. From a maker they blocked it's
+ * the one they have, since a newer one is the maker's update (#1253).
+ */
+export async function restoredFrom(
+	ctx: QueryCtx,
+	kit: Doc<"kits">,
+	install: Doc<"kit_installs">
+): Promise<Doc<"kit_versions"> | null> {
+	if (await isBlocked(ctx, install.emotionalProfileId, kit)) {
+		return await ctx.db.get("kit_versions", install.versionId);
+	}
+	const saved =
+		kit.makerUserId === install.emotionalProfileId
+			? kit.pendingVersionId
+			: undefined;
+	const byLink =
+		kit.shelf === "none" && kit.makerUserId !== install.emotionalProfileId;
+	const current = byLink
+		? await versionForHolder(ctx, install)
+		: (saved ?? kit.liveVersionId);
+	return await ctx.db.get("kit_versions", current ?? install.versionId);
 }
 
 const actionOf = (item: KitItem) =>

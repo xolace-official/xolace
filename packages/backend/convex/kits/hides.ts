@@ -1,20 +1,21 @@
 import type { UserIdentity } from "convex/server";
-import type { Id } from "../_generated/dataModel";
+import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
+import { blockedAmong } from "./makerBlocks";
 
 /**
  * "Hide it from me", after reporting a kit (#1247): it's gone from the shelf and
  * a Xolacer's profile for them alone. A link still opens it, and their copy
- * stays theirs.
+ * stays theirs. `hiddenFor` adds the kits a block takes away (#1253).
  */
 
 /** More kits than anyone will report. */
 const HIDES_READ = 500;
 const BATCH = 50;
 
-export type HiddenKits = ReadonlySet<Id<"kits">>;
+type HiddenKits = ReadonlySet<Id<"kits">>;
 
-export async function hiddenBy(
+async function hiddenBy(
 	ctx: QueryCtx,
 	profileId: Id<"emotional_profiles">
 ): Promise<HiddenKits> {
@@ -27,16 +28,31 @@ export async function hiddenBy(
 	return new Set(hides.map(({ kitId }) => kitId));
 }
 
+export type IsHidden = (kit: Doc<"kits">) => boolean | Promise<boolean>;
+
+/**
+ * What the shelf and a Xolacer's profile leave out for someone: the kits they
+ * hid, and those of a maker they blocked (#1253).
+ */
+export async function hiddenFor(
+	ctx: QueryCtx,
+	profileId: Id<"emotional_profiles">
+): Promise<IsHidden> {
+	const hidden = await hiddenBy(ctx, profileId);
+	const blocked = await blockedAmong(ctx, profileId);
+	return (kit) => hidden.has(kit._id) || blocked(kit);
+}
+
 /** The same for whoever is signed in, who may have no account made yet. */
 export async function hiddenFrom(
 	ctx: QueryCtx,
 	{ tokenIdentifier }: UserIdentity
-): Promise<HiddenKits> {
+): Promise<IsHidden> {
 	const user = await ctx.db
 		.query("users")
 		.withIndex("by_token", (q) => q.eq("tokenIdentifier", tokenIdentifier))
 		.unique();
-	return user ? await hiddenBy(ctx, user.emotionalProfileId) : new Set();
+	return user ? await hiddenFor(ctx, user.emotionalProfileId) : () => false;
 }
 
 export async function hideKit(

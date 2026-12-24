@@ -11,14 +11,17 @@ import {
 	delistingOf,
 	delistKit,
 	endDelisting,
+	fromShelf,
 	upholdForItem,
 	waitsWithoutIt,
 } from "./delist";
 import { withdrawLink } from "./links";
-import { noteCopyTakenDown, noteStanding } from "./notices";
+import { dropNumbersNotice, noteCopyTakenDown, noteStanding } from "./notices";
 import { finishTakedown, purgeInstall, purgeItem } from "./purge";
 import { callOffReview } from "./reviews";
 import { pauseMaker } from "./standing";
+import { dropItemStats, dropStats } from "./stats";
+import { flagBanned } from "./watch";
 import { leaveShelf } from "./withdraw";
 
 /**
@@ -29,8 +32,8 @@ import { leaveShelf } from "./withdraw";
  * No copy of a kit taken down opens from the moment it is (`KEPT_FOR_COPIES`),
  * nor has an item that was (`itemTakenDown`), so the batches only clean up.
  *
- * A kit's numbers go with it: "answered" and "helped" are counted on the copies.
- * The table that sums them (#1254) deletes the kit's rows in `takeDownKit`.
+ * A kit's numbers go with it, and with an item how many felt worse after it
+ * (`./stats.ts`, #1254).
  */
 
 const COPIES = 25;
@@ -76,10 +79,16 @@ export async function takeDownKit(
 ): Promise<void> {
 	const at = Date.now();
 	const stands = await asOthersHad(ctx, kit);
-	await endDelisting(ctx, kit, at);
+	const onShelf = await fromShelf(ctx, kit);
+	const delisting = await endDelisting(ctx, kit, at);
+	if (onShelf) {
+		await flagBanned(ctx, kit._id, why.reason, delisting?.at ?? at);
+	}
 	await leaveShelf(ctx, kit, "taken_down");
 	await withdrawLink(ctx, kit._id);
 	await ctx.db.patch("kits", kit._id, { ...stands, makerTools: undefined });
+	await dropStats(ctx, kit._id);
+	await dropNumbersNotice(ctx, kit);
 	const takedownId = await ctx.db.insert("kit_takedowns", {
 		...why,
 		at,
@@ -111,6 +120,7 @@ export async function takeDownItem(
 	});
 	const itemsTakenDown = [...(before.itemsTakenDown ?? []), itemKey];
 	await ctx.db.patch("kits", before._id, { itemsTakenDown });
+	await dropItemStats(ctx, before._id, itemKey);
 	const kit: Doc<"kits"> = { ...before, itemsTakenDown };
 
 	const { liveVersionId } = await asOthersHad(ctx, kit);

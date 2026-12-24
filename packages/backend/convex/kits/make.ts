@@ -36,10 +36,10 @@ import {
 import { keptKit, needsFit, newKey, originKeys, stableKeys } from "./kept";
 import { lighterToday } from "./lighterToday";
 import { holdsTakenDown, itemTakenDown } from "./links";
-import { noteRemix } from "./notices";
 import { addMakerTools } from "./ownTools";
 import { keepsLive, ownKit } from "./read";
 import { isXolacerNow } from "./standing";
+import { countRemix } from "./stats";
 import { kitsEnabled } from "./switch";
 import { withoutTakenDown } from "./takenWords";
 import { moveMakersCopy, sameKit, sameWords } from "./updates";
@@ -382,7 +382,7 @@ export const save = mutation({
 		});
 		await awardAchievement(ctx, profile._id, "first-kit-made", now);
 		if (original) {
-			await noteRemix(ctx, original, kitId);
+			await countRemix(ctx, original, kitId);
 		}
 		await captureKit(ctx, "kit_made", profile._id, {
 			from: madeFromSent(args.from),

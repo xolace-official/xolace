@@ -27,7 +27,8 @@ export const YOUR_MADE: MadeRow[] = YOUR_INSTALLED.slice(0, 1).map(
 			maker: { type: "user" as const },
 			remixOf: {},
 		},
-		state: "draft",
+		numbers: { addedBand: 20, helpedTenths: 7 },
+		state: "listed",
 	})
 );
 

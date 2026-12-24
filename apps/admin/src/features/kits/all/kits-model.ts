@@ -1,4 +1,5 @@
 import type { api } from "@xolace/backend/api";
+import { KIT_NUMBERS } from "@xolace/backend/shared";
 import type { FunctionReturnType } from "convex/server";
 import { makerLine } from "../shelf-model";
 
@@ -74,6 +75,23 @@ export function takenBackLabel(times: number, entered: boolean): string {
 	return times === 1
 		? `${what} once`
 		: `${what} ${times}${times === TAKEN_BACK_SENT ? " or more" : ""} times`;
+}
+
+const people = (band: number) =>
+	band > KIT_NUMBERS.bandsTo ? `About ${band}` : `${band}+`;
+
+/** The numbers its maker sees, in the app's words. */
+export function shownNumbers(shown: StaffKit["stats"]["shown"]): string[] {
+	const { addedBand, helpedTenths, remixedBand } = shown ?? {};
+	return [
+		addedBand
+			? `${people(addedBand)} people have added it`
+			: `Fewer than ${KIT_NUMBERS.from} people have added it so far`,
+		...(helpedTenths
+			? [`About ${helpedTenths} in 10 who tried it say it helped`]
+			: []),
+		...(remixedBand ? [`Remixed by ${people(remixedBand).toLowerCase()}`] : []),
+	];
 }
 
 const SPACES = /\s+/;

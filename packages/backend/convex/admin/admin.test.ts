@@ -161,6 +161,11 @@ const SAMPLE_ARGS: Record<string, Record<string, unknown>> = {
 	"admin/kitTakedowns:lift": { kitId: "1kits" },
 	"admin/kitTakedowns:pause": { kitId: "1kits" },
 	"admin/kitTakedowns:takeDown": { kitId: "1kits", reason: "illegal" },
+	"admin/kitWatch:list": {
+		kind: "crisis",
+		now: 0,
+		paginationOpts: { cursor: null, numItems: 1 },
+	},
 	"admin/letters:decide": { decision: "dismiss", reviewId: "1letter_reviews" },
 	"admin/letters:liftPause": { pauseRef: "1letter_profiles" },
 	"admin/letters:listPauses": {},

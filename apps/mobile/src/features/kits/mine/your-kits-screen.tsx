@@ -13,7 +13,7 @@ import { KitRow } from "./kit-row";
 import { MakeOfferCard } from "./make-offer-card";
 import { ReviewNotices } from "./review-notices";
 import { useYourKitsScreen } from "./your-kits-data";
-import { type MadeRow, madeStateLabel } from "./your-kits-model";
+import { type MadeRow, madeLine } from "./your-kits-model";
 
 const PLUS = { android: "add", ios: "plus" } as const;
 const SEARCH = { android: "search", ios: "magnifyingglass" } as const;
@@ -57,11 +57,11 @@ function KitsYouMade({ made }: { made: MadeRow[] }) {
 			<AppText color="muted" variant="footnote">
 				{YOUR_KITS.made}
 			</AppText>
-			{made.map(({ kit, state }, i) => (
+			{made.map(({ kit, numbers, state }, i) => (
 				<KitRow
 					key={kit.id}
 					kit={kit}
-					line={madeStateLabel(state)}
+					line={madeLine({ numbers, state })}
 					onPress={() => actions.openKit(kit.id)}
 					testID={`your-kits-made-${i}`}
 				/>
@@ -76,7 +76,7 @@ function KitsYouMade({ made }: { made: MadeRow[] }) {
 	);
 }
 
-/** "Someone made their own kit from Exam night." No who, and nothing to open. */
+/** "Someone made their own kit from Exam night, and it's on the shelf." Never who. */
 function RemixNotices() {
 	const { remixed } = useYourKitsScreen();
 	return remixed.length > 0 ? (
@@ -93,7 +93,25 @@ function RemixNotices() {
 	) : null;
 }
 
-/** "Your kits" under You: the offer, notes on remixes, Kits you made, Installed, then "Find a kit". */
+/** "You can now see how Exam night is going." A tap opens it. */
+function NumbersNotices() {
+	const { actions, numbers } = useYourKitsScreen();
+	return numbers.map(({ id, kitId, kitName }, i) => (
+		<PressScale
+			accessibilityRole="button"
+			className="mb-2 rounded-card bg-surface p-4"
+			key={id}
+			onPress={() => actions.openKit(kitId)}
+			testID={`your-kits-numbers-${i}`}
+		>
+			<AppText color="muted" variant="footnote">
+				{YOUR_KITS.firstNumbers(kitName)}
+			</AppText>
+		</PressScale>
+	));
+}
+
+/** "Your kits" under You: the offer, notes on remixes and first numbers, Kits you made, Installed, then "Find a kit". */
 export function YourKitsScreen() {
 	const { actions, state } = useYourKitsScreen();
 	const header = (
@@ -127,6 +145,7 @@ export function YourKitsScreen() {
 			>
 				{state.offer ? <MakeOfferCard offer={state.offer} /> : null}
 				<ReviewNotices />
+				<NumbersNotices />
 				<RemixNotices />
 				<KitsYouMade made={state.made} />
 				<AppText color="muted" variant="footnote">

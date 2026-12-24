@@ -10,9 +10,9 @@ type AddResult = FunctionReturnType<typeof api.kits.install.add>;
 
 function toastAdded(result: AddResult, viewYourKits: () => void) {
 	if (!result.ok) {
-		toast(result.code === "closed" ? KIT_PAGE.closed : KIT_PAGE.add.failed, {
-			variant: "warning",
-		});
+		// Blocked since the page opened, it reads as gone, as its page then does.
+		const gone = result.code === "closed" || result.code === "blocked";
+		toast(gone ? KIT_PAGE.closed : KIT_PAGE.add.failed, { variant: "warning" });
 		return;
 	}
 	toast(result.existing ? KIT_PAGE.add.already : KIT_PAGE.add.added, {

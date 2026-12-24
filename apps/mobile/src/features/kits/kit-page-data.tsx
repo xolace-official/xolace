@@ -5,6 +5,8 @@ import type {
 	KitPageKit,
 } from "@/components/support-kit/support-kit-model";
 import type { KitPageFrom } from "@/lib/kit-analytics";
+import type { MakerBlock } from "./block/block-model";
+import type { HowItsGoing } from "./going/going-model";
 import type { DeviceFills } from "./items/device-fills";
 import type { ReachOutFill } from "./items/plain-item-model";
 import type {
@@ -43,12 +45,16 @@ export type KitPageState =
 			contacts: DeviceFills;
 			/** What a remix of theirs has from something taken down since: only they can use it (#1248). */
 			heldBack?: HeldBackKit;
+			/** A kit of theirs others could have added: its numbers, as of Monday (#1254). */
+			howItsGoing?: HowItsGoing;
 			/** Their copy, once they've added the kit; null before. */
 			installed: InstalledKit | null;
 			isMaker: boolean;
 			kit: KitPageKit;
 			/** Shared by link, and never checked by Xolace. */
 			linkOnly: boolean;
+			/** Who made it, when they may block that person or did (#1253). */
+			makerBlock?: MakerBlock;
 			/** A kit of theirs no one else ever had: removing it deletes it. */
 			neverShared: boolean;
 			/** A shelf kit of theirs, closed to anyone new: nothing in it opens (#1245). */
@@ -77,6 +83,8 @@ export interface KitPageScreenData {
 		add: () => void;
 		/** Opens the note to the team about a rejection (#1245). */
 		appeal: () => void;
+		/** Blocks the person who made it, after the menu's confirm (#1253). */
+		blockMaker: () => void;
 		/** "I did it" on a plain item: marks its tool used. */
 		didIt: (item: KitPageItem) => void;
 		/** Opens the sheet that fills (or changes) a reach out slot. */
@@ -90,6 +98,8 @@ export interface KitPageScreenData {
 		openMaker: () => void;
 		/** Opens what the item points at; a no-op for one that opens nothing. */
 		openItem: (item: KitPageItem) => void;
+		/** Opens a kit someone made from theirs, on the shelf (#1254). */
+		openRemix: (kitId: string) => void;
 		/** Opens the shelf consent (#1244): "Put it on the shelf". */
 		putOnShelf: () => void;
 		/** Opens the maker on this kit's items (#1239): "Make your own from this". */
@@ -123,6 +133,7 @@ export interface KitPageScreenData {
 		takeBack: () => void;
 		/** An item they edited goes back to the maker's words, after the card's confirm. */
 		takeMakers: (item: KitPageItem) => void;
+		unblockMaker: () => void;
 		/** "Your kits" under You. */
 		viewYourKits: () => void;
 	};

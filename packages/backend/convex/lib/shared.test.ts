@@ -207,6 +207,10 @@ describe("lib/shared, the values every client bundles", () => {
 			    "stepMaxChars": 140,
 			    "stepsMax": 6,
 			  },
+			  "KIT_NUMBERS": {
+			    "bandsTo": 50,
+			    "from": 5,
+			  },
 			  "KIT_PARTNER_LIMITS": {
 			    "keptAtMaxChars": 200,
 			    "nameMaxChars": 60,
@@ -269,6 +273,10 @@ describe("lib/shared, the values every client bundles", () => {
 			  "KIT_TIMER_MINUTES": {
 			    "max": 120,
 			    "min": 1,
+			  },
+			  "KIT_WATCH": {
+			    "crisisWithinHours": 24,
+			    "heavierPeople": 3,
 			  },
 			  "KIT_WHY_REASONS": {
 			    "child_safety": "It puts children or teens at risk",

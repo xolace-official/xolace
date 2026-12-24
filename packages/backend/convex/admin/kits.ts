@@ -30,6 +30,7 @@ import {
 	staffDelisting,
 	staffDelistingValidator,
 } from "./kitReports";
+import { staffStats, staffStatsValidator } from "./kitStats";
 import { staffTakedowns, staffTakedownValidator } from "./kitTakedowns";
 import {
 	staffMaker,
@@ -437,7 +438,7 @@ async function reviewsOf(ctx: QueryCtx, kit: Doc<"kits">) {
 }
 
 /** What the list calls a kit: the version on the shelf or delisted, else the last staff may read. */
-async function staffLiveVersion(
+export async function staffLiveVersion(
 	ctx: QueryCtx,
 	kit: Doc<"kits">
 ): Promise<Doc<"kit_versions"> | null | undefined> {
@@ -485,6 +486,7 @@ export const get = adminQuery({
 			reviews: reviews.map(staffReview),
 			shelf: kit.shelf,
 			state: await madeState(ctx, kit),
+			stats: await staffStats(ctx, kit),
 			takedowns: await staffTakedowns(ctx, kit),
 			takenBack: takenBack.map(staffReview),
 			versions,
@@ -508,6 +510,7 @@ export const get = adminQuery({
 			reviews: v.array(staffReviewValidator),
 			shelf: shelfStateValidator,
 			state: v.string(),
+			stats: staffStatsValidator,
 			/** Of the whole kit or an item of it, newest first (#1248). */
 			takedowns: v.array(staffTakedownValidator),
 			/** Sent and taken back before anyone decided; the last ones only. */

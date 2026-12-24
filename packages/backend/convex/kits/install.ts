@@ -27,24 +27,22 @@ import {
 	itemChangeResult,
 	KEPT_FOR_COPIES,
 	makersItem,
+	refused,
 	theirInstalledItem,
 	unavailable,
 } from "./installItems";
-import {
-	itemTakenDown,
-	linkedKit,
-	linkOnlyTo,
-	mayAddBack,
-	restoredFrom,
-} from "./links";
+import { itemTakenDown, linkedKit, linkOnlyTo, mayAddBack } from "./links";
+import { isBlocked } from "./makerBlocks";
 import { keepMakerTools, takeMakerTools } from "./ownTools";
 import { purgeInstall, purgeItem } from "./purge";
 import { clientItem, listedKit, ownKit } from "./read";
+import { countAdded } from "./stats";
 import { kitsEnabled } from "./switch";
 import {
 	changesTo,
 	moveTo,
 	newerVersion,
+	restoredFrom,
 	takeMakersWords,
 	theirCopy,
 } from "./updates";
@@ -165,7 +163,8 @@ const possibleSource = (
  * link opens (#1240). Their own comes as they last saved it. A maker adding their own back gets the tools it stood for
  * again, not copies. A kit Xolace hasn't checked is added only with
  * `acknowledgedUnreviewed`, each time: else `needs_acknowledgement`. Refused
- * with `closed` when kits are switched off or neither opens a kit.
+ * with `closed` when kits are switched off or neither opens a kit, and with
+ * `blocked` when they blocked its maker (#1253).
  */
 export const add = mutation({
 	args: {
@@ -200,6 +199,9 @@ export const add = mutation({
 		if (!listed) {
 			return closed;
 		}
+		if (await isBlocked(ctx, profile._id, listed.kit)) {
+			return refused("blocked");
+		}
 		if (
 			linkOnlyTo(listed.kit, listed.version, profile._id) &&
 			!acknowledgedUnreviewed
@@ -217,8 +219,9 @@ export const add = mutation({
 			source,
 		});
 		await awardAchievement(ctx, profile._id, "first-kit", now);
-		// The maker's own copy sends nothing (#1223).
+		// The maker's own copy sends nothing (#1223) and counts for nothing.
 		if (listed.kit.makerUserId !== profile._id) {
+			await countAdded(ctx, listed.kit);
 			await captureKit(ctx, "kit_installed", profile._id, {
 				...(source ? { install_source: source } : {}),
 				item_count: items.length,
@@ -235,7 +238,11 @@ export const add = mutation({
 			ok: v.literal(true),
 		}),
 		v.object({
-			code: v.union(v.literal("closed"), v.literal("needs_acknowledgement")),
+			code: v.union(
+				v.literal("blocked"),
+				v.literal("closed"),
+				v.literal("needs_acknowledgement")
+			),
 			ok: v.literal(false),
 		})
 	),

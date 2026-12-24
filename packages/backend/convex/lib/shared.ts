@@ -515,6 +515,20 @@ export const KIT_SHELF_LIMITS = {
 	titleMaxChars: 40,
 } as const;
 
+/**
+ * How a kit's maker reads its people (#1254): from `from` of them, as the band they
+ * fill, and past `bandsTo` to the nearest 10.
+ */
+export const KIT_NUMBERS = { bandsTo: 50, from: 5 } as const;
+
+/** What admin's Watch flags for the team to look at (#1255): neither stops anything. */
+export const KIT_WATCH = {
+	/** A crisis this near a stress experiment, before or after it. */
+	crisisWithinHours: 24,
+	/** An item this many people felt worse after. */
+	heavierPeople: 3,
+} as const;
+
 /** The fixed set of kit covers, by key; an app draws a key it doesn't know as the first. */
 export const KIT_COVER_KEYS = [
 	"dawn",

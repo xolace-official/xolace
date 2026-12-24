@@ -746,13 +746,16 @@ describe("a kit link that comes in", () => {
 		expect(await opens()).toBe(false);
 		// A phone whose clock runs ahead waits as long as anyone's.
 		expect(await opens(NOW + 72 * HOUR)).toBe(false);
+		// Nor does one that sends no real time.
+		expect(await opens(Number.NaN)).toBe(false);
 		vi.setSystemTime(NOW + 72 * HOUR);
 		expect(await opens(NOW + 72 * HOUR)).toBe(true);
 	});
 
 	it("is asked for after onboarding only with kits on and no safeguard", async () => {
 		const { friend } = await setUp();
-		const asks = () => friend.t.query(api.kits.share.asksForLink, { now: NOW });
+		const asks = (now = NOW) =>
+			friend.t.query(api.kits.share.asksForLink, { now });
 		expect(await asks()).toBe(true);
 		vi.stubEnv("KITS_ENABLED", "false");
 		expect(await asks()).toBe(false);
@@ -762,6 +765,7 @@ describe("a kit link that comes in", () => {
 			safeguardLevel: "elevated",
 		});
 		expect(await asks()).toBe(false);
+		expect(await asks(Number.NaN)).toBe(false);
 	});
 
 	/** An add of a kit someone else made, now on the shelf: what the copy keeps and what's sent. */

@@ -3,7 +3,7 @@ import type { QueryCtx } from "../_generated/server";
 
 /** Nobody decides on a kit they made or entered (#1244, #1246, #1247). */
 
-type AdminCtx = QueryCtx & {
+export type AdminCtx = QueryCtx & {
 	identity: { subject: string; tokenIdentifier: string };
 };
 

@@ -977,6 +977,11 @@ describe("what a user is told of their week (#1336)", () => {
 
 		vi.setSystemTime(made + WEEK - 1);
 		expect(await week(user)).toMatchObject({ status: "used" });
+		// Sent no real time, it's answered for the server's.
+		expect(await week(user, Number.NaN)).toMatchObject({
+			now: made + WEEK - 1,
+			status: "used",
+		});
 		vi.setSystemTime(made + WEEK);
 		expect(await week(user)).toEqual({ status: "open" });
 	});

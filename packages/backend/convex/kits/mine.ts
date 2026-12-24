@@ -1,7 +1,8 @@
-import { v } from "convex/values";
+import { type Infer, v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import { type QueryCtx, query } from "../_generated/server";
 import { requireAuth } from "../lib/auth";
+import { madeNumbersValidator, numbersOf } from "./howItsGoing";
 import { sentLinkOf } from "./links";
 import { neverShared } from "./neverShared";
 import { type KitCard, kitCard, savedVersion } from "./read";
@@ -153,15 +154,21 @@ export const made = query({
 			.withIndex("by_maker", (q) => q.eq("makerUserId", profile._id))
 			.order("desc")
 			.take(INSTALLS_SHOWN);
-		const shown: { kit: KitCard; state: string }[] = [];
+		const shown: {
+			kit: KitCard;
+			numbers?: Infer<typeof madeNumbersValidator>;
+			state: string;
+		}[] = [];
 		for (const kit of kits) {
 			const version = await savedVersion(ctx, kit);
 			if (version) {
+				const numbers = await numbersOf(ctx, kit);
 				shown.push({
 					kit: await kitCard(ctx, kit, version, {
 						id: profile._id,
 						install: null,
 					}),
+					...(numbers ? { numbers } : {}),
 					state: await madeState(ctx, kit),
 				});
 			}
@@ -170,7 +177,14 @@ export const made = query({
 	},
 	returns: v.union(
 		v.null(),
-		v.array(v.object({ kit: kitCardValidator, state: v.string() }))
+		v.array(
+			v.object({
+				kit: kitCardValidator,
+				/** Of one others could have added, as of Monday (#1254). */
+				numbers: v.optional(madeNumbersValidator),
+				state: v.string(),
+			})
+		)
 	),
 });
 

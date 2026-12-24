@@ -4,7 +4,9 @@ import { router, useIsPreview } from "expo-router";
 import { usePostHog } from "posthog-react-native";
 import { useEffect, useRef } from "react";
 import { DAY_MS, useQueryNow } from "@/lib/convex/use-query-now";
+import { playSoftPress } from "@/lib/haptics";
 import { type KitPageFrom, trackKitPageOpened } from "@/lib/kit-analytics";
+import { useBlockMaker } from "./block/use-block-maker";
 import { staleFills } from "./items/device-fills";
 import { forgetContacts, useReachOutMemory } from "./items/reach-out-memory";
 import { useOpenKitItem } from "./items/use-open-kit-item";
@@ -51,6 +53,7 @@ export function useKitPage(at: KitAt, from: KitPageFrom): KitPageScreenData {
 	const fix = useFixKit(read.phase === "ready" ? read.kit.id : null);
 	const stopSharing = useStopSharing();
 	const review = useTakeBack();
+	const { blockMaker, unblockMaker } = useBlockMaker(which, read);
 	const state =
 		read.phase === "ready"
 			? { ...read, changing: changes.changing, takingBack: review.busy }
@@ -106,6 +109,7 @@ export function useKitPage(at: KitAt, from: KitPageFrom): KitPageScreenData {
 					});
 				}
 			},
+			blockMaker,
 			didIt: plain.didIt,
 			editItem: ({ itemKey }) => {
 				if (read.phase === "ready") {
@@ -133,6 +137,10 @@ export function useKitPage(at: KitAt, from: KitPageFrom): KitPageScreenData {
 						pathname: "/xolacer/[profileId]",
 					});
 				}
+			},
+			openRemix: (kitId) => {
+				playSoftPress();
+				router.push({ params: { kitId }, pathname: "/kits/[kitId]" });
 			},
 			putOnShelf: () => {
 				if (read.phase === "ready") {
@@ -181,6 +189,7 @@ export function useKitPage(at: KitAt, from: KitPageFrom): KitPageScreenData {
 				}
 			},
 			takeMakers: changes.takeMakers,
+			unblockMaker,
 			viewYourKits,
 		},
 		fix,

@@ -9,6 +9,7 @@ import {
 } from "../_generated/server";
 import { requireAuth } from "../lib/auth";
 import { beingErased } from "../memory/items";
+import { remixesTold } from "./howItsGoing";
 import { itemNamed } from "./installItems";
 import { noticeOf } from "./reviews";
 import { kitsEnabled } from "./switch";
@@ -27,53 +28,57 @@ import {
 const NOTICES_SHOWN = 20;
 const BATCH = 50;
 
-/** Whether they have another kit made from this one, besides `madeId`. */
-async function remixedBefore(
+/** One for the kit's maker: none for a team or partner kit, or while their account is erased. */
+async function noteMaker(
 	ctx: MutationCtx,
-	profileId: Id<"emotional_profiles">,
-	originalId: Id<"kits">,
-	madeId: Id<"kits">
-): Promise<boolean> {
-	for await (const made of ctx.db
-		.query("kits")
-		.withIndex("by_maker", (q) => q.eq("makerUserId", profileId))) {
-		if (made.remixOfKitId === originalId && made._id !== madeId) {
-			return true;
-		}
+	{ _id: kitId, makerUserId }: Doc<"kits">,
+	kind: "first_numbers" | "remixed"
+): Promise<void> {
+	if (makerUserId && !(await beingErased(ctx, makerUserId))) {
+		await ctx.db.insert("kit_notices", {
+			createdAt: Date.now(),
+			emotionalProfileId: makerUserId,
+			kind,
+			kitId,
+		});
 	}
-	return false;
 }
 
 /**
- * Someone made their own kit from `original`: a note to its maker, never saying
- * who. Each save makes a new kit, so it's the first from their copy that counts:
- * saving over and over can't add up, nor can removing `original` and adding it
- * again while they keep a remix of it. None for a team or partner kit, for a
- * maker remixing their own, or for one whose account is being erased.
+ * A kit is on the shelf for the first time: when it was made from another, a note
+ * to that one's maker, never saying who (#1196). One kept private or shared by link
+ * sends none, or its maker could count people their numbers don't show yet.
  */
-export async function noteRemix(
+export async function noteRemixListed(
 	ctx: MutationCtx,
-	{ install, kit }: { install: Doc<"kit_installs">; kit: Doc<"kits"> },
-	/** The kit they just made from it. */
-	madeId: Id<"kits">
+	remixId: Id<"kits">
 ): Promise<void> {
-	const maker = kit.makerUserId;
-	if (
-		!maker ||
-		maker === install.emotionalProfileId ||
-		install.remixNoted ||
-		(await remixedBefore(ctx, install.emotionalProfileId, kit._id, madeId)) ||
-		(await beingErased(ctx, maker))
-	) {
+	const remix = await ctx.db.get("kits", remixId);
+	if (!remix?.remixOfKitId) {
 		return;
 	}
-	await ctx.db.patch("kit_installs", install._id, { remixNoted: true });
-	await ctx.db.insert("kit_notices", {
-		createdAt: Date.now(),
-		emotionalProfileId: maker,
-		kind: "remixed",
-		kitId: kit._id,
-	});
+	const original = await ctx.db.get("kits", remix.remixOfKitId);
+	if (!original?.makerUserId) {
+		return;
+	}
+	const told = await remixesTold(ctx, original, original.makerUserId);
+	if (await told?.(remix)) {
+		await noteMaker(ctx, original, "remixed");
+	}
+}
+
+/**
+ * A kit's numbers show for the first time (#1254): to its maker, here alone. A
+ * number is never pushed.
+ */
+export async function noteFirstNumbers(
+	ctx: MutationCtx,
+	kitId: Id<"kits">
+): Promise<void> {
+	const kit = await ctx.db.get("kits", kitId);
+	if (kit) {
+		await noteMaker(ctx, kit, "first_numbers");
+	}
 }
 
 /** What a review decided, for the kit's maker: here, and a push that says only that there's news. */
@@ -137,19 +142,41 @@ export async function noteStanding(
 	}
 }
 
-/** The pause they haven't heard of yet is over: nothing to say. */
-export async function dropPauseNotices(
+/** The unseen ones that say something no longer so. */
+async function dropUnseen(
 	ctx: MutationCtx,
-	profileId: Id<"emotional_profiles">
+	profileId: Id<"emotional_profiles">,
+	stale: (notice: Doc<"kit_notices">) => boolean
 ): Promise<void> {
-	for await (const { _id, kind } of ctx.db
+	for await (const notice of ctx.db
 		.query("kit_notices")
 		.withIndex("by_emotionalProfileId_and_seenAt", (q) =>
 			q.eq("emotionalProfileId", profileId).eq("seenAt", undefined)
 		)) {
-		if (kind === "submissions_paused") {
-			await ctx.db.delete("kit_notices", _id);
+		if (stale(notice)) {
+			await ctx.db.delete("kit_notices", notice._id);
 		}
+	}
+}
+
+/** The pause they haven't heard of yet is over: nothing to say. */
+export const dropPauseNotices = async (
+	ctx: MutationCtx,
+	profileId: Id<"emotional_profiles">
+) =>
+	await dropUnseen(ctx, profileId, ({ kind }) => kind === "submissions_paused");
+
+/** The kit was taken down, and its numbers with it: none to go and see. */
+export async function dropNumbersNotice(
+	ctx: MutationCtx,
+	{ _id, makerUserId }: Doc<"kits">
+): Promise<void> {
+	if (makerUserId) {
+		await dropUnseen(
+			ctx,
+			makerUserId,
+			({ kind, kitId }) => kind === "first_numbers" && kitId === _id
+		);
 	}
 }
 

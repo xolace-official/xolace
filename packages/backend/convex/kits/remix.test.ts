@@ -1,15 +1,16 @@
 // @vitest-environment edge-runtime
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import rateLimiterSchema from "../../node_modules/@convex-dev/rate-limiter/src/component/schema";
-import { api, internal } from "../_generated/api";
+import { api } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import { asNewUser, type SeededUser } from "../test/harness.helpers";
 import type { FakeRagEntry } from "../test/mocks.helpers";
 import type { KitItem, MadeItem } from "./validators";
 
 /**
- * Remixing a kit (#1239): what the draft starts from, who it credits, the quiet
- * note to the original's maker, and a maker's piece played by whoever has it.
+ * Remixing a kit (#1239): what the draft starts from, who it credits, and a
+ * maker's piece played by whoever has it. The note to the original's maker:
+ * `./remixNote.test.ts`.
  */
 
 const store = vi.hoisted(() => new Map<string, FakeRagEntry>());
@@ -409,71 +410,6 @@ describe("a remix's credit", () => {
 		expect(
 			captured.filter((c) => c.event === "kit_made").map((c) => c.properties)
 		).toEqual([{ from: "remix", prompted: false }]);
-	});
-});
-
-describe("the note to the original's maker", () => {
-	it("comes once per person however often they save, says nothing of who, and goes once seen", async () => {
-		const { kitId, maker, remixer } = await setUp();
-		await remixed(remixer, kitId);
-		expect(await remix(remixer, kitId)).toMatchObject({ ok: true });
-		const other = await asNewUser(3, maker.root);
-		await remixed(other, kitId);
-
-		const notices = await maker.t.query(api.kits.notices.list, {});
-		expect(notices).toEqual([
-			{
-				id: expect.any(String),
-				kind: "remixed",
-				kitId,
-				kitName: "Exam night",
-			},
-			{
-				id: expect.any(String),
-				kind: "remixed",
-				kitId,
-				kitName: "Exam night",
-			},
-		]);
-		expect(await remixer.t.query(api.kits.notices.list, {})).toEqual([]);
-
-		const noticeIds = notices.map((n) => n.id);
-		await remixer.t.mutation(api.kits.notices.markSeen, { noticeIds });
-		expect(await maker.t.query(api.kits.notices.list, {})).toHaveLength(2);
-		await maker.t.mutation(api.kits.notices.markSeen, { noticeIds });
-		expect(await maker.t.query(api.kits.notices.list, {})).toEqual([]);
-
-		// Seen, and still not told again by someone who already counted.
-		await remix(remixer, kitId);
-		expect(await maker.t.query(api.kits.notices.list, {})).toEqual([]);
-	});
-
-	it("doesn't come again after they remove the kit and add it back", async () => {
-		const { kitId, maker, remixer } = await setUp();
-		const installId = await install(remixer, kitId);
-		expect(await remix(remixer, kitId)).toMatchObject({ ok: true });
-		expect(await maker.t.query(api.kits.notices.list, {})).toHaveLength(1);
-		await remixer.t.mutation(api.kits.install.uninstall, { installId });
-		await remixer.root.finishAllScheduledFunctions(vi.runAllTimers);
-
-		await remixed(remixer, kitId);
-		expect(await maker.t.query(api.kits.notices.list, {})).toHaveLength(1);
-	});
-
-	it("doesn't come for a maker's own remix, and the data wipe takes them", async () => {
-		const { kitId, maker, remixer } = await setUp();
-		await remixed(maker, kitId);
-		expect(await maker.t.query(api.kits.notices.list, {})).toEqual([]);
-
-		await remixed(remixer, kitId);
-		await maker.root.mutation(internal.jobs.dataWipe.wipe, {
-			emotionalProfileId: maker.profileId,
-		});
-		await maker.root.finishAllScheduledFunctions(vi.runAllTimers);
-		const left = await maker.root.run((ctx) =>
-			ctx.db.query("kit_notices").collect()
-		);
-		expect(left).toEqual([]);
 	});
 });
 

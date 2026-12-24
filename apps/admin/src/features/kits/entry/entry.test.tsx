@@ -120,6 +120,15 @@ const staffKit = (more: Partial<StaffKit> = {}): StaffKit => ({
 	],
 	shelf: "listed",
 	state: "listed",
+	stats: {
+		added: 0,
+		answered: 0,
+		heavier: 0,
+		heavierItems: [],
+		helped: 0,
+		notHelped: 0,
+		remixed: 0,
+	},
 	takedowns: [],
 	takenBack: [],
 	versions: [
