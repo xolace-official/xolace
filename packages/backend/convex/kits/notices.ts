@@ -27,53 +27,42 @@ import {
 const NOTICES_SHOWN = 20;
 const BATCH = 50;
 
-/** Whether they have another kit made from this one, besides `madeId`. */
-async function remixedBefore(
-	ctx: MutationCtx,
-	profileId: Id<"emotional_profiles">,
-	originalId: Id<"kits">,
-	madeId: Id<"kits">
-): Promise<boolean> {
-	for await (const made of ctx.db
-		.query("kits")
-		.withIndex("by_maker", (q) => q.eq("makerUserId", profileId))) {
-		if (made.remixOfKitId === originalId && made._id !== madeId) {
-			return true;
-		}
-	}
-	return false;
-}
-
 /**
- * Someone made their own kit from `original`: a note to its maker, never saying
- * who. Each save makes a new kit, so it's the first from their copy that counts:
- * saving over and over can't add up, nor can removing `original` and adding it
- * again while they keep a remix of it. None for a team or partner kit, for a
- * maker remixing their own, or for one whose account is being erased.
+ * Someone made their own kit from this one, for the first time (`countRemix`): a
+ * note to its maker, never saying who. None for a team or partner kit, or for a
+ * maker whose account is being erased.
  */
 export async function noteRemix(
 	ctx: MutationCtx,
-	{ install, kit }: { install: Doc<"kit_installs">; kit: Doc<"kits"> },
-	/** The kit they just made from it. */
-	madeId: Id<"kits">
+	{ _id: kitId, makerUserId }: Doc<"kits">
 ): Promise<void> {
-	const maker = kit.makerUserId;
-	if (
-		!maker ||
-		maker === install.emotionalProfileId ||
-		install.remixNoted ||
-		(await remixedBefore(ctx, install.emotionalProfileId, kit._id, madeId)) ||
-		(await beingErased(ctx, maker))
-	) {
-		return;
+	if (makerUserId && !(await beingErased(ctx, makerUserId))) {
+		await ctx.db.insert("kit_notices", {
+			createdAt: Date.now(),
+			emotionalProfileId: makerUserId,
+			kind: "remixed",
+			kitId,
+		});
 	}
-	await ctx.db.patch("kit_installs", install._id, { remixNoted: true });
-	await ctx.db.insert("kit_notices", {
-		createdAt: Date.now(),
-		emotionalProfileId: maker,
-		kind: "remixed",
-		kitId: kit._id,
-	});
+}
+
+/**
+ * A kit's numbers show for the first time (#1254): to its maker, here alone. A
+ * number is never pushed.
+ */
+export async function noteFirstNumbers(
+	ctx: MutationCtx,
+	kitId: Id<"kits">
+): Promise<void> {
+	const maker = (await ctx.db.get("kits", kitId))?.makerUserId;
+	if (maker && !(await beingErased(ctx, maker))) {
+		await ctx.db.insert("kit_notices", {
+			createdAt: Date.now(),
+			emotionalProfileId: maker,
+			kind: "first_numbers",
+			kitId,
+		});
+	}
 }
 
 /** What a review decided, for the kit's maker: here, and a push that says only that there's news. */
@@ -245,6 +234,10 @@ export const list = query({
 		for (const notice of unseen) {
 			const { _id, kind, kitId } = notice;
 			const kit = await ctx.db.get("kits", kitId);
+			// Its numbers went with it.
+			if (kind === "first_numbers" && kit?.shelf === "taken_down") {
+				continue;
+			}
 			const versionId = notice.versionId ?? kit?.liveVersionId;
 			const version = versionId
 				? await ctx.db.get("kit_versions", versionId)

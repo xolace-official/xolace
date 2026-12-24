@@ -63,7 +63,7 @@ export async function clientMaker(
  * kit is on the shelf, reviewed. Link-only, taken down, withdrawn or delisted,
  * its name must not reach anyone through a remix (#1194).
  */
-const mayBeNamed = (original: Doc<"kits">): boolean =>
+export const mayBeNamed = (original: Doc<"kits">): boolean =>
 	original.shelf === "listed";
 
 /**

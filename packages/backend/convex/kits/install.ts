@@ -36,6 +36,7 @@ import { isBlocked } from "./makerBlocks";
 import { keepMakerTools, takeMakerTools } from "./ownTools";
 import { purgeInstall, purgeItem } from "./purge";
 import { clientItem, listedKit, ownKit } from "./read";
+import { countAdded } from "./stats";
 import { kitsEnabled } from "./switch";
 import {
 	changesTo,
@@ -218,8 +219,9 @@ export const add = mutation({
 			source,
 		});
 		await awardAchievement(ctx, profile._id, "first-kit", now);
-		// The maker's own copy sends nothing (#1223).
+		// The maker's own copy sends nothing (#1223) and counts for nothing.
 		if (listed.kit.makerUserId !== profile._id) {
+			await countAdded(ctx, listed.kit);
 			await captureKit(ctx, "kit_installed", profile._id, {
 				...(source ? { install_source: source } : {}),
 				item_count: items.length,

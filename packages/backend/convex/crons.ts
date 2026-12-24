@@ -163,6 +163,13 @@ crons.cron(
 );
 
 crons.cron(
+	"round kit numbers for their makers",
+	"0 4 * * 1",
+	internal.kits.statsSnapshot.take,
+	{}
+);
+
+crons.cron(
 	"nightly daily quotes",
 	"0 0 * * *",
 	internal.jobs.quotesGenerator.generateForNextBatch,

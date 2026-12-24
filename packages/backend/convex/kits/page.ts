@@ -8,6 +8,7 @@ import { memoryAccess } from "../memory/gate";
 import { xolacerOpenTo } from "../xolacerChat";
 import { contentAvailable } from "./content";
 import { delistingOf } from "./delist";
+import { howItsGoing, howItsGoingValidator } from "./howItsGoing";
 import {
 	installedReachOut,
 	installedReachOutValidator,
@@ -296,6 +297,8 @@ const pageFields = {
 	 * it's theirs to use, and goes to no one else until that's out (#1248).
 	 */
 	heldBack: v.optional(heldBackValidator),
+	/** A kit of theirs that others could have added: its numbers, as of Monday (#1254). */
+	howItsGoing: v.optional(howItsGoingValidator),
 	/** Their copy, when they've added the kit. */
 	installed: v.optional(
 		v.object({
@@ -615,6 +618,7 @@ export const get = query({
 			viewerId: profile._id,
 		});
 		const makerBlock = await makerBlockFor(ctx, profile._id, kit, maker);
+		const going = isMaker ? await howItsGoing(ctx, kit, profile._id) : null;
 		const removed = install ? await removedItems(ctx, kit, install) : null;
 		return {
 			...(await remixable(ctx, shown, profile._id)),
@@ -650,6 +654,7 @@ export const get = query({
 				version: version.number,
 			},
 			...makers,
+			...(going ? { howItsGoing: going } : {}),
 			...(maker.type === "xolacer"
 				? await xolacerBehind(ctx, kit, profile._id)
 				: {}),
