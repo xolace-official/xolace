@@ -83,7 +83,10 @@ interface OutreachEvents {
 	outreach_routed: {
 		channel?: OutreachChannel;
 		intent: OutreachIntent;
-		/** On an event check-in queued as a push that says there's one thing to try (#1252). */
+		/**
+		 * An event check-in queued as a push with the kit hint (#1252). Not that
+		 * the hint was said: sending may drop it, or fall back to Telegram.
+		 */
 		kit_hint?: true;
 		outcome: "routed" | "deferred" | "suppressed" | "no_channel";
 		passed_event?: "named" | "unnamed";

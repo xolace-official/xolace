@@ -14,6 +14,7 @@ import { checkInDueAt, plusDays } from "../memory/eventPolicy";
 import {
 	anchoredChain,
 	anchoredMoment,
+	anchoredTool,
 	type MemoryAccess,
 	memoryAccess,
 	reachableItem,
@@ -238,6 +239,28 @@ export async function checkInCard(
 }
 
 /**
+ * What the push's hint fitted to this same card (#1252), so opening it needn't
+ * search again: those still theirs, since a kit may have gone while it waited.
+ */
+async function hintedFit(
+	ctx: QueryCtx,
+	{ emotionalProfileId, kitHint }: Doc<"outreach">,
+	now: number
+): Promise<Pick<Doc<"follow_up_cards">, "fittingTools">> {
+	if (!kitHint) {
+		return {};
+	}
+	const access = await memoryAccess(ctx, emotionalProfileId, "followUp");
+	const held: Id<"memory_items">[] = [];
+	for (const id of kitHint) {
+		if (await anchoredTool(ctx, access, id, now)) {
+			held.push(id);
+		}
+	}
+	return held.length > 0 ? { fittingTools: held } : {};
+}
+
+/**
  * The card an event check-in opens as it's delivered, made or reused: an
  * open card already on the same event and day (a session's) is the one it
  * opens. Null when it opens none: an outreach queued before cards, or an
@@ -282,6 +305,7 @@ export async function openEventCheckInCard(
 	}
 	const cardId = await ctx.db.insert("follow_up_cards", {
 		...card.fields,
+		...(await hintedFit(ctx, outreach, now)),
 		createdAt: now,
 		readyAt: now,
 	});

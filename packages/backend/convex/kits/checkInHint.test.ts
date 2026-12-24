@@ -22,8 +22,11 @@ interface Push {
 }
 const h = vi.hoisted(() => ({
 	captured: [] as Captured[],
+	embeds: 0,
+	lookUpFails: false,
 	pushes: [] as Push[],
-	searchHangs: false,
+	search: "works" as "works" | "hangs" | "throws",
+	searches: 0,
 }));
 const store = vi.hoisted(() => new Map<string, FakeRagEntry>());
 const mocks = vi.hoisted(() => () => import("../test/mocks.helpers"));
@@ -35,20 +38,44 @@ vi.mock("../posthog", () => ({
 		},
 	},
 }));
-vi.mock("../lib/pushNotifications", async (orig) => ({
-	...(await orig<typeof import("../lib/pushNotifications")>()),
-	sendPushToProfile: (_ctx: unknown, args: Push) => {
-		h.pushes.push(args);
-		return Promise.resolve(1);
-	},
-}));
+vi.mock("../lib/pushNotifications", async (orig) => {
+	const real = await orig<typeof import("../lib/pushNotifications")>();
+	return {
+		...real,
+		profilePushDevices: (
+			...args: Parameters<typeof real.profilePushDevices>
+		) => {
+			if (h.lookUpFails) {
+				throw new Error("the look-up failed");
+			}
+			return real.profilePushDevices(...args);
+		},
+		sendPushToProfile: (_ctx: unknown, args: Push) => {
+			h.pushes.push(args);
+			return Promise.resolve(1);
+		},
+	};
+});
+vi.mock("../ai/helpers/embedQuery", async (orig) => {
+	const real = await orig<typeof import("../ai/helpers/embedQuery")>();
+	const embedQuery = (query: string | number[]) => {
+		h.embeds += 1;
+		return real.embedQuery(query);
+	};
+	return { embedQuery };
+});
 vi.mock("../lib/aggregates", async () => (await mocks()).aggregatesMock());
 vi.mock("../rag", async () => {
 	const fake = (await mocks()).ragFake(store);
-	const search = (...args: Parameters<typeof fake.rag.search>) =>
-		h.searchHangs
+	const search = (...args: Parameters<typeof fake.rag.search>) => {
+		h.searches += 1;
+		if (h.search === "throws") {
+			throw new Error("the search is down");
+		}
+		return h.search === "hangs"
 			? new Promise<never>(() => undefined)
 			: fake.rag.search(...args);
+	};
 	return { ...fake, rag: { ...fake.rag, search } };
 });
 vi.mock("../revenuecat", async () => (await mocks()).revenuecatMock(false));
@@ -96,7 +123,10 @@ beforeEach(async () => {
 	store.clear();
 	h.captured = [];
 	h.pushes = [];
-	h.searchHangs = false;
+	h.embeds = 0;
+	h.lookUpFails = false;
+	h.search = "works";
+	h.searches = 0;
 	vi.useFakeTimers();
 	vi.setSystemTime(NINE - DAY);
 	u = await asNewUser();
@@ -320,11 +350,15 @@ describe.each([
 			expect.objectContaining({ intent: "event_check_in", kit_hint: true }),
 		]);
 
+		expect(h.embeds).toBe(1);
+
+		// The card keeps what the hint fitted: opening it searches nothing.
 		const { _id } = await cardOf(kind);
 		const at = { installId: copy._id, itemKey: keyOf(copy) };
 		expect(await answers(_id, "nervous")).toEqual({
 			kitItem: expect.objectContaining(at),
 		});
+		expect(h.embeds).toBe(1);
 		expect(await nextStep(_id, "nervous")).toBeNull();
 		expect(await nextStep(_id, "dreading_it", true)).toBeNull();
 		expect(await offers()).toEqual([]);
@@ -459,18 +493,106 @@ describe("a push with no offer behind it says today's words", () => {
 	});
 });
 
-it("sends the check-in on time, without the hint, when the search hangs", async () => {
+const setItems = (
+	copy: Doc<"kit_installs">,
+	change: Partial<Doc<"kit_installs">["items"][number]>
+) =>
+	u.root.run((ctx) =>
+		ctx.db.patch("kit_installs", copy._id, {
+			items: copy.items.map((i) => ({ ...i, ...change })),
+		})
+	);
+
+it.each<[string, (copy: Doc<"kit_installs">) => unknown]>([
+	["kits are off", () => vi.stubEnv("KITS_ENABLED", "false")],
+	[
+		"memory is off",
+		() =>
+			u.t.mutation(api.preferences.update, { personalMemoryEnabled: false }),
+	],
+	[
+		"suggesting from kits is off",
+		() => u.t.mutation(api.preferences.update, { suggestFromKits: false }),
+	],
+	["an escalation holds offers", escalates],
+	[
+		"they have no kit tools",
+		({ _id }) => u.t.mutation(api.kits.install.uninstall, { installId: _id }),
+	],
+	[
+		"their kit's suggestions are off",
+		({ _id }) =>
+			u.t.mutation(api.kits.install.setOffers, { installId: _id, on: false }),
+	],
+	[
+		"every item is quiet",
+		(copy) => setItems(copy, { quietUntil: NINE + 30 * DAY }),
+	],
+	[
+		"every item felt worse after",
+		(copy) => setItems(copy, { heavierCount: 2 }),
+	],
+])("searches nothing for a hint when %s", async (_what, change) => {
 	await device(true);
-	await install(u, [TODAY, ...FILLER]);
+	const copy = await install(u, [TODAY, ...FILLER]);
 	await planned("day_of");
-	h.searchHangs = true;
-	vi.setSystemTime(NINE);
-	const run = u.root.action(internal.kits.checkInHint.sweep, {});
-	await vi.advanceTimersByTimeAsync(2 * 60 * 1000);
-	await run;
+	await change(copy);
+	h.embeds = 0;
+	h.searches = 0;
+	await sweep();
+	expect([h.embeds, h.searches]).toEqual([0, 0]);
+});
+
+it("leaves a fitted tool off the card once its kit has gone while the push waited", async () => {
+	await notifications({
+		quietWindow: { dontReachAfter: 21, dontReachBefore: 11 },
+	});
+	await device(true);
+	const copy = await install(u, [TODAY, ...FILLER]);
+	await planned("day_of");
+	await sweep();
+	await u.t.mutation(api.kits.install.uninstall, { installId: copy._id });
+	await settle();
+	vi.advanceTimersByTime(2 * HOUR);
 	await settle();
 	expect(bodies()).toEqual([[TODAYS_WORDS.day_of, null]]);
+	expect((await cardOf("day_of")).fittingTools).toBeUndefined();
 });
+
+it.each<[string, () => void]>([
+	[
+		"the search hangs",
+		() => {
+			h.search = "hangs";
+		},
+	],
+	[
+		"the search throws",
+		() => {
+			h.search = "throws";
+		},
+	],
+	[
+		"the look-up before any search throws",
+		() => {
+			h.lookUpFails = true;
+		},
+	],
+])(
+	"sends the check-in on time, without the hint, when %s",
+	async (_what, breaks) => {
+		await device(true);
+		await install(u, [TODAY, ...FILLER]);
+		await planned("day_of");
+		breaks();
+		vi.setSystemTime(NINE);
+		const run = u.root.action(internal.kits.checkInHint.sweep, {});
+		await vi.advanceTimersByTimeAsync(2 * 60 * 1000);
+		await run;
+		await settle();
+		expect(bodies()).toEqual([[TODAYS_WORDS.day_of, null]]);
+	}
+);
 
 describe("the day after", () => {
 	it("never hints, never offers, and refuses one shown anyway", async () => {

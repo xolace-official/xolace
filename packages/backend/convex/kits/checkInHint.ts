@@ -20,8 +20,12 @@ import {
 	reachableItem,
 	toolsToOffer,
 } from "../memory/gate";
-import { isKitTool } from "../memory/kitTools";
-import { mayOffer, momentOf, type OfferPlace } from "./stressExperiment";
+import {
+	mayOffer,
+	momentOf,
+	type OfferPlace,
+	offerOf,
+} from "./stressExperiment";
 import { kitsEnabled } from "./switch";
 
 /**
@@ -73,6 +77,24 @@ export const due = internalQuery({
 	returns: v.array(v.id("event_check_ins")),
 });
 
+/** Whether any kit item could be offered there, before asking which one fits. */
+async function anyOfferable(
+	ctx: QueryCtx,
+	access: MemoryAccess,
+	{ moment, source }: OfferPlace,
+	now: number
+): Promise<boolean> {
+	if (!(await mayOffer(ctx, access.profileId, source, now))) {
+		return false;
+	}
+	for (const tool of await toolsToOffer(ctx, access, [], now)) {
+		if (await offerOf(ctx, tool, moment, now)) {
+			return true;
+		}
+	}
+	return false;
+}
+
 /** The next step of the card this check-in will open; null when it can't offer. */
 async function nextStepOf(
 	ctx: QueryCtx,
@@ -108,19 +130,17 @@ async function nextStepOf(
 		return null;
 	}
 	const card = opened.open ?? opened.fields;
-	const source = { card: open ?? undefined, session };
+	const at = {
+		moment: momentOf(card),
+		source: { card: open ?? undefined, session },
+	};
 	// Asked before the search, which costs; `willOffer` asks every rule after it.
-	if (
-		!(
-			(await mayOffer(ctx, profileId, source, now)) &&
-			(await toolsToOffer(ctx, access, [], now)).some(isKitTool)
-		)
-	) {
+	if (!(await anyOfferable(ctx, access, at, now))) {
 		return null;
 	}
 	return {
 		access,
-		at: { moment: momentOf(card), source },
+		at,
 		...(open?.fittingTools && { fitting: open.fittingTools }),
 		text: await fitText(ctx, access, { card, session }, now),
 	};
@@ -210,37 +230,39 @@ async function findHints(
 	hints: Hint[],
 	by: number
 ): Promise<void> {
-	try {
-		const rows = await ctx.runQuery(internal.kits.checkInHint.due, {
-			now: Date.now(),
-		});
-		for (let i = 0; i < rows.length && Date.now() < by; i += AT_ONCE) {
-			const some = rows.slice(i, i + AT_ONCE);
-			const found = await Promise.all(some.map((id) => hintFor(ctx, id)));
-			hints.push(...found.filter((hint) => hint !== null));
-		}
-	} catch (error) {
-		console.error("check-in hints failed; the pushes go without them", error);
+	const rows = await ctx.runQuery(internal.kits.checkInHint.due, {
+		now: Date.now(),
+	});
+	for (let i = 0; i < rows.length && Date.now() < by; i += AT_ONCE) {
+		const some = rows.slice(i, i + AT_ONCE);
+		const found = await Promise.all(some.map((id) => hintFor(ctx, id)));
+		hints.push(...found.filter((hint) => hint !== null));
 	}
 }
 
 /**
  * The event check-in cron: which pushes carry the hint, then the sweep, which
- * alone sends and deletes. The sweep never waits past `HINTS_WITHIN_MS` on a
- * search, nor fails with one: a check-in goes stale within hours.
+ * alone sends and deletes. Nothing before the sweep may stop it, a failure or a
+ * wait past `HINTS_WITHIN_MS`: an action isn't retried, and a check-in goes
+ * stale within hours.
  */
 export const sweep = internalAction({
 	args: {},
 	handler: async (ctx) => {
 		const hints: Hint[] = [];
 		let timer: ReturnType<typeof setTimeout> | undefined;
-		await Promise.race([
-			findHints(ctx, hints, Date.now() + HINTS_WITHIN_MS),
-			new Promise((resolve) => {
-				timer = setTimeout(resolve, HINTS_WITHIN_MS);
-			}),
-		]);
-		clearTimeout(timer);
+		try {
+			await Promise.race([
+				findHints(ctx, hints, Date.now() + HINTS_WITHIN_MS),
+				new Promise((resolve) => {
+					timer = setTimeout(resolve, HINTS_WITHIN_MS);
+				}),
+			]);
+		} catch (error) {
+			console.error("check-in hints failed; the pushes go without", error);
+		} finally {
+			clearTimeout(timer);
+		}
 		await ctx.runMutation(internal.memory.checkIns.sweep, {
 			hints: [...hints],
 		});
