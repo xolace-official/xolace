@@ -18,7 +18,7 @@ export function WatchSection<K extends WatchKind>({
 	about,
 	cellsOf,
 	head,
-	hrefOf = ({ kitId }) => `/kits/${kitId}`,
+	hrefOf,
 	kind,
 	title,
 }: {
@@ -58,7 +58,7 @@ export function WatchSection<K extends WatchKind>({
 						cells: [
 							<Link
 								className="text-ink underline-offset-4 hover:underline"
-								href={hrefOf(row) as Route}
+								href={(hrefOf?.(row) ?? `/kits/${row.kitId}`) as Route}
 								key="kit"
 							>
 								{row.name}
