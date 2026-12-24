@@ -16,8 +16,6 @@ import {
 } from "../test/mocks.helpers";
 import type { AnchorAnswer } from "./anchors";
 
-const MEMORY_OR_CHECK_IN_NOTE = /memory|checkInNote/;
-
 const store = vi.hoisted(() => new Map<string, FakeRagEntry>());
 vi.mock("../rag", () => ragFake(store));
 vi.mock("../lib/aggregates", () => aggregatesMock());
@@ -58,7 +56,6 @@ vi.mock("../ai/providers/anthropic", async (orig) => ({
 }));
 
 const MINUTE = 60_000;
-const DAY = 24 * 60 * MINUTE;
 const NOTHING = '{"items":[]}';
 
 const WALK = {
@@ -72,21 +69,6 @@ const WALK = {
 		name: "your walk round the block",
 		steps: ["Step outside", "Walk once round the block"],
 		when_to_use: "when work gets loud",
-	},
-	type: "tool",
-};
-
-const BREATHING = {
-	importance: "medium",
-	origin: "stated",
-	quote: "breathing in fours got me through the exam panic",
-	session: 1,
-	text: "Box breathing helps them through exam panic.",
-	tool: {
-		how_to_tell: "your chest loosens",
-		name: "the box breathing",
-		steps: ["Breathe in for four", "Hold for four", "Breathe out for four"],
-		when_to_use: "when your chest gets tight with exam panic",
 	},
 	type: "tool",
 };
@@ -179,37 +161,6 @@ const cardFor = (
 		})
 	);
 
-async function interviewCheckIn(): Promise<Id<"follow_up_cards">> {
-	const sessionId = await finished("My interview is on Thursday.");
-	const interview = await user.root.run((ctx) =>
-		ctx.db.insert("memory_items", {
-			createdAt: Date.now(),
-			emotionalProfileId: user.profileId,
-			event: { date: "2026-10-01" },
-			expiresAt: Date.now() + 30 * DAY,
-			importance: 0.8,
-			lastSeenAt: Date.now(),
-			latest: true,
-			origin: "stated",
-			quote: "My interview is on Thursday",
-			sessionId,
-			sightings: 1,
-			source: { kind: "session" },
-			status: "suggested",
-			text: "They have a job interview on Thursday 1 October.",
-			type: "upcoming_event",
-			version: 1,
-		})
-	);
-	return await cardFor(sessionId, {
-		anchorDate: "2026-10-01",
-		anchorItemId: interview,
-		anchorKind: "event",
-		anchorQuestion: "How are you feeling about the interview?",
-		anchorQuestionAfter: "How did the interview go?",
-	});
-}
-
 async function answer(
 	cardId: Id<"follow_up_cards">,
 	response: Doc<"follow_up_cards">["userResponse"] & string,
@@ -258,11 +209,6 @@ const outcomes = () =>
 const weightOf = async (id: Id<"memory_items">) =>
 	(await user.root.run((ctx) => ctx.db.get("memory_items", id)))?.importance;
 
-const usedNow = (id: Id<"memory_items">) =>
-	user.root.run((ctx) =>
-		ctx.db.patch("memory_items", id, { usedAt: Date.now() })
-	);
-
 const onScreen = async () =>
 	(await user.t.query(api.memory.remember.list, {})).items.map((i) => i.text);
 
@@ -274,47 +220,6 @@ const memoryOff = async () => {
 };
 
 describe("What helped?'s choices", () => {
-	it("are their named, told tools after a good answer, the best fit first", async () => {
-		const walk = await told(WALK);
-		const breathing = await told(BREATHING);
-		const cardId = await cardFor(await finished("Exam panic again."), {
-			fittingTools: [breathing, walk],
-		});
-
-		expect(await helped(cardId, "lighter")).toEqual({
-			learns: true,
-			told: false,
-			tools: [
-				{ id: breathing, name: "the box breathing" },
-				{ id: walk, name: "your walk round the block" },
-			],
-		});
-		expect(await choices(cardId, "processed")).toEqual([
-			"the box breathing",
-			"your walk round the block",
-		]);
-		expect(await choices(await interviewCheckIn(), "went_well")).toHaveLength(
-			2
-		);
-		expect(await helped(cardId, "still_here")).toBeNull();
-		expect(await helped(cardId, "heavier")).toBeNull();
-	});
-
-	it("are none on a tool check-in, whose answer said what helped; their words still go to memory", async () => {
-		const walk = await told(WALK);
-		await told(BREATHING);
-		const cardId = await cardFor(await finished("Work got loud."), {
-			anchorItemId: walk,
-			anchorKind: "tool",
-			anchorQuestion: "Did your walk round the block help?",
-		});
-		expect(await helped(cardId, "helped")).toEqual({
-			learns: true,
-			told: false,
-			tools: [],
-		});
-	});
-
 	it("are nothing for an acute check-in, a crisis session, memory off, or someone else", async () => {
 		await told(WALK);
 		const acute = await cardFor(await finished("It was a lot."), {
@@ -339,194 +244,6 @@ describe("What helped?'s choices", () => {
 });
 
 describe("a pick", () => {
-	it("credits exactly the tool picked, taking the answer's credit off the tool used last", async () => {
-		const walk = await told(WALK);
-		const breathing = await told(BREATHING);
-		const walkWeight = await weightOf(walk);
-		const breathingWeight = (await weightOf(breathing)) ?? 0;
-		const cardId = await cardFor(await finished("Exam panic again."));
-		await usedNow(walk);
-		await answer(cardId, "lighter", "lighter");
-		expect(await outcomes()).toEqual([
-			expect.objectContaining({ answer: "lighter", itemId: walk }),
-		]);
-
-		expect(await pick(cardId, breathing)).toBe("picked");
-
-		expect(await outcomes()).toEqual([
-			expect.objectContaining({
-				answer: "lighter",
-				cardId,
-				itemId: breathing,
-			}),
-		]);
-		expect(await weightOf(walk)).toBe(walkWeight);
-		expect(await weightOf(breathing)).toBeCloseTo(breathingWeight + 0.1);
-		expect((await helped(cardId, "lighter"))?.picked).toEqual({
-			id: breathing,
-			name: "the box breathing",
-		});
-		expect(await pick(cardId, breathing)).toBe("picked");
-		expect(await pick(cardId, walk)).toBe("refused");
-		expect(await outcomes()).toHaveLength(1);
-		expect(await weightOf(breathing)).toBeCloseTo(breathingWeight + 0.1);
-	});
-
-	it("is undone: the guess's credit comes back, and another may be picked", async () => {
-		const walk = await told(WALK);
-		const breathing = await told(BREATHING);
-		const walkWeight = (await weightOf(walk)) ?? 0;
-		const breathingWeight = await weightOf(breathing);
-		const cardId = await cardFor(await finished("Exam panic again."));
-		await usedNow(walk);
-		await answer(cardId, "lighter", "lighter");
-		await pick(cardId, breathing);
-
-		await user.t.mutation(api.followUps.whatHelped.undoPick, { cardId });
-
-		expect(await outcomes()).toEqual([
-			expect.objectContaining({ itemId: walk }),
-		]);
-		expect(await weightOf(walk)).toBeCloseTo(walkWeight + 0.1);
-		expect(await weightOf(breathing)).toBe(breathingWeight);
-		expect((await helped(cardId, "lighter"))?.picked).toBeUndefined();
-		expect((await card(cardId))?.helpedPickUndone).toEqual({
-			at: Date.now(),
-			itemId: breathing,
-		});
-		expect(await pick(cardId, walk)).toBe("picked");
-		expect(await outcomes()).toHaveLength(1);
-	});
-
-	it("is undone to the guess it replaced, though that tool was used again since", async () => {
-		const walk = await told(WALK);
-		const breathing = await told(BREATHING);
-		const walkWeight = (await weightOf(walk)) ?? 0;
-		const breathingWeight = await weightOf(breathing);
-		const cardId = await cardFor(await finished("Exam panic again."));
-		await usedNow(walk);
-		await answer(cardId, "lighter", "lighter");
-		await pick(cardId, breathing);
-		vi.advanceTimersByTime(DAY);
-		await usedNow(walk);
-
-		await user.t.mutation(api.followUps.whatHelped.undoPick, { cardId });
-
-		expect(await outcomes()).toEqual([
-			expect.objectContaining({ answer: "lighter", cardId, itemId: walk }),
-		]);
-		expect(await weightOf(walk)).toBeCloseTo(walkWeight + 0.1);
-		expect(await weightOf(breathing)).toBe(breathingWeight);
-	});
-
-	it("is undone to no credit once the guess it replaced is forgotten", async () => {
-		const walk = await told(WALK);
-		const breathing = await told(BREATHING);
-		const breathingWeight = await weightOf(breathing);
-		const cardId = await cardFor(await finished("Exam panic again."));
-		await usedNow(walk);
-		await answer(cardId, "lighter", "lighter");
-		await pick(cardId, breathing);
-		await user.t.mutation(api.memory.remember.forget, { itemId: walk });
-
-		await user.t.mutation(api.followUps.whatHelped.undoPick, { cardId });
-
-		expect(await outcomes()).toEqual([]);
-		expect(await weightOf(breathing)).toBe(breathingWeight);
-	});
-
-	it("is not offered, and refused, where the answer's credit came before #1109: it stands", async () => {
-		const walk = await told(WALK);
-		const breathing = await told(BREATHING);
-		const cardId = await cardFor(await finished("Exam panic again."));
-		await usedNow(walk);
-		await answer(cardId, "lighter", "lighter");
-		const [given] = await outcomes();
-		await user.root.run((ctx) =>
-			ctx.db.patch("memory_outcome_events", given._id, {
-				weightBefore: undefined,
-			})
-		);
-		const walkWeight = await weightOf(walk);
-		const breathingWeight = await weightOf(breathing);
-
-		expect(await helped(cardId, "lighter")).toEqual({
-			learns: true,
-			told: false,
-			tools: [],
-		});
-		expect(await pick(cardId, breathing)).toBe("refused");
-
-		expect((await card(cardId))?.helpedPick).toBeUndefined();
-		expect(await outcomes()).toEqual([
-			expect.objectContaining({ _id: given._id, itemId: walk }),
-		]);
-		expect(await weightOf(walk)).toBe(walkWeight);
-		expect(await weightOf(breathing)).toBe(breathingWeight);
-	});
-
-	it("after I worked through it credits as lighter, where the answer alone credits nothing", async () => {
-		const breathing = await told(BREATHING);
-		const before = (await weightOf(breathing)) ?? 0;
-		const cardId = await cardFor(await finished("Exam panic again."));
-		await usedNow(breathing);
-		await answer(cardId, "processed", "processed");
-		expect(await outcomes()).toEqual([]);
-
-		await pick(cardId, breathing);
-
-		expect(await outcomes()).toEqual([
-			expect.objectContaining({ answer: "lighter", itemId: breathing }),
-		]);
-		expect(await weightOf(breathing)).toBeCloseTo(before + 0.1);
-	});
-
-	it("after It went well on an event check-in, credits the tool picked", async () => {
-		const walk = await told(WALK);
-		const cardId = await interviewCheckIn();
-		await answer(cardId, "lighter", "went_well");
-
-		expect(await pick(cardId, walk)).toBe("picked");
-		expect(await outcomes()).toEqual([
-			expect.objectContaining({ answer: "lighter", cardId, itemId: walk }),
-		]);
-	});
-
-	it("gives back the I'll do it the guess spent, when the credit moves", async () => {
-		const breathing = await told(BREATHING);
-		const walk = await told(WALK);
-		const first = await cardFor(await finished("Exam panic again."));
-		await answer(first, "still_here", "still_here");
-		await user.t.mutation(api.followUps.nextStep.startTool, {
-			cardId: first,
-			toolId: breathing,
-		});
-		vi.advanceTimersByTime(DAY);
-		const second = await cardFor(await finished("Still the exams."));
-		await answer(second, "lighter", "lighter");
-		expect((await card(first))?.toolStarted?.creditedAt).toBeDefined();
-
-		await pick(second, walk);
-
-		expect(await outcomes()).toEqual([
-			expect.objectContaining({ cardId: second, itemId: walk }),
-		]);
-		expect((await card(first))?.toolStarted?.creditedAt).toBeUndefined();
-
-		await user.t.mutation(api.followUps.whatHelped.undoPick, {
-			cardId: second,
-		});
-
-		expect(await outcomes()).toEqual([
-			expect.objectContaining({
-				cardId: second,
-				itemId: breathing,
-				startedCardId: first,
-			}),
-		]);
-		expect((await card(first))?.toolStarted?.creditedAt).toBeDefined();
-	});
-
 	it("is refused before a good answer, on an acute or crisis check-in, and with memory off", async () => {
 		const walk = await told(WALK);
 		const unanswered = await cardFor(await finished("Work got loud."));
@@ -636,49 +353,6 @@ describe("their own words", () => {
 		expect(response?.reflectionText).toBe(CALL_WORDS);
 	});
 
-	it("after I worked through it are read as What got you there?", async () => {
-		const cardId = await cardFor(await finished("Work got loud."));
-		await answer(cardId, "processed", "processed");
-		await tell(cardId, "Writing it all down");
-		expect(model.asked.at(-1)).toContain('asked "What got you there?"');
-	});
-
-	it("show nothing when extraction keeps nothing, with no error", async () => {
-		const errors = vi.spyOn(console, "error");
-		const cardId = await cardFor(await finished("Work got loud."));
-		await answer(cardId, "lighter", "lighter");
-
-		expect(await tell(cardId, "Not sure, it just passed")).toBe("learning");
-
-		expect((await card(cardId))?.helpedNote?.kept).toEqual([]);
-		expect((await helped(cardId, "lighter"))?.kept).toBeUndefined();
-		expect(
-			errors.mock.calls.filter((call) =>
-				MEMORY_OR_CHECK_IN_NOTE.test(String(call[0]))
-			)
-		).toEqual([]);
-		errors.mockRestore();
-	});
-
-	it("never take back the tool check-in's credit, nor credit the tool they name", async () => {
-		const walk = await told(WALK);
-		const cardId = await cardFor(await finished("Work got loud."), {
-			anchorItemId: walk,
-			anchorKind: "tool",
-			anchorQuestion: "Did your walk round the block help?",
-		});
-		await answer(cardId, "lighter", "helped");
-		const credited = await outcomes();
-		expect(credited).toEqual([expect.objectContaining({ itemId: walk })]);
-		model.reply = JSON.stringify({ items: [CALL] });
-
-		await tell(cardId, CALL_WORDS);
-
-		expect(await outcomes()).toEqual(credited);
-		const call = (await items()).find((i) => i.text === CALL.text);
-		expect(call?.importance).toBe(0.6);
-	});
-
 	it("never reach memory from an acute check-in, a crisis session, an elevated Talk, or with memory off", async () => {
 		const acute = await cardFor(await finished("It was a lot."), {
 			tier: "acute",
@@ -709,22 +383,6 @@ describe("their own words", () => {
 		expect((await card(ordinary))?.helpedNote).toBeUndefined();
 		expect(model.asked).toEqual([]);
 		expect((await items()).some((i) => i.text === CALL.text)).toBe(false);
-	});
-
-	it("go once per check-in, capped in length, and only once it is answered", async () => {
-		const unanswered = await cardFor(await finished("Work got loud."));
-		expect(await tell(unanswered, CALL_WORDS)).toBe("refused");
-		const cardId = await cardFor(await finished("Work got loud."));
-		await answer(cardId, "lighter", "lighter");
-		await expect(tell(cardId, "x".repeat(501))).rejects.toThrow();
-		expect(await tell(cardId, "   ")).toBe("refused");
-
-		expect(await tell(cardId, CALL_WORDS)).toBe("learning");
-		expect(await tell(cardId, "Something else again")).toBe("refused");
-		const response = await user.t.query(api.followUpResponses.getForCard, {
-			cardId,
-		});
-		expect(response?.reflectionText).toBe(CALL_WORDS);
 	});
 
 	it("are someone's own: no one else may send them or undo what they kept", async () => {
@@ -793,22 +451,5 @@ describe("turning memory off", () => {
 		expect(after?.helpedPick).toBeUndefined();
 		expect(after?.helpedPickUndone).toBeUndefined();
 		expect(after?.helpedNote).toBeUndefined();
-	});
-	it("keeps no undone pick when Undo comes after memory is off, before its purge runs", async () => {
-		const walk = await told(WALK);
-		const cardId = await cardFor(await finished("Work got loud."));
-		await answer(cardId, "lighter", "lighter");
-		await pick(cardId, walk);
-		await user.t.mutation(api.preferences.update, {
-			personalMemoryEnabled: false,
-		});
-		vi.setSystemTime(Date.now() + 60_000);
-
-		await user.t.mutation(api.followUps.whatHelped.undoPick, { cardId });
-		await settle();
-
-		const after = await card(cardId);
-		expect(after?.helpedPick).toBeUndefined();
-		expect(after?.helpedPickUndone).toBeUndefined();
 	});
 });

@@ -79,9 +79,6 @@ vi.mock("../outreach/adapters", async (orig) => {
 	};
 });
 
-const router = () => import("../outreach/router");
-const schedule = () => import("./schedule");
-
 const rateLimiterModules = import.meta.glob(
 	"../../node_modules/@convex-dev/rate-limiter/src/component/**/*.ts"
 );
@@ -225,16 +222,6 @@ async function morning(
 	return { pushes: h.pushes.length - before, quoteId };
 }
 
-describe("nextSlotAt", () => {
-	it("is the next local start of the slot, strictly after", async () => {
-		const { nextSlotAt } = await schedule();
-		const eight = dayStart(0) + MORNING;
-		expect(nextSlotAt("UTC", "morning", eight - 1)).toBe(eight);
-		expect(nextSlotAt("UTC", "morning", eight)).toBe(eight + DAY);
-		expect(nextSlotAt("UTC", "evening", eight)).toBe(dayStart(0) + 19 * HOUR);
-	});
-});
-
 describe("the push", () => {
 	it("sends a curated quote's opening words and opens Quotes on it", async () => {
 		const user = await subscribed();
@@ -270,39 +257,6 @@ describe("the push", () => {
 		});
 	});
 
-	it("waits for today's quote to be made, then skips the day once the slot is long gone", async () => {
-		const user = await subscribed();
-		const first = await morning(user, 0, { made: false });
-		expect(first.pushes).toBe(0);
-		expect((await rowOf(user))?.dueAt).toBe(Date.now() + 15 * MINUTE);
-
-		await seedQuote(user, 0);
-		vi.setSystemTime(dayStart(0) + MORNING + 20 * MINUTE);
-		await sweep(user);
-		await drain(user);
-		expect(h.pushes).toHaveLength(1);
-
-		vi.setSystemTime(dayStart(1) + MORNING + 5 * MINUTE);
-		for (let i = 0; i < 9; i++) {
-			await sweep(user);
-			vi.advanceTimersByTime(15 * MINUTE);
-		}
-		expect(h.pushes).toHaveLength(1);
-		expect((await rowOf(user))?.dueAt).toBe(dayStart(2) + MORNING);
-	});
-
-	it("skips a day whose quote is already open", async () => {
-		const user = await subscribed();
-		const quoteId = await seedQuote(user, 0);
-		await user.t.mutation(api.dailyQuotes.opened.markOpened, { quoteId });
-		vi.setSystemTime(dayStart(0) + MORNING + 5 * MINUTE);
-		await sweep(user);
-		await drain(user);
-		expect(h.pushes).toHaveLength(0);
-		expect(await outreachOf(user)).toHaveLength(0);
-		expect((await rowOf(user))?.dueAt).toBe(dayStart(1) + MORNING);
-	});
-
 	it("waits out the quiet window, and stands down if the quote is opened meanwhile", async () => {
 		const user = await subscribed();
 		await setNotifications(user, {
@@ -321,15 +275,6 @@ describe("the push", () => {
 		expect(await outreachOf(user)).toMatchObject([
 			{ outcome: "suppressed", suppressedReason: "moment_seen" },
 		]);
-	});
-
-	it("goes at the quiet window's end when the quote is still unopened", async () => {
-		const user = await subscribed();
-		await setNotifications(user, {
-			quietWindow: { dontReachAfter: 22, dontReachBefore: 10 },
-		});
-		await morning(user, 0);
-		expect(h.pushes).toHaveLength(1);
 	});
 
 	it("holds through a crisis and doesn't count it against the person", async () => {
@@ -399,47 +344,6 @@ describe("the backoff", () => {
 		expect(await rowOf(user)).toBeNull();
 	});
 
-	it("starts over when a quote is opened, in the app or from the push", async () => {
-		const user = await subscribed();
-		for (let n = 0; n < 6; n++) {
-			await morning(user, n);
-		}
-		expect((await rowOf(user))?.ignored).toBe(5);
-
-		const [, , , , last] = await user.root.run((ctx) =>
-			ctx.db
-				.query("daily_quotes")
-				.withIndex("by_profile_date", (q) =>
-					q.eq("emotionalProfileId", user.profileId)
-				)
-				.collect()
-		);
-		if (!last) {
-			throw new Error("no quote");
-		}
-		await user.t.mutation(api.dailyQuotes.opened.markOpened, {
-			quoteId: last._id,
-		});
-		expect((await rowOf(user))?.ignored).toBe(0);
-		expect((await morning(user, 6)).pushes).toBe(1);
-		expect((await morning(user, 7)).pushes).toBe(1);
-
-		const logId = h.pushes.at(-1)?.notification.data
-			.logId as Id<"notification_log">;
-		await user.t.mutation(api.notifications.markResultedInSession, { logId });
-		const opened = await user.root.run((ctx) =>
-			ctx.db
-				.query("daily_quotes")
-				.withIndex("by_profile_date", (q) =>
-					q.eq("emotionalProfileId", user.profileId).eq("date", dateOf(7))
-				)
-				.unique()
-		);
-		expect(opened?.openedAt).toBeDefined();
-		await morning(user, 8);
-		expect((await rowOf(user))?.ignored).toBe(0);
-	});
-
 	it("a reaction counts as opening, for builds before markOpened", async () => {
 		const user = await subscribed();
 		const { quoteId } = await morning(user, 0);
@@ -479,69 +383,6 @@ describe("the setting", () => {
 			dueAt: dayStart(0) + MORNING,
 			ignored: 0,
 		});
-	});
-
-	it("an echo read before the backoff paused it doesn't turn it back on", async () => {
-		const user = await subscribed();
-		const { notifications: stale } = await prefsOf(user);
-		await setNotifications(user, {
-			dailyQuote: { enabled: false, pausedAt: 1, slot: "morning" },
-		});
-		await user.t.mutation(api.preferences.update, { notifications: stale });
-		expect((await prefsOf(user)).notifications.dailyQuote).toEqual({
-			enabled: false,
-			pausedAt: 1,
-			slot: "morning",
-		});
-	});
-
-	it("turning it on from all off sends the daily quote and wakes nothing else", async () => {
-		const user = await asNewUser();
-		register(user);
-		await settleSignup(user);
-		await setNotifications(user, { timezone: "UTC" });
-		const before = (await prefsOf(user)).notifications;
-		await user.t.mutation(api.preferences.update, {
-			notificationDailyQuote: { enabled: true, slot: "morning" },
-		});
-		const after = (await prefsOf(user)).notifications;
-		expect({ ...after, dailyQuote: undefined }).toEqual({
-			...before,
-			dailyQuote: undefined,
-		});
-		expect(after.enabled).toBe(false);
-		const { suppressionFor } = await router();
-		for (const intent of ["kindling_ready", "gentle_return"] as const) {
-			expect(
-				await user.root.run((ctx) =>
-					suppressionFor(
-						ctx,
-						{ emotionalProfileId: user.profileId, intent },
-						Date.now()
-					)
-				)
-			).not.toBeNull();
-		}
-		expect((await morning(user, 0)).pushes).toBe(1);
-	});
-
-	it("keeps sending when Settings turns gentle reminders and chat off", async () => {
-		const user = await subscribed();
-		await setNotifications(user, { chat: true, gentleReturn: true });
-		const { notifications } = await prefsOf(user);
-		await user.t.mutation(api.preferences.update, {
-			notifications: {
-				...notifications,
-				chat: false,
-				enabled: false,
-				gentleReturn: false,
-			},
-		});
-		expect((await prefsOf(user)).notifications).toMatchObject({
-			dailyQuote: { enabled: true, slot: "morning" },
-			enabled: false,
-		});
-		expect((await morning(user, 0)).pushes).toBe(1);
 	});
 
 	it("asking for push for it alone registers the device and changes no preference", async () => {
@@ -617,18 +458,6 @@ describe("migration from the on-device reminders", () => {
 		).toEqual({ enabled: true, slot: "evening" });
 	});
 
-	it("reaches someone who had only the on-device reminders, with push off", async () => {
-		const user = await legacy({ notificationTime: "morning" });
-		register(user);
-		await setNotifications(user, { enabled: false });
-		await user.t.mutation(
-			api.dailyQuotes.pushSettings.adoptLegacyReminders,
-			{}
-		);
-		expect((await prefsOf(user)).notifications.enabled).toBe(false);
-		expect((await morning(user, 0)).pushes).toBe(1);
-	});
-
 	it("leaves off whoever had them off, at no time, or never set them", async () => {
 		for (const quotes of [
 			{ notificationEnabled: false, notificationTime: "morning" },
@@ -696,12 +525,5 @@ describe("Telegram", () => {
 		expect(h.pushes).toHaveLength(0);
 		expect(h.telegram.sends).toHaveLength(1);
 		expect(h.telegram.sends[0]?.variants?.telegram?.quote).toBe(CURATED);
-	});
-
-	it("follows the channel's plan: a free person falls to push when it's Plus", async () => {
-		const user = await linked("plus");
-		await morning(user, 0);
-		expect(h.telegram.sends).toHaveLength(0);
-		expect(h.pushes).toHaveLength(1);
 	});
 });

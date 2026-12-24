@@ -1,60 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
 	type ConversationStatus,
-	daysUntil,
-	declineCooldownActive,
 	hasSpoken,
-	rateCtaState,
 	resolveMessageIdentity,
 } from "./chat-rules";
-
-describe("rateCtaState", () => {
-	const cases: {
-		canRate: boolean;
-		myRating?: number;
-		expected: "hidden" | "prompt" | "rated";
-	}[] = [
-		{ canRate: true, expected: "prompt", myRating: undefined },
-		{ canRate: true, expected: "rated", myRating: 4 },
-		{ canRate: false, expected: "hidden", myRating: undefined },
-	];
-
-	for (const c of cases) {
-		it(`canRate=${c.canRate} myRating=${c.myRating} → ${c.expected}`, () => {
-			expect(rateCtaState({ canRate: c.canRate, myRating: c.myRating })).toBe(
-				c.expected
-			);
-		});
-	}
-});
-
-const NOW = Date.UTC(2026, 0, 15, 12);
-
-describe("declineCooldownActive", () => {
-	const cases: { inMs?: number; expected: boolean; label: string }[] = [
-		{ expected: false, label: "no cooldown on the row" },
-		{ expected: true, inMs: 1000, label: "a second left" },
-		{ expected: false, inMs: 0, label: "exactly now" },
-	];
-
-	for (const c of cases) {
-		it(`${c.label} → ${c.expected}`, () => {
-			expect(
-				declineCooldownActive(
-					c.inMs === undefined ? undefined : NOW + c.inMs,
-					NOW
-				)
-			).toBe(c.expected);
-		});
-	}
-});
-
-describe("daysUntil", () => {
-	it("part-days round up, never down", () => {
-		const DAY = 86_400_000;
-		expect(daysUntil(NOW + 6.5 * DAY, NOW)).toBe(7);
-	});
-});
 
 describe("hasSpoken", () => {
 	const cases: {

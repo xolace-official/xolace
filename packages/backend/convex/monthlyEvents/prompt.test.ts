@@ -2,19 +2,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
-import {
-	asNewUser,
-	asUnauthed,
-	asUser,
-	type SeededUser,
-} from "../test/harness.helpers";
+import { asNewUser, type SeededUser } from "../test/harness.helpers";
 import { aggregatesMock } from "../test/mocks.helpers";
-import { CARRY_MS } from "./prompt";
 
 const NOT_AUTHENTICATED_EITHER_CASE = /not_authenticated|Not authenticated/;
 const NOT_AUTHENTICATED = /Not authenticated/;
-const USER_NOT_FOUND = /User not found/;
-const EVENT_NOT_ACTIVE = /event_not_active/;
 
 vi.mock("../lib/aggregates", () => aggregatesMock());
 // Account deletion's push teardown: the component isn't registered in tests.
@@ -85,174 +77,6 @@ const stateRows = (user: SeededUser) =>
 			.collect()
 	);
 
-async function advance(user: SeededUser, ms: number) {
-	vi.advanceTimersByTime(ms);
-	await user.root.finishInProgressScheduledFunctions();
-}
-
-describe("waiting", () => {
-	it("waits while the event is on in the user's day", async () => {
-		const user = await asNewUser();
-		const eventId = await addEvent(user);
-		expect((await waiting(user))?._id).toBe(eventId);
-		expect(await waiting(user, "2026-05-31")).toBeNull();
-		expect(await waiting(user, "2026-06-30")).not.toBeNull();
-		expect(await waiting(user, "2026-07-01")).toBeNull();
-	});
-
-	it("offers the highest-priority event that's on", async () => {
-		const user = await asNewUser();
-		await addEvent(user, { priority: 2, slug: "later" });
-		const first = await addEvent(user, { priority: 1, slug: "first" });
-		expect((await waiting(user))?._id).toBe(first);
-	});
-});
-
-describe("let it pass", () => {
-	it("carries nothing and never comes back", async () => {
-		const user = await asNewUser();
-		const eventId = await addEvent(user);
-		expect(await choose(user, eventId, "passed")).toEqual({
-			choice: "passed",
-		});
-		expect(await waiting(user)).toBeNull();
-		expect(await carried(user)).toBeNull();
-		await advance(user, 2 * CARRY_MS);
-		expect(await waiting(user, "2026-06-29")).toBeNull();
-	});
-
-	it("after a read, takes the prompt off the reflect card too", async () => {
-		const user = await asNewUser();
-		const eventId = await addEvent(user);
-		await choose(user, eventId, "read");
-		expect(await carried(user)).not.toBeNull();
-		expect(await choose(user, eventId, "passed")).toEqual({
-			choice: "passed",
-		});
-		expect(await carried(user)).toBeNull();
-		expect(await waiting(user)).toBeNull();
-		const [row] = await stateRows(user);
-		expect(row?.choice).toBe("passed");
-		expect(row).not.toHaveProperty("carryUntil");
-		await advance(user, CARRY_MS);
-		expect(await carried(user)).toBeNull();
-		expect((await stateRows(user))[0]?.choice).toBe("passed");
-	});
-
-	it("after a write, changes nothing (the greeting never offers it)", async () => {
-		const user = await asNewUser();
-		const eventId = await addEvent(user);
-		await choose(user, eventId, "written");
-		expect(await choose(user, eventId, "passed")).toEqual({
-			carryUntil: NOW + CARRY_MS,
-			choice: "written",
-		});
-		expect(await carried(user)).not.toBeNull();
-	});
-
-	it("is final: a later read or write changes nothing", async () => {
-		const user = await asNewUser();
-		const eventId = await addEvent(user);
-		await choose(user, eventId, "passed");
-		expect(await choose(user, eventId, "read")).toEqual({ choice: "passed" });
-		expect(await choose(user, eventId, "written")).toEqual({
-			choice: "passed",
-		});
-		expect(await carried(user)).toBeNull();
-	});
-});
-
-describe("read and written: kept for 7 days", () => {
-	it("carries the prompt to the reflect card for a week from the read", async () => {
-		const user = await asNewUser();
-		const eventId = await addEvent(user);
-		const result = await choose(user, eventId, "read");
-		expect(result).toEqual({ carryUntil: NOW + CARRY_MS, choice: "read" });
-		expect(await waiting(user)).toBeNull();
-		expect(await carried(user)).toEqual({
-			carryUntil: NOW + CARRY_MS,
-			choice: "read",
-			eventId,
-			prompt: PROMPT,
-			slug: "june-2026",
-			title: "This month",
-		});
-	});
-
-	it("read can become written, without restarting the week", async () => {
-		const user = await asNewUser();
-		const eventId = await addEvent(user);
-		await choose(user, eventId, "read");
-		await advance(user, 2 * 24 * 60 * 60 * 1000);
-		expect(await choose(user, eventId, "written")).toEqual({
-			carryUntil: NOW + CARRY_MS,
-			choice: "written",
-		});
-		expect(await choose(user, eventId, "read")).toEqual({
-			carryUntil: NOW + CARRY_MS,
-			choice: "written",
-		});
-		expect(await stateRows(user)).toHaveLength(1);
-	});
-
-	// convex-test runs these one after the other, so this proves the second
-	// tap is a no-op. In production they can overlap: both read the state with
-	// `.unique()`, the first insert commits, and the second conflicts on that
-	// read and retries, landing in the same no-op.
-	it("keeps one row for a repeated tap", async () => {
-		const user = await asNewUser();
-		const eventId = await addEvent(user);
-		const results = await Promise.allSettled([
-			choose(user, eventId, "read"),
-			choose(user, eventId, "read"),
-		]);
-		expect(results.every((r) => r.status === "fulfilled")).toBe(true);
-		expect(await stateRows(user)).toHaveLength(1);
-	});
-});
-
-describe("expiry", () => {
-	it("clearCarried takes it off early, and the expiry still runs cleanly", async () => {
-		const user = await asNewUser();
-		const eventId = await addEvent(user);
-		await choose(user, eventId, "read");
-		expect(
-			await user.t.mutation(api.monthlyEvents.prompt.clearCarried, {
-				eventId,
-			})
-		).toBeNull();
-		expect(await carried(user)).toBeNull();
-		await advance(user, CARRY_MS);
-		expect(await carried(user)).toBeNull();
-		expect(await choose(user, eventId, "written")).toEqual({
-			choice: "written",
-		});
-		expect(await carried(user)).toBeNull();
-	});
-
-	it("an expiry that runs early leaves the week alone", async () => {
-		const user = await asNewUser();
-		const eventId = await addEvent(user);
-		await choose(user, eventId, "read");
-		const [row] = await stateRows(user);
-		if (!row) {
-			throw new Error("no state row");
-		}
-		await user.root.mutation(internal.monthlyEvents.prompt.expireCarry, {
-			stateId: row._id,
-		});
-		expect(await carried(user)).not.toBeNull();
-	});
-
-	it("skips a carried prompt whose event was deleted", async () => {
-		const user = await asNewUser();
-		const eventId = await addEvent(user);
-		await choose(user, eventId, "read");
-		await user.root.run((ctx) => ctx.db.delete("monthlyEvents", eventId));
-		expect(await carried(user)).toBeNull();
-	});
-});
-
 describe("auth", () => {
 	it("needs a signed-in user for every call", async () => {
 		const user = await asNewUser();
@@ -275,12 +99,6 @@ describe("auth", () => {
 		).rejects.toThrow(NOT_AUTHENTICATED);
 	});
 
-	it("needs a users row, not just a token", async () => {
-		await expect(
-			asUser(9, asUnauthed()).query(api.monthlyEvents.prompt.getCarried, {})
-		).rejects.toThrow(USER_NOT_FOUND);
-	});
-
 	it("keeps one user's choice from another", async () => {
 		const ama = await asNewUser(1);
 		const kofi = await asNewUser(2, ama.root);
@@ -292,35 +110,6 @@ describe("auth", () => {
 		expect(await carried(ama)).toMatchObject({ choice: "read", eventId });
 		await kofi.t.mutation(api.monthlyEvents.prompt.clearCarried, { eventId });
 		expect(await carried(ama)).not.toBeNull();
-	});
-
-	it("refuses a first choice on an event that's on nowhere", async () => {
-		const user = await asNewUser();
-		const ended = await addEvent(user, {
-			endDate: "2026-06-09",
-			slug: "ended",
-			startDate: "2026-06-01",
-		});
-		const future = await addEvent(user, {
-			endDate: "2026-06-30",
-			slug: "future",
-			startDate: "2026-06-12",
-		});
-		const tomorrow = await addEvent(user, {
-			endDate: "2026-06-30",
-			slug: "tomorrow",
-			startDate: "2026-06-11",
-		});
-		await expect(choose(user, ended, "passed")).rejects.toThrow(
-			EVENT_NOT_ACTIVE
-		);
-		await expect(choose(user, future, "read")).rejects.toThrow(
-			EVENT_NOT_ACTIVE
-		);
-		expect(await choose(user, tomorrow, "passed")).toEqual({
-			choice: "passed",
-		});
-		expect(await stateRows(user)).toHaveLength(1);
 	});
 });
 

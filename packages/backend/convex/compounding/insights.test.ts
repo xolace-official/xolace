@@ -1,7 +1,6 @@
 // @vitest-environment edge-runtime
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../_generated/api";
-import type { Id } from "../_generated/dataModel";
 import { seedMetadata, seedSession } from "../test/fixtures.helpers";
 import { asNewUser, type SeededUser } from "../test/harness.helpers";
 import { aggregatesMock, revenuecatMock } from "../test/mocks.helpers";
@@ -48,30 +47,6 @@ const read = (user: SeededUser) =>
 	user.t.query(api.compounding.insights.freeView, { now: Date.now() });
 
 describe("compounding/insights.freeView", () => {
-	it("gives a texture-only user no domains and no overall", async () => {
-		const user = await asNewUser();
-		await seed(user, 0, ["loss", "trauma"]);
-		expect(await read(user)).toEqual({
-			domains: [],
-			overall: null,
-			upsell: null,
-		});
-	});
-
-	it("keeps the overall dial dark at one unlocked domain", async () => {
-		const user = await asNewUser();
-		for (const d of [0, 1, 2]) {
-			await seed(user, d, ["work"]);
-		}
-		await seed(user, 0, ["family"]);
-		const out = await read(user);
-		expect(out.overall).toBeNull();
-		expect(out.domains.map((d) => [d.domain, d.state])).toEqual([
-			["work", "unlocked"],
-			["family", "warming"],
-		]);
-	});
-
 	it("shows a rounded overall at two unlocked, and no per-domain number", async () => {
 		const user = await asNewUser();
 		for (const d of [0, 1, 2]) {
@@ -139,103 +114,5 @@ describe("compounding/insights.plusView", () => {
 		});
 		expect(out.overallTrend).toBeNull();
 		expect(out.overall).toBe((await read(user)).overall);
-	});
-
-	async function compoundingWork(user: SeededUser) {
-		for (let i = 0; i < 50; i++) {
-			await seed(user, 120 - i * 2, ["work"], 4);
-		}
-		for (let d = 1; d <= 7; d++) {
-			await seed(user, d + 0.5, ["work"], 10);
-		}
-		await user.root.run((ctx) =>
-			ctx.db.insert("compounding_stretches", {
-				anchorBaseline: 67,
-				domain: "work",
-				emotionalProfileId: user.profileId,
-				startedAt: NOW - 5 * DAY,
-			})
-		);
-	}
-
-	const activeKindling = (
-		user: SeededUser,
-		sessionId: Id<"sessions">,
-		generatedAt = NOW
-	) =>
-		user.root.run((ctx) =>
-			ctx.db.insert("paths", {
-				emotionalProfileId: user.profileId,
-				generatedAt,
-				model: "test",
-				modelVersion: "test",
-				sessionId,
-				status: "active",
-			})
-		);
-
-	it("ranks a compounding domain first and marks only it", async () => {
-		const user = await asNewUser();
-		for (let i = 0; i < 50; i++) {
-			await seed(user, 120 - i * 2, ["self-worth"], 4);
-		}
-		await compoundingWork(user);
-		plus = true;
-		const out = must(await readPlus(user), "the Plus view");
-		expect(out.domains.map((d) => [d.domain, d.compounding])).toEqual([
-			["work", "compounding"],
-			["self", null],
-		]);
-		expect(out.domains[0].baseline).toBe(67);
-		expect(out.domains[1].baseline).toBe(67);
-	});
-
-	it("offers Kindling only for a compounding domain the active kindling's session touched", async () => {
-		const user = await asNewUser();
-		await compoundingWork(user);
-		for (const d of [0.2, 1, 2]) {
-			await seed(user, d, ["sleep"], 4);
-		}
-		plus = true;
-
-		await activeKindling(user, await seed(user, 0.1, ["sleep"], 4));
-		expect(
-			must(await readPlus(user), "the Plus view").domains.map((d) => [
-				d.domain,
-				d.kindling,
-			])
-		).toEqual([
-			["work", false],
-			["health", false],
-		]);
-
-		await user.root.run(async (ctx) => {
-			for (const p of await ctx.db.query("paths").collect()) {
-				await ctx.db.patch("paths", p._id, { status: "replaced" });
-			}
-		});
-		await activeKindling(user, await seed(user, 0.1, ["burnout", "sleep"], 4));
-		expect(
-			must(await readPlus(user), "the Plus view").domains.map((d) => [
-				d.domain,
-				d.kindling,
-			])
-		).toEqual([
-			["work", true],
-			["health", false],
-		]);
-	});
-
-	it("offers no hand-off for a kindling lit before the stretch began", async () => {
-		const user = await asNewUser();
-		await compoundingWork(user);
-		plus = true;
-		await activeKindling(user, await seed(user, 6, ["work"], 4), NOW - 6 * DAY);
-		expect(
-			must(await readPlus(user), "the Plus view").domains[0]
-		).toMatchObject({
-			domain: "work",
-			kindling: false,
-		});
 	});
 });

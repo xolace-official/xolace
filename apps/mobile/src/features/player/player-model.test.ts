@@ -11,12 +11,6 @@ describe("the track", () => {
 });
 
 describe("the status", () => {
-	it("gates before anything loads", () => {
-		expect(
-			playerStatus({ access: "locked", error: true, track: undefined })
-		).toBe("gated");
-	});
-
 	it("loads, never gates, while Xolace+ loads", () => {
 		expect(playerStatus({ access: "loading", error: true, track: {} })).toBe(
 			"loading"

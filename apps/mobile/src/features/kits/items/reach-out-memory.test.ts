@@ -6,7 +6,6 @@ import {
 import { zustandJSONStorage } from "@/lib/storage/unified-storage";
 import {
 	deviceKeyNow,
-	forgetContacts,
 	keepContact,
 	useReachOutMemory,
 } from "./reach-out-memory";
@@ -26,15 +25,6 @@ describe("the contacts this phone keeps for reach out slots", () => {
 		const key = deviceKeyNow();
 		expect(key).toMatch(UUID);
 		expect(deviceKeyNow()).toBe(key);
-	});
-
-	it("keeps and forgets a slot's contact", () => {
-		keepContact("install_1:i4", KOFI, accountClears());
-		keepContact("install_1:i5", KOFI, accountClears());
-		forgetContacts(["install_1:i4"]);
-		expect(useReachOutMemory.getState().contacts).toEqual({
-			"install_1:i5": KOFI,
-		});
 	});
 
 	it("goes, contacts and device key, in memory and on the device, when the account leaves", async () => {

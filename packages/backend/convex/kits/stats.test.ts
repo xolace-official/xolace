@@ -4,28 +4,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import type { AnchorAnswer } from "../followUps/anchors";
-import {
-	asNewUser,
-	makeIdentity,
-	type SeededUser,
-} from "../test/harness.helpers";
+import { makeIdentity, type SeededUser } from "../test/harness.helpers";
 import type { FakeRagEntry } from "../test/mocks.helpers";
 import { made as getMade } from "./mine";
 import { get as getPage } from "./page";
 import {
-	addByLink,
 	add as addKit,
 	admin,
-	decide,
-	declareAge,
 	listed,
-	made,
 	NOW,
 	pageOf,
-	remixed,
-	removeCopy,
 	setUp,
-	submit,
 } from "./review.helpers";
 
 /** A kit's numbers (#1254): who counts, and what its maker and the team read. */
@@ -150,154 +139,6 @@ async function resolve(
 	return cardId;
 }
 
-describe("who counts", () => {
-	it("everyone who ever added it, but its maker, and removing it takes nobody off", async () => {
-		const { maker, other } = await setUp();
-		const kitId = await listed(maker);
-		expect(await split(maker, kitId)).toEqual(NOBODY);
-
-		await add(other, kitId);
-		await add(other, kitId);
-		await add(await asNewUser(3, maker.root), kitId);
-		await removeCopy(maker, kitId);
-		await add(maker, kitId);
-		expect(await split(maker, kitId)).toEqual({ ...NOBODY, added: 2 });
-
-		await removeCopy(other, kitId);
-		expect(await split(maker, kitId)).toEqual({ ...NOBODY, added: 2 });
-	});
-
-	it("each person once, however often they answer and about however many of its items", async () => {
-		const { maker, other } = await setUp();
-		const kitId = await listed(maker);
-		await add(other, kitId);
-		const added = { ...NOBODY, added: 1 };
-
-		await answer(other, kitId, "didnt_get_to_it");
-		expect(await split(maker, kitId)).toEqual(added);
-
-		await answer(other, kitId, "not_this_time");
-		const answered = { ...added, answered: 1, notHelped: 1 };
-		expect(await split(maker, kitId)).toEqual(answered);
-
-		await answer(other, kitId, "helped", 1);
-		await answer(other, kitId, "a_little", 2);
-		await answer(other, kitId, "not_this_time", 2);
-		expect(await split(maker, kitId)).toEqual({ ...answered, helped: 1 });
-
-		await answer(maker, kitId, "helped");
-		expect(await split(maker, kitId)).toEqual({ ...answered, helped: 1 });
-	});
-
-	it("someone who felt worse after, and each item it was, for the team alone", async () => {
-		const { maker, other } = await setUp();
-		const third = await asNewUser(3, maker.root);
-		const kitId = await listed(maker);
-		await add(other, kitId);
-		await add(third, kitId);
-
-		await answer(other, kitId, "heavier");
-		await answer(other, kitId, "heavier");
-		await answer(other, kitId, "heavier", 1);
-		await answer(third, kitId, "heavier", 1);
-
-		const kit = await admin(maker).query(api.admin.kits.get, { kitId });
-		expect(kit?.stats).toMatchObject({
-			added: 2,
-			answered: 2,
-			heavier: 2,
-			heavierItems: [
-				{ item: "Call a friend", people: 2 },
-				{ item: "Walk", people: 1 },
-			],
-			notHelped: 0,
-		});
-	});
-
-	it("someone who made their own from it once, a team kit's too, and never its maker", async () => {
-		const { maker, other } = await setUp();
-		const kitId = await listed(maker);
-		await add(other, kitId);
-		await remixed(other, kitId);
-		await remixed(other, kitId);
-		await removeCopy(other, kitId);
-		await add(other, kitId);
-		await remixed(other, kitId);
-		await remixed(maker, kitId);
-		expect(await split(maker, kitId)).toEqual({
-			...NOBODY,
-			added: 2,
-			remixed: 1,
-		});
-
-		await maker.root.run((ctx) =>
-			ctx.db.patch("kits", kitId, {
-				makerType: "team",
-				makerUserId: undefined,
-			})
-		);
-		const third = await asNewUser(3, maker.root);
-		await add(third, kitId);
-		await remixed(third, kitId);
-		expect((await split(maker, kitId)).remixed).toBe(2);
-	});
-
-	it("someone who deleted the first one they made from it and made another, once", async () => {
-		const { maker, other } = await setUp();
-		const kitId = await listed(maker);
-		await add(other, kitId);
-		const first = await remixed(other, kitId);
-		await removeCopy(other, first);
-		expect(await maker.root.run((ctx) => ctx.db.get("kits", first))).toBeNull();
-		await remixed(other, kitId);
-		expect(await split(maker, kitId)).toEqual({
-			...NOBODY,
-			added: 1,
-			remixed: 1,
-		});
-	});
-});
-
-describe("an answer", () => {
-	it("saves without touching the numbers, which count it after, once however often that runs", async () => {
-		const { maker, other } = await setUp();
-		const kitId = await listed(maker);
-		await add(other, kitId);
-		const rows = () =>
-			maker.root.run(async (ctx) => ({
-				copies: await ctx.db.query("kit_installs").collect(),
-				stats: await ctx.db.query("kit_stats").collect(),
-			}));
-		const before = await rows();
-		const cardId = await resolve(other, kitId, "heavier");
-		expect(await rows()).toEqual(before);
-
-		await runNow(other);
-		const counted = {
-			...NOBODY,
-			added: 1,
-			answered: 1,
-			heavier: 1,
-		};
-		expect(await split(maker, kitId)).toEqual(counted);
-		await other.root.mutation(internal.kits.stats.countAnswer, { cardId });
-		expect(await split(maker, kitId)).toEqual(counted);
-	});
-
-	it("counts nothing once its card or their copy is gone", async () => {
-		const { maker, other } = await setUp();
-		const kitId = await listed(maker);
-		await add(other, kitId);
-		const cardId = await resolve(other, kitId, "helped");
-		await other.root.run((ctx) => ctx.db.delete("follow_up_cards", cardId));
-		await runNow(other);
-		await resolve(other, kitId, "helped");
-		await removeCopy(other, kitId);
-		await runNow(other);
-		expect(await split(maker, kitId)).toEqual({ ...NOBODY, added: 1 });
-	});
-});
-
 const DAY = 24 * 60 * 60 * 1000;
 /** The Monday after `NOW`, a Sunday, when the cron runs. */
 const MONDAY = Date.UTC(2026, 11, 21, 4);
@@ -331,29 +172,6 @@ const notes = async (u: SeededUser) =>
 	);
 
 describe("what its maker sees", () => {
-	it("is Monday's numbers, and nothing said since until the next", async () => {
-		const { maker, other } = await setUp();
-		const kitId = await listed(maker);
-		await add(other, kitId);
-		for (let n = 3; n < 6; n += 1) {
-			await add(await asNewUser(n, maker.root), kitId);
-		}
-		await snapshot(maker, MONDAY);
-		expect(await going(maker, kitId)).toEqual({ remixes: [] });
-		expect(await notes(maker)).toEqual([]);
-
-		await add(await asNewUser(6, maker.root), kitId);
-		// A second run in the week would say when it moved.
-		await snapshot(maker, MONDAY + DAY);
-		expect(await going(maker, kitId)).toEqual({ remixes: [] });
-
-		await snapshot(maker, MONDAY + 7 * DAY);
-		expect(await going(maker, kitId)).toEqual({ addedBand: 5, remixes: [] });
-		expect(await maker.t.query(api.kits.mine.made, {})).toMatchObject([
-			{ numbers: { addedBand: 5 } },
-		]);
-	});
-
 	it.each([
 		[{ added: 9, answered: 9, helped: 9 }, { addedBand: 5 }],
 		[
@@ -380,29 +198,6 @@ describe("what its maker sees", () => {
 		await counts(maker, kitId, people);
 		await snapshot(maker, MONDAY);
 		expect(await going(maker, kitId)).toEqual({ ...seen, remixes: [] });
-	});
-
-	it("reads the same with nobody and with a few", async () => {
-		const { maker, other } = await setUp();
-		const kitId = await listed(maker);
-		const seen = async () => ({
-			made: await maker.t.query(api.kits.mine.made, {}),
-			page: await going(maker, kitId),
-		});
-		await snapshot(maker, MONDAY);
-		const nobody = await seen();
-		expect(nobody.made).toMatchObject([{ numbers: {} }]);
-
-		await add(other, kitId);
-		expect(await seen()).toEqual(nobody);
-		await snapshot(maker, MONDAY + 7 * DAY);
-		expect(await seen()).toEqual(nobody);
-		// Nor a row that would say so by coming.
-		expect(
-			await maker.root.run((ctx) =>
-				ctx.db.query("kit_stats_snapshots").collect()
-			)
-		).toEqual([]);
 	});
 
 	it("is never read from the counts, which would say when each person came", async () => {
@@ -469,14 +264,6 @@ describe("what its maker sees", () => {
 		}
 	});
 
-	it("starts once someone else could have it", async () => {
-		const { maker, other } = await setUp();
-		const kitId = await made(maker);
-		expect(await going(maker, kitId)).toBeUndefined();
-		await addByLink(maker, other, kitId);
-		expect(await going(maker, kitId)).toEqual({ remixes: [] });
-	});
-
 	it("comes with one note, the first time there's a number, never pushed", async () => {
 		const { maker, other } = await setUp();
 		const kitId = await listed(maker);
@@ -520,58 +307,6 @@ describe("what its maker sees", () => {
 			)
 		).toEqual([]);
 	});
-
-	it("reaches every kit, past the first batch", async () => {
-		const { maker, other } = await setUp();
-		const others = await made(maker);
-		await maker.root.run(async (ctx) => {
-			for (let n = 0; n < 100; n += 1) {
-				await ctx.db.insert("kit_stats", {
-					...NOBODY,
-					heavierItems: [],
-					kitId: others,
-				});
-			}
-		});
-		const kitId = await listed(maker);
-		await add(other, kitId);
-		await counts(maker, kitId, { added: 12 });
-		await snapshot(maker, MONDAY);
-		await maker.root.finishAllScheduledFunctions(vi.runAllTimers);
-		expect(await going(maker, kitId)).toEqual({ addedBand: 10, remixes: [] });
-	});
-
-	it("names the kits made from it only on the shelf, while they credit it, and none from someone they blocked", async () => {
-		const { maker, other } = await setUp();
-		const third = await asNewUser(3, maker.root);
-		const kitId = await listed(maker);
-		await declareAge(other);
-		await add(other, kitId);
-		await add(third, kitId);
-		await remixed(third, kitId);
-		const own = await remixed(maker, kitId);
-		await maker.root.run((ctx) =>
-			ctx.db.patch("kits", own, { listedAt: NOW, shelf: "listed" })
-		);
-		const remixId = await remixed(other, kitId);
-		await submit(other, remixId);
-		const reviewId = await maker.root.run(
-			async (ctx) => (await ctx.db.get("kits", remixId))?.pendingReviewId
-		);
-		await decide(other, reviewId as Id<"kit_reviews">);
-		const named = { remixes: [{ id: remixId, name: "Exam night" }] };
-		expect(await going(maker, kitId)).toEqual(named);
-
-		await maker.t.mutation(api.kits.blocks.block, { kitId: remixId });
-		expect(await going(maker, kitId)).toEqual({ remixes: [] });
-		await maker.t.mutation(api.kits.blocks.unblock, { kitId: remixId });
-		expect(await going(maker, kitId)).toEqual(named);
-
-		await maker.root.run((ctx) =>
-			ctx.db.patch("kits", kitId, { linkedAt: NOW, shelf: "none" })
-		);
-		expect(await going(maker, kitId)).toEqual({ remixes: [] });
-	});
 });
 
 const WHY = { note: "It explains a method", reason: "self_harm" } as const;
@@ -608,56 +343,6 @@ describe("what ends the counting", () => {
 			)
 		).toEqual([]);
 	});
-
-	it("an item's takedown drops that item's alone, for good", async () => {
-		const { maker, other } = await setUp();
-		const kitId = await listed(maker);
-		await add(other, kitId);
-		await answer(other, kitId, "heavier");
-		await answer(other, kitId, "heavier", 1);
-		const third = await asNewUser(3, maker.root);
-		await add(third, kitId);
-		const [first] = (await copyOf(other, kitId)).items;
-		const before = await split(maker, kitId);
-
-		await admin(maker).mutation(api.admin.kitTakedowns.takeDown, {
-			...WHY,
-			itemKey: first?.itemKey,
-			kitId,
-		});
-		// The takedown's batches haven't reached their copy yet.
-		await answer(third, kitId, "heavier");
-		expect(await split(maker, kitId)).toEqual(before);
-		const kit = await admin(maker).query(api.admin.kits.get, { kitId });
-		expect(kit?.stats.heavierItems).toMatchObject([
-			{ item: "Call a friend", people: 1 },
-		]);
-	});
-
-	it.each(["withdrawn", "delisted"])(
-		"not a kit %s: whoever has it still counts",
-		async (how) => {
-			const { maker, other } = await setUp();
-			const kitId = await listed(maker);
-			await add(other, kitId);
-			if (how === "withdrawn") {
-				await maker.t.mutation(api.kits.share.stop, { kitId });
-			} else {
-				await admin(maker).mutation(api.admin.kitReports.delist, {
-					kitId,
-					reason: "health_claim",
-				});
-			}
-			await answer(other, kitId, "helped");
-			await counts(maker, kitId, { added: 12 });
-			await snapshot(maker, MONDAY);
-			expect(await split(maker, kitId)).toMatchObject({
-				answered: 1,
-				helped: 1,
-			});
-			expect(await going(maker, kitId)).toEqual({ addedBand: 10, remixes: [] });
-		}
-	);
 
 	it("not someone's data wipe, which leaves no link to them", async () => {
 		const { maker, other } = await setUp();

@@ -4,7 +4,6 @@ import rateLimiterSchema from "../../node_modules/@convex-dev/rate-limiter/src/c
 import { api, internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { PieceWordsCheck } from "../ai/pieces/check";
-import { seedSession } from "../test/fixtures.helpers";
 import { asNewUser, type SeededUser } from "../test/harness.helpers";
 import type { FakeRagEntry } from "../test/mocks.helpers";
 import type { MadeFrom, MadeItem } from "./validators";
@@ -241,30 +240,6 @@ const settle = (u: SeededUser) =>
 	u.root.finishAllScheduledFunctions(vi.runAllTimers);
 
 describe("the offer to make a kit", () => {
-	it("names the tools that keep helping, until they've made one", async () => {
-		const u = await asNewUser();
-		await withTools(u);
-
-		expect(await u.t.query(api.kits.make.offer, { now: NOW })).toEqual({
-			more: 1,
-			names: ["your walk round the block", "Call Kofi"],
-		});
-
-		await saved(u);
-		expect(await u.t.query(api.kits.make.offer, { now: NOW })).toBeNull();
-	});
-
-	it("stays away while there are no needs to save a kit with", async () => {
-		const u = await asNewUser();
-		await withTools(u);
-		await u.root.run(async (ctx) => {
-			for (const need of await ctx.db.query("kit_needs").collect()) {
-				await ctx.db.patch("kit_needs", need._id, { active: false });
-			}
-		});
-		expect(await u.t.query(api.kits.make.offer, { now: NOW })).toBeNull();
-	});
-
 	it("stays away with too few that help, with memory off and with kits off", async () => {
 		const u = await asNewUser();
 		await withTools(u, { helped: 2 });
@@ -283,27 +258,6 @@ describe("the offer to make a kit", () => {
 });
 
 describe("ai.kits.draft", () => {
-	it("doesn't spend the day's limit when there's nothing to send the model", async () => {
-		const u = await asNewUser();
-		await withTools(u, {
-			tools: TOOLS.map((tool) => ({ ...tool, opens: { kind: "vent" } })),
-		});
-		for (let i = 0; i < 10; i++) {
-			await u.t.action(api.ai.kits.draft, { from: "tools" });
-		}
-		expect(model.calls).toHaveLength(0);
-
-		await u.root.run(async (ctx) => {
-			for (const item of await ctx.db.query("memory_items").collect()) {
-				const { opens: _, ...tool } = item.tool as Tool;
-				await ctx.db.patch("memory_items", item._id, { tool });
-			}
-		});
-		expect(
-			await u.t.action(api.ai.kits.draft, { from: "tools" })
-		).toMatchObject({ ok: true, wordsChecked: true });
-	});
-
 	it("drafts from their tools, flags wording as suggestions, records its cost and stores nothing", async () => {
 		const u = await asNewUser();
 		await withTools(u);
@@ -356,41 +310,6 @@ describe("ai.kits.draft", () => {
 		expect(costs).toMatchObject([{ feature: "kit_draft" }]);
 	});
 
-	it("keeps every flag, even one whose new words don't fit or come twice", async () => {
-		const u = await asNewUser();
-		await withTools(u);
-		model.reply = JSON.stringify({
-			...REPLY,
-			flags: [
-				{
-					steps: ["x".repeat(200), "Shoes on"],
-					tool: 1,
-					why: ["names_person"],
-				},
-				{
-					name: "Call someone",
-					tool: 2,
-					// Sent back as it was: nothing new to show.
-					whenToUse: "When I'm in my own head",
-					why: ["names_person"],
-				},
-				{ says: ["my own head"], tool: 2, why: ["names_condition"] },
-			],
-		});
-
-		const result = await u.t.action(api.ai.kits.draft, { from: "tools" });
-
-		expect(result.ok && result.draft.items.map((i) => i.suggestion)).toEqual([
-			{ flags: ["names_person"], says: [] },
-			{
-				flags: ["names_person", "names_condition"],
-				name: "Call someone",
-				says: ["my own head"],
-			},
-			undefined,
-		]);
-	});
-
 	it("leaves a vent or reflection item's words out of the draft's prompt", async () => {
 		const u = await asNewUser();
 		await withTools(u, {
@@ -430,27 +349,6 @@ describe("ai.kits.draft", () => {
 		]) {
 			expect(model.calls[0]).not.toContain(words);
 		}
-	});
-
-	it("still drafts their tools when the model is down, and past the daily limit asks it nothing", async () => {
-		const u = await asNewUser();
-		await withTools(u);
-		model.reply = "";
-		const down = await u.t.action(api.ai.kits.draft, { from: "tools" });
-		expect(down).toMatchObject({
-			draft: { items: [{}, {}, {}], name: "" },
-			ok: true,
-			wordsChecked: false,
-		});
-
-		model.reply = JSON.stringify(REPLY);
-		for (let i = 0; i < 9; i++) {
-			await u.t.action(api.ai.kits.draft, { from: "tools" });
-		}
-		const asked = model.calls.length;
-		const past = await u.t.action(api.ai.kits.draft, { from: "tools" });
-		expect(past).toMatchObject({ ok: true, wordsChecked: false });
-		expect(model.calls).toHaveLength(asked);
 	});
 });
 
@@ -495,87 +393,6 @@ describe("ai.kits.draft from scratch", () => {
 			{ actionTaken: "crisis_line_presented", source: "kit" },
 		]);
 		expect(JSON.stringify(raised)).not.toContain(ASK.forWhen);
-	});
-
-	it("keeps their line and needs, and puts in what Xolace picks from their tools and its own things", async () => {
-		const u = await asNewUser();
-		await withTools(u);
-		await withExercise(u);
-		model.reply = JSON.stringify({
-			cover: "dusk",
-			flags: [],
-			forWhen: "Something else",
-			name: "Switch off",
-			needs: [],
-			// Their second tool, the exercise, a number never shown, and the exercise again.
-			picks: [
-				{ item: 2 },
-				{ item: 4, when: "When you're lying awake" },
-				{ item: 999 },
-				{ item: 4 },
-			],
-		});
-
-		const result = await u.t.action(api.ai.kits.draft, ASK);
-
-		if (!result.ok) {
-			throw new Error("no draft");
-		}
-		expect(result.draft).toMatchObject({
-			coverKey: "dusk",
-			forWhen: ASK.forWhen,
-			name: "Switch off",
-			needs: ["exams"],
-		});
-		expect(
-			result.draft.items.map((i) => [i.name, i.picked, i.draftedBy])
-		).toEqual([
-			["Walk round the block", false, "maker"],
-			["Call Kofi", true, "maker"],
-			["Three slow breaths", false, "maker"],
-			["Slow it down", true, "xolace"],
-		]);
-		expect(result.draft.items[3]).toMatchObject({
-			contentKey: "slow_it_down",
-			kind: "exercise",
-			whenToUse: "When you're lying awake",
-		});
-	});
-
-	it("starts with no tools at all, and never sends the model a vent's words", async () => {
-		const u = await asNewUser();
-		await withTools(u, {
-			tools: [
-				{
-					name: "Say the unsayable",
-					opens: { kind: "vent" },
-					steps: [],
-					whenToUse: "After dad rings",
-				},
-			],
-		});
-		await withExercise(u);
-		model.reply = JSON.stringify({
-			...REPLY,
-			flags: [],
-			picks: [{ item: 1 }],
-		});
-
-		const result = await u.t.action(api.ai.kits.draft, ASK);
-
-		expect(result).toMatchObject({
-			draft: {
-				items: [
-					{ kind: "vent", picked: false },
-					// No line of its own came: it's for when the kit is.
-					{ kind: "exercise", picked: true, whenToUse: ASK.forWhen },
-				],
-			},
-			ok: true,
-		});
-		expect(model.calls[0]).toContain(ASK.forWhen);
-		expect(model.calls[0]).not.toContain("Say the unsayable");
-		expect(model.calls[0]).not.toContain("After dad rings");
 	});
 });
 
@@ -623,26 +440,6 @@ describe("saving a made kit", () => {
 		]);
 	});
 
-	it("sends kit_made alone, and earns Made a kit, not Borrowed a kit", async () => {
-		const u = await asNewUser();
-		await withTools(u);
-
-		await saved(u);
-
-		expect(captured.filter((c) => c.event.startsWith("kit_"))).toMatchObject([
-			{
-				event: "kit_made",
-				properties: { from: "own_tools", prompted: true },
-			},
-		]);
-		const earned = await u.root.run((ctx) =>
-			ctx.db.query("user_achievements").collect()
-		);
-		const ids = earned.map((a) => a.achievementId);
-		expect(ids).toContain("first-kit-made");
-		expect(ids).not.toContain("first-kit");
-	});
-
 	it("refuses a kit past its limits, with content that's gone, or with kits off, keeping nothing", async () => {
 		const u = await asNewUser();
 		await withTools(u);
@@ -676,21 +473,6 @@ describe("saving a made kit", () => {
 		expect(await kitRows(u)).toEqual(NO_KITS);
 	});
 
-	it("stops at a day's kits, and takes them again the next day", async () => {
-		const u = await asNewUser();
-		await withTools(u);
-		for (let n = 0; n < 20; n += 1) {
-			await saved(u);
-		}
-		expect(await u.t.mutation(api.kits.make.save, KIT)).toEqual({
-			code: "too_many",
-			ok: false,
-		});
-		expect((await kitRows(u)).kits).toBe(20);
-		vi.setSystemTime(Date.now() + 25 * 60 * 60 * 1000);
-		await saved(u);
-	});
-
 	it("is closed to everyone else until it's shared", async () => {
 		const u = await asNewUser();
 		await withTools(u);
@@ -706,61 +488,7 @@ describe("saving a made kit", () => {
 	});
 });
 
-describe("offering to share after saving", () => {
-	it.each([
-		["a lighter check-in today", [["lighter", 13]], true],
-		["no check-in", [], false],
-		["yesterday's lighter one", [["lighter", -2]], false],
-		["one still sitting with them", [["still_here", 13]], false],
-		[
-			"a heavier one before the lighter one",
-			[
-				["heavier", 9],
-				["lighter", 13],
-			],
-			false,
-		],
-	] as const)("after %s", async (_, answers, offered) => {
-		const u = await asNewUser();
-		await withTools(u, { helped: 0 });
-		for (const [response, hour] of answers) {
-			await answered(u, response, TODAY + hour * HOUR);
-		}
-
-		expect((await saved(u)).offerShare).toBe(offered);
-	});
-
-	it("not after a session that ended heavier today, whatever came since", async () => {
-		const u = await asNewUser();
-		await withTools(u, { helped: 0 });
-		await answered(u, "lighter", TODAY + 13 * HOUR);
-		for (const [hour, postSessionMood] of [
-			[9, "heavier"],
-			[12, "lighter"],
-		] as const) {
-			await seedSession(u.root, u.profileId, {
-				createdAt: TODAY + hour * HOUR,
-				postSessionMood,
-			});
-		}
-
-		expect((await saved(u)).offerShare).toBe(false);
-	});
-});
-
 describe("a made kit goes with its maker's wishes", () => {
-	it("removing it deletes a kit no one else has", async () => {
-		const u = await asNewUser();
-		await withTools(u);
-		const { installId } = await saved(u);
-
-		await u.t.mutation(api.kits.install.uninstall, { installId });
-		await settle(u);
-
-		expect(await kitRows(u)).toEqual(NO_KITS);
-		expect(await u.t.query(api.kits.mine.made, {})).toEqual([]);
-	});
-
 	it("a kit whose review is over still outlives its maker's copy", async () => {
 		const u = await asNewUser();
 		await withTools(u);

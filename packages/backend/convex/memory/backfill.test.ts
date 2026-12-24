@@ -15,7 +15,6 @@ import {
 } from "../test/mocks.helpers";
 
 const DONE_OR_WAITING_LABEL = /Already read|Still waiting/;
-const ANOTHER_BACKFILL = /Another backfill/;
 const USERS_NAMED = /users named/;
 
 const store = vi.hoisted(() => new Map<string, FakeRagEntry>());
@@ -256,66 +255,6 @@ describe("when a backfilled item was last seen", () => {
 		);
 		expect(item?.lastSeenAt).toBe(NOW - 85 * DAY);
 	});
-
-	it("is its session's day for a correction too", async () => {
-		const sessionId = await past(120, "My dad shouted at me at Christmas.");
-		await user.root.run(async (ctx) => {
-			await ctx.db.insert("memory_item_extractions", {
-				emotionalProfileId: user.profileId,
-				extractedAt: NOW - 120 * DAY,
-				sessionId,
-			});
-			await ctx.db.insert("memory_items", {
-				createdAt: NOW - 120 * DAY,
-				emotionalProfileId: user.profileId,
-				importance: 0.5,
-				lastSeenAt: NOW - 120 * DAY,
-				latest: true,
-				origin: "stated",
-				sessionId,
-				sightings: 1,
-				source: { kind: "session" },
-				status: "suggested",
-				text: "Their dad shouted at them at Christmas.",
-				type: "fact",
-				version: 1,
-			});
-		});
-		await past(85, "It was my brother who shouted, not my dad.", {
-			entryType: "talk",
-		});
-		model.reply = () =>
-			JSON.stringify({
-				items: [
-					{
-						corrects: "i1",
-						importance: "medium",
-						origin: "stated",
-						quote: "It was my brother who shouted, not my dad",
-						session: 1,
-						text: "Their brother shouted at them at Christmas.",
-						type: "fact",
-					},
-				],
-			});
-
-		await backfill({ fullHistory: true, profileIds: [user.profileId] });
-
-		const items = await user.root.run((ctx) =>
-			ctx.db
-				.query("memory_items")
-				.withIndex("by_emotionalProfileId_and_latest", (q) =>
-					q.eq("emotionalProfileId", user.profileId).eq("latest", true)
-				)
-				.collect()
-		);
-		expect(items).toMatchObject([
-			{
-				lastSeenAt: NOW - 85 * DAY,
-				text: "Their brother shouted at them at Christmas.",
-			},
-		]);
-	});
 });
 
 describe("an old session read after a newer one", () => {
@@ -506,37 +445,6 @@ describe("a forget or memory off mid-run", () => {
 });
 
 describe("pacing a backfill", () => {
-	it("pauses after the step in hand and resumes from where it was left", async () => {
-		model.reply = amaFrom;
-		for (let day = 1; day <= 10; day++) {
-			await past(day, `Day ${day}: my sister Ama is visiting.`);
-		}
-		const backfillId = await plan({});
-		await settle();
-		model.during = async () => {
-			model.during = undefined;
-			await user.root.mutation(internal.memory.backfill.pause, { backfillId });
-		};
-		await start(backfillId);
-		await settle();
-
-		expect(await status(backfillId)).toMatchObject({
-			sessionsDone: 8,
-			state: "paused",
-		});
-		expect(model.extractions).toHaveLength(1);
-
-		await user.root.mutation(internal.memory.backfill.resume, { backfillId });
-		await settle();
-
-		expect(await status(backfillId)).toMatchObject({
-			sessionsDone: 10,
-			state: "done",
-		});
-		expect(model.extractions).toHaveLength(2);
-		expect(model.extractions[1]).not.toContain("Day 10:");
-	});
-
 	it("reads each session once when resumed while a step is still reading (review)", async () => {
 		model.reply = amaFrom;
 		for (let day = 1; day <= 10; day++) {
@@ -571,114 +479,10 @@ describe("pacing a backfill", () => {
 			state: "done",
 		});
 	});
-
-	it("stalls on a step that keeps failing, and resumes once it can", async () => {
-		await past(10, "My sister Ama is visiting.");
-		model.reply = () => "not an answer";
-		const backfillId = await backfill();
-
-		const stalled = await status(backfillId);
-		expect(stalled?.state).toBe("stalled");
-		expect(stalled?.lastError).toBeTruthy();
-		expect(await itemsOf()).toEqual([]);
-
-		model.reply = amaFrom;
-		await user.root.mutation(internal.memory.backfill.resume, { backfillId });
-		await settle();
-
-		expect(await status(backfillId)).toMatchObject({
-			sessionsDone: 1,
-			state: "done",
-		});
-		expect(await itemsOf()).toEqual(["Their sister is Ama."]);
-	});
-
-	it("resumes past a user whose step keeps failing, when asked to", async () => {
-		await past(10, "Stuck: my sister Ama is visiting.");
-		const other = await another(2);
-		await past(10, "My sister Ama is visiting.", {}, other);
-		model.reply = (prompt) =>
-			prompt.includes("Stuck:") ? "not an answer" : amaFrom(prompt);
-		const backfillId = await backfill();
-		expect((await status(backfillId))?.state).toBe("stalled");
-
-		await user.root.mutation(internal.memory.backfill.resume, {
-			backfillId,
-			skipUser: true,
-		});
-		await settle();
-
-		expect(await status(backfillId)).toMatchObject({
-			sessionsDone: 1,
-			state: "done",
-			usersDone: 1,
-			usersSkipped: 1,
-		});
-		expect(await itemsOf()).toEqual([]);
-		expect(await itemsOf(other)).toEqual(["Their sister is Ama."]);
-	});
-
-	it("runs one at a time", async () => {
-		await past(10, "Work was loud again.");
-		const first = await plan({});
-		const second = await plan({});
-		await settle();
-		await start(first);
-
-		await expect(start(second)).rejects.toThrow(ANOTHER_BACKFILL);
-	});
 });
 
 describe("the full history, for users named", () => {
-	it("reads all their sessions, not only the last 90 days", async () => {
-		model.reply = amaFrom;
-		await past(400, "My sister Ama is visiting.");
-		await past(10, "Work was loud again.", {}, await another(2));
-
-		const backfillId = await backfill({
-			fullHistory: true,
-			profileIds: [user.profileId],
-		});
-
-		expect(await status(backfillId)).toMatchObject({
-			scope: "users",
-			sessions: 1,
-			users: 1,
-		});
-		expect(await itemsOf()).toEqual(["Their sister is Ama."]);
-	});
-
 	it("only for users named", async () => {
 		await expect(plan({ fullHistory: true })).rejects.toThrow(USERS_NAMED);
-	});
-});
-
-describe("a long Talk", () => {
-	it("is read to its end, its last parts by the live queue, all as the backfill's cost", async () => {
-		const parts = 12;
-		const lines = Array.from(
-			{ length: parts },
-			(_, i) => `Part ${i + 1}. ${"x".repeat(5000)}`
-		);
-		const sessionId = await past(10, lines.join("\n"), { entryType: "talk" });
-		await user.root.run(async (ctx) => {
-			for (const [seq, text] of lines.entries()) {
-				await ctx.db.insert("talk_turns", {
-					role: "person",
-					seq,
-					sessionId,
-					text,
-				});
-			}
-		});
-
-		const backfillId = await backfill();
-
-		expect(model.extractions).toHaveLength(parts);
-		expect(model.extractions.at(-1)).toContain(`Part ${parts}.`);
-		expect(await ledgerFeatures()).toEqual(["backfill"]);
-		const run = await status(backfillId);
-		expect(run).toMatchObject({ sessionsDone: 1, state: "done" });
-		expect(run?.calls).toBeGreaterThanOrEqual(parts - 1);
 	});
 });

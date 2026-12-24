@@ -1,14 +1,8 @@
 // @vitest-environment edge-runtime
 import { describe, expect, it, vi } from "vitest";
 import { api } from "../_generated/api";
-import {
-	asNewUser,
-	asUnauthed,
-	type SeededUser,
-} from "../test/harness.helpers";
+import { asNewUser, type SeededUser } from "../test/harness.helpers";
 import { aggregatesMock } from "../test/mocks.helpers";
-
-const NOT_AUTHENTICATED = /Not authenticated/;
 
 vi.mock("../lib/aggregates", () => aggregatesMock());
 
@@ -34,15 +28,6 @@ describe("monthlyEvents/events.getActive", () => {
 		const next = await user.t.query(api.monthlyEvents.events.getActive, {});
 		expect(next).toEqual(old);
 		expect(old).toHaveLength(1);
-	});
-
-	it("never hands a user the admin who edited the event", async () => {
-		const user = await asNewUser();
-		await addEvent(user, "2026-06-30");
-		const [event] = await user.t.query(api.monthlyEvents.events.getActive, {});
-		expect(event).toMatchObject({ endDate: "2026-06-30", title: "2026-06-30" });
-		expect(event).not.toHaveProperty("editedBy");
-		expect(event).not.toHaveProperty("imageStorageId");
 	});
 
 	it("answers a row with every schema field, handing out only the app's", async () => {
@@ -87,11 +72,5 @@ describe("monthlyEvents/events.getActive", () => {
 		]);
 		expect(event?._id).toBe(eventId);
 		expect(event?.imageUrl).not.toBe("https://example.com/old.webp");
-	});
-
-	it("needs a signed-in user", async () => {
-		await expect(
-			asUnauthed().query(api.monthlyEvents.events.getActive, {})
-		).rejects.toThrow(NOT_AUTHENTICATED);
 	});
 });

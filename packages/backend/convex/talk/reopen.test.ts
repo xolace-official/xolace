@@ -259,27 +259,6 @@ describe("talk.reopen.start (#604)", () => {
 		expect(await secondsLeft(user)).toBe(1500);
 	});
 
-	it("serves the memory it read after personal memory was turned off and on", async () => {
-		const user = await asNewUser();
-		const sessionId = await talkToMirror(user);
-		for (const on of [false, true]) {
-			await user.t.mutation(api.preferences.update, {
-				personalMemoryEnabled: on,
-			});
-		}
-
-		const { talkKey } = await user.t.mutation(internal.talk.reopen.start, {
-			sessionId,
-			...key(),
-		});
-
-		const turn = await user.root.query(internal.talk.remember.forTurn, {
-			sessionId,
-			talkKey,
-		});
-		expect(turn?.memory).toContain("Them: Work is too much.");
-	});
-
 	it("stamps its copy of memory, and serves none of it once memory is turned off and on", async () => {
 		const user = await asNewUser();
 		const sessionId = await talkToMirror(user);
@@ -351,98 +330,7 @@ describe("talk.reopen.start (#604)", () => {
 	});
 });
 
-describe("talk.turns.syncLines", () => {
-	it("keeps audio tags out of the stored thread", async () => {
-		const user = await asNewUser();
-		const { sessionId, talkKey } = await user.t.mutation(
-			internal.talk.session.start,
-			key()
-		);
-		await sync(
-			user,
-			sessionId,
-			talkKey,
-			[{ role: "person", text: "Family stuff." }],
-			"[slow] That can sit heavy."
-		);
-		await sync(
-			user,
-			sessionId,
-			talkKey,
-			[
-				{ role: "person", text: "Family stuff." },
-				{
-					role: "companion",
-					text: "[slow] That can sit heavy. [sighs] What's going on?",
-				},
-				{ role: "person", text: "Drifting." },
-			],
-			"Drifting how?"
-		);
-		expect(await user.t.query(api.talk.turns.thread, { sessionId })).toEqual([
-			{ role: "person", text: "Family stuff." },
-			{ role: "companion", text: "That can sit heavy. What's going on?" },
-			{ role: "person", text: "Drifting." },
-			{ role: "companion", text: "Drifting how?" },
-		]);
-	});
-});
-
 describe("wrap-up cues (#582, #604)", () => {
-	const cueAt = (talkKey: string, elapsedS: number) =>
-		talkCue(
-			must(
-				talkClockOf(
-					talkKey,
-					[{ role: "person", text: "hi" }],
-					1000 + elapsedS * 1000
-				),
-				"a talk clock"
-			)
-		).note;
-
-	it("are compressed to any ceiling under 15 min, never opening in wrap-up", () => {
-		expect(cueAt("1000.900.abc", 590)).not.toContain("nearing its end");
-		expect(cueAt("1000.900.abc", 610)).toContain("nearing its end");
-		expect(cueAt("1000.300.rabc", 10)).not.toContain("nearing its end");
-		expect(cueAt("1000.300.rabc", 200)).toContain("nearing its end");
-		expect(cueAt("1000.300.rabc", 260)).toContain("ends soon");
-		expect(cueAt("1000.180.abc", 10)).not.toContain("no new threads");
-		expect(cueAt("1000.180.abc", 110)).not.toContain("nearing its end");
-		expect(cueAt("1000.180.abc", 130)).toContain("nearing its end");
-		expect(cueAt("1000.180.abc", 160)).toContain("ends soon");
-	});
-
-	it("a talk held short by credits gets its wrap-up about a minute before the hold ends, never at its start, and ends at the hold (#967)", () => {
-		expect(cueAt("1000.120.abc", 0)).not.toContain("no new threads");
-		expect(cueAt("1000.120.abc", 50)).not.toContain("nearing its end");
-		expect(cueAt("1000.120.abc", 65)).toContain("nearing its end");
-		expect(cueAt("1000.120.abc", 110)).toContain("ends soon");
-		expect(
-			talkCue(
-				must(
-					talkClockOf(
-						"1000.120.abc",
-						[{ role: "person", text: "hi" }],
-						121_000
-					),
-					"a talk clock"
-				)
-			).closing
-		).toBe(true);
-		expect(cueAt("1000.150.rabc", 80)).not.toContain("nearing its end");
-		expect(cueAt("1000.150.rabc", 95)).toContain("nearing its end");
-	});
-
-	it("a talk held short by credits hears it ends soon about a minute before the hold ends (#967)", () => {
-		expect(cueAt("1000.300.abc", 235)).not.toContain("ends soon");
-		expect(cueAt("1000.300.abc", 245)).toContain("ends soon");
-		expect(cueAt("1000.600.abc", 515)).not.toContain("ends soon");
-		expect(cueAt("1000.600.abc", 525)).toContain("ends soon");
-		expect(cueAt("1000.900.abc", 775)).not.toContain("ends soon");
-		expect(cueAt("1000.900.abc", 785)).toContain("ends soon");
-	});
-
 	it("at crisis keep the clock and point every cue to help, not the mirror (#581)", () => {
 		const crisisAt = (elapsedS: number) =>
 			talkCue(

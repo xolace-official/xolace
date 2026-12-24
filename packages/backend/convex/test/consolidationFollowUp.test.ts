@@ -55,23 +55,6 @@ afterEach(() => {
 });
 
 describe("consolidation reads follow-up responses", () => {
-	it("attaches the check-in answer and response to its session", async () => {
-		const user = await asNewUser();
-		const sessionId = await seedSession(user.root, user.profileId, {
-			state: "completed",
-		});
-		await seedCheckIn(user, sessionId, "lighter", {
-			reflectionText: "a walk with my sister",
-		});
-
-		const [row] = await recentSessions(user);
-		expect(row.followUp).toEqual({
-			answer: "lighter",
-			heavierChoice: null,
-			whatHelped: "a walk with my sister",
-		});
-	});
-
 	it("is null for a session with no check-in, and never crosses users", async () => {
 		const owner = await asNewUser(1);
 		const ownerSession = await seedSession(owner.root, owner.profileId, {

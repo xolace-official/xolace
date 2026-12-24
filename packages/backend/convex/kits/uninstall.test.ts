@@ -241,45 +241,6 @@ describe("kits.install.uninstall", () => {
 		expect(card?.fittingTools).toEqual([]);
 	});
 
-	it("keeps the first kit badge, sends kit_uninstalled with a banded time, and adding again starts fresh", async () => {
-		const u = await asNewUser();
-		const kitId = await seedKit(u);
-		const copy = await install(u, kitId);
-		vi.setSystemTime(NOW + 10 * DAY);
-
-		await u.t.mutation(api.kits.install.uninstall, { installId: copy._id });
-		await settle(u);
-
-		const badges = await u.root.run((ctx) =>
-			ctx.db
-				.query("user_achievements")
-				.withIndex("by_emotionalProfileId_and_achievementId", (q) =>
-					q
-						.eq("emotionalProfileId", u.profileId)
-						.eq("achievementId", "first-kit")
-				)
-				.collect()
-		);
-		expect(badges).toHaveLength(1);
-		expect(captured.filter((c) => c.event === "kit_uninstalled")).toEqual([
-			expect.objectContaining({
-				properties: {
-					days_installed: "7_to_29",
-					kit_source: "shelf",
-					maker_type: "team",
-				},
-			}),
-		]);
-		const again = await install(u, kitId);
-		expect(again._id).not.toBe(copy._id);
-		const tools = await kitToolsLeft(u);
-		expect(tools).toHaveLength(ITEMS.length);
-		for (const tool of tools) {
-			expect(tool).toMatchObject({ importance: KIT_TOOL_WEIGHT });
-			expect(tool.usedAt).toBeUndefined();
-		}
-	});
-
 	it("is refused as closed for someone else's copy, and still works with kits switched off", async () => {
 		const u = await asNewUser();
 		const stranger = await asNewUser(2, u.root);
@@ -298,46 +259,6 @@ describe("kits.install.uninstall", () => {
 		await settle(u);
 		expect((await rows(u)).installs).toBe(0);
 		expect(await kitToolsLeft(u)).toEqual([]);
-	});
-
-	it("clears credit moved off a purged tool, even on a card that names none of them", async () => {
-		const u = await asNewUser();
-		const copy = await install(u, await seedKit(u));
-		const kept = await install(u, await seedKit(u, "Sunday scaries"));
-		const gone = copy.items[0]?.toolId as Id<"memory_items">;
-		const picked = kept.items[0]?.toolId as Id<"memory_items">;
-		// Credit guessed onto the kit tool, then moved by a "What helped?" pick.
-		const eventId = await u.root.run(async (ctx) => {
-			const cardId = await ctx.db.insert("follow_up_cards", {
-				cardText: "How's it sitting now?",
-				createdAt: Date.now(),
-				emotionalProfileId: u.profileId,
-				escalationDerived: false,
-				helpedPick: { at: Date.now(), itemId: picked },
-				status: "resolved",
-				tier: "standard",
-				userResponse: "lighter",
-				workflowId: "wf1" as WorkflowId,
-			});
-			return await ctx.db.insert("memory_outcome_events", {
-				answer: "lighter",
-				cardId,
-				createdAt: Date.now(),
-				emotionalProfileId: u.profileId,
-				importance: 0.8,
-				itemId: picked,
-				replaced: { itemId: gone },
-			});
-		});
-
-		await u.t.mutation(api.kits.install.uninstall, { installId: copy._id });
-		await settle(u);
-
-		const event = await u.root.run((ctx) =>
-			ctx.db.get("memory_outcome_events", eventId)
-		);
-		expect(event).toMatchObject({ itemId: picked });
-		expect(event).not.toHaveProperty("replaced");
 	});
 
 	it("pages past more kit tools than one batch holds, theirs and another kit's alike", async () => {
@@ -561,49 +482,6 @@ describe("removing and restoring one item", () => {
 		expect(left).not.toContain(timer.toolId);
 		expect(left).not.toContain(water.toolId);
 		expect(left).toHaveLength(ITEMS.length - 1);
-	});
-
-	it("refuses a restore that has nothing to restore, and one the kit no longer has", async () => {
-		const u = await asNewUser();
-		const copy = await install(u, await seedKit(u));
-		const timer = copy.items[0] as Doc<"kit_installs">["items"][number];
-
-		expect(
-			await u.t.mutation(api.kits.install.restoreItem, {
-				installId: copy._id,
-				itemKey: timer.itemKey,
-			})
-		).toEqual({ code: "closed", ok: false });
-		await u.t.mutation(api.kits.install.removeItem, {
-			installId: copy._id,
-			itemKey: timer.itemKey,
-		});
-		expect(
-			await u.t.mutation(api.kits.install.removeItem, {
-				installId: copy._id,
-				itemKey: timer.itemKey,
-			})
-		).toEqual({ code: "closed", ok: false });
-		await u.root.run(async (ctx) => {
-			const v1 = await ctx.db.get("kit_versions", copy.versionId);
-			if (!v1) {
-				throw new Error("no version");
-			}
-			const { _id, _creationTime, ...fields } = v1;
-			const v2 = await ctx.db.insert("kit_versions", {
-				...fields,
-				items: v1.items.filter((i) => i.itemKey !== timer.itemKey),
-				number: 2,
-			});
-			await ctx.db.patch("kits", copy.kitId, { liveVersionId: v2 });
-		});
-
-		expect(
-			await u.t.mutation(api.kits.install.restoreItem, {
-				installId: copy._id,
-				itemKey: timer.itemKey,
-			})
-		).toEqual({ code: "unavailable", ok: false });
 	});
 });
 

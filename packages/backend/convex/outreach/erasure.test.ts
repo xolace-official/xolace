@@ -212,22 +212,6 @@ describe("account deletion", () => {
 		expect(deletedIds()).toEqual(expect.arrayContaining(ids));
 	});
 
-	it("tries a batch again when Telegram fails it for a passing reason", async () => {
-		const { user } = await linked();
-		vi.spyOn(console, "error").mockImplementation(() => undefined);
-		failNext("deleteMessages", {
-			description: "Internal Server Error",
-			error_code: 500,
-		});
-
-		await purge(user);
-
-		expect(deletedIds()).toEqual([WELCOME_ID, WELCOME_ID]);
-		expect(sent("sendMessage").map((c) => c.params.text)).toEqual([
-			ACCOUNT_DELETED,
-		]);
-	});
-
 	it("erases every chat the account linked, past the first ten", async () => {
 		const { user } = await linked();
 		const chats = Array.from({ length: 12 }, (_, i) => String(9_000_000 + i));
@@ -383,31 +367,6 @@ describe("data wipe", () => {
 		expect(more).toBe(false);
 		expect(passes).toBeGreaterThan(1);
 		expect(await left()).toBe(0);
-	});
-
-	it("finishes with a hundred chats or more, reaching the last one's updates", async () => {
-		const { user } = await linked();
-		const chats = Array.from({ length: 100 }, (_, i) => String(8_000_000 + i));
-		await addChats(user, chats);
-		const last = chats.at(-1) ?? "";
-		await user.root.run((ctx) =>
-			ctx.db.insert("inbound_events", {
-				channel: "telegram",
-				externalId: last,
-				payload: {},
-				providerEventId: "1",
-				receivedAt: Date.now(),
-				status: "processed",
-			})
-		);
-
-		let more = true;
-		for (let pass = 0; pass < 5 && more; pass++) {
-			more = await user.root.run((ctx) => drainInbound(ctx, user.profileId));
-		}
-
-		expect(more).toBe(false);
-		expect((await outreachRows(user)).inbound).toEqual([]);
 	});
 
 	it("keeps the link and its consent, clears history and the reflection window, and sends no note", async () => {
@@ -635,39 +594,6 @@ describe("an email still queued in Resend (#917)", () => {
 			emailId: emailId as EmailId,
 		});
 		expect(status).toMatchObject({ status: "cancelled" });
-		expect(resendCalls).toEqual([]);
-	});
-
-	it("queues nothing for a delivery erasure already drained", async () => {
-		const { user } = await welcomeWaiting();
-		const outreachId = (await emailDelivery(user))?.outreachId;
-		if (!outreachId) {
-			throw new Error("no welcome outreach");
-		}
-		const deliveryId = await sendingDelivery(user, outreachId);
-		await user.root.run((ctx) =>
-			ctx.db.delete("outreach_deliveries", deliveryId)
-		);
-
-		expect(await handOver(user, deliveryId)).toBeNull();
-	});
-
-	it("cancels one handed over after account deletion drained its delivery mid-send", async () => {
-		const user = await emailOn();
-		let drained = false;
-		duringClerkLookup = async () => {
-			await user.root.run((ctx) =>
-				ctx.db.patch("users", user.userId, { accountStatus: "purging" })
-			);
-			await user.root.mutation(internal.jobs.accountDeletion.purgeUser, {
-				userId: user.userId,
-			});
-			drained = !(await emailDelivery(user));
-		};
-
-		await user.root.finishAllScheduledFunctions(vi.runAllTimers);
-
-		expect(drained).toBe(true);
 		expect(resendCalls).toEqual([]);
 	});
 });

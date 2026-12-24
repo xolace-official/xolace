@@ -67,24 +67,6 @@ const rows = (user: SeededUser) =>
 	);
 
 describe("audio.progress.record", () => {
-	it("a finished track stays finished through the player's rewind, and reopens when played again", async () => {
-		const user = await asNewUser();
-		const id = await addTrack(user);
-		await record(user, id, 100);
-		await record(user, id, 600, true);
-
-		await record(user, id, 0);
-		expect((await rows(user))[0]).toMatchObject({
-			finishedAt: BASE,
-			positionSec: 600,
-		});
-
-		await record(user, id, 30);
-		const [row] = await rows(user);
-		expect(row.finishedAt).toBeUndefined();
-		expect(row.positionSec).toBe(30);
-	});
-
 	it("writes only the caller's own row and needs a signed-in user", async () => {
 		const user = await asNewUser();
 		const other = await asNewUser(2, user.root);

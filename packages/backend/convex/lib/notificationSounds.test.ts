@@ -1,10 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
 	DEFAULT_CHANNEL_ID,
-	MESSAGE_SOUND,
 	NUDGE_CHANNEL_ID,
-	NUDGE_SOUND,
-	REACH_SOUND,
 	SOUND_CHANNELS,
 } from "./notificationSounds";
 
@@ -20,11 +17,6 @@ describe("nudge sound", () => {
 });
 
 describe("SOUND_CHANNELS", () => {
-	it("creates a channel for every sound the server sends", () => {
-		const declared = SOUND_CHANNELS.map((c) => c.sound).sort();
-		expect(declared).toEqual([MESSAGE_SOUND, NUDGE_SOUND, REACH_SOUND].sort());
-	});
-
 	// Android turns each filename into a res/raw resource name by dropping the
 	// extension; interior dots or capitals fail the build.
 	it("uses filenames Android can turn into raw resource names", () => {

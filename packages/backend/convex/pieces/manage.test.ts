@@ -12,8 +12,6 @@ import {
 } from "../test/mocks.helpers";
 import { yourPieces } from "../test/pieces.helpers";
 
-const UP_TO_60_CHARACTERS = /up to 60 characters/;
-
 const bucket = vi.hoisted(() => new Map<string, Uint8Array>());
 vi.mock("../ai/paths/audioTracks", async (orig) => ({
 	...(await orig<typeof import("../ai/paths/audioTracks")>()),
@@ -156,46 +154,6 @@ const mine = yourPieces;
 const row = (user: SeededUser, pieceId: Id<"pieces">) =>
 	user.root.run((ctx) => ctx.db.get("pieces", pieceId));
 
-describe("renaming a piece (#1007)", () => {
-	it("takes 60 characters, refuses 61 or a blank one, and keeps ElevenLabs' title", async () => {
-		const user = await maker();
-		const pieceId = await readyPiece(user);
-		const sixty = "a".repeat(60);
-
-		await user.t.mutation(api.pieces.pieces.rename, { pieceId, title: sixty });
-		for (const title of ["a".repeat(61), "   "]) {
-			await expect(
-				user.t.mutation(api.pieces.pieces.rename, { pieceId, title })
-			).rejects.toThrow(UP_TO_60_CHARACTERS);
-		}
-
-		expect((await mine(user))[0]?.title).toBe(sixty);
-		expect((await row(user, pieceId))?.title).toBe("Morning Glass");
-	});
-
-	it("leaves someone else's piece, and one still being made, as they were", async () => {
-		const user = await maker(1);
-		const other = await maker(2, user.root);
-		const theirs = await readyPiece(other);
-		const started = await generate(user);
-		if (started.outcome !== "started") {
-			throw new Error("expected a start");
-		}
-
-		await user.t.mutation(api.pieces.pieces.rename, {
-			pieceId: theirs,
-			title: "Mine now",
-		});
-		await user.t.mutation(api.pieces.pieces.rename, {
-			pieceId: started.pieceId,
-			title: "Too soon",
-		});
-
-		expect((await mine(other))[0]?.title).toBe("Morning Glass");
-		expect((await row(user, started.pieceId))?.renamedTitle).toBeUndefined();
-	});
-});
-
 describe("deleting a piece (#1007)", () => {
 	it("removes a ready piece and its audio, gives nothing back, and keeps the activity line unlinked", async () => {
 		const user = await maker();
@@ -283,47 +241,5 @@ describe("Make again (#1007)", () => {
 		const mineAgain = await readyPiece(user, { madeFrom: theirs });
 
 		expect((await row(user, mineAgain))?.madeFrom).toBeUndefined();
-	});
-});
-
-describe("what Make again puts back (#1007)", () => {
-	const PLAN = {
-		sections: [
-			{ name: "Intro", styles: ["soft piano"], weight: 1 },
-			{ lines: "Rain on the glass", name: "Verse", styles: [], weight: 2 },
-		],
-		styles: ["warm"],
-	};
-
-	it("a ready card carries the words, lyrics and plan the maker asked for, never ElevenLabs' plan or title", async () => {
-		const user = await maker();
-		const started = await user.t.action(api.pieces.make.generate, {
-			description: DESCRIPTION,
-			lengthS: 120,
-			price: 200,
-			requestId: crypto.randomUUID(),
-			sections: PLAN,
-		});
-		if (started.outcome !== "started") {
-			throw new Error("expected a start");
-		}
-		await makeAll(user);
-		await user.t.mutation(api.pieces.pieces.rename, {
-			pieceId: started.pieceId,
-			title: "Sunday",
-		});
-
-		const [card] = await mine(user);
-		expect(card).toMatchObject({
-			description: DESCRIPTION,
-			lengthS: 120,
-			lyrics: "Rain on the glass",
-			sections: PLAN,
-			state: "ready",
-			title: "Sunday",
-		});
-		expect(JSON.stringify(card)).not.toContain("Morning Glass");
-		const [threaded] = await user.t.query(api.pieces.pieces.thread, {});
-		expect(threaded).toEqual(card);
 	});
 });

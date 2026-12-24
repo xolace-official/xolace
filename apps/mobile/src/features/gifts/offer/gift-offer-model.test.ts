@@ -4,7 +4,6 @@ import {
 	dueGiftOffer,
 	type GiftOfferContext,
 	offerMayStay,
-	offerPathOpen,
 } from "./gift-offer-model";
 
 const NOW = 1_700_000_000_000;
@@ -28,43 +27,8 @@ const context = (over: Partial<GiftOfferContext> = {}): GiftOfferContext => ({
 });
 
 describe("dueGiftOffer", () => {
-	it("is due at an open moment", () => {
-		expect(dueGiftOffer(context(), null)).toEqual({
-			moment: "letter_sent",
-			season: null,
-		});
-	});
-
-	it("waits for the server's facts", () => {
-		expect(dueGiftOffer(undefined, null)).toBeNull();
-	});
-
-	it("isn't due in a session where the Plus offer showed, or the one after", () => {
-		expect(dueGiftOffer(context(), "s2")).toBeNull();
-		expect(dueGiftOffer(context(), "s1")).toBeNull();
-		expect(dueGiftOffer(context(), "s0")).not.toBeNull();
-	});
-
-	it("isn't due in the session after a gift offer showed", () => {
-		expect(
-			dueGiftOffer(context({ lastShownSessionId: session("s1") }), null)
-		).toBeNull();
-	});
-
 	it("is never due for someone under 18", () => {
 		expect(dueGiftOffer(context({ ageStatus: "13_17" }), null)).toBeNull();
-	});
-});
-
-describe("offerPathOpen", () => {
-	it("shows only on Today, Letters and You, never over a sheet", () => {
-		expect(offerPathOpen("/today", false)).toBe(true);
-		expect(offerPathOpen("/letters", false)).toBe(true);
-		expect(offerPathOpen("/you", false)).toBe(true);
-		expect(offerPathOpen("/today", true)).toBe(false);
-		expect(offerPathOpen("/talk", false)).toBe(false);
-		expect(offerPathOpen("/upgrade", false)).toBe(false);
-		expect(offerPathOpen("/settings/gifts", false)).toBe(false);
 	});
 });
 

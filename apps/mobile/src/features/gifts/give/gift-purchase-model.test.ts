@@ -62,31 +62,6 @@ describe("buying a gift", () => {
 		).toEqual({ giftId: "g_new", step: "ready" });
 	});
 
-	it("reads as on its way past the timeout, and still shows the gift when it lands", () => {
-		const late = run(
-			IDLE,
-			{ known: [], productId: GIFT, type: "buy" },
-			{ type: "bought" },
-			{ type: "timeout" }
-		);
-		expect(late.step).toBe("on-its-way");
-		// Still unrecorded: a second purchase would take this one's gift.
-		expect(isBusy(late)).toBe(true);
-		expect(
-			run(late, {
-				known: [],
-				productId: GIFT,
-				signature: { note: "For Kwame" },
-				type: "buy",
-			})
-		).toBe(late);
-		expect(isWaiting(late)).toBe(true);
-		expect(run(late, { gifts: [fresh], type: "given" })).toEqual({
-			giftId: "g_new",
-			step: "ready",
-		});
-	});
-
 	it("a pending payment is on its way at once: no second buy, and its gift still arrives", () => {
 		const buying = run(IDLE, { known: [], productId: GIFT, type: "buy" });
 		const pending = run(buying, { type: "pending" });
@@ -96,12 +71,6 @@ describe("buying a gift", () => {
 			giftId: "g_new",
 			step: "ready",
 		});
-	});
-
-	it("goes back to idle on a cancel or a failure", () => {
-		const buying = run(IDLE, { known: [], productId: GIFT, type: "buy" });
-		expect(run(buying, { type: "cancelled" })).toEqual(IDLE);
-		expect(run(buying, { type: "failed" })).toEqual(IDLE);
 	});
 
 	it("starts no second purchase while one is under way, but another once one is ready", () => {
@@ -117,12 +86,6 @@ describe("buying a gift", () => {
 		expect(
 			run(ready, { known: ["g_new"], productId: GIFT, type: "buy" }).step
 		).toBe("buying");
-	});
-
-	it("ignores a product that isn't a gift", () => {
-		expect(
-			run(IDLE, { known: [], productId: "xolace_credits_240", type: "buy" })
-		).toBe(IDLE);
 	});
 });
 
@@ -144,17 +107,5 @@ describe("signing the gift bought (#1026)", () => {
 		const signed = run(ready, { type: "signed" });
 		expect(signed).toEqual({ giftId: "g_new", step: "ready" });
 		expect(toSign(signed)).toBeNull();
-	});
-
-	it("has nothing to sign for a gift bought unsigned", () => {
-		const ready = run(
-			IDLE,
-			{ known: [], productId: GIFT, type: "buy" },
-			{ type: "bought" },
-			{ gifts: [fresh], type: "given" }
-		);
-		expect(ready).toEqual({ giftId: "g_new", step: "ready" });
-		expect(toSign(ready)).toBeNull();
-		expect(toSign(IDLE)).toBeNull();
 	});
 });

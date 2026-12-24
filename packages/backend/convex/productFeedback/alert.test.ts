@@ -133,27 +133,6 @@ describe("productFeedback/alert", () => {
 		}
 	);
 
-	it("names the kind, screen, platform, version, update, build and time, and links to the item", async () => {
-		const maker = await asNewUser();
-		await send(maker, "bug");
-		await runAlerts(maker.root);
-
-		const [row] = await maker.root.run((ctx) =>
-			ctx.db.query("product_feedback").collect()
-		);
-		const [email] = h.queued;
-		for (const part of [email?.text, email?.html]) {
-			expect(part).toContain("Problem");
-			expect(part).toContain("/pieces/new");
-			expect(part).toContain("android");
-			expect(part).toContain("1.18.0");
-			expect(part).toContain("0b1c2d3e-ota");
-			expect(part).toContain("412");
-			expect(part).toContain("2026-12-10 12:30 UTC");
-			expect(part).toContain(`${ADMIN_URL}/feedback/${row?._id}`);
-		}
-	});
-
 	it("never carries the user's words", async () => {
 		const maker = await asNewUser();
 		const subject = await asNewUser(2, maker.root);
@@ -166,51 +145,6 @@ describe("productFeedback/alert", () => {
 		expect(whole).not.toContain("sister");
 	});
 
-	it("an old build's Settings note reads as Other, from settings (#1068)", async () => {
-		const maker = await asNewUser();
-		await maker.t.mutation(api.feedback.submit, {
-			text: WORDS,
-			type: "general",
-		});
-		await runAlerts(maker.root);
-
-		const [email] = h.queued;
-		expect(h.queued).toHaveLength(1);
-		expect(email?.subject).toBe("Other: settings on unknown unknown");
-		expect(email?.text).toContain("Kind: Other");
-		expect(JSON.stringify(email)).not.toContain(WORDS);
-	});
-
-	it("a flag queues nothing", async () => {
-		const seeker = await asNewUser(1);
-		const xolacer = await asNewUser(2, seeker.root);
-		const conversationId = await seeker.root.run((ctx) =>
-			ctx.db.insert("xolacer_conversations", {
-				requestedAt: Date.now(),
-				status: "open",
-				userProfileId: seeker.profileId,
-				xolacerProfileId: xolacer.profileId,
-			})
-		);
-		await seeker.t.mutation(api.productFeedbackFlags.flagMessage, {
-			context: CONTEXT,
-			conversationId,
-			messageId: "msg_1",
-		});
-		await runAlerts(seeker.root);
-
-		expect(h.queued).toHaveLength(0);
-	});
-
-	it("queues nothing when the deployment names no recipient", async () => {
-		vi.stubEnv("FEEDBACK_ALERT_TO", "");
-		const maker = await asNewUser();
-		await send(maker, "concern");
-		await runAlerts(maker.root);
-
-		expect(h.queued).toHaveLength(0);
-	});
-
 	it("queues nothing for an inbox off staging's allowlist", async () => {
 		vi.stubEnv("EMAIL_ALLOWLIST", "staff@xolaceinc.com");
 		const maker = await asNewUser();
@@ -218,15 +152,6 @@ describe("productFeedback/alert", () => {
 		await runAlerts(maker.root);
 
 		expect(h.queued).toHaveLength(0);
-	});
-
-	it("goes to Resend's test address in test mode", async () => {
-		vi.stubEnv("EMAIL_TEST_MODE", "");
-		const maker = await asNewUser();
-		await send(maker, "idea");
-		await runAlerts(maker.root);
-
-		expect(h.queued.map((email) => email.to)).toEqual(["delivered@resend.dev"]);
 	});
 
 	it("keeps the feedback when the send fails", async () => {

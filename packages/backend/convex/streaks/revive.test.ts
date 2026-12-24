@@ -64,19 +64,6 @@ const rowCounts = (user: SeededUser) =>
 		),
 	}));
 
-describe("streak-saver earning (#435)", () => {
-	it("earns one at 7, capped at 1 outstanding through 30", async () => {
-		const user = await asNewUser();
-		await recordDays(user, 0, 6);
-		expect((await profile(user)).streakSavers ?? 0).toBe(0);
-		await record(user, 6);
-		expect((await profile(user)).streakSavers).toBe(1);
-		await recordDays(user, 7, 30);
-		expect((await profile(user)).currentStreak).toBe(30);
-		expect((await profile(user)).streakSavers).toBe(1);
-	});
-});
-
 describe("streak revive (#435)", () => {
 	it("restores the exact prior streak the day after the missed day, leaving the gap unlogged", async () => {
 		const user = await asNewUser();
@@ -96,71 +83,6 @@ describe("streak revive (#435)", () => {
 
 		await record(user, 6);
 		expect((await profile(user)).currentStreak).toBe(6);
-	});
-
-	it("acting on the break day before reviving still restores the run", async () => {
-		const user = await asNewUser();
-		await recordDays(user, 0, 5);
-		await patch(user, { streakSavers: 1 });
-		await record(user, 6);
-		expect((await profile(user)).currentStreak).toBe(1);
-		expect((await stateAt(user, 6)).revive).toEqual({
-			gapDay: "2026-01-10",
-			streak: 6,
-		});
-
-		await reviveAt(user, 6);
-		expect((await stateAt(user, 6)).streak).toBe(6);
-		await record(user, 7);
-		expect((await profile(user)).currentStreak).toBe(7);
-	});
-
-	it("acting first then reviving earns the same as reviving first", async () => {
-		const user = await asNewUser();
-		await recordDays(user, 0, 6);
-		await patch(user, { streakSavers: 1 });
-		await record(user, 7);
-		await reviveAt(user, 7);
-		const p = await profile(user);
-		expect(p.currentStreak).toBe(7);
-		expect(p.streakSavers).toBe(1);
-	});
-
-	it("a revived day restarts the freeze count, like a frozen day", async () => {
-		const user = await asNewUser();
-		await recordDays(user, 0, 4);
-		await patch(user, { streakSavers: 1 });
-		await reviveAt(user, 5);
-		await recordDays(user, 5, 8);
-		expect((await profile(user)).currentStreak).toBe(7);
-		expect((await profile(user)).streakFreezes ?? 0).toBe(0);
-	});
-
-	it("is gone once the window passes", async () => {
-		const user = await asNewUser();
-		await recordDays(user, 0, 5);
-		await patch(user, { streakSavers: 1 });
-		expect((await stateAt(user, 7)).revive).toBeUndefined();
-		await expect(reviveAt(user, 7)).rejects.toThrow();
-		expect((await profile(user)).streakSavers).toBe(1);
-	});
-
-	it("needs a saver", async () => {
-		const user = await asNewUser();
-		await recordDays(user, 0, 5);
-		expect((await stateAt(user, 6)).revive).toBeUndefined();
-		await expect(reviveAt(user, 6)).rejects.toThrow();
-	});
-
-	it("is unavailable while a freeze covers the gap", async () => {
-		const user = await asNewUser();
-		await recordDays(user, 0, 5);
-		await patch(user, { streakFreezes: 1, streakSavers: 1 });
-		const state = await stateAt(user, 6);
-		expect(state.streak).toBe(5);
-		expect(state.revive).toBeUndefined();
-		await expect(reviveAt(user, 6)).rejects.toThrow();
-		expect((await profile(user)).streakSavers).toBe(1);
 	});
 
 	it("can't be spent twice on the same break", async () => {

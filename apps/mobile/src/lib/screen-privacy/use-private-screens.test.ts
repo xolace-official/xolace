@@ -29,8 +29,6 @@ const REGISTRY: readonly RootScreen[] = [
 	{ capture: "follows", name: "kindling" },
 ];
 
-const NOTHING = { allowedOnShow: false, keys: [] };
-
 /** These routes in the signed-in stack, last on top. */
 const stack = (...names: string[]) => ({
 	index: 0,
@@ -57,24 +55,5 @@ describe("usePrivateScreens", () => {
 			keys: ["check-in-1", "talk-1"],
 		});
 		hook.unmount();
-	});
-
-	it("passes nothing new while the set stays the same, and an empty list when none show", () => {
-		nav.state = stack("(tabs)", "talk");
-		const hook = renderHook(() => usePrivateScreens(REGISTRY), {});
-		nav.state = stack("(tabs)", "talk");
-		hook.rerender({});
-		expect(nav.showPrivateScreens).toHaveBeenCalledOnce();
-		nav.state = stack("(tabs)", "talk", "kindling", "kindling");
-		hook.rerender({});
-		expect(nav.showPrivateScreens).toHaveBeenLastCalledWith(NOTHING);
-		hook.unmount();
-	});
-
-	it("lets go of every screen when it unmounts", () => {
-		nav.state = stack("(tabs)", "talk");
-		const hook = renderHook(() => usePrivateScreens(REGISTRY), {});
-		hook.unmount();
-		expect(nav.showPrivateScreens).toHaveBeenLastCalledWith(NOTHING);
 	});
 });

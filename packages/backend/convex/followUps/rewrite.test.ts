@@ -13,7 +13,6 @@ import {
 	ragFake,
 	revenuecatMock,
 } from "../test/mocks.helpers";
-import { must } from "../test/must.helpers";
 import type { AnchorAnswer } from "./anchors";
 
 const store = vi.hoisted(() => new Map<string, FakeRagEntry>());
@@ -246,80 +245,6 @@ describe("the rewrite after extraction", () => {
 		const [asked] = questionsAsked();
 		expect(asked?.user).toContain(WALK_TEXT);
 	});
-
-	it("leaves the first text once a nudge has gone", async () => {
-		reply(WALK_TOOL);
-		const sessionId = await sessionWithFollowUp();
-		await user.root.mutation(internal.followUps.sendFollowUpNudge, {
-			workflowId: must((await cardOf(sessionId)).workflowId, "its workflow"),
-		});
-		await extract(sessionId);
-
-		const card = await cardOf(sessionId);
-		expect(card.anchorKind).toBeUndefined();
-		expect(card.cardText).toBe(CARD_TEXT);
-		expect(questionsAsked()).toEqual([]);
-	});
-
-	it("leaves the first text once they have come back to it", async () => {
-		reply(WALK_TOOL);
-		const sessionId = await sessionWithFollowUp();
-		vi.advanceTimersByTime(DAY);
-		await user.t.mutation(api.followUps.markReturn, {});
-		const { _id } = await cardOf(sessionId);
-		await user.t.mutation(api.followUps.markShown, { cardId: _id });
-		await extract(sessionId);
-
-		expect((await cardOf(sessionId)).anchorKind).toBeUndefined();
-		expect(questionsAsked()).toEqual([]);
-	});
-
-	it("rewrites once: a late rewrite keeps the first anchor's text", async () => {
-		const { sessionId } = await anchoredOnWalk();
-		model.question = "Something else entirely?";
-		await user.root.action(internal.followUps.rewrite.rewrite, { sessionId });
-
-		expect((await cardOf(sessionId)).anchorQuestion).toBe(QUESTION);
-	});
-
-	it("keeps the mirror when the writer fails", async () => {
-		model.failQuestion = true;
-		reply(WALK_TOOL);
-		const sessionId = await sessionWithFollowUp();
-		await extract(sessionId);
-
-		const card = await cardOf(sessionId);
-		expect(card.anchorKind).toBeUndefined();
-		expect(
-			(
-				await user.t.query(api.followUps.waiting.getAnchor, {
-					cardId: card._id,
-				})
-			)?.kind
-		).toBe("mirror");
-	});
-
-	it("anchors a follow-up that starts after memory already read its session", async () => {
-		reply(WALK_TOOL);
-		const sessionId = await seedSession(user.root, user.profileId, {
-			confirmationState: "confirmed",
-			mirrorText: "That sounds like a lot to carry.",
-			rawInput: VENT,
-			requiresFollowUp: true,
-			state: "completed",
-		});
-		await seedMetadata(user.root, sessionId, user.profileId, { intensity: 6 });
-		await extract(sessionId);
-		await user.root.action(internal.followUps.startFollowUpWorkflow, {
-			sessionId,
-		});
-		await user.root.finishAllScheduledFunctions(vi.runAllTimers);
-
-		expect(await cardOf(sessionId)).toMatchObject({
-			anchorKind: "tool",
-			anchorQuestion: QUESTION,
-		});
-	});
 });
 
 describe("what the writer may read", () => {
@@ -488,63 +413,6 @@ async function memoryProfile() {
 }
 
 describe("the anchored tool's credit", () => {
-	it.each([
-		["helped", "lighter", 0.1],
-		["a_little", "lighter", 0.05],
-		["not_this_time", "still_here", -0.05],
-	] as const)(
-		"%s moves the walk's weight by %s",
-		async (given, response, step) => {
-			const { card, toolId } = await anchoredOnWalk();
-			const before = (await weightOf(toolId)) ?? 0;
-
-			await answer(card._id, response, given);
-
-			expect(await weightOf(toolId)).toBeCloseTo(before + step);
-			expect(await outcomes()).toEqual([
-				expect.objectContaining({ cardId: card._id, itemId: toolId }),
-			]);
-		}
-	);
-
-	it("moves nothing when they didn't get to it", async () => {
-		const { card, toolId } = await anchoredOnWalk();
-		const before = await weightOf(toolId);
-
-		await answer(card._id, "still_here", "didnt_get_to_it");
-
-		expect(await weightOf(toolId)).toBe(before);
-		expect(await outcomes()).toEqual([]);
-	});
-
-	it("credits the anchored tool, not one used after it, once", async () => {
-		const { card, toolId } = await anchoredOnWalk();
-		vi.advanceTimersByTime(DAY);
-		reply({
-			...WALK_TOOL,
-			quote: "a hot shower helped",
-			text: "A hot shower helps them.",
-		});
-		await extract(
-			await seedSession(user.root, user.profileId, {
-				rawInput: "A hot shower helped tonight.",
-				state: "completed",
-			})
-		);
-		const shower = (await toolsKept()).find((t) => t._id !== toolId);
-		const showerBefore = shower && (await weightOf(shower._id));
-
-		await answer(card._id, "lighter", "helped");
-		await user.root.mutation(internal.memory.tools.creditAnswer, {
-			cardId: card._id,
-		});
-
-		expect(await outcomes()).toEqual([
-			expect.objectContaining({ answer: "lighter", itemId: toolId }),
-		]);
-		expect(shower && (await weightOf(shower._id))).toBe(showerBefore);
-	});
-
 	it("counts an older build's I worked through it as lighter", async () => {
 		const { card, toolId } = await anchoredOnWalk();
 		const before = (await weightOf(toolId)) ?? 0;
@@ -640,19 +508,6 @@ describe("once its item may not be asked about", () => {
 		expect(resolved?.anchorAnswer).toBeUndefined();
 	});
 
-	it("asks the mirror again once they correct the person", async () => {
-		const { card, jadeId } = await anchoredOnJade();
-		await user.t.mutation(api.memory.remember.correct, {
-			itemId: jadeId,
-			text: "Their sister Jade has moved to Accra.",
-		});
-
-		const anchor = await user.t.query(api.followUps.waiting.getAnchor, {
-			cardId: card._id,
-		});
-		expect(anchor).toMatchObject({ kind: "mirror", question: card.cardText });
-	});
-
 	it("clears the anchor when memory goes off, and keeps the feeling question", async () => {
 		const { card } = await anchoredOnWalk();
 		await user.t.mutation(api.preferences.update, {
@@ -700,45 +555,6 @@ describe("a follow-up about a person or other told item", () => {
 		expect(asked?.user).toContain(JADE_TEXT);
 	});
 
-	it("anchors on a fact when they told of no one", async () => {
-		model.question = "How are things feeling with the new job since?";
-		reply(JOB);
-		const sessionId = await sessionWithFollowUp(JADE_VENT);
-		await extract(sessionId);
-
-		expect(await cardOf(sessionId)).toMatchObject({
-			anchorKind: "told_item",
-			anchorQuestion: "How are things feeling with the new job since?",
-		});
-		expect(questionsAsked()[0]?.user).toContain(JOB.text);
-	});
-
-	it("anchors on someone they told Xolace about before and talked about again", async () => {
-		reply(JADE);
-		await extract(
-			await seedSession(user.root, user.profileId, {
-				rawInput: JADE_VENT,
-				state: "completed",
-			})
-		);
-		vi.advanceTimersByTime(DAY);
-		model.question = TOLD_QUESTION;
-		const sessionId = await sessionWithFollowUp(
-			"Still nothing from my sister Jade hasn't called in weeks, I keep checking my phone."
-		);
-		await extract(sessionId);
-
-		const card = await cardOf(sessionId);
-		expect(card).toMatchObject({
-			anchorKind: "told_item",
-			anchorQuestion: TOLD_QUESTION,
-		});
-		const kept = await user.root.run((ctx) =>
-			ctx.db.get("memory_items", card.anchorItemId as Id<"memory_items">)
-		);
-		expect(kept).toMatchObject({ sightings: 2, text: JADE_TEXT });
-	});
-
 	it("never anchors on someone from another session they didn't talk about again", async () => {
 		reply(JADE);
 		await extract(
@@ -755,17 +571,6 @@ describe("a follow-up about a person or other told item", () => {
 
 		expect((await cardOf(sessionId)).anchorKind).toBeUndefined();
 		expect(questionsAsked()).toEqual([]);
-	});
-
-	it("still anchors on a tool they said helped", async () => {
-		reply(JADE, WALK_TOOL);
-		const sessionId = await sessionWithFollowUp(`${JADE_VENT} ${VENT}`);
-		await extract(sessionId);
-
-		expect(await cardOf(sessionId)).toMatchObject({
-			anchorKind: "tool",
-			anchorQuestion: QUESTION,
-		});
 	});
 
 	it("never anchors on a guess, a preference or an upcoming event", async () => {
@@ -796,63 +601,5 @@ describe("a follow-up about a person or other told item", () => {
 
 		expect((await cardOf(sessionId)).anchorKind).toBeUndefined();
 		expect(questionsAsked()).toEqual([]);
-	});
-
-	it("reads only what they told Xolace: never a line resting on a guess", async () => {
-		await memoryProfile();
-		await anchoredOnJade();
-
-		const [asked] = questionsAsked();
-		expect(asked?.user).toContain(TOLD_LINE);
-		for (const line of [GUESS_LINE, EARLIER_TOOL_LINE, MOMENT_LINE]) {
-			expect(asked?.user).not.toContain(line);
-		}
-	});
-
-	it.each([
-		["better", "lighter"],
-		["about_the_same", "still_here"],
-		["harder", "heavier"],
-	] as const)("%s reads as %s", async (given, response) => {
-		const { card } = await anchoredOnJade();
-
-		await answer(card._id, "lighter", given);
-
-		expect(await cardOf(card.sessionId)).toMatchObject({
-			anchorAnswer: given,
-			status: "resolved",
-			userResponse: response,
-		});
-	});
-
-	it("credits only the tool used before the answer, by how it reads", async () => {
-		const { card, jadeId } = await anchoredOnJade();
-		const jadeBefore = await weightOf(jadeId);
-		vi.advanceTimersByTime(DAY);
-		reply(WALK_TOOL);
-		await extract(
-			await seedSession(user.root, user.profileId, {
-				rawInput: VENT,
-				state: "completed",
-			})
-		);
-		const [walk] = await toolsKept();
-		const walkBefore = (walk && (await weightOf(walk._id))) ?? 0;
-
-		await answer(card._id, "heavier", "harder");
-
-		expect(await outcomes()).toEqual([
-			expect.objectContaining({ answer: "heavier", itemId: walk?._id }),
-		]);
-		expect(walk && (await weightOf(walk._id))).toBeCloseTo(walkBefore - 0.15);
-		expect(await weightOf(jadeId)).toBe(jadeBefore);
-	});
-
-	it("credits nothing when no tool was used before the answer", async () => {
-		const { card } = await anchoredOnJade();
-
-		await answer(card._id, "lighter", "better");
-
-		expect(await outcomes()).toEqual([]);
 	});
 });

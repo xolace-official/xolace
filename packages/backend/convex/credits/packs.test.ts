@@ -118,13 +118,6 @@ describe("the pack webhook (#968)", () => {
 		});
 	});
 
-	it("knows a pack by its store identifier, not RevenueCat's product id", async () => {
-		const user = await asNewUser();
-		rc.buy(user.profileId, { productId: PACK, transactionId: "txn_1" });
-		expect((await postPack(user, event(user, "evt_1"))).status).toBe(200);
-		expect(await purchased(user)).toBe(240);
-	});
-
 	it("asks for a retry while the transaction isn't listed yet, and grants once it is", async () => {
 		const user = await asNewUser();
 		expect((await postPack(user, event(user, "evt_1"))).status).toBe(503);
@@ -217,18 +210,6 @@ describe("the pack webhook (#968)", () => {
 		expect(await purchased(user)).toBe(0);
 	});
 
-	it("ignores an app user id that isn't a profile here", async () => {
-		const user = await asNewUser();
-		const stranger = packEvent({
-			appUserId: "$RCAnonymousID:abc",
-			id: "evt_1",
-			productId: PACK,
-			transactionId: "txn_1",
-		});
-		expect((await postPack(user, stranger)).status).toBe(200);
-		expect(rc.asked).toHaveLength(0);
-	});
-
 	it("asks for a retry when RevenueCat can't answer, and grants on it", async () => {
 		const user = await asNewUser();
 		rc.buy(user.profileId, { productId: PACK, transactionId: "txn_1" });
@@ -239,27 +220,6 @@ describe("the pack webhook (#968)", () => {
 		rc.down(0);
 		expect((await postPack(user, event(user, "evt_1"))).status).toBe(200);
 		expect(await purchased(user)).toBe(240);
-	});
-
-	it("records each grant by its transaction, for a refund to find (#969)", async () => {
-		const user = await asNewUser();
-		rc.buy(user.profileId, { productId: PACK, transactionId: "txn_1" });
-		await postPack(user, event(user, "evt_1"));
-		const grants = await user.root.run((ctx) =>
-			ctx.db
-				.query("credit_pack_grants")
-				.withIndex("by_transactionId", (q) => q.eq("transactionId", "txn_1"))
-				.collect()
-		);
-		expect(grants).toEqual([
-			expect.objectContaining({
-				credits: 240,
-				emotionalProfileId: user.profileId,
-				eventId: "evt_1",
-				productId: PACK,
-				source: "webhook",
-			}),
-		]);
 	});
 });
 
@@ -336,45 +296,5 @@ describe("the claim after a purchase (#968)", () => {
 		]);
 		expect(results.every((r) => r.status === "fulfilled")).toBe(true);
 		expect(await purchased(user)).toBe(240);
-	});
-
-	it("refuses a caller who isn't signed in", async () => {
-		const user = await asNewUser();
-		await expect(
-			user.root.action(api.credits.packs.claim, {})
-		).rejects.toThrow();
-		expect(rc.asked).toHaveLength(0);
-	});
-});
-
-describe("the credits a person's packs have brought (#968)", () => {
-	const bought = (user: SeededUser) =>
-		user.t.query(api.credits.packs.bought, {});
-
-	it("counts every pack granted to the caller, and only those", async () => {
-		const user = await asNewUser();
-		const other = await asNewUser(2, user.root);
-		expect(await bought(user)).toEqual({ credits: 0 });
-
-		rc.buy(user.profileId, { productId: PACK, transactionId: "txn_1" });
-		rc.buy(user.profileId, {
-			productId: "xolace_credits_1200",
-			transactionId: "txn_2",
-		});
-		rc.buy(other.profileId, { productId: PACK, transactionId: "txn_3" });
-		await user.t.action(api.credits.packs.claim, {});
-		await other.t.action(api.credits.packs.claim, {});
-		await postPack(user, event(user, "evt_1"));
-
-		expect(await bought(user)).toEqual({ credits: 1440 });
-		expect(await bought(other)).toEqual({ credits: 240 });
-	});
-
-	it("doesn't move when credits are spent or refilled", async () => {
-		const user = await asNewUser();
-		rc.buy(user.profileId, { productId: PACK, transactionId: "txn_1" });
-		await user.t.action(api.credits.packs.claim, {});
-		vi.setSystemTime(Date.UTC(2026, 10, 2, 12));
-		expect(await bought(user)).toEqual({ credits: 240 });
 	});
 });

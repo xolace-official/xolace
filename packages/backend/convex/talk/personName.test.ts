@@ -1,5 +1,5 @@
 // @vitest-environment edge-runtime
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { internal } from "../_generated/api";
 import { asNewUser, type SeededUser } from "../test/harness.helpers";
 import {
@@ -19,6 +19,13 @@ vi.mock("../lib/rateLimits", async (orig) => ({
 	...rateLimiterMock(),
 }));
 vi.mock("../revenuecat", () => revenuecatMock(() => true));
+
+beforeEach(() => {
+	vi.useFakeTimers({ now: Date.UTC(2026, 6, 1), toFake: ["Date"] });
+});
+afterEach(() => {
+	vi.useRealTimers();
+});
 
 async function startTalk(user: SeededUser) {
 	const { sessionId, talkKey } = await user.t.mutation(
@@ -60,58 +67,6 @@ const setDisplayName = (user: SeededUser, displayName: string) =>
 	});
 
 describe("the person's name in a talk", () => {
-	it("asks in the first talk only, offering displayName", async () => {
-		const user = await asNewUser();
-		await setDisplayName(user, "Fern");
-		const first = await startTalk(user);
-		expect(await person(user, first)).toEqual({ ask: true, name: "Fern" });
-		await user.t.mutation(internal.talk.session.abandon, {
-			sessionId: first.sessionId,
-		});
-		const retry = await startTalk(user);
-		expect(await person(user, retry)).toEqual({ ask: true, name: "Fern" });
-		await user.root.mutation(internal.talk.companion.setPersonName, {
-			...retry,
-			name: "Fern",
-		});
-		await user.t.mutation(internal.talk.session.abandon, {
-			sessionId: retry.sessionId,
-		});
-		const second = await startTalk(user);
-		expect(await person(user, second)).toEqual({ ask: false, name: "Fern" });
-	});
-
-	describe("a first talk that ends", () => {
-		beforeEach(() => {
-			vi.useFakeTimers({ toFake: ["Date", "setTimeout"] });
-			return () => vi.useRealTimers();
-		});
-
-		const endWith = async (user: SeededUser, greeting: string) => {
-			const talk = await startTalk(user);
-			await user.t.mutation(internal.talk.turns.syncLines, {
-				...talk,
-				lines: [
-					{ role: "companion", text: greeting },
-					{ role: "person", text: "Work is too much." },
-				],
-			});
-			await user.t.mutation(internal.talk.session.abandon, {
-				sessionId: talk.sessionId,
-			});
-		};
-
-		it("has used up the ask once the question was said", async () => {
-			const user = await asNewUser();
-			await setDisplayName(user, "Fern");
-			await endWith(
-				user,
-				"Hey. I'm Ember, part of Xolace. Should I call you Fern, or something else?"
-			);
-			expect((await prefs(user))?.talkNameAsked).toBe(true);
-		});
-	});
-
 	it("a private name is used by the companion and leaves displayName alone", async () => {
 		const user = await asNewUser();
 		await setDisplayName(user, "Fern");

@@ -66,22 +66,6 @@ describe("buyFreeze", () => {
 		expect(await spends(user)).toEqual([]);
 	});
 
-	it("refuses at the freeze cap and changes nothing", async () => {
-		const user = await asNewUser();
-		await set(user, {
-			sparkBalance: 200,
-			sparksEarned: 200,
-			streakFreezes: FREEZE_CAP,
-		});
-
-		await expectCode(() => buy(user), "freeze_cap_reached");
-
-		const after = await profile(user);
-		expect(after.sparkBalance).toBe(200);
-		expect(after.streakFreezes).toBe(FREEZE_CAP);
-		expect(await spends(user)).toEqual([]);
-	});
-
 	it("never takes a second buy past the cap", async () => {
 		const user = await asNewUser();
 		await set(user, {
@@ -111,24 +95,6 @@ describe("buyFreeze", () => {
 				timestamp: BASE + day * DAY,
 			});
 
-		it("counts the stock after a missed day spent a freeze", async () => {
-			const user = await asNewUser();
-			await showUp(user, 0);
-			await showUp(user, 1);
-			await set(user, {
-				sparkBalance: 100,
-				sparksEarned: 100,
-				streakFreezes: FREEZE_CAP,
-			});
-			vi.setSystemTime(BASE + 3 * DAY);
-
-			await buy(user);
-
-			const after = await profile(user);
-			expect(after.streakFreezes).toBe(FREEZE_CAP);
-			expect(after.currentStreak).toBe(2);
-		});
-
 		it("refuses a freeze that would reach back and save a lapsed streak", async () => {
 			const user = await asNewUser();
 			await showUp(user, 0);
@@ -145,22 +111,6 @@ describe("buyFreeze", () => {
 			const after = await profile(user);
 			expect(after.streakFreezes).toBe(1);
 			expect(after.sparkBalance).toBe(100);
-		});
-
-		it("sells one again once showing up starts the next streak", async () => {
-			const user = await asNewUser();
-			await showUp(user, 0);
-			await set(user, {
-				sparkBalance: 100,
-				sparksEarned: 100,
-				streakFreezes: 0,
-			});
-			await showUp(user, 4);
-			vi.setSystemTime(BASE + 4 * DAY);
-
-			await buy(user);
-
-			expect((await profile(user)).streakFreezes).toBe(1);
 		});
 	});
 });

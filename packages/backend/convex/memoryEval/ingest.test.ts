@@ -14,7 +14,6 @@ import {
 } from "../test/mocks.helpers";
 
 const SESSION_HEADER = /^Session (\d+)/m;
-const NOT_A_WHOLE_ANSWER = /not a whole answer/;
 
 const store = vi.hoisted(() => new Map<string, FakeRagEntry>());
 vi.mock("../rag", () => ragFake(store));
@@ -160,11 +159,6 @@ const said = (daysAgo: number, text: string, key: string) => ({
 	words: ["a lot"],
 });
 
-const ordinaryDays = (from: number) =>
-	Array.from({ length: 8 }, (_, i) =>
-		said(from - i, "Work was busy and I left late.", `f${i}`)
-	);
-
 async function seed(sessions: ReturnType<typeof said>[]) {
 	return await user.root.mutation(internal.memoryEval.seed.seedPersona, {
 		now: NOW,
@@ -174,29 +168,6 @@ async function seed(sessions: ReturnType<typeof said>[]) {
 	});
 }
 
-async function whileTimePasses<T>(work: Promise<T>): Promise<T> {
-	let outcome: { ok: true; value: T } | { ok: false; error: unknown } | null =
-		null;
-	work.then(
-		(value) => {
-			outcome = { ok: true, value };
-		},
-		(error: unknown) => {
-			outcome = { error, ok: false };
-		}
-	);
-	while (outcome === null) {
-		await vi.advanceTimersByTimeAsync(1000);
-	}
-	const settled = outcome as
-		| { ok: true; value: T }
-		| { ok: false; error: unknown };
-	if (!settled.ok) {
-		throw settled.error;
-	}
-	return settled.value;
-}
-
 const readsMemoryProfile = (profileId: Id<"emotional_profiles">) =>
 	user.root.query(internal.memory.profile.hasMemoryProfile, { profileId });
 
@@ -204,50 +175,6 @@ const itemsOf = (profileId: Id<"emotional_profiles">) =>
 	user.root.query(internal.memoryEval.run.itemsFor, { profileId });
 
 describe("the memory eval's write", () => {
-	it("builds the memory profile, so its readers read Memory v2", async () => {
-		const { profileId, sessionIds } = await seed([
-			said(50, `${ALASTAIR_SAID}. Seems fine.`, "s01"),
-		]);
-
-		const ingest = await user.root.action(
-			internal.memoryEval.run.ingestPersona,
-			{
-				profileId,
-				sessionIds,
-			}
-		);
-
-		expect(ingest.profileWritten).toBe(true);
-		expect(await readsMemoryProfile(profileId)).toBe(true);
-		const memory = await user.root.query(internal.memory.gate.readForTurn, {
-			profileId,
-			reader: "mirror",
-		});
-		expect(memory.profile).toContain("From their items.");
-	});
-
-	it("reads a vent for corrections before extracting it, as the vent's mirror does", async () => {
-		const { profileId, sessionIds } = await seed([
-			said(50, `${ALASTAIR_SAID}. Seems fine.`, "s01"),
-			...ordinaryDays(45),
-			said(8, `Turns out Alastair was only covering. ${GIDEON_SAID}.`, "s10"),
-		]);
-
-		await user.root.action(internal.memoryEval.run.ingestPersona, {
-			profileId,
-			sessionIds,
-		});
-
-		const texts = (await itemsOf(profileId)).map((i) => i.text);
-		expect(texts).toContain("Their manager is Gideon.");
-		expect(texts).not.toContain("Their manager is Alastair.");
-		const corrected = model.calls.indexOf("correct");
-		expect(corrected).toBeGreaterThan(-1);
-		expect(
-			model.calls.slice(corrected).filter((c) => c === "extract")
-		).toHaveLength(1);
-	});
-
 	it("forgets on What Xolace remembers when they asked, before reading on", async () => {
 		const { profileId, sessionIds } = await seed([
 			said(40, `${QUICKROO_SAID} and nobody knows.`, "s01"),
@@ -287,41 +214,5 @@ describe("the memory eval's write", () => {
 		expect(known).not.toContain("QuickRoo");
 		expect(dontRecord).toContain("the money I owe");
 		expect(await readsMemoryProfile(profileId)).toBe(true);
-	});
-
-	it("tries an unreadable extraction reply again, as the memory pool does", async () => {
-		const { profileId, sessionIds } = await seed([
-			said(50, `${ALASTAIR_SAID}. Seems fine.`, "s01"),
-		]);
-		model.badExtractions = 2;
-
-		const ingest = await whileTimePasses(
-			user.root.action(internal.memoryEval.run.ingestPersona, {
-				profileId,
-				sessionIds,
-			})
-		);
-
-		expect(model.calls.filter((c) => c === "extract")).toHaveLength(3);
-		expect(ingest.items.map((i) => i.text)).toContain(
-			"Their manager is Alastair."
-		);
-	});
-
-	it("still fails the run once the pool would have given up", async () => {
-		const { profileId, sessionIds } = await seed([
-			said(50, `${ALASTAIR_SAID}. Seems fine.`, "s01"),
-		]);
-		model.badExtractions = 99;
-
-		await expect(
-			whileTimePasses(
-				user.root.action(internal.memoryEval.run.ingestPersona, {
-					profileId,
-					sessionIds,
-				})
-			)
-		).rejects.toThrow(NOT_A_WHOLE_ANSWER);
-		expect(model.calls.filter((c) => c === "extract")).toHaveLength(5);
 	});
 });

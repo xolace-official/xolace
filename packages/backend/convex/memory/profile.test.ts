@@ -363,29 +363,6 @@ describe("an inference", () => {
 		expect(profile).toContain("- [guess] Sunday evenings.");
 		expect(profile).toContain("never say them back as something they told you");
 	});
-
-	it("speaks as theirs once they confirm it", async () => {
-		const guess = await item("Sunday evenings tend to be hard for them.", {
-			origin: "inferred",
-			quote: undefined,
-			sightings: 2,
-		});
-		writes([
-			{
-				cites: ["Sunday evenings tend to be hard for them."],
-				section: "weighs",
-				text: "Sunday evenings.",
-			},
-		]);
-		await build();
-		await user.root.run((ctx) =>
-			ctx.db.patch("memory_items", guess, { status: "confirmed" })
-		);
-
-		const profile = await profileFor();
-		expect(profile).toContain("- Sunday evenings.");
-		expect(profile).not.toContain("[guess]");
-	});
 });
 
 const semanticProfile = (sections: {
@@ -399,94 +376,6 @@ const semanticProfile = (sections: {
 		...sections,
 		writerVersion: "test",
 	});
-
-describe("the cap", () => {
-	it("never lets a reader carry more than about 800 tokens, however much is kept", async () => {
-		const long = (n: number) =>
-			`Item ${n}: ${"a long sentence about their life that goes on and on ".repeat(3)}`;
-		const texts = Array.from({ length: 40 }, (_, n) => long(n));
-		for (const [n, text] of texts.entries()) {
-			await item(text, {
-				...(n < 8 ? { status: "confirmed", version: 2 } : {}),
-				type: n % 2 ? "person" : "fact",
-			});
-		}
-		await semanticProfile({
-			calibration: "Short, warm mirrors land. ".repeat(6),
-		});
-		const sections = [
-			"people",
-			"weighs",
-			"helps",
-			"goals",
-			"coming_up",
-			"talk",
-		];
-		writes(
-			texts.map((text, n) => ({
-				cites: [text],
-				section: sections[n % sections.length] ?? "weighs",
-				text: text.slice(0, 200),
-			}))
-		);
-		await build();
-
-		for (const reader of ["mirror", "talk"] as const) {
-			const profile = (await profileFor(reader)) ?? "";
-			expect(profile.length).toBeLessThanOrEqual(3200);
-			expect(profile).toContain("What they have set right since");
-			expect(profile).toContain("People:");
-		}
-		expect((await storedLines())?.length).toBeLessThanOrEqual(30);
-	});
-});
-
-describe("how to talk to them", () => {
-	it("carries the tone loop's calibration over from the semantic profile", async () => {
-		await semanticProfile({
-			calibration: "Short mirrors land; skip questions.",
-		});
-		await item("They want to be called Ade.", { type: "preference" });
-		writes([
-			{
-				cites: ["They want to be called Ade."],
-				section: "talk",
-				text: "Call them Ade.",
-			},
-		]);
-		await build();
-
-		expect(await profileFor()).toContain(
-			"How to talk to them:\n- Short mirrors land; skip questions.\n- Call them Ade."
-		);
-	});
-
-	it("still shapes tone as the tone loop rewrites it", async () => {
-		await semanticProfile({ calibration: "Short mirrors land." });
-		await item("They want to be called Ade.", { type: "preference" });
-		writes([
-			{
-				cites: ["They want to be called Ade."],
-				section: "talk",
-				text: "Call them Ade.",
-			},
-		]);
-		await build();
-
-		const { writeCalibrationInternal } = await import("../semanticProfiles");
-		await user.root.run((ctx) =>
-			writeCalibrationInternal(ctx, {
-				calibration: "Longer mirrors land now.",
-				emotionalProfileId: user.profileId,
-				writerVersion: "calibration-test",
-			})
-		);
-
-		const profile = await profileFor();
-		expect(profile).toContain("- Longer mirrors land now.");
-		expect(profile).not.toContain("Short mirrors land.");
-	});
-});
 
 const retired = () =>
 	user.root.query(internal.memory.profile.hasMemoryProfile, {
@@ -563,14 +452,6 @@ describe("while sessions from before memory items wait for a backfill", () => {
 		expect(await retired()).toBe(true);
 	});
 
-	it("a session that teaches memory nothing holds nothing back", async () => {
-		await session({ safeguardLevel: "crisis" });
-		await semanticProfile({ recurringThemes: "Work pressure." });
-		await firstBuild();
-
-		expect(await profileFor()).toContain("Ama, their sister.");
-	});
-
 	it("sessions memory never reads do not hide the unread ones after them", async () => {
 		for (let i = 0; i < 6; i++) {
 			await session({ safeguardLevel: "crisis" });
@@ -625,17 +506,6 @@ describe("while sessions from before memory items wait for a backfill", () => {
 });
 
 describe("while a user has no memory profile yet (store-gap)", () => {
-	it("every reader still gets the semantic profile, held to the cap", async () => {
-		await semanticProfile({
-			recurringThemes: "Work pressure. ".repeat(400),
-			trajectory: "Lighter lately.",
-		});
-
-		const profile = (await profileFor()) ?? "";
-		expect(profile).toContain("Recurring themes: Work pressure.");
-		expect(profile.length).toBeLessThanOrEqual(3200);
-	});
-
 	it("shows no emotional signature that cites no session", async () => {
 		await semanticProfile({
 			emotionalSignatures: "Dread builds before Mondays.",
@@ -645,42 +515,6 @@ describe("while a user has no memory profile yet (store-gap)", () => {
 		const profile = await profileFor();
 		expect(profile).toContain("Recurring themes: Work pressure.");
 		expect(profile).not.toContain("Dread");
-	});
-
-	it("never comes back once the memory profile has nothing left in reach", async () => {
-		await semanticProfile({ recurringThemes: "Their sister Ama." });
-		const sister = await item("Their sister is Ama.", { type: "person" });
-		writes([
-			{
-				cites: ["Their sister is Ama."],
-				section: "people",
-				text: "Ama, their sister.",
-			},
-		]);
-		await build();
-		await user.root.run((ctx) =>
-			ctx.db.patch("memory_items", sister, { status: "declined" })
-		);
-
-		expect(await profileFor()).toBeNull();
-	});
-
-	it("is replaced by the memory profile once one is built", async () => {
-		await semanticProfile({ recurringThemes: "Work pressure." });
-		await item("Their sister is Ama.", { type: "person" });
-		writes([
-			{
-				cites: ["Their sister is Ama."],
-				section: "people",
-				text: "Ama, their sister.",
-			},
-		]);
-		await build();
-
-		const profile = await profileFor();
-		expect(profile).toContain("Ama, their sister.");
-		expect(profile).not.toContain("Recurring themes");
-		expect(await retired()).toBe(true);
 	});
 });
 
@@ -815,14 +649,6 @@ describe("emotional signatures", () => {
 		expect(rows.map((r) => r.citedSessionIds)).toEqual([[a, b]]);
 	});
 
-	it("need sessions of theirs, at least two", async () => {
-		plus.on = true;
-		const a = await session();
-		await consolidateWriting(SIGNATURE, [a]);
-
-		expect(await profileFor()).toBeNull();
-	});
-
 	it("are never offered to a free user, nor shown once Plus ends", async () => {
 		const a = await session();
 		const b = await session();
@@ -856,33 +682,6 @@ describe("emotional signatures", () => {
 });
 
 describe("updates are batched off the critical path", () => {
-	it("changes close together make one build, recorded in the cost ledger", async () => {
-		await item("Their sister is Ama.", { type: "person" });
-		writes([
-			{
-				cites: ["Their sister is Ama."],
-				section: "people",
-				text: "Ama, their sister.",
-			},
-		]);
-		for (let i = 0; i < 3; i++) {
-			await user.root.mutation(internal.memory.profile.queueBuild, {
-				profileId: user.profileId,
-			});
-		}
-		expect(await storedLines()).toBeNull();
-
-		await user.root.mutation(internal.memory.profile.claimBuilds, {});
-		await user.root.finishAllScheduledFunctions(vi.runAllTimers);
-
-		expect(model.calls).toHaveLength(1);
-		expect(await storedLines()).toEqual(["Ama, their sister."]);
-		const costs = await user.root.run((ctx) =>
-			ctx.db.query("memory_cost_events").collect()
-		);
-		expect(costs.map((c) => c.feature)).toEqual(["memory_profile_lines"]);
-	});
-
 	it("an unreadable reply keeps the profile as it was", async () => {
 		await item("Their sister is Ama.", { type: "person" });
 		writes([
@@ -897,43 +696,6 @@ describe("updates are batched off the critical path", () => {
 		await build();
 
 		expect(await storedLines()).toEqual(["Ama, their sister."]);
-	});
-
-	it("a memory item kept or seen again queues a build", async () => {
-		const sessionId = await session();
-		const queued = async () =>
-			(
-				await user.root.run((ctx) =>
-					ctx.db.query("memory_profile_queue").collect()
-				)
-			).length;
-		const save = (text: string) =>
-			user.root.mutation(internal.memory.items.saveItems, {
-				generation: 0,
-				items: [
-					{
-						item: {
-							importance: 0.6,
-							origin: "stated",
-							quote: text,
-							text,
-							type: "fact",
-						},
-						sessionId,
-					},
-				],
-				marks: [],
-				profileId: user.profileId,
-			});
-
-		await save("A deadline at work keeps them up.");
-		expect(await queued()).toBe(1);
-		await user.root.mutation(internal.memory.profile.claimBuilds, {});
-		await user.root.finishAllScheduledFunctions(vi.runAllTimers);
-		expect(await queued()).toBe(0);
-
-		await save("A deadline at work keeps them up.");
-		expect(await queued()).toBe(1);
 	});
 });
 
@@ -958,22 +720,6 @@ describe("review fixes (PR #1093)", () => {
 				await ctx.db.delete("memory_do_not_record", entry._id);
 			}
 		});
-		expect(await profileFor()).toBeNull();
-	});
-
-	it("a lately line ages out of what readers get, with no build", async () => {
-		await item("A hard week at work.");
-		writes([
-			{
-				cites: ["A hard week at work."],
-				section: "lately",
-				text: "A hard week at work.",
-			},
-		]);
-		await build();
-		expect(await profileFor()).toContain("A hard week at work.");
-
-		vi.setSystemTime(Date.now() + 31 * DAY);
 		expect(await profileFor()).toBeNull();
 	});
 

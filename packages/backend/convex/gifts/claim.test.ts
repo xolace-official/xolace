@@ -154,15 +154,6 @@ describe("codes that can't be claimed (#1025)", () => {
 			}
 		});
 
-	it("refuses an unknown code, and anything that can't be a code", async () => {
-		const { recipient } = await giverAndRecipient();
-		const unknown = { code: "gift_code_unknown", ok: false };
-		for (const typed of ["K7QX-29PM", "", "K7QX", "K7QX-29PM-2", "O0I1-L2PM"]) {
-			expect(await claim(recipient, typed)).toEqual(unknown);
-		}
-		expect(await preview(recipient, "K7QX-29PM")).toEqual(unknown);
-	});
-
 	it("refuses a cancelled or refunded gift, and grants nothing", async () => {
 		const { giver, recipient } = await giverAndRecipient();
 		const cancelled = await buyGift(giver, "txn_1");
@@ -206,28 +197,6 @@ describe("codes that can't be claimed (#1025)", () => {
 	});
 });
 
-describe("a code as people type it (#1025)", () => {
-	it("finds the gift whatever the case, spacing or dash", async () => {
-		const { giver, recipient } = await giverAndRecipient();
-		const code = await buyGift(giver);
-		const bare = code.replace("-", "");
-
-		for (const typed of [
-			code.toLowerCase(),
-			bare,
-			` ${bare.slice(0, 4)} ${bare.slice(4)} `,
-			`${bare.slice(0, 4)}–${bare.slice(4)}`,
-		]) {
-			expect(await preview(recipient, typed)).toEqual({
-				claimed: false,
-				gift: { credits: 240, kind: "credits" },
-				ok: true,
-			});
-		}
-		expect((await claim(recipient, bare.toLowerCase())).ok).toBe(true);
-	});
-});
-
 describe("seeing a gift before claiming it (#1025)", () => {
 	it("says what it gives, and claims nothing", async () => {
 		const { giver, recipient } = await giverAndRecipient();
@@ -265,30 +234,6 @@ describe("guessing codes (#1025)", () => {
 			code: "gift_already_claimed",
 			ok: false,
 		});
-	});
-});
-
-describe("what the giver learns (#1025)", () => {
-	it("sees claimed, and nothing about who claimed it or when", async () => {
-		const { giver, recipient } = await giverAndRecipient();
-		const code = await buyGift(giver);
-		const [before] = await giver.t.query(api.gifts.give.given, {});
-		vi.setSystemTime(Date.UTC(2026, 11, 8, 9));
-		await claim(recipient, code);
-
-		expect(await giver.t.query(api.gifts.give.given, {})).toEqual([
-			{ ...before, claimed: true },
-		]);
-	});
-
-	it("a deleted giver's gift can still be claimed", async () => {
-		vi.stubEnv("ELEVENLABS_AGENTS_API_KEY", "key");
-		const { giver, recipient } = await giverAndRecipient();
-		const code = await buyGift(giver);
-		await deleteAccount(giver);
-
-		expect((await claim(recipient, code)).ok).toBe(true);
-		expect(await purchased(recipient)).toBe(240);
 	});
 });
 

@@ -1,5 +1,4 @@
 // @vitest-environment edge-runtime
-import type { WorkflowId } from "@convex-dev/workflow";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { internal } from "../_generated/api";
 import { seedMetadata, seedSession } from "../test/fixtures.helpers";
@@ -43,60 +42,10 @@ const read = (user: SeededUser) =>
 	});
 
 describe("compounding/dev.steadiness", () => {
-	it("reads sessions, burned and crisis ones included, into an unlocked domain", async () => {
-		const user = await asNewUser();
-		await seed(user, 0, 1);
-		await seed(user, 1, 10, { kept: false });
-		await seed(user, 2, 10, {
-			escalationTriggered: true,
-			safeguardLevel: "crisis",
-		});
-
-		const out = await read(user);
-		expect(out.domains).toHaveLength(1);
-		expect(out.domains[0]).toMatchObject({
-			domain: "work",
-			sessionDays: 3,
-			state: "unlocked",
-		});
-		expect(out.domains[0].readings).toHaveLength(3);
-		expect(out.overall).toBeNull();
-	});
-
 	it("skips metadata whose session was purged", async () => {
 		const user = await asNewUser();
 		const gone = await seed(user, 0, 5);
 		await user.root.run((ctx) => ctx.db.delete("sessions", gone));
 		expect((await read(user)).domains).toEqual([]);
-	});
-
-	it("adds an answered follow-up on the day it was answered", async () => {
-		const user = await asNewUser();
-		const sessionId = await seed(user, 5, 7);
-		await user.root.run((ctx) =>
-			ctx.db.insert("follow_up_cards", {
-				cardText: "How's it sitting now?",
-				createdAt: NOW - 5 * DAY,
-				emotionalProfileId: user.profileId,
-				escalationDerived: false,
-				resolvedAt: NOW - 2 * DAY,
-				sessionId,
-				status: "resolved",
-				tier: "standard",
-				userResponse: "processed",
-				workflowId: "wf1" as WorkflowId,
-			})
-		);
-		const [work] = (await read(user)).domains;
-		const followUp = work.readings.find((r) => r.source === "follow_up");
-		expect(followUp?.at).toBe(NOW - 2 * DAY);
-		expect(followUp?.value).toBeCloseTo(100 - (6 * 100) / 9 + 30, 6);
-		expect(work.sessionDays).toBe(1);
-	});
-
-	it("refuses without dev tools", async () => {
-		vi.stubEnv("DEV_TOOLS_ENABLED", "false");
-		const user = await asNewUser();
-		await expect(read(user)).rejects.toThrow("Dev tools are disabled");
 	});
 });

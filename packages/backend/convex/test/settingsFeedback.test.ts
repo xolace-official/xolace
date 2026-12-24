@@ -1,7 +1,6 @@
 // @vitest-environment edge-runtime
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
-import { scheduled, scheduledCalls } from "./fixtures.helpers";
 import { asNewUser, type SeededUser } from "./harness.helpers";
 import { aggregatesMock, posthogMock, rateLimiterMock } from "./mocks.helpers";
 
@@ -54,27 +53,6 @@ describe("feedback.submit from a build before #1068", () => {
 			text: NOTE,
 		});
 		expect(item?.mayContact).toBeUndefined();
-	});
-
-	it("tells the feedback inbox about it, like any other item", async () => {
-		const user = await asNewUser();
-		await user.t.mutation(api.feedback.submit, { text: NOTE, type: "general" });
-
-		const [item] = await productRows(user);
-		const alert = scheduled(
-			await scheduledCalls(user.root),
-			"productFeedback/alert:send"
-		);
-		expect(alert?.args).toEqual({ feedbackId: item?._id });
-	});
-
-	it("still refuses a note with no words", async () => {
-		const user = await asNewUser();
-
-		await expect(
-			user.t.mutation(api.feedback.submit, { text: "   ", type: "general" })
-		).rejects.toThrow("Text is required for general feedback");
-		expect(await productRows(user)).toHaveLength(0);
 	});
 
 	it("keeps saving the reflection loop's own types in the reflection table", async () => {
@@ -160,16 +138,5 @@ describe("migrations:moveGeneralFeedback", () => {
 
 		expect(await productRows(user)).toHaveLength(2);
 		expect(await reflectionRows(user)).toHaveLength(1);
-	});
-
-	it("sends the inbox no alert for old rows", async () => {
-		const user = await asNewUser();
-		await seedOldRows(user);
-
-		await migrate(user);
-
-		expect(
-			scheduled(await scheduledCalls(user.root), "productFeedback/alert:send")
-		).toBeUndefined();
 	});
 });

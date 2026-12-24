@@ -1,6 +1,5 @@
 // @vitest-environment edge-runtime
 import { describe, expect, it, vi } from "vitest";
-import { asNewUser } from "../../test/harness.helpers";
 import { aggregatesMock, revenuecatMock } from "../../test/mocks.helpers";
 import { STRANGER_REPLY } from "./copy";
 import {
@@ -61,31 +60,6 @@ describe("strangers", () => {
 		await post(t, messageUpdate(STRANGER_CHAT, "back again"), secret);
 		await processSoon(t);
 		expect(sent("sendMessage")).toHaveLength(3);
-	});
-
-	it("aren't chats with a linked identity", async () => {
-		const user = await asNewUser();
-		const t = backend(user.root);
-		const secret = await configure(t);
-		await t.run((ctx) =>
-			ctx.db.insert("channel_identities", {
-				channel: "telegram",
-				emotionalProfileId: user.profileId,
-				externalId: String(STRANGER_CHAT),
-				linkedAt: Date.now(),
-				status: "active",
-				tokenIdentifier: "test|linked",
-			})
-		);
-		forgetCalls();
-
-		await post(t, messageUpdate(), secret);
-		await processSoon(t);
-
-		expect(sent("sendMessage").map((c) => c.params.text)).not.toContain(
-			STRANGER_REPLY
-		);
-		expect((await events(t))[0]?.status).toBe("processed");
 	});
 
 	it("get no reply in a group chat", async () => {

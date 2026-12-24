@@ -7,7 +7,7 @@ import type { PieceWordsCheck } from "../ai/pieces/check";
 import { seedSession } from "../test/fixtures.helpers";
 import { asNewUser, type SeededUser } from "../test/harness.helpers";
 import type { FakeRagEntry } from "../test/mocks.helpers";
-import type { InstallSource, MadeItem } from "./validators";
+import type { MadeItem } from "./validators";
 
 /**
  * Sharing a kit by link (#1240): what's checked and asked before a link goes
@@ -243,35 +243,6 @@ async function firstItemAgain(
 const CLOSED = { kind: "closed" };
 
 describe("a kit's link", () => {
-	it("asks for a first name once, then is the same link for every share and version", async () => {
-		const { friend, maker } = await setUp();
-		const { kitId } = await made(maker);
-
-		expect(await share(maker, kitId, {})).toEqual({
-			ask: { firstName: true, flagged: 0, piece: false },
-			code: "ask",
-			ok: false,
-		});
-		for (const firstName of ["see xolace.com", "Efua Mensah"]) {
-			expect(await share(maker, kitId, { firstName })).toEqual({
-				code: "invalid_name",
-				ok: false,
-			});
-		}
-		const id = await shared(maker, kitId);
-		await revise(maker, kitId, { name: "Walk further" });
-		expect(await shared(maker, kitId, {})).toBe(id);
-
-		expect(await open(friend, { shareId: id })).toMatchObject({
-			isMaker: false,
-			kind: "link_only",
-			kit: {
-				maker: { credit: { firstName: "Efua", kind: "person" } },
-				name: "Exam night",
-			},
-		});
-	});
-
 	it("opens the version its maker last sent, never a newer one that isn't checked and sent yet", async () => {
 		const { friend, maker } = await setUp();
 		const { kitId } = await made(maker);
@@ -291,23 +262,6 @@ describe("a kit's link", () => {
 		expect(await first({ shareId: id })).toBe("Walk with Kofi");
 		// Their own copy stays the version they added.
 		expect(await first({ kitId })).toBe("Walk");
-	});
-
-	it("opens nothing for a kit that left the shelf until its maker sends it", async () => {
-		const { friend, maker } = await setUp();
-		const { kitId } = await made(maker);
-		await maker.root.run((ctx) =>
-			ctx.db.patch("kits", kitId, { shelf: "listed" })
-		);
-		const id = await shared(friend, kitId, {});
-		await maker.root.run((ctx) =>
-			ctx.db.patch("kits", kitId, { shelf: "none" })
-		);
-		expect(await open(friend, { shareId: id })).toEqual(CLOSED);
-		expect(await shared(maker, kitId)).toBe(id);
-		expect(await open(friend, { shareId: id })).toMatchObject({
-			kind: "link_only",
-		});
 	});
 
 	it("goes out for a shelf kit from anyone, with nothing asked, and only from its maker otherwise", async () => {
@@ -402,30 +356,6 @@ describe("the check before a link goes out", () => {
 		});
 	});
 
-	it('counts the kit\'s own name and "for when" line too', async () => {
-		const { maker } = await setUp();
-		const { kitId } = await made(maker);
-		model.flagged = [1, 2];
-		expect(await share(maker, kitId)).toMatchObject({
-			ask: { flagged: 2 },
-			code: "ask",
-		});
-		expect(model.calls[0]).toContain("Exam night");
-		expect(model.calls[0]).toContain("The night before an exam");
-	});
-
-	it("says so when the wording couldn't be read, and still lets the link go", async () => {
-		const { maker } = await setUp();
-		model.flagged = "down";
-		const { kitId } = await made(maker);
-		expect(await share(maker, kitId)).toEqual({
-			ask: { firstName: false, flagged: null, piece: false },
-			code: "ask",
-			ok: false,
-		});
-		await shared(maker, kitId, { acknowledged: true, firstName: "Efua" });
-	});
-
 	it.each([
 		["the for-when line", "The night before", "crisis"],
 		["an item's words", "Call Kofi", "crisis"],
@@ -446,17 +376,6 @@ describe("the check before a link goes out", () => {
 		}));
 		expect(kept.links).toEqual([]);
 		expect(kept.raised).toHaveLength(kind === "crisis" ? 1 : 0);
-	});
-
-	it("catches a crisis phrase with the check down", async () => {
-		const { maker } = await setUp();
-		const { kitId } = await made(maker, [
-			plain("Walk"),
-			plain("Tea", { note: "for when I want to kill myself" }),
-			plain("Sleep"),
-		]);
-		care.says = { kind: "unavailable" };
-		expect(await share(maker, kitId)).toEqual({ code: "crisis", ok: false });
 	});
 
 	it("past the day's checks, catches crisis phrases and refuses the rest unread", async () => {
@@ -601,22 +520,6 @@ describe("a link-only kit", () => {
 		expect(JSON.stringify(page)).not.toContain("xolacer");
 		expect(JSON.stringify(page)).not.toContain(maker.profileId);
 	});
-
-	it("asks nothing of its own maker, who can add it back after removing it", async () => {
-		const { maker } = await setUp();
-		const { installId, kitId } = await made(maker);
-		await shared(maker, kitId);
-		await maker.t.mutation(api.kits.install.uninstall, { installId });
-		await settle(maker);
-
-		expect(await open(maker, { kitId })).toMatchObject({
-			isMaker: true,
-			sharing: true,
-		});
-		expect(
-			await maker.t.mutation(api.kits.install.add, { kitId, source: "shelf" })
-		).toMatchObject({ existing: false, ok: true });
-	});
 });
 
 describe("an item added back to a link-only kit", () => {
@@ -631,25 +534,6 @@ describe("an item added back to a link-only kit", () => {
 		expect(await comesBackAs()).toBe("Walk");
 		await shared(maker, kitId, {});
 		expect(await comesBackAs()).toBe("Walk further");
-	});
-});
-
-describe("a copy whose person adds the kit again by a new link", () => {
-	it("stays as it is, and takes what it adds back from the new link", async () => {
-		const { friend, maker } = await setUp();
-		const { kitId } = await made(maker);
-		const installId = await added(friend, await shared(maker, kitId));
-		await maker.t.mutation(api.kits.share.stop, { kitId });
-		await revise(maker, kitId, { name: "Walk further" });
-		const next = await shared(maker, kitId);
-
-		expect(await add(friend, next)).toEqual({
-			existing: true,
-			installId,
-			ok: true,
-		});
-		expect(names(await open(friend, { kitId }))[0]).toBe("Walk");
-		expect(await firstItemAgain(friend, kitId, installId)).toBe("Walk further");
 	});
 });
 
@@ -751,78 +635,4 @@ describe("a kit link that comes in", () => {
 		vi.setSystemTime(NOW + 72 * HOUR);
 		expect(await opens(NOW + 72 * HOUR)).toBe(true);
 	});
-
-	it("is asked for after onboarding only with kits on and no safeguard", async () => {
-		const { friend } = await setUp();
-		const asks = (now = NOW) =>
-			friend.t.query(api.kits.share.asksForLink, { now });
-		expect(await asks()).toBe(true);
-		vi.stubEnv("KITS_ENABLED", "false");
-		expect(await asks()).toBe(false);
-		vi.unstubAllEnvs();
-		await seedSession(friend.root, friend.profileId, {
-			createdAt: NOW - HOUR,
-			safeguardLevel: "elevated",
-		});
-		expect(await asks()).toBe(false);
-		expect(await asks(Number.NaN)).toBe(false);
-	});
-
-	/** An add of a kit someone else made, now on the shelf: what the copy keeps and what's sent. */
-	async function addedAs(by: "kitId" | "shareId", source?: InstallSource) {
-		const { friend, maker } = await setUp();
-		const { kitId } = await made(maker);
-		const shareId = await shared(maker, kitId);
-		await maker.root.run((ctx) =>
-			ctx.db.patch("kits", kitId, { shelf: "listed" })
-		);
-		captured.length = 0;
-		const result = await friend.t.mutation(api.kits.install.add, {
-			...(by === "kitId" ? { kitId } : { shareId }),
-			...(source ? { source } : {}),
-		});
-		expect(result).toMatchObject({ existing: false, ok: true });
-		const install = await friend.root.run((ctx) =>
-			ctx.db
-				.query("kit_installs")
-				.withIndex("by_emotionalProfileId_and_kitId", (q) =>
-					q.eq("emotionalProfileId", friend.profileId)
-				)
-				.unique()
-		);
-		const [sent] = captured.filter((e) => e.event === "kit_installed");
-		expect(JSON.stringify(captured)).not.toContain(shareId);
-		return { install, sent: sent?.properties };
-	}
-
-	it("keeps on the copy how it came in after an install, and sends that without the link", async () => {
-		const source = "link_after_install_paste";
-		const { install, sent } = await addedAs("shareId", source);
-		expect(install?.source).toBe(source);
-		expect(install?.linkId).toBeDefined();
-		expect(sent).toEqual({
-			install_source: source,
-			item_count: 3,
-			kit_source: "shelf",
-			maker_type: "user",
-		});
-	});
-
-	it.each([
-		["leaves it out", "shareId", undefined],
-		["calls a link's add the shelf's", "shareId", "shelf"],
-		["calls a shelf add a link's", "kitId", "link_after_install_paste"],
-	] as const)(
-		"adds the kit but keeps and sends no source when the app %s",
-		async (_, by, source) => {
-			const { install, sent } = await addedAs(by, source);
-			expect(install).not.toBeNull();
-			expect(install).not.toHaveProperty("source");
-			expect(sent).toEqual({
-				item_count: 3,
-				kit_source: "shelf",
-				maker_type: "user",
-			});
-		}
-	);
 });

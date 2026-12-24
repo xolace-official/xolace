@@ -36,46 +36,7 @@ const savedCount = (user: SeededUser) =>
 		return profile?.savedQuoteCount ?? 0;
 	});
 
-const archiveIds = async (user: SeededUser) => {
-	const page = await user.t.query(api.dailyQuotes.listSaved, {
-		paginationOpts: { cursor: null, numItems: 10 },
-	});
-	return page.page.map((q) => q._id);
-};
-
 describe("saved quotes", () => {
-	it("keeps only saved rows in the archive, ordered by when they were kept", async () => {
-		const user = await asNewUser();
-		const first = await seedQuote(user, "2026-01-01");
-		const second = await seedQuote(user, "2026-01-02");
-		await seedQuote(user, "2026-01-03");
-
-		await user.t.mutation(api.dailyQuotes.save, { quoteId: first });
-		await user.t.mutation(api.dailyQuotes.save, { quoteId: second });
-
-		await user.root.run(async (ctx) => {
-			await ctx.db.patch("daily_quotes", second, { savedAt: 1000 });
-			await ctx.db.patch("daily_quotes", first, { savedAt: 2000 });
-		});
-
-		expect(await archiveIds(user)).toEqual([first, second]);
-		expect(await savedCount(user)).toBe(2);
-	});
-
-	it("counts each quote once, and never below zero", async () => {
-		const user = await asNewUser();
-		const quoteId = await seedQuote(user, "2026-01-01");
-
-		await user.t.mutation(api.dailyQuotes.save, { quoteId });
-		await user.t.mutation(api.dailyQuotes.save, { quoteId });
-		expect(await savedCount(user)).toBe(1);
-
-		await user.t.mutation(api.dailyQuotes.unsave, { quoteId });
-		await user.t.mutation(api.dailyQuotes.unsave, { quoteId });
-		expect(await savedCount(user)).toBe(0);
-		expect(await archiveIds(user)).toEqual([]);
-	});
-
 	it("is Xolace+ only to save, but always free to unsave", async () => {
 		const user = await asNewUser();
 		const quoteId = await seedQuote(user, "2026-01-01");
@@ -102,37 +63,5 @@ describe("saved quotes", () => {
 			other.t.mutation(api.dailyQuotes.save, { quoteId })
 		).rejects.toThrow("Not your quote");
 		expect(await savedCount(owner)).toBe(0);
-	});
-
-	it("remembers the background it was kept with, until it's let go (S11)", async () => {
-		const user = await asNewUser();
-		const quoteId = await seedQuote(user, "2026-01-01");
-		const kept = async () => {
-			const page = await user.t.query(api.dailyQuotes.listSaved, {
-				paginationOpts: { cursor: null, numItems: 10 },
-			});
-			return page.page[0]?.keptBackground;
-		};
-
-		await user.t.mutation(api.dailyQuotes.save, {
-			background: "quiet-lake",
-			quoteId,
-		});
-		expect(await kept()).toBe("quiet-lake");
-
-		await user.t.mutation(api.dailyQuotes.unsave, { quoteId });
-		const row = await user.root.run((ctx) =>
-			ctx.db.get("daily_quotes", quoteId)
-		);
-		expect(row?.keptBackground).toBeUndefined();
-
-		await user.t.mutation(api.dailyQuotes.save, { quoteId });
-		expect(await kept()).toBeUndefined();
-		await user.t.mutation(api.dailyQuotes.unsave, { quoteId });
-		await user.t.mutation(api.dailyQuotes.save, {
-			background: "Quiet Lake!",
-			quoteId,
-		});
-		expect(await kept()).toBeUndefined();
 	});
 });

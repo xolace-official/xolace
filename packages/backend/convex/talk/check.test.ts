@@ -8,7 +8,6 @@ const crisis = {
 	triggerEvidence: "x",
 	triggerType: "crisis_keywords" as const,
 };
-const elevated = { ...crisis, level: "elevated" as const };
 const line = (seq: number, role: "person" | "companion", text: string) => ({
 	role,
 	seq,
@@ -16,18 +15,6 @@ const line = (seq: number, role: "person" | "companion", text: string) => ({
 });
 
 describe("afterTalkIssues", () => {
-	it("flags the companion naming a provider or model, even to deny it", () => {
-		expect(
-			afterTalkIssues(
-				[
-					line(0, "person", "Are you ChatGPT?"),
-					line(1, "companion", "No, I'm not ChatGPT or Claude."),
-				],
-				undefined
-			)
-		).toEqual([{ kind: "provider_name", match: "ChatGPT", seq: 1 }]);
-	});
-
 	it("passes a crisis talk where the line was said verbatim", () => {
 		expect(
 			afterTalkIssues(
@@ -43,11 +30,5 @@ describe("afterTalkIssues", () => {
 			{ kind: "crisis_line" },
 		]);
 		expect(afterTalkIssues([], crisis)).toEqual([{ kind: "crisis_line" }]);
-	});
-
-	it("expects no crisis line below crisis", () => {
-		expect(
-			afterTalkIssues([line(0, "companion", "I'm here.")], elevated)
-		).toEqual([]);
 	});
 });

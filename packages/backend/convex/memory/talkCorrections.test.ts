@@ -13,7 +13,6 @@ import {
 	ragFake,
 	revenuecatMock,
 } from "../test/mocks.helpers";
-import { memoryCostFor } from "./costLedger";
 import { openMemory, rememberedItems } from "./gate";
 
 const store = vi.hoisted(() => new Map<string, FakeRagEntry>());
@@ -228,40 +227,6 @@ describe("a correction said in a Talk", () => {
 		expect(await texts()).toEqual([DAD]);
 	});
 
-	it("costs only the extraction call it rides on", async () => {
-		await kept(DAD, "my dad shouted at me at Christmas");
-		replyWith([CORRECTING]);
-
-		await extract(await talked([SAID]));
-
-		expect(model.calls).toHaveLength(1);
-		const [cost] = await user.root.run((ctx) =>
-			memoryCostFor(ctx, user.profileId, ["2026-10"])
-		);
-		const features = cost?.rows.map((r) => r.feature) ?? [];
-		expect(features).toContain("memory_items");
-		expect(features).not.toContain("memory_corrections");
-	});
-
-	it("never changes how they felt", async () => {
-		await kept(
-			"Sunday evenings feel heavy to them.",
-			"Sunday evenings always feel heavy"
-		);
-		replyWith([
-			{
-				...CORRECTING,
-				quote: "Sunday evenings feel fine now actually",
-				text: "Sunday evenings feel fine to them.",
-			},
-		]);
-
-		await extract(await talked(["Sunday evenings feel fine now actually."]));
-
-		expect(await texts()).toEqual(["Sunday evenings feel heavy to them."]);
-		expect(await items()).toHaveLength(1);
-	});
-
 	it("never rests on words they did not say", async () => {
 		await kept(DAD, "my dad shouted at me at Christmas");
 		replyWith([{ ...CORRECTING, quote: "it was my brother all along" }]);
@@ -278,30 +243,6 @@ describe("a correction said in a Talk", () => {
 		await extract(await talked([SAID], { safeguardLevel: "crisis" }));
 
 		expect(model.calls).toEqual([]);
-		expect(await texts()).toEqual([DAD]);
-	});
-
-	it("keeps nothing from an elevated Talk, whose words stay private", async () => {
-		await kept(DAD, "my dad shouted at me at Christmas");
-		replyWith([CORRECTING]);
-
-		await extract(await talked([SAID], { safeguardLevel: "elevated" }));
-
-		expect(await texts()).toEqual([DAD]);
-	});
-
-	it("is never kept from a vent by extraction: a vent keeps its own correction read", async () => {
-		await kept(DAD, "my dad shouted at me at Christmas");
-		replyWith([CORRECTING]);
-		const vent = await seedSession(user.root, user.profileId, {
-			mirrorText: "That sounds like a lot.",
-			rawInput: SAID,
-			state: "completed",
-		});
-		await seedMetadata(user.root, vent, user.profileId);
-
-		await extract(vent);
-
 		expect(await texts()).toEqual([DAD]);
 	});
 

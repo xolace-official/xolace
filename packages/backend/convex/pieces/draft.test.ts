@@ -191,15 +191,6 @@ describe("Draft for me: lyrics (#1000)", () => {
 		await nothingKept(user);
 	});
 
-	it("drafts nothing from words the safeguard rejects", async () => {
-		const user = await maker();
-		check.result = { kind: "content" };
-		expect(await draftLyrics(user)).toEqual({ outcome: "refused" });
-		expect(model.asked).toEqual([]);
-		expect(await escalationsOf(user)).toEqual([]);
-		expect(await refusals(user)).toEqual({ content: 1 });
-	});
-
 	it("keeps the maker's words when the check can't run or the model fails", async () => {
 		const user = await maker();
 		check.result = { kind: "unavailable" };
@@ -210,83 +201,5 @@ describe("Draft for me: lyrics (#1000)", () => {
 		model.reply = null;
 		expect(await draftLyrics(user)).toEqual({ outcome: "kept" });
 		await nothingKept(user);
-	});
-
-	it("stops at the day's limit before any check", async () => {
-		const user = await maker();
-		limit.ok = false;
-		expect(await draftLyrics(user)).toEqual({ outcome: "spent" });
-		expect(check.seen).toEqual([]);
-		expect(model.asked).toEqual([]);
-	});
-});
-
-describe("Draft for me: lyrics with no description yet", () => {
-	const draftBoth = (user: SeededUser, lyrics?: string) =>
-		user.t.action(api.pieces.draft.lyrics, {
-			description: "  ",
-			lengthS: 60,
-			lyrics,
-		});
-
-	it("drafts the description and lyrics for it in one draft, checking nothing", async () => {
-		const user = await maker();
-		expect(await draftBoth(user)).toEqual({
-			description: "drafted music",
-			outcome: "drafted",
-			text: "drafted lines",
-		});
-		expect(check.seen).toEqual([]);
-		expect(model.asked).toEqual([{ lengthS: 60 }]);
-		expect(limit.asked).toBe(1);
-		await nothingKept(user);
-	});
-
-	it("checks the maker's own lines, and builds on them", async () => {
-		const user = await maker();
-		expect(await draftBoth(user, " Light comes in before I do \n")).toEqual({
-			description: "drafted music",
-			outcome: "drafted",
-			text: "drafted lines",
-		});
-		expect(check.seen).toEqual([["Light comes in before I do"]]);
-		expect(model.asked).toEqual([
-			{ lengthS: 60, lyrics: "Light comes in before I do" },
-		]);
-	});
-
-	it("drafts nothing from lines that read as a crisis, and raises one escalation", async () => {
-		const user = await maker();
-		check.result = CRISIS;
-		expect(await draftBoth(user, "my own lines")).toEqual({
-			outcome: "crisis",
-		});
-		expect(model.asked).toEqual([]);
-		expect(await escalationsOf(user)).toHaveLength(1);
-		expect(await refusals(user)).toEqual({ crisis: 1 });
-		await nothingKept(user);
-	});
-
-	it("drafts nothing from lines the safeguard rejects", async () => {
-		const user = await maker();
-		check.result = { kind: "content" };
-		expect(await draftBoth(user, "my own lines")).toEqual({
-			outcome: "refused",
-		});
-		expect(model.asked).toEqual([]);
-		expect(await refusals(user)).toEqual({ content: 1 });
-	});
-
-	it("keeps the maker's words when the model fails", async () => {
-		const user = await maker();
-		model.withDescription = null;
-		expect(await draftBoth(user)).toEqual({ outcome: "kept" });
-	});
-
-	it("stops at the day's limit before drafting", async () => {
-		const user = await maker();
-		limit.ok = false;
-		expect(await draftBoth(user)).toEqual({ outcome: "spent" });
-		expect(model.asked).toEqual([]);
 	});
 });

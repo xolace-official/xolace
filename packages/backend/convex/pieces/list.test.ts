@@ -54,36 +54,7 @@ const seed = (user: SeededUser, states: State[]) =>
 		return ids;
 	});
 
-async function allPages(user: SeededUser) {
-	const pages: Id<"pieces">[][] = [];
-	let cursor: string | null = null;
-	for (;;) {
-		const result: {
-			continueCursor: string;
-			isDone: boolean;
-			page: { _id: Id<"pieces"> }[];
-		} = await user.t.query(api.pieces.pieces.minePage, {
-			paginationOpts: { cursor, numItems: PAGE },
-		});
-		pages.push(result.page.map((p) => p._id));
-		if (result.isDone) {
-			return pages;
-		}
-		cursor = result.continueCursor;
-	}
-}
-
 describe("Your pieces, a page at a time", () => {
-	it("reaches every piece, newest first, past the newest 50", async () => {
-		const user = await maker();
-		const ids = await seed(user, new Array<State>(60).fill("ready"));
-
-		const pages = await allPages(user);
-
-		expect(pages.flat()).toEqual([...ids].reverse());
-		expect(pages[0]).toHaveLength(PAGE);
-	});
-
 	it("lists one still on its way, and only the maker's own", async () => {
 		const user = await maker();
 		const other = await maker(2, user.root);

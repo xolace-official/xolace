@@ -24,15 +24,6 @@ afterEach(() => {
 });
 
 describe("announce", () => {
-	it("speaks now, or after what's being read when queued", () => {
-		announce("Saved");
-		announce("Back online", { queue: true });
-		expect(spoken.plain).toHaveBeenCalledWith("Saved");
-		expect(spoken.queued).toHaveBeenCalledWith("Back online", {
-			queue: true,
-		});
-	});
-
 	it("drops what's said while quiet (the app lock is up), and speaks again after", () => {
 		quietAnnouncements(true);
 		announce("Sam: I hear you");

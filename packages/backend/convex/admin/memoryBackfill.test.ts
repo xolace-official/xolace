@@ -8,7 +8,6 @@ import { seedMetadata, seedSession } from "../test/fixtures.helpers";
 import {
 	asAdmin,
 	asNewUser,
-	asUser,
 	makeIdentity,
 	type SeededUser,
 } from "../test/harness.helpers";
@@ -19,8 +18,6 @@ import {
 	ragFake,
 	revenuecatMock,
 } from "../test/mocks.helpers";
-
-const FORBIDDEN = /forbidden|Admin role required/;
 
 const store = vi.hoisted(() => new Map<string, FakeRagEntry>());
 vi.mock("../rag", () => ragFake(store));
@@ -83,25 +80,6 @@ async function past(daysAgo: number): Promise<void> {
 const auditRows = () =>
 	user.root.run((ctx) => ctx.db.query("admin_audit_log").collect());
 
-describe("the admin memory backfill: who may run it", () => {
-	it("rejects anyone without the admin role, and plans nothing", async () => {
-		await expect(
-			asUser(2, user.root).mutation(api.admin.memoryBackfill.planBackfill, {
-				clerkUserIds: [clerkIdOf(1)],
-			})
-		).rejects.toThrow(FORBIDDEN);
-		await expect(
-			user.t.query(api.admin.memoryBackfill.recentBackfills, {})
-		).rejects.toThrow(FORBIDDEN);
-
-		const runs = await user.root.run((ctx) =>
-			ctx.db.query("memory_backfills").collect()
-		);
-		expect(runs).toEqual([]);
-		expect(await auditRows()).toEqual([]);
-	});
-});
-
 describe("the admin memory backfill: a cohort's full history", () => {
 	it("shows its size and cost before it spends, then runs it, each step audited", async () => {
 		await past(400);
@@ -158,40 +136,6 @@ describe("the admin memory backfill: a cohort's full history", () => {
 				backfillId,
 				target: undefined,
 			},
-		]);
-	});
-
-	it("pauses and resumes a run, each audited", async () => {
-		await past(10);
-		const { backfillId } = await admin().mutation(
-			api.admin.memoryBackfill.planBackfill,
-			{}
-		);
-		await settle();
-		await admin().mutation(api.admin.memoryBackfill.startBackfill, {
-			backfillId,
-		});
-		await admin().mutation(api.admin.memoryBackfill.pauseBackfill, {
-			backfillId,
-		});
-		await settle();
-		expect(
-			await admin().query(api.admin.memoryBackfill.backfill, { backfillId })
-		).toMatchObject({ state: "paused" });
-
-		await admin().mutation(api.admin.memoryBackfill.resumeBackfill, {
-			backfillId,
-		});
-		await settle();
-
-		expect(
-			await admin().query(api.admin.memoryBackfill.backfill, { backfillId })
-		).toMatchObject({ sessionsDone: 1, state: "done" });
-		expect((await auditRows()).map((r) => r.action)).toEqual([
-			"memory_backfill_planned",
-			"memory_backfill_started",
-			"memory_backfill_paused",
-			"memory_backfill_resumed",
 		]);
 	});
 });

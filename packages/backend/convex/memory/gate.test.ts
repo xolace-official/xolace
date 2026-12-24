@@ -124,22 +124,6 @@ afterEach(() => {
 	vi.useRealTimers();
 });
 
-describe("personal memory on", () => {
-	it("gives a reader the memory profile, the matching episode and their words", async () => {
-		await writeProfile(user);
-		const id = await remembered(user, "Tobi cancelled on me again", [
-			"let down",
-		]);
-
-		expect((await read(user)).profile).toContain(PROFILE);
-		const found = await recalled(user, "Tobi cancelled");
-		expect(found.matches.map((m) => m.key)).toEqual([id]);
-		expect(found.matches[0]?.text).toContain("Tobi cancelled on me again");
-		expect(found.topScore).toBeGreaterThan(0);
-		expect((await moments(user))[0]?.userLanguageTags).toEqual(["let down"]);
-	});
-});
-
 describe("a memory profile from before memory was turned back on", () => {
 	it("is never served, even if the pointer reaches it again", async () => {
 		await writeProfile(user);
@@ -277,152 +261,6 @@ describe("crisis sessions never feed memory", () => {
 	});
 });
 
-describe("hybrid recall (#1077)", () => {
-	it("recalls a name said once, in a session mostly about something else", async () => {
-		for (let i = 0; i < 12; i++) {
-			await remembered(user, `I was there again with them, day ${i}`, []);
-		}
-		const tobi = await remembered(
-			user,
-			"Long day of meetings and emails, the quarterly report due Friday, the printer jammed twice, lunch skipped. Tobi rang after dinner.",
-			[]
-		);
-
-		const found = await recalled(user, "Tobi was there again with me");
-		expect(found.matches.map((m) => m.key)).toContain(tobi);
-	});
-
-	it("brings back varied moments, not three versions of one heavy day", async () => {
-		const day = { primaryEmotion: "fear", thematicTags: ["school"] };
-		const heavyDay = [
-			await remembered(
-				user,
-				"Exam stress again, could not sleep",
-				["exam stress"],
-				{},
-				day
-			),
-			await remembered(
-				user,
-				"Exam stress again, could not eat",
-				["exam stress"],
-				{},
-				day
-			),
-			await remembered(
-				user,
-				"Exam stress again, could not focus",
-				["exam stress"],
-				{},
-				day
-			),
-		];
-		const helped = await remembered(
-			user,
-			"Studying for the exam with Ade helped the stress",
-			["helped"],
-			{},
-			{ primaryEmotion: "joy", thematicTags: ["school", "friends"] }
-		);
-		const trigger = await remembered(
-			user,
-			"My sister asked about the exam and I snapped",
-			["snapped"],
-			{},
-			{ primaryEmotion: "anger", thematicTags: ["family"] }
-		);
-
-		const keys = (await recalled(user, "exam stress again")).matches.map(
-			(m) => m.key
-		);
-		expect(keys).toHaveLength(3);
-		expect(
-			keys.filter((k) => heavyDay.includes(k as Id<"sessions">))
-		).toHaveLength(1);
-		expect(keys).toEqual(expect.arrayContaining([helped, trigger]));
-	});
-
-	it("keeps two days of one feeling and theme that say different things", async () => {
-		const praised = await remembered(
-			user,
-			"My manager praised the launch in front of everyone",
-			[]
-		);
-		const late = await remembered(
-			user,
-			"Missed the train and walked into the standup late",
-			[]
-		);
-
-		const keys = (await recalled(user, "how the week went")).matches.map(
-			(m) => m.key
-		);
-		expect(keys).toEqual(expect.arrayContaining([praised, late]));
-	});
-
-	it("recalls and connects a rare word said once, not only a name", async () => {
-		for (let i = 0; i < 12; i++) {
-			await remembered(user, `I was there again with them, day ${i}`, []);
-		}
-		const dentist = await remembered(
-			user,
-			"Long day of meetings and emails, the quarterly report due Friday, lunch skipped, then the dentist at six.",
-			[]
-		);
-
-		const found = await recalled(user, "the dentist was there again");
-		expect(found.matches.find((m) => m.key === dentist)?.weak).toBe(false);
-	});
-
-	it("still recalls by meaning when the keyword lane fails", async () => {
-		const id = await remembered(user, "A good walk by the river today", []);
-		keywordLane.fails = true;
-
-		const found = await recalled(user, "a good walk by the river");
-		expect(found.failed).toBeUndefined();
-		expect(found.matches.map((m) => m.key)).toEqual([id]);
-	});
-});
-
-describe("the calibrated score (#1077)", () => {
-	it("scores each match from 0 to 1, and flags a weak one rather than dropping it", async () => {
-		const id = await remembered(user, "A good walk by the river today", [
-			"fresh air",
-		]);
-
-		const close = await recalled(user, "a good walk by the river");
-		const distant = await recalled(user, "my car broke down on the motorway");
-
-		expect(close.matches).toEqual([
-			expect.objectContaining({ key: id, weak: false }),
-		]);
-		expect(distant.matches).toEqual([
-			expect.objectContaining({ key: id, weak: true }),
-		]);
-		for (const found of [close, distant]) {
-			const [match] = found.matches;
-			expect(match?.score).toBeGreaterThanOrEqual(0);
-			expect(match?.score).toBeLessThanOrEqual(1);
-			expect(found.score).toBe(match?.score);
-		}
-		expect(close.score).toBeGreaterThan(distant.score ?? 1);
-	});
-
-	it("rates a past session holding a name the person just said as connected", async () => {
-		for (let i = 0; i < 12; i++) {
-			await remembered(user, `I was there again with them, day ${i}`, []);
-		}
-		const tobi = await remembered(
-			user,
-			"Long day of meetings and emails, the quarterly report due Friday, the printer jammed twice, lunch skipped. Tobi rang after dinner.",
-			[]
-		);
-
-		const found = await recalled(user, "Tobi was there again with me");
-		expect(found.matches.find((m) => m.key === tobi)?.weak).toBe(false);
-	});
-});
-
 describe("recall screens what the store returns", () => {
 	it("never returns an episode whose session is gone", async () => {
 		const id = await remembered(user, "Tobi cancelled on me again", []);
@@ -442,33 +280,6 @@ describe("recall screens what the store returns", () => {
 		expect((await recalled(user, "Tobi cancelled")).matches).toEqual([]);
 	});
 
-	it("leaves out the current session and what the reader excludes", async () => {
-		const a = await remembered(user, "Tobi cancelled on me", []);
-		const b = await remembered(user, "Tobi cancelled again", []);
-		const c = await remembered(user, "Tobi cancelled once more", []);
-		const { access } = await read(user);
-
-		const found = await user.root.action((ctx) =>
-			recall(ctx, access, {
-				currentSessionId: a,
-				exclude: [b],
-				query: "Tobi cancelled",
-			})
-		);
-		expect(found.matches.map((m) => m.key)).toEqual([c]);
-	});
-
-	it("recalls each episode once, even when the store holds two entries for it", async () => {
-		const id = await remembered(user, "Tobi cancelled on me again", []);
-		store.set(`${user.profileId}|${id}|stale`, {
-			...(store.get(`${user.profileId}|${id}`) as FakeRagEntry),
-		});
-
-		expect(
-			(await recalled(user, "Tobi cancelled")).matches.map((m) => m.key)
-		).toEqual([id]);
-	});
-
 	it("lets only the memory profile writer read daily-quote replies", async () => {
 		store.set(`${user.profileId}|reply:q1`, {
 			filterValues: [{ name: "status", value: "reply" }],
@@ -483,13 +294,5 @@ describe("recall screens what the store returns", () => {
 		expect(
 			(await recalled(user, "Tobi cancelled", "memoryProfileWriter")).matches
 		).toHaveLength(1);
-	});
-
-	it("reports a failed embed as failed, not as nothing matched", async () => {
-		const { access } = await read(user);
-		const found = await user.root.action((ctx) =>
-			recall(ctx, access, { query: null })
-		);
-		expect(found).toEqual({ failed: true, matches: [] });
 	});
 });

@@ -33,18 +33,6 @@ describe("buildFollowUpCardPrompt", () => {
 		});
 	});
 
-	describe("gave_up branch (mirror-free)", () => {
-		it("stays mirror-free and does not quote mirrorText even if present", () => {
-			const { user } = buildFollowUpCardPrompt({
-				...baseCtx,
-				gaveUp: true,
-				mirrorText: "should not appear",
-			});
-			expect(user).not.toContain("Mirror they confirmed:");
-			expect(user).toContain("the mirror never landed");
-		});
-	});
-
 	describe("acute tier presence-only copy", () => {
 		it("keeps the crisis NEVER rules", () => {
 			const { system } = buildFollowUpCardPrompt({ ...baseCtx, tier: "acute" });

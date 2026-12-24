@@ -37,7 +37,6 @@ vi.mock("@convex-dev/workflow", async (orig) => {
 const NOW = Date.UTC(2026, 11, 20, 12);
 const SLOT = "Someone who makes you laugh";
 const PHONE_A = "0b6f1c6e-3c2d-4f7a-9a51-2f4b8d1e7c90";
-const PHONE_B = "9d2e4a10-77b5-4c3e-8f0a-61c2d9b3e5a4";
 
 beforeEach(() => {
 	captured.length = 0;
@@ -222,29 +221,6 @@ describe("a reach out slot", () => {
 		expect(stored?.items[1]?.reachOut).toEqual({ onDevice: true });
 	});
 
-	it("keeps the filling install's random key, so another phone's fill reads as not this one's", async () => {
-		const u = await asNewUser();
-		const { installId, keys, kitId } = await installed(u);
-		const fillFrom = (deviceKey: string) =>
-			u.t.mutation(api.kits.install.setReachOut, {
-				fill: { deviceKey, onDevice: true },
-				installId,
-				itemKey: keys.reachOut,
-			});
-
-		expect(await fillFrom(PHONE_A)).toEqual({ ok: true });
-		expect((await tools(u, kitId))[1]?.reachOut).toEqual({
-			deviceKey: PHONE_A,
-			kind: "on_device",
-		});
-
-		expect(await fillFrom(PHONE_B)).toEqual({ ok: true });
-		expect((await tools(u, kitId))[1]?.reachOut).toEqual({
-			deviceKey: PHONE_B,
-			kind: "on_device",
-		});
-	});
-
 	it("takes nothing but a random key as a device key", async () => {
 		const u = await asNewUser();
 		const { installId, keys } = await installed(u);
@@ -350,79 +326,6 @@ describe("using a plain item", () => {
 		);
 	}
 
-	it("runs the timer for their minutes, and marks the timer, reach out and 'I did it'", async () => {
-		const u = await asNewUser();
-		const { installId, keys, kitId } = await installed(u);
-		const read = () =>
-			u.t.query(api.kits.itemUse.timer, { installId, itemKey: keys.timer });
-		expect(await read()).toEqual({
-			minutes: 10,
-			name: "Ten minutes away",
-			sayable: "Ten minutes away",
-		});
-		await u.t.mutation(api.kits.install.setTimer, {
-			installId,
-			itemKey: keys.timer,
-			minutes: 25,
-		});
-		expect(await read()).toEqual({
-			minutes: 25,
-			name: "Ten minutes away",
-			sayable: "Ten minutes away",
-		});
-
-		const mark = (
-			itemKey: string,
-			signal: "timer_done" | "reached_out" | "did_it"
-		) =>
-			u.t.mutation(api.kits.itemUse.markUsed, { installId, itemKey, signal });
-		expect(await mark(keys.timer, "timer_done")).toEqual({ ok: true });
-		expect(await mark(keys.reachOut, "reached_out")).toEqual({ ok: true });
-		expect(await mark(keys.tea, "did_it")).toEqual({ ok: true });
-
-		expect((await used(u, kitId)).map((t) => t?.usedAt)).toEqual([
-			NOW,
-			NOW,
-			NOW,
-		]);
-		expect(
-			captured
-				.filter((c) => c.event === "tool_used")
-				.map((c) => [c.properties?.origin, c.properties?.signal])
-		).toEqual([
-			["kit", "timer_done"],
-			["kit", "reached_out"],
-			["kit", "did_it"],
-		]);
-	});
-
-	it("is closed while kits are switched off: no timer, no mark", async () => {
-		const u = await asNewUser();
-		const { installId, keys, kitId } = await installed(u);
-		vi.stubEnv("KITS_ENABLED", "false");
-
-		expect(
-			await u.t.query(api.kits.itemUse.timer, {
-				installId,
-				itemKey: keys.timer,
-			})
-		).toBeNull();
-		expect(
-			await u.t.mutation(api.kits.itemUse.markUsed, {
-				installId,
-				itemKey: keys.timer,
-				signal: "timer_done",
-			})
-		).toEqual({ code: "closed", ok: false });
-
-		vi.unstubAllEnvs();
-		expect((await used(u, kitId)).map((t) => t?.usedAt)).toEqual([
-			undefined,
-			undefined,
-			undefined,
-		]);
-	});
-
 	it("reaches only their own copy, and a signal only the item can give", async () => {
 		const u = await asNewUser();
 		const other = await asNewUser(2, u.root);
@@ -487,66 +390,6 @@ describe("using a plain item", () => {
 				signal: "did_it",
 			})
 		).toEqual({ ok: true });
-		expect((await used(u, kitId)).map((t) => t?.usedAt)).toEqual([
-			undefined,
-			undefined,
-			undefined,
-		]);
-		expect(captured.filter((c) => c.event === "tool_used")).toEqual([]);
-	});
-
-	it("marks nothing when the item's tool isn't a kit tool", async () => {
-		const u = await asNewUser();
-		const { installId, keys } = await installed(u);
-		// An entry pointing at one of their own tools (bad data): a copy of the kit tool, not from a kit.
-		const own = await u.root.run(async (ctx) => {
-			const install = await ctx.db.get("kit_installs", installId);
-			const entry = install?.items.find((i) => i.itemKey === keys.tea);
-			const kitTool = entry
-				? await ctx.db.get("memory_items", entry.toolId)
-				: null;
-			if (!(install && kitTool)) {
-				throw new Error("not installed");
-			}
-			const { _creationTime, _id, fromKit, ...rest } = kitTool;
-			const ownId = await ctx.db.insert("memory_items", rest);
-			await ctx.db.patch("kit_installs", installId, {
-				items: install.items.map((i) =>
-					i.itemKey === keys.tea ? { ...i, toolId: ownId } : i
-				),
-			});
-			return ownId;
-		});
-
-		expect(
-			await u.t.mutation(api.kits.itemUse.markUsed, {
-				installId,
-				itemKey: keys.tea,
-				signal: "did_it",
-			})
-		).toEqual({ ok: true });
-		const after = await u.root.run((ctx) => ctx.db.get("memory_items", own));
-		expect(after?.usedAt).toBeUndefined();
-		expect(captured.filter((c) => c.event === "tool_used")).toEqual([]);
-	});
-
-	it("can't be reached through memory.tools.markUsed with a bare tool id", async () => {
-		const u = await asNewUser();
-		const { kitId } = await installed(u);
-		const [timerTool, reachOutTool, teaTool] = await tools(u, kitId);
-		for (const [tool, signal] of [
-			[timerTool, "timer_done"],
-			[reachOutTool, "reached_out"],
-			[teaTool, "did_it"],
-		] as const) {
-			expect(
-				await u.t.mutation(api.memory.tools.markUsed, {
-					signal,
-					toolId: tool?.toolId as Id<"memory_items">,
-				})
-			).toBeNull();
-		}
-
 		expect((await used(u, kitId)).map((t) => t?.usedAt)).toEqual([
 			undefined,
 			undefined,

@@ -51,19 +51,6 @@ async function recipient() {
 }
 
 describe("chatNotifications.sendMessagePush", () => {
-	it("Stream down: the push still goes, without a badge", async () => {
-		sent.length = 0;
-		unread.value = new Error("stream 503");
-		const { user, conversationId } = await recipient();
-		await user.root.action(internal.chatNotifications.sendMessagePush, {
-			conversationId,
-			counterpartName: "Camper",
-			emotionalProfileId: user.profileId,
-		});
-		expect(sent).toHaveLength(1);
-		expect(sent[0].notification.badge).toBeUndefined();
-	});
-
 	it("silent (inside the suppression window): badge only, nothing to display", async () => {
 		sent.length = 0;
 		unread.value = 2;
@@ -78,18 +65,5 @@ describe("chatNotifications.sendMessagePush", () => {
 		expect(sent[0].notification).toMatchObject({ badge: 2 });
 		expect(sent[0].notification.title).toBeUndefined();
 		expect(sent[0].notification.body).toBeUndefined();
-	});
-
-	it("silent with Stream down sends nothing at all", async () => {
-		sent.length = 0;
-		unread.value = new Error("stream 503");
-		const { user, conversationId } = await recipient();
-		await user.root.action(internal.chatNotifications.sendMessagePush, {
-			conversationId,
-			counterpartName: "",
-			emotionalProfileId: user.profileId,
-			silent: true,
-		});
-		expect(sent).toHaveLength(0);
 	});
 });

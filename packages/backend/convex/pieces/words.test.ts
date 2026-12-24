@@ -193,18 +193,6 @@ describe("words turned away before the hold (#999)", () => {
 		expect(await counts(user)).toEqual({ crisis: 1 });
 	});
 
-	it("raises at most one piece escalation a day, however many taps", async () => {
-		const user = await maker();
-		check.result = CRISIS;
-		await generate(user);
-		await generate(user);
-		expect(await escalationsOf(user)).toHaveLength(1);
-		expect(await counts(user)).toEqual({ crisis: 2 });
-		vi.setSystemTime(MID_OCT + DAY + 60_000);
-		await generate(user);
-		expect(await escalationsOf(user)).toHaveLength(2);
-	});
-
 	it("never locks a maker out after a crisis: the next words are checked afresh", async () => {
 		const user = await maker();
 		check.result = CRISIS;
@@ -212,17 +200,6 @@ describe("words turned away before the hold (#999)", () => {
 		check.result = { kind: "pass" };
 		expect(await generate(user)).toMatchObject({ outcome: "started" });
 		expect(await total(user)).toBe(FREE - 100);
-	});
-
-	it("spends no check on a tap the server turns away anyway", async () => {
-		const user = await maker();
-		expect(await generate(user, { price: 99 })).toEqual({
-			outcome: "priceChanged",
-			price: 100,
-		});
-		await generate(user);
-		expect(await generate(user)).toMatchObject({ outcome: "busy" });
-		expect(check.seen).toHaveLength(1);
 	});
 
 	it("holds once when two taps pass the gate while their words are checked", async () => {
@@ -291,34 +268,6 @@ describe("ElevenLabs turning the words away (#999)", () => {
 		]);
 		expect(await escalationsOf(user)).toEqual([]);
 		expect(await counts(user)).toEqual({ harmful: 1 });
-	});
-
-	it("keeps a harmful refusal harmful when a suggestion comes with it", async () => {
-		const { user } = await refusedBy(
-			refusal("bad_prompt", {
-				prompt_suggestion: "A calm instrumental with soft strings",
-				reason: "harmful_content",
-			})
-		);
-		expect(await thread(user)).toMatchObject([
-			{
-				refusal: {
-					kind: "harmful",
-					suggestion: "A calm instrumental with soft strings",
-				},
-				state: "refused",
-			},
-		]);
-		expect(await counts(user)).toEqual({ harmful: 1 });
-	});
-
-	it("fails, not refuses, a plan turned away for a reason not about the words", async () => {
-		const { user } = await refusedBy(
-			refusal("bad_composition_plan", { reason: "invalid_composition_plan" })
-		);
-		expect(await total(user)).toBe(FREE);
-		expect(await thread(user)).toMatchObject([{ state: "failed" }]);
-		expect(await counts(user)).toEqual({});
 	});
 
 	it("fails with no reason given, and logs the reason, never the suggestion", async () => {

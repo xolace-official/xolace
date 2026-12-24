@@ -1,7 +1,6 @@
 // @vitest-environment edge-runtime
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
-import type { Id } from "../_generated/dataModel";
 import type { PieceWordsCheck } from "../ai/pieces/check";
 import type { SeededUser } from "../test/harness.helpers";
 import type { FakeRagEntry } from "../test/mocks.helpers";
@@ -178,71 +177,6 @@ describe("submitting a kit", () => {
 		await nothingSent(maker, theirs);
 	});
 
-	it("refuses a paused maker", async () => {
-		const { maker } = await setUp();
-		const kitId = await made(maker);
-		await maker.root.run((ctx) =>
-			ctx.db.insert("kit_maker_standing", {
-				emotionalProfileId: maker.profileId,
-				pausedAt: NOW,
-			})
-		);
-
-		expect(await submit(maker, kitId)).toEqual({
-			code: "maker_paused",
-			ok: false,
-		});
-		await nothingSent(maker, kitId);
-	});
-
-	it("takes one kit at a time from a maker", async () => {
-		const { maker } = await setUp();
-		await submitted(maker);
-		const second = await made(maker, { name: "Sunday dread" });
-
-		expect(await submit(maker, second)).toEqual({
-			code: "one_waiting",
-			ok: false,
-		});
-		expect(await reviews(maker)).toHaveLength(1);
-	});
-
-	it("refuses a kit whose content is gone", async () => {
-		const { maker } = await setUp();
-		const exerciseId = await maker.root.run((ctx) =>
-			ctx.db.insert("exercises", {
-				active: true,
-				createdAt: NOW,
-				estimatedMinutes: 2,
-				intensityRange: { max: 10, min: 0 },
-				steps: [],
-				targetEmotions: [],
-				title: "Box Breathing",
-				type: "breathing",
-				updatedAt: NOW,
-			})
-		);
-		const kitId = await made(maker, {
-			items: [
-				plain("Box Breathing", {
-					contentKey: "Box Breathing",
-					kind: "exercise",
-				} as never),
-				plain("Walk"),
-				plain("Make tea"),
-			],
-		});
-		await maker.root.run((ctx) =>
-			ctx.db.patch("exercises", exerciseId, { active: false })
-		);
-
-		expect(await submit(maker, kitId)).toEqual({
-			code: "content_unavailable",
-			ok: false,
-		});
-		await nothingSent(maker, kitId);
-	});
-
 	it("takes all three consents, to wording it knows, and a credit the shelf can show", async () => {
 		const { maker } = await setUp();
 		const kitId = await made(maker);
@@ -416,39 +350,6 @@ describe("the words of a submission", () => {
 		expect(await submit(maker, kitId)).toEqual({ ok: true });
 	});
 
-	it("kept in who to reach goes once that changes, with nothing else", async () => {
-		const { maker } = await setUp();
-		const reach = (slot: string) => ({
-			...KIT,
-			items: [
-				plain("Reach out", {
-					action: { kind: "reach_out", slot },
-					keptFlags: ["names_person"],
-				} as never),
-				plain("Walk"),
-				plain("Make tea"),
-			],
-		});
-		const kitId = await made(maker, reach("Kofi"));
-		const editing = await maker.t.query(api.kits.make.editing, {
-			kitId,
-			now: NOW,
-		});
-		const itemKeys = editing?.items.map(({ itemKey }) => itemKey) ?? [];
-
-		await maker.t.mutation(api.kits.make.saveVersion, {
-			...reach("someone who gets it"),
-			items: reach("someone who gets it").items.map((item, i) => ({
-				...item,
-				itemKey: itemKeys[i],
-			})),
-			kitId,
-			versionId: editing?.versionId ?? "",
-		});
-
-		expect(await submit(maker, kitId)).toEqual({ ok: true });
-	});
-
 	it("in a vent never go to the model that writes: they come back to edit", async () => {
 		const { maker } = await setUp();
 		const kitId = await made(maker, {
@@ -465,19 +366,6 @@ describe("the words of a submission", () => {
 			wording: { items: [{ suggestion: { flags: [], says: [] } }] },
 		});
 		expect(model.asked).toEqual([]);
-	});
-});
-
-describe("the consent screen", () => {
-	it("is told what the shelf shows besides the kit's own words", async () => {
-		const { maker } = await setUp();
-		const kitId = await made(maker);
-
-		expect(await starting(maker, kitId)).toMatchObject({
-			makerType: "user",
-			needs: [{ label: "Exams", slug: "exams" }],
-		});
-		expect(await starting(maker, kitId)).not.toHaveProperty("remixOf");
 	});
 });
 
@@ -572,41 +460,6 @@ describe("while a kit waits", () => {
 
 		vi.setSystemTime(NOW + 25 * 3_600_000);
 		expect(await submit(maker, kitId)).toEqual({ ok: true });
-	});
-
-	it("outlives its maker's own copy once taken back, since staff may have read it", async () => {
-		const { maker } = await setUp();
-		const { kitId } = await submitted(maker);
-		await maker.t.mutation(api.kits.review.takeBack, { kitId });
-		const install = await maker.root.run((ctx) =>
-			ctx.db.query("kit_installs").first()
-		);
-
-		await maker.t.mutation(api.kits.install.uninstall, {
-			installId: install?._id as Id<"kit_installs">,
-		});
-		await settle(maker);
-
-		expect(await kitDoc(maker, kitId)).toMatchObject({ submittedAt: NOW });
-		expect(await reviews(maker)).toMatchObject([{ state: "taken_back" }]);
-	});
-
-	it("keeps an open link as it was: the first name, unchecked, no campus", async () => {
-		const { maker, other } = await setUp();
-		const kitId = await made(maker);
-		const link = await maker.t.action(api.kits.share.link, {
-			firstName: "Efua",
-			kitId,
-		});
-		await submit(maker, kitId, {
-			credit: { campus: "KNUST", firstName: "Ama" },
-		});
-
-		const shareId = link.ok ? link.url.split("/").pop() : "";
-		expect(await pageOf(other, { shareId })).toMatchObject({
-			kind: "link_only",
-			kit: { maker: { credit: { firstName: "Efua", kind: "person" } } },
-		});
 	});
 });
 

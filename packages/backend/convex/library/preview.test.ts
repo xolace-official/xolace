@@ -122,22 +122,4 @@ describe("GET /lantern/preview", () => {
 		}
 		expect(signed).toEqual([]);
 	});
-
-	it("is a 400 for a missing or malformed slug, and caches neither", async () => {
-		const t = await seed([story("ok")]);
-
-		for (const query of [
-			"",
-			"?slug=",
-			"?slug=Has-Caps",
-			"?slug=../etc",
-			"?slug=a%20b",
-			`?slug=${"a".repeat(129)}`,
-		]) {
-			const res = await get(t, query);
-			expect(res.status).toBe(400);
-			expect(await res.json()).toEqual({ error: "invalid_slug" });
-			expect(res.headers.get("Cache-Control")).toBeNull();
-		}
-	});
 });

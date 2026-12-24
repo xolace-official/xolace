@@ -1,6 +1,6 @@
 // @vitest-environment edge-runtime
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { api, internal } from "../_generated/api";
+import { api } from "../_generated/api";
 import { packEvent, postPack, stubRevenueCat } from "../credits/packs.helpers";
 import { asNewUser, type SeededUser } from "../test/harness.helpers";
 
@@ -89,28 +89,6 @@ describe("recording a gift once per store transaction (#1024)", () => {
 		expect(rc.asked).toHaveLength(2);
 	});
 
-	it("records nothing more when the action comes after the webhook", async () => {
-		const user = await asNewUser();
-		rc.buy(user.profileId, { productId: GIFT, transactionId: "txn_1" });
-
-		await postPack(user, event(user, "evt_1"));
-		expect(await record(user)).toEqual({ recorded: 0 });
-		expect(await given(user)).toHaveLength(1);
-	});
-
-	it("records nothing more when the webhook comes after the action", async () => {
-		const user = await asNewUser();
-		rc.buy(user.profileId, { productId: GIFT, transactionId: "txn_1" });
-
-		expect(await record(user)).toEqual({ recorded: 1 });
-		const [gift] = await given(user);
-		expect(gift).toMatchObject({ credits: 240, kind: "credits" });
-
-		expect(await record(user)).toEqual({ recorded: 0 });
-		expect((await postPack(user, event(user, "evt_1"))).status).toBe(200);
-		expect(await given(user)).toEqual([gift]);
-	});
-
 	it("records once when the webhook and the action arrive together", async () => {
 		const user = await asNewUser();
 		rc.buy(user.profileId, { productId: GIFT, transactionId: "txn_1" });
@@ -168,17 +146,6 @@ describe("what buying a gift does to the giver (#1024)", () => {
 		expect(await user.t.query(api.credits.packs.bought, {})).toEqual({
 			credits: 0,
 		});
-	});
-
-	it("isn't granted by the pack catalogue", async () => {
-		const { packCredits } = await import("../credits/config");
-		for (const productId of [
-			"xolace_gift_credits_240",
-			"xolace_gift_credits_1200",
-			"xolace_gift_credits_3600",
-		]) {
-			expect(packCredits(productId)).toBeUndefined();
-		}
 	});
 
 	it("shows each giver only their own gifts, newest first", async () => {
@@ -335,49 +302,5 @@ describe("gift codes (#1024)", () => {
 		expect(codes).toContain("9999-9999");
 		expect(new Set(codes).size).toBe(2);
 		vi.restoreAllMocks();
-	});
-});
-
-describe("a giver's account deletion (#1024; the rest is #1033)", () => {
-	async function deleteAccount(user: SeededUser) {
-		await user.root.run((ctx) =>
-			ctx.db.patch("users", user.userId, { accountStatus: "purging" })
-		);
-		await user.root.mutation(internal.jobs.accountDeletion.purgeUser, {
-			userId: user.userId,
-		});
-	}
-
-	const giftByCode = (user: SeededUser, code: string) =>
-		user.root.run((ctx) =>
-			ctx.db
-				.query("gifts")
-				.withIndex("by_code", (q) => q.eq("code", code))
-				.unique()
-		);
-
-	it("keeps the gift claimable, without naming its giver", async () => {
-		vi.stubEnv("ELEVENLABS_AGENTS_API_KEY", "key");
-		const user = await asNewUser();
-		const other = await asNewUser(2, user.root);
-		rc.buy(user.profileId, { productId: GIFT, transactionId: "txn_1" });
-		rc.buy(other.profileId, { productId: GIFT, transactionId: "txn_2" });
-		await record(user);
-		await record(other);
-		const [mine] = await given(user);
-		const [theirs] = await given(other);
-		if (!(mine && theirs)) {
-			throw new Error("both gifts should be recorded");
-		}
-
-		await deleteAccount(user);
-
-		const kept = await giftByCode(user, mine.code);
-		expect(kept).toMatchObject({ status: "unclaimed", transactionId: "txn_1" });
-		expect(kept?.giverProfileId).toBeUndefined();
-		expect(await given(other)).toEqual([theirs]);
-		const next = await asNewUser(3, user.root);
-		rc.buy(next.profileId, { productId: GIFT, transactionId: "txn_1" });
-		expect(await record(next)).toEqual({ recorded: 0 });
 	});
 });

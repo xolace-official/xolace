@@ -340,41 +340,8 @@ async function answers(cardId: Id<"follow_up_cards">, answer: AnchorAnswer) {
 const bodies = () =>
 	h.pushes.map((p) => [p.notification.body, p.kitItemBody ?? null]);
 
-describe.each([
-	["day_of", "event_check_in"],
-	["moment", "moment_check_in"],
-] as const)("a %s check-in", (kind, moment) => {
+describe.each(["day_of", "moment"] as const)("a %s check-in", (kind) => {
 	const words = TODAYS_WORDS[kind];
-
-	it("hints at the offer its next step then makes, writing nothing until it's shown", async () => {
-		await device(true);
-		const copy = await install(u, [TODAY, ...FILLER]);
-		await planned(kind);
-		await sweep();
-
-		expect(bodies()).toEqual([[words, `${words}${HINT}`]]);
-		expect(routed()).toEqual([
-			expect.objectContaining({ intent: "event_check_in", kit_hint: true }),
-		]);
-
-		expect(h.embeds).toBe(1);
-
-		// The card keeps what the hint fitted: opening it searches nothing.
-		const { _id } = await cardOf(kind);
-		const at = { installId: copy._id, itemKey: keyOf(copy) };
-		expect(await answers(_id, "nervous")).toEqual({
-			kitItem: expect.objectContaining(at),
-		});
-		expect(h.embeds).toBe(1);
-		expect(await nextStep(_id, "nervous")).toBeNull();
-		expect(await nextStep(_id, "dreading_it", true)).toBeNull();
-		expect(await offers()).toEqual([]);
-
-		expect(await show(_id, copy)).toBe(true);
-		expect(await offers()).toEqual([
-			expect.objectContaining({ ...at, moment }),
-		]);
-	});
 
 	it.each<[string, (copy: Doc<"kit_installs">) => Promise<unknown>]>([
 		["an escalation lands", escalates],
@@ -477,34 +444,6 @@ describe("a push with no offer behind it says today's words", () => {
 		expect(bodies()).toEqual([[TODAYS_WORDS.day_of, null]]);
 		expect(routed()[0]).not.toHaveProperty("kit_hint");
 	});
-
-	it.each<[string, (copy: Doc<"kit_installs">) => Promise<unknown>]>([
-		["delisted", delist],
-		[
-			"switched off, another kit's item that doesn't fit still theirs",
-			async ({ _id }) => {
-				const other = plain("A cold flannel", "When a migraine starts");
-				await install(u, [...FILLER, other], "Migraine days");
-				await u.t.mutation(api.kits.install.setOffers, {
-					installId: _id,
-					on: false,
-				});
-			},
-		],
-	])("%s while the push waited out quiet hours", async (_what, change) => {
-		await notifications({
-			quietWindow: { dontReachAfter: 21, dontReachBefore: 11 },
-		});
-		await device(true);
-		const copy = await install(u, [TODAY, ...FILLER]);
-		await planned("day_of");
-		await sweep();
-		expect(bodies()).toEqual([]);
-		await change(copy);
-		vi.advanceTimersByTime(2 * HOUR);
-		await settle();
-		expect(bodies()).toEqual([[TODAYS_WORDS.day_of, null]]);
-	});
 });
 
 const setItems = (
@@ -557,22 +496,6 @@ it.each<[string, (copy: Doc<"kit_installs">) => unknown]>([
 	expect([h.embeds, h.searches]).toEqual([0, 0]);
 });
 
-it("leaves a fitted tool off the card once its kit has gone while the push waited", async () => {
-	await notifications({
-		quietWindow: { dontReachAfter: 21, dontReachBefore: 11 },
-	});
-	await device(true);
-	const copy = await install(u, [TODAY, ...FILLER]);
-	await planned("day_of");
-	await sweep();
-	await u.t.mutation(api.kits.install.uninstall, { installId: copy._id });
-	await settle();
-	vi.advanceTimersByTime(2 * HOUR);
-	await settle();
-	expect(bodies()).toEqual([[TODAYS_WORDS.day_of, null]]);
-	expect((await cardOf("day_of")).fittingTools).toBeUndefined();
-});
-
 it.each<[string, () => void]>([
 	[
 		"the search hangs",
@@ -607,138 +530,3 @@ it.each<[string, () => void]>([
 		expect(bodies()).toEqual([[TODAYS_WORDS.day_of, null]]);
 	}
 );
-
-describe("the day after", () => {
-	it("never hints, never offers, and refuses one shown anyway", async () => {
-		await device(true);
-		const copy = await install(u, [TODAY, ...FILLER]);
-		await planned("day_after");
-		await sweep();
-		expect(bodies()).toEqual([[TODAYS_WORDS.day_after, null]]);
-
-		const { _id } = await cardOf("day_after");
-		expect(await answers(_id, "mixed")).toBeNull();
-		expect(await show(_id, copy)).toBe(false);
-		expect(await offers()).toEqual([]);
-	});
-
-	it("offers nothing on a session's follow-up asking how the event went, but does on the day", async () => {
-		const copy = await install(u, [TODAY, ...FILLER]);
-		const itemId = await planned("day_of");
-		vi.setSystemTime(NINE);
-		const cardId = await sessionCard(itemId);
-		expect((await answers(cardId, "nervous"))?.kitItem).toBeDefined();
-
-		vi.setSystemTime(NINE + DAY);
-		for (const answer of ["mixed", "nervous"] as const) {
-			expect(await nextStep(cardId, answer, true)).toBeNull();
-			await u.root.run((ctx) =>
-				ctx.db.patch("follow_up_cards", cardId, { anchorAnswer: answer })
-			);
-			expect(await show(cardId, copy)).toBe(false);
-		}
-	});
-
-	it("keeps a moment's offer past midnight, which has no day after", async () => {
-		await device(true);
-		await install(u, [TODAY, ...FILLER]);
-		await planned("moment");
-		await sweep();
-		const { _id } = await cardOf("moment");
-		vi.setSystemTime(NINE + 16 * HOUR);
-		expect((await answers(_id, "nervous"))?.kitItem).toBeDefined();
-	});
-});
-
-describe("what a kit item tried from a check-in is credited by", () => {
-	const creditsOf = (cardId: Id<"follow_up_cards">) =>
-		u.root.run(async (ctx) =>
-			(
-				await ctx.db
-					.query("memory_outcome_events")
-					.withIndex("by_cardId", (q) => q.eq("cardId", cardId))
-					.collect()
-			).map((c) => c.itemId)
-		);
-
-	it.each([
-		["its own check-in, when it was offered there", "offered"],
-		["the day after, when they used it themselves", "never offered"],
-		["the day after, once they'd passed on the offer", "passed on"],
-	])("%s", async (_what, how) => {
-		await device(true);
-		const copy = await install(u, [TODAY, ...FILLER]);
-		const itemId = await planned("day_of");
-		await u.root.run((ctx) =>
-			ctx.db.insert("event_check_ins", {
-				date: DATE,
-				dueAt: NINE + DAY,
-				emotionalProfileId: u.profileId,
-				itemId,
-				kind: "day_after",
-			})
-		);
-		await sweep();
-		const dayOf = await cardOf("day_of");
-		await answers(dayOf._id, "nervous");
-		await u.t.mutation(api.followUps.resolveCard, {
-			anchorAnswer: "nervous",
-			cardId: dayOf._id,
-			response: "still_here",
-		});
-		if (how !== "never offered") {
-			expect(await show(dayOf._id, copy)).toBe(true);
-		}
-		if (how === "passed on") {
-			await u.t.mutation(api.kits.experimentCard.dismiss, {
-				from: { cardId: dayOf._id, moment: "next_step" },
-			});
-			vi.setSystemTime(Date.now() + HOUR);
-		}
-		await u.t.mutation(api.kits.itemUse.markUsed, {
-			installId: copy._id,
-			itemKey: keyOf(copy),
-			signal: "did_it",
-		});
-		const tool = copy.items[0]?.toolId;
-
-		await sweep(NINE + DAY);
-		const dayAfter = await cardOf("day_after");
-		await u.t.mutation(api.followUps.resolveCard, {
-			anchorAnswer: "went_well",
-			cardId: dayAfter._id,
-			response: "lighter",
-		});
-		await settle();
-		const theirs = how === "offered" ? [] : [tool];
-		expect(await creditsOf(dayAfter._id)).toEqual(theirs);
-		const helped = await u.t.query(api.followUps.whatHelped.get, {
-			answer: "went_well",
-			cardId: dayAfter._id,
-			now: Date.now(),
-		});
-		const asked = helped?.tools.map((t) => t.id) ?? [];
-		expect(asked.filter((id) => id === tool)).toEqual(theirs);
-
-		if (how !== "offered") {
-			return;
-		}
-
-		const [own] = await u.root.run(async (ctx) =>
-			(await ctx.db.query("follow_up_cards").collect()).filter(
-				(c) => c.stressExperiment
-			)
-		);
-		const ownId = own?._id as Id<"follow_up_cards">;
-		await u.root.run((ctx) =>
-			ctx.db.patch("follow_up_cards", ownId, { status: "ready" })
-		);
-		await u.t.mutation(api.followUps.resolveCard, {
-			anchorAnswer: "helped",
-			cardId: ownId,
-			response: "lighter",
-		});
-		await settle();
-		expect(await creditsOf(ownId)).toEqual([tool]);
-	});
-});

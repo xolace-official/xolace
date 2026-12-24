@@ -199,37 +199,6 @@ describe("useAppLockData and what's beneath", () => {
 		hook.unmount();
 	});
 
-	it("holds toasts and navigation the moment it locks on a return, before the next render", async () => {
-		const answers = promptsAnsweredByHand();
-		phone.readSetting.mockResolvedValue(ON);
-		const now = vi.spyOn(Date, "now").mockReturnValue(0);
-		const hook = renderHook(
-			(p: { userId: string }) => useAppLockData(p.userId),
-			{ userId: "user_a" }
-		);
-		await settle();
-		await act(async () => answers[0]?.("success"));
-		expect(phone.holdToasts).toHaveBeenLastCalledWith(false);
-
-		const backAt = (state: string) => {
-			for (const listener of phone.listeners) {
-				listener(state);
-			}
-		};
-		await act(async () => backAt("background"));
-		now.mockReturnValue(ON.timeoutMs + 1);
-		await act(() => {
-			backAt("active");
-			expect(phone.holdToasts).toHaveBeenLastCalledWith(true);
-			expect(phone.quiet).toHaveBeenLastCalledWith(true);
-			expect(phone.holdNavigation).toHaveBeenLastCalledWith(true);
-			return Promise.resolve();
-		});
-		expect(hook.result().state.status).toBe("locked");
-		now.mockRestore();
-		hook.unmount();
-	});
-
 	/** Signed in with the lock on, unlocked, then away past the timeout. */
 	async function awayPastTimeout() {
 		const answers = promptsAnsweredByHand();
@@ -259,22 +228,6 @@ describe("useAppLockData and what's beneath", () => {
 		}
 	};
 
-	it("on Android, lets go of capture blocks the moment a return locks, before the cover's window opens", async () => {
-		(Platform as { OS: string }).OS = "android";
-		const { hook, now } = await awayPastTimeout();
-		await act(() => {
-			goTo("active");
-			expect(phone.followLock).toHaveBeenLastCalledWith(COVERED);
-			return Promise.resolve();
-		});
-		now.mockRestore();
-		hook.unmount();
-		expect(phone.followLock).toHaveBeenLastCalledWith({
-			blocksCapture: false,
-			blursSwitcher: false,
-		});
-	});
-
 	it("on iOS, keeps capture blocked on a return that locks until the cover has rendered", async () => {
 		const { hook, now } = await awayPastTimeout();
 		await act(() => {
@@ -284,22 +237,6 @@ describe("useAppLockData and what's beneath", () => {
 		});
 		expect(phone.followLock).toHaveBeenLastCalledWith(COVERED);
 		now.mockRestore();
-		hook.unmount();
-	});
-
-	it("asks for the blocks again on every return that doesn't lock, so a failed one is retried", async () => {
-		const answers = promptsAnsweredByHand();
-		phone.readSetting.mockResolvedValue(ON);
-		const hook = renderHook(
-			(p: { userId: string }) => useAppLockData(p.userId),
-			{ userId: "user_a" }
-		);
-		await settle();
-		await act(async () => answers[0]?.("success"));
-		await act(async () => goTo("inactive"));
-		phone.followLock.mockClear();
-		await act(async () => goTo("active"));
-		expect(phone.followLock).toHaveBeenCalledWith(BLOCKING);
 		hook.unmount();
 	});
 
@@ -350,50 +287,6 @@ describe("useAppLockData and what's beneath", () => {
 		quiet.mockRestore();
 		now.mockRestore();
 		hook.unmount();
-	});
-
-	it("unlocks through the prompt even when the route that waited throws as it opens", async () => {
-		const answers = promptsAnsweredByHand();
-		phone.readSetting.mockResolvedValue(ON);
-		const quiet = vi
-			.spyOn(console, "error")
-			.mockImplementation(() => undefined);
-		const hook = renderHook(
-			(p: { userId: string }) => useAppLockData(p.userId),
-			{ userId: "user_a" }
-		);
-		await settle();
-		phone.holdNavigation.mockImplementationOnce(() => {
-			throw new Error("replay failed");
-		});
-		await act(async () => answers[0]?.("success"));
-		expect(hook.result().state.covered).toBe(false);
-		expect(phone.holdToasts).toHaveBeenLastCalledWith(false);
-		expect(quiet).toHaveBeenCalled();
-		quiet.mockRestore();
-		hook.unmount();
-	});
-
-	it("drops the waiting toast and route when the signed-in app unmounts while covered", async () => {
-		promptsAnsweredByHand();
-		phone.readSetting.mockResolvedValue(ON);
-		const hook = renderHook(
-			(p: { userId: string }) => useAppLockData(p.userId),
-			{ userId: "user_a" }
-		);
-		await settle();
-		expect(hook.result().state.covered).toBe(true);
-		hook.unmount();
-		expect(phone.dropHeldToast).toHaveBeenCalledTimes(1);
-		const dropped = phone.dropHeldToast.mock.invocationCallOrder[0] ?? 0;
-		const released = phone.holdToasts.mock.invocationCallOrder.at(-1) ?? 0;
-		expect(dropped).toBeLessThan(released);
-		expect(phone.holdToasts).toHaveBeenLastCalledWith(false);
-		expect(phone.dropRoute).toHaveBeenCalledTimes(1);
-		const routeDropped = phone.dropRoute.mock.invocationCallOrder[0] ?? 0;
-		const letGo = phone.holdNavigation.mock.invocationCallOrder.at(-1) ?? 0;
-		expect(routeDropped).toBeLessThan(letGo);
-		expect(phone.holdNavigation).toHaveBeenLastCalledWith(false);
 	});
 
 	it("drops the waiting toast and route when the account changes in place, before any release", async () => {

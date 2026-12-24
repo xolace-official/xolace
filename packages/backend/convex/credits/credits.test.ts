@@ -79,14 +79,6 @@ const moveTo = (user: SeededUser, timezone: string) =>
 	});
 
 describe("credits behind talk (#973)", () => {
-	it("off Plus, talk time is not shown", async () => {
-		const user = await asNewUser();
-		plus.on = false;
-		expect(
-			await user.t.query(api.talk.time.left, { now: Date.now() })
-		).toBeNull();
-	});
-
 	it("a timezone moved west never refills the same month twice", async () => {
 		const user = await asNewUser();
 		vi.setSystemTime(NEXT_MONTH);

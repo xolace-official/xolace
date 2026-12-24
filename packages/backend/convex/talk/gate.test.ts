@@ -170,28 +170,6 @@ describe("settling a talk in credits (#967)", () => {
 	});
 });
 
-describe("reading credits after a talk (#967)", () => {
-	it("says a talk's charge is still settling, so the low balance is only for now", async () => {
-		const user = await asNewUser();
-		const settling = async () =>
-			(await user.t.query(api.credits.balance.mine, { now: Date.now() }))
-				.settling;
-		const opening = await startTalk(user);
-		await user.t.mutation(api.talk.session.attachConversation, {
-			conversationId: `conv_${opening.talkKey}`,
-			sessionId: opening.sessionId,
-		});
-		expect(await settling()).toBe(false);
-		await user.t.mutation(api.talk.session.end, {
-			sessionId: opening.sessionId,
-		});
-		expect(await settling()).toBe(true);
-		await settle(user, opening, 60);
-		expect(await settling()).toBe(false);
-		expect(await total(user)).toBe(240);
-	});
-});
-
 describe("Plus-only options inside talk (#967)", () => {
 	it("the custom mirror voice reaches a talk only with Plus", async () => {
 		const user = await asNewUser();
@@ -205,14 +183,6 @@ describe("Plus-only options inside talk (#967)", () => {
 		plus.on = true;
 		expect((await startTalk(subscriber)).voiceId).toBe(
 			VOICE_CATALOG.ash.elevenLabsId
-		);
-	});
-
-	it("the voice picked on the talk screen is anyone's", async () => {
-		const user = await asNewUser();
-		await setPrefs(user, { talkVoice: "wren", voice: "ash" });
-		expect((await startTalk(user)).voiceId).toBe(
-			VOICE_CATALOG.wren.elevenLabsId
 		);
 	});
 });

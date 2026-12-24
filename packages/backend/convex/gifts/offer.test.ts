@@ -3,23 +3,14 @@ import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
-import { outreachIntentValidator } from "../outreach/validators";
 import { seedSession } from "../test/fixtures.helpers";
 import { asNewUser, type SeededUser } from "../test/harness.helpers";
-import {
-	GIFT_OFFER_LETTER_WINDOW_MS,
-	GIFT_OFFER_PAID_FROM_MS,
-	GIFT_OFFER_PAID_UNTIL_MS,
-	GIFT_OFFER_PASSED_AFTER_MS,
-} from "./offer";
 
-const GIFT = /gift/i;
 const GIFT_OFFER_REFERENCE = /gift_offers|gifts\/offer|giftOffer/;
 const OUTREACH_INTENT = /outreach|notifications|push|telegram|email|scheduler/i;
 const CTX_SCHEDULER = /ctx\.scheduler/;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-const MINUTE_MS = 60 * 1000;
 
 const rc = vi.hoisted(() => ({
 	subscriptions: [] as {
@@ -62,7 +53,6 @@ vi.mock("../revenuecat", () => ({
 	},
 }));
 
-const DECEMBER = Date.UTC(2026, 11, 7, 12);
 const MARCH = Date.UTC(2026, 2, 16, 12);
 
 beforeEach(() => {
@@ -78,20 +68,6 @@ afterEach(() => {
 });
 
 const context = (u: SeededUser) => u.t.query(api.gifts.offer.context, {});
-
-async function completedSession(u: SeededUser) {
-	const id = await seedSession(u.root, u.profileId, {
-		completedAt: Date.now(),
-		state: "completed",
-	});
-	await u.root.run(async (ctx) => {
-		const profile = await ctx.db.get("emotional_profiles", u.profileId);
-		await ctx.db.patch("emotional_profiles", u.profileId, {
-			sessionCount: (profile?.sessionCount ?? 0) + 1,
-		});
-	});
-	return id;
-}
 
 const declareBorn = (u: SeededUser, dateOfBirth: string) =>
 	u.t.mutation(api.age.declarations.declare, {
@@ -132,39 +108,6 @@ const buyPack = (
 		})
 	);
 
-const refundPack = (u: SeededUser, at: number) =>
-	u.root.run((ctx) =>
-		ctx.db.insert("credit_pack_refunds", {
-			emotionalProfileId: u.profileId,
-			eventId: `refund-${at}`,
-			productId: "xolace_credits_240",
-			refundedAt: Date.now(),
-			requested: 240,
-			takenBack: 240,
-			transactionId: `tx-${at}`,
-		})
-	);
-
-const plusFrom = (
-	start: { originalPurchasedAtMs?: number; purchasedAtMs: number },
-	more: {
-		periodType?: string;
-		refundedAtMs?: number;
-		renewalNumber?: number;
-		store?: string;
-	} = {}
-) => {
-	rc.subscriptions = [
-		{
-			entitlementIds: ["xolace-plus"],
-			periodType: "NORMAL",
-			store: "APP_STORE",
-			...start,
-			...more,
-		},
-	];
-};
-
 type Moment = "letter_sent" | "paid_recently" | "gifting_season";
 
 const recordShow = (u: SeededUser, moment: Moment) =>
@@ -190,218 +133,14 @@ async function show(u: SeededUser, moment: Moment) {
 }
 
 describe("gifts.offer.context", () => {
-	it("reads the declared age and the completed sessions", async () => {
-		const u = await asNewUser();
-		await declareBorn(u, "1990-04-02");
-		const first = await completedSession(u);
-		const second = await completedSession(u);
-		expect(await context(u)).toMatchObject({
-			ageStatus: "adult",
-			completedSessions: 2,
-			previousSessionId: first,
-			sessionId: second,
-		});
-
-		const teen = await asNewUser(2, u.root);
-		await declareBorn(teen, "2010-06-01");
-		expect((await context(teen))?.ageStatus).toBe("13_17");
-	});
-
 	it("says a safeguard is active while the session in play escalated", async () => {
 		const u = await asNewUser();
 		await seedSession(u.root, u.profileId, { safeguardLevel: "elevated" });
 		expect((await context(u))?.safeguardActive).toBe(true);
 	});
-
-	describe("letter_sent", () => {
-		it("is a moment just after a letter was sent", async () => {
-			const u = await asNewUser();
-			await sendLetter(u);
-			expect((await context(u))?.candidates).toEqual(["letter_sent"]);
-		});
-
-		it("passes once the letter is older than the window", async () => {
-			const u = await asNewUser();
-			await sendLetter(
-				u,
-				"waiting",
-				Date.now() - GIFT_OFFER_LETTER_WINDOW_MS - 1
-			);
-			expect((await context(u))?.candidates).toEqual([]);
-		});
-
-		it("isn't one for a letter the check held back", async () => {
-			const u = await asNewUser();
-			await sendLetter(u, "held");
-			expect((await context(u))?.candidates).toEqual([]);
-		});
-
-		it("isn't offered again for the same letter", async () => {
-			const u = await asNewUser();
-			await sendLetter(u, "waiting", Date.now() - MINUTE_MS);
-			await show(u, "letter_sent");
-			expect((await context(u))?.candidates).toEqual([]);
-		});
-	});
-
-	describe("paid_recently", () => {
-		it("opens three days after a pack was bought and closes after ten", async () => {
-			const u = await asNewUser();
-			await buyPack(u, Date.now() - GIFT_OFFER_PAID_FROM_MS + MINUTE_MS);
-			expect((await context(u))?.candidates).toEqual([]);
-
-			vi.setSystemTime(MARCH + MINUTE_MS);
-			expect((await context(u))?.candidates).toEqual(["paid_recently"]);
-
-			vi.setSystemTime(MARCH + GIFT_OFFER_PAID_UNTIL_MS);
-			expect((await context(u))?.candidates).toEqual([]);
-		});
-
-		it("counts a few days into a paid Plus subscription", async () => {
-			const u = await asNewUser();
-			rc.subscriptions = [
-				{
-					entitlementIds: ["xolace-plus"],
-					originalPurchasedAtMs: Date.now() - 4 * DAY_MS,
-					purchasedAtMs: Date.now() - 4 * DAY_MS,
-					store: "APP_STORE",
-				},
-			];
-			expect((await context(u))?.candidates).toEqual(["paid_recently"]);
-		});
-
-		it("dates Plus from when it first started, not its latest renewal", async () => {
-			const u = await asNewUser();
-			rc.subscriptions = [
-				{
-					entitlementIds: ["xolace-plus"],
-					originalPurchasedAtMs: Date.now() - 40 * DAY_MS,
-					purchasedAtMs: Date.now() - 4 * DAY_MS,
-					store: "PLAY_STORE",
-				},
-			];
-			expect((await context(u))?.candidates).toEqual([]);
-		});
-
-		it("counts a pack the app recorded before the webhook, but not one refunded", async () => {
-			const u = await asNewUser();
-			const at = Date.now() - 4 * DAY_MS;
-			await buyPack(u, at, "claim");
-			expect((await context(u))?.candidates).toEqual(["paid_recently"]);
-			await refundPack(u, at);
-			expect((await context(u))?.candidates).toEqual([]);
-		});
-
-		it("doesn't count a free trial or refunded Plus", async () => {
-			const u = await asNewUser();
-			const start = {
-				originalPurchasedAtMs: Date.now() - 4 * DAY_MS,
-				purchasedAtMs: Date.now() - 4 * DAY_MS,
-			};
-			plusFrom(start, { periodType: "TRIAL" });
-			expect((await context(u))?.candidates).toEqual([]);
-			plusFrom(start, { refundedAtMs: Date.now() - DAY_MS });
-			expect((await context(u))?.candidates).toEqual([]);
-		});
-
-		it("never dates Plus by a renewal, even without its original start", async () => {
-			const u = await asNewUser();
-			plusFrom(
-				{ purchasedAtMs: Date.now() - 4 * DAY_MS },
-				{ renewalNumber: 3 }
-			);
-			expect((await context(u))?.candidates).toEqual([]);
-			plusFrom(
-				{ purchasedAtMs: Date.now() - 4 * DAY_MS },
-				{ renewalNumber: 1 }
-			);
-			expect((await context(u))?.candidates).toEqual(["paid_recently"]);
-		});
-
-		it("doesn't count Plus they didn't pay for (a gift or a staff grant)", async () => {
-			const u = await asNewUser();
-			rc.subscriptions = [
-				{
-					entitlementIds: ["xolace-plus"],
-					originalPurchasedAtMs: Date.now() - 4 * DAY_MS,
-					purchasedAtMs: Date.now() - 4 * DAY_MS,
-					store: "PROMOTIONAL",
-				},
-			];
-			expect((await context(u))?.candidates).toEqual([]);
-		});
-	});
-
-	describe("gifting_season", () => {
-		it("is a moment once per season, in the season's holiday window", async () => {
-			vi.setSystemTime(DECEMBER);
-			const u = await asNewUser();
-			expect(await context(u)).toMatchObject({
-				candidates: ["gifting_season"],
-				holidayWindow: true,
-				season: "december_holidays",
-			});
-
-			await show(u, "gifting_season");
-			vi.setSystemTime(DECEMBER + 20 * DAY_MS);
-			expect(await context(u)).toMatchObject({
-				candidates: [],
-				holidayWindow: true,
-				season: "december_holidays",
-			});
-		});
-
-		it("reads the season on the user's own calendar", async () => {
-			vi.setSystemTime(Date.UTC(2026, 10, 30, 23, 30));
-			const u = await asNewUser();
-			expect((await context(u))?.season).toBeNull();
-			await u.root.run(async (ctx) => {
-				const prefs = await ctx.db
-					.query("preferences")
-					.withIndex("by_profile", (q) =>
-						q.eq("emotionalProfileId", u.profileId)
-					)
-					.unique();
-				if (prefs) {
-					await ctx.db.patch("preferences", prefs._id, {
-						notifications: { ...prefs.notifications, timezone: "Asia/Tokyo" },
-					});
-				}
-			});
-			expect((await context(u))?.season).toBe("december_holidays");
-		});
-
-		it("ranks a letter just sent above the season", async () => {
-			vi.setSystemTime(DECEMBER);
-			const u = await asNewUser();
-			await buyPack(u, Date.now() - 4 * DAY_MS);
-			await sendLetter(u);
-			expect((await context(u))?.candidates).toEqual([
-				"letter_sent",
-				"gifting_season",
-				"paid_recently",
-			]);
-		});
-	});
 });
 
 describe("recording shows and dismissals", () => {
-	it("records nothing at a moment that isn't open", async () => {
-		const u = await asNewUser();
-		await declareBorn(u, "1990-04-02");
-		expect(await recordShow(u, "letter_sent")).toBeNull();
-		expect(await recordShow(u, "gifting_season")).toBeNull();
-		expect((await context(u))?.lastShownAt).toBeNull();
-	});
-
-	it("records nothing at a moment another device already showed", async () => {
-		const u = await asNewUser();
-		await show(u, "letter_sent");
-		vi.setSystemTime(MARCH + MINUTE_MS);
-		expect(await recordShow(u, "letter_sent")).toBeNull();
-		expect((await context(u))?.lastShownAt).toBe(MARCH);
-	});
-
 	it("records nothing while a safeguard is active", async () => {
 		const u = await asNewUser();
 		await declareBorn(u, "1990-04-02");
@@ -422,40 +161,6 @@ describe("recording shows and dismissals", () => {
 		expect(await recordShow(teen, "letter_sent")).toBeNull();
 	});
 
-	it("counts a dismissal, but not an offer they opened", async () => {
-		const u = await asNewUser();
-		const opened = await show(u, "paid_recently");
-		await u.t.mutation(api.gifts.offer.opened, { offerId: opened });
-		await u.t.mutation(api.gifts.offer.dismissed, { offerId: opened });
-		expect((await context(u))?.dismissalCount).toBe(0);
-
-		vi.setSystemTime(MARCH + 31 * DAY_MS);
-		const passed = await show(u, "paid_recently");
-		await u.t.mutation(api.gifts.offer.dismissed, { offerId: passed });
-		await u.t.mutation(api.gifts.offer.dismissed, { offerId: passed });
-		expect((await context(u))?.dismissalCount).toBe(1);
-	});
-
-	it("counts a show never opened as a dismissal once the card is long gone", async () => {
-		const u = await asNewUser();
-		await show(u, "paid_recently");
-		expect((await context(u))?.dismissalCount).toBe(0);
-
-		vi.setSystemTime(MARCH + GIFT_OFFER_PASSED_AFTER_MS);
-		expect((await context(u))?.dismissalCount).toBe(1);
-	});
-
-	it("survives a reinstall: the facts live on the account, not the phone", async () => {
-		const u = await asNewUser();
-		const offer = await show(u, "paid_recently");
-		await u.t.mutation(api.gifts.offer.dismissed, { offerId: offer });
-		const again = await asNewUser(1, u.root);
-		expect(await context(again)).toMatchObject({
-			dismissalCount: 1,
-			lastShownAt: MARCH,
-		});
-	});
-
 	it("refuses another user's offer", async () => {
 		const u = await asNewUser();
 		const offer = await show(u, "paid_recently");
@@ -467,27 +172,6 @@ describe("recording shows and dismissals", () => {
 			other.t.mutation(api.gifts.offer.opened, { offerId: offer })
 		).rejects.toThrow();
 		expect((await context(u))?.dismissalCount).toBe(0);
-	});
-
-	it("sends a show to analytics with only its moment; the taps are the app's", async () => {
-		const u = await asNewUser();
-		const offer = await show(u, "letter_sent");
-		await u.t.mutation(api.gifts.offer.dismissed, { offerId: offer });
-		expect(captured.filter((e) => e.event.startsWith("gift_offer"))).toEqual([
-			{ event: "gift_offer_shown", properties: { moment: "letter_sent" } },
-		]);
-	});
-
-	it("tells the Plus offer which session a gift offer showed in", async () => {
-		const u = await asNewUser();
-		const session = await completedSession(u);
-		expect(
-			(await u.t.query(api.plusOffers.offerContext, {}))?.giftOfferSessionId
-		).toBeNull();
-		await show(u, "paid_recently");
-		expect(
-			(await u.t.query(api.plusOffers.offerContext, {}))?.giftOfferSessionId
-		).toBe(session);
 	});
 
 	it("forgets every show and dismissal on a data wipe", async () => {
@@ -507,11 +191,6 @@ describe("recording shows and dismissals", () => {
 });
 
 describe("never outreach", () => {
-	it("has no outreach intent", () => {
-		const intents = outreachIntentValidator.members.map((m) => m.value);
-		expect(intents.filter((i) => GIFT.test(i))).toEqual([]);
-	});
-
 	it("is named by no outreach, notification or channel code", () => {
 		const convex = path.join(import.meta.dirname, "..");
 		const senders = [

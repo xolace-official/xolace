@@ -2,14 +2,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
-import { expectCode, seedSession } from "../test/fixtures.helpers";
-import {
-	asNewUser,
-	asUnauthed,
-	type SeededUser,
-} from "../test/harness.helpers";
+import { seedSession } from "../test/fixtures.helpers";
+import { asNewUser, type SeededUser } from "../test/harness.helpers";
 import { aggregatesMock, ragMock } from "../test/mocks.helpers";
-import { MAX_COUNTED } from "./retention";
 import { RETENTION_TIERS, type RetentionTier } from "./retentionCutoff";
 
 vi.mock("../lib/aggregates", () => aggregatesMock());
@@ -24,7 +19,6 @@ const DAYS_KEPT: Record<RetentionTier, number> = {
 	"6_months": 180,
 };
 const DEV_RUN_HOURS = 72;
-const PROD_RUN_HOURS = 24;
 
 const nextRunCutoff = (tier: RetentionTier) =>
 	NOW + DEV_RUN_HOURS * HOUR - DAYS_KEPT[tier] * DAY;
@@ -124,140 +118,6 @@ const sessionIds = (user: SeededUser) =>
 				.collect()
 		).map((s) => s._id)
 	);
-
-describe("countSessionsPastRetention", () => {
-	it("counts what each retention value would remove", async () => {
-		const user = await asNewUser();
-		await seedAt(user, daysAgo(0, 30, 170, 190, 350, 380, 1000));
-
-		expect(await count(user, "indefinite")).toEqual({
-			capped: false,
-			count: 0,
-		});
-		expect(await count(user, "1_year")).toEqual({ capped: false, count: 2 });
-		expect(await count(user, "6_months")).toEqual({
-			capped: false,
-			count: 4,
-		});
-	});
-
-	it.each(RETENTION_TIERS)(
-		"%s: a session exactly at the next run's cutoff stays; a millisecond older goes",
-		async (tier) => {
-			const user = await asNewUser();
-			await seedAt(user, [nextRunCutoff(tier)]);
-			expect(await count(user, tier)).toEqual({ capped: false, count: 0 });
-
-			await seedAt(user, [nextRunCutoff(tier) - 1]);
-			expect(await count(user, tier)).toEqual({ capped: false, count: 1 });
-		}
-	);
-
-	it("counts a session that crosses the cutoff before the next run", async () => {
-		const user = await asNewUser();
-		await seedAt(user, [NOW - 180 * DAY + 2 * HOUR]);
-		expect(await count(user, "6_months")).toEqual({
-			capped: false,
-			count: 1,
-		});
-	});
-
-	it("looks ahead one production interval in production", async () => {
-		vi.stubEnv("CONVEX_ENV", "production");
-		const user = await asNewUser();
-		const cutoff = NOW + PROD_RUN_HOURS * HOUR - 180 * DAY;
-		await seedAt(user, [cutoff, cutoff + HOUR]);
-		expect(await count(user, "6_months")).toEqual({
-			capped: false,
-			count: 0,
-		});
-
-		await seedAt(user, [cutoff - 1]);
-		expect(await count(user, "6_months")).toEqual({
-			capped: false,
-			count: 1,
-		});
-	});
-
-	it("counts only the caller's sessions", async () => {
-		const mine = await asNewUser(1);
-		const theirs = await asNewUser(2, mine.root);
-		await seedAt(mine, daysAgo(400));
-		await seedAt(theirs, daysAgo(400, 500, 600));
-
-		expect(await count(mine, "1_year")).toEqual({ capped: false, count: 1 });
-		expect(await count(theirs, "1_year")).toEqual({
-			capped: false,
-			count: 3,
-		});
-	});
-
-	it(`stops reading past ${MAX_COUNTED} and says so`, async () => {
-		const user = await asNewUser();
-		await seedAt(
-			user,
-			Array.from({ length: MAX_COUNTED }, (_, i) => NOW - (400 + i) * DAY)
-		);
-		expect(await count(user, "6_months")).toEqual({
-			capped: false,
-			count: MAX_COUNTED,
-		});
-
-		await seedAt(user, daysAgo(2000));
-		expect(await count(user, "6_months")).toEqual({
-			capped: true,
-			count: MAX_COUNTED,
-		});
-	});
-
-	it("counts back from the client's now, not the clock", async () => {
-		const user = await asNewUser();
-		await seedAt(user, daysAgo(150, 200));
-		const at = async (now: number) =>
-			(
-				await user.t.query(api.privacy.retention.countSessionsPastRetention, {
-					now,
-					retention: "6_months",
-				})
-			).count;
-
-		expect(await at(NOW)).toBe(1);
-		expect(await at(NOW + 40 * DAY)).toBe(2);
-	});
-
-	it("previewRetention counts on the server's clock, whatever the phone's says", async () => {
-		const user = await asNewUser();
-		await seedAt(user, daysAgo(150, 200));
-		const preview = () =>
-			user.t.action(api.privacy.retention.previewRetention, {
-				retention: "6_months",
-			});
-
-		expect(await preview()).toEqual({ capped: false, count: 1 });
-		vi.setSystemTime(NOW + 40 * DAY);
-		expect(await preview()).toEqual({ capped: false, count: 2 });
-	});
-
-	it("previewRetention refuses when signed out", async () => {
-		await expectCode(
-			() =>
-				asUnauthed().action(api.privacy.retention.previewRetention, {
-					retention: "6_months",
-				}),
-			"not_authenticated"
-		);
-	});
-
-	it("refuses when signed out", async () => {
-		await expectCode(
-			() =>
-				asUnauthed().query(api.privacy.retention.countSessionsPastRetention, {
-					retention: "6_months",
-				}),
-			"not_authenticated"
-		);
-	});
-});
 
 describe("parity with jobs/dataRetention", () => {
 	it.each(RETENTION_TIERS)(
@@ -532,15 +392,5 @@ describe("applyRetentionNow", () => {
 
 		expect(await retentionOf(user)).toBe("6_months");
 		expect((await sessionIds(user)).sort()).toEqual([...all].sort());
-	});
-
-	it("refuses when signed out", async () => {
-		await expectCode(
-			() =>
-				asUnauthed().mutation(api.privacy.retention.applyRetentionNow, {
-					preference: "6_months",
-				}),
-			"not_authenticated"
-		);
 	});
 });

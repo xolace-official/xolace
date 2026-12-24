@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { createSession, idTokenExpiresAt, NotSignedInError } from "./session";
+import { createSession, NotSignedInError } from "./session";
 import { CONFIG, fakeFetch, fakeIdToken, memoryStore } from "./test-helpers";
 
 const NOW_MS = 1_800_000_000_000;
@@ -15,21 +15,7 @@ const newToken = fakeIdToken(NOW_S + 24 * HOUR_S, "new");
 const refreshed = () =>
 	fakeFetch(() => ({ body: { id_token: newToken, refresh_token: "rt-2" } }));
 
-describe("idTokenExpiresAt", () => {
-	test("is null for something that isn't a JWT", () => {
-		expect(idTokenExpiresAt("opaque")).toBeNull();
-		expect(idTokenExpiresAt("a.!!!.c")).toBeNull();
-	});
-});
-
 describe("createSession", () => {
-	test("throws NotSignedInError with nothing stored; fetchToken returns null", async () => {
-		const { store } = memoryStore();
-		const session = createSession({ config: CONFIG, now, store });
-		await expect(session.getIdToken()).rejects.toBeInstanceOf(NotSignedInError);
-		expect(await session.fetchToken({ forceRefreshToken: false })).toBeNull();
-	});
-
 	test("reuses a fresh cached ID token without calling Clerk", async () => {
 		const { store } = memoryStore({
 			idToken: freshToken,

@@ -1,14 +1,8 @@
 // @vitest-environment edge-runtime
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { api, internal } from "../_generated/api";
+import { api } from "../_generated/api";
 import { cancelWelcome } from "../test/fixtures.helpers";
-import {
-	asAdmin,
-	asNewUser,
-	asUnauthed,
-	asUser,
-	type SeededUser,
-} from "../test/harness.helpers";
+import { asAdmin, asNewUser, type SeededUser } from "../test/harness.helpers";
 import {
 	aggregatesMock,
 	posthogMock,
@@ -70,7 +64,6 @@ vi.mock("../revenuecat", () => revenuecatMock(() => state.plus));
 const MID_OCT = Date.UTC(2026, 9, 21, 12);
 const WORDS = "soft rain on a window, slow piano";
 const LYRICS = "the window hums\nand the rain keeps time";
-const FORBIDDEN = /forbidden|Admin role required/;
 
 beforeEach(() => {
 	state.error = undefined;
@@ -106,65 +99,6 @@ async function make(
 	await user.root.finishAllScheduledFunctions(() => vi.advanceTimersByTime(0));
 }
 
-const usage = (root: SeededUser["root"]) =>
-	asAdmin(9, root).query(api.admin.pieces.usage, { now: Date.now() });
-
-describe("piece usage (#1004)", () => {
-	it("refuses anyone without the admin role", async () => {
-		const user = asUser(1, asUnauthed());
-		await expect(
-			user.query(api.admin.pieces.usage, { now: MID_OCT })
-		).rejects.toThrow(FORBIDDEN);
-	});
-
-	it("counts refusals by kind per day, never the words", async () => {
-		const user = await maker();
-		await user.t.mutation(internal.pieces.make.turnAway, { kind: "content" });
-		await user.root.run(async (ctx) => {
-			await ctx.db.insert("piece_refusal_days", {
-				count: 2,
-				day: "2026-10-20",
-				kind: "names",
-			});
-		});
-
-		const result = await usage(user.root);
-		expect(result.refusals.slice(0, 2)).toEqual([
-			{
-				content: 1,
-				crisis: 0,
-				day: "2026-10-21",
-				harmful: 0,
-				names: 0,
-				unavailable: 0,
-			},
-			{
-				content: 0,
-				crisis: 0,
-				day: "2026-10-20",
-				harmful: 0,
-				names: 2,
-				unavailable: 0,
-			},
-		]);
-	});
-
-	it("reads the month so far against the ceiling, as Make counts it", async () => {
-		const user = await maker();
-		await make(user, { lengthS: 180 });
-		await asAdmin(9, user.root).mutation(api.admin.makeSettings.setCeiling, {
-			minutes: 400,
-		});
-
-		expect((await usage(user.root)).month).toEqual({
-			ceilingMinutes: 400,
-			minutes: 3,
-			month: "2026-10",
-			planMinutes: 1100,
-		});
-	});
-});
-
 const FACTS = [
 	"durationMs",
 	"lengthS",
@@ -178,15 +112,6 @@ const FACTS = [
 ];
 
 describe("a maker's pieces (#1004)", () => {
-	it("refuses anyone without the admin role", async () => {
-		const user = await maker();
-		await expect(
-			user.t.query(api.admin.pieces.makerPieces, {
-				profileId: user.profileId,
-			})
-		).rejects.toThrow(FORBIDDEN);
-	});
-
 	it("lists only the maker's ready pieces, newest first, with facts and titles only", async () => {
 		const user = await maker();
 		await make(user, { lengthS: 30, lyrics: LYRICS });

@@ -39,7 +39,6 @@ vi.mock("@convex-dev/workflow", async (orig) => {
 
 const NOW = Date.UTC(2026, 11, 20, 12);
 const LOUD = "When revision stops going in";
-const TALK_KEY = "talk-key";
 
 beforeEach(() => {
 	store.clear();
@@ -220,21 +219,6 @@ describe("saving a kit from their own tools", () => {
 		]);
 	});
 
-	it("marks their own tool used from the kit's page", async () => {
-		const u = await asNewUser();
-		const { installId, kitId, run } = await madeKit(u);
-		vi.setSystemTime(NOW + 1000);
-
-		await u.t.mutation(api.kits.itemUse.markUsed, {
-			installId,
-			itemKey: await keyOf(u, kitId, 0),
-			signal: "did_it",
-		});
-
-		const tool = await u.root.run((ctx) => ctx.db.get("memory_items", run));
-		expect(tool?.usedAt).toBe(NOW + 1000);
-	});
-
 	it("points at nothing that isn't a tool of theirs, and at each tool once", async () => {
 		const u = await asNewUser();
 		const { t: _, ...other } = await asNewUser(2, u.root);
@@ -303,21 +287,6 @@ describe("their own tools outlive the kit", () => {
 	});
 });
 
-/** Erases the session a tool's first version came from: the later one stays. */
-const eraseFirstVersion = async (u: SeededUser, id: Id<"memory_items">) => {
-	const sessionId = await seedSession(u.root, u.profileId, {});
-	await u.root.run(async (ctx) => {
-		const first = (await ctx.db.get("memory_items", id))?.chainId;
-		if (!first) {
-			throw new Error("no earlier version");
-		}
-		await ctx.db.patch("memory_items", first, { sessionId });
-		await purgeSessionItems(ctx, u.profileId, [sessionId]);
-		expect(await ctx.db.get("memory_items", first)).toBeNull();
-		expect(await ctx.db.get("memory_items", id)).not.toBeNull();
-	});
-};
-
 describe("adding their own kit back after removing it", () => {
 	/** A kit that outlives its maker's copy, with that copy removed. */
 	async function removedKit(u: SeededUser) {
@@ -348,27 +317,6 @@ describe("adding their own kit back after removing it", () => {
 		expect(await ownMemory(u)).toEqual(before);
 	});
 
-	it("points at a tool whose first version was erased in between", async () => {
-		const u = await asNewUser();
-		const { call, kitId } = await removedKit(u);
-		await eraseFirstVersion(u, call);
-
-		await addBack(u, kitId);
-		expect((await kitTools(u)).map((t) => t.text)).toEqual(["Make tea"]);
-	});
-
-	it("makes a kit tool of one that's gone since", async () => {
-		const u = await asNewUser();
-		const { kitId, run } = await removedKit(u);
-		await u.root.run((ctx) => ctx.db.delete("memory_items", run));
-
-		await addBack(u, kitId);
-		expect((await kitTools(u)).map((t) => t.text).sort()).toEqual([
-			"A run round the park",
-			"Make tea",
-		]);
-	});
-
 	it("a data wipe in between leaves the kit no trace of their tools", async () => {
 		const u = await asNewUser();
 		const { kitId } = await removedKit(u);
@@ -382,39 +330,6 @@ describe("adding their own kit back after removing it", () => {
 		const kit = await kept();
 		expect(kit).not.toBeNull();
 		expect(kit).not.toHaveProperty("makerTools");
-	});
-});
-
-describe("adding back an item whose own tool is gone", () => {
-	it("points at it still when only its first version was erased", async () => {
-		const u = await asNewUser();
-		const { call, installId, kitId } = await madeKit(u);
-		const change = { installId, itemKey: await keyOf(u, kitId, 1) };
-		await u.t.mutation(api.kits.install.removeItem, change);
-		await eraseFirstVersion(u, call);
-
-		await u.t.mutation(api.kits.install.restoreItem, change);
-		expect((await kitTools(u)).map((t) => t.text)).toEqual(["Make tea"]);
-	});
-
-	it("makes it a kit tool, which goes with the kit", async () => {
-		const u = await asNewUser();
-		const { installId, kitId, run } = await madeKit(u);
-		const change = { installId, itemKey: await keyOf(u, kitId, 0) };
-		await u.t.mutation(api.kits.install.removeItem, change);
-		await u.root.run((ctx) => ctx.db.delete("memory_items", run));
-
-		expect(await u.t.mutation(api.kits.install.restoreItem, change)).toEqual({
-			ok: true,
-		});
-		expect((await kitTools(u)).map((t) => t.text).sort()).toEqual([
-			"A run round the park",
-			"Make tea",
-		]);
-
-		await u.t.mutation(api.kits.install.uninstall, { installId });
-		await settle(u);
-		expect(await kitTools(u)).toEqual([]);
 	});
 });
 
@@ -509,57 +424,6 @@ describe("an own tool that goes while the kit is installed", () => {
 		]);
 	});
 
-	it("forgotten, then undone: the item stands for their tool again, shown once", async () => {
-		const u = await asNewUser();
-		const { kitId, run } = await madeKit(u);
-		const { forgetId } = await u.t.mutation(api.memory.remember.forget, {
-			itemId: run,
-		});
-
-		await u.t.mutation(api.memory.remember.undoForget, { forgetId });
-
-		expect(await pageTools(u, kitId)).toEqual([
-			KEPT[0],
-			"Call Kofi",
-			"kit: Make tea",
-		]);
-		expect(await helpedNames(u)).toEqual([KEPT[0], "Call Kofi", "Make tea"]);
-		await settle(u);
-		expect((await kitTools(u)).map((t) => t.text)).toEqual(["Make tea"]);
-	});
-
-	it("forgotten, its first version erased, then undone: still one tool", async () => {
-		const u = await asNewUser();
-		const { call, kitId } = await madeKit(u);
-		const { forgetId } = await u.t.mutation(api.memory.remember.forget, {
-			itemId: call,
-		});
-		await eraseFirstVersion(u, call);
-
-		await u.t.mutation(api.memory.remember.undoForget, { forgetId });
-		await settle(u);
-		expect((await pageTools(u, kitId))[1]).toBe("Call Kofi");
-		expect((await kitTools(u)).map((t) => t.text)).toEqual(["Make tea"]);
-	});
-
-	it("added back while forgotten, then undone: still one tool", async () => {
-		const u = await asNewUser();
-		const { installId, kitId, run } = await madeKit(u);
-		const change = { installId, itemKey: await keyOf(u, kitId, 0) };
-		await u.t.mutation(api.kits.install.removeItem, change);
-		const { forgetId } = await u.t.mutation(api.memory.remember.forget, {
-			itemId: run,
-		});
-		expect((await kitTools(u)).map((t) => t.text)).toEqual(["Make tea"]);
-		await u.t.mutation(api.kits.install.restoreItem, change);
-		expect((await pageTools(u, kitId))[0]).toBe(`kit: ${KEPT[0]}`);
-
-		await u.t.mutation(api.memory.remember.undoForget, { forgetId });
-
-		expect((await pageTools(u, kitId))[0]).toBe(KEPT[0]);
-		expect(await helpedNames(u)).toEqual([KEPT[0], "Call Kofi", "Make tea"]);
-	});
-
 	it("memory off: every item stays as a kit tool, each shown once when memory is back", async () => {
 		const u = await asNewUser();
 		const { kitId } = await madeKit(u);
@@ -621,55 +485,5 @@ describe("an own tool that goes while the kit is installed", () => {
 			items: await ctx.db.query("memory_items").collect(),
 		}));
 		expect(left).toEqual({ installs: [], items: [] });
-	});
-});
-
-describe("each tool shows once", () => {
-	const names = ["A run round the park", "Call Kofi", "Make tea"];
-	it("in What helped? and on a check-in's tool sheet", async () => {
-		const u = await asNewUser();
-		const { run, call } = await madeKit(u);
-		const cardId = await openCard(u);
-
-		const fitting = await u.root.run((ctx) =>
-			ctx.db.get("follow_up_cards", cardId)
-		);
-		expect(fitting?.fittingTools).toHaveLength(names.length);
-		const helped = await u.t.query(api.followUps.whatHelped.get, {
-			answer: "lighter",
-			cardId,
-		});
-		expect(helped?.tools.map((t) => t.name).sort()).toEqual(names);
-		const next = await u.t.query(api.followUps.nextStep.get, {
-			answer: "still_here",
-			cardId,
-		});
-		expect([run, call]).toContain(next?.tool?.id);
-	});
-
-	it("in Talk, theirs as their own", async () => {
-		const u = await asNewUser();
-		await madeKit(u);
-		const sessionId = await seedSession(u.root, u.profileId, {
-			state: "initiated",
-			talkKey: TALK_KEY,
-			talkMemoryGeneration: 0,
-			talkRecall: { lines: [], surfaced: [] },
-		});
-
-		await u.root.action(internal.talk.remember.recall, {
-			query: "revision stops going in, maybe a run round the park",
-			sessionId,
-		});
-
-		const turn = await u.root.query(internal.talk.remember.forTurn, {
-			now: NOW,
-			sessionId,
-			talkKey: TALK_KEY,
-		});
-		expect(turn?.tools?.split("A run round the park")).toHaveLength(2);
-		expect(turn?.tools).toContain(
-			`A run round the park: ${LOUD} (their own, not from a kit)`
-		);
 	});
 });

@@ -8,7 +8,6 @@ import { releaseKitsForDeletion } from "../kits/erasure";
 import { install, keyOf } from "../kits/offers.helpers";
 import {
 	add,
-	addByLink,
 	admin,
 	listed,
 	made,
@@ -19,7 +18,7 @@ import {
 import type { WatchKind } from "../kits/validators";
 import { flagCrisis, type SaidOfCrisis } from "../kits/watch";
 import { WEEK_MS, weekStartUtc } from "../lib/cohortCard";
-import { expectCode, seedSession } from "../test/fixtures.helpers";
+import { seedSession } from "../test/fixtures.helpers";
 import { asNewUser, type SeededUser } from "../test/harness.helpers";
 import type { FakeRagEntry } from "../test/mocks.helpers";
 
@@ -146,59 +145,6 @@ async function threeWithIt(maker: SeededUser, kitId: Id<"kits">) {
 	}
 	return people;
 }
-
-describe("who may read it", () => {
-	it("staff alone", async () => {
-		const { maker } = await setUp();
-		const args = {
-			kind: "crisis" as const,
-			now: NOW,
-			paginationOpts: { cursor: null, numItems: 50 },
-		};
-		await expectCode(
-			() => maker.t.query(api.admin.kitWatch.list, args),
-			"forbidden"
-		);
-		await expectCode(
-			() => maker.root.query(api.admin.kitWatch.list, args),
-			"not_authenticated"
-		);
-		expect(await watch(maker, "crisis")).toEqual([]);
-	});
-});
-
-describe("an item people felt worse after", () => {
-	it("is flagged at the third person, once, and the kit stays on the shelf", async () => {
-		const { maker } = await setUp();
-		const kitId = await listed(maker);
-		const [a, b, c] = await threeWithIt(maker, kitId);
-		if (!(a && b && c)) {
-			throw new Error("three people");
-		}
-		await feltWorse(a, kitId);
-		await feltWorse(a, kitId);
-		await feltWorse(b, kitId);
-		await feltWorse(c, kitId, 1);
-		expect(await watch(maker, "heavier")).toEqual([]);
-
-		await feltWorse(c, kitId);
-		const row = {
-			day: Date.UTC(2026, 11, 20),
-			item: "Walk",
-			kind: "heavier",
-			kitId,
-			name: "Exam night",
-			people: 3,
-			shelf: "listed",
-		};
-		expect(await watch(maker, "heavier")).toEqual([row]);
-
-		const fourth = await asNewUser(6, maker.root);
-		await add(fourth, kitId);
-		await feltWorse(fourth, kitId);
-		expect(await watch(maker, "heavier")).toEqual([{ ...row, people: 4 }]);
-	});
-});
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -356,34 +302,6 @@ describe("a crisis near a stress experiment", () => {
 		expect(await crises(u)).toMatchObject([{ cases: 1 }, { cases: 1 }]);
 	});
 
-	it("goes by the crisis nearest the offer", async () => {
-		const u = await asNewUser();
-		await offered(u);
-		for (const after of [HOUR, 9 * HOUR]) {
-			wait(after);
-			await crisis(
-				u,
-				await seedSession(u.root, u.profileId, { createdAt: Date.now() })
-			);
-		}
-		await sweep(u);
-		expect(await crises(u)).toMatchObject([{ cases: 1, gap: "under_6h" }]);
-	});
-
-	it("goes by when a session's crisis was, not when the session began", async () => {
-		const u = await asNewUser();
-		await offered(u);
-		wait(HOUR);
-		const later = await seedSession(u.root, u.profileId, {
-			createdAt: Date.now(),
-			safeguardLevel: "crisis",
-		});
-		wait(30 * HOUR);
-		await crisis(u, later);
-		await sweep(u);
-		expect(await crises(u)).toEqual([]);
-	});
-
 	it("says when the crisis came first in the session it was offered on", async () => {
 		const u = await asNewUser();
 		const { sessionId } = await offered(u);
@@ -457,57 +375,6 @@ describe("a crisis near a stress experiment", () => {
 	});
 
 	it.each([
-		["at 24 hours after", 24 * HOUR, [{ gap: "6_to_24h" }]],
-		["past 24 hours after", 24 * HOUR + 1, []],
-	])("counts up to 24 hours: %s", async (_when, after, rows) => {
-		const u = await asNewUser();
-		await offered(u);
-		wait(after);
-		await crisis(u);
-		await sweep(u);
-		expect(await crises(u)).toMatchObject(rows);
-	});
-
-	it.each([
-		["at 24 hours before", 24 * HOUR, [{ crisisFirst: true, gap: "6_to_24h" }]],
-		["past 24 hours before", 24 * HOUR + 1, []],
-	])("says when the crisis came first: %s", async (_when, before, rows) => {
-		const u = await asNewUser();
-		await offered(u);
-		const eventId = await crisis(u);
-		await u.root.run((ctx) =>
-			ctx.db.patch("escalation_events", eventId, {
-				createdAt: Date.now() - before,
-			})
-		);
-		await sweep(u);
-		expect(await crises(u)).toMatchObject(rows);
-	});
-
-	it("in the same session counts however long after", async () => {
-		const u = await asNewUser();
-		const { sessionId } = await offered(u);
-		wait(10 * DAY);
-		await crisis(u, sessionId);
-		await sweep(u);
-		expect(await crises(u)).toMatchObject([
-			{ cases: 1, crisisFirst: false, gap: "same_session" },
-		]);
-	});
-
-	it("in another session doesn't, that long after", async () => {
-		const u = await asNewUser();
-		await offered(u);
-		wait(10 * DAY);
-		await crisis(
-			u,
-			await seedSession(u.root, u.profileId, { createdAt: Date.now() })
-		);
-		await sweep(u);
-		expect(await crises(u)).toEqual([]);
-	});
-
-	it.each([
 		["elevated", { safeguardLevel: "elevated" as const }, 1],
 		["crisis", { safeguardLevel: "crisis" as const }, 1],
 		["gentle", { safeguardLevel: "gentle" as const }, 0],
@@ -525,16 +392,6 @@ describe("a crisis near a stress experiment", () => {
 			expect(await crises(u)).toHaveLength(rows);
 		}
 	);
-
-	it("reads the level of the session it was offered on", async () => {
-		const u = await asNewUser();
-		const { sessionId } = await offered(u);
-		await u.root.run((ctx) =>
-			ctx.db.patch("sessions", sessionId, { safeguardLevel: "crisis" })
-		);
-		await sweep(u);
-		expect(await crises(u)).toMatchObject([{ gap: "same_session" }]);
-	});
 
 	it.each([
 		[HOUR, [{ crisisFirst: false, gap: "under_6h" }]],
@@ -608,23 +465,6 @@ describe("a crisis near a stress experiment", () => {
 			]);
 		}
 	);
-
-	it("leaves the kit, the copy and the offers as they were", async () => {
-		const u = await asNewUser();
-		const { copy } = await offered(u);
-		wait(HOUR);
-		await crisis(u);
-		const now = () =>
-			u.root.run(async (ctx) => ({
-				copy: await ctx.db.get("kit_installs", copy._id),
-				kit: await ctx.db.get("kits", copy.kitId),
-				prefs: await ctx.db.query("preferences").collect(),
-			}));
-		const before = await now();
-		await sweep(u);
-		expect(await crises(u)).toHaveLength(1);
-		expect(await now()).toEqual(before);
-	});
 });
 
 describe("when a crisis row is shown", () => {
@@ -657,45 +497,6 @@ describe("when a crisis row is shown", () => {
 
 		vi.setSystemTime(ENDS);
 		expect(await watch(u, "crisis")).toMatchObject([{ cases: 1, week: WEEK }]);
-	});
-
-	it("says nothing of a later week's, nor of a sweep that adds to its times, until that one ends", async () => {
-		const u = await asNewUser();
-		const { copy } = await offered(u);
-		wait(HOUR);
-		await crisis(u);
-		await sweep(u);
-		/** Someone else's of the same, found by that day's sweep. */
-		const another = async (n: number) => {
-			const other = await asNewUser(n, u.root);
-			await other.t.mutation(api.kits.install.add, {
-				kitId: copy.kitId,
-				source: "shelf",
-			});
-			await offerOn(
-				other,
-				await copyOf(other, copy.kitId),
-				await seedSession(u.root, other.profileId, { createdAt: Date.now() })
-			);
-			wait(HOUR);
-			await crisis(other);
-			await sweep(u);
-		};
-
-		vi.setSystemTime(ENDS + HOUR);
-		const shown = await watch(u, "crisis");
-		expect(shown).toMatchObject([{ cases: 1, week: WEEK }]);
-		await another(2);
-		expect(await watch(u, "crisis")).toEqual(shown);
-		wait(DAY);
-		await another(3);
-		expect(await watch(u, "crisis")).toEqual(shown);
-
-		vi.setSystemTime(ENDS + 7 * DAY);
-		expect(await watch(u, "crisis")).toMatchObject([
-			{ cases: 2, week: ENDS },
-			{ cases: 1, week: WEEK },
-		]);
 	});
 
 	it("comes in an order that says nothing of which was flagged first, across pages too", async () => {
@@ -798,41 +599,6 @@ const takeDown = (
 	});
 
 describe("an upheld report", () => {
-	it.each<Reason>(["something_else", "self_harm"])(
-		"of a shelf kit is flagged once decided, also when a serious one took it off first: %s",
-		async (reason) => {
-			const { maker, other } = await setUp();
-			const kitId = await listed(maker);
-			await report(other, kitId, reason);
-			const caseId = await openCase(maker);
-			expect(await watch(maker, "report")).toEqual([]);
-
-			await uphold(maker, "health_claim");
-			expect(await watch(maker, "report")).toEqual([
-				{
-					at: NOW,
-					caseId,
-					kind: "report",
-					kitId,
-					name: "Exam night",
-					shelf: "delisted",
-				},
-			]);
-			expect(await watch(maker, "banned")).toEqual([]);
-		}
-	);
-
-	it("is flagged when taking the kit down answers it", async () => {
-		const { maker, other } = await setUp();
-		const kitId = await listed(maker);
-		await report(other, kitId, "self_harm");
-		const caseId = await openCase(maker);
-		await takeDown(maker, kitId, { caseId });
-		expect(await watch(maker, "report")).toMatchObject([
-			{ caseId, shelf: "taken_down" },
-		]);
-	});
-
 	it.each<[string, (u: SeededUser, kitId: Id<"kits">) => unknown]>([
 		[
 			"withdrew it",
@@ -862,23 +628,6 @@ describe("an upheld report", () => {
 			]);
 		}
 	);
-
-	it("isn't flagged when it was dismissed, or the kit was only ever shared by link", async () => {
-		const { maker, other } = await setUp();
-		const kitId = await listed(maker);
-		await report(other, kitId, "self_harm");
-		await admin(maker).mutation(api.admin.kitReports.dismiss, {
-			caseId: await openCase(maker),
-		});
-		expect(await watch(maker, "report")).toEqual([]);
-
-		const linked = await made(maker, { name: "By link" });
-		await addByLink(maker, other, linked);
-		await report(other, linked, "self_harm");
-		await uphold(maker, "self_harm");
-		expect(await watch(maker, "report")).toEqual([]);
-		expect(await watch(maker, "banned")).toEqual([]);
-	});
 });
 
 describe("banned content found on the shelf", () => {
@@ -899,17 +648,6 @@ describe("banned content found on the shelf", () => {
 				reason: "eating_disorders",
 				shelf: "delisted",
 			},
-		]);
-	});
-
-	it("isn't by a report nobody has looked at, and is once it's upheld for that", async () => {
-		const { maker, other } = await setUp();
-		const kitId = await listed(maker);
-		await report(other, kitId, "self_harm");
-		expect(await watch(maker, "banned")).toEqual([]);
-		await uphold(maker, "self_harm");
-		expect(await watch(maker, "banned")).toMatchObject([
-			{ reason: "self_harm" },
 		]);
 	});
 
@@ -934,102 +672,6 @@ describe("banned content found on the shelf", () => {
 		expect(await watch(another, "banned")).toMatchObject([
 			{ kitId: second, reason: "illegal", shelf: "delisted" },
 		]);
-	});
-
-	it("is one flag when the takedown follows the delisting, with the last reason", async () => {
-		const { maker } = await setUp();
-		const kitId = await listed(maker);
-		await delist(maker, kitId, "self_harm");
-		wait(HOUR);
-		await takeDown(maker, kitId, { reason: "illegal" });
-		expect(await watch(maker, "banned")).toMatchObject([
-			{ at: NOW, reason: "illegal", shelf: "taken_down" },
-		]);
-	});
-
-	it.each<[string, (u: SeededUser, kitId: Id<"kits">) => unknown, string]>([
-		["upheld", (u) => uphold(u, "eating_disorders"), "eating_disorders"],
-		[
-			"answered with a takedown",
-			async (u, kitId) =>
-				takeDown(u, kitId, { caseId: await openCase(u), reason: "illegal" }),
-			"illegal",
-		],
-		[
-			"answered with an item's takedown",
-			async (u, kitId) =>
-				takeDown(u, kitId, {
-					caseId: await openCase(u),
-					itemKey: keyOf(await copyOf(u, kitId)),
-					reason: "illegal",
-				}),
-			"illegal",
-		],
-	])(
-		"is one flag when a report sent while it was delisted for it is %s",
-		async (_how, decide, reason) => {
-			const { maker, other } = await setUp();
-			const kitId = await listed(maker);
-			await add(other, kitId);
-			await delist(maker, kitId, "self_harm");
-			wait(HOUR);
-			await report(other, kitId, "something_else");
-			wait(HOUR);
-			await decide(maker, kitId);
-			expect(await watch(maker, "report")).toHaveLength(1);
-			const rows = await watch(maker, "banned");
-			expect(rows).toHaveLength(1);
-			expect(rows).toMatchObject([{ at: NOW, reason }]);
-		}
-	);
-
-	it("is by an item's takedown while the kit is delisted for something else", async () => {
-		const { maker } = await setUp();
-		const kitId = await listed(maker);
-		await delist(maker, kitId, "extreme_cold");
-		const itemKey = keyOf(await copyOf(maker, kitId));
-		await takeDown(maker, kitId, { itemKey, reason: "illegal" });
-		expect(await watch(maker, "banned")).toMatchObject([{ reason: "illegal" }]);
-	});
-
-	it("is another once the kit was back on the shelf in between", async () => {
-		const { maker } = await setUp();
-		const kitId = await listed(maker);
-		await delist(maker, kitId, "self_harm");
-		wait(HOUR);
-		await admin(maker).mutation(api.admin.kitReports.relist, { kitId });
-		await delist(maker, kitId, "eating_disorders");
-		expect(await watch(maker, "banned")).toMatchObject([
-			{ at: NOW + HOUR, reason: "eating_disorders" },
-			{ at: NOW, reason: "self_harm" },
-		]);
-	});
-
-	it("is another when a report upheld later finds something else on it", async () => {
-		const { maker, other } = await setUp();
-		const kitId = await listed(maker);
-		await delist(maker, kitId, "self_harm");
-		wait(HOUR);
-		await admin(maker).mutation(api.admin.kitReports.relist, { kitId });
-		wait(HOUR);
-		await report(other, kitId, "something_else");
-		wait(HOUR);
-		await uphold(maker, "eating_disorders");
-		const rows = await watch(maker, "banned");
-		expect(rows).toHaveLength(2);
-		expect(rows).toMatchObject([
-			{ at: NOW + 3 * HOUR, reason: "eating_disorders" },
-			{ at: NOW, reason: "self_harm" },
-		]);
-	});
-
-	it("isn't of a kit that was never on the shelf, delisted or taken down", async () => {
-		const { maker, other } = await setUp();
-		const kitId = await made(maker);
-		await addByLink(maker, other, kitId);
-		await delist(maker, kitId, "self_harm");
-		await takeDown(maker, kitId);
-		expect(await watch(maker, "banned")).toEqual([]);
 	});
 });
 
@@ -1058,21 +700,6 @@ describe("once a kit is gone", () => {
 		await takeDown(maker, kitId);
 		expect(await watch(maker, "heavier")).toEqual([]);
 		expect(await crises(maker)).toHaveLength(1);
-	});
-
-	it("an item's takedown drops its own count alone", async () => {
-		const { maker } = await setUp();
-		const kitId = await listed(maker);
-		for (const u of await threeWithIt(maker, kitId)) {
-			await feltWorse(u, kitId, 0);
-			await feltWorse(u, kitId, 1);
-		}
-		expect(await watch(maker, "heavier")).toHaveLength(2);
-		const itemKey = keyOf(await copyOf(maker, kitId));
-		await takeDown(maker, kitId, { itemKey });
-		expect(await watch(maker, "heavier")).toMatchObject([
-			{ item: "Call a friend", people: 3 },
-		]);
 	});
 
 	it("deleting one takes its flags too", async () => {

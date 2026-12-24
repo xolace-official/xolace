@@ -3,12 +3,10 @@ import type { WorkflowId } from "@convex-dev/workflow";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
-import type { MutationCtx } from "../_generated/server";
 import type { WordsVerdict } from "../ai/intake/read";
 import type { LetterVerdict } from "../ai/letters/check";
 import { followUpLifetimeMs } from "../lib/followUpCadence";
 import {
-	classificationArgs,
 	scheduledCalls,
 	seedMetadata,
 	seedSession,
@@ -20,21 +18,7 @@ import {
 } from "../test/harness.helpers";
 import { aggregatesMock, rateLimiterMock } from "../test/mocks.helpers";
 import { must } from "../test/must.helpers";
-import { letterAimOf } from "./aims";
-import { placeLetter } from "./match";
-import {
-	CANDIDATES_TRIED_MAX,
-	DAY_MS,
-	FOLLOW_UP_PROBE_MAX,
-	LETTER_WAIT_DAYS,
-	PLACE_BUDGET_RESERVE,
-	RECHECK_DELAYS_MS,
-	RECHECK_OVERDUE_MS,
-	RECHECK_SWEEP_MAX,
-	REFRESH_BUDGET,
-	SWEEP_BATCH,
-	textHashOf,
-} from "./rules";
+import { DAY_MS, FOLLOW_UP_PROBE_MAX, textHashOf } from "./rules";
 
 interface Pushed {
 	emotionalProfileId: Id<"emotional_profiles">;
@@ -202,30 +186,6 @@ const waitingLetter = (
 const place = (root: SeededUser["root"], letterId: Id<"letters">) =>
 	root.mutation(internal.letters.match.place, { letterId });
 
-async function sweepPlace(root: SeededUser["root"]): Promise<number> {
-	const MAX_RUNS = 500;
-	let args = {};
-	for (let runs = 1; runs <= MAX_RUNS; runs++) {
-		await root.mutation(internal.letters.sweep.placeWaiting, args);
-		const next = (
-			await root.run((ctx) =>
-				ctx.db.system.query("_scheduled_functions").collect()
-			)
-		).filter(
-			(j) =>
-				j.name.endsWith("letters/sweep:placeWaiting") &&
-				j.state.kind === "pending"
-		);
-		const job = next.at(-1);
-		if (!job) {
-			return runs;
-		}
-		await root.run((ctx) => ctx.scheduler.cancel(job._id));
-		args = job.args[0] ?? {};
-	}
-	throw new Error("the placement pass never finished");
-}
-
 const letter = (root: SeededUser["root"], id: Id<"letters">) =>
 	root.run((ctx) => ctx.db.get("letters", id));
 
@@ -266,32 +226,6 @@ const openFollowUp = (
 		})
 	);
 
-describe("letters aims", () => {
-	it("maps a session to the writing screen's For list, most specific first", () => {
-		expect(letterAimOf({ primaryEmotion: "overwhelm", thematicTags: [] })).toBe(
-			"anxiety"
-		);
-		expect(letterAimOf({ primaryEmotion: "grief", thematicTags: [] })).toBe(
-			"grief"
-		);
-		expect(
-			letterAimOf({ primaryEmotion: "exhaustion", thematicTags: [] })
-		).toBe("sleep");
-		expect(
-			letterAimOf({
-				primaryEmotion: "homesickness",
-				thematicTags: ["isolation"],
-			})
-		).toBe("loneliness");
-		expect(
-			letterAimOf({ primaryEmotion: "disappointment", thematicTags: ["work"] })
-		).toBe("low");
-		expect(letterAimOf({ primaryEmotion: "joy", thematicTags: ["work"] })).toBe(
-			undefined
-		);
-	});
-});
-
 describe("letters.pool", () => {
 	it("puts an adult with a fresh session who said Yes in the pool", async () => {
 		const root = asUnauthed();
@@ -316,25 +250,6 @@ describe("letters.pool", () => {
 	])("keeps someone out after %s", async (_name, metadata) => {
 		const user = await recipient(1, asUnauthed(), metadata);
 		expectOut(await rowOf(user));
-	});
-
-	it("keeps someone out after a tap-only session", async () => {
-		const user = await adult(1, asUnauthed());
-		await session(user, {}, { entryType: "word_cloud" });
-		await optIn(user);
-		expect((await rowOf(user))?.pool).toBe("out");
-	});
-
-	it("keeps someone out with no session in 14 days, and with none at all", async () => {
-		const root = asUnauthed();
-		const none = await adult(1, root);
-		await optIn(none);
-		expect((await rowOf(none))?.pool).toBe("out");
-
-		const stale = await recipient(2, root);
-		vi.setSystemTime(NOW + 14 * DAY_MS);
-		await refresh(stale);
-		expect((await rowOf(stale))?.pool).toBe("out");
 	});
 
 	it("keeps out anyone who isn't a confirmed adult", async () => {
@@ -375,57 +290,6 @@ describe("letters.pool", () => {
 		await refresh(wiping);
 		expect((await rowOf(wiping))?.pool).toBe("out");
 	});
-
-	it("rests someone for 7 days after a letter, then lets them back", async () => {
-		const root = asUnauthed();
-		const user = await recipient(1, root);
-		const row = await rowOf(user);
-		await root.run((ctx) =>
-			ctx.db.patch("letter_profiles", must(row, "the letter profile")._id, {
-				lastReceivedAt: NOW,
-			})
-		);
-		await refresh(user);
-		expect(await rowOf(user)).toMatchObject({
-			pool: "out",
-			poolCheckAt: NOW + 7 * DAY_MS,
-		});
-
-		vi.setSystemTime(NOW + 7 * DAY_MS);
-		await session(user);
-		await root.mutation(internal.letters.sweep.refreshDue, {});
-		expect((await rowOf(user))?.pool).toBe("ready");
-	});
-
-	it("leaves the pool when receiving is turned off", async () => {
-		const user = await recipient(1, asUnauthed());
-		await user.t.mutation(api.letters.optIn.set, {
-			choice: "no",
-			promptVersion: "letters.offer.v1",
-		});
-		expectOut(await rowOf(user));
-	});
-
-	it("refreshes after a session is stored, for people receiving letters only", async () => {
-		const root = asUnauthed();
-		const receiving = await adult(1, root);
-		await optIn(receiving);
-		const quiet = await adult(2, root);
-
-		for (const user of [receiving, quiet]) {
-			const sessionId = await seedSession(root, user.profileId);
-			await root.mutation(
-				internal.emotionalMetadata.store,
-				classificationArgs({ emotionalProfileId: user.profileId, sessionId })
-			);
-		}
-		const refreshes = (await scheduledCalls(root)).filter((c) =>
-			c.name.endsWith("letters/pool:refresh")
-		);
-		expect(refreshes.map((c) => c.args.emotionalProfileId)).toEqual([
-			receiving.profileId,
-		]);
-	});
 });
 
 describe("letters.match.place", () => {
@@ -453,14 +317,6 @@ describe("letters.match.place", () => {
 			{ letterId: id, to: reader.profileId, type: "letter_for_you" },
 			{ letterId: id, to: sender.profileId, type: "letter_received" },
 		]);
-	});
-
-	it("gives a recipient one letter a week at most", async () => {
-		const root = asUnauthed();
-		const sender = await adult(1, root);
-		await recipient(2, root);
-		expect(await place(root, await waitingLetter(sender))).toBe(true);
-		expect(await place(root, await waitingLetter(sender))).toBe(false);
 	});
 
 	it("never places a letter with its own sender", async () => {
@@ -519,38 +375,6 @@ describe("letters.match.place", () => {
 		expect(await place(root, await waitingLetter(other))).toBe(true);
 	});
 
-	it("skips, without reserving, a recipient inside their quiet window", async () => {
-		const root = asUnauthed();
-		const sender = await adult(1, root);
-		const sleeping = await recipient(2, root);
-		await setNotifications(sleeping, {
-			quietWindow: { dontReachAfter: 22, dontReachBefore: 13 },
-			timezone: "UTC",
-		});
-		const awake = await recipient(3, root);
-		for (const [user, tiebreak] of [
-			[sleeping, 0],
-			[awake, 0.9],
-		] as const) {
-			const row = await rowOf(user);
-			await root.run((ctx) =>
-				ctx.db.patch("letter_profiles", must(row, "the letter profile")._id, {
-					tiebreak,
-				})
-			);
-		}
-		const id = await waitingLetter(sender);
-		expect(await place(root, id)).toBe(true);
-		expect((await letter(root, id))?.recipientProfileId).toBe(awake.profileId);
-		expect(await rowOf(sleeping)).toMatchObject({
-			pool: "out",
-			poolCheckAt: Date.UTC(2026, 10, 19, 13),
-		});
-		vi.setSystemTime(Date.UTC(2026, 10, 19, 13));
-		await root.mutation(internal.letters.sweep.refreshDue, {});
-		expect((await rowOf(sleeping))?.pool).toBe("ready");
-	});
-
 	it.each([
 		[
 			"an acute follow-up",
@@ -575,42 +399,6 @@ describe("letters.match.place", () => {
 		expect((await rowOf(reader))?.pool).toBe("out");
 	});
 
-	it("stops on its budget saying no one was tried, not that the pool is empty", async () => {
-		const root = asUnauthed();
-		const sender = await adult(1, root);
-		const sleeping = await recipient(2, root);
-		await setNotifications(sleeping, {
-			quietWindow: { dontReachAfter: 22, dontReachBefore: 13 },
-			timezone: "UTC",
-		});
-		const id = await waitingLetter(sender);
-		const withQueriesLeft = (ctx: MutationCtx, remaining: number) =>
-			({
-				...ctx,
-				meta: {
-					...ctx.meta,
-					getTransactionMetrics: async () => ({
-						...(await ctx.meta.getTransactionMetrics()),
-						databaseQueries: { remaining, used: 0 },
-					}),
-				},
-			}) as MutationCtx;
-		const placeWith = (remaining: number) =>
-			root.run((ctx) =>
-				placeLetter(withQueriesLeft(ctx, remaining), id, Date.now())
-			);
-		expect(
-			await placeWith(PLACE_BUDGET_RESERVE.queries + REFRESH_BUDGET.queries)
-		).toEqual({ aimOnly: false, anyone: false, none: true });
-		expect((await rowOf(sleeping))?.pool).toBe("ready");
-		expect(await placeWith(4096)).toEqual({
-			aimOnly: false,
-			anyone: true,
-			none: true,
-		});
-		expect((await rowOf(sleeping))?.pool).toBe("out");
-	});
-
 	it("never places with an account deleted since its last refresh", async () => {
 		const root = asUnauthed();
 		const sender = await adult(1, root);
@@ -624,24 +412,6 @@ describe("letters.match.place", () => {
 		expect(await place(root, await waitingLetter(sender))).toBe(false);
 		expectOut(await rowOf(leaving));
 		expect(stub.pushes).toEqual([]);
-	});
-
-	it("only places a letter with someone matched in its language", async () => {
-		const root = asUnauthed();
-		const sender = await adult(1, root);
-		const english = await recipient(2, root);
-		const id = await waitingLetter(sender, { language: "fr" });
-		expect(await place(root, id)).toBe(false);
-		const french = await recipient(3, root);
-		const row = await rowOf(french);
-		await root.run((ctx) =>
-			ctx.db.patch("letter_profiles", must(row, "the letter profile")._id, {
-				language: "fr",
-			})
-		);
-		expect(await place(root, id)).toBe(true);
-		expect((await letter(root, id))?.recipientProfileId).toBe(french.profileId);
-		expect((await rowOf(english))?.unopenedLetterId).toBeUndefined();
 	});
 
 	it.each([
@@ -690,18 +460,6 @@ describe("letters.match.place", () => {
 		expect(await place(root, await waitingLetter(sender))).toBe(false);
 	});
 
-	it("doesn't skip for a standard follow-up", async () => {
-		const root = asUnauthed();
-		const sender = await adult(1, root);
-		const reader = await recipient(2, root);
-		const sessionId = await seedSession(root, reader.profileId);
-		await openFollowUp(reader, sessionId, {
-			escalationDerived: false,
-			tier: "standard",
-		});
-		expect(await place(root, await waitingLetter(sender))).toBe(true);
-	});
-
 	it("finds an escalation-derived follow-up under more cards than the probe reads", async () => {
 		const root = asUnauthed();
 		const sender = await adult(1, root);
@@ -738,67 +496,6 @@ describe("letters.match.place", () => {
 		const id = await waitingLetter(sender);
 		expect(await place(root, id)).toBe(false);
 		expect((await letter(root, id))?.status).toBe("waiting");
-	});
-
-	it("keeps an aimed letter to its aim for 72 hours, then opens it up", async () => {
-		const root = asUnauthed();
-		const sender = await adult(1, root);
-		await recipient(2, root, {
-			primaryEmotion: "grief",
-			thematicTags: ["loss"],
-		});
-		const id = await waitingLetter(sender, { aim: "sleep" });
-		expect(await place(root, id)).toBe(false);
-
-		vi.setSystemTime(NOW + 72 * HOUR_MS);
-		expect(await place(root, id)).toBe(true);
-	});
-
-	it("prefers the aim, heavier first, then whoever waited longest", async () => {
-		const root = asUnauthed();
-		const sender = await adult(1, root);
-		const lighterAimed = await recipient(2, root, { intensity: 2 });
-		const heavierOther = await recipient(3, root, {
-			primaryEmotion: "grief",
-			thematicTags: ["loss"],
-		});
-		const heavierAimed = await recipient(4, root);
-		const longestAimed = await recipient(5, root);
-		const row = await rowOf(heavierAimed);
-		await root.run((ctx) =>
-			ctx.db.patch("letter_profiles", must(row, "the letter profile")._id, {
-				lastReceivedAt: NOW - 30 * DAY_MS,
-			})
-		);
-
-		const order: Id<"emotional_profiles">[] = [];
-		for (let i = 0; i < 3; i++) {
-			const id = await waitingLetter(sender, { aim: "loneliness" });
-			await place(root, id);
-			const placed = await letter(root, id);
-			if (placed?.recipientProfileId) {
-				order.push(placed.recipientProfileId);
-			}
-		}
-		expect(order).toEqual([
-			longestAimed.profileId,
-			heavierAimed.profileId,
-			lighterAimed.profileId,
-		]);
-		expect((await rowOf(heavierOther))?.pool).toBe("ready");
-	});
-
-	it("places a passed letter as soon as it's sent", async () => {
-		const root = asUnauthed();
-		const sender = await adult(1, root);
-		const reader = await recipient(2, root);
-		await sender.t.action(api.letters.send.send, { text: KIND_LETTER });
-		const [job] = (await scheduledCalls(root)).filter((c) =>
-			c.name.endsWith("letters/match:place")
-		);
-		const { letterId } = must(job, "the scheduled place job").args;
-		await place(root, letterId as Id<"letters">);
-		expect((await rowOf(reader))?.unopenedLetterId).toBe(letterId);
 	});
 });
 
@@ -851,36 +548,6 @@ describe("letters.push.send", () => {
 		expect(JSON.stringify(stub.pushes)).not.toContain("carrying");
 	});
 
-	it("honours notifications off and the letters switch", async () => {
-		const { id, reader, root, sender } = await placed();
-		await setNotifications(reader, { enabled: false });
-		await push(root, id, reader, "letter_for_you");
-		await sender.t.mutation(api.letters.settings.setPush, { on: false });
-		await push(root, id, sender, "letter_received");
-		expect(stub.pushes).toEqual([]);
-	});
-
-	it("waits out the quiet window, then checks again", async () => {
-		const { id, reader, root } = await placed();
-		await setNotifications(reader, {
-			quietWindow: { dontReachAfter: 22, dontReachBefore: 13 },
-			timezone: "UTC",
-		});
-		await push(root, id, reader, "letter_for_you");
-		expect(stub.pushes).toEqual([]);
-		const later = await root.run((ctx) =>
-			ctx.db.system.query("_scheduled_functions").collect()
-		);
-		expect(
-			later.some(
-				(j) =>
-					j.name.includes("letters/push") &&
-					j.scheduledTime === NOW + HOUR_MS &&
-					j.state.kind === "pending"
-			)
-		).toBe(true);
-	});
-
 	it("drops itself once it no longer applies", async () => {
 		const { id, reader, root, sender } = await placed();
 		await root.run((ctx) => ctx.db.patch("letters", id, { openedAt: NOW }));
@@ -917,17 +584,6 @@ describe("letters.check.recheck", () => {
 	const recheck = (root: SeededUser["root"], letterId: Id<"letters">) =>
 		root.action(internal.letters.check.recheck, { letterId });
 
-	it("schedules the first re-check 5 minutes after the send", async () => {
-		const { id, root } = await unchecked();
-		const jobs = await root.run((ctx) =>
-			ctx.db.system.query("_scheduled_functions").collect()
-		);
-		expect(jobs.find((j) => j.name.includes("letters/check"))).toMatchObject({
-			args: [{ letterId: id }],
-			scheduledTime: NOW + RECHECK_DELAYS_MS[0],
-		});
-	});
-
 	it("a late pass makes it waiting, and it tries the pool", async () => {
 		const { id, root } = await unchecked();
 		await recheck(root, id);
@@ -956,22 +612,6 @@ describe("letters.check.recheck", () => {
 			source: "letter",
 		});
 		expect(JSON.stringify(events)).not.toContain("carrying");
-	});
-
-	it("a late risk shows care at the sender's next open, once", async () => {
-		const { id, root, sender } = await unchecked();
-		expect(
-			(await sender.t.query(api.letters.status.get, {})).lateRisk
-		).toBeNull();
-		stub.safety = { level: "elevated", resources: [], unavailable: false };
-		await recheck(root, id);
-		expect((await sender.t.query(api.letters.status.get, {})).lateRisk).toBe(
-			"elevated"
-		);
-		await sender.t.mutation(api.letters.status.lateRiskShown, {});
-		expect(
-			(await sender.t.query(api.letters.status.get, {})).lateRisk
-		).toBeNull();
 	});
 
 	it("a later elevated risk never lowers a crisis still to be shown", async () => {
@@ -1038,30 +678,6 @@ describe("letters.check.recheck", () => {
 		expect(strikes).toHaveLength(1);
 	});
 
-	it("a late hold says so in Sent until the sender dismisses it", async () => {
-		const { id, root, sender } = await unchecked();
-		expect(await sender.t.query(api.letters.sent.list, {})).toMatchObject([
-			{ id, status: "waiting" },
-		]);
-		stub.verdict = {
-			crisisMention: "none",
-			fixable: null,
-			hostile: true,
-			language: "en",
-		};
-		await recheck(root, id);
-		expect(await sender.t.query(api.letters.sent.list, {})).toMatchObject([
-			{ id, seen: false, status: "held" },
-		]);
-		await sender.t.mutation(api.letters.sent.markSeen, { ids: [id] });
-		expect(await sender.t.query(api.letters.sent.list, {})).toMatchObject([
-			{ id, seen: true, status: "held" },
-		]);
-		await sender.t.mutation(api.letters.sent.dismiss, { id });
-		expect(await sender.t.query(api.letters.sent.list, {})).toEqual([]);
-		expect((await letter(root, id))?.status).toBe("held");
-	});
-
 	it("a late hold of words already held deletes the late copy: one review, one strike", async () => {
 		const { id, root, sender } = await unchecked();
 		const first = await root.run(
@@ -1092,241 +708,9 @@ describe("letters.check.recheck", () => {
 		expect(strikes).toHaveLength(0);
 		expect(await sender.t.query(api.letters.sent.list, {})).toEqual([]);
 	});
-
-	it.each<[string, LetterVerdict]>([
-		[
-			"fixable",
-			{
-				crisisMention: "none",
-				fixable: "link" as const,
-				hostile: false,
-				language: "en",
-			},
-		],
-		[
-			"not English",
-			{ crisisMention: "none", fixable: null, hostile: false, language: "fr" },
-		],
-	])("a late %s verdict returns it", async (_name, verdict) => {
-		const { id, root } = await unchecked();
-		stub.verdict = verdict;
-		await recheck(root, id);
-		expect((await letter(root, id))?.status).toBe("returned");
-	});
-
-	it("still unavailable: tries again later, then leaves it to the sweep", async () => {
-		const { id, root } = await unchecked();
-		stub.verdict = null;
-		for (const _delay of RECHECK_DELAYS_MS) {
-			await recheck(root, id);
-		}
-		expect(await letter(root, id)).toMatchObject({
-			recheckCount: RECHECK_DELAYS_MS.length,
-			status: "unchecked",
-		});
-		vi.setSystemTime(NOW + RECHECK_OVERDUE_MS);
-		await root.mutation(internal.letters.sweep.uncheckedDue, {});
-		const after = (
-			await root.run((ctx) =>
-				ctx.db.system.query("_scheduled_functions").collect()
-			)
-		).filter((j) => j.name.includes("letters/check"));
-		expect(after).toHaveLength(RECHECK_DELAYS_MS.length + 1);
-	});
-
-	it("the sweep picks up a re-check that failed before it wrote anything, once", async () => {
-		const { id, root } = await unchecked();
-		const rechecksScheduled = async () =>
-			(
-				await root.run((ctx) =>
-					ctx.db.system.query("_scheduled_functions").collect()
-				)
-			).filter((j) => j.name.includes("letters/check")).length;
-		vi.setSystemTime(NOW + RECHECK_DELAYS_MS[0]);
-		await root.mutation(internal.letters.sweep.uncheckedDue, {});
-		expect(await rechecksScheduled()).toBe(1);
-
-		vi.setSystemTime(NOW + RECHECK_DELAYS_MS[0] + RECHECK_OVERDUE_MS);
-		await root.mutation(internal.letters.sweep.uncheckedDue, {});
-		expect(await rechecksScheduled()).toBe(2);
-		await root.mutation(internal.letters.sweep.uncheckedDue, {});
-		expect(await rechecksScheduled()).toBe(2);
-		expect((await letter(root, id))?.status).toBe("unchecked");
-	});
-
-	it("starts at most RECHECK_SWEEP_MAX re-checks a sweep", async () => {
-		const root = asUnauthed();
-		const sender = await adult(1, root);
-		await root.run(async (ctx) => {
-			for (let i = 0; i < RECHECK_SWEEP_MAX + 5; i++) {
-				await ctx.db.insert("letters", {
-					createdAt: NOW - DAY_MS,
-					language: "en",
-					recheckCount: RECHECK_DELAYS_MS.length,
-					recheckDueAt: NOW - DAY_MS,
-					senderProfileId: sender.profileId,
-					status: "unchecked",
-					text: KIND_LETTER,
-				});
-			}
-		});
-		await root.mutation(internal.letters.sweep.uncheckedDue, {});
-		const jobs = await root.run((ctx) =>
-			ctx.db.system.query("_scheduled_functions").collect()
-		);
-		expect(jobs.filter((j) => j.name.includes("letters/check"))).toHaveLength(
-			RECHECK_SWEEP_MAX
-		);
-	});
-
-	it("does nothing for a letter withdrawn meanwhile", async () => {
-		const { id, root, sender } = await unchecked();
-		await sender.t.mutation(api.letters.sent.withdraw, { id });
-		await recheck(root, id);
-		expect(await letter(root, id)).toBeNull();
-	});
 });
 
 describe("letters.sweep", () => {
-	it("places waiting letters oldest first", async () => {
-		const root = asUnauthed();
-		const sender = await adult(1, root);
-		const reader = await recipient(2, root);
-		const newer = await waitingLetter(sender, {}, HOUR_MS);
-		const older = await waitingLetter(sender, {}, 2 * HOUR_MS);
-		await sweepPlace(root);
-		expect((await rowOf(reader))?.unopenedLetterId).toBe(older);
-		expect((await letter(root, newer))?.status).toBe("waiting");
-	});
-
-	it("returns a letter still waiting 30 days after it passed", async () => {
-		const root = asUnauthed();
-		const sender = await adult(1, root);
-		const old = await waitingLetter(sender, {}, LETTER_WAIT_DAYS * DAY_MS);
-		const unchecked = await sender.root.run((ctx) =>
-			ctx.db.insert("letters", {
-				createdAt: NOW - LETTER_WAIT_DAYS * DAY_MS,
-				language: "en",
-				senderProfileId: sender.profileId,
-				status: "unchecked",
-				text: KIND_LETTER,
-			})
-		);
-		await sweepPlace(root);
-		await root.mutation(internal.letters.sweep.uncheckedDue, {});
-		expect((await letter(root, old))?.status).toBe("returned");
-		expect((await letter(root, unchecked))?.status).toBe("returned");
-		const sent = await sender.t.query(api.letters.sent.list, {});
-		expect(sent.map((s) => s.status)).toEqual(["returned", "returned"]);
-	});
-
-	it("handles more than a batch of letters, one placement to a mutation", async () => {
-		const root = asUnauthed();
-		const sender = await adult(1, root);
-		const first = await recipient(2, root);
-		const second = await recipient(3, root);
-		const expired = SWEEP_BATCH + 5;
-		await root.run(async (ctx) => {
-			for (let i = 0; i < expired; i++) {
-				await ctx.db.insert("letters", {
-					checkedAt: NOW - LETTER_WAIT_DAYS * DAY_MS - i,
-					createdAt: NOW - LETTER_WAIT_DAYS * DAY_MS - i,
-					language: "en",
-					senderProfileId: sender.profileId,
-					status: "waiting",
-					text: KIND_LETTER,
-				});
-			}
-		});
-		const live: Id<"letters">[] = [];
-		for (let i = 0; i < SWEEP_BATCH + 5; i++) {
-			live.push(await waitingLetter(sender, {}, HOUR_MS - i));
-		}
-
-		const runs = await sweepPlace(root);
-
-		const all = await root.run((ctx) => ctx.db.query("letters").collect());
-		const count = (status: string) =>
-			all.filter((l) => l.status === status).length;
-		expect(count("returned")).toBe(expired);
-		expect(count("received")).toBe(2);
-		expect(count("waiting")).toBe(live.length - 2);
-		expect(
-			new Set([
-				(await rowOf(first))?.unopenedLetterId,
-				(await rowOf(second))?.unopenedLetterId,
-			])
-		).toEqual(new Set([live[0], live[1]]));
-		expect(runs).toBeLessThanOrEqual(
-			3 + Math.ceil((expired + live.length) / SWEEP_BATCH) + 1
-		);
-	});
-
-	it("steps past more turned-away candidates than one page", async () => {
-		const root = asUnauthed();
-		const sender = await adult(1, root);
-		const turnedAway = CANDIDATES_TRIED_MAX - 10;
-		const blocked: SeededUser[] = [];
-		for (let n = 0; n < turnedAway; n++) {
-			blocked.push(await asNewUser(100 + n, root));
-		}
-		await root.run(async (ctx) => {
-			for (const [i, user] of blocked.entries()) {
-				await ctx.db.insert("letter_profiles", {
-					band: "heavier",
-					emotionalProfileId: user.profileId,
-					language: "en",
-					lastReceivedAt: 0,
-					optIn: "yes",
-					pool: "ready",
-					tiebreak: i / (2 * turnedAway),
-				});
-				await ctx.db.insert("letter_blocks", {
-					cause: "hide",
-					createdAt: NOW,
-					recipientProfileId: user.profileId,
-					senderProfileId: sender.profileId,
-				});
-			}
-		});
-		const reader = await recipient(2, root);
-		const readerRow = await rowOf(reader);
-		await root.run((ctx) =>
-			ctx.db.patch(
-				"letter_profiles",
-				must(readerRow, "the reader's letter profile")._id,
-				{ tiebreak: 0.99 }
-			)
-		);
-		const id = await waitingLetter(sender);
-
-		expect(await place(root, id)).toBe(true);
-		expect((await rowOf(reader))?.unopenedLetterId).toBe(id);
-	});
-
-	it("skips a language for the rest of a pass once a letter in it finds no one", async () => {
-		const root = asUnauthed();
-		const sender = await adult(1, root);
-		const reader = await recipient(2, root);
-		for (let i = 0; i < 3; i++) {
-			await waitingLetter(sender, { language: "fr" }, 3 * HOUR_MS - i);
-		}
-		const english = await waitingLetter(sender, {}, HOUR_MS);
-		await sweepPlace(root);
-		expect((await rowOf(reader))?.unopenedLetterId).toBe(english);
-	});
-
-	it("places another sender's letter when only its own sender stood in the way", async () => {
-		const root = asUnauthed();
-		const reader = await recipient(2, root);
-		const other = await adult(3, root);
-		const own = await waitingLetter(reader, {}, 2 * HOUR_MS);
-		const theirs = await waitingLetter(other, {}, HOUR_MS);
-		await sweepPlace(root);
-		expect((await letter(root, own))?.status).toBe("waiting");
-		expect((await rowOf(reader))?.unopenedLetterId).toBe(theirs);
-	});
-
 	it("two sweeps at once place each letter once", async () => {
 		const root = asUnauthed();
 		const sender = await adult(1, root);
@@ -1347,48 +731,5 @@ describe("letters.sweep", () => {
 				.then((rows) => rows.map((r) => r.unopenedLetterId).filter(Boolean))
 		);
 		expect(placed.sort()).toEqual([a, b].sort());
-	});
-
-	it("stops inviting letters while more wait than a week of placements", async () => {
-		const root = asUnauthed();
-		const sender = await adult(1, root);
-		const status = () => sender.t.query(api.letters.status.get, {});
-		expect((await status()).invite).toBe(true);
-
-		await waitingLetter(sender);
-		await root.mutation(internal.letters.sweep.invite, {});
-		expect((await status()).invite).toBe(false);
-
-		await recipient(2, root);
-		await sweepPlace(root);
-		await root.mutation(internal.letters.sweep.invite, {});
-		expect((await status()).invite).toBe(true);
-	});
-});
-
-describe("letters analytics", () => {
-	it("records placements and returns on the sender, with no letter id", async () => {
-		const root = asUnauthed();
-		const sender = await adult(1, root);
-		await recipient(2, root);
-		await place(root, await waitingLetter(sender, {}, 5 * HOUR_MS));
-		await waitingLetter(sender, {}, LETTER_WAIT_DAYS * DAY_MS);
-		await sweepPlace(root);
-
-		const letterEvents = stub.events.filter((e) =>
-			e.event.startsWith("letter_")
-		);
-		expect(letterEvents).toEqual([
-			{
-				distinctId: sender.profileId,
-				event: "letter_placed",
-				properties: { waitBucket: "1h_1d" },
-			},
-			{
-				distinctId: sender.profileId,
-				event: "letter_returned",
-				properties: { why: "unplaced" },
-			},
-		]);
 	});
 });

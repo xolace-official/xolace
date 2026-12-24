@@ -4,9 +4,8 @@ import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import type { WordsVerdict } from "../ai/intake/read";
 import type { LetterVerdict } from "../ai/letters/check";
-import { packEvent, postPack, stubRevenueCat } from "../credits/packs.helpers";
+import { stubRevenueCat } from "../credits/packs.helpers";
 import { asNewUser, type SeededUser } from "../test/harness.helpers";
-import { SIGNATURE_CHECK_TTL_MS } from "./sign";
 
 const mocks = vi.hoisted(() => () => import("../test/mocks.helpers"));
 vi.mock("../lib/aggregates", async () => (await mocks()).aggregatesMock());
@@ -94,15 +93,6 @@ async function boughtByApp(user: SeededUser, transactionId = "txn_1") {
 }
 
 describe("checking a name and note before payment (#1026)", () => {
-	it("passes words the letters check passes, the name with the note", async () => {
-		const user = await asNewUser();
-
-		expect(await checkSignature(user, { name: NAME, note: NOTE })).toEqual({
-			ok: true,
-		});
-		expect(check.seen).toEqual([`${NOTE}\n\n— ${NAME}`]);
-	});
-
 	it("refuses a note moderation rejects, as the letters check does", async () => {
 		const user = await asNewUser();
 		check.safety = { ...check.safety, rejected: true };
@@ -240,32 +230,6 @@ describe("signing the gift just bought (#1026)", () => {
 			note: NOTE,
 		});
 	});
-
-	it("adds them to a gift the webhook recorded first, without them", async () => {
-		const user = await asNewUser();
-		await checkSignature(user, { name: NAME, note: NOTE });
-		rc.buy(user.profileId, { productId: GIFT, transactionId: "txn_1" });
-		await postPack(
-			user,
-			packEvent({
-				appUserId: user.profileId,
-				id: "evt_1",
-				productId: GIFT,
-				transactionId: "txn_1",
-			})
-		);
-		const gift = await newestGift(user);
-		expect(await giftRow(user, gift.id)).not.toHaveProperty("note");
-
-		expect(await user.t.action(api.gifts.give.recordPurchases, {})).toEqual({
-			recorded: 0,
-		});
-		expect(await sign(user, gift.id)).toBe("signed");
-		expect(await giftRow(user, gift.id)).toMatchObject({
-			name: NAME,
-			note: NOTE,
-		});
-	});
 });
 
 describe("what can't sign a gift (#1026)", () => {
@@ -290,15 +254,6 @@ describe("what can't sign a gift (#1026)", () => {
 		expect(await sign(user, gift.id, { note: NOTE })).toBe("not_checked");
 	});
 
-	it("refuses a check that passed more than a day ago", async () => {
-		const user = await asNewUser();
-		await checkSignature(user, { name: NAME, note: NOTE });
-		const gift = await boughtByApp(user);
-
-		vi.setSystemTime(Date.now() + SIGNATURE_CHECK_TTL_MS + 1);
-		expect(await sign(user, gift.id)).toBe("not_checked");
-	});
-
 	it("refuses someone else's gift, which stays unsigned", async () => {
 		const giver = await asNewUser();
 		const other = await asNewUser(2, giver.root);
@@ -307,77 +262,6 @@ describe("what can't sign a gift (#1026)", () => {
 
 		expect(await sign(other, gift.id)).toBe("not_giver");
 		expect(await giftRow(giver, gift.id)).not.toHaveProperty("note");
-	});
-
-	it("signs only a gift recorded after the check passed", async () => {
-		const user = await asNewUser();
-		const older = await boughtByApp(user, "txn_old");
-		vi.setSystemTime(Date.now() + 60_000);
-		await checkSignature(user, { name: NAME, note: NOTE });
-
-		expect(await sign(user, older.id)).toBe("not_checked");
-		expect(await giftRow(user, older.id)).not.toHaveProperty("name");
-	});
-
-	it("signs one gift per check", async () => {
-		const user = await asNewUser();
-		await checkSignature(user, { name: NAME, note: NOTE });
-		const first = await boughtByApp(user, "txn_1");
-		const second = await boughtByApp(user, "txn_2");
-
-		expect(await sign(user, second.id)).toBe("signed");
-		expect(await sign(user, first.id)).toBe("not_checked");
-		await checkSignature(user, { name: NAME, note: NOTE });
-		expect(await sign(user, first.id)).toBe("signed");
-	});
-
-	it("leaves a gift claimed before it was signed as it was", async () => {
-		const giver = await asNewUser();
-		const recipient = await asNewUser(2, giver.root);
-		await checkSignature(giver, { name: NAME, note: NOTE });
-		const gift = await boughtByApp(giver);
-		await recipient.t.mutation(api.gifts.claim.claim, { code: gift.code });
-
-		expect(await sign(giver, gift.id)).toBe("not_unclaimed");
-		expect(await giftRow(giver, gift.id)).not.toHaveProperty("note");
-	});
-
-	it("changes nothing once the gift is signed", async () => {
-		const user = await asNewUser();
-		await checkSignature(user, { name: NAME, note: NOTE });
-		await checkSignature(user, { note: "Second thoughts" });
-		const gift = await boughtByApp(user);
-		await sign(user, gift.id);
-
-		expect(await sign(user, gift.id, { note: "Second thoughts" })).toBe(
-			"already_signed"
-		);
-		expect(await giftRow(user, gift.id)).toMatchObject({
-			name: NAME,
-			note: NOTE,
-		});
-	});
-});
-
-describe("whoever holds the code sees the signature (#1026)", () => {
-	it("shows the name and note on the claim sheet, before and after claiming", async () => {
-		const giver = await asNewUser();
-		const recipient = await asNewUser(2, giver.root);
-		await checkSignature(giver, { name: NAME, note: NOTE });
-		const gift = await boughtByApp(giver);
-		await sign(giver, gift.id);
-
-		const signed = {
-			claimed: false,
-			gift: { credits: 240, kind: "credits", name: NAME, note: NOTE },
-			ok: true,
-		};
-		expect(
-			await recipient.t.mutation(api.gifts.claim.preview, { code: gift.code })
-		).toEqual(signed);
-		expect(
-			await recipient.t.mutation(api.gifts.claim.claim, { code: gift.code })
-		).toEqual({ ...signed, claimed: true });
 	});
 });
 

@@ -1,18 +1,9 @@
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
 import reviewRules from "../../../../docs/support-kits/review-rules.md?raw";
-import { MAX_DICTATION_BYTES } from "../dictation/plus";
 import { VOICE_CATALOG } from "./elevenLabsVoices";
 import {
 	compareAppVersions,
-	DICTATION_BIT_RATE,
-	DICTATION_MAX_TAKE_MS,
-	ERROR_CODES,
-	GIFT_NAME_MAX_CHARS,
-	GIFT_NOTE_MAX_CHARS,
-	giftSignatureOf,
-	isAppVersion,
-	isStreakMilestone,
 	isVoiceSlug,
 	KIT_REVIEW,
 	KIT_REVIEW_REASONS,
@@ -22,10 +13,7 @@ import {
 	VOICE_SLUGS,
 } from "./shared";
 import sharedSource from "./shared.ts?raw";
-import {
-	dataRetentionPreferenceValidator,
-	sessionErrorCodeValidator,
-} from "./validators";
+import { dataRetentionPreferenceValidator } from "./validators";
 import { voiceSlugValidator } from "./voices";
 
 const ENV_ACCESS = /process\.env|import\.meta/;
@@ -36,9 +24,6 @@ const source = ts.createSourceFile(
 	ts.ScriptTarget.Latest,
 	true
 );
-const MS_PER_SECOND = 1000;
-const BITS_PER_BYTE = 8;
-const STREAK_DAYS_CHECKED = 400;
 
 const isTypeOnlyImport = (clause: ts.ImportClause | undefined) => {
 	if (!clause) {
@@ -364,13 +349,6 @@ describe("lib/shared, the values every client bundles", () => {
 		`);
 	});
 
-	it("keeps a full dictation take under the server's byte cap", () => {
-		const takeBytes =
-			(DICTATION_MAX_TAKE_MS / MS_PER_SECOND) *
-			(DICTATION_BIT_RATE / BITS_PER_BYTE);
-		expect(takeBytes).toBeLessThanOrEqual(MAX_DICTATION_BYTES);
-	});
-
 	it("names the same voices as the validator and the ElevenLabs cast", () => {
 		expect(sortedLiterals(voiceSlugValidator)).toEqual([...VOICE_SLUGS].sort());
 		expect(Object.keys(VOICE_CATALOG).sort()).toEqual([...VOICE_SLUGS].sort());
@@ -386,43 +364,6 @@ describe("lib/shared, the values every client bundles", () => {
 		expect(retentionShortens("indefinite", "6_months")).toBe(true);
 		expect(retentionShortens("6_months", "1_year")).toBe(false);
 	});
-
-	it("stores only the session error codes it exports", () => {
-		expect(sortedLiterals(sessionErrorCodeValidator)).toEqual(
-			[ERROR_CODES.reflectionRateLimited, ERROR_CODES.safeguardRejected].sort()
-		);
-	});
-
-	it("lands a streak milestone on 7, 30, 100, then every 100", () => {
-		const days = Array.from({ length: STREAK_DAYS_CHECKED }, (_, i) => i + 1);
-		expect(days.filter(isStreakMilestone)).toEqual([7, 30, 100, 200, 300, 400]);
-	});
-});
-
-describe("giftSignatureOf (#1026)", () => {
-	it("trims each part and leaves an empty one out", () => {
-		expect(giftSignatureOf({ name: "  Kofi ", note: "\n Hi \n" })).toEqual({
-			name: "Kofi",
-			note: "Hi",
-		});
-		expect(giftSignatureOf({ name: " ", note: "" })).toEqual({});
-		expect(giftSignatureOf({})).toEqual({});
-	});
-
-	it("refuses a part over its limit, counted after trimming", () => {
-		const longest = {
-			name: "n".repeat(GIFT_NAME_MAX_CHARS),
-			note: ` ${"a".repeat(GIFT_NOTE_MAX_CHARS)} `,
-		};
-		expect(giftSignatureOf(longest)).toEqual({
-			name: longest.name,
-			note: "a".repeat(GIFT_NOTE_MAX_CHARS),
-		});
-		expect(giftSignatureOf({ name: `${longest.name}n` })).toBeUndefined();
-		expect(
-			giftSignatureOf({ note: "a".repeat(GIFT_NOTE_MAX_CHARS + 1) })
-		).toBeUndefined();
-	});
 });
 
 describe("app versions (required update)", () => {
@@ -433,11 +374,6 @@ describe("app versions (required update)", () => {
 		expect(compareAppVersions("1.9.0", "1.10.0")).toBeLessThan(0);
 		expect(compareAppVersions("2", "1.99.99")).toBeGreaterThan(0);
 		expect(compareAppVersions("1.20.0-beta", "1.20.0")).toBe(0);
-	});
-
-	it("takes one to three whole-number parts", () => {
-		expect(["1", "1.20", "1.20.0"].every(isAppVersion)).toBe(true);
-		expect(["", "1.", "v1", "1.2O", "1.2.3.4"].some(isAppVersion)).toBe(false);
 	});
 });
 

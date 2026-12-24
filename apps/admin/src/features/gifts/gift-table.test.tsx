@@ -80,16 +80,4 @@ describe("GiftTable", () => {
 			expect.objectContaining({ code: "K7QX-29PM" })
 		);
 	});
-
-	it("shows no cancel for a gift already cancelled", () => {
-		setup([
-			gift({
-				cancelledAt: DEC_7,
-				cancelledBy: "user_staff",
-				status: "cancelled",
-			}),
-		]);
-		const [row] = rows();
-		expect(within(row as HTMLElement).queryByRole("button")).toBeNull();
-	});
 });

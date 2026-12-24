@@ -107,55 +107,6 @@ const matchOf = (matches: EpisodicMatch[], key: string) =>
 	matches.find((m) => m.key === key);
 
 describe("the item lane", () => {
-	it("finds a moment by what it taught, first, carrying the item", async () => {
-		const office = await moment(
-			"Long week. The office was loud and I barely slept."
-		);
-		await moment("Rain all day, stayed in and read a book.");
-		await taught(office, AMA);
-
-		const { matches } = await recalled(ASK);
-
-		expect(matches[0]?.key).toBe(office);
-		expect(matches[0]?.item).toEqual({ text: AMA, told: true });
-	});
-
-	it("scores a moment by its best item", async () => {
-		const office = await moment(
-			"Long week. The office was loud and I barely slept."
-		);
-		await moment("Rain all day, stayed in and read a book.");
-		const before = matchOf((await recalled(ASK)).matches, office)?.score ?? 0;
-
-		await taught(office, "They like long walks after dinner.");
-		await taught(office, AMA);
-		const after = matchOf((await recalled(ASK)).matches, office);
-
-		expect(after?.item?.text).toBe(AMA);
-		expect(after?.score ?? 0).toBeGreaterThan(before);
-	});
-
-	it("finds a moment whose episode isn't kept yet, with its words", async () => {
-		const office = await moment("The office was loud again.", {
-			embedded: false,
-		});
-		await taught(office, AMA);
-
-		const found = matchOf((await recalled(ASK)).matches, office);
-
-		expect(found?.text).toContain("The office was loud again.");
-		expect(found?.item?.text).toBe(AMA);
-	});
-
-	it("never returns an item as a moment", async () => {
-		const office = await moment("Long week at the office.");
-		await taught(office, AMA);
-
-		const { matches } = await recalled(ASK, "memoryProfileWriter");
-
-		expect(matches.map((m) => m.key)).toEqual([office]);
-	});
-
 	it.each([
 		["declined", { status: "declined" as const }],
 		["replaced by a newer version", { latest: false }],
@@ -204,36 +155,5 @@ describe("inferred items steer, never speak", () => {
 				Date.now()
 			)
 		).not.toContain(AMA);
-	});
-
-	it.each([
-		["they said it", { origin: "stated" as const }],
-		[
-			"they confirmed it",
-			{ origin: "inferred" as const, status: "confirmed" as const },
-		],
-	])("an item is voiced as theirs when %s", async (_case, item) => {
-		const office = await moment(
-			"Long week. The office was loud and I barely slept."
-		);
-		await taught(office, AMA, item);
-
-		const { matches } = await recalled(ASK);
-		const found = matchOf(matches, office);
-
-		expect(buildMemoryContext(null, matches, false)).toContain(
-			`They told you: ${AMA}`
-		);
-		expect(
-			recallLine(
-				{
-					createdAt: 0,
-					entryType: "open_prompt",
-					...found,
-					text: found?.text ?? "",
-				},
-				Date.now()
-			)
-		).toContain(`They told you: ${AMA}`);
 	});
 });

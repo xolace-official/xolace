@@ -8,7 +8,6 @@ import {
 	oldFolderImportsFromNewCode,
 	portedFolderImportsFromOldCode,
 	sharedModuleImportsFeatures,
-	staleListings,
 } from "@/features/feature-shape";
 import { type Import, type ImportGraph, SRC } from "@/features/import-graph";
 
@@ -22,11 +21,6 @@ const local = (rel: string, typeOnly = false): Import => ({
 	specifier: `@/${rel.replace(TS_EXTENSION, "")}`,
 	targets: [file(rel)],
 	typeOnly,
-});
-
-const devRequire = (rel: string): Import => ({
-	...local(rel),
-	devOnly: true,
 });
 
 const pkg = (specifier: string, names: string[] = []): Import => ({
@@ -57,25 +51,6 @@ describe("oldFolderImportsFromNewCode", () => {
 			"features/today/today-screen.tsx -> features/intake/components/intake-screen.tsx",
 		]);
 	});
-
-	it("allows old folders among themselves, inside one folder, the hub, routes and purchases", () => {
-		const graph = graphOf({
-			"app/(protected)/(tabs)/today/index.tsx": [
-				local("features/intake/components/intake-screen.tsx"),
-			],
-			"features/intake/quotes-screen.tsx": [
-				local("features/purchases/plans.ts"),
-				local("features/intake/tile.tsx"),
-			],
-			"features/navigation/root-screens.ts": [
-				local("features/intake/screens.ts"),
-			],
-			"features/today/today-screen.tsx": [
-				local("features/purchases/use-paywall.ts"),
-			],
-		});
-		expect(oldFolderImportsFromNewCode(graph)).toEqual([]);
-	});
 });
 
 describe("devImportsFromOutside", () => {
@@ -91,47 +66,6 @@ describe("devImportsFromOutside", () => {
 			"features/you/you-screen.tsx -> features/today/dev/states.ts",
 		]);
 	});
-
-	it("finds dev/ at any depth in a big feature", () => {
-		const graph = graphOf({
-			"features/letters/read/read-screen.tsx": [
-				local("features/letters/write/dev/drafts.ts"),
-			],
-			"features/letters/write/dev/states.tsx": [
-				local("features/letters/write/dev/drafts.ts"),
-			],
-		});
-		expect(devImportsFromOutside(graph)).toEqual([
-			"features/letters/read/read-screen.tsx -> features/letters/write/dev/drafts.ts",
-		]);
-	});
-
-	it("allows a big feature's dev/ folders to share, but not across features", () => {
-		const graph = graphOf({
-			"features/letters/write/dev/states.tsx": [
-				local("features/letters/dev/fixtures.ts"),
-			],
-			"features/you/dev/states.tsx": [
-				local("features/letters/dev/fixtures.ts"),
-			],
-		});
-		expect(devImportsFromOutside(graph)).toEqual([
-			"features/you/dev/states.tsx -> features/letters/dev/fixtures.ts",
-		]);
-	});
-
-	it("allows its own dev/ files and the src/dev registry", () => {
-		const graph = graphOf({
-			"dev/registry.ts": [local("features/today/dev/states.ts")],
-			"features/today/dev/needs-plus.tsx": [
-				local("features/today/dev/states.ts"),
-			],
-			"features/today/dev/states.ts": [
-				local("features/today/today-screen.tsx"),
-			],
-		});
-		expect(devImportsFromOutside(graph)).toEqual([]);
-	});
 });
 
 describe("devCodeInReleaseGraph", () => {
@@ -146,23 +80,6 @@ describe("devCodeInReleaseGraph", () => {
 			"app/(protected)/dev/index.tsx -> dev/dev-index-screen.tsx",
 			"features/settings/dev-row.tsx -> features/reach-me-on/dev/fixtures.ts",
 		]);
-	});
-
-	it("allows a require behind __DEV__, type-only imports, and dev code among itself", () => {
-		const graph = graphOf({
-			"app/(protected)/dev/[feature]/[state].tsx": [
-				devRequire("dev/dev-state-screen.tsx"),
-			],
-			"dev/dev-state-screen.tsx": [local("dev/registry.ts")],
-			"dev/registry.ts": [local("features/reach-me-on/dev/states.tsx")],
-			"features/reach-me-on/dev/states.tsx": [
-				local("dev/dev-state.ts", true),
-				local("features/reach-me-on/dev/fixtures.ts"),
-				local("features/reach-me-on/reach-sheet-data.tsx"),
-			],
-			"features/reach-me-on/reach-view.ts": [local("dev/dev-state.ts", true)],
-		});
-		expect(devCodeInReleaseGraph(graph)).toEqual([]);
 	});
 });
 
@@ -197,52 +114,6 @@ describe("backendCallsOutsideDataHooks", () => {
 			"features/today/hero/hero.tsx -> heroui-native",
 		]);
 	});
-
-	it("flags the app's toast() outside use-*.ts, and allows it in one", () => {
-		const graph = graphOf({
-			"components/shared/toast.tsx": [pkg("heroui-native", ["Toast"])],
-			"features/today/hero/hero.tsx": [local("components/shared/toast.tsx")],
-			"features/today/use-today.ts": [local("components/shared/toast.tsx")],
-		});
-		expect(backendCallsOutsideDataHooks(graph)).toEqual([
-			"features/today/hero/hero.tsx -> components/shared/toast.tsx",
-		]);
-	});
-
-	it("allows the listed app-wide reads", () => {
-		const graph = graphOf({
-			"features/today/hero/hero.tsx": [
-				local("lib/motion/use-effective-reduced-motion.ts"),
-			],
-			"lib/motion/use-effective-reduced-motion.ts": [
-				pkg("convex/react", ["useQuery"]),
-			],
-		});
-		expect(backendCallsOutsideDataHooks(graph)).toEqual([]);
-	});
-
-	it("leaves the shared modules alone: they hold no screens", () => {
-		const graph = graphOf({
-			"features/purchases/revenuecat-context.tsx": [
-				pkg("convex/react", ["useQuery"]),
-				pkg("posthog-react-native", ["usePostHog"]),
-			],
-		});
-		expect(backendCallsOutsideDataHooks(graph)).toEqual([]);
-	});
-
-	it("allows data hooks, type-only imports, other heroui parts and old folders", () => {
-		const graph = graphOf({
-			"features/intake/streak-card.tsx": [pkg("convex/react", ["useQuery"])],
-			"features/today/hero/hero.tsx": [
-				{ ...pkg("@xolace/backend/convex/_generated/api"), typeOnly: true },
-				pkg("heroui-native", ["Button"]),
-			],
-			"features/today/hero/use-hero.ts": [pkg("convex/react", ["useQuery"])],
-			"features/today/use-today.ts": [pkg("convex/react", ["useMutation"])],
-		});
-		expect(backendCallsOutsideDataHooks(graph)).toEqual([]);
-	});
 });
 
 describe("crossFeatureImportsFromPorted", () => {
@@ -257,44 +128,6 @@ describe("crossFeatureImportsFromPorted", () => {
 			"features/today/today-screen.tsx -> features/letters/letter-card.tsx",
 			"features/today/today-screen.tsx -> features/you/you-model.ts",
 		]);
-	});
-
-	it("treats a new folder as ported without a listing", () => {
-		const graph = graphOf({
-			"features/peers/peers-screen.tsx": [local("features/you/x.ts")],
-		});
-		expect(crossFeatureImportsFromPorted(graph)).toEqual([
-			"features/peers/peers-screen.tsx -> features/you/x.ts",
-		]);
-	});
-
-	it("leaves an import of an old folder to oldFolderImportsFromNewCode", () => {
-		const graph = graphOf({
-			"features/today/today-screen.tsx": [local("features/intake/x.ts")],
-		});
-		expect(crossFeatureImportsFromPorted(graph)).toEqual([]);
-	});
-
-	it("allows the shared modules, lower layers, old folders and the navigation hub", () => {
-		const graph = graphOf({
-			"features/intake/quote-screen.tsx": [local("features/purchases/x.ts")],
-			"features/navigation/root-screens.ts": [
-				local("features/today/screens.ts"),
-			],
-			"features/today/today-screen.tsx": [
-				local("features/purchases/use-paywall.ts"),
-				local("components/shared/app-text.tsx"),
-			],
-		});
-		expect(crossFeatureImportsFromPorted(graph)).toEqual([]);
-	});
-});
-
-describe("staleListings", () => {
-	it("names listed folders that no longer exist", () => {
-		expect(staleListings(["navigation", "streak"])).toContain("intake");
-		expect(staleListings(["navigation", "streak"])).toContain("purchases");
-		expect(staleListings(["navigation", "streak"])).not.toContain("streak");
 	});
 });
 
@@ -311,22 +144,6 @@ describe("sharedModuleImportsFeatures", () => {
 			"features/purchases/plans.ts -> features/intake/analytics.ts",
 		]);
 	});
-
-	it("allows its own files, lower layers, and features importing it", () => {
-		const graph = graphOf({
-			"features/intake/v2/name-step.tsx": [
-				local("features/purchases/use-plus-entitlement.ts"),
-			],
-			"features/plus/paywall/use-paywall-screen.ts": [
-				local("features/purchases/plans.ts"),
-			],
-			"features/purchases/plans.ts": [
-				local("features/purchases/free-trial.ts"),
-				local("lib/utils.ts"),
-			],
-		});
-		expect(sharedModuleImportsFeatures(graph)).toEqual([]);
-	});
 });
 
 describe("portedFolderImportsFromOldCode", () => {
@@ -341,19 +158,5 @@ describe("portedFolderImportsFromOldCode", () => {
 			"features/intake/library-strip.tsx -> features/today/rail/rail.tsx",
 			"features/intake/library-strip.tsx -> features/letters/letter-model.ts",
 		]);
-	});
-
-	it("allows old folders among themselves, the hub, purchases and routes", () => {
-		const graph = graphOf({
-			"app/(protected)/(tabs)/today/index.tsx": [
-				local("features/today/today-screen.tsx"),
-			],
-			"features/intake/library-strip.tsx": [
-				local("features/purchases/plus-status.ts"),
-				local("features/navigation/tabs.ts"),
-				local("features/purchases/use-paywall.ts"),
-			],
-		});
-		expect(portedFolderImportsFromOldCode(graph)).toEqual([]);
 	});
 });

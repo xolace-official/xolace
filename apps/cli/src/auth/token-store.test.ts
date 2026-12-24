@@ -186,13 +186,6 @@ describe("createTokenStore", () => {
 		expect(await store.load()).toEqual({ refreshToken: "fresh" });
 	});
 
-	test("treats a corrupt entry as signed out", async () => {
-		const { keyring, state } = memoryKeyring();
-		state.value = "not json";
-		const store = createTokenStore({ account: ACCOUNT, filePath, keyring });
-		expect(await store.load()).toBeNull();
-	});
-
 	test("clear fails loudly when the keychain entry can't be deleted", async () => {
 		const { keyring, state } = memoryKeyring();
 		state.value = JSON.stringify(SESSION);

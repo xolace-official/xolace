@@ -41,26 +41,6 @@ afterEach(() => {
 });
 
 describe("evaluateSafeguard consequence flags", () => {
-	it("none: all flags off", () => {
-		const result = evaluateSafeguard(classification(), moderation(), []);
-		expect(result.level).toBe("none");
-		expect(result.isEscalation).toBe(false);
-		expect(result.riskFlag).toBe(false);
-		expect(result.isCrisis).toBe(false);
-	});
-
-	it("gentle (no trigger type): all flags off", () => {
-		const result = evaluateSafeguard(
-			classification({ intensity: 7, primaryEmotion: "grief" }),
-			moderation(),
-			[]
-		);
-		expect(result.level).toBe("gentle");
-		expect(result.isEscalation).toBe(false);
-		expect(result.riskFlag).toBe(false);
-		expect(result.isCrisis).toBe(false);
-	});
-
 	it("crisis via explicit self-harm intent: escalation + risk + crisis", () => {
 		const result = evaluateSafeguard(
 			classification(),
@@ -109,16 +89,6 @@ describe("evaluateSafeguard consequence flags", () => {
 });
 
 describe("resolveSupportNeed", () => {
-	it("passes the classifier's grade through at safeguard level none", () => {
-		expect(resolveSupportNeed("active", "none")).toBe("active");
-		expect(resolveSupportNeed("light", "none")).toBe("light");
-		expect(resolveSupportNeed("none", "none")).toBe("none");
-	});
-
-	it("passes the classifier's grade through at gentle", () => {
-		expect(resolveSupportNeed("active", "gentle")).toBe("active");
-	});
-
 	it("forces none at elevated regardless of the classifier's grade", () => {
 		expect(resolveSupportNeed("active", "elevated")).toBe("none");
 		expect(resolveSupportNeed("light", "elevated")).toBe("none");

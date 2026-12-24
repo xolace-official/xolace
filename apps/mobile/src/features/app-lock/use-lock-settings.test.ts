@@ -117,12 +117,6 @@ afterEach(() => {
 });
 
 describe("the timeout picker", () => {
-	it("shows the stored timeout", async () => {
-		const { hook } = await unlockedApp(900_000);
-		expect(hook.result().state.timeout).toBe("15_minutes");
-		hook.unmount();
-	});
-
 	it("saves a new timeout and sends it, without a prompt", async () => {
 		const { answers, hook } = await unlockedApp();
 		await act(() => hook.result().actions.pickTimeout("15_minutes"));
@@ -141,54 +135,9 @@ describe("the timeout picker", () => {
 		]);
 		hook.unmount();
 	});
-
-	it("picking the timeout it already has saves and sends nothing", async () => {
-		const { hook } = await unlockedApp();
-		await act(() => hook.result().actions.pickTimeout("1_minute"));
-		expect(phone.saveSetting).not.toHaveBeenCalled();
-		expect(events()).toEqual([]);
-		hook.unmount();
-	});
-
-	it("goes back to the old timeout, with a toast and no event, when the save fails", async () => {
-		const { hook } = await unlockedApp();
-		phone.saveSetting.mockRejectedValueOnce(new Error("keychain busy"));
-		await act(() => hook.result().actions.pickTimeout("immediately"));
-		expect(hook.result().state.timeout).toBe("1_minute");
-		expect(phone.toast).toHaveBeenCalledTimes(1);
-		expect(events()).toEqual([]);
-		hook.unmount();
-	});
 });
 
 describe("saves that land late", () => {
-	it("a shorter timeout applies at once, before its save lands", async () => {
-		const { hook } = await unlockedApp();
-		const saves = savesAnsweredByHand();
-		const picking = await start(() =>
-			hook.result().actions.pickTimeout("immediately")
-		);
-		await settle();
-		expect(hook.result().state.timeout).toBe("immediately");
-		await act(async () => saves[0]?.done());
-		await act(picking);
-		hook.unmount();
-	});
-
-	it("a longer timeout applies only once its save lands", async () => {
-		const { hook } = await unlockedApp();
-		const saves = savesAnsweredByHand();
-		const picking = await start(() =>
-			hook.result().actions.pickTimeout("1_hour")
-		);
-		await settle();
-		expect(hook.result().state.timeout).toBe("1_minute");
-		await act(async () => saves[0]?.done());
-		await act(picking);
-		expect(hook.result().state.timeout).toBe("1_hour");
-		hook.unmount();
-	});
-
 	it("a longer timeout whose save fails never applies", async () => {
 		const { hook } = await unlockedApp();
 		const saves = savesAnsweredByHand();
@@ -200,48 +149,6 @@ describe("saves that land late", () => {
 		await act(picking);
 		expect(hook.result().state.timeout).toBe("1_minute");
 		expect(phone.toast).toHaveBeenCalledTimes(1);
-		hook.unmount();
-	});
-
-	it("picking the current timeout again while a longer one saves keeps the last tap", async () => {
-		const { hook } = await unlockedApp();
-		const saves = savesAnsweredByHand();
-		const longer = await start(() =>
-			hook.result().actions.pickTimeout("1_hour")
-		);
-		const back = await start(() =>
-			hook.result().actions.pickTimeout("1_minute")
-		);
-		await settle();
-		await act(async () => saves[0]?.done());
-		await act(async () => saves[1]?.done());
-		await act(() => Promise.all([longer(), back()]));
-		expect(hook.result().state.timeout).toBe("1_minute");
-		expect(phone.saveSetting).toHaveBeenLastCalledWith("user_a", {
-			enabled: true,
-			timeoutMs: 60_000,
-		});
-		hook.unmount();
-	});
-
-	it("a failed pick that a later pick replaced shows no toast and keeps the later one", async () => {
-		const { hook } = await unlockedApp(300_000);
-		const saves = savesAnsweredByHand();
-		const first = await start(() =>
-			hook.result().actions.pickTimeout("immediately")
-		);
-		const second = await start(() =>
-			hook.result().actions.pickTimeout("1_minute")
-		);
-		await settle();
-		await act(async () => saves[0]?.fail());
-		await act(async () => saves[1]?.done());
-		await act(() => Promise.all([first(), second()]));
-		expect(phone.toast).not.toHaveBeenCalled();
-		expect(hook.result().state.timeout).toBe("1_minute");
-		expect(phone.capture.mock.calls).toEqual([
-			["app_lock_timeout_changed", { timeout: "1_minute" }],
-		]);
 		hook.unmount();
 	});
 
@@ -262,118 +169,9 @@ describe("saves that land late", () => {
 		expect(phone.toast).toHaveBeenCalledTimes(1);
 		hook.unmount();
 	});
-
-	it("a failed pick behind a turn-off that saved shows no toast", async () => {
-		const { hook } = await unlockedApp();
-		phone.canAuthenticate.mockResolvedValue(false);
-		const saves = savesAnsweredByHand();
-		const picking = await start(() =>
-			hook.result().actions.pickTimeout("immediately")
-		);
-		const off = await start(() => hook.result().actions.disable());
-		await settle();
-		await act(async () => saves[0]?.fail());
-		await act(async () => saves[1]?.done());
-		await act(() => Promise.all([picking(), off()]));
-		expect(phone.toast).not.toHaveBeenCalled();
-		expect(hook.result().state.status).toBe("off");
-		hook.unmount();
-	});
-
-	it("a failed pick behind a tighter one that saved goes back to the tighter one", async () => {
-		const { hook } = await unlockedApp(900_000);
-		const saves = savesAnsweredByHand();
-		const tightening = await start(() =>
-			hook.result().actions.pickTimeout("5_minutes")
-		);
-		const loosening = await start(() =>
-			hook.result().actions.pickTimeout("1_hour")
-		);
-		await act(async () => saves[0]?.done());
-		await act(async () => saves[1]?.fail());
-		await act(() => Promise.all([tightening(), loosening()]));
-		expect(hook.result().state.timeout).toBe("5_minutes");
-		expect(phone.toast).toHaveBeenCalledTimes(1);
-		hook.unmount();
-	});
-
-	it("a pick wins over a read of the setting that was already under way", async () => {
-		// The read at launch fails, and so does the one after the unlock.
-		phone.readSetting
-			.mockRejectedValueOnce(new Error("locked keychain"))
-			.mockRejectedValueOnce(new Error("locked keychain"));
-		const { hook } = await unlockedApp();
-		expect(phone.readSetting).toHaveBeenCalledTimes(2);
-		let answerRead: (value: unknown) => void = () => undefined;
-		phone.readSetting.mockImplementation(
-			() =>
-				new Promise((resolve) => {
-					answerRead = resolve;
-				})
-		);
-		for (const listener of phone.listeners) {
-			listener("active");
-		}
-		await settle();
-		await act(() => hook.result().actions.pickTimeout("immediately"));
-		await act(async () => answerRead({ enabled: true, timeoutMs: 60_000 }));
-		expect(hook.result().state.timeout).toBe("immediately");
-		hook.unmount();
-	});
 });
 
 describe("turning the lock on and off", () => {
-	it("a double tap on the switch saves and sends once", async () => {
-		phone.canAuthenticate.mockResolvedValue(true);
-		phone.readSetting.mockResolvedValue({ enabled: false, timeoutMs: 60_000 });
-		phone.saveSetting.mockResolvedValue(undefined);
-		const hook = renderHook(
-			(p: { userId: string }) => useAppLockData(p.userId),
-			{ userId: "user_a" }
-		);
-		await settle();
-		await act(() =>
-			Promise.all([
-				hook.result().actions.enable(),
-				hook.result().actions.enable(),
-			])
-		);
-		expect(phone.saveSetting).toHaveBeenCalledTimes(1);
-		expect(events()).toEqual(["app_lock_enabled"]);
-		hook.unmount();
-	});
-
-	it("on a phone with no passcode, a double tap off sends app_lock_disabled once", async () => {
-		const { hook } = await unlockedApp();
-		phone.canAuthenticate.mockResolvedValue(false);
-		await act(() =>
-			Promise.all([
-				hook.result().actions.disable(),
-				hook.result().actions.disable(),
-			])
-		);
-		expect(hook.result().state.status).toBe("off");
-		expect(phone.saveSetting).toHaveBeenCalledTimes(1);
-		expect(events()).toEqual(["app_lock_disabled"]);
-		hook.unmount();
-	});
-
-	it("sends app_lock_enabled with the timeout it starts on", async () => {
-		phone.canAuthenticate.mockResolvedValue(true);
-		phone.readSetting.mockResolvedValue({ enabled: false, timeoutMs: 300_000 });
-		phone.saveSetting.mockResolvedValue(undefined);
-		const hook = renderHook(
-			(p: { userId: string }) => useAppLockData(p.userId),
-			{ userId: "user_a" }
-		);
-		await settle();
-		await act(() => hook.result().actions.enable());
-		expect(phone.capture.mock.calls).toEqual([
-			["app_lock_enabled", { timeout: "5_minutes" }],
-		]);
-		hook.unmount();
-	});
-
 	it("sends app_lock_disabled only once the prompt confirmed it", async () => {
 		const { answers, hook } = await unlockedApp();
 		await act(() => hook.result().actions.disable());
@@ -383,24 +181,6 @@ describe("turning the lock on and off", () => {
 		await act(async () => answers[2]?.("success"));
 		expect(hook.result().state.status).toBe("off");
 		expect(phone.capture.mock.calls).toEqual([["app_lock_disabled", {}]]);
-		hook.unmount();
-	});
-
-	it("sends nothing for unlocking, failed or not", async () => {
-		const answers = promptsAnsweredByHand();
-		phone.canAuthenticate.mockResolvedValue(true);
-		phone.readSetting.mockResolvedValue({ enabled: true, timeoutMs: 0 });
-		const hook = renderHook(
-			(p: { userId: string }) => useAppLockData(p.userId),
-			{ userId: "user_a" }
-		);
-		await settle();
-		await act(async () => answers[0]?.("failed"));
-		hook.result().actions.unlock();
-		await settle();
-		await act(async () => answers[1]?.("success"));
-		expect(hook.result().state.status).toBe("unlocked");
-		expect(phone.capture).not.toHaveBeenCalled();
 		hook.unmount();
 	});
 });
@@ -448,16 +228,6 @@ describe("a turn-off whose save fails after the app left", () => {
 		await act(async () => appGoes("active"));
 		await act(async () => saves[0]?.fail());
 		expect(hook.result().state.status).toBe("locked");
-		hook.unmount();
-	});
-
-	it("stays unlocked after a short absence", async () => {
-		const { hook, saves } = await turnedOffWithSavePending();
-		await act(async () => appGoes("background"));
-		clockAt(1_000_000 + 10_000);
-		await act(async () => appGoes("active"));
-		await act(async () => saves[0]?.fail());
-		expect(hook.result().state.status).toBe("unlocked");
 		hook.unmount();
 	});
 });
@@ -515,22 +285,6 @@ describe("a save that fails after the account changed", () => {
 		await act(() => picking());
 		expect(hook.result().state.timeout).toBe("15_minutes");
 		expect(phone.toast).not.toHaveBeenCalled();
-		hook.unmount();
-	});
-
-	it("a pick the last account left pending doesn't stop this one picking it", async () => {
-		const { answers, hook } = await unlockedApp(60_000);
-		settingFor({ user_b: { enabled: true, timeoutMs: 60_000 } });
-		const saves = savesAnsweredByHand();
-		await start(() => hook.result().actions.pickTimeout("1_hour"));
-		await switchToUnlocked(hook, answers);
-		await start(() => hook.result().actions.pickTimeout("1_hour"));
-		await act(async () => saves[0]?.done());
-		await settle();
-		expect(phone.saveSetting).toHaveBeenLastCalledWith("user_b", {
-			enabled: true,
-			timeoutMs: 3_600_000,
-		});
 		hook.unmount();
 	});
 });

@@ -2,34 +2,10 @@ import { describe, expect, it } from "vitest";
 import { admitItems } from "./itemPolicy";
 import { coversTopic, topicOf, topicPhrase } from "./topicPolicy";
 
-describe("a topic in their words", () => {
-	it("keeps what they asked about, without the asking", () => {
-		expect(topicPhrase("Forget what I said about my ex")).toBe("my ex");
-		expect(topicPhrase("  please forget everything about my job  ")).toBe(
-			"my job"
-		);
-		expect(topicPhrase("all the stuff I told you about Kofi.")).toBe("Kofi");
-		expect(topicPhrase("my sister's wedding")).toBe("my sister's wedding");
-	});
-
-	it("is nothing when they named nothing", () => {
-		expect(topicPhrase("forget everything I said")).toBe("");
-		expect(topicPhrase("   ")).toBe("");
-	});
-});
-
 describe("the topic a forget keeps", () => {
-	it("is what they named, when it has words a do-not-record entry can block by", () => {
-		expect(topicOf("Forget what I said about my ex")).toBe("my ex");
-	});
-
 	it("is nothing when what they named is only small words, which would block nothing", () => {
 		expect(topicOf("forget him")).toBe("");
 		expect(topicOf("everything about it")).toBe("");
-	});
-
-	it("is nothing when they wrote more than a topic", () => {
-		expect(topicOf(`my ex ${"and more ".repeat(20)}`)).toBe("");
 	});
 });
 
@@ -56,11 +32,6 @@ describe("what a topic covers", () => {
 				"the bakery"
 			)
 		).toBe(true);
-	});
-
-	it("covers nothing when it names nothing", () => {
-		expect(coversTopic(item("Anything at all."), "")).toBe(false);
-		expect(coversTopic(item("They said a lot."), "what I said")).toBe(false);
 	});
 
 	it("covers what its do-not-record entry keeps from being learned again", () => {

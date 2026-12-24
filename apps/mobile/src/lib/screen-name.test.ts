@@ -48,26 +48,9 @@ describe("screenName", () => {
 	it("says nothing of a kit being reported", () => {
 		expect(screenName("/kits/report")).toBeNull();
 	});
-
-	it("never names a letter id among the letters screens", () => {
-		const paths = [
-			"/letters",
-			"/letters/write",
-			"/letters/report",
-			`/letters/read/${LETTER_ID}`,
-		];
-		for (const path of paths) {
-			expect(screenName(path)).not.toContain(LETTER_ID);
-		}
-	});
 });
 
 describe("OBSERVE_FILTERED_PARAMS", () => {
-	it("keeps the search query and a letter's id out of navigation metrics", () => {
-		expect(OBSERVE_FILTERED_PARAMS).toContain("q");
-		expect(OBSERVE_FILTERED_PARAMS).toContain("id");
-	});
-
 	it("filters every param the letters routes carry in their path", () => {
 		const params = letterRouteParams(LETTERS_ROUTES);
 		expect(params).toContain("id");

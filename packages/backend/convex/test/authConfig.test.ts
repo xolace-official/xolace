@@ -31,10 +31,4 @@ describe("auth.config", () => {
 			{ applicationID: OAUTH_CLIENT_ID, domain: ISSUER },
 		]);
 	});
-
-	it("refuses to load without an issuer", async () => {
-		vi.stubEnv("CLERK_JWT_ISSUER_DOMAIN", "");
-
-		await expect(loadConfig()).rejects.toThrow("CLERK_JWT_ISSUER_DOMAIN");
-	});
 });

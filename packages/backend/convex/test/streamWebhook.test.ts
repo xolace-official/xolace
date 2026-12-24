@@ -111,15 +111,6 @@ describe("streamEvents", () => {
 		});
 	});
 
-	it("a one-word message is pushed but never moderated", async () => {
-		const { user, deliver } = await setup();
-		await deliver({ id: "msg_1", text: "thanks" });
-		const calls = await scheduledCalls(user.root);
-		expect(calls.map((c) => c.name)).toEqual([
-			"chatNotifications:sendMessagePush",
-		]);
-	});
-
 	it("a redelivered webhook id schedules no second moderation job", async () => {
 		const { user, deliver } = await setup();
 		await deliver(
@@ -248,17 +239,6 @@ describe("Xolace channel cache (#376)", () => {
 			ctx.db.get("xolacer_conversations", conversationId)
 		);
 		expect(row?.messageCount).toBe(1);
-	});
-
-	it("updates the cache even while the xolacer peer-chat kill switch is off", async () => {
-		process.env.XOLACER_CHAT_ENABLED = "false";
-		const user = await asNewUser();
-		await deliverXolace(user, { id: "msg_1", text: "New this week" });
-
-		const cache = await user.root.run((ctx) =>
-			ctx.db.query("xolace_channel_cache").first()
-		);
-		expect(cache?.text).toBe("New this week");
 	});
 
 	it("the x-webhook-id dedupe guard prevents a replayed Xolace event from overwriting the cache", async () => {

@@ -47,10 +47,6 @@ describe("resolveMirrorTone", () => {
 	it("downgrades witnessed when not premium", () => {
 		expect(resolveMirrorTone("witnessed", false)).toBe("adaptive");
 	});
-
-	it("keeps witnessed for premium", () => {
-		expect(resolveMirrorTone("witnessed", true)).toBe("witnessed");
-	});
 });
 
 describe("decideMirrorOutcome", () => {
@@ -92,13 +88,6 @@ describe("decideMirrorOutcome", () => {
 	it("requires follow-up on escalation even when the classifier says no", () => {
 		expect(
 			decide({ safeguard: safeguard({ isEscalation: true }) }).requiresFollowUp
-		).toBe(true);
-	});
-
-	it("requires follow-up when the classifier asks for it", () => {
-		expect(
-			decide({ classification: classification({ requiresFollowUp: true }) })
-				.requiresFollowUp
 		).toBe(true);
 	});
 

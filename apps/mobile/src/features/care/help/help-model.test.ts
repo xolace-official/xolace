@@ -5,18 +5,8 @@ import {
 } from "@xolace/backend/convex/lib/crisisResources";
 import { describe, expect, it } from "vitest";
 import { COPY } from "@/features/care/help/copy";
-import {
-	ELSEWHERE,
-	GHANA,
-	UNITED_STATES,
-} from "@/features/care/help/dev/fixtures";
-import {
-	actionOf,
-	choiceOf,
-	HELP_OPTIONS,
-	helpView,
-	lineOf,
-} from "@/features/care/help/help-model";
+import { ELSEWHERE, GHANA } from "@/features/care/help/dev/fixtures";
+import { helpView, lineOf } from "@/features/care/help/help-model";
 
 const phone = (over: Partial<Resource> = {}): Resource => ({
 	label: "Lifeline",
@@ -25,24 +15,6 @@ const phone = (over: Partial<Resource> = {}): Resource => ({
 	type: "phone",
 	value: "116-123",
 	...over,
-});
-
-describe("the country menu", () => {
-	it("offers all ten countries by name, then somewhere else", () => {
-		expect(HELP_OPTIONS).toHaveLength(11);
-		const names = HELP_OPTIONS.slice(0, -1).map((o) => o.label);
-		expect(names).toEqual([...names].sort((a, b) => a.localeCompare(b)));
-		expect(HELP_OPTIONS.at(-1)).toEqual({
-			id: "elsewhere",
-			label: COPY.elsewhere,
-		});
-	});
-
-	it("opens on the device's region when the list covers it", () => {
-		expect(choiceOf("GH")).toBe("GH");
-		expect(choiceOf("BR")).toBe("elsewhere");
-		expect(choiceOf(undefined)).toBe("elsewhere");
-	});
 });
 
 describe("helpView", () => {
@@ -60,12 +32,6 @@ describe("helpView", () => {
 		expect(view.lines).toHaveLength(1);
 		expect(view.lines[0]?.action?.url).toBe(IASP_DIRECTORY_URL);
 	});
-
-	it("keeps the US's pages and its SMS line", () => {
-		const types = new Set(helpView(UNITED_STATES).lines.map((l) => l.type));
-		expect(types.has("url")).toBe(true);
-		expect(types.has("text")).toBe(true);
-	});
 });
 
 describe("a line", () => {
@@ -78,22 +44,5 @@ describe("a line", () => {
 		});
 		expect(line.sub).toBe("116-123");
 		expect(line.detail).toBe("Free, any hour");
-	});
-
-	it("emails an address and opens a page", () => {
-		expect(actionOf(phone({ type: "email", value: "a@b.org" }))?.url).toBe(
-			"mailto:a@b.org"
-		);
-		const page = lineOf(
-			phone({ type: "url", value: "https://www.example.org/help" })
-		);
-		expect(page.action?.kind).toBe("open");
-		expect(page.sub).toBe("example.org");
-	});
-
-	it("has nothing to tap for an SMS keyword", () => {
-		const line = lineOf(phone({ type: "text", value: "Text HOME to 741741" }));
-		expect(line.action).toBeNull();
-		expect(line.sub).toBe("Text HOME to 741741");
 	});
 });

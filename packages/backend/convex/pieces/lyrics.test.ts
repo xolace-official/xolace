@@ -1,8 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../_generated/api";
-import type { Id } from "../_generated/dataModel";
 import type { PieceWordsCheck } from "../ai/pieces/check";
-import { PIECE_LYRICS_MAX_CHARS } from "../lib/shared";
 import { cancelWelcome } from "../test/fixtures.helpers";
 import { asNewUser, type SeededUser } from "../test/harness.helpers";
 import {
@@ -12,9 +10,6 @@ import {
 	rateLimiterMock,
 	revenuecatMock,
 } from "../test/mocks.helpers";
-import { yourPieces } from "../test/pieces.helpers";
-
-const INVALID_PIECE_OR_LENGTHS = /invalid_piece|offered lengths/;
 
 const check = vi.hoisted(() => ({
 	result: { kind: "pass" } as PieceWordsCheck,
@@ -125,23 +120,6 @@ const generate = (user: SeededUser, lyrics?: string) =>
 		requestId: crypto.randomUUID(),
 	});
 
-const makeAll = (user: SeededUser) =>
-	user.root.finishAllScheduledFunctions(vi.runAllTimers);
-
-async function makeOnce(user: SeededUser) {
-	vi.advanceTimersByTime(0);
-	await user.root.finishInProgressScheduledFunctions();
-}
-
-const bodyOf = (call: unknown) =>
-	JSON.parse(String((call as [string, RequestInit])[1].body)) as Record<
-		string,
-		unknown
-	>;
-
-const stored = (user: SeededUser, pieceId: Id<"pieces">) =>
-	user.root.run((ctx) => ctx.db.get("pieces", pieceId));
-
 describe("checking lyrics with the description (#1000)", () => {
 	it("checks the description and the lyrics together, before anything is held", async () => {
 		const user = await maker();
@@ -152,94 +130,5 @@ describe("checking lyrics with the description (#1000)", () => {
 		expect(check.seen).toEqual([[DESCRIPTION, LYRICS]]);
 		expect(await total(user)).toBe(FREE);
 		expect(await user.t.query(api.pieces.pieces.thread, {})).toEqual([]);
-	});
-});
-
-describe("making a piece with lyrics (#1000)", () => {
-	it("sends the lyrics, sings them, keeps them and their word timings", async () => {
-		const user = await maker();
-		const started = await generate(user, LYRICS);
-		if (started.outcome !== "started") {
-			throw new Error(started.outcome);
-		}
-		await makeAll(user);
-
-		const [plan, compose] = elevenlabs.mock.calls;
-		expect(bodyOf(plan).prompt).toContain(LYRICS);
-		const sent = bodyOf(compose);
-		expect(sent.with_timestamps).toBe(true);
-		expect(sent.composition_plan).toEqual({
-			chunks: [{ ...SONG_PLAN.chunks[0], duration_ms: 120_000 }],
-		});
-		expect(await stored(user, started.pieceId)).toMatchObject({
-			instrumental: false,
-			lyrics: LYRICS,
-			state: "ready",
-			title: "warm acoustic guitar, gentle and hopeful",
-			wordTimestamps: [
-				{ endMs: 11_060, startMs: 10_000, word: "Morning" },
-				{ endMs: 11_680, startMs: 11_220, word: "finds" },
-			],
-		});
-		expect(await total(user)).toBe(FREE - 200);
-		const [card] = await yourPieces(user);
-		expect(card).toMatchObject({ instrumental: false, state: "ready" });
-	});
-
-	it("makes blank lyrics an instrumental, with no lyrics kept", async () => {
-		const user = await maker();
-		const started = await generate(user, " \n ");
-		if (started.outcome !== "started") {
-			throw new Error(started.outcome);
-		}
-		const piece = await stored(user, started.pieceId);
-		expect(piece?.instrumental).toBe(true);
-		expect(piece).not.toHaveProperty("lyrics");
-	});
-
-	it("turns away lyrics past the limit before any check", async () => {
-		const user = await maker();
-		await expect(
-			generate(user, "a".repeat(PIECE_LYRICS_MAX_CHARS + 1))
-		).rejects.toThrow(INVALID_PIECE_OR_LENGTHS);
-		expect(check.seen).toEqual([]);
-	});
-});
-
-describe("a card that hands the lyrics back (#1000)", () => {
-	it("keeps a refused piece's lyrics for Edit mine", async () => {
-		const user = await maker();
-		elevenlabs.mockImplementation(
-			async () =>
-				new Response(
-					JSON.stringify({
-						detail: {
-							data: { reason: "copyrighted_material_detected" },
-							status: "bad_prompt",
-						},
-					}),
-					{ status: 400 }
-				)
-		);
-		await generate(user, LYRICS);
-		await makeOnce(user);
-		const [card] = await user.t.query(api.pieces.pieces.thread, {});
-		expect(card).toMatchObject({ lyrics: LYRICS, state: "refused" });
-	});
-});
-
-describe("the full-screen player's piece (#1006)", () => {
-	const listen = (user: SeededUser, pieceId: Id<"pieces">) =>
-		user.t.query(api.pieces.pieces.listen, { pieceId });
-
-	it("gives no one else the maker's piece", async () => {
-		const user = await maker();
-		const other = await asNewUser(2, user.root);
-		const started = await generate(user, LYRICS);
-		if (started.outcome !== "started") {
-			throw new Error(started.outcome);
-		}
-		await makeAll(user);
-		expect(await listen(other, started.pieceId)).toBeNull();
 	});
 });

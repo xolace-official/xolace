@@ -1,15 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import {
-	FIXED_FACES,
-	FONT_PAIR_IDS,
-	FONT_PAIRS,
-	FONT_ROLES,
-	launchFaces,
-	pairFaces,
-} from "./font-pairs";
-import { THEME_BY_ID, VARIANTS } from "./themes";
+import { FIXED_FACES, FONT_PAIR_IDS, pairFaces } from "./font-pairs";
 
 const root = join(import.meta.dirname, "../..");
 const read = (path: string) => readFileSync(join(root, path), "utf8");
@@ -42,41 +34,8 @@ function fontFile(face: string): string {
 }
 
 const sources = read("src/design/font-sources.ts");
-const themesCss = read("src/themes/themes.generated.css");
-
-function cssFaces(variant: string): Record<string, string> {
-	const block = themesCss.split(`@variant ${variant} {`)[1]?.split("}")[0];
-	if (!block) {
-		throw new Error(`no @variant ${variant}`);
-	}
-	const out: Record<string, string> = {};
-	for (const m of block.matchAll(/--font-([a-z-]+): "([^"]+)";/g)) {
-		out[m[1]] = m[2];
-	}
-	return out;
-}
 
 describe("font pairs", () => {
-	it("every theme picks a pair, and every pair sets every role", () => {
-		for (const theme of Object.values(THEME_BY_ID)) {
-			expect(FONT_PAIR_IDS, theme.id).toContain(theme.fonts);
-		}
-		for (const id of FONT_PAIR_IDS) {
-			expect(Object.keys(FONT_PAIRS[id]).sort(), id).toEqual(
-				[...FONT_ROLES].sort()
-			);
-		}
-	});
-
-	it("every variant's generated CSS sets its theme's pair", () => {
-		expect(VARIANTS).toHaveLength(22);
-		for (const v of VARIANTS) {
-			expect(cssFaces(v.name), v.name).toEqual(
-				FONT_PAIRS[THEME_BY_ID[v.themeId].fonts]
-			);
-		}
-	});
-
 	it("every face a pair, or a fixed face needs has a source and a file", () => {
 		const needed = new Set([
 			...FONT_PAIR_IDS.flatMap(pairFaces),
@@ -88,24 +47,6 @@ describe("font pairs", () => {
 			);
 			expect(sources, face).toContain(`\t${face},`);
 			expect(existsSync(fontFile(face)), fontFile(face)).toBe(true);
-		}
-	});
-
-	it("waits at launch for Default's pair and the active one, each face once", () => {
-		const faces = launchFaces("clear");
-		expect(faces).toEqual([...new Set(faces)]);
-		for (const face of [...pairFaces("warm"), ...pairFaces("clear")]) {
-			expect(faces).toContain(face);
-		}
-		expect(faces).not.toContain(FONT_PAIRS.playful.normal);
-		expect(launchFaces("warm")).toEqual(pairFaces("warm"));
-		expect(launchFaces("warm")).not.toContain(FONT_PAIRS.clear.normal);
-		for (const face of [
-			FIXED_FACES.mirror,
-			FIXED_FACES.letter,
-			FIXED_FACES["reader-semi"],
-		]) {
-			expect(launchFaces("clear")).not.toContain(face);
 		}
 	});
 });

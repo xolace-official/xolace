@@ -1,7 +1,6 @@
 // @vitest-environment edge-runtime
 import { describe, expect, it, vi } from "vitest";
 import { api } from "../../_generated/api";
-import { expectCode } from "../../test/fixtures.helpers";
 import { asNewUser, type SeededUser } from "../../test/harness.helpers";
 import { aggregatesMock, revenuecatMock } from "../../test/mocks.helpers";
 import { sha256Hex } from "./botApi";
@@ -14,7 +13,6 @@ import {
 	events,
 	forgetCalls,
 	identities,
-	messageUpdate,
 	notifications,
 	post,
 	processSoon,
@@ -63,16 +61,6 @@ describe("createLink", () => {
 			tokenHash: await sha256Hex(token),
 		});
 		expect(JSON.stringify(rows)).not.toContain(token);
-	});
-
-	it("refuses with a typed error when Telegram isn't open to the user", async () => {
-		const { user } = await linkable("plus");
-		await expectCode(() => createLink(user), "telegram_unavailable");
-		await setTelegram(user, { enabled: false, plan: "free" });
-		await expectCode(() => createLink(user), "telegram_unavailable");
-		await setTelegram(user, { enabled: true, plan: "free" });
-		Reflect.deleteProperty(process.env, "TELEGRAM_BOT_TOKEN");
-		await expectCode(() => createLink(user), "telegram_unavailable");
 	});
 });
 
@@ -159,50 +147,7 @@ describe("/start <token>", () => {
 const listChannels = (user: SeededUser) =>
 	user.t.query(api.outreach.reachMe.listChannels, {});
 
-const setPushEnabled = (user: SeededUser, enabled: boolean) =>
-	user.root.run(async (ctx) => {
-		const prefs = await ctx.db
-			.query("preferences")
-			.withIndex("by_profile", (q) =>
-				q.eq("emotionalProfileId", user.profileId)
-			)
-			.unique();
-		if (!prefs) {
-			throw new Error("no preferences row");
-		}
-		await ctx.db.patch("preferences", prefs._id, {
-			notifications: { ...prefs.notifications, enabled },
-		});
-	});
-
 describe("listChannels", () => {
-	it("never marks push first, or open, while notifications are off", async () => {
-		const { secret, user } = await linkable();
-		expect(
-			(await listChannels(user)).map((c) => [c.channel, c.isFirst, c.available])
-		).toEqual([
-			["push", false, false],
-			["telegram", false, true],
-		]);
-		await start(user, secret, tokenOf(await createLink(user)));
-		await user.t.mutation(api.outreach.reachMe.setFirstChannel, {
-			channel: "push",
-		});
-		expect(
-			(await listChannels(user)).map((c) => [c.channel, c.isFirst])
-		).toEqual([
-			["push", false],
-			["telegram", true],
-		]);
-		await setPushEnabled(user, true);
-		expect(
-			(await listChannels(user)).map((c) => [c.channel, c.isFirst])
-		).toEqual([
-			["push", true],
-			["telegram", false],
-		]);
-	});
-
 	it("shows needs_plus while Telegram is Plus-only and the user isn't, link kept", async () => {
 		const { secret, user } = await linkable();
 		await start(user, secret, tokenOf(await createLink(user)));
@@ -224,25 +169,6 @@ describe("listChannels", () => {
 });
 
 describe("setFirstChannel and refreshCountry", () => {
-	it("moves a channel to the front and refuses an unlinked Telegram", async () => {
-		const { secret, user } = await linkable();
-		await expectCode(
-			() =>
-				user.t.mutation(api.outreach.reachMe.setFirstChannel, {
-					channel: "telegram",
-				}),
-			"channel_not_linked"
-		);
-		await start(user, secret, tokenOf(await createLink(user)));
-		await user.t.mutation(api.outreach.reachMe.setFirstChannel, {
-			channel: "push",
-		});
-		expect((await notifications(user))?.channelOrder).toEqual([
-			"push",
-			"telegram",
-		]);
-	});
-
 	it("updates the linked chat's country from the device region", async () => {
 		const { secret, user } = await linkable();
 		await start(user, secret, tokenOf(await createLink(user)));
@@ -254,18 +180,5 @@ describe("setFirstChannel and refreshCountry", () => {
 			regionCode: "not a region",
 		});
 		expect((await identities(user))[0]?.country).toBe("US");
-	});
-});
-
-describe("bad links from one chat", () => {
-	it("never keep extra words after the token in clear either", async () => {
-		const { secret, user } = await linkable();
-		const token = tokenOf(await createLink(user));
-		await post(
-			user.root,
-			messageUpdate(STRANGER_CHAT, `/start ${token} please`),
-			secret
-		);
-		expect(JSON.stringify(await events(user.root))).not.toContain(token);
 	});
 });

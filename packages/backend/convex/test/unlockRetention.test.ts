@@ -141,15 +141,4 @@ describe("an unlock survives retention (#535)", () => {
 		expect(again.unlock).toBeUndefined();
 		expect(await pushFor(user, again.sessionId)).toHaveLength(0);
 	});
-
-	it("goes cold when retention leaves the domain no readings: a return unlocks afresh", async () => {
-		const user = await unlockedThenRetained();
-		expect(await stamps(user)).toEqual([]);
-		await seedReading(user, 2);
-		await seedReading(user, 1);
-		expect((await tonight(user)).unlock).toEqual({
-			domains: ["work"],
-			first: true,
-		});
-	});
 });

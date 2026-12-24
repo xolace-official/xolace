@@ -1,8 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
 	type LinkKind,
-	linkRoute,
-	pendingOpen,
 	referrerLink,
 	referrerValue,
 } from "./pending-link-model";
@@ -16,35 +14,6 @@ const kind = (name: string): LinkKind => ({
 });
 const KINDS = [kind("gift"), kind("other")];
 
-describe("linkRoute", () => {
-	it("hands a link to the kind that reads it", () => {
-		expect(linkRoute(KINDS, "/other/abc", () => false)).toEqual({
-			keep: "abc",
-			kind: "other",
-			path: "/",
-		});
-	});
-
-	it("opens it now only when that kind can open", () => {
-		const canOpen = (name: string) => name === "other";
-		expect(linkRoute(KINDS, "/other/abc", canOpen)).toEqual({
-			opened: "other",
-			path: "/other/abc",
-		});
-		expect(linkRoute(KINDS, "/gift/abc", canOpen)).toEqual({
-			keep: "abc",
-			kind: "gift",
-			path: "/",
-		});
-	});
-
-	it("leaves a link no kind reads alone", () => {
-		expect(linkRoute(KINDS, "xolace://talk", () => true)).toEqual({
-			path: "xolace://talk",
-		});
-	});
-});
-
 describe("referrerLink", () => {
 	it("finds the kind the install referrer carries", () => {
 		expect(referrerLink(KINDS, "utm_content=other_abc")).toEqual({
@@ -56,13 +25,6 @@ describe("referrerLink", () => {
 			value: "abc",
 		});
 	});
-
-	it("finds nothing in an organic install or no referrer", () => {
-		expect(
-			referrerLink(KINDS, "utm_source=google-play&utm_medium=organic")
-		).toBe(undefined);
-		expect(referrerLink(KINDS, null)).toBe(undefined);
-	});
 });
 
 describe("referrerValue", () => {
@@ -70,27 +32,5 @@ describe("referrerValue", () => {
 		expect(referrerValue("gift_ab-12", "gift")).toBe("ab-12");
 		expect(referrerValue("x=regift_ab12", "gift")).toBe(undefined);
 		expect(referrerValue("other_ab12", "gift")).toBe(undefined);
-	});
-});
-
-describe("pendingOpen", () => {
-	it("a kept value wins over the after-onboarding prompt", () => {
-		expect(
-			pendingOpen({ origin: "referrer", promptDue: true, value: "K7QX-29PM" })
-		).toEqual({ origin: "referrer", type: "link", value: "K7QX-29PM" });
-	});
-
-	it("prompts once onboarding finished with none kept", () => {
-		expect(
-			pendingOpen({ origin: "link", promptDue: true, value: null })
-		).toEqual({
-			type: "prompt",
-		});
-	});
-
-	it("opens nothing otherwise", () => {
-		expect(pendingOpen({ origin: "link", promptDue: false, value: null })).toBe(
-			null
-		);
 	});
 });

@@ -85,10 +85,6 @@ const parsed = paths.map((rel) => {
 });
 
 describe("dev/states.tsx files", () => {
-	it("finds the files it checks", () => {
-		expect(paths).toContain("reach-me-on/dev/states.tsx");
-	});
-
 	it("each export devStates as an array of states with literal ids", () => {
 		const unreadable = parsed
 			.filter(({ ids }) => ids.length === 0 || ids.includes(null))

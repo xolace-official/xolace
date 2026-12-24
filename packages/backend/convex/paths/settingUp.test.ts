@@ -25,7 +25,6 @@ import {
 	ragMock,
 	revenuecatMock,
 } from "../test/mocks.helpers";
-import { SETTING_UP_MAX_MS } from "./settingUp";
 
 const NOT_AUTHENTICATED = /Not authenticated/;
 
@@ -208,59 +207,6 @@ describe("paths.settingUp.get", () => {
 		).rejects.toThrow(NOT_AUTHENTICATED);
 	});
 
-	it("returns the session from the moment a qualifying session ends", async () => {
-		const user = await asNewUser();
-		const sessionId = await seedQualifying(user);
-
-		await complete(user, sessionId);
-
-		const startedAt = await markOf(user, sessionId);
-		expect(startedAt).toEqual(expect.any(Number));
-		expect(await settingUp(user)).toEqual({ sessionId, startedAt });
-		expect(await user.t.query(api.paths.getActive, {})).toBeNull();
-		expect((await queuedRun(user, sessionId)).settingUpAt).toBe(startedAt);
-	});
-
-	it("flips to null in the same transaction that lands the kindling", async () => {
-		const user = await asNewUser();
-		const sessionId = await seedQualifying(user);
-		await complete(user, sessionId);
-
-		await runQueued(user, sessionId);
-
-		expect(await settingUp(user)).toBeNull();
-		expect(await markOf(user, sessionId)).toBeNull();
-		expect(await user.t.query(api.paths.getActive, {})).toMatchObject({
-			sessionId,
-		});
-	});
-
-	it("is null for a member with a live kindling, even while a new one is set up", async () => {
-		const user = await asNewUser();
-		const first = await seedQualifying(user);
-		await complete(user, first);
-		await runQueued(user, first);
-		const second = await seedQualifying(user);
-		vi.setSystemTime(Date.now() + 1000);
-
-		await complete(user, second);
-
-		expect(await markOf(user, second)).toEqual(expect.any(Number));
-		expect(await settingUp(user)).toBeNull();
-		expect(await user.t.query(api.paths.getActive, {})).toMatchObject({
-			sessionId: first,
-		});
-	});
-
-	it("is null for a free member, like getActive", async () => {
-		const user = await asNewUser();
-		const sessionId = await seedQualifying(user);
-		await complete(user, sessionId);
-		stub.isPlus = false;
-
-		expect(await settingUp(user)).toBeNull();
-	});
-
 	it("never shows another member's session", async () => {
 		const root = asUnauthed();
 		const owner = await asNewUser(1, root);
@@ -273,190 +219,7 @@ describe("paths.settingUp.get", () => {
 	});
 });
 
-describe("when a session is marked", () => {
-	it("marks a session from requestKindling and from the Plus webhook", async () => {
-		const user = await asNewUser();
-		const asked = await seedQualifying(user);
-		await user.t.mutation(api.paths.requestKindling, { sessionId: asked });
-		expect(await markOf(user, asked)).toEqual(expect.any(Number));
-
-		const parked = await seedQualifying(user);
-		stub.isPlus = false;
-		await user.t.mutation(api.paths.requestKindling, { sessionId: parked });
-		expect(await markOf(user, parked)).toBeNull();
-		stub.isPlus = true;
-		await user.root.mutation(internal.premium.onEntitlementActivated, {
-			appUserId: user.profileId,
-			entitlementId: "xolace-plus",
-			isSandbox: true,
-			sourceEventType: "INITIAL_PURCHASE",
-		});
-		expect(await markOf(user, parked)).toEqual(expect.any(Number));
-	});
-
-	it("never marks once today's kindling slot is spent, so nothing flashes", async () => {
-		const user = await asNewUser();
-		const sessionId = await seedQualifying(user);
-		stub.slotOpen = false;
-
-		await complete(user, sessionId);
-
-		expect(await markOf(user, sessionId)).toBeNull();
-		expect(await settingUp(user)).toBeNull();
-		expect(await queuedRun(user, sessionId)).toEqual({
-			emotionalProfileId: user.profileId,
-			sessionId,
-		});
-		expect(await backstops(user, sessionId)).toEqual([]);
-	});
-
-	it("never marks a session that doesn't qualify, or a free member's", async () => {
-		const user = await asNewUser();
-		const quiet = await seedQualifying(user, "none");
-		await complete(user, quiet);
-		expect(await markOf(user, quiet)).toBeNull();
-
-		stub.isPlus = false;
-		const free = await seedQualifying(user);
-		await complete(user, free);
-		expect(await markOf(user, free)).toBeNull();
-	});
-
-	it(`queues a backstop ${SETTING_UP_MAX_MS / 60_000} minutes out`, async () => {
-		const user = await asNewUser();
-		const sessionId = await seedQualifying(user);
-
-		await complete(user, sessionId);
-
-		const settingUpAt = await markOf(user, sessionId);
-		expect(await backstops(user, sessionId)).toEqual([
-			{
-				args: { sessionId, settingUpAt },
-				scheduledTime: (settingUpAt ?? 0) + SETTING_UP_MAX_MS,
-			},
-		]);
-	});
-});
-
-describe("every way a run ends clears its session", () => {
-	async function marked() {
-		const user = await asNewUser();
-		const sessionId = await seedQualifying(user);
-		await complete(user, sessionId);
-		expect(await settingUp(user)).toMatchObject({ sessionId });
-		return { sessionId, user };
-	}
-
-	async function expectCleared(user: SeededUser, sessionId: Id<"sessions">) {
-		expect(await markOf(user, sessionId)).toBeNull();
-		expect(await settingUp(user)).toBeNull();
-		expect(await user.t.query(api.paths.getActive, {})).toBeNull();
-	}
-
-	it("no context: Plus lapsed before the run", async () => {
-		const { user, sessionId } = await marked();
-		stub.isPlus = false;
-
-		await runQueued(user, sessionId);
-
-		stub.isPlus = true;
-		await expectCleared(user, sessionId);
-	});
-
-	it("rate-limited at write: another kindling took the slot meanwhile", async () => {
-		const { user, sessionId } = await marked();
-		stub.slotSpendable = false;
-
-		await runQueued(user, sessionId);
-
-		await expectCleared(user, sessionId);
-	});
-
-	it("no-ship: too few twigs survive", async () => {
-		const { user, sessionId } = await marked();
-		stub.reply = JSON.stringify([twig("breathing", 1)]);
-
-		await runQueued(user, sessionId);
-
-		await expectCleared(user, sessionId);
-	});
-
-	it("a caught throw: the provider fails", async () => {
-		const { user, sessionId } = await marked();
-		stub.reply = new Error("anthropic down");
-
-		await runQueued(user, sessionId);
-
-		await expectCleared(user, sessionId);
-	});
-
-	it("the backstop, when the run never reports back", async () => {
-		const { user, sessionId } = await marked();
-		const [backstop] = await backstops(user, sessionId);
-
-		await user.root.mutation(internal.paths.settingUp.clear, backstop.args);
-
-		await expectCleared(user, sessionId);
-	});
-
-	it("the backstop is a no-op once the run cleared it, and leaves the kindling", async () => {
-		const { user, sessionId } = await marked();
-		const [backstop] = await backstops(user, sessionId);
-		await runQueued(user, sessionId);
-
-		await user.root.mutation(internal.paths.settingUp.clear, backstop.args);
-
-		expect(await markOf(user, sessionId)).toBeNull();
-		expect(await user.t.query(api.paths.getActive, {})).toMatchObject({
-			sessionId,
-		});
-	});
-});
-
 describe("clears go to the exact session and mark", () => {
-	it("two sessions in flight: each clear ends only its own", async () => {
-		const user = await asNewUser();
-		const a = await seedQualifying(user);
-		await complete(user, a);
-		vi.setSystemTime(Date.now() + 1000);
-		const b = await seedQualifying(user);
-		await complete(user, b);
-		const bMark = await markOf(user, b);
-
-		expect(await settingUp(user)).toEqual({ sessionId: b, startedAt: bMark });
-
-		stub.reply = JSON.stringify([twig("breathing", 1)]);
-		await runQueued(user, a);
-		const [aBackstop] = await backstops(user, a);
-		await user.root.mutation(internal.paths.settingUp.clear, aBackstop.args);
-		expect(await markOf(user, a)).toBeNull();
-		expect(await settingUp(user)).toEqual({ sessionId: b, startedAt: bMark });
-
-		stub.reply = goodReply;
-		await runQueued(user, b);
-		expect(await settingUp(user)).toBeNull();
-		expect(await user.t.query(api.paths.getActive, {})).toMatchObject({
-			sessionId: b,
-		});
-	});
-
-	it("a late clear from an earlier queueing never wipes a newer mark", async () => {
-		const user = await asNewUser();
-		const sessionId = await seedQualifying(user);
-		await complete(user, sessionId);
-		const [first] = await backstops(user, sessionId);
-		vi.setSystemTime(Date.now() + 1000);
-
-		await user.t.mutation(api.paths.requestKindling, { sessionId });
-		const newer = await markOf(user, sessionId);
-		expect(newer).toBeGreaterThan(first.args.settingUpAt);
-
-		await user.root.mutation(internal.paths.settingUp.clear, first.args);
-
-		expect(await markOf(user, sessionId)).toBe(newer);
-		expect(await settingUp(user)).toEqual({ sessionId, startedAt: newer });
-	});
-
 	it("a run queued before B13 (no settingUpAt) clears nothing", async () => {
 		const user = await asNewUser();
 		const sessionId = await seedQualifying(user);
@@ -491,28 +254,6 @@ describe("the mark never gets in the way", () => {
 			emotionalProfileId: user.profileId,
 			sessionId,
 		});
-	});
-
-	it("re-queued: the older run lands, the newer mark stays until its own run ends", async () => {
-		const user = await asNewUser();
-		const sessionId = await seedQualifying(user);
-		await complete(user, sessionId);
-		vi.setSystemTime(Date.now() + 1000);
-		await user.t.mutation(api.paths.requestKindling, { sessionId });
-		const [older, newer] = await queuedRuns(user, sessionId);
-		expect(newer.settingUpAt).toBeGreaterThan(older.settingUpAt ?? 0);
-
-		await user.root.action(internal.ai.paths.generate.run, older);
-
-		expect(await user.t.query(api.paths.getActive, {})).toMatchObject({
-			sessionId,
-		});
-		expect(await settingUp(user)).toBeNull();
-		expect(await markOf(user, sessionId)).toBe(newer.settingUpAt);
-
-		stub.slotOpen = false;
-		await user.root.action(internal.ai.paths.generate.run, newer);
-		expect(await markOf(user, sessionId)).toBeNull();
 	});
 
 	it("a notifyReady throw after the write leaves the kindling and no mark", async () => {

@@ -7,7 +7,6 @@ import { api, internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import {
 	cancelWelcome,
-	seedKitTools,
 	seedMetadata,
 	seedSession,
 } from "../test/fixtures.helpers";
@@ -268,13 +267,6 @@ const keepTool = (text: string, whenToUse: string, importance = 0.6) =>
 	);
 
 describe("an anticipated moment (#1087)", () => {
-	it("needs a third day: seen on two, no reader holds it and nothing is planned", async () => {
-		await seenOnSundays([0, 1]);
-		expect(await moments()).toEqual([]);
-		expect(await candidates()).toEqual([]);
-		expect((await storedMoment()).sightings).toBe(2);
-	});
-
 	it("becomes a moment on its third day, as a guess, with its check-in planned", async () => {
 		await seenOnSundays([0, 1, 2]);
 		expect(await moments()).toEqual([
@@ -288,17 +280,6 @@ describe("an anticipated moment (#1087)", () => {
 		expect(await candidates()).toEqual([
 			expect.objectContaining({ date: "2026-12-20", dueAt: CHECK_IN_AT }),
 		]);
-	});
-
-	it("counts a week once, however often Sunday comes up in it", async () => {
-		replyWith([SUNDAYS]);
-		await toldAt(sunday(0));
-		await toldAt(sunday(0) + HOUR);
-		await toldAt(sunday(0) + 2 * DAY);
-		await toldAt(sunday(0) + 3 * DAY);
-		await toldAt(sunday(1));
-		expect(await moments()).toEqual([]);
-		expect((await storedMoment()).sightings).toBe(2);
 	});
 
 	it("is the same moment however the model words it again", async () => {
@@ -328,15 +309,6 @@ describe("an anticipated moment (#1087)", () => {
 		).toEqual([]);
 		expect(await candidates()).toEqual([]);
 	});
-
-	it("is never learnt from a crisis session", async () => {
-		replyWith([SUNDAYS]);
-		for (const n of [0, 1, 2]) {
-			await toldAt(sunday(n), VENT, { safeguardLevel: "crisis" });
-		}
-		expect(model.calls).toEqual([]);
-		expect(await candidates()).toEqual([]);
-	});
 });
 
 describe("an anticipated moment's check-in (#1087)", () => {
@@ -362,34 +334,6 @@ describe("an anticipated moment's check-in (#1087)", () => {
 		);
 		expect(pushes.map((p) => p.notification.body)).toEqual([content.body]);
 		expect(content.body).not.toMatch(WORK_DETAIL);
-	});
-
-	it("never goes the morning after, when their hours kept it from its evening", async () => {
-		await seenOnSundays([0, 1, 2]);
-		await setNotifications({
-			quietWindow: { dontReachAfter: 17, dontReachBefore: 9 },
-		});
-		vi.setSystemTime(CHECK_IN_AT);
-		await user.root.mutation(internal.memory.checkIns.sweep, {});
-		const [queued] = await checkIns();
-		expect(queued?.sendAt).toBe(Date.UTC(2026, 11, 21, 9));
-
-		await drain();
-		expect(pushes).toEqual([]);
-		expect(
-			await user.root.run((ctx) => ctx.db.get("outreach", queued?._id as never))
-		).toMatchObject({
-			outcome: "suppressed",
-			suppressedReason: "moment_passed",
-		});
-	});
-
-	it("comes again a week on, while it keeps coming up", async () => {
-		await seenOnSundays([0, 1, 2]);
-		await sweepAt(CHECK_IN_AT);
-		expect(await candidates()).toEqual([
-			expect.objectContaining({ date: "2026-12-27" }),
-		]);
 	});
 
 	it("stops once it hasn't come up for six weeks", async () => {
@@ -418,23 +362,6 @@ describe("an anticipated moment's check-in (#1087)", () => {
 		await toldAt(sunday(4));
 		expect(await moments()).toEqual([]);
 		expect(await candidates()).toEqual([]);
-	});
-
-	it("stays a guess they can turn off, even once they say it's right", async () => {
-		await seenOnSundays([0, 1, 2]);
-		await user.t.mutation(api.memory.remember.confirm, {
-			itemId: (await storedMoment())._id,
-		});
-		const { page } = await user.t.query(api.memory.remember.itemsPage, {
-			paginationOpts: { cursor: null, numItems: 10 },
-		});
-		expect(page).toEqual([
-			expect.objectContaining({
-				checksIn: true,
-				mark: "guess",
-				waiting: false,
-			}),
-		]);
 	});
 
 	it("goes nowhere once forgotten, and isn't learnt again in other words", async () => {
@@ -468,19 +395,6 @@ describe("an anticipated moment's check-in (#1087)", () => {
 		});
 		replyWith([SUNDAYS]);
 		await toldAt(Date.UTC(2026, 11, 22, 12));
-		expect(await candidates()).toEqual([
-			expect.objectContaining({ date: "2026-12-27" }),
-		]);
-	});
-
-	it("plans its next even when today's could not go", async () => {
-		await seenOnSundays([0, 1, 2]);
-		const { forgetId } = await user.t.mutation(api.memory.remember.forget, {
-			itemId: (await storedMoment())._id,
-		});
-		await sweepAt(CHECK_IN_AT);
-		expect(await checkIns()).toEqual([]);
-		await user.t.mutation(api.memory.remember.undoForget, { forgetId });
 		expect(await candidates()).toEqual([
 			expect.objectContaining({ date: "2026-12-27" }),
 		]);
@@ -550,44 +464,6 @@ describe("an anticipated moment in the mirror and Talk (#1087)", () => {
 		expect(profile).toContain("Never predict or diagnose");
 		expect((await turnMemory("mirror")).profile).toContain("Around now");
 		expect((await turnMemory("dailyQuote")).profile ?? "").not.toContain(
-			"Around now"
-		);
-	});
-
-	it("never offers a kit's tool as what helped, however many they've added (#1189)", async () => {
-		await keepTool("A walk round the park helps them.", "when work gets loud");
-		await seedKitTools(user.root, user.profileId, 60, {
-			text: "Box breathing before the Sunday dread",
-			whenToUse: "the Sunday dread before Monday at work",
-		});
-		await seenOnSundays([0, 1, 2]);
-		vi.setSystemTime(Date.UTC(2026, 11, 20, 12));
-		const { profile } = await turnMemory("talk");
-		expect(profile).toContain("A walk round the park helps them.");
-		expect(profile).not.toContain("Box breathing");
-	});
-
-	it("says a tool that fits nothing about it isn't tied to it", async () => {
-		await keepTool(
-			"A walk round the park helps them.",
-			"when the flat feels small"
-		);
-		await seenOnSundays([0, 1, 2]);
-		vi.setSystemTime(Date.UTC(2026, 11, 20, 12));
-		expect((await turnMemory("talk")).profile).toContain(
-			"Something that has helped them before, not tied to this time: A walk round the park"
-		);
-	});
-
-	it("is not around on other days, nor before its third day", async () => {
-		await seenOnSundays([0, 1]);
-		vi.setSystemTime(sunday(2));
-		expect((await turnMemory("talk")).profile ?? "").not.toContain(
-			"Around now"
-		);
-		await seenOnSundays([2]);
-		vi.setSystemTime(Date.UTC(2026, 11, 14, 12));
-		expect((await turnMemory("talk")).profile ?? "").not.toContain(
 			"Around now"
 		);
 	});

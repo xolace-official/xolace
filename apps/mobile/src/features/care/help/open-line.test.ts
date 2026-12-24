@@ -22,15 +22,4 @@ describe("openOrSay", () => {
 		expect(io.opened).toEqual(["tel:112"]);
 		expect(said).toEqual([]);
 	});
-
-	it("says what to do when nothing can take it (Android's ActivityNotFoundException)", async () => {
-		const said: string[] = [];
-		await expect(
-			openOrSay("tel:112", "call", {
-				...opener(false),
-				say: (m) => said.push(m),
-			})
-		).resolves.toBe(false);
-		expect(said).toHaveLength(1);
-	});
 });

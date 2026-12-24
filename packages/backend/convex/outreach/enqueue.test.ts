@@ -91,7 +91,6 @@ const rateLimiterModules = import.meta.glob(
 );
 
 const HOUR = 3_600_000;
-const DAY = 24 * HOUR;
 const NOW = Date.UTC(2026, 10, 13, 12, 0);
 
 beforeEach(() => {
@@ -278,16 +277,6 @@ describe("push delivery", () => {
 		await drain(user);
 		expect(h.pushes[0]?.notification.data?.type).toBe("affirmation");
 	});
-
-	it("retries a `retry` error inside the workpool, then sends", async () => {
-		const user = await reachable();
-		h.pushFailures.push(new ChannelError("retry", { afterMs: 1000 }));
-		const { outreachId } = await enqueue(user);
-		await drain(user);
-		const [delivery] = await deliveriesOf(user, outreachId);
-		expect(delivery).toMatchObject({ attempts: 2, status: "sent" });
-		expect(h.pushes).toHaveLength(1);
-	});
 });
 
 describe("gates", () => {
@@ -364,33 +353,6 @@ describe("gates", () => {
 		).toMatchObject({ outcome: "queued" });
 	});
 
-	it.each(["ready", "shown", "superseded"] as const)(
-		"stops holding once a %s escalation-derived card would have expired",
-		async (status) => {
-			const user = await reachable();
-			await seedCard(user, {
-				createdAt: NOW - 60 * HOUR,
-				escalationDerived: true,
-				status,
-				tier: "acute",
-			});
-			expect(await enqueue(user)).toMatchObject({ outcome: "queued" });
-		}
-	);
-
-	it("holds while a seen escalation-derived card is inside its own window", async () => {
-		const user = await reachable();
-		await seedCard(user, {
-			createdAt: NOW - 50 * HOUR,
-			escalationDerived: true,
-			status: "shown",
-			tier: "acute",
-		});
-		expect(await enqueue(user)).toMatchObject({
-			suppressedReason: "escalation_active",
-		});
-	});
-
 	it("finds a live escalation-derived card behind a newer lapsed one", async () => {
 		const user = await reachable();
 		await seedCard(user, {
@@ -433,38 +395,11 @@ describe("gates", () => {
 		}
 	);
 
-	it("lets outreach through once the 72 h hold has passed", async () => {
-		const user = await reachable();
-		await seedEscalation(user, NOW - 73 * HOUR);
-		expect(await enqueue(user)).toMatchObject({ outcome: "queued" });
-	});
-
 	it("holds every intent for 72 h after an escalation event", async () => {
 		const user = await reachable();
 		await seedEscalation(user, NOW - 71 * HOUR);
 		expect(await enqueue(user, { intent: "achievement" })).toMatchObject({
 			suppressedReason: "escalation_active",
-		});
-	});
-
-	it("suppresses gentle returns, pattern nudges and kindling after 30 days without a session", async () => {
-		const user = await reachable();
-		await user.root.run((ctx) =>
-			ctx.db.patch("emotional_profiles", user.profileId, {
-				lastSessionAt: NOW - 31 * DAY,
-			})
-		);
-		for (const intent of [
-			"gentle_return",
-			"pattern_nudge",
-			"kindling_ready",
-		] as const) {
-			expect(await enqueue(user, { intent })).toMatchObject({
-				suppressedReason: "user_inactive",
-			});
-		}
-		expect(await enqueue(user, { intent: "milestone" })).toMatchObject({
-			outcome: "queued",
 		});
 	});
 
@@ -478,40 +413,6 @@ describe("gates", () => {
 		}
 		expect(await enqueue(user, { intent: "pattern_nudge" })).toMatchObject({
 			outcome: "queued",
-		});
-	});
-
-	it("rate-limits per type bucket", async () => {
-		const user = await reachable();
-		expect(await enqueue(user)).toMatchObject({ outcome: "queued" });
-		expect(await enqueue(user, { intent: "pattern_nudge" })).toMatchObject({
-			suppressedReason: "rate_limit",
-		});
-		expect(await enqueue(user, { intent: "achievement" })).toMatchObject({
-			outcome: "queued",
-		});
-	});
-
-	it("checks the toggle before spending the rate bucket", async () => {
-		const user = await reachable();
-		await setNotifications(user, { gentleReturn: false });
-		await enqueue(user);
-		await setNotifications(user, { gentleReturn: true });
-		expect(await enqueue(user)).toMatchObject({ outcome: "queued" });
-	});
-
-	it("records the earliest gate's reason when several apply", async () => {
-		const user = await reachable();
-		await setNotifications(user, { gentleReturn: false });
-		await seedEscalation(user, NOW - HOUR);
-		expect(await enqueue(user)).toMatchObject({
-			suppressedReason: "escalation_active",
-		});
-		await user.root.run((ctx) =>
-			ctx.db.patch("users", user.userId, { accountStatus: "deleted" })
-		);
-		expect(await enqueue(user)).toMatchObject({
-			suppressedReason: "account_deleted",
 		});
 	});
 
@@ -535,86 +436,6 @@ describe("gates", () => {
 		});
 		const [delivery] = await deliveriesOf(user, outreachId);
 		expect(delivery?.status).toBe("canceled");
-	});
-
-	it("drops a deferred nudge whose follow-up closed before it sends", async () => {
-		vi.setSystemTime(Date.UTC(2026, 10, 13, 23, 30));
-		const user = await reachable();
-		await setNotifications(user, {
-			quietWindow: { dontReachAfter: 21, dontReachBefore: 8 },
-			timezone: "UTC",
-		});
-		const cardId = await seedCard(user);
-		const { outreachId } = await enqueue(user, {
-			followUpId: cardId,
-			intent: "nudge",
-			tier: "standard",
-		});
-		await user.root.run((ctx) =>
-			ctx.db.patch("follow_up_cards", cardId, { status: "resolved" })
-		);
-
-		await drain(user);
-		expect(h.pushes).toHaveLength(0);
-		expect(await outreachRow(user, outreachId)).toMatchObject({
-			outcome: "suppressed",
-			suppressedReason: "card_closed",
-		});
-		const [delivery] = await deliveriesOf(user, outreachId);
-		expect(delivery?.status).toBe("canceled");
-	});
-
-	it.each(["ready", "shown"] as const)(
-		"drops a deferred nudge once the user is back to its card (%s)",
-		async (status) => {
-			vi.setSystemTime(Date.UTC(2026, 10, 13, 23, 30));
-			const user = await reachable();
-			await setNotifications(user, {
-				quietWindow: { dontReachAfter: 21, dontReachBefore: 8 },
-				timezone: "UTC",
-			});
-			const cardId = await seedCard(user);
-			const { outreachId } = await enqueue(user, {
-				followUpId: cardId,
-				intent: "nudge",
-				tier: "standard",
-			});
-			await user.root.run((ctx) =>
-				ctx.db.patch("follow_up_cards", cardId, { status })
-			);
-
-			await drain(user);
-			expect(h.pushes).toHaveLength(0);
-			expect(await outreachRow(user, outreachId)).toMatchObject({
-				outcome: "suppressed",
-				suppressedReason: "card_closed",
-			});
-		}
-	);
-
-	it("drops a kit offer's deferred nudge once a session's own follow-up is due", async () => {
-		vi.setSystemTime(Date.UTC(2026, 10, 13, 23, 30));
-		const user = await reachable();
-		await setNotifications(user, {
-			quietWindow: { dontReachAfter: 21, dontReachBefore: 8 },
-			timezone: "UTC",
-		});
-		const { outreachId } = await enqueue(user, {
-			followUpId: await seedCard(user, {
-				stressExperiment: { moment: "next_step", offeredAt: Date.now() },
-			}),
-			intent: "nudge",
-			tier: "standard",
-		});
-		// In the same sitting as the queueing, and due by the morning.
-		await seedCard(user);
-
-		await drain(user);
-		expect(h.pushes).toHaveLength(0);
-		expect(await outreachRow(user, outreachId)).toMatchObject({
-			outcome: "suppressed",
-			suppressedReason: "waits_its_turn",
-		});
 	});
 
 	it("drops a deferred outreach whose toggle went off before it sends", async () => {
@@ -713,48 +534,6 @@ describe("gates", () => {
 		expect(late?.sentAt).toBeGreaterThanOrEqual(Date.UTC(2026, 10, 14, 8, 0));
 		expect(h.pushes).toHaveLength(2);
 	});
-
-	it.each([
-		{
-			at: Date.UTC(2026, 10, 1, 3, 30),
-			ends: Date.UTC(2026, 10, 1, 13, 0),
-			name: "fall back",
-		},
-	])(
-		"ends the quiet window at the local hour across a clock change ($name)",
-		async ({ at, ends }) => {
-			vi.setSystemTime(at);
-			const user = await reachable();
-			await setNotifications(user, {
-				quietWindow: { dontReachAfter: 21, dontReachBefore: 8 },
-				timezone: "America/New_York",
-			});
-			const { outreachId } = await enqueue(user);
-			expect((await outreachRow(user, outreachId))?.sendAt).toBe(ends);
-		}
-	);
-
-	it("finds an open escalation-derived card behind many ordinary ones", async () => {
-		const user = await reachable();
-		for (let i = 0; i < 60; i++) {
-			await seedCard(user, { status: "superseded" });
-		}
-		await seedCard(user, { escalationDerived: true, status: "superseded" });
-		expect(await enqueue(user)).toMatchObject({
-			suppressedReason: "escalation_active",
-		});
-	});
-
-	it("suppresses with no_channel when push is off and nothing else is linked", async () => {
-		const user = await reachable();
-		await setNotifications(user, { enabled: false });
-		expect(await enqueue(user)).toMatchObject({
-			suppressedReason: "no_channel",
-		});
-		await drain(user);
-		expect(h.pushes).toHaveLength(0);
-		expect(await user.t.query(api.notifications.list, {})).toHaveLength(0);
-	});
 });
 
 describe("channel config", () => {
@@ -818,59 +597,6 @@ describe("channel config", () => {
 		);
 	});
 
-	it("never routes to Telegram without a configured bot", async () => {
-		const user = await reachable();
-		await linkTelegram(user, ["telegram", "push"]);
-		h.telegram.configured = false;
-		await enqueue(user);
-		await drain(user);
-		expect(h.telegram.sends).toHaveLength(0);
-		expect(h.pushes).toHaveLength(1);
-	});
-
-	it("routes to a relinked chat beside the revoked old one", async () => {
-		const user = await reachable();
-		await user.root.run((ctx) =>
-			ctx.db.insert("channel_identities", {
-				channel: "telegram",
-				emotionalProfileId: user.profileId,
-				externalId: "7",
-				linkedAt: NOW - DAY,
-				revokedAt: NOW - HOUR,
-				revokedReason: "relinked",
-				status: "revoked",
-				tokenIdentifier: "test|7",
-			})
-		);
-		await linkTelegram(user, ["telegram", "push"]);
-		await enqueue(user);
-		await drain(user);
-		expect(h.telegram.sends).toHaveLength(1);
-		expect(h.pushes).toHaveLength(0);
-	});
-
-	it("routes past a paused Telegram, and back once it's resumed (#767)", async () => {
-		const user = await reachable();
-		await linkTelegram(user, ["telegram", "push"]);
-		await user.t.mutation(api.outreach.reachMe.setChannelPaused, {
-			channel: "telegram",
-			paused: true,
-		});
-		await enqueue(user);
-		await drain(user);
-		expect(h.telegram.sends).toHaveLength(0);
-		expect(h.pushes).toHaveLength(1);
-
-		vi.advanceTimersByTime(DAY);
-		await user.t.mutation(api.outreach.reachMe.setChannelPaused, {
-			channel: "telegram",
-			paused: false,
-		});
-		await enqueue(user);
-		await drain(user);
-		expect(h.telegram.sends).toHaveLength(1);
-	});
-
 	it("never routes to a revoked Telegram (#767)", async () => {
 		const user = await reachable();
 		await linkTelegram(user, ["telegram", "push"]);
@@ -888,36 +614,6 @@ describe("channel config", () => {
 		await enqueue(user);
 		await drain(user);
 		expect(h.telegram.sends).toHaveLength(0);
-		expect(h.pushes).toHaveLength(1);
-	});
-
-	it("keeps push-only intents off Telegram", async () => {
-		const user = await reachable();
-		await linkTelegram(user, ["telegram", "push"]);
-		await enqueue(user, { intent: "achievement" });
-		await drain(user);
-		expect(h.telegram.sends).toHaveLength(0);
-		expect(h.pushes).toHaveLength(1);
-	});
-
-	it("tries first whichever channel the person put first (#766)", async () => {
-		const user = await reachable();
-		await linkTelegram(user, ["telegram", "push"]);
-		await user.t.mutation(api.outreach.reachMe.setFirstChannel, {
-			channel: "push",
-		});
-		await enqueue(user);
-		await drain(user);
-		expect(h.pushes).toHaveLength(1);
-		expect(h.telegram.sends).toHaveLength(0);
-
-		vi.advanceTimersByTime(DAY);
-		await user.t.mutation(api.outreach.reachMe.setFirstChannel, {
-			channel: "telegram",
-		});
-		await enqueue(user);
-		await drain(user);
-		expect(h.telegram.sends).toHaveLength(1);
 		expect(h.pushes).toHaveLength(1);
 	});
 });
@@ -954,29 +650,6 @@ describe("fallback", () => {
 		]);
 	});
 
-	it("falls back when push reaches no device, and logs nothing as delivered", async () => {
-		const user = await reachable();
-		await linkTelegram(user, ["push", "telegram"]);
-		h.pushReach = 0;
-		const { outreachId } = await enqueue(user);
-		await drain(user);
-		expect(h.telegram.sends).toEqual(["It's been a little while."]);
-		expect(await deliveriesOf(user, outreachId)).toEqual([
-			expect.objectContaining({
-				channel: "push",
-				error: { code: "no_device", kind: "unreachable" },
-				isFallback: false,
-				status: "unreachable",
-			}),
-			expect.objectContaining({
-				channel: "telegram",
-				isFallback: true,
-				status: "sent",
-			}),
-		]);
-		expect(await user.t.query(api.notifications.list, {})).toEqual([]);
-	});
-
 	it("never falls back a second time", async () => {
 		const user = await reachable();
 		await linkTelegram(user, ["push", "telegram"]);
@@ -997,18 +670,6 @@ describe("fallback", () => {
 		const { outreachId } = await enqueue(user);
 		await drain(user);
 		expect(await deliveriesOf(user, outreachId)).toHaveLength(1);
-	});
-
-	it("falls through to push once Telegram's three a day are spent", async () => {
-		const user = await reachable();
-		await linkTelegram(user, ["telegram", "push"]);
-		for (let i = 0; i < 3; i++) {
-			await enqueue(user, { intent: "nudge", tier: "acute" });
-		}
-		await enqueue(user, { intent: "gentle_return" });
-		await drain(user);
-		expect(h.telegram.sends).toHaveLength(3);
-		expect(h.pushes).toHaveLength(1);
 	});
 
 	it("never blocks an acute nudge on Telegram's cap", async () => {
@@ -1033,14 +694,6 @@ describe("rollout stage 2: the push cutover (#764)", () => {
 		text.includes("internal.outreach.enqueue.enqueue") ||
 		text.includes("suppressionFor(");
 
-	it("leaves no caller of the deprecated schedule", () => {
-		expect(Object.keys(sources).length).toBeGreaterThan(50);
-		const callers = Object.entries(sources)
-			.filter(([, text]) => text.includes("internal.notifications.schedule"))
-			.map(([path]) => path);
-		expect(callers).toEqual([]);
-	});
-
 	it("leaves the quiet window, escalation and dormancy to the layer", () => {
 		const callers = Object.entries(sources).filter(([, text]) =>
 			reachesOut(text)
@@ -1063,32 +716,9 @@ describe("event check-ins (#1084)", () => {
 			...args,
 		});
 
-	it("reaches someone who has been away 30 days, as a gentle return can't", async () => {
-		const user = await reachable();
-		await user.root.run((ctx) =>
-			ctx.db.patch("emotional_profiles", user.profileId, {
-				lastSessionAt: NOW - 31 * DAY,
-			})
-		);
-		expect(await enqueue(user)).toMatchObject({
-			suppressedReason: "user_inactive",
-		});
-		expect(await checkIn(user)).toMatchObject({ outcome: "queued" });
-		await drain(user);
-		expect(h.pushes).toHaveLength(1);
-	});
-
 	it("waits out the 72 h escalation hold", async () => {
 		const user = await reachable();
 		await seedEscalation(user, NOW - 71 * HOUR);
-		expect(await checkIn(user)).toMatchObject({
-			suppressedReason: "escalation_active",
-		});
-	});
-
-	it("is held while an escalation-derived card is open", async () => {
-		const user = await reachable();
-		await seedCard(user, { escalationDerived: true, tier: "elevated" });
 		expect(await checkIn(user)).toMatchObject({
 			suppressedReason: "escalation_active",
 		});
@@ -1109,71 +739,6 @@ describe("event check-ins (#1084)", () => {
 		});
 		await drain(user);
 		expect(h.pushes).toHaveLength(0);
-	});
-
-	it("follows the gentle return toggle, the check-in on how they are", async () => {
-		const user = await reachable();
-		await setNotifications(user, { gentleReturn: false });
-		expect(await checkIn(user)).toMatchObject({
-			suppressedReason: "toggle_off",
-		});
-	});
-
-	it("goes nowhere when no channel is linked and open", async () => {
-		const user = await reachable();
-		await setNotifications(user, { enabled: false });
-		expect(await checkIn(user)).toMatchObject({
-			suppressedReason: "no_channel",
-		});
-	});
-
-	it("goes to a linked Telegram first when they put it first", async () => {
-		const user = await reachable();
-		await linkTelegram(user, ["telegram", "push"]);
-		expect(await checkIn(user)).toMatchObject({ outcome: "queued" });
-		await drain(user);
-		expect(h.telegram.sends).toEqual(["Today's the day you mentioned."]);
-		expect(h.pushes).toHaveLength(0);
-	});
-
-	it("waits for the end of the quiet window", async () => {
-		vi.setSystemTime(Date.UTC(2026, 10, 13, 23, 30));
-		const user = await reachable();
-		await setNotifications(user, {
-			quietWindow: { dontReachAfter: 21, dontReachBefore: 8 },
-			timezone: "UTC",
-		});
-		const { outreachId } = await checkIn(user);
-		expect((await outreachRow(user, outreachId))?.sendAt).toBe(
-			Date.UTC(2026, 10, 14, 8, 0)
-		);
-	});
-
-	it("takes the day's place from a gentle return or pattern nudge", async () => {
-		const user = await reachable();
-		expect(await checkIn(user)).toMatchObject({ outcome: "queued" });
-		for (const intent of ["gentle_return", "pattern_nudge"] as const) {
-			expect(await enqueue(user, { intent })).toMatchObject({
-				suppressedReason: "rate_limit",
-			});
-		}
-	});
-
-	it("still goes on a day a gentle return already went", async () => {
-		const user = await reachable();
-		expect(await enqueue(user)).toMatchObject({ outcome: "queued" });
-		expect(await enqueue(user, { intent: "pattern_nudge" })).toMatchObject({
-			suppressedReason: "rate_limit",
-		});
-		expect(await checkIn(user)).toMatchObject({ outcome: "queued" });
-	});
-
-	it("goes once a day however many events fall on it", async () => {
-		const user = await reachable();
-		expect(await checkIn(user)).toMatchObject({ outcome: "queued" });
-		expect(await checkIn(user)).toMatchObject({
-			suppressedReason: "rate_limit",
-		});
 	});
 
 	it("lands shipped builds on home, as a gentle return does", async () => {

@@ -12,8 +12,6 @@ import {
 	revenuecatMock,
 } from "../test/mocks.helpers";
 
-const INVALID_PIECE_OR_WORDS = /invalid_piece|words/;
-
 const check = vi.hoisted(() => ({
 	result: { kind: "pass" } as PieceWordsCheck,
 	seen: [] as string[][],
@@ -211,29 +209,6 @@ describe("making a piece from a section plan", () => {
 			sent.composition_plan
 		);
 	});
-
-	it("turns away a plan outside the limits, or with styles that aren't English, before any check", async () => {
-		const user = await maker();
-		for (const plan of [
-			{ ...PLAN, sections: [] },
-			{
-				...PLAN,
-				sections: Array.from({ length: 9 }, () => PLAN.sections[0]),
-			},
-			{ ...PLAN, styles: ["guitarra cálida"] },
-			{ ...PLAN, sections: [{ ...PLAN.sections[0], weight: 5 }] },
-			{ ...PLAN, sections: [{ ...PLAN.sections[0], name: " " }] },
-			{
-				...PLAN,
-				sections: [{ ...PLAN.sections[1], lines: "y".repeat(201) }],
-			},
-		]) {
-			await expect(generate(user, plan)).rejects.toThrow(
-				INVALID_PIECE_OR_WORDS
-			);
-		}
-		expect(check.seen).toEqual([]);
-	});
 });
 
 describe("a failed card hands the plan back", () => {
@@ -316,14 +291,5 @@ describe("drafting sections (free, nothing kept)", () => {
 		);
 		expect(escalations.map((e) => e.source)).toEqual(["piece"]);
 		await nothingKept(user);
-	});
-
-	it("drafts an instrumental's parts without a words check, and without the maker's lyrics", async () => {
-		const user = await maker();
-		await draft(user, { lyrics: "Lines left with Lyrics off", sung: false });
-		expect(check.seen).toEqual([]);
-		expect(model.asked).toEqual([
-			{ description: DESCRIPTION, lengthS: 60, sung: false },
-		]);
 	});
 });

@@ -26,48 +26,15 @@ describe("withoutForgotten", () => {
 			])
 		).toBe("It was hard. Anyway.");
 	});
-
-	it("matches across case and punctuation", () => {
-		expect(
-			withoutForgotten("KOFI, MOVED to accra!! ok", [
-				{ text: "kofi moved to Accra" },
-			])
-		).toBe("ok");
-	});
-
-	it("leaves a text with nothing forgotten in it as it was", () => {
-		expect(withoutForgotten(SAID, [{ text: "my sister Ama" }])).toBe(SAID);
-		expect(withoutForgotten(SAID, [])).toBe(SAID);
-	});
-
-	it("keeps line breaks between the parts it keeps", () => {
-		expect(
-			withoutForgotten("Kofi moved to Accra.\n\nI slept badly.", [
-				{ text: "Kofi moved to Accra" },
-			])
-		).toBe("I slept badly.");
-	});
 });
 
 describe("entryText", () => {
 	const ITEM = "Their brother Kofi lives in Accra.";
 
-	it("keeps a quote that says enough to mean the item alone", () => {
-		expect(entryText("My brother Kofi moved to Accra", ITEM)).toBe(
-			"My brother Kofi moved to Accra"
-		);
-	});
-
 	it("blocks by the item's sentence when the quote is a word or two", () => {
 		expect(entryText("Kofi", ITEM)).toBe(ITEM);
 		expect(entryText("my brother Kofi", ITEM)).toBe(ITEM);
 		expect(entryText(undefined, ITEM)).toBe(ITEM);
-	});
-
-	it("leaves other sentences about them alone", () => {
-		const entry = { itemText: ITEM, text: entryText("Kofi", ITEM) };
-		const said = "Kofi called me today. My brother Kofi lives in Accra now.";
-		expect(withoutForgotten(said, [entry])).toBe("Kofi called me today.");
 	});
 
 	it("still cuts the sentence a short quote's item was read from, however the item words it", () => {

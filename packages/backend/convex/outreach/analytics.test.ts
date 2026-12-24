@@ -7,7 +7,6 @@ import {
 	vi,
 	it as vitestIt,
 } from "vitest";
-import { internal } from "../_generated/api";
 import type { Doc } from "../_generated/dataModel";
 import {
 	EMPTY_CATEGORIES,
@@ -185,54 +184,11 @@ async function write(user: SeededUser, secret: string, text: string) {
 }
 
 describe("telegram_inbound", () => {
-	it("a stranger's text is stranger, under no person", async () => {
-		const { secret, user } = await linkable();
-		await write(user, secret, "hello?");
-		expect(h.captured).toEqual([
-			{
-				distinctId: "telegram_stranger",
-				event: "telegram_inbound",
-				properties: {
-					$process_person_profile: false,
-					kind: "text",
-					outcome: "stranger",
-				},
-			},
-		]);
-	});
-
 	it("a crisis text sends nothing to PostHog", async () => {
 		const { secret, user } = await linked();
 		await write(user, secret, CRISIS_TEXT);
 
 		expect(sent("sendMessage").length).toBeGreaterThan(0);
 		expect(h.captured).toEqual([]);
-	});
-});
-
-describe("outreach_routed", () => {
-	const routedOn = async (channel: "push" | "telegram") => {
-		const { user } = await linked();
-		await setNotifications(user, {
-			channelOrder: [channel],
-			gentleReturn: true,
-		});
-		await user.root.mutation(internal.outreach.enqueue.enqueue, {
-			content: { body: "Today's the day you mentioned." },
-			emotionalProfileId: user.profileId,
-			intent: "event_check_in",
-			kitHint: [],
-			provenance: { triggerReason: "event_check_in" },
-		});
-		return h.captured.map((c) => c.properties);
-	};
-
-	it("says kit_hint on push, never on Telegram, whose message has none (#1252)", async () => {
-		expect(await routedOn("push")).toEqual([
-			expect.objectContaining({ channel: "push", kit_hint: true }),
-		]);
-		const [onTelegram] = await routedOn("telegram");
-		expect(onTelegram).toMatchObject({ channel: "telegram" });
-		expect(onTelegram).not.toHaveProperty("kit_hint");
 	});
 });

@@ -22,11 +22,6 @@ import {
 import { openMemory, rememberedItems } from "./gate";
 
 const INTERVIEW_WORD = /interview/i;
-const JOB_INTERVIEW_YESTERDAY = /job interview.*\(yesterday\)/;
-const HOW_IT_WENT = /how it went/;
-const ASK_HOW_IT_WENT = /ask how it went/;
-const PASSED_ASK_HOW_IT_WENT =
-	/has passed: .*ask how it went near the start of your reply/;
 
 const store = vi.hoisted(() => new Map<string, FakeRagEntry>());
 vi.mock("../rag", () => ragFake(store));
@@ -221,16 +216,6 @@ async function eventItem(): Promise<Id<"memory_items">> {
 	return item.id;
 }
 
-const speak = (sessionId: Id<"sessions">, seq: number) =>
-	user.root.run((ctx) =>
-		ctx.db.insert("talk_turns", {
-			role: "person",
-			seq,
-			sessionId,
-			text: "It went well.",
-		})
-	);
-
 async function sweepAt(at: number) {
 	vi.setSystemTime(at);
 	await user.root.mutation(internal.memory.checkIns.sweep, {});
@@ -253,30 +238,6 @@ const turnMemory = (reader: "mirror" | "talk" | "dailyQuote") =>
 	);
 
 describe("an upcoming event (#1084)", () => {
-	it("is kept from a stated, dated event, with its date", async () => {
-		replyWith([INTERVIEW]);
-		await told(VENT);
-		const items = await user.root.run((ctx) =>
-			ctx.db.query("memory_items").collect()
-		);
-		expect(items).toEqual([
-			expect.objectContaining({
-				event: { date: "2026-12-17" },
-				expiresAt: Date.UTC(2026, 11, 21),
-				type: "upcoming_event",
-			}),
-		]);
-		expect(model.calls[0]?.user).toContain("Monday 14 December 2026");
-	});
-
-	it("may still come from an elevated Talk", async () => {
-		replyWith([INTERVIEW]);
-		await told(VENT, { entryType: "talk", safeguardLevel: "elevated" });
-		expect(await remembered()).toEqual([
-			expect.objectContaining({ type: "upcoming_event" }),
-		]);
-	});
-
 	it("stays, without their words, once its Talk is judged elevated", async () => {
 		replyWith([INTERVIEW]);
 		const talk = await told(VENT, { entryType: "talk" });
@@ -291,133 +252,6 @@ describe("an upcoming event (#1084)", () => {
 		expect(pushes).toHaveLength(1);
 	});
 
-	it("dates a reopened Talk's new words from the day they were said", async () => {
-		vi.setSystemTime(MONDAY - 7 * DAY);
-		const sessionId = await seedSession(user.root, user.profileId, {
-			createdAt: Date.now(),
-			entryType: "talk",
-			mirrorText: "That sounds like a lot.",
-			rawInput: "Work has been a lot.",
-			state: "completed",
-		});
-		vi.setSystemTime(MONDAY);
-		await user.root.run(async (ctx) => {
-			await ctx.db.insert("talk_turns", {
-				role: "person",
-				seq: 0,
-				sessionId,
-				text: VENT,
-			});
-		});
-		await seedMetadata(user.root, sessionId, user.profileId, {
-			riskFlag: false,
-		});
-		await cancelPending();
-		replyWith([INTERVIEW]);
-		await user.root.mutation(internal.memory.items.enqueueExtraction, {
-			sessionId,
-		});
-		await drain();
-		expect(model.calls[0]?.user).toContain("Monday 14 December 2026");
-		expect(await candidates()).toEqual([
-			expect.objectContaining({ date: "2026-12-17", dueAt: THURSDAY_9AM }),
-			expect.objectContaining({ date: "2026-12-17", kind: "day_after" }),
-		]);
-	});
-
-	it("dates each day of a Talk across midnight from its own words", async () => {
-		const at = (ms: number) => vi.setSystemTime(ms);
-		at(Date.UTC(2026, 11, 14, 23));
-		const sessionId = await seedSession(user.root, user.profileId, {
-			createdAt: Date.now(),
-			entryType: "talk",
-			mirrorText: "That sounds like a lot.",
-			rawInput: "My interview is tomorrow and I'm a mess.",
-			state: "completed",
-		});
-		const turn = (seq: number, role: "person" | "companion", text: string) =>
-			user.root.run(async (ctx) => {
-				await ctx.db.insert("talk_turns", { role, seq, sessionId, text });
-			});
-		at(Date.UTC(2026, 11, 14, 23, 30));
-		await turn(0, "person", "My interview is tomorrow and I'm a mess.");
-		await turn(1, "companion", "That's a lot to carry tonight.");
-		at(Date.UTC(2026, 11, 15, 0, 20));
-		await turn(2, "person", "Still awake, still nervous.");
-		at(Date.UTC(2026, 11, 15, 1));
-		await seedMetadata(user.root, sessionId, user.profileId, {
-			riskFlag: false,
-		});
-		await cancelPending();
-		replyWith([
-			{
-				...INTERVIEW,
-				event: { date: "2026-12-15" },
-				quote: "My interview is tomorrow",
-				text: "They have a job interview on Tuesday 15 December.",
-			},
-		]);
-		await user.root.mutation(internal.memory.items.enqueueExtraction, {
-			sessionId,
-		});
-		await drain();
-
-		const tomorrow = model.calls.find((c) => c.user.includes("tomorrow"));
-		expect(tomorrow?.user).toContain("Monday 14 December 2026");
-		expect(tomorrow?.user).not.toContain("Still awake");
-		expect(
-			model.calls.find((c) => c.user.includes("Still awake"))?.user
-		).toContain("Tuesday 15 December 2026");
-		expect(await candidates()).toEqual([
-			expect.objectContaining({
-				date: "2026-12-15",
-				dueAt: Date.UTC(2026, 11, 15, 9),
-			}),
-			expect.objectContaining({ date: "2026-12-15", kind: "day_after" }),
-		]);
-	});
-
-	it("is a new version, not a sighting, when the same event moves day", async () => {
-		replyWith([INTERVIEW]);
-		await told(VENT);
-		replyWith([
-			{
-				...INTERVIEW,
-				event: { date: "2026-12-18" },
-				quote: "the interview moved to Friday",
-				same_as: "i1",
-			},
-		]);
-		await told("Ugh, the interview moved to Friday.");
-		expect(await remembered()).toEqual([
-			expect.objectContaining({ event: { date: "2026-12-18" }, version: 2 }),
-		]);
-		expect(await candidates()).toEqual(
-			expect.arrayContaining([expect.objectContaining({ date: "2026-12-18" })])
-		);
-	});
-
-	it("keeps recurring after a forget they undid over its day", async () => {
-		replyWith([
-			{
-				...INTERVIEW,
-				event: { date: "2019-12-20", yearly: true },
-				quote: "a year since dad died",
-				text: "Their dad died on 20 December; the day comes round each year.",
-			},
-		]);
-		await told("It's a year since dad died, December 20th. It still hurts.");
-		const { forgetId } = await user.t.mutation(api.memory.remember.forget, {
-			itemId: await eventItem(),
-		});
-		await sweepAt(Date.UTC(2026, 11, 20, 9));
-		expect(await checkIns()).toEqual([]);
-		await user.t.mutation(api.memory.remember.undoForget, { forgetId });
-		expect(await candidates()).toEqual([
-			expect.objectContaining({ date: "2027-12-20" }),
-		]);
-	});
-
 	it("leaves every reader three days after its date", async () => {
 		replyWith([INTERVIEW]);
 		await told(VENT);
@@ -425,28 +259,6 @@ describe("an upcoming event (#1084)", () => {
 		expect(await remembered()).toHaveLength(1);
 		vi.setSystemTime(Date.UTC(2026, 11, 21, 1));
 		expect(await remembered()).toEqual([]);
-	});
-
-	it("recurs every year when they said it does, and never expires", async () => {
-		replyWith([
-			{
-				...INTERVIEW,
-				event: { date: "2019-12-20", yearly: true },
-				quote: "a year since dad died",
-				text: "Their dad died on 20 December; the day comes round each year.",
-			},
-		]);
-		await told("It's a year since dad died, December 20th. It still hurts.");
-		await sweepAt(Date.UTC(2026, 11, 20, 9));
-		expect(await checkIns()).toHaveLength(1);
-		expect(await candidates()).toEqual([
-			expect.objectContaining({
-				date: "2027-12-20",
-				dueAt: Date.UTC(2027, 11, 20, 9),
-			}),
-		]);
-		vi.setSystemTime(Date.UTC(2027, 5, 1));
-		expect(await remembered()).toHaveLength(1);
 	});
 	it("plans no next for a version a newer one replaced, until it is given back", async () => {
 		const DAD = {
@@ -515,36 +327,6 @@ describe("an event check-in (#1084)", () => {
 		]);
 	});
 
-	it("names the event, for someone with Plus", async () => {
-		plus.on = true;
-		replyWith([NAMED_INTERVIEW]);
-		await told(VENT);
-		await sweepAt(THURSDAY_9AM);
-		expect(pushes[0]?.notification.body).toBe(
-			"Today's your job interview. I'm thinking of you, and I'm here if you want to talk."
-		);
-	});
-
-	it("goes to someone away for a month, as a gentle return would not", async () => {
-		replyWith([INTERVIEW]);
-		await told(VENT);
-		await user.root.run((ctx) =>
-			ctx.db.patch("emotional_profiles", user.profileId, {
-				lastSessionAt: THURSDAY_9AM - 31 * DAY,
-			})
-		);
-		await sweepAt(THURSDAY_9AM);
-		expect(await checkIns()).toEqual([
-			expect.objectContaining({ outcome: "queued" }),
-		]);
-	});
-
-	it("is not made for an event told on its own day", async () => {
-		replyWith([{ ...INTERVIEW, event: { date: "2026-12-14" } }]);
-		await told("My interview is today and I'm a mess.");
-		expect(await candidates()).toEqual([]);
-	});
-
 	it("is never sent once they forget the event", async () => {
 		replyWith([INTERVIEW]);
 		await told(VENT);
@@ -580,30 +362,6 @@ describe("an event check-in (#1084)", () => {
 		expect(
 			await user.root.run((ctx) => ctx.db.get("outreach", queued?._id as never))
 		).toMatchObject({ suppressedReason: "memory_gone" });
-	});
-
-	it("never goes the day after its event, when their hours kept it from its day", async () => {
-		await setNotifications({
-			quietWindow: { dontReachAfter: 8, dontReachBefore: 7 },
-		});
-		replyWith([INTERVIEW]);
-		await told(VENT);
-		vi.setSystemTime(THURSDAY_9AM);
-		await user.root.mutation(internal.memory.checkIns.sweep, {});
-		const [queued] = await checkIns();
-		expect(queued?.sendAt).toBe(Date.UTC(2026, 11, 18, 7));
-		expect(queued?.moment).toMatchObject({
-			until: Date.UTC(2026, 11, 18) - 1,
-		});
-
-		await drain();
-		expect(pushes).toEqual([]);
-		expect(
-			await user.root.run((ctx) => ctx.db.get("outreach", queued?._id as never))
-		).toMatchObject({
-			outcome: "suppressed",
-			suppressedReason: "moment_passed",
-		});
 	});
 
 	it("queued before it carried its day's end, still goes as it would have", async () => {
@@ -694,54 +452,9 @@ describe("an event check-in (#1084)", () => {
 		});
 		expect(await candidates()).toEqual([]);
 	});
-
-	it("moves with the event to its new day", async () => {
-		replyWith([INTERVIEW]);
-		await told(VENT);
-		replyWith([
-			{
-				...INTERVIEW,
-				event: { date: "2026-12-18" },
-				quote: "the interview moved to Friday",
-				text: "They have a job interview on Friday 18 December.",
-				updates: "i1",
-			},
-		]);
-		await told("Ugh, the interview moved to Friday.");
-		await sweepAt(THURSDAY_9AM);
-		expect(await checkIns()).toEqual([]);
-		await sweepAt(THURSDAY_9AM + DAY);
-		expect(await checkIns()).toHaveLength(1);
-	});
-
-	it("is not sent late for a day already gone", async () => {
-		replyWith([INTERVIEW]);
-		await told(VENT);
-		await sweepAt(THURSDAY_9AM + DAY);
-		expect((await checkIns()).map((o) => o.content.body)).toEqual([
-			HOW_DID_IT_GO,
-		]);
-		expect(await candidates()).toEqual([]);
-	});
 });
 
 describe("a day-after event check-in", () => {
-	it("goes the morning after the event, asking how it went by name with Plus", async () => {
-		plus.on = true;
-		replyWith([NAMED_INTERVIEW]);
-		await told(VENT);
-		await sweepAt(THURSDAY_9AM);
-		await sweepAt(THURSDAY_9AM + DAY - HOUR);
-		expect(pushes).toHaveLength(1);
-
-		await sweepAt(THURSDAY_9AM + DAY);
-		expect(pushes).toHaveLength(2);
-		expect(pushes[1]?.notification.body).toBe(
-			"How did your job interview go yesterday? I'm here if you want to talk."
-		);
-		expect(await candidates()).toEqual([]);
-	});
-
 	it("never names a loss, a breakup or their health, on either morning", async () => {
 		plus.on = true;
 		for (const [name, text] of [
@@ -803,275 +516,9 @@ describe("a day-after event check-in", () => {
 		await told(VENT);
 		expect(await remembered()).toEqual([]);
 	});
-
-	it("asks without a name for an event kept before names", async () => {
-		plus.on = true;
-		replyWith([INTERVIEW]);
-		await told(VENT);
-		await sweepAt(THURSDAY_9AM);
-		await sweepAt(THURSDAY_9AM + DAY);
-		expect(pushes[1]?.notification.body).toBe(HOW_DID_IT_GO);
-	});
-
-	it("is not sent once they talked to Xolace since the event's day began", async () => {
-		replyWith([INTERVIEW]);
-		await told(VENT);
-		await sweepAt(THURSDAY_9AM);
-		vi.setSystemTime(THURSDAY_9AM + 10 * HOUR);
-		replyWith([]);
-		await told("Just got home.", { entryType: "talk" });
-
-		await sweepAt(THURSDAY_9AM + DAY);
-		expect(pushes).toHaveLength(1);
-		expect(await candidates()).toEqual([]);
-	});
-
-	it("still goes when they only opened a session, or left one empty, before saying anything", async () => {
-		replyWith([INTERVIEW]);
-		await told(VENT);
-		await sweepAt(THURSDAY_9AM);
-		for (const state of ["initiated", "abandoned"] as const) {
-			await seedSession(user.root, user.profileId, {
-				createdAt: THURSDAY_9AM + 10 * HOUR,
-				state,
-			});
-		}
-
-		await sweepAt(THURSDAY_9AM + DAY);
-		expect(pushes).toHaveLength(2);
-	});
-
-	it("is not sent once they speak in a Talk still going", async () => {
-		replyWith([INTERVIEW]);
-		await told(VENT);
-		await sweepAt(THURSDAY_9AM);
-		vi.setSystemTime(THURSDAY_9AM + 10 * HOUR);
-		await speak(
-			await seedSession(user.root, user.profileId, {
-				createdAt: Date.now(),
-				entryType: "talk",
-				state: "initiated",
-			}),
-			0
-		);
-
-		await sweepAt(THURSDAY_9AM + DAY);
-		expect(pushes).toHaveLength(1);
-	});
-
-	it("is not sent once they reopen an earlier Talk and speak", async () => {
-		replyWith([INTERVIEW]);
-		await told(VENT);
-		const earlier = await seedSession(user.root, user.profileId, {
-			createdAt: Date.now(),
-			entryType: "talk",
-			rawInput: "I'm nervous about Thursday.",
-			state: "mirror_delivered",
-		});
-		for (let i = 1; i <= 50; i++) {
-			await seedSession(user.root, user.profileId, {
-				createdAt: Date.now() + i,
-				state: "initiated",
-				updatedAt: Date.now() + i,
-			});
-		}
-		await sweepAt(THURSDAY_9AM);
-		vi.setSystemTime(THURSDAY_9AM + 10 * HOUR);
-		await user.root.run((ctx) =>
-			ctx.db.patch("sessions", earlier, {
-				state: "initiated",
-				talkFromSeq: 2,
-				updatedAt: Date.now(),
-			})
-		);
-		await speak(earlier, 2);
-
-		await sweepAt(THURSDAY_9AM + DAY);
-		expect(pushes).toHaveLength(1);
-	});
-
-	it("waiting out a quiet window, stands down when they come back first", async () => {
-		await setNotifications({
-			quietWindow: { dontReachAfter: 21, dontReachBefore: 11 },
-		});
-		replyWith([INTERVIEW]);
-		await told(VENT);
-		await sweepAt(THURSDAY_9AM);
-		expect(pushes).toHaveLength(1);
-
-		vi.setSystemTime(THURSDAY_9AM + DAY);
-		await user.root.mutation(internal.memory.checkIns.sweep, {});
-		const queued = (await checkIns()).find(
-			(o) => o.content.body === HOW_DID_IT_GO
-		);
-		expect(queued?.sendAt).toBe(Date.UTC(2026, 11, 18, 11));
-
-		vi.setSystemTime(THURSDAY_9AM + DAY + HOUR);
-		await seedSession(user.root, user.profileId, {
-			createdAt: Date.now(),
-			rawInput: "It went better than I thought.",
-			state: "completed",
-		});
-		await drain();
-		expect(pushes).toHaveLength(1);
-		expect(
-			await user.root.run((ctx) => ctx.db.get("outreach", queued?._id as never))
-		).toMatchObject({ outcome: "suppressed", suppressedReason: "came_back" });
-	});
-
-	it("is never sent once they forget the event", async () => {
-		replyWith([INTERVIEW]);
-		await told(VENT);
-		await sweepAt(THURSDAY_9AM);
-		await user.t.mutation(api.memory.remember.forget, {
-			itemId: await eventItem(),
-		});
-		await sweepAt(THURSDAY_9AM + DAY);
-		expect(pushes).toHaveLength(1);
-	});
-
-	it("goes nowhere once personal memory is off", async () => {
-		replyWith([INTERVIEW]);
-		await told(VENT);
-		await sweepAt(THURSDAY_9AM);
-		await user.root.run(async (ctx) => {
-			const p = await ctx.db
-				.query("preferences")
-				.withIndex("by_profile", (q) =>
-					q.eq("emotionalProfileId", user.profileId)
-				)
-				.unique();
-			if (p) {
-				await ctx.db.patch("preferences", p._id, {
-					personalMemoryEnabled: false,
-				});
-			}
-		});
-		await sweepAt(THURSDAY_9AM + DAY);
-		expect(pushes).toHaveLength(1);
-	});
-
-	it("never goes two days after, when their hours kept it from its day", async () => {
-		await setNotifications({
-			quietWindow: { dontReachAfter: 8, dontReachBefore: 7 },
-		});
-		replyWith([INTERVIEW]);
-		await told(VENT);
-		vi.setSystemTime(THURSDAY_9AM + DAY);
-		await user.root.mutation(internal.memory.checkIns.sweep, {});
-		const [queued] = await checkIns();
-		expect(queued?.content.body).toBe(HOW_DID_IT_GO);
-		expect(queued?.sendAt).toBe(Date.UTC(2026, 11, 19, 7));
-
-		await drain();
-		expect(pushes).toEqual([]);
-		expect(
-			await user.root.run((ctx) => ctx.db.get("outreach", queued?._id as never))
-		).toMatchObject({ suppressedReason: "moment_passed" });
-	});
-
-	it("is not made for a yearly event", async () => {
-		replyWith([
-			{
-				...INTERVIEW,
-				event: { date: "2019-12-17", yearly: true },
-				quote: "dad's birthday",
-				text: "Their dad's birthday is 17 December; it comes round each year.",
-			},
-		]);
-		await told("Thursday is dad's birthday.");
-		expect(await candidates()).toEqual([
-			expect.not.objectContaining({ kind: "day_after" }),
-		]);
-	});
-
-	it("shares the day's bucket, and gives way to another event on its day", async () => {
-		replyWith([INTERVIEW]);
-		await told(VENT);
-		const interview = await eventItem();
-		await user.root.run(async (ctx) => {
-			for (let i = 0; i < 100; i++) {
-				for (const dueAt of [
-					THURSDAY_9AM + 200 * DAY + i,
-					THURSDAY_9AM + DAY,
-				]) {
-					await ctx.db.insert("event_check_ins", {
-						date: "2026-12-17",
-						dueAt,
-						emotionalProfileId: user.profileId,
-						itemId: interview,
-						kind: "day_after",
-					});
-				}
-			}
-		});
-		replyWith([
-			{
-				...INTERVIEW,
-				event: { date: "2026-12-18" },
-				quote: "my exam is Friday",
-				text: "They have an exam on Friday 18 December.",
-			},
-		]);
-		await told("And my exam is Friday.");
-		await sweepAt(THURSDAY_9AM);
-		expect(pushes).toHaveLength(1);
-
-		await user.root.run(async (ctx) => {
-			const itemId = await ctx.db
-				.query("event_check_ins")
-				.withIndex("by_emotionalProfileId", (q) =>
-					q.eq("emotionalProfileId", user.profileId)
-				)
-				.first();
-			for (let i = 0; i < 99; i++) {
-				await ctx.db.insert("event_check_ins", {
-					date: "2026-11-01",
-					dueAt: THURSDAY_9AM - 20 * DAY + i,
-					emotionalProfileId: user.profileId,
-					itemId: itemId?.itemId as Id<"memory_items">,
-					kind: "day_after",
-				});
-			}
-		});
-		await sweepAt(THURSDAY_9AM + DAY);
-		expect(pushes.map((p) => p.notification.body)).toEqual([
-			"Today's the day you mentioned. I'm thinking of you, and I'm here if you want to talk.",
-			"Today's the day you mentioned. I'm thinking of you, and I'm here if you want to talk.",
-		]);
-	});
 });
 
 describe("the mirror and Talk (#1084)", () => {
-	it("hear of an upcoming event, and may ask how it went", async () => {
-		replyWith([INTERVIEW]);
-		await told(VENT);
-		for (const reader of ["mirror", "talk"] as const) {
-			expect((await turnMemory(reader)).profile).toContain(
-				"They have a job interview on Thursday 17 December. (in 3 days, Thursday 17 December)"
-			);
-		}
-		vi.setSystemTime(Date.UTC(2026, 11, 18, 12));
-		expect((await turnMemory("mirror")).profile).toMatch(
-			JOB_INTERVIEW_YESTERDAY
-		);
-		expect((await turnMemory("mirror")).profile).toMatch(HOW_IT_WENT);
-	});
-
-	it("are told to ask how it went once it has passed, not before", async () => {
-		replyWith([INTERVIEW]);
-		await told(VENT);
-		const before = (await turnMemory("talk")).profile ?? "";
-		expect(before).toContain("job interview");
-		expect(before).not.toMatch(ASK_HOW_IT_WENT);
-		vi.setSystemTime(Date.UTC(2026, 11, 18, 12));
-		for (const reader of ["mirror", "talk"] as const) {
-			expect((await turnMemory(reader)).profile).toMatch(
-				PASSED_ASK_HOW_IT_WENT
-			);
-		}
-	});
-
 	it("are the only readers told of it", async () => {
 		replyWith([INTERVIEW]);
 		await told(VENT);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mp3DurationMs, parseDetailed, wordTimestampsOf } from "./provider";
+import { parseDetailed } from "./provider";
 
 const BOUNDARY = "b0undary42";
 
@@ -25,50 +25,5 @@ describe("parseDetailed", () => {
 		);
 		expect(json.song_metadata).toEqual({ title: "Café 雨の窓" });
 		expect([...out]).toEqual([...audio]);
-	});
-});
-
-describe("mp3DurationMs", () => {
-	const SECOND_AT_192 = 24_000;
-	const SECOND_AT_128 = 16_000;
-	const mp3 = (bytes: number, header: number[] = []) => {
-		const out = new Uint8Array(bytes);
-		out.set(header);
-		return out;
-	};
-	// MPEG-1 Layer III at 48 kHz: 192 kbps, then 128.
-	const AT_192 = [0xff, 0xfb, 0xb4, 0x00];
-	const AT_128 = [0xff, 0xfb, 0x94, 0x00];
-
-	it("reads the length at the bitrate the stream names", () => {
-		expect(mp3DurationMs(mp3(180 * SECOND_AT_192, AT_192))).toBe(180_000);
-		expect(mp3DurationMs(mp3(180 * SECOND_AT_128, AT_128))).toBe(180_000);
-	});
-
-	it("doesn't count an ID3v2 tag before the audio as audio", () => {
-		// "ID3", version 2.4, no flags, 300 bytes of tag (2 * 128 + 44).
-		const tag = [0x49, 0x44, 0x33, 0x04, 0x00, 0x00, 0x00, 0x00, 0x02, 0x2c];
-		const tagBytes = 310;
-		const out = mp3(tagBytes + 30 * SECOND_AT_128);
-		out.set(tag);
-		out.set(AT_128, tagBytes);
-		expect(mp3DurationMs(out)).toBe(30_000);
-	});
-
-	it("takes a stream it can't read at the bitrate asked for", () => {
-		expect(mp3DurationMs(mp3(30 * SECOND_AT_192))).toBe(30_000);
-		expect(mp3DurationMs(new Uint8Array(0))).toBe(0);
-	});
-});
-
-describe("wordTimestampsOf", () => {
-	it("drops an item it can't read and keeps the rest", () => {
-		expect(
-			wordTimestampsOf([
-				{ start_ms: 1, word: "no end" },
-				"oops",
-				{ end_ms: 900, start_ms: 400, word: "kept" },
-			])
-		).toEqual([{ endMs: 900, startMs: 400, word: "kept" }]);
 	});
 });

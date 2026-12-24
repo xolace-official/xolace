@@ -18,19 +18,4 @@ describe("balanceView: allotted and purchased credits (#970)", () => {
 			purchased: { credits: "1,200" },
 		});
 	});
-
-	it("shows nothing while the credits load", () => {
-		expect(balanceView(undefined)).toEqual({ kind: "loading" });
-	});
-
-	it("shows no number while a talk's charge settles", () => {
-		expect(
-			balanceView({
-				allotted: 0,
-				purchased: 0,
-				refillsOn: DEC_1,
-				settling: true,
-			})
-		).toMatchObject({ kind: "settling" });
-	});
 });

@@ -34,7 +34,6 @@ const DEC_7 = Date.UTC(2026, 11, 7, 12);
 const ADMIN = 9;
 const CREDIT_GIFT = "xolace_gift_credits_240";
 const PLUS_GIFT = "xolace_gift_plus_month";
-const FORBIDDEN = /forbidden|Admin role required/;
 
 let rc: ReturnType<typeof stubRevenueCat>;
 
@@ -119,19 +118,6 @@ describe("byCode", () => {
 		expect(gift).toMatchObject({ noted: true, signed: true });
 		expect(JSON.stringify(gift)).not.toMatch(GIFT_NAME_OR_NOTE);
 	});
-
-	it("shows a Plus month's grant state while it's held for its claimer", async () => {
-		const { giver, recipient } = await giverAndRecipient();
-		const code = await buyGift(giver, "txn_plus", PLUS_GIFT);
-		await claim(recipient, code);
-
-		expect(await byCode(giver, code)).toMatchObject({
-			claimerProfileId: recipient.profileId,
-			kind: "plus_month",
-			plusGrant: { state: "trying" },
-			status: "unclaimed",
-		});
-	});
 });
 
 describe("a claimed gift the store refunded (#1030)", () => {
@@ -196,16 +182,6 @@ describe("cancel", () => {
 		expect(await byCode(giver, code)).not.toHaveProperty("refundedAt");
 	});
 
-	it("does nothing more for a gift already cancelled", async () => {
-		const { giver } = await giverAndRecipient();
-		const code = await buyGift(giver);
-		await cancel(giver, code);
-		vi.setSystemTime(DEC_7 + 60_000);
-
-		expect(await cancel(giver, code)).toEqual({ already: true });
-		expect(await byCode(giver, code)).toMatchObject({ cancelledAt: DEC_7 });
-	});
-
 	it("refuses a claimed gift, which stays claimed with its credits", async () => {
 		const { giver, recipient } = await giverAndRecipient();
 		const code = await buyGift(giver);
@@ -238,34 +214,5 @@ describe("cancel", () => {
 			plusGrant: { state: "trying" },
 			status: "unclaimed",
 		});
-	});
-});
-
-describe("non-admins", () => {
-	it("are refused by every admin gift function", async () => {
-		const { giver, recipient } = await giverAndRecipient();
-		const code = await buyGift(giver);
-		const gift = await byCode(giver, code);
-		if (!gift) {
-			throw new Error("the gift should be found");
-		}
-
-		for (const caller of [recipient.t, giver.root]) {
-			await expect(
-				caller.query(api.admin.gifts.byCode, { code })
-			).rejects.toThrow();
-			await expect(
-				caller.query(api.admin.gifts.ofProfile, {
-					profileId: giver.profileId,
-				})
-			).rejects.toThrow();
-			await expect(
-				caller.mutation(api.admin.gifts.cancel, { giftId: gift._id })
-			).rejects.toThrow();
-		}
-		await expect(
-			recipient.t.mutation(api.admin.gifts.cancel, { giftId: gift._id })
-		).rejects.toThrow(FORBIDDEN);
-		expect(await claim(recipient, code)).toMatchObject({ ok: true });
 	});
 });

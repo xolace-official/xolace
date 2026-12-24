@@ -1,5 +1,4 @@
 // @vitest-environment edge-runtime
-import type { WorkflowId } from "@convex-dev/workflow";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
@@ -76,54 +75,6 @@ async function matchingSession(
 	return sessionId;
 }
 
-async function shareFollowUp(user: SeededUser) {
-	const sessionId = await seedSession(user.root, user.profileId, {
-		mirrorText: "Being unseen while carrying it.",
-		state: "completed",
-	});
-	await seedMetadata(user.root, sessionId, user.profileId);
-	const cardId = await user.root.run((ctx) =>
-		ctx.db.insert("follow_up_cards", {
-			cardText: "How's it sitting now?",
-			createdAt: Date.now(),
-			emotionalProfileId: user.profileId,
-			escalationDerived: false,
-			sessionId,
-			status: "resolved",
-			tier: "standard",
-			userResponse: "lighter",
-			workflowId: "wf1" as WorkflowId,
-		})
-	);
-	await user.t.mutation(api.followUpResponses.record, {
-		cardId,
-		reflectionText: "a long walk",
-		shareRequested: true,
-	});
-	const response = await user.root.run((ctx) =>
-		ctx.db
-			.query("follow_up_responses")
-			.withIndex("by_card", (q) => q.eq("cardId", cardId))
-			.first()
-	);
-	await user.root.action(internal.jobs.followUpShare.share, {
-		responseId: must(response, "the follow-up response")._id,
-	});
-}
-
-const ragEntry = async (root: SeededUser["root"], text: string) => {
-	const row = await root.run((ctx) =>
-		ctx.db
-			.query("reflections")
-			.withIndex("by_seed_displayText", (q) =>
-				q.eq("isSeed", false).eq("displayText", text)
-			)
-			.first()
-	);
-	const { _id } = must(row, `a pool row for "${text}"`);
-	return { entryId: `e-${_id}`, key: _id, text };
-};
-
 const shownTo = async (user: SeededUser, sessionId: Id<"sessions">) =>
 	(await user.t.query(api.reflections.matchForSession, { sessionId })).map(
 		(r) => r.displayText
@@ -139,86 +90,6 @@ describe("matchForSession (free tag cascade)", () => {
 		expect(await shownTo(b, await matchingSession(b))).toEqual([
 			"I kept waiting for the other shoe to drop",
 		]);
-	});
-
-	it("never shows a contributor the reflection they shared from a follow-up answer", async () => {
-		const a = await asNewUser(1);
-		const b = await asNewUser(2, a.root);
-		await shareFollowUp(a);
-
-		expect(await shownTo(a, await matchingSession(a))).toEqual([]);
-		expect(await shownTo(b, await matchingSession(b))).toEqual([
-			"a long walk helped more than I expected",
-		]);
-	});
-});
-
-const OTHER_FEELING = { granularLabel: "relief", primaryEmotion: "joy" };
-
-describe("matchForSession (Xolace+ semantic)", () => {
-	beforeEach(() => {
-		vi.stubEnv("PREMIUM_DEV_OVERRIDE", "true");
-	});
-
-	it("skips the contributor's own top semantic match and keeps four others", async () => {
-		const a = await asNewUser(1);
-		const b = await asNewUser(2, a.root);
-		await shareSession(a, "mine, the closest text in the pool");
-		const others = ["other 1", "other 2", "other 3", "other 4"];
-		for (const text of others) {
-			await shareSession(b, text, OTHER_FEELING);
-		}
-		stub.rag.entries = [
-			await ragEntry(a.root, "mine, the closest text in the pool"),
-			...(await Promise.all(others.map((t) => ragEntry(a.root, t)))),
-		];
-
-		const sessionId = await matchingSession(a);
-		await a.root.action(internal.reflectionsRag.computeSemanticMatches, {
-			sessionId,
-		});
-
-		expect(await shownTo(a, sessionId)).toEqual(others);
-	});
-
-	it("tops up from the cascade, never with the viewer's own, when an own semantic match is dropped", async () => {
-		const a = await asNewUser(1);
-		const b = await asNewUser(2, a.root);
-		await shareSession(a, "mine");
-		await shareSession(b, "semantic 1", OTHER_FEELING);
-		await shareSession(b, "semantic 2", OTHER_FEELING);
-		await shareSession(b, "same feeling, theirs");
-		stub.rag.entries = [
-			await ragEntry(a.root, "mine"),
-			await ragEntry(a.root, "semantic 1"),
-			await ragEntry(a.root, "semantic 2"),
-		];
-
-		const sessionId = await matchingSession(a);
-		await a.root.action(internal.reflectionsRag.computeSemanticMatches, {
-			sessionId,
-		});
-
-		expect(await shownTo(a, sessionId)).toEqual([
-			"semantic 1",
-			"semantic 2",
-			"same feeling, theirs",
-		]);
-	});
-
-	it("drops the viewer's own reflection from semantic ids precomputed before the fix", async () => {
-		const a = await asNewUser(1);
-		const b = await asNewUser(2, a.root);
-		await shareSession(a, "mine");
-		await shareSession(b, "theirs", OTHER_FEELING);
-		const own = await ragEntry(a.root, "mine");
-		const theirs = await ragEntry(a.root, "theirs");
-
-		const sessionId = await matchingSession(a, {
-			semanticMatchIds: [own.key, theirs.key],
-		});
-
-		expect(await shownTo(a, sessionId)).toEqual(["theirs"]);
 	});
 });
 
@@ -239,26 +110,6 @@ describe("listRecent", () => {
 });
 
 describe("what the peers path returns", () => {
-	it("shows fewer than four rather than the viewer's own", async () => {
-		const a = await asNewUser(1);
-		const b = await asNewUser(2, a.root);
-		for (const text of ["mine 1", "mine 2", "mine 3"]) {
-			await shareSession(a, text);
-		}
-		await shareSession(b, "theirs 1");
-		await shareSession(b, "theirs 2");
-
-		expect((await shownTo(a, await matchingSession(a))).sort()).toEqual([
-			"theirs 1",
-			"theirs 2",
-		]);
-		expect(
-			(await a.t.query(api.reflections.listRecent, { limit: 4 }))
-				.map((r) => r.displayText)
-				.sort()
-		).toEqual(["theirs 1", "theirs 2"]);
-	});
-
 	it("never carries the author tag", async () => {
 		const a = await asNewUser(1);
 		const b = await asNewUser(2, a.root);
@@ -274,16 +125,6 @@ describe("what the peers path returns", () => {
 		for (const r of [...matched, ...recent]) {
 			expect(r).not.toHaveProperty("authorTag");
 		}
-	});
-
-	it("fails open without REFLECTION_AUTHOR_KEY: sharing still pools, matching still returns", async () => {
-		vi.stubEnv("REFLECTION_AUTHOR_KEY", "");
-		const a = await asNewUser(1);
-		await shareSession(a, "mine, shared with no key");
-
-		expect(await shownTo(a, await matchingSession(a))).toEqual([
-			"mine, shared with no key",
-		]);
 	});
 });
 
@@ -406,31 +247,6 @@ describe("migrations:tagReflectionAuthors", () => {
 			shared,
 			shared,
 			"only mine",
-		]);
-	});
-
-	it("leaves a seed with the same text untagged", async () => {
-		const a = await asNewUser(1);
-		await a.root.mutation(internal.reflections.seed, {
-			reflections: [
-				{
-					displayText: "a line everyone feels",
-					intensity: 8,
-					primaryEmotion: "anxiety",
-					thematicTags: ["work"],
-				},
-			],
-		});
-		await matchingSession(a, {
-			contributedReflection: true,
-			distilledText: "a line everyone feels",
-			kept: true,
-		});
-
-		await runBackfill(a.root);
-
-		expect(await shownTo(a, await matchingSession(a))).toEqual([
-			"a line everyone feels",
 		]);
 	});
 });

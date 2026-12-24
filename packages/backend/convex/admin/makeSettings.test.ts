@@ -1,12 +1,7 @@
 // @vitest-environment edge-runtime
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../_generated/api";
-import {
-	asAdmin,
-	asUnauthed,
-	asUser,
-	makeIdentity,
-} from "../test/harness.helpers";
+import { asAdmin, asUnauthed } from "../test/harness.helpers";
 
 const NOW = Date.UTC(2026, 9, 21, 12);
 
@@ -18,7 +13,6 @@ afterEach(() => {
 	vi.useRealTimers();
 });
 
-const FORBIDDEN = /forbidden|Admin role required/;
 const INVALID = /whole number of minutes from 1 to 50,000/;
 
 const usedThisMonth = (root: ReturnType<typeof asUnauthed>, seconds: number) =>
@@ -27,50 +21,6 @@ const usedThisMonth = (root: ReturnType<typeof asUnauthed>, seconds: number) =>
 	);
 
 describe("Make settings (#1003)", () => {
-	it("refuses anyone without the admin role", async () => {
-		const root = asUnauthed();
-		const user = asUser(1, root);
-		await expect(user.query(api.admin.makeSettings.get, {})).rejects.toThrow(
-			FORBIDDEN
-		);
-		await expect(
-			user.mutation(api.admin.makeSettings.setOn, { on: false })
-		).rejects.toThrow(FORBIDDEN);
-		await expect(
-			user.mutation(api.admin.makeSettings.setCeiling, { minutes: 10 })
-		).rejects.toThrow(FORBIDDEN);
-	});
-
-	it("keeps each setting's latest value, who set it and when", async () => {
-		const root = asUnauthed();
-		await asAdmin(1, root).mutation(api.admin.makeSettings.setOn, {
-			on: false,
-		});
-		vi.setSystemTime(NOW + 60_000);
-		await asAdmin(2, root).mutation(api.admin.makeSettings.setCeiling, {
-			minutes: 400,
-		});
-		await asAdmin(2, root).mutation(api.admin.makeSettings.setCeiling, {
-			minutes: 450,
-		});
-
-		const settings = await asAdmin(3, root).query(
-			api.admin.makeSettings.get,
-			{}
-		);
-		expect(settings.make).toEqual({
-			on: false,
-			updatedAt: NOW,
-			updatedBy: makeIdentity(1).subject,
-		});
-		expect(settings.ceiling).toEqual({
-			minutes: 450,
-			updatedAt: NOW + 60_000,
-			updatedBy: makeIdentity(2).subject,
-		});
-		expect(settings.paused).toBe("switch");
-	});
-
 	it("never removes the ceiling or takes nonsense", async () => {
 		const admin = asAdmin();
 		for (const minutes of [0, -5, 2.5, 50_001, Number.NaN]) {

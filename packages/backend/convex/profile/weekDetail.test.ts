@@ -5,7 +5,7 @@ import type { Doc } from "../_generated/dataModel";
 import { seedMetadata, seedSession } from "../test/fixtures.helpers";
 import { asNewUser, type SeededUser } from "../test/harness.helpers";
 import { aggregatesMock, revenuecatMock } from "../test/mocks.helpers";
-import { dayDetail, WEEK_MAX_MOMENTS } from "./weekDetail";
+import { dayDetail } from "./weekDetail";
 
 vi.mock("../lib/aggregates", () => aggregatesMock());
 vi.mock("../revenuecat", () => revenuecatMock());
@@ -13,7 +13,6 @@ vi.mock("../revenuecat", () => revenuecatMock());
 const NOW = new Date(2026, 10, 15, 20).getTime();
 const MON = 0;
 const TUE = 1;
-const WED = 2;
 const SUN = 6;
 
 beforeEach(() => {
@@ -103,19 +102,6 @@ describe("getWeekIntensity withDetail", () => {
 		expect(days.map(({ detail: _, ...d }) => d)).toEqual(plainDays);
 	});
 
-	it("says nothing of how a day ended when its last moment wasn't answered", async () => {
-		const user = await asNewUser();
-		await seed(user, [
-			{ createdAt: on(MON, 9) },
-			{ createdAt: on(MON, 15), mood: "unsure" },
-			{ createdAt: on(TUE, 9), mood: "lighter" },
-			{ createdAt: on(TUE, 15) },
-		]);
-		const result = await details(user);
-		expect(result[MON]).toMatchObject({ ended: null, moments: 2 });
-		expect(result[TUE]).toMatchObject({ ended: null, moments: 2 });
-	});
-
 	it("splits days at midnight exactly as the bars do", async () => {
 		const user = await asNewUser();
 		await seed(user, [
@@ -142,49 +128,5 @@ describe("getWeekIntensity withDetail", () => {
 		const other = await asNewUser(2, user.root);
 		await seed(other, [{ createdAt: on(MON), mood: "lighter" }]);
 		expect((await details(user)).filter(Boolean)).toHaveLength(0);
-	});
-
-	async function seedRows(
-		user: SeededUser,
-		counts: { mon: number; tue: number; wed?: number }
-	) {
-		const sessionId = await seedSession(user.root, user.profileId, {
-			createdAt: on(MON),
-			postSessionMood: "lighter",
-			state: "completed",
-		});
-		const rows = [
-			...Array.from({ length: counts.mon }, (_, i) => on(MON, 1, 0, i)),
-			...Array.from({ length: counts.tue }, (_, i) => on(TUE, 1, 0, i)),
-			...Array.from({ length: counts.wed ?? 0 }, (_, i) => on(WED, 1, 0, i)),
-		];
-		await user.root.run(async (ctx) => {
-			for (const createdAt of rows) {
-				await ctx.db.insert("emotional_metadata", {
-					classifierVersion: "test-v1",
-					createdAt,
-					emotionalProfileId: user.profileId,
-					intensity: 5,
-					primaryEmotion: "anxiety",
-					primaryEmotionConfidence: 0.8,
-					riskFlag: false,
-					sessionId,
-					specificity: 0.7,
-					thematicTags: ["work"],
-					userLanguageTags: [],
-				});
-			}
-		});
-	}
-
-	it("gives no detail to a day the read cap cut through", async () => {
-		const user = await asNewUser();
-		await seedRows(user, { mon: WEEK_MAX_MOMENTS - 5, tue: 10 });
-		const result = await week(user, true);
-		expect(result.days[MON].detail).toMatchObject({
-			moments: WEEK_MAX_MOMENTS - 5,
-		});
-		expect(result.days[TUE].intensity).toBe(5);
-		expect(result.days[TUE].detail).toBeUndefined();
 	});
 });

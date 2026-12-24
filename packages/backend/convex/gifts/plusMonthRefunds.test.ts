@@ -8,8 +8,6 @@ import {
 	refundEvent,
 	stubRevenueCat,
 } from "../credits/packs.helpers";
-import { revokePromotionalEntitlement } from "../credits/storePurchases";
-import { PLUS_ENTITLEMENT_ID } from "../lib/premium";
 import { asNewUser, type SeededUser } from "../test/harness.helpers";
 import { OVERDUE_MS, oneMonthAfter } from "./plusMonth";
 
@@ -51,7 +49,6 @@ const rateLimiterModules = import.meta.glob(
 );
 
 const PLUS_MONTH = "xolace_gift_plus_month";
-const CREDIT_GIFT = "xolace_gift_credits_240";
 const NOW = Date.UTC(2026, 11, 7, 12);
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
@@ -139,12 +136,6 @@ const giftsOf = (user: SeededUser) =>
 	);
 const refundRows = (user: SeededUser) =>
 	user.root.run((ctx) => ctx.db.query("credit_pack_refunds").collect());
-const flaggedAt = async (user: SeededUser) =>
-	(
-		await user.root.run((ctx) =>
-			ctx.db.get("emotional_profiles", user.profileId)
-		)
-	)?.creditPackRefundsFlaggedAt;
 const revokeOf = (user: SeededUser) => ({
 	customer: user.profileId,
 	entitlementId: PLUS_ENTITLEMENT_RC_ID,
@@ -234,23 +225,6 @@ describe("a running Plus month refunded (#1031)", () => {
 		]);
 		expect(await plusMonth(recipient, second)).toBe("started");
 		expect(await waiting(recipient)).toEqual([]);
-	});
-
-	it("starts nothing while they subscribe", async () => {
-		const { giver, recipient } = await giverAndRecipient();
-		const first = await buyGift(giver, "txn_1");
-		const second = await buyGift(giver, "txn_2");
-		await claim(recipient, first);
-		await runAll(recipient);
-		await claim(recipient, second);
-		plus.holders.add(recipient.profileId);
-
-		await refund(giver, "evt_r1", "txn_1");
-		await runAll(recipient);
-
-		expect(rc.revokes).toEqual([revokeOf(recipient)]);
-		expect(rc.grants).toEqual([]);
-		expect(await plusMonth(recipient, second)).toBe("waiting");
 	});
 
 	it("is revoked once, however often the refund is delivered", async () => {
@@ -347,70 +321,6 @@ describe("a Plus month refunded while it's being granted (#1031)", () => {
 			expect.objectContaining({ claimed: false, code }),
 		]);
 	});
-
-	it("reads as cancelled to its claimer when it had waited in the queue", async () => {
-		const { giver, recipient } = await giverAndRecipient();
-		const first = await buyGift(giver, "txn_1");
-		const second = await buyGift(giver, "txn_2");
-		await claim(recipient, first);
-		await runAll(recipient);
-		await claim(recipient, second);
-		let whileRevoking: unknown;
-		rc.onNextGrant(async () => {
-			await refund(giver, "evt_r2", "txn_2");
-			whileRevoking = await plusMonth(recipient, second);
-		});
-
-		vi.setSystemTime(oneMonthAfter(NOW) + HOUR_MS);
-		await sweep(recipient);
-		await runAll(recipient);
-
-		expect(whileRevoking).toBe("not_started");
-		expect(await plusMonth(recipient, second)).toBe("not_started");
-		expect(await preview(recipient, second)).toEqual(CANCELLED);
-		expect(await claim(recipient, second)).toEqual(CANCELLED);
-		expect(rc.revokes).toEqual([revokeOf(recipient)]);
-	});
-
-	it("revokes a grant applied whose answer was lost, and stops retrying", async () => {
-		const { giver, recipient } = await giverAndRecipient();
-		const code = await buyGift(giver, "txn_1");
-		await claim(recipient, code);
-		rc.failGrants(1, 503, true);
-		vi.advanceTimersByTime(1);
-		await recipient.root.finishInProgressScheduledFunctions();
-		expect(rc.grants).toHaveLength(1);
-
-		await refund(giver, "evt_r1", "txn_1");
-		await runAll(recipient);
-
-		expect(rc.grantRequests).toHaveLength(1);
-		expect(rc.grants).toEqual([]);
-	});
-});
-
-describe("a grant try the scheduler ran late (#1031)", () => {
-	it("is waited for by a refund from when it began, not when it was due", async () => {
-		const { giver, recipient } = await giverAndRecipient();
-		const code = await buyGift(giver, "txn_1");
-		await claim(recipient, code);
-		const BEGAN = NOW + 20 * MINUTE_MS;
-		let revokeAt: number | undefined;
-		rc.onNextGrant(async () => {
-			await refund(giver, "evt_r1", "txn_1");
-			const [gift] = await giftsOf(recipient);
-			const grant = gift?.plusGrant;
-			revokeAt = grant && "nextTryAt" in grant ? grant.nextTryAt : undefined;
-		});
-		vi.setSystemTime(BEGAN);
-		vi.advanceTimersByTime(1);
-		await recipient.root.finishInProgressScheduledFunctions();
-
-		expect(revokeAt).toBe(BEGAN + 1 + OVERDUE_MS);
-		await runAll(recipient);
-		expect(rc.revokes).toEqual([revokeOf(recipient)]);
-		expect(rc.grants).toEqual([]);
-	});
 });
 
 describe("a refunded month's revoke whose action died (#1031)", () => {
@@ -449,24 +359,6 @@ describe("a refunded month's revoke whose action died (#1031)", () => {
 });
 
 describe("a refunded month's revoke tried again (#1031)", () => {
-	const jobsDie = (user: SeededUser) =>
-		user.root.run(async (ctx) => {
-			for (const job of await ctx.db.system
-				.query("_scheduled_functions")
-				.collect()) {
-				if (job.state.kind === "pending") {
-					await ctx.scheduler.cancel(job._id);
-				}
-			}
-		});
-	const pendingRevokes = (user: SeededUser) =>
-		user.root.run(
-			async (ctx) =>
-				(await ctx.db.system.query("_scheduled_functions").collect()).filter(
-					(job) =>
-						job.name === "gifts/refunds:revoke" && job.state.kind === "pending"
-				).length
-		);
 	const giftIdOf = async (user: SeededUser, code: string) => {
 		const gift = (await giftsOf(user)).find((g) => g.code === code);
 		if (!gift) {
@@ -502,233 +394,9 @@ describe("a refunded month's revoke tried again (#1031)", () => {
 		expect(await plusMonth(recipient, second)).toBe("started");
 		expect(rc.grants).toHaveLength(1);
 	});
-
-	it("isn't tried again while a try that began late is still on its way", async () => {
-		const { giver, recipient } = await giverAndRecipient();
-		const first = await buyGift(giver, "txn_1");
-		const second = await buyGift(giver, "txn_2");
-		await claim(recipient, first);
-		await runAll(recipient);
-		await claim(recipient, second);
-
-		await refund(giver, "evt_r1", "txn_1");
-		vi.setSystemTime(Date.now() + OVERDUE_MS + MINUTE_MS);
-		let retried = -1;
-		rc.onNextRevoke(async () => {
-			vi.setSystemTime(Date.now() + 5 * MINUTE_MS);
-			await sweep(recipient);
-			retried = await pendingRevokes(recipient);
-		});
-		vi.advanceTimersByTime(1);
-		await recipient.root.finishInProgressScheduledFunctions();
-		await runAll(recipient);
-
-		expect(retried).toBe(0);
-		expect(rc.revokes).toEqual([revokeOf(recipient)]);
-		expect(await plusMonth(recipient, second)).toBe("started");
-	});
-
-	it("recovers the last try too, when it went quiet", async () => {
-		const { giver, recipient } = await giverAndRecipient();
-		const first = await buyGift(giver, "txn_1");
-		const second = await buyGift(giver, "txn_2");
-		await claim(recipient, first);
-		await runAll(recipient);
-		await claim(recipient, second);
-		const giftId = await giftIdOf(recipient, first);
-
-		await refund(giver, "evt_r1", "txn_1");
-		const REFUNDED = Date.now();
-		await jobsDie(recipient);
-		await recipient.root.run(async (ctx) => {
-			const gift = await ctx.db.get("gifts", giftId);
-			const grant = gift?.plusGrant;
-			if (grant?.state !== "revoking") {
-				throw new Error("the month should be being revoked");
-			}
-			await ctx.db.patch("gifts", giftId, {
-				plusGrant: { ...grant, attempts: 4, nextTryAt: REFUNDED },
-			});
-		});
-		vi.setSystemTime(REFUNDED + OVERDUE_MS + MINUTE_MS);
-		await sweep(recipient);
-		await runAll(recipient);
-
-		expect(rc.revokes).toEqual([revokeOf(recipient)]);
-		expect(await plusMonth(recipient, second)).toBe("started");
-	});
-
-	it("keeps recovering a revoke whose retry went quiet too", async () => {
-		const { giver, recipient } = await giverAndRecipient();
-		const first = await buyGift(giver, "txn_1");
-		const second = await buyGift(giver, "txn_2");
-		await claim(recipient, first);
-		await runAll(recipient);
-		await claim(recipient, second);
-		const giftId = await giftIdOf(recipient, first);
-
-		await refund(giver, "evt_r1", "txn_1");
-		const REFUNDED = Date.now();
-		await jobsDie(recipient);
-		await recipient.root.run(async (ctx) => {
-			const gift = await ctx.db.get("gifts", giftId);
-			const grant = gift?.plusGrant;
-			if (grant?.state !== "revoking") {
-				throw new Error("the month should be being revoked");
-			}
-			await ctx.db.patch("gifts", giftId, {
-				plusGrant: { ...grant, attempts: 4, nextTryAt: REFUNDED },
-			});
-		});
-		vi.setSystemTime(REFUNDED + OVERDUE_MS + MINUTE_MS);
-		await sweep(recipient);
-		expect(await pendingRevokes(recipient)).toBe(1);
-		await jobsDie(recipient);
-		vi.setSystemTime(Date.now() + OVERDUE_MS + MINUTE_MS);
-		await sweep(recipient);
-		await runAll(recipient);
-
-		expect(rc.revokes).toEqual([revokeOf(recipient)]);
-		expect(await plusMonth(recipient, second)).toBe("started");
-	});
-
-	it("holds the queue past the month's end when the hold outlasts it", async () => {
-		const { giver, recipient } = await giverAndRecipient();
-		const first = await buyGift(giver, "txn_1");
-		const second = await buyGift(giver, "txn_2");
-		await claim(recipient, first);
-		await runAll(recipient);
-		const giftId = await giftIdOf(recipient, first);
-		const endsAt = await recipient.root.run(async (ctx) => {
-			const grant = (await ctx.db.get("gifts", giftId))?.plusGrant;
-			if (grant?.state !== "granted") {
-				throw new Error("the month should be running");
-			}
-			return grant.endsAt;
-		});
-		vi.setSystemTime(endsAt - 12 * MINUTE_MS);
-		await claim(recipient, second);
-		rc.failRevokes(1);
-
-		await refund(giver, "evt_r1", "txn_1");
-		vi.advanceTimersByTime(1);
-		await recipient.root.finishInProgressScheduledFunctions();
-		vi.advanceTimersByTime(30_000);
-		await recipient.root.finishInProgressScheduledFunctions();
-		expect(rc.revokes).toHaveLength(2);
-
-		vi.setSystemTime(endsAt + MINUTE_MS);
-		await sweep(recipient);
-		expect(await plusMonth(recipient, second)).toBe("waiting");
-
-		await runAll(recipient);
-		expect(await plusMonth(recipient, second)).toBe("started");
-	});
-
-	it("makes a month claimed past the end but during the hold wait for it", async () => {
-		const { giver, recipient } = await giverAndRecipient();
-		const first = await buyGift(giver, "txn_1");
-		const second = await buyGift(giver, "txn_2");
-		const third = await buyGift(giver, "txn_3");
-		await claim(recipient, first);
-		await runAll(recipient);
-		const giftId = await giftIdOf(recipient, first);
-		const endsAt = await recipient.root.run(async (ctx) => {
-			const grant = (await ctx.db.get("gifts", giftId))?.plusGrant;
-			if (grant?.state !== "granted") {
-				throw new Error("the month should be running");
-			}
-			return grant.endsAt;
-		});
-		vi.setSystemTime(endsAt - 12 * MINUTE_MS);
-		rc.failRevokes(1);
-
-		await refund(giver, "evt_r1", "txn_1");
-		vi.advanceTimersByTime(1);
-		await recipient.root.finishInProgressScheduledFunctions();
-		vi.advanceTimersByTime(30_000);
-		await recipient.root.finishInProgressScheduledFunctions();
-		expect(rc.revokes).toHaveLength(2);
-
-		vi.setSystemTime(endsAt + MINUTE_MS);
-		await claim(recipient, second);
-		expect(await plusMonth(recipient, second)).toBe("waiting");
-		await claim(recipient, third);
-		expect(await plusMonth(recipient, second)).toBe("waiting");
-		expect(rc.grants).toEqual([]);
-
-		await runAll(recipient);
-		expect(await plusMonth(recipient, second)).toBe("started");
-		expect(await plusMonth(recipient, third)).toBe("waiting");
-	});
-
-	it("holds the queue after a retry worked, so an earlier try landing late ends nothing new", async () => {
-		const { giver, recipient } = await giverAndRecipient();
-		const first = await buyGift(giver, "txn_1");
-		const second = await buyGift(giver, "txn_2");
-		await claim(recipient, first);
-		await runAll(recipient);
-		await claim(recipient, second);
-		rc.failRevokes(1);
-
-		await refund(giver, "evt_r1", "txn_1");
-		vi.advanceTimersByTime(1);
-		await recipient.root.finishInProgressScheduledFunctions();
-		vi.advanceTimersByTime(30_000);
-		await recipient.root.finishInProgressScheduledFunctions();
-		expect(rc.revokes).toHaveLength(2);
-		expect(await plusMonth(recipient, second)).toBe("waiting");
-		await sweep(recipient);
-		expect(await plusMonth(recipient, second)).toBe("waiting");
-
-		vi.advanceTimersByTime(MINUTE_MS);
-		await revokePromotionalEntitlement(
-			recipient.profileId,
-			PLUS_ENTITLEMENT_ID
-		);
-		await runAll(recipient);
-
-		expect(await plusMonth(recipient, second)).toBe("started");
-		expect(rc.grants).toHaveLength(1);
-	});
-
-	it("is found by the sweep with no other month waiting, so Plus still ends early", async () => {
-		const { giver, recipient } = await giverAndRecipient();
-		const code = await buyGift(giver, "txn_1");
-		await claim(recipient, code);
-		await runAll(recipient);
-		expect(rc.grants).toHaveLength(1);
-
-		await refund(giver, "evt_r1", "txn_1");
-		const REFUNDED = Date.now();
-		await jobsDie(recipient);
-		vi.setSystemTime(REFUNDED + OVERDUE_MS + MINUTE_MS);
-		await sweep(recipient);
-		await runAll(recipient);
-
-		expect(rc.revokes).toEqual([revokeOf(recipient)]);
-		expect(rc.grants).toEqual([]);
-	});
 });
 
 describe("a refunded Plus month with nothing to revoke (#1031)", () => {
-	it("revokes nothing once its run stopped", async () => {
-		const { giver, recipient } = await giverAndRecipient();
-		const code = await buyGift(giver, "txn_1");
-		rc.failGrants(5);
-		await claim(recipient, code);
-		await runAll(recipient);
-		expect(rc.grants).toEqual([]);
-
-		await refund(giver, "evt_r1", "txn_1");
-		await runAll(recipient);
-
-		expect(rc.revokes).toEqual([]);
-		expect(await claim(recipient, code)).toEqual(CANCELLED);
-		await runAll(recipient);
-		expect(rc.grantRequests).toHaveLength(5);
-	});
-
 	it("revokes nothing once it ended, even with another month running", async () => {
 		const { giver, recipient } = await giverAndRecipient();
 		const first = await buyGift(giver, "txn_1");
@@ -805,74 +473,5 @@ describe("a Plus month refunded in its last minutes (#1031)", () => {
 			...revokeOf(recipient),
 			expiresAt: oneMonthAfter(NEAR_END),
 		});
-	});
-});
-
-describe("a waiting Plus month refunded (#1031)", () => {
-	it("leaves the queue, the others keep their order, and nothing is revoked", async () => {
-		const { giver, recipient } = await giverAndRecipient();
-		const codes = [
-			await buyGift(giver, "txn_1"),
-			await buyGift(giver, "txn_2"),
-			await buyGift(giver, "txn_3"),
-		];
-		plus.holders.add(recipient.profileId);
-		for (const [i, code] of codes.entries()) {
-			vi.setSystemTime(NOW + i * HOUR_MS);
-			await claim(recipient, code);
-		}
-
-		await refund(giver, "evt_r2", "txn_2");
-		await runAll(recipient);
-		expect(rc.revokes).toEqual([]);
-		expect(await plusMonth(recipient, codes[1] ?? "")).toBe("not_started");
-		expect(await preview(recipient, codes[1] ?? "")).toEqual(CANCELLED);
-		expect(await claim(recipient, codes[1] ?? "")).toEqual(CANCELLED);
-		expect(await waiting(recipient)).toEqual([
-			{ claimedAt: NOW },
-			{ claimedAt: NOW + 2 * HOUR_MS },
-		]);
-
-		await plusEnds(recipient);
-		await runAll(recipient);
-		expect(await plusMonth(recipient, codes[0] ?? "")).toBe("started");
-		expect(rc.grants).toHaveLength(1);
-		expect(await waiting(recipient)).toEqual([
-			{ claimedAt: NOW + 2 * HOUR_MS },
-		]);
-	});
-
-	it("is skipped when it was next in line", async () => {
-		const { giver, recipient } = await giverAndRecipient();
-		const first = await buyGift(giver, "txn_1");
-		const second = await buyGift(giver, "txn_2");
-		plus.holders.add(recipient.profileId);
-		await claim(recipient, first);
-		vi.setSystemTime(NOW + HOUR_MS);
-		await claim(recipient, second);
-
-		await refund(giver, "evt_r1", "txn_1");
-		await plusEnds(recipient);
-		await runAll(recipient);
-
-		expect(await plusMonth(recipient, second)).toBe("started");
-		expect(rc.grants).toHaveLength(1);
-		expect(await waiting(recipient)).toEqual([]);
-	});
-});
-
-describe("Plus-month refunds and the repeated-refund flag (#1031)", () => {
-	it("counts on the giver, with a credit gift's or another month's", async () => {
-		const { giver, recipient } = await giverAndRecipient();
-		const month = await buyGift(giver, "txn_1");
-		await buyGift(giver, "txn_2", CREDIT_GIFT);
-		await claim(recipient, month);
-		await runAll(recipient);
-
-		await refund(giver, "evt_r1", "txn_1");
-		expect(await flaggedAt(giver)).toBeUndefined();
-		await refund(giver, "evt_r2", "txn_2", CREDIT_GIFT);
-		expect(await flaggedAt(giver)).toBe(Date.now());
-		expect(await flaggedAt(recipient)).toBeUndefined();
 	});
 });

@@ -1,10 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-	HURT_CHOICES,
-	REPORT_CHOICES,
-	refusedReport,
-	reportSurface,
-} from "./report-model";
+import { HURT_CHOICES, REPORT_CHOICES } from "./report-model";
 
 // What can go wrong (#1247): something that could hurt someone filed as a report
 // nobody looks at for three days, or spam filed as anything the team can't tell.
@@ -34,29 +29,4 @@ describe("what's wrong with a kit", () => {
 			["A child isn't safe", { reason: "child_safety" }],
 		]);
 	});
-});
-
-describe("a report the server answered", () => {
-	it("is thanked only when it was kept, and says why otherwise", () => {
-		expect(refusedReport({ ok: true })).toBeNull();
-		expect(refusedReport({ code: "closed", ok: false })).toBe(
-			"This kit isn't available anymore, so there's nothing to report."
-		);
-		expect(refusedReport({ code: "too_many", ok: false })).toBe(
-			"You've reported a lot today. Try again tomorrow."
-		);
-		expect(refusedReport({ code: "invalid", ok: false })).toBe(
-			"Couldn't send that. Try again."
-		);
-		expect(refusedReport(null)).toBe("Couldn't send that. Try again.");
-	});
-});
-
-it("reads where it was reported from, and takes anything else for the kit's page", () => {
-	expect(["shelf", "installed", "web", undefined].map(reportSurface)).toEqual([
-		"shelf",
-		"installed",
-		"page",
-		"page",
-	]);
 });

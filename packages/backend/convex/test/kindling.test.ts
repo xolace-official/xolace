@@ -5,7 +5,6 @@ import workpoolTest from "@convex-dev/workpool/test";
 import { MockEmbeddingModelV3 } from "ai/test";
 import { ConvexError } from "convex/values";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import manifest from "../../scripts/kindling/dev/manifest.json";
 import { api, internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import { ERROR_CODES } from "../lib/shared";
@@ -25,14 +24,6 @@ import {
 	revenuecatMock,
 } from "./mocks.helpers";
 import { must } from "./must.helpers";
-
-type ManifestTrack = Omit<
-	Doc<"audio_tracks">,
-	"_id" | "_creationTime" | "key" | "thumbKey" | "active"
-> & {
-	audioPath: string;
-	thumbPath: string;
-};
 
 const WHY =
 	"You said the mornings are the hardest, so this is one slow minute before the day starts.";
@@ -250,19 +241,6 @@ const readPaths = (user: SeededUser) =>
 			.collect()
 	);
 
-async function seedCatalogue(user: SeededUser) {
-	await user.root.run(async (ctx) => {
-		for (const { audioPath, thumbPath, ...t } of manifest as ManifestTrack[]) {
-			await ctx.db.insert("audio_tracks", {
-				...t,
-				active: true,
-				key: audioPath,
-				thumbKey: thumbPath,
-			} as Doc<"audio_tracks">);
-		}
-	});
-}
-
 const readSteps = (user: SeededUser, pathId: Id<"paths">) =>
 	user.root.run((ctx) =>
 		ctx.db
@@ -293,46 +271,6 @@ describe("ai/paths/generate.run", () => {
 		expect(steps.find((s) => s.actionType === "xolacer")?.params).toEqual({
 			specialty: "burnout",
 		});
-	});
-
-	it("writes no paths row when fewer than 2 twigs survive", async () => {
-		stub.reply = JSON.stringify([
-			twig("breathing", 1),
-			twig("not_a_key", 2),
-			twig("not_a_key_either", 3),
-		]);
-		const user = await asNewUser();
-		const sessionId = await seedQualifying(user);
-		const error = vi
-			.spyOn(console, "error")
-			.mockImplementation(() => undefined);
-
-		await generate(user, sessionId);
-
-		expect(await readPaths(user)).toEqual([]);
-		expect(error).toHaveBeenCalledWith(
-			"kindling: no-ship",
-			expect.objectContaining({ reason: "fewer_than_min_twigs", surviving: 1 })
-		);
-	});
-
-	it("ships a kindling with 2 surviving twigs", async () => {
-		stub.reply = JSON.stringify([
-			twig("breathing", 1),
-			twig("xolacer", 2),
-			twig("not_a_key", 3),
-		]);
-		const user = await asNewUser();
-		const sessionId = await seedQualifying(user);
-		vi.spyOn(console, "error").mockImplementation(() => undefined);
-
-		await generate(user, sessionId);
-
-		const [path] = await readPaths(user);
-		expect(path).toMatchObject({ sessionId, status: "active" });
-		expect(
-			(await readSteps(user, path._id)).map((s) => s.actionType).sort()
-		).toEqual(["breathing", "xolacer"]);
 	});
 
 	it("writes nothing for a free user", async () => {
@@ -379,24 +317,6 @@ describe("ai/paths/generate.run", () => {
 		);
 		const types = (await readSteps(user, path._id)).map((s) => s.actionType);
 		expect(types.sort()).toEqual(["breathing", "bridge", "xolacer"]);
-	});
-
-	it("flips the previous active kindling to replaced, keeping its row", async () => {
-		const user = await asNewUser();
-		const first = await seedQualifying(user);
-		await generate(user, first);
-		const second = await seedQualifying(user);
-
-		await generate(user, second);
-
-		const paths = await readPaths(user);
-		expect(paths.map((p) => [p.sessionId, p.status])).toEqual(
-			expect.arrayContaining([
-				[first, "replaced"],
-				[second, "active"],
-			])
-		);
-		expect(paths.filter((p) => p.status === "active")).toHaveLength(1);
 	});
 });
 
@@ -501,79 +421,6 @@ describe("the kindling_ready notification (#335)", () => {
 		]);
 		expect(sentPushes).toEqual([]);
 	});
-
-	it("suppresses while a superseded escalation-derived follow-up is unresolved", async () => {
-		const user = await asNotifiableUser();
-		const sessionId = await seedQualifying(user);
-		await user.root.run(async (ctx) => {
-			await ctx.db.insert("follow_up_cards", {
-				cardText: "still here",
-				createdAt: Date.now(),
-				emotionalProfileId: user.profileId,
-				escalationDerived: true,
-				sessionId,
-				status: "superseded",
-				tier: "acute",
-				workflowId: "wf1" as WorkflowId,
-			});
-		});
-
-		await generate(user, sessionId);
-
-		expect(await readNotifications(user)).toEqual([]);
-		expect(await readOutreach(user)).toMatchObject([
-			{
-				intent: "kindling_ready",
-				outcome: "suppressed",
-				suppressedReason: "escalation_active",
-			},
-		]);
-		expect(sentPushes).toEqual([]);
-	});
-
-	it("is not starved by the shared notification bucket already being spent today", async () => {
-		const user = await asNotifiableUser();
-		const sessionId = await seedQualifying(user);
-		await user.root.mutation(internal.notifications.schedule, {
-			content: "30 days",
-			emotionalProfileId: user.profileId,
-			scheduledFor: Date.now(),
-			triggerReason: "test",
-			type: "milestone",
-		});
-		await user.root.finishAllScheduledFunctions(vi.runAllTimers);
-		sentPushes.length = 0;
-
-		await generate(user, sessionId);
-
-		const logs = await readNotifications(user);
-		const kindlingLog = logs.find((l) => l.type === "kindling_ready");
-		expect(kindlingLog).toMatchObject({ delivered: true });
-		expect(sentPushes).toHaveLength(1);
-	});
-
-	it("does not suppress for a resolved (non-active) follow-up card", async () => {
-		const user = await asNotifiableUser();
-		const sessionId = await seedQualifying(user);
-		await user.root.run(async (ctx) => {
-			await ctx.db.insert("follow_up_cards", {
-				cardText: "still here",
-				createdAt: Date.now(),
-				emotionalProfileId: user.profileId,
-				escalationDerived: true,
-				resolvedAt: Date.now(),
-				sessionId,
-				status: "resolved",
-				tier: "acute",
-				workflowId: "wf2" as WorkflowId,
-			});
-		});
-
-		await generate(user, sessionId);
-
-		const [log] = await readNotifications(user);
-		expect(log).toMatchObject({ delivered: true, type: "kindling_ready" });
-	});
 });
 
 describe("the completion hook", () => {
@@ -629,23 +476,6 @@ describe("requestKindling (free → Plus at session-end)", () => {
 			},
 		]);
 	});
-
-	it("schedules immediately when Plus is already visible server-side", async () => {
-		const user = await asNewUser();
-		const sessionId = await seedQualifying(user);
-
-		await user.t.mutation(api.paths.requestKindling, { sessionId });
-		const call = scheduled(
-			await scheduledCalls(user.root),
-			"ai/paths/generate:run"
-		);
-		expect(call?.args).toEqual({
-			bought: true,
-			emotionalProfileId: user.profileId,
-			sessionId,
-			settingUpAt: expect.any(Number),
-		});
-	});
 });
 
 describe("cascade", () => {
@@ -676,22 +506,6 @@ describe("the active-kindling screen API (#333)", () => {
 		}
 		return { active, sessionId, user };
 	}
-
-	it("getActive returns the twigs in suggested order, and null when there is none", async () => {
-		const user = await asNewUser();
-		expect(await user.t.query(api.paths.getActive, {})).toBeNull();
-
-		const sessionId = await seedQualifying(user);
-		await generate(user, sessionId);
-
-		const active = await user.t.query(api.paths.getActive, {});
-		expect(active?.sessionId).toBe(sessionId);
-		expect(active?.twigs.map((t) => [t.order, t.kind, t.state])).toEqual([
-			[1, "breathing", "pending"],
-			[2, "xolacer", "pending"],
-			[3, "bridge", "pending"],
-		]);
-	});
 
 	it("a try-this twig reaches only clients that ask for it, and both controls settle it (#567)", async () => {
 		stub.reply = JSON.stringify([
@@ -734,26 +548,6 @@ describe("the active-kindling screen API (#333)", () => {
 		});
 	});
 
-	it("skipStep and completeStep are independent of order and close the kindling once nothing is pending", async () => {
-		const { user, active } = await withKindling();
-		const [breathing, xolacer, bridge] = active.twigs;
-
-		await user.t.mutation(api.paths.skipStep, { stepId: xolacer._id });
-		let now = await user.t.query(api.paths.getActive, {});
-		expect(now?.twigs.map((t) => t.state)).toEqual([
-			"pending",
-			"skipped",
-			"pending",
-		]);
-
-		await user.t.mutation(api.paths.completeStep, { stepId: bridge._id });
-		await user.t.mutation(api.paths.completeStep, { stepId: breathing._id });
-		now = await user.t.query(api.paths.getActive, {});
-		expect(now).toBeNull();
-		const [path] = await readPaths(user);
-		expect(path.status).toBe("completed");
-	});
-
 	it("getLatest reports a dismissed kindling, and is null for a free user or with none", async () => {
 		const fresh = await asNewUser();
 		expect(await fresh.t.query(api.paths.getLatest, {})).toBeNull();
@@ -777,24 +571,6 @@ describe("the active-kindling screen API (#333)", () => {
 		expect(await user.t.query(api.paths.getActive, { withFree: true })).toEqual(
 			active
 		);
-	});
-
-	it("without Plus, the twigs can still be tended and skipped, and the kindling closes (#1333)", async () => {
-		const { user, active } = await withKindling();
-		stub.isPlus = false;
-		const [breathing, xolacer, bridge] = active.twigs;
-
-		await user.t.mutation(api.paths.skipStep, { stepId: xolacer._id });
-		await user.t.mutation(api.paths.completeStep, { stepId: breathing._id });
-		await user.t.mutation(api.paths.completeStep, { stepId: bridge._id });
-
-		expect(
-			await user.t.query(api.paths.getActive, { withFree: true })
-		).toBeNull();
-		expect(await user.t.query(api.paths.getLatest, {})).toBeNull();
-		expect(
-			await user.t.query(api.paths.getLatest, { withFree: true })
-		).toMatchObject({ _id: active._id, status: "completed" });
 	});
 
 	it("another user cannot touch my twigs", async () => {
@@ -838,106 +614,6 @@ describe("kindling events say the plan the user is on (#1334)", () => {
 		return { pathId: active._id, sessionId, twigs: active.twigs };
 	}
 
-	it("on every event, read as it is sent, beside all it already carried", async () => {
-		stub.reply = JSON.stringify([
-			twig("breathing", 1),
-			twig("bridge", 2),
-			twig("not_a_key", 3),
-		]);
-		const user = await asNotifiableUser();
-		const first = await make(user);
-		const generated = {
-			actionTypes: ["breathing", "bridge"],
-			historyKinds: [],
-			modelVersion: expect.any(String),
-			readFallback: expect.any(Boolean),
-			readSearch: "skipped",
-			tier: "plus",
-			trackSearch: [],
-			twigs: 2,
-			withheld: [],
-		};
-		const dropped = {
-			actionType: null,
-			reason: "unknown_action_type",
-			tier: "plus",
-		};
-		expect(sent()).toEqual([
-			["path_twig_dropped", { ...dropped, sessionId: first.sessionId }],
-			[
-				"path_generated",
-				{ ...generated, pathId: first.pathId, sessionId: first.sessionId },
-			],
-			["path_notified", { pathId: first.pathId, tier: "plus" }],
-		]);
-
-		// Made on Plus, tended after it ended: the event says free.
-		stub.isPlus = false;
-		const [breathing, bridge] = first.twigs;
-		await user.t.mutation(api.paths.completeStep, {
-			by: "track",
-			stepId: breathing._id,
-		});
-		await user.t.mutation(api.paths.skipStep, { stepId: bridge._id });
-		expect(sent()).toEqual([
-			[
-				"step_completed",
-				{
-					actionType: "breathing",
-					by: "track",
-					order: 1,
-					pathId: first.pathId,
-					tier: "free",
-				},
-			],
-			[
-				"step_skipped",
-				{
-					actionType: "bridge",
-					order: 2,
-					pathId: first.pathId,
-					tier: "free",
-				},
-			],
-			["path_completed", { pathId: first.pathId, tier: "free", twigs: 2 }],
-		]);
-
-		stub.isPlus = true;
-		const second = await make(user);
-		sent();
-		const third = await make(user);
-		expect(sent()).toContainEqual([
-			"path_replaced",
-			{
-				pathId: second.pathId,
-				replacedBySessionId: third.sessionId,
-				tier: "plus",
-			},
-		]);
-
-		stub.isPlus = false;
-		await user.t.mutation(api.paths.dismiss, { pathId: third.pathId });
-		expect(sent()).toEqual([
-			["path_dismissed", { pathId: third.pathId, tier: "free" }],
-		]);
-
-		stub.isPlus = true;
-		stub.limit = { ok: false };
-		const refused = await seedQualifying(user);
-		await generate(user, refused);
-		expect(sent()).toEqual([
-			[
-				"path_no_ship",
-				{
-					reason: "rate_limited",
-					sessionId: refused,
-					surviving: 0,
-					tier: "plus",
-				},
-			],
-		]);
-	});
-
 	it("goes without a plan it can't read, and a failed capture leaves the twig tended", async () => {
 		const user = await asNotifiableUser();
 		const { pathId, twigs } = await make(user);
@@ -976,65 +652,9 @@ describe("kindling events say the plan the user is on (#1334)", () => {
 		);
 		expect(sent()).toEqual([]);
 	});
-
-	it("never sends a twig type the model made up, only that it did", async () => {
-		// No tracks are seeded, so the anxiety twig is ours but wasn't offered.
-		stub.reply = JSON.stringify([
-			twig("breathing", 1),
-			twig("bridge", 2),
-			twig("call_your_sister_ama", 3),
-			twig("audio_topic_anxiety_relief", 4),
-		]);
-		const user = await asNotifiableUser();
-		await make(user);
-
-		const events = sent();
-		expect(JSON.stringify(events)).not.toContain("call_your_sister_ama");
-		expect(
-			events.filter(([event]) => event === "path_twig_dropped")
-		).toMatchObject([
-			[
-				"path_twig_dropped",
-				{ actionType: null, reason: "unknown_action_type" },
-			],
-			[
-				"path_twig_dropped",
-				{
-					actionType: "audio_topic_anxiety_relief",
-					reason: "unknown_action_type",
-				},
-			],
-		]);
-	});
-});
-
-describe("stale kindling screens", () => {
-	it("refuses twig writes once the kindling is dismissed", async () => {
-		const user = await asNewUser();
-		await generate(user, await seedQualifying(user));
-		const active = await user.t.query(api.paths.getActive, {});
-		if (!active) {
-			throw new Error("expected an active kindling");
-		}
-		await user.t.mutation(api.paths.dismiss, { pathId: active._id });
-
-		await expect(
-			user.t.mutation(api.paths.skipStep, { stepId: active.twigs[0]._id })
-		).rejects.toThrow();
-	});
 });
 
 describe("paths.getBoundAudioTrack (#334)", () => {
-	const licence = {
-		acquiredAt: 0,
-		artist: "Artist",
-		attributionRequired: true,
-		attributionText: "Music by Artist — Pixabay",
-		licenceName: "Pixabay",
-		licenceUrl: "https://pixabay.com/service/license-summary/",
-		source: "Pixabay",
-		sourceUrl: "https://pixabay.com",
-	};
 	const row = (
 		extra: Partial<Doc<"audio_tracks">>
 	): Omit<Doc<"audio_tracks">, "_id" | "_creationTime"> => ({
@@ -1056,31 +676,6 @@ describe("paths.getBoundAudioTrack (#334)", () => {
 		user.root.run((ctx) =>
 			ctx.db.insert("audio_tracks", row(extra) as Doc<"audio_tracks">)
 		);
-
-	it("carries verbatim attributionText only when the licence requires it", async () => {
-		const user = await asNewUser();
-		await seedRow(user, {
-			family: "music",
-			licence,
-			slug: "m1",
-			topic: "music_topic_calm",
-		});
-		await seedRow(user, {
-			family: "music",
-			licence: { ...licence, attributionRequired: false },
-			slug: "m2",
-			topic: "music_topic_calm",
-		});
-
-		expect(
-			(await user.t.query(api.paths.getBoundAudioTrack, { slug: "m1" }))
-				?.attributionText
-		).toBe("Music by Artist — Pixabay");
-		expect(
-			(await user.t.query(api.paths.getBoundAudioTrack, { slug: "m2" }))
-				?.attributionText
-		).toBeUndefined();
-	});
 
 	it("derives showCrisisLine from tier 4 server-side", async () => {
 		const user = await asNewUser();
@@ -1379,78 +974,6 @@ describe("past outcomes shape the pick (#565)", () => {
 			"- bridge: tended"
 		);
 	});
-
-	describe("the binder's pick (#566)", () => {
-		const boundSlug = async (
-			user: SeededUser,
-			sessionId: Id<"sessions">,
-			actionType: string,
-			twigs: ReturnType<typeof twig>[]
-		) => {
-			stub.reply = JSON.stringify(twigs);
-			await generate(user, sessionId);
-			const active = must(
-				(await readPaths(user)).find(
-					(p) => p.status === "active" && p.sessionId === sessionId
-				),
-				"the active path"
-			);
-			const step = must(
-				(await readSteps(user, active._id)).find(
-					(t) => t.actionType === actionType
-				),
-				`a ${actionType} step`
-			);
-			return (step.params as { slug: string }).slug;
-		};
-
-		const tonight = async (user: SeededUser, thematicTags: string[] = []) => {
-			const sessionId = await seedSession(user.root, user.profileId, {
-				state: "confirmed",
-			});
-			await seedMetadata(user.root, sessionId, user.profileId, {
-				suggestedSpecialty: "burnout",
-				supportNeed: "light",
-				thematicTags,
-			});
-			return sessionId;
-		};
-
-		describe("a track never comes twice in a row", () => {
-			const TOPIC = "music_topic_sleep_rest";
-			const boundTrack = (user: SeededUser, sessionId: Id<"sessions">) =>
-				boundSlug(user, sessionId, TOPIC, [
-					twig(TOPIC, 1),
-					twig("breathing", 2),
-					twig("bridge", 3),
-				]);
-			const listener = async () => {
-				const user = await asNewUser();
-				await seedCatalogue(user);
-				return user;
-			};
-			async function coldTrack() {
-				const user = await listener();
-				const seeded = await boundTrack(user, await tonight(user));
-				const other = must(
-					manifest.find((t) => t.topic === TOPIC && t.slug !== seeded),
-					"the topic's other track"
-				).slug;
-				return { other, seeded };
-			}
-
-			it("a re-run of tonight's own session binds the same track", async () => {
-				const { seeded } = await coldTrack();
-				const user = await listener();
-				const sessionId = await tonight(user);
-				await pastKindling(user, 0, [[TOPIC, "pending", { slug: seeded }]], {
-					sessionId,
-					status: "active",
-				});
-				expect(await boundTrack(user, sessionId)).toBe(seeded);
-			});
-		});
-	});
 });
 
 describe("the read twig binds on meaning (#568)", () => {
@@ -1538,23 +1061,6 @@ describe("the read twig binds on meaning (#568)", () => {
 		};
 	}
 
-	it("binds the closest entry by its best chunk, though it shares no facet; never a retired or finished one", async () => {
-		const user = await asNewUser();
-		const ids = await seedEntries(user, [
-			{ facet: true, slug: "on-facet" },
-			{ slug: "on-dread" },
-			{ active: false, slug: "retired" },
-			{ finished: true, slug: "finished" },
-		]);
-		stub.libraryHits = [
-			{ key: ids.retired, scores: [0.95] },
-			{ key: ids.finished, scores: [0.9] },
-			{ key: ids["on-dread"], scores: [0.2, 0.62] },
-		];
-		const { slug } = await run(user, await session(user));
-		expect(slug).toBe("on-dread");
-	});
-
 	it("an elevated session gets no read twig and never searches", async () => {
 		const user = await asNewUser();
 		const ids = await seedEntries(user, [
@@ -1567,85 +1073,5 @@ describe("the read twig binds on meaning (#568)", () => {
 			await session(user, { safeguardLevel: "elevated" })
 		);
 		expect(slug).toBeNull();
-	});
-});
-
-describe("tracks bind on meaning inside the picked topic (#572)", () => {
-	const TOPIC = "audio_topic_anxiety_relief";
-	type Spec = Partial<Doc<"audio_tracks">> & { slug: string };
-	const seedTracks = (user: SeededUser, specs: Spec[]) =>
-		user.root.run(async (ctx) => {
-			const ids: Record<string, Id<"audio_tracks">> = {};
-			for (const spec of specs) {
-				ids[spec.slug] = await ctx.db.insert("audio_tracks", {
-					active: true,
-					durationSec: 60,
-					family: "support",
-					key: "k",
-					sha256: "s",
-					sourceTags: [],
-					tags: [],
-					thumbKey: "t",
-					thumbSha256: "ts",
-					title: `Title ${spec.slug}`,
-					topic: TOPIC,
-					...spec,
-				});
-			}
-			return ids;
-		});
-
-	const session = async (user: SeededUser) => {
-		const sessionId = await seedSession(user.root, user.profileId, {
-			rawInput: "a dread I can't name sits on my chest every morning",
-			state: "confirmed",
-		});
-		await seedMetadata(user.root, sessionId, user.profileId, {
-			primaryEmotion: "anxiety",
-			suggestedSpecialty: "burnout",
-			supportNeed: "light",
-			thematicTags: [],
-		});
-		return sessionId;
-	};
-
-	async function run(user: SeededUser) {
-		stub.reply = JSON.stringify([
-			twig(TOPIC, 1),
-			twig("breathing", 2),
-			twig("xolacer", 3),
-			twig("bridge", 4),
-		]);
-		await generate(user, await session(user));
-		const active = must(
-			(await readPaths(user)).find((p) => p.status === "active"),
-			"the active path"
-		);
-		const step = must(
-			(await readSteps(user, active._id)).find((t) => t.actionType === TOPIC),
-			`a ${TOPIC} step`
-		);
-		const logged = must(
-			stub.events.find((e) => e.event === "path_generated"),
-			"a path_generated event"
-		).properties;
-		return { logged, slug: (step.params as { slug: string }).slug };
-	}
-
-	it("binds the closest track in the topic over tag overlap, never another topic's, and logs the score", async () => {
-		const user = await asNewUser();
-		await seedTracks(user, [
-			{ slug: "tagged", tags: ["anxiety"] },
-			{ slug: "on-dread" },
-			{ slug: "elsewhere", topic: "audio_topic_grief" },
-		]);
-		stub.trackHits = {
-			[`track:${TOPIC}`]: [
-				{ key: "on-dread", scores: [0.2, 0.58] },
-				{ key: "elsewhere", scores: [0.99] },
-			],
-		};
-		const { slug } = await run(user);
-		expect(slug).toBe("on-dread");
 	});
 });

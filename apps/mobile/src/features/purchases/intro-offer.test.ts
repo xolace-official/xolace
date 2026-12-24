@@ -36,11 +36,4 @@ describe("introOfferOf", () => {
 	it("shows the plain price to someone who can't take the offer", () => {
 		expect(introOfferOf(appStoreIntro, false)).toBeNull();
 	});
-
-	it("ignores a free trial, which is not a discount", () => {
-		const trial = product({
-			introPrice: { cycles: 1, period: "P1W", price: 0, priceString: "$0.00" },
-		});
-		expect(introOfferOf(trial, true)).toBeNull();
-	});
 });

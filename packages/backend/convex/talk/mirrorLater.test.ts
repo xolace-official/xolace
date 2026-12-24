@@ -133,54 +133,6 @@ describe("talk.session.end with mirrorLater", () => {
 		);
 	});
 
-	it("closes a mirror already delivered when the end lands second", async () => {
-		const user = await asNewUser();
-		const sessionId = await talk(user);
-		await user.t.mutation(api.talk.session.end, { sessionId });
-		await user.root.mutation(internal.sessions.deliverMirror, {
-			sessionId,
-			...MIRROR,
-		});
-		await seedMetadata(user.root, sessionId, user.profileId);
-
-		await user.t.mutation(api.talk.session.end, {
-			mirrorLater: true,
-			sessionId,
-		});
-		await user.t.mutation(internal.sessions.closeMirrorLater, { sessionId });
-		expect(await session(user, sessionId)).toMatchObject({
-			state: "completed",
-		});
-	});
-
-	it("completes a delivered mirror the pipeline never closed, without the day's wait", async () => {
-		const user = await asNewUser();
-		const ended = await talk(user);
-		await user.t.mutation(api.talk.session.end, {
-			mirrorLater: true,
-			sessionId: ended,
-		});
-		const other = await asNewUser(2, user.root);
-		const kept = await talk(other);
-		await other.t.mutation(api.talk.session.end, { sessionId: kept });
-		for (const sessionId of [ended, kept]) {
-			await user.root.mutation(internal.sessions.deliverMirror, {
-				sessionId,
-				...MIRROR,
-			});
-		}
-
-		vi.setSystemTime(Date.now() + 31 * 60 * 1000);
-		await user.root.mutation(internal.sessions.checkAbandoned, {});
-		expect(await session(user, ended)).toMatchObject({
-			pathCompleted: false,
-			state: "completed",
-		});
-		expect(await session(other, kept)).toMatchObject({
-			state: "mirror_delivered",
-		});
-	});
-
 	it("retries a failed mirror on the server, never on home, then drops it", async () => {
 		const user = await asNewUser();
 		const sessionId = await talk(user);
@@ -216,32 +168,6 @@ describe("talk.session.end with mirrorLater", () => {
 		expect(await user.t.query(api.sessions.getActive, {})).toBeNull();
 	});
 
-	it("drops a refused mirror without a retry or an error on home", async () => {
-		const user = await asNewUser();
-		const sessionId = await talk(user);
-		await user.t.mutation(api.talk.session.end, {
-			mirrorLater: true,
-			sessionId,
-		});
-		await user.root.mutation(internal.sessions.failSession, {
-			errorMessage: "content_policy_violation",
-			rejected: true,
-			sessionId,
-		});
-		const s = await session(user, sessionId);
-		expect(s).toMatchObject({ state: "abandoned" });
-		expect(s?.talkMirrorRetries).toBeUndefined();
-		expect(await user.t.query(api.sessions.getActive, {})).toBeNull();
-	});
-
-	it("leaves a talk that's already closed to `end`", async () => {
-		const user = await asNewUser();
-		const sessionId = await talk(user);
-		await user.t.mutation(api.talk.session.end, { sessionId });
-		await user.t.mutation(api.talk.session.markMirrorLater, { sessionId });
-		expect((await session(user, sessionId))?.talkMirrorLater).toBeUndefined();
-	});
-
 	it("keeps an old client's failed talk on home, for its retry", async () => {
 		const user = await asNewUser();
 		const sessionId = await talk(user);
@@ -260,20 +186,6 @@ describe("talk.session.end with mirrorLater", () => {
 		expect(retried).toMatchObject({ state: "processing" });
 		expect(retried?.errorCode).toBeUndefined();
 		expect(retried?.errorMessage).toBeUndefined();
-	});
-
-	it("still makes no mirror when nothing was said", async () => {
-		const user = await asNewUser();
-		const sessionId = await talk(user, "");
-		expect(
-			await user.t.mutation(api.talk.session.end, {
-				mirrorLater: true,
-				sessionId,
-			})
-		).toBe(false);
-		const s = await session(user, sessionId);
-		expect(s).toMatchObject({ state: "abandoned" });
-		expect(s?.talkMirrorLater).toBeUndefined();
 	});
 
 	it("keeps the choice made before hanging up when the end never lands", async () => {

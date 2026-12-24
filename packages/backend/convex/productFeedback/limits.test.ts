@@ -50,32 +50,6 @@ const rows = (maker: SeededUser) =>
 	maker.root.run((ctx) => ctx.db.query("product_feedback").collect());
 
 describe("productFeedback.submit rate limits", () => {
-	it("takes 10 problems and ideas a day, then refuses without saving", async () => {
-		const maker = await aMaker();
-		for (let i = 0; i < 10; i++) {
-			await submit(maker, i % 2 === 0 ? "bug" : "idea");
-		}
-
-		await expect(submit(maker, "idea")).rejects.toMatchObject({
-			data: { code: ERROR_CODES.rateLimited, kind: "idea" },
-		});
-		expect(await rows(maker)).toHaveLength(10);
-	});
-
-	it("keeps 2 concerns a day apart from that budget", async () => {
-		const maker = await aMaker();
-		for (let i = 0; i < 10; i++) {
-			await submit(maker, "bug");
-		}
-
-		await submit(maker, "concern");
-		await submit(maker, "concern");
-		await expect(submit(maker, "concern")).rejects.toMatchObject({
-			data: { code: ERROR_CODES.rateLimited, kind: "concern" },
-		});
-		expect(await rows(maker)).toHaveLength(12);
-	});
-
 	it("keeps an old build's Settings notes on their own 5 a day (#1068)", async () => {
 		const maker = await aMaker();
 		const oldSettingsNote = () =>

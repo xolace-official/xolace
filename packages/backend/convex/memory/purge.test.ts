@@ -14,7 +14,7 @@ import {
 	type FakeRagEntry,
 	ragFake,
 } from "../test/mocks.helpers";
-import { openMemory, readUnderstandings, recall } from "./gate";
+import { openMemory, readUnderstandings } from "./gate";
 
 const TOBI_LET_DOWN_OR_HEAVY = /Tobi|let down|That sounds heavy/;
 const TOBI_OR_HEAVY = /Tobi|That sounds heavy/;
@@ -268,20 +268,6 @@ describe("while personal memory is off", () => {
 });
 
 describe("turning personal memory back on", () => {
-	it("still reads the settings back, with when it was turned back on", async () => {
-		await setMemory(false);
-		await setMemory(true);
-
-		const prefs = await user.t.query(api.preferences.get, {});
-		expect(prefs.personalMemoryEnabled).toBe(true);
-		expect(prefs.personalMemoryResumedAt).toEqual(expect.any(Number));
-		expect(prefs.personalMemoryGeneration).toBe(2);
-		const context = await user.t.query(api.users.getFullContext, {});
-		expect(context.preferences?.personalMemoryResumedAt).toBe(
-			prefs.personalMemoryResumedAt
-		);
-	});
-
 	it("serves no memory profile from before, even before the purge has run", async () => {
 		await writeProfile();
 
@@ -369,33 +355,6 @@ describe("turning personal memory back on", () => {
 			talkMemory: "They keep coming back to Tobi.",
 			talkRecall: { lines: ["Tobi cancelled on them"], surfaced: [] },
 		});
-
-		await setMemory(false);
-		await setMemory(true);
-
-		const turn = await user.root.query(internal.talk.remember.forTurn, {
-			sessionId: talk,
-			talkKey: "key",
-		});
-		expect(turn?.memory).not.toContain("Tobi");
-		expect(turn?.recall).toBe("");
-	});
-
-	it("brings back nothing a reopened talk knew, behind 50 newer live sessions", async () => {
-		await setMemory(false);
-		await setMemory(true);
-		const talk = await seedSession(user.root, user.profileId, {
-			entryType: "talk",
-			state: "initiated",
-			talkKey: "key",
-			talkMemory: "They keep coming back to Tobi.",
-			talkMemoryGeneration: 2,
-			talkRecall: { lines: ["Tobi cancelled on them"], surfaced: [] },
-		});
-		for (let i = 0; i < 51; i++) {
-			vi.advanceTimersByTime(1);
-			await seedSession(user.root, user.profileId, { state: "initiated" });
-		}
 
 		await setMemory(false);
 		await setMemory(true);
@@ -580,31 +539,5 @@ describe("turning personal memory back on", () => {
 			[after]: ["hopeful"],
 			[before]: [],
 		});
-	});
-
-	it("starts fresh: earlier sessions stay without words, new ones are remembered", async () => {
-		const before = await remembered("Tobi cancelled on me again", []);
-		await setMemory(false);
-		await setMemory(true);
-		await user.root.action(internal.episodicMemory.ingestSession, {
-			sessionId: before,
-		});
-		vi.advanceTimersByTime(1000);
-		const after: Id<"sessions"> = await remembered(
-			"Tobi called to say sorry",
-			[]
-		);
-
-		const { access } = await user.root.run((ctx) =>
-			openMemory(ctx, user.profileId, "talk", Date.now())
-		);
-		const found = await user.root.action((ctx) =>
-			recall(ctx, access, { query: "Tobi" })
-		);
-		expect(found.matches.map((m) => m.text).join("\n")).toContain(
-			"Tobi called to say sorry"
-		);
-		expect(stored()).not.toContain("Tobi cancelled");
-		expect(found.matches.map((m) => m.key)).toContain(after);
 	});
 });

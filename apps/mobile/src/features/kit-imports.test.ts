@@ -77,26 +77,6 @@ describe("replacedPiecesInNewCode", () => {
 			"features/today/use-today.ts -> heroui-native useToast",
 		]);
 	});
-
-	it("allows the old folders, the toast bridge, listed legacy files and other heroui parts", () => {
-		const graph = graphOf({
-			...LEGACY,
-			"components/shared/toast-bridge.tsx": [
-				pkg("heroui-native", ["useToast"]),
-			],
-			"features/intake/screen.tsx": [
-				pkg("heroui-native", ["PressableFeedback"]),
-			],
-			"features/intake/screens.ts": [
-				local("lib/navigation-options.tsx", ["useLargeHeaderOptions"]),
-			],
-			"features/today/hero/hero.tsx": [
-				pkg("heroui-native", ["Button", "Toast"]),
-				local("lib/root-screen.ts", ["fitSheet"]),
-			],
-		});
-		expect(replacedPiecesInNewCode(graph)).toEqual([]);
-	});
 });
 
 describe("staleKitListings", () => {

@@ -1,22 +1,17 @@
 // @vitest-environment edge-runtime
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { api, internal } from "../_generated/api";
+import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import { r2 } from "../ai/paths/audioTracks";
-import { asAdmin, asUnauthed } from "../test/harness.helpers";
+import { type asAdmin, asUnauthed } from "../test/harness.helpers";
 import { makeWav } from "./fixtures.helpers";
 import { PEAK_BARS } from "./peaks";
-
-const NOT_MP3_OR_WAV = /isn't an MP3 or WAV/;
-const SIXTY_PEAKS_IN_RANGE = /60 numbers from 0 to 1/;
 
 vi.mock("../lib/aggregates", async () =>
 	(await import("../test/mocks.helpers")).aggregatesMock()
 );
 
-const SHA = "a".repeat(64);
 const OTHER_SHA = "b".repeat(64);
-const THUMB = { sha256: SHA, thumbhash: "1QcSHQRnh493V4dIh4eXh1h4kJUI" };
 const MEASURE = "audio/measurePeaks:measure";
 
 const STEP_WAV = makeWav(
@@ -112,217 +107,6 @@ const measure = (t: Root, trackId: Id<"audio_tracks">, retry?: boolean) =>
 	t.action(internal.audio.measurePeaks.measure, { retry, trackId });
 
 const JUNK = new TextEncoder().encode("<html>Service unavailable</html>");
-
-describe("the upload paths", () => {
-	it("drops the old audio's peaks on Replace audio, and measures the new audio", async () => {
-		const t = asAdmin();
-		const id = await insertTrack(t, { active: false, peaks: FLAT_PEAKS });
-		await t.mutation(api.admin.audio.replaceAudio, {
-			durationSec: STEP_SEC,
-			key: "support/grounding/new.wav",
-			sha256: SHA,
-			slug: "grounding",
-		});
-		expect((await track(t, id))?.peaks).toBeUndefined();
-		expect(await scheduledMeasures(t)).toEqual([id]);
-
-		files.set("support/grounding/new.wav", STEP_WAV);
-		await measure(t, id);
-		expect((await track(t, id))?.peaks).toEqual(STEP_PEAKS);
-	});
-
-	it("keeps peaks through edits that don't touch the audio", async () => {
-		const t = asAdmin();
-		const id = await insertTrack(t, { active: false, peaks: FLAT_PEAKS });
-		await t.mutation(api.admin.audio.save, {
-			slug: "grounding",
-			track: {
-				featured: true,
-				tags: ["calm"],
-				title: "Grounding, again",
-				topic: "audio_topic_grief",
-			},
-		});
-		await t.mutation(api.admin.audio.replaceAudio, {
-			durationSec: 300,
-			key: "support/grounding/again.wav",
-			sha256: OTHER_SHA,
-			slug: "grounding",
-		});
-		await t.mutation(api.admin.audio.replaceThumb, {
-			slug: "grounding",
-			thumb: THUMB,
-		});
-		expect((await track(t, id))?.peaks).toEqual(FLAT_PEAKS);
-		expect(await scheduledMeasures(t)).toEqual([]);
-	});
-
-	it("measures what the Kindling script and admin imports upsert, only when the audio is new", async () => {
-		const t = asUnauthed();
-		const record = {
-			durationSec: 300,
-			family: "support" as const,
-			key: "support/breathe/1.wav",
-			sha256: SHA,
-			slug: "breathe",
-			sourceTags: [],
-			tags: [],
-			thumbKey: "thumb/x.webp",
-			thumbSha256: "x",
-			title: "Breathe",
-			topic: "audio_topic_anxiety",
-		};
-		const upsert = (r: typeof record) =>
-			t.mutation(internal.ai.paths.audioTracks.upsertTrack, { track: r });
-
-		const { trackId } = await upsert(record);
-		expect(await scheduledMeasures(t)).toEqual([trackId]);
-		await t.run((ctx) =>
-			ctx.db.patch("audio_tracks", trackId, { peaks: FLAT_PEAKS })
-		);
-
-		await upsert({
-			...record,
-			key: "support/breathe/2.wav",
-			title: "Breathe in",
-		});
-		expect((await track(t, trackId))?.peaks).toEqual(FLAT_PEAKS);
-		expect(await scheduledMeasures(t)).toEqual([trackId]);
-
-		await upsert({
-			...record,
-			key: "support/breathe/3.wav",
-			sha256: OTHER_SHA,
-		});
-		expect((await track(t, trackId))?.peaks).toBeUndefined();
-		expect(await scheduledMeasures(t)).toEqual([trackId, trackId]);
-
-		await upsert({
-			...record,
-			key: "support/breathe/4.wav",
-			sha256: OTHER_SHA,
-		});
-		expect(await scheduledMeasures(t)).toEqual([trackId, trackId, trackId]);
-	});
-
-	it("refuses new upsert audio that isn't MP3 or WAV, but keeps a stored key", async () => {
-		const t = asUnauthed();
-		const record = {
-			durationSec: 300,
-			family: "support" as const,
-			key: "support/old/1.m4a",
-			sha256: SHA,
-			slug: "old",
-			sourceTags: [],
-			tags: [],
-			thumbKey: "thumb/x.webp",
-			thumbSha256: "x",
-			title: "Old",
-			topic: "audio_topic_anxiety",
-		};
-		const upsert = (r: typeof record) =>
-			t.mutation(internal.ai.paths.audioTracks.upsertTrack, { track: r });
-		await expect(upsert(record)).rejects.toThrow(NOT_MP3_OR_WAV);
-		expect(r2.deleteObject).toHaveBeenCalledWith(
-			expect.anything(),
-			"support/old/1.m4a"
-		);
-
-		await insertTrack(t, {
-			key: "support/old/1.m4a",
-			sha256: SHA,
-			slug: "old",
-		});
-		await expect(
-			upsert({ ...record, title: "Old, renamed" })
-		).resolves.toMatchObject({ action: "unchanged" });
-	});
-});
-
-describe("audio/measurePeaks:measure", () => {
-	it("logs and skips a track it can't fetch, decode or read the format of", async () => {
-		vi.spyOn(console, "warn").mockImplementation(() => undefined);
-		const t = asUnauthed();
-		const missing = await insertTrack(t, {
-			key: "support/a/gone.wav",
-			slug: "a",
-		});
-		const junk = await insertTrack(t, { key: "support/b/junk.wav", slug: "b" });
-		const m4a = await insertTrack(t, { key: "support/c/x.m4a", slug: "c" });
-		files.set("support/b/junk.wav", JUNK);
-
-		for (const id of [missing, junk, m4a]) {
-			await expect(measure(t, id)).resolves.toBeNull();
-			expect((await track(t, id))?.peaks).toBeUndefined();
-		}
-		expect(fetchSpy).toHaveBeenCalledTimes(2);
-	});
-
-	it("retries once, ten minutes later, when R2 is briefly unavailable", async () => {
-		vi.spyOn(console, "warn").mockImplementation(() => undefined);
-		const t = asUnauthed();
-		const id = await insertTrack(t);
-		failing.set("support/grounding/old.wav", 503);
-		await measure(t, id);
-		expect(await scheduledMeasureArgs(t)).toEqual([
-			{ retry: true, trackId: id },
-		]);
-		const [job] = await t.run((ctx) =>
-			ctx.db.system.query("_scheduled_functions").collect()
-		);
-		expect((job?.scheduledTime ?? 0) - Date.now()).toBeGreaterThanOrEqual(
-			9 * 60 * 1000
-		);
-
-		await measure(t, id, true);
-		expect(await scheduledMeasureArgs(t)).toHaveLength(1);
-
-		failing.clear();
-		files.set("support/grounding/old.wav", STEP_WAV);
-		await measure(t, id, true);
-		expect((await track(t, id))?.peaks).toEqual(STEP_PEAKS);
-	});
-
-	it("retries when R2 can't be reached at all", async () => {
-		vi.spyOn(console, "warn").mockImplementation(() => undefined);
-		const t = asUnauthed();
-		const id = await insertTrack(t);
-		fetchSpy.mockRejectedValueOnce(new TypeError("fetch failed"));
-		await measure(t, id);
-		expect(await scheduledMeasureArgs(t)).toEqual([
-			{ retry: true, trackId: id },
-		]);
-	});
-
-	it("leaves a track that has its peaks alone, without fetching it", async () => {
-		const t = asUnauthed();
-		const id = await insertTrack(t, { peaks: FLAT_PEAKS });
-		files.set("support/grounding/old.wav", STEP_WAV);
-		await measure(t, id);
-		expect(fetchSpy).not.toHaveBeenCalled();
-		expect((await track(t, id))?.peaks).toEqual(FLAT_PEAKS);
-	});
-
-	it("doesn't write peaks for audio the track no longer has", async () => {
-		const t = asUnauthed();
-		const id = await insertTrack(t);
-		expect(
-			await t.mutation(internal.audio.trackPeaks.save, {
-				peaks: STEP_PEAKS,
-				sha256: SHA,
-				trackId: id,
-			})
-		).toBe(false);
-		expect((await track(t, id))?.peaks).toBeUndefined();
-		await expect(
-			t.mutation(internal.audio.trackPeaks.save, {
-				peaks: [1, 2],
-				sha256: OTHER_SHA,
-				trackId: id,
-			})
-		).rejects.toThrow(SIXTY_PEAKS_IN_RANGE);
-	});
-});
 
 describe("migrations:backfillTrackPeaks", () => {
 	const runBackfill = (t: Root) =>

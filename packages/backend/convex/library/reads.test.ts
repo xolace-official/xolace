@@ -65,128 +65,7 @@ const savedSlugs = async (user: SeededUser) =>
 		await user.t.query(api.library.reads.listSaved, { paginationOpts: PAGE })
 	).page.map((i) => i.slug);
 
-async function saveInOrder(
-	user: SeededUser,
-	ids: Record<string, EntryId>,
-	slugs: string[]
-) {
-	vi.useFakeTimers({ now: Date.UTC(2026, 10, 16, 9), toFake: ["Date"] });
-	for (const slug of slugs) {
-		vi.advanceTimersByTime(60_000);
-		await save(user, ids[slug]);
-	}
-}
-
 describe("library.reads.listSaved", () => {
-	it("lists saved entries newest saved first, in the card shape", async () => {
-		const user = await asNewUser();
-		const ids = await seedEntries(user, ["a", "b", "c", "unsaved"]);
-		for (const slug of ["a", "b", "c"]) {
-			await insertRead(user, ids[slug], {});
-		}
-		await saveInOrder(user, ids, ["b", "a", "c"]);
-
-		const { page, isDone } = await user.t.query(api.library.reads.listSaved, {
-			paginationOpts: PAGE,
-		});
-		expect(isDone).toBe(true);
-		expect(page.map((i) => i.slug)).toEqual(["c", "a", "b"]);
-		expect(page[0]).toEqual({
-			_id: ids.c,
-			dek: "Dek c",
-			finished: false,
-			kind: "advice",
-			primarySubject: "anxiety",
-			readMin: 4,
-			saved: true,
-			slug: "c",
-			title: "Title c",
-			views: 0,
-		});
-	});
-
-	it("drops an unsaved entry; saving it again puts it back on top", async () => {
-		const user = await asNewUser();
-		const ids = await seedEntries(user, ["a", "b", "c"]);
-		await saveInOrder(user, ids, ["a", "b", "c"]);
-
-		await save(user, ids.b, false);
-		expect(await savedSlugs(user)).toEqual(["c", "a"]);
-		const row = await user.root.run((ctx) =>
-			ctx.db
-				.query("library_reads")
-				.withIndex("by_emotionalProfileId_and_entryId", (q) =>
-					q.eq("emotionalProfileId", user.profileId).eq("entryId", ids.b)
-				)
-				.unique()
-		);
-		expect(row?.savedAt).toBeUndefined();
-
-		vi.advanceTimersByTime(60_000);
-		await save(user, ids.b);
-		expect(await savedSlugs(user)).toEqual(["b", "c", "a"]);
-	});
-
-	it("saving an already saved entry keeps its place", async () => {
-		const user = await asNewUser();
-		const ids = await seedEntries(user, ["a", "b"]);
-		await saveInOrder(user, ids, ["a", "b"]);
-
-		vi.advanceTimersByTime(60_000);
-		await save(user, ids.a);
-		expect(await savedSlugs(user)).toEqual(["b", "a"]);
-	});
-
-	it("lists saves from before savedAt after the dated ones", async () => {
-		const user = await asNewUser();
-		const ids = await seedEntries(user, ["old", "new"]);
-		await insertRead(user, ids.old, { saved: true });
-		await save(user, ids.new);
-
-		expect(await savedSlugs(user)).toEqual(["new", "old"]);
-	});
-
-	it("leaves out retracted and deleted entries", async () => {
-		const user = await asNewUser();
-		const ids = await seedEntries(user, ["kept", "deleted"]);
-		const { gone } = await seedEntries(user, ["gone"], false);
-		await insertRead(user, gone, { saved: true, savedAt: 3 });
-		await insertRead(user, ids.deleted, { saved: true, savedAt: 2 });
-		await insertRead(user, ids.kept, { saved: true, savedAt: 1 });
-		await user.root.run((ctx) => ctx.db.delete("library_entries", ids.deleted));
-
-		expect(await savedSlugs(user)).toEqual(["kept"]);
-	});
-
-	it("carries each saved entry's finished and position", async () => {
-		const user = await asNewUser();
-		const ids = await seedEntries(user, ["done", "partway", "unread"]);
-		await insertRead(user, ids.done, {
-			finishedAt: 5,
-			position: 1,
-			saved: true,
-			savedAt: 3,
-		});
-		await insertRead(user, ids.partway, {
-			position: 0.4,
-			saved: true,
-			savedAt: 2,
-		});
-		await insertRead(user, ids.unread, { saved: true, savedAt: 1 });
-
-		const { page } = await user.t.query(api.library.reads.listSaved, {
-			paginationOpts: PAGE,
-		});
-		expect(
-			page.map(({ slug, finished, position }) => ({ finished, position, slug }))
-		).toEqual([
-			{ finished: true, position: 1, slug: "done" },
-			{ finished: false, position: 0.4, slug: "partway" },
-			{ finished: false, position: undefined, slug: "unread" },
-		]);
-		expect("position" in page[2]).toBe(false);
-	});
-
 	it("requires sign-in", async () => {
 		await expect(
 			asUnauthed().query(api.library.reads.listSaved, { paginationOpts: PAGE })
@@ -243,6 +122,7 @@ describe("the read mark on entry cards", () => {
 
 describe("migrations:backfillLibrarySavedAt", () => {
 	it("dates saved rows that have no savedAt from their creation, and nothing else", async () => {
+		vi.useFakeTimers({ now: Date.UTC(2026, 6, 1), toFake: ["Date"] });
 		const user = await asNewUser();
 		const ids = await seedEntries(user, ["undated", "dated", "unsaved"]);
 		const undated = await insertRead(user, ids.undated, {

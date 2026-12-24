@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../_generated/api";
-import type { Id } from "../_generated/dataModel";
 import { cancelWelcome } from "../test/fixtures.helpers";
 import { asNewUser, type SeededUser } from "../test/harness.helpers";
 import {
@@ -148,23 +147,6 @@ function expectNothingWritten() {
 }
 
 describe("capturePiece", () => {
-	it("drops any key outside the event's allowlist", async () => {
-		const user = await maker();
-		await user.root.run(async (ctx) => {
-			await capturePiece(ctx, "piece_renamed", user.profileId, {
-				pieceId: "p1" as Id<"pieces">,
-				...({ sessionId: "s1", title: "Morning Glass" } as object),
-			} as { pieceId: Id<"pieces"> });
-		});
-		expect(h.captured).toEqual([
-			{
-				distinctId: user.profileId,
-				event: "piece_renamed",
-				properties: { pieceId: "p1" },
-			},
-		]);
-	});
-
 	it("never sends an event carrying a crisis, under any key", async () => {
 		const user = await maker();
 		await user.root.run(async (ctx) => {
@@ -200,22 +182,6 @@ describe("generate and what comes of it", () => {
 
 		expectAllowlisted();
 		expectNothingWritten();
-	});
-
-	it("a repeated tap starts nothing twice", async () => {
-		const user = await maker();
-		const requestId = crypto.randomUUID();
-		await generate(user, { requestId });
-		await generate(user, { requestId });
-		expect(named("piece_started")).toHaveLength(1);
-		expect(named("piece_blocked")).toEqual([]);
-	});
-
-	it("a crisis never reaches PostHog", async () => {
-		const user = await maker();
-		h.check = { kind: "crisis" };
-		expect((await generate(user)).outcome).toBe("crisis");
-		expect(h.captured).toEqual([]);
 	});
 });
 

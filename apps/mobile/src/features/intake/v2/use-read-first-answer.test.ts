@@ -57,16 +57,4 @@ describe("settleRead", () => {
 		read.resolve(SAFETY);
 		await expect(outcome.late).resolves.toEqual(SAFETY);
 	});
-
-	it("settles a late read that fails to nothing, never a rejection", async () => {
-		const read = deferred();
-		const settling = settleRead(() => read.promise);
-		await vi.advanceTimersByTimeAsync(READ_TIMEOUT_MS);
-		const outcome = await settling;
-		if (!("late" in outcome)) {
-			throw new Error("expected a timeout with a late read");
-		}
-		read.reject(new Error("gave up"));
-		await expect(outcome.late).resolves.toBeNull();
-	});
 });

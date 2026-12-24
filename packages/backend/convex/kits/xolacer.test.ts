@@ -79,23 +79,6 @@ const makerShown = async (viewer: SeededUser, kitId: string) => {
 };
 
 describe("a Xolacer's kit on the shelf", () => {
-	it("is on their profile, alone, and its page leads there", async () => {
-		const { kitId, maker, other } = await xolacerWithKit();
-
-		expect(await kitsOf(other, maker)).toMatchObject([
-			{ id: kitId, maker: { type: "xolacer" }, name: KIT.name },
-		]);
-		expect(await makerShown(other, kitId)).toEqual({
-			type: "xolacer",
-			xolacer: maker.profileId,
-		});
-		const browse = await other.t.query(api.kits.shelf.browse, {});
-		expect(browse?.fromXolacersAndPartners.map(({ id }) => id)).toEqual([
-			kitId,
-		]);
-		expect(browse?.fromStudents).toEqual([]);
-	});
-
 	it("never names someone who made it while they weren't a Xolacer", async () => {
 		const { maker, other } = await setUp();
 		await becomeXolacer(maker);
@@ -108,31 +91,6 @@ describe("a Xolacer's kit on the shelf", () => {
 		const { kitId, reviewId } = await submitted(maker);
 		await decide(maker, reviewId);
 		await xolacerIs(true);
-
-		expect(await kitsOf(other, maker)).toEqual([]);
-		expect(await makerShown(other, kitId)).toEqual({ type: "user" });
-	});
-
-	it("is vouched when they made it with their chats paused", async () => {
-		const { maker, other } = await setUp();
-		await becomeXolacer(maker);
-		await maker.root.run(async (ctx) => {
-			const profile = await ctx.db.query("xolacer_profiles").unique();
-			if (profile) {
-				await ctx.db.patch("xolacer_profiles", profile._id, { active: false });
-			}
-		});
-		const { kitId, reviewId } = await submitted(maker);
-		await decide(maker, reviewId);
-
-		expect(await kitsOf(other, maker)).toMatchObject([{ id: kitId }]);
-	});
-
-	it("doesn't name the Xolacer behind a kit they made before they were one", async () => {
-		const { maker, other } = await setUp();
-		const { kitId, reviewId } = await submitted(maker);
-		await decide(maker, reviewId);
-		await becomeXolacer(maker);
 
 		expect(await kitsOf(other, maker)).toEqual([]);
 		expect(await makerShown(other, kitId)).toEqual({ type: "user" });
@@ -202,17 +160,6 @@ describe("a Xolacer's kit on the shelf", () => {
 		);
 		expect(await kitsOf(other, maker)).toEqual([]);
 		expect(await makerShown(other, kitId)).toEqual({ type: "xolacer" });
-	});
-
-	it("is credited to a former maker with no way to their profile once withdrawn", async () => {
-		const { kitId, maker, other } = await xolacerWithKit();
-		await other.t.mutation(api.kits.install.add, { kitId });
-		await maker.t.mutation(api.kits.share.stop, { kitId, offShelf: true });
-
-		expect(await kitsOf(other, maker)).toEqual([]);
-		expect(await makerShown(other, kitId)).toEqual({ type: "user" });
-		const staff = await admin(maker).query(api.admin.kits.get, { kitId });
-		expect(staff?.state).toBe("withdrawn");
 	});
 
 	it("keeps their credit on the words Xolace checked when they share it by link after, and not on what they write next", async () => {

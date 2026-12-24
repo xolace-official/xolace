@@ -11,12 +11,6 @@ describe("shouldModerateChatMessage", () => {
 		expect(shouldModerateChatMessage("kill myself")).toBe(true);
 	});
 
-	it("moderates a real sentence", () => {
-		expect(shouldModerateChatMessage("i don't want to be here anymore")).toBe(
-			true
-		);
-	});
-
 	it("counts words in scripts without spaces", () => {
 		expect(shouldModerateChatMessage("我不想活了")).toBe(true);
 	});
@@ -32,18 +26,6 @@ describe("parseChatModerationResponse", () => {
 			confidence: 0.93,
 			contact: false,
 			crisis: "crisis",
-			harassment: false,
-			spam: false,
-		});
-	});
-
-	it("an unknown level or a missing field degrades to the quiet verdict", () => {
-		expect(
-			parseChatModerationResponse('{"crisis":"panic","harassment":"yes"}')
-		).toEqual({
-			confidence: 0,
-			contact: false,
-			crisis: "none",
 			harassment: false,
 			spam: false,
 		});

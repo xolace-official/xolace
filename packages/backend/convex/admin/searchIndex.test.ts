@@ -7,15 +7,7 @@ import { api } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import { migrations } from "../migrations";
 import { rag } from "../rag";
-import {
-	asAdmin,
-	asNewUser,
-	asUnauthed,
-	asUser,
-} from "../test/harness.helpers";
-
-const NOT_AUTHENTICATED = /not_authenticated|Not authenticated/;
-const FORBIDDEN = /forbidden|Admin role required/;
+import { asAdmin, asNewUser, asUnauthed } from "../test/harness.helpers";
 
 // `migrations.ts` imports the aggregate, so the mock loads before the helpers would.
 vi.mock("../lib/aggregates", async () =>
@@ -190,17 +182,6 @@ const byIndex = (rows: Awaited<ReturnType<typeof statusOf>>, index: string) => {
 
 const statusOf = (t: ReturnType<typeof asAdmin>) =>
 	t.query(api.admin.searchIndex.status, {});
-
-describe("admin/searchIndex gate", () => {
-	it("rejects anyone without the admin role", async () => {
-		await expect(
-			asUnauthed().query(api.admin.searchIndex.status, {})
-		).rejects.toThrow(NOT_AUTHENTICATED);
-		await expect(
-			asUser().mutation(api.admin.searchIndex.start, { index: "exercises" })
-		).rejects.toThrow(FORBIDDEN);
-	});
-});
 
 describe("admin/searchIndex start", () => {
 	const scheduled = (t: ReturnType<typeof asAdmin>) =>

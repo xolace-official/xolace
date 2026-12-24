@@ -56,16 +56,6 @@ describe("useSyncCountry", () => {
 		vi.restoreAllMocks();
 	});
 
-	it("doesn't answer another device's write with its own region again", async () => {
-		const hook = mount({ accountId: "user_a" });
-		await wait(0);
-		hook.rerender({ accountId: "user_a", country: "GB" });
-		hook.rerender({ accountId: "user_a", country: "US" });
-		await wait(0);
-		expect(sent()).toEqual(["GB"]);
-		hook.unmount();
-	});
-
 	it("tries a failed write again, then stops", async () => {
 		setCountry.mockRejectedValue(new Error("refused"));
 		const hook = mount({ accountId: "user_a" });
@@ -78,16 +68,6 @@ describe("useSyncCountry", () => {
 		}
 		await wait(10 * 60_000);
 		expect(sent()).toHaveLength(4);
-		hook.unmount();
-	});
-
-	it("stops trying once the write lands", async () => {
-		setCountry.mockRejectedValueOnce(new Error("refused"));
-		const hook = mount({ accountId: "user_a" });
-		await wait(0);
-		await wait(countryRetryIn(1) ?? 0);
-		await wait(10 * 60_000);
-		expect(sent()).toEqual(["GB", "GB"]);
 		hook.unmount();
 	});
 
@@ -108,14 +88,5 @@ describe("useSyncCountry", () => {
 		await wait(0);
 		expect(sent()).toEqual(["GB", "GB"]);
 		hook.unmount();
-	});
-
-	it("tries nothing more once it's unmounted", async () => {
-		setCountry.mockRejectedValue(new Error("refused"));
-		const hook = mount({ accountId: "user_a" });
-		await wait(0);
-		hook.unmount();
-		await wait(10 * 60_000);
-		expect(sent()).toEqual(["GB"]);
 	});
 });

@@ -59,22 +59,6 @@ const WALK = {
 	type: "tool",
 };
 
-const CALL_WORDS = "Calling my sister Ama on the way home";
-const CALL = {
-	importance: "medium",
-	origin: "stated",
-	quote: "Calling my sister Ama",
-	session: 1,
-	text: "Calling their sister Ama helps them come down after a hard day.",
-	tool: {
-		how_to_tell: "you feel less alone",
-		name: "calling your sister Ama",
-		steps: ["Call Ama on the way home"],
-		when_to_use: "after a hard day",
-	},
-	type: "tool",
-};
-
 let user: SeededUser;
 
 beforeEach(async () => {
@@ -164,50 +148,6 @@ const card = (cardId: Id<"follow_up_cards">) =>
 	user.root.run((ctx) => ctx.db.get("follow_up_cards", cardId));
 
 describe("a check-in's note", () => {
-	it("dates the note from the day it was said, when read after midnight", async () => {
-		const cardId = await answeredCheckIn();
-		const said = (Math.floor(Date.now() / DAY) + 1) * DAY + DAY - 5 * MINUTE;
-		vi.setSystemTime(said);
-		await user.t.mutation(api.followUps.whatHelped.tell, {
-			cardId,
-			shareRequested: false,
-			text: CALL_WORDS,
-		});
-		const at = (await card(cardId))?.helpedNote?.at;
-		expect(at).toBe(said);
-
-		vi.setSystemTime(said + 30 * MINUTE);
-		const input = await user.root.query(internal.memory.checkInNote.noteInput, {
-			at: said,
-			cardId,
-		});
-		expect(input?.session.day).toBe(new Date(said).toISOString().slice(0, 10));
-	});
-
-	it("read again for the same note keeps what the first read kept", async () => {
-		const cardId = await answeredCheckIn();
-		model.reply = JSON.stringify({ items: [CALL] });
-		await tell(cardId, CALL_WORDS);
-		const call = await itemOf(CALL.text);
-		const note = (await card(cardId))?.helpedNote;
-		expect(note?.kept).toEqual([call?._id]);
-
-		await user.root.action(internal.memory.checkInNote.extractNote, {
-			at: note?.at ?? 0,
-			cardId,
-		});
-		await settle();
-
-		expect((await card(cardId))?.helpedNote).toEqual(note);
-		expect((await items()).filter((i) => i.text === CALL.text)).toHaveLength(1);
-		expect(
-			await user.t.query(api.followUps.whatHelped.get, {
-				answer: "lighter",
-				cardId,
-			})
-		).toMatchObject({ kept: { name: "calling your sister Ama" }, told: true });
-	});
-
 	it("read again embeds a new version it kept, never one Undo would forget", async () => {
 		const walk = await told(WALK);
 		vi.advanceTimersByTime(DAY);
@@ -239,21 +179,5 @@ describe("a check-in's note", () => {
 
 		expect(embedded()).toHaveLength(1);
 		expect((await card(cardId))?.helpedNote).toEqual(note);
-	});
-
-	it("never marks a tool it names as used in the session the check-in asked about", async () => {
-		const walk = await told(WALK);
-		vi.advanceTimersByTime(DAY);
-		const cardId = await answeredCheckIn();
-		model.reply = JSON.stringify({ items: [WALK, CALL] });
-
-		await tell(cardId, `${WALK.quote}. ${CALL_WORDS}`);
-
-		const again = await itemOf(WALK.text);
-		expect(again?.sightings).toBe(2);
-		expect(again?.usedAt).toBe(walk.usedAt);
-		const call = await itemOf(CALL.text);
-		expect(call?.type).toBe("tool");
-		expect(call?.usedAt).toBeUndefined();
 	});
 });

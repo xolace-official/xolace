@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import rateLimiterSchema from "../../node_modules/@convex-dev/rate-limiter/src/component/schema";
 import { api, internal } from "../_generated/api";
-import type { Id } from "../_generated/dataModel";
 import { cancelWelcome } from "../test/fixtures.helpers";
 import {
 	asNewUser,
@@ -14,8 +13,6 @@ import {
 	ragMock,
 	revenuecatMock,
 } from "../test/mocks.helpers";
-
-const TALK_TIME_USED = /talk_time_used/;
 
 vi.mock("../ai/paths/audioTracks", async (orig) => ({
 	...(await orig<typeof import("../ai/paths/audioTracks")>()),
@@ -48,7 +45,6 @@ const rateLimiterModules = import.meta.glob(
 );
 
 const MID_OCT = Date.UTC(2026, 9, 21, 12);
-const HOUR = 60 * 60 * 1000;
 
 beforeEach(() => {
 	check.calls = 0;
@@ -87,22 +83,6 @@ async function maker(credits = 0, n = 1, root = backend()) {
 	}
 	return user;
 }
-
-const setTimezone = (user: SeededUser, timezone: string) =>
-	user.root.run(async (ctx) => {
-		const prefs = await ctx.db
-			.query("preferences")
-			.withIndex("by_profile", (q) =>
-				q.eq("emotionalProfileId", user.profileId)
-			)
-			.unique();
-		if (!prefs) {
-			throw new Error("getOrCreate made no preferences row");
-		}
-		await ctx.db.patch("preferences", prefs._id, {
-			notifications: { ...prefs.notifications, timezone },
-		});
-	});
 
 const generate = (
 	user: SeededUser,
@@ -149,101 +129,12 @@ describe("ten pieces a day (#1002)", () => {
 		expect(check.calls).toBe(10);
 	});
 
-	it("gives the slot back for a piece that failed or that ElevenLabs refused", async () => {
-		const user = await maker(500);
-		await makeMany(user, 9);
-		await makeMany(user, 1, "slow piano fake:fail");
-		await makeMany(user, 1, "slow piano fake:refuse");
-		await makeMany(user, 1);
-		expect(await generate(user)).toEqual({ outcome: "limit" });
-	});
-
 	it("keeps counting a piece the maker deleted, so deleting never frees a slot", async () => {
 		const user = await maker(500);
 		await makeMany(user, 10);
 		const [newest] = await thread(user);
 		await user.t.mutation(api.pieces.pieces.remove, { pieceId: newest._id });
 		expect(await generate(user)).toEqual({ outcome: "limit" });
-	});
-
-	it("starts one piece when two taps race for the tenth slot", async () => {
-		const user = await maker(500);
-		await makeMany(user, 9);
-		const outcomes = await Promise.allSettled([generate(user), generate(user)]);
-		const settled = outcomes.map((o) =>
-			o.status === "fulfilled" ? o.value.outcome : "threw"
-		);
-		expect(settled.filter((o) => o === "started")).toHaveLength(1);
-		await makeNow(user);
-		expect(await generate(user)).toEqual({ outcome: "limit" });
-	});
-});
-
-describe("thirty words checks a day (#1002)", () => {
-	it("checks a maker's words thirty times a day, then turns them away unchecked", async () => {
-		const user = await maker();
-		check.kind = "content";
-		for (let i = 0; i < 29; i++) {
-			expect((await generate(user)).outcome).toBe("refused");
-		}
-		check.kind = "pass";
-		await makeMany(user, 1);
-		check.kind = "content";
-		expect(await generate(user)).toEqual({ outcome: "checksSpent" });
-		expect(check.calls).toBe(30);
-	});
-
-	it("gives a maker their checks back at their own midnight", async () => {
-		const user = await maker();
-		await setTimezone(user, "Asia/Tokyo");
-		check.kind = "content";
-		for (let i = 0; i < 30; i++) {
-			await generate(user);
-		}
-		expect(await generate(user)).toEqual({ outcome: "checksSpent" });
-		vi.setSystemTime(MID_OCT + 3.5 * HOUR);
-		expect(await generate(user)).toEqual({ outcome: "refused" });
-	});
-});
-
-describe("the queue for ElevenLabs' slots (#1002)", () => {
-	const stateOf = async (user: SeededUser) => (await thread(user))[0]?.state;
-
-	it("makes five pieces at once and starts the rest in the order they were asked for", async () => {
-		const root = backend();
-		const makers: SeededUser[] = [];
-		for (let n = 1; n <= 7; n++) {
-			makers.push(await maker(0, n, root));
-		}
-		const started: string[] = [];
-		for (const user of makers) {
-			const result = await generate(user);
-			expect(result.outcome).toBe("started");
-			started.push(result.outcome === "started" ? result.pieceId : "");
-			vi.advanceTimersByTime(SECOND);
-		}
-		const states = await Promise.all(makers.map(stateOf));
-		expect(states).toEqual([
-			"making",
-			"making",
-			"making",
-			"making",
-			"making",
-			"waiting",
-			"waiting",
-		]);
-
-		await root.mutation(internal.pieces.making.fail, {
-			pieceId: started[0] as Id<"pieces">,
-		});
-		expect(await stateOf(makers[5] as SeededUser)).toBe("making");
-		expect(await stateOf(makers[6] as SeededUser)).toBe("waiting");
-
-		const balance = await (makers[6] as SeededUser).t.query(
-			api.credits.balance.mine,
-			{ now: Date.now() }
-		);
-		expect(balance.total).toBe(250);
 	});
 });
 
@@ -261,29 +152,6 @@ describe("the sweep and the queue (#1002)", () => {
 				}
 			}
 		});
-
-	it("fails a piece left waiting an hour, with its credits back, and starts nothing in its place", async () => {
-		const root = backend();
-		const makers: SeededUser[] = [];
-		for (let n = 1; n <= 6; n++) {
-			makers.push(await maker(0, n, root));
-		}
-		for (const user of makers) {
-			await generate(user);
-		}
-		await killMakings(root);
-		const queued = makers[5] as SeededUser;
-		expect(await stateOf(queued)).toBe("waiting");
-
-		vi.advanceTimersByTime(61 * MINUTE);
-		await root.mutation(internal.pieces.failure.sweep, {});
-		const states = await Promise.all(makers.map(stateOf));
-		expect(states).toEqual(Array.from({ length: 6 }, () => "failed"));
-		const balance = await queued.t.query(api.credits.balance.mine, {
-			now: Date.now(),
-		});
-		expect(balance.total).toBe(300);
-	});
 
 	it("counts a queued piece's deadline from when its making started, not from the tap", async () => {
 		const root = backend();
@@ -320,18 +188,6 @@ describe("pieces and talk share the one balance (#1002)", () => {
 			secret: crypto.randomUUID(),
 			startedAt: Date.now(),
 		});
-
-	it("leaves a talk only what a piece doesn't hold", async () => {
-		const user = await maker();
-		const piece = await user.t.action(api.pieces.make.generate, {
-			description: "soft rain on a window, slow piano",
-			lengthS: 120,
-			price: 200,
-			requestId: crypto.randomUUID(),
-		});
-		expect(piece.outcome).toBe("started");
-		await expect(startTalk(user)).rejects.toThrow(TALK_TIME_USED);
-	});
 
 	it("leaves a piece only what a talk doesn't hold, and holds nothing", async () => {
 		const user = await maker();

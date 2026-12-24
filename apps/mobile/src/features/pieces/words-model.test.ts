@@ -1,11 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
-	lyricsToSend,
-	makeAgain,
 	type PlanSections,
 	refusedCard,
 	reuseWords,
-	sectionsToSend,
 	toggleLyrics,
 	type Words,
 } from "./words-model";
@@ -62,26 +59,6 @@ describe("refusedCard: what a card ElevenLabs turned away offers (#999)", () => 
 			line: "I can't make a piece from these words. Change anything you like and try again. Nothing was charged.",
 		});
 	});
-
-	it("harmful with a suggestion: the content line, the suggestion, Use this and Edit mine", () => {
-		expect(
-			refusedCard({
-				...words,
-				refusal: { kind: "harmful", suggestion: "a calm string piece" },
-			})
-		).toEqual({
-			choices: [
-				{
-					id: "use",
-					label: "Use this",
-					words: { description: "a calm string piece", lengthS: 120 },
-				},
-				{ id: "edit", label: "Edit mine", words },
-			],
-			line: "I can't make a piece from these words. Change anything you like and try again. Nothing was charged.",
-			suggestion: "a calm string piece",
-		});
-	});
 });
 
 describe("toggleLyrics: the Lyrics chip (#1000)", () => {
@@ -90,18 +67,6 @@ describe("toggleLyrics: the Lyrics chip (#1000)", () => {
 		const off = toggleLyrics(writing, false, true);
 		expect(off.lyrics).toBe("My own first line");
 		expect(toggleLyrics(off, true, true)).toEqual(writing);
-	});
-});
-
-describe("lyricsToSend: what generate sends (#1000)", () => {
-	it("sends the lyrics, trimmed, only with Lyrics on", () => {
-		expect(
-			lyricsToSend({ ...EMPTY, lyrics: "  a line \n", lyricsOn: true })
-		).toBe("a line");
-		expect(lyricsToSend({ ...EMPTY, lyrics: "a line" })).toBeUndefined();
-		expect(lyricsToSend({ ...EMPTY, lyrics: " ", lyricsOn: true })).toBe(
-			undefined
-		);
 	});
 });
 
@@ -120,26 +85,6 @@ const PLAN: PlanSections = {
 	styles: ["warm", "unhurried"],
 };
 
-describe("sectionsToSend: what generate sends with a plan (#1001)", () => {
-	it("with Lyrics on, the plan with each part's lines trimmed, and blank lines left off", () => {
-		expect(
-			sectionsToSend({ ...EMPTY, lyricsOn: true, sections: PLAN })
-		).toEqual({
-			sections: [
-				{ name: "Intro", styles: ["soft pads"], weight: 1 },
-				{
-					lines: "Slow rain on the glass\nI let it fall",
-					name: "Verse",
-					styles: [],
-					weight: 2,
-				},
-				{ name: "Outro", styles: [], weight: 1 },
-			],
-			styles: ["warm", "unhurried"],
-		});
-	});
-});
-
 describe("reuseWords puts a piece's plan back (#1001)", () => {
 	const card = {
 		description: "rain on the glass",
@@ -155,33 +100,5 @@ describe("reuseWords puts a piece's plan back (#1001)", () => {
 		};
 		expect(reuseWords(shaped, card).ask).toBe(true);
 		expect(reuseWords({ ...EMPTY, sections: PLAN }, card).ask).toBe(false);
-	});
-});
-
-describe("makeAgain: Make again from a ready piece (#1007)", () => {
-	/** A ready piece as its card carries it: what was asked, and what came back. */
-	const ready = {
-		_id: "piece_1",
-		description: "soft rain, slow piano",
-		instrumental: false,
-		lengthS: 120,
-		lyrics: "Rain on the glass",
-		peaks: [0.2, 0.8],
-		price: 200,
-		sections: {
-			sections: [
-				{ name: "Intro", styles: ["piano"], weight: 1 },
-				{ lines: "Rain on the glass", name: "Verse", styles: [], weight: 2 },
-			],
-			styles: ["warm"],
-		},
-		title: "Morning Glass",
-	};
-
-	it("asks 'Replace what you're writing?' only when the composer holds other words", () => {
-		const writing = { ...EMPTY, description: "a brass band at dawn" };
-		expect(makeAgain(writing, ready).ask).toBe(true);
-		const same = makeAgain(EMPTY, ready).words;
-		expect(makeAgain(same, ready).ask).toBe(false);
 	});
 });

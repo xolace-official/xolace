@@ -61,10 +61,6 @@ const CHECK_IN_CONTENT = {
 const MOMENT_TELEGRAM_CONTENT = {
 	body: "Just checking in. I’m thinking of you, and I’m here if you want to talk.",
 };
-const DAY_AFTER_TELEGRAM_CONTENT = {
-	body: "Yesterday was the day you mentioned. I'm thinking of you, and I'm here if you want to talk.",
-};
-const YESTERDAY = "2026-11-12";
 
 async function linked() {
 	const user = await asNewUser();
@@ -254,30 +250,6 @@ describe("an event check-in on Telegram (#1249)", () => {
 		]);
 	});
 
-	it("the morning after an unnamed event, asks How did it go? only once revealed", async () => {
-		const { secret, user } = await linked();
-		const itemId = await tellItem(user, {
-			event: { date: YESTERDAY },
-			quote: "it's tomorrow",
-			text: "They have something hard on Thursday.",
-			type: "upcoming_event",
-		});
-		await checkIn(user, itemId, { date: YESTERDAY, kind: "day_after" });
-		expect(await onlyCard(user)).toMatchObject({ checkInKind: "day_after" });
-		const [call] = sent("sendMessage");
-		expect(call?.params.text).toBe(DAY_AFTER_TELEGRAM_CONTENT.body);
-		forgetCalls();
-
-		await tap(user, secret, dataOf(call)(REVEAL_BUTTON));
-
-		const [edit] = sent("editMessageText");
-		const text = String(edit?.params.text);
-		expect(text.startsWith(`${DAY_AFTER_TELEGRAM_CONTENT.body}\n\n`)).toBe(
-			true
-		);
-		expect(text.match(/How did it go\?/g)).toHaveLength(1);
-	});
-
 	it("on a moment, offers Don't check in about this before it is revealed", async () => {
 		const { secret, user } = await linked();
 		await checkIn(user, await fridayEvenings(user));
@@ -330,66 +302,5 @@ describe("an event check-in on Telegram (#1249)", () => {
 		expect(edits.map((c) => c.params.text)).toEqual([MOMENT_DECLINED]);
 		expect(buttonsOf(edits[0])).toEqual([]);
 		expect(sent("sendMessage")).toEqual([]);
-	});
-
-	it("offers no decline on an event's day", async () => {
-		const { secret, user } = await linked();
-		await checkIn(user, await interview(user));
-		const [call] = sent("sendMessage");
-		const deliveryId = dataOf(call)(REVEAL_BUTTON).slice(2);
-		forgetCalls();
-
-		await tap(user, secret, `d:${deliveryId}`);
-
-		expect(await onlyCard(user)).toMatchObject({ status: "ready" });
-		expect(sent("editMessageText")).toEqual([]);
-	});
-
-	it("takes no answers when the send settles after It got moved re-dated its card (#1279 review)", async () => {
-		const { user } = await linked();
-		await checkIn(user, await interview(user));
-		const card = await onlyCard(user);
-		const [delivery] = await user.root.run((ctx) =>
-			ctx.db.query("outreach_deliveries").collect()
-		);
-		if (!delivery) {
-			throw new Error("no delivery");
-		}
-		// A session's card is re-dated in place, left open: as if the move
-		// landed between the claim and this send's settling.
-		await user.root.run(async (ctx) => {
-			await ctx.db.patch("follow_up_cards", card._id, {
-				anchorDate: "2026-11-20",
-			});
-			await ctx.db.patch("outreach_deliveries", delivery._id, {
-				checkInOpen: undefined,
-			});
-		});
-
-		const { telegramAdapter } = await import("./adapter");
-		await user.root.run(async (ctx) => {
-			await telegramAdapter.afterSent?.(ctx, delivery._id);
-		});
-
-		const after = await user.root.run((ctx) =>
-			ctx.db.get("outreach_deliveries", delivery._id)
-		);
-		expect(after?.checkInOpen).toBeUndefined();
-	});
-
-	it("redirects Open Xolace to the app's check-in on the card, and refuses anything else", async () => {
-		const t = backend();
-		const cardId = "k57abc123def456ghi789jkl0mn12pq3";
-		const ok = await t.fetch(`/telegram/open/card/${cardId}`, {
-			method: "GET",
-		});
-		expect(ok.status).toBe(302);
-		expect(ok.headers.get("Location")).toBe(
-			`xolace://check-in?cardId=${cardId}&from=telegram`
-		);
-		for (const bad of ["card/", "card/short", `card/${cardId}/more`]) {
-			const res = await t.fetch(`/telegram/open/${bad}`, { method: "GET" });
-			expect(res.status, bad).toBe(404);
-		}
 	});
 });

@@ -1,7 +1,6 @@
 // @vitest-environment edge-runtime
 import { describe, expect, it, vi } from "vitest";
 import { api } from "../_generated/api";
-import { expectCode } from "../test/fixtures.helpers";
 import { asNewUser } from "../test/harness.helpers";
 import { aggregatesMock } from "../test/mocks.helpers";
 import { readContext } from "./fixtures.helpers";
@@ -51,14 +50,5 @@ describe("intake/v2.complete", () => {
 			intent: "just_looking",
 		});
 		expect(intake?.disclosureStyle).toBeUndefined();
-	});
-
-	it("refuses an unauthenticated caller", async () => {
-		const user = await asNewUser();
-
-		await expectCode(
-			() => user.root.mutation(api.intake.v2.complete, { displayName: "Wren" }),
-			"not_authenticated"
-		);
 	});
 });

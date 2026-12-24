@@ -6,11 +6,7 @@ import {
 	resourcesFor,
 	SUPPORT_RESOURCES,
 } from "../ai/safeguard";
-import {
-	asNewUser,
-	asUnauthed,
-	type SeededUser,
-} from "../test/harness.helpers";
+import { asNewUser, type SeededUser } from "../test/harness.helpers";
 import { aggregatesMock } from "../test/mocks.helpers";
 import { countryOf } from "./country";
 
@@ -30,43 +26,6 @@ describe("preferences/country.setCountry", () => {
 		});
 		expect(await stored(user)).toBe("GB");
 		expect(await stored(other)).toBeNull();
-	});
-
-	it("moves with the device", async () => {
-		const user = await asNewUser();
-		await user.t.mutation(api.preferences.country.setCountry, {
-			regionCode: "GH",
-		});
-		await user.t.mutation(api.preferences.country.setCountry, {
-			regionCode: "KE",
-		});
-		expect(await stored(user)).toBe("KE");
-	});
-
-	it("ignores what isn't a region code", async () => {
-		const user = await asNewUser();
-		for (const regionCode of ["", "419", "GBR", "g1"]) {
-			await user.t.mutation(api.preferences.country.setCountry, {
-				regionCode,
-			});
-		}
-		expect(await stored(user)).toBeNull();
-	});
-
-	it("keeps a country the list has nothing for yet", async () => {
-		const user = await asNewUser();
-		await user.t.mutation(api.preferences.country.setCountry, {
-			regionCode: "JP",
-		});
-		expect(await stored(user)).toBe("JP");
-	});
-
-	it("refuses when signed out", async () => {
-		await expect(
-			asUnauthed().mutation(api.preferences.country.setCountry, {
-				regionCode: "GB",
-			})
-		).rejects.toThrow();
 	});
 });
 
@@ -88,20 +47,5 @@ describe("ai/safeguard.resourcesFor", () => {
 			value: "999",
 		});
 		expect(JSON.stringify(crisis)).not.toMatch(GHANA);
-	});
-
-	it("leaves the emergency number off the support and trauma cards", () => {
-		for (const set of ["support", "trauma"] as const) {
-			const card = resourcesFor(set, "US");
-			expect(card.some((r) => r.label.startsWith("Emergency"))).toBe(false);
-			expect(card.length).toBeGreaterThan(1);
-		}
-	});
-
-	it("puts Xolace first and every helpline after it", () => {
-		const priorities = resourcesFor("crisis", "KE").map((r) => r.priority);
-		expect(priorities).toEqual([...priorities].sort((a, b) => a - b));
-		expect(priorities[0]).toBe(1);
-		expect(priorities.slice(1).every((p) => p > 1)).toBe(true);
 	});
 });

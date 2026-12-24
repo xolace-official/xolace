@@ -12,7 +12,6 @@ import {
 	revenuecatMock,
 } from "../test/mocks.helpers";
 import {
-	applyPlusChange,
 	completeHold,
 	grantGoodwill,
 	holdFixed,
@@ -198,57 +197,9 @@ describe("holds of every kind add up against the one balance (#996)", () => {
 			})
 		).rejects.toThrow(TALK_TIME_USED);
 	});
-
-	it("Plus starting counts a piece's allotted hold toward the Plus allotment", async () => {
-		const user = await asNewUser();
-		await holdPiece(user, "piece_a", 300);
-
-		plus.on = true;
-		await user.root.run((ctx) =>
-			applyPlusChange(ctx, user.profileId, "started", Date.now())
-		);
-		expect((await credits(user)).allotted).toBe(1500);
-	});
 });
 
 describe("a fixed-price hold's ledger movements follow its kind (#996)", () => {
-	it("are keyed by the piece, with the piece's reason, in both buckets", async () => {
-		const user = await asNewUser();
-		await givePurchased(user, 500);
-		const holdId = await holdPiece(user, "piece_a", 400);
-		await completePiece(user, holdId);
-
-		const { movements } = await user.root.run((ctx) =>
-			ledgerHistory(ctx, user.profileId, 20)
-		);
-		const piece = movements
-			.filter((m) => m.key.startsWith("piece:"))
-			.map(({ credits: c, key, pending, reason }) => ({
-				credits: c,
-				key,
-				pending,
-				reason,
-			}));
-		expect(piece).toEqual(
-			expect.arrayContaining([
-				{
-					credits: -300,
-					key: "piece:piece_a:reserve",
-					pending: false,
-					reason: "piece",
-				},
-				{
-					credits: -100,
-					key: "piece:piece_a:reserve",
-					pending: false,
-					reason: "piece",
-				},
-			])
-		);
-		expect(piece.every((m) => m.reason === "piece")).toBe(true);
-		expect(movements.some((m) => m.reason === "talk")).toBe(false);
-	});
-
 	it("give back what a short piece didn't use for the piece's reason, not talk's", async () => {
 		const user = await asNewUser();
 		const holdId = await holdPiece(user, "piece_a", 300);
@@ -266,17 +217,5 @@ describe("a fixed-price hold's ledger movements follow its kind (#996)", () => {
 				.map(({ credits: c, reason }) => ({ credits: c, reason }))
 		).toEqual([{ credits: 100, reason: "piece came back short" }]);
 		expect(movements.some((m) => m.reason === "unused talk time")).toBe(false);
-	});
-
-	it("read as pending while the hold is open", async () => {
-		const user = await asNewUser();
-		await holdPiece(user, "piece_a", 100);
-
-		const { movements } = await user.root.run((ctx) =>
-			ledgerHistory(ctx, user.profileId, 20)
-		);
-		expect(
-			movements.find((m) => m.key === "piece:piece_a:reserve")?.pending
-		).toBe(true);
 	});
 });

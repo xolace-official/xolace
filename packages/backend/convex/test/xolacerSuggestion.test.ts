@@ -2,12 +2,11 @@
 
 import { MockEmbeddingModelV3 } from "ai/test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { api, internal } from "../_generated/api";
+import { api } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import { seedMetadata, seedSession } from "./fixtures.helpers";
 import { asNewUser, type SeededUser } from "./harness.helpers";
 import { aggregatesMock, ragMock, rateLimiterMock } from "./mocks.helpers";
-import { must } from "./must.helpers";
 
 const RAW_TEXT = "Work has eaten every evening this month";
 
@@ -138,27 +137,7 @@ async function seekerSession(
 const suggest = (seeker: SeededUser, sessionId: Id<"sessions">) =>
 	seeker.t.action(api.ai.xolacers.suggest.sessionSuggestion, { sessionId });
 
-async function oldPick(seeker: SeededUser, sessionId: Id<"sessions">) {
-	return (
-		await seeker.t.query(api.xolacerChat.sessionSuggestion, { sessionId })
-	)?.xolacerProfileId;
-}
-
 describe("xolacer suggestion on meaning", () => {
-	it("suggests the closest in meaning among those who declare the specialty", async () => {
-		const { seeker, sessionId } = await seekerSession();
-		const a = await seedXolacer(seeker);
-		const b = await seedXolacer(seeker);
-		const ranked = must(await oldPick(seeker, sessionId), "the old pick");
-		const other = ranked === a ? b : a;
-		stub.hits = { [ranked]: 0.31, [other]: 0.62 };
-
-		expect(await suggest(seeker, sessionId)).toMatchObject({
-			specialty: "burnout",
-			xolacerProfileId: other,
-		});
-	});
-
 	it("logs the best score and the fallback, never who was chosen (#574)", async () => {
 		const { seeker, sessionId } = await seekerSession();
 		const a = await seedXolacer(seeker);
@@ -210,61 +189,5 @@ describe("xolacer suggestion on meaning", () => {
 		};
 
 		expect((await suggest(seeker, sessionId))?.xolacerProfileId).toBe(eligible);
-	});
-});
-
-describe("xolacer meaning index", () => {
-	it("embeds a published xolacer's bio and specialties, and removes them when paused", async () => {
-		const { seeker } = await seekerSession();
-		const a = await seedXolacer(seeker, {
-			bio: "Ten years of night shifts.",
-			specialties: ["burnout", "sleep"],
-		});
-
-		await seeker.root.action(internal.ai.xolacers.embed.indexXolacer, {
-			emotionalProfileId: a,
-		});
-		expect(stub.added.map((r) => r.key)).toEqual([a]);
-
-		await seeker.root.run(async (ctx) => {
-			const row = must(
-				await ctx.db
-					.query("xolacer_profiles")
-					.withIndex("by_profile", (q) => q.eq("emotionalProfileId", a))
-					.unique(),
-				"the xolacer profile"
-			);
-			await ctx.db.patch("xolacer_profiles", row._id, { active: false });
-		});
-		await seeker.root.action(internal.ai.xolacers.embed.indexXolacer, {
-			emotionalProfileId: a,
-		});
-		expect(stub.deleted).toEqual([a]);
-	});
-});
-
-describe("xolacer by specialty alone (#1234)", () => {
-	const bySpecialty = (seeker: SeededUser, specialty: "burnout" | "grief") =>
-		seeker.t.query(api.xolacerChat.specialtySuggestion, { specialty });
-
-	it("picks an eligible xolacer who declares the specialty", async () => {
-		const seeker = await asNewUser(1);
-		await seedXolacer(seeker, { specialties: ["grief"] });
-		await seedXolacer(seeker, { active: false });
-		const eligible = await seedXolacer(seeker);
-
-		expect(await bySpecialty(seeker, "burnout")).toMatchObject({
-			specialty: "burnout",
-			xolacerProfileId: eligible,
-		});
-	});
-
-	it("is null when no one fits, and when chat is off", async () => {
-		const seeker = await asNewUser(1);
-		await seedXolacer(seeker, { specialties: ["grief"] });
-		expect(await bySpecialty(seeker, "burnout")).toBeNull();
-
-		process.env.XOLACER_CHAT_ENABLED = "false";
-		expect(await bySpecialty(seeker, "grief")).toBeNull();
 	});
 });

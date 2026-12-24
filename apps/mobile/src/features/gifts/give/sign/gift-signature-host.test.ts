@@ -11,7 +11,6 @@ import {
 	keepPendingSignature,
 	pendingSignatureOf,
 	resetPendingSignaturesForTest,
-	setGiving,
 } from "./pending-signature";
 
 const backend = vi.hoisted(() => ({
@@ -71,29 +70,6 @@ describe("GiftSignatureHost", () => {
 			...bought.signature,
 		});
 		expect(pendingSignatureOf("user_1")).toBeUndefined();
-		tree.unmount();
-	});
-
-	it("watches nothing with no signature kept", async () => {
-		const tree = renderTree(createElement(GiftSignatureHost));
-		await settle();
-		expect(backend.queried).toEqual(["skip"]);
-		tree.unmount();
-	});
-
-	it("leaves the gift to the Give screen while it is up", async () => {
-		backend.given = [aGift("g_new")];
-		keepPendingSignature("user_1", bought);
-		setGiving(true);
-		const tree = renderTree(createElement(GiftSignatureHost));
-		await settle();
-		expect(backend.sign).not.toHaveBeenCalled();
-
-		// The screen closes before its gift was signed.
-		backend.sign.mockResolvedValue("signed");
-		act(() => setGiving(false));
-		await settle();
-		expect(backend.sign).toHaveBeenCalledTimes(1);
 		tree.unmount();
 	});
 

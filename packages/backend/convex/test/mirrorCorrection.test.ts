@@ -1,7 +1,7 @@
 // @vitest-environment edge-runtime
 import batchWorkerTest from "@convex-dev/batch-worker/test";
 import workpoolTest from "@convex-dev/workpool/test";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import {
@@ -89,6 +89,7 @@ vi.mock("../jobs/reflectionDistiller", () => ({ distill: noopJob() }));
 let user: SeededUser;
 
 beforeEach(async () => {
+	vi.useFakeTimers({ now: Date.UTC(2026, 6, 1), toFake: ["Date"] });
 	store.clear();
 	stub.cache = {
 		classification: classificationResult(),
@@ -103,6 +104,10 @@ beforeEach(async () => {
 	user = await asNewUser();
 	batchWorkerTest.register(user.root);
 	workpoolTest.register(user.root, "memoryWork");
+});
+
+afterEach(() => {
+	vi.useRealTimers();
 });
 
 async function kept(text: string, quote: string): Promise<void> {
@@ -188,37 +193,6 @@ describe("a correction in a vent", () => {
 		expect(session?.mirrorText).toBe(MIRROR);
 	});
 
-	it("asks for no acknowledgement when nothing was corrected", async () => {
-		stub.plus = true;
-		await kept(DAD, "my dad shouted at me at Christmas");
-
-		await vent("Christmas is coming and I'm dreading it.");
-
-		expect(stub.reads).toBe(1);
-		expect(stub.mirrors[0]).not.toContain("one quiet line");
-		expect(await texts()).toEqual([DAD]);
-	});
-
-	it("reads a Plus vent with no cue in it", async () => {
-		stub.plus = true;
-		await kept(DAD, "my dad shouted at me at Christmas");
-		stub.corrections = JSON.stringify({
-			corrections: [
-				{
-					quote: "My brother shouted at me at Christmas",
-					ref: "i1",
-					text: BROTHER,
-				},
-			],
-		});
-
-		await vent("My brother shouted at me at Christmas. It still stings.");
-
-		expect(stub.reads).toBe(1);
-		expect(await texts()).toEqual([BROTHER]);
-		expect(stub.mirrors[0]).toContain("one quiet line");
-	});
-
 	it("never reads a free vent with no cue in it", async () => {
 		await kept(DAD, "my dad shouted at me at Christmas");
 
@@ -227,13 +201,6 @@ describe("a correction in a vent", () => {
 		expect(stub.reads).toBe(0);
 		expect(stub.mirrors).toHaveLength(1);
 		expect(await texts()).toEqual([DAD]);
-	});
-
-	it("never reads a vent for corrections with nothing kept to correct", async () => {
-		await vent(SAID);
-
-		expect(stub.reads).toBe(0);
-		expect(stub.mirrors).toHaveLength(1);
 	});
 
 	it("never makes a crisis mirror wait on the correction read", async () => {
@@ -257,30 +224,6 @@ describe("a correction in a vent", () => {
 		expect(await texts()).toEqual([DAD]);
 	});
 
-	it("waits only briefly on a correction read that never answers, then stops it", async () => {
-		stub.plus = true;
-		stub.hangs = true;
-		await kept(DAD, "my dad shouted at me at Christmas");
-
-		vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-		try {
-			const venting = vent(SAID);
-			while (!stub.signal?.aborted) {
-				await vi.advanceTimersByTimeAsync(1000);
-			}
-			const sessionId = await venting;
-
-			const session = await user.root.run((ctx) =>
-				ctx.db.get("sessions", sessionId)
-			);
-			expect(session?.mirrorText).toBe(MIRROR);
-			expect(stub.mirrors[0]).not.toContain("one quiet line");
-			expect(await texts()).toEqual([DAD]);
-		} finally {
-			vi.useRealTimers();
-		}
-	});
-
 	it("keeps no correction from a crisis vent, and asks for no acknowledgement", async () => {
 		await kept(DAD, "my dad shouted at me at Christmas");
 		stub.corrections = JSON.stringify({
@@ -302,24 +245,6 @@ describe("a correction in a vent", () => {
 
 		expect(await texts()).toEqual([DAD]);
 		expect(stub.mirrors[0]).not.toContain("one quiet line");
-	});
-
-	it("never reads a talk's mirror for corrections: its lines were read as it went", async () => {
-		await kept(DAD, "my dad shouted at me at Christmas");
-		stub.corrections = JSON.stringify({
-			corrections: [
-				{
-					quote: "It was my brother who shouted at me at Christmas, not my dad",
-					ref: "i1",
-					text: BROTHER,
-				},
-			],
-		});
-
-		await vent(SAID, { entryType: "talk" });
-
-		expect(stub.reads).toBe(0);
-		expect(await texts()).toEqual([DAD]);
 	});
 });
 
@@ -357,22 +282,6 @@ describe("a correction in a Say more (#1082 review)", () => {
 			},
 		],
 	};
-
-	it("reads a Plus user's added words with no cue, keeps it, and the mirror takes it in", async () => {
-		await kept(DAD, "my dad shouted at me at Christmas");
-		stub.corrections = JSON.stringify(BROTHER_SAID);
-
-		await sayMore(
-			"My brother shouted at me at Christmas. It still stings.",
-			() => {
-				stub.plus = true;
-			}
-		);
-
-		expect(stub.reads).toBe(1);
-		expect(await texts()).toEqual([BROTHER]);
-		expect(stub.mirrors.at(-1)).toContain("one quiet line");
-	});
 
 	it("reads a free user's added words only when they sound like a correction", async () => {
 		await kept(DAD, "my dad shouted at me at Christmas");

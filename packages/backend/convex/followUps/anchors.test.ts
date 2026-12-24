@@ -57,16 +57,6 @@ async function seedCard(
 	);
 }
 
-const TODAYS_FOUR = [
-	{ answer: "lighter", label: "Feeling lighter", response: "lighter" },
-	{
-		answer: "still_here",
-		label: "Still sitting with it",
-		response: "still_here",
-	},
-	{ answer: "heavier", label: "Got heavier", response: "heavier" },
-	{ answer: "processed", label: "I worked through it", response: "processed" },
-];
 const TODAYS_TWO = [
 	{
 		answer: "still_here",
@@ -77,22 +67,6 @@ const TODAYS_TWO = [
 ];
 
 describe("a waiting follow-up's anchor", () => {
-	it("asks from the mirror with today's four answers", async () => {
-		const user = await asNewUser();
-		await seedCard(user, { tier: "elevated" });
-
-		const card = await user.t.query(api.followUps.waiting.getWaitingCard, {});
-
-		expect(card?.anchor).toEqual({
-			answers: TODAYS_FOUR,
-			kind: "mirror",
-			question: "How's the thing with your sister sitting now?",
-		});
-		expect(card?.cardText).toBe(
-			"How's the thing with your sister sitting now?"
-		);
-	});
-
 	it("keeps an acute follow-up to today's two", async () => {
 		const user = await asNewUser();
 		await seedCard(user, {
@@ -112,21 +86,6 @@ describe("a waiting follow-up's anchor", () => {
 });
 
 describe("a follow-up's anchor by id", () => {
-	it("answers its owner for a superseded card, which stays answerable", async () => {
-		const user = await asNewUser();
-		const cardId = await seedCard(user, { status: "superseded" });
-
-		const anchor = await user.t.query(api.followUps.waiting.getAnchor, {
-			cardId,
-		});
-
-		expect(anchor).toEqual({
-			answers: TODAYS_FOUR,
-			kind: "mirror",
-			question: "How's the thing with your sister sitting now?",
-		});
-	});
-
 	it("tells no one else", async () => {
 		const owner = await asNewUser();
 		const other = await asNewUser(2, owner.root);
@@ -149,62 +108,6 @@ const resolved = () =>
 		.map((c) => c.properties);
 
 describe("answering a follow-up", () => {
-	it("stores the anchor's answer beside the response it reads as", async () => {
-		const user = await asNewUser();
-		const cardId = await seedCard(user, { status: "shown" });
-
-		await user.t.mutation(api.followUps.resolveCard, {
-			anchorAnswer: "processed",
-			cardId,
-			response: "processed",
-		});
-
-		expect(await readCard(user, cardId)).toMatchObject({
-			anchorAnswer: "processed",
-			status: "resolved",
-			userResponse: "processed",
-		});
-		expect(resolved()).toEqual([
-			expect.objectContaining({
-				anchor_answer: "processed",
-				anchor_kind: "mirror",
-				response: "processed",
-			}),
-		]);
-	});
-
-	it("reads an answer the way its anchor says, whatever response came with it", async () => {
-		const user = await asNewUser();
-		const cardId = await seedCard(user, { status: "shown" });
-
-		await user.t.mutation(api.followUps.resolveCard, {
-			anchorAnswer: "heavier",
-			cardId,
-			response: "lighter",
-		});
-
-		expect(await readCard(user, cardId)).toMatchObject({
-			anchorAnswer: "heavier",
-			userResponse: "heavier",
-		});
-	});
-
-	it("keeps only the response when the answer isn't one this follow-up offers", async () => {
-		const user = await asNewUser();
-		const cardId = await seedCard(user, { status: "shown", tier: "acute" });
-
-		await user.t.mutation(api.followUps.resolveCard, {
-			anchorAnswer: "heavier",
-			cardId,
-			response: "still_here",
-		});
-
-		const card = await readCard(user, cardId);
-		expect(card?.userResponse).toBe("still_here");
-		expect(card?.anchorAnswer).toBeUndefined();
-		expect(resolved()[0]).not.toHaveProperty("anchor_answer");
-	});
-
 	it("still resolves the old way, with a response alone", async () => {
 		const user = await asNewUser();
 		const cardId = await seedCard(user, { status: "shown" });

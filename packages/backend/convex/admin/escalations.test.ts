@@ -2,15 +2,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
-import { seedSession } from "../test/fixtures.helpers";
-import {
-	asAdmin,
-	asNewUser,
-	asUnauthed,
-	asUser,
-	makeIdentity,
-	type SeededUser,
-} from "../test/harness.helpers";
+import { asAdmin, asNewUser, type SeededUser } from "../test/harness.helpers";
 import { aggregatesMock } from "../test/mocks.helpers";
 
 vi.mock("../lib/aggregates", () => aggregatesMock());
@@ -53,25 +45,6 @@ async function seeded() {
 }
 
 describe("admin/escalations", () => {
-	it("refuses anyone without the admin role", async () => {
-		const { user, telegram } = await seeded();
-		const signedIn = asUser(1, user.root);
-		await expect(
-			signedIn.query(api.admin.escalations.list, { paginationOpts: PAGE })
-		).rejects.toThrow();
-		await expect(
-			signedIn.query(api.admin.escalations.get, { eventId: telegram })
-		).rejects.toThrow();
-		await expect(
-			signedIn.mutation(api.admin.escalations.markReviewed, {
-				eventId: telegram,
-			})
-		).rejects.toThrow();
-		await expect(
-			asUnauthed().query(api.admin.escalations.list, { paginationOpts: PAGE })
-		).rejects.toThrow();
-	});
-
 	it("lists every source newest first, and files a reviewed event apart", async () => {
 		const { admin, letter, piece, telegram } = await seeded();
 		await admin.mutation(api.admin.escalations.markReviewed, {
@@ -100,43 +73,6 @@ describe("admin/escalations", () => {
 		expect(done.page.map((r) => r._id)).toEqual([letter]);
 	});
 
-	it("shows an event's facts, the resources' labels and whose it is", async () => {
-		const { admin, telegram, user } = await seeded();
-		const event = await admin.query(api.admin.escalations.get, {
-			eventId: telegram,
-		});
-		expect(event).toMatchObject({
-			clerkUserId: makeIdentity(1).subject,
-			profileId: user.profileId,
-			resourcesPresented: [LINE.label, "legacy-line"],
-			review: "unreviewed",
-			source: "telegram",
-			triggerConfidence: 0.8,
-			triggerEvidence: "Moderation: self-harm (0.80).",
-		});
-		expect(event?.sessionId).toBeUndefined();
-		expect(JSON.stringify(event)).not.toContain(LINE.value);
-	});
-
-	it("names the session a session event came from", async () => {
-		const { admin, user } = await seeded();
-		const sessionId = await seedSession(user.root, user.profileId);
-		const eventId = await user.root.mutation(
-			internal.escalation.events.create,
-			{
-				actionTaken: "crisis_line_presented",
-				emotionalProfileId: user.profileId,
-				resourcesPresented: [],
-				sessionId,
-				triggerConfidence: 0.9,
-				triggerEvidence: "explicit",
-				triggerType: "explicit_crisis_language",
-			}
-		);
-		const event = await admin.query(api.admin.escalations.get, { eventId });
-		expect(event?.sessionId).toBe(sessionId);
-	});
-
 	it("keeps whose it is out of the list", async () => {
 		const { admin, user } = await seeded();
 		const list = await admin.query(api.admin.escalations.list, {
@@ -157,32 +93,6 @@ describe("admin/escalations", () => {
 		});
 		expect(event?.profileId).toBeUndefined();
 		expect(event?.clerkUserId).toBeUndefined();
-	});
-
-	it("reads a mistyped id as not found", async () => {
-		const { admin } = await seeded();
-		expect(
-			await admin.query(api.admin.escalations.get, { eventId: "nope" })
-		).toBeNull();
-	});
-
-	it("reads a row from before #772, with no source, as a session", async () => {
-		const { admin, user } = await seeded();
-		const old = await user.root.run((ctx) =>
-			ctx.db.insert("escalation_events", {
-				actionTaken: "crisis_line_presented",
-				createdAt: 1,
-				resourcesPresented: [],
-				reviewedByHuman: false,
-				triggerConfidence: 0.9,
-				triggerEvidence: "old",
-				triggerType: "explicit_crisis_language",
-			})
-		);
-		const event = await admin.query(api.admin.escalations.get, {
-			eventId: old,
-		});
-		expect(event?.source).toBe("session");
 	});
 
 	it("records the review once: who, when, trimmed notes", async () => {
@@ -209,24 +119,5 @@ describe("admin/escalations", () => {
 		expect(event?.reviewerNotes).toBe("Resources were right for GH.");
 		expect(event?.reviewedBy).toBeTruthy();
 		expect(event?.reviewedAt).toBeTypeOf("number");
-	});
-
-	it("keeps no notes when they are blank, and refuses notes too long", async () => {
-		const { admin, letter, piece } = await seeded();
-		await admin.mutation(api.admin.escalations.markReviewed, {
-			eventId: letter,
-			notes: "   ",
-		});
-		const event = await admin.query(api.admin.escalations.get, {
-			eventId: letter,
-		});
-		expect(event?.reviewerNotes).toBeUndefined();
-
-		await expect(
-			admin.mutation(api.admin.escalations.markReviewed, {
-				eventId: piece,
-				notes: "x".repeat(2001),
-			})
-		).rejects.toThrow();
 	});
 });

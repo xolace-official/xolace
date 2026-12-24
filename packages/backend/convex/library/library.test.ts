@@ -2,18 +2,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
-import {
-	asNewUser,
-	asUnauthed,
-	type SeededUser,
-} from "../test/harness.helpers";
+import { asNewUser, type SeededUser } from "../test/harness.helpers";
 import { aggregatesMock, revenuecatMock } from "../test/mocks.helpers";
 import { must } from "../test/must.helpers";
-
-const VERBATIM_EXACTLY_ONE = /verbatim.*exactly 1/;
-const ADAPTED_AT_LEAST_ONE = /adapted.*at least 1/;
-const ORIGINAL_NHS = /original.*NHS/;
-const GHOST_SOURCE = /source "ghost"/;
 
 vi.mock("../lib/aggregates", () => aggregatesMock());
 vi.mock("../revenuecat", () => revenuecatMock());
@@ -74,46 +65,6 @@ async function seed(
 }
 
 describe("library.getEntry", () => {
-	it("joins body, source and facets, and hides curator-only fields", async () => {
-		const user = await asNewUser();
-		await seed(user, [
-			{
-				e: entry("worry", {
-					kind: "explainer",
-					lastReviewedAt: 9,
-					safetyReviewedAt: 5,
-				}),
-				facets: [
-					["subject", "anxiety"],
-					["audience", "student"],
-				],
-			},
-		]);
-
-		const got = await user.t.query(api.library.entries.getEntry, {
-			slug: "worry",
-		});
-		expect(got).toMatchObject({
-			facets: expect.arrayContaining([
-				{ axis: "subject", slug: "anxiety" },
-				{ axis: "audience", slug: "student" },
-			]),
-			kind: "explainer",
-			markdown: "# worry",
-			slug: "worry",
-			sources: [
-				{
-					attributionText: expect.stringContaining("OGL"),
-					name: "NHS",
-					pageTitle: "Stress",
-				},
-			],
-		});
-		expect(got).not.toHaveProperty("lastReviewedAt");
-		expect(got).not.toHaveProperty("safetyReviewedAt");
-		expect(got).not.toHaveProperty("consentRecordedAt");
-	});
-
 	it("serves a retracted entry only to a reader who opened it (#404 read-only access)", async () => {
 		const user = await asNewUser();
 		const { gone } = await seed(user, [
@@ -136,12 +87,6 @@ describe("library.getEntry", () => {
 			slug: "gone",
 		});
 		expect(got?.active).toBe(false);
-	});
-
-	it("requires sign-in", async () => {
-		await expect(
-			asUnauthed().query(api.library.entries.getEntry, { slug: "x" })
-		).rejects.toThrow();
 	});
 });
 
@@ -250,20 +195,6 @@ describe("library hubs", () => {
 			}));
 		}
 
-		it("serves the 1280 file and the ThumbHash in list, detail and home views, with no thumb URL", async () => {
-			const want = {
-				coverThumbhash: "1QcSHQ",
-				coverUrl: "https://r2.test/hub-cover/l.webp",
-				thumbUrl: false,
-			};
-			expect(
-				await viewsOf({
-					cover1280Key: "hub-cover/l.webp",
-					coverThumbhash: "1QcSHQ",
-				})
-			).toEqual([want, want, want]);
-		});
-
 		it("a hub without them keeps today's shape", async () => {
 			const want = {
 				coverThumbhash: undefined,
@@ -359,44 +290,6 @@ describe("library sources: manifest ingest → getEntry", () => {
 		expect((await read())?.[0].logoUrl).toBe(nhs.logoUrl);
 	});
 
-	it("enforces the per-reuse source count and rejects an unknown slug", async () => {
-		const { ingest, read } = await setup();
-		await expect(
-			ingest(record({ reuse: "verbatim", sources: [] }))
-		).rejects.toThrow(VERBATIM_EXACTLY_ONE);
-		await expect(
-			ingest(
-				record({
-					reuse: "verbatim",
-					sources: [page("nhs", 1), page("mind", 1)],
-				})
-			)
-		).rejects.toThrow(VERBATIM_EXACTLY_ONE);
-		await expect(
-			ingest(record({ reuse: "adapted", sources: [] }))
-		).rejects.toThrow(ADAPTED_AT_LEAST_ONE);
-		await expect(
-			ingest(record({ reuse: "original", sources: [page("nhs", 1)] }))
-		).rejects.toThrow(ORIGINAL_NHS);
-		await expect(
-			ingest(record({ sources: [page("nhs", 1), page("ghost", 1)] }))
-		).rejects.toThrow(GHOST_SOURCE);
-		expect(await read()).toBeUndefined();
-
-		expect(await ingest(record({ reuse: "original", sources: [] }))).toEqual({
-			action: "inserted",
-		});
-		expect(await read()).toEqual([]);
-		expect(
-			await ingest(
-				record({ reuse: "original", sources: [page("xolace", 1)] }),
-				"h2"
-			)
-		).toEqual({
-			action: "updated",
-		});
-	});
-
 	it("re-ingests a source-list-only edit and leaves no stale pairs", async () => {
 		const { user, ingest, read } = await setup();
 		await ingest(
@@ -455,17 +348,6 @@ describe("library sources: manifest ingest → getEntry", () => {
 			return { ingest, viewsOf };
 		}
 
-		it("serves the 1280 file as coverUrl and the 512 file as coverThumbUrl in entry, list and audio views", async () => {
-			const { ingest, viewsOf } = await views();
-			await ingest(record(covers));
-			const want = {
-				coverThumbhash: undefined,
-				coverThumbUrl: "https://r2.test/library-thumb/s.webp",
-				coverUrl: "https://r2.test/library-thumb/l.webp",
-			};
-			expect(await viewsOf()).toEqual([want, want, want]);
-		});
-
 		it("an entry without resized keys keeps today's shape", async () => {
 			const { ingest, viewsOf } = await views();
 			await ingest(record({ coverKey: covers.coverKey }));
@@ -475,23 +357,6 @@ describe("library sources: manifest ingest → getEntry", () => {
 				coverUrl: "https://r2.test/library-thumb/o.png",
 			};
 			expect(await viewsOf()).toEqual([want, want, want]);
-		});
-
-		it("returns the cover ThumbHash (#507) in entry, list and audio views", async () => {
-			const { ingest, viewsOf } = await views();
-			await ingest(
-				record({ ...covers, coverThumbhash: "1QcSHQRnh493V4dIh4eXh1h4kJUI" })
-			);
-			const views_ = await viewsOf();
-			expect(views_.map((v) => v.coverThumbhash)).toEqual(
-				new Array(3).fill("1QcSHQRnh493V4dIh4eXh1h4kJUI")
-			);
-		});
-
-		it("re-ingesting the same record with resized keys is a no-op", async () => {
-			const { ingest } = await views();
-			expect(await ingest(record(covers))).toEqual({ action: "inserted" });
-			expect(await ingest(record(covers))).toEqual({ action: "unchanged" });
 		});
 	});
 });

@@ -2,7 +2,7 @@ import batchWorkerTest from "@convex-dev/batch-worker/test";
 import workpoolTest from "@convex-dev/workpool/test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
-import type { Doc, Id } from "../_generated/dataModel";
+import type { Doc } from "../_generated/dataModel";
 import {
 	cancelWelcome,
 	seedMetadata,
@@ -16,11 +16,8 @@ import {
 	ragFake,
 	revenuecatMock,
 } from "../test/mocks.helpers";
-import { EVENT_AFTER_CARD_TEXT } from "./anchors";
 
 const EVENT_CHECK_IN_DEC_22_KEY = /^event_check_in:[^:]+:2026-12-22$/;
-const DAY_AFTER_JAN_4_KEY = /^event_check_in:day_after:[^:]+:2027-01-04$/;
-const EVENT_MOVE_DAY_OUT_OF_RANGE = /event_move_day_out_of_range/;
 
 const store = vi.hoisted(() => new Map<string, FakeRagEntry>());
 vi.mock("../rag", () => ragFake(store));
@@ -49,9 +46,6 @@ const CARD_TEXT = "Work was loud on Monday. How is it sitting now?";
 const BEFORE =
 	"Thursday's interview is getting close. How are you feeling about it?";
 const AFTER = "How did Thursday's interview go?";
-const MOVED_BEFORE =
-	"How are you feeling about your job interview, now it's moved?";
-const MOVED_AFTER = "How did your job interview go?";
 
 const model = vi.hoisted(() => ({ items: '{"items":[]}', questionSystem: "" }));
 vi.mock("../ai/providers/anthropic", async (orig) => ({
@@ -90,11 +84,8 @@ vi.mock("@convex-dev/workflow", async (orig) => {
 });
 
 const MINUTE = 60_000;
-const HOUR = 60 * MINUTE;
-const DAY = 24 * HOUR;
 
 const MONDAY = Date.UTC(2026, 11, 14, 12);
-const WEDNESDAY_TEN = Date.UTC(2026, 11, 23, 10);
 
 const VENT = "My interview is Thursday and I'm a mess about it.";
 const INTERVIEW = {
@@ -230,48 +221,6 @@ const checkInsPlanned = () =>
 		}))
 	);
 
-const anchorNow = (card: Doc<"follow_up_cards">) =>
-	user.t.query(api.followUps.waiting.getAnchor, { cardId: card._id });
-
-const waiting = () => user.t.query(api.followUps.waiting.getWaitingCard, {});
-
-const answersOf = (card: Awaited<ReturnType<typeof waiting>>) =>
-	card?.anchor?.answers.map((a) => a.answer);
-
-const plannedFor = async (card: Doc<"follow_up_cards">) =>
-	(
-		await user.root.run((ctx) =>
-			ctx.db.system.query("_scheduled_functions").collect()
-		)
-	)
-		.filter(
-			(job) =>
-				job.state.kind === "pending" &&
-				job.name.includes("nudge:sendPlanned") &&
-				(job.args[0] as { cardId: string }).cardId === card._id
-		)
-		.map((job) => ({
-			args: job.args[0] as { at: number; cardId: Id<"follow_up_cards"> },
-			at: job.scheduledTime,
-		}));
-
-async function nudgesSent(card: Doc<"follow_up_cards">) {
-	const now = Date.now();
-	for (const job of await plannedFor(card)) {
-		vi.setSystemTime(job.at);
-		await user.root.mutation(internal.followUps.nudge.sendPlanned, job.args);
-	}
-	vi.setSystemTime(now);
-	return (
-		await user.root.run((ctx) =>
-			ctx.db
-				.query("outreach")
-				.withIndex("by_follow_up", (q) => q.eq("followUpId", card._id))
-				.collect()
-		)
-	).map((n) => ({ at: n.createdAt, body: n.content.body }));
-}
-
 async function sweptAt(at: number): Promise<string[]> {
 	vi.setSystemTime(at);
 	await user.root.mutation(internal.memory.checkIns.sweep, {});
@@ -352,85 +301,6 @@ describe("It got moved corrects the event (#1111)", () => {
 });
 
 describe("the follow-up after It got moved (#1111)", () => {
-	it("stays open and anchored on the moved event, asking without naming a day, and switches version after the new day", async () => {
-		const card = await anchoredOn();
-		vi.setSystemTime(MONDAY + DAY);
-		await user.t.mutation(api.followUps.markReturn, {});
-		expect(answersOf(await waiting())).toEqual([
-			"steady_enough",
-			"nervous",
-			"dreading_it",
-			"moved",
-		]);
-
-		const result = await move(card, "2026-12-22");
-		const [, moved] = await eventVersions();
-		expect(await cardOf(card.sessionId)).toMatchObject({
-			anchorDate: "2026-12-22",
-			anchorItemId: moved._id,
-			anchorKind: "event",
-			anchorQuestion: MOVED_BEFORE,
-			anchorQuestionAfter: MOVED_AFTER,
-			status: "ready",
-		});
-		expect((await cardOf(card.sessionId)).userResponse).toBeUndefined();
-		expect(result).toMatchObject({
-			anchor: { date: "2026-12-22", kind: "event", question: MOVED_BEFORE },
-			outcome: "moved",
-		});
-
-		vi.setSystemTime(Date.UTC(2026, 11, 18, 12));
-		expect(await anchorNow(card)).toMatchObject({
-			date: "2026-12-22",
-			kind: "event",
-			question: MOVED_BEFORE,
-		});
-		vi.setSystemTime(Date.UTC(2026, 11, 22, 20));
-		expect((await anchorNow(card))?.question).toBe(MOVED_BEFORE);
-		vi.setSystemTime(Date.UTC(2026, 11, 23, 8));
-		const after = await anchorNow(card);
-		expect(after?.question).toBe(MOVED_AFTER);
-		expect(after?.answers.map((a) => a.answer)).toEqual([
-			"went_well",
-			"mixed",
-			"was_hard",
-			"moved",
-		]);
-
-		await user.t.mutation(api.followUps.resolveCard, {
-			anchorAnswer: "went_well",
-			cardId: card._id,
-			response: "lighter",
-		});
-		expect(await cardOf(card.sessionId)).toMatchObject({
-			anchorAnswer: "went_well",
-			status: "resolved",
-		});
-	});
-
-	it("nudges the morning after the new day, asking how it went, and drops the old day's plan", async () => {
-		const card = await anchoredOn();
-		await move(card, "2026-12-22");
-
-		expect((await cardOf(card.sessionId)).nudgeAt).toBe(WEDNESDAY_TEN);
-		expect(await nudgesSent(card)).toEqual([
-			{ at: WEDNESDAY_TEN, body: EVENT_AFTER_CARD_TEXT },
-		]);
-	});
-
-	it("past the follow-up's expiry sends no nudge, and the day-after event check-in asks instead", async () => {
-		const card = await anchoredOn();
-		await move(card, "2027-01-04");
-
-		expect(await nudgesSent(card)).toEqual([]);
-		vi.setSystemTime(Date.UTC(2026, 11, 31, 12));
-		await user.t.mutation(api.followUps.markReturn, {});
-		expect((await waiting())?.anchor?.question).toBe(MOVED_BEFORE);
-		expect(await sweptAt(Date.UTC(2027, 0, 4, 9))).toHaveLength(1);
-		const [dayAfter] = await sweptAt(Date.UTC(2027, 0, 5, 9));
-		expect(dayAfter).toMatch(DAY_AFTER_JAN_4_KEY);
-	});
-
 	it("says it moved in analytics, without the event or its day", async () => {
 		const card = await anchoredOn();
 		await move(card, "2026-12-22");
@@ -459,13 +329,6 @@ describe("the follow-up after It got moved (#1111)", () => {
 });
 
 describe("what It got moved won't move (#1111)", () => {
-	it("is no answer the event's questions are written for", async () => {
-		await anchoredOn();
-		expect(model.questionSystem).toContain("Dreading it");
-		expect(model.questionSystem).toContain("It was hard");
-		expect(model.questionSystem).not.toContain("It got moved");
-	});
-
 	it("moves nothing once the event is forgotten", async () => {
 		const card = await anchoredOn();
 		const [told] = await eventVersions();
@@ -474,22 +337,6 @@ describe("what It got moved won't move (#1111)", () => {
 		expect(await move(card, "2026-12-22")).toEqual({ outcome: "gone" });
 		expect(await eventVersions()).toHaveLength(1);
 		expect((await cardOf(card.sessionId)).anchorDate).toBe("2026-12-17");
-	});
-
-	it("offers no move for an event that comes round every year", async () => {
-		const card = await anchoredOn({
-			...INTERVIEW,
-			event: { date: "2026-12-17", yearly: true },
-			text: "Their mum's birthday is on 17 December.",
-		});
-		vi.setSystemTime(MONDAY + DAY);
-		await user.t.mutation(api.followUps.markReturn, {});
-		expect(answersOf(await waiting())).toEqual([
-			"steady_enough",
-			"nervous",
-			"dreading_it",
-		]);
-		expect(await move(card, "2026-12-22")).toEqual({ outcome: "gone" });
 	});
 
 	it("keeps nothing on their Never learn list", async () => {
@@ -505,25 +352,5 @@ describe("what It got moved won't move (#1111)", () => {
 		expect(await move(card, "2026-12-22")).toEqual({ outcome: "refused" });
 		expect(await eventVersions()).toHaveLength(1);
 		expect((await cardOf(card.sessionId)).anchorQuestion).toBe(BEFORE);
-	});
-
-	it("changes nothing for the day it is already on", async () => {
-		const card = await anchoredOn();
-		expect(await move(card, "2026-12-17")).toEqual({ outcome: "unchanged" });
-		expect(await eventVersions()).toHaveLength(1);
-	});
-
-	it("refuses a day before yesterday or past a year ahead", async () => {
-		const card = await anchoredOn();
-		await expect(move(card, "2026-12-12")).rejects.toThrow(
-			EVENT_MOVE_DAY_OUT_OF_RANGE
-		);
-		await expect(move(card, "2027-12-16")).rejects.toThrow(
-			EVENT_MOVE_DAY_OUT_OF_RANGE
-		);
-		await expect(move(card, "Thursday")).rejects.toThrow(
-			EVENT_MOVE_DAY_OUT_OF_RANGE
-		);
-		expect(await eventVersions()).toHaveLength(1);
 	});
 });

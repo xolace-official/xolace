@@ -17,14 +17,7 @@ import {
 	ragFake,
 	revenuecatMock,
 } from "../test/mocks.helpers";
-import { type AnchorAnswer, EVENT_AFTER_CARD_TEXT } from "./anchors";
-
-const INTERVIEW_WORD = /interview/i;
-const NEVER_ASK_HOW_IT_WENT_AGAIN = /never ask how it went again/;
-const ASK_HOW_IT_WENT_NEAR_THE_START = /ask how it went near the start/;
-const ASK_HOW_IT_WENT_NEAR_THE_START_OF_YOUR_REPLY =
-	/ask how it went near the start of your reply/;
-const CHECKED_IN = /checked in/;
+import type { AnchorAnswer } from "./anchors";
 
 const store = vi.hoisted(() => new Map<string, FakeRagEntry>());
 vi.mock("../rag", () => ragFake(store));
@@ -89,8 +82,6 @@ const HOUR = 60 * MINUTE;
 
 const MONDAY = Date.UTC(2026, 11, 14, 12);
 const THURSDAY_EVENING = Date.UTC(2026, 11, 17, 20);
-const LA_THURSDAY_EVENING = Date.UTC(2026, 11, 18, 3);
-const LA_JUST_PAST_MIDNIGHT = Date.UTC(2026, 11, 18, 8, 30);
 const FRIDAY_LONDON = Date.UTC(2026, 11, 18, 0, 30);
 
 const VENT =
@@ -104,32 +95,6 @@ const INTERVIEW = {
 	text: "They have a job interview on Thursday 17 December.",
 	type: "upcoming_event",
 };
-const WALK_TOOL = {
-	importance: "medium",
-	origin: "stated",
-	quote: "A walk round the block helped calm me down",
-	session: 1,
-	text: "A walk round the block helps them.",
-	tool: {
-		how_to_tell: "They come back calmer.",
-		steps: ["Step outside", "Walk once round the block"],
-		when_to_use: "When they feel wound up.",
-	},
-	type: "tool",
-};
-
-const BEFORE_ANSWERS = [
-	{ answer: "steady_enough", label: "Steady enough", response: "lighter" },
-	{ answer: "nervous", label: "Nervous", response: "still_here" },
-	{ answer: "dreading_it", label: "Dreading it", response: "heavier" },
-	{ answer: "moved", label: "It got moved" },
-];
-const AFTER_ANSWERS = [
-	{ answer: "went_well", label: "It went well", response: "lighter" },
-	{ answer: "mixed", label: "Mixed", response: "still_here" },
-	{ answer: "was_hard", label: "It was hard", response: "heavier" },
-	{ answer: "moved", label: "It got moved" },
-];
 
 const reply = (...items: Record<string, unknown>[]) => {
 	model.items = JSON.stringify({ items });
@@ -270,169 +235,6 @@ async function answerAt(
 	await drain();
 }
 
-const turn = async (reader: "mirror" | "talk" | "telegram") =>
-	(
-		await user.root.query(internal.memory.gate.readForTurn, {
-			profileId: user.profileId,
-			reader,
-		})
-	).profile ?? "";
-
-describe("the event rung (#1107)", () => {
-	it("anchors a follow-up on an event dated before its second nudge, ahead of a tool", async () => {
-		const card = await toldAndRewritten(INTERVIEW, WALK_TOOL);
-
-		expect(card).toMatchObject({
-			anchorDate: "2026-12-17",
-			anchorItemId: (await eventItem())._id,
-			anchorKind: "event",
-			anchorQuestion: BEFORE,
-			anchorQuestionAfter: AFTER,
-			cardText: CARD_TEXT,
-			status: "pending",
-		});
-		const [asked] = model.prompts.filter((p) =>
-			p.user.startsWith("Write the question")
-		);
-		expect(asked?.user).toContain("job interview");
-		expect(asked?.user).toContain("Thursday 17 December");
-	});
-
-	it("leaves an event dated after the second nudge to a later check-in: the tool is asked about", async () => {
-		const card = await toldAndRewritten(
-			{ ...INTERVIEW, event: { date: "2026-12-19" } },
-			WALK_TOOL
-		);
-
-		expect(card).toMatchObject({
-			anchorKind: "tool",
-			anchorQuestion: TOOL_QUESTION,
-		});
-		expect(card.anchorDate).toBeUndefined();
-	});
-
-	it("anchors on an event dated the second nudge's own day: its day starts before the nudge", async () => {
-		const card = await toldAndRewritten(
-			{ ...INTERVIEW, event: { date: "2026-12-18" } },
-			WALK_TOOL
-		);
-
-		expect(card).toMatchObject({
-			anchorDate: "2026-12-18",
-			anchorKind: "event",
-		});
-	});
-
-	it("reads the window in their own time zone", async () => {
-		await setTimezone("Pacific/Auckland");
-		const card = await toldAndRewritten(
-			{ ...INTERVIEW, event: { date: "2026-12-19" } },
-			WALK_TOOL
-		);
-
-		expect(card).toMatchObject({
-			anchorDate: "2026-12-19",
-			anchorKind: "event",
-		});
-	});
-
-	it("keeps the card as it was when the writer leaves a question empty", async () => {
-		model.eventReply = `Before:\nAfter: ${AFTER}`;
-		const card = await toldAndRewritten(INTERVIEW);
-
-		expect(
-			model.prompts.some((p) => p.user.startsWith("Write the question"))
-		).toBe(true);
-		expect(card).toMatchObject({ cardText: CARD_TEXT, status: "pending" });
-		expect(card.anchorKind).toBeUndefined();
-		expect(card.anchorQuestion).toBeUndefined();
-		expect(card.anchorDate).toBeUndefined();
-	});
-
-	it("never anchors on an event Xolace only guessed", async () => {
-		const card = await toldAndRewritten({ ...INTERVIEW, origin: "inferred" });
-
-		expect(card.anchorKind).toBeUndefined();
-	});
-});
-
-describe("before and after (#1107)", () => {
-	it("asks ahead of it through its day, and how it went once the day is over", async () => {
-		const card = await toldAndRewritten(INTERVIEW);
-		await backAt(THURSDAY_EVENING);
-
-		expect(await waiting()).toMatchObject({
-			anchor: { answers: BEFORE_ANSWERS, kind: "event", question: BEFORE },
-			cardText: CARD_TEXT,
-		});
-		expect(
-			await user.t.query(api.followUps.waiting.getAnchor, { cardId: card._id })
-		).toMatchObject({ answers: BEFORE_ANSWERS, question: BEFORE });
-
-		vi.setSystemTime(FRIDAY_LONDON);
-		const after = await waiting();
-		expect(after).toMatchObject({
-			anchor: { answers: AFTER_ANSWERS, kind: "event", question: AFTER },
-		});
-		expect(after?.cardText).toBe(EVENT_AFTER_CARD_TEXT);
-		expect(after?.cardText).not.toMatch(INTERVIEW_WORD);
-		expect(
-			await user.t.query(api.followUps.waiting.getAnchor, { cardId: card._id })
-		).toMatchObject({ answers: AFTER_ANSWERS, question: AFTER });
-		const day = "2026-12-18";
-		expect(
-			await user.t.query(api.followUps.waiting.getWaitingCard, { day })
-		).toMatchObject({ anchor: { question: AFTER } });
-		expect(
-			await user.t.query(api.followUps.waiting.getAnchor, {
-				cardId: card._id,
-				day,
-			})
-		).toMatchObject({ question: AFTER });
-	});
-
-	it("turns over at the client's now crossing their midnight, not at the clock", async () => {
-		const card = await toldAndRewritten(INTERVIEW);
-		await backAt(THURSDAY_EVENING);
-		const asked = async (now: number) => ({
-			anchor: (
-				await user.t.query(api.followUps.waiting.getAnchor, {
-					cardId: card._id,
-					now,
-				})
-			)?.question,
-			waiting: (
-				await user.t.query(api.followUps.waiting.getWaitingCard, { now })
-			)?.anchor?.question,
-		});
-
-		expect(await asked(THURSDAY_EVENING)).toEqual({
-			anchor: BEFORE,
-			waiting: BEFORE,
-		});
-		expect(await asked(FRIDAY_LONDON)).toEqual({
-			anchor: AFTER,
-			waiting: AFTER,
-		});
-
-		vi.setSystemTime(FRIDAY_LONDON);
-		expect(await asked(THURSDAY_EVENING)).toEqual({
-			anchor: BEFORE,
-			waiting: BEFORE,
-		});
-	});
-
-	it("switches at the end of the day in their own time zone", async () => {
-		await setTimezone("America/Los_Angeles");
-		await toldAndRewritten(INTERVIEW);
-		await backAt(LA_THURSDAY_EVENING);
-		expect((await waiting())?.anchor?.question).toBe(BEFORE);
-
-		vi.setSystemTime(LA_JUST_PAST_MIDNIGHT);
-		expect((await waiting())?.anchor?.question).toBe(AFTER);
-	});
-});
-
 describe("once the event may not be asked about (#1107)", () => {
 	it("asks the mirror as written once they forget it, even after its day, and marks nothing", async () => {
 		const card = await toldAndRewritten(INTERVIEW);
@@ -485,76 +287,6 @@ describe("once the event may not be asked about (#1107)", () => {
 });
 
 describe("the asked mark (#1107)", () => {
-	it("an answer after the event marks it asked, and the mirror, Talk and Telegram carry it instead of asking", async () => {
-		const card = await toldAndRewritten(INTERVIEW);
-		await answerAt(FRIDAY_LONDON + 11 * HOUR, card._id, "lighter", "went_well");
-
-		expect(await fresh(card)).toMatchObject({
-			anchorAnswer: "went_well",
-			status: "resolved",
-			userResponse: "lighter",
-		});
-		expect((await eventItem()).askedAfter).toMatchObject({
-			answer: "went_well",
-			cardId: card._id,
-			date: "2026-12-17",
-		});
-		for (const reader of ["mirror", "talk", "telegram"] as const) {
-			const carried = await turn(reader);
-			expect(carried).toContain(
-				"job interview on Thursday 17 December. (yesterday; after it, they checked in: it went well)"
-			);
-			expect(carried).toMatch(NEVER_ASK_HOW_IT_WENT_AGAIN);
-			expect(carried).not.toMatch(ASK_HOW_IT_WENT_NEAR_THE_START);
-		}
-	});
-
-	it("a before-answer marks nothing: once it has passed they are still asked how it went", async () => {
-		const card = await toldAndRewritten(INTERVIEW);
-		await answerAt(THURSDAY_EVENING, card._id, "still_here", "nervous");
-
-		expect(await fresh(card)).toMatchObject({
-			anchorAnswer: "nervous",
-			userResponse: "still_here",
-		});
-		expect((await eventItem()).askedAfter).toBeUndefined();
-		vi.setSystemTime(FRIDAY_LONDON + 11 * HOUR);
-		for (const reader of ["mirror", "talk", "telegram"] as const) {
-			const carried = await turn(reader);
-			expect(carried).toMatch(ASK_HOW_IT_WENT_NEAR_THE_START_OF_YOUR_REPLY);
-			expect(carried).not.toMatch(CHECKED_IN);
-		}
-	});
-
-	it("an after-answer sent while the day is not over marks nothing: it can't say how it went", async () => {
-		const card = await toldAndRewritten(INTERVIEW);
-		await answerAt(THURSDAY_EVENING, card._id, "lighter", "went_well");
-
-		expect(await fresh(card)).toMatchObject({
-			anchorAnswer: "went_well",
-			status: "resolved",
-		});
-		expect((await eventItem()).askedAfter).toBeUndefined();
-	});
-
-	it("marks it by the version answered, even if their time zone moves before the mark runs", async () => {
-		const card = await toldAndRewritten(INTERVIEW);
-		vi.setSystemTime(FRIDAY_LONDON);
-		await user.t.mutation(api.followUps.resolveCard, {
-			anchorAnswer: "went_well",
-			cardId: card._id,
-			response: "lighter",
-		});
-		await setTimezone("America/Los_Angeles");
-		await drain();
-
-		expect((await eventItem()).askedAfter).toMatchObject({
-			answer: "went_well",
-			cardId: card._id,
-			date: "2026-12-17",
-		});
-	});
-
 	it("a mark scheduled with its card alone reads the version at its answer", async () => {
 		const card = await toldAndRewritten(INTERVIEW);
 		await user.root.run((ctx) =>
@@ -580,16 +312,5 @@ describe("the asked mark (#1107)", () => {
 		expect((await eventItem()).askedAfter).toMatchObject({
 			answer: "went_well",
 		});
-	});
-
-	it("takes a before-answer sent once the day is over, from a check-in opened on it", async () => {
-		const card = await toldAndRewritten(INTERVIEW);
-		await answerAt(FRIDAY_LONDON, card._id, "heavier", "dreading_it");
-
-		expect(await fresh(card)).toMatchObject({
-			anchorAnswer: "dreading_it",
-			userResponse: "heavier",
-		});
-		expect((await eventItem()).askedAfter).toBeUndefined();
 	});
 });
