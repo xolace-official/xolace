@@ -1064,6 +1064,44 @@ describe("a kit made from one that's taken down, and out already", () => {
 		expect(await kitRow(other, privateId)).toMatchObject({ shelf: "none" });
 		expect(await itemNames(other, privateId)).toHaveLength(6);
 	});
+	it("is listed for staff on the kit's page, a remix of a remix too, but never one only its maker had", async () => {
+		const { maker, other } = await setUp();
+		const kitId = await listed(maker, FOUR);
+		await add(other, kitId);
+		const mineId = await remixOfTheirs(other, kitId, { added: ["Hum"] });
+		expect(await share(other, mineId)).toMatchObject({ ok: true });
+		const againId = await remixOfTheirs(other, mineId, { added: ["Draw"] });
+		expect(await share(other, againId)).toMatchObject({ ok: true });
+		await remixOfTheirs(other, kitId);
+		const remixes = async (of: string = kitId) =>
+			(await admin(maker).query(api.admin.kitRemixes.list, { kitId: of }))
+				.remixes;
+
+		expect(await remixes()).toEqual([
+			expect.objectContaining({ direct: false, id: againId }),
+			{
+				credit: { firstName: "Ama", kind: "person" },
+				direct: true,
+				id: mineId,
+				makerType: "user",
+				name: "Exam night",
+				state: "link_only",
+			},
+		]);
+		expect(await remixes(mineId)).toMatchObject([
+			{ direct: true, id: againId },
+		]);
+		expect(await remixes("nothing")).toEqual([]);
+
+		await takeDown(maker, kitId, {
+			itemKey: await keyOf(maker, kitId, "Walk"),
+		});
+		await settle(maker);
+		expect(await remixes()).toMatchObject([
+			{ id: againId },
+			{ carries: true, id: mineId, state: "delisted" },
+		]);
+	});
 });
 
 describe("a pause by hand", () => {

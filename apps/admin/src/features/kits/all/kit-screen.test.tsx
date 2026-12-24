@@ -1,7 +1,8 @@
 import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import type { api } from "@xolace/backend/api";
 import type { Id } from "@xolace/backend/dataModel";
-import { getFunctionName } from "convex/server";
+import { type FunctionReturnType, getFunctionName } from "convex/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { KitScreen } from "./kit-screen";
 import type { StaffKit } from "./kits-model";
@@ -13,6 +14,7 @@ import type { StaffKit } from "./kits-model";
 
 const server = vi.hoisted(() => ({
 	kit: null as unknown,
+	remixes: undefined as unknown,
 	sent: [] as unknown[],
 }));
 vi.mock("convex/react", () => ({
@@ -22,15 +24,20 @@ vi.mock("convex/react", () => ({
 			server.sent.push([getFunctionName(fn), args]);
 			return Promise.resolve({ reportOpen: false });
 		},
-	useQuery: () => server.kit,
+	useQuery: (fn: Parameters<typeof getFunctionName>[0]) =>
+		getFunctionName(fn) === "admin/kitRemixes:list"
+			? server.remixes
+			: server.kit,
 }));
 
 afterEach(() => {
 	cleanup();
+	server.remixes = undefined;
 	server.sent.length = 0;
 });
 
 const REPORTED = /Reported 2 times/;
+const DELISTED_AMAS = /Delisted · .*Ama/;
 const NAME_FIELD = /Type the kit's name/;
 
 type Review = StaffKit["reviews"][number];
@@ -292,5 +299,64 @@ describe("taking a kit down", () => {
 	])("isn't offered to %s", (_, more) => {
 		renderKit({ versions: [VERSION], ...more });
 		expect(screen.queryByRole("button", { name: "Take down" })).toBeNull();
+	});
+});
+
+describe("the kits made from a kit", () => {
+	// What can go wrong (#1248): a remix that still has what was taken down,
+	// and nobody on the team knows it exists.
+	it("link to each one's page, and mark one others can still get it from", () => {
+		server.remixes = {
+			complete: false,
+			remixes: [
+				{
+					carries: true,
+					credit: { firstName: "Ama", kind: "person" },
+					direct: true,
+					id: "k2" as Id<"kits">,
+					makerType: "user",
+					name: "My exam night",
+					state: "delisted",
+				},
+				{
+					direct: false,
+					id: "k3" as Id<"kits">,
+					makerType: "user",
+					name: "Exam morning",
+					state: "listed",
+				},
+			],
+		} satisfies FunctionReturnType<typeof api.admin.kitRemixes.list>;
+		renderKit({});
+
+		const row = (name: string) => {
+			const item = screen.getByRole("link", { name }).closest("li");
+			if (!item) {
+				throw new Error("not listed");
+			}
+			return item;
+		};
+		const [first, second] = [row("My exam night"), row("Exam morning")];
+		expect(
+			within(first)
+				.getByRole("link", { name: "My exam night" })
+				.getAttribute("href")
+		).toBe("/kits/k2");
+		expect(within(first).getByText("Has what was taken down")).toBeTruthy();
+		expect(within(first).getByText(DELISTED_AMAS)).toBeTruthy();
+		expect(within(second).queryByText("Has what was taken down")).toBeNull();
+		expect(
+			within(second).getByText("from a kit made from it", { exact: false })
+		).toBeTruthy();
+		expect(
+			screen.getByText("only the newest show", { exact: false })
+		).toBeTruthy();
+	});
+
+	it("show nothing for a kit nobody made one from", () => {
+		server.remixes = { complete: true, remixes: [] };
+		renderKit({});
+
+		expect(screen.queryByText("Kits made from it")).toBeNull();
 	});
 });
