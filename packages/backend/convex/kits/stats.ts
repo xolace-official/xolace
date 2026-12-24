@@ -1,6 +1,12 @@
+import { v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
-import type { MutationCtx, QueryCtx } from "../_generated/server";
+import {
+	internalMutation,
+	type MutationCtx,
+	type QueryCtx,
+} from "../_generated/server";
 import type { AnchorAnswer } from "../followUps/anchors";
+import { anchoredTool, memoryAccess } from "../memory/gate";
 import { copyOfTool } from "./installItems";
 import { itemTakenDown } from "./links";
 
@@ -11,9 +17,10 @@ import { itemTakenDown } from "./links";
  * deleting an account takes nobody off, and adding it again may count them twice.
  * The maker's own copy never counts, nor does anything once the kit is taken down.
  *
- * This file is the only writer of `kit_stats`. The raw counts are for the team
- * alone (`../admin/kits.ts`): a maker reads the snapshot taken each Monday
- * (`./statsSnapshot.ts`).
+ * This file is the only writer of the counts, which are for the team alone
+ * (`../admin/kits.ts`): a maker reads the snapshot taken each Monday
+ * (`./statsSnapshot.ts`), and never `kit_stats`, whose every change would reach
+ * their open app and say when someone came.
  */
 
 type Counts = Pick<
@@ -35,6 +42,13 @@ export const NOBODY: Counts = {
 export const statsOf = (ctx: QueryCtx, kitId: Id<"kits">) =>
 	ctx.db
 		.query("kit_stats")
+		.withIndex("by_kitId", (q) => q.eq("kitId", kitId))
+		.unique();
+
+/** What its maker sees; none until there's something to show. */
+export const snapshotOf = (ctx: QueryCtx, kitId: Id<"kits">) =>
+	ctx.db
+		.query("kit_stats_snapshots")
 		.withIndex("by_kitId", (q) => q.eq("kitId", kitId))
 		.unique();
 
@@ -83,6 +97,10 @@ export async function dropStats(
 	if (stats) {
 		await ctx.db.delete("kit_stats", stats._id);
 	}
+	const snapshot = await snapshotOf(ctx, kitId);
+	if (snapshot) {
+		await ctx.db.delete("kit_stats_snapshots", snapshot._id);
+	}
 }
 
 /** A takedown of one item: how many felt worse after it goes, the kit's own numbers stay. */
@@ -113,11 +131,29 @@ const SAID: Partial<Record<AnchorAnswer, "heavier" | "helped" | "notHelped">> =
 	};
 
 /**
- * They answered a check-in that asked about `tool`: any check-in, and nothing for
+ * They answered a check-in that asked about a tool: any check-in, and nothing for
  * a tool of their own. A tool only picked in What helped?, or guessed to be what
- * helped, wasn't asked about.
+ * helped, wasn't asked about. Scheduled by the answer (`../followUps/resolve.ts`),
+ * so a busy kit's row never holds one up. Run twice, the marks count it once.
  */
-export async function countAnswer(
+export const countAnswer = internalMutation({
+	args: { cardId: v.id("follow_up_cards") },
+	handler: async (ctx, { cardId }) => {
+		const card = await ctx.db.get("follow_up_cards", cardId);
+		if (!(card?.anchorItemId && card.anchorAnswer)) {
+			return null;
+		}
+		const access = await memoryAccess(ctx, card.emotionalProfileId, "followUp");
+		const tool = await anchoredTool(ctx, access, card.anchorItemId, Date.now());
+		if (tool) {
+			await countSaid(ctx, tool, card.anchorAnswer);
+		}
+		return null;
+	},
+	returns: v.null(),
+});
+
+async function countSaid(
 	ctx: MutationCtx,
 	tool: Doc<"memory_items">,
 	answer: AnchorAnswer

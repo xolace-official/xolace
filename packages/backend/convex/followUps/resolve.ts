@@ -3,7 +3,6 @@ import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { endExperiment } from "../kits/experimentCard";
-import { countAnswer } from "../kits/stats";
 import { isFollowUpPoolable } from "../lib/poolability";
 import { answerCredit } from "../memory/toolOutcomes";
 import { captureResolved } from "../outreach/analytics";
@@ -157,7 +156,9 @@ async function afterAnswer(
 		profileId: card.emotionalProfileId,
 	});
 	if (answer.anchorKind === "tool" && answer.item && answer.anchorAnswer) {
-		await countAnswer(ctx, answer.item, answer.anchorAnswer);
+		await ctx.scheduler.runAfter(0, internal.kits.stats.countAnswer, {
+			cardId: card._id,
+		});
 	}
 	if (answer.anchorKind === "event" && answer.anchorAnswer) {
 		await ctx.scheduler.runAfter(0, internal.memory.eventAsked.markAsked, {

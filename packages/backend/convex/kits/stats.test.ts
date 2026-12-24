@@ -4,8 +4,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import type { AnchorAnswer } from "../followUps/anchors";
-import { asNewUser, type SeededUser } from "../test/harness.helpers";
+import {
+	asNewUser,
+	makeIdentity,
+	type SeededUser,
+} from "../test/harness.helpers";
 import type { FakeRagEntry } from "../test/mocks.helpers";
+import { made as getMade } from "./mine";
+import { get as getPage } from "./page";
 import {
 	add,
 	addByLink,
@@ -93,8 +99,20 @@ const copyOf = async (u: SeededUser, kitId: Id<"kits">) => {
 	return copy;
 };
 
-/** Answers a check-in that asked about this item of their copy. */
-async function answer(
+/** What was set going at once has run, and nothing set for later. */
+async function runNow(u: SeededUser) {
+	vi.advanceTimersByTime(1);
+	await u.root.finishInProgressScheduledFunctions();
+}
+
+/** Answers a check-in that asked about this item of their copy, and counts it. */
+async function answer(...said: Parameters<typeof resolve>) {
+	const cardId = await resolve(...said);
+	await runNow(said[0]);
+	return cardId;
+}
+
+async function resolve(
 	u: SeededUser,
 	kitId: Id<"kits">,
 	anchorAnswer: AnchorAnswer,
@@ -122,6 +140,7 @@ async function answer(
 			response: "still_here",
 		})
 	).toBe("accepted");
+	return cardId;
 }
 
 describe("who counts", () => {
@@ -214,6 +233,61 @@ describe("who counts", () => {
 		await add(third, kitId);
 		await remixed(third, kitId);
 		expect((await split(maker, kitId)).remixed).toBe(2);
+	});
+
+	it("someone who deleted the first one they made from it and made another, once", async () => {
+		const { maker, other } = await setUp();
+		const kitId = await listed(maker);
+		await add(other, kitId);
+		const first = await remixed(other, kitId);
+		await removeCopy(other, first);
+		expect(await maker.root.run((ctx) => ctx.db.get("kits", first))).toBeNull();
+		await remixed(other, kitId);
+		expect(await split(maker, kitId)).toEqual({
+			...NOBODY,
+			added: 1,
+			remixed: 1,
+		});
+	});
+});
+
+describe("an answer", () => {
+	it("saves without touching the numbers, which count it after, once however often that runs", async () => {
+		const { maker, other } = await setUp();
+		const kitId = await listed(maker);
+		await add(other, kitId);
+		const rows = () =>
+			maker.root.run(async (ctx) => ({
+				copies: await ctx.db.query("kit_installs").collect(),
+				stats: await ctx.db.query("kit_stats").collect(),
+			}));
+		const before = await rows();
+		const cardId = await resolve(other, kitId, "heavier");
+		expect(await rows()).toEqual(before);
+
+		await runNow(other);
+		const counted = {
+			...NOBODY,
+			added: 1,
+			answered: 1,
+			heavier: 1,
+		};
+		expect(await split(maker, kitId)).toEqual(counted);
+		await other.root.mutation(internal.kits.stats.countAnswer, { cardId });
+		expect(await split(maker, kitId)).toEqual(counted);
+	});
+
+	it("counts nothing once its card or their copy is gone", async () => {
+		const { maker, other } = await setUp();
+		const kitId = await listed(maker);
+		await add(other, kitId);
+		const cardId = await resolve(other, kitId, "helped");
+		await other.root.run((ctx) => ctx.db.delete("follow_up_cards", cardId));
+		await runNow(other);
+		await resolve(other, kitId, "helped");
+		await removeCopy(other, kitId);
+		await runNow(other);
+		expect(await split(maker, kitId)).toEqual({ ...NOBODY, added: 1 });
 	});
 });
 
@@ -316,6 +390,61 @@ describe("what its maker sees", () => {
 		expect(await seen()).toEqual(nobody);
 		await snapshot(maker, MONDAY + 7 * DAY);
 		expect(await seen()).toEqual(nobody);
+		// Nor a row that would say so by coming.
+		expect(
+			await maker.root.run((ctx) =>
+				ctx.db.query("kit_stats_snapshots").collect()
+			)
+		).toEqual([]);
+	});
+
+	it("is never read from the counts, which would say when each person came", async () => {
+		const { maker, other } = await setUp();
+		const kitId = await listed(maker);
+		await add(other, kitId);
+		await counts(maker, kitId, { added: 30 });
+		await snapshot(maker, MONDAY);
+
+		const readBy = async (
+			read: typeof getPage | typeof getMade,
+			args: Record<string, unknown>
+		) => {
+			const tables = new Set<string>();
+			await maker.root.run(async (ctx) => {
+				const db = new Proxy(ctx.db, {
+					get: (target, key) => {
+						const held = Reflect.get(target, key);
+						return typeof held === "function"
+							? (table: string, ...rest: unknown[]) => {
+									tables.add(table);
+									return held.call(target, table, ...rest);
+								}
+							: held;
+					},
+				});
+				const auth = {
+					getUserIdentity: () =>
+						Promise.resolve({
+							...makeIdentity(1),
+							tokenIdentifier: `${makeIdentity(1).issuer}|${makeIdentity(1).subject}`,
+						}),
+				};
+				const { _handler } = read as unknown as {
+					_handler: (ctx: unknown, args: unknown) => Promise<unknown>;
+				};
+				expect(
+					JSON.stringify(await _handler({ ...ctx, auth, db }, args))
+				).toContain('"addedBand":20');
+			});
+			return tables;
+		};
+		for (const tables of [
+			await readBy(getPage, { kitId }),
+			await readBy(getMade, {}),
+		]) {
+			expect(tables).toContain("kits");
+			expect(tables).not.toContain("kit_stats");
+		}
 	});
 
 	it("is theirs alone, and the raw split the team's", async () => {
@@ -466,6 +595,11 @@ describe("what ends the counting", () => {
 			ctx.db.query("kit_notices").collect()
 		);
 		expect(left.map(({ kind }) => kind)).not.toContain("first_numbers");
+		expect(
+			await maker.root.run((ctx) =>
+				ctx.db.query("kit_stats_snapshots").collect()
+			)
+		).toEqual([]);
 	});
 
 	it("an item's takedown drops that item's alone, for good", async () => {
@@ -561,7 +695,10 @@ describe("what ends the counting", () => {
 		await snapshot(maker, MONDAY);
 		const left = await maker.root.run(async (ctx) => ({
 			notices: await ctx.db.query("kit_notices").collect(),
-			stats: JSON.stringify(await ctx.db.query("kit_stats").collect()),
+			stats: JSON.stringify([
+				await ctx.db.query("kit_stats").collect(),
+				await ctx.db.query("kit_stats_snapshots").collect(),
+			]),
 		}));
 		expect(left.notices).toEqual([]);
 		expect(left.stats).not.toContain(other.profileId);

@@ -4,14 +4,14 @@ import type { QueryCtx } from "../_generated/server";
 import { hiddenFor } from "./hides";
 import { listedKit } from "./read";
 import { mayBeNamed } from "./remix";
-import { statsOf } from "./stats";
+import { snapshotOf } from "./stats";
 import { roundedNumbers } from "./validators";
 
 /**
  * What a maker reads of how their kit is going (#1254, #1196): Monday's rounded
  * numbers (`./statsSnapshot.ts`), and the kits made from it that are on the shelf,
  * which credit it there already. Never "didn't help", "felt worse after", a raw
- * count, or anything about who.
+ * count, or anything about who. Nothing here reads `kit_stats` (`./stats.ts`).
  */
 
 const REMIXES_SHOWN = 20;
@@ -39,8 +39,7 @@ export async function numbersOf(
 	if (!hasNumbers(kit)) {
 		return null;
 	}
-	const { addedBand, helpedTenths } =
-		(await statsOf(ctx, kit._id))?.snapshot ?? {};
+	const { addedBand, helpedTenths } = (await snapshotOf(ctx, kit._id)) ?? {};
 	return { addedBand, helpedTenths };
 }
 
@@ -54,7 +53,7 @@ export async function howItsGoing(
 		return null;
 	}
 	const { addedBand, helpedTenths, remixedBand } =
-		(await statsOf(ctx, kit._id))?.snapshot ?? {};
+		(await snapshotOf(ctx, kit._id)) ?? {};
 	return {
 		addedBand,
 		helpedTenths,

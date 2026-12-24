@@ -357,14 +357,20 @@ export const kitsTables = {
 		notHelped: v.number(),
 		/** Made their own kit from it. */
 		remixed: v.number(),
-		/** All its maker sees, as of a Monday (`./statsSnapshot.ts`). */
-		snapshot: v.optional(
-			v.object({
-				...roundedNumbers,
-				/** The Monday it's from, at midnight UTC. */
-				asOf: v.number(),
-			})
-		),
+		/** The last Monday it was rounded for its maker (`./statsSnapshot.ts`). */
+		roundedAsOf: v.optional(v.number()),
+	}).index("by_kitId", ["kitId"]),
+
+	/**
+	 * All a kit's maker sees of its numbers, once there's any to show, written on
+	 * Mondays (`./statsSnapshot.ts`). Apart from `kit_stats`, so a maker's open app
+	 * hears nothing when a count moves.
+	 */
+	kit_stats_snapshots: defineTable({
+		...roundedNumbers,
+		/** The Monday it's from, at midnight UTC. */
+		asOf: v.number(),
+		kitId: v.id("kits"),
 	}).index("by_kitId", ["kitId"]),
 
 	/**

@@ -1,7 +1,7 @@
 import { type Infer, v } from "convex/values";
 import type { Doc } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
-import { NOBODY, statsOf } from "../kits/stats";
+import { NOBODY, snapshotOf, statsOf } from "../kits/stats";
 import { roundedNumbers } from "../kits/validators";
 import { staffItemNamed } from "./kitView";
 
@@ -24,7 +24,7 @@ export const staffStatsValidator = v.object({
 	helped: v.number(),
 	notHelped: v.number(),
 	remixed: v.number(),
-	/** As of its Monday; unset before the first. */
+	/** As of its Monday; unset until there's any to show. */
 	shown: v.optional(v.object({ ...roundedNumbers, asOf: v.number() })),
 });
 
@@ -33,6 +33,7 @@ export async function staffStats(
 	kit: Doc<"kits">
 ): Promise<Infer<typeof staffStatsValidator>> {
 	const stats = await statsOf(ctx, kit._id);
+	const snapshot = await snapshotOf(ctx, kit._id);
 	const { added, answered, heavier, helped, notHelped, remixed } =
 		stats ?? NOBODY;
 	const heavierItems: Infer<typeof staffStatsValidator>["heavierItems"] = [];
@@ -48,6 +49,13 @@ export async function staffStats(
 		helped,
 		notHelped,
 		remixed,
-		shown: stats?.snapshot,
+		shown: snapshot
+			? {
+					addedBand: snapshot.addedBand,
+					asOf: snapshot.asOf,
+					helpedTenths: snapshot.helpedTenths,
+					remixedBand: snapshot.remixedBand,
+				}
+			: undefined,
 	};
 }
