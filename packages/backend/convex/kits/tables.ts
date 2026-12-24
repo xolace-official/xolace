@@ -44,6 +44,11 @@ export const kitsTables = {
 		dismissed: v.optional(v.literal(true)),
 		/** Set once the kit is back, relisted or fixed, or taken down. */
 		endedAt: v.optional(v.number()),
+		/**
+		 * It only followed the takedown of a kit this one was made from (`reach`,
+		 * `./takedown.ts`): never counted against its maker.
+		 */
+		followed: v.optional(v.literal(true)),
 		/** Where the kit was, and goes back to: `none` was shared by link. */
 		from: v.union(v.literal("none"), v.literal("listed")),
 		kitId: v.id("kits"),

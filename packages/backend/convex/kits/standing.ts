@@ -115,8 +115,9 @@ export async function pauseMaker(
 
 /**
  * When a maker's kits were delisted, newest first: what the rules count and
- * admin shows. Not one the team dismissed, nor one for content that went away,
- * which says nothing of its maker.
+ * admin shows. Not one the team dismissed, nor one for content that went away
+ * or that only followed a kit theirs was made from (`followed`), which say
+ * nothing of its maker.
  */
 export async function delistedTimes(
 	ctx: QueryCtx,
@@ -124,13 +125,13 @@ export async function delistedTimes(
 	{ limit, since = 0 }: { limit: number; since?: number }
 ): Promise<number[]> {
 	const times: number[] = [];
-	for await (const { at, dismissed, reason } of ctx.db
+	for await (const { at, dismissed, followed, reason } of ctx.db
 		.query("kit_delistings")
 		.withIndex("by_makerUserId_and_at", (q) =>
 			q.eq("makerUserId", profileId).gte("at", since)
 		)
 		.order("desc")) {
-		if (!dismissed && reason !== "content_gone") {
+		if (!(dismissed || followed) && reason !== "content_gone") {
 			times.push(at);
 		}
 		if (times.length === limit) {

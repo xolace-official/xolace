@@ -117,7 +117,8 @@ export async function takeDownKit(
  * get has none: then only the copies held it, and the kit stays where it is, a
  * report of it too. Says whether it had it. `ofTakedownId` when the kit is a
  * remix and the item went from a kit it was made from: that takedown's walk
- * reaches what was made from this one too, so this one starts none.
+ * reaches what was made from this one too, so this one starts none, and the
+ * delisting counts against no one (`followed`).
  */
 export async function takeDownItem(
 	ctx: MutationCtx,
@@ -148,7 +149,11 @@ export async function takeDownItem(
 		: false;
 	const delisting = await delistingOf(ctx, kit);
 	if (inLive && !delisting) {
-		await delistKit(ctx, kit, { ...why, takedownId });
+		await delistKit(ctx, kit, {
+			...why,
+			takedownId,
+			...(ofTakedownId ? { followed: true as const } : {}),
+		});
 	} else {
 		if (kit.pendingReviewId && !(await waitsWithoutIt(ctx, kit))) {
 			await ctx.db.patch("kit_reviews", kit.pendingReviewId, {
@@ -202,7 +207,7 @@ async function takeFromRemix(
 		left?.shelf === "listed" ||
 		(left?.shelf === "none" && (await sentLinkOf(ctx, left._id)) !== null);
 	if (left && others && (await liveCarriesTakenDown(ctx, left))) {
-		await delistKit(ctx, left, { admin, reason });
+		await delistKit(ctx, left, { admin, followed: true, reason });
 	}
 	return took;
 }

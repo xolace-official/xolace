@@ -1092,6 +1092,33 @@ describe("a kit made from one that's taken down, and out already", () => {
 		expect(await copyOf(holder, installId)).toBe((had ?? 0) - 1);
 	});
 
+	it("never pauses its maker, however many of their kits it delists", async () => {
+		const { maker, other } = await setUp();
+		await declareAge(other);
+		const kitId = await listed(maker, FOUR);
+		await add(other, kitId);
+		const theirs: Id<"kits">[] = [];
+		for (const added of ["Hum", "Draw", "Sit outside"]) {
+			const id = await remixOfTheirs(other, kitId, { added: [added] });
+			expect(await share(other, id)).toMatchObject({ ok: true });
+			theirs.push(id);
+		}
+
+		await takeDown(maker, kitId, {
+			itemKey: await keyOf(maker, kitId, "Walk"),
+		});
+		await settle(maker);
+
+		for (const id of theirs) {
+			expect(await kitRow(other, id)).toMatchObject({ shelf: "delisted" });
+		}
+		expect(await pausedAt(other)).toBeNull();
+		// Nor do they count later, with one that's of their own doing.
+		const ownId = await listed(other);
+		await delist(maker, ownId);
+		expect(await pausedAt(other)).toBeNull();
+	});
+
 	it("is listed for staff on the kit's page, a remix of a remix too, but never one only its maker had", async () => {
 		const { maker, other } = await setUp();
 		const kitId = await listed(maker, FOUR);
