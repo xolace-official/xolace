@@ -1,10 +1,10 @@
 import { Stack } from "expo-router";
-import { ActivityIndicator, ScrollView, View } from "react-native";
-import { KeyboardAvoidingView } from "react-native-keyboard-controller";
+import { ActivityIndicator, View } from "react-native";
 import { AppText } from "@/components/shared/app-text";
 import { CtaButton } from "@/components/shared/cta-button";
 import { Loading } from "@/components/shared/loading";
 import { useHeaderOptions } from "@/lib/header-options";
+import { KeyboardForm } from "@/lib/keyboard/keyboard-form";
 import { NO_AUTOCAPTURE } from "@/lib/no-autocapture";
 import { ShareCare } from "../share/share-care";
 import { Consents } from "./agree/consents";
@@ -21,7 +21,7 @@ function SendBar() {
 	const { actions } = useSubmitScreen();
 	const { left, sending } = useKitForShelf();
 	return (
-		<View className="gap-2 bg-background px-gutter pt-3 pb-safe-offset-3">
+		<>
 			<CtaButton
 				busy={sending}
 				disabled={sending || left !== null}
@@ -40,7 +40,7 @@ function SendBar() {
 					{left}
 				</AppText>
 			) : null}
-		</View>
+		</>
 	);
 }
 
@@ -83,26 +83,19 @@ export function SubmitScreen() {
 	return (
 		<View className="flex-1 bg-background" {...NO_AUTOCAPTURE}>
 			{header}
-			<KeyboardAvoidingView
-				automaticOffset
-				behavior="padding"
-				style={{ flex: 1 }}
+			<KeyboardForm
+				contentClassName="gap-8 px-gutter pt-4 pb-8"
+				footer={<SendBar />}
+				footerClassName="gap-2"
+				pointerEvents={state.sending ? "none" : "auto"}
+				testID="kit-submit"
 			>
-				<ScrollView
-					contentContainerClassName="gap-8 px-gutter pt-4 pb-8"
-					contentInsetAdjustmentBehavior="automatic"
-					keyboardShouldPersistTaps="handled"
-					pointerEvents={state.sending ? "none" : "auto"}
-					testID="kit-submit"
-				>
-					<ChangeFirst />
-					<CreditFields />
-					<Preview />
-					<Rules />
-					<Consents />
-				</ScrollView>
-				<SendBar />
-			</KeyboardAvoidingView>
+				<ChangeFirst />
+				<CreditFields />
+				<Preview />
+				<Rules />
+				<Consents />
+			</KeyboardForm>
 			<ShareCare share={{ care, closeCare: actions.closeCare }} />
 		</View>
 	);
