@@ -811,6 +811,42 @@ describe("banned content found on the shelf", () => {
 		]);
 	});
 
+	it.each<[string, (u: SeededUser, kitId: Id<"kits">) => unknown, string]>([
+		["upheld", (u) => uphold(u, "eating_disorders"), "eating_disorders"],
+		[
+			"answered with a takedown",
+			async (u, kitId) =>
+				takeDown(u, kitId, { caseId: await openCase(u), reason: "illegal" }),
+			"illegal",
+		],
+		[
+			"answered with an item's takedown",
+			async (u, kitId) =>
+				takeDown(u, kitId, {
+					caseId: await openCase(u),
+					itemKey: keyOf(await copyOf(u, kitId)),
+					reason: "illegal",
+				}),
+			"illegal",
+		],
+	])(
+		"is one flag when a report sent while it was delisted for it is %s",
+		async (_how, decide, reason) => {
+			const { maker, other } = await setUp();
+			const kitId = await listed(maker);
+			await add(other, kitId);
+			await delist(maker, kitId, "self_harm");
+			wait(HOUR);
+			await report(other, kitId, "something_else");
+			wait(HOUR);
+			await decide(maker, kitId);
+			expect(await watch(maker, "report")).toHaveLength(1);
+			const rows = await watch(maker, "banned");
+			expect(rows).toHaveLength(1);
+			expect(rows).toMatchObject([{ at: NOW, reason }]);
+		}
+	);
+
 	it("is by an item's takedown while the kit is delisted for something else", async () => {
 		const { maker } = await setUp();
 		const kitId = await listed(maker);

@@ -226,6 +226,11 @@ type AdminCtx = MutationCtx & {
 };
 
 interface Reported {
+	/**
+	 * When it was reported or, if it was delisted by then, when that was: what an
+	 * admin found from then on is one find. Read before a takedown ends the delisting.
+	 */
+	foundSince: number;
 	kit: Doc<"kits">;
 	/** The kit was on the shelf when it was reported, or is as it's decided. */
 	onShelf: boolean;
@@ -239,13 +244,13 @@ interface Reported {
  */
 export async function upholdCase(
 	ctx: MutationCtx,
-	{ onShelf, open }: Reported,
+	{ foundSince, onShelf, open }: Reported,
 	{ admin, reason }: { admin: string; reason?: KitWhyReason }
 ): Promise<void> {
 	await closeCase(ctx, open, "upheld", admin);
 	if (onShelf) {
 		await flagReport(ctx, open);
-		await flagBanned(ctx, open.kitId, reason, open.openedAt);
+		await flagBanned(ctx, open.kitId, reason, foundSince);
 	}
 }
 
@@ -268,7 +273,13 @@ export async function decidable(
 			"You made or entered this kit: another admin decides"
 		);
 	}
-	return { kit, onShelf: open.onShelf ?? (await fromShelf(ctx, kit)), open };
+	const delisting = await delistingOf(ctx, kit);
+	return {
+		foundSince: Math.min(open.openedAt, delisting?.at ?? open.openedAt),
+		kit,
+		onShelf: open.onShelf ?? (await fromShelf(ctx, kit)),
+		open,
+	};
 }
 
 const whyArgs = {
