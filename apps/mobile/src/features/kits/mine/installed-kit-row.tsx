@@ -1,8 +1,7 @@
-import { View } from "react-native";
 import { AppText } from "@/components/shared/app-text";
 import { PressScale } from "@/components/shared/press-scale";
 import { KIT_UPDATE } from "../update/copy";
-import { KitRow } from "./kit-row";
+import { KitListRow } from "./kit-list-row";
 import { useYourKitsScreen } from "./your-kits-data";
 import type { InstalledRow } from "./your-kits-model";
 
@@ -16,28 +15,26 @@ export function InstalledKitRow({
 }) {
 	const { actions } = useYourKitsScreen();
 	return (
-		<View className="flex-row items-center gap-2">
-			<View className="flex-1">
-				<KitRow
-					kit={kit}
-					onPress={() => actions.openKit(kit.id)}
-					testID={`your-kits-installed-${index}`}
-				/>
-			</View>
-			{update ? (
-				<PressScale
-					accessibilityLabel={KIT_UPDATE.badgeLabel(kit.name)}
-					accessibilityRole="button"
-					className="rounded-full bg-surface px-3 py-2"
-					hitSlop={6}
-					onPress={() => actions.openUpdate(installId)}
-					testID={`your-kits-update-${index}`}
-				>
-					<AppText color="accentInk" variant="footnote" weight="semibold">
-						{KIT_UPDATE.badge}
-					</AppText>
-				</PressScale>
-			) : null}
-		</View>
+		<KitListRow
+			kit={kit}
+			onPress={() => actions.openKit(kit.id)}
+			testID={`your-kits-installed-${index}`}
+			trailing={
+				update ? (
+					<PressScale
+						accessibilityLabel={KIT_UPDATE.badgeLabel(kit.name)}
+						accessibilityRole="button"
+						className="rounded-full bg-accent-wash px-3 py-1.5"
+						hitSlop={8}
+						onPress={() => actions.openUpdate(installId)}
+						testID={`your-kits-update-${index}`}
+					>
+						<AppText color="accentInk" variant="footnote" weight="semibold">
+							{KIT_UPDATE.badge}
+						</AppText>
+					</PressScale>
+				) : null
+			}
+		/>
 	);
 }

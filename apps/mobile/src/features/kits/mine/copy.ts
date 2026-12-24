@@ -10,6 +10,8 @@ export const YOUR_KITS = {
 	made: "Kits you made",
 	/** The permanent way into making one (#1239), once the offer has gone. */
 	make: "Make a kit",
+	/** Over the notes on kits of theirs: each shows until they leave the screen. */
+	news: "Since you last looked",
 	/** A made kit's numbers, after where it stands (#1254). */
 	numbers: {
 		added: (people: string) => `${people} people added it`,

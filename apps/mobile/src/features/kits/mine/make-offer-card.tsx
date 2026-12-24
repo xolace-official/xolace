@@ -12,7 +12,7 @@ export function MakeOfferCard({ offer }: { offer: MakeOffer }) {
 	const { actions } = useYourKitsScreen();
 	return (
 		<View
-			className="mb-4 gap-3 rounded-card bg-accent-wash p-4"
+			className="mx-4 gap-3 rounded-card bg-accent-wash p-4"
 			testID="your-kits-offer"
 		>
 			<AppText color="accentInk" variant="footnote" weight="semibold">

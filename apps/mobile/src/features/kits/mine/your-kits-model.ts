@@ -153,23 +153,39 @@ function madeStateLabel(state: string): string | null {
 		: null;
 }
 
-/** Where a made kit stands, then its numbers once it has any (#1254). */
-export function madeLine({
+/** Where a made kit stands, and its numbers once it has any (#1254): the row draws them apart. */
+export function madeStanding({
 	numbers,
 	state,
-}: Pick<MadeRow, "numbers" | "state">): string | null {
+}: Pick<MadeRow, "numbers" | "state">): {
+	numbers: string | null;
+	state: string | null;
+} {
 	const { addedBand, helpedTenths } = numbers ?? {};
-	return (
-		[
-			madeStateLabel(state),
-			addedBand ? YOUR_KITS.numbers.added(peopleIn(addedBand)) : null,
-			helpedTenths ? YOUR_KITS.numbers.helped(helpedTenths) : null,
-			addedBand || helpedTenths ? YOUR_KITS.numbers.asOf : null,
-		]
-			.filter(Boolean)
-			.join(" · ") || null
-	);
+	return {
+		numbers:
+			[
+				addedBand ? YOUR_KITS.numbers.added(peopleIn(addedBand)) : null,
+				helpedTenths ? YOUR_KITS.numbers.helped(helpedTenths) : null,
+				addedBand || helpedTenths ? YOUR_KITS.numbers.asOf : null,
+			]
+				.filter(Boolean)
+				.join(" · ") || null,
+		state: madeStateLabel(state),
+	};
 }
+
+const GOOD_NEWS: ReadonlySet<ReviewNotice["kind"]> = new Set([
+	"approved",
+	"relisted",
+	"update_approved",
+]);
+
+/** How a decision reads at a glance: good news gets the accent, the rest stays plain. */
+export const noticeTone = ({
+	kind,
+}: Pick<ReviewNotice, "kind">): "good" | "plain" =>
+	GOOD_NEWS.has(kind) ? "good" : "plain";
 
 /**
  * Contacts this phone keeps for kits no longer in Your kits (#1236): removed
