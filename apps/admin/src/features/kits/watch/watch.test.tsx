@@ -122,6 +122,7 @@ describe("Watch", () => {
 
 		server.status = "CanLoadMore";
 		show({ crisis: [CRISIS] });
+		expect(screen.queryByText("Nothing flagged.")).toBeNull();
 		await userEvent.click(
 			section("A crisis near an offer").getByRole("button", {
 				name: "Load more",

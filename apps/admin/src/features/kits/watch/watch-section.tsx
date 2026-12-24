@@ -52,7 +52,13 @@ export function WatchSection<K extends WatchKind>({
 				<Reading>Reading the flags…</Reading>
 			) : (
 				<ListTable
-					empty="Nothing flagged."
+					// A page can come back empty with more behind it: some rows aren't
+					// this admin's to see (`admin/kitWatch.ts`).
+					empty={
+						status === "Exhausted"
+							? "Nothing flagged."
+							: "Nothing you can see here yet: load more."
+					}
 					head={["Kit", ...head]}
 					rows={rows.map((row, i) => ({
 						cells: [
