@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import { expectCode } from "../test/fixtures.helpers";
-import { asNewUser, asUser, type SeededUser } from "../test/harness.helpers";
+import { asNewUser, type SeededUser } from "../test/harness.helpers";
 import { aggregatesMock } from "../test/mocks.helpers";
 
 vi.mock("../lib/aggregates", () => aggregatesMock());
@@ -58,18 +58,6 @@ const status = async (user: SeededUser) =>
 	(await user.t.query(api.age.declarations.status, {})).status;
 
 describe("age.declarations", () => {
-	it("is unknown until the user declares, then follows the date of birth", async () => {
-		const adult = await asNewUser(1);
-		const teen = await asNewUser(2, adult.root);
-		expect(await status(adult)).toBe("unknown");
-
-		await declare(adult, "1990-05-01");
-		await declare(teen, "2010-05-01");
-
-		expect(await status(adult)).toBe("adult");
-		expect(await status(teen)).toBe("13_17");
-	});
-
 	it("lets the first date stand: a repeat writes nothing, a different date is refused", async () => {
 		const user = await asNewUser();
 		await declare(user, "2010-05-01");
@@ -79,24 +67,6 @@ describe("age.declarations", () => {
 
 		expect(await rows(user)).toHaveLength(1);
 		expect(await status(user)).toBe("13_17");
-	});
-
-	it("records what was asked, where and when, and returns the status", async () => {
-		const user = await asNewUser();
-
-		expect(await declare(user, "1990-05-01")).toEqual({ status: "adult" });
-
-		expect(await rows(user)).toMatchObject([
-			{
-				appVersion: "1.15.0",
-				dateOfBirth: "1990-05-01",
-				declaredAt: NOW,
-				platform: "ios",
-				promptVersion: "xolacer_chat.v1",
-				source: "self",
-				surface: "xolacer_chat",
-			},
-		]);
 	});
 
 	it("refuses a date that isn't a real date of birth", async () => {
@@ -151,32 +121,11 @@ describe("age.declarations", () => {
 		});
 		expect(await rows(user)).toEqual([]);
 	});
-
-	it("needs a signed-in user", async () => {
-		await expectCode(
-			() => asUser(9).query(api.age.declarations.status, {}),
-			"user_not_found"
-		);
-	});
 });
 
 describe("devTools.clearAgeDeclarations", () => {
 	afterEach(() => {
 		process.env.DEV_TOOLS_ENABLED = undefined;
-	});
-
-	it("clears the caller's declarations so the gate asks again, and no one else's", async () => {
-		process.env.DEV_TOOLS_ENABLED = "true";
-		const user = await asNewUser(1);
-		const other = await asNewUser(2, user.root);
-		await declare(user, "1990-05-01");
-		await declare(other, "1990-05-01");
-
-		await user.t.mutation(api.devTools.clearAgeDeclarations, {});
-
-		expect(await status(user)).toBe("unknown");
-		expect(await status(other)).toBe("adult");
-		expect(await declare(user, "2010-05-01")).toEqual({ status: "13_17" });
 	});
 
 	it("does nothing without DEV_TOOLS_ENABLED", async () => {

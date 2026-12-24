@@ -112,11 +112,3 @@ export function toggleSpecialty(
 export function chipLabel(slug: string): string {
 	return SPECIALTIES.find((s) => s.slug === slug)?.label ?? slug;
 }
-
-export function bioCount(bio: string): { text: string; warn: boolean } {
-	const n = bio.length;
-	return {
-		text: `${n} / ${XOLACER_BIO_MAX_CHARS}`,
-		warn: XOLACER_BIO_MAX_CHARS - n <= BIO_WARN_AT,
-	};
-}

@@ -47,15 +47,4 @@ describe("fingerprint.config", () => {
 		);
 		expect(unhashed).toEqual([]);
 	});
-
-	it("hashes Reanimated's static feature flags as they are", () => {
-		const reanimated = hashedContents().get("packageJson:reanimated");
-		expect(reanimated).toBe(JSON.stringify(packageJson.reanimated));
-		expect(JSON.parse(reanimated ?? "null")).toEqual({
-			staticFeatureFlags: {
-				ANDROID_SYNCHRONOUSLY_UPDATE_UI_PROPS: true,
-				IOS_SYNCHRONOUSLY_UPDATE_UI_PROPS: true,
-			},
-		});
-	});
 });

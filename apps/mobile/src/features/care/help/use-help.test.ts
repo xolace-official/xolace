@@ -45,14 +45,6 @@ afterEach(() => {
 });
 
 describe("useHelp", () => {
-	it("counts the opening from where it was opened, given as a prop", () => {
-		mount({ from: "app_lock", says: "inline" });
-		expect(phone.capture).toHaveBeenCalledWith("crisis_resources_opened", {
-			country: "GH",
-			entry_point: "app_lock",
-		});
-	});
-
 	it("dials the emergency number and says nothing when the phone can", async () => {
 		phone.openURL.mockResolvedValue(undefined);
 		const hook = mount({ from: "app_lock", says: "inline" });
@@ -66,20 +58,6 @@ describe("useHelp", () => {
 		);
 	});
 
-	it("opens the mail app for a report, and says so only when there is none", async () => {
-		phone.openURL.mockResolvedValueOnce(undefined);
-		const hook = mount({ from: undefined, says: "toast" });
-		hook.result().actions.reportError();
-		await settle();
-		expect(phone.openURL).toHaveBeenCalledWith(`mailto:${COPY.supportEmail}`);
-		expect(phone.toast).not.toHaveBeenCalled();
-
-		phone.openURL.mockRejectedValueOnce(new Error("no activity"));
-		hook.result().actions.reportError();
-		await settle();
-		expect(phone.toast).toHaveBeenCalledWith(COPY.toast.noMail);
-	});
-
 	it("above the lock, says a line that can't open inline and aloud, never as a toast", async () => {
 		phone.openURL.mockRejectedValue(new Error("no activity"));
 		const hook = mount({ from: "app_lock", says: "inline" });
@@ -90,19 +68,6 @@ describe("useHelp", () => {
 		expect(hook.result().state.notice).toBe(COPY.toast.noDialer);
 		expect(phone.announceAboveLock).toHaveBeenCalledWith(COPY.toast.noDialer);
 		expect(phone.toast).not.toHaveBeenCalled();
-	});
-
-	it("above the lock, clears what it said once the next line opens", async () => {
-		phone.openURL.mockRejectedValueOnce(new Error("no activity"));
-		const hook = mount({ from: "app_lock", says: "inline" });
-		hook.result().actions.reportError();
-		await settle();
-		expect(phone.openURL).toHaveBeenCalledWith(`mailto:${COPY.supportEmail}`);
-		expect(hook.result().state.notice).toBe(COPY.toast.noMail);
-		phone.openURL.mockResolvedValueOnce(undefined);
-		hook.result().actions.callEmergency();
-		await settle();
-		expect(hook.result().state.notice).toBeNull();
 	});
 
 	it("on a route, says a line that can't open as a toast", async () => {

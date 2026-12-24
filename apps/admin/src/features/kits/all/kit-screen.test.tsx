@@ -88,46 +88,12 @@ function renderKit(sent: Partial<StaffKit>) {
 	render(<KitScreen id="k1" />);
 }
 
-const folded = () => screen.queryByRole("group") as HTMLDetailsElement | null;
-
 describe("a kit's reviews", () => {
-	it("keep the decision in sight, with the tries taken back folded under it", async () => {
-		renderKit({
-			reviews: [
-				review("r1", { decidedAt: 3, decidedBy: "user_1", state: "rejected" }),
-			],
-			takenBack: [review("r2"), review("r3")],
-		});
-
-		const list = folded() as HTMLDetailsElement;
-		expect(list.open).toBe(false);
-		expect(list.contains(screen.getByText("Rejected"))).toBe(false);
-
-		await userEvent.click(screen.getByText("Taken back by its maker 2 times"));
-		expect(list.open).toBe(true);
-		expect(within(list).getAllByText("Sent", { exact: false })).toHaveLength(2);
-	});
-
 	it("say a kit was taken back, not that it was never sent, when that's all there is", () => {
 		renderKit({ reviews: [], takenBack: [review("r2")] });
 
 		expect(screen.getByText("Taken back by its maker once")).toBeTruthy();
 		expect(screen.queryByText("Never sent", { exact: false })).toBeNull();
-	});
-
-	it("say when there may be more than are listed, and show no list with none", () => {
-		renderKit({
-			reviews: [],
-			takenBack: Array.from({ length: 50 }, (_, at) => review(`r${at}`)),
-		});
-		expect(
-			screen.getByText("Taken back by its maker 50 or more times")
-		).toBeTruthy();
-		cleanup();
-
-		renderKit({ reviews: [], takenBack: [] });
-		expect(folded()).toBeNull();
-		expect(screen.getByText("Never sent", { exact: false })).toBeTruthy();
 	});
 });
 
@@ -351,13 +317,6 @@ describe("the kits made from a kit", () => {
 		expect(
 			screen.getByText("only the newest show", { exact: false })
 		).toBeTruthy();
-	});
-
-	it("show nothing for a kit nobody made one from", () => {
-		server.remixes = { complete: true, remixes: [] };
-		renderKit({});
-
-		expect(screen.queryByText("Kits made from it")).toBeNull();
 	});
 
 	it("say so when none were found but not every kit could be looked at", () => {

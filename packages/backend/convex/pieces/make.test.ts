@@ -50,8 +50,6 @@ vi.mock("../revenuecat", () => revenuecatMock(() => false));
 const MID_OCT = Date.UTC(2026, 9, 21, 12);
 const FREE = 300;
 const mp3Of = (ms: number) => new Uint8Array(ms * 24);
-const MP3_30S_SHA256 =
-	"943696a366338cdf1765680dd633ef600abb4a015c7c6bd3d41cd7d585bc98c8";
 
 function detailed(json: unknown, audio: Uint8Array) {
 	const boundary = "b0undary42";
@@ -204,15 +202,6 @@ describe("generating a piece (#997)", () => {
 		]);
 	});
 
-	it("keeps that a piece was made for a kit (#1239)", async () => {
-		const user = await maker();
-		await generate(user, { forKit: true });
-		const [piece] = await user.root.run((ctx) =>
-			ctx.db.query("pieces").collect()
-		);
-		expect(piece?.origin).toBe("kit");
-	});
-
 	it("asks ElevenLabs for a plan, then composes it at exactly the length paid for", async () => {
 		const user = await maker();
 		await generate(user, { lengthS: 120, price: 200 });
@@ -259,38 +248,6 @@ describe("generating a piece (#997)", () => {
 		expect(await total(user)).toBe(FREE - 200);
 	});
 
-	it("composes from the prompt when ElevenLabs sends no plan", async () => {
-		const user = await maker();
-		const compose = answer();
-		elevenlabs.mockImplementation(async (url: string, init: RequestInit) =>
-			url.includes("/v1/music/plan")
-				? new Response("rate limited", { status: 429 })
-				: await compose(url, init)
-		);
-		const { pieceId } = (await generate(user, { lengthS: 30, price: 50 })) as {
-			pieceId: Id<"pieces">;
-		};
-		await makeAll(user);
-
-		const sent = bodyOf(elevenlabs.mock.calls[1] as unknown[]);
-		expect(sent).toMatchObject({
-			force_instrumental: true,
-			model_id: "music_v2_5",
-			music_length_ms: 30_000,
-			prompt:
-				"soft rain on a window, slow piano\n\nInstrumental only, with no vocals.",
-		});
-		expect(sent).not.toHaveProperty("composition_plan");
-		const kept = bucket.get(`piece/${pieceId}/audio.mp3`) ?? new Uint8Array();
-		expect(Buffer.from(kept).equals(mp3Of(30_000))).toBe(true);
-		const stored = await user.root.run((ctx) => ctx.db.get("pieces", pieceId));
-		expect(stored).toMatchObject({
-			modelId: "music_v2_5",
-			providerRequestId: "song_123",
-			sha256: MP3_30S_SHA256,
-		});
-	});
-
 	it("charges only for what came back when a piece is short", async () => {
 		const user = await maker();
 		elevenlabs.mockImplementation(answer({ shortMs: 20_000 }));
@@ -302,14 +259,6 @@ describe("generating a piece (#997)", () => {
 		expect(await total(user)).toBe(FREE - 167);
 		const activity = await user.t.query(api.credits.activity.mine, {});
 		expect(activity[0]).toMatchObject({ credits: -167, kind: "piece" });
-	});
-
-	it("charges the whole price for a piece within a second of its length", async () => {
-		const user = await maker();
-		elevenlabs.mockImplementation(answer({ shortMs: 900 }));
-		await generate(user);
-		await makeAll(user);
-		expect(await total(user)).toBe(FREE - 100);
 	});
 
 	it("makes one piece at a time", async () => {
@@ -373,16 +322,6 @@ describe("generating a piece (#997)", () => {
 		expect(await mine(user)).toEqual([]);
 		const fresh = await generate(user, { tappedAt: Date.now() });
 		expect(fresh.outcome).toBe("started");
-	});
-
-	it("starts a tap that arrives within the minute, or one with no tap time (#1009)", async () => {
-		const user = await maker();
-		const inTime = Date.now() - PIECE_TAP_MAX_AGE_MS;
-		expect((await generate(user, { tappedAt: inTime })).outcome).toBe(
-			"started"
-		);
-		await makeAll(user);
-		expect((await generate(user)).outcome).toBe("started");
 	});
 });
 

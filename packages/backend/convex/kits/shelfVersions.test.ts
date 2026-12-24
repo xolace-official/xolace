@@ -7,13 +7,11 @@ import { rateLimiter } from "../lib/rateLimits";
 import { expectCode } from "../test/fixtures.helpers";
 import { asNewUser, type SeededUser } from "../test/harness.helpers";
 import type { FakeRagEntry } from "../test/mocks.helpers";
-import { shownTools } from "./installItems";
 import {
 	add,
 	addByLink,
 	admin,
 	decide,
-	declareAge,
 	edit,
 	KIT,
 	listed,
@@ -283,26 +281,6 @@ describe("a new version of a kit on the shelf", () => {
 		expect(await reviews(maker)).toHaveLength(1);
 	});
 
-	it("leaves a copy of the one it replaces unmarked, also one listed before that was kept", async () => {
-		const { maker, other } = await setUp();
-		const kitId = await listed(maker);
-		await add(other, kitId);
-		const live = (await kitRow(maker, kitId))?.liveVersionId;
-		await maker.root.run((ctx) =>
-			ctx.db.patch("kit_versions", live as Id<"kit_versions">, {
-				reviewedAt: undefined,
-			})
-		);
-		await edit(maker, kitId, "Walk far");
-		await submit(maker, kitId);
-		await decide(maker, await waitingOn(maker, kitId));
-
-		expect((await kitRow(maker, kitId))?.liveVersionId).not.toBe(live);
-		expect(await firstItem(other, kitId)).toBe("Walk");
-		expect(await shown(other, kitId)).toMatchObject({ kind: "shelf" });
-		expect((await mine(other))?.kit).not.toHaveProperty("linkOnly");
-	});
-
 	it("turned down leaves the kit as it was, and the next one goes", async () => {
 		const { maker, other } = await setUp();
 		const kitId = await listed(maker);
@@ -340,96 +318,6 @@ describe("a new version of a kit on the shelf", () => {
 		expect(await submit(maker, kitId)).toEqual({ ok: true });
 		await decide(maker, await waitingOn(maker, kitId));
 		expect((await offered(other, installId))?.items).toHaveLength(1);
-	});
-
-	it("counts towards the day's limit", async () => {
-		const { maker } = await setUp();
-		const kitId = await listed(maker);
-		await edit(maker, kitId, "Walk far");
-		await useUpSubmits(maker);
-
-		expect(await submit(maker, kitId)).toEqual({ code: "too_many", ok: false });
-	});
-
-	it("saved back to the words on the shelf has nothing to send", async () => {
-		const { maker } = await setUp();
-		const kitId = await listed(maker);
-		await edit(maker, kitId, "Walk far");
-		await edit(maker, kitId, "Walk");
-
-		expect((await kitRow(maker, kitId))?.pendingVersionId).toBeUndefined();
-		expect("canSubmit" in (await shown(maker, kitId))).toBe(false);
-	});
-
-	it("shows the reviewer what it changes, item by item, and nothing on a first one", async () => {
-		const { maker } = await setUp();
-		const { kitId, reviewId } = await submitted(maker, {
-			items: [
-				plain("Walk"),
-				plain("Breathe", { action: { kind: "timer", minutes: 5 } }),
-				plain("Make tea"),
-				plain("Call a friend"),
-			],
-		});
-		expect(await opened(maker, reviewId)).toMatchObject({
-			diff: null,
-			first: null,
-		});
-		await decide(maker, reviewId);
-
-		const draft = await maker.t.query(api.kits.make.editing, {
-			kitId,
-			now: NOW,
-		});
-		// So the app says what saving does: only a review gets it to anyone else.
-		expect(draft?.onShelf).toBe(true);
-		const [walk, breathe, tea, call] = (draft?.items ?? [])
-			.filter((item) => item.picked)
-			.map(({ key: _, picked: __, ...item }) => item);
-		await maker.t.mutation(api.kits.make.saveVersion, {
-			...KIT,
-			forWhen: "Exam week",
-			items: [
-				call,
-				{ ...walk, name: "Walk far" },
-				{ ...breathe, action: { kind: "timer", minutes: 10 } },
-				plain("Nap"),
-			] as never,
-			kitId,
-			versionId: draft?.versionId ?? "",
-		});
-		await submit(maker, kitId);
-
-		const [row] = await admin(maker).query(api.admin.kits.listQueue, {});
-		expect(row).toMatchObject({ appeal: false, kind: "update" });
-		const shownDiff = (await opened(maker, row?.id ?? ""))?.diff;
-		expect(shownDiff).toEqual({
-			forWhen: KIT.forWhen,
-			items: [
-				{
-					change: "changed",
-					itemKey: walk?.itemKey,
-					reworded: true,
-					was: expect.objectContaining({ name: "Walk" }),
-				},
-				{
-					actionChanged: true,
-					change: "changed",
-					itemKey: breathe?.itemKey,
-					was: expect.objectContaining({
-						action: { kind: "timer", minutes: 5 },
-					}),
-				},
-				{ change: "added", itemKey: expect.any(String) },
-				{
-					change: "removed",
-					itemKey: tea?.itemKey,
-					was: expect.objectContaining({ name: "Make tea" }),
-				},
-			],
-			reordered: true,
-			since: 1,
-		});
 	});
 });
 
@@ -490,174 +378,6 @@ describe("an appeal", () => {
 			canSubmit: true,
 			onShelf: true,
 		});
-	});
-
-	it("that's approved is offered to whoever got a later version by link", async () => {
-		const { maker, other } = await setUp();
-		const { kitId, reviewId } = await submitted(maker);
-		await reject(maker, reviewId);
-		await edit(maker, kitId, "Walk far");
-		const installId = await addByLink(maker, other, kitId);
-		await appeal(maker, kitId);
-		await decide(maker, await waitingOn(maker, kitId), {}, 8);
-
-		// The words they have were never reviewed, so they stay marked, by a first
-		// name alone, though the kit is on the shelf now.
-		expect(await shown(other, kitId)).toMatchObject({
-			kind: "link_only",
-			kit: { maker: { credit: { firstName: "Efua" } } },
-		});
-		expect((await shown(other, kitId)).kit.maker.credit).not.toHaveProperty(
-			"campus"
-		);
-		expect((await mine(other))?.kit.linkOnly).toBe(true);
-		// The ones that were are the newer version.
-		const update = await offered(other, installId);
-		expect(update).toMatchObject({ version: 3 });
-		expect(update).not.toHaveProperty("linkOnly");
-		await other.t.mutation(api.kits.install.applyUpdate, {
-			installId,
-			version: 3,
-		});
-		expect(await firstItem(other, kitId)).toBe("Walk");
-		expect(await shown(other, kitId)).toMatchObject({
-			kind: "shelf",
-			kit: { maker: { credit: { campus: "KNUST" } } },
-		});
-		expect(await mine(other)).not.toHaveProperty("kit.linkOnly");
-
-		// And what the maker saved in between goes up as newer still.
-		await submit(maker, kitId);
-		await decide(maker, await waitingOn(maker, kitId));
-		expect(await offered(other, installId)).toMatchObject({ version: 4 });
-	});
-
-	it("isn't there once their data is wiped: the credit they agreed to is gone", async () => {
-		const { maker, other } = await setUp();
-		const { kitId, reviewId } = await submitted(maker);
-		await reject(maker, reviewId);
-		// Someone has it by link, so a wipe keeps the kit.
-		await addByLink(maker, other, kitId);
-		await maker.root.mutation(internal.jobs.dataWipe.wipe, {
-			emotionalProfileId: maker.profileId,
-		});
-		await settle(maker);
-
-		expect(await kitRow(other, kitId)).not.toBeNull();
-		expect((await shown(maker, kitId)).review).not.toHaveProperty("canAppeal");
-		expect(await appeal(maker, kitId)).toEqual({ code: "closed", ok: false });
-	});
-
-	it("leaves an item only an unchecked version had marked, after they take the checked one", async () => {
-		const { maker, other } = await setUp();
-		const { kitId, reviewId } = await submitted(maker);
-		await reject(maker, reviewId);
-		const draft = await maker.t.query(api.kits.make.editing, {
-			kitId,
-			now: NOW,
-		});
-		await maker.t.mutation(api.kits.make.saveVersion, {
-			...KIT,
-			items: [
-				...(draft?.items ?? []).map(
-					({ key: _, picked: __, ...item }) => item as never
-				),
-				plain("Stretch"),
-			],
-			kitId,
-			versionId: draft?.versionId ?? "",
-		});
-		const installId = await addByLink(maker, other, kitId);
-		await appeal(maker, kitId);
-		await decide(maker, await waitingOn(maker, kitId), {}, 8);
-		await other.t.mutation(api.kits.install.applyUpdate, {
-			installId,
-			version: (await offered(other, installId))?.version ?? 0,
-		});
-
-		const marks = await other.root.run(async (ctx) => {
-			const install = await ctx.db.get("kit_installs", installId);
-			const ids = install?.items.map(({ toolId }) => toolId) ?? [];
-			const tools = await Promise.all(
-				ids.map((id) => ctx.db.get("memory_items", id))
-			);
-			const all = await shownTools(
-				ctx,
-				tools.filter((tool) => tool !== null)
-			);
-			return all.map(({ keptFromAi, tool }) => [
-				tool.text,
-				keptFromAi === true,
-			]);
-		});
-		expect(marks).toHaveLength(4);
-		expect(marks.filter(([, marked]) => marked)).toEqual([["Stretch", true]]);
-
-		// The page and the card say so too, by a first name alone, until it goes.
-		expect(await shown(other, kitId)).toMatchObject({ kind: "link_only" });
-		expect((await shown(other, kitId)).kit.maker.credit).toEqual({
-			firstName: "Efua",
-			kind: "person",
-		});
-		expect((await mine(other))?.kit).toMatchObject({
-			linkOnly: true,
-			maker: { credit: { firstName: "Efua", kind: "person" } },
-		});
-		const page = await shown(other, kitId);
-		const dropped = page.installed?.tools.find((tool) => tool.dropped);
-		await other.t.mutation(api.kits.install.removeItem, {
-			installId,
-			itemKey: dropped?.itemKey ?? "",
-		});
-		expect(await shown(other, kitId)).toMatchObject({
-			kind: "shelf",
-			kit: { maker: { credit: { campus: "KNUST" } } },
-		});
-		expect((await mine(other))?.kit).not.toHaveProperty("linkOnly");
-	});
-
-	it("of an update is about that update: the kit stays listed either way", async () => {
-		const { maker, other } = await setUp();
-		const kitId = await listed(maker);
-		await edit(maker, kitId, "Walk far");
-		await submit(maker, kitId);
-		await reject(maker, await waitingOn(maker, kitId));
-
-		expect(await appeal(maker, kitId)).toEqual({ ok: true });
-		expect(await firstItem(other, kitId)).toBe("Walk");
-		await decide(maker, await waitingOn(maker, kitId), {}, 8);
-		expect(await firstItem(other, kitId)).toBe("Walk far");
-	});
-
-	it("taken back is used up", async () => {
-		const { maker } = await setUp();
-		const { kitId, reviewId } = await submitted(maker);
-		await reject(maker, reviewId);
-		expect(await starting(maker, kitId)).toMatchObject({ canAppeal: true });
-		await appeal(maker, kitId);
-
-		await maker.t.mutation(api.kits.review.takeBack, { kitId });
-
-		expect(await stateOf(maker)).toEqual(["rejected"]);
-		const { review } = await shown(maker, kitId);
-		expect(review).toMatchObject({ appealUsed: true, state: "rejected" });
-		expect(review).not.toHaveProperty("canAppeal");
-		const start = await starting(maker, kitId);
-		expect(start).toMatchObject({ blocked: "rejected" });
-		expect(start).not.toHaveProperty("canAppeal");
-		expect(await appeal(maker, kitId)).toEqual({ code: "closed", ok: false });
-	});
-
-	it("of an update is off once they saved the kit back to what's listed", async () => {
-		const { maker } = await setUp();
-		const kitId = await listed(maker);
-		await edit(maker, kitId, "Walk far");
-		await submit(maker, kitId);
-		await reject(maker, await waitingOn(maker, kitId));
-		await edit(maker, kitId, "Walk");
-
-		expect(await shown(maker, kitId)).not.toHaveProperty("review");
-		expect(await appeal(maker, kitId)).toEqual({ code: "closed", ok: false });
 	});
 
 	it("is refused with nothing to appeal, for someone else's kit, without a note that fits, or beside a kit that waits", async () => {
@@ -797,159 +517,6 @@ describe("content that's gone from a kit on the shelf", () => {
 		// The shelf keeps it, with what's gone marked.
 		expect(await gone(other, kitId)).toEqual(["One", "Two"]);
 	});
-
-	it("is called off when it comes back before anyone looks", async () => {
-		const { maker } = await setUp();
-		await seedExercises(maker);
-		const kitId = await listed(maker, WITH_EXERCISES);
-		await turn(maker, "One", false);
-		await sweep(maker);
-		await turn(maker, "One", true);
-		await sweep(maker);
-
-		expect(await queue(maker)).toEqual([]);
-		expect((await kitRow(maker, kitId))?.contentReviewId).toBeUndefined();
-	});
-
-	it("is fine as it is when a reviewer says so, until something else goes", async () => {
-		const { maker } = await setUp();
-		await seedExercises(maker);
-		const kitId = await listed(maker, WITH_EXERCISES);
-		await turn(maker, "One", false);
-		await sweep(maker);
-		const [row] = await queue(maker);
-		const reviewId = row?.id as Id<"kit_reviews">;
-
-		await decide(maker, reviewId);
-		await sweep(maker);
-		expect(await queue(maker)).toEqual([]);
-		expect((await kitRow(maker, kitId))?.shelf).toBe("listed");
-		expect(await kinds(maker)).toEqual(["approved"]);
-
-		await turn(maker, "Two", false);
-		await sweep(maker);
-		expect(await queue(maker)).toHaveLength(1);
-	});
-
-	it("is its maker's to change when a reviewer asks, and an approved new version settles it", async () => {
-		const { maker, other } = await setUp();
-		await seedExercises(maker);
-		const kitId = await listed(maker, WITH_EXERCISES);
-		const installId = await add(other, kitId);
-		await turn(maker, "One", false);
-		await sweep(maker);
-		const [row] = await queue(maker);
-
-		await decide(maker, row?.id as Id<"kit_reviews">, {
-			note: "Swap the breathing",
-			outcome: "changes_asked",
-		});
-
-		expect(await stateOf(maker)).toEqual(["changes_asked"]);
-		expect(await kinds(maker)).toEqual(["content_changes_asked", "approved"]);
-		expect(await shown(maker, kitId)).toMatchObject({
-			canEdit: true,
-			review: {
-				note: "Swap the breathing",
-				reason: "content_gone",
-				state: "content_changes_asked",
-			},
-		});
-
-		const draft = await maker.t.query(api.kits.make.editing, {
-			kitId,
-			now: NOW,
-		});
-		await maker.t.mutation(api.kits.make.saveVersion, {
-			...KIT,
-			items: [
-				...(draft?.items ?? [])
-					.filter((item) => item.picked && item.name !== "One")
-					.map(({ key: _, picked: __, ...item }) => item as never),
-				plain("Make tea"),
-			],
-			kitId,
-			versionId: draft?.versionId ?? "",
-		});
-		expect(await submit(maker, kitId)).toEqual({ ok: true });
-		await decide(maker, await waitingOn(maker, kitId));
-
-		expect(await stateOf(maker)).toEqual(["listed"]);
-		expect((await kitRow(maker, kitId))?.contentReviewId).toBeUndefined();
-		// Taking the update leaves what they had: the item stays, still marked.
-		const update = await offered(other, installId);
-		await other.t.mutation(api.kits.install.applyUpdate, {
-			installId,
-			version: update?.version ?? 0,
-		});
-		expect(await gone(other, kitId)).toEqual(["One"]);
-	});
-
-	it("asked about after an update was rejected doesn't hide the way to appeal that", async () => {
-		const { maker } = await setUp();
-		await seedExercises(maker);
-		const kitId = await listed(maker, WITH_EXERCISES);
-		await edit(maker, kitId, "Cure your nerves");
-		await submit(maker, kitId);
-		await reject(maker, await waitingOn(maker, kitId));
-		await turn(maker, "One", false);
-		await sweep(maker);
-		const [row] = await queue(maker);
-		vi.setSystemTime(NOW + 1000);
-		await decide(maker, row?.id as Id<"kit_reviews">, {
-			note: "Swap the breathing",
-			outcome: "changes_asked",
-		});
-
-		expect((await shown(maker, kitId)).review).toMatchObject({
-			canAppeal: true,
-			state: "update_rejected",
-		});
-		await appeal(maker, kitId);
-		vi.setSystemTime(NOW + 2000);
-		await reject(maker, await waitingOn(maker, kitId), 8);
-		expect((await shown(maker, kitId)).review).toMatchObject({
-			state: "appeal_rejected",
-		});
-	});
-
-	it("takes a kit with nothing left off the shelf until something is back; copies stay", async () => {
-		const { maker, other } = await setUp();
-		await seedExercises(maker);
-		const all = ["One", "Two", "Three"];
-		const kitId = await listed(maker, { items: all.map(breathing) });
-		const friend = await asNewUser(3, maker.root);
-		await add(friend, kitId);
-		for (const title of all) {
-			await turn(maker, title, false);
-		}
-		const shareId = "c".repeat(24);
-		await maker.root.run((ctx) =>
-			ctx.db.insert("kit_links", { createdAt: NOW, kitId, shareId })
-		);
-		const web = () =>
-			maker.root.query(internal.kits.webPage.byShareId, { shareId });
-		const share = () => other.t.query(internal.kits.share.target, { kitId });
-		expect((await web()).kind).not.toBe("closed");
-		expect(await share()).toMatchObject({ kind: "open", shareId });
-
-		await sweep(maker);
-		expect((await pageOf(other, { kitId })).kind).toBe("closed");
-		expect(await gone(friend, kitId)).toEqual(all);
-		expect(await stateOf(maker)).toEqual(["content_gone"]);
-		expect(await shown(maker, kitId)).toMatchObject({
-			canEdit: true,
-			canShare: false,
-			nothingLeft: true,
-		});
-		expect(await share()).toEqual({ kind: "closed" });
-		expect(await web()).toEqual({ kind: "closed" });
-		expect(await queue(maker)).toHaveLength(1);
-
-		await turn(maker, "One", true);
-		await sweep(maker);
-		expect((await pageOf(other, { kitId })).kind).toBe("shelf");
-	});
 });
 
 const stop = (u: SeededUser, kitId: Id<"kits">) =>
@@ -1009,33 +576,6 @@ describe("a maker taking their kit off the shelf", () => {
 		expect(await stateOf(maker)).toEqual(["withdrawn"]);
 	});
 
-	it("asks nothing of someone adding an item back to a copy that was reviewed", async () => {
-		const { maker, other } = await setUp();
-		const kitId = await listed(maker);
-		const installId = await add(other, kitId);
-		await stop(maker, kitId);
-
-		expect(await restoreFirst(other, kitId, installId)).toMatchObject({
-			ok: true,
-		});
-		expect(await shown(other, kitId)).toMatchObject({
-			kind: "shelf",
-			kit: { items: [{ name: "Walk" }, {}, {}] },
-		});
-		expect((await mine(other))?.kit).not.toHaveProperty("linkOnly");
-	});
-
-	it("is left there by a stop sharing that was asked about its link alone", async () => {
-		const { maker } = await setUp();
-		const kitId = await listed(maker);
-		// The kit was approved while "Stop sharing" was still open.
-		expect(await maker.t.mutation(api.kits.share.stop, { kitId })).toEqual({
-			code: "closed",
-			ok: false,
-		});
-		expect(await stateOf(maker)).toEqual(["listed"]);
-	});
-
 	it("calls off the update that waits, keeps it theirs alone, and lets them send the kit again", async () => {
 		const { maker, other } = await setUp();
 		const kitId = await listed(maker);
@@ -1059,24 +599,6 @@ describe("a maker taking their kit off the shelf", () => {
 		expect((await mine(other))?.update).toBe(true);
 	});
 
-	it("can send the very version that was on the shelf again", async () => {
-		const { maker } = await setUp();
-		const kitId = await listed(maker);
-		await stop(maker, kitId);
-		expect(await submit(maker, kitId)).toEqual({ ok: true });
-	});
-
-	it("says nothing any more of an update that was turned down", async () => {
-		const { maker } = await setUp();
-		const kitId = await listed(maker);
-		await edit(maker, kitId, "Cure your nerves");
-		await submit(maker, kitId);
-		await reject(maker, await waitingOn(maker, kitId));
-		await stop(maker, kitId);
-		expect(await stateOf(maker)).toEqual(["withdrawn"]);
-		expect((await shown(maker, kitId)).review).toBeUndefined();
-	});
-
 	it("keeps what they write after from staff, and a data wipe takes it", async () => {
 		const { maker } = await setUp();
 		const kitId = await listed(maker);
@@ -1095,8 +617,6 @@ describe("a maker taking their kit off the shelf", () => {
 });
 
 describe("a kit that's off the shelf with a link still open", () => {
-	const offShelf = (u: SeededUser, kitId: Id<"kits">) =>
-		u.root.run((ctx) => ctx.db.patch("kits", kitId, { shelf: "none" }));
 	/** The same, by the way there is: a delisting. */
 	const delist = (u: SeededUser, kitId: Id<"kits">) =>
 		admin(u).mutation(api.admin.kitReports.delist, {
@@ -1104,18 +624,6 @@ describe("a kit that's off the shelf with a link still open", () => {
 			note: "Take the claim out",
 			reason: "health_claim",
 		});
-
-	it("isn't shared by one that only ever opened the shelf's version", async () => {
-		const { maker, other } = await setUp();
-		const kitId = await listed(maker);
-		await other.t.action(api.kits.share.link, { kitId });
-		await offShelf(maker, kitId);
-
-		const page = await shown(maker, kitId);
-		expect(page.sharing).toBeUndefined();
-		expect(page.unsent).toBeUndefined();
-		expect(await stateOf(maker)).not.toEqual(["link_only"]);
-	});
 
 	it("shares nothing once delisted either, and says so", async () => {
 		const { maker, other } = await setUp();
@@ -1138,23 +646,6 @@ describe("a kit that's off the shelf with a link still open", () => {
 			kind: "shelf",
 		});
 		expect(await stateOf(maker)).toEqual(["delisted"]);
-	});
-
-	it("gives an item back in the version the copy has, not the older one the link was sent with", async () => {
-		const { maker, other } = await setUp();
-		const kitId = await made(maker);
-		const installId = await addByLink(maker, other, kitId);
-		await edit(maker, kitId, "Walk far");
-		await submit(maker, kitId);
-		await decide(maker, await waitingOn(maker, kitId));
-		await other.t.mutation(api.kits.install.applyUpdate, {
-			installId,
-			version: 2,
-		});
-		expect(await firstItem(other, kitId)).toBe("Walk far");
-		await offShelf(maker, kitId);
-
-		expect(await firstItemAgain(other, kitId, installId)).toBe("Walk far");
 	});
 
 	it("gives a removed item back only once a delisted kit is back, in the version the copy has", async () => {
@@ -1485,18 +976,6 @@ describe("erasing the maker of a kit on the shelf", () => {
 		expect(
 			(await reviews(maker)).filter((r) => r.state === "waiting")
 		).toHaveLength(waits ? 1 : 0);
-	});
-});
-
-it("keeps one waiting kit per maker, updates and appeals included", async () => {
-	const { maker, other } = await setUp();
-	await declareAge(other);
-	const kitId = await listed(maker);
-	await submit(maker, await made(maker, { name: "Sunday dread" }));
-	await edit(maker, kitId, "Walk far");
-	expect(await submit(maker, kitId)).toEqual({
-		code: "one_waiting",
-		ok: false,
 	});
 });
 

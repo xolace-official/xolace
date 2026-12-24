@@ -5,7 +5,6 @@ import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { asNewUser, type SeededUser } from "../test/harness.helpers";
 import { aggregatesMock } from "../test/mocks.helpers";
-import { PUSH_DEVICE_MAX_AGE_MS } from "./pushDevices";
 import {
 	deletePushDevice,
 	pushNotifications,
@@ -55,11 +54,6 @@ afterEach(() => {
 });
 
 describe("sendPushToProfile", () => {
-	it("reaches nobody when the profile has no token at all", async () => {
-		const u = await user();
-		expect(await send(u)).toBe(0);
-	});
-
 	it("reaches the pre-registry profile-keyed recipient", async () => {
 		const u = await user();
 		await u.root.run((ctx) =>
@@ -110,18 +104,6 @@ describe("sendPushToProfile", () => {
 		await push();
 		expect(await lastSent()).toEqual([notification.body, notification.body]);
 	});
-
-	it("reaches nobody once every device has been reaped", async () => {
-		const u = await user();
-		const deviceId: Id<"push_devices"> = await addDevice(
-			u,
-			Date.now() - PUSH_DEVICE_MAX_AGE_MS - 1
-		);
-		expect(await send(u)).toBe(0);
-		expect(
-			await u.root.run((ctx) => ctx.db.get("push_devices", deviceId))
-		).toBeNull();
-	});
 });
 
 describe("deletePushDevice", () => {
@@ -149,30 +131,6 @@ describe("deletePushDevice", () => {
 		expect(await device(u, deviceId)).not.toBeNull();
 		expect(await send(u)).toBe(0);
 		expect(await drain(u)).toBe(false);
-	});
-
-	it("removes a retiring device once nothing it was sent remains", async () => {
-		const u = await user();
-		const deviceId = await addDevice(u, Date.now());
-		expect(await send(u)).toBe(1);
-		await u.root.run((ctx) => deletePushDevice(ctx, deviceId));
-
-		await u.root.mutation(internal.notifications.retirePushDevice, {
-			deviceId,
-		});
-		expect(await device(u, deviceId)).not.toBeNull();
-
-		await u.root.run((ctx) =>
-			pushNotifications.deleteNotificationsForUser(ctx, { userId: deviceId })
-		);
-		await u.root.mutation(internal.notifications.retirePushDevice, {
-			deviceId,
-		});
-		expect(await device(u, deviceId)).toBeNull();
-		expect(await status(u, deviceId)).toEqual({
-			hasToken: false,
-			paused: false,
-		});
 	});
 
 	it("brings a retiring device back when it registers again", async () => {

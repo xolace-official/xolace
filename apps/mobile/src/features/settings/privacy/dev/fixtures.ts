@@ -23,9 +23,9 @@ export const PRIVACY_ACTIONS: Privacy["actions"] = {
 
 type State = Privacy["state"];
 
-export const PAST_6_MONTHS: PastRetention = { capped: false, count: 17 };
+const PAST_6_MONTHS: PastRetention = { capped: false, count: 17 };
 const PAST_1_YEAR: PastRetention = { capped: false, count: 8 };
-export const PAST_CAPPED: PastRetention = { capped: true, count: 100 };
+const PAST_CAPPED: PastRetention = { capped: true, count: 100 };
 
 export const PRIVACY_TOP: State = {
 	appLock: { available: true, on: false, timeout: "1_minute" },

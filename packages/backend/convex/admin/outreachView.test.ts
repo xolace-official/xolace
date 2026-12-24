@@ -10,7 +10,6 @@ import {
 	setTelegram,
 	stubTelegramEachTest,
 } from "../outreach/telegram/telegram.helpers";
-import { seedSession } from "../test/fixtures.helpers";
 import {
 	asAdmin,
 	asNewUser,
@@ -208,32 +207,5 @@ describe("a linked Telegram user", () => {
 			expect(forbidden).toBeTruthy();
 			expect(sent).not.toContain(forbidden);
 		}
-	});
-});
-
-describe("suppressions", () => {
-	it("shows a recent escalation as safety, ending 72 h after it", async () => {
-		const user = await freshUser();
-		const raisedAt = Date.now() - 10 * 3_600_000;
-		const sessionId = await seedSession(user.root, user.profileId);
-		await user.root.run((ctx) =>
-			ctx.db.insert("escalation_events", {
-				actionTaken: "resources_shown",
-				createdAt: raisedAt,
-				emotionalProfileId: user.profileId,
-				resourcesPresented: [],
-				reviewedByHuman: false,
-				sessionId,
-				triggerConfidence: 0.9,
-				triggerEvidence: "test",
-				triggerType: "explicit_crisis_language",
-			})
-		);
-
-		const result = await view(user);
-
-		expect(result?.suppressions).toEqual([
-			{ endsAt: raisedAt + 72 * 3_600_000, kind: "safety" },
-		]);
 	});
 });

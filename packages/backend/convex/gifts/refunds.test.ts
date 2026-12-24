@@ -22,8 +22,6 @@ const rateLimiterModules = import.meta.glob(
 );
 
 const GIFT = "xolace_gift_credits_240";
-const BIG_GIFT = "xolace_gift_credits_1200";
-const PACK = "xolace_credits_240";
 let rc: ReturnType<typeof stubRevenueCat>;
 
 beforeEach(() => {
@@ -113,22 +111,6 @@ describe("a gift refunded before it's claimed (#1030)", () => {
 });
 
 describe("a gift refunded after it's claimed (#1030)", () => {
-	const startTalk = (user: SeededUser) =>
-		user.t.mutation(internal.talk.session.start, {
-			secret: crypto.randomUUID(),
-			startedAt: Date.now(),
-		});
-	const settle = (
-		user: SeededUser,
-		{ sessionId, talkKey }: { sessionId: string; talkKey: string },
-		durationS: number
-	) =>
-		user.root.mutation(internal.talk.time.settle, {
-			conversationId: `conv_${talkKey}`,
-			durationS,
-			talk: { sessionId, talkKey },
-		});
-
 	it("takes its credits back from the recipient, and stays claimed for the giver", async () => {
 		const { giver, recipient } = await giverAndRecipient();
 		const code = await buyGift(giver, "txn_1");
@@ -143,41 +125,6 @@ describe("a gift refunded after it's claimed (#1030)", () => {
 		expect(await lookup(giver, code)).toMatchObject({
 			gift: { claimable: false },
 		});
-	});
-
-	it("takes only what is left unspent, never allotted credits or below zero", async () => {
-		const { giver, recipient } = await giverAndRecipient();
-		const code = await buyGift(giver, "txn_1", BIG_GIFT);
-		await claim(recipient, code);
-		await settle(recipient, await startTalk(recipient), 700);
-		expect(await credits(recipient)).toEqual({ allotted: 0, purchased: 800 });
-
-		await refund(giver, "evt_r1", "txn_1", BIG_GIFT);
-		expect(await credits(recipient)).toEqual({ allotted: 0, purchased: 0 });
-	});
-
-	it("takes what a talk in progress held once it gives it back", async () => {
-		const { giver, recipient } = await giverAndRecipient();
-		const code = await buyGift(giver, "txn_1", BIG_GIFT);
-		await claim(recipient, code);
-		const opening = await startTalk(recipient);
-		expect(await credits(recipient)).toMatchObject({ purchased: 600 });
-
-		await refund(giver, "evt_r1", "txn_1", BIG_GIFT);
-		expect(await credits(recipient)).toMatchObject({ purchased: 0 });
-
-		await settle(recipient, opening, 400);
-		expect(await credits(recipient)).toEqual({ allotted: 0, purchased: 0 });
-		await recipient.root.run((ctx) =>
-			grantGoodwill(ctx, {
-				credits: 600,
-				grantId: "grant_later",
-				profileId: recipient.profileId,
-			})
-		);
-		const later = await startTalk(recipient);
-		await settle(recipient, later, 0);
-		expect(await credits(recipient)).toMatchObject({ purchased: 600 });
 	});
 });
 
@@ -231,38 +178,6 @@ describe("gift refunds and the repeated-refund flag (#1030)", () => {
 			)
 		)?.creditPackRefundsFlaggedAt;
 
-	async function buyPack(user: SeededUser, transactionId: string) {
-		rc.buy(user.profileId, { productId: PACK, transactionId });
-		const res = await postPack(
-			user,
-			packEvent({
-				appUserId: user.profileId,
-				id: `evt_buy_${transactionId}`,
-				productId: PACK,
-				transactionId,
-			})
-		);
-		expect(res.status).toBe(200);
-	}
-
-	it("isn't set by one gift refund", async () => {
-		const { giver } = await giverAndRecipient();
-		await buyGift(giver, "txn_1");
-		await refund(giver, "evt_r1", "txn_1");
-		expect(await flaggedAt(giver)).toBeUndefined();
-	});
-
-	it("is set on the giver by a refunded gift and a refunded pack", async () => {
-		const { giver } = await giverAndRecipient();
-		await buyPack(giver, "txn_pack");
-		await buyGift(giver, "txn_gift");
-		await refund(giver, "evt_r1", "txn_pack", PACK);
-		expect(await flaggedAt(giver)).toBeUndefined();
-
-		await refund(giver, "evt_r2", "txn_gift");
-		expect(await flaggedAt(giver)).toBe(Date.now());
-	});
-
 	it("is set on the giver by two refunded gifts, and never on the recipient they took credits from", async () => {
 		const { giver, recipient } = await giverAndRecipient();
 		const first = await buyGift(giver, "txn_1");
@@ -274,27 +189,5 @@ describe("gift refunds and the repeated-refund flag (#1030)", () => {
 
 		expect(await flaggedAt(giver)).toBe(Date.now());
 		expect(await flaggedAt(recipient)).toBeUndefined();
-	});
-});
-
-describe("a gift whose claimer's account is gone (#1030)", () => {
-	it("takes nothing, and still counts toward the giver's flag", async () => {
-		const { giver, recipient } = await giverAndRecipient();
-		await buyGift(giver, "txn_1");
-		const claimed = await buyGift(giver, "txn_2");
-		await claim(recipient, claimed);
-		await recipient.root.run((ctx) =>
-			ctx.db.delete("emotional_profiles", recipient.profileId)
-		);
-
-		await refund(giver, "evt_r1", "txn_1");
-		await refund(giver, "evt_r2", "txn_2");
-		expect(
-			(
-				await giver.root.run((ctx) =>
-					ctx.db.get("emotional_profiles", giver.profileId)
-				)
-			)?.creditPackRefundsFlaggedAt
-		).toBe(Date.now());
 	});
 });

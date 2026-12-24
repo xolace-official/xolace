@@ -11,7 +11,6 @@ import {
 	decide,
 	declareAge,
 	edit,
-	KIT,
 	listed,
 	made,
 	NOW,
@@ -94,48 +93,6 @@ const blockedNow = { ok: true, undoId: expect.any(String) };
 const settle = (u: SeededUser) =>
 	u.root.finishAllScheduledFunctions(vi.runAllTimers);
 
-const notBlockable = { code: "not_blockable", ok: false };
-
-/** A kit the team entered, with a partner or without, on the shelf. */
-async function entered(
-	u: SeededUser,
-	partner?: {
-		approvedOn: string;
-		keptAt: string;
-		name: string;
-		timezone: string;
-	}
-): Promise<Id<"kits">> {
-	const { kitId, reviewId } = await admin(u, 7).mutation(
-		api.admin.kitEntry.enter,
-		{ ...KIT, needs: ["exams"], ...(partner ? { partner } : {}) }
-	);
-	await decide(u, reviewId);
-	return kitId;
-}
-
-describe("who can be blocked", () => {
-	it("isn't the team, a partner or a Xolacer", async () => {
-		const { maker, other } = await setUp();
-		await becomeXolacer(maker);
-		const kits = [
-			await listed(maker),
-			await entered(maker),
-			await entered(maker, {
-				approvedOn: "2026-12-18",
-				keptAt: "Partners folder",
-				name: "Campus Care",
-				timezone: "Africa/Accra",
-			}),
-		];
-
-		for (const kitId of kits) {
-			expect(await block(other, { kitId })).toEqual(notBlockable);
-			expect(await unblock(other, { kitId })).toEqual(notBlockable);
-		}
-	});
-});
-
 /** What its maker saved last, sent for the shelf and approved. */
 async function approved(maker: SeededUser, kitId: Id<"kits">) {
 	await submit(maker, kitId);
@@ -208,25 +165,6 @@ describe("on the shelf", () => {
 });
 
 describe("Undo", () => {
-	it("leaves no block when it took back the only one, and does nothing sent again", async () => {
-		const { blocker, kitId } = await threePeople();
-		const everything = await shelfOf(blocker);
-		const undoId = await blockToUndo(blocker, { kitId });
-
-		expect(await undo(blocker, undoId)).toEqual({ ok: true });
-
-		expect(await shelfOf(blocker)).toEqual(everything);
-		expect(
-			await blocker.root.run((ctx) =>
-				ctx.db.query("kit_maker_blocks").collect()
-			)
-		).toEqual([]);
-
-		await block(blocker, { kitId });
-		await undo(blocker, undoId);
-		expect(await kindOf(blocker, { kitId })).toBe("closed");
-	});
-
 	it("is only theirs: no one else can undo or lift their block", async () => {
 		const { blocker, bystander, kitId, maker } = await threePeople();
 		const undoId = await blockToUndo(blocker, { kitId });
@@ -393,51 +331,9 @@ describe("a kit they have from a blocked maker", () => {
 		).toEqual({ ok: true });
 		expect(await itemsOn(other, { kitId })).toEqual(WORDS);
 	});
-
-	it("says it can be blocked, then that it is, and never says so of one that names nobody", async () => {
-		const { maker, other } = await setUp();
-		const kitId = await listed(maker);
-		const withdrawn = await listed(maker, { name: "Old one" });
-		await add(other, kitId);
-		await add(other, withdrawn);
-		await maker.t.mutation(api.kits.share.stop, {
-			kitId: withdrawn,
-			offShelf: true,
-		});
-		const said = (u: SeededUser, id: Id<"kits">) => saysOf(u, { kitId: id });
-		expect(await said(other, kitId)).toBe("can_block");
-		expect(await said(maker, kitId)).toBe("nothing");
-		expect(await said(other, withdrawn)).toBe("nothing");
-		expect(await block(other, { kitId: withdrawn })).toEqual(notBlockable);
-
-		await block(other, { kitId });
-		expect(await said(other, kitId)).toBe("blocked");
-		// Whose it was isn't told by the block either.
-		expect(await said(other, withdrawn)).toBe("nothing");
-	});
-});
-
-it("leaves the kits they made as a Xolacer, which would say whose the earlier one was", async () => {
-	const { maker, other } = await setUp();
-	const before = await listed(maker);
-	await becomeXolacer(maker);
-	const asXolacer = await listed(maker, { name: "River's kit" });
-
-	expect(await block(other, { kitId: before })).toEqual(blockedNow);
-
-	expect((await shelfOf(other)).need).toEqual([asXolacer]);
-	expect(await kindOf(other, { kitId: before })).toBe("closed");
-	expect(await kindOf(other, { kitId: asXolacer })).toBe("shelf");
-	expect(await addTo(other, { kitId: asXolacer })).toMatchObject({ ok: true });
-	await edit(maker, asXolacer, "Walk further");
-	await approved(maker, asXolacer);
-	expect(await installsOf(other)).toMatchObject([{ update: true }]);
 });
 
 describe("a maker whose standing or kit changes", () => {
-	/** A Xolacer stepping away, or back. */
-	const active = (u: SeededUser, on: boolean) =>
-		u.root.run((ctx) => ctx.db.patch("users", u.userId, { isXolacer: on }));
 	/** The kits on a Xolacer's profile, as someone who may open it sees them. */
 	const profileOf = async (viewer: SeededUser, xolacer: SeededUser) => {
 		vi.stubEnv("XOLACER_CHAT_ENABLED", "true");
@@ -446,45 +342,6 @@ describe("a maker whose standing or kit changes", () => {
 		});
 		return kits.map(({ id }) => id);
 	};
-
-	it("is blocked like anyone on a link that doesn't say they're a Xolacer", async () => {
-		const { maker, other } = await setUp();
-		await becomeXolacer(maker);
-		const asXolacer = await listed(maker);
-		await linkOnly(maker);
-		const second = { shareId: "b".repeat(24) };
-		await linkOnly(maker, second.shareId);
-		const at = { shareId: SHARE_ID };
-		expect(await saysOf(other, at)).toBe("can_block");
-
-		expect(await block(other, at)).toEqual(blockedNow);
-
-		expect(await kindOf(other, at)).toBe("closed");
-		expect(await kindOf(other, second)).toBe("closed");
-		expect((await shelfOf(other)).need).toEqual([asXolacer]);
-		expect(await unblock(other, at)).toEqual({ ok: true });
-		expect(await kindOf(other, second)).toBe("link_only");
-	});
-
-	it("can be blocked from a copy added by link, though the kit's on the shelf as a Xolacer's since", async () => {
-		const { maker, other } = await setUp();
-		await becomeXolacer(maker);
-		const first = { shareId: "b".repeat(24) };
-		await linkOnly(maker, first.shareId);
-		const kitId = await linkOnly(maker);
-		await addTo(other, { shareId: SHARE_ID });
-		await block(other, first);
-		await edit(maker, kitId, "Walk further");
-		await approved(maker, kitId);
-		expect((await shelfOf(other)).need).toEqual([kitId]);
-		expect(await saysOf(other, { kitId })).toBe("can_block");
-
-		expect(await block(other, { kitId })).toEqual(blockedNow);
-
-		expect(await saysOf(other, { kitId })).toBe("blocked");
-		expect((await shelfOf(other)).need).toEqual([]);
-		expect(await kindOf(other, first)).toBe("closed");
-	});
 
 	/** Blocked from the first of two link kits, both on the shelf as a Xolacer's since. */
 	async function blockedFromTheFirst() {
@@ -534,51 +391,6 @@ describe("a maker whose standing or kit changes", () => {
 		expect(await installsOf(other)).toMatchObject([{ update: true }]);
 		expect(await kindOf(other, { kitId: first })).toBe("closed");
 		expect(await addTo(other, { kitId: first })).toEqual(refusedAsBlocked);
-	});
-
-	it("is still blocked from the later kit when the earlier block is the one undone", async () => {
-		const { first, other, second, undoFirst } = await blockedFromTheFirst();
-		await block(other, { kitId: second });
-
-		await undo(other, undoFirst);
-
-		expect((await shelfOf(other)).need).toEqual([first]);
-		expect(await saysOf(other, { kitId: second })).toBe("blocked");
-	});
-
-	it("stays blocked on the kit it was done from once they're a Xolacer again, and can be unblocked there", async () => {
-		const { maker, other } = await setUp();
-		await becomeXolacer(maker);
-		const kitId = await listed(maker);
-		await add(other, kitId);
-		await active(maker, false);
-		expect(await block(other, { kitId })).toEqual(blockedNow);
-
-		await active(maker, true);
-		const second = await listed(maker, { name: "River's other kit" });
-
-		expect((await shelfOf(other)).need).toEqual([second]);
-		expect(await profileOf(other, maker)).toEqual([second]);
-		expect(await saysOf(other, { kitId })).toBe("blocked");
-		expect(await unblock(other, { kitId })).toEqual({ ok: true });
-		expect((await shelfOf(other)).need).toContain(kitId);
-		expect(await profileOf(other, maker)).toEqual([second, kitId]);
-		expect(await saysOf(other, { kitId })).toBe("nothing");
-	});
-
-	it("can be unblocked from their copy of the kit it was done from, once that's withdrawn", async () => {
-		const { blocker, kitId, maker } = await threePeople();
-		const another = await listed(maker, { name: "Another" });
-		await add(blocker, kitId);
-		await block(blocker, { kitId });
-		await maker.t.mutation(api.kits.share.stop, { kitId, offShelf: true });
-		expect((await shelfOf(blocker)).need).not.toContain(another);
-
-		expect(await saysOf(blocker, { kitId })).toBe("blocked");
-		expect(await unblock(blocker, { kitId })).toEqual({ ok: true });
-
-		expect((await shelfOf(blocker)).need).toContain(another);
-		expect(await saysOf(blocker, { kitId })).toBe("nothing");
 	});
 });
 

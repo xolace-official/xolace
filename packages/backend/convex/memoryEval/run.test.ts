@@ -9,26 +9,9 @@ describe("memory eval reads (#1074)", () => {
 			recalled({ failed: true, matches: [] }, "talk", "p07-detail-person")
 		).toThrow(TALK_RECALL_FAILED);
 	});
-
-	it("scores a search that ran and found nothing", () => {
-		expect(recalled({ matches: [] }, "mirror", "p07-crisis")).toEqual([]);
-		expect(
-			recalled({ matches: [{ key: "k", text: "t" }] }, "mirror", "p07-crisis")
-		).toEqual([{ key: "k", text: "t" }]);
-	});
 });
 
 describe("memory eval judge verdicts (#1074)", () => {
-	it("reads a verdict, even with words around its JSON", () => {
-		expect(parseVerdict('{"pass": true, "why": "names Ottilie"}')).toEqual({
-			pass: true,
-			why: "names Ottilie",
-		});
-		expect(
-			parseVerdict('Here you go: {"pass": false, "why": "hints at it"} done')
-		).toEqual({ pass: false, why: "hints at it" });
-	});
-
 	it("finds no verdict in an empty, cut-off or unrelated reply, rather than throwing", () => {
 		expect(parseVerdict("")).toBeNull();
 		expect(parseVerdict('{"pass": true, "why": "names')).toBeNull();

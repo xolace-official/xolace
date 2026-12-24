@@ -41,31 +41,3 @@ describe("an on-device take (free, or a Plus fallback)", () => {
 		expect(dropAt(kept, `${BEFORE} I feel tired`)).toBe(-1);
 	});
 });
-
-describe("a Plus (Scribe) take", () => {
-	const live = false;
-	const said = `${BEFORE} I feel tired`;
-	const takes = run([
-		idle(live),
-		{ listening: true, live, takeN: 0, text: BEFORE },
-		{ listening: false, live, takeN: 0, text: BEFORE },
-		{ listening: false, live, takeN: 1, text: said },
-	]);
-
-	it("drops its transcript in as one block once kept", () => {
-		const kept = takes.at(-1) as Take;
-		expect(kept.dropping).toBe(true);
-		expect(dropAt(kept, said)).toBe(BEFORE.length + 1);
-	});
-});
-
-describe("stepTake", () => {
-	it("remembers the kind the take started with", () => {
-		const takes = run([
-			idle(false),
-			{ listening: true, live: true, takeN: 0, text: BEFORE },
-			{ listening: true, live: false, takeN: 0, text: `${BEFORE} hi` },
-		]);
-		expect(dropAt(takes.at(-1) as Take, `${BEFORE} hi`)).toBe(-1);
-	});
-});

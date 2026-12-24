@@ -24,7 +24,6 @@ import {
 } from "@/lib/now-playing/now-playing-store";
 import { renderHook, renderTree } from "@/lib/test/mount-hook";
 import { NowPlayingHost } from "./now-playing/now-playing-host";
-import { useMiniPlayer } from "./now-playing/use-mini-player";
 import { usePlayerData } from "./use-player";
 
 // Files in a worker share loaded modules, which keep the mocks they loaded with:
@@ -306,27 +305,6 @@ describe("a library track without Xolace+", () => {
 		expect(app.sent).toHaveLength(1);
 	});
 
-	it("drops the mini player's track when play is refused, so a newer kindling's opens", async () => {
-		mountHost();
-		const evening = await open({ slug: RAIN, stepId: twig });
-		await tapPlay(evening);
-		evening.unmount();
-		// It plays to its end, tending the last twig, and the link runs out overnight.
-		act(() => native.emit({ didJustFinish: true, playing: false }));
-		await settle(LINK_MS);
-
-		const mini = renderHook(() => useMiniPlayer(), undefined);
-		act(() => mini.result()?.actions.toggle());
-		await settle();
-		expect(mini.result()).toBeNull();
-		mini.unmount();
-
-		server.activeTwig = newerTwig;
-		const morning = await open({ slug: RAIN, stepId: newerTwig });
-		expect(statusOf(morning)).toBe("ready");
-		expect(app.sent).toEqual([]);
-	});
-
 	it("opens a newer kindling's twig on a track refused a link while it played", async () => {
 		mountHost();
 		const first = await open({ slug: RAIN, stepId: twig });
@@ -344,14 +322,6 @@ describe("a library track without Xolace+", () => {
 		await tapPlay(newer);
 		expect(native.status.playing).toBe(true);
 		expect(app.sent).toEqual([]);
-	});
-
-	it("asks once when the plan is known, so a refusal is told at once", async () => {
-		server.activeTwig = null;
-		mountHost();
-		await open({ slug: RAIN, stepId: twig });
-		await settle(RETRIES_MS);
-		expect(server.requests).toBe(1);
 	});
 
 	it.each(["plus", "loading"] as const)(

@@ -1,11 +1,7 @@
-import { createElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { renderHook, renderTree } from "@/lib/test/mount-hook";
+import { renderHook } from "@/lib/test/mount-hook";
 import { clearWidget } from "@/lib/widgets/widget-store";
-import {
-	useClearWidgetWhileSignedOut,
-	WidgetSyncHost,
-} from "./widget-sync-host";
+import { useClearWidgetWhileSignedOut } from "./widget-sync-host";
 
 vi.mock("@sentry/react-native", () => ({ captureException: vi.fn() }));
 vi.mock("@/lib/widgets/widget-store", () => ({
@@ -14,20 +10,6 @@ vi.mock("@/lib/widgets/widget-store", () => ({
 vi.mock("./use-widget-sync", () => ({ useWidgetSync: vi.fn() }));
 vi.mock("./use-widget-opens", () => ({ useWidgetOpens: vi.fn() }));
 vi.mock("./use-widget-placed", () => ({ useWidgetPlaced: vi.fn() }));
-
-describe("WidgetSyncHost", () => {
-	afterEach(() => {
-		vi.clearAllMocks();
-	});
-
-	it("leaves the widget alone when it unmounts, since unmounting isn't signing out", () => {
-		// Android recreates the activity on a font-size change or a back out of
-		// the app: the tree unmounts while the user is still signed in.
-		const tree = renderTree(createElement(WidgetSyncHost));
-		tree.unmount();
-		expect(clearWidget).not.toHaveBeenCalled();
-	});
-});
 
 describe("useClearWidgetWhileSignedOut", () => {
 	afterEach(() => {

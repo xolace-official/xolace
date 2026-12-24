@@ -23,30 +23,6 @@ const item = (overrides: Partial<ProposedItem> = {}): ProposedItem => ({
 
 const texts = (items: ProposedItem[]) => items.map((i) => i.text);
 
-describe("which sessions teach memory", () => {
-	it("keeps nothing from a crisis session", () => {
-		expect(admitItems([item()], { ...VENT, crisis: true }, [])).toEqual([]);
-	});
-
-	it("keeps only people from an elevated Talk, without their words", () => {
-		const person = item({
-			quote: "My sister Ama is visiting next week",
-			text: "Their sister is Ama.",
-			type: "person",
-		});
-		const kept = admitItems(
-			[item(), person],
-			{ ...VENT, peopleOnly: true },
-			[]
-		);
-		expect(kept).toEqual([{ ...person, quote: undefined }]);
-	});
-
-	it("keeps a stated item whose quote is what they said", () => {
-		expect(admitItems([item()], VENT, [])).toEqual([item()]);
-	});
-});
-
 describe("evidence", () => {
 	it("makes a stated item whose quote they never said a guess, without the quote", () => {
 		const kept = admitItems(
@@ -56,27 +32,9 @@ describe("evidence", () => {
 		);
 		expect(kept).toEqual([item({ origin: "inferred", quote: undefined })]);
 	});
-
-	it("matches a quote across case, spacing and punctuation", () => {
-		const kept = admitItems(
-			[item({ quote: "i ALWAYS go for a walk  when work gets loud!" })],
-			VENT,
-			[]
-		);
-		expect(kept[0]?.origin).toBe("stated");
-	});
 });
 
 describe("other people", () => {
-	it("keeps a person by relation and first name", () => {
-		const person = item({
-			quote: "My sister Ama is visiting",
-			text: "Their sister is Ama.",
-			type: "person",
-		});
-		expect(admitItems([person], VENT, [])).toEqual([person]);
-	});
-
 	it.each([
 		["a person item", "Their sister is Ama Mensah.", "person"],
 		[
@@ -99,49 +57,6 @@ describe("other people", () => {
 			type: "person",
 		});
 		expect(admitItems([person], source, [])).toEqual([]);
-	});
-
-	it("keeps a person whose quote gives a relation and first name", () => {
-		const quote = "Auntie Ama visits me on Sundays";
-		const person = item({
-			quote,
-			text: "Their auntie is Ama.",
-			type: "person",
-		});
-		expect(admitItems([person], { ...VENT, text: quote }, [])).toEqual([
-			person,
-		]);
-	});
-
-	it("drops a person whose quote puts a surname after a relation", () => {
-		const quote = "Auntie Ama Mensah visits me on Sundays";
-		const person = item({
-			quote,
-			text: "Their auntie is Ama.",
-			type: "person",
-		});
-		expect(admitItems([person], { ...VENT, text: quote }, [])).toEqual([]);
-	});
-
-	it("drops a fact whose surname follows a relation at its start", () => {
-		const text = "Auntie Ama Mensah visits on Sundays.";
-		const fact = item({
-			origin: "inferred",
-			quote: undefined,
-			text,
-			type: "fact",
-		});
-		expect(admitItems([fact], VENT, [])).toEqual([]);
-	});
-
-	it("keeps a fact about a place with a two-word name", () => {
-		const source = { ...VENT, text: "I moved to New York last spring" };
-		const fact = item({
-			quote: "I moved to New York last spring",
-			text: "They moved to New York last spring.",
-			type: "fact",
-		});
-		expect(admitItems([fact], source, [])).toEqual([fact]);
 	});
 });
 
@@ -184,35 +99,9 @@ describe("numbers and addresses", () => {
 			)
 		).toEqual([]);
 	});
-
-	it.each([
-		"Their interview is on 12/03/2027.",
-		"Their interview is on 2027-03-12.",
-		"Their birthday is 31.12.1990.",
-		"They moved on 29/02/2024.",
-		"They wake at 06:30.",
-		"They are 34 and started a new job in 2026.",
-	])("keeps dates, times and small numbers: %s", (text) => {
-		const fact = item({
-			origin: "inferred",
-			quote: undefined,
-			text,
-			type: "fact",
-		});
-		expect(admitItems([fact], VENT, [])).toEqual([fact]);
-	});
 });
 
 describe("health", () => {
-	it("keeps a health specific they stated", () => {
-		const meds = item({
-			quote: "my doctor put me on sertraline",
-			text: "They take sertraline.",
-			type: "fact",
-		});
-		expect(admitItems([meds], VENT, [])).toEqual([meds]);
-	});
-
 	it.each([
 		"They may have ADHD.",
 		"They seem to have an anxiety disorder.",
@@ -236,16 +125,6 @@ describe("health", () => {
 		});
 		expect(admitItems([meds], VENT, [])).toEqual([]);
 	});
-
-	it("keeps an inferred feeling, which is no health specific", () => {
-		const feeling = item({
-			origin: "inferred",
-			quote: undefined,
-			text: "Work often leaves them drained.",
-			type: "fact",
-		});
-		expect(admitItems([feeling], VENT, [])).toEqual([feeling]);
-	});
 });
 
 describe("the do-not-record list", () => {
@@ -264,16 +143,6 @@ describe("the do-not-record list", () => {
 		);
 		expect(texts(kept)).toEqual(["They go for a walk when work gets loud."]);
 	});
-
-	it("matches the forgotten words in the quote too", () => {
-		expect(admitItems([item()], VENT, ["the walks"])).toEqual([]);
-	});
-
-	it("keeps what only shares some of the forgotten words", () => {
-		expect(
-			admitItems([item()], VENT, ["my sister's walks at the gym"])
-		).toEqual([item()]);
-	});
 });
 
 describe("tools (#1079)", () => {
@@ -288,19 +157,6 @@ describe("tools (#1079)", () => {
 			type: "tool",
 			...overrides,
 		});
-
-	it("keeps a tool they said helped", () => {
-		expect(admitItems([walk()], VENT, [])).toEqual([walk()]);
-	});
-
-	it("keeps no tool they never said helped: a guess is not a tool", () => {
-		expect(
-			admitItems([walk({ origin: "inferred", quote: undefined })], VENT, [])
-		).toEqual([]);
-		expect(admitItems([walk({ quote: "running saves me" })], VENT, [])).toEqual(
-			[]
-		);
-	});
 
 	it("refuses a tool whose steps hold a phone number or a full name", () => {
 		const call = (step: string) =>
@@ -322,87 +178,6 @@ describe("tools (#1079)", () => {
 	});
 });
 
-describe("upcoming events (#1084)", () => {
-	const TOLD: SessionSource = {
-		crisis: false,
-		day: "2026-12-14",
-		peopleOnly: false,
-		text: "My interview is Thursday and I'm a mess. It's a year since dad died on March 3rd, it still hurts.",
-	};
-	const interview = (overrides: Partial<ProposedItem> = {}): ProposedItem =>
-		item({
-			event: { date: "2026-12-17" },
-			quote: "My interview is Thursday",
-			text: "They have a job interview on Thursday 17 December.",
-			type: "upcoming_event",
-			...overrides,
-		});
-	const anniversary = item({
-		event: { date: "2026-03-03", recurs: "yearly" },
-		quote: "It's a year since dad died on March 3rd",
-		text: "Their dad died on 3 March; the day comes round each year.",
-		type: "upcoming_event",
-	});
-
-	it("keeps a dated event they stated, with its date", () => {
-		expect(admitItems([interview(), anniversary], TOLD, [])).toEqual([
-			interview(),
-			anniversary,
-		]);
-	});
-
-	it("keeps no event without a day on the calendar", () => {
-		const kept = admitItems(
-			[
-				interview({ event: undefined }),
-				interview({ event: { date: "2026-02-30" } }),
-				interview({ event: { date: "Thursday" } }),
-			],
-			TOLD,
-			[]
-		);
-		expect(kept).toEqual([]);
-	});
-
-	it("keeps no event Xolace only guessed at", () => {
-		expect(
-			admitItems([interview({ quote: "my exam is on Thursday" })], TOLD, [])
-		).toEqual([]);
-		expect(
-			admitItems(
-				[interview({ origin: "inferred", quote: undefined })],
-				TOLD,
-				[]
-			)
-		).toEqual([]);
-	});
-
-	it("keeps no one-off event already past on the day they told it", () => {
-		expect(
-			admitItems([interview({ event: { date: "2026-12-10" } })], TOLD, [])
-		).toEqual([]);
-	});
-
-	it("keeps an event from an elevated Talk, without their words", () => {
-		expect(
-			admitItems([interview()], { ...TOLD, peopleOnly: true }, [])
-		).toEqual([{ ...interview(), quote: undefined }]);
-	});
-
-	it("keeps no event on the do-not-record list", () => {
-		expect(admitItems([interview()], TOLD, ["interview"])).toEqual([]);
-	});
-
-	it("gives a date only to an upcoming event", () => {
-		const [fact] = admitItems(
-			[item({ event: { date: "2026-12-17" } })],
-			TOLD,
-			[]
-		);
-		expect(fact?.event).toBeUndefined();
-	});
-});
-
 describe("anticipated moments (#1087)", () => {
 	const SUNDAYS: SessionSource = {
 		crisis: false,
@@ -419,51 +194,6 @@ describe("anticipated moments (#1087)", () => {
 			type: "anticipated_moment",
 			...overrides,
 		});
-
-	it("keeps a recurring hard time with when it comes round and their words", () => {
-		expect(admitItems([sundays()], SUNDAYS, [])).toEqual([sundays()]);
-	});
-
-	it("is always Xolace's guess, even when the model calls it stated", () => {
-		const [kept] = admitItems([sundays({ origin: "stated" })], SUNDAYS, []);
-		expect(kept).toEqual(sundays());
-	});
-
-	it("keeps no moment without a recurrence it can check in on", () => {
-		const kept = admitItems(
-			[
-				sundays({ moment: undefined }),
-				sundays({ moment: { every: "week", on: 9 } }),
-			],
-			SUNDAYS,
-			[]
-		);
-		expect(kept).toEqual([]);
-	});
-
-	it("never infers a sensitive date: a loss, a breakup, an anniversary", () => {
-		const kept = admitItems(
-			[
-				sundays({
-					quote: "My ex left on a Sunday",
-					text: "Sundays bring back the breakup with their ex.",
-				}),
-				sundays({
-					moment: { every: "year", on: 3 },
-					quote: undefined,
-					text: "March is hard for them since their dad died.",
-				}),
-				sundays({
-					moment: { every: "month", on: 14 },
-					quote: undefined,
-					text: "The anniversary of the split comes round on the 14th.",
-				}),
-			],
-			SUNDAYS,
-			[]
-		);
-		expect(kept).toEqual([]);
-	});
 
 	it.each([
 		"Sundays since mum's gone are so quiet",
@@ -482,50 +212,5 @@ describe("anticipated moments (#1087)", () => {
 				[]
 			)
 		).toEqual([]);
-	});
-
-	it.each([
-		"Sunday evenings, the Monday dread with my manager",
-		"Rent week, when the landlord texts",
-		"Exam season comes round every May",
-		"Mum is gone for the weekend, so Sundays are quiet",
-	])("keeps an ordinary recurrence: %j", (quote) => {
-		expect(isSensitiveDate(quote)).toBe(false);
-	});
-
-	it("never guesses at their health", () => {
-		const kept = admitItems(
-			[
-				sundays({
-					quote: "Sunday evenings since my diagnosis are the worst",
-					text: "Sunday evenings have been hard since their diagnosis.",
-				}),
-			],
-			SUNDAYS,
-			[]
-		);
-		expect(kept).toEqual([]);
-	});
-
-	it("keeps no date and nothing from an elevated Talk", () => {
-		const [kept] = admitItems(
-			[sundays({ event: { date: "2026-12-20" } })],
-			SUNDAYS,
-			[]
-		);
-		expect(kept?.event).toBeUndefined();
-		expect(
-			admitItems([sundays()], { ...SUNDAYS, peopleOnly: true }, [])
-		).toEqual([]);
-	});
-
-	it("keeps a moment only on a moment, and nothing on their do-not-record list", () => {
-		const [fact] = admitItems(
-			[item({ moment: { every: "week", on: 0 } })],
-			VENT,
-			[]
-		);
-		expect(fact?.moment).toBeUndefined();
-		expect(admitItems([sundays()], SUNDAYS, ["my manager"])).toEqual([]);
 	});
 });

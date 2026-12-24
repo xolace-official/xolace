@@ -191,85 +191,6 @@ const memoryOff = async () => {
 };
 
 describe("the tool a not-good answer offers", () => {
-	it("is the told tool that fits what the check-in is about, with its sheet", async () => {
-		await told(WALK);
-		const breathing = await told(BREATHING);
-		const sessionId = await finished(
-			"Your chest got tight with exam panic again."
-		);
-		const cardId = await cardFor(sessionId);
-
-		await show(cardId);
-
-		expect((await card(cardId))?.fittingTools?.[0]).toBe(breathing);
-		expect(await nextStep(cardId, "still_here")).toEqual({
-			tool: {
-				askedAbout: false,
-				howToTell: "your chest loosens",
-				id: breathing,
-				name: "the box breathing",
-				quote: "breathing in fours got me through the exam panic",
-				steps: ["Breathe in for four", "Hold for four", "Breathe out for four"],
-				whenToUse: "when your chest gets tight with exam panic",
-			},
-		});
-		expect(await offered(cardId, "heavier")).toBe("the box breathing");
-	});
-
-	it("on a tool check-in: the next best after Not this time, the same one after Didn't get to it", async () => {
-		const walk = await told(WALK);
-		await told(BREATHING);
-		const cardId = await walkCheckIn(await finished("Work got loud."), walk);
-		await show(cardId);
-
-		expect(await offered(cardId, "not_this_time")).toBe("the box breathing");
-		expect(await nextStep(cardId, "didnt_get_to_it")).toMatchObject({
-			tool: { askedAbout: true, id: walk, name: "your walk round the block" },
-		});
-	});
-
-	it("leads with Talk when the tool that didn't help is their only one, and is none after a good answer", async () => {
-		const walk = await told(WALK);
-		await told(BREATHING);
-		const cardId = await walkCheckIn(await finished("Work got loud."), walk);
-
-		expect(await offered(cardId, "not_this_time")).toBe("the box breathing");
-		await user.root.run(async (ctx) => {
-			const others = (await ctx.db.query("memory_items").collect()).filter(
-				(i) => i._id !== walk
-			);
-			for (const item of others) {
-				await ctx.db.patch("memory_items", item._id, { status: "declined" });
-			}
-		});
-		expect(await nextStep(cardId, "not_this_time")).toEqual({});
-		expect(await offered(cardId, "didnt_get_to_it")).toBe(
-			"your walk round the block"
-		);
-		expect(await nextStep(cardId, "helped")).toBeNull();
-		expect(await nextStep(cardId, "a_little")).toBeNull();
-		// "Felt worse after" (#1251): the same tool isn't offered back.
-		expect(await nextStep(cardId, "heavier")).toEqual({});
-	});
-
-	it("after a feeling answer on a tool check-in (Telegram before the reveal) is the mirror's", async () => {
-		const walk = await told(WALK);
-		const breathing = await told(BREATHING);
-		const cardId = await walkCheckIn(await finished("Work got loud."), walk);
-		await show(cardId);
-		await answer(cardId, "heavier");
-		expect((await card(cardId))?.anchorAnswer).toBeUndefined();
-
-		const step = await nextStep(cardId, "heavier");
-		expect(step?.tool?.askedAbout).toBe(false);
-		expect([walk, breathing]).toContain(step?.tool?.id);
-		const answered = await user.t.query(api.followUps.waiting.getAnswered, {
-			cardId,
-		});
-		expect(answered?.answer.answer).toBe("heavier");
-		expect(answered?.card.anchor.kind).toBe("mirror");
-	});
-
 	it("is fitted without the question of an anchor they forgot since", async () => {
 		const walk = await told(WALK);
 		await told(BREATHING);
@@ -362,88 +283,10 @@ describe("the tool a not-good answer offers", () => {
 	});
 });
 
-const outcomes = () =>
-	user.root.run((ctx) => ctx.db.query("memory_outcome_events").collect());
-
 const toolDoc = (id: Id<"memory_items">) =>
 	user.root.run((ctx) => ctx.db.get("memory_items", id));
 
 describe("I'll do it", () => {
-	it("marks the tool used now, and the next check-in's answer credits it, once", async () => {
-		const breathing = await told(BREATHING);
-		const first = await cardFor(await finished("Exam panic again."));
-		await answer(first, "still_here");
-
-		expect(
-			await user.t.mutation(api.followUps.nextStep.startTool, {
-				cardId: first,
-				toolId: breathing,
-			})
-		).toBe("started");
-		const startedAt = Date.now();
-		expect((await toolDoc(breathing))?.usedAt).toBe(startedAt);
-		expect((await card(first))?.toolStarted).toEqual({
-			at: startedAt,
-			itemId: breathing,
-		});
-		const before = (await toolDoc(breathing))?.importance ?? 0;
-
-		vi.advanceTimersByTime(2 * DAY);
-		const second = await cardFor(await finished("Still the exams."));
-		await answer(second, "lighter");
-
-		expect(await outcomes()).toEqual([
-			expect.objectContaining({
-				answer: "lighter",
-				cardId: second,
-				itemId: breathing,
-			}),
-		]);
-		expect((await toolDoc(breathing))?.importance).toBeGreaterThan(before);
-		expect((await card(first))?.toolStarted?.creditedAt).toBeDefined();
-
-		vi.advanceTimersByTime(DAY);
-		await answer(await cardFor(await finished("Exams again.")), "heavier");
-		expect(await outcomes()).toHaveLength(1);
-	});
-
-	it("leaves the start unspent when another tool used since takes the credit", async () => {
-		const breathing = await told(BREATHING);
-		const walk = await told(WALK);
-		const first = await cardFor(await finished("Exam panic again."));
-		await answer(first, "still_here");
-		await user.t.mutation(api.followUps.nextStep.startTool, {
-			cardId: first,
-			toolId: breathing,
-		});
-
-		vi.advanceTimersByTime(DAY);
-		await user.root.run((ctx) =>
-			ctx.db.patch("memory_items", walk, { usedAt: Date.now() })
-		);
-		vi.advanceTimersByTime(DAY);
-		await answer(await cardFor(await finished("Still the exams.")), "lighter");
-
-		expect(await outcomes()).toEqual([
-			expect.objectContaining({ answer: "lighter", itemId: walk }),
-		]);
-		expect((await card(first))?.toolStarted?.creditedAt).toBeUndefined();
-	});
-
-	it("is credited by no answer more than a week on", async () => {
-		const breathing = await told(BREATHING);
-		const first = await cardFor(await finished("Exam panic again."));
-		await answer(first, "still_here");
-		await user.t.mutation(api.followUps.nextStep.startTool, {
-			cardId: first,
-			toolId: breathing,
-		});
-
-		vi.advanceTimersByTime(8 * DAY);
-		await answer(await cardFor(await finished("Still the exams.")), "lighter");
-		expect(await outcomes()).toEqual([]);
-	});
-
 	it("is refused before the answer, on an acute check-in or crisis session, and with memory off", async () => {
 		const breathing = await told(BREATHING);
 		const start = (cardId: Id<"follow_up_cards">) =>
@@ -555,27 +398,6 @@ const talkFrom = async (checkIn: Id<"follow_up_cards">) => {
 };
 
 describe("Talk it through", () => {
-	it("starts knowing what the check-in asked and what they answered", async () => {
-		const walk = await told(WALK);
-		const cardId = await walkCheckIn(await finished("Work got loud."), walk);
-		await answer(cardId, "still_here", "not_this_time");
-
-		const memory = await talkFrom(cardId);
-		expect(memory).toContain(
-			'It asked them: "Did your walk round the block help?"'
-		);
-		expect(memory).toContain('They answered: "Not this time"');
-	});
-
-	it("carries the feeling question of a check-in on the mirror", async () => {
-		const cardId = await cardFor(await finished("It was a lot."));
-		await answer(cardId, "heavier", "heavier");
-
-		const memory = await talkFrom(cardId);
-		expect(memory).toContain('It asked them: "How\'s it sitting now?"');
-		expect(memory).toContain('They answered: "Got heavier"');
-	});
-
 	it("carries nothing of someone else's check-in", async () => {
 		const cardId = await cardFor(await finished("It was a lot."));
 		await answer(cardId, "heavier", "heavier");

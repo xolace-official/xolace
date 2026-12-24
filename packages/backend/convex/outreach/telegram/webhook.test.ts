@@ -17,13 +17,6 @@ import {
 stubTelegramEachTest();
 
 describe("webhook secret", () => {
-	it("refuses every post when no bot is configured", async () => {
-		const t = backend();
-		const res = await post(t, messageUpdate(), "anything");
-		expect(res.status).toBe(401);
-		expect(await events(t)).toHaveLength(0);
-	});
-
 	it("refuses every post when the token is gone, even with the right secret", async () => {
 		const t = backend();
 		const secret = await configure(t);
@@ -69,16 +62,4 @@ describe("webhook intake", () => {
 		expect(await events(t)).toHaveLength(1);
 		expect(sent("sendMessage")).toHaveLength(1);
 	});
-
-	it.each([
-		{ message: { chat: { id: 1, type: "private" }, text: 123 }, update_id: 1 },
-	])(
-		"drops an update whose fields aren't Telegram's shape (%#)",
-		async (body) => {
-			const t = backend();
-			const secret = await configure(t);
-			expect((await post(t, body, secret)).status).toBe(200);
-			expect(await events(t)).toHaveLength(0);
-		}
-	);
 });

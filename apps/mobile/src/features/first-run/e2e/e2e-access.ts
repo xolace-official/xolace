@@ -9,7 +9,7 @@ export const CLERK_TEST_CODE = "424242";
 
 /** The shared test account. Each worktree's own Convex deployment gets its own user row
  * for it, so agents on different deployments don't share state. */
-export const DEFAULT_E2E_EMAIL = "agent+clerk_test@example.com";
+const DEFAULT_E2E_EMAIL = "agent+clerk_test@example.com";
 
 // Clerk treats an address as a test address when its subaddress is `+clerk_test`.
 const TEST_ADDRESS = /^[^\s@+]+\+clerk_test(?:_[^\s@]*)?@[^\s@]+\.[^\s@]+$/i;

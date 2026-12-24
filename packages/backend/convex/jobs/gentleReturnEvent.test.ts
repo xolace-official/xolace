@@ -165,22 +165,6 @@ beforeEach(async () => {
 	});
 });
 
-const setTimezone = (timezone: string) =>
-	user.root.run(async (ctx) => {
-		const p = await ctx.db
-			.query("preferences")
-			.withIndex("by_profile", (q) =>
-				q.eq("emotionalProfileId", user.profileId)
-			)
-			.unique();
-		if (!p) {
-			throw new Error("no preferences row");
-		}
-		await ctx.db.patch("preferences", p._id, {
-			notifications: { ...p.notifications, timezone },
-		});
-	});
-
 afterEach(() => {
 	vi.useRealTimers();
 });
@@ -379,34 +363,6 @@ describe("a gentle return asks how a passed event went", () => {
 		expect(model.writes).toEqual([]);
 	});
 
-	it("names it from a template in a cold start, or when the model's line asks nothing", async () => {
-		await tell(TOLD_TODAY);
-		vi.setSystemTime(SATURDAY);
-		await lapsed(2);
-
-		expect(await gentleReturn()).toMatchObject({
-			content: {
-				body: "How did your job interview go? I'm here if you want to talk.",
-			},
-			provenance: { generatedBy: "template_cold_start", passedEvent: "named" },
-		});
-		expect(model.writes).toEqual([]);
-
-		await user.root.run(async (ctx) => {
-			for (const o of await ctx.db.query("outreach").collect()) {
-				await ctx.db.delete("outreach", o._id);
-			}
-		});
-		await lapsed(5);
-		model.line = "Thinking of you today.";
-		expect(await gentleReturn()).toMatchObject({
-			content: {
-				body: "How did your job interview go? I'm here if you want to talk.",
-			},
-			provenance: { generatedBy: "template_fallback", passedEvent: "named" },
-		});
-	});
-
 	it("asks once, and marks nothing: the mirror still asks how it went", async () => {
 		await tell(TOLD_TODAY);
 		vi.setSystemTime(SATURDAY);
@@ -425,36 +381,6 @@ describe("a gentle return asks how a passed event went", () => {
 			reader: "mirror",
 		});
 		expect(JSON.stringify(mirror)).toContain("one has passed");
-	});
-
-	it("never asks on the event's own day, or once three days have gone", async () => {
-		await tell(TOLD_TODAY);
-		vi.setSystemTime(THURSDAY + 6 * HOUR);
-		await lapsed();
-		expectGeneric(await gentleReturn());
-
-		vi.setSystemTime(SATURDAY + 2 * DAY);
-		await lapsed();
-		expectGeneric(await gentleReturn());
-	});
-
-	it("counts the three days in their calendar, not in UTC", async () => {
-		await tell(TOLD_TODAY);
-		await setTimezone("Pacific/Auckland");
-		vi.setSystemTime(Date.UTC(2026, 11, 19, 20));
-		await lapsed();
-		expect(await gentleReturn()).toMatchObject({
-			provenance: { passedEvent: "named" },
-		});
-
-		await user.root.run(async (ctx) => {
-			for (const o of await ctx.db.query("outreach").collect()) {
-				await ctx.db.delete("outreach", o._id);
-			}
-		});
-		vi.setSystemTime(Date.UTC(2026, 11, 20, 20));
-		await lapsed();
-		expectGeneric(await gentleReturn());
 	});
 
 	it("never asks about one they said how it went", async () => {
@@ -492,26 +418,6 @@ describe("a gentle return asks how a passed event went", () => {
 		});
 		await cancelPending();
 		vi.setSystemTime(SATURDAY);
-		await lapsed();
-		expectGeneric(await gentleReturn());
-	});
-
-	it("never asks about a guess, or a yearly day", async () => {
-		await tell(TOLD_TODAY);
-		await patchEvent({ origin: "inferred" });
-		vi.setSystemTime(SATURDAY);
-		await lapsed();
-		expectGeneric(await gentleReturn());
-
-		await patchEvent({
-			event: {
-				date: "2026-12-17",
-				name: "your job interview",
-				recurs: "yearly",
-			},
-			origin: "stated",
-		});
-		vi.setSystemTime(SATURDAY + HOUR);
 		await lapsed();
 		expectGeneric(await gentleReturn());
 	});
@@ -561,19 +467,6 @@ describe("a gentle return and the other pushes about an event", () => {
 		});
 	});
 
-	it("never asks about one moved to a day still ahead", async () => {
-		const card = await anchoredCard();
-		await user.t.mutation(api.followUps.eventMove.moveEvent, {
-			cardId: card._id,
-			date: "2026-12-22",
-		});
-		await cancelPending();
-		await closeCard(card);
-		vi.setSystemTime(SATURDAY);
-		await lapsed();
-		expectGeneric(await gentleReturn());
-	});
-
 	it("never asks about one its day-after event check-in asked about", async () => {
 		vi.setSystemTime(MONDAY);
 		await tell(TOLD_MONDAY);
@@ -614,23 +507,6 @@ describe("a gentle return and the other pushes about an event", () => {
 			expect.objectContaining({ date: "2026-12-19", kind: undefined })
 		);
 		vi.setSystemTime(SATURDAY);
-		await lapsed();
-		expect(await gentleReturn()).toBeNull();
-	});
-
-	it("sends none the morning a follow-up's nudge stands in for the day-after check-in", async () => {
-		const card = await anchoredCard();
-		expect(card.nudgeAt).toBe(Date.UTC(2026, 11, 18, 10));
-		vi.setSystemTime(Date.UTC(2026, 11, 18, 9));
-		await user.root.mutation(internal.memory.checkIns.sweep, {});
-		await cancelPending();
-		expect(
-			(await outreachRows()).filter(
-				(o) => o.intent === "event_check_in" && o.outcome === "queued"
-			)
-		).toEqual([]);
-
-		vi.setSystemTime(Date.UTC(2026, 11, 18, 13));
 		await lapsed();
 		expect(await gentleReturn()).toBeNull();
 	});

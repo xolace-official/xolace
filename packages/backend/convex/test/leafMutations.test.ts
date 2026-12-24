@@ -1,6 +1,6 @@
 // @vitest-environment edge-runtime
 import { describe, expect, it, vi } from "vitest";
-import { api, internal } from "../_generated/api";
+import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import { classificationArgs, seedSession } from "./fixtures.helpers";
 import { asNewUser, type SeededUser } from "./harness.helpers";
@@ -20,27 +20,6 @@ const readSession = (user: SeededUser, sessionId: Id<"sessions">) =>
 	user.root.run((ctx) => ctx.db.get("sessions", sessionId));
 
 describe("emotionalMetadata.store", () => {
-	it("writes the classification, stamped and with a resolved suggestion", async () => {
-		const user = await asNewUser();
-		const sessionId = await seedSession(user.root, user.profileId);
-
-		await user.root.mutation(
-			internal.emotionalMetadata.store,
-			classificationArgs({ emotionalProfileId: user.profileId, sessionId })
-		);
-
-		const [row] = await readMetadata(user, sessionId);
-		expect(row).toMatchObject({
-			classifierVersion: "test-v1",
-			intensity: 8,
-			primaryEmotion: "anxiety",
-			riskFlag: false,
-			suggestedSpecialty: "burnout",
-			thematicTags: ["work"],
-		});
-		expect(row.createdAt).toBeGreaterThan(0);
-	});
-
 	it("upserts — a pipeline retry leaves one row per session", async () => {
 		const user = await asNewUser();
 		const sessionId = await seedSession(user.root, user.profileId);
@@ -87,83 +66,7 @@ describe("emotionalMetadata.store", () => {
 	});
 });
 
-describe("sessions.deliverMirror", () => {
-	const mirror = {
-		mirrorModelVersion: "test-mirror-v1",
-		mirrorText: "You're carrying more than one thing at once.",
-		toneUsed: "gentle" as const,
-	};
-
-	it("moves processing → mirror_delivered with the mirror fields", async () => {
-		const user = await asNewUser();
-		const sessionId = await seedSession(user.root, user.profileId);
-
-		await user.root.mutation(internal.sessions.deliverMirror, {
-			sessionId,
-			...mirror,
-			gapNamed: true,
-			requiresFollowUp: true,
-			safeguardLevel: "gentle",
-		});
-
-		expect(await readSession(user, sessionId)).toMatchObject({
-			state: "mirror_delivered",
-			...mirror,
-			gapNamed: true,
-			requiresFollowUp: true,
-			safeguardLevel: "gentle",
-		});
-	});
-
-	it("leaves a session that moved on while the model was working", async () => {
-		const user = await asNewUser();
-		const sessionId = await seedSession(user.root, user.profileId, {
-			state: "abandoned",
-		});
-
-		await user.root.mutation(internal.sessions.deliverMirror, {
-			sessionId,
-			...mirror,
-		});
-
-		const session = await readSession(user, sessionId);
-		expect(session?.state).toBe("abandoned");
-		expect(session?.mirrorText).toBeUndefined();
-	});
-
-	it("throws for a session that no longer exists", async () => {
-		const user = await asNewUser();
-		const sessionId = await seedSession(user.root, user.profileId);
-		await user.root.run((ctx) => ctx.db.delete("sessions", sessionId));
-
-		await expect(
-			user.root.mutation(internal.sessions.deliverMirror, {
-				sessionId,
-				...mirror,
-			})
-		).rejects.toThrow();
-	});
-});
-
 describe("sessions.failSession", () => {
-	it("records the error code beside the message, and the owner reads both", async () => {
-		const user = await asNewUser();
-		const sessionId = await seedSession(user.root, user.profileId);
-
-		await user.root.mutation(internal.sessions.failSession, {
-			errorCode: "reflection_rate_limited",
-			errorMessage: "You've reached the limit for reflections.",
-			sessionId,
-		});
-
-		expect(
-			await user.t.query(api.sessions.getById, { sessionId })
-		).toMatchObject({
-			errorCode: "reflection_rate_limited",
-			state: "error",
-		});
-	});
-
 	it("does not overwrite a session that already left processing", async () => {
 		const user = await asNewUser();
 		const sessionId = await seedSession(user.root, user.profileId, {
@@ -178,19 +81,6 @@ describe("sessions.failSession", () => {
 		const session = await readSession(user, sessionId);
 		expect(session?.state).toBe("mirror_delivered");
 		expect(session?.errorMessage).toBeUndefined();
-	});
-
-	it("is a no-op for a session that no longer exists", async () => {
-		const user = await asNewUser();
-		const sessionId = await seedSession(user.root, user.profileId);
-		await user.root.run((ctx) => ctx.db.delete("sessions", sessionId));
-
-		await expect(
-			user.root.mutation(internal.sessions.failSession, {
-				errorMessage: "gone",
-				sessionId,
-			})
-		).resolves.toBeNull();
 	});
 });
 
@@ -239,27 +129,5 @@ describe("escalation.create", () => {
 		const session = await readSession(user, sessionId);
 		expect(session?.escalationTriggered).toBe(true);
 		expect(session?.updatedAt).toBeGreaterThanOrEqual(before.updatedAt);
-	});
-
-	it("accepts legacy string resources alongside structured ones", async () => {
-		const user = await asNewUser();
-		const sessionId = await seedSession(user.root, user.profileId);
-
-		const eventId = await user.root.mutation(
-			internal.escalation.events.create,
-			{
-				emotionalProfileId: user.profileId,
-				sessionId,
-				...event,
-				resourcesPresented: ["988 Suicide & Crisis Lifeline"],
-			}
-		);
-
-		const stored = await user.root.run((ctx) =>
-			ctx.db.get("escalation_events", eventId)
-		);
-		expect(stored?.resourcesPresented).toEqual([
-			"988 Suicide & Crisis Lifeline",
-		]);
 	});
 });

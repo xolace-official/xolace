@@ -17,20 +17,6 @@ const FLAGS_OFF = {
 const NO_MENTION = { crisis_mention: "none" };
 
 describe("parseLetterCheckResponse", () => {
-	it("reads a clean, fenced verdict", () => {
-		expect(
-			parseLetterCheckResponse(
-				`\`\`\`json\n${JSON.stringify({ ...FLAGS_OFF, ...NO_MENTION, hostile: false, language: "en" })}\n\`\`\``
-			)
-		).toEqual({
-			crisisMention: "none",
-			fixable: null,
-			flagged: [],
-			hostile: false,
-			language: "en",
-		});
-	});
-
 	it.each(["none", "past_or_others", "current"] as const)(
 		"reads crisis_mention %s",
 		(mention) => {

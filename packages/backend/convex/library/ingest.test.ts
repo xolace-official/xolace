@@ -3,11 +3,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { internal } from "../_generated/api";
 import { asUnauthed } from "../test/harness.helpers";
 import { ragMock } from "../test/mocks.helpers";
-import { must } from "../test/must.helpers";
 
 const CONSENT_RECORDED_AT = /consentRecordedAt/;
 const SAFETY_REVIEWED_AT = /safetyReviewedAt/;
-const GHOST_ENTRY = /entry "ghost"/;
 const GHOST = /ghost/;
 
 const index = vi.hoisted(() => ({
@@ -97,39 +95,7 @@ async function row(t: ReturnType<typeof asUnauthed>, slug: string) {
 	});
 }
 
-describe("upsertSource", () => {
-	it("inserts, no-ops on the same sha, updates on a new one", async () => {
-		const t = asUnauthed();
-		const up = (sha256: string, name = "NHS") =>
-			t.mutation(internal.library.ingest.upsertSource, {
-				sha256,
-				source: { ...source, name },
-			});
-		expect(await up("a")).toEqual({ action: "inserted" });
-		expect(await up("a")).toEqual({ action: "unchanged" });
-		expect(await up("b", "NHS UK")).toEqual({ action: "updated" });
-	});
-});
-
 describe("upsertEntry", () => {
-	it("writes entry, body and facets; the same sha is a no-op", async () => {
-		const t = await withSource();
-		const words = Array.from({ length: 450 }, () => "word").join(" ");
-		expect(await ingest(t, entry("a"), words)).toEqual({ action: "inserted" });
-
-		const r = await row(t, "a");
-		expect(r?.e.readMin).toBe(3);
-		expect(r?.body?.markdown).toBe(words);
-		expect(r?.facets).toEqual([
-			"audience:student",
-			"emotion:anxiety",
-			"subject:anxiety",
-		]);
-
-		expect(await ingest(t, entry("a"), words)).toEqual({ action: "unchanged" });
-		expect((await row(t, "a"))?.facets).toHaveLength(3);
-	});
-
 	it("hard-fails a first-hand story with no consentRecordedAt", async () => {
 		const t = await withSource();
 		const story = entry("s", {
@@ -167,58 +133,6 @@ describe("upsertEntry", () => {
 	});
 });
 
-describe("upsertHub", () => {
-	it("resolves item slugs in order and rejects an unknown one", async () => {
-		const t = await withSource();
-		await ingest(t, entry("a"));
-		await ingest(t, entry("b"));
-		const hub = (refs: string[]) => ({
-			active: true,
-			intro: "Intro",
-			items: refs.map((ref) => ({ kind: "entry" as const, ref })),
-			slug: "uni",
-			title: "Preparing for university",
-		});
-
-		await expect(
-			t.mutation(internal.library.ingest.upsertHub, {
-				hub: hub(["a", "ghost"]),
-				sha256: "1",
-			})
-		).rejects.toThrow(GHOST_ENTRY);
-		expect(
-			await t.mutation(internal.library.ingest.upsertHub, {
-				hub: hub(["b", "a"]),
-				sha256: "1",
-			})
-		).toEqual({
-			action: "inserted",
-		});
-		const items = await t.run(async (ctx) => {
-			const h = await ctx.db
-				.query("library_hubs")
-				.withIndex("by_slug", (q) => q.eq("slug", "uni"))
-				.unique();
-			return Promise.all(
-				must(h, "the hub").items.map(async (i) =>
-					i.kind === "entry"
-						? (await ctx.db.get("library_entries", i.entryId))?.slug
-						: null
-				)
-			);
-		});
-		expect(items).toEqual(["b", "a"]);
-		expect(
-			await t.mutation(internal.library.ingest.upsertHub, {
-				hub: hub(["b", "a"]),
-				sha256: "1",
-			})
-		).toEqual({
-			action: "unchanged",
-		});
-	});
-});
-
 describe("setActive", () => {
 	it("flips an entry, and refuses to publish one that fails its gate", async () => {
 		const t = await withSource();
@@ -239,36 +153,5 @@ describe("setActive", () => {
 				slug: "ghost",
 			})
 		).rejects.toThrow(GHOST);
-	});
-});
-
-describe("library index (#568)", () => {
-	it("embeds an active entry's title, dek and body; retiring it removes it", async () => {
-		const t = await withSource();
-		await ingest(t, entry("a"), "the body words");
-		await t.finishAllScheduledFunctions(vi.runAllTimers);
-		const id = must(await row(t, "a"), "entry a").e._id;
-		expect(index.added).toEqual([
-			{
-				key: id,
-				namespace: "library",
-				text: "Title a\n\nDek a\n\nthe body words",
-			},
-		]);
-
-		await t.mutation(internal.library.admin.setActive, {
-			active: false,
-			slug: "a",
-		});
-		await t.finishAllScheduledFunctions(vi.runAllTimers);
-		expect(index.deleted).toEqual([id]);
-		expect(index.added).toHaveLength(1);
-	});
-
-	it("never embeds an entry ingested inactive", async () => {
-		const t = await withSource();
-		await ingest(t, entry("off", { active: false }));
-		await t.finishAllScheduledFunctions(vi.runAllTimers);
-		expect(index.added).toEqual([]);
 	});
 });

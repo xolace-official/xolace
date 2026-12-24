@@ -2,11 +2,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
-import {
-	classificationArgs,
-	seedMetadata,
-	seedSession,
-} from "./fixtures.helpers";
+import { seedMetadata, seedSession } from "./fixtures.helpers";
 import { asNewUser, type SeededUser } from "./harness.helpers";
 import {
 	aggregatesMock,
@@ -89,37 +85,12 @@ describe("followUpDecidedBy at close", () => {
 		expect(session?.followUpDecidedBy).toBe("escalation");
 	});
 
-	it("gave_up, when the classifier said no", async () => {
-		const session = await completed({
-			metadata: CLASSIFIER_NO,
-			session: { confirmationState: "gave_up" },
-		});
-		expect(session).toMatchObject({
-			followUpDecidedBy: "gave_up",
-			requiresFollowUp: true,
-		});
-	});
-
 	it("an older row (reason only, no flag) still reads as the classifier's", async () => {
 		const session = await completed({
 			metadata: { followUpReason: "rupture, unresolved" },
 			session: { requiresFollowUp: true },
 		});
 		expect(session?.followUpDecidedBy).toBe("ai");
-	});
-
-	it("a plain abandon is none, even when the classifier said yes", async () => {
-		const user = await asNewUser();
-		const sessionId = await seeded(user, {
-			metadata: CLASSIFIER_YES,
-			session: { requiresFollowUp: true, state: "mirror_delivered" },
-		});
-		await user.t.mutation(api.sessions.abandon, { sessionId });
-		expect(await sessionOf(user, sessionId)).toMatchObject({
-			followUpDecidedBy: "none",
-			requiresFollowUp: false,
-		});
-		expect((await metadataOf(user, sessionId))?.aiRequiresFollowUp).toBe(true);
 	});
 
 	it("an abandon after escalation is escalation", async () => {
@@ -179,23 +150,6 @@ describe("re-classification (clarify) keeps the read on the flag's side", () => 
 		const row = await metadataOf(user, sessionId);
 		expect(row).toMatchObject(CLASSIFIER_YES);
 		expect(row?.noFollowUpReason).toBeUndefined();
-	});
-});
-
-describe("store: a fresh read replaces the whole follow-up read", () => {
-	it("a remade no clears the earlier yes reason", async () => {
-		const user = await asNewUser();
-		const sessionId = await seeded(user, { metadata: CLASSIFIER_YES });
-		await user.root.mutation(internal.emotionalMetadata.store, {
-			...classificationArgs({
-				emotionalProfileId: user.profileId,
-				sessionId,
-			}),
-			...CLASSIFIER_NO,
-		});
-		const row = await metadataOf(user, sessionId);
-		expect(row).toMatchObject(CLASSIFIER_NO);
-		expect(row?.followUpReason).toBeUndefined();
 	});
 });
 

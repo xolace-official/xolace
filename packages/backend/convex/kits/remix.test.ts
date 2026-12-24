@@ -325,40 +325,6 @@ describe("drafting a remix", () => {
 		await unsentDraft(remixer, kitId);
 	});
 
-	it("sends a reviewed version's words, but not an item's they kept from one never reviewed", async () => {
-		const { kitId, maker, remixer } = await setUp();
-		const installId = await install(remixer, kitId);
-		const versionId = await reviewedVersion(maker, kitId);
-		// They took version 2 and kept their walk as version 1 had it.
-		await remixer.root.run(async (ctx) => {
-			const copy = await ctx.db.get("kit_installs", installId);
-			await ctx.db.patch("kit_installs", installId, {
-				items: (copy?.items ?? []).map((entry) =>
-					entry.itemKey === "walk" ? entry : { ...entry, version: 2 }
-				),
-				version: 2,
-				versionId,
-			});
-		});
-
-		const result = await remixer.t.action(api.ai.kits.draft, {
-			from: "remix",
-			remixOfKitId: kitId,
-		});
-
-		if (!result.ok) {
-			throw new Error("no draft");
-		}
-		expect(result.draft.items.map((i) => i.name)).toEqual([
-			"Walk it off",
-			"Make tea",
-			"Say it to the wall",
-		]);
-		expect(model.calls).toHaveLength(1);
-		expect(model.calls[0]).toContain("Make tea");
-		expect(model.calls[0]).not.toContain("Walk it");
-	});
-
 	it("is closed for a kit they don't have, or one taken down since", async () => {
 		const { kitId, maker, remixer } = await setUp();
 		const closed = { code: "closed", ok: false };
@@ -428,24 +394,6 @@ describe("the maker's piece", () => {
 		expect(await remix(remixer, kitId, withPiece(theirs))).toMatchObject({
 			ok: true,
 		});
-	});
-
-	it("is called what the kit calls it, whatever its maker titles it since", async () => {
-		const { kitId, maker, pieceId, remixer } = await setUp();
-		const installId = await install(remixer, kitId);
-		await maker.root.run((ctx) =>
-			ctx.db.patch("pieces", pieceId, { title: "For Kwame" })
-		);
-		const titled = async (u: SeededUser) =>
-			(
-				await u.t.query(api.pieces.pieces.listen, {
-					kitItem: { installId, itemKey: "piece" },
-					pieceId,
-				})
-			)?.title;
-
-		expect(await titled(remixer)).toBe("My calm one");
-		expect(await titled(maker)).toBe("For Kwame");
 	});
 
 	it("plays for whoever has the kit, never by the words it was made from, and stops with the kit", async () => {

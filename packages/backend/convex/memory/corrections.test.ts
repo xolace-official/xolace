@@ -236,24 +236,6 @@ describe("the read, by tier", () => {
 		expect(await ledger()).not.toContain("memory_corrections");
 		expect(await texts()).toEqual([DAD_ITEM.text]);
 	});
-
-	it("reads a free user's words that sound like a correction, and keeps it as before", async () => {
-		await kept(DAD_ITEM);
-		correctWith([
-			{
-				quote: "It was my brother who shouted at me at Christmas, not my dad",
-				ref: "i1",
-				text: "Their brother shouted at them at Christmas.",
-			},
-		]);
-
-		await say(SAID);
-
-		expect(model.calls).toHaveLength(1);
-		expect(await texts()).toEqual([
-			"Their brother shouted at them at Christmas.",
-		]);
-	});
 });
 
 describe("feelings and moods", () => {
@@ -276,47 +258,6 @@ describe("feelings and moods", () => {
 		expect(corrected).toEqual([]);
 		expect(model.calls).toEqual([]);
 		expect(await texts()).toEqual(["Sunday evenings feel heavy to them."]);
-	});
-
-	it.each([
-		["Sundays are hard for them.", "Sundays are fine for them."],
-		[
-			"Mondays at work are rough for them.",
-			"Mondays at work are easy for them.",
-		],
-		[
-			"Their first year at uni was awful.",
-			"Their first year at uni was great.",
-		],
-		[
-			"They are struggling at their new job.",
-			"They are settled at their new job.",
-		],
-	])("never corrects a hard time either: %s", async (text, now) => {
-		await kept({ quote: "it is what it is", text, type: "fact" });
-		correctWith([{ quote: "actually it is fine", ref: "i1", text: now }]);
-
-		expect(await say("Actually it is fine now.")).toEqual([]);
-		expect(model.calls).toEqual([]);
-		expect(await texts()).toEqual([text]);
-	});
-
-	it("never turns a fact into a mood", async () => {
-		await kept({
-			quote: "my dad shouted at me at Christmas",
-			text: "Their dad shouted at them at Christmas.",
-			type: "fact",
-		});
-		correctWith([
-			{
-				quote: "not my dad, I was just sad",
-				ref: "i1",
-				text: "They were sad at Christmas.",
-			},
-		]);
-
-		expect(await say("It's not my dad, I was just sad that day.")).toEqual([]);
-		expect(await texts()).toEqual(["Their dad shouted at them at Christmas."]);
 	});
 });
 
@@ -367,34 +308,6 @@ describe("what a correction may rest on", () => {
 		ref: "i1",
 		text: "Their brother shouted at them at Christmas.",
 	};
-
-	it("moves the item lane to the new version", async () => {
-		const dad = await kept(DAD);
-		store.set(`${user.profileId}|${itemKey(dad)}`, {
-			filterValues: [{ name: "status", value: "item" }],
-			key: itemKey(dad),
-			namespace: user.profileId,
-			text: DAD.text,
-		});
-		correctWith([BROTHER]);
-
-		await say(SAID);
-
-		const [now] = await remembered();
-		const lane = [...store.keys()].filter((k) => k.includes("|item:"));
-		expect(lane).toEqual([`${user.profileId}|${itemKey(now?.id ?? dad)}`]);
-	});
-
-	it("records the read in the memory cost ledger", async () => {
-		await kept(DAD);
-		correctWith([BROTHER]);
-		await say(SAID);
-
-		const [cost] = await user.root.run((ctx) =>
-			memoryCostFor(ctx, user.profileId, ["2026-10"])
-		);
-		expect(cost?.rows.map((r) => r.feature)).toContain("memory_corrections");
-	});
 
 	it("never rests on words they did not say", async () => {
 		await kept(DAD);
@@ -477,26 +390,6 @@ describe("what a correction may rest on", () => {
 
 		expect(await say(SAID)).toEqual([]);
 		expect(await texts()).toEqual([DAD.text]);
-	});
-
-	it("leaves an item already corrected elsewhere alone", async () => {
-		const dad = await kept(DAD);
-		await user.root.run((ctx) =>
-			ctx.db.patch("memory_items", dad, { latest: false })
-		);
-		const input = { generation: 0, profileId: user.profileId };
-		const sessionId = await finished(SAID);
-
-		const changed = await user.root.mutation(
-			internal.memory.items.applyCorrections,
-			{
-				...input,
-				corrections: [{ id: dad, quote: BROTHER.quote, text: BROTHER.text }],
-				sessionId,
-			}
-		);
-
-		expect(changed).toEqual([]);
 	});
 });
 

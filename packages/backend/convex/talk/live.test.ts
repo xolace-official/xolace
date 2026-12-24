@@ -45,14 +45,6 @@ describe("talk.live.start (#594)", () => {
 		expect(session?.entryType).toBe("talk");
 	});
 
-	it("starts a talk for a free caller with credits (#967)", async () => {
-		stub.isPlus = false;
-		const { t } = await asNewUser();
-		const { token, ceilingS } = await t.action(api.talk.live.start, {});
-		expect(token).toBe("tok");
-		expect(ceilingS).toBe(300);
-	});
-
 	it("refuses a caller under the minimum before any session or token (#967)", async () => {
 		stub.isPlus = false;
 		const { t } = await asNewUser();

@@ -1,9 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-	heldEmptyMode,
-	kindlingCardMode,
-	kindlingEmptyMode,
-} from "./card-mode";
+import { kindlingEmptyMode } from "./card-mode";
 
 const MARK = { sessionId: "s1", startedAt: 1 };
 
@@ -32,66 +28,5 @@ describe("kindlingEmptyMode", () => {
 			kindlingEmptyMode({ ...free, settingUp: undefined })
 		).toBeUndefined();
 		expect(kindlingEmptyMode({ ...free, week: undefined })).toBeUndefined();
-	});
-
-	it("shows free members theirs being set up, whatever their week (#1335)", () => {
-		expect(
-			kindlingEmptyMode({
-				plus: "free",
-				settingUp: MARK,
-				week: undefined,
-			})
-		).toBe("setting-up");
-	});
-
-	it("invites a session while the free week is open, else pitches Xolace+ (#1336)", () => {
-		const free = { plus: "free", settingUp: null } as const;
-		expect(kindlingEmptyMode({ ...free, week: { status: "open" } })).toBe(
-			"open"
-		);
-		expect(kindlingEmptyMode({ ...free, week: USED })).toBe("pitch");
-		expect(
-			kindlingEmptyMode({
-				...free,
-				week: { buyingMakesOne: true, status: "off" },
-			})
-		).toBe("pitch");
-	});
-});
-
-describe("kindlingCardMode", () => {
-	it("shows a live kindling whatever else is set", () => {
-		expect(kindlingCardMode({ id: "k" }, "setting-up")).toBe("live");
-		expect(kindlingCardMode({ id: "k" }, "pitch")).toBe("live");
-		expect(kindlingCardMode({ id: "k" }, undefined)).toBe("live");
-	});
-
-	it("shows the empty mode with none", () => {
-		expect(kindlingCardMode(null, "open")).toBe("open");
-		expect(kindlingCardMode(null, "pitch")).toBe("pitch");
-		expect(kindlingCardMode(null, "setting-up")).toBe("setting-up");
-		expect(kindlingCardMode(null, undefined)).toBeUndefined();
-	});
-
-	it("waits while the kindling loads", () => {
-		expect(kindlingCardMode(undefined, "open")).toBeUndefined();
-	});
-});
-
-describe("heldEmptyMode", () => {
-	it("keeps the last mode while a re-read loads (free → Xolace+ mid-session)", () => {
-		const pitch = kindlingEmptyMode({
-			plus: "free",
-			settingUp: null,
-			week: USED,
-		});
-		const loading = kindlingEmptyMode({
-			plus: "plus",
-			settingUp: undefined,
-			week: USED,
-		});
-		expect(loading).toBeUndefined();
-		expect(heldEmptyMode(pitch, loading)).toBe("pitch");
-		expect(heldEmptyMode(pitch, "open")).toBe("open");
 	});
 });

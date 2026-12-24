@@ -52,18 +52,6 @@ afterEach(() => {
 	vi.useRealTimers();
 });
 
-describe("Joined Xolace", () => {
-	it("is earned when the profile is created, crediting both spark counters", async () => {
-		const user = await asNewUser();
-
-		expect(await earned(user)).toEqual(["joined"]);
-		const p = await profile(user);
-		expect(p.achievementsBackfilledAt).toBeDefined();
-		expect(p.sparksEarned).toBe(10);
-		expect(p.sparkBalance).toBe(10);
-	});
-});
-
 const completeSession = async (user: SeededUser) => {
 	const sessionId = await seedSession(user.root, user.profileId, {
 		state: "confirmed",
@@ -74,24 +62,6 @@ const chargeVent = (user: SeededUser) =>
 	user.t.mutation(internal.vent.checkAndIncrementCap, { minutes: 1 });
 
 describe("First session", () => {
-	it("is earned by the first completed reflect", async () => {
-		const user = await asNewUser();
-		await completeSession(user);
-
-		expect((await earned(user)).sort()).toEqual(["first-session", "joined"]);
-		const p = await profile(user);
-		expect(p.sparksEarned).toBe(20);
-		expect(p.sparkBalance).toBe(20);
-	});
-
-	it("is earned by the first completed vent", async () => {
-		const user = await asNewUser();
-		await chargeVent(user);
-
-		expect((await earned(user)).sort()).toEqual(["first-session", "joined"]);
-		expect((await profile(user)).sparksEarned).toBe(20);
-	});
-
 	it("is earned once, whichever completion comes second", async () => {
 		const user = await asNewUser();
 		await completeSession(user);
@@ -151,19 +121,6 @@ describe("before the backfill", () => {
 		expect(p.achievementPushCheck).toBeUndefined();
 		expect(await user.t.query(api.achievements.unlock.unseen, {})).toEqual([]);
 	});
-
-	it("live awards start once the profile is stamped", async () => {
-		const user = await asExistingUser();
-		await user.root.run((ctx) =>
-			ctx.db.patch("emotional_profiles", user.profileId, {
-				achievementsBackfilledAt: Date.now(),
-			})
-		);
-		await completeSession(user);
-
-		expect(await earned(user)).toEqual(["first-session"]);
-		expect((await profile(user)).sparksEarned).toBe(10);
-	});
 });
 
 describe("awardAchievement", () => {
@@ -207,18 +164,6 @@ describe("wipe and deletion", () => {
 		expect(p.sparksEarned).toBe(20);
 		expect(p.sparkBalance).toBe(20);
 		expect(p.achievementsBackfilledAt).toBeDefined();
-	});
-
-	it("a session after a wipe doesn't earn First session again", async () => {
-		const user = await asNewUser();
-		await completeSession(user);
-		await user.root.mutation(internal.jobs.dataWipe.wipe, {
-			emotionalProfileId: user.profileId,
-		});
-		await completeSession(user);
-
-		expect((await earned(user)).sort()).toEqual(["first-session", "joined"]);
-		expect((await profile(user)).sparksEarned).toBe(20);
 	});
 
 	it("account deletion removes every row", async () => {

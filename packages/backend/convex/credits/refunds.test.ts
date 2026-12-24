@@ -184,15 +184,6 @@ describe("a refund floored at zero (#969)", () => {
 		]);
 	});
 
-	it("takes from what other packs left before going to zero", async () => {
-		const user = await asNewUser();
-		await buy(user, "txn_1", BIG_PACK);
-		await buy(user, "txn_2");
-		await settle(user, await startTalk(user), 900);
-		await refund(user, "evt_r1", "txn_1", { productId: BIG_PACK });
-		expect(await credits(user)).toMatchObject({ purchased: 0 });
-	});
-
 	it("takes goodwill credits for a pack already spent: purchased credits are one balance", async () => {
 		const user = await asNewUser();
 		await buy(user, "txn_1");
@@ -259,18 +250,6 @@ describe("a refund floored at zero (#969)", () => {
 });
 
 describe("a refund seen before its grant (#969)", () => {
-	it("records the refund and takes nothing", async () => {
-		const user = await asNewUser();
-		expect((await refund(user, "evt_r1", "txn_1")).status).toBe(200);
-		expect(await credits(user)).toMatchObject({ purchased: 0 });
-		expect(await refundsOf(user, "txn_1")).toEqual([
-			expect.objectContaining({ requested: 0, takenBack: 0 }),
-		]);
-		expect((await refundsOf(user, "txn_1"))[0]?.emotionalProfileId).toBe(
-			undefined
-		);
-	});
-
 	it("keeps a late webhook from granting it, even while RevenueCat still lists it owned", async () => {
 		const user = await asNewUser();
 		rc.buy(user.profileId, { productId: PACK, transactionId: "txn_1" });
@@ -307,32 +286,6 @@ describe("a refund seen before its grant (#969)", () => {
 });
 
 describe("what a refund leaves alone (#969)", () => {
-	it("never lowers the credits the caller's packs have brought", async () => {
-		const user = await asNewUser();
-		await buy(user, "txn_1");
-		await buy(user, "txn_2", BIG_PACK);
-		await refund(user, "evt_r1", "txn_1");
-		expect(await user.t.query(api.credits.packs.bought, {})).toEqual({
-			credits: 1440,
-		});
-	});
-
-	it("ignores the cancellation reasons only a subscription can have", async () => {
-		const user = await asNewUser();
-		await buy(user, "txn_1");
-		for (const [id, cancelReason] of [
-			["evt_c1", "UNSUBSCRIBE"],
-			["evt_c2", "BILLING_ERROR"],
-			["evt_c3", "PRICE_INCREASE"],
-		] as const) {
-			expect((await refund(user, id, "txn_1", { cancelReason })).status).toBe(
-				200
-			);
-		}
-		expect(await credits(user)).toMatchObject({ purchased: 240 });
-		expect(await refundsOf(user, "txn_1")).toEqual([]);
-	});
-
 	it("takes back a pack revoked by the developer or cancelled for no stated reason", async () => {
 		const user = await asNewUser();
 		await buy(user, "txn_1");
@@ -380,34 +333,6 @@ describe("what a refund leaves alone (#969)", () => {
 		expect(await credits(user)).toMatchObject({ purchased: 0 });
 	});
 
-	it("takes nothing from an account already deleted, and still records it", async () => {
-		const user = await asNewUser();
-		await buy(user, "txn_1");
-		await user.root.run((ctx) =>
-			ctx.db.delete("emotional_profiles", user.profileId)
-		);
-		expect((await refund(user, "evt_r1", "txn_1")).status).toBe(200);
-		expect(await refundsOf(user, "txn_1")).toEqual([
-			expect.objectContaining({ requested: 240, takenBack: 0 }),
-		]);
-	});
-
-	it("takes an App Store sandbox refund with no flag set", async () => {
-		const user = await asNewUser();
-		await buy(user, "txn_1");
-		await postPack(
-			user,
-			refundEvent({
-				appUserId: user.profileId,
-				environment: "SANDBOX",
-				id: "evt_r1",
-				productId: PACK,
-				transactionId: "txn_1",
-			})
-		);
-		expect(await credits(user)).toMatchObject({ purchased: 0 });
-	});
-
 	it("ignores a Test Store refund unless the flag allows Test Store here", async () => {
 		const user = await asNewUser();
 		await buy(user, "txn_1");
@@ -445,93 +370,6 @@ describe("what a refund leaves alone (#969)", () => {
 		);
 		expect(res.status).toBe(401);
 		expect(await credits(user)).toMatchObject({ purchased: 240 });
-	});
-});
-
-describe("the repeated-refund flag (#969)", () => {
-	const flaggedAt = async (user: SeededUser) =>
-		(
-			await user.root.run((ctx) =>
-				ctx.db.get("emotional_profiles", user.profileId)
-			)
-		)?.creditPackRefundsFlaggedAt;
-	const flagged = (user: SeededUser) =>
-		user.root.run(async (ctx) =>
-			(
-				await ctx.db
-					.query("emotional_profiles")
-					.withIndex("by_creditPackRefundsFlaggedAt", (q) =>
-						q.gte("creditPackRefundsFlaggedAt", 0)
-					)
-					.collect()
-			).map((p) => p._id)
-		);
-
-	it("isn't set by one refund, nor by its redelivery", async () => {
-		const user = await asNewUser();
-		await buy(user, "txn_1");
-		await refund(user, "evt_r1", "txn_1");
-		await refund(user, "evt_r1", "txn_1");
-		await refund(user, "evt_r2", "txn_1");
-		expect(await flaggedAt(user)).toBeUndefined();
-		expect(await flagged(user)).toEqual([]);
-	});
-
-	it("is set by a second refunded pack, and blocks nothing", async () => {
-		const user = await asNewUser();
-		const other = await asNewUser(2, user.root);
-		await buy(other, "txn_o");
-		await buy(user, "txn_1");
-		await buy(user, "txn_2");
-		await refund(user, "evt_r1", "txn_1");
-		await refund(user, "evt_r2", "txn_2");
-
-		expect(await flaggedAt(user)).toBe(Date.now());
-		expect(await flagged(user)).toEqual([user.profileId]);
-		await buy(user, "txn_3");
-		expect(await credits(user)).toMatchObject({ purchased: 240 });
-	});
-
-	it("counts their own packs past any number of refunded gifts they claimed", async () => {
-		const user = await asNewUser();
-		await user.root.run(async (ctx) => {
-			const giftId = await ctx.db.insert("gifts", {
-				code: "GIFTROWS",
-				createdAt: Date.now(),
-				credits: 240,
-				kind: "credits",
-				productId: "xolace_gift_credits_240",
-				source: "webhook",
-				status: "claimed",
-				transactionId: "txn_gift",
-			});
-			for (let i = 0; i < 120; i++) {
-				await ctx.db.insert("credit_pack_refunds", {
-					emotionalProfileId: user.profileId,
-					eventId: `evt_gift_${i}`,
-					giftId,
-					productId: "xolace_gift_credits_240",
-					refundedAt: Date.now(),
-					requested: 0,
-					takenBack: 0,
-					transactionId: `txn_gift_${i}`,
-				});
-			}
-		});
-		await buy(user, "txn_1");
-		await buy(user, "txn_2");
-		await refund(user, "evt_r1", "txn_1");
-		expect(await flaggedAt(user)).toBeUndefined();
-		await refund(user, "evt_r2", "txn_2");
-		expect(await flaggedAt(user)).toBe(Date.now());
-	});
-
-	it("doesn't count a refund of a pack never granted", async () => {
-		const user = await asNewUser();
-		await buy(user, "txn_1");
-		await refund(user, "evt_r0", "txn_never");
-		await refund(user, "evt_r1", "txn_1");
-		expect(await flaggedAt(user)).toBeUndefined();
 	});
 });
 

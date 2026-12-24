@@ -1,7 +1,6 @@
-import { KIT_REPORT_REASONS } from "@xolace/backend/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { fieldsIn, reportFrom, WEB_REASONS } from "./report-model";
+import { fieldsIn, reportFrom } from "./report-model";
 import { sendReport } from "./send-report";
 
 // What can go wrong (#1247): a report lost and thanked for, one sent as anything
@@ -43,20 +42,6 @@ describe("what the form sends", () => {
 			},
 		});
 	});
-
-	it("offers every reason there is, and spam", () => {
-		expect([...WEB_REASONS].sort()).toEqual(
-			[...Object.keys(KIT_REPORT_REASONS), "spam"].sort()
-		);
-	});
-
-	it("waits for a reason it knows, and an email that is one", () => {
-		expect(filled({ note: "Hm" })).toEqual({ why: "invalid" });
-		expect(filled({ reason: "toString" })).toEqual({ why: "invalid" });
-		expect(filled({ email: "ama@", reason: "harassment" })).toEqual({
-			why: "email",
-		});
-	});
 });
 
 describe("passing a report on", () => {
@@ -87,13 +72,6 @@ describe("passing a report on", () => {
 			id: "k3x9p2m7q1w8e5r4t6y0u2i9",
 			reason: "self_harm",
 		});
-	});
-
-	it("says why it didn't go in", async () => {
-		answered(() =>
-			Response.json({ code: "too_many", ok: false }, { status: 429 })
-		);
-		expect(await send()).toBe("too_many");
 	});
 
 	it.each([

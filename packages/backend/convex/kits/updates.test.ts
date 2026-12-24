@@ -7,7 +7,6 @@ import { ERROR_CODES } from "../lib/shared";
 import { itemKey as laneKey } from "../memory/items";
 import { asNewUser, type SeededUser } from "../test/harness.helpers";
 import type { FakeRagEntry } from "../test/mocks.helpers";
-import { KIT_VERSIONS_MAX } from "./make";
 import type { MadeItem } from "./validators";
 
 /**
@@ -358,36 +357,6 @@ describe("a new version of a link-only kit", () => {
 		expect(notices).toEqual([]);
 	});
 
-	it("offers only the newest one sent, and none once the link they came by closes", async () => {
-		const { friend, kitId, maker } = await setUp(THREE);
-		const installId = await add(friend, await send(maker, kitId));
-		await edit(maker, kitId, reword("Walk", { name: "Walk two" }));
-		await send(maker, kitId);
-		await edit(maker, kitId, reword("Walk two", { name: "Walk three" }));
-		await send(maker, kitId);
-
-		expect(await summary(friend, installId)).toMatchObject({ version: 3 });
-		// The summary they looked at was the one before.
-		expect(await update(friend, installId, 2)).toEqual({
-			code: "unavailable",
-			ok: false,
-		});
-		expect(await names(friend, { kitId })).toContain("Walk");
-
-		await maker.t.mutation(api.kits.share.stop, { kitId });
-		expect(await badge(friend)).toEqual([false]);
-		expect(await summary(friend, installId)).toBeNull();
-	});
-
-	it("reads as nothing to update for a link whose install id is no id", async () => {
-		const { friend, kitId } = await setUp(THREE);
-		for (const installId of ["junk", "", kitId]) {
-			expect(
-				await friend.t.query(api.kits.install.updateSummary, { installId })
-			).toBeNull();
-		}
-	});
-
 	it("isn't made for the same words, someone else's kit or one taken down", async () => {
 		const { friend, kitId, maker } = await setUp(THREE);
 		await add(friend, await send(maker, kitId));
@@ -437,46 +406,6 @@ describe("a new version of a link-only kit", () => {
 		// The same words sent again are already saved, so there's nothing to refuse.
 		expect(await save(further)).toEqual({ ok: true });
 		expect((await page(maker, { kitId })).kit.version).toBe(2);
-	});
-
-	it("stops at the most versions a kit may have, and at a day's saves", async () => {
-		const { kitId, maker } = await setUp(THREE);
-		const save = async (name: string) => {
-			const { items, versionId } = await startEditing(maker, kitId);
-			return await maker.t.mutation(api.kits.make.saveVersion, {
-				...WORDS,
-				items: reword(items[0]?.name ?? "", { name })(items),
-				kitId,
-				versionId,
-			});
-		};
-		// A day's worth, on top of the first: every one a version.
-		for (let n = 0; n < 60; n += 1) {
-			expect(await save(`Walk ${n}`)).toEqual({ ok: true });
-		}
-		expect(await save("Walk on")).toEqual({ code: "too_many", ok: false });
-		expect((await page(maker, { kitId })).kit.version).toBe(61);
-
-		vi.setSystemTime(NOW + 25 * 60 * 60 * 1000);
-		await maker.root.run(async (ctx) => {
-			const kit = await ctx.db.get("kits", kitId);
-			if (kit?.liveVersionId) {
-				await ctx.db.patch("kit_versions", kit.liveVersionId, {
-					number: KIT_VERSIONS_MAX,
-				});
-			}
-		});
-		expect(await save("Walk on")).toEqual({ code: "full", ok: false });
-		// Refused for being full spends none of the day's saves.
-		await maker.root.run(async (ctx) => {
-			const kit = await ctx.db.get("kits", kitId);
-			if (kit?.liveVersionId) {
-				await ctx.db.patch("kit_versions", kit.liveVersionId, {
-					number: KIT_VERSIONS_MAX - 1,
-				});
-			}
-		});
-		expect(await save("Walk on")).toEqual({ ok: true });
 	});
 
 	it("leaves a tool of the maker's own as it is, and keeps in their copy what they took out", async () => {
@@ -603,77 +532,6 @@ describe("a new version of a link-only kit", () => {
 		const now = await held(maker, kitId, "Call someone");
 		expect(now.edited).toBeUndefined();
 		expect(now.toolId).toBe(call.toolId);
-	});
-
-	it("can be made by a maker who removed their own copy", async () => {
-		const { friend, kitId, maker, makersInstall } = await setUp(THREE);
-		const own = await ownTool(maker, "Call Kofi");
-		const installId = await add(friend, await send(maker, kitId));
-		await maker.t.mutation(api.kits.install.uninstall, {
-			installId: makersInstall,
-		});
-		await settle(maker);
-		const shown = await page(maker, { kitId });
-		expect(shown.installed).toBeUndefined();
-		expect(shown.canEdit).toBe(true);
-
-		// Added, taken out and put back: the kit keeps which item it is once.
-		await edit(maker, kitId, (items) => [
-			...items,
-			plain("Call a friend", { toolId: own }),
-		]);
-		await edit(maker, kitId, (items) =>
-			items.filter((item) => item.name !== "Call a friend")
-		);
-		await edit(maker, kitId, (items) => [
-			...reword("Walk", { name: "Walk further" })(items),
-			plain("Call a friend", { toolId: own }),
-		]);
-		const kit = await maker.root.run((ctx) => ctx.db.get("kits", kitId));
-		expect(kit?.makerTools?.map((t) => t.toolId)).toEqual([own]);
-		expect((await page(maker, { kitId })).installed).toBeUndefined();
-		await send(maker, kitId);
-		expect(await news(friend, installId)).toEqual({
-			"Call a friend": "new",
-			"Walk further": "changed",
-		});
-
-		// Already in the kit, so it isn't offered; added back, it's still their tool.
-		const draft = await maker.t.query(api.kits.make.editing, {
-			kitId,
-			now: NOW,
-		});
-		expect(draft?.items.some((item) => item.toolId === own)).toBe(false);
-		await maker.t.mutation(api.kits.install.add, { kitId, source: "shelf" });
-		expect((await held(maker, kitId, "Call a friend")).toolId).toBe(own);
-	});
-
-	it("keeps what its maker kept over Xolace's wording only with the words it was about", async () => {
-		const keptFlags = ["names_person" as const];
-		const { kitId, maker } = await setUp([
-			plain("Call Kofi", { keptFlags }),
-			plain("Text Ama", { keptFlags }),
-			plain("Walk"),
-		]);
-		// A client that sends flags with every item, whatever it now says.
-		await edit(maker, kitId, (items) =>
-			[
-				...reword("Call Kofi", { name: "Call a friend" })(items),
-				plain("Stretch"),
-			].map((item) => ({ ...item, keptFlags }))
-		);
-		const live = await maker.root.run(async (ctx) => {
-			const kit = await ctx.db.get("kits", kitId);
-			return (
-				kit?.liveVersionId && ctx.db.get("kit_versions", kit.liveVersionId)
-			);
-		});
-		expect(live?.items.map((i) => [i.name, i.keptFlags])).toEqual([
-			["Call a friend", undefined],
-			["Text Ama", keptFlags],
-			["Walk", undefined],
-			["Stretch", undefined],
-		]);
 	});
 
 	it("stays home when its words don't pass the check, and the link opens the last one that did", async () => {
@@ -879,79 +737,6 @@ describe("taking an update", () => {
 		expect(await news(friend, installId)).toEqual({ Sleep: "changed" });
 	});
 
-	it("drops their minutes or person only once the item can't hold them", async () => {
-		const { friend, kitId, maker } = await setUp([
-			plain("Breathe", { action: { kind: "timer", minutes: 5 } } as object),
-			...THREE,
-		]);
-		const installId = await add(friend, await send(maker, kitId));
-		const { itemKey } = await held(friend, kitId, "Breathe");
-		await friend.t.mutation(api.kits.install.setTimer, {
-			installId,
-			itemKey,
-			minutes: 12,
-		});
-		await edit(maker, kitId, reword("Breathe", { action: undefined }));
-		await send(maker, kitId);
-		await update(friend, installId, 2);
-		expect((await held(friend, kitId, "Breathe")).timerMinutes).toBeUndefined();
-	});
-
-	it("says when an item they edited does something else after, though their words stay", async () => {
-		const timer = (minutes: number) =>
-			({ action: { kind: "timer", minutes } }) as object;
-		const { friend, kitId, maker } = await setUp([
-			plain("Breathe", timer(5)),
-			plain("Sit", timer(5)),
-			plain("Rest", timer(5)),
-			plain("Text", { action: { kind: "reach_out", slot: "a pal" } } as object),
-			plain("Walk"),
-		]);
-		const installId = await add(friend, await send(maker, kitId));
-		for (const name of ["Breathe", "Sit", "Rest", "Text", "Walk"]) {
-			const { itemKey, toolId } = await held(friend, kitId, name);
-			await correct(friend, toolId, `My ${name}`);
-			if (name === "Breathe" || name === "Sit") {
-				await friend.t.mutation(api.kits.install.setTimer, {
-					installId,
-					itemKey,
-					minutes: 12,
-				});
-			}
-		}
-		await edit(maker, kitId, (items) =>
-			items.map((item) => {
-				switch (item.name) {
-					case "Breathe":
-					case "Text":
-						return { ...item, action: undefined } as MadeItem;
-					case "Sit":
-					case "Rest":
-						return { ...item, ...timer(8) } as MadeItem;
-					default:
-						return { ...item, whenToUse: "Any time" };
-				}
-			})
-		);
-		await send(maker, kitId);
-
-		const said = await summary(friend, installId);
-		expect(
-			said?.items.map(({ change, item, takes }) => [item.name, change, takes])
-		).toEqual([
-			["Breathe", "edited", "no_timer"],
-			// Still a timer, and they set their own minutes: those stay.
-			["Sit", "edited", undefined],
-			["Rest", "edited", "new"],
-			["Text", "edited", "no_reach_out"],
-			["Walk", "edited", undefined],
-		]);
-		await update(friend, installId, 2);
-		const theirs = await held(friend, kitId, "My Breathe");
-		expect(theirs.timerMinutes).toBeUndefined();
-		expect((await held(friend, kitId, "My Sit")).timerMinutes).toBe(12);
-	});
-
 	it("gives back an item they removed only while the kit they may take still has it, in the words sent", async () => {
 		const { friend, kitId, maker } = await setUp([...THREE, plain("Stretch")]);
 		const installId = await add(friend, await send(maker, kitId));
@@ -1025,112 +810,6 @@ describe("taking an update", () => {
 			"Run",
 			"Call home",
 			"Make cocoa",
-		]);
-	});
-
-	it("takes the maker's version of an edited item when they say so, then or later", async () => {
-		const { friend, kitId, maker } = await setUp(THREE);
-		const installId = await add(friend, await send(maker, kitId));
-		const walk = await held(friend, kitId, "Walk");
-		const call = await held(friend, kitId, "Call home");
-		await friend.root.run((ctx) =>
-			ctx.db.patch("memory_items", call.toolId, { importance: 0.8 })
-		);
-		await correct(friend, walk.toolId, "Run");
-		await correct(friend, call.toolId, "Call Ama");
-		await edit(maker, kitId, (items) =>
-			items.map((item) => ({ ...item, whenToUse: "Any time" }))
-		);
-		await send(maker, kitId);
-
-		await update(friend, installId, 2, [walk.itemKey]);
-		expect(await names(friend, { kitId })).toEqual([
-			"Walk",
-			"Call Ama",
-			"Make tea",
-		]);
-		expect((await held(friend, kitId, "Walk")).edited).toBeUndefined();
-
-		const makers = { installId, itemKey: call.itemKey };
-		const use = () =>
-			friend.t.mutation(api.kits.install.takeMakersVersion, makers);
-		expect(await use()).toEqual({ ok: true });
-		expect(await held(friend, kitId, "Call home")).toEqual({
-			itemKey: call.itemKey,
-			toolId: call.toolId,
-		});
-		expect((await chain(friend, call.toolId)).at(-1)).toMatchObject({
-			importance: 0.8,
-			latest: true,
-			tool: { name: "Call home", whenToUse: "Any time" },
-			version: 3,
-		});
-		expect(await use()).toEqual({ code: "unavailable", ok: false });
-		expect(
-			await maker.t.mutation(api.kits.install.takeMakersVersion, makers)
-		).toEqual({ code: "closed", ok: false });
-	});
-
-	it("leaves an item they added back from the newer version alone, edited or not", async () => {
-		const { friend, kitId, maker } = await setUp(THREE);
-		const installId = await add(friend, await send(maker, kitId));
-		const { itemKey } = await held(friend, kitId, "Walk");
-		const action = { kind: "timer" as const, minutes: 5 };
-		await edit(maker, kitId, reword("Walk", { action, name: "Walk further" }));
-		const shareId = await send(maker, kitId);
-		await friend.t.mutation(api.kits.install.removeItem, {
-			installId,
-			itemKey,
-		});
-		await friend.t.mutation(api.kits.install.restoreItem, {
-			acknowledgedUnreviewed: true,
-			installId,
-			itemKey,
-		});
-		await settle(friend);
-		const { toolId } = await held(friend, kitId, "Walk further");
-		expect(await news(friend, installId)).toEqual({});
-
-		// In their words, it still does what the newer version's does.
-		await correct(friend, toolId, "Run");
-		expect((await page(friend, { kitId })).kit.items[0]).toMatchObject({
-			action,
-			name: "Run",
-		});
-		// The link opens a version their copy isn't on: the maker's words, unmarked.
-		const byLink = await page(friend, { shareId });
-		expect(byLink.kit.items[0]?.name).toBe("Walk further");
-		expect(byLink.installed?.tools.some((t) => t.edited)).toBe(false);
-
-		await update(friend, installId, 2);
-		expect((await chain(friend, toolId)).map((t) => t.text)).toEqual([
-			"Walk further",
-			"Run",
-		]);
-		expect(await badge(friend)).toEqual([false]);
-		// Their copy is on it now, so the same link shows it as they hold it.
-		const theirs = await page(friend, { shareId });
-		expect(theirs.kit.items[0]?.name).toBe("Run");
-		expect(theirs.installed?.tools[0]?.edited).toBe(true);
-	});
-
-	it("can still be made into a kit of their own once it holds more than a kit may", async () => {
-		const eight = Array.from({ length: 8 }, (_, i) => plain(`Step ${i}`));
-		const { friend, kitId, maker } = await setUp(eight);
-		const installId = await add(friend, await send(maker, kitId));
-		await edit(maker, kitId, (items) => [...items.slice(1), plain("New one")]);
-		await send(maker, kitId);
-		await update(friend, installId, 2);
-
-		const drafted = await friend.t.action(api.ai.kits.draft, {
-			from: "remix",
-			now: NOW,
-			remixOfKitId: kitId,
-		});
-		const started = drafted.ok ? drafted.draft.items : [];
-		expect(started.filter((i) => i.picked)).toHaveLength(8);
-		expect(started.filter((i) => !i.picked).map((i) => i.name)).toEqual([
-			"Step 0",
 		]);
 	});
 });

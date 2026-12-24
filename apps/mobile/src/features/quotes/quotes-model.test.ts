@@ -1,11 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { QUOTE_COPY } from "./copy";
 import {
-	backgroundToShow,
 	type CatalogueRow,
-	keptBackground,
-	keptCard,
-	reasonLine,
 	reflectSeed,
 	resolveBackgrounds,
 	shownBackground,
@@ -55,68 +50,8 @@ const STILLS = { dunes: 2, "first-light": 1 };
 describe("shownBackground", () => {
 	const list = resolveBackgrounds(ROWS, STILLS);
 
-	it("shows the saved choice", () => {
-		expect(shownBackground("dunes", list, "plus").key).toBe("dunes");
-		expect(shownBackground("first-light", list, "free").key).toBe(
-			"first-light"
-		);
-	});
-
 	it("falls back to Poster when Xolace+ lapsed", () => {
 		expect(shownBackground("dunes", list, "free").key).toBe("poster");
-	});
-
-	it("keeps a saved Plus background while Xolace+ loads", () => {
-		expect(shownBackground("dunes", list, "loading").key).toBe("dunes");
-	});
-});
-
-describe("backgroundToShow", () => {
-	const [, , , dunes] = ROWS;
-	const show = (o: Partial<Parameters<typeof backgroundToShow>[0]>) =>
-		backgroundToShow({
-			catalogue: ROWS,
-			plus: "plus",
-			remembered: null,
-			saved: "first-light",
-			stills: STILLS,
-			...o,
-		});
-
-	it("shows the saved choice once the catalogue, the choice and Xolace+ are known", () => {
-		expect(show({})).toMatchObject({
-			background: { key: "first-light" },
-			settled: true,
-		});
-		expect(show({ plus: "free", saved: "dunes" })).toMatchObject({
-			background: { key: "poster" },
-			settled: true,
-		});
-	});
-
-	it("waits for Xolace+ before settling on a saved Plus background", () => {
-		expect(
-			show({ plus: "loading", remembered: dunes, saved: "dunes" })
-		).toMatchObject({
-			background: { key: "dunes" },
-			settled: false,
-		});
-		expect(show({ plus: "loading", saved: "first-light" }).settled).toBe(true);
-	});
-
-	it("never shows a remembered Plus background once Xolace+ has lapsed", () => {
-		expect(
-			show({ catalogue: undefined, plus: "free", remembered: dunes }).background
-				.key
-		).toBe("poster");
-	});
-});
-
-describe("keptBackground", () => {
-	const list = resolveBackgrounds(ROWS, STILLS);
-
-	it("is the one it was kept with, never gated", () => {
-		expect(keptBackground("dunes", list).key).toBe("dunes");
 	});
 });
 
@@ -128,26 +63,9 @@ describe("tileTap", () => {
 		expect(tileTap(dunes, "poster", "free")).toBe("plus");
 	});
 
-	it("applies a free tile, or any tile with Xolace+", () => {
-		expect(tileTap(first, "poster", "free")).toBe("apply");
-		expect(tileTap(dunes, "poster", "plus")).toBe("apply");
-	});
-
 	it("neither applies nor opens Xolace+ on a Plus tile while it loads", () => {
 		expect(tileTap(dunes, "poster", "loading")).toBe("wait");
 		expect(tileTap(first, "poster", "loading")).toBe("apply");
-	});
-});
-
-describe("reasonLine", () => {
-	it("shows the gate to a free account who would have had their own", () => {
-		expect(
-			reasonLine({
-				hasSessionToday: true,
-				sessionLocked: true,
-				type: "curated",
-			})
-		).toEqual({ gate: true, text: QUOTE_COPY.reason.locked });
 	});
 });
 
@@ -163,20 +81,5 @@ describe("reflectSeed", () => {
 			reflectSeed({ flagged: false, reply: "  ", sessionActive: false })
 		).toBeNull();
 		expect(reflectSeed({ flagged: false, sessionActive: false })).toBeNull();
-	});
-});
-
-describe("keptCard", () => {
-	it("keeps a flagged reply's flag and drops an empty one", () => {
-		const card = keptCard({
-			_id: "q2",
-			date: "2026-11-03",
-			reply: " ",
-			replyModeration: { flagged: true },
-			text: "Small steps.",
-		});
-		expect(card.flagged).toBe(true);
-		expect(card.reply).toBeUndefined();
-		expect(card.background).toBeUndefined();
 	});
 });

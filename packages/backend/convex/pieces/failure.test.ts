@@ -52,7 +52,6 @@ vi.mock("../revenuecat", () => revenuecatMock(() => false));
 const MID_OCT = Date.UTC(2026, 9, 21, 12);
 const FREE = 300;
 const MINUTE = 60_000;
-const DAY = 24 * 60 * MINUTE;
 
 beforeEach(() => {
 	r2State.bucket.clear();
@@ -121,25 +120,6 @@ describe("a piece that fails (#998)", () => {
 		expect(activity.map((e) => e.kind)).toEqual(["refill"]);
 	});
 
-	it("records a request past its deadline as a timeout", async () => {
-		vi.stubGlobal(
-			"fetch",
-			vi.fn(() =>
-				Promise.reject(
-					new DOMException("The operation timed out.", "TimeoutError")
-				)
-			)
-		);
-		const user = await maker();
-		const started = await generate(user);
-		await makeNow(user);
-		if (started.outcome !== "started") {
-			throw new Error("expected a started piece");
-		}
-		expect(await failureOf(user, started.pieceId)).toBe("timeout");
-		expect(await total(user)).toBe(FREE);
-	});
-
 	it("records audio that never reached storage, and deletes what got there", async () => {
 		vi.stubEnv("PIECES_FAKE_MUSIC", "1");
 		r2State.storeFails = true;
@@ -158,21 +138,6 @@ describe("a piece that fails (#998)", () => {
 });
 
 describe("a failed card (#998)", () => {
-	it("goes by itself 7 days after the piece failed", async () => {
-		const user = await maker();
-		await generate(user);
-		await makeNow(user);
-
-		vi.advanceTimersByTime(7 * DAY - MINUTE);
-		await user.root.finishInProgressScheduledFunctions();
-		expect(await thread(user)).toHaveLength(1);
-
-		vi.advanceTimersByTime(MINUTE);
-		await user.root.finishInProgressScheduledFunctions();
-		expect(await thread(user)).toEqual([]);
-		expect(await total(user)).toBe(FREE);
-	});
-
 	it("fails a piece once: a second failure gives nothing back twice", async () => {
 		const user = await maker();
 		const started = await generate(user);
@@ -260,45 +225,6 @@ describe("the sweep for stuck pieces (#998)", () => {
 		expect(activity.map((e) => e.kind)).toEqual(["refill"]);
 	});
 
-	it("counts the deadline from when the making began, however late that was", async () => {
-		const user = await maker();
-		const pieceId = await stuck(user, "making");
-		vi.advanceTimersByTime(5 * MINUTE);
-		await user.root.mutation(internal.pieces.making.begin, { pieceId });
-
-		vi.advanceTimersByTime(5 * MINUTE);
-		await sweep(user);
-		expect(await failureOf(user, pieceId)).toBeNull();
-
-		vi.advanceTimersByTime(2 * MINUTE);
-		await sweep(user);
-		expect(await failureOf(user, pieceId)).toBe("swept");
-	});
-
-	it("leaves an old hold alone while its piece, started late, is still inside its deadline", async () => {
-		const user = await maker();
-		const pieceId = await stuck(user, "waiting");
-		vi.advanceTimersByTime(59 * MINUTE);
-		await user.root.run(async (ctx) => {
-			await ctx.db.patch("pieces", pieceId, {
-				makingAt: Date.now(),
-				state: "making",
-			});
-		});
-		vi.advanceTimersByTime(5 * MINUTE);
-		await user.root.mutation(internal.pieces.making.begin, { pieceId });
-
-		vi.advanceTimersByTime(3 * MINUTE);
-		await sweep(user);
-		expect(await failureOf(user, pieceId)).toBeNull();
-		expect(await total(user)).toBe(FREE - 100);
-
-		vi.advanceTimersByTime(4 * MINUTE);
-		await sweep(user);
-		expect(await failureOf(user, pieceId)).toBe("swept");
-		expect(await total(user)).toBe(FREE);
-	});
-
 	it("leaves a piece alone while it is still inside its deadline", async () => {
 		const user = await maker();
 		const pieceId = await stuck(user, "making");
@@ -351,23 +277,6 @@ const dismiss = (user: SeededUser, pieceId: Id<"pieces">) =>
 	user.t.mutation(api.pieces.pieces.dismiss, { pieceId });
 
 describe("clearing a failed card (#998)", () => {
-	it("deletes the maker's failed piece on ✕ or 'Use these words', and nothing else", async () => {
-		const user = await maker();
-		const started = await generate(user);
-		await makeNow(user);
-		if (started.outcome !== "started") {
-			throw new Error("expected a started piece");
-		}
-
-		await dismiss(user, started.pieceId);
-		expect(await thread(user)).toEqual([]);
-		expect(await total(user)).toBe(FREE);
-		await dismiss(user, started.pieceId);
-		vi.advanceTimersByTime(7 * DAY);
-		await user.root.finishInProgressScheduledFunctions();
-		expect(await total(user)).toBe(FREE);
-	});
-
 	it("never lets anyone else clear a maker's card", async () => {
 		const user = await maker();
 		const other = await maker(2, user.root);

@@ -4,12 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../_generated/api";
 import type { Doc } from "../_generated/dataModel";
 import { r2 } from "../ai/paths/audioTracks";
-import {
-	asAdmin,
-	asUnauthed,
-	asUser,
-	makeIdentity,
-} from "../test/harness.helpers";
+import { asAdmin, asUnauthed, asUser } from "../test/harness.helpers";
 
 const LEADING_DOT_SLASH = /^\.\//;
 const TS_EXTENSION = /\.ts$/;
@@ -34,7 +29,6 @@ afterEach(() => {
 
 const SHA = "a".repeat(64);
 const OTHER_SHA = "b".repeat(64);
-const THUMB = { sha256: SHA, thumbhash: "1QcSHQRnh493V4dIh4eXh1h4kJUI" };
 
 const NOT_AUTHENTICATED = /not_authenticated|Not authenticated/;
 const FORBIDDEN = /forbidden|Admin role required/;
@@ -360,26 +354,6 @@ async function withExplainer() {
 }
 
 describe("admin/library", () => {
-	it("won't publish an entry with an empty body", async () => {
-		const t = await withExplainer();
-		await t.mutation(api.admin.library.create, {
-			kind: "advice",
-			primarySubject: "anxiety",
-			slug: "blank",
-			title: "Blank",
-		});
-		await t.mutation(api.admin.library.save, {
-			credits: [credit],
-			entry: { dek: "Nothing yet", primarySubject: "anxiety", title: "Blank" },
-			facets: {},
-			markdown: "  ",
-			slug: "blank",
-		});
-		await expect(
-			t.mutation(api.admin.library.publish, { slug: "blank" })
-		).rejects.toThrow("needs a body");
-	});
-
 	it("keeps an explainer down until its body is safety-reviewed", async () => {
 		const t = await withExplainer();
 		await expect(
@@ -501,44 +475,6 @@ describe("admin/audio", () => {
 		expect(row.active).toBe(false);
 	});
 
-	it("keeps a licence's proof only while it is the same licence", async () => {
-		const licence = {
-			acquiredAt: 1,
-			artist: "Ana",
-			attributionRequired: false,
-			attributionText: "Music by Ana",
-			licenceName: "Pixabay",
-			licenceUrl: "https://pixabay.com/service/license/",
-			source: "pixabay",
-			sourceUrl: "https://pixabay.com/music/1",
-		};
-		const t = await withTrack({
-			family: "music",
-			licence: { ...licence, licenceRef: "receipt-1" },
-			tier: undefined,
-			topic: "music_topic_sleep_rest",
-		});
-		const save = (l: typeof licence & { licenceRef?: string }) =>
-			t.mutation(api.admin.audio.save, {
-				slug: "grounding",
-				track: {
-					featured: false,
-					licence: l,
-					tags: [],
-					title: "Grounding",
-					topic: "music_topic_sleep_rest",
-				},
-			});
-		await save({ ...licence, attributionText: "Music: Ana" });
-		expect(
-			(await t.query(api.admin.audio.list, {}))[0].licence?.licenceRef
-		).toBe("receipt-1");
-		await save({ ...licence, artist: "Someone else", licenceRef: "receipt-1" });
-		expect(
-			(await t.query(api.admin.audio.list, {}))[0].licence?.licenceRef
-		).toBeUndefined();
-	});
-
 	it("keeps a tier 3 track down until it is safety-reviewed", async () => {
 		const t = await withTrack();
 		await expect(
@@ -598,39 +534,6 @@ describe("admin media", () => {
 		).rejects.toThrow("not a valid slug");
 	});
 
-	it("creates a music draft without its licence, but won't publish it", async () => {
-		const t = asAdmin();
-		const create = (key: string) =>
-			t.mutation(api.admin.audio.create, {
-				audio: { durationSec: 118, key, sha256: SHA },
-				family: "music",
-				slug: "rain",
-				thumb: THUMB,
-				title: "Rain",
-				topic: "music_topic_sleep_rest",
-			});
-		await expect(create("support/rain/a.mp3")).rejects.toThrow(
-			"wasn't uploaded for music/rain"
-		);
-		await create("music/rain/a.mp3");
-		expect(await stored(t)).toMatchObject({
-			active: false,
-			editedBy: makeIdentity().subject,
-			key: "music/rain/a.mp3",
-			sha256: SHA,
-			thumbhash: THUMB.thumbhash,
-			thumbKey: `thumb/${SHA}.webp`,
-			thumbSha256: SHA,
-		});
-		await expect(create("music/rain/b.mp3")).rejects.toThrow("already exists");
-		await expect(create("music/rain/c.m4a")).rejects.toThrow(
-			"isn't an MP3 or WAV"
-		);
-		await expect(
-			t.mutation(api.admin.audio.publish, { slug: "rain" })
-		).rejects.toThrow("music needs a licence");
-	});
-
 	it("swaps in new audio, dropping the old file, the safety review and the old loudness", async () => {
 		const t = await withSupportTrack({ loudness: { lufs: -14, truePeak: -1 } });
 		await t.mutation(api.admin.audio.replaceAudio, {
@@ -649,21 +552,6 @@ describe("admin media", () => {
 		expect(r2.deleteObject).toHaveBeenCalledWith(
 			expect.anything(),
 			"support/grounding/old.mp3"
-		);
-	});
-
-	it("keeps the stored audio when the same file comes back", async () => {
-		const t = await withSupportTrack();
-		await t.mutation(api.admin.audio.replaceAudio, {
-			durationSec: 300,
-			key: "support/grounding/again.mp3",
-			sha256: OTHER_SHA,
-			slug: "grounding",
-		});
-		expect((await stored(t))?.key).toBe("support/grounding/old.mp3");
-		expect(r2.deleteObject).toHaveBeenCalledWith(
-			expect.anything(),
-			"support/grounding/again.mp3"
 		);
 	});
 

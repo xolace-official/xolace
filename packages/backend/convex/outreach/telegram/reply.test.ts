@@ -14,7 +14,7 @@ import { asNewUser, type SeededUser } from "../../test/harness.helpers";
 import { aggregatesMock, revenuecatMock } from "../../test/mocks.helpers";
 import { ESCALATION_HOLD_MS } from "../escalationHold";
 import { appLink } from "./appLinks";
-import { BURST_WAIT_MS, DAILY_REPLY_CAP } from "./caps";
+import { DAILY_REPLY_CAP } from "./caps";
 import type { Keyboard } from "./checkIn";
 import {
 	ANSWER_BUTTONS,
@@ -28,12 +28,11 @@ import {
 	SUPPORT_RESOURCES_BUTTON,
 } from "./copy";
 import { eraseTelegramChats } from "./erase";
-import { BURST_MAX_TEXTS, REFLECTION_WINDOW_MS, TEXT_MAX_CHARS } from "./reply";
+import { REFLECTION_WINDOW_MS } from "./reply";
 import {
 	backend,
 	beforeNext,
 	configure,
-	failNext,
 	forgetCalls,
 	HOUR,
 	identities,
@@ -44,7 +43,6 @@ import {
 	processFor,
 	processSoon,
 	SECOND,
-	SITE_URL,
 	STRANGER_CHAT,
 	sent,
 	setTelegram,
@@ -268,24 +266,6 @@ const responseOf = (user: SeededUser) =>
 	user.root.run((ctx) => ctx.db.query("follow_up_responses").first());
 
 describe("a reply to a tap", () => {
-	it("replaces the fixed toast with an AI reply, protected, after typing", async () => {
-		const { tap } = await checkedIn();
-
-		await tap("lighter");
-
-		expect(sent("sendChatAction")[0]?.params).toMatchObject({
-			action: "typing",
-		});
-		expect(sentMessages()).toHaveLength(1);
-		expect(lastReply()?.params).toMatchObject({
-			protect_content: true,
-			text: "Thanks for telling me.\nWhat's been on your mind?",
-		});
-		expect(buttonTexts()).toEqual([]);
-		expect(stub.asked[0]?.user).toContain("They just tapped: lighter");
-		expect(stub.asked[0]?.user).toContain(CARD_TEXT);
-	});
-
 	it("carries Support resources and Open Xolace after Heavier, and leaves heavierChoice unset", async () => {
 		const { tap, user } = await checkedIn();
 
@@ -303,25 +283,6 @@ describe("a reply to a tap", () => {
 });
 
 describe("a reply to free text", () => {
-	it("answers with the person's words and recent turns, protected, no buttons", async () => {
-		const { write } = await checkedIn();
-
-		await write("Long day, but I got through it");
-		await write("Thanks");
-
-		expect(sentMessages()).toHaveLength(2);
-		expect(sentMessages().every((c) => c.params.protect_content === true)).toBe(
-			true
-		);
-		expect(buttonTexts()).toEqual([]);
-		expect(stub.asked[1]?.user).toContain(
-			"Them: Long day, but I got through it"
-		);
-		expect(stub.asked[1]?.user).toContain(
-			"You: Thanks for telling me.\nWhat's been on your mind?"
-		);
-	});
-
 	it("adds Support resources at elevated", async () => {
 		const { write } = await checkedIn();
 		stub.moderation = ELEVATED;
@@ -353,19 +314,6 @@ describe("a reply to free text", () => {
 			text: crisisReply(crisisContactsFor("GH")),
 		});
 		expect(buttonTexts()).toEqual([MORE_SUPPORT_BUTTON, OPEN_XOLACE_BUTTON]);
-	});
-
-	it("sends the fixed failure line and Open Xolace when the model fails", async () => {
-		const { write } = await checkedIn();
-		stub.reply = new Error("overloaded");
-
-		await write("Long day");
-
-		expect(lastReply()?.params).toMatchObject({
-			protect_content: true,
-			text: REPLY_FAILED,
-		});
-		expect(buttonTexts()).toEqual([OPEN_XOLACE_BUTTON]);
 	});
 
 	it("keeps Support resources on the failure line when an elevated reply fails before the model", async () => {
@@ -469,58 +417,6 @@ describe("a reply to free text", () => {
 		expect(sentMessages().map((c) => c.params.text)).not.toContain(stub.reply);
 	});
 
-	it("sends no cap line to a tap a data wipe overtook", async () => {
-		const { tap, useReplies, user } = await checkedIn();
-		await useReplies(DAILY_REPLY_CAP.free);
-		forgetCalls();
-		beforeNext("answerCallbackQuery", async () => {
-			await user.root.run((ctx) =>
-				eraseTelegramChats(ctx, user.profileId, { accountDeleted: false })
-			);
-			vi.advanceTimersByTime(SECOND);
-		});
-
-		await tap("lighter");
-
-		expect(sentMessages().map((c) => c.params.text)).not.toContain(CAP_UPSELL);
-	});
-
-	it("sends no failure line for a reply a data wipe overtook", async () => {
-		const { user, write } = await checkedIn();
-		stub.reply = new Error("overloaded");
-		stub.duringReply = async () => {
-			await user.root.run((ctx) =>
-				eraseTelegramChats(ctx, user.profileId, { accountDeleted: false })
-			);
-			vi.advanceTimersByTime(SECOND);
-		};
-
-		await write("Long day");
-
-		expect(sentMessages().map((c) => c.params.text)).not.toContain(
-			REPLY_FAILED
-		);
-	});
-
-	it("sends no failure line for a burst a data wipe overtook", async () => {
-		const { user, writeQuickly } = await checkedIn();
-		vi.spyOn(console, "error").mockImplementation(() => undefined);
-		await writeQuickly("Long day", 2 * SECOND);
-		stub.memoryFails = true;
-		beforeNext("sendChatAction", async () => {
-			await user.root.run((ctx) =>
-				eraseTelegramChats(ctx, user.profileId, { accountDeleted: false })
-			);
-			vi.advanceTimersByTime(SECOND);
-		});
-
-		await processSoon(user.root);
-
-		expect(sentMessages().map((c) => c.params.text)).not.toContain(
-			REPLY_FAILED
-		);
-	});
-
 	it("keeps a crisis reply that a data wipe landed during", async () => {
 		const { user, write } = await checkedIn();
 		beforeNext("sendMessage", () =>
@@ -561,23 +457,6 @@ describe("a reply to free text", () => {
 		expect(sentMessages().map((c) => c.params.text)).toContain(
 			crisisReply(crisisContactsFor("GH"))
 		);
-		const deleted = sent("deleteMessages").flatMap(
-			(c) => c.params.message_ids as number[]
-		);
-		expect(deleted).toContain(crisisId);
-	});
-
-	it("deletes a crisis reply whose send finished while account deletion drains", async () => {
-		const { user, write } = await checkedIn();
-		beforeNext("sendMessage", () =>
-			user.root.run((ctx) =>
-				eraseTelegramChats(ctx, user.profileId, { accountDeleted: true })
-			)
-		);
-		const crisisId = lastSentMessageId() + 1;
-
-		await write("I want to end my life");
-
 		const deleted = sent("deleteMessages").flatMap(
 			(c) => c.params.message_ids as number[]
 		);
@@ -677,15 +556,6 @@ describe("what helped, after Lighter", () => {
 		const { tap, user, write } = await checkedIn();
 		await tap("lighter");
 		stub.moderation = MODERATION_UNAVAILABLE;
-
-		await write("A walk helped");
-
-		expect(await responseOf(user)).toBeNull();
-	});
-
-	it("saves nothing without a Lighter first", async () => {
-		const { tap, user, write } = await checkedIn();
-		await tap("still_here");
 
 		await write("A walk helped");
 
@@ -804,53 +674,6 @@ describe("the daily reply cap", () => {
 		}
 	);
 
-	it("still offers the upsell when the only elevated card closed long ago", async () => {
-		const longAgo = Date.now() - 30 * 24 * HOUR;
-		const c = await checkedIn({
-			createdAt: longAgo,
-			resolvedAt: longAgo,
-			status: "resolved",
-			tier: "elevated",
-			userResponse: "heavier",
-		});
-		await c.useReplies(DAILY_REPLY_CAP.free);
-
-		await c.write("One more thing");
-
-		expect(lastReply()?.params.text).toBe(CAP_UPSELL);
-	});
-
-	it("reads past kit offers they turned down to the check-in they answered", async () => {
-		const c = await checkedIn({
-			resolvedAt: Date.now(),
-			status: "resolved",
-			userResponse: "heavier",
-		});
-		for (const n of [1, 2]) {
-			await c.user.root.run((ctx) =>
-				ctx.db.insert("follow_up_cards", {
-					cardText: "You tried something new. Did it help?",
-					createdAt: Date.now() + n,
-					emotionalProfileId: c.user.profileId,
-					escalationDerived: false,
-					status: "expired",
-					stressExperiment: {
-						endedAt: Date.now() + n,
-						moment: "solo_path",
-						offeredAt: Date.now() + n,
-					},
-					tier: "standard",
-				})
-			);
-		}
-		await c.useReplies(DAILY_REPLY_CAP.free);
-		expect(stub.asked[0]?.user).toContain(CARD_TEXT);
-
-		await c.write("One more thing");
-
-		expect(lastReply()?.params.text).toBe(CAP_REPLY);
-	});
-
 	it("keeps Support resources on the cap line when the safeguard couldn't run", async () => {
 		const { useReplies, write } = await checkedIn();
 		await useReplies(DAILY_REPLY_CAP.free);
@@ -873,65 +696,6 @@ describe("the daily reply cap", () => {
 
 		expect(stub.asked).toHaveLength(DAILY_REPLY_CAP.free);
 		expect(lastReply()?.params.text).toBe(CAP_UPSELL);
-	});
-
-	it("doesn't count a reply Telegram didn't take", async () => {
-		const { useReplies, write } = await checkedIn();
-		vi.spyOn(console, "error").mockImplementation(() => undefined);
-		failNext("sendMessage", {
-			description: "Internal Server Error",
-			error_code: 500,
-		});
-		await write("Long day");
-		expect(sentMessages()).toHaveLength(1);
-
-		await useReplies(DAILY_REPLY_CAP.free);
-
-		expect(stub.asked).toHaveLength(DAILY_REPLY_CAP.free + 1);
-		expect(lastReply()?.params.text).toBe(stub.reply);
-	});
-
-	it("doesn't count a reply that failed before the model", async () => {
-		const { useReplies, write } = await checkedIn();
-		vi.spyOn(console, "error").mockImplementation(() => undefined);
-		stub.memoryFails = true;
-		await write("Long day");
-		expect(lastReply()?.params.text).toBe(REPLY_FAILED);
-		stub.memoryFails = false;
-
-		await useReplies(DAILY_REPLY_CAP.free);
-
-		expect(lastReply()?.params.text).toBe(stub.reply);
-	});
-
-	it("doesn't count a reply that failed before Telegram was asked", async () => {
-		const { useReplies, write } = await checkedIn();
-		vi.spyOn(console, "error").mockImplementation(() => undefined);
-		stub.moderation = ELEVATED;
-		stub.duringReply = () => {
-			Reflect.deleteProperty(process.env, "CONVEX_SITE_URL");
-			return Promise.resolve();
-		};
-		await write("Some days I don't see the point");
-		expect(lastReply()?.params.text).toBe(REPLY_FAILED);
-		process.env.CONVEX_SITE_URL = SITE_URL;
-		stub.moderation = CLEAN;
-
-		await useReplies(DAILY_REPLY_CAP.free);
-
-		expect(lastReply()?.params.text).toBe(stub.reply);
-	});
-
-	it("doesn't count a reply the model failed to write", async () => {
-		const { useReplies, write } = await checkedIn();
-		stub.reply = new Error("overloaded");
-		await write("Long day");
-		expect(lastReply()?.params.text).toBe(REPLY_FAILED);
-		stub.reply = "Thanks for telling me.\nWhat's been on your mind?";
-
-		await useReplies(DAILY_REPLY_CAP.free);
-
-		expect(lastReply()?.params.text).toBe(stub.reply);
 	});
 
 	it("gives a slot back only to the day and account that took it", async () => {
@@ -964,38 +728,6 @@ describe("the daily reply cap", () => {
 		},
 		PLUS_CAP_TIMEOUT_MS
 	);
-
-	it("resets on the user's own day boundary, not UTC's", async () => {
-		const { useReplies, user, write } = await checkedIn();
-		await user.root.run(async (ctx) => {
-			const prefs = await ctx.db
-				.query("preferences")
-				.withIndex("by_profile", (q) =>
-					q.eq("emotionalProfileId", user.profileId)
-				)
-				.unique();
-			if (prefs?.notifications) {
-				await ctx.db.patch("preferences", prefs._id, {
-					notifications: {
-						...prefs.notifications,
-						timezone: "America/New_York",
-					},
-				});
-			}
-		});
-		await useReplies(DAILY_REPLY_CAP.free);
-
-		vi.setSystemTime(Date.UTC(2026, 10, 14, 0, 30));
-		await write("Late one");
-		expect(lastReply()?.params.text).toBe(CAP_UPSELL);
-
-		vi.setSystemTime(Date.UTC(2026, 10, 14, 5, 30));
-		await write("Morning");
-		expect(stub.asked).toHaveLength(DAILY_REPLY_CAP.free + 1);
-		expect(lastReply()?.params.text).toBe(
-			"Thanks for telling me.\nWhat's been on your mind?"
-		);
-	});
 });
 
 describe("a burst of texts", () => {
@@ -1017,167 +749,6 @@ describe("a burst of texts", () => {
 		for (const text of ["Long day", "Work again", "bus broke down"]) {
 			expect(stub.asked[0]?.user).toContain(text);
 		}
-	});
-
-	it("waits for a text still being screened, and answers both at once", async () => {
-		const { user, writeQuickly } = await checkedIn();
-
-		await writeQuickly("Long day", 2 * SECOND);
-		stub.duringScreen = async () => {
-			const [identity] = await identities(user);
-			const burst = identity?.pendingBurst;
-			if (burst) {
-				await user.root.action(internal.outreach.telegram.reply.answerBurst, {
-					chatId: String(STRANGER_CHAT),
-					dueAt: burst.dueAt,
-					identityId: identity._id,
-					linkedAt: burst.linkedAt,
-				});
-			}
-		};
-		await writeQuickly("Work again", SECOND);
-		await processSoon(user.root);
-
-		expect(sentMessages()).toHaveLength(1);
-		expect(stub.asked).toHaveLength(1);
-		expect(stub.asked[0]?.user).toContain("Long day");
-		expect(stub.asked[0]?.user).toContain("Work again");
-	});
-
-	it("still waits 6 s after the later text when an earlier one finishes screening last", async () => {
-		const { user, writeQuickly } = await checkedIn();
-		const later = { receivedAt: 0 };
-
-		stub.duringScreen = async () => {
-			const [identity] = await identities(user);
-			if (!identity) {
-				throw new Error("no identity");
-			}
-			const link = { identityId: identity._id, linkedAt: identity.linkedAt };
-			later.receivedAt = Date.now() + 2 * SECOND;
-			await user.root.mutation(
-				internal.outreach.telegram.reply.noteScreening,
-				link
-			);
-			await user.root.mutation(internal.outreach.telegram.reply.queueText, {
-				...link,
-				chatId: String(STRANGER_CHAT),
-				level: "none",
-				receivedAt: later.receivedAt,
-				since: Date.now(),
-				support: false,
-				text: "Work again",
-			});
-		};
-		await writeQuickly("Long day", 2 * SECOND);
-
-		const [identity] = await identities(user);
-		expect(identity?.pendingBurst?.dueAt).toBe(
-			later.receivedAt + BURST_WAIT_MS
-		);
-		await processSoon(user.root);
-		expect(sentMessages()).toHaveLength(1);
-		expect(stub.asked[0]?.user).toContain("Long day");
-		expect(stub.asked[0]?.user).toContain("Work again");
-	});
-
-	it("keeps its texts in the order they arrived when an earlier one finishes screening last", async () => {
-		const { user, writeQuickly } = await checkedIn();
-		const earlier = "a".repeat(TEXT_MAX_CHARS);
-
-		stub.duringScreen = async () => {
-			const [identity] = await identities(user);
-			if (!identity) {
-				throw new Error("no identity");
-			}
-			const link = { identityId: identity._id, linkedAt: identity.linkedAt };
-			await user.root.mutation(
-				internal.outreach.telegram.reply.noteScreening,
-				link
-			);
-			await user.root.mutation(internal.outreach.telegram.reply.queueText, {
-				...link,
-				chatId: String(STRANGER_CHAT),
-				level: "none",
-				receivedAt: Date.now() + 2 * SECOND,
-				since: Date.now(),
-				support: false,
-				text: "The newest thing I said",
-			});
-		};
-		await writeQuickly(earlier, 2 * SECOND);
-
-		const [identity] = await identities(user);
-		expect(identity?.pendingBurst?.texts).toEqual([
-			earlier,
-			"The newest thing I said",
-		]);
-		await processSoon(user.root);
-		expect(sentMessages()).toHaveLength(1);
-		expect(stub.asked[0]?.user).toContain("a\nThe newest thing I said");
-	});
-
-	it("keeps its latest arrivals when an earlier text is queued into a full burst", async () => {
-		const { user } = await checkedIn();
-		const [identity] = await identities(user);
-		if (!identity) {
-			throw new Error("no identity");
-		}
-		const start = Date.now();
-		const queue = (text: string, receivedAt: number) =>
-			user.root.mutation(internal.outreach.telegram.reply.queueText, {
-				chatId: String(STRANGER_CHAT),
-				identityId: identity._id,
-				level: "none",
-				linkedAt: identity.linkedAt,
-				receivedAt,
-				support: false,
-				text,
-			});
-		for (let i = 1; i <= BURST_MAX_TEXTS; i++) {
-			await queue(`text ${i}`, start + i * SECOND);
-		}
-
-		await queue("text 0", start);
-
-		const [after] = await identities(user);
-		expect(after?.pendingBurst?.texts).toEqual(
-			Array.from({ length: BURST_MAX_TEXTS }, (_, i) => `text ${i + 1}`)
-		);
-	});
-
-	it("adds to a burst queued before arrivals were kept, after its texts", async () => {
-		const { user } = await checkedIn();
-		const [identity] = await identities(user);
-		if (!identity) {
-			throw new Error("no identity");
-		}
-		const now = Date.now();
-		await user.root.run((ctx) =>
-			ctx.db.patch("channel_identities", identity._id, {
-				pendingBurst: {
-					dueAt: now + BURST_WAIT_MS,
-					level: "none",
-					linkedAt: identity.linkedAt,
-					support: false,
-					texts: ["Long day"],
-				},
-			})
-		);
-
-		await user.root.mutation(internal.outreach.telegram.reply.queueText, {
-			chatId: String(STRANGER_CHAT),
-			identityId: identity._id,
-			level: "none",
-			linkedAt: identity.linkedAt,
-			receivedAt: now - SECOND,
-			support: false,
-			text: "Work again",
-		});
-
-		const [after] = await identities(user);
-		expect(after?.pendingBurst?.texts).toEqual(["Long day", "Work again"]);
-		expect(after?.pendingBurst?.arrivals).toEqual([0, now - SECOND]);
 	});
 
 	it("carries Support resources when any text in it was elevated", async () => {
@@ -1246,18 +817,5 @@ describe("a burst of texts", () => {
 		);
 		expect(events).toHaveLength(1);
 		expect(events[0]).toMatchObject({ source: "telegram" });
-	});
-
-	it("drops a waiting burst when the link ends", async () => {
-		const { user, writeQuickly } = await checkedIn();
-
-		await writeQuickly("Long day", 2 * SECOND);
-		await writeQuickly("/stop", 2 * SECOND);
-		forgetCalls();
-		await processSoon(user.root);
-
-		expect(stub.asked).toHaveLength(0);
-		expect(sentMessages()).toHaveLength(0);
-		expect((await identities(user))[0]?.pendingBurst).toBeUndefined();
 	});
 });

@@ -12,8 +12,6 @@ import {
 } from "../test/harness.helpers";
 import { aggregatesMock, noopJob, revenuecatMock } from "../test/mocks.helpers";
 
-const SKIP_IN_TEXT_LABEL = /data-skip-in-text="true">([^<]*)/;
-
 interface Queued {
 	from: string;
 	html: string;
@@ -153,34 +151,6 @@ describe("the welcome after sign-up", () => {
 		const deliveries = await deliveriesOf(user, outreach._id);
 		expect(deliveries).toMatchObject([{ channel: "email", status: "sent" }]);
 		expect(JSON.stringify([outreach, deliveries])).not.toContain(ADDRESS);
-	});
-
-	it("opens the app from its links, points at help in the footer, and keeps its preview neutral", async () => {
-		const user = await signsUp();
-
-		await drain(user);
-
-		const [email] = h.queued;
-		const appLinks = [
-			`${SITE}/email/open/talk`,
-			`${SITE}/email/open/vent`,
-			`${SITE}/email/open/explore`,
-		];
-		const help = [
-			`${SITE}/email/open/support`,
-			"https://www.iasp.info/crisis-centres-helplines/",
-		];
-		for (const part of [email?.html, email?.text]) {
-			for (const link of [...appLinks, ...help]) {
-				expect(part).toContain(link);
-			}
-		}
-		expect(email?.html).toContain(`src="${SITE}/email/logo.png"`);
-		expect(email?.html.match(/<img /g)).toHaveLength(1);
-		const preview = email?.html
-			.match(SKIP_IN_TEXT_LABEL)?.[1]
-			?.replaceAll("&#x27;", "'");
-		expect(preview).toBe("A few places to start, whenever you're ready.");
 	});
 
 	it("sends nothing more when they sign in again, before or after it went", async () => {

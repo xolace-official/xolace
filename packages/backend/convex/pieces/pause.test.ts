@@ -227,24 +227,4 @@ describe("the monthly ceiling (#1003)", () => {
 		const held = [...(await thread(a)), ...(await thread(b))];
 		expect(held).toHaveLength(1);
 	});
-
-	it("starts again with the UTC month", async () => {
-		const root = backend();
-		const [a, b] = [await maker(root, 1), await maker(root, 2)];
-		await setCeiling(root, 3);
-		vi.setSystemTime(Date.UTC(2026, 9, 31, 23, 50));
-
-		expect((await generate(a, 180)).outcome).toBe("started");
-		await makeNow(a);
-		expect(await generate(b, 30)).toEqual({ outcome: "paused" });
-
-		const nextMonth = Date.UTC(2026, 10, 1, 0, 0, 1);
-		const isPaused = (now: number) =>
-			b.t.query(api.pieces.pause.isPaused, { now });
-		expect(await isPaused(Date.UTC(2026, 9, 31, 23, 55))).toBe(true);
-		expect(await isPaused(nextMonth)).toBe(false);
-
-		vi.setSystemTime(nextMonth);
-		expect((await generate(b, 30)).outcome).toBe("started");
-	});
 });

@@ -75,10 +75,3 @@ export function useRecordWidgetOpens(
 		};
 	}, [record]);
 }
-
-/** Tests only: forget a noted open. */
-export function resetWidgetOpensForTest() {
-	pending = false;
-	noted = 0;
-	listeners.clear();
-}

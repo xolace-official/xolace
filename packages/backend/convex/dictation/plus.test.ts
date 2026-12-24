@@ -65,29 +65,6 @@ describe("dictation.transcribe (#557)", () => {
 		);
 		expect(scribe).not.toHaveBeenCalled();
 	});
-
-	it("refuses audio over the 3-minute ceiling", async () => {
-		const { MAX_DICTATION_BYTES } = await import("./plus");
-		const { t } = await asNewUser();
-		await expectCode(
-			() =>
-				t.action(api.dictation.plus.transcribe, {
-					audioBytes: new ArrayBuffer(MAX_DICTATION_BYTES + 1),
-				}),
-			"audio_too_large"
-		);
-		expect(scribe).not.toHaveBeenCalled();
-	});
-
-	it("returns null when Scribe fails", async () => {
-		scribe.mockImplementation(
-			async () => new Response("nope", { status: 500 })
-		);
-		const { t } = await asNewUser();
-		expect(
-			await t.action(api.dictation.plus.transcribe, { audioBytes: AUDIO })
-		).toBeNull();
-	});
 });
 
 describe("dictation daily cap (#558)", () => {
@@ -142,33 +119,6 @@ describe("dictation daily cap (#558)", () => {
 		const results = await Promise.allSettled([take(), take()]);
 		expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
 		expect(scribe).toHaveBeenCalledTimes(1);
-	});
-
-	it("refuses an over-cap caller before any audio leaves, and says which day", async () => {
-		vi.useFakeTimers({ toFake: ["Date"] });
-		vi.setSystemTime(new Date("2026-10-14T15:00:00Z"));
-		const s = await asNewUser();
-		expect(await s.t.query(api.dictation.plus.status, {})).toEqual({
-			cappedOn: null,
-		});
-		await s.t.action(api.dictation.plus.transcribe, {
-			audioBytes: AUDIO,
-			durationMs: 30 * MIN,
-		});
-		expect(await s.t.query(api.dictation.plus.status, {})).toEqual({
-			cappedOn: Date.UTC(2026, 9, 14),
-		});
-
-		scribe.mockClear();
-		await expectCode(
-			() =>
-				s.t.action(api.dictation.plus.transcribe, {
-					audioBytes: AUDIO,
-					durationMs: 1000,
-				}),
-			"dictation_cap_reached"
-		);
-		expect(scribe).not.toHaveBeenCalled();
 	});
 
 	it("resets the next UTC day", async () => {

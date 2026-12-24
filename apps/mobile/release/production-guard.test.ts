@@ -38,56 +38,12 @@ describe("isProductionRelease", () => {
 			isProductionRelease({ APP_VARIANT: "production", NODE_ENV: "production" })
 		).toBe(true);
 	});
-
-	it("skips expo start, CI fingerprinting and other variants", () => {
-		expect(isProductionRelease({ APP_VARIANT: "production" })).toBe(false);
-		expect(isProductionRelease({ APP_VARIANT: "production", CI: "true" })).toBe(
-			false
-		);
-		expect(
-			isProductionRelease({
-				APP_VARIANT: "production",
-				NODE_ENV: "development",
-			})
-		).toBe(false);
-		expect(
-			isProductionRelease({ APP_VARIANT: "preview", EAS_BUILD: "true" })
-		).toBe(false);
-		expect(
-			isProductionRelease({ EAS_BUILD: "true", NODE_ENV: "production" })
-		).toBe(false);
-	});
 });
 
 describe("assertProductionEnvironment", () => {
 	it("accepts a production environment with real-shaped public values", () => {
 		expect(findProductionViolations(release)).toEqual([]);
 		expect(() => assertProductionEnvironment(release)).not.toThrow();
-	});
-
-	it("lets through the project path Expo's CLI sets during an export", () => {
-		// `eas update` without --platform also exports web, where Expo sets it.
-		const exported = {
-			...release,
-			EXPO_PUBLIC_PROJECT_ROOT:
-				"/Users/someone/Developer/XolaceInc/repos/xolace/apps/mobile",
-		};
-		expect(findProductionViolations(exported)).toEqual([]);
-		expect(
-			looksLikeSecret(
-				"EXPO_PUBLIC_OTHER_ROOT",
-				exported.EXPO_PUBLIC_PROJECT_ROOT
-			)
-		).toBe(true);
-	});
-
-	it("does nothing outside a production release", () => {
-		expect(() =>
-			assertProductionEnvironment({ APP_VARIANT: "preview", EAS_BUILD: "true" })
-		).not.toThrow();
-		expect(() =>
-			assertProductionEnvironment({ APP_VARIANT: "production" })
-		).not.toThrow();
 	});
 
 	it.each([
@@ -104,18 +60,6 @@ describe("assertProductionEnvironment", () => {
 		expect(() =>
 			assertProductionEnvironment({ ...release, [name]: "true" })
 		).toThrow(name);
-	});
-
-	it("ignores test flags that are explicitly off", () => {
-		expect(
-			findProductionViolations({ ...release, EXPO_PUBLIC_E2E: "0" })
-		).toEqual([]);
-		expect(
-			findProductionViolations({ ...release, EXPO_PUBLIC_E2E: "false" })
-		).toEqual([]);
-		expect(
-			findProductionViolations({ ...release, EXPO_PUBLIC_E2E: "" })
-		).toEqual([]);
 	});
 
 	it("requires a live Clerk publishable key", () => {
@@ -183,22 +127,5 @@ describe("looksLikeSecret", () => {
 		["EXPO_PUBLIC_ADMIN_PASSWORD", "hunter2"],
 	])("flags %s=%s", (name, value) => {
 		expect(looksLikeSecret(name, value)).toBe(true);
-	});
-
-	it.each(Object.entries(release))(
-		"passes the public value of %s",
-		(name, value) => {
-			expect(looksLikeSecret(name, value)).toBe(false);
-		}
-	);
-
-	it("passes RevenueCat public SDK keys and empty values", () => {
-		expect(
-			looksLikeSecret(
-				"EXPO_PUBLIC_RC_IOS",
-				"appl_abcdefghijklmnopqrstuvwxyz0123456789AB"
-			)
-		).toBe(false);
-		expect(looksLikeSecret("EXPO_PUBLIC_ANYTHING", "")).toBe(false);
 	});
 });

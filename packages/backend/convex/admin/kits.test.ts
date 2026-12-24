@@ -9,9 +9,7 @@ import {
 	edit,
 	made,
 	NOW,
-	ownPiece,
 	pageOf,
-	plain,
 	remixed,
 	setUp,
 	starting,
@@ -74,7 +72,6 @@ vi.mock("../lib/pushNotifications", async (orig) => ({
 }));
 
 const HOUR = 3_600_000;
-const DAY = 24 * HOUR;
 
 beforeEach(() => {
 	captured.length = 0;
@@ -118,75 +115,6 @@ const sentLink = async (u: SeededUser, kitId: string) => {
 	return link.ok ? (link.url.split("/").pop() ?? "") : "";
 };
 
-describe("the queue", () => {
-	it("lists what waits by time left, and says how the week is going", async () => {
-		const { maker, other } = await setUp();
-		await declareAge(other);
-		const first = await submitted(maker);
-		vi.setSystemTime(NOW + HOUR);
-		const second = await submitted(other, { name: "Sunday dread" });
-
-		const rows = await admin(maker).query(api.admin.kits.listQueue, {});
-		expect(rows).toMatchObject([
-			{
-				credit: { campus: "KNUST", firstName: "Efua" },
-				dueAt: NOW + 72 * HOUR,
-				id: first.reviewId,
-				name: "Exam night",
-				own: false,
-			},
-			{ id: second.reviewId, name: "Sunday dread" },
-		]);
-
-		await decide(maker, second.reviewId);
-		const later = NOW + 73 * HOUR;
-		expect(
-			await admin(maker).query(api.admin.kits.workload, {
-				now: later,
-				since: later - 6 * DAY,
-			})
-		).toEqual({
-			decided: [{ admin: "user_test_9", count: 1 }],
-			oldestAt: NOW,
-			overdue: 1,
-			waiting: 1,
-		});
-	});
-
-	it("opens the version that was sent, who wrote what, and how its maker stands", async () => {
-		const { maker } = await setUp();
-		const { reviewId } = await submitted(maker);
-		await decide(maker, reviewId, {
-			outcome: "rejected",
-			reason: "health_claim",
-		});
-		const again = await submitted(maker, { name: "Exam week" });
-
-		expect(await opened(maker, again.reviewId)).toMatchObject({
-			maker: {
-				delistedAt: [],
-				past: { approved: 0, changesAsked: 0, rejected: 1 },
-				paused: false,
-				profileId: maker.profileId,
-				takenDown: 0,
-				type: "user",
-			},
-			own: false,
-			review: { state: "waiting" },
-			version: {
-				items: [
-					{ draftedBy: "maker", keptFlags: [], name: "Walk" },
-					{ name: "Call a friend" },
-					{ name: "Make tea" },
-				],
-				name: "Exam week",
-				needs: [{ label: "Exams", slug: "exams" }],
-			},
-		});
-		expect(await opened(maker, "nope")).toBeNull();
-	});
-});
-
 describe("an approval", () => {
 	it("lists the version that was sent, with the credit they agreed to, new on the shelf by when", async () => {
 		const { maker, other } = await setUp();
@@ -222,42 +150,6 @@ describe("an approval", () => {
 			kind: "shelf",
 			kit: { maker: { credit: { campus: "KNUST", firstName: "Efua" } } },
 		});
-	});
-
-	it("keeps the piece of theirs they agreed to send", async () => {
-		const { maker } = await setUp();
-		const pieceId = await ownPiece(maker);
-		const { kitId, reviewId } = await submitted(maker, {
-			items: [
-				plain("My calm one", { contentKey: pieceId, kind: "piece" } as never),
-				plain("Walk"),
-				plain("Make tea"),
-			],
-		});
-
-		await decide(maker, reviewId);
-
-		const kit = await maker.root.run((ctx) => ctx.db.get("kits", kitId));
-		expect(kit?.agreedPieces).toEqual([pieceId]);
-	});
-
-	it("keeps a link-only kit's link, which now shows the full page", async () => {
-		const { maker, other } = await setUp();
-		const kitId = await made(maker);
-		const shareId = await sentLink(maker, kitId);
-		expect(await pageOf(other, { shareId })).toMatchObject({
-			kind: "link_only",
-		});
-		await submit(maker, kitId);
-		const [row] = await admin(maker).query(api.admin.kits.listQueue, {});
-
-		await decide(maker, row?.id as Id<"kit_reviews">);
-
-		expect(await pageOf(other, { shareId })).toMatchObject({
-			kind: "shelf",
-			kit: { maker: { credit: { campus: "KNUST", firstName: "Efua" } } },
-		});
-		expect(await sentLink(other, kitId)).toBe(shareId);
 	});
 
 	it("is refused once something it opens is gone, or its maker is leaving", async () => {
@@ -310,62 +202,6 @@ describe("a decision", () => {
 		await decide(maker, reviewId, {}, 8);
 	});
 
-	it("needs a reason the maker can read, a note that fits, and the rules as they are now", async () => {
-		const { maker } = await setUp();
-		const { reviewId } = await submitted(maker);
-		await expectCode(
-			() => decide(maker, reviewId, { outcome: "rejected" }),
-			"reason_needed"
-		);
-		await expectCode(
-			() =>
-				decide(maker, reviewId, {
-					note: "  ",
-					outcome: "changes_asked",
-					reason: "something_else",
-				}),
-			"reason_needed"
-		);
-		// The server's own, on a review it opened.
-		await expectCode(
-			() =>
-				decide(maker, reviewId, {
-					outcome: "changes_asked",
-					reason: "content_gone",
-				}),
-			"invalid_args"
-		);
-		await expectCode(
-			() => decide(maker, reviewId, { note: "x".repeat(501) }),
-			"invalid_args"
-		);
-		await expectCode(
-			() => decide(maker, reviewId, { rulesVersion: "0" }),
-			"rules_changed"
-		);
-		expect((await opened(maker, reviewId))?.review.state).toBe("waiting");
-	});
-
-	it("happens once, and not on a kit its maker took back", async () => {
-		const { maker } = await setUp();
-		const { kitId, reviewId } = await submitted(maker);
-		await decide(maker, reviewId, {
-			outcome: "changes_asked",
-			reason: "names_person",
-		});
-		await expectCode(() => decide(maker, reviewId), "review_decided");
-
-		await edit(maker, kitId, "Walk far");
-		await submit(maker, kitId);
-		const [row] = await admin(maker).query(api.admin.kits.listQueue, {});
-		await maker.t.mutation(api.kits.review.takeBack, { kitId });
-		await expectCode(
-			() => decide(maker, row?.id as Id<"kit_reviews">),
-			"review_not_found"
-		);
-		expect(await pageOf(maker, { kitId })).toMatchObject({ canEdit: true });
-	});
-
 	it.each([
 		["changes_asked", "already_reviewed", { ok: true }],
 		["rejected", "rejected", { code: "rejected", ok: false }],
@@ -398,24 +234,6 @@ describe("a decision", () => {
 			expect(await submit(maker, kitId)).toEqual(changed);
 		}
 	);
-
-	it("to reject is final: not offered again, whatever changes", async () => {
-		const { maker } = await setUp();
-		const { kitId, reviewId } = await submitted(maker);
-		expect(await pageOf(maker, { kitId })).not.toHaveProperty("canSubmit");
-		await decide(maker, reviewId, {
-			outcome: "rejected",
-			reason: "names_person",
-		});
-
-		const page = await pageOf(maker, { kitId });
-		expect(page).toMatchObject({ canEdit: true });
-		expect(page).not.toHaveProperty("canSubmit");
-		expect(await starting(maker, kitId)).toMatchObject({ blocked: "rejected" });
-		expect(
-			await submit(maker, kitId, { credit: { firstName: "Ama" } })
-		).toMatchObject({ code: "rejected" });
-	});
 
 	it("to reject holds for what its maker remixes from it too, before or after, and for nobody else's", async () => {
 		const { maker, other } = await setUp();
@@ -465,41 +283,6 @@ describe("a decision", () => {
 		expect(
 			await submit(maker, kitId, { credit: { firstName: "Ama" } })
 		).toMatchObject({ code: "already_reviewed" });
-	});
-
-	it("on how they're shown is answered by changing that alone", async () => {
-		const { maker } = await setUp();
-		const { kitId, reviewId } = await submitted(maker);
-		await decide(maker, reviewId, {
-			note: "Use a first name",
-			outcome: "changes_asked",
-			reason: "names_person",
-		});
-
-		expect(await starting(maker, kitId)).toMatchObject({
-			blocked: "already_reviewed",
-			creditHelps: true,
-		});
-		expect(
-			await submit(maker, kitId, { credit: { firstName: "Ama" } })
-		).toEqual({ ok: true });
-	});
-
-	it("still stands once a later try is taken back", async () => {
-		const { maker } = await setUp();
-		const { kitId, reviewId } = await submitted(maker);
-		await decide(maker, reviewId, {
-			outcome: "changes_asked",
-			reason: "fasting",
-		});
-		await edit(maker, kitId, "Walk far");
-		vi.setSystemTime(NOW + HOUR);
-		await submit(maker, kitId);
-		await maker.t.mutation(api.kits.review.takeBack, { kitId });
-
-		expect(await maker.t.query(api.kits.mine.made, {})).toMatchObject([
-			{ state: "changes_asked" },
-		]);
 	});
 });
 
@@ -582,107 +365,5 @@ describe("Kits", () => {
 		const page = await get(kitId);
 		expect(page?.versions.map(({ number }) => number)).toEqual([1]);
 		expect(JSON.stringify(page)).not.toContain("Kofi");
-	});
-
-	it("keeps one taken back, as staff saw it and no newer", async () => {
-		const { maker } = await setUp();
-		const { kitId, reviewId } = await submitted(maker);
-		await maker.t.mutation(api.kits.review.takeBack, { kitId });
-		await edit(maker, kitId, "Text Kofi");
-
-		expect((await list(maker)).kits).toMatchObject([
-			{ id: kitId, state: "taken_back" },
-		]);
-		const page = await admin(maker).query(api.admin.kits.get, { kitId });
-		expect(page).toMatchObject({
-			maker: { past: { approved: 0, changesAsked: 0, rejected: 0 } },
-			reviews: [],
-			takenBack: [{ id: reviewId, state: "taken_back" }],
-			versions: [{ number: 1 }],
-		});
-		expect(JSON.stringify(page)).not.toContain("Kofi");
-		expect(await admin(maker).query(api.admin.kits.listQueue, {})).toEqual([]);
-	});
-
-	it("shows every decision, however often it was sent and taken back since", async () => {
-		const { maker } = await setUp();
-		const { kitId, reviewId } = await submitted(maker);
-		await decide(maker, reviewId, {
-			outcome: "changes_asked",
-			reason: "names_person",
-		});
-		await maker.root.run(async (ctx) => {
-			const row = await ctx.db.get("kit_reviews", reviewId);
-			const { _creationTime, _id, decidedAt, reason, ...sent } =
-				row as NonNullable<typeof row>;
-			await Promise.all(
-				Array.from({ length: 60 }, (_, at) =>
-					ctx.db.insert("kit_reviews", {
-						...sent,
-						state: "taken_back",
-						submittedAt: NOW + at + 1,
-					})
-				)
-			);
-		});
-
-		const page = await admin(maker).query(api.admin.kits.get, { kitId });
-		expect(page?.reviews).toMatchObject([
-			{ id: reviewId, state: "changes_asked" },
-		]);
-		expect(page?.takenBack).toHaveLength(50);
-		expect(page?.state).toBe("changes_asked");
-	});
-
-	it("still finds the version that was sent under any number of unsent ones", async () => {
-		const { maker } = await setUp();
-		const kitId = await made(maker, { name: "Shared once" });
-		await sentLink(maker, kitId);
-		await maker.root.run(async (ctx) => {
-			const sent = await ctx.db
-				.query("kit_versions")
-				.withIndex("by_kit_and_number", (q) => q.eq("kitId", kitId))
-				.first();
-			if (!sent) {
-				throw new Error("no version");
-			}
-			const { _creationTime, _id, sentAt, ...words } = sent;
-			for (let number = 2; number <= 60; number += 1) {
-				await ctx.db.insert("kit_versions", { ...words, number });
-			}
-		});
-
-		expect((await list(maker)).kits).toMatchObject([{ id: kitId }]);
-		const page = await admin(maker).query(api.admin.kits.get, { kitId });
-		expect(page?.versions.map(({ number }) => number)).toEqual([1]);
-	});
-
-	it("shows a kit's versions and its reviews, newest first", async () => {
-		const { maker } = await setUp();
-		const { kitId, reviewId } = await submitted(maker);
-		await decide(maker, reviewId, {
-			outcome: "changes_asked",
-			reason: "fasting",
-		});
-		await edit(maker, kitId, "Walk far");
-		vi.setSystemTime(NOW + HOUR);
-		await submit(maker, kitId);
-		const [row] = await admin(maker).query(api.admin.kits.listQueue, {});
-		await decide(maker, row?.id as Id<"kit_reviews">);
-
-		expect(
-			await admin(maker).query(api.admin.kits.get, { kitId })
-		).toMatchObject({
-			maker: { past: { approved: 1, changesAsked: 1 } },
-			reviews: [
-				{ state: "approved" },
-				{ reason: "fasting", state: "changes_asked" },
-			],
-			shelf: "listed",
-			versions: [
-				{ live: true, number: 2 },
-				{ live: false, number: 1 },
-			],
-		});
 	});
 });

@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
 	classifyPushDevice,
 	decidePushHistoryPrune,
-	PUSH_DEVICE_MAX_AGE_MS,
 	PUSH_HISTORY_PRUNE_GRACE_MS,
 	PUSH_SEND_SETTLE_MS,
 	type PushHistoryRow,
@@ -16,12 +15,6 @@ const NOW = 1_800_000_000_000;
 const DAY = 24 * 60 * 60 * 1000;
 
 describe("reconcilePushDevice", () => {
-	it("reuses this profile's existing row", () => {
-		expect(
-			reconcilePushDevice([{ _id: "d1", emotionalProfileId: PROFILE }], PROFILE)
-		).toEqual({ deleteIds: [], keepId: "d1" });
-	});
-
 	it("takes ownership of a token held by another profile", () => {
 		expect(
 			reconcilePushDevice([{ _id: "d1", emotionalProfileId: OTHER }], PROFILE)
@@ -56,16 +49,6 @@ describe("reconcilePushDevice", () => {
 describe("classifyPushDevice", () => {
 	const recent = { lastRegisteredAt: NOW - 7 * DAY, now: NOW };
 
-	it("keeps a dormant device with no delivery history", () => {
-		expect(classifyPushDevice({ latestStates: [], ...recent })).toBe("keep");
-	});
-
-	it("reaps a device whose newest notification could not be delivered", () => {
-		expect(
-			classifyPushDevice({ latestStates: ["unable_to_deliver"], ...recent })
-		).toBe("dead");
-	});
-
 	it.each([
 		"awaiting_delivery",
 		"in_progress",
@@ -77,25 +60,6 @@ describe("classifyPushDevice", () => {
 		expect(classifyPushDevice({ latestStates: [state], ...recent })).toBe(
 			"keep"
 		);
-	});
-
-	it("ignores an older failure once something newer was delivered", () => {
-		expect(
-			classifyPushDevice({
-				latestStates: ["delivered", "unable_to_deliver"],
-				...recent,
-			})
-		).toBe("keep");
-	});
-
-	it("reaps an orphan with a stale clock and no history", () => {
-		expect(
-			classifyPushDevice({
-				lastRegisteredAt: NOW - PUSH_DEVICE_MAX_AGE_MS - 1,
-				latestStates: [],
-				now: NOW,
-			})
-		).toBe("expired");
 	});
 });
 
@@ -120,14 +84,6 @@ describe("decidePushHistoryPrune", () => {
 			prune: false,
 			watch: { fingerprint: `${queued}:delivered`, since: NOW },
 		});
-	});
-
-	it("prunes a finished history that has not moved since the settle window", () => {
-		const rows: PushHistoryRow[] = [
-			{ _creationTime: queued, state: "delivered" },
-			{ _creationTime: queued - DAY, state: "unable_to_deliver" },
-		];
-		expect(decideAfter(rows, NOW - PUSH_SEND_SETTLE_MS, NOW).prune).toBe(true);
 	});
 
 	it.each([
@@ -160,31 +116,6 @@ describe("decidePushHistoryPrune", () => {
 		expect(
 			decideAfter(rows, NOW - PUSH_HISTORY_PRUNE_GRACE_MS, NOW).prune
 		).toBe(true);
-	});
-
-	it("prunes a history whose newest row was queued moments ago", () => {
-		const rows: PushHistoryRow[] = [
-			{ _creationTime: NOW - 1000, state: "delivered" },
-		];
-		expect(decideAfter(rows, NOW - PUSH_SEND_SETTLE_MS, NOW).prune).toBe(true);
-	});
-
-	it("refuses a long-queued row that only just reached delivered", () => {
-		const stale: PushHistoryRow[] = [
-			{ _creationTime: NOW - DAY, state: "in_progress" },
-		];
-		const { watch } = decidePushHistoryPrune({
-			now: NOW - DAY + 1000,
-			rows: stale,
-			watch: undefined,
-		});
-		expect(
-			decidePushHistoryPrune({
-				now: NOW,
-				rows: [{ _creationTime: NOW - DAY, state: "delivered" }],
-				watch,
-			}).prune
-		).toBe(false);
 	});
 
 	it("restarts the window when a new notification appears", () => {

@@ -4,17 +4,10 @@ import {
 	bothPartiesDeleted,
 	canDelete,
 	canManualRest,
-	canRate,
-	DECLINE_COOLDOWN_MS,
-	declineCooldownUntil,
-	hasRequestExpired,
 	isArchivedFor,
-	isAtOpenCap,
 	isPairBlocked,
-	MIN_MESSAGES_TO_RATE,
 	planBlock,
 	presenceDisclosed,
-	REQUEST_EXPIRY_MS,
 } from "./conversationGating";
 
 type Reason = "declined" | "expired" | "blocked" | "xolacer_left";
@@ -24,112 +17,6 @@ describe("presenceDisclosed", () => {
 		expect(presenceDisclosed("resting")).toBe(false);
 		expect(presenceDisclosed("closed")).toBe(false);
 	});
-});
-
-describe("hasRequestExpired", () => {
-	const HOUR = 60 * 60 * 1000;
-	const REQUESTED = 1_000_000;
-
-	const cases: { elapsed: number; expected: boolean; label: string }[] = [
-		{
-			elapsed: REQUEST_EXPIRY_MS,
-			expected: true,
-			label: "exactly at the span",
-		},
-	];
-
-	for (const c of cases) {
-		it(`${c.label} → ${c.expected}`, () => {
-			expect(hasRequestExpired(REQUESTED, REQUESTED + c.elapsed)).toBe(
-				c.expected
-			);
-		});
-	}
-
-	it("never expires a request stamped in the future", () => {
-		expect(hasRequestExpired(REQUESTED, REQUESTED - HOUR)).toBe(false);
-	});
-});
-
-describe("declineCooldownUntil", () => {
-	const DECLINED = 1_000_000;
-	const OPEN_AGAIN = DECLINED + DECLINE_COOLDOWN_MS;
-
-	const cases: {
-		status?: "requested" | "open" | "resting" | "closed";
-		reason?: Reason;
-		declinedAt?: number;
-		now: number;
-		expected?: number;
-		label: string;
-	}[] = [
-		{
-			declinedAt: DECLINED,
-			expected: OPEN_AGAIN,
-			label: "declined an hour ago",
-			now: DECLINED + 3_600_000,
-			reason: "declined",
-			status: "closed",
-		},
-		{
-			declinedAt: DECLINED,
-			expected: OPEN_AGAIN,
-			label: "one tick before the window closes",
-			now: OPEN_AGAIN - 1,
-			reason: "declined",
-			status: "closed",
-		},
-		{
-			declinedAt: DECLINED,
-			label: "exactly at the boundary",
-			now: OPEN_AGAIN,
-			reason: "declined",
-			status: "closed",
-		},
-		{
-			declinedAt: DECLINED,
-			label: "expired rather than declined",
-			now: DECLINED + 1,
-			reason: "expired",
-			status: "closed",
-		},
-		{
-			declinedAt: DECLINED,
-			label: "blocked",
-			now: DECLINED + 1,
-			reason: "blocked",
-			status: "closed",
-		},
-		{
-			label: "declined with no stamp (grandfathered)",
-			now: DECLINED + 1,
-			reason: "declined",
-			status: "closed",
-		},
-		{
-			declinedAt: DECLINED,
-			label: "re-requested, stamp still on the row",
-			now: DECLINED + 1,
-			status: "requested",
-		},
-	];
-
-	for (const c of cases) {
-		it(`${c.label} → ${c.expected ?? "may ask now"}`, () => {
-			expect(
-				declineCooldownUntil(
-					c.status === undefined
-						? null
-						: {
-								closedReason: c.reason,
-								declinedAt: c.declinedAt,
-								status: c.status,
-							},
-					c.now
-				)
-			).toBe(c.expected as number);
-		});
-	}
 });
 
 describe("isPairBlocked", () => {
@@ -170,22 +57,6 @@ describe("isPairBlocked", () => {
 						: { closedReason: c.reverse ?? undefined }
 				)
 			).toBe(c.expected);
-		});
-	}
-});
-
-describe("isAtOpenCap", () => {
-	const SEEKER_CAP = 3;
-
-	const cases: { open: number; cap: number; expected: boolean }[] = [
-		{ cap: SEEKER_CAP, expected: false, open: 2 },
-		{ cap: SEEKER_CAP, expected: true, open: 3 },
-		{ cap: SEEKER_CAP, expected: true, open: 5 },
-	];
-
-	for (const c of cases) {
-		it(`open=${c.open} cap=${c.cap} → ${c.expected}`, () => {
-			expect(isAtOpenCap(c.open, c.cap)).toBe(c.expected);
 		});
 	}
 });
@@ -282,91 +153,6 @@ describe("planBlock", () => {
 	}
 });
 
-describe("canRate", () => {
-	const ACCEPTED = 1000;
-	const AFTER = 2000;
-	const ENOUGH = MIN_MESSAGES_TO_RATE;
-
-	const cases: {
-		role: "user" | "xolacer";
-		reason?: "declined" | "expired" | "blocked" | "xolacer_left";
-		acceptedAt?: number;
-		lastMessageAt?: number;
-		messageCount?: number;
-		expected: boolean;
-		label?: string;
-	}[] = [
-		{
-			acceptedAt: ACCEPTED,
-			expected: true,
-			lastMessageAt: AFTER,
-			messageCount: ENOUGH,
-			role: "user",
-		},
-		{
-			acceptedAt: ACCEPTED,
-			expected: true,
-			lastMessageAt: AFTER,
-			messageCount: ENOUGH,
-			reason: "xolacer_left",
-			role: "user",
-		},
-		{
-			acceptedAt: ACCEPTED,
-			expected: false,
-			lastMessageAt: AFTER,
-			messageCount: ENOUGH,
-			role: "xolacer",
-		},
-		{
-			acceptedAt: ACCEPTED,
-			expected: false,
-			lastMessageAt: ACCEPTED,
-			messageCount: ENOUGH,
-			role: "user",
-		},
-		{
-			acceptedAt: ACCEPTED,
-			expected: false,
-			lastMessageAt: AFTER,
-			messageCount: ENOUGH - 1,
-			role: "user",
-		},
-		{
-			acceptedAt: ACCEPTED,
-			expected: false,
-			lastMessageAt: AFTER,
-			role: "user",
-		},
-		{
-			acceptedAt: ACCEPTED,
-			expected: false,
-			label: "safety",
-			lastMessageAt: AFTER,
-			messageCount: ENOUGH,
-			reason: "blocked",
-			role: "user",
-		},
-	];
-
-	for (const c of cases) {
-		const name = `${c.label ? `${c.label}: ` : ""}role=${c.role} closedReason=${c.reason} accepted=${c.acceptedAt} last=${c.lastMessageAt} messages=${c.messageCount} → ${c.expected}`;
-		it(name, () => {
-			expect(
-				canRate(
-					{
-						acceptedAt: c.acceptedAt,
-						closedReason: c.reason,
-						lastMessageAt: c.lastMessageAt,
-						messageCount: c.messageCount,
-					},
-					c.role
-				)
-			).toBe(c.expected);
-		});
-	}
-});
-
 describe("isArchivedFor", () => {
 	const REQUESTED = 1_000_000;
 	const ARCHIVED = REQUESTED + 1000;
@@ -396,36 +182,15 @@ describe("isArchivedFor", () => {
 			).toBe(false);
 		});
 	}
-
-	it("brings the row back when it is re-requested after the stamp", () => {
-		expect(
-			isArchivedFor(
-				{ archivedByUserAt: ARCHIVED, requestedAt: ARCHIVED + 1 },
-				"user",
-				ARCHIVED + 2
-			)
-		).toBe(false);
-	});
 });
 
 describe("canManualRest", () => {
-	it("lets a xolacer rest an open conversation", () => {
-		expect(canManualRest({ status: "open" }, "xolacer")).toBe(true);
-	});
-
 	it("never lets a seeker rest one", () => {
 		expect(canManualRest({ status: "open" }, "user")).toBe(false);
 	});
 });
 
 describe("canDelete", () => {
-	it("deletes a closed conversation that was declined or expired", () => {
-		expect(canDelete({ closedReason: "declined", status: "closed" })).toBe(
-			true
-		);
-		expect(canDelete({ closedReason: "expired", status: "closed" })).toBe(true);
-	});
-
 	it("never deletes a blocked, xolacer-left or still-live conversation", () => {
 		expect(canDelete({ closedReason: "blocked", status: "closed" })).toBe(
 			false

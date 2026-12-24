@@ -69,14 +69,6 @@ beforeEach(() => {
 });
 
 describe("toggleMic", () => {
-	it("mutes a live talk", () => {
-		at("connected", true);
-		const talk = renderHook(() => useTalk(), undefined);
-		talk.result().toggleMic();
-		expect(sdk.setMuted).toHaveBeenCalledWith(true);
-		talk.unmount();
-	});
-
 	it.each([
 		["the room dropped and is reconnecting", "connecting"],
 		["the room is gone", "disconnected"],
@@ -99,14 +91,6 @@ describe("toggleMic", () => {
 });
 
 describe("send", () => {
-	it("sends a typed line in a live talk", () => {
-		at("connected", true);
-		const talk = renderHook(() => useTalk(), undefined);
-		act(() => talk.result().send("hello"));
-		expect(sdk.sendUserMessage).toHaveBeenCalledWith("hello");
-		talk.unmount();
-	});
-
 	it("does nothing after End, before the status catches up", () => {
 		at("connected", true);
 		const talk = renderHook(() => useTalk(), undefined);

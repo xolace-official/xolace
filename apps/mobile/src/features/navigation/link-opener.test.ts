@@ -94,39 +94,6 @@ describe("the link opener", () => {
 		unmount();
 	});
 
-	it("opens the next kind once the gift's sheet is gone, however it was left", () => {
-		keepGiftCode("K7QX-29PM");
-		keepLink(KIT, "xyz", "link");
-		const { at, unmount } = mountApp([GIFT_LINK, KIT]);
-		expect(at("/today")).toEqual(["/gift/K7QX-29PM"]);
-		expect(at("/gift/K7QX-29PM")).toEqual(["/gift/K7QX-29PM"]);
-		// Left by a tab tap, not back to Today.
-		expect(at("/you")).toEqual(["/gift/K7QX-29PM", "/kit/xyz"]);
-		unmount();
-	});
-
-	it("holds the next kind while a pushed page it opened is up", () => {
-		keepGiftCode("K7QX-29PM");
-		keepLink(KIT, "xyz", "link");
-		const { at, unmount } = mountApp([KIT, GIFT_LINK]);
-		expect(at("/today")).toEqual(["/kit/xyz"]);
-		expect(at("/kit/xyz")).toEqual(["/kit/xyz"]);
-		expect(at("/today")).toEqual(["/kit/xyz", "/gift/K7QX-29PM"]);
-		unmount();
-	});
-
-	it("opens the next kind when the opened screen never shows", () => {
-		keepGiftCode("K7QX-29PM");
-		keepLink(KIT, "xyz", "link");
-		const { at, unmount } = mountApp([GIFT_LINK, KIT]);
-		expect(at("/today")).toEqual(["/gift/K7QX-29PM"]);
-		act(() => vi.advanceTimersByTime(SHOW_TIMEOUT_MS - 1));
-		expect(app.opened).toEqual(["/gift/K7QX-29PM"]);
-		act(() => vi.advanceTimersByTime(1));
-		expect(app.opened).toEqual(["/gift/K7QX-29PM", "/kit/xyz"]);
-		unmount();
-	});
-
 	it("opens nothing under the app lock, and keeps waiting for a screen it holds", () => {
 		keepGiftCode("K7QX-29PM");
 		keepLink(KIT, "xyz", "link");

@@ -34,7 +34,7 @@ export function giftCodeFromLink(path: string): string | undefined {
  * button passes `referrer=gift_<code>`, so an install from a gift page knows
  * its gift. Undefined for an organic install or any other campaign.
  */
-export function giftCodeFromReferrer(
+function giftCodeFromReferrer(
 	referrer: string | null | undefined
 ): string | undefined {
 	const code = referrerValue(referrer ?? "", "gift");

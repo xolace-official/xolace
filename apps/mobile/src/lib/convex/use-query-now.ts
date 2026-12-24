@@ -33,7 +33,7 @@ export function useQueryUtcDay(): number {
 }
 
 /** When `queryNow(stepMs)` next changes after `at`. */
-export function nextQueryNow(stepMs: number, at = Date.now()): number {
+function nextQueryNow(stepMs: number, at = Date.now()): number {
 	const nextStep = (Math.floor(at / stepMs) + 1) * stepMs;
 	const midnight = new Date(at);
 	midnight.setHours(24, 0, 0, 0);

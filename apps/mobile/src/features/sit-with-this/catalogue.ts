@@ -23,7 +23,7 @@ const PATTERN: Record<
 
 const SLOT = /\{\{(\w+)\}\}/g;
 
-export function resolveContent(step: CatalogueStep, slots: Slots): string {
+function resolveContent(step: CatalogueStep, slots: Slots): string {
 	const keys = step.slotKeys ?? [];
 	if (keys.length === 0) {
 		return step.content;

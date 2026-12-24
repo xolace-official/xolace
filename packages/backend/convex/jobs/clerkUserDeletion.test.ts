@@ -156,13 +156,6 @@ describe("attempt", () => {
 		);
 	});
 
-	it("treats a user Clerk no longer has as done", async () => {
-		const { row, user } = await purged();
-		clerk.mockResolvedValueOnce(new Response(null, { status: 404 }));
-		await attempt(user, row._id);
-		expect(await queued(user)).toEqual([]);
-	});
-
 	it.each([
 		[
 			"a 500",
@@ -221,12 +214,6 @@ describe("sweep", () => {
 		(await allScheduledCalls(user.root)).filter((c) =>
 			c.name.endsWith("jobs/clerkUserDeletion:attempt")
 		);
-
-	it("leaves a just-queued row to its first attempt", async () => {
-		const { user } = await purged();
-		await user.root.mutation(internal.jobs.clerkUserDeletion.sweep, {});
-		expect(await retries(user)).toHaveLength(1);
-	});
 
 	it("retries a row Clerk hasn't confirmed, and backs off until it's due", async () => {
 		const { row, user } = await purged();

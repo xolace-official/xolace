@@ -27,7 +27,7 @@ function start() {
 		.catch(() => undefined);
 }
 
-export function subscribeOSReducedMotion(listener: () => void): () => void {
+function subscribeOSReducedMotion(listener: () => void): () => void {
 	start();
 	listeners.add(listener);
 	return () => {
@@ -35,7 +35,7 @@ export function subscribeOSReducedMotion(listener: () => void): () => void {
 	};
 }
 
-export const liveOSReducedMotion = (): boolean | null => live;
+const liveOSReducedMotion = (): boolean | null => live;
 
 export function useOSReducedMotion(): boolean {
 	const atLaunch = useReducedMotionAtLaunch();

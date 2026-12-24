@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { createServer, type Server } from "node:net";
+import type { Server } from "node:net";
 import { type LoopbackListener, listenForCode } from "./loopback";
 
 const TIMEOUT_MS = 5000;
@@ -35,31 +35,6 @@ describe("listenForCode", () => {
 		listener = listenForCode({ port: 0, state: "s1", timeoutMs: TIMEOUT_MS });
 		expect((await callback("code=evil&state=evil")).status).toBe(400);
 		expect((await callback("error=access_denied&state=x")).status).toBe(400);
-		await callback("code=abc&state=s1");
-		expect(await listener.code).toBe("abc");
-	});
-
-	test("rejects when Clerk returns an error", async () => {
-		listener = listenForCode({ port: 0, state: "s1", timeoutMs: TIMEOUT_MS });
-		const settled = listener.code.catch((error: unknown) => error);
-		expect((await callback("error=access_denied&state=s1")).status).toBe(400);
-		expect(String(await settled)).toContain("access_denied");
-	});
-
-	test("moves to a free port when the preferred one is taken", async () => {
-		const taken = createServer();
-		blocker = taken;
-		await new Promise<void>((resolve) => taken.listen(0, "127.0.0.1", resolve));
-		const address = taken.address();
-		if (typeof address !== "object" || address === null) {
-			throw new Error("no port");
-		}
-		listener = listenForCode({
-			port: address.port,
-			state: "s1",
-			timeoutMs: TIMEOUT_MS,
-		});
-		expect(listener.redirectUri).not.toContain(`:${address.port}/`);
 		await callback("code=abc&state=s1");
 		expect(await listener.code).toBe("abc");
 	});

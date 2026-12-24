@@ -22,7 +22,7 @@ const SHORT_DATE = new Intl.DateTimeFormat(undefined, {
 	month: "short",
 });
 
-export function lookOf(card: FollowUpCard): FollowUpLook {
+function lookOf(card: FollowUpCard): FollowUpLook {
 	const from = COPY.followUps.from(WEEKDAY.format(card.createdAt));
 	switch (card.status) {
 		case "ready":

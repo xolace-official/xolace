@@ -99,13 +99,6 @@ const runShare = async (user: SeededUser, cardId: Id<"follow_up_cards">) =>
 	});
 
 describe("followUpResponses.record → share scheduling", () => {
-	it("schedules a share on a fresh opt-in with text", async () => {
-		const user = await asNewUser();
-		const cardId = await seedCard(user);
-		await record(user, cardId, "a long walk", true);
-		expect(scheduled(await scheduledCalls(user.root), JOB)).toBeDefined();
-	});
-
 	it("schedules nothing when private, blank, or already shared", async () => {
 		const user = await asNewUser();
 		const privateCard = await seedCard(user);

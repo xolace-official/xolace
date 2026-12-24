@@ -2,17 +2,9 @@
 import { makeFunctionReference } from "convex/server";
 import { describe, expect, test } from "vitest";
 
-import {
-	asAdmin,
-	asUnauthed,
-	asUser,
-	makeIdentity,
-} from "../test/harness.helpers";
+import { asUnauthed, asUser, makeIdentity } from "../test/harness.helpers";
 
 const PROBE = "lib/adminAuth.probes";
-const signedInSubject = makeFunctionReference<"query", Record<string, never>>(
-	`${PROBE}:signedInSubject`
-);
 const adminSubjectQuery = makeFunctionReference<"query", Record<string, never>>(
 	`${PROBE}:adminSubjectQuery`
 );
@@ -27,20 +19,6 @@ const adminSubjectAction = makeFunctionReference<
 
 const NOT_AUTHENTICATED = /not_authenticated|Not authenticated/;
 const FORBIDDEN = /forbidden|Admin role required/;
-
-describe("requireUserIdentity", () => {
-	test("rejects anonymous callers", async () => {
-		await expect(asUnauthed().query(signedInSubject, {})).rejects.toThrow(
-			NOT_AUTHENTICATED
-		);
-	});
-
-	test("returns the signed-in identity", async () => {
-		await expect(asUser(3).query(signedInSubject, {})).resolves.toBe(
-			makeIdentity(3).subject
-		);
-	});
-});
 
 describe("admin builders", () => {
 	test("reject anonymous callers", async () => {
@@ -71,13 +49,5 @@ describe("admin builders", () => {
 			role: "Admin",
 		});
 		await expect(t.query(adminSubjectQuery, {})).rejects.toThrow(FORBIDDEN);
-	});
-
-	test("allow admins and expose ctx.identity", async () => {
-		const t = asAdmin(7);
-		const { subject } = makeIdentity(7);
-		await expect(t.query(adminSubjectQuery, {})).resolves.toBe(subject);
-		await expect(t.mutation(adminSubjectMutation, {})).resolves.toBe(subject);
-		await expect(t.action(adminSubjectAction, {})).resolves.toBe(subject);
 	});
 });

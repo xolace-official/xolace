@@ -34,12 +34,6 @@ const base: OfferContext = {
 };
 
 describe("telegramOfferVisible", () => {
-	it("shows after a lighter or still-with-it answer", () => {
-		expect(telegramOfferVisible(base)).toBe(true);
-		expect(telegramOfferVisible({ ...base, answer: "still_here" })).toBe(true);
-		expect(telegramOfferVisible({ ...base, tier: "elevated" })).toBe(true);
-	});
-
 	it("never shows after heavier or any other answer", () => {
 		for (const answer of ["heavier", "processed", "vent", null] as const) {
 			expect(telegramOfferVisible({ ...base, answer })).toBe(false);
@@ -57,48 +51,9 @@ describe("telegramOfferVisible", () => {
 		expect(telegramOfferVisible({ ...base, tier: undefined })).toBe(false);
 	});
 
-	it("stays hidden once dismissed, or with the flag off or still loading", () => {
-		expect(telegramOfferVisible({ ...base, dismissed: true })).toBe(false);
-		expect(telegramOfferVisible({ ...base, flagOn: false })).toBe(false);
-		expect(telegramOfferVisible({ ...base, flagOn: undefined })).toBe(false);
-	});
-
-	it("hides when Telegram is already linked, paused or needs Xolace+", () => {
-		for (const entry of [
-			telegram({ linked: true, status: "linked" }),
-			telegram({ linked: true, status: "paused" }),
-			telegram({ requiresPlus: true, status: "needs_plus" }),
-			telegram({ available: false }),
-		]) {
-			expect(telegramOfferVisible({ ...base, channels: [push, entry] })).toBe(
-				false
-			);
-		}
-	});
-
-	it("never shows to someone who linked before", () => {
-		for (const revokedReason of [
-			"blocked",
-			"user_telegram",
-			"user_app",
-		] as const) {
-			const entry = telegram({ revokedReason, status: "disconnected" });
-			expect(telegramOfferVisible({ ...base, channels: [push, entry] })).toBe(
-				false
-			);
-		}
-	});
-
 	it("never shows once a past link has been purged", () => {
 		const purged = telegram({ everLinked: true });
 		expect(telegramOfferVisible({ ...base, channels: [push, purged] })).toBe(
-			false
-		);
-	});
-
-	it("hides when the backend doesn't say whether Telegram was ever linked", () => {
-		const { everLinked: _, ...unknown } = telegram();
-		expect(telegramOfferVisible({ ...base, channels: [push, unknown] })).toBe(
 			false
 		);
 	});

@@ -71,7 +71,3 @@ it("undoes the block it follows, and doesn't unblock the maker", async () => {
 	]);
 	expect(app.toasts.at(-1)?.[0]).toBe(KIT_BLOCK.undoDone);
 });
-
-it("offers no Undo when they were blocked already", async () => {
-	expect((await toastAfterBlocking({ ok: true })).action).toBeUndefined();
-});

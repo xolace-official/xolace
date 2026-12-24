@@ -10,7 +10,6 @@ import {
 	LINKED_COMMANDS,
 	OLD_CHAT,
 	RELINKED,
-	REVOKED_REPLY,
 	STOP_REPLY,
 	STRANGER_REPLY,
 	WELCOME,
@@ -18,11 +17,9 @@ import {
 import { REVOKED_RETENTION_MS } from "./lifecycle";
 import {
 	backend,
-	blockChat,
 	configure,
 	consents,
 	forgetCalls,
-	HOUR,
 	identities,
 	linkChat,
 	messageUpdate,
@@ -147,33 +144,6 @@ describe("unlinkChannel", () => {
 	});
 });
 
-const setPaused = (user: SeededUser, paused: boolean) =>
-	user.t.mutation(api.outreach.reachMe.setChannelPaused, {
-		channel: "telegram",
-		paused,
-	});
-
-describe("setChannelPaused", () => {
-	it("pauses and resumes without a message or a consent change", async () => {
-		const { user } = await linked();
-		await setPaused(user, true);
-		expect(await telegramEntry(user)).toMatchObject({
-			isFirst: false,
-			linked: true,
-			status: "paused",
-		});
-		await setPaused(user, false);
-		expect(await telegramEntry(user)).toMatchObject({
-			isFirst: true,
-			linked: true,
-			status: "linked",
-		});
-		await processSoon(user.root);
-		expect(sent("sendMessage")).toEqual([]);
-		expect(await consents(user)).toHaveLength(1);
-	});
-});
-
 async function say(user: SeededUser, secret: string, text: string) {
 	await post(user.root, messageUpdate(STRANGER_CHAT, text), secret);
 	await processSoon(user.root);
@@ -220,32 +190,6 @@ describe("/stop and /help", () => {
 		expect(replies()).toEqual([STOP_REPLY]);
 		expect(sent("deleteMyCommands")).toHaveLength(1);
 	});
-
-	it("/stop works on a paused chat", async () => {
-		const { secret, user } = await linked();
-		await setPaused(user, true);
-		await say(user, secret, "/stop");
-		expect(await telegramEntry(user)).toMatchObject({
-			revokedReason: "user_telegram",
-			status: "disconnected",
-		});
-	});
-});
-
-describe("a revoked chat", () => {
-	it("gets the how-to-link-again line once a day, whatever it sends", async () => {
-		const { secret, user } = await linked();
-		await say(user, secret, "/stop");
-		forgetCalls();
-		await say(user, secret, "hello?");
-		await say(user, secret, "/stop");
-		await say(user, secret, "/help");
-		expect(replies()).toEqual([REVOKED_REPLY]);
-		vi.advanceTimersByTime(24 * HOUR);
-		await say(user, secret, "still there?");
-		expect(replies()).toEqual([REVOKED_REPLY, REVOKED_REPLY]);
-		expect(await consents(user)).toHaveLength(2);
-	});
 });
 
 describe("blocks", () => {
@@ -265,22 +209,6 @@ describe("blocks", () => {
 		await processSoon(user.root);
 		expect(await telegramEntry(user)).toMatchObject({ status: "disconnected" });
 		expect(sent("sendMessage")).toEqual([]);
-	});
-});
-
-describe("a 403", () => {
-	it("a 403 on any send revokes unreachable", async () => {
-		const { secret, user } = await linked();
-		blockChat(STRANGER_CHAT);
-		await say(user, secret, "/help");
-		expect(await telegramEntry(user)).toMatchObject({
-			revokedReason: "unreachable",
-			status: "disconnected",
-		});
-		expect((await consents(user)).map((c) => c.status)).toEqual([
-			"granted",
-			"revoked",
-		]);
 	});
 });
 

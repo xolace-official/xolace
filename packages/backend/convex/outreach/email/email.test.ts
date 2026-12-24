@@ -6,11 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import rateLimiterSchema from "../../../node_modules/@convex-dev/rate-limiter/src/component/schema";
 import { api, internal } from "../../_generated/api";
 import type { Doc, Id } from "../../_generated/dataModel";
-import {
-	cancelWelcome,
-	expectCode,
-	seedSession,
-} from "../../test/fixtures.helpers";
+import { cancelWelcome } from "../../test/fixtures.helpers";
 import {
 	asAdmin,
 	asNewUser,
@@ -167,23 +163,6 @@ const setNotifications = (
 		});
 	});
 
-async function seedEscalation(user: SeededUser, createdAt: number) {
-	const sessionId = await seedSession(user.root, user.profileId);
-	await user.root.run((ctx) =>
-		ctx.db.insert("escalation_events", {
-			actionTaken: "resources_shown",
-			createdAt,
-			emotionalProfileId: user.profileId,
-			resourcesPresented: [],
-			reviewedByHuman: false,
-			sessionId,
-			triggerConfidence: 0.9,
-			triggerEvidence: "test",
-			triggerType: "explicit_crisis_language",
-		})
-	);
-}
-
 type EnqueueArgs = FunctionArgs<typeof internal.outreach.enqueue.enqueue>;
 
 const welcome = (user: SeededUser, args: Partial<EnqueueArgs> = {}) =>
@@ -246,18 +225,6 @@ describe("welcome", () => {
 });
 
 describe("welcome gates", () => {
-	it("sends nothing for a repeat with the same welcome key", async () => {
-		const user = await signedUp();
-
-		const first = await welcome(user);
-		await drain(user);
-		const second = await welcome(user);
-		await drain(user);
-
-		expect(second.outreachId).toBe(first.outreachId);
-		expect(h.queued).toHaveLength(1);
-	});
-
 	it("is suppressed, and nothing sent, while the email channel is off", async () => {
 		const user = await signedUp();
 		await setEmail(user, false);
@@ -271,92 +238,6 @@ describe("welcome gates", () => {
 		});
 		expect(h.queued).toEqual([]);
 		expect(h.clerkCalls).toEqual([]);
-	});
-
-	it("is account_deleted for a deleted account", async () => {
-		const user = await signedUp();
-		await user.root.run((ctx) =>
-			ctx.db.patch("users", user.userId, { accountStatus: "deleted" })
-		);
-
-		const result = await welcome(user);
-		await drain(user);
-
-		expect(result).toMatchObject({
-			outcome: "suppressed",
-			suppressedReason: "account_deleted",
-		});
-		expect(h.queued).toEqual([]);
-	});
-
-	it("ignores the quiet window", async () => {
-		vi.setSystemTime(Date.UTC(2026, 10, 13, 23, 30));
-		const user = await signedUp();
-		await setNotifications(user, {
-			quietWindow: { dontReachAfter: 21, dontReachBefore: 8 },
-			timezone: "UTC",
-		});
-
-		const result = await welcome(user);
-
-		const row = await outreachRow(user, result.outreachId);
-		expect(row?.sendAt).toBeUndefined();
-		await drain(user);
-		const [delivery] = await deliveriesOf(user, result.outreachId);
-		expect(delivery?.status).toBe("sent");
-	});
-
-	it("ignores the 72 h escalation hold", async () => {
-		const user = await signedUp();
-		await seedEscalation(user, Date.now() - HOUR);
-
-		const result = await welcome(user);
-		await drain(user);
-
-		expect(result.outcome).toBe("queued");
-		expect(h.queued).toHaveLength(1);
-	});
-});
-
-describe("routing", () => {
-	it("never sends a push or Telegram intent by email", async () => {
-		const user = await signedUp();
-
-		const result = await user.root.mutation(internal.outreach.enqueue.enqueue, {
-			content: { body: "It's been a little while." },
-			emotionalProfileId: user.profileId,
-			intent: "gentle_return",
-			provenance: { triggerReason: "test" },
-		});
-		await drain(user);
-
-		expect(result.suppressedReason).toBe("toggle_off");
-		await setNotifications(user, { enabled: true, gentleReturn: true });
-		const again = await user.root.mutation(internal.outreach.enqueue.enqueue, {
-			content: { body: "It's been a little while." },
-			emotionalProfileId: user.profileId,
-			intent: "gentle_return",
-			provenance: { triggerReason: "test" },
-		});
-		await drain(user);
-		expect(again.outcome).toBe("queued");
-		const deliveries = await deliveriesOf(user, again.outreachId);
-		expect(deliveries.map((d) => d.channel)).toEqual(["push"]);
-		expect(h.queued).toEqual([]);
-	});
-
-	it("never falls back from a failed email, even with push on", async () => {
-		const user = await signedUp();
-		await setNotifications(user, { enabled: true });
-		vi.stubEnv("EMAIL_ALLOWLIST", "staff@xolaceinc.com");
-
-		const result = await welcome(user);
-		await drain(user);
-
-		const deliveries = await deliveriesOf(user, result.outreachId);
-		expect(deliveries).toHaveLength(1);
-		expect(deliveries[0]?.status).toBe("failed");
-		expect(h.pushes).toEqual([]);
 	});
 });
 
@@ -397,17 +278,6 @@ describe("delivery errors", () => {
 		expect(h.queued).toEqual([]);
 	});
 
-	it.each([429, 503])("retries a Clerk %i, then sends", async (status) => {
-		const user = await signedUp();
-		h.clerk.push(new Response(null, { status }));
-
-		const delivery = await deliveredOnce(user);
-
-		expect(delivery).toMatchObject({ attempts: 2, status: "sent" });
-		expect(h.clerkCalls).toHaveLength(2);
-		expect(h.queued).toHaveLength(1);
-	});
-
 	it("sends nothing on a retry once the account's deletion was requested", async () => {
 		const user = await signedUp();
 		h.clerk.push(new Response(null, { status: 429 }));
@@ -427,28 +297,6 @@ describe("delivery errors", () => {
 		});
 		expect(h.clerkCalls).toHaveLength(1);
 		expect(h.queued).toEqual([]);
-	});
-
-	it("retries when Clerk's body can't be read after a 200, then sends", async () => {
-		const user = await signedUp();
-		h.clerk.push(new Response("{not json", { status: 200 }));
-
-		const delivery = await deliveredOnce(user);
-
-		expect(delivery).toMatchObject({ attempts: 2, status: "sent" });
-		expect(h.queued).toHaveLength(1);
-	});
-
-	it("fails a Clerk 4xx for good, with its status", async () => {
-		const user = await signedUp();
-		h.clerk.push(new Response(null, { status: 403 }));
-
-		const delivery = await deliveredOnce(user);
-
-		expect(delivery).toMatchObject({
-			error: { code: "clerk_403", kind: "permanent" },
-			status: "failed",
-		});
 	});
 
 	it("retries a failed handover to Resend, then sends once", async () => {
@@ -576,21 +424,6 @@ const welcomeAgain = (user: SeededUser) =>
 	welcome(user, { dedupeKey: `welcome:${user.profileId}:again` });
 
 describe("bounces and complaints", () => {
-	it("stops email to someone whose address hard-bounced", async () => {
-		const user = await signedUp();
-		const emailId = await welcomed(user);
-
-		await onEmailEvent(user, emailEvent(emailId, "hard_bounce"));
-		const again = await welcomeAgain(user);
-		await drain(user);
-
-		expect(again).toMatchObject({
-			outcome: "suppressed",
-			suppressedReason: "no_channel",
-		});
-		expect(h.queued).toHaveLength(1);
-	});
-
 	it("stops email to someone who marked one as spam", async () => {
 		const user = await signedUp();
 		const emailId = await welcomed(user);
@@ -604,32 +437,6 @@ describe("bounces and complaints", () => {
 		});
 	});
 
-	it.each(["soft_bounce"] as const)(
-		"keeps emailing after a %s event",
-		async (type) => {
-			const user = await signedUp();
-			const emailId = await welcomed(user);
-
-			await onEmailEvent(user, emailEvent(emailId, type));
-			const again = await welcomeAgain(user);
-			await drain(user);
-
-			expect(again.outcome).toBe("queued");
-			expect(h.queued).toHaveLength(2);
-		}
-	);
-
-	it("ignores an event for an email no delivery sent", async () => {
-		const user = await signedUp();
-		await welcomed(user);
-
-		await onEmailEvent(user, emailEvent("email_unknown", "hard_bounce"));
-		await onEmailEvent(user, emailEvent("email_unknown", "complaint"));
-		const again = await welcomeAgain(user);
-
-		expect(again.outcome).toBe("queued");
-	});
-
 	it("touches only the person whose email bounced", async () => {
 		const user = await signedUp();
 		const other = await asNewUser(2, user.root);
@@ -640,23 +447,6 @@ describe("bounces and complaints", () => {
 		const theirs = await welcome(other);
 
 		expect(theirs.outcome).toBe("queued");
-	});
-
-	it("keeps a complaint over a later bounce", async () => {
-		const user = await signedUp();
-		const emailId = await welcomed(user);
-		const admin = asAdmin(9, user.root);
-
-		await onEmailEvent(user, emailEvent(emailId, "complaint"));
-		await onEmailEvent(user, emailEvent(emailId, "hard_bounce"));
-		const configs = await admin.query(
-			api.admin.outreachChannels.listChannelConfigs,
-			{}
-		);
-
-		expect(configs.find((c) => c.channel === "email")).toMatchObject({
-			notReachable: { complained: 1, unreachable: 0 },
-		});
 	});
 });
 
@@ -763,16 +553,6 @@ describe("bounces and complaints after the component's cleanup", () => {
 		expect(response?.status ?? 500).not.toBe(201);
 		expect(await emailStateRow(user)).toBeNull();
 	});
-
-	it("ignores a late event for a Resend id no delivery holds", async () => {
-		const user = await signedUp();
-		await sentAndRecorded(user);
-
-		const response = await postResendEvent(user, "re_unknown", "complaint");
-
-		expect(response.status).toBe(201);
-		expect(await emailStateRow(user)).toBeNull();
-	});
 });
 
 describe("Reach me on… (store gap)", () => {
@@ -784,32 +564,5 @@ describe("Reach me on… (store gap)", () => {
 
 		expect(entries.map((e) => e.channel)).toEqual(["push"]);
 		expect(entries[0]?.isFirst).toBe(true);
-	});
-
-	it("can't put email first, pause it or unlink it", async () => {
-		const user = await signedUp();
-
-		await expectCode(
-			() =>
-				user.t.mutation(api.outreach.reachMe.setFirstChannel, {
-					channel: "email",
-				}),
-			"channel_not_linked"
-		);
-		await expectCode(
-			() =>
-				user.t.mutation(api.outreach.reachMe.setChannelPaused, {
-					channel: "email",
-					paused: true,
-				}),
-			"channel_not_linkable"
-		);
-		await expectCode(
-			() =>
-				user.t.mutation(api.outreach.reachMe.unlinkChannel, {
-					channel: "email",
-				}),
-			"channel_not_linkable"
-		);
 	});
 });

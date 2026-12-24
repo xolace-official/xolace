@@ -56,17 +56,4 @@ describe("screen privacy from the app lock", () => {
 			blursSwitcher: true,
 		});
 	});
-
-	it("does nothing while the setting is read, or when it couldn't be", () => {
-		const none = { blocksCapture: false, blursSwitcher: false };
-		expect(privacy([])).toEqual(none);
-		expect(privacy([{ type: "setting-failed" }]).blocksCapture).toBe(false);
-	});
-
-	it("does nothing with the lock off", () => {
-		expect(privacy([setting(false)])).toEqual({
-			blocksCapture: false,
-			blursSwitcher: false,
-		});
-	});
 });

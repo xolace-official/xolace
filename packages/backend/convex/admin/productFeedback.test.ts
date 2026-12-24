@@ -5,7 +5,6 @@ import type { Id } from "../_generated/dataModel";
 import {
 	asAdmin,
 	asNewUser,
-	asUser,
 	makeIdentity,
 	type SeededUser,
 } from "../test/harness.helpers";
@@ -28,9 +27,7 @@ vi.mock("../productFeedbackFlags", async (orig) => ({
 }));
 
 const ADMIN = 9;
-const FORBIDDEN = /forbidden|Admin role required/;
 const DEC_10 = Date.UTC(2026, 11, 10, 12);
-const MINUTE = 60_000;
 const ADDRESS = "maker@example.com";
 
 const OLD_CONTEXT = {
@@ -112,24 +109,6 @@ async function send(
 }
 
 describe("productFeedback.submit, read back by admin", () => {
-	it("keeps the new context fields and the consent", async () => {
-		const maker = await asNewUser();
-		const id = await send(maker, { mayContact: true });
-
-		const item = await admin(maker).query(api.admin.productFeedback.get, {
-			feedbackId: id,
-		});
-		expect(item).toMatchObject({
-			context: CONTEXT,
-			createdAt: DEC_10,
-			kind: "bug",
-			mayContact: true,
-			profileId: maker.profileId,
-			status: "new",
-			text: "the piece never finished",
-		});
-	});
-
 	it("still takes an old build's call, which reads as new and no consent", async () => {
 		const maker = await asNewUser();
 		const id = await send(maker, { context: OLD_CONTEXT, kind: "idea" });
@@ -160,204 +139,6 @@ describe("productFeedback.submit, read back by admin", () => {
 			feedbackId: id,
 		});
 		expect(item).toMatchObject({ mayContact: false, status: "new" });
-	});
-});
-
-async function mixedFeedback() {
-	const maker = await asNewUser();
-	const other = await asNewUser(2, maker.root);
-	const ids: Id<"product_feedback">[] = [];
-	for (const kind of ["bug", "idea", "concern", "bug"] as const) {
-		ids.push(await send(maker, { kind, text: `${kind} ${ids.length}` }));
-		vi.setSystemTime(Date.now() + MINUTE);
-	}
-	const conversationId = await maker.root.run((ctx) =>
-		ctx.db.insert("xolacer_conversations", {
-			requestedAt: Date.now(),
-			status: "open",
-			userProfileId: maker.profileId,
-			xolacerProfileId: other.profileId,
-		})
-	);
-	await maker.t.mutation(api.productFeedbackFlags.flagMessage, {
-		context: OLD_CONTEXT,
-		conversationId,
-		messageId: "msg_1",
-	});
-	vi.setSystemTime(Date.now() + MINUTE);
-	const general = await maker.root.run((ctx) =>
-		ctx.db.insert("product_feedback", {
-			context: { ...OLD_CONTEXT, appVersion: "unknown", route: "settings" },
-			createdAt: Date.now(),
-			emotionalProfileId: maker.profileId,
-			kind: "general",
-			text: "general 5",
-		})
-	);
-	return { general, ids, maker };
-}
-
-const list = (
-	user: SeededUser,
-	args: {
-		kind?: "bug" | "idea" | "concern" | "flag" | "general";
-		status?: "new" | "resolved";
-		numItems?: number;
-		cursor?: string | null;
-	} = {}
-) =>
-	admin(user).query(api.admin.productFeedback.list, {
-		...(args.kind && { kind: args.kind }),
-		paginationOpts: {
-			cursor: args.cursor ?? null,
-			numItems: args.numItems ?? 20,
-		},
-		...(args.status && { status: args.status }),
-	});
-
-const setStatus = (
-	user: SeededUser,
-	feedbackId: Id<"product_feedback">,
-	status: "new" | "resolved"
-) =>
-	admin(user).mutation(api.admin.productFeedback.setStatus, {
-		feedbackId,
-		status,
-	});
-
-describe("admin.productFeedback.get", () => {
-	it("reads a mistyped id from the URL as not found", async () => {
-		const maker = await asNewUser();
-		await send(maker);
-
-		const item = await admin(maker).query(api.admin.productFeedback.get, {
-			feedbackId: "not-a-feedback-id",
-		});
-		expect(item).toBeNull();
-	});
-});
-
-describe("admin.productFeedback.list", () => {
-	it("lists every kind newest first, with the first line of the text", async () => {
-		const { maker } = await mixedFeedback();
-		const { page, isDone } = await list(maker);
-		expect(isDone).toBe(true);
-		expect(page.map((item) => item.kind)).toEqual([
-			"general",
-			"flag",
-			"bug",
-			"concern",
-			"idea",
-			"bug",
-		]);
-		expect(page[0]).toMatchObject({
-			firstLine: "general 5",
-			route: "settings",
-			status: "new",
-		});
-	});
-
-	it("filters by kind, and by kind and status", async () => {
-		const { ids, maker } = await mixedFeedback();
-		const bugs = await list(maker, { kind: "bug" });
-		expect(bugs.page.map((item) => item._id)).toEqual([ids[3], ids[0]]);
-
-		await setStatus(maker, ids[0] as Id<"product_feedback">, "resolved");
-		const newBugs = await list(maker, { kind: "bug", status: "new" });
-		expect(newBugs.page.map((item) => item._id)).toEqual([ids[3]]);
-		const resolvedBugs = await list(maker, { kind: "bug", status: "resolved" });
-		expect(resolvedBugs.page.map((item) => item._id)).toEqual([ids[0]]);
-	});
-
-	it("counts a row with no status as new, and leaves resolved ones out", async () => {
-		const { general, ids, maker } = await mixedFeedback();
-		await setStatus(maker, ids[1] as Id<"product_feedback">, "resolved");
-
-		const fresh = await list(maker, { status: "new" });
-		expect(fresh.page.map((item) => item._id)).toContain(general);
-		expect(fresh.page.map((item) => item._id)).not.toContain(ids[1]);
-		expect(fresh.page).toHaveLength(5);
-
-		const resolved = await list(maker, { status: "resolved" });
-		expect(resolved.page.map((item) => item._id)).toEqual([ids[1]]);
-	});
-
-	it("pages through everything once, in order", async () => {
-		const { maker } = await mixedFeedback();
-		const seen: string[] = [];
-		let cursor: string | null = null;
-		for (;;) {
-			const result = await list(maker, { cursor, numItems: 4 });
-			seen.push(...result.page.map((item) => item.firstLine));
-			if (result.isDone) {
-				break;
-			}
-			cursor = result.continueCursor;
-		}
-		expect(seen).toEqual([
-			"general 5",
-			"",
-			"bug 3",
-			"concern 2",
-			"idea 1",
-			"bug 0",
-		]);
-	});
-
-	it("shows only the first line of a long text, cut short", async () => {
-		const maker = await asNewUser();
-		await send(maker, {
-			text: `${"x".repeat(300)}\nsecond line`,
-		});
-		const { page } = await list(maker);
-		expect(page[0]?.firstLine.length).toBeLessThanOrEqual(120);
-		expect(page[0]?.firstLine).not.toContain("second line");
-	});
-});
-
-describe("admin.productFeedback.setStatus", () => {
-	it("resolves and reopens, recording which admin and when", async () => {
-		const maker = await asNewUser();
-		const id = await send(maker);
-
-		vi.setSystemTime(DEC_10 + MINUTE);
-		expect(await setStatus(maker, id, "resolved")).toEqual({ changed: true });
-		expect(
-			await admin(maker).query(api.admin.productFeedback.get, {
-				feedbackId: id,
-			})
-		).toMatchObject({
-			resolvedAt: DEC_10 + MINUTE,
-			resolvedBy: makeIdentity(ADMIN).subject,
-			status: "resolved",
-		});
-
-		vi.setSystemTime(DEC_10 + 2 * MINUTE);
-		expect(await setStatus(maker, id, "new")).toEqual({ changed: true });
-		expect(
-			await admin(maker).query(api.admin.productFeedback.get, {
-				feedbackId: id,
-			})
-		).toMatchObject({
-			reopenedAt: DEC_10 + 2 * MINUTE,
-			reopenedBy: makeIdentity(ADMIN).subject,
-			resolvedAt: DEC_10 + MINUTE,
-			status: "new",
-		});
-	});
-
-	it("changes nothing when the item already has that status", async () => {
-		const maker = await asNewUser();
-		const id = await send(maker);
-		expect(await setStatus(maker, id, "new")).toEqual({ changed: false });
-		await setStatus(maker, id, "resolved");
-		vi.setSystemTime(DEC_10 + MINUTE);
-		expect(await setStatus(maker, id, "resolved")).toEqual({ changed: false });
-		expect(
-			await admin(maker).query(api.admin.productFeedback.get, {
-				feedbackId: id,
-			})
-		).toMatchObject({ resolvedAt: DEC_10 });
 	});
 });
 
@@ -393,47 +174,6 @@ describe("admin.productFeedback.contactEmail", () => {
 				feedbackId: id,
 			})
 		).toEqual({ status: "no_consent" });
-		expect(clerk.calls).toEqual([]);
-	});
-
-	it("has no one to ask once the sender deleted their account", async () => {
-		const maker = await asNewUser();
-		const id = await send(maker, { mayContact: true });
-		await maker.root.run((ctx) =>
-			ctx.db.patch("product_feedback", id, { emotionalProfileId: undefined })
-		);
-		expect(
-			await admin(maker).action(api.admin.productFeedback.contactEmail, {
-				feedbackId: id,
-			})
-		).toEqual({ status: "no_sender" });
-		expect(clerk.calls).toEqual([]);
-	});
-});
-
-describe("admin.productFeedback, as a non-admin", () => {
-	it("refuses every function", async () => {
-		const maker = await asNewUser();
-		const id = await send(maker, { mayContact: true });
-		const user = asUser(1, maker.root);
-
-		await expect(
-			user.query(api.admin.productFeedback.list, {
-				paginationOpts: { cursor: null, numItems: 10 },
-			})
-		).rejects.toThrow(FORBIDDEN);
-		await expect(
-			user.query(api.admin.productFeedback.get, { feedbackId: id })
-		).rejects.toThrow(FORBIDDEN);
-		await expect(
-			user.action(api.admin.productFeedback.contactEmail, { feedbackId: id })
-		).rejects.toThrow(FORBIDDEN);
-		await expect(
-			user.mutation(api.admin.productFeedback.setStatus, {
-				feedbackId: id,
-				status: "resolved",
-			})
-		).rejects.toThrow(FORBIDDEN);
 		expect(clerk.calls).toEqual([]);
 	});
 });

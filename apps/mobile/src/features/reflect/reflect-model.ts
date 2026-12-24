@@ -369,9 +369,6 @@ export function promptFor({
 	return event || COPY.write.prompt.evening;
 }
 
-export const canSend = (text: string, picks: readonly string[]) =>
-	text.trim().length > 0 || picks.length > 0;
-
 export interface ResourceRow {
 	a11y: string;
 	href: string | null;

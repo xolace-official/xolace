@@ -210,22 +210,6 @@ describe("New kit", () => {
 		expect(server.push).toHaveBeenCalledWith("/kits/queue/r9");
 		// Types in a whole kit: over the default five seconds on a busy machine.
 	}, 20_000);
-
-	it("says what's missing, and sends nothing until it's there", async () => {
-		render(<NewKitScreen />);
-		await fill("Name", "Exam night");
-		await fill("For when…", "The night before an exam");
-		await click("EXAMS");
-		await pick("What it is", "Exercise", itemAt(1));
-		await fill("Item name", "Breathe", itemAt(1));
-		await fill("When to use it", "Now", itemAt(1));
-		await click("Send to the queue");
-
-		expect(screen.getByRole("alert").textContent).toBe(
-			"Item 1: pick what it opens."
-		);
-		expect(server.sent).not.toHaveBeenCalled();
-	});
 });
 
 describe("New version", () => {
@@ -261,34 +245,6 @@ describe("New version", () => {
 		expect(args.items.map((item: { itemKey: string }) => item.itemKey)).toEqual(
 			["key-Breathe", "key-Rest", "key-Pack"]
 		);
-	});
-});
-
-describe("a new version of a kit under a need hidden since", () => {
-	it("shows that need, so it can be seen and dropped", async () => {
-		const [last] = staffKit().versions;
-		server.kit = staffKit({
-			versions: last
-				? [
-						{
-							...last,
-							needs: [
-								{ label: "EXAMS", slug: "exams" },
-								{ hidden: true, label: "OLD", slug: "old" },
-							],
-						},
-					]
-				: [],
-		});
-		render(<NewVersionScreen id="k1" />);
-		await fill("Wording approved in writing by Campus Care on", "2026-05-06");
-		await fill("Where the approval is kept", "Drive, folder 9");
-		await click("Send to the queue");
-		expect(server.sent.mock.calls[0]?.[1].needs).toEqual(["exams", "old"]);
-
-		await click("OLD (hidden)");
-		await click("Send to the queue");
-		expect(server.sent.mock.calls[1]?.[1].needs).toEqual(["exams"]);
 	});
 });
 

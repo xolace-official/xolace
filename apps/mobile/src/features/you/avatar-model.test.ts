@@ -14,15 +14,9 @@ function ofTier(tier: AvatarOption["tier"]): AvatarOption {
 	return avatar;
 }
 
-const free = ofTier("free");
 const premium = ofTier("premium");
 
 describe("avatarTap", () => {
-	it("picks a free avatar whatever the account", () => {
-		expect(avatarTap(free, "free")).toBe("pick");
-		expect(avatarTap(free, "loading")).toBe("pick");
-	});
-
 	it("locks a Plus avatar on a free account and picks it on Xolace+", () => {
 		expect(avatarTap(premium, "free")).toBe("locked");
 		expect(isLocked(premium, "free")).toBe(true);

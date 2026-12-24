@@ -14,7 +14,7 @@ const DAY_MS = 86_400_000;
 const midnight = (at: number) => startOfDay(new Date(at)).getTime();
 
 /** When the next free kindling can come, in the device's days. */
-export function nextFreeLine(at: number, now: number, locale?: string): string {
+function nextFreeLine(at: number, now: number, locale?: string): string {
 	// Rounded: a day the clocks change isn't 24 hours long.
 	const days = Math.round((midnight(at) - midnight(now)) / DAY_MS);
 	const { nextFree } = COPY.next.kfree;

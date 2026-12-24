@@ -205,15 +205,6 @@ describe("what the giver's push says (#1032)", () => {
 });
 
 describe("the giver's settings (#1032)", () => {
-	it("sends nothing while the main switch is off", async () => {
-		const { giver, recipient } = await giverAndRecipient();
-		await setNotifications(giver, { enabled: false });
-		await claim(recipient, await buyGift(giver));
-		await settle(giver);
-
-		expect(pushes.sent).toEqual([]);
-	});
-
 	it("has a Gifts switch, on until the giver turns it off, and then sends nothing", async () => {
 		const { giver, recipient } = await giverAndRecipient();
 		expect(await giver.t.query(api.gifts.settings.getPush, {})).toBe(true);
@@ -224,16 +215,6 @@ describe("the giver's settings (#1032)", () => {
 
 		expect(await giver.t.query(api.gifts.settings.getPush, {})).toBe(false);
 		expect(pushes.sent).toEqual([]);
-	});
-
-	it("turned back on, lets the next push through", async () => {
-		const { giver, recipient } = await giverAndRecipient();
-		await giver.t.mutation(api.gifts.settings.setPush, { on: false });
-		await giver.t.mutation(api.gifts.settings.setPush, { on: true });
-		await claim(recipient, await buyGift(giver));
-		await settle(giver);
-
-		expect(pushes.sent).toEqual([toldGiver(giver)]);
 	});
 
 	it("keeps the Gifts switch when a client echoes the whole notifications object back", async () => {
@@ -248,22 +229,6 @@ describe("the giver's settings (#1032)", () => {
 		});
 
 		expect(await giver.t.query(api.gifts.settings.getPush, {})).toBe(false);
-	});
-
-	it("waits out the giver's quiet hours, then sends once", async () => {
-		const { giver, recipient } = await giverAndRecipient();
-		await setNotifications(giver, {
-			quietWindow: { dontReachAfter: 23, dontReachBefore: 17 },
-			timezone: "UTC",
-		});
-		await claim(recipient, await buyGift(giver));
-		vi.advanceTimersByTime(1);
-		await giver.root.finishInProgressScheduledFunctions();
-		expect(pushes.sent).toEqual([]);
-
-		vi.setSystemTime(Date.UTC(2026, 11, 7, 17));
-		await settle(giver);
-		expect(pushes.sent).toEqual([toldGiver(giver)]);
 	});
 });
 

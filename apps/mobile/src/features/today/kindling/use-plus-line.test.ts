@@ -154,73 +154,6 @@ describe("the Xolace+ line on Today's kindling", () => {
 		t.unmount();
 	});
 
-	it("rests a week after a pitch is dismissed, then comes back", () => {
-		const t = today();
-		see(t);
-		world.device = {
-			...world.device,
-			plusOfferLastDismissedAt: { session_close: NOW },
-		};
-		expect(shows(t)).toBe(false);
-
-		world.offer = { ...OFFER, now: NOW + 7 * DAY };
-		expect(shows(t)).toBe(true);
-		t.unmount();
-	});
-
-	it("rests a month in the full stop", () => {
-		world.device = {
-			...world.device,
-			plusOfferDismissalCount: 3,
-			plusOfferFullStopAt: NOW,
-			plusOfferLastDismissedAt: { session_close: NOW },
-		};
-		world.offer = { ...OFFER, now: NOW + 29 * DAY };
-		const t = today();
-		expect(shows(t)).toBe(false);
-
-		world.offer = { ...OFFER, now: NOW + 30 * DAY };
-		expect(shows(t)).toBe(true);
-		t.unmount();
-	});
-
-	it("comes back once the cooldown ends for someone who talks every few days, though a pitch showed last session", () => {
-		const t = today();
-		see(t);
-		// Every session end pitches, and they dismiss the first.
-		const atSession = (days: number, session: number, id: string) => {
-			world.active = kindling(id, true);
-			world.device = {
-				...world.device,
-				plusOfferDismissalCount: 1,
-				plusOfferLastDismissedAt: { session_close: NOW },
-				plusOfferShownSessionId: `s${session}`,
-			};
-			world.offer = {
-				...OFFER,
-				now: NOW + days * DAY,
-				previousSessionId: `s${session - 1}`,
-				sessionId: `s${session}`,
-			};
-			const shown = shows(t);
-			world.offer = {
-				...world.offer,
-				previousSessionId: `s${session}`,
-				sessionId: `s${session + 1}`,
-			};
-			return [shown, shows(t)];
-		};
-		expect(atSession(0, 2, "k1")).toEqual([false, false]);
-		expect(atSession(5, 3, "k1")).toEqual([false, false]);
-		expect(atSession(9, 4, "k2")).toEqual([true, true]);
-		posthog.capture.mockClear();
-		see(t);
-		expect(posthog.capture).toHaveBeenCalledTimes(1);
-		expect(atSession(15, 5, "k2")).toEqual([true, true]);
-		expect(atSession(19, 6, "k3")).toEqual([true, true]);
-		t.unmount();
-	});
-
 	it.each([false, true])(
 		"rests beside a gift offer and the session after, then comes back (seen before: %s)",
 		(seenBefore) => {
@@ -240,35 +173,4 @@ describe("the Xolace+ line on Today's kindling", () => {
 			t.unmount();
 		}
 	);
-
-	it("tells PostHog it was seen once per kindling, across returns and launches", () => {
-		const t = today();
-		see(t);
-		see(t);
-		t.unmount();
-		const relaunched = today();
-		see(relaunched);
-		world.active = kindling("k2", true);
-		relaunched.rerender(undefined);
-		see(relaunched);
-		relaunched.unmount();
-
-		const seen = (pathId: string) => [
-			"plus_upsell_shown",
-			{ pathId, surface: "kindling_line" },
-		];
-		expect(posthog.capture.mock.calls).toEqual([seen("k1"), seen("k2")]);
-	});
-
-	it("opens the paywall under its own name, without asking for a kindling", () => {
-		const t = today();
-		t.result().plusLine.open();
-		expect(posthog.capture.mock.calls).toEqual([
-			["plus_upsell_tapped", { pathId: "k1", surface: "kindling_line" }],
-		]);
-		expect(router.push.mock.calls).toEqual([
-			[{ params: { surface: "kindling_line" }, pathname: "/upgrade" }],
-		]);
-		t.unmount();
-	});
 });

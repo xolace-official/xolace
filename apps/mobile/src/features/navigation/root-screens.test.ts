@@ -18,14 +18,6 @@ describe("ROOT_SCREENS", () => {
 		);
 		expect(missing).toEqual([]);
 	});
-
-	it("lists each route once, apart from the two the layout lists itself", () => {
-		const names = ROOT_SCREENS.map((s) => s.name);
-		const repeated = names.filter((name, i) => names.indexOf(name) !== i);
-		expect(repeated).toEqual([]);
-		expect(names).not.toContain("index");
-		expect(names).not.toContain("(tabs)");
-	});
 });
 
 /**

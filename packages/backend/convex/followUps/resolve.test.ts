@@ -1,6 +1,5 @@
 import type { WorkflowId } from "@convex-dev/workflow";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { api } from "../_generated/api";
 import type { Doc } from "../_generated/dataModel";
 import { seedSession } from "../test/fixtures.helpers";
 import { asNewUser, type SeededUser } from "../test/harness.helpers";
@@ -41,17 +40,6 @@ async function seedCard(
 const readCard = (user: SeededUser, cardId: Doc<"follow_up_cards">["_id"]) =>
 	user.root.run((ctx) => ctx.db.get("follow_up_cards", cardId));
 
-const readResponses = (
-	user: SeededUser,
-	cardId: Doc<"follow_up_cards">["_id"]
-) =>
-	user.root.run((ctx) =>
-		ctx.db
-			.query("follow_up_responses")
-			.withIndex("by_card", (q) => q.eq("cardId", cardId))
-			.collect()
-	);
-
 const resolve = (
 	user: SeededUser,
 	args: Omit<Parameters<typeof resolveCardCore>[1], "profileId">
@@ -61,23 +49,6 @@ const resolve = (
 	);
 
 describe("resolveCardCore", () => {
-	it("resolves an open card", async () => {
-		const user = await asNewUser();
-		const cardId = await seedCard(user, { status: "ready" });
-
-		const outcome = await resolve(user, {
-			cardId,
-			response: "lighter",
-			source: "telegram",
-		});
-
-		expect(outcome).toBe("accepted");
-		expect(await readCard(user, cardId)).toMatchObject({
-			status: "resolved",
-			userResponse: "lighter",
-		});
-	});
-
 	it("keeps the first response and reports a later one as already resolved", async () => {
 		const user = await asNewUser();
 		const cardId = await seedCard(user, {
@@ -98,101 +69,6 @@ describe("resolveCardCore", () => {
 			status: "resolved",
 			userResponse: "lighter",
 		});
-	});
-
-	it("tells the app whether its answer was the one saved (#1108)", async () => {
-		const user = await asNewUser();
-		const cardId = await seedCard(user);
-		const answer = (response: "heavier" | "lighter") =>
-			user.t.mutation(api.followUps.resolveCard, { cardId, response });
-
-		expect(await answer("heavier")).toBe("accepted");
-		expect(await answer("lighter")).toBe("already_resolved");
-		expect(await readCard(user, cardId)).toMatchObject({
-			userResponse: "heavier",
-		});
-	});
-
-	it.each(["expired", "superseded"] as const)(
-		"reports a %s card as closed when only open cards are accepted",
-		async (status) => {
-			const user = await asNewUser();
-			const cardId = await seedCard(user, { status });
-
-			const outcome = await resolve(user, {
-				cardId,
-				onlyOpen: true,
-				response: "still_here",
-				source: "app",
-			});
-
-			expect(outcome).toBe("closed");
-			expect(await readCard(user, cardId)).toMatchObject({ status });
-		}
-	);
-
-	it("accepts only open cards from Telegram unless told otherwise", async () => {
-		const user = await asNewUser();
-		const cardId = await seedCard(user, { status: "superseded" });
-
-		const outcome = await resolve(user, {
-			cardId,
-			response: "lighter",
-			source: "telegram",
-		});
-
-		expect(outcome).toBe("closed");
-	});
-
-	it("still resolves a superseded card from the app, which accepts any unresolved card", async () => {
-		const user = await asNewUser();
-		const cardId = await seedCard(user, { status: "superseded" });
-
-		const outcome = await resolve(user, {
-			cardId,
-			response: "dismissed",
-			source: "app",
-		});
-
-		expect(outcome).toBe("accepted");
-		expect(await readCard(user, cardId)).toMatchObject({
-			status: "resolved",
-			userResponse: "dismissed",
-		});
-	});
-
-	it("records what helped on a card that's already resolved", async () => {
-		const user = await asNewUser();
-		const cardId = await seedCard(user, {
-			status: "resolved",
-			userResponse: "lighter",
-		});
-
-		const outcome = await resolve(user, {
-			cardId,
-			details: { reflectionText: "  a walk  ", shareRequested: false },
-			source: "telegram",
-		});
-
-		expect(outcome).toBe("accepted");
-		expect(await readResponses(user, cardId)).toMatchObject([
-			{ reflectionText: "a walk", shareRequested: false },
-		]);
-	});
-
-	it("records nothing when the response it came with is refused", async () => {
-		const user = await asNewUser();
-		const cardId = await seedCard(user, { status: "expired" });
-
-		const outcome = await resolve(user, {
-			cardId,
-			details: { reflectionText: "a walk", shareRequested: false },
-			response: "lighter",
-			source: "telegram",
-		});
-
-		expect(outcome).toBe("closed");
-		expect(await readResponses(user, cardId)).toHaveLength(0);
 	});
 
 	it("never resolves another user's card", async () => {

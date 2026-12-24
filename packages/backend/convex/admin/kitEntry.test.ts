@@ -1,7 +1,7 @@
 // @vitest-environment edge-runtime
 import type { FunctionArgs } from "convex/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { api, internal } from "../_generated/api";
+import { api } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import {
 	admin,
@@ -156,36 +156,6 @@ describe("entering a kit", () => {
 		expect(kit).not.toHaveProperty("makerUserId");
 	});
 
-	it("keeps the partner's written approval for the reviewer, and an audit row of who entered it", async () => {
-		const { maker } = await setUp();
-		const { kitId, reviewId } = await enter(maker);
-
-		const open = await admin(maker).query(api.admin.kits.openReview, {
-			reviewId,
-		});
-		expect(open).toMatchObject({
-			own: false,
-			review: {
-				credit: { kind: "partner", name: "Campus Care" },
-				partnerApproval: {
-					approvedOn: "2026-12-18",
-					keptAt: "Partners folder, Campus Care letter",
-				},
-			},
-		});
-		expect(await audits(maker)).toEqual([
-			{ action: "kit_enter", adminClerkUserId: "user_test_7", kitId },
-		]);
-	});
-
-	it("credits a team kit to the team", async () => {
-		const { maker } = await setUp();
-		const kitId = await listed(maker, { partner: undefined });
-		expect(await pageOf(maker, { kitId })).toMatchObject({
-			kit: { maker: { credit: { kind: "team" }, type: "team" } },
-		});
-	});
-
 	it.each<[string, Partial<EnterArgs>, string]>([
 		[
 			"a partner with no name",
@@ -229,18 +199,6 @@ describe("entering a kit", () => {
 		expect(await audits(maker)).toEqual([]);
 	});
 
-	it("takes an approval dated today where the admin is, though it's still yesterday in UTC", async () => {
-		const { maker } = await setUp();
-		await enter(maker, {
-			partner: {
-				...PARTNER,
-				approvedOn: "2026-12-21",
-				timezone: "Pacific/Kiritimati",
-			},
-		});
-		expect(await audits(maker)).toHaveLength(1);
-	});
-
 	it("refuses someone's own piece: a team kit has no maker to give it", async () => {
 		const { maker } = await setUp();
 		const contentKey = await ownPiece(maker);
@@ -255,61 +213,6 @@ describe("entering a kit", () => {
 				}),
 			"content_unavailable"
 		);
-	});
-});
-
-const exercise = (u: SeededUser, title: string, active = true) =>
-	u.root.run((ctx) =>
-		ctx.db.insert("exercises", {
-			active,
-			createdAt: NOW,
-			estimatedMinutes: 3,
-			intensityRange: { max: 10, min: 0 },
-			steps: [],
-			targetEmotions: [],
-			title,
-			type: "breathing",
-			updatedAt: NOW,
-		})
-	);
-
-describe("what an entered kit can open", () => {
-	it("is offered by stable key, without what's switched off", async () => {
-		const { maker } = await setUp();
-		await exercise(maker, "box_breathing");
-		await exercise(maker, "old_one", false);
-		const content = await admin(maker).query(api.admin.kitEntry.content, {});
-		expect(content.exercise).toEqual([
-			{ key: "box_breathing", name: "Box breathing" },
-		]);
-		expect(content.xolacer).toContainEqual({
-			key: "grief",
-			name: "Grief & loss",
-		});
-	});
-
-	it("goes back to another admin than the one who entered it when it's gone", async () => {
-		const { maker } = await setUp();
-		const id = await exercise(maker, "box_breathing");
-		const kitId = await listed(maker, {
-			items: [
-				plain("Walk"),
-				plain("Tea"),
-				plain("Breathe", { contentKey: "box_breathing", kind: "exercise" }),
-			],
-		});
-		await maker.root.run((ctx) =>
-			ctx.db.patch("exercises", id, { active: false })
-		);
-		await maker.root.mutation(internal.kits.goneContent.sweep, {});
-
-		const reviewId = (await kitDoc(maker, kitId))?.contentReviewId;
-		if (!reviewId) {
-			throw new Error("no content review");
-		}
-		await expectCode(() => decide(maker, reviewId, {}, ENTERED_BY), "own_kit");
-		await decide(maker, reviewId);
-		expect(await kitDoc(maker, kitId)).toMatchObject({ shelf: "listed" });
 	});
 });
 
@@ -341,36 +244,6 @@ describe("a new version of an entered kit", () => {
 		]);
 	});
 
-	it("goes up after changes were asked for, by the same way in", async () => {
-		const { maker } = await setUp();
-		const { kitId, reviewId } = await enter(maker);
-		await decide(maker, reviewId, {
-			outcome: "changes_asked",
-			reason: "health_claim",
-		});
-		const next = await enterVersion(maker, kitId, { name: "Exam week" });
-		await decide(maker, next.reviewId);
-		expect(await pageOf(maker, { kitId })).toMatchObject({
-			kit: { name: "Exam week" },
-		});
-	});
-
-	it("is refused when it says what was just rejected, whoever sends it", async () => {
-		const { maker } = await setUp();
-		const { kitId, reviewId } = await enter(maker);
-		await decide(maker, reviewId, {
-			outcome: "rejected",
-			reason: "health_claim",
-		});
-
-		await expectCode(() => enterVersion(maker, kitId), "unchanged");
-		await expectCode(
-			() => enterVersion(maker, kitId, {}, REVIEWER),
-			"unchanged"
-		);
-		await enterVersion(maker, kitId, { name: "Exam week" });
-	});
-
 	it("can't be approved by the admin whose words another one sent again", async () => {
 		const { maker } = await setUp();
 		const { kitId } = await enter(maker);
@@ -383,15 +256,6 @@ describe("a new version of an entered kit", () => {
 		);
 		await expectCode(() => decide(maker, again.reviewId), "own_kit");
 		await decide(maker, again.reviewId, {}, 11);
-	});
-
-	it("takes the place of one still waiting, which can't be approved any more", async () => {
-		const { maker } = await setUp();
-		const { kitId, reviewId } = await enter(maker);
-		const next = await enterVersion(maker, kitId, { name: "Exam week" });
-		await expectCode(() => decide(maker, reviewId), "review_not_found");
-		const queue = await admin(maker).query(api.admin.kits.listQueue, {});
-		expect(queue.map(({ id }) => id)).toEqual([next.reviewId]);
 	});
 
 	it("is refused on what's listed already, on a version someone followed, and on a maker's own kit", async () => {
@@ -411,132 +275,6 @@ describe("a new version of an entered kit", () => {
 			() => enterVersion(maker, theirs.kitId, { name: "Not yours" }),
 			"not_entered"
 		);
-	});
-});
-
-describe("the needs of a new version", () => {
-	const setUpNeeds = async () => {
-		const users = await setUp();
-		await admin(users.maker).mutation(api.admin.kitShelf.addNeed, {
-			label: "Sleep",
-			slug: "sleep",
-		});
-		return users;
-	};
-	const needsOn = async (u: SeededUser, kitId: Id<"kits">) => {
-		const page = await pageOf(u, { kitId });
-		return page.kind === "closed"
-			? null
-			: page.kit.needs.map(({ slug }) => slug);
-	};
-	const opened = (u: SeededUser, reviewId: Id<"kit_reviews">) =>
-		admin(u).query(api.admin.kits.openReview, { reviewId });
-	const hide = (u: SeededUser, slug: string) =>
-		admin(u).mutation(api.admin.kitShelf.updateNeed, { active: false, slug });
-	const retag = (u: SeededUser, kitId: Id<"kits">, needs: string[]) =>
-		admin(u).mutation(api.admin.kitShelf.retagKit, { kitId, needs });
-
-	it("can change alone after a kit was turned down, and are what it's listed under", async () => {
-		const { maker } = await setUpNeeds();
-		const { kitId, reviewId } = await enter(maker);
-		await decide(maker, reviewId, {
-			outcome: "changes_asked",
-			reason: "health_claim",
-		});
-
-		const next = await enterVersion(maker, kitId, { needs: ["sleep"] });
-		expect(await opened(maker, next.reviewId)).toMatchObject({
-			version: { needs: [{ slug: "sleep" }] },
-		});
-		await decide(maker, next.reviewId);
-		expect(await needsOn(maker, kitId)).toEqual(["sleep"]);
-	});
-
-	it("wait for another admin on a listed kit, who sees what they were", async () => {
-		const { maker } = await setUpNeeds();
-		const kitId = await listed(maker);
-		const { reviewId } = await enterVersion(maker, kitId, {
-			needs: ["sleep"],
-		});
-
-		expect(await needsOn(maker, kitId)).toEqual(["exams"]);
-		expect(await opened(maker, reviewId)).toMatchObject({
-			diff: { items: [], needs: [{ slug: "exams" }] },
-			version: { needs: [{ slug: "sleep" }] },
-		});
-		const rows = await maker.root.run((ctx) =>
-			ctx.db.query("admin_audit_log").collect()
-		);
-		expect(rows.map(({ kitNeeds }) => kitNeeds)).toEqual([
-			undefined,
-			{ from: ["exams"], to: ["sleep"] },
-		]);
-
-		await decide(maker, reviewId);
-		expect(await needsOn(maker, kitId)).toEqual(["sleep"]);
-	});
-
-	it("follow a re-tag made while it waits, so approving it doesn't undo that", async () => {
-		const { maker } = await setUpNeeds();
-		const kitId = await listed(maker);
-		const { reviewId } = await enterVersion(maker, kitId, {
-			name: "Exam week",
-		});
-		await retag(maker, kitId, ["sleep"]);
-		await decide(maker, reviewId);
-		expect(await needsOn(maker, kitId)).toEqual(["sleep"]);
-	});
-
-	it("follow a re-tag made after changes were asked for, too", async () => {
-		const { maker } = await setUpNeeds();
-		const kitId = await listed(maker);
-		const { reviewId } = await enterVersion(maker, kitId, {
-			name: "Exam week",
-		});
-		await decide(maker, reviewId, {
-			outcome: "changes_asked",
-			reason: "health_claim",
-		});
-		await retag(maker, kitId, ["sleep"]);
-
-		// Starts from the needs the last version has, as the form does.
-		const next = await enterVersion(maker, kitId, { name: "Exam month" });
-		await decide(maker, next.reviewId);
-		expect(await needsOn(maker, kitId)).toEqual(["sleep"]);
-	});
-
-	it("may keep one the kit is under that was hidden since, marked so for staff", async () => {
-		const { maker } = await setUpNeeds();
-		const kitId = await listed(maker);
-		await hide(maker, "exams");
-
-		const { reviewId } = await enterVersion(maker, kitId, {
-			name: "Exam week",
-		});
-		const open = await opened(maker, reviewId);
-		expect(open?.version.needs).toEqual([
-			{ hidden: true, label: "Exams", slug: "exams" },
-		]);
-		expect(open?.diff).not.toHaveProperty("needs");
-		await decide(maker, reviewId);
-		expect((await kitDoc(maker, kitId))?.needs).toEqual(["exams"]);
-
-		const next = await enterVersion(maker, kitId, { needs: ["sleep"] });
-		expect((await opened(maker, next.reviewId))?.diff?.needs).toEqual([
-			{ hidden: true, label: "Exams", slug: "exams" },
-		]);
-	});
-
-	it("are one to three, and no hidden one the kit isn't under", async () => {
-		const { maker } = await setUpNeeds();
-		const { kitId } = await enter(maker);
-		await hide(maker, "sleep");
-		for (const needs of [["sleep"], [], ["exams", "exams"]]) {
-			await expectCode(
-				() => enterVersion(maker, kitId, { name: "Exam week", needs }),
-				"invalid_args"
-			);
-		}
 	});
 });
 

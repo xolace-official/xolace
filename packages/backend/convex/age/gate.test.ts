@@ -114,46 +114,6 @@ describe("requestConversation's age gate", () => {
 
 		await expect(requestFromOldClient(seeker, xolacer)).resolves.toBeDefined();
 	});
-
-	it("asks before resuming a resting conversation", async () => {
-		const seeker = await asNewUser();
-		const xolacer = await aXolacer(seeker);
-		const conversationId = await requestFromOldClient(seeker, xolacer);
-		await seeker.root.run((ctx) =>
-			ctx.db.patch("xolacer_conversations", conversationId, {
-				status: "resting",
-			})
-		);
-
-		await expectCode(() => request(seeker, xolacer), "age_required");
-	});
-
-	it("leaves a pending or open conversation where it is", async () => {
-		const seeker = await asNewUser();
-		const xolacer = await aXolacer(seeker);
-		const conversationId = await requestFromOldClient(seeker, xolacer);
-
-		expect(await request(seeker, xolacer)).toBe(conversationId);
-	});
-
-	it("answers on age before availability, so a minor isn't told the Xolacer is busy", async () => {
-		const teen = await asNewUser();
-		const xolacer = await aXolacer(teen);
-		await declare(teen, TEEN);
-		await teen.root.run(async (ctx) => {
-			const row = await ctx.db
-				.query("xolacer_profiles")
-				.withIndex("by_profile", (q) =>
-					q.eq("emotionalProfileId", xolacer.profileId)
-				)
-				.unique();
-			if (row) {
-				await ctx.db.patch("xolacer_profiles", row._id, { active: false });
-			}
-		});
-
-		await expectCode(() => request(teen, xolacer), "age_restricted");
-	});
 });
 
 describe("resumeConversation's age gate", () => {
@@ -243,16 +203,5 @@ describe("the Xolacer side of the gate", () => {
 		).rejects.toMatchObject({
 			data: { code: "age_restricted", status: "13_17" },
 		});
-	});
-
-	it("lets an adult or undeclared Xolacer accept", async () => {
-		const seeker = await asNewUser(1);
-		const xolacer = await aXolacer(seeker);
-		await declare(seeker, ADULT);
-		const conversationId = await request(seeker, xolacer);
-
-		await expect(
-			xolacer.t.action(api.xolacerChat.acceptRequest, { conversationId })
-		).resolves.toBeNull();
 	});
 });

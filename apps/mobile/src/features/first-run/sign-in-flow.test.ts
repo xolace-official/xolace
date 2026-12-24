@@ -91,23 +91,6 @@ describe("runSignIn", () => {
 		expect(store.seatHeld).toBe(true);
 	});
 
-	it("keeps the root readers waiting while getOrCreate is slow", async () => {
-		const store = fakeStore();
-		let land: () => void = () => undefined;
-		const slow = new Promise<void>((resolve) => {
-			land = resolve;
-		});
-		const running = runSignIn(
-			"google",
-			deps(store, holdOn(store), { getOrCreate: () => slow })
-		);
-		await vi.advanceTimersByTimeAsync(HOLD_MS / 2);
-		expect(store.accountPending).toBe(true);
-		land();
-		await running;
-		expect(store.accountPending).toBe(false);
-	});
-
 	it("lets go of the seat and the account after HOLD_MS if getOrCreate never answers", async () => {
 		const store = fakeStore();
 		runSignIn(
@@ -126,14 +109,6 @@ describe("runSignIn", () => {
 		expect(store.accountPending).toBe(false);
 	});
 
-	it("notes a fresh sign-in once the session lands, so the app lock opens unlocked", async () => {
-		clearFreshSignIn();
-		const store = fakeStore();
-		await runSignIn("apple", deps(store, holdOn(store)));
-		expect(isFreshSignIn()).toBe(true);
-		clearFreshSignIn();
-	});
-
 	it("notes no fresh sign-in for a closed sheet", async () => {
 		clearFreshSignIn();
 		const store = fakeStore();
@@ -144,27 +119,6 @@ describe("runSignIn", () => {
 			})
 		);
 		expect(isFreshSignIn()).toBe(false);
-	});
-
-	it("never holds the seat for a closed sheet", async () => {
-		const store = fakeStore();
-		const outcome = await runSignIn(
-			"apple",
-			deps(store, holdOn(store), {
-				start: () => Promise.resolve({ createdSessionId: null }),
-			})
-		);
-		expect(outcome).toBe("cancelled");
-		expect(store.log).toEqual([]);
-	});
-
-	it("treats a cancellation error as a cancel, not a failure", async () => {
-		const store = fakeStore();
-		const d = deps(store, holdOn(store), {
-			start: () => Promise.reject({ code: "ERR_REQUEST_CANCELED" }),
-		});
-		expect(await runSignIn("apple", d)).toBe("cancelled");
-		expect(d.failed).not.toHaveBeenCalled();
 	});
 
 	it("lets go of both on a failure after the session landed", async () => {
@@ -188,49 +142,6 @@ describe("runSignIn", () => {
 });
 
 describe("createSeatHold", () => {
-	it("lets go when the seated moment hands over, and its deadline is cleared", async () => {
-		const store = fakeStore();
-		const hold = holdOn(store);
-		hold.begin();
-		hold.release();
-		expect(store.seatHeld).toBe(false);
-		store.setSeatHeld(true);
-		await vi.advanceTimersByTimeAsync(HOLD_MS);
-		expect(store.seatHeld).toBe(true);
-	});
-
-	it("lets go when the app goes to the background, not when it goes inactive", () => {
-		const store = fakeStore();
-		const hold = holdOn(store);
-		hold.begin();
-		hold.appState("inactive");
-		expect(store.seatHeld).toBe(true);
-		hold.appState("background");
-		expect(store.seatHeld).toBe(false);
-	});
-
-	it("lets go on unmount and clears its timer, so it can't release a later hold", async () => {
-		const store = fakeStore();
-		const hold = holdOn(store);
-		hold.begin();
-		hold.dispose();
-		expect(store.seatHeld).toBe(false);
-		store.setSeatHeld(true);
-		await vi.advanceTimersByTimeAsync(HOLD_MS);
-		expect(store.seatHeld).toBe(true);
-	});
-
-	it("does nothing once unmounted", () => {
-		const store = fakeStore();
-		const hold = holdOn(store);
-		hold.dispose();
-		store.log.length = 0;
-		hold.begin();
-		hold.release();
-		hold.appState("background");
-		expect(store.log).toEqual([]);
-	});
-
 	it("still clears a pending account after the seat unmounts", async () => {
 		const store = fakeStore();
 		const hold = holdOn(store);

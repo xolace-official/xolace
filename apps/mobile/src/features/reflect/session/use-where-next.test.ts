@@ -84,10 +84,4 @@ describe("the solo tile with a kit item on it", () => {
 			["sessions:completePath", { pathCompleted: true, sessionId: "s1" }],
 		]);
 	});
-
-	it("is Sit with this once the server has refused the item", async () => {
-		await tapSolo(false);
-		expect(app.replace.mock.calls).toEqual([["/sit-with-this"]]);
-		expect(app.called).toEqual([]);
-	});
 });

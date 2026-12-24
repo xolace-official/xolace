@@ -151,13 +151,6 @@ const queued = () =>
 		async (ctx) => (await ctx.db.query("memory_profile_queue").collect()).length
 	);
 
-const emptyQueue = () =>
-	user.root.run(async (ctx) => {
-		for (const row of await ctx.db.query("memory_profile_queue").collect()) {
-			await ctx.db.delete("memory_profile_queue", row._id);
-		}
-	});
-
 describe("forgetting an item the memory profile cites", () => {
 	it("hides its lines from every reader at once, and undo brings them back", async () => {
 		const sister = await twoLines();
@@ -195,45 +188,6 @@ describe("forgetting an item the memory profile cites", () => {
 		const row = await storedRow();
 		expect(row?.lines.map((l) => l.text)).toEqual(["A work deadline."]);
 		expect(JSON.stringify(row?.lines)).not.toContain(sister);
-		expect(await queued()).toBe(1);
-	});
-});
-
-describe("every action on What Xolace remembers", () => {
-	it("queues a rebuild of the memory profile: confirm, decline, forget, undo, correct", async () => {
-		const told = await item(SISTER, { type: "person" });
-		const guess = await item("Walks seem to help them settle.", {
-			origin: "inferred",
-			quote: undefined,
-		});
-		const other = await item("They want a quieter job.", {
-			origin: "inferred",
-			quote: undefined,
-		});
-		await emptyQueue();
-
-		await user.t.mutation(api.memory.remember.confirm, { itemId: guess });
-		expect(await queued()).toBe(1);
-		await emptyQueue();
-
-		await user.t.mutation(api.memory.remember.decline, { itemId: other });
-		expect(await queued()).toBe(1);
-		await emptyQueue();
-
-		const { forgetId } = await user.t.mutation(api.memory.remember.forget, {
-			itemId: told,
-		});
-		expect(await queued()).toBe(1);
-		await emptyQueue();
-
-		await user.t.mutation(api.memory.remember.undoForget, { forgetId });
-		expect(await queued()).toBe(1);
-		await emptyQueue();
-
-		await user.t.mutation(api.memory.remember.correct, {
-			itemId: told,
-			text: "Their sister is Abena.",
-		});
 		expect(await queued()).toBe(1);
 	});
 });

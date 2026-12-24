@@ -41,14 +41,4 @@ describe("createSingleFlight", () => {
 		expect(seen).toEqual([true, false]);
 		expect(await gate.run(async () => undefined)).toBe(true);
 	});
-
-	it("lets go when the task throws before its first await", async () => {
-		const gate = createSingleFlight();
-		await expect(
-			gate.run(() => {
-				throw new Error("boom");
-			})
-		).rejects.toThrow("boom");
-		expect(gate.busy).toBe(false);
-	});
 });

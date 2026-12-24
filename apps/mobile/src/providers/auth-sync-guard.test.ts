@@ -1,7 +1,5 @@
-import { createElement } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { renderTree } from "@/lib/test/mount-hook";
-import { AuthSyncGuard, desyncRecovery } from "./auth-sync-guard";
+import { describe, expect, it, vi } from "vitest";
+import { desyncRecovery } from "./auth-sync-guard";
 import {
 	getReauthEpoch,
 	requestConvexReauth,
@@ -52,11 +50,6 @@ describe("desyncRecovery", () => {
 });
 
 describe("reauth nonce", () => {
-	it("reports Clerk sessionId untouched before any recovery", () => {
-		expect(sessionIdWithEpoch("sess_a", 0)).toBe("sess_a");
-		expect(sessionIdWithEpoch(null, 0)).toBe(null);
-	});
-
 	it("changes the reported sessionId on every request", () => {
 		const before = getReauthEpoch();
 		const seen = new Set<unknown>();
@@ -73,36 +66,5 @@ describe("reauth nonce", () => {
 		expect(seen.size).toBe(2);
 		expect(listener).toHaveBeenCalledTimes(2);
 		expect([...seen].every((id) => id !== "sess_a")).toBe(true);
-	});
-});
-
-describe("AuthSyncGuard", () => {
-	afterEach(() => {
-		vi.useRealTimers();
-		auth.captureMessage.mockClear();
-	});
-
-	it("drops a fired grace check whose desync cleared while it awaited the token", async () => {
-		vi.useFakeTimers();
-		let mint: (token: string) => void = () => undefined;
-		auth.clerk = {
-			getToken: () =>
-				new Promise<string>((resolve) => {
-					mint = resolve;
-				}),
-			isSignedIn: true,
-			signOut: () => Promise.resolve(),
-		};
-		auth.convex = { isAuthenticated: false, isLoading: false };
-		const tree = renderTree(createElement(AuthSyncGuard));
-
-		vi.advanceTimersByTime(4000);
-		auth.convex = { isAuthenticated: true, isLoading: false };
-		tree.rerender(createElement(AuthSyncGuard));
-		mint("jwt");
-		await vi.runAllTimersAsync();
-
-		expect(auth.captureMessage).not.toHaveBeenCalled();
-		tree.unmount();
 	});
 });

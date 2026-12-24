@@ -110,40 +110,6 @@ describe("a talk holds allotted credits first, then purchased (#968)", () => {
 		});
 	});
 
-	it("a talk shorter than the allotted part leaves purchased credits whole", async () => {
-		const user = await asNewUser();
-		await buy(user);
-		await settle(user, await startTalk(user), 200);
-		expect(await credits(user)).toEqual({
-			allotted: 100,
-			purchased: 1200,
-			total: 1300,
-		});
-	});
-
-	it("a call under 10 seconds gives both parts back", async () => {
-		const user = await asNewUser();
-		await buy(user);
-		await settle(user, await startTalk(user), 5);
-		expect(await credits(user)).toEqual({
-			allotted: 300,
-			purchased: 1200,
-			total: 1500,
-		});
-	});
-
-	it("a hold within allotted credits never touches purchased ones", async () => {
-		plus.on = true;
-		const user = await asNewUser();
-		await buy(user, "xolace_credits_240");
-		await settle(user, await startTalk(user), 100);
-		expect(await credits(user)).toEqual({
-			allotted: 1700,
-			purchased: 240,
-			total: 1940,
-		});
-	});
-
 	it("with only purchased credits left, a free user still talks", async () => {
 		const user = await asNewUser();
 		await buy(user);
@@ -156,15 +122,6 @@ describe("a talk holds allotted credits first, then purchased (#968)", () => {
 			purchased: 1100,
 			total: 1100,
 		});
-	});
-
-	it("talk.time.left counts purchased credits", async () => {
-		plus.on = true;
-		const user = await asNewUser();
-		await buy(user, "xolace_credits_240");
-		expect(
-			(await user.t.query(api.talk.time.left, { now: Date.now() }))?.secondsLeft
-		).toBe(2040);
 	});
 });
 

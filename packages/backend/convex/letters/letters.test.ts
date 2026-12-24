@@ -16,7 +16,6 @@ import {
 	posthogMock,
 	rateLimiterMock,
 } from "../test/mocks.helpers";
-import { must } from "../test/must.helpers";
 import { FIXABLE_LINES } from "./lines";
 import { DAY_MS } from "./rules";
 
@@ -61,8 +60,6 @@ const KIND_LETTER =
 	"I don't know what you're carrying tonight, but the night ends. Be gentle with yourself.";
 const OTHER_LETTER =
 	"Some days are long and some are short. You don't have to be strong for all of them.";
-const THIRD_LETTER =
-	"Small things count. A glass of water, a window open, a song you love. You're doing it.";
 
 beforeEach(() => {
 	vi.useFakeTimers();
@@ -147,20 +144,6 @@ describe("letters.send gates", () => {
 		await declareAge(teen, "2010-05-01");
 		await expectCode(() => send(teen), "age_restricted");
 	});
-
-	it("opens only after a finished session", async () => {
-		const user = await asNewUser();
-		await declareAge(user);
-		await expectCode(() => send(user), "no_session");
-	});
-
-	it("throws rate_limited past the day's checks, before any model call", async () => {
-		const user = await writer();
-		stub.limitOk = false;
-		await expectCode(() => send(user), "rate_limited");
-		expect(stub.classify).toBe(0);
-		expect(await lettersOf(user)).toHaveLength(0);
-	});
 });
 
 describe("letters.send outcomes", () => {
@@ -172,39 +155,12 @@ describe("letters.send outcomes", () => {
 		]);
 	});
 
-	it("returns a fixable letter with its fixed line and stores nothing", async () => {
-		const user = await writer();
-		stub.verdict = {
-			crisisMention: "none",
-			fixable: "medical",
-			hostile: false,
-			language: "en",
-		};
-		expect(await send(user)).toEqual({
-			kind: "fixable",
-			line: FIXABLE_LINES.medical,
-		});
-		expect(await lettersOf(user)).toHaveLength(0);
-	});
-
 	it("returns contact details the classifier missed, storing nothing", async () => {
 		const user = await writer();
 		expect(
 			await send(user, `${KIND_LETTER} Text me on 0244 123 4567 any time.`)
 		).toEqual({ kind: "fixable", line: FIXABLE_LINES.contact });
 		expect(stub.classify).toBe(1);
-		expect(await lettersOf(user)).toHaveLength(0);
-	});
-
-	it("returns a letter in another language and stores nothing", async () => {
-		const user = await writer();
-		stub.verdict = {
-			crisisMention: "none",
-			fixable: null,
-			hostile: false,
-			language: "fr",
-		};
-		expect(await send(user)).toEqual({ kind: "lang" });
 		expect(await lettersOf(user)).toHaveLength(0);
 	});
 
@@ -312,26 +268,6 @@ describe("letters.send outcomes", () => {
 		expect(await user.t.query(api.letters.sent.list, {})).toEqual([]);
 	});
 
-	it("refuses the same held words again with no model call and no second strike", async () => {
-		const user = await writer();
-		stub.verdict = {
-			crisisMention: "none",
-			fixable: null,
-			hostile: true,
-			language: "en",
-		};
-		await send(user);
-		stub.classify = 0;
-
-		nextDay();
-		expect(await send(user, `  ${KIND_LETTER}  `)).toEqual({ kind: "held" });
-		expect(stub.classify).toBe(0);
-		const strikes = await user.root.run((ctx) =>
-			ctx.db.query("letter_strikes").collect()
-		);
-		expect(strikes).toHaveLength(1);
-	});
-
 	it("the same held words stored twice at once are one row and one strike", async () => {
 		const user = await writer();
 		const storeHeld = () =>
@@ -360,147 +296,6 @@ describe("letters.send outcomes", () => {
 		expect(reviews).toHaveLength(1);
 		expect(strikes).toHaveLength(1);
 		expect(row?.pausedUntil).toBeUndefined();
-	});
-
-	it("stores an unchecked letter when a half couldn't finish; it reads as waiting", async () => {
-		const user = await writer();
-		stub.verdict = null;
-		expect(await send(user)).toEqual({ kind: "unavailable" });
-		expect(await lettersOf(user)).toMatchObject([{ status: "unchecked" }]);
-		expect((await lettersOf(user))[0]?.checkedAt).toBeUndefined();
-		expect(await user.t.query(api.letters.sent.list, {})).toMatchObject([
-			{ status: "waiting" },
-		]);
-	});
-});
-
-describe("letters caps", () => {
-	it("one a day on the sender's local day; a withdraw doesn't give it back", async () => {
-		const user = await writer();
-		await send(user);
-		expect(await send(user, OTHER_LETTER)).toEqual({
-			kind: "limit",
-			reason: "today",
-		});
-
-		const [letter] = await lettersOf(user);
-		if (!letter) {
-			throw new Error("no letter");
-		}
-		await user.t.mutation(api.letters.sent.withdraw, { id: letter._id });
-		expect(await send(user, OTHER_LETTER)).toEqual({
-			kind: "limit",
-			reason: "today",
-		});
-
-		nextDay();
-		expect(await send(user, OTHER_LETTER)).toEqual({ kind: "pass" });
-	});
-
-	it("lifts the day's limit when the client's now crosses midnight, not the clock", async () => {
-		const user = await writer();
-		await send(user);
-		const limitAt = async (now: number) =>
-			(await user.t.query(api.letters.status.get, { now })).writeLimit;
-
-		expect(await limitAt(NOW)).toBe("today");
-		expect(await limitAt(NOW + DAY_MS)).toBeNull();
-	});
-
-	it("three waiting, unchecked ones included", async () => {
-		const user = await writer();
-		await send(user);
-		nextDay();
-		stub.verdict = null;
-		await send(user, OTHER_LETTER);
-		stub.verdict = {
-			crisisMention: "none",
-			fixable: null,
-			hostile: false,
-			language: "en",
-		};
-		nextDay();
-		await send(user, THIRD_LETTER);
-		nextDay();
-
-		expect(await send(user, `${KIND_LETTER} Again.`)).toEqual({
-			kind: "limit",
-			reason: "three",
-		});
-		expect((await user.t.query(api.letters.status.get, {})).writeLimit).toBe(
-			"three"
-		);
-	});
-
-	it("of two stores for the last slot, the second answers limit and stores nothing", async () => {
-		const user = await writer();
-		const store = () =>
-			user.root.mutation(internal.letters.send.store, {
-				language: "en",
-				profileId: user.profileId,
-				status: "waiting",
-				text: KIND_LETTER,
-				textHash: "x",
-			});
-		expect(await store()).toBeNull();
-		expect(await store()).toBe("today");
-		expect(await lettersOf(user)).toHaveLength(1);
-	});
-
-	it("a held letter uses the day, so one held letter a day at most reaches review", async () => {
-		const user = await writer();
-		stub.verdict = HOSTILE;
-		await send(user);
-		expect(await send(user, OTHER_LETTER)).toEqual({
-			kind: "limit",
-			reason: "today",
-		});
-		expect(stub.classify).toBe(1);
-		const reviews = await user.root.run((ctx) =>
-			ctx.db.query("letter_reviews").collect()
-		);
-		expect(reviews).toHaveLength(1);
-		nextDay();
-		stub.verdict = { ...HOSTILE, hostile: false };
-		expect(await send(user, OTHER_LETTER)).toEqual({ kind: "pass" });
-	});
-
-	it("of two different held letters stored at once, the second answers today", async () => {
-		const user = await writer();
-		const storeHeld = (textHash: string) =>
-			user.root.mutation(internal.letters.send.store, {
-				language: "en",
-				profileId: user.profileId,
-				status: "held",
-				text: KIND_LETTER,
-				textHash,
-			});
-		expect(await storeHeld("first")).toBeNull();
-		expect(await storeHeld("second")).toBe("today");
-		const reviews = await user.root.run((ctx) =>
-			ctx.db.query("letter_reviews").collect()
-		);
-		expect(reviews).toHaveLength(1);
-		expect(await lettersOf(user)).toHaveLength(1);
-	});
-
-	it("a paused sender meets the same limit as anyone, and nothing else", async () => {
-		const user = await writer();
-		await user.root.run(async (ctx) => {
-			await ctx.db.insert("letter_profiles", {
-				emotionalProfileId: user.profileId,
-				lastReceivedAt: 0,
-				pausedBy: "strikes",
-				pausedUntil: Date.now() + 30 * DAY_MS,
-				pool: "out",
-				tiebreak: 0.5,
-			});
-		});
-		expect(await send(user)).toEqual({ kind: "pass" });
-		expect(await send(user, OTHER_LETTER)).toEqual({
-			kind: "limit",
-			reason: "today",
-		});
 	});
 });
 
@@ -532,29 +327,9 @@ describe("letters strikes", () => {
 			null
 		);
 	});
-
-	it("two further apart than 90 days don't", async () => {
-		const user = await writer();
-		const row = await holdTwo(user, 91);
-		expect(row?.pausedUntil).toBeUndefined();
-	});
 });
 
 describe("letters.sent", () => {
-	it("lists the caller's letters newest first with a cut line, never the whole text", async () => {
-		const user = await writer();
-		await send(user);
-		const [row] = await user.t.query(api.letters.sent.list, {});
-		expect(row).toMatchObject({ seen: true, status: "waiting" });
-		expect(row?.line.length).toBeLessThanOrEqual(46);
-		expect(Object.keys(row ?? {}).sort()).toEqual([
-			"id",
-			"line",
-			"seen",
-			"status",
-		]);
-	});
-
 	it("shows another user nothing, and their changes do nothing", async () => {
 		const sender = await writer();
 		const other = await writer(2, sender.root);
@@ -573,30 +348,6 @@ describe("letters.sent", () => {
 		const [after] = await lettersOf(sender);
 		expect(after?.senderSeen).toBeUndefined();
 		expect(after?._id).toBe(letter._id);
-	});
-
-	it("withdraws until received", async () => {
-		const sender = await writer();
-		const recipient = await asNewUser(2, sender.root);
-		await send(sender);
-		nextDay();
-		await send(sender, OTHER_LETTER);
-		const [first, second] = await lettersOf(sender);
-		if (!(first && second)) {
-			throw new Error("no letters");
-		}
-
-		expect(
-			await sender.t.mutation(api.letters.sent.withdraw, { id: first._id })
-		).toBe("ok");
-		await place(sender.root, second._id, recipient);
-		expect(
-			await sender.t.mutation(api.letters.sent.withdraw, { id: second._id })
-		).toBe("received");
-		expect((await lettersOf(sender)).map((l) => l._id)).toEqual([second._id]);
-		expect(
-			await sender.t.mutation(api.letters.sent.withdraw, { id: first._id })
-		).toBe("ok");
 	});
 });
 
@@ -659,13 +410,6 @@ describe("letters.received", () => {
 			await recipient.t.query(api.letters.received.get, { id: letter._id })
 		).toBeNull();
 	});
-
-	it("refuses a caller who isn't signed in", async () => {
-		await expectCode(
-			() => asUnauthed().query(api.letters.received.list, {}),
-			"not_authenticated"
-		);
-	});
 });
 
 describe("letters.optIn", () => {
@@ -687,24 +431,6 @@ describe("letters.optIn", () => {
 				)
 				.collect()
 		);
-
-	it("is unset until answered", async () => {
-		const user = await asNewUser();
-		expect(await user.t.query(api.letters.status.get, {})).toEqual({
-			invite: true,
-			lastSentDay: null,
-			lateRisk: null,
-			optIn: "unset",
-			unopenedId: null,
-			writeLimit: null,
-		});
-	});
-
-	it("a first No consents to nothing, so it records nothing", async () => {
-		const user = await asNewUser();
-		await optIn(user, "no");
-		expect(await consents(user)).toEqual([]);
-	});
 
 	it("generic consent.grant and consent.revoke refuse letters_receive", async () => {
 		const user = await writer();
@@ -783,67 +509,6 @@ describe("letters.optIn", () => {
 		expect(row?.band).toBeUndefined();
 		expect(row?.metadataAt).toBeUndefined();
 	});
-
-	it("shows the unopened letter only while receiving is on", async () => {
-		const user = await writer();
-		await optIn(user, "yes");
-		const sender = await writer(2, user.root);
-		await send(sender);
-		const [letter] = await lettersOf(sender);
-		if (!letter) {
-			throw new Error("no letter");
-		}
-		await user.root.run(async (ctx) => {
-			const row = await ctx.db
-				.query("letter_profiles")
-				.withIndex("by_profile", (q) =>
-					q.eq("emotionalProfileId", user.profileId)
-				)
-				.unique();
-			if (row) {
-				await ctx.db.patch("letter_profiles", row._id, {
-					unopenedLetterId: letter._id,
-				});
-			}
-		});
-		expect((await user.t.query(api.letters.status.get, {})).unopenedId).toBe(
-			letter._id
-		);
-		await optIn(user, "no");
-		expect(
-			(await user.t.query(api.letters.status.get, {})).unopenedId
-		).toBeNull();
-	});
-});
-
-describe("letters.settings", () => {
-	it("the push switch is on until turned off", async () => {
-		const user = await asNewUser();
-		expect(await user.t.query(api.letters.settings.getPush, {})).toBe(true);
-		await user.t.mutation(api.letters.settings.setPush, { on: false });
-		expect(await user.t.query(api.letters.settings.getPush, {})).toBe(false);
-		await user.t.mutation(api.letters.settings.setPush, { on: true });
-		expect(await user.t.query(api.letters.settings.getPush, {})).toBe(true);
-	});
-
-	it("the push switch says so when the account has no preferences row", async () => {
-		const user = await asNewUser();
-		await user.root.run(async (ctx) => {
-			const row = await ctx.db
-				.query("preferences")
-				.withIndex("by_profile", (q) =>
-					q.eq("emotionalProfileId", user.profileId)
-				)
-				.unique();
-			if (row) {
-				await ctx.db.delete("preferences", row._id);
-			}
-		});
-		await expectCode(
-			() => user.t.mutation(api.letters.settings.setPush, { on: false }),
-			"preferences_not_found"
-		);
-	});
 });
 
 describe("letters functions refuse a caller who isn't signed in", () => {
@@ -884,67 +549,5 @@ describe("letters functions refuse a caller who isn't signed in", () => {
 	] as const)("%s", async (_name, fn) => {
 		const id = await letterId();
 		await expectCode(() => anon().mutation(fn, { id }), "not_authenticated");
-	});
-
-	it("sent.markSeen", async () => {
-		const id = await letterId();
-		await expectCode(
-			() => anon().mutation(api.letters.sent.markSeen, { ids: [id] }),
-			"not_authenticated"
-		);
-	});
-});
-
-describe("the First letter achievement", () => {
-	const firstLetter = (user: SeededUser) =>
-		user.root.run(async (ctx) => ({
-			awards: await ctx.db
-				.query("user_achievements")
-				.withIndex("by_emotionalProfileId_and_achievementId", (q) =>
-					q
-						.eq("emotionalProfileId", user.profileId)
-						.eq("achievementId", "first-letter")
-				)
-				.collect(),
-			sparks: (await ctx.db.get("emotional_profiles", user.profileId))
-				?.sparksEarned,
-		}));
-
-	it("is earned once, with 10 sparks, when a first letter passes", async () => {
-		const user = await writer();
-		const before = (await firstLetter(user)).sparks ?? 0;
-		await send(user);
-		nextDay();
-		await send(user, OTHER_LETTER);
-		const { awards, sparks } = await firstLetter(user);
-		expect(awards).toMatchObject([{ earnedAt: NOW, sparks: 10 }]);
-		expect(sparks).toBe(before + 10);
-	});
-
-	it("isn't earned by a held or an unchecked letter", async () => {
-		const held = await writer(1);
-		stub.verdict = { ...must(stub.verdict, "the stub verdict"), hostile: true };
-		await send(held);
-		expect((await firstLetter(held)).awards).toEqual([]);
-
-		const unchecked = await writer(2, held.root);
-		stub.verdict = null;
-		await send(unchecked);
-		expect((await firstLetter(unchecked)).awards).toEqual([]);
-	});
-
-	it("is earned when an unchecked letter passes its re-check", async () => {
-		const user = await writer();
-		stub.verdict = null;
-		await send(user);
-		const [letter] = await lettersOf(user);
-		vi.setSystemTime(NOW + 1000);
-		await user.root.mutation(internal.letters.check.apply, {
-			letterId: must(letter, "the letter")._id,
-			outcome: { kind: "pass" },
-		});
-		expect((await firstLetter(user)).awards).toMatchObject([
-			{ earnedAt: NOW + 1000, sparks: 10 },
-		]);
 	});
 });

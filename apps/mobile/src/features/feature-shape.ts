@@ -46,11 +46,6 @@ export function isNewCode(file: string): boolean {
 		: NEW_LAYERS.some((layer) => file.startsWith(layer));
 }
 
-export const staleListings = (features: readonly string[]): string[] =>
-	[...LEGACY_FEATURES, ...HUBS, ...Object.keys(SHARED_FEATURES)].filter(
-		(f) => !features.includes(f)
-	);
-
 const BACKEND_PACKAGES = [
 	/^convex\/react$/,
 	/^convex-helpers\/react(\/|$)/,

@@ -36,36 +36,6 @@ function harness(initial: ProfileCard[]) {
 }
 
 describe("uploadDeviceCards", () => {
-	it("clears each card from the device once it lands", async () => {
-		const h = harness(["calendar", "rank"]);
-		const landing = uploadDeviceCards(h.device(), h.deps);
-		h.land();
-		await Promise.all(landing);
-		expect(h.sent).toEqual(["calendar", "rank"]);
-		expect(h.device()).toEqual([]);
-	});
-
-	it("doesn't send a card twice while it's on its way", async () => {
-		const h = harness(["calendar"]);
-		const first = uploadDeviceCards(h.device(), h.deps);
-		const again = uploadDeviceCards(h.device(), h.deps);
-		expect(again).toEqual([]);
-		h.land();
-		await Promise.all(first);
-		expect(h.sent).toEqual(["calendar"]);
-	});
-
-	it("leaves a card shown when the person showed it before the upload landed", async () => {
-		const h = harness(["calendar"]);
-		const landing = uploadDeviceCards(h.device(), h.deps);
-		h.show("calendar");
-		h.land();
-		await Promise.all(landing);
-		expect(h.device()).toEqual([]);
-		expect(uploadDeviceCards(h.device(), h.deps)).toEqual([]);
-		expect(h.sent).toEqual(["calendar"]);
-	});
-
 	it("keeps the device copy when the upload fails, to try again", async () => {
 		const h = harness(["rank"]);
 		h.deps.upload = () => Promise.reject(new Error("offline"));

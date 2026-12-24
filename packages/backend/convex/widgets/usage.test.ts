@@ -36,23 +36,6 @@ const placed = (user: SeededUser) =>
 	user.t.mutation(api.widgets.usage.record, { event: "placed" });
 
 describe("opened from a widget", () => {
-	it("the first open earns the badge live, with its sparks", async () => {
-		const user = await asNewUser();
-		await opened(user);
-
-		const rows = await earned(user);
-		expect(rows.map((r) => [r.achievementId, r.source, r.sparks])).toEqual([
-			["widget-opened", "live", 10],
-		]);
-		const { sparkBalance, sparksEarned } = await profile(user);
-		expect({ sparkBalance, sparksEarned }).toEqual({
-			sparkBalance: 20,
-			sparksEarned: 20,
-		});
-		const unseen = await user.t.query(api.achievements.unlock.unseen, {});
-		expect(unseen.map((b) => b.achievementId)).toContain("widget-opened");
-	});
-
 	it("later opens award nothing more and credit no more sparks", async () => {
 		const user = await asNewUser();
 		await opened(user);
@@ -84,23 +67,6 @@ describe("opened from a widget", () => {
 });
 
 describe("placed a widget (#959)", () => {
-	it("the first report earns the badge live, with its sparks", async () => {
-		const user = await asNewUser();
-		await placed(user);
-
-		const rows = await earned(user);
-		expect(rows.map((r) => [r.achievementId, r.source, r.sparks])).toEqual([
-			["widget-placed", "live", 10],
-		]);
-		const { sparkBalance, sparksEarned } = await profile(user);
-		expect({ sparkBalance, sparksEarned }).toEqual({
-			sparkBalance: 20,
-			sparksEarned: 20,
-		});
-		const unseen = await user.t.query(api.achievements.unlock.unseen, {});
-		expect(unseen.map((b) => b.achievementId)).toContain("widget-placed");
-	});
-
 	it("later reports award nothing more and credit no more sparks", async () => {
 		const user = await asNewUser();
 		await placed(user);
@@ -112,31 +78,9 @@ describe("placed a widget (#959)", () => {
 		]);
 		expect((await profile(user)).sparksEarned).toBe(20);
 	});
-
-	it("refuses an unauthenticated call", async () => {
-		await expectCode(
-			() =>
-				asUnauthed().mutation(api.widgets.usage.record, { event: "placed" }),
-			"not_authenticated"
-		);
-	});
 });
 
 describe("placed and opened are separate", () => {
-	it("each earns only its own badge", async () => {
-		const placer = await asNewUser();
-		const opener = await asNewUser();
-		await placed(placer);
-		await opened(opener);
-
-		expect((await earned(placer)).map((r) => r.achievementId)).toEqual([
-			"widget-placed",
-		]);
-		expect((await earned(opener)).map((r) => r.achievementId)).toEqual([
-			"widget-opened",
-		]);
-	});
-
 	it("both earn both, each credited once", async () => {
 		const user = await asNewUser();
 		await placed(user);

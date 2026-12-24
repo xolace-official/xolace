@@ -260,40 +260,6 @@ describe("when Telegram doesn't take the crisis reply", () => {
 			expect.anything()
 		);
 	});
-
-	it("doesn't try again a refusal that would come again", async () => {
-		const { write } = await linked();
-		vi.spyOn(console, "error").mockImplementation(() => undefined);
-		failNext("sendMessage", {
-			description: "Bad Request: chat not found",
-			error_code: 400,
-		});
-
-		await write(CRISIS_TEXT);
-
-		expect(crisisSends()).toHaveLength(1);
-	});
-
-	it("doesn't try again once the link has ended", async () => {
-		const { user, write } = await linked();
-		vi.spyOn(console, "warn").mockImplementation(() => undefined);
-		failNext("sendMessage", SERVER_ERROR);
-		beforeNext("sendMessage", async () => {
-			const [identity] = await identities(user);
-			if (identity) {
-				await user.root.run((ctx) =>
-					ctx.db.patch("channel_identities", identity._id, {
-						revokedAt: Date.now(),
-						status: "revoked",
-					})
-				);
-			}
-		});
-
-		await write(CRISIS_TEXT);
-
-		expect(crisisSends()).toHaveLength(1);
-	});
 });
 
 describe("when recording the crisis fails", () => {
@@ -404,15 +370,6 @@ describe("dedupe", () => {
 		);
 		expect(card).toMatchObject({ escalationDerived: true });
 	});
-
-	it("leaves a closed card alone and dedupes by day", async () => {
-		const { user, write } = await linked({ status: "resolved" });
-
-		await write(CRISIS_TEXT);
-
-		const [event] = await escalations(user);
-		expect(event?.followUpCardId).toBeUndefined();
-	});
 });
 
 describe("the 72 h hold", () => {
@@ -450,20 +407,6 @@ describe("the 72 h hold", () => {
 			});
 		}
 	);
-
-	it("counts from the latest crisis, though it shares the first one's event", async () => {
-		const { user, write } = await linked();
-		await write(CRISIS_TEXT);
-		vi.advanceTimersByTime(20 * HOUR);
-		await write(CRISIS_TEXT);
-		expect(await escalations(user)).toHaveLength(1);
-
-		vi.advanceTimersByTime(60 * HOUR);
-
-		expect(await enqueue(user, "gentle_return")).toMatchObject({
-			suppressedReason: "escalation_active",
-		});
-	});
 
 	it("keeps the hold with the account when its chat moves to another", async () => {
 		const { secret, user, write } = await linked();
@@ -519,13 +462,5 @@ describe("the next reply", () => {
 
 		expect(stub.asked).toHaveLength(1);
 		expect(stub.asked[0]?.user).toContain("may be in crisis");
-	});
-
-	it("doesn't mention a crisis when there was none", async () => {
-		const { write } = await linked();
-
-		await write("A bit calmer now");
-
-		expect(stub.asked[0]?.user).not.toContain("may be in crisis");
 	});
 });

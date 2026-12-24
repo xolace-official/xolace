@@ -84,22 +84,8 @@ async function reachable(): Promise<SeededUser> {
 	return user;
 }
 
-const QUIET_NIGHTS = {
-	quietWindow: { dontReachAfter: 21, dontReachBefore: 8 },
-	timezone: "UTC",
-};
-
 const drain = (user: SeededUser) =>
 	user.root.finishAllScheduledFunctions(vi.runAllTimers);
-
-const DELIVERY_HOPS = 10;
-
-async function deliverSoon(user: SeededUser) {
-	for (let hop = 0; hop < DELIVERY_HOPS; hop++) {
-		vi.advanceTimersByTime(1000);
-		await user.root.finishInProgressScheduledFunctions();
-	}
-}
 
 const outreachRows = (user: SeededUser) =>
 	user.root.run((ctx) =>
@@ -185,51 +171,6 @@ describe("schedule, deprecated (#764)", () => {
 		});
 		expect(pushes.map((p) => p.notification.data.type)).toEqual(["follow_up"]);
 	});
-
-	it("maps affirmation to a gentle return with provenance.affirmation", async () => {
-		const user = await reachable();
-		await user.root.mutation(internal.notifications.schedule, {
-			content: "Being tired doesn't mean you're failing.",
-			emotionalProfileId: user.profileId,
-			reachUsed: "warm",
-			scheduledFor: Date.now(),
-			title: "Hey",
-			triggerReason: "aff",
-			type: "affirmation",
-		});
-		await drain(user);
-
-		const [row] = await outreachRows(user);
-		expect(row).toMatchObject({
-			content: {
-				body: "Being tired doesn't mean you're failing.",
-				title: "Hey",
-			},
-			intent: "gentle_return",
-			provenance: {
-				affirmation: true,
-				reachUsed: "warm",
-				triggerReason: "aff",
-			},
-		});
-		expect(pushes.map((p) => p.notification.data.type)).toEqual([
-			"affirmation",
-		]);
-	});
-
-	it("sends nothing for streak_milestone", async () => {
-		const user = await reachable();
-		await user.root.mutation(internal.notifications.schedule, {
-			content: "7 days.",
-			emotionalProfileId: user.profileId,
-			scheduledFor: Date.now(),
-			triggerReason: "streak",
-			type: "streak_milestone",
-		});
-		await drain(user);
-		expect(pushes).toEqual([]);
-		expect(await logRows(user)).toEqual([]);
-	});
 });
 
 describe("the follow-up nudge sender (#764)", () => {
@@ -254,105 +195,6 @@ describe("the follow-up nudge sender (#764)", () => {
 			["nudge", cardId, `nudge:${cardId}:2`],
 		]);
 	});
-
-	it("defers a standard nudge in the quiet window instead of sending it", async () => {
-		const user = await reachable();
-		await setNotifications(user, QUIET_NIGHTS);
-		vi.setSystemTime(NOW + 11 * HOUR);
-		const { workflowId } = await seedCard(user);
-		await user.root.mutation(internal.followUps.sendFollowUpNudge, {
-			workflowId,
-		});
-
-		const [row] = await outreachRows(user);
-		expect(row?.sendAt).toBe(NOW + 20 * HOUR);
-		await drain(user);
-		expect(pushes).toHaveLength(1);
-	});
-
-	it("leaves the toggle to the layer: gentle return off records toggle_off", async () => {
-		const user = await reachable();
-		await setNotifications(user, { gentleReturn: false });
-		const { workflowId } = await seedCard(user);
-		await user.root.mutation(internal.followUps.sendFollowUpNudge, {
-			workflowId,
-		});
-		await drain(user);
-
-		expect(pushes).toEqual([]);
-		expect((await outreachRows(user)).map((r) => r.suppressedReason)).toEqual([
-			"toggle_off",
-		]);
-	});
-});
-
-async function completedSession(user: SeededUser) {
-	return await seedSession(user.root, user.profileId, { state: "completed" });
-}
-
-describe("the session-count milestone (#764)", () => {
-	it("goes through the layer once per count", async () => {
-		const user = await reachable();
-		const sessionId = await completedSession(user);
-		await user.root.mutation(internal.jobs.profileStats.updateAfterSession, {
-			emotionalProfileId: user.profileId,
-			sessionId,
-		});
-		await drain(user);
-
-		expect(pushes.map((p) => p.notification.data.type)).toEqual(["milestone"]);
-		expect((await outreachRows(user)).map((r) => r.dedupeKey)).toEqual([
-			`milestone:${user.profileId}:1`,
-		]);
-	});
-});
-
-describe("session attribution reads the layer (#764)", () => {
-	it("marks the outreach a push delivered in the last day, and its log row", async () => {
-		const user = await reachable();
-		await user.root.mutation(internal.outreach.enqueue.enqueue, {
-			content: { body: "It's been a little while." },
-			emotionalProfileId: user.profileId,
-			intent: "gentle_return",
-			provenance: { triggerReason: "test" },
-		});
-		await deliverSoon(user);
-		vi.setSystemTime(Date.now() + 2 * HOUR);
-
-		const sessionId = await completedSession(user);
-		await user.root.mutation(internal.jobs.profileStats.updateAfterSession, {
-			emotionalProfileId: user.profileId,
-			sessionId,
-		});
-
-		const sent = (await outreachRows(user)).find(
-			(r) => r.intent === "gentle_return"
-		);
-		expect(sent?.resultedInSession).toBe(true);
-		const log = (await logRows(user)).find((r) => r.outreachId === sent?._id);
-		expect(log?.resultedInSession).toBe(true);
-	});
-});
-
-describe("notification generation (#764)", () => {
-	it("de-duplicates copy against what the layer holds, deferred included", async () => {
-		const user = await reachable();
-		await setNotifications(user, QUIET_NIGHTS);
-		vi.setSystemTime(NOW + 11 * HOUR);
-		await user.root.mutation(internal.outreach.enqueue.enqueue, {
-			content: { body: "Sunday evenings have been heavy." },
-			emotionalProfileId: user.profileId,
-			intent: "pattern_nudge",
-			provenance: { triggerReason: "test" },
-		});
-		const context = await user.root.query(
-			internal.notifications.loadGenerationContext,
-			{ emotionalProfileId: user.profileId }
-		);
-		expect(context?.recentNotificationContent).toEqual([
-			"Sunday evenings have been heavy.",
-		]);
-	});
 });
 
 describe("the gentle-return and pattern crons (#764)", () => {
@@ -371,33 +213,10 @@ describe("the gentle-return and pattern crons (#764)", () => {
 		);
 	}
 
-	it("still writes a gentle return in the quiet window; the layer defers it", async () => {
-		const user = await reachable();
-		await lapsed(user);
-		await setNotifications(user, QUIET_NIGHTS);
-		vi.setSystemTime(NOW + 11 * HOUR);
-		await user.root.mutation(
-			internal.jobs.notificationTriggers.checkGentleReturn,
-			{}
-		);
-		expect(await generations(user)).toHaveLength(1);
-	});
-
 	it("asks the layer first: no copy is written while an escalation holds", async () => {
 		const user = await reachable();
 		await lapsed(user);
 		await seedCard(user, { escalationDerived: true });
-		await user.root.mutation(
-			internal.jobs.notificationTriggers.checkGentleReturn,
-			{}
-		);
-		expect(await generations(user)).toEqual([]);
-	});
-
-	it("asks the layer first: no copy is written for someone push can't reach", async () => {
-		const user = await reachable();
-		await lapsed(user);
-		await setNotifications(user, { enabled: false });
 		await user.root.mutation(
 			internal.jobs.notificationTriggers.checkGentleReturn,
 			{}

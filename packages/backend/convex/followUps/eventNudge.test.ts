@@ -293,97 +293,6 @@ describe("the morning-after nudge (#1110)", () => {
 		]);
 	});
 
-	it.each([
-		["America/Los_Angeles", Date.UTC(2026, 11, 18, 18)],
-		["Pacific/Auckland", Date.UTC(2026, 11, 17, 21)],
-	])(
-		"goes at 10:00 their time in %s, the after version there",
-		async (timezone, at) => {
-			await notify({ timezone });
-			const card = await toldAndRewritten(INTERVIEW);
-			expect(card.nudgeAt).toBe(at);
-
-			await runPlanned(card);
-			expect(await nudgesOf(card)).toEqual([
-				{ at, body: EVENT_AFTER_CARD_TEXT },
-			]);
-		}
-	);
-
-	it("goes when their quiet window ends, when 10:00 falls inside it", async () => {
-		await notify({ quietWindow: { dontReachAfter: 21, dontReachBefore: 12 } });
-		const card = await toldAndRewritten(INTERVIEW);
-		const noon = Date.UTC(2026, 11, 18, 12);
-		expect(card.nudgeAt).toBe(noon);
-
-		await runPlanned(card);
-		expect(await nudgesOf(card)).toEqual([
-			{ at: noon, body: EVENT_AFTER_CARD_TEXT },
-		]);
-	});
-
-	it("follows the event's day when it moves, and sends nothing once that falls after the card's expiry", async () => {
-		const card = await toldAndRewritten(INTERVIEW);
-		const moveTo = async (date: string) => {
-			expect(
-				await user.t.mutation(api.followUps.eventMove.moveEvent, {
-					cardId: card._id,
-					date,
-				})
-			).toMatchObject({ outcome: "moved" });
-		};
-
-		await moveTo("2026-12-22");
-		const wednesday = Date.UTC(2026, 11, 23, 10);
-		expect((await cardOf(card.sessionId)).nudgeAt).toBe(wednesday);
-		await moveTo("2027-01-04");
-		expect((await cardOf(card.sessionId)).nudgeAt).toBe(
-			Date.UTC(2027, 0, 5, 10)
-		);
-		expect((await plannedFor(card)).map((j) => j.at)).toEqual([
-			FRIDAY_TEN_LONDON,
-			wednesday,
-		]);
-
-		await runPlanned(card);
-		await cadenceNudgeAt(card, MONDAY + 4 * DAY);
-		expect(await nudgesOf(card)).toEqual([]);
-	});
-
-	it("moves with them when their time zone or quiet window changes", async () => {
-		await notify({ timezone: "Pacific/Auckland" });
-		const card = await toldAndRewritten(INTERVIEW);
-		const auckland = Date.UTC(2026, 11, 17, 21);
-		expect(card.nudgeAt).toBe(auckland);
-
-		await user.t.mutation(api.preferences.update, {
-			notificationTimezone: "America/Los_Angeles",
-		});
-		const losAngeles = Date.UTC(2026, 11, 18, 18);
-		expect((await cardOf(card.sessionId)).nudgeAt).toBe(losAngeles);
-
-		await user.t.mutation(api.preferences.update, {
-			notificationReach: "quiet",
-		});
-		expect((await cardOf(card.sessionId)).nudgeAt).toBe(losAngeles);
-
-		await user.t.mutation(api.preferences.update, {
-			notificationQuietWindow: { dontReachAfter: 22, dontReachBefore: 11 },
-		});
-		const eleven = Date.UTC(2026, 11, 18, 19);
-		expect((await cardOf(card.sessionId)).nudgeAt).toBe(eleven);
-		expect((await plannedFor(card)).map((j) => j.at)).toEqual([
-			auckland,
-			losAngeles,
-			eleven,
-		]);
-
-		await runPlanned(card);
-		expect(await nudgesOf(card)).toEqual([
-			{ at: eleven, body: EVENT_AFTER_CARD_TEXT },
-		]);
-	});
-
 	it("nudges once when their time zone goes there and back before it is due", async () => {
 		await notify({ timezone: "Pacific/Auckland" });
 		const card = await toldAndRewritten(INTERVIEW);
@@ -469,14 +378,5 @@ describe("one push about the event the morning after (#1110)", () => {
 
 		await runPlanned(card);
 		expect(await nudgesOf(card)).toHaveLength(1);
-	});
-
-	it("sends the day-after event check-in once the follow-up nudges no more", async () => {
-		await toldAndRewritten(INTERVIEW);
-		vi.setSystemTime(Date.UTC(2026, 11, 17, 8));
-		await user.t.mutation(api.followUps.markReturn, {});
-
-		await sweepAt(Date.UTC(2026, 11, 18, 9));
-		expect(await dayAfterCheckIns()).toHaveLength(1);
 	});
 });

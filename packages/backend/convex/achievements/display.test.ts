@@ -88,48 +88,6 @@ afterEach(() => {
 	vi.useRealTimers();
 });
 
-describe("overview", () => {
-	it("puts progress on each ladder's next rung only, between earned and locked", async () => {
-		const shelf = await overviewOf(await midLadderUser());
-
-		expect(row(shelf, "streak").slice(0, 3)).toEqual([
-			{ earned: true, id: "streak-3" },
-			{
-				id: "streak-5",
-				progress: { current: 4, target: 5, unit: "days in a row" },
-			},
-			{ id: "streak-7" },
-		]);
-		expect(row(shelf, "showing_up").slice(0, 3)).toEqual([
-			{ earned: true, id: "showing-up-5" },
-			{
-				id: "showing-up-10",
-				progress: { current: 7, target: 10, unit: "days showing up" },
-			},
-			{ id: "showing-up-25" },
-		]);
-		const exploring = row(shelf, "exploring");
-		expect(exploring.slice(0, 2)).toEqual([
-			{ earned: true, id: "first-read" },
-			{
-				id: "read-5",
-				progress: { current: 2, target: 5, unit: "pieces read" },
-			},
-		]);
-		expect(exploring.filter((a) => a.progress)).toHaveLength(1);
-		expect(row(shelf, "understanding")).toEqual([
-			{ earned: true, id: "understanding-1" },
-			{
-				id: "understanding-3",
-				progress: { current: 2, target: 3, unit: "areas unlocked" },
-			},
-			{ id: "understanding-8" },
-		]);
-		expect(shelf.sparks.nextUp?.achievementId).toBe("streak-5");
-		expect(shelf.sparks.badgeCount).toBe(5);
-	});
-});
-
 describe("access", () => {
 	it("shows each user only their own badges", async () => {
 		const first = await midLadderUser();

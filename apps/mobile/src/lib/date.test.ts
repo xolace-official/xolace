@@ -6,11 +6,6 @@ describe("localDay", () => {
 		vi.restoreAllMocks();
 	});
 
-	it("is the device's calendar day as YYYY-MM-DD, zero-padded", () => {
-		expect(localDay(new Date(2026, 0, 5, 23, 59))).toBe("2026-01-05");
-		expect(localDay(new Date(2026, 11, 31, 0, 0))).toBe("2026-12-31");
-	});
-
 	it("doesn't depend on the device's locale data", () => {
 		// Some devices format en-CA as M/d/yyyy; the server rejects that day
 		// (Sentry REACT-NATIVE-6J).

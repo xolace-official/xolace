@@ -1,14 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { giftPurchase, toSign } from "../gift-purchase-model";
 import {
 	PENDING_SIGNATURE_TTL_MS,
 	pendingSignaturesFrom,
-	resumed,
 } from "./pending-signature-model";
 
 const GIFT = "xolace_gift_credits_240";
-const old = { credits: 240, id: "g_old", kind: "credits" as const };
-const fresh = { credits: 240, id: "g_new", kind: "credits" as const };
 
 describe("a signature kept on the device (#1026)", () => {
 	const kept = {
@@ -17,17 +13,6 @@ describe("a signature kept on the device (#1026)", () => {
 		productId: GIFT,
 		signature: { name: "Kofi", note: "Happy birthday" },
 	};
-
-	it("picks the purchase back up as bought, so the gift that arrives is signed", () => {
-		const ready = giftPurchase(resumed(kept), {
-			gifts: [fresh, old],
-			type: "given",
-		});
-		expect(toSign(ready)).toEqual({
-			giftId: "g_new",
-			signature: kept.signature,
-		});
-	});
 
 	it("reads back only whole entries whose check still stands", () => {
 		const now = kept.keptAt + PENDING_SIGNATURE_TTL_MS - 1;

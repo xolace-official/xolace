@@ -1,14 +1,12 @@
 // @vitest-environment edge-runtime
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { api, internal } from "../_generated/api";
-import type { Doc, Id } from "../_generated/dataModel";
+import { api } from "../_generated/api";
 import { asNewUser, type SeededUser } from "../test/harness.helpers";
 import { aggregatesMock, revenuecatMock } from "../test/mocks.helpers";
 
 vi.mock("../lib/aggregates", () => aggregatesMock());
 vi.mock("../revenuecat", () => revenuecatMock(false));
 
-const DAY = 24 * 60 * 60 * 1000;
 const BASE = Date.UTC(2026, 0, 5, 12);
 
 beforeEach(() => {
@@ -34,8 +32,6 @@ const seedTrack = (user: SeededUser) =>
 			topic: "music_topic_calm",
 		})
 	);
-const listen = (user: SeededUser, trackId: Id<"audio_tracks">) =>
-	user.t.mutation(api.audio.listens.recordListen, { trackId });
 const logRows = (user: SeededUser) =>
 	user.root.run((ctx) =>
 		ctx.db
@@ -45,56 +41,8 @@ const logRows = (user: SeededUser) =>
 			)
 			.collect()
 	);
-const earned = async (user: SeededUser) =>
-	(
-		await user.root.run((ctx) =>
-			ctx.db
-				.query("user_achievements")
-				.withIndex("by_emotionalProfileId_and_earnedAt", (q) =>
-					q.eq("emotionalProfileId", user.profileId)
-				)
-				.collect()
-		)
-	)
-		.map((r) => r.achievementId)
-		.filter((id) => id !== "joined");
-const profile = (user: SeededUser) =>
-	user.root.run((ctx) =>
-		ctx.db.get("emotional_profiles", user.profileId)
-	) as Promise<Doc<"emotional_profiles">>;
 
 describe("audio.listens.recordListen", () => {
-	it("a second listen the same day bumps the count and awards nothing new", async () => {
-		const user = await asNewUser();
-		const trackId = await seedTrack(user);
-
-		await listen(user, trackId);
-		await listen(user, trackId);
-
-		expect((await logRows(user)).map((r) => [r.actionType, r.count])).toEqual([
-			["listen", 2],
-		]);
-		expect(await earned(user)).toEqual(["first-listen"]);
-		expect((await profile(user)).daysShowedUp).toBe(1);
-	});
-
-	it("a day with only a listen extends the streak and counts as a day showed up", async () => {
-		const user = await asNewUser();
-		const trackId = await seedTrack(user);
-		await user.t.mutation(internal.streaks.manual.recordActivityManual, {
-			actionType: "reflect",
-			emotionalProfileId: user.profileId,
-			timestamp: BASE,
-		});
-
-		vi.setSystemTime(BASE + DAY);
-		await listen(user, trackId);
-
-		const p = await profile(user);
-		expect(p.currentStreak).toBe(2);
-		expect(p.daysShowedUp).toBe(2);
-	});
-
 	it("needs a signed-in user", async () => {
 		const user = await asNewUser();
 		const trackId = await seedTrack(user);

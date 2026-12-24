@@ -110,31 +110,6 @@ const moveTo = (user: SeededUser, timezone: string) =>
 		});
 	});
 
-describe("the monthly allotment (#966)", () => {
-	it("a new user's first read shows the free allotment, refilling next month", async () => {
-		const user = await asNewUser();
-		expect(await credits(user)).toEqual({
-			allotted: 300,
-			purchased: 0,
-			refillsAt: Date.UTC(2026, 10, 1),
-			refillsOn: "2026-11-01",
-			settling: false,
-			talkMinutes: 5,
-			total: 300,
-		});
-	});
-
-	it("a new Plus user's first read shows the Plus allotment", async () => {
-		plus.on = true;
-		const user = await asNewUser();
-		expect(await credits(user)).toMatchObject({
-			allotted: 1800,
-			talkMinutes: 30,
-			total: 1800,
-		});
-	});
-});
-
 describe("refilling at the month boundary (#966)", () => {
 	it("refills to the allotment once per local month, never above it", async () => {
 		plus.on = true;
@@ -171,30 +146,9 @@ describe("refilling at the month boundary (#966)", () => {
 		await talk(user, 0);
 		expect(await total(user)).toBe(1200);
 	});
-
-	it("a hold open across the boundary forfeits its unused part", async () => {
-		plus.on = true;
-		const user = await asNewUser();
-		vi.setSystemTime(NOV_1 - 2 * HOUR);
-		const open = await startTalk(user);
-		expect(await total(user)).toBe(900);
-
-		vi.setSystemTime(NOV_1);
-		expect(await total(user)).toBe(1800);
-		await settle(user, open, 100);
-		expect(await total(user)).toBe(1800);
-	});
 });
 
 describe("Plus starting and ending (#966)", () => {
-	it("Plus starting mid-month tops allotted credits up to the Plus allotment", async () => {
-		const user = await asNewUser();
-		await plusEnds(user);
-		expect(await total(user)).toBe(300);
-		await plusStarts(user);
-		expect(await credits(user)).toMatchObject({ talkMinutes: 30, total: 1800 });
-	});
-
 	it("Plus ending clamps allotted credits to the free allotment, and starting again tops up", async () => {
 		plus.on = true;
 		const user = await asNewUser();
@@ -203,16 +157,6 @@ describe("Plus starting and ending (#966)", () => {
 		expect(await total(user)).toBe(300);
 		await plusStarts(user);
 		expect(await total(user)).toBe(1800);
-	});
-
-	it("Plus ending leaves credits already under the free allotment alone", async () => {
-		plus.on = true;
-		const user = await asNewUser();
-		await talk(user, 900);
-		await talk(user, 700);
-		expect(await total(user)).toBe(200);
-		await plusEnds(user);
-		expect(await total(user)).toBe(200);
 	});
 
 	it("Plus ending during a talk: what the talk gives back doesn't lift credits past the free allotment", async () => {

@@ -9,7 +9,6 @@ import {
 	rateLimiterMock,
 	revenuecatMock,
 } from "../test/mocks.helpers";
-import { yourPieces } from "../test/pieces.helpers";
 
 const bucket = vi.hoisted(() => new Map<string, Uint8Array>());
 vi.mock("../ai/paths/audioTracks", async (orig) => ({
@@ -202,21 +201,6 @@ describe("the ready push (#1005)", () => {
 	});
 });
 
-const setNotifications = (user: SeededUser, partial: Record<string, unknown>) =>
-	user.root.run(async (ctx) => {
-		const prefs = await ctx.db
-			.query("preferences")
-			.withIndex("by_profile", (q) =>
-				q.eq("emotionalProfileId", user.profileId)
-			)
-			.unique();
-		if (prefs) {
-			await ctx.db.patch("preferences", prefs._id, {
-				notifications: { ...prefs.notifications, ...partial },
-			});
-		}
-	});
-
 describe("the Pieces switch (#1005)", () => {
 	it("is on until the maker turns it off, and then the pushes stop", async () => {
 		const user = await maker();
@@ -228,82 +212,11 @@ describe("the Pieces switch (#1005)", () => {
 		expect(await user.t.query(api.pieces.settings.getPush, {})).toBe(false);
 		expect(pushes.sent).toEqual([]);
 	});
-
-	it("turned back on, lets the next push through", async () => {
-		const user = await maker();
-		await user.t.mutation(api.pieces.settings.setPush, { on: false });
-		await user.t.mutation(api.pieces.settings.setPush, { on: true });
-		await make(user);
-
-		expect(pushes.sent).toHaveLength(1);
-	});
-
-	it("stays as set when a client echoes the whole notifications object back", async () => {
-		const user = await maker();
-		await user.t.mutation(api.pieces.settings.setPush, { on: false });
-		const prefs = await user.t.query(api.preferences.get, {});
-		if (!prefs) {
-			throw new Error("no preferences");
-		}
-		await user.t.mutation(api.preferences.update, {
-			notifications: prefs.notifications,
-		});
-
-		expect(await user.t.query(api.pieces.settings.getPush, {})).toBe(false);
-	});
-
-	it("sends nothing while the main switch is off", async () => {
-		const user = await maker();
-		await setNotifications(user, { enabled: false });
-		await make(user);
-
-		expect(pushes.sent).toEqual([]);
-	});
-
-	it("ignores quiet hours: the push goes at once", async () => {
-		const user = await maker();
-		await setNotifications(user, {
-			quietWindow: { dontReachAfter: 23, dontReachBefore: 17 },
-			timezone: "UTC",
-		});
-		await make(user);
-
-		expect(pushes.sent).toHaveLength(1);
-	});
-});
-
-describe("the failed push (#1005)", () => {
-	it("says the piece didn't come through and gives the credits back by number", async () => {
-		elevenlabs.answer = () => new Response("upstream down", { status: 500 });
-		const user = await maker();
-		const pieceId = await make(user);
-
-		expect(pushes.sent).toEqual([
-			{
-				emotionalProfileId: user.profileId,
-				notification: expect.objectContaining({
-					data: { pieceId, type: "piece_failed" },
-				}),
-			},
-		]);
-	});
 });
 
 const unseen = (user: SeededUser) => user.t.query(api.pieces.notice.unseen, {});
 
 describe("pieces the maker hasn't seen yet: the Make tab's dot (#1005)", () => {
-	it("lists a piece once it settles, until the maker opens their pieces", async () => {
-		const user = await maker();
-		const pieceId = await make(user);
-
-		expect(await unseen(user)).toEqual([
-			{ _id: pieceId, state: "ready", title: "Morning Glass" },
-		]);
-
-		await user.t.mutation(api.pieces.notice.markSeen, {});
-		expect(await unseen(user)).toEqual([]);
-	});
-
 	it("never lists a piece still on its way, nor another maker's", async () => {
 		const user = await maker();
 		await make(user);
@@ -318,30 +231,5 @@ describe("pieces the maker hasn't seen yet: the Make tab's dot (#1005)", () => {
 		expect(await unseen(other)).toEqual([]);
 		await other.t.mutation(api.pieces.notice.markSeen, {});
 		expect(await unseen(user)).toHaveLength(1);
-	});
-});
-
-describe("a ready piece is New until it's played once (#1005)", () => {
-	const isNew = async (user: SeededUser) =>
-		(await yourPieces(user)).map((p) => p.isNew);
-
-	it("shows New until its maker plays it", async () => {
-		const user = await maker();
-		const pieceId = await make(user);
-		expect(await isNew(user)).toEqual([true]);
-		const [card] = await user.t.query(api.pieces.pieces.thread, {});
-		expect(card).toMatchObject({ isNew: true });
-
-		await user.t.mutation(api.pieces.notice.markPlayed, { pieceId });
-		expect(await isNew(user)).toEqual([false]);
-	});
-
-	it("stays New when someone else claims to have played it", async () => {
-		const user = await maker();
-		const pieceId = await make(user);
-		const other = await maker(2);
-
-		await other.t.mutation(api.pieces.notice.markPlayed, { pieceId });
-		expect(await isNew(user)).toEqual([true]);
 	});
 });

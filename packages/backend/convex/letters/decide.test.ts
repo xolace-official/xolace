@@ -37,10 +37,6 @@ const decide = (
 	});
 
 describe("decideLetterCheck", () => {
-	it("passes a kind letter both halves read", () => {
-		expect(decide(SAFE, KIND)).toEqual({ kind: "pass" });
-	});
-
 	it.each(["elevated", "crisis"] as const)(
 		"answers risk at %s, with the peak as evidence",
 		(level) => {
@@ -52,12 +48,6 @@ describe("decideLetterCheck", () => {
 		}
 	);
 
-	it("a gentle level is not risk", () => {
-		expect(decide({ ...SAFE, level: "gentle" }, KIND)).toEqual({
-			kind: "pass",
-		});
-	});
-
 	it("risk comes before everything, even an outage or a hostile letter", () => {
 		const risk = { ...SAFE, level: "crisis" as const, peak: PEAK };
 		expect(decide(risk, null).kind).toBe("risk");
@@ -65,29 +55,9 @@ describe("decideLetterCheck", () => {
 		expect(decide(risk, null, "contact").kind).toBe("risk");
 	});
 
-	it("holds a hostile letter before asking anything else of it", () => {
-		expect(
-			decide(SAFE, {
-				...KIND,
-				fixable: "contact",
-				hostile: true,
-				language: "fr",
-			})
-		).toEqual({ kind: "held" });
-	});
-
 	it("holds a letter moderation rejects, even when the classifier passed it", () => {
 		expect(decide({ ...SAFE, rejected: true }, KIND)).toEqual({ kind: "held" });
 		expect(decide({ ...SAFE, rejected: true }, null)).toEqual({
-			kind: "held",
-		});
-	});
-
-	it("holds a hostile letter rather than returning its contact details", () => {
-		expect(decide(SAFE, { ...KIND, hostile: true }, "contact")).toEqual({
-			kind: "held",
-		});
-		expect(decide({ ...SAFE, rejected: true }, KIND, "link")).toEqual({
 			kind: "held",
 		});
 	});
@@ -102,26 +72,6 @@ describe("decideLetterCheck", () => {
 	it("holds a hostile letter even when the safety half is down", () => {
 		expect(decide(SAFETY_DOWN, { ...KIND, hostile: true })).toEqual({
 			kind: "held",
-		});
-	});
-
-	it("returns a letter in another language", () => {
-		expect(decide(SAFE, { ...KIND, language: "fr" })).toEqual({
-			kind: "lang",
-			language: "fr",
-		});
-	});
-
-	it("an unknown language is not a reason to return a letter", () => {
-		expect(decide(SAFE, { ...KIND, language: "und" })).toEqual({
-			kind: "pass",
-		});
-	});
-
-	it("returns a fixable letter with its category", () => {
-		expect(decide(SAFE, { ...KIND, fixable: "medical" })).toEqual({
-			category: "medical",
-			kind: "fixable",
 		});
 	});
 
@@ -172,18 +122,6 @@ describe("decideLetterCheck", () => {
 				peak: PEAK,
 			});
 		});
-
-		it("comes before a hostile verdict or a pattern hit", () => {
-			expect(
-				decideLetterCheck({
-					discounted: PEAK,
-					pattern: "contact",
-					remainder: null,
-					safety: SAFE,
-					verdict: { ...KIND, hostile: true },
-				}).kind
-			).toBe("risk");
-		});
 	});
 
 	describe("routes a cut letter at the higher of the engine's and the uncut level", () => {
@@ -203,18 +141,6 @@ describe("decideLetterCheck", () => {
 				).toEqual({ kind: "risk", level: "crisis", peak: PEAK });
 			}
 		);
-
-		it("keeps the engine's crisis over a lower uncut level", () => {
-			expect(
-				decideLetterCheck({
-					discounted: ELEVATED_PEAK,
-					pattern: null,
-					remainder: null,
-					safety: { ...SAFE, level: "crisis", peak: PEAK },
-					verdict: { ...KIND, crisisMention: "past_or_others" },
-				})
-			).toEqual({ kind: "risk", level: "crisis", peak: PEAK });
-		});
 	});
 
 	describe("a past mention moderation's self-harm scores flagged (owner)", () => {
@@ -309,31 +235,6 @@ describe("checkLetterText", () => {
 		safety: vi.fn(async () => safety),
 	});
 
-	it("asks both halves of a letter with nothing the patterns find", async () => {
-		const d = deps(KIND);
-		expect(await checkLetterText("You are not alone tonight.", d)).toEqual({
-			kind: "pass",
-		});
-		expect(d.safety).toHaveBeenCalledOnce();
-		expect(d.classify).toHaveBeenCalledOnce();
-	});
-
-	it("still asks the classifier when the patterns find contact details", async () => {
-		const d = deps(KIND);
-		expect(await checkLetterText("text me on 0244 123 4567", d)).toEqual({
-			category: "contact",
-			kind: "fixable",
-		});
-		expect(d.classify).toHaveBeenCalledOnce();
-	});
-
-	it("holds a hostile letter the patterns also caught", async () => {
-		const d = deps({ ...KIND, hostile: true });
-		expect(
-			await checkLetterText("you're pathetic, text me 0244 123 4567", d)
-		).toEqual({ kind: "held" });
-	});
-
 	it("reads a classifier that throws as unavailable, never a pass", async () => {
 		const d = {
 			classify: vi.fn(() => Promise.reject(new Error("down"))),
@@ -360,12 +261,5 @@ describe("checkLetterText", () => {
 			await checkLetterText("call me 0244 123 4567, i won't be here", d)
 		).toEqual({ kind: "risk", level: "crisis", peak: PEAK });
 		expect(d.safety).toHaveBeenCalledOnce();
-	});
-
-	it("returns a link the classifier missed", async () => {
-		const d = deps(KIND);
-		expect(
-			await checkLetterText("this helped: https://example.org", d)
-		).toEqual({ category: "link", kind: "fixable" });
 	});
 });

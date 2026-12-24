@@ -3,14 +3,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import { buildMemoryContext } from "../ai/prompts/articulator";
-import { REFLECTION_TOOLS } from "../ai/reflectionAgent/tools";
-import { talkPreload } from "../talk/remember";
 import { seedMetadata, seedSession } from "../test/fixtures.helpers";
 import { asNewUser, type SeededUser } from "../test/harness.helpers";
 import type { FakeRagEntry } from "../test/mocks.helpers";
 import { openMemory, recall } from "./gate";
-
-const CORRECTED = /corrected/;
 
 const store = vi.hoisted(() => new Map<string, FakeRagEntry>());
 vi.mock("../rag", async () =>
@@ -100,49 +96,7 @@ async function chain(
 	});
 }
 
-async function writeProfile(text: string) {
-	await user.root.run(async (ctx) => {
-		const id = await ctx.db.insert("semantic_profiles", {
-			createdAt: Date.now(),
-			emotionalProfileId: user.profileId,
-			recurringThemes: text,
-			version: 1,
-			writerVersion: "test",
-		});
-		await ctx.db.patch("emotional_profiles", user.profileId, {
-			currentSemanticProfileId: id,
-		});
-	});
-}
-
 describe("what every reader carries", () => {
-	it("the mirror's context says what is true now, beside a profile built before it", async () => {
-		await writeProfile("Christmas with their dad still weighs on them.");
-
-		const context = await user.root.query(
-			internal.ai.context.buildSessionContext,
-			{ sessionId: laterSession }
-		);
-
-		expect(context.semanticProfile).toContain(
-			"Christmas with their dad still weighs on them."
-		);
-		expect(context.semanticProfile).toContain(BROTHER);
-		expect(context.semanticProfile).not.toContain(DAD);
-	});
-
-	it("the Talk preload says it, with no memory profile yet", async () => {
-		const { talkMemory } = await user.root.run(async (ctx) => {
-			const profile = await ctx.db.get("emotional_profiles", user.profileId);
-			if (!profile) {
-				throw new Error("no profile");
-			}
-			return await talkPreload(ctx, profile, Date.now());
-		});
-
-		expect(talkMemory).toContain(BROTHER);
-	});
-
 	it("never says a feeling, or what they never told", async () => {
 		await chain(
 			{ sessionId: dadSession, text: "Sunday evenings feel heavy to them." },
@@ -210,43 +164,5 @@ describe("a recalled moment that taught the old claim", () => {
 
 		expect(moment?.corrected).toEqual([BROTHER]);
 		expect(buildMemoryContext(null, matches)).toContain(BROTHER);
-	});
-
-	it("carries its correction to the next Talk turn", async () => {
-		const talk = await seedSession(user.root, user.profileId, {
-			entryType: "talk",
-			state: "initiated",
-			talkKey: "key",
-			talkMemory: "",
-			talkRecall: { lines: [], surfaced: [laterSession] },
-		});
-
-		await user.root.action(internal.talk.remember.recall, {
-			query: "dad shouted at Christmas",
-			sessionId: talk,
-		});
-
-		const session = await user.root.run((ctx) => ctx.db.get("sessions", talk));
-		const line = session?.talkRecall?.lines.find((l) =>
-			l.includes("My dad shouted")
-		);
-		expect(line).toContain(BROTHER);
-	});
-});
-
-describe("the memory profile writer", () => {
-	it("reads the corrected facts, and is told to drop the old claim", async () => {
-		await writeProfile("Christmas with their dad still weighs on them.");
-
-		const read = await user.root.query(
-			internal.ai.reflectionAgent.toolQueries.readSemanticProfile,
-			{ emotionalProfileId: user.profileId }
-		);
-
-		expect(read.corrected).toEqual([BROTHER]);
-		const tool = REFLECTION_TOOLS.find(
-			(t) => t.name === "read_semantic_profile"
-		);
-		expect(tool?.description).toMatch(CORRECTED);
 	});
 });

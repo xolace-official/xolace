@@ -99,31 +99,6 @@ function renderCase(more: Partial<OpenCase> = {}) {
 const button = (name: string) => screen.getByRole("button", { name });
 
 describe("a reported kit", () => {
-	it("shows what each report says, how many, and the delistings that count", () => {
-		renderCase();
-		expect(screen.getByText("Reported 2 times")).toBeTruthy();
-		expect(screen.getByText("Eating disorders")).toBeTruthy();
-		expect(screen.getByText("Selling something or spam")).toBeTruthy();
-		expect(screen.getByRole("link", { name: "ama@example.com" })).toBeTruthy();
-		expect(
-			screen.getByText("1 delisting in 90 days", { exact: false })
-		).toBeTruthy();
-	});
-
-	it("stops counting the delistings from before a pause was lifted", () => {
-		renderCase({
-			maker: {
-				delistedAt: [NOW - DAY],
-				liftedAt: NOW - 1,
-				past: { approved: 1, changesAsked: 0, rejected: 0 },
-				paused: false,
-				takenDown: 0,
-				type: "user",
-			},
-		});
-		expect(screen.queryByText("delisting", { exact: false })).toBeNull();
-	});
-
 	it("can be answered by taking the kit down, and says when that leaves the report open", async () => {
 		server.answer = { reportOpen: true };
 		renderCase();

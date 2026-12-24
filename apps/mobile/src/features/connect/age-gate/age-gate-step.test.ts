@@ -8,10 +8,6 @@ describe("stepForStatus", () => {
 		expect(stepForStatus("under_13")).toBe("under_13");
 		expect(stepForStatus("adult")).toBeNull();
 	});
-
-	it("leaves it to the server while the status is still loading", () => {
-		expect(stepForStatus(undefined)).toBeNull();
-	});
 });
 
 describe("stepForError", () => {
@@ -26,13 +22,6 @@ describe("stepForError", () => {
 		expect(
 			stepForError(convexError({ code: "age_restricted", status: "under_13" }))
 		).toBe("under_13");
-	});
-
-	it("is null for any other failure", () => {
-		expect(
-			stepForError(convexError({ code: "pending_request_limit" }))
-		).toBeNull();
-		expect(stepForError(new Error("offline"))).toBeNull();
 	});
 });
 

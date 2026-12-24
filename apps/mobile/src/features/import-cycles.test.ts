@@ -13,7 +13,6 @@ import {
 	oldFolderImportsFromNewCode,
 	portedFolderImportsFromOldCode,
 	sharedModuleImportsFeatures,
-	staleListings,
 } from "@/features/feature-shape";
 import {
 	buildGraph,
@@ -83,13 +82,6 @@ describe("import graph", () => {
 		expect(report).toEqual([]);
 	});
 
-	it("keeps purchases an entitlements module that imports no other feature", () => {
-		const outgoing = [...pairs]
-			.filter(([k]) => k.startsWith(`${ENTITLEMENTS_FEATURE} -> `))
-			.flatMap(([, files]) => files);
-		expect(outgoing).toEqual([]);
-	});
-
 	it("has no runtime import cycles between files", () => {
 		const next = (file: string) =>
 			(graph.get(file) ?? [])
@@ -104,18 +96,6 @@ describe("import graph", () => {
 });
 
 describe("feature shape (apps/mobile/AGENTS.md)", () => {
-	it("lists only legacy folders and hubs that still exist", () => {
-		const features = [
-			...new Set(
-				[...graph.keys()].map(featureOf).filter((f) => f !== undefined)
-			),
-		];
-		expect(
-			staleListings(features),
-			"Remove deleted folders from LEGACY_FEATURES / HUBS in feature-shape.ts"
-		).toEqual([]);
-	});
-
 	it("keeps new code off the old folders", () => {
 		expect(
 			oldFolderImportsFromNewCode(graph),

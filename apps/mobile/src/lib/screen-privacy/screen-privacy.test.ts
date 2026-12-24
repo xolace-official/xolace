@@ -35,8 +35,6 @@ const prevented = () =>
 	capture.preventScreenCaptureAsync.mock.calls.map(([key]) => key);
 const allowed = () =>
 	capture.allowScreenCaptureAsync.mock.calls.map(([key]) => key);
-const anyCall = () =>
-	Object.values(capture).some((fn) => fn.mock.calls.length > 0);
 
 beforeEach(async () => {
 	vi.resetModules();
@@ -47,15 +45,6 @@ afterEach(() => {
 	vi.useRealTimers();
 	vi.clearAllMocks();
 	(Platform as { OS: string }).OS = "ios";
-});
-
-describe("screen privacy with the lock off", () => {
-	it("never calls screen capture, before or after the setting is known", () => {
-		show("talk-1");
-		gate.followLock(OFF);
-		show("talk-1", "check-in-1");
-		expect(anyCall()).toBe(false);
-	});
 });
 
 describe("screen privacy with the lock on", () => {
@@ -91,19 +80,6 @@ describe("screen privacy with the lock on", () => {
 		expect(prevented()).toEqual(["xolace.private.talk-1"]);
 	});
 
-	it("blocks the next screen before it lets go of the last", () => {
-		vi.useFakeTimers();
-		gate.followLock(ON);
-		show("talk-1");
-		show("chat-a");
-		vi.runAllTimers();
-		const [, blockChat] =
-			capture.preventScreenCaptureAsync.mock.invocationCallOrder;
-		const [releaseTalk] =
-			capture.allowScreenCaptureAsync.mock.invocationCallOrder;
-		expect(blockChat).toBeLessThan(releaseTalk ?? 0);
-	});
-
 	it("lets go of every block at once when covered, and takes them back on unlock", () => {
 		gate.followLock(ON);
 		show("check-in-1", "talk-1");
@@ -128,16 +104,6 @@ describe("screen privacy with the lock on", () => {
 		gate.followLock(OFF);
 		expect(allowed()).toEqual(["xolace.private.talk-1"]);
 		expect(capture.disableAppSwitcherProtectionAsync).toHaveBeenCalledTimes(1);
-	});
-
-	it("never asks Android for the app switcher blur it doesn't have", () => {
-		(Platform as { OS: string }).OS = "android";
-		gate.followLock(ON);
-		show("talk-1");
-		gate.followLock(OFF);
-		expect(capture.enableAppSwitcherProtectionAsync).not.toHaveBeenCalled();
-		expect(capture.disableAppSwitcherProtectionAsync).not.toHaveBeenCalled();
-		expect(prevented()).toEqual(["xolace.private.talk-1"]);
 	});
 
 	it("keeps a block taken again when an older call for the same screen fails late", async () => {

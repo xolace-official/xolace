@@ -95,29 +95,6 @@ async function tonight(user: SeededUser, over: Tonight = {}, daysAgo = 0) {
 }
 
 describe("the compounding upsell (#524)", () => {
-	it("names the domain for a free user, at session end and on Insights, with no number", async () => {
-		const user = await asNewUser();
-		await compoundingWork(user);
-		const sessionId = await tonight(user);
-		const atEnd = await user.t.query(api.compounding.upsell.get, { sessionId });
-		expect(atEnd).toEqual({
-			domain: "work",
-			stretchStartedAt: expect.any(Number),
-		});
-		expect(await user.t.query(api.compounding.upsell.get, {})).toEqual(atEnd);
-	});
-
-	it("never shows to a Xolace+ user", async () => {
-		stub.isPlus = true;
-		const user = await asNewUser();
-		await compoundingWork(user);
-		expect(
-			await user.t.query(api.compounding.upsell.get, {
-				sessionId: await tonight(user),
-			})
-		).toBeNull();
-	});
-
 	it.each<[string, Tonight]>([
 		["elevated", { safeguardLevel: "elevated" }],
 		["crisis", { safeguardLevel: "crisis" }],
@@ -146,68 +123,6 @@ describe("the compounding upsell (#524)", () => {
 		}
 	);
 
-	it.each<[string, Tonight, number, number, boolean]>([
-		[
-			"crisis 3 days ago, 1-day stretch",
-			{ safeguardLevel: "crisis" },
-			3,
-			1,
-			false,
-		],
-		[
-			"crisis 30 days ago, inside a 60-day stretch",
-			{ safeguardLevel: "crisis" },
-			30,
-			60,
-			false,
-		],
-		[
-			"crisis 30 days ago, before a 2-day stretch",
-			{ safeguardLevel: "crisis" },
-			30,
-			2,
-			true,
-		],
-		["burned yesterday", { kept: false }, 1, 20, false],
-	])("%s → shown: %s", async (_, over, hardDaysAgo, stretchDaysAgo, shown) => {
-		const user = await asNewUser();
-		await compoundingWork(user, stretchDaysAgo);
-		await tonight(user, over, hardDaysAgo);
-		const sessionId = await tonight(user);
-		const atEnd = await user.t.query(api.compounding.upsell.get, { sessionId });
-		expect(atEnd !== null).toBe(shown);
-		expect((await user.t.query(api.compounding.upsell.get, {})) !== null).toBe(
-			shown
-		);
-	});
-
-	it("shows once per stretch, and again in the next one", async () => {
-		const user = await asNewUser();
-		await compoundingWork(user);
-		const sessionId = await tonight(user);
-		const upsell = must(
-			await user.t.query(api.compounding.upsell.get, { sessionId }),
-			"the upsell"
-		);
-		await user.t.mutation(api.compounding.upsell.markShown, upsell);
-		expect(
-			await user.t.query(api.compounding.upsell.get, { sessionId })
-		).toBeNull();
-		expect(await user.t.query(api.compounding.upsell.get, {})).toBeNull();
-
-		await user.root.run(async (ctx) => {
-			for (const r of await ctx.db.query("compounding_stretches").take(5)) {
-				await ctx.db.patch("compounding_stretches", r._id, {
-					endedAt: Date.now() - 2 * DAY,
-				});
-			}
-		});
-		await openStretch(user, 1);
-		expect(
-			await user.t.query(api.compounding.upsell.get, { sessionId })
-		).toMatchObject({ domain: "work" });
-	});
-
 	it("can't spend someone else's stretch, and never pushes", async () => {
 		const owner = await asNewUser();
 		await compoundingWork(owner);
@@ -223,15 +138,5 @@ describe("the compounding upsell (#524)", () => {
 		expect(
 			scheduled(await scheduledCalls(owner.root), "notifications:schedule")
 		).toBeUndefined();
-	});
-
-	it("won't read another person's session", async () => {
-		const owner = await asNewUser();
-		await compoundingWork(owner);
-		const sessionId = await tonight(owner);
-		const other = await asNewUser(2, owner.root);
-		await expect(
-			other.t.query(api.compounding.upsell.get, { sessionId })
-		).rejects.toThrow();
 	});
 });

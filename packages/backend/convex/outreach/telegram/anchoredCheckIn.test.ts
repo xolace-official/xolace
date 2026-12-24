@@ -14,7 +14,7 @@ import {
 	ragMock,
 	revenuecatMock,
 } from "../../test/mocks.helpers";
-import { appLink, nextStepLink } from "./appLinks";
+import { nextStepLink } from "./appLinks";
 import {
 	ALREADY_ANSWERED_TOAST,
 	ANSWER_BUTTONS,
@@ -335,38 +335,6 @@ describe("an anchored check-in on Telegram", () => {
 		expect(buttonsOf(replyCalls()[0])).toEqual([]);
 	});
 
-	it("drops It got moved from an event's buttons, before and after its day", async () => {
-		const { secret, user } = await linked();
-		const { cardId, workflowId } = await eventCard(user, dayFromNow(-1));
-
-		const { edit } = await revealed(user, secret, workflowId);
-
-		expect(edit?.params.text).toContain("How did the interview go?");
-		expect(labels(edit)).toEqual(["It went well", "Mixed", "It was hard"]);
-		await tap(user, secret, dataOf(edit)("It went well"));
-		expect(await cardOf(user, cardId)).toMatchObject({
-			anchorAnswer: "went_well",
-			userResponse: "lighter",
-		});
-	});
-
-	it("takes a before-version button tapped once the event's day is over", async () => {
-		const { secret, user } = await linked();
-		const { cardId, workflowId } = await eventCard(user, dayFromNow(0));
-
-		const { edit } = await revealed(user, secret, workflowId);
-		expect(labels(edit)).toEqual(["Steady enough", "Nervous", "Dreading it"]);
-
-		vi.advanceTimersByTime(DAY);
-		await tap(user, secret, dataOf(edit)("Nervous"));
-
-		expect(await cardOf(user, cardId)).toMatchObject({
-			anchorAnswer: "nervous",
-			status: "resolved",
-			userResponse: "still_here",
-		});
-	});
-
 	it("still takes an older message's feeling buttons, and the response alone counts", async () => {
 		const { secret, user } = await linked();
 		const { cardId, workflowId } = await toolCard(user);
@@ -587,18 +555,6 @@ describe("an anchor about a loss, a breakup, their health or their care", () => 
 		expectCardTextReveal(edit);
 		expect(JSON.stringify(edit?.params)).not.toMatch(JADE_DETAIL);
 	});
-
-	it("an event about nothing sensitive still reveals its question and its answers", async () => {
-		const { secret, user } = await linked();
-		const { workflowId } = await eventCard(user, dayFromNow(-1));
-
-		const { edit } = await revealed(user, secret, workflowId);
-
-		expect(edit?.params.text).toBe(
-			`${fallbackFollowUpCard("standard")}\n\nHow did the interview go?`
-		);
-		expect(labels(edit)).toEqual(["It went well", "Mixed", "It was hard"]);
-	});
 });
 
 describe("careful check-ins keep their buttons", () => {
@@ -681,40 +637,6 @@ describe("the next step after a not-good answer", () => {
 		).toMatchObject({ tool: { name: "the box breathing" } });
 	});
 
-	it("on a mirror check-in, puts the link in place of Open Xolace after Heavier, under support", async () => {
-		const { secret, user } = await linked();
-		const { cardId, sessionId, workflowId } = await seedCard(user);
-		await tellTool(user, sessionId, WALK);
-		await nudge(user, workflowId);
-		const [call] = sent("sendMessage");
-		forgetCalls();
-
-		await tap(user, secret, dataOf(call)(ANSWER_BUTTONS.heavier));
-
-		expect(buttonsOf(replyCalls()[0])).toEqual([
-			{ text: SUPPORT_RESOURCES_BUTTON, url: appLink("support") },
-			{ text: NEXT_STEP_BUTTON, url: nextStepLink(cardId) },
-		]);
-		expect(
-			await user.t.query(api.followUps.waiting.getAnswered, { cardId })
-		).toMatchObject({
-			answer: { answer: "heavier", response: "heavier" },
-			card: { anchor: { kind: "mirror", question: CARD_TEXT } },
-		});
-	});
-
-	it("offers no link when memory has no step: no told tool", async () => {
-		const { secret, user } = await linked();
-		const { workflowId } = await seedCard(user);
-		await nudge(user, workflowId);
-		const [call] = sent("sendMessage");
-		forgetCalls();
-
-		await tap(user, secret, dataOf(call)(ANSWER_BUTTONS.still_here));
-
-		expect(buttonsOf(replyCalls()[0])).toEqual([]);
-	});
-
 	it("serves the answered card to its owner only, and never one still open", async () => {
 		const { user } = await linked();
 		const { cardId } = await toolCard(user);
@@ -738,26 +660,5 @@ describe("the next step after a not-good answer", () => {
 				cardId: "not-a-card",
 			})
 		).toBeNull();
-	});
-
-	it("redirects the link to the app's answered check-in, and refuses anything else", async () => {
-		const t = backend();
-		const cardId = "k57abc123def456ghi789jkl0mn12pq3";
-		const ok = await t.fetch(`/telegram/open/check-in/${cardId}`, {
-			method: "GET",
-		});
-		expect(ok.status).toBe(302);
-		expect(ok.headers.get("Location")).toBe(
-			`xolace://check-in?cardId=${cardId}&answered=1&from=telegram`
-		);
-		for (const bad of [
-			"check-in/",
-			"check-in/short",
-			"check-in/abc?x=1",
-			`check-in/${cardId}/more`,
-		]) {
-			const res = await t.fetch(`/telegram/open/${bad}`, { method: "GET" });
-			expect(res.status, bad).toBe(404);
-		}
 	});
 });

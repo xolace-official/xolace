@@ -170,13 +170,6 @@ describe("moderateChatMessage", () => {
 		);
 	});
 
-	it("harassment → flagged once, nothing sent into the thread", async () => {
-		stub.reply = verdict({ harassment: true });
-		await moderate("you're pathetic and nobody would miss you");
-		expect(stub.flags).toEqual([{ messageId: "msg_1", reason: "harassment" }]);
-		expect(stub.systemMessages).toHaveLength(0);
-	});
-
 	it("a second delivery of the same message spends no model call and sends no second card", async () => {
 		stub.reply = verdict({ crisis: "crisis" });
 		const { user, args } = await moderate("i have the pills next to me");

@@ -32,7 +32,7 @@ export interface Finished {
 }
 
 /** A finish counts for the tool opened in the last two hours, no later. */
-export const TOOL_IN_USE_MS = 2 * 60 * 60 * 1000;
+const TOOL_IN_USE_MS = 2 * 60 * 60 * 1000;
 
 /**
  * Whether this finish is the opened tool's: same kind, the same key when both

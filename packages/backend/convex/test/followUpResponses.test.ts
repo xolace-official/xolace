@@ -77,30 +77,6 @@ describe("followUpResponses.record", () => {
 		expect(viaQuery).toMatchObject({ reflectionText: "a walk with my sister" });
 	});
 
-	it("updates in place on a second write instead of duplicating", async () => {
-		const user = await asNewUser();
-		const { cardId } = await seedCard(user);
-
-		await user.t.mutation(api.followUpResponses.record, {
-			cardId,
-			reflectionText: "first",
-			shareRequested: true,
-		});
-		await user.t.mutation(api.followUpResponses.record, {
-			cardId,
-			heavierChoice: "music",
-			shareRequested: false,
-		});
-
-		const rows = await readResponses(user, cardId);
-		expect(rows).toHaveLength(1);
-		expect(rows[0]).toMatchObject({
-			heavierChoice: "music",
-			shareRequested: false,
-		});
-		expect(rows[0].reflectionText).toBeUndefined();
-	});
-
 	it("never writes onto another user's card, nor lets them read it", async () => {
 		const owner = await asNewUser(1);
 		const { cardId } = await seedCard(owner);

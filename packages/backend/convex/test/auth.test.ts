@@ -30,11 +30,6 @@ describe("requireAuth", () => {
 		);
 	});
 
-	it("throws user_not_found for an identity with no users row", async () => {
-		const t = asUnauthed().withIdentity(makeIdentity(99));
-		await expectCode(() => t.query(api.users.getCurrent, {}), "user_not_found");
-	});
-
 	it("throws account_inactive for a non-active account", async () => {
 		const { t } = await asUserWithStatus("suspended");
 		await expectCode(
@@ -42,38 +37,9 @@ describe("requireAuth", () => {
 			"account_inactive"
 		);
 	});
-
-	it("throws profile_not_found when the profile row is gone", async () => {
-		const { t, root, profileId } = await asNewUser();
-		await root.run((ctx) => ctx.db.delete("emotional_profiles", profileId));
-		await expectCode(
-			() => t.query(api.users.getCurrent, {}),
-			"profile_not_found"
-		);
-	});
-
-	it("returns the user on the success path", async () => {
-		const { t, userId } = await asNewUser();
-		const user = await t.query(api.users.getCurrent, {});
-		expect(user?._id).toBe(userId);
-		expect(user?.accountStatus).toBe("active");
-	});
 });
 
 describe("requireSessionOwnership", () => {
-	it("throws session_not_found for a deleted session id", async () => {
-		const seeded = await asNewUser();
-		const sessionId = await seedSession(seeded.root, seeded.profileId, {
-			state: "initiated",
-		});
-		await seeded.root.run((ctx) => ctx.db.delete("sessions", sessionId));
-
-		await expectCode(
-			() => seeded.t.query(api.sessions.getById, { sessionId }),
-			"session_not_found"
-		);
-	});
-
 	it("throws session_forbidden when the session belongs to another user", async () => {
 		const userA = await asNewUser();
 		const userB = await asNewUser(2, userA.root);

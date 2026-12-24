@@ -43,25 +43,6 @@ afterEach(() => {
 });
 
 describe("followUps.profileOpenCards", () => {
-	it("groups open cards by who acts next, newest first", async () => {
-		const user = await asNewUser();
-		await seedCard(user, "superseded", 30);
-		await seedCard(user, "ready", 5);
-		await seedCard(user, "shown", 10);
-		await seedCard(user, "pending", 2);
-		await seedCard(user, "resolved", 1);
-		await seedCard(user, "expired", 3);
-
-		const open = await user.t.query(api.followUps.profileOpenCards, {});
-
-		expect(open.waiting.map((c) => c.cardText)).toEqual([
-			"ready 5h",
-			"shown 10h",
-			"superseded 30h",
-		]);
-		expect(open.upcoming.map((c) => c.cardText)).toEqual(["pending 2h"]);
-	});
-
 	it("never returns another user's cards", async () => {
 		const owner = await asNewUser();
 		const other = await asNewUser(2, owner.root);

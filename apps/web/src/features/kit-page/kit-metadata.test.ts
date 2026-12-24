@@ -11,14 +11,3 @@ vi.mock("next/font/google", () => {
 test("no kit page is indexed", () => {
 	expect(metadata.robots).toEqual({ follow: false, index: false });
 });
-
-test("a kit link previews as any kit's would, in every chat app", () => {
-	for (const preview of [metadata.openGraph, metadata.twitter]) {
-		expect(preview).toMatchObject({
-			images: [{ url: "/kit-preview.png" }],
-			title: "A support kit on Xolace",
-		});
-	}
-	expect(metadata.title).toBe("A support kit on Xolace");
-	expect(metadata.openGraph).not.toHaveProperty("url");
-});

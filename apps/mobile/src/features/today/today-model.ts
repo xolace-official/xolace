@@ -145,7 +145,7 @@ export interface SeenStreak {
 	ignitedDay: string | null;
 }
 
-export function streakStep(
+function streakStep(
 	seen: SeenStreak | null,
 	count: number,
 	today: string

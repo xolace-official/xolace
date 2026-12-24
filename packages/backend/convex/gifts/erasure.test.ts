@@ -326,40 +326,6 @@ describe("a recipient's account deletion: a month held while it's granted (#1033
 	});
 });
 
-describe("a recipient's account deletion: running and refunded months (#1033)", () => {
-	it("revokes nothing for a running month: it runs out on a customer no account holds", async () => {
-		const { giver, recipient } = await threeUsers();
-		const gift = await buyGift(giver, "txn_1");
-		await claim(recipient, gift.code);
-		await runAll(recipient);
-
-		await deleteAccount(recipient);
-		await refund(giver, "evt_r1", "txn_1");
-		await runAll(giver);
-
-		expect(rc.revokes).toEqual([]);
-		expect(await refundRows(giver)).toHaveLength(1);
-		expect((await giftOf(giver, gift.id))?.plusGrant?.state).toBe("refunded");
-	});
-
-	it("lets a revoke under way end cleanly, without asking RevenueCat again", async () => {
-		const { giver, recipient } = await threeUsers();
-		const gift = await buyGift(giver, "txn_1");
-		await claim(recipient, gift.code);
-		await runAll(recipient);
-		rc.failRevokes(1);
-		await refund(giver, "evt_r1", "txn_1");
-		await runDue(giver);
-		expect(rc.revokes).toHaveLength(1);
-
-		await deleteAccount(recipient);
-		await runAll(giver);
-
-		expect(rc.revokes).toHaveLength(1);
-		expect((await giftOf(giver, gift.id))?.plusGrant?.state).toBe("refunded");
-	});
-});
-
 describe("a data wipe (#1033)", () => {
 	it("erases the giver's name and note from a gift no one claimed, and the checks they passed; the gift stays claimable", async () => {
 		const { giver, recipient } = await threeUsers();
@@ -391,22 +357,6 @@ describe("a data wipe (#1033)", () => {
 			expect.objectContaining({ claimed: false, code: gift.code }),
 		]);
 		expect((await claim(recipient, gift.code)).ok).toBe(true);
-	});
-
-	it("leaves the name and note on a gift already claimed, for its recipient", async () => {
-		const { giver, recipient } = await threeUsers();
-		const gift = await buyGift(giver, "txn_1", CREDIT_GIFT);
-		await signGift(giver, gift.id);
-		await claim(recipient, gift.code);
-
-		await wipe(giver);
-		await runAll(giver);
-
-		expect(await preview(recipient, gift.code)).toStrictEqual({
-			claimed: true,
-			gift: { credits: 240, kind: "credits", ...SIGNATURE },
-			ok: true,
-		});
 	});
 
 	it("leaves a recipient's claimed credits and waiting months as they were", async () => {

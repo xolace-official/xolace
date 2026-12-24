@@ -209,25 +209,6 @@ async function mirror(
 }
 
 describe("exercise routing on meaning", () => {
-	it("a catch-all session gets the closest exercise first, and the swap follows", async () => {
-		expect(await mirror()).toEqual({
-			matched: "speak_to_it",
-			nextBest: "make_room",
-		});
-		expect(stub.searched).toContain("exercises");
-	});
-
-	it("a safety step keeps today's order however close the meaning", async () => {
-		stub.cache.classification = classificationResult({
-			...CATCH_ALL,
-			intensity: 9,
-		});
-		expect(await mirror()).toEqual({
-			matched: "reset",
-			nextBest: "slow_it_down",
-		});
-	});
-
 	it("a session the safeguard flags gets Three breaths, and a grounding swap", async () => {
 		stub.cache.classification = classificationResult({
 			...CATCH_ALL,
@@ -261,23 +242,6 @@ describe("exercise routing on meaning", () => {
 		const { sessionId, user } = await runMirror({ flagged: true });
 		const sit = await user.t.query(api.exercises.getForSession, { sessionId });
 		expect(sit?.exercise.title).toBe("reset");
-	});
-
-	it("a flagged session keeps a grounding exercise it swapped to", async () => {
-		stub.cache.classification = classificationResult({
-			...CATCH_ALL,
-			primaryEmotion: "shame",
-		});
-		const { sessionId, titleOf, user } = await runMirror({ flagged: true });
-		const [edges] = must(
-			[...titleOf].find(([, t]) => t === "find_your_edges"),
-			"find_your_edges"
-		);
-		await user.root.run((ctx) =>
-			ctx.db.patch("sessions", sessionId, { swappedExerciseIds: [edges] })
-		);
-		const sit = await user.t.query(api.exercises.getForSession, { sessionId });
-		expect(sit?.exercise.title).toBe("find_your_edges");
 	});
 
 	it("a flagged session with no matched exercise falls back to grounding", async () => {

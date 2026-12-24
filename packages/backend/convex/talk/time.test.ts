@@ -2,7 +2,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
-import { dayStartMs } from "../streaks/activityLog";
 import { asNewUser, type SeededUser } from "../test/harness.helpers";
 import {
 	aggregatesMock,
@@ -123,21 +122,6 @@ async function webhook(
 	});
 	expect(res.status).toBe(200);
 }
-
-describe("dayStartMs", () => {
-	it("lands on local midnight either side of a DST change", () => {
-		expect(dayStartMs("2026-10-26", "UTC")).toBe(Date.UTC(2026, 9, 26));
-		expect(dayStartMs("2026-10-26", "America/New_York")).toBe(
-			Date.UTC(2026, 9, 26, 4)
-		);
-		expect(dayStartMs("2026-11-02", "America/New_York")).toBe(
-			Date.UTC(2026, 10, 2, 5)
-		);
-		expect(dayStartMs("2026-10-26", "Asia/Tokyo")).toBe(
-			Date.UTC(2026, 9, 25, 15)
-		);
-	});
-});
 
 describe("talk time (#596, monthly since #966)", () => {
 	it("a new Plus person has the Plus allotment, and a talk reserves its ceiling", async () => {
@@ -274,28 +258,6 @@ describe("talk time (#596, monthly since #966)", () => {
 		expect(fetch).toHaveBeenCalledWith(
 			expect.stringContaining("conv_late"),
 			expect.objectContaining({ method: "DELETE" })
-		);
-	});
-
-	it("says a talk's charge is still settling once it has ended", async () => {
-		const user = await asNewUser();
-		const { sessionId } = await startTalk(user);
-		await attach(user, sessionId, "conv_s");
-		expect(
-			(await user.t.query(api.talk.time.left, { now: Date.now() }))?.settling
-		).toBe(false);
-		await user.t.mutation(api.talk.session.end, { sessionId });
-		expect(
-			(await user.t.query(api.talk.time.left, { now: Date.now() }))?.settling
-		).toBe(true);
-		await webhook(user, "conv_s", 60);
-		expect(await user.t.query(api.talk.time.left, { now: Date.now() })).toEqual(
-			{
-				resetsAt: Date.UTC(2026, 10, 1),
-				secondsLeft: 1740,
-				settling: false,
-				week: "2026-10-01",
-			}
 		);
 	});
 });

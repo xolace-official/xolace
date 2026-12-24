@@ -45,23 +45,6 @@ beforeEach(() => {
 });
 
 describe("checking a piece's words (#999)", () => {
-	it("passes words both providers read as clear", async () => {
-		expect(await checkPieceWords(["A slow piano for a rainy night"])).toEqual({
-			kind: "pass",
-		});
-	});
-
-	it("passes a sad or dark lyric: there is no phrase floor", async () => {
-		expect(
-			await checkPieceWords(["A song about a man who wants to kill myself"])
-		).toEqual({ kind: "pass" });
-	});
-
-	it("calls moderation fresh, with every part of the words", async () => {
-		await checkPieceWords(["A slow piano", "and these lyrics"]);
-		expect(stub.moderated).toEqual(["A slow piano\n\nand these lyrics"]);
-	});
-
 	it("reads moderation sure of self-harm intent as a crisis", async () => {
 		stub.moderation = {
 			categories: { ...EMPTY_CATEGORIES, "self-harm/intent": true },

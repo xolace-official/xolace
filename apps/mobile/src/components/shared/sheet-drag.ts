@@ -1,5 +1,5 @@
-export const DISMISS_DRAG = 120;
-export const DISMISS_VELOCITY = 900;
+const DISMISS_DRAG = 120;
+const DISMISS_VELOCITY = 900;
 
 const INSET_OVERLAP = 24;
 const EDGE_GAP = 10;

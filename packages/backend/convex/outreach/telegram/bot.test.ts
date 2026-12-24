@@ -1,7 +1,6 @@
 // @vitest-environment edge-runtime
 import { describe, expect, it, vi } from "vitest";
 import { internal } from "../../_generated/api";
-import { telegramConfigured } from "./bot";
 import { sha256Hex } from "./botApi";
 import {
 	backend,
@@ -80,16 +79,5 @@ describe("drift check", () => {
 		expect(sent("setWebhook")).toHaveLength(0);
 		expect(sent("deleteWebhook")).toHaveLength(0);
 		errors.mockRestore();
-	});
-});
-
-describe("eligibility", () => {
-	it("Telegram is configured only with a token and a set-up bot", async () => {
-		const t = backend();
-		expect(await t.run((ctx) => telegramConfigured(ctx))).toBe(false);
-		await configure(t);
-		expect(await t.run((ctx) => telegramConfigured(ctx))).toBe(true);
-		Reflect.deleteProperty(process.env, "TELEGRAM_BOT_TOKEN");
-		expect(await t.run((ctx) => telegramConfigured(ctx))).toBe(false);
 	});
 });

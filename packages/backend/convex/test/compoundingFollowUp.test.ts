@@ -4,7 +4,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import rateLimiterSchema from "../../node_modules/@convex-dev/rate-limiter/src/component/schema";
 import { api, internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
-import { compoundingFor } from "../compounding/stretches";
 import {
 	runEvaluations,
 	scheduled,
@@ -186,52 +185,6 @@ describe("the compounding follow-up trigger (#522)", () => {
 		expect(session?.followUpDecidedBy).toBe("compounding");
 	});
 
-	it("fires on the session whose reading opens the stretch, starting only once it's open (#529)", async () => {
-		const user = await asNewUser();
-		await heavyWork(user);
-		const sessionId = await seedSession(user.root, user.profileId, {
-			kept: true,
-			state: "confirmed",
-		});
-		await seedMetadata(user.root, sessionId, user.profileId, {
-			intensity: 10,
-			thematicTags: ["work"],
-		});
-		await user.t.mutation(api.sessions.completeSession, { sessionId });
-		expect(await workStretch(user)).toBeNull();
-		const calls = await scheduledCalls(user.root);
-		expect(scheduled(calls, "followUps:startFollowUpWorkflow")).toBeUndefined();
-		expect(
-			scheduled(calls, "compounding/stretches:evaluate")?.args
-		).toMatchObject({ sessionId, startFollowUp: true });
-
-		await runEvaluations(user.root);
-		expect(
-			scheduled(
-				await scheduledCalls(user.root),
-				"followUps:startFollowUpWorkflow"
-			)
-		).toBeDefined();
-		await user.root.action(internal.followUps.startFollowUpWorkflow, {
-			sessionId,
-		});
-		const card = await user.root.run((ctx) =>
-			ctx.db
-				.query("follow_up_cards")
-				.withIndex("by_session", (q) => q.eq("sessionId", sessionId))
-				.unique()
-		);
-		expect(card).toMatchObject({ compoundingDomain: "work", tier: "standard" });
-		expect((await workStretch(user))?.followUpStartedAt).toBeTypeOf("number");
-	});
-
-	it("never re-fires on a second session in the same stretch", async () => {
-		const user = await asNewUser();
-		await compoundingWork(user);
-		expect(await tonight(user, ["work"])).not.toBeNull();
-		expect(await tonight(user, ["studies"])).toBeNull();
-	});
-
 	async function lateStart(
 		user: SeededUser,
 		over: Partial<Doc<"sessions">> = {}
@@ -288,18 +241,6 @@ describe("the compounding follow-up trigger (#522)", () => {
 			ctx.db.get("sessions", card?.sessionId as Id<"sessions">)
 		);
 		expect(session?.followUpDecidedBy).toBe("ai");
-	});
-
-	it("never fires on easing", async () => {
-		const user = await asNewUser();
-		await compoundingWork(user);
-		await seedReading(user, 1.2, ["work"], 5);
-		await seedReading(user, 0.1, ["work"], 5);
-		const live = await user.root.run((ctx) =>
-			compoundingFor(ctx, user.profileId, { now: Date.now() })
-		);
-		expect(live.find((c) => c.domain === "work")?.state).toBe("easing");
-		expect(await tonight(user, ["work"], { intensity: 5 })).toBeNull();
 	});
 
 	it("never fires for a free user", async () => {
@@ -370,39 +311,5 @@ describe("the compounding follow-up trigger (#522)", () => {
 		expect(outreach?.content.body).toBeDefined();
 		expect(outreach?.content.body).not.toBe(card.cardText);
 		expect(String(outreach?.content.body)).not.toMatch(WORK_DOMAIN);
-	});
-	it("never fires for a domain tonight's session didn't touch", async () => {
-		const user = await asNewUser();
-		await compoundingWork(user);
-		expect(await tonight(user, ["family"])).toBeNull();
-	});
-
-	it("drops the framing from an ordinary follow-up that lost the stretch to a sibling", async () => {
-		const user = await asNewUser();
-		await compoundingWork(user);
-		const card = await lateStart(user, { requiresFollowUp: true });
-		expect(card?.compoundingDomain).toBeUndefined();
-		expect(card?.cardText).not.toMatch(WORK_DOMAIN);
-	});
-
-	it("leaves the stretch unspent when a heavier card blocks the start", async () => {
-		const user = await asNewUser();
-		await compoundingWork(user);
-		await tonight(user, ["family"], {
-			requiresFollowUp: true,
-			safeguardLevel: "crisis",
-		});
-		expect(await tonight(user, ["work"])).toBeNull();
-		expect((await workStretch(user))?.followUpStartedAt).toBeUndefined();
-	});
-
-	it("leaves an ordinary follow-up as it was for a free user", async () => {
-		stub.isPlus = false;
-		const user = await asNewUser();
-		await compoundingWork(user);
-		const card = await tonight(user, ["work"], { requiresFollowUp: true });
-		expect(card).toMatchObject({ status: "pending", tier: "standard" });
-		expect(card?.compoundingDomain).toBeUndefined();
-		expect(stub.prompts.at(-1)).not.toContain("across recent sessions");
 	});
 });

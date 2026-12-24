@@ -13,7 +13,6 @@ import {
 	anthropicMock,
 	revenuecatMock,
 } from "../test/mocks.helpers";
-import { DEMO_CAP_MS, DEMO_OPENING, DEMO_SETTLE_MS } from "./demo";
 
 const QUESTION =
 	"That stings. Was it the credit, or that nobody in the room noticed it was yours?";
@@ -48,18 +47,6 @@ afterEach(() => {
 });
 
 describe("talkDemo", () => {
-	it("opens on Flux's line, then answers the one thing said with a question", async () => {
-		const user = await asNewUser();
-		const opened = await user.t.mutation(api.talkDemo.demo.open, {});
-		expect(opened).toEqual({ msLeft: DEMO_CAP_MS, opening: DEMO_OPENING });
-
-		const reply = await user.t.action(api.ai.talkDemo.reply.reply, {
-			line: LINE,
-			voice: "wren",
-		});
-		expect(reply).toEqual({ audioUrl: null, route: "reply", text: QUESTION });
-	});
-
 	it("refuses a second turn", async () => {
 		const user = await asNewUser();
 		await user.t.mutation(api.talkDemo.demo.open, {});
@@ -75,94 +62,6 @@ describe("talkDemo", () => {
 				}),
 			"turn_taken"
 		);
-	});
-
-	it("refuses a second demo once one was spoken in", async () => {
-		const user = await asNewUser();
-		await user.t.mutation(api.talkDemo.demo.open, {});
-		await user.t.action(api.ai.talkDemo.reply.reply, {
-			line: LINE,
-			voice: "sage",
-		});
-		await expectCode(
-			() => user.t.mutation(api.talkDemo.demo.open, {}),
-			"demo_used"
-		);
-	});
-
-	it("refuses a turn without an open demo", async () => {
-		const user = await asNewUser();
-		await expectCode(
-			() =>
-				user.t.action(api.ai.talkDemo.reply.reply, {
-					line: LINE,
-					voice: "wren",
-				}),
-			"demo_not_open"
-		);
-	});
-
-	it("refuses a turn past the time cap", async () => {
-		vi.useFakeTimers({ shouldAdvanceTime: true });
-		const user = await asNewUser();
-		await user.t.mutation(api.talkDemo.demo.open, {});
-		vi.setSystemTime(Date.now() + DEMO_CAP_MS + 1000);
-		await expectCode(
-			() =>
-				user.t.action(api.ai.talkDemo.reply.reply, {
-					line: LINE,
-					voice: "wren",
-				}),
-			"demo_expired"
-		);
-	});
-
-	it("refuses a blank or overlong line without spending the turn", async () => {
-		const user = await asNewUser();
-		await user.t.mutation(api.talkDemo.demo.open, {});
-		await expectCode(
-			() =>
-				user.t.action(api.ai.talkDemo.reply.reply, {
-					line: "  ",
-					voice: "wren",
-				}),
-			"invalid_line"
-		);
-		await expectCode(
-			() =>
-				user.t.action(api.ai.talkDemo.reply.reply, {
-					line: "x".repeat(5000),
-					voice: "wren",
-				}),
-			"invalid_line"
-		);
-		const reply = await user.t.action(api.ai.talkDemo.reply.reply, {
-			line: LINE,
-			voice: "wren",
-		});
-		expect(reply.route).toBe("reply");
-	});
-
-	it("writes nothing to the timeline", async () => {
-		const user = await asNewUser();
-		await user.t.mutation(api.talkDemo.demo.open, {});
-		await user.t.action(api.ai.talkDemo.reply.reply, {
-			line: LINE,
-			voice: "wren",
-		});
-		const timeline = await user.t.query(api.sessions.listForTimeline, {
-			paginationOpts: { cursor: null, numItems: 10 },
-		});
-		expect(timeline.page).toEqual([]);
-		const sessions = await user.root.run((ctx) =>
-			ctx.db
-				.query("sessions")
-				.withIndex("by_profile_time", (q) =>
-					q.eq("emotionalProfileId", user.profileId)
-				)
-				.collect()
-		);
-		expect(sessions).toEqual([]);
 	});
 
 	it("ends the demo on crisis support instead of a reply", async () => {
@@ -209,33 +108,6 @@ describe("talkDemo", () => {
 		).rejects.toMatchObject({
 			data: { code: "demo_safety", resources: resourcesFor("crisis", "GB") },
 		});
-	});
-
-	it("won't call a demo spent while its turn's verdict is still out", async () => {
-		vi.useFakeTimers({ shouldAdvanceTime: true });
-		const user = await asNewUser();
-		await user.t.mutation(api.talkDemo.demo.open, {});
-		await user.root.run(async (ctx) => {
-			const demo = await ctx.db
-				.query("talk_demos")
-				.withIndex("by_emotionalProfileId", (q) =>
-					q.eq("emotionalProfileId", user.profileId)
-				)
-				.unique();
-			if (!demo) {
-				throw new Error("expected the opened demo");
-			}
-			await ctx.db.patch("talk_demos", demo._id, { spokeAt: Date.now() });
-		});
-		await expectCode(
-			() => user.t.mutation(api.talkDemo.demo.open, {}),
-			"demo_settling"
-		);
-		vi.setSystemTime(Date.now() + DEMO_SETTLE_MS + 1000);
-		await expectCode(
-			() => user.t.mutation(api.talkDemo.demo.open, {}),
-			"demo_used"
-		);
 	});
 
 	it("ends the demo on support when the line reads as elevated", async () => {

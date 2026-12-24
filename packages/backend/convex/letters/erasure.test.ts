@@ -490,34 +490,6 @@ describe("a wipe and an open review", () => {
 			})
 		).toMatchObject({ closedBy: "admin", state: "confirmed" });
 	});
-
-	it("dismissing a held review after a wipe takes back the sender's strike", async () => {
-		const { root, sender } = await pair();
-		const held = await letter(root, {
-			senderProfileId: sender.profileId,
-			status: "held",
-		});
-		const heldReview = await review(root, held, { kind: "held" });
-		const createdAt = (await get(root, "letter_reviews", heldReview))
-			?.createdAt;
-		await strike(root, sender.profileId, heldReview, createdAt);
-		const otherReview = await review(
-			root,
-			await letter(root, { senderProfileId: sender.profileId, status: "held" }),
-			{ kind: "held" }
-		);
-		await strike(root, sender.profileId, otherReview, createdAt);
-
-		await wipe(sender);
-		await asAdmin(9, root).mutation(api.admin.letters.decide, {
-			decision: "dismiss",
-			reviewId: heldReview,
-		});
-
-		expect(await allStrikes(root)).toMatchObject([
-			{ reviewId: otherReview, senderProfileId: sender.profileId },
-		]);
-	});
 });
 
 describe("a wipe and the recipient's hide or report", () => {

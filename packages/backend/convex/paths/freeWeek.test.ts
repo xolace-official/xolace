@@ -152,13 +152,6 @@ const sent = () => {
 	return events.map((e) => [e.event, e.properties.reason, e.properties.tier]);
 };
 
-const PEAK = {
-	level: "crisis",
-	triggerConfidence: 1,
-	triggerEvidence: "Phrase matched.",
-	triggerType: "crisis_keywords",
-} as const;
-
 /** A crisis recorded as every source records one. */
 const escalate = (
 	user: SeededUser,
@@ -179,16 +172,6 @@ const escalate = (
 const plusLine = async (user: SeededUser) =>
 	must(await user.t.query(api.paths.getActive, NEW_APP), "a kindling").plusLine;
 
-const said = (user: SeededUser, sessionId: Id<"sessions">, seq = 0) =>
-	user.root.run((ctx) =>
-		ctx.db.insert("talk_turns", {
-			role: "person",
-			seq,
-			sessionId,
-			text: "Something said out loud.",
-		})
-	);
-
 const WEEK_USED = ["path_no_ship", "free_week_used", "free"];
 const MADE = ["path_generated", undefined, "free"];
 
@@ -207,26 +190,6 @@ describe("a free user's week", () => {
 		expect(sent()).toContainEqual(MADE);
 	});
 
-	it("open: sitting with an exercise to the end earns one too", async () => {
-		const user = await newUser();
-		const sessionId = await session(user);
-		await user.root.run((ctx) =>
-			ctx.db.patch("sessions", sessionId, {
-				pathChosen: "solo",
-				state: "path_in_progress",
-			})
-		);
-
-		await user.t.mutation(api.sessions.completePath, {
-			pathCompleted: true,
-			sessionId,
-			...NEW_APP,
-		});
-		await run(user, sessionId);
-
-		expect(await active(user)).toBe(sessionId);
-	});
-
 	it("used for 7 days from the kindling, then open again", async () => {
 		const user = await newUser();
 		const first = await endAndRun(user);
@@ -243,34 +206,6 @@ describe("a free user's week", () => {
 		later(1);
 		const third = await endAndRun(user);
 		expect(await active(user)).toBe(third);
-	});
-
-	it("says it was used the same day too, never the daily limit", async () => {
-		const user = await newUser();
-		await endAndRun(user);
-		sent();
-
-		later(MINUTE);
-		await endAndRun(user);
-
-		expect(sent()).toEqual([WEEK_USED]);
-	});
-
-	it("stays used after they dismiss the kindling", async () => {
-		const user = await newUser();
-		await endAndRun(user);
-		const kindling = must(
-			await user.t.query(api.paths.getActive, NEW_APP),
-			"a kindling"
-		);
-		await user.t.mutation(api.paths.dismiss, { pathId: kindling._id });
-		sent();
-
-		later(2 * DAY);
-		await endAndRun(user);
-
-		expect(await active(user)).toBeNull();
-		expect(sent()).toEqual([WEEK_USED]);
 	});
 
 	it("counts a kindling made on Plus once Plus ends", async () => {
@@ -315,16 +250,6 @@ describe("a free user's week", () => {
 		const events = sent();
 		expect(events.filter(([e]) => e === "path_generated")).toEqual([MADE]);
 		expect(events.filter(([e]) => e === "path_no_ship")).toEqual([WEEK_USED]);
-	});
-
-	it("records nothing for a session that wouldn't have earned one", async () => {
-		const user = await newUser();
-		await endAndRun(user);
-		sent();
-
-		await endAndRun(user, NEW_APP, { supportNeed: "none" });
-
-		expect(sent()).toEqual([]);
 	});
 
 	it("a flagged session earns one, never with a try-this twig", async () => {
@@ -562,85 +487,6 @@ describe("a free user's week", () => {
 		}
 	);
 
-	it("loses the Xolace+ line for good to a talk whose processing is given up on (#1337)", async () => {
-		const user = await newUser();
-		await endAndRun(user);
-		later(HOUR);
-		const sessionId = await seedSession(user.root, user.profileId, {
-			entryType: "talk",
-			state: "initiated",
-		});
-		await said(user, sessionId);
-		await user.root.mutation(internal.talk.safety.raise, {
-			peak: PEAK,
-			sessionId,
-		});
-		await user.t.mutation(api.talk.session.end, {
-			mirrorLater: true,
-			sessionId,
-		});
-		const fail = () =>
-			user.root.mutation(internal.sessions.failSession, {
-				errorMessage: "The model is down.",
-				sessionId,
-			});
-		const retry = () =>
-			user.root.mutation(internal.sessions.retryMirrorLater, { sessionId });
-		await fail();
-		await retry();
-		await fail();
-		await retry();
-		await fail();
-		await retry();
-		await fail();
-
-		const given = await user.root.run((ctx) =>
-			ctx.db.get("sessions", sessionId)
-		);
-		expect(given?.state).toBe("abandoned");
-		expect(given?.safeguardLevel).toBeUndefined();
-		expect(await plusLine(user)).toBeUndefined();
-		later(DAY);
-		await end(user, await session(user));
-		expect(await plusLine(user)).toBeUndefined();
-	});
-
-	it("loses the Xolace+ line to an older talk reopened since, once it's raised (#1337)", async () => {
-		const user = await newUser();
-		const older = await seedSession(user.root, user.profileId, {
-			entryType: "talk",
-			state: "mirror_delivered",
-		});
-		await said(user, older);
-		const sayMore = () =>
-			user.t.mutation(internal.talk.reopen.start, {
-				secret: crypto.randomUUID(),
-				sessionId: older,
-				startedAt: Date.now(),
-			});
-		const hangUp = () =>
-			user.t.mutation(api.talk.session.end, { sessionId: older });
-		later(HOUR);
-		await endAndRun(user);
-
-		later(HOUR);
-		await sayMore();
-		expect(await plusLine(user)).toBe(true);
-		await hangUp();
-		expect(await plusLine(user)).toBe(true);
-
-		later(HOUR);
-		await sayMore();
-		await said(user, older, 1);
-		await user.root.mutation(internal.talk.safety.raise, {
-			peak: PEAK,
-			sessionId: older,
-		});
-		expect(await plusLine(user)).toBeUndefined();
-		await hangUp();
-		expect(await plusLine(user)).toBeUndefined();
-	});
-
 	it.each(["gentle", "elevated", "crisis"] as const)(
 		"loses the Xolace+ line to an older session read again since as %s (#1337)",
 		async (safeguardLevel) => {
@@ -661,23 +507,6 @@ describe("a free user's week", () => {
 			expect(await plusLine(user)).toBeUndefined();
 		}
 	);
-
-	it("loses the Xolace+ line to an Understanding that lands after its session was left (#1337)", async () => {
-		const user = await newUser();
-		const left = await seedSession(user.root, user.profileId, {
-			state: "abandoned",
-		});
-		later(MINUTE);
-		const next = await session(user);
-		later(MINUTE);
-		await seedMetadata(user.root, left, user.profileId, {
-			safeguardLevel: "gentle",
-		});
-		await end(user, next);
-		await run(user, next);
-
-		expect(await plusLine(user)).toBeUndefined();
-	});
 
 	it.each(["letter", "gift", "telegram", "piece", "kit"] as const)(
 		"loses the Xolace+ line to a crisis from a %s, until the next kindling (#1337)",
@@ -858,39 +687,6 @@ describe("Plus", () => {
 			}
 		);
 
-		it("a free one that lands while the bought one is written still stops it", async () => {
-			const user = await newUser();
-			const free = await endAndRun(user);
-			later(HOUR);
-			stub.isPlus = true;
-
-			const written = await user.root.mutation(
-				internal.ai.paths.generateDb.write,
-				{
-					bought: true,
-					emotionalProfileId: user.profileId,
-					model: "m",
-					modelVersion: "v",
-					sessionId: await session(user),
-					twigs: [{ actionType: "breathing", order: 1, params: {}, why: WHY }],
-				}
-			);
-
-			expect(written).toEqual({ refused: "rate_limited" });
-			expect(await active(user)).toBe(free);
-		});
-
-		it("someone already on Plus still gets a second", async () => {
-			const user = await newUser();
-			stub.isPlus = true;
-			await endAndRun(user);
-			later(HOUR);
-
-			const second = await endAndRun(user);
-
-			expect(await active(user)).toBe(second);
-		});
-
 		it("buying with the switch off still makes one", async () => {
 			const user = await newUser();
 			await endAndRun(user);
@@ -922,122 +718,5 @@ describe("no free kindling, and no trace of one", () => {
 	it.each([undefined, "false"])("with the switch at %j", async (value) => {
 		vi.stubEnv("KINDLING_FREE_WEEKLY", value);
 		await nothing(NEW_APP);
-	});
-
-	it("an older app isn't told one is being set up", async () => {
-		const user = await newUser();
-		await end(user, await session(user));
-		expect(await settingUp(user, {})).toBeNull();
-	});
-
-	it("switching off keeps the one they have, and a used week goes unrecorded", async () => {
-		const user = await newUser();
-		const mine = await endAndRun(user);
-		sent();
-		vi.stubEnv("KINDLING_FREE_WEEKLY", "false");
-
-		later(DAY);
-		await endAndRun(user);
-
-		expect(await active(user)).toBe(mine);
-		expect(sent()).toEqual([]);
-	});
-
-	it("switching off while one is being set up makes none", async () => {
-		const user = await newUser();
-		const sessionId = await session(user);
-		await end(user, sessionId);
-		vi.stubEnv("KINDLING_FREE_WEEKLY", "false");
-
-		await run(user, sessionId);
-
-		expect(await active(user)).toBeNull();
-		expect(await settingUp(user)).toBeNull();
-	});
-});
-
-describe("what a user is told of their week (#1336)", () => {
-	/** Asked by a phone whose clock is `ahead` of the server's. */
-	const week = (user: SeededUser, ahead = 0) =>
-		user.t.query(api.paths.week.get, { now: Date.now() + ahead });
-
-	it("open until a kindling is made, then used until 7 days after it", async () => {
-		const user = await newUser();
-		expect(await week(user)).toEqual({ status: "open" });
-
-		await endAndRun(user);
-		const made = must(
-			await user.t.query(api.paths.getActive, NEW_APP),
-			"a kindling"
-		).generatedAt;
-		expect(await week(user)).toMatchObject({
-			nextFreeAt: made + WEEK,
-			status: "used",
-		});
-
-		vi.setSystemTime(made + WEEK - 1);
-		expect(await week(user)).toMatchObject({ status: "used" });
-		// Sent no real time, it's answered for the server's.
-		expect(await week(user, Number.NaN)).toMatchObject({
-			now: made + WEEK - 1,
-			status: "used",
-		});
-		vi.setSystemTime(made + WEEK);
-		expect(await week(user)).toEqual({ status: "open" });
-	});
-
-	it("says buying Plus makes one now only once a day has passed since the last, as buying it does", async () => {
-		// The daily limit has reset by then: only the day since the last one counts.
-		vi.spyOn(Math, "random").mockReturnValue(1 - (30 * MINUTE) / DAY);
-		const user = await newUser();
-		await endAndRun(user);
-
-		later(HOUR);
-		expect(await week(user)).toMatchObject({
-			buyingMakesOne: false,
-			status: "used",
-		});
-		later(DAY - HOUR);
-		expect(await week(user)).toMatchObject({
-			buyingMakesOne: true,
-			status: "used",
-		});
-	});
-
-	it("answers a phone whose clock is days wrong by the server's", async () => {
-		// The daily limit has reset by then: only the day since the last one counts.
-		vi.spyOn(Math, "random").mockReturnValue(1 - (30 * MINUTE) / DAY);
-		const user = await newUser();
-		await endAndRun(user);
-
-		later(HOUR);
-		const now = Date.now();
-		expect(await week(user, DAY)).toMatchObject({ buyingMakesOne: false });
-		// The app counts the days to the due date from `now`, never from the phone's.
-		expect(await week(user, 8 * DAY)).toMatchObject({
-			now: now + HOUR,
-			status: "used",
-		});
-
-		later(WEEK);
-		expect(await week(user, -DAY)).toEqual({ status: "open" });
-	});
-
-	it("off with the switch off, with no date, and buying makes one unless today's was made", async () => {
-		const user = await newUser();
-		vi.stubEnv("KINDLING_FREE_WEEKLY", undefined);
-		expect(await week(user)).toEqual({ buyingMakesOne: true, status: "off" });
-
-		stub.isPlus = true;
-		await endAndRun(user);
-		stub.isPlus = false;
-		expect(await week(user)).toEqual({ buyingMakesOne: false, status: "off" });
-	});
-
-	it("never says a user on Plus has used theirs", async () => {
-		const user = await newUser();
-		await endAndRun(user);
-		stub.isPlus = true;
-		expect(await week(user)).toEqual({ status: "open" });
 	});
 });

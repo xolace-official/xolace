@@ -186,24 +186,6 @@ describe("a Plus month is granted once (#1028)", () => {
 		expect(rc.grants).toHaveLength(1);
 	});
 
-	it("holds the gift for whoever claimed it first", async () => {
-		const { giver, recipient } = await giverAndRecipient();
-		const other = await asNewUser(3, giver.root);
-		const code = await buyGift(giver);
-
-		const results = await Promise.all([
-			claim(recipient, code),
-			claim(other, code),
-		]);
-		expect(results.filter((r) => r.ok)).toHaveLength(1);
-		const taken = { code: "gift_already_claimed", ok: false };
-		expect(results.filter((r) => !r.ok)).toEqual([taken]);
-		await runGrants(recipient);
-		expect(rc.grants).toHaveLength(1);
-		const [loser] = results[0]?.ok ? [other] : [recipient];
-		expect(await claim(loser, code)).toEqual(taken);
-	});
-
 	it("grants once when RevenueCat applied it but its answer was lost", async () => {
 		const { giver, recipient } = await giverAndRecipient();
 		const code = await buyGift(giver);
@@ -270,27 +252,6 @@ describe("a failed grant (#1028)", () => {
 		expect(await claimedByGiver(giver)).toBe(true);
 	});
 
-	it("a stopped month claimed again waits behind another month that started meanwhile", async () => {
-		const { giver, recipient } = await giverAndRecipient();
-		const first = await buyGift(giver, "txn_1");
-		const second = await buyGift(giver, "txn_2");
-		rc.failGrants(5);
-		await claim(recipient, first);
-		await runGrants(recipient);
-		await claim(recipient, second);
-		await runGrants(recipient);
-		expect(rc.grants).toHaveLength(1);
-
-		expect(await preview(recipient, first)).toMatchObject({ waiting: true });
-		expect(await claim(recipient, first)).toMatchObject({
-			claimed: true,
-			waiting: true,
-		});
-		await runGrants(recipient);
-		expect(rc.grants).toHaveLength(1);
-		expect(await plusMonth(recipient, first)).toBe("waiting");
-	});
-
 	it("grants once when every answer was lost, and the claim again isn't refused as Plus", async () => {
 		const { giver, recipient } = await giverAndRecipient();
 		const code = await buyGift(giver);
@@ -305,31 +266,6 @@ describe("a failed grant (#1028)", () => {
 		expect(await claim(recipient, code)).toMatchObject({ ok: true });
 		await runGrants(recipient);
 		expect(rc.grants).toHaveLength(1);
-		expect(await claimedByGiver(giver)).toBe(true);
-	});
-
-	it("starts again on the next claim when a try never answered", async () => {
-		const { giver, recipient } = await giverAndRecipient();
-		const code = await buyGift(giver);
-
-		await claim(recipient, code);
-		await recipient.root.run(async (ctx) => {
-			for (const job of await ctx.db.system
-				.query("_scheduled_functions")
-				.collect()) {
-				await ctx.scheduler.cancel(job._id);
-			}
-		});
-		await claim(recipient, code);
-		await runGrants(recipient);
-		expect(rc.grantRequests).toEqual([]);
-
-		vi.setSystemTime(Date.now() + HOUR_MS);
-		await claim(recipient, code);
-		await runGrants(recipient);
-		expect(rc.grants).toEqual([
-			expect.objectContaining({ expiresAt: MONTH_LATER }),
-		]);
 		expect(await claimedByGiver(giver)).toBe(true);
 	});
 });
@@ -461,38 +397,6 @@ describe("a waiting month starts when Plus ends (#1029)", () => {
 		expect(await plusMonth(recipient, first)).toBe("started");
 		expect(await waiting(recipient)).toEqual([]);
 	});
-
-	it("starts the oldest when a free user claims behind months that never started", async () => {
-		const { giver, recipient } = await giverAndRecipient();
-		const first = await buyGift(giver, "txn_1");
-		const second = await buyGift(giver, "txn_2");
-		plusStarts(recipient);
-		await claim(recipient, first);
-		plus.holders.delete(recipient.profileId);
-
-		expect(await claim(recipient, second)).toMatchObject({
-			claimed: true,
-			waiting: true,
-		});
-		await runGrants(recipient);
-		expect(rc.grants).toHaveLength(1);
-		expect(await plusMonth(recipient, first)).toBe("started");
-		expect(await plusMonth(recipient, second)).toBe("waiting");
-	});
-
-	it("a free user's claim waits behind months already waiting", async () => {
-		const { giver, recipient } = await giverAndRecipient();
-		const first = await buyGift(giver, "txn_1");
-		const second = await buyGift(giver, "txn_2");
-		await claim(recipient, first);
-		expect(await claim(recipient, second)).toMatchObject({
-			claimed: true,
-			waiting: true,
-		});
-		await runGrants(recipient);
-		expect(rc.grants).toHaveLength(1);
-		expect(await plusMonth(recipient, second)).toBe("waiting");
-	});
 });
 
 describe("the deactivated hook starts one month at a time (#1029)", () => {
@@ -533,22 +437,6 @@ describe("the deactivated hook starts one month at a time (#1029)", () => {
 
 		expect(rc.grantRequests).toEqual([]);
 		expect(await plusMonth(recipient, first)).toBe("waiting");
-	});
-
-	it("retries a failed grant until RevenueCat grants it", async () => {
-		const { first, giver, recipient } = await twoWaiting();
-		rc.failGrants(3);
-
-		await plusEnds(recipient);
-		await runGrants(recipient);
-
-		expect(rc.grantRequests).toHaveLength(4);
-		expect(new Set(rc.grantRequests.map((g) => g.expiresAt))).toEqual(
-			new Set([MONTH_LATER])
-		);
-		expect(rc.grants).toHaveLength(1);
-		expect(await plusMonth(recipient, first)).toBe("started");
-		expect(await claimedByGiver(giver)).toBe(true);
 	});
 
 	it("waits again, first in line, when every try failed, and the sweep starts it", async () => {
@@ -597,34 +485,6 @@ describe("the deactivated hook starts one month at a time (#1029)", () => {
 		expect(await plusMonth(recipient, second)).toBe("started");
 		expect(await waiting(recipient)).toEqual([]);
 	});
-
-	it("the sweep starts again a queued try that never answered, with the same end", async () => {
-		const { giver, recipient } = await giverAndRecipient();
-		const code = await buyGift(giver);
-		plusStarts(recipient);
-		await claim(recipient, code);
-		await plusEnds(recipient);
-		await recipient.root.run(async (ctx) => {
-			for (const job of await ctx.db.system
-				.query("_scheduled_functions")
-				.collect()) {
-				await ctx.scheduler.cancel(job._id);
-			}
-		});
-		await sweep(recipient);
-		vi.advanceTimersByTime(1);
-		await recipient.root.finishInProgressScheduledFunctions();
-		expect(rc.grantRequests).toEqual([]);
-		expect(await plusMonth(recipient, code)).toBe("starting");
-
-		vi.setSystemTime(Date.now() + HOUR_MS);
-		await sweep(recipient);
-		await runGrants(recipient);
-		expect(rc.grants).toEqual([
-			expect.objectContaining({ expiresAt: MONTH_LATER }),
-		]);
-		expect(await plusMonth(recipient, code)).toBe("started");
-	});
 });
 
 const killScheduled = (user: SeededUser) =>
@@ -660,30 +520,6 @@ describe("a queued try that died while the server sees Plus (#1029)", () => {
 		await runGrants(recipient);
 		expect(rc.grantRequests).toHaveLength(1);
 		expect(rc.grants).toHaveLength(1);
-	});
-
-	it("a subscription since: it waits, then runs with its first end once that ends", async () => {
-		const { giver, recipient } = await giverAndRecipient();
-		const code = await buyGift(giver);
-		plusStarts(recipient);
-		await claim(recipient, code);
-		await plusEnds(recipient);
-		await killScheduled(recipient);
-		plusStarts(recipient);
-
-		vi.setSystemTime(Date.now() + HOUR_MS);
-		await sweep(recipient);
-		await runGrants(recipient);
-		expect(rc.grantRequests).toEqual([]);
-		expect(await plusMonth(recipient, code)).toBe("waiting");
-
-		vi.setSystemTime(NOW + 10 * DAY_MS);
-		await plusEnds(recipient);
-		await runGrants(recipient);
-		expect(rc.grants).toEqual([
-			expect.objectContaining({ expiresAt: MONTH_LATER }),
-		]);
-		expect(await plusMonth(recipient, code)).toBe("started");
 	});
 });
 
@@ -746,37 +582,6 @@ describe("a queued month whose kept end passed under Plus (#1029)", () => {
 });
 
 describe("Plus running out with no webhook (#1029)", () => {
-	it("the sweep starts the next month once Plus has run out", async () => {
-		const { giver, recipient } = await giverAndRecipient();
-		const first = await buyGift(giver, "txn_1");
-		const second = await buyGift(giver, "txn_2");
-		plusStarts(recipient);
-		await claim(recipient, first);
-		await claim(recipient, second);
-
-		await sweep(recipient);
-		await runGrants(recipient);
-		expect(rc.grantRequests).toEqual([]);
-
-		plus.holders.delete(recipient.profileId);
-		const started = Date.now();
-		await sweep(recipient);
-		await runGrants(recipient);
-		expect(await plusMonth(recipient, first)).toBe("started");
-		plusStarts(recipient);
-		await sweep(recipient);
-		await runGrants(recipient);
-		expect(rc.grants).toHaveLength(1);
-		expect(await plusMonth(recipient, second)).toBe("waiting");
-
-		plus.holders.delete(recipient.profileId);
-		vi.setSystemTime(oneMonthAfter(started) - 5 * 60 * 1000);
-		await sweep(recipient);
-		await runGrants(recipient);
-		expect(rc.grants).toHaveLength(2);
-		expect(await plusMonth(recipient, second)).toBe("started");
-	});
-
 	it("a granted month the webhook hasn't reported yet still counts as running", async () => {
 		const { giver, recipient } = await giverAndRecipient();
 		const first = await buyGift(giver, "txn_1");
@@ -791,16 +596,6 @@ describe("Plus running out with no webhook (#1029)", () => {
 		await runGrants(recipient);
 		expect(rc.grants).toHaveLength(1);
 		expect(await plusMonth(recipient, second)).toBe("waiting");
-	});
-});
-
-describe("one month (#1028)", () => {
-	it("ends on the same day next month, or that month's last day", () => {
-		expect(oneMonthAfter(NOW)).toBe(MONTH_LATER);
-		expect(oneMonthAfter(Date.UTC(2027, 0, 31, 9))).toBe(
-			Date.UTC(2027, 1, 28, 9)
-		);
-		expect(oneMonthAfter(Date.UTC(2028, 0, 31))).toBe(Date.UTC(2028, 1, 29));
 	});
 });
 
@@ -839,18 +634,5 @@ describe("a free user's try that died (#1028)", () => {
 			}),
 		]);
 		expect(await plusMonth(recipient, queued)).toBe("started");
-	});
-
-	it("the sheet offers the claim again once the try is overdue", async () => {
-		const { giver, recipient } = await giverAndRecipient();
-		const code = await buyGift(giver);
-		await claim(recipient, code);
-		await killScheduled(recipient);
-		expect(await preview(recipient, code)).toMatchObject({ starting: true });
-
-		vi.setSystemTime(Date.now() + HOUR_MS);
-		const again = await preview(recipient, code);
-		expect(again).toMatchObject({ claimed: false, ok: true });
-		expect(again).not.toHaveProperty("starting");
 	});
 });

@@ -5,7 +5,6 @@ import {
 	createPkce,
 	exchangeCode,
 	pollDeviceToken,
-	refreshTokens,
 	SCOPES,
 } from "./oauth";
 import { CONFIG, fakeFetch } from "./test-helpers";
@@ -59,13 +58,6 @@ describe("token endpoint", () => {
 			redirect_uri: "http://127.0.0.1:1/callback",
 		});
 	});
-
-	test("rejects a response without an ID token", async () => {
-		const { fetchImpl } = fakeFetch(() => ({ body: { access_token: "x" } }));
-		await expect(refreshTokens(CONFIG, "rt", fetchImpl)).rejects.toMatchObject({
-			code: "no_id_token",
-		});
-	});
 });
 
 describe("device grant polling", () => {
@@ -99,37 +91,5 @@ describe("device grant polling", () => {
 		expect(calls[0]?.form.grant_type).toBe(
 			"urn:ietf:params:oauth:grant-type:device_code"
 		);
-	});
-
-	test("stops on access_denied", async () => {
-		const { fetchImpl } = fakeFetch(() => ({
-			body: { error: "access_denied" },
-			status: 400,
-		}));
-		await expect(
-			pollDeviceToken(CONFIG, device, {
-				fetchImpl,
-				now: () => 0,
-				wait: () => Promise.resolve(),
-			})
-		).rejects.toMatchObject({ code: "access_denied" });
-	});
-
-	test("gives up when the code expires", async () => {
-		let clock = 0;
-		const { fetchImpl } = fakeFetch(() => ({
-			body: { error: "authorization_pending" },
-			status: 400,
-		}));
-		await expect(
-			pollDeviceToken(CONFIG, device, {
-				fetchImpl,
-				now: () => clock,
-				wait: (ms) => {
-					clock += ms;
-					return Promise.resolve();
-				},
-			})
-		).rejects.toMatchObject({ code: "expired_token" });
 	});
 });

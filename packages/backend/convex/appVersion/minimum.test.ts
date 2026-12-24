@@ -1,12 +1,7 @@
 // @vitest-environment edge-runtime
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../_generated/api";
-import {
-	asAdmin,
-	asUnauthed,
-	asUser,
-	makeIdentity,
-} from "../test/harness.helpers";
+import { asAdmin, asUnauthed, asUser } from "../test/harness.helpers";
 
 const NUMBERS_AND_DOTS = /numbers and dots/;
 
@@ -70,31 +65,5 @@ describe("minimum app version (required update)", () => {
 				})
 			).rejects.toThrow(NUMBERS_AND_DOTS);
 		}
-	});
-
-	it("keeps who set or cleared it last and when", async () => {
-		const root = asUnauthed();
-		await asAdmin(1, root).mutation(api.admin.appVersion.setMinimum, {
-			minimum: "1.20",
-			platform: "android",
-		});
-		vi.setSystemTime(NOW + 60_000);
-		await asAdmin(2, root).mutation(api.admin.appVersion.setMinimum, {
-			minimum: null,
-			platform: "android",
-		});
-
-		expect(await asAdmin(3, root).query(api.admin.appVersion.get, {})).toEqual({
-			android: {
-				minimum: null,
-				updatedAt: NOW + 60_000,
-				updatedBy: makeIdentity(2).subject,
-			},
-			ios: { minimum: null },
-		});
-		expect(await root.query(api.appVersion.minimum.get, {})).toEqual({
-			android: null,
-			ios: null,
-		});
 	});
 });

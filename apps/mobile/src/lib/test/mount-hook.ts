@@ -5,10 +5,6 @@ import {
 	NoEventPriority,
 } from "react-reconciler/constants";
 
-export function mountHook(hook: () => unknown): void {
-	renderHook(hook, undefined).unmount();
-}
-
 export interface RenderedHook<P, R> {
 	rerender: (props: P) => void;
 	result: () => R;

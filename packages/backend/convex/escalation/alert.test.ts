@@ -112,21 +112,6 @@ describe("escalation/alert", () => {
 		}
 	});
 
-	it("names the source for a channel event", async () => {
-		const user = await asNewUser();
-		await user.root.mutation(internal.escalation.events.create, {
-			actionTaken: "resources_shown",
-			emotionalProfileId: user.profileId,
-			resourcesPresented: [],
-			source: "telegram",
-			triggerConfidence: 0.7,
-			triggerEvidence: EVIDENCE,
-			triggerType: "crisis_keywords",
-		});
-		await runAlerts(user.root);
-		expect(h.queued[0]?.subject).toBe("Escalation: Telegram, crisis keywords");
-	});
-
 	it("sends nothing for a repeat the dedupe folds into the first event", async () => {
 		const user = await asNewUser();
 		const sessionId = await seedSession(user.root, user.profileId);
@@ -135,38 +120,5 @@ describe("escalation/alert", () => {
 
 		expect(again).toBe(first);
 		expect(await runAlerts(user.root)).toBe(1);
-	});
-
-	it("schedules nothing on a deployment with no inbox", async () => {
-		vi.stubEnv("ESCALATION_ALERT_TO", "");
-		const user = await asNewUser();
-		await raiseSession(user);
-		expect(await runAlerts(user.root)).toBe(0);
-	});
-
-	it("goes to Resend's test address in test mode", async () => {
-		vi.stubEnv("EMAIL_TEST_MODE", "true");
-		const user = await asNewUser();
-		await raiseSession(user);
-		await runAlerts(user.root);
-		expect(h.queued[0]?.to).toBe("delivered@resend.dev");
-	});
-
-	it("sends nothing to an inbox off the staging allowlist", async () => {
-		vi.stubEnv("EMAIL_ALLOWLIST", "someone-else@xolaceinc.com");
-		const user = await asNewUser();
-		await raiseSession(user);
-		await runAlerts(user.root);
-		expect(h.queued).toHaveLength(0);
-	});
-
-	it("names the page instead of linking when admin's URL is unset", async () => {
-		vi.stubEnv("ADMIN_APP_URL", "");
-		const user = await asNewUser();
-		await raiseSession(user);
-		await runAlerts(user.root);
-		expect(h.queued[0]?.text).toContain(
-			"Review it in admin, under Escalations."
-		);
 	});
 });

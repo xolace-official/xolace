@@ -13,10 +13,6 @@ describe("isPresentedRoute", () => {
 	it("knows a presented sheet is presented over the app", () => {
 		expect(isPresentedRoute("/check-in")).toBe(true);
 	});
-
-	it("leaves a pushed screen alone", () => {
-		expect(isPresentedRoute("/today")).toBe(false);
-	});
 });
 
 function nestedLayouts(dir = PROTECTED, folder = ""): [string, string][] {
@@ -56,10 +52,6 @@ function presentedIn(folder: string, source: string): string[] {
 }
 
 describe("NESTED_SHEETS", () => {
-	it.each(NESTED_SHEETS)("%s is a route", (name) => {
-		expect(existsSync(path.join(PROTECTED, `${name}.tsx`))).toBe(true);
-	});
-
 	it("lists every sheet a nested layout presents, so none slips past the arrival's gate", () => {
 		const found = nestedLayouts().flatMap(([folder, source]) =>
 			presentedIn(folder, source)

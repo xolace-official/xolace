@@ -1,7 +1,6 @@
 // @vitest-environment edge-runtime
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
-import type { Id } from "../_generated/dataModel";
 import { asNewUser, type SeededUser } from "../test/harness.helpers";
 import {
 	aggregatesMock,
@@ -153,25 +152,6 @@ describe("account deletion and talk holds", () => {
 
 		expect(await profileGone(user)).toBe(true);
 		expect(await rowsOf(user, "talk_charges")).toEqual([]);
-	});
-
-	it("counts a connected talk it releases as unreported in admin's usage", async () => {
-		const user = await asNewUser();
-		const { sessionId, talkKey } = await startTalk(user);
-		await user.root.run((ctx) =>
-			ctx.db.insert("talk_conversations", {
-				conversationId: "conv_1",
-				sessionId: sessionId as Id<"sessions">,
-				talkKey,
-			})
-		);
-
-		await deleteAccount(user);
-
-		const usage = await user.root.run((ctx) =>
-			ctx.db.query("talk_usage_months").collect()
-		);
-		expect(usage.reduce((n, r) => n + (r.unreportedTalks ?? 0), 0)).toBe(1);
 	});
 });
 

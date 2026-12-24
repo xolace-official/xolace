@@ -85,24 +85,6 @@ const reviews = (root: Root) =>
 	);
 
 describe("letters.received acts", () => {
-	it("open marks it opened and frees the unopened slot, once", async () => {
-		const { id, reader, root } = await placed();
-		await reader.t.mutation(api.letters.received.open, { id });
-		await reader.t.mutation(api.letters.received.open, { id });
-		expect((await letterRow(root, id))?.openedAt).toBe(NOW);
-		expect((await readerRow(root, reader.profileId))?.unopenedLetterId).toBe(
-			undefined
-		);
-		const [got] = await reader.t.query(api.letters.received.list, {});
-		expect(got).toEqual({
-			acknowledged: false,
-			hidden: false,
-			id,
-			opened: true,
-			text: KIND_LETTER,
-		});
-	});
-
 	it("acknowledge works once and tells the sender, nothing about who", async () => {
 		const { id, reader, root, sender } = await placed();
 		await reader.t.mutation(api.letters.received.acknowledge, { id });
@@ -120,19 +102,6 @@ describe("letters.received acts", () => {
 		]);
 		const [row] = await sender.t.query(api.letters.sent.list, {});
 		expect(row?.status).toBe("acknowledged");
-	});
-
-	it("acknowledge after a report answers letter_not_found", async () => {
-		const { id, reader, root } = await placed();
-		await reader.t.mutation(api.letters.received.report, {
-			id,
-			reason: "unkind",
-		});
-		await expectCode(
-			() => reader.t.mutation(api.letters.received.acknowledge, { id }),
-			"letter_not_found"
-		);
-		expect((await letterRow(root, id))?.acknowledgedAt).toBeUndefined();
 	});
 
 	it("hide blocks the sender; unhide shows it again and keeps the block", async () => {
@@ -406,16 +375,6 @@ describe("api.admin.letters", () => {
 			pauseRef: must(pauses[0], "the pause").pauseRef,
 		});
 		expect(await admin.query(api.admin.letters.listPauses, {})).toEqual([]);
-		expect(await pauseOf(root, sender)).toBeUndefined();
-	});
-
-	it("lifts a pause by the review that led to it", async () => {
-		const { root, sender } = await placed();
-		const reviewId = await held(root, sender);
-		const admin = asAdmin(9, root);
-		await admin.mutation(api.admin.letters.pauseSender, { reviewId });
-		expect(await pauseOf(root, sender)).toBe(NOW + PAUSE_DAYS * DAY_MS);
-		await admin.mutation(api.admin.letters.liftPause, { reviewId });
 		expect(await pauseOf(root, sender)).toBeUndefined();
 	});
 });

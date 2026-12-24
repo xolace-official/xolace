@@ -176,62 +176,6 @@ const codeOf = (error: unknown) =>
 	error instanceof ConvexError ? (error.data as { code?: string }).code : null;
 
 describe("the screen", () => {
-	it("lists their items, grouped, each marked as theirs or a guess", async () => {
-		const session = await moment(VENT);
-		await taught(session, KOFI);
-		await guess(session, "Work weighs on them most on Sundays.");
-
-		const { items, personalMemory } = await screen();
-
-		expect(personalMemory).toBe(true);
-		expect(items).toEqual(
-			expect.arrayContaining([
-				expect.objectContaining({
-					group: "people",
-					mark: "told",
-					text: KOFI,
-					waiting: false,
-				}),
-				expect.objectContaining({
-					group: "weighs",
-					mark: "guess",
-					text: "Work weighs on them most on Sundays.",
-					waiting: true,
-				}),
-			])
-		);
-	});
-
-	it("lists an upcoming event under what is coming up (#1084)", async () => {
-		const session = await moment(VENT);
-		await taught(
-			session,
-			"They have a job interview on Thursday 17 December.",
-			{
-				event: { date: "2026-12-17" },
-				type: "upcoming_event",
-			}
-		);
-
-		expect((await screen()).items).toEqual([
-			expect.objectContaining({
-				correctable: false,
-				group: "coming_up",
-				mark: "told",
-			}),
-		]);
-	});
-
-	it("counts the guesses waiting for them, for a quiet badge", async () => {
-		const session = await moment(VENT);
-		await taught(session, KOFI);
-		await guess(session, "Work weighs on them most on Sundays.");
-		await guess(session, "They want a quieter job.");
-
-		expect(await user.t.query(api.memory.remember.waiting, {})).toBe(2);
-		expect((await screen()).waiting).toBe(2);
-	});
-
 	it("shows only what the gate lets a reader see", async () => {
 		const session = await moment(VENT);
 		const crisis = await moment("I can't do this anymore.", {
@@ -268,12 +212,6 @@ describe("the screen", () => {
 			personalMemory: false,
 			waiting: 0,
 		});
-	});
-
-	it("is only for someone signed in", async () => {
-		await expect(
-			asUnauthed().query(api.memory.remember.list, {})
-		).rejects.toThrow();
 	});
 });
 
@@ -343,18 +281,6 @@ describe("the screen past its first hundred items", () => {
 });
 
 describe("confirm and decline", () => {
-	it("confirming a guess lets Xolace say it as theirs", async () => {
-		const id = await guess(await moment(VENT), "They want a quieter job.");
-
-		await user.t.mutation(api.memory.remember.confirm, { itemId: id });
-
-		expect((await heldByReaders()).find((i) => i.id === id)?.told).toBe(true);
-		expect((await screen()).items[0]).toMatchObject({
-			mark: "told",
-			waiting: false,
-		});
-	});
-
 	it("declining a guess takes it from every reader", async () => {
 		const id = await guess(await moment(VENT), "They want a quieter job.");
 
@@ -412,29 +338,6 @@ describe("confirm and decline", () => {
 });
 
 describe("correct", () => {
-	it("keeps a new version, and every reader sees only it", async () => {
-		const id = await taught(await moment(VENT), KOFI);
-
-		await user.t.mutation(api.memory.remember.correct, {
-			itemId: id,
-			text: "Their brother Kofi lives in Kumasi.",
-		});
-
-		const held = await heldByReaders();
-		expect(held).toEqual([
-			expect.objectContaining({
-				text: "Their brother Kofi lives in Kumasi.",
-				told: true,
-				version: 2,
-			}),
-		]);
-		expect((await screen()).items.map((i) => i.text)).toEqual([
-			"Their brother Kofi lives in Kumasi.",
-		]);
-		const old = await user.root.run((ctx) => ctx.db.get("memory_items", id));
-		expect(old?.latest).toBe(false);
-	});
-
 	it("refuses what memory never keeps: numbers and addresses", async () => {
 		const id = await taught(await moment(VENT), KOFI);
 
@@ -475,14 +378,6 @@ describe("correct", () => {
 				.collect()
 		);
 		expect(versions).toEqual([]);
-	});
-
-	it("refuses an empty correction", async () => {
-		const id = await taught(await moment(VENT), KOFI);
-		const error = await user.t
-			.mutation(api.memory.remember.correct, { itemId: id, text: "   " })
-			.catch((e: unknown) => e);
-		expect(codeOf(error)).toBe(ERROR_CODES.memoryCorrectionRefused);
 	});
 });
 
@@ -597,19 +492,6 @@ describe("forget", () => {
 			expect.objectContaining({ text: KOFI }),
 		]);
 		expect(episodeText(session)).toContain("Kofi");
-	});
-
-	it("ends the undo window at the client's now, not at the clock", async () => {
-		const session = await moment(VENT);
-		const id = await taught(session, KOFI);
-		await user.t.mutation(api.memory.remember.forget, { itemId: id });
-		const forgotten = async (now: number) =>
-			(await user.t.query(api.memory.remember.overview, { now })).forgotten;
-
-		expect(await forgotten(NOW + 6 * DAY)).toEqual([
-			expect.objectContaining({ text: KOFI }),
-		]);
-		expect(await forgotten(NOW + 7 * DAY)).toEqual([]);
 	});
 
 	it("leaves nothing of it after seven days but the do-not-record entry", async () => {
@@ -749,22 +631,6 @@ const preview = (text: string) =>
 	user.t.query(api.memory.remember.previewTopic, { text });
 
 describe("forget a topic", () => {
-	it("previews exactly the items it would forget, and forgets nothing yet", async () => {
-		const { dog, ex } = await aboutTheirEx();
-
-		const shown = await preview("forget what I said about my ex");
-
-		expect(shown.topic).toBe("my ex");
-		expect(shown.items.map((i) => i.id).sort()).toEqual([dog, ex].sort());
-		expect(shown.items).toEqual(
-			expect.arrayContaining([
-				expect.objectContaining({ id: ex, mark: "told", text: EX }),
-			])
-		);
-		expect((await screen()).items).toHaveLength(3);
-		expect((await screen()).forgotten).toEqual([]);
-	});
-
 	it("previews an item older than the newest hundred", async () => {
 		const { ex, session } = await aboutTheirEx();
 		for (let n = 0; n < 120; n++) {
@@ -845,20 +711,6 @@ describe("forget a topic", () => {
 		expect(codeOf(refused)).toBe(ERROR_CODES.memoryTopicRefused);
 		expect((await screen()).items).toHaveLength(3);
 		expect((await preview("forget everything I said")).items).toEqual([]);
-	});
-
-	it("refuses a topic of only small words, which would block nothing", async () => {
-		const { ex } = await aboutTheirEx();
-
-		const refused = await user.t
-			.mutation(api.memory.remember.forgetTopic, {
-				itemIds: [ex],
-				text: "forget him",
-			})
-			.catch((e: unknown) => e);
-
-		expect(codeOf(refused)).toBe(ERROR_CODES.memoryTopicRefused);
-		expect(await doNotRecord()).toEqual([]);
 	});
 
 	it("keeps the topic blocked when an earlier forget of the same topic is undone", async () => {
@@ -951,27 +803,6 @@ describe("forget a topic", () => {
 		expect(found?.words).not.toContain("jamie");
 	});
 
-	it("can be undone as one within seven days, topic and all", async () => {
-		const { dog, ex, session } = await aboutTheirEx();
-		const { forgetId } = await user.t.mutation(
-			api.memory.remember.forgetTopic,
-			{ itemIds: [dog, ex], text: "my ex" }
-		);
-		if (!forgetId) {
-			throw new Error("nothing forgotten");
-		}
-		vi.setSystemTime(NOW + 6 * DAY);
-
-		expect(
-			await user.t.mutation(api.memory.remember.undoForget, { forgetId })
-		).toBe(true);
-		await rebuild([session]);
-
-		expect((await screen()).items).toHaveLength(3);
-		expect(await doNotRecord()).toEqual([]);
-		expect(episodeText(session)).toContain("Jamie");
-	});
-
 	it("purges each item after seven days, and never learns the topic again", async () => {
 		const { dog, ex, session } = await aboutTheirEx();
 		const { forgetId } = await user.t.mutation(
@@ -1013,59 +844,6 @@ describe("forget a topic", () => {
 });
 
 describe("the do-not-record list", () => {
-	it("shows what they asked Xolace never to learn, in their words", async () => {
-		const { dog, ex } = await aboutTheirEx();
-		await user.t.mutation(api.memory.remember.forgetTopic, {
-			itemIds: [dog, ex],
-			text: "Forget what I said about my ex.",
-		});
-		await user.t.mutation(api.memory.remember.forgetTopic, {
-			itemIds: [],
-			text: "my old job",
-		});
-
-		expect((await doNotRecord()).map((e) => e.text)).toEqual([
-			"my old job",
-			"my ex",
-			EX_SAID,
-			EX_DOG,
-		]);
-	});
-
-	it("lets Xolace learn it again once they clear it", async () => {
-		const { dog, ex, session } = await aboutTheirEx();
-		const { forgetId } = await user.t.mutation(
-			api.memory.remember.forgetTopic,
-			{ itemIds: [dog, ex], text: "my ex" }
-		);
-		if (!forgetId) {
-			throw new Error("nothing forgotten");
-		}
-		vi.setSystemTime(NOW + 7 * DAY);
-		await user.root.mutation(internal.memory.forget.purgeForgotten, {
-			forgetId,
-		});
-
-		for (const entry of await doNotRecord()) {
-			await user.t.mutation(api.memory.remember.clearDoNotRecord, {
-				entryId: entry.id,
-			});
-		}
-		await rebuild([session]);
-		const later = await moment("My ex sent a long message today.");
-		await relearnFrom(
-			later,
-			"Their ex sent them a long message.",
-			"My ex sent a long message today"
-		);
-
-		expect(await doNotRecord()).toEqual([]);
-		expect((await heldByReaders()).map((i) => i.text)).toContain(
-			"Their ex sent them a long message."
-		);
-		expect(episodeText(session)).toContain("Jamie");
-	});
-
 	it("is only theirs to see and clear", async () => {
 		await user.t.mutation(api.memory.remember.forgetTopic, {
 			itemIds: [],

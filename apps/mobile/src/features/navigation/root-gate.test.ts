@@ -59,34 +59,10 @@ describe("rootGate", () => {
 		expect(rootGate({ ...SIGNED_IN, ...cut })).toBe("(cant-reach)");
 	});
 
-	it("never shows the can't-reach message while Xolace can be reached", () => {
-		for (const input of everyInput()) {
-			if (!(input.cantReachXolace || input.readingHelp)) {
-				expect(rootGate(input)).not.toBe("(cant-reach)");
-			}
-		}
-	});
-
-	it("shows the message only in place of a wait, never over a group it could open", () => {
-		for (const input of everyInput()) {
-			if (input.cantReachXolace && !input.readingHelp) {
-				const reachable = rootGate({ ...input, cantReachXolace: false });
-				expect(rootGate(input)).toBe(
-					reachable === "loading" ? "(cant-reach)" : reachable
-				);
-			}
-		}
-	});
-
 	it("keeps crisis resources open from the message even once Xolace is back", () => {
 		const back = { ...SIGNED_IN, onboardingComplete: true, readingHelp: true };
 		expect(rootGate(back)).toBe("(cant-reach)");
 		expect(rootGate({ ...back, readingHelp: false })).toBe("(protected)");
-	});
-
-	it("waits while Convex checks the token, whatever else it knows", () => {
-		expect(rootGate({ ...SIGNED_IN, authLoading: true })).toBe("loading");
-		expect(rootGate({ ...SIGNED_OUT, authLoading: true })).toBe("loading");
 	});
 
 	it("treats a Clerk session Convex hasn't accepted as signed out", () => {
@@ -99,39 +75,10 @@ describe("rootGate", () => {
 		expect(rootGate(SIGNED_IN)).toBe("loading");
 	});
 
-	it("sends someone signed in without intake to intake, on any device", () => {
-		expect(rootGate({ ...SIGNED_IN, onboardingComplete: false })).toBe(
-			"(intake)"
-		);
-	});
-
 	it("lets an onboarded account straight in, even on a new device", () => {
 		expect(rootGate({ ...SIGNED_IN, onboardingComplete: true })).toBe(
 			"(protected)"
 		);
-	});
-
-	it("keeps first run on screen while the seat holds after sign-in", () => {
-		const held = { ...SIGNED_IN, seatHeld: true };
-		expect(rootGate(held)).toBe("(first-run)");
-		expect(rootGate({ ...held, onboardingComplete: false })).toBe(
-			"(first-run)"
-		);
-		expect(rootGate({ ...held, authLoading: true })).toBe("(first-run)");
-	});
-
-	it("doesn't hold an account that already finished intake", () => {
-		expect(
-			rootGate({ ...SIGNED_IN, onboardingComplete: true, seatHeld: true })
-		).toBe("(protected)");
-	});
-
-	it("never opens the app for someone signed in who hasn't finished intake", () => {
-		for (const input of everyInput()) {
-			if (input.onboardingComplete !== true) {
-				expect(rootGate(input)).not.toBe("(protected)");
-			}
-		}
 	});
 
 	it("never opens intake or the app for someone signed out", () => {

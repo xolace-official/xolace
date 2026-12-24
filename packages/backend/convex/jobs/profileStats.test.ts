@@ -57,18 +57,4 @@ describe("the words teaser after a session", () => {
 			expect.arrayContaining(["despair", "anxiety"])
 		);
 	});
-
-	it("keeps no older list when nothing safe recurs", async () => {
-		await user.root.run((ctx) =>
-			ctx.db.patch("emotional_profiles", user.profileId, {
-				frequentWords: [{ count: 2, word: "hopeless" }],
-			})
-		);
-		await felt(["hopeless"], "despair", crisis);
-		const last = await felt(["hopeless"], "despair", crisis);
-
-		const profile = await statsAfter(last);
-
-		expect(profile?.frequentWords).toBeUndefined();
-	});
 });

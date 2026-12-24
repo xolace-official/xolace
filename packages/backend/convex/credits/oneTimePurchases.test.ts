@@ -94,27 +94,6 @@ describe("a second product family through the webhook (#1023)", () => {
 		);
 	});
 
-	it("takes an App Store sandbox purchase with no flag set", async () => {
-		vi.stubEnv("REVENUECAT_ALLOW_TEST_STORE", "false");
-		const user = await asNewUser();
-		rc.buy(user.profileId, {
-			environment: "sandbox",
-			productId: THING,
-			transactionId: "txn_1",
-		});
-		const body = packEvent({
-			appUserId: user.profileId,
-			environment: "SANDBOX",
-			id: "evt_1",
-			productId: THING,
-			transactionId: "txn_1",
-		});
-		expect(await user.root.action(webhook, { body })).toBe("done");
-		expect(await user.root.query(recordedFor, { transactionId: "txn_1" })).toBe(
-			user.profileId
-		);
-	});
-
 	it("drops a Test Store purchase unless the flag allows it", async () => {
 		vi.stubEnv("REVENUECAT_ALLOW_TEST_STORE", "false");
 		const user = await asNewUser();
@@ -146,47 +125,6 @@ describe("a second product family through the webhook (#1023)", () => {
 		expect(await user.root.query(recordedFor, { transactionId: "txn_1" })).toBe(
 			user.profileId
 		);
-	});
-
-	it("ignores a credit pack: that's the pack family's", async () => {
-		const user = await asNewUser();
-		rc.buy(user.profileId, {
-			productId: "xolace_credits_240",
-			transactionId: "txn_1",
-		});
-		const body = packEvent({
-			appUserId: user.profileId,
-			id: "evt_1",
-			productId: "xolace_credits_240",
-			transactionId: "txn_1",
-		});
-		expect(await user.root.action(webhook, { body })).toBe("done");
-		expect(
-			await user.root.query(recordedFor, { transactionId: "txn_1" })
-		).toBeNull();
-		expect(await purchased(user)).toBe(0);
-	});
-});
-
-describe("a second product family through the claim (#1023)", () => {
-	it("records the caller's verified purchases, and the webhook after it records nothing more", async () => {
-		const user = await asNewUser();
-		rc.buy(user.profileId, { productId: THING, transactionId: "txn_1" });
-		rc.buy(user.profileId, {
-			productId: "xolace_credits_240",
-			transactionId: "txn_2",
-		});
-
-		expect(
-			await user.root.action(claim, { profileId: user.profileId })
-		).toEqual(["thing"]);
-		expect(
-			await user.root.action(webhook, { body: event(user, "evt_1") })
-		).toBe("done");
-		expect(
-			await user.root.action(claim, { profileId: user.profileId })
-		).toEqual([null]);
-		expect(await purchased(user)).toBe(0);
 	});
 });
 

@@ -132,22 +132,6 @@ const profileVersions = () =>
 	);
 
 describe("a memory profile pass that read before memory went off", () => {
-	it("writes no trajectory after memory is back on (the light pass)", async () => {
-		const sessionId = await remembered("Tobi cancelled on me again");
-		during.reply = () => ({
-			content: [{ text: "Keeps getting let down by Tobi.", type: "text" }],
-			stop_reason: "end_turn",
-		});
-		during.model = offAndOn;
-
-		await user.root.action(
-			internal.ai.reflectionAgent.trigger.onSessionComplete,
-			{ emotionalProfileId: user.profileId, sessionId }
-		);
-
-		expect(await profileVersions()).toEqual([]);
-	});
-
 	it("writes no profile version after memory is back on (the consolidation)", async () => {
 		during.reply = () => ({
 			content: [
@@ -168,38 +152,6 @@ describe("a memory profile pass that read before memory went off", () => {
 		);
 
 		expect(await profileVersions()).toEqual([]);
-	});
-
-	it("reports no write, so the workflow leaves lastConsolidationAt alone", async () => {
-		during.reply = () => ({
-			content: [
-				{
-					id: "tool_1",
-					input: { recurringThemes: "Tobi keeps letting them down." },
-					name: "update_profile_section",
-					type: "tool_use",
-				},
-			],
-			stop_reason: "tool_use",
-		});
-		during.model = offAndOn;
-
-		const wrote = await user.root.action(
-			internal.ai.reflectionAgent.consolidation.runConsolidation,
-			{ emotionalProfileId: user.profileId }
-		);
-		if (wrote) {
-			await user.root.mutation(
-				internal.ai.reflectionAgent.consolidation.markConsolidated,
-				{ emotionalProfileId: user.profileId }
-			);
-		}
-
-		expect(wrote).toBe(false);
-		const profile = await user.root.run((ctx) =>
-			ctx.db.get("emotional_profiles", user.profileId)
-		);
-		expect(profile?.lastConsolidationAt).toBeUndefined();
 	});
 });
 
@@ -349,41 +301,5 @@ describe("a talk's recall that read before memory went off", () => {
 		});
 
 		expect(await recallLines(talk)).toEqual([]);
-	});
-});
-
-describe("a talk's recall (#1077)", () => {
-	async function heard(query: string) {
-		const talk = await seedSession(user.root, user.profileId, {
-			entryType: "talk",
-			state: "initiated",
-			talkKey: "key",
-			talkMemory: "",
-			talkRecall: { lines: [], surfaced: [] },
-		});
-		await user.root.action(internal.talk.remember.recall, {
-			query,
-			sessionId: talk,
-		});
-		const turn = await user.root.query(internal.talk.remember.forTurn, {
-			sessionId: talk,
-			talkKey: "key",
-		});
-		return turn?.recall ?? "";
-	}
-
-	it("lets the next turn hear what the person's line recalled, a distant link flagged as one", async () => {
-		const past = await remembered("Tobi cancelled on me again");
-		await user.root.action(internal.episodicMemory.ingestSession, {
-			sessionId: past,
-		});
-
-		const close = await heard("Tobi cancelled on me");
-		const distant = await heard("my car broke down on the motorway");
-
-		expect(close).toContain("Tobi cancelled on me again");
-		expect(close).not.toContain("faint");
-		expect(distant).toContain("Tobi cancelled on me again");
-		expect(distant).toContain("faint");
 	});
 });

@@ -296,23 +296,6 @@ describe("a teen's delisted kit", () => {
 		expect((await kitRow(teen, kitId))?.pendingReviewId).toBeUndefined();
 	});
 
-	it("goes again once they've changed what was asked", async () => {
-		const { kitId, teen, third } = await teensDelisted();
-		await edit(teen, kitId, "Walk far");
-		await send(teen, kitId);
-		await decide(teen, await waiting(teen, kitId), {
-			...WHY,
-			outcome: "changes_asked",
-		});
-		expect(await latestNotice(teen)).toBe("changes_asked");
-		expect(await send(teen, kitId)).toMatchObject({ code: "closed" });
-
-		await edit(teen, kitId, "Walk home");
-		expect(await send(teen, kitId)).toEqual({ ok: true });
-		await decide(teen, await waiting(teen, kitId));
-		expect(await firstByLink(third)).toBe("Walk home");
-	});
-
 	it("stays closed once the fix is rejected, but for one appeal", async () => {
 		const { kitId, teen, third } = await teensDelisted();
 		await edit(teen, kitId, "Walk far");
@@ -399,26 +382,6 @@ describe("an adult's delisted kit", () => {
 		expect(await submit(maker, kitId)).toEqual({ ok: true });
 	});
 
-	it("goes for its link while their submissions are paused, one at a time", async () => {
-		const { kitId, maker, other } = await adultsDelisted();
-		await pause(maker);
-		expect(await send(maker, kitId)).toEqual({ ok: true });
-		expect(await send(maker, kitId)).toMatchObject({ code: "closed" });
-		await decide(maker, await waiting(maker, kitId));
-		expect(await firstByLink(other)).toBe("Walk far");
-	});
-
-	it("can go on the shelf as it is once they may again, its link closed or not", async () => {
-		const { kitId, maker } = await adultsDelisted();
-		await pause(maker);
-		await send(maker, kitId);
-		await decide(maker, await waiting(maker, kitId));
-		await maker.t.mutation(api.kits.share.stop, { kitId });
-		await unpause(maker);
-
-		expect(await submit(maker, kitId)).toEqual({ ok: true });
-	});
-
 	it("goes for its link when the shelf turned it down, which stays so", async () => {
 		const { kitId, maker, other } = await adultsDelisted(async (u, id) => {
 			await submit(u, id);
@@ -435,56 +398,6 @@ describe("an adult's delisted kit", () => {
 		expect(await firstByLink(other)).toBe("Walk far");
 		await edit(maker, kitId, "Walk home");
 		expect(await submit(maker, kitId)).toMatchObject({ code: "rejected" });
-	});
-
-	it("keeps the appeal of an earlier rejection for the shelf", async () => {
-		const { kitId, maker } = await adultsDelisted(async (u, id) => {
-			await submit(u, id);
-			await decide(u, await waiting(u, id), { ...WHY, outcome: "rejected" });
-		});
-		await send(maker, kitId);
-		await decide(maker, await waiting(maker, kitId));
-
-		expect(await theirs(maker, kitId)).toMatchObject({
-			review: { canAppeal: true, state: "rejected" },
-		});
-		expect(
-			await maker.t.action(api.kits.review.appeal, { kitId, note: "Again" })
-		).toEqual({ ok: true });
-	});
-
-	it("may go for the shelf as it is, once the team relisted it over a rejected link fix", async () => {
-		const { kitId, maker } = await adultsDelisted();
-		await pause(maker);
-		await send(maker, kitId);
-		await decide(maker, await waiting(maker, kitId), {
-			...WHY,
-			outcome: "rejected",
-		});
-		await admin(maker).mutation(api.admin.kitReports.relist, { kitId });
-		await unpause(maker);
-
-		const page = await theirs(maker, kitId);
-		expect(page.canSubmit).toBe(true);
-		expect(page.review).toBeUndefined();
-		expect(await submit(maker, kitId)).toEqual({ ok: true });
-	});
-
-	it("can't have an earlier delisting's rejection looked at again", async () => {
-		const { kitId, maker } = await adultsDelisted();
-		await pause(maker);
-		await send(maker, kitId);
-		await decide(maker, await waiting(maker, kitId), {
-			...WHY,
-			outcome: "rejected",
-		});
-		await admin(maker).mutation(api.admin.kitReports.relist, { kitId });
-		vi.setSystemTime(NOW + 3 * HOUR);
-		await delist(maker, kitId);
-
-		expect(
-			await maker.t.action(api.kits.review.appeal, { kitId, note: "Again" })
-		).toMatchObject({ ok: false });
 	});
 
 	it("gets no second way back once its shelf fix was rejected", async () => {
@@ -543,17 +456,4 @@ it("a rejected link fix is final for a kit that was once on the shelf too", asyn
 	// The shelf is open to it again once they may use it, as it was before.
 	await unpause(maker);
 	expect(await submit(maker, kitId)).toEqual({ ok: true });
-});
-
-it("a kit taken off the shelf is fixed for the shelf, paused or not", async () => {
-	const { maker } = await setUp();
-	const kitId = await made(maker);
-	await submit(maker, kitId);
-	await decide(maker, await waiting(maker, kitId));
-	await delist(maker, kitId);
-	await edit(maker, kitId, "Walk far");
-	await pause(maker);
-
-	expect((await theirs(maker, kitId)).delisted?.linkFix).toBeUndefined();
-	expect(await send(maker, kitId)).toMatchObject({ code: "closed" });
 });

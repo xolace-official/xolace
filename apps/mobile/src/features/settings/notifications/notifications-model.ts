@@ -24,7 +24,7 @@ export const DAILY_QUOTE_SLOTS: readonly DailyQuoteSlot[] = [
 	"afternoon",
 	"evening",
 ];
-export const DAILY_QUOTE_DEFAULT_SLOT: DailyQuoteSlot = "morning";
+const DAILY_QUOTE_DEFAULT_SLOT: DailyQuoteSlot = "morning";
 
 export interface DailyQuote {
 	on: boolean;

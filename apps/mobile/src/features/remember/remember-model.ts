@@ -84,7 +84,7 @@ export function moreOf(
 const DAY_MS = 86_400_000;
 
 /** Whole days left to undo a forget, rounded up, never below one. */
-export const daysToUndo = (purgeAt: number, now: number): number =>
+const daysToUndo = (purgeAt: number, now: number): number =>
 	Math.max(1, Math.ceil((purgeAt - now) / DAY_MS));
 
 /** A forget still inside its undo window, as the screen lists it. */

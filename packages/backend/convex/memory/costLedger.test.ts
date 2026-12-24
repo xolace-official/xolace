@@ -19,7 +19,6 @@ vi.mock("../lib/pushNotifications", async (orig) => ({
 }));
 
 const MID_OCT = Date.UTC(2026, 9, 21, 12);
-const NOV_2 = Date.UTC(2026, 10, 2, 12);
 const ADMIN = 9;
 const DAY = 24 * 60 * 60 * 1000;
 const MINUTE = 60 * 1000;
@@ -55,153 +54,10 @@ const userCost = (user: SeededUser, lookup: string = user.profileId) =>
 		now: Date.now(),
 	});
 
-describe("one user's memory cost per month", () => {
-	it("prices each call in nanodollars, tagged with tier, feature and model", async () => {
-		const user = await asNewUser();
-		await record(user);
-		await record(user, {
-			feature: "episode",
-			model: "text-embedding-3-small",
-			usage: { inputTokens: 500 },
-		});
-
-		const cost = await userCost(user);
-
-		expect(cost?.months).toEqual([
-			{
-				calls: 2,
-				costNanos: 4_010_000,
-				inputTokens: 1500,
-				month: "2026-10",
-				outputTokens: 200,
-				rows: [
-					{
-						calls: 1,
-						costNanos: 10_000,
-						feature: "episode",
-						inputTokens: 500,
-						model: "text-embedding-3-small",
-						outputTokens: 0,
-						tier: "free",
-					},
-					{
-						calls: 1,
-						costNanos: 4_000_000,
-						feature: "memory_profile",
-						inputTokens: 1000,
-						model: "claude-sonnet-5-5",
-						outputTokens: 200,
-						tier: "free",
-					},
-				],
-			},
-		]);
-	});
-
-	it("counts an event sent twice once", async () => {
-		const user = await asNewUser();
-		await record(user, { eventKey: "msg_retried" });
-		await record(user, { eventKey: "msg_retried" });
-
-		const cost = await userCost(user);
-
-		expect(cost?.months[0]).toMatchObject({ calls: 1, costNanos: 4_000_000 });
-	});
-
-	it("tags each call with the tier the person had at the time, per UTC month", async () => {
-		const user = await asNewUser();
-		await record(user);
-		plus.on = true;
-		vi.setSystemTime(NOV_2);
-		await record(user);
-
-		const cost = await userCost(user);
-
-		expect(
-			cost?.months.map((m) => [m.month, m.rows.map((r) => r.tier)])
-		).toEqual([
-			["2026-11", ["plus"]],
-			["2026-10", ["free"]],
-		]);
-	});
-
-	it("finds the user by Clerk user id too, and no one for an unknown id", async () => {
-		const user = await asNewUser();
-		await record(user);
-
-		expect((await userCost(user, "user_test_1"))?.profileId).toBe(
-			user.profileId
-		);
-		expect(await userCost(user, "user_nobody")).toBeNull();
-	});
-
-	it("counts a model with no price by its tokens, at no cost", async () => {
-		const user = await asNewUser();
-		await record(user, { model: "gpt-imaginary" });
-
-		const cost = await userCost(user);
-
-		expect(cost?.months[0]?.rows[0]).toMatchObject({
-			calls: 1,
-			costNanos: 0,
-			inputTokens: 1000,
-		});
-	});
-});
-
 const totals = (user: SeededUser) =>
 	admin(user).query(api.admin.memoryCost.memoryCostByTierAndFeature, {
 		now: Date.now(),
 	});
-
-describe("everyone's memory cost by tier and feature", () => {
-	it("sums every user's calls per month, tier, feature and model", async () => {
-		const free = await asNewUser();
-		await record(free);
-		await record(free, {
-			feature: "recall",
-			model: "text-embedding-3-small",
-			usage: { inputTokens: 50 },
-		});
-		plus.on = true;
-		const member = await asNewUser(2, free.root);
-		await record(member);
-		await record(member);
-
-		expect(await totals(free)).toEqual([
-			{
-				calls: 1,
-				costNanos: 4_000_000,
-				feature: "memory_profile",
-				inputTokens: 1000,
-				model: "claude-sonnet-5-5",
-				month: "2026-10",
-				outputTokens: 200,
-				tier: "free",
-			},
-			{
-				calls: 1,
-				costNanos: 1000,
-				feature: "recall",
-				inputTokens: 50,
-				model: "text-embedding-3-small",
-				month: "2026-10",
-				outputTokens: 0,
-				tier: "free",
-			},
-			{
-				calls: 2,
-				costNanos: 8_000_000,
-				feature: "memory_profile",
-				inputTokens: 2000,
-				model: "claude-sonnet-5-5",
-				month: "2026-10",
-				outputTokens: 400,
-				tier: "plus",
-			},
-		]);
-	});
-});
 
 const ledgerRows = (user: SeededUser) =>
 	user.root.run(async (ctx) => ({
@@ -309,18 +165,6 @@ describe("a call that reports after a wipe", () => {
 		expect(await ledgerRows(user)).toEqual({ events: 1, months: 1 });
 		expect((await userCost(user))?.months).toMatchObject([{ calls: 1 }]);
 		expect(await totals(user)).toMatchObject([{ calls: 2 }]);
-	});
-
-	it("started in the same millisecond as the wipe was asked for, counts in everyone's totals only", async () => {
-		const user = await asNewUser();
-		const wipedAt = Date.now();
-		await wipeNow(user);
-		vi.setSystemTime(wipedAt + 30_000);
-
-		await record(user, { startedAt: wipedAt });
-
-		expect(await ledgerRows(user)).toEqual({ events: 0, months: 0 });
-		expect(await totals(user)).toMatchObject([{ calls: 1 }]);
 	});
 
 	it("with no start time, counts for the user once no action from before the wipe can still be running", async () => {

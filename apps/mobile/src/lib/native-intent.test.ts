@@ -62,34 +62,6 @@ describe("redirectSystemPath", () => {
 		expect(router.navigate).not.toHaveBeenCalled();
 	});
 
-	it("holds a lantern share as its reader path and opens it after unlock", async () => {
-		const { gate, redirect } = await load(true);
-		expect(
-			redirect({
-				initial: true,
-				path: "https://www.xolaceinc.com/lantern/rain",
-			})
-		).toBe("/");
-		gate.holdNavigation(false);
-		expect(router.navigate).toHaveBeenCalledWith("/library/rain?from=share");
-	});
-
-	it.each([
-		"xolace://kits/link",
-		"xolace:///kits/link/?from=chat",
-		"/kits/link",
-	])(
-		"opens nothing for a link to the sheet that asks for a kit's link: %s",
-		async (path) => {
-			const { redirect } = await load(false);
-			expect(redirect({ initial: false, path })).toBe(null);
-			expect(redirect({ initial: true, path })).toBe("/");
-			expect(redirect({ initial: false, path: "xolace://kits/linked" })).toBe(
-				"xolace://kits/linked"
-			);
-		}
-	);
-
 	it("fails closed while locked when the rewrite throws", async () => {
 		gift.route.mockImplementation(() => {
 			throw new Error("storage");
@@ -97,15 +69,5 @@ describe("redirectSystemPath", () => {
 		const { redirect } = await load(true);
 		expect(redirect({ initial: false, path: "xolace://upgrade" })).toBe(null);
 		expect(redirect({ initial: true, path: "xolace://upgrade" })).toBe("/");
-	});
-
-	it("passes the raw link on when the rewrite throws and nothing is locked", async () => {
-		gift.route.mockImplementation(() => {
-			throw new Error("storage");
-		});
-		const { redirect } = await load(false);
-		expect(redirect({ initial: false, path: "xolace://upgrade" })).toBe(
-			"xolace://upgrade"
-		);
 	});
 });

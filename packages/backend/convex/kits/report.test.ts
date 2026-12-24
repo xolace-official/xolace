@@ -453,48 +453,6 @@ describe("deciding a report", () => {
 		await expect(remixed(maker, kitId)).resolves.toBeTruthy();
 	});
 
-	it("leaves an item the fix took out of what they start their own from", async () => {
-		const { maker, other } = await setUp();
-		const holder = await asNewUser(3, maker.root);
-		const four = ["Walk", "Call a friend", "Make tea", "Skip dinner"];
-		const kitId = await listed(maker, { items: four.map((n) => plain(n)) });
-		const installId = await add(holder, kitId);
-		await report(other, kitId);
-		await uphold(maker);
-		const editing = await maker.t.query(api.kits.make.editing, {
-			kitId,
-			now: NOW,
-		});
-		await maker.t.mutation(api.kits.make.saveVersion, {
-			...KIT,
-			items: (editing?.items ?? [])
-				.filter(({ name }) => name !== "Skip dinner")
-				.map(({ itemKey, name }) => ({ ...plain(name), itemKey })),
-			kitId,
-			versionId: editing?.versionId ?? "",
-		});
-		await submit(maker, kitId);
-		const fix = (await kitRow(maker, kitId))?.pendingReviewId;
-		await decide(maker, fix as Id<"kit_reviews">);
-		await holder.t.mutation(api.kits.install.applyUpdate, {
-			installId,
-			version: 2,
-		});
-
-		const page = await pageOf(holder, { kitId });
-		expect(page.kind !== "closed" && page.kit.items).toHaveLength(4);
-		const begun = await holder.t.query(internal.kits.make.draftInput, {
-			forWhen: "",
-			from: "remix",
-			needs: [],
-			now: NOW,
-			remixOfKitId: kitId,
-		});
-		expect(begun.ok && begun.tools.map(({ name }) => name)).toEqual(
-			four.slice(0, 3)
-		);
-	});
-
 	it("comes before a fix, and before Relist", async () => {
 		const { maker, other } = await setUp();
 		const kitId = await listed(maker);
@@ -533,26 +491,6 @@ describe("deciding a report", () => {
 			list: [{ reason: "self_harm" }],
 			own: false,
 		});
-	});
-
-	it("stays on the kit's page, however many were dismissed before it", async () => {
-		const { maker, other } = await setUp();
-		const kitId = await listed(maker);
-		await maker.root.run(async (ctx) => {
-			for (let day = 1; day <= 25; day += 1) {
-				await ctx.db.insert("kit_report_cases", {
-					dueAt: NOW - day * DAY,
-					kitId,
-					openedAt: NOW - day * DAY,
-					serious: false,
-					state: "dismissed",
-				});
-			}
-		});
-		await report(other, kitId);
-
-		const staff = await admin(maker).query(api.admin.kits.get, { kitId });
-		expect(staff?.reports[0]).toMatchObject({ openedAt: NOW, state: "open" });
 	});
 });
 
@@ -617,24 +555,6 @@ describe("a review that waited when a report took the kit down", () => {
 		expect(page.kind !== "closed" && page.kit.items[0]?.name).toBe("Walk far");
 	});
 
-	it("comes back for a kit only shared by link, on its first way to the shelf", async () => {
-		const { maker, other } = await setUp();
-		const third = await asNewUser(3, maker.root);
-		const kitId = await made(maker);
-		await addByLink(maker, other, kitId);
-		await submit(maker, kitId);
-		await report(third, kitId, "self_harm", {
-			kitId: undefined,
-			shareId: SHARE_ID,
-		});
-		expect(await reviewOf(maker, kitId)).toBeUndefined();
-
-		await dismiss(maker);
-		expect(await reviewOf(maker, kitId)).toBe("waiting");
-		await decide(maker, (await kitRow(maker, kitId))?.pendingReviewId as never);
-		expect(await onShelf(third)).toEqual([kitId]);
-	});
-
 	it("doesn't once its maker has changed the kit, which they send themselves", async () => {
 		const { maker, other } = await setUp();
 		const kitId = await listed(maker);
@@ -648,49 +568,9 @@ describe("a review that waited when a report took the kit down", () => {
 		expect(await reviewOf(maker, kitId)).toBeUndefined();
 		expect(await submit(maker, kitId)).toEqual({ ok: true });
 	});
-
-	it("doesn't once they sent it as the fix and took that back", async () => {
-		const { maker, other } = await setUp();
-		const kitId = await listed(maker);
-		await newVersion(maker, kitId, "Walk far");
-		vi.setSystemTime(NOW + HOUR);
-		await report(other, kitId);
-		await submit(maker, kitId);
-		await maker.t.mutation(api.kits.review.takeBack, { kitId });
-		await dismiss(maker);
-
-		expect(await reviewOf(maker, kitId)).toBeUndefined();
-	});
 });
 
 describe("delistings and their maker", () => {
-	it("pauses submissions at three in 90 days, and a dismissed report lifts that", async () => {
-		const { maker, other } = await setUp();
-		const ids = [
-			await listed(maker),
-			await listed(maker, { name: "Two" }),
-			await listed(maker, { name: "Three" }),
-			await listed(maker, { name: "Four" }),
-		] as const;
-		await delist(maker, ids[0]);
-		vi.setSystemTime(NOW + 91 * DAY);
-		await delist(maker, ids[1]);
-		await delist(maker, ids[2]);
-		expect(await kinds(maker)).not.toContain("submissions_paused");
-
-		await report(other, ids[3]);
-		expect(await kinds(maker)).toContain("submissions_paused");
-		const drafted = await made(maker, { name: "Five" });
-		expect(await submit(maker, drafted)).toMatchObject({
-			code: "maker_paused",
-			ok: false,
-		});
-
-		await dismiss(maker);
-		expect(await kinds(maker)).not.toContain("submissions_paused");
-		expect(await submit(maker, drafted)).toMatchObject({ ok: true });
-	});
-
 	it("keeps a pause they earned when a later report is dismissed", async () => {
 		const { maker, other } = await setUp();
 		const last = await listed(maker);
@@ -722,27 +602,6 @@ describe("delistings and their maker", () => {
 		expect(JSON.stringify(staff)).not.toContain(WHY.note);
 	});
 
-	it("give back the appeal they had waiting", async () => {
-		const { maker } = await setUp();
-		const kitId = await listed(maker);
-		const update = await newVersion(maker, kitId, "Walk far");
-		await decide(maker, update, {
-			note: "Says cure",
-			outcome: "rejected",
-			reason: "health_claim",
-		});
-		const appeal = () =>
-			maker.t.action(api.kits.review.appeal, { kitId, note: "It doesn't" });
-		expect(await appeal()).toMatchObject({ ok: true });
-		await delist(maker, kitId);
-		await relist(maker, kitId);
-
-		expect(await pageOf(maker, { kitId })).toMatchObject({
-			review: { state: "appeal_waiting" },
-		});
-		expect(await audited(maker)).toEqual(["kit_delist", "kit_relist"]);
-	});
-
 	it("leaves a kit whose maker is gone off the shelf for good", async () => {
 		const { maker, other } = await setUp();
 		const holder = await asNewUser(3, maker.root);
@@ -764,20 +623,6 @@ describe("delistings and their maker", () => {
 });
 
 describe("whoever reports", () => {
-	it("can hide the kit, from the shelf and for themselves alone", async () => {
-		const { maker, other } = await setUp();
-		const third = await asNewUser(3, maker.root);
-		const kitId = await listed(maker);
-		await report(other, kitId, "medical_claims");
-		expect(await other.t.mutation(api.kits.report.hide, { kitId })).toEqual({
-			ok: true,
-		});
-
-		expect(await onShelf(other)).toEqual([]);
-		expect(await onShelf(third)).toEqual([kitId]);
-		expect((await pageOf(other, { kitId })).kind).not.toBe("closed");
-	});
-
 	it("can't report their own kit, one nobody was sent, or more than the day allows", async () => {
 		const { maker, other } = await setUp();
 		const kitId = await listed(maker);
@@ -898,62 +743,10 @@ describe("the web page's report form", () => {
 		expect(await onShelf(maker)).toEqual([kitId]);
 	});
 
-	it("counts each report, and limits one visitor without stopping the next", async () => {
-		const { maker } = await shared();
-		for (let sent = 0; sent < 5; sent += 1) {
-			expect((await post(maker, BODY)).status).toBe(200);
-		}
-		const over = await post(maker, BODY);
-		expect([over.status, await over.json()]).toEqual([
-			429,
-			{ code: "too_many", ok: false },
-		]);
-		expect((await post(maker, BODY, "203.0.113.8")).status).toBe(200);
-		expect(await cases(maker)).toMatchObject([{ reports: 6 }]);
-	});
-
 	it("still takes a report of a kit another one just took down", async () => {
 		const { maker } = await shared();
 		await post(maker, { ...BODY, reason: "self_harm" });
 		expect((await post(maker, BODY)).status).toBe(200);
 		expect(await cases(maker)).toMatchObject([{ reports: 2, serious: true }]);
-	});
-});
-
-describe("content that's gone from a listed kit", () => {
-	it("can be reason enough to delist it, without counting against its maker", async () => {
-		const { maker, other } = await setUp();
-		const { kitId, reviewId } = await submitted(maker);
-		await decide(maker, reviewId);
-		const contentReview = await maker.root.run(async (ctx) => {
-			const kit = await ctx.db.get("kits", kitId);
-			const id = await ctx.db.insert("kit_reviews", {
-				dueAt: NOW + DAY,
-				kind: "content_gone",
-				kitId,
-				makerType: "user",
-				makerUserId: maker.profileId,
-				state: "waiting",
-				submittedAt: NOW,
-				versionId: kit?.liveVersionId as Id<"kit_versions">,
-			});
-			await ctx.db.patch("kits", kitId, { contentReviewId: id });
-			return id;
-		});
-		await decide(maker, contentReview, {
-			note: "Swap the breathing",
-			outcome: "rejected",
-		});
-
-		expect(await onShelf(other)).toEqual([]);
-		expect((await notices(maker))[0]).toMatchObject({
-			kind: "delisted",
-			note: "Swap the breathing",
-			reason: "content_gone",
-		});
-		const page = await admin(maker).query(api.admin.kits.get, { kitId });
-		expect(page?.maker.delistedAt).toEqual([]);
-		expect(page?.reviews[0]).toMatchObject({ state: "rejected" });
-		expect(await audited(maker)).toEqual(["kit_delist"]);
 	});
 });

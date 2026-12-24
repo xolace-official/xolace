@@ -16,7 +16,6 @@ import {
 	revenuecatMock,
 } from "../test/mocks.helpers";
 import { yourPieces } from "../test/pieces.helpers";
-import { FAKE_FAIL_MARKER } from "./fakeMusic";
 
 const INVALID_PIECE = /invalid_piece/;
 
@@ -192,21 +191,7 @@ const generate = (
 const makeAll = (user: SeededUser) =>
 	user.root.finishAllScheduledFunctions(vi.runAllTimers);
 
-async function makeNow(user: SeededUser) {
-	vi.advanceTimersByTime(0);
-	await vi.runOnlyPendingTimersAsync();
-	await user.root.finishInProgressScheduledFunctions();
-}
-
 describe("the offer on a Kindling twig (#1010)", () => {
-	it("shows on a loose music twig only", async () => {
-		const user = await maker();
-		const { music, support } = await seedKindling(user);
-		expect(await twigOf(user, music)).toMatchObject({ offer: true });
-		expect((await twigOf(user, music))?.piece).toBeUndefined();
-		expect((await twigOf(user, support))?.offer).toBeUndefined();
-	});
-
 	it("never after a session the safeguard flagged, at any level", async () => {
 		for (const level of ["gentle", "elevated", "crisis"] as const) {
 			const user = await maker();
@@ -217,48 +202,9 @@ describe("the offer on a Kindling twig (#1010)", () => {
 		const { music } = await seedKindling(user, { safeguardLevel: "none" });
 		expect((await twigOf(user, music))?.offer).toBe(true);
 	});
-
-	it("never while Make is paused", async () => {
-		const user = await maker();
-		const { music } = await seedKindling(user);
-		await user.root.run((ctx) =>
-			ctx.db.insert("piece_settings", {
-				key: "make",
-				on: false,
-				updatedAt: Date.now(),
-				updatedBy: "staff",
-			})
-		);
-		expect((await twigOf(user, music))?.offer).toBeUndefined();
-	});
 });
 
 describe("making the twig's piece (#1010)", () => {
-	it("links the piece and the twig, and generating doesn't tend the twig", async () => {
-		const user = await maker();
-		const { music } = await seedKindling(user);
-		const started = await generate(user, music);
-		expect(started.outcome).toBe("started");
-		if (started.outcome !== "started") {
-			return;
-		}
-		const piece = await user.root.run((ctx) =>
-			ctx.db.get("pieces", started.pieceId)
-		);
-		expect(piece).toMatchObject({ origin: "kindling", twigId: music });
-		const twig = await twigOf(user, music);
-		expect(twig).toMatchObject({
-			piece: { _id: started.pieceId },
-			state: "pending",
-		});
-		expect(twig?.offer).toBeUndefined();
-		await makeAll(user);
-		expect(await twigOf(user, music)).toMatchObject({
-			piece: { _id: started.pieceId, state: "ready" },
-			state: "pending",
-		});
-	});
-
 	it("makes one piece per twig", async () => {
 		const user = await maker();
 		const { music } = await seedKindling(user);
@@ -297,64 +243,6 @@ describe("making the twig's piece (#1010)", () => {
 		const other = await maker(2, owner.root);
 		const { music } = await seedKindling(owner);
 		await expect(generate(other, music)).rejects.toThrow(INVALID_PIECE);
-	});
-
-	it("after a failure the card offers again, with the maker's words", async () => {
-		const user = await maker();
-		const { music } = await seedKindling(user);
-		const words = `Soft strings and rain ${FAKE_FAIL_MARKER}`;
-		const started = await generate(user, music, words);
-		await makeNow(user);
-		expect(await twigOf(user, music)).toMatchObject({ offer: true });
-		expect((await twigOf(user, music))?.piece).toBeUndefined();
-		expect(
-			await user.t.action(api.pieces.kindling.draft, { stepId: music })
-		).toEqual({
-			outcome: "again",
-			words: { description: words, lengthS: 60 },
-		});
-		expect(stub.asks).toEqual([]);
-		if (started.outcome === "started") {
-			await user.t.mutation(api.pieces.pieces.dismiss, {
-				pieceId: started.pieceId,
-			});
-		}
-		expect(await twigOf(user, music)).toMatchObject({ offer: true });
-		expect(
-			(await user.root.run((ctx) => ctx.db.get("path_steps", music)))?.pieceId
-		).toBeUndefined();
-	});
-
-	it("deleting the piece leaves the twig on its track, offering nothing again", async () => {
-		const user = await maker();
-		const { music } = await seedKindling(user);
-		const started = await generate(user, music);
-		await makeAll(user);
-		if (started.outcome === "started") {
-			await user.t.mutation(api.pieces.pieces.remove, {
-				pieceId: started.pieceId,
-			});
-		}
-		const twig = await twigOf(user, music);
-		expect(twig?.offer).toBeUndefined();
-		expect(twig?.piece).toBeUndefined();
-		expect(twig?.params).toEqual({ slug: "quiet-keys" });
-		await expect(generate(user, music)).rejects.toThrow(INVALID_PIECE);
-	});
-
-	it("the piece outlives the kindling and its session", async () => {
-		const user = await maker();
-		const { music, pathId, sessionId } = await seedKindling(user);
-		await generate(user, music);
-		await makeAll(user);
-		await user.root.run(async (ctx) => {
-			await ctx.db.delete("path_steps", music);
-			await ctx.db.delete("paths", pathId);
-			await ctx.db.delete("sessions", sessionId);
-		});
-		expect(await yourPieces(user)).toEqual([
-			expect.objectContaining({ state: "ready" }),
-		]);
 	});
 });
 

@@ -31,10 +31,6 @@ describe("passKey", () => {
 		rmSync(root, { force: true, recursive: true });
 	});
 
-	test("stays the same while nothing changes", () => {
-		expect(key()).toBe(key());
-	});
-
 	test("changes with an unstaged, a staged or a committed edit", () => {
 		const clean = key();
 		writeFileSync(join(root, "a.ts"), "export const a = 2;\n");

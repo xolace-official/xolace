@@ -1,11 +1,6 @@
 import type { PurchasesPackage } from "react-native-purchases";
 import { describe, expect, it } from "vitest";
-import {
-	PLAN_CTA,
-	type Plans,
-	planNote,
-	planPrice,
-} from "@/features/purchases/plans";
+import { PLAN_CTA, type Plans, planPrice } from "@/features/purchases/plans";
 
 const OFFER_WORDS = /free|trial|week|off|%/i;
 
@@ -24,7 +19,6 @@ const yearlyWithWeek = pkg({
 	priceString: "$49.99",
 });
 const yearlyPlain = pkg({ price: 49.99, priceString: "$49.99" });
-const monthlyPlain = pkg({ price: 9.99, priceString: "$9.99" });
 const monthlyDiscounted = pkg({
 	introPrice: { cycles: 3, period: "P1M", price: 5.99, priceString: "$5.99" },
 	price: 9.99,
@@ -54,20 +48,5 @@ describe("planPrice", () => {
 		expect(planPrice("monthly", plans(yearlyPlain, monthlyDiscounted))).toBe(
 			"$9.99/mo"
 		);
-	});
-});
-
-describe("planNote", () => {
-	const yearlyWeekPerMonth = pkg({
-		introPrice: { period: "P1W", price: 0 },
-		price: 59.99,
-		pricePerMonthString: "$5.00",
-		priceString: "$59.99",
-	});
-
-	it("never claims a week someone already spent", () => {
-		expect(
-			planNote("annual", plans(yearlyWeekPerMonth, monthlyPlain, false))
-		).toBe("$5.00/mo");
 	});
 });

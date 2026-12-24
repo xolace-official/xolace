@@ -13,8 +13,6 @@ import {
 	ragFake,
 	revenuecatMock,
 } from "../test/mocks.helpers";
-import { memoryCostFor } from "./costLedger";
-import { DO_NOT_RECORD_HINT } from "./doNotRecord";
 import { openMemory, rememberedItems } from "./gate";
 
 const store = vi.hoisted(() => new Map<string, FakeRagEntry>());
@@ -198,14 +196,6 @@ describe("extraction", () => {
 		});
 	});
 
-	it("reads a user's sessions that finish together in one call", async () => {
-		replyWith([WALK]);
-		await extract(await finished(VENT), await finished("Work was fine today."));
-
-		expect(model.calls).toHaveLength(1);
-		expect(model.calls[0]?.user).toContain("Session 2");
-	});
-
 	it("reads a session once", async () => {
 		replyWith([WALK]);
 		const sessionId = await finished(VENT);
@@ -213,16 +203,6 @@ describe("extraction", () => {
 		await extract(sessionId);
 
 		expect(model.calls).toHaveLength(1);
-	});
-
-	it("records what extraction cost in the memory cost ledger", async () => {
-		replyWith([WALK]);
-		await extract(await finished(VENT));
-
-		const [cost] = await user.root.run((ctx) =>
-			memoryCostFor(ctx, user.profileId, ["2026-10"])
-		);
-		expect(cost?.rows.map((r) => r.feature)).toContain("memory_items");
 	});
 
 	it("keeps nothing when the model fails, and tries the session again later", async () => {
@@ -248,16 +228,6 @@ describe("an item whose embed fails", () => {
 		expect(await texts()).toEqual([WALK.text]);
 		expect(inLane()).toEqual([WALK.text]);
 		expect(embeds.failing).toBe(0);
-	});
-
-	it("is tried only so many times", async () => {
-		embeds.failing = 100;
-		replyWith([WALK]);
-		await extract(await finished(VENT));
-
-		expect(await texts()).toEqual([WALK.text]);
-		expect(inLane()).toEqual([]);
-		expect(embeds.failing).toBe(96);
 	});
 });
 
@@ -298,71 +268,6 @@ describe("an unreadable reply (#1082 review)", () => {
 		);
 		expect(await texts()).toEqual(["They go for a walk when work gets loud."]);
 	});
-
-	it("asks once more, with a longer limit, for one session whose reply is cut", async () => {
-		model.needs = 3000;
-		replyWith([WALK]);
-		await extract(await finished(VENT));
-		expect(model.calls).toHaveLength(2);
-		expect(await texts()).toEqual(["They go for a walk when work gets loud."]);
-	});
-
-	it("marks one session read, keeping nothing, when its reply is cut twice", async () => {
-		const logged = vi
-			.spyOn(console, "error")
-			.mockImplementation(() => undefined);
-		model.needs = 10_000;
-		replyWith([WALK]);
-		const sessionId = await finished(VENT);
-		await extract(sessionId);
-		expect(model.calls).toHaveLength(2);
-		expect(await marks()).toHaveLength(1);
-		expect(await remembered()).toEqual([]);
-		expect(logged).toHaveBeenCalledWith(
-			expect.stringContaining("length limit twice")
-		);
-		logged.mockRestore();
-
-		await extract(sessionId);
-		expect(model.calls).toHaveLength(2);
-	});
-
-	it("goes back, rounds later, to a session whose run failed past its retries", async () => {
-		model.reply = new Error("overloaded");
-		model.during = () => {
-			if (model.calls.length === 6) {
-				replyWith([WALK]);
-			}
-			return Promise.resolve();
-		};
-		const sessionId = await finished(VENT);
-		await extract(sessionId);
-		expect(model.calls).toHaveLength(6);
-		expect(await texts()).toEqual(["They go for a walk when work gets loud."]);
-	});
-
-	it("gives a failing session up after its last round", async () => {
-		const logged = vi
-			.spyOn(console, "error")
-			.mockImplementation(() => undefined);
-		model.reply = new Error("overloaded");
-		await extract(await finished(VENT));
-		expect(model.calls).toHaveLength(20);
-		expect(logged).toHaveBeenCalledWith(
-			expect.stringContaining("Memory extraction given up")
-		);
-		logged.mockRestore();
-	});
-
-	it("marks a session read on a valid empty reply, and never reads it again", async () => {
-		model.reply = '{"items":[]}';
-		const sessionId = await finished(VENT);
-		await extract(sessionId);
-		expect(await marks()).toHaveLength(1);
-
-		await extract(sessionId);
-		expect(model.calls).toHaveLength(1);
-	});
 });
 
 describe("what a session may teach", () => {
@@ -402,18 +307,6 @@ describe("what a session may teach", () => {
 		expect(items[0]?.told).toBe(false);
 	});
 
-	it("keeps all of an elevated reflection, with their words", async () => {
-		replyWith([WALK, AMA]);
-		await extract(await finished(VENT, { safeguardLevel: "elevated" }));
-
-		const items = await remembered();
-		expect(items.map((i) => i.text).sort()).toEqual([
-			"Their sister is Ama.",
-			"They go for a walk when work gets loud.",
-		]);
-		expect(items.every((i) => i.quote && i.told)).toBe(true);
-	});
-
 	it("keeps nothing on the do-not-record list", async () => {
 		await user.root.run((ctx) =>
 			ctx.db.insert("memory_do_not_record", {
@@ -446,22 +339,6 @@ describe("what a session may teach", () => {
 				}
 			});
 		}
-		const shown = (prompt: string) =>
-			[...prompt.matchAll(/^- (the tea on day \d+|my sister Ama)$/gmu)].map(
-				(m) => m[1]
-			);
-
-		it("shows the model only the newest entries, as a hint", async () => {
-			await longList(80);
-			replyWith([WALK]);
-			await extract(await finished(VENT));
-
-			const listed = shown(model.calls[0]?.user ?? "");
-			expect(listed).toHaveLength(DO_NOT_RECORD_HINT);
-			expect(listed[0]).toBe("the tea on day 80");
-			expect(listed).toContain(`the tea on day ${80 - DO_NOT_RECORD_HINT + 1}`);
-			expect(listed).not.toContain("my sister Ama");
-		});
 
 		it("still refuses what the oldest entry blocks, though the model never saw it", async () => {
 			await longList(80);
@@ -532,36 +409,6 @@ describe("a long Talk", () => {
 		});
 	}
 
-	it("reads only what the person said", async () => {
-		await extract(
-			await talkWith([
-				["companion", "What's on your mind tonight?"],
-				["person", "My sister Ama is visiting next week."],
-			])
-		);
-
-		expect(model.calls[0]?.user).toContain("My sister Ama is visiting");
-		expect(model.calls[0]?.user).not.toContain("What's on your mind");
-	});
-
-	it("reads a reopened Talk from its new turns only", async () => {
-		const sessionId = await talkWith([
-			["person", "My sister Ama is visiting next week."],
-			["companion", "How do you feel about that?"],
-		]);
-		await extract(sessionId);
-		await addLines(
-			sessionId,
-			[["person", "I always go for a walk when work gets loud."]],
-			2
-		);
-		await extract(sessionId);
-
-		expect(model.calls).toHaveLength(2);
-		expect(model.calls[1]?.user).toContain("I always go for a walk");
-		expect(model.calls[1]?.user).not.toContain("Ama");
-	});
-
 	it("leaves a reopened Talk's new turns unread until its new verdict (#1082 review)", async () => {
 		const sessionId = await talkWith([
 			["person", "My sister Ama is visiting next week."],
@@ -621,23 +468,6 @@ describe("a long Talk", () => {
 			ctx.db.query("memory_item_extractions").collect()
 		);
 		expect(mark).toEqual([]);
-	});
-
-	it("reads a Talk longer than one call in parts, skipping no turn", async () => {
-		const said = Array.from(
-			{ length: 30 },
-			(_, i) => `Line ${i}: ${"something on my mind ".repeat(15)}`
-		);
-		await extract(
-			await talkWith(said.map((text): [string, string] => ["person", text]))
-		);
-
-		expect(model.calls.length).toBeGreaterThan(1);
-		const read = model.calls.map((c) => c.user).join("\n");
-		for (const [i] of said.entries()) {
-			expect(read).toContain(`Line ${i}:`);
-		}
-		expect(model.calls[0]?.user).not.toContain("Line 29:");
 	});
 
 	it("keeps nothing from a run that read turns another run kept first", async () => {

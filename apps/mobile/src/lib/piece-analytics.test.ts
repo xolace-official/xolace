@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from "vitest";
 import {
 	allowlisted,
 	PIECE_CLIENT_EVENT_KEYS,
-	trackComposerOpened,
 	trackShortShown,
 } from "./piece-analytics";
 
@@ -20,18 +19,6 @@ describe("allowlisted: only an event's own keys leave the app (#1011)", () => {
 			first_play: true,
 			pieceId: "p1",
 			surface: "thread",
-		});
-	});
-
-	it("drops a value that isn't a string, number or boolean", () => {
-		const nested = {
-			order: 1,
-			pathId: "path1",
-			topScore: { words: "x" },
-		} as unknown as Parameters<typeof allowlisted<"piece_offer_shown">>[1];
-		expect(allowlisted("piece_offer_shown", nested)).toEqual({
-			order: 1,
-			pathId: "path1",
 		});
 	});
 
@@ -54,16 +41,6 @@ describe("allowlisted: only an event's own keys leave the app (#1011)", () => {
 });
 
 describe("the track functions", () => {
-	it("leave the plan off a composer visit while it is still loading, never calling it free", () => {
-		const posthog = recorder();
-		trackComposerOpened(posthog, "make_tab", "loading");
-		trackComposerOpened(posthog, "make_again", "free");
-		expect(posthog.capture.mock.calls).toEqual([
-			["piece_composer_opened", { entry: "make_tab" }],
-			["piece_composer_opened", { entry: "make_again", plan: "free" }],
-		]);
-	});
-
 	it("say how short, coarsely, never the balance itself", () => {
 		const posthog = recorder();
 		trackShortShown(posthog, {

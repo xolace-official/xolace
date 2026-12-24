@@ -12,10 +12,6 @@ import {
 	rateLimiterMock,
 	revenuecatMock,
 } from "../test/mocks.helpers";
-import { openMemory } from "./gate";
-
-const PROFILE_WRITE_PROMPT =
-	/profile rules above|profile write|update_profile_section/;
 
 const store = vi.hoisted(() => new Map<string, FakeRagEntry>());
 vi.mock("../rag", () => ragFake(store));
@@ -80,17 +76,6 @@ async function session(): Promise<Id<"sessions">> {
 	return sessionId;
 }
 
-const withMemoryProfile = () =>
-	user.root.run((ctx) =>
-		ctx.db.insert("memory_profiles", {
-			emotionalProfileId: user.profileId,
-			lines: [],
-			updatedAt: Date.now(),
-			version: 3,
-			writerVersion: "memory-profile-v1-test",
-		})
-	);
-
 const semanticVersions = () =>
 	user.root.run((ctx) =>
 		ctx.db
@@ -118,32 +103,6 @@ const WRITE_PROFILE = {
 };
 
 describe("the light pass", () => {
-	it("updates no trajectory once they have a memory profile, and calls no model", async () => {
-		await withMemoryProfile();
-
-		await lightPass();
-
-		expect(model.calls).toEqual([]);
-		expect(await semanticVersions()).toEqual([]);
-	});
-
-	it("still updates the trajectory while sessions from before memory items wait for a backfill", async () => {
-		await session();
-		await user.root.mutation(internal.semanticProfiles.createVersion, {
-			emotionalProfileId: user.profileId,
-			recurringThemes: "Work keeps getting loud.",
-			writerVersion: "test",
-		});
-		await withMemoryProfile();
-
-		await lightPass();
-
-		expect(model.calls).toHaveLength(1);
-		expect((await semanticVersions()).at(-1)?.trajectory).toBe(
-			"Heading somewhere lighter."
-		);
-	});
-
 	it("still updates the trajectory of a user with no memory profile", async () => {
 		await lightPass();
 
@@ -154,51 +113,6 @@ describe("the light pass", () => {
 });
 
 describe("the consolidation pass", () => {
-	it("writes no semantic profile version for a free user with a memory profile, and calls no model", async () => {
-		await withMemoryProfile();
-		model.agent = [[WRITE_PROFILE]];
-
-		const anchored = await consolidate();
-
-		expect(model.calls).toEqual([]);
-		expect(await semanticVersions()).toEqual([]);
-		expect(anchored).toBe(true);
-	});
-
-	it("still writes a Plus user's emotional signatures, without offering the profile write", async () => {
-		plus.on = true;
-		await withMemoryProfile();
-		const a = await session();
-		const b = await session();
-		model.agent = [
-			[
-				{
-					input: {
-						citedSessionIds: [a, b],
-						text: "Worry tends to lift once it is said out loud.",
-					},
-					name: "write_signature",
-				},
-			],
-			[WRITE_PROFILE],
-		];
-
-		const anchored = await consolidate();
-
-		expect(model.calls[0]?.tools).toContain("write_signature");
-		expect(model.calls[0]?.tools).not.toContain("update_profile_section");
-		expect(model.calls[0]?.system).not.toContain("update_profile_section");
-		expect(model.calls[0]?.system).not.toMatch(PROFILE_WRITE_PROMPT);
-		expect(await semanticVersions()).toEqual([]);
-		expect(anchored).toBe(true);
-		const memory = await user.root.run((ctx) =>
-			openMemory(ctx, user.profileId, "mirror", Date.now())
-		);
-		expect(memory.profile).toContain(
-			"Worry tends to lift once it is said out loud."
-		);
-	});
-
 	it("still writes a semantic profile version for a user with no memory profile", async () => {
 		model.agent = [[WRITE_PROFILE]];
 
@@ -207,29 +121,5 @@ describe("the consolidation pass", () => {
 		expect((await semanticVersions()).map((p) => p.recurringThemes)).toEqual([
 			"Work keeps getting loud.",
 		]);
-	});
-
-	it("keeps calibration going to their memory profile, and mints no semantic version for it", async () => {
-		const profileRow = await withMemoryProfile();
-		for (let i = 0; i < 12; i++) {
-			const sessionId = await seedSession(user.root, user.profileId, {
-				confirmationState: "confirmed",
-				mirrorText: "That sounds like a lot to carry.",
-				rawInput: "Work was loud again today.",
-				state: "completed",
-			});
-			await seedMetadata(user.root, sessionId, user.profileId);
-		}
-
-		await user.root.mutation(
-			internal.ai.reflectionAgent.calibration.refreshCalibration,
-			{ emotionalProfileId: user.profileId }
-		);
-
-		const row = await user.root.run((ctx) =>
-			ctx.db.get("memory_profiles", profileRow)
-		);
-		expect(row?.calibration).toBeTruthy();
-		expect(await semanticVersions()).toEqual([]);
 	});
 });

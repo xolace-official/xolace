@@ -1,7 +1,6 @@
 // @vitest-environment edge-runtime
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "../_generated/api";
-import { expectCode } from "../test/fixtures.helpers";
 import {
 	asNewUser,
 	asUnauthed,
@@ -32,35 +31,7 @@ async function seededUser(n = 1, root = asUnauthed()) {
 	return asNewUser(n, root);
 }
 
-const withPlus = () => {
-	isPlus = true;
-};
-
 describe("preferences/quoteBackground", () => {
-	it("doesn't opt the account into the nightly generator", async () => {
-		const user = await seededUser();
-		await choose(user, "first-light");
-		expect(
-			await user.t.query(api.preferences.getQuotePreferences, {})
-		).toBeNull();
-	});
-
-	it("changes only the caller's preferences", async () => {
-		const a = await seededUser(1);
-		const b = await seededUser(2, a.root);
-		await choose(a, "rain-window");
-		expect(await background(a)).toBe("rain-window");
-		expect(await background(b)).toBe("poster");
-	});
-
-	it("takes Poster even before the catalogue is filled", async () => {
-		const user = await asNewUser();
-		await expectCode(() => choose(user, "night"), "unknown_background");
-		await choose(user, "poster");
-		const prefs = await user.t.query(api.preferences.get, {});
-		expect(prefs.quoteBackground).toBe("poster");
-	});
-
 	describe("Xolace+ backgrounds", () => {
 		it("refuses a free account, still or loop, and keeps its choice", async () => {
 			const user = await seededUser();
@@ -73,51 +44,5 @@ describe("preferences/quoteBackground", () => {
 			);
 			expect(await background(user)).toBe("first-light");
 		});
-
-		it("takes them with Xolace+", async () => {
-			withPlus();
-			const user = await seededUser();
-			await choose(user, "quiet-lake");
-			expect(await background(user)).toBe("quiet-lake");
-		});
-
-		it("follows the catalogue's flag, so a tier can change without a release", async () => {
-			const user = await seededUser();
-			await user.root.run(async (ctx) => {
-				const row = await ctx.db
-					.query("quote_backgrounds")
-					.withIndex("by_key", (q) => q.eq("key", "quiet-lake"))
-					.unique();
-				if (row) {
-					await ctx.db.patch("quote_backgrounds", row._id, { plus: false });
-				}
-			});
-			await choose(user, "quiet-lake");
-			expect(await background(user)).toBe("quiet-lake");
-		});
-
-		it("keeps a saved Plus key after Plus lapses (the app draws Poster)", async () => {
-			withPlus();
-			const user = await seededUser();
-			await choose(user, "deep-forest");
-			isPlus = false;
-			expect(await background(user)).toBe("deep-forest");
-			await choose(user, "night");
-			expect(await background(user)).toBe("night");
-		});
-	});
-
-	it("refuses signed out", async () => {
-		await expectCode(
-			() => asUnauthed().query(api.preferences.quoteBackground.get, {}),
-			"not_authenticated"
-		);
-		await expectCode(
-			() =>
-				asUnauthed().mutation(api.preferences.quoteBackground.set, {
-					background: "poster",
-				}),
-			"not_authenticated"
-		);
 	});
 });

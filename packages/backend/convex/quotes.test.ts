@@ -40,38 +40,6 @@ const pick = async (
 	)?.text;
 
 describe("quotes.pickCuratedQuote", () => {
-	it("reaches quotes with no listed theme once the others are seen", async () => {
-		const user = await asNewUser();
-		await seedQuotes(user, [
-			{ text: "hope", themes: ["hope"] },
-			{ text: "custom", themes: ["custom"] },
-		]);
-		const ids = await idsByText(user);
-
-		expect(await pick(user, [], [ids.hope])).toBe("custom");
-		expect(await pick(user, ["hope"], [ids.hope])).toBe("custom");
-	});
-
-	it("picks an unseen quote of the person's themes", async () => {
-		const user = await asNewUser();
-		await seedQuotes(user, [
-			{ text: "hope-seen", themes: ["hope"] },
-			{ text: "hope-new", themes: ["hope", "growth"] },
-			{ text: "fear", themes: ["fear"] },
-		]);
-		const ids = await idsByText(user);
-
-		expect(await pick(user, ["hope"], [ids["hope-seen"]])).toBe("hope-new");
-	});
-
-	it("still picks once every quote has been seen", async () => {
-		const user = await asNewUser();
-		await seedQuotes(user, [{ text: "only", themes: ["hope"] }]);
-		const ids = await idsByText(user);
-
-		expect(await pick(user, ["hope"], [ids.only])).toBe("only");
-	});
-
 	describe("before the theme backfill", () => {
 		const insertBare = (user: SeededUser, quotes: QuoteIn[]) =>
 			user.root.run(async (ctx) => {

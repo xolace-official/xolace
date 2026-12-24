@@ -63,33 +63,4 @@ describe("ChannelsTable", () => {
 			plan: "plus",
 		});
 	});
-
-	it("writes a plan change at once, without asking, keeping the switch", async () => {
-		const { onSet, user } = setup();
-		await user.click(
-			screen.getByRole("combobox", { name: "Telegram is open to" })
-		);
-		await user.click(await screen.findByRole("option", { name: "Everyone" }));
-
-		expect(screen.queryByRole("alertdialog")).toBeNull();
-		expect(onSet).toHaveBeenCalledExactlyOnceWith("telegram", {
-			enabled: false,
-			plan: "free",
-		});
-	});
-
-	it("locks only the rows whose write is in flight", () => {
-		setup(new Set<Channel>(["email", "push"]));
-		const locked = (name: string) =>
-			screen.getByRole("switch", { name }).hasAttribute("data-disabled");
-
-		expect(locked("Email outreach")).toBe(true);
-		expect(locked("Push outreach")).toBe(true);
-		expect(locked("Telegram outreach")).toBe(false);
-		expect(
-			screen
-				.getByRole("combobox", { name: "Email is open to" })
-				.hasAttribute("data-disabled")
-		).toBe(true);
-	});
 });

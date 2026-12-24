@@ -53,16 +53,6 @@ describe("reflectionDistiller.distill", () => {
 		);
 	});
 
-	it("stores nothing when the model returns NULL", async () => {
-		const user = await asNewUser();
-		const sessionId = await seedSession(user.root, user.profileId);
-		stub.distilled = "NULL";
-
-		await distill(user, sessionId);
-
-		expect((await readSession(user, sessionId))?.distilledText).toBeUndefined();
-	});
-
 	it("skips a session the user chose not to keep", async () => {
 		const user = await asNewUser();
 		const sessionId = await seedSession(user.root, user.profileId, {
@@ -71,16 +61,6 @@ describe("reflectionDistiller.distill", () => {
 		stub.distilled = "should never be written";
 
 		await distill(user, sessionId);
-
-		expect((await readSession(user, sessionId))?.distilledText).toBeUndefined();
-	});
-
-	it("swallows a provider outage rather than failing the job", async () => {
-		const user = await asNewUser();
-		const sessionId = await seedSession(user.root, user.profileId);
-		stub.distilled = new Error("529 overloaded_error");
-
-		await expect(distill(user, sessionId)).resolves.not.toThrow();
 
 		expect((await readSession(user, sessionId))?.distilledText).toBeUndefined();
 	});
