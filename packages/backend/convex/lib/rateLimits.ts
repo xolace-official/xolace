@@ -100,6 +100,9 @@ export const rateLimiter = new RateLimiter(components.rateLimiter, {
 	/** AI drafts of a support kit (#1238); past it a draft comes without Xolace's words. */
 	kitDraft: { kind: "fixed window", period: DAY, rate: 10 },
 
+	/** Kits one person makes in a day (`kits/make.ts`, `save`). */
+	kitMake: { kind: "fixed window", period: DAY, rate: 20 },
+
 	/** Reports of kits from the app (#1247), one person's. */
 	kitReport: { kind: "fixed window", period: DAY, rate: 20 },
 
@@ -123,6 +126,9 @@ export const rateLimiter = new RateLimiter(components.rateLimiter, {
 
 	/** Kits sent for review (#1244), ones taken back too; each also spends a `kitShareCheck`. */
 	kitSubmit: { kind: "fixed window", period: DAY, rate: 10 },
+
+	/** Versions one maker saves in a day, over all their kits (`saveVersion`). */
+	kitVersion: { kind: "fixed window", period: DAY, rate: 60 },
 
 	letterCheck: { kind: "fixed window", period: DAY, rate: 20 },
 

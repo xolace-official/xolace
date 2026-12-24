@@ -7,6 +7,7 @@ import { ERROR_CODES } from "../lib/shared";
 import { itemKey as laneKey } from "../memory/items";
 import { asNewUser, type SeededUser } from "../test/harness.helpers";
 import type { FakeRagEntry } from "../test/mocks.helpers";
+import { KIT_VERSIONS_MAX } from "./make";
 import type { MadeItem } from "./validators";
 
 /**
@@ -429,8 +430,53 @@ describe("a new version of a link-only kit", () => {
 		expect((await page(maker, { kitId })).kit.version).toBe(2);
 	});
 
+	it("stops at the most versions a kit may have, and at a day's saves", async () => {
+		const { kitId, maker } = await setUp(THREE);
+		const save = async (name: string) => {
+			const { items, versionId } = await startEditing(maker, kitId);
+			return await maker.t.mutation(api.kits.make.saveVersion, {
+				...WORDS,
+				items: reword(items[0]?.name ?? "", { name })(items),
+				kitId,
+				versionId,
+			});
+		};
+		// A day's worth, on top of the first: every one a version.
+		for (let n = 0; n < 60; n += 1) {
+			expect(await save(`Walk ${n}`)).toEqual({ ok: true });
+		}
+		expect(await save("Walk on")).toEqual({ code: "too_many", ok: false });
+		expect((await page(maker, { kitId })).kit.version).toBe(61);
+
+		vi.setSystemTime(NOW + 25 * 60 * 60 * 1000);
+		await maker.root.run(async (ctx) => {
+			const kit = await ctx.db.get("kits", kitId);
+			if (kit?.liveVersionId) {
+				await ctx.db.patch("kit_versions", kit.liveVersionId, {
+					number: KIT_VERSIONS_MAX,
+				});
+			}
+		});
+		expect(await save("Walk on")).toEqual({ code: "full", ok: false });
+		// Refused for being full spends none of the day's saves.
+		await maker.root.run(async (ctx) => {
+			const kit = await ctx.db.get("kits", kitId);
+			if (kit?.liveVersionId) {
+				await ctx.db.patch("kit_versions", kit.liveVersionId, {
+					number: KIT_VERSIONS_MAX - 1,
+				});
+			}
+		});
+		expect(await save("Walk on")).toEqual({ ok: true });
+	});
+
 	it("leaves a tool of the maker's own as it is, and keeps in their copy what they took out", async () => {
 		const maker = await asNewUser();
+		maker.root.registerComponent(
+			"rateLimiter",
+			rateLimiterSchema,
+			rateLimiterModules
+		);
 		const own = await ownTool(maker, "Call Kofi");
 		await maker.root.run((ctx) =>
 			ctx.db.insert("kit_needs", {

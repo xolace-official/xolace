@@ -191,7 +191,9 @@ export const MAKE_KIT = {
 			"You changed this kit somewhere else since. Open it again to edit the newest one.",
 		closed: "Kits aren't available right now.",
 		failed: "Couldn't save your kit. Try again.",
+		full: "This kit has been changed as many times as a kit can be. Make a new one to keep going.",
 		invalid: "Something in your kit is too long or missing. Check each step.",
+		too_many: "You've saved a lot today. Try again tomorrow.",
 		unavailable: "One of your items isn't in Xolace anymore. Take it out.",
 	},
 	saved: {

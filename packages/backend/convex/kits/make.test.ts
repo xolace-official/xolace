@@ -676,6 +676,21 @@ describe("saving a made kit", () => {
 		expect(await kitRows(u)).toEqual(NO_KITS);
 	});
 
+	it("stops at a day's kits, and takes them again the next day", async () => {
+		const u = await asNewUser();
+		await withTools(u);
+		for (let n = 0; n < 20; n += 1) {
+			await saved(u);
+		}
+		expect(await u.t.mutation(api.kits.make.save, KIT)).toEqual({
+			code: "too_many",
+			ok: false,
+		});
+		expect((await kitRows(u)).kits).toBe(20);
+		vi.setSystemTime(Date.now() + 25 * 60 * 60 * 1000);
+		await saved(u);
+	});
+
 	it("is closed to everyone else until it's shared", async () => {
 		const u = await asNewUser();
 		await withTools(u);
