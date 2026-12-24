@@ -4,7 +4,7 @@ import { UpdateScreen } from "@/features/kits/update/update-screen";
 
 /** What a kit's newer version would change, from its badge in Your kits (#1243). */
 export default function KitUpdateRoute() {
-	const { installId } = useLocalSearchParams<{ installId: string }>();
+	const { installId } = useLocalSearchParams<{ installId?: string }>();
 	return (
 		<UpdateData installId={installId}>
 			<UpdateScreen />

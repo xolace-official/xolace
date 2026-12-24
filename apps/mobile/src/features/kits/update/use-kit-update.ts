@@ -22,9 +22,12 @@ import {
  * what they get is what they read. "Not now" calls nothing. No event is sent:
  * kit updates aren't measured in v1 (#1223).
  */
-export function useKitUpdate(installId: string): UpdateScreenData {
-	const id = installId as Id<"kit_installs">;
-	const read = useQuery(api.kits.install.updateSummary, { installId: id });
+export function useKitUpdate(installId: string | undefined): UpdateScreenData {
+	const asked = useQuery(
+		api.kits.install.updateSummary,
+		installId ? { installId } : "skip"
+	);
+	const read = installId ? asked : null;
 	const apply = useMutation(api.kits.install.applyUpdate);
 	const [choice, setChoice] = useState<MakersChoice | null>(null);
 	/** The one being taken: its summary goes the moment it's in, before the sheet does. */
@@ -43,7 +46,8 @@ export function useKitUpdate(installId: string): UpdateScreenData {
 			const result = await apply({
 				// The sheet says the kit is unchecked, right above Update.
 				acknowledgedUnreviewed: summary.linkOnly === true,
-				installId: id,
+				// The summary was read from it, so it is one.
+				installId: installId as Id<"kit_installs">,
 				makersFor: [...makersFor],
 				version: summary.version,
 			}).catch((error: unknown) => {

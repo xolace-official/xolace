@@ -582,13 +582,16 @@ async function updateFor(
  * version its maker sent would change, before they choose. `edited` is one they
  * put in their own words: it stays theirs, with the maker's text here to take
  * instead (`applyUpdate`'s `makersFor`). `dropped` stays in their kit. Null
- * with nothing to update. Choosing "Not now" calls nothing.
+ * with nothing to update. Choosing "Not now" calls nothing. It takes the
+ * install id as the route's text, so a link with a broken id reads as nothing
+ * to update rather than failing.
  */
 export const updateSummary = query({
-	args: { installId: v.id("kit_installs") },
-	handler: async (ctx, { installId }) => {
+	args: { installId: v.string() },
+	handler: async (ctx, args) => {
 		const { profile } = await requireAuth(ctx);
-		const update = await updateFor(ctx, profile._id, installId);
+		const installId = ctx.db.normalizeId("kit_installs", args.installId);
+		const update = installId && (await updateFor(ctx, profile._id, installId));
 		if (!update) {
 			return null;
 		}

@@ -30,7 +30,8 @@ export function UpdateData({
 	installId,
 }: {
 	children: ReactNode;
-	installId: string;
+	/** As the route has it: a link may bring none, or one that is no id. */
+	installId: string | undefined;
 }) {
 	return (
 		<UpdateProvider value={useKitUpdate(installId)}>{children}</UpdateProvider>

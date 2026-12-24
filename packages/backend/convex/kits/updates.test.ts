@@ -379,6 +379,15 @@ describe("a new version of a link-only kit", () => {
 		expect(await summary(friend, installId)).toBeNull();
 	});
 
+	it("reads as nothing to update for a link whose install id is no id", async () => {
+		const { friend, kitId } = await setUp(THREE);
+		for (const installId of ["junk", "", kitId]) {
+			expect(
+				await friend.t.query(api.kits.install.updateSummary, { installId })
+			).toBeNull();
+		}
+	});
+
 	it("isn't made for the same words, someone else's kit or one taken down", async () => {
 		const { friend, kitId, maker } = await setUp(THREE);
 		await add(friend, await send(maker, kitId));
