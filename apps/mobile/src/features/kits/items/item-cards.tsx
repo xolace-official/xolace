@@ -1,6 +1,8 @@
+import { useState } from "react";
 import { ScrollView, useWindowDimensions, View } from "react-native";
 import { AppText } from "@/components/shared/app-text";
 import { KIT_PAGE } from "../copy";
+import { Dots } from "../dots";
 import { useReadyKit } from "../kit-page-data";
 import { ItemCard } from "./item-card";
 
@@ -20,6 +22,8 @@ export function ItemCards({ start }: { start?: string }) {
 		0,
 		kit.items.findIndex((i) => i.itemKey === start)
 	);
+	const [at, setAt] = useState<number>(first);
+	const last = kit.items.length - 1;
 	return (
 		<View className="gap-3">
 			<View className="gap-0.5 px-gutter">
@@ -29,10 +33,16 @@ export function ItemCards({ start }: { start?: string }) {
 				</AppText>
 			</View>
 			<ScrollView
+				className="overflow-visible"
 				contentContainerClassName="gap-3 px-gutter"
 				contentOffset={{ x: first * (card + GAP), y: 0 }}
 				decelerationRate="fast"
 				horizontal
+				onScroll={({ nativeEvent }) => {
+					const next = Math.round(nativeEvent.contentOffset.x / (card + GAP));
+					setAt(Math.min(last, Math.max(0, next)));
+				}}
+				scrollEventThrottle={32}
 				showsHorizontalScrollIndicator={false}
 				snapToInterval={card + GAP}
 			>
@@ -40,6 +50,7 @@ export function ItemCards({ start }: { start?: string }) {
 					<ItemCard index={i} item={item} key={item.itemKey} width={card} />
 				))}
 			</ScrollView>
+			{last > 0 ? <Dots at={at} count={kit.items.length} /> : null}
 		</View>
 	);
 }

@@ -42,13 +42,18 @@ export function ItemCard({
 }) {
 	return (
 		<View
-			className="gap-3 rounded-card border border-border bg-surface p-4"
+			className="rounded-card border border-border bg-surface p-4 shadow-card"
 			style={{ width }}
 		>
-			<ItemFace item={item} />
-			<OpenButton index={index} item={item} />
-			<PlainActions index={index} item={item} />
-			<InstalledItemActions index={index} item={item} />
+			<View className="gap-3.5">
+				<ItemFace item={item} />
+			</View>
+			{/* The row stretches every card to the tallest: the spare room goes above the buttons, never under them. */}
+			<View className="mt-auto gap-2 pt-5">
+				<OpenButton index={index} item={item} />
+				<PlainActions index={index} item={item} />
+				<InstalledItemActions index={index} item={item} />
+			</View>
 		</View>
 	);
 }

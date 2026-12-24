@@ -10,12 +10,16 @@ export const YOUR_KITS = {
 	made: "Kits you made",
 	/** The permanent way into making one (#1239), once the offer has gone. */
 	make: "Make a kit",
+	/** Over the notes on kits of theirs: each shows until they leave the screen. */
+	news: "Since you last looked",
 	/** A made kit's numbers, after where it stands (#1254). */
 	numbers: {
 		added: (people: string) => `${people} people added it`,
 		asOf: "as of Monday",
 		helped: (tenths: number) => `About ${tenths} in 10 say it helped`,
 	},
+	/** On a note a tap opens the kit from. */
+	open: "Open",
 	/** Kits others made from theirs are on the shelf now (#1196): never who. */
 	remixed: (kit: string, times: number) =>
 		times === 1
@@ -70,6 +74,12 @@ export const YOUR_KITS = {
 		taken_down: "Taken down",
 		update_in_review: "New version in review",
 		withdrawn: "Not shared anymore",
+	},
+	/** The same numbers as figures, each over what it counts. */
+	stats: {
+		added: "people added it",
+		helped: "say it helped",
+		tenths: (tenths: number) => `${tenths} in 10`,
 	},
 	title: "Your kits",
 } as const;

@@ -9,9 +9,8 @@ import { ItemButton } from "./item-button";
 const COPY = KIT_PAGE.item;
 
 /**
- * Whose words an item on their copy has (#1243): Edit puts it in their own, and
- * one they edited can go back to the maker's, behind a confirm. A maker edits
- * the kit instead, from the menu.
+ * Whose words an item on their copy has (#1243): one they edited says so and
+ * can go back to the maker's, behind a confirm. Edit sits beside Remove.
  */
 export function ItemWords({
 	index,
@@ -61,15 +60,6 @@ export function ItemWords({
 					/>
 				</>
 			) : null}
-			{isMaker ? null : (
-				<ItemButton
-					disabled={now !== null}
-					label={COPY.edit}
-					onPress={() => actions.editItem(item)}
-					quiet
-					testID={`kit-item-edit-${index}`}
-				/>
-			)}
 		</>
 	);
 }

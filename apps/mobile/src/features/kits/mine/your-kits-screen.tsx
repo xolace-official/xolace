@@ -1,46 +1,62 @@
 import { Stack } from "expo-router";
-import { ActivityIndicator, ScrollView, View } from "react-native";
+import {
+	ActivityIndicator,
+	ScrollView,
+	useWindowDimensions,
+	View,
+} from "react-native";
 import { AppText } from "@/components/shared/app-text";
 import { Icon, type IconName } from "@/components/shared/icon";
 import { Loading } from "@/components/shared/loading";
 import { PressScale } from "@/components/shared/press-scale";
+import { cn } from "@/lib/cn";
 import { useHeaderOptions } from "@/lib/header-options";
 import { useTokenColor } from "@/lib/use-token-color";
 import { KIT_PAGE } from "../copy";
 import { YOUR_KITS } from "./copy";
-import { InstalledKitRow } from "./installed-kit-row";
-import { KitRow } from "./kit-row";
+import { InstalledKitTile } from "./installed-kit-tile";
+import { KitNotices } from "./kit-notices";
+import { MadeKitCard } from "./made-kit-card";
 import { MakeOfferCard } from "./make-offer-card";
-import { ReviewNotices } from "./review-notices";
 import { useYourKitsScreen } from "./your-kits-data";
-import { type MadeRow, madeLine } from "./your-kits-model";
 
-const PLUS = { android: "add", ios: "plus" } as const;
-const SEARCH = { android: "search", ios: "magnifyingglass" } as const;
+const PLUS: IconName = { android: "add", ios: "plus" };
+const SEARCH: IconName = { android: "search", ios: "magnifyingglass" };
+/** The `gutter` space token and `gap-3`, in points, for the grid's tile width. */
+const GUTTER = 16;
+const GAP = 12;
 
-/** A way on from the lists: "Make a kit" and "Find a kit". */
-function WayRow({
+/** A way on from the lists, as a dashed slot where the next kit would go: "Make a kit", "Find a kit". */
+function WayTile({
 	icon,
 	label,
 	onPress,
 	testID,
+	width,
 }: {
 	icon: IconName;
 	label: string;
 	onPress: () => void;
 	testID: string;
+	/** A tile of the grid; without it, the full row. */
+	width?: number;
 }) {
 	const ink = useTokenColor("accent-ink");
 	return (
 		<PressScale
 			accessibilityLabel={label}
 			accessibilityRole="button"
-			className="flex-row items-center gap-3 py-2"
+			card
+			className={cn(
+				"min-h-16 items-center justify-center rounded-card border border-accent-ink/35 border-dashed p-3.5",
+				width === undefined ? "flex-row gap-3" : "gap-2"
+			)}
 			onPress={onPress}
+			style={{ width }}
 			testID={testID}
 		>
-			<View className="h-12 w-12 items-center justify-center rounded-xl bg-accent-wash">
-				<Icon color={ink} name={icon} size={18} />
+			<View className="h-9 w-9 items-center justify-center rounded-full bg-accent-wash">
+				<Icon color={ink} name={icon} size={16} />
 			</View>
 			<AppText color="accentInk" variant="callout" weight="semibold">
 				{label}
@@ -49,24 +65,19 @@ function WayRow({
 	);
 }
 
-/** The kits they made, each with where it stands, and making another (#1239). */
-function KitsYouMade({ made }: { made: MadeRow[] }) {
-	const { actions } = useYourKitsScreen();
+/** The kits they made, a card each with where it stands, and making another (#1239). */
+function KitsYouMade() {
+	const { actions, state } = useYourKitsScreen();
+	if (state.phase !== "ready") {
+		return null;
+	}
 	return (
-		<View className="mb-4 gap-2">
-			<AppText color="muted" variant="footnote">
-				{YOUR_KITS.made}
-			</AppText>
-			{made.map(({ kit, numbers, state }, i) => (
-				<KitRow
-					key={kit.id}
-					kit={kit}
-					line={madeLine({ numbers, state })}
-					onPress={() => actions.openKit(kit.id)}
-					testID={`your-kits-made-${i}`}
-				/>
+		<View className="gap-3 px-gutter">
+			<AppText variant="headline">{YOUR_KITS.made}</AppText>
+			{state.made.map((row, i) => (
+				<MadeKitCard index={i} key={row.kit.id} row={row} />
 			))}
-			<WayRow
+			<WayTile
 				icon={PLUS}
 				label={YOUR_KITS.make}
 				onPress={actions.makeFromScratch}
@@ -76,44 +87,52 @@ function KitsYouMade({ made }: { made: MadeRow[] }) {
 	);
 }
 
-/** "Someone made their own kit from Exam night, and it's on the shelf." Never who. */
-function RemixNotices() {
-	const { remixed } = useYourKitsScreen();
-	return remixed.length > 0 ? (
-		<View
-			className="mb-4 gap-1 rounded-card bg-surface p-4"
-			testID="your-kits-remixed"
-		>
-			{remixed.map(({ kitName, times }) => (
-				<AppText color="muted" key={kitName} variant="footnote">
-					{YOUR_KITS.remixed(kitName, times)}
-				</AppText>
-			))}
-		</View>
-	) : null;
-}
-
-/** "You can now see how Exam night is going." A tap opens it. */
-function NumbersNotices() {
-	const { actions, numbers } = useYourKitsScreen();
-	return numbers.map(({ id, kitId, kitName }, i) => (
-		<PressScale
-			accessibilityRole="button"
-			className="mb-2 rounded-card bg-surface p-4"
-			key={id}
-			onPress={() => actions.openKit(kitId)}
-			testID={`your-kits-numbers-${i}`}
-		>
-			<AppText color="muted" variant="footnote">
-				{YOUR_KITS.firstNumbers(kitName)}
-			</AppText>
-		</PressScale>
-	));
-}
-
-/** "Your kits" under You: the offer, notes on remixes and first numbers, Kits you made, Installed, then "Find a kit". */
-export function YourKitsScreen() {
+/** The kits they added, two to a row, with the way to the shelf as the grid's last tile. */
+function Installed() {
 	const { actions, state } = useYourKitsScreen();
+	const { width } = useWindowDimensions();
+	if (state.phase !== "ready") {
+		return null;
+	}
+	const tile = (width - GUTTER * 2 - GAP) / 2;
+	const none = state.installed.length === 0;
+	return (
+		<View className="gap-3 px-gutter">
+			<View className="gap-0.5">
+				<AppText variant="headline">{YOUR_KITS.installed}</AppText>
+				{none ? (
+					<AppText color="muted" variant="footnote">
+						{YOUR_KITS.empty}
+					</AppText>
+				) : null}
+			</View>
+			<View className="flex-row flex-wrap gap-3">
+				{state.installed.map((row, i) => (
+					<InstalledKitTile
+						index={i}
+						key={row.installId}
+						row={row}
+						width={tile}
+					/>
+				))}
+				<WayTile
+					icon={SEARCH}
+					label={YOUR_KITS.find}
+					onPress={actions.findAKit}
+					testID="your-kits-find"
+					width={none ? undefined : tile}
+				/>
+			</View>
+			<AppText className="mt-2" color="subtle" variant="caption">
+				{KIT_PAGE.disclaimer}
+			</AppText>
+		</View>
+	);
+}
+
+/** "Your kits" under You, the offer, what's new on kits of theirs as cards to swipe, Kits you made as cards, then Installed as a grid ending in "Find a kit". */
+export function YourKitsScreen() {
+	const { state } = useYourKitsScreen();
 	const header = (
 		<Stack.Screen
 			options={{ ...useHeaderOptions("small"), title: YOUR_KITS.title }}
@@ -139,36 +158,14 @@ export function YourKitsScreen() {
 		<View className="flex-1 bg-background">
 			{header}
 			<ScrollView
-				contentContainerClassName="gap-2 px-gutter pt-4 pb-safe-offset-8"
+				contentContainerClassName="gap-7 pt-4 pb-safe-offset-8"
 				contentInsetAdjustmentBehavior="automatic"
 				testID="your-kits-screen"
 			>
 				{state.offer ? <MakeOfferCard offer={state.offer} /> : null}
-				<ReviewNotices />
-				<NumbersNotices />
-				<RemixNotices />
-				<KitsYouMade made={state.made} />
-				<AppText color="muted" variant="footnote">
-					{YOUR_KITS.installed}
-				</AppText>
-				{state.installed.length === 0 ? (
-					<AppText color="muted" variant="callout">
-						{YOUR_KITS.empty}
-					</AppText>
-				) : (
-					state.installed.map((row, i) => (
-						<InstalledKitRow index={i} key={row.installId} row={row} />
-					))
-				)}
-				<WayRow
-					icon={SEARCH}
-					label={YOUR_KITS.find}
-					onPress={actions.findAKit}
-					testID="your-kits-find"
-				/>
-				<AppText className="mt-4" color="subtle" variant="caption">
-					{KIT_PAGE.disclaimer}
-				</AppText>
+				<KitNotices />
+				<KitsYouMade />
+				<Installed />
 			</ScrollView>
 		</View>
 	);

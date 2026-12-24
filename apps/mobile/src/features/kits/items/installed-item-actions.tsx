@@ -11,8 +11,8 @@ import { ItemWords } from "./item-words";
 const COPY = KIT_PAGE.item.remove;
 
 /**
- * An item's place on their copy (#1236): a quiet Remove, behind a confirm,
- * while it's theirs; once removed, a line saying so and Add it back. Nothing
+ * An item's place on their copy (#1236): Edit and a quiet Remove, behind a
+ * confirm, side by side while it's theirs; once removed, a line saying so and Add it back. Nothing
  * before the kit is added. Adding back on a kit Xolace hasn't checked asks
  * first. While a change runs the buttons are disabled, and
  * the item changing says so.
@@ -62,16 +62,33 @@ export function InstalledItemActions({
 			],
 			{ cancelable: true }
 		);
+	// Alone on a maker's card it has the room to say it in full.
+	const idle = isMaker ? COPY.button : COPY.short;
+	const removeLabel = now === "removing" ? COPY.removing : idle;
 	return (
 		<View className="gap-2">
 			<ItemWords index={index} item={item} />
-			<ItemButton
-				disabled={now !== null}
-				label={now === "removing" ? COPY.removing : COPY.button}
-				onPress={ask}
-				quiet
-				testID={`kit-item-remove-${index}`}
-			/>
+			<View className="flex-row gap-2">
+				{isMaker ? null : (
+					<ItemButton
+						className="flex-1"
+						disabled={now !== null}
+						label={KIT_PAGE.item.edit}
+						onPress={() => actions.editItem(item)}
+						quiet
+						testID={`kit-item-edit-${index}`}
+					/>
+				)}
+				<ItemButton
+					className="flex-1"
+					disabled={now !== null}
+					label={removeLabel}
+					onPress={ask}
+					quiet
+					says={now === "removing" ? COPY.removing : COPY.button}
+					testID={`kit-item-remove-${index}`}
+				/>
+			</View>
 		</View>
 	);
 }

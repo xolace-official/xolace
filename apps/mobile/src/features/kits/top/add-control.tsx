@@ -26,7 +26,7 @@ export function AddControl() {
 			<PressScale
 				accessibilityLabel={KIT_PAGE.add.inYourKits}
 				accessibilityRole="button"
-				className="h-11 flex-row items-center gap-1.5 rounded-full bg-accent-wash px-4"
+				className="h-12 flex-row items-center gap-1.5 rounded-full bg-accent-wash px-5"
 				onPress={actions.viewYourKits}
 				testID="kit-in-your-kits"
 			>
@@ -41,7 +41,7 @@ export function AddControl() {
 		<GlassButton
 			accessibilityLabel={KIT_PAGE.add.button}
 			accessibilityRole="button"
-			className="h-11 items-center justify-center px-8"
+			className="h-12 items-center justify-center px-10"
 			fill="accent"
 			onPress={kit.unchecked ? () => askUnchecked(actions.add) : actions.add}
 			testID="kit-add"
