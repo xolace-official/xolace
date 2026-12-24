@@ -2,7 +2,7 @@ import { type Infer, v } from "convex/values";
 import type { Doc } from "../_generated/dataModel";
 import { madeState } from "../kits/mine";
 import { neverShared } from "../kits/neverShared";
-import { liveCarriesTakenDown } from "../kits/takenWords";
+import { othersGetTakenDown } from "../kits/takedown";
 import { creditValidator, makerTypeValidator } from "../kits/validators";
 import { adminQuery } from "../lib/adminAuth";
 import { staffLiveVersion } from "./kits";
@@ -80,7 +80,7 @@ export const list = adminQuery({
 				break;
 			}
 			remixes.push({
-				...((await liveCarriesTakenDown(ctx, remix))
+				...((await othersGetTakenDown(ctx, remix))
 					? { carries: true as const }
 					: {}),
 				credit: remix.credit,

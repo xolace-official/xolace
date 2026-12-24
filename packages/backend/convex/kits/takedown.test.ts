@@ -1064,6 +1064,31 @@ describe("a kit made from one that's taken down, and out already", () => {
 		expect(await kitRow(other, privateId)).toMatchObject({ shelf: "none" });
 		expect(await itemNames(other, privateId)).toHaveLength(6);
 	});
+	it("is delisted for the name its link still opens, whatever its maker saved since and never sent", async () => {
+		const { maker, other } = await setUp();
+		const kitId = await listed(maker);
+		await add(other, kitId);
+		const mineId = await remixOfTheirs(other, kitId);
+		const own = (name: string) => ["Hum", "Draw", "Sit outside"].includes(name);
+		await cutTo(other, mineId, own);
+		expect(await share(other, mineId)).toMatchObject({ ok: true });
+		expect(
+			await cutTo(other, mineId, own, {
+				forWhen: "For when it rains",
+				name: "Mine alone",
+			})
+		).toMatchObject({ ok: true });
+		const remixes = async () =>
+			(await admin(maker).query(api.admin.kitRemixes.list, { kitId })).remixes;
+
+		await takeDown(maker, kitId);
+		expect(await remixes()).toMatchObject([{ carries: true, id: mineId }]);
+		await settle(maker);
+
+		// Delisted, a link opens nothing (`linkedKit`).
+		expect(await kitRow(other, mineId)).toMatchObject({ shelf: "delisted" });
+	});
+
 	it("loses the item under the key a remix between them gave it, whichever of the two is looked at first", async () => {
 		const { maker, other } = await setUp();
 		const kitId = await listed(maker, FOUR);

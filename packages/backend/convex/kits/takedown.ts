@@ -22,7 +22,7 @@ import { finishTakedown, purgeInstall, purgeItem } from "./purge";
 import { callOffReview } from "./reviews";
 import { pauseMaker } from "./standing";
 import { dropItemStats, dropStats } from "./stats";
-import { liveCarriesTakenDown, takenKeysIn } from "./takenWords";
+import { carriesTakenDown, takenKeysIn } from "./takenWords";
 import { flagBanned } from "./watch";
 import { leaveShelf } from "./withdraw";
 
@@ -177,6 +177,21 @@ export async function takeDownItem(
 }
 
 /**
+ * Whether what others get of a kit has anything that was taken down, of it or of
+ * one it was made from. By link that's the version its maker last sent, not what
+ * they saved since (`asOthersHad`).
+ */
+export async function othersGetTakenDown(
+	ctx: QueryCtx,
+	kit: Doc<"kits">
+): Promise<boolean> {
+	const { liveVersionId } = await asOthersHad(ctx, kit);
+	const had =
+		liveVersionId && (await ctx.db.get("kit_versions", liveVersionId));
+	return had ? await carriesTakenDown(ctx, kit, had) : false;
+}
+
+/**
  * A kit made from one that had a takedown, and out of its maker's hands: each
  * item it has of what was taken down, reworded or not, goes from it as from the
  * kit it came from. With the name or the "for when…" line of a kit taken down
@@ -206,7 +221,7 @@ async function takeFromRemix(
 	const others =
 		left?.shelf === "listed" ||
 		(left?.shelf === "none" && (await sentLinkOf(ctx, left._id)) !== null);
-	if (left && others && (await liveCarriesTakenDown(ctx, left))) {
+	if (left && others && (await othersGetTakenDown(ctx, left))) {
 		await delistKit(ctx, left, { admin, followed: true, reason });
 	}
 	return took;
