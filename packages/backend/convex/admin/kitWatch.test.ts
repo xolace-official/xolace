@@ -4,6 +4,7 @@ import type { FunctionArgs } from "convex/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
+import { releaseKitsForDeletion } from "../kits/erasure";
 import { install, keyOf } from "../kits/offers.helpers";
 import {
 	add,
@@ -564,6 +565,38 @@ describe("a crisis near a stress experiment", () => {
 		expect(await watch(maker, "crisis", 1)).toEqual([]);
 	});
 
+	it.each<[string, (u: SeededUser, copy: Doc<"kit_installs">) => unknown]>([
+		["the kit", (u, copy) => removeCopy(u, copy.kitId)],
+		[
+			"the item",
+			(u, copy) =>
+				u.t.mutation(api.kits.install.removeItem, {
+					installId: copy._id,
+					itemKey: keyOf(copy),
+				}),
+		],
+	])(
+		"is still flagged that night when they removed %s after it, once",
+		async (_what, remove) => {
+			const u = await asNewUser();
+			const { copy } = await offered(u);
+			wait(HOUR);
+			await crisis(u);
+			await remove(u, copy);
+			vi.advanceTimersByTime(1);
+			await u.root.finishInProgressScheduledFunctions();
+			// Not as they did it: PostHog has when that was.
+			expect(await watch(u, "crisis")).toEqual([]);
+
+			vi.advanceTimersByTime(12 * HOUR);
+			await u.root.finishInProgressScheduledFunctions();
+			await sweep(u);
+			expect(await watch(u, "crisis")).toMatchObject([
+				{ cases: 1, gap: "under_6h", item: "Ten minutes away" },
+			]);
+		}
+	);
+
 	it("leaves the kit, the copy and the offers as they were", async () => {
 		const u = await asNewUser();
 		const { copy } = await offered(u);
@@ -664,6 +697,36 @@ describe("an upheld report", () => {
 		]);
 	});
 
+	it.each<[string, (u: SeededUser, kitId: Id<"kits">) => unknown]>([
+		[
+			"withdrew it",
+			(u, kitId) =>
+				u.t.mutation(api.kits.share.stop, { kitId, offShelf: true }),
+		],
+		[
+			"deleted their account",
+			(u) => u.root.run((ctx) => releaseKitsForDeletion(ctx, u.profileId)),
+		],
+	])(
+		"is flagged when its maker %s before anyone decided",
+		async (what, leave) => {
+			const { maker, other } = await setUp();
+			const kitId = await listed(maker);
+			await add(other, kitId);
+			await report(
+				other,
+				kitId,
+				what === "withdrew it" ? "something_else" : "self_harm"
+			);
+			await leave(maker, kitId);
+			await uphold(other, "self_harm");
+			expect(await watch(other, "report")).toMatchObject([{ kitId }]);
+			expect(await watch(other, "banned")).toMatchObject([
+				{ kitId, reason: "self_harm" },
+			]);
+		}
+	);
+
 	it("isn't flagged when it was dismissed, or the kit was only ever shared by link", async () => {
 		const { maker, other } = await setUp();
 		const kitId = await listed(maker);
@@ -746,6 +809,15 @@ describe("banned content found on the shelf", () => {
 		expect(await watch(maker, "banned")).toMatchObject([
 			{ at: NOW, reason: "illegal", shelf: "taken_down" },
 		]);
+	});
+
+	it("is by an item's takedown while the kit is delisted for something else", async () => {
+		const { maker } = await setUp();
+		const kitId = await listed(maker);
+		await delist(maker, kitId, "extreme_cold");
+		const itemKey = keyOf(await copyOf(maker, kitId));
+		await takeDown(maker, kitId, { itemKey, reason: "illegal" });
+		expect(await watch(maker, "banned")).toMatchObject([{ reason: "illegal" }]);
 	});
 
 	it("is another once the kit was back on the shelf in between", async () => {

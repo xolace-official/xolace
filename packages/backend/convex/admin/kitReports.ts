@@ -20,8 +20,9 @@ import {
 	shelfStateValidator,
 	whyReasonValidator,
 } from "../kits/validators";
-import { flagReport } from "../kits/watch";
+import { flagBanned, flagReport } from "../kits/watch";
 import { adminMutation, adminQuery } from "../lib/adminAuth";
+import type { KitWhyReason } from "../lib/shared";
 import { ADMIN_LIST_LIMIT } from "./edits";
 import { decisionOf, refuse } from "./kitDecision";
 import {
@@ -226,20 +227,25 @@ type AdminCtx = MutationCtx & {
 
 interface Reported {
 	kit: Doc<"kits">;
-	/** It's of a kit on the shelf, or that the report took off it. */
+	/** The kit was on the shelf when it was reported, or is as it's decided. */
 	onShelf: boolean;
 	open: Doc<"kit_report_cases">;
 }
 
-/** Closes a report that was right, and flags it on Watch if the kit was on the shelf. */
+/**
+ * Closes a report that was right. If the kit was on the shelf, it's flagged on
+ * Watch, and as banned content for a reason that is: its maker may have taken it
+ * off, or left, since.
+ */
 export async function upholdCase(
 	ctx: MutationCtx,
 	{ onShelf, open }: Reported,
-	admin: string
+	{ admin, reason }: { admin: string; reason?: KitWhyReason }
 ): Promise<void> {
 	await closeCase(ctx, open, "upheld", admin);
 	if (onShelf) {
 		await flagReport(ctx, open);
+		await flagBanned(ctx, open.kitId, reason, open.openedAt);
 	}
 }
 
@@ -262,7 +268,7 @@ export async function decidable(
 			"You made or entered this kit: another admin decides"
 		);
 	}
-	return { kit, onShelf: await fromShelf(ctx, kit), open };
+	return { kit, onShelf: open.onShelf ?? (await fromShelf(ctx, kit)), open };
 }
 
 const whyArgs = {
@@ -302,7 +308,7 @@ export const uphold = adminMutation({
 		} else {
 			await delistKit(ctx, kit, why);
 		}
-		await upholdCase(ctx, reported, ctx.identity.subject);
+		await upholdCase(ctx, reported, why);
 		await auditRow(ctx, kit._id, "kit_report_uphold");
 		return null;
 	},

@@ -4,7 +4,6 @@ import {
 } from "convex/server";
 import { type Infer, v } from "convex/values";
 import type { Doc } from "../_generated/dataModel";
-import type { QueryCtx } from "../_generated/server";
 import { statsOf } from "../kits/stats";
 import {
 	crisisFlagFields,
@@ -15,7 +14,7 @@ import {
 import { adminQuery } from "../lib/adminAuth";
 import { staffLiveVersion } from "./kits";
 import { staffItemNamed } from "./kitView";
-import { isMaker } from "./ownKit";
+import { type AdminCtx, isMaker } from "./ownKit";
 
 /**
  * Admin's Watch screen (#1255, #1228): what's flagged for the team to look at
@@ -69,10 +68,6 @@ const watchRowValidator = v.union(
 	})
 );
 type WatchRow = Infer<typeof watchRowValidator>;
-
-type AdminCtx = QueryCtx & {
-	identity: { subject: string; tokenIdentifier: string };
-};
 
 async function rowOf(
 	ctx: AdminCtx,

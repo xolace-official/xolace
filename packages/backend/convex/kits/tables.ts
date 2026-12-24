@@ -235,6 +235,8 @@ export const kitsTables = {
 		decidedBy: v.optional(v.string()),
 		dueAt: v.number(),
 		kitId: v.id("kits"),
+		/** It was on the shelf as it was first reported, wherever it is once decided. */
+		onShelf: v.optional(v.literal(true)),
 		openedAt: v.number(),
 		/** One of its reports has a serious reason: the kit is off the shelf meanwhile. */
 		serious: v.boolean(),

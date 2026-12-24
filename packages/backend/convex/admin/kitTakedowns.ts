@@ -96,7 +96,7 @@ export const takeDown = adminMutation({
 			});
 		}
 		if (answered && answersReport) {
-			await upholdCase(ctx, answered, admin);
+			await upholdCase(ctx, answered, { admin, reason });
 		}
 		await auditRow(
 			ctx,

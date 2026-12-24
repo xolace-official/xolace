@@ -7,8 +7,12 @@ import {
 	type QueryCtx,
 } from "../_generated/server";
 import { KIT_WATCH } from "../lib/shared";
-import type { CrisisGap, StressExperiment } from "./validators";
-import { flagCrisis } from "./watch";
+import {
+	type CrisisGap,
+	crisisFlagFields,
+	type StressExperiment,
+} from "./validators";
+import { flagCrisis, type SaidOfCrisis } from "./watch";
 
 /**
  * Finds a crisis in the same session as a stress experiment, or within a day of
@@ -18,18 +22,24 @@ import { flagCrisis } from "./watch";
  * item, at what moment and roughly how long between (`./watch.ts`); that it's been
  * counted is kept on the offer's own check-in, and goes with it.
  *
- * An offer whose item is gone by then (memory off, or removed) names nothing any
- * more, and isn't flagged.
+ * Removing the kit or the item empties the offer, so it's asked just before
+ * (`flagBeforeGone`). After memory off or an erasure it's never asked, nor of a
+ * crisis that comes once the item is gone.
  */
 
 const HOUR_MS = 3_600_000;
+const DAY_MS = 24 * HOUR_MS;
 const NEAR_MS = KIT_WATCH.crisisWithinHours * HOUR_MS;
 const SOON_MS = 6 * HOUR_MS;
 /** An offer and a crisis are at most two days old by the sweep after both; one more, for a missed run. */
 const LOOK_BACK_MS = 72 * HOUR_MS;
+/** For an offer about to be emptied: longer than one stays open. */
+const GONE_LOOK_BACK_MS = 30 * DAY_MS;
 const BATCH = 50;
+/** As in `crons.ts`: 23:45 UTC. */
+const SWEEP_MS = 23.75 * HOUR_MS;
 
-const LEVELS: readonly Doc<"sessions">["safeguardLevel"][] = [
+const CRISIS_LEVELS: readonly Doc<"sessions">["safeguardLevel"][] = [
 	"elevated",
 	"crisis",
 ];
@@ -56,7 +66,7 @@ async function inItsSession(
 	}
 	const session = await ctx.db.get("sessions", sessionId);
 	// Nothing is offered on a session already at one, so the level came after.
-	return session && LEVELS.includes(session.safeguardLevel)
+	return session && CRISIS_LEVELS.includes(session.safeguardLevel)
 		? { crisisFirst: false, gap: "same_session" }
 		: null;
 }
@@ -94,7 +104,7 @@ async function crisesNear(
 				.gte("createdAt", at - NEAR_MS)
 				.lte("createdAt", at + NEAR_MS)
 		)) {
-		if (!LEVELS.includes(session.safeguardLevel)) {
+		if (!CRISIS_LEVELS.includes(session.safeguardLevel)) {
 			continue;
 		}
 		const event = await ctx.db
@@ -131,33 +141,89 @@ async function nearestCrisis(
 			};
 }
 
-/** Flags an offer with a crisis near it, once. */
-async function check(
+/** What to flag of an offer with a crisis near it; null once it has been. */
+async function countCrisis(
 	ctx: MutationCtx,
 	{ _id, emotionalProfileId, stressExperiment: offer }: Doc<"follow_up_cards">
-): Promise<void> {
+): Promise<{ kitId: Id<"kits">; said: SaidOfCrisis } | null> {
 	if (!(offer?.installId && offer.itemKey) || offer.crisisFlagged) {
-		return;
+		return null;
 	}
 	const install = await ctx.db.get("kit_installs", offer.installId);
 	const kit = install && (await ctx.db.get("kits", install.kitId));
 	// A kit's page leads to who made it, so their own copy is never flagged.
 	if (!kit || kit.makerUserId === emotionalProfileId) {
-		return;
+		return null;
 	}
 	const found = await nearestCrisis(ctx, emotionalProfileId, offer);
 	if (!found) {
-		return;
+		return null;
 	}
-	await flagCrisis(ctx, kit._id, {
-		...found,
-		itemKey: offer.itemKey,
-		moment: offer.moment,
-	});
 	await ctx.db.patch("follow_up_cards", _id, {
 		stressExperiment: { ...offer, crisisFlagged: true },
 	});
+	const { itemKey, moment } = offer;
+	return { kitId: kit._id, said: { ...found, itemKey, moment } };
 }
+
+async function check(
+	ctx: MutationCtx,
+	card: Doc<"follow_up_cards">
+): Promise<void> {
+	const counted = await countCrisis(ctx, card);
+	if (counted) {
+		await flagCrisis(ctx, counted.kitId, counted.said);
+	}
+}
+
+/**
+ * Their copy, or one item of it, is about to go. Flagged at the next sweep and not
+ * now: PostHog keeps when they removed it, and a flag that came then would say who.
+ */
+export async function flagBeforeGone(
+	ctx: MutationCtx,
+	{ _id: installId, emotionalProfileId }: Doc<"kit_installs">,
+	itemKey?: string
+): Promise<void> {
+	const now = Date.now();
+	const cards = ctx.db
+		.query("follow_up_cards")
+		.withIndex("by_profile_created", (q) =>
+			q
+				.eq("emotionalProfileId", emotionalProfileId)
+				.gte("createdAt", now - GONE_LOOK_BACK_MS)
+		);
+	for await (const card of cards) {
+		const offer = card.stressExperiment;
+		if (
+			offer?.installId !== installId ||
+			(itemKey !== undefined && offer.itemKey !== itemKey)
+		) {
+			continue;
+		}
+		const counted = await countCrisis(ctx, card);
+		if (counted) {
+			const today = now - (now % DAY_MS) + SWEEP_MS;
+			await ctx.scheduler.runAt(
+				today > now ? today : today + DAY_MS,
+				internal.kits.watchCrises.flag,
+				counted
+			);
+		}
+	}
+}
+
+const { cases: _cases, ...said } = crisisFlagFields;
+export const flag = internalMutation({
+	args: { kitId: v.id("kits"), said: v.object(said) },
+	handler: async (ctx, args) => {
+		if (await ctx.db.get("kits", args.kitId)) {
+			await flagCrisis(ctx, args.kitId, args.said);
+		}
+		return null;
+	},
+	returns: v.null(),
+});
 
 /** An offer made on the session a crisis was in, maybe long before it. */
 async function offerOnItsSession(

@@ -5,6 +5,7 @@ import { internalMutation, type MutationCtx } from "../_generated/server";
 import { purgeKitToolsPage } from "../memory/items";
 import { forgetExperiment } from "./experimentCard";
 import type { InstallItem } from "./validators";
+import { flagBeforeGone } from "./watchCrises";
 
 const CARDS_PAGE = 100;
 
@@ -61,6 +62,9 @@ export async function purgeInstall(
 	install: Doc<"kit_installs">,
 	options: { schedule?: boolean; takedownId?: Id<"kit_takedowns"> } = {}
 ): Promise<void> {
+	if (options.schedule !== false) {
+		await flagBeforeGone(ctx, install);
+	}
 	await ctx.db.delete("kit_installs", install._id);
 	await startPurge(ctx, install, options);
 }
@@ -102,6 +106,7 @@ export async function purgeItemTool(
 	entry: InstallItem,
 	takedownId?: Id<"kit_takedowns">
 ): Promise<void> {
+	await flagBeforeGone(ctx, install, entry.itemKey);
 	await startPurge(ctx, install, {
 		item: { chainId: entry.toolId, itemKey: entry.itemKey },
 		takedownId,

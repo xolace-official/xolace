@@ -1,9 +1,11 @@
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { weekStartUtc } from "../lib/cohortCard";
-import { KIT_TAKEDOWN_REASONS, KIT_WATCH } from "../lib/shared";
-
-type WhyReason = NonNullable<Doc<"kit_delistings">["reason"]>;
+import {
+	KIT_TAKEDOWN_REASONS,
+	KIT_WATCH,
+	type KitWhyReason,
+} from "../lib/shared";
 
 /**
  * What admin's Watch flags (#1255, #1198): an item people felt worse after, banned
@@ -58,7 +60,7 @@ type BannedReason = Extract<
 	{ kind: "banned" }
 >["reason"];
 
-const isBanned = (reason: WhyReason | undefined): reason is BannedReason =>
+const isBanned = (reason: KitWhyReason | undefined): reason is BannedReason =>
 	reason !== undefined && reason in KIT_TAKEDOWN_REASONS;
 
 /**
@@ -69,7 +71,7 @@ const isBanned = (reason: WhyReason | undefined): reason is BannedReason =>
 export async function flagBanned(
 	ctx: MutationCtx,
 	kitId: Id<"kits">,
-	reason: WhyReason | undefined,
+	reason: KitWhyReason | undefined,
 	since: number
 ): Promise<void> {
 	if (!isBanned(reason)) {
@@ -119,12 +121,16 @@ export async function dropFlags(
 }
 
 type CrisisFlag = Extract<Doc<"kit_watch_flags">, { kind: "crisis" }>;
+export type SaidOfCrisis = Pick<
+	CrisisFlag,
+	"crisisFirst" | "gap" | "itemKey" | "moment"
+>;
 
 /** One more crisis near an offer: on the week's row that says the same, or a new one. */
 export async function flagCrisis(
 	ctx: MutationCtx,
 	kitId: Id<"kits">,
-	said: Pick<CrisisFlag, "crisisFirst" | "gap" | "itemKey" | "moment">
+	said: SaidOfCrisis
 ): Promise<void> {
 	const at = weekStartUtc(Date.now());
 	for await (const flag of ctx.db
