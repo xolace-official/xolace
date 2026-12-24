@@ -1,6 +1,13 @@
 import type { Doc, Id } from "../_generated/dataModel";
+import type { AnchorAnswer } from "../followUps/anchors";
 import { posthog } from "../posthog";
-import type { InstallSource, MadeFrom, MakerType } from "./validators";
+import type {
+	ExperimentMoment,
+	InstallSource,
+	KitItem,
+	MadeFrom,
+	MakerType,
+} from "./validators";
 
 /**
  * Support kits' server events (#1223). Never a kit id, need, item name, maker
@@ -52,6 +59,22 @@ interface KitEvents {
 		kit_source: KitSource;
 		maker_type: MakerType;
 	};
+	/** One per offer (#1251), however it ends. */
+	stress_experiment_ended: {
+		/** When it was answered. */
+		answer?: AnchorAnswer;
+		how: "answered" | "dismissed" | "lapsed";
+		/** Whether they finished the item. */
+		tried: boolean;
+	};
+	/** An unasked kit item was shown (#1251). */
+	stress_experiment_offered: {
+		item_kind: KitItem["kind"];
+		kit_source: KitSource;
+		maker_type: MakerType;
+		moment: ExperimentMoment;
+		plan: "free" | "plus";
+	};
 }
 type KitEvent = keyof KitEvents;
 
@@ -60,6 +83,14 @@ export const KIT_EVENT_KEYS = {
 	kit_made: ["from", "prompted"],
 	kit_submitted: [],
 	kit_uninstalled: ["days_installed", "kit_source", "maker_type"],
+	stress_experiment_ended: ["answer", "how", "tried"],
+	stress_experiment_offered: [
+		"item_kind",
+		"kit_source",
+		"maker_type",
+		"moment",
+		"plan",
+	],
 } as const satisfies {
 	[E in KitEvent]: readonly (keyof KitEvents[E])[];
 };

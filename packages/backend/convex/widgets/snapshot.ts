@@ -167,6 +167,9 @@ const UNSEEN_CANDIDATES = 20;
 
 const LATEST_CANDIDATES = 10;
 
+/** One is a kit offer's check-in at most; any more are sessions' or events'. */
+const PENDING_CANDIDATES = 2;
+
 async function followUpSnapshot(
 	ctx: QueryCtx,
 	profile: Doc<"emotional_profiles">,
@@ -178,8 +181,12 @@ async function followUpSnapshot(
 			q.eq("emotionalProfileId", profile._id).eq("status", "pending")
 		)
 		.order("desc")
-		.first();
-	const card = pending ?? (await findWaitingCard(ctx, profile._id, now));
+		.take(PENDING_CANDIDATES);
+	// The check-in after a kit offer (#1251) comes back last, as on opening the app.
+	const card =
+		pending.find((c) => !c.stressExperiment) ??
+		(await findWaitingCard(ctx, profile._id, now)) ??
+		pending[0];
 	if (!card) {
 		return null;
 	}

@@ -9,7 +9,11 @@ import { useEffect } from "react";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { deviceTimezone } from "@/lib/push-delivery";
-import { getGrantedPushToken, getPushPermissionState } from "@/lib/push-token";
+import {
+	getGrantedPushToken,
+	getPushPermissionState,
+	PUSH_BUILD,
+} from "@/lib/push-token";
 import { zustandJSONStorage } from "@/lib/storage/unified-storage";
 import { type HandoverMemory, handOver, readHandoverMemory } from "./handover";
 import { legacyReminderIds } from "./legacy-reminders";
@@ -59,7 +63,7 @@ export function useReminderHandover(): void {
 				permitted: async () => (await getPushPermissionState()) === "granted",
 				pushToken: getGrantedPushToken,
 				register: (pushToken) =>
-					registerToken({ autoEnable: false, pushToken }),
+					registerToken({ ...PUSH_BUILD, autoEnable: false, pushToken }),
 				saveTimezone: (timezone) =>
 					updatePreferences({ notificationTimezone: timezone }),
 				timezone: deviceTimezone,

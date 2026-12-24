@@ -1,4 +1,5 @@
 import type { PostHog } from "posthog-react-native";
+import type { PlusStatus } from "@/features/purchases/plus-status";
 
 /**
  * What the app tells PostHog about support kits (#1223): screens and taps. What
@@ -15,6 +16,8 @@ import type { PostHog } from "posthog-react-native";
 export type KitPageFrom = "shelf" | "link" | "installed";
 /** A shelf kit was reviewed; a link-only kit wasn't. */
 export type KitSource = "shelf" | "link_only";
+/** Settings' switch for every kit, or one kit's menu. */
+export type KitSuggestionsScope = "all" | "one_kit";
 export type KitMakerType = "team" | "xolacer" | "partner" | "user";
 
 interface KitClientEvents {
@@ -28,6 +31,11 @@ interface KitClientEvents {
 		kit_source: KitSource;
 		maker_type: KitMakerType;
 	};
+	kit_suggestions_switched: {
+		on: boolean;
+		plan: "free" | "plus";
+		scope: KitSuggestionsScope;
+	};
 }
 type KitClientEvent = keyof KitClientEvents;
 
@@ -38,6 +46,7 @@ type KitClientEvent = keyof KitClientEvents;
 export const KIT_CLIENT_EVENT_KEYS = {
 	kit_link_shared: ["kit_source", "own_kit"],
 	kit_page_opened: ["from", "kit_source", "maker_type"],
+	kit_suggestions_switched: ["on", "plan", "scope"],
 } as const satisfies {
 	[E in KitClientEvent]: readonly (keyof KitClientEvents[E])[];
 };
@@ -95,3 +104,17 @@ export const trackKitLinkShared = (
 		kit_source: kitSource,
 		own_kit: ownKit,
 	});
+
+/** Xolace's offers from their kits turned on or off (#1251), once their plan is known. */
+export const trackKitSuggestionsSwitched = (
+	posthog: Capture,
+	{
+		on,
+		plan,
+		scope,
+	}: { on: boolean; plan: PlusStatus; scope: KitSuggestionsScope }
+) => {
+	if (plan !== "loading") {
+		capture(posthog, "kit_suggestions_switched", { on, plan, scope });
+	}
+};

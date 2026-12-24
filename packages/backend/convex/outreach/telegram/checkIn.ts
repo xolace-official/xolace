@@ -9,12 +9,14 @@ import {
 	type QueryCtx,
 } from "../../_generated/server";
 import {
+	type Anchor,
 	type AnchorAnswer,
 	anchorAnswerValidator,
 } from "../../followUps/anchors";
 import { declineCore } from "../../followUps/eventCheckIn";
 import { anchorVersion } from "../../followUps/eventVersion";
 import { heldAnchorWithItem, heldCardText } from "../../followUps/rewrite";
+import { triedInPublic } from "../../kits/triedWords";
 import { touchesCare } from "../../memory/itemPolicy";
 import type { FollowUpTier } from "../validators";
 import { appLink, checkInLink } from "./appLinks";
@@ -170,6 +172,11 @@ export interface RevealedAnchor {
 	question: string;
 }
 
+const offeredOf = (anchor: Anchor): RevealedAnchor["answers"] =>
+	anchor.answers.flatMap(({ answer, label, response }) =>
+		response ? [{ answer, label }] : []
+	);
+
 export async function revealedAnchor(
 	ctx: QueryCtx,
 	card: Doc<"follow_up_cards">,
@@ -185,6 +192,12 @@ export async function revealedAnchor(
 		now,
 		await anchorVersion(ctx, card, now)
 	);
+	if (card.stressExperiment && item) {
+		return {
+			answers: offeredOf(anchor),
+			question: await triedInPublic(ctx, item),
+		};
+	}
 	if (
 		anchor.kind === "mirror" ||
 		touchesCare([
@@ -197,9 +210,7 @@ export async function revealedAnchor(
 	) {
 		return null;
 	}
-	const answers = anchor.answers.flatMap(({ answer, label, response }) =>
-		response ? [{ answer, label }] : []
-	);
+	const answers = offeredOf(anchor);
 	return answers.length > 0 ? { answers, question: anchor.question } : null;
 }
 

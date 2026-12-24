@@ -309,6 +309,7 @@ describe("an anchored check-in on Telegram", () => {
 			"It helped",
 			"A little",
 			"Not this time",
+			"Felt worse after",
 			"Didn't get to it",
 		]);
 		for (const button of buttonsOf(edit)) {

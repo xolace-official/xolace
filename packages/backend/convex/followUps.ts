@@ -2,11 +2,10 @@ import {
 	vResultValidator,
 	vWorkflowId,
 	type WorkflowId,
-	WorkflowManager,
 } from "@convex-dev/workflow";
 import { paginationOptsValidator } from "convex/server";
 import { type Infer, v } from "convex/values";
-import { components, internal } from "./_generated/api";
+import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import {
 	internalAction,
@@ -28,6 +27,11 @@ import {
 	spendStretch,
 } from "./compounding/stretches";
 import { anchorAnswerValidator } from "./followUps/anchors";
+import {
+	cancelFollowUpWorkflow,
+	startFollowUpCadence,
+	workflow,
+} from "./followUps/cadence";
 import { purgeCard } from "./followUps/erasure";
 import { returnsOnOpen } from "./followUps/eventCheckIn";
 import { queueFit } from "./followUps/nextStep";
@@ -38,12 +42,18 @@ import {
 	userResponseValidator,
 } from "./followUps/resolve";
 import { queueRewrite } from "./followUps/rewrite";
+import {
+	getActiveCardForProfile,
+	goesFirst,
+	isDue,
+	waitsItsTurn,
+} from "./followUps/turn";
+import { endExperiment } from "./kits/experimentCard";
+import { openExperiment } from "./kits/stressExperiment";
 import { requireAuth } from "./lib/auth";
 import {
 	followUpCadence,
 	followUpTier,
-	minReturnGapForTier,
-	shouldEmitReturn,
 	shouldReshowShownCard,
 	shouldSupersede,
 	WAITING_CARD_LIFETIME_MS,
@@ -61,8 +71,6 @@ import schema from "./schema";
 
 const MAX_CARD_CHARS = 200;
 
-export const workflow = new WorkflowManager(components.workflow);
-
 export const ACTIVE_STATUSES = new Set<Doc<"follow_up_cards">["status"]>([
 	"pending",
 	"ready",
@@ -79,19 +87,13 @@ async function returnTo(
 		status: "ready",
 	});
 	await cancelFollowUpWorkflow(ctx, card.workflowId);
-}
-
-export async function cancelFollowUpWorkflow(
-	ctx: MutationCtx,
-	workflowId: WorkflowId | undefined
-): Promise<void> {
-	if (workflowId === undefined) {
-		return;
-	}
-	try {
-		await workflow.cancel(ctx, workflowId);
-	} catch {
-		// Already terminal — nothing to cancel.
+	if (card.stressExperiment) {
+		// Left unopened, it still ends (#1251): one is open at a time.
+		await ctx.scheduler.runAfter(
+			WAITING_CARD_LIFETIME_MS,
+			internal.kits.experimentCard.lapse,
+			{ cardId: card._id }
+		);
 	}
 }
 
@@ -363,17 +365,11 @@ export const createAndStart = internalMutation({
 			await collapseCard(ctx, active._id);
 		}
 
-		const workflowId = await workflow.start(
+		const workflowId = await startFollowUpCadence(
 			ctx,
-			internal.followUps.followUpWorkflow,
-			{
-				emotionalProfileId: args.emotionalProfileId,
-				expiryMs: cadence.expiryMs,
-				sessionId: args.sessionId,
-				stage1Ms: cadence.stage1Ms,
-				stage2Ms: cadence.stage2Ms,
-			},
-			{ context: {}, onComplete: internal.followUps.onFollowUpComplete }
+			args.emotionalProfileId,
+			cadence,
+			args.sessionId
 		);
 
 		await ctx.db.insert("follow_up_cards", {
@@ -410,6 +406,7 @@ export const markCardExpired = internalMutation({
 		}
 		await ctx.db.patch("follow_up_cards", card._id, { status: "expired" });
 		await collapseCard(ctx, card._id);
+		await endExperiment(ctx, card, { how: "lapsed" });
 		return null;
 	},
 });
@@ -421,7 +418,10 @@ export const sendFollowUpNudge = internalMutation({
 		if (card?.status !== "pending" || card.nudgeAt !== undefined) {
 			return null;
 		}
-		await nudgeCard(ctx, card);
+		// Held, not moved: the next nudge asks again, and so does opening the app.
+		if (!(await waitsItsTurn(ctx, card, Date.now()))) {
+			await nudgeCard(ctx, card);
+		}
 		return null;
 	},
 });
@@ -460,21 +460,12 @@ export const markReturn = mutation({
 		const card =
 			named?.emotionalProfileId === profile._id && returnsOnOpen(named)
 				? named
-				: await getActiveCardForProfile(ctx, profile._id);
+				: await returningCard(ctx, profile._id);
 		if (!card) {
 			return null;
 		}
 
-		if (returnsOnOpen(card)) {
-			await returnTo(ctx, card);
-		} else if (
-			shouldEmitReturn({
-				cardCreatedAt: card.createdAt,
-				cardStatus: card.status,
-				minGapMs: minReturnGapForTier(card.tier),
-				now: Date.now(),
-			})
-		) {
+		if (returnsOnOpen(card) || isDue(card, Date.now())) {
 			await returnTo(ctx, card);
 		}
 		return null;
@@ -755,29 +746,18 @@ async function getCardByWorkflow(
 		.unique();
 }
 
-const ACTIVE_CARDS_READ = 10;
-
 /**
- * The session's follow-up card still open, newest first by status. An event
- * check-in's card is never it (#1249): only its own window, or the morning
- * after's card, closes one, so a new session's card leaves it open.
+ * The card an app open may bring back: the session's while it's due or waiting
+ * on them, else the check-in after a kit offer (#1251), which waits its turn so
+ * only one comes back at a time.
  */
-async function getActiveCardForProfile(
+async function returningCard(
 	ctx: QueryCtx,
 	emotionalProfileId: Id<"emotional_profiles">
 ): Promise<Doc<"follow_up_cards"> | null> {
-	for (const status of ["pending", "ready", "shown"] as const) {
-		const cards = await ctx.db
-			.query("follow_up_cards")
-			.withIndex("by_profile_status", (q) =>
-				q.eq("emotionalProfileId", emotionalProfileId).eq("status", status)
-			)
-			.order("desc")
-			.take(ACTIVE_CARDS_READ);
-		const card = cards.find((c) => c.origin !== "event_check_in");
-		if (card) {
-			return card;
-		}
+	const own = await getActiveCardForProfile(ctx, emotionalProfileId);
+	if (own && goesFirst(own, Date.now())) {
+		return own;
 	}
-	return null;
+	return (await openExperiment(ctx, emotionalProfileId)) ?? own;
 }

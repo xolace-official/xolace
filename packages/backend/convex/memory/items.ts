@@ -22,6 +22,7 @@ import {
 import { extractTextFromResponse } from "../ai/providers/anthropic";
 import { keepsWordsPrivate } from "../ai/safeguard";
 import { queueRewrite } from "../followUps/rewrite";
+import { forgetBackOffs } from "../kits/experimentCard";
 import { copyOfTool, makersItem } from "../kits/installItems";
 import { ownToolsGone } from "../kits/ownTools";
 import { hasPremium } from "../lib/premium";
@@ -2244,6 +2245,7 @@ async function forgetKitToolUse(
 	ctx: MutationCtx,
 	profileId: Id<"emotional_profiles">
 ): Promise<number> {
+	await forgetBackOffs(ctx, profileId);
 	const learned = await ctx.db
 		.query("memory_items")
 		.withIndex("by_emotionalProfileId_and_fromKit_and_latest", (q) =>

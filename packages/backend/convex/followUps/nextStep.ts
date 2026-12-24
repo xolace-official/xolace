@@ -10,8 +10,15 @@ import {
 	type QueryCtx,
 	query,
 } from "../_generated/server";
+import {
+	type KitItemOffer,
+	kitItemOffer,
+	kitItemOfferValidator,
+	momentOf,
+	type OfferPlace,
+} from "../kits/stressExperiment";
 import { requireAuth } from "../lib/auth";
-import { clientNow, queryNowArg } from "../lib/queryClock";
+import { clientNow, hourlyNow, queryNowArg } from "../lib/queryClock";
 import {
 	anchoredTool,
 	cardRecitable,
@@ -30,6 +37,7 @@ import {
 	type AnchorAnswer,
 	anchorAnswerValidator,
 	anchorOf,
+	answeredByFeeling,
 	answersTaken,
 	saysHowItWent,
 } from "./anchors";
@@ -57,6 +65,12 @@ export const offeredToolValidator = v.object({
  * there is; Talk it through and Let it out still lead.
  */
 export const nextStepValidator = v.object({
+	/**
+	 * One kit item to try, only for a build that asked (`canShowKitItem`,
+	 * #1251): it takes the tool's row. The app says it was shown
+	 * (`kits.experimentCard.shown`).
+	 */
+	kitItem: v.optional(kitItemOfferValidator),
 	tool: v.optional(offeredToolValidator),
 });
 export type NextStep = Infer<typeof nextStepValidator>;
@@ -71,9 +85,10 @@ async function notGoodAnswer(
 ): Promise<Anchor | null> {
 	const held = await heldAnchor(ctx, card, now);
 	const taken = held.kind === "mirror" ? held.answers : answersTaken(card);
-	const anchor = taken.some((a) => a.answer === answer)
-		? held
-		: anchorOf({ ...card, anchorKind: undefined });
+	const anchor =
+		taken.some((a) => a.answer === answer) && !answeredByFeeling(card)
+			? held
+			: anchorOf({ ...card, anchorKind: undefined });
 	const offered = (anchor === held ? taken : anchor.answers).find(
 		(a) => a.answer === answer
 	);
@@ -105,11 +120,72 @@ export async function ownCard(
 	return card?.emotionalProfileId === profile._id ? card : null;
 }
 
+const readsStill =
+	(given: AnchorAnswer) =>
+	({ answer, response }: Anchor["answers"][number]) =>
+		answer === given && response === "still_here";
+
+/** Of these tools, the ones that fit: `toolsToOffer` lists the rest after them. */
+async function fittingOf(
+	ctx: QueryCtx,
+	access: MemoryAccess,
+	tools: Doc<"memory_items">[],
+	{ fitting, now }: { fitting: Id<"memory_items">[]; now: number }
+): Promise<Doc<"memory_items">[]> {
+	const held = new Set<Id<"memory_items">>();
+	for (const id of fitting) {
+		const tool = await anchoredTool(ctx, access, id, now);
+		if (tool) {
+			held.add(tool._id);
+		}
+	}
+	return tools.filter((t) => held.has(t._id));
+}
+
+/** The kit item a check-in's next step offers, of `ranked` those that fit it. */
+export async function kitItemHere(
+	ctx: QueryCtx,
+	access: MemoryAccess,
+	at: OfferPlace,
+	tools: {
+		fitting: Id<"memory_items">[];
+		now: number;
+		ranked: Doc<"memory_items">[];
+	}
+): Promise<KitItemOffer | null> {
+	return await kitItemOffer(ctx, {
+		...at,
+		now: tools.now,
+		profileId: access.profileId,
+		ranked: await fittingOf(ctx, access, tools.ranked, tools),
+	});
+}
+
+const asOffered = (
+	{ _id, quote }: Doc<"memory_items">,
+	{
+		howToTell,
+		name,
+		steps,
+		whenToUse,
+	}: NonNullable<Doc<"memory_items">["tool"]>,
+	{ askedTool }: { askedTool?: Id<"memory_items"> }
+): Infer<typeof offeredToolValidator> => ({
+	askedAbout: _id === askedTool,
+	id: _id,
+	steps,
+	whenToUse,
+	...(howToTell ? { howToTell } : {}),
+	...(name ? { name } : {}),
+	...(quote ? { quote } : {}),
+});
+
 export async function memoryNextStep(
 	ctx: QueryCtx,
 	card: Doc<"follow_up_cards">,
 	answer: AnchorAnswer,
-	now: number
+	now: number,
+	{ canShowKitItem = false }: { canShowKitItem?: boolean } = {}
 ): Promise<NextStep | null> {
 	const anchor = await notGoodAnswer(ctx, card, answer, now);
 	const access = anchor && (await toolAccess(ctx, card));
@@ -121,34 +197,46 @@ export async function memoryNextStep(
 	const askedTool = asked ? await anchoredTool(ctx, access, asked, now) : null;
 	const again = asked !== null && answer === "didnt_get_to_it";
 	const fitting = card.fittingTools ?? [];
-	// Their own tools only: offering a kit item unasked is #1251's, under
-	// #1195's rules (`memory/kitTools`).
-	const tools = (
-		await toolsToOffer(
-			ctx,
-			access,
-			again && asked ? [asked, ...fitting] : fitting,
-			now
-		)
-	).filter((t) => !isKitTool(t));
+	const ranked = await toolsToOffer(
+		ctx,
+		access,
+		again && asked ? [asked, ...fitting] : fitting,
+		now
+	);
+	// The tool row is their own unless the app can show a kit item, and one may
+	// be offered unasked (#1195). Its holds run on the server's clock, as when it's
+	// shown: a fast phone mustn't end one early.
+	const kitItem =
+		canShowKitItem && !again && anchor.answers.some(readsStill(answer))
+			? await kitItemHere(
+					ctx,
+					access,
+					{
+						moment: momentOf(card),
+						source: {
+							card,
+							session: (await sessionOfCard(ctx, card)) ?? undefined,
+						},
+					},
+					{
+						fitting,
+						now: hourlyNow(now),
+						ranked: ranked.filter((t) => t._id !== askedTool?._id),
+					}
+				)
+			: null;
+	const offered = kitItem ? { kitItem } : {};
+	const tools = ranked.filter((t) => !isKitTool(t));
 	if (tools.length === 0) {
-		return null;
+		return kitItem ? offered : null;
 	}
 	const tool = again ? tools[0] : tools.find((t) => t._id !== askedTool?._id);
-	if (!tool?.tool) {
-		return {};
-	}
-	return {
-		tool: {
-			askedAbout: tool._id === askedTool?._id,
-			id: tool._id,
-			steps: tool.tool.steps,
-			whenToUse: tool.tool.whenToUse,
-			...(tool.tool.howToTell ? { howToTell: tool.tool.howToTell } : {}),
-			...(tool.tool.name ? { name: tool.tool.name } : {}),
-			...(tool.quote ? { quote: tool.quote } : {}),
-		},
-	};
+	return tool?.tool
+		? {
+				...offered,
+				tool: asOffered(tool, tool.tool, { askedTool: askedTool?._id }),
+			}
+		: offered;
 }
 
 /**
@@ -159,13 +247,17 @@ export async function memoryNextStep(
 export const get = query({
 	args: {
 		answer: anchorAnswerValidator,
+		/** This build draws a `kitItem` and says when it's shown (#1251). */
+		canShowKitItem: v.optional(v.literal(true)),
 		cardId: v.id("follow_up_cards"),
 		now: queryNowArg,
 	},
-	handler: async (ctx, { answer, cardId, now }) => {
+	handler: async (ctx, { answer, canShowKitItem, cardId, now }) => {
 		const card = await ownCard(ctx, cardId);
 		return card
-			? await memoryNextStep(ctx, card, answer, clientNow(now))
+			? await memoryNextStep(ctx, card, answer, clientNow(now), {
+					canShowKitItem,
+				})
 			: null;
 	},
 	returns: v.union(nextStepValidator, v.null()),
@@ -210,6 +302,33 @@ export async function queueFit(
 	}
 }
 
+/** What a check-in is fitted to: its question, and its mirror or its own words. */
+export async function fitText(
+	ctx: QueryCtx,
+	access: MemoryAccess,
+	{
+		card,
+		session,
+	}: {
+		card: Parameters<typeof heldAnchor>[1];
+		session?: Doc<"sessions">;
+	},
+	now: number
+): Promise<string> {
+	// A card without a session has no mirror: its question and text fit.
+	const mirror =
+		session &&
+		recitable(access, session) &&
+		session.confirmationState !== "gave_up"
+			? session.mirrorText
+			: undefined;
+	const anchor = await heldAnchor(ctx, card, now);
+	const question = anchor.kind === "mirror" ? undefined : anchor.question;
+	return [question, mirror ?? card.cardText]
+		.filter((line): line is string => Boolean(line))
+		.join("\n");
+}
+
 export const fitInput = internalQuery({
 	args: { cardId: v.id("follow_up_cards"), now: queryNowArg },
 	handler: async (ctx, { cardId, ...args }) => {
@@ -221,19 +340,7 @@ export const fitInput = internalQuery({
 		if (!(card && access && session !== null && tools?.length)) {
 			return null;
 		}
-		// A card without a session has no mirror: its question and text fit.
-		const mirror =
-			session &&
-			recitable(access, session) &&
-			session.confirmationState !== "gave_up"
-				? session.mirrorText
-				: undefined;
-		const anchor = await heldAnchor(ctx, card, now);
-		const question = anchor.kind === "mirror" ? undefined : anchor.question;
-		const text = [question, mirror ?? card.cardText]
-			.filter((line): line is string => Boolean(line))
-			.join("\n");
-		return { access, text };
+		return { access, text: await fitText(ctx, access, { card, session }, now) };
 	},
 	returns: v.union(
 		v.object({ access: memoryAccessValidator, text: v.string() }),

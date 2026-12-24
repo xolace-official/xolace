@@ -6,6 +6,7 @@ import { useFace } from "@/components/xolace-face/use-face";
 import { XolaceFace } from "@/components/xolace-face/xolace-face";
 import { FONTS } from "@/design/type";
 import { playPathChoice } from "@/lib/haptics";
+import { offerSub } from "@/lib/kit-offer/kit-offer";
 import { COPY, type PathId } from "../copy";
 import { FACE } from "../face-poses";
 import { LAYOUT, useBoardY } from "../layout";
@@ -39,7 +40,7 @@ export function NextStage() {
 	const face = useFace(FACE.tiles, focused && live);
 	const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
 	const picked = useRef(state.nextPick);
-	const { nextPick, mirror, mv, heavy } = state;
+	const { heavy, kitOffer, mirror, mv, nextPick } = state;
 	const pick = COPY.next.paths.findIndex((p) => p.id === nextPick);
 
 	// biome-ignore lint/plugin/no-unreasoned-effect: poses the Xolace face (its engine) for the picked path.
@@ -125,17 +126,21 @@ export function NextStage() {
 				className="absolute inset-x-4"
 				style={{ gap: N.tileGap, top: y(N.tilesTop) }}
 			>
-				{COPY.next.paths.map((p, i) => (
-					<PathTile
-						chosen={nextPick === p.id}
-						index={i}
-						key={p.id}
-						onPress={() => choose(p.id)}
-						reduced={reduced}
-						sub={p.sub}
-						title={p.title}
-					/>
-				))}
+				{COPY.next.paths.map((p, i) => {
+					const offer = p.id === "solo" ? kitOffer : null;
+					return (
+						<PathTile
+							chosen={nextPick === p.id}
+							index={i}
+							key={p.id}
+							onPress={() => choose(p.id)}
+							reduced={reduced}
+							sub={offer ? offerSub(offer) : p.sub}
+							testID={offer ? "reflect-try-kit-item" : `reflect-path-${p.id}`}
+							title={offer ? COPY.next.kitItem(offer.name) : p.title}
+						/>
+					);
+				})}
 			</View>
 			<WhatHappened />
 			<SpaceName />

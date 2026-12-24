@@ -167,6 +167,10 @@ Rules that keep tests honest:
   `your-kits-installed-<n>`, `your-kits-find`), You's row (`you-kits-row`) and Sit with
   this (`sit-screen`). `kits-add-and-open` and `kits-remix-and-scratch`
   need a team kit seeded on your deployment (the second says which at its top).
+  One kit item to try (#1251): the next step's row (`check-in-kit-item`), the solo path's
+  tile (`reflect-try-kit-item`; today's tiles are `reflect-path-<id>`), and two dev tiles,
+  `dev-seed-follow-up-kit-offer` and `dev-bring-back-kit-offer` (`kits-try-one-thing`).
+  `dev-seed-follow-up-moment-kit-offer` offers one at a moment check-in (`kits-try-at-a-moment`).
   Sharing by link (#1240): Share (`kit-share`), the name on the sheet before the first
   link (`kit-share-name`) and its button (`kit-share-send`), the saved screen's
   `make-kit-send-link`, and the line on a kit shared by link (`kit-shared-by-link`). `kits-share-by-link` shares, stops and opens a

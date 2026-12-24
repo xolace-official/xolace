@@ -23,7 +23,11 @@ import {
 import { saveFailed } from "@/features/settings/use-save-failed";
 import type { ComposedSwitch } from "@/lib/convex/use-push-switch";
 import { deviceTimezone, preparePushDelivery } from "@/lib/push-delivery";
-import { getGrantedPushToken, getPushPermissionState } from "@/lib/push-token";
+import {
+	getGrantedPushToken,
+	getPushPermissionState,
+	PUSH_BUILD,
+} from "@/lib/push-token";
 import { usePreferenceMutation } from "@/lib/use-preference-mutation";
 
 function useOsBlocked() {
@@ -86,7 +90,11 @@ export function useNotifications(
 
 	const readyToDeliver = async (autoEnable = true) => {
 		const readiness = await preparePushDelivery(delivering, (pushToken) =>
-			registerToken(autoEnable ? { pushToken } : { autoEnable, pushToken })
+			registerToken({
+				...PUSH_BUILD,
+				...(autoEnable ? {} : { autoEnable }),
+				pushToken,
+			})
 		);
 		if (readiness === "blocked") {
 			setOsBlocked(true);

@@ -118,7 +118,7 @@ beforeEach(async () => {
 	user = await asNewUser();
 	cancels = [];
 	// Imported here: a top-level import runs before the mocks.
-	const { workflow } = await import("../followUps");
+	const { workflow } = await import("./cadence");
 	const realCancel = workflow.cancel.bind(workflow);
 	vi.spyOn(workflow, "cancel").mockImplementation(async (ctx, workflowId) => {
 		cancels.push(workflowId);

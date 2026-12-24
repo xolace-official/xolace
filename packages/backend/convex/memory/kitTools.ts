@@ -15,9 +15,9 @@ import { kitsEnabled } from "../kits/switch";
  * `mayShowTool`, so with `KITS_ENABLED` off none of them shows one, and
  * through the gate, so with personal memory off none shows at all.
  *
- * A check-in's next step offers their own tools only: a kit item offered
- * unasked is #1251's (`canShowKitItem`, a separate `kitItem`), under #1195's
- * rules.
+ * A check-in's next step offers their own tools, and a kit item only as a
+ * stress experiment (`canShowKitItem`, a separate `kitItem`), under the rules
+ * in `kits/stressExperiment.ts`.
  *
  * Where they never show: the memory profile, Talk's moment block, extraction's
  * known items and its merges, What Xolace remembers and its actions, the admin

@@ -10,13 +10,14 @@ import {
 	ACUTE_NUDGE_BODY,
 	fallbackFollowUpCard,
 } from "../ai/prompts/followUpCardWriter";
+import { triedInPublic } from "../kits/triedWords";
 import { anchoredEvent, memoryAccess } from "../memory/gate";
 import { nudgeFirstLine } from "../outreach/telegram/copy";
 import { cardTextOf } from "./anchors";
 import { anchorVersion } from "./eventVersion";
 import { plannedNudgeGoes } from "./nudgePlan";
 import { cardTextIsPublic } from "./publicSurface";
-import { heldAnchor } from "./rewrite";
+import { heldAnchorWithItem } from "./rewrite";
 
 const MAX_NUDGES_PER_CARD = 10;
 
@@ -41,13 +42,15 @@ export async function nudgeCard(
 ): Promise<void> {
 	const now = Date.now();
 	const version = await anchorVersion(ctx, card, now);
-	const anchor = await heldAnchor(ctx, card, now, version);
+	const { anchor, item } = await heldAnchorWithItem(ctx, card, now, version);
 	let body =
 		anchor.kind === "mirror" ? card.cardText : cardTextOf(card, version);
 	if (card.tier === "acute") {
 		body = ACUTE_NUDGE_BODY;
 	} else if (!cardTextIsPublic(card)) {
 		body = fallbackFollowUpCard(card.tier);
+	} else if (card.stressExperiment && item) {
+		body = await triedInPublic(ctx, item);
 	}
 
 	const earlier = await ctx.db

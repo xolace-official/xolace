@@ -45,7 +45,7 @@ import {
 	escalatedRecently,
 	openEscalationCard,
 	telegramCrisisSince,
-} from "../router";
+} from "../escalationHold";
 import {
 	type BurstLevel,
 	burstLevelValidator,
@@ -157,14 +157,27 @@ async function cardInView(
 			return card;
 		}
 	}
-	return await ctx.db
+	const cards = ctx.db
 		.query("follow_up_cards")
 		.withIndex("by_profile_created", (q) =>
 			q.eq("emotionalProfileId", identity.emotionalProfileId)
 		)
-		.order("desc")
-		.first();
+		.order("desc");
+	for await (const card of cards) {
+		if (!neverAnswered(card)) {
+			return card;
+		}
+	}
+	return null;
 }
+
+/**
+ * A kit offer's check-in (#1251) that hasn't come back yet, or closed with no
+ * answer: turning the offer down closes it before anything was asked.
+ */
+const neverAnswered = (card: Doc<"follow_up_cards">): boolean =>
+	card.stressExperiment !== undefined &&
+	(card.status === "pending" || card.status === "expired");
 
 const isTapAnswer = (value: string | undefined): value is TapAnswer =>
 	value === "lighter" || value === "still_here" || value === "heavier";

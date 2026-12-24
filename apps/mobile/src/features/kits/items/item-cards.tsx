@@ -11,11 +11,15 @@ const GAP = 12;
 /** How much of the next card shows, so the row reads as swipeable. */
 const PEEK = 40;
 
-/** "What you'll get": the kit's items, one card each, swiped sideways. */
-export function ItemCards() {
+/** "What you'll get": the kit's items, one card each, swiped sideways, from `start`. */
+export function ItemCards({ start }: { start?: string }) {
 	const { kit } = useReadyKit();
 	const { width } = useWindowDimensions();
 	const card = width - GUTTER - PEEK;
+	const first = Math.max(
+		0,
+		kit.items.findIndex((i) => i.itemKey === start)
+	);
 	return (
 		<View className="gap-3">
 			<View className="gap-0.5 px-gutter">
@@ -26,6 +30,7 @@ export function ItemCards() {
 			</View>
 			<ScrollView
 				contentContainerClassName="gap-3 px-gutter"
+				contentOffset={{ x: first * (card + GAP), y: 0 }}
 				decelerationRate="fast"
 				horizontal
 				showsHorizontalScrollIndicator={false}

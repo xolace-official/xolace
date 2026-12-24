@@ -12,7 +12,7 @@ import { crisisContactsFor } from "../../lib/crisisResources";
 import { seedSession } from "../../test/fixtures.helpers";
 import { asNewUser, type SeededUser } from "../../test/harness.helpers";
 import { aggregatesMock, revenuecatMock } from "../../test/mocks.helpers";
-import { ESCALATION_HOLD_MS } from "../router";
+import { ESCALATION_HOLD_MS } from "../escalationHold";
 import { appLink } from "./appLinks";
 import { BURST_WAIT_MS, DAILY_REPLY_CAP } from "./caps";
 import type { Keyboard } from "./checkIn";
@@ -818,6 +818,37 @@ describe("the daily reply cap", () => {
 		await c.write("One more thing");
 
 		expect(lastReply()?.params.text).toBe(CAP_UPSELL);
+	});
+
+	it("reads past kit offers they turned down to the check-in they answered", async () => {
+		const c = await checkedIn({
+			resolvedAt: Date.now(),
+			status: "resolved",
+			userResponse: "heavier",
+		});
+		for (const n of [1, 2]) {
+			await c.user.root.run((ctx) =>
+				ctx.db.insert("follow_up_cards", {
+					cardText: "You tried something new. Did it help?",
+					createdAt: Date.now() + n,
+					emotionalProfileId: c.user.profileId,
+					escalationDerived: false,
+					status: "expired",
+					stressExperiment: {
+						endedAt: Date.now() + n,
+						moment: "solo_path",
+						offeredAt: Date.now() + n,
+					},
+					tier: "standard",
+				})
+			);
+		}
+		await c.useReplies(DAILY_REPLY_CAP.free);
+		expect(stub.asked[0]?.user).toContain(CARD_TEXT);
+
+		await c.write("One more thing");
+
+		expect(lastReply()?.params.text).toBe(CAP_REPLY);
 	});
 
 	it("keeps Support resources on the cap line when the safeguard couldn't run", async () => {

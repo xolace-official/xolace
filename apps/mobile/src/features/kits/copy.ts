@@ -94,6 +94,9 @@ export const KIT_PAGE = {
 		more: "More",
 		remove: "Remove from my kits",
 		removing: "Removing from your kits…",
+		/** Xolace's own offers from this kit (#1251); it still opens either way. */
+		suggest: "Suggest from this kit",
+		suggestOff: "Don't suggest from this kit",
 	},
 	remove: {
 		body: "Its items stop being your tools. Anything you changed in them goes too.",
@@ -112,6 +115,10 @@ export const KIT_PAGE = {
 		title: "Remove this kit?",
 	},
 	report: { ask: "Something wrong with this kit?", link: "Let us know" },
+	suggestions: {
+		failed: "Couldn't change that. Try again.",
+		off: "Done. You can still open it whenever you like.",
+	},
 	whatYouGet: {
 		line: "Each one becomes yours to change. Use what helps, skip the rest.",
 		title: "What you'll get",

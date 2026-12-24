@@ -19,6 +19,7 @@ import {
 	extractTextFromResponse,
 	FOLLOW_UP_CARD_MODEL,
 } from "../ai/providers/anthropic";
+import { triedQuestion } from "../kits/triedWords";
 import { clientNow, queryNowArg } from "../lib/queryClock";
 import { recordAnthropicCall } from "../memory/costLedger";
 import { dayInWords } from "../memory/eventPolicy";
@@ -340,6 +341,7 @@ export async function heldAnchor(
 		| "cardText"
 		| "checkInKind"
 		| "emotionalProfileId"
+		| "stressExperiment"
 		| "tier"
 	>,
 	now: number,
@@ -361,6 +363,16 @@ export async function heldAnchorWithItem(
 		const held = moment ? anchoredMoment : rungOf(kind)?.held;
 		const access = await memoryAccess(ctx, card.emotionalProfileId, "followUp");
 		const item = held && (await held(ctx, access, card.anchorItemId, now));
+		if (item && card.stressExperiment) {
+			// Whichever version it's now in: they tried the item, not its words.
+			return {
+				anchor: {
+					...anchorOf(card, version),
+					question: await triedQuestion(ctx, item),
+				},
+				item,
+			};
+		}
 		if (item?._id === card.anchorItemId) {
 			const anchor = anchorOf(card, version);
 			return {

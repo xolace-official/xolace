@@ -285,6 +285,7 @@ export function useCheckInData(): CheckIn {
 			setNote,
 			setShare: setShareChoice,
 			talk: next.talk,
+			tryKitItem: next.tryKitItem,
 			undoHelped: () => {
 				helped.undo().catch(() => undefined);
 			},

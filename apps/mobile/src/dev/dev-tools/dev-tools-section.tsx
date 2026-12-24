@@ -69,6 +69,18 @@ export function DevToolsSection() {
 				/>
 				<TileRow
 					icon={I.followUp}
+					label="Seed follow-up · offers a kit item"
+					onPress={dev.seedKitOffer}
+					testID="dev-seed-follow-up-kit-offer"
+				/>
+				<TileRow
+					icon={I.followUp}
+					label="Bring back the kit item's check-in"
+					onPress={dev.bringBackKitOffer}
+					testID="dev-bring-back-kit-offer"
+				/>
+				<TileRow
+					icon={I.followUp}
 					label="Seed follow-up · about a passed event"
 					onPress={dev.seedEventCheckIn}
 					testID="dev-seed-follow-up-event"
@@ -78,6 +90,12 @@ export function DevToolsSection() {
 					label="Seed follow-up · a moment's check-in"
 					onPress={dev.seedMomentCheckIn}
 					testID="dev-seed-follow-up-moment"
+				/>
+				<TileRow
+					icon={I.followUp}
+					label="Seed follow-up · a moment's, offers a kit item"
+					onPress={dev.seedMomentKitOffer}
+					testID="dev-seed-follow-up-moment-kit-offer"
 				/>
 				<TileRow
 					icon={I.followUp}

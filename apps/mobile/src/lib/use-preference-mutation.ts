@@ -1,6 +1,7 @@
 import { api } from "@xolace/backend/convex/_generated/api";
 import type { Doc } from "@xolace/backend/dataModel";
 import { useMutation } from "convex/react";
+import type { FunctionArgs } from "convex/server";
 
 type NotificationPrefs = Doc<"preferences">["notifications"];
 type DailyQuote = NonNullable<NotificationPrefs["dailyQuote"]>;
@@ -9,6 +10,27 @@ function dailyQuotePatch(
 	choice: Pick<DailyQuote, "enabled" | "slot">
 ): Partial<NotificationPrefs> {
 	return { dailyQuote: { enabled: choice.enabled, slot: choice.slot } };
+}
+
+/** Older callers send only `reducedMotion`; the preference stands in for both. */
+function motionPatchOf({
+	motionPreference,
+	reducedMotion,
+}: FunctionArgs<typeof api.preferences.update>) {
+	if (motionPreference !== undefined) {
+		return {
+			motionPreference,
+			reducedMotion: motionPreference === "reduced",
+		};
+	}
+	if (reducedMotion !== undefined) {
+		return {
+			motionPreference: reducedMotion
+				? ("reduced" as const)
+				: ("system" as const),
+			reducedMotion,
+		};
+	}
 }
 
 export const usePreferenceMutation = () =>
@@ -44,31 +66,19 @@ export const usePreferenceMutation = () =>
 					}
 				: undefined;
 
-			const motionPatch =
-				args.motionPreference === undefined
-					? args.reducedMotion === undefined
-						? undefined
-						: {
-								motionPreference: args.reducedMotion
-									? ("reduced" as const)
-									: ("system" as const),
-								reducedMotion: args.reducedMotion,
-							}
-					: {
-							motionPreference: args.motionPreference,
-							reducedMotion: args.motionPreference === "reduced",
-						};
-
 			localStore.setQuery(
 				api.preferences.get,
 				{},
 				{
 					...current,
 					...(args.theme !== undefined && { theme: args.theme }),
-					...(motionPatch !== undefined && motionPatch),
+					...motionPatchOf(args),
 					...(args.mirrorTone !== undefined && { mirrorTone: args.mirrorTone }),
 					...(args.contributeByDefault !== undefined && {
 						contributeByDefault: args.contributeByDefault,
+					}),
+					...(args.suggestFromKits !== undefined && {
+						suggestFromKits: args.suggestFromKits,
 					}),
 					...(args.dataRetentionPreference !== undefined && {
 						dataRetentionPreference: args.dataRetentionPreference,

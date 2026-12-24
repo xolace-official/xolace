@@ -46,7 +46,14 @@ const MOMENT_ROUNDS = 6;
 
 const NEAR_READ = 100;
 
-const SWEEP_BATCH = 100;
+/** Read whole by the hints asked first (`kits/checkInHint.ts`). */
+export const SWEEP_BATCH = 100;
+
+/** A due check-in whose push hints at a kit item, and the tools that fitted it. */
+export const kitHintValidator = v.object({
+	fitting: v.array(v.id("memory_items")),
+	rowId: v.id("event_check_ins"),
+});
 
 export const CHECK_IN_CONTENT = {
 	body: "Today's the day you mentioned. I'm thinking of you, and I'm here if you want to talk.",
@@ -283,9 +290,13 @@ export async function toldOnOf(
 }
 
 export const sweep = internalMutation({
-	args: {},
-	handler: async (ctx) => {
+	args: {
+		/** The due check-ins whose push says there's one thing to try (#1252). */
+		hints: v.optional(v.array(kitHintValidator)),
+	},
+	handler: async (ctx, { hints }) => {
 		const now = Date.now();
+		const hinted = new Map(hints?.map((h) => [h.rowId, h.fitting]));
 		const due = await ctx.db
 			.query("event_check_ins")
 			.withIndex("by_dueAt", (q) => q.lte("dueAt", now))
@@ -301,7 +312,10 @@ export const sweep = internalMutation({
 			}
 			const planned = await ctx.db.get("memory_items", row.itemId);
 			if (planned?.moment) {
-				await sweepMoment(ctx, row, planned, now);
+				await sweepMoment(ctx, row, planned, {
+					kitHint: hinted.get(row._id),
+					now,
+				});
 				continue;
 			}
 			if (!planned?.event) {
@@ -335,6 +349,7 @@ export const sweep = internalMutation({
 					dedupeKey: `event_check_in:${item.chainId ?? item._id}:${row.date}`,
 					emotionalProfileId: row.emotionalProfileId,
 					intent: "event_check_in",
+					kitHint: hinted.get(row._id),
 					moment: {
 						checkIn: { date: row.date, kind: "day_of" },
 						itemId: item._id,
@@ -361,7 +376,7 @@ export const sweep = internalMutation({
 			);
 		}
 		if (due.length === SWEEP_BATCH) {
-			await ctx.scheduler.runAfter(0, internal.memory.checkIns.sweep, {});
+			await ctx.scheduler.runAfter(0, internal.kits.checkInHint.sweep, {});
 		}
 		return null;
 	},
@@ -483,7 +498,7 @@ async function sweepMoment(
 	ctx: MutationCtx,
 	row: Doc<"event_check_ins">,
 	planned: Doc<"memory_items">,
-	now: number
+	{ kitHint, now }: { kitHint?: Id<"memory_items">[]; now: number }
 ): Promise<void> {
 	const access = await memoryAccess(
 		ctx,
@@ -502,6 +517,7 @@ async function sweepMoment(
 			dedupeKey: momentKeyOf(item, row.date),
 			emotionalProfileId: row.emotionalProfileId,
 			intent: "event_check_in",
+			kitHint,
 			moment: {
 				checkIn: { date: row.date, kind: "moment" },
 				itemId: item._id,

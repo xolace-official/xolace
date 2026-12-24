@@ -1,6 +1,6 @@
 import type { WorkflowId } from "@convex-dev/workflow";
 import { ConvexError, v } from "convex/values";
-import { internal } from "./_generated/api";
+import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import {
 	internalMutation,
@@ -11,11 +11,13 @@ import { awardAchievement } from "./achievements/award";
 import { backfillProfile } from "./achievements/backfill";
 import type { AchievementId } from "./achievements/catalog";
 import { deleteResponsesForCard } from "./followUpResponses";
-import { workflow } from "./followUps";
+import { workflow } from "./followUps/cadence";
 import { sessionOfCard } from "./followUps/cardSession";
 import { openEventCheckInCard } from "./followUps/eventCheckIn";
 import { resolveCardCore } from "./followUps/resolve";
 import { findIntake } from "./intake/save";
+import { endExperiment } from "./kits/experimentCard";
+import { openExperiment } from "./kits/stressExperiment";
 import { rankReplace, reflectionRank } from "./lib/aggregates";
 import { requireAuth } from "./lib/auth";
 import { INTAKE_V2_VERSION } from "./lib/validators";
@@ -187,6 +189,7 @@ export const cleanupStuckFollowUps = mutation({
 				}
 				await ctx.db.patch("follow_up_cards", card._id, { status: "expired" });
 				await collapseCard(ctx, card._id);
+				await endExperiment(ctx, card, { how: "lapsed" });
 
 				const session = await sessionOfCard(ctx, card);
 				if (session?.followUpWorkflowId) {
@@ -737,6 +740,109 @@ async function insertToolCheckIn(
 	});
 }
 
+const OFFER_KIT = "Exam night, sorted";
+
+/** A team kit of plain items on this deployment's shelf, made once. */
+async function offerKit(ctx: MutationCtx): Promise<Id<"kits">> {
+	for await (const made of ctx.db.query("kit_versions").order("desc")) {
+		if (made.name === OFFER_KIT) {
+			return made.kitId;
+		}
+	}
+	return await ctx.runMutation(internal.kits.seed.seedTeamKit, {
+		coverKey: "dawn",
+		forWhen: "The night before an exam",
+		items: [
+			{
+				howToTell: "You can read a line and take it in",
+				kind: "plain",
+				name: "Ten minutes away from the desk",
+				steps: ["Close the book", "Walk to another room", "Come back at ten"],
+				whenToUse: "When revision stops going in",
+			},
+			{
+				howToTell: "Your breathing slows",
+				kind: "plain",
+				name: "Cold water on your wrists",
+				steps: ["Run the cold tap", "Hold your wrists under it"],
+				whenToUse: "When panic spikes",
+			},
+			{
+				howToTell: "You feel a bit steadier",
+				kind: "plain",
+				name: "Three slow breaths",
+				steps: ["In", "Hold", "Out"],
+				whenToUse: "Before you walk in",
+			},
+		],
+		name: OFFER_KIT,
+		needs: [{ label: "Exams", slug: "exams" }],
+	});
+}
+
+/** Adds the kit to theirs, and returns its first item as a tool. */
+async function addOfferKit(ctx: MutationCtx): Promise<Id<"memory_items">> {
+	const added = await ctx.runMutation(api.kits.install.add, {
+		kitId: await offerKit(ctx),
+		source: "shelf",
+	});
+	const install =
+		added.ok && (await ctx.db.get("kit_installs", added.installId));
+	const toolId = install ? install.items[0]?.toolId : undefined;
+	if (!toolId) {
+		throw new ConvexError("Couldn't add the kit: is KITS_ENABLED off?");
+	}
+	return toolId;
+}
+
+/**
+ * Seed a ready check-in whose not-good answer offers a kit item (#1251): their
+ * own copy of a team kit, its first item kept as what fits.
+ */
+export const seedKitOffer = mutation({
+	args: {},
+	handler: async (ctx) => {
+		assertDevToolsEnabled();
+		const { profile } = await requireAuth(ctx);
+		const toolId = await addOfferKit(ctx);
+		const now = Date.now();
+		await ctx.db.insert("follow_up_cards", {
+			cardText:
+				"A couple of days ago you let something heavy out here. How's it sitting now?",
+			createdAt: now,
+			emotionalProfileId: profile._id,
+			escalationDerived: false,
+			fittingTools: [toolId],
+			readyAt: now,
+			sessionId: await clearForSeedCard(ctx, profile._id),
+			status: "ready",
+			tier: "standard",
+			workflowId: `qa-seed-${now}` as WorkflowId,
+		});
+		return null;
+	},
+	returns: v.null(),
+});
+
+/** Bring back the check-in after a kit item they were offered, without the wait. */
+export const bringBackKitOffer = mutation({
+	args: {},
+	handler: async (ctx) => {
+		assertDevToolsEnabled();
+		const { profile } = await requireAuth(ctx);
+		const card = await openExperiment(ctx, profile._id);
+		if (!card) {
+			throw new ConvexError("No kit item has been offered");
+		}
+		await ctx.db.patch("follow_up_cards", card._id, {
+			readyAt: Date.now(),
+			status: "ready",
+		});
+		return null;
+	},
+	returns: v.null(),
+});
+
 /**
  * Seed a `ready` check-in about a told job interview whose day is over, plus
  * two told, named tools for What helped? to offer. The tools are not embedded.
@@ -822,8 +928,11 @@ export const seedEventCheckIn = mutation({
  * card its check-in opens, with Don't check in about this. No push is sent.
  */
 export const seedMomentCheckIn = mutation({
-	args: {},
-	handler: async (ctx) => {
+	args: {
+		/** Its Nervous answer offers an item from their own copy of a kit (#1252). */
+		offersKitItem: v.optional(v.literal(true)),
+	},
+	handler: async (ctx, { offersKitItem }) => {
 		assertDevToolsEnabled();
 		const { profile } = await requireAuth(ctx);
 		await clearForSeedCard(ctx, profile._id);
@@ -867,6 +976,11 @@ export const seedMomentCheckIn = mutation({
 		const cardId = outreach && (await openEventCheckInCard(ctx, outreach));
 		if (!cardId) {
 			throw new ConvexError("Memory is off: no moment check-in to seed");
+		}
+		if (offersKitItem) {
+			await ctx.db.patch("follow_up_cards", cardId, {
+				fittingTools: [await addOfferKit(ctx)],
+			});
 		}
 		await ctx.db.patch("outreach", outreachId, {
 			followUpId: cardId,

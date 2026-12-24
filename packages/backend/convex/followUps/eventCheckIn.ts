@@ -14,6 +14,7 @@ import { checkInDueAt, plusDays } from "../memory/eventPolicy";
 import {
 	anchoredChain,
 	anchoredMoment,
+	anchoredTool,
 	type MemoryAccess,
 	memoryAccess,
 	reachableItem,
@@ -51,7 +52,7 @@ export function dayAfterQuestion(name: string | undefined): string {
 	return name ? `How did ${name} go?` : "How did it go?";
 }
 
-type CheckIn = NonNullable<
+export type CheckIn = NonNullable<
 	Extract<Doc<"outreach">["moment"], { kind: "memory_item" }>["checkIn"]
 >;
 
@@ -186,6 +187,79 @@ export async function markCheckInSent(
 export const returnsOnOpen = (card: Doc<"follow_up_cards">): boolean =>
 	card.status === "pending" && card.checkInSentAt !== undefined;
 
+/** A new event check-in's card, before it's made. */
+type NewCheckInCard = Omit<
+	Doc<"follow_up_cards">,
+	"_creationTime" | "_id" | "createdAt" | "readyAt"
+>;
+
+/**
+ * The card this check-in opens (#1249): one already open on the same event and
+ * day, or the fields of the one it makes and the cards that gives way to.
+ * Writes nothing, so the push's hint can read it ahead (#1252).
+ */
+export async function checkInCard(
+	ctx: QueryCtx,
+	access: MemoryAccess,
+	item: Doc<"memory_items">,
+	checkIn: CheckIn,
+	now: number
+): Promise<
+	| { open: Doc<"follow_up_cards"> }
+	| { fields: NewCheckInCard; open: null; replaces: Doc<"follow_up_cards">[] }
+> {
+	const cards = await openCardsOn(ctx, access, item, checkIn.date, now);
+	const open =
+		cards.find((c) => c.origin === undefined) ??
+		cards.find((c) => c.checkInKind === checkIn.kind);
+	if (open) {
+		return { open };
+	}
+	const { emotionalProfileId } = item;
+	const profile = await ctx.db.get("emotional_profiles", emotionalProfileId);
+	const plus = profile !== null && (await hasPremium(ctx, profile));
+	return {
+		fields: {
+			anchorDate: checkIn.date,
+			anchorItemId: item._id,
+			anchorKind: "event",
+			...questionsOf(item, checkIn.kind, plus),
+			checkInKind: checkIn.kind,
+			emotionalProfileId,
+			escalationDerived: false,
+			origin: "event_check_in",
+			status: "ready",
+			tier: "standard",
+		},
+		open: null,
+		replaces: cards.filter(
+			(c) => c.checkInKind === "day_of" && checkIn.kind === "day_after"
+		),
+	};
+}
+
+/**
+ * What the push's hint fitted to this same card (#1252), so opening it needn't
+ * search again: those still theirs, since a kit may have gone while it waited.
+ */
+async function hintedFit(
+	ctx: QueryCtx,
+	{ emotionalProfileId, kitHint }: Doc<"outreach">,
+	now: number
+): Promise<Pick<Doc<"follow_up_cards">, "fittingTools">> {
+	if (!kitHint) {
+		return {};
+	}
+	const access = await memoryAccess(ctx, emotionalProfileId, "followUp");
+	const held: Id<"memory_items">[] = [];
+	for (const id of kitHint) {
+		if (await anchoredTool(ctx, access, id, now)) {
+			held.push(id);
+		}
+	}
+	return held.length > 0 ? { fittingTools: held } : {};
+}
+
 /**
  * The card an event check-in opens as it's delivered, made or reused: an
  * open card already on the same event and day (a session's) is the one it
@@ -215,48 +289,25 @@ export async function openEventCheckInCard(
 	if (!item) {
 		return null;
 	}
-	const open = await openCardsOn(ctx, access, item, checkIn.date, now);
-	const reused = open.find((c) => c.origin === undefined);
-	if (reused) {
-		// Left as it is, pending or not. Once the check-in is sent it carries
-		// the mark, and the return then comes from `markReturn` (named or not)
-		// or `markShown`, with no same-sitting gap. An ignored push leaves it
-		// to its own workflow's nudges and expiry.
-		return reused._id;
+	const card = await checkInCard(ctx, access, item, checkIn, now);
+	if (card.open) {
+		// A session's is left as it is, pending or not. Once the check-in is sent
+		// it carries the mark, and the return then comes from `markReturn` (named
+		// or not) or `markShown`, with no same-sitting gap. An ignored push leaves
+		// it to its own workflow's nudges and expiry.
+		return card.open._id;
 	}
 	// The morning after makes its own card: an unanswered one from the
 	// morning of gives way to it.
-	for (const card of open) {
-		if (card.origin === "event_check_in") {
-			if (card.checkInKind === checkIn.kind) {
-				return card._id;
-			}
-			if (card.checkInKind === "day_of" && checkIn.kind === "day_after") {
-				await ctx.db.patch("follow_up_cards", card._id, {
-					status: "superseded",
-				});
-				await collapseCard(ctx, card._id);
-			}
-		}
+	for (const { _id } of card.replaces) {
+		await ctx.db.patch("follow_up_cards", _id, { status: "superseded" });
+		await collapseCard(ctx, _id);
 	}
-	const profile = await ctx.db.get(
-		"emotional_profiles",
-		outreach.emotionalProfileId
-	);
-	const plus = profile !== null && (await hasPremium(ctx, profile));
 	const cardId = await ctx.db.insert("follow_up_cards", {
-		anchorDate: checkIn.date,
-		anchorItemId: item._id,
-		anchorKind: "event",
-		...questionsOf(item, checkIn.kind, plus),
-		checkInKind: checkIn.kind,
+		...card.fields,
+		...(await hintedFit(ctx, outreach, now)),
 		createdAt: now,
-		emotionalProfileId: outreach.emotionalProfileId,
-		escalationDerived: false,
-		origin: "event_check_in",
 		readyAt: now,
-		status: "ready",
-		tier: "standard",
 	});
 	await ctx.scheduler.runAt(
 		windowEndsAt(

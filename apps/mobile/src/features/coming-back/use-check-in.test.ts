@@ -6,23 +6,37 @@
  * answered elsewhere first, so Talk mustn't carry the check-in as this one.
  * And an event check-in's card from its push (#1249): Checking in, and a
  * moment's Don't check in about this.
+ * And a kit item offered (#1251): it counts once shown, and leaving without
+ * taking it passes on it, once.
  */
 import type { Id } from "@xolace/backend/dataModel";
 import { getFunctionName } from "convex/server";
 import { router } from "expo-router";
 import { act } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import { toast } from "@/components/shared/toast";
+import { FIXTURE_KIT_OFFER } from "@/lib/kit-offer/fixture-kit-offer";
+import { offerHref } from "@/lib/kit-offer/kit-offer";
 import { renderHook } from "@/lib/test/mount-hook";
 import type { CheckInAnswer, WaitingCard } from "./coming-back-model";
 import { CHECK_IN, NEXT_STEP } from "./copy";
 import { useCheckInData } from "./use-check-in";
 
+// Files in a worker share loaded modules, which keep the mocks they loaded with:
+// `useKitOffer` is mounted by two of them, so each starts from none and leaves none.
+vi.hoisted(() => vi.resetModules());
+afterAll(() => {
+	vi.resetModules();
+});
+
 const backend = vi.hoisted(() => ({
 	answered: {} as Record<string, unknown>,
 	called: [] as [string, unknown][],
+	nextStep: undefined as unknown,
 	outcome: "accepted" as unknown,
 	params: {} as Record<string, string>,
+	/** Whether the server lets a kit item stand as it's shown. */
+	stands: true,
 	/** The waiting cards, newest first. */
 	waiting: [] as WaitingCard[],
 }));
@@ -30,7 +44,11 @@ const backend = vi.hoisted(() => ({
 vi.mock("convex/react", () => ({
 	useMutation: (ref: never) => (args: unknown) => {
 		backend.called.push([getFunctionName(ref), args]);
-		return Promise.resolve(backend.outcome);
+		return Promise.resolve(
+			getFunctionName(ref) === "kits/experimentCard:shown"
+				? backend.stands
+				: backend.outcome
+		);
 	},
 	useQuery: (ref: never, args: { cardId?: string } | "skip") => {
 		if (args === "skip") {
@@ -48,6 +66,9 @@ vi.mock("convex/react", () => ({
 				null
 			);
 		}
+		if (name === "followUps/nextStep:get") {
+			return backend.nextStep;
+		}
 		// A card from You's Follow-ups with no anchor: its mirror's answers.
 		return name === "followUps/waiting:getAnchor" ? null : undefined;
 	},
@@ -63,6 +84,7 @@ vi.mock("expo-router", () => ({
 	},
 	useLocalSearchParams: () => backend.params,
 }));
+vi.mock("@sentry/react-native", () => ({ captureException: vi.fn() }));
 vi.mock("posthog-react-native", () => ({
 	usePostHog: () => ({ capture: vi.fn() }),
 }));
@@ -114,8 +136,10 @@ describe("useCheckInData", () => {
 	afterEach(() => {
 		backend.answered = {};
 		backend.called = [];
+		backend.nextStep = undefined;
 		backend.outcome = "accepted";
 		backend.params = {};
+		backend.stands = true;
 		backend.waiting = [];
 		vi.clearAllMocks();
 	});
@@ -147,6 +171,62 @@ describe("useCheckInData", () => {
 
 		expect(router.navigate).toHaveBeenCalledWith("/talk");
 		expect(toast).toHaveBeenCalledWith(NEXT_STEP.talk.unsaved);
+	});
+
+	/** Answered Harder, with a kit item offered on the next step. */
+	const offeredKitItem = () => {
+		backend.params = { cardId: "card_c", tier: "standard" };
+		backend.nextStep = { kitItem: FIXTURE_KIT_OFFER };
+		const hook = renderHook(() => useCheckInData(), undefined);
+		act(() => {
+			hook.result().actions.pick(HARDER);
+		});
+		return hook;
+	};
+	const told = (what: "dismiss" | "shown") =>
+		backend.called.filter(([name]) => name === `kits/experimentCard:${what}`);
+	const FROM = { cardId: "card_c", moment: "next_step" };
+
+	it("counts a kit item once it's shown, and Not now passes on it once", () => {
+		const hook = offeredKitItem();
+		hook.rerender(undefined);
+		const { installId, itemKey } = FIXTURE_KIT_OFFER;
+		expect(told("shown").map(([, args]) => args)).toEqual([
+			{ from: FROM, installId, itemKey },
+		]);
+
+		act(() => {
+			hook.result().actions.close();
+			hook.result().actions.leaving();
+		});
+		expect(told("dismiss").map(([, args]) => args)).toEqual([{ from: FROM }]);
+		hook.unmount();
+	});
+
+	it("taking the kit item opens its kit there, and isn't passing on it", () => {
+		const hook = offeredKitItem();
+		act(() => {
+			hook.result().actions.tryKitItem();
+			hook.result().actions.leaving();
+		});
+		expect(router.navigate).toHaveBeenCalledWith(offerHref(FIXTURE_KIT_OFFER));
+		expect(told("dismiss")).toEqual([]);
+		hook.unmount();
+	});
+
+	it("takes a kit item down once it's refused, and a tap as it goes opens nothing", async () => {
+		backend.stands = false;
+		const hook = offeredKitItem();
+		expect(hook.result().state.nextStep?.kitItem).toEqual(FIXTURE_KIT_OFFER);
+		const tapped = hook.result().actions;
+		await act(async () => {
+			await Promise.resolve();
+		});
+		expect(hook.result().state.nextStep).toBeNull();
+
+		act(() => tapped.tryKitItem());
+		expect(router.navigate).not.toHaveBeenCalled();
+		hook.unmount();
 	});
 
 	it("opens a second answered card on its own answer's step", () => {

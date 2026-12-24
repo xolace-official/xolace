@@ -11,7 +11,9 @@ import type {
 	ResolveSource,
 	userResponseValidator,
 } from "../followUps/resolve";
+import type { MakerType } from "../kits/validators";
 import { hasPremium } from "../lib/premium";
+import { type ToolItemKind, toolOrigin } from "../memory/analytics";
 import { posthog } from "../posthog";
 import type { WebhookDrift } from "./telegram/bot";
 import type {
@@ -58,12 +60,18 @@ interface OutreachEvents {
 		/** "Don't check in about this": the moment declined as it closed. */
 		declined?: true;
 		escalation_derived: boolean;
+		/** What the asked tool opens; with `tool_origin`, on a tool anchor only. */
+		item_kind?: ToolItemKind;
+		/** The kit a kit tool came from: coarse, never which. */
+		kit_source?: "shelf" | "link_only";
+		maker_type?: MakerType;
 		nudge_channel: OutreachChannel | "none";
 		origin?: "event_check_in";
 		plan: Plan;
 		response: Infer<typeof userResponseValidator>;
 		surface: ResolveSource;
 		tier: FollowUpTier;
+		tool_origin?: "own" | "kit";
 	};
 	outreach_delivery: {
 		channel: OutreachChannel;
@@ -75,6 +83,11 @@ interface OutreachEvents {
 	outreach_routed: {
 		channel?: OutreachChannel;
 		intent: OutreachIntent;
+		/**
+		 * An event check-in queued as a push with the kit hint (#1252). Not that
+		 * the hint was said: sending may drop it, or fall back to Telegram.
+		 */
+		kit_hint?: true;
 		outcome: "routed" | "deferred" | "suppressed" | "no_channel";
 		passed_event?: "named" | "unnamed";
 		suppressed_by?: "escalation" | "dormancy" | "rate_limit";
@@ -113,12 +126,16 @@ export const OUTREACH_EVENT_KEYS = {
 		"check_in_kind",
 		"declined",
 		"escalation_derived",
+		"item_kind",
+		"kit_source",
+		"maker_type",
 		"nudge_channel",
 		"origin",
 		"plan",
 		"response",
 		"surface",
 		"tier",
+		"tool_origin",
 	],
 	outreach_delivery: [
 		"channel",
@@ -130,6 +147,7 @@ export const OUTREACH_EVENT_KEYS = {
 	outreach_routed: [
 		"channel",
 		"intent",
+		"kit_hint",
 		"outcome",
 		"passed_event",
 		"suppressed_by",
@@ -203,7 +221,12 @@ export async function captureRouted(
 	},
 	outcome:
 		| { kind: "suppressed"; reason: SuppressedReason }
-		| { channel: OutreachChannel; kind: "queued"; deferred: boolean }
+		| {
+				channel: OutreachChannel;
+				kind: "queued";
+				deferred: boolean;
+				kitHint: boolean;
+		  }
 ): Promise<void> {
 	const passedEvent = input.provenance?.passedEvent;
 	const base = {
@@ -215,6 +238,7 @@ export async function captureRouted(
 		await captureOutreach(ctx, "outreach_routed", input.emotionalProfileId, {
 			...base,
 			channel: outcome.channel,
+			...(outcome.kitHint && { kit_hint: true as const }),
 			outcome: outcome.deferred ? "deferred" : "routed",
 		});
 		return;
@@ -290,9 +314,10 @@ export async function captureResolved(
 		anchorKind: AnchorKind;
 		declined?: boolean;
 		response: Infer<typeof userResponseValidator>;
+		tool?: Doc<"memory_items"> | null;
 	}
 ): Promise<void> {
-	const { anchorAnswer, anchorKind, declined, response } = answer;
+	const { anchorAnswer, anchorKind, declined, response, tool } = answer;
 	await captureOutreach(
 		ctx,
 		"follow_up_resolved",
@@ -310,6 +335,7 @@ export async function captureResolved(
 			response,
 			surface,
 			tier: card.tier,
+			...(tool && anchorKind === "tool" ? await toolOrigin(ctx, tool) : {}),
 		})
 	);
 }

@@ -281,6 +281,8 @@ const pageFields = {
 	installed: v.optional(
 		v.object({
 			installId: v.id("kit_installs"),
+			/** "Don't suggest from this kit" is on (#1251). */
+			offersOff: v.optional(v.literal(true)),
 			/** Items they removed from their copy and can add back, by key (#1236). */
 			removed: v.optional(v.array(v.string())),
 			tools: v.array(installedToolValidator),
@@ -597,6 +599,7 @@ export const get = query({
 				? {
 						installed: {
 							installId: install._id,
+							...(install.offersOff ? { offersOff: true as const } : {}),
 							removed: removed?.canComeBack,
 							tools: await installedTools(ctx, { install, kit, version }, now),
 						},

@@ -12,6 +12,7 @@ const GLYPH = { chevron: 13, icon: 16 } as const;
 
 /** One row of a check-in's next step: a place, their tool, Talk, Let it out. */
 export function StepRow({
+	tag,
 	title,
 	sub,
 	icon,
@@ -20,6 +21,8 @@ export function StepRow({
 	onPress,
 	testID,
 }: {
+	/** A line over the title: "One thing to try". */
+	tag?: string;
 	title: string;
 	sub: string;
 	icon: IconName;
@@ -37,12 +40,13 @@ export function StepRow({
 	]);
 	return (
 		<PressScale
-			accessibilityLabel={`${title}. ${sub}`}
+			accessibilityLabel={`${tag ? `${tag}. ` : ""}${title}. ${sub}`}
 			accessibilityRole="button"
 			accessibilityState={{ busy }}
 			className={cn(
 				"min-h-15.5 flex-row items-center gap-3 px-3.5 py-1.5",
-				care ? "bg-danger-wash" : "bg-surface-secondary"
+				care ? "bg-danger-wash" : "bg-surface-secondary",
+				tag && "py-2.5"
 			)}
 			disabled={busy}
 			haptic={Presets.System.selection}
@@ -57,6 +61,11 @@ export function StepRow({
 				/>
 			</View>
 			<View className="flex-1 gap-px">
+				{tag ? (
+					<AppText color="accentInk" variant="caption" weight="semibold">
+						{tag}
+					</AppText>
+				) : null}
 				<AppText
 					color={care ? "dangerInk" : "foreground"}
 					style={TITLE}

@@ -13,6 +13,7 @@ const NEW_FIELDS = [
 	"exploreUsesSessions",
 	"hiddenProfileCards",
 	"quoteBackground",
+	"suggestFromKits",
 ] as const satisfies readonly (keyof Doc<"preferences">)[];
 
 const row = (user: SeededUser) =>
@@ -30,6 +31,7 @@ const row = (user: SeededUser) =>
 	});
 
 async function setAll(user: SeededUser) {
+	await user.t.mutation(api.preferences.update, { suggestFromKits: false });
 	await seedQuoteBackgrounds(user.root);
 	await user.t.mutation(api.preferences.profileCards.setHidden, {
 		card: "rank",

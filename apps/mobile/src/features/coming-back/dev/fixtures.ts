@@ -18,6 +18,7 @@ export const FIXTURE_TOOL_ANCHOR: NonNullable<WaitingCard["anchor"]> = {
 		{ answer: "helped", label: "It helped", response: "lighter" },
 		{ answer: "a_little", label: "A little", response: "lighter" },
 		{ answer: "not_this_time", label: "Not this time", response: "still_here" },
+		{ answer: "heavier", label: "Felt worse after", response: "heavier" },
 		{
 			answer: "didnt_get_to_it",
 			label: "Didn't get to it",

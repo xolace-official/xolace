@@ -230,6 +230,11 @@ describe("the rewrite after extraction", () => {
 					response: "still_here",
 				},
 				{
+					answer: "heavier",
+					label: "Felt worse after",
+					response: "heavier",
+				},
+				{
 					answer: "didnt_get_to_it",
 					label: "Didn't get to it",
 					response: "still_here",

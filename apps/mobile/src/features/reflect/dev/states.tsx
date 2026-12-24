@@ -1,4 +1,5 @@
 import type { DevState } from "@/dev/dev-state";
+import { FIXTURE_KIT_OFFER } from "@/lib/kit-offer/fixture-kit-offer";
 import { COPY } from "../copy";
 import { waitError } from "../reflect-model";
 import { reflect } from "./fixture-reflect";
@@ -186,6 +187,11 @@ export const devStates: readonly DevState[] = [
 		id: "where-next-dark",
 		title: "Where next, dark",
 		...reflect({ ...SENT, stage: "next", theme: "dark" }),
+	},
+	{
+		id: "where-next-kit-item",
+		title: "Where next: one thing to try from their kit (#1251)",
+		...reflect({ ...SENT, kitOffer: FIXTURE_KIT_OFFER, stage: "next" }),
 	},
 	{
 		id: "gave-up-next",

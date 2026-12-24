@@ -298,6 +298,28 @@ export const setTimer = mutation({
 });
 
 /**
+ * "Don't suggest from this kit" and back (#1251). It stops only what Xolace
+ * offers unasked: the kit still opens, and Talk still finds it when asked.
+ */
+export const setOffers = mutation({
+	args: { installId: v.id("kit_installs"), on: v.boolean() },
+	handler: async (ctx, { installId, on }) => {
+		const { profile } = await requireAuth(ctx);
+		const install = kitsEnabled()
+			? await ctx.db.get("kit_installs", installId)
+			: null;
+		if (install?.emotionalProfileId !== profile._id) {
+			return closed;
+		}
+		await ctx.db.patch("kit_installs", installId, {
+			offersOff: on ? undefined : true,
+		});
+		return done;
+	},
+	returns: itemChangeResult,
+});
+
+/**
  * Fill or change a reach out slot (#1190): from one of their own people (a
  * told `person` memory item, by id), or a phone contact, which stays on the
  * phone: the server keeps only "filled on a device" and that install's

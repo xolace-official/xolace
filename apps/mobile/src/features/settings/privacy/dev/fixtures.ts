@@ -18,6 +18,7 @@ export const PRIVACY_ACTIONS: Privacy["actions"] = {
 	setMemory: ignore,
 	setReceiveLetters: ignore,
 	setShare: ignore,
+	setSuggestFromKits: ignore,
 };
 
 type State = Privacy["state"];
@@ -39,6 +40,7 @@ export const PRIVACY_TOP: State = {
 	receiveLetters: false,
 	retention: "indefinite",
 	share: false,
+	suggest: true,
 };
 
 export const PRIVACY_MEMORY_OFF_SHARE_ON: State = {

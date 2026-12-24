@@ -95,7 +95,9 @@ Literal unions:
   `kindling_ready`, `domain_unlock`, `achievement`. `affirmation` is no longer an
   intent but `provenance.affirmation`; `streak_milestone` is dead.
 - **`suppressedReason`:** `rate_limit`, `escalation_active` (also used for the 72 h crisis
-  hold), `user_inactive`, `toggle_off`, `no_channel`, `account_deleted`.
+  hold), `user_inactive`, `toggle_off`, `no_channel`, `account_deleted`,
+  `waits_its_turn` (a kit offer's check-in, behind a session's own follow-up; #1251). The
+  rest are in `outreach/validators.ts`.
 - **`revokedReason`:** `user_app`, `user_telegram`, `relinked`, `blocked`,
   `unreachable`, `account_deleted`.
 - **Channel ineligibility reasons** (computed, not stored; used by `listChannels` and
@@ -573,9 +575,9 @@ PostHog or the admin view.
   |---|---|
   | `channel_linked` | `channel`, `relink`, `plan`, `source` (`settings \| offer_card`) |
   | `channel_unlinked` | `channel`, `reason`, `days_linked` |
-  | `outreach_routed` | `intent`, `tier?`, `outcome` (`routed \| deferred \| suppressed \| no_channel`), `channel?`, `suppressed_by?` (`escalation \| dormancy \| rate_limit`), `passed_event?` (`named \| unnamed`: a gentle return asking how a told event went, never the event; [#1113](https://github.com/xolace-official/xolace/issues/1113)) |
+  | `outreach_routed` | `intent`, `tier?`, `outcome` (`routed \| deferred \| suppressed \| no_channel`), `channel?`, `suppressed_by?` (`escalation \| dormancy \| rate_limit`), `passed_event?` (`named \| unnamed`: a gentle return asking how a told event went, never the event; [#1113](https://github.com/xolace-official/xolace/issues/1113)), `kit_hint?` (`true`: queued as a push with the kit hint, not that the hint was said: sending drops it when the offer no longer stands or no device left can draw one, and Telegram never has it; [#1252](https://github.com/xolace-official/xolace/issues/1252)) |
   | `outreach_delivery` | `channel`, `intent`, `status` (`delivered \| failed`), `error_kind?`, `is_fallback` |
-  | `follow_up_resolved` | `surface` (`app \| telegram`), `nudge_channel` (`push \| telegram \| none`), `response`, `tier`, `escalation_derived`, `plan`, `anchor_kind` (`mirror \| tool`), `anchor_answer?` (the anchor's answer, when one was given; #1103, tool answers #1104), `origin?` (`event_check_in`: the card an event check-in opened; #1249), `check_in_kind?` (`day_of \| day_after \| moment`, with `origin`), `declined?` (`true`: "Don't check in about this" closed it, declining the moment; a close from You stays a plain `dismissed`) |
+  | `follow_up_resolved` | `surface` (`app \| telegram`), `nudge_channel` (`push \| telegram \| none`), `response`, `tier`, `escalation_derived`, `plan`, `anchor_kind` (`mirror \| tool`), `anchor_answer?` (the anchor's answer, when one was given; #1103, tool answers #1104, `heavier` on a tool #1251), `tool_origin?`, `item_kind?`, `maker_type?`, `kit_source?` (a check-in about a tool; #1251), `origin?` (`event_check_in`: the card an event check-in opened; #1249), `check_in_kind?` (`day_of \| day_after \| moment`, with `origin`), `declined?` (`true`: "Don't check in about this" closed it, declining the moment; a close from You stays a plain `dismissed`) |
   | `check_in_event_moved` | `days_moved` (from the old day to the new), `version` (`before \| after`, as it showed), `nudge_planned` (a nudge will go for the new day), `tier`, `escalation_derived`, `plan`; never the event or its day ([#1111](https://github.com/xolace-official/xolace/issues/1111)) |
   | `telegram_inbound` | `kind` (`tap \| text`), `outcome` (`ai_reply \| cap_reached \| stale_card \| stranger`), `plan`; not sent for a crisis text |
 

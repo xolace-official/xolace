@@ -14,6 +14,7 @@ App (`apps/mobile/src/lib/kit-analytics.ts`, called only from data hooks):
 | Event | When | Properties |
 |---|---|---|
 | `kit_page_opened` | a kit's page shows a kit, on the shelf or shared by link, once per kit per visit; not to its own maker | `from` (shelf, link, installed), `kit_source` (shelf, link_only), `maker_type` (team, xolacer, partner, user) |
+| `kit_suggestions_switched` | they turned Xolace's own offers from kits on or off (#1251); not while their plan is still loading | `scope` (all: Settings; one_kit: a kit's menu), `on`, `plan` (free, plus) |
 | `kit_link_shared` | the phone's share sheet passed a kit's link on (closing the sheet sends nothing; Android can't tell the two apart) | `kit_source` (shelf, link_only), `own_kit` (they made it) |
 
 Server (`packages/backend/convex/kits/analytics.ts`, `convex/memory/analytics.ts`):
@@ -25,6 +26,9 @@ Server (`packages/backend/convex/kits/analytics.ts`, `convex/memory/analytics.ts
 | `kit_submitted` | `kits.review.submit` sends a kit for review (#1244); refused, taken back or decided sends nothing | none |
 | `kit_uninstalled` | `kits.install.uninstall` takes an installed copy (not the maker's own) | `days_installed` (under_1, 1_to_6, 7_to_29, 30_to_89, 90_plus), `kit_source`, `maker_type` |
 | `tool_used` | `memory.tools.markUsed` marks a tool used on finishing its content, for every tool; nothing with memory off | `origin` (own, kit), `item_kind` (exercise, track, read, xolacer, piece, vent, reflection, plain), `signal`, `plan` (free, plus), `from_stress_experiment`, plus `kit_source` and `maker_type` on kit tools |
+| `stress_experiment_offered` | `kits.experimentCard.shown`: an unasked kit item is on screen, once per offer (#1251) | `moment` (next_step, solo_path, event_check_in, moment_check_in; the last two #1252), `item_kind`, `maker_type`, `kit_source`, `plan` |
+| `stress_experiment_ended` | that offer's one end | `how` (answered: its check-in; dismissed: passed on, or its check-in closed; lapsed: not answered in time, the item gone, or memory off), `tried` (they finished it since), `answer` when answered (helped, a_little, not_this_time, heavier, didnt_get_to_it) |
+| `follow_up_resolved` | as for any follow-up (`docs/plan/outreach-layer.md`) | on a check-in about a tool, also `tool_origin` (own, kit), and for a kit's `item_kind`, `maker_type`, `kit_source` |
 
 Web, a kit's public page only (`apps/web/src/features/kit-page/kit-page-analytics.ts`):
 
@@ -40,16 +44,14 @@ the page's address (it holds the share id) and the referrer included.
 `signal` is the finish that marked it: `exercise_finished`, `read_finished` (a read
 finished, or Lantern's "helped"), `track_listened` (past the listen threshold), `xolacer_requested`,
 `vent_finished` (heard), `reflection_mirrored`, and later `timer_done`, `reached_out`,
-`did_it`. Opening an item never sends it. `from_stress_experiment` is false until stress
-experiments (#1244) derive it.
+`did_it`. Opening an item never sends it. `from_stress_experiment` is worked out
+on the server: the tool is the item of their open **stress experiment**. Account and
+data deletion end an open one without an event.
 
 **Plus:** no new event. A free user's track from a kit item opens the paywall on the
 `kit_item` surface (its line: the kit's steps are theirs either way), with
 `plus_upsell_tapped`/`_shown` with `surface: kit_item`; `library_paywall_shown`/`_tapped`
 carry `origin: kit_item` when the reader was opened from a kit item.
-
-The other server events #1223 settles (`stress_experiment_offered` …) are added here by
-the tickets that send them.
 
 ## Dashboard
 
@@ -64,3 +66,8 @@ the tickets that send them.
   over the same weeks.
 - **Kit use:** people with a `tool_used` where `origin = kit` ÷ weekly active users; the
   own-tools baseline is the same with `origin = own`.
+- **Offers taken:** `stress_experiment_ended` where `tried` ÷ `stress_experiment_offered`,
+  broken down by `how`; by `moment` or `item_kind` on the offered side only.
+- **Did it help:** `stress_experiment_ended` where `how = answered`, broken down by `answer`.
+  Watch `heavier`.
+- **Offers turned off:** `kit_suggestions_switched` where `on = false`, broken down by `scope`.

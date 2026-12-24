@@ -39,6 +39,7 @@ const FIXTURE_DEFAULTS: FixtureState = {
 	error: null,
 	flash: { line: -1, n: 0 },
 	heavy: false,
+	kitOffer: null,
 	landN: 0,
 	late: false,
 	liftN: 0,

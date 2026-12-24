@@ -7,13 +7,15 @@ import { rateLimiter } from "../lib/rateLimits";
 import { routingOrder } from "../outreach/channels";
 import { emailStateOf } from "../outreach/email/state";
 import {
-	channelIneligibility,
 	ESCALATION_HOLD_MS,
-	isDormant,
 	lastTelegramCrisisAt,
 	latestHeldEscalation,
-	loadNotifications,
 	openEscalationCard,
+} from "../outreach/escalationHold";
+import {
+	channelIneligibility,
+	isDormant,
+	loadNotifications,
 } from "../outreach/router";
 import { DAILY_REPLY_CAP } from "../outreach/telegram/caps";
 import {
@@ -54,7 +56,8 @@ const adminSuppressedReasonValidator = v.union(
 	v.literal("moment_seen"),
 	v.literal("memory_gone"),
 	v.literal("moment_passed"),
-	v.literal("came_back")
+	v.literal("came_back"),
+	v.literal("waits_its_turn")
 );
 
 const channelEntryValidator = v.object({

@@ -1,7 +1,7 @@
 import { PushNotifications } from "@convex-dev/expo-push-notifications";
 import { components, internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
-import type { MutationCtx } from "../_generated/server";
+import type { MutationCtx, QueryCtx } from "../_generated/server";
 import {
 	classifyPushDevice,
 	decidePushHistoryPrune,
@@ -149,7 +149,7 @@ export async function prunePushDeviceHistory(
 }
 
 export async function profilePushDevices(
-	ctx: MutationCtx,
+	ctx: QueryCtx,
 	emotionalProfileId: Id<"emotional_profiles">
 ) {
 	return await ctx.db
@@ -207,6 +207,8 @@ export async function sendPushToProfile(
 	ctx: MutationCtx,
 	args: {
 		emotionalProfileId: Id<"emotional_profiles">;
+		/** The body for a device whose build can draw a kit item (#1252). */
+		kitItemBody?: string;
 		notification: Notification;
 	}
 ): Promise<number> {
@@ -235,7 +237,10 @@ export async function sendPushToProfile(
 	const ids = await pushNotifications.sendPushNotificationBatch(ctx, {
 		allowUnregisteredTokens: true,
 		notifications: live.map((device) => ({
-			notification: args.notification,
+			notification:
+				args.kitItemBody && device.canShowKitItem
+					? { ...args.notification, body: args.kitItemBody }
+					: args.notification,
 			userId: device._id,
 		})),
 	});

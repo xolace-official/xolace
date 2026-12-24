@@ -4,6 +4,7 @@ import { FixtureCheckIn } from "./fixture-check-in";
 import {
 	FIXTURE_NEXT_STEP,
 	FIXTURE_NEXT_STEP_AGAIN,
+	FIXTURE_NEXT_STEP_KIT_ITEM,
 	FIXTURE_NEXT_STEP_TALK,
 	FIXTURE_NEXT_STEP_UNNAMED,
 	FIXTURE_WHAT_HELPED,
@@ -110,6 +111,10 @@ export const ANCHORED = {
 	toolHelped: anchored("Tool check-in: It helped", {
 		anchor: FIXTURE_TOOL_ANCHOR,
 		picked: "lighter",
+	}),
+	toolKitItem: anchored("Check-in: Not yet, one thing to try from their kit", {
+		nextStep: FIXTURE_NEXT_STEP_KIT_ITEM,
+		picked: "still_here",
 	}),
 	toolNotThisTime: anchored("Tool check-in: Not this time, their next tool", {
 		anchor: FIXTURE_TOOL_ANCHOR,

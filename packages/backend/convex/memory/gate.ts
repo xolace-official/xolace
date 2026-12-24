@@ -1479,7 +1479,9 @@ export async function toolUsedBetween(
 	ctx: QueryCtx,
 	access: MemoryAccess,
 	from: number,
-	to: number
+	to: number,
+	/** Uses that aren't the caller's to credit. */
+	skip: (tool: Doc<"memory_items">) => Promise<boolean>
 ): Promise<Doc<"memory_items"> | null> {
 	const used = await ctx.db
 		.query("memory_items")
@@ -1493,7 +1495,11 @@ export async function toolUsedBetween(
 		.take(TOOL_SEARCH);
 	const now = Date.now();
 	for (const item of used) {
-		if (item.type === "tool" && (await itemInReach(ctx, access, item, now))) {
+		if (
+			item.type === "tool" &&
+			(await itemInReach(ctx, access, item, now)) &&
+			!(await skip(item))
+		) {
 			return item;
 		}
 	}
@@ -1823,10 +1829,12 @@ async function fittingLanes(
 	};
 }
 
+/** Their tools that fit this text, best first; `clearly` leaves out the weak fits. */
 export async function fittingTools(
 	ctx: ActionCtx,
 	access: MemoryAccess,
-	text: string
+	text: string,
+	{ clearly = false }: { clearly?: boolean } = {}
 ): Promise<Id<"memory_items">[]> {
 	if (!access.personalMemory) {
 		return [];
@@ -1858,7 +1866,7 @@ export async function fittingTools(
 			lane.hits,
 			2 * TOOL_POOL
 		);
-		return ranked.map((t) => t.id);
+		return ranked.filter((t) => !(clearly && t.weak)).map((t) => t.id);
 	} catch (error) {
 		console.error("memory tool fit failed", error);
 		return [];
@@ -2403,7 +2411,7 @@ export interface AdminFollowUp {
 	anchorItem: AdminItem | null;
 	card: Omit<
 		Doc<"follow_up_cards">,
-		"anchorQuestion" | "anchorQuestionAfter" | "cardText"
+		"anchorQuestion" | "anchorQuestionAfter" | "cardText" | "stressExperiment"
 	>;
 	outcomes: {
 		event: Doc<"memory_outcome_events">;
@@ -2578,6 +2586,7 @@ async function keptFollowUps(
 			anchorQuestion,
 			anchorQuestionAfter,
 			cardText,
+			stressExperiment,
 			...rest
 		} = card;
 		const anchorItem = await judge(card.anchorItemId);

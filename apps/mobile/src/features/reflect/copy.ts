@@ -75,6 +75,8 @@ export const COPY = {
 		thatsIt: "That's it",
 	},
 	next: {
+		/** The tile that replaces "Sit with this" when a kit item is offered (#1251). */
+		kitItem: (name: string) => `Try ${name}`,
 		mirrorLabel: "THE MIRROR",
 		paths: [
 			{

@@ -111,6 +111,8 @@ export const preferencesTables = {
 		spaceName: v.optional(v.string()),
 
 		spaceNamePromptDismissed: v.optional(v.boolean()),
+		/** Whether Xolace may offer a kit item unasked (#1251); missing is on. */
+		suggestFromKits: v.optional(v.boolean()),
 		talkDirectness: v.optional(talkDirectnessValidator),
 		talkLook: v.optional(talkLookValidator),
 		talkNameAsked: v.optional(v.boolean()),

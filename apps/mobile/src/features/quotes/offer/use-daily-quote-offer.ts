@@ -3,7 +3,7 @@ import { useMutation, useQuery } from "convex/react";
 import { usePostHog } from "posthog-react-native";
 import { useEffect, useState } from "react";
 import { deviceTimezone, preparePushDelivery } from "@/lib/push-delivery";
-import { getPushPermissionState } from "@/lib/push-token";
+import { getPushPermissionState, PUSH_BUILD } from "@/lib/push-token";
 import { usePreferenceMutation } from "@/lib/use-preference-mutation";
 import { QUOTE_COPY } from "../copy";
 import {
@@ -53,7 +53,8 @@ export function useDailyQuoteOffer() {
 		}
 		return preparePushDelivery(
 			prefs?.notifications.enabled === true,
-			(pushToken) => registerToken({ autoEnable: false, pushToken })
+			(pushToken) =>
+				registerToken({ ...PUSH_BUILD, autoEnable: false, pushToken })
 		).then(async (readiness): Promise<string | null> => {
 			if (readiness === "blocked") {
 				return QUOTE_COPY.dailyQuote.blocked;

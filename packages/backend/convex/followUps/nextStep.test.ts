@@ -248,9 +248,8 @@ describe("the tool a not-good answer offers", () => {
 		);
 		expect(await nextStep(cardId, "helped")).toBeNull();
 		expect(await nextStep(cardId, "a_little")).toBeNull();
-		expect(await nextStep(cardId, "heavier")).toMatchObject({
-			tool: { askedAbout: false, id: walk },
-		});
+		// "Felt worse after" (#1251): the same tool isn't offered back.
+		expect(await nextStep(cardId, "heavier")).toEqual({});
 	});
 
 	it("after a feeling answer on a tool check-in (Telegram before the reveal) is the mirror's", async () => {
