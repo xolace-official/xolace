@@ -1,4 +1,5 @@
 import { type Infer, v } from "convex/values";
+import type { Doc } from "../_generated/dataModel";
 import { madeState } from "../kits/mine";
 import { neverShared } from "../kits/neverShared";
 import { liveCarriesTakenDown } from "../kits/takenWords";
@@ -31,7 +32,10 @@ const remixRowValidator = v.object({
 	state: v.string(),
 });
 
-/** Newest first. `complete` is false past either cap: then some aren't shown. */
+/**
+ * Newest first. `complete` is false past either cap: then some aren't shown, and
+ * past the read cap those that show may not be the newest.
+ */
 export const list = adminQuery({
 	args: { kitId: v.string() },
 	handler: async (ctx, args) => {
@@ -40,6 +44,8 @@ export const list = adminQuery({
 		if (!kitId) {
 			return { complete: true, remixes };
 		}
+		const found: Doc<"kits">[] = [];
+		let complete = true;
 		let read = 0;
 		// Newest id first, so the kits made from nothing come last: it stops there.
 		for await (const remix of ctx.db
@@ -50,32 +56,42 @@ export const list = adminQuery({
 				break;
 			}
 			read += 1;
-			if (read > REMIXES_READ || remixes.length === REMIXES_SHOWN) {
-				return { complete: false, remixes };
+			if (read > REMIXES_READ) {
+				complete = false;
+				break;
 			}
-			const direct = remix.remixOfKitId === kitId;
 			if (
-				!(direct || remix.ancestorKitIds?.includes(kitId)) ||
-				neverShared(remix)
+				(remix.remixOfKitId === kitId ||
+					remix.ancestorKitIds?.includes(kitId)) &&
+				!neverShared(remix)
 			) {
-				continue;
-			}
-			const version = await staffLiveVersion(ctx, remix);
-			if (version) {
-				remixes.push({
-					...((await liveCarriesTakenDown(ctx, remix))
-						? { carries: true as const }
-						: {}),
-					credit: remix.credit,
-					direct,
-					id: remix._id,
-					makerType: remix.makerType,
-					name: version.name,
-					state: await madeState(ctx, remix),
-				});
+				found.push(remix);
 			}
 		}
-		return { complete: true, remixes };
+		// The index runs by the kit each was made from, then its shelf: not by age.
+		found.sort((a, b) => b._creationTime - a._creationTime);
+		for (const remix of found) {
+			const version = await staffLiveVersion(ctx, remix);
+			if (!version) {
+				continue;
+			}
+			if (remixes.length === REMIXES_SHOWN) {
+				complete = false;
+				break;
+			}
+			remixes.push({
+				...((await liveCarriesTakenDown(ctx, remix))
+					? { carries: true as const }
+					: {}),
+				credit: remix.credit,
+				direct: remix.remixOfKitId === kitId,
+				id: remix._id,
+				makerType: remix.makerType,
+				name: version.name,
+				state: await madeState(ctx, remix),
+			});
+		}
+		return { complete, remixes };
 	},
 	returns: v.object({
 		complete: v.boolean(),

@@ -18,7 +18,7 @@ import { stateLabel } from "./kits-model";
  * The kits made from this one (#1248), each a link to its own page: what to look
  * at by hand after a takedown, which takes what it finds of it from them. None
  * its maker never shared, as on the Kits list. Nothing shows for a kit nobody
- * made one from.
+ * made one from, unless not every kit could be looked at: then it says so.
  */
 export function KitRemixes({ kitId }: { kitId: string }) {
 	const { isAuthenticated } = useConvexAuth();
@@ -26,7 +26,7 @@ export function KitRemixes({ kitId }: { kitId: string }) {
 		api.admin.kitRemixes.list,
 		isAuthenticated ? { kitId } : "skip"
 	);
-	if (!found || found.remixes.length === 0) {
+	if (!found || (found.complete && found.remixes.length === 0)) {
 		return null;
 	}
 	return (
@@ -35,6 +35,12 @@ export function KitRemixes({ kitId }: { kitId: string }) {
 				<CardTitle>Kits made from it</CardTitle>
 			</CardHeader>
 			<CardContent className="flex flex-col gap-4">
+				{found.remixes.length === 0 ? (
+					<p className="type-small text-ink-muted">
+						None found, but there were too many kits to look at them all: there
+						may be some.
+					</p>
+				) : null}
 				<ul className="flex flex-col gap-3">
 					{found.remixes.map((remix) => (
 						<li className="flex flex-col gap-1" key={remix.id}>
@@ -56,7 +62,7 @@ export function KitRemixes({ kitId }: { kitId: string }) {
 						</li>
 					))}
 				</ul>
-				{found.complete ? null : (
+				{found.complete || found.remixes.length === 0 ? null : (
 					<p className="type-small text-ink-muted">
 						There are more than these: only the newest show.
 					</p>

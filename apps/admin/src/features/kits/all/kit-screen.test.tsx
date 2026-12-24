@@ -359,4 +359,17 @@ describe("the kits made from a kit", () => {
 
 		expect(screen.queryByText("Kits made from it")).toBeNull();
 	});
+
+	it("say so when none were found but not every kit could be looked at", () => {
+		server.remixes = { complete: false, remixes: [] };
+		renderKit({});
+
+		expect(screen.getByText("Kits made from it")).toBeTruthy();
+		expect(
+			screen.getByText("there may be some", { exact: false })
+		).toBeTruthy();
+		expect(
+			screen.queryByText("only the newest show", { exact: false })
+		).toBeNull();
+	});
 });
