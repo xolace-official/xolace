@@ -39,6 +39,7 @@ export function Field({
 					placeholder={placeholder}
 					placeholderTextColorClassName="accent-subtle"
 					ref={ref}
+					returnKeyType="done"
 					value={value}
 				/>
 			</View>

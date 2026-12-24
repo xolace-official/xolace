@@ -225,8 +225,10 @@ older piece.
   Give the kit's callers both.
 - **Third-party components with `className`** come from `styled.ts` (`LinearGradient`,
   `Image`, `BlurView`), wrapped once.
-- **Keyboard:** `useKeyboardLift` / `useLiftStyle` or `KeyboardSpacer` keep a bar 12 pt over
-  the keyboard; `useKeyboardShown` for layout that switches.
+- **Keyboard:** what sits over the keyboard keeps `KEYBOARD_GAP` (12 pt), from the kit, never a
+  local number: `KeyboardForm` for a scrolling form and its footer, `useSheetBottom` in a
+  `fitSheet`, `useKeyboardLift` / `useLiftStyle` or `KeyboardSpacer` for any other bar;
+  `useKeyboardShown` for layout that switches.
 - **Toast rule:** `toast()` counts as a backend side effect (`feature-shape.ts`), so in a ported
   folder only `use-*.ts` calls it.
 - **Before first use:** a kit file nothing imports yet is a knip `entry` (`knip.jsonc`) and

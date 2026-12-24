@@ -105,6 +105,7 @@ export function ContentSheet({
 								onChangeText={setSearch}
 								placeholder={COPY.search}
 								placeholderTextColorClassName="accent-subtle"
+								returnKeyType="search"
 								value={search}
 							/>
 						) : null}

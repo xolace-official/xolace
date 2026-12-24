@@ -15,6 +15,7 @@ import {
 } from "stream-chat-expo";
 import {
 	CHANNEL_ROOT_PROPS,
+	COMPOSER_TUCK,
 	minimalMessageActions,
 	SUPPORTED_REACTIONS,
 	TEXT_ONLY_CAPABILITIES,
@@ -64,7 +65,7 @@ export function ChannelMessages({ channel }: { channel: StreamChannel }) {
 						hasCommands={false}
 						hasFilePicker={false}
 						hasImagePicker={false}
-						keyboardVerticalOffset={headerOffset}
+						keyboardVerticalOffset={headerOffset + COMPOSER_TUCK}
 						messageActions={(params) =>
 							minimalMessageActions(params, noFlag).filter(
 								(action) => action.actionType !== "flagMessage"

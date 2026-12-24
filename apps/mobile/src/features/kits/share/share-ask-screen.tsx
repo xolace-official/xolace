@@ -4,11 +4,13 @@ import { AppText } from "@/components/shared/app-text";
 import { CtaButton } from "@/components/shared/cta-button";
 import { useScheme } from "@/design/scheme";
 import { BODY_MAX_SCALE } from "@/design/type";
+import { useSheetBottom } from "@/lib/keyboard/use-sheet-bottom";
 import { KIT_SUBMIT } from "../submit/copy";
 import { KIT_SHARE } from "./copy";
 import { useShareAskScreen } from "./share-ask-data";
 
 const COPY = KIT_SHARE.sheet;
+const BOTTOM = 24;
 
 /** The first name shown on the kit, asked for once. */
 function NameField() {
@@ -102,11 +104,16 @@ function WordingNote() {
 export function ShareAskScreen() {
 	const { actions, state } = useShareAskScreen();
 	const { ask, busy, fix, ready } = state;
+	const bottom = useSheetBottom(BOTTOM);
 	const { agreeAndSend, line, send } = fix ? KIT_SHARE.sheetFix : COPY;
 	const label = ask.piece ? agreeAndSend : send;
 	const sending = fix ? KIT_SUBMIT.sending : KIT_SHARE.getting;
 	return (
-		<View className="gap-5 px-gutter pt-8 pb-6" testID="kit-share-sheet">
+		<View
+			className="gap-5 px-gutter pt-8"
+			style={bottom}
+			testID="kit-share-sheet"
+		>
 			<View className="gap-2">
 				<AppText accessibilityRole="header" center variant="headline">
 					{COPY.title}

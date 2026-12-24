@@ -1,11 +1,11 @@
 import { KIT_REVIEW } from "@xolace/backend/shared";
 import { Stack } from "expo-router";
 import { useState } from "react";
-import { ScrollView, View } from "react-native";
-import { KeyboardAvoidingView } from "react-native-keyboard-controller";
+import { View } from "react-native";
 import { AppText } from "@/components/shared/app-text";
 import { CtaButton } from "@/components/shared/cta-button";
 import { useHeaderOptions } from "@/lib/header-options";
+import { KeyboardForm } from "@/lib/keyboard/keyboard-form";
 import { NO_AUTOCAPTURE } from "@/lib/no-autocapture";
 import { WordsField } from "../make/item/words-field";
 import { ShareCare } from "../share/share-care";
@@ -24,33 +24,9 @@ export function AppealScreen() {
 			<Stack.Screen
 				options={{ ...useHeaderOptions("small"), title: APPEAL.title }}
 			/>
-			<KeyboardAvoidingView
-				automaticOffset
-				behavior="padding"
-				style={{ flex: 1 }}
-			>
-				<ScrollView
-					contentContainerClassName="gap-5 px-gutter pt-4 pb-8"
-					contentInsetAdjustmentBehavior="automatic"
-					keyboardShouldPersistTaps="handled"
-					pointerEvents={sending ? "none" : "auto"}
-					testID="kit-appeal"
-				>
-					<AppText color="muted" variant="callout">
-						{APPEAL.line}
-					</AppText>
-					<WordsField
-						autoFocus
-						example={APPEAL.note.example}
-						hint={APPEAL.note.hint}
-						label={APPEAL.note.label}
-						max={KIT_REVIEW.appealNoteMaxChars}
-						onChange={setNote}
-						testID="kit-appeal-note"
-						value={note}
-					/>
-				</ScrollView>
-				<View className="bg-background px-gutter pt-3 pb-safe-offset-3">
+			<KeyboardForm
+				contentClassName="gap-5 px-gutter pt-4 pb-8"
+				footer={
 					<CtaButton
 						busy={sending}
 						disabled={sending || note.trim() === ""}
@@ -58,8 +34,25 @@ export function AppealScreen() {
 						onPress={() => send(note)}
 						testID="kit-appeal-send"
 					/>
-				</View>
-			</KeyboardAvoidingView>
+				}
+				pointerEvents={sending ? "none" : "auto"}
+				testID="kit-appeal"
+			>
+				<AppText color="muted" variant="callout">
+					{APPEAL.line}
+				</AppText>
+				<WordsField
+					autoFocus
+					example={APPEAL.note.example}
+					hint={APPEAL.note.hint}
+					label={APPEAL.note.label}
+					max={KIT_REVIEW.appealNoteMaxChars}
+					onChange={setNote}
+					returnKey="newline"
+					testID="kit-appeal-note"
+					value={note}
+				/>
+			</KeyboardForm>
 			<ShareCare share={{ care, closeCare }} />
 		</View>
 	);

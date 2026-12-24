@@ -1,8 +1,20 @@
-import { TextInput, View } from "react-native";
+import { TextInput, type TextInputProps, View } from "react-native";
+import { KeyboardController } from "react-native-keyboard-controller";
 import { AppText } from "@/components/shared/app-text";
 import { useScheme } from "@/design/scheme";
 import { BODY_MAX_SCALE } from "@/design/type";
 import { MAKE_KIT } from "../copy";
+
+/** What Return does: on to the next field, put the keyboard away, or a new line. */
+const RETURN_KEY = {
+	done: { returnKeyType: "done", submitBehavior: "blurAndSubmit" },
+	newline: {},
+	next: {
+		onSubmitEditing: () => KeyboardController.setFocusTo("next"),
+		returnKeyType: "next",
+		submitBehavior: "submit",
+	},
+} as const satisfies Record<string, TextInputProps>;
 
 /** A labelled field with an example in it and a line saying what it's for. */
 export function WordsField({
@@ -13,6 +25,7 @@ export function WordsField({
 	max,
 	onChange,
 	optional,
+	returnKey = "done",
 	testID,
 	value,
 }: {
@@ -23,6 +36,7 @@ export function WordsField({
 	max: number;
 	onChange: (words: string) => void;
 	optional?: boolean;
+	returnKey?: keyof typeof RETURN_KEY;
 	testID?: string;
 	value: string;
 }) {
@@ -54,6 +68,7 @@ export function WordsField({
 					placeholderTextColorClassName="accent-subtle"
 					testID={testID}
 					value={value}
+					{...RETURN_KEY[returnKey]}
 				/>
 			</View>
 			{hint ? (

@@ -1,5 +1,5 @@
 import { Stack } from "expo-router";
-import { ActivityIndicator, ScrollView, View } from "react-native";
+import { ActivityIndicator, View } from "react-native";
 import {
 	Footnote,
 	Rows,
@@ -16,6 +16,10 @@ import { ItemRow } from "@/features/remember/list/item-row";
 import { MoreRow } from "@/features/remember/list/more-row";
 import { useRememberScreen } from "@/features/remember/remember-data";
 import { useHeaderOptions } from "@/lib/header-options";
+import { KeyboardForm } from "@/lib/keyboard/keyboard-form";
+
+/** Save and Cancel, under the words being corrected. */
+const CORRECT_BUTTONS = 72;
 
 /**
  * What Xolace remembers (#1080): the memory items it keeps, grouped, each marked as theirs or
@@ -38,12 +42,11 @@ export function RememberScreen() {
 					<ActivityIndicator className="flex-1" testID="remember-loading" />
 				</Loading>
 			) : (
-				<ScrollView
+				<KeyboardForm
 					className="bg-background"
-					contentContainerClassName="pt-1 pb-10"
-					contentInsetAdjustmentBehavior="automatic"
-					keyboardShouldPersistTaps="handled"
+					contentClassName="pt-1 pb-10"
 					testID="remember-screen"
+					underField={CORRECT_BUTTONS}
 				>
 					{list.personalMemory ? null : (
 						<EmptyState
@@ -84,7 +87,7 @@ export function RememberScreen() {
 					{list.personalMemory ? <ForgetTopicRow /> : null}
 					<ForgottenRows rows={list.forgotten} />
 					<DoNotRecordRows rows={list.doNotRecord} />
-				</ScrollView>
+				</KeyboardForm>
 			)}
 		</>
 	);

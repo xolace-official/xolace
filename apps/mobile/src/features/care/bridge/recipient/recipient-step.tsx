@@ -4,11 +4,8 @@ import {
 } from "@xolace/backend/shared";
 import { useRef } from "react";
 import { type TextInputInstance, View } from "react-native";
-import {
-	KeyboardAwareScrollView,
-	KeyboardStickyView,
-} from "react-native-keyboard-controller";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
+import Animated from "react-native-reanimated";
 import { AppText } from "@/components/shared/app-text";
 import { BackButton } from "@/components/shared/back-button";
 import { CtaButton } from "@/components/shared/cta-button";
@@ -25,9 +22,15 @@ import { COPY } from "@/features/care/bridge/copy";
 import { Chips } from "@/features/care/bridge/recipient/chips";
 import { Field } from "@/features/care/bridge/recipient/field";
 import { playSoftPress } from "@/lib/haptics";
+import { KEYBOARD_GAP } from "@/lib/keyboard/keyboard-lift-math";
+import {
+	useKeyboardLift,
+	useLiftStyle,
+} from "@/lib/keyboard/use-keyboard-lift";
 
 const CLOSE: IconName = { android: "close", ios: "xmark" };
-const KEYBOARD_GAP = 110;
+// The bar under the form, and room to see the line being typed over it.
+const BAR_ROOM = 110;
 const FOCUS_DELAY_MS = 50;
 const isRelationship = (s: string): s is Relationship =>
 	(RELATIONSHIPS as readonly string[]).includes(s);
@@ -49,7 +52,7 @@ export function RecipientStep() {
 	const { state, actions } = useBridgeScreen();
 	const { name, relationship, addressTerm } = state.recipient;
 	const addressRef = useRef<TextInputInstance | null>(null);
-	const insets = useSafeAreaInsets();
+	const liftStyle = useLiftStyle(useKeyboardLift());
 
 	// Picking a relationship (not un-picking it) moves on to the address field, which
 	// mounts with the pick: hence the beat before focusing it.
@@ -71,7 +74,7 @@ export function RecipientStep() {
 				/>
 			</View>
 			<KeyboardAwareScrollView
-				bottomOffset={KEYBOARD_GAP}
+				bottomOffset={KEYBOARD_GAP + BAR_ROOM}
 				className="flex-1"
 				contentContainerClassName="gap-6 px-4 pt-4 pb-6"
 				keyboardDismissMode="interactive"
@@ -133,7 +136,7 @@ export function RecipientStep() {
 					</View>
 				) : null}
 			</KeyboardAwareScrollView>
-			<KeyboardStickyView offset={{ closed: 0, opened: insets.bottom }}>
+			<Animated.View style={liftStyle}>
 				<View className="gap-1.5 bg-background px-4 pt-2 pb-safe-or-4">
 					<CtaButton
 						disabled={!canWrite(name)}
@@ -143,7 +146,7 @@ export function RecipientStep() {
 					/>
 					<QuotaHint />
 				</View>
-			</KeyboardStickyView>
+			</Animated.View>
 		</View>
 	);
 }
