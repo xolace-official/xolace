@@ -163,6 +163,7 @@ const SAMPLE_ARGS: Record<string, Record<string, unknown>> = {
 	"admin/kitTakedowns:takeDown": { kitId: "1kits", reason: "illegal" },
 	"admin/kitWatch:list": {
 		kind: "crisis",
+		now: 0,
 		paginationOpts: { cursor: null, numItems: 1 },
 	},
 	"admin/letters:decide": { decision: "dismiss", reviewId: "1letter_reviews" },

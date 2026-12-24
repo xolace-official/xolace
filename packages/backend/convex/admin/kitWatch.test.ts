@@ -1,6 +1,6 @@
 // @vitest-environment edge-runtime
 import type { WorkflowId } from "@convex-dev/workflow";
-import type { FunctionArgs } from "convex/server";
+import type { FunctionArgs, FunctionReturnType } from "convex/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
@@ -17,6 +17,8 @@ import {
 	setUp,
 } from "../kits/review.helpers";
 import type { WatchKind } from "../kits/validators";
+import { flagCrisis, type SaidOfCrisis } from "../kits/watch";
+import { WEEK_MS, weekStartUtc } from "../lib/cohortCard";
 import { expectCode, seedSession } from "../test/fixtures.helpers";
 import { asNewUser, type SeededUser } from "../test/harness.helpers";
 import type { FakeRagEntry } from "../test/mocks.helpers";
@@ -71,13 +73,27 @@ afterEach(() => {
 	vi.unstubAllEnvs();
 });
 
-const watch = async (u: SeededUser, kind: WatchKind, n?: number) =>
+const watch = async (
+	u: SeededUser,
+	kind: WatchKind,
+	{ n, now = Date.now() }: { n?: number; now?: number } = {}
+) =>
 	(
 		await admin(u, n).query(api.admin.kitWatch.list, {
 			kind,
+			now,
 			paginationOpts: { cursor: null, numItems: 50 },
 		})
 	).page;
+
+/** The crisis rows as they're shown once this week has ended. */
+async function crises(u: SeededUser, n?: number) {
+	const now = Date.now();
+	vi.setSystemTime(weekStartUtc(now) + WEEK_MS);
+	const rows = await watch(u, "crisis", { n });
+	vi.setSystemTime(now);
+	return rows;
+}
 
 const copyOf = async (u: SeededUser, kitId: Id<"kits">) => {
 	const copy = await u.root.run((ctx) =>
@@ -136,6 +152,7 @@ describe("who may read it", () => {
 		const { maker } = await setUp();
 		const args = {
 			kind: "crisis" as const,
+			now: NOW,
 			paginationOpts: { cursor: null, numItems: 50 },
 		};
 		await expectCode(
@@ -245,10 +262,10 @@ describe("a crisis near a stress experiment", () => {
 		const { copy, sessionId } = await offered(u);
 		wait(2 * HOUR);
 		const eventId = await crisis(u);
-		expect(await watch(u, "crisis")).toEqual([]);
+		expect(await crises(u)).toEqual([]);
 
 		await sweep(u);
-		const rows = await watch(u, "crisis");
+		const rows = await crises(u);
 		expect(rows).toEqual([
 			{
 				cases: 1,
@@ -287,12 +304,12 @@ describe("a crisis near a stress experiment", () => {
 		await crisis(u);
 		await sweep(u);
 		await sweep(u);
-		expect(await watch(u, "crisis")).toMatchObject([{ cases: 1 }]);
+		expect(await crises(u)).toMatchObject([{ cases: 1 }]);
 
 		wait(HOUR);
 		await crisis(other);
 		await sweep(u);
-		expect(await watch(u, "crisis")).toMatchObject([{ cases: 2 }]);
+		expect(await crises(u)).toMatchObject([{ cases: 2 }]);
 	});
 
 	type Offer = NonNullable<Doc<"follow_up_cards">["stressExperiment"]>;
@@ -336,10 +353,7 @@ describe("a crisis near a stress experiment", () => {
 		await crisis(u);
 		await crisis(other);
 		await sweep(u);
-		expect(await watch(u, "crisis")).toMatchObject([
-			{ cases: 1 },
-			{ cases: 1 },
-		]);
+		expect(await crises(u)).toMatchObject([{ cases: 1 }, { cases: 1 }]);
 	});
 
 	it("goes by the crisis nearest the offer", async () => {
@@ -353,9 +367,7 @@ describe("a crisis near a stress experiment", () => {
 			);
 		}
 		await sweep(u);
-		expect(await watch(u, "crisis")).toMatchObject([
-			{ cases: 1, gap: "under_6h" },
-		]);
+		expect(await crises(u)).toMatchObject([{ cases: 1, gap: "under_6h" }]);
 	});
 
 	it("goes by when a session's crisis was, not when the session began", async () => {
@@ -369,7 +381,7 @@ describe("a crisis near a stress experiment", () => {
 		wait(30 * HOUR);
 		await crisis(u, later);
 		await sweep(u);
-		expect(await watch(u, "crisis")).toEqual([]);
+		expect(await crises(u)).toEqual([]);
 	});
 
 	it("says when the crisis came first in the session it was offered on", async () => {
@@ -380,7 +392,7 @@ describe("a crisis near a stress experiment", () => {
 			ctx.db.patch("escalation_events", eventId, { createdAt: NOW - HOUR })
 		);
 		await sweep(u);
-		expect(await watch(u, "crisis")).toMatchObject([
+		expect(await crises(u)).toMatchObject([
 			{ crisisFirst: true, gap: "same_session" },
 		]);
 	});
@@ -397,7 +409,7 @@ describe("a crisis near a stress experiment", () => {
 		wait(10 * DAY);
 		await crisis(u, first);
 		await sweep(u);
-		expect(await watch(u, "crisis")).toMatchObject([
+		expect(await crises(u)).toMatchObject([
 			{ gap: "same_session", item: "Cold water" },
 		]);
 	});
@@ -441,7 +453,7 @@ describe("a crisis near a stress experiment", () => {
 		await crisis(other);
 		await crisis(u, sessionId);
 		await sweep(u);
-		expect(await watch(u, "crisis")).toHaveLength(2);
+		expect(await crises(u)).toHaveLength(2);
 	});
 
 	it.each([
@@ -453,7 +465,7 @@ describe("a crisis near a stress experiment", () => {
 		wait(after);
 		await crisis(u);
 		await sweep(u);
-		expect(await watch(u, "crisis")).toMatchObject(rows);
+		expect(await crises(u)).toMatchObject(rows);
 	});
 
 	it.each([
@@ -469,7 +481,7 @@ describe("a crisis near a stress experiment", () => {
 			})
 		);
 		await sweep(u);
-		expect(await watch(u, "crisis")).toMatchObject(rows);
+		expect(await crises(u)).toMatchObject(rows);
 	});
 
 	it("in the same session counts however long after", async () => {
@@ -478,7 +490,7 @@ describe("a crisis near a stress experiment", () => {
 		wait(10 * DAY);
 		await crisis(u, sessionId);
 		await sweep(u);
-		expect(await watch(u, "crisis")).toMatchObject([
+		expect(await crises(u)).toMatchObject([
 			{ cases: 1, crisisFirst: false, gap: "same_session" },
 		]);
 	});
@@ -492,7 +504,7 @@ describe("a crisis near a stress experiment", () => {
 			await seedSession(u.root, u.profileId, { createdAt: Date.now() })
 		);
 		await sweep(u);
-		expect(await watch(u, "crisis")).toEqual([]);
+		expect(await crises(u)).toEqual([]);
 	});
 
 	it.each([
@@ -510,7 +522,7 @@ describe("a crisis near a stress experiment", () => {
 				...fields,
 			});
 			await sweep(u);
-			expect(await watch(u, "crisis")).toHaveLength(rows);
+			expect(await crises(u)).toHaveLength(rows);
 		}
 	);
 
@@ -521,7 +533,7 @@ describe("a crisis near a stress experiment", () => {
 			ctx.db.patch("sessions", sessionId, { safeguardLevel: "crisis" })
 		);
 		await sweep(u);
-		expect(await watch(u, "crisis")).toMatchObject([{ gap: "same_session" }]);
+		expect(await crises(u)).toMatchObject([{ gap: "same_session" }]);
 	});
 
 	it.each([
@@ -539,7 +551,7 @@ describe("a crisis near a stress experiment", () => {
 				})
 			);
 			await sweep(u);
-			expect(await watch(u, "crisis")).toMatchObject(rows);
+			expect(await crises(u)).toMatchObject(rows);
 		}
 	);
 
@@ -557,12 +569,12 @@ describe("a crisis near a stress experiment", () => {
 		wait(HOUR);
 		await crisis(maker);
 		await sweep(maker);
-		expect(await watch(maker, "crisis")).toEqual([]);
+		expect(await crises(maker)).toEqual([]);
 
 		await crisis(other);
 		await sweep(maker);
-		expect(await watch(maker, "crisis")).toHaveLength(1);
-		expect(await watch(maker, "crisis", 1)).toEqual([]);
+		expect(await crises(maker)).toHaveLength(1);
+		expect(await crises(maker, 1)).toEqual([]);
 	});
 
 	it.each<[string, (u: SeededUser, copy: Doc<"kit_installs">) => unknown]>([
@@ -586,12 +598,12 @@ describe("a crisis near a stress experiment", () => {
 			vi.advanceTimersByTime(1);
 			await u.root.finishInProgressScheduledFunctions();
 			// Not as they did it: PostHog has when that was.
-			expect(await watch(u, "crisis")).toEqual([]);
+			expect(await crises(u)).toEqual([]);
 
 			vi.advanceTimersByTime(12 * HOUR);
 			await u.root.finishInProgressScheduledFunctions();
 			await sweep(u);
-			expect(await watch(u, "crisis")).toMatchObject([
+			expect(await crises(u)).toMatchObject([
 				{ cases: 1, gap: "under_6h", item: "Ten minutes away" },
 			]);
 		}
@@ -610,8 +622,123 @@ describe("a crisis near a stress experiment", () => {
 			}));
 		const before = await now();
 		await sweep(u);
-		expect(await watch(u, "crisis")).toHaveLength(1);
+		expect(await crises(u)).toHaveLength(1);
 		expect(await now()).toEqual(before);
+	});
+});
+
+describe("when a crisis row is shown", () => {
+	/** The Monday after `NOW`. */
+	const ENDS = WEEK + 7 * DAY;
+
+	it("isn't in the week it was flagged in, whatever time the client sends, and is from its end", async () => {
+		const u = await asNewUser();
+		await offered(u);
+		wait(HOUR);
+		await crisis(u);
+		await sweep(u);
+		vi.setSystemTime(ENDS - 1);
+		const early = await admin(u).query(api.admin.kitWatch.list, {
+			kind: "crisis",
+			now: ENDS + 7 * DAY,
+			paginationOpts: { cursor: null, numItems: 50 },
+		});
+		// An empty page with more behind it would say there was one.
+		expect(early).toMatchObject({ isDone: true, page: [] });
+
+		vi.setSystemTime(ENDS);
+		expect(await watch(u, "crisis")).toMatchObject([{ cases: 1, week: WEEK }]);
+	});
+
+	it("says nothing of a later week's, nor of a sweep that adds to its times, until that one ends", async () => {
+		const u = await asNewUser();
+		const { copy } = await offered(u);
+		wait(HOUR);
+		await crisis(u);
+		await sweep(u);
+		/** Someone else's of the same, found by that day's sweep. */
+		const another = async (n: number) => {
+			const other = await asNewUser(n, u.root);
+			await other.t.mutation(api.kits.install.add, {
+				kitId: copy.kitId,
+				source: "shelf",
+			});
+			await offerOn(
+				other,
+				await copyOf(other, copy.kitId),
+				await seedSession(u.root, other.profileId, { createdAt: Date.now() })
+			);
+			wait(HOUR);
+			await crisis(other);
+			await sweep(u);
+		};
+
+		vi.setSystemTime(ENDS + HOUR);
+		const shown = await watch(u, "crisis");
+		expect(shown).toMatchObject([{ cases: 1, week: WEEK }]);
+		await another(2);
+		expect(await watch(u, "crisis")).toEqual(shown);
+		wait(DAY);
+		await another(3);
+		expect(await watch(u, "crisis")).toEqual(shown);
+
+		vi.setSystemTime(ENDS + 7 * DAY);
+		expect(await watch(u, "crisis")).toMatchObject([
+			{ cases: 2, week: ENDS },
+			{ cases: 1, week: WEEK },
+		]);
+	});
+
+	it("comes in an order that says nothing of which was flagged first, across pages too", async () => {
+		const u = await asNewUser();
+		const copy = await install(u);
+		const second = await install(u, undefined, "Another kit");
+		const base: SaidOfCrisis = {
+			crisisFirst: false,
+			gap: "under_6h",
+			itemKey: keyOf(copy),
+			moment: "solo_path",
+		};
+		const flags: [Id<"kits">, SaidOfCrisis][] = [
+			[copy.kitId, base],
+			[copy.kitId, { ...base, crisisFirst: true }],
+			[copy.kitId, { ...base, gap: "6_to_24h" }],
+			[copy.kitId, { ...base, moment: "event_check_in" }],
+			[copy.kitId, { ...base, itemKey: keyOf(copy, 1) }],
+			[second.kitId, { ...base, itemKey: keyOf(second) }],
+		];
+		/** What's shown, a row a page, of these flagged in this order a day apart. */
+		const shownOf = async (order: typeof flags) => {
+			vi.setSystemTime(WEEK);
+			for (const [kitId, said] of order) {
+				await u.root.run((ctx) => flagCrisis(ctx, kitId, said));
+				wait(DAY);
+			}
+			vi.setSystemTime(ENDS);
+			const rows: unknown[] = [];
+			let cursor: string | null = null;
+			let done = false;
+			while (!done) {
+				const next: FunctionReturnType<typeof api.admin.kitWatch.list> =
+					await admin(u).query(api.admin.kitWatch.list, {
+						kind: "crisis",
+						now: ENDS,
+						paginationOpts: { cursor, numItems: 1 },
+					});
+				rows.push(...next.page);
+				cursor = next.continueCursor;
+				done = next.isDone;
+			}
+			await u.root.run(async (ctx) => {
+				for (const flag of await ctx.db.query("kit_watch_flags").collect()) {
+					await ctx.db.delete("kit_watch_flags", flag._id);
+				}
+			});
+			return rows;
+		};
+		const forward = await shownOf(flags);
+		expect(forward).toHaveLength(flags.length);
+		expect(await shownOf([...flags].reverse())).toEqual(forward);
 	});
 });
 
@@ -903,7 +1030,7 @@ describe("once a kit is gone", () => {
 
 		await takeDown(maker, kitId);
 		expect(await watch(maker, "heavier")).toEqual([]);
-		expect(await watch(maker, "crisis")).toHaveLength(1);
+		expect(await crises(maker)).toHaveLength(1);
 	});
 
 	it("an item's takedown drops its own count alone", async () => {

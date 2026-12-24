@@ -36,6 +36,14 @@ export function hourlyNow(now: number | undefined): number {
 	return Math.min(Math.max(now ?? server, server - HOUR_MS), server + HOUR_MS);
 }
 
+/**
+ * The client's `now`, never later than the server's: for what a query shows only
+ * once a time has passed, so a client can't see it early by sending a later one.
+ */
+export function pastNow(now: number): number {
+	return Math.min(now, Date.now());
+}
+
 const GATE_SLACK_MS = 2 * 86_400_000;
 
 export function gateNow(now: number | undefined): number {

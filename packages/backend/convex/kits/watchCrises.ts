@@ -17,8 +17,9 @@ import { flagCrisis, type SaidOfCrisis } from "./watch";
 /**
  * Finds a crisis in the same session as a stress experiment, or within a day of
  * one, for admin's Watch (#1255, #1198). Once a day, over the last few days, and
- * never as a crisis is recorded: what the app does then stays as it was, and when
- * a flag comes says nothing of the hour someone was in crisis. A flag says which
+ * never as a crisis is recorded: what the app does then stays as it was. Watch
+ * shows a flag only once its week has ended (`../admin/kitWatch.ts`), so when one
+ * comes says nothing of the day someone was in crisis. A flag says which
  * item, at what moment and roughly how long between (`./watch.ts`); that it's been
  * counted is kept on the offer's own check-in, and goes with it.
  *

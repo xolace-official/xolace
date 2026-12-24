@@ -12,6 +12,8 @@ import {
 	watchKindValidator,
 } from "../kits/validators";
 import { adminQuery } from "../lib/adminAuth";
+import { weekStartUtc } from "../lib/cohortCard";
+import { pastNow } from "../lib/queryClock";
 import { staffLiveVersion } from "./kits";
 import { staffItemNamed } from "./kitView";
 import { type AdminCtx, isMaker } from "./ownKit";
@@ -25,7 +27,9 @@ import { type AdminCtx, isMaker } from "./ownKit";
  * check-in or escalation, its time between is a band and its date a week: an exact
  * one, set beside an escalation's time, would say when they were offered the item,
  * which PostHog keeps against their profile. So `returns` below is an allow-list;
- * don't widen a crisis row.
+ * don't widen a crisis row. Nor does it show before its week has ended, or in an
+ * order that tells: the day it came, or its `cases` rose, would narrow it down as
+ * well. Someone in crisis is answered at once by the escalation, never from here.
  */
 
 const kitFields = { kitId: v.id("kits"), name: v.string() };
@@ -109,13 +113,26 @@ async function rowOf(
 	return { ...named, cases, crisisFirst, gap, kind, moment, week: flag.at };
 }
 
-/** One kind of flag, newest first, a page at a time. A page may hold fewer than asked for. */
+/**
+ * One kind of flag, newest first, a page at a time; crises only of weeks that have
+ * ended (UTC). A page may hold fewer than asked for.
+ */
 export const list = adminQuery({
-	args: { kind: watchKindValidator, paginationOpts: paginationOptsValidator },
-	handler: async (ctx, { kind, paginationOpts }) => {
+	args: {
+		kind: watchKindValidator,
+		now: v.number(),
+		paginationOpts: paginationOptsValidator,
+	},
+	handler: async (ctx, { kind, now, paginationOpts }) => {
 		const flags = await ctx.db
 			.query("kit_watch_flags")
-			.withIndex("by_kind_and_at", (q) => q.eq("kind", kind))
+			.withIndex("by_kind_and_at_and_said", (q) => {
+				const ofKind = q.eq("kind", kind);
+				// In the range, not after it: a page would say it had left some out.
+				return kind === "crisis"
+					? ofKind.lt("at", weekStartUtc(pastNow(now)))
+					: ofKind;
+			})
 			.order("desc")
 			.paginate(paginationOpts);
 		const page: WatchRow[] = [];

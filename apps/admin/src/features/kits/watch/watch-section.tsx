@@ -8,10 +8,12 @@ import type { Route } from "next";
 import Link from "next/link";
 import { type ReactNode, useId } from "react";
 import { ListTable } from "@/features/credits/list-table";
+import { useHourNow } from "@/features/shell/use-hour-now";
 import { Reading } from "../queue/reading";
 import type { RowOf, WatchKind } from "./watch-model";
 
 const PAGE_SIZE = 20;
+const DAY_MS = 86_400_000;
 
 /** One kind of flag, newest first: what it means, then its rows a page at a time. */
 export function WatchSection<K extends WatchKind>({
@@ -33,9 +35,12 @@ export function WatchSection<K extends WatchKind>({
 }) {
 	const id = useId();
 	const { isAuthenticated } = useConvexAuth();
+	const hour = useHourNow();
+	// The UTC day is enough to tell a week has ended, and keeps the loaded pages.
+	const now = hour - (hour % DAY_MS);
 	const { loadMore, results, status } = usePaginatedQuery(
 		api.admin.kitWatch.list,
-		isAuthenticated ? { kind } : "skip",
+		isAuthenticated ? { kind, now } : "skip",
 		{ initialNumItems: PAGE_SIZE }
 	);
 	// The query answers with the kind it was asked for.

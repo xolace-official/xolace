@@ -434,10 +434,20 @@ export const kitsTables = {
 
 	/**
 	 * What admin's Watch flags (#1255), one row a flag (`./watch.ts`). A crisis one
-	 * names no person, session, check-in or escalation, by id or otherwise.
+	 * names no person, session, check-in or escalation, by id or otherwise. Its
+	 * index goes on through all it says, so no two of a week come in the order they
+	 * were flagged in, which would say the day.
 	 */
 	kit_watch_flags: defineTable(watchFlagValidator)
-		.index("by_kind_and_at", ["kind", "at"])
+		.index("by_kind_and_at_and_said", [
+			"kind",
+			"at",
+			"kitId",
+			"itemKey",
+			"moment",
+			"gap",
+			"crisisFirst",
+		])
 		.index("by_kitId_and_kind_and_at", ["kitId", "kind", "at"]),
 
 	/**

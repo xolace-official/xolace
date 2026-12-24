@@ -132,8 +132,11 @@ Never built in PostHog, where nothing about a crisis belongs
 (`.agents/rules/analytics.md`). Admin's **Watch** (`/kits/watch`,
 `packages/backend/convex/kits/watch.ts`) flags them from Convex: banned content found on
 the shelf, a crisis in the same session as a stress experiment or within 24 hours of one,
-an upheld report of a shelf kit, and an item 3 or more people felt worse after. Crises are
-looked for once a day.
+an upheld report of a shelf kit, and an item 3 or more people felt worse after.
+
+Crises are shown weekly: a week's appear once it has ended (UTC), so nobody can tell which
+day one was. That's on purpose later than the "same day" of #1198. Escalations handle the
+person at the time; Watch looks for an item that keeps showing up.
 
 ### Reviews
 

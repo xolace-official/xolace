@@ -55,7 +55,8 @@ against prod or staging.
   (`useQueryNow(DAY_MS)`), or `useQueryUtcDay()` when the server buckets by the
   UTC day; page it with `useStablePaginatedQuery`. A `now` that decides what a
   query lets the caller see (the free timeline's window) goes through `gateNow`,
-  so a client can't widen it by sending an old one.
+  so a client can't widen it by sending an old one; through `pastNow` when a later
+  one would.
 
 ## Data access
 

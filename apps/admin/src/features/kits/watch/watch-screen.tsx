@@ -31,7 +31,7 @@ export function WatchScreen() {
 			</PageHeader>
 
 			<WatchSection
-				about={`Someone was in crisis in the same session as a stress experiment, or within ${KIT_WATCH.crisisWithinHours} hours of one. Checked once a day. It never says who, and the times are kept rough so nobody can work it out: please don't look for them in Escalations.`}
+				about={`Someone was in crisis in the same session as a stress experiment, or within ${KIT_WATCH.crisisWithinHours} hours of one. A week's are shown once it has ended (Sunday, UTC), so this is never the place to find someone who needs help now: Escalations is. It never says who, and the times are kept rough so nobody can work it out: please don't match these to Escalations.`}
 				cellsOf={(row) => [
 					itemName(row.item),
 					MOMENT_LABEL[row.moment],

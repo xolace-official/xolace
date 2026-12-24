@@ -126,7 +126,10 @@ export type SaidOfCrisis = Pick<
 	"crisisFirst" | "gap" | "itemKey" | "moment"
 >;
 
-/** One more crisis near an offer: on the week's row that says the same, or a new one. */
+/**
+ * One more crisis near an offer: on the week's row that says the same, or a new one.
+ * Always this week's, so a week that has ended, and is shown, never changes.
+ */
 export async function flagCrisis(
 	ctx: MutationCtx,
 	kitId: Id<"kits">,
