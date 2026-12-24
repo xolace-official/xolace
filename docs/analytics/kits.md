@@ -26,7 +26,7 @@ Server (`packages/backend/convex/kits/analytics.ts`, `convex/memory/analytics.ts
 | `kit_submitted` | `kits.review.submit` sends a kit for review (#1244); refused, taken back or decided sends nothing | none |
 | `kit_uninstalled` | `kits.install.uninstall` takes an installed copy (not the maker's own) | `days_installed` (under_1, 1_to_6, 7_to_29, 30_to_89, 90_plus), `kit_source`, `maker_type` |
 | `tool_used` | `memory.tools.markUsed` marks a tool used on finishing its content, for every tool; nothing with memory off | `origin` (own, kit), `item_kind` (exercise, track, read, xolacer, piece, vent, reflection, plain), `signal`, `plan` (free, plus), `from_stress_experiment`, plus `kit_source` and `maker_type` on kit tools |
-| `stress_experiment_offered` | `kits.experimentCard.shown`: an unasked kit item is on screen, once per offer (#1251) | `moment` (next_step, solo_path), `item_kind`, `maker_type`, `kit_source`, `plan` |
+| `stress_experiment_offered` | `kits.experimentCard.shown`: an unasked kit item is on screen, once per offer (#1251) | `moment` (next_step, solo_path, event_check_in, moment_check_in; the last two #1252), `item_kind`, `maker_type`, `kit_source`, `plan` |
 | `stress_experiment_ended` | that offer's one end | `how` (answered: its check-in; dismissed: passed on, or its check-in closed; lapsed: not answered in time, the item gone, or memory off), `tried` (they finished it since), `answer` when answered (helped, a_little, not_this_time, heavier, didnt_get_to_it) |
 | `follow_up_resolved` | as for any follow-up (`docs/plan/outreach-layer.md`) | on a check-in about a tool, also `tool_origin` (own, kit), and for a kit's `item_kind`, `maker_type`, `kit_source` |
 
