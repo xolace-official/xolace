@@ -6,6 +6,7 @@ import type {
 } from "stream-chat-expo";
 import { messageActions as defaultMessageActions } from "stream-chat-expo";
 import { AppText } from "@/components/shared/app-text";
+import { KEYBOARD_GAP } from "@/lib/keyboard/keyboard-lift-math";
 import { REACTIONS } from "../../reactions";
 import { ChannelErrorIndicator } from "./connection-strip";
 import { ConversationMessageSystem } from "./crisis-card";
@@ -28,6 +29,9 @@ export const SUPPORTED_REACTIONS: ReactionData[] = REACTIONS.map(
 );
 
 export const TEXT_ONLY_CAPABILITIES = { uploadFile: false };
+
+/** Stream's composer keeps 16 under itself over the keyboard; this takes it to the app's gap. */
+export const COMPOSER_TUCK = KEYBOARD_GAP - 16;
 
 export const CHANNEL_ROOT_PROPS = { style: { flex: 1 } };
 

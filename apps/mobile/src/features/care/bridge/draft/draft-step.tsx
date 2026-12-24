@@ -1,9 +1,6 @@
 import { View } from "react-native";
-import {
-	KeyboardAwareScrollView,
-	KeyboardStickyView,
-} from "react-native-keyboard-controller";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
+import Animated from "react-native-reanimated";
 import { AppText } from "@/components/shared/app-text";
 import { BackButton } from "@/components/shared/back-button";
 import { CtaButton } from "@/components/shared/cta-button";
@@ -17,10 +14,16 @@ import { DraftCard } from "@/features/care/bridge/draft/draft-card";
 import { DraftLoading } from "@/features/care/bridge/draft/draft-loading";
 import { DraftNotice } from "@/features/care/bridge/draft/draft-notice";
 import { playSoftPress } from "@/lib/haptics";
+import { KEYBOARD_GAP } from "@/lib/keyboard/keyboard-lift-math";
+import {
+	useKeyboardLift,
+	useLiftStyle,
+} from "@/lib/keyboard/use-keyboard-lift";
 
 const FLUX_W = 44;
 const FLUX_H = 56;
-const KEYBOARD_GAP = 170;
+// The bar under the form, and room to see the line being typed over it.
+const BAR_ROOM = 170;
 const TITLE = { fontSize: 34, lineHeight: 38 } as const;
 
 export function DraftStep() {
@@ -28,7 +31,7 @@ export function DraftStep() {
 	const { draft } = state;
 	const name = recipientOf(state.recipient.name);
 	const loading = draft.status === "loading";
-	const insets = useSafeAreaInsets();
+	const liftStyle = useLiftStyle(useKeyboardLift());
 
 	return (
 		<View className="flex-1">
@@ -53,7 +56,7 @@ export function DraftStep() {
 			) : (
 				<>
 					<KeyboardAwareScrollView
-						bottomOffset={KEYBOARD_GAP}
+						bottomOffset={KEYBOARD_GAP + BAR_ROOM}
 						className="flex-1"
 						contentContainerClassName="gap-3.5 px-4 pt-3 pb-5"
 						keyboardDismissMode="interactive"
@@ -70,7 +73,7 @@ export function DraftStep() {
 						<DraftNotice />
 						<DraftCard />
 					</KeyboardAwareScrollView>
-					<KeyboardStickyView offset={{ closed: 0, opened: insets.bottom }}>
+					<Animated.View style={liftStyle}>
 						<View className="gap-1.5 bg-background px-4 pt-2 pb-safe-or-4">
 							<CtaButton
 								haptic={playSoftPress}
@@ -79,7 +82,7 @@ export function DraftStep() {
 							/>
 							<QuietButton label={COPY.draft.later} onPress={actions.dismiss} />
 						</View>
-					</KeyboardStickyView>
+					</Animated.View>
 				</>
 			)}
 		</View>

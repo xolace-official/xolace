@@ -1,10 +1,10 @@
 import { KIT_LIMITS } from "@xolace/backend/shared";
 import { Stack } from "expo-router";
 import { useState } from "react";
-import { ScrollView, View } from "react-native";
-import { KeyboardAvoidingView } from "react-native-keyboard-controller";
+import { View } from "react-native";
 import { AppText } from "@/components/shared/app-text";
 import { useHeaderOptions } from "@/lib/header-options";
+import { KeyboardForm } from "@/lib/keyboard/keyboard-form";
 import { MAKE_KIT } from "../copy";
 import { useKitInHand, useMakeKitScreen } from "../make-data";
 import { type ItemWords, wordsReady } from "../make-model";
@@ -57,71 +57,67 @@ export function ItemSheet({ itemKey }: { itemKey?: string }) {
 					{item ? COPY.save : COPY.add}
 				</Stack.Toolbar.Button>
 			</Stack.Toolbar>
-			<KeyboardAvoidingView
-				automaticOffset
-				behavior="padding"
-				style={{ flex: 1 }}
+			<KeyboardForm
+				contentClassName="gap-5 px-gutter pt-4 pb-safe-offset-8"
+				testID="make-kit-item"
 			>
-				<ScrollView
-					contentContainerClassName="gap-5 px-gutter pt-4 pb-safe-offset-8"
-					contentInsetAdjustmentBehavior="automatic"
-					keyboardShouldPersistTaps="handled"
-					testID="make-kit-item"
-				>
-					{own ? (
-						<WordsField
-							autoFocus={!item}
-							example={COPY.name.example}
-							hint={COPY.name.hint}
-							label={COPY.name.label}
-							max={MAX}
-							onChange={(name) => setWords({ ...words, name })}
-							testID="make-kit-item-name"
-							value={words.name}
-						/>
-					) : (
-						<View className="flex-row items-center gap-3">
-							<KindIcon item={item} />
-							<AppText className="flex-1" variant="headline">
-								{item.name}
-							</AppText>
-						</View>
-					)}
+				{own ? (
 					<WordsField
-						example={COPY.whenToUse.example}
-						hint={COPY.whenToUse.hint}
-						label={COPY.whenToUse.label}
+						autoFocus={!item}
+						example={COPY.name.example}
+						hint={COPY.name.hint}
+						label={COPY.name.label}
 						max={MAX}
-						onChange={(whenToUse) => setWords({ ...words, whenToUse })}
-						testID="make-kit-item-when"
-						value={words.whenToUse}
+						onChange={(name) => setWords({ ...words, name })}
+						returnKey="next"
+						testID="make-kit-item-name"
+						value={words.name}
 					/>
-					<WordsField
-						example={COPY.howToTell.example}
-						hint={COPY.howToTell.hint}
-						label={COPY.howToTell.label}
-						max={MAX}
-						onChange={(howToTell) => setWords({ ...words, howToTell })}
-						optional
-						value={words.howToTell}
-					/>
-					<WordsField
-						example={COPY.note.example}
-						hint={COPY.note.hint}
-						label={COPY.note.label}
-						max={KIT_LIMITS.noteMaxChars}
-						onChange={(note) => setWords({ ...words, note })}
-						optional
-						testID="make-kit-item-note"
-						value={words.note ?? ""}
-					/>
-					{ready ? null : (
-						<AppText className="px-1" color="subtle" variant="footnote">
-							{own ? COPY.needsBoth : COPY.needsWhen}
+				) : (
+					<View className="flex-row items-center gap-3">
+						<KindIcon item={item} />
+						<AppText className="flex-1" variant="headline">
+							{item.name}
 						</AppText>
-					)}
-				</ScrollView>
-			</KeyboardAvoidingView>
+					</View>
+				)}
+				<WordsField
+					example={COPY.whenToUse.example}
+					hint={COPY.whenToUse.hint}
+					label={COPY.whenToUse.label}
+					max={MAX}
+					onChange={(whenToUse) => setWords({ ...words, whenToUse })}
+					returnKey="next"
+					testID="make-kit-item-when"
+					value={words.whenToUse}
+				/>
+				<WordsField
+					example={COPY.howToTell.example}
+					hint={COPY.howToTell.hint}
+					label={COPY.howToTell.label}
+					max={MAX}
+					onChange={(howToTell) => setWords({ ...words, howToTell })}
+					optional
+					returnKey="next"
+					value={words.howToTell}
+				/>
+				<WordsField
+					example={COPY.note.example}
+					hint={COPY.note.hint}
+					label={COPY.note.label}
+					max={KIT_LIMITS.noteMaxChars}
+					onChange={(note) => setWords({ ...words, note })}
+					optional
+					returnKey="newline"
+					testID="make-kit-item-note"
+					value={words.note ?? ""}
+				/>
+				{ready ? null : (
+					<AppText className="px-1" color="subtle" variant="footnote">
+						{own ? COPY.needsBoth : COPY.needsWhen}
+					</AppText>
+				)}
+			</KeyboardForm>
 		</View>
 	);
 }

@@ -1,3 +1,4 @@
+/** The space between the keyboard and whatever sits lowest above it, on every screen. */
 export const KEYBOARD_GAP = 12;
 const MIN_REST = 16;
 

@@ -1,8 +1,14 @@
 import type { ReactNode } from "react";
-import { Modal, Pressable, View } from "react-native";
+import { Modal, Pressable, useWindowDimensions, View } from "react-native";
+import { useReanimatedKeyboardAnimation } from "react-native-keyboard-controller";
+import Animated, {
+	useAnimatedStyle,
+	useSharedValue,
+} from "react-native-reanimated";
 import { AppText } from "@/components/shared/app-text";
 import { GlassButton } from "@/components/shared/glass-button";
 import { cn } from "@/lib/cn";
+import { KEYBOARD_GAP } from "@/lib/keyboard/keyboard-lift-math";
 
 interface Props {
 	cancel: string;
@@ -37,6 +43,15 @@ export function SettingsDialog({
 	onCancel,
 	onOk,
 }: Props) {
+	const { height: windowHeight } = useWindowDimensions();
+	const { height: keyboard } = useReanimatedKeyboardAnimation();
+	const dialogHeight = useSharedValue(0);
+	// Only a small phone needs it: there the keyboard would cover the buttons.
+	const clearKeyboard = useAnimatedStyle(() => {
+		const keyboardTop = windowHeight + keyboard.get();
+		const over = top + dialogHeight.get() + KEYBOARD_GAP - keyboardTop;
+		return { transform: [{ translateY: -Math.max(0, over) }] };
+	});
 	return (
 		<Modal
 			animationType="fade"
@@ -46,10 +61,11 @@ export function SettingsDialog({
 			visible={open}
 		>
 			<View className="flex-1 bg-scrim">
-				<View
+				<Animated.View
 					accessibilityViewIsModal
 					className="absolute right-6 left-6 rounded-[24px] border-continuous bg-surface px-5 pt-5 pb-4 shadow-dialog"
-					style={{ top }}
+					onLayout={(e) => dialogHeight.set(e.nativeEvent.layout.height)}
+					style={[{ top }, clearKeyboard]}
 				>
 					<AppText
 						accessibilityRole="header"
@@ -93,7 +109,7 @@ export function SettingsDialog({
 							</AppText>
 						</GlassButton>
 					</View>
-				</View>
+				</Animated.View>
 			</View>
 		</Modal>
 	);

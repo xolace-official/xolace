@@ -11,6 +11,7 @@ import { AppThemeProvider } from "@/context/app-theme-context";
 import { SessionModeProvider } from "@/context/session-mode-context";
 import { RevenueCatProvider } from "@/features/purchases/revenuecat-context";
 import { PremiumThemeReconciler } from "@/features/settings/premium-theme/premium-theme-reconciler";
+import { KEYBOARD_GAP } from "@/lib/keyboard/keyboard-lift-math";
 import { ConvexClientProvider } from "./convex-provider";
 
 const FLEX_1 = { flex: 1 };
@@ -24,7 +25,7 @@ export function RootProvider({ children }: { children: React.ReactNode }) {
 	const contentWrapper = (content: React.ReactNode) => (
 		<KeyboardAvoidingView
 			behavior="padding"
-			keyboardVerticalOffset={12}
+			keyboardVerticalOffset={KEYBOARD_GAP}
 			pointerEvents="box-none"
 			style={FLEX_1}
 		>

@@ -54,6 +54,26 @@ export const devStates: readonly DevState[] = [
 		title: "Make a kit: what's in it",
 	},
 	{
+		id: "make-kit-when",
+		options: PAGE,
+		Screen: () => (
+			<FixtureMakeKit walking>
+				<StepScreen step="when" />
+			</FixtureMakeKit>
+		),
+		title: "Make a kit: when it's for",
+	},
+	{
+		id: "make-kit-name",
+		options: PAGE,
+		Screen: () => (
+			<FixtureMakeKit walking>
+				<StepScreen step="name" />
+			</FixtureMakeKit>
+		),
+		title: "Make a kit: its name and cover",
+	},
+	{
 		id: "make-kit-words",
 		options: PAGE,
 		Screen: () => (

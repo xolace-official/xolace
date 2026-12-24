@@ -1,10 +1,10 @@
 import { Stack } from "expo-router";
-import { ScrollView, View } from "react-native";
-import { KeyboardAvoidingView } from "react-native-keyboard-controller";
+import { View } from "react-native";
 import { AppText } from "@/components/shared/app-text";
 import { CtaButton } from "@/components/shared/cta-button";
 import { PressScale } from "@/components/shared/press-scale";
 import { useHeaderOptions } from "@/lib/header-options";
+import { KeyboardForm } from "@/lib/keyboard/keyboard-form";
 import { MAKE_KIT } from "../copy";
 import { KindIcon } from "../item/kind-icon";
 import { MakeCare } from "../make-care";
@@ -48,7 +48,7 @@ function StepFooter({ making, step }: { making: Making; step: MakeStep }) {
 	const { kit, saving, walking } = making;
 	const last = step === STEPS.at(-1);
 	return (
-		<View className="gap-3 border-separator border-t bg-background px-gutter pt-3 pb-safe-offset-3">
+		<>
 			{step === "pick" ? (
 				<View className="flex-row items-center gap-1.5">
 					{inKit(kit).map((item) => (
@@ -78,7 +78,7 @@ function StepFooter({ making, step }: { making: Making; step: MakeStep }) {
 					</AppText>
 				</PressScale>
 			) : null}
-		</View>
+		</>
 	);
 }
 
@@ -99,21 +99,14 @@ export function StepScreen({ step }: { step: MakeStep }) {
 	return (
 		<View className="flex-1 bg-background">
 			{header}
-			<KeyboardAvoidingView
-				automaticOffset
-				behavior="padding"
-				style={{ flex: 1 }}
+			<KeyboardForm
+				contentClassName="gap-5 px-gutter pt-4 pb-10"
+				footer={<StepFooter making={making} step={step} />}
+				footerClassName="gap-3 border-separator border-t"
+				testID={`make-kit-step-${step}`}
 			>
-				<ScrollView
-					contentContainerClassName="gap-5 px-gutter pt-4 pb-10"
-					contentInsetAdjustmentBehavior="automatic"
-					keyboardShouldPersistTaps="handled"
-					testID={`make-kit-step-${step}`}
-				>
-					<StepBody making={making} step={step} />
-				</ScrollView>
-				<StepFooter making={making} step={step} />
-			</KeyboardAvoidingView>
+				<StepBody making={making} step={step} />
+			</KeyboardForm>
 			<MakeCare />
 		</View>
 	);

@@ -18,9 +18,10 @@ export interface KeyboardLift {
 	rest: number;
 }
 
-export function useKeyboardLift(): KeyboardLift {
+/** `restAt` is a bar's own space below it while the keyboard is down, when it isn't `restFor`'s. */
+export function useKeyboardLift(restAt?: number): KeyboardLift {
 	const insets = useSafeAreaInsets();
-	const rest = restFor(insets.bottom);
+	const rest = restAt ?? restFor(insets.bottom);
 	const { height, progress } = useReanimatedKeyboardAnimation();
 	const keyboard = useDerivedValue(() => keyboardHeight(height.get()));
 	const bottom = useDerivedValue(() => liftBottom(rest, keyboard.get()));

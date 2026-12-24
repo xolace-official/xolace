@@ -36,6 +36,7 @@ function ItemFields({
 					label={ITEM.name.label}
 					max={MAX}
 					onChange={(name) => onChange({ ...words, name })}
+					returnKey="next"
 					testID="kit-submit-words-name"
 					value={words.name}
 				/>
@@ -46,6 +47,7 @@ function ItemFields({
 					label={COPY.slot}
 					max={MAX}
 					onChange={(slot) => onChange({ ...words, slot })}
+					returnKey="next"
 					testID="kit-submit-words-slot"
 					value={words.slot}
 				/>
@@ -55,6 +57,7 @@ function ItemFields({
 				label={ITEM.whenToUse.label}
 				max={MAX}
 				onChange={(whenToUse) => onChange({ ...words, whenToUse })}
+				returnKey="next"
 				testID="kit-submit-words-when"
 				value={words.whenToUse}
 			/>
@@ -72,6 +75,7 @@ function ItemFields({
 						})
 					}
 					optional
+					returnKey="next"
 					value={step}
 				/>
 			))}
@@ -81,6 +85,7 @@ function ItemFields({
 				max={MAX}
 				onChange={(howToTell) => onChange({ ...words, howToTell })}
 				optional
+				returnKey="next"
 				value={words.howToTell}
 			/>
 			<WordsField
@@ -89,6 +94,7 @@ function ItemFields({
 				max={KIT_LIMITS.noteMaxChars}
 				onChange={(note) => onChange({ ...words, note })}
 				optional
+				returnKey="newline"
 				value={words.note ?? ""}
 			/>
 		</>

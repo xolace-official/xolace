@@ -8,13 +8,13 @@ import Animated, {
 import { AppText } from "@/components/shared/app-text";
 import { PressScale } from "@/components/shared/press-scale";
 import { BlurView } from "@/components/shared/styled";
+import { KEYBOARD_GAP } from "@/lib/keyboard/keyboard-lift-math";
 import { QuoteIcon } from "../chrome/quote-icons";
 import { type InkPalette, useQuoteInk } from "../chrome/quote-ink";
 import { EASE, T, useQuoteMotion } from "../motion/quote-motion";
 
 const EDGE = 8;
 const RADIUS = 42;
-const KEYBOARD_GAP = 12;
 const SHEET_SHARE = T.stage / T.sheet;
 const SHEET_BLUR = 30;
 const FIRST_HEIGHT = 600;
