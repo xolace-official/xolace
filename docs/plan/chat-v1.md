@@ -84,7 +84,7 @@ slice B1).
 | `lock` | optional `{ at, reportId? }` | The moderation lock, beside status, so a takedown never overwrites the lifecycle |
 | `postingPolicy` | `"members" \| "staff_only" \| "facilitator_only"` | Xolacer chats `members`, announcements `staff_only` |
 | `opensAt`, `closesAt`, `openedAt`, `closedAt`, `retainUntil`, `edgeJobId` | optional | The window from [Time-boxed and scheduled chats](https://github.com/xolace-official/xolace/issues/1262). v1 writes none of them |
-| `lastSeq` | number | Server order, assigned at write |
+| `lastSeq` | number | The highest `seq` of what was released. A pending or blocked message past it moves nothing here (§3.1) |
 | `lastOrdinal` | number | Messages released so far, in the order they were released |
 | `lastItemAt` | number | Time of the last released item, for inbox order and the quiet-rest sweep |
 | `revision` | number | Bumped by any change a cached window must see: a release, an edit, a delete, a hide, a reaction (announcements: once per reaction rollup), a lock. The offline catch-up key |
@@ -146,12 +146,12 @@ Indexes: `by_conversation_and_profile`, `by_profile_and_unread` (the badge).
 | `createdAt`, `releasedAt` | | |
 
 Indexes: `by_conversation_and_seq`, `by_conversation_and_ordinal` (what was released after
-a read position), `by_conversation_audience_and_seq` (a page of what everyone shares, and
-one member's private cards), `by_conversation_author_and_clientId`
+a read position), `by_conversation_audience_state_and_seq` (a page of what everyone
+shares), `by_conversation_audience_and_seq` (one member's private cards), `by_conversation_author_and_clientId`
 (`conversationId`, `authorProfileId`, `clientId`), `by_quote` (`quoteOf`),
 `by_author_and_createdAt`, `by_state_and_createdAt` (the stuck-pending backstop),
 `by_conversation_state_and_seq` and `by_conversation_author_state_and_seq` (the last item each
-person may see).
+person may see, and their own unreleased messages in a page).
 
 **`chat_removed_text`**: admin-only storage for removed text (ADR 0016). Clients never
 read it.
@@ -257,8 +257,8 @@ Errors use stable codes; the client maps codes to copy.
 | `react` | mutation | `{ itemId, emoji \| null }`. Any single emoji (the grid allows any). One per person per item; another replaces it; `null` removes. Released items only |
 | `markRead` | mutation | `{ conversationId, throughItemId }`. Clamped and monotonic. Patches only the caller's state row, never the conversation; clears `markedUnread`. Schedules a badge-only push to the caller's other devices |
 | `markUnread` | mutation | `{ conversationId }`. Sets `markedUnread`; moves no read position and changes no badge |
-| `typing.set` | mutation | Throttled on the device to every 3s. Takes `typedAt` and drops what was typed over 3s ago, which waited for a connection; answers the server's time, so a phone with a wrong clock corrects its next one. Does nothing where the caller can't send, announcements included |
-| `typing.get` | query | Whether the other person is typing in one conversation: `{ leftMs, until }` or `null`. A query of its own, so a keystroke re-runs nothing else |
+| `typing.set` | mutation | Throttled on the device to every 3s. Takes `typedAt` and drops what was typed over 3s ago, which waited for a connection; answers the server's time, so a phone with a slow clock or connection corrects its next one. Does nothing where the caller can't send, announcements included |
+| `typing.get` | query | Whether the other person is typing in one conversation: `{ until }` or `null`. A query of its own, so a keystroke re-runs nothing else |
 | `mute` | mutation | `{ conversationId, until? \| null }`: 1 hour, 8 hours, 1 week or until turned back on; `null` unmutes |
 | `archive`, `unarchive` | mutations | Per person |
 | `reportItem`, `reportPerson` | mutations | §5.4. `{ …, reason, otherText?, alsoBlock }` |
@@ -368,8 +368,11 @@ The heart of v1. ADR 0017 fixes the rules; this is the order.
    every refusal is logged for moderators.
 4. **Shape:** at most 4,000 graphemes (counted, never cut: "too long"); a `quoteOf` in
    the same conversation that the author can see.
-5. **Core write:** `seq = lastSeq + 1`, `state: "pending"`, patch the conversation's
-   `lastSeq`. Leave the author's typing row alone: typing that stopped with no message
+5. **Core write:** `seq` is one past the newest item's, `state: "pending"`. Nothing else is
+   written until the release, not even the conversation's `lastSeq`: every live query the
+   other person holds reads that row, and their answers must be exactly the same after a
+   message that is held or blocked (`chat/heldSend.test.ts` asks them all). Leave the
+   author's typing row alone too: typing that stopped with no message
    after it would say that one is held or blocked. The release clears it, unless they have
    typed since they sent the message.
 6. Schedule the check (`runAfter(0)`) and the fallback release (`runAfter(1500)`).
@@ -470,12 +473,14 @@ details in the same message still do (ADR 0017).
   end of the list, and the Connect row's preview. It shows only where both people can send,
   and ends as the message is let through, in the same update. A held message changes nothing,
   and a blocked one looks like someone who stopped typing (§3.1). The client hides it
-  `leftMs` after a new `until` arrives, on a timer of its own, so a phone's wrong clock
-  doesn't matter.
+  5s after a new `until` arrives, on a timer of its own, so a phone's wrong clock doesn't
+  matter. The app keeps to every 3s after a send too.
 - **Presence** ("here now", "last active") leaves the thread header, as variant D drops
   it. The roster keeps its own presence from the app-wide `@convex-dev/presence` room.
-- **Pagination:** `items` pages by `seq` on `by_conversation_and_seq`, filtering in code
-  on the page (never a data-dependent `.filter`). Every timeline and member read is
+- **Pagination:** `items` pages by `seq` through what everyone sees, on
+  `by_conversation_audience_state_and_seq` (never a data-dependent `.filter`), and adds the
+  caller's own unreleased messages and private cards, read apart. Somebody else's held
+  message shortens no page. Every timeline and member read is
   paginated; none calls `.collect()` unbounded.
 
 ## 5. Moderation and safety (`chat/moderation/`)

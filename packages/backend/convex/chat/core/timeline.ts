@@ -2,12 +2,14 @@ import type { PaginationOptions } from "convex/server";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import type { Membership } from "./conversations";
-import { privateCardsBeside } from "./privateCards";
+import { privateCardsIn, type Stretch } from "./privateCards";
 
 type Item = Doc<"chat_items">;
 type ConversationId = Id<"chat_conversations">;
 
 const SCHEMA_VERSION = 1;
+/** A member's held or blocked messages in one page: more than they send between two others. */
+const OWN_LIMIT = 200;
 
 export async function loadConversation(
 	ctx: QueryCtx,
@@ -18,6 +20,23 @@ export async function loadConversation(
 		throw new Error("The conversation is gone");
 	}
 	return conversation;
+}
+
+/**
+ * The next place in the timeline. A message takes one as it is written, but moves `lastSeq`
+ * only once it is let through: every live query reads the conversation, so a change to it
+ * would tell the others' phones that one was sent and held.
+ */
+async function nextSeq(
+	ctx: QueryCtx,
+	{ _id, lastSeq }: Doc<"chat_conversations">
+): Promise<number> {
+	const newest = await ctx.db
+		.query("chat_items")
+		.withIndex("by_conversation_and_seq", (q) => q.eq("conversationId", _id))
+		.order("desc")
+		.first();
+	return Math.max(lastSeq, newest?.seq ?? 0) + 1;
 }
 
 /** A timeline event: seen by everyone at once, and never unread. */
@@ -31,7 +50,7 @@ export async function addEvent(
 	}
 ): Promise<void> {
 	const conversation = await loadConversation(ctx, args.conversationId);
-	const seq = conversation.lastSeq + 1;
+	const seq = await nextSeq(ctx, conversation);
 	await ctx.db.insert("chat_items", {
 		author: { kind: "xolace" },
 		conversationId: args.conversationId,
@@ -120,11 +139,7 @@ export async function writeMessage(
 		text: string;
 	}
 ): Promise<Item> {
-	const { lastSeq } = await loadConversation(ctx, args.conversationId);
-	const seq = lastSeq + 1;
-	await ctx.db.patch("chat_conversations", args.conversationId, {
-		lastSeq: seq,
-	});
+	const conversation = await loadConversation(ctx, args.conversationId);
 	const itemId = await ctx.db.insert("chat_items", {
 		author: { kind: "member", profileId: args.authorProfileId },
 		authorProfileId: args.authorProfileId,
@@ -135,7 +150,7 @@ export async function writeMessage(
 		parts: [{ text: args.text, type: "text" }],
 		quoteOf: args.quoteOf,
 		schemaVersion: SCHEMA_VERSION,
-		seq,
+		seq: await nextSeq(ctx, conversation),
 		state: "pending",
 		type: "message",
 	});
@@ -174,16 +189,21 @@ export async function canQuote(
 	);
 }
 
-const timelineOf = (ctx: QueryCtx, { conversation, member }: Membership) =>
+/** What everyone here sees: never read through what only one of them does. */
+const sharedItems = (
+	ctx: QueryCtx,
+	{ conversation, member }: Membership,
+	after = member.joinedAtSeq - 1
+) =>
 	ctx.db
 		.query("chat_items")
-		.withIndex("by_conversation_audience_and_seq", (q) =>
+		.withIndex("by_conversation_audience_state_and_seq", (q) =>
 			q
 				.eq("conversationId", conversation._id)
 				.eq("audience", undefined)
-				.gte("seq", member.joinedAtSeq)
-		)
-		.order("desc");
+				.eq("state", "released")
+				.gt("seq", after)
+		);
 
 /**
  * The newest item this member may see. Reads the three states apart, so another's
@@ -225,23 +245,72 @@ export async function lastItemFor(
 	return newest;
 }
 
+/** This member's own messages in this stretch that were never let through. */
+async function ownUnreleasedIn(
+	ctx: QueryCtx,
+	{ conversation, member }: Membership,
+	{ before, from }: Stretch
+): Promise<Item[]> {
+	const own = await Promise.all(
+		(["pending", "blocked"] as const).map((state) =>
+			ctx.db
+				.query("chat_items")
+				.withIndex("by_conversation_author_state_and_seq", (q) =>
+					q
+						.eq("conversationId", conversation._id)
+						.eq("authorProfileId", member.profileId)
+						.eq("state", state)
+						.gte("seq", from)
+						.lt("seq", before)
+				)
+				.order("desc")
+				.take(OWN_LIMIT)
+		)
+	);
+	return own.flat().filter((item) => visibleTo(item, member));
+}
+
 /**
- * A page of the timeline, newest first: what this member may see of it, each of their
- * private cards after the item it stands beside. The cards are read apart from the shared
- * items, so nobody else's page is shorter, or even asked for again, because of one.
+ * A page of the timeline, newest first: what everyone sees, and between them what only this
+ * member does, their private cards and their own messages not let through. Those are read
+ * apart, so nobody else's page is shorter, or even asked for again, because of one.
  */
 export async function pageFor(
 	ctx: QueryCtx,
 	membership: Membership,
 	paginationOpts: PaginationOptions
 ) {
-	const result = await timelineOf(ctx, membership).paginate(paginationOpts);
-	const cards = await privateCardsBeside(ctx, membership, result.page);
+	const result = await sharedItems(ctx, membership)
+		.order("desc")
+		.paginate(paginationOpts);
+	const stretch = await stretchOf(ctx, membership, {
+		isDone: result.isDone,
+		isFirst: paginationOpts.cursor === null,
+		page: result.page,
+	});
+	const [cards, own] = await Promise.all([
+		privateCardsIn(ctx, membership, stretch),
+		ownUnreleasedIn(ctx, membership, stretch),
+	]);
 	return {
 		...result,
-		page: result.page.flatMap((item) => [
-			...cards.filter(({ seq }) => seq === item.seq),
-			...(visibleTo(item, membership.member) ? [item] : []),
-		]),
+		// A card has the `seq` of the message it stands beside, and stays ahead of it.
+		page: [...cards, ...own, ...result.page].sort((a, b) => b.seq - a.seq),
+	};
+}
+
+/** What a page covers: down from the page before it, so each private item is in just one. */
+async function stretchOf(
+	ctx: QueryCtx,
+	membership: Membership,
+	{ isDone, isFirst, page }: { isDone: boolean; isFirst: boolean; page: Item[] }
+): Promise<Stretch> {
+	const newer = isFirst
+		? null
+		: await sharedItems(ctx, membership, page[0]?.seq).order("asc").first();
+	const { joinedAtSeq } = membership.member;
+	return {
+		before: newer?.seq ?? Number.POSITIVE_INFINITY,
+		from: isDone ? joinedAtSeq : (page.at(-1)?.seq ?? joinedAtSeq),
 	};
 }

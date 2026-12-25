@@ -55,7 +55,6 @@ describe("typing", () => {
 		expect(await shownTo(chat.seeker, chat)).toBeNull();
 		vi.setSystemTime(NOW + 2000);
 		expect(await shownTo(chat.xolacer, chat)).toEqual({
-			leftMs: 3000,
 			until: NOW + 5000,
 		});
 		vi.setSystemTime(NOW + 5000);
@@ -70,13 +69,19 @@ describe("typing", () => {
 		expect((await shownTo(chat.xolacer, chat))?.until).toBe(NOW + 8000);
 	});
 
-	it("isn't shown when it is told late, or by a phone whose clock is wrong, which gets the time", async () => {
+	it("isn't shown when it is told late, or by a phone whose clock is slow, which gets the time", async () => {
 		const chat = await openChat();
-		for (const ago of [3001, 60_000, -60_000, Number.NaN]) {
+		for (const ago of [3001, 60_000, Number.NaN]) {
 			expect(await type(chat.seeker, chat, ago)).toBe(NOW);
 			expect(await shownTo(chat.xolacer, chat)).toBeNull();
 		}
 		await type(chat.seeker, chat, 3000);
+		expect((await shownTo(chat.xolacer, chat))?.until).toBe(NOW + 5000);
+	});
+
+	it("shows from a phone whose clock is fast", async () => {
+		const chat = await openChat();
+		await type(chat.seeker, chat, -3_600_000);
 		expect((await shownTo(chat.xolacer, chat))?.until).toBe(NOW + 5000);
 	});
 

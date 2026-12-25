@@ -35,7 +35,7 @@ describe("typing", () => {
 	])("ends when its time is up, on a phone whose clock is %s", (_, off) => {
 		const until = Date.now() - off + 5000;
 		const chats = open();
-		says(chats, { river: { leftMs: 5000, until } });
+		says(chats, { river: { until } });
 		expect(typing(chats)).toEqual(["river"]);
 		pass(4999);
 		expect(typing(chats)).toEqual(["river"]);
@@ -45,29 +45,31 @@ describe("typing", () => {
 
 	it("goes on while they do, and each chat ends on its own", () => {
 		const chats = open();
-		says(chats, { river: { leftMs: 5000, until: 5 } });
+		says(chats, { river: { until: 5 } });
 		pass(3000);
 		says(chats, {
-			river: { leftMs: 5000, until: 8 },
-			wren: { leftMs: 1000, until: 4 },
+			river: { until: 8 },
+			wren: { until: 4 },
 		});
-		expect(typing(chats)).toEqual(["river", "wren"]);
 		pass(1000);
-		expect(typing(chats)).toEqual(["river"]);
+		says(chats, { river: { until: 8 }, wren: { until: 9 } });
+		expect(typing(chats)).toEqual(["river", "wren"]);
 		pass(4000);
+		expect(typing(chats)).toEqual(["wren"]);
+		pass(1000);
 		expect(typing(chats)).toEqual([]);
 	});
 
 	it("ends at once when the server says so, as when their message comes", () => {
 		const chats = open();
-		says(chats, { river: { leftMs: 5000, until: 5 } });
+		says(chats, { river: { until: 5 } });
 		says(chats, { river: null });
 		expect(typing(chats)).toEqual([]);
 	});
 
 	it("doesn't start again on a screen opened later, which gets the same old answer", () => {
 		const list = open();
-		says(list, { river: { leftMs: 5000, until: 5 } });
+		says(list, { river: { until: 5 } });
 		pass(60_000);
 		expect(typing(open())).toEqual([]);
 	});

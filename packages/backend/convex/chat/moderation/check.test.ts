@@ -75,10 +75,9 @@ const inboxFor = async (who: SeededUser) =>
 
 /** All the other person could notice: the thread, the inbox row, and what unread counts from. */
 const noticedBy = async (who: SeededUser, chat: Chat) => ({
-	conversation: await chat.root.run(async (ctx) => {
-		const row = await ctx.db.get("chat_conversations", chat.conversationId);
-		return row && { ...row, lastSeq: "the server's own" };
-	}),
+	conversation: await chat.root.run((ctx) =>
+		ctx.db.get("chat_conversations", chat.conversationId)
+	),
 	inbox: await inboxFor(who),
 	messages: await messagesFor(who, chat),
 	thread: await who.t.query(api.chat.reads.thread, {
@@ -233,32 +232,58 @@ describe("a message that breaks a rule", () => {
 });
 
 describe("many blocked messages in a row", () => {
-	it("leave the other person short pages, with what came before still behind them", async () => {
-		const chat = await openChat();
-		await send(chat.seeker, chat, "Before");
-		await pass(NEVER);
-		for (let n = 0; n < 7; n++) {
-			await send(chat.xolacer, chat, `I'm @quiet.river ${n}`);
-		}
-		await pass(NEVER);
-
+	/** How many items each page has, and all that was read, newest first. */
+	async function readBy(who: SeededUser, chat: Chat, numItems: number) {
 		const read: string[] = [];
+		const sizes: number[] = [];
 		let cursor: string | null = null;
-		let pages = 0;
-		for (let isDone = false; !isDone; pages++) {
-			const { continueCursor, page, ...rest }: ItemsPage =
-				await chat.seeker.t.query(api.chat.reads.items, {
+		for (let isDone = false; !isDone; ) {
+			const { continueCursor, page, ...rest }: ItemsPage = await who.t.query(
+				api.chat.reads.items,
+				{
 					conversationId: chat.conversationId,
-					paginationOpts: { cursor, numItems: 3 },
-				});
+					paginationOpts: { cursor, numItems },
+				}
+			);
+			sizes.push(page.length);
 			read.push(...page.map((item) => item.fallbackText));
 			cursor = continueCursor;
 			({ isDone } = rest);
 		}
-		expect(pages).toBeGreaterThan(2);
-		expect(read[0]).toBe("Before");
-		expect((await inboxFor(chat.seeker))?.lastItem).toMatchObject({
-			fallbackText: "Before",
+		return { read, sizes };
+	}
+
+	it("leave the other person's pages full, and are each in one of their author's", async () => {
+		const chat = await openChat();
+		const { root, seeker, xolacer } = chat;
+		// Nothing everyone sees is older than the first of them.
+		await root.run(async (ctx) => {
+			for (const { _id } of await ctx.db.query("chat_items").collect()) {
+				await ctx.db.delete("chat_items", _id);
+			}
+		});
+		const texts: string[] = [];
+		for (const n of [1, 2, 3]) {
+			for (const text of [`I'm @quiet.river ${n}`, `Or @river ${n}`]) {
+				await send(xolacer, chat, text);
+				texts.unshift(text);
+			}
+			await send(seeker, chat, `Between ${n}`);
+			await pass(NEVER);
+			texts.unshift(`Between ${n}`);
+		}
+		await send(xolacer, chat, "I'm @quiet.river, last");
+		await pass(NEVER);
+		texts.unshift("I'm @quiet.river, last");
+
+		const between = ["Between 3", "Between 2", "Between 1"];
+		expect(await readBy(seeker, chat, 1)).toMatchObject({ read: between });
+		expect((await readBy(seeker, chat, 2)).sizes).toEqual([2, 1]);
+		for (const numItems of [1, 2, 3, 50]) {
+			expect((await readBy(xolacer, chat, numItems)).read).toEqual(texts);
+		}
+		expect((await inboxFor(seeker))?.lastItem).toMatchObject({
+			fallbackText: "Between 3",
 		});
 	});
 });

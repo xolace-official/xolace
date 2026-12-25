@@ -41,7 +41,7 @@ export const chatTables = {
 		lastItemAt: v.number(),
 		/** Messages released so far, in the order they were released. */
 		lastOrdinal: v.number(),
-		/** Server order, assigned when an item is written, pending included. */
+		/** The highest `seq` of what was released. A message held or blocked past it moves nothing. */
 		lastSeq: v.number(),
 		/** The moderation lock, beside `status` so a takedown never overwrites it. */
 		lock: v.optional(v.object({ at: v.number() })),
@@ -101,6 +101,12 @@ export const chatTables = {
 		.index("by_conversation_audience_and_seq", [
 			"conversationId",
 			"audience",
+			"seq",
+		])
+		.index("by_conversation_audience_state_and_seq", [
+			"conversationId",
+			"audience",
+			"state",
 			"seq",
 		])
 		.index("by_conversation_author_and_clientId", [

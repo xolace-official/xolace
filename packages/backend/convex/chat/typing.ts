@@ -16,8 +16,8 @@ const canType = async (ctx: QueryCtx, membership: Membership, now: number) =>
 	(await composerOf(ctx, membership, now)).state === "can_send";
 
 /**
- * How long ago they may have typed. A phone that lost its connection tells once it is back,
- * and the app says it again every 3 seconds anyway.
+ * How long ago they may have typed: a phone that lost its connection tells once it is back.
+ * A time still to come is a phone's clock, never a late one, so it shows.
  */
 const LATE_MS = 3000;
 
@@ -35,10 +35,7 @@ export const set = mutation({
 	handler: async (ctx, { conversationId, typedAt }) => {
 		const { membership } = await requireMembership(ctx, conversationId);
 		const now = Date.now();
-		if (
-			Math.abs(now - typedAt) <= LATE_MS &&
-			(await canType(ctx, membership, now))
-		) {
+		if (now - typedAt <= LATE_MS && (await canType(ctx, membership, now))) {
 			await startTyping(ctx, membership.member, now);
 		}
 		return now;
@@ -49,8 +46,9 @@ export const set = mutation({
 /**
  * Whether the other person is typing. A query of its own, so a keystroke doesn't run the
  * thread, the list or the badge again. Nothing runs this one again as `until` passes: the
- * app hides it `leftMs` after a new `until` arrives, which holds on a phone whose clock is
- * wrong.
+ * app hides it 5 seconds after a new `until` arrives, which holds on a phone whose clock is
+ * wrong. It answers only what is stored: anything that moved with the time it is asked at
+ * would tell of whatever ran it again.
  */
 export const get = query({
 	args: { conversationId: v.id("chat_conversations") },
@@ -69,11 +67,8 @@ export const get = query({
 		return theirs &&
 			(await canType(ctx, membership, now)) &&
 			(await canType(ctx, theirs, now))
-			? { leftMs: until - now, until }
+			? { until }
 			: null;
 	},
-	returns: v.union(
-		v.null(),
-		v.object({ leftMs: v.number(), until: v.number() })
-	),
+	returns: v.union(v.null(), v.object({ until: v.number() })),
 });

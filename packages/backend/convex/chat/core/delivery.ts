@@ -36,6 +36,7 @@ export async function releaseMessage(
 	await ctx.db.patch("chat_conversations", conversation._id, {
 		lastItemAt: now,
 		lastOrdinal: ordinal,
+		lastSeq: Math.max(conversation.lastSeq, item.seq),
 		revision: conversation.revision + 1,
 	});
 	await countForOthers(ctx, item, conversation);
