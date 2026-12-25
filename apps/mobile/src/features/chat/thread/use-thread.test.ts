@@ -640,7 +640,7 @@ describe("reading", () => {
 	it("waits for the launch cover to leave", () => {
 		const thread = renderHook(
 			(covered: boolean) => useThread("conversation", covered),
-			true
+			true as boolean
 		);
 		expect(readThrough()).toEqual([]);
 		thread.rerender(false);
