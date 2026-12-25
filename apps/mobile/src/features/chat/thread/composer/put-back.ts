@@ -64,7 +64,9 @@ export function putAhead(
 
 /**
  * Follows the field's text, a change at a time, to tell the message's words from what else is
- * typed: a change to one leaves the other as it was, and both can have changed by the end.
+ * typed: a change to one leaves the other as it was, and both can have changed by the end. When one
+ * change took in both, such as a paste over the whole field, the message keeps as many lines as it
+ * had, so nothing typed is put away with it.
  */
 export function followed(put: PutBack, text: string): PutBack {
 	"worklet";
@@ -78,10 +80,22 @@ export function followed(put: PutBack, text: string): PutBack {
 	if (rest !== null && text.endsWith(`\n${rest}`)) {
 		return { ...put, own: text.slice(0, -rest.length - 1) };
 	}
+	const lines = text.split("\n");
+	const ownLines = own.split("\n").length;
+	if (rest !== null && lines.length > ownLines) {
+		return {
+			...put,
+			own: lines.slice(0, ownLines).join("\n"),
+			rest: lines.slice(ownLines).join("\n"),
+		};
+	}
 	return { ...put, own: text, rest: null };
 }
 
-/** Whether a text is the new one with a piece cut out, and not the old one with a key's change. */
+/**
+ * Whether a text is the new one with a piece cut out, and not the old one with a key's change. "H"
+ * can be either, for "Hi" put in an empty field: a delete, as a key would have to match by chance.
+ */
 function isDeletion({ held, whole }: PutBack, text: string): boolean {
 	"worklet";
 	let kept = 0;
@@ -90,7 +104,7 @@ function isDeletion({ held, whole }: PutBack, text: string): boolean {
 	}
 	return (
 		whole.endsWith(text.slice(kept)) &&
-		whole.length - text.length < Math.abs(text.length - held.length)
+		whole.length - text.length <= Math.abs(text.length - held.length)
 	);
 }
 

@@ -223,6 +223,13 @@ describe("a blocked message put back in the plain field to edit", () => {
 		expect(draft.putBack(A)).toBe("Please talk to me\nHello there");
 	});
 
+	it("gives back what was typed when one change took in both it and the message", () => {
+		const { draft, type } = editing("Hello");
+		type("Talk to me\nHello there", 200);
+		expect(draft.putBack(B)).toBe("Find me\nHello there");
+		expect(draft.putBack(A)).toBe("Talk to me\nHello there");
+	});
+
 	it("comes back whole when its field was emptied, ahead of anything typed since", () => {
 		const { draft, type } = editing();
 		type("", 200);
@@ -303,6 +310,18 @@ describe("a blocked message put back in the plain field to edit", () => {
 		["Hello", "Call m\nHello"],
 	])("loses a letter to a delete at once, ahead of %j", (typed, heard) => {
 		expect(editing(typed).type(heard, 60)).toBe(heard);
+	});
+
+	it("loses a letter to a delete at once, when as short as a key's change or as what made way", () => {
+		const { draft, type } = editing();
+		draft.putBack({ ...B, text: "Hi" });
+		type("", 200);
+		draft.putBack({ ...B, text: "Hi" });
+		expect(type("H", 60)).toBe("H");
+		const swapped = editing();
+		vi.advanceTimersByTime(1000);
+		swapped.draft.putBack(B);
+		expect(swapped.type("Find m", 60)).toBe("Find m");
 	});
 
 	it("takes every change after it showed for what it is", () => {
