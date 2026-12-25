@@ -59,4 +59,29 @@ describe("accepting a request", () => {
 		expect(await seeker.t.query(api.chat.reads.inbox, {})).toHaveLength(1);
 		expect(await wren.t.query(api.chat.reads.inbox, {})).toEqual([]);
 	});
+
+	it("is only for an adult: a minor is refused and nothing opens", async () => {
+		const { requestId, root, seeker, xolacer } = await requestedPair();
+		await xolacer.t.mutation(api.age.declarations.declare, {
+			dateOfBirth: "2012-05-01",
+			platform: "ios",
+			promptVersion: "xolacer_chat.v1",
+			surface: "xolacer_chat",
+		});
+
+		await expectCode(
+			() => xolacer.t.mutation(api.xolacers.requests.accept, { requestId }),
+			"age_restricted"
+		);
+
+		expect(await seeker.t.query(api.chat.reads.inbox, {})).toEqual([]);
+		const after = await root.run(async (ctx) => ({
+			conversations: await ctx.db.query("chat_conversations").collect(),
+			request: await ctx.db.get("xolacer_conversations", requestId),
+		}));
+		expect(after).toMatchObject({
+			conversations: [],
+			request: { status: "requested" },
+		});
+	});
 });
