@@ -2,15 +2,18 @@ import { createContext, type ReactNode, use } from "react";
 import type { ThreadState, Unread } from "../chat-model";
 import type { TimelineItem } from "../item-text";
 import type { Reach } from "./timeline/card-row";
+import type { ListRef } from "./use-at-newest";
 import { useThread } from "./use-thread";
 
 export type ThreadScreenState = ThreadState & {
-	/** How many messages of theirs have come since the thread opened. */
-	arrived: number;
 	/** What waits in their other chats, for the back button. */
 	elsewhere?: Unread;
+	/** The timeline's list, which says whether they are at the newest message. */
+	list: ListRef;
 	/** The other person is typing. */
 	typing: boolean;
+	/** How many of theirs came, and stay unread, while they read further up. */
+	unseen: number;
 };
 
 export interface ThreadScreenData {

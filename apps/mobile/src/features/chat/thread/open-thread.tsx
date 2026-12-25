@@ -1,4 +1,3 @@
-import type { LegendListRef } from "@legendapp/list/react-native";
 import { useRef } from "react";
 import {
 	KeyboardGestureArea,
@@ -27,11 +26,10 @@ export function OpenThread({
 }: {
 	thread: Extract<ThreadState, { phase: "ready" }>;
 }) {
-	const { actions } = useThreadScreen();
+	const { actions, state } = useThreadScreen();
 	const insets = useSafeAreaInsets();
 	const rest = restFor(insets.bottom);
 	const givenBack = rest - KEYBOARD_GAP;
-	const list = useRef<LegendListRef>(null);
 	const composer = useRef<ComposerHandle | null>(null);
 	const covered = ROW + rest;
 	const grown = useSharedValue(0);
@@ -42,7 +40,7 @@ export function OpenThread({
 				bottom={covered}
 				composerGrowth={grown}
 				keyboardOffset={givenBack}
-				listRef={list}
+				listRef={state.list}
 				onEdit={
 					thread.closed === undefined
 						? (blocked) => composer.current?.edit(blocked)
@@ -57,7 +55,7 @@ export function OpenThread({
 				offset={{ closed: 0, opened: givenBack }}
 				style={{ bottom: 0, left: 0, position: "absolute", right: 0 }}
 			>
-				<NewMessages list={list} />
+				<NewMessages />
 				{thread.closed === undefined ? (
 					<Composer onHeight={onHeight} ref={composer} rest={rest} />
 				) : (

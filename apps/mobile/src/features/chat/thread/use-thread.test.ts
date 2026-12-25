@@ -1,4 +1,5 @@
 /** Sending through the data hook, on a fake server: what the thread shows, and what PostHog hears. */
+import type { LegendListRef } from "@legendapp/list/react-native";
 import { type FunctionReference, getFunctionName } from "convex/server";
 import { ConvexError } from "convex/values";
 import { act } from "react";
@@ -125,6 +126,30 @@ const start = (run: () => unknown) =>
 		run();
 		return Promise.resolve();
 	});
+
+/** Puts the thread's list where it is told, and says so as Legend List does. */
+function listOf(thread: Thread, atEnd: boolean) {
+	const heard = new Set<(atEnd: boolean) => void>();
+	const state = {
+		isWithinMaintainScrollAtEndThreshold: atEnd,
+		listen: (_: string, listener: (atEnd: boolean) => void) => {
+			heard.add(listener);
+			return () => heard.delete(listener);
+		},
+	};
+	const ref = { getState: () => ({ ...state }) };
+	thread.result().state.list.current = ref as unknown as LegendListRef;
+	return {
+		moveTo: (end: boolean) =>
+			act(() => {
+				state.isWithinMaintainScrollAtEndThreshold = end;
+				for (const listener of heard) {
+					listener(end);
+				}
+			}),
+		ref,
+	};
+}
 
 /** Sends that wait for the server's answer, in the order they left. */
 function answeredByHand() {
@@ -437,10 +462,16 @@ describe("a message of theirs that has just arrived", () => {
 		server.status = status;
 		thread.rerender("conversation");
 	};
-	/** How many ticks were felt, and how many of theirs the thread says have come since it opened. */
+	/** The thread as it opened, then scrolled up. */
+	const openAbove = () => {
+		const thread = open();
+		listOf(thread, false);
+		return thread;
+	};
+	/** How many ticks were felt, and how many of theirs the pill counts. */
 	const noticed = (thread: Thread) => [
 		phone.tap.mock.calls.length,
-		thread.result().state.arrived,
+		thread.result().state.unseen,
 	];
 	const [first, second, mine] = [
 		message(4, false, "First"),
@@ -450,7 +481,7 @@ describe("a message of theirs that has just arrived", () => {
 
 	it("ticks once, in a chat that was empty too", () => {
 		server.items = [];
-		const thread = open();
+		const thread = openAbove();
 		shows(thread, [first]);
 		shows(thread, [first]);
 		expect(noticed(thread)).toEqual([1, 1]);
@@ -463,7 +494,7 @@ describe("a message of theirs that has just arrived", () => {
 		["yours, the only ones there as it opened", [mine]],
 	])("ticks when it is let through after %s", (_, items) => {
 		server.items = items;
-		const thread = open();
+		const thread = openAbove();
 		shows(thread, [...items, first]);
 		expect(noticed(thread)).toEqual([1, 1]);
 	});
@@ -471,7 +502,7 @@ describe("a message of theirs that has just arrived", () => {
 	it("isn't one that older pages bring, nor what was there as the thread opened", () => {
 		server.items = [];
 		server.status = "CanLoadMore";
-		const thread = open();
+		const thread = openAbove();
 		shows(thread, [], "LoadingMore");
 		shows(thread, [mine, second], "CanLoadMore");
 		shows(thread, [mine, second], "LoadingMore");
@@ -485,7 +516,7 @@ describe("a message of theirs that has just arrived", () => {
 				message(newest - index, false, "Hi")
 			);
 		server.items = down(12, 10);
-		const thread = open();
+		const thread = openAbove();
 		shows(thread, [], "LoadingFirstPage");
 		// Many came meanwhile, more than the first page holds.
 		shows(thread, down(30, 28), "CanLoadMore");
@@ -500,7 +531,7 @@ describe("a message of theirs that has just arrived", () => {
 	});
 
 	it("is only a message: not an event, a card or one of yours", () => {
-		const thread = open();
+		const thread = openAbove();
 		const guide = card(mine, { kind: "xolacer_crisis_guide" });
 		shows(thread, [
 			{ ...ACCEPTED, seq: 7 },
@@ -513,7 +544,7 @@ describe("a message of theirs that has just arrived", () => {
 
 	it("is counted but not felt under another screen", () => {
 		phone.focused = false;
-		const thread = open();
+		const thread = openAbove();
 		shows(thread, [first, ...(server.items as TimelineItem[])]);
 		expect(noticed(thread)).toEqual([0, 1]);
 	});
@@ -845,5 +876,97 @@ describe("reading", () => {
 		server.items = [{ ...message(3, true, "Hi"), ordinal: undefined }];
 		open();
 		expect(readThrough()).toEqual([]);
+	});
+
+	describe("a message that comes while they read further up", () => {
+		const comes = (thread: Thread, seq: number, mine = false) => {
+			server.items = [message(seq, mine, "Hi"), ...server.items];
+			thread.rerender("conversation");
+		};
+		const unseen = (thread: Thread) => thread.result().state.unseen;
+
+		it("stays unread, and in the pill, until they are at the newest again", () => {
+			const thread = open();
+			const list = listOf(thread, false);
+			comes(thread, 4);
+			comes(thread, 5);
+			comes(thread, 6, true);
+			expect([unseen(thread), readThrough()]).toEqual([2, ["item-3"]]);
+
+			list.moveTo(true);
+			expect([unseen(thread), readThrough()]).toEqual([
+				0,
+				["item-3", "item-5"],
+			]);
+		});
+
+		it("isn't read by coming back to the app, or by older messages loading", () => {
+			const thread = open();
+			listOf(thread, false);
+			comes(thread, 4);
+			appBecomes("background");
+			appBecomes("active");
+			server.status = "LoadingMore";
+			thread.rerender("conversation");
+			server.items = [...server.items, message(2, false, "Older")];
+			server.status = "Exhausted";
+			thread.rerender("conversation");
+			expect(unseen(thread)).toBe(1);
+			expect(readThrough()).not.toContain("item-4");
+		});
+
+		it("is still unread if they leave before they reach it, and read as they open the thread again", () => {
+			const thread = open();
+			listOf(thread, false);
+			comes(thread, 4);
+			thread.unmount();
+			expect(readThrough()).toEqual(["item-3"]);
+			expect(unseen(open())).toBe(0);
+			expect(readThrough()).toEqual(["item-3", "item-4"]);
+		});
+
+		it("isn't left unread when the newest is reached just as it comes", () => {
+			const thread = open();
+			const { ref } = listOf(thread, false);
+			const { getState } = ref;
+			let asked = 0;
+			// The end is reached after it was asked about, and before anything listens for it.
+			ref.getState = () => {
+				asked += 1;
+				return {
+					...getState(),
+					isWithinMaintainScrollAtEndThreshold: asked > 1,
+				};
+			};
+			comes(thread, 4);
+			expect([unseen(thread), readThrough()]).toEqual([
+				0,
+				["item-3", "item-4"],
+			]);
+		});
+	});
+
+	it("marks once however often they go up and back, with nothing new", () => {
+		const thread = open();
+		const list = listOf(thread, true);
+		server.items = [message(4, false, "Hi"), ...server.items];
+		thread.rerender("conversation");
+		for (const end of [false, true, false, true, false]) {
+			list.moveTo(end);
+		}
+		expect(thread.result().state.unseen).toBe(0);
+		expect(readThrough()).toEqual(["item-3", "item-4"]);
+	});
+
+	it("waits for the thread to be in front, though the list went on to the newest", () => {
+		const thread = open();
+		listOf(thread, true);
+		phone.focused = false;
+		server.items = [message(4, false, "Hi"), ...server.items];
+		thread.rerender("conversation");
+		expect(readThrough()).toEqual(["item-3"]);
+		phone.focused = true;
+		thread.rerender("conversation");
+		expect(readThrough()).toEqual(["item-3", "item-4"]);
 	});
 });

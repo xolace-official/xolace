@@ -1,3 +1,4 @@
+import type { LegendListRef } from "@legendapp/list/react-native";
 import { api } from "@xolace/backend/api";
 import { useMutation, useQuery } from "convex/react";
 import { setStringAsync } from "expo-clipboard";
@@ -58,8 +59,9 @@ export function useThread(linkId: string, covered = false): ThreadScreenData {
 	const outgoing = useOutgoing().filter(
 		(message) => message.conversationId === conversationId
 	);
-	const arrived = useArrivals(items, loading, outgoing);
-	useReadMarks(conversationId, items, covered);
+	const list = useRef<LegendListRef>(null);
+	const { through, unseen } = useArrivals(items, loading, outgoing, list);
+	useReadMarks(conversationId, through, covered);
 	const typing = useTyping(conversationId ? [conversationId] : []);
 	const typed = useTellTyping(conversationId);
 	const elsewhere = useQuery(
@@ -127,9 +129,10 @@ export function useThread(linkId: string, covered = false): ThreadScreenData {
 		},
 		state: {
 			...threadState(status, thread, items, outgoing, now, offline),
-			arrived,
 			elsewhere: countOf(elsewhere?.unread ?? 0),
+			list,
 			typing: conversationId !== undefined && typing.has(conversationId),
+			unseen,
 		},
 	};
 }

@@ -36,7 +36,9 @@ const thread =
 		conversation: Parameters<typeof threadState>[1],
 		items = MESSAGES,
 		outgoing: Outgoing[] = [],
-		around: Partial<Pick<ThreadScreenState, "elsewhere" | "typing">> = {}
+		around: Partial<
+			Pick<ThreadScreenState, "elsewhere" | "typing" | "unseen">
+		> = {}
 	) =>
 	() => (
 		<ThreadProvider
@@ -52,8 +54,9 @@ const thread =
 				},
 				state: {
 					...threadState(LIVE, conversation, items, outgoing, NOW),
-					arrived: 0,
+					list: { current: null },
 					typing: false,
+					unseen: 0,
 					...around,
 				},
 			}}
@@ -111,6 +114,11 @@ export const devStates: readonly DevState[] = [
 			typing: true,
 		}),
 		title: "Read up to yesterday's last, sent after it, and they are typing",
+	},
+	{
+		id: "thread-unseen",
+		Screen: thread(THREAD, LONG_THREAD, [], { unseen: 3 }),
+		title: "The pill, for 3 new messages further down",
 	},
 	{
 		id: "thread-not-sent",
