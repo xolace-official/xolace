@@ -2,11 +2,15 @@ import { defineTable } from "convex/server";
 import { type ObjectType, v } from "convex/values";
 import type { BlockReason } from "../validators";
 
-/** What a row in `moderation_verdicts` reports on. */
-export const verdictSourceValidator = v.union(
+export const checkValidator = v.union(
 	v.literal("regex"),
 	v.literal("moderation"),
-	v.literal("decisions"),
+	v.literal("decisions")
+);
+
+/** What a row in `moderation_verdicts` came from. */
+export const verdictSourceValidator = v.union(
+	checkValidator,
 	/** Nothing had decided in time, so the message was let through. */
 	v.literal("fallback"),
 	/** The message was still waiting a minute on: the cron let it through. */

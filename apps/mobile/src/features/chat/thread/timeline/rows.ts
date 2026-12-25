@@ -8,7 +8,7 @@ export interface MessageRow {
 	/** One to three emoji and nothing else: drawn large, with no bubble. */
 	big: boolean;
 	/** The check before delivery blocked it, and why, in the server's words. */
-	blocked?: { itemId: string; reason: string };
+	blocked?: { itemId: TimelineItem["itemId"]; reason: string };
 	/** Opens its group: the messages one person sent within a few minutes. */
 	first: boolean;
 	id: string;

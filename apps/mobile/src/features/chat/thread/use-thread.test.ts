@@ -323,6 +323,31 @@ describe("a message being checked", () => {
 		expect(phone.tap).not.toHaveBeenCalled();
 	});
 
+	it.each([
+		["blocked", 1, 0],
+		["released", 0, 1],
+	] as const)(
+		"notices one %s before it was seen being checked",
+		async (state, said, ticks) => {
+			answeredByHand();
+			const thread = open();
+			await start(() => thread.result().actions.send("Hi"));
+			const { clientId } = phone.send.mock.calls[0]?.[0] ?? {};
+			server.items = [
+				{
+					...message(4, true, "Hi"),
+					blocked: state === "blocked" ? WHY : undefined,
+					clientId,
+					state,
+				},
+				...server.items,
+			];
+			thread.rerender("conversation");
+			expect(phone.announce).toHaveBeenCalledTimes(said);
+			expect(phone.tap).toHaveBeenCalledTimes(ticks);
+		}
+	);
+
 	it("says and ticks nothing for messages that were there when the thread opened", () => {
 		becomes(undefined, "blocked");
 		becomes(undefined, "released");
@@ -332,7 +357,9 @@ describe("a message being checked", () => {
 
 	it("tells the server which blocked message an edited one is sent for", async () => {
 		const thread = open();
-		await act(() => thread.result().actions.send("Hi again", "item-4"));
+		await act(() =>
+			thread.result().actions.send("Hi again", message(4, true, "Hi").itemId)
+		);
 		expect(phone.send.mock.calls[0]?.[0]).toMatchObject({
 			replaces: "item-4",
 			text: "Hi again",

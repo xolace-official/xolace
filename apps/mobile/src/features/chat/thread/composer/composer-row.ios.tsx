@@ -117,6 +117,7 @@ function GlassRow({ canSend, field, onChange, onSend }: ComposerRowProps) {
 		[last, onChange, past, put, text]
 	);
 	useImperativeHandle(field, () => ({
+		focus: () => input.current?.focus(),
 		putBack: (message) => {
 			scheduleOnUI(() => {
 				"worklet";
@@ -125,7 +126,6 @@ function GlassRow({ canSend, field, onChange, onSend }: ComposerRowProps) {
 				put.set(next);
 				text.set(next.whole);
 			});
-			input.current?.focus();
 		},
 		takeOut: () =>
 			runOnUIAsync((at: number) => {

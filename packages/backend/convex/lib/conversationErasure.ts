@@ -33,8 +33,10 @@ export async function deleteConversationRow(
 	const chat = await ctx.db.get("xolacer_conversations", conversationId);
 	if (
 		chat?.conversationId &&
-		((await purgeVerdicts(ctx, chat.conversationId)) ||
-			!(await purgeConversation(ctx, chat.conversationId)))
+		!(
+			(await purgeVerdicts(ctx, chat.conversationId)) &&
+			(await purgeConversation(ctx, chat.conversationId))
+		)
 	) {
 		return false;
 	}

@@ -1,9 +1,10 @@
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
+import { checkValidator } from "./tables";
 
 type Verdict = Doc<"moderation_verdicts">;
 
-const CHECKS = ["regex", "moderation", "decisions"] as const;
+const CHECKS = checkValidator.members.map(({ value }) => value);
 const BATCH = 100;
 
 export const recordVerdict = (
@@ -37,7 +38,7 @@ export async function everyCheckIn(
 	return CHECKS.every((check) => landed.has(check));
 }
 
-/** Deletes a conversation's verdicts, a batch a call. True while more may remain. */
+/** Deletes a conversation's verdicts, a batch a call. False: call again for the rest. */
 export async function purgeVerdicts(
 	ctx: MutationCtx,
 	conversationId: Id<"chat_conversations">
@@ -49,5 +50,5 @@ export async function purgeVerdicts(
 	for (const row of rows) {
 		await ctx.db.delete("moderation_verdicts", row._id);
 	}
-	return rows.length === BATCH;
+	return rows.length < BATCH;
 }

@@ -405,7 +405,7 @@ describe("whatever comes second", () => {
 		check: "regex" | "moderation" | "decisions",
 		findings: typeof release | typeof harm
 	) =>
-		root.mutation(internal.chat.moderation.check.report, {
+		root.mutation(internal.chat.moderation.check.settle, {
 			check,
 			itemId,
 			...findings,
@@ -476,6 +476,15 @@ describe("someone in crisis", () => {
 				source: "decisions",
 			},
 		]);
+	});
+
+	it("isn't blocked for violence when moderation only half hears the self-harm in it", async () => {
+		openai.moderation.scores = { "self-harm/intent": 0.2, violence: 0.99 };
+		openai.decisions.answers = { crisis: 0.99 };
+		const chat = await openChat();
+		await send(chat.seeker, chat, "I have what I need, it's tonight");
+		await pass(310);
+		expect(await messagesFor(chat.xolacer, chat)).toHaveLength(1);
 	});
 
 	it("doesn't cover a threat to someone else", async () => {

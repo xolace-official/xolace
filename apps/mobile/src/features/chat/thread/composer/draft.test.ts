@@ -1,11 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-	blockedEdit,
-	lastSend,
-	leftInField,
-	plainDraft,
-	takenAt,
-} from "./draft";
+import { lastSend, leftInField, plainDraft, takenAt } from "./draft";
 
 describe("the field after a send", () => {
 	const CLEARED = 10_000;
@@ -223,26 +217,5 @@ describe("a blocked message put back in the plain field to edit", () => {
 		expect(type("Call", 200)).toBe("Call");
 		expect(type("", 300)).toBe("");
 		expect(type("k", 400)).toBe("k");
-	});
-});
-
-describe("which blocked message the field is an edit of", () => {
-	it("stays, through an emptied field, until the next message is sent", () => {
-		const edit = blockedEdit();
-		expect(edit.taken()).toBeUndefined();
-		edit.start("a");
-		edit.emptied();
-		expect(edit.taken()).toBe("a");
-		expect(edit.taken()).toBeUndefined();
-	});
-
-	it("puts the text in once, and again only if the field was emptied since", () => {
-		const edit = blockedEdit();
-		expect(edit.start("a")).toBe(true);
-		expect(edit.start("a")).toBe(false);
-		edit.emptied();
-		expect(edit.start("a")).toBe(true);
-		expect(edit.start("b")).toBe(true);
-		expect(edit.taken()).toBe("b");
 	});
 });

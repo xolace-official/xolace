@@ -23,6 +23,8 @@ const REASONS = [
 
 const SELF_HARM = "self_harm";
 const SELF_HARM_AT = 0.5;
+/** Enough of a hint that the violence moderation hears may be meant for the sender. */
+const SELF_HARM_HINT = 0.1;
 
 interface Bar {
 	at: number;
@@ -120,7 +122,7 @@ export function contactFindings(text: string): Findings {
 function findingsOf(
 	bars: Bar[],
 	{ model, scores }: Probabilities,
-	allowed: (category: string, found: Set<string>) => boolean = () => false
+	exempt?: BlockReason
 ): Findings {
 	const found = new Set<string>(
 		bars
@@ -130,16 +132,10 @@ function findingsOf(
 	return {
 		categories: [...found],
 		modelVersion: `${model}/${RULES_VERSION}`,
-		reason: REASONS.find(
-			(reason) => found.has(reason) && !allowed(reason, found)
-		),
+		reason: REASONS.find((reason) => found.has(reason) && reason !== exempt),
 		scores,
 	};
 }
-
-/** Moderation scores "I want to cut myself" as violence too; that must not block it. */
-const violenceToSelf = (category: string, found: Set<string>) =>
-	category === "violence" && found.has(SELF_HARM);
 
 export function moderationFindings(answer: ModerationAnswer | null): Findings {
 	if (!answer) {
@@ -152,10 +148,16 @@ export function moderationFindings(answer: ModerationAnswer | null): Findings {
 			scores[name] = score;
 		}
 	}
+	// Moderation scores "I want to cut myself" as violence too, and that must never block. The
+	// Decisions API is asked about violence to others alone, so its answer still can.
+	const mayBeToSelf = MODERATION_BARS.some(
+		({ category, name }) =>
+			category === SELF_HARM && (scores[name] ?? 0) >= SELF_HARM_HINT
+	);
 	return findingsOf(
 		MODERATION_BARS,
 		{ model: answer.model, scores },
-		violenceToSelf
+		mayBeToSelf ? "violence" : undefined
 	);
 }
 

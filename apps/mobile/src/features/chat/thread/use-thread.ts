@@ -1,5 +1,4 @@
 import { api } from "@xolace/backend/api";
-import type { Id } from "@xolace/backend/dataModel";
 import { useMutation, useQuery } from "convex/react";
 import { setStringAsync } from "expo-clipboard";
 import { randomUUID } from "expo-crypto";
@@ -15,6 +14,7 @@ import { useLocalNow } from "@/lib/day-clock";
 import { trackChat } from "../analytics";
 import { threadState } from "../chat-model";
 import { COPY } from "../copy";
+import type { TimelineItem } from "../item-text";
 import {
 	deleteRefused,
 	markRefused,
@@ -41,10 +41,10 @@ export function useThread(linkId: string): ThreadScreenData {
 	);
 	const conversationId = thread?.conversationId;
 	const { items, loadOlder } = useItems(conversationId);
-	useOutcomes(items);
 	const outgoing = useOutgoing().filter(
 		(message) => message.conversationId === conversationId
 	);
+	useOutcomes(items, outgoing);
 	const newest = items?.[0];
 	const newestNow = useRef(newest);
 	// biome-ignore lint/plugin/no-unreasoned-effect: a send's answer needs what arrived while it was out, not what its own render held.
@@ -54,7 +54,7 @@ export function useThread(linkId: string): ThreadScreenData {
 	const sendMessage = useMutation(api.chat.messages.send);
 	const now = useLocalNow();
 
-	const send = async (text: string, replaces?: string) => {
+	const send = async (text: string, replaces?: TimelineItem["itemId"]) => {
 		if (!thread) {
 			return;
 		}
@@ -66,10 +66,7 @@ export function useThread(linkId: string): ThreadScreenData {
 		startSending(message, newest);
 		let receipt: Awaited<ReturnType<typeof sendMessage>>;
 		try {
-			receipt = await sendMessage({
-				...message,
-				replaces: replaces as Id<"chat_items"> | undefined,
-			});
+			receipt = await sendMessage({ ...message, replaces });
 		} catch (error) {
 			const refusal = refusalOf(error);
 			if (!markRefused(message.clientId, refusal, newestNow.current)) {

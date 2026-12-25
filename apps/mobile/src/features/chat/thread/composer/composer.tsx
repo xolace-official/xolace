@@ -2,14 +2,14 @@ import { hasVisibleText } from "@xolace/backend/shared";
 import { type Ref, useImperativeHandle, useRef, useState } from "react";
 import { View } from "react-native";
 import { useThreadScreen } from "../thread-data";
+import { type BlockedMessage, blockedEdit } from "./blocked-edit";
 import { ComposerRow } from "./composer-row";
 import type { FieldHandle } from "./composer-row-props";
-import { blockedEdit } from "./draft";
 import { Fade } from "./fade";
 
 export interface ComposerHandle {
 	/** Puts a blocked message back in the field; the next one sent takes its place. */
-	edit: (blocked: { itemId: string; text: string }) => void;
+	edit: (blocked: BlockedMessage) => void;
 }
 
 /**
@@ -39,6 +39,7 @@ export function Composer({
 			if (edit.start(itemId)) {
 				field.current?.putBack(text);
 			}
+			field.current?.focus();
 		},
 	}));
 

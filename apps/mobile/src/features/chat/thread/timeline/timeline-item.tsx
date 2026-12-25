@@ -9,6 +9,7 @@ import { PLAY_AS_CHOSEN, REDUCED_FADE_MS } from "@/design/springs";
 import { cn } from "@/lib/cn";
 import { useEffectiveReducedMotion } from "@/lib/motion/use-effective-reduced-motion";
 import { COPY } from "../../copy";
+import type { BlockedMessage } from "../composer/blocked-edit";
 import { Bubble } from "./bubble";
 import { Blocked, NotSent } from "./not-sent";
 import { Clock, Waiting } from "./on-its-way";
@@ -21,7 +22,7 @@ const FADE = FadeIn.duration(REDUCED_FADE_MS).reduceMotion(
 );
 
 /** Puts a blocked message back in the composer. */
-export type EditBlocked = (blocked: { itemId: string; text: string }) => void;
+export type EditBlocked = (blocked: BlockedMessage) => void;
 
 interface Props {
 	/** It has just landed, so it rises in. */

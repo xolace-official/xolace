@@ -1,4 +1,4 @@
-import { v } from "convex/values";
+import { type Infer, v } from "convex/values";
 import { internal } from "../../_generated/api";
 import type { Doc, Id } from "../../_generated/dataModel";
 import {
@@ -24,7 +24,7 @@ import {
 	moderationFindings,
 	QUESTIONS,
 } from "./rules";
-import { findingsFields } from "./tables";
+import { checkValidator, type Findings, findingsFields } from "./tables";
 import { everyCheckIn, recordVerdict } from "./verdicts";
 
 /** The check before delivery (`docs/plan/chat-v1.md` §3.2, ADR 0017). */
@@ -36,12 +36,6 @@ const EARLIER_MESSAGES = 10;
 /** A message waiting this long has lost its jobs. */
 const STUCK_AFTER_MS = 60_000;
 const BATCH = 100;
-
-const checkValidator = v.union(
-	v.literal("regex"),
-	v.literal("moderation"),
-	v.literal("decisions")
-);
 
 /** Starts the check of a pending message, and the clock it runs against. */
 export async function startCheck(
@@ -58,11 +52,17 @@ export async function startCheck(
 	);
 }
 
-/** Each check reports as it lands; one that lands after a decision is only recorded. */
+const saidValidator = v.object({ from: v.string(), text: v.string() });
+const inputValidator = v.object({
+	earlier: v.array(saidValidator),
+	message: saidValidator,
+});
+
+/** Each check settles as it lands; one that lands after a decision is only recorded. */
 export const run = internalAction({
 	args: { itemId: v.id("chat_items") },
 	handler: async (ctx, { itemId }) => {
-		const input: Input | null = await ctx.runQuery(
+		const input: Infer<typeof inputValidator> | null = await ctx.runQuery(
 			internal.chat.moderation.check.inputOf,
 			{ itemId }
 		);
@@ -70,38 +70,29 @@ export const run = internalAction({
 			return null;
 		}
 		const { text } = input.message;
-		const { report } = internal.chat.moderation.check;
-		await Promise.all([
-			ctx.runMutation(report, {
-				...contactFindings(text),
-				check: "regex",
+		const settle = async (
+			check: Infer<typeof checkValidator>,
+			findings: Findings | Promise<Findings>
+		) => {
+			await ctx.runMutation(internal.chat.moderation.check.settle, {
+				...(await findings),
+				check,
 				itemId,
-			}),
-			requestModeration(text).then((answer) =>
-				ctx.runMutation(report, {
-					...moderationFindings(answer),
-					check: "moderation",
-					itemId,
-				})
-			),
-			askPredicates(input, QUESTIONS).then((answer) =>
-				ctx.runMutation(report, {
-					...decisionsFindings(answer),
-					check: "decisions",
-					itemId,
-				})
-			),
+			});
+		};
+		const moderation = async () =>
+			moderationFindings(await requestModeration(text));
+		const decisions = async () =>
+			decisionsFindings(await askPredicates(input, QUESTIONS));
+		await Promise.all([
+			settle("regex", contactFindings(text)),
+			settle("moderation", moderation()),
+			settle("decisions", decisions()),
 		]);
 		return null;
 	},
 	returns: v.null(),
 });
-
-const saidValidator = v.object({ from: v.string(), text: v.string() });
-interface Input {
-	earlier: { from: string; text: string }[];
-	message: { from: string; text: string };
-}
 
 /**
  * A seeker goes by their camper tag, which is the name they are shown under. A Xolacer is
@@ -124,10 +115,7 @@ export const inputOf = internalQuery({
 			}
 		);
 	},
-	returns: v.union(
-		v.null(),
-		v.object({ earlier: v.array(saidValidator), message: saidValidator })
-	),
+	returns: v.union(v.null(), inputValidator),
 });
 
 /** Lets a message through that no check decided on, and says so. */
@@ -177,7 +165,7 @@ export const releaseStuck = internalMutation({
 });
 
 /** One check's result: it blocks, or it is the last one in and lets the message through. */
-export const report = internalMutation({
+export const settle = internalMutation({
 	args: {
 		...findingsFields,
 		check: checkValidator,
