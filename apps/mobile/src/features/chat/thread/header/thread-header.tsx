@@ -2,7 +2,6 @@ import { isLiquidGlassAvailable } from "expo-glass-effect";
 import { Stack } from "expo-router";
 import { View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { AppText } from "@/components/shared/app-text";
 import { LinearGradient } from "@/components/shared/styled";
 import { clearOf } from "@/design/clear-of";
 import { useTokenColor } from "@/lib/use-token-color";
@@ -64,17 +63,11 @@ export function ThreadHeader({
 						>
 							<Face name={who.name} photoUrl={who.avatarUrl} />
 							<View className="-mt-2.5">
-								<NamePill name={who.name} />
+								<NamePill
+									name={who.name}
+									subtitle={state.typing ? COPY.typing : undefined}
+								/>
 							</View>
-							{state.typing ? (
-								<AppText
-									className="text-[11px]"
-									color="muted"
-									variant="caption"
-								>
-									{COPY.typing}
-								</AppText>
-							) : null}
 						</View>
 					) : null}
 				</View>

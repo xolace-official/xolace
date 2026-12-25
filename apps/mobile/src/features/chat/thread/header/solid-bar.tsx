@@ -71,12 +71,28 @@ function Circle({
 	);
 }
 
-export function SolidName({ name }: { name: string }) {
+/** Whose thread it is. The subtitle is in the pill too: outside it, it is on top of messages. */
+export interface Name {
+	name: string;
+	subtitle?: string;
+}
+
+export function SolidName({ name, subtitle }: Name) {
 	return (
-		<SolidPill className="h-7 justify-center px-3">
+		<SolidPill className="min-h-7 items-center justify-center px-3 py-1">
 			<AppText numberOfLines={1} variant="footnote" weight="semibold">
 				{name}
 			</AppText>
+			{subtitle ? (
+				<AppText
+					className="text-[11px]"
+					color="muted"
+					numberOfLines={1}
+					variant="caption"
+				>
+					{subtitle}
+				</AppText>
+			) : null}
 		</SolidPill>
 	);
 }

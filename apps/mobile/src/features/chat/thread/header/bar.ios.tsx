@@ -5,6 +5,7 @@ import {
 	Image,
 	Spacer,
 	Text,
+	VStack,
 } from "@expo/ui/swift-ui";
 import {
 	accessibilityLabel,
@@ -27,7 +28,7 @@ import { useTokenColor } from "@/lib/use-token-color";
 import { COPY } from "../../copy";
 import { useThreadScreen } from "../thread-data";
 import { backLabel } from "./back-label";
-import { SolidBar, SolidName } from "./solid-bar";
+import { type Name, SolidBar, SolidName } from "./solid-bar";
 
 const GLASS = isLiquidGlassAvailable();
 const FULL_WIDTH = { width: "100%" } as const;
@@ -36,8 +37,8 @@ export function Bar() {
 	return GLASS ? <GlassBar /> : <SolidBar />;
 }
 
-export function NamePill({ name }: { name: string }) {
-	return GLASS ? <GlassName name={name} /> : <SolidName name={name} />;
+export function NamePill(props: Name) {
+	return GLASS ? <GlassName {...props} /> : <SolidName {...props} />;
 }
 
 function GlassBar() {
@@ -129,22 +130,40 @@ function Circle({
 	);
 }
 
-function GlassName({ name }: { name: string }) {
+function GlassName({ name, subtitle }: Name) {
 	const foreground = useTokenColor("foreground");
+	const muted = useTokenColor("muted");
 	const faces = useThemeFaces();
 	return (
 		<ThemedHost matchContents>
-			<Text
+			<VStack
 				modifiers={[
-					font({ family: faces.semibold, size: 13 }),
-					foregroundStyle(foreground),
-					lineLimit(1),
 					padding({ horizontal: 12, vertical: 6 }),
 					glassEffect({ glass: { variant: "regular" }, shape: "capsule" }),
 				]}
+				spacing={0}
 			>
-				{name}
-			</Text>
+				<Text
+					modifiers={[
+						font({ family: faces.semibold, size: 13 }),
+						foregroundStyle(foreground),
+						lineLimit(1),
+					]}
+				>
+					{name}
+				</Text>
+				{subtitle ? (
+					<Text
+						modifiers={[
+							font({ family: faces.normal, size: 11 }),
+							foregroundStyle(muted),
+							lineLimit(1),
+						]}
+					>
+						{subtitle}
+					</Text>
+				) : null}
+			</VStack>
 		</ThemedHost>
 	);
 }
