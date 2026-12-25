@@ -40,7 +40,7 @@ import {
 	NOTHING_SENT,
 	takenAt,
 } from "./draft";
-import { NOTHING_PUT, putAhead, withPutBack } from "./put-back";
+import { followed, NOTHING_PUT, putAhead, withPutBack } from "./put-back";
 import { SolidRow } from "./solid-row";
 
 const LINES = 6;
@@ -106,6 +106,7 @@ function GlassRow({ canSend, field, onChange, onSend }: ComposerRowProps) {
 						: { clearedAt: at, sent: last.get().sent }
 				);
 				const held = withPutBack(put.get(), { madeAt: at, text: left });
+				put.set(followed(put.get(), held));
 				if (held !== next) {
 					text.set(held);
 				}
