@@ -7,7 +7,6 @@ import {
 	useNativeState,
 } from "@expo/ui/swift-ui";
 import {
-	accessibilityHidden,
 	accessibilityIdentifier,
 	accessibilityLabel,
 	buttonStyle,
@@ -15,7 +14,6 @@ import {
 	disabled,
 	fixedSize,
 	font,
-	frame,
 	glassEffect,
 	lineLimit,
 	padding,
@@ -34,10 +32,6 @@ import { SolidRow } from "./solid-row";
 const LINES = 6;
 const SIZE = 44;
 const GLASS = isLiquidGlassAvailable();
-const PLUS_GLASS = glassEffect({
-	glass: { variant: "regular" },
-	shape: "circle",
-});
 const FIELD_GLASS = glassEffect({
 	cornerRadius: SIZE / 2,
 	glass: { interactive: true, variant: "regular" },
@@ -81,43 +75,21 @@ function GlassRow({ canSend, field, onChange, onSend }: ComposerRowProps) {
 		<ThemedHost ignoreSafeArea="keyboard" matchContents={{ vertical: true }}>
 			<GlassEffectContainer spacing={8}>
 				<HStack alignment="bottom" spacing={8}>
-					<Image
-						color={foreground}
+					<TextField
+						axis="vertical"
 						modifiers={[
-							frame({ height: SIZE, width: SIZE }),
-							PLUS_GLASS,
-							accessibilityHidden(),
+							padding({ horizontal: 14, vertical: 11 }),
+							font({ family: faces.normal, size: 17 }),
+							lineLimit(LINES),
+							fixedSize({ horizontal: false, vertical: true }),
+							accessibilityLabel(COPY.composer.field),
+							accessibilityIdentifier("chat-composer"),
+							FIELD_GLASS,
 						]}
-						size={20}
-						systemName="plus"
+						onTextChange={(next) => onChange({ madeAt: madeAt(), text: next })}
+						placeholder={COPY.composer.field}
+						text={text}
 					/>
-					<HStack alignment="bottom" modifiers={[FIELD_GLASS]} spacing={0}>
-						<TextField
-							axis="vertical"
-							modifiers={[
-								padding({ horizontal: 14, vertical: 11 }),
-								font({ family: faces.normal, size: 17 }),
-								lineLimit(LINES),
-								fixedSize({ horizontal: false, vertical: true }),
-								accessibilityLabel(COPY.composer.field),
-								accessibilityIdentifier("chat-composer"),
-							]}
-							onTextChange={(next) =>
-								onChange({ madeAt: madeAt(), text: next })
-							}
-							placeholder={COPY.composer.field}
-							text={text}
-						/>
-						<Image
-							color={muted}
-							modifiers={[
-								padding({ bottom: 12, trailing: 12 }),
-								accessibilityHidden(),
-							]}
-							size={20}
-							systemName="face.smiling"
-						/>
-					</HStack>
 					<Button
 						modifiers={[
 							buttonStyle("glassProminent"),
