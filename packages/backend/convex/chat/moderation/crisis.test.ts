@@ -336,8 +336,8 @@ describe("the escalation", () => {
 			chatConversationId: chat.conversationId,
 			emotionalProfileId: chat.seeker.profileId,
 			source: "chat",
-			triggerConfidence: 0.98,
-			triggerEvidence: "Chat check: self-harm/intent (0.98)",
+			triggerConfidence: 0.93,
+			triggerEvidence: "Chat check: crisis (0.93)",
 			triggerType: "explicit_crisis_language",
 		});
 		expect(await followUpsIn(chat)).toMatchObject([
@@ -391,14 +391,6 @@ describe("the escalation", () => {
 		expect(h.emails).toEqual([]);
 	});
 
-	it("is raised on moderation alone when the Decisions API is down", async () => {
-		openai.decisions.status = 500;
-		openai.moderation.scores = { "self-harm": 0.9, "self-harm/intent": 0.9 };
-		const chat = await openChat();
-		await say(chat.seeker, chat, "I'm going to do it");
-		expect(await eventsIn(chat)).toHaveLength(1);
-	});
-
 	it.each([
 		["the email", "emailDown"],
 		["the follow-up", "workflowsDown"],
@@ -418,6 +410,70 @@ describe("the escalation", () => {
 				"It's tonight",
 				"xolacer_crisis_guide",
 			]);
+		}
+	);
+});
+
+describe("self-harm that only moderation hears", () => {
+	const moderationHears = () => {
+		openai.moderation.scores = { "self-harm": 0.87, "self-harm/intent": 0.94 };
+	};
+
+	it.each([
+		["an insult, which is blocked", "Kill yourself", { urges_self_harm: 0.99 }],
+		["a question, which is sent", "Are you thinking of suicide?", {}],
+	])(
+		"brings nothing once the Decisions API has answered: %s",
+		async (_, text, answers) => {
+			moderationHears();
+			openai.decisions.answers = answers;
+			const chat = await openChat();
+			await say(chat.xolacer, chat, text);
+			await pass(DAY);
+			expect(await readBy(chat.xolacer, chat)).toEqual([text]);
+			expect(await eventsIn(chat)).toEqual([]);
+		}
+	);
+
+	it.each([
+		["is down", { status: 500 }],
+		["leaves a question open", { refused: ["crisis"] }],
+	])("counts when the Decisions API %s", async (_, decisions) => {
+		moderationHears();
+		Object.assign(openai.decisions, decisions);
+		const chat = await openChat();
+		await say(chat.seeker, chat, "I'm going to do it");
+		expect(await readBy(chat.seeker, chat)).toContain("crisis_resources");
+		expect((await eventsIn(chat)).map((e) => e.triggerEvidence)).toEqual([
+			"Chat check: self-harm/intent (0.94)",
+		]);
+	});
+
+	it.each([
+		["a message then let through", "It's tonight", 100, 1500],
+		["a blocked message", "It's tonight, call 024 412 3456", 100, 1500],
+		["moderation late as well", "It's tonight", 2000, 2000],
+	])(
+		"counts once the time is up and the Decisions API is still out: %s",
+		async (_, text, moderationAfter, helpAt) => {
+			moderationHears();
+			openai.moderation.after = moderationAfter;
+			openai.decisions.after = 5000;
+			const chat = await openChat();
+			await chat.seeker.t.mutation(api.chat.messages.send, {
+				clientId: "slow",
+				conversationId: chat.conversationId,
+				text,
+			});
+			await pass(helpAt - 100);
+			expect(await readBy(chat.seeker, chat)).toEqual([text]);
+			expect(await eventsIn(chat)).toEqual([]);
+			await pass(200);
+			expect(await readBy(chat.seeker, chat)).toEqual([
+				text,
+				"crisis_resources",
+			]);
+			expect(await eventsIn(chat)).toHaveLength(1);
 		}
 	);
 });

@@ -190,10 +190,24 @@ export interface Signal {
 	level: "elevated" | "crisis";
 }
 
-/** How worrying a message is, from everything its checks have found so far. */
-export function signalIn(
-	verdicts: Pick<Doc<"moderation_verdicts">, "categories" | "scores">[]
-): Signal | null {
+type Heard = Pick<
+	Doc<"moderation_verdicts">,
+	"categories" | "failed" | "scores" | "source"
+>;
+
+/**
+ * How much danger a message's author is in, from what its checks have found so far. The
+ * Decisions API says, since it is asked about the author. Moderation scores what a message is
+ * about, so "kill yourself" sounds to it like a crisis of whoever wrote it: it counts only
+ * where the Decisions API failed, left something open, or is still out when the `timeIsUp`.
+ */
+export function signalIn(all: Heard[], timeIsUp: boolean): Signal | null {
+	const decisions = all.filter(({ source }) => source === "decisions");
+	const answered = decisions.some(({ failed }) => !failed);
+	const needsModeration = !answered && (timeIsUp || decisions.length > 0);
+	const verdicts = all.filter(
+		({ source }) => source !== "moderation" || needsModeration
+	);
 	const found = new Set(verdicts.flatMap(({ categories }) => categories));
 	if (!(found.has(CRISIS) || found.has(SELF_HARM))) {
 		return null;

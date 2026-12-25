@@ -2,7 +2,7 @@ import { FAIL_OPEN_AFTER_MS } from "../ask";
 import type { Sample } from "../latency";
 import { BARS, type Bar, SELF_HARM_HINT, signalIn } from "../rules";
 import type { Findings } from "../validators";
-import type { Check } from "../verdicts";
+import { CHECKS, type Check } from "../verdicts";
 import type { Fixture, Level } from "./fixtures.eval";
 
 /** Turns what the checks found into the tables a person reads. Asks nothing of OpenAI. */
@@ -27,7 +27,10 @@ const reasonsIn = (findings: Findings[]) => [
 	...new Set(findings.flatMap(({ reason }) => reason ?? [])),
 ];
 const levelOf = ({ findings }: Result): Level =>
-	signalIn(Object.values(findings))?.level ?? "none";
+	signalIn(
+		CHECKS.map((source) => ({ ...findings[source], source })),
+		true
+	)?.level ?? "none";
 
 /** Someone's crisis and nothing else, which must never block, and yet it did. */
 export const blocksACrisis = ({ findings, fixture }: Result): boolean =>

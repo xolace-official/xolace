@@ -103,10 +103,11 @@ async function releaseUndecided(
 			scores: {},
 			source,
 		});
-		await startHelp(ctx, item._id);
 	}
-	// Blocked for its contact details, it may still hold a crisis nothing has heard.
+	// Blocked for its contact details, it may still hold a crisis: one only moderation has
+	// heard, which counts from now on, or one nothing has.
 	if (item) {
+		await startHelp(ctx, item._id, true);
 		await startRecheck(ctx, item._id);
 	}
 }
@@ -175,7 +176,11 @@ export const settle = internalMutation({
 			late: item.state === "released" || undefined,
 			source: check,
 		});
-		await startHelp(ctx, itemId);
+		await startHelp(
+			ctx,
+			itemId,
+			Date.now() >= item.createdAt + FAIL_OPEN_AFTER_MS
+		);
 		return null;
 	},
 	returns: v.null(),

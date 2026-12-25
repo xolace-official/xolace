@@ -33,24 +33,26 @@ const FALLBACK: Record<Card["kind"], string> = {
 
 /**
  * Called after anything that could change what a message calls for: a check landing, or
- * its release. Safe to call again: `help` does only what hasn't been done.
+ * its time running out. Safe to call again: `help` does only what hasn't been done.
  */
 export async function startHelp(
 	ctx: MutationCtx,
-	itemId: Id<"chat_items">
+	itemId: Id<"chat_items">,
+	timeIsUp: boolean
 ): Promise<void> {
-	if (signalIn(await verdictsOf(ctx, itemId))) {
+	if (signalIn(await verdictsOf(ctx, itemId), timeIsUp)) {
 		await ctx.scheduler.runAfter(0, internal.chat.moderation.crisis.help, {
 			itemId,
+			timeIsUp,
 		});
 	}
 }
 
 export const help = internalMutation({
-	args: { itemId: v.id("chat_items") },
-	handler: async (ctx, { itemId }) => {
+	args: { itemId: v.id("chat_items"), timeIsUp: v.boolean() },
+	handler: async (ctx, { itemId, timeIsUp }) => {
 		const item = await messageById(ctx, itemId);
-		const signal = signalIn(await verdictsOf(ctx, itemId));
+		const signal = signalIn(await verdictsOf(ctx, itemId), timeIsUp);
 		const authorId = item?.authorProfileId;
 		if (!(authorId && signal)) {
 			return null;
