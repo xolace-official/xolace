@@ -484,6 +484,9 @@ escalation (matched on the event's `chatConversationId`). A `crisis` after an `e
 within that time still escalates, with no second card. After 24 hours, a new signal brings
 all of it again.
 
+**A wipe.** Someone who deletes their account or wipes their data before the check answers
+gets no escalation about what they wrote before it: it would keep what they asked to erase.
+
 **Help lines.** The author's card carries the crisis lines of their country, the full list at
 either level. Where the country isn't known or has none, it carries only the way to Get help
 now, which goes by the phone's region: another country's numbers wouldn't help.

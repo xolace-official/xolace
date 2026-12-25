@@ -62,7 +62,9 @@ export const help = internalMutation({
 			!(await erasedSince(ctx, authorId, item.createdAt))
 		) {
 			await raiseEscalation(ctx, {
-				actionTaken: "crisis_line_presented",
+				// With no lines for their country, the card showed the way to Get help now.
+				actionTaken:
+					resources.length > 0 ? "crisis_line_presented" : "resources_shown",
 				chatConversationId: item.conversationId,
 				emotionalProfileId: authorId,
 				resourcesPresented: resources,

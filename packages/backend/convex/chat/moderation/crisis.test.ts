@@ -1,4 +1,5 @@
 // @vitest-environment edge-runtime
+import type { FunctionReturnType } from "convex/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../../_generated/api";
 import type { Id } from "../../_generated/dataModel";
@@ -185,6 +186,44 @@ describe("the cards", () => {
 		]);
 		// Get help now finds them by the phone's region; another country's number wouldn't help.
 		expect(await numbersFor(chat.xolacer)).toEqual([[]]);
+		// Staff read what each was shown, so it must not claim a line they never saw.
+		expect(
+			(await eventsIn(chat)).map(({ actionTaken }) => actionTaken)
+		).toEqual(["crisis_line_presented", "resources_shown"]);
+	});
+
+	it("come once, beside their message, however the pages fall", async () => {
+		const chat = await openChat();
+		await say(chat.xolacer, chat, "One");
+		inCrisis();
+		await say(chat.seeker, chat, "Two");
+		calm();
+		await say(chat.xolacer, chat, "Three");
+		await say(chat.seeker, chat, "Four");
+		for (const [who, card] of [
+			[chat.seeker, "crisis_resources"],
+			[chat.xolacer, "xolacer_crisis_guide"],
+		] as const) {
+			for (const numItems of [1, 2, 3]) {
+				const read: (string | undefined)[] = [];
+				let cursor: string | null = null;
+				let isDone = false;
+				while (!isDone) {
+					const got: FunctionReturnType<typeof api.chat.reads.items> =
+						await who.t.query(api.chat.reads.items, {
+							conversationId: chat.conversationId,
+							paginationOpts: { cursor, numItems },
+						});
+					read.push(
+						...got.page
+							.filter((item) => item.type !== "event")
+							.map((item) => item.card?.kind ?? item.parts[0]?.text)
+					);
+					({ continueCursor: cursor, isDone } = got);
+				}
+				expect(read.reverse()).toEqual(["One", "Two", card, "Three", "Four"]);
+			}
+		}
 	});
 
 	it("give the seeker no guide when it is the Xolacer who is in crisis", async () => {
@@ -266,7 +305,7 @@ describe("the escalation", () => {
 		const [event, ...more] = await eventsIn(chat);
 		expect(more).toEqual([]);
 		expect(event).toMatchObject({
-			actionTaken: "crisis_line_presented",
+			actionTaken: "resources_shown",
 			chatConversationId: chat.conversationId,
 			emotionalProfileId: chat.seeker.profileId,
 			source: "chat",

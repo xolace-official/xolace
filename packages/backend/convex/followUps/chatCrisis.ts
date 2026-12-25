@@ -8,7 +8,7 @@ import { getActiveCardForProfile } from "./turn";
 
 /**
  * The acute follow-up after a crisis in chat, as after a session's, but with no session
- * and nothing written from the words: chat never reaches a model that writes (ADR 0018).
+ * and nothing written from the words: no model reads chat but the safety check (ADR 0016).
  */
 export const start = internalMutation({
 	args: { eventId: v.id("escalation_events") },
