@@ -182,6 +182,7 @@ import type * as browse_family from "../browse/family.js";
 import type * as browse_hub from "../browse/hub.js";
 import type * as browse_topics from "../browse/topics.js";
 import type * as chat_core_conversations from "../chat/core/conversations.js";
+import type * as chat_core_erasure from "../chat/core/erasure.js";
 import type * as chat_core_timeline from "../chat/core/timeline.js";
 import type * as chat_live from "../chat/live.js";
 import type * as chat_messages from "../chat/messages.js";
@@ -846,6 +847,7 @@ declare const fullApi: ApiFromModules<{
   "browse/hub": typeof browse_hub;
   "browse/topics": typeof browse_topics;
   "chat/core/conversations": typeof chat_core_conversations;
+  "chat/core/erasure": typeof chat_core_erasure;
   "chat/core/timeline": typeof chat_core_timeline;
   "chat/live": typeof chat_live;
   "chat/messages": typeof chat_messages;
