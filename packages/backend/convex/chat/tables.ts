@@ -151,9 +151,21 @@ export const chatTables = {
 		profileId: v.id("emotional_profiles"),
 		readOrdinal: v.number(),
 		readSeq: v.number(),
+		/**
+		 * How far they had read with their read receipts on: all the others may ever learn.
+		 * Behind `readOrdinal` by what they read with them off. Absent: nothing.
+		 */
+		receiptOrdinal: v.optional(v.number()),
 		/** Others' messages released past `readOrdinal`, up to 100 (`core/unread.ts`). Absent: none. */
 		unread: v.optional(v.number()),
 	})
 		.index("by_conversation_and_profile", ["conversationId", "profileId"])
 		.index("by_profile_and_unread", ["profileId", "unread"]),
+
+	/** Apart from every other table (`core/typing.ts`). A row outlives its `until`: read past it. */
+	chat_typing: defineTable({
+		conversationId: v.id("chat_conversations"),
+		profileId: v.id("emotional_profiles"),
+		until: v.number(),
+	}).index("by_conversation_and_profile", ["conversationId", "profileId"]),
 };

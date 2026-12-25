@@ -188,6 +188,7 @@ import type * as chat_core_delivery from "../chat/core/delivery.js";
 import type * as chat_core_erasure from "../chat/core/erasure.js";
 import type * as chat_core_privateCards from "../chat/core/privateCards.js";
 import type * as chat_core_timeline from "../chat/core/timeline.js";
+import type * as chat_core_typing from "../chat/core/typing.js";
 import type * as chat_core_unread from "../chat/core/unread.js";
 import type * as chat_limits from "../chat/limits.js";
 import type * as chat_live from "../chat/live.js";
@@ -206,7 +207,10 @@ import type * as chat_moderation_validators from "../chat/moderation/validators.
 import type * as chat_moderation_verdicts from "../chat/moderation/verdicts.js";
 import type * as chat_policy from "../chat/policy.js";
 import type * as chat_reads from "../chat/reads.js";
+import type * as chat_receipts from "../chat/receipts.js";
+import type * as chat_settings from "../chat/settings.js";
 import type * as chat_tables from "../chat/tables.js";
+import type * as chat_typing from "../chat/typing.js";
 import type * as chat_validators from "../chat/validators.js";
 import type * as chat_view from "../chat/view.js";
 import type * as chatNotifications from "../chatNotifications.js";
@@ -874,6 +878,7 @@ declare const fullApi: ApiFromModules<{
   "chat/core/erasure": typeof chat_core_erasure;
   "chat/core/privateCards": typeof chat_core_privateCards;
   "chat/core/timeline": typeof chat_core_timeline;
+  "chat/core/typing": typeof chat_core_typing;
   "chat/core/unread": typeof chat_core_unread;
   "chat/limits": typeof chat_limits;
   "chat/live": typeof chat_live;
@@ -892,7 +897,10 @@ declare const fullApi: ApiFromModules<{
   "chat/moderation/verdicts": typeof chat_moderation_verdicts;
   "chat/policy": typeof chat_policy;
   "chat/reads": typeof chat_reads;
+  "chat/receipts": typeof chat_receipts;
+  "chat/settings": typeof chat_settings;
   "chat/tables": typeof chat_tables;
+  "chat/typing": typeof chat_typing;
   "chat/validators": typeof chat_validators;
   "chat/view": typeof chat_view;
   chatNotifications: typeof chatNotifications;

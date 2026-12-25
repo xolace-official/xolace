@@ -45,6 +45,13 @@ const CALLS: Record<
 		t.mutation(api.chat.reads.markUnread, { conversationId }),
 	"reads.thread": (t, { conversationId }) =>
 		t.query(api.chat.reads.thread, { conversationId }),
+	"settings.get": (t) => t.query(api.chat.settings.get, {}),
+	"settings.setReadReceipts": (t) =>
+		t.mutation(api.chat.settings.setReadReceipts, { on: true }),
+	"typing.get": (t, { conversationId }) =>
+		t.query(api.chat.typing.get, { conversationId }),
+	"typing.set": (t, { conversationId }) =>
+		t.mutation(api.chat.typing.set, { conversationId }),
 };
 
 const modules = import.meta.glob<Record<string, unknown>>(

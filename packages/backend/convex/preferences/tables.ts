@@ -2,6 +2,7 @@ import { defineTable } from "convex/server";
 import { v } from "convex/values";
 import { dailyQuoteSettingValidator } from "../dailyQuotes/validators";
 import {
+	chatPreferencesValidator,
 	dataRetentionPreferenceValidator,
 	exploreHiddenContinueValidator,
 	motionPreferenceValidator,
@@ -20,6 +21,9 @@ import { outreachChannelValidator } from "../outreach/validators";
 export const preferencesTables = {
 	preferences: defineTable({
 		avatarId: v.optional(v.string()),
+
+		/** Chat v1 (`chat/settings.ts`). */
+		chat: v.optional(chatPreferencesValidator),
 
 		colorTheme: v.optional(v.string()),
 

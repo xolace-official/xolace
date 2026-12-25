@@ -206,14 +206,28 @@ async function unreadAnnouncements(
 }
 
 /**
- * The person has seen the timeline up to this item. The position never moves back, so a read
- * that comes late, twice or from another device only clears "marked unread". An item with no ordinal (still pending,
- * blocked, or a private card) or from another conversation changes nothing.
+ * How far this member has let the others know they read, in ordinals. Whether the asker may
+ * know it at all is `chat/receipts.ts`'s to say.
+ */
+export const receiptOf = async (
+	ctx: QueryCtx,
+	{ conversationId, profileId }: Doc<"chat_members">
+): Promise<number | undefined> =>
+	(await stateFor(ctx, conversationId, profileId))?.receiptOrdinal;
+
+/**
+ * The person has seen the timeline up to this item, and with `receipts` the others may know.
+ * Neither position moves back, so a read that comes late, twice or from another device only
+ * clears "marked unread". An item with no ordinal (still pending, blocked, or a private card)
+ * or from another conversation changes nothing.
  */
 export async function markReadThrough(
 	ctx: MutationCtx,
 	{ conversation, member }: Membership,
-	throughItemId: Id<"chat_items">
+	{
+		receipts,
+		throughItemId,
+	}: { receipts: boolean; throughItemId: Id<"chat_items"> }
 ): Promise<void> {
 	const item = await ctx.db.get("chat_items", throughItemId);
 	const state = await stateFor(ctx, conversation._id, member.profileId);
@@ -236,6 +250,11 @@ export async function markReadThrough(
 		});
 	} else if (state.markedUnread) {
 		await ctx.db.patch("chat_states", state._id, { markedUnread: undefined });
+	}
+	if (receipts && item.ordinal > (state.receiptOrdinal ?? 0)) {
+		await ctx.db.patch("chat_states", state._id, {
+			receiptOrdinal: item.ordinal,
+		});
 	}
 }
 

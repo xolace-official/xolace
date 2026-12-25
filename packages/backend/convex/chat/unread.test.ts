@@ -260,22 +260,6 @@ describe("markRead", () => {
 		expect(await unreadFor(seeker, chat)).toBe(2);
 	});
 
-	it("changes nothing the other person could notice", async () => {
-		const chat = await openChat();
-		const { conversationId, seeker, xolacer } = chat;
-		const itemId = await say(xolacer, chat);
-		const noticed = async () => [
-			await xolacer.t.query(api.chat.reads.inbox, {}),
-			await xolacer.t.query(api.chat.reads.thread, { conversationId }),
-			await chat.root.run((ctx) =>
-				ctx.db.get("chat_conversations", conversationId)
-			),
-		];
-		const before = await noticed();
-		await markRead(seeker, chat, itemId);
-		expect(await noticed()).toEqual(before);
-	});
-
 	it("refuses someone who isn't in the conversation", async () => {
 		const chat = await openChat();
 		const itemId = await say(chat.xolacer, chat);

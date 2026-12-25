@@ -4,6 +4,7 @@ import { mutation } from "../_generated/server";
 import { ERROR_CODES } from "../lib/shared";
 import { dismissBlocked } from "./core/delivery";
 import { messageSentAs, textOf, writeMessage } from "./core/timeline";
+import { stopTyping } from "./core/typing";
 import { countSend, requireShape, requireShortKey } from "./limits";
 import { requireMembership } from "./live";
 import { startCheck } from "./moderation/check";
@@ -55,6 +56,7 @@ export const send = mutation({
 		await countSend(ctx, key);
 		await requireShape(ctx, membership, { quoteOf, text });
 		const item = await writeMessage(ctx, { ...key, now, quoteOf, text });
+		await stopTyping(ctx, membership.member);
 		if (replaces) {
 			await dismissBlocked(ctx, { ...key, itemId: replaces, now });
 		}
