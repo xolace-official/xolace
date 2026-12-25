@@ -1,7 +1,8 @@
 // @vitest-environment edge-runtime
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../_generated/api";
-import { asNewUser } from "../test/harness.helpers";
+import { becomeXolacer } from "../test/fixtures.helpers";
+import { asNewUser, type SeededUser } from "../test/harness.helpers";
 import { aggregatesMock } from "../test/mocks.helpers";
 
 vi.mock("../lib/aggregates", () => aggregatesMock());
@@ -118,6 +119,36 @@ describe.each(Object.entries(PATHS))("%s", (_name, paths) => {
 			...opened,
 			available: false,
 		});
+	});
+
+	it("leaves out the viewer, and either side of a blocked pair", async () => {
+		const river = await asNewUser(1);
+		const sage = await asNewUser(2, river.root);
+		const wren = await asNewUser(3, river.root);
+		for (const xolacer of [river, sage, wren]) {
+			await becomeXolacer(xolacer);
+		}
+		const rosterOf = async (viewer: SeededUser) => {
+			const rows = await viewer.t.query(paths.directory, {});
+			return rows.map((row) => row.xolacerProfileId);
+		};
+		expect(await rosterOf(river)).toEqual([sage.profileId, wren.profileId]);
+		expect(await rosterOf(sage)).toEqual([river.profileId, wren.profileId]);
+
+		// River wrote to Sage, so the pair's one row runs from River to Sage.
+		const conversationId = await river.root.run((ctx) =>
+			ctx.db.insert("xolacer_conversations", {
+				requestedAt: NOW,
+				status: "open",
+				userProfileId: river.profileId,
+				xolacerProfileId: sage.profileId,
+			})
+		);
+		await river.t.action(api.xolacerChat.blockConversation, { conversationId });
+
+		expect(await rosterOf(river)).toEqual([wren.profileId]);
+		expect(await rosterOf(sage)).toEqual([wren.profileId]);
+		expect(await rosterOf(wren)).toEqual([river.profileId, sage.profileId]);
 	});
 
 	it("lets only a Xolacer write a profile", async () => {
