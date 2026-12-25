@@ -84,6 +84,7 @@ describe("lib/shared, the values every client bundles", () => {
 			  "BADGE_PIN_LIMIT": 3,
 			  "BRIDGE_ADDRESS_TERM_MAX_CHARS": 40,
 			  "BRIDGE_NAME_MAX_CHARS": 60,
+			  "CHAT_MESSAGE_MAX_CHARS": 4000,
 			  "COMPANION_FALLBACK_NAME": "Ember",
 			  "CREDIT_PACKS": {
 			    "xolace_credits_1200": 1200,

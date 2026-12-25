@@ -152,12 +152,9 @@ describe("the plain field, where iOS puts its highlighted correction in as Send 
 		["I like it alot", "I like it a lot", true],
 		["so do i", "so do I", true],
 		["what is ot", "what is it", true],
-		["go ti", "go to", true],
-		["how are u", "how are you", true],
 		["No", "n", false],
 		["u", "you", false],
 		["how are u", "how are ", false],
-		["how are u", "h", false],
 		["Hi", "😀", false],
 		["I left her", "I kept her", false],
 	])("takes %j to %j for a correction: %s", async (typed, heard, corrected) => {

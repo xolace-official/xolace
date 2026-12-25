@@ -84,6 +84,8 @@ export function isStreakMilestone(streak: number): boolean {
 export const BADGE_PIN_LIMIT = 3;
 export const LIBRARY_HELPED_FLOOR = 15;
 
+/** The longest chat message, in characters as a person counts them. */
+export const CHAT_MESSAGE_MAX_CHARS = 4000;
 export const QUOTE_REPLY_MAX_CHARS = 500;
 /** The longest correction to a memory item kept: one sentence, as an item is. */
 export const MEMORY_CORRECTION_MAX_CHARS = 280;

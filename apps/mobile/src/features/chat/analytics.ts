@@ -6,8 +6,9 @@ import type { NotSentReason } from "./thread/refusal";
 
 /**
  * What the app tells PostHog about chat (`docs/plan/chat-v1.md` §8.9). Only the data hooks
- * call these. Never sent: what a message says, who it is with, or any id. Rules:
- * `.agents/rules/analytics.md`.
+ * call these. The app reports a refused send, not the server: a refusal undoes everything the
+ * server did, and some failures never reach it. Never sent: what a message says, who it is
+ * with, or any id. Rules: `.agents/rules/analytics.md`.
  */
 
 type Kind = NonNullable<
@@ -24,11 +25,12 @@ interface ChatEvents {
 }
 type ChatEvent = keyof ChatEvents;
 
-const KINDS: readonly unknown[] = [
-	"xolacer_chat",
-	"announcements",
-	"huddle",
-] satisfies Kind[];
+/** A record, so a kind the server adds and this doesn't fails to compile. */
+const KINDS: Readonly<Record<Kind, true>> = {
+	announcements: true,
+	huddle: true,
+	xolacer_chat: true,
+};
 
 type Check = (value: unknown) => boolean;
 
@@ -39,7 +41,7 @@ const CHAT_EVENT_KEYS = {
 			typeof value === "string" && Object.hasOwn(COPY.notSent.reasons, value),
 	},
 	chat_message_sent: {
-		kind: (value) => KINDS.includes(value),
+		kind: (value) => typeof value === "string" && Object.hasOwn(KINDS, value),
 		queued_offline: (value) => typeof value === "boolean",
 	},
 } as const satisfies {

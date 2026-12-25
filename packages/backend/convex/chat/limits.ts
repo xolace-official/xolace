@@ -2,11 +2,10 @@ import { ConvexError } from "convex/values";
 import type { Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { rateLimiter } from "../lib/rateLimits";
-import { ERROR_CODES } from "../lib/shared";
+import { CHAT_MESSAGE_MAX_CHARS, ERROR_CODES } from "../lib/shared";
 import type { Membership } from "./core/conversations";
 import { canSee } from "./core/timeline";
 
-const MAX_CHARACTERS = 4000;
 const characters = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 
 const refuse = (code: string, message: string, more = {}) =>
@@ -49,12 +48,12 @@ export async function countSend(
 	}
 }
 
-/** More than `MAX_CHARACTERS`, as a person counts them; stops counting once it is. */
+/** More than `CHAT_MESSAGE_MAX_CHARS`, as a person counts them; stops counting once it is. */
 function tooLong(text: string): boolean {
 	let count = 0;
 	for (const _ of characters.segment(text)) {
 		count += 1;
-		if (count > MAX_CHARACTERS) {
+		if (count > CHAT_MESSAGE_MAX_CHARS) {
 			return true;
 		}
 	}

@@ -1,4 +1,4 @@
-import { ERROR_CODES } from "@xolace/backend/shared";
+import { CHAT_MESSAGE_MAX_CHARS, ERROR_CODES } from "@xolace/backend/shared";
 
 export const COPY = {
 	composer: {
@@ -41,7 +41,7 @@ export const COPY = {
 			[ERROR_CODES.chatReadOnly]: "You can read here, but not write.",
 			[ERROR_CODES.chatResting]: "This chat is resting.",
 			[ERROR_CODES.chatRestricted]: "You can't send messages right now.",
-			[ERROR_CODES.chatTooLong]: "It's longer than 4,000 characters.",
+			[ERROR_CODES.chatTooLong]: `It's longer than ${CHAT_MESSAGE_MAX_CHARS.toLocaleString()} characters.`,
 			other: "Something went wrong.",
 			[ERROR_CODES.rateLimited]: "You sent messages too fast.",
 		},

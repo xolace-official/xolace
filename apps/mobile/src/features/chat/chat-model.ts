@@ -1,4 +1,5 @@
 import type { api } from "@xolace/backend/api";
+import { ERROR_CODES } from "@xolace/backend/shared";
 import type { FunctionReturnType } from "convex/server";
 import { COPY } from "./copy";
 import { itemText, type TimelineItem } from "./item-text";
@@ -80,7 +81,7 @@ function closedText({
 	if (state === "can_send") {
 		return;
 	}
-	return state === "restricted" && until
+	return state === ERROR_CODES.chatRestricted && until
 		? restrictedUntil(until)
 		: (text ?? COPY.composer.closed);
 }
