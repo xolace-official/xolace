@@ -68,7 +68,7 @@ const inboxRowValidator = v.object({
 	lastItemAt: v.number(),
 	/** They marked it unread themself: shown as unread, whatever `unread` says. */
 	markedUnread: v.boolean(),
-	/** Released messages from others that the caller hasn't read. */
+	/** Released messages from others that the caller hasn't read. 100 stands for that or more. */
 	unread: v.number(),
 });
 

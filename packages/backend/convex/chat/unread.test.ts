@@ -7,7 +7,8 @@ import { asNewUser, type SeededUser } from "../test/harness.helpers";
 import { aggregatesMock, rateLimiterMock } from "../test/mocks.helpers";
 import { createConversation } from "./core/conversations";
 import { blockMessage, messageById, releaseMessage } from "./core/delivery";
-import { addEvent, givePrivateCard } from "./core/timeline";
+import { addEvent, givePrivateCard, writeMessage } from "./core/timeline";
+import { recountUnread, stopCounting } from "./core/unread";
 
 vi.mock("../lib/aggregates", () => aggregatesMock());
 vi.mock("../lib/rateLimits", () => rateLimiterMock());
@@ -218,6 +219,143 @@ describe("markRead", () => {
 		const itemId = await say(chat.xolacer, chat);
 		const stranger = await asNewUser(3, chat.root);
 		await expectCode(() => markRead(stranger, chat, itemId), "chat_not_found");
+	});
+});
+
+/** `count` messages from this person, released in the order they were written. */
+const sayMany = (
+	{ conversationId, root }: Chat,
+	{ profileId }: SeededUser,
+	count: number
+) =>
+	root.run(async (ctx) => {
+		const ids: Id<"chat_items">[] = [];
+		for (let i = 0; i < count; i += 1) {
+			const { _id } = await writeMessage(ctx, {
+				authorProfileId: profileId,
+				clientId: `many-${ids.length}`,
+				conversationId,
+				now: 0,
+				text: "Hi",
+			});
+			await releaseMessage(ctx, _id, 0);
+			ids.push(_id);
+		}
+		return ids;
+	});
+
+describe("the stored count", () => {
+	it("never drifts from the messages, whatever order things happen in", async () => {
+		const chat = await openChat();
+		const people = [chat.seeker, chat.xolacer];
+		const readTo = [0, 0];
+		const written: Id<"chat_items">[] = [];
+		// A fixed sequence (a linear congruential generator), so a failure repeats.
+		let state = 1301;
+		const pick = (below: number) => {
+			state = (state * 1_103_515_245 + 12_345) % 2_147_483_648;
+			return Math.floor((state / 2_147_483_648) * below);
+		};
+		const itemsNow = () =>
+			chat.root.run((ctx) => ctx.db.query("chat_items").collect());
+
+		for (let step = 0; step < 250; step += 1) {
+			const who = pick(2);
+			const person = people[who] as SeededUser;
+			const itemId = written[pick(written.length)];
+			const action = pick(10);
+			if (action < 3 || !itemId) {
+				written.push(await write(person, chat));
+			} else if (action < 6) {
+				// The check, the fallback and the sweep can all try to release one message.
+				await release(chat, itemId);
+				await release(chat, itemId);
+			} else if (action === 6) {
+				await chat.root.run((ctx) => blockMessage(ctx, itemId, "threat"));
+			} else if (action === 7) {
+				await chat.root.run(async (ctx) => {
+					await ctx.db.patch("chat_items", itemId, { deletedAt: 1 });
+					await recountUnread(ctx, itemId);
+				});
+			} else {
+				await markRead(person, chat, itemId);
+				const item = (await itemsNow()).find(({ _id }) => _id === itemId);
+				readTo[who] = Math.max(readTo[who] ?? 0, item?.ordinal ?? 0);
+			}
+
+			const items = await itemsNow();
+			for (const [i, { profileId }] of people.entries()) {
+				const fresh = items.filter(
+					(item) =>
+						item.type === "message" &&
+						item.state === "released" &&
+						item.authorProfileId !== profileId &&
+						!item.deletedAt &&
+						(item.ordinal ?? 0) > (readTo[i] ?? 0)
+				).length;
+				const stored = await unreadFor(people[i] as SeededUser, chat);
+				expect({ step, stored, who: i }).toEqual({
+					step,
+					stored: fresh,
+					who: i,
+				});
+			}
+		}
+	});
+
+	it("stops at 100, which stands for that many or more", async () => {
+		const chat = await openChat();
+		const { seeker, xolacer } = chat;
+		const ids = await sayMany(chat, xolacer, 102);
+		expect(await unreadFor(seeker, chat)).toBe(100);
+		await markRead(seeker, chat, ids[0] as Id<"chat_items">);
+		expect(await unreadFor(seeker, chat)).toBe(100);
+		await markRead(seeker, chat, ids[4] as Id<"chat_items">);
+		expect(await unreadFor(seeker, chat)).toBe(97);
+		await markRead(seeker, chat, ids.at(-1) as Id<"chat_items">);
+		expect(await unreadFor(seeker, chat)).toBe(0);
+	});
+
+	it("keeps the count it had when too much came after to count again", async () => {
+		const chat = await openChat();
+		const { seeker, xolacer } = chat;
+		const [first] = await sayMany(chat, xolacer, 1);
+		await sayMany(chat, seeker, 500);
+		await sayMany(chat, xolacer, 1);
+		await markRead(seeker, chat, first as Id<"chat_items">);
+		expect(await unreadFor(seeker, chat)).toBe(2);
+	});
+
+	it("forgets a message taken away only for those who hadn't read it", async () => {
+		const chat = await openChat();
+		const { root, seeker, xolacer } = chat;
+		const read = await say(xolacer, chat);
+		await markRead(seeker, chat, read);
+		const unread = await say(xolacer, chat);
+		await say(xolacer, chat);
+		await root.run(async (ctx) => {
+			for (const itemId of [read, unread]) {
+				await ctx.db.patch("chat_items", itemId, { hidden: { at: 1 } });
+				await recountUnread(ctx, itemId);
+			}
+		});
+		expect(await unreadFor(seeker, chat)).toBe(1);
+	});
+
+	it("is cleared as a chat ends, and a message held until then adds nothing", async () => {
+		const chat = await openChat();
+		const { conversationId, root, seeker, xolacer } = chat;
+		await say(xolacer, chat);
+		const held = await write(xolacer, chat);
+		await root.run(async (ctx) => {
+			await ctx.db.patch("chat_conversations", conversationId, {
+				status: "closed",
+			});
+			await stopCounting(ctx, conversationId);
+		});
+		await release(chat, held);
+		expect(await unreadFor(seeker, chat)).toBe(0);
+		expect(await badgeFor(seeker)).toBe(0);
 	});
 });
 

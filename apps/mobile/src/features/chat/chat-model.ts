@@ -18,7 +18,7 @@ export interface ChatRow {
 	name: string;
 	preview: string;
 	/** Absent once read. One they only marked unread has no `count`: a dot. */
-	unread?: { count?: number; spoken: string };
+	unread?: { count?: string; spoken: string };
 }
 
 type Waiting =
@@ -56,9 +56,15 @@ function previewOf({ counterpart, lastItem }: InboxRow): string {
 	return lastItem.mine && lastItem.type === "message" ? COPY.you(text) : text;
 }
 
+/** The most the server counts one chat to: this many, or more. */
+const MANY_UNREAD = 100;
+
 function unreadOf({ markedUnread, unread }: InboxRow): ChatRow["unread"] {
+	if (unread >= MANY_UNREAD) {
+		return COPY.unread.many;
+	}
 	if (unread > 0) {
-		return { count: unread, spoken: COPY.unread.count(unread) };
+		return { count: String(unread), spoken: COPY.unread.count(unread) };
 	}
 	return markedUnread ? { spoken: COPY.unread.marked } : undefined;
 }

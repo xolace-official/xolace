@@ -71,7 +71,7 @@ function Row({ row, onPress }: { row: ChatRow; onPress: () => void }) {
 	);
 }
 
-function Unread({ count }: { count?: number }) {
+function Unread({ count }: { count?: string }) {
 	if (!count) {
 		return <View className="size-2.5 rounded-full bg-accent" />;
 	}

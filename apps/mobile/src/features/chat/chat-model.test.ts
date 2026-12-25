@@ -59,11 +59,20 @@ describe("the list", () => {
 		[{ markedUnread: false, unread: 0 }, undefined],
 		[
 			{ markedUnread: false, unread: 1 },
-			{ count: 1, spoken: "1 unread message" },
+			{ count: "1", spoken: "1 unread message" },
 		],
 		[
 			{ markedUnread: true, unread: 12 },
-			{ count: 12, spoken: "12 unread messages" },
+			{ count: "12", spoken: "12 unread messages" },
+		],
+		[
+			{ markedUnread: false, unread: 99 },
+			{ count: "99", spoken: "99 unread messages" },
+		],
+		// The server counts no further than 100.
+		[
+			{ markedUnread: false, unread: 100 },
+			{ count: "99+", spoken: "More than 99 unread messages" },
 		],
 		// They marked it themself: a dot, with no count.
 		[{ markedUnread: true, unread: 0 }, { spoken: "Marked unread" }],

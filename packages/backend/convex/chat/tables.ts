@@ -151,7 +151,7 @@ export const chatTables = {
 		profileId: v.id("emotional_profiles"),
 		readOrdinal: v.number(),
 		readSeq: v.number(),
-		/** Others' messages released past `readOrdinal` (`core/unread.ts`). Absent: none yet. */
+		/** Others' messages released past `readOrdinal`, up to 100 (`core/unread.ts`). Absent: none. */
 		unread: v.optional(v.number()),
 	})
 		.index("by_conversation_and_profile", ["conversationId", "profileId"])

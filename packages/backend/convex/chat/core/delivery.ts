@@ -37,7 +37,7 @@ export async function releaseMessage(
 		lastOrdinal: ordinal,
 		revision: conversation.revision + 1,
 	});
-	await countForOthers(ctx, item);
+	await countForOthers(ctx, item, conversation);
 	return true;
 }
 

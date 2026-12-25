@@ -8,6 +8,12 @@ import { type Membership, membershipOf } from "./conversations";
  * after a message they haven't seen.
  */
 
+type Item = Doc<"chat_items">;
+
+/** The most a count is stored as. It stands for this many or more: a row says "99+". */
+const MOST_UNREAD = 100;
+/** Items one recount reads. */
+const RECOUNT_ITEMS = 500;
 /** Chats the badge adds up. Past it, those with the fewest unread are left out. */
 const BADGE_CHATS = 100;
 
@@ -23,25 +29,78 @@ const stateFor = (
 		)
 		.unique();
 
-/** Counts a message just released as unread for every member but its author. */
+const statesIn = (ctx: QueryCtx, conversationId: Id<"chat_conversations">) =>
+	ctx.db
+		.query("chat_states")
+		.withIndex("by_conversation_and_profile", (q) =>
+			q.eq("conversationId", conversationId)
+		);
+
+/**
+ * Counts a message as unread for every member but its author, in the mutation that releases
+ * it, so it is counted once. One deleted while it was held isn't, nor is
+ * anything in a chat that has ended.
+ */
 export async function countForOthers(
 	ctx: MutationCtx,
-	{ authorProfileId, conversationId }: Doc<"chat_items">
+	item: Item,
+	{ _id: conversationId, status }: Doc<"chat_conversations">
 ): Promise<void> {
+	if (status === "closed") {
+		return;
+	}
 	const members = ctx.db
 		.query("chat_members")
 		.withIndex("by_conversation_and_profile", (q) =>
 			q.eq("conversationId", conversationId)
 		);
 	for await (const { profileId, state } of members) {
-		if (profileId === authorProfileId || state !== "active") {
+		if (state !== "active" || !isUnreadTo(profileId, item)) {
 			continue;
 		}
 		const theirs = await stateFor(ctx, conversationId, profileId);
-		if (theirs) {
+		if (theirs && (theirs.unread ?? 0) < MOST_UNREAD) {
 			await ctx.db.patch("chat_states", theirs._id, {
 				unread: (theirs.unread ?? 0) + 1,
 			});
+		}
+	}
+}
+
+/**
+ * Takes a message that was deleted or hidden out of the count of everyone who hadn't read it.
+ * Call it after the item is patched, in the same mutation. Calling it again changes nothing.
+ * @public For delete (#1309) and hide (#1315).
+ */
+export async function recountUnread(
+	ctx: MutationCtx,
+	itemId: Id<"chat_items">
+): Promise<void> {
+	const item = await ctx.db.get("chat_items", itemId);
+	if (item?.ordinal === undefined) {
+		return;
+	}
+	for await (const state of statesIn(ctx, item.conversationId)) {
+		if (state.unread && state.readOrdinal < item.ordinal) {
+			await ctx.db.patch("chat_states", state._id, {
+				unread: await othersAfter(ctx, state, state.readOrdinal),
+			});
+		}
+	}
+}
+
+/**
+ * Clears everyone's count as a chat ends. The badge leaves out ended chats, and this keeps
+ * them from taking up its places. Call it in the mutation that closes the conversation.
+ * @public For ending a chat (#1311) and blocking.
+ */
+export async function stopCounting(
+	ctx: MutationCtx,
+	conversationId: Id<"chat_conversations">
+): Promise<void> {
+	for await (const state of statesIn(ctx, conversationId)) {
+		if (state.unread) {
+			await ctx.db.patch("chat_states", state._id, { unread: 0 });
 		}
 	}
 }
@@ -129,7 +188,10 @@ export async function markReadThrough(
 			markedUnread: undefined,
 			readOrdinal: item.ordinal,
 			readSeq: Math.max(state.readSeq, item.seq),
-			unread: await othersAfter(ctx, state, item.ordinal),
+			unread:
+				item.ordinal === conversation.lastOrdinal
+					? 0
+					: await othersAfter(ctx, state, item.ordinal),
 		});
 	} else if (state.markedUnread) {
 		await ctx.db.patch("chat_states", state._id, { markedUnread: undefined });
@@ -148,29 +210,39 @@ export async function markUnreadFor(
 }
 
 /**
- * Others' messages released after this point: the few that came as the read was on its way.
- * No more than were unread, so it stops there, and reads nothing when none were.
+ * Others' messages released after this point, counted again. Never more than were unread, so
+ * it stops there. Past `RECOUNT_ITEMS` it keeps the count there was: too many, never a
+ * message left out, and right again once they read to the end.
  */
 async function othersAfter(
 	ctx: QueryCtx,
 	{ conversationId, profileId, unread = 0 }: Doc<"chat_states">,
 	ordinal: number
 ): Promise<number> {
-	let count = 0;
 	if (unread === 0) {
-		return count;
+		return 0;
 	}
+	let count = 0;
+	let read = 0;
 	for await (const item of ctx.db
 		.query("chat_items")
 		.withIndex("by_conversation_and_ordinal", (q) =>
 			q.eq("conversationId", conversationId).gt("ordinal", ordinal)
 		)) {
-		if (item.type === "message" && item.authorProfileId !== profileId) {
+		read += 1;
+		if (isUnreadTo(profileId, item)) {
 			count += 1;
-			if (count === unread) {
-				break;
-			}
+		}
+		if (count === unread || read === RECOUNT_ITEMS) {
+			return unread;
 		}
 	}
 	return count;
 }
+
+/** A released item is unread to this person until they read past it. */
+const isUnreadTo = (
+	profileId: Id<"emotional_profiles">,
+	{ authorProfileId, deletedAt, hidden, type }: Item
+) =>
+	type === "message" && authorProfileId !== profileId && !(deletedAt || hidden);
