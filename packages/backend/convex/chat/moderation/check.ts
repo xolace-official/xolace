@@ -24,7 +24,7 @@ import {
 	moderationFindings,
 	QUESTIONS,
 } from "./rules";
-import { checkValidator, type Findings, findingsFields } from "./tables";
+import { checkValidator, type Findings, findingsFields } from "./validators";
 import { everyCheckIn, recordVerdict } from "./verdicts";
 
 /** The check before delivery (`docs/plan/chat-v1.md` §3.2, ADR 0017). */

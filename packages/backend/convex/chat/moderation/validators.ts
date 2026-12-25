@@ -1,0 +1,32 @@
+import { type ObjectType, v } from "convex/values";
+import type { BlockReason } from "../validators";
+
+/** The three run on a message before it is delivered. */
+export const checkValidator = v.union(
+	v.literal("regex"),
+	v.literal("moderation"),
+	v.literal("decisions")
+);
+
+/** What a row in `moderation_verdicts` came from. */
+export const verdictSourceValidator = v.union(
+	checkValidator,
+	/** Nothing had decided in time, so the message was let through. */
+	v.literal("fallback"),
+	/** The message was still waiting a minute on: the cron let it through. */
+	v.literal("backstop")
+);
+
+/** What one check found, which its verdict keeps. Never the message's words. */
+export const findingsFields = {
+	/** What it found: a reason to block, or a self-harm signal, which never is one. */
+	categories: v.array(v.string()),
+	/** It gave no answer. */
+	failed: v.optional(v.boolean()),
+	modelVersion: v.optional(v.string()),
+	scores: v.record(v.string(), v.number()),
+};
+export type Findings = ObjectType<typeof findingsFields> & {
+	/** Why it blocks the message, if it does. */
+	reason?: BlockReason;
+};

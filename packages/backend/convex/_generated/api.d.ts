@@ -194,6 +194,7 @@ import type * as chat_moderation_check from "../chat/moderation/check.js";
 import type * as chat_moderation_restrictions from "../chat/moderation/restrictions.js";
 import type * as chat_moderation_rules from "../chat/moderation/rules.js";
 import type * as chat_moderation_tables from "../chat/moderation/tables.js";
+import type * as chat_moderation_validators from "../chat/moderation/validators.js";
 import type * as chat_moderation_verdicts from "../chat/moderation/verdicts.js";
 import type * as chat_policy from "../chat/policy.js";
 import type * as chat_reads from "../chat/reads.js";
@@ -869,6 +870,7 @@ declare const fullApi: ApiFromModules<{
   "chat/moderation/restrictions": typeof chat_moderation_restrictions;
   "chat/moderation/rules": typeof chat_moderation_rules;
   "chat/moderation/tables": typeof chat_moderation_tables;
+  "chat/moderation/validators": typeof chat_moderation_validators;
   "chat/moderation/verdicts": typeof chat_moderation_verdicts;
   "chat/policy": typeof chat_policy;
   "chat/reads": typeof chat_reads;

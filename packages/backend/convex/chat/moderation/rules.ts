@@ -2,7 +2,7 @@ import type { Predicate, Probabilities } from "../../ai/providers/decisions";
 import type { ModerationAnswer } from "../../ai/providers/moderation";
 import { contactLeakIn } from "../../lib/contactPatterns";
 import type { BlockReason } from "../validators";
-import type { Findings } from "./tables";
+import type { Findings } from "./validators";
 
 /**
  * What the check before delivery blocks on (ADR 0017), and how sure it must be. People
