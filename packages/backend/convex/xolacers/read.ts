@@ -141,3 +141,18 @@ export async function findRating(
 		.withIndex("by_conversation", (q) => q.eq("conversationId", conversationId))
 		.unique();
 }
+
+export async function catalogAvatar(
+	ctx: QueryCtx,
+	profileId: Id<"emotional_profiles">
+) {
+	const prefs = await ctx.db
+		.query("preferences")
+		.withIndex("by_profile", (q) => q.eq("emotionalProfileId", profileId))
+		.unique();
+	const avatar = await ctx.db
+		.query("avatars")
+		.withIndex("by_key", (q) => q.eq("key", prefs?.avatarId ?? "default"))
+		.unique();
+	return avatar?.url;
+}
