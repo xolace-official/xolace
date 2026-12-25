@@ -484,6 +484,10 @@ escalation (matched on the event's `chatConversationId`). A `crisis` after an `e
 within that time still escalates, with no second card. After 24 hours, a new signal brings
 all of it again.
 
+**Help lines.** The author's card carries the crisis lines of their country, the full list at
+either level. Where the country isn't known or has none, it carries only the way to Get help
+now, which goes by the phone's region: another country's numbers wouldn't help.
+
 **A blocked message** (contact details block even in a crisis) still gets help: its author
 gets the `crisis_resources` card, and the `crisis` level escalates, even when that answer
 comes after the block. The Xolacer gets no guide card, which would tell them that a message
