@@ -2,7 +2,16 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 
-/** ADR 0018's wall around the conversation core. */
+/**
+ * ADR 0018's wall around the conversation core, checked in each file's text. It does
+ * not catch, so review must:
+ * - chat read through another module: a file that imports or runs something outside
+ *   `chat/` which itself calls the core or `api.chat` (`xolacers/` does);
+ * - a database under another name (`const reader = ctx.db; reader.get(id)`) when the
+ *   call names no table, or a helper that is handed `ctx.db`;
+ * - `api` or `internal` taken apart first (`const { chat } = internal`), or a function
+ *   named by a string (`makeFunctionReference("chat/reads:items")`).
+ */
 
 const ROOT = path.resolve(process.cwd(), "convex");
 const CORE = "chat/core/";
@@ -14,8 +23,18 @@ const STREAM_ERA: Record<string, string[]> = {
 
 const DB_CALL =
 	/\.(?:query|get|insert|patch|replace|delete|normalizeId)\(\s*["'`](\w+)["'`]/g;
-/** `db.get(id)`: no table named, so nothing here could tell which it reads. */
-const DB_CALL_BY_ID = /\bdb\s*\.(?:get|patch|replace|delete)\(\s*(?!["'`\s])/g;
+/**
+ * What a `db` call is given in place of a table's name in quotes: an id, a constant,
+ * a variable. Nothing here could tell which table that is.
+ */
+const DB_CALL_UNNAMED =
+	/\bdb\s*\.\s*(?:query|get|insert|patch|replace|delete|normalizeId)\(\s*(?!["'\s])([^\s,)]+)/g;
+/** Calls like that from before this rule, in files that name no `chat_*` table. */
+const UNNAMED_BEFORE: Record<string, string[]> = {
+	"memory/items.ts": ["table"],
+	"monthlyEvents/events.ts": ["existing._id"],
+};
+const CHAT_FUNCTION = /\b(?:api|internal)\s*(?:\.\s*chat\b|\[)/g;
 const IMPORT = /(?:\bfrom|\bimport\(|\bimport)\s*["']([^"']+)["']/g;
 
 function sources(dir = ROOT): string[] {
@@ -90,14 +109,19 @@ describe("the conversation core's boundary", () => {
 	});
 
 	it("every table is named where it is read, so the two checks above see it", () => {
-		const unnamed = files
-			.filter(
-				(file) => file.startsWith("chat/") || file.startsWith("xolacers/")
-			)
-			.flatMap((file) =>
-				matches(file, DB_CALL_BY_ID).map((call) => `${file}: ${call}`)
-			);
+		const unnamed = files.flatMap((file) =>
+			matches(file, DB_CALL_UNNAMED)
+				.filter((given) => !UNNAMED_BEFORE[file]?.includes(given))
+				.map((given) => `${file}: ${given}`)
+		);
 		expect(unnamed).toEqual([]);
+	});
+
+	it("the files let off that rule name no chat_* table, and still need it", () => {
+		for (const [file, allowed] of Object.entries(UNNAMED_BEFORE)) {
+			expect(read(file)).not.toContain("chat_");
+			expect(new Set(matches(file, DB_CALL_UNNAMED))).toEqual(new Set(allowed));
+		}
 	});
 
 	it("the core imports only lib/, _generated and Convex itself", () => {
@@ -109,11 +133,16 @@ describe("the conversation core's boundary", () => {
 		).toEqual([]);
 	});
 
-	it("no AI, memory or understanding code imports chat/", () => {
+	it("no AI, memory or understanding code imports chat/ or runs its functions", () => {
 		const readers = files.filter((file) => READS_NO_CHAT.test(file));
 		expect(readers).toContain("understanding.ts");
 		expect(
 			importsMatching(readers, (target) => !target.startsWith("chat/"))
+		).toEqual([]);
+		expect(
+			readers.flatMap((file) =>
+				matches(file, CHAT_FUNCTION).map((call) => `${file}: ${call}`)
+			)
 		).toEqual([]);
 	});
 

@@ -80,7 +80,7 @@ Read a module before changing it. This list holds only what no single file shows
   - Backfills and one-off runs (`memory/backfill.ts`, `memory/purge.ts`) are run by
     hand, never on deploy, and never by an agent against staging or prod.
 - Chat: only `convex/chat/core/` touches `chat_*` tables, and it imports only `lib/` and
-  `_generated` (ADR 0018); `chat/boundary.test.ts` fails on a way round either.
+  `_generated` (ADR 0018); `chat/boundary.test.ts` checks it, and its header lists what it misses.
 - `preferences.notifications` changes only through `updateNotificationPrefs`, which keeps
   `daily_quote_pushes` in step (`lib/notificationPrefs.writers.test.ts`).
 - A fresh dev deployment lacks: a Telegram bot (`docs/setup/telegram.md`), quote
