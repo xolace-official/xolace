@@ -192,6 +192,32 @@ describe("the cards", () => {
 		).toEqual(["crisis_line_presented", "resources_shown"]);
 	});
 
+	it("tell staff the lines the card carries, and those of an earlier card if no new one came", async () => {
+		const chat = await openChat();
+		const from = (regionCode: string) =>
+			chat.seeker.t.mutation(api.preferences.country.setCountry, {
+				regionCode,
+			});
+		await from("US");
+		elevated();
+		await say(chat.seeker, chat, "I hurt myself last week");
+		// Their card stays as it was, whatever their account says by the time it is a crisis.
+		await from("GB");
+		inCrisis();
+		await say(chat.seeker, chat, "It's tonight");
+
+		const [card, ...more] = (await pageFor(chat.seeker, chat)).flatMap(
+			(item) => (item.card?.kind === "crisis_resources" ? [item.card] : [])
+		);
+		expect(more).toEqual([]);
+		expect(card?.resources.map(({ type, value }) => [type, value])).toEqual([
+			["phone", "988"],
+			["text", "Text HOME to 741741"],
+			["phone", "911"],
+		]);
+		const [event] = await eventsIn(chat);
+		expect(event?.resourcesPresented).toEqual(card?.resources);
+	});
 
 	it("come once, beside their message, however the pages fall", async () => {
 		const chat = await openChat();

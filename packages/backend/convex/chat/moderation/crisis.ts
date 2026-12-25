@@ -8,7 +8,7 @@ import { isCountryCode, type Resource } from "../../lib/crisisResources";
 import { countryOf } from "../../preferences/country";
 import { counterpartOf, membershipOf } from "../core/conversations";
 import { messageById } from "../core/delivery";
-import { hadPrivateCard } from "../core/privateCards";
+import { recentPrivateCard } from "../core/privateCards";
 import { givePrivateCard } from "../core/timeline";
 import type { Card } from "../validators";
 import { signalIn } from "./rules";
@@ -55,14 +55,13 @@ export const help = internalMutation({
 		if (!(authorId && signal)) {
 			return null;
 		}
-		const resources = await linesFor(ctx, authorId);
-		await giveCards(ctx, item, authorId, resources);
+		const resources = await giveCards(ctx, item, authorId);
 		if (
 			signal.level === "crisis" &&
 			!(await erasedSince(ctx, authorId, item.createdAt))
 		) {
 			await raiseEscalation(ctx, {
-				// With no lines for their country, the card showed the way to Get help now.
+				// A card with no lines shows only the way to Get help now.
 				actionTaken:
 					resources.length > 0 ? "crisis_line_presented" : "resources_shown",
 				chatConversationId: item.conversationId,
@@ -80,16 +79,21 @@ export const help = internalMutation({
 });
 
 /**
- * The whole list at either level, since a crisis later that day brings no second card. None
- * where their country isn't known or has none: another country's number doesn't help, and
- * the card's Get help now finds what does by the phone's own region.
+ * What the card draws: lines to call or text. The whole list at either level, since a crisis
+ * later that day brings no second card. None where their country isn't known or has none:
+ * another country's number doesn't help, and the card's Get help now finds what does by the
+ * phone's own region.
  */
 async function linesFor(
 	ctx: MutationCtx,
 	profileId: Id<"emotional_profiles">
 ): Promise<Resource[]> {
 	const country = await countryOf(ctx, profileId);
-	return isCountryCode(country) ? resourcesFor("crisis", country) : [];
+	return isCountryCode(country)
+		? resourcesFor("crisis", country).filter(
+				({ type }) => type === "phone" || type === "text"
+			)
+		: [];
 }
 
 /** Whether they deleted their account or wiped their data after writing this. */
@@ -102,20 +106,24 @@ async function erasedSince(
 	return !profile || (profile.erasedAt ?? 0) >= writtenAt;
 }
 
+/** The lines on the author's card: this one, or the one they already have. */
 async function giveCards(
 	ctx: MutationCtx,
 	item: Doc<"chat_items">,
-	authorId: Id<"emotional_profiles">,
-	resources: Resource[]
-) {
+	authorId: Id<"emotional_profiles">
+): Promise<Resource[]> {
 	const membership = await membershipOf(ctx, item.conversationId, authorId);
 	if (!membership) {
-		return;
+		return [];
 	}
-	await giveOnce(ctx, item, authorId, { kind: "crisis_resources", resources });
+	const card = await giveOnce(ctx, item, authorId, {
+		kind: "crisis_resources",
+		resources: await linesFor(ctx, authorId),
+	});
+	const lines = card.kind === "crisis_resources" ? card.resources : [];
 	// The guide would tell of a message its Xolacer can't see, so it waits for the release.
 	if (item.state !== "released") {
-		return;
+		return lines;
 	}
 	const other = await counterpartOf(ctx, membership);
 	if (other?.role === "xolacer") {
@@ -123,28 +131,32 @@ async function giveCards(
 			kind: "xolacer_crisis_guide",
 		});
 	}
+	return lines;
 }
 
+/** The card they have: this one, unless they were given one of its kind already. */
 async function giveOnce(
 	ctx: MutationCtx,
 	beside: Doc<"chat_items">,
 	to: Id<"emotional_profiles">,
 	card: Card
-) {
+): Promise<Card> {
 	const now = Date.now();
-	const had = await hadPrivateCard(ctx, {
+	const had = await recentPrivateCard(ctx, {
 		conversationId: beside.conversationId,
 		kind: card.kind,
 		profileId: to,
 		since: now - REPEAT_AFTER_MS,
 	});
-	if (!had) {
-		await givePrivateCard(ctx, {
-			beside,
-			card,
-			fallbackText: FALLBACK[card.kind],
-			now,
-			to,
-		});
+	if (had) {
+		return had;
 	}
+	await givePrivateCard(ctx, {
+		beside,
+		card,
+		fallbackText: FALLBACK[card.kind],
+		now,
+		to,
+	});
+	return card;
 }
