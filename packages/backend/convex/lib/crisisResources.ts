@@ -32,7 +32,7 @@ export interface CountryData {
 	resources: Resource[];
 }
 
-export const LAST_UPDATED = "2026-12-16";
+export const LAST_UPDATED = "2026-12-25";
 
 export const COUNTRY_RESOURCES: Record<CountryCode, CountryData> = {
 	AU: {
@@ -135,26 +135,26 @@ export const COUNTRY_RESOURCES: Record<CountryCode, CountryData> = {
 			},
 			{
 				description: "24/7",
-				label: "Talk Suicide Canada (SMS)",
+				label: "Suicide Crisis Helpline (SMS)",
 				priority: 1,
 				source: "text_support",
 				type: "text",
-				value: "Text 45645",
+				value: "Text 988",
 			},
 			{
-				label: "Crisis Services Canada",
+				label: "9-8-8: Suicide Crisis Helpline",
 				priority: 1,
 				source: "online_resource",
 				type: "url",
-				value: "https://www.crisisservicescanada.ca/en/",
+				value: "https://988.ca",
 			},
 			{
-				description: "BC/Yukon. Toll Free TTY: 1-800-563-0808",
+				description: "BC/Yukon, 24/7. TTY: 604-875-0885",
 				label: "Domestic Violence Helpline (Victim Link)",
 				priority: 2,
 				source: "crisis_line",
 				type: "phone",
-				value: "604-875-0885",
+				value: "1-800-563-0808",
 			},
 			{
 				label: "Domestic Violence BC",
@@ -169,7 +169,7 @@ export const COUNTRY_RESOURCES: Record<CountryCode, CountryData> = {
 				priority: 3,
 				source: "text_support",
 				type: "text",
-				value: "Text 686868",
+				value: "Text CONNECT to 686868",
 			},
 			{
 				label: "Trans Lifeline",
@@ -186,18 +186,20 @@ export const COUNTRY_RESOURCES: Record<CountryCode, CountryData> = {
 				value: "1-888-688-6677",
 			},
 			{
-				label: "National Eating Disorders (NEDA)",
+				description: "Mon–Thu 10am–6pm, Fri 10am–5pm, weekends 12–5pm (ET)",
+				label: "National Eating Disorder Information Centre (NEDIC)",
 				priority: 4,
 				source: "crisis_line",
 				type: "phone",
-				value: "866-662-1235",
+				value: "1-866-633-4220",
 			},
 			{
-				label: "Canada Association for Suicide Prevention",
+				label: "Government of Canada: Get Mental Health Support",
 				priority: 5,
 				source: "online_resource",
 				type: "url",
-				value: "https://suicideprevention.ca/resources/",
+				value:
+					"https://www.canada.ca/en/public-health/services/mental-health-services/mental-health-get-help.html",
 			},
 		],
 	},
@@ -229,18 +231,20 @@ export const COUNTRY_RESOURCES: Record<CountryCode, CountryData> = {
 				value: "116-111",
 			},
 			{
+				description: "Hamburg, 24/7",
 				label: "Child & Adolescent Emergency (Assault/DV)",
 				priority: 3,
 				source: "crisis_line",
 				type: "phone",
-				value: "+49-40-428490",
+				value: "+49-40-428-153-200",
 			},
 			{
+				description: "Chat only, under 25s. Free, 24/7",
 				label: "Young People in Crisis (krisenchat)",
 				priority: 3,
-				source: "crisis_line",
-				type: "phone",
-				value: "+49-157-35998143",
+				source: "online_resource",
+				type: "url",
+				value: "https://krisenchat.de",
 			},
 			{
 				label: "Substance Abuse Helpline",
@@ -276,7 +280,7 @@ export const COUNTRY_RESOURCES: Record<CountryCode, CountryData> = {
 				priority: 2,
 				source: "crisis_line",
 				type: "phone",
-				value: "01-45-39-40-00",
+				value: "+33-1-45-39-40-00",
 			},
 			{
 				description: "3pm–11pm daily",
@@ -284,7 +288,7 @@ export const COUNTRY_RESOURCES: Record<CountryCode, CountryData> = {
 				priority: 3,
 				source: "crisis_line",
 				type: "phone",
-				value: "01-46-21-46-46",
+				value: "+33-1-46-21-46-46",
 			},
 			{
 				description: "Free, for youth",
@@ -302,18 +306,20 @@ export const COUNTRY_RESOURCES: Record<CountryCode, CountryData> = {
 				value: "15",
 			},
 			{
+				description: "24/7",
 				label: "SOS Amitié",
 				priority: 4,
 				source: "local_service",
 				type: "phone",
-				value: "+33-1-40-09-15-22",
+				value: "+33-9-72-39-40-50",
 			},
 			{
+				description: "By SMS, or the Urgence 114 app",
 				label: "Emergency (Deaf/Hard-of-Hearing)",
 				priority: 4,
-				source: "local_service",
-				type: "phone",
-				value: "114",
+				source: "text_support",
+				type: "text",
+				value: "Text 114",
 			},
 		],
 	},
@@ -323,11 +329,12 @@ export const COUNTRY_RESOURCES: Record<CountryCode, CountryData> = {
 		name: "United Kingdom",
 		resources: [
 			{
+				description: "6pm–midnight daily. Also: 0800-689-0880",
 				label: "Suicide Helpline UK",
 				priority: 1,
 				source: "crisis_line",
 				type: "phone",
-				value: "0800-689-5652",
+				value: "0800-587-0800",
 			},
 			{
 				label: "CALM (Campaign Against Living Miserably)",
@@ -372,19 +379,21 @@ export const COUNTRY_RESOURCES: Record<CountryCode, CountryData> = {
 				value: "0808-801-0677",
 			},
 			{
-				description: "Families affected by drugs or alcohol",
+				description:
+					"Families affected by drugs or alcohol. Office line, not a helpline",
 				label: "ADFAM",
 				priority: 4,
 				source: "local_service",
 				type: "phone",
-				value: "020-3817-9410",
+				value: "+44-7442-137421",
 			},
 			{
-				label: "National Advice Service",
+				description: "9:30am–4pm, Mon–Fri",
+				label: "Rethink Mental Illness Advice Service",
 				priority: 4,
 				source: "local_service",
 				type: "phone",
-				value: "0300-5000-927",
+				value: "0808-801-0525",
 			},
 		],
 	},
@@ -450,7 +459,7 @@ export const COUNTRY_RESOURCES: Record<CountryCode, CountryData> = {
 				priority: 4,
 				source: "local_service",
 				type: "phone",
-				value: "0243-777-773",
+				value: "+233-24-377-7773",
 			},
 			{
 				description: "Gender Studies & Human Rights. Also: 0302-760-687",
@@ -458,7 +467,7 @@ export const COUNTRY_RESOURCES: Record<CountryCode, CountryData> = {
 				priority: 4,
 				source: "local_service",
 				type: "phone",
-				value: "0302-760-688",
+				value: "+233-30-276-0688",
 			},
 			{
 				description: "Also: 0302-688-187, 0302-688-184",
@@ -466,7 +475,7 @@ export const COUNTRY_RESOURCES: Record<CountryCode, CountryData> = {
 				priority: 5,
 				source: "local_service",
 				type: "phone",
-				value: "0302-688-181",
+				value: "+233-30-268-8181",
 			},
 		],
 	},
@@ -491,12 +500,13 @@ export const COUNTRY_RESOURCES: Record<CountryCode, CountryData> = {
 				value: "1195",
 			},
 			{
-				description: "Gender Violence Recovery Centre. Also: 719-638-006",
+				description:
+					"Gender Violence Recovery Centre. Toll free. Also: +254-709-667-000",
 				label: "GVRC 24hr Emergency Line",
 				priority: 2,
 				source: "crisis_line",
 				type: "phone",
-				value: "254-709-667-000",
+				value: "0800-720-565",
 			},
 			{
 				description: "Call or chat",
@@ -523,18 +533,20 @@ export const COUNTRY_RESOURCES: Record<CountryCode, CountryData> = {
 		name: "Nigeria",
 		resources: [
 			{
-				label: "Nigeria Suicide Prevention Hotline",
+				description:
+					"Free, 24/7, from anywhere in Nigeria. WhatsApp: 0909-000-6463",
+				label: "Lagos Lifeline",
 				priority: 1,
 				source: "crisis_line",
 				type: "phone",
-				value: "002341-912-5106",
+				value: "0700-000-6463",
 			},
 			{
 				label: "Mentally Aware Nigeria Initiative (MANI)",
 				priority: 2,
 				source: "crisis_line",
 				type: "phone",
-				value: "809-111-6264",
+				value: "+234-809-111-6264",
 			},
 			{
 				label: "Domestic & Sexual Violence Response Team",
@@ -544,11 +556,12 @@ export const COUNTRY_RESOURCES: Record<CountryCode, CountryData> = {
 				value: "0800-033-3333",
 			},
 			{
+				description: "Private ambulance service. Toll free, 24/7",
 				label: "Emergency Response Africa",
 				priority: 3,
 				source: "crisis_line",
 				type: "phone",
-				value: "808-530-9007",
+				value: "0800-022-55372",
 			},
 			{
 				description: "Also: 0809-092-7555",
@@ -556,15 +569,15 @@ export const COUNTRY_RESOURCES: Record<CountryCode, CountryData> = {
 				priority: 3,
 				source: "local_service",
 				type: "phone",
-				value: "0808-055-1376",
+				value: "+234-808-055-1376",
 			},
 			{
-				description: "Also: 080-7709-1124",
+				description: "Toll free. 8am–4pm, Mon–Fri. Also: 6472",
 				label: "National Human Rights Commission (NHRC)",
 				priority: 4,
 				source: "local_service",
 				type: "phone",
-				value: "080-7709-1123",
+				value: "0800-647-2428",
 			},
 		],
 	},
@@ -620,10 +633,10 @@ export const COUNTRY_RESOURCES: Record<CountryCode, CountryData> = {
 				priority: 3,
 				source: "crisis_line",
 				type: "phone",
-				value: "1-866-221-7044",
+				value: "1-866-488-7386",
 			},
 			{
-				label: "National Eating Disorders (NEDA)",
+				label: "National Alliance for Eating Disorders",
 				priority: 4,
 				source: "crisis_line",
 				type: "phone",
@@ -681,11 +694,11 @@ export const COUNTRY_RESOURCES: Record<CountryCode, CountryData> = {
 			},
 			{
 				description: "Also SMS 31393 for callback",
-				label: "24hr Helpline",
+				label: "Cipla 24hr Mental Health Helpline (SADAG)",
 				priority: 1,
 				source: "crisis_line",
 				type: "phone",
-				value: "0800-12-13-14",
+				value: "0800-456-789",
 			},
 			{
 				label: "Depression & Anxiety Helpline",
@@ -706,7 +719,7 @@ export const COUNTRY_RESOURCES: Record<CountryCode, CountryData> = {
 				priority: 3,
 				source: "crisis_line",
 				type: "phone",
-				value: "011-234-4837",
+				value: "+27-11-234-4837",
 			},
 			{
 				description: "Department of Social Development. SMS 32312.",
@@ -721,7 +734,7 @@ export const COUNTRY_RESOURCES: Record<CountryCode, CountryData> = {
 				priority: 4,
 				source: "local_service",
 				type: "phone",
-				value: "011-781-1852",
+				value: "+27-11-781-1852",
 			},
 		],
 	},
