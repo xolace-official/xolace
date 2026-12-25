@@ -1,10 +1,31 @@
 export const ERROR_CODES = {
+	/** Xolace took chat off this person's account for good. */
+	chatBanned: "banned",
+	/** One of the two blocked the other. Shown as ended: never say who. */
+	chatBlocked: "blocked",
+	/** A message with nothing in it. */
+	chatEmpty: "empty",
+	/** The conversation is closed for good. */
+	chatEnded: "ended",
+	/** A message sent again under a key that already carries other words. */
+	chatIdempotencyConflict: "IDEMPOTENCY_CONFLICT",
+	/** Xolace's moderators stopped everyone from sending in this conversation. */
+	chatLocked: "locked",
 	/** A conversation that isn't there, or isn't the caller's: they read the same. */
 	chatNotFound: "chat_not_found",
 	/** Chat v1 while `CHAT_V1_LIVE` is off. */
 	chatNotLive: "not_live",
+	/** The message a reply quotes isn't in this conversation, or isn't theirs to see. */
+	chatQuoteUnavailable: "quote_unavailable",
+	/** A conversation this person may read but not write in, such as announcements. */
+	chatReadOnly: "read_only",
 	/** A request that is gone, already answered, or not this Xolacer's to answer. */
 	chatRequestGone: "chat_request_gone",
+	chatResting: "resting",
+	/** Xolace stopped this person from sending in any chat, `until` a time. */
+	chatRestricted: "restricted",
+	/** A message over 4,000 characters, as a person counts them. */
+	chatTooLong: "too_long",
 	/** A gift someone already claimed. */
 	giftAlreadyClaimed: "gift_already_claimed",
 	/** A gift staff cancelled or its giver was refunded for. */
@@ -63,6 +84,8 @@ export function isStreakMilestone(streak: number): boolean {
 export const BADGE_PIN_LIMIT = 3;
 export const LIBRARY_HELPED_FLOOR = 15;
 
+/** The longest chat message, in characters as a person counts them. */
+export const CHAT_MESSAGE_MAX_CHARS = 4000;
 export const QUOTE_REPLY_MAX_CHARS = 500;
 /** The longest correction to a memory item kept: one sentence, as an item is. */
 export const MEMORY_CORRECTION_MAX_CHARS = 280;
@@ -82,6 +105,13 @@ export const EXERCISE_MAX_SWAPS = 2;
 const SPOKEN_CHARACTER = /[\p{L}\p{N}]/u;
 export const hasSpokenContent = (text: string): boolean =>
 	SPOKEN_CHARACTER.test(text);
+
+/** Not a space, a control, or a character drawn as nothing (zero-width, fillers, joiners). */
+const VISIBLE_CHARACTER =
+	/[^\s\u2800\uFFF9-\uFFFB\p{Cc}\p{Default_Ignorable_Code_Point}]/u;
+/** Whether a chat message shows anything. An emoji does, whatever joins its parts. */
+export const hasVisibleText = (text: string): boolean =>
+	VISIBLE_CHARACTER.test(text);
 
 export const VOICE_SLUGS = ["sage", "wren", "vesper", "ash"] as const;
 export type VoiceSlug = (typeof VOICE_SLUGS)[number];

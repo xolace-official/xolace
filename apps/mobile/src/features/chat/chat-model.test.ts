@@ -15,7 +15,7 @@ import type { TimelineRow } from "./thread/timeline/rows";
 const LIVE = { live: true };
 
 function rowsOf(items: TimelineItem[]): TimelineRow[] {
-	const state = threadState(LIVE, THREAD, items, NOW);
+	const state = threadState(LIVE, THREAD, items, [], NOW);
 	return state.phase === "ready" ? state.rows : [];
 }
 
@@ -27,7 +27,7 @@ describe("while Chat v1 isn't live", () => {
 		const off = { live: false };
 		expect(chatListState(off, undefined).phase).toBe("holding");
 		expect(chatListState(off, INBOX).phase).toBe("holding");
-		expect(threadState(off, THREAD, MESSAGES, NOW).phase).toBe("holding");
+		expect(threadState(off, THREAD, MESSAGES, [], NOW).phase).toBe("holding");
 	});
 });
 
@@ -52,8 +52,10 @@ describe("the list", () => {
 
 describe("the thread", () => {
 	it("tells a conversation that isn't theirs from one still loading", () => {
-		expect(threadState(LIVE, undefined, undefined, NOW).phase).toBe("loading");
-		expect(threadState(LIVE, null, undefined, NOW).phase).toBe("gone");
+		expect(threadState(LIVE, undefined, undefined, [], NOW).phase).toBe(
+			"loading"
+		);
+		expect(threadState(LIVE, null, undefined, [], NOW).phase).toBe("gone");
 	});
 
 	it("shows an item this build doesn't know as its fallback text", () => {
@@ -84,6 +86,26 @@ describe("the thread", () => {
 			"Today",
 			"today",
 		]);
+	});
+
+	it("gives each day's heading its own id, even one that shows twice", () => {
+		const leaving = {
+			clientId: "key",
+			conversationId: "conversation",
+			item: {
+				...message(1.5, true, "just before midnight", at(1, 23, 59)),
+				clientId: "key",
+				state: "pending" as const,
+			},
+		};
+		const items = [
+			message(2, false, "today", at(0, 0, 1)),
+			message(1, false, "last night", at(1, 22)),
+		];
+		const state = threadState(LIVE, THREAD, items, [leaving], NOW);
+		const ids = state.phase === "ready" ? state.rows.map(({ id }) => id) : [];
+		expect(ids).toHaveLength(6);
+		expect(new Set(ids).size).toBe(6);
 	});
 
 	it("groups what one person said within three minutes", () => {

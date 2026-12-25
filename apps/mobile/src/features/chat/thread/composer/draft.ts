@@ -1,5 +1,6 @@
-/** How long a clear can take to reach the native field. Nobody enters a new word this fast. */
-const CLEAR_TAKES_MS = 100;
+import type { BlockedMessage } from "./blocked-edit";
+import { type Change, CLEAR_TAKES_MS } from "./change";
+import { followed, NOTHING_PUT, putAhead, withPutBack } from "./put-back";
 
 /** The last send, and when its text was cleared from the field. */
 export interface Sent {
@@ -8,12 +9,6 @@ export interface Sent {
 }
 
 export const NOTHING_SENT: Sent = { clearedAt: 0, sent: "" };
-
-/** What the field said it held, and when that was so: under load it is heard much later. */
-export interface Change {
-	madeAt: number;
-	text: string;
-}
 
 /**
  * What belongs in the field when a change arrives after a send. One made before the clear still
@@ -48,10 +43,11 @@ const HEARD_WITHIN_MS = 50;
 const LAST_WORD = /\S+$/;
 
 /**
- * Whether a change just after Send corrects the message: only its last word differs, and most of
- * that word's letters stay. A key pressed at once adds to the message, or stands alone if the field
- * had cleared, and taken for a correction it would replace the message. So when in doubt, it isn't
- * one, not even a last letter added ("becaus" to "because").
+ * Whether a change just after Send corrects the message: only its last word differs. A key pressed
+ * at once adds to the message, or stands alone if the field had cleared, and taken for a correction
+ * it would replace the message. Neither can still hold the earlier words before a different last
+ * one. With no earlier word to tell by, most of the letters must stay, so "u" to "you" is missed.
+ * When in doubt, it isn't one, not even a last letter added ("becaus" to "because").
  */
 function isCorrection(message: string, next: string): boolean {
 	const lastWord = message.search(LAST_WORD);
@@ -59,9 +55,12 @@ function isCorrection(message: string, next: string): boolean {
 	if (lastWord < 0 || next.startsWith(message) || !next.startsWith(start)) {
 		return false;
 	}
-	const was = [...message.slice(lastWord).toLowerCase()];
-	const now = [...next.slice(lastWord).toLowerCase()];
-	if (start === "" && now.length < 2) {
+	if (start !== "") {
+		return next.length > start.length;
+	}
+	const was = [...message.toLowerCase()];
+	const now = [...next.toLowerCase()];
+	if (now.length < 2) {
 		return false;
 	}
 	const spare = [...was];
@@ -80,6 +79,7 @@ function isCorrection(message: string, next: string): boolean {
 export function plainDraft(corrects: boolean) {
 	let held = "";
 	let last = NOTHING_SENT;
+	let put = NOTHING_PUT;
 	let leaving = { before: NOTHING_SENT, correctedBy: 0, text: "" };
 	return {
 		/** Takes in a change, and gives what belongs in the field. */
@@ -91,21 +91,26 @@ export function plainDraft(corrects: boolean) {
 			) {
 				leaving.text = corrected;
 				last = { clearedAt: performance.now(), sent: made.text };
-				// Empty, unless a refused message has come back since.
+				// Empty, unless a key has been pressed since.
 				return held;
 			}
-			held = leftInField(last, made);
+			const left = leftInField(last, made);
 			// A trimmed field is cleared again; an untrimmed one shows that the clear has taken.
 			last =
-				held === made.text
+				left === made.text
 					? NOTHING_SENT
 					: { clearedAt: performance.now(), sent: last.sent };
+			held = withPutBack(put, { madeAt: made.madeAt, text: left });
+			put = followed(put, held);
 			return held;
 		},
-		put: (text: string) => {
-			// What goes back is the sent text, so the next key press must not trim it.
+		/** Puts a message back to edit, and gives what belongs in the field. */
+		putBack: (message: BlockedMessage): string => {
+			put = putAhead(put, message, held, performance.now());
+			// It can be the sent text again, which the next key press must not trim.
 			last = NOTHING_SENT;
-			held = text;
+			held = put.whole;
+			return held;
 		},
 		/** Nothing cancels the wait, so a message still goes out when its thread is left. */
 		takeOut: (lifted: number): Promise<string> => {
@@ -121,6 +126,7 @@ export function plainDraft(corrects: boolean) {
 				text: held,
 			};
 			last = { clearedAt: now, sent: held };
+			put = { ...NOTHING_PUT, reworded: put.reworded };
 			held = "";
 			if (!corrects) {
 				return Promise.resolve(message.text);
@@ -158,9 +164,3 @@ export function takenAt(
 	}));
 	return { left: [{ at: pressedAt, text: "" }, ...since], sent };
 }
-
-/** A message that didn't send goes back in the field, ahead of what was typed since. */
-export const draftAfterFailure = (
-	failed: string,
-	typedSince: string
-): string => (typedSince.trim() === "" ? failed : `${failed}\n${typedSince}`);

@@ -6,6 +6,10 @@ import type { SeededUser } from "../test/harness.helpers";
 import { aggregatesMock } from "../test/mocks.helpers";
 
 vi.mock("../lib/aggregates", () => aggregatesMock());
+// The eager glob below loads the modules before this file's own imports are ready.
+vi.mock("../lib/rateLimits", async () =>
+	(await import("../test/mocks.helpers")).rateLimiterMock()
+);
 
 type Chat = Awaited<ReturnType<typeof openChat>>;
 

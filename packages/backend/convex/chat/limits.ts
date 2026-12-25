@@ -1,0 +1,104 @@
+import { ConvexError } from "convex/values";
+import type { Id } from "../_generated/dataModel";
+import type { MutationCtx } from "../_generated/server";
+import { rateLimiter } from "../lib/rateLimits";
+import {
+	CHAT_MESSAGE_MAX_CHARS,
+	ERROR_CODES,
+	hasVisibleText,
+} from "../lib/shared";
+import type { Membership } from "./core/conversations";
+import { canSee } from "./core/timeline";
+
+/**
+ * 25 bytes a character on average: 4,000 family emoji fit. A few emoji are longer (a kiss
+ * with skin tones is 35, England's flag 28), so 4,000 of those don't. One character can
+ * carry any number of accents, so counting characters alone would let through a message
+ * that fills a page's reads.
+ */
+const MAX_BYTES = CHAT_MESSAGE_MAX_CHARS * 25;
+/** Room for any id an app makes: a UUID is 36. */
+const CLIENT_ID_MAX_CHARS = 100;
+const characters = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+
+const refuse = (code: string, message: string, more = {}) =>
+	new ConvexError({ code, message, ...more });
+
+/**
+ * Counts a send against its author, its author here, and the conversation. A refusal
+ * undoes the counts with the rest of the mutation, so only its log line is kept: who
+ * and where for the moderators, never what they wrote.
+ */
+export async function countSend(
+	ctx: MutationCtx,
+	{
+		authorProfileId,
+		conversationId,
+	}: {
+		authorProfileId: Id<"emotional_profiles">;
+		conversationId: Id<"chat_conversations">;
+	}
+): Promise<void> {
+	for (const [limit, key] of [
+		["chatSend", authorProfileId],
+		["chatSendInConversation", `${conversationId}:${authorProfileId}`],
+		["chatConversationSends", conversationId],
+	] as const) {
+		const { ok, retryAfter } = await rateLimiter.limit(ctx, limit, { key });
+		if (!ok) {
+			console.warn("[chat] send refused", {
+				conversationId,
+				limit,
+				profileId: authorProfileId,
+				retryAfter,
+			});
+			throw refuse(
+				ERROR_CODES.rateLimited,
+				"You're sending messages too fast.",
+				{ retryAfter }
+			);
+		}
+	}
+}
+
+/** Not a refusal the app explains: its keys are short, so a long one is a bug or an abuse. */
+export function requireShortKey(clientId: string): void {
+	if (clientId.length > CLIENT_ID_MAX_CHARS) {
+		throw new Error("clientId is too long");
+	}
+}
+
+/** Too many bytes, or characters as a person counts them; stops counting once it is. */
+function tooLong(text: string): boolean {
+	if (new TextEncoder().encode(text).length > MAX_BYTES) {
+		return true;
+	}
+	let count = 0;
+	for (const _ of characters.segment(text)) {
+		count += 1;
+		if (count > CHAT_MESSAGE_MAX_CHARS) {
+			return true;
+		}
+	}
+	return false;
+}
+
+/** A message says something, within the limit (never cut), and quotes only what its author sees. */
+export async function requireShape(
+	ctx: MutationCtx,
+	membership: Membership,
+	{ quoteOf, text }: { quoteOf?: Id<"chat_items">; text: string }
+): Promise<void> {
+	if (!hasVisibleText(text)) {
+		throw refuse(ERROR_CODES.chatEmpty, "There's nothing in this message.");
+	}
+	if (tooLong(text)) {
+		throw refuse(ERROR_CODES.chatTooLong, "This message is too long.");
+	}
+	if (quoteOf && !(await canSee(ctx, membership, quoteOf))) {
+		throw refuse(
+			ERROR_CODES.chatQuoteUnavailable,
+			"The message you're replying to isn't available."
+		);
+	}
+}

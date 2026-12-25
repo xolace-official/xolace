@@ -1,13 +1,20 @@
 import { createContext, type ReactNode, use } from "react";
 import type { ThreadState } from "../chat-model";
+import type { TimelineItem } from "../item-text";
 import { useThread } from "./use-thread";
 
 export interface ThreadScreenData {
 	actions: {
+		copy: (text: string) => void;
+		/** `id` is its row's. */
+		deleteNotSent: (id: string) => void;
 		loadOlder: () => void;
 		openHelp: () => void;
-		/** Whether it was sent. */
-		send: (text: string) => Promise<boolean>;
+		/**
+		 * One the server refuses stays in the timeline, with the reason. `replaces` is the blocked
+		 * message it is an edit of, which goes once this one is sent.
+		 */
+		send: (text: string, replaces?: TimelineItem["itemId"]) => Promise<void>;
 	};
 	state: ThreadState;
 }

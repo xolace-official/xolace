@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import schema from "./schema";
 
 const featureTables = import.meta.glob<Record<string, Record<string, unknown>>>(
-	"./*/tables.ts",
+	"./**/tables.ts",
 	{ eager: true }
 );
 

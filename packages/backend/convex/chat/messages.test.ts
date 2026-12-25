@@ -4,9 +4,15 @@ import { api } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { becomeXolacer, expectCode, openChat } from "../test/fixtures.helpers";
 import { asNewUser, type SeededUser } from "../test/harness.helpers";
-import { aggregatesMock } from "../test/mocks.helpers";
+import {
+	aggregatesMock,
+	chatCheckMock,
+	rateLimiterMock,
+} from "../test/mocks.helpers";
 
 vi.mock("../lib/aggregates", () => aggregatesMock());
+vi.mock("../lib/rateLimits", () => rateLimiterMock());
+vi.mock("./moderation/check", (check) => chatCheckMock(check));
 
 type ConversationId = Id<"chat_conversations">;
 
@@ -47,7 +53,7 @@ describe("a message", () => {
 
 		const first = await send(seeker, conversationId, "Hi, is now okay?");
 		const second = await send(xolacer, conversationId, "Now is good.");
-		expect(first).toMatchObject({ state: "released" });
+		expect(first).toMatchObject({ state: "pending" });
 		expect(second.seq).toBeGreaterThan(first.seq);
 
 		expect(await messagesFor(seeker, conversationId)).toEqual([

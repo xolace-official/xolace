@@ -8,7 +8,8 @@ import { useSharedValue } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { KEYBOARD_GAP, restFor } from "@/lib/keyboard/keyboard-lift-math";
 import type { ThreadState } from "../chat-model";
-import { Composer } from "./composer/composer";
+import { ClosedNote } from "./composer/closed-note";
+import { Composer, type ComposerHandle } from "./composer/composer";
 import { headerHeight } from "./header/thread-header";
 import { useThreadScreen } from "./thread-data";
 import { Timeline } from "./timeline/timeline";
@@ -30,8 +31,10 @@ export function OpenThread({
 	const rest = restFor(insets.bottom);
 	const givenBack = rest - KEYBOARD_GAP;
 	const list = useRef<LegendListRef>(null);
-	const covered = thread.canSend ? ROW + rest : rest;
+	const composer = useRef<ComposerHandle | null>(null);
+	const covered = ROW + rest;
 	const grown = useSharedValue(0);
+	const onHeight = (height: number) => grown.set(Math.max(0, height - covered));
 	return (
 		<KeyboardGestureArea interpolator="ios" style={{ flex: 1 }}>
 			<Timeline
@@ -39,22 +42,26 @@ export function OpenThread({
 				composerGrowth={grown}
 				keyboardOffset={givenBack}
 				listRef={list}
+				onEdit={
+					thread.closed === undefined
+						? (blocked) => composer.current?.edit(blocked)
+						: undefined
+				}
 				onOlder={actions.loadOlder}
 				otherName={thread.name}
 				rows={thread.rows}
 				top={headerHeight(insets.top) + HEADER_GAP}
 			/>
-			{thread.canSend ? (
-				<KeyboardStickyView
-					offset={{ closed: 0, opened: givenBack }}
-					style={{ bottom: 0, left: 0, position: "absolute", right: 0 }}
-				>
-					<Composer
-						onHeight={(height) => grown.set(Math.max(0, height - covered))}
-						rest={rest}
-					/>
-				</KeyboardStickyView>
-			) : null}
+			<KeyboardStickyView
+				offset={{ closed: 0, opened: givenBack }}
+				style={{ bottom: 0, left: 0, position: "absolute", right: 0 }}
+			>
+				{thread.closed === undefined ? (
+					<Composer onHeight={onHeight} ref={composer} rest={rest} />
+				) : (
+					<ClosedNote onHeight={onHeight} rest={rest} text={thread.closed} />
+				)}
+			</KeyboardStickyView>
 		</KeyboardGestureArea>
 	);
 }

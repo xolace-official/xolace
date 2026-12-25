@@ -2,9 +2,19 @@ import type { DevState } from "@/dev/dev-state";
 import { type ChatListState, chatListState, threadState } from "../chat-model";
 import { ChatListProvider } from "../list/chat-list-data";
 import { ChatListScreen } from "../list/chat-list-screen";
+import type { Outgoing } from "../thread/outgoing";
 import { ThreadProvider } from "../thread/thread-data";
 import { ThreadScreen } from "../thread/thread-screen";
-import { INBOX, LONG_THREAD, MESSAGES, NOW, THREAD } from "./fixtures";
+import {
+	at,
+	CHECKED,
+	INBOX,
+	LONG_THREAD,
+	MESSAGES,
+	NOT_SENT,
+	NOW,
+	THREAD,
+} from "./fixtures";
 
 const LIVE = { live: true };
 const noop = () => undefined;
@@ -16,16 +26,22 @@ const list = (state: ChatListState) => () => (
 );
 
 const thread =
-	(conversation: typeof THREAD | null, items = MESSAGES) =>
+	(
+		conversation: Parameters<typeof threadState>[1],
+		items = MESSAGES,
+		outgoing: Outgoing[] = []
+	) =>
 	() => (
 		<ThreadProvider
 			value={{
 				actions: {
+					copy: noop,
+					deleteNotSent: noop,
 					loadOlder: noop,
 					openHelp: noop,
-					send: () => Promise.resolve(true),
+					send: () => Promise.resolve(),
 				},
-				state: threadState(LIVE, conversation, items, NOW),
+				state: threadState(LIVE, conversation, items, outgoing, NOW),
 			}}
 		>
 			<ThreadScreen />
@@ -63,6 +79,27 @@ export const devStates: readonly DevState[] = [
 		id: "thread-long",
 		Screen: thread(THREAD, LONG_THREAD),
 		title: "A thread over two days: groups, tails and big emoji",
+	},
+	{
+		id: "thread-not-sent",
+		Screen: thread(THREAD, MESSAGES, NOT_SENT),
+		title: "Two messages the server refused, with the reasons",
+	},
+	{
+		id: "thread-checked",
+		Screen: thread(THREAD, CHECKED),
+		title: "One message blocked by the check, with Edit, and one being checked",
+	},
+	{
+		id: "thread-restricted",
+		Screen: thread(
+			{
+				...THREAD,
+				composer: { state: "restricted", until: at(-1, 9) },
+			},
+			LONG_THREAD
+		),
+		title: "A thread they can read but not send in, until tomorrow",
 	},
 	{
 		id: "thread-gone",

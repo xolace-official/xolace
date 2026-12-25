@@ -1,6 +1,7 @@
 import { defineTable } from "convex/server";
 import { v } from "convex/values";
 import {
+	blockReasonValidator,
 	conversationKindValidator,
 	conversationStatusValidator,
 	itemAuthorValidator,
@@ -19,6 +20,15 @@ import {
  */
 
 export const chatTables = {
+	chat_blocks: defineTable({
+		blockedProfileId: v.id("emotional_profiles"),
+		/** Absent on a pair carried over from Stream, where nobody recorded who blocked. */
+		blockerProfileId: v.optional(v.id("emotional_profiles")),
+		createdAt: v.number(),
+	})
+		.index("by_blocked_and_blocker", ["blockedProfileId", "blockerProfileId"])
+		.index("by_blocker_and_blocked", ["blockerProfileId", "blockedProfileId"]),
+
 	chat_conversations: defineTable({
 		closedAt: v.optional(v.number()),
 		closesAt: v.optional(v.number()),
@@ -57,21 +67,13 @@ export const chatTables = {
 		author: itemAuthorValidator,
 		/** Flat copy of a member author, for the indexes. */
 		authorProfileId: v.optional(v.id("emotional_profiles")),
-		blockReason: v.optional(
-			v.union(
-				v.literal("contact_details"),
-				v.literal("sexual_content"),
-				v.literal("threat"),
-				v.literal("violence"),
-				v.literal("minors"),
-				v.literal("other")
-			)
-		),
+		/** Why the check before delivery blocked it. */
+		blockReason: v.optional(blockReasonValidator),
 		/** The device's idempotency key. */
 		clientId: v.optional(v.string()),
 		conversationId: v.id("chat_conversations"),
 		createdAt: v.number(),
-		/** Its author's tombstone. */
+		/** Its author's tombstone. On a blocked one: they sent another in its place. */
 		deletedAt: v.optional(v.number()),
 		editedAt: v.optional(v.number()),
 		event: v.optional(timelineEventValidator),
@@ -97,6 +99,13 @@ export const chatTables = {
 			"authorProfileId",
 			"clientId",
 		])
+		.index("by_conversation_author_state_and_seq", [
+			"conversationId",
+			"authorProfileId",
+			"state",
+			"seq",
+		])
+		.index("by_conversation_state_and_seq", ["conversationId", "state", "seq"])
 		.index("by_quote", ["quoteOf"])
 		.index("by_state_and_createdAt", ["state", "createdAt"]),
 

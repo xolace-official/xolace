@@ -90,6 +90,14 @@ crons.interval(
 	{}
 );
 
+// A message whose check and fallback never ran would wait for good.
+crons.interval(
+	"release stuck chat messages",
+	isProd ? { minutes: 1 } : { minutes: 5 },
+	internal.chat.moderation.check.releaseStuck,
+	{}
+);
+
 crons.interval(
 	"review kits whose content is gone",
 	isProd ? { hours: 1 } : { hours: 12 },

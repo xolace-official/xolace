@@ -1,10 +1,14 @@
 import { startOfDay } from "@/lib/date";
 import { COPY } from "../../copy";
 import { itemText, type TimelineItem } from "../../item-text";
+import type { Outgoing } from "../outgoing";
+import { reasonText } from "../refusal";
 
 export interface MessageRow {
 	/** One to three emoji and nothing else: drawn large, with no bubble. */
 	big: boolean;
+	/** The check before delivery blocked it, and why, in the server's words. */
+	blocked?: { itemId: TimelineItem["itemId"]; reason: string };
 	/** Opens its group: the messages one person sent within a few minutes. */
 	first: boolean;
 	id: string;
@@ -12,6 +16,10 @@ export interface MessageRow {
 	/** Ends its group, so its bubble has the tail. */
 	last: boolean;
 	mine: boolean;
+	/** Why the server refused it: it is only on this phone. */
+	notSent?: string;
+	/** Yours, and the other person doesn't have it yet. */
+	onItsWay?: keyof typeof COPY.onItsWay;
 	seq: number;
 	text: string;
 	time: string;
@@ -63,7 +71,51 @@ const dayOf = (item: TimelineItem) => startOfDay(new Date(item.createdAt));
 const sameDay = (a: TimelineItem, b: TimelineItem) =>
 	dayOf(a).getTime() === dayOf(b).getTime();
 
-const grouped = (a: TimelineItem | undefined, b: TimelineItem | undefined) =>
+interface Entry {
+	item: TimelineItem;
+	notSent?: string;
+	/** Only this phone has it. */
+	unsent?: boolean;
+}
+
+/**
+ * Oldest first: a refused message keeps its place, and one on its way is the newest, with
+ * everything that left after it.
+ */
+function inOrder(items: TimelineItem[], outgoing: Outgoing[]): Entry[] {
+	const arrived = new Set(items.map((item) => item.clientId));
+	const waiting = outgoing.filter(({ clientId }) => !arrived.has(clientId));
+	const entries = waiting.map(({ item, refusal }) => ({
+		item,
+		notSent: refusal && reasonText(refusal),
+		unsent: true,
+	}));
+	const leaving = waiting.findIndex(({ refusal }) => !refusal);
+	const placed = leaving < 0 ? entries.length : leaving;
+	const settled: Entry[] = [
+		...items.map((item) => ({ item })),
+		...entries.slice(0, placed),
+	].sort((a, b) => a.item.seq - b.item.seq);
+	return [...settled, ...entries.slice(placed)];
+}
+
+/** What is said of a message that didn't send goes under it, so it ends its group. */
+const grouped = (above: Entry | undefined, below: Entry | undefined) =>
+	above?.notSent === undefined &&
+	above?.item.blocked === undefined &&
+	saidTogether(above?.item, below?.item);
+
+function onItsWay({ item, notSent, unsent }: Entry, offline: boolean) {
+	if (item.state !== "pending" || notSent !== undefined) {
+		return;
+	}
+	return unsent && offline ? "waiting" : "sending";
+}
+
+const saidTogether = (
+	a: TimelineItem | undefined,
+	b: TimelineItem | undefined
+) =>
 	a?.type === "message" &&
 	b?.type === "message" &&
 	a.mine === b.mine &&
@@ -73,33 +125,50 @@ const grouped = (a: TimelineItem | undefined, b: TimelineItem | undefined) =>
 /** `items` newest first, as the server pages them; the rows read down, oldest first. */
 export function timelineRows(
 	items: TimelineItem[],
+	outgoing: Outgoing[],
 	otherName: string,
-	now: Date
+	now: Date,
+	offline: boolean
 ): TimelineRow[] {
-	const down = items.toReversed();
-	return down.flatMap((item, index) => {
+	const down = inOrder(items, outgoing);
+	const headed = new Set<number>();
+	return down.flatMap((entry, index) => {
+		const { item, notSent } = entry;
 		const before = down[index - 1];
 		const text = itemText(item, otherName);
 		const row: TimelineRow =
 			item.type === "message"
 				? {
 						big: BIG.test(text.trim()),
-						first: !grouped(before, item),
+						blocked: item.blocked && {
+							itemId: item.itemId,
+							reason: item.blocked.text,
+						},
+						first: !grouped(before, entry),
 						id: rowId(item),
 						kind: "message",
-						last: !grouped(item, down[index + 1]),
+						last: !grouped(entry, down[index + 1]),
 						mine: item.mine,
+						notSent,
+						onItsWay: onItsWay(entry, offline),
 						seq: item.seq,
 						text,
 						time: clockTime(item.createdAt),
 					}
 				: { id: item.itemId, kind: "note", text };
-		if (before && sameDay(before, item)) {
+		if (before && sameDay(before.item, item)) {
 			return [row];
 		}
 		const day = dayOf(item);
+		// A day shows twice when one of yours from before midnight is still leaving after theirs.
+		const again = headed.has(day.getTime()) ? `-${row.id}` : "";
+		headed.add(day.getTime());
 		return [
-			{ id: `day-${day.getTime()}`, kind: "day", label: dayLabel(day, now) },
+			{
+				id: `day-${day.getTime()}${again}`,
+				kind: "day",
+				label: dayLabel(day, now),
+			},
 			row,
 		];
 	});

@@ -434,6 +434,11 @@ that person's kits leave the blocker's shelf, links, updates and offers, kits al
 installed stay, and chat between them doesn't change. The maker isn't told.
 _Avoid_: ban (that is Xolace's action, not a user's)
 
+**blocked message**:
+A message the check before delivery stopped, so only its author ever sees it, with the
+reason and Edit. Nobody blocked anybody: a **block** is between two people.
+_Avoid_: not sent (that one the server refused, and never kept)
+
 ### On the device
 
 **offline**:

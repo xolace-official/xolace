@@ -1,7 +1,10 @@
 import type { api } from "@xolace/backend/api";
+import { ERROR_CODES } from "@xolace/backend/shared";
 import type { FunctionReturnType } from "convex/server";
 import { COPY } from "./copy";
 import { itemText, type TimelineItem } from "./item-text";
+import type { Outgoing } from "./thread/outgoing";
+import { restrictedUntil } from "./thread/refusal";
 import { type TimelineRow, timelineRows } from "./thread/timeline/rows";
 
 type Reads = typeof api.chat.reads;
@@ -29,7 +32,8 @@ export type ThreadState =
 	| { phase: "gone" }
 	| {
 			avatarUrl?: string;
-			canSend: boolean;
+			/** Why there is no composer. Absent while they can send. */
+			closed?: string;
 			name: string;
 			phase: "ready";
 			/** Oldest first. */
@@ -42,6 +46,9 @@ const nameOf = (counterpart: InboxRow["counterpart"]) =>
 function previewOf({ counterpart, lastItem }: InboxRow): string {
 	if (!lastItem) {
 		return "";
+	}
+	if (lastItem.blocked) {
+		return COPY.notSent.label;
 	}
 	const text = itemText(lastItem, nameOf(counterpart));
 	return lastItem.mine && lastItem.type === "message" ? COPY.you(text) : text;
@@ -68,12 +75,28 @@ export function chatListState(
 	};
 }
 
-/** `items` as the server pages them: newest first. */
+/** A state this build doesn't know is closed too, in the server's words. */
+function closedText({
+	state,
+	text,
+	until,
+}: NonNullable<Thread>["composer"]): string | undefined {
+	if (state === "can_send") {
+		return;
+	}
+	return state === ERROR_CODES.chatRestricted && until
+		? restrictedUntil(until)
+		: (text ?? COPY.composer.closed);
+}
+
+/** `items` as the server pages them: newest first. `outgoing` is what it doesn't have. */
 export function threadState(
 	status: Status | undefined,
 	thread: Thread | undefined,
 	items: TimelineItem[] | undefined,
-	now: Date
+	outgoing: Outgoing[],
+	now: Date,
+	offline = false
 ): ThreadState {
 	if (status && !status.live) {
 		return { phase: "holding" };
@@ -87,9 +110,9 @@ export function threadState(
 	const name = nameOf(thread.counterpart);
 	return {
 		avatarUrl: thread.counterpart?.avatarUrl,
-		canSend: thread.composer.state === "can_send",
+		closed: closedText(thread.composer),
 		name,
 		phase: "ready",
-		rows: timelineRows(items, name, now),
+		rows: timelineRows(items, outgoing, name, now, offline),
 	};
 }

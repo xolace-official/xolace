@@ -9,7 +9,10 @@ import { PLAY_AS_CHOSEN, REDUCED_FADE_MS } from "@/design/springs";
 import { cn } from "@/lib/cn";
 import { useEffectiveReducedMotion } from "@/lib/motion/use-effective-reduced-motion";
 import { COPY } from "../../copy";
+import type { BlockedMessage } from "../composer/blocked-edit";
 import { Bubble } from "./bubble";
+import { Blocked, NotSent } from "./not-sent";
+import { Clock, Waiting } from "./on-its-way";
 import type { MessageRow, TimelineRow } from "./rows";
 import { TimeReveal } from "./time-reveal";
 
@@ -18,9 +21,14 @@ const FADE = FadeIn.duration(REDUCED_FADE_MS).reduceMotion(
 	PLAY_AS_CHOSEN.reduceMotion
 );
 
+/** Puts a blocked message back in the composer. */
+export type EditBlocked = (blocked: BlockedMessage) => void;
+
 interface Props {
 	/** It has just landed, so it rises in. */
 	fresh: boolean;
+	/** Absent while they can't send. */
+	onEdit?: EditBlocked;
 	otherName: string;
 	reveal: SharedValue<number>;
 }
@@ -42,14 +50,27 @@ export function TimelineItem({ row, ...rest }: Props & { row: TimelineRow }) {
 	);
 }
 
+/** What a screen reader hears after the message: when, or what became of it. */
+function fateOf({ blocked, notSent, onItsWay, time }: MessageRow): string {
+	if (blocked) {
+		return COPY.blocked.spoken(blocked.reason);
+	}
+	if (notSent) {
+		return COPY.notSent.spoken(notSent);
+	}
+	return onItsWay ? COPY.onItsWay[onItsWay] : time;
+}
+
 function Message({
 	fresh,
+	onEdit,
 	otherName,
 	reveal,
 	row,
 }: Props & { row: MessageRow }) {
 	const reduced = useEffectiveReducedMotion();
 	const enter = reduced ? FADE : RISE;
+	const { blocked, text } = row;
 	return (
 		<Animated.View entering={fresh ? enter : undefined}>
 			<TimeReveal mine={row.mine} reveal={reveal} time={row.time}>
@@ -63,15 +84,28 @@ function Message({
 					<View
 						accessibilityLabel={COPY.spoken(
 							row.mine ? null : otherName,
-							row.text,
-							row.time
+							text,
+							fateOf(row)
 						)}
 						accessible
 						className="max-w-[78%]"
 						testID={row.mine ? "message-mine" : "message-theirs"}
 					>
 						<Bubble row={row} />
+						{row.onItsWay ? <Clock /> : null}
 					</View>
+					{row.onItsWay === "waiting" && row.last ? <Waiting /> : null}
+					{row.notSent ? (
+						<NotSent id={row.id} reason={row.notSent} text={text} />
+					) : null}
+					{blocked ? (
+						<Blocked
+							onEdit={
+								onEdit && (() => onEdit({ itemId: blocked.itemId, text }))
+							}
+							reason={blocked.reason}
+						/>
+					) : null}
 				</View>
 			</TimeReveal>
 		</Animated.View>

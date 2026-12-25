@@ -1,13 +1,19 @@
 import { useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
-import { Platform, TextInput, View } from "react-native";
+import {
+	Platform,
+	TextInput,
+	type TextInputInstance,
+	View,
+} from "react-native";
 import { GlassButton } from "@/components/shared/glass-button";
 import { Icon } from "@/components/shared/icon";
 import { useThemeFaces } from "@/design/fonts";
 import { useTokenColor } from "@/lib/use-token-color";
 import { COPY } from "../../copy";
 import { SolidPill } from "../solid-pill";
+import type { Change } from "./change";
 import type { ComposerRowProps } from "./composer-row-props";
-import { type Change, plainDraft } from "./draft";
+import { plainDraft } from "./draft";
 
 /** About six lines. */
 const TALLEST = 150;
@@ -33,6 +39,7 @@ export function SolidRow({
 	useLayoutEffect(() => setMeasured(value), [value]);
 	const [draft] = useState(() => plainDraft(Platform.OS === "ios"));
 	const liftedAt = useRef(0);
+	const input = useRef<TextInputInstance | null>(null);
 	const show = (text: string) => {
 		setValue(text);
 		onChange(text);
@@ -42,10 +49,8 @@ export function SolidRow({
 		setMeasured(made.text);
 	};
 	useImperativeHandle(field, () => ({
-		setText: (text) => {
-			draft.put(text);
-			show(text);
-		},
+		focus: () => input.current?.focus(),
+		putBack: (message) => show(draft.putBack(message)),
 		takeOut: () => {
 			const message = draft.takeOut(liftedAt.current);
 			show("");
@@ -64,6 +69,7 @@ export function SolidRow({
 					}
 					placeholder={COPY.composer.field}
 					placeholderTextColor={muted}
+					ref={input}
 					style={{ fontFamily: faces.normal, maxHeight }}
 					testID="chat-composer"
 					value={value}

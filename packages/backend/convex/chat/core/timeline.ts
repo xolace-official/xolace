@@ -8,7 +8,10 @@ type ConversationId = Id<"chat_conversations">;
 
 const SCHEMA_VERSION = 1;
 
-async function loadConversation(ctx: QueryCtx, conversationId: ConversationId) {
+export async function loadConversation(
+	ctx: QueryCtx,
+	conversationId: ConversationId
+) {
 	const conversation = await ctx.db.get("chat_conversations", conversationId);
 	if (!conversation) {
 		throw new Error("The conversation is gone");
@@ -49,7 +52,30 @@ export async function addEvent(
 	});
 }
 
-/** A member's message, pending: only they see it until `releaseMessage`. */
+/** The message this person already sent under this key, if any. */
+export const messageSentAs = (
+	ctx: QueryCtx,
+	key: {
+		authorProfileId: Id<"emotional_profiles">;
+		clientId: string;
+		conversationId: ConversationId;
+	}
+): Promise<Item | null> =>
+	ctx.db
+		.query("chat_items")
+		.withIndex("by_conversation_author_and_clientId", (q) =>
+			q
+				.eq("conversationId", key.conversationId)
+				.eq("authorProfileId", key.authorProfileId)
+				.eq("clientId", key.clientId)
+		)
+		.first();
+
+/** What a message says, as it was sent. */
+export const textOf = (item: Item) =>
+	item.parts.map((part) => part.text).join("\n");
+
+/** A member's message, pending: only they see it until `releaseMessage` (`delivery.ts`). */
 export async function writeMessage(
 	ctx: MutationCtx,
 	args: {
@@ -57,15 +83,16 @@ export async function writeMessage(
 		clientId: string;
 		conversationId: ConversationId;
 		now: number;
+		quoteOf?: Id<"chat_items">;
 		text: string;
 	}
-): Promise<Id<"chat_items">> {
+): Promise<Item> {
 	const { lastSeq } = await loadConversation(ctx, args.conversationId);
 	const seq = lastSeq + 1;
 	await ctx.db.patch("chat_conversations", args.conversationId, {
 		lastSeq: seq,
 	});
-	return await ctx.db.insert("chat_items", {
+	const itemId = await ctx.db.insert("chat_items", {
 		author: { kind: "member", profileId: args.authorProfileId },
 		authorProfileId: args.authorProfileId,
 		clientId: args.clientId,
@@ -73,74 +100,43 @@ export async function writeMessage(
 		createdAt: args.now,
 		fallbackText: args.text,
 		parts: [{ text: args.text, type: "text" }],
+		quoteOf: args.quoteOf,
 		schemaVersion: SCHEMA_VERSION,
 		seq,
 		state: "pending",
 		type: "message",
 	});
+	const item = await ctx.db.get("chat_items", itemId);
+	if (!item) {
+		throw new Error("The message just written is gone");
+	}
+	return item;
 }
 
 /**
- * Lets everyone see a pending message: it counts as unread for the others, and
- * its author has read up to it.
+ * What this member may see: nothing meant for another. An item not let through is its
+ * author's only, until they send another in place of a blocked one.
  */
-export async function releaseMessage(
-	ctx: MutationCtx,
-	itemId: Id<"chat_items">,
-	now: number
-): Promise<Item> {
-	const item = await ctx.db.get("chat_items", itemId);
-	if (item?.state !== "pending") {
-		throw new Error("Only a pending message can be released");
-	}
-	const conversation = await loadConversation(ctx, item.conversationId);
-	const released = {
-		ordinal: conversation.lastOrdinal + 1,
-		releasedAt: now,
-		state: "released" as const,
-	};
-	await ctx.db.patch("chat_items", itemId, released);
-	await ctx.db.patch("chat_conversations", conversation._id, {
-		lastItemAt: now,
-		lastOrdinal: released.ordinal,
-		revision: conversation.revision + 1,
-	});
-	if (item.authorProfileId) {
-		await advanceRead(ctx, conversation._id, item.authorProfileId, {
-			readOrdinal: released.ordinal,
-			readSeq: item.seq,
-		});
-	}
-	return { ...item, ...released };
-}
-
-/** Moves a person's read position forward, never back. */
-async function advanceRead(
-	ctx: MutationCtx,
-	conversationId: ConversationId,
-	profileId: Id<"emotional_profiles">,
-	to: Pick<Doc<"chat_states">, "readOrdinal" | "readSeq">
-) {
-	const state = await ctx.db
-		.query("chat_states")
-		.withIndex("by_conversation_and_profile", (q) =>
-			q.eq("conversationId", conversationId).eq("profileId", profileId)
-		)
-		.unique();
-	if (state) {
-		await ctx.db.patch("chat_states", state._id, {
-			readOrdinal: Math.max(state.readOrdinal, to.readOrdinal),
-			readSeq: Math.max(state.readSeq, to.readSeq),
-		});
-	}
-}
-
-/** What this member may see: nothing meant for another, or not yet let through. */
 function visibleTo(item: Item, member: Membership["member"]): boolean {
-	const theirs = item.authorProfileId === member.profileId;
 	const forThem =
 		item.audience === undefined || item.audience === member.profileId;
-	return forThem && (theirs || item.state === "released");
+	const theirs =
+		item.authorProfileId === member.profileId && item.deletedAt === undefined;
+	return forThem && (item.state === "released" || theirs);
+}
+
+/** Whether this item is in the member's conversation, and theirs to see. */
+export async function canSee(
+	ctx: QueryCtx,
+	{ conversation, member }: Membership,
+	itemId: Id<"chat_items">
+): Promise<boolean> {
+	const item = await ctx.db.get("chat_items", itemId);
+	return (
+		item?.conversationId === conversation._id &&
+		item.seq >= member.joinedAtSeq &&
+		visibleTo(item, member)
+	);
 }
 
 const timelineOf = (ctx: QueryCtx, { conversation, member }: Membership) =>
@@ -151,17 +147,44 @@ const timelineOf = (ctx: QueryCtx, { conversation, member }: Membership) =>
 		)
 		.order("desc");
 
-/** The newest item this member may see. */
+/**
+ * The newest item this member may see. Reads the three states apart, so another's
+ * blocked messages, however many, are never read on the way.
+ */
 export async function lastItemFor(
 	ctx: QueryCtx,
-	membership: Membership
+	{ conversation, member }: Membership
 ): Promise<Item | null> {
-	for await (const item of timelineOf(ctx, membership)) {
-		if (visibleTo(item, membership.member)) {
-			return item;
+	const released = ctx.db
+		.query("chat_items")
+		.withIndex("by_conversation_state_and_seq", (q) =>
+			q
+				.eq("conversationId", conversation._id)
+				.eq("state", "released")
+				.gte("seq", member.joinedAtSeq)
+		)
+		.order("desc");
+	const own = (["pending", "blocked"] as const).map((state) =>
+		ctx.db
+			.query("chat_items")
+			.withIndex("by_conversation_author_state_and_seq", (q) =>
+				q
+					.eq("conversationId", conversation._id)
+					.eq("authorProfileId", member.profileId)
+					.eq("state", state)
+			)
+			.order("desc")
+	);
+	let newest: Item | null = null;
+	for (const items of [released, ...own]) {
+		for await (const item of items) {
+			if (visibleTo(item, member)) {
+				newest = newest && newest.seq > item.seq ? newest : item;
+				break;
+			}
 		}
 	}
-	return null;
+	return newest;
 }
 
 /** A page of the timeline, newest first: what this member may see of it. */

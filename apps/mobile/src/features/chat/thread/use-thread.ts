@@ -1,86 +1,100 @@
 import { api } from "@xolace/backend/api";
-import {
-	insertAtTop,
-	useMutation,
-	usePaginatedQuery,
-	useQuery,
-} from "convex/react";
+import { useMutation, useQuery } from "convex/react";
+import { setStringAsync } from "expo-clipboard";
 import { randomUUID } from "expo-crypto";
 import { useRouter } from "expo-router";
+import { usePostHog } from "posthog-react-native";
+import { useLayoutEffect, useRef } from "react";
 import { toast } from "@/components/shared/toast";
+import { announce } from "@/lib/announce";
+import { useOffline } from "@/lib/connection/use-connection";
+import { MINUTE_MS, useQueryNow } from "@/lib/convex/use-query-now";
+import { useStableQuery } from "@/lib/convex/use-stable-query";
 import { useLocalNow } from "@/lib/day-clock";
+import { trackChat } from "../analytics";
 import { threadState } from "../chat-model";
 import { COPY } from "../copy";
 import type { TimelineItem } from "../item-text";
+import {
+	deleteRefused,
+	markRefused,
+	markSent,
+	startSending,
+	useOutgoing,
+} from "./outgoing";
+import { reasonText, refusalOf } from "./refusal";
 import type { ThreadScreenData } from "./thread-data";
-
-const PAGE = 30;
+import { useItems } from "./use-items";
+import { useOutcomes } from "./use-outcomes";
 
 /** `linkId` is whatever the link carried: the server says whether it is a conversation. */
 export function useThread(linkId: string): ThreadScreenData {
 	const router = useRouter();
+	const posthog = usePostHog();
+	const offline = useOffline();
 	const status = useQuery(api.chat.reads.status);
-	const thread = useQuery(
+	// Asked again each minute, so the composer comes back once a restriction has run out.
+	const minute = useQueryNow(MINUTE_MS);
+	const thread = useStableQuery(
 		api.chat.reads.thread,
-		status?.live ? { conversationId: linkId } : "skip"
+		status?.live ? { conversationId: linkId, now: minute } : "skip"
 	);
 	const conversationId = thread?.conversationId;
-	const items = usePaginatedQuery(
-		api.chat.reads.items,
-		conversationId ? { conversationId } : "skip",
-		{ initialNumItems: PAGE }
+	const { items, loadOlder } = useItems(conversationId);
+	const outgoing = useOutgoing().filter(
+		(message) => message.conversationId === conversationId
 	);
-	const [newest] = items.results;
-	// Your message shows as it leaves the field; the server's copy takes its place.
-	const send = useMutation(api.chat.messages.send).withOptimisticUpdate(
-		(store, message) =>
-			insertAtTop({
-				argsToMatch: { conversationId: message.conversationId },
-				item: beingSent(message, newest),
-				localQueryStore: store,
-				paginatedQuery: api.chat.reads.items,
-			})
-	);
+	useOutcomes(items, outgoing);
+	const newest = items?.[0];
+	const newestNow = useRef(newest);
+	// biome-ignore lint/plugin/no-unreasoned-effect: a send's answer needs what arrived while it was out, not what its own render held.
+	useLayoutEffect(() => {
+		newestNow.current = newest;
+	}, [newest]);
+	const sendMessage = useMutation(api.chat.messages.send);
 	const now = useLocalNow();
+
+	const send = async (text: string, replaces?: TimelineItem["itemId"]) => {
+		if (!thread) {
+			return;
+		}
+		const message = {
+			clientId: randomUUID(),
+			conversationId: thread.conversationId,
+			text,
+		};
+		startSending(message, newest);
+		let receipt: Awaited<ReturnType<typeof sendMessage>>;
+		try {
+			receipt = await sendMessage({ ...message, replaces });
+		} catch (error) {
+			const refusal = refusalOf(error);
+			if (!markRefused(message.clientId, refusal, newestNow.current)) {
+				return;
+			}
+			announce(COPY.notSent.spoken(reasonText(refusal)));
+			trackChat(posthog, "chat_message_not_sent", { reason: refusal.reason });
+			return;
+		}
+		if (markSent(message.clientId, receipt.seq)) {
+			trackChat(posthog, "chat_message_sent", {
+				kind: thread.kind,
+				queued_offline: offline,
+			});
+		}
+	};
 
 	return {
 		actions: {
-			loadOlder: () => items.loadMore(PAGE),
-			openHelp: () => router.push("/crisis-resources"),
-			send: async (text) => {
-				if (!conversationId) {
-					return false;
-				}
-				try {
-					await send({ clientId: randomUUID(), conversationId, text });
-					return true;
-				} catch {
-					toast(COPY.composer.sendFailed, { variant: "danger" });
-					return false;
-				}
+			copy: async (text) => {
+				await setStringAsync(text);
+				toast(COPY.notSent.copied);
 			},
+			deleteNotSent: deleteRefused,
+			loadOlder,
+			openHelp: () => router.push("/crisis-resources"),
+			send,
 		},
-		state: threadState(
-			status,
-			thread,
-			items.status === "LoadingFirstPage" ? undefined : items.results,
-			now
-		),
+		state: threadState(status, thread, items, outgoing, now, offline),
 	};
 }
-
-const beingSent = (
-	{ clientId, text }: { clientId: string; text: string },
-	newest: TimelineItem | undefined
-): TimelineItem => ({
-	clientId,
-	// A phone whose clock is slow must not put it on the day before the newest message.
-	createdAt: Math.max(Date.now(), newest?.createdAt ?? 0),
-	fallbackText: text,
-	itemId: clientId as TimelineItem["itemId"],
-	mine: true,
-	parts: [{ text, type: "text" }],
-	seq: (newest?.seq ?? 0) + 1,
-	state: "pending",
-	type: "message",
-});
