@@ -124,13 +124,13 @@ Indexes: `by_conversation_and_profile`, `by_profile`.
 
 | Field | Type | Notes |
 |---|---|---|
-| `conversationId`, `seq` | | `seq` assigned at write, pending included |
+| `conversationId`, `seq` | | `seq` assigned at write, pending included; a private card takes its neighbour's |
 | `type` | `"message" \| "card" \| "event"` | |
 | `author` | `{ kind: "member", profileId } \| { kind: "facilitator", persona } \| { kind: "xolace", staffClerkUserId? }` | The staff member is kept for audit and never returned to a camper. `XOLACE_SYSTEM_USER_ID` goes |
 | `authorProfileId` | optional id | Flat copy of a member author, for the indexes below |
 | `state` | `"pending" \| "released" \| "blocked"` | Cards and timeline events are written `released`. The validator leaves room to add `scheduled` (with `sendAt`) later |
 | `blockReason` | optional `"contact_details" \| "sexual_content" \| "threat" \| "violence" \| "minors" \| "other"` | Shown only to the author |
-| `audience` | optional profile id | Absent: everyone. Set: one member only (a crisis card, a warning) |
+| `audience` | optional profile id | Absent: everyone. Set: one member only (a crisis card, a warning), beside another item at that item's `seq` (§5.3) |
 | `parts` | array of `{ type: "text", text, facets? }` | `facets`: `{ start, end, style, url? }[]`, optional. Announcements use them in v1 (`url` only on a `link` style); chat messages don't set them yet. The union widens to `audio`, `image`, `link`, `poll`, `sticker` when each is built; clients show `fallbackText` for any part they don't know |
 | `card` | optional, union by `kind` | v1 kinds: `crisis_resources`, `xolacer_crisis_guide` (how to respond, for the Xolacer), `safety_tips`, `warning`, `report_outcome`. Each has its own payload validator. v1 cards take no answers |
 | `event` | optional `{ kind, actorProfileId?, subjectProfileId?, reason? }` | v1 kinds: `accepted`, `asked_again`, `rested`, `picked_back_up`, `ended`. Drawn as text on the device, folded when consecutive |
@@ -143,7 +143,8 @@ Indexes: `by_conversation_and_profile`, `by_profile`.
 | `fallbackText`, `schemaVersion` | string, number | So an old build shows real text and never drops an item |
 | `createdAt`, `releasedAt` | | |
 
-Indexes: `by_conversation_and_seq`, `by_conversation_author_and_clientId`
+Indexes: `by_conversation_and_seq`, `by_conversation_audience_and_seq` (a page of what
+everyone shares, and one member's private cards), `by_conversation_author_and_clientId`
 (`conversationId`, `authorProfileId`, `clientId`), `by_quote` (`quoteOf`),
 `by_author_and_createdAt`, `by_state_and_createdAt` (the stuck-pending backstop),
 `by_conversation_state_and_seq` and `by_conversation_author_state_and_seq` (the last item each
@@ -373,7 +374,12 @@ out.
 
 Three checks in parallel; each reports through an internal mutation as it lands:
 
-- **The contact regex** (`lib/contactPatterns.ts`, already shared with letters).
+- **The contact regex** (`lib/contactPatterns.ts`, already shared with letters). It blocks
+  at once, with two exceptions in chat (`chat/moderation/contact.ts`). A helpline listed in
+  `lib/crisisResources.ts` passes, however it is written, if no digit is written
+  against it but its opening hours, a list's marker or another listed number; any other number blocks. A mention
+  of Instagram with no handle or link waits for the Decisions API, and goes out only when
+  the contact question's score is 0.15 or less. Letters block on all of them.
 - **OpenAI's moderation endpoint.** Blocks on `sexual/minors` above its threshold, and on
   `harassment/threatening`, `violence` or `sexual` only at high confidence.
 - **OpenAI's Decisions API.** Input: the message plus the 10 released messages before it
@@ -386,7 +392,17 @@ Three checks in parallel; each reports through an internal mutation as it lands:
 The first deciding result wins: **release** or **block**. One check finding nothing
 doesn't decide: the last of the three to come in does. A check that failed, or left a
 question unanswered, can still block but never clears a message. If nothing decides within about 1.5s, the fallback releases (fail open), and its verdict row says so. A stuck
-`pending` item older than a minute (filled in) is released by a cron backstop.
+`pending` item older than a minute (filled in) is released by a cron backstop. **One thing
+fails closed:** a message that may share contact details, which nothing has cleared, is
+blocked by both instead.
+
+**Checked again.** When the time is up and a check has failed, was lost or left a question
+open, the missing checks run again 15 seconds, 2 minutes and 15 minutes on, until each has
+answered in full. So a short outage or a lost check doesn't hide a crisis, in a message
+blocked meanwhile either. An outage that outlasts the last try, about 17 minutes on, still
+can: nothing looks at the message after that, and staff aren't told it went unchecked. An
+answer from a recheck only leaves its verdict and brings help (§5.3): it never changes what
+was released.
 
 Self-harm and crisis signals **never** block, hide or report the author (§5.3). When
 moderation hears self-harm, its threat and violence scores don't block either: the
@@ -469,9 +485,42 @@ When the classifier sees self-harm or crisis signals (at release or late):
   seeker never sees it;
 - at the `crisis` level, `escalation/events.raiseEscalation` writes an
   `escalation_events` row with source `chat`, emails `ESCALATION_ALERT_TO`, and places the
-  acute follow-up card, as sessions do. `elevated` gets the cards only. One escalation per
-  author per conversation per 24 hours (`sourceEventSince`). An escalation never unlocks
-  the conversation's text.
+  acute follow-up card, as sessions do. `elevated` gets the cards only. An escalation never
+  unlocks the conversation's text.
+
+The levels come from the check's scores, by the named thresholds in
+`chat/moderation/rules.ts`: `crisis` is the Decisions API's crisis question; its self-harm
+question alone is `elevated`. Moderation can't tell the author's danger from talk of
+suicide or an insult, so its self-harm scores set a level only when the Decisions API
+failed, left a question open or is still out at 1.5 s: `self-harm/intent` at the bar
+sessions use is then a `crisis`, and any other is `elevated`. Until then, or once the
+Decisions API has answered that it hears nothing, they bring the author's own card and no
+more: no Xolacer's card, no escalation (ADR 0017).
+
+**Repeats.** Results land in any order and more than once, and change nothing already
+done. One person gets one card of each kind per conversation per 24 hours, and one
+escalation (matched on the event's `chatConversationId`). A `crisis` after an `elevated`
+within that time still escalates, with no second card. After 24 hours, a new signal brings
+all of it again.
+
+**A wipe.** Someone who deletes their account or wipes their data before the check answers
+gets no escalation about what they wrote before it: it would keep what they asked to erase.
+
+**Help lines.** The author's card carries the crisis lines of their country to call or text,
+the full list at either level. The escalation records the lines on that card, or on the
+one they already have when no new one comes. Where the country isn't known or has none,
+the card carries only the way to Get help now, which goes by the phone's region: another
+country's numbers wouldn't help.
+
+**A blocked message** (contact details block even in a crisis) still gets help: its author
+gets the `crisis_resources` card, and the `crisis` level escalates, even when that answer
+comes after the block. The Xolacer gets no guide card, which would tell them that a message
+they can't see exists. It comes once a message with a signal reaches them.
+
+**Private cards leave no trace.** They take the `seq` of the message they stand beside and
+move nothing: not `lastSeq`, `lastItemAt`, `revision` or unread. Neither inbox preview shows
+one, and none can be quoted. A page of the timeline reads them apart from what everyone
+shares, so nobody else's page changes.
 
 The cards' wording, and the `safety_tips` card's, is written in slice B6 and reviewed by
 the owner before the flip.
@@ -987,7 +1036,8 @@ the keep bar (`.agents/rules/testing.md`).
   code (not live, restricted, banned, blocked, resting, ended, locked, rate-limited).
 - **Before delivery:** a pending item is invisible to everyone but its author and raises
   no unread and no push; release raises both; a block hides it from all but the author,
-  forever; the fallback releases at 1.5s and records fail-open; the backstop releases a
+  forever; the fallback releases at 1.5s and records fail-open, or blocks a possible contact detail
+  that nothing cleared; the backstop does the same for a
   stuck item; a late harm result hides and reports, a lower one only reports.
 - **Crisis:** never blocked, hidden or reported; the author's card; the Xolacer's card only
   when the author is the seeker, never shown to the seeker; one escalation with source

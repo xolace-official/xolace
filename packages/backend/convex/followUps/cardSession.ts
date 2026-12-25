@@ -3,7 +3,7 @@ import type { QueryCtx } from "../_generated/server";
 
 /**
  * A follow-up card's session: `undefined` when the card was opened without
- * one (an event check-in's, #1249), `null` when its session is gone.
+ * one (an event check-in's, #1249, or a crisis in chat's, #1300), `null` when its session is gone.
  */
 export function sessionOfCard(
 	ctx: QueryCtx,

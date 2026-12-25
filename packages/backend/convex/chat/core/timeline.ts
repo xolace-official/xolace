@@ -2,6 +2,7 @@ import type { PaginationOptions } from "convex/server";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import type { Membership } from "./conversations";
+import { privateCardsBeside } from "./privateCards";
 
 type Item = Doc<"chat_items">;
 type ConversationId = Id<"chat_conversations">;
@@ -49,6 +50,38 @@ export async function addEvent(
 		lastItemAt: args.now,
 		lastSeq: seq,
 		revision: conversation.revision + 1,
+	});
+}
+
+/**
+ * Puts a card right after `beside` in one member's timeline, for their eyes only. Nothing
+ * the others are told may give it away, so it takes no `seq` of its own (a gap would show)
+ * and moves nothing on the conversation or on anyone's read position. Their own list
+ * doesn't reorder for it either, and `revision` doesn't tell their offline copy.
+ */
+export async function givePrivateCard(
+	ctx: MutationCtx,
+	args: {
+		beside: Item;
+		card: NonNullable<Item["card"]>;
+		fallbackText: string;
+		now: number;
+		to: Id<"emotional_profiles">;
+	}
+): Promise<void> {
+	await ctx.db.insert("chat_items", {
+		audience: args.to,
+		author: { kind: "xolace" },
+		card: args.card,
+		conversationId: args.beside.conversationId,
+		createdAt: args.now,
+		fallbackText: args.fallbackText,
+		parts: [],
+		releasedAt: args.now,
+		schemaVersion: SCHEMA_VERSION,
+		seq: args.beside.seq,
+		state: "released",
+		type: "card",
 	});
 }
 
@@ -114,19 +147,21 @@ export async function writeMessage(
 }
 
 /**
- * What this member may see: nothing meant for another. An item not let through is its
- * author's only, until they send another in place of a blocked one.
+ * What this member may see of the items everyone shares. An item not let through is its
+ * author's only, until they send another in place of a blocked one. A private card isn't
+ * one of them, not even for the member it is for: only `pageFor` adds it.
  */
 function visibleTo(item: Item, member: Membership["member"]): boolean {
-	const forThem =
-		item.audience === undefined || item.audience === member.profileId;
 	const theirs =
 		item.authorProfileId === member.profileId && item.deletedAt === undefined;
-	return forThem && (item.state === "released" || theirs);
+	return item.audience === undefined && (item.state === "released" || theirs);
 }
 
-/** Whether this item is in the member's conversation, and theirs to see. */
-export async function canSee(
+/**
+ * Whether this item is in the member's conversation, and theirs to see. Never a private
+ * card: a quote of one would tell the others that it is there.
+ */
+export async function canQuote(
 	ctx: QueryCtx,
 	{ conversation, member }: Membership,
 	itemId: Id<"chat_items">
@@ -142,8 +177,11 @@ export async function canSee(
 const timelineOf = (ctx: QueryCtx, { conversation, member }: Membership) =>
 	ctx.db
 		.query("chat_items")
-		.withIndex("by_conversation_and_seq", (q) =>
-			q.eq("conversationId", conversation._id).gte("seq", member.joinedAtSeq)
+		.withIndex("by_conversation_audience_and_seq", (q) =>
+			q
+				.eq("conversationId", conversation._id)
+				.eq("audience", undefined)
+				.gte("seq", member.joinedAtSeq)
 		)
 		.order("desc");
 
@@ -187,15 +225,23 @@ export async function lastItemFor(
 	return newest;
 }
 
-/** A page of the timeline, newest first: what this member may see of it. */
+/**
+ * A page of the timeline, newest first: what this member may see of it, each of their
+ * private cards after the item it stands beside. The cards are read apart from the shared
+ * items, so nobody else's page is shorter, or even asked for again, because of one.
+ */
 export async function pageFor(
 	ctx: QueryCtx,
 	membership: Membership,
 	paginationOpts: PaginationOptions
 ) {
 	const result = await timelineOf(ctx, membership).paginate(paginationOpts);
+	const cards = await privateCardsBeside(ctx, membership, result.page);
 	return {
 		...result,
-		page: result.page.filter((item) => visibleTo(item, membership.member)),
+		page: result.page.flatMap((item) => [
+			...cards.filter(({ seq }) => seq === item.seq),
+			...(visibleTo(item, membership.member) ? [item] : []),
+		]),
 	};
 }

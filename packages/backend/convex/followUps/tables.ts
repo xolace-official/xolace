@@ -53,7 +53,8 @@ export const followUpsTables = {
 		// and unanswered: no answer is taken on it after, from any surface.
 		movedAt: v.optional(v.number()),
 		nudgeAt: v.optional(v.number()),
-		// Absent on a session's card. An event check-in's card (#1249) has no
+		// Absent on a session's card, and on a crisis in chat's (`chatCrisis.ts`),
+		// which has no session but nudges like one. An event check-in's card (#1249) has no
 		// session, no workflow and no nudge: its push or message is the invitation.
 		origin: v.optional(cardOriginValidator),
 		readyAt: v.optional(v.number()),

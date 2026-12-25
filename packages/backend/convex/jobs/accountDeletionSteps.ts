@@ -19,6 +19,7 @@ export const drainEscalations: DrainStep = async (ctx, profileId) => {
 		.take(BATCH_SIZE);
 	for (const event of escalations) {
 		await ctx.db.patch("escalation_events", event._id, {
+			chatConversationId: undefined,
 			emotionalProfileId: undefined,
 		});
 	}

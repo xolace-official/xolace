@@ -1,4 +1,5 @@
 import { type Infer, v } from "convex/values";
+import { resourceValidator } from "../lib/validators";
 
 export const conversationKindValidator = v.union(
 	v.literal("xolacer_chat"),
@@ -68,6 +69,20 @@ export const itemPartValidator = v.object({
 	text: v.string(),
 	type: v.literal("text"),
 });
+
+/**
+ * A card, by `kind`, with what it shows. Only widens: a build shows `fallbackText` for a
+ * kind it doesn't know. The plan's other kinds arrive with the tickets that write them.
+ */
+export const cardValidator = v.union(
+	v.object({
+		kind: v.literal("crisis_resources"),
+		resources: v.array(resourceValidator),
+	}),
+	/** How to respond to a seeker in crisis: its Xolacer's alone. */
+	v.object({ kind: v.literal("xolacer_crisis_guide") })
+);
+export type Card = Infer<typeof cardValidator>;
 
 export const timelineEventKindValidator = v.union(
 	v.literal("accepted"),

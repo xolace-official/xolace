@@ -47,9 +47,9 @@ export function ConversationMessageSystem(props: MessageSystemProps) {
 				return row.action && row.url ? (
 					<CareRow
 						action={row.action}
+						glyph={row.phone ? "call" : undefined}
 						key={key}
 						onPress={() => actions.openResource(row.url as string, row.failure)}
-						phone={row.phone}
 						sub={row.sub}
 						title={row.title}
 					/>

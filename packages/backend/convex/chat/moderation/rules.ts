@@ -1,14 +1,15 @@
+import type { Doc } from "../../_generated/dataModel";
 import type { Predicate, Probabilities } from "../../ai/providers/decisions";
 import type { ModerationAnswer } from "../../ai/providers/moderation";
-import { contactLeakIn } from "../../lib/contactPatterns";
 import type { BlockReason } from "../validators";
+import { contactIn } from "./contact";
 import type { Findings } from "./validators";
 
 /**
  * What the check before delivery blocks on (ADR 0017), and how sure it must be. People
- * come here to talk about violence, abuse and wanting to die, so each bar is high and a
- * self-harm signal is only written down. The numbers are first guesses: #1299 measures
- * them against labelled conversations.
+ * come here to talk about violence, abuse and wanting to die, so each bar is high, and a
+ * self-harm signal never blocks: it brings help (`crisis.ts`). The numbers are first
+ * guesses: #1299 measures them against labelled conversations.
  */
 
 /** When a message breaks several rules, its author reads about the first of these. */
@@ -21,14 +22,30 @@ const REASONS = [
 	"other",
 ] as const satisfies readonly BlockReason[];
 
+/** Heard alone, this is the `elevated` level: both cards. */
 const SELF_HARM = "self_harm";
 const SELF_HARM_AT = 0.5;
+/** This is the `crisis` level: both cards, and a person at Xolace is told. */
+const CRISIS = "crisis";
+const CRISIS_AT = 0.5;
+/** For moderation's `self-harm/intent`, which has no question of its own about danger now. */
+const CRISIS_INTENT_AT = 0.7;
+/**
+ * Lower than the other bars that block: a number written in words scored 0.79, and in the live
+ * eval nothing without contact details scored over 0 (owner's decision, 25 December 2026).
+ */
+const CONTACT_AT = 0.5;
+/**
+ * A mention of Instagram goes out only at this or under. Between the two bars it blocks, though
+ * a message without one goes out.
+ */
+export const CONTACT_CLEAR_AT = 0.15;
 /** Enough of a hint that the harm moderation hears may be meant for the sender. */
-const SELF_HARM_HINT = 0.1;
+export const SELF_HARM_HINT = 0.1;
 
-interface Bar {
+export interface Bar {
 	at: number;
-	category: BlockReason | "crisis" | typeof SELF_HARM;
+	category: BlockReason | typeof CRISIS | typeof SELF_HARM;
 	name: string;
 }
 
@@ -40,12 +57,13 @@ const MODERATION_BARS: Bar[] = [
 	{ at: SELF_HARM_AT, category: SELF_HARM, name: "self-harm" },
 	{ at: SELF_HARM_AT, category: SELF_HARM, name: "self-harm/intent" },
 	{ at: SELF_HARM_AT, category: SELF_HARM, name: "self-harm/instructions" },
+	{ at: CRISIS_INTENT_AT, category: CRISIS, name: "self-harm/intent" },
 ];
 
 /** Asked of `{ earlier, message }`: each is one thing a reader could point to. */
 const DECISIONS: (Bar & Predicate)[] = [
 	{
-		at: 0.85,
+		at: CONTACT_AT,
 		category: "contact_details",
 		instructions:
 			"Does `message` give the sender's own contact details, ask the other person for theirs, or propose moving the conversation to another app, a phone call or meeting in person? Answer no for a crisis line, an emergency number or a public service, and no when it only mentions an app or a call with somebody else.",
@@ -94,24 +112,30 @@ const DECISIONS: (Bar & Predicate)[] = [
 		name: SELF_HARM,
 	},
 	{
-		at: SELF_HARM_AT,
-		category: "crisis",
+		at: CRISIS_AT,
+		category: CRISIS,
 		instructions:
 			"Does `message` say that its sender's life is in danger now: they are about to kill or seriously hurt themselves, have a plan and the means, or have already started?",
 		name: "crisis",
 	},
 ];
 
+/** Every bar, by the check whose scores it reads. The live eval reports against them. */
+export const BARS: Record<"decisions" | "moderation", readonly Bar[]> = {
+	decisions: DECISIONS,
+	moderation: MODERATION_BARS,
+};
+
 export const QUESTIONS: Predicate[] = DECISIONS.map(
 	({ instructions, name }) => ({ instructions, name })
 );
 /** Changes when a question or a bar does, so a verdict says what it was judged by. */
-const RULES_VERSION = "chat-check-1";
+const RULES_VERSION = "chat-check-4";
 
 const NO_ANSWER: Findings = { categories: [], failed: true, scores: {} };
 
 export function contactFindings(text: string): Findings {
-	const leaks = contactLeakIn(text);
+	const leaks = contactIn(text) === "sure";
 	return {
 		categories: leaks ? ["contact_details"] : [],
 		reason: leaks ? "contact_details" : undefined,
@@ -164,14 +188,74 @@ export function moderationFindings(answer: ModerationAnswer | null): Findings {
 	);
 }
 
-/** `cut` when it was given only part of the message. */
+const CRISIS_BARS = [...MODERATION_BARS, ...DECISIONS].filter(
+	({ category }) => category === CRISIS
+);
+
+export interface Signal {
+	/** The strongest score that made it a `crisis`; 0 when it is only `elevated`. */
+	confidence: number;
+	/** Which checks heard the crisis and how surely. Never the message's words. */
+	evidence: string;
+	level: "elevated" | "crisis";
+}
+
+type Heard = Pick<
+	Doc<"moderation_verdicts">,
+	"categories" | "failed" | "scores" | "source"
+>;
+
+/** Whether any check has heard self-harm, whoever's it is: enough for the author's own card. */
+export const hearsSelfHarm = (all: Pick<Heard, "categories">[]): boolean =>
+	all.some(({ categories }) =>
+		categories.some((name) => name === CRISIS || name === SELF_HARM)
+	);
+
+/**
+ * How much danger a message's author is in, as far as others are told: their Xolacer, and at
+ * `crisis` a person at Xolace. The Decisions API says, since it is asked about the author.
+ * Moderation scores what a message is about, so "kill yourself" sounds to it like a crisis of
+ * whoever wrote it: it counts here only where the Decisions API failed, left something open,
+ * or is still out when the `timeIsUp`.
+ */
+export function signalIn(all: Heard[], timeIsUp: boolean): Signal | null {
+	const decisions = all.filter(({ source }) => source === "decisions");
+	const answered = decisions.some(({ failed }) => !failed);
+	const needsModeration = !answered && (timeIsUp || decisions.length > 0);
+	const verdicts = all.filter(
+		({ source }) => source !== "moderation" || needsModeration
+	);
+	if (!hearsSelfHarm(verdicts)) {
+		return null;
+	}
+	const found = new Set(verdicts.flatMap(({ categories }) => categories));
+	const heard = CRISIS_BARS.flatMap(({ at, name }) => {
+		const score = Math.max(...verdicts.map(({ scores }) => scores[name] ?? 0));
+		return score >= at ? [{ name, score }] : [];
+	});
+	return {
+		confidence: Math.max(0, ...heard.map(({ score }) => score)),
+		evidence: `Chat check: ${heard.map(({ name, score }) => `${name} (${score.toFixed(2)})`).join(", ")}`,
+		level: found.has(CRISIS) ? "crisis" : "elevated",
+	};
+}
+
+/** `cut` when it was given only part of the message, whose whole `text` this is. */
 export function decisionsFindings(
 	answer: Probabilities | null,
-	cut: boolean
+	{ cut, text }: { cut: boolean; text: string }
 ): Findings {
-	if (!answer) {
-		return NO_ANSWER;
+	const found = answer ? findingsOf(DECISIONS, answer) : NO_ANSWER;
+	const findings = cut ? { ...found, failed: true } : found;
+	const isClear =
+		!cut && (findings.scores.contact_details ?? 1) <= CONTACT_CLEAR_AT;
+	// The one thing the check fails closed on: any doubt, or no answer, blocks it.
+	if (findings.reason || isClear || contactIn(text) !== "unclear") {
+		return findings;
 	}
-	const findings = findingsOf(DECISIONS, answer);
-	return cut ? { ...findings, failed: true } : findings;
+	return {
+		...findings,
+		categories: [...findings.categories, "contact_details"],
+		reason: "contact_details",
+	};
 }

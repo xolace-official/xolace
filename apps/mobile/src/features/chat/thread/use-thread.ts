@@ -5,6 +5,7 @@ import { randomUUID } from "expo-crypto";
 import { useRouter } from "expo-router";
 import { usePostHog } from "posthog-react-native";
 import { useLayoutEffect, useRef } from "react";
+import { Linking, Platform } from "react-native";
 import { toast } from "@/components/shared/toast";
 import { announce } from "@/lib/announce";
 import { useOffline } from "@/lib/connection/use-connection";
@@ -24,8 +25,18 @@ import {
 } from "./outgoing";
 import { reasonText, refusalOf } from "./refusal";
 import type { ThreadScreenData } from "./thread-data";
+import type { Reach } from "./timeline/card-row";
 import { useItems } from "./use-items";
 import { useOutcomes } from "./use-outcomes";
+
+function urlFor({ how, number, word }: Reach): string {
+	if (how === "call") {
+		return `tel:${number}`;
+	}
+	// iOS takes the message after an `&`, where Android wants a `?`.
+	const mark = Platform.OS === "ios" ? "&" : "?";
+	return word ? `sms:${number}${mark}body=${word}` : `sms:${number}`;
+}
 
 /** `linkId` is whatever the link carried: the server says whether it is a conversation. */
 export function useThread(linkId: string): ThreadScreenData {
@@ -93,6 +104,14 @@ export function useThread(linkId: string): ThreadScreenData {
 			deleteNotSent: deleteRefused,
 			loadOlder,
 			openHelp: () => router.push("/crisis-resources"),
+			reach: async (reach) => {
+				try {
+					// No `canOpenURL` first: Android 11+ would refuse a line it can open.
+					await Linking.openURL(urlFor(reach));
+				} catch {
+					toast(COPY.card.cant[reach.how]);
+				}
+			},
 			send,
 		},
 		state: threadState(status, thread, items, outgoing, now, offline),

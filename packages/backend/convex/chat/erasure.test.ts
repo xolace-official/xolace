@@ -124,4 +124,38 @@ describe("deleting an account", () => {
 		]);
 		expect(left.banned.map((row) => row.profileId)).toEqual([wren.profileId]);
 	});
+
+	it.each([
+		["an account", deleteAccount],
+		[
+			"one's data",
+			async ({ profileId, root }: SeededUser) => {
+				await root.mutation(internal.jobs.dataWipe.wipe, {
+					emotionalProfileId: profileId,
+				});
+			},
+		],
+	])(
+		"%s leaves an escalation from chat with neither the person nor the chat",
+		async (_, erase) => {
+			const { conversationId, root, seeker } = await openChat();
+			const eventId = await root.mutation(internal.escalation.events.create, {
+				actionTaken: "crisis_line_presented",
+				chatConversationId: conversationId,
+				emotionalProfileId: seeker.profileId,
+				resourcesPresented: [],
+				source: "chat",
+				triggerConfidence: 0.9,
+				triggerEvidence: "Chat check: crisis (0.90)",
+				triggerType: "explicit_crisis_language",
+			});
+			await erase(seeker);
+			const event = await root.run((ctx) =>
+				ctx.db.get("escalation_events", eventId)
+			);
+			expect(event).toMatchObject({ source: "chat" });
+			expect(event).not.toHaveProperty("chatConversationId");
+			expect(event).not.toHaveProperty("emotionalProfileId");
+		}
+	);
 });

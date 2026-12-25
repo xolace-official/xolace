@@ -13,6 +13,7 @@ import type { BlockedMessage } from "../composer/blocked-edit";
 import { Bubble } from "./bubble";
 import { Blocked, NotSent } from "./not-sent";
 import { Clock, Waiting } from "./on-its-way";
+import { PrivateCard } from "./private-card";
 import type { MessageRow, TimelineRow } from "./rows";
 import { TimeReveal } from "./time-reveal";
 
@@ -36,6 +37,9 @@ interface Props {
 export function TimelineItem({ row, ...rest }: Props & { row: TimelineRow }) {
 	if (row.kind === "message") {
 		return <Message row={row} {...rest} />;
+	}
+	if (row.kind !== "day" && row.kind !== "note") {
+		return <PrivateCard row={row} />;
 	}
 	return (
 		<AppText

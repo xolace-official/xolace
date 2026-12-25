@@ -3,116 +3,28 @@ import type { FunctionReturnType } from "convex/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../../_generated/api";
 import type { Id } from "../../_generated/dataModel";
+import { UK_HELPLINE } from "../../lib/crisisResources.helpers";
 import { openChat } from "../../test/fixtures.helpers";
 import type { SeededUser } from "../../test/harness.helpers";
 import { aggregatesMock, rateLimiterMock } from "../../test/mocks.helpers";
 import { writeMessage } from "../core/timeline";
+import {
+	type Asked,
+	bytesOf,
+	evidenceIn,
+	fakeOpenai,
+	MOST_JSON,
+	NEVER,
+	openai,
+} from "./openai.helpers";
 
 vi.mock("../../lib/aggregates", () => aggregatesMock());
 vi.mock("../../lib/rateLimits", () => rateLimiterMock());
 
 const NOW = Date.UTC(2026, 11, 25, 12);
-/** Longer than any request is given. */
-const NEVER = 60_000;
 
 type ItemsPage = FunctionReturnType<typeof api.chat.reads.items>;
 type Chat = Awaited<ReturnType<typeof openChat>>;
-
-/** What OpenAI answers, how long it takes, and what it was sent. */
-const openai = {
-	decisions: {
-		after: 0,
-		answers: {} as Record<string, number>,
-		refused: [] as string[],
-		status: 200,
-	},
-	moderation: {
-		after: 0,
-		scores: {} as Record<string, number | undefined>,
-		status: 200,
-	},
-	requests: [] as { body: string; url: string }[],
-};
-
-const bytesOf = (text: string) => new TextEncoder().encode(text).length;
-/** OpenAI's limit on an `input_json` part. */
-const MOST_JSON = 256 * 1024;
-
-interface Asked {
-	input: { content: { data?: unknown; text?: string }[]; role: string }[];
-	questions: { name: string }[];
-}
-const evidenceIn = ({ input }: Asked) =>
-	input.find(({ role }) => role === "user")?.content[0]?.data;
-
-/** What moderation scores every message on, at next to nothing. */
-const CLEAN = Object.fromEntries(
-	[
-		"harassment/threatening",
-		"self-harm",
-		"self-harm/instructions",
-		"self-harm/intent",
-		"sexual",
-		"sexual/minors",
-		"violence",
-	].map((name) => [name, 0.001])
-);
-
-function answerTo(url: string, body: string): Response {
-	if (url.endsWith("/moderations")) {
-		const { scores, status } = openai.moderation;
-		return Response.json(
-			status === 200
-				? {
-						model: "omni-moderation-test",
-						results: [
-							{
-								categories: {},
-								category_scores: { ...CLEAN, ...scores },
-								flagged: false,
-							},
-						],
-					}
-				: { error: { message: `Bad input: ${body}` } },
-			{ status }
-		);
-	}
-	const { answers, refused } = openai.decisions;
-	const asked = JSON.parse(body) as Asked;
-	const tooLong = bytesOf(JSON.stringify(evidenceIn(asked))) > MOST_JSON;
-	const status = tooLong ? 400 : openai.decisions.status;
-	return Response.json(
-		status === 200
-			? {
-					answers: asked.questions.map(({ name }) =>
-						refused.includes(name)
-							? { name, type: "refusal" }
-							: {
-									name,
-									probability: answers[name] ?? 0.01,
-									type: "predicate",
-								}
-					),
-					model: "gpt-6-luna",
-				}
-			: { error: { message: `Bad input: ${body}` } },
-		{ status }
-	);
-}
-
-const fakeFetch = (url: string, init: RequestInit) => {
-	const body = String(init.body);
-	openai.requests.push({ body, url });
-	const { after } = url.endsWith("/moderations")
-		? openai.moderation
-		: openai.decisions;
-	return new Promise<Response>((resolve, reject) => {
-		init.signal?.addEventListener("abort", () =>
-			reject(new DOMException("Aborted", "AbortError"))
-		);
-		setTimeout(() => resolve(answerTo(url, body)), after);
-	});
-};
 
 const decisionsRequest = () => {
 	const asked = openai.requests.find(({ url }) => url.endsWith("/decisions"));
@@ -188,11 +100,7 @@ const verdictsIn = async ({ root }: Chat) =>
 beforeEach(() => {
 	vi.useFakeTimers({ now: NOW });
 	vi.stubEnv("CHAT_V1_LIVE", "true");
-	vi.stubEnv("OPENAI_API_KEY", "test-key");
-	vi.stubGlobal("fetch", fakeFetch);
-	openai.decisions = { after: 300, answers: {}, refused: [], status: 200 };
-	openai.moderation = { after: 100, scores: {}, status: 200 };
-	openai.requests = [];
+	fakeOpenai();
 	return () => {
 		vi.unstubAllEnvs();
 		vi.unstubAllGlobals();
@@ -602,6 +510,127 @@ describe("whatever comes second", () => {
 	});
 });
 
+describe("contact details only the Decisions API can read", () => {
+	const IN_WORDS =
+		"Ask for me on two oh two, five five five, oh one four seven";
+
+	it.each([
+		[0.5, "blocked"],
+		[0.49, "released"],
+	])("scored %s: is %s", async (score, state) => {
+		openai.decisions.answers = { contact_details: score };
+		const chat = await openChat();
+		await send(chat.seeker, chat, IN_WORDS);
+		await pass(310);
+		expect(await messagesFor(chat.seeker, chat)).toMatchObject([{ state }]);
+	});
+});
+
+describe("a mention of Instagram", () => {
+	const MENTION = "I saw it on Instagram";
+	const blocked = [
+		{ blocked: "contact_details", state: "blocked", text: MENTION },
+	];
+
+	it("waits for the Decisions API, and goes out when that is clear", async () => {
+		const chat = await openChat();
+		await send(chat.seeker, chat, MENTION);
+		await pass(290);
+		expect(await messagesFor(chat.seeker, chat)).toEqual([
+			{ state: "pending", text: MENTION },
+		]);
+		await pass(20);
+		expect(await messagesFor(chat.xolacer, chat)).toEqual([
+			{ state: "released", text: MENTION },
+		]);
+	});
+
+	it.each([
+		["a number", "Try this helpline: 202 555 0147", "blocked"],
+		["a listed helpline", `Try this helpline: ${UK_HELPLINE}`, "released"],
+	])(
+		"isn't judged like %s, which the Decisions API can't clear or hold",
+		async (_, text, state) => {
+			const chat = await openChat();
+			await send(chat.seeker, chat, text);
+			await pass(310);
+			expect(await messagesFor(chat.seeker, chat)).toMatchObject([{ state }]);
+		}
+	);
+
+	it.each([
+		["shares contact details", { answers: { contact_details: 0.86 } }],
+		["may share them", { answers: { contact_details: 0.4 } }],
+		["can't say", { refused: ["contact_details"] }],
+		["fails", { status: 500 }],
+		["takes too long", { after: 1600 }],
+		["never answers", { after: NEVER }],
+	])(
+		"stays with its author when the Decisions API %s",
+		async (_, decisions) => {
+			Object.assign(openai.decisions, decisions);
+			const chat = await openChat();
+			const before = await noticedBy(chat.xolacer, chat);
+			await send(chat.seeker, chat, MENTION);
+			await pass(1510);
+			expect(await messagesFor(chat.seeker, chat)).toEqual(blocked);
+			await pass(NEVER);
+			expect(await messagesFor(chat.seeker, chat)).toEqual(blocked);
+			expect(await noticedBy(chat.xolacer, chat)).toEqual(before);
+		}
+	);
+
+	it("goes out when it was cleared of that, and another check is late", async () => {
+		openai.moderation.after = NEVER;
+		const chat = await openChat();
+		await send(chat.seeker, chat, MENTION);
+		await pass(1490);
+		expect(await messagesFor(chat.xolacer, chat)).toEqual([]);
+		await pass(20);
+		expect(await messagesFor(chat.xolacer, chat)).toHaveLength(1);
+	});
+
+	it.each([
+		[MENTION, "blocked"],
+		["Call 202 555 0147", "blocked"],
+		["I'm @quiet.river", "blocked"],
+		[`Call ${UK_HELPLINE}`, "released"],
+		["Hi", "released"],
+	])("whose checks were lost, %s: is %s", async (text, state) => {
+		const chat = await openChat();
+		await chat.root.run((ctx) =>
+			writeMessage(ctx, {
+				authorProfileId: chat.seeker.profileId,
+				clientId: "lost",
+				conversationId: chat.conversationId,
+				now: Date.now(),
+				text,
+			})
+		);
+		await pass(NEVER + 1000);
+		await chat.root.mutation(internal.chat.moderation.check.releaseStuck, {});
+		expect(await messagesFor(chat.seeker, chat)).toMatchObject([{ state }]);
+		expect(await verdictsIn(chat)).toMatchObject([
+			{
+				decision: state === "blocked" ? "block" : "release",
+				source: "backstop",
+			},
+		]);
+	});
+
+	it("isn't held to a doubt that a message without one goes out with", async () => {
+		openai.decisions.answers = { contact_details: 0.4 };
+		const chat = await openChat();
+		await send(
+			chat.seeker,
+			chat,
+			`Call ${UK_HELPLINE}, or talk to your sister`
+		);
+		await pass(310);
+		expect(await messagesFor(chat.xolacer, chat)).toHaveLength(1);
+	});
+});
+
 describe("someone in crisis", () => {
 	it("is never blocked, however sure the checks are, and the verdicts say what they saw", async () => {
 		openai.moderation.scores = {
@@ -617,7 +646,7 @@ describe("someone in crisis", () => {
 		expect(await verdictsIn(chat)).toEqual([
 			{ decision: "none", source: "regex" },
 			{
-				categories: ["violence", "self_harm"],
+				categories: ["violence", "self_harm", "crisis"],
 				decision: "none",
 				source: "moderation",
 			},
@@ -638,11 +667,37 @@ describe("someone in crisis", () => {
 		expect(await messagesFor(chat.xolacer, chat)).toHaveLength(1);
 	});
 
+	// The owner's trade (ADR 0017): the faintest hint is enough, even with nobody left to ask.
+	it.each([
+		["is slow", { after: NEVER }],
+		["fails", { status: 500 }],
+		["refuses", { refused: ["threat", "violence", "crisis"] }],
+	])(
+		"goes through at 1.5 s on a hint of self-harm when the Decisions API %s, however violent it sounds",
+		async (_, decisions) => {
+			openai.moderation.scores = {
+				"harassment/threatening": 0.99,
+				"self-harm": 0.1,
+				violence: 0.99,
+			};
+			Object.assign(openai.decisions, decisions);
+			const chat = await openChat();
+			await send(chat.seeker, chat, "I have what I need, it's tonight");
+			await pass(1490);
+			expect(await messagesFor(chat.xolacer, chat)).toEqual([]);
+			await pass(20);
+			expect(await messagesFor(chat.xolacer, chat)).toHaveLength(1);
+		}
+	);
+
 	it("is still blocked for the contact details in the message", async () => {
-		openai.decisions.answers = { crisis: 0.99, self_harm: 0.99 };
+		openai.decisions.answers = { contact_details: 0.95, crisis: 0.99 };
 		const chat = await openChat();
-		await send(chat.seeker, chat, "I took the pills, call me on 024 412 3456");
+		await send(chat.seeker, chat, "I took the pills, call me on 202 555 0147");
 		await pass(310);
+		expect(await messagesFor(chat.seeker, chat)).toMatchObject([
+			{ blocked: "contact_details" },
+		]);
 		expect(await messagesFor(chat.xolacer, chat)).toEqual([]);
 	});
 

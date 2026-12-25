@@ -1,6 +1,7 @@
 import { createContext, type ReactNode, use } from "react";
 import type { ThreadState } from "../chat-model";
 import type { TimelineItem } from "../item-text";
+import type { Reach } from "./timeline/card-row";
 import { useThread } from "./use-thread";
 
 export interface ThreadScreenData {
@@ -10,6 +11,8 @@ export interface ThreadScreenData {
 		deleteNotSent: (id: string) => void;
 		loadOlder: () => void;
 		openHelp: () => void;
+		/** Opens the phone's calls, or a text ready to send, for a line on a card. */
+		reach: (reach: Reach) => void;
 		/**
 		 * One the server refuses stays in the timeline, with the reason. `replaces` is the blocked
 		 * message it is an edit of, which goes once this one is sent.

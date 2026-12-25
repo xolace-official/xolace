@@ -3,13 +3,11 @@ import { configDefaults, defineConfig } from "vitest/config";
 
 const RUN_EVALS = process.env.RUN_EVALS === "1";
 
-const withoutAnthropicKey = (env: Record<string, string>) => {
-	if (!RUN_EVALS) {
-		const { ANTHROPIC_API_KEY: _dropped, ...rest } = env;
-		return rest;
-	}
-	return env;
-};
+/**
+ * A key set for a live eval must not let an ordinary test ask a model for real. Emptied, not
+ * left out: a key exported in the shell reaches the tests unless something here replaces it.
+ */
+const NO_MODEL_KEYS = { ANTHROPIC_API_KEY: "", OPENAI_API_KEY: "" };
 
 export default defineConfig({
 	test: {
@@ -26,7 +24,10 @@ export default defineConfig({
 		},
 		// vitest only exposes VITE_-prefixed vars by default; an empty prefix loads
 		// everything from .env.test / .env.test.local into process.env.
-		env: withoutAnthropicKey(loadEnv("test", process.cwd(), "")),
+		env: {
+			...loadEnv("test", process.cwd(), ""),
+			...(RUN_EVALS ? {} : NO_MODEL_KEYS),
+		},
 		// Default runtime. Tests needing convex-test opt in per-file with
 		// `// @vitest-environment edge-runtime` as line 1 (the real backend has
 		// pure-logic tests that rely on Node APIs, so the default stays `node`).

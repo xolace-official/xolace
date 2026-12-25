@@ -42,6 +42,7 @@ import {
 	userResponseValidator,
 } from "./followUps/resolve";
 import { queueRewrite } from "./followUps/rewrite";
+import { supersedeCard } from "./followUps/supersede";
 import {
 	getActiveCardForProfile,
 	goesFirst,
@@ -356,13 +357,7 @@ export const createAndStart = internalMutation({
 				? fallbackFollowUpCard(newTier)
 				: args.cardText;
 		if (active) {
-			if (active.workflowId) {
-				await workflow.cancel(ctx, active.workflowId);
-			}
-			await ctx.db.patch("follow_up_cards", active._id, {
-				status: "superseded",
-			});
-			await collapseCard(ctx, active._id);
+			await supersedeCard(ctx, active);
 		}
 
 		const workflowId = await startFollowUpCadence(

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { contactLeakIn, urlIn } from "./contactPatterns";
+import { contactLeakIn, contactsIn, urlIn } from "./contactPatterns";
+import { UK_HELPLINE } from "./crisisResources.helpers";
 
 describe("contactLeakIn", () => {
 	it.each([
@@ -11,6 +12,33 @@ describe("contactLeakIn", () => {
 		["an email", "write to me at someone.kind@example.co.uk"],
 	])("finds %s", (_label, text) => {
 		expect(contactLeakIn(text)).toBe(true);
+	});
+
+	it.each([
+		["a listed helpline", `call ${UK_HELPLINE}`],
+		["Instagram, only mentioned", "I saw it on Instagram"],
+	])("still finds %s in a letter: only chat judges those", (_label, text) => {
+		expect(contactLeakIn(text)).toBe(true);
+	});
+
+	it.each([
+		["ordinary words", "I slept and felt better"],
+		["short numbers", "from 10 to 12, in 2015"],
+		["single digits", "1 2 3 4 5 6 7 8 9 10"],
+	])("finds nothing in %s", (_label, text) => {
+		expect(contactLeakIn(text)).toBe(false);
+	});
+});
+
+describe("contactsIn", () => {
+	it("gives each one as it was written, and where", () => {
+		expect(
+			contactsIn("0244 123 4567 or @quiet.river, not 12 34, or Insta")
+		).toEqual([
+			{ at: 0, written: "0244 123 4567" },
+			{ at: 16, written: " @quiet.river" },
+			{ at: 45, written: "Insta" },
+		]);
 	});
 });
 

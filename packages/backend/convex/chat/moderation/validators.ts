@@ -11,9 +11,12 @@ export const checkValidator = v.union(
 /** What a row in `moderation_verdicts` came from. */
 export const verdictSourceValidator = v.union(
 	checkValidator,
-	/** Nothing had decided in time, so the message was let through. */
+	/**
+	 * Nothing had decided in time, so the message was let through, or blocked if it may hold
+	 * a contact detail that nothing had cleared.
+	 */
 	v.literal("fallback"),
-	/** The message was still waiting a minute on: the cron let it through. */
+	/** The message was still waiting a minute on, so the cron decided it by the same rule. */
 	v.literal("backstop")
 );
 

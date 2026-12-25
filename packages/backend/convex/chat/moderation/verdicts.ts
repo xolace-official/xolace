@@ -1,10 +1,13 @@
+import type { Infer } from "convex/values";
 import type { Doc, Id } from "../../_generated/dataModel";
-import type { MutationCtx } from "../../_generated/server";
+import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { checkValidator } from "./validators";
 
 type Verdict = Doc<"moderation_verdicts">;
 
-const CHECKS = checkValidator.members.map(({ value }) => value);
+export type Check = Infer<typeof checkValidator>;
+
+export const CHECKS = checkValidator.members.map(({ value }) => value);
 const BATCH = 100;
 
 export const recordVerdict = (
@@ -22,23 +25,37 @@ export const recordVerdict = (
 		itemId: item._id,
 	});
 
-/** Whether `landing`, which answered in full, is the last of a message's three checks to. */
-export async function everyCheckAnswered(
-	ctx: MutationCtx,
-	itemId: Id<"chat_items">,
-	landing: (typeof CHECKS)[number]
-): Promise<boolean> {
-	const answered = new Set<Verdict["source"]>([landing]);
-	// Four rows at most: one a check, and one for the release without them.
-	for await (const { failed, source } of ctx.db
+/** A message's verdicts: one a check, one for a release without them, and any rechecks'. */
+export const verdictsOf = (
+	ctx: QueryCtx,
+	itemId: Id<"chat_items">
+): Promise<Verdict[]> =>
+	ctx.db
 		.query("moderation_verdicts")
-		.withIndex("by_item", (q) => q.eq("itemId", itemId))) {
+		.withIndex("by_item", (q) => q.eq("itemId", itemId))
+		.collect();
+
+/** Which of a message's three checks have yet to answer in full. */
+export async function unansweredChecks(
+	ctx: QueryCtx,
+	itemId: Id<"chat_items">
+): Promise<Check[]> {
+	const answered = new Set<Verdict["source"]>();
+	for (const { failed, source } of await verdictsOf(ctx, itemId)) {
 		if (!failed) {
 			answered.add(source);
 		}
 	}
-	return CHECKS.every((check) => answered.has(check));
+	return CHECKS.filter((check) => !answered.has(check));
 }
+
+/** Whether `landing`, which answered in full, is the last of a message's three checks to. */
+export const everyCheckAnswered = async (
+	ctx: MutationCtx,
+	itemId: Id<"chat_items">,
+	landing: Check
+): Promise<boolean> =>
+	(await unansweredChecks(ctx, itemId)).every((check) => check === landing);
 
 /** Deletes a conversation's verdicts, a batch a call. False: call again for the rest. */
 export async function purgeVerdicts(

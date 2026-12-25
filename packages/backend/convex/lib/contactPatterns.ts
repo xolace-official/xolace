@@ -55,25 +55,33 @@ export function streamRegexOf(pattern: ContactPattern): string {
 	return pattern.flags.includes("i") ? `(?i)${pattern.source}` : pattern.source;
 }
 
-function hits(pattern: ContactPattern, text: string): boolean {
-	const re = new RegExp(pattern.source, `${pattern.flags}g`);
-	for (const match of text.matchAll(re)) {
-		const digits = match[0].replace(/\D/g, "").length;
-		const groups = match[0].match(/\d+/g)?.length ?? 1;
-		if (
-			digits >= (pattern.minDigits ?? 0) &&
-			digits / groups >= (pattern.minDigitsPerGroup ?? 0)
-		) {
-			return true;
-		}
-	}
-	return false;
+/** A contact detail as it is written, and where in the text it starts. */
+interface Found {
+	at: number;
+	written: string;
 }
 
+function matchesOf(pattern: ContactPattern, text: string): Found[] {
+	const re = new RegExp(pattern.source, `${pattern.flags}g`);
+	return [...text.matchAll(re)].flatMap(({ 0: match, index }) => {
+		const digits = match.replace(/\D/g, "").length;
+		const groups = match.match(/\d+/g)?.length ?? 1;
+		return digits >= (pattern.minDigits ?? 0) &&
+			digits / groups >= (pattern.minDigitsPerGroup ?? 0)
+			? [{ at: index, written: match }]
+			: [];
+	});
+}
+
+const hits = (pattern: ContactPattern, text: string): boolean =>
+	matchesOf(pattern, text).length > 0;
+
+/** Every contact detail in a text. */
+export const contactsIn = (text: string): Found[] =>
+	[...CONTACT_PATTERNS, EMAIL_PATTERN].flatMap((p) => matchesOf(p, text));
+
 export function contactLeakIn(text: string): boolean {
-	return (
-		CONTACT_PATTERNS.some((p) => hits(p, text)) || hits(EMAIL_PATTERN, text)
-	);
+	return contactsIn(text).length > 0;
 }
 
 export function urlIn(text: string): boolean {

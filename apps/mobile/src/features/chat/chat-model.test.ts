@@ -1,8 +1,14 @@
+import {
+	COUNTRY_RESOURCES,
+	type Resource,
+} from "@xolace/backend/convex/lib/crisisResources";
 import { describe, expect, it } from "vitest";
 import { chatListState, threadState } from "./chat-model";
 import {
 	ACCEPTED,
 	at,
+	card,
+	IN_CRISIS,
 	INBOX,
 	MESSAGES,
 	message,
@@ -70,6 +76,100 @@ describe("the thread", () => {
 		});
 	});
 
+	it("puts a private card after the message it is about, with the lines to call or text", () => {
+		const rows = rowsOf(IN_CRISIS);
+		expect(
+			rows.slice(-3).map((row) => ("text" in row ? row.text : row.kind))
+		).toEqual([
+			"I don't think I can do tonight.",
+			"crisis_resources",
+			"I'm here with you.",
+		]);
+		expect(rows.at(-2)).toMatchObject({
+			lines: [
+				{ reach: { how: "call", number: "000-000-000" }, sub: "000-000-000" },
+				{
+					reach: { how: "text", number: "000000", word: "HOME" },
+					sub: "Text HOME to 000000",
+					title: "A text line",
+				},
+				{
+					reach: { how: "call", number: "000" },
+					sub: "National emergency · 000",
+				},
+			],
+		});
+	});
+
+	const linesOf = (resources: Resource[]) => {
+		const row = rowsOf([
+			card(ACCEPTED, { kind: "crisis_resources", resources }),
+		]).at(-1);
+		return row?.kind === "crisis_resources" ? row.lines : [];
+	};
+
+	it("can open every line to call or text that a country has", () => {
+		const listed = Object.values(COUNTRY_RESOURCES).flatMap(
+			({ resources }) => resources
+		);
+		const texts = listed.filter(({ type }) => type === "text");
+		const lines = linesOf(listed);
+		expect(texts).not.toHaveLength(0);
+		expect(lines.filter(({ reach }) => reach?.how === "text")).toHaveLength(
+			texts.length
+		);
+		expect(lines.filter(({ reach }) => !reach)).toEqual([]);
+	});
+
+	it.each([
+		["phone", "116 123", { how: "call", number: "116123" }],
+		["phone", "+44 (0)20 7946 0000", { how: "call", number: "+4402079460000" }],
+		["phone", "Ask for the crisis team", undefined],
+		["phone", "116-123 or 999", undefined],
+		["phone", "", undefined],
+		["text", "Text 0477 131 114", { how: "text", number: "0477131114" }],
+		["text", "SMS HOME to 741741", undefined],
+		["text", "Text HOME to 741741, any time", undefined],
+		["text", "Text us", undefined],
+	] as const)(
+		"shows a %s line that says %j, with a button only when it has a number",
+		(type, value, reach) => {
+			const line = {
+				label: "A line",
+				priority: 1,
+				source: "crisis_line",
+				type,
+				value,
+			} as const;
+			expect(linesOf([line])).toEqual([{ reach, sub: value, title: "A line" }]);
+		}
+	);
+
+	it("opens no day for a card given after midnight", () => {
+		const late = message(2, true, "late", at(1, 23, 59));
+		const reply = message(3, false, "reply", at(1, 23, 59));
+		const guide = card(late, { kind: "xolacer_crisis_guide" }, at(0, 0));
+		const rows = rowsOf([reply, guide, late]);
+		expect(rows.map((row) => row.kind)).toEqual([
+			"day",
+			"message",
+			"xolacer_crisis_guide",
+			"message",
+		]);
+	});
+
+	it("shows a card this build doesn't know as its fallback text", () => {
+		const later = {
+			...card(ACCEPTED, { kind: "xolacer_crisis_guide" }),
+			card: { kind: "safety_tips" },
+			fallbackText: "Some tips for staying safe",
+		} as unknown as TimelineItem;
+		expect(rowsOf([later]).at(-1)).toMatchObject({
+			kind: "note",
+			text: "Some tips for staying safe",
+		});
+	});
+
 	it("reads down the page, oldest first, under the day it was said", () => {
 		const rows = rowsOf([
 			message(4, true, "today", at(0, 9)),
@@ -77,7 +177,9 @@ describe("the thread", () => {
 			message(2, false, "the day before", at(2, 22)),
 		]);
 		expect(
-			rows.map((row) => (row.kind === "day" ? row.label : row.text))
+			rows.map((row) =>
+				"label" in row ? row.label : "text" in row && row.text
+			)
 		).toEqual([
 			expect.stringContaining("22"),
 			"the day before",

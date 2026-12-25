@@ -14,6 +14,9 @@ export const escalationTables = {
 			v.literal("session_redirected")
 		),
 
+		// Set with the source `chat`: which conversation, never what was said in it.
+		chatConversationId: v.optional(v.id("chat_conversations")),
+
 		createdAt: v.number(),
 		emotionalProfileId: v.optional(v.id("emotional_profiles")),
 		followUpCardId: v.optional(v.id("follow_up_cards")),

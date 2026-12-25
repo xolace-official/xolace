@@ -6,8 +6,11 @@ import { PressScale } from "@/components/shared/press-scale";
 import { cn, tv } from "@/lib/cn";
 import { useTokenColor } from "@/lib/use-token-color";
 
-const PHONE: IconName = { android: "call", ios: "phone.fill" };
-const PHONE_GLYPH = 13;
+const GLYPHS = {
+	call: { android: "call", ios: "phone.fill" },
+	text: { android: "chat_bubble", ios: "message.fill" },
+} as const satisfies Record<string, IconName>;
+const GLYPH_SIZE = 13;
 const ROW_RADIUS = 22;
 const PILL_HIT_SLOP = { bottom: 2, top: 2 };
 
@@ -19,8 +22,9 @@ const pill = tv({
 interface Props {
 	action: string;
 	className?: string;
+	/** Drawn on the pill: a phone or a message. */
+	glyph?: keyof typeof GLYPHS;
 	onPress: () => void;
-	phone?: boolean;
 	sub: string;
 	title: string;
 	tone?: "care" | "accent";
@@ -32,7 +36,7 @@ export function CareRow({
 	action,
 	onPress,
 	tone = "care",
-	phone,
+	glyph,
 	className,
 }: Props) {
 	const dangerInk = useTokenColor("danger-ink");
@@ -56,8 +60,8 @@ export function CareRow({
 				hitSlop={PILL_HIT_SLOP}
 				onPress={onPress}
 			>
-				{phone ? (
-					<Icon color={dangerInk} name={PHONE} size={PHONE_GLYPH} />
+				{glyph ? (
+					<Icon color={dangerInk} name={GLYPHS[glyph]} size={GLYPH_SIZE} />
 				) : null}
 				<AppText
 					className="text-[15.5px]"

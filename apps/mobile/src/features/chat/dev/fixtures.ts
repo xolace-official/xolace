@@ -54,6 +54,83 @@ export const MESSAGES: TimelineItem[] = [
 	ACCEPTED,
 ];
 
+/** A private card, beside the message it is about, as the server pages them. */
+export const card = (
+	beside: TimelineItem,
+	shown: NonNullable<TimelineItem["card"]>,
+	createdAt = beside.createdAt
+): TimelineItem =>
+	item(beside.seq, {
+		card: shown,
+		createdAt,
+		fallbackText: "A card from Xolace",
+		itemId: `card-${beside.seq}` as Id<"chat_items">,
+		mine: false,
+		type: "card",
+	});
+
+const HEAVY = message(4, true, "I don't think I can do tonight.", at(0, 21, 5));
+const REPLY = message(5, false, "I'm here with you.", at(0, 21, 6));
+
+/** What the seeker reads once the check hears a crisis in what they wrote. */
+export const IN_CRISIS: TimelineItem[] = [
+	REPLY,
+	card(HEAVY, {
+		kind: "crisis_resources",
+		resources: [
+			{
+				description: "We're here - reach us any time",
+				label: "Xolace Support",
+				priority: 1,
+				source: "xolace_support",
+				type: "email",
+				value: "support@example.com",
+			},
+			{
+				label: "A helpline",
+				priority: 2,
+				source: "crisis_line",
+				type: "phone",
+				value: "000-000-000",
+			},
+			{
+				label: "A text line",
+				priority: 2,
+				source: "text_support",
+				type: "text",
+				value: "Text HOME to 000000",
+			},
+			{
+				description: "National emergency",
+				label: "Emergency",
+				priority: 3,
+				source: "crisis_line",
+				type: "phone",
+				value: "000",
+			},
+		],
+	}),
+	HEAVY,
+	...MESSAGES,
+];
+
+/** Where the server knows no lines for their country. */
+export const IN_CRISIS_NO_LINES: TimelineItem[] = [
+	card(HEAVY, { kind: "crisis_resources", resources: [] }),
+	HEAVY,
+	...MESSAGES,
+];
+
+/** The same chat as its Xolacer reads it. */
+export const FOR_XOLACER: TimelineItem[] = [
+	REPLY,
+	card(HEAVY, { kind: "xolacer_crisis_guide" }),
+	HEAVY,
+	...MESSAGES,
+].map((each) =>
+	each.type === "message" ? { ...each, mine: !each.mine } : each
+);
+
 /** Groups, both days, a long message and big emoji: enough to scroll. */
 export const LONG_THREAD: TimelineItem[] = [
 	message(14, false, "🙏", at(0, 21, 12)),

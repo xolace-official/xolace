@@ -80,7 +80,8 @@ async function crisesNear(
 ): Promise<number[]> {
 	const [profile, events] = await Promise.all([
 		ctx.db.get("emotional_profiles", profileId),
-		// Two days of one person's, at most one a session and one a source a day.
+		// Two days of one person's, at most one a session, and a day
+		// one a chat and one for each other source.
 		ctx.db
 			.query("escalation_events")
 			.withIndex("by_profile", (q) =>

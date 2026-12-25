@@ -2,6 +2,7 @@ import { defineTable } from "convex/server";
 import { v } from "convex/values";
 import {
 	blockReasonValidator,
+	cardValidator,
 	conversationKindValidator,
 	conversationStatusValidator,
 	itemAuthorValidator,
@@ -15,8 +16,8 @@ import {
 /**
  * The conversation core's tables (`docs/plan/chat-v1.md` §1.1). Only `chat/core/`
  * reads or writes them (ADR 0018, `boundary.test.ts`). The plan's other `chat_*`
- * tables, `chat_items.card`, and the `reportId` on a lock or a hide arrive with the
- * tickets that first write them.
+ * tables, and the `reportId` on a lock or a hide, arrive with the tickets that first
+ * write them.
  */
 
 export const chatTables = {
@@ -62,13 +63,14 @@ export const chatTables = {
 		.index("by_status_and_opensAt", ["status", "opensAt"]),
 
 	chat_items: defineTable({
-		/** Absent: everyone. Set: this member only. */
+		/** Absent: everyone. Set: this member only (`core/privateCards.ts`). */
 		audience: v.optional(v.id("emotional_profiles")),
 		author: itemAuthorValidator,
 		/** Flat copy of a member author, for the indexes. */
 		authorProfileId: v.optional(v.id("emotional_profiles")),
 		/** Why the check before delivery blocked it. */
 		blockReason: v.optional(blockReasonValidator),
+		card: v.optional(cardValidator),
 		/** The device's idempotency key. */
 		clientId: v.optional(v.string()),
 		conversationId: v.id("chat_conversations"),
@@ -87,6 +89,7 @@ export const chatTables = {
 		quoteOf: v.optional(v.id("chat_items")),
 		releasedAt: v.optional(v.number()),
 		schemaVersion: v.number(),
+		/** Its own place in the timeline, but for a private card: the item's it stands beside. */
 		seq: v.number(),
 		state: itemStateValidator,
 		type: itemTypeValidator,
@@ -94,6 +97,11 @@ export const chatTables = {
 	})
 		.index("by_author_and_createdAt", ["authorProfileId", "createdAt"])
 		.index("by_conversation_and_seq", ["conversationId", "seq"])
+		.index("by_conversation_audience_and_seq", [
+			"conversationId",
+			"audience",
+			"seq",
+		])
 		.index("by_conversation_author_and_clientId", [
 			"conversationId",
 			"authorProfileId",

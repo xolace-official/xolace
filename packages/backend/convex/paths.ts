@@ -105,7 +105,7 @@ const TALK_LEVELS = ["elevated", "crisis"] as const;
 
 /**
  * Whether a crisis was recorded from `since` on, in a session or outside one: a
- * letter, gift, piece, kit or Telegram. A repeat adds no event of its own, so an
+ * letter, gift, piece, kit, chat or Telegram. A repeat adds no event of its own, so an
  * outside one from up to `CHANNEL_DEDUPE_MS` before counts too, and Telegram's
  * latest is read from the profile (its card's one event can be older still).
  */
@@ -122,7 +122,8 @@ async function escalatedSince(
 				q.eq("emotionalProfileId", profileId).gte("createdAt", since)
 			)
 			.first(),
-		// A day of one person's events, at most one a session and one a source.
+		// A day of one person's events, at most one a session, one a chat
+		// and one for each other source.
 		ctx.db
 			.query("escalation_events")
 			.withIndex("by_profile", (q) =>

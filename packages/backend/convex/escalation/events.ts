@@ -1,4 +1,5 @@
 import { type Infer, type ObjectType, v } from "convex/values";
+import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import {
 	internalMutation,
@@ -17,6 +18,7 @@ export const CHANNEL_DEDUPE_MS = 24 * 60 * 60 * 1000;
 
 const escalationArgs = {
 	actionTaken: actionTakenValidator,
+	chatConversationId: v.optional(v.id("chat_conversations")),
 	emotionalProfileId: v.id("emotional_profiles"),
 	followUpCardId: v.optional(v.id("follow_up_cards")),
 	inboundEventId: v.optional(v.id("inbound_events")),
@@ -48,13 +50,33 @@ async function existingEvent(
 			.first();
 		return byCard?._id ?? null;
 	}
+	const since = now - CHANNEL_DEDUPE_MS;
+	if (args.chatConversationId) {
+		const recent = await eventsSince(ctx, args.emotionalProfileId, since);
+		const inChat = recent.find(
+			(e) => e.chatConversationId === args.chatConversationId
+		);
+		return inChat?._id ?? null;
+	}
 	return await sourceEventSince(
 		ctx,
 		args.emotionalProfileId,
 		args.source ?? "session",
-		now - CHANNEL_DEDUPE_MS
+		since
 	);
 }
+
+const eventsSince = (
+	ctx: QueryCtx,
+	emotionalProfileId: Id<"emotional_profiles">,
+	since: number
+) =>
+	ctx.db
+		.query("escalation_events")
+		.withIndex("by_profile", (q) =>
+			q.eq("emotionalProfileId", emotionalProfileId).gte("createdAt", since)
+		)
+		.collect();
 
 export async function sourceEventSince(
 	ctx: QueryCtx,
@@ -62,12 +84,7 @@ export async function sourceEventSince(
 	source: Infer<typeof escalationSourceValidator>,
 	since: number
 ): Promise<Id<"escalation_events"> | null> {
-	const recent = await ctx.db
-		.query("escalation_events")
-		.withIndex("by_profile", (q) =>
-			q.eq("emotionalProfileId", emotionalProfileId).gte("createdAt", since)
-		)
-		.collect();
+	const recent = await eventsSince(ctx, emotionalProfileId, since);
 	return recent.find((e) => e.source === source)?._id ?? null;
 }
 
@@ -78,6 +95,9 @@ export async function raiseEscalation(
 	const source = args.source ?? "session";
 	if (source === "session" && !args.sessionId) {
 		throw new Error("A session escalation needs its sessionId.");
+	}
+	if (source === "chat" && !args.chatConversationId) {
+		throw new Error("A chat escalation needs its conversation.");
 	}
 	const now = Date.now();
 	const existing = await existingEvent(ctx, { ...args, source }, now);
@@ -95,6 +115,9 @@ export async function raiseEscalation(
 		triggerConfidence: args.triggerConfidence,
 		triggerEvidence: args.triggerEvidence,
 		triggerType: args.triggerType,
+		...(args.chatConversationId && {
+			chatConversationId: args.chatConversationId,
+		}),
 		...(args.sessionId && { sessionId: args.sessionId }),
 		...(args.inboundEventId && { inboundEventId: args.inboundEventId }),
 		...(args.followUpCardId && { followUpCardId: args.followUpCardId }),
@@ -108,6 +131,12 @@ export async function raiseEscalation(
 	}
 
 	await scheduleEscalationAlert(ctx, eventId);
+	// A session starts its own follow-up as it ends.
+	if (source === "chat") {
+		await ctx.scheduler.runAfter(0, internal.followUps.chatCrisis.start, {
+			eventId,
+		});
+	}
 
 	return eventId;
 }

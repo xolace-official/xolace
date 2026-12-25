@@ -6,6 +6,30 @@ export const COPY = {
 		label: "This message wasn't sent",
 		spoken: (reason: string) => `This message wasn't sent. ${reason}`,
 	},
+	/** Cards from Xolace, each for one person's eyes only. */
+	card: {
+		/** What a screen reader says as one arrives. Out loud, so never what it is about. */
+		arrived: "Xolace added a card to this chat. Only you can see it.",
+		cant: {
+			call: "This phone can't make calls.",
+			text: "This phone can't send texts.",
+		},
+		/** Never says what the seeker was shown. */
+		guide: {
+			steps: [
+				"Stay with them and listen, before you try to fix anything.",
+				"Ask plainly if they're safe right now.",
+				"If they're in danger, ask them to call their local emergency number. Get help now, at the top of the chat, has people to call.",
+			],
+			title: "They may be in crisis",
+		},
+		private: "From Xolace. Only you can see this.",
+		resources: {
+			body: "What you wrote sounds heavy. If you might be in danger, reach someone now.",
+			reach: { call: "Call", text: "Text" },
+			title: "You don't have to carry this alone",
+		},
+	},
 	composer: {
 		closed: "You can't send messages here.",
 		field: "Message",
