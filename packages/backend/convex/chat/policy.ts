@@ -1,0 +1,96 @@
+import { ConvexError, type Infer, v } from "convex/values";
+import type { QueryCtx } from "../_generated/server";
+import { ERROR_CODES } from "../lib/shared";
+import { blockedWithin } from "./core/blocks";
+import type { Membership } from "./core/conversations";
+import { sanctionOn } from "./moderation/restrictions";
+
+/**
+ * What stops someone sending, in Xolace's words, which a build shows for a state it
+ * doesn't know. The states are the codes `send` refuses with.
+ */
+const STOPPED = {
+	[ERROR_CODES.chatBanned]: "Chat is no longer available on your account.",
+	[ERROR_CODES.chatBlocked]: "This chat has ended.",
+	[ERROR_CODES.chatEnded]: "This chat has ended.",
+	[ERROR_CODES.chatLocked]: "Xolace has stopped messages in this chat.",
+	[ERROR_CODES.chatReadOnly]: "You can read here, but not write.",
+	[ERROR_CODES.chatResting]: "This chat is resting.",
+	[ERROR_CODES.chatRestricted]: "You can't send messages right now.",
+} as const;
+type Stopped = keyof typeof STOPPED;
+
+/** The composer (plan §2.4), worked out on each read and never stored. */
+export const composerValidator = v.object({
+	state: v.union(
+		v.literal("can_send"),
+		v.literal(ERROR_CODES.chatBanned),
+		v.literal(ERROR_CODES.chatBlocked),
+		v.literal(ERROR_CODES.chatEnded),
+		v.literal(ERROR_CODES.chatLocked),
+		v.literal(ERROR_CODES.chatReadOnly),
+		v.literal(ERROR_CODES.chatResting),
+		v.literal(ERROR_CODES.chatRestricted)
+	),
+	/** Absent while they can send. */
+	text: v.optional(v.string()),
+	/** When a restriction ends. */
+	until: v.optional(v.number()),
+});
+type Composer = Infer<typeof composerValidator>;
+
+const stopped = (state: Stopped): Composer => ({ state, text: STOPPED[state] });
+
+/** The conversation's own gate, once nothing stops the person themself. */
+function gateOf({ conversation, member }: Membership): Composer {
+	if (conversation.status === "closed") {
+		return stopped(ERROR_CODES.chatEnded);
+	}
+	if (conversation.status === "resting") {
+		return stopped(ERROR_CODES.chatResting);
+	}
+	if (conversation.lock) {
+		return stopped(ERROR_CODES.chatLocked);
+	}
+	const open =
+		conversation.status === "open" &&
+		conversation.postingPolicy === "members" &&
+		member.access === "read_write";
+	return open ? { state: "can_send" } : stopped(ERROR_CODES.chatReadOnly);
+}
+
+export async function composerOf(
+	ctx: QueryCtx,
+	membership: Membership,
+	now: number
+): Promise<Composer> {
+	const sanction = await sanctionOn(ctx, membership.member.profileId, now);
+	if (sanction?.kind === "ban") {
+		return stopped(ERROR_CODES.chatBanned);
+	}
+	if (sanction) {
+		return {
+			...stopped(ERROR_CODES.chatRestricted),
+			until: sanction.until,
+		};
+	}
+	return (await blockedWithin(ctx, membership))
+		? stopped(ERROR_CODES.chatBlocked)
+		: gateOf(membership);
+}
+
+/** Refuses a send with the composer state's own code. */
+export async function requireCanSend(
+	ctx: QueryCtx,
+	membership: Membership,
+	now: number
+): Promise<void> {
+	const { state, text, until } = await composerOf(ctx, membership, now);
+	if (state !== "can_send") {
+		throw new ConvexError({
+			code: state,
+			message: text ?? "",
+			...(until !== undefined && { until }),
+		});
+	}
+}

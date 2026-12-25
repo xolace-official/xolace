@@ -3,9 +3,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import { becomeXolacer, openChat } from "../test/fixtures.helpers";
 import { asNewUser, type SeededUser } from "../test/harness.helpers";
-import { aggregatesMock } from "../test/mocks.helpers";
+import { aggregatesMock, rateLimiterMock } from "../test/mocks.helpers";
 
 vi.mock("../lib/aggregates", () => aggregatesMock());
+vi.mock("../lib/rateLimits", () => rateLimiterMock());
 vi.mock("../lib/pushNotifications", async (orig) => ({
 	...(await orig<typeof import("../lib/pushNotifications")>()),
 	profilePushDevices: async () => [],
@@ -77,5 +78,43 @@ describe("deleting an account", () => {
 			.flat()
 			.map((row) => ("conversationId" in row ? row.conversationId : row._id));
 		expect(new Set(chatsLeft)).toEqual(new Set([other.conversationId]));
+	});
+
+	it("takes the blocks either way and the restrictions on it, and leaves others' alone", async () => {
+		const { root, seeker, xolacer } = await openChat();
+		const wren = await asNewUser(3, root);
+		const pairs = [
+			[seeker, xolacer],
+			[xolacer, seeker],
+			[xolacer, wren],
+		] as const;
+		await root.run(async (ctx) => {
+			for (const [blocker, blocked] of pairs) {
+				await ctx.db.insert("chat_blocks", {
+					blockedProfileId: blocked.profileId,
+					blockerProfileId: blocker.profileId,
+					createdAt: 0,
+				});
+			}
+			for (const { profileId } of [seeker, wren]) {
+				await ctx.db.insert("moderation_restrictions", {
+					by: "staff",
+					createdAt: 0,
+					kind: "ban",
+					profileId,
+				});
+			}
+		});
+
+		await deleteAccount(seeker);
+
+		const left = await root.run(async (ctx) => ({
+			banned: await ctx.db.query("moderation_restrictions").collect(),
+			blocks: await ctx.db.query("chat_blocks").collect(),
+		}));
+		expect(left.blocks.map((row) => row.blockedProfileId)).toEqual([
+			wren.profileId,
+		]);
+		expect(left.banned.map((row) => row.profileId)).toEqual([wren.profileId]);
 	});
 });

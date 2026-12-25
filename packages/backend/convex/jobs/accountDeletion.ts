@@ -2,6 +2,8 @@ import { v } from "convex/values";
 import { internal } from "../_generated/api";
 import { internalMutation } from "../_generated/server";
 import { drainListenProgress } from "../audio/progress";
+import { drainChatBlocks } from "../chat/core/erasure";
+import { drainRestrictions } from "../chat/moderation/restrictions";
 import { drainCreditRecords } from "../credits/erasure";
 import { drainFollowUpCards } from "../followUps/erasure";
 import {
@@ -118,6 +120,8 @@ export const purgeUser = internalMutation({
 			drainQuotes,
 			drainWaitlist,
 			drainConversations,
+			drainChatBlocks,
+			drainRestrictions,
 			drainRatingsGiven,
 			drainRatingsReceived,
 			drainSemanticVersions,

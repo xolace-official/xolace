@@ -4,6 +4,7 @@ import {
 } from "convex/server";
 import { type Infer, v } from "convex/values";
 import { type QueryCtx, query } from "../_generated/server";
+import { queryNowArg, serverNow } from "../lib/queryClock";
 import { memberAvatar } from "../xolacers/read";
 import {
 	conversationIdIn,
@@ -14,6 +15,7 @@ import {
 } from "./core/conversations";
 import { lastItemFor, pageFor } from "./core/timeline";
 import { chatLive, requireChat, requireMembership } from "./live";
+import { composerOf, composerValidator } from "./policy";
 import {
 	conversationKindValidator,
 	conversationStatusValidator,
@@ -96,10 +98,11 @@ export const inbox = query({
 
 /**
  * One conversation's header and composer. Null when it isn't the caller's to open.
- * Takes any string: a link or an old push can carry another table's id.
+ * Takes any string: a link or an old push can carry another table's id. `now` only
+ * runs it again, so a restriction that has run out opens the composer.
  */
 export const thread = query({
-	args: { conversationId: v.string() },
+	args: { conversationId: v.string(), now: queryNowArg },
 	handler: async (ctx, args) => {
 		const { profile } = await requireChat(ctx);
 		const conversationId = conversationIdIn(ctx, args.conversationId);
@@ -108,7 +111,7 @@ export const thread = query({
 		return (
 			membership && {
 				...(await headerOf(ctx, membership)),
-				composer: { state: "can_send" as const },
+				composer: await composerOf(ctx, membership, serverNow()),
 			}
 		);
 	},
@@ -116,8 +119,7 @@ export const thread = query({
 		v.null(),
 		v.object({
 			...headerFields,
-			/** The other states (plan §2.4) come with the rules that refuse a send (#1297). */
-			composer: v.object({ state: v.literal("can_send") }),
+			composer: composerValidator,
 		})
 	),
 });

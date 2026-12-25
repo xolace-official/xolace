@@ -1,0 +1,377 @@
+// @vitest-environment edge-runtime
+import { register as registerRateLimiter } from "@convex-dev/rate-limiter/test";
+import type { ConvexError } from "convex/values";
+import {
+	beforeEach,
+	describe,
+	expect,
+	it,
+	type MockInstance,
+	vi,
+} from "vitest";
+import { api } from "../_generated/api";
+import type { Doc, Id } from "../_generated/dataModel";
+import {
+	becomeXolacer,
+	expectCode,
+	openChat as openPlainChat,
+} from "../test/fixtures.helpers";
+import { asNewUser, type SeededUser } from "../test/harness.helpers";
+import { aggregatesMock } from "../test/mocks.helpers";
+
+vi.mock("../lib/aggregates", () => aggregatesMock());
+
+type Chat = Awaited<ReturnType<typeof openPlainChat>>;
+interface Message {
+	clientId?: string;
+	quoteOf?: Id<"chat_items">;
+	text?: string;
+}
+
+const NOW = Date.UTC(2026, 11, 25, 12);
+
+/** An open chat whose sends count against the real limits. */
+async function openChat() {
+	const chat = await openPlainChat();
+	registerRateLimiter(chat.root);
+	return chat;
+}
+
+/** Another chat of the same seeker's, with someone new. */
+async function openAnother({ root, seeker }: Chat, n: number) {
+	const xolacer = await asNewUser(n, root);
+	await becomeXolacer(xolacer);
+	return await openPlainChat({ seeker, xolacer });
+}
+
+let keys = 0;
+const send = (
+	who: SeededUser,
+	{ conversationId }: Pick<Chat, "conversationId">,
+	message: Message = {}
+) => {
+	keys += 1;
+	return who.t.mutation(api.chat.messages.send, {
+		clientId: `key-${keys}`,
+		conversationId,
+		text: "Hi",
+		...message,
+	});
+};
+
+/** What the thread shows this person, oldest first. */
+async function messagesFor(
+	who: SeededUser,
+	{ conversationId }: Pick<Chat, "conversationId">
+) {
+	const { page } = await who.t.query(api.chat.reads.items, {
+		conversationId,
+		paginationOpts: { cursor: null, numItems: 50 },
+	});
+	return page.filter((item) => item.type === "message").reverse();
+}
+
+beforeEach(() => {
+	vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
+	vi.stubEnv("CHAT_V1_LIVE", "true");
+	return () => {
+		vi.unstubAllEnvs();
+		vi.useRealTimers();
+	};
+});
+
+describe("sending again with the same key", () => {
+	it("answers with the message already there, and adds none", async () => {
+		const chat = await openChat();
+		const message = { clientId: "once", text: "Hi" };
+		const first = await send(chat.seeker, chat, message);
+		const again = await send(chat.seeker, chat, message);
+
+		expect(again).toEqual(first);
+		expect(await messagesFor(chat.xolacer, chat)).toHaveLength(1);
+	});
+
+	it("refuses other words", async () => {
+		const chat = await openChat();
+		await send(chat.seeker, chat, { clientId: "once", text: "Hi" });
+		await expectCode(
+			() => send(chat.seeker, chat, { clientId: "once", text: "Bye" }),
+			"IDEMPOTENCY_CONFLICT"
+		);
+	});
+
+	it("is another person's own message when they use the same key", async () => {
+		const chat = await openChat();
+		await send(chat.seeker, chat, { clientId: "same", text: "Hi" });
+		await send(chat.xolacer, chat, { clientId: "same", text: "Hello" });
+		expect(await messagesFor(chat.seeker, chat)).toHaveLength(2);
+	});
+});
+
+describe("messages sent at the same moment", () => {
+	it("each take the next place in the timeline", async () => {
+		const chat = await openChat();
+		const sent = await Promise.all(
+			["a", "b", "c", "d", "e", "f"].map((text, index) =>
+				send(index % 2 ? chat.xolacer : chat.seeker, chat, { text })
+			)
+		);
+		const places = sent.map(({ seq }) => seq).sort((a, b) => a - b);
+		// The accept's event took the first place.
+		expect(places).toEqual([2, 3, 4, 5, 6, 7]);
+	});
+});
+
+const HOUR = 3_600_000;
+
+const patchChat = (
+	{ conversationId, root }: Chat,
+	fields: Partial<Doc<"chat_conversations">>
+) =>
+	root.run((ctx) => ctx.db.patch("chat_conversations", conversationId, fields));
+
+const restrict = (
+	who: SeededUser,
+	fields: Partial<Doc<"moderation_restrictions">> = {}
+) =>
+	who.root.run(async (ctx) => {
+		await ctx.db.insert("moderation_restrictions", {
+			by: "staff",
+			createdAt: NOW - HOUR,
+			kind: "restrict",
+			profileId: who.profileId,
+			until: NOW + HOUR,
+			...fields,
+		});
+	});
+
+const block = (blocker: SeededUser, blocked: SeededUser) =>
+	blocker.root.run(async (ctx) => {
+		await ctx.db.insert("chat_blocks", {
+			blockedProfileId: blocked.profileId,
+			blockerProfileId: blocker.profileId,
+			createdAt: NOW - HOUR,
+		});
+	});
+
+const composerFor = async (who: SeededUser, chat: Chat, now = NOW) =>
+	(
+		await who.t.query(api.chat.reads.thread, {
+			conversationId: chat.conversationId,
+			now,
+		})
+	)?.composer;
+
+describe("what stops someone sending", () => {
+	it.each<[string, (chat: Chat) => Promise<unknown>]>([
+		["resting", (chat) => patchChat(chat, { status: "resting" })],
+		["ended", (chat) => patchChat(chat, { status: "closed" })],
+		["locked", (chat) => patchChat(chat, { lock: { at: NOW } })],
+		["read_only", (chat) => patchChat(chat, { postingPolicy: "staff_only" })],
+		["restricted", ({ seeker }) => restrict(seeker)],
+		["banned", ({ seeker }) => restrict(seeker, { kind: "ban" })],
+		["blocked", ({ seeker, xolacer }) => block(seeker, xolacer)],
+		["blocked", ({ seeker, xolacer }) => block(xolacer, seeker)],
+	])(
+		"%s: the composer says so, and send refuses with the same code",
+		async (code, happens) => {
+			const chat = await openChat();
+			await send(chat.seeker, chat);
+			await happens(chat);
+
+			expect(await composerFor(chat.seeker, chat)).toMatchObject({
+				state: code,
+				text: expect.any(String),
+			});
+			await expectCode(() => send(chat.seeker, chat), code);
+			expect(await messagesFor(chat.seeker, chat)).toHaveLength(1);
+		}
+	);
+
+	it("says until when, and only stops the person restricted", async () => {
+		const chat = await openChat();
+		await restrict(chat.seeker);
+		const until = NOW + HOUR;
+
+		expect(await composerFor(chat.seeker, chat)).toMatchObject({ until });
+		// A phone whose clock is ahead doesn't end it.
+		expect(await composerFor(chat.seeker, chat, until + HOUR)).toMatchObject({
+			until,
+		});
+		await expect(send(chat.seeker, chat)).rejects.toMatchObject({
+			data: { code: "restricted", until },
+		});
+		expect(await composerFor(chat.xolacer, chat)).toEqual({
+			state: "can_send",
+		});
+		await send(chat.xolacer, chat);
+	});
+
+	it("is over once a restriction runs out, or staff lift it or a ban", async () => {
+		const chat = await openChat();
+		await restrict(chat.seeker, { until: NOW });
+		await restrict(chat.seeker, { liftedAt: NOW });
+		await restrict(chat.seeker, { kind: "ban", liftedAt: NOW });
+
+		expect(await composerFor(chat.seeker, chat)).toEqual({ state: "can_send" });
+		await send(chat.seeker, chat);
+	});
+
+	it("goes by the longest restriction running, and a ban before any", async () => {
+		const chat = await openChat();
+		await restrict(chat.seeker, { until: NOW + 2 * HOUR });
+		await restrict(chat.seeker, { createdAt: NOW });
+		expect(await composerFor(chat.seeker, chat)).toMatchObject({
+			until: NOW + 2 * HOUR,
+		});
+		await restrict(chat.seeker, { createdAt: 0, kind: "ban" });
+		expect(await composerFor(chat.seeker, chat)).toMatchObject({
+			state: "banned",
+		});
+	});
+
+	it("doesn't reach a chat with someone else", async () => {
+		const chat = await openChat();
+		const other = await openAnother(chat, 3);
+		await block(chat.seeker, chat.xolacer);
+		await send(chat.seeker, other);
+	});
+
+	it("refuses a retry too, even of a message that went through (plan §3.1's order)", async () => {
+		const chat = await openChat();
+		await send(chat.seeker, chat, { clientId: "once" });
+		await restrict(chat.seeker);
+		await expectCode(
+			() => send(chat.seeker, chat, { clientId: "once" }),
+			"restricted"
+		);
+	});
+});
+
+/** Sends until refused: how many went through, and the refusal. */
+async function sendUntilRefused(
+	who: SeededUser,
+	chat: Pick<Chat, "conversationId">
+) {
+	for (let sent = 0; sent < 100; sent++) {
+		try {
+			await send(who, chat);
+		} catch (error) {
+			return { refusal: (error as ConvexError<{ code: string }>).data, sent };
+		}
+	}
+	throw new Error("Nothing refused a hundred sends");
+}
+
+describe("sending too fast", () => {
+	let logged: MockInstance;
+	beforeEach(() => {
+		logged = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+		return () => logged.mockRestore();
+	});
+
+	it("refuses one person after 20 at once, in any chat, until the time it gives", async () => {
+		const chat = await openChat();
+		const other = await openAnother(chat, 3);
+		for (let n = 0; n < 10; n++) {
+			await send(chat.seeker, other);
+		}
+		const { refusal, sent } = await sendUntilRefused(chat.seeker, chat);
+		expect(sent).toBe(10);
+		// 60 a minute: the next is due in a second.
+		expect(refusal).toMatchObject({ code: "rate_limited", retryAfter: 1000 });
+		expect(logged).toHaveBeenCalledWith(
+			"[chat] send refused",
+			expect.objectContaining({
+				conversationId: chat.conversationId,
+				limit: "chatSend",
+				profileId: chat.seeker.profileId,
+			})
+		);
+
+		vi.setSystemTime(NOW + 1000);
+		await send(chat.seeker, chat);
+	});
+
+	it("refuses one person after 20 a minute in one chat, and leaves room for the other", async () => {
+		const chat = await openChat();
+		expect((await sendUntilRefused(chat.seeker, chat)).sent).toBe(20);
+		// Their own 60 a minute has refilled by now; this chat's 20 a minute has not.
+		vi.setSystemTime(NOW + 1500);
+		expect((await sendUntilRefused(chat.seeker, chat)).refusal).toMatchObject({
+			code: "rate_limited",
+			retryAfter: 1500,
+		});
+		expect(logged).toHaveBeenLastCalledWith(
+			"[chat] send refused",
+			expect.objectContaining({ limit: "chatSendInConversation" })
+		);
+		await send(chat.xolacer, chat);
+	});
+
+	it("refuses everyone once a chat has had 30 in a minute", async () => {
+		const chat = await openChat();
+		await sendUntilRefused(chat.seeker, chat);
+		expect((await sendUntilRefused(chat.xolacer, chat)).sent).toBe(10);
+		expect(logged).toHaveBeenLastCalledWith(
+			"[chat] send refused",
+			expect.objectContaining({ limit: "chatConversationSends" })
+		);
+	});
+
+	it("still answers a retry of a message that went through", async () => {
+		const chat = await openChat();
+		const first = await send(chat.seeker, chat, { clientId: "once" });
+		await sendUntilRefused(chat.seeker, chat);
+		expect(await send(chat.seeker, chat, { clientId: "once" })).toEqual(first);
+	});
+});
+
+describe("what a message may be", () => {
+	const FAMILY = "\u{1F469}\u200D\u{1F469}\u200D\u{1F467}";
+
+	it("holds 4,000 characters as a person counts them, and one more is too long", async () => {
+		const chat = await openChat();
+		// Eight UTF-16 units each, one character to whoever typed it.
+		const longest = FAMILY.repeat(4000);
+		await send(chat.seeker, chat, { text: longest });
+		await expectCode(
+			() => send(chat.seeker, chat, { text: `${longest}a` }),
+			"too_long"
+		);
+		const [message, ...others] = await messagesFor(chat.xolacer, chat);
+		expect(message?.parts).toEqual([{ text: longest, type: "text" }]);
+		expect(others).toEqual([]);
+	});
+
+	it("says something", async () => {
+		const chat = await openChat();
+		await expectCode(() => send(chat.seeker, chat, { text: " \n " }), "empty");
+	});
+
+	it("may quote a message its author can see", async () => {
+		const chat = await openChat();
+		const { itemId } = await send(chat.xolacer, chat);
+		const reply = await send(chat.seeker, chat, { quoteOf: itemId });
+		const saved = await chat.root.run((ctx) =>
+			ctx.db.get("chat_items", reply.itemId)
+		);
+		expect(saved?.quoteOf).toBe(itemId);
+	});
+
+	it("may not quote another chat's, or one its author can't see yet", async () => {
+		const chat = await openChat();
+		const other = await openAnother(chat, 3);
+		const elsewhere = await send(chat.seeker, other);
+		const unseen = await send(chat.xolacer, chat);
+		await chat.root.run((ctx) =>
+			ctx.db.patch("chat_items", unseen.itemId, { state: "pending" })
+		);
+		for (const { itemId } of [elsewhere, unseen]) {
+			await expectCode(
+				() => send(chat.seeker, chat, { quoteOf: itemId }),
+				"quote_unavailable"
+			);
+		}
+	});
+});

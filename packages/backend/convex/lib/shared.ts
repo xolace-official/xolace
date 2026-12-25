@@ -1,10 +1,31 @@
 export const ERROR_CODES = {
+	/** Xolace took chat off this person's account for good. */
+	chatBanned: "banned",
+	/** One of the two blocked the other. Shown as ended: never say who. */
+	chatBlocked: "blocked",
+	/** A message with nothing in it. */
+	chatEmpty: "empty",
+	/** The conversation is closed for good. */
+	chatEnded: "ended",
+	/** A message sent again under a key that already carries other words. */
+	chatIdempotencyConflict: "IDEMPOTENCY_CONFLICT",
+	/** Xolace's moderators stopped everyone from sending in this conversation. */
+	chatLocked: "locked",
 	/** A conversation that isn't there, or isn't the caller's: they read the same. */
 	chatNotFound: "chat_not_found",
 	/** Chat v1 while `CHAT_V1_LIVE` is off. */
 	chatNotLive: "not_live",
+	/** The message a reply quotes isn't in this conversation, or isn't theirs to see. */
+	chatQuoteUnavailable: "quote_unavailable",
+	/** A conversation this person may read but not write in, such as announcements. */
+	chatReadOnly: "read_only",
 	/** A request that is gone, already answered, or not this Xolacer's to answer. */
 	chatRequestGone: "chat_request_gone",
+	chatResting: "resting",
+	/** Xolace stopped this person from sending in any chat, `until` a time. */
+	chatRestricted: "restricted",
+	/** A message over 4,000 characters, as a person counts them. */
+	chatTooLong: "too_long",
 	/** A gift someone already claimed. */
 	giftAlreadyClaimed: "gift_already_claimed",
 	/** A gift staff cancelled or its giver was refunded for. */

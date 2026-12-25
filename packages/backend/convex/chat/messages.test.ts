@@ -4,9 +4,10 @@ import { api } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { becomeXolacer, expectCode, openChat } from "../test/fixtures.helpers";
 import { asNewUser, type SeededUser } from "../test/harness.helpers";
-import { aggregatesMock } from "../test/mocks.helpers";
+import { aggregatesMock, rateLimiterMock } from "../test/mocks.helpers";
 
 vi.mock("../lib/aggregates", () => aggregatesMock());
+vi.mock("../lib/rateLimits", () => rateLimiterMock());
 
 type ConversationId = Id<"chat_conversations">;
 

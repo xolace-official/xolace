@@ -41,3 +41,26 @@ export async function purgeConversation(
 	await ctx.db.delete("chat_conversations", conversationId);
 	return true;
 }
+
+/** Account deletion: the blocks this person made and those on them. True while more remain. */
+export async function drainChatBlocks(
+	ctx: MutationCtx,
+	profileId: Id<"emotional_profiles">
+): Promise<boolean> {
+	const made = await ctx.db
+		.query("chat_blocks")
+		.withIndex("by_blocker_and_blocked", (q) =>
+			q.eq("blockerProfileId", profileId)
+		)
+		.take(PURGE_BATCH);
+	const onThem = await ctx.db
+		.query("chat_blocks")
+		.withIndex("by_blocked_and_blocker", (q) =>
+			q.eq("blockedProfileId", profileId)
+		)
+		.take(PURGE_BATCH);
+	for (const block of [...made, ...onThem]) {
+		await ctx.db.delete("chat_blocks", block._id);
+	}
+	return [made, onThem].some((rows) => rows.length === PURGE_BATCH);
+}

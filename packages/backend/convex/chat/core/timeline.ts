@@ -49,6 +49,29 @@ export async function addEvent(
 	});
 }
 
+/** The message this person already sent under this key, if any. */
+export const messageSentAs = (
+	ctx: QueryCtx,
+	key: {
+		authorProfileId: Id<"emotional_profiles">;
+		clientId: string;
+		conversationId: ConversationId;
+	}
+): Promise<Item | null> =>
+	ctx.db
+		.query("chat_items")
+		.withIndex("by_conversation_author_and_clientId", (q) =>
+			q
+				.eq("conversationId", key.conversationId)
+				.eq("authorProfileId", key.authorProfileId)
+				.eq("clientId", key.clientId)
+		)
+		.first();
+
+/** What a message says, as it was sent. */
+export const textOf = (item: Item) =>
+	item.parts.map((part) => part.text).join("\n");
+
 /** A member's message, pending: only they see it until `releaseMessage`. */
 export async function writeMessage(
 	ctx: MutationCtx,
@@ -57,6 +80,7 @@ export async function writeMessage(
 		clientId: string;
 		conversationId: ConversationId;
 		now: number;
+		quoteOf?: Id<"chat_items">;
 		text: string;
 	}
 ): Promise<Id<"chat_items">> {
@@ -73,6 +97,7 @@ export async function writeMessage(
 		createdAt: args.now,
 		fallbackText: args.text,
 		parts: [{ text: args.text, type: "text" }],
+		quoteOf: args.quoteOf,
 		schemaVersion: SCHEMA_VERSION,
 		seq,
 		state: "pending",
@@ -141,6 +166,20 @@ function visibleTo(item: Item, member: Membership["member"]): boolean {
 	const forThem =
 		item.audience === undefined || item.audience === member.profileId;
 	return forThem && (theirs || item.state === "released");
+}
+
+/** Whether this item is in the member's conversation, and theirs to see. */
+export async function canSee(
+	ctx: QueryCtx,
+	{ conversation, member }: Membership,
+	itemId: Id<"chat_items">
+): Promise<boolean> {
+	const item = await ctx.db.get("chat_items", itemId);
+	return (
+		item?.conversationId === conversation._id &&
+		item.seq >= member.joinedAtSeq &&
+		visibleTo(item, member)
+	);
 }
 
 const timelineOf = (ctx: QueryCtx, { conversation, member }: Membership) =>

@@ -19,6 +19,15 @@ import {
  */
 
 export const chatTables = {
+	chat_blocks: defineTable({
+		blockedProfileId: v.id("emotional_profiles"),
+		/** Absent on a pair carried over from Stream, where nobody recorded who blocked. */
+		blockerProfileId: v.optional(v.id("emotional_profiles")),
+		createdAt: v.number(),
+	})
+		.index("by_blocked_and_blocker", ["blockedProfileId", "blockerProfileId"])
+		.index("by_blocker_and_blocked", ["blockerProfileId", "blockedProfileId"]),
+
 	chat_conversations: defineTable({
 		closedAt: v.optional(v.number()),
 		closesAt: v.optional(v.number()),
