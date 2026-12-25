@@ -154,7 +154,7 @@ beforeEach(async () => {
 	app.heard.clear();
 	phone.os = "ios";
 	phone.send.mockResolvedValue({ seq: 4 });
-	phone.typing.mockResolvedValue(null);
+	phone.typing.mockImplementation(async () => Date.now());
 	server.typing = null;
 	server.elsewhere = 0;
 	server.composer = { state: "can_send" };
@@ -479,6 +479,26 @@ describe("a message of theirs that has just arrived", () => {
 		expect(noticed(thread)).toEqual([0, 0]);
 	});
 
+	it("isn't one that older pages bring once the server starts its pages again", () => {
+		const down = (newest: number, oldest: number) =>
+			Array.from({ length: newest - oldest + 1 }, (_, index) =>
+				message(newest - index, false, "Hi")
+			);
+		server.items = down(12, 10);
+		const thread = open();
+		shows(thread, [], "LoadingFirstPage");
+		// Many came meanwhile, more than the first page holds.
+		shows(thread, down(30, 28), "CanLoadMore");
+		expect(noticed(thread)).toEqual([1, 3]);
+		shows(thread, down(30, 28), "LoadingMore");
+		shows(thread, down(30, 20), "CanLoadMore");
+		shows(thread, down(30, 20), "LoadingMore");
+		shows(thread, down(30, 5));
+		expect(noticed(thread)).toEqual([1, 3]);
+		shows(thread, down(31, 5));
+		expect(noticed(thread)).toEqual([2, 4]);
+	});
+
 	it("is only a message: not an event, a card or one of yours", () => {
 		const thread = open();
 		const guide = card(mine, { kind: "xolacer_crisis_guide" });
@@ -507,7 +527,7 @@ describe("typing", () => {
 		vi.advanceTimersByTime(2900);
 		type();
 		expect(phone.typing.mock.calls).toEqual([
-			[{ conversationId: "conversation" }],
+			[{ conversationId: "conversation", typedAt: NOW.getTime() }],
 		]);
 		vi.advanceTimersByTime(100);
 		type();
@@ -526,6 +546,34 @@ describe("typing", () => {
 			expect(phone.typing).not.toHaveBeenCalled();
 		}
 	);
+
+	/** They type, and the server answers with its own time this long after. */
+	const typeAnd = async (thread: Thread, serverTime: number, after: number) => {
+		phone.typing.mockImplementationOnce(() => {
+			vi.advanceTimersByTime(after);
+			return Promise.resolve(serverTime);
+		});
+		await start(() => thread.result().actions.typed());
+		return phone.typing.mock.lastCall?.[0].typedAt;
+	};
+	const HOUR = 3_600_000;
+
+	it("is told by the server's clock on a phone whose own is wrong, from the next letter", async () => {
+		const thread = open();
+		await typeAnd(thread, NOW.getTime() + HOUR, 200);
+		// The server took that one for an old one, so the next doesn't wait its turn.
+		expect(await typeAnd(thread, NOW.getTime() + HOUR + 200, 0)).toBe(
+			NOW.getTime() + HOUR + 200
+		);
+		await typeAnd(thread, 0, 0);
+		expect(phone.typing).toHaveBeenCalledTimes(2);
+	});
+
+	it("takes no time from an answer that was long on its way", async () => {
+		const thread = open();
+		await typeAnd(thread, NOW.getTime() + 60_000, 60_000);
+		expect(await typeAnd(thread, 0, 60_000)).toBe(NOW.getTime() + 60_000);
+	});
 
 	it("shows theirs", () => {
 		const thread = open();

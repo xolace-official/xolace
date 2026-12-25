@@ -113,7 +113,7 @@ mark-read never re-runs roster reads (ADR 0015).
 |---|---|---|
 | `conversationId`, `profileId` | ids | Created at accept for members; on first open for announcements |
 | `readSeq`, `readOrdinal` | number | Clamped and monotonic. Only the person's own `markRead` moves them, never a send |
-| `receiptOrdinal` | optional number | How far the others may know they read (§4): moves with `readOrdinal`, but only while their read receipts are on and nobody has blocked |
+| `receiptOrdinal` | optional number | How far the others may know they read (§4): moves with `readOrdinal`, but only while both people have read receipts on and neither has blocked the other |
 | `unread` | optional number | Others' messages released past `readOrdinal`, up to 100 (§4). Absent: none |
 | `mute` | optional `{ until? }` | No `until` means until turned back on |
 | `archivedAt` | optional number | Shown archived until a released message from someone else arrives after it. Messages release only while the conversation is open, so `rested` and `ended` events never bring it back. Never rewritten on new activity |
@@ -175,9 +175,10 @@ Indexes: `by_item`, `by_purgeAfter`, `by_author`.
 ([Scale architecture](https://github.com/xolace-official/xolace/issues/1258)).
 
 **`chat_typing`**: `conversationId`, `profileId`, `until` (now + 5s). Written at most
-every 3s while composing and deleted on send. Index `by_conversation_and_profile`. (Both
-times are filled in.) One row a person a conversation; one that ran out stays until they
-type or send again, and goes with the conversation.
+every 3s while composing and deleted as their message is released (§3.1). Index
+`by_conversation_and_profile`. (Both times are filled in.) One row a person a conversation;
+one that ran out stays until they type again or a message of theirs is released, and goes
+with the conversation.
 
 **`chat_blocks`**: person to person. `blockerProfileId` (absent on pairs carried over
 from Stream, where nobody recorded who blocked), `blockedProfileId`, `createdAt`.
@@ -256,7 +257,7 @@ Errors use stable codes; the client maps codes to copy.
 | `react` | mutation | `{ itemId, emoji \| null }`. Any single emoji (the grid allows any). One per person per item; another replaces it; `null` removes. Released items only |
 | `markRead` | mutation | `{ conversationId, throughItemId }`. Clamped and monotonic. Patches only the caller's state row, never the conversation; clears `markedUnread`. Schedules a badge-only push to the caller's other devices |
 | `markUnread` | mutation | `{ conversationId }`. Sets `markedUnread`; moves no read position and changes no badge |
-| `typing.set` | mutation | Throttled on the device to every 3s. Does nothing where the caller can't send, announcements included |
+| `typing.set` | mutation | Throttled on the device to every 3s. Takes `typedAt` and drops what was typed over 3s ago, which waited for a connection; answers the server's time, so a phone with a wrong clock corrects its next one. Does nothing where the caller can't send, announcements included |
 | `typing.get` | query | Whether the other person is typing in one conversation: `{ leftMs, until }` or `null`. A query of its own, so a keystroke re-runs nothing else |
 | `mute` | mutation | `{ conversationId, until? \| null }`: 1 hour, 8 hours, 1 week or until turned back on; `null` unmutes |
 | `archive`, `unarchive` | mutations | Per person |
@@ -368,7 +369,9 @@ The heart of v1. ADR 0017 fixes the rules; this is the order.
 4. **Shape:** at most 4,000 graphemes (counted, never cut: "too long"); a `quoteOf` in
    the same conversation that the author can see.
 5. **Core write:** `seq = lastSeq + 1`, `state: "pending"`, patch the conversation's
-   `lastSeq`. Clear the author's typing row.
+   `lastSeq`. Leave the author's typing row alone: typing that stopped with no message
+   after it would say that one is held or blocked. The release clears it, unless they have
+   typed since they sent the message.
 6. Schedule the check (`runAfter(0)`) and the fallback release (`runAfter(1500)`).
 7. Return `{ itemId, seq, state: "pending" }`.
 
@@ -459,13 +462,16 @@ details in the same message still do (ADR 0017).
 - **Read receipts** (`chat/receipts.ts`): iMessage-style, under your latest read message,
   drawn as check marks (§8.2). On by default. Turning yours off hides your read position from
   others and theirs from you. The server decides, and never says which of the two has them
-  off. Turning them on again tells nothing by itself: what someone read with
-  them off is told once they have that chat open again. After a block they stay where they
+  off. A read is told only if both had them on as it was made, so neither can turn theirs on
+  for a moment to see what the other read meanwhile: it is told once the reader has that chat
+  open again with both on. After a block they stay where they
   were. Unread counts and the badge don't depend on any of this.
 - **Typing** (`chat/typing.ts`): "typing…" in the thread's header subtitle, a bubble at the
   end of the list, and the Connect row's preview. It shows only where both people can send,
-  and ends as a message is sent, held or not. The client hides it `leftMs` after a new
-  `until` arrives, on a timer of its own, so a phone's wrong clock doesn't matter.
+  and ends as the message is let through, in the same update. A held message changes nothing,
+  and a blocked one looks like someone who stopped typing (§3.1). The client hides it
+  `leftMs` after a new `until` arrives, on a timer of its own, so a phone's wrong clock
+  doesn't matter.
 - **Presence** ("here now", "last active") leaves the thread header, as variant D drops
   it. The roster keeps its own presence from the app-wide `@convex-dev/presence` room.
 - **Pagination:** `items` pages by `seq` on `by_conversation_and_seq`, filtering in code

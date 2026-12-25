@@ -1,11 +1,12 @@
 // @vitest-environment edge-runtime
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../_generated/api";
-import type { Doc } from "../_generated/dataModel";
+import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { expectCode, openChat } from "../test/fixtures.helpers";
 import { asNewUser, type SeededUser } from "../test/harness.helpers";
 import { aggregatesMock, rateLimiterMock } from "../test/mocks.helpers";
+import { blockMessage, releaseMessage } from "./core/delivery";
 
 vi.mock("../lib/aggregates", () => aggregatesMock());
 vi.mock("../lib/rateLimits", () => rateLimiterMock());
@@ -19,8 +20,12 @@ type Chat = Awaited<ReturnType<typeof openChat>>;
 
 const NOW = Date.UTC(2026, 11, 25, 12);
 
-const type = (who: SeededUser, { conversationId }: Chat) =>
-	who.t.mutation(api.chat.typing.set, { conversationId });
+/** `ago` is how long it took to reach the server, or how wrong the phone's clock is. */
+const type = (who: SeededUser, { conversationId }: Chat, ago = 0) =>
+	who.t.mutation(api.chat.typing.set, {
+		conversationId,
+		typedAt: Date.now() - ago,
+	});
 
 /** What this person is told about the other one typing. */
 const shownTo = (who: SeededUser, { conversationId }: Chat) =>
@@ -57,30 +62,94 @@ describe("typing", () => {
 		expect(await shownTo(chat.xolacer, chat)).toBeNull();
 	});
 
-	it("lasts while they go on, writing no more than it has to", async () => {
+	it("lasts while they go on", async () => {
 		const chat = await openChat();
 		await type(chat.seeker, chat);
-		vi.setSystemTime(NOW + 500);
-		await type(chat.seeker, chat);
-		expect((await shownTo(chat.xolacer, chat))?.until).toBe(NOW + 5000);
 		vi.setSystemTime(NOW + 3000);
 		await type(chat.seeker, chat);
 		expect((await shownTo(chat.xolacer, chat))?.until).toBe(NOW + 8000);
 	});
 
-	it("stops as they send, while the message is still held", async () => {
+	it("isn't shown when it is told late, or by a phone whose clock is wrong, which gets the time", async () => {
 		const chat = await openChat();
-		const { conversationId, seeker, xolacer } = chat;
-		await type(seeker, chat);
-		await type(xolacer, chat);
-		await seeker.t.mutation(api.chat.messages.send, {
-			clientId: "a",
-			conversationId,
-			text: "Hi",
+		for (const ago of [3001, 60_000, -60_000, Number.NaN]) {
+			expect(await type(chat.seeker, chat, ago)).toBe(NOW);
+			expect(await shownTo(chat.xolacer, chat)).toBeNull();
+		}
+		await type(chat.seeker, chat, 3000);
+		expect((await shownTo(chat.xolacer, chat))?.until).toBe(NOW + 5000);
+	});
+
+	describe("when they send", () => {
+		let keys = 0;
+		/** They type at `NOW`, and send a second later. */
+		async function typedAndSent() {
+			const chat = await openChat();
+			await type(chat.seeker, chat);
+			vi.setSystemTime(NOW + 1000);
+			return { chat, itemId: await write(chat) };
+		}
+		async function write({ conversationId, seeker }: Chat) {
+			keys += 1;
+			const { itemId } = await seeker.t.mutation(api.chat.messages.send, {
+				clientId: `key-${keys}`,
+				conversationId,
+				text: "Hi",
+			});
+			return itemId;
+		}
+		const release = ({ root }: Chat, itemId: Id<"chat_items">) =>
+			root.run((ctx) => releaseMessage(ctx, itemId, Date.now()));
+		const until = async (chat: Chat) =>
+			(await shownTo(chat.xolacer, chat))?.until;
+
+		it("goes on until the message is let through, and ends with it", async () => {
+			const { chat, itemId } = await typedAndSent();
+			await type(chat.xolacer, chat);
+			expect(await until(chat)).toBe(NOW + 5000);
+			await release(chat, itemId);
+			expect(await until(chat)).toBeUndefined();
+			// The other person's own typing goes on.
+			expect(await shownTo(chat.seeker, chat)).not.toBeNull();
 		});
-		expect(await shownTo(xolacer, chat)).toBeNull();
-		// The other person's own typing goes on.
-		expect(await shownTo(seeker, chat)).not.toBeNull();
+
+		it("runs out by itself when the message is blocked, as if they had stopped", async () => {
+			const { chat, itemId } = await typedAndSent();
+			await chat.root.run((ctx) => blockMessage(ctx, itemId, "threat"));
+			expect(await until(chat)).toBe(NOW + 5000);
+			vi.setSystemTime(NOW + 5000);
+			expect(await until(chat)).toBeUndefined();
+		});
+
+		it("doesn't come back when the message is let through after it ran out", async () => {
+			const { chat, itemId } = await typedAndSent();
+			vi.setSystemTime(NOW + 20_000);
+			await release(chat, itemId);
+			expect(await until(chat)).toBeUndefined();
+		});
+
+		it("goes on past the message once they type again, and then runs out", async () => {
+			const { chat, itemId } = await typedAndSent();
+			vi.setSystemTime(NOW + 1200);
+			await type(chat.seeker, chat);
+			vi.setSystemTime(NOW + 1500);
+			await release(chat, itemId);
+			expect(await until(chat)).toBe(NOW + 6200);
+			vi.setSystemTime(NOW + 6200);
+			expect(await until(chat)).toBeUndefined();
+		});
+
+		it("ends with the message sent after it, not with an earlier one", async () => {
+			const { chat, itemId: first } = await typedAndSent();
+			vi.setSystemTime(NOW + 1200);
+			await type(chat.seeker, chat);
+			vi.setSystemTime(NOW + 1400);
+			const second = await write(chat);
+			await release(chat, first);
+			expect(await until(chat)).toBe(NOW + 6200);
+			await release(chat, second);
+			expect(await until(chat)).toBeUndefined();
+		});
 	});
 
 	const restrict = (who: "seeker" | "xolacer") => (chat: Chat) =>

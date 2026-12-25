@@ -1,6 +1,7 @@
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { loadConversation, textOf } from "./timeline";
+import { endTypingOf } from "./typing";
 import { countForOthers } from "./unread";
 
 type Item = Doc<"chat_items">;
@@ -38,6 +39,14 @@ export async function releaseMessage(
 		revision: conversation.revision + 1,
 	});
 	await countForOthers(ctx, item, conversation);
+	const { authorProfileId, conversationId, createdAt } = item;
+	if (authorProfileId) {
+		await endTypingOf(
+			ctx,
+			{ conversationId, profileId: authorProfileId },
+			createdAt
+		);
+	}
 	return true;
 }
 

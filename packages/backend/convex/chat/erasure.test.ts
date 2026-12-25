@@ -76,7 +76,10 @@ describe("deleting an account", () => {
 			[xolacer, conversationId],
 			[wren, other.conversationId],
 		] as const) {
-			await who.t.mutation(api.chat.typing.set, { conversationId: id });
+			await who.t.mutation(api.chat.typing.set, {
+				conversationId: id,
+				typedAt: Date.now(),
+			});
 		}
 		// Every message's check, so each has its verdicts.
 		await vi.advanceTimersByTimeAsync(1000);

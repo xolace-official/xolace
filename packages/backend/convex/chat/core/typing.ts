@@ -8,13 +8,8 @@ import type { MutationCtx, QueryCtx } from "../../_generated/server";
 
 type Typist = Pick<Doc<"chat_members">, "conversationId" | "profileId">;
 
-/** How long typing shows after it was last written. */
+/** How long typing shows after it was last written, which is always this long before `until`. */
 const TYPING_MS = 5000;
-/**
- * The app writes every 3 seconds. A write sooner than this after the last changes nothing:
- * under 3 seconds, so one that the network brings a little early still counts.
- */
-const REWRITE_AFTER_MS = 2000;
 
 const rowOf = (ctx: QueryCtx, { conversationId, profileId }: Typist) =>
 	ctx.db
@@ -31,17 +26,25 @@ export async function startTyping(
 ): Promise<void> {
 	const until = now + TYPING_MS;
 	const row = await rowOf(ctx, { conversationId, profileId });
-	if (!row) {
-		await ctx.db.insert("chat_typing", { conversationId, profileId, until });
-	} else if (until - row.until >= REWRITE_AFTER_MS) {
+	if (row) {
 		await ctx.db.patch("chat_typing", row._id, { until });
+	} else {
+		await ctx.db.insert("chat_typing", { conversationId, profileId, until });
 	}
 }
 
-/** In the mutation that writes their message, so typing stops as it is sent, held or not. */
-export async function stopTyping(ctx: MutationCtx, who: Typist): Promise<void> {
+/**
+ * In the mutation that lets their message through, never the one that sends it: typing that
+ * stopped with no message after it would tell the other person that one is held or blocked.
+ * What they typed since they sent it, at `sentAt`, goes on showing.
+ */
+export async function endTypingOf(
+	ctx: MutationCtx,
+	who: Typist,
+	sentAt: number
+): Promise<void> {
 	const row = await rowOf(ctx, who);
-	if (row) {
+	if (row && row.until - TYPING_MS <= sentAt) {
 		await ctx.db.delete("chat_typing", row._id);
 	}
 }

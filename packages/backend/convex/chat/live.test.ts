@@ -51,7 +51,7 @@ const CALLS: Record<
 	"typing.get": (t, { conversationId }) =>
 		t.query(api.chat.typing.get, { conversationId }),
 	"typing.set": (t, { conversationId }) =>
-		t.mutation(api.chat.typing.set, { conversationId }),
+		t.mutation(api.chat.typing.set, { conversationId, typedAt: 0 }),
 };
 
 const modules = import.meta.glob<Record<string, unknown>>(

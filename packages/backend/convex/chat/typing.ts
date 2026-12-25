@@ -16,21 +16,34 @@ const canType = async (ctx: QueryCtx, membership: Membership, now: number) =>
 	(await composerOf(ctx, membership, now)).state === "can_send";
 
 /**
- * The caller is typing. The app calls it at most every 3 seconds while they do; sending
- * ends it, and otherwise it runs out. Where they can't write it does nothing, not refuse:
- * the composer already says why.
+ * How long ago they may have typed. A phone that lost its connection tells once it is back,
+ * and the app says it again every 3 seconds anyway.
+ */
+const LATE_MS = 3000;
+
+/**
+ * The caller typed, at `typedAt` by the server's clock as far as their phone can tell. The
+ * app calls it at most every 3 seconds while they do. It ends with their message, once that
+ * is let through, and otherwise runs out. Where they can't write it does nothing, not refuse:
+ * the composer already says why. Answers the time, which corrects a phone whose clock is wrong.
  */
 export const set = mutation({
-	args: { conversationId: v.id("chat_conversations") },
-	handler: async (ctx, { conversationId }) => {
+	args: {
+		conversationId: v.id("chat_conversations"),
+		typedAt: v.number(),
+	},
+	handler: async (ctx, { conversationId, typedAt }) => {
 		const { membership } = await requireMembership(ctx, conversationId);
 		const now = Date.now();
-		if (await canType(ctx, membership, now)) {
+		if (
+			Math.abs(now - typedAt) <= LATE_MS &&
+			(await canType(ctx, membership, now))
+		) {
 			await startTyping(ctx, membership.member, now);
 		}
-		return null;
+		return now;
 	},
-	returns: v.null(),
+	returns: v.number(),
 });
 
 /**
