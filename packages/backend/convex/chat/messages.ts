@@ -6,7 +6,8 @@ import { itemStateValidator } from "./validators";
 
 /**
  * Sends a message. It is released at once: the check before delivery (ADR 0017)
- * takes the release's place in #1298.
+ * takes the release's place in #1298. What `send` refuses, and answering a retried
+ * `clientId` once, come in #1297.
  */
 export const send = mutation({
 	args: {

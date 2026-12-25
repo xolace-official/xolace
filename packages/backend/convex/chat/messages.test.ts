@@ -10,6 +10,8 @@ vi.mock("../lib/aggregates", () => aggregatesMock());
 
 type ConversationId = Id<"chat_conversations">;
 
+/** The most rows Connect gets. */
+const INBOX_LIMIT = 200;
 const FIRST_PAGE = { cursor: null, numItems: 20 };
 
 const send = (who: SeededUser, conversationId: ConversationId, text: string) =>
@@ -65,6 +67,20 @@ describe("a message", () => {
 			(await who.t.query(api.chat.reads.inbox, {}))[0]?.lastItem?.clientId;
 		expect(await keyFor(seeker)).toBe("client-Hi");
 		expect(await keyFor(xolacer)).toBeUndefined();
+	});
+
+	it("brings an old conversation back into a full inbox", async () => {
+		vi.useFakeTimers({ toFake: ["Date"] });
+		const oldest = await openChat();
+		for (let n = 0; n < INBOX_LIMIT; n++) {
+			await openChat(oldest);
+		}
+		vi.advanceTimersByTime(1000);
+		await send(oldest.xolacer, oldest.conversationId, "Still here?");
+
+		const inbox = await oldest.seeker.t.query(api.chat.reads.inbox, {});
+		expect(inbox).toHaveLength(INBOX_LIMIT);
+		expect(inbox[0]?.conversationId).toBe(oldest.conversationId);
 	});
 
 	it("moves its conversation to the top of the inbox, with the message as its preview", async () => {

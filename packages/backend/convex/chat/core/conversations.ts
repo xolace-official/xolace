@@ -67,21 +67,22 @@ export async function membershipOf(
 	return conversation && canRead(member) ? { conversation, member } : null;
 }
 
-/** The newest `limit` conversations this person is in, latest item first. */
+/**
+ * The `limit` conversations of this person's with the latest items, latest first. Reads
+ * every one they are in: the order is the conversation's, not the membership's.
+ */
 export async function membershipsOf(
 	ctx: QueryCtx,
 	profileId: Id<"emotional_profiles">,
 	limit: number
 ): Promise<Membership[]> {
-	const members = await ctx.db
+	const members = ctx.db
 		.query("chat_members")
 		.withIndex("by_profile_and_state", (q) =>
 			q.eq("profileId", profileId).eq("state", "active")
-		)
-		.order("desc")
-		.take(limit);
+		);
 	const memberships: Membership[] = [];
-	for (const member of members) {
+	for await (const member of members) {
 		const conversation = await ctx.db.get(
 			"chat_conversations",
 			member.conversationId
@@ -90,9 +91,9 @@ export async function membershipsOf(
 			memberships.push({ conversation, member });
 		}
 	}
-	return memberships.sort(
-		(a, b) => b.conversation.lastItemAt - a.conversation.lastItemAt
-	);
+	return memberships
+		.sort((a, b) => b.conversation.lastItemAt - a.conversation.lastItemAt)
+		.slice(0, limit);
 }
 
 /** The other person in a one-to-one conversation. */
