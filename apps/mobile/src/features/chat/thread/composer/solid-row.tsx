@@ -7,7 +7,7 @@ import { useTokenColor } from "@/lib/use-token-color";
 import { COPY } from "../../copy";
 import { SolidPill } from "../solid-pill";
 import type { ComposerRowProps } from "./composer-row-props";
-import { type Change, lastSend, leftInField, NOTHING_SENT } from "./draft";
+import { type Change, plainDraft } from "./draft";
 
 /** About six lines. */
 const TALLEST = 150;
@@ -31,37 +31,25 @@ export function SolidRow({
 	const maxHeight = measured === value ? TALLEST : TALLEST + 1;
 	// biome-ignore lint/plugin/no-unreasoned-effect: the second layout can only follow the first commit.
 	useLayoutEffect(() => setMeasured(value), [value]);
-	const draft = useRef("");
-	const last = useRef(NOTHING_SENT);
-	const hold = (text: string) => {
-		draft.current = text;
+	const [draft] = useState(plainDraft);
+	const liftedAt = useRef(0);
+	const show = (text: string) => {
 		setValue(text);
 		onChange(text);
 	};
 	const change = (made: Change) => {
-		const left = leftInField(last.current, made);
-		// A trimmed field is cleared again; an untrimmed one shows that the clear has taken.
-		last.current =
-			left === made.text
-				? NOTHING_SENT
-				: { clearedAt: performance.now(), sent: last.current.sent };
-		hold(left);
+		show(draft.changed(made));
 		setMeasured(made.text);
 	};
 	useImperativeHandle(field, () => ({
 		setText: (text) => {
-			// What goes back is the sent text, so the next key press must not trim it.
-			last.current = NOTHING_SENT;
-			hold(text);
+			draft.put(text);
+			show(text);
 		},
 		takeOut: () => {
-			const sent = draft.current;
-			last.current = lastSend(last.current, {
-				clearedAt: performance.now(),
-				sent,
-			});
-			hold("");
-			return Promise.resolve(sent);
+			const message = draft.takeOut(liftedAt.current);
+			show("");
+			return message;
 		},
 	}));
 	return (
@@ -89,7 +77,11 @@ export function SolidRow({
 				disabled={!canSend}
 				fill={canSend ? "accent" : "secondary"}
 				hitSlop={6}
-				onPress={onSend}
+				onPress={({ nativeEvent }) => {
+					// A screen reader's press carries no time.
+					liftedAt.current = nativeEvent.timestamp || performance.now();
+					onSend();
+				}}
 				testID="chat-send"
 			>
 				<Icon color={canSend ? onAccent : muted} name={SEND} size={18} />

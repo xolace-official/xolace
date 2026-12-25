@@ -1,5 +1,11 @@
-import { describe, expect, it } from "vitest";
-import { draftAfterFailure, lastSend, leftInField, takenAt } from "./draft";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+	draftAfterFailure,
+	lastSend,
+	leftInField,
+	plainDraft,
+	takenAt,
+} from "./draft";
 
 describe("the field after a send", () => {
 	const CLEARED = 10_000;
@@ -71,5 +77,69 @@ describe("taking a message out of the field", () => {
 
 	it("sends nothing from a field that was never typed in", () => {
 		expect(takenAt([], 5)).toEqual({ left: [{ at: 5, text: "" }], sent: "" });
+	});
+});
+
+describe("the plain field, where iOS puts its highlighted correction in as Send is let go", () => {
+	beforeEach(() => vi.useFakeTimers({ now: 0 }));
+	afterEach(() => vi.useRealTimers());
+
+	/** A field holding `text`, 10 s in, and what each message went out as, in order. */
+	const holding = (text: string) => {
+		vi.advanceTimersByTime(10_000);
+		const draft = plainDraft();
+		const out: string[] = [];
+		const type = (next: string, after = 0) =>
+			draft.changed({ madeAt: performance.now() + after, text: next });
+		const press = (liftedAt = performance.now()) =>
+			draft.takeOut(liftedAt).then((sent) => out.push(sent));
+		type(text);
+		return { draft, out, press, type };
+	};
+
+	it("sends the corrected word and leaves nothing", async () => {
+		const { out, press, type } = holding("I left becaus");
+		press();
+		await vi.advanceTimersByTimeAsync(31);
+		expect(type("I left because", -21)).toBe("");
+		await vi.advanceTimersByTimeAsync(19);
+		expect(out).toEqual(["I left because"]);
+	});
+
+	it("leaves a key pressed after Send in the field, corrected word or not", async () => {
+		const { out, press, type } = holding("Becuase");
+		press();
+		type("Because", 10);
+		expect(type("Becausey", 45)).toBe("y");
+		await vi.advanceTimersByTimeAsync(60);
+		expect(out).toEqual(["Because"]);
+	});
+
+	it("goes by when the finger lifted, however late Send is heard", async () => {
+		const { out, press, type } = holding("Hello");
+		press(performance.now() - 300);
+		expect(type("Helloy", -200)).toBe("y");
+		await vi.advanceTimersByTimeAsync(0);
+		expect(out).toEqual(["Hello"]);
+	});
+
+	it("sends once when Send is tapped twice during the wait", async () => {
+		const { out, press, type } = holding("Becuase");
+		press();
+		press();
+		expect(type("Because", 10)).toBe("");
+		await vi.advanceTimersByTimeAsync(60);
+		expect(out.filter(Boolean)).toEqual(["Because"]);
+	});
+
+	it("sends both messages, in order, when a second one is sent during the wait", async () => {
+		const { out, press, type } = holding("Hello");
+		press(performance.now() - 40);
+		expect(type("Helloyuo", -5)).toBe("yuo");
+		press();
+		// The first message is still in the native field when the second one is corrected.
+		expect(type("Helloyou", 10)).toBe("");
+		await vi.advanceTimersByTimeAsync(60);
+		expect(out).toEqual(["Hello", "you"]);
 	});
 });
