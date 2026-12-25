@@ -61,6 +61,8 @@ export const xolacersTables = {
 				v.literal("xolacer_left")
 			)
 		),
+		/** The chat's conversation in the core, from its first accept (ADR 0015). */
+		conversationId: v.optional(v.id("chat_conversations")),
 		declinedAt: v.optional(v.number()),
 
 		deletedByUser: v.optional(v.boolean()),

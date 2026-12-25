@@ -95,6 +95,9 @@ describe("lib/shared, the values every client bundles", () => {
 			  "DICTATION_MAX_TAKE_MS": 180000,
 			  "DISPLAY_NAME_MAX_CODE_POINTS": 30,
 			  "ERROR_CODES": {
+			    "chatNotFound": "chat_not_found",
+			    "chatNotLive": "not_live",
+			    "chatRequestGone": "chat_request_gone",
 			    "giftAlreadyClaimed": "gift_already_claimed",
 			    "giftCancelled": "gift_cancelled",
 			    "giftCodeUnknown": "gift_code_unknown",

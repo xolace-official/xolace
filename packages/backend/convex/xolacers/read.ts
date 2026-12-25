@@ -156,3 +156,13 @@ export async function catalogAvatar(
 		.unique();
 	return avatar?.url;
 }
+
+/** The picture the other side of a Xolacer chat sees for this member. */
+export async function memberAvatar(
+	ctx: QueryCtx,
+	member: Pick<Doc<"chat_members">, "profileId" | "role">
+) {
+	return member.role === "xolacer"
+		? (await getXolacerProfileByProfileId(ctx, member.profileId))?.photoUrl
+		: await catalogAvatar(ctx, member.profileId);
+}

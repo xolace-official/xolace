@@ -1,0 +1,86 @@
+// @vitest-environment edge-runtime
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { api } from "../_generated/api";
+import { expectCode, openChat, requestedPair } from "../test/fixtures.helpers";
+import type { SeededUser } from "../test/harness.helpers";
+import { aggregatesMock } from "../test/mocks.helpers";
+
+vi.mock("../lib/aggregates", () => aggregatesMock());
+
+type Chat = Awaited<ReturnType<typeof openChat>>;
+
+/** A valid call to each public function in `convex/chat/`, `status` apart. */
+const CALLS: Record<
+	string,
+	(t: SeededUser["t"], chat: Chat) => Promise<unknown>
+> = {
+	"messages.send": (t, { conversationId }) =>
+		t.mutation(api.chat.messages.send, {
+			clientId: "c1",
+			conversationId,
+			text: "Hi",
+		}),
+	"reads.inbox": (t) => t.query(api.chat.reads.inbox, {}),
+	"reads.items": (t, { conversationId }) =>
+		t.query(api.chat.reads.items, {
+			conversationId,
+			paginationOpts: { cursor: null, numItems: 10 },
+		}),
+	"reads.thread": (t, { conversationId }) =>
+		t.query(api.chat.reads.thread, { conversationId }),
+};
+
+const modules = import.meta.glob<Record<string, unknown>>(
+	["./*.ts", "!./*.test.ts"],
+	{ eager: true }
+);
+
+const publicFunctions = Object.entries(modules).flatMap(([file, module]) =>
+	Object.entries(module)
+		.filter(([, fn]) => (fn as { isPublic?: boolean }).isPublic)
+		.map(([name]) => `${file.slice("./".length, -".ts".length)}.${name}`)
+);
+
+beforeEach(() => {
+	vi.stubEnv("CHAT_V1_LIVE", "true");
+	return () => vi.unstubAllEnvs();
+});
+
+describe("the CHAT_V1_LIVE switch", () => {
+	it("is checked below for every public chat function", () => {
+		expect(publicFunctions.sort()).toEqual(
+			["reads.status", ...Object.keys(CALLS)].sort()
+		);
+	});
+
+	it("off, refuses everything but status with not_live, and on lets it through", async () => {
+		const chat = await openChat();
+		const { t } = chat.seeker;
+		for (const call of Object.values(CALLS)) {
+			await call(t, chat);
+		}
+		expect(await t.query(api.chat.reads.status, {})).toEqual({ live: true });
+
+		vi.stubEnv("CHAT_V1_LIVE", "false");
+
+		for (const call of Object.values(CALLS)) {
+			await expectCode(() => call(t, chat), "not_live");
+		}
+		expect(await t.query(api.chat.reads.status, {})).toEqual({ live: false });
+	});
+
+	it("off, leaves a request unaccepted: an old build couldn't open the chat", async () => {
+		const { requestId, seeker, xolacer } = await requestedPair();
+		vi.stubEnv("CHAT_V1_LIVE", "");
+
+		await expectCode(
+			() => xolacer.t.mutation(api.xolacers.requests.accept, { requestId }),
+			"not_live"
+		);
+		expect(
+			await seeker.root.run((ctx) =>
+				ctx.db.get("xolacer_conversations", requestId)
+			)
+		).toMatchObject({ status: "requested" });
+	});
+});

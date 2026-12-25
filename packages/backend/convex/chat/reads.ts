@@ -1,0 +1,137 @@
+import {
+	paginationOptsValidator,
+	paginationResultValidator,
+} from "convex/server";
+import { type Infer, v } from "convex/values";
+import { type QueryCtx, query } from "../_generated/server";
+import { memberAvatar } from "../xolacers/read";
+import {
+	counterpartOf,
+	type Membership,
+	membershipOf,
+	membershipsOf,
+} from "./core/conversations";
+import { lastItemFor, pageFor } from "./core/timeline";
+import { chatLive, requireChat, requireMembership } from "./live";
+import {
+	conversationKindValidator,
+	conversationStatusValidator,
+} from "./validators";
+import { itemView, itemViewValidator } from "./view";
+
+const INBOX_LIMIT = 200;
+
+const counterpartValidator = v.object({
+	avatarUrl: v.optional(v.string()),
+	nameShown: v.string(),
+});
+
+async function counterpartView(
+	ctx: QueryCtx,
+	membership: Membership
+): Promise<Infer<typeof counterpartValidator> | null> {
+	const counterpart = await counterpartOf(ctx, membership);
+	return (
+		counterpart && {
+			avatarUrl: await memberAvatar(ctx, counterpart),
+			nameShown: counterpart.nameShown,
+		}
+	);
+}
+
+export const status = query({
+	args: {},
+	handler: () => ({ live: chatLive() }),
+	returns: v.object({ live: v.boolean() }),
+});
+
+const headerFields = {
+	conversationId: v.id("chat_conversations"),
+	counterpart: v.union(v.null(), counterpartValidator),
+	kind: conversationKindValidator,
+	revision: v.number(),
+	status: conversationStatusValidator,
+};
+
+const inboxRowValidator = v.object({
+	...headerFields,
+	lastItem: v.union(v.null(), itemViewValidator),
+	lastItemAt: v.number(),
+});
+
+async function headerOf(ctx: QueryCtx, membership: Membership) {
+	const { conversation } = membership;
+	return {
+		conversationId: conversation._id,
+		counterpart: await counterpartView(ctx, membership),
+		kind: conversation.kind,
+		revision: conversation.revision,
+		status: conversation.status,
+	};
+}
+
+/** Connect's rows, the latest first. */
+export const inbox = query({
+	args: {},
+	handler: async (ctx) => {
+		const { profile } = await requireChat(ctx);
+		const rows: Infer<typeof inboxRowValidator>[] = [];
+		for (const membership of await membershipsOf(
+			ctx,
+			profile._id,
+			INBOX_LIMIT
+		)) {
+			const lastItem = await lastItemFor(ctx, membership);
+			rows.push({
+				...(await headerOf(ctx, membership)),
+				lastItem: lastItem && itemView(lastItem, profile._id),
+				lastItemAt: membership.conversation.lastItemAt,
+			});
+		}
+		return rows;
+	},
+	returns: v.array(inboxRowValidator),
+});
+
+/** One conversation's header and composer. Null when it isn't the caller's to open. */
+export const thread = query({
+	args: { conversationId: v.id("chat_conversations") },
+	handler: async (ctx, { conversationId }) => {
+		const { profile } = await requireChat(ctx);
+		const membership = await membershipOf(ctx, conversationId, profile._id);
+		return (
+			membership && {
+				...(await headerOf(ctx, membership)),
+				composer: { state: "can_send" as const },
+			}
+		);
+	},
+	returns: v.union(
+		v.null(),
+		v.object({
+			...headerFields,
+			/** The other states (plan §2.4) come with the rules that refuse a send (#1297). */
+			composer: v.object({ state: v.literal("can_send") }),
+		})
+	),
+});
+
+/** The timeline, newest first. */
+export const items = query({
+	args: {
+		conversationId: v.id("chat_conversations"),
+		paginationOpts: paginationOptsValidator,
+	},
+	handler: async (ctx, { conversationId, paginationOpts }) => {
+		const { membership, profile } = await requireMembership(
+			ctx,
+			conversationId
+		);
+		const result = await pageFor(ctx, membership, paginationOpts);
+		return {
+			...result,
+			page: result.page.map((item) => itemView(item, profile._id)),
+		};
+	},
+	returns: paginationResultValidator(itemViewValidator),
+});

@@ -1,0 +1,139 @@
+import { defineTable } from "convex/server";
+import { v } from "convex/values";
+import {
+	conversationKindValidator,
+	conversationStatusValidator,
+	itemAuthorValidator,
+	itemPartValidator,
+	itemStateValidator,
+	itemTypeValidator,
+	memberRoleValidator,
+	timelineEventValidator,
+} from "./validators";
+
+/**
+ * The conversation core's tables (`docs/plan/chat-v1.md` §1.1). Only `chat/core/`
+ * reads or writes them (ADR 0018, `boundary.test.ts`). The plan's other `chat_*`
+ * tables, `chat_items.card`, and the `reportId` on a lock or a hide arrive with the
+ * tickets that first write them.
+ */
+
+export const chatTables = {
+	chat_conversations: defineTable({
+		closedAt: v.optional(v.number()),
+		closesAt: v.optional(v.number()),
+		createdAt: v.number(),
+		edgeJobId: v.optional(v.id("_scheduled_functions")),
+		/** Only widens: an old build shows a kind it doesn't know as "Update Xolace". */
+		kind: conversationKindValidator,
+		/** Time of the last released item: inbox order and the quiet-rest sweep. */
+		lastItemAt: v.number(),
+		/** Released messages so far: the unread ordinal. */
+		lastOrdinal: v.number(),
+		/** Server order, assigned when an item is written, pending included. */
+		lastSeq: v.number(),
+		/** The moderation lock, beside `status` so a takedown never overwrites it. */
+		lock: v.optional(v.object({ at: v.number() })),
+		openedAt: v.optional(v.number()),
+		opensAt: v.optional(v.number()),
+		postingPolicy: v.union(
+			v.literal("members"),
+			v.literal("staff_only"),
+			v.literal("facilitator_only")
+		),
+		retainUntil: v.optional(v.number()),
+		/** Bumped by any change a cached window must see: the offline catch-up key. */
+		revision: v.number(),
+		/** The gate. Why it rested or closed is in the kind's own row (ADR 0015). */
+		status: conversationStatusValidator,
+	})
+		.index("by_kind_status_and_lastItemAt", ["kind", "status", "lastItemAt"])
+		.index("by_status_and_closesAt", ["status", "closesAt"])
+		.index("by_status_and_opensAt", ["status", "opensAt"]),
+
+	chat_items: defineTable({
+		/** Absent: everyone. Set: this member only. */
+		audience: v.optional(v.id("emotional_profiles")),
+		author: itemAuthorValidator,
+		/** Flat copy of a member author, for the indexes. */
+		authorProfileId: v.optional(v.id("emotional_profiles")),
+		blockReason: v.optional(
+			v.union(
+				v.literal("contact_details"),
+				v.literal("sexual_content"),
+				v.literal("threat"),
+				v.literal("violence"),
+				v.literal("minors"),
+				v.literal("other")
+			)
+		),
+		/** The device's idempotency key. */
+		clientId: v.optional(v.string()),
+		conversationId: v.id("chat_conversations"),
+		createdAt: v.number(),
+		/** Its author's tombstone. */
+		deletedAt: v.optional(v.number()),
+		editedAt: v.optional(v.number()),
+		event: v.optional(timelineEventValidator),
+		/** What a build shows for an item or part it doesn't know. */
+		fallbackText: v.string(),
+		/** Xolace's "removed by Xolace" tombstone. */
+		hidden: v.optional(v.object({ at: v.number() })),
+		/** The conversation's `lastOrdinal` once this item released. */
+		ordinal: v.optional(v.number()),
+		parts: v.array(itemPartValidator),
+		quoteOf: v.optional(v.id("chat_items")),
+		releasedAt: v.optional(v.number()),
+		schemaVersion: v.number(),
+		seq: v.number(),
+		state: itemStateValidator,
+		type: itemTypeValidator,
+		viewOnce: v.optional(v.boolean()),
+	})
+		.index("by_author_and_createdAt", ["authorProfileId", "createdAt"])
+		.index("by_conversation_and_seq", ["conversationId", "seq"])
+		.index("by_conversation_author_and_clientId", [
+			"conversationId",
+			"authorProfileId",
+			"clientId",
+		])
+		.index("by_quote", ["quoteOf"])
+		.index("by_state_and_createdAt", ["state", "createdAt"]),
+
+	chat_members: defineTable({
+		/** `none` reads as not a member: not found. */
+		access: v.union(
+			v.literal("read_write"),
+			v.literal("read_only"),
+			v.literal("none")
+		),
+		conversationId: v.id("chat_conversations"),
+		/** The first `seq` this member sees. */
+		joinedAtSeq: v.number(),
+		/** What others see them as. The core never reads a real name. */
+		nameShown: v.string(),
+		profileId: v.id("emotional_profiles"),
+		role: memberRoleValidator,
+		state: v.union(
+			v.literal("active"),
+			v.literal("left"),
+			v.literal("removed")
+		),
+	})
+		.index("by_conversation_and_profile", ["conversationId", "profileId"])
+		.index("by_profile_and_state", ["profileId", "state"]),
+
+	/** Apart from `chat_members`, so marking read never re-runs a roster read. */
+	chat_states: defineTable({
+		archivedAt: v.optional(v.number()),
+		conversationId: v.id("chat_conversations"),
+		lastPushedAt: v.optional(v.number()),
+		markedUnread: v.optional(v.boolean()),
+		mute: v.optional(v.object({ until: v.optional(v.number()) })),
+		profileId: v.id("emotional_profiles"),
+		readOrdinal: v.number(),
+		readSeq: v.number(),
+	})
+		.index("by_conversation_and_profile", ["conversationId", "profileId"])
+		.index("by_profile", ["profileId"]),
+};

@@ -5,6 +5,7 @@ import { ageTables } from "./age/tables";
 import { appVersionTables } from "./appVersion/tables";
 import { audioTables } from "./audio/tables";
 import { avatarsTables } from "./avatars/tables";
+import { chatTables } from "./chat/tables";
 import { cohortTables } from "./cohort/tables";
 import { compoundingTables } from "./compounding/tables";
 import { creditsTables } from "./credits/tables";
@@ -51,6 +52,7 @@ export default defineSchema({
 	...appVersionTables,
 	...audioTables,
 	...avatarsTables,
+	...chatTables,
 	...cohortTables,
 	...compoundingTables,
 	...creditsTables,

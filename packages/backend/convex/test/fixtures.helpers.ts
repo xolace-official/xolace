@@ -1,6 +1,6 @@
 import type { TestConvex } from "convex-test";
 import { expect } from "vitest";
-import { internal } from "../_generated/api";
+import { api, internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { ClassificationResult } from "../ai/providers/anthropic";
 import {
@@ -8,7 +8,7 @@ import {
 	type ModerationResult,
 } from "../ai/providers/moderation";
 import type schema from "../schema";
-import type { SeededUser } from "./harness.helpers";
+import { asNewUser, type SeededUser } from "./harness.helpers";
 
 type Root = TestConvex<typeof schema>;
 
@@ -188,6 +188,43 @@ export async function seedConversation(
 			xolacerProfileId: profileId,
 		})
 	);
+}
+
+/** A seeker's request waiting for a Xolacer, who knows them as "Camper AB12". */
+async function seedRequest(seeker: SeededUser, xolacer: SeededUser) {
+	return await seeker.root.run((ctx) =>
+		ctx.db.insert("xolacer_conversations", {
+			camperTag: "AB12",
+			requestedAt: Date.now(),
+			status: "requested",
+			userProfileId: seeker.profileId,
+			xolacerProfileId: xolacer.profileId,
+		})
+	);
+}
+
+/** A seeker, the Xolacer "River", and the request waiting between them. */
+export async function requestedPair() {
+	const seeker = await asNewUser(1);
+	const xolacer = await asNewUser(2, seeker.root);
+	await becomeXolacer(xolacer);
+	const requestId = await seedRequest(seeker, xolacer);
+	return { requestId, root: seeker.root, seeker, xolacer };
+}
+
+/** An accepted Xolacer chat, between a new pair unless given one. Needs `CHAT_V1_LIVE` on. */
+export async function openChat(pair?: {
+	seeker: SeededUser;
+	xolacer: SeededUser;
+}) {
+	const { requestId, seeker, xolacer } = pair
+		? { ...pair, requestId: await seedRequest(pair.seeker, pair.xolacer) }
+		: await requestedPair();
+	const conversationId = await xolacer.t.mutation(
+		api.xolacers.requests.accept,
+		{ requestId }
+	);
+	return { conversationId, root: seeker.root, seeker, xolacer };
 }
 
 export function classificationArgs(
