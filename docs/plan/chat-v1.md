@@ -124,13 +124,13 @@ Indexes: `by_conversation_and_profile`, `by_profile`.
 
 | Field | Type | Notes |
 |---|---|---|
-| `conversationId`, `seq` | | `seq` assigned at write, pending included |
+| `conversationId`, `seq` | | `seq` assigned at write, pending included; a private card takes its neighbour's |
 | `type` | `"message" \| "card" \| "event"` | |
 | `author` | `{ kind: "member", profileId } \| { kind: "facilitator", persona } \| { kind: "xolace", staffClerkUserId? }` | The staff member is kept for audit and never returned to a camper. `XOLACE_SYSTEM_USER_ID` goes |
 | `authorProfileId` | optional id | Flat copy of a member author, for the indexes below |
 | `state` | `"pending" \| "released" \| "blocked"` | Cards and timeline events are written `released`. The validator leaves room to add `scheduled` (with `sendAt`) later |
 | `blockReason` | optional `"contact_details" \| "sexual_content" \| "threat" \| "violence" \| "minors" \| "other"` | Shown only to the author |
-| `audience` | optional profile id | Absent: everyone. Set: one member only (a crisis card, a warning) |
+| `audience` | optional profile id | Absent: everyone. Set: one member only (a crisis card, a warning), beside another item at that item's `seq` (§5.3) |
 | `parts` | array of `{ type: "text", text, facets? }` | `facets`: `{ start, end, style, url? }[]`, optional. Announcements use them in v1 (`url` only on a `link` style); chat messages don't set them yet. The union widens to `audio`, `image`, `link`, `poll`, `sticker` when each is built; clients show `fallbackText` for any part they don't know |
 | `card` | optional, union by `kind` | v1 kinds: `crisis_resources`, `xolacer_crisis_guide` (how to respond, for the Xolacer), `safety_tips`, `warning`, `report_outcome`. Each has its own payload validator. v1 cards take no answers |
 | `event` | optional `{ kind, actorProfileId?, subjectProfileId?, reason? }` | v1 kinds: `accepted`, `asked_again`, `rested`, `picked_back_up`, `ended`. Drawn as text on the device, folded when consecutive |
@@ -143,7 +143,8 @@ Indexes: `by_conversation_and_profile`, `by_profile`.
 | `fallbackText`, `schemaVersion` | string, number | So an old build shows real text and never drops an item |
 | `createdAt`, `releasedAt` | | |
 
-Indexes: `by_conversation_and_seq`, `by_conversation_author_and_clientId`
+Indexes: `by_conversation_and_seq`, `by_conversation_audience_and_seq` (a page of what
+everyone shares, and one member's private cards), `by_conversation_author_and_clientId`
 (`conversationId`, `authorProfileId`, `clientId`), `by_quote` (`quoteOf`),
 `by_author_and_createdAt`, `by_state_and_createdAt` (the stuck-pending backstop),
 `by_conversation_state_and_seq` and `by_conversation_author_state_and_seq` (the last item each
@@ -469,9 +470,29 @@ When the classifier sees self-harm or crisis signals (at release or late):
   seeker never sees it;
 - at the `crisis` level, `escalation/events.raiseEscalation` writes an
   `escalation_events` row with source `chat`, emails `ESCALATION_ALERT_TO`, and places the
-  acute follow-up card, as sessions do. `elevated` gets the cards only. One escalation per
-  author per conversation per 24 hours (`sourceEventSince`). An escalation never unlocks
-  the conversation's text.
+  acute follow-up card, as sessions do. `elevated` gets the cards only. An escalation never
+  unlocks the conversation's text.
+
+The levels come from the check's scores, by the named thresholds in
+`chat/moderation/rules.ts`: `crisis` is the Decisions API's crisis question, or
+moderation's `self-harm/intent` at the bar sessions use, so a person at Xolace is still
+told when the Decisions API is down; any other self-harm signal is `elevated`.
+
+**Repeats.** Results land in any order and more than once, and change nothing already
+done. One person gets one card of each kind per conversation per 24 hours, and one
+escalation (matched on the event's `chatConversationId`). A `crisis` after an `elevated`
+within that time still escalates, with no second card. After 24 hours, a new signal brings
+all of it again.
+
+**A blocked message** (contact details block even in a crisis) still gets help: its author
+gets the `crisis_resources` card, and the `crisis` level escalates, even when that answer
+comes after the block. The Xolacer gets no guide card, which would tell them that a message
+they can't see exists. It comes once a message with a signal reaches them.
+
+**Private cards leave no trace.** They take the `seq` of the message they stand beside and
+move nothing: not `lastSeq`, `lastItemAt`, `revision` or unread. Neither inbox preview shows
+one, and none can be quoted. A page of the timeline reads them apart from what everyone
+shares, so nobody else's page changes.
 
 The cards' wording, and the `safety_tips` card's, is written in slice B6 and reviewed by
 the owner before the flip.

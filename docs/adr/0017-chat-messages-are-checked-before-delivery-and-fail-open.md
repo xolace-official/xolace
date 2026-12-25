@@ -24,9 +24,9 @@ Decided in [Moderation policy](https://github.com/xolace-official/xolace/issues/
 - A contact-detail regex hit, even in a message from someone in crisis (owner's decision, 25 December 2026). Its author sees why at once and can edit it; waiting for the crisis answer would hold up every block.
 - Moderation endpoint hits:
   - `sexual/minors` above its threshold;
-  - `harassment/threatening`, `violence` or `sexual`, but only at high confidence. The first two don't block when it also hears self-harm, which it can mistake for them; the Decisions API still can.
+  - `harassment/threatening`, `violence` or `sexual`, but only at high confidence. The first two don't block when it also hears self-harm, which it can mistake for them; the Decisions API still can. The faintest hint of self-harm (0.1) is enough for that, so if the Decisions API is then slow, fails or refuses, a message that moderation hears as a threat or violence goes through at 1.5s. The owner accepts that trade (25 December 2026): blocking someone in crisis is the worse mistake.
 - Any of the Decisions API's severe questions, if it answers within the 1.5s limit.
-- Self-harm and crisis signals **never** block, hide or open a report against the author. They show the author a private crisis-resources card. If the author is the seeker, the Xolacer gets a private card on how to respond. At the crisis level, the server also raises an escalation as sessions do: an `escalation_events` row with the source `chat`, the staff email, and an acute follow-up card. An escalation never unlocks the transcript.
+- Self-harm and crisis signals **never** block, hide or open a report against the author. They show the author a private crisis-resources card. If the author is the seeker, the Xolacer gets a private card on how to respond. At the crisis level, the server also raises an escalation as sessions do: an `escalation_events` row with the source `chat`, the staff email, and an acute follow-up card. An escalation never unlocks the transcript. A message blocked for its contact details still brings its author the card and the escalation, but the Xolacer gets no card, which would reveal that a hidden message exists.
 
 **After release**
 - A Decisions API answer that arrives after release still acts on the message:
