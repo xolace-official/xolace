@@ -391,9 +391,11 @@ question unanswered, can still block but never clears a message. If nothing deci
 
 **Checked again.** When the time is up and a check has failed, was lost or left a question
 open, the missing checks run again 15 seconds, 2 minutes and 15 minutes on, until each has
-answered in full. This is so an outage can't hide a crisis, so it covers a message blocked
-meanwhile too. An answer from then only leaves its verdict and brings help (§5.3): it never
-changes what was released.
+answered in full. So a short outage or a lost check doesn't hide a crisis, in a message
+blocked meanwhile either. An outage that outlasts the last try, about 17 minutes on, still
+can: nothing looks at the message after that, and staff aren't told it went unchecked. An
+answer from a recheck only leaves its verdict and brings help (§5.3): it never changes what
+was released.
 
 Self-harm and crisis signals **never** block, hide or report the author (§5.3). When
 moderation hears self-harm, its threat and violence scores don't block either: the

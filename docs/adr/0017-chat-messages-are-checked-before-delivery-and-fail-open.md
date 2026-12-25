@@ -18,7 +18,7 @@ Decided in [Moderation policy](https://github.com/xolace-official/xolace/issues/
   - OpenAI's Decisions API.
 - The check releases the message, or blocks it. A blocked message is shown only to its author, as "This message wasn't sent", with the reason and a way to edit it.
 - If nothing has decided within about 1.5s, a fallback releases the message (fail open).
-- A check that failed or was lost by then runs again, up to three times in about 17 minutes, so an outage can't hide a crisis. What it finds brings help and never changes what was released.
+- A check that failed or was lost by then runs again, up to three times in about 17 minutes, so a short outage doesn't hide a crisis. One that outlasts them still can: nothing looks at the message after the last. What a recheck finds brings help and never changes what was released.
 - Push and unread fire when a message is released, never when it is written.
 
 **What blocks**
