@@ -1,6 +1,7 @@
 import type { Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { preferencesRow } from "../preferences/row";
+import { blockedWithin } from "./core/blocks";
 import { counterpartOf, type Membership } from "./core/conversations";
 import { receiptOf } from "./core/unread";
 
@@ -21,18 +22,33 @@ export async function tellsReads(
 }
 
 /**
- * How far the other person of a one-to-one chat has read, in ordinals: never compare it with
- * `seq`. Ask `tellsReads` for the caller first; this asks it for the other person.
+ * What read receipts tell this person: ask it, for one of their chats, how far the other
+ * person has read, in ordinals (never compare it with `seq`). Undefined when either has them
+ * off, or nothing was read. The caller's own setting is read once, for a whole list of chats.
  */
-export async function theirReadOrdinal(
+export async function receiptsFor(
 	ctx: QueryCtx,
+	profileId: Id<"emotional_profiles">
+): Promise<(membership: Membership) => Promise<number | undefined>> {
+	const theyTell = await tellsReads(ctx, profileId);
+	return async (membership) => {
+		if (!theyTell || membership.conversation.kind !== "xolacer_chat") {
+			return;
+		}
+		const them = await counterpartOf(ctx, membership);
+		return them && (await tellsReads(ctx, them.profileId))
+			? await receiptOf(ctx, them)
+			: undefined;
+	};
+}
+
+/** Whether what this person reads now may ever be told to the other: not once either blocked. */
+export async function givesReceipt(
+	ctx: MutationCtx,
 	membership: Membership
-): Promise<number | undefined> {
-	if (membership.conversation.kind !== "xolacer_chat") {
-		return;
-	}
-	const them = await counterpartOf(ctx, membership);
-	return them && (await tellsReads(ctx, them.profileId))
-		? await receiptOf(ctx, them)
-		: undefined;
+): Promise<boolean> {
+	return (
+		(await tellsReads(ctx, membership.member.profileId)) &&
+		!(await blockedWithin(ctx, membership))
+	);
 }

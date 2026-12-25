@@ -6,7 +6,6 @@ import { type Infer, v } from "convex/values";
 import { mutation, type QueryCtx, query } from "../_generated/server";
 import { queryNowArg, serverNow } from "../lib/queryClock";
 import { memberAvatar } from "../xolacers/read";
-import { blockedWithin } from "./core/blocks";
 import {
 	conversationIdIn,
 	counterpartOf,
@@ -23,7 +22,7 @@ import {
 } from "./core/unread";
 import { chatLive, requireChat, requireMembership } from "./live";
 import { composerOf, composerValidator } from "./policy";
-import { tellsReads, theirReadOrdinal } from "./receipts";
+import { givesReceipt, receiptsFor } from "./receipts";
 import {
 	conversationKindValidator,
 	conversationStatusValidator,
@@ -92,7 +91,7 @@ export const inbox = query({
 	args: {},
 	handler: async (ctx) => {
 		const { profile } = await requireChat(ctx);
-		const receipts = await tellsReads(ctx, profile._id);
+		const theirReadOrdinal = await receiptsFor(ctx, profile._id);
 		const rows: Infer<typeof inboxRowValidator>[] = [];
 		for (const membership of await membershipsOf(
 			ctx,
@@ -109,10 +108,9 @@ export const inbox = query({
 				lastItem: lastItem && itemView(lastItem, profile._id),
 				lastItemAt: membership.conversation.lastItemAt,
 				lastItemRead:
-					receipts &&
 					own &&
 					lastItem.ordinal !== undefined &&
-					lastItem.ordinal <= ((await theirReadOrdinal(ctx, membership)) ?? 0),
+					lastItem.ordinal <= ((await theirReadOrdinal(membership)) ?? 0),
 			});
 		}
 		return rows;
@@ -149,9 +147,9 @@ export const thread = query({
 			membership && {
 				...(await headerOf(ctx, membership)),
 				composer: await composerOf(ctx, membership, serverNow()),
-				theirReadOrdinal: (await tellsReads(ctx, profile._id))
-					? await theirReadOrdinal(ctx, membership)
-					: undefined,
+				theirReadOrdinal: await (await receiptsFor(ctx, profile._id))(
+					membership
+				),
 			}
 		);
 	},
@@ -196,14 +194,9 @@ export const markRead = mutation({
 		throughItemId: v.id("chat_items"),
 	},
 	handler: async (ctx, { conversationId, throughItemId }) => {
-		const { membership, profile } = await requireMembership(
-			ctx,
-			conversationId
-		);
+		const { membership } = await requireMembership(ctx, conversationId);
 		await markReadThrough(ctx, membership, {
-			receipts:
-				(await tellsReads(ctx, profile._id)) &&
-				!(await blockedWithin(ctx, membership)),
+			receipts: await givesReceipt(ctx, membership),
 			throughItemId,
 		});
 		return null;
