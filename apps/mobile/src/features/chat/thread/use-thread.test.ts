@@ -519,10 +519,29 @@ describe("a card from Xolace, to a screen reader", () => {
 		]);
 	});
 
+	it("isn't said again when it came late, beside a message older than the newest", () => {
+		const items = [
+			message(5, false, "Ok", at(0, 21, 1)),
+			resources(mine, 17),
+			mine,
+		];
+		server.items = items;
+		const thread = open();
+		shows(thread, [message(6, false, "Still here", at(0, 21, 20)), ...items]);
+		expect(phone.announce).not.toHaveBeenCalled();
+	});
+
+	it("is said when it comes late, beside a message older than the newest", () => {
+		const reply = message(5, false, "Ok", at(0, 21, 1));
+		server.items = [reply, mine];
+		shows(open(), [reply, resources(mine, 17), mine]);
+		expect(phone.announce.mock.calls).toEqual([[SAID, { queue: true }]]);
+	});
+
 	it("isn't said when it was there as the chat opened, or came with older messages", () => {
 		server.items = [mine];
 		const thread = open();
-		shows(thread, [mine, resources(theirs, -30), theirs]);
+		shows(thread, [mine, resources(theirs, 17), theirs]);
 		expect(phone.announce).not.toHaveBeenCalled();
 		thread.unmount();
 		server.items = [resources(), mine];

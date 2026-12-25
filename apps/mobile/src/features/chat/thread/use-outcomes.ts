@@ -15,8 +15,8 @@ export function useOutcomes(
 	outgoing: Outgoing[]
 ) {
 	const checking = useRef(new Set<string>());
-	/** When the newest item there as the thread opened was written. */
-	const openedAt = useRef<number | null>(null);
+	/** The oldest message loaded so far: a card from before it came with older messages. */
+	const loadedFrom = useRef(Number.POSITIVE_INFINITY);
 	const told = useRef(new Set<string>());
 	// biome-ignore lint/plugin/no-unreasoned-effect: a haptic and an announcement when the server settles a message.
 	useEffect(() => {
@@ -39,28 +39,24 @@ export function useOutcomes(
 	}, [items, outgoing]);
 	// biome-ignore lint/plugin/no-unreasoned-effect: an announcement when a card arrives, in its own effect after the one above so a block is said first.
 	useEffect(() => {
-		const newest = items?.[0];
-		if (!(items && newest)) {
-			return;
+		const from = loadedFrom.current;
+		loadedFrom.current = items?.at(-1)?.seq ?? from;
+		let arrived = false;
+		for (const item of items ?? []) {
+			if (item.card && !told.current.has(item.itemId)) {
+				const wasThere = item.seq < from;
+				if (wasThere || !isBesidePending(item, items)) {
+					told.current.add(item.itemId);
+					arrived = arrived || !wasThere;
+				}
+			}
 		}
-		openedAt.current = openedAt.current ?? newest.createdAt;
-		const cards = cardsSince(items, openedAt.current).filter(
-			({ itemId }) => !told.current.has(itemId)
-		);
-		if (cards.length > 0) {
+		if (arrived) {
 			announce(COPY.card.arrived, { queue: true });
-		}
-		for (const { itemId } of cards) {
-			told.current.add(itemId);
 		}
 	}, [items]);
 }
 
-/** Cards that came after `openedAt`, but for one whose message is still being checked. */
-const cardsSince = (items: TimelineItem[], openedAt: number) =>
-	items.filter(
-		({ card, createdAt, seq }) =>
-			card &&
-			createdAt > openedAt &&
-			!items.some((item) => item.seq === seq && item.state === "pending")
-	);
+/** Whether a card's message is still being checked, so its block may yet be said. */
+const isBesidePending = ({ seq }: TimelineItem, items: TimelineItem[] = []) =>
+	items.some((item) => item.seq === seq && item.state === "pending");
