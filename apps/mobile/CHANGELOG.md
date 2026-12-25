@@ -20,6 +20,7 @@ All notable changes to Xolace are documented here.
 
 ### Fixed
 
+- **Crisis lines that didn't connect** — Get help now and the crisis cards had numbers that were wrong, retired or missing a digit, in Canada, France, Germany, Kenya, Nigeria, South Africa, the UK and the US.
 - **Need help now? buttons** — Call, the emergency number, Text, Mail and Open showed "Unable to open dialer. Please dial manually." on every phone, since 1.17.0. Lantern's "share your story" button copied the address instead of opening a mail app (#1144).
 - **First-run crash** — tapping a mood card on the Promise screen crashed the app (#1149).
 - **Today failing to load** — on phones whose locale doesn't give `YYYY-MM-DD` for `en-CA`, Coming back sent a bad day and Today failed on every launch (#1150).
