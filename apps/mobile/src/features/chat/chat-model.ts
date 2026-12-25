@@ -17,7 +17,7 @@ export interface ChatRow {
 	id: string;
 	name: string;
 	preview: string;
-	/** Absent once read. One they only marked unread has no `count`: a dot. */
+	/** Absent once read. One they marked unread, or that ended unread, has no `count`: a dot. */
 	unread?: { count?: string; spoken: string };
 }
 

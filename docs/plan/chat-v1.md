@@ -116,7 +116,7 @@ mark-read never re-runs roster reads (ADR 0015).
 | `unread` | optional number | Others' messages released past `readOrdinal`, up to 100 (§4). Absent: none |
 | `mute` | optional `{ until? }` | No `until` means until turned back on |
 | `archivedAt` | optional number | Shown archived until a released message from someone else arrives after it. Messages release only while the conversation is open, so `rested` and `ended` events never bring it back. Never rewritten on new activity |
-| `markedUnread` | optional boolean | Set by swipe-right "unread"; cleared by `markRead`. Shows the row as unread with no count |
+| `markedUnread` | optional boolean | Set by swipe-right "unread", and as a chat ends with something unread (§4); cleared by `markRead`. Shows the row as unread with no count |
 | `lastPushedAt` | optional number | The 2-minute push window, per person per conversation |
 
 Indexes: `by_conversation_and_profile`, `by_profile_and_unread` (the badge).
@@ -441,8 +441,12 @@ details in the same message still do (ADR 0017).
   one for everyone but its author; `markRead` counts again what was released after the item
   it names. It is not `lastOrdinal − readOrdinal`, which would count your own messages too:
   sending never moves your read position. An edit never raises unread. Deleting or hiding
-  a message takes it out of the count (`recountUnread`), and ending a chat clears it
-  (`stopCounting`). The count stops at 100, which a row shows as "99+".
+  a message takes it out of the count (`recountUnread`). The count stops at 100, which a
+  row shows as "99+".
+- **An ended chat has no count, but keeps a dot** if something in it was unread, so a last
+  message isn't missed. Ending clears the count and sets `markedUnread` (`stopCounting`);
+  reading clears that. Reopening the chat, or a member coming back, counts afresh from
+  where each had read to (`startCounting`).
 - **Opening a thread marks it read**, and so does a message arriving in it, only while the
   thread is in front: not with the app away or locked, nor under another screen or the launch cover.
 - **The badge** (`api.chat.reads.badge`, and the same number in every push): unread messages

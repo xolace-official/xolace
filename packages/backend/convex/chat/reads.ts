@@ -66,7 +66,7 @@ const inboxRowValidator = v.object({
 	...headerFields,
 	lastItem: v.union(v.null(), itemViewValidator),
 	lastItemAt: v.number(),
-	/** They marked it unread themself: shown as unread, whatever `unread` says. */
+	/** They marked it unread, or it ended before they read it: shown as unread, with no count. */
 	markedUnread: v.boolean(),
 	/** Released messages from others that the caller hasn't read. 100 stands for that or more. */
 	unread: v.number(),

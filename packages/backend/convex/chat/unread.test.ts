@@ -8,7 +8,7 @@ import { aggregatesMock, rateLimiterMock } from "../test/mocks.helpers";
 import { createConversation } from "./core/conversations";
 import { blockMessage, messageById, releaseMessage } from "./core/delivery";
 import { addEvent, givePrivateCard, writeMessage } from "./core/timeline";
-import { recountUnread, stopCounting } from "./core/unread";
+import { recountUnread, startCounting, stopCounting } from "./core/unread";
 
 vi.mock("../lib/aggregates", () => aggregatesMock());
 vi.mock("../lib/rateLimits", () => rateLimiterMock());
@@ -68,6 +68,58 @@ const unreadFor = async (who: SeededUser, chat: Chat) =>
 const badgeFor = async (who: SeededUser) =>
 	(await who.t.query(api.chat.reads.badge, {})).unread;
 
+const stateFor = ({ conversationId, root }: Chat, { profileId }: SeededUser) =>
+	root.run((ctx) =>
+		ctx.db
+			.query("chat_states")
+			.withIndex("by_conversation_and_profile", (q) =>
+				q.eq("conversationId", conversationId).eq("profileId", profileId)
+			)
+			.unique()
+	);
+
+/** Ends the chat, as #1311 will. */
+const end = ({ conversationId, root }: Chat) =>
+	root.run(async (ctx) => {
+		await ctx.db.patch("chat_conversations", conversationId, {
+			status: "closed",
+		});
+		await stopCounting(ctx, conversationId);
+	});
+
+const reopen = ({ conversationId, root }: Chat) =>
+	root.run(async (ctx) => {
+		await ctx.db.patch("chat_conversations", conversationId, {
+			status: "open",
+		});
+		await startCounting(ctx, conversationId);
+	});
+
+const changeMember = (
+	{ conversationId, root }: Chat,
+	{ profileId }: SeededUser,
+	change: { access?: "none" | "read_write"; state?: "active" | "left" }
+) =>
+	root.run(async (ctx) => {
+		const member = await ctx.db
+			.query("chat_members")
+			.withIndex("by_conversation_and_profile", (q) =>
+				q.eq("conversationId", conversationId).eq("profileId", profileId)
+			)
+			.unique();
+		if (member) {
+			await ctx.db.patch("chat_members", member._id, change);
+		}
+	});
+
+const leave = (chat: Chat, who: SeededUser) =>
+	changeMember(chat, who, { state: "left" });
+
+async function comeBack(chat: Chat, who: SeededUser) {
+	await changeMember(chat, who, { state: "active" });
+	await chat.root.run((ctx) => startCounting(ctx, chat.conversationId));
+}
+
 beforeEach(() => {
 	vi.stubEnv("CHAT_V1_LIVE", "true");
 	return () => vi.unstubAllEnvs();
@@ -101,6 +153,13 @@ describe("unread", () => {
 		const itemId = await write(chat.xolacer, chat);
 		await chat.root.run((ctx) => blockMessage(ctx, itemId, "threat"));
 		expect(await unreadFor(chat.seeker, chat)).toBe(0);
+	});
+
+	it("isn't counted for someone who has left", async () => {
+		const chat = await openChat();
+		await leave(chat, chat.seeker);
+		await say(chat.xolacer, chat);
+		expect((await stateFor(chat, chat.seeker))?.unread ?? 0).toBe(0);
 	});
 
 	it("never counts a timeline event or a private card", async () => {
@@ -175,8 +234,11 @@ describe("markRead", () => {
 		);
 		expect(lastWritten?.itemId).toBe(quick);
 		expect(lastReleased?.itemId).toBe(slow);
+		const before = await stateFor(chat, seeker);
 		await markRead(seeker, chat, slow);
 		expect(await unreadFor(seeker, chat)).toBe(0);
+		// The slow one was written first, so by that order they had already read past it.
+		expect((await stateFor(chat, seeker))?.readSeq).toBe(before?.readSeq);
 	});
 
 	it("does nothing through an item that isn't the reader's to see", async () => {
@@ -259,48 +321,86 @@ describe("the stored count", () => {
 		const itemsNow = () =>
 			chat.root.run((ctx) => ctx.db.query("chat_items").collect());
 
-		for (let step = 0; step < 250; step += 1) {
-			const who = pick(2);
-			const person = people[who] as SeededUser;
-			const itemId = written[pick(written.length)];
-			const action = pick(10);
-			if (action < 3 || !itemId) {
-				written.push(await write(person, chat));
-			} else if (action < 6) {
+		let open = true;
+		const here = [true, true];
+
+		const moves = {
+			block: (itemId: Id<"chat_items">) =>
+				chat.root.run((ctx) => blockMessage(ctx, itemId, "threat")),
+			comeOrGo: async (_: Id<"chat_items">, who: number) => {
+				here[who] = !here[who];
+				const move = here[who] ? comeBack : leave;
+				await move(chat, people[who] as SeededUser);
+			},
+			endOrReopen: async () => {
+				open = !open;
+				await (open ? reopen : end)(chat);
+			},
+			read: async (itemId: Id<"chat_items">, who: number) => {
+				if (here[who]) {
+					await markRead(people[who] as SeededUser, chat, itemId);
+					const item = (await itemsNow()).find(({ _id }) => _id === itemId);
+					readTo[who] = Math.max(readTo[who] ?? 0, item?.ordinal ?? 0);
+				}
+			},
+			release: async (itemId: Id<"chat_items">) => {
 				// The check, the fallback and the sweep can all try to release one message.
 				await release(chat, itemId);
 				await release(chat, itemId);
-			} else if (action === 6) {
-				await chat.root.run((ctx) => blockMessage(ctx, itemId, "threat"));
-			} else if (action === 7) {
-				await chat.root.run(async (ctx) => {
-					await ctx.db.patch("chat_items", itemId, { deletedAt: 1 });
+			},
+			takeAway: (itemId: Id<"chat_items">) =>
+				chat.root.run(async (ctx) => {
+					await ctx.db.patch(
+						"chat_items",
+						itemId,
+						pick(2) ? { deletedAt: 1 } : { hidden: { at: 1 } }
+					);
 					await recountUnread(ctx, itemId);
-				});
-			} else {
-				await markRead(person, chat, itemId);
-				const item = (await itemsNow()).find(({ _id }) => _id === itemId);
-				readTo[who] = Math.max(readTo[who] ?? 0, item?.ordinal ?? 0);
-			}
+				}),
+			write: async (_: Id<"chat_items">, who: number) => {
+				if (open && here[who]) {
+					written.push(await write(people[who] as SeededUser, chat));
+				}
+			},
+		};
+		// More often what happens more often.
+		const order = [
+			...["write", "write", "write", "write", "release", "release", "release"],
+			...["read", "read", "block", "takeAway", "endOrReopen", "comeOrGo"],
+		] as (keyof typeof moves)[];
+
+		written.push(await write(chat.xolacer, chat));
+		let compared = 0;
+		for (let step = 0; step < 400; step += 1) {
+			const move = order[pick(order.length)] as keyof typeof moves;
+			const itemId = written[pick(written.length)] as Id<"chat_items">;
+			await moves[move](itemId, pick(2));
 
 			const items = await itemsNow();
-			for (const [i, { profileId }] of people.entries()) {
+			for (const [who, person] of people.entries()) {
+				if (!here[who]) {
+					continue;
+				}
 				const fresh = items.filter(
 					(item) =>
 						item.type === "message" &&
 						item.state === "released" &&
-						item.authorProfileId !== profileId &&
-						!item.deletedAt &&
-						(item.ordinal ?? 0) > (readTo[i] ?? 0)
+						item.authorProfileId !== person.profileId &&
+						!(item.deletedAt || item.hidden) &&
+						(item.ordinal ?? 0) > (readTo[who] ?? 0)
 				).length;
-				const stored = await unreadFor(people[i] as SeededUser, chat);
-				expect({ step, stored, who: i }).toEqual({
+				const stored = await unreadFor(person, chat);
+				expect({ move, step, stored, who }).toEqual({
+					move,
 					step,
-					stored: fresh,
-					who: i,
+					stored: open ? fresh : 0,
+					who,
 				});
+				compared += stored ? 1 : 0;
 			}
 		}
+		// Enough of it with something unread to mean anything.
+		expect(compared).toBeGreaterThan(100);
 	});
 
 	it("stops at 100, which stands for that many or more", async () => {
@@ -342,24 +442,74 @@ describe("the stored count", () => {
 		expect(await unreadFor(seeker, chat)).toBe(1);
 	});
 
-	it("is cleared as a chat ends, and a message held until then adds nothing", async () => {
+	it("gives way to a dot as a chat ends, until they read what was left", async () => {
 		const chat = await openChat();
-		const { conversationId, root, seeker, xolacer } = chat;
-		await say(xolacer, chat);
-		const held = await write(xolacer, chat);
-		await root.run(async (ctx) => {
-			await ctx.db.patch("chat_conversations", conversationId, {
-				status: "closed",
-			});
-			await stopCounting(ctx, conversationId);
+		const { seeker, xolacer } = chat;
+		const goodbye = await say(xolacer, chat);
+		await end(chat);
+		expect(await rowFor(seeker, chat)).toMatchObject({
+			markedUnread: true,
+			unread: 0,
 		});
-		await release(chat, held);
-		expect(await unreadFor(seeker, chat)).toBe(0);
 		expect(await badgeFor(seeker)).toBe(0);
+		// Nothing was waiting for the one who said it.
+		expect(await rowFor(xolacer, chat)).toMatchObject({ markedUnread: false });
+
+		await markRead(seeker, chat, goodbye);
+		expect(await rowFor(seeker, chat)).toMatchObject({ markedUnread: false });
+	});
+
+	it("is a dot too for a message held until after the chat ended", async () => {
+		const chat = await openChat();
+		const { seeker, xolacer } = chat;
+		const held = await write(xolacer, chat);
+		await end(chat);
+		await release(chat, held);
+		expect(await rowFor(seeker, chat)).toMatchObject({
+			markedUnread: true,
+			unread: 0,
+		});
+	});
+
+	it("comes back whole when the chat is reopened", async () => {
+		const chat = await openChat();
+		const { seeker, xolacer } = chat;
+		const read = await say(xolacer, chat);
+		await markRead(seeker, chat, read);
+		await say(xolacer, chat);
+		await say(xolacer, chat);
+		await end(chat);
+		await reopen(chat);
+		expect(await unreadFor(seeker, chat)).toBe(2);
+		await say(xolacer, chat);
+		expect(await unreadFor(seeker, chat)).toBe(3);
+		expect(await badgeFor(seeker)).toBe(3);
+	});
+
+	it("takes in what was said while the person was away", async () => {
+		const chat = await openChat();
+		const { seeker, xolacer } = chat;
+		await say(xolacer, chat);
+		await leave(chat, seeker);
+		await say(xolacer, chat);
+		await comeBack(chat, seeker);
+		expect(await unreadFor(seeker, chat)).toBe(2);
 	});
 });
 
 describe("markUnread", () => {
+	it("is over once they read something new", async () => {
+		const chat = await openChat();
+		const { conversationId, seeker, xolacer } = chat;
+		const itemId = await say(xolacer, chat);
+		await seeker.t.mutation(api.chat.reads.markUnread, { conversationId });
+		await markRead(seeker, chat, itemId);
+		expect(await rowFor(seeker, chat)).toMatchObject({
+			markedUnread: false,
+			unread: 0,
+		});
+	});
+
 	it("shows a read chat as unread with no count, until it is read again", async () => {
 		const chat = await openChat();
 		const { conversationId, seeker, xolacer } = chat;
@@ -420,6 +570,17 @@ describe("the badge", () => {
 		);
 		expect(await badgeFor(seeker)).toBe(3);
 		expect(await badgeFor(xolacer)).toBe(1);
+	});
+
+	it.each([
+		["has left", { state: "left" }],
+		["may no longer read", { access: "none" }],
+	] as const)("leaves out a chat the person %s", async (_, change) => {
+		const chat = await openChat();
+		await say(chat.xolacer, chat);
+		expect(await badgeFor(chat.seeker)).toBe(1);
+		await changeMember(chat, chat.seeker, change);
+		expect(await badgeFor(chat.seeker)).toBe(0);
 	});
 
 	it("reads a limited number of chats, those with the most unread first", async () => {

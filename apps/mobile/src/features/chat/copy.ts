@@ -88,7 +88,7 @@ export const COPY = {
 		count: (count: number) =>
 			count === 1 ? "1 unread message" : `${count} unread messages`,
 		many: { count: "99+", spoken: "More than 99 unread messages" },
-		marked: "Marked unread",
+		marked: "Unread",
 	},
 	you: (text: string) => `You: ${text}`,
 } as const;

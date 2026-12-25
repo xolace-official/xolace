@@ -74,8 +74,8 @@ describe("the list", () => {
 			{ markedUnread: false, unread: 100 },
 			{ count: "99+", spoken: "More than 99 unread messages" },
 		],
-		// They marked it themself: a dot, with no count.
-		[{ markedUnread: true, unread: 0 }, { spoken: "Marked unread" }],
+		// They marked it themself, or it ended with something unread: a dot, with no count.
+		[{ markedUnread: true, unread: 0 }, { spoken: "Unread" }],
 	])("shows %o as unread, and says so", (row, unread) => {
 		const [river] = INBOX;
 		const state = chatListState(LIVE, [{ ...river, ...row }] as typeof INBOX);
