@@ -5,6 +5,7 @@ import { internalMutation, type MutationCtx } from "../../_generated/server";
 import { resourcesFor } from "../../ai/safeguard";
 import { CHANNEL_DEDUPE_MS, raiseEscalation } from "../../escalation/events";
 import { isCountryCode, type Resource } from "../../lib/crisisResources";
+import { accountDeleted } from "../../outreach/router";
 import { countryOf } from "../../preferences/country";
 import { counterpartOf, membershipOf } from "../core/conversations";
 import { messageById } from "../core/delivery";
@@ -115,6 +116,10 @@ async function erasedSince(
 	profileId: Id<"emotional_profiles">,
 	writtenAt: number
 ) {
+	// A deleted account's profile isn't marked as erased until the purge gets to it.
+	if (await accountDeleted(ctx, profileId)) {
+		return true;
+	}
 	const profile = await ctx.db.get("emotional_profiles", profileId);
 	return !profile || (profile.erasedAt ?? 0) >= writtenAt;
 }

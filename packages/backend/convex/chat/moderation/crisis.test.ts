@@ -381,6 +381,23 @@ describe("the escalation", () => {
 		expect(await eventsIn(chat)).toHaveLength(1);
 	});
 
+	it("isn't raised for someone who has asked to delete their account, before the purge has run", async () => {
+		inCrisis();
+		openai.decisions.after = 3000;
+		const chat = await openChat();
+		await chat.seeker.t.mutation(api.chat.messages.send, {
+			clientId: "before",
+			conversationId: chat.conversationId,
+			text: "It's tonight",
+		});
+		await pass(2000);
+		await chat.seeker.t.mutation(api.users.requestDeletion, {});
+		await pass(NEVER);
+		expect(await eventsIn(chat)).toEqual([]);
+		expect(await followUpsIn(chat)).toEqual([]);
+		expect(h.emails).toEqual([]);
+	});
+
 	it("isn't raised when the signal is only elevated", async () => {
 		elevated();
 		const chat = await openChat();
