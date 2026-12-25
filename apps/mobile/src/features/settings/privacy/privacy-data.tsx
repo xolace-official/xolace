@@ -17,6 +17,14 @@ export interface AppLockSwitch {
 	timeout: LockTimeout;
 }
 
+/** Chat's read receipts, composed by the route; null while they have no chat to set. */
+export type ReadReceiptsSwitch = {
+	/** Being saved, or Xolace can't be reached. */
+	disabled: boolean;
+	on: boolean;
+	set: (on: boolean) => void;
+} | null;
+
 export interface Privacy {
 	actions: {
 		setAppLock: (on: boolean) => void;
@@ -26,6 +34,7 @@ export interface Privacy {
 		/** Whether Xolace offers something from their kits unasked (#1251). */
 		setSuggestFromKits: (on: boolean) => void;
 		setShare: (on: boolean) => void;
+		setReadReceipts: (on: boolean) => void;
 		setReceiveLetters: (on: boolean) => void;
 		pickRetention: (retention: Retention) => void;
 		cancelRetention: () => void;
@@ -49,6 +58,7 @@ export interface Privacy {
 		guessesToCheck: number | undefined;
 		share: boolean;
 		suggest: boolean;
+		readReceipts: { disabled: boolean; on: boolean } | null;
 		receiveLetters: boolean | null;
 		retention: Retention;
 		pending: Retention | null;
@@ -73,14 +83,16 @@ export function PrivacyProvider({
 export function PrivacyData({
 	letters,
 	appLock,
+	readReceipts,
 	children,
 }: {
 	letters: ComposedSwitch;
 	appLock: AppLockSwitch;
+	readReceipts: ReadReceiptsSwitch;
 	children: ReactNode;
 }) {
 	return (
-		<PrivacyProvider value={usePrivacy(letters, appLock)}>
+		<PrivacyProvider value={usePrivacy(letters, appLock, readReceipts)}>
 			{children}
 		</PrivacyProvider>
 	);
