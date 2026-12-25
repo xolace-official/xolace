@@ -29,7 +29,7 @@ export function arrivalsTracker() {
 	/** Yours that you've seen leave, or being checked. */
 	const checking = new Set<string>();
 	const known = new Set<string>();
-	/** The oldest loaded so far. */
+	/** The oldest loaded: newer again if the server starts its pages over. */
 	let from = Number.POSITIVE_INFINITY;
 	let wasLoading = true;
 	return ({ items, loading, outgoing }: Update): Arrivals => {
@@ -59,7 +59,7 @@ export function arrivalsTracker() {
 				note(arrived, item, watched);
 			}
 		}
-		from = Math.min(from, items.at(-1)?.seq ?? from);
+		from = items.at(-1)?.seq ?? from;
 		wasLoading = loading;
 		return arrived;
 	};
