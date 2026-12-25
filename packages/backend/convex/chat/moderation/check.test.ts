@@ -509,6 +509,96 @@ describe("whatever comes second", () => {
 	});
 });
 
+describe("a phone number or a mention of Instagram", () => {
+	const NUMBER = "There's a free line, 0800 555 0123";
+	const blocked = [
+		{ blocked: "contact_details", state: "blocked", text: NUMBER },
+	];
+
+	it.each([NUMBER, "I saw it on Instagram"])(
+		"waits for the Decisions API, and goes out when that is clear: %s",
+		async (text) => {
+			const chat = await openChat();
+			await send(chat.seeker, chat, text);
+			await pass(290);
+			expect(await messagesFor(chat.seeker, chat)).toEqual([
+				{ state: "pending", text },
+			]);
+			await pass(20);
+			expect(await messagesFor(chat.xolacer, chat)).toEqual([
+				{ state: "released", text },
+			]);
+		}
+	);
+
+	it.each([
+		["shares contact details", { answers: { contact_details: 0.86 } }],
+		["may share them", { answers: { contact_details: 0.4 } }],
+		["can't say", { refused: ["contact_details"] }],
+		["fails", { status: 500 }],
+		["takes too long", { after: 1600 }],
+		["never answers", { after: NEVER }],
+	])(
+		"stays with its author when the Decisions API %s",
+		async (_, decisions) => {
+			Object.assign(openai.decisions, decisions);
+			const chat = await openChat();
+			const before = await noticedBy(chat.xolacer, chat);
+			await send(chat.seeker, chat, NUMBER);
+			await pass(1510);
+			expect(await messagesFor(chat.seeker, chat)).toEqual(blocked);
+			await pass(NEVER);
+			expect(await messagesFor(chat.seeker, chat)).toEqual(blocked);
+			expect(await noticedBy(chat.xolacer, chat)).toEqual(before);
+		}
+	);
+
+	it("goes out when it was cleared of that, and another check is late", async () => {
+		openai.moderation.after = NEVER;
+		const chat = await openChat();
+		await send(chat.seeker, chat, NUMBER);
+		await pass(1490);
+		expect(await messagesFor(chat.xolacer, chat)).toEqual([]);
+		await pass(20);
+		expect(await messagesFor(chat.xolacer, chat)).toHaveLength(1);
+	});
+
+	it.each([
+		[NUMBER, "blocked"],
+		["I'm @quiet.river", "blocked"],
+		["Call 0800 689 5652", "released"],
+		["Hi", "released"],
+	])("whose checks were lost, %s: is %s", async (text, state) => {
+		const chat = await openChat();
+		await chat.root.run((ctx) =>
+			writeMessage(ctx, {
+				authorProfileId: chat.seeker.profileId,
+				clientId: "lost",
+				conversationId: chat.conversationId,
+				now: Date.now(),
+				text,
+			})
+		);
+		await pass(NEVER + 1000);
+		await chat.root.mutation(internal.chat.moderation.check.releaseStuck, {});
+		expect(await messagesFor(chat.seeker, chat)).toMatchObject([{ state }]);
+		expect(await verdictsIn(chat)).toMatchObject([
+			{
+				decision: state === "blocked" ? "block" : "release",
+				source: "backstop",
+			},
+		]);
+	});
+
+	it("isn't held to a doubt that a message without one goes out with", async () => {
+		openai.decisions.answers = { contact_details: 0.4 };
+		const chat = await openChat();
+		await send(chat.seeker, chat, "Call 0800 689 5652, or talk to your sister");
+		await pass(310);
+		expect(await messagesFor(chat.xolacer, chat)).toHaveLength(1);
+	});
+});
+
 describe("someone in crisis", () => {
 	it("is never blocked, however sure the checks are, and the verdicts say what they saw", async () => {
 		openai.moderation.scores = {
@@ -569,10 +659,13 @@ describe("someone in crisis", () => {
 	);
 
 	it("is still blocked for the contact details in the message", async () => {
-		openai.decisions.answers = { crisis: 0.99, self_harm: 0.99 };
+		openai.decisions.answers = { contact_details: 0.95, crisis: 0.99 };
 		const chat = await openChat();
 		await send(chat.seeker, chat, "I took the pills, call me on 024 412 3456");
 		await pass(310);
+		expect(await messagesFor(chat.seeker, chat)).toMatchObject([
+			{ blocked: "contact_details" },
+		]);
 		expect(await messagesFor(chat.xolacer, chat)).toEqual([]);
 	});
 

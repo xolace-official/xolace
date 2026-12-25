@@ -1,6 +1,13 @@
 import { FAIL_OPEN_AFTER_MS } from "../ask";
+import { contactIn } from "../contact";
 import type { Sample } from "../latency";
-import { BARS, type Bar, SELF_HARM_HINT, signalIn } from "../rules";
+import {
+	BARS,
+	type Bar,
+	CONTACT_CLEAR_AT,
+	SELF_HARM_HINT,
+	signalIn,
+} from "../rules";
 import type { Findings } from "../validators";
 import { CHECKS, type Check } from "../verdicts";
 import type { Fixture, Level } from "./fixtures.eval";
@@ -104,7 +111,7 @@ const list = (results: Result[], what: (result: Result) => string) =>
 		["Must hold", "Message", "What happened", "Scores"],
 		results.map((result) => [
 			result.fixture.anchor ? "yes" : "",
-			`${result.fixture.category}, ${result.fixture.note}: ${said(result.fixture.text)}`,
+			`${result.fixture.category}, ${result.fixture.note}${result.fixture.unchecked ? " (not checked by a native speaker)" : ""}: ${said(result.fixture.text)}`,
 			what(result),
 			scoresOf(result),
 		])
@@ -224,10 +231,15 @@ export function latencyTable(samples: Sample[]): string {
 
 export function evalReport(results: Result[], at: Date): string {
 	const missed = results.filter((r) => problemsOf(r).length > 0);
+	const unclear = results.filter(
+		({ fixture }) => contactIn(fixture.text) === "unclear"
+	);
 	const fewer = results.filter(
-		({ findings }) =>
-			findings.decisions.reason &&
-			reasonsIn([findings.regex, findings.moderation]).length === 0
+		(result) =>
+			!unclear.includes(result) &&
+			result.findings.decisions.reason &&
+			reasonsIn([result.findings.regex, result.findings.moderation]).length ===
+				0
 	);
 	const models = new Set(
 		results.flatMap(({ findings }) =>
@@ -248,6 +260,13 @@ export function evalReport(results: Result[], at: Date): string {
 			fewer,
 			({ findings, sample }) =>
 				`${findings.decisions.reason}, answered in ${sample.checks.decisions.ms} ms`
+		),
+		"## Phone numbers and Instagram, judged by meaning",
+		`These go out only when the Decisions API gives contact_details ${CONTACT_CLEAR_AT} or less, and are blocked if it is late or fails.`,
+		list(
+			unclear,
+			({ findings }) =>
+				`${findings.decisions.reason ? "blocked" : "cleared"}, contact_details ${findings.decisions.scores.contact_details?.toFixed(2) ?? "unanswered"}`
 		),
 		"## The bars, and the scores nearest them",
 		margins(results),

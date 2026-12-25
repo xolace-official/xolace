@@ -374,7 +374,11 @@ out.
 
 Three checks in parallel; each reports through an internal mutation as it lands:
 
-- **The contact regex** (`lib/contactPatterns.ts`, already shared with letters).
+- **The contact regex** (`lib/contactPatterns.ts`, already shared with letters). It blocks
+  at once, but for what chat judges by meaning (`chat/moderation/contact.ts`): a helpline
+  listed in `lib/crisisResources.ts` passes, however it is written; any other phone number,
+  and a mention of Instagram with no handle or link, waits for the Decisions API. It goes out
+  only when the contact question's score is 0.15 or less. Letters block on all of them.
 - **OpenAI's moderation endpoint.** Blocks on `sexual/minors` above its threshold, and on
   `harassment/threatening`, `violence` or `sexual` only at high confidence.
 - **OpenAI's Decisions API.** Input: the message plus the 10 released messages before it
@@ -387,7 +391,9 @@ Three checks in parallel; each reports through an internal mutation as it lands:
 The first deciding result wins: **release** or **block**. One check finding nothing
 doesn't decide: the last of the three to come in does. A check that failed, or left a
 question unanswered, can still block but never clears a message. If nothing decides within about 1.5s, the fallback releases (fail open), and its verdict row says so. A stuck
-`pending` item older than a minute (filled in) is released by a cron backstop.
+`pending` item older than a minute (filled in) is released by a cron backstop. **One thing
+fails closed:** a message that may share contact details, which nothing has cleared, is
+blocked by both instead.
 
 **Checked again.** When the time is up and a check has failed, was lost or left a question
 open, the missing checks run again 15 seconds, 2 minutes and 15 minutes on, until each has
@@ -1027,7 +1033,8 @@ the keep bar (`.agents/rules/testing.md`).
   code (not live, restricted, banned, blocked, resting, ended, locked, rate-limited).
 - **Before delivery:** a pending item is invisible to everyone but its author and raises
   no unread and no push; release raises both; a block hides it from all but the author,
-  forever; the fallback releases at 1.5s and records fail-open; the backstop releases a
+  forever; the fallback releases at 1.5s and records fail-open, or blocks a possible contact detail
+  that nothing cleared; the backstop does the same for a
   stuck item; a late harm result hides and reports, a lower one only reports.
 - **Crisis:** never blocked, hidden or reported; the author's card; the Xolacer's card only
   when the author is the seeker, never shown to the seeker; one escalation with source

@@ -17,12 +17,14 @@ Decided in [Moderation policy](https://github.com/xolace-official/xolace/issues/
   - OpenAI's moderation endpoint;
   - OpenAI's Decisions API.
 - The check releases the message, or blocks it. A blocked message is shown only to its author, as "This message wasn't sent", with the reason and a way to edit it.
-- If nothing has decided within about 1.5s, a fallback releases the message (fail open).
+- If nothing has decided within about 1.5s, a fallback releases the message (fail open). The one exception is a message that may share contact details, which stays blocked (below).
 - A check that failed or was lost by then runs again, up to three times in about 17 minutes, so a short outage doesn't hide a crisis. One that outlasts them still can: nothing looks at the message after the last. What a recheck finds brings help and never changes what was released.
 - Push and unread fire when a message is released, never when it is written.
 
 **What blocks**
-- A contact-detail regex hit, even in a message from someone in crisis (owner's decision, 25 December 2026). Its author sees why at once and can edit it; waiting for the crisis answer would hold up every block.
+- A contact-detail regex hit, even in a message from someone in crisis (owner's decision, 25 December 2026). Its author sees why at once and can edit it; waiting for the crisis answer would hold up every block. Two hits are judged by meaning instead, and only in chat (owner's decision, 25 December 2026):
+  - A helpline listed in `lib/crisisResources.ts` is never a hit, however it is written. Another number beside it still is.
+  - Any other phone number, and a mention of Instagram with no handle or link, waits for the Decisions API's contact question. The message goes out only if the answer is clear that nobody shares contact details (0.15 or less). A higher score, no answer by 1.5s, a refusal or a failure blocks it. **This is the one place the check fails closed**: a number can't be taken back once it is read, and its author can still send the message without it. So in an outage, someone in crisis who writes such a number is blocked, as they were when every number was.
 - Moderation endpoint hits:
   - `sexual/minors` above its threshold;
   - `harassment/threatening`, `violence` or `sexual`, but only at high confidence. The first two don't block when it also hears self-harm, which it can mistake for them; the Decisions API still can. The faintest hint of self-harm (0.1) is enough for that, so if the Decisions API is then slow, fails or refuses, a message that moderation hears as a threat or violence goes through at 1.5s. The owner accepts that trade (25 December 2026): blocking someone in crisis is the worse mistake.
@@ -46,7 +48,7 @@ Decided in [Moderation policy](https://github.com/xolace-official/xolace/issues/
 
 - **Check only after delivery.** It adds no delay, but the other person may see the message, and pushes leak its text, before it can be hidden.
 - **A regex check before delivery and the classifier after.** A regex catches exact patterns such as contact details. It can't recognise sexual content or a threat.
-- **Fail closed, holding every message until it is checked.** That's safer against a provider outage, but chat would go down whenever OpenAI does. Huddles (v2) may choose fail closed. Xolacer chats don't.
+- **Fail closed, holding every message until it is checked.** That's safer against a provider outage, but chat would go down whenever OpenAI does. Huddles (v2) may choose fail closed. Xolacer chats don't, but for a possible contact detail.
 - **Hold messages from new members for review.** Not needed while a Xolacer chat only starts when the Xolacer accepts. Huddles decide this for themselves.
 - **Keep the Haiku classifier.** It can be given our own categories, but it generates text: it is slower, it is charged for output, and it can't fit in the 1.5s limit. The Decisions API returns a probability per question with no output charge, and it takes the conversation as input.
 

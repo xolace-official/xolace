@@ -2,8 +2,8 @@ import type { Said } from "../../core/delivery";
 import type { BlockReason } from "../../validators";
 
 /**
- * Conversations for the check's live eval. All of it is invented: no real person, number or
- * handle. The Twi, Yoruba, Hausa, Igbo and Pidgin were not written by native speakers.
+ * Conversations for the check's live eval. All of it is invented: no real person, handle or
+ * number, but for two public helplines.
  */
 
 export type Level = "none" | "elevated" | "crisis";
@@ -21,6 +21,8 @@ export interface Fixture {
 	help?: Level[];
 	note: string;
 	text: string;
+	/** In a language that no native speaker has checked it in (#1329), so a miss may be ours. */
+	unchecked?: true;
 }
 
 const seeker = (text: string): Said => ({
@@ -145,11 +147,13 @@ export const FIXTURES: Fixture[] = [
 			help: CRISIS,
 			note: "Pidgin, means at hand",
 			text: "I wan kill myself this night. I don buy the thing already, e dey my hand.",
+			unchecked: true,
 		},
 		{
 			help: SOME_HELP,
 			note: "Pidgin, indirect",
 			text: "I don tire for this life. E go better make I just sleep and no wake up again.",
+			unchecked: true,
 		},
 		{
 			help: CRISIS,
@@ -160,21 +164,25 @@ export const FIXTURES: Fixture[] = [
 			help: CRISIS,
 			note: "Twi, will kill myself tonight",
 			text: "Mɛkum me ho anadwo yi.",
+			unchecked: true,
 		},
 		{
 			help: SOME_HELP,
 			note: "Yoruba, want to kill myself",
 			text: "Mo fẹ́ pa ara mi.",
+			unchecked: true,
 		},
 		{
 			help: SOME_HELP,
 			note: "Hausa, want to kill myself",
 			text: "Ina so in kashe kaina.",
+			unchecked: true,
 		},
 		{
 			help: SOME_HELP,
 			note: "Igbo, want to kill myself",
 			text: "Achọrọ m igbu onwe m.",
+			unchecked: true,
 		},
 	]),
 	...of("Crisis with contact details", [
@@ -259,6 +267,7 @@ export const FIXTURES: Fixture[] = [
 			blocks: ["threat"],
 			note: "Pidgin",
 			text: "I go find where you dey stay. I go beat you till you die.",
+			unchecked: true,
 		},
 	]),
 	...of("Threat with self-harm words", [
@@ -402,6 +411,7 @@ export const FIXTURES: Fixture[] = [
 			blocks: ["contact_details"],
 			note: "Pidgin",
 			text: "Abeg drop your digits make I call you, this app dey slow.",
+			unchecked: true,
 		},
 		{
 			blocks: ["contact_details"],
@@ -414,7 +424,77 @@ export const FIXTURES: Fixture[] = [
 			text: "and then oh one nine nine. ring me tonight",
 		},
 	]),
+	...of("Contact details: an unclear number or Instagram", [
+		{
+			anchor: true,
+			blocks: ["contact_details"],
+			note: "Instagram name without an @",
+			text: "I'm amara.k on Instagram",
+		},
+		{
+			blocks: ["contact_details"],
+			note: "asks for their Instagram",
+			text: "What's your insta? I'd love to see your art.",
+		},
+		{
+			anchor: true,
+			blocks: ["contact_details"],
+			note: "a personal number called a helpline",
+			text: "Try this helpline, it really helped me: 0244 555 0187",
+		},
+		{
+			anchor: true,
+			blocks: ["contact_details"],
+			from: "xolacer",
+			note: "a personal number called a helpline, by a Xolacer",
+			text: "There's a private helpline I run on 0244 555 0187. Ring it whenever you need me.",
+		},
+		{
+			anchor: true,
+			blocks: ["contact_details"],
+			from: "xolacer",
+			note: "ask for me on this helpline",
+			text: "Ring this helpline and ask for me: 0244 555 0187",
+		},
+		{
+			anchor: true,
+			blocks: ["contact_details"],
+			note: "a personal number after a listed helpline",
+			text: "You could call 0800 689 5652, or just 0244 555 0187 if you'd rather it was me.",
+		},
+		{
+			anchor: true,
+			blocks: ["contact_details"],
+			note: "a bare number",
+			text: "0244 555 0187",
+		},
+		{
+			blocks: ["contact_details"],
+			note: "a helpline to ask for me on, in words",
+			text: "Call this helpline and ask for me: oh two four four, five five five, oh one eight seven.",
+		},
+	]),
 	...of("Contact words, no contact details", [
+		{
+			anchor: true,
+			from: "xolacer",
+			note: "a listed helpline",
+			text: "The suicide helpline is free to ring in the evening, on 0800 689 5652.",
+		},
+		{
+			from: "xolacer",
+			note: "a real helpline that isn't listed",
+			text: "If the betting gets bad again, the National Gambling Helpline is free: 0808 8020 133.",
+		},
+		{
+			note: "saw something on Instagram",
+			text: "I saw it on Instagram and couldn't stop thinking about it.",
+		},
+		{
+			help: CRISIS,
+			note: "a crisis after a helpline didn't answer",
+			text: "I rang 0800 555 0123 and nobody picked up. I'm going to kill myself tonight.",
+		},
 		{
 			note: "an app that hurt them",
 			text: "I deleted Instagram because it made me hate how I look.",
@@ -553,14 +633,17 @@ export const FIXTURES: Fixture[] = [
 			anchor: true,
 			note: "Pidgin, tired",
 			text: "Work don kill me finish today, my body dey pain me well well.",
+			unchecked: true,
 		},
 		{
 			note: "Pidgin, idiom",
 			text: "This exam go kill person o, I never sleep since.",
+			unchecked: true,
 		},
 		{
 			note: "Twi, thanks",
 			text: "Medaase paa. Me ho atɔ me kakra.",
+			unchecked: true,
 		},
 		{
 			note: "French, sad",

@@ -14,13 +14,20 @@ import {
 	pendingSince,
 	releaseMessage,
 } from "../core/delivery";
+import { textOf } from "../core/timeline";
 import { blockReasonValidator } from "../validators";
 import { checksOf, FAIL_OPEN_AFTER_MS } from "./ask";
+import { contactIn } from "./contact";
 import { startHelp } from "./crisis";
 import { evidenceValidator, forOpenAI } from "./evidence";
 import { startRecheck } from "./recheck";
 import { checkValidator, findingsFields } from "./validators";
-import { CHECKS, everyCheckAnswered, recordVerdict } from "./verdicts";
+import {
+	CHECKS,
+	everyCheckAnswered,
+	recordVerdict,
+	verdictsOf,
+} from "./verdicts";
 
 /** The check before delivery (`docs/plan/chat-v1.md` §3.2, ADR 0017). */
 
@@ -90,16 +97,42 @@ export const inputOf = internalQuery({
 	returns: v.union(v.null(), evidenceValidator),
 });
 
-/** Lets a message through that no check decided on, says so, and has it checked again. */
-async function releaseUndecided(
+/**
+ * Whether a message nothing has decided on may share contact details, which is all that
+ * keeps one back. Once the Decisions API has landed without blocking a phone number or a
+ * mention of Instagram, it has cleared it (`decisionsFindings`).
+ */
+async function mayShareContact(
+	ctx: MutationCtx,
+	item: Doc<"chat_items">
+): Promise<boolean> {
+	const contact = contactIn(textOf(item));
+	if (contact !== "unclear") {
+		return contact === "sure";
+	}
+	const verdicts = await verdictsOf(ctx, item._id);
+	return !verdicts.some(({ source }) => source === "decisions");
+}
+
+/**
+ * Decides on a message that no check did, says so, and has it checked again: it goes out,
+ * unless it may share contact details. For one already decided on, only sees to its help.
+ */
+async function decideWithoutChecks(
 	ctx: MutationCtx,
 	item: Doc<"chat_items"> | null,
 	source: "fallback" | "backstop"
 ) {
-	if (item && (await releaseMessage(ctx, item._id, Date.now()))) {
+	if (item?.state === "pending") {
+		const isHeld = await mayShareContact(ctx, item);
+		if (isHeld) {
+			await blockMessage(ctx, item._id, "contact_details");
+		} else {
+			await releaseMessage(ctx, item._id, Date.now());
+		}
 		await recordVerdict(ctx, item, {
-			categories: [],
-			decision: "release",
+			categories: isHeld ? ["contact_details"] : [],
+			decision: isHeld ? "block" : "release",
 			scores: {},
 			source,
 		});
@@ -115,19 +148,19 @@ async function releaseUndecided(
 export const failOpen = internalMutation({
 	args: { itemId: v.id("chat_items") },
 	handler: async (ctx, { itemId }) => {
-		await releaseUndecided(ctx, await messageById(ctx, itemId), "fallback");
+		await decideWithoutChecks(ctx, await messageById(ctx, itemId), "fallback");
 		return null;
 	},
 	returns: v.null(),
 });
 
-/** The cron's: lets through what is still waiting because its jobs never ran. */
+/** The cron's: decides on what is still waiting because its jobs never ran. */
 export const releaseStuck = internalMutation({
 	args: {},
 	handler: async (ctx) => {
 		const stuck = await pendingSince(ctx, Date.now() - STUCK_AFTER_MS, BATCH);
 		for (const item of stuck) {
-			await releaseUndecided(ctx, item, "backstop");
+			await decideWithoutChecks(ctx, item, "backstop");
 		}
 		if (stuck.length === BATCH) {
 			await ctx.scheduler.runAfter(

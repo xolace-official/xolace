@@ -193,6 +193,7 @@ import type * as chat_live from "../chat/live.js";
 import type * as chat_messages from "../chat/messages.js";
 import type * as chat_moderation_ask from "../chat/moderation/ask.js";
 import type * as chat_moderation_check from "../chat/moderation/check.js";
+import type * as chat_moderation_contact from "../chat/moderation/contact.js";
 import type * as chat_moderation_crisis from "../chat/moderation/crisis.js";
 import type * as chat_moderation_evidence from "../chat/moderation/evidence.js";
 import type * as chat_moderation_latency from "../chat/moderation/latency.js";
@@ -877,6 +878,7 @@ declare const fullApi: ApiFromModules<{
   "chat/messages": typeof chat_messages;
   "chat/moderation/ask": typeof chat_moderation_ask;
   "chat/moderation/check": typeof chat_moderation_check;
+  "chat/moderation/contact": typeof chat_moderation_contact;
   "chat/moderation/crisis": typeof chat_moderation_crisis;
   "chat/moderation/evidence": typeof chat_moderation_evidence;
   "chat/moderation/latency": typeof chat_moderation_latency;

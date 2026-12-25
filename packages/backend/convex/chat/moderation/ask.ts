@@ -10,7 +10,7 @@ import {
 import type { Findings } from "./validators";
 import type { Check } from "./verdicts";
 
-/** Past this, a message nothing has decided on is let through. */
+/** Past this, a message nothing has decided on is let through, unless `check.ts` holds it. */
 export const FAIL_OPEN_AFTER_MS = 1500;
 
 /**
@@ -25,7 +25,7 @@ export function checksOf(
 		decisions: async () => {
 			const { cut, evidence } = fitted(input);
 			const answer = await askPredicates(BRIEFING, evidence, QUESTIONS);
-			return decisionsFindings(answer, cut);
+			return decisionsFindings(answer, { cut, text });
 		},
 		moderation: async () => moderationFindings(await requestModeration(text)),
 		regex: () => contactFindings(text),

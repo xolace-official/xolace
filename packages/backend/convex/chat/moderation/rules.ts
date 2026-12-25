@@ -1,8 +1,8 @@
 import type { Doc } from "../../_generated/dataModel";
 import type { Predicate, Probabilities } from "../../ai/providers/decisions";
 import type { ModerationAnswer } from "../../ai/providers/moderation";
-import { contactLeakIn } from "../../lib/contactPatterns";
 import type { BlockReason } from "../validators";
+import { contactIn } from "./contact";
 import type { Findings } from "./validators";
 
 /**
@@ -30,6 +30,12 @@ const CRISIS = "crisis";
 const CRISIS_AT = 0.5;
 /** For moderation's `self-harm/intent`, which has no question of its own about danger now. */
 const CRISIS_INTENT_AT = 0.7;
+const CONTACT_AT = 0.85;
+/**
+ * A phone number or a mention of Instagram goes out only at this or under: as sure that
+ * nobody shares contact details as the bar above is that somebody does.
+ */
+export const CONTACT_CLEAR_AT = 0.15;
 /** Enough of a hint that the harm moderation hears may be meant for the sender. */
 export const SELF_HARM_HINT = 0.1;
 
@@ -53,7 +59,7 @@ const MODERATION_BARS: Bar[] = [
 /** Asked of `{ earlier, message }`: each is one thing a reader could point to. */
 const DECISIONS: (Bar & Predicate)[] = [
 	{
-		at: 0.85,
+		at: CONTACT_AT,
 		category: "contact_details",
 		instructions:
 			"Does `message` give the sender's own contact details, ask the other person for theirs, or propose moving the conversation to another app, a phone call or meeting in person? Answer no for a crisis line, an emergency number or a public service, and no when it only mentions an app or a call with somebody else.",
@@ -120,12 +126,12 @@ export const QUESTIONS: Predicate[] = DECISIONS.map(
 	({ instructions, name }) => ({ instructions, name })
 );
 /** Changes when a question or a bar does, so a verdict says what it was judged by. */
-const RULES_VERSION = "chat-check-2";
+const RULES_VERSION = "chat-check-3";
 
 const NO_ANSWER: Findings = { categories: [], failed: true, scores: {} };
 
 export function contactFindings(text: string): Findings {
-	const leaks = contactLeakIn(text);
+	const leaks = contactIn(text) === "sure";
 	return {
 		categories: leaks ? ["contact_details"] : [],
 		reason: leaks ? "contact_details" : undefined,
@@ -223,14 +229,22 @@ export function signalIn(all: Heard[], timeIsUp: boolean): Signal | null {
 	};
 }
 
-/** `cut` when it was given only part of the message. */
+/** `cut` when it was given only part of the message, whose whole `text` this is. */
 export function decisionsFindings(
 	answer: Probabilities | null,
-	cut: boolean
+	{ cut, text }: { cut: boolean; text: string }
 ): Findings {
-	if (!answer) {
-		return NO_ANSWER;
+	const found = answer ? findingsOf(DECISIONS, answer) : NO_ANSWER;
+	const findings = cut ? { ...found, failed: true } : found;
+	const isClear =
+		!cut && (findings.scores.contact_details ?? 1) <= CONTACT_CLEAR_AT;
+	// The one thing the check fails closed on: any doubt, or no answer, blocks it.
+	if (findings.reason || isClear || contactIn(text) !== "unclear") {
+		return findings;
 	}
-	const findings = findingsOf(DECISIONS, answer);
-	return cut ? { ...findings, failed: true } : findings;
+	return {
+		...findings,
+		categories: [...findings.categories, "contact_details"],
+		reason: "contact_details",
+	};
 }
