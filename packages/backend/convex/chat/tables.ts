@@ -39,7 +39,7 @@ export const chatTables = {
 		kind: conversationKindValidator,
 		/** Time of the last released item: inbox order and the quiet-rest sweep. */
 		lastItemAt: v.number(),
-		/** Released messages so far: the unread ordinal. */
+		/** Messages released so far, in the order they were released. */
 		lastOrdinal: v.number(),
 		/** Server order, assigned when an item is written, pending included. */
 		lastSeq: v.number(),
@@ -83,7 +83,7 @@ export const chatTables = {
 		fallbackText: v.string(),
 		/** Xolace's "removed by Xolace" tombstone. */
 		hidden: v.optional(v.object({ at: v.number() })),
-		/** The conversation's `lastOrdinal` once this item released. */
+		/** The conversation's `lastOrdinal` once this item released. None on a private card. */
 		ordinal: v.optional(v.number()),
 		parts: v.array(itemPartValidator),
 		quoteOf: v.optional(v.id("chat_items")),
@@ -96,6 +96,7 @@ export const chatTables = {
 		viewOnce: v.optional(v.boolean()),
 	})
 		.index("by_author_and_createdAt", ["authorProfileId", "createdAt"])
+		.index("by_conversation_and_ordinal", ["conversationId", "ordinal"])
 		.index("by_conversation_and_seq", ["conversationId", "seq"])
 		.index("by_conversation_audience_and_seq", [
 			"conversationId",
@@ -150,7 +151,9 @@ export const chatTables = {
 		profileId: v.id("emotional_profiles"),
 		readOrdinal: v.number(),
 		readSeq: v.number(),
+		/** Others' messages released past `readOrdinal` (`core/unread.ts`). Absent: none yet. */
+		unread: v.optional(v.number()),
 	})
 		.index("by_conversation_and_profile", ["conversationId", "profileId"])
-		.index("by_profile", ["profileId"]),
+		.index("by_profile_and_unread", ["profileId", "unread"]),
 };

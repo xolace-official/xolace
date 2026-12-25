@@ -3,7 +3,7 @@ import {
 	paginationResultValidator,
 } from "convex/server";
 import { type Infer, v } from "convex/values";
-import { type QueryCtx, query } from "../_generated/server";
+import { mutation, type QueryCtx, query } from "../_generated/server";
 import { queryNowArg, serverNow } from "../lib/queryClock";
 import { memberAvatar } from "../xolacers/read";
 import {
@@ -14,6 +14,12 @@ import {
 	membershipsOf,
 } from "./core/conversations";
 import { lastItemFor, pageFor } from "./core/timeline";
+import {
+	markReadThrough,
+	markUnreadFor,
+	unreadInAll,
+	unreadOf,
+} from "./core/unread";
 import { chatLive, requireChat, requireMembership } from "./live";
 import { composerOf, composerValidator } from "./policy";
 import {
@@ -60,6 +66,10 @@ const inboxRowValidator = v.object({
 	...headerFields,
 	lastItem: v.union(v.null(), itemViewValidator),
 	lastItemAt: v.number(),
+	/** They marked it unread themself: shown as unread, whatever `unread` says. */
+	markedUnread: v.boolean(),
+	/** Released messages from others that the caller hasn't read. */
+	unread: v.number(),
 });
 
 async function headerOf(ctx: QueryCtx, membership: Membership) {
@@ -87,6 +97,7 @@ export const inbox = query({
 			const lastItem = await lastItemFor(ctx, membership);
 			rows.push({
 				...(await headerOf(ctx, membership)),
+				...(await unreadOf(ctx, membership)),
 				lastItem: lastItem && itemView(lastItem, profile._id),
 				lastItemAt: membership.conversation.lastItemAt,
 			});
@@ -94,6 +105,16 @@ export const inbox = query({
 		return rows;
 	},
 	returns: v.array(inboxRowValidator),
+});
+
+/** The number for the app icon and Connect's tab. */
+export const badge = query({
+	args: {},
+	handler: async (ctx) => {
+		const { profile } = await requireChat(ctx);
+		return { unread: await unreadInAll(ctx, profile._id) };
+	},
+	returns: v.object({ unread: v.number() }),
 });
 
 /**
@@ -142,4 +163,29 @@ export const items = query({
 		};
 	},
 	returns: paginationResultValidator(itemViewValidator),
+});
+
+/** The caller has seen the timeline up to this item. Nobody else is told. */
+export const markRead = mutation({
+	args: {
+		conversationId: v.id("chat_conversations"),
+		throughItemId: v.id("chat_items"),
+	},
+	handler: async (ctx, { conversationId, throughItemId }) => {
+		const { membership } = await requireMembership(ctx, conversationId);
+		await markReadThrough(ctx, membership, throughItemId);
+		return null;
+	},
+	returns: v.null(),
+});
+
+/** Shows the chat as unread in the caller's own list, until they next read it. */
+export const markUnread = mutation({
+	args: { conversationId: v.id("chat_conversations") },
+	handler: async (ctx, { conversationId }) => {
+		const { membership } = await requireMembership(ctx, conversationId);
+		await markUnreadFor(ctx, membership);
+		return null;
+	},
+	returns: v.null(),
 });

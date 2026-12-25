@@ -38,6 +38,8 @@ export const itemViewValidator = v.object({
 	itemId: v.id("chat_items"),
 	/** The viewer wrote this message, or did what this event says. */
 	mine: v.boolean(),
+	/** Its place in the order items were released, which `seq` isn't: read up to the highest. */
+	ordinal: v.optional(v.number()),
 	parts: v.array(itemPartValidator),
 	releasedAt: v.optional(v.number()),
 	seq: v.number(),
@@ -64,6 +66,7 @@ export function itemView(
 		fallbackText: item.fallbackText,
 		itemId: item._id,
 		mine,
+		ordinal: item.ordinal,
 		parts: item.parts,
 		releasedAt: item.releasedAt,
 		seq: item.seq,

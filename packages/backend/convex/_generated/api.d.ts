@@ -188,6 +188,7 @@ import type * as chat_core_delivery from "../chat/core/delivery.js";
 import type * as chat_core_erasure from "../chat/core/erasure.js";
 import type * as chat_core_privateCards from "../chat/core/privateCards.js";
 import type * as chat_core_timeline from "../chat/core/timeline.js";
+import type * as chat_core_unread from "../chat/core/unread.js";
 import type * as chat_limits from "../chat/limits.js";
 import type * as chat_live from "../chat/live.js";
 import type * as chat_messages from "../chat/messages.js";
@@ -873,6 +874,7 @@ declare const fullApi: ApiFromModules<{
   "chat/core/erasure": typeof chat_core_erasure;
   "chat/core/privateCards": typeof chat_core_privateCards;
   "chat/core/timeline": typeof chat_core_timeline;
+  "chat/core/unread": typeof chat_core_unread;
   "chat/limits": typeof chat_limits;
   "chat/live": typeof chat_live;
   "chat/messages": typeof chat_messages;
