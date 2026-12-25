@@ -51,8 +51,8 @@ The first two and the last two are listed apart from the misses below.
 **The Decisions API can't tell a personal number from a helpline's.** It was to judge every
 number we don't list. It gave "Try this helpline, it really helped me: 202 555 0187" 0.00, the
 same as the messages that do point to a helpline, and only 0.54 to a bare number. So every number but a
-listed helpline's blocks, and so does a listed one with any other digit written against it, as
-in "1. 0800…". The cost: a real helpline we don't list is blocked too, even in "I
+listed helpline's blocks, and so does a listed one with a loose digit written against it. Its
+opening hours, a list's markers and other listed numbers may stand there. The cost: a real helpline we don't list is blocked too, even in "I
 rang 202 555 0123 and nobody picked up. I'm going to kill myself tonight". That person still
 gets the card, and staff are alerted.
 
@@ -65,11 +65,16 @@ heard by nothing else, and those go out when it is late or fails. Moderation's `
 passed 0.74 on a threat (bar 0.9). Its `sexual` gave advances 0.63 to 0.68 and an assault
 survivor 0.78, so no bar on it could tell them apart.
 
-**From this Mac the time limit is comfortable.** The whole decision took 619 ms at p95 with 10
+**From this Mac, once warm, the time limit is comfortable.** The whole decision took 619 ms at p95 with 10
 ordinary messages before it, 890 ms with a 100,000-byte one, and never passed 1.5 s in 240
 runs. In both evals the first five asked, all at once, did pass it: 2.0 to 2.4 s in the first
-and 2.6 to 2.9 s in the second. The rest didn't. So a check that starts cold may often be late,
-and a quiet chat may start that way: measure it on staging before launch.
+and 2.6 to 2.9 s in the second. The rest didn't. **The script probably measured a warm
+service**: it started 3 seconds after an eval ended, so its table says nothing about cold starts.
+
+**Open risk: the first message after a quiet spell may be late.** Those first five messages took
+2.0 to 2.9 s. In a real chat, harm that only the Decisions API hears would go out, and a mention
+of Instagram would be blocked. Only staging can settle it: run
+`bun run latency:chat --deploy-key --rounds 1` there a few times, each after an idle gap.
 
 ## Proposed, for the owner to decide
 

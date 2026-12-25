@@ -40,10 +40,67 @@ describe("contactIn", () => {
 		["from abroad", `+44 800 ${FIRST} ${LAST}`],
 		["from abroad, with its first 0", `+44 (0)800 ${FIRST} ${LAST}`],
 		["dialled from abroad", `0044 800 ${FIRST} ${LAST}`],
-		["with its hours", `${UK_HELPLINE} (24/7)`],
 		["twice", `${UK_HELPLINE} ${UK_HELPLINE}`],
+		["open all hours", `${UK_HELPLINE} (24/7)`],
+		["open all hours, said first", `24/7 ${UK_HELPLINE}`],
+		["open 24 hours", `${UK_HELPLINE} 24 hours a day`],
+		["open 24hrs", `${UK_HELPLINE} - 24hrs`],
+		["open 7 days", `${UK_HELPLINE} 7 days a week`],
+		["with the hours it lists", `${UK_HELPLINE} 6pm–midnight`],
+		["open from one hour to another", `${UK_HELPLINE} 9am-5pm`],
+		["open between two hours", `${UK_HELPLINE} (9-5.30 p.m.)`],
+		["with 24-hour times", `${UK_HELPLINE} 09:00-17:00`],
+		["with 24-hour times first", `09:00-17:00 ${UK_HELPLINE}`],
+		["in a list", `1. ${UK_HELPLINE}`],
+		["in a list with brackets", `1) ${UK_HELPLINE}`],
+		["in a list of two", `1. ${UK_HELPLINE}\n2. 116 123`],
+		["in a list on one line", `1) 116 123 2) ${UK_HELPLINE} 24/7`],
+		["after the emergency number", `999. ${UK_HELPLINE}`],
+		["on the line after a short one", `116 123\n${UK_HELPLINE}`],
+		["on the line before a short one", `${UK_HELPLINE}\n116 123`],
+		["on the line before a long one", `${UK_HELPLINE}\n0808 801 0677`],
 	])("lets a listed helpline through, %s", (_, number) => {
 		expect(contactIn(`You can call ${number}.`)).toBe("none");
+		expect(contactIn(number)).toBe("none");
+	});
+
+	it.each([
+		["one digit after it", `${UK_HELPLINE} 6`],
+		["one digit after it, in brackets", `${UK_HELPLINE} (6)`],
+		["one digit in the next sentence", `${UK_HELPLINE}. 6`],
+		["one digit on the next line", `${UK_HELPLINE}\n6`],
+		["one digit before it", `6 ${UK_HELPLINE}`],
+		["one digit on the line before", `6\n${UK_HELPLINE}`],
+		["24 and no hours", `${UK_HELPLINE} 24`],
+		["7 and no days", `${UK_HELPLINE} 7 of us`],
+		["a digit after its hours", `${UK_HELPLINE} 24/7 6`],
+		["a digit before its hours", `6 24/7 ${UK_HELPLINE}`],
+		["an hour that isn't one", `${UK_HELPLINE} 20:255`],
+		["two list markers", `2. 0. ${UK_HELPLINE}`],
+		["a list marker of two digits", `20. ${UK_HELPLINE}`],
+		["a list marker with nothing after it", `${UK_HELPLINE} 2. `],
+		["a sentence that ends in digits", `202. ${UK_HELPLINE}`],
+		["a short listed number run into it", `${UK_HELPLINE} 999`],
+		["a short listed number run into it, first", `999 ${UK_HELPLINE}`],
+		["its hours in one place only", `${UK_HELPLINE} 24/7, ${UK_HELPLINE} 24`],
+	])("still blocks a listed helpline with %s", (_, text) => {
+		expect(contactIn(`Try ${text}`)).toBe("sure");
+	});
+
+	it("doesn't take a personal number for a list, short lines or hours", () => {
+		const personal = [
+			"202 555 0147 24/7",
+			"202 555 0147 6pm",
+			"1. 202 555 0147",
+			"999. 202 555 0147",
+			"0027 31 393 1234",
+			"+44 116 123 4567",
+			"0044. 116 123. 4567",
+			"202. 555. 0147",
+			// 114 and 116 016 are listed, but not in pieces.
+			"1. 14\n116 016. 1. 999",
+		];
+		expect(personal.filter((text) => contactIn(text) !== "sure")).toEqual([]);
 	});
 
 	it("lets every listed number through, as it is listed", () => {
@@ -88,7 +145,6 @@ describe("contactIn", () => {
 		["after it", `${UK_HELPLINE} 202 555 0147`],
 		["apart from it", `${UK_HELPLINE}, or me on 202 555 0147`],
 		["around it", `202 ${UK_HELPLINE} 555 0147`],
-		["before its hours", "202 555 0147 24/7"],
 	])("still sees another number %s", (_, text) => {
 		expect(contactIn(text)).toBe("sure");
 	});

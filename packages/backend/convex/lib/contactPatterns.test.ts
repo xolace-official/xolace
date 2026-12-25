@@ -31,10 +31,14 @@ describe("contactLeakIn", () => {
 });
 
 describe("contactsIn", () => {
-	it("gives each one as it was written", () => {
+	it("gives each one as it was written, and where", () => {
 		expect(
 			contactsIn("0244 123 4567 or @quiet.river, not 12 34, or Insta")
-		).toEqual(["0244 123 4567", " @quiet.river", "Insta"]);
+		).toEqual([
+			{ at: 0, written: "0244 123 4567" },
+			{ at: 16, written: " @quiet.river" },
+			{ at: 45, written: "Insta" },
+		]);
 	});
 });
 

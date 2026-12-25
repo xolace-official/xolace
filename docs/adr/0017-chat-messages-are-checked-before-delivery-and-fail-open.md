@@ -23,7 +23,7 @@ Decided in [Moderation policy](https://github.com/xolace-official/xolace/issues/
 
 **What blocks**
 - A contact-detail regex hit, even in a message from someone in crisis (owner's decision, 25 December 2026). Its author sees why at once and can edit it; waiting for the crisis answer would hold up every block. Chat makes two exceptions, which letters don't (owner's decision, 25 December 2026):
-  - A helpline listed in `lib/crisisResources.ts` is never a hit, however it is written, if it is the whole number: with any other digit written against it, it blocks, since a short code can sit inside somebody's number. Every other number blocks, a real helpline's too: the Decisions API was tried on them, and gave a personal number called "this helpline" the same 0.00 as a real one.
+  - A helpline listed in `lib/crisisResources.ts` is never a hit, however it is written, if it is the whole number: with a loose digit written against it, it blocks, since a short code can sit inside somebody's number. Opening hours, a list's marker and other listed numbers may stand beside it. Every other number blocks, a real helpline's too: the Decisions API was tried on them, and gave a personal number called "this helpline" the same 0.00 as a real one.
   - A mention of Instagram with no handle or link is judged by its meaning. It goes out only if the Decisions API is clear that nobody shares contact details (0.15 or less). A higher score, no answer by 1.5s, a refusal or a failure blocks it. **This is the one place the check fails closed**: a contact detail can't be taken back once it is read, and its author can still send the message without the name.
 - Moderation endpoint hits:
   - `sexual/minors` above its threshold;

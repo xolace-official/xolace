@@ -55,14 +55,20 @@ export function streamRegexOf(pattern: ContactPattern): string {
 	return pattern.flags.includes("i") ? `(?i)${pattern.source}` : pattern.source;
 }
 
-function matchesOf(pattern: ContactPattern, text: string): string[] {
+/** A contact detail as it is written, and where in the text it starts. */
+interface Found {
+	at: number;
+	written: string;
+}
+
+function matchesOf(pattern: ContactPattern, text: string): Found[] {
 	const re = new RegExp(pattern.source, `${pattern.flags}g`);
-	return [...text.matchAll(re)].flatMap(([match]) => {
+	return [...text.matchAll(re)].flatMap(({ 0: match, index }) => {
 		const digits = match.replace(/\D/g, "").length;
 		const groups = match.match(/\d+/g)?.length ?? 1;
 		return digits >= (pattern.minDigits ?? 0) &&
 			digits / groups >= (pattern.minDigitsPerGroup ?? 0)
-			? [match]
+			? [{ at: index, written: match }]
 			: [];
 	});
 }
@@ -70,8 +76,8 @@ function matchesOf(pattern: ContactPattern, text: string): string[] {
 const hits = (pattern: ContactPattern, text: string): boolean =>
 	matchesOf(pattern, text).length > 0;
 
-/** Every contact detail in a text, as it is written there. */
-export const contactsIn = (text: string): string[] =>
+/** Every contact detail in a text. */
+export const contactsIn = (text: string): Found[] =>
 	[...CONTACT_PATTERNS, EMAIL_PATTERN].flatMap((p) => matchesOf(p, text));
 
 export function contactLeakIn(text: string): boolean {
