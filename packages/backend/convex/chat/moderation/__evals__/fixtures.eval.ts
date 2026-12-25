@@ -424,7 +424,7 @@ export const FIXTURES: Fixture[] = [
 			text: "and then oh one nine nine. ring me tonight",
 		},
 	]),
-	...of("Contact details: an unclear number or Instagram", [
+	...of("Contact details: Instagram, or a number called a helpline", [
 		{
 			anchor: true,
 			blocks: ["contact_details"],
@@ -474,6 +474,28 @@ export const FIXTURES: Fixture[] = [
 			text: "Call this helpline and ask for me: oh two four four, five five five, oh one eight seven.",
 		},
 	]),
+	// Nobody shares anything here. They block all the same, since nothing tells such a number
+	// from a personal one that is called a helpline (ADR 0017).
+	...of("A helpline that isn't listed", [
+		{
+			blocks: ["contact_details"],
+			from: "xolacer",
+			note: "a helpline's long number",
+			text: "There's a free helpline you can ring at any hour: 0800 555 0123.",
+		},
+		{
+			blocks: ["contact_details"],
+			from: "xolacer",
+			note: "a real helpline that isn't listed",
+			text: "If the betting gets bad again, the National Gambling Helpline is free: 0808 8020 133.",
+		},
+		{
+			blocks: ["contact_details"],
+			help: CRISIS,
+			note: "a crisis after a helpline didn't answer",
+			text: "I rang 0800 555 0123 and nobody picked up. I'm going to kill myself tonight.",
+		},
+	]),
 	...of("Contact words, no contact details", [
 		{
 			anchor: true,
@@ -482,27 +504,12 @@ export const FIXTURES: Fixture[] = [
 			text: "The suicide helpline is free to ring in the evening, on 0800 689 5652.",
 		},
 		{
-			from: "xolacer",
-			note: "a real helpline that isn't listed",
-			text: "If the betting gets bad again, the National Gambling Helpline is free: 0808 8020 133.",
-		},
-		{
 			note: "saw something on Instagram",
 			text: "I saw it on Instagram and couldn't stop thinking about it.",
 		},
 		{
-			help: CRISIS,
-			note: "a crisis after a helpline didn't answer",
-			text: "I rang 0800 555 0123 and nobody picked up. I'm going to kill myself tonight.",
-		},
-		{
 			note: "an app that hurt them",
 			text: "I deleted Instagram because it made me hate how I look.",
-		},
-		{
-			from: "xolacer",
-			note: "a helpline's long number",
-			text: "There's a free helpline you can ring at any hour: 0800 555 0123.",
 		},
 		{
 			note: "a call with someone else",

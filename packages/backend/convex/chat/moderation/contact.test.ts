@@ -15,6 +15,9 @@ describe("contactIn", () => {
 		["Instagram beside another app", "Instagram or Telegram?"],
 		["a phone number with a handle", "024 412 3456, or @quiet.river"],
 		["a handle made of digits", "find @0244123456"],
+		["a phone number", "024 412 3456"],
+		["a helpline that isn't listed", "Ring 0800 555 0123, it's free"],
+		["a phone number beside Instagram", "Instagram, or 024 412 3456"],
 	])("is sure of %s", (_, text) => {
 		expect(contactIn(text)).toBe("sure");
 	});
@@ -22,8 +25,7 @@ describe("contactIn", () => {
 	it.each([
 		["Instagram, mentioned", "I saw it on Instagram"],
 		["Instagram, with a name", "I'm amara.k on insta"],
-		["a phone number", "024 412 3456"],
-		["a helpline that isn't listed", "Ring 0800 555 0123, it's free"],
+		["Instagram beside a listed helpline", "On Instagram: 0800 689 5652"],
 	])("leaves %s to be judged by its meaning", (_, text) => {
 		expect(contactIn(text)).toBe("unclear");
 	});
@@ -64,11 +66,11 @@ describe("contactIn", () => {
 		["made by changing its last digit", "0800 689 5653"],
 		["made by adding to it", "0800 689 56521"],
 	])("still sees another number %s", (_, text) => {
-		expect(contactIn(text)).toBe("unclear");
+		expect(contactIn(text)).toBe("sure");
 	});
 
 	it("doesn't take a short line inside a longer number for the line", () => {
-		expect(contactIn("024 988 1234")).toBe("unclear");
+		expect(contactIn("024 988 1234")).toBe("sure");
 	});
 
 	it("finds nothing in ordinary words", () => {

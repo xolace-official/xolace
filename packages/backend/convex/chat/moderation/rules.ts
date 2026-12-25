@@ -32,8 +32,7 @@ const CRISIS_AT = 0.5;
 const CRISIS_INTENT_AT = 0.7;
 const CONTACT_AT = 0.85;
 /**
- * A phone number or a mention of Instagram goes out only at this or under: as sure that
- * nobody shares contact details as the bar above is that somebody does.
+ * A mention of Instagram goes out only at this or under: as sure that nobody shares contact details as the bar above is that somebody does.
  */
 export const CONTACT_CLEAR_AT = 0.15;
 /** Enough of a hint that the harm moderation hears may be meant for the sender. */

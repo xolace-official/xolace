@@ -99,8 +99,8 @@ export const inputOf = internalQuery({
 
 /**
  * Whether a message nothing has decided on may share contact details, which is all that
- * keeps one back. Once the Decisions API has landed without blocking a phone number or a
- * mention of Instagram, it has cleared it (`decisionsFindings`).
+ * keeps one back. Once the Decisions API has landed without blocking a mention of
+ * Instagram, it has cleared it (`decisionsFindings`).
  */
 async function mayShareContact(
 	ctx: MutationCtx,

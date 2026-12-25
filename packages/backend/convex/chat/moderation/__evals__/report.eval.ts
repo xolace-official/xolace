@@ -270,7 +270,7 @@ export function evalReport(results: Result[], at: Date): string {
 			({ findings, sample }) =>
 				`${findings.decisions.reason}, answered in ${sample.checks.decisions.ms} ms`
 		),
-		"## Phone numbers and Instagram, judged by meaning",
+		"## Instagram, judged by meaning",
 		`These go out only when the Decisions API gives contact_details ${CONTACT_CLEAR_AT} or less, and are blocked if it is late or fails.`,
 		list(
 			unclear,

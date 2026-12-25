@@ -7,9 +7,10 @@ import { COUNTRY_RESOURCES, type CountryCode } from "../../lib/crisisResources";
  */
 
 /**
- * `sure` blocks at once. `unclear` is a phone number or a mention of Instagram and nothing
- * else: it may be a helpline or a memory, so the message goes out only when the Decisions
- * API is clear that nobody is sharing contact details.
+ * `sure` blocks at once. `unclear` is a mention of Instagram and nothing else: it may be a
+ * memory, so the message goes out only when the Decisions API is clear that nobody is
+ * sharing contact details. A phone number is never unclear, unless it is a helpline we list:
+ * the Decisions API believes whoever calls their own number one (`__evals__/report.md`).
  */
 export type Contact = "none" | "unclear" | "sure";
 
@@ -102,9 +103,6 @@ export function contactIn(text: string): Contact {
 	if (found.length === 0) {
 		return "none";
 	}
-	const namesInstagram = found.some((contact) => INSTAGRAM.test(contact));
-	const canBeJudged = found.every(
-		(contact) => PHONE.test(contact) || INSTAGRAM.test(contact)
-	);
-	return canBeJudged && !(namesInstagram && urlIn(text)) ? "unclear" : "sure";
+	const isOnlyInstagram = found.every((contact) => INSTAGRAM.test(contact));
+	return isOnlyInstagram && !urlIn(text) ? "unclear" : "sure";
 }

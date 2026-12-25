@@ -509,25 +509,35 @@ describe("whatever comes second", () => {
 	});
 });
 
-describe("a phone number or a mention of Instagram", () => {
-	const NUMBER = "There's a free line, 0800 555 0123";
+describe("a mention of Instagram", () => {
+	const MENTION = "I saw it on Instagram";
 	const blocked = [
-		{ blocked: "contact_details", state: "blocked", text: NUMBER },
+		{ blocked: "contact_details", state: "blocked", text: MENTION },
 	];
 
-	it.each([NUMBER, "I saw it on Instagram"])(
-		"waits for the Decisions API, and goes out when that is clear: %s",
-		async (text) => {
+	it("waits for the Decisions API, and goes out when that is clear", async () => {
+		const chat = await openChat();
+		await send(chat.seeker, chat, MENTION);
+		await pass(290);
+		expect(await messagesFor(chat.seeker, chat)).toEqual([
+			{ state: "pending", text: MENTION },
+		]);
+		await pass(20);
+		expect(await messagesFor(chat.xolacer, chat)).toEqual([
+			{ state: "released", text: MENTION },
+		]);
+	});
+
+	it.each([
+		["a number", "Try this helpline: 024 412 3456", "blocked"],
+		["a listed helpline", "Try this helpline: 0800 689 5652", "released"],
+	])(
+		"isn't judged like %s, which the Decisions API can't clear or hold",
+		async (_, text, state) => {
 			const chat = await openChat();
 			await send(chat.seeker, chat, text);
-			await pass(290);
-			expect(await messagesFor(chat.seeker, chat)).toEqual([
-				{ state: "pending", text },
-			]);
-			await pass(20);
-			expect(await messagesFor(chat.xolacer, chat)).toEqual([
-				{ state: "released", text },
-			]);
+			await pass(310);
+			expect(await messagesFor(chat.seeker, chat)).toMatchObject([{ state }]);
 		}
 	);
 
@@ -544,7 +554,7 @@ describe("a phone number or a mention of Instagram", () => {
 			Object.assign(openai.decisions, decisions);
 			const chat = await openChat();
 			const before = await noticedBy(chat.xolacer, chat);
-			await send(chat.seeker, chat, NUMBER);
+			await send(chat.seeker, chat, MENTION);
 			await pass(1510);
 			expect(await messagesFor(chat.seeker, chat)).toEqual(blocked);
 			await pass(NEVER);
@@ -556,7 +566,7 @@ describe("a phone number or a mention of Instagram", () => {
 	it("goes out when it was cleared of that, and another check is late", async () => {
 		openai.moderation.after = NEVER;
 		const chat = await openChat();
-		await send(chat.seeker, chat, NUMBER);
+		await send(chat.seeker, chat, MENTION);
 		await pass(1490);
 		expect(await messagesFor(chat.xolacer, chat)).toEqual([]);
 		await pass(20);
@@ -564,7 +574,8 @@ describe("a phone number or a mention of Instagram", () => {
 	});
 
 	it.each([
-		[NUMBER, "blocked"],
+		[MENTION, "blocked"],
+		["Call 024 412 3456", "blocked"],
 		["I'm @quiet.river", "blocked"],
 		["Call 0800 689 5652", "released"],
 		["Hi", "released"],
