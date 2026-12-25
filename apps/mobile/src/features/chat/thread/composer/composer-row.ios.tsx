@@ -23,6 +23,7 @@ import {
 } from "@expo/ui/swift-ui/modifiers";
 import { isLiquidGlassAvailable } from "expo-glass-effect";
 import { useImperativeHandle } from "react";
+import { scheduleOnUI } from "react-native-worklets";
 import { ThemedHost } from "@/components/shared/themed-host";
 import { useThemeFaces } from "@/design/fonts";
 import { useTokenColor } from "@/lib/use-token-color";
@@ -43,6 +44,14 @@ const FIELD_GLASS = glassEffect({
 	shape: "roundedRectangle",
 });
 
+/**
+ * When the change being handled was made. The SwiftUI field passes on only the text, so this
+ * reads the event React is handing out. With none, the change counts as new and stays whole.
+ */
+const madeAt = () =>
+	(globalThis as { event?: { timeStamp?: number } }).event?.timeStamp ??
+	performance.now();
+
 export function ComposerRow(props: ComposerRowProps) {
 	return GLASS ? <GlassRow {...props} /> : <SolidRow {...props} />;
 }
@@ -58,6 +67,15 @@ function GlassRow({ canSend, field, onChange, onSend }: ComposerRowProps) {
 		setText: (next) => {
 			text.value = next;
 		},
+		// On the main thread nothing can be typed between reading the text and changing it.
+		takeOut: (sent) =>
+			scheduleOnUI(() => {
+				"worklet";
+				const held = text.value;
+				if (held.startsWith(sent)) {
+					text.value = held.slice(sent.length);
+				}
+			}),
 	}));
 	return (
 		<ThemedHost ignoreSafeArea="keyboard" matchContents={{ vertical: true }}>
@@ -84,7 +102,9 @@ function GlassRow({ canSend, field, onChange, onSend }: ComposerRowProps) {
 								accessibilityLabel(COPY.composer.field),
 								accessibilityIdentifier("chat-composer"),
 							]}
-							onTextChange={onChange}
+							onTextChange={(next) =>
+								onChange({ madeAt: madeAt(), text: next })
+							}
 							placeholder={COPY.composer.field}
 							text={text}
 						/>

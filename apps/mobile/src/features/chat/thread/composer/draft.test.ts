@@ -2,31 +2,32 @@ import { describe, expect, it } from "vitest";
 import { draftAfterFailure, leftInField } from "./draft";
 
 describe("the field after a send", () => {
-	const sending = (sent: string, since: number, seen = sent) => ({
-		seen,
-		sent,
-		since,
+	const CLEARED = 10_000;
+	const left = (sent: string, text: string, madeAt: number) =>
+		leftInField({ clearedAt: CLEARED, sent }, { madeAt, text });
+
+	it("keeps only what was typed since, when the change was made before the clear", () => {
+		expect(left("Hello River", "Hello RiverI", CLEARED - 200)).toBe("I");
+		expect(left("Hello River", "Hello River", CLEARED - 200)).toBe("");
 	});
 
-	it("keeps only what was typed since, when the sent text comes back", () => {
-		const sent = "Hello River";
-		expect(leftInField(sending(sent, 20), "Hello RiverI")).toBe("I");
-		expect(leftInField(sending(sent, 20), sent)).toBe("");
+	it("does so for keys that arrive together", () => {
+		expect(left("Hello", "Hello yo", CLEARED - 200)).toBe(" yo");
+		expect(left("Hello", "Hello yo", CLEARED + 10)).toBe(" yo");
 	});
 
-	it("still does when the clear is a second late and more keys have landed", () => {
-		const late = sending("Hello River", 1200, "Hello River an");
-		expect(leftInField(late, "Hello River and")).toBe(" and");
+	it("leaves a new word whole when it starts like the sent one", () => {
+		expect(left("No", "Not", CLEARED + 300)).toBe("Not");
+		expect(left("I", "In", CLEARED + 300)).toBe("In");
+		expect(left("No", "Nothing", CLEARED + 300)).toBe("Nothing");
 	});
 
-	it("leaves a new message alone", () => {
-		expect(leftInField(sending("Hello River", 20), "H")).toBe("H");
-		expect(leftInField(sending("?", 400), "?")).toBe("?");
-		expect(leftInField(sending("Hello", 5000), "Hello!")).toBe("Hello!");
+	it("leaves the same message sent again alone, however soon", () => {
+		expect(left("?", "?", CLEARED + 10)).toBe("?");
 	});
 
-	it("leaves a word that was swiped, dictated or pasted whole", () => {
-		expect(leftInField(sending("No", 300), "Nothing")).toBe("Nothing");
+	it("leaves text that doesn't hold the sent message alone", () => {
+		expect(left("Hello River", "H", CLEARED - 200)).toBe("H");
 	});
 
 	it("gives back a message that failed, ahead of what was typed since", () => {

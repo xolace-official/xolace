@@ -25,7 +25,10 @@ export function SolidRow({
 	// React Native drops a value that a key press overtook, then tries it again on that key's
 	// change. So this can lag fast typing, but what gets sent never comes from here.
 	const [value, setValue] = useState("");
-	useImperativeHandle(field, () => ({ setText: setValue }));
+	useImperativeHandle(field, () => ({
+		setText: setValue,
+		takeOut: () => setValue(""),
+	}));
 	return (
 		<View className="flex-row items-end gap-2">
 			<SolidPill className="size-11 items-center justify-center">
@@ -36,10 +39,9 @@ export function SolidRow({
 					accessibilityLabel={COPY.composer.field}
 					className="max-h-[150px] flex-1 py-[9px] text-[17px] text-foreground leading-[22px]"
 					multiline
-					onChangeText={(text) => {
-						setValue(text);
-						onChange(text);
-					}}
+					onChange={({ nativeEvent, timeStamp }) =>
+						setValue(onChange({ madeAt: timeStamp, text: nativeEvent.text }))
+					}
 					placeholder={COPY.composer.field}
 					placeholderTextColor={muted}
 					style={{ fontFamily: faces.normal }}

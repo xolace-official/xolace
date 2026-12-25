@@ -7,11 +7,11 @@ import { useTokenColor } from "@/lib/use-token-color";
 import { useThreadScreen } from "../thread-data";
 import { ComposerRow } from "./composer-row";
 import type { FieldHandle } from "./composer-row-props";
-import { draftAfterFailure, leftInField } from "./draft";
+import { type Change, draftAfterFailure, leftInField } from "./draft";
 
 const FADE = { above: 24, below: 60, locations: [0, 0.45, 1] as const };
 
-const NOTHING_SENT = { at: 0, seen: "", sent: "" };
+const NOTHING_SENT = { clearedAt: 0, sent: "" };
 
 /**
  * The draft lives in a ref, which is never behind the field, so a fast send goes out whole and
@@ -37,21 +37,15 @@ export function Composer({
 		draft.current = text;
 		setCanSend(text.trim() !== "");
 	};
-	const fill = (text: string) => {
-		field.current?.setText(text);
-		keep(text);
-	};
-	const change = (text: string) => {
-		const { at, seen, sent } = last.current;
-		const left = leftInField({ seen, sent, since: Date.now() - at }, text);
-		if (left === text) {
-			// The field holds something else now, so the clear has taken.
-			last.current = NOTHING_SENT;
-			keep(text);
-		} else {
-			last.current = { at, seen: text, sent };
-			fill(left);
-		}
+	const change = (made: Change) => {
+		const left = leftInField(last.current, made);
+		// A trimmed field is cleared again; an untrimmed one shows that the clear has taken.
+		last.current =
+			left === made.text
+				? NOTHING_SENT
+				: { clearedAt: performance.now(), sent: last.current.sent };
+		keep(left);
+		return left;
 	};
 	const send = async () => {
 		const typed = draft.current;
@@ -59,14 +53,17 @@ export function Composer({
 		if (text === "") {
 			return;
 		}
-		last.current = { at: Date.now(), seen: typed, sent: typed };
-		fill("");
+		last.current = { clearedAt: performance.now(), sent: typed };
+		field.current?.takeOut(typed);
+		keep("");
 		if (await actions.send(text)) {
 			tap();
 		} else {
 			// What goes back is the sent text, so the next key press must not trim it.
 			last.current = NOTHING_SENT;
-			fill(draftAfterFailure(text, draft.current));
+			const back = draftAfterFailure(text, draft.current);
+			field.current?.setText(back);
+			keep(back);
 		}
 	};
 
