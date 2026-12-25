@@ -1,13 +1,11 @@
 import { View } from "react-native";
-import Animated, { FadeIn } from "react-native-reanimated";
+import Animated from "react-native-reanimated";
 import { AppText } from "@/components/shared/app-text";
-import { PLAY_AS_CHOSEN, REDUCED_FADE_MS } from "@/design/springs";
+import { shortFade } from "@/design/entering";
 import { COPY } from "../../copy";
 import { useThreadScreen } from "../thread-data";
 
-const FADE = FadeIn.duration(REDUCED_FADE_MS).reduceMotion(
-	PLAY_AS_CHOSEN.reduceMotion
-);
+const FADE = shortFade();
 
 /**
  * At the end of the timeline while they type. A screen reader finds it in the header instead,

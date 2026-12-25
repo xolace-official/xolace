@@ -28,7 +28,7 @@ import { useTokenColor } from "@/lib/use-token-color";
 import { COPY } from "../../copy";
 import { useThreadScreen } from "../thread-data";
 import { backLabel } from "./back-label";
-import { type Name, SolidBar, SolidName } from "./solid-bar";
+import { type NamePillProps, SolidBar, SolidName } from "./solid-bar";
 
 const GLASS = isLiquidGlassAvailable();
 const FULL_WIDTH = { width: "100%" } as const;
@@ -37,7 +37,7 @@ export function Bar() {
 	return GLASS ? <GlassBar /> : <SolidBar />;
 }
 
-export function NamePill(props: Name) {
+export function NamePill(props: NamePillProps) {
 	return GLASS ? <GlassName {...props} /> : <SolidName {...props} />;
 }
 
@@ -130,7 +130,7 @@ function Circle({
 	);
 }
 
-function GlassName({ name, subtitle }: Name) {
+function GlassName({ name, subtitle }: NamePillProps) {
 	const foreground = useTokenColor("foreground");
 	const muted = useTokenColor("muted");
 	const faces = useThemeFaces();

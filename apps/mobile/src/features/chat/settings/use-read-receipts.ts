@@ -26,16 +26,17 @@ export function useReadReceipts() {
 	return {
 		disabled: cantReach || picked !== null,
 		on: cantReach ? settings.readReceipts : (picked ?? settings.readReceipts),
-		set: (on: boolean) => {
+		set: async (on: boolean) => {
 			setPicked(on);
-			save({ on })
-				.catch(() => {
-					toast(COPY.settings.failed.title, {
-						description: COPY.settings.failed.body,
-						variant: "danger",
-					});
-				})
-				.finally(() => setPicked(null));
+			try {
+				await save({ on });
+			} catch {
+				toast(COPY.settings.failed.title, {
+					description: COPY.settings.failed.body,
+					variant: "danger",
+				});
+			}
+			setPicked(null);
 		},
 	};
 }

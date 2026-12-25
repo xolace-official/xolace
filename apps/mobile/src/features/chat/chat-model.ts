@@ -164,13 +164,13 @@ export function threadState(
 		closed: closedText(thread.composer),
 		name,
 		phase: "ready",
-		rows: timelineRows(
+		rows: timelineRows({
 			items,
-			outgoing,
-			name,
 			now,
 			offline,
-			thread.theirReadOrdinal
-		),
+			otherName: name,
+			outgoing,
+			theirReadOrdinal: thread.theirReadOrdinal,
+		}),
 	};
 }

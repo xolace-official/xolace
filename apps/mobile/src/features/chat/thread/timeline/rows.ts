@@ -142,14 +142,22 @@ function opensDay(down: Entry[], index: number): boolean {
 }
 
 /** `items` newest first, as the server pages them; the rows read down, oldest first. */
-export function timelineRows(
-	items: TimelineItem[],
-	outgoing: Outgoing[],
-	otherName: string,
-	now: Date,
-	offline: boolean,
-	theirReadOrdinal?: number
-): TimelineRow[] {
+export function timelineRows({
+	items,
+	now,
+	offline,
+	otherName,
+	outgoing,
+	theirReadOrdinal,
+}: {
+	items: TimelineItem[];
+	now: Date;
+	offline: boolean;
+	otherName: string;
+	outgoing: Outgoing[];
+	/** How far the other person has read, when receipts tell. */
+	theirReadOrdinal?: number;
+}): TimelineRow[] {
 	const down = inOrder(items, outgoing);
 	const receiptFor = receiptsIn(items, theirReadOrdinal);
 	return down.flatMap((entry, index) => {

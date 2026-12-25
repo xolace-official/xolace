@@ -161,7 +161,10 @@ export function usePrivacy(
 			past,
 			pending,
 			policyOpen,
-			readReceipts,
+			readReceipts: readReceipts && {
+				disabled: readReceipts.disabled,
+				on: readReceipts.on,
+			},
 			receiveLetters: letters ? letters.on : null,
 			retention,
 			share: preferences?.contributeByDefault ?? false,

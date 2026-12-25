@@ -1,11 +1,11 @@
 import { View } from "react-native";
 import Animated, {
-	FadeIn,
 	FadeInDown,
 	type SharedValue,
 } from "react-native-reanimated";
 import { AppText } from "@/components/shared/app-text";
-import { PLAY_AS_CHOSEN, REDUCED_FADE_MS } from "@/design/springs";
+import { shortFade } from "@/design/entering";
+import { PLAY_AS_CHOSEN } from "@/design/springs";
 import { cn } from "@/lib/cn";
 import { useEffectiveReducedMotion } from "@/lib/motion/use-effective-reduced-motion";
 import { COPY } from "../../copy";
@@ -19,9 +19,7 @@ import type { MessageRow, TimelineRow } from "./rows";
 import { TimeReveal } from "./time-reveal";
 
 const RISE = FadeInDown.duration(200).reduceMotion(PLAY_AS_CHOSEN.reduceMotion);
-const FADE = FadeIn.duration(REDUCED_FADE_MS).reduceMotion(
-	PLAY_AS_CHOSEN.reduceMotion
-);
+const FADE = shortFade();
 
 /** Puts a blocked message back in the composer. */
 export type EditBlocked = (blocked: BlockedMessage) => void;
