@@ -97,6 +97,23 @@ export const NOT_SENT: Outgoing[] = [
 	refused(3.5, "I wrote it all out, from the start of the week.", "too_long"),
 ];
 
+/** One the check blocked, then one it hasn't decided on. */
+export const CHECKED: TimelineItem[] = [
+	{
+		...message(5, true, "Could we carry on here instead?", at(0, 21, 21)),
+		state: "pending",
+	},
+	{
+		...message(4, true, "You can find me at @quiet.river", at(0, 21, 20)),
+		blocked: {
+			reason: "contact_details",
+			text: "Contact details can't be shared in chat, so everyone stays anonymous.",
+		},
+		state: "blocked",
+	},
+	...MESSAGES,
+];
+
 const HEADER = {
 	conversationId: CONVERSATION,
 	counterpart: RIVER,

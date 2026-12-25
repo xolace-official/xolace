@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { View } from "react-native";
 import { AppText } from "@/components/shared/app-text";
 import { PressScale } from "@/components/shared/press-scale";
@@ -20,6 +21,52 @@ export function NotSent({
 }) {
 	const { actions } = useThreadScreen();
 	return (
+		<Why label={COPY.notSent.label} reason={reason}>
+			<Action
+				label={COPY.notSent.copy}
+				onPress={() => actions.copy(text)}
+				testID="not-sent-copy"
+			/>
+			<Action
+				label={COPY.notSent.delete}
+				onPress={() => actions.deleteNotSent(id)}
+				testID="not-sent-delete"
+			/>
+		</Why>
+	);
+}
+
+/** Under a message the check before delivery blocked. `onEdit` is absent while they can't send. */
+export function Blocked({
+	onEdit,
+	reason,
+}: {
+	onEdit?: () => void;
+	reason: string;
+}) {
+	return (
+		<Why label={COPY.blocked.label} reason={reason}>
+			{onEdit ? (
+				<Action
+					label={COPY.blocked.edit}
+					onPress={onEdit}
+					testID="blocked-edit"
+				/>
+			) : null}
+		</Why>
+	);
+}
+
+function Why({
+	children,
+	label,
+	reason,
+}: {
+	children: ReactNode;
+	label: string;
+	reason: string;
+}) {
+	return (
 		<View className="mt-1 mb-2 max-w-[78%] items-end">
 			{/* The message above says this too, to a screen reader. */}
 			<AppText
@@ -30,22 +77,11 @@ export function NotSent({
 				variant="caption"
 			>
 				<AppText color="dangerInk" variant="caption" weight="semibold">
-					{COPY.notSent.label}
+					{label}
 				</AppText>
 				{` · ${reason}`}
 			</AppText>
-			<View className="mt-2 mb-1 flex-row gap-6">
-				<Action
-					label={COPY.notSent.copy}
-					onPress={() => actions.copy(text)}
-					testID="not-sent-copy"
-				/>
-				<Action
-					label={COPY.notSent.delete}
-					onPress={() => actions.deleteNotSent(id)}
-					testID="not-sent-delete"
-				/>
-			</View>
+			<View className="mt-2 mb-1 flex-row gap-6">{children}</View>
 		</View>
 	);
 }

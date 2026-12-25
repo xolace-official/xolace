@@ -12,19 +12,22 @@ const phone = vi.hoisted(() => ({
 	copy: vi.fn(),
 	offline: false,
 	send: vi.fn(),
+	tap: vi.fn(),
 	toast: vi.fn(),
 }));
 const server = vi.hoisted(() => ({
 	composer: { state: "can_send" } as object,
 	items: [] as unknown[],
+	loadMore: vi.fn(),
+	status: "Exhausted",
 }));
 
 vi.mock("convex/react", () => ({
 	useMutation: () => phone.send,
 	usePaginatedQuery: () => ({
-		loadMore: vi.fn(),
+		loadMore: server.loadMore,
 		results: server.items,
-		status: "Exhausted",
+		status: server.status,
 	}),
 	useQuery: (query: FunctionReference<"query">) =>
 		getFunctionName(query).endsWith("status")
@@ -37,6 +40,7 @@ vi.mock("posthog-react-native", () => ({
 	usePostHog: () => ({ capture: phone.capture }),
 }));
 vi.mock("@/components/shared/toast", () => ({ toast: phone.toast }));
+vi.mock("@/lib/haptics", () => ({ tap: phone.tap }));
 vi.mock("@/lib/announce", () => ({ announce: phone.announce }));
 vi.mock("@/lib/connection/use-connection", () => ({
 	useOffline: () => phone.offline,
@@ -97,6 +101,7 @@ beforeEach(async () => {
 	phone.offline = false;
 	phone.send.mockResolvedValue({ seq: 4 });
 	server.composer = { state: "can_send" };
+	server.status = "Exhausted";
 	server.items = [message(3, false, "Now is good.", at(0, 21))];
 	({ useThread } = await import("./use-thread"));
 	({ clearAccountDeviceData } = await import(
@@ -108,7 +113,7 @@ beforeEach(async () => {
 describe("a message being sent", () => {
 	it("shows at once, and stays one row as the server's copy takes its place", async () => {
 		const [answers, thread] = [answeredByHand(), open()];
-		let sent: Promise<boolean> | undefined;
+		let sent: Promise<void> | undefined;
 		await start(() => {
 			sent = thread.result().actions.send("Hi");
 		});
@@ -121,7 +126,7 @@ describe("a message being sent", () => {
 		expect(rowsOf(thread).map((row) => row.id)).toEqual(["item-3", id]);
 
 		await start(() => answers[0]?.done({ seq: 4 }));
-		expect(await sent).toBe(true);
+		await sent;
 		expect(rowsOf(thread).map((row) => row.id)).toEqual(["item-3", id]);
 	});
 
@@ -148,7 +153,7 @@ describe("a refused message", () => {
 	])("%s: stays in the thread with the reason", async (code, more, reason) => {
 		phone.send.mockRejectedValue(refusal(code, more));
 		const thread = open();
-		expect(await send(thread, "Hi")).toBe(false);
+		await send(thread, "Hi");
 		expect(rowsOf(thread).at(-1)).toMatchObject({
 			notSent: expect.stringMatching(reason),
 			text: "Hi",
@@ -259,6 +264,120 @@ describe("a refused message", () => {
 		expect(phone.copy).toHaveBeenCalledWith("Hi");
 		act(() => thread.result().actions.deleteNotSent(row?.id ?? ""));
 		expect(textsOf(thread)).toEqual(["Now is good."]);
+	});
+});
+
+const WHY = { reason: "threat" as const, text: "It reads as a threat." };
+
+describe("a message being checked", () => {
+	/** The thread as the server has it: one message of mine, in this state. */
+	const becomes = (
+		thread: Thread | undefined,
+		state: "pending" | "released" | "blocked"
+	) => {
+		server.items = [
+			{
+				...message(4, true, "Hi"),
+				blocked: state === "blocked" ? WHY : undefined,
+				clientId: "key",
+				state,
+			},
+			message(3, false, "Now is good."),
+		];
+		thread?.rerender("conversation");
+		return rowsOf(thread ?? open()).at(-1);
+	};
+
+	it("is sending until the server lets it through, then ticks once", () => {
+		const thread = open();
+		expect(becomes(thread, "pending")).toMatchObject({ onItsWay: "sending" });
+		expect(phone.tap).not.toHaveBeenCalled();
+		expect(becomes(thread, "released")?.onItsWay).toBeUndefined();
+		becomes(thread, "released");
+		expect(phone.tap).toHaveBeenCalledOnce();
+	});
+
+	it("waits to send while the phone is offline", async () => {
+		answeredByHand();
+		phone.offline = true;
+		const thread = open();
+		await start(() => thread.result().actions.send("Hi"));
+		expect(rowsOf(thread).at(-1)).toMatchObject({ onItsWay: "waiting" });
+		phone.offline = false;
+		thread.rerender("conversation");
+		expect(rowsOf(thread).at(-1)).toMatchObject({ onItsWay: "sending" });
+	});
+
+	it("says once that it was blocked, in the server's words, and doesn't tick", () => {
+		const thread = open();
+		becomes(thread, "pending");
+		const row = becomes(thread, "blocked");
+		expect(row).toMatchObject({
+			blocked: { itemId: "item-4", reason: WHY.text },
+			text: "Hi",
+		});
+		becomes(thread, "blocked");
+		expect(phone.announce.mock.calls).toEqual([
+			["This message wasn't sent. It reads as a threat."],
+		]);
+		expect(phone.tap).not.toHaveBeenCalled();
+	});
+
+	it("says and ticks nothing for messages that were there when the thread opened", () => {
+		becomes(undefined, "blocked");
+		becomes(undefined, "released");
+		expect(phone.announce).not.toHaveBeenCalled();
+		expect(phone.tap).not.toHaveBeenCalled();
+	});
+
+	it("tells the server which blocked message an edited one is sent for", async () => {
+		const thread = open();
+		await act(() => thread.result().actions.send("Hi again", "item-4"));
+		expect(phone.send.mock.calls[0]?.[0]).toMatchObject({
+			replaces: "item-4",
+			text: "Hi again",
+		});
+	});
+});
+
+describe("older messages", () => {
+	const page = (rows: number) => {
+		server.items = Array.from({ length: rows }, (_, index) =>
+			message(rows - index, false, "Hi")
+		);
+	};
+	/** The server answers the last ask: this many rows in all, and whether that is the end. */
+	const answers = (thread: Thread, rows: number, status = "CanLoadMore") => {
+		server.status = "LoadingMore";
+		thread.rerender("conversation");
+		page(rows);
+		server.status = status;
+		thread.rerender("conversation");
+	};
+
+	it("are asked for again while pages come back empty, until some show", () => {
+		server.status = "CanLoadMore";
+		page(30);
+		const thread = open();
+		expect(server.loadMore).not.toHaveBeenCalled();
+
+		act(() => thread.result().actions.loadOlder());
+		expect(server.loadMore).toHaveBeenCalledTimes(1);
+		answers(thread, 30);
+		expect(server.loadMore).toHaveBeenCalledTimes(2);
+		answers(thread, 31);
+		expect(server.loadMore).toHaveBeenCalledTimes(3);
+		answers(thread, 60);
+		expect(server.loadMore).toHaveBeenCalledTimes(3);
+	});
+
+	it("are asked for when the first page has next to nothing in it, up to the end", () => {
+		server.status = "CanLoadMore";
+		page(0);
+		const thread = open();
+		expect(server.loadMore).toHaveBeenCalledTimes(1);
+		answers(thread, 2, "Exhausted");
+		expect(server.loadMore).toHaveBeenCalledTimes(1);
 	});
 });
 

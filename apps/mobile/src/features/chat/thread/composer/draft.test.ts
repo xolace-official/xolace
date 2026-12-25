@@ -1,5 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { lastSend, leftInField, plainDraft, takenAt } from "./draft";
+import {
+	blockedEdit,
+	lastSend,
+	leftInField,
+	plainDraft,
+	takenAt,
+} from "./draft";
 
 describe("the field after a send", () => {
 	const CLEARED = 10_000;
@@ -170,5 +176,73 @@ describe("the plain field, where iOS puts its highlighted correction in as Send 
 		await press();
 		expect(out).toEqual(["Becuase"]);
 		expect(type("Becuasey", 20)).toBe("y");
+	});
+});
+
+describe("a blocked message put back in the plain field to edit", () => {
+	beforeEach(() => vi.useFakeTimers({ now: 0 }));
+	afterEach(() => vi.useRealTimers());
+
+	/** A field holding `typed`, 10 s in, with "Call me" put back in it. */
+	const editing = (typed = "") => {
+		vi.advanceTimersByTime(10_000);
+		const draft = plainDraft(true);
+		const type = (text: string, after = 0) =>
+			draft.changed({ madeAt: performance.now() + after, text });
+		type(typed);
+		return { draft, put: draft.putBack("Call me"), type };
+	};
+
+	it("fills an empty field, and goes ahead of what was typed there", () => {
+		expect(editing().put).toBe("Call me");
+		expect(editing(" ").put).toBe("Call me");
+		expect(editing("Hello").put).toBe("Call me\nHello");
+	});
+
+	it("goes out as it is when nothing is changed", async () => {
+		const { draft } = editing();
+		const sent = draft.takeOut(performance.now());
+		await vi.advanceTimersByTimeAsync(60);
+		expect(await sent).toBe("Call me");
+	});
+
+	it.each([
+		["", "k", "Call mek"],
+		["Hello", "Hellok", "Call me\nHellok"],
+	])(
+		"keeps it and a key that landed on %j before it showed",
+		(typed, heard, held) => {
+			const { type } = editing(typed);
+			expect(type(heard, 20)).toBe(held);
+		}
+	);
+
+	it("takes every change after it showed for what it is", () => {
+		const { type } = editing();
+		expect(type("Call mee", 20)).toBe("Call mee");
+		expect(type("Call", 200)).toBe("Call");
+		expect(type("", 300)).toBe("");
+		expect(type("k", 400)).toBe("k");
+	});
+});
+
+describe("which blocked message the field is an edit of", () => {
+	it("stays, through an emptied field, until the next message is sent", () => {
+		const edit = blockedEdit();
+		expect(edit.taken()).toBeUndefined();
+		edit.start("a");
+		edit.emptied();
+		expect(edit.taken()).toBe("a");
+		expect(edit.taken()).toBeUndefined();
+	});
+
+	it("puts the text in once, and again only if the field was emptied since", () => {
+		const edit = blockedEdit();
+		expect(edit.start("a")).toBe(true);
+		expect(edit.start("a")).toBe(false);
+		edit.emptied();
+		expect(edit.start("a")).toBe(true);
+		expect(edit.start("b")).toBe(true);
+		expect(edit.taken()).toBe("b");
 	});
 });

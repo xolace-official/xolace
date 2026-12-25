@@ -9,8 +9,11 @@ export interface ThreadScreenData {
 		deleteNotSent: (id: string) => void;
 		loadOlder: () => void;
 		openHelp: () => void;
-		/** Whether it was sent. One that wasn't stays in the timeline, with the reason. */
-		send: (text: string) => Promise<boolean>;
+		/**
+		 * One the server refuses stays in the timeline, with the reason. `replaces` is the blocked
+		 * message it is an edit of, which goes once this one is sent.
+		 */
+		send: (text: string, replaces?: string) => Promise<void>;
 	};
 	state: ThreadState;
 }

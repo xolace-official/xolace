@@ -4,6 +4,7 @@ import {
 	HStack,
 	Image,
 	TextField,
+	type TextFieldRef,
 	useNativeState,
 } from "@expo/ui/swift-ui";
 import {
@@ -20,9 +21,13 @@ import {
 	tint,
 } from "@expo/ui/swift-ui/modifiers";
 import { isLiquidGlassAvailable } from "expo-glass-effect";
-import { useEffect, useImperativeHandle } from "react";
+import { useEffect, useImperativeHandle, useRef } from "react";
 import { useSharedValue } from "react-native-reanimated";
-import { runOnUIAsync, scheduleOnRN } from "react-native-worklets";
+import {
+	runOnUIAsync,
+	scheduleOnRN,
+	scheduleOnUI,
+} from "react-native-worklets";
 import { ThemedHost } from "@/components/shared/themed-host";
 import { useThemeFaces } from "@/design/fonts";
 import { useTokenColor } from "@/lib/use-token-color";
@@ -32,8 +37,11 @@ import {
 	type Held,
 	lastSend,
 	leftInField,
+	NOTHING_PUT,
 	NOTHING_SENT,
+	putAhead,
 	takenAt,
+	withPutBack,
 } from "./draft";
 import { SolidRow } from "./solid-row";
 
@@ -85,6 +93,8 @@ function GlassRow({ canSend, field, onChange, onSend }: ComposerRowProps) {
 	const past = useSharedValue<Held[]>([]);
 	// SwiftUI shows a changed text a few frames later, and a key in between adds to the old one.
 	const last = useSharedValue(NOTHING_SENT);
+	const put = useSharedValue(NOTHING_PUT);
+	const input = useRef<TextFieldRef | null>(null);
 	// biome-ignore lint/plugin/no-unreasoned-effect: listens to the native field's text while mounted.
 	useEffect(
 		() =>
@@ -92,18 +102,31 @@ function GlassRow({ canSend, field, onChange, onSend }: ComposerRowProps) {
 				"worklet";
 				const at = Date.now();
 				const left = leftInField(last.get(), { madeAt: at, text: next });
-				if (left === next) {
-					last.set(NOTHING_SENT);
-				} else {
-					text.set(left);
-					last.set({ clearedAt: at, sent: last.get().sent });
+				last.set(
+					left === next
+						? NOTHING_SENT
+						: { clearedAt: at, sent: last.get().sent }
+				);
+				const held = withPutBack(put.get(), { madeAt: at, text: left });
+				if (held !== next) {
+					text.set(held);
 				}
-				past.set([...past.get().slice(-REMEMBERED), { at, text: left }]);
-				scheduleOnRN(onChange, left);
+				past.set([...past.get().slice(-REMEMBERED), { at, text: held }]);
+				scheduleOnRN(onChange, held);
 			}),
-		[last, onChange, past, text]
+		[last, onChange, past, put, text]
 	);
 	useImperativeHandle(field, () => ({
+		putBack: (message) => {
+			scheduleOnUI(() => {
+				"worklet";
+				const next = putAhead(message, text.get(), Date.now());
+				last.set(NOTHING_SENT);
+				put.set(next);
+				text.set(next.whole);
+			});
+			input.current?.focus();
+		},
 		takeOut: () =>
 			runOnUIAsync((at: number) => {
 				"worklet";
@@ -111,6 +134,7 @@ function GlassRow({ canSend, field, onChange, onSend }: ComposerRowProps) {
 				const kept = left.at(-1)?.text ?? "";
 				const before = last.get();
 				last.set(NOTHING_SENT);
+				put.set(NOTHING_PUT);
 				if (text.get() !== kept) {
 					text.set(kept);
 				}
@@ -135,6 +159,7 @@ function GlassRow({ canSend, field, onChange, onSend }: ComposerRowProps) {
 							FIELD_GLASS,
 						]}
 						placeholder={COPY.composer.field}
+						ref={input}
 						text={text}
 					/>
 					<Button

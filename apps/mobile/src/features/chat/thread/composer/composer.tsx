@@ -1,22 +1,30 @@
 import { hasVisibleText } from "@xolace/backend/shared";
-import { useRef, useState } from "react";
+import { type Ref, useImperativeHandle, useRef, useState } from "react";
 import { View } from "react-native";
-import { tap } from "@/lib/haptics";
 import { useThreadScreen } from "../thread-data";
 import { ComposerRow } from "./composer-row";
 import type { FieldHandle } from "./composer-row-props";
+import { blockedEdit } from "./draft";
 import { Fade } from "./fade";
+
+export interface ComposerHandle {
+	/** Puts a blocked message back in the field; the next one sent takes its place. */
+	edit: (blocked: { itemId: string; text: string }) => void;
+}
 
 /**
  * The draft stays in the field, so typing re-renders nothing here but the moment Send turns on or
  * off, and a send asks the field for its text. The field is emptied as the message leaves, not
- * once it has arrived: one the server refuses stays in the timeline, and never comes back here.
+ * once it has arrived: one the server refuses stays in the timeline, and only a blocked one comes
+ * back, when its Edit is tapped.
  */
 export function Composer({
 	onHeight,
+	ref,
 	rest,
 }: {
 	onHeight: (height: number) => void;
+	ref: Ref<ComposerHandle>;
 	/** The space under the row while the keyboard is down. */
 	rest: number;
 }) {
@@ -24,14 +32,30 @@ export function Composer({
 	const field = useRef<FieldHandle | null>(null);
 	const [canSend, setCanSend] = useState(false);
 
+	const [edit] = useState(blockedEdit);
+
+	useImperativeHandle(ref, () => ({
+		edit: ({ itemId, text }) => {
+			if (edit.start(itemId)) {
+				field.current?.putBack(text);
+			}
+		},
+	}));
+
 	const send = async () => {
+		// Now, not after the wait: Edit can be tapped on another during it.
+		const replaces = edit.taken();
 		const text = ((await field.current?.takeOut()) ?? "").trim();
-		if (!hasVisibleText(text)) {
-			return;
+		if (hasVisibleText(text)) {
+			await actions.send(text, replaces);
 		}
-		if (await actions.send(text)) {
-			tap();
+	};
+
+	const change = (text: string) => {
+		if (text === "") {
+			edit.emptied();
 		}
+		setCanSend(hasVisibleText(text));
 	};
 
 	return (
@@ -44,7 +68,7 @@ export function Composer({
 			<ComposerRow
 				canSend={canSend}
 				field={field}
-				onChange={(text) => setCanSend(hasVisibleText(text))}
+				onChange={change}
 				onSend={send}
 			/>
 		</View>

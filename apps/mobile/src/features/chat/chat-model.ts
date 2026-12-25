@@ -47,6 +47,9 @@ function previewOf({ counterpart, lastItem }: InboxRow): string {
 	if (!lastItem) {
 		return "";
 	}
+	if (lastItem.blocked) {
+		return COPY.notSent.label;
+	}
 	const text = itemText(lastItem, nameOf(counterpart));
 	return lastItem.mine && lastItem.type === "message" ? COPY.you(text) : text;
 }
@@ -92,7 +95,8 @@ export function threadState(
 	thread: Thread | undefined,
 	items: TimelineItem[] | undefined,
 	outgoing: Outgoing[],
-	now: Date
+	now: Date,
+	offline = false
 ): ThreadState {
 	if (status && !status.live) {
 		return { phase: "holding" };
@@ -109,6 +113,6 @@ export function threadState(
 		closed: closedText(thread.composer),
 		name,
 		phase: "ready",
-		rows: timelineRows(items, outgoing, name, now),
+		rows: timelineRows(items, outgoing, name, now, offline),
 	};
 }

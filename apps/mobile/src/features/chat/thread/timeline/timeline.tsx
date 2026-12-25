@@ -7,7 +7,7 @@ import type { SharedValue } from "react-native-reanimated";
 import { useEffectiveReducedMotion } from "@/lib/motion/use-effective-reduced-motion";
 import type { TimelineRow } from "./rows";
 import { useTimeReveal } from "./time-reveal";
-import { TimelineItem } from "./timeline-item";
+import { type EditBlocked, TimelineItem } from "./timeline-item";
 import { useArrivals } from "./use-arrivals";
 
 const ROW_ESTIMATE = 56;
@@ -19,6 +19,7 @@ export function Timeline({
 	composerGrowth,
 	keyboardOffset,
 	listRef,
+	onEdit,
 	onOlder,
 	otherName,
 	rows,
@@ -34,6 +35,7 @@ export function Timeline({
 	/** How much of the keyboard's height the composer gives back as it rises. */
 	keyboardOffset: number;
 	listRef: RefObject<LegendListRef | null>;
+	onEdit?: EditBlocked;
 	onOlder: () => void;
 	otherName: string;
 	rows: TimelineRow[];
@@ -69,6 +71,7 @@ export function Timeline({
 					renderItem={({ item }) => (
 						<TimelineItem
 							fresh={item.kind === "message" && item.seq > settledSeq}
+							onEdit={onEdit}
 							otherName={otherName}
 							reveal={reveal}
 							row={item}

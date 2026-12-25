@@ -1,6 +1,11 @@
 import { CHAT_MESSAGE_MAX_CHARS, ERROR_CODES } from "@xolace/backend/shared";
 
 export const COPY = {
+	blocked: {
+		edit: "Edit",
+		label: "This message wasn't sent",
+		spoken: (reason: string) => `This message wasn't sent. ${reason}`,
+	},
 	composer: {
 		closed: "You can't send messages here.",
 		field: "Message",
@@ -47,6 +52,8 @@ export const COPY = {
 		},
 		spoken: (reason: string) => `Not sent. ${reason}`,
 	},
+	/** Under your own message until the other person has it. */
+	onItsWay: { sending: "Sending", waiting: "Waiting to send" },
 	restrictedUntil: (when: string) => `You can't send messages until ${when}.`,
 	someone: "Someone",
 	/** A message as a screen reader says it. `name` is null for your own. */

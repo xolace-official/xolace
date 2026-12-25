@@ -7,6 +7,7 @@ import { ThreadProvider } from "../thread/thread-data";
 import { ThreadScreen } from "../thread/thread-screen";
 import {
 	at,
+	CHECKED,
 	INBOX,
 	LONG_THREAD,
 	MESSAGES,
@@ -38,7 +39,7 @@ const thread =
 					deleteNotSent: noop,
 					loadOlder: noop,
 					openHelp: noop,
-					send: () => Promise.resolve(true),
+					send: () => Promise.resolve(),
 				},
 				state: threadState(LIVE, conversation, items, outgoing, NOW),
 			}}
@@ -83,6 +84,11 @@ export const devStates: readonly DevState[] = [
 		id: "thread-not-sent",
 		Screen: thread(THREAD, MESSAGES, NOT_SENT),
 		title: "Two messages the server refused, with the reasons",
+	},
+	{
+		id: "thread-checked",
+		Screen: thread(THREAD, CHECKED),
+		title: "One message blocked by the check, with Edit, and one being checked",
 	},
 	{
 		id: "thread-restricted",

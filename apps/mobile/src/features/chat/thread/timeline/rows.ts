@@ -7,6 +7,8 @@ import { reasonText } from "../refusal";
 export interface MessageRow {
 	/** One to three emoji and nothing else: drawn large, with no bubble. */
 	big: boolean;
+	/** The check before delivery blocked it, and why, in the server's words. */
+	blocked?: { itemId: string; reason: string };
 	/** Opens its group: the messages one person sent within a few minutes. */
 	first: boolean;
 	id: string;
@@ -16,6 +18,8 @@ export interface MessageRow {
 	mine: boolean;
 	/** Why the server refused it: it is only on this phone. */
 	notSent?: string;
+	/** Yours, and the other person doesn't have it yet. */
+	onItsWay?: keyof typeof COPY.onItsWay;
 	seq: number;
 	text: string;
 	time: string;
@@ -70,6 +74,8 @@ const sameDay = (a: TimelineItem, b: TimelineItem) =>
 interface Entry {
 	item: TimelineItem;
 	notSent?: string;
+	/** Only this phone has it. */
+	unsent?: boolean;
 }
 
 /**
@@ -82,9 +88,10 @@ function inOrder(items: TimelineItem[], outgoing: Outgoing[]): Entry[] {
 	const entries = waiting.map(({ item, refusal }) => ({
 		item,
 		notSent: refusal && reasonText(refusal),
+		unsent: true,
 	}));
-	const onItsWay = waiting.findIndex(({ refusal }) => !refusal);
-	const placed = onItsWay < 0 ? entries.length : onItsWay;
+	const leaving = waiting.findIndex(({ refusal }) => !refusal);
+	const placed = leaving < 0 ? entries.length : leaving;
 	const settled: Entry[] = [
 		...items.map((item) => ({ item })),
 		...entries.slice(0, placed),
@@ -92,9 +99,18 @@ function inOrder(items: TimelineItem[], outgoing: Outgoing[]): Entry[] {
 	return [...settled, ...entries.slice(placed)];
 }
 
-/** What was said of a message that didn't send goes under it, so it ends its group. */
+/** What is said of a message that didn't send goes under it, so it ends its group. */
 const grouped = (above: Entry | undefined, below: Entry | undefined) =>
-	above?.notSent === undefined && saidTogether(above?.item, below?.item);
+	above?.notSent === undefined &&
+	above?.item.blocked === undefined &&
+	saidTogether(above?.item, below?.item);
+
+function onItsWay({ item, notSent, unsent }: Entry, offline: boolean) {
+	if (item.state !== "pending" || notSent !== undefined) {
+		return;
+	}
+	return unsent && offline ? "waiting" : "sending";
+}
 
 const saidTogether = (
 	a: TimelineItem | undefined,
@@ -111,7 +127,8 @@ export function timelineRows(
 	items: TimelineItem[],
 	outgoing: Outgoing[],
 	otherName: string,
-	now: Date
+	now: Date,
+	offline: boolean
 ): TimelineRow[] {
 	const down = inOrder(items, outgoing);
 	return down.flatMap((entry, index) => {
@@ -122,12 +139,17 @@ export function timelineRows(
 			item.type === "message"
 				? {
 						big: BIG.test(text.trim()),
+						blocked: item.blocked && {
+							itemId: item.itemId,
+							reason: item.blocked.text,
+						},
 						first: !grouped(before, entry),
 						id: rowId(item),
 						kind: "message",
 						last: !grouped(entry, down[index + 1]),
 						mine: item.mine,
 						notSent,
+						onItsWay: onItsWay(entry, offline),
 						seq: item.seq,
 						text,
 						time: clockTime(item.createdAt),

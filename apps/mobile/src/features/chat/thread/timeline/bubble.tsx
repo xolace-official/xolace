@@ -21,7 +21,7 @@ export function Bubble({ row }: { row: MessageRow }) {
 			className={cn(
 				"rounded-[19px] px-3.5 py-2",
 				row.mine ? "bg-accent" : "bg-surface-secondary",
-				row.notSent && "opacity-70"
+				(row.notSent || row.blocked) && "opacity-70"
 			)}
 			style={{ borderCurve: "continuous" }}
 		>

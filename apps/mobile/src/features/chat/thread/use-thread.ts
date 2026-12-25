@@ -1,5 +1,6 @@
 import { api } from "@xolace/backend/api";
-import { useMutation, usePaginatedQuery, useQuery } from "convex/react";
+import type { Id } from "@xolace/backend/dataModel";
+import { useMutation, useQuery } from "convex/react";
 import { setStringAsync } from "expo-clipboard";
 import { randomUUID } from "expo-crypto";
 import { useRouter } from "expo-router";
@@ -23,8 +24,8 @@ import {
 } from "./outgoing";
 import { reasonText, refusalOf } from "./refusal";
 import type { ThreadScreenData } from "./thread-data";
-
-const PAGE = 30;
+import { useItems } from "./use-items";
+import { useOutcomes } from "./use-outcomes";
 
 /** `linkId` is whatever the link carried: the server says whether it is a conversation. */
 export function useThread(linkId: string): ThreadScreenData {
@@ -39,15 +40,12 @@ export function useThread(linkId: string): ThreadScreenData {
 		status?.live ? { conversationId: linkId, now: minute } : "skip"
 	);
 	const conversationId = thread?.conversationId;
-	const items = usePaginatedQuery(
-		api.chat.reads.items,
-		conversationId ? { conversationId } : "skip",
-		{ initialNumItems: PAGE }
-	);
+	const { items, loadOlder } = useItems(conversationId);
+	useOutcomes(items);
 	const outgoing = useOutgoing().filter(
 		(message) => message.conversationId === conversationId
 	);
-	const [newest] = items.results;
+	const newest = items?.[0];
 	const newestNow = useRef(newest);
 	// biome-ignore lint/plugin/no-unreasoned-effect: a send's answer needs what arrived while it was out, not what its own render held.
 	useLayoutEffect(() => {
@@ -56,9 +54,9 @@ export function useThread(linkId: string): ThreadScreenData {
 	const sendMessage = useMutation(api.chat.messages.send);
 	const now = useLocalNow();
 
-	const send = async (text: string) => {
+	const send = async (text: string, replaces?: string) => {
 		if (!thread) {
-			return false;
+			return;
 		}
 		const message = {
 			clientId: randomUUID(),
@@ -68,24 +66,25 @@ export function useThread(linkId: string): ThreadScreenData {
 		startSending(message, newest);
 		let receipt: Awaited<ReturnType<typeof sendMessage>>;
 		try {
-			receipt = await sendMessage(message);
+			receipt = await sendMessage({
+				...message,
+				replaces: replaces as Id<"chat_items"> | undefined,
+			});
 		} catch (error) {
 			const refusal = refusalOf(error);
 			if (!markRefused(message.clientId, refusal, newestNow.current)) {
-				return false;
+				return;
 			}
 			announce(COPY.notSent.spoken(reasonText(refusal)));
 			trackChat(posthog, "chat_message_not_sent", { reason: refusal.reason });
-			return false;
+			return;
 		}
-		if (!markSent(message.clientId, receipt.seq)) {
-			return false;
+		if (markSent(message.clientId, receipt.seq)) {
+			trackChat(posthog, "chat_message_sent", {
+				kind: thread.kind,
+				queued_offline: offline,
+			});
 		}
-		trackChat(posthog, "chat_message_sent", {
-			kind: thread.kind,
-			queued_offline: offline,
-		});
-		return true;
 	};
 
 	return {
@@ -95,16 +94,10 @@ export function useThread(linkId: string): ThreadScreenData {
 				toast(COPY.notSent.copied);
 			},
 			deleteNotSent: deleteRefused,
-			loadOlder: () => items.loadMore(PAGE),
+			loadOlder,
 			openHelp: () => router.push("/crisis-resources"),
 			send,
 		},
-		state: threadState(
-			status,
-			thread,
-			items.status === "LoadingFirstPage" ? undefined : items.results,
-			outgoing,
-			now
-		),
+		state: threadState(status, thread, items, outgoing, now, offline),
 	};
 }

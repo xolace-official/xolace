@@ -1,5 +1,10 @@
 import { useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
-import { Platform, TextInput, View } from "react-native";
+import {
+	Platform,
+	TextInput,
+	type TextInputInstance,
+	View,
+} from "react-native";
 import { GlassButton } from "@/components/shared/glass-button";
 import { Icon } from "@/components/shared/icon";
 import { useThemeFaces } from "@/design/fonts";
@@ -33,6 +38,7 @@ export function SolidRow({
 	useLayoutEffect(() => setMeasured(value), [value]);
 	const [draft] = useState(() => plainDraft(Platform.OS === "ios"));
 	const liftedAt = useRef(0);
+	const input = useRef<TextInputInstance | null>(null);
 	const show = (text: string) => {
 		setValue(text);
 		onChange(text);
@@ -42,6 +48,10 @@ export function SolidRow({
 		setMeasured(made.text);
 	};
 	useImperativeHandle(field, () => ({
+		putBack: (text) => {
+			show(draft.putBack(text));
+			input.current?.focus();
+		},
 		takeOut: () => {
 			const message = draft.takeOut(liftedAt.current);
 			show("");
@@ -60,6 +70,7 @@ export function SolidRow({
 					}
 					placeholder={COPY.composer.field}
 					placeholderTextColor={muted}
+					ref={input}
 					style={{ fontFamily: faces.normal, maxHeight }}
 					testID="chat-composer"
 					value={value}
