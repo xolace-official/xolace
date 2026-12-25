@@ -520,7 +520,7 @@ describe("a message of theirs that has just arrived", () => {
 });
 
 describe("typing", () => {
-	it("is told to the server every 3 seconds at most, and at once after a send", async () => {
+	it("is told to the server every 3 seconds at most, and no sooner after a send", async () => {
 		const thread = open();
 		const type = () => thread.result().actions.typed();
 		type();
@@ -534,6 +534,10 @@ describe("typing", () => {
 		expect(phone.typing).toHaveBeenCalledTimes(2);
 
 		await send(thread, "Hi");
+		vi.advanceTimersByTime(2900);
+		type();
+		expect(phone.typing).toHaveBeenCalledTimes(2);
+		vi.advanceTimersByTime(100);
 		type();
 		expect(phone.typing).toHaveBeenCalledTimes(3);
 	});
@@ -547,38 +551,39 @@ describe("typing", () => {
 		}
 	);
 
-	/** They type, and the server answers with its own time this long after. */
-	const typeAnd = async (thread: Thread, serverTime: number, after: number) => {
-		phone.typing.mockImplementationOnce(() => {
-			vi.advanceTimersByTime(after);
-			return Promise.resolve(serverTime);
-		});
-		await start(() => thread.result().actions.typed());
-		return phone.typing.mock.lastCall?.[0].typedAt;
-	};
-	const HOUR = 3_600_000;
-
-	it("is told by the server's clock on a phone whose own is wrong, from the next letter", async () => {
-		const thread = open();
-		await typeAnd(thread, NOW.getTime() + HOUR, 200);
-		// The server took that one for an old one, so the next doesn't wait its turn.
-		expect(await typeAnd(thread, NOW.getTime() + HOUR + 200, 0)).toBe(
-			NOW.getTime() + HOUR + 200
-		);
-		await typeAnd(thread, 0, 0);
-		expect(phone.typing).toHaveBeenCalledTimes(2);
-	});
-
-	it("takes no time from an answer that was long on its way", async () => {
-		const thread = open();
-		await typeAnd(thread, NOW.getTime() + 60_000, 60_000);
-		expect(await typeAnd(thread, 0, 60_000)).toBe(NOW.getTime() + 60_000);
-	});
+	it.each([
+		["quick", 100],
+		["slow", 2500],
+		["very slow", 10_000],
+	])(
+		"counts as just typed on a phone with a slow clock and a %s connection, once the server has answered",
+		async (_, way) => {
+			const BEHIND = 3_600_000;
+			const thread = open();
+			/** How late the server finds what they type now: over 3 seconds isn't shown. */
+			const late: number[] = [];
+			phone.typing.mockImplementation(({ typedAt }) => {
+				vi.advanceTimersByTime(way);
+				const serverTime = Date.now() + BEHIND;
+				late.push(serverTime - typedAt);
+				vi.advanceTimersByTime(way);
+				return Promise.resolve(serverTime);
+			});
+			const typeOn = async () => {
+				await start(() => thread.result().actions.typed());
+				vi.advanceTimersByTime(3000);
+			};
+			await typeOn();
+			await typeOn();
+			await typeOn();
+			expect(late).toEqual([BEHIND + way, 0, 0]);
+		}
+	);
 
 	it("shows theirs", () => {
 		const thread = open();
 		expect(thread.result().state.typing).toBe(false);
-		server.typing = { leftMs: 5000, until: 1 };
+		server.typing = { until: 1 };
 		thread.rerender("conversation");
 		expect(thread.result().state.typing).toBe(true);
 	});

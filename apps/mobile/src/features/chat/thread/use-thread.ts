@@ -61,7 +61,7 @@ export function useThread(linkId: string, covered = false): ThreadScreenData {
 	const arrived = useArrivals(items, loading, outgoing);
 	useReadMarks(conversationId, items, covered);
 	const typing = useTyping(conversationId ? [conversationId] : []);
-	const tellTyping = useTellTyping(conversationId);
+	const typed = useTellTyping(conversationId);
 	const elsewhere = useQuery(
 		api.chat.reads.badge,
 		conversationId ? { except: conversationId } : "skip"
@@ -85,7 +85,6 @@ export function useThread(linkId: string, covered = false): ThreadScreenData {
 			text,
 		};
 		startSending(message, newest);
-		tellTyping.sent();
 		let receipt: Awaited<ReturnType<typeof sendMessage>>;
 		try {
 			receipt = await sendMessage({ ...message, replaces });
@@ -124,7 +123,7 @@ export function useThread(linkId: string, covered = false): ThreadScreenData {
 				}
 			},
 			send,
-			typed: tellTyping.typed,
+			typed,
 		},
 		state: {
 			...threadState(status, thread, items, outgoing, now, offline),
