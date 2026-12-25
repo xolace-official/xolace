@@ -154,7 +154,7 @@ function listOf(thread: Thread, atEnd: boolean) {
 /** Sends that wait for the server's answer, in the order they left. */
 function answeredByHand() {
 	const answers: Array<{
-		done: (receipt: { seq: number }) => void;
+		done: (receipt: { createdAt: number }) => void;
 		refuse: (error: Error) => void;
 	}> = [];
 	phone.send.mockImplementation(
@@ -178,13 +178,13 @@ beforeEach(async () => {
 	app.AppState.currentState = "active";
 	app.heard.clear();
 	phone.os = "ios";
-	phone.send.mockResolvedValue({ seq: 4 });
+	phone.send.mockResolvedValue({ createdAt: message(4, true, "").createdAt });
 	phone.typing.mockImplementation(async () => Date.now());
 	server.typing = null;
 	server.elsewhere = 0;
 	server.composer = { state: "can_send" };
 	server.status = "Exhausted";
-	server.items = [message(3, false, "Now is good.", at(0, 21))];
+	server.items = [message(3, false, "Now is good.")];
 	({ useThread } = await import("./use-thread"));
 	({ clearAccountDeviceData } = await import(
 		"@/lib/storage/account-device-data"
@@ -207,7 +207,7 @@ describe("a message being sent", () => {
 		thread.rerender("conversation");
 		expect(rowsOf(thread).map((row) => row.id)).toEqual(["item-3", id]);
 
-		await start(() => answers[0]?.done({ seq: 4 }));
+		await start(() => answers[0]?.done(message(4, true, "Hi")));
 		await sent;
 		expect(rowsOf(thread).map((row) => row.id)).toEqual(["item-3", id]);
 	});
@@ -278,6 +278,19 @@ describe("a refused message", () => {
 		]);
 	});
 
+	it.each([
+		["behind", -1],
+		["ahead", 1],
+	])("keeps its place with a phone clock a day %s", async (_, days) => {
+		vi.setSystemTime(NOW.getTime() + days * 86_400_000);
+		phone.send.mockRejectedValue(refusal("rate_limited"));
+		const thread = open();
+		await send(thread, "Hi");
+		server.items = [message(4, false, "You there?"), ...server.items];
+		thread.rerender("conversation");
+		expect(textsOf(thread)).toEqual(["Now is good.", "Hi", "You there?"]);
+	});
+
 	it("stays below a message that left before it and was sent", async () => {
 		const [answers, thread] = [answeredByHand(), open()];
 		await start(() => {
@@ -289,15 +302,15 @@ describe("a refused message", () => {
 			{ ...message(4, true, "first"), clientId },
 			...server.items,
 		];
-		await start(() => answers[0]?.done({ seq: 4 }));
+		await start(() => answers[0]?.done(message(4, true, "Hi")));
 		await start(() => answers[1]?.refuse(refusal("rate_limited")));
 		expect(textsOf(thread)).toEqual(["Now is good.", "first", "second"]);
 	});
 
 	it("stays where it was last seen, below what arrived while it was on its way", async () => {
 		const [answers, thread] = [answeredByHand(), open()];
-		const arrives = (seq: number, text: string) => {
-			server.items = [message(seq, false, text), ...server.items];
+		const arrives = (nth: number, text: string) => {
+			server.items = [message(nth, false, text), ...server.items];
 			thread.rerender("conversation");
 		};
 		await start(() => {
@@ -534,7 +547,7 @@ describe("a message of theirs that has just arrived", () => {
 		const thread = openAbove();
 		const guide = card(mine, { kind: "xolacer_crisis_guide" });
 		shows(thread, [
-			{ ...ACCEPTED, seq: 7 },
+			{ ...ACCEPTED, createdAt: at(0, 21, 1) },
 			guide,
 			mine,
 			...(server.items as TimelineItem[]),
@@ -879,8 +892,8 @@ describe("reading", () => {
 	});
 
 	describe("a message that comes while they read further up", () => {
-		const comes = (thread: Thread, seq: number, mine = false) => {
-			server.items = [message(seq, mine, "Hi"), ...server.items];
+		const comes = (thread: Thread, nth: number, mine = false) => {
+			server.items = [message(nth, mine, "Hi"), ...server.items];
 			thread.rerender("conversation");
 		};
 		const unseen = (thread: Thread) => thread.result().state.unseen;

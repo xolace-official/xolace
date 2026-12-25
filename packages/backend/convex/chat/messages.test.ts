@@ -52,9 +52,8 @@ describe("a message", () => {
 		const { conversationId, seeker, xolacer } = await openChat();
 
 		const first = await send(seeker, conversationId, "Hi, is now okay?");
-		const second = await send(xolacer, conversationId, "Now is good.");
+		await send(xolacer, conversationId, "Now is good.");
 		expect(first).toMatchObject({ state: "pending" });
-		expect(second.seq).toBeGreaterThan(first.seq);
 
 		expect(await messagesFor(seeker, conversationId)).toEqual([
 			{ mine: true, text: "Hi, is now okay?" },

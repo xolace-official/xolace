@@ -206,22 +206,16 @@ const sharedItems = (
 		);
 
 /**
- * The newest item this member may see. Reads the three states apart, so another's
- * blocked messages, however many, are never read on the way.
+ * The newest item this member may see. Reads what is shared and their own apart, so another's
+ * blocked messages and private cards, however many, are never read on the way: nor is this
+ * asked again because of one.
  */
 export async function lastItemFor(
 	ctx: QueryCtx,
-	{ conversation, member }: Membership
+	membership: Membership
 ): Promise<Item | null> {
-	const released = ctx.db
-		.query("chat_items")
-		.withIndex("by_conversation_state_and_seq", (q) =>
-			q
-				.eq("conversationId", conversation._id)
-				.eq("state", "released")
-				.gte("seq", member.joinedAtSeq)
-		)
-		.order("desc");
+	const { conversation, member } = membership;
+	const released = sharedItems(ctx, membership).order("desc");
 	const own = (["pending", "blocked"] as const).map((state) =>
 		ctx.db
 			.query("chat_items")

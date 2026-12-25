@@ -1,11 +1,11 @@
-import type { TimelineItem } from "./item-text";
+import type { ServerItem, TimelineItem } from "./item-text";
 
 /** One tick, or two once a read receipt says the other person has read it. */
 export type Receipt = "read" | "sent";
 
 /** Undefined for theirs, and for one of yours that they don't have: being checked, or blocked. */
 export function receiptOf(
-	{ mine, ordinal, type }: TimelineItem,
+	{ mine, ordinal, type }: ServerItem,
 	read: boolean
 ): Receipt | undefined {
 	if (!mine || type !== "message" || ordinal === undefined) {

@@ -99,7 +99,7 @@ export function useThread(linkId: string, covered = false): ThreadScreenData {
 			trackChat(posthog, "chat_message_not_sent", { reason: refusal.reason });
 			return;
 		}
-		if (markSent(message.clientId, receipt.seq)) {
+		if (markSent(message.clientId, receipt.createdAt)) {
 			trackChat(posthog, "chat_message_sent", {
 				kind: thread.kind,
 				queued_offline: offline,

@@ -126,7 +126,7 @@ Indexes: `by_conversation_and_profile`, `by_profile_and_unread` (the badge).
 
 | Field | Type | Notes |
 |---|---|---|
-| `conversationId`, `seq` | | `seq` assigned at write, pending included; a private card takes its neighbour's |
+| `conversationId`, `seq` | | `seq` assigned at write, pending included; a private card takes its neighbour's. Never told to a client: it skips where a message was held or blocked |
 | `type` | `"message" \| "card" \| "event"` | |
 | `author` | `{ kind: "member", profileId } \| { kind: "facilitator", persona } \| { kind: "xolace", staffClerkUserId? }` | The staff member is kept for audit and never returned to a camper. `XOLACE_SYSTEM_USER_ID` goes |
 | `authorProfileId` | optional id | Flat copy of a member author, for the indexes below |
@@ -143,7 +143,7 @@ Indexes: `by_conversation_and_profile`, `by_profile_and_unread` (the badge).
 | `hidden` | optional `{ at, reportId? }` | Xolace's "removed by Xolace" tombstone |
 | `viewOnce` | optional boolean | Designed-for; v1 never sets it. Its per-reader opened state gets its own table when it's built |
 | `fallbackText`, `schemaVersion` | string, number | So an old build shows real text and never drops an item |
-| `createdAt`, `releasedAt` | | |
+| `createdAt`, `releasedAt` | | `releasedAt` isn't told to a client: it says how long the check took |
 
 Indexes: `by_conversation_and_seq`, `by_conversation_and_ordinal` (what was released after
 a read position), `by_conversation_audience_state_and_seq` (a page of what everyone
@@ -249,7 +249,7 @@ Errors use stable codes; the client maps codes to copy.
 | `archived` | paginated query | The archived screen, same row shape |
 | `badge` | query | Unread messages across Xolacer chats that aren't ended, plus unread announcements. Muted chats count. `except` leaves out the chat being read, for the number on its back button |
 | `thread` | query | The header and composer for one conversation: kind, counterpart, lifecycle, `composer` (§2.4), `theirReadOrdinal`, the other member's read position (only when both have read receipts on), `historyBeforeFlip` |
-| `items` | paginated query | The timeline, newest first, by `seq`. Filters per viewer: `audience`, pending and blocked items for their author only, `joinedAtSeq`. Joins reactions (announcements: `chat_reaction_totals` plus the caller's own) and each quote's live original |
+| `items` | paginated query | The timeline, newest first, by `seq`, which it doesn't return: the page's order is the order. Filters per viewer: `audience`, pending and blocked items for their author only, `joinedAtSeq`. Joins reactions (announcements: `chat_reaction_totals` plus the caller's own) and each quote's live original |
 | `around` | query | A page centred on one item, for jump-to-quote when the original isn't loaded |
 | `send` | mutation | §3. Args `{ conversationId, clientId, text, quoteOf? }`; later fields are optional |
 | `edit` | mutation | Within 15 minutes of release, own released messages only. `expectedRevision` guards races. Checked again before others see it (§3.4) |
@@ -361,7 +361,7 @@ The heart of v1. ADR 0017 fixes the rules; this is the order.
    the kind's gate (status `open`, `read_write`, no lock, `postingPolicy`) refuses with
    the composer state's code.
 2. **Idempotency.** Look up `(conversationId, authorProfileId, clientId)`. The same text
-   returns the existing `{ itemId, seq, state }`; different text throws
+   returns the existing `{ createdAt, itemId, state }`; different text throws
    `IDEMPOTENCY_CONFLICT`. Outbox retries and notification replies rely on this.
 3. **Rate limits** (`@convex-dev/rate-limiter`, in `lib/rateLimits.ts`): per author, per
    author and conversation, and per conversation. A refusal carries `retryAfter`, and
@@ -376,7 +376,8 @@ The heart of v1. ADR 0017 fixes the rules; this is the order.
    after it would say that one is held or blocked. The release clears it, unless they have
    typed since they sent the message.
 6. Schedule the check (`runAfter(0)`) and the fallback release (`runAfter(1500)`).
-7. Return `{ itemId, seq, state: "pending" }`.
+7. Return `{ createdAt, itemId, state: "pending" }`. Not `seq`: the author's own next one
+   skips too when the other person's message was blocked.
 
 The author sees the pending item at once; nobody else does, and no push or unread goes
 out.
@@ -485,7 +486,8 @@ details in the same message still do (ADR 0017).
 - **Pagination:** `items` pages by `seq` through what everyone sees, on
   `by_conversation_audience_state_and_seq` (never a data-dependent `.filter`), and adds the
   caller's own unreleased messages and private cards, read apart. Somebody else's held
-  message shortens no page. Every timeline and member read is
+  message shortens no page. No answer holds a number that skips where a message was held or
+  blocked: the app orders by the page and `createdAt` (`thread/place.ts`). Every timeline and member read is
   paginated; none calls `.collect()` unbounded.
 
 ## 5. Moderation and safety (`chat/moderation/`)
@@ -1068,7 +1070,7 @@ the keep bar (`.agents/rules/testing.md`).
 - **Boundary:** no file outside `chat/core/` reads or writes a `chat_*` table; the core
   imports nothing but `lib/` and `_generated`; nothing under `ai/`, `memory/` or
   `understanding/` imports `chat/` (modelled on `memory/boundary.test.ts`).
-- **Send:** idempotent on `clientId`, `IDEMPOTENCY_CONFLICT` on different text; `seq`
+- **Send:** idempotent on `clientId`, `IDEMPOTENCY_CONFLICT` on different text; the stored `seq`
   strictly increasing under concurrent sends; length counted in graphemes; each refusal
   code (not live, restricted, banned, blocked, resting, ended, locked, rate-limited).
 - **Before delivery:** a pending item is invisible to everyone but its author and raises

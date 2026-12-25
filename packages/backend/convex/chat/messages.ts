@@ -10,9 +10,10 @@ import { startCheck } from "./moderation/check";
 import { requireCanSend } from "./policy";
 import { itemStateValidator } from "./validators";
 
-const receiptOf = ({ _id, seq, state }: Doc<"chat_items">) => ({
+/** Without its `seq`, which would skip where the other person's message was blocked. */
+const receiptOf = ({ _id, createdAt, state }: Doc<"chat_items">) => ({
+	createdAt,
 	itemId: _id,
-	seq,
 	state,
 });
 
@@ -62,8 +63,8 @@ export const send = mutation({
 		return receiptOf(item);
 	},
 	returns: v.object({
+		createdAt: v.number(),
 		itemId: v.id("chat_items"),
-		seq: v.number(),
 		state: itemStateValidator,
 	}),
 });

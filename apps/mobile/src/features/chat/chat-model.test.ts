@@ -86,7 +86,7 @@ describe("the list", () => {
 });
 
 describe("read receipts", () => {
-	const mine = [2, 3, 4].map((seq) => message(seq, true, `m${seq}`));
+	const mine = [2, 3, 4].map((n) => message(n, true, `m${n}`));
 	/** The ticks under each message of mine, oldest first, once they have read this far. */
 	const ticks = (items: TimelineItem[], theirReadOrdinal?: number) => {
 		const thread = { ...THREAD, theirReadOrdinal };
@@ -339,7 +339,7 @@ describe("the thread", () => {
 	it("breaks a group where something happened between", () => {
 		const rows = rowsOf([
 			message(3, false, "after", at(0, 9, 1)),
-			{ ...ACCEPTED, createdAt: at(0, 9, 1), seq: 2 },
+			{ ...ACCEPTED, createdAt: at(0, 9, 1), place: 2 },
 			message(1, false, "before", at(0, 9)),
 		]);
 		expect(messagesOf(rows)).toMatchObject([

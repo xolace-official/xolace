@@ -13,26 +13,26 @@ export const at = (daysAgo: number, hour: number, minute = 0) =>
 	new Date(2026, 11, 24 - daysAgo, hour, minute).getTime();
 
 const item = (
-	seq: number,
+	place: number,
 	fields: Pick<TimelineItem, "createdAt" | "fallbackText" | "mine" | "type"> &
 		Partial<TimelineItem>
 ): TimelineItem => ({
-	itemId: `item-${seq}` as Id<"chat_items">,
-	ordinal: fields.type === "card" ? undefined : seq,
+	itemId: `item-${place}` as Id<"chat_items">,
+	ordinal: fields.type === "card" ? undefined : place,
 	parts: [],
-	releasedAt: fields.createdAt,
-	seq,
+	place,
 	state: "released",
 	...fields,
 });
 
 export const message = (
-	seq: number,
+	place: number,
 	mine: boolean,
 	text: string,
-	createdAt = at(0, 21)
+	// Each a second after the one above it, as no two are written at once.
+	createdAt = at(0, 21) + place * 1000
 ) =>
-	item(seq, {
+	item(place, {
 		createdAt,
 		fallbackText: text,
 		mine,
@@ -61,11 +61,11 @@ export const card = (
 	shown: NonNullable<TimelineItem["card"]>,
 	createdAt = beside.createdAt
 ): TimelineItem =>
-	item(beside.seq, {
+	item(beside.place, {
 		card: shown,
 		createdAt,
 		fallbackText: "A card from Xolace",
-		itemId: `card-${beside.seq}` as Id<"chat_items">,
+		itemId: `card-${beside.place}` as Id<"chat_items">,
 		mine: false,
 		type: "card",
 	});
@@ -156,15 +156,15 @@ export const LONG_THREAD: TimelineItem[] = [
 ];
 
 const refused = (
-	seq: number,
+	place: number,
 	text: string,
 	reason: NonNullable<Outgoing["refusal"]>["reason"]
 ): Outgoing => ({
-	clientId: `refused-${seq}`,
+	clientId: `refused-${place}`,
 	conversationId: CONVERSATION,
 	item: {
-		...message(seq, true, text, at(0, 21, 20)),
-		clientId: `refused-${seq}`,
+		...message(place, true, text, at(0, 21, 20)),
+		clientId: `refused-${place}`,
 	},
 	refusal: { reason },
 });

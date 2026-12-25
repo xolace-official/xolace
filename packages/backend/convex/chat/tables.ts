@@ -89,7 +89,10 @@ export const chatTables = {
 		quoteOf: v.optional(v.id("chat_items")),
 		releasedAt: v.optional(v.number()),
 		schemaVersion: v.number(),
-		/** Its own place in the timeline, but for a private card: the item's it stands beside. */
+		/**
+		 * Its own place in the timeline, but for a private card: the item's it stands beside.
+		 * Never told to anyone: it skips where a message was held or blocked (`view.ts`).
+		 */
 		seq: v.number(),
 		state: itemStateValidator,
 		type: itemTypeValidator,

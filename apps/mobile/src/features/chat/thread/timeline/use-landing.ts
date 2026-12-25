@@ -5,15 +5,15 @@ import type { TimelineRow } from "./rows";
 const SETTLE_MS = 400;
 
 /**
- * Which rows rise in: those above `settledSeq`, at the end of the thread. Yours calls `onMine`,
- * and keeps its id as the server's number replaces its own, so it lands once.
+ * Which rows rise in: those above `settledPlace`, at the end of the thread. Yours calls `onMine`,
+ * and keeps its id as the server's place replaces its own, so it lands once.
  */
 export function useLanding(rows: TimelineRow[], onMine: () => void): number {
 	const newest = rows.findLast((row) => row.kind === "message");
-	const seq = newest?.seq ?? 0;
+	const place = newest?.place ?? 0;
 	const id = newest?.id;
 	const landedId = useRef(id);
-	const [settledSeq, setSettledSeq] = useState(seq);
+	const [settledPlace, setSettledPlace] = useState(place);
 	const land = useEffectEvent(() => {
 		if (newest?.mine) {
 			onMine();
@@ -21,15 +21,15 @@ export function useLanding(rows: TimelineRow[], onMine: () => void): number {
 	});
 	// biome-ignore lint/plugin/no-unreasoned-effect: a native scroll and a timer when the server's list gains a message.
 	useEffect(() => {
-		if (seq === settledSeq) {
+		if (place === settledPlace) {
 			return;
 		}
-		if (seq > settledSeq && id !== landedId.current) {
+		if (place > settledPlace && id !== landedId.current) {
 			land();
 		}
 		landedId.current = id;
-		const timer = setTimeout(() => setSettledSeq(seq), SETTLE_MS);
+		const timer = setTimeout(() => setSettledPlace(place), SETTLE_MS);
 		return () => clearTimeout(timer);
-	}, [id, seq, settledSeq]);
-	return settledSeq;
+	}, [id, place, settledPlace]);
+	return settledPlace;
 }

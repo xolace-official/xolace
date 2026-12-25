@@ -52,14 +52,14 @@ export function arrivalsTracker() {
 		);
 		for (const item of unknown) {
 			const watched = checking.has(keyOf(item));
-			if (item.seq < olderThan && !watched) {
+			if (item.place < olderThan && !watched) {
 				known.add(keyOf(item));
 			} else if (!waitsToBeSaid(item, items)) {
 				known.add(keyOf(item));
 				note(arrived, item, watched);
 			}
 		}
-		from = items.at(-1)?.seq ?? from;
+		from = items.at(-1)?.place ?? from;
 		wasLoading = loading;
 		return arrived;
 	};
@@ -80,9 +80,9 @@ const keyOf = (item: TimelineItem) => item.clientId ?? item.itemId;
 const isChecked = ({ state }: TimelineItem) => state === "pending";
 
 /** A card whose message is still being checked: its block, if it comes, is said first. */
-const waitsToBeSaid = ({ card, seq }: TimelineItem, items: TimelineItem[]) =>
+const waitsToBeSaid = ({ card, place }: TimelineItem, items: TimelineItem[]) =>
 	card !== undefined &&
-	items.some((item) => item.seq === seq && isChecked(item));
+	items.some((item) => item.place === place && isChecked(item));
 
 /** `watched` is one of yours that you saw being sent. */
 function note(

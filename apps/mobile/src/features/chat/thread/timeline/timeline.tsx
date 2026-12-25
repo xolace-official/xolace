@@ -44,7 +44,7 @@ export function Timeline({
 }) {
 	const { pan, reveal } = useTimeReveal();
 	const reduced = useEffectiveReducedMotion();
-	const settledSeq = useLanding(rows, () => {
+	const settledPlace = useLanding(rows, () => {
 		listRef.current?.scrollToEnd({ animated: !reduced });
 	});
 	return (
@@ -75,7 +75,7 @@ export function Timeline({
 					ref={listRef}
 					renderItem={({ item }) => (
 						<TimelineItem
-							fresh={item.kind === "message" && item.seq > settledSeq}
+							fresh={item.kind === "message" && item.place > settledPlace}
 							onEdit={onEdit}
 							otherName={otherName}
 							reveal={reveal}

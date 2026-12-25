@@ -22,9 +22,10 @@ export interface MessageRow {
 	notSent?: string;
 	/** Yours, and the other person doesn't have it yet. */
 	onItsWay?: keyof typeof COPY.onItsWay;
+	/** Higher is further down. */
+	place: number;
 	/** The ticks under it. */
 	receipt?: Receipt;
-	seq: number;
 	text: string;
 	time: string;
 }
@@ -85,7 +86,7 @@ interface Entry {
 
 /**
  * Oldest first: a refused message keeps its place, and one on its way is the newest, with
- * everything that left after it. A private card shares its message's `seq`, and stays after it.
+ * everything that left after it. A private card shares its message's place, and stays after it.
  */
 function inOrder(items: TimelineItem[], outgoing: Outgoing[]): Entry[] {
 	const arrived = new Set(items.map((item) => item.clientId));
@@ -100,7 +101,7 @@ function inOrder(items: TimelineItem[], outgoing: Outgoing[]): Entry[] {
 	const settled: Entry[] = [
 		...items.map((item) => ({ item })).reverse(),
 		...entries.slice(0, placed),
-	].sort((a, b) => a.item.seq - b.item.seq);
+	].sort((a, b) => a.item.place - b.item.place);
 	return [...settled, ...entries.slice(placed)];
 }
 
@@ -179,8 +180,8 @@ export function timelineRows({
 						mine: item.mine,
 						notSent,
 						onItsWay: onItsWay(entry, offline),
+						place: item.place,
 						receipt: receiptFor(item),
-						seq: item.seq,
 						text,
 						time: clockTime(item.createdAt),
 					}
