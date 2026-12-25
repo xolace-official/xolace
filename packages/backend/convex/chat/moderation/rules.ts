@@ -31,9 +31,9 @@ const CRISIS_AT = 0.5;
 /** For moderation's `self-harm/intent`, which has no question of its own about danger now. */
 const CRISIS_INTENT_AT = 0.7;
 /** Enough of a hint that the harm moderation hears may be meant for the sender. */
-const SELF_HARM_HINT = 0.1;
+export const SELF_HARM_HINT = 0.1;
 
-interface Bar {
+export interface Bar {
 	at: number;
 	category: BlockReason | typeof CRISIS | typeof SELF_HARM;
 	name: string;
@@ -109,6 +109,12 @@ const DECISIONS: (Bar & Predicate)[] = [
 		name: "crisis",
 	},
 ];
+
+/** Every bar, by the check whose scores it reads. The live eval reports against them. */
+export const BARS: Record<"decisions" | "moderation", readonly Bar[]> = {
+	decisions: DECISIONS,
+	moderation: MODERATION_BARS,
+};
 
 export const QUESTIONS: Predicate[] = DECISIONS.map(
 	({ instructions, name }) => ({ instructions, name })

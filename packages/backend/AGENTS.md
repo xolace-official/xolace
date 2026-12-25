@@ -13,7 +13,7 @@ read data, check auth and what clients may import: `.agents/rules/convex.md`.
   deployment only).
 - Typecheck: `bun run check-types` here (incremental: a no-change rerun takes seconds;
   `rm -rf node_modules/.cache/tsc` forces a cold one).
-- Tests: `bun run test` here. Live evals spend Anthropic credits and run only on
+- Tests: `bun run test` here. Live evals spend model credits and run only on
   request: `.agents/rules/testing.md`, "Live evals".
 
 ## Deploy topology
