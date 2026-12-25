@@ -1,0 +1,81 @@
+// @vitest-environment edge-runtime
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { api, internal } from "../_generated/api";
+import { becomeXolacer, openChat } from "../test/fixtures.helpers";
+import { asNewUser, type SeededUser } from "../test/harness.helpers";
+import { aggregatesMock } from "../test/mocks.helpers";
+
+vi.mock("../lib/aggregates", () => aggregatesMock());
+vi.mock("../lib/pushNotifications", async (orig) => ({
+	...(await orig<typeof import("../lib/pushNotifications")>()),
+	profilePushDevices: async () => [],
+	pushNotifications: { removeToken: async () => null },
+}));
+
+const TABLES = [
+	"chat_conversations",
+	"chat_items",
+	"chat_members",
+	"chat_states",
+] as const;
+/** More messages than one purge batch takes. */
+const LONG_CHAT = 101;
+
+async function deleteAccount(user: SeededUser) {
+	await user.root.run((ctx) =>
+		ctx.db.patch("users", user.userId, { accountStatus: "purging" })
+	);
+	const purge = () =>
+		user.root.mutation(internal.jobs.accountDeletion.purgeUser, {
+			userId: user.userId,
+		});
+	// The job reschedules itself while there is more to purge.
+	await purge();
+	await purge();
+}
+
+const inboxOf = async (who: SeededUser) =>
+	(await who.t.query(api.chat.reads.inbox, {})).map(
+		(row) => row.conversationId
+	);
+
+beforeEach(() => {
+	vi.useFakeTimers();
+	vi.stubEnv("CHAT_V1_LIVE", "true");
+	return () => {
+		vi.useRealTimers();
+		vi.unstubAllEnvs();
+	};
+});
+
+describe("deleting an account", () => {
+	it("takes its chats with it, for both people, and leaves others alone", async () => {
+		const { conversationId, root, seeker, xolacer } = await openChat();
+		const wren = await asNewUser(3, root);
+		await becomeXolacer(wren);
+		const other = await openChat({
+			seeker: await asNewUser(4, root),
+			xolacer: wren,
+		});
+		for (let n = 0; n < LONG_CHAT; n++) {
+			await seeker.t.mutation(api.chat.messages.send, {
+				clientId: `c${n}`,
+				conversationId,
+				text: `Message ${n}`,
+			});
+		}
+
+		await deleteAccount(seeker);
+
+		expect(await inboxOf(xolacer)).toEqual([]);
+		expect(await inboxOf(wren)).toEqual([other.conversationId]);
+		const left = await root.run(
+			async (ctx) =>
+				await Promise.all(TABLES.map((table) => ctx.db.query(table).collect()))
+		);
+		const chatsLeft = left
+			.flat()
+			.map((row) => ("conversationId" in row ? row.conversationId : row._id));
+		expect(new Set(chatsLeft)).toEqual(new Set([other.conversationId]));
+	});
+});

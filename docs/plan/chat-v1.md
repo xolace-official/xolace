@@ -692,11 +692,12 @@ prototype is `prototype/chat-thread-feel` (`xolace://proto-thread?variant=blend`
   Without glass (Android, iOS < 26): the same layout on solid pills over a light fade
   (about 88% opaque behind the status bar, around half by the name). The header is `z-10`;
   every overlay above it is `z-20`.
-- **Composer:** on iOS 26, a SwiftUI glass composer (`TextField` and glass buttons in a
-  `GlassEffectContainer`): "+", the field with an emoji button, the send circle. The
-  SwiftUI field owns its text, so drafts and edits fill it through its ref (`setText`).
-  Without glass, the RN composer on solid surfaces, with one mounted send button that
-  only recolours. There is no system emoji keyboard: the emoji button opens our grid.
+- **Composer:** on iOS 26, a SwiftUI glass composer (`TextField` and a glass button in a
+  `GlassEffectContainer`): the field and the send circle. The SwiftUI field owns its text,
+  so drafts and edits fill it through its ref (`setText`). Without glass, the RN composer
+  on solid surfaces, with one mounted send button that only recolours. The design's "+" and
+  emoji button aren't shown until they work (owner's decision): the emoji button comes with
+  the grid it opens (#1308), since there is no system emoji keyboard; "+" has no ticket yet.
 - **Bubbles:** iMessage's grouped bubbles with tails; drag the list left for times; swipe
   right to reply; big bubble-less emoji; fade in once; a quote taps through to its
   original with a highlight ("unavailable" when it's gone).

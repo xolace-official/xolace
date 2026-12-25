@@ -1,0 +1,115 @@
+import type { Doc, Id } from "../../_generated/dataModel";
+import type { MutationCtx, QueryCtx } from "../../_generated/server";
+
+type Conversation = Doc<"chat_conversations">;
+type Member = Doc<"chat_members">;
+
+/** A conversation as one of its members sees it. */
+export interface Membership {
+	conversation: Conversation;
+	member: Member;
+}
+
+/** An open conversation, with a member row and a state row for each person. */
+export async function createConversation(
+	ctx: MutationCtx,
+	args: Pick<Conversation, "kind" | "postingPolicy"> & {
+		members: Pick<Member, "nameShown" | "profileId" | "role">[];
+		now: number;
+	}
+): Promise<Id<"chat_conversations">> {
+	const conversationId = await ctx.db.insert("chat_conversations", {
+		createdAt: args.now,
+		kind: args.kind,
+		lastItemAt: args.now,
+		lastOrdinal: 0,
+		lastSeq: 0,
+		postingPolicy: args.postingPolicy,
+		revision: 0,
+		status: "open",
+	});
+	for (const { nameShown, profileId, role } of args.members) {
+		await ctx.db.insert("chat_members", {
+			access: "read_write",
+			conversationId,
+			joinedAtSeq: 1,
+			nameShown,
+			profileId,
+			role,
+			state: "active",
+		});
+		await ctx.db.insert("chat_states", {
+			conversationId,
+			profileId,
+			readOrdinal: 0,
+			readSeq: 0,
+		});
+	}
+	return conversationId;
+}
+
+const canRead = (member: Member | null): member is Member =>
+	member?.state === "active" && member.access !== "none";
+
+/** The conversation id in a string from outside, such as a link; null when it is none. */
+export const conversationIdIn = (ctx: QueryCtx, text: string) =>
+	ctx.db.normalizeId("chat_conversations", text);
+
+/** Null for a conversation that isn't there and for one that isn't theirs alike. */
+export async function membershipOf(
+	ctx: QueryCtx,
+	conversationId: Id<"chat_conversations">,
+	profileId: Id<"emotional_profiles">
+): Promise<Membership | null> {
+	const member = await ctx.db
+		.query("chat_members")
+		.withIndex("by_conversation_and_profile", (q) =>
+			q.eq("conversationId", conversationId).eq("profileId", profileId)
+		)
+		.unique();
+	const conversation = await ctx.db.get("chat_conversations", conversationId);
+	return conversation && canRead(member) ? { conversation, member } : null;
+}
+
+/**
+ * The `limit` conversations of this person's with the latest items, latest first. Reads
+ * every one they are in: the order is the conversation's, not the membership's.
+ */
+export async function membershipsOf(
+	ctx: QueryCtx,
+	profileId: Id<"emotional_profiles">,
+	limit: number
+): Promise<Membership[]> {
+	const members = ctx.db
+		.query("chat_members")
+		.withIndex("by_profile_and_state", (q) =>
+			q.eq("profileId", profileId).eq("state", "active")
+		);
+	const memberships: Membership[] = [];
+	for await (const member of members) {
+		const conversation = await ctx.db.get(
+			"chat_conversations",
+			member.conversationId
+		);
+		if (conversation && canRead(member)) {
+			memberships.push({ conversation, member });
+		}
+	}
+	return memberships
+		.sort((a, b) => b.conversation.lastItemAt - a.conversation.lastItemAt)
+		.slice(0, limit);
+}
+
+/** The other person in a one-to-one conversation. */
+export async function counterpartOf(
+	ctx: QueryCtx,
+	{ conversation, member }: Membership
+): Promise<Member | null> {
+	const pair = await ctx.db
+		.query("chat_members")
+		.withIndex("by_conversation_and_profile", (q) =>
+			q.eq("conversationId", conversation._id)
+		)
+		.take(2);
+	return pair.find((other) => other._id !== member._id) ?? null;
+}

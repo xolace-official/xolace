@@ -181,6 +181,15 @@ import type * as browse_exploreItems from "../browse/exploreItems.js";
 import type * as browse_family from "../browse/family.js";
 import type * as browse_hub from "../browse/hub.js";
 import type * as browse_topics from "../browse/topics.js";
+import type * as chat_core_conversations from "../chat/core/conversations.js";
+import type * as chat_core_erasure from "../chat/core/erasure.js";
+import type * as chat_core_timeline from "../chat/core/timeline.js";
+import type * as chat_live from "../chat/live.js";
+import type * as chat_messages from "../chat/messages.js";
+import type * as chat_reads from "../chat/reads.js";
+import type * as chat_tables from "../chat/tables.js";
+import type * as chat_validators from "../chat/validators.js";
+import type * as chat_view from "../chat/view.js";
 import type * as chatNotifications from "../chatNotifications.js";
 import type * as cohort from "../cohort.js";
 import type * as cohort_tables from "../cohort/tables.js";
@@ -650,6 +659,11 @@ import type * as widgets_usage from "../widgets/usage.js";
 import type * as xolaceChannelNotifications from "../xolaceChannelNotifications.js";
 import type * as xolacerChat from "../xolacerChat.js";
 import type * as xolacers_embed from "../xolacers/embed.js";
+import type * as xolacers_myProfile from "../xolacers/myProfile.js";
+import type * as xolacers_read from "../xolacers/read.js";
+import type * as xolacers_requests from "../xolacers/requests.js";
+import type * as xolacers_roster from "../xolacers/roster.js";
+import type * as xolacers_start from "../xolacers/start.js";
 import type * as xolacers_tables from "../xolacers/tables.js";
 
 import type {
@@ -832,6 +846,15 @@ declare const fullApi: ApiFromModules<{
   "browse/family": typeof browse_family;
   "browse/hub": typeof browse_hub;
   "browse/topics": typeof browse_topics;
+  "chat/core/conversations": typeof chat_core_conversations;
+  "chat/core/erasure": typeof chat_core_erasure;
+  "chat/core/timeline": typeof chat_core_timeline;
+  "chat/live": typeof chat_live;
+  "chat/messages": typeof chat_messages;
+  "chat/reads": typeof chat_reads;
+  "chat/tables": typeof chat_tables;
+  "chat/validators": typeof chat_validators;
+  "chat/view": typeof chat_view;
   chatNotifications: typeof chatNotifications;
   cohort: typeof cohort;
   "cohort/tables": typeof cohort_tables;
@@ -1301,6 +1324,11 @@ declare const fullApi: ApiFromModules<{
   xolaceChannelNotifications: typeof xolaceChannelNotifications;
   xolacerChat: typeof xolacerChat;
   "xolacers/embed": typeof xolacers_embed;
+  "xolacers/myProfile": typeof xolacers_myProfile;
+  "xolacers/read": typeof xolacers_read;
+  "xolacers/requests": typeof xolacers_requests;
+  "xolacers/roster": typeof xolacers_roster;
+  "xolacers/start": typeof xolacers_start;
   "xolacers/tables": typeof xolacers_tables;
 }>;
 

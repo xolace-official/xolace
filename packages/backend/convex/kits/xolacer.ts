@@ -1,7 +1,7 @@
 import { v } from "convex/values";
 import { query } from "../_generated/server";
 import { requireAuth } from "../lib/auth";
-import { xolacerOpenTo } from "../xolacerChat";
+import { xolacerOpenTo } from "../xolacers/read";
 import { hiddenFor } from "./hides";
 import { type KitCard, kitCard, listedKit } from "./read";
 import { makerTypeNow } from "./remix";

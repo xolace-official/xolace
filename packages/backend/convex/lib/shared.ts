@@ -1,4 +1,10 @@
 export const ERROR_CODES = {
+	/** A conversation that isn't there, or isn't the caller's: they read the same. */
+	chatNotFound: "chat_not_found",
+	/** Chat v1 while `CHAT_V1_LIVE` is off. */
+	chatNotLive: "not_live",
+	/** A request that is gone, already answered, or not this Xolacer's to answer. */
+	chatRequestGone: "chat_request_gone",
 	/** A gift someone already claimed. */
 	giftAlreadyClaimed: "gift_already_claimed",
 	/** A gift staff cancelled or its giver was refunded for. */

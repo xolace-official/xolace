@@ -54,8 +54,7 @@ import {
 	presenceDisclosed,
 } from "./lib/conversationGating";
 import { clientNow, queryNowArg } from "./lib/queryClock";
-import { XOLACER_BIO_MAX_CHARS, XOLACER_NAME_MAX_CHARS } from "./lib/shared";
-import { MAX_SPECIALTIES, specialtyValidator } from "./lib/specialties";
+import { specialtyValidator } from "./lib/specialties";
 import {
 	XOLACE_BROADCAST_CHANNEL_TYPE,
 	XOLACE_CHANNEL_ID,
@@ -70,23 +69,42 @@ import {
 } from "./lib/xolacerSuggestion";
 import { posthog } from "./posthog";
 import { presentProfileIds } from "./presence";
+import {
+	generatePhotoUploadUrlCore,
+	myProfileCore,
+	myProfileValidator,
+	publishProfileCore,
+	setActiveArgs,
+	setActiveCore,
+	setPhotoArgs,
+	setPhotoCore,
+	upsertMyProfileArgs,
+	upsertMyProfileCore,
+} from "./xolacers/myProfile";
+import {
+	catalogAvatar,
+	chatEnabled,
+	closedReasonValidator,
+	countOpen,
+	findRating,
+	getXolacerProfileByProfileId,
+	loadPairBlocked,
+	loadPairRows,
+	MAX_OPEN_CONVERSATIONS,
+	publicRating,
+	statusValidator,
+	xolacerAvailable,
+} from "./xolacers/read";
+import {
+	directoryCore,
+	directoryValidator,
+	profileArgs,
+	profileCore,
+	profileValidator,
+} from "./xolacers/roster";
 
-const statusValidator = v.union(
-	v.literal("requested"),
-	v.literal("open"),
-	v.literal("resting"),
-	v.literal("closed")
-);
 const STATUSES = ["requested", "open", "resting", "closed"] as const;
 
-const closedReasonValidator = v.optional(
-	v.union(
-		v.literal("declined"),
-		v.literal("expired"),
-		v.literal("blocked"),
-		v.literal("xolacer_left")
-	)
-);
 const originValidator = v.optional(
 	v.union(v.literal("suggestion"), v.literal("direct"))
 );
@@ -135,29 +153,11 @@ const conversationRowValidator = v.union(
 	broadcastConversationRowValidator
 );
 
-export const MAX_OPEN_CONVERSATIONS = 8;
 export const MAX_SEEKER_OPEN_CONVERSATIONS = 3;
 export const MAX_PENDING_REQUESTS = 2;
 const RESTING_AFTER_MS = 14 * 24 * 60 * 60 * 1000;
 
-const MIN_RATINGS_TO_DISPLAY = 5;
-
 const MAX_SUGGESTION_CANDIDATES = 200;
-
-function publicRating(profile: Doc<"xolacer_profiles">) {
-	const count = profile.ratingCount ?? 0;
-	return {
-		rating:
-			count >= MIN_RATINGS_TO_DISPLAY
-				? Math.round(((profile.ratingSum ?? 0) / count) * 10) / 10
-				: undefined,
-		ratingCount: count,
-	};
-}
-
-function chatEnabled() {
-	return process.env.XOLACER_CHAT_ENABLED === "true";
-}
 
 const MAX_TAG_SCAN = 200;
 
@@ -204,34 +204,6 @@ async function ensureCamperName(
 	return camperName(tag);
 }
 
-async function catalogAvatar(
-	ctx: QueryCtx,
-	profileId: Id<"emotional_profiles">
-) {
-	const prefs = await ctx.db
-		.query("preferences")
-		.withIndex("by_profile", (q) => q.eq("emotionalProfileId", profileId))
-		.unique();
-	const avatar = await ctx.db
-		.query("avatars")
-		.withIndex("by_key", (q) => q.eq("key", prefs?.avatarId ?? "default"))
-		.unique();
-	return avatar?.url;
-}
-
-async function countOpen(
-	ctx: QueryCtx,
-	xolacerProfileId: Id<"emotional_profiles">
-) {
-	const open = await ctx.db
-		.query("xolacer_conversations")
-		.withIndex("by_xolacer_and_status", (q) =>
-			q.eq("xolacerProfileId", xolacerProfileId).eq("status", "open")
-		)
-		.take(MAX_OPEN_CONVERSATIONS);
-	return open.length;
-}
-
 async function countOpenAsSeeker(
 	ctx: QueryCtx,
 	userProfileId: Id<"emotional_profiles">
@@ -257,43 +229,6 @@ async function requireOpenSlot(
 	if (isAtOpenCap(openCount, cap)) {
 		throw new ConvexError({ code: "open_conversation_limit", max: cap, party });
 	}
-}
-
-async function loadPairRows(
-	ctx: QueryCtx,
-	userProfileId: Id<"emotional_profiles">,
-	xolacerProfileId: Id<"emotional_profiles">
-) {
-	const forward = await ctx.db
-		.query("xolacer_conversations")
-		.withIndex("by_user_and_xolacer", (q) =>
-			q
-				.eq("userProfileId", userProfileId)
-				.eq("xolacerProfileId", xolacerProfileId)
-		)
-		.unique();
-	const reverse = await ctx.db
-		.query("xolacer_conversations")
-		.withIndex("by_user_and_xolacer", (q) =>
-			q
-				.eq("userProfileId", xolacerProfileId)
-				.eq("xolacerProfileId", userProfileId)
-		)
-		.unique();
-	return { forward, reverse };
-}
-
-async function loadPairBlocked(
-	ctx: QueryCtx,
-	userProfileId: Id<"emotional_profiles">,
-	xolacerProfileId: Id<"emotional_profiles">
-) {
-	const { forward, reverse } = await loadPairRows(
-		ctx,
-		userProfileId,
-		xolacerProfileId
-	);
-	return isPairBlocked(forward, reverse);
 }
 
 async function countPendingRequests(
@@ -323,17 +258,6 @@ async function requirePendingRequestSlot(
 	}
 }
 
-function xolacerAvailable(
-	profile: Doc<"xolacer_profiles"> | null,
-	openCount: number
-): profile is Doc<"xolacer_profiles"> {
-	return Boolean(
-		profile?.complete &&
-			profile.active &&
-			!isAtOpenCap(openCount, MAX_OPEN_CONVERSATIONS)
-	);
-}
-
 function roleIn(
 	conversation: Doc<"xolacer_conversations">,
 	profileId: string
@@ -345,49 +269,6 @@ function roleIn(
 		return "xolacer";
 	}
 	return null;
-}
-
-async function getXolacerProfileByProfileId(
-	ctx: QueryCtx,
-	emotionalProfileId: Id<"emotional_profiles">
-) {
-	return await ctx.db
-		.query("xolacer_profiles")
-		.withIndex("by_profile", (q) =>
-			q.eq("emotionalProfileId", emotionalProfileId)
-		)
-		.unique();
-}
-
-/**
- * A Xolacer's profile as this person may open it: null while the chat is off, for
- * one who hasn't finished setting up, and when either of the two blocked the other.
- */
-export async function xolacerOpenTo(
-	ctx: QueryCtx,
-	viewerId: Id<"emotional_profiles">,
-	xolacerProfileId: Id<"emotional_profiles">
-): Promise<Doc<"xolacer_profiles"> | null> {
-	const xolacer = chatEnabled()
-		? await getXolacerProfileByProfileId(ctx, xolacerProfileId)
-		: null;
-	if (!xolacer?.complete) {
-		return null;
-	}
-	return viewerId !== xolacerProfileId &&
-		(await loadPairBlocked(ctx, viewerId, xolacerProfileId))
-		? null
-		: xolacer;
-}
-
-async function findRating(
-	ctx: QueryCtx,
-	conversationId: Id<"xolacer_conversations">
-) {
-	return await ctx.db
-		.query("conversation_ratings")
-		.withIndex("by_conversation", (q) => q.eq("conversationId", conversationId))
-		.unique();
 }
 
 async function requireConversationParticipant(
@@ -436,160 +317,6 @@ export const status = query({
 			myProfileId: v.id("emotional_profiles"),
 			xolacerActive: v.boolean(),
 			xolacerProfileComplete: v.boolean(),
-		})
-	),
-});
-
-const directoryRowValidator = v.object({
-	atCapacity: v.boolean(),
-	bio: v.string(),
-	displayName: v.string(),
-	photoUrl: v.optional(v.string()),
-	/** In the app right now. The roster sorts on it; it never filters. */
-	present: v.boolean(),
-	rating: v.optional(v.number()),
-	ratingCount: v.number(),
-	specialties: v.array(specialtyValidator),
-	xolacerProfileId: v.id("emotional_profiles"),
-	xolacerSince: v.number(),
-});
-
-export const directory = query({
-	args: {},
-	handler: async (ctx) => {
-		if (!chatEnabled()) {
-			return [];
-		}
-		const { profile } = await requireAuth(ctx);
-
-		const present = await presentProfileIds(ctx);
-
-		const xolacers = await ctx.db
-			.query("xolacer_profiles")
-			.withIndex("by_complete_and_active", (q) =>
-				q.eq("complete", true).eq("active", true)
-			)
-			.take(50);
-
-		const rows: Infer<typeof directoryRowValidator>[] = [];
-		for (const xolacer of xolacers) {
-			if (xolacer.emotionalProfileId === profile._id) {
-				continue;
-			}
-			if (await loadPairBlocked(ctx, profile._id, xolacer.emotionalProfileId)) {
-				continue;
-			}
-			const openCount = await countOpen(ctx, xolacer.emotionalProfileId);
-			rows.push({
-				bio: xolacer.bio ?? "",
-				displayName: xolacer.displayName ?? "",
-				photoUrl: xolacer.photoUrl,
-				specialties: xolacer.specialties ?? [],
-				xolacerProfileId: xolacer.emotionalProfileId,
-				...publicRating(xolacer),
-				atCapacity: isAtOpenCap(openCount, MAX_OPEN_CONVERSATIONS),
-				present: present.has(xolacer.emotionalProfileId),
-				xolacerSince: xolacer.createdAt,
-			});
-		}
-		return rows;
-	},
-	returns: v.array(directoryRowValidator),
-});
-
-/** Public profile + my relationship to this xolacer (drives the CTA). */
-export const xolacerProfile = query({
-	args: {
-		now: queryNowArg,
-		xolacerProfileId: v.id("emotional_profiles"),
-	},
-	handler: async (ctx, args) => {
-		if (!chatEnabled()) {
-			return null;
-		}
-		const { profile } = await requireAuth(ctx);
-		const xolacer = await xolacerOpenTo(
-			ctx,
-			profile._id,
-			args.xolacerProfileId
-		);
-		if (!xolacer) {
-			return null;
-		}
-
-		const openCount = await countOpen(ctx, args.xolacerProfileId);
-		const conversation = await ctx.db
-			.query("xolacer_conversations")
-			.withIndex("by_user_and_xolacer", (q) =>
-				q
-					.eq("userProfileId", profile._id)
-					.eq("xolacerProfileId", args.xolacerProfileId)
-			)
-			.unique();
-		const isSelf = profile._id === args.xolacerProfileId;
-		const present =
-			xolacer.active && !isSelf
-				? (await presentProfileIds(ctx)).has(args.xolacerProfileId)
-				: false;
-
-		const myRating =
-			!isSelf && conversation ? await findRating(ctx, conversation._id) : null;
-
-		return {
-			bio: xolacer.bio ?? "",
-			displayName: xolacer.displayName ?? "",
-			photoUrl: xolacer.photoUrl,
-			specialties: xolacer.specialties ?? [],
-			xolacerProfileId: args.xolacerProfileId,
-			...publicRating(xolacer),
-			available: xolacerAvailable(xolacer, openCount),
-			canRate: !isSelf && conversation ? canRate(conversation, "user") : false,
-			conversation: conversation
-				? {
-						closedReason: conversation.closedReason,
-						id: conversation._id,
-						retryAvailableAt: declineCooldownUntil(
-							conversation,
-							clientNow(args.now)
-						),
-						status: conversation.status,
-					}
-				: null,
-			isSelf,
-			myRating: myRating?.rating,
-			present,
-			xolacerSince: xolacer.createdAt,
-		};
-	},
-	returns: v.union(
-		v.null(),
-		v.object({
-			available: v.boolean(),
-			bio: v.string(),
-			/** May the viewer rate this xolacer right now. False on your own profile. */
-			canRate: v.boolean(),
-			conversation: v.union(
-				v.null(),
-				v.object({
-					closedReason: closedReasonValidator,
-					id: v.id("xolacer_conversations"),
-					retryAvailableAt: v.optional(v.number()),
-					status: statusValidator,
-				})
-			),
-			displayName: v.string(),
-			/** Viewing your own profile. */
-			isSelf: v.boolean(),
-			/** The score the viewer already gave, if any. */
-			myRating: v.optional(v.number()),
-			photoUrl: v.optional(v.string()),
-			/** In the app right now. */
-			present: v.boolean(),
-			rating: v.optional(v.number()),
-			ratingCount: v.number(),
-			specialties: v.array(specialtyValidator),
-			xolacerProfileId: v.id("emotional_profiles"),
-			xolacerSince: v.number(),
 		})
 	),
 });
@@ -1902,224 +1629,85 @@ export const getStreamToken = action({
 	}),
 });
 
+/**
+ * @deprecated Call `xolacers/roster:directory`.
+ */
+// DEPRECATED(remove-after: app >= first version with Chat v1): moved to xolacers/roster.directory.
+export const directory = query({
+	args: {},
+	handler: directoryCore,
+	returns: directoryValidator,
+});
+
+/**
+ * @deprecated Call `xolacers/roster:profile`.
+ */
+// DEPRECATED(remove-after: app >= first version with Chat v1): moved to xolacers/roster.profile.
+export const xolacerProfile = query({
+	args: profileArgs,
+	handler: profileCore,
+	returns: profileValidator,
+});
+
+/**
+ * @deprecated Call `xolacers/myProfile:myProfile`.
+ */
+// DEPRECATED(remove-after: app >= first version with Chat v1): moved to xolacers/myProfile.myProfile.
 export const myXolacerProfile = query({
 	args: {},
-	handler: async (ctx) => {
-		if (!chatEnabled()) {
-			return null;
-		}
-		const { user, profile } = await requireAuth(ctx);
-		if (!user.isXolacer) {
-			return null;
-		}
-		const xolacer = await getXolacerProfileByProfileId(ctx, profile._id);
-		if (!xolacer) {
-			return null;
-		}
-		return {
-			active: xolacer.active,
-			bio: xolacer.bio,
-			complete: xolacer.complete,
-			displayName: xolacer.displayName,
-			photoUrl: xolacer.photoUrl,
-			specialties: xolacer.specialties ?? [],
-		};
-	},
-	returns: v.union(
-		v.null(),
-		v.object({
-			active: v.boolean(),
-			bio: v.optional(v.string()),
-			complete: v.boolean(),
-			displayName: v.optional(v.string()),
-			photoUrl: v.optional(v.string()),
-			specialties: v.array(specialtyValidator),
-		})
-	),
+	handler: myProfileCore,
+	returns: myProfileValidator,
 });
 
+/**
+ * @deprecated Call `xolacers/myProfile:upsertMyProfile`.
+ */
+// DEPRECATED(remove-after: app >= first version with Chat v1): moved to xolacers/myProfile.upsertMyProfile.
 export const upsertMyXolacerProfile = mutation({
-	args: {
-		bio: v.optional(v.string()),
-		displayName: v.optional(v.string()),
-		photoUrl: v.optional(v.string()),
-		specialties: v.optional(v.array(specialtyValidator)),
-	},
-	handler: async (ctx, args) => {
-		if (!chatEnabled()) {
-			throw new Error("Xolacer chat is not available");
-		}
-		const { user, profile } = await requireAuth(ctx);
-		if (!user.isXolacer) {
-			throw new Error("Not a xolacer");
-		}
-
-		if (args.bio !== undefined && args.bio.length > XOLACER_BIO_MAX_CHARS) {
-			throw new Error(
-				`Bio must be ${XOLACER_BIO_MAX_CHARS} characters or fewer`
-			);
-		}
-		if (
-			args.displayName !== undefined &&
-			args.displayName.length > XOLACER_NAME_MAX_CHARS
-		) {
-			throw new Error(
-				`Display name must be ${XOLACER_NAME_MAX_CHARS} characters or fewer`
-			);
-		}
-		if (args.specialties && args.specialties.length > MAX_SPECIALTIES) {
-			throw new Error(`Pick at most ${MAX_SPECIALTIES}`);
-		}
-
-		const existing = await getXolacerProfileByProfileId(ctx, profile._id);
-		if (existing) {
-			await ctx.db.patch("xolacer_profiles", existing._id, {
-				...args,
-				updatedAt: Date.now(),
-			});
-			const embedded = (x: { bio?: string; specialties?: string[] }) =>
-				JSON.stringify([x.bio, x.specialties ?? []]);
-			if (embedded(existing) !== embedded({ ...existing, ...args })) {
-				await reindexXolacer(ctx, profile._id);
-			}
-			return null;
-		}
-		await ctx.db.insert("xolacer_profiles", {
-			emotionalProfileId: profile._id,
-			...args,
-			active: true,
-			complete: false,
-			createdAt: Date.now(),
-			updatedAt: Date.now(),
-		});
-		return null;
-	},
-	returns: v.null(),
-});
-
-export const generatePhotoUploadUrl = mutation({
-	args: {},
-	handler: async (ctx) => {
-		if (!chatEnabled()) {
-			throw new Error("Xolacer chat is not available");
-		}
-		const { user } = await requireAuth(ctx);
-		if (!user.isXolacer) {
-			throw new Error("Not a xolacer");
-		}
-		return await ctx.storage.generateUploadUrl();
-	},
-	returns: v.string(),
-});
-
-/** Resolves the uploaded file to its serving URL and stores that. */
-export const setXolacerPhoto = mutation({
-	args: { storageId: v.id("_storage") },
-	handler: async (ctx, args) => {
-		if (!chatEnabled()) {
-			throw new Error("Xolacer chat is not available");
-		}
-		const { user, profile } = await requireAuth(ctx);
-		if (!user.isXolacer) {
-			throw new Error("Not a xolacer");
-		}
-
-		const url = await ctx.storage.getUrl(args.storageId);
-		if (!url) {
-			throw new Error("Upload not found");
-		}
-
-		const existing = await getXolacerProfileByProfileId(ctx, profile._id);
-		if (existing) {
-			await ctx.db.patch("xolacer_profiles", existing._id, {
-				photoUrl: url,
-				updatedAt: Date.now(),
-			});
-			return null;
-		}
-		await ctx.db.insert("xolacer_profiles", {
-			active: true,
-			complete: false,
-			createdAt: Date.now(),
-			emotionalProfileId: profile._id,
-			photoUrl: url,
-			updatedAt: Date.now(),
-		});
-		return null;
-	},
-	returns: v.null(),
-});
-
-export const publishProfile = mutation({
-	args: {},
-	handler: async (ctx) => {
-		if (!chatEnabled()) {
-			throw new Error("Xolacer chat is not available");
-		}
-		const { user, profile } = await requireAuth(ctx);
-		if (!user.isXolacer) {
-			throw new Error("Not a xolacer");
-		}
-		await requireAdult(ctx, { profile, user }, "allow", Date.now());
-
-		const xolacer = await getXolacerProfileByProfileId(ctx, profile._id);
-		if (
-			!(
-				xolacer?.displayName &&
-				xolacer.bio &&
-				xolacer.photoUrl &&
-				xolacer.specialties?.length
-			)
-		) {
-			throw new Error("Profile is incomplete");
-		}
-		await ctx.db.patch("xolacer_profiles", xolacer._id, {
-			complete: true,
-			updatedAt: Date.now(),
-		});
-		await reindexXolacer(ctx, profile._id);
-		return null;
-	},
+	args: upsertMyProfileArgs,
+	handler: upsertMyProfileCore,
 	returns: v.null(),
 });
 
 /**
- * Pause / unpause. Paused xolacers leave the roster and can't be requested or
- * resumed, while every conversation they already have keeps working.
+ * @deprecated Call `xolacers/myProfile:generatePhotoUploadUrl`.
  */
-export const setXolacerActive = mutation({
-	args: { active: v.boolean() },
-	handler: async (ctx, args) => {
-		if (!chatEnabled()) {
-			throw new Error("Xolacer chat is not available");
-		}
-		const { user, profile } = await requireAuth(ctx);
-		if (!user.isXolacer) {
-			throw new Error("Not a xolacer");
-		}
+// DEPRECATED(remove-after: app >= first version with Chat v1): moved to xolacers/myProfile.generatePhotoUploadUrl.
+export const generatePhotoUploadUrl = mutation({
+	args: {},
+	handler: generatePhotoUploadUrlCore,
+	returns: v.string(),
+});
 
-		const xolacer = await getXolacerProfileByProfileId(ctx, profile._id);
-		if (!xolacer) {
-			throw new Error("No xolacer profile");
-		}
-		await ctx.db.patch("xolacer_profiles", xolacer._id, {
-			active: args.active,
-			updatedAt: Date.now(),
-		});
-		await reindexXolacer(ctx, profile._id);
-		return null;
-	},
+/**
+ * @deprecated Call `xolacers/myProfile:setPhoto`.
+ */
+// DEPRECATED(remove-after: app >= first version with Chat v1): moved to xolacers/myProfile.setPhoto.
+export const setXolacerPhoto = mutation({
+	args: setPhotoArgs,
+	handler: setPhotoCore,
 	returns: v.null(),
 });
 
-async function reindexXolacer(
-	ctx: MutationCtx,
-	emotionalProfileId: Id<"emotional_profiles">
-) {
-	await ctx.scheduler.runAfter(0, internal.ai.xolacers.embed.indexXolacer, {
-		emotionalProfileId,
-	});
-}
+/**
+ * @deprecated Call `xolacers/myProfile:publishProfile`.
+ */
+// DEPRECATED(remove-after: app >= first version with Chat v1): moved to xolacers/myProfile.publishProfile.
+export const publishProfile = mutation({
+	args: {},
+	handler: publishProfileCore,
+	returns: v.null(),
+});
+
+/**
+ * @deprecated Call `xolacers/myProfile:setActive`.
+ */
+// DEPRECATED(remove-after: app >= first version with Chat v1): moved to xolacers/myProfile.setActive.
+export const setXolacerActive = mutation({
+	args: setActiveArgs,
+	handler: setActiveCore,
+	returns: v.null(),
+});
 
 export const sweep = internalMutation({
 	args: {},

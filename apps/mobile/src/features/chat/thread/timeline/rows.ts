@@ -1,0 +1,106 @@
+import { startOfDay } from "@/lib/date";
+import { COPY } from "../../copy";
+import { itemText, type TimelineItem } from "../../item-text";
+
+export interface MessageRow {
+	/** One to three emoji and nothing else: drawn large, with no bubble. */
+	big: boolean;
+	/** Opens its group: the messages one person sent within a few minutes. */
+	first: boolean;
+	id: string;
+	kind: "message";
+	/** Ends its group, so its bubble has the tail. */
+	last: boolean;
+	mine: boolean;
+	seq: number;
+	text: string;
+	time: string;
+}
+
+export type TimelineRow =
+	| { id: string; kind: "day"; label: string }
+	/** A card or a timeline event: something that happened, not something said. */
+	| { id: string; kind: "note"; text: string }
+	| MessageRow;
+
+const GROUP_GAP_MS = 3 * 60_000;
+const DAY_MS = 24 * 60 * 60_000;
+
+/** A flag, a keycap, or an emoji with its skin tone, tag and joined parts. */
+const PICTURE =
+	"(?:\\p{Emoji_Modifier_Base}\\p{Emoji_Modifier}|\\p{Emoji}\\uFE0F|\\p{Emoji_Presentation})";
+const EMOJI = `(?:\\p{RI}{2}|[0-9#*]\\uFE0F?\\u20E3|${PICTURE}[\\u{E0020}-\\u{E007F}]*(?:\\u200D(?:${PICTURE}|\\p{Emoji}))*)`;
+const BIG = new RegExp(`^${EMOJI}(?:\\s*${EMOJI}){0,2}$`, "u");
+
+/** The author's own key first: it is there before the server has the message, and after. */
+const rowId = (item: TimelineItem) => item.clientId ?? item.itemId;
+
+function dayLabel(day: Date, now: Date): string {
+	// Rounded, since a day the clocks change is an hour short or long.
+	const ago = Math.round((startOfDay(now).getTime() - day.getTime()) / DAY_MS);
+	if (ago === 0) {
+		return COPY.day.today;
+	}
+	if (ago === 1) {
+		return COPY.day.yesterday;
+	}
+	return day.toLocaleDateString(undefined, {
+		day: "numeric",
+		month: "short",
+		weekday: "short",
+		year: day.getFullYear() === now.getFullYear() ? undefined : "numeric",
+	});
+}
+
+const clockTime = (time: number) =>
+	new Date(time).toLocaleTimeString(undefined, {
+		hour: "numeric",
+		minute: "2-digit",
+	});
+
+const dayOf = (item: TimelineItem) => startOfDay(new Date(item.createdAt));
+
+const sameDay = (a: TimelineItem, b: TimelineItem) =>
+	dayOf(a).getTime() === dayOf(b).getTime();
+
+const grouped = (a: TimelineItem | undefined, b: TimelineItem | undefined) =>
+	a?.type === "message" &&
+	b?.type === "message" &&
+	a.mine === b.mine &&
+	b.createdAt - a.createdAt < GROUP_GAP_MS &&
+	sameDay(a, b);
+
+/** `items` newest first, as the server pages them; the rows read down, oldest first. */
+export function timelineRows(
+	items: TimelineItem[],
+	otherName: string,
+	now: Date
+): TimelineRow[] {
+	const down = items.toReversed();
+	return down.flatMap((item, index) => {
+		const before = down[index - 1];
+		const text = itemText(item, otherName);
+		const row: TimelineRow =
+			item.type === "message"
+				? {
+						big: BIG.test(text.trim()),
+						first: !grouped(before, item),
+						id: rowId(item),
+						kind: "message",
+						last: !grouped(item, down[index + 1]),
+						mine: item.mine,
+						seq: item.seq,
+						text,
+						time: clockTime(item.createdAt),
+					}
+				: { id: item.itemId, kind: "note", text };
+		if (before && sameDay(before, item)) {
+			return [row];
+		}
+		const day = dayOf(item);
+		return [
+			{ id: `day-${day.getTime()}`, kind: "day", label: dayLabel(day, now) },
+			row,
+		];
+	});
+}

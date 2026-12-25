@@ -1,0 +1,94 @@
+import type { Id } from "@xolace/backend/dataModel";
+import type { TimelineItem } from "../item-text";
+
+const CONVERSATION = "conversation" as Id<"chat_conversations">;
+const RIVER = { nameShown: "River" };
+
+/** 24 December 2026, half past nine in the evening, wherever this runs. */
+export const NOW = new Date(2026, 11, 24, 21, 30);
+
+/** A time `daysAgo`, on the device's own clock. */
+export const at = (daysAgo: number, hour: number, minute = 0) =>
+	new Date(2026, 11, 24 - daysAgo, hour, minute).getTime();
+
+const item = (
+	seq: number,
+	fields: Pick<TimelineItem, "createdAt" | "fallbackText" | "mine" | "type"> &
+		Partial<TimelineItem>
+): TimelineItem => ({
+	itemId: `item-${seq}` as Id<"chat_items">,
+	parts: [],
+	releasedAt: fields.createdAt,
+	seq,
+	state: "released",
+	...fields,
+});
+
+export const message = (
+	seq: number,
+	mine: boolean,
+	text: string,
+	createdAt = at(0, 21)
+) =>
+	item(seq, {
+		createdAt,
+		fallbackText: text,
+		mine,
+		parts: [{ text, type: "text" }],
+		type: "message",
+	});
+
+export const ACCEPTED = item(1, {
+	createdAt: at(1, 20),
+	event: { kind: "accepted" },
+	fallbackText: "The request was accepted",
+	mine: false,
+	type: "event",
+});
+
+/** Newest first, as the server pages them. */
+export const MESSAGES: TimelineItem[] = [
+	message(3, false, "Now is good. What's on your mind tonight?"),
+	message(2, true, "Hi River, is now okay?"),
+	ACCEPTED,
+];
+
+/** Groups, both days, a long message and big emoji: enough to scroll. */
+export const LONG_THREAD: TimelineItem[] = [
+	message(14, false, "🙏", at(0, 21, 12)),
+	message(13, false, "I'm glad you wrote it down.", at(0, 21, 11)),
+	message(12, true, "❤️🎉", at(0, 21, 9)),
+	message(11, true, "It helped more than I thought it would.", at(0, 21, 8)),
+	message(10, true, "I tried the letter you mentioned.", at(0, 21, 8)),
+	message(9, false, "How did today go?", at(0, 20, 55)),
+	message(8, true, "Thank you. Talk tomorrow?", at(1, 22, 20)),
+	message(
+		7,
+		false,
+		"That sounds heavy to carry on your own. You don't have to sort all of it tonight. If you like, write one line about the part that keeps coming back, and leave the rest for when you've slept.",
+		at(1, 22, 15)
+	),
+	message(6, true, "And then I go over it again in bed.", at(1, 22, 11)),
+	message(5, true, "I keep replaying the call with my sister.", at(1, 22, 10)),
+	message(4, false, "I'm here. Take your time.", at(1, 22, 6)),
+	message(3, false, "Now is good. What's on your mind tonight?", at(1, 22, 5)),
+	message(2, true, "Hi River, is now okay?", at(1, 22, 4)),
+	ACCEPTED,
+];
+
+const HEADER = {
+	conversationId: CONVERSATION,
+	counterpart: RIVER,
+	kind: "xolacer_chat" as const,
+	revision: 3,
+	status: "open" as const,
+};
+
+export const THREAD = {
+	...HEADER,
+	composer: { state: "can_send" as const },
+};
+
+export const INBOX = [
+	{ ...HEADER, lastItem: MESSAGES[0] ?? null, lastItemAt: 3 },
+];
