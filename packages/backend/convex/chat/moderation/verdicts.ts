@@ -1,5 +1,5 @@
 import type { Doc, Id } from "../../_generated/dataModel";
-import type { MutationCtx } from "../../_generated/server";
+import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { checkValidator } from "./validators";
 
 type Verdict = Doc<"moderation_verdicts">;
@@ -22,6 +22,16 @@ export const recordVerdict = (
 		itemId: item._id,
 	});
 
+/** A message's verdicts: four at most, one a check and one for a release without them. */
+export const verdictsOf = (
+	ctx: QueryCtx,
+	itemId: Id<"chat_items">
+): Promise<Verdict[]> =>
+	ctx.db
+		.query("moderation_verdicts")
+		.withIndex("by_item", (q) => q.eq("itemId", itemId))
+		.collect();
+
 /** Whether `landing`, which answered in full, is the last of a message's three checks to. */
 export async function everyCheckAnswered(
 	ctx: MutationCtx,
@@ -29,10 +39,7 @@ export async function everyCheckAnswered(
 	landing: (typeof CHECKS)[number]
 ): Promise<boolean> {
 	const answered = new Set<Verdict["source"]>([landing]);
-	// Four rows at most: one a check, and one for the release without them.
-	for await (const { failed, source } of ctx.db
-		.query("moderation_verdicts")
-		.withIndex("by_item", (q) => q.eq("itemId", itemId))) {
+	for (const { failed, source } of await verdictsOf(ctx, itemId)) {
 		if (!failed) {
 			answered.add(source);
 		}

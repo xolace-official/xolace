@@ -593,6 +593,7 @@ export type ProductFeedbackKind = keyof typeof PRODUCT_FEEDBACK_KIND_LABELS;
  * raised. Rows from before #772 have no source and read as Session.
  */
 export const ESCALATION_SOURCE_LABELS = {
+	chat: "Chat",
 	gift: "Gift",
 	kit: "Support kit",
 	letter: "Letter",

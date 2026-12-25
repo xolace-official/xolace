@@ -1,0 +1,148 @@
+import { v } from "convex/values";
+import { internal } from "../../_generated/api";
+import type { Doc, Id } from "../../_generated/dataModel";
+import { internalMutation, type MutationCtx } from "../../_generated/server";
+import { resourcesFor } from "../../ai/safeguard";
+import { CHANNEL_DEDUPE_MS, raiseEscalation } from "../../escalation/events";
+import { isCountryCode, type Resource } from "../../lib/crisisResources";
+import { countryOf } from "../../preferences/country";
+import { counterpartOf, membershipOf } from "../core/conversations";
+import { messageById } from "../core/delivery";
+import { hadPrivateCard } from "../core/privateCards";
+import { givePrivateCard } from "../core/timeline";
+import type { Card } from "../validators";
+import { signalIn } from "./rules";
+import { verdictsOf } from "./verdicts";
+
+/**
+ * What follows when the check hears self-harm or a crisis (`docs/plan/chat-v1.md` §5.3).
+ * It never decides whether the message is sent: it runs apart from that, so a failure here
+ * costs no one their message.
+ */
+
+/** A card of a kind comes once in this time to one person in one chat, as an escalation does. */
+const REPEAT_AFTER_MS = CHANNEL_DEDUPE_MS;
+
+/** What a build that doesn't know the card shows. Placeholders until #1318. */
+const FALLBACK: Record<Card["kind"], string> = {
+	crisis_resources:
+		"You don't have to carry this alone. Get help now shows people you can reach.",
+	xolacer_crisis_guide:
+		"They may be in crisis. Stay calm, listen, and ask if they're safe right now.",
+};
+
+/**
+ * Called after anything that could change what a message calls for: a check landing, or
+ * its release. Safe to call again: `help` does only what hasn't been done.
+ */
+export async function startHelp(
+	ctx: MutationCtx,
+	itemId: Id<"chat_items">
+): Promise<void> {
+	if (signalIn(await verdictsOf(ctx, itemId))) {
+		await ctx.scheduler.runAfter(0, internal.chat.moderation.crisis.help, {
+			itemId,
+		});
+	}
+}
+
+export const help = internalMutation({
+	args: { itemId: v.id("chat_items") },
+	handler: async (ctx, { itemId }) => {
+		const item = await messageById(ctx, itemId);
+		const signal = signalIn(await verdictsOf(ctx, itemId));
+		const authorId = item?.authorProfileId;
+		if (!(authorId && signal)) {
+			return null;
+		}
+		const resources = await linesFor(ctx, authorId);
+		await giveCards(ctx, item, authorId, resources);
+		if (
+			signal.level === "crisis" &&
+			!(await erasedSince(ctx, authorId, item.createdAt))
+		) {
+			await raiseEscalation(ctx, {
+				actionTaken: "crisis_line_presented",
+				chatConversationId: item.conversationId,
+				emotionalProfileId: authorId,
+				resourcesPresented: resources,
+				source: "chat",
+				triggerConfidence: signal.confidence,
+				triggerEvidence: signal.evidence,
+				triggerType: "explicit_crisis_language",
+			});
+		}
+		return null;
+	},
+	returns: v.null(),
+});
+
+/**
+ * The whole list at either level, since a crisis later that day brings no second card. None
+ * where their country isn't known or has none: another country's number doesn't help, and
+ * the card's Get help now finds what does by the phone's own region.
+ */
+async function linesFor(
+	ctx: MutationCtx,
+	profileId: Id<"emotional_profiles">
+): Promise<Resource[]> {
+	const country = await countryOf(ctx, profileId);
+	return isCountryCode(country) ? resourcesFor("crisis", country) : [];
+}
+
+/** Whether they deleted their account or wiped their data after writing this. */
+async function erasedSince(
+	ctx: MutationCtx,
+	profileId: Id<"emotional_profiles">,
+	writtenAt: number
+) {
+	const profile = await ctx.db.get("emotional_profiles", profileId);
+	return !profile || (profile.erasedAt ?? 0) >= writtenAt;
+}
+
+async function giveCards(
+	ctx: MutationCtx,
+	item: Doc<"chat_items">,
+	authorId: Id<"emotional_profiles">,
+	resources: Resource[]
+) {
+	const membership = await membershipOf(ctx, item.conversationId, authorId);
+	if (!membership) {
+		return;
+	}
+	await giveOnce(ctx, item, authorId, { kind: "crisis_resources", resources });
+	// The guide would tell of a message its Xolacer can't see, so it waits for the release.
+	if (item.state !== "released") {
+		return;
+	}
+	const other = await counterpartOf(ctx, membership);
+	if (other?.role === "xolacer") {
+		await giveOnce(ctx, item, other.profileId, {
+			kind: "xolacer_crisis_guide",
+		});
+	}
+}
+
+async function giveOnce(
+	ctx: MutationCtx,
+	beside: Doc<"chat_items">,
+	to: Id<"emotional_profiles">,
+	card: Card
+) {
+	const now = Date.now();
+	const had = await hadPrivateCard(ctx, {
+		conversationId: beside.conversationId,
+		kind: card.kind,
+		profileId: to,
+		since: now - REPEAT_AFTER_MS,
+	});
+	if (!had) {
+		await givePrivateCard(ctx, {
+			beside,
+			card,
+			fallbackText: FALLBACK[card.kind],
+			now,
+			to,
+		});
+	}
+}

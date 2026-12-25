@@ -188,7 +188,7 @@ describe("a message", () => {
 				audience: seeker.profileId,
 				author: { kind: "xolace" },
 				parts: text("for the seeker"),
-				seq: 4,
+				seq: 3,
 				state: "released",
 			});
 		});

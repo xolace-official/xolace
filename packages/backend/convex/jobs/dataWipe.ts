@@ -245,6 +245,7 @@ export const wipe = internalMutation({
 		}
 		for (const e of escalations) {
 			await ctx.db.patch("escalation_events", e._id, {
+				chatConversationId: undefined,
 				emotionalProfileId: undefined,
 			});
 		}

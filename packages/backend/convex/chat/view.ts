@@ -3,6 +3,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import {
 	type BlockReason,
 	blockReasonValidator,
+	cardValidator,
 	itemPartValidator,
 	itemStateValidator,
 	itemTypeValidator,
@@ -26,6 +27,8 @@ export const itemViewValidator = v.object({
 	blocked: v.optional(
 		v.object({ reason: blockReasonValidator, text: v.string() })
 	),
+	/** On a card. Those for one member reach nobody else. */
+	card: v.optional(cardValidator),
 	/** The author's own key for retrying a send; only they get it back. */
 	clientId: v.optional(v.string()),
 	createdAt: v.number(),
@@ -54,6 +57,7 @@ export function itemView(
 			reason: blockReason,
 			text: BLOCKED[blockReason],
 		},
+		card: item.card,
 		clientId: mine ? item.clientId : undefined,
 		createdAt: item.createdAt,
 		event: item.event && { kind: item.event.kind },

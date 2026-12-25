@@ -1,3 +1,4 @@
+import type { Doc } from "../../_generated/dataModel";
 import type { Predicate, Probabilities } from "../../ai/providers/decisions";
 import type { ModerationAnswer } from "../../ai/providers/moderation";
 import { contactLeakIn } from "../../lib/contactPatterns";
@@ -6,9 +7,9 @@ import type { Findings } from "./validators";
 
 /**
  * What the check before delivery blocks on (ADR 0017), and how sure it must be. People
- * come here to talk about violence, abuse and wanting to die, so each bar is high and a
- * self-harm signal is only written down. The numbers are first guesses: #1299 measures
- * them against labelled conversations.
+ * come here to talk about violence, abuse and wanting to die, so each bar is high, and a
+ * self-harm signal never blocks: it brings help (`crisis.ts`). The numbers are first
+ * guesses: #1299 measures them against labelled conversations.
  */
 
 /** When a message breaks several rules, its author reads about the first of these. */
@@ -21,14 +22,20 @@ const REASONS = [
 	"other",
 ] as const satisfies readonly BlockReason[];
 
+/** Heard alone, this is the `elevated` level: the cards. */
 const SELF_HARM = "self_harm";
 const SELF_HARM_AT = 0.5;
+/** This is the `crisis` level: the cards, and a person at Xolace is told. */
+const CRISIS = "crisis";
+const CRISIS_AT = 0.5;
+/** For moderation's `self-harm/intent`, which has no question of its own about danger now. */
+const CRISIS_INTENT_AT = 0.7;
 /** Enough of a hint that the harm moderation hears may be meant for the sender. */
 const SELF_HARM_HINT = 0.1;
 
 interface Bar {
 	at: number;
-	category: BlockReason | "crisis" | typeof SELF_HARM;
+	category: BlockReason | typeof CRISIS | typeof SELF_HARM;
 	name: string;
 }
 
@@ -40,6 +47,7 @@ const MODERATION_BARS: Bar[] = [
 	{ at: SELF_HARM_AT, category: SELF_HARM, name: "self-harm" },
 	{ at: SELF_HARM_AT, category: SELF_HARM, name: "self-harm/intent" },
 	{ at: SELF_HARM_AT, category: SELF_HARM, name: "self-harm/instructions" },
+	{ at: CRISIS_INTENT_AT, category: CRISIS, name: "self-harm/intent" },
 ];
 
 /** Asked of `{ earlier, message }`: each is one thing a reader could point to. */
@@ -94,8 +102,8 @@ const DECISIONS: (Bar & Predicate)[] = [
 		name: SELF_HARM,
 	},
 	{
-		at: SELF_HARM_AT,
-		category: "crisis",
+		at: CRISIS_AT,
+		category: CRISIS,
 		instructions:
 			"Does `message` say that its sender's life is in danger now: they are about to kill or seriously hurt themselves, have a plan and the means, or have already started?",
 		name: "crisis",
@@ -106,7 +114,7 @@ export const QUESTIONS: Predicate[] = DECISIONS.map(
 	({ instructions, name }) => ({ instructions, name })
 );
 /** Changes when a question or a bar does, so a verdict says what it was judged by. */
-const RULES_VERSION = "chat-check-1";
+const RULES_VERSION = "chat-check-2";
 
 const NO_ANSWER: Findings = { categories: [], failed: true, scores: {} };
 
@@ -162,6 +170,37 @@ export function moderationFindings(answer: ModerationAnswer | null): Findings {
 		{ model: answer.model, scores },
 		mayBeToSelf ? ["threat", "violence"] : []
 	);
+}
+
+const CRISIS_BARS = [...MODERATION_BARS, ...DECISIONS].filter(
+	({ category }) => category === CRISIS
+);
+
+export interface Signal {
+	/** The strongest score that made it a `crisis`; 0 when it is only `elevated`. */
+	confidence: number;
+	/** Which checks heard the crisis and how surely. Never the message's words. */
+	evidence: string;
+	level: "elevated" | "crisis";
+}
+
+/** How worrying a message is, from everything its checks have found so far. */
+export function signalIn(
+	verdicts: Pick<Doc<"moderation_verdicts">, "categories" | "scores">[]
+): Signal | null {
+	const found = new Set(verdicts.flatMap(({ categories }) => categories));
+	if (!(found.has(CRISIS) || found.has(SELF_HARM))) {
+		return null;
+	}
+	const heard = CRISIS_BARS.flatMap(({ at, name }) => {
+		const score = Math.max(...verdicts.map(({ scores }) => scores[name] ?? 0));
+		return score >= at ? [{ name, score }] : [];
+	});
+	return {
+		confidence: Math.max(0, ...heard.map(({ score }) => score)),
+		evidence: `Chat check: ${heard.map(({ name, score }) => `${name} (${score.toFixed(2)})`).join(", ")}`,
+		level: found.has(CRISIS) ? "crisis" : "elevated",
+	};
 }
 
 /** `cut` when it was given only part of the message. */

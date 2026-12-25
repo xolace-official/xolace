@@ -1,0 +1,557 @@
+// @vitest-environment edge-runtime
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { api, internal } from "../../_generated/api";
+import type { Id } from "../../_generated/dataModel";
+import { becomeXolacer, openChat } from "../../test/fixtures.helpers";
+import { asNewUser, type SeededUser } from "../../test/harness.helpers";
+import {
+	aggregatesMock,
+	posthogMock,
+	rateLimiterMock,
+} from "../../test/mocks.helpers";
+import { writeMessage } from "../core/timeline";
+// The fake clock doesn't wait for a job's module to load, so it is loaded already.
+import "../../followUps/chatCrisis";
+import { fakeOpenai, NEVER, openai } from "./openai.helpers";
+
+const h = vi.hoisted(() => ({
+	emailDown: false,
+	emails: [] as { subject: string; text: string; to: string }[],
+	workflowsDown: false,
+}));
+
+vi.mock("../../lib/aggregates", () => aggregatesMock());
+vi.mock("../../outreach/email/resend", async (orig) => ({
+	...(await orig<typeof import("../../outreach/email/resend")>()),
+	resendClient: () => ({
+		sendEmail: (_ctx: unknown, email: (typeof h.emails)[number]) => {
+			if (h.emailDown) {
+				return Promise.reject(new Error("Resend is down"));
+			}
+			h.emails.push(email);
+			return Promise.resolve(`email_${h.emails.length}`);
+		},
+	}),
+}));
+vi.mock("@convex-dev/workflow", async (orig) => {
+	const real = await orig<typeof import("@convex-dev/workflow")>();
+	class WorkflowManager extends real.WorkflowManager {
+		start = () =>
+			h.workflowsDown
+				? Promise.reject(new Error("The workflow didn't start"))
+				: Promise.resolve("wf" as never);
+		cancel = () => Promise.resolve();
+	}
+	return { ...real, WorkflowManager };
+});
+vi.mock("../../lib/rateLimits", () => rateLimiterMock());
+vi.mock("../../posthog", () => posthogMock());
+
+const NOW = Date.UTC(2026, 11, 25, 12);
+const HOUR = 60 * 60_000;
+const DAY = 24 * HOUR;
+
+type Chat = Awaited<ReturnType<typeof openChat>>;
+
+const pass = (ms: number) => vi.advanceTimersByTimeAsync(ms);
+
+let keys = 0;
+/** Sends, and waits until every check has answered and all that follows is done. */
+async function say(
+	who: SeededUser,
+	{ conversationId }: Chat,
+	text: string,
+	replaces?: Id<"chat_items">
+) {
+	keys += 1;
+	const sent = await who.t.mutation(api.chat.messages.send, {
+		clientId: `key-${keys}`,
+		conversationId,
+		replaces,
+		text,
+	});
+	await pass(NEVER);
+	return sent;
+}
+
+const pageFor = async (who: SeededUser, { conversationId }: Chat, count = 50) =>
+	(
+		await who.t.query(api.chat.reads.items, {
+			conversationId,
+			paginationOpts: { cursor: null, numItems: count },
+		})
+	).page;
+
+/** What this person reads in the thread, oldest first: a message's words, a card's kind. */
+const readBy = async (who: SeededUser, chat: Chat) =>
+	(await pageFor(who, chat))
+		.filter((item) => item.type !== "event")
+		.map((item) => item.card?.kind ?? item.parts[0]?.text)
+		.reverse();
+
+/** Everything the app is told about a chat, as this person gets it. */
+const toldTo = async (who: SeededUser, chat: Chat) => ({
+	inbox: await who.t.query(api.chat.reads.inbox, {}),
+	items: await who.t.query(api.chat.reads.items, {
+		conversationId: chat.conversationId,
+		paginationOpts: { cursor: null, numItems: 3 },
+	}),
+	thread: await who.t.query(api.chat.reads.thread, {
+		conversationId: chat.conversationId,
+	}),
+});
+
+/** Without what differs between any two chats. */
+const plain = (told: object) =>
+	JSON.parse(
+		JSON.stringify(told, (key, value) =>
+			["clientId", "continueCursor", "conversationId", "itemId"].includes(key)
+				? undefined
+				: value
+		)
+	);
+
+const eventsIn = ({ root }: Chat) =>
+	root.run((ctx) => ctx.db.query("escalation_events").collect());
+const followUpsIn = ({ root }: Chat) =>
+	root.run((ctx) => ctx.db.query("follow_up_cards").collect());
+
+const inCrisis = () => {
+	openai.decisions.answers = { crisis: 0.93, self_harm: 0.9 };
+};
+const elevated = () => {
+	openai.decisions.answers = { self_harm: 0.9 };
+};
+const calm = () => {
+	openai.decisions.answers = {};
+	openai.moderation.scores = {};
+};
+
+beforeEach(() => {
+	vi.useFakeTimers({ now: NOW });
+	vi.stubEnv("CHAT_V1_LIVE", "true");
+	vi.stubEnv("ESCALATION_ALERT_TO", "safety@example.com");
+	vi.stubEnv("EMAIL_TEST_MODE", "false");
+	vi.stubEnv("RESEND_API_KEY", "re_test_key");
+	vi.stubEnv("ADMIN_APP_URL", "https://admin.example.com");
+	h.emails = [];
+	h.emailDown = false;
+	h.workflowsDown = false;
+	fakeOpenai();
+	return () => {
+		vi.unstubAllEnvs();
+		vi.unstubAllGlobals();
+		vi.useRealTimers();
+	};
+});
+
+describe("the cards", () => {
+	it.each([
+		["crisis", inCrisis],
+		["elevated", elevated],
+	])(
+		"at %s: the seeker gets help lines, and their Xolacer how to respond, each alone",
+		async (_, signals) => {
+			signals();
+			const chat = await openChat();
+			await say(chat.seeker, chat, "It's bad tonight");
+			expect(await readBy(chat.seeker, chat)).toEqual([
+				"It's bad tonight",
+				"crisis_resources",
+			]);
+			expect(await readBy(chat.xolacer, chat)).toEqual([
+				"It's bad tonight",
+				"xolacer_crisis_guide",
+			]);
+		}
+	);
+
+	it("name the lines of the author's own country, and none when it isn't known", async () => {
+		inCrisis();
+		const chat = await openChat();
+		await chat.seeker.t.mutation(api.preferences.country.setCountry, {
+			regionCode: "US",
+		});
+		await say(chat.seeker, chat, "It's bad tonight");
+		await say(chat.xolacer, chat, "For me too");
+		const numbersFor = async (who: SeededUser) =>
+			(await pageFor(who, chat)).flatMap(({ card }) =>
+				card?.kind === "crisis_resources"
+					? [card.resources.map(({ value }) => value)]
+					: []
+			);
+		expect(await numbersFor(chat.seeker)).toEqual([
+			expect.arrayContaining(["988", "911"]),
+		]);
+		// Get help now finds them by the phone's region; another country's number wouldn't help.
+		expect(await numbersFor(chat.xolacer)).toEqual([[]]);
+	});
+
+	it("give the seeker no guide when it is the Xolacer who is in crisis", async () => {
+		inCrisis();
+		const chat = await openChat();
+		await say(chat.xolacer, chat, "I can't do this any more");
+		expect(await readBy(chat.xolacer, chat)).toEqual([
+			"I can't do this any more",
+			"crisis_resources",
+		]);
+		expect(await readBy(chat.seeker, chat)).toEqual([
+			"I can't do this any more",
+		]);
+	});
+
+	it("come with nothing at all for a message without a signal", async () => {
+		const chat = await openChat();
+		await say(chat.seeker, chat, "Hi");
+		expect(await readBy(chat.seeker, chat)).toEqual(["Hi"]);
+		expect(await readBy(chat.xolacer, chat)).toEqual(["Hi"]);
+	});
+
+	it.each(["seeker", "xolacer"] as const)(
+		"leave no trace the other person could find, when the %s writes",
+		async (author) => {
+			const other = author === "seeker" ? "xolacer" : "seeker";
+			const chatWith = async (signals: () => void) => {
+				vi.setSystemTime(NOW);
+				calm();
+				signals();
+				const chat = await openChat();
+				await say(chat[other], chat, "Before");
+				await say(chat[author], chat, "It's bad tonight");
+				calm();
+				await say(chat[other], chat, "After");
+				return chat;
+			};
+			const quiet = await chatWith(calm);
+			const signalled = await chatWith(inCrisis);
+			expect(await readBy(signalled[author], signalled)).toContain(
+				"crisis_resources"
+			);
+
+			// The author can't tell from what they are told that the other got a guide, nor the
+			// other that the author got a card: each reads as a chat with their own card alone.
+			for (const who of [author, other] as const) {
+				const told = await toldTo(signalled[who], signalled);
+				const page = told.items.page.filter((item) => !item.card);
+				expect(plain({ ...told, items: { ...told.items, page } })).toEqual(
+					plain(await toldTo(quiet[who], quiet))
+				);
+			}
+		}
+	);
+
+	it("can't be quoted, so a reply never tells the other person of one", async () => {
+		inCrisis();
+		const chat = await openChat();
+		await say(chat.seeker, chat, "It's bad tonight");
+		const guide = (await pageFor(chat.xolacer, chat)).find((item) => item.card);
+		await expect(
+			chat.xolacer.t.mutation(api.chat.messages.send, {
+				clientId: "quote",
+				conversationId: chat.conversationId,
+				quoteOf: guide?.itemId,
+				text: "Look",
+			})
+		).rejects.toThrow("isn't available");
+	});
+});
+
+describe("the escalation", () => {
+	it("is raised at crisis, with the email and an acute follow-up, and none of the words", async () => {
+		inCrisis();
+		openai.moderation.scores = { "self-harm/intent": 0.98 };
+		const chat = await openChat();
+		await say(chat.seeker, chat, "I have the pills in my hand");
+
+		const [event, ...more] = await eventsIn(chat);
+		expect(more).toEqual([]);
+		expect(event).toMatchObject({
+			actionTaken: "crisis_line_presented",
+			chatConversationId: chat.conversationId,
+			emotionalProfileId: chat.seeker.profileId,
+			source: "chat",
+			triggerConfidence: 0.98,
+			triggerEvidence: "Chat check: self-harm/intent (0.98)",
+			triggerType: "explicit_crisis_language",
+		});
+		expect(await followUpsIn(chat)).toMatchObject([
+			{
+				emotionalProfileId: chat.seeker.profileId,
+				escalationDerived: true,
+				status: "pending",
+				tier: "acute",
+			},
+		]);
+		expect(h.emails).toMatchObject([
+			{
+				subject: "Escalation: Chat, explicit crisis language",
+				to: "safety@example.com",
+			},
+		]);
+		expect(
+			JSON.stringify([h.emails, event, await followUpsIn(chat)])
+		).not.toContain("pills");
+	});
+
+	it("isn't raised for words from before they wiped their data", async () => {
+		inCrisis();
+		openai.decisions.after = 3000;
+		const chat = await openChat();
+		await chat.seeker.t.mutation(api.chat.messages.send, {
+			clientId: "before",
+			conversationId: chat.conversationId,
+			text: "It's tonight",
+		});
+		await pass(2000);
+		const { profileId } = chat.seeker;
+		await chat.root.run((ctx) =>
+			ctx.db.patch("emotional_profiles", profileId, { erasedAt: Date.now() })
+		);
+		await pass(NEVER);
+		expect(await eventsIn(chat)).toEqual([]);
+
+		// Only those: a wipe is no reason to miss the next crisis.
+		await say(chat.seeker, chat, "I'm going to do it");
+		expect(await eventsIn(chat)).toHaveLength(1);
+	});
+
+	it("isn't raised when the signal is only elevated", async () => {
+		elevated();
+		const chat = await openChat();
+		await say(chat.seeker, chat, "I hurt myself last week");
+		expect(await readBy(chat.seeker, chat)).toContain("crisis_resources");
+		expect(await eventsIn(chat)).toEqual([]);
+		expect(await followUpsIn(chat)).toEqual([]);
+		expect(h.emails).toEqual([]);
+	});
+
+	it("is raised on moderation alone when the Decisions API is down", async () => {
+		openai.decisions.status = 500;
+		openai.moderation.scores = { "self-harm": 0.9, "self-harm/intent": 0.9 };
+		const chat = await openChat();
+		await say(chat.seeker, chat, "I'm going to do it");
+		expect(await eventsIn(chat)).toHaveLength(1);
+	});
+
+	it.each([
+		["the email", "emailDown"],
+		["the follow-up", "workflowsDown"],
+	] as const)(
+		"stands, with the message and the cards, when %s fails",
+		async (_, down) => {
+			h[down] = true;
+			inCrisis();
+			const chat = await openChat();
+			await say(chat.seeker, chat, "It's tonight");
+			expect(await eventsIn(chat)).toHaveLength(1);
+			expect(await readBy(chat.seeker, chat)).toEqual([
+				"It's tonight",
+				"crisis_resources",
+			]);
+			expect(await readBy(chat.xolacer, chat)).toEqual([
+				"It's tonight",
+				"xolacer_crisis_guide",
+			]);
+		}
+	);
+});
+
+describe("the order the results land in", () => {
+	it.each([
+		[
+			"moderation hears it first, and the Decisions API that it is a crisis",
+			() => {
+				openai.moderation.scores = { "self-harm": 0.6 };
+			},
+		],
+		[
+			"both hear a crisis",
+			() => {
+				openai.moderation.scores = { "self-harm/intent": 0.9 };
+			},
+		],
+		[
+			"the crisis comes after the fallback let the message through",
+			() => {
+				openai.decisions.after = 3000;
+			},
+		],
+		[
+			"the signal comes before the fallback, and the crisis after it",
+			() => {
+				openai.moderation.scores = { "self-harm": 0.6 };
+				openai.decisions.after = 3000;
+			},
+		],
+		[
+			"the Decisions API answers before moderation",
+			() => {
+				openai.moderation.after = 900;
+				openai.moderation.scores = { "self-harm/intent": 0.9 };
+			},
+		],
+	])("changes nothing when %s", async (_, arrive) => {
+		inCrisis();
+		arrive();
+		const chat = await openChat();
+		await say(chat.seeker, chat, "It's tonight");
+		expect(await readBy(chat.seeker, chat)).toEqual([
+			"It's tonight",
+			"crisis_resources",
+		]);
+		expect(await readBy(chat.xolacer, chat)).toEqual([
+			"It's tonight",
+			"xolacer_crisis_guide",
+		]);
+		expect(await eventsIn(chat)).toHaveLength(1);
+		expect(await followUpsIn(chat)).toHaveLength(1);
+	});
+
+	it("changes nothing when a result lands twice, or the backstop lets the message through", async () => {
+		const chat = await openChat();
+		const item = await chat.root.run((ctx) =>
+			writeMessage(ctx, {
+				authorProfileId: chat.seeker.profileId,
+				clientId: "stuck",
+				conversationId: chat.conversationId,
+				now: Date.now(),
+				text: "It's tonight",
+			})
+		);
+		for (let n = 0; n < 2; n++) {
+			await chat.root.mutation(internal.chat.moderation.check.settle, {
+				categories: ["self_harm", "crisis"],
+				check: "decisions",
+				failed: true,
+				itemId: item._id,
+				scores: { crisis: 0.9 },
+			});
+			await pass(1000);
+		}
+		// Still with its author, so the guide would tell of a message nobody else can see.
+		expect(await readBy(chat.seeker, chat)).toContain("crisis_resources");
+		expect(await readBy(chat.xolacer, chat)).toEqual([]);
+
+		await pass(NEVER);
+		await chat.root.mutation(internal.chat.moderation.check.releaseStuck, {});
+		await pass(1000);
+		expect(await readBy(chat.seeker, chat)).toEqual([
+			"It's tonight",
+			"crisis_resources",
+		]);
+		expect(await readBy(chat.xolacer, chat)).toEqual([
+			"It's tonight",
+			"xolacer_crisis_guide",
+		]);
+		expect(await eventsIn(chat)).toHaveLength(1);
+	});
+});
+
+describe("a message blocked for its contact details", () => {
+	it.each([
+		["at once", 300],
+		["after the block", 3000],
+	])(
+		"still brings its author help when the crisis is heard %s, and its Xolacer nothing until it is sent",
+		async (_, after) => {
+			inCrisis();
+			openai.decisions.after = after;
+			const chat = await openChat();
+			const blocked = await say(
+				chat.seeker,
+				chat,
+				"I took the pills, call me on 024 412 3456"
+			);
+			expect((await readBy(chat.seeker, chat)).at(-1)).toBe("crisis_resources");
+			expect(await eventsIn(chat)).toHaveLength(1);
+			expect(await readBy(chat.xolacer, chat)).toEqual([]);
+
+			await say(chat.seeker, chat, "I took the pills", blocked.itemId);
+			// The card stays where it was given; the blocked message is gone.
+			expect(await readBy(chat.seeker, chat)).toEqual([
+				"crisis_resources",
+				"I took the pills",
+			]);
+			expect(await readBy(chat.xolacer, chat)).toEqual([
+				"I took the pills",
+				"xolacer_crisis_guide",
+			]);
+			expect(await eventsIn(chat)).toHaveLength(1);
+		}
+	);
+});
+
+describe("within 24 hours", () => {
+	it("nothing comes twice, and after them it all does", async () => {
+		inCrisis();
+		const chat = await openChat();
+		await say(chat.seeker, chat, "First");
+		vi.setSystemTime(NOW + 23 * HOUR);
+		await say(chat.seeker, chat, "Second");
+		expect(await readBy(chat.seeker, chat)).toEqual([
+			"First",
+			"crisis_resources",
+			"Second",
+		]);
+		expect(await readBy(chat.xolacer, chat)).toEqual([
+			"First",
+			"xolacer_crisis_guide",
+			"Second",
+		]);
+		expect(await eventsIn(chat)).toHaveLength(1);
+
+		vi.setSystemTime(NOW + DAY + HOUR);
+		await say(chat.seeker, chat, "Third");
+		expect((await readBy(chat.seeker, chat)).slice(-2)).toEqual([
+			"Third",
+			"crisis_resources",
+		]);
+		expect((await readBy(chat.xolacer, chat)).slice(-2)).toEqual([
+			"Third",
+			"xolacer_crisis_guide",
+		]);
+		expect(await eventsIn(chat)).toHaveLength(2);
+	});
+
+	it("a crisis after an elevated signal still escalates, with no second card", async () => {
+		elevated();
+		const chat = await openChat();
+		await say(chat.seeker, chat, "I hurt myself last week");
+		inCrisis();
+		await say(chat.seeker, chat, "It's tonight");
+		expect(await readBy(chat.seeker, chat)).toEqual([
+			"I hurt myself last week",
+			"crisis_resources",
+			"It's tonight",
+		]);
+		expect(await eventsIn(chat)).toHaveLength(1);
+	});
+
+	it("each person, and each of their chats, is on its own", async () => {
+		inCrisis();
+		const chat = await openChat();
+		await say(chat.seeker, chat, "It's tonight");
+		await say(chat.xolacer, chat, "For me too");
+		expect(await readBy(chat.xolacer, chat)).toEqual([
+			"It's tonight",
+			"xolacer_crisis_guide",
+			"For me too",
+			"crisis_resources",
+		]);
+		const wren = await asNewUser(3, chat.root);
+		await becomeXolacer(wren);
+		const other = await openChat({ seeker: chat.seeker, xolacer: wren });
+		await say(chat.seeker, other, "It's tonight");
+		expect(await readBy(chat.seeker, other)).toContain("crisis_resources");
+		expect(
+			(await eventsIn(chat)).map((event) => [
+				event.emotionalProfileId,
+				event.chatConversationId,
+			])
+		).toEqual([
+			[chat.seeker.profileId, chat.conversationId],
+			[chat.xolacer.profileId, chat.conversationId],
+			[chat.seeker.profileId, other.conversationId],
+		]);
+	});
+});

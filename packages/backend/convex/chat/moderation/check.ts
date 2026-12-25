@@ -17,6 +17,7 @@ import {
 	releaseMessage,
 } from "../core/delivery";
 import { blockReasonValidator } from "../validators";
+import { startHelp } from "./crisis";
 import { BRIEFING, evidenceValidator, fitted, forOpenAI } from "./evidence";
 import {
 	contactFindings,
@@ -119,6 +120,7 @@ async function releaseUndecided(
 			scores: {},
 			source,
 		});
+		await startHelp(ctx, item._id);
 	}
 }
 
@@ -186,6 +188,7 @@ export const settle = internalMutation({
 			late: item.state === "released" || undefined,
 			source: check,
 		});
+		await startHelp(ctx, itemId);
 		return null;
 	},
 	returns: v.null(),
