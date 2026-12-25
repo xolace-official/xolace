@@ -5,6 +5,7 @@ import {
 } from "expo-router/native-tabs";
 import { useThemeColor } from "heroui-native";
 import { View } from "react-native";
+import { useChatBadge } from "@/features/chat/badge/use-chat-badge";
 import { TABS } from "@/features/navigation/tabs";
 import { useMakeTabIcon } from "@/features/pieces/notice/use-make-tab-icon";
 import { usePiecesDot } from "@/features/pieces/notice/use-notice";
@@ -13,7 +14,6 @@ import { MiniPlayerOverlay } from "@/features/player/now-playing/mini-player-ove
 import { useYouTabIcon } from "@/features/you/avatar/use-you-tab-icon";
 import { playSoftPress } from "@/lib/haptics";
 import { useMiniPlayerShown } from "@/lib/now-playing/now-playing-store";
-import { useUnreadBadge } from "@/lib/stream-chat/use-unread-badge";
 
 const SCREEN_LISTENERS = {
 	tabPress: () => {
@@ -39,7 +39,7 @@ function withImage(
 export default function AppTabs() {
 	const accent = useThemeColor("accent");
 	const background = useThemeColor("background");
-	const unread = useUnreadBadge();
+	const unread = useChatBadge();
 	const unreadLabel = unread ? String(unread) : undefined;
 	const piecesDot = usePiecesDot();
 	const showPlayer = useMiniPlayerShown();

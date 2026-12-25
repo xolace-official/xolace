@@ -83,5 +83,11 @@ export const COPY = {
 	/** A message as a screen reader says it. `name` is null for your own. */
 	spoken: (name: string | null, text: string, time: string) =>
 		`${name ?? "You"}: ${text}, ${time}`,
+	/** What a screen reader says of a row in the list. */
+	unread: {
+		count: (count: number) =>
+			count === 1 ? "1 unread message" : `${count} unread messages`,
+		marked: "Marked unread",
+	},
 	you: (text: string) => `You: ${text}`,
 } as const;

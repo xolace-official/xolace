@@ -18,6 +18,7 @@ const item = (
 		Partial<TimelineItem>
 ): TimelineItem => ({
 	itemId: `item-${seq}` as Id<"chat_items">,
+	ordinal: fields.type === "card" ? undefined : seq,
 	parts: [],
 	releasedAt: fields.createdAt,
 	seq,
@@ -178,6 +179,7 @@ export const NOT_SENT: Outgoing[] = [
 export const CHECKED: TimelineItem[] = [
 	{
 		...message(5, true, "Could we carry on here instead?", at(0, 21, 21)),
+		ordinal: undefined,
 		state: "pending",
 	},
 	{
@@ -186,6 +188,7 @@ export const CHECKED: TimelineItem[] = [
 			reason: "contact_details",
 			text: "Contact details can't be shared in chat, so everyone stays anonymous.",
 		},
+		ordinal: undefined,
 		state: "blocked",
 	},
 	...MESSAGES,
@@ -205,5 +208,22 @@ export const THREAD = {
 };
 
 export const INBOX = [
-	{ ...HEADER, lastItem: MESSAGES[0] ?? null, lastItemAt: 3 },
+	{
+		...HEADER,
+		lastItem: MESSAGES[0] ?? null,
+		lastItemAt: 3,
+		markedUnread: false,
+		unread: 0,
+	},
 ];
+
+/** One with messages waiting, and one they marked unread themself. */
+export const UNREAD_INBOX = INBOX.flatMap((row) => [
+	{ ...row, unread: 3 },
+	{
+		...row,
+		conversationId: "marked" as Id<"chat_conversations">,
+		counterpart: { nameShown: "Wren" },
+		markedUnread: true,
+	},
+]);

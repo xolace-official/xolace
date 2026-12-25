@@ -7,6 +7,7 @@ import { AppLockCover } from "@/features/app-lock/app-lock-cover";
 import { AppLockData, useAppLock } from "@/features/app-lock/app-lock-data";
 import { HelpData } from "@/features/care/help/help-data";
 import { HelpPanel } from "@/features/care/help/panel/help-panel";
+import { IconBadge } from "@/features/chat/badge/icon-badge";
 import {
 	useLaunchHold,
 	useLaunchRevealed,
@@ -19,7 +20,6 @@ import {
 	StreamChatProvider,
 	StreamOverlayProvider,
 } from "@/lib/stream-chat/stream-chat-provider";
-import { UnreadIconBadge } from "@/lib/stream-chat/unread-icon-badge";
 import { useNotifications } from "@/lib/use-notifications";
 import { AppPresence } from "@/providers/app-presence";
 import { useClaimLegacyAccountFlags } from "@/store/use-account-flag";
@@ -67,7 +67,7 @@ export default function ProtectedLayout() {
 				<StreamOverlayProvider>
 					<StreamChatProvider>
 						<AppPresence />
-						<UnreadIconBadge />
+						<IconBadge />
 						<ReducedMotionConfig
 							mode={reducedMotion ? ReduceMotion.Always : ReduceMotion.Never}
 						/>

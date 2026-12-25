@@ -11,6 +11,9 @@ const phone = vi.hoisted(() => ({
 	announce: vi.fn(),
 	capture: vi.fn(),
 	copy: vi.fn(),
+	focused: true,
+	locked: false,
+	markRead: vi.fn(),
 	offline: false,
 	openURL: vi.fn(),
 	os: "ios",
@@ -26,7 +29,10 @@ const server = vi.hoisted(() => ({
 }));
 
 vi.mock("convex/react", () => ({
-	useMutation: () => phone.send,
+	useMutation: (mutation: FunctionReference<"mutation">) =>
+		getFunctionName(mutation).endsWith("markRead")
+			? phone.markRead
+			: phone.send,
 	usePaginatedQuery: () => ({
 		loadMore: server.loadMore,
 		results: server.items,
@@ -37,7 +43,21 @@ vi.mock("convex/react", () => ({
 			? { live: true }
 			: { ...THREAD, composer: server.composer },
 }));
+const app = vi.hoisted(() => {
+	const heard = new Set<() => void>();
+	return {
+		AppState: {
+			addEventListener: (_: string, listener: () => void) => {
+				heard.add(listener);
+				return { remove: () => heard.delete(listener) };
+			},
+			currentState: "active",
+		},
+		heard,
+	};
+});
 vi.mock("react-native", () => ({
+	AppState: app.AppState,
 	Linking: { openURL: phone.openURL },
 	Platform: {
 		get OS() {
@@ -46,6 +66,12 @@ vi.mock("react-native", () => ({
 	},
 }));
 vi.mock("expo-clipboard", () => ({ setStringAsync: phone.copy }));
+vi.mock("expo-router/react-navigation", () => ({
+	useIsFocused: () => phone.focused,
+}));
+vi.mock("@/lib/navigation-gate", () => ({
+	useNavigationHeld: () => phone.locked,
+}));
 vi.mock("expo-router", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 vi.mock("posthog-react-native", () => ({
 	usePostHog: () => ({ capture: phone.capture }),
@@ -109,7 +135,12 @@ beforeEach(async () => {
 	vi.resetModules();
 	vi.resetAllMocks();
 	vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
+	phone.focused = true;
+	phone.locked = false;
+	phone.markRead.mockResolvedValue(null);
 	phone.offline = false;
+	app.AppState.currentState = "active";
+	app.heard.clear();
 	phone.os = "ios";
 	phone.send.mockResolvedValue({ seq: 4 });
 	server.composer = { state: "can_send" };
@@ -539,5 +570,76 @@ describe("a card from Xolace, to a screen reader", () => {
 		server.items = [resources(), mine];
 		open();
 		expect(phone.announce).not.toHaveBeenCalled();
+	});
+});
+
+describe("reading", () => {
+	const readThrough = () =>
+		phone.markRead.mock.calls.map(([{ throughItemId }]) => throughItemId);
+	const appBecomes = (state: string) =>
+		act(() => {
+			app.AppState.currentState = state;
+			for (const listener of app.heard) {
+				listener();
+			}
+		});
+
+	it("marks the thread read as it opens, and again for what arrives while it is in front", () => {
+		const thread = open();
+		expect(phone.markRead.mock.calls).toEqual([
+			[{ conversationId: "conversation", throughItemId: "item-3" }],
+		]);
+
+		thread.rerender("conversation");
+		server.items = [message(4, true, "Hi"), ...server.items];
+		thread.rerender("conversation");
+		expect(readThrough()).toEqual(["item-3"]);
+
+		server.items = [message(5, false, "Hello"), ...server.items];
+		thread.rerender("conversation");
+		expect(readThrough()).toEqual(["item-3", "item-5"]);
+	});
+
+	it("reads through the last one released, which need not be the last one written", () => {
+		server.items = [
+			{ ...message(5, false, "Second"), ordinal: 4 },
+			{ ...message(4, false, "First, and checked for longer"), ordinal: 5 },
+		];
+		open();
+		expect(readThrough()).toEqual(["item-4"]);
+	});
+
+	it("reads a thread with nothing of theirs in it, which may have been marked unread", () => {
+		server.items = [message(3, true, "Hi")];
+		open();
+		expect(readThrough()).toEqual(["item-3"]);
+	});
+
+	it("marks nothing that no one could have seen, until the thread is in front again", () => {
+		phone.focused = false;
+		const thread = open();
+		phone.focused = true;
+		phone.locked = true;
+		thread.rerender("conversation");
+		phone.locked = false;
+		app.AppState.currentState = "background";
+		thread.rerender("conversation");
+		expect(readThrough()).toEqual([]);
+
+		appBecomes("active");
+		expect(readThrough()).toEqual(["item-3"]);
+
+		appBecomes("background");
+		server.items = [message(4, false, "Still there?"), ...server.items];
+		thread.rerender("conversation");
+		expect(readThrough()).toEqual(["item-3"]);
+		appBecomes("active");
+		expect(readThrough()).toEqual(["item-3", "item-4"]);
+	});
+
+	it("waits for something released", () => {
+		server.items = [{ ...message(3, true, "Hi"), ordinal: undefined }];
+		open();
+		expect(readThrough()).toEqual([]);
 	});
 });

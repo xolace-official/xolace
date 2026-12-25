@@ -85,7 +85,7 @@ slice B1).
 | `postingPolicy` | `"members" \| "staff_only" \| "facilitator_only"` | Xolacer chats `members`, announcements `staff_only` |
 | `opensAt`, `closesAt`, `openedAt`, `closedAt`, `retainUntil`, `edgeJobId` | optional | The window from [Time-boxed and scheduled chats](https://github.com/xolace-official/xolace/issues/1262). v1 writes none of them |
 | `lastSeq` | number | Server order, assigned at write |
-| `lastOrdinal` | number | Running count of released messages (the unread ordinal) |
+| `lastOrdinal` | number | Messages released so far, in the order they were released |
 | `lastItemAt` | number | Time of the last released item, for inbox order and the quiet-rest sweep |
 | `revision` | number | Bumped by any change a cached window must see: a release, an edit, a delete, a hide, a reaction (announcements: once per reaction rollup), a lock. The offline catch-up key |
 | `createdAt` | number | |
@@ -112,13 +112,14 @@ mark-read never re-runs roster reads (ADR 0015).
 | Field | Type | Notes |
 |---|---|---|
 | `conversationId`, `profileId` | ids | Created at accept for members; on first open for announcements |
-| `readSeq`, `readOrdinal` | number | Clamped and monotonic |
+| `readSeq`, `readOrdinal` | number | Clamped and monotonic. Only the person's own `markRead` moves them, never a send |
+| `unread` | optional number | Others' messages released past `readOrdinal` (§4). Absent: none yet |
 | `mute` | optional `{ until? }` | No `until` means until turned back on |
 | `archivedAt` | optional number | Shown archived until a released message from someone else arrives after it. Messages release only while the conversation is open, so `rested` and `ended` events never bring it back. Never rewritten on new activity |
 | `markedUnread` | optional boolean | Set by swipe-right "unread"; cleared by `markRead`. Shows the row as unread with no count |
 | `lastPushedAt` | optional number | The 2-minute push window, per person per conversation |
 
-Indexes: `by_conversation_and_profile`, `by_profile`.
+Indexes: `by_conversation_and_profile`, `by_profile_and_unread` (the badge).
 
 **`chat_items`**: the timeline. Each row is a message, a card or a timeline event.
 
@@ -413,7 +414,8 @@ details in the same message still do (ADR 0017).
 
 - **Release:** `state: "released"`, `releasedAt`; for a member's message, `ordinal =
   lastOrdinal + 1` and the conversation's `lastOrdinal`, `lastItemAt` and `revision`
-  move; the author's `readSeq`/`readOrdinal` move to it. Then schedule the push job
+  move, and `unread` goes up by one for every other member. The author's own read
+  position stays: they may not have seen a message released just before theirs. Then schedule the push job
   (§7) for each other member.
 - **Block:** `state: "blocked"` with `blockReason`. Only the author sees it: "This
   message wasn't sent", the reason, and **Edit**, which puts the text back in the
@@ -433,10 +435,14 @@ details in the same message still do (ADR 0017).
 
 ## 4. Reads, unread and the thread
 
-- **Unread** for a person in one conversation is `lastOrdinal − readOrdinal`. Only
-  released messages from others count; cards and timeline events never do. Sending moves
-  your own read position. An edit never raises unread.
-- **The badge** (`api.chat.badge`, and the same number in every push): unread messages
+- **Unread** for a person in one conversation is a count kept on their state row. Only
+  released messages from others count; cards and timeline events never do. A release adds
+  one for everyone but its author; `markRead` counts again what was released after the item
+  it names. It is not `lastOrdinal − readOrdinal`, which would count your own messages too:
+  sending never moves your read position. An edit never raises unread.
+- **Opening a thread marks it read**, and so does a message arriving in it, only while the
+  thread is in front: not with the app away or locked, nor under another screen.
+- **The badge** (`api.chat.reads.badge`, and the same number in every push): unread messages
   across the person's Xolacer chats that aren't ended, plus unread announcements. Muted
   chats still count. Announcements count their whole history from the welcome announcement for
   everyone, people who join later included; opening the thread clears them.

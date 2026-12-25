@@ -17,6 +17,7 @@ import {
 	NOT_SENT,
 	NOW,
 	THREAD,
+	UNREAD_INBOX,
 } from "./fixtures";
 
 const LIVE = { live: true };
@@ -63,6 +64,11 @@ export const devStates: readonly DevState[] = [
 		id: "list",
 		Screen: list(chatListState(LIVE, INBOX)),
 		title: "One chat",
+	},
+	{
+		id: "list-unread",
+		Screen: list(chatListState(LIVE, UNREAD_INBOX)),
+		title: "A chat with 3 unread messages, and one marked unread",
 	},
 	{
 		id: "list-empty",

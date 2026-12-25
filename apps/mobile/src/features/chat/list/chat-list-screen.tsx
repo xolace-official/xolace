@@ -47,7 +47,9 @@ export function ChatListScreen() {
 function Row({ row, onPress }: { row: ChatRow; onPress: () => void }) {
 	return (
 		<PressScale
-			accessibilityLabel={`${row.name}. ${row.preview}`}
+			accessibilityLabel={[row.name, row.unread?.spoken, row.preview]
+				.filter(Boolean)
+				.join(". ")}
 			accessibilityRole="button"
 			className="flex-row items-center gap-3 px-gutter py-3"
 			onPress={onPress}
@@ -64,6 +66,20 @@ function Row({ row, onPress }: { row: ChatRow; onPress: () => void }) {
 					{row.preview}
 				</AppText>
 			</View>
+			{row.unread ? <Unread count={row.unread.count} /> : null}
 		</PressScale>
+	);
+}
+
+function Unread({ count }: { count: string }) {
+	if (!count) {
+		return <View className="size-2.5 rounded-full bg-accent" />;
+	}
+	return (
+		<View className="min-w-6 items-center rounded-full bg-accent px-2 py-0.5">
+			<AppText color="accentForeground" variant="caption" weight="semibold">
+				{count}
+			</AppText>
+		</View>
 	);
 }

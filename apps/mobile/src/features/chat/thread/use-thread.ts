@@ -28,6 +28,7 @@ import type { ThreadScreenData } from "./thread-data";
 import type { Reach } from "./timeline/card-row";
 import { useItems } from "./use-items";
 import { useOutcomes } from "./use-outcomes";
+import { useReadMarks } from "./use-read-marks";
 
 function urlFor({ how, number, word }: Reach): string {
 	if (how === "call") {
@@ -56,6 +57,7 @@ export function useThread(linkId: string): ThreadScreenData {
 		(message) => message.conversationId === conversationId
 	);
 	useOutcomes(items, outgoing);
+	useReadMarks(conversationId, items);
 	const newest = items?.[0];
 	const newestNow = useRef(newest);
 	// biome-ignore lint/plugin/no-unreasoned-effect: a send's answer needs what arrived while it was out, not what its own render held.

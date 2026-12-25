@@ -1,9 +1,9 @@
 import { setBadgeCountAsync } from "expo-notifications";
 import { useEffect } from "react";
-import { useUnreadBadge } from "@/lib/stream-chat/use-unread-badge";
+import { useChatBadge } from "./use-chat-badge";
 
-export function UnreadIconBadge() {
-	const count = useUnreadBadge();
+export function IconBadge() {
+	const count = useChatBadge();
 	// biome-ignore lint/plugin/no-unreasoned-effect: sets the app icon's badge count (expo-notifications).
 	useEffect(() => {
 		if (count === null) {
@@ -22,4 +22,4 @@ export function UnreadIconBadge() {
 }
 
 const warn = (error: unknown) =>
-	console.warn("[xolacer-chat] icon badge update failed", error);
+	console.warn("[chat] icon badge update failed", error);

@@ -54,6 +54,21 @@ describe("the list", () => {
 			],
 		});
 	});
+
+	it.each([
+		[{ markedUnread: false, unread: 0 }, undefined, ""],
+		[{ markedUnread: false, unread: 1 }, "1", "1 unread message"],
+		[{ markedUnread: true, unread: 12 }, "12", "12 unread messages"],
+		// They marked it themself: a dot, with no count.
+		[{ markedUnread: true, unread: 0 }, "", "Marked unread"],
+	])("shows %o as unread, and says so", (row, count, spoken) => {
+		const [river] = INBOX;
+		const state = chatListState(LIVE, [{ ...river, ...row }] as typeof INBOX);
+		const [shown] = state.phase === "ready" ? state.rows : [];
+		expect(shown?.unread).toEqual(
+			count === undefined ? undefined : { count, spoken }
+		);
+	});
 });
 
 describe("the thread", () => {

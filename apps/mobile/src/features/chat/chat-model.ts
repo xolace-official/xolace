@@ -17,6 +17,8 @@ export interface ChatRow {
 	id: string;
 	name: string;
 	preview: string;
+	/** Absent once read. `count` is empty for one they only marked unread: a dot. */
+	unread?: { count: string; spoken: string };
 }
 
 type Waiting =
@@ -54,6 +56,13 @@ function previewOf({ counterpart, lastItem }: InboxRow): string {
 	return lastItem.mine && lastItem.type === "message" ? COPY.you(text) : text;
 }
 
+function unreadOf({ markedUnread, unread }: InboxRow): ChatRow["unread"] {
+	if (unread > 0) {
+		return { count: String(unread), spoken: COPY.unread.count(unread) };
+	}
+	return markedUnread ? { count: "", spoken: COPY.unread.marked } : undefined;
+}
+
 export function chatListState(
 	status: Status | undefined,
 	inbox: InboxRow[] | undefined
@@ -71,8 +80,24 @@ export function chatListState(
 			id: row.conversationId,
 			name: nameOf(row.counterpart),
 			preview: previewOf(row),
+			unread: unreadOf(row),
 		})),
 	};
+}
+
+/**
+ * The item a reader of these has read through: the last of the others' to be released, which
+ * need not be the last written. With none of theirs, the last released.
+ */
+export function readThrough(
+	items: TimelineItem[]
+): TimelineItem["itemId"] | undefined {
+	const released = items.filter((item) => item.ordinal !== undefined);
+	const theirs = released.filter((item) => !item.mine);
+	const [last] = (theirs.length > 0 ? theirs : released).sort(
+		(a, b) => (b.ordinal ?? 0) - (a.ordinal ?? 0)
+	);
+	return last?.itemId;
 }
 
 /** A state this build doesn't know is closed too, in the server's words. */

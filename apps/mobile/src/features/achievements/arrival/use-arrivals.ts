@@ -1,8 +1,7 @@
 import { api } from "@xolace/backend/api";
 import { useMutation, useQuery } from "convex/react";
 import { usePathname } from "expo-router";
-import { useEffect, useState, useSyncExternalStore } from "react";
-import { AppState } from "react-native";
+import { useEffect, useState } from "react";
 import type { Arrivals } from "@/features/achievements/arrival/arrival-data";
 import {
 	type ArrivalPlan,
@@ -10,21 +9,16 @@ import {
 	mayArrive,
 } from "@/features/achievements/arrival/arrival-model";
 import { sendRoute } from "@/lib/navigation-gate";
+import { useForeground } from "@/lib/use-foreground";
 import { useAppStore } from "@/store/store";
 
 const SETTLE_MS = 800;
-
-const subscribeAppState = (onChange: () => void) => {
-	const sub = AppState.addEventListener("change", onChange);
-	return () => sub.remove();
-};
-const isForeground = () => AppState.currentState === "active";
 
 export function useArrivals(
 	isPresented: (pathname: string) => boolean
 ): Arrivals {
 	const pathname = usePathname();
-	const foreground = useSyncExternalStore(subscribeAppState, isForeground);
+	const foreground = useForeground();
 	const onReflect = pathname === "/reflect";
 	const unseen = useQuery(api.achievements.unlock.unseen);
 	const summary = useQuery(api.achievements.firstSight.summary);
