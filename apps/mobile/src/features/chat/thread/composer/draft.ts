@@ -1,5 +1,6 @@
-/** How long a clear can take to reach the native field. Nobody enters a new word this fast. */
-const CLEAR_TAKES_MS = 100;
+import type { BlockedMessage } from "./blocked-edit";
+import { type Change, CLEAR_TAKES_MS } from "./change";
+import { NOTHING_PUT, putAhead, withPutBack } from "./put-back";
 
 /** The last send, and when its text was cleared from the field. */
 export interface Sent {
@@ -8,12 +9,6 @@ export interface Sent {
 }
 
 export const NOTHING_SENT: Sent = { clearedAt: 0, sent: "" };
-
-/** What the field said it held, and when that was so: under load it is heard much later. */
-export interface Change {
-	madeAt: number;
-	text: string;
-}
 
 /**
  * What belongs in the field when a change arrives after a send. One made before the clear still
@@ -30,37 +25,6 @@ export function leftInField(
 	}
 	const reached = text === sent ? clearedAt : clearedAt + CLEAR_TAKES_MS;
 	return madeAt < reached ? text.slice(sent.length) : text;
-}
-
-/** A message put back in the field to edit, ahead of what was `typed` there. */
-export interface PutBack {
-	at: number;
-	typed: string;
-	whole: string;
-}
-
-export const NOTHING_PUT: PutBack = { at: 0, typed: "", whole: "" };
-
-export function putAhead(text: string, typed: string, at: number): PutBack {
-	"worklet";
-	const whole = typed.trim() === "" ? text : `${text}\n${typed}`;
-	return { at, typed, whole };
-}
-
-/**
- * What belongs in the field when a change arrives after that. A key that landed before the
- * field showed the message was added to the old text, and the field would lose the message.
- */
-export function withPutBack(
-	{ at, typed, whole }: PutBack,
-	{ madeAt, text }: Change
-): string {
-	"worklet";
-	const missed =
-		madeAt < at + CLEAR_TAKES_MS &&
-		!text.startsWith(whole) &&
-		text.startsWith(typed);
-	return missed ? whole + text.slice(typed.length) : text;
 }
 
 /** Which send to go by once Send was pressed again. A press that took nothing out isn't one. */
@@ -140,8 +104,8 @@ export function plainDraft(corrects: boolean) {
 			return held;
 		},
 		/** Puts a message back to edit, and gives what belongs in the field. */
-		putBack: (text: string): string => {
-			put = putAhead(text, held, performance.now());
+		putBack: (message: BlockedMessage): string => {
+			put = putAhead(put, message, held, performance.now());
 			// It can be the sent text again, which the next key press must not trim.
 			last = NOTHING_SENT;
 			held = put.whole;
@@ -161,7 +125,7 @@ export function plainDraft(corrects: boolean) {
 				text: held,
 			};
 			last = { clearedAt: now, sent: held };
-			put = NOTHING_PUT;
+			put = { ...NOTHING_PUT, reworded: put.reworded };
 			held = "";
 			if (!corrects) {
 				return Promise.resolve(message.text);

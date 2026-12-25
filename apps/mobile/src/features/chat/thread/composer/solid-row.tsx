@@ -11,8 +11,9 @@ import { useThemeFaces } from "@/design/fonts";
 import { useTokenColor } from "@/lib/use-token-color";
 import { COPY } from "../../copy";
 import { SolidPill } from "../solid-pill";
+import type { Change } from "./change";
 import type { ComposerRowProps } from "./composer-row-props";
-import { type Change, plainDraft } from "./draft";
+import { plainDraft } from "./draft";
 
 /** About six lines. */
 const TALLEST = 150;
@@ -49,7 +50,7 @@ export function SolidRow({
 	};
 	useImperativeHandle(field, () => ({
 		focus: () => input.current?.focus(),
-		putBack: (text) => show(draft.putBack(text)),
+		putBack: (message) => show(draft.putBack(message)),
 		takeOut: () => {
 			const message = draft.takeOut(liftedAt.current);
 			show("");

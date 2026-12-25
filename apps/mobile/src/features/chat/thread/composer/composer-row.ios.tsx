@@ -37,12 +37,10 @@ import {
 	type Held,
 	lastSend,
 	leftInField,
-	NOTHING_PUT,
 	NOTHING_SENT,
-	putAhead,
 	takenAt,
-	withPutBack,
 } from "./draft";
+import { NOTHING_PUT, putAhead, withPutBack } from "./put-back";
 import { SolidRow } from "./solid-row";
 
 const LINES = 6;
@@ -121,7 +119,7 @@ function GlassRow({ canSend, field, onChange, onSend }: ComposerRowProps) {
 		putBack: (message) => {
 			scheduleOnUI(() => {
 				"worklet";
-				const next = putAhead(message, text.get(), Date.now());
+				const next = putAhead(put.get(), message, text.get(), Date.now());
 				last.set(NOTHING_SENT);
 				put.set(next);
 				text.set(next.whole);
@@ -134,7 +132,7 @@ function GlassRow({ canSend, field, onChange, onSend }: ComposerRowProps) {
 				const kept = left.at(-1)?.text ?? "";
 				const before = last.get();
 				last.set(NOTHING_SENT);
-				put.set(NOTHING_PUT);
+				put.set({ ...NOTHING_PUT, reworded: put.get().reworded });
 				if (text.get() !== kept) {
 					text.set(kept);
 				}

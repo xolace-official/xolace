@@ -35,9 +35,9 @@ export function Composer({
 	const [edit] = useState(blockedEdit);
 
 	useImperativeHandle(ref, () => ({
-		edit: ({ itemId, text }) => {
-			if (edit.start(itemId)) {
-				field.current?.putBack(text);
+		edit: (blocked) => {
+			if (edit.start(blocked.itemId)) {
+				field.current?.putBack(blocked);
 			}
 			field.current?.focus();
 		},
