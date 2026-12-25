@@ -11,8 +11,10 @@ import type { Membership } from "./core/conversations";
 import { canSee } from "./core/timeline";
 
 /**
- * 4,000 of the longest family emoji, 25 bytes each. One character can carry any number of
- * accents, so counting characters alone would let through a message that fills a page's reads.
+ * 25 bytes a character on average: 4,000 family emoji fit. A few emoji are longer (a kiss
+ * with skin tones is 35, England's flag 28), so 4,000 of those don't. One character can
+ * carry any number of accents, so counting characters alone would let through a message
+ * that fills a page's reads.
  */
 const MAX_BYTES = CHAT_MESSAGE_MAX_CHARS * 25;
 /** Room for any id an app makes: a UUID is 36. */

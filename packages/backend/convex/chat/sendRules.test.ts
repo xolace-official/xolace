@@ -333,18 +333,18 @@ describe("what a message may be", () => {
 	it("holds 4,000 characters as a person counts them, and one more is too long", async () => {
 		const chat = await openChat();
 		// Eight UTF-16 units each, one character to whoever typed it.
-		const longest = FAMILY.repeat(4000);
-		await send(chat.seeker, chat, { text: longest });
+		const families = FAMILY.repeat(4000);
+		await send(chat.seeker, chat, { text: families });
 		await expectCode(
-			() => send(chat.seeker, chat, { text: `${longest}a` }),
+			() => send(chat.seeker, chat, { text: `${families}a` }),
 			"too_long"
 		);
 		const [message, ...others] = await messagesFor(chat.xolacer, chat);
-		expect(message?.parts).toEqual([{ text: longest, type: "text" }]);
+		expect(message?.parts).toEqual([{ text: families, type: "text" }]);
 		expect(others).toEqual([]);
 	});
 
-	it("is no bigger than 4,000 of the longest emoji, however few characters that is", async () => {
+	it("is no bigger than 4,000 family emoji, however few characters that is", async () => {
 		const chat = await openChat();
 		const household =
 			"\u{1F468}\u200D\u{1F469}\u200D\u{1F467}\u200D\u{1F466}".repeat(4000);
