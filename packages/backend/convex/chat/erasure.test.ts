@@ -12,7 +12,12 @@ vi.mock("../lib/pushNotifications", async (orig) => ({
 	pushNotifications: { removeToken: async () => null },
 }));
 
-const TABLES = ["chat_items", "chat_members", "chat_states"] as const;
+const TABLES = [
+	"chat_conversations",
+	"chat_items",
+	"chat_members",
+	"chat_states",
+] as const;
 /** More messages than one purge batch takes. */
 const LONG_CHAT = 101;
 
@@ -68,8 +73,9 @@ describe("deleting an account", () => {
 			async (ctx) =>
 				await Promise.all(TABLES.map((table) => ctx.db.query(table).collect()))
 		);
-		expect(new Set(left.flat().map((row) => row.conversationId))).toEqual(
-			new Set([other.conversationId])
-		);
+		const chatsLeft = left
+			.flat()
+			.map((row) => ("conversationId" in row ? row.conversationId : row._id));
+		expect(new Set(chatsLeft)).toEqual(new Set([other.conversationId]));
 	});
 });
