@@ -40,7 +40,7 @@ describe("ai/safeguard.resourcesFor", () => {
 		const crisis = resourcesFor("crisis", "GB");
 		expect(crisis[0]?.source).toBe("xolace_support");
 		expect(crisis.map((r) => r.value)).toEqual(
-			expect.arrayContaining(["0800-689-5652", "Text SHOUT to 85258", "999"])
+			expect.arrayContaining(["0800-587-0800", "Text SHOUT to 85258", "999"])
 		);
 		expect(crisis.at(-1)).toMatchObject({
 			label: "Emergency (United Kingdom)",
