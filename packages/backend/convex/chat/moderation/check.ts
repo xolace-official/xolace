@@ -19,6 +19,7 @@ import {
 import { blockReasonValidator } from "../validators";
 import { startHelp } from "./crisis";
 import { BRIEFING, evidenceValidator, fitted, forOpenAI } from "./evidence";
+import { startRecheck } from "./recheck";
 import {
 	contactFindings,
 	decisionsFindings,
@@ -26,7 +27,12 @@ import {
 	QUESTIONS,
 } from "./rules";
 import { checkValidator, type Findings, findingsFields } from "./validators";
-import { everyCheckAnswered, recordVerdict } from "./verdicts";
+import {
+	CHECKS,
+	type Check,
+	everyCheckAnswered,
+	recordVerdict,
+} from "./verdicts";
 
 /** The check before delivery (`docs/plan/chat-v1.md` §3.2, ADR 0017). */
 
@@ -55,8 +61,12 @@ export async function startCheck(
 
 /** Each check settles as it lands; one that lands after a decision is only recorded. */
 export const run = internalAction({
-	args: { itemId: v.id("chat_items") },
-	handler: async (ctx, { itemId }) => {
+	args: {
+		/** Only these: a recheck's (`recheck.ts`). */
+		checks: v.optional(v.array(checkValidator)),
+		itemId: v.id("chat_items"),
+	},
+	handler: async (ctx, { checks, itemId }) => {
 		const input: Infer<typeof evidenceValidator> | null = await ctx.runQuery(
 			internal.chat.moderation.check.inputOf,
 			{ itemId }
@@ -65,28 +75,24 @@ export const run = internalAction({
 			return null;
 		}
 		const { text } = input.message;
-		const settle = async (
-			check: Infer<typeof checkValidator>,
-			findings: Findings | Promise<Findings>
-		) => {
-			await ctx.runMutation(internal.chat.moderation.check.settle, {
-				...(await findings),
-				check,
-				itemId,
-			});
+		const findingsOf: Record<Check, () => Findings | Promise<Findings>> = {
+			decisions: async () => {
+				const { cut, evidence } = fitted(input);
+				const answer = await askPredicates(BRIEFING, evidence, QUESTIONS);
+				return decisionsFindings(answer, cut);
+			},
+			moderation: async () => moderationFindings(await requestModeration(text)),
+			regex: () => contactFindings(text),
 		};
-		const moderation = async () =>
-			moderationFindings(await requestModeration(text));
-		const decisions = async () => {
-			const { cut, evidence } = fitted(input);
-			const answer = await askPredicates(BRIEFING, evidence, QUESTIONS);
-			return decisionsFindings(answer, cut);
-		};
-		await Promise.all([
-			settle("regex", contactFindings(text)),
-			settle("moderation", moderation()),
-			settle("decisions", decisions()),
-		]);
+		await Promise.all(
+			(checks ?? CHECKS).map(async (check) => {
+				await ctx.runMutation(internal.chat.moderation.check.settle, {
+					...(await findingsOf[check]()),
+					check,
+					itemId,
+				});
+			})
+		);
 		return null;
 	},
 	returns: v.null(),
@@ -107,7 +113,7 @@ export const inputOf = internalQuery({
 	returns: v.union(v.null(), evidenceValidator),
 });
 
-/** Lets a message through that no check decided on, and says so. */
+/** Lets a message through that no check decided on, says so, and has it checked again. */
 async function releaseUndecided(
 	ctx: MutationCtx,
 	item: Doc<"chat_items"> | null,
@@ -122,9 +128,13 @@ async function releaseUndecided(
 		});
 		await startHelp(ctx, item._id);
 	}
+	// Blocked for its contact details, it may still hold a crisis nothing has heard.
+	if (item) {
+		await startRecheck(ctx, item._id);
+	}
 }
 
-/** Runs when the time is up. Does nothing to a message already decided on. */
+/** Runs when the time is up. A message already decided on stays as it is. */
 export const failOpen = internalMutation({
 	args: { itemId: v.id("chat_items") },
 	handler: async (ctx, { itemId }) => {

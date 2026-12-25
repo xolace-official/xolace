@@ -192,6 +192,7 @@ describe("the cards", () => {
 		).toEqual(["crisis_line_presented", "resources_shown"]);
 	});
 
+
 	it("come once, beside their message, however the pages fall", async () => {
 		const chat = await openChat();
 		await say(chat.xolacer, chat, "One");
@@ -483,6 +484,158 @@ describe("the order the results land in", () => {
 			"xolacer_crisis_guide",
 		]);
 		expect(await eventsIn(chat)).toHaveLength(1);
+	});
+});
+
+describe("a crisis no check heard in time", () => {
+	const down = () => {
+		openai.decisions.status = 500;
+		openai.moderation.status = 500;
+	};
+	const up = () => {
+		openai.decisions.status = 200;
+		openai.moderation.status = 200;
+	};
+	const send = (chat: Chat, text = "It's tonight") => {
+		keys += 1;
+		return chat.seeker.t.mutation(api.chat.messages.send, {
+			clientId: `key-${keys}`,
+			conversationId: chat.conversationId,
+			text,
+		});
+	};
+	/** A message whose checks were lost before any of them answered. */
+	const sendLost = async (chat: Chat) => {
+		const item = await chat.root.run((ctx) =>
+			writeMessage(ctx, {
+				authorProfileId: chat.seeker.profileId,
+				clientId: "lost",
+				conversationId: chat.conversationId,
+				now: Date.now(),
+				text: "It's tonight",
+			})
+		);
+		return item._id;
+	};
+	const helped = async (chat: Chat) => {
+		expect(await readBy(chat.seeker, chat)).toEqual([
+			"It's tonight",
+			"crisis_resources",
+		]);
+		expect(await readBy(chat.xolacer, chat)).toEqual([
+			"It's tonight",
+			"xolacer_crisis_guide",
+		]);
+		expect(await eventsIn(chat)).toHaveLength(1);
+	};
+	const askedOf = (path: string) =>
+		openai.requests.filter(({ url }) => url.endsWith(path)).length;
+
+	it("is heard when the checks that failed are run again, once", async () => {
+		inCrisis();
+		down();
+		const chat = await openChat();
+		await send(chat);
+		await pass(2000);
+		expect(await readBy(chat.xolacer, chat)).toEqual(["It's tonight"]);
+		expect(await readBy(chat.seeker, chat)).toEqual(["It's tonight"]);
+
+		up();
+		await pass(DAY);
+		await helped(chat);
+		expect([askedOf("/moderations"), askedOf("/decisions")]).toEqual([2, 2]);
+	});
+
+	it("asks only the check that failed", async () => {
+		inCrisis();
+		openai.decisions.status = 500;
+		const chat = await openChat();
+		await send(chat);
+		await pass(2000);
+		up();
+		await pass(DAY);
+		await helped(chat);
+		expect([askedOf("/moderations"), askedOf("/decisions")]).toEqual([1, 2]);
+	});
+
+	it.each<[string, (chat: Chat, itemId: Id<"chat_items">) => Promise<unknown>]>(
+		[
+			[
+				"the fallback",
+				async ({ root }, itemId) => {
+					await root.mutation(internal.chat.moderation.check.failOpen, {
+						itemId,
+					});
+				},
+			],
+			[
+				"the cron",
+				async ({ root }) => {
+					await pass(NEVER + 1000);
+					await root.mutation(internal.chat.moderation.check.releaseStuck, {});
+				},
+			],
+		]
+	)(
+		"is heard when the checks were lost and %s let it through",
+		async (_, letThrough) => {
+			inCrisis();
+			const chat = await openChat();
+			await letThrough(chat, await sendLost(chat));
+			expect(await readBy(chat.seeker, chat)).toEqual(["It's tonight"]);
+			await pass(DAY);
+			await helped(chat);
+		}
+	);
+
+	it("is asked about three more times and no more, and the message stays sent", async () => {
+		inCrisis();
+		down();
+		const chat = await openChat();
+		await send(chat);
+		await pass(DAY);
+		expect([askedOf("/moderations"), askedOf("/decisions")]).toEqual([4, 4]);
+		expect(await readBy(chat.xolacer, chat)).toEqual(["It's tonight"]);
+		expect(await eventsIn(chat)).toEqual([]);
+	});
+
+	it("never takes back a message, whatever the later answer says of it", async () => {
+		openai.decisions.answers = { threat: 0.99 };
+		down();
+		const chat = await openChat();
+		await send(chat);
+		await pass(2000);
+		const before = await toldTo(chat.xolacer, chat);
+		up();
+		await pass(DAY);
+		expect(askedOf("/decisions")).toBe(2);
+		expect(await toldTo(chat.xolacer, chat)).toEqual(before);
+	});
+
+	it("brings help for a blocked message too, and its Xolacer still nothing", async () => {
+		inCrisis();
+		down();
+		const chat = await openChat();
+		await send(chat, "I took the pills, call me on 024 412 3456");
+		await pass(2000);
+		expect(await eventsIn(chat)).toEqual([]);
+		up();
+		await pass(DAY);
+		expect((await readBy(chat.seeker, chat)).at(-1)).toBe("crisis_resources");
+		expect(await eventsIn(chat)).toHaveLength(1);
+		expect(await readBy(chat.xolacer, chat)).toEqual([]);
+	});
+
+	it("isn't looked for in a message its author has taken away", async () => {
+		down();
+		const chat = await openChat();
+		const { itemId } = await send(chat, "Call me on 024 412 3456");
+		await pass(2000);
+		await chat.root.run((ctx) =>
+			ctx.db.patch("chat_items", itemId, { deletedAt: Date.now() })
+		);
+		await pass(DAY);
+		expect(askedOf("/decisions")).toBe(1);
 	});
 });
 

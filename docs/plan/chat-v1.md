@@ -389,6 +389,12 @@ doesn't decide: the last of the three to come in does. A check that failed, or l
 question unanswered, can still block but never clears a message. If nothing decides within about 1.5s, the fallback releases (fail open), and its verdict row says so. A stuck
 `pending` item older than a minute (filled in) is released by a cron backstop.
 
+**Checked again.** When the time is up and a check has failed, was lost or left a question
+open, the missing checks run again 15 seconds, 2 minutes and 15 minutes on, until each has
+answered in full. This is so an outage can't hide a crisis, so it covers a message blocked
+meanwhile too. An answer from then only leaves its verdict and brings help (§5.3): it never
+changes what was released.
+
 Self-harm and crisis signals **never** block, hide or report the author (§5.3). When
 moderation hears self-harm, its threat and violence scores don't block either: the
 Decisions API, asked about harm to others alone, decides on those. Contact
