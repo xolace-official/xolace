@@ -17,9 +17,10 @@ import {
 	openChat as openPlainChat,
 } from "../test/fixtures.helpers";
 import { asNewUser, type SeededUser } from "../test/harness.helpers";
-import { aggregatesMock } from "../test/mocks.helpers";
+import { aggregatesMock, chatCheckMock } from "../test/mocks.helpers";
 
 vi.mock("../lib/aggregates", () => aggregatesMock());
+vi.mock("./moderation/check", (check) => chatCheckMock(check));
 
 type Chat = Awaited<ReturnType<typeof openPlainChat>>;
 interface Message {
@@ -81,13 +82,13 @@ beforeEach(() => {
 });
 
 describe("sending again with the same key", () => {
-	it("answers with the message already there, and adds none", async () => {
+	it("answers with the message already there, as it is now, and adds none", async () => {
 		const chat = await openChat();
 		const message = { clientId: "once", text: "Hi" };
 		const first = await send(chat.seeker, chat, message);
 		const again = await send(chat.seeker, chat, message);
 
-		expect(again).toEqual(first);
+		expect(again).toEqual({ ...first, state: "released" });
 		expect(await messagesFor(chat.xolacer, chat)).toHaveLength(1);
 	});
 
@@ -323,7 +324,9 @@ describe("sending too fast", () => {
 		const chat = await openChat();
 		const first = await send(chat.seeker, chat, { clientId: "once" });
 		await sendUntilRefused(chat.seeker, chat);
-		expect(await send(chat.seeker, chat, { clientId: "once" })).toEqual(first);
+		expect(await send(chat.seeker, chat, { clientId: "once" })).toMatchObject({
+			itemId: first.itemId,
+		});
 	});
 });
 

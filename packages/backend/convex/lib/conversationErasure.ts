@@ -1,6 +1,7 @@
 import type { Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { purgeConversation } from "../chat/core/erasure";
+import { purgeVerdicts } from "../chat/moderation/verdicts";
 
 export const MODERATION_BATCH_SIZE = 100;
 
@@ -32,7 +33,8 @@ export async function deleteConversationRow(
 	const chat = await ctx.db.get("xolacer_conversations", conversationId);
 	if (
 		chat?.conversationId &&
-		!(await purgeConversation(ctx, chat.conversationId))
+		((await purgeVerdicts(ctx, chat.conversationId)) ||
+			!(await purgeConversation(ctx, chat.conversationId)))
 	) {
 		return false;
 	}

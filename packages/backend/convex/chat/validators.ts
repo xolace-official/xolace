@@ -1,4 +1,4 @@
-import { v } from "convex/values";
+import { type Infer, v } from "convex/values";
 
 export const conversationKindValidator = v.union(
 	v.literal("xolacer_chat"),
@@ -30,6 +30,16 @@ export const itemStateValidator = v.union(
 	v.literal("released"),
 	v.literal("blocked")
 );
+
+export const blockReasonValidator = v.union(
+	v.literal("contact_details"),
+	v.literal("sexual_content"),
+	v.literal("threat"),
+	v.literal("violence"),
+	v.literal("minors"),
+	v.literal("other")
+);
+export type BlockReason = Infer<typeof blockReasonValidator>;
 
 export const itemAuthorValidator = v.union(
 	v.object({

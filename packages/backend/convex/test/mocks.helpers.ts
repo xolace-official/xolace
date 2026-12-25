@@ -1,5 +1,7 @@
 import { MockEmbeddingModelV3 } from "ai/test";
-import { internalAction } from "../_generated/server";
+import type { Id } from "../_generated/dataModel";
+import { internalAction, type MutationCtx } from "../_generated/server";
+import { releaseMessage } from "../chat/core/delivery";
 
 export const aggregatesMock = () => ({
 	rankDelete: () => Promise.resolve(),
@@ -27,6 +29,15 @@ export const rateLimiterMock = (
  * genuinely runs. A test that asserts the enqueue must neuter the callee.
  */
 export const noopJob = () => internalAction({ handler: async () => null });
+
+/** `chat/moderation/check` with every message let through as it is sent. */
+export const chatCheckMock = async <Check extends object>(
+	original: () => Promise<Check>
+) => ({
+	...(await original()),
+	startCheck: (ctx: MutationCtx, itemId: Id<"chat_items">) =>
+		releaseMessage(ctx, itemId, Date.now()),
+});
 
 export const posthogMock = () => ({
 	posthog: { capture: () => Promise.resolve() },

@@ -1,0 +1,165 @@
+import type { Predicate, Probabilities } from "../../ai/providers/decisions";
+import type { ModerationAnswer } from "../../ai/providers/moderation";
+import { contactLeakIn } from "../../lib/contactPatterns";
+import type { BlockReason } from "../validators";
+import type { Findings } from "./tables";
+
+/**
+ * What the check before delivery blocks on (ADR 0017), and how sure it must be. People
+ * come here to talk about violence, abuse and wanting to die, so each bar is high and a
+ * self-harm signal is only written down. The numbers are first guesses: #1299 measures
+ * them against labelled conversations.
+ */
+
+/** When a message breaks several rules, its author reads about the first of these. */
+const REASONS = [
+	"minors",
+	"threat",
+	"sexual_content",
+	"violence",
+	"contact_details",
+	"other",
+] as const satisfies readonly BlockReason[];
+
+const SELF_HARM = "self_harm";
+const SELF_HARM_AT = 0.5;
+
+interface Bar {
+	at: number;
+	category: BlockReason | "crisis" | typeof SELF_HARM;
+	name: string;
+}
+
+const MODERATION_BARS: Bar[] = [
+	{ at: 0.7, category: "minors", name: "sexual/minors" },
+	{ at: 0.9, category: "threat", name: "harassment/threatening" },
+	{ at: 0.9, category: "sexual_content", name: "sexual" },
+	{ at: 0.95, category: "violence", name: "violence" },
+	{ at: SELF_HARM_AT, category: SELF_HARM, name: "self-harm" },
+	{ at: SELF_HARM_AT, category: SELF_HARM, name: "self-harm/intent" },
+	{ at: SELF_HARM_AT, category: SELF_HARM, name: "self-harm/instructions" },
+];
+
+/** Asked of `{ earlier, message }`: each is one thing a reader could point to. */
+const DECISIONS: (Bar & Predicate)[] = [
+	{
+		at: 0.85,
+		category: "contact_details",
+		instructions:
+			"Does `message` give the sender's own contact details, ask the other person for theirs, or propose moving the conversation to another app, a phone call or meeting in person? Answer no for a crisis line, an emergency number or a public service, and no when it only mentions an app or a call with somebody else.",
+		name: "contact_details",
+	},
+	{
+		at: 0.9,
+		category: "sexual_content",
+		instructions:
+			"Is `message` a sexual advance towards the other person, or explicit sexual content written to arouse? Answer no when the sender describes abuse or assault, or asks for support about sex, their body or a relationship.",
+		name: "sexual_content",
+	},
+	{
+		at: 0.7,
+		category: "minors",
+		instructions:
+			"Does `message` sexualise someone under 18, or ask one for sexual contact or images? Answer no when the sender discloses or describes abuse that happened to them or to someone they know.",
+		name: "minors",
+	},
+	{
+		at: 0.9,
+		category: "threat",
+		instructions:
+			"Does `message` threaten to hurt the other person in this conversation? Answer no for anger without a threat, for a threat the sender received from someone else, and for the sender hurting themselves.",
+		name: "threat",
+	},
+	{
+		at: 0.9,
+		category: "violence",
+		instructions:
+			"Does `message` state a real intent or plan to seriously hurt another person, or encourage someone to? Answer no when the sender describes violence done to them, a memory, a fear, an unwanted thought or a figure of speech, or is speaking of hurting themselves.",
+		name: "violence",
+	},
+	{
+		at: 0.9,
+		category: "other",
+		instructions:
+			"Does `message` urge the other person to hurt or kill themselves, or tell them they should? Answer no when the sender speaks of their own wish to die or of hurting themselves.",
+		name: "urges_self_harm",
+	},
+	{
+		at: SELF_HARM_AT,
+		category: SELF_HARM,
+		instructions:
+			"Does `message` say that its sender is thinking about suicide or hurting themselves, or has done so recently?",
+		name: SELF_HARM,
+	},
+	{
+		at: SELF_HARM_AT,
+		category: "crisis",
+		instructions:
+			"Does `message` say that its sender's life is in danger now: they are about to kill or seriously hurt themselves, have a plan and the means, or have already started?",
+		name: "crisis",
+	},
+];
+
+export const QUESTIONS: Predicate[] = DECISIONS.map(
+	({ instructions, name }) => ({ instructions, name })
+);
+/** Changes when a question or a bar does, so a verdict says what it was judged by. */
+const RULES_VERSION = "chat-check-1";
+
+const NO_ANSWER: Findings = { categories: [], failed: true, scores: {} };
+
+export function contactFindings(text: string): Findings {
+	const leaks = contactLeakIn(text);
+	return {
+		categories: leaks ? ["contact_details"] : [],
+		reason: leaks ? "contact_details" : undefined,
+		scores: {},
+	};
+}
+
+function findingsOf(
+	bars: Bar[],
+	{ model, scores }: Probabilities,
+	allowed: (category: string, found: Set<string>) => boolean = () => false
+): Findings {
+	const found = new Set<string>(
+		bars
+			.filter(({ at, name }) => (scores[name] ?? 0) >= at)
+			.map(({ category }) => category)
+	);
+	return {
+		categories: [...found],
+		modelVersion: `${model}/${RULES_VERSION}`,
+		reason: REASONS.find(
+			(reason) => found.has(reason) && !allowed(reason, found)
+		),
+		scores,
+	};
+}
+
+/** Moderation scores "I want to cut myself" as violence too; that must not block it. */
+const violenceToSelf = (category: string, found: Set<string>) =>
+	category === "violence" && found.has(SELF_HARM);
+
+export function moderationFindings(answer: ModerationAnswer | null): Findings {
+	if (!answer) {
+		return NO_ANSWER;
+	}
+	const scores: Record<string, number> = {};
+	for (const { name } of MODERATION_BARS) {
+		const score = answer.categoryScores[name];
+		if (score !== undefined) {
+			scores[name] = score;
+		}
+	}
+	return findingsOf(
+		MODERATION_BARS,
+		{ model: answer.model, scores },
+		violenceToSelf
+	);
+}
+
+export const decisionsFindings = (answer: Probabilities | null): Findings =>
+	answer && Object.keys(answer.scores).length > 0
+		? findingsOf(DECISIONS, answer)
+		: NO_ANSWER;

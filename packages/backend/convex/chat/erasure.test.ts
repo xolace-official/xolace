@@ -18,6 +18,7 @@ const TABLES = [
 	"chat_items",
 	"chat_members",
 	"chat_states",
+	"moderation_verdicts",
 ] as const;
 /** More messages than one purge batch takes. */
 const LONG_CHAT = 101;
@@ -26,13 +27,11 @@ async function deleteAccount(user: SeededUser) {
 	await user.root.run((ctx) =>
 		ctx.db.patch("users", user.userId, { accountStatus: "purging" })
 	);
-	const purge = () =>
-		user.root.mutation(internal.jobs.accountDeletion.purgeUser, {
-			userId: user.userId,
-		});
+	await user.root.mutation(internal.jobs.accountDeletion.purgeUser, {
+		userId: user.userId,
+	});
 	// The job reschedules itself while there is more to purge.
-	await purge();
-	await purge();
+	await vi.advanceTimersByTimeAsync(1000);
 }
 
 const inboxOf = async (who: SeededUser) =>
@@ -65,6 +64,14 @@ describe("deleting an account", () => {
 				text: `Message ${n}`,
 			});
 		}
+
+		await wren.t.mutation(api.chat.messages.send, {
+			clientId: "c",
+			conversationId: other.conversationId,
+			text: "Hi",
+		});
+		// Every message's check, so each has its verdicts.
+		await vi.advanceTimersByTimeAsync(1000);
 
 		await deleteAccount(seeker);
 

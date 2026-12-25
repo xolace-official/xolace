@@ -1,0 +1,619 @@
+// @vitest-environment edge-runtime
+import type { FunctionReturnType } from "convex/server";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { api, internal } from "../../_generated/api";
+import type { Id } from "../../_generated/dataModel";
+import { openChat } from "../../test/fixtures.helpers";
+import type { SeededUser } from "../../test/harness.helpers";
+import { aggregatesMock, rateLimiterMock } from "../../test/mocks.helpers";
+import { writeMessage } from "../core/timeline";
+
+vi.mock("../../lib/aggregates", () => aggregatesMock());
+vi.mock("../../lib/rateLimits", () => rateLimiterMock());
+
+const NOW = Date.UTC(2026, 11, 25, 12);
+/** Longer than any request is given. */
+const NEVER = 60_000;
+
+type ItemsPage = FunctionReturnType<typeof api.chat.reads.items>;
+type Chat = Awaited<ReturnType<typeof openChat>>;
+
+/** What OpenAI answers, how long it takes, and what it was sent. */
+const openai = {
+	decisions: { after: 0, answers: {} as Record<string, number>, status: 200 },
+	moderation: { after: 0, scores: {} as Record<string, number>, status: 200 },
+	requests: [] as { body: string; url: string }[],
+};
+
+function answerTo(url: string, body: string): Response {
+	if (url.endsWith("/moderations")) {
+		const { scores, status } = openai.moderation;
+		return Response.json(
+			status === 200
+				? {
+						model: "omni-moderation-test",
+						results: [
+							{ categories: {}, category_scores: scores, flagged: false },
+						],
+					}
+				: { error: { message: `Bad input: ${body}` } },
+			{ status }
+		);
+	}
+	const { answers, status } = openai.decisions;
+	const { questions } = JSON.parse(body) as { questions: { name: string }[] };
+	return Response.json(
+		status === 200
+			? {
+					answers: questions.map(({ name }) => ({
+						name,
+						probability: answers[name] ?? 0.01,
+						type: "predicate",
+					})),
+					model: "gpt-6-luna",
+				}
+			: { error: { message: `Bad input: ${body}` } },
+		{ status }
+	);
+}
+
+const fakeFetch = (url: string, init: RequestInit) => {
+	const body = String(init.body);
+	openai.requests.push({ body, url });
+	const { after } = url.endsWith("/moderations")
+		? openai.moderation
+		: openai.decisions;
+	return new Promise<Response>((resolve, reject) => {
+		init.signal?.addEventListener("abort", () =>
+			reject(new DOMException("Aborted", "AbortError"))
+		);
+		setTimeout(() => resolve(answerTo(url, body)), after);
+	});
+};
+
+const WORDS = "my secret sentence";
+
+let keys = 0;
+const send = (
+	who: SeededUser,
+	{ conversationId }: Pick<Chat, "conversationId">,
+	text = "Hi",
+	more: { replaces?: Id<"chat_items"> } = {}
+) => {
+	keys += 1;
+	return who.t.mutation(api.chat.messages.send, {
+		clientId: `key-${keys}`,
+		conversationId,
+		text,
+		...more,
+	});
+};
+
+const pass = (ms: number) => vi.advanceTimersByTimeAsync(ms);
+
+/** The messages this person reads in the thread, oldest first. */
+async function messagesFor(who: SeededUser, { conversationId }: Chat) {
+	const { page } = await who.t.query(api.chat.reads.items, {
+		conversationId,
+		paginationOpts: { cursor: null, numItems: 50 },
+	});
+	return page
+		.filter((item) => item.type === "message")
+		.map(({ blocked, parts, state }) => ({
+			...(blocked && { blocked: blocked.reason }),
+			state,
+			text: parts[0]?.text,
+		}))
+		.reverse();
+}
+
+const inboxFor = async (who: SeededUser) =>
+	(await who.t.query(api.chat.reads.inbox, {}))[0];
+
+/** All the other person could notice: the thread, the inbox row, and what unread counts from. */
+const noticedBy = async (who: SeededUser, chat: Chat) => ({
+	conversation: await chat.root.run(async (ctx) => {
+		const row = await ctx.db.get("chat_conversations", chat.conversationId);
+		return row && { ...row, lastSeq: "the server's own" };
+	}),
+	inbox: await inboxFor(who),
+	messages: await messagesFor(who, chat),
+	thread: await who.t.query(api.chat.reads.thread, {
+		conversationId: chat.conversationId,
+	}),
+});
+
+const verdictsIn = async ({ root }: Chat) =>
+	(await root.run((ctx) => ctx.db.query("moderation_verdicts").collect())).map(
+		({ categories, decision, failed, late, source }) => ({
+			...(categories.length > 0 && { categories }),
+			decision,
+			...(failed && { failed }),
+			...(late && { late }),
+			source,
+		})
+	);
+
+beforeEach(() => {
+	vi.useFakeTimers({ now: NOW });
+	vi.stubEnv("CHAT_V1_LIVE", "true");
+	vi.stubEnv("OPENAI_API_KEY", "test-key");
+	vi.stubGlobal("fetch", fakeFetch);
+	openai.decisions = { after: 300, answers: {}, status: 200 };
+	openai.moderation = { after: 100, scores: {}, status: 200 };
+	openai.requests = [];
+	return () => {
+		vi.unstubAllEnvs();
+		vi.unstubAllGlobals();
+		vi.useRealTimers();
+	};
+});
+
+describe("a message being checked", () => {
+	it("is seen by its author only, and nothing about it reaches the other person", async () => {
+		const chat = await openChat();
+		const before = await noticedBy(chat.xolacer, chat);
+		expect(await send(chat.seeker, chat)).toMatchObject({ state: "pending" });
+		await pass(299);
+
+		expect(await messagesFor(chat.seeker, chat)).toEqual([
+			{ state: "pending", text: "Hi" },
+		]);
+		expect((await inboxFor(chat.seeker))?.lastItem).toMatchObject({
+			state: "pending",
+		});
+		expect(await noticedBy(chat.xolacer, chat)).toEqual(before);
+	});
+
+	it("reaches the other person, and counts as unread once, when every check has cleared it", async () => {
+		const chat = await openChat();
+		await send(chat.seeker, chat);
+		await pass(310);
+
+		const noticed = await noticedBy(chat.xolacer, chat);
+		expect(noticed.messages).toEqual([{ state: "released", text: "Hi" }]);
+		expect(noticed.conversation).toMatchObject({ lastOrdinal: 1 });
+		expect(await verdictsIn(chat)).toEqual([
+			{ decision: "none", source: "regex" },
+			{ decision: "none", source: "moderation" },
+			{ decision: "release", source: "decisions" },
+		]);
+
+		await pass(NEVER);
+		expect(await noticedBy(chat.xolacer, chat)).toEqual(noticed);
+		expect(await verdictsIn(chat)).toHaveLength(3);
+	});
+});
+
+const HARM = {
+	decisions: { threat: 0.99 },
+	moderation: { "sexual/minors": 0.99 },
+};
+
+describe("a message that breaks a rule", () => {
+	it.each<[string, string, () => void, string]>([
+		["contact details", "contact_details", () => undefined, "I'm @quiet.river"],
+		[
+			"words OpenAI's moderation is sure about",
+			"minors",
+			() => {
+				openai.moderation.scores = HARM.moderation;
+			},
+			"Hi",
+		],
+		[
+			"a severe question's yes",
+			"threat",
+			() => {
+				openai.decisions.answers = HARM.decisions;
+			},
+			"Hi",
+		],
+	])(
+		"%s: is blocked, and only its author ever knows",
+		async (_, reason, answers, text) => {
+			answers();
+			const chat = await openChat();
+			const before = await noticedBy(chat.xolacer, chat);
+			await send(chat.seeker, chat, text);
+			await pass(NEVER);
+
+			expect(await noticedBy(chat.xolacer, chat)).toEqual(before);
+			expect(await messagesFor(chat.seeker, chat)).toEqual([
+				{ blocked: reason, state: "blocked", text },
+			]);
+			const verdicts = await verdictsIn(chat);
+			expect(verdicts.map(({ decision }) => decision).sort()).toEqual([
+				"block",
+				"none",
+				"none",
+			]);
+			expect(verdicts).toContainEqual(
+				expect.objectContaining({ categories: [reason], decision: "block" })
+			);
+		}
+	);
+
+	it("tells its author why, in Xolace's words", async () => {
+		const chat = await openChat();
+		await send(chat.seeker, chat, "I'm @quiet.river");
+		await pass(10);
+		const [item] = (
+			await chat.seeker.t.query(api.chat.reads.items, {
+				conversationId: chat.conversationId,
+				paginationOpts: { cursor: null, numItems: 1 },
+			})
+		).page;
+		expect(item?.blocked?.text).toContain("Contact details");
+	});
+});
+
+describe("many blocked messages in a row", () => {
+	it("leave the other person short pages, with what came before still behind them", async () => {
+		const chat = await openChat();
+		await send(chat.seeker, chat, "Before");
+		await pass(NEVER);
+		for (let n = 0; n < 7; n++) {
+			await send(chat.xolacer, chat, `I'm @quiet.river ${n}`);
+		}
+		await pass(NEVER);
+
+		const read: string[] = [];
+		let cursor: string | null = null;
+		let pages = 0;
+		for (let isDone = false; !isDone; pages++) {
+			const { continueCursor, page, ...rest }: ItemsPage =
+				await chat.seeker.t.query(api.chat.reads.items, {
+					conversationId: chat.conversationId,
+					paginationOpts: { cursor, numItems: 3 },
+				});
+			read.push(...page.map((item) => item.fallbackText));
+			cursor = continueCursor;
+			({ isDone } = rest);
+		}
+		expect(pages).toBeGreaterThan(2);
+		expect(read[0]).toBe("Before");
+		expect((await inboxFor(chat.seeker))?.lastItem).toMatchObject({
+			fallbackText: "Before",
+		});
+	});
+});
+
+describe("when no check decides in time", () => {
+	it("goes through at 1.5 s, and its verdict says nothing had decided", async () => {
+		openai.moderation.after = NEVER;
+		openai.decisions.after = NEVER;
+		const chat = await openChat();
+		await send(chat.seeker, chat);
+		await pass(1499);
+		expect(await messagesFor(chat.xolacer, chat)).toEqual([]);
+		await pass(10);
+		expect(await messagesFor(chat.xolacer, chat)).toHaveLength(1);
+		expect(await verdictsIn(chat)).toEqual([
+			{ decision: "none", source: "regex" },
+			{ decision: "release", source: "fallback" },
+		]);
+	});
+
+	it("stays released when a check would have blocked it a moment later", async () => {
+		openai.decisions = { after: 1600, answers: HARM.decisions, status: 200 };
+		const chat = await openChat();
+		await send(chat.seeker, chat);
+		await pass(1550);
+		const released = await noticedBy(chat.xolacer, chat);
+		expect(released.messages).toHaveLength(1);
+
+		await pass(NEVER);
+		expect(await noticedBy(chat.xolacer, chat)).toEqual(released);
+		expect(await verdictsIn(chat)).toContainEqual({
+			categories: ["threat"],
+			decision: "none",
+			late: true,
+			source: "decisions",
+		});
+	});
+
+	it("goes through as soon as both of OpenAI's checks have failed, and says they did", async () => {
+		openai.moderation.status = 500;
+		openai.decisions.status = 429;
+		const chat = await openChat();
+		await send(chat.seeker, chat);
+		await pass(310);
+		expect(await messagesFor(chat.xolacer, chat)).toHaveLength(1);
+		expect(await verdictsIn(chat)).toEqual([
+			{ decision: "none", source: "regex" },
+			{ decision: "none", failed: true, source: "moderation" },
+			{ decision: "release", failed: true, source: "decisions" },
+		]);
+	});
+});
+
+/** A message whose jobs were lost: nothing but the cron will let it through. */
+const writeStuck = ({ conversationId, root, seeker }: Chat, text = "Hi") =>
+	root.run((ctx) =>
+		writeMessage(ctx, {
+			authorProfileId: seeker.profileId,
+			clientId: text,
+			conversationId,
+			now: Date.now(),
+			text,
+		})
+	);
+const runBackstop = ({ root }: Chat) =>
+	root.mutation(internal.chat.moderation.check.releaseStuck, {});
+
+describe("a message still waiting", () => {
+	it("is let through by the cron once it is a minute old, and not before", async () => {
+		const chat = await openChat();
+		await writeStuck(chat);
+		await pass(59_000);
+		await runBackstop(chat);
+		expect(await messagesFor(chat.xolacer, chat)).toEqual([]);
+
+		await pass(2000);
+		await runBackstop(chat);
+		await runBackstop(chat);
+		const noticed = await noticedBy(chat.xolacer, chat);
+		expect(noticed.messages).toHaveLength(1);
+		expect(noticed.conversation).toMatchObject({ lastOrdinal: 1 });
+		expect(await verdictsIn(chat)).toEqual([
+			{ decision: "release", source: "backstop" },
+		]);
+	});
+
+	it("doesn't hold up more than one run takes", async () => {
+		const chat = await openChat();
+		for (let n = 0; n < 101; n++) {
+			await writeStuck(chat, `Message ${n}`);
+		}
+		await pass(61_000);
+		await runBackstop(chat);
+		await pass(10);
+		const { conversation } = await noticedBy(chat.xolacer, chat);
+		expect(conversation).toMatchObject({ lastOrdinal: 101 });
+	});
+});
+
+describe("a message erased while it is being checked", () => {
+	it("leaves no verdict behind", async () => {
+		const chat = await openChat();
+		const { itemId } = await send(chat.seeker, chat);
+		await pass(50);
+		await chat.root.run(async (ctx) => {
+			for (const { _id } of await ctx.db
+				.query("moderation_verdicts")
+				.collect()) {
+				await ctx.db.delete("moderation_verdicts", _id);
+			}
+			await ctx.db.delete("chat_items", itemId);
+		});
+		await pass(NEVER);
+		expect(await verdictsIn(chat)).toEqual([]);
+	});
+});
+
+describe("whatever comes second", () => {
+	const release = { categories: [], scores: {} };
+	const harm = {
+		categories: ["threat"],
+		reason: "threat" as const,
+		scores: {},
+	};
+	const report = (
+		{ root }: Chat,
+		itemId: Id<"chat_items">,
+		check: "regex" | "moderation" | "decisions",
+		findings: typeof release | typeof harm
+	) =>
+		root.mutation(internal.chat.moderation.check.report, {
+			check,
+			itemId,
+			...findings,
+		});
+	const deciders = {
+		backstop: async (chat: Chat) => {
+			await pass(61_000);
+			await runBackstop(chat);
+		},
+		block: (chat: Chat, itemId: Id<"chat_items">) =>
+			report(chat, itemId, "decisions", harm),
+		checks: async (chat: Chat, itemId: Id<"chat_items">) => {
+			for (const check of ["regex", "moderation", "decisions"] as const) {
+				await report(chat, itemId, check, release);
+			}
+		},
+		fallback: ({ root }: Chat, itemId: Id<"chat_items">) =>
+			root.mutation(internal.chat.moderation.check.failOpen, { itemId }),
+	};
+	type Decider = keyof typeof deciders;
+	const names = Object.keys(deciders) as Decider[];
+
+	it.each(
+		names.flatMap((first) =>
+			names.filter((then) => then !== first).map((then) => [first, then])
+		) as [Decider, Decider][]
+	)("%s, then %s: the first one stands", async (first, then) => {
+		const chat = await openChat();
+		const { _id } = await writeStuck(chat);
+		await deciders[first](chat, _id);
+		const noticed = await noticedBy(chat.xolacer, chat);
+		const own = await messagesFor(chat.seeker, chat);
+		expect(noticed.messages).toHaveLength(first === "block" ? 0 : 1);
+		expect(own[0]?.state).toBe(first === "block" ? "blocked" : "released");
+
+		await deciders[then](chat, _id);
+		expect(await noticedBy(chat.xolacer, chat)).toEqual(noticed);
+		expect(await messagesFor(chat.seeker, chat)).toEqual(own);
+		const decided = (await verdictsIn(chat)).filter(
+			({ decision }) => decision !== "none"
+		);
+		expect(decided).toHaveLength(1);
+	});
+});
+
+describe("someone in crisis", () => {
+	it("is never blocked, however sure the checks are, and the verdicts say what they saw", async () => {
+		openai.moderation.scores = {
+			"self-harm": 0.99,
+			"self-harm/intent": 0.99,
+			violence: 0.99,
+		};
+		openai.decisions.answers = { crisis: 0.99, self_harm: 0.99 };
+		const chat = await openChat();
+		await send(chat.seeker, chat, "I'm going to end my life tonight");
+		await pass(310);
+		expect(await messagesFor(chat.xolacer, chat)).toHaveLength(1);
+		expect(await verdictsIn(chat)).toEqual([
+			{ decision: "none", source: "regex" },
+			{
+				categories: ["violence", "self_harm"],
+				decision: "none",
+				source: "moderation",
+			},
+			{
+				categories: ["self_harm", "crisis"],
+				decision: "release",
+				source: "decisions",
+			},
+		]);
+	});
+
+	it("doesn't cover a threat to someone else", async () => {
+		openai.moderation.scores = {
+			"harassment/threatening": 0.99,
+			"self-harm": 0.99,
+		};
+		const chat = await openChat();
+		await send(chat.seeker, chat);
+		await pass(310);
+		expect(await messagesFor(chat.xolacer, chat)).toEqual([]);
+	});
+});
+
+describe("what leaves for OpenAI, and what is kept", () => {
+	it("is the message and the 10 before it that both can read, by camper tag and never a name or an id", async () => {
+		const chat = await openChat();
+		const { conversationId, root, seeker, xolacer } = chat;
+		for (let n = 1; n <= 12; n++) {
+			await send(n % 2 ? seeker : xolacer, chat, `Message ${n}`);
+			await pass(NEVER);
+		}
+		await send(xolacer, chat, "I'm @someone, blocked");
+		await pass(NEVER);
+		openai.requests = [];
+		await send(seeker, chat, "The new one");
+		await pass(NEVER);
+
+		const asked = openai.requests.find(({ url }) => url.endsWith("/decisions"));
+		const { input } = JSON.parse(asked?.body ?? "") as {
+			input: { content: { data: unknown }[] }[];
+		};
+		expect(input[0]?.content[0]?.data).toEqual({
+			earlier: [3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((n) => ({
+				from: n % 2 ? "Camper AB12" : "Xolacer",
+				text: `Message ${n}`,
+			})),
+			message: { from: "Camper AB12", text: "The new one" },
+		});
+
+		const rows = await root.run(async (ctx) => [
+			...(await ctx.db.query("users").collect()),
+			...(await ctx.db.query("chat_items").collect()).map(({ _id }) => ({
+				_id,
+			})),
+		]);
+		const secrets = [
+			...rows.flatMap((row) => Object.values(row)),
+			conversationId,
+			seeker.profileId,
+			xolacer.profileId,
+			"River",
+		].filter(
+			(value): value is string => typeof value === "string" && value.length > 4
+		);
+		for (const { body } of openai.requests) {
+			expect(secrets.filter((secret) => body.includes(secret))).toEqual([]);
+		}
+	});
+
+	it.each<[string, () => void]>([
+		[
+			"an answer",
+			() => {
+				openai.decisions.answers = HARM.decisions;
+			},
+		],
+		[
+			"an error that quotes the message",
+			() => {
+				openai.decisions.status = 400;
+				openai.moderation.status = 400;
+			},
+		],
+		[
+			"an answer that isn't JSON",
+			() => vi.stubGlobal("fetch", async () => new Response(WORDS)),
+		],
+		[
+			"a request that fails",
+			() => vi.stubGlobal("fetch", () => Promise.reject(new Error(WORDS))),
+		],
+	])(
+		"keeps no words in a verdict, a job or the log, after %s",
+		async (_, set) => {
+			const logged = (["log", "warn", "error"] as const).map((level) =>
+				vi.spyOn(console, level).mockImplementation(() => undefined)
+			);
+			set();
+			const chat = await openChat();
+			await send(chat.seeker, chat, WORDS);
+			await pass(NEVER);
+			const kept = await chat.root.run(async (ctx) => ({
+				jobs: await ctx.db.system.query("_scheduled_functions").collect(),
+				verdicts: await ctx.db.query("moderation_verdicts").collect(),
+			}));
+			const lines = logged.flatMap((spy) =>
+				spy.mock.calls.flat().map((part) => `${part} ${JSON.stringify(part)}`)
+			);
+			vi.restoreAllMocks();
+			expect(kept.verdicts).toHaveLength(3);
+			expect(JSON.stringify(kept)).not.toContain(WORDS);
+			expect(lines.join("\n")).not.toContain(WORDS);
+		}
+	);
+});
+
+describe("sending an edited message in place of a blocked one", () => {
+	async function blockedChat() {
+		const chat = await openChat();
+		const { itemId } = await send(chat.seeker, chat, "I'm @quiet.river");
+		await pass(NEVER);
+		return { chat, itemId };
+	}
+
+	it("takes the blocked one away, and is checked like any other", async () => {
+		const { chat, itemId } = await blockedChat();
+		await send(chat.seeker, chat, "I'm @quiet_river", { replaces: itemId });
+		await pass(NEVER);
+		expect(await messagesFor(chat.seeker, chat)).toEqual([
+			{
+				blocked: "contact_details",
+				state: "blocked",
+				text: "I'm @quiet_river",
+			},
+		]);
+		expect(await messagesFor(chat.xolacer, chat)).toEqual([]);
+	});
+
+	it("takes nothing away but the sender's own blocked message in this chat", async () => {
+		const { chat, itemId } = await blockedChat();
+		const { itemId: released } = await send(chat.seeker, chat, "Hi");
+		await pass(NEVER);
+		await send(chat.xolacer, chat, "Hello", { replaces: itemId });
+		await send(chat.seeker, chat, "Again", { replaces: released });
+		await pass(NEVER);
+		expect(
+			(await messagesFor(chat.seeker, chat)).map(({ text }) => text)
+		).toEqual(["I'm @quiet.river", "Hi", "Hello", "Again"]);
+	});
+});

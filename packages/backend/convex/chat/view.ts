@@ -1,14 +1,31 @@
 import { type Infer, v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import {
+	type BlockReason,
+	blockReasonValidator,
 	itemPartValidator,
 	itemStateValidator,
 	itemTypeValidator,
 	timelineEventKindValidator,
 } from "./validators";
 
+/** Why a message wasn't sent, in Xolace's words, after "This message wasn't sent". */
+const BLOCKED: Record<BlockReason, string> = {
+	contact_details:
+		"Contact details can't be shared in chat, so everyone stays anonymous.",
+	minors: "It reads as sexual content about someone under 18.",
+	other: "It could seriously hurt the person reading it.",
+	sexual_content: "It reads as sexual content.",
+	threat: "It reads as a threat.",
+	violence: "It reads as a plan to hurt someone.",
+};
+
 /** A timeline item as a member gets it: no profile ids, and never a staff member. */
 export const itemViewValidator = v.object({
+	/** On the viewer's own message that the check before delivery blocked. */
+	blocked: v.optional(
+		v.object({ reason: blockReasonValidator, text: v.string() })
+	),
 	/** The author's own key for retrying a send; only they get it back. */
 	clientId: v.optional(v.string()),
 	createdAt: v.number(),
@@ -31,7 +48,12 @@ export function itemView(
 ): Infer<typeof itemViewValidator> {
 	const by = item.authorProfileId ?? item.event?.actorProfileId;
 	const mine = by === viewerId;
+	const { blockReason } = item;
 	return {
+		blocked: blockReason && {
+			reason: blockReason,
+			text: BLOCKED[blockReason],
+		},
 		clientId: mine ? item.clientId : undefined,
 		createdAt: item.createdAt,
 		event: item.event && { kind: item.event.kind },
