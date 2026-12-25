@@ -88,6 +88,26 @@ describe("the thread", () => {
 		]);
 	});
 
+	it("gives each day's heading its own id, even one that shows twice", () => {
+		const leaving = {
+			clientId: "key",
+			conversationId: "conversation",
+			item: {
+				...message(1.5, true, "just before midnight", at(1, 23, 59)),
+				clientId: "key",
+				state: "pending" as const,
+			},
+		};
+		const items = [
+			message(2, false, "today", at(0, 0, 1)),
+			message(1, false, "last night", at(1, 22)),
+		];
+		const state = threadState(LIVE, THREAD, items, [leaving], NOW);
+		const ids = state.phase === "ready" ? state.rows.map(({ id }) => id) : [];
+		expect(ids).toHaveLength(6);
+		expect(new Set(ids).size).toBe(6);
+	});
+
 	it("groups what one person said within three minutes", () => {
 		const rows = rowsOf([
 			message(5, true, "mine", at(0, 9, 3)),

@@ -343,6 +343,9 @@ describe("a message being checked", () => {
 				...server.items,
 			];
 			thread.rerender("conversation");
+			// The send hasn't been answered yet, so the message is still leaving too.
+			server.items = [...server.items];
+			thread.rerender("conversation");
 			expect(phone.announce).toHaveBeenCalledTimes(said);
 			expect(phone.tap).toHaveBeenCalledTimes(ticks);
 		}
