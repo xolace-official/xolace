@@ -8,6 +8,8 @@ export const COPY = {
 	},
 	/** Cards from Xolace, each for one person's eyes only. */
 	card: {
+		/** What a screen reader says as one arrives. Out loud, so never what it is about. */
+		arrived: "Xolace added a card to this chat. Only you can see it.",
 		cant: {
 			call: "This phone can't make calls.",
 			text: "This phone can't send texts.",

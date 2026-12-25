@@ -4,7 +4,8 @@ import { ConvexError } from "convex/values";
 import { act } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderHook } from "@/lib/test/mount-hook";
-import { at, message, NOW, THREAD } from "../dev/fixtures";
+import { at, card, message, NOW, THREAD } from "../dev/fixtures";
+import type { TimelineItem } from "../item-text";
 
 const phone = vi.hoisted(() => ({
 	announce: vi.fn(),
@@ -476,5 +477,56 @@ describe("a line on a crisis card", () => {
 		const thread = open();
 		await start(() => thread.result().actions.reach(line));
 		expect(phone.toast).toHaveBeenCalledWith(said);
+	});
+});
+
+describe("a card from Xolace, to a screen reader", () => {
+	const SAID = "Xolace added a card to this chat. Only you can see it.";
+	const mine = message(4, true, "Hi", at(0, 21));
+	const theirs = message(3, false, "Now is good.", at(0, 20));
+	const resources = (beside = mine, minute = 1) =>
+		card(
+			beside,
+			{ kind: "crisis_resources", resources: [] },
+			at(0, 21, minute)
+		);
+	const shows = (thread: Thread, items: TimelineItem[]) => {
+		server.items = items;
+		thread.rerender("conversation");
+	};
+
+	it("is said once when it comes, after what's being read, and never names the crisis", () => {
+		server.items = [mine, theirs];
+		const thread = open();
+		shows(thread, [resources(), mine, theirs]);
+		shows(thread, [message(5, false, "Ok"), resources(), mine, theirs]);
+		expect(phone.announce.mock.calls).toEqual([[SAID, { queue: true }]]);
+	});
+
+	it("is said after the block of the message it is about", () => {
+		server.items = [theirs];
+		const thread = open();
+		const clientId = "key";
+		const pending = { ...mine, clientId, state: "pending" as const };
+		shows(thread, [pending, theirs]);
+		shows(thread, [resources(), pending, theirs]);
+		expect(phone.announce).not.toHaveBeenCalled();
+		const blocked = { ...pending, blocked: WHY, state: "blocked" as const };
+		shows(thread, [resources(), blocked, theirs]);
+		expect(phone.announce.mock.calls).toEqual([
+			["This message wasn't sent. It reads as a threat."],
+			[SAID, { queue: true }],
+		]);
+	});
+
+	it("isn't said when it was there as the chat opened, or came with older messages", () => {
+		server.items = [mine];
+		const thread = open();
+		shows(thread, [mine, resources(theirs, -30), theirs]);
+		expect(phone.announce).not.toHaveBeenCalled();
+		thread.unmount();
+		server.items = [resources(), mine];
+		open();
+		expect(phone.announce).not.toHaveBeenCalled();
 	});
 });
