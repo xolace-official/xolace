@@ -106,6 +106,13 @@ const SPOKEN_CHARACTER = /[\p{L}\p{N}]/u;
 export const hasSpokenContent = (text: string): boolean =>
 	SPOKEN_CHARACTER.test(text);
 
+/** Not a space, a control, or a character drawn as nothing (zero-width, fillers, joiners). */
+const VISIBLE_CHARACTER =
+	/[^\s\u2800\uFFF9-\uFFFB\p{Cc}\p{Default_Ignorable_Code_Point}]/u;
+/** Whether a chat message shows anything. An emoji does, whatever joins its parts. */
+export const hasVisibleText = (text: string): boolean =>
+	VISIBLE_CHARACTER.test(text);
+
 export const VOICE_SLUGS = ["sage", "wren", "vesper", "ash"] as const;
 export type VoiceSlug = (typeof VOICE_SLUGS)[number];
 export const isVoiceSlug = (slug: string | undefined): slug is VoiceSlug =>

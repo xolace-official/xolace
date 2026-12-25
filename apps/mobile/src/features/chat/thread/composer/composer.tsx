@@ -1,3 +1,4 @@
+import { hasVisibleText } from "@xolace/backend/shared";
 import { useRef, useState } from "react";
 import { View } from "react-native";
 import { tap } from "@/lib/haptics";
@@ -25,7 +26,7 @@ export function Composer({
 
 	const send = async () => {
 		const text = ((await field.current?.takeOut()) ?? "").trim();
-		if (text === "") {
+		if (!hasVisibleText(text)) {
 			return;
 		}
 		if (await actions.send(text)) {
@@ -43,7 +44,7 @@ export function Composer({
 			<ComposerRow
 				canSend={canSend}
 				field={field}
-				onChange={(text) => setCanSend(text.trim() !== "")}
+				onChange={(text) => setCanSend(hasVisibleText(text))}
 				onSend={send}
 			/>
 		</View>

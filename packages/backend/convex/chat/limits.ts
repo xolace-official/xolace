@@ -2,10 +2,21 @@ import { ConvexError } from "convex/values";
 import type { Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { rateLimiter } from "../lib/rateLimits";
-import { CHAT_MESSAGE_MAX_CHARS, ERROR_CODES } from "../lib/shared";
+import {
+	CHAT_MESSAGE_MAX_CHARS,
+	ERROR_CODES,
+	hasVisibleText,
+} from "../lib/shared";
 import type { Membership } from "./core/conversations";
 import { canSee } from "./core/timeline";
 
+/**
+ * 4,000 of the longest family emoji, 25 bytes each. One character can carry any number of
+ * accents, so counting characters alone would let through a message that fills a page's reads.
+ */
+const MAX_BYTES = CHAT_MESSAGE_MAX_CHARS * 25;
+/** Room for any id an app makes: a UUID is 36. */
+const CLIENT_ID_MAX_CHARS = 100;
 const characters = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 
 const refuse = (code: string, message: string, more = {}) =>
@@ -48,8 +59,18 @@ export async function countSend(
 	}
 }
 
-/** More than `CHAT_MESSAGE_MAX_CHARS`, as a person counts them; stops counting once it is. */
+/** Not a refusal the app explains: its keys are short, so a long one is a bug or an abuse. */
+export function requireShortKey(clientId: string): void {
+	if (clientId.length > CLIENT_ID_MAX_CHARS) {
+		throw new Error("clientId is too long");
+	}
+}
+
+/** Too many bytes, or characters as a person counts them; stops counting once it is. */
 function tooLong(text: string): boolean {
+	if (new TextEncoder().encode(text).length > MAX_BYTES) {
+		return true;
+	}
 	let count = 0;
 	for (const _ of characters.segment(text)) {
 		count += 1;
@@ -66,7 +87,7 @@ export async function requireShape(
 	membership: Membership,
 	{ quoteOf, text }: { quoteOf?: Id<"chat_items">; text: string }
 ): Promise<void> {
-	if (text.trim() === "") {
+	if (!hasVisibleText(text)) {
 		throw refuse(ERROR_CODES.chatEmpty, "There's nothing in this message.");
 	}
 	if (tooLong(text)) {

@@ -8,7 +8,7 @@ import {
 	textOf,
 	writeMessage,
 } from "./core/timeline";
-import { countSend, requireShape } from "./limits";
+import { countSend, requireShape, requireShortKey } from "./limits";
 import { requireMembership } from "./live";
 import { requireCanSend } from "./policy";
 import { itemStateValidator } from "./validators";
@@ -32,6 +32,7 @@ export const send = mutation({
 		text: v.string(),
 	},
 	handler: async (ctx, { clientId, conversationId, quoteOf, text }) => {
+		requireShortKey(clientId);
 		const { membership, profile } = await requireMembership(
 			ctx,
 			conversationId

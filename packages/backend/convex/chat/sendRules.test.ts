@@ -344,9 +344,32 @@ describe("what a message may be", () => {
 		expect(others).toEqual([]);
 	});
 
-	it("says something", async () => {
+	it("is no bigger than 4,000 of the longest emoji, however few characters that is", async () => {
 		const chat = await openChat();
-		await expectCode(() => send(chat.seeker, chat, { text: " \n " }), "empty");
+		const household =
+			"\u{1F468}\u200D\u{1F469}\u200D\u{1F467}\u200D\u{1F466}".repeat(4000);
+		await send(chat.seeker, chat, { text: household });
+		// One letter under a pile of accents: one character, 200 KB.
+		const piled = `a${"\u0301".repeat(100_000)}`;
+		await expectCode(
+			() => send(chat.seeker, chat, { text: piled }),
+			"too_long"
+		);
+	});
+
+	it("carries a key no longer than an app makes", async () => {
+		const chat = await openChat();
+		await expect(
+			send(chat.seeker, chat, { clientId: "k".repeat(101) })
+		).rejects.toThrow("clientId is too long");
+	});
+
+	it.each([
+		["spaces", " \n "],
+		["characters nobody can see", "\u200B\u3164\u200D\uFE0F\u2800"],
+	])("isn't only %s", async (_, text) => {
+		const chat = await openChat();
+		await expectCode(() => send(chat.seeker, chat, { text }), "empty");
 	});
 
 	it("may quote a message its author can see", async () => {
@@ -357,6 +380,38 @@ describe("what a message may be", () => {
 			ctx.db.get("chat_items", reply.itemId)
 		);
 		expect(saved?.quoteOf).toBe(itemId);
+	});
+
+	it("may not quote a card for the other person", async () => {
+		const chat = await openChat();
+		const { itemId } = await send(chat.xolacer, chat);
+		await chat.root.run((ctx) =>
+			ctx.db.patch("chat_items", itemId, { audience: chat.xolacer.profileId })
+		);
+		await expectCode(
+			() => send(chat.seeker, chat, { quoteOf: itemId }),
+			"quote_unavailable"
+		);
+	});
+
+	it("may not quote what came before its author joined", async () => {
+		const chat = await openChat();
+		const before = await send(chat.xolacer, chat);
+		const after = await send(chat.xolacer, chat);
+		await chat.root.run(async (ctx) => {
+			for (const member of await ctx.db.query("chat_members").take(10)) {
+				if (member.profileId === chat.seeker.profileId) {
+					await ctx.db.patch("chat_members", member._id, {
+						joinedAtSeq: after.seq,
+					});
+				}
+			}
+		});
+		await send(chat.seeker, chat, { quoteOf: after.itemId });
+		await expectCode(
+			() => send(chat.seeker, chat, { quoteOf: before.itemId }),
+			"quote_unavailable"
+		);
 	});
 
 	it("may not quote another chat's, or one its author can't see yet", async () => {
