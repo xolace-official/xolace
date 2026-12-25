@@ -224,7 +224,7 @@ export async function openChat(pair?: {
 		api.xolacers.requests.accept,
 		{ requestId }
 	);
-	return { conversationId, root: seeker.root, seeker, xolacer };
+	return { conversationId, requestId, root: seeker.root, seeker, xolacer };
 }
 
 export function classificationArgs(

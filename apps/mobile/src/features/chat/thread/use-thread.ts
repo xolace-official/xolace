@@ -1,5 +1,4 @@
 import { api } from "@xolace/backend/api";
-import type { Id } from "@xolace/backend/dataModel";
 import { useMutation, usePaginatedQuery, useQuery } from "convex/react";
 import { randomUUID } from "expo-crypto";
 import { useRouter } from "expo-router";
@@ -10,17 +9,18 @@ import type { ThreadScreenData } from "./thread-data";
 
 const PAGE = 30;
 
-export function useThread(id: string): ThreadScreenData {
+/** `linkId` is whatever the link carried: the server says whether it is a conversation. */
+export function useThread(linkId: string): ThreadScreenData {
 	const router = useRouter();
-	const conversationId = id as Id<"chat_conversations">;
 	const status = useQuery(api.chat.reads.status);
 	const thread = useQuery(
 		api.chat.reads.thread,
-		status?.live ? { conversationId } : "skip"
+		status?.live ? { conversationId: linkId } : "skip"
 	);
+	const conversationId = thread?.conversationId;
 	const items = usePaginatedQuery(
 		api.chat.reads.items,
-		thread ? { conversationId } : "skip",
+		conversationId ? { conversationId } : "skip",
 		{ initialNumItems: PAGE }
 	);
 	const send = useMutation(api.chat.messages.send);
@@ -30,6 +30,9 @@ export function useThread(id: string): ThreadScreenData {
 			loadOlder: () => items.loadMore(PAGE),
 			openHelp: () => router.push("/crisis-resources"),
 			send: async (text) => {
+				if (!conversationId) {
+					return false;
+				}
 				try {
 					await send({ clientId: randomUUID(), conversationId, text });
 					return true;

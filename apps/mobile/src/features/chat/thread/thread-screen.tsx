@@ -36,7 +36,7 @@ export function ThreadScreen() {
 		<View className="flex-1 bg-background">
 			<Stack.Screen options={{ title: state.name }} />
 			<FlatList
-				contentContainerClassName="gap-2 px-4 py-3"
+				contentContainerClassName="gap-2 px-gutter py-3"
 				data={state.rows}
 				inverted
 				keyboardDismissMode="interactive"

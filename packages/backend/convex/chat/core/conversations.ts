@@ -51,6 +51,10 @@ export async function createConversation(
 const canRead = (member: Member | null): member is Member =>
 	member?.state === "active" && member.access !== "none";
 
+/** The conversation id in a string from outside, such as a link; null when it is none. */
+export const conversationIdIn = (ctx: QueryCtx, text: string) =>
+	ctx.db.normalizeId("chat_conversations", text);
+
 /** Null for a conversation that isn't there and for one that isn't theirs alike. */
 export async function membershipOf(
 	ctx: QueryCtx,

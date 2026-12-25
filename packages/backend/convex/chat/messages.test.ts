@@ -192,4 +192,13 @@ describe("the thread", () => {
 			await xolacer.t.query(api.chat.reads.thread, { conversationId })
 		).toMatchObject({ ...header, counterpart: { nameShown: "Camper AB12" } });
 	});
+
+	it("opens nothing for an id from an old link", async () => {
+		const { requestId, seeker } = await openChat();
+		for (const conversationId of [requestId, "not-an-id"]) {
+			expect(
+				await seeker.t.query(api.chat.reads.thread, { conversationId })
+			).toBeNull();
+		}
+	});
 });

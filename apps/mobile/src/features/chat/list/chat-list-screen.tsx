@@ -49,7 +49,7 @@ function Row({ row, onPress }: { row: ChatRow; onPress: () => void }) {
 		<PressScale
 			accessibilityLabel={`${row.name}. ${row.preview}`}
 			accessibilityRole="button"
-			className="flex-row items-center gap-3 px-4 py-3"
+			className="flex-row items-center gap-3 px-gutter py-3"
 			onPress={onPress}
 			testID="chat-row"
 		>

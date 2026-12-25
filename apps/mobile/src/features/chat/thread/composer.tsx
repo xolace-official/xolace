@@ -33,7 +33,7 @@ export function Composer({
 	};
 
 	return (
-		<View className="px-4 pt-2" style={{ paddingBottom: rest }}>
+		<View className="px-gutter pt-2" style={{ paddingBottom: rest }}>
 			<View className="flex-row items-end gap-2">
 				<TextInput
 					accessibilityLabel={COPY.composer.field}

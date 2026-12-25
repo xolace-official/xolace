@@ -6,6 +6,7 @@ import { type Infer, v } from "convex/values";
 import { type QueryCtx, query } from "../_generated/server";
 import { memberAvatar } from "../xolacers/read";
 import {
+	conversationIdIn,
 	counterpartOf,
 	type Membership,
 	membershipOf,
@@ -93,12 +94,17 @@ export const inbox = query({
 	returns: v.array(inboxRowValidator),
 });
 
-/** One conversation's header and composer. Null when it isn't the caller's to open. */
+/**
+ * One conversation's header and composer. Null when it isn't the caller's to open.
+ * Takes any string: a link or an old push can carry another table's id.
+ */
 export const thread = query({
-	args: { conversationId: v.id("chat_conversations") },
-	handler: async (ctx, { conversationId }) => {
+	args: { conversationId: v.string() },
+	handler: async (ctx, args) => {
 		const { profile } = await requireChat(ctx);
-		const membership = await membershipOf(ctx, conversationId, profile._id);
+		const conversationId = conversationIdIn(ctx, args.conversationId);
+		const membership =
+			conversationId && (await membershipOf(ctx, conversationId, profile._id));
 		return (
 			membership && {
 				...(await headerOf(ctx, membership)),
