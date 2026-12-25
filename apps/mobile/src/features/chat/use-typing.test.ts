@@ -58,7 +58,7 @@ describe("typing", () => {
 		expect(typing(chats)).toEqual([]);
 	});
 
-	it("ends at once when the server says so, as when they send", () => {
+	it("ends at once when the server says so, as when their message comes", () => {
 		const chats = open();
 		says(chats, { river: { leftMs: 5000, until: 5 } });
 		says(chats, { river: null });
