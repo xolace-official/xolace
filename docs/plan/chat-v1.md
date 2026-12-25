@@ -385,7 +385,8 @@ The first deciding result wins: **release** or **block**. One check finding noth
 doesn't decide: the last of the three to come in does. If nothing decides within about 1.5s, the fallback releases (fail open), and its verdict row says so. A stuck
 `pending` item older than a minute (filled in) is released by a cron backstop.
 
-Self-harm and crisis signals **never** block, hide or report the author (§5.3).
+Self-harm and crisis signals **never** block, hide or report the author (§5.3). Contact
+details in the same message still do (ADR 0017).
 
 ### 3.3 Release and block (core)
 

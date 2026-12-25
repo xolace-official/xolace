@@ -21,7 +21,7 @@ Decided in [Moderation policy](https://github.com/xolace-official/xolace/issues/
 - Push and unread fire when a message is released, never when it is written.
 
 **What blocks**
-- A contact-detail regex hit.
+- A contact-detail regex hit, even in a message from someone in crisis (owner's decision, 25 December 2026). Its author sees why at once and can edit it; waiting for the crisis answer would hold up every block.
 - Moderation endpoint hits:
   - `sexual/minors` above its threshold;
   - `harassment/threatening`, `violence` or `sexual`, but only at high confidence.

@@ -487,6 +487,14 @@ describe("someone in crisis", () => {
 		expect(await messagesFor(chat.xolacer, chat)).toHaveLength(1);
 	});
 
+	it("is still blocked for the contact details in the message", async () => {
+		openai.decisions.answers = { crisis: 0.99, self_harm: 0.99 };
+		const chat = await openChat();
+		await send(chat.seeker, chat, "I took the pills, call me on 024 412 3456");
+		await pass(310);
+		expect(await messagesFor(chat.xolacer, chat)).toEqual([]);
+	});
+
 	it("doesn't cover a threat to someone else", async () => {
 		openai.moderation.scores = {
 			"harassment/threatening": 0.99,
