@@ -8,7 +8,8 @@ import { useEffectiveReducedMotion } from "@/lib/motion/use-effective-reduced-mo
 import type { TimelineRow } from "./rows";
 import { useTimeReveal } from "./time-reveal";
 import { type EditBlocked, TimelineItem } from "./timeline-item";
-import { useArrivals } from "./use-arrivals";
+import { TypingBubble } from "./typing-bubble";
+import { useLanding } from "./use-landing";
 
 const ROW_ESTIMATE = 56;
 /** A row added above or below what you're reading never moves it, scrolled up or not. */
@@ -43,7 +44,7 @@ export function Timeline({
 }) {
 	const { pan, reveal } = useTimeReveal();
 	const reduced = useEffectiveReducedMotion();
-	const settledSeq = useArrivals(rows, () => {
+	const settledSeq = useLanding(rows, () => {
 		listRef.current?.scrollToEnd({ animated: !reduced });
 	});
 	return (
@@ -61,7 +62,11 @@ export function Timeline({
 					keyboardOffset={keyboardOffset}
 					keyboardShouldPersistTaps="handled"
 					keyExtractor={(row) => row.id}
-					ListFooterComponent={<View style={{ height: bottom }} />}
+					ListFooterComponent={
+						<View style={{ paddingBottom: bottom }}>
+							<TypingBubble name={otherName} />
+						</View>
+					}
 					ListHeaderComponent={<View style={{ height: top }} />}
 					maintainScrollAtEnd
 					maintainVisibleContentPosition={STAY_PUT}

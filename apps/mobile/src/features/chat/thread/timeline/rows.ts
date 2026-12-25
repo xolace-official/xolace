@@ -1,6 +1,7 @@
 import { startOfDay } from "@/lib/date";
 import { COPY } from "../../copy";
 import { itemText, type TimelineItem } from "../../item-text";
+import { type Receipt, receiptsIn } from "../../receipts";
 import type { Outgoing } from "../outgoing";
 import { reasonText } from "../refusal";
 import { type CardRow, cardRow } from "./card-row";
@@ -21,6 +22,8 @@ export interface MessageRow {
 	notSent?: string;
 	/** Yours, and the other person doesn't have it yet. */
 	onItsWay?: keyof typeof COPY.onItsWay;
+	/** The ticks under it. */
+	receipt?: Receipt;
 	seq: number;
 	text: string;
 	time: string;
@@ -144,10 +147,11 @@ export function timelineRows(
 	outgoing: Outgoing[],
 	otherName: string,
 	now: Date,
-	offline: boolean
+	offline: boolean,
+	theirReadOrdinal?: number
 ): TimelineRow[] {
 	const down = inOrder(items, outgoing);
-	const headed = new Set<number>();
+	const receiptFor = receiptsIn(items, theirReadOrdinal);
 	return down.flatMap((entry, index) => {
 		const { item, notSent } = entry;
 		const before = down[index - 1];
@@ -167,6 +171,7 @@ export function timelineRows(
 						mine: item.mine,
 						notSent,
 						onItsWay: onItsWay(entry, offline),
+						receipt: receiptFor(item),
 						seq: item.seq,
 						text,
 						time: clockTime(item.createdAt),
@@ -175,15 +180,13 @@ export function timelineRows(
 		if (!opensDay(down, index)) {
 			return [row];
 		}
-		const day = dayOf(item);
-		// A day shows twice when one of yours from before midnight is still leaving after theirs.
-		const again = headed.has(day.getTime()) ? `-${row.id}` : "";
-		headed.add(day.getTime());
 		return [
 			{
-				id: `day-${day.getTime()}${again}`,
+				// Named for the row it opens, not its day: a heading that moved up as an older page
+				// came would take the list with it, and a day can show twice.
+				id: `day-${row.id}`,
 				kind: "day",
-				label: dayLabel(day, now),
+				label: dayLabel(dayOf(item), now),
 			},
 			row,
 		];

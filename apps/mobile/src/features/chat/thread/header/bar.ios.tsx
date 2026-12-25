@@ -8,6 +8,7 @@ import {
 } from "@expo/ui/swift-ui";
 import {
 	accessibilityLabel,
+	background,
 	buttonStyle,
 	clipShape,
 	font,
@@ -15,14 +16,17 @@ import {
 	glassEffect,
 	lineLimit,
 	padding,
+	shapes,
 } from "@expo/ui/swift-ui/modifiers";
 import { isLiquidGlassAvailable } from "expo-glass-effect";
 import { goBack } from "@/components/shared/back-button";
 import { ThemedHost } from "@/components/shared/themed-host";
+import { clearOf } from "@/design/clear-of";
 import { useThemeFaces } from "@/design/fonts";
 import { useTokenColor } from "@/lib/use-token-color";
 import { COPY } from "../../copy";
 import { useThreadScreen } from "../thread-data";
+import { backLabel } from "./back-label";
 import { SolidBar, SolidName } from "./solid-bar";
 
 const GLASS = isLiquidGlassAvailable();
@@ -37,19 +41,26 @@ export function NamePill({ name }: { name: string }) {
 }
 
 function GlassBar() {
-	const { actions } = useThreadScreen();
+	const { actions, state } = useThreadScreen();
 	const foreground = useTokenColor("foreground");
 	const danger = useTokenColor("danger-ink");
 	return (
 		<ThemedHost matchContents={{ vertical: true }} style={FULL_WIDTH}>
 			<GlassEffectContainer spacing={8}>
 				<HStack modifiers={[padding({ horizontal: 16 })]}>
-					<Circle
-						color={foreground}
-						label={COPY.header.back}
-						onPress={goBack}
-						symbol="chevron.left"
-					/>
+					{state.elsewhere?.count ? (
+						<BackWithCount
+							count={state.elsewhere.count}
+							label={backLabel(state.elsewhere)}
+						/>
+					) : (
+						<Circle
+							color={foreground}
+							label={COPY.header.back}
+							onPress={goBack}
+							symbol="chevron.left"
+						/>
+					)}
 					<Spacer />
 					<Circle
 						color={danger}
@@ -60,6 +71,31 @@ function GlassBar() {
 				</HStack>
 			</GlassEffectContainer>
 		</ThemedHost>
+	);
+}
+
+function BackWithCount({ count, label }: { count: string; label: string }) {
+	const foreground = useTokenColor("foreground");
+	const faces = useThemeFaces();
+	return (
+		<Button
+			modifiers={[buttonStyle("glass"), accessibilityLabel(label)]}
+			onPress={goBack}
+		>
+			<HStack modifiers={[padding({ vertical: 4 })]} spacing={6}>
+				<Image color={foreground} size={19} systemName="chevron.left" />
+				<Text
+					modifiers={[
+						font({ family: faces.semibold, size: 13 }),
+						foregroundStyle(foreground),
+						padding({ horizontal: 7, vertical: 2 }),
+						background(clearOf(foreground, 0.1), shapes.capsule()),
+					]}
+				>
+					{count}
+				</Text>
+			</HStack>
+		</Button>
 	);
 }
 

@@ -7,6 +7,7 @@ import { Image } from "@/components/shared/styled";
 import type { ChatRow } from "../chat-model";
 import { COPY } from "../copy";
 import { Holding } from "../holding";
+import { Ticks } from "../ticks";
 import { useChatListScreen } from "./chat-list-data";
 
 /** The tracer's plain list; variant D's replaces it (#1305). */
@@ -45,9 +46,16 @@ export function ChatListScreen() {
 }
 
 function Row({ row, onPress }: { row: ChatRow; onPress: () => void }) {
+	const said = row.typing ? COPY.typing : row.preview;
+	const receipt = row.typing ? undefined : row.receipt;
 	return (
 		<PressScale
-			accessibilityLabel={[row.name, row.unread?.spoken, row.preview]
+			accessibilityLabel={[
+				row.name,
+				row.unread?.spoken,
+				said,
+				receipt && COPY.receipt[receipt],
+			]
 				.filter(Boolean)
 				.join(". ")}
 			accessibilityRole="button"
@@ -62,9 +70,17 @@ function Row({ row, onPress }: { row: ChatRow; onPress: () => void }) {
 				<AppText numberOfLines={1} variant="body" weight="semibold">
 					{row.name}
 				</AppText>
-				<AppText color="muted" numberOfLines={1} variant="callout">
-					{row.preview}
-				</AppText>
+				<View className="flex-row items-center gap-1.5">
+					{receipt ? <Ticks receipt={receipt} /> : null}
+					<AppText
+						className="flex-1"
+						color={row.typing ? "accentInk" : "muted"}
+						numberOfLines={1}
+						variant="callout"
+					>
+						{said}
+					</AppText>
+				</View>
 			</View>
 			{row.unread ? <Unread count={row.unread.count} /> : null}
 		</PressScale>

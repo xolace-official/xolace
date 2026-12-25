@@ -56,7 +56,11 @@ export function Composer({
 		if (text === "") {
 			edit.emptied();
 		}
-		setCanSend(hasVisibleText(text));
+		const visible = hasVisibleText(text);
+		setCanSend(visible);
+		if (visible) {
+			actions.typed();
+		}
 	};
 
 	return (

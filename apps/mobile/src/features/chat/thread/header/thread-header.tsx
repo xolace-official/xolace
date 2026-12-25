@@ -2,9 +2,12 @@ import { isLiquidGlassAvailable } from "expo-glass-effect";
 import { Stack } from "expo-router";
 import { View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { AppText } from "@/components/shared/app-text";
 import { LinearGradient } from "@/components/shared/styled";
 import { clearOf } from "@/design/clear-of";
 import { useTokenColor } from "@/lib/use-token-color";
+import { COPY } from "../../copy";
+import { useThreadScreen } from "../thread-data";
 import { Bar, NamePill } from "./bar";
 import { Face } from "./face";
 
@@ -24,6 +27,7 @@ export function ThreadHeader({
 }: {
 	who?: { avatarUrl?: string; name: string };
 }) {
+	const { state } = useThreadScreen();
 	const insets = useSafeAreaInsets();
 	const page = useTokenColor("background");
 	const [top, middle, bottom] = FADE.alphas;
@@ -50,7 +54,9 @@ export function ThreadHeader({
 					<Bar />
 					{who ? (
 						<View
-							accessibilityLabel={who.name}
+							accessibilityLabel={
+								state.typing ? COPY.header.typing(who.name) : who.name
+							}
 							accessibilityRole="header"
 							accessible
 							className="absolute top-0 right-20 left-20 items-center"
@@ -60,6 +66,15 @@ export function ThreadHeader({
 							<View className="-mt-2.5">
 								<NamePill name={who.name} />
 							</View>
+							{state.typing ? (
+								<AppText
+									className="text-[11px]"
+									color="muted"
+									variant="caption"
+								>
+									{COPY.typing}
+								</AppText>
+							) : null}
 						</View>
 					) : null}
 				</View>

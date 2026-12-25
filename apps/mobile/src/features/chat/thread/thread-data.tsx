@@ -1,8 +1,17 @@
 import { createContext, type ReactNode, use } from "react";
-import type { ThreadState } from "../chat-model";
+import type { ThreadState, Unread } from "../chat-model";
 import type { TimelineItem } from "../item-text";
 import type { Reach } from "./timeline/card-row";
 import { useThread } from "./use-thread";
+
+export type ThreadScreenState = ThreadState & {
+	/** How many messages of theirs have come since the thread opened. */
+	arrived: number;
+	/** What waits in their other chats, for the back button. */
+	elsewhere?: Unread;
+	/** The other person is typing. */
+	typing: boolean;
+};
 
 export interface ThreadScreenData {
 	actions: {
@@ -18,8 +27,10 @@ export interface ThreadScreenData {
 		 * message it is an edit of, which goes once this one is sent.
 		 */
 		send: (text: string, replaces?: TimelineItem["itemId"]) => Promise<void>;
+		/** The field changed, with something in it. */
+		typed: () => void;
 	};
-	state: ThreadState;
+	state: ThreadScreenState;
 }
 
 const Context = createContext<ThreadScreenData | null>(null);

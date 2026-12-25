@@ -48,13 +48,21 @@ export const COPY = {
 		body: "It may have been closed, or it isn't yours to open.",
 		title: "This chat isn't here",
 	},
-	header: { back: "Back" },
+	header: {
+		back: "Back",
+		/** `unread` is what waits in their other chats. */
+		backWith: (unread: string) => `Back. ${unread} in other chats`,
+		typing: (name: string) => `${name}, typing`,
+	},
 	help: "Get help now",
 	holding: {
 		body: "Your chats and announcements open here soon, in a chat we've rebuilt. Nothing to do: we'll let you know.",
 		title: "Chat is moving in",
 	},
 	loading: "Loading",
+	/** Over the composer, while they read further up. */
+	newMessages: (count: number) =>
+		count === 1 ? "1 new message" : `${count} new messages`,
 	notSent: {
 		copied: "Copied",
 		copy: "Copy",
@@ -78,11 +86,21 @@ export const COPY = {
 	},
 	/** Under your own message until the other person has it. */
 	onItsWay: { sending: "Sending", waiting: "Waiting to send" },
+	/** The ticks, to a screen reader. */
+	receipt: { read: "Read", sent: "Sent" },
 	restrictedUntil: (when: string) => `You can't send messages until ${when}.`,
+	settings: {
+		failed: {
+			body: "Check your connection and try again.",
+			title: "Couldn't save that",
+		},
+	},
 	someone: "Someone",
 	/** A message as a screen reader says it. `name` is null for your own. */
 	spoken: (name: string | null, text: string, time: string) =>
 		`${name ?? "You"}: ${text}, ${time}`,
+	typing: "typing…",
+	typingBubble: (name: string) => `${name} is typing…`,
 	/** What a screen reader says of a row in the list. */
 	unread: {
 		count: (count: number) =>

@@ -11,6 +11,7 @@ import type { ThreadState } from "../chat-model";
 import { ClosedNote } from "./composer/closed-note";
 import { Composer, type ComposerHandle } from "./composer/composer";
 import { headerHeight } from "./header/thread-header";
+import { NewMessages } from "./new-messages";
 import { useThreadScreen } from "./thread-data";
 import { Timeline } from "./timeline/timeline";
 
@@ -56,6 +57,7 @@ export function OpenThread({
 				offset={{ closed: 0, opened: givenBack }}
 				style={{ bottom: 0, left: 0, position: "absolute", right: 0 }}
 			>
+				<NewMessages list={list} />
 				{thread.closed === undefined ? (
 					<Composer onHeight={onHeight} ref={composer} rest={rest} />
 				) : (

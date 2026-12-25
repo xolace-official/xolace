@@ -13,9 +13,10 @@ import { MINUTE_MS, useQueryNow } from "@/lib/convex/use-query-now";
 import { useStableQuery } from "@/lib/convex/use-stable-query";
 import { useLocalNow } from "@/lib/day-clock";
 import { trackChat } from "../analytics";
-import { threadState } from "../chat-model";
+import { countOf, threadState } from "../chat-model";
 import { COPY } from "../copy";
 import type { TimelineItem } from "../item-text";
+import { useTyping } from "../use-typing";
 import {
 	deleteRefused,
 	markRefused,
@@ -26,9 +27,10 @@ import {
 import { reasonText, refusalOf } from "./refusal";
 import type { ThreadScreenData } from "./thread-data";
 import type { Reach } from "./timeline/card-row";
+import { useArrivals } from "./use-arrivals";
 import { useItems } from "./use-items";
-import { useOutcomes } from "./use-outcomes";
 import { useReadMarks } from "./use-read-marks";
+import { useTellTyping } from "./use-tell-typing";
 
 function urlFor({ how, number, word }: Reach): string {
 	if (how === "call") {
@@ -52,12 +54,18 @@ export function useThread(linkId: string, covered = false): ThreadScreenData {
 		status?.live ? { conversationId: linkId, now: minute } : "skip"
 	);
 	const conversationId = thread?.conversationId;
-	const { items, loadOlder } = useItems(conversationId);
+	const { items, loading, loadOlder } = useItems(conversationId);
 	const outgoing = useOutgoing().filter(
 		(message) => message.conversationId === conversationId
 	);
-	useOutcomes(items, outgoing);
+	const arrived = useArrivals(items, loading, outgoing);
 	useReadMarks(conversationId, items, covered);
+	const typing = useTyping(conversationId ? [conversationId] : []);
+	const tellTyping = useTellTyping(conversationId, offline);
+	const elsewhere = useQuery(
+		api.chat.reads.badge,
+		conversationId ? { except: conversationId } : "skip"
+	);
 	const newest = items?.[0];
 	const newestNow = useRef(newest);
 	// biome-ignore lint/plugin/no-unreasoned-effect: a send's answer needs what arrived while it was out, not what its own render held.
@@ -77,6 +85,7 @@ export function useThread(linkId: string, covered = false): ThreadScreenData {
 			text,
 		};
 		startSending(message, newest);
+		tellTyping.sent();
 		let receipt: Awaited<ReturnType<typeof sendMessage>>;
 		try {
 			receipt = await sendMessage({ ...message, replaces });
@@ -115,7 +124,13 @@ export function useThread(linkId: string, covered = false): ThreadScreenData {
 				}
 			},
 			send,
+			typed: tellTyping.typed,
 		},
-		state: threadState(status, thread, items, outgoing, now, offline),
+		state: {
+			...threadState(status, thread, items, outgoing, now, offline),
+			arrived,
+			elsewhere: countOf(elsewhere?.unread ?? 0),
+			typing: conversationId !== undefined && typing.has(conversationId),
+		},
 	};
 }

@@ -7,6 +7,7 @@ import { chatListState, threadState } from "./chat-model";
 import {
 	ACCEPTED,
 	at,
+	CHECKED,
 	card,
 	IN_CRISIS,
 	INBOX,
@@ -81,6 +82,72 @@ describe("the list", () => {
 		const state = chatListState(LIVE, [{ ...river, ...row }] as typeof INBOX);
 		const [shown] = state.phase === "ready" ? state.rows : [];
 		expect(shown?.unread).toEqual(unread);
+	});
+});
+
+describe("read receipts", () => {
+	const mine = [2, 3, 4].map((seq) => message(seq, true, `m${seq}`));
+	/** The ticks under each message of mine, oldest first, once they have read this far. */
+	const ticks = (items: TimelineItem[], theirReadOrdinal?: number) => {
+		const thread = { ...THREAD, theirReadOrdinal };
+		const state = threadState(LIVE, thread, [...items].reverse(), [], NOW);
+		return state.phase === "ready"
+			? messagesOf(state.rows).map((row) => row.receipt)
+			: [];
+	};
+
+	it.each([
+		[
+			"nothing read, or receipts off",
+			undefined,
+			[undefined, undefined, "sent"],
+		],
+		["some read", 2, ["read", undefined, "sent"]],
+		["all read", 4, [undefined, undefined, "read"]],
+	])("%s: one tick at most of each kind", (_, read, shown) => {
+		expect(ticks(mine, read)).toEqual(shown);
+	});
+
+	it("goes by the order they were let through, not written", () => {
+		const [first, second] = [
+			{ ...message(2, true, "held for longer"), ordinal: 3 },
+			{ ...message(3, true, "let through first"), ordinal: 2 },
+		];
+		expect(ticks([first, second], 2)).toEqual(["sent", "read"]);
+		expect(ticks([first, second], 3)).toEqual([undefined, "read"]);
+	});
+
+	it("gives none to theirs, nor to yours that they don't have", () => {
+		const [checking, blocked] = CHECKED;
+		expect(
+			ticks(
+				[message(3, false, "theirs"), blocked, checking] as TimelineItem[],
+				9
+			)
+		).toEqual([undefined, undefined, undefined]);
+	});
+
+	it.each([
+		["your own, read", { lastItemRead: true, mine: true }, "read"],
+		["your own, not read", { mine: true }, "sent"],
+		[
+			"your own, still being checked",
+			{ mine: true, ordinal: undefined },
+			undefined,
+		],
+		["theirs", { mine: false }, undefined],
+	])("in the list, under a last message that is %s", (_, fields, receipt) => {
+		const { lastItemRead = false, ...item } = {
+			lastItemRead: false,
+			...fields,
+		};
+		const row = {
+			...INBOX[0],
+			lastItem: { ...message(4, true, "Hi"), ...item },
+			lastItemRead,
+		};
+		const state = chatListState(LIVE, [row] as typeof INBOX);
+		expect(state.phase === "ready" && state.rows[0]?.receipt).toBe(receipt);
 	});
 });
 
@@ -236,6 +303,20 @@ describe("the thread", () => {
 		const ids = state.phase === "ready" ? state.rows.map(({ id }) => id) : [];
 		expect(ids).toHaveLength(6);
 		expect(new Set(ids).size).toBe(6);
+	});
+
+	it("keeps a heading with the message it opens, as an older page adds to the day above", () => {
+		const later = message(2, false, "later", at(0, 9));
+		const headingOf = (items: TimelineItem[], id: string) => {
+			const rows = rowsOf(items);
+			return rows[rows.findIndex((row) => row.id === id) - 1]?.id;
+		};
+		const heading = headingOf([later], "item-2");
+		const rows = rowsOf([later, message(1, false, "earlier", at(0, 8))]);
+		// The list holds the first row it can still find in place, so one that moved would jump.
+		expect(rows.map(({ id }) => id)).not.toContain(heading);
+		const yesterday = message(1, false, "last night", at(1, 22));
+		expect(headingOf([later, yesterday], "item-2")).toBe(heading);
 	});
 
 	it("groups what one person said within three minutes", () => {

@@ -3,6 +3,7 @@ import { ERROR_CODES } from "@xolace/backend/shared";
 import type { FunctionReturnType } from "convex/server";
 import { COPY } from "./copy";
 import { itemText, type TimelineItem } from "./item-text";
+import { type Receipt, receiptOf } from "./receipts";
 import type { Outgoing } from "./thread/outgoing";
 import { restrictedUntil } from "./thread/refusal";
 import { type TimelineRow, timelineRows } from "./thread/timeline/rows";
@@ -17,8 +18,17 @@ export interface ChatRow {
 	id: string;
 	name: string;
 	preview: string;
+	/** The ticks on a last message of your own. */
+	receipt?: Receipt;
+	/** The other person is typing, which shows in place of the preview. */
+	typing: boolean;
 	/** Absent once read. One they marked unread, or that ended unread, has no `count`: a dot. */
-	unread?: { count?: string; spoken: string };
+	unread?: Unread;
+}
+
+export interface Unread {
+	count?: string;
+	spoken: string;
 }
 
 type Waiting =
@@ -59,19 +69,25 @@ function previewOf({ counterpart, lastItem }: InboxRow): string {
 /** The most the server counts one chat to: this many, or more. */
 const MANY_UNREAD = 100;
 
-function unreadOf({ markedUnread, unread }: InboxRow): ChatRow["unread"] {
+/** Undefined for none. */
+export function countOf(unread: number): Unread | undefined {
 	if (unread >= MANY_UNREAD) {
 		return COPY.unread.many;
 	}
-	if (unread > 0) {
-		return { count: String(unread), spoken: COPY.unread.count(unread) };
-	}
-	return markedUnread ? { spoken: COPY.unread.marked } : undefined;
+	return unread > 0
+		? { count: String(unread), spoken: COPY.unread.count(unread) }
+		: undefined;
 }
+
+const unreadOf = ({ markedUnread, unread }: InboxRow): Unread | undefined =>
+	countOf(unread) ??
+	(markedUnread ? { spoken: COPY.unread.marked } : undefined);
 
 export function chatListState(
 	status: Status | undefined,
-	inbox: InboxRow[] | undefined
+	inbox: InboxRow[] | undefined,
+	/** The chats where the other person is typing. */
+	typing: ReadonlySet<string> = new Set()
 ): ChatListState {
 	if (status && !status.live) {
 		return { phase: "holding" };
@@ -86,6 +102,10 @@ export function chatListState(
 			id: row.conversationId,
 			name: nameOf(row.counterpart),
 			preview: previewOf(row),
+			receipt: row.lastItem
+				? receiptOf(row.lastItem, row.lastItemRead)
+				: undefined,
+			typing: typing.has(row.conversationId),
 			unread: unreadOf(row),
 		})),
 	};
@@ -144,6 +164,13 @@ export function threadState(
 		closed: closedText(thread.composer),
 		name,
 		phase: "ready",
-		rows: timelineRows(items, outgoing, name, now, offline),
+		rows: timelineRows(
+			items,
+			outgoing,
+			name,
+			now,
+			offline,
+			thread.theirReadOrdinal
+		),
 	};
 }

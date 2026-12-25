@@ -3,9 +3,10 @@ import { type ChatListState, chatListState, threadState } from "../chat-model";
 import { ChatListProvider } from "../list/chat-list-data";
 import { ChatListScreen } from "../list/chat-list-screen";
 import type { Outgoing } from "../thread/outgoing";
-import { ThreadProvider } from "../thread/thread-data";
+import { ThreadProvider, type ThreadScreenState } from "../thread/thread-data";
 import { ThreadScreen } from "../thread/thread-screen";
 import {
+	ANSWERED_INBOX,
 	at,
 	CHECKED,
 	FOR_XOLACER,
@@ -17,6 +18,7 @@ import {
 	NOT_SENT,
 	NOW,
 	THREAD,
+	TYPING,
 	UNREAD_INBOX,
 } from "./fixtures";
 
@@ -33,7 +35,8 @@ const thread =
 	(
 		conversation: Parameters<typeof threadState>[1],
 		items = MESSAGES,
-		outgoing: Outgoing[] = []
+		outgoing: Outgoing[] = [],
+		around: Partial<Pick<ThreadScreenState, "elsewhere" | "typing">> = {}
 	) =>
 	() => (
 		<ThreadProvider
@@ -45,8 +48,14 @@ const thread =
 					openHelp: noop,
 					reach: noop,
 					send: () => Promise.resolve(),
+					typed: noop,
 				},
-				state: threadState(LIVE, conversation, items, outgoing, NOW),
+				state: {
+					...threadState(LIVE, conversation, items, outgoing, NOW),
+					arrived: 0,
+					typing: false,
+					...around,
+				},
 			}}
 		>
 			<ThreadScreen />
@@ -71,6 +80,11 @@ export const devStates: readonly DevState[] = [
 		title: "A chat with 3 unread messages, and one marked unread",
 	},
 	{
+		id: "list-answered",
+		Screen: list(chatListState(LIVE, ANSWERED_INBOX, TYPING)),
+		title: "Your last message read, one not read, and one who is typing",
+	},
+	{
 		id: "list-empty",
 		Screen: list(chatListState(LIVE, [])),
 		title: "No chats yet",
@@ -89,6 +103,14 @@ export const devStates: readonly DevState[] = [
 		id: "thread-long",
 		Screen: thread(THREAD, LONG_THREAD),
 		title: "A thread over two days: groups, tails and big emoji",
+	},
+	{
+		id: "thread-read",
+		Screen: thread({ ...THREAD, theirReadOrdinal: 8 }, LONG_THREAD, [], {
+			elsewhere: { count: "3", spoken: "3 unread messages" },
+			typing: true,
+		}),
+		title: "Read up to yesterday's last, sent after it, and they are typing",
 	},
 	{
 		id: "thread-not-sent",

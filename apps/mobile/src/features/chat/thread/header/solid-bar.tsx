@@ -3,24 +3,27 @@ import { AppText } from "@/components/shared/app-text";
 import { goBack } from "@/components/shared/back-button";
 import { Icon, type IconName } from "@/components/shared/icon";
 import { PressScale } from "@/components/shared/press-scale";
+import { cn } from "@/lib/cn";
 import { useTokenColor } from "@/lib/use-token-color";
 import { COPY } from "../../copy";
 import { SolidPill } from "../solid-pill";
 import { useThreadScreen } from "../thread-data";
+import { backLabel } from "./back-label";
 
 const BACK = { android: "arrow_back", ios: "chevron.left" } as const;
 const HELP = { android: "support", ios: "lifepreserver" } as const;
 
 export function SolidBar() {
-	const { actions } = useThreadScreen();
+	const { actions, state } = useThreadScreen();
 	const foreground = useTokenColor("foreground");
 	const danger = useTokenColor("danger-ink");
 	return (
 		<View className="flex-row items-center justify-between px-gutter">
 			<Circle
 				color={foreground}
+				count={state.elsewhere?.count}
 				icon={BACK}
-				label={COPY.header.back}
+				label={backLabel(state.elsewhere)}
 				onPress={goBack}
 			/>
 			<Circle
@@ -33,21 +36,36 @@ export function SolidBar() {
 	);
 }
 
+/** With a `count`, a pill. */
 function Circle({
 	color,
+	count,
 	icon,
 	label,
 	onPress,
 }: {
 	color: string;
+	count?: string;
 	icon: IconName;
 	label: string;
 	onPress: () => void;
 }) {
 	return (
 		<PressScale accessibilityLabel={label} hitSlop={6} onPress={onPress}>
-			<SolidPill className="size-11 items-center justify-center">
+			<SolidPill
+				className={cn(
+					"h-11 min-w-11 flex-row items-center justify-center gap-1.5",
+					count && "px-3"
+				)}
+			>
 				<Icon color={color} name={icon} size={20} />
+				{count ? (
+					<View className="rounded-full bg-foreground/10 px-1.5 py-0.5">
+						<AppText variant="footnote" weight="semibold">
+							{count}
+						</AppText>
+					</View>
+				) : null}
 			</SolidPill>
 		</PressScale>
 	);

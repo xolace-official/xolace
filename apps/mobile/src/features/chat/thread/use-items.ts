@@ -28,6 +28,7 @@ export function useItems(conversationId: Id<"chat_conversations"> | undefined) {
 	}, [loadMore, short]);
 	return {
 		items: status === "LoadingFirstPage" ? undefined : results,
+		loading: status === "LoadingMore",
 		loadOlder: () => {
 			if (status === "CanLoadMore") {
 				setWanted(results.length + ENOUGH);

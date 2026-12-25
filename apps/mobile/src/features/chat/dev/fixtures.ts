@@ -205,6 +205,8 @@ const HEADER = {
 export const THREAD = {
 	...HEADER,
 	composer: { state: "can_send" as const },
+	/** Nothing read, or receipts off. */
+	theirReadOrdinal: undefined as number | undefined,
 };
 
 export const INBOX = [
@@ -212,10 +214,28 @@ export const INBOX = [
 		...HEADER,
 		lastItem: MESSAGES[0] ?? null,
 		lastItemAt: 3,
+		lastItemRead: false,
 		markedUnread: false,
 		unread: 0,
 	},
 ];
+
+/** Your own last message, read and not, and one who is typing (`TYPING`). */
+export const ANSWERED_INBOX = [
+	{ id: "read", lastItemRead: true, name: "River" },
+	{ id: "sent", lastItemRead: false, name: "Wren" },
+	{ id: "typing", lastItemRead: true, name: "Ash" },
+].flatMap(({ id, lastItemRead, name }) =>
+	INBOX.map((row) => ({
+		...row,
+		conversationId: id as Id<"chat_conversations">,
+		counterpart: { nameShown: name },
+		lastItem: message(4, true, "Talk tomorrow?"),
+		lastItemRead,
+	}))
+);
+
+export const TYPING: ReadonlySet<string> = new Set(["typing"]);
 
 /** One with messages waiting, and one they marked unread themself. */
 export const UNREAD_INBOX = INBOX.flatMap((row) => [
