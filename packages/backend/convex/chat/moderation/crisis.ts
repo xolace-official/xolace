@@ -11,6 +11,7 @@ import { messageById } from "../core/delivery";
 import { recentPrivateCard } from "../core/privateCards";
 import { givePrivateCard } from "../core/timeline";
 import type { Card } from "../validators";
+import { FAIL_OPEN_AFTER_MS } from "./ask";
 import { signalIn } from "./rules";
 import { verdictsOf } from "./verdicts";
 
@@ -34,17 +35,26 @@ const FALLBACK: Record<Card["kind"], string> = {
 /**
  * Called after anything that could change what a message calls for: a check landing, or
  * its time running out. Safe to call again: `help` does only what hasn't been done.
+ *
+ * What only moderation has heard waits until the Decisions API's time is up. That is set
+ * here, by the one who heard it, so it needs no other job to run.
  */
 export async function startHelp(
 	ctx: MutationCtx,
-	itemId: Id<"chat_items">,
-	timeIsUp: boolean
+	item: Doc<"chat_items">
 ): Promise<void> {
-	if (signalIn(await verdictsOf(ctx, itemId), timeIsUp)) {
-		await ctx.scheduler.runAfter(0, internal.chat.moderation.crisis.help, {
-			itemId,
-			timeIsUp,
-		});
+	const verdicts = await verdictsOf(ctx, item._id);
+	const timeIsUpAt = item.createdAt + FAIL_OPEN_AFTER_MS;
+	const now = Date.now();
+	for (const timeIsUp of [now >= timeIsUpAt, true]) {
+		if (signalIn(verdicts, timeIsUp)) {
+			await ctx.scheduler.runAt(
+				timeIsUp ? Math.max(now, timeIsUpAt) : now,
+				internal.chat.moderation.crisis.help,
+				{ itemId: item._id, timeIsUp }
+			);
+			return;
+		}
 	}
 }
 

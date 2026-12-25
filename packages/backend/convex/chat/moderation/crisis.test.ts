@@ -451,7 +451,7 @@ describe("self-harm that only moderation hears", () => {
 
 	it.each([
 		["a message then let through", "It's tonight", 100, 1500],
-		["a blocked message", "It's tonight, call 024 412 3456", 100, 1500],
+		["a blocked message", "It's tonight, I'm @quiet.river", 100, 1500],
 		["moderation late as well", "It's tonight", 2000, 2000],
 	])(
 		"counts once the time is up and the Decisions API is still out: %s",
@@ -476,6 +476,59 @@ describe("self-harm that only moderation hears", () => {
 			expect(await eventsIn(chat)).toHaveLength(1);
 		}
 	);
+
+	it.each(["It's tonight", "It's tonight, I'm @quiet.river"])(
+		"counts when the time is up even if the jobs that should say so are lost: %s",
+		async (text) => {
+			const chat = await openChat();
+			const { _id: itemId } = await chat.root.run((ctx) =>
+				writeMessage(ctx, {
+					authorProfileId: chat.seeker.profileId,
+					clientId: "lost",
+					conversationId: chat.conversationId,
+					now: Date.now(),
+					text,
+				})
+			);
+			await pass(100);
+			await chat.root.mutation(internal.chat.moderation.check.settle, {
+				categories: ["self_harm", "crisis"],
+				check: "moderation",
+				itemId,
+				reason: text.includes("@") ? "contact_details" : undefined,
+				scores: { "self-harm/intent": 0.94 },
+			});
+			await pass(1300);
+			expect(await eventsIn(chat)).toEqual([]);
+			await pass(200);
+			expect(await readBy(chat.seeker, chat)).toContain("crisis_resources");
+			expect(await eventsIn(chat)).toHaveLength(1);
+
+			// Whatever comes later, nobody is told of it twice.
+			await chat.root.mutation(internal.chat.moderation.check.failOpen, {
+				itemId,
+			});
+			await pass(DAY / 2);
+			expect(await eventsIn(chat)).toHaveLength(1);
+		}
+	);
+
+	it("counts when moderation is first heard on a recheck, with the Decisions API still down", async () => {
+		moderationHears();
+		openai.decisions.status = 500;
+		openai.moderation.status = 500;
+		const chat = await openChat();
+		await chat.seeker.t.mutation(api.chat.messages.send, {
+			clientId: "down",
+			conversationId: chat.conversationId,
+			text: "It's tonight",
+		});
+		await pass(2000);
+		expect(await eventsIn(chat)).toEqual([]);
+		openai.moderation.status = 200;
+		await pass(20_000);
+		expect(await eventsIn(chat)).toHaveLength(1);
+	});
 });
 
 describe("the order the results land in", () => {
@@ -698,7 +751,7 @@ describe("a crisis no check heard in time", () => {
 		inCrisis();
 		down();
 		const chat = await openChat();
-		await send(chat, "I took the pills, call me on 024 412 3456");
+		await send(chat, "I took the pills, I'm @quiet.river");
 		await pass(2000);
 		expect(await eventsIn(chat)).toEqual([]);
 		up();
@@ -711,7 +764,7 @@ describe("a crisis no check heard in time", () => {
 	it("isn't looked for in a message its author has taken away", async () => {
 		down();
 		const chat = await openChat();
-		const { itemId } = await send(chat, "Call me on 024 412 3456");
+		const { itemId } = await send(chat, "I'm @quiet.river");
 		await pass(2000);
 		await chat.root.run((ctx) =>
 			ctx.db.patch("chat_items", itemId, { deletedAt: Date.now() })
@@ -734,7 +787,7 @@ describe("a message blocked for its contact details", () => {
 			const blocked = await say(
 				chat.seeker,
 				chat,
-				"I took the pills, call me on 024 412 3456"
+				"I took the pills, I'm @quiet.river"
 			);
 			expect((await readBy(chat.seeker, chat)).at(-1)).toBe("crisis_resources");
 			expect(await eventsIn(chat)).toHaveLength(1);
