@@ -1,5 +1,5 @@
 import { useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
-import { TextInput, View } from "react-native";
+import { Platform, TextInput, View } from "react-native";
 import { GlassButton } from "@/components/shared/glass-button";
 import { Icon } from "@/components/shared/icon";
 import { useThemeFaces } from "@/design/fonts";
@@ -31,7 +31,7 @@ export function SolidRow({
 	const maxHeight = measured === value ? TALLEST : TALLEST + 1;
 	// biome-ignore lint/plugin/no-unreasoned-effect: the second layout can only follow the first commit.
 	useLayoutEffect(() => setMeasured(value), [value]);
-	const [draft] = useState(plainDraft);
+	const [draft] = useState(() => plainDraft(Platform.OS === "ios"));
 	const liftedAt = useRef(0);
 	const show = (text: string) => {
 		setValue(text);

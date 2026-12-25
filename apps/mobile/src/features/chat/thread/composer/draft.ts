@@ -45,22 +45,54 @@ export function lastSend(before: Sent, taken: Sent): Sent {
 const CORRECTS_WITHIN_MS = 30;
 /** By then it has been heard too, unless JS is busy. */
 const HEARD_WITHIN_MS = 50;
+const LAST_WORD = /\S+$/;
 
 /**
- * The plain field's text. The field empties as Send is pressed, but the message waits a moment for
- * a correction, which would otherwise stay behind in the field while the misspelled word went out.
+ * Whether a change just after Send corrects the message: only its last word differs, and most of
+ * that word's letters stay. A key pressed at once adds to the message, or stands alone if the field
+ * had cleared, and taken for a correction it would replace the message. So when in doubt, it isn't
+ * one, not even a last letter added ("becaus" to "because").
  */
-export function plainDraft() {
+function isCorrection(message: string, next: string): boolean {
+	const lastWord = message.search(LAST_WORD);
+	const start = message.slice(0, lastWord);
+	if (lastWord < 0 || next.startsWith(message) || !next.startsWith(start)) {
+		return false;
+	}
+	const was = [...message.slice(lastWord).toLowerCase()];
+	const now = [...next.slice(lastWord).toLowerCase()];
+	if (start === "" && now.length < 2) {
+		return false;
+	}
+	const spare = [...was];
+	const kept = now.filter((letter) => {
+		const at = spare.indexOf(letter);
+		return at >= 0 && spare.splice(at, 1);
+	});
+	return kept.length > Math.max(was.length, now.length) / 2;
+}
+
+/**
+ * The plain field's text. The field empties as Send is pressed. Where the keyboard `corrects` as
+ * Send is let go, the message waits a moment for that, or the misspelled word would go out and the
+ * corrected one stay behind.
+ */
+export function plainDraft(corrects: boolean) {
 	let held = "";
 	let last = NOTHING_SENT;
 	let leaving = { before: NOTHING_SENT, correctedBy: 0, text: "" };
 	return {
 		/** Takes in a change, and gives what belongs in the field. */
 		changed: (made: Change): string => {
-			if (made.madeAt <= leaving.correctedBy) {
-				leaving.text = leftInField(leaving.before, made);
+			const corrected = leftInField(leaving.before, made);
+			if (
+				made.madeAt <= leaving.correctedBy &&
+				isCorrection(leaving.text, corrected)
+			) {
+				leaving.text = corrected;
 				last = { clearedAt: performance.now(), sent: made.text };
-				return "";
+				// Empty, unless a refused message has come back since.
+				return held;
 			}
 			held = leftInField(last, made);
 			// A trimmed field is cleared again; an untrimmed one shows that the clear has taken.
@@ -88,9 +120,12 @@ export function plainDraft() {
 				correctedBy: liftedAt + CORRECTS_WITHIN_MS,
 				text: held,
 			};
-			leaving = message;
 			last = { clearedAt: now, sent: held };
 			held = "";
+			if (!corrects) {
+				return Promise.resolve(message.text);
+			}
+			leaving = message;
 			// Even when Send is heard late, a turn's wait lets in the changes that queued behind it.
 			const wait = Math.max(0, liftedAt + HEARD_WITHIN_MS - now);
 			return new Promise((resolve) => {

@@ -85,9 +85,9 @@ describe("the plain field, where iOS puts its highlighted correction in as Send 
 	afterEach(() => vi.useRealTimers());
 
 	/** A field holding `text`, 10 s in, and what each message went out as, in order. */
-	const holding = (text: string) => {
+	const holding = (text: string, corrects = true) => {
 		vi.advanceTimersByTime(10_000);
-		const draft = plainDraft();
+		const draft = plainDraft(corrects);
 		const out: string[] = [];
 		const type = (next: string, after = 0) =>
 			draft.changed({ madeAt: performance.now() + after, text: next });
@@ -98,7 +98,7 @@ describe("the plain field, where iOS puts its highlighted correction in as Send 
 	};
 
 	it("sends the corrected word and leaves nothing", async () => {
-		const { out, press, type } = holding("I left becaus");
+		const { out, press, type } = holding("I left becuase");
 		press();
 		await vi.advanceTimersByTimeAsync(31);
 		expect(type("I left because", -21)).toBe("");
@@ -141,5 +141,52 @@ describe("the plain field, where iOS puts its highlighted correction in as Send 
 		expect(type("Helloyou", 10)).toBe("");
 		await vi.advanceTimersByTimeAsync(60);
 		expect(out).toEqual(["Hello", "you"]);
+	});
+
+	it.each([
+		["the field had cleared", "y"],
+		["it had not", "Helloy"],
+	])(
+		"keeps the message and a key pressed at once, when %s",
+		async (_, heard) => {
+			const { out, press, type } = holding("Hello");
+			press();
+			expect(type(heard, 20)).toBe("y");
+			await vi.advanceTimersByTimeAsync(60);
+			expect(out).toEqual(["Hello"]);
+		}
+	);
+
+	it.each([
+		["Becuase", "Because", true],
+		["Untill", "Until", true],
+		["I like it alot", "I like it a lot", true],
+		["so do i", "so do I", true],
+		["No", "n", false],
+		["Hi", "😀", false],
+		["I left her", "I kept her", false],
+	])("takes %j to %j for a correction: %s", async (typed, heard, corrected) => {
+		const { out, press, type } = holding(typed);
+		press();
+		expect(type(heard, 20)).toBe(corrected ? "" : heard);
+		await vi.advanceTimersByTimeAsync(60);
+		expect(out).toEqual([corrected ? heard : typed]);
+	});
+
+	it("keeps a refused message that comes back during the wait", async () => {
+		const { draft, out, press, type } = holding("Becuase");
+		press();
+		draft.put("Refused");
+		expect(type("Because", 10)).toBe("Refused");
+		expect(type("Refusedy", 200)).toBe("Refusedy");
+		await vi.advanceTimersByTimeAsync(60);
+		expect(out).toEqual(["Because"]);
+	});
+
+	it("sends at once, and takes nothing for a correction, on a phone that makes none", async () => {
+		const { out, press, type } = holding("Becuase", false);
+		await press();
+		expect(out).toEqual(["Becuase"]);
+		expect(type("Becuasey", 20)).toBe("y");
 	});
 });
