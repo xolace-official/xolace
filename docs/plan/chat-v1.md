@@ -490,9 +490,11 @@ When the classifier sees self-harm or crisis signals (at release or late):
 The levels come from the check's scores, by the named thresholds in
 `chat/moderation/rules.ts`: `crisis` is the Decisions API's crisis question; its self-harm
 question alone is `elevated`. Moderation can't tell the author's danger from talk of
-suicide or an insult, so its self-harm scores count only when the Decisions API failed,
-left a question open or is still out at 1.5 s: `self-harm/intent` at the bar sessions use
-is then a `crisis`, and any other is `elevated` (ADR 0017).
+suicide or an insult, so its self-harm scores set a level only when the Decisions API
+failed, left a question open or is still out at 1.5 s: `self-harm/intent` at the bar
+sessions use is then a `crisis`, and any other is `elevated`. Until then, or once the
+Decisions API has answered that it hears nothing, they bring the author's own card and no
+more: no Xolacer's card, no escalation (ADR 0017).
 
 **Repeats.** Results land in any order and more than once, and change nothing already
 done. One person gets one card of each kind per conversation per 24 hours, and one

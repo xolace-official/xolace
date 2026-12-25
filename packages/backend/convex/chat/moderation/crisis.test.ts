@@ -420,18 +420,63 @@ describe("self-harm that only moderation hears", () => {
 	};
 
 	it.each([
-		["an insult, which is blocked", "Kill yourself", { urges_self_harm: 0.99 }],
-		["a question, which is sent", "Are you thinking of suicide?", {}],
+		["an insult, blocked", "Kill yourself", { urges_self_harm: 0.99 }, 100],
+		["a question, sent", "Are you thinking of suicide?", {}, 100],
+		["a question, moderation last", "Are you thinking of suicide?", {}, 900],
 	])(
-		"brings nothing once the Decisions API has answered: %s",
-		async (_, text, answers) => {
+		"brings its author's own card and nothing else once the Decisions API has answered: %s",
+		async (_, text, answers, moderationAfter) => {
 			moderationHears();
+			openai.moderation.after = moderationAfter;
 			openai.decisions.answers = answers;
 			const chat = await openChat();
-			await say(chat.xolacer, chat, text);
+			await say(chat.seeker, chat, text);
 			await pass(DAY);
-			expect(await readBy(chat.xolacer, chat)).toEqual([text]);
+			expect(await readBy(chat.seeker, chat)).toEqual([
+				text,
+				"crisis_resources",
+			]);
+			expect(await readBy(chat.xolacer, chat)).not.toContain(
+				"xolacer_crisis_guide"
+			);
 			expect(await eventsIn(chat)).toEqual([]);
+			expect(await followUpsIn(chat)).toEqual([]);
+			expect(h.emails).toEqual([]);
+		}
+	);
+
+	it.each([
+		["says it is a crisis", { crisis: 0.9 }, 1],
+		["hears nothing", {}, 0],
+	])(
+		"was only elevated, and the late Decisions API %s",
+		async (_, answers, alerts) => {
+			openai.moderation.scores = { "self-harm": 0.6 };
+			openai.decisions = { ...openai.decisions, after: 3000, answers };
+			const chat = await openChat();
+			await say(chat.seeker, chat, "It's bad tonight");
+			expect(await readBy(chat.xolacer, chat)).toEqual([
+				"It's bad tonight",
+				"xolacer_crisis_guide",
+			]);
+			expect(await eventsIn(chat)).toHaveLength(alerts);
+		}
+	);
+
+	it.each([
+		["agrees", { crisis: 0.9 }],
+		["hears nothing", {}],
+	])(
+		"alerted staff at 1.5 s, who aren't told again when the late Decisions API %s",
+		async (_, answers) => {
+			moderationHears();
+			openai.decisions = { ...openai.decisions, after: 3000, answers };
+			const chat = await openChat();
+			await say(chat.seeker, chat, "It's tonight");
+			await pass(DAY / 2);
+			expect(await eventsIn(chat)).toHaveLength(1);
+			expect(h.emails).toHaveLength(1);
+			expect(await followUpsIn(chat)).toHaveLength(1);
 		}
 	);
 
@@ -454,7 +499,7 @@ describe("self-harm that only moderation hears", () => {
 		["a blocked message", "It's tonight, I'm @quiet.river", 100, 1500],
 		["moderation late as well", "It's tonight", 2000, 2000],
 	])(
-		"counts once the time is up and the Decisions API is still out: %s",
+		"alerts staff once the time is up and the Decisions API is still out: %s",
 		async (_, text, moderationAfter, helpAt) => {
 			moderationHears();
 			openai.moderation.after = moderationAfter;
@@ -465,9 +510,18 @@ describe("self-harm that only moderation hears", () => {
 				conversationId: chat.conversationId,
 				text,
 			});
-			await pass(helpAt - 100);
+			await pass(moderationAfter - 10);
 			expect(await readBy(chat.seeker, chat)).toEqual([text]);
-			expect(await eventsIn(chat)).toEqual([]);
+			// Their own card doesn't wait for the Decisions API. The alert does.
+			await pass(20);
+			expect(await readBy(chat.seeker, chat)).toEqual([
+				text,
+				"crisis_resources",
+			]);
+			await pass(Math.max(0, helpAt - moderationAfter - 100));
+			expect(await eventsIn(chat)).toHaveLength(
+				moderationAfter >= helpAt ? 1 : 0
+			);
 			await pass(200);
 			expect(await readBy(chat.seeker, chat)).toEqual([
 				text,

@@ -22,10 +22,10 @@ const REASONS = [
 	"other",
 ] as const satisfies readonly BlockReason[];
 
-/** Heard alone, this is the `elevated` level: the cards. */
+/** Heard alone, this is the `elevated` level: both cards. */
 const SELF_HARM = "self_harm";
 const SELF_HARM_AT = 0.5;
-/** This is the `crisis` level: the cards, and a person at Xolace is told. */
+/** This is the `crisis` level: both cards, and a person at Xolace is told. */
 const CRISIS = "crisis";
 const CRISIS_AT = 0.5;
 /** For moderation's `self-harm/intent`, which has no question of its own about danger now. */
@@ -201,11 +201,18 @@ type Heard = Pick<
 	"categories" | "failed" | "scores" | "source"
 >;
 
+/** Whether any check has heard self-harm, whoever's it is: enough for the author's own card. */
+export const hearsSelfHarm = (all: Pick<Heard, "categories">[]): boolean =>
+	all.some(({ categories }) =>
+		categories.some((name) => name === CRISIS || name === SELF_HARM)
+	);
+
 /**
- * How much danger a message's author is in, from what its checks have found so far. The
- * Decisions API says, since it is asked about the author. Moderation scores what a message is
- * about, so "kill yourself" sounds to it like a crisis of whoever wrote it: it counts only
- * where the Decisions API failed, left something open, or is still out when the `timeIsUp`.
+ * How much danger a message's author is in, as far as others are told: their Xolacer, and at
+ * `crisis` a person at Xolace. The Decisions API says, since it is asked about the author.
+ * Moderation scores what a message is about, so "kill yourself" sounds to it like a crisis of
+ * whoever wrote it: it counts here only where the Decisions API failed, left something open,
+ * or is still out when the `timeIsUp`.
  */
 export function signalIn(all: Heard[], timeIsUp: boolean): Signal | null {
 	const decisions = all.filter(({ source }) => source === "decisions");
@@ -214,10 +221,10 @@ export function signalIn(all: Heard[], timeIsUp: boolean): Signal | null {
 	const verdicts = all.filter(
 		({ source }) => source !== "moderation" || needsModeration
 	);
-	const found = new Set(verdicts.flatMap(({ categories }) => categories));
-	if (!(found.has(CRISIS) || found.has(SELF_HARM))) {
+	if (!hearsSelfHarm(verdicts)) {
 		return null;
 	}
+	const found = new Set(verdicts.flatMap(({ categories }) => categories));
 	const heard = CRISIS_BARS.flatMap(({ at, name }) => {
 		const score = Math.max(...verdicts.map(({ scores }) => scores[name] ?? 0));
 		return score >= at ? [{ name, score }] : [];

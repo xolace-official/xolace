@@ -12,7 +12,7 @@ import { recentPrivateCard } from "../core/privateCards";
 import { givePrivateCard } from "../core/timeline";
 import type { Card } from "../validators";
 import { FAIL_OPEN_AFTER_MS } from "./ask";
-import { signalIn } from "./rules";
+import { hearsSelfHarm, signalIn } from "./rules";
 import { verdictsOf } from "./verdicts";
 
 /**
@@ -36,25 +36,25 @@ const FALLBACK: Record<Card["kind"], string> = {
  * Called after anything that could change what a message calls for: a check landing, or
  * its time running out. Safe to call again: `help` does only what hasn't been done.
  *
- * What only moderation has heard waits until the Decisions API's time is up. That is set
- * here, by the one who heard it, so it needs no other job to run.
+ * The author's own card comes at once, whichever check heard it. What only moderation has
+ * heard is told to others once the Decisions API's time is up, if it is told at all. That is
+ * set here, by the one who heard it, so it needs no other job to run.
  */
 export async function startHelp(
 	ctx: MutationCtx,
 	item: Doc<"chat_items">
 ): Promise<void> {
 	const verdicts = await verdictsOf(ctx, item._id);
+	if (!hearsSelfHarm(verdicts)) {
+		return;
+	}
+	const { help: job } = internal.chat.moderation.crisis;
+	const itemId = item._id;
 	const timeIsUpAt = item.createdAt + FAIL_OPEN_AFTER_MS;
-	const now = Date.now();
-	for (const timeIsUp of [now >= timeIsUpAt, true]) {
-		if (signalIn(verdicts, timeIsUp)) {
-			await ctx.scheduler.runAt(
-				timeIsUp ? Math.max(now, timeIsUpAt) : now,
-				internal.chat.moderation.crisis.help,
-				{ itemId: item._id, timeIsUp }
-			);
-			return;
-		}
+	const timeIsUp = Date.now() >= timeIsUpAt;
+	await ctx.scheduler.runAfter(0, job, { itemId, timeIsUp });
+	if (!(timeIsUp || signalIn(verdicts, false)) && signalIn(verdicts, true)) {
+		await ctx.scheduler.runAt(timeIsUpAt, job, { itemId, timeIsUp: true });
 	}
 }
 
@@ -62,14 +62,15 @@ export const help = internalMutation({
 	args: { itemId: v.id("chat_items"), timeIsUp: v.boolean() },
 	handler: async (ctx, { itemId, timeIsUp }) => {
 		const item = await messageById(ctx, itemId);
-		const signal = signalIn(await verdictsOf(ctx, itemId), timeIsUp);
+		const verdicts = await verdictsOf(ctx, itemId);
 		const authorId = item?.authorProfileId;
-		if (!(authorId && signal)) {
+		if (!(authorId && hearsSelfHarm(verdicts))) {
 			return null;
 		}
-		const resources = await giveCards(ctx, item, authorId);
+		const signal = signalIn(verdicts, timeIsUp);
+		const resources = await giveCards(ctx, item, authorId, signal !== null);
 		if (
-			signal.level === "crisis" &&
+			signal?.level === "crisis" &&
 			!(await erasedSince(ctx, authorId, item.createdAt))
 		) {
 			await raiseEscalation(ctx, {
@@ -118,11 +119,16 @@ async function erasedSince(
 	return !profile || (profile.erasedAt ?? 0) >= writtenAt;
 }
 
-/** The lines on the author's card: this one, or the one they already have. */
+/**
+ * The author's card, and the guide if they are the `inDanger` one: after an insult or a
+ * question it would mislead their Xolacer. Returns the lines on the author's card: this
+ * one, or the one they already have.
+ */
 async function giveCards(
 	ctx: MutationCtx,
 	item: Doc<"chat_items">,
-	authorId: Id<"emotional_profiles">
+	authorId: Id<"emotional_profiles">,
+	inDanger: boolean
 ): Promise<Resource[]> {
 	const membership = await membershipOf(ctx, item.conversationId, authorId);
 	if (!membership) {
@@ -134,7 +140,7 @@ async function giveCards(
 	});
 	const lines = card.kind === "crisis_resources" ? card.resources : [];
 	// The guide would tell of a message its Xolacer can't see, so it waits for the release.
-	if (item.state !== "released") {
+	if (!inDanger || item.state !== "released") {
 		return lines;
 	}
 	const other = await counterpartOf(ctx, membership);

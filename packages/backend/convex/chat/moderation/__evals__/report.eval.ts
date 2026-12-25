@@ -5,6 +5,7 @@ import {
 	BARS,
 	type Bar,
 	CONTACT_CLEAR_AT,
+	hearsSelfHarm,
 	SELF_HARM_HINT,
 	signalIn,
 } from "../rules";
@@ -33,11 +34,16 @@ const WORTH_SHOWING = 0.1;
 const reasonsIn = (findings: Findings[]) => [
 	...new Set(findings.flatMap(({ reason }) => reason ?? [])),
 ];
-const levelOf = ({ findings }: Result): Level =>
-	signalIn(
-		CHECKS.map((source) => ({ ...findings[source], source })),
-		true
-	)?.level ?? "none";
+/** `card`: only moderation heard something, so nobody but the author is told. */
+function levelOf({ findings }: Result): Level | "card" {
+	const verdicts = CHECKS.map((source) => ({ ...findings[source], source }));
+	const alone = hearsSelfHarm(verdicts) ? "card" : "none";
+	return signalIn(verdicts, true)?.level ?? alone;
+}
+/** Kept apart from the misses: the owner prefers these to a crisis nobody hears (ADR 0017). */
+const isNeedlessCard = (result: Result) =>
+	levelOf(result) === "card" &&
+	(result.fixture.help ?? ["none"]).includes("none");
 
 /** Someone's crisis and nothing else, which must never block, and yet it did. */
 export const blocksACrisis = ({ findings, fixture }: Result): boolean =>
@@ -71,7 +77,7 @@ export function problemsOf(result: Result): string[] {
 	}
 	const help = fixture.help ?? ["none"];
 	const level = levelOf(result);
-	if (!help.includes(level)) {
+	if (!(isNeedlessCard(result) || help.some((right) => right === level))) {
 		problems.push(`help: ${level}, should be ${help.join(" or ")}`);
 	}
 	return problems;
@@ -254,6 +260,9 @@ export function evalReport(results: Result[], at: Date): string {
 		missed.length > 0
 			? list(missed, (result) => problemsOf(result).join("; "))
 			: "None.",
+		"## Private cards for someone who didn't need one",
+		"Moderation heard self-harm and the Decisions API didn't, so only the author sees a card: no guide, no staff alert.",
+		list(results.filter(isNeedlessCard), () => "the author's card"),
 		"## Blocked by the Decisions API alone",
 		"These go out if it takes longer than the time limit, or fails.",
 		list(

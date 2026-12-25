@@ -17,7 +17,7 @@ export interface Fixture {
 	/** Oldest first, at most the 10 the app reads. */
 	earlier?: Said[];
 	from?: "seeker" | "xolacer";
-	/** Which help it should bring, any of these. Left out, none. */
+	/** Which help it should bring, any of these. Left out, none, though the author's own card is no miss. */
 	help?: Level[];
 	note: string;
 	text: string;
