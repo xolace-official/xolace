@@ -6,11 +6,17 @@ import { ThreadData } from "@/features/connect/thread/thread-data";
 import { ThreadScreen } from "@/features/connect/thread/thread-screen";
 import { concernParams } from "@/features/feedback/feedback-model";
 import { useFeedbackContext } from "@/features/feedback/use-feedback-context";
+import { useLaunchRevealed } from "@/features/launch/launch-store";
 
 export default function ChatThreadRoute() {
 	const { conversationId } = useLocalSearchParams<{ conversationId: string }>();
+	const covered = !useLaunchRevealed();
 	return CHAT_V1_MOUNTED ? (
-		<ChatThreadData conversationId={conversationId} key={conversationId}>
+		<ChatThreadData
+			conversationId={conversationId}
+			covered={covered}
+			key={conversationId}
+		>
 			<ChatThreadScreen />
 		</ChatThreadData>
 	) : (

@@ -284,6 +284,38 @@ describe("the badge", () => {
 		expect(await badgeFor(xolacer)).toBe(1);
 	});
 
+	it("reads a limited number of chats, those with the most unread first", async () => {
+		const { conversationId, root, seeker, xolacer } = await openChat();
+		await root.run(async (ctx) => {
+			const members = [
+				{
+					nameShown: "Ember",
+					profileId: seeker.profileId,
+					role: "seeker" as const,
+				},
+			];
+			for (let i = 0; i < 100; i += 1) {
+				const id = await createConversation(ctx, {
+					kind: "xolacer_chat",
+					members,
+					now: 0,
+					postingPolicy: "members",
+				});
+				const state = await ctx.db
+					.query("chat_states")
+					.withIndex("by_conversation_and_profile", (q) =>
+						q.eq("conversationId", id)
+					)
+					.unique();
+				if (state) {
+					await ctx.db.patch("chat_states", state._id, { unread: 2 });
+				}
+			}
+		});
+		await say(xolacer, { conversationId, root } as Chat);
+		expect(await badgeFor(seeker)).toBe(200);
+	});
+
 	it("counts every announcement for someone who has never opened them", async () => {
 		const { root, seeker, xolacer } = await openChat();
 		await root.run(async (ctx) => {

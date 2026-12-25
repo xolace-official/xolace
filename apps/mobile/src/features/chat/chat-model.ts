@@ -17,8 +17,8 @@ export interface ChatRow {
 	id: string;
 	name: string;
 	preview: string;
-	/** Absent once read. `count` is empty for one they only marked unread: a dot. */
-	unread?: { count: string; spoken: string };
+	/** Absent once read. One they only marked unread has no `count`: a dot. */
+	unread?: { count?: number; spoken: string };
 }
 
 type Waiting =
@@ -58,9 +58,9 @@ function previewOf({ counterpart, lastItem }: InboxRow): string {
 
 function unreadOf({ markedUnread, unread }: InboxRow): ChatRow["unread"] {
 	if (unread > 0) {
-		return { count: String(unread), spoken: COPY.unread.count(unread) };
+		return { count: unread, spoken: COPY.unread.count(unread) };
 	}
-	return markedUnread ? { count: "", spoken: COPY.unread.marked } : undefined;
+	return markedUnread ? { spoken: COPY.unread.marked } : undefined;
 }
 
 export function chatListState(

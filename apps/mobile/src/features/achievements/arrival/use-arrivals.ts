@@ -2,6 +2,7 @@ import { api } from "@xolace/backend/api";
 import { useMutation, useQuery } from "convex/react";
 import { usePathname } from "expo-router";
 import { useEffect, useState } from "react";
+import { useAppActive } from "@/components/shared/use-app-active";
 import type { Arrivals } from "@/features/achievements/arrival/arrival-data";
 import {
 	type ArrivalPlan,
@@ -9,7 +10,6 @@ import {
 	mayArrive,
 } from "@/features/achievements/arrival/arrival-model";
 import { sendRoute } from "@/lib/navigation-gate";
-import { useForeground } from "@/lib/use-foreground";
 import { useAppStore } from "@/store/store";
 
 const SETTLE_MS = 800;
@@ -18,7 +18,7 @@ export function useArrivals(
 	isPresented: (pathname: string) => boolean
 ): Arrivals {
 	const pathname = usePathname();
-	const foreground = useForeground();
+	const foreground = useAppActive();
 	const onReflect = pathname === "/reflect";
 	const unseen = useQuery(api.achievements.unlock.unseen);
 	const summary = useQuery(api.achievements.firstSight.summary);

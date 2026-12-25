@@ -44,10 +44,10 @@ vi.mock("convex/react", () => ({
 			: { ...THREAD, composer: server.composer },
 }));
 const app = vi.hoisted(() => {
-	const heard = new Set<() => void>();
+	const heard = new Set<(state: string) => void>();
 	return {
 		AppState: {
-			addEventListener: (_: string, listener: () => void) => {
+			addEventListener: (_: string, listener: (state: string) => void) => {
 				heard.add(listener);
 				return { remove: () => heard.delete(listener) };
 			},
@@ -580,7 +580,7 @@ describe("reading", () => {
 		act(() => {
 			app.AppState.currentState = state;
 			for (const listener of app.heard) {
-				listener();
+				listener(state);
 			}
 		});
 
@@ -621,8 +621,8 @@ describe("reading", () => {
 		phone.focused = true;
 		phone.locked = true;
 		thread.rerender("conversation");
+		appBecomes("background");
 		phone.locked = false;
-		app.AppState.currentState = "background";
 		thread.rerender("conversation");
 		expect(readThrough()).toEqual([]);
 
@@ -635,6 +635,16 @@ describe("reading", () => {
 		expect(readThrough()).toEqual(["item-3"]);
 		appBecomes("active");
 		expect(readThrough()).toEqual(["item-3", "item-4"]);
+	});
+
+	it("waits for the launch cover to leave", () => {
+		const thread = renderHook(
+			(covered: boolean) => useThread("conversation", covered),
+			true
+		);
+		expect(readThrough()).toEqual([]);
+		thread.rerender(false);
+		expect(readThrough()).toEqual(["item-3"]);
 	});
 
 	it("waits for something released", () => {

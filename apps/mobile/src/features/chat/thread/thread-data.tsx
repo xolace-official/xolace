@@ -36,13 +36,16 @@ export function ThreadProvider({
 
 export function ThreadData({
 	conversationId,
+	covered,
 	children,
 }: {
 	conversationId: string;
+	/** The launch cover is up, so nobody can read this yet. */
+	covered: boolean;
 	children: ReactNode;
 }) {
 	return (
-		<ThreadProvider value={useThread(conversationId)}>
+		<ThreadProvider value={useThread(conversationId, covered)}>
 			{children}
 		</ThreadProvider>
 	);

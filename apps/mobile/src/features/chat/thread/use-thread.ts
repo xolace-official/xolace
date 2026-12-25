@@ -40,7 +40,7 @@ function urlFor({ how, number, word }: Reach): string {
 }
 
 /** `linkId` is whatever the link carried: the server says whether it is a conversation. */
-export function useThread(linkId: string): ThreadScreenData {
+export function useThread(linkId: string, covered = false): ThreadScreenData {
 	const router = useRouter();
 	const posthog = usePostHog();
 	const offline = useOffline();
@@ -57,7 +57,7 @@ export function useThread(linkId: string): ThreadScreenData {
 		(message) => message.conversationId === conversationId
 	);
 	useOutcomes(items, outgoing);
-	useReadMarks(conversationId, items);
+	useReadMarks(conversationId, items, covered);
 	const newest = items?.[0];
 	const newestNow = useRef(newest);
 	// biome-ignore lint/plugin/no-unreasoned-effect: a send's answer needs what arrived while it was out, not what its own render held.

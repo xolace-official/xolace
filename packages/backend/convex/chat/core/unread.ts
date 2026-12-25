@@ -8,6 +8,9 @@ import { type Membership, membershipOf } from "./conversations";
  * after a message they haven't seen.
  */
 
+/** Chats the badge adds up. Past it, those with the fewest unread are left out. */
+const BADGE_CHATS = 100;
+
 const stateFor = (
 	ctx: QueryCtx,
 	conversationId: Id<"chat_conversations">,
@@ -58,18 +61,21 @@ export async function unreadOf(
 /**
  * The number for the app icon: what this person has still to read in every conversation that
  * isn't ended, muted ones too, and in the announcements. Reads only the conversations with
- * something unread, since it runs for everyone, all the time.
+ * something unread, and not without limit, since it runs for everyone, all the time.
  */
 export async function unreadInAll(
 	ctx: QueryCtx,
 	profileId: Id<"emotional_profiles">
 ): Promise<number> {
 	let total = await unreadAnnouncements(ctx, profileId);
-	for await (const { conversationId, unread } of ctx.db
+	const states = await ctx.db
 		.query("chat_states")
 		.withIndex("by_profile_and_unread", (q) =>
 			q.eq("profileId", profileId).gt("unread", 0)
-		)) {
+		)
+		.order("desc")
+		.take(BADGE_CHATS);
+	for (const { conversationId, unread } of states) {
 		const membership = await membershipOf(ctx, conversationId, profileId);
 		if (membership && membership.conversation.status !== "closed") {
 			total += unread ?? 0;
@@ -100,8 +106,8 @@ async function unreadAnnouncements(
 }
 
 /**
- * The person has seen the timeline up to this item. Never moves back, so a read that comes
- * late, twice or from another device takes nothing away. An item with no ordinal (still
+ * The person has seen the timeline up to this item. The position never moves back, so a read
+ * that comes late, twice or from another device only clears their own "marked unread". An item with no ordinal (still
  * pending, blocked, or a private card) or from another conversation changes nothing.
  */
 export async function markReadThrough(
@@ -123,7 +129,7 @@ export async function markReadThrough(
 			markedUnread: undefined,
 			readOrdinal: item.ordinal,
 			readSeq: Math.max(state.readSeq, item.seq),
-			unread: await othersAfter(ctx, member, item.ordinal),
+			unread: await othersAfter(ctx, state, item.ordinal),
 		});
 	} else if (state.markedUnread) {
 		await ctx.db.patch("chat_states", state._id, { markedUnread: undefined });
@@ -141,13 +147,19 @@ export async function markUnreadFor(
 	}
 }
 
-/** Others' messages released after this point: the few that came as the read was on its way. */
+/**
+ * Others' messages released after this point: the few that came as the read was on its way.
+ * No more than were unread, so it stops there, and reads nothing when none were.
+ */
 async function othersAfter(
 	ctx: QueryCtx,
-	{ conversationId, profileId }: Membership["member"],
+	{ conversationId, profileId, unread = 0 }: Doc<"chat_states">,
 	ordinal: number
 ): Promise<number> {
 	let count = 0;
+	if (unread === 0) {
+		return count;
+	}
 	for await (const item of ctx.db
 		.query("chat_items")
 		.withIndex("by_conversation_and_ordinal", (q) =>
@@ -155,6 +167,9 @@ async function othersAfter(
 		)) {
 		if (item.type === "message" && item.authorProfileId !== profileId) {
 			count += 1;
+			if (count === unread) {
+				break;
+			}
 		}
 	}
 	return count;

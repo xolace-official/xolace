@@ -135,7 +135,7 @@ Indexes: `by_conversation_and_profile`, `by_profile_and_unread` (the badge).
 | `parts` | array of `{ type: "text", text, facets? }` | `facets`: `{ start, end, style, url? }[]`, optional. Announcements use them in v1 (`url` only on a `link` style); chat messages don't set them yet. The union widens to `audio`, `image`, `link`, `poll`, `sticker` when each is built; clients show `fallbackText` for any part they don't know |
 | `card` | optional, union by `kind` | v1 kinds: `crisis_resources`, `xolacer_crisis_guide` (how to respond, for the Xolacer), `safety_tips`, `warning`, `report_outcome`. Each has its own payload validator. v1 cards take no answers |
 | `event` | optional `{ kind, actorProfileId?, subjectProfileId?, reason? }` | v1 kinds: `accepted`, `asked_again`, `rested`, `picked_back_up`, `ended`. Drawn as text on the device, folded when consecutive |
-| `ordinal` | number | The conversation's `lastOrdinal` once this item released; a released message from a member raises it by one. Marking read through any item sets `readOrdinal` from it, so cards and timeline events never leave unread stuck |
+| `ordinal` | number | The conversation's `lastOrdinal` once this item released; a released message from a member raises it by one. A private card has none, nor has a message until it releases, and marking read through one does nothing. A timeline event has one, so marking read through it works |
 | `clientId` | optional string | Idempotency key from the device |
 | `quoteOf` | optional item id | Rendered live from the original; "unavailable" once it is deleted or hidden |
 | `editedAt`, `deletedAt` | optional | `deletedAt`: the author's tombstone |
@@ -442,7 +442,7 @@ details in the same message still do (ADR 0017).
   it names. It is not `lastOrdinal − readOrdinal`, which would count your own messages too:
   sending never moves your read position. An edit never raises unread.
 - **Opening a thread marks it read**, and so does a message arriving in it, only while the
-  thread is in front: not with the app away or locked, nor under another screen.
+  thread is in front: not with the app away or locked, nor under another screen or the launch cover.
 - **The badge** (`api.chat.reads.badge`, and the same number in every push): unread messages
   across the person's Xolacer chats that aren't ended, plus unread announcements. Muted
   chats still count. Announcements count their whole history from the welcome announcement for
