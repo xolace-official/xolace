@@ -24,7 +24,7 @@ Decided in [Moderation policy](https://github.com/xolace-official/xolace/issues/
 - A contact-detail regex hit, even in a message from someone in crisis (owner's decision, 25 December 2026). Its author sees why at once and can edit it; waiting for the crisis answer would hold up every block.
 - Moderation endpoint hits:
   - `sexual/minors` above its threshold;
-  - `harassment/threatening`, `violence` or `sexual`, but only at high confidence.
+  - `harassment/threatening`, `violence` or `sexual`, but only at high confidence. The first two don't block when it also hears self-harm, which it can mistake for them; the Decisions API still can.
 - Any of the Decisions API's severe questions, if it answers within the 1.5s limit.
 - Self-harm and crisis signals **never** block, hide or open a report against the author. They show the author a private crisis-resources card. If the author is the seeker, the Xolacer gets a private card on how to respond. At the crisis level, the server also raises an escalation as sessions do: an `escalation_events` row with the source `chat`, the staff email, and an acute follow-up card. An escalation never unlocks the transcript.
 

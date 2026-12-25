@@ -21,7 +21,7 @@ export const verdictSourceValidator = v.union(
 export const findingsFields = {
 	/** What it found: a reason to block, or a self-harm signal, which never is one. */
 	categories: v.array(v.string()),
-	/** It gave no answer. */
+	/** It didn't answer everything about the whole message, so it can't clear it. */
 	failed: v.optional(v.boolean()),
 	modelVersion: v.optional(v.string()),
 	scores: v.record(v.string(), v.number()),

@@ -22,20 +22,22 @@ export const recordVerdict = (
 		itemId: item._id,
 	});
 
-/** Whether `landing` is the last of a message's three checks to report. */
-export async function everyCheckIn(
+/** Whether `landing`, which answered in full, is the last of a message's three checks to. */
+export async function everyCheckAnswered(
 	ctx: MutationCtx,
 	itemId: Id<"chat_items">,
 	landing: (typeof CHECKS)[number]
 ): Promise<boolean> {
-	const landed = new Set<Verdict["source"]>([landing]);
+	const answered = new Set<Verdict["source"]>([landing]);
 	// Four rows at most: one a check, and one for the release without them.
-	for await (const { source } of ctx.db
+	for await (const { failed, source } of ctx.db
 		.query("moderation_verdicts")
 		.withIndex("by_item", (q) => q.eq("itemId", itemId))) {
-		landed.add(source);
+		if (!failed) {
+			answered.add(source);
+		}
 	}
-	return CHECKS.every((check) => landed.has(check));
+	return CHECKS.every((check) => answered.has(check));
 }
 
 /** Deletes a conversation's verdicts, a batch a call. False: call again for the rest. */

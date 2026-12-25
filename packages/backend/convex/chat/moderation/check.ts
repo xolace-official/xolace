@@ -15,9 +15,9 @@ import {
 	messageInContext,
 	pendingSince,
 	releaseMessage,
-	type Said,
 } from "../core/delivery";
 import { blockReasonValidator } from "../validators";
+import { BRIEFING, evidenceValidator, fitted, forOpenAI } from "./evidence";
 import {
 	contactFindings,
 	decisionsFindings,
@@ -25,7 +25,7 @@ import {
 	QUESTIONS,
 } from "./rules";
 import { checkValidator, type Findings, findingsFields } from "./validators";
-import { everyCheckIn, recordVerdict } from "./verdicts";
+import { everyCheckAnswered, recordVerdict } from "./verdicts";
 
 /** The check before delivery (`docs/plan/chat-v1.md` §3.2, ADR 0017). */
 
@@ -52,17 +52,11 @@ export async function startCheck(
 	);
 }
 
-const saidValidator = v.object({ from: v.string(), text: v.string() });
-const inputValidator = v.object({
-	earlier: v.array(saidValidator),
-	message: saidValidator,
-});
-
 /** Each check settles as it lands; one that lands after a decision is only recorded. */
 export const run = internalAction({
 	args: { itemId: v.id("chat_items") },
 	handler: async (ctx, { itemId }) => {
-		const input: Infer<typeof inputValidator> | null = await ctx.runQuery(
+		const input: Infer<typeof evidenceValidator> | null = await ctx.runQuery(
 			internal.chat.moderation.check.inputOf,
 			{ itemId }
 		);
@@ -82,8 +76,11 @@ export const run = internalAction({
 		};
 		const moderation = async () =>
 			moderationFindings(await requestModeration(text));
-		const decisions = async () =>
-			decisionsFindings(await askPredicates(input, QUESTIONS));
+		const decisions = async () => {
+			const { cut, evidence } = fitted(input);
+			const answer = await askPredicates(BRIEFING, evidence, QUESTIONS);
+			return decisionsFindings(answer, cut);
+		};
 		await Promise.all([
 			settle("regex", contactFindings(text)),
 			settle("moderation", moderation()),
@@ -92,15 +89,6 @@ export const run = internalAction({
 		return null;
 	},
 	returns: v.null(),
-});
-
-/**
- * A seeker goes by their camper tag, which is the name they are shown under. A Xolacer is
- * shown under a name they chose, maybe their own, so it stays here.
- */
-const forOpenAI = ({ by, text }: Said) => ({
-	from: by.role === "seeker" ? by.nameShown : "Xolacer",
-	text,
 });
 
 /** What the checks read. Null once the message is gone. */
@@ -115,7 +103,7 @@ export const inputOf = internalQuery({
 			}
 		);
 	},
-	returns: v.union(v.null(), inputValidator),
+	returns: v.union(v.null(), evidenceValidator),
 });
 
 /** Lets a message through that no check decided on, and says so. */
@@ -164,7 +152,10 @@ export const releaseStuck = internalMutation({
 	returns: v.null(),
 });
 
-/** One check's result: it blocks, or it is the last one in and lets the message through. */
+/**
+ * One check's result: it blocks, or it is the last of three full answers and lets the message
+ * through. One that failed, or left a question open, leaves that to the fallback.
+ */
 export const settle = internalMutation({
 	args: {
 		...findingsFields,
@@ -183,7 +174,8 @@ export const settle = internalMutation({
 				decision = "block";
 			}
 		} else if (
-			(await everyCheckIn(ctx, itemId, check)) &&
+			!findings.failed &&
+			(await everyCheckAnswered(ctx, itemId, check)) &&
 			(await releaseMessage(ctx, itemId, Date.now()))
 		) {
 			decision = "release";

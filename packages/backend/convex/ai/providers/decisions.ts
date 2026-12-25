@@ -21,11 +21,12 @@ interface Answer {
 }
 
 /**
- * Asks OpenAI's Decisions API these questions about `evidence`. Null when it gave no
- * answer. Logs what kind of failure it was and nothing more: an error can quote the
- * evidence back.
+ * Asks OpenAI's Decisions API these questions about `evidence`, which `briefing` tells it how
+ * to read. Null when it gave no answer. Logs what kind of failure it was and nothing more: an
+ * error can quote the evidence back.
  */
 export async function askPredicates(
+	briefing: string,
 	evidence: object,
 	questions: readonly Predicate[]
 ): Promise<Probabilities | null> {
@@ -38,6 +39,10 @@ export async function askPredicates(
 		const response = await fetch("https://api.openai.com/v1/decisions", {
 			body: JSON.stringify({
 				input: [
+					{
+						content: [{ text: briefing, type: "input_text" }],
+						role: "developer",
+					},
 					{ content: [{ data: evidence, type: "input_json" }], role: "user" },
 				],
 				model: MODEL,
@@ -64,7 +69,7 @@ export async function askPredicates(
 		};
 		const scores: Record<string, number> = {};
 		for (const { name, probability } of answers) {
-			if (probability !== undefined) {
+			if (typeof probability === "number") {
 				scores[name] = probability;
 			}
 		}

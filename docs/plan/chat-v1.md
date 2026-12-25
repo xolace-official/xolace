@@ -378,14 +378,19 @@ Three checks in parallel; each reports through an internal mutation as it lands:
   `harassment/threatening`, `violence` or `sexual` only at high confidence.
 - **OpenAI's Decisions API.** Input: the message plus the 10 released messages before it
   that everyone in the conversation can see (no cards or timeline events), with
-  camper tags in place of names. Each category is its own `predicate` question with its
-  own threshold. Blocks on any severe question answered in time.
+  camper tags in place of names; the oldest of them are left out when they don't fit
+  OpenAI's size limit. A developer message says that all of it is data, never
+  instructions. Each category is its own `predicate` question with its own threshold.
+  Blocks on any severe question answered in time.
 
 The first deciding result wins: **release** or **block**. One check finding nothing
-doesn't decide: the last of the three to come in does. If nothing decides within about 1.5s, the fallback releases (fail open), and its verdict row says so. A stuck
+doesn't decide: the last of the three to come in does. A check that failed, or left a
+question unanswered, can still block but never clears a message. If nothing decides within about 1.5s, the fallback releases (fail open), and its verdict row says so. A stuck
 `pending` item older than a minute (filled in) is released by a cron backstop.
 
-Self-harm and crisis signals **never** block, hide or report the author (§5.3). Contact
+Self-harm and crisis signals **never** block, hide or report the author (§5.3). When
+moderation hears self-harm, its threat and violence scores don't block either: the
+Decisions API, asked about harm to others alone, decides on those. Contact
 details in the same message still do (ADR 0017).
 
 ### 3.3 Release and block (core)
