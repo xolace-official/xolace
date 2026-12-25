@@ -1,10 +1,17 @@
 import { api } from "@xolace/backend/api";
-import { useMutation, usePaginatedQuery, useQuery } from "convex/react";
+import {
+	insertAtTop,
+	useMutation,
+	usePaginatedQuery,
+	useQuery,
+} from "convex/react";
 import { randomUUID } from "expo-crypto";
 import { useRouter } from "expo-router";
 import { toast } from "@/components/shared/toast";
+import { useLocalNow } from "@/lib/day-clock";
 import { threadState } from "../chat-model";
 import { COPY } from "../copy";
+import type { TimelineItem } from "../item-text";
 import type { ThreadScreenData } from "./thread-data";
 
 const PAGE = 30;
@@ -23,7 +30,18 @@ export function useThread(linkId: string): ThreadScreenData {
 		conversationId ? { conversationId } : "skip",
 		{ initialNumItems: PAGE }
 	);
-	const send = useMutation(api.chat.messages.send);
+	const [newest] = items.results;
+	// Your message shows as it leaves the field; the server's copy takes its place.
+	const send = useMutation(api.chat.messages.send).withOptimisticUpdate(
+		(store, message) =>
+			insertAtTop({
+				argsToMatch: { conversationId: message.conversationId },
+				item: beingSent(message, newest),
+				localQueryStore: store,
+				paginatedQuery: api.chat.reads.items,
+			})
+	);
+	const now = useLocalNow();
 
 	return {
 		actions: {
@@ -45,7 +63,24 @@ export function useThread(linkId: string): ThreadScreenData {
 		state: threadState(
 			status,
 			thread,
-			items.status === "LoadingFirstPage" ? undefined : items.results
+			items.status === "LoadingFirstPage" ? undefined : items.results,
+			now
 		),
 	};
 }
+
+const beingSent = (
+	{ clientId, text }: { clientId: string; text: string },
+	newest: TimelineItem | undefined
+): TimelineItem => ({
+	clientId,
+	// A phone whose clock is slow must not put it on the day before the newest message.
+	createdAt: Math.max(Date.now(), newest?.createdAt ?? 0),
+	fallbackText: text,
+	itemId: clientId as TimelineItem["itemId"],
+	mine: true,
+	parts: [{ text, type: "text" }],
+	seq: (newest?.seq ?? 0) + 1,
+	state: "pending",
+	type: "message",
+});

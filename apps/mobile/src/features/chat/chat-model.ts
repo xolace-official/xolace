@@ -1,26 +1,19 @@
 import type { api } from "@xolace/backend/api";
 import type { FunctionReturnType } from "convex/server";
 import { COPY } from "./copy";
+import { itemText, type TimelineItem } from "./item-text";
+import { type TimelineRow, timelineRows } from "./thread/timeline/rows";
 
 type Reads = typeof api.chat.reads;
 type Status = FunctionReturnType<Reads["status"]>;
 type InboxRow = FunctionReturnType<Reads["inbox"]>[number];
 type Thread = FunctionReturnType<Reads["thread"]>;
-export type TimelineItem = FunctionReturnType<Reads["items"]>["page"][number];
 
 export interface ChatRow {
 	avatarUrl?: string;
 	id: string;
 	name: string;
 	preview: string;
-}
-
-export interface TimelineRow {
-	id: string;
-	/** A card or a timeline event reads as a note, not as something said. */
-	kind: "message" | "note";
-	mine: boolean;
-	text: string;
 }
 
 type Waiting =
@@ -34,26 +27,23 @@ export type ThreadState =
 	| Waiting
 	/** Not a conversation this person can open. */
 	| { phase: "gone" }
-	| { phase: "ready"; canSend: boolean; name: string; rows: TimelineRow[] };
+	| {
+			avatarUrl?: string;
+			canSend: boolean;
+			name: string;
+			phase: "ready";
+			/** Oldest first. */
+			rows: TimelineRow[];
+	  };
 
 const nameOf = (counterpart: InboxRow["counterpart"]) =>
 	counterpart?.nameShown ?? COPY.someone;
-
-function textOf(item: TimelineItem, otherName: string): string {
-	if (item.type === "message") {
-		return item.parts.map((part) => part.text).join("\n");
-	}
-	if (item.event?.kind === "accepted") {
-		return item.mine ? COPY.event.youAccepted : COPY.event.accepted(otherName);
-	}
-	return item.fallbackText;
-}
 
 function previewOf({ counterpart, lastItem }: InboxRow): string {
 	if (!lastItem) {
 		return "";
 	}
-	const text = textOf(lastItem, nameOf(counterpart));
+	const text = itemText(lastItem, nameOf(counterpart));
 	return lastItem.mine && lastItem.type === "message" ? COPY.you(text) : text;
 }
 
@@ -82,7 +72,8 @@ export function chatListState(
 export function threadState(
 	status: Status | undefined,
 	thread: Thread | undefined,
-	items: TimelineItem[] | undefined
+	items: TimelineItem[] | undefined,
+	now: Date
 ): ThreadState {
 	if (status && !status.live) {
 		return { phase: "holding" };
@@ -95,14 +86,10 @@ export function threadState(
 	}
 	const name = nameOf(thread.counterpart);
 	return {
+		avatarUrl: thread.counterpart?.avatarUrl,
 		canSend: thread.composer.state === "can_send",
 		name,
 		phase: "ready",
-		rows: items.map((item) => ({
-			id: item.itemId,
-			kind: item.type === "message" ? "message" : "note",
-			mine: item.mine,
-			text: textOf(item, name),
-		})),
+		rows: timelineRows(items, name, now),
 	};
 }

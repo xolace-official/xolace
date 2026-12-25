@@ -27,7 +27,7 @@ export function Holding({ onHelp }: { onHelp: () => void }) {
 				onPress={onHelp}
 			>
 				<AppText color="dangerInk" variant="callout" weight="semibold">
-					{COPY.holding.help}
+					{COPY.help}
 				</AppText>
 			</PressScale>
 		</View>

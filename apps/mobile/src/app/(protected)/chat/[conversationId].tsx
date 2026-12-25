@@ -10,7 +10,7 @@ import { useFeedbackContext } from "@/features/feedback/use-feedback-context";
 export default function ChatThreadRoute() {
 	const { conversationId } = useLocalSearchParams<{ conversationId: string }>();
 	return CHAT_V1_MOUNTED ? (
-		<ChatThreadData conversationId={conversationId}>
+		<ChatThreadData conversationId={conversationId} key={conversationId}>
 			<ChatThreadScreen />
 		</ChatThreadData>
 	) : (

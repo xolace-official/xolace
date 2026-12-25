@@ -4,7 +4,7 @@ import { ChatListProvider } from "../list/chat-list-data";
 import { ChatListScreen } from "../list/chat-list-screen";
 import { ThreadProvider } from "../thread/thread-data";
 import { ThreadScreen } from "../thread/thread-screen";
-import { INBOX, MESSAGES, THREAD } from "./fixtures";
+import { INBOX, LONG_THREAD, MESSAGES, NOW, THREAD } from "./fixtures";
 
 const LIVE = { live: true };
 const noop = () => undefined;
@@ -15,20 +15,22 @@ const list = (state: ChatListState) => () => (
 	</ChatListProvider>
 );
 
-const thread = (conversation: typeof THREAD | null) => () => (
-	<ThreadProvider
-		value={{
-			actions: {
-				loadOlder: noop,
-				openHelp: noop,
-				send: () => Promise.resolve(true),
-			},
-			state: threadState(LIVE, conversation, MESSAGES),
-		}}
-	>
-		<ThreadScreen />
-	</ThreadProvider>
-);
+const thread =
+	(conversation: typeof THREAD | null, items = MESSAGES) =>
+	() => (
+		<ThreadProvider
+			value={{
+				actions: {
+					loadOlder: noop,
+					openHelp: noop,
+					send: () => Promise.resolve(true),
+				},
+				state: threadState(LIVE, conversation, items, NOW),
+			}}
+		>
+			<ThreadScreen />
+		</ThreadProvider>
+	);
 
 /** @public Found by `src/dev/discovered.ts` (`require.context`), which knip can't follow. */
 export const devStates: readonly DevState[] = [
@@ -56,6 +58,11 @@ export const devStates: readonly DevState[] = [
 		id: "thread",
 		Screen: thread(THREAD),
 		title: "A thread: an event, theirs and mine",
+	},
+	{
+		id: "thread-long",
+		Screen: thread(THREAD, LONG_THREAD),
+		title: "A thread over two days: groups, tails and big emoji",
 	},
 	{
 		id: "thread-gone",
