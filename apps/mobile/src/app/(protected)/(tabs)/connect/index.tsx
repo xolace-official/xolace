@@ -2,6 +2,9 @@ import { useLocalSearchParams } from "expo-router";
 import { useIsFocused } from "expo-router/react-navigation";
 import { useState } from "react";
 import { View } from "react-native";
+import { ChatListData } from "@/features/chat/list/chat-list-data";
+import { ChatListScreen } from "@/features/chat/list/chat-list-screen";
+import { CHAT_V1_MOUNTED } from "@/features/chat/mounted";
 import { ConnectData } from "@/features/connect/connect-data";
 import { ConnectScreen } from "@/features/connect/connect-screen";
 import { ConnectLettersCard } from "@/features/letters/connect/connect-card";
@@ -23,6 +26,13 @@ export default function ConnectRoute() {
 
 	if (!everFocused) {
 		return <View className="flex-1 bg-background" />;
+	}
+	if (CHAT_V1_MOUNTED) {
+		return (
+			<ChatListData>
+				<ChatListScreen />
+			</ChatListData>
+		);
 	}
 	return (
 		<ConnectData route={{ navToken: t, specialty, stepId, view }}>

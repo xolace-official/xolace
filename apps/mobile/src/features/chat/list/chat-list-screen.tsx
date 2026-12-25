@@ -1,0 +1,69 @@
+import { ActivityIndicator, FlatList, View } from "react-native";
+import { AppText } from "@/components/shared/app-text";
+import { EmptyState } from "@/components/shared/empty-state";
+import { Loading } from "@/components/shared/loading";
+import { PressScale } from "@/components/shared/press-scale";
+import { Image } from "@/components/shared/styled";
+import type { ChatRow } from "../chat-model";
+import { COPY } from "../copy";
+import { Holding } from "../holding";
+import { useChatListScreen } from "./chat-list-data";
+
+/** The tracer's plain list; variant D's replaces it (#1305). */
+export function ChatListScreen() {
+	const { state, actions } = useChatListScreen();
+	if (state.phase === "holding") {
+		return <Holding onHelp={actions.openHelp} />;
+	}
+	if (state.phase === "loading") {
+		return (
+			<View className="flex-1 justify-center bg-background">
+				<Loading>
+					<ActivityIndicator accessibilityLabel={COPY.loading} />
+				</Loading>
+			</View>
+		);
+	}
+	return (
+		<FlatList
+			className="flex-1 bg-background"
+			contentInsetAdjustmentBehavior="automatic"
+			data={state.rows}
+			keyExtractor={(row) => row.id}
+			ListEmptyComponent={
+				<EmptyState
+					body={COPY.empty.body}
+					className="pt-24"
+					title={COPY.empty.title}
+				/>
+			}
+			renderItem={({ item }) => (
+				<Row onPress={() => actions.open(item.id)} row={item} />
+			)}
+		/>
+	);
+}
+
+function Row({ row, onPress }: { row: ChatRow; onPress: () => void }) {
+	return (
+		<PressScale
+			accessibilityLabel={`${row.name}. ${row.preview}`}
+			accessibilityRole="button"
+			className="flex-row items-center gap-3 px-4 py-3"
+			onPress={onPress}
+			testID="chat-row"
+		>
+			<View className="size-13 overflow-hidden rounded-full bg-surface-secondary">
+				<Image className="size-full" source={row.avatarUrl} />
+			</View>
+			<View className="flex-1 gap-0.5">
+				<AppText numberOfLines={1} variant="body" weight="semibold">
+					{row.name}
+				</AppText>
+				<AppText color="muted" numberOfLines={1} variant="callout">
+					{row.preview}
+				</AppText>
+			</View>
+		</PressScale>
+	);
+}
