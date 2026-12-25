@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { View } from "react-native";
 import { AppText } from "@/components/shared/app-text";
+import { Card } from "@/components/shared/card";
 import { CareRow } from "@/components/shared/care-row";
 import { GlassButton } from "@/components/shared/glass-button";
 import { Icon, type IconName } from "@/components/shared/icon";
@@ -23,19 +24,12 @@ export function PrivateCard({ row }: { row: CardRow }) {
 /** Beside what they wrote: people to call or text now, and the help screen for everyone else. */
 function CrisisResources({ lines }: { lines: CrisisLine[] }) {
 	const { actions } = useThreadScreen();
-	const { body, reach, title } = COPY.card.resources;
+	const { body, title } = COPY.card.resources;
 	return (
 		<Frame care testID="card-crisis-resources" title={title}>
 			<AppText variant="callout">{body}</AppText>
 			{lines.map((line) => (
-				<CareRow
-					action={reach[line.how]}
-					glyph={line.how}
-					key={`${line.how} ${line.number}`}
-					onPress={() => actions.reach(line)}
-					sub={line.sub}
-					title={line.title}
-				/>
+				<Line key={`${line.title} ${line.sub}`} line={line} />
 			))}
 			<GlassButton
 				className="h-11 items-center justify-center px-5"
@@ -47,6 +41,29 @@ function CrisisResources({ lines }: { lines: CrisisLine[] }) {
 				</AppText>
 			</GlassButton>
 		</Frame>
+	);
+}
+
+/** With no number to open, it still says what to do. */
+function Line({ line: { reach, sub, title } }: { line: CrisisLine }) {
+	const { actions } = useThreadScreen();
+	return reach ? (
+		<CareRow
+			action={COPY.card.resources.reach[reach.how]}
+			glyph={reach.how}
+			onPress={() => actions.reach(reach)}
+			sub={sub}
+			title={title}
+		/>
+	) : (
+		<Card className="gap-0.5 px-4 py-3" flat radius={22}>
+			<AppText variant="subhead" weight="semibold">
+				{title}
+			</AppText>
+			<AppText color="muted" variant="footnote">
+				{sub}
+			</AppText>
+		</Card>
 	);
 }
 

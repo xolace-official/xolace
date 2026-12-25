@@ -442,29 +442,18 @@ describe("the composer", () => {
 });
 
 describe("a line on a crisis card", () => {
-	const HELPLINE = {
-		how: "call",
-		number: "0800-678-678",
-		sub: "Free, 24/7 · 0800-678-678",
-		title: "A helpline",
-	} as const;
-	const TEXT_LINE = {
-		how: "text",
-		number: "741741",
-		sub: "Text HOME to 741741",
-		title: "A text line",
-		word: "HOME",
-	} as const;
+	const HELPLINE = { how: "call", number: "0800-678-678" } as const;
+	const TEXT_LINE = { how: "text", number: "741741", word: "HOME" } as const;
 
 	it.each([
 		["ios", HELPLINE, "tel:0800-678-678"],
 		["ios", TEXT_LINE, "sms:741741&body=HOME"],
 		["android", TEXT_LINE, "sms:741741?body=HOME"],
 		["ios", { ...TEXT_LINE, word: undefined }, "sms:741741"],
-	] as const)("on %s, is opened by the phone", async (os, line, url) => {
+	] as const)("on %s, is opened by the phone", async (os, reach, url) => {
 		phone.os = os;
 		const thread = open();
-		await start(() => thread.result().actions.reach(line));
+		await start(() => thread.result().actions.reach(reach));
 		expect(phone.openURL).toHaveBeenCalledWith(url);
 		expect(phone.toast).not.toHaveBeenCalled();
 	});
@@ -472,10 +461,10 @@ describe("a line on a crisis card", () => {
 	it.each([
 		[HELPLINE, "This phone can't make calls."],
 		[TEXT_LINE, "This phone can't send texts."],
-	])("says so on a phone that can't", async (line, said) => {
+	])("says so on a phone that can't", async (reach, said) => {
 		phone.openURL.mockRejectedValue(new Error("No activity can take it"));
 		const thread = open();
-		await start(() => thread.result().actions.reach(line));
+		await start(() => thread.result().actions.reach(reach));
 		expect(phone.toast).toHaveBeenCalledWith(said);
 	});
 });

@@ -1,4 +1,7 @@
-import { COUNTRY_RESOURCES } from "@xolace/backend/convex/lib/crisisResources";
+import {
+	COUNTRY_RESOURCES,
+	type Resource,
+} from "@xolace/backend/convex/lib/crisisResources";
 import { describe, expect, it } from "vitest";
 import { chatListState, threadState } from "./chat-model";
 import {
@@ -84,34 +87,58 @@ describe("the thread", () => {
 		]);
 		expect(rows.at(-2)).toMatchObject({
 			lines: [
-				{ how: "call", number: "000-000-000", sub: "000-000-000" },
+				{ reach: { how: "call", number: "000-000-000" }, sub: "000-000-000" },
 				{
-					how: "text",
-					number: "000000",
+					reach: { how: "text", number: "000000", word: "HOME" },
 					sub: "Text HOME to 000000",
 					title: "A text line",
-					word: "HOME",
 				},
-				{ how: "call", number: "000", sub: "National emergency · 000" },
+				{
+					reach: { how: "call", number: "000" },
+					sub: "National emergency · 000",
+				},
 			],
 		});
 	});
 
-	it("can open every text line a country has", () => {
-		const texts = Object.values(COUNTRY_RESOURCES).flatMap(({ resources }) =>
-			resources.filter(({ type }) => type === "text")
-		);
+	const linesOf = (resources: Resource[]) => {
 		const row = rowsOf([
-			card(ACCEPTED, { kind: "crisis_resources", resources: texts }),
+			card(ACCEPTED, { kind: "crisis_resources", resources }),
 		]).at(-1);
-		expect(texts.length).toBeGreaterThan(0);
-		expect(row).toMatchObject({
-			lines: texts.map(({ value }) => ({
-				number: value.split(" ").at(-1),
-				sub: expect.stringContaining(value),
-			})),
-		});
+		return row?.kind === "crisis_resources" ? row.lines : [];
+	};
+
+	it("can open every line to call or text that a country has", () => {
+		const lines = linesOf(
+			Object.values(COUNTRY_RESOURCES).flatMap(({ resources }) => resources)
+		);
+		expect(lines.filter(({ reach }) => reach?.how === "text")).toHaveLength(5);
+		expect(lines.filter(({ reach }) => !reach)).toEqual([]);
 	});
+
+	it.each([
+		["phone", "116 123", { how: "call", number: "116123" }],
+		["phone", "+44 (0)20 7946 0000", { how: "call", number: "+4402079460000" }],
+		["phone", "Ask for the crisis team", undefined],
+		["phone", "116-123 or 999", undefined],
+		["phone", "", undefined],
+		["text", "Text 0477 131 114", { how: "text", number: "0477131114" }],
+		["text", "SMS HOME to 741741", undefined],
+		["text", "Text HOME to 741741, any time", undefined],
+		["text", "Text us", undefined],
+	] as const)(
+		"shows a %s line that says %j, with a button only when it has a number",
+		(type, value, reach) => {
+			const line = {
+				label: "A line",
+				priority: 1,
+				source: "crisis_line",
+				type,
+				value,
+			} as const;
+			expect(linesOf([line])).toEqual([{ reach, sub: value, title: "A line" }]);
+		}
+	);
 
 	it("opens no day for a card given after midnight", () => {
 		const late = message(2, true, "late", at(1, 23, 59));

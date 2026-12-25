@@ -25,11 +25,11 @@ import {
 } from "./outgoing";
 import { reasonText, refusalOf } from "./refusal";
 import type { ThreadScreenData } from "./thread-data";
-import type { CrisisLine } from "./timeline/card-row";
+import type { Reach } from "./timeline/card-row";
 import { useItems } from "./use-items";
 import { useOutcomes } from "./use-outcomes";
 
-function urlFor({ how, number, word }: CrisisLine): string {
+function urlFor({ how, number, word }: Reach): string {
 	if (how === "call") {
 		return `tel:${number}`;
 	}
@@ -104,12 +104,12 @@ export function useThread(linkId: string): ThreadScreenData {
 			deleteNotSent: deleteRefused,
 			loadOlder,
 			openHelp: () => router.push("/crisis-resources"),
-			reach: async (line) => {
+			reach: async (reach) => {
 				try {
 					// No `canOpenURL` first: Android 11+ would refuse a line it can open.
-					await Linking.openURL(urlFor(line));
+					await Linking.openURL(urlFor(reach));
 				} catch {
-					toast(COPY.card.cant[line.how]);
+					toast(COPY.card.cant[reach.how]);
 				}
 			},
 			send,
