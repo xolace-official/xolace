@@ -48,10 +48,11 @@ const HEARD_WITHIN_MS = 50;
 const LAST_WORD = /\S+$/;
 
 /**
- * Whether a change just after Send corrects the message: only its last word differs, and most of
- * that word's letters stay. A key pressed at once adds to the message, or stands alone if the field
- * had cleared, and taken for a correction it would replace the message. So when in doubt, it isn't
- * one, not even a last letter added ("becaus" to "because").
+ * Whether a change just after Send corrects the message: only its last word differs. A key pressed
+ * at once adds to the message, or stands alone if the field had cleared, and taken for a correction
+ * it would replace the message. Neither can still hold the earlier words before a different last
+ * one. With no earlier word to tell by, most of the letters must stay, so "u" to "you" is missed.
+ * When in doubt, it isn't one, not even a last letter added ("becaus" to "because").
  */
 function isCorrection(message: string, next: string): boolean {
 	const lastWord = message.search(LAST_WORD);
@@ -59,9 +60,12 @@ function isCorrection(message: string, next: string): boolean {
 	if (lastWord < 0 || next.startsWith(message) || !next.startsWith(start)) {
 		return false;
 	}
-	const was = [...message.slice(lastWord).toLowerCase()];
-	const now = [...next.slice(lastWord).toLowerCase()];
-	if (start === "" && now.length < 2) {
+	if (start !== "") {
+		return next.length > start.length;
+	}
+	const was = [...message.toLowerCase()];
+	const now = [...next.toLowerCase()];
+	if (now.length < 2) {
 		return false;
 	}
 	const spare = [...was];
