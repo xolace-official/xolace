@@ -8,6 +8,9 @@ import { ThreadScreen } from "../thread/thread-screen";
 import {
 	at,
 	CHECKED,
+	FOR_XOLACER,
+	IN_CRISIS,
+	IN_CRISIS_NO_LINES,
 	INBOX,
 	LONG_THREAD,
 	MESSAGES,
@@ -35,6 +38,7 @@ const thread =
 		<ThreadProvider
 			value={{
 				actions: {
+					call: noop,
 					copy: noop,
 					deleteNotSent: noop,
 					loadOlder: noop,
@@ -89,6 +93,21 @@ export const devStates: readonly DevState[] = [
 		id: "thread-checked",
 		Screen: thread(THREAD, CHECKED),
 		title: "One message blocked by the check, with Edit, and one being checked",
+	},
+	{
+		id: "thread-crisis",
+		Screen: thread(THREAD, IN_CRISIS),
+		title: "The card with help lines, for someone in crisis",
+	},
+	{
+		id: "thread-crisis-no-lines",
+		Screen: thread(THREAD, IN_CRISIS_NO_LINES),
+		title: "The same card where we know no lines for their country",
+	},
+	{
+		id: "thread-crisis-guide",
+		Screen: thread(THREAD, FOR_XOLACER),
+		title: "The Xolacer's card: how to respond to a crisis",
 	},
 	{
 		id: "thread-restricted",

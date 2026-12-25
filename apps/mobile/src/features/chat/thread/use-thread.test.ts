@@ -10,6 +10,7 @@ const phone = vi.hoisted(() => ({
 	announce: vi.fn(),
 	capture: vi.fn(),
 	copy: vi.fn(),
+	dial: vi.fn(),
 	offline: false,
 	send: vi.fn(),
 	tap: vi.fn(),
@@ -33,6 +34,9 @@ vi.mock("convex/react", () => ({
 		getFunctionName(query).endsWith("status")
 			? { live: true }
 			: { ...THREAD, composer: server.composer },
+}));
+vi.mock("react-native", () => ({
+	Linking: { openURL: phone.dial },
 }));
 vi.mock("expo-clipboard", () => ({ setStringAsync: phone.copy }));
 vi.mock("expo-router", () => ({ useRouter: () => ({ push: vi.fn() }) }));
@@ -426,5 +430,18 @@ describe("the composer", () => {
 		expect(
 			closedFor({ state: "restricted", text: "Not now.", until: at(0, 23, 15) })
 		).toMatch(UNTIL);
+	});
+});
+
+describe("a call from a crisis card", () => {
+	it("rings the line, and says so on a phone that can't", async () => {
+		const thread = open();
+		await start(() => thread.result().actions.call("0800 678 678"));
+		expect(phone.dial).toHaveBeenCalledWith("tel:0800 678 678");
+		expect(phone.toast).not.toHaveBeenCalled();
+
+		phone.dial.mockRejectedValue(new Error("No activity can take it"));
+		await start(() => thread.result().actions.call("0800 678 678"));
+		expect(phone.toast).toHaveBeenCalledWith("This phone can't make calls.");
 	});
 });

@@ -3,6 +3,8 @@ import { chatListState, threadState } from "./chat-model";
 import {
 	ACCEPTED,
 	at,
+	card,
+	IN_CRISIS,
 	INBOX,
 	MESSAGES,
 	message,
@@ -70,6 +72,49 @@ describe("the thread", () => {
 		});
 	});
 
+	it("puts a private card after the message it is about, with the lines to call", () => {
+		const rows = rowsOf(IN_CRISIS);
+		expect(
+			rows.slice(-3).map((row) => ("text" in row ? row.text : row.kind))
+		).toEqual([
+			"I don't think I can do tonight.",
+			"crisis_resources",
+			"I'm here with you.",
+		]);
+		// What can't be called is a tap away, under Get help now.
+		expect(rows.at(-2)).toMatchObject({
+			lines: [
+				{ number: "000-000-000", title: "A helpline" },
+				{ number: "000", sub: "National emergency", title: "Emergency" },
+			],
+		});
+	});
+
+	it("opens no day for a card given after midnight", () => {
+		const late = message(2, true, "late", at(1, 23, 59));
+		const reply = message(3, false, "reply", at(1, 23, 59));
+		const guide = card(late, { kind: "xolacer_crisis_guide" }, at(0, 0));
+		const rows = rowsOf([reply, guide, late]);
+		expect(rows.map((row) => row.kind)).toEqual([
+			"day",
+			"message",
+			"xolacer_crisis_guide",
+			"message",
+		]);
+	});
+
+	it("shows a card this build doesn't know as its fallback text", () => {
+		const later = {
+			...card(ACCEPTED, { kind: "xolacer_crisis_guide" }),
+			card: { kind: "safety_tips" },
+			fallbackText: "Some tips for staying safe",
+		} as unknown as TimelineItem;
+		expect(rowsOf([later]).at(-1)).toMatchObject({
+			kind: "note",
+			text: "Some tips for staying safe",
+		});
+	});
+
 	it("reads down the page, oldest first, under the day it was said", () => {
 		const rows = rowsOf([
 			message(4, true, "today", at(0, 9)),
@@ -77,7 +122,9 @@ describe("the thread", () => {
 			message(2, false, "the day before", at(2, 22)),
 		]);
 		expect(
-			rows.map((row) => (row.kind === "day" ? row.label : row.text))
+			rows.map((row) =>
+				"label" in row ? row.label : "text" in row && row.text
+			)
 		).toEqual([
 			expect.stringContaining("22"),
 			"the day before",

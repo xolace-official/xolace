@@ -5,6 +5,8 @@ import { useThread } from "./use-thread";
 
 export interface ThreadScreenData {
 	actions: {
+		/** Rings a number from a card. */
+		call: (number: string) => void;
 		copy: (text: string) => void;
 		/** `id` is its row's. */
 		deleteNotSent: (id: string) => void;

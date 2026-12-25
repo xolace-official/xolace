@@ -5,6 +5,7 @@ import { randomUUID } from "expo-crypto";
 import { useRouter } from "expo-router";
 import { usePostHog } from "posthog-react-native";
 import { useLayoutEffect, useRef } from "react";
+import { Linking } from "react-native";
 import { toast } from "@/components/shared/toast";
 import { announce } from "@/lib/announce";
 import { useOffline } from "@/lib/connection/use-connection";
@@ -86,6 +87,13 @@ export function useThread(linkId: string): ThreadScreenData {
 
 	return {
 		actions: {
+			call: async (number) => {
+				try {
+					await Linking.openURL(`tel:${number}`);
+				} catch {
+					toast(COPY.card.noDialer);
+				}
+			},
 			copy: async (text) => {
 				await setStringAsync(text);
 				toast(COPY.notSent.copied);

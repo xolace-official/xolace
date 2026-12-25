@@ -3,6 +3,7 @@ import { COPY } from "../../copy";
 import { itemText, type TimelineItem } from "../../item-text";
 import type { Outgoing } from "../outgoing";
 import { reasonText } from "../refusal";
+import { type CardRow, cardRow } from "./card-row";
 
 export interface MessageRow {
 	/** One to three emoji and nothing else: drawn large, with no bubble. */
@@ -27,8 +28,9 @@ export interface MessageRow {
 
 export type TimelineRow =
 	| { id: string; kind: "day"; label: string }
-	/** A card or a timeline event: something that happened, not something said. */
+	/** A timeline event, or a card this build doesn't know. */
 	| { id: string; kind: "note"; text: string }
+	| CardRow
 	| MessageRow;
 
 const GROUP_GAP_MS = 3 * 60_000;
@@ -80,7 +82,7 @@ interface Entry {
 
 /**
  * Oldest first: a refused message keeps its place, and one on its way is the newest, with
- * everything that left after it.
+ * everything that left after it. A private card shares its message's `seq`, and stays after it.
  */
 function inOrder(items: TimelineItem[], outgoing: Outgoing[]): Entry[] {
 	const arrived = new Set(items.map((item) => item.clientId));
@@ -93,7 +95,7 @@ function inOrder(items: TimelineItem[], outgoing: Outgoing[]): Entry[] {
 	const leaving = waiting.findIndex(({ refusal }) => !refusal);
 	const placed = leaving < 0 ? entries.length : leaving;
 	const settled: Entry[] = [
-		...items.map((item) => ({ item })),
+		...items.map((item) => ({ item })).reverse(),
 		...entries.slice(0, placed),
 	].sort((a, b) => a.item.seq - b.item.seq);
 	return [...settled, ...entries.slice(placed)];
@@ -154,8 +156,17 @@ export function timelineRows(
 						text,
 						time: clockTime(item.createdAt),
 					}
-				: { id: item.itemId, kind: "note", text };
-		if (before && sameDay(before.item, item)) {
+				: (cardRow(item) ?? { id: item.itemId, kind: "note", text });
+		// A card goes with the message it is about, though it may be given after midnight.
+		if (item.type === "card") {
+			return [row];
+		}
+		let above = index - 1;
+		while (down[above]?.item.type === "card") {
+			above -= 1;
+		}
+		const last = down[above];
+		if (last && sameDay(last.item, item)) {
 			return [row];
 		}
 		const day = dayOf(item);
