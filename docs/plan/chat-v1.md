@@ -376,7 +376,8 @@ Three checks in parallel; each reports through an internal mutation as it lands:
 
 - **The contact regex** (`lib/contactPatterns.ts`, already shared with letters). It blocks
   at once, with two exceptions in chat (`chat/moderation/contact.ts`). A helpline listed in
-  `lib/crisisResources.ts` passes, however it is written; any other number blocks. A mention
+  `lib/crisisResources.ts` passes, however it is written, if no other digit is written
+  against it; any other number blocks. A mention
   of Instagram with no handle or link waits for the Decisions API, and goes out only when
   the contact question's score is 0.15 or less. Letters block on all of them.
 - **OpenAI's moderation endpoint.** Blocks on `sexual/minors` above its threshold, and on

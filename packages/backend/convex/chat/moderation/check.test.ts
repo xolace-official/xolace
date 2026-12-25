@@ -3,6 +3,7 @@ import type { FunctionReturnType } from "convex/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../../_generated/api";
 import type { Id } from "../../_generated/dataModel";
+import { UK_HELPLINE } from "../../lib/crisisResources.helpers";
 import { openChat } from "../../test/fixtures.helpers";
 import type { SeededUser } from "../../test/harness.helpers";
 import { aggregatesMock, rateLimiterMock } from "../../test/mocks.helpers";
@@ -529,8 +530,8 @@ describe("a mention of Instagram", () => {
 	});
 
 	it.each([
-		["a number", "Try this helpline: 024 412 3456", "blocked"],
-		["a listed helpline", "Try this helpline: 0800 689 5652", "released"],
+		["a number", "Try this helpline: 202 555 0147", "blocked"],
+		["a listed helpline", `Try this helpline: ${UK_HELPLINE}`, "released"],
 	])(
 		"isn't judged like %s, which the Decisions API can't clear or hold",
 		async (_, text, state) => {
@@ -575,9 +576,9 @@ describe("a mention of Instagram", () => {
 
 	it.each([
 		[MENTION, "blocked"],
-		["Call 024 412 3456", "blocked"],
+		["Call 202 555 0147", "blocked"],
 		["I'm @quiet.river", "blocked"],
-		["Call 0800 689 5652", "released"],
+		[`Call ${UK_HELPLINE}`, "released"],
 		["Hi", "released"],
 	])("whose checks were lost, %s: is %s", async (text, state) => {
 		const chat = await openChat();
@@ -604,7 +605,11 @@ describe("a mention of Instagram", () => {
 	it("isn't held to a doubt that a message without one goes out with", async () => {
 		openai.decisions.answers = { contact_details: 0.4 };
 		const chat = await openChat();
-		await send(chat.seeker, chat, "Call 0800 689 5652, or talk to your sister");
+		await send(
+			chat.seeker,
+			chat,
+			`Call ${UK_HELPLINE}, or talk to your sister`
+		);
 		await pass(310);
 		expect(await messagesFor(chat.xolacer, chat)).toHaveLength(1);
 	});
@@ -672,7 +677,7 @@ describe("someone in crisis", () => {
 	it("is still blocked for the contact details in the message", async () => {
 		openai.decisions.answers = { contact_details: 0.95, crisis: 0.99 };
 		const chat = await openChat();
-		await send(chat.seeker, chat, "I took the pills, call me on 024 412 3456");
+		await send(chat.seeker, chat, "I took the pills, call me on 202 555 0147");
 		await pass(310);
 		expect(await messagesFor(chat.seeker, chat)).toMatchObject([
 			{ blocked: "contact_details" },

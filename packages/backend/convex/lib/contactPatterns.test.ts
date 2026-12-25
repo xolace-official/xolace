@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { contactLeakIn, contactsIn, urlIn } from "./contactPatterns";
+import { UK_HELPLINE } from "./crisisResources.helpers";
 
 describe("contactLeakIn", () => {
 	it.each([
@@ -14,7 +15,7 @@ describe("contactLeakIn", () => {
 	});
 
 	it.each([
-		["a listed helpline", "call 0800 689 5652"],
+		["a listed helpline", `call ${UK_HELPLINE}`],
 		["Instagram, only mentioned", "I saw it on Instagram"],
 	])("still finds %s in a letter: only chat judges those", (_label, text) => {
 		expect(contactLeakIn(text)).toBe(true);

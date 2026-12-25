@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { COUNTRY_RESOURCES } from "../../lib/crisisResources";
+import { contactLeakIn } from "../../lib/contactPatterns";
+import { LISTED_NUMBERS, UK_HELPLINE } from "../../lib/crisisResources.helpers";
 import { contactIn } from "./contact";
 
-const LISTED_NUMBER = /\+?\d[\d-]+\d/g;
+const DIGIT_PAIR = /(\d\d)(?=\d)/g;
+const NOT_DIGITS = /\D/g;
+const [AREA, FIRST, LAST] = UK_HELPLINE.split(" ");
 
 describe("contactIn", () => {
 	it.each([
@@ -13,11 +16,11 @@ describe("contactIn", () => {
 		["Instagram with a handle", "I'm @amara.k on Instagram"],
 		["Instagram with a link", "instagram.com/amara.k"],
 		["Instagram beside another app", "Instagram or Telegram?"],
-		["a phone number with a handle", "024 412 3456, or @quiet.river"],
-		["a handle made of digits", "find @0244123456"],
-		["a phone number", "024 412 3456"],
-		["a helpline that isn't listed", "Ring 0800 555 0123, it's free"],
-		["a phone number beside Instagram", "Instagram, or 024 412 3456"],
+		["a phone number with a handle", "202 555 0147, or @quiet.river"],
+		["a handle made of digits", "find @2025550147"],
+		["a phone number", "202 555 0147"],
+		["a helpline that isn't listed", "Ring 202 555 0123, it's free"],
+		["a phone number beside Instagram", "Instagram, or 202 555 0147"],
 	])("is sure of %s", (_, text) => {
 		expect(contactIn(text)).toBe("sure");
 	});
@@ -25,52 +28,69 @@ describe("contactIn", () => {
 	it.each([
 		["Instagram, mentioned", "I saw it on Instagram"],
 		["Instagram, with a name", "I'm amara.k on insta"],
-		["Instagram beside a listed helpline", "On Instagram: 0800 689 5652"],
+		["Instagram beside a listed helpline", `On Instagram: ${UK_HELPLINE}`],
 	])("leaves %s to be judged by its meaning", (_, text) => {
 		expect(contactIn(text)).toBe("unclear");
 	});
 
 	it.each([
-		["as listed", "0800-689-5652"],
-		["with spaces", "0800 689 5652"],
-		["with no spaces", "08006895652"],
-		["grouped otherwise", "(080) 0689.5652"],
-		["from abroad", "+44 800 689 5652"],
-		["from abroad, with its first 0", "+44 (0)800 689 5652"],
-		["dialled from abroad", "0044 800 689 5652"],
-		["before other digits", "0800 689 5652 (24/7)"],
-		["named only in another line's note", "0800 111 0222"],
-		["twice", "0800 689 5652 0800 689 5652"],
+		["with spaces", UK_HELPLINE],
+		["with no spaces", `${AREA}${FIRST}${LAST}`],
+		["grouped otherwise", `(${AREA}${FIRST}).${LAST}`],
+		["from abroad", `+44 800 ${FIRST} ${LAST}`],
+		["from abroad, with its first 0", `+44 (0)800 ${FIRST} ${LAST}`],
+		["dialled from abroad", `0044 800 ${FIRST} ${LAST}`],
+		["with its hours", `${UK_HELPLINE} (24/7)`],
+		["twice", `${UK_HELPLINE} ${UK_HELPLINE}`],
 	])("lets a listed helpline through, %s", (_, number) => {
 		expect(contactIn(`You can call ${number}.`)).toBe("none");
 	});
 
 	it("lets every listed number through, as it is listed", () => {
-		const numbers = Object.values(COUNTRY_RESOURCES)
-			.flatMap(({ resources }) =>
-				resources.filter(({ type }) => type !== "url")
-			)
-			.flatMap(({ description = "", value }) =>
-				`${value} ${description}`.match(LISTED_NUMBER)
-			);
-		expect(numbers.length).toBeGreaterThan(50);
+		expect(LISTED_NUMBERS.length).toBeGreaterThan(50);
 		expect(
-			numbers.filter((number) => number && contactIn(number) !== "none")
+			LISTED_NUMBERS.filter((number) => contactIn(number) !== "none")
 		).toEqual([]);
 	});
 
-	it.each([
-		["after it", "0800 689 5652 024 412 3456"],
-		["apart from it", "0800 689 5652, or me on 024 412 3456"],
-		["around it", "024 0800 689 5652 412 3456"],
-		["made by changing its last digit", "0800 689 5653"],
-		["made by adding to it", "0800 689 56521"],
-	])("still sees another number %s", (_, text) => {
-		expect(contactIn(text)).toBe("sure");
+	it("takes no listed number, short or long, for one with more digits around it", () => {
+		const codes = ["1", "27", "33", "44", "49", "61", "233", "234", "254"];
+		const prefixes = codes.flatMap((code) => [
+			`+${code} `,
+			`+${code} 0`,
+			`+${code} (0)`,
+			`00${code} `,
+			`00${code}0`,
+			code,
+		]);
+		const missed = LISTED_NUMBERS.flatMap((listed) => {
+			const digits = listed.replace(NOT_DIGITS, "");
+			return [listed, digits, digits.replace(DIGIT_PAIR, "$1 ")];
+		})
+			.flatMap((number) =>
+				["", "0", ...prefixes].map((prefix) => prefix + number)
+			)
+			.flatMap((number) => [
+				`${number}7`,
+				`${number} 7`,
+				`${number}1234`,
+				`${number} 12 34`,
+				// A + starts a number, so digits before it are no part of it.
+				...(number.includes("+")
+					? []
+					: [`7${number}`, `7 ${number}`, `12 34 ${number}`]),
+			])
+			.filter((text) => contactLeakIn(text) && contactIn(text) !== "sure");
+		expect(missed.slice(0, 20)).toEqual([]);
 	});
 
-	it("doesn't take a short line inside a longer number for the line", () => {
-		expect(contactIn("024 988 1234")).toBe("sure");
+	it.each([
+		["after it", `${UK_HELPLINE} 202 555 0147`],
+		["apart from it", `${UK_HELPLINE}, or me on 202 555 0147`],
+		["around it", `202 ${UK_HELPLINE} 555 0147`],
+		["before its hours", "202 555 0147 24/7"],
+	])("still sees another number %s", (_, text) => {
+		expect(contactIn(text)).toBe("sure");
 	});
 
 	it("finds nothing in ordinary words", () => {
