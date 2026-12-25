@@ -459,9 +459,9 @@ details in the same message still do (ADR 0017).
 - **Read receipts** (`chat/receipts.ts`): iMessage-style, under your latest read message,
   drawn as check marks (§8.2). On by default. Turning yours off hides your read position from
   others and theirs from you. The server decides, and never says which of the two has them
-  off. A read made with receipts off is never told, even once they are on again: the ticks
-  move the next time that person reads. After a block they stay where they were. Unread
-  counts and the badge don't depend on any of this.
+  off. Turning them on again tells nothing by itself: what someone read with
+  them off is told once they have that chat open again. After a block they stay where they
+  were. Unread counts and the badge don't depend on any of this.
 - **Typing** (`chat/typing.ts`): "typing…" in the thread's header subtitle, a bubble at the
   end of the list, and the Connect row's preview. It shows only where both people can send,
   and ends as a message is sent, held or not. The client hides it `leftMs` after a new

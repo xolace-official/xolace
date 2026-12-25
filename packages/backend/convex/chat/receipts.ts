@@ -7,8 +7,8 @@ import { receiptOf } from "./core/unread";
 /**
  * Read receipts are reciprocal: with either person's off, neither learns what the other
  * read. That is decided here, on the server, and an answer never says which of the two has
- * them off. A read made with them off stays private for good (`receiptOrdinal`): turning
- * them on again tells only what is read from then on.
+ * them off. Turning them on again tells nothing by itself: a read made with them off
+ * (past `receiptOrdinal`) is told once that person has the chat open again.
  */
 
 /** Whether this person gives read receipts, and so may see others'. On until they turn it off. */

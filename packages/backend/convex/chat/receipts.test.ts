@@ -154,7 +154,7 @@ describe("read receipts", () => {
 		expect(await readOf(seeker, chat)).not.toContain(held);
 	});
 
-	it("never tell afterwards what was read while they were off", async () => {
+	it("tell nothing read while they were off until it is seen with them on", async () => {
 		const chat = await openChat();
 		const { seeker, xolacer } = chat;
 		const known = await say(seeker, chat);

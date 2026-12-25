@@ -34,7 +34,7 @@ export const PRIVACY_COPY = {
 		"Set a passcode on your phone to use the app lock. Xolace uses your phone’s own lock.",
 	chat: "Chat",
 	chatNote:
-		"On: the people you chat with see when you’ve read their messages, and you see when they’ve read yours. Off hides both. What you read while it’s off stays private if you turn it on again.",
+		"On: the people you chat with see when you’ve read their messages, and you see when they’ve read yours. Off hides both.",
 	chatRow: "Read receipts",
 	copy: "Get a copy of my data",
 	copyUrl: "mailto:privacy@xolaceinc.com?subject=A%20copy%20of%20my%20data",
