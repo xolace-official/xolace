@@ -147,6 +147,7 @@ export function timelineRows(
 	offline: boolean
 ): TimelineRow[] {
 	const down = inOrder(items, outgoing);
+	const headed = new Set<number>();
 	return down.flatMap((entry, index) => {
 		const { item, notSent } = entry;
 		const before = down[index - 1];
@@ -175,8 +176,15 @@ export function timelineRows(
 			return [row];
 		}
 		const day = dayOf(item);
+		// A day shows twice when one of yours from before midnight is still leaving after theirs.
+		const again = headed.has(day.getTime()) ? `-${row.id}` : "";
+		headed.add(day.getTime());
 		return [
-			{ id: `day-${day.getTime()}`, kind: "day", label: dayLabel(day, now) },
+			{
+				id: `day-${day.getTime()}${again}`,
+				kind: "day",
+				label: dayLabel(day, now),
+			},
 			row,
 		];
 	});

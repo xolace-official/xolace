@@ -1,6 +1,6 @@
 import type { BlockedMessage } from "./blocked-edit";
 import { type Change, CLEAR_TAKES_MS } from "./change";
-import { NOTHING_PUT, putAhead, withPutBack } from "./put-back";
+import { followed, NOTHING_PUT, putAhead, withPutBack } from "./put-back";
 
 /** The last send, and when its text was cleared from the field. */
 export interface Sent {
@@ -101,6 +101,7 @@ export function plainDraft(corrects: boolean) {
 					? NOTHING_SENT
 					: { clearedAt: performance.now(), sent: last.sent };
 			held = withPutBack(put, { madeAt: made.madeAt, text: left });
+			put = followed(put, held);
 			return held;
 		},
 		/** Puts a message back to edit, and gives what belongs in the field. */

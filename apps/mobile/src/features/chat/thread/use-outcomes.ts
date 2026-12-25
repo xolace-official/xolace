@@ -17,11 +17,16 @@ export function useOutcomes(
 	const checking = useRef(new Set<string>());
 	/** The oldest message loaded so far: a card from before it came with older messages. */
 	const loadedFrom = useRef(Number.POSITIVE_INFINITY);
+	/** Messages and cards already told of, so a later update doesn't tell of them again. */
 	const told = useRef(new Set<string>());
 	// biome-ignore lint/plugin/no-unreasoned-effect: a haptic and an announcement when the server settles a message.
 	useEffect(() => {
 		// Settled fast, a message is never seen pending: only leaving, then sent or blocked.
-		for (const { clientId } of outgoing) {
+		// It can still be leaving once it is settled, until the send itself is answered.
+		const leaving = outgoing.filter(
+			({ clientId }) => !told.current.has(clientId)
+		);
+		for (const { clientId } of leaving) {
 			checking.current.add(clientId);
 		}
 		for (const { blocked, clientId, itemId, mine, state } of items ?? []) {
@@ -29,6 +34,7 @@ export function useOutcomes(
 			if (mine && state === "pending") {
 				checking.current.add(key);
 			} else if (checking.current.delete(key)) {
+				told.current.add(key);
 				if (blocked) {
 					announce(COPY.blocked.spoken(blocked.text));
 				} else {
