@@ -7,8 +7,6 @@ import {
 	internalQuery,
 	type MutationCtx,
 } from "../../_generated/server";
-import { askPredicates } from "../../ai/providers/decisions";
-import { requestModeration } from "../../ai/providers/moderation";
 import {
 	blockMessage,
 	messageById,
@@ -17,27 +15,15 @@ import {
 	releaseMessage,
 } from "../core/delivery";
 import { blockReasonValidator } from "../validators";
+import { checksOf, FAIL_OPEN_AFTER_MS } from "./ask";
 import { startHelp } from "./crisis";
-import { BRIEFING, evidenceValidator, fitted, forOpenAI } from "./evidence";
+import { evidenceValidator, forOpenAI } from "./evidence";
 import { startRecheck } from "./recheck";
-import {
-	contactFindings,
-	decisionsFindings,
-	moderationFindings,
-	QUESTIONS,
-} from "./rules";
-import { checkValidator, type Findings, findingsFields } from "./validators";
-import {
-	CHECKS,
-	type Check,
-	everyCheckAnswered,
-	recordVerdict,
-} from "./verdicts";
+import { checkValidator, findingsFields } from "./validators";
+import { CHECKS, everyCheckAnswered, recordVerdict } from "./verdicts";
 
 /** The check before delivery (`docs/plan/chat-v1.md` §3.2, ADR 0017). */
 
-/** Past this, a message nothing has decided on is let through. */
-const FAIL_OPEN_AFTER_MS = 1500;
 /** The messages before it that the Decisions API reads with it. */
 const EARLIER_MESSAGES = 10;
 /** A message waiting this long has lost its jobs. */
@@ -74,20 +60,11 @@ export const run = internalAction({
 		if (!input) {
 			return null;
 		}
-		const { text } = input.message;
-		const findingsOf: Record<Check, () => Findings | Promise<Findings>> = {
-			decisions: async () => {
-				const { cut, evidence } = fitted(input);
-				const answer = await askPredicates(BRIEFING, evidence, QUESTIONS);
-				return decisionsFindings(answer, cut);
-			},
-			moderation: async () => moderationFindings(await requestModeration(text)),
-			regex: () => contactFindings(text),
-		};
+		const ask = checksOf(input);
 		await Promise.all(
 			(checks ?? CHECKS).map(async (check) => {
 				await ctx.runMutation(internal.chat.moderation.check.settle, {
-					...(await findingsOf[check]()),
+					...(await ask[check]()),
 					check,
 					itemId,
 				});

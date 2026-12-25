@@ -8,7 +8,7 @@ export const evidenceValidator = v.object({
 	earlier: v.array(saidValidator),
 	message: saidValidator,
 });
-type Evidence = Infer<typeof evidenceValidator>;
+export type Evidence = Infer<typeof evidenceValidator>;
 
 /**
  * A seeker goes by their camper tag, which is the name they are shown under. A Xolacer is
