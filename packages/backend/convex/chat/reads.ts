@@ -120,12 +120,15 @@ export const inbox = query({
 	returns: v.array(inboxRowValidator),
 });
 
-/** The number for the app icon and Connect's tab. */
+/**
+ * The number for the app icon and Connect's tab. With `except`, the chat they are reading, it
+ * is the one on that chat's back button.
+ */
 export const badge = query({
-	args: {},
-	handler: async (ctx) => {
+	args: { except: v.optional(v.id("chat_conversations")) },
+	handler: async (ctx, { except }) => {
 		const { profile } = await requireChat(ctx);
-		return { unread: await unreadInAll(ctx, profile._id) };
+		return { unread: await unreadInAll(ctx, profile._id, except) };
 	},
 	returns: v.object({ unread: v.number() }),
 });

@@ -556,6 +556,21 @@ describe("the badge", () => {
 		expect(await badgeFor(xolacer)).toBe(1);
 	});
 
+	it("can leave out the chat being read, for the number on its back button", async () => {
+		const chat = await openChat();
+		const { root, seeker, xolacer } = chat;
+		const wren = await asNewUser(3, root);
+		await becomeXolacer(wren);
+		const other = await openChat({ seeker, xolacer: wren });
+		await say(xolacer, chat);
+		await say(xolacer, chat);
+		await say(wren, other);
+		const badge = await seeker.t.query(api.chat.reads.badge, {
+			except: chat.conversationId,
+		});
+		expect(badge.unread).toBe(1);
+	});
+
 	it.each([
 		["has left", { state: "left" }],
 		["may no longer read", { access: "none" }],
