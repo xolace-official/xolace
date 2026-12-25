@@ -5,7 +5,7 @@ import type { AgeSubject } from "../age/status";
 import { requireAuth } from "../lib/auth";
 import { clientNow, queryNowArg } from "../lib/queryClock";
 import { memoryAccess } from "../memory/gate";
-import { xolacerOpenTo } from "../xolacerChat";
+import { xolacerOpenTo } from "../xolacers/read";
 import { contentAvailable } from "./content";
 import { delistingOf } from "./delist";
 import { howItsGoing, howItsGoingValidator } from "./howItsGoing";
