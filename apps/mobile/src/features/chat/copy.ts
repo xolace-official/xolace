@@ -1,8 +1,10 @@
+import { ERROR_CODES } from "@xolace/backend/shared";
+
 export const COPY = {
 	composer: {
+		closed: "You can't send messages here.",
 		field: "Message",
 		send: "Send",
-		sendFailed: "Couldn't send that. Try again.",
 	},
 	day: { today: "Today", yesterday: "Yesterday" },
 	empty: {
@@ -24,6 +26,28 @@ export const COPY = {
 		title: "Chat is moving in",
 	},
 	loading: "Loading",
+	notSent: {
+		copied: "Copied",
+		copy: "Copy",
+		delete: "Delete",
+		label: "Not sent",
+		reasons: {
+			[ERROR_CODES.chatBanned]: "Chat is no longer available on your account.",
+			// The same as ended: it never says that someone blocked.
+			[ERROR_CODES.chatBlocked]: "This chat has ended.",
+			[ERROR_CODES.chatEnded]: "This chat has ended.",
+			[ERROR_CODES.chatLocked]: "Xolace has stopped messages in this chat.",
+			[ERROR_CODES.chatNotLive]: "Chat isn't available right now.",
+			[ERROR_CODES.chatReadOnly]: "You can read here, but not write.",
+			[ERROR_CODES.chatResting]: "This chat is resting.",
+			[ERROR_CODES.chatRestricted]: "You can't send messages right now.",
+			[ERROR_CODES.chatTooLong]: "It's longer than 4,000 characters.",
+			other: "Something went wrong.",
+			[ERROR_CODES.rateLimited]: "You sent messages too fast.",
+		},
+		spoken: (reason: string) => `Not sent. ${reason}`,
+	},
+	restrictedUntil: (when: string) => `You can't send messages until ${when}.`,
 	someone: "Someone",
 	/** A message as a screen reader says it. `name` is null for your own. */
 	spoken: (name: string | null, text: string, time: string) =>

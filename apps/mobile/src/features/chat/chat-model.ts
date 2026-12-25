@@ -2,6 +2,8 @@ import type { api } from "@xolace/backend/api";
 import type { FunctionReturnType } from "convex/server";
 import { COPY } from "./copy";
 import { itemText, type TimelineItem } from "./item-text";
+import type { Outgoing } from "./thread/outgoing";
+import { restrictedUntil } from "./thread/refusal";
 import { type TimelineRow, timelineRows } from "./thread/timeline/rows";
 
 type Reads = typeof api.chat.reads;
@@ -29,7 +31,8 @@ export type ThreadState =
 	| { phase: "gone" }
 	| {
 			avatarUrl?: string;
-			canSend: boolean;
+			/** Why there is no composer. Absent while they can send. */
+			closed?: string;
 			name: string;
 			phase: "ready";
 			/** Oldest first. */
@@ -68,11 +71,26 @@ export function chatListState(
 	};
 }
 
-/** `items` as the server pages them: newest first. */
+/** A state this build doesn't know is closed too, in the server's words. */
+function closedText({
+	state,
+	text,
+	until,
+}: NonNullable<Thread>["composer"]): string | undefined {
+	if (state === "can_send") {
+		return;
+	}
+	return state === "restricted" && until
+		? restrictedUntil(until)
+		: (text ?? COPY.composer.closed);
+}
+
+/** `items` as the server pages them: newest first. `outgoing` is what it doesn't have. */
 export function threadState(
 	status: Status | undefined,
 	thread: Thread | undefined,
 	items: TimelineItem[] | undefined,
+	outgoing: Outgoing[],
 	now: Date
 ): ThreadState {
 	if (status && !status.live) {
@@ -87,9 +105,9 @@ export function threadState(
 	const name = nameOf(thread.counterpart);
 	return {
 		avatarUrl: thread.counterpart?.avatarUrl,
-		canSend: thread.composer.state === "can_send",
+		closed: closedText(thread.composer),
 		name,
 		phase: "ready",
-		rows: timelineRows(items, name, now),
+		rows: timelineRows(items, outgoing, name, now),
 	};
 }

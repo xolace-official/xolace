@@ -42,10 +42,6 @@ export function SolidRow({
 		setMeasured(made.text);
 	};
 	useImperativeHandle(field, () => ({
-		setText: (text) => {
-			draft.put(text);
-			show(text);
-		},
 		takeOut: () => {
 			const message = draft.takeOut(liftedAt.current);
 			show("");

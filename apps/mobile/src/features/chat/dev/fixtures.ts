@@ -1,5 +1,6 @@
 import type { Id } from "@xolace/backend/dataModel";
 import type { TimelineItem } from "../item-text";
+import type { Outgoing } from "../thread/outgoing";
 
 const CONVERSATION = "conversation" as Id<"chat_conversations">;
 const RIVER = { nameShown: "River" };
@@ -74,6 +75,26 @@ export const LONG_THREAD: TimelineItem[] = [
 	message(3, false, "Now is good. What's on your mind tonight?", at(1, 22, 5)),
 	message(2, true, "Hi River, is now okay?", at(1, 22, 4)),
 	ACCEPTED,
+];
+
+const refused = (
+	seq: number,
+	text: string,
+	reason: NonNullable<Outgoing["refusal"]>["reason"]
+): Outgoing => ({
+	clientId: `refused-${seq}`,
+	conversationId: CONVERSATION,
+	item: {
+		...message(seq, true, text, at(0, 21, 20)),
+		clientId: `refused-${seq}`,
+	},
+	refusal: { reason },
+});
+
+/** The first between two of `MESSAGES`, the second after them all. */
+export const NOT_SENT: Outgoing[] = [
+	refused(2.5, "Sorry, one more thing.", "rate_limited"),
+	refused(3.5, "I wrote it all out, from the start of the week.", "too_long"),
 ];
 
 const HEADER = {

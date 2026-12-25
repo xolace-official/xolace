@@ -1,6 +1,8 @@
 import { startOfDay } from "@/lib/date";
 import { COPY } from "../../copy";
 import { itemText, type TimelineItem } from "../../item-text";
+import type { Outgoing } from "../outgoing";
+import { reasonText } from "../refusal";
 
 export interface MessageRow {
 	/** One to three emoji and nothing else: drawn large, with no bubble. */
@@ -12,6 +14,8 @@ export interface MessageRow {
 	/** Ends its group, so its bubble has the tail. */
 	last: boolean;
 	mine: boolean;
+	/** Why the server refused it: it is only on this phone. */
+	notSent?: string;
 	seq: number;
 	text: string;
 	time: string;
@@ -63,7 +67,33 @@ const dayOf = (item: TimelineItem) => startOfDay(new Date(item.createdAt));
 const sameDay = (a: TimelineItem, b: TimelineItem) =>
 	dayOf(a).getTime() === dayOf(b).getTime();
 
-const grouped = (a: TimelineItem | undefined, b: TimelineItem | undefined) =>
+interface Entry {
+	item: TimelineItem;
+	notSent?: string;
+}
+
+/** Oldest first: a refused message keeps its place, and one on its way is the newest. */
+function inOrder(items: TimelineItem[], outgoing: Outgoing[]): Entry[] {
+	const arrived = new Set(items.map((item) => item.clientId));
+	const waiting = outgoing.filter(({ clientId }) => !arrived.has(clientId));
+	const settled: Entry[] = items.map((item) => ({ item }));
+	for (const { item, refusal } of waiting) {
+		if (refusal) {
+			settled.push({ item, notSent: reasonText(refusal) });
+		}
+	}
+	settled.sort((a, b) => a.item.seq - b.item.seq);
+	return [...settled, ...waiting.filter(({ refusal }) => !refusal)];
+}
+
+/** What was said of a message that didn't send goes under it, so it ends its group. */
+const grouped = (above: Entry | undefined, below: Entry | undefined) =>
+	above?.notSent === undefined && saidTogether(above?.item, below?.item);
+
+const saidTogether = (
+	a: TimelineItem | undefined,
+	b: TimelineItem | undefined
+) =>
 	a?.type === "message" &&
 	b?.type === "message" &&
 	a.mine === b.mine &&
@@ -73,28 +103,31 @@ const grouped = (a: TimelineItem | undefined, b: TimelineItem | undefined) =>
 /** `items` newest first, as the server pages them; the rows read down, oldest first. */
 export function timelineRows(
 	items: TimelineItem[],
+	outgoing: Outgoing[],
 	otherName: string,
 	now: Date
 ): TimelineRow[] {
-	const down = items.toReversed();
-	return down.flatMap((item, index) => {
+	const down = inOrder(items, outgoing);
+	return down.flatMap((entry, index) => {
+		const { item, notSent } = entry;
 		const before = down[index - 1];
 		const text = itemText(item, otherName);
 		const row: TimelineRow =
 			item.type === "message"
 				? {
 						big: BIG.test(text.trim()),
-						first: !grouped(before, item),
+						first: !grouped(before, entry),
 						id: rowId(item),
 						kind: "message",
-						last: !grouped(item, down[index + 1]),
+						last: !grouped(entry, down[index + 1]),
 						mine: item.mine,
+						notSent,
 						seq: item.seq,
 						text,
 						time: clockTime(item.createdAt),
 					}
 				: { id: item.itemId, kind: "note", text };
-		if (before && sameDay(before, item)) {
+		if (before && sameDay(before.item, item)) {
 			return [row];
 		}
 		const day = dayOf(item);

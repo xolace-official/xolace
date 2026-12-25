@@ -22,11 +22,7 @@ import {
 import { isLiquidGlassAvailable } from "expo-glass-effect";
 import { useEffect, useImperativeHandle } from "react";
 import { useSharedValue } from "react-native-reanimated";
-import {
-	runOnUIAsync,
-	scheduleOnRN,
-	scheduleOnUI,
-} from "react-native-worklets";
+import { runOnUIAsync, scheduleOnRN } from "react-native-worklets";
 import { ThemedHost } from "@/components/shared/themed-host";
 import { useThemeFaces } from "@/design/fonts";
 import { useTokenColor } from "@/lib/use-token-color";
@@ -108,12 +104,6 @@ function GlassRow({ canSend, field, onChange, onSend }: ComposerRowProps) {
 		[last, onChange, past, text]
 	);
 	useImperativeHandle(field, () => ({
-		setText: (next) =>
-			scheduleOnUI(() => {
-				"worklet";
-				last.set(NOTHING_SENT);
-				text.set(next);
-			}),
 		takeOut: () =>
 			runOnUIAsync((at: number) => {
 				"worklet";

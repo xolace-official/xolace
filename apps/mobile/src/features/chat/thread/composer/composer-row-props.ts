@@ -1,7 +1,6 @@
 import type { Ref } from "react";
 
 export interface FieldHandle {
-	setText: (text: string) => void;
 	/** Takes out what the field held when Send was pressed, and leaves any keys pressed since. */
 	takeOut: () => Promise<string>;
 }

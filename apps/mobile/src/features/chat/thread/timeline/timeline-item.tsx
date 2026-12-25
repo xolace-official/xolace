@@ -10,6 +10,7 @@ import { cn } from "@/lib/cn";
 import { useEffectiveReducedMotion } from "@/lib/motion/use-effective-reduced-motion";
 import { COPY } from "../../copy";
 import { Bubble } from "./bubble";
+import { NotSent } from "./not-sent";
 import type { MessageRow, TimelineRow } from "./rows";
 import { TimeReveal } from "./time-reveal";
 
@@ -64,7 +65,7 @@ function Message({
 						accessibilityLabel={COPY.spoken(
 							row.mine ? null : otherName,
 							row.text,
-							row.time
+							row.notSent ? COPY.notSent.spoken(row.notSent) : row.time
 						)}
 						accessible
 						className="max-w-[78%]"
@@ -72,6 +73,9 @@ function Message({
 					>
 						<Bubble row={row} />
 					</View>
+					{row.notSent ? (
+						<NotSent id={row.id} reason={row.notSent} text={row.text} />
+					) : null}
 				</View>
 			</TimeReveal>
 		</Animated.View>

@@ -1,11 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-	draftAfterFailure,
-	lastSend,
-	leftInField,
-	plainDraft,
-	takenAt,
-} from "./draft";
+import { lastSend, leftInField, plainDraft, takenAt } from "./draft";
 
 describe("the field after a send", () => {
 	const CLEARED = 10_000;
@@ -41,11 +35,6 @@ describe("the field after a send", () => {
 		const last = lastSend(first, { clearedAt: CLEARED + 60, sent: "" });
 		const late = { madeAt: CLEARED + 80, text: "HelloI" };
 		expect(leftInField(last, late)).toBe("I");
-	});
-
-	it("gives back a message that failed, ahead of what was typed since", () => {
-		expect(draftAfterFailure("Hello River", "")).toBe("Hello River");
-		expect(draftAfterFailure("Hello River", "and")).toBe("Hello River\nand");
 	});
 });
 
@@ -94,7 +83,7 @@ describe("the plain field, where iOS puts its highlighted correction in as Send 
 		const press = (liftedAt = performance.now()) =>
 			draft.takeOut(liftedAt).then((sent) => out.push(sent));
 		type(text);
-		return { draft, out, press, type };
+		return { out, press, type };
 	};
 
 	it("sends the corrected word and leaves nothing", async () => {
@@ -177,16 +166,6 @@ describe("the plain field, where iOS puts its highlighted correction in as Send 
 		expect(type(heard, 20)).toBe(corrected ? "" : heard);
 		await vi.advanceTimersByTimeAsync(60);
 		expect(out).toEqual([corrected ? heard : typed]);
-	});
-
-	it("keeps a refused message that comes back during the wait", async () => {
-		const { draft, out, press, type } = holding("Becuase");
-		press();
-		draft.put("Refused");
-		expect(type("Because", 10)).toBe("Refused");
-		expect(type("Refusedy", 200)).toBe("Refusedy");
-		await vi.advanceTimersByTimeAsync(60);
-		expect(out).toEqual(["Because"]);
 	});
 
 	it("sends at once, and takes nothing for a correction, on a phone that makes none", async () => {

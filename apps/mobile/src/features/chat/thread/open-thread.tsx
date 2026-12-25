@@ -8,6 +8,7 @@ import { useSharedValue } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { KEYBOARD_GAP, restFor } from "@/lib/keyboard/keyboard-lift-math";
 import type { ThreadState } from "../chat-model";
+import { ClosedNote } from "./composer/closed-note";
 import { Composer } from "./composer/composer";
 import { headerHeight } from "./header/thread-header";
 import { useThreadScreen } from "./thread-data";
@@ -30,8 +31,9 @@ export function OpenThread({
 	const rest = restFor(insets.bottom);
 	const givenBack = rest - KEYBOARD_GAP;
 	const list = useRef<LegendListRef>(null);
-	const covered = thread.canSend ? ROW + rest : rest;
+	const covered = ROW + rest;
 	const grown = useSharedValue(0);
+	const onHeight = (height: number) => grown.set(Math.max(0, height - covered));
 	return (
 		<KeyboardGestureArea interpolator="ios" style={{ flex: 1 }}>
 			<Timeline
@@ -44,17 +46,16 @@ export function OpenThread({
 				rows={thread.rows}
 				top={headerHeight(insets.top) + HEADER_GAP}
 			/>
-			{thread.canSend ? (
-				<KeyboardStickyView
-					offset={{ closed: 0, opened: givenBack }}
-					style={{ bottom: 0, left: 0, position: "absolute", right: 0 }}
-				>
-					<Composer
-						onHeight={(height) => grown.set(Math.max(0, height - covered))}
-						rest={rest}
-					/>
-				</KeyboardStickyView>
-			) : null}
+			<KeyboardStickyView
+				offset={{ closed: 0, opened: givenBack }}
+				style={{ bottom: 0, left: 0, position: "absolute", right: 0 }}
+			>
+				{thread.closed === undefined ? (
+					<Composer onHeight={onHeight} rest={rest} />
+				) : (
+					<ClosedNote onHeight={onHeight} rest={rest} text={thread.closed} />
+				)}
+			</KeyboardStickyView>
 		</KeyboardGestureArea>
 	);
 }

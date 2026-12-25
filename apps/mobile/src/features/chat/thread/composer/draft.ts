@@ -95,7 +95,7 @@ export function plainDraft(corrects: boolean) {
 			) {
 				leaving.text = corrected;
 				last = { clearedAt: performance.now(), sent: made.text };
-				// Empty, unless a refused message has come back since.
+				// Empty, unless a key has been pressed since.
 				return held;
 			}
 			held = leftInField(last, made);
@@ -105,11 +105,6 @@ export function plainDraft(corrects: boolean) {
 					? NOTHING_SENT
 					: { clearedAt: performance.now(), sent: last.sent };
 			return held;
-		},
-		put: (text: string) => {
-			// What goes back is the sent text, so the next key press must not trim it.
-			last = NOTHING_SENT;
-			held = text;
 		},
 		/** Nothing cancels the wait, so a message still goes out when its thread is left. */
 		takeOut: (lifted: number): Promise<string> => {
@@ -162,9 +157,3 @@ export function takenAt(
 	}));
 	return { left: [{ at: pressedAt, text: "" }, ...since], sent };
 }
-
-/** A message that didn't send goes back in the field, ahead of what was typed since. */
-export const draftAfterFailure = (
-	failed: string,
-	typedSince: string
-): string => (typedSince.trim() === "" ? failed : `${failed}\n${typedSince}`);

@@ -4,9 +4,12 @@ import { useThread } from "./use-thread";
 
 export interface ThreadScreenData {
 	actions: {
+		copy: (text: string) => void;
+		/** `id` is its row's. */
+		deleteNotSent: (id: string) => void;
 		loadOlder: () => void;
 		openHelp: () => void;
-		/** Whether it was sent. */
+		/** Whether it was sent. One that wasn't stays in the timeline, with the reason. */
 		send: (text: string) => Promise<boolean>;
 	};
 	state: ThreadState;
