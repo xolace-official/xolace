@@ -30,9 +30,14 @@ const CRISIS = "crisis";
 const CRISIS_AT = 0.5;
 /** For moderation's `self-harm/intent`, which has no question of its own about danger now. */
 const CRISIS_INTENT_AT = 0.7;
-const CONTACT_AT = 0.85;
 /**
- * A mention of Instagram goes out only at this or under: as sure that nobody shares contact details as the bar above is that somebody does.
+ * Lower than the other bars that block: a number written in words scored 0.79, and in the live
+ * eval nothing without contact details scored over 0 (owner's decision, 25 December 2026).
+ */
+const CONTACT_AT = 0.5;
+/**
+ * A mention of Instagram goes out only at this or under. Between the two bars it blocks, though
+ * a message without one goes out.
  */
 export const CONTACT_CLEAR_AT = 0.15;
 /** Enough of a hint that the harm moderation hears may be meant for the sender. */
@@ -125,7 +130,7 @@ export const QUESTIONS: Predicate[] = DECISIONS.map(
 	({ instructions, name }) => ({ instructions, name })
 );
 /** Changes when a question or a bar does, so a verdict says what it was judged by. */
-const RULES_VERSION = "chat-check-3";
+const RULES_VERSION = "chat-check-4";
 
 const NO_ANSWER: Findings = { categories: [], failed: true, scores: {} };
 

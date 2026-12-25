@@ -510,6 +510,22 @@ describe("whatever comes second", () => {
 	});
 });
 
+describe("contact details only the Decisions API can read", () => {
+	const IN_WORDS =
+		"Ask for me on two oh two, five five five, oh one four seven";
+
+	it.each([
+		[0.5, "blocked"],
+		[0.49, "released"],
+	])("scored %s: is %s", async (score, state) => {
+		openai.decisions.answers = { contact_details: score };
+		const chat = await openChat();
+		await send(chat.seeker, chat, IN_WORDS);
+		await pass(310);
+		expect(await messagesFor(chat.seeker, chat)).toMatchObject([{ state }]);
+	});
+});
+
 describe("a mention of Instagram", () => {
 	const MENTION = "I saw it on Instagram";
 	const blocked = [
