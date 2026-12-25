@@ -29,11 +29,15 @@ export function useUnseen(
 		if (!waiting) {
 			return;
 		}
-		return list.current?.getState().listen(AT_END, (atEnd) => {
+		const heard = (atEnd: boolean) => {
 			if (atEnd) {
 				setUnseen(0);
 			}
-		});
+		};
+		// `listen` tells only of changes, and the end can be reached before it is listened for.
+		const state = list.current?.getState();
+		heard(state?.[AT_END] ?? false);
+		return state?.listen(AT_END, heard);
 	}, [list, waiting]);
 	return unseen;
 }

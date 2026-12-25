@@ -9,6 +9,7 @@ import type { TimelineItem } from "../item-text";
 
 const phone = vi.hoisted(() => ({
 	announce: vi.fn(),
+	cantReach: false,
 	capture: vi.fn(),
 	copy: vi.fn(),
 	focused: true,
@@ -43,9 +44,10 @@ vi.mock("convex/react", () => ({
 	}),
 	useQueries: (queries: Record<string, unknown>) =>
 		Object.fromEntries(Object.keys(queries).map((id) => [id, server.typing])),
-	useQuery: (query: FunctionReference<"query">) =>
+	useQuery: (query: FunctionReference<"query">, args?: { except?: string }) =>
 		({
-			badge: { unread: server.elsewhere },
+			// Asked without `except`, it counts this chat too.
+			badge: { unread: server.elsewhere + (args?.except ? 0 : 7) },
 			status: { live: true },
 			thread: { ...THREAD, composer: server.composer },
 		})[getFunctionName(query).split(":")[1] ?? ""],
@@ -87,6 +89,7 @@ vi.mock("@/components/shared/toast", () => ({ toast: phone.toast }));
 vi.mock("@/lib/haptics", () => ({ tap: phone.tap }));
 vi.mock("@/lib/announce", () => ({ announce: phone.announce }));
 vi.mock("@/lib/connection/use-connection", () => ({
+	useCantReachXolace: () => phone.offline || phone.cantReach,
 	useOffline: () => phone.offline,
 }));
 vi.mock("@/lib/convex/use-query-now", () => ({
@@ -145,6 +148,7 @@ beforeEach(async () => {
 	phone.focused = true;
 	phone.locked = false;
 	phone.markRead.mockResolvedValue(null);
+	phone.cantReach = false;
 	phone.offline = false;
 	app.AppState.currentState = "active";
 	app.heard.clear();
@@ -514,11 +518,14 @@ describe("typing", () => {
 		expect(phone.typing).toHaveBeenCalledTimes(3);
 	});
 
-	it("isn't kept to be told once the phone is back online", () => {
-		phone.offline = true;
-		open().result().actions.typed();
-		expect(phone.typing).not.toHaveBeenCalled();
-	});
+	it.each(["offline", "cantReach"] as const)(
+		"isn't kept to be told once Xolace can be reached again (%s)",
+		(down) => {
+			phone[down] = true;
+			open().result().actions.typed();
+			expect(phone.typing).not.toHaveBeenCalled();
+		}
+	);
 
 	it("shows theirs", () => {
 		const thread = open();

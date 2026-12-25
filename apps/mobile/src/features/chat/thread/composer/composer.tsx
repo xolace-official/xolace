@@ -28,7 +28,11 @@ export function Composer({
 	/** The space under the row while the keyboard is down. */
 	rest: number;
 }) {
-	const { actions } = useThreadScreen();
+	// Not `actions`, which is new with each message: `onChange` would be too, and the glass field
+	// can miss a key while its listener is put back.
+	const {
+		actions: { send: sendText, typed },
+	} = useThreadScreen();
 	const field = useRef<FieldHandle | null>(null);
 	const [canSend, setCanSend] = useState(false);
 
@@ -48,7 +52,7 @@ export function Composer({
 		const replaces = edit.taken();
 		const text = ((await field.current?.takeOut()) ?? "").trim();
 		if (hasVisibleText(text)) {
-			await actions.send(text, replaces);
+			await sendText(text, replaces);
 		}
 	};
 
@@ -59,7 +63,7 @@ export function Composer({
 		const visible = hasVisibleText(text);
 		setCanSend(visible);
 		if (visible) {
-			actions.typed();
+			typed();
 		}
 	};
 

@@ -61,7 +61,7 @@ export function useThread(linkId: string, covered = false): ThreadScreenData {
 	const arrived = useArrivals(items, loading, outgoing);
 	useReadMarks(conversationId, items, covered);
 	const typing = useTyping(conversationId ? [conversationId] : []);
-	const tellTyping = useTellTyping(conversationId, offline);
+	const tellTyping = useTellTyping(conversationId);
 	const elsewhere = useQuery(
 		api.chat.reads.badge,
 		conversationId ? { except: conversationId } : "skip"

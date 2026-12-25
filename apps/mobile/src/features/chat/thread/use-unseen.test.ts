@@ -45,6 +45,23 @@ describe("messages that came while they were reading further up", () => {
 		expect(thread.result()).toBe(1);
 	});
 
+	it("aren't left counted when the end is reached just as one comes", () => {
+		const list = listAt(false);
+		const { getState } = list.ref.current;
+		let asked = 0;
+		// The end is reached after it was asked about, and before anything listens for it.
+		list.ref.current.getState = () => {
+			asked += 1;
+			const state = getState();
+			return asked === 1
+				? state
+				: { ...state, isWithinMaintainScrollAtEndThreshold: true };
+		};
+		const thread = open(list);
+		thread.rerender(1);
+		expect(thread.result()).toBe(0);
+	});
+
 	it("aren't counted at the end, where the list follows them", () => {
 		const list = listAt(true);
 		const thread = open(list);
