@@ -15,16 +15,20 @@ export interface Refusal {
 const isReason = (code: string | undefined): code is NotSentReason =>
 	code !== undefined && Object.hasOwn(COPY.notSent.reasons, code);
 
+const untilOf = (data: unknown): number | undefined =>
+	typeof data === "object" &&
+	data !== null &&
+	"until" in data &&
+	typeof data.until === "number"
+		? data.until
+		: undefined;
+
 /** `other` for a code this build doesn't know, and for anything that isn't a refusal. */
 export function refusalOf(error: unknown): Refusal {
 	const code = convexErrorCode(error);
-	const until =
-		error instanceof ConvexError
-			? (error.data as { until?: unknown }).until
-			: 0;
 	return {
 		reason: isReason(code) ? code : "other",
-		until: typeof until === "number" && until > 0 ? until : undefined,
+		until: error instanceof ConvexError ? untilOf(error.data) : undefined,
 	};
 }
 

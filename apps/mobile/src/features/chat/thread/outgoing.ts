@@ -46,19 +46,48 @@ export function startSending(
 	});
 }
 
-/** Sent, or deleted after a refusal. */
-export const dropOutgoing = (clientId: string) =>
+export const deleteRefused = (clientId: string) =>
 	change((messages) =>
 		messages.filter((message) => message.clientId !== clientId)
 	);
 
-/** Changes nothing when the account has left the phone since. */
-export const markRefused = (clientId: string, refusal: Refusal) =>
+/** False once the account it was sent from has left the phone: then nobody is told. */
+const isStillHere = (clientId: string) =>
+	useOutgoingStore
+		.getState()
+		.messages.some((message) => message.clientId === clientId);
+
+export function markRefused(clientId: string, refusal: Refusal): boolean {
+	const here = isStillHere(clientId);
 	change((messages) =>
 		messages.map((message) =>
 			message.clientId === clientId ? { ...message, refusal } : message
 		)
 	);
+	return here;
+}
+
+/** The server has it, as number `seq`. What left the phone after it stays below it. */
+export function markSent(clientId: string, seq: number): boolean {
+	const here = isStillHere(clientId);
+	change((messages) => {
+		const at = messages.findIndex((message) => message.clientId === clientId);
+		const sent = messages[at];
+		if (!sent) {
+			return messages;
+		}
+		let above = seq;
+		const later = messages.slice(at + 1).map((message) => {
+			if (message.conversationId !== sent.conversationId) {
+				return message;
+			}
+			above = Math.max(message.item.seq, above + STEP);
+			return { ...message, item: { ...message.item, seq: above } };
+		});
+		return [...messages.slice(0, at), ...later];
+	});
+	return here;
+}
 
 const itemOf = (
 	{ clientId, seq, text }: { clientId: string; seq: number; text: string },

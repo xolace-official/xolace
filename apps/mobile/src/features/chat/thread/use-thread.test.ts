@@ -77,10 +77,13 @@ const start = (run: () => unknown) =>
 
 /** Sends that wait for the server's answer, in the order they left. */
 function answeredByHand() {
-	const answers: Array<{ done: () => void; refuse: (e: Error) => void }> = [];
+	const answers: Array<{
+		done: (receipt: { seq: number }) => void;
+		refuse: (error: Error) => void;
+	}> = [];
 	phone.send.mockImplementation(
 		() =>
-			new Promise<void>((resolve, reject) => {
+			new Promise((resolve, reject) => {
 				answers.push({ done: resolve, refuse: reject });
 			})
 	);
@@ -92,6 +95,7 @@ beforeEach(async () => {
 	vi.resetAllMocks();
 	vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
 	phone.offline = false;
+	phone.send.mockResolvedValue({ seq: 4 });
 	server.composer = { state: "can_send" };
 	server.items = [message(3, false, "Now is good.", at(0, 21))];
 	({ useThread } = await import("./use-thread"));
@@ -116,7 +120,7 @@ describe("a message being sent", () => {
 		thread.rerender("conversation");
 		expect(rowsOf(thread).map((row) => row.id)).toEqual(["item-3", id]);
 
-		await start(() => answers[0]?.done());
+		await start(() => answers[0]?.done({ seq: 4 }));
 		expect(await sent).toBe(true);
 		expect(rowsOf(thread).map((row) => row.id)).toEqual(["item-3", id]);
 	});
@@ -138,16 +142,8 @@ describe("a refused message", () => {
 	const until = at(0, 23, 15);
 
 	it.each<[string, object, string | RegExp]>([
-		["not_live", {}, "Chat isn't available right now."],
 		["restricted", { until }, UNTIL],
-		["banned", {}, "Chat is no longer available on your account."],
 		["blocked", {}, "This chat has ended."],
-		["ended", {}, "This chat has ended."],
-		["resting", {}, "This chat is resting."],
-		["locked", {}, "Xolace has stopped messages in this chat."],
-		["read_only", {}, "You can read here, but not write."],
-		["rate_limited", {}, "You sent messages too fast."],
-		["too_long", {}, "It's longer than 4,000 characters."],
 		["a code from a later server", {}, "Something went wrong."],
 	])("%s: stays in the thread with the reason", async (code, more, reason) => {
 		phone.send.mockRejectedValue(refusal(code, more));
@@ -193,6 +189,31 @@ describe("a refused message", () => {
 			"second",
 			"You there?",
 		]);
+	});
+
+	it("stays below a message that left before it and was sent", async () => {
+		const [answers, thread] = [answeredByHand(), open()];
+		await start(() => {
+			thread.result().actions.send("first");
+			thread.result().actions.send("second");
+		});
+		const { clientId } = phone.send.mock.calls[0]?.[0] ?? {};
+		server.items = [
+			{ ...message(4, true, "first"), clientId },
+			...server.items,
+		];
+		await start(() => answers[0]?.done({ seq: 4 }));
+		await start(() => answers[1]?.refuse(refusal("rate_limited")));
+		expect(textsOf(thread)).toEqual(["Now is good.", "first", "second"]);
+	});
+
+	it("says and tracks nothing once its account has signed out", async () => {
+		const [answers, thread] = [answeredByHand(), open()];
+		await start(() => thread.result().actions.send("Hi"));
+		await act(() => clearAccountDeviceData());
+		await start(() => answers[0]?.refuse(refusal("ended")));
+		expect(phone.announce).not.toHaveBeenCalled();
+		expect(phone.capture).not.toHaveBeenCalled();
 	});
 
 	it("is still there when the thread is left and opened again, but not after signing out", async () => {

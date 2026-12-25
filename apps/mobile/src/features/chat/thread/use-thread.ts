@@ -14,8 +14,9 @@ import { trackChat } from "../analytics";
 import { threadState } from "../chat-model";
 import { COPY } from "../copy";
 import {
-	dropOutgoing,
+	deleteRefused,
 	markRefused,
+	markSent,
 	startSending,
 	useOutgoing,
 } from "./outgoing";
@@ -58,16 +59,21 @@ export function useThread(linkId: string): ThreadScreenData {
 			text,
 		};
 		startSending(message, items.results[0]);
+		let receipt: Awaited<ReturnType<typeof sendMessage>>;
 		try {
-			await sendMessage(message);
+			receipt = await sendMessage(message);
 		} catch (error) {
 			const refusal = refusalOf(error);
-			markRefused(message.clientId, refusal);
+			if (!markRefused(message.clientId, refusal)) {
+				return false;
+			}
 			announce(COPY.notSent.spoken(reasonText(refusal)));
 			trackChat(posthog, "chat_message_not_sent", { reason: refusal.reason });
 			return false;
 		}
-		dropOutgoing(message.clientId);
+		if (!markSent(message.clientId, receipt.seq)) {
+			return false;
+		}
 		trackChat(posthog, "chat_message_sent", {
 			kind: thread.kind,
 			queued_offline: offline,
@@ -81,7 +87,7 @@ export function useThread(linkId: string): ThreadScreenData {
 				await setStringAsync(text);
 				toast(COPY.notSent.copied);
 			},
-			deleteNotSent: dropOutgoing,
+			deleteNotSent: deleteRefused,
 			loadOlder: () => items.loadMore(PAGE),
 			openHelp: () => router.push("/crisis-resources"),
 			send,
