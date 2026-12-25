@@ -144,8 +144,9 @@ Indexes: `by_conversation_and_profile`, `by_profile_and_unread` (the badge).
 | `fallbackText`, `schemaVersion` | string, number | So an old build shows real text and never drops an item |
 | `createdAt`, `releasedAt` | | |
 
-Indexes: `by_conversation_and_seq`, `by_conversation_audience_and_seq` (a page of what
-everyone shares, and one member's private cards), `by_conversation_author_and_clientId`
+Indexes: `by_conversation_and_seq`, `by_conversation_and_ordinal` (what was released after
+a read position), `by_conversation_audience_and_seq` (a page of what everyone shares, and
+one member's private cards), `by_conversation_author_and_clientId`
 (`conversationId`, `authorProfileId`, `clientId`), `by_quote` (`quoteOf`),
 `by_author_and_createdAt`, `by_state_and_createdAt` (the stuck-pending backstop),
 `by_conversation_state_and_seq` and `by_conversation_author_state_and_seq` (the last item each
