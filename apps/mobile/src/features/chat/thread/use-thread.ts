@@ -4,6 +4,7 @@ import { setStringAsync } from "expo-clipboard";
 import { randomUUID } from "expo-crypto";
 import { useRouter } from "expo-router";
 import { usePostHog } from "posthog-react-native";
+import { useLayoutEffect, useRef } from "react";
 import { toast } from "@/components/shared/toast";
 import { announce } from "@/lib/announce";
 import { useOffline } from "@/lib/connection/use-connection";
@@ -46,6 +47,12 @@ export function useThread(linkId: string): ThreadScreenData {
 	const outgoing = useOutgoing().filter(
 		(message) => message.conversationId === conversationId
 	);
+	const [newest] = items.results;
+	const newestNow = useRef(newest);
+	// biome-ignore lint/plugin/no-unreasoned-effect: a send's answer needs what arrived while it was out, not what its own render held.
+	useLayoutEffect(() => {
+		newestNow.current = newest;
+	}, [newest]);
 	const sendMessage = useMutation(api.chat.messages.send);
 	const now = useLocalNow();
 
@@ -58,13 +65,13 @@ export function useThread(linkId: string): ThreadScreenData {
 			conversationId: thread.conversationId,
 			text,
 		};
-		startSending(message, items.results[0]);
+		startSending(message, newest);
 		let receipt: Awaited<ReturnType<typeof sendMessage>>;
 		try {
 			receipt = await sendMessage(message);
 		} catch (error) {
 			const refusal = refusalOf(error);
-			if (!markRefused(message.clientId, refusal)) {
+			if (!markRefused(message.clientId, refusal, newestNow.current)) {
 				return false;
 			}
 			announce(COPY.notSent.spoken(reasonText(refusal)));

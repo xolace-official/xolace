@@ -207,6 +207,29 @@ describe("a refused message", () => {
 		expect(textsOf(thread)).toEqual(["Now is good.", "first", "second"]);
 	});
 
+	it("stays where it was last seen, below what arrived while it was on its way", async () => {
+		const [answers, thread] = [answeredByHand(), open()];
+		const arrives = (seq: number, text: string) => {
+			server.items = [message(seq, false, text), ...server.items];
+			thread.rerender("conversation");
+		};
+		await start(() => {
+			thread.result().actions.send("first");
+			thread.result().actions.send("second");
+		});
+		arrives(4, "You there?");
+		const seen = ["Now is good.", "You there?", "first", "second"];
+		expect(textsOf(thread)).toEqual(seen);
+
+		await start(() => answers[1]?.refuse(refusal("rate_limited")));
+		expect(textsOf(thread)).toEqual(seen);
+		await start(() => answers[0]?.refuse(refusal("rate_limited")));
+		expect(textsOf(thread)).toEqual(seen);
+
+		arrives(5, "Hello?");
+		expect(textsOf(thread)).toEqual([...seen, "Hello?"]);
+	});
+
 	it("says and tracks nothing once its account has signed out", async () => {
 		const [answers, thread] = [answeredByHand(), open()];
 		await start(() => thread.result().actions.send("Hi"));

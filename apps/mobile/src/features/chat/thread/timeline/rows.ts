@@ -72,18 +72,24 @@ interface Entry {
 	notSent?: string;
 }
 
-/** Oldest first: a refused message keeps its place, and one on its way is the newest. */
+/**
+ * Oldest first: a refused message keeps its place, and one on its way is the newest, with
+ * everything that left after it.
+ */
 function inOrder(items: TimelineItem[], outgoing: Outgoing[]): Entry[] {
 	const arrived = new Set(items.map((item) => item.clientId));
 	const waiting = outgoing.filter(({ clientId }) => !arrived.has(clientId));
-	const settled: Entry[] = items.map((item) => ({ item }));
-	for (const { item, refusal } of waiting) {
-		if (refusal) {
-			settled.push({ item, notSent: reasonText(refusal) });
-		}
-	}
-	settled.sort((a, b) => a.item.seq - b.item.seq);
-	return [...settled, ...waiting.filter(({ refusal }) => !refusal)];
+	const entries = waiting.map(({ item, refusal }) => ({
+		item,
+		notSent: refusal && reasonText(refusal),
+	}));
+	const onItsWay = waiting.findIndex(({ refusal }) => !refusal);
+	const placed = onItsWay < 0 ? entries.length : onItsWay;
+	const settled: Entry[] = [
+		...items.map((item) => ({ item })),
+		...entries.slice(0, placed),
+	].sort((a, b) => a.item.seq - b.item.seq);
+	return [...settled, ...entries.slice(placed)];
 }
 
 /** What was said of a message that didn't send goes under it, so it ends its group. */

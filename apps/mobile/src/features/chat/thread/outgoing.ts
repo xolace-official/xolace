@@ -57,11 +57,23 @@ const isStillHere = (clientId: string) =>
 		.getState()
 		.messages.some((message) => message.clientId === clientId);
 
-export function markRefused(clientId: string, refusal: Refusal): boolean {
+/**
+ * Refused, it stays where it was last seen: below `newest`, the last to arrive while it was
+ * on its way.
+ */
+export function markRefused(
+	clientId: string,
+	refusal: Refusal,
+	newest: TimelineItem | undefined
+): boolean {
 	const here = isStillHere(clientId);
 	change((messages) =>
-		messages.map((message) =>
-			message.clientId === clientId ? { ...message, refusal } : message
+		placedBelow(
+			messages.map((message) =>
+				message.clientId === clientId ? { ...message, refusal } : message
+			),
+			clientId,
+			newest
 		)
 	);
 	return here;
@@ -70,23 +82,31 @@ export function markRefused(clientId: string, refusal: Refusal): boolean {
 /** The server has it, as number `seq`. What left the phone after it stays below it. */
 export function markSent(clientId: string, seq: number): boolean {
 	const here = isStillHere(clientId);
-	change((messages) => {
-		const at = messages.findIndex((message) => message.clientId === clientId);
-		const sent = messages[at];
-		if (!sent) {
-			return messages;
-		}
-		let above = seq;
-		const later = messages.slice(at + 1).map((message) => {
-			if (message.conversationId !== sent.conversationId) {
-				return message;
-			}
-			above = Math.max(message.item.seq, above + STEP);
-			return { ...message, item: { ...message.item, seq: above } };
-		});
-		return [...messages.slice(0, at), ...later];
-	});
+	change((messages) =>
+		placedBelow(messages, clientId, { createdAt: 0, seq }).filter(
+			(message) => message.clientId !== clientId
+		)
+	);
 	return here;
+}
+
+/** Moves a message below `above`, and those that left after it in its chat below that. */
+function placedBelow(
+	messages: Outgoing[],
+	clientId: string,
+	above: Pick<TimelineItem, "createdAt" | "seq"> | undefined
+): Outgoing[] {
+	const start = messages.findIndex((message) => message.clientId === clientId);
+	const chat = messages[start]?.conversationId;
+	let { createdAt, seq } = above ?? { createdAt: 0, seq: 0 };
+	return messages.map((message, index) => {
+		if (index < start || message.conversationId !== chat) {
+			return message;
+		}
+		seq = Math.max(message.item.seq, seq + STEP);
+		createdAt = Math.max(message.item.createdAt, createdAt);
+		return { ...message, item: { ...message.item, createdAt, seq } };
+	});
 }
 
 const itemOf = (
