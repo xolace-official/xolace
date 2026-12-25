@@ -82,8 +82,8 @@ const numberOf = ({ type, value }: Resource) =>
 	type === "text" ? (value.match(TEXT_VALUE)?.[1] ?? "") : value;
 
 /**
- * Lines that don't dial and nobody could confirm on 2026-12-25, kept until the owner
- * decides: a `+` would only make an unverified number ring. The list may shrink, never grow.
+ * Lines that don't dial and nobody could confirm on 2026-12-25, kept as they are by the
+ * owner's choice: a `+` would only make an unverified number ring. The list may shrink, never grow.
  */
 const UNDIALABLE = ["233-244-846-701", "233-2-444-71279"];
 
