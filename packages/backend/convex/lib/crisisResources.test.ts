@@ -85,7 +85,7 @@ const numberOf = ({ type, value }: Resource) =>
  * Lines that don't dial and nobody could confirm on 2026-12-25, kept until the owner
  * decides: a `+` would only make an unverified number ring. The list may shrink, never grow.
  */
-const UNDIALABLE = ["233-244-846-701", "233-2-444-71279", "002341-912-5106"];
+const UNDIALABLE = ["233-244-846-701", "233-2-444-71279"];
 
 describe("dialable links", () => {
 	it("every phone and text entry dials from inside its country", () => {

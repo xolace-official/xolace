@@ -533,11 +533,13 @@ export const COUNTRY_RESOURCES: Record<CountryCode, CountryData> = {
 		name: "Nigeria",
 		resources: [
 			{
-				label: "Nigeria Suicide Prevention Hotline",
+				description:
+					"Free, 24/7, from anywhere in Nigeria. WhatsApp: 0909-000-6463",
+				label: "Lagos Lifeline",
 				priority: 1,
 				source: "crisis_line",
 				type: "phone",
-				value: "002341-912-5106",
+				value: "0700-000-6463",
 			},
 			{
 				label: "Mentally Aware Nigeria Initiative (MANI)",
