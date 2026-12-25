@@ -456,8 +456,13 @@ details in the same message still do (ADR 0017).
   message isn't missed. Ending clears the count and sets `markedUnread` (`stopCounting`);
   reading clears that. Reopening the chat, or a member coming back, counts afresh from
   where each had read to (`startCounting`).
-- **Opening a thread marks it read**, and so does a message arriving in it, only while the
-  thread is in front: not with the app away or locked, nor under another screen or the launch cover.
+- **Opening a thread marks it read**, since it starts at the newest message, and so does a
+  message arriving while the person is at the newest one. Only while the thread is in front:
+  not with the app away or locked, nor under another screen or the launch cover. Scrolled up,
+  what arrives stays unread: the sender keeps "Sent", the "N new messages" pill (§8.2) counts
+  it, and so do the row and the badge if they leave without coming down. Scrolling down,
+  tapping the pill or sending a message brings them to the newest and marks it all read. The
+  pill and the read mark come from one value (`thread/use-arrivals.ts`), so they can't disagree.
 - **The badge** (`api.chat.reads.badge`, and the same number in every push): unread messages
   across the person's Xolacer chats that aren't ended, plus unread announcements. Muted
   chats still count, each up to 100. Announcements count their whole history from the welcome announcement for
