@@ -20,20 +20,20 @@ export function PrivateCard({ row }: { row: CardRow }) {
 	);
 }
 
-/** Beside what they wrote: people to call now, and the help screen for everyone else. */
+/** Beside what they wrote: people to call or text now, and the help screen for everyone else. */
 function CrisisResources({ lines }: { lines: CrisisLine[] }) {
 	const { actions } = useThreadScreen();
-	const { body, call, title } = COPY.card.resources;
+	const { body, reach, title } = COPY.card.resources;
 	return (
 		<Frame care testID="card-crisis-resources" title={title}>
 			<AppText variant="callout">{body}</AppText>
 			{lines.map((line) => (
 				<CareRow
-					action={call}
-					key={line.number}
-					onPress={() => actions.call(line.number)}
-					phone
-					sub={line.sub ? `${line.sub} · ${line.number}` : line.number}
+					action={reach[line.how]}
+					glyph={line.how}
+					key={`${line.how} ${line.number}`}
+					onPress={() => actions.reach(line)}
+					sub={line.sub}
 					title={line.title}
 				/>
 			))}

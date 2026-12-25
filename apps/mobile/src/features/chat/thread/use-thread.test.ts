@@ -10,8 +10,9 @@ const phone = vi.hoisted(() => ({
 	announce: vi.fn(),
 	capture: vi.fn(),
 	copy: vi.fn(),
-	dial: vi.fn(),
 	offline: false,
+	openURL: vi.fn(),
+	os: "ios",
 	send: vi.fn(),
 	tap: vi.fn(),
 	toast: vi.fn(),
@@ -36,7 +37,12 @@ vi.mock("convex/react", () => ({
 			: { ...THREAD, composer: server.composer },
 }));
 vi.mock("react-native", () => ({
-	Linking: { openURL: phone.dial },
+	Linking: { openURL: phone.openURL },
+	Platform: {
+		get OS() {
+			return phone.os;
+		},
+	},
 }));
 vi.mock("expo-clipboard", () => ({ setStringAsync: phone.copy }));
 vi.mock("expo-router", () => ({ useRouter: () => ({ push: vi.fn() }) }));
@@ -103,6 +109,7 @@ beforeEach(async () => {
 	vi.resetAllMocks();
 	vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
 	phone.offline = false;
+	phone.os = "ios";
 	phone.send.mockResolvedValue({ seq: 4 });
 	server.composer = { state: "can_send" };
 	server.status = "Exhausted";
@@ -433,15 +440,41 @@ describe("the composer", () => {
 	});
 });
 
-describe("a call from a crisis card", () => {
-	it("rings the line, and says so on a phone that can't", async () => {
-		const thread = open();
-		await start(() => thread.result().actions.call("0800 678 678"));
-		expect(phone.dial).toHaveBeenCalledWith("tel:0800 678 678");
-		expect(phone.toast).not.toHaveBeenCalled();
+describe("a line on a crisis card", () => {
+	const HELPLINE = {
+		how: "call",
+		number: "0800-678-678",
+		sub: "Free, 24/7 · 0800-678-678",
+		title: "A helpline",
+	} as const;
+	const TEXT_LINE = {
+		how: "text",
+		number: "741741",
+		sub: "Text HOME to 741741",
+		title: "A text line",
+		word: "HOME",
+	} as const;
 
-		phone.dial.mockRejectedValue(new Error("No activity can take it"));
-		await start(() => thread.result().actions.call("0800 678 678"));
-		expect(phone.toast).toHaveBeenCalledWith("This phone can't make calls.");
+	it.each([
+		["ios", HELPLINE, "tel:0800-678-678"],
+		["ios", TEXT_LINE, "sms:741741&body=HOME"],
+		["android", TEXT_LINE, "sms:741741?body=HOME"],
+		["ios", { ...TEXT_LINE, word: undefined }, "sms:741741"],
+	] as const)("on %s, is opened by the phone", async (os, line, url) => {
+		phone.os = os;
+		const thread = open();
+		await start(() => thread.result().actions.reach(line));
+		expect(phone.openURL).toHaveBeenCalledWith(url);
+		expect(phone.toast).not.toHaveBeenCalled();
+	});
+
+	it.each([
+		[HELPLINE, "This phone can't make calls."],
+		[TEXT_LINE, "This phone can't send texts."],
+	])("says so on a phone that can't", async (line, said) => {
+		phone.openURL.mockRejectedValue(new Error("No activity can take it"));
+		const thread = open();
+		await start(() => thread.result().actions.reach(line));
+		expect(phone.toast).toHaveBeenCalledWith(said);
 	});
 });

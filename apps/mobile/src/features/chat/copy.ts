@@ -8,6 +8,10 @@ export const COPY = {
 	},
 	/** Cards from Xolace, each for one person's eyes only. */
 	card: {
+		cant: {
+			call: "This phone can't make calls.",
+			text: "This phone can't send texts.",
+		},
 		/** Never says what the seeker was shown. */
 		guide: {
 			steps: [
@@ -17,11 +21,10 @@ export const COPY = {
 			],
 			title: "They may be in crisis",
 		},
-		noDialer: "This phone can't make calls.",
 		private: "From Xolace. Only you can see this.",
 		resources: {
 			body: "What you wrote sounds heavy. If you might be in danger, reach someone now.",
-			call: "Call",
+			reach: { call: "Call", text: "Text" },
 			title: "You don't have to carry this alone",
 		},
 	},

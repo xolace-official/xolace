@@ -38,11 +38,11 @@ const thread =
 		<ThreadProvider
 			value={{
 				actions: {
-					call: noop,
 					copy: noop,
 					deleteNotSent: noop,
 					loadOlder: noop,
 					openHelp: noop,
+					reach: noop,
 					send: () => Promise.resolve(),
 				},
 				state: threadState(LIVE, conversation, items, outgoing, NOW),

@@ -94,6 +94,13 @@ export const IN_CRISIS: TimelineItem[] = [
 				value: "000-000-000",
 			},
 			{
+				label: "A text line",
+				priority: 2,
+				source: "text_support",
+				type: "text",
+				value: "Text HOME to 000000",
+			},
+			{
 				description: "National emergency",
 				label: "Emergency",
 				priority: 3,

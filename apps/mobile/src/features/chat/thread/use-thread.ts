@@ -5,7 +5,7 @@ import { randomUUID } from "expo-crypto";
 import { useRouter } from "expo-router";
 import { usePostHog } from "posthog-react-native";
 import { useLayoutEffect, useRef } from "react";
-import { Linking } from "react-native";
+import { Linking, Platform } from "react-native";
 import { toast } from "@/components/shared/toast";
 import { announce } from "@/lib/announce";
 import { useOffline } from "@/lib/connection/use-connection";
@@ -25,8 +25,18 @@ import {
 } from "./outgoing";
 import { reasonText, refusalOf } from "./refusal";
 import type { ThreadScreenData } from "./thread-data";
+import type { CrisisLine } from "./timeline/card-row";
 import { useItems } from "./use-items";
 import { useOutcomes } from "./use-outcomes";
+
+function urlFor({ how, number, word }: CrisisLine): string {
+	if (how === "call") {
+		return `tel:${number}`;
+	}
+	// iOS takes the message after an `&`, where Android wants a `?`.
+	const mark = Platform.OS === "ios" ? "&" : "?";
+	return word ? `sms:${number}${mark}body=${word}` : `sms:${number}`;
+}
 
 /** `linkId` is whatever the link carried: the server says whether it is a conversation. */
 export function useThread(linkId: string): ThreadScreenData {
@@ -87,14 +97,6 @@ export function useThread(linkId: string): ThreadScreenData {
 
 	return {
 		actions: {
-			call: async (number) => {
-				try {
-					// No `canOpenURL` first: Android 11+ would refuse a call it can make.
-					await Linking.openURL(`tel:${number}`);
-				} catch {
-					toast(COPY.card.noDialer);
-				}
-			},
 			copy: async (text) => {
 				await setStringAsync(text);
 				toast(COPY.notSent.copied);
@@ -102,6 +104,14 @@ export function useThread(linkId: string): ThreadScreenData {
 			deleteNotSent: deleteRefused,
 			loadOlder,
 			openHelp: () => router.push("/crisis-resources"),
+			reach: async (line) => {
+				try {
+					// No `canOpenURL` first: Android 11+ would refuse a line it can open.
+					await Linking.openURL(urlFor(line));
+				} catch {
+					toast(COPY.card.cant[line.how]);
+				}
+			},
 			send,
 		},
 		state: threadState(status, thread, items, outgoing, now, offline),

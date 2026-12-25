@@ -1,10 +1,36 @@
 import type { TimelineItem } from "../../item-text";
 
-/** Someone to call, from a card. */
+type Resource = Extract<
+	NonNullable<TimelineItem["card"]>,
+	{ kind: "crisis_resources" }
+>["resources"][number];
+
+/** Someone to call or text, from a card. */
 export interface CrisisLine {
+	how: "call" | "text";
 	number: string;
-	sub?: string;
+	sub: string;
 	title: string;
+	/** What a text line asks for as the first message, such as HOME. */
+	word?: string;
+}
+
+/** A text line's value is what to do: "Text HOME to 741741", or "Text 45645". */
+const TEXT_TO = /^Text (?:(\S+) to )?([\d-]+)$/;
+
+function lineOf({ description, label, type, value }: Resource): CrisisLine[] {
+	const line = {
+		sub: description ? `${description} · ${value}` : value,
+		title: label,
+	};
+	if (type === "phone") {
+		return [{ ...line, how: "call", number: value }];
+	}
+	if (type === "text") {
+		const [, word, number = ""] = TEXT_TO.exec(value) ?? [];
+		return [{ ...line, how: "text", number, word }];
+	}
+	return [];
 }
 
 /** A card from Xolace that only its reader sees. */
@@ -20,14 +46,8 @@ export function cardRow({ card, itemId }: TimelineItem): CardRow | undefined {
 			return {
 				id: itemId,
 				kind: card.kind,
-				// Only what a tap can call. Get help now has the rest, and the lines elsewhere.
-				lines: card.resources
-					.filter(({ type }) => type === "phone")
-					.map(({ description, label, value }) => ({
-						number: value,
-						sub: description,
-						title: label,
-					})),
+				// Get help now has every other way to reach someone, and the lines elsewhere.
+				lines: card.resources.flatMap(lineOf),
 			};
 		case "xolacer_crisis_guide":
 			return { id: itemId, kind: card.kind };

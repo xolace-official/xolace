@@ -1,3 +1,4 @@
+import { COUNTRY_RESOURCES } from "@xolace/backend/convex/lib/crisisResources";
 import { describe, expect, it } from "vitest";
 import { chatListState, threadState } from "./chat-model";
 import {
@@ -72,7 +73,7 @@ describe("the thread", () => {
 		});
 	});
 
-	it("puts a private card after the message it is about, with the lines to call", () => {
+	it("puts a private card after the message it is about, with the lines to call or text", () => {
 		const rows = rowsOf(IN_CRISIS);
 		expect(
 			rows.slice(-3).map((row) => ("text" in row ? row.text : row.kind))
@@ -81,12 +82,34 @@ describe("the thread", () => {
 			"crisis_resources",
 			"I'm here with you.",
 		]);
-		// What can't be called is a tap away, under Get help now.
 		expect(rows.at(-2)).toMatchObject({
 			lines: [
-				{ number: "000-000-000", title: "A helpline" },
-				{ number: "000", sub: "National emergency", title: "Emergency" },
+				{ how: "call", number: "000-000-000", sub: "000-000-000" },
+				{
+					how: "text",
+					number: "000000",
+					sub: "Text HOME to 000000",
+					title: "A text line",
+					word: "HOME",
+				},
+				{ how: "call", number: "000", sub: "National emergency · 000" },
 			],
+		});
+	});
+
+	it("can open every text line a country has", () => {
+		const texts = Object.values(COUNTRY_RESOURCES).flatMap(({ resources }) =>
+			resources.filter(({ type }) => type === "text")
+		);
+		const row = rowsOf([
+			card(ACCEPTED, { kind: "crisis_resources", resources: texts }),
+		]).at(-1);
+		expect(texts.length).toBeGreaterThan(0);
+		expect(row).toMatchObject({
+			lines: texts.map(({ value }) => ({
+				number: value.split(" ").at(-1),
+				sub: expect.stringContaining(value),
+			})),
 		});
 	});
 
