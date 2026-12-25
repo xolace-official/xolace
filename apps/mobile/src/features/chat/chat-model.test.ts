@@ -109,10 +109,15 @@ describe("the thread", () => {
 	};
 
 	it("can open every line to call or text that a country has", () => {
-		const lines = linesOf(
-			Object.values(COUNTRY_RESOURCES).flatMap(({ resources }) => resources)
+		const listed = Object.values(COUNTRY_RESOURCES).flatMap(
+			({ resources }) => resources
 		);
-		expect(lines.filter(({ reach }) => reach?.how === "text")).toHaveLength(5);
+		const texts = listed.filter(({ type }) => type === "text");
+		const lines = linesOf(listed);
+		expect(texts).not.toHaveLength(0);
+		expect(lines.filter(({ reach }) => reach?.how === "text")).toHaveLength(
+			texts.length
+		);
 		expect(lines.filter(({ reach }) => !reach)).toEqual([]);
 	});
 
