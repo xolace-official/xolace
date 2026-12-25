@@ -154,22 +154,29 @@ describe("read receipts", () => {
 		expect(await readOf(seeker, chat)).not.toContain(held);
 	});
 
-	it("tell nothing read while they were off until it is seen with them on", async () => {
-		const chat = await openChat();
-		const { seeker, xolacer } = chat;
-		const known = await say(seeker, chat);
-		await read(xolacer, chat, known);
-		await setReceipts(xolacer, false);
-		const quiet = await say(seeker, chat);
-		await read(xolacer, chat, quiet);
+	it.each([
+		["the reader", "xolacer"],
+		["the author", "seeker"],
+	] as const)(
+		"tell nothing by being turned on again by %s, until it is seen with both on",
+		async (_, off) => {
+			const chat = await openChat();
+			const { seeker, xolacer } = chat;
+			const known = await say(seeker, chat);
+			await read(xolacer, chat, known);
+			await setReceipts(chat[off], false);
+			const quiet = await say(seeker, chat);
+			await read(xolacer, chat, quiet);
 
-		await setReceipts(xolacer, true);
-		expect(await readOf(seeker, chat)).toEqual([known]);
+			await setReceipts(chat[off], true);
+			expect(await readOf(seeker, chat)).toEqual([known]);
+			expect((await seenBy(seeker, chat)).row?.lastItemRead).toBe(false);
 
-		// Seen again with them on, it's read.
-		await read(xolacer, chat, quiet);
-		expect(await readOf(seeker, chat)).toEqual([quiet, known]);
-	});
+			// The reader has the chat open again.
+			await read(xolacer, chat, quiet);
+			expect(await readOf(seeker, chat)).toEqual([quiet, known]);
+		}
+	);
 
 	it("say no more once one of them has blocked the other", async () => {
 		const chat = await openChat();

@@ -8,8 +8,8 @@ import { receiptOf } from "./core/unread";
 /**
  * Read receipts are reciprocal: with either person's off, neither learns what the other
  * read. That is decided here, on the server, and an answer never says which of the two has
- * them off. Turning them on again tells nothing by itself: a read made with them off
- * (past `receiptOrdinal`) is told once that person has the chat open again.
+ * them off. A read is told only if both had them on as it was made (`receiptOrdinal`), so
+ * neither can turn theirs on for a moment to see what was read meanwhile.
  */
 
 /** Whether this person gives read receipts, and so may see others'. On until they turn it off. */
@@ -42,13 +42,16 @@ export async function receiptsFor(
 	};
 }
 
-/** Whether what this person reads now may ever be told to the other: not once either blocked. */
+/** Whether what this person reads now may ever be told: both have receipts on, and neither blocked. */
 export async function givesReceipt(
 	ctx: MutationCtx,
 	membership: Membership
 ): Promise<boolean> {
+	const them = await counterpartOf(ctx, membership);
 	return (
+		them !== null &&
 		(await tellsReads(ctx, membership.member.profileId)) &&
+		(await tellsReads(ctx, them.profileId)) &&
 		!(await blockedWithin(ctx, membership))
 	);
 }

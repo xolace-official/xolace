@@ -152,8 +152,8 @@ export const chatTables = {
 		readOrdinal: v.number(),
 		readSeq: v.number(),
 		/**
-		 * How far they had read with their read receipts on: all the others may ever learn.
-		 * Behind `readOrdinal` by what they read with them off. Absent: nothing.
+		 * How far they had read while both people had read receipts on: all the other may ever
+		 * learn. Behind `readOrdinal` by what they read otherwise. Absent: nothing.
 		 */
 		receiptOrdinal: v.optional(v.number()),
 		/** Others' messages released past `readOrdinal`, up to 100 (`core/unread.ts`). Absent: none. */
