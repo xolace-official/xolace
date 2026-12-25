@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { draftAfterFailure, leftInField } from "./draft";
+import { draftAfterFailure, leftInField, takenAt } from "./draft";
 
 describe("the field after a send", () => {
 	const CLEARED = 10_000;
@@ -33,5 +33,36 @@ describe("the field after a send", () => {
 	it("gives back a message that failed, ahead of what was typed since", () => {
 		expect(draftAfterFailure("Hello River", "")).toBe("Hello River");
 		expect(draftAfterFailure("Hello River", "and")).toBe("Hello River\nand");
+	});
+});
+
+describe("taking a message out of the field", () => {
+	const held = (...texts: string[]) =>
+		texts.map((text, index) => ({ at: (index + 1) * 10, text }));
+
+	it("sends what the field held when Send was pressed, and leaves the keys since", () => {
+		const past = held("Hell", "Hello", "Helloy", "Helloyo");
+		const { left, sent } = takenAt(past, 25);
+		expect(sent).toBe("Hello");
+		expect(left.at(-1)?.text).toBe("yo");
+	});
+
+	it("sends each message once when Send is pressed twice before either is heard", () => {
+		const past = held("Hello", "Helloy", "Helloyo");
+		const first = takenAt(past, 15);
+		expect(takenAt(first.left, 16).sent).toBe("");
+		const second = takenAt(first.left, 25);
+		expect(second.sent).toBe("y");
+		expect(second.left.at(-1)?.text).toBe("o");
+	});
+
+	it("leaves a new word whole when it starts like the sent one", () => {
+		const { left } = takenAt(held("No"), 15);
+		const next = takenAt([...left, { at: 20, text: "Not" }], 25);
+		expect(next.sent).toBe("Not");
+	});
+
+	it("sends nothing from a field that was never typed in", () => {
+		expect(takenAt([], 5)).toEqual({ left: [{ at: 5, text: "" }], sent: "" });
 	});
 });

@@ -20,17 +20,25 @@ import {
 	tint,
 } from "@expo/ui/swift-ui/modifiers";
 import { isLiquidGlassAvailable } from "expo-glass-effect";
-import { useImperativeHandle } from "react";
-import { scheduleOnUI } from "react-native-worklets";
+import { useEffect, useImperativeHandle } from "react";
+import { useSharedValue } from "react-native-reanimated";
+import {
+	runOnUIAsync,
+	scheduleOnRN,
+	scheduleOnUI,
+} from "react-native-worklets";
 import { ThemedHost } from "@/components/shared/themed-host";
 import { useThemeFaces } from "@/design/fonts";
 import { useTokenColor } from "@/lib/use-token-color";
 import { COPY } from "../../copy";
 import type { ComposerRowProps } from "./composer-row-props";
+import { type Held, leftInField, NOTHING_SENT, takenAt } from "./draft";
 import { SolidRow } from "./solid-row";
 
 const LINES = 6;
 const SIZE = 44;
+/** Changes kept for a Send that is heard late. */
+const REMEMBERED = 100;
 const GLASS = isLiquidGlassAvailable();
 const FIELD_GLASS = glassEffect({
 	cornerRadius: SIZE / 2,
@@ -39,12 +47,25 @@ const FIELD_GLASS = glassEffect({
 });
 
 /**
- * When the change being handled was made. The SwiftUI field passes on only the text, so this
- * reads the event React is handing out. With none, the change counts as new and stays whole.
+ * When Send was pressed, read from the event React is handing out. It becomes a date because the
+ * two threads' `performance.now()` differ by however long the phone has slept.
  */
-const madeAt = () =>
-	(globalThis as { event?: { timeStamp?: number } }).event?.timeStamp ??
-	performance.now();
+const pressedAt = () => {
+	const { event } = globalThis as { event?: { timeStamp?: number } };
+	const now = performance.now();
+	return Date.now() - (now - (event?.timeStamp ?? now));
+};
+
+/** Outside the row, because the React Compiler skips a component that assigns to a hook's value. */
+const listen = (
+	text: ReturnType<typeof useNativeState<string>>,
+	heard: (next: string) => void
+) => {
+	text.onChange = heard;
+	return () => {
+		text.onChange = null;
+	};
+};
 
 export function ComposerRow(props: ComposerRowProps) {
 	return GLASS ? <GlassRow {...props} /> : <SolidRow {...props} />;
@@ -57,19 +78,49 @@ function GlassRow({ canSend, field, onChange, onSend }: ComposerRowProps) {
 	const onAccent = useTokenColor("accent-foreground");
 	const faces = useThemeFaces();
 	const text = useNativeState("");
+	// The field's change events can skip a key or arrive late, so this follows the text itself, on
+	// the main thread, where a key and a send can't overlap.
+	const past = useSharedValue<Held[]>([]);
+	// SwiftUI shows a changed text a few frames later, and a key in between adds to the old one.
+	const last = useSharedValue(NOTHING_SENT);
+	// biome-ignore lint/plugin/no-unreasoned-effect: listens to the native field's text while mounted.
+	useEffect(
+		() =>
+			listen(text, (next) => {
+				"worklet";
+				const at = Date.now();
+				const left = leftInField(last.get(), { madeAt: at, text: next });
+				if (left === next) {
+					last.set(NOTHING_SENT);
+				} else {
+					text.set(left);
+					last.set({ clearedAt: at, sent: last.get().sent });
+				}
+				past.set([...past.get().slice(-REMEMBERED), { at, text: left }]);
+				scheduleOnRN(onChange, left);
+			}),
+		[last, onChange, past, text]
+	);
 	useImperativeHandle(field, () => ({
-		setText: (next) => {
-			text.value = next;
-		},
-		// On the main thread nothing can be typed between reading the text and changing it.
-		takeOut: (sent) =>
+		setText: (next) =>
 			scheduleOnUI(() => {
 				"worklet";
-				const held = text.value;
-				if (held.startsWith(sent)) {
-					text.value = held.slice(sent.length);
-				}
+				last.set(NOTHING_SENT);
+				text.set(next);
 			}),
+		takeOut: () =>
+			runOnUIAsync((at: number) => {
+				"worklet";
+				const { left, sent } = takenAt(past.get(), at);
+				const kept = left.at(-1)?.text ?? "";
+				last.set(NOTHING_SENT);
+				if (text.get() !== kept) {
+					text.set(kept);
+				}
+				past.set(left);
+				last.set({ clearedAt: Date.now(), sent });
+				return sent;
+			}, pressedAt()),
 	}));
 	return (
 		<ThemedHost ignoreSafeArea="keyboard" matchContents={{ vertical: true }}>
@@ -86,7 +137,6 @@ function GlassRow({ canSend, field, onChange, onSend }: ComposerRowProps) {
 							accessibilityIdentifier("chat-composer"),
 							FIELD_GLASS,
 						]}
-						onTextChange={(next) => onChange({ madeAt: madeAt(), text: next })}
 						placeholder={COPY.composer.field}
 						text={text}
 					/>

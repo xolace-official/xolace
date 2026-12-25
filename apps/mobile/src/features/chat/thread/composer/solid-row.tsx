@@ -1,4 +1,4 @@
-import { useImperativeHandle, useLayoutEffect, useState } from "react";
+import { useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import { TextInput, View } from "react-native";
 import { GlassButton } from "@/components/shared/glass-button";
 import { Icon } from "@/components/shared/icon";
@@ -7,6 +7,7 @@ import { useTokenColor } from "@/lib/use-token-color";
 import { COPY } from "../../copy";
 import { SolidPill } from "../solid-pill";
 import type { ComposerRowProps } from "./composer-row-props";
+import { type Change, leftInField, NOTHING_SENT } from "./draft";
 
 /** About six lines. */
 const TALLEST = 150;
@@ -30,9 +31,35 @@ export function SolidRow({
 	const maxHeight = measured === value ? TALLEST : TALLEST + 1;
 	// biome-ignore lint/plugin/no-unreasoned-effect: the second layout can only follow the first commit.
 	useLayoutEffect(() => setMeasured(value), [value]);
+	const draft = useRef("");
+	const last = useRef(NOTHING_SENT);
+	const hold = (text: string) => {
+		draft.current = text;
+		setValue(text);
+		onChange(text);
+	};
+	const change = (made: Change) => {
+		const left = leftInField(last.current, made);
+		// A trimmed field is cleared again; an untrimmed one shows that the clear has taken.
+		last.current =
+			left === made.text
+				? NOTHING_SENT
+				: { clearedAt: performance.now(), sent: last.current.sent };
+		hold(left);
+		setMeasured(made.text);
+	};
 	useImperativeHandle(field, () => ({
-		setText: setValue,
-		takeOut: () => setValue(""),
+		setText: (text) => {
+			// What goes back is the sent text, so the next key press must not trim it.
+			last.current = NOTHING_SENT;
+			hold(text);
+		},
+		takeOut: () => {
+			const sent = draft.current;
+			last.current = { clearedAt: performance.now(), sent };
+			hold("");
+			return Promise.resolve(sent);
+		},
 	}));
 	return (
 		<View className="flex-row items-end gap-2">
@@ -41,11 +68,9 @@ export function SolidRow({
 					accessibilityLabel={COPY.composer.field}
 					className="flex-1 py-[9px] text-[17px] text-foreground leading-[22px]"
 					multiline
-					onChange={({ nativeEvent, timeStamp }) => {
-						const { text } = nativeEvent;
-						setValue(onChange({ madeAt: timeStamp, text }));
-						setMeasured(text);
-					}}
+					onChange={({ nativeEvent, timeStamp }) =>
+						change({ madeAt: timeStamp, text: nativeEvent.text })
+					}
 					placeholder={COPY.composer.field}
 					placeholderTextColor={muted}
 					style={{ fontFamily: faces.normal, maxHeight }}

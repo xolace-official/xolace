@@ -1,16 +1,15 @@
 import type { Ref } from "react";
-import type { Change } from "./draft";
 
 export interface FieldHandle {
 	setText: (text: string) => void;
-	/** Takes a sent message out of the field and leaves any keys pressed after it. */
-	takeOut: (sent: string) => void;
+	/** Takes out what the field held when Send was pressed, and leaves any keys pressed since. */
+	takeOut: () => Promise<string>;
 }
 
 export interface ComposerRowProps {
 	canSend: boolean;
 	field: Ref<FieldHandle>;
-	/** Answers with what belongs in the field, which is less than it held just after a send. */
-	onChange: (change: Change) => string;
+	/** Hears what the field holds, never with a message that has already been sent. */
+	onChange: (text: string) => void;
 	onSend: () => void;
 }
