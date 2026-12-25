@@ -124,6 +124,20 @@ const saidTogether = (
 	b.createdAt - a.createdAt < GROUP_GAP_MS &&
 	sameDay(a, b);
 
+/** A card goes with the message above it, though it may be given after midnight. */
+function opensDay(down: Entry[], index: number): boolean {
+	const item = down[index]?.item;
+	if (!item || item.type === "card") {
+		return false;
+	}
+	let above = index - 1;
+	while (down[above]?.item.type === "card") {
+		above -= 1;
+	}
+	const last = down[above]?.item;
+	return !(last && sameDay(last, item));
+}
+
 /** `items` newest first, as the server pages them; the rows read down, oldest first. */
 export function timelineRows(
 	items: TimelineItem[],
@@ -157,16 +171,7 @@ export function timelineRows(
 						time: clockTime(item.createdAt),
 					}
 				: (cardRow(item) ?? { id: item.itemId, kind: "note", text });
-		// A card goes with the message it is about, though it may be given after midnight.
-		if (item.type === "card") {
-			return [row];
-		}
-		let above = index - 1;
-		while (down[above]?.item.type === "card") {
-			above -= 1;
-		}
-		const last = down[above];
-		if (last && sameDay(last.item, item)) {
+		if (!opensDay(down, index)) {
 			return [row];
 		}
 		const day = dayOf(item);

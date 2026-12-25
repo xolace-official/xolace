@@ -89,6 +89,7 @@ export function useThread(linkId: string): ThreadScreenData {
 		actions: {
 			call: async (number) => {
 				try {
+					// No `canOpenURL` first: Android 11+ would refuse a call it can make.
 					await Linking.openURL(`tel:${number}`);
 				} catch {
 					toast(COPY.card.noDialer);
