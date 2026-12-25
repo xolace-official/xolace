@@ -32,7 +32,13 @@ import { useThemeFaces } from "@/design/fonts";
 import { useTokenColor } from "@/lib/use-token-color";
 import { COPY } from "../../copy";
 import type { ComposerRowProps } from "./composer-row-props";
-import { type Held, leftInField, NOTHING_SENT, takenAt } from "./draft";
+import {
+	type Held,
+	lastSend,
+	leftInField,
+	NOTHING_SENT,
+	takenAt,
+} from "./draft";
 import { SolidRow } from "./solid-row";
 
 const LINES = 6;
@@ -113,12 +119,13 @@ function GlassRow({ canSend, field, onChange, onSend }: ComposerRowProps) {
 				"worklet";
 				const { left, sent } = takenAt(past.get(), at);
 				const kept = left.at(-1)?.text ?? "";
+				const before = last.get();
 				last.set(NOTHING_SENT);
 				if (text.get() !== kept) {
 					text.set(kept);
 				}
 				past.set(left);
-				last.set({ clearedAt: Date.now(), sent });
+				last.set(lastSend(before, { clearedAt: Date.now(), sent }));
 				return sent;
 			}, pressedAt()),
 	}));

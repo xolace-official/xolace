@@ -7,7 +7,7 @@ import { useTokenColor } from "@/lib/use-token-color";
 import { COPY } from "../../copy";
 import { SolidPill } from "../solid-pill";
 import type { ComposerRowProps } from "./composer-row-props";
-import { type Change, leftInField, NOTHING_SENT } from "./draft";
+import { type Change, lastSend, leftInField, NOTHING_SENT } from "./draft";
 
 /** About six lines. */
 const TALLEST = 150;
@@ -56,7 +56,10 @@ export function SolidRow({
 		},
 		takeOut: () => {
 			const sent = draft.current;
-			last.current = { clearedAt: performance.now(), sent };
+			last.current = lastSend(last.current, {
+				clearedAt: performance.now(),
+				sent,
+			});
 			hold("");
 			return Promise.resolve(sent);
 		},

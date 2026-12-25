@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { draftAfterFailure, leftInField, takenAt } from "./draft";
+import { draftAfterFailure, lastSend, leftInField, takenAt } from "./draft";
 
 describe("the field after a send", () => {
 	const CLEARED = 10_000;
@@ -28,6 +28,13 @@ describe("the field after a send", () => {
 
 	it("leaves text that doesn't hold the sent message alone", () => {
 		expect(left("Hello River", "H", CLEARED - 200)).toBe("H");
+	});
+
+	it("still knows the sent text after a second tap on Send that took nothing", () => {
+		const first = { clearedAt: CLEARED, sent: "Hello" };
+		const last = lastSend(first, { clearedAt: CLEARED + 60, sent: "" });
+		const late = { madeAt: CLEARED + 80, text: "HelloI" };
+		expect(leftInField(last, late)).toBe("I");
 	});
 
 	it("gives back a message that failed, ahead of what was typed since", () => {

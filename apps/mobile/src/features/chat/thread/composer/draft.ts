@@ -32,6 +32,12 @@ export function leftInField(
 	return madeAt < reached ? text.slice(sent.length) : text;
 }
 
+/** Which send to go by once Send was pressed again. A press that took nothing out isn't one. */
+export function lastSend(before: Sent, taken: Sent): Sent {
+	"worklet";
+	return taken.sent === "" ? before : taken;
+}
+
 /** What the field held from a moment on. */
 export interface Held {
 	at: number;
