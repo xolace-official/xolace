@@ -37,7 +37,7 @@ const thread =
 		items = MESSAGES,
 		outgoing: Outgoing[] = [],
 		around: Partial<
-			Pick<ThreadScreenState, "elsewhere" | "typing" | "unseen">
+			Pick<ThreadScreenState, "cutShort" | "elsewhere" | "typing" | "unseen">
 		> = {}
 	) =>
 	() => (
@@ -55,6 +55,7 @@ const thread =
 				},
 				state: {
 					...threadState(LIVE, conversation, items, outgoing, NOW),
+					cutShort: false,
 					list: null,
 					typing: false,
 					unseen: 0,
@@ -156,6 +157,11 @@ export const devStates: readonly DevState[] = [
 			LONG_THREAD
 		),
 		title: "A thread they can read but not send in, until tomorrow",
+	},
+	{
+		id: "thread-cut-short",
+		Screen: thread(THREAD, MESSAGES, [], { cutShort: true }),
+		title: "Offline, with earlier messages that aren't on this phone",
 	},
 	{
 		id: "thread-gone",

@@ -39,6 +39,7 @@ export function OpenThread({
 			<Timeline
 				bottom={covered}
 				composerGrowth={grown}
+				cutShort={state.cutShort}
 				keyboardOffset={givenBack}
 				list={state.list}
 				listRef={actions.setList}

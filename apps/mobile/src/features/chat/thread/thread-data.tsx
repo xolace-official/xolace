@@ -6,6 +6,8 @@ import type { MountedList } from "./use-at-newest";
 import { useThread } from "./use-thread";
 
 export type ThreadScreenState = ThreadState & {
+	/** There are earlier messages, which can't be asked for without a connection. */
+	cutShort: boolean;
 	/** What waits in their other chats, for the back button. */
 	elsewhere?: Unread;
 	/** The timeline's list, which says whether they are at the newest message. */

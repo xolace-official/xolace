@@ -36,6 +36,8 @@ export const COPY = {
 		send: "Send",
 	},
 	day: { today: "Today", yesterday: "Yesterday" },
+	/** Over the oldest message on this phone, while the server can't be asked for more. */
+	earlier: "Connect to see earlier messages",
 	empty: {
 		body: "When a Xolacer accepts your request, your chat with them opens here.",
 		title: "No chats yet",

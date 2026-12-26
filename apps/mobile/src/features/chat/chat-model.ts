@@ -10,8 +10,8 @@ import { type TimelineRow, timelineRows } from "./thread/timeline/rows";
 
 type Reads = typeof api.chat.reads;
 type Status = FunctionReturnType<Reads["status"]>;
-type InboxRow = FunctionReturnType<Reads["inbox"]>[number];
-type Thread = FunctionReturnType<Reads["thread"]>;
+export type InboxRow = FunctionReturnType<Reads["inbox"]>[number];
+export type Thread = NonNullable<FunctionReturnType<Reads["thread"]>>;
 
 export interface ChatRow {
 	avatarUrl?: string;
@@ -83,6 +83,7 @@ const unreadOf = ({ markedUnread, unread }: InboxRow): Unread | undefined =>
 	countOf(unread) ??
 	(markedUnread ? { spoken: COPY.unread.marked } : undefined);
 
+/** `inbox` is this phone's copy of it until the server answers, with `status` still unknown. */
 export function chatListState(
 	status: Status | undefined,
 	inbox: InboxRow[] | undefined,
@@ -92,7 +93,7 @@ export function chatListState(
 	if (status && !status.live) {
 		return { phase: "holding" };
 	}
-	if (!(status && inbox)) {
+	if (!inbox) {
 		return { phase: "loading" };
 	}
 	return {
@@ -131,7 +132,7 @@ function closedText({
 	state,
 	text,
 	until,
-}: NonNullable<Thread>["composer"]): string | undefined {
+}: Thread["composer"]): string | undefined {
 	if (state === "can_send") {
 		return;
 	}
@@ -140,10 +141,13 @@ function closedText({
 		: (text ?? COPY.composer.closed);
 }
 
-/** `items` as the server pages them: newest first. `outgoing` is what it doesn't have. */
+/**
+ * `items` as the server pages them: newest first. `outgoing` is what it doesn't have. Until it
+ * answers, with `status` still unknown, `thread` and `items` are this phone's copy.
+ */
 export function threadState(
 	status: Status | undefined,
-	thread: Thread | undefined,
+	thread: Thread | null | undefined,
 	items: TimelineItem[] | undefined,
 	outgoing: Outgoing[],
 	now: Date,
@@ -155,7 +159,7 @@ export function threadState(
 	if (thread === null) {
 		return { phase: "gone" };
 	}
-	if (!(status && thread && items)) {
+	if (!(thread && items)) {
 		return { phase: "loading" };
 	}
 	const name = nameOf(thread.counterpart);

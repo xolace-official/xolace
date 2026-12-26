@@ -2,7 +2,9 @@ import { KeyboardAwareLegendList } from "@legendapp/list/keyboard";
 import { View } from "react-native";
 import { GestureDetector } from "react-native-gesture-handler";
 import type { SharedValue } from "react-native-reanimated";
+import { AppText } from "@/components/shared/app-text";
 import { useEffectiveReducedMotion } from "@/lib/motion/use-effective-reduced-motion";
+import { COPY } from "../../copy";
 import type { MountedList } from "../use-at-newest";
 import type { TimelineRow } from "./rows";
 import { useTimeReveal } from "./time-reveal";
@@ -17,6 +19,7 @@ const STAY_PUT = { anchor: "start", data: true } as const;
 export function Timeline({
 	bottom,
 	composerGrowth,
+	cutShort,
 	keyboardOffset,
 	list,
 	listRef,
@@ -33,6 +36,8 @@ export function Timeline({
 	bottom: number;
 	/** What the composer covers on top of that as its text wraps. */
 	composerGrowth: SharedValue<number>;
+	/** Says that earlier messages need a connection. */
+	cutShort: boolean;
 	/** How much of the keyboard's height the composer gives back as it rises. */
 	keyboardOffset: number;
 	list: MountedList;
@@ -68,7 +73,20 @@ export function Timeline({
 							<TypingBubble name={otherName} />
 						</View>
 					}
-					ListHeaderComponent={<View style={{ height: top }} />}
+					ListHeaderComponent={
+						<View style={{ paddingTop: top }}>
+							{cutShort ? (
+								<AppText
+									center
+									className="px-gutter py-3"
+									color="muted"
+									variant="footnote"
+								>
+									{COPY.earlier}
+								</AppText>
+							) : null}
+						</View>
+					}
 					maintainScrollAtEnd
 					maintainVisibleContentPosition={STAY_PUT}
 					onStartReached={onOlder}
