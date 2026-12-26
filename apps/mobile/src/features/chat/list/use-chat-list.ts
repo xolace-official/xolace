@@ -32,7 +32,11 @@ export function useChatList({ saved = false } = {}): ChatListScreenData {
 	const { act, connected } = useActs(saved);
 	const setActive = useMutation(api.xolacers.myProfile.setActive);
 	const cached = useCachedInbox();
-	const { goOn, intro } = useFirstVisit(saved ? undefined : status);
+	const listed = inbox ?? cached;
+	const { goOn, intro } = useFirstVisit(
+		saved ? undefined : status,
+		listed !== undefined
+	);
 	const open = (inbox ?? []).filter((row) => row.status === "open");
 	const typing = useTyping(open.map((row) => row.conversationId));
 	// Each minute: the times move on, and a mute runs out.
@@ -78,7 +82,7 @@ export function useChatList({ saved = false } = {}): ChatListScreenData {
 		},
 		state: {
 			...chatListState({
-				inbox: inbox ?? cached,
+				inbox: listed,
 				intro: saved ? undefined : intro,
 				now: new Date(now),
 				status,

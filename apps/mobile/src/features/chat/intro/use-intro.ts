@@ -1,9 +1,10 @@
 import { api } from "@xolace/backend/api";
-import { useMutation, useQuery } from "convex/react";
+import { useMutation, useQueries, useQuery } from "convex/react";
+import type { FunctionReturnType } from "convex/server";
 import { useRouter } from "expo-router";
 import { openBrowserAsync } from "expo-web-browser";
 import { usePostHog } from "posthog-react-native";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { PRIVACY_POLICY } from "@/components/shared/legal-content";
 import {
 	useCantReachXolace,
@@ -24,27 +25,48 @@ export const openChatPolicy = () => {
 	openBrowserAsync(PRIVACY_POLICY.fullUrl).catch(() => undefined);
 };
 
-const useAnswer = (status: Status | undefined) =>
-	useQuery(api.chat.settings.intro, status?.live ? {} : "skip");
+type Answer = FunctionReturnType<typeof api.chat.settings.intro>;
+
+const INTRO = { intro: { args: {}, query: api.chat.settings.intro } };
+const NONE = {};
+
+/** Handed back as an Error when it fails, not thrown: the intro must not take the chats down. */
+const useAnswer = (status: Status | undefined): Answer | Error | undefined =>
+	useQueries(status?.live ? INTRO : NONE).intro;
 
 /**
  * The intro before the list: once a person, not once a phone, so the server says. Continue holds
  * on this phone at once, whether or not the server can be told, and it hears when it can be.
- * Where it can't be asked, nothing stands between them and the chats on this phone.
+ * Where it can't be asked, nothing stands between them and the chats on this phone. Once let in to
+ * those they stay in: the intro never takes the place of a list in use, and comes the next time
+ * the app starts.
  */
-export function useFirstVisit(status: Status | undefined): {
+export function useFirstVisit(
+	status: Status | undefined,
+	/** There are chats to show, from the server or this phone. */
+	hasList: boolean
+): {
 	goOn: () => void;
 	intro: ChatListInput["intro"];
 } {
 	const mine = useChatGeneration();
 	const posthog = usePostHog();
-	const answer = useAnswer(status);
+	const asked = useAnswer(status);
+	const failed = asked instanceof Error;
+	const answer = failed ? undefined : asked;
 	const tell = useMutation(api.chat.settings.introSeen);
 	const seen = useIntroSeen();
 	const opening = useChatsOpening();
 	const connected = useConnected();
 	const cantAsk = useCantReachXolace();
 	const told = answer?.seen;
+	const [letIn, setLetIn] = useState(false);
+	const intro = letIn
+		? undefined
+		: introOf(answer, { opening, seen, waits: !(cantAsk || failed) });
+	if (hasList && !(intro || letIn)) {
+		setLetIn(true);
+	}
 
 	// biome-ignore lint/plugin/no-unreasoned-effect: keeps this phone and the server agreed on whether they have seen the intro.
 	useEffect(() => {
@@ -65,12 +87,12 @@ export function useFirstVisit(status: Status | undefined): {
 				trackChat(posthog, "chat_intro_continued", {});
 			}
 		},
-		intro: introOf(answer, { opening, seen, waits: !cantAsk }),
+		intro,
 	};
 }
 
 function introOf(
-	answer: ReturnType<typeof useAnswer>,
+	answer: Answer | undefined,
 	{
 		opening,
 		seen,
@@ -100,8 +122,14 @@ export function useWhatsNew() {
 	const router = useRouter();
 	const answer = useAnswer(useQuery(api.chat.reads.status, {}));
 	return {
-		hadOldChats: answer?.hadOldChats ?? false,
-		onContinue: () => router.back(),
+		hadOldChats: !(answer instanceof Error) && answer?.hadOldChats === true,
+		onContinue: () => {
+			if (router.canGoBack()) {
+				router.back();
+			} else {
+				router.dismissTo("/connect");
+			}
+		},
 		onPolicy: openChatPolicy,
 	};
 }

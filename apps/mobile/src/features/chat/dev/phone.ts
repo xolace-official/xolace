@@ -49,7 +49,11 @@ const phone = vi.hoisted(() => ({
 	secureLocked: false,
 	send: vi.fn(),
 	sqlcipher: true,
+	/** A link opened the app on the screen they are on, with nothing beneath it. */
+	startedHere: false,
 	tap: vi.fn(),
+	/** Where `dismissTo` took them. */
+	went: [] as string[],
 	/** Runs before each write: it can hold one up, or fail it, as on a full disk. */
 	writes: null as ((sql: string) => Promise<void> | void) | null,
 }));
@@ -75,6 +79,7 @@ const server = vi.hoisted(() => ({
 	/** Answers to one-off queries wait here while it is set. */
 	held: null as Array<() => void> | null,
 	intro: { hadOldChats: false, seen: true },
+	introFails: false,
 	live: true,
 	/** Takes a message, but its answer never gets back. */
 	losesAnswers: false,
@@ -94,6 +99,9 @@ const server = vi.hoisted(() => ({
 	/** Mutations Convex holds until Xolace can be reached. */
 	waiting: [] as Array<() => void>,
 }));
+
+/** `useQuery` throws one, and `useQueries` hands it back. */
+const REFUSAL = new Error("Server Error");
 
 const upTo = (items: ServerItem[], limit: number) => items.slice(0, limit);
 
@@ -178,6 +186,9 @@ function answer(query: unknown, args: unknown) {
 				page: upTo(chat?.items ?? [], paginationOpts?.numItems ?? 0),
 			};
 		case "intro":
+			if (server.introFails) {
+				throw REFUSAL;
+			}
 			return server.intro;
 		case "thread":
 			return chat?.thread ?? null;
@@ -317,9 +328,18 @@ vi.mock("convex/react", async () => {
 		},
 		useQueries: (
 			queries: Partial<Record<string, { args: unknown; query: unknown }>>
-		) => ({
-			inbox: useAnswer(queries.inbox?.query, queries.inbox?.args ?? "skip"),
-		}),
+		) => {
+			const inbox = useAnswer(
+				queries.inbox?.query,
+				queries.inbox?.args ?? "skip"
+			);
+			const fails = queries.intro !== undefined && server.introFails;
+			const intro = useAnswer(
+				queries.intro?.query,
+				fails ? "skip" : (queries.intro?.args ?? "skip")
+			);
+			return { inbox, intro: fails ? REFUSAL : intro };
+		},
 		useQuery: (query: unknown, args: unknown = {}) => useAnswer(query, args),
 	};
 });
@@ -469,7 +489,12 @@ vi.mock("expo-router", async () => {
 			useEffect(cameToFront, []);
 		},
 		usePathname: () => phone.pathname,
-		useRouter: () => ({ back: vi.fn(), push: vi.fn() }),
+		useRouter: () => ({
+			back: vi.fn(),
+			canGoBack: () => !phone.startedHere,
+			dismissTo: (href: string) => phone.went.push(href),
+			push: vi.fn(),
+		}),
 	};
 });
 vi.mock("posthog-react-native", () => ({
@@ -706,6 +731,8 @@ beforeEach(() => {
 	phone.notices = "all";
 	phone.opening = null;
 	phone.secureLocked = false;
+	phone.startedHere = false;
+	phone.went = [];
 	phone.sqlcipher = true;
 	phone.os = "ios";
 	phone.pathname = "/";
@@ -718,6 +745,7 @@ beforeEach(() => {
 	server.given = [];
 	server.optimistic = [];
 	server.stateAnswer = undefined;
+	server.introFails = false;
 	server.losesAnswers = false;
 	server.refuse = undefined;
 	server.marked = [];

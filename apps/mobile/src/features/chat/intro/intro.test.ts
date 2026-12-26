@@ -77,6 +77,34 @@ describe("where the server can't be asked", () => {
 		expect(phaseOf(screen)).toBe("ready");
 	});
 
+	it("leaves the list they were let in to when the connection is back, and comes the next time", async () => {
+		await keptBefore();
+		const app = await offlineAs(ME);
+		const screen = await app.inConnect();
+		expect(phaseOf(screen)).toBe("ready");
+		await app.comesBack(screen);
+		expect(phaseOf(screen)).toBe("ready");
+		expect(await (await launch(ME)).connect()).toMatchObject({
+			phase: "intro",
+		});
+	});
+
+	it("still comes first when there was no list to let them in to", async () => {
+		const app = await offlineAs(ME);
+		const screen = await app.inConnect();
+		expect(phaseOf(screen)).toBe("loading");
+		await app.comesBack(screen);
+		expect(phaseOf(screen)).toBe("intro");
+	});
+
+	it("lets them in to their chats when the server fails on it", async () => {
+		server.introFails = true;
+		expect(await (await launch(ME)).connect()).toMatchObject({
+			phase: "ready",
+		});
+		expect(phone.acted).toEqual([]);
+	});
+
 	it("shows the saved chats at once to someone this phone knows has seen it", async () => {
 		server.intro = { hadOldChats: true, seen: true };
 		await (await launch(ME)).connect();
@@ -158,4 +186,10 @@ it("opened again, is the same page, and marks nothing", async () => {
 	await settle();
 	expect(phone.acted).toEqual([]);
 	expect(phone.capture).not.toHaveBeenCalled();
+});
+
+it("goes on to the list when a link opened the page with nothing beneath it", async () => {
+	phone.startedHere = true;
+	(await (await launch(ME)).inWhatsNew()).result().onContinue();
+	expect(phone.went).toEqual(["/connect"]);
 });

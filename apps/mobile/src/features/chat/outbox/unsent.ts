@@ -31,6 +31,7 @@ export interface OnlyHere extends Unsent {
 	introSeen: boolean;
 }
 
+/** The part of it that is about their messages. */
 export interface Unsent {
 	/** By chat, those with anything in them. */
 	drafts: ReadonlyMap<string, Draft>;
