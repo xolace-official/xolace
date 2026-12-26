@@ -10,35 +10,37 @@ export const chatLive = () => process.env.CHAT_V1_LIVE === "true";
 
 /**
  * The way into every Chat v1 function but `status`: refuses while the switch is
- * off, then says who is asking.
+ * off, then says who is asking. `clerkUserId` is who a phone made this call as: what waited
+ * there for a connection goes out under whoever's token the phone's client has by then, and
+ * must never count as that person's.
  */
-export async function requireChat(ctx: QueryCtx | MutationCtx) {
+export async function requireChat(
+	ctx: QueryCtx | MutationCtx,
+	clerkUserId?: string
+) {
 	if (!chatLive()) {
 		throw new ConvexError({
 			code: ERROR_CODES.chatNotLive,
 			message: "Chat isn't open yet",
 		});
 	}
-	return await requireAuth(ctx);
-}
-
-/**
- * `requireChat`, for one conversation the caller is in. `clerkUserId` is who a phone made this
- * call as: what waited there for a connection goes out under whoever's token the phone's client
- * has by then, and must never count as that person's.
- */
-export async function requireMembership(
-	ctx: QueryCtx | MutationCtx,
-	conversationId: Id<"chat_conversations">,
-	clerkUserId?: string
-) {
-	const { identity, profile } = await requireChat(ctx);
-	if (clerkUserId !== undefined && clerkUserId !== identity.subject) {
+	const caller = await requireAuth(ctx);
+	if (clerkUserId !== undefined && clerkUserId !== caller.identity.subject) {
 		throw new ConvexError({
 			code: ERROR_CODES.chatWrongAccount,
 			message: "Someone else is signed in",
 		});
 	}
+	return caller;
+}
+
+/** `requireChat`, for one conversation the caller is in. */
+export async function requireMembership(
+	ctx: QueryCtx | MutationCtx,
+	conversationId: Id<"chat_conversations">,
+	clerkUserId?: string
+) {
+	const { profile } = await requireChat(ctx, clerkUserId);
 	const membership = await membershipOf(ctx, conversationId, profile._id);
 	if (!membership) {
 		throw new ConvexError({

@@ -1,6 +1,7 @@
 import { v } from "convex/values";
 import { mutation, query } from "../_generated/server";
-import { requirePreferencesRow } from "../preferences/row";
+import { preferencesRow, requirePreferencesRow } from "../preferences/row";
+import { hadStreamChat } from "../xolacers/read";
 import { requireChat } from "./live";
 import { tellsReads } from "./receipts";
 
@@ -28,6 +29,36 @@ export const setReadReceipts = mutation({
 				...(turnedOn && { readReceiptsSince: Date.now() }),
 			},
 		});
+		return null;
+	},
+	returns: v.null(),
+});
+
+/** The one-time intro: whether they have been through it, and what it can truthfully say. */
+export const intro = query({
+	args: {},
+	handler: async (ctx) => {
+		const { profile } = await requireChat(ctx);
+		const preferences = await preferencesRow(ctx, profile._id);
+		return {
+			hadOldChats: await hadStreamChat(ctx, profile._id),
+			seen: preferences?.chat?.introSeenAt !== undefined,
+		};
+	},
+	returns: v.object({ hadOldChats: v.boolean(), seen: v.boolean() }),
+});
+
+/** They went on from the intro, so none of their phones shows it by itself again. */
+export const introSeen = mutation({
+	args: { clerkUserId: v.string() },
+	handler: async (ctx, { clerkUserId }) => {
+		const { profile } = await requireChat(ctx, clerkUserId);
+		const { _id, chat } = await requirePreferencesRow(ctx, profile._id);
+		if (chat?.introSeenAt === undefined) {
+			await ctx.db.patch("preferences", _id, {
+				chat: { ...chat, introSeenAt: Date.now() },
+			});
+		}
 		return null;
 	},
 	returns: v.null(),

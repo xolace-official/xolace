@@ -71,6 +71,7 @@ const ASKED: Record<string, (who: SeededUser, chat: Chat) => Promise<unknown>> =
 		"reads.thread": ({ t }, { conversationId }) =>
 			t.query(api.chat.reads.thread, { conversationId }),
 		"settings.get": ({ t }) => t.query(api.chat.settings.get, {}),
+		"settings.intro": ({ t }) => t.query(api.chat.settings.intro, {}),
 		"states.get": ({ t }, { conversationId }) =>
 			t.query(api.chat.states.get, { conversationId }),
 		"typing.get": ({ t }, { conversationId }) =>

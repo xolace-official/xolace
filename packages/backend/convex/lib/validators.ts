@@ -483,6 +483,8 @@ export const exploreHiddenContinueValidator = v.object({
 });
 
 export const chatPreferencesValidator = v.object({
+	/** When they first went on from the one-time intro to Chat v1. Missing: not yet. */
+	introSeenAt: v.optional(v.number()),
 	/** Missing is on. */
 	readReceipts: v.optional(v.boolean()),
 	/** When they last turned them on. Missing: they never had them off. */

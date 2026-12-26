@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../_generated/api";
 import { expectCode, openChat, requestedPair } from "../test/fixtures.helpers";
-import type { SeededUser } from "../test/harness.helpers";
+import { makeIdentity, type SeededUser } from "../test/harness.helpers";
 import { aggregatesMock } from "../test/mocks.helpers";
 
 vi.mock("../lib/aggregates", () => aggregatesMock());
@@ -51,6 +51,11 @@ const CALLS: Record<
 	"reads.thread": (t, { conversationId }) =>
 		t.query(api.chat.reads.thread, { conversationId }),
 	"settings.get": (t) => t.query(api.chat.settings.get, {}),
+	"settings.intro": (t) => t.query(api.chat.settings.intro, {}),
+	"settings.introSeen": (t) =>
+		t.mutation(api.chat.settings.introSeen, {
+			clerkUserId: makeIdentity(1).subject,
+		}),
 	"settings.setReadReceipts": (t) =>
 		t.mutation(api.chat.settings.setReadReceipts, { on: true }),
 	"states.archive": (t, { conversationId }) =>
