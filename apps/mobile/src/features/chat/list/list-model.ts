@@ -2,6 +2,7 @@ import {
 	countOf,
 	type InboxRow,
 	isMuted,
+	type LiveRow,
 	nameOf,
 	type Status,
 	type Unread,
@@ -40,7 +41,7 @@ export interface ChatListInput {
 	/** `inbox` is the archived chats, in the server's order: the last archived first. */
 	archived?: boolean;
 	/** This phone's copy of it until the server answers, with `status` still unknown. */
-	inbox: InboxRow[] | undefined;
+	inbox: LiveRow[] | undefined;
 	now: Date;
 	status: Status | undefined;
 	/** The chats where the other person is typing. */
@@ -110,7 +111,8 @@ export function chatListState({
 	if (!inbox) {
 		return { phase: "loading" };
 	}
-	const rows = inbox.map((row) => {
+	const listed = inbox.filter((row) => !row.archiving);
+	const rows = listed.map((row) => {
 		const id = row.conversationId;
 		const name = nameOf(row.counterpart);
 		const preview = previewOf(row, name, unsent, typing.has(id));
