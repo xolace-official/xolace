@@ -119,6 +119,33 @@ describe("where the server can't be asked", () => {
 		expect(phaseOf(screen)).toBe("intro");
 	});
 
+	it("comes before chats that only just arrived, however long those took", async () => {
+		server.introLate = true;
+		const { app, screen } = await unnoticed();
+		await pass(10_000);
+		await app.comesBack(screen);
+		await pass(1000);
+		expect(phaseOf(screen)).toBe("loading");
+		server.introLate = false;
+		screen.rerender(null);
+		expect(phaseOf(screen)).toBe("intro");
+	});
+
+	it("lets them in to chats that arrived, when its own answer fails late or never comes", async () => {
+		server.introLate = true;
+		const app = await launch(ME);
+		const [fails, never] = [await app.inConnect(), await app.inConnect()];
+		await pass(1000);
+		expect(phaseOf(fails)).toBe("loading");
+		server.introFails = true;
+		fails.rerender(null);
+		expect(phaseOf(fails)).toBe("ready");
+		server.introFails = false;
+		expect(phaseOf(never)).toBe("loading");
+		await pass(3100);
+		expect(phaseOf(never)).toBe("ready");
+	});
+
 	it("still comes first when there was no list to let them in to", async () => {
 		const app = await offlineAs(ME);
 		const screen = await app.inConnect();

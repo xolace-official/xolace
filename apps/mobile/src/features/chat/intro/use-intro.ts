@@ -81,7 +81,9 @@ export function useFirstVisit(
 	const cantAsk = useCantReachXolace();
 	const told = answer?.seen;
 	const [letIn, setLetIn] = useState(false);
-	const waiting = !(asked || seen || cantAsk) && status?.live !== false;
+	// From when there are chats to show: the ones that only just arrived leave time for the answer.
+	const waiting =
+		hasList && !(asked || seen || cantAsk) && status?.live !== false;
 	const overdue = useOverdue(waiting);
 	const intro = letIn
 		? undefined

@@ -80,6 +80,8 @@ const server = vi.hoisted(() => ({
 	held: null as Array<() => void> | null,
 	intro: { hadOldChats: false, seen: true },
 	introFails: false,
+	/** The intro's answer hasn't come, though others have. */
+	introLate: false,
 	live: true,
 	/** Takes a message, but its answer never gets back. */
 	losesAnswers: false,
@@ -189,7 +191,7 @@ function answer(query: unknown, args: unknown) {
 			if (server.introFails) {
 				throw REFUSAL;
 			}
-			return server.intro;
+			return server.introLate ? undefined : server.intro;
 		case "thread":
 			return chat?.thread ?? null;
 		default:
@@ -746,6 +748,7 @@ beforeEach(() => {
 	server.optimistic = [];
 	server.stateAnswer = undefined;
 	server.introFails = false;
+	server.introLate = false;
 	server.losesAnswers = false;
 	server.refuse = undefined;
 	server.marked = [];
