@@ -117,6 +117,20 @@ it("gives Clerk's first answers after an outage the time to settle, as at any ot
 	}
 });
 
+it("starts that time over when the connection goes again in the middle of it", async () => {
+	clerk.getToken.mockResolvedValue(null);
+	const { given } = await asksForToken();
+	await vi.advanceTimersByTimeAsync(5000);
+	clerk.getToken.mockRejectedValue(NO_CONNECTION);
+	await vi.advanceTimersByTimeAsync(60_000);
+	clerk.getToken.mockResolvedValue(null);
+	await vi.advanceTimersByTimeAsync(5000);
+	expect(given).not.toHaveBeenCalled();
+	clerk.getToken.mockResolvedValue("jwt");
+	await vi.advanceTimersByTimeAsync(1000);
+	expect(given).toHaveBeenCalledExactlyOnceWith("jwt");
+});
+
 it("does so when Clerk itself kept trying all through the outage", async () => {
 	clerk.getToken.mockImplementationOnce(
 		() => new Promise((give) => setTimeout(() => give(null), 60_000))
