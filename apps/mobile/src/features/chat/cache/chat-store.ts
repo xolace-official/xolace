@@ -106,8 +106,14 @@ function save() {
 		const db = database;
 		const whose = owner;
 		if (db && whose) {
-			// One that fails, on a full disk, say, doesn't stop the other. The next change writes it.
-			await Promise.allSettled(parts.map((part) => part.save(db, whose)));
+			for (const part of parts) {
+				try {
+					// biome-ignore lint/performance/noAwaitInLoops: each is a transaction, and a connection has one at a time.
+					await part.save(db, whose);
+				} catch {
+					// On a full disk, say. It doesn't stop the other, and the next change writes it.
+				}
+			}
 		}
 	});
 	saved.catch(() => undefined);
@@ -158,7 +164,7 @@ export function chatPart<T extends object>({
 	read: (db: ChatDb, owner: string) => Promise<T>;
 	/** What stays of it after a change. */
 	tidy?: (kept: T) => T;
-	/** Writes what changed since the database last had it all. */
+	/** Writes what changed since the database last had it all: the whole of it, or nothing. */
 	write: (db: ChatDb, before: T, after: T, owner: string) => Promise<void>;
 }): ChatPart<T> {
 	const use = create<T>(() => empty);

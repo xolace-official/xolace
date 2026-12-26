@@ -10,6 +10,7 @@ import {
 	defaultDatabaseDirectory,
 	deleteDatabaseAsync,
 	openDatabaseAsync,
+	type SQLiteBindValue,
 	type SQLiteDatabase,
 } from "expo-sqlite";
 import { Platform } from "react-native";
@@ -70,6 +71,18 @@ export async function deleteChatDb(): Promise<void> {
 		throw new Error("The chat database or its key could not be deleted");
 	}
 }
+
+/** SQL, and its values. */
+export type Statement = [sql: string, ...values: SQLiteBindValue[]];
+
+/** Writes all of it or nothing. One at a time: after one fails, none may still be on its way. */
+export const writeTogether = (db: ChatDb, statements: Statement[]) =>
+	db.withTransactionAsync(async () => {
+		for (const statement of statements) {
+			// biome-ignore lint/performance/noAwaitInLoops: see above.
+			await db.runAsync(...statement);
+		}
+	});
 
 async function readLock(): Promise<Lock | null> {
 	let saved: string | null;
