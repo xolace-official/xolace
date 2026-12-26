@@ -2,11 +2,8 @@ import { api } from "@xolace/backend/api";
 import { usePaginatedQuery } from "convex/react";
 import { useEffect, useState } from "react";
 import { WINDOW } from "../cache/cached";
-import {
-	keepChat,
-	useCachedChat,
-	useChatGeneration,
-} from "../cache/chat-cache";
+import { keepChat, useCachedChat } from "../cache/chat-cache";
+import { useChatGeneration } from "../cache/chat-store";
 import type { Thread } from "../chat-model";
 import { placed } from "./place";
 

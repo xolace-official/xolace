@@ -1,7 +1,7 @@
 import { captureMessage } from "@sentry/react-native";
 import { useEffect } from "react";
 import { CHAT_V1_MOUNTED } from "../mounted";
-import { followChatOwner } from "./chat-cache";
+import { followChatOwner } from "./chat-store";
 
 /**
  * Opens this phone's copy of the signed-in person's chats, and wipes it as soon as that person

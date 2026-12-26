@@ -27,7 +27,6 @@ vi.mock("@/lib/screen-privacy/screen-privacy", () => ({
 vi.mock("@/features/chat/cache/chat-db", () => ({
 	deleteChatDb: () => Promise.resolve(),
 	openChatDb: () => Promise.reject(new Error("No database in tests")),
-	writeCache: () => Promise.resolve(),
 }));
 
 // One for every file: they share a worker's modules, so whichever loads a module

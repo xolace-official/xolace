@@ -1,0 +1,411 @@
+/** What someone writes while Xolace can't be reached, or is about to go: through the thread's hook. */
+import { ConvexError } from "convex/values";
+import { act } from "react";
+import { describe, expect, it, vi } from "vitest";
+import { NOW } from "../dev/fixtures";
+import {
+	arrives,
+	type FakeFile,
+	launch,
+	ME,
+	offlineAs,
+	openedRiver,
+	pass,
+	phone,
+	type Sent,
+	SOMEONE_ELSE,
+	server,
+	settle,
+	textsIn,
+} from "../test/phone";
+
+type App = Awaited<ReturnType<typeof launch>>;
+type Thread = Awaited<ReturnType<App["open"]>>;
+
+/** Each leaves the field right after the one before it. */
+const write = async (thread: Thread, ...texts: string[]) => {
+	act(() => {
+		for (const text of texts) {
+			thread.result().actions.send(text);
+		}
+	});
+	await settle();
+};
+const given = () => server.given.map(({ text }) => text);
+
+const HOUR = 60 * 60_000;
+const DAY = 24 * HOUR;
+const TAP_TO_SEND = "tap to send";
+
+/** Each message in the thread that hasn't been delivered, and what is said of it. */
+const fates = (thread: Thread) => {
+	const { state } = thread.result();
+	return state.phase === "ready"
+		? state.rows.flatMap((row) =>
+				row.kind === "message" && (row.notSent || row.onItsWay)
+					? [[row.text, row.notSent ?? row.onItsWay]]
+					: []
+			)
+		: state.phase;
+};
+const rowOf = (thread: Thread, text: string) => {
+	const { state } = thread.result();
+	const rows = state.phase === "ready" ? state.rows : [];
+	return rows.find((row) => row.kind === "message" && row.text === text);
+};
+const sendAgain = async (thread: Thread, text: string) => {
+	const { id = "" } = rowOf(thread, text) ?? {};
+	act(() => thread.result().actions.sendAgain(id));
+	await settle();
+};
+
+/** They write these in River's chat with no connection, having opened it before. */
+async function wroteOffline(...texts: string[]) {
+	await openedRiver();
+	const app = await offlineAs(ME);
+	const thread = await app.open("river");
+	await write(thread, ...texts);
+	return { app, thread };
+}
+const refuse = (text: string, code: string, more = {}) => {
+	server.refuse = (sent: Sent) => {
+		if (sent.text === text) {
+			throw new ConvexError({ code, ...more });
+		}
+	};
+};
+
+describe("messages written offline", () => {
+	it("send in order once Xolace can be reached, one at a time, after the app was closed too", async () => {
+		await openedRiver();
+		const offline = await offlineAs(ME);
+		await write(await offline.open("river"), "one", "two");
+		await write(await offline.open("river"), "three");
+		expect(given()).toEqual([]);
+
+		const app = await launch(ME);
+		expect(await textsIn(app, "river")).toEqual([
+			"Hi.",
+			"Now is good.",
+			"one",
+			"two",
+			"three",
+		]);
+		await app.comesBack();
+		expect(given()).toEqual(["one", "two", "three"]);
+		expect(await textsIn(app, "river")).toEqual([
+			"Hi.",
+			"Now is good.",
+			"one",
+			"two",
+			"three",
+		]);
+	});
+});
+
+describe("a message that waits a day", () => {
+	it("asks before it sends, and then goes under the same key", async () => {
+		const { app, thread } = await wroteOffline("one");
+		await pass(DAY - 1);
+		expect(fates(thread)).toEqual([["one", "waiting"]]);
+		await pass(1);
+		expect(fates(thread)).toEqual([["one", TAP_TO_SEND]]);
+		const { id } = rowOf(thread, "one") ?? {};
+
+		await app.comesBack(thread);
+		await pass(HOUR);
+		expect(given()).toEqual([]);
+		await sendAgain(thread, "one");
+		expect(server.given).toMatchObject([{ clientId: id, text: "one" }]);
+		thread.rerender(null);
+		expect(fates(thread)).toEqual([]);
+	});
+
+	it("asks too when the day went by with the app closed", async () => {
+		await wroteOffline("one");
+		vi.setSystemTime(NOW.getTime() + DAY);
+		await write(await (await offlineAs(ME)).open("river"), "two");
+		const app = await launch(ME);
+		await app.comesBack();
+		expect(given()).toEqual(["two"]);
+		expect(fates(await app.open("river"))).toEqual([["one", TAP_TO_SEND]]);
+	});
+
+	it("has another day once they ask, as the last to go", async () => {
+		const { app, thread } = await wroteOffline("one");
+		await pass(DAY);
+		await write(thread, "two");
+		await sendAgain(thread, "one");
+		await pass(DAY - 1);
+		expect(fates(thread)).toEqual([
+			["two", "waiting"],
+			["one", "waiting"],
+		]);
+		await app.comesBack(thread);
+		expect(given()).toEqual(["two", "one"]);
+	});
+
+	it.each([
+		["set forward by a day", DAY, []],
+		["set back by an hour", -HOUR, []],
+		["corrected by a minute", -60_000, ["one"]],
+	])("on a clock %s", async (_, change, sentAlone) => {
+		await wroteOffline("one");
+		vi.setSystemTime(NOW.getTime() + change);
+		const app = await launch(ME);
+		await app.comesBack();
+		expect(given()).toEqual(sentAlone);
+		expect(fates(await app.open("river"))).toEqual(
+			sentAlone.length > 0 ? [] : [["one", TAP_TO_SEND]]
+		);
+	});
+});
+
+describe("the same message, sent once", () => {
+	it.each([
+		["the chat has it by then", ""],
+		["the phone has no copy of the chat to tell", "DELETE FROM cached_chats"],
+	])(
+		"though its answer was lost as the app closed, when %s",
+		async (_, sql) => {
+			const app = await openedRiver();
+			server.losesAnswers = true;
+			await write(await app.open("river"), "one");
+			server.losesAnswers = false;
+			(phone.files.get("chat.db") as FakeFile).sql.exec(sql);
+
+			const next = await launch(ME);
+			const texts = ["Hi.", "Now is good.", "one"];
+			expect(await textsIn(next, "river")).toEqual(texts);
+			expect(server.chats.river?.items).toHaveLength(3);
+			const offline = await offlineAs(ME);
+			expect(fates(await offline.open("river"))).toEqual([]);
+		}
+	);
+
+	it("isn't handed to Convex twice while it is on its way", async () => {
+		const app = await openedRiver();
+		const thread = await app.open("river");
+		server.online = false;
+		phone.noticesOffline = false;
+		await write(thread, "one", "two");
+		await app.reopened();
+		await pass(HOUR);
+		expect(phone.send).toHaveBeenCalledOnce();
+		await app.comesBack(thread);
+		expect(phone.send).toHaveBeenCalledTimes(2);
+		expect(given()).toEqual(["one", "two"]);
+	});
+
+	it("isn't given up on after a day while Convex has it", async () => {
+		const app = await openedRiver();
+		const thread = await app.open("river");
+		server.online = false;
+		phone.noticesOffline = false;
+		await write(thread, "one", "two");
+		await pass(DAY);
+		expect(fates(thread)).toEqual([
+			["one", "sending"],
+			["two", TAP_TO_SEND],
+		]);
+	});
+});
+
+describe("a message the server refuses", () => {
+	it.each([
+		["ended", {}, "This chat has ended."],
+		["blocked", {}, "This chat has ended."],
+		["resting", {}, "This chat is resting."],
+		["locked", {}, "Xolace has stopped messages in this chat."],
+		["restricted", {}, "You can't send messages right now."],
+		["IDEMPOTENCY_CONFLICT", {}, TAP_TO_SEND],
+		["a code from a later server", {}, TAP_TO_SEND],
+	])("%s: says why, and lets the next one go", async (code, more, reason) => {
+		await wroteOffline("one", "two");
+		refuse("one", code, more);
+		const next = await launch(ME);
+		await next.comesBack();
+		expect(given()).toEqual(["one", "two"]);
+		expect(fates(await next.open("river"))).toEqual([["one", reason]]);
+	});
+
+	it.each([
+		["rate_limited", { retryAfter: 40_000 }, 40_000],
+		["not_live", {}, 30_000],
+		["wrong_account", {}, 30_000],
+		["not_authenticated", {}, 30_000],
+	])("%s: waits, and those behind it too", async (code, more, wait) => {
+		const { app, thread } = await wroteOffline("one", "two");
+		refuse("one", code, more);
+		await app.comesBack(thread);
+		expect(given()).toEqual(["one"]);
+		expect(fates(thread)).toEqual([
+			["one", "sending"],
+			["two", "sending"],
+		]);
+		await pass(wait - 1);
+		expect(given()).toEqual(["one"]);
+		server.refuse = undefined;
+		await pass(1);
+		expect(given()).toEqual(["one", "one", "two"]);
+	});
+
+	it("goes three more times when the server fails, then is out of the way", async () => {
+		const { app, thread } = await wroteOffline("one", "two");
+		server.refuse = ({ text }) => {
+			if (text === "one") {
+				throw new Error("Server Error");
+			}
+		};
+		await app.comesBack(thread);
+		for (const wait of [2000, 10_000, 30_000]) {
+			// biome-ignore lint/performance/noAwaitInLoops: one try after another.
+			await pass(wait);
+		}
+		expect(given()).toEqual(["one", "one", "one", "one", "two"]);
+		thread.rerender(null);
+		expect(fates(thread)).toEqual([["one", TAP_TO_SEND]]);
+	});
+
+	it("goes for good when its chat is no longer there to show it in", async () => {
+		const { app, thread } = await wroteOffline("one");
+		refuse("one", "chat_not_found");
+		await app.comesBack(thread);
+		expect(fates(thread)).toEqual([]);
+	});
+
+	it("holds up no other chat", async () => {
+		const { app, thread } = await wroteOffline("one");
+		await write(thread, "two");
+		refuse("one", "rate_limited", { retryAfter: 40_000 });
+		server.online = true;
+		await textsIn(app, "ash");
+		await write(await app.open("ash"), "Hi Ash");
+		await app.comesBack(thread);
+		expect(given()).toEqual(expect.arrayContaining(["one", "Hi Ash"]));
+		expect(given()).not.toContain("two");
+	});
+
+	it("stays below what came while they were out of the thread", async () => {
+		const app = await openedRiver();
+		const thread = await app.open("river");
+		server.online = false;
+		await write(thread, "one");
+		thread.unmount();
+		arrives("river", "Still there?");
+		refuse("one", "ended");
+		// The news comes first, then the refusal.
+		server.online = true;
+		await app.update();
+		await app.comesBack();
+		arrives("river", "Take care.");
+		await app.update();
+		expect(await textsIn(app, "river")).toEqual([
+			"Hi.",
+			"Now is good.",
+			"Still there?",
+			"one",
+			"Take care.",
+		]);
+		expect(await textsIn(await launch(ME), "river")).toContain("one");
+	});
+});
+
+describe("whose message it is", () => {
+	it("is told to the server, and it goes with its person", async () => {
+		const { app, thread } = await wroteOffline("one");
+		await app.signedInAs(SOMEONE_ELSE);
+		await app.comesBack(thread);
+		await app.reopened();
+		expect(given()).toEqual([]);
+		const next = await launch(ME);
+		await next.update();
+		expect(given()).toEqual([]);
+
+		await write(await next.open("river"), "two");
+		expect(server.given).toMatchObject([{ clerkUserId: ME, text: "two" }]);
+	});
+
+	it("waits for a sender of their own, when someone else signs in over them", async () => {
+		const app = await openedRiver();
+		await app.signedInAs(SOMEONE_ELSE);
+		await write(await app.open("river"), "one");
+		await app.update();
+		expect(given()).toEqual([]);
+		await app.reopened();
+		expect(server.given).toMatchObject([{ clerkUserId: SOMEONE_ELSE }]);
+	});
+
+	it("never sends one that the phone kept for someone else", async () => {
+		await wroteOffline("one", "two");
+		const { sql } = phone.files.get("chat.db") as FakeFile;
+		sql.exec(
+			`UPDATE outbox SET clerk_user_id = '${SOMEONE_ELSE}' WHERE value LIKE '%"one"%'`
+		);
+		const app = await launch(ME);
+		await app.comesBack();
+		expect(given()).toEqual(["two"]);
+		expect(sql.prepare("SELECT * FROM outbox").all()).toEqual([]);
+	});
+});
+
+describe("what they wrote outlives the copy of the chats", () => {
+	const table = () => (phone.files.get("chat.db") as FakeFile).sql;
+
+	it("when chat is switched off, and sends once it is back", async () => {
+		await wroteOffline("one");
+		server.online = true;
+		server.live = false;
+		const app = await launch(ME);
+		await pass(HOUR);
+		expect(given()).toEqual([]);
+		server.live = true;
+		await app.update();
+		expect(given()).toEqual(["one"]);
+	});
+
+	it.each([
+		["another version's", "PRAGMA user_version = 99"],
+		["damaged", "UPDATE cached_inbox SET rows = '{'"],
+	])("when the copy is %s", async (_, breaks) => {
+		await wroteOffline("one");
+		table().exec(breaks);
+		await (await launch(ME)).comesBack();
+		expect(given()).toEqual(["one"]);
+	});
+
+	it("when the database won't open this time", async () => {
+		await wroteOffline("one");
+		phone.sqlcipher = false;
+		await launch(ME);
+		phone.sqlcipher = true;
+		await (await launch(ME)).comesBack();
+		expect(given()).toEqual(["one"]);
+	});
+
+	it("though this build can't read one of them, which it leaves for one that can", async () => {
+		await wroteOffline("one", "two", "three");
+		table().exec(`UPDATE outbox SET value = '{' WHERE value LIKE '%"one"%'`);
+		table().exec(`UPDATE outbox SET version = 99 WHERE value LIKE '%"two"%'`);
+		await (await launch(ME)).comesBack();
+		expect(given()).toEqual(["three"]);
+		expect(table().prepare("SELECT version FROM outbox").all()).toEqual([
+			{ version: 1 },
+			{ version: 99 },
+		]);
+	});
+});
+
+it("is written before the phone has read what waits, and sends after that", async () => {
+	await wroteOffline("one");
+	phone.opening = [];
+	server.online = true;
+	const app = await launch(ME);
+	const thread = await app.open("river");
+	expect(thread.result().state.phase).toBe("loading");
+	for (const open of phone.opening) {
+		open();
+	}
+	await settle();
+	expect(given()).toEqual(["one"]);
+});

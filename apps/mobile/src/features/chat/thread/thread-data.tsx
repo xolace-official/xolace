@@ -28,10 +28,13 @@ export interface ThreadScreenData {
 		/** Opens the phone's calls, or a text ready to send, for a line on a card. */
 		reach: (reach: Reach) => void;
 		/**
-		 * One the server refuses stays in the timeline, with the reason. `replaces` is the blocked
-		 * message it is an edit of, which goes once this one is sent.
+		 * It waits in the outbox until the server has it. One the server refuses stays in the
+		 * timeline, with the reason. `replaces` is the blocked message it is an edit of, which goes
+		 * once this one is sent.
 		 */
-		send: (text: string, replaces?: TimelineItem["itemId"]) => Promise<void>;
+		send: (text: string, replaces?: TimelineItem["itemId"]) => void;
+		/** For one that wasn't sent and still can be. `id` is its row's. */
+		sendAgain: (id: string) => void;
 		/** The timeline's list came on screen, or went. Must stay the same function: it is a ref. */
 		setList: (list: MountedList) => void;
 		/** The field changed, with something in it. */

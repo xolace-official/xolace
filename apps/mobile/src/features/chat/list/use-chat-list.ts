@@ -3,6 +3,7 @@ import { useQuery } from "convex/react";
 import { useRouter } from "expo-router";
 import { useCachedInbox } from "../cache/chat-cache";
 import { chatListState } from "../chat-model";
+import { useReadPointsKept } from "../outbox/unsent";
 import { useTyping } from "../use-typing";
 import type { ChatListScreenData } from "./chat-list-data";
 
@@ -22,6 +23,6 @@ export function useChatList(): ChatListScreenData {
 				}),
 			openHelp: () => router.push("/crisis-resources"),
 		},
-		state: chatListState(status, inbox ?? cached, typing),
+		state: chatListState(status, inbox ?? cached, typing, useReadPointsKept()),
 	};
 }

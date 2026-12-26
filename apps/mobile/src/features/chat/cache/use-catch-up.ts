@@ -14,8 +14,8 @@ import {
 	keepInbox,
 	keptChats,
 	replaceChat,
-	useChatGeneration,
 } from "./chat-cache";
+import { useChatGeneration } from "./chat-store";
 
 // useQueries hands back a refusal as an Error instead of throwing it: this runs outside
 // every screen, and the server refuses for a moment while someone signs out.

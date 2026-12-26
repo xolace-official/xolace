@@ -66,6 +66,8 @@ export const COPY = {
 	newMessages: (count: number) =>
 		count === 1 ? "1 new message" : `${count} new messages`,
 	notSent: {
+		/** The whole of what a tap on "Not sent – tap to send" does, to a screen reader. */
+		again: "Send again",
 		copied: "Copied",
 		copy: "Copy",
 		delete: "Delete",
@@ -81,8 +83,8 @@ export const COPY = {
 			[ERROR_CODES.chatResting]: "This chat is resting.",
 			[ERROR_CODES.chatRestricted]: "You can't send messages right now.",
 			[ERROR_CODES.chatTooLong]: `It's longer than ${CHAT_MESSAGE_MAX_CHARS.toLocaleString()} characters.`,
-			other: "Something went wrong.",
-			[ERROR_CODES.rateLimited]: "You sent messages too fast.",
+			expired: "tap to send",
+			other: "tap to send",
 		},
 		spoken: (reason: string) => `Not sent. ${reason}`,
 	},

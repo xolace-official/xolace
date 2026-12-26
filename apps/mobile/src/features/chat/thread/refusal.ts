@@ -3,7 +3,10 @@ import { ConvexError } from "convex/values";
 import { convexErrorCode } from "@/lib/convex-error-code";
 import { COPY } from "../copy";
 
-/** Why a message didn't send: a code `send` refuses with, or `other`. */
+/**
+ * Why a message didn't send: a code `send` refuses with, `expired` for one that waited a day, or
+ * `other`.
+ */
 export type NotSentReason = keyof typeof COPY.notSent.reasons;
 
 export interface Refusal {
@@ -22,6 +25,10 @@ const untilOf = (data: unknown): number | undefined =>
 	typeof data.until === "number"
 		? data.until
 		: undefined;
+
+/** Nothing says it can't be sent, so they can try. */
+export const canSendAgain = ({ reason }: Refusal) =>
+	reason === "expired" || reason === "other";
 
 /** `other` for a code this build doesn't know, and for anything that isn't a refusal. */
 export function refusalOf(error: unknown): Refusal {

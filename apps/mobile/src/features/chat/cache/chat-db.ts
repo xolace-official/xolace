@@ -13,38 +13,39 @@ import {
 	type SQLiteDatabase,
 } from "expo-sqlite";
 import { Platform } from "react-native";
-import type { CachedChats } from "./cached";
 
 const NAME = "chat.db";
 /** In SecureStore: the database's key, and the Clerk user whose chats it opens. */
 const LOCK = "xolace.chat-db";
 const KEY_BYTES = 32;
-/**
- * Raise it when what is kept changes shape: a cache of another version is emptied, and filled
- * again from the server. Only the cache's own tables go by it.
- */
-const CACHE_VERSION = 1;
+/** A file that isn't a database, for this key, or a broken one. SQLite's own words, on both. */
+const DAMAGED = /file is not a database|database disk image is malformed/;
 
 interface Lock {
 	key: string;
 	owner: string;
 }
 
-export interface OpenChatDb extends CachedChats {
-	db: SQLiteDatabase;
-}
+export type ChatDb = SQLiteDatabase;
 
 /**
- * This person's chat database and what it holds: a new, empty one when there is none, its key is
- * gone, it is damaged, or it is someone else's. Its errors can carry SQL and paths: never log one.
+ * This person's chat database, once `read` has read it: a new, empty one when there is none, its
+ * key is gone, it is damaged, or it is someone else's. It holds messages that are nowhere else, so
+ * any other failure leaves it as it is, for the next start. Its errors can carry SQL and paths:
+ * never log one.
  */
-export async function openChatDb(owner: string): Promise<OpenChatDb> {
+export async function openChatDb(
+	owner: string,
+	read: (db: ChatDb) => Promise<void>
+): Promise<ChatDb> {
 	const lock = await readLock();
 	if (lock?.owner === owner) {
 		try {
-			return await unlock(lock.key);
-		} catch {
-			// Damaged: the server has it all.
+			return await unlock(lock.key, read);
+		} catch (error) {
+			if (!DAMAGED.test(String(error))) {
+				throw error;
+			}
 		}
 	}
 	await deleteChatDb();
@@ -54,7 +55,7 @@ export async function openChatDb(owner: string): Promise<OpenChatDb> {
 	await setItemAsync(LOCK, JSON.stringify({ key, owner } satisfies Lock), {
 		keychainAccessible: AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY,
 	});
-	return unlock(key);
+	return unlock(key, read);
 }
 
 /**
@@ -102,7 +103,10 @@ const isLock = (value: unknown): value is Lock =>
 	"owner" in value &&
 	typeof value.owner === "string";
 
-async function unlock(key: string): Promise<OpenChatDb> {
+async function unlock(
+	key: string,
+	read: (db: ChatDb) => Promise<void>
+): Promise<ChatDb> {
 	// Its own connection: a shared one is also handed to Expo's dev tools.
 	const db = await openDatabaseAsync(NAME, { useNewConnection: true });
 	try {
@@ -111,77 +115,10 @@ async function unlock(key: string): Promise<OpenChatDb> {
 		if (!(await db.getFirstAsync("PRAGMA cipher_version"))) {
 			throw new Error("This build has no SQLCipher");
 		}
-		await prepareCache(db);
-		return { db, ...(await readCache(db)) };
+		await read(db);
+		return db;
 	} catch (error) {
 		await db.closeAsync();
 		throw error;
 	}
-}
-
-async function prepareCache(db: SQLiteDatabase) {
-	const version = await db.getFirstAsync<{ user_version: number }>(
-		"PRAGMA user_version"
-	);
-	if (version?.user_version === CACHE_VERSION) {
-		return;
-	}
-	await db.execAsync(`
-		BEGIN;
-		DROP TABLE IF EXISTS cached_inbox;
-		DROP TABLE IF EXISTS cached_chats;
-		CREATE TABLE cached_inbox (one INTEGER PRIMARY KEY CHECK (one = 1), rows TEXT NOT NULL);
-		CREATE TABLE cached_chats (conversation_id TEXT PRIMARY KEY, chat TEXT NOT NULL);
-		PRAGMA user_version = ${CACHE_VERSION};
-		COMMIT;
-	`);
-}
-
-async function readCache(db: SQLiteDatabase): Promise<CachedChats> {
-	const inbox = await db.getFirstAsync<{ rows: string }>(
-		"SELECT rows FROM cached_inbox"
-	);
-	const chats = await db.getAllAsync<{ chat: string; conversation_id: string }>(
-		"SELECT conversation_id, chat FROM cached_chats"
-	);
-	return {
-		chats: new Map(
-			chats.map(({ chat, conversation_id }) => [
-				conversation_id,
-				JSON.parse(chat),
-			])
-		),
-		inbox: inbox ? JSON.parse(inbox.rows) : undefined,
-	};
-}
-
-/** Writes what changed since the database last had it all. */
-export async function writeCache(
-	{ db, ...before }: OpenChatDb,
-	after: CachedChats
-): Promise<void> {
-	if (after.inbox !== before.inbox) {
-		await (after.inbox
-			? db.runAsync(
-					"INSERT OR REPLACE INTO cached_inbox VALUES (1, ?)",
-					JSON.stringify(after.inbox)
-				)
-			: db.runAsync("DELETE FROM cached_inbox"));
-	}
-	const gone = [...before.chats.keys()].filter((id) => !after.chats.has(id));
-	const changed = [...after.chats].filter(
-		([id, chat]) => chat !== before.chats.get(id)
-	);
-	await Promise.all([
-		...gone.map((id) =>
-			db.runAsync("DELETE FROM cached_chats WHERE conversation_id = ?", id)
-		),
-		...changed.map(([id, chat]) =>
-			db.runAsync(
-				"INSERT OR REPLACE INTO cached_chats VALUES (?, ?)",
-				id,
-				JSON.stringify(chat)
-			)
-		),
-	]);
 }

@@ -3,6 +3,7 @@ import { ERROR_CODES } from "@xolace/backend/shared";
 import type { FunctionReturnType } from "convex/server";
 import { COPY } from "./copy";
 import { itemText, type TimelineItem } from "./item-text";
+import type { ReadPoint, Unsent } from "./outbox/unsent";
 import { type Receipt, receiptOf } from "./receipts";
 import type { Outgoing } from "./thread/outgoing";
 import { restrictedUntil } from "./thread/refusal";
@@ -79,16 +80,27 @@ export function countOf(unread: number): Unread | undefined {
 		: undefined;
 }
 
-const unreadOf = ({ markedUnread, unread }: InboxRow): Unread | undefined =>
-	countOf(unread) ??
-	(markedUnread ? { spoken: COPY.unread.marked } : undefined);
+/** `read` is how far they have read on this phone, where the server hasn't been told yet. */
+function unreadOf(
+	{ lastItem, markedUnread, unread }: InboxRow,
+	read: ReadPoint | undefined
+): Unread | undefined {
+	if (read && lastItem?.ordinal && read.ordinal >= lastItem.ordinal) {
+		return;
+	}
+	return (
+		countOf(unread) ??
+		(markedUnread ? { spoken: COPY.unread.marked } : undefined)
+	);
+}
 
 /** `inbox` is this phone's copy of it until the server answers, with `status` still unknown. */
 export function chatListState(
 	status: Status | undefined,
 	inbox: InboxRow[] | undefined,
 	/** The chats where the other person is typing. */
-	typing: ReadonlySet<string> = new Set()
+	typing: ReadonlySet<string> = new Set(),
+	reads: Unsent["reads"] = new Map()
 ): ChatListState {
 	if (status && !status.live) {
 		return { phase: "holding" };
@@ -107,7 +119,7 @@ export function chatListState(
 				? receiptOf(row.lastItem, row.lastItemRead)
 				: undefined,
 			typing: typing.has(row.conversationId),
-			unread: unreadOf(row),
+			unread: unreadOf(row, reads.get(row.conversationId)),
 		})),
 	};
 }

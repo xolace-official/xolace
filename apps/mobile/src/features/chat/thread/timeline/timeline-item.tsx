@@ -113,7 +113,12 @@ function Message({
 					) : null}
 					{row.onItsWay === "waiting" && row.last ? <Waiting /> : null}
 					{row.notSent ? (
-						<NotSent id={row.id} reason={row.notSent} text={text} />
+						<NotSent
+							again={row.again}
+							id={row.id}
+							reason={row.notSent}
+							text={text}
+						/>
 					) : null}
 					{blocked ? (
 						<Blocked

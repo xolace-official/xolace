@@ -49,7 +49,8 @@ const thread =
 					loadOlder: noop,
 					openHelp: noop,
 					reach: noop,
-					send: () => Promise.resolve(),
+					send: noop,
+					sendAgain: noop,
 					setList: noop,
 					typed: noop,
 				},
@@ -125,7 +126,8 @@ export const devStates: readonly DevState[] = [
 	{
 		id: "thread-not-sent",
 		Screen: thread(THREAD, MESSAGES, NOT_SENT),
-		title: "Two messages the server refused, with the reasons",
+		title:
+			"Two messages the server refused, with the reasons, and one that waited a day",
 	},
 	{
 		id: "thread-checked",

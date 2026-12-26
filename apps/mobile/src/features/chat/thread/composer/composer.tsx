@@ -52,7 +52,7 @@ export function Composer({
 		const replaces = edit.taken();
 		const text = ((await field.current?.takeOut()) ?? "").trim();
 		if (hasVisibleText(text)) {
-			await sendText(text, replaces);
+			sendText(text, replaces);
 		}
 	};
 
