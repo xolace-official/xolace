@@ -10,18 +10,23 @@ import { COPY } from "../copy";
 
 const DOWN = { android: "keyboard_arrow_down", ios: "chevron.down" } as const;
 const FADE = shortFade();
-/** Just above the tab bar, whose height is in the bottom inset. */
-const ABOVE_TABS = 10;
+const GAP = 10;
+/** On Android the screen ends at the tab bar. On iOS it goes behind it, and the inset covers it. */
+const ENDS_AT_TABS = process.env.EXPO_OS === "android";
 
 /** How many unread chats are further down than the screen shows. A tap goes to the first. */
 export function UnreadBelow({
+	aboveTabs,
 	count,
 	onPress,
 }: {
+	/** The saved chats have no tab bar. */
+	aboveTabs: boolean;
 	count: number;
 	onPress: () => void;
 }) {
-	const { bottom } = useSafeAreaInsets();
+	const insets = useSafeAreaInsets();
+	const inset = aboveTabs && ENDS_AT_TABS ? 0 : insets.bottom;
 	const player = useMiniPlayerInset();
 	const color = useTokenColor("accent-foreground");
 	if (count === 0) {
@@ -31,7 +36,7 @@ export function UnreadBelow({
 		<Animated.View
 			className="absolute self-center"
 			entering={FADE}
-			style={{ bottom: bottom + player + ABOVE_TABS }}
+			style={{ bottom: inset + player + GAP }}
 		>
 			<GlassButton
 				accessibilityLabel={COPY.list.unreadBelowSpoken(count)}

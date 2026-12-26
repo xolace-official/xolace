@@ -15,6 +15,8 @@ import { UnreadBelow } from "./unread-below";
 import { useListScroll } from "./use-list-scroll";
 
 const ROW_ESTIMATE = 72;
+/** On iOS a row's worth of the list is behind the tab bar, which the saved chats don't have. */
+const UNDER_TABS = process.env.EXPO_OS === "ios" ? 1 : 0;
 const HALF_SEEN = { itemVisiblePercentThreshold: 50 };
 const NONE: ChatRow[] = [];
 const keyOf = (row: ChatRow) => row.id;
@@ -38,13 +40,14 @@ export function Chats({
 	const all = ready ? state.rows : NONE;
 	const rows = listShown(all, filter, query);
 	const searching = query.trim() !== "";
-	const { away, below, list, scroll, toBelow } = useListScroll(
-		rows,
-		filter,
-		ready && !searching
-			? () => onFilter(filter === "all" ? "unread" : "all")
-			: undefined
-	);
+	const { away, below, list, scroll, toBelow } = useListScroll(rows, filter, {
+		covered: state.saved ? 0 : UNDER_TABS,
+		onPull:
+			ready && !searching
+				? () => onFilter(filter === "all" ? "unread" : "all")
+				: undefined,
+		query,
+	});
 	const newest = rows[0]?.id;
 	return (
 		// No view around the list: iOS collapses the large title only for a scroll view that comes
@@ -90,10 +93,16 @@ export function Chats({
 						row={item}
 					/>
 				)}
+				// The list rests above zero on iOS, under the header, and is sent back there.
+				scrollToOverflowEnabled
 				viewabilityConfig={HALF_SEEN}
 				{...scroll}
 			/>
-			<UnreadBelow count={searching ? 0 : below} onPress={toBelow} />
+			<UnreadBelow
+				aboveTabs={!state.saved}
+				count={searching ? 0 : below}
+				onPress={toBelow}
+			/>
 		</>
 	);
 }

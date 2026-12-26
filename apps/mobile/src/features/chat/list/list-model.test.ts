@@ -277,10 +277,10 @@ describe("the pill", () => {
 			chat("d", { unread: 7 }),
 			chat("e", { markedUnread: true }),
 		]);
-		expect(belowFold(rows, 0)).toEqual({ count: 2, first: 3 });
-		expect(belowFold(rows, 3)).toEqual({ count: 1, first: 4 });
+		expect(belowFold(rows, "a")).toEqual({ count: 2, first: 3 });
+		expect(belowFold(rows, "d")).toEqual({ count: 1, first: 4 });
 		// The tab bar covers the last row on screen, unless the list ends there.
-		expect(belowFold(rows, 3, 1)).toEqual({ count: 2, first: 3 });
-		expect(belowFold(rows, 4, 1)).toEqual({ count: 0, first: -1 });
+		expect(belowFold(rows, "d", 1)).toEqual({ count: 2, first: 3 });
+		expect(belowFold(rows, "e", 1)).toEqual({ count: 0, first: -1 });
 	});
 });
