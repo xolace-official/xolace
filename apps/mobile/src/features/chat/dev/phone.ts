@@ -26,7 +26,6 @@ const phone = vi.hoisted(() => ({
 	/** What the key store gives out waits here while it is set. */
 	keyWaits: null as Array<() => void> | null,
 	markRead: vi.fn(),
-	/** Convex can lose its connection some time before the phone sees it. */
 	/**
 	 * What the phone knows of a lost connection: all of it, only that it isn't connected (the 3 s
 	 * before the app says so), or nothing yet.

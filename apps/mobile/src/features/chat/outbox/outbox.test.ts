@@ -212,6 +212,22 @@ describe("the same message, sent once", () => {
 		expect(given()).toEqual(["one"]);
 	});
 
+	it("is let go once the chat has it, so it doesn't come back when the chat has moved on", async () => {
+		const app = await openedRiver();
+		server.losesAnswers = true;
+		await write(await app.open("river"), "one");
+		vi.setSystemTime(NOW.getTime() + DAY);
+		const next = await launch(ME);
+		await textsIn(next, "river");
+		// More than this phone keeps of a chat.
+		for (let more = 0; more < 60; more += 1) {
+			arrives("river", `More ${more}`);
+		}
+		await next.update();
+		await settle();
+		expect(fates(await next.open("river"))).toEqual([]);
+	});
+
 	it("isn't handed to Convex twice while it is on its way", async () => {
 		const app = await openedRiver();
 		const thread = await app.open("river");
