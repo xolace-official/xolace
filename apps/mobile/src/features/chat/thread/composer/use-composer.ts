@@ -2,9 +2,10 @@ import { hasVisibleText } from "@xolace/backend/shared";
 import { type RefObject, useRef, useState } from "react";
 import {
 	type BlockedMessage,
-	endEdit,
+	dropEdit,
 	heard,
 	inField,
+	leaveEdit,
 	startEdit,
 	type Whose,
 } from "../../outbox/drafts";
@@ -42,13 +43,19 @@ export function useComposer(
 
 	/** Their own words have the field again, ahead of any key pressed since the edit was sent. */
 	const giveBack = (keep: boolean) => {
-		changeDraft(endEdit);
+		changeDraft(leaveEdit);
 		const { key, text } = inField(draft());
 		field.current?.show(text, key, keep);
 	};
 
 	return {
-		cancelEdit: () => giveBack(false),
+		cancelEdit: () => {
+			const given = draft().editing;
+			giveBack(false);
+			if (given) {
+				changeDraft((kept) => dropEdit(kept, given));
+			}
+		},
 		canSend,
 		change: (text: string, whose: Whose) => {
 			if (sinceSendRef.current) {
@@ -81,8 +88,7 @@ export function useComposer(
 				return;
 			}
 			const replaces = draft().editing;
-			// An edit has its draft ended below, and the server still has the message it was made of.
-			const since: Said[] | null = replaces || sinceSendRef.current ? null : [];
+			const since: Said[] | null = sinceSendRef.current ? null : [];
 			if (since) {
 				sinceSendRef.current = since;
 			}
@@ -98,10 +104,13 @@ export function useComposer(
 			}
 			if (since) {
 				sinceSendRef.current = null;
-				changeDraft((kept) =>
-					since.reduce((next, said) => heard(next, ...said), kept)
-				);
 			}
+			changeDraft((kept) =>
+				(since ?? []).reduce(
+					(next, said) => heard(next, ...said),
+					replaces ? dropEdit(kept, replaces) : kept
+				)
+			);
 		},
 		starts,
 	};
