@@ -14,13 +14,12 @@ export type After =
 
 /** Nothing about the message: it waits for chat, or for the sign-in, to be back. */
 const NOT_ITS_FAULT: ReadonlySet<string> = new Set([
+	ERROR_CODES.accountInactive,
 	ERROR_CODES.chatNotLive,
 	ERROR_CODES.chatWrongAccount,
-	// What `lib/auth.ts` refuses with while an account is signed out, or still being made.
-	"account_inactive",
-	"not_authenticated",
-	"profile_not_found",
-	"user_not_found",
+	ERROR_CODES.notAuthenticated,
+	ERROR_CODES.profileNotFound,
+	ERROR_CODES.userNotFound,
 ]);
 export const LOOK_AGAIN_MS = 30_000;
 /** Before each new try of one the server fails on. Then it gives up, so the rest can go. */

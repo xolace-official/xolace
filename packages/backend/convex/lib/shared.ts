@@ -1,4 +1,6 @@
 export const ERROR_CODES = {
+	/** Signed in, but suspended, or being deleted. */
+	accountInactive: "account_inactive",
 	/** Xolace took chat off this person's account for good. */
 	chatBanned: "banned",
 	/** One of the two blocked the other. Shown as ended: never say who. */
@@ -59,13 +61,18 @@ export const ERROR_CODES = {
 	memoryItemGone: "memory_item_gone",
 	/** A topic to forget that names nothing, or is too long. */
 	memoryTopicRefused: "memory_topic_refused",
+	/** The server has no session for the call. */
+	notAuthenticated: "not_authenticated",
 	/** Only Xolace+ allows this: for a track, unless it's a twig in the caller's active kindling (ADR 0021). */
 	plusRequired: "plus_required",
+	profileNotFound: "profile_not_found",
 	rateLimited: "rate_limited",
 	reflectionRateLimited: "reflection_rate_limited",
 	safeguardRejected: "content_policy_violation",
 	swapLimitReached: "swap_limit_reached",
 	swapNotAllowed: "swap_not_allowed",
+	/** Signed in, but Xolace hasn't made their account yet. */
+	userNotFound: "user_not_found",
 } as const;
 export type ErrorCode = (typeof ERROR_CODES)[keyof typeof ERROR_CODES];
 export type SessionErrorCode =
