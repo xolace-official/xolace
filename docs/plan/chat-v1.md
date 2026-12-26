@@ -116,7 +116,7 @@ mark-read never re-runs roster reads (ADR 0015).
 | `receiptOrdinal` | optional number | How far the others may know they read (§4): moves with `readOrdinal`, but only while both people have read receipts on and neither has blocked the other |
 | `unread` | optional number | Others' messages released past `readOrdinal`, up to 100 (§4). Absent: none |
 | `mute` | optional `{ until? }` | No `until` means until turned back on |
-| `archivedAt` | optional number | Archived while it is there. A message from someone else takes it away as it is released, in a conversation that hasn't ended; nothing else said or done there does, so `rested`, `ended` and their own messages never bring it back. The archived screen pages by it (`by_profile_and_archivedAt`), the last archived first |
+| `archivedAt` | optional number | Archived while it is there. A message from someone else takes it away as it is released, also one that was held as the conversation ended; nothing else said or done there does, so `rested`, `ended` and their own messages never bring it back. The archived screen pages by it (`by_profile_and_archivedAt`), the last archived first |
 | `markedUnread` | optional boolean | Set by swipe-right "unread", and as a chat ends with something unread (§4); cleared by `markRead`. Shows the row as unread with no count |
 | `lastPushedAt` | optional number | The 2-minute push window, per person per conversation |
 
@@ -261,7 +261,7 @@ Errors use stable codes; the client maps codes to copy.
 | `typing.set` | mutation | Throttled on the device to every 3s. Takes `typedAt` and drops what was typed over 3s ago, which waited for a connection; answers the server's time, so a phone with a slow clock or connection corrects its next one. Does nothing where the caller can't send, announcements included |
 | `typing.get` | query | Whether the other person is typing in one conversation: `{ until }` or `null`. A query of its own, so a keystroke re-runs nothing else |
 | `states.mute` | mutation | `{ conversationId, duration \| null }`: 1 hour, 8 hours, 1 week or until turned back on, by the server's clock; `null` unmutes |
-| `states.archive`, `states.unarchive` | mutations | Per person |
+| `states.archive`, `states.unarchive` | mutations | Per person. `archive` takes `seenItemId`, the last of the other person's messages that the phone showed: with a later one released, the chat stays in the list |
 | `states.get` | query | `{ archived, mute? }` for the open chat's menu. Apart from `thread`, so that reading re-runs nothing else |
 | `reportItem`, `reportPerson` | mutations | §5.4. `{ …, reason, otherText?, alsoBlock }` |
 | `settings.get`, `settings.setReadReceipts` | query, mutation | The reciprocal switch, kept on the account |

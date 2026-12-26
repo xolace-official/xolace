@@ -48,16 +48,26 @@ export const get = query({
 	),
 });
 
-/** Until someone else's message is released, or they take it back out. */
+/**
+ * Until someone else's message is released, or they take it back out. One that came as they
+ * archived it, and that they never saw, leaves it in their list.
+ */
 export const archive = mutation({
-	args,
-	handler: async (ctx, { clerkUserId, conversationId }) => {
+	args: {
+		...args,
+		/**
+		 * The last item of someone else's that the phone showed, as `readThrough` says it. Null
+		 * when nothing was unread there.
+		 */
+		seenItemId: v.optional(v.union(v.id("chat_items"), v.null())),
+	},
+	handler: async (ctx, { clerkUserId, conversationId, seenItemId }) => {
 		const { membership } = await requireMembership(
 			ctx,
 			conversationId,
 			clerkUserId
 		);
-		await archiveFor(ctx, membership, Date.now());
+		await archiveFor(ctx, membership, { now: Date.now(), seenItemId });
 		return null;
 	},
 	returns: v.null(),

@@ -2,7 +2,7 @@ import type { PaginationOptions } from "convex/server";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { type Membership, membershipOf } from "./conversations";
-import { stateFor } from "./unread";
+import { hasNewsAfter, stateFor } from "./unread";
 
 type ProfileId = Id<"emotional_profiles">;
 
@@ -72,16 +72,27 @@ export async function countArchived(
 	return count;
 }
 
-/** One archived already keeps its place. */
+/**
+ * One archived already keeps its place. One with a message they haven't seen (`hasNewsAfter`)
+ * stays where it is: archived, nothing would say so. Undefined `seenItemId`: the phone didn't say.
+ */
 export async function archiveFor(
 	ctx: MutationCtx,
 	{ conversation, member }: Membership,
-	now: number
+	{
+		now,
+		seenItemId,
+	}: { now: number; seenItemId: Id<"chat_items"> | null | undefined }
 ): Promise<void> {
 	const state = await stateFor(ctx, conversation._id, member.profileId);
-	if (state && state.archivedAt === undefined) {
-		await ctx.db.patch("chat_states", state._id, { archivedAt: now });
+	if (
+		!state ||
+		state.archivedAt !== undefined ||
+		(seenItemId !== undefined && (await hasNewsAfter(ctx, state, seenItemId)))
+	) {
+		return;
 	}
+	await ctx.db.patch("chat_states", state._id, { archivedAt: now });
 }
 
 export async function unarchiveFor(

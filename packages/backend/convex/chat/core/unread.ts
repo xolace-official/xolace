@@ -61,8 +61,8 @@ async function activeStates(
 /**
  * Counts a message as unread for every member but its author, in the mutation that releases
  * it, so it is counted once. One deleted while it was held isn't. In a chat that has ended it
- * is only marked, as `stopCounting` does. In any other it also brings the chat back for those
- * who archived it, and nothing else does (`core/archive.ts`).
+ * is only marked, as `stopCounting` does. It also brings the chat back for those who archived
+ * it, and nothing else does (`core/archive.ts`).
  */
 export async function countForOthers(
 	ctx: MutationCtx,
@@ -76,13 +76,12 @@ export async function countForOthers(
 		if (!isUnreadTo(profileId, item)) {
 			continue;
 		}
-		await ctx.db.patch(
-			"chat_states",
-			_id,
-			status === "closed"
+		await ctx.db.patch("chat_states", _id, {
+			archivedAt: undefined,
+			...(status === "closed"
 				? { markedUnread: true }
-				: { archivedAt: undefined, unread: Math.min(unread + 1, MOST_UNREAD) }
-		);
+				: { unread: Math.min(unread + 1, MOST_UNREAD) }),
+		});
 	}
 }
 
@@ -197,6 +196,26 @@ export async function lastToRead(
 		}
 	}
 	return newest;
+}
+
+/**
+ * Whether someone else's message was released after this item, the last of theirs that the
+ * person's phone showed. With none, nothing was unread there, so anything unread now is news.
+ */
+export async function hasNewsAfter(
+	ctx: QueryCtx,
+	state: Doc<"chat_states">,
+	seenItemId: Id<"chat_items"> | null
+): Promise<boolean> {
+	const seen = seenItemId && (await ctx.db.get("chat_items", seenItemId));
+	if (seen?.conversationId === state.conversationId && seen.ordinal) {
+		return (await othersAfter(ctx, state, seen.ordinal, 1)) > 0;
+	}
+	// Not by the mark alone: they may have made it themselves.
+	return (
+		Boolean(state.unread || state.markedUnread) &&
+		(await othersAfter(ctx, state, state.readOrdinal, 1)) > 0
+	);
 }
 
 /**

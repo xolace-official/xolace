@@ -1,4 +1,5 @@
 // @vitest-environment edge-runtime
+import type { FunctionReturnType } from "convex/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
@@ -38,6 +39,15 @@ const block = ({ root }: Chat, itemId: Id<"chat_items">) =>
 	root.run((ctx) => blockMessage(ctx, itemId, "threat"));
 const say = async (who: SeededUser, chat: Chat) =>
 	release(chat, await write(who, chat));
+const readAll = async (who: SeededUser, { conversationId }: Chat) => {
+	const { readThrough } = await rowOf(who);
+	if (readThrough) {
+		await who.t.mutation(api.chat.reads.markRead, {
+			conversationId,
+			throughItemId: readThrough.itemId,
+		});
+	}
+};
 
 const happens = (
 	{ conversationId, root, xolacer }: Chat,
@@ -83,6 +93,11 @@ const inInbox = ({ conversationId }: Chat) => ({
 	count: 0,
 	inbox: [conversationId],
 });
+
+type Row = FunctionReturnType<typeof api.chat.reads.inbox>[number];
+/** The first in their list. */
+const rowOf = async ({ t }: SeededUser) =>
+	(await t.query(api.chat.reads.inbox, {}))[0] as Row;
 
 beforeEach(() => {
 	vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
@@ -134,7 +149,7 @@ describe("an archived chat", () => {
 		expect(await listsOf(chat.seeker)).toEqual(inInbox(chat));
 	});
 
-	it("stays for a held message that is let through once the chat has ended", async () => {
+	it("comes back, with a dot, for a held message that is let through once the chat has ended", async () => {
 		const chat = await openChat();
 		const itemId = await write(chat.xolacer, chat);
 		await archive(chat.seeker, chat);
@@ -144,7 +159,11 @@ describe("an archived chat", () => {
 			})
 		);
 		await release(chat, itemId);
-		expect(await listsOf(chat.seeker)).toEqual(inArchive(chat));
+		expect(await listsOf(chat.seeker)).toEqual(inInbox(chat));
+		expect(await rowOf(chat.seeker)).toMatchObject({
+			markedUnread: true,
+			unread: 0,
+		});
 	});
 
 	it("comes back when they take it out", async () => {
@@ -152,6 +171,65 @@ describe("an archived chat", () => {
 		await archive(chat.seeker, chat);
 		await unarchive(chat.seeker, chat);
 		expect(await listsOf(chat.seeker)).toEqual(inInbox(chat));
+	});
+});
+
+describe("archiving a chat as their phone showed it", () => {
+	/** From its row, as it was then. */
+	const archiveAs = (who: SeededUser, chat: Chat, row: Row) =>
+		who.t.mutation(api.chat.states.archive, {
+			conversationId: chat.conversationId,
+			seenItemId: row.readThrough?.itemId ?? null,
+		});
+
+	it.each<[string, (chat: Chat) => Promise<unknown>]>([
+		["all of it was read", () => Promise.resolve()],
+		["something in it was unread", (chat) => say(chat.xolacer, chat)],
+	])(
+		"leaves it where it is for a message they haven't seen, when %s",
+		async (_, before) => {
+			const chat = await openChat();
+			await before(chat);
+			const row = await rowOf(chat.seeker);
+			await say(chat.xolacer, chat);
+			await archiveAs(chat.seeker, chat, row);
+			expect(await listsOf(chat.seeker)).toEqual(inInbox(chat));
+			// They see it now, and archive it all the same.
+			await archiveAs(chat.seeker, chat, await rowOf(chat.seeker));
+			expect(await listsOf(chat.seeker)).toEqual(inArchive(chat));
+		}
+	);
+
+	it.each<[string, (chat: Chat) => Promise<unknown>]>([
+		["a message to them is held", (chat) => write(chat.xolacer, chat)],
+		[
+			"a message to them is blocked",
+			async (chat) => block(chat, await write(chat.xolacer, chat)),
+		],
+		["it rests", (chat) => happens(chat, "rested")],
+		[
+			"they mark it unread on another phone",
+			({ conversationId, seeker }) =>
+				seeker.t.mutation(api.chat.reads.markUnread, { conversationId }),
+		],
+		["one of their own goes out", (chat) => say(chat.seeker, chat)],
+	])("archives it though %s meanwhile", async (_, change) => {
+		const chat = await openChat();
+		await say(chat.xolacer, chat);
+		await readAll(chat.seeker, chat);
+		const row = await rowOf(chat.seeker);
+		await change(chat);
+		await archiveAs(chat.seeker, chat, row);
+		expect(await listsOf(chat.seeker)).toEqual(inArchive(chat));
+	});
+
+	it("can archive one where a message was let through after a later one", async () => {
+		const chat = await openChat();
+		const held = await write(chat.xolacer, chat);
+		await say(chat.xolacer, chat);
+		await release(chat, held);
+		await archiveAs(chat.seeker, chat, await rowOf(chat.seeker));
+		expect(await listsOf(chat.seeker)).toEqual(inArchive(chat));
 	});
 });
 
@@ -241,9 +319,6 @@ describe("the archived pages", () => {
 });
 
 describe("a muted chat", () => {
-	const rowOf = async ({ t }: SeededUser) =>
-		(await t.query(api.chat.reads.inbox, {}))[0];
-
 	it.each([
 		["hour", { until: NOW + HOUR }],
 		["eight_hours", { until: NOW + 8 * HOUR }],
@@ -257,7 +332,7 @@ describe("a muted chat", () => {
 				conversationId,
 				duration,
 			});
-			expect((await rowOf(seeker))?.mute).toEqual(mute);
+			expect((await rowOf(seeker)).mute).toEqual(mute);
 			expect(await rowOf(xolacer)).not.toHaveProperty("mute");
 
 			await seeker.t.mutation(api.chat.states.mute, {
