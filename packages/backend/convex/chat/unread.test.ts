@@ -54,8 +54,14 @@ const addRested = ({ conversationId, root, xolacer }: Chat) =>
 const markRead = (
 	who: SeededUser,
 	{ conversationId }: Chat,
-	throughItemId: Id<"chat_items">
-) => who.t.mutation(api.chat.reads.markRead, { conversationId, throughItemId });
+	throughItemId: Id<"chat_items">,
+	queued = false
+) =>
+	who.t.mutation(api.chat.reads.markRead, {
+		conversationId,
+		queued,
+		throughItemId,
+	});
 
 const rowFor = async (who: SeededUser, { conversationId }: Chat) =>
 	(await who.t.query(api.chat.reads.inbox, {})).find(
@@ -443,6 +449,31 @@ describe("the stored count", () => {
 		expect(await rowFor(seeker, chat)).toMatchObject({ markedUnread: false });
 	});
 
+	it.each([
+		["now", false],
+		["earlier, on a phone that only now has a connection", true],
+	])(
+		"keeps the dot for what came after what they read %s",
+		async (_, queued) => {
+			const chat = await openChat();
+			const { seeker, xolacer } = chat;
+			const first = await say(xolacer, chat);
+			const second = await say(xolacer, chat);
+			const goodbye = await say(xolacer, chat);
+			// Their own words, and what the chat says of itself, are nothing to read.
+			await say(seeker, chat);
+			await addRested(chat);
+			await end(chat);
+
+			await markRead(seeker, chat, second, queued);
+			expect(await rowFor(seeker, chat)).toMatchObject({ markedUnread: true });
+			await markRead(seeker, chat, first, queued);
+			expect(await rowFor(seeker, chat)).toMatchObject({ markedUnread: true });
+			await markRead(seeker, chat, goodbye, queued);
+			expect(await rowFor(seeker, chat)).toMatchObject({ markedUnread: false });
+		}
+	);
+
 	it("is a dot too for a message held until after the chat ended", async () => {
 		const chat = await openChat();
 		const { seeker, xolacer } = chat;
@@ -511,6 +542,16 @@ describe("markUnread", () => {
 
 		await markRead(seeker, chat, itemId);
 		expect(await rowFor(seeker, chat)).toMatchObject({ markedUnread: false });
+	});
+
+	it("outlasts a read made before it, on a phone that only now has a connection", async () => {
+		const chat = await openChat();
+		const { conversationId, seeker, xolacer } = chat;
+		const itemId = await say(xolacer, chat);
+		await markRead(seeker, chat, itemId);
+		await seeker.t.mutation(api.chat.reads.markUnread, { conversationId });
+		await markRead(seeker, chat, itemId, true);
+		expect(await rowFor(seeker, chat)).toMatchObject({ markedUnread: true });
 	});
 
 	it("refuses someone who isn't in the conversation", async () => {

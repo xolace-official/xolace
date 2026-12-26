@@ -189,7 +189,8 @@ export const items = query({
 
 /**
  * The caller has seen the timeline up to this item. Read receipts tell the other person.
- * `queued`: it waited on the phone, so what the settings are now says nothing of then.
+ * `queued`: it waited on the phone, so what the settings are now says nothing of then, and what
+ * they have done since stands.
  */
 export const markRead = mutation({
 	args: {
@@ -209,6 +210,7 @@ export const markRead = mutation({
 			clerkUserId
 		);
 		await markReadThrough(ctx, membership, {
+			queued,
 			receiptsSince: await receiptsSince(ctx, membership, queued),
 			throughItemId,
 		});

@@ -255,7 +255,7 @@ Errors use stable codes; the client maps codes to copy.
 | `edit` | mutation | Within 15 minutes of release, own released messages only. `expectedRevision` guards races. Checked again before others see it (§3.4) |
 | `remove` | mutation | Delete for everyone, any time, own messages. Tombstone; text to `chat_removed_text`; reactions cleared |
 | `react` | mutation | `{ itemId, emoji \| null }`. Any single emoji (the grid allows any). One per person per item; another replaces it; `null` removes. Released items only |
-| `markRead` | mutation | `{ conversationId, throughItemId }`. Clamped and monotonic. Patches only the caller's state row, never the conversation; clears `markedUnread`. Schedules a badge-only push to the caller's other devices |
+| `markRead` | mutation | `{ conversationId, throughItemId }`. Clamped and monotonic. Patches only the caller's state row, never the conversation; clears `markedUnread` unless something from someone else came after. Schedules a badge-only push to the caller's other devices |
 | `markUnread` | mutation | `{ conversationId }`. Sets `markedUnread`; moves no read position and changes no badge |
 | `typing.set` | mutation | Throttled on the device to every 3s. Takes `typedAt` and drops what was typed over 3s ago, which waited for a connection; answers the server's time, so a phone with a slow clock or connection corrects its next one. Does nothing where the caller can't send, announcements included |
 | `typing.get` | query | Whether the other person is typing in one conversation: `{ until }` or `null`. A query of its own, so a keystroke re-runs nothing else |
@@ -461,7 +461,8 @@ details in the same message still do (ADR 0017).
   row shows as "99+".
 - **An ended chat has no count, but keeps a dot** if something in it was unread, so a last
   message isn't missed. Ending clears the count and sets `markedUnread` (`stopCounting`);
-  reading clears that. Reopening the chat, or a member coming back, counts afresh from
+  reading to the last message from someone else clears that. A read that waited on a phone
+  clears it only if it takes them further, so it can't undo a later "mark unread". Reopening the chat, or a member coming back, counts afresh from
   where each had read to (`startCounting`).
 - **Opening a thread marks it read**, since it starts at the newest message, and so does a
   message arriving while the person is at the newest one. Only while the thread is in front:
