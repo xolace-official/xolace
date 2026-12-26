@@ -23,13 +23,10 @@ export interface Heard {
 	text: string;
 }
 
-export const fieldWith = (key: Whose, text: string): Swap => ({
-	at: 0,
-	from: "",
-	fromKey: key,
-	key,
-	text,
-});
+export function fieldWith(key: Whose, text: string): Swap {
+	"worklet";
+	return { at: 0, from: "", fromKey: key, key, text };
+}
 
 export function swapTo(
 	{ key: fromKey, text: from }: Swap,

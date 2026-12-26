@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { OWN, type Whose } from "../../outbox/drafts";
 import { lastSend, leftInField, plainDraft, takenAt } from "./draft";
+import { fieldWith, landed, swapTo } from "./swap";
 
 describe("the field after a send", () => {
 	const CLEARED = 10_000;
@@ -309,3 +310,11 @@ describe("a text shown in the plain field in place of another", () => {
 		});
 	});
 });
+
+/** `composer-row.ios.tsx` calls these there. Without the mark the press stops short, in silence. */
+it.each([fieldWith, landed, lastSend, leftInField, swapTo, takenAt])(
+	"%o can run on the UI thread",
+	(called) => {
+		expect(String(called)).toContain('"worklet"');
+	}
+);
