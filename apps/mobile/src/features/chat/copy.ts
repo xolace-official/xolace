@@ -40,6 +40,7 @@ export const COPY = {
 	/** In place of the title, or under the name, while Xolace can't be reached. */
 	connecting: "Connecting…",
 	day: { today: "Today", yesterday: "Yesterday" },
+	draft: (text: string) => `Draft: ${text}`,
 	/** Over the oldest message on this phone, while the server can't be asked for more. */
 	earlier: "Connect to see earlier messages",
 	empty: {
@@ -65,7 +66,24 @@ export const COPY = {
 		body: "Your chats and announcements open here soon, in a chat we've rebuilt. Nothing to do: we'll let you know.",
 		title: "Chat is moving in",
 	},
+	/** The list's: what it shows, and finding a chat in it. */
+	list: {
+		filter: "Filter",
+		filters: { all: "All chats", unread: "Unread" },
+		loading: "Loading your chats",
+		menuTitle: "Show",
+		noMatch: (query: string) => `No chats match “${query}”`,
+		noUnread: "No unread chats",
+		search: "Search",
+		showAll: "Show all chats",
+		unreadBelow: (count: number) => `${count} unread`,
+		unreadBelowSpoken: (count: number) =>
+			count === 1
+				? "1 unread chat further down. Scroll to it"
+				: `${count} unread chats further down. Scroll to the first`,
+	},
 	loading: "Loading",
+	muted: "Muted",
 	/** Over the composer, while they read further up. */
 	newMessages: (count: number) =>
 		count === 1 ? "1 new message" : `${count} new messages`,
@@ -96,6 +114,12 @@ export const COPY = {
 	onItsWay: { sending: "Sending", waiting: "Waiting to send" },
 	/** The ticks, to a screen reader. */
 	receipt: { read: "Read", sent: "Sent" },
+	/** In place of a message that was taken back. */
+	removed: {
+		byYou: "You deleted a message",
+		deleted: "This message was deleted",
+		hidden: "Removed by Xolace",
+	},
 	restrictedUntil: (when: string) => `You can't send messages until ${when}.`,
 	/** On the message that Xolace can't be reached, as the app starts. */
 	saved: {
@@ -112,6 +136,8 @@ export const COPY = {
 	/** A message as a screen reader says it. `name` is null for your own. */
 	spoken: (name: string | null, text: string, time: string) =>
 		`${name ?? "You"}: ${text}, ${time}`,
+	/** By the name in the list, once a chat isn't open. */
+	status: { ended: "Ended", resting: "Resting" },
 	/** The list's. */
 	title: "Connect",
 	typing: "typing…",
@@ -125,5 +151,26 @@ export const COPY = {
 	},
 	/** Under the name while the phone is offline. */
 	waitingForNetwork: "Waiting for network…",
+	/** A Xolacer's own profile, from the list. */
+	xolacer: {
+		edit: "Edit profile",
+		menu: "Your Xolacer profile",
+		menuPaused: "Your Xolacer profile, you're paused",
+		pause: "Pause new requests",
+		pauseBody: "Chats you're in carry on",
+		paused: {
+			body: "No new requests reach you. Your chats carry on.",
+			hint: "Takes new requests again.",
+			title: "You're paused",
+		},
+		pausedTitle: "Paused: no new requests",
+		resume: "Resume new requests",
+		resumeBody: "People can ask you to talk again",
+		see: "See your profile",
+		setUp: {
+			body: "People can't find you until it's published.",
+			title: "Set up your Xolacer profile",
+		},
+	},
 	you: (text: string) => `You: ${text}`,
 } as const;

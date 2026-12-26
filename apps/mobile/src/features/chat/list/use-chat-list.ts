@@ -1,37 +1,83 @@
 import { api } from "@xolace/backend/api";
-import { useQuery } from "convex/react";
+import { useMutation, useQuery } from "convex/react";
 import { useRouter } from "expo-router";
-import { useReach } from "@/lib/connection/use-connection";
+import { useIsFocused } from "expo-router/react-navigation";
+import { toast } from "@/components/shared/toast";
+import { useNeedsConnection } from "@/lib/connection/use-needs-connection";
+import { MINUTE_MS, useQueryNow } from "@/lib/convex/use-query-now";
 import { useCachedInbox } from "../cache/chat-cache";
-import { chatListState } from "../chat-model";
 import { COPY } from "../copy";
-import { useReadPointsKept } from "../outbox/unsent";
+import {
+	useDraftsWhile,
+	useOutboxMessages,
+	useReadPointsKept,
+} from "../outbox/unsent";
 import { pathsIn } from "../paths";
 import { useTyping } from "../use-typing";
 import type { ChatListScreenData } from "./chat-list-data";
+import { chatListState } from "./list-model";
 
 /** `saved`: only what this phone has, from an offline cold start (`saved/`). */
 export function useChatList({ saved = false } = {}): ChatListScreenData {
 	const router = useRouter();
 	const status = useQuery(api.chat.reads.status, saved ? "skip" : {});
 	const paths = pathsIn(saved);
-	const reach = useReach();
-	const inbox = useQuery(api.chat.reads.inbox, status?.live ? {} : "skip");
+	const needs = useNeedsConnection();
+	const whenLive = status?.live ? {} : "skip";
+	const inbox = useQuery(api.chat.reads.inbox, whenLive);
+	const xolacer = useQuery(api.xolacers.myProfile.standing, whenLive);
+	const setActive = useMutation(api.xolacers.myProfile.setActive);
 	const cached = useCachedInbox();
 	const open = (inbox ?? []).filter((row) => row.status === "open");
 	const typing = useTyping(open.map((row) => row.conversationId));
+	// Each minute: the times move on, and a mute runs out.
+	const now = useQueryNow(MINUTE_MS);
+	const unsent = {
+		drafts: useDraftsWhile(useIsFocused()),
+		outbox: useOutboxMessages(),
+		reads: useReadPointsKept(),
+	};
 	return {
 		actions: {
+			editProfile: () => router.push("/xolacer-edit"),
 			open: (conversationId) =>
 				router.push({
 					params: { conversationId },
 					pathname: paths.thread,
 				}),
 			openHelp: () => router.push(paths.help),
+			seeProfile: () => {
+				if (xolacer) {
+					router.push({
+						params: { profileId: xolacer.profileId },
+						pathname: "/xolacer/[profileId]",
+					});
+				}
+			},
+			setPaused: async (paused) => {
+				try {
+					await setActive({ active: !paused });
+				} catch {
+					toast(COPY.settings.failed.title, {
+						description: COPY.settings.failed.body,
+						variant: "danger",
+					});
+				}
+			},
+			setUpProfile: () => router.push("/xolacer-setup"),
 		},
 		state: {
-			...chatListState(status, inbox ?? cached, typing, useReadPointsKept()),
-			title: reach === "reachable" ? COPY.title : COPY.connecting,
+			...chatListState({
+				inbox: inbox ?? cached,
+				now: new Date(now),
+				status,
+				typing,
+				unsent,
+			}),
+			connecting: needs !== undefined,
+			needs,
+			saved,
+			xolacer: xolacer ?? undefined,
 		},
 	};
 }

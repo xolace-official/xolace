@@ -1,14 +1,27 @@
 import { createContext, type ReactNode, use } from "react";
-import type { ChatListState } from "../chat-model";
+import type { ChatListState } from "./list-model";
 import { useChatList } from "./use-chat-list";
 
 export interface ChatListScreenData {
 	actions: {
+		editProfile: () => void;
 		open: (conversationId: string) => void;
 		openHelp: () => void;
+		seeProfile: () => void;
+		/** Whether new requests reach them. Their chats carry on. */
+		setPaused: (paused: boolean) => void;
+		setUpProfile: () => void;
 	};
-	/** `title` is the screen's. */
-	state: ChatListState & { title: string };
+	state: ChatListState & {
+		/** Xolace can't be reached. */
+		connecting: boolean;
+		/** Why what the server must do is greyed, while Xolace can't be reached. */
+		needs?: string;
+		/** Only what this phone has, with nobody signed in yet: nothing here leads into the app. */
+		saved: boolean;
+		/** Absent for someone who isn't a Xolacer, and until it is known. */
+		xolacer?: { paused: boolean; published: boolean };
+	};
 }
 
 const Context = createContext<ChatListScreenData | null>(null);

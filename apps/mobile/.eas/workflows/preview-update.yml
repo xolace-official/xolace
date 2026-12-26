@@ -10,9 +10,10 @@ name: Preview update (OTA to staging)
 #
 #   bunx eas-cli workflow:run preview-update.yml
 #
-# Same environment and APP_VARIANT as the `preview` build profile. The
-# runtimeVersion is the fingerprint, so the update reaches only preview builds
-# with the same native code.
+# Same environment, APP_VARIANT and EXPO_PUBLIC_CHAT_V1 as the `preview` build
+# profile: an update without the flag would turn Chat v1 off in the builds it
+# reaches. The runtimeVersion is the fingerprint, so those are only the preview
+# builds with the same native code.
 
 on:
   workflow_dispatch:
@@ -33,6 +34,7 @@ jobs:
     environment: preview
     env:
       APP_VARIANT: preview
+      EXPO_PUBLIC_CHAT_V1: "1"
     params:
       channel: preview
       message: ${{ inputs.message || 'Staging preview update' }}

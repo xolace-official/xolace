@@ -1,0 +1,153 @@
+import { LegendList } from "@legendapp/list/react-native";
+import { View } from "react-native";
+import { AppText } from "@/components/shared/app-text";
+import { EmptyState } from "@/components/shared/empty-state";
+import { PressScale } from "@/components/shared/press-scale";
+import { useClaimOfflineMessage } from "@/lib/connection/use-offline-claim";
+import { useMiniPlayerInset } from "@/lib/now-playing/now-playing-store";
+import { COPY } from "../copy";
+import { useChatListScreen } from "./chat-list-data";
+import { ChatRowView } from "./chat-row";
+import { type ChatRow, type Filter, listShown } from "./list-model";
+import { type Notice, Notices } from "./notices";
+import { ListSkeleton } from "./skeleton";
+import { UnreadBelow } from "./unread-below";
+import { useListScroll } from "./use-list-scroll";
+
+const ROW_ESTIMATE = 72;
+/** On iOS a row's worth of the list is behind the tab bar, which the saved chats don't have. */
+const UNDER_TABS = process.env.EXPO_OS === "ios" ? 1 : 0;
+const HALF_SEEN = { itemVisiblePercentThreshold: 50 };
+const NONE: ChatRow[] = [];
+const keyOf = (row: ChatRow) => row.id;
+
+export function Chats({
+	filter,
+	notices,
+	onFilter,
+	query,
+}: {
+	filter: Filter;
+	notices: Notice[];
+	onFilter: (filter: Filter) => void;
+	query: string;
+}) {
+	const { actions, state } = useChatListScreen();
+	// The title says when Xolace can't be reached, in place of the app's banner.
+	useClaimOfflineMessage();
+	const player = useMiniPlayerInset();
+	const ready = state.phase === "ready";
+	const all = ready ? state.rows : NONE;
+	const rows = listShown(all, filter, query);
+	const searching = query.trim() !== "";
+	const { away, below, list, scroll, toBelow } = useListScroll(rows, filter, {
+		covered: state.saved ? 0 : UNDER_TABS,
+		onPull:
+			ready && !searching
+				? () => onFilter(filter === "all" ? "unread" : "all")
+				: undefined,
+		query,
+	});
+	const newest = rows[0]?.id;
+	return (
+		// No view around the list: iOS collapses the large title only for a scroll view that comes
+		// first on the screen.
+		<>
+			<LegendList
+				className="flex-1 bg-background"
+				contentContainerStyle={{ paddingBottom: player }}
+				contentInsetAdjustmentBehavior="automatic"
+				data={rows}
+				estimatedItemSize={ROW_ESTIMATE}
+				keyboardDismissMode="on-drag"
+				keyboardShouldPersistTaps="handled"
+				keyExtractor={keyOf}
+				ListEmptyComponent={
+					ready ? (
+						<Nothing filter={filter} onFilter={onFilter} query={query.trim()} />
+					) : (
+						<ListSkeleton />
+					)
+				}
+				ListFooterComponent={
+					filter === "unread" && !searching && rows.length > 0 ? (
+						<ShowAll onPress={() => onFilter("all")} />
+					) : null
+				}
+				ListHeaderComponent={
+					ready && filter === "all" && !searching ? (
+						<Notices others={notices} />
+					) : null
+				}
+				// What they are reading stays where it is as chats move up past it. At the top they
+				// see them come, and the one that moved is never what the list holds on to.
+				maintainVisibleContentPosition={{
+					data: away,
+					shouldRestorePosition: (row) => row.id !== newest,
+				}}
+				ref={list}
+				renderItem={({ item }) => (
+					<ChatRowView
+						connecting={state.connecting}
+						onPress={() => actions.open(item.id)}
+						row={item}
+					/>
+				)}
+				// The list rests above zero on iOS, under the header, and is sent back there.
+				scrollToOverflowEnabled
+				viewabilityConfig={HALF_SEEN}
+				{...scroll}
+			/>
+			<UnreadBelow
+				aboveTabs={!state.saved}
+				count={searching ? 0 : below}
+				onPress={toBelow}
+			/>
+		</>
+	);
+}
+
+function Nothing({
+	filter,
+	onFilter,
+	query,
+}: {
+	filter: Filter;
+	onFilter: (filter: Filter) => void;
+	query: string;
+}) {
+	if (query) {
+		return (
+			<AppText center className="px-8 py-14" color="muted" variant="callout">
+				{COPY.list.noMatch(query)}
+			</AppText>
+		);
+	}
+	if (filter === "all") {
+		return (
+			<EmptyState
+				body={COPY.empty.body}
+				className="pt-24"
+				title={COPY.empty.title}
+			/>
+		);
+	}
+	return (
+		<View className="items-center pt-10">
+			<AppText color="muted" variant="callout">
+				{COPY.list.noUnread}
+			</AppText>
+			<ShowAll onPress={() => onFilter("all")} />
+		</View>
+	);
+}
+
+function ShowAll({ onPress }: { onPress: () => void }) {
+	return (
+		<PressScale className="self-center px-4 py-3.5" onPress={onPress}>
+			<AppText color="accentInk" variant="callout" weight="semibold">
+				{COPY.list.showAll}
+			</AppText>
+		</PressScale>
+	);
+}

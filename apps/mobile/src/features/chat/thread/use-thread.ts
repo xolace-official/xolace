@@ -84,7 +84,7 @@ export function useThread(
 	const outgoing = outgoingIn(
 		useOutboxMessages(),
 		thread?.conversationId,
-		shown?.[0]
+		shown?.[0]?.place
 	);
 	const [list, setList] = useState<MountedList>(null);
 	const { through, unseen } = useArrivals(items, loading, outgoing, list);

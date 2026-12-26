@@ -11,6 +11,7 @@
       "environment": "development",
       "env": {
         "APP_VARIANT": "development",
+        "EXPO_PUBLIC_CHAT_V1": "1",
         "ORG_GRADLE_PROJECT_reactNativeArchitectures": "arm64-v8a"
       },
       "channel": "development"
@@ -21,6 +22,7 @@
       "environment": "preview",
       "env": {
         "APP_VARIANT": "preview",
+        "EXPO_PUBLIC_CHAT_V1": "1",
         "ORG_GRADLE_PROJECT_reactNativeArchitectures": "arm64-v8a"
       },
       "autoIncrement": true,

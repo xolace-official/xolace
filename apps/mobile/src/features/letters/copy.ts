@@ -47,6 +47,20 @@ export const LETTERS = {
 		held: "This letter can’t be sent.",
 		lang: "Letters are English-only for now.",
 	},
+	/** Letters as a menu in Connect's header, and its row above the chats. */
+	connect: {
+		arrived: {
+			body: "Someone wrote you a few kind lines.",
+			title: "A letter arrived",
+		},
+		open: "Open your letter",
+		openBody: "A stranger wrote to you",
+		receive: "Receive letters",
+		receiveBody: "Picked by how your sessions felt",
+		waiting: "Letters, one waiting",
+		writeBody: "A few kind lines for a stranger",
+		yours: "Your letters",
+	},
 	dismiss: "Dismiss",
 	fixedLine: "Someone wrote this for whoever needed it",
 	hub: {

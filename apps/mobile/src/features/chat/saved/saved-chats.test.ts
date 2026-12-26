@@ -40,10 +40,10 @@ it("offers the last person's chats, as this phone has them", async () => {
 	const { message } = await startsOffline();
 	expect(message.offers()).toBe(true);
 	const list = (await message.openList()).result().state;
-	expect(list.title).toBe("Connecting…");
+	expect(list.connecting).toBe(true);
 	expect(list.phase === "ready" && list.rows.map(({ name }) => name)).toEqual([
-		"Ash",
 		"River",
+		"Ash",
 	]);
 	expect(textsOf(await message.open("river"))).toEqual(["Hi.", "Now is good."]);
 });
@@ -162,7 +162,7 @@ it("asks the server for nothing from the list either", async () => {
 	await app.comesBack(list);
 	expect(list.result().state).toMatchObject({
 		phase: "ready",
-		rows: [{ name: "Ash" }, { name: "River" }],
+		rows: [{ name: "River" }, { name: "Ash" }],
 	});
 });
 

@@ -146,14 +146,19 @@ export async function startCounting(
 	}
 }
 
-/** What this member has still to read of the conversation. */
-export async function unreadOf(
+/** What only this member's own list says of the conversation: what they have to read, and mute. */
+export async function ownStateOf(
 	ctx: QueryCtx,
 	{ conversation, member }: Membership
-): Promise<{ markedUnread: boolean; unread: number }> {
+): Promise<{
+	markedUnread: boolean;
+	mute?: { until?: number };
+	unread: number;
+}> {
 	const state = await stateFor(ctx, conversation._id, member.profileId);
 	return {
 		markedUnread: state?.markedUnread ?? false,
+		mute: state?.mute,
 		unread: state?.unread ?? 0,
 	};
 }

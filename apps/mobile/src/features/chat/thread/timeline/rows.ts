@@ -2,6 +2,7 @@ import { startOfDay } from "@/lib/date";
 import { COPY } from "../../copy";
 import { itemText, type TimelineItem } from "../../item-text";
 import { type Receipt, receiptsIn } from "../../receipts";
+import { clockTime, daysAgo } from "../../times";
 import type { Outgoing } from "../outgoing";
 import { canSendAgain, reasonText } from "../refusal";
 import { type CardRow, cardRow } from "./card-row";
@@ -40,7 +41,6 @@ export type TimelineRow =
 	| MessageRow;
 
 const GROUP_GAP_MS = 3 * 60_000;
-const DAY_MS = 24 * 60 * 60_000;
 
 /** A flag, a keycap, or an emoji with its skin tone, tag and joined parts. */
 const PICTURE =
@@ -52,8 +52,7 @@ const BIG = new RegExp(`^${EMOJI}(?:\\s*${EMOJI}){0,2}$`, "u");
 const rowId = (item: TimelineItem) => item.clientId ?? item.itemId;
 
 function dayLabel(day: Date, now: Date): string {
-	// Rounded, since a day the clocks change is an hour short or long.
-	const ago = Math.round((startOfDay(now).getTime() - day.getTime()) / DAY_MS);
+	const ago = daysAgo(day, now);
 	if (ago === 0) {
 		return COPY.day.today;
 	}
@@ -67,12 +66,6 @@ function dayLabel(day: Date, now: Date): string {
 		year: day.getFullYear() === now.getFullYear() ? undefined : "numeric",
 	});
 }
-
-const clockTime = (time: number) =>
-	new Date(time).toLocaleTimeString(undefined, {
-		hour: "numeric",
-		minute: "2-digit",
-	});
 
 const dayOf = (item: TimelineItem) => startOfDay(new Date(item.createdAt));
 
