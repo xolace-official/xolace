@@ -1,7 +1,6 @@
 /** What a phone keeps of someone's chats, through the hooks the screens use. */
 import { describe, expect, it, vi } from "vitest";
 import { message, NOW } from "../dev/fixtures";
-import type { ServerItem } from "../item-text";
 import {
 	arrives,
 	type Chat,
@@ -19,7 +18,8 @@ import {
 	server,
 	settle,
 	textsIn,
-} from "../test/phone";
+} from "../dev/phone";
+import type { ServerItem } from "../item-text";
 
 describe("offline", () => {
 	it("shows Connect and the chats opened before, and asks and marks nothing", async () => {

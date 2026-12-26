@@ -4,6 +4,7 @@ import type { Thread } from "../chat-model";
 import type { TimelineItem } from "../item-text";
 import { placed } from "../thread/place";
 import type { Refusal } from "../thread/refusal";
+import { type Draft, isEmpty, NO_DRAFT } from "./drafts";
 import {
 	added,
 	again,
@@ -24,6 +25,8 @@ import { readUnsent, writeUnsent } from "./unsent-db";
  * decision on #1304). Until then a message ages like any other (`queue.ts`).
  */
 export interface Unsent {
+	/** By chat, those with anything in them. */
+	drafts: ReadonlyMap<string, Draft>;
 	outbox: Outbox;
 	/** By chat. */
 	reads: ReadonlyMap<string, ReadPoint>;
@@ -43,7 +46,7 @@ export interface ReadPoint {
 }
 
 const unsent = chatPart<Unsent>({
-	empty: { outbox: new Map(), reads: new Map() },
+	empty: { drafts: new Map(), outbox: new Map(), reads: new Map() },
 	read: readUnsent,
 	write: writeUnsent,
 });
@@ -134,4 +137,28 @@ export const dropRead = (mine: number, point: ReadPoint) =>
 		const reads = new Map(kept.reads);
 		reads.delete(point.conversationId);
 		return { ...kept, reads };
+	});
+
+/** What they are writing in a chat. Not a hook: only the field shows it, a key at a time. */
+export const draftIn = (conversationId: string): Draft =>
+	unsent.now().drafts.get(conversationId) ?? NO_DRAFT;
+
+/** The blocked message they are editing in a chat, if any. */
+export const useEditingIn = (conversationId: string) =>
+	unsent.use(({ drafts }) => drafts.get(conversationId)?.editing);
+
+export const changeDraft = (
+	mine: number,
+	conversationId: string,
+	next: (draft: Draft) => Draft
+) =>
+	unsent.change(mine, (kept) => {
+		const drafts = new Map(kept.drafts);
+		const draft = next(drafts.get(conversationId) ?? NO_DRAFT);
+		if (isEmpty(draft)) {
+			drafts.delete(conversationId);
+		} else {
+			drafts.set(conversationId, draft);
+		}
+		return { ...kept, drafts };
 	});

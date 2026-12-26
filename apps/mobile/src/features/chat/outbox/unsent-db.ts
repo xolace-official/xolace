@@ -1,4 +1,5 @@
 import type { ChatDb } from "../cache/chat-db";
+import type { Draft } from "./drafts";
 import type { UnsentMessage } from "./queue";
 import type { ReadPoint, Unsent } from "./unsent";
 
@@ -18,6 +19,7 @@ interface Row {
 export async function readUnsent(db: ChatDb, owner: string): Promise<Unsent> {
 	const reads = await readTable(db, owner, "read_points", isReadPoint);
 	return {
+		drafts: await readTable(db, owner, "drafts", isDraft),
 		outbox: await readTable(db, owner, "outbox", isMessage),
 		// The app closed before the server had them.
 		reads: new Map(
@@ -66,6 +68,15 @@ const isMessage = (value: unknown): value is UnsentMessage =>
 	"writtenAt" in value &&
 	typeof value.writtenAt === "number";
 
+const isDraft = (value: unknown): value is Draft =>
+	typeof value === "object" &&
+	value !== null &&
+	"own" in value &&
+	typeof value.own === "string" &&
+	"edits" in value &&
+	typeof value.edits === "object" &&
+	value.edits !== null;
+
 const isReadPoint = (value: unknown): value is ReadPoint =>
 	typeof value === "object" &&
 	value !== null &&
@@ -80,6 +91,7 @@ export async function writeUnsent(
 	after: Unsent,
 	owner: string
 ): Promise<void> {
+	await writeTable(db, owner, "drafts", before.drafts, after.drafts);
 	await writeTable(db, owner, "outbox", before.outbox, after.outbox);
 	await writeTable(db, owner, "read_points", before.reads, after.reads);
 }

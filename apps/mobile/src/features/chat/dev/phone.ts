@@ -7,8 +7,8 @@ import { type FunctionReference, getFunctionName } from "convex/server";
 import { act } from "react";
 import { beforeEach, onTestFinished, vi } from "vitest";
 import { renderHook } from "@/lib/test/mount-hook";
-import { INBOX, message, NOW, THREAD } from "../dev/fixtures";
 import type { ServerItem } from "../item-text";
+import { INBOX, message, NOW, THREAD } from "./fixtures";
 
 export interface FakeFile {
 	key?: string;

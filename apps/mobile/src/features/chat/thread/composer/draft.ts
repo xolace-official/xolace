@@ -1,11 +1,19 @@
-import type { BlockedMessage } from "./blocked-edit";
-import { type Change, CLEAR_TAKES_MS } from "./change";
-import { followed, NOTHING_PUT, putAhead, withPutBack } from "./put-back";
+import type { Whose } from "../../outbox/drafts";
+import {
+	between,
+	type Change,
+	CLEAR_TAKES_MS,
+	CORRECTS_WITHIN_MS,
+} from "./change";
+import type { FieldText } from "./composer-row-props";
+import { fieldWith, type Heard, landed, swapTo } from "./swap";
 
 /** The last send, and when its text was cleared from the field. */
 export interface Sent {
 	clearedAt: number;
 	sent: string;
+	/** The text shown since. It can start with the sent one, and then holds it by right. */
+	shown?: string;
 }
 
 export const NOTHING_SENT: Sent = { clearedAt: 0, sent: "" };
@@ -16,11 +24,13 @@ export const NOTHING_SENT: Sent = { clearedAt: 0, sent: "" };
  * the same letters. The text can't tell them apart ("No", then "Not"), so only the time does.
  */
 export function leftInField(
-	{ clearedAt, sent }: Sent,
+	{ clearedAt, sent, shown }: Sent,
 	{ madeAt, text }: Change
 ): string {
 	"worklet";
-	if (!text.startsWith(sent)) {
+	const typed = text.length - sent.length;
+	const isShown = shown !== undefined && between(shown, text) <= typed;
+	if (!text.startsWith(sent) || isShown) {
 		return text;
 	}
 	const reached = text === sent ? clearedAt : clearedAt + CLEAR_TAKES_MS;
@@ -33,11 +43,6 @@ export function lastSend(before: Sent, taken: Sent): Sent {
 	return taken.sent === "" ? before : taken;
 }
 
-/**
- * iOS puts in the correction it was highlighting just after the finger lifts from Send: 4 to 20 ms
- * after, measured on iOS 18. A key pressed next takes 60 ms or more.
- */
-const CORRECTS_WITHIN_MS = 30;
 /** By then it has been heard too, unless JS is busy. */
 const HEARD_WITHIN_MS = 50;
 const LAST_WORD = /\S+$/;
@@ -76,46 +81,46 @@ function isCorrection(message: string, next: string): boolean {
  * Send is let go, the message waits a moment for that, or the misspelled word would go out and the
  * corrected one stay behind.
  */
-export function plainDraft(corrects: boolean) {
-	let held = "";
+export function plainDraft(corrects: boolean, starts: FieldText) {
+	let swap = fieldWith(starts.key, starts.text);
 	let last = NOTHING_SENT;
-	let put = NOTHING_PUT;
 	let leaving = { before: NOTHING_SENT, correctedBy: 0, text: "" };
+	const holds = (): Heard => ({ key: swap.key, text: swap.text });
 	return {
 		/** Takes in a change, and gives what belongs in the field. */
-		changed: (made: Change): string => {
+		changed: (made: Change): Heard => {
 			const corrected = leftInField(leaving.before, made);
 			if (
 				made.madeAt <= leaving.correctedBy &&
 				isCorrection(leaving.text, corrected)
 			) {
 				leaving.text = corrected;
-				last = { clearedAt: performance.now(), sent: made.text };
-				// Empty, unless a key has been pressed since.
-				return held;
+				last = { ...last, clearedAt: performance.now(), sent: made.text };
+				// Without the message, but with any key pressed since.
+				return holds();
 			}
-			const left = leftInField(last, made);
+			const text = leftInField(last, made);
 			// A trimmed field is cleared again; an untrimmed one shows that the clear has taken.
 			last =
-				left === made.text
+				text === made.text
 					? NOTHING_SENT
-					: { clearedAt: performance.now(), sent: last.sent };
-			held = withPutBack(put, { madeAt: made.madeAt, text: left });
-			put = followed(put, held);
-			return held;
+					: { ...last, clearedAt: performance.now() };
+			const { heard, swap: now } = landed(swap, { madeAt: made.madeAt, text });
+			swap = now;
+			return heard;
 		},
-		/** Puts a message back to edit, and gives what belongs in the field. */
-		putBack: (message: BlockedMessage): string => {
-			put = putAhead(put, message, held, performance.now());
-			// It can be the sent text again, which the next key press must not trim.
-			last = NOTHING_SENT;
-			held = put.whole;
-			return held;
+		holds,
+		/** Shows a text in place of the field's, ahead of what is there if that is to `keep`. */
+		show: (text: string, key: Whose, keep: boolean): Heard => {
+			const next = keep ? text + swap.text : text;
+			swap = swapTo(swap, { at: performance.now(), key, text: next });
+			last = { ...last, shown: next };
+			return holds();
 		},
 		/** Nothing cancels the wait, so a message still goes out when its thread is left. */
 		takeOut: (lifted: number): Promise<string> => {
 			// A second tap finds nothing, and the first one's message is still leaving.
-			if (held === "") {
+			if (swap.text === "") {
 				return Promise.resolve("");
 			}
 			const now = performance.now();
@@ -123,11 +128,10 @@ export function plainDraft(corrects: boolean) {
 			const message = {
 				before: last,
 				correctedBy: liftedAt + CORRECTS_WITHIN_MS,
-				text: held,
+				text: swap.text,
 			};
-			last = { clearedAt: now, sent: held };
-			put = { ...NOTHING_PUT, reworded: put.reworded };
-			held = "";
+			last = { clearedAt: now, sent: swap.text };
+			swap = fieldWith(swap.key, "");
 			if (!corrects) {
 				return Promise.resolve(message.text);
 			}

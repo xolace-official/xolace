@@ -40,8 +40,8 @@ import {
 	NOTHING_SENT,
 	takenAt,
 } from "./draft";
-import { followed, NOTHING_PUT, putAhead, withPutBack } from "./put-back";
 import { SolidRow } from "./solid-row";
+import { fieldWith, landed, swapTo } from "./swap";
 
 const LINES = 6;
 const SIZE = 44;
@@ -79,19 +79,25 @@ export function ComposerRow(props: ComposerRowProps) {
 	return GLASS ? <GlassRow {...props} /> : <SolidRow {...props} />;
 }
 
-function GlassRow({ canSend, field, onChange, onSend }: ComposerRowProps) {
+function GlassRow({
+	canSend,
+	field,
+	onChange,
+	onSend,
+	starts,
+}: ComposerRowProps) {
 	const foreground = useTokenColor("foreground");
 	const muted = useTokenColor("muted");
 	const accent = useTokenColor("accent");
 	const onAccent = useTokenColor("accent-foreground");
 	const faces = useThemeFaces();
-	const text = useNativeState("");
+	const text = useNativeState(starts.text);
 	// The field's change events can skip a key or arrive late, so this follows the text itself, on
 	// the main thread, where a key and a send can't overlap.
-	const past = useSharedValue<Held[]>([]);
+	const past = useSharedValue<Held[]>([{ at: 0, text: starts.text }]);
 	// SwiftUI shows a changed text a few frames later, and a key in between adds to the old one.
 	const last = useSharedValue(NOTHING_SENT);
-	const put = useSharedValue(NOTHING_PUT);
+	const swap = useSharedValue(fieldWith(starts.key, starts.text));
 	const input = useRef<TextFieldRef | null>(null);
 	// biome-ignore lint/plugin/no-unreasoned-effect: listens to the native field's text while mounted.
 	useEffect(
@@ -101,29 +107,37 @@ function GlassRow({ canSend, field, onChange, onSend }: ComposerRowProps) {
 				const at = Date.now();
 				const left = leftInField(last.get(), { madeAt: at, text: next });
 				last.set(
-					left === next
-						? NOTHING_SENT
-						: { clearedAt: at, sent: last.get().sent }
+					left === next ? NOTHING_SENT : { ...last.get(), clearedAt: at }
 				);
-				const held = withPutBack(put.get(), { madeAt: at, text: left });
-				put.set(followed(put.get(), held));
-				if (held !== next) {
-					text.set(held);
+				const { heard, swap: now } = landed(swap.get(), {
+					madeAt: at,
+					text: left,
+				});
+				swap.set(now);
+				if (heard.text !== next) {
+					text.set(heard.text);
 				}
-				past.set([...past.get().slice(-REMEMBERED), { at, text: held }]);
-				scheduleOnRN(onChange, held);
+				past.set([...past.get().slice(-REMEMBERED), { at, text: heard.text }]);
+				scheduleOnRN(onChange, heard.text, heard.key);
+				if (heard.late) {
+					scheduleOnRN(onChange, heard.late.text, heard.late.key);
+				}
 			}),
-		[last, onChange, past, put, text]
+		[last, onChange, past, swap, text]
 	);
 	useImperativeHandle(field, () => ({
 		focus: () => input.current?.focus(),
-		putBack: (message) => {
+		show: (next, key, keep) => {
 			scheduleOnUI(() => {
 				"worklet";
-				const next = putAhead(put.get(), message, text.get(), Date.now());
-				last.set(NOTHING_SENT);
-				put.set(next);
-				text.set(next.whole);
+				const shown = keep ? next + swap.get().text : next;
+				const sent = last.get();
+				swap.set(swapTo(swap.get(), { at: Date.now(), key, text: shown }));
+				text.set(shown);
+				// Hearing it doesn't mean that it shows: a key can still land on what was sent.
+				last.set({ ...sent, shown });
+				// Not heard at all when the field held the same.
+				scheduleOnRN(onChange, shown, key);
 			});
 		},
 		takeOut: () =>
@@ -133,7 +147,7 @@ function GlassRow({ canSend, field, onChange, onSend }: ComposerRowProps) {
 				const kept = left.at(-1)?.text ?? "";
 				const before = last.get();
 				last.set(NOTHING_SENT);
-				put.set({ ...NOTHING_PUT, reworded: put.get().reworded });
+				swap.set(fieldWith(swap.get().key, kept));
 				if (text.get() !== kept) {
 					text.set(kept);
 				}

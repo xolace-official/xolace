@@ -1,6 +1,7 @@
 import { createContext, type ReactNode, use } from "react";
 import type { ThreadState, Unread } from "../chat-model";
 import type { TimelineItem } from "../item-text";
+import type { Draft } from "../outbox/drafts";
 import type { Reach } from "./timeline/card-row";
 import type { MountedList } from "./use-at-newest";
 import { useThread } from "./use-thread";
@@ -8,6 +9,8 @@ import { useThread } from "./use-thread";
 export type ThreadScreenState = ThreadState & {
 	/** There are earlier messages, which can't be asked for without a connection. */
 	cutShort: boolean;
+	/** The blocked message that is in the field to edit. */
+	editing?: TimelineItem["itemId"];
 	/** What waits in their other chats, for the back button. */
 	elsewhere?: Unread;
 	/** The timeline's list, which says whether they are at the newest message. */
@@ -20,9 +23,13 @@ export type ThreadScreenState = ThreadState & {
 
 export interface ThreadScreenData {
 	actions: {
+		/** Keeps what they are writing, on this phone. */
+		changeDraft: (next: (draft: Draft) => Draft) => void;
 		copy: (text: string) => void;
 		/** `id` is its row's. */
 		deleteNotSent: (id: string) => void;
+		/** What they are writing. Not state: only the field shows it, a key at a time. */
+		draft: () => Draft;
 		loadOlder: () => void;
 		openHelp: () => void;
 		/** Opens the phone's calls, or a text ready to send, for a line on a card. */

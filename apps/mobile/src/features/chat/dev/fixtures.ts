@@ -1,5 +1,6 @@
 import type { Id } from "@xolace/backend/dataModel";
 import type { TimelineItem } from "../item-text";
+import type { Draft } from "../outbox/drafts";
 import type { Outgoing } from "../thread/outgoing";
 
 const CONVERSATION = "conversation" as Id<"chat_conversations">;
@@ -195,6 +196,13 @@ export const CHECKED: TimelineItem[] = [
 	},
 	...MESSAGES,
 ];
+export const EDITED = "item-4" as Id<"chat_items">;
+/** The blocked one in the field, with their own words behind it. */
+export const EDITING: Draft = {
+	editing: EDITED,
+	edits: { [EDITED]: "You can find me here" },
+	own: "I was going to say",
+};
 
 const HEADER = {
 	conversationId: CONVERSATION,

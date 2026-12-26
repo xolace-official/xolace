@@ -18,9 +18,12 @@ import { countOf, readThrough, threadState } from "../chat-model";
 import { COPY } from "../copy";
 import type { TimelineItem } from "../item-text";
 import {
+	changeDraft,
 	deleteUnsent,
+	draftIn,
 	queueMessage,
 	sendAgain,
+	useEditingIn,
 	useOutboxMessages,
 } from "../outbox/unsent";
 import { useTyping } from "../use-typing";
@@ -92,6 +95,8 @@ export function useThread(linkId: string, covered = false): ThreadScreenData {
 	);
 	const now = useLocalNow();
 
+	const writingIn = thread?.conversationId ?? "";
+	const editing = useEditingIn(writingIn);
 	const send = (text: string, replaces?: TimelineItem["itemId"]) => {
 		if (thread) {
 			queueMessage(mine, {
@@ -108,11 +113,13 @@ export function useThread(linkId: string, covered = false): ThreadScreenData {
 
 	return {
 		actions: {
+			changeDraft: (next) => changeDraft(mine, writingIn, next),
 			copy: async (text) => {
 				await setStringAsync(text);
 				toast(COPY.notSent.copied);
 			},
 			deleteNotSent: (id) => deleteUnsent(mine, id),
+			draft: () => draftIn(writingIn),
 			loadOlder,
 			openHelp: () => router.push("/crisis-resources"),
 			reach: async (reach) => {
@@ -131,6 +138,7 @@ export function useThread(linkId: string, covered = false): ThreadScreenData {
 		state: {
 			...threadState(status, thread, shown, outgoing, now, offline),
 			cutShort: cantReach && !whole,
+			editing,
 			elsewhere: countOf(elsewhere?.unread ?? 0),
 			list,
 			typing: conversationId !== undefined && typing.has(conversationId),

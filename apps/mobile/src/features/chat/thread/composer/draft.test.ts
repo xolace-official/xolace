@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { BlockedMessage } from "./blocked-edit";
+import { OWN, type Whose } from "../../outbox/drafts";
 import { lastSend, leftInField, plainDraft, takenAt } from "./draft";
 
 describe("the field after a send", () => {
@@ -77,10 +77,10 @@ describe("the plain field, where iOS puts its highlighted correction in as Send 
 	/** A field holding `text`, 10 s in, and what each message went out as, in order. */
 	const holding = (text: string, corrects = true) => {
 		vi.advanceTimersByTime(10_000);
-		const draft = plainDraft(corrects);
+		const draft = plainDraft(corrects, { key: OWN, text: "" });
 		const out: string[] = [];
 		const type = (next: string, after = 0) =>
-			draft.changed({ madeAt: performance.now() + after, text: next });
+			draft.changed({ madeAt: performance.now() + after, text: next }).text;
 		const press = (liftedAt = performance.now()) =>
 			draft.takeOut(liftedAt).then((sent) => out.push(sent));
 		type(text);
@@ -174,161 +174,138 @@ describe("the plain field, where iOS puts its highlighted correction in as Send 
 	});
 });
 
-const A = { itemId: "a", text: "Call me" } as BlockedMessage;
-const B = { itemId: "b", text: "Find me" } as BlockedMessage;
+const A = "a" as Whose;
 
-describe("a blocked message put back in the plain field to edit", () => {
+describe("a text shown in the plain field in place of another", () => {
 	beforeEach(() => vi.useFakeTimers({ now: 0 }));
 	afterEach(() => vi.useRealTimers());
 
-	/** A field holding `typed`, 10 s in, with "Call me" put back in it. */
-	const editing = (typed = "") => {
+	/**
+	 * A field where their own words were `before` until, 10 s in, `after` was shown to edit. A change
+	 * gives what the field holds then, and their own words if it was to those.
+	 */
+	const showing = (before: string, after: string) => {
+		const draft = plainDraft(true, { key: OWN, text: before });
 		vi.advanceTimersByTime(10_000);
-		const draft = plainDraft(true);
-		const type = (text: string, after = 0) =>
-			draft.changed({ madeAt: performance.now() + after, text });
-		type(typed);
-		return { draft, put: draft.putBack(A), type };
+		expect(draft.show(after, A, false)).toEqual({ key: A, text: after });
+		const change = (text: string, later: number) => {
+			const heard = draft.changed({
+				madeAt: performance.now() + later,
+				text,
+			});
+			return heard.late ? [heard.text, heard.late.text] : [heard.text];
+		};
+		return { change, draft };
 	};
 
-	it("fills an empty field, and goes ahead of what was typed there", () => {
-		expect(editing().put).toBe("Call me");
-		expect(editing(" ").put).toBe("Call me");
-		expect(editing("Hello").put).toBe("Call me\nHello");
-	});
-
-	it("makes way for another's text, and comes back once, with what was typed kept", () => {
-		for (const typed of ["", "Hello"]) {
-			const { draft, put } = editing(typed);
-			expect(draft.putBack(B)).toBe(put.replace("Call me", "Find me"));
-			expect(draft.putBack(A)).toBe(put);
-		}
-	});
-
-	it("comes back as it was reworded, and leaves nothing of itself behind", () => {
-		const { draft, type } = editing("Hello");
-		type("Talk to me\nHello", 200);
-		expect(draft.putBack(B)).toBe("Find me\nHello");
-		type("Find me\nHello there", 200);
-		expect(draft.putBack(A)).toBe("Talk to me\nHello there");
-		expect(draft.putBack(B)).toBe("Find me\nHello there");
-	});
-
-	it("gives back what was typed when both it and the message were changed", () => {
-		const { draft, type } = editing("Hello");
-		type("Talk to me\nHello", 200);
-		type("Talk to me\nHello there", 300);
-		type("Please talk to me\nHello there", 400);
-		expect(draft.putBack(B)).toBe("Find me\nHello there");
-		expect(draft.putBack(A)).toBe("Please talk to me\nHello there");
-	});
-
-	it("gives back what was typed when one change took in both it and the message", () => {
-		const { draft, type } = editing("Hello");
-		type("Talk to me\nHello there", 200);
-		expect(draft.putBack(B)).toBe("Find me\nHello there");
-		expect(draft.putBack(A)).toBe("Talk to me\nHello there");
-	});
-
-	it("comes back whole when its field was emptied, ahead of anything typed since", () => {
-		const { draft, type } = editing();
-		type("", 200);
-		expect(draft.putBack(A)).toBe("Call me");
-		type("", 200);
-		type("New", 300);
-		expect(draft.putBack(A)).toBe("Call me\nNew");
-	});
-
-	it("is out of the way once it is sent", async () => {
-		const { draft, type } = editing();
-		const sent = draft.takeOut(performance.now());
-		await vi.advanceTimersByTimeAsync(60);
-		expect(await sent).toBe("Call me");
-		type("Next", 200);
-		expect(draft.putBack(B)).toBe("Find me\nNext");
-	});
-
-	it("goes out as it is when nothing is changed", async () => {
-		const { draft } = editing();
-		const sent = draft.takeOut(performance.now());
-		await vi.advanceTimersByTimeAsync(60);
-		expect(await sent).toBe("Call me");
-	});
-
 	it.each([
-		["", "k", "Call mek"],
-		["Hello", "Hellok", "Call me\nHellok"],
+		["", "Call me", "k", "Call mek"],
+		["Hello", "Call me", "Hellok", "Call mek"],
+		["Hello", "", "Hellok", "k"],
+		["Call me", "Call", "Call mek", "Callk"],
 	])(
-		"keeps it and a key that landed on %j before it showed",
-		(typed, heard, held) => {
-			const { type } = editing(typed);
-			expect(type(heard, 20)).toBe(held);
+		"from %j to %j: a key that lands on the first, %j, goes after the second",
+		(before, after, heard, held) => {
+			expect(showing(before, after).change(heard, 60)).toEqual([held]);
 		}
 	);
 
-	it("keeps the new text and a key that landed on the one making way for it", () => {
-		const { draft, type } = editing("Hello");
-		vi.advanceTimersByTime(1000);
-		expect(draft.putBack(B)).toBe("Find me\nHello");
-		expect(type("Call me\nHellok", 20)).toBe("Find me\nHellok");
+	it("takes the keys that follow it too, and none of them twice", () => {
+		const { change } = showing("Hello", "Call me");
+		expect(change("Hellok", 50)).toEqual(["Call mek"]);
+		expect(change("Hellokl", 80)).toEqual(["Call mekl"]);
+		expect(change("Call meklm", 90)).toEqual(["Call meklm"]);
 	});
 
 	// Seen on iOS 18: the highlighted correction goes in 11 ms before Edit is heard, and is heard
-	// 2 ms after. Taken as it is, the field kept A's words while the next send replaced B.
-	it.each([
-		["another's text", "Call me\nHello teh", "Call me\nHello the", -11],
-		["another's text", "Call me\nHello teh", "Call me\nHello the", 10],
-		["reworded text", "Talk to me\nHello teh", "Talk to me\nHello the", -11],
-	])(
-		"goes in place of %s when iOS corrects a word there as Edit is tapped",
-		(_, held, corrected, after) => {
-			const { draft, type } = editing("Hello teh");
-			type(held, 200);
-			vi.advanceTimersByTime(1000);
-			expect(draft.putBack(B)).toBe("Find me\nHello teh");
-			expect(type(corrected, after)).toBe("Find me\nHello the");
-			expect(type("Find me\nHello the end", 200)).toBe(
-				"Find me\nHello the end"
-			);
+	// 2 ms after.
+	it.each([-11, 10])(
+		"leaves a correction iOS makes as Edit is tapped (%i ms) to the words it was made in",
+		(later) => {
+			const { change } = showing("Hello teh", "Call me");
+			expect(change("Hello the", later)).toEqual(["Call me", "Hello the"]);
+			expect(change("Call me now", 200)).toEqual(["Call me now"]);
 		}
 	);
 
-	it("goes in when iOS corrects what was typed, or the words that made way", () => {
-		const typed = editing("Hello teh");
-		expect(typed.type("Hello the", -11)).toBe("Call me\nHello the");
-		const { draft, type } = editing();
-		type("Call teh", 200);
-		vi.advanceTimersByTime(1000);
-		draft.putBack(B);
-		expect(type("Call the", -11)).toBe("Find me");
-	});
-
 	it.each([
-		["", "Call m"],
-		["Hello", "Call me\nHell"],
-		["Hello", "Call me\nHllo"],
-		["Hello", "Call m\nHello"],
-	])("loses a letter to a delete at once, ahead of %j", (typed, heard) => {
-		expect(editing(typed).type(heard, 60)).toBe(heard);
-	});
-
-	it("loses a letter to a delete at once, when as short as a key's change or as what made way", () => {
-		const { draft, type } = editing();
-		draft.putBack({ ...B, text: "Hi" });
-		type("", 200);
-		draft.putBack({ ...B, text: "Hi" });
-		expect(type("H", 60)).toBe("H");
-		const swapped = editing();
-		vi.advanceTimersByTime(1000);
-		swapped.draft.putBack(B);
-		expect(swapped.type("Find m", 60)).toBe("Find m");
-	});
+		["", "Call me", "Call m"],
+		["Hello", "Call me", "Cal me"],
+		["", "No", "N"],
+		["", "k", ""],
+		["Hi", "Ho", "H"],
+		["Find me", "Call me", "Call m"],
+	])(
+		"from %j to %j: loses a letter to a delete at once, to %j",
+		(before, after, heard) => {
+			expect(showing(before, after).change(heard, 60)).toEqual([heard]);
+		}
+	);
 
 	it("takes every change after it showed for what it is", () => {
-		const { type } = editing();
-		expect(type("Call mee", 20)).toBe("Call mee");
-		expect(type("Call", 200)).toBe("Call");
-		expect(type("", 300)).toBe("");
-		expect(type("k", 400)).toBe("k");
+		const { change } = showing("Hello", "Call me");
+		for (const text of ["Call", "", "Hello", "Hellok"]) {
+			expect(change(text, 200)).toEqual([text]);
+		}
+	});
+
+	it("goes out as it is when nothing is changed", async () => {
+		const { draft } = showing("Hello", "Call me");
+		const sent = draft.takeOut(performance.now());
+		await vi.advanceTimersByTimeAsync(60);
+		expect(await sent).toBe("Call me");
+	});
+
+	describe("once an edit is sent, and their own words come back", () => {
+		const returned = (own = "Hello") => {
+			const { change, draft } = showing(own, "Call me");
+			vi.advanceTimersByTime(1000);
+			const sent = draft.takeOut(performance.now());
+			return { change, draft, sent };
+		};
+
+		it("keeps a key pressed since, without what was sent", async () => {
+			const { change, draft, sent } = returned();
+			expect(change("Call mek", 5)).toEqual(["k"]);
+			expect(draft.show("Hello", OWN, true).text).toBe("Hellok");
+			expect(change("Call mekl", 45)).toEqual(["Hellokl"]);
+			await vi.advanceTimersByTimeAsync(60);
+			expect(await sent).toBe("Call me");
+		});
+
+		it.each(["Call mek", "k"])(
+			"adds a key that lands as they show, heard as %j",
+			(heard) => {
+				const { change, draft } = returned();
+				draft.show("Hello", OWN, true);
+				expect(change(heard, 60)).toEqual(["Hellok"]);
+			}
+		);
+
+		it("corrects the sent message, and not them", async () => {
+			const { change, draft, sent } = returned();
+			draft.show("Hello", OWN, true);
+			expect(change("Call men", 10)).toEqual(["Hellon"]);
+			expect(change("Hellon", 20)).toEqual(["Hellon"]);
+			await vi.advanceTimersByTimeAsync(60);
+			expect(await sent).toBe("Call me");
+			const next = showing("Hello", "Call em");
+			vi.advanceTimersByTime(1000);
+			const corrected = next.draft.takeOut(performance.now());
+			next.draft.show("Hello", OWN, true);
+			expect(next.change("Call me", 10)).toEqual(["Hello"]);
+			await vi.advanceTimersByTimeAsync(60);
+			expect(await corrected).toBe("Call me");
+		});
+
+		it("leaves them whole when they start like what was sent", () => {
+			const { change, draft } = returned("Call me later");
+			draft.show("Call me later", OWN, true);
+			expect(change("Call me late", 60)).toEqual(["Call me late"]);
+			expect(change("Call me laten", 90)).toEqual(["Call me laten"]);
+			const late = returned("Call me later");
+			late.draft.show("Call me later", OWN, true);
+			expect(late.change("Call mek", 60)).toEqual(["Call me laterk"]);
+		});
 	});
 });

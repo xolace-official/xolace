@@ -31,7 +31,9 @@ export const COPY = {
 		},
 	},
 	composer: {
+		cancelEdit: "Cancel edit",
 		closed: "You can't send messages here.",
+		editing: "Edit message",
 		field: "Message",
 		send: "Send",
 	},

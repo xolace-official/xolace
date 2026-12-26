@@ -9,6 +9,8 @@ export interface Outgoing {
 	conversationId: string;
 	item: TimelineItem;
 	refusal?: Refusal;
+	/** The blocked message it is an edit of. */
+	replaces?: TimelineItem["itemId"];
 }
 
 /**
@@ -34,6 +36,7 @@ export function outgoingIn(
 				conversationId: message.conversationId,
 				item: itemOf(message, place),
 				refusal,
+				replaces: message.replaces,
 			};
 		});
 }

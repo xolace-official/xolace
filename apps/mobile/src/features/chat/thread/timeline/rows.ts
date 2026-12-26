@@ -163,7 +163,14 @@ export function timelineRows({
 	/** How far the other person has read, when receipts tell. */
 	theirReadOrdinal?: number;
 }): TimelineRow[] {
-	const down = inOrder(items, outgoing);
+	// An edit on its way stands in for the blocked message, which goes once the server has it.
+	const edited = new Set(
+		outgoing.map(({ refusal, replaces }) => (refusal ? undefined : replaces))
+	);
+	const down = inOrder(
+		items.filter(({ itemId }) => !edited.has(itemId)),
+		outgoing
+	);
 	const receiptFor = receiptsIn(items, theirReadOrdinal);
 	return down.flatMap((entry, index) => {
 		const { item, notSent } = entry;

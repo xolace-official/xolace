@@ -17,7 +17,7 @@ import {
 	server,
 	settle,
 	textsIn,
-} from "../test/phone";
+} from "../dev/phone";
 
 type App = Awaited<ReturnType<typeof launch>>;
 type Thread = Awaited<ReturnType<App["open"]>>;
