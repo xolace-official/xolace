@@ -13,12 +13,13 @@ const clerk = vi.hoisted(() => ({
 	captureMessage: vi.fn(),
 	getToken: vi.fn(),
 	isSignedIn: true,
+	sessionId: "sess_a",
 }));
 vi.mock("@clerk/expo", () => ({
 	useAuth: () => ({
 		getToken: clerk.getToken,
 		isSignedIn: clerk.isSignedIn,
-		sessionId: "sess_a",
+		sessionId: clerk.sessionId,
 	}),
 }));
 vi.mock("@sentry/react-native", () => ({
@@ -49,6 +50,7 @@ beforeAll(() => {
 beforeEach(() => {
 	vi.useFakeTimers();
 	clerk.isSignedIn = true;
+	clerk.sessionId = "sess_a";
 	clerk.getToken.mockReset();
 	clerk.captureMessage.mockReset();
 });
@@ -97,12 +99,35 @@ it("soon says there is no token for a session that is over", async () => {
 	}
 });
 
-it("stops waiting for someone who signs out meanwhile", async () => {
-	clerk.getToken.mockRejectedValue(NO_CONNECTION);
-	const { given, rerender } = await asksForToken();
-	await vi.advanceTimersByTimeAsync(60_000);
-	clerk.isSignedIn = false;
-	rerender();
-	await vi.advanceTimersByTimeAsync(10_000);
-	expect(given).toHaveBeenCalledExactlyOnceWith(null);
+it("ends at once, with no token, when the session it was for does", async () => {
+	for (const ends of [
+		() => {
+			clerk.isSignedIn = false;
+		},
+		() => {
+			clerk.sessionId = "sess_b";
+		},
+	]) {
+		let late: (token: string) => void = () => undefined;
+		clerk.isSignedIn = true;
+		clerk.sessionId = "sess_a";
+		// Clerk goes on by itself for minutes before it says anything.
+		clerk.getToken.mockImplementation(
+			() =>
+				new Promise((give) => {
+					late = give;
+				})
+		);
+		// biome-ignore lint/performance/noAwaitInLoops: one phone after the other, on one clock.
+		const { given, rerender } = await asksForToken();
+		await vi.advanceTimersByTimeAsync(1000);
+		ends();
+		rerender();
+		await vi.advanceTimersByTimeAsync(0);
+		expect(given).toHaveBeenCalledExactlyOnceWith(null);
+		late("jwt of sess_a");
+		await vi.advanceTimersByTimeAsync(60_000);
+		expect(given).toHaveBeenCalledOnce();
+	}
+	expect(clerk.captureMessage).not.toHaveBeenCalled();
 });
