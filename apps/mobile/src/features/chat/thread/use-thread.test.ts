@@ -160,7 +160,7 @@ function listOf(thread: Thread, atEnd: boolean) {
 		},
 	};
 	const ref = { getState: () => ({ ...state }) };
-	thread.result().state.list.current = ref as unknown as LegendListRef;
+	act(() => thread.result().actions.setList(ref as unknown as LegendListRef));
 	return {
 		moveTo: (end: boolean) =>
 			act(() => {
@@ -969,6 +969,20 @@ describe("reading", () => {
 			expect(readThrough()).toEqual(["item-3"]);
 			expect(unseen(open())).toBe(0);
 			expect(readThrough()).toEqual(["item-3", "item-4"]);
+		});
+
+		it("waits while the list is off screen, and is read in the one that takes its place", () => {
+			const thread = open();
+			listOf(thread, false);
+			comes(thread, 4);
+			act(() => thread.result().actions.setList(null));
+			expect([unseen(thread), readThrough()]).toEqual([1, ["item-3"]]);
+
+			listOf(thread, false).moveTo(true);
+			expect([unseen(thread), readThrough()]).toEqual([
+				0,
+				["item-3", "item-4"],
+			]);
 		});
 
 		it("isn't left unread when the newest is reached just as it comes", () => {

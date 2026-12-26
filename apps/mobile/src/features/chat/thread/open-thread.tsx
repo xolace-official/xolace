@@ -40,7 +40,8 @@ export function OpenThread({
 				bottom={covered}
 				composerGrowth={grown}
 				keyboardOffset={givenBack}
-				listRef={state.list}
+				list={state.list}
+				listRef={actions.setList}
 				onEdit={
 					thread.closed === undefined
 						? (blocked) => composer.current?.edit(blocked)

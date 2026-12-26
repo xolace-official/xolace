@@ -7,7 +7,7 @@ import { COPY } from "../copy";
 import type { TimelineItem } from "../item-text";
 import { arrivalsTracker } from "./arrivals";
 import type { Outgoing } from "./outgoing";
-import { atNewest, type ListRef, useNewestReached } from "./use-at-newest";
+import { atNewest, type MountedList, useNewestReached } from "./use-at-newest";
 
 /** One value, so that the pill and what is marked read can't disagree. */
 interface Seen {
@@ -27,7 +27,7 @@ export function useArrivals(
 	items: TimelineItem[] | undefined,
 	loading: boolean,
 	outgoing: Outgoing[],
-	list: ListRef
+	list: MountedList
 ): { through?: TimelineItem["itemId"]; unseen: number } {
 	const [track] = useState(arrivalsTracker);
 	const [{ newest, unseen }, setSeen] = useState<Seen>({ unseen: 0 });

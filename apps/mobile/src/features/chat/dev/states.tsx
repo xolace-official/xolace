@@ -50,11 +50,12 @@ const thread =
 					openHelp: noop,
 					reach: noop,
 					send: () => Promise.resolve(),
+					setList: noop,
 					typed: noop,
 				},
 				state: {
 					...threadState(LIVE, conversation, items, outgoing, NOW),
-					list: { current: null },
+					list: null,
 					typing: false,
 					unseen: 0,
 					...around,

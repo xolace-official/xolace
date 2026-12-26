@@ -1,11 +1,10 @@
-import type { LegendListRef } from "@legendapp/list/react-native";
 import { api } from "@xolace/backend/api";
 import { useMutation, useQuery } from "convex/react";
 import { setStringAsync } from "expo-clipboard";
 import { randomUUID } from "expo-crypto";
 import { useRouter } from "expo-router";
 import { usePostHog } from "posthog-react-native";
-import { useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { Linking, Platform } from "react-native";
 import { toast } from "@/components/shared/toast";
 import { announce } from "@/lib/announce";
@@ -29,6 +28,7 @@ import { reasonText, refusalOf } from "./refusal";
 import type { ThreadScreenData } from "./thread-data";
 import type { Reach } from "./timeline/card-row";
 import { useArrivals } from "./use-arrivals";
+import type { MountedList } from "./use-at-newest";
 import { useItems } from "./use-items";
 import { useReadMarks } from "./use-read-marks";
 import { useTellTyping } from "./use-tell-typing";
@@ -60,7 +60,7 @@ export function useThread(linkId: string, covered = false): ThreadScreenData {
 	const outgoing = useOutgoing().filter(
 		(message) => message.conversationId === conversationId
 	);
-	const list = useRef<LegendListRef>(null);
+	const [list, setList] = useState<MountedList>(null);
 	const { through, unseen } = useArrivals(items, loading, outgoing, list);
 	useReadMarks(conversationId, through, covered);
 	const typing = useTyping(conversationId ? [conversationId] : []);
@@ -126,6 +126,7 @@ export function useThread(linkId: string, covered = false): ThreadScreenData {
 				}
 			},
 			send,
+			setList,
 			typed,
 		},
 		state: {

@@ -32,7 +32,7 @@ export function NewMessages() {
 				className="h-9 flex-row items-center gap-1.5 px-3.5"
 				fill="accent"
 				hitSlop={6}
-				onPress={() => list.current?.scrollToEnd({ animated: !reduced })}
+				onPress={() => list?.scrollToEnd({ animated: !reduced })}
 				testID="new-messages"
 			>
 				<Icon color={color} name={DOWN} size={13} weight="bold" />

@@ -1,10 +1,9 @@
 import { KeyboardAwareLegendList } from "@legendapp/list/keyboard";
-import type { LegendListRef } from "@legendapp/list/react-native";
-import type { RefObject } from "react";
 import { View } from "react-native";
 import { GestureDetector } from "react-native-gesture-handler";
 import type { SharedValue } from "react-native-reanimated";
 import { useEffectiveReducedMotion } from "@/lib/motion/use-effective-reduced-motion";
+import type { MountedList } from "../use-at-newest";
 import type { TimelineRow } from "./rows";
 import { useTimeReveal } from "./time-reveal";
 import { type EditBlocked, TimelineItem } from "./timeline-item";
@@ -19,6 +18,7 @@ export function Timeline({
 	bottom,
 	composerGrowth,
 	keyboardOffset,
+	list,
 	listRef,
 	onEdit,
 	onOlder,
@@ -35,7 +35,8 @@ export function Timeline({
 	composerGrowth: SharedValue<number>;
 	/** How much of the keyboard's height the composer gives back as it rises. */
 	keyboardOffset: number;
-	listRef: RefObject<LegendListRef | null>;
+	list: MountedList;
+	listRef: (list: MountedList) => void;
 	onEdit?: EditBlocked;
 	onOlder: () => void;
 	otherName: string;
@@ -45,7 +46,7 @@ export function Timeline({
 	const { pan, reveal } = useTimeReveal();
 	const reduced = useEffectiveReducedMotion();
 	const settledPlace = useLanding(rows, () => {
-		listRef.current?.scrollToEnd({ animated: !reduced });
+		list?.scrollToEnd({ animated: !reduced });
 	});
 	return (
 		<GestureDetector gesture={pan}>
