@@ -1,7 +1,10 @@
 import { useRootNavigationState } from "expo-router";
 import { useLayoutEffect } from "react";
 import type { RootScreen } from "@/lib/root-screen";
-import { privateScreensShown } from "@/lib/screen-privacy/private-screens";
+import {
+	type PrivateGroup,
+	privateScreensShown,
+} from "@/lib/screen-privacy/private-screens";
 import { showPrivateScreens } from "@/lib/screen-privacy/screen-privacy";
 
 /**
@@ -15,10 +18,14 @@ const SEPARATOR = "\n";
  * from the root navigation state.
  * Mount it in a component of its own: it renders on every navigation.
  */
-export function usePrivateScreens(registry: readonly RootScreen[]) {
+export function usePrivateScreens(
+	registry: readonly RootScreen[],
+	group?: PrivateGroup
+) {
 	const { allowedOnShow, keys } = privateScreensShown(
 		useRootNavigationState(),
-		registry
+		registry,
+		group
 	);
 	const shown = keys.join(SEPARATOR);
 	// biome-ignore lint/plugin/no-unreasoned-effect: tells the native screen-privacy module which private screens are shown, before paint.

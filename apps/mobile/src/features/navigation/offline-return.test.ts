@@ -21,6 +21,8 @@ const phone = vi.hoisted(() => ({
 	/** Answers the prompt on screen. */
 	answer: undefined as ((result: UnlockResult) => void) | undefined,
 	appState: new Set<(next: string) => void>(),
+	/** The screens blocked from screenshots, which Android also leaves out of its recents. */
+	blocked: new Set<string>(),
 	/** The root group, as the layout renders it. */
 	gate: "",
 	help: undefined as { close: () => void; open: () => void } | undefined,
@@ -33,6 +35,7 @@ const phone = vi.hoisted(() => ({
 	pathname: "/saved-chats/river",
 	reloadClerk: vi.fn(),
 	socket: new Set<(next: object) => void>(),
+	state: undefined as object | undefined,
 }));
 
 vi.mock("react-native", () => ({
@@ -49,6 +52,12 @@ const reading = () => ({
 	isConnected: phone.online,
 	isInternetReachable: phone.online,
 });
+vi.unmock("@/lib/screen-privacy/screen-privacy");
+vi.mock("expo-screen-capture", () => ({
+	allowScreenCaptureAsync: async (key: string) => phone.blocked.delete(key),
+	preventScreenCaptureAsync: async (key: string) => phone.blocked.add(key),
+}));
+vi.mock("@sentry/react-native", () => ({ captureException: vi.fn() }));
 vi.mock("@react-native-community/netinfo", () => ({
 	default: {
 		addEventListener: (listener: (next: object) => void) => {
@@ -71,7 +80,11 @@ vi.mock("expo-router", () => {
 		Screen: () => null,
 		Toolbar: Object.assign(() => null, { Button: () => null }),
 	});
-	return { Stack, usePathname: () => phone.pathname };
+	return {
+		Stack,
+		usePathname: () => phone.pathname,
+		useRootNavigationState: () => phone.state,
+	};
 });
 vi.mock("@expo/material-symbols/arrow_back.xml", () => ({ default: 0 }));
 vi.mock("@/components/shared/back-button", () => ({ goBack: vi.fn() }));
@@ -156,6 +169,31 @@ vi.mock("@/features/app-lock/app-lock-cover", async () => {
 			];
 		},
 	};
+});
+
+/** The navigation state with these screens of the saved chats open, the last on top. */
+const opened = (...chats: string[]) => ({
+	routes: [
+		{
+			name: "__root",
+			state: {
+				routes: [
+					{
+						name: "(cant-reach)",
+						state: {
+							routes: [
+								{ name: "index" },
+								{
+									name: "saved-chats",
+									state: { routes: chats.map((name) => ({ key: name, name })) },
+								},
+							],
+						},
+					},
+				],
+			},
+		},
+	],
 });
 
 const pass = (ms: number) =>
@@ -252,6 +290,8 @@ beforeEach(() => {
 	vi.useFakeTimers();
 	phone.online = false;
 	phone.pathname = "/saved-chats/river";
+	phone.state = opened("index", "[conversationId]");
+	phone.blocked.clear();
 });
 afterEach(() => {
 	vi.useRealTimers();
@@ -310,4 +350,17 @@ it("closes their chat once Xolace is back, to sign them in", async () => {
 	expect(phone.gate).toBe("loading");
 	await pass(1000);
 	expect(phone.reloadClerk).toHaveBeenCalledOnce();
+});
+
+it("hides an open chat from screenshots and Android's recents, but not the lock over it", async () => {
+	await startsOffline();
+	expect(phone.blocked.size).toBe(0);
+	await answers("success");
+	expect(phone.blocked.size).toBe(1);
+	// Long enough away to lock: the cover's window must be free of the block as it opens.
+	await goes("background");
+	expect(phone.blocked.size).toBe(1);
+	await pass(60_000);
+	await goes("active");
+	expect(phone.blocked.size).toBe(0);
 });

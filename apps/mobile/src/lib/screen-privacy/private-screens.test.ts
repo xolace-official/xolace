@@ -76,4 +76,33 @@ describe("privateScreensShown", () => {
 			)
 		).toEqual({ allowedOnShow: true, keys: ["check-in-1"] });
 	});
+
+	it("walks another root group, and a stack in it whose screens the registry names", () => {
+		const registry: readonly RootScreen[] = [
+			{ capture: "blocked", name: "saved-chats/[conversationId]" },
+			{ capture: "allowed", name: "need-help" },
+		];
+		const chats = (...names: string[]): Route => ({
+			key: "chats",
+			name: "saved-chats",
+			state: { routes: names.map((name) => r(name)) },
+		});
+		const offline = (...routes: Route[]) =>
+			privateScreensShown(
+				rooted({
+					key: "offline",
+					name: "(cant-reach)",
+					state: { routes: [r("index"), ...routes] },
+				}),
+				registry,
+				"(cant-reach)"
+			);
+		expect(offline(chats("index")).keys).toEqual([]);
+		expect(offline(chats("index", "[conversationId]")).keys).toEqual([
+			"[conversationId]-1",
+		]);
+		expect(offline(chats("index", "[conversationId]"), r("need-help"))).toEqual(
+			{ allowedOnShow: true, keys: [] }
+		);
+	});
 });

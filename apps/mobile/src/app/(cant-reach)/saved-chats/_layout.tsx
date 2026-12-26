@@ -6,14 +6,22 @@ import { AppLockData } from "@/features/app-lock/app-lock-data";
 import { lockHelp } from "@/features/care/help/panel/lock-help";
 import { useChatOwner } from "@/features/chat/cache/chat-store";
 import { COPY } from "@/features/chat/copy";
+import { offlineScreens } from "@/features/chat/saved/screens";
 import { useSavedHost } from "@/features/chat/saved/use-saved-chats";
 import { useLaunchRevealed } from "@/features/launch/launch-store";
 import { CantReachHelp } from "@/features/launch/use-cant-reach-help";
 import { useHeaderOptions } from "@/lib/header-options";
+import { usePrivateScreens } from "@/lib/screen-privacy/use-private-screens";
 
 const help = (close: () => void) => (
 	<CantReachHelp>{lockHelp(close)}</CantReachHelp>
 );
+
+/** An open chat is kept from screenshots and recents while the lock is on, as when signed in. */
+function PrivateScreens() {
+	usePrivateScreens(offlineScreens, "(cant-reach)");
+	return null;
+}
 
 /**
  * The chats this phone has, opened from the message that Xolace can't be reached. Nobody has
@@ -26,6 +34,7 @@ export default function SavedChatsLayout() {
 	useSavedHost();
 	return (
 		<AppLockData userId={useChatOwner()}>
+			<PrivateScreens />
 			<AppLockCover help={help} launchCoverUp={launchCoverUp}>
 				<Stack screenOptions={small}>
 					<Stack.Screen name="index" options={{ title: COPY.title }}>
