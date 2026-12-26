@@ -3,6 +3,7 @@ import { create, type StoreApi, type UseBoundStore } from "zustand";
 import {
 	type ChatDb,
 	deleteChatDb,
+	forgetChatKey,
 	lastChatOwner,
 	openChatDb,
 } from "./chat-db";
@@ -93,8 +94,9 @@ export async function openLastChats(): Promise<void> {
 }
 
 /**
- * The wipe: every trace of chat on this phone, in memory at once, then the key and the database.
- * Rejects if any of it is still there, which nobody else can open. What later keeps chat data
+ * The wipe: every trace of chat on this phone. In memory and the key at once, so an app that
+ * closes in the middle leaves nothing for an offline start to open (`openLastChats`), then the
+ * database once it is done with what it was doing. Rejects if any of it is still there, which nobody else can open. What later keeps chat data
  * outside `chat.db` is deleted here too.
  */
 function resetChatLocalData(): Promise<void> {
@@ -104,7 +106,11 @@ function resetChatLocalData(): Promise<void> {
 	for (const part of parts) {
 		part.reset();
 	}
+	// The last step deletes it again, and says so if it can't.
+	const forgotten = forgetChatKey().catch(() => undefined);
 	return after(async () => {
+		// Never after the next person has a key of their own.
+		await forgotten;
 		const open = database;
 		database = null;
 		try {

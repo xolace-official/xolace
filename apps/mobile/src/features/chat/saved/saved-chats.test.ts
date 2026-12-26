@@ -59,6 +59,17 @@ it("offers nothing once they have signed out", async () => {
 	expect((await next.cantReach()).offers()).toBe(false);
 });
 
+it("offers nothing when the app closed in the middle of a sign-out", async () => {
+	await openedRiver();
+	// The database is busy, so it can't be closed and deleted yet.
+	phone.opening = [];
+	const app = await launch(ME);
+	await app.signedInAs(null);
+	phone.opening = null;
+	const next = await offlineAs();
+	expect((await next.cantReach()).offers()).toBe(false);
+});
+
 it("offers nothing until the phone gives out the key", async () => {
 	await openedRiver();
 	phone.secureLocked = true;

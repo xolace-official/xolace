@@ -62,12 +62,12 @@ export async function openChatDb(
 export const lastChatOwner = async (): Promise<string | undefined> =>
 	(await readLock())?.owner;
 
-/**
- * Deletes the key, then the database, which nothing can open once the key is gone: a wipe cut
- * short there leaves nothing to read. Close the database first.
- */
+/** From here on nobody can open the database again, even when the app closes before it is deleted. */
+export const forgetChatKey = () => deleteItemAsync(LOCK);
+
+/** Deletes the key, if it is still there, then the database. Close the database first. */
 export async function deleteChatDb(): Promise<void> {
-	const [key] = await Promise.allSettled([deleteItemAsync(LOCK)]);
+	const [key] = await Promise.allSettled([forgetChatKey()]);
 	await deleteDatabaseAsync(NAME).catch(() => undefined);
 	const file = new File(`file://${defaultDatabaseDirectory}`, NAME);
 	if (key.status === "rejected" || file.exists) {
