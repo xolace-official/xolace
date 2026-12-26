@@ -7,6 +7,10 @@ const MASKED: readonly { pattern: RegExp; name: string }[] = [
 	// A share link's id opens the kit for anyone who has it (#1240).
 	{ name: "/kit/[shareId]", pattern: /^\/kit\/[^/]+\/?$/ },
 	{ name: "/pieces/[id]", pattern: new RegExp(`^/pieces/${ID}/?$`) },
+	{
+		name: "/saved-chats/[conversationId]",
+		pattern: /^\/saved-chats\/[^/]+\/?$/,
+	},
 	{ name: "/letters/read/[id]", pattern: /^\/letters\/read\/[^/]+\/?$/ },
 ];
 
@@ -28,4 +32,5 @@ export const OBSERVE_FILTERED_PARAMS: readonly string[] = [
 	"shareId",
 	"installId",
 	"itemKey",
+	"conversationId",
 ];

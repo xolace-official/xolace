@@ -107,6 +107,10 @@ describe("the Read receipts switch", () => {
 		turnOff(receipts);
 		world.cantReach = true;
 		receipts.rerender(undefined);
-		expect(receipts.result()).toMatchObject({ disabled: true, on: true });
+		expect(receipts.result()).toMatchObject({
+			disabled: true,
+			needs: "Needs a connection",
+			on: true,
+		});
 	});
 });

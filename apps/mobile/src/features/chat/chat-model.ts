@@ -1,6 +1,7 @@
 import type { api } from "@xolace/backend/api";
 import { ERROR_CODES } from "@xolace/backend/shared";
 import type { FunctionReturnType } from "convex/server";
+import type { Reach } from "@/lib/connection/connection-model";
 import { COPY } from "./copy";
 import { itemText, type TimelineItem } from "./item-text";
 import type { ReadPoint, Unsent } from "./outbox/unsent";
@@ -66,6 +67,17 @@ function previewOf({ counterpart, lastItem }: InboxRow): string {
 	const text = itemText(lastItem, nameOf(counterpart));
 	return lastItem.mine && lastItem.type === "message" ? COPY.you(text) : text;
 }
+
+/**
+ * What a chat says under the name while Xolace can't be reached. It says "network" only when
+ * that is the phone's.
+ */
+export const connectionText = (reach: Reach): string | undefined =>
+	({
+		cant_reach: COPY.connecting,
+		offline: COPY.waitingForNetwork,
+		reachable: undefined,
+	})[reach];
 
 /** The most the server counts one chat to: this many, or more. */
 const MANY_UNREAD = 100;

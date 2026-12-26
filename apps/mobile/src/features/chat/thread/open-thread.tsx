@@ -5,6 +5,7 @@ import {
 } from "react-native-keyboard-controller";
 import { useSharedValue } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useClaimOfflineMessage } from "@/lib/connection/use-offline-claim";
 import { KEYBOARD_GAP, restFor } from "@/lib/keyboard/keyboard-lift-math";
 import type { ThreadState } from "../chat-model";
 import { ClosedNote } from "./composer/closed-note";
@@ -27,6 +28,8 @@ export function OpenThread({
 	thread: Extract<ThreadState, { phase: "ready" }>;
 }) {
 	const { actions, state } = useThreadScreen();
+	// The header says it, under the name.
+	useClaimOfflineMessage();
 	const insets = useSafeAreaInsets();
 	const rest = restFor(insets.bottom);
 	const givenBack = rest - KEYBOARD_GAP;

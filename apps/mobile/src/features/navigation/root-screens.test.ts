@@ -1,6 +1,7 @@
-import { readdirSync, statSync } from "node:fs";
+import { existsSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { offlineScreens } from "@/features/chat/saved/screens";
 import { ROOT_SCREENS } from "@/features/navigation/root-screens";
 import { type ScreenContext, screenOptions } from "@/lib/root-screen";
 import { privateScreensShown } from "@/lib/screen-privacy/private-screens";
@@ -17,6 +18,28 @@ describe("ROOT_SCREENS", () => {
 			(name) => !routes.includes(name)
 		);
 		expect(missing).toEqual([]);
+	});
+});
+
+describe("offlineScreens", () => {
+	it("gives an offline chat and crisis help what they have signed in", () => {
+		const captureOf = (name: string) =>
+			ROOT_SCREENS.find((screen) => screen.name === name)?.capture;
+		expect(offlineScreens).toEqual([
+			{
+				capture: captureOf("chat/[conversationId]"),
+				name: "saved-chats/[conversationId]",
+			},
+			{ capture: captureOf("crisis-resources"), name: "need-help" },
+		]);
+	});
+
+	it("names routes that exist", () => {
+		for (const { name } of offlineScreens) {
+			expect(
+				existsSync(path.resolve(PROTECTED, `../(cant-reach)/${name}.tsx`))
+			).toBe(true);
+		}
 	});
 });
 

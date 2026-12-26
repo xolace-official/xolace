@@ -53,7 +53,7 @@ export function useOutbox(sends = true) {
 	const send = useMutation(api.chat.messages.send);
 	const live = useQuery(
 		api.chat.reads.status,
-		CHAT_V1_MOUNTED ? {} : "skip"
+		CHAT_V1_MOUNTED && sends ? {} : "skip"
 	)?.live;
 	const connected = useConnected();
 	const opening = useChatsOpening();

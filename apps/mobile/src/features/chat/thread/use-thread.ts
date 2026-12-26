@@ -6,16 +6,17 @@ import { useRouter } from "expo-router";
 import { useState } from "react";
 import { Linking, Platform } from "react-native";
 import { toast } from "@/components/shared/toast";
-import {
-	useCantReachXolace,
-	useConnected,
-	useOffline,
-} from "@/lib/connection/use-connection";
+import { useConnected, useReach } from "@/lib/connection/use-connection";
 import { MINUTE_MS, useQueryNow } from "@/lib/convex/use-query-now";
 import { useStableQuery } from "@/lib/convex/use-stable-query";
 import { useLocalNow } from "@/lib/day-clock";
 import { useChatGeneration, useChatsOpening } from "../cache/chat-store";
-import { countOf, readThrough, threadState } from "../chat-model";
+import {
+	connectionText,
+	countOf,
+	readThrough,
+	threadState,
+} from "../chat-model";
 import { COPY } from "../copy";
 import type { TimelineItem } from "../item-text";
 import {
@@ -27,6 +28,7 @@ import {
 	useEditingIn,
 	useOutboxMessages,
 } from "../outbox/unsent";
+import { pathsIn } from "../paths";
 import { useTyping } from "../use-typing";
 import { outgoingIn } from "./outgoing";
 import type { ThreadScreenData } from "./thread-data";
@@ -46,14 +48,22 @@ function urlFor({ how, number, word }: Reach): string {
 	return word ? `sms:${number}${mark}body=${word}` : `sms:${number}`;
 }
 
-/** `linkId` is whatever the link carried: the server says whether it is a conversation. */
-export function useThread(linkId: string, covered = false): ThreadScreenData {
+/**
+ * `linkId` is whatever the link carried: the server says whether it is a conversation. `saved`:
+ * only what this phone has, from an offline cold start (`saved/`). Nothing is asked of the server
+ * then, even as it comes back, since nobody is signed in yet.
+ */
+export function useThread(
+	linkId: string,
+	{ covered = false, saved = false } = {}
+): ThreadScreenData {
 	const router = useRouter();
 	const mine = useChatGeneration();
-	const offline = useOffline();
-	const cantReach = useCantReachXolace();
+	const reach = useReach();
 	const connected = useConnected();
-	const status = useQuery(api.chat.reads.status);
+	const offline = reach === "offline";
+	const cantReach = saved || reach !== "reachable";
+	const status = useQuery(api.chat.reads.status, saved ? "skip" : {});
 	// Asked again each minute, so the composer comes back once a restriction has run out.
 	const minute = useQueryNow(MINUTE_MS);
 	const answer = useStableQuery(
@@ -86,7 +96,7 @@ export function useThread(linkId: string, covered = false): ThreadScreenData {
 			itemId: read,
 			ordinal: shown?.find(({ itemId }) => itemId === read)?.ordinal,
 		},
-		!connected,
+		saved || !connected,
 		covered
 	);
 	const typing = useTyping(conversationId ? [conversationId] : []);
@@ -123,13 +133,13 @@ export function useThread(linkId: string, covered = false): ThreadScreenData {
 			deleteNotSent: (id) => deleteUnsent(mine, id),
 			draft: () => draftIn(writingIn),
 			loadOlder,
-			openHelp: () => router.push("/crisis-resources"),
-			reach: async (reach) => {
+			openHelp: () => router.push(pathsIn(saved).help),
+			reach: async (line) => {
 				try {
 					// No `canOpenURL` first: Android 11+ would refuse a line it can open.
-					await Linking.openURL(urlFor(reach));
+					await Linking.openURL(urlFor(line));
 				} catch {
-					toast(COPY.card.cant[reach.how]);
+					toast(COPY.card.cant[line.how]);
 				}
 			},
 			send,
@@ -139,6 +149,7 @@ export function useThread(linkId: string, covered = false): ThreadScreenData {
 		},
 		state: {
 			...threadState(status, thread, shown, outgoing, now, offline),
+			connection: connectionText(reach),
 			cutShort: cantReach && !whole,
 			editing,
 			elsewhere: countOf(elsewhere?.unread ?? 0),

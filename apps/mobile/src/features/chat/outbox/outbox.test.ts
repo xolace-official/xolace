@@ -2,7 +2,7 @@
 import { ConvexError } from "convex/values";
 import { act } from "react";
 import { describe, expect, it, vi } from "vitest";
-import { NOW } from "../dev/fixtures";
+import { message, NOW } from "../dev/fixtures";
 import {
 	arrives,
 	type FakeFile,
@@ -18,6 +18,7 @@ import {
 	settle,
 	textsIn,
 } from "../dev/phone";
+import { type Draft, heard, startEdit } from "./drafts";
 
 type App = Awaited<ReturnType<typeof launch>>;
 type Thread = Awaited<ReturnType<App["open"]>>;
@@ -182,6 +183,35 @@ describe("the same message, sent once", () => {
 			expect(fates(await offline.open("river"))).toEqual([]);
 		}
 	);
+
+	it("is let go once the chat has it, though a day went by with the app closed", async () => {
+		const app = await openedRiver();
+		const thread = await app.open("river");
+		server.losesAnswers = true;
+		await write(thread, "one");
+		thread.rerender(null);
+		await settle();
+		vi.setSystemTime(NOW.getTime() + DAY);
+		const offline = await offlineAs(ME);
+		expect(fates(await offline.open("river"))).toEqual([]);
+		expect(await offline.onlyHere()).toEqual({ otherWords: false, unsent: 0 });
+	});
+
+	it("is let go though it was asked about before the phone heard that the chat has it", async () => {
+		const app = await openedRiver();
+		server.losesAnswers = true;
+		await write(await app.open("river"), "one");
+		(phone.files.get("chat.db") as FakeFile).sql.exec(
+			"DELETE FROM cached_chats"
+		);
+		vi.setSystemTime(NOW.getTime() + DAY);
+		const next = await offlineAs(ME);
+		const thread = await next.open("river");
+		expect(await next.onlyHere()).toMatchObject({ unsent: 1 });
+		await next.comesBack(thread);
+		expect(await next.onlyHere()).toEqual({ otherWords: false, unsent: 0 });
+		expect(given()).toEqual(["one"]);
+	});
 
 	it("is let go once the chat has it, so it doesn't come back when the chat has moved on", async () => {
 		const app = await openedRiver();
@@ -461,4 +491,48 @@ it("is written before the phone has read what waits, and sends after that", asyn
 	}
 	await settle();
 	expect(given()).toEqual(["one"]);
+});
+
+describe("what a sign-out would delete for good", () => {
+	it("counts each message that could still send", async () => {
+		const { app } = await wroteOffline("One", "Two");
+		expect(await app.onlyHere()).toEqual({ otherWords: false, unsent: 2 });
+		await pass(DAY);
+		expect(await app.onlyHere()).toEqual({ otherWords: false, unsent: 2 });
+	});
+
+	it("doesn't count one the server refused for good, but knows it is there", async () => {
+		const { app } = await wroteOffline("One", "Two");
+		refuse("Two", "ended");
+		await app.comesBack();
+		expect(await app.onlyHere()).toEqual({ otherWords: true, unsent: 0 });
+	});
+
+	it("knows of what they are still writing", async () => {
+		const app = await openedRiver();
+		const thread = await app.open("river");
+		const field = (own: string) =>
+			act(() =>
+				thread.result().actions.changeDraft((draft) => ({ ...draft, own }))
+			);
+		field(" ");
+		expect(await app.onlyHere()).toEqual({ otherWords: false, unsent: 0 });
+		field("I wanted to");
+		expect(await app.onlyHere()).toEqual({ otherWords: true, unsent: 0 });
+	});
+
+	it("knows of a blocked message only once they have changed it: the server has the rest", async () => {
+		const blocked = message(3, true, "Call me");
+		server.chats.river?.items.unshift(blocked);
+		const app = await openedRiver();
+		const thread = await app.open("river");
+		const change = (next: (draft: Draft) => Draft) =>
+			act(() => thread.result().actions.changeDraft(next));
+		change((draft) =>
+			startEdit(draft, { itemId: blocked.itemId, text: "Call me" })
+		);
+		expect(await app.onlyHere()).toEqual({ otherWords: false, unsent: 0 });
+		change((draft) => heard(draft, "Write to me", blocked.itemId));
+		expect(await app.onlyHere()).toEqual({ otherWords: true, unsent: 0 });
+	});
 });

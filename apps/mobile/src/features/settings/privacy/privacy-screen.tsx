@@ -108,6 +108,7 @@ export function PrivacyScreen({
 							<SettingsSwitchRow
 								disabled={state.readReceipts.disabled}
 								label={C.chatRow}
+								note={state.readReceipts.needs}
 								onChange={actions.setReadReceipts}
 								value={state.readReceipts.on}
 							/>

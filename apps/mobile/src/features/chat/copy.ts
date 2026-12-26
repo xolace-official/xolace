@@ -37,6 +37,8 @@ export const COPY = {
 		field: "Message",
 		send: "Send",
 	},
+	/** In place of the title, or under the name, while Xolace can't be reached. */
+	connecting: "Connecting…",
 	day: { today: "Today", yesterday: "Yesterday" },
 	/** Over the oldest message on this phone, while the server can't be asked for more. */
 	earlier: "Connect to see earlier messages",
@@ -95,6 +97,11 @@ export const COPY = {
 	/** The ticks, to a screen reader. */
 	receipt: { read: "Read", sent: "Sent" },
 	restrictedUntil: (when: string) => `You can't send messages until ${when}.`,
+	/** On the message that Xolace can't be reached, as the app starts. */
+	saved: {
+		open: "Open your chats",
+		openHint: "Opens the chats saved on this phone.",
+	},
 	settings: {
 		failed: {
 			body: "Check your connection and try again.",
@@ -105,6 +112,8 @@ export const COPY = {
 	/** A message as a screen reader says it. `name` is null for your own. */
 	spoken: (name: string | null, text: string, time: string) =>
 		`${name ?? "You"}: ${text}, ${time}`,
+	/** The list's. */
+	title: "Connect",
 	typing: "typing…",
 	typingBubble: (name: string) => `${name} is typing…`,
 	/** What a screen reader says of a row in the list. */
@@ -114,5 +123,7 @@ export const COPY = {
 		many: { count: "99+", spoken: "More than 99 unread messages" },
 		marked: "Unread",
 	},
+	/** Under the name while the phone is offline. */
+	waitingForNetwork: "Waiting for network…",
 	you: (text: string) => `You: ${text}`,
 } as const;

@@ -1,4 +1,5 @@
 import { createContext, type ReactNode, use } from "react";
+import type { OnlyHere } from "@/features/settings/account/account-model";
 import type { NameKind, SignIn } from "@/features/settings/account/copy";
 import { useAccount } from "@/features/settings/account/use-account";
 
@@ -25,6 +26,7 @@ export interface Account {
 	state: {
 		signIn: SignIn | undefined;
 		name: string | undefined;
+		onlyHere: OnlyHere;
 		space: string | null | undefined;
 		companion: string;
 		plus: boolean | undefined;
@@ -46,8 +48,17 @@ export function AccountProvider({
 	return <AccountContext value={value}>{children}</AccountContext>;
 }
 
-export function AccountData({ children }: { children: ReactNode }) {
-	return <AccountProvider value={useAccount()}>{children}</AccountProvider>;
+export function AccountData({
+	onlyHere,
+	children,
+}: {
+	/** Chat's, composed by the route. */
+	onlyHere: OnlyHere;
+	children: ReactNode;
+}) {
+	return (
+		<AccountProvider value={useAccount(onlyHere)}>{children}</AccountProvider>
+	);
 }
 
 export function useAccountScreen(): Account {

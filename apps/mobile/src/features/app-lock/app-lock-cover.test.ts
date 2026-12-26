@@ -7,13 +7,16 @@ const SOURCE = /\.tsx?$/;
 const IMPORTS_COVER = /from\s+["'][^"']*\/app-lock-cover["']/;
 
 describe("the app lock cover", () => {
-	it("is imported only by the protected layout, which wraps the whole signed-in app", () => {
+	it("is imported only by the two layouts it wraps: the signed-in app, and the chats open without it", () => {
 		const importers = fs
 			.readdirSync(SRC, { encoding: "utf8", recursive: true })
 			.filter((file) => SOURCE.test(file))
 			.filter((file) =>
 				IMPORTS_COVER.test(fs.readFileSync(path.join(SRC, file), "utf8"))
 			);
-		expect(importers).toEqual([path.join("app", "(protected)", "_layout.tsx")]);
+		expect(importers.sort()).toEqual([
+			path.join("app", "(cant-reach)", "saved-chats", "_layout.tsx"),
+			path.join("app", "(protected)", "_layout.tsx"),
+		]);
 	});
 });

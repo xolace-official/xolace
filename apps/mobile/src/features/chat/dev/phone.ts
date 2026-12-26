@@ -23,16 +23,21 @@ const phone = vi.hoisted(() => ({
 	files: new Map<string, unknown>(),
 	/** The file stays, though nothing has it open. */
 	keepsFiles: false,
+	/** What the key store gives out waits here while it is set. */
+	keyWaits: null as Array<() => void> | null,
 	markRead: vi.fn(),
 	/**
 	 * What the phone knows of a lost connection: all of it, only that it isn't connected (the 3 s
-	 * before the app says so, which start over as the app comes back), or nothing yet.
+	 * before the app says so), or nothing yet.
 	 */
 	notices: "all" as "all" | "nothing" | "not connected",
 	/** Databases wait here to open while it is set. */
 	opening: null as Array<() => void> | null,
 	os: "ios",
+	pathname: "/",
 	report: vi.fn(),
+	/** Where the app went by itself. */
+	routes: [] as unknown[],
 	secure: new Map<string, string>(),
 	/** Before it is first unlocked after a restart. */
 	secureLocked: false,
@@ -317,7 +322,15 @@ vi.mock("expo-secure-store", () => ({
 	getItemAsync: (name: string) =>
 		phone.secureLocked
 			? Promise.reject(new Error("Interaction is not allowed"))
-			: Promise.resolve(phone.secure.get(name) ?? null),
+			: new Promise((resolve) => {
+					const saved = phone.secure.get(name) ?? null;
+					const give = () => resolve(saved);
+					if (phone.keyWaits) {
+						phone.keyWaits.push(give);
+					} else {
+						give();
+					}
+				}),
 	setItemAsync: (
 		name: string,
 		value: string,
@@ -350,8 +363,21 @@ vi.mock("react-native", () => ({
 }));
 vi.mock("expo-clipboard", () => ({ setStringAsync: vi.fn() }));
 vi.mock("expo-router/react-navigation", () => ({ useIsFocused: () => true }));
-vi.mock("@/lib/navigation-gate", () => ({ useNavigationHeld: () => false }));
-vi.mock("expo-router", () => ({ useRouter: () => ({ push: vi.fn() }) }));
+vi.mock("@/lib/navigation-gate", () => ({
+	sendRoute: ({ href }: { href: unknown }) => phone.routes.push(href),
+	useNavigationHeld: () => false,
+}));
+vi.mock("expo-router", async () => {
+	const { useEffect } = await import("react");
+	return {
+		useFocusEffect: (cameToFront: () => void) => {
+			// biome-ignore lint/plugin/no-unreasoned-effect: only as it mounts, since the last to is the one in front.
+			useEffect(cameToFront, []);
+		},
+		usePathname: () => phone.pathname,
+		useRouter: () => ({ push: vi.fn() }),
+	};
+});
 vi.mock("posthog-react-native", () => ({
 	usePostHog: () => ({ capture: vi.fn() }),
 }));
@@ -363,7 +389,8 @@ vi.mock("@/lib/connection/use-connection", () => ({
 	useConnected: () =>
 		phone.notices === "nothing" ||
 		(server.online && phone.notices !== "not connected"),
-	useOffline: () => !server.online && phone.notices === "all",
+	useReach: () =>
+		!server.online && phone.notices === "all" ? "offline" : "reachable",
 }));
 vi.mock("@/lib/convex/use-query-now", () => ({
 	MINUTE_MS: 60_000,
@@ -389,8 +416,11 @@ export const pass = (ms: number) =>
 export const settle = () =>
 	act(() => new Promise<void>((resolve) => setImmediate(resolve)));
 
-/** Starts the app for this person, or signed out. Files and keys are as the last run left them. */
-export async function launch(userId: string | null) {
+/**
+ * Starts the app for this person, signed out (null), or where Clerk can't say (undefined). Files
+ * and keys are as the last run left them.
+ */
+export async function launch(userId: string | null | undefined) {
 	vi.resetModules();
 	// What the last run had open closed with it.
 	phone.connections.clear();
@@ -400,6 +430,11 @@ export async function launch(userId: string | null) {
 	const { useReadPoints } = await import("../outbox/use-read-points");
 	const { useChatList } = await import("../list/use-chat-list");
 	const { useThread } = await import("../thread/use-thread");
+	const { useOnlyHere } = await import("../outbox/use-only-here");
+	const { useSavedChats, useSavedChatsOpen, useSavedHost } = await import(
+		"../saved/use-saved-chats"
+	);
+	const { useReopen, useSavedPlace } = await import("../saved/place");
 
 	const root = renderHook(useChatLocalData, userId);
 	onTestFinished(root.unmount);
@@ -408,8 +443,9 @@ export async function launch(userId: string | null) {
 			useCatchUp();
 			useOutbox();
 			useReadPoints();
+			useReopen();
 		}, null);
-	let host = userId === null ? null : mountHost();
+	let host = userId ? mountHost() : null;
 	onTestFinished(() => host?.unmount());
 	await settle();
 	const mounted = async <R>(hook: () => R) => {
@@ -419,6 +455,27 @@ export async function launch(userId: string | null) {
 		return screen;
 	};
 	return {
+		/** The message that Xolace can't be reached, and what opens from it. */
+		cantReach: async () => {
+			const gate = await mounted(useSavedChats);
+			return {
+				offers: gate.result,
+				open: async (id: string) => {
+					await mounted(useSavedHost);
+					return mounted(() => {
+						useSavedPlace({ conversationId: id });
+						return useThread(id, { saved: true });
+					});
+				},
+				openList: async () => {
+					await mounted(useSavedHost);
+					return mounted(() => {
+						useSavedPlace({});
+						return useChatList({ saved: true });
+					});
+				},
+			};
+		},
 		/** Xolace can be reached again: Convex sends what it held, and the screens hear. */
 		comesBack: async (...screens: Array<{ rerender: (p: null) => void }>) => {
 			server.online = true;
@@ -431,15 +488,25 @@ export async function launch(userId: string | null) {
 			}
 			await settle();
 		},
-		connect: async () => (await mounted(useChatList)).result().state,
+		connect: async () => (await mounted(() => useChatList())).result().state,
+		/** Whether the routes of the saved chats are open. */
+		linksOpen: async () => (await mounted(useSavedChatsOpen)).result(),
+		/** What the question before a sign-out goes by. */
+		onlyHere: async () => (await mounted(useOnlyHere)).result(),
 		open: (id: string) => mounted(() => useThread(id)),
 		/** The server has taken a new session's token: the root gate mounts everything anew. */
-		reopened: async () => {
+		reopened: async (first = "/today") => {
 			host?.unmount();
+			phone.pathname = "/";
 			host = mountHost();
 			await settle();
+			// The first screen goes there with `dismissTo`, which takes away what opened before.
+			phone.routes = [];
+			phone.pathname = first;
+			host.rerender(null);
+			await settle();
 		},
-		signedInAs: async (next: string | null) => {
+		signedInAs: async (next: string | null | undefined) => {
 			root.rerender(next);
 			await settle();
 		},
@@ -510,11 +577,14 @@ beforeEach(() => {
 	phone.accessible = undefined;
 	phone.connections.clear();
 	phone.keepsFiles = false;
+	phone.keyWaits = null;
 	phone.notices = "all";
 	phone.opening = null;
 	phone.secureLocked = false;
 	phone.sqlcipher = true;
 	phone.os = "ios";
+	phone.pathname = "/";
+	phone.routes = [];
 	phone.writes = null;
 	phone.markRead.mockImplementation(mutate(() => null));
 	phone.send.mockImplementation(mutate(take));
@@ -537,7 +607,7 @@ beforeEach(() => {
 export const leftBehind = () => [...phone.files.keys(), ...phone.secure.keys()];
 
 /** The app closes, and opens where nothing can be reached. */
-export async function offlineAs(userId: string) {
+export async function offlineAs(userId?: string) {
 	server.online = false;
 	return await launch(userId);
 }

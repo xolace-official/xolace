@@ -5,6 +5,8 @@ import {
 	ACCOUNT_FREE_GOOGLE,
 	ACCOUNT_LOADING,
 	ACCOUNT_LOGOUT_ALERT,
+	ACCOUNT_LOGOUT_OTHER_WORDS,
+	ACCOUNT_LOGOUT_UNSENT,
 	ACCOUNT_NAME_DIALOG,
 	ACCOUNT_PLUS,
 	ACCOUNT_RESTORING,
@@ -39,6 +41,18 @@ export const devStates: readonly DevState[] = [
 		options: OPTIONS,
 		Screen: () => <FixtureAccount state={ACCOUNT_LOGOUT_ALERT} />,
 		title: "Account, the Log out alert (render 32)",
+	},
+	{
+		id: "account-logout-unsent",
+		options: OPTIONS,
+		Screen: () => <FixtureAccount state={ACCOUNT_LOGOUT_UNSENT} />,
+		title: "Account, the Log out alert with 2 chat messages not sent",
+	},
+	{
+		id: "account-logout-other-words",
+		options: OPTIONS,
+		Screen: () => <FixtureAccount state={ACCOUNT_LOGOUT_OTHER_WORDS} />,
+		title: "Account, the Log out alert with a chat message still being written",
 	},
 	{
 		id: "account-free-google-dark",

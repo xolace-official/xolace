@@ -1,8 +1,12 @@
+import { View } from "react-native";
+import { CantLoad } from "@/components/shared/loading";
 import type { DevState } from "@/dev/dev-state";
 import { type ChatListState, chatListState, threadState } from "../chat-model";
+import { COPY } from "../copy";
 import { ChatListProvider } from "../list/chat-list-data";
 import { ChatListScreen } from "../list/chat-list-screen";
 import { type Draft, NO_DRAFT } from "../outbox/drafts";
+import { OpenSavedChats } from "../saved/open-saved-chats";
 import type { Outgoing } from "../thread/outgoing";
 import { ThreadProvider, type ThreadScreenState } from "../thread/thread-data";
 import { ThreadScreen } from "../thread/thread-screen";
@@ -28,11 +32,18 @@ import {
 const LIVE = { live: true };
 const noop = () => undefined;
 
-const list = (state: ChatListState) => () => (
-	<ChatListProvider value={{ actions: { open: noop, openHelp: noop }, state }}>
-		<ChatListScreen />
-	</ChatListProvider>
-);
+const list =
+	(state: ChatListState, title: string = COPY.title) =>
+	() => (
+		<ChatListProvider
+			value={{
+				actions: { open: noop, openHelp: noop },
+				state: { ...state, title },
+			}}
+		>
+			<ChatListScreen />
+		</ChatListProvider>
+	);
 
 const thread =
 	(
@@ -42,7 +53,12 @@ const thread =
 		around: Partial<
 			Pick<
 				ThreadScreenState,
-				"cutShort" | "editing" | "elsewhere" | "typing" | "unseen"
+				| "connection"
+				| "cutShort"
+				| "editing"
+				| "elsewhere"
+				| "typing"
+				| "unseen"
 			>
 		> = {},
 		draft: Draft = NO_DRAFT
@@ -98,6 +114,23 @@ export const devStates: readonly DevState[] = [
 		id: "list-answered",
 		Screen: list(chatListState(LIVE, ANSWERED_INBOX, TYPING)),
 		title: "Your last message read, one not read, and one who is typing",
+	},
+	{
+		id: "list-connecting",
+		Screen: list(chatListState(undefined, UNREAD_INBOX), COPY.connecting),
+		title: "Xolace can't be reached: this phone's copy, under Connecting…",
+	},
+	{
+		id: "open-saved",
+		Screen: () => (
+			<View className="flex-1 items-center justify-center bg-background">
+				<CantLoad className="items-center">
+					<OpenSavedChats />
+				</CantLoad>
+			</View>
+		),
+		title:
+			"Started while Xolace can't be reached: the way to this phone's chats",
 	},
 	{
 		id: "list-empty",
@@ -176,7 +209,10 @@ export const devStates: readonly DevState[] = [
 	},
 	{
 		id: "thread-cut-short",
-		Screen: thread(THREAD, MESSAGES, [], { cutShort: true }),
+		Screen: thread(THREAD, MESSAGES, [], {
+			connection: COPY.waitingForNetwork,
+			cutShort: true,
+		}),
 		title: "Offline, with earlier messages that aren't on this phone",
 	},
 	{

@@ -45,6 +45,14 @@ describe("screenName", () => {
 		}
 	});
 
+	it("never says which chat was opened from this phone's copy", () => {
+		expect(screenName(`/saved-chats/${LETTER_ID}`)).toBe(
+			"/saved-chats/[conversationId]"
+		);
+		expect(screenName("/saved-chats")).toBe("/saved-chats");
+		expect(OBSERVE_FILTERED_PARAMS).toContain("conversationId");
+	});
+
 	it("says nothing of a kit being reported", () => {
 		expect(screenName("/kits/report")).toBeNull();
 	});

@@ -28,8 +28,8 @@ export const useCantReachXolace = (): boolean => useFlag("cantReachXolace");
 
 /**
  * Connected this moment, as far as the phone knows. For what hands something to Convex that must
- * not wait there: the flags above stay false for the first 3 seconds, and again each time the app
- * comes back. What people read goes by those, or it would flicker.
+ * not wait there: the flags above stay false for the first 3 seconds. What people read goes by
+ * those, or it would flicker.
  */
 export const useConnected = (): boolean => useFlag("connected");
 

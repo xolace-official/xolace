@@ -20,6 +20,14 @@ const FADE = isLiquidGlassAvailable()
 /** How far below the top of the screen the thread starts. */
 export const headerHeight = (topInset: number) => topInset + HEIGHT;
 
+/** The connection first: what they were doing may have changed since it went. */
+function spokenName(name: string, connection?: string, typing = false) {
+	if (connection) {
+		return `${name}. ${connection}`;
+	}
+	return typing ? COPY.header.typing(name) : name;
+}
+
 /** Floats over the thread, which scrolls under it. No `who` until the thread is here. */
 export function ThreadHeader({
 	who,
@@ -27,6 +35,7 @@ export function ThreadHeader({
 	who?: { avatarUrl?: string; name: string };
 }) {
 	const { state } = useThreadScreen();
+	const { connection, typing } = state;
 	const insets = useSafeAreaInsets();
 	const page = useTokenColor("background");
 	const [top, middle, bottom] = FADE.alphas;
@@ -53,9 +62,7 @@ export function ThreadHeader({
 					<Bar />
 					{who ? (
 						<View
-							accessibilityLabel={
-								state.typing ? COPY.header.typing(who.name) : who.name
-							}
+							accessibilityLabel={spokenName(who.name, connection, typing)}
 							accessibilityRole="header"
 							accessible
 							className="absolute top-0 right-20 left-20 items-center"
@@ -65,7 +72,7 @@ export function ThreadHeader({
 							<View className="-mt-2.5">
 								<NamePill
 									name={who.name}
-									subtitle={state.typing ? COPY.typing : undefined}
+									subtitle={connection ?? (typing ? COPY.typing : undefined)}
 								/>
 							</View>
 						</View>

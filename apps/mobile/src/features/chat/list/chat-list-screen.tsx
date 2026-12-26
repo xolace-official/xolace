@@ -1,9 +1,11 @@
+import { Stack } from "expo-router";
 import { ActivityIndicator, FlatList, View } from "react-native";
 import { AppText } from "@/components/shared/app-text";
 import { EmptyState } from "@/components/shared/empty-state";
 import { Loading } from "@/components/shared/loading";
 import { PressScale } from "@/components/shared/press-scale";
 import { Image } from "@/components/shared/styled";
+import { useClaimOfflineMessage } from "@/lib/connection/use-offline-claim";
 import type { ChatRow } from "../chat-model";
 import { COPY } from "../copy";
 import { Holding } from "../holding";
@@ -25,23 +27,33 @@ export function ChatListScreen() {
 			</View>
 		);
 	}
+	return <Chats rows={state.rows} title={state.title} />;
+}
+
+/** The title says when Xolace can't be reached, in place of the app's banner. */
+function Chats({ rows, title }: { rows: ChatRow[]; title: string }) {
+	const { actions } = useChatListScreen();
+	useClaimOfflineMessage();
 	return (
-		<FlatList
-			className="flex-1 bg-background"
-			contentInsetAdjustmentBehavior="automatic"
-			data={state.rows}
-			keyExtractor={(row) => row.id}
-			ListEmptyComponent={
-				<EmptyState
-					body={COPY.empty.body}
-					className="pt-24"
-					title={COPY.empty.title}
-				/>
-			}
-			renderItem={({ item }) => (
-				<Row onPress={() => actions.open(item.id)} row={item} />
-			)}
-		/>
+		<>
+			<Stack.Screen options={{ title }} />
+			<FlatList
+				className="flex-1 bg-background"
+				contentInsetAdjustmentBehavior="automatic"
+				data={rows}
+				keyExtractor={(row) => row.id}
+				ListEmptyComponent={
+					<EmptyState
+						body={COPY.empty.body}
+						className="pt-24"
+						title={COPY.empty.title}
+					/>
+				}
+				renderItem={({ item }) => (
+					<Row onPress={() => actions.open(item.id)} row={item} />
+				)}
+			/>
+		</>
 	);
 }
 

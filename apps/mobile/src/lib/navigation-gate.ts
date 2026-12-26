@@ -12,7 +12,7 @@ import { zustandJSONStorage } from "@/lib/storage/unified-storage";
  * for those instead.
  */
 export type GateRoute = (
-	| { action: "push" | "navigate" | "replace"; href: Href }
+	| { action: "push" | "navigate" | "replace" | "dismissTo"; href: Href }
 	| { action: "home" }
 ) & { onOpen?: () => void; onDrop?: () => void };
 

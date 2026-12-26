@@ -6,9 +6,18 @@ export type NameKind = "name" | "space";
 
 export const ACCOUNT_COPY = {
 	alert: {
-		body: "Everything stays in your account. Reminders stop on this phone until you sign back in.",
+		kept: "Everything stays in your account.",
 		ok: "Log out",
+		/** A chat message that won't be sent, or one they are still writing. */
+		otherWords:
+			"Some of what you wrote in chat is only on this phone. Signing out deletes it.",
+		reminders: "Reminders stop on this phone until you sign back in.",
 		title: "Log out?",
+		/** Chat messages that are only on this phone. */
+		unsent: (count: number) =>
+			count === 1
+				? "1 message hasn't sent yet. Signing out deletes it."
+				: `${count} messages haven't sent yet. Signing out deletes them.`,
 	},
 	dialog: {
 		cancel: "Cancel",

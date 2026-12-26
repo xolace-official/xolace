@@ -36,18 +36,43 @@ const ANY_CONTEXT: ScreenContext = {
 const seesThrough = (screen: RootScreen) =>
 	SEE_THROUGH.has(screenOptions(screen, ANY_CONTEXT)?.presentation ?? "card");
 
-/** The (protected) stack, wherever it sits: expo-router 58 nests the app's root in `__root`. */
-function signedInStack(stack: Stack | undefined): Stack | undefined {
+/** The root groups with private screens in them. */
+export type PrivateGroup = "(cant-reach)" | "(protected)";
+
+/** This group's stack, wherever it sits: expo-router 58 nests the app's root in `__root`. */
+function stackOf(
+	group: PrivateGroup,
+	stack: Stack | undefined
+): Stack | undefined {
 	for (const route of stack?.routes ?? []) {
 		const found =
-			route.name === "(protected)" ? route.state : signedInStack(route.state);
+			route.name === group ? route.state : stackOf(group, route.state);
 		if (found) {
 			return found;
 		}
 	}
 }
 
-/** What the signed-in app has on show, as screen privacy needs it. */
+/** Up to the one on top. */
+const opened = ({ index, routes }: Stack) =>
+	index === undefined ? routes : routes.slice(0, index + 1);
+
+/**
+ * The stack's screens. A stack inside it is one of them, unless the registry names the screens
+ * of that one (`saved-chats/[conversationId]`): they are then walked in its place.
+ */
+const screensOf = (stack: Stack, registry: readonly RootScreen[]) =>
+	opened(stack).flatMap((route) => {
+		const inside = `${route.name}/`;
+		return route.state && registry.some(({ name }) => name.startsWith(inside))
+			? opened(route.state).map(({ key, name }) => ({
+					key,
+					name: inside + name,
+				}))
+			: [route];
+	});
+
+/** What a root group has on show, as screen privacy needs it. */
 export interface OnShow {
 	/** An `allowed` screen is on show: what it opened over lets go at once. */
 	readonly allowedOnShow: boolean;
@@ -58,7 +83,7 @@ export interface OnShow {
 const NOTHING: OnShow = { allowedOnShow: false, keys: [] };
 
 /**
- * The `blocked` screens on show in the signed-in app, top first: the top screen, then
+ * The `blocked` screens on show in a root group, top first: the top screen, then
  * each one beneath a see-through screen (a sheet), down to the first that fills the
  * screen. The top screen counts as see-through too: it may still be sliding in, or held
  * halfway by a back swipe, with the screen beneath it on show. The navigation state moves
@@ -69,16 +94,18 @@ const NOTHING: OnShow = { allowedOnShow: false, keys: [] };
  */
 export function privateScreensShown(
 	root: Stack | undefined,
-	registry: readonly RootScreen[]
+	registry: readonly RootScreen[],
+	group: PrivateGroup = "(protected)"
 ): OnShow {
-	const stack = signedInStack(root);
+	const stack = stackOf(group, root);
 	if (!stack) {
 		return NOTHING;
 	}
-	const top = stack.index ?? stack.routes.length - 1;
+	const routes = screensOf(stack, registry);
+	const top = routes.length - 1;
 	const keys: string[] = [];
 	for (let i = top; i >= 0; i--) {
-		const route = stack.routes[i];
+		const route = routes[i];
 		const screen = registry.find((s) => s.name === route?.name);
 		if (!route) {
 			break;

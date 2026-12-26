@@ -14,9 +14,10 @@ export interface ScreenContext {
  *   a full screen opened straight from Talk while it's open (Talk shows as it slides or is
  *   swiped back). A second full screen above that isn't.
  * - `allowed`: never blocked, even over a blocked screen: crisis help and share screens.
- * With the lock off, nothing is ever blocked. Only routes of the (protected) stack choose:
- * a screen inside a nested stack (settings' pages, a tab's, crisis resources') can't be
- * blocked, since screen privacy walks only this stack.
+ * With the lock off, nothing is ever blocked. Only routes of the (protected) stack choose, and
+ * those of the chats that open offline (`features/chat/saved/screens.ts`): a screen inside
+ * another nested stack (settings' pages, a tab's, crisis resources') has no entry, so it can't
+ * be blocked.
  */
 export type LockCapture = "blocked" | "follows" | "allowed";
 

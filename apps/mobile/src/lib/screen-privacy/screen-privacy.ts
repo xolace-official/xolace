@@ -41,8 +41,8 @@ const leaving = new Map<string, ReturnType<typeof setTimeout>>();
 let blurred = false;
 
 /**
- * The private screens on show, by route key (`privateScreensShown`), from the signed-in
- * app's layout. Each holds its own key, so one leaving never lets go of another.
+ * The private screens on show, by route key (`privateScreensShown`), from the layout of the
+ * signed-in app or of the chats saved on this phone. Each holds its own key, so one leaving never lets go of another.
  */
 export function showPrivateScreens(onShow: OnShow) {
 	shown = onShow;

@@ -26,6 +26,7 @@ vi.mock("@/lib/screen-privacy/screen-privacy", () => ({
 // The chat database is native; without one the chats are kept in memory. Its own test unmocks it.
 vi.mock("@/features/chat/cache/chat-db", () => ({
 	deleteChatDb: () => Promise.resolve(),
+	forgetChatKey: () => Promise.resolve(),
 	openChatDb: () => Promise.reject(new Error("No database in tests")),
 }));
 
