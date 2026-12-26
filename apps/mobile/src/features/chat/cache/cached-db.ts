@@ -1,5 +1,5 @@
 import type { CachedChats } from "./cached";
-import type { ChatDb } from "./chat-db";
+import { type ChatDb, type Statement, writeTogether } from "./chat-db";
 
 /**
  * The copy's own tables in the chat database. Raise the version when what is kept changes shape: a
@@ -49,33 +49,38 @@ const emptyTables = (db: ChatDb) =>
 	`);
 
 /** Writes what changed since the database last had it all. */
-export async function writeCache(
+export function writeCache(
 	db: ChatDb,
 	before: CachedChats,
 	after: CachedChats
 ): Promise<void> {
+	const statements: Statement[] = [];
 	if (after.inbox !== before.inbox) {
-		await (after.inbox
-			? db.runAsync(
-					"INSERT OR REPLACE INTO cached_inbox VALUES (1, ?)",
-					JSON.stringify(after.inbox)
-				)
-			: db.runAsync("DELETE FROM cached_inbox"));
+		statements.push(
+			after.inbox
+				? [
+						"INSERT OR REPLACE INTO cached_inbox VALUES (1, ?)",
+						JSON.stringify(after.inbox),
+					]
+				: ["DELETE FROM cached_inbox"]
+		);
 	}
-	const gone = [...before.chats.keys()].filter((id) => !after.chats.has(id));
-	const changed = [...after.chats].filter(
-		([id, chat]) => chat !== before.chats.get(id)
-	);
-	await Promise.all([
-		...gone.map((id) =>
-			db.runAsync("DELETE FROM cached_chats WHERE conversation_id = ?", id)
-		),
-		...changed.map(([id, chat]) =>
-			db.runAsync(
+	for (const id of before.chats.keys()) {
+		if (!after.chats.has(id)) {
+			statements.push([
+				"DELETE FROM cached_chats WHERE conversation_id = ?",
+				id,
+			]);
+		}
+	}
+	for (const [id, chat] of after.chats) {
+		if (chat !== before.chats.get(id)) {
+			statements.push([
 				"INSERT OR REPLACE INTO cached_chats VALUES (?, ?)",
 				id,
-				JSON.stringify(chat)
-			)
-		),
-	]);
+				JSON.stringify(chat),
+			]);
+		}
+	}
+	return writeTogether(db, statements);
 }

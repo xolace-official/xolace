@@ -442,6 +442,30 @@ describe("what they wrote outlives the copy of the chats", () => {
 		expect(given()).toEqual(["one"]);
 	});
 
+	it("but not what they deleted, though the phone was full as they wrote it", async () => {
+		await openedRiver();
+		arrives("river", "Still there?");
+		const app = await openedRiver();
+		phone.writes = (sql) => {
+			if (sql.includes("INTO read_points")) {
+				throw new Error("database or disk is full");
+			}
+		};
+		server.online = false;
+		await app.update();
+		const thread = await app.open("river");
+		act(() => {
+			thread.result().actions.send("one");
+		});
+		await settle();
+		const { id = "" } = rowOf(thread, "one") ?? {};
+		act(() => thread.result().actions.deleteNotSent(id));
+		await settle();
+		phone.writes = null;
+		await (await launch(ME)).comesBack();
+		expect(given()).toEqual([]);
+	});
+
 	it("though this build can't read one of them, which it leaves for one that can", async () => {
 		await wroteOffline("one", "two", "three");
 		table().exec(`UPDATE outbox SET value = '{' WHERE value LIKE '%"one"%'`);

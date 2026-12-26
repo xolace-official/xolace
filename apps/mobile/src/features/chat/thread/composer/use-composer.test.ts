@@ -32,6 +32,7 @@ async function writing(app: App) {
 	);
 	const { key, text } = composer.result().starts;
 	const holds = { key, text };
+	let waits = false;
 	const put = (next: string) => {
 		holds.text = next;
 		composer.result().change(next, holds.key);
@@ -46,7 +47,7 @@ async function writing(app: App) {
 		takeOut: () => {
 			const taken = holds.text;
 			put("");
-			return Promise.resolve(taken);
+			return waits ? new Promise(() => undefined) : Promise.resolve(taken);
 		},
 	};
 	const step = async (does: () => unknown) => {
@@ -73,6 +74,12 @@ async function writing(app: App) {
 		saysLate: (words: string, whose: typeof A.itemId) =>
 			step(() => composer.result().change(words, whose)),
 		send: () => step(() => composer.result().send()),
+		/** Send was pressed, and the field still waits for the keyboard's correction. */
+		sendWaits: () =>
+			step(() => {
+				waits = true;
+				composer.result().send();
+			}),
 		type: (next: string) => step(() => put(next)),
 	};
 }
@@ -116,6 +123,14 @@ describe("what someone was writing", () => {
 		expect([field.holds(), given()]).toEqual(["", ["Hello"]]);
 		expect((await writing(await launch(ME))).holds()).toBe("");
 	});
+});
+
+it("is still on the phone when the app dies between Send and the outbox", async () => {
+	const field = await writing(await openedRiver());
+	await field.type("Hello");
+	await field.sendWaits();
+	expect([field.holds(), field.canSend()]).toEqual(["", false]);
+	expect((await writing(await launch(ME))).holds()).toBe("Hello");
 });
 
 describe("a blocked message being edited", () => {

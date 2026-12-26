@@ -266,6 +266,21 @@ describe("the wipe", () => {
 		expect(leftBehind()).toEqual([]);
 	});
 
+	it("holds for what was being saved, when the next person's own database won't open", async () => {
+		const app = await openedRiver();
+		const { promise: held, resolve: finish } = Promise.withResolvers<void>();
+		phone.writes = () => held;
+		server.unread.river = 1;
+		await app.update();
+		server.online = false;
+		await app.signedInAs(SOMEONE_ELSE);
+		phone.secureLocked = true;
+		finish();
+		await settle();
+		expect(await namesIn(app)).toBe("loading");
+		expect(await textsIn(app, "river")).toBe("loading");
+	});
+
 	it.each([
 		["signed out", null],
 		["as someone else", SOMEONE_ELSE],
