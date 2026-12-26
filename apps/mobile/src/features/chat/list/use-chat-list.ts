@@ -8,6 +8,7 @@ import { MINUTE_MS, useQueryNow } from "@/lib/convex/use-query-now";
 import { useActs } from "../acts/use-acts";
 import { useCachedInbox } from "../cache/chat-cache";
 import { COPY } from "../copy";
+import { openChatPolicy, useFirstVisit } from "../intro/use-intro";
 import {
 	useDraftsWhile,
 	useOutboxMessages,
@@ -31,6 +32,7 @@ export function useChatList({ saved = false } = {}): ChatListScreenData {
 	const { act, connected } = useActs(saved);
 	const setActive = useMutation(api.xolacers.myProfile.setActive);
 	const cached = useCachedInbox();
+	const { goOn, intro } = useFirstVisit(saved ? undefined : status);
 	const open = (inbox ?? []).filter((row) => row.status === "open");
 	const typing = useTyping(open.map((row) => row.conversationId));
 	// Each minute: the times move on, and a mute runs out.
@@ -43,6 +45,7 @@ export function useChatList({ saved = false } = {}): ChatListScreenData {
 	return {
 		actions: {
 			act,
+			continueIntro: goOn,
 			editProfile: () => router.push("/xolacer-edit"),
 			open: (conversationId) =>
 				router.push({
@@ -51,6 +54,8 @@ export function useChatList({ saved = false } = {}): ChatListScreenData {
 				}),
 			openArchived: () => router.push("/connect/archived"),
 			openHelp: () => router.push(paths.help),
+			openPolicy: openChatPolicy,
+			openWhatsNew: () => router.push("/chat/whats-new"),
 			seeProfile: () => {
 				if (xolacer) {
 					router.push({
@@ -74,6 +79,7 @@ export function useChatList({ saved = false } = {}): ChatListScreenData {
 		state: {
 			...chatListState({
 				inbox: inbox ?? cached,
+				intro: saved ? undefined : intro,
 				now: new Date(now),
 				status,
 				typing,

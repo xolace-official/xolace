@@ -32,7 +32,17 @@ export interface ChatRow {
 	unread?: Unread;
 }
 
-export type ChatListState = Waiting | { phase: "ready"; rows: ChatRow[] };
+/** The one-time intro, which comes before the list. */
+export interface IntroShown {
+	/** They had chats on the old chat, whose messages aren't here. */
+	hadOldChats: boolean;
+	phase: "intro";
+}
+
+export type ChatListState =
+	| Waiting
+	| IntroShown
+	| { phase: "ready"; rows: ChatRow[] };
 
 /** Which chats the list shows. */
 export type Filter = "all" | "unread";
@@ -42,6 +52,8 @@ export interface ChatListInput {
 	archived?: boolean;
 	/** This phone's copy of it until the server answers, with `status` still unknown. */
 	inbox: LiveRow[] | undefined;
+	/** What of the intro is in the list's place: it, or the wait to hear whether they saw it. */
+	intro?: IntroShown | { phase: "loading" };
 	now: Date;
 	status: Status | undefined;
 	/** The chats where the other person is typing. */
@@ -100,6 +112,7 @@ const STATUS: Partial<Record<InboxRow["status"], string>> = {
 export function chatListState({
 	archived = false,
 	inbox,
+	intro,
 	now,
 	status,
 	typing = NOBODY,
@@ -107,6 +120,9 @@ export function chatListState({
 }: ChatListInput): ChatListState {
 	if (status && !status.live) {
 		return { phase: "holding" };
+	}
+	if (intro) {
+		return intro;
 	}
 	if (!inbox) {
 		return { phase: "loading" };

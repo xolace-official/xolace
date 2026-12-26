@@ -97,6 +97,31 @@ export const COPY = {
 		body: "Your chats and announcements open here soon, in a chat we've rebuilt. Nothing to do: we'll let you know.",
 		title: "Chat is moving in",
 	},
+	/** The one-time intro. Each of these is a promise: change one only with the code behind it. */
+	intro: {
+		continue: "Continue",
+		/** Only to someone who had chats on the old chat. */
+		earlier: {
+			body: "Messages from the old chat aren't here. Your Xolacers and your chats with them are.",
+			title: "Earlier messages",
+		},
+		encryption: {
+			body: "AI checks messages for safety, so Xolace can step in when someone may be in danger. Staff only read messages someone reports.",
+			title: "Not end-to-end encrypted",
+		},
+		new: {
+			body: "Edit or delete what you sent, see when it's been read, keep a draft, and read your chats with no signal.",
+			title: "What's new",
+		},
+		policy: {
+			body: "Every message is checked before it's delivered, and there's one way to report.",
+			link: "Read the chat policy",
+			title: "Our chat policy changed",
+		},
+		/** In the list's filter menu. */
+		reopen: "What's new in chat",
+		title: "Chat, rebuilt",
+	},
 	/** The list's: what it shows, and finding a chat in it. */
 	list: {
 		filter: "Filter",

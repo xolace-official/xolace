@@ -6,10 +6,15 @@ import { useChatList } from "./use-chat-list";
 export interface ChatListScreenData {
 	actions: {
 		act: (row: ChatRow, act: Act) => void;
+		/** On from the one-time intro, for good. */
+		continueIntro: () => void;
 		editProfile: () => void;
 		open: (conversationId: string) => void;
 		openArchived: () => void;
 		openHelp: () => void;
+		openPolicy: () => void;
+		/** The intro again, whenever they want it. */
+		openWhatsNew: () => void;
 		seeProfile: () => void;
 		/** Whether new requests reach them. Their chats carry on. */
 		setPaused: (paused: boolean) => void;

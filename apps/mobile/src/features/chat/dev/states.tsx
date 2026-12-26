@@ -51,10 +51,13 @@ const list =
 			value={{
 				actions: {
 					act: noop,
+					continueIntro: noop,
 					editProfile: noop,
 					open: noop,
 					openArchived: noop,
 					openHelp: noop,
+					openPolicy: noop,
+					openWhatsNew: noop,
 					seeProfile: noop,
 					setPaused: noop,
 					setUpProfile: noop,
@@ -155,6 +158,16 @@ export const devStates: readonly DevState[] = [
 		id: "holding",
 		Screen: list({ status: { live: false } }),
 		title: "Chat v1 not live yet: the holding screen",
+	},
+	{
+		id: "intro",
+		Screen: list({ intro: { hadOldChats: true, phase: "intro" } }),
+		title: "The one-time intro, for someone who had chats on the old chat",
+	},
+	{
+		id: "intro-new",
+		Screen: list({ intro: { hadOldChats: false, phase: "intro" } }),
+		title: "The one-time intro, for someone who never had one",
 	},
 	{
 		id: "list",

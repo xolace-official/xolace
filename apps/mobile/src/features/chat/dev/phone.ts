@@ -21,6 +21,8 @@ const phone = vi.hoisted(() => ({
 	accessible: undefined as string | undefined,
 	/** What they asked of the server besides sending and reading. */
 	acted: [] as Array<{ args: unknown; name: string }>,
+	/** What PostHog was told. */
+	capture: vi.fn(),
 	/** The app's open database connections. */
 	connections: new Set<unknown>(),
 	files: new Map<string, unknown>(),
@@ -72,6 +74,7 @@ const server = vi.hoisted(() => ({
 	given: [] as Sent[],
 	/** Answers to one-off queries wait here while it is set. */
 	held: null as Array<() => void> | null,
+	intro: { hadOldChats: false, seen: true },
 	live: true,
 	/** Takes a message, but its answer never gets back. */
 	losesAnswers: false,
@@ -174,6 +177,8 @@ function answer(query: unknown, args: unknown) {
 				isDone: (chat?.items.length ?? 0) <= (paginationOpts?.numItems ?? 0),
 				page: upTo(chat?.items ?? [], paginationOpts?.numItems ?? 0),
 			};
+		case "intro":
+			return server.intro;
 		case "thread":
 			return chat?.thread ?? null;
 		default:
@@ -261,6 +266,12 @@ vi.mock("convex/react", async () => {
 			const [, name = ""] = getFunctionName(mutation).split(":");
 			const ask = (args: unknown) => {
 				phone.acted.push({ args, name });
+				if (name === "introSeen") {
+					if (server.losesAnswers) {
+						return Promise.reject(new Error("Server Error"));
+					}
+					server.intro = { ...server.intro, seen: true };
+				}
 				return Promise.resolve(null);
 			};
 			const withOptimisticUpdate =
@@ -278,10 +289,11 @@ vi.mock("convex/react", async () => {
 						server.optimistic = server.optimistic.filter((on) => on !== here);
 					}
 				};
-			return (
-				{ markRead: phone.markRead, send: phone.send }[name] ??
+			// The same one each time, as Convex's is.
+			const [asks] = useState(() =>
 				Object.assign(ask, { withOptimisticUpdate })
 			);
+			return { markRead: phone.markRead, send: phone.send }[name] ?? asks;
 		},
 		usePaginatedQuery: (
 			query: unknown,
@@ -442,6 +454,7 @@ vi.mock("react-native", () => ({
 		},
 	},
 }));
+vi.mock("expo-web-browser", () => ({ openBrowserAsync: vi.fn() }));
 vi.mock("expo-clipboard", () => ({ setStringAsync: vi.fn() }));
 vi.mock("expo-router/react-navigation", () => ({ useIsFocused: () => true }));
 vi.mock("@/lib/navigation-gate", () => ({
@@ -456,11 +469,11 @@ vi.mock("expo-router", async () => {
 			useEffect(cameToFront, []);
 		},
 		usePathname: () => phone.pathname,
-		useRouter: () => ({ push: vi.fn() }),
+		useRouter: () => ({ back: vi.fn(), push: vi.fn() }),
 	};
 });
 vi.mock("posthog-react-native", () => ({
-	usePostHog: () => ({ capture: vi.fn() }),
+	usePostHog: () => ({ capture: phone.capture }),
 }));
 vi.mock("@/components/shared/toast", () => ({ toast: vi.fn() }));
 vi.mock("@/lib/haptics", () => ({ tap: phone.tap }));
@@ -510,6 +523,7 @@ export async function launch(userId: string | null | undefined) {
 	const { useOutbox } = await import("../outbox/use-outbox");
 	const { useReadPoints } = await import("../outbox/use-read-points");
 	const { useChatList } = await import("../list/use-chat-list");
+	const { useWhatsNew } = await import("../intro/use-intro");
 	const { useArchived } = await import("../list/use-archived");
 	const { useThread } = await import("../thread/use-thread");
 	const { useOnlyHere } = await import("../outbox/use-only-here");
@@ -575,6 +589,8 @@ export async function launch(userId: string | null | undefined) {
 		inArchived: () => mounted(useArchived),
 		/** Connect, for as long as they stay there. */
 		inConnect: () => mounted(() => useChatList()),
+		/** The intro, opened again from the list's menu. */
+		inWhatsNew: () => mounted(useWhatsNew),
 		/** Whether the routes of the saved chats are open. */
 		linksOpen: async () => (await mounted(useSavedChatsOpen)).result(),
 		/** What the question before a sign-out goes by. */
@@ -709,6 +725,7 @@ beforeEach(() => {
 	server.waiting = [];
 	server.asked = [];
 	server.held = null;
+	server.intro = { hadOldChats: false, seen: true };
 	server.live = true;
 	server.online = true;
 	server.chats = {

@@ -26,6 +26,11 @@ import { readUnsent, writeUnsent } from "./unsent-db";
  * copy is deleted, but what they wrote stays, encrypted, and sends once chat is back (the owner's
  * decision on #1304). Until then a message ages like any other (`queue.ts`).
  */
+export interface OnlyHere extends Unsent {
+	/** They have been through the intro (`intro/`). The server may still be to hear it. */
+	introSeen: boolean;
+}
+
 export interface Unsent {
 	/** By chat, those with anything in them. */
 	drafts: ReadonlyMap<string, Draft>;
@@ -47,8 +52,13 @@ export interface ReadPoint {
 	queued: boolean;
 }
 
-const unsent = chatPart<Unsent>({
-	empty: { drafts: new Map(), outbox: new Map(), reads: new Map() },
+const unsent = chatPart<OnlyHere>({
+	empty: {
+		drafts: new Map(),
+		introSeen: false,
+		outbox: new Map(),
+		reads: new Map(),
+	},
 	read: readUnsent,
 	write: writeUnsent,
 });
@@ -148,6 +158,17 @@ export const dropRead = (mine: number, point: ReadPoint) =>
 		reads.delete(point.conversationId);
 		return { ...kept, reads };
 	});
+
+export const useIntroSeen = () => unsent.use(({ introSeen }) => introSeen);
+
+/** True the first time this phone hears of it. */
+export function keepIntroSeen(mine: number): boolean {
+	const first = ownerOf(mine) !== null && !unsent.now().introSeen;
+	unsent.change(mine, (kept) =>
+		kept.introSeen ? kept : { ...kept, introSeen: true }
+	);
+	return first;
+}
 
 /** What they are writing in a chat. Not a hook: only the field shows it, a key at a time. */
 export const draftIn = (conversationId: string): Draft =>

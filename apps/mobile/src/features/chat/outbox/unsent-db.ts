@@ -1,7 +1,7 @@
 import { type ChatDb, type Statement, writeTogether } from "../cache/chat-db";
 import type { Draft } from "./drafts";
 import type { UnsentMessage } from "./queue";
-import type { ReadPoint, Unsent } from "./unsent";
+import type { OnlyHere, ReadPoint } from "./unsent";
 
 /**
  * The tables of what only this phone has. They outlive app updates, so each row says which shape
@@ -16,10 +16,12 @@ interface Row {
 	version: number;
 }
 
-export async function readUnsent(db: ChatDb, owner: string): Promise<Unsent> {
+export async function readUnsent(db: ChatDb, owner: string): Promise<OnlyHere> {
 	const reads = await readTable(db, owner, "read_points", isReadPoint);
+	const intro = await readTable(db, owner, "intro", isSeen);
 	return {
 		drafts: await readTable(db, owner, "drafts", isDraft),
+		introSeen: intro.has(SEEN),
 		outbox: await readTable(db, owner, "outbox", isMessage),
 		// The app closed before the server had them.
 		reads: new Map(
@@ -58,6 +60,12 @@ function shapeOf({ value, version }: Row): unknown {
 	}
 }
 
+/** The one row there can be in `intro`. */
+const SEEN = "seen";
+const isSeen = (value: unknown): value is true => value === true;
+const introRows = ({ introSeen }: OnlyHere): ReadonlyMap<string, true> =>
+	new Map(introSeen ? [[SEEN, true]] : []);
+
 const isMessage = (value: unknown): value is UnsentMessage =>
 	typeof value === "object" &&
 	value !== null &&
@@ -91,14 +99,15 @@ const isReadPoint = (value: unknown): value is ReadPoint =>
  */
 export const writeUnsent = (
 	db: ChatDb,
-	before: Unsent,
-	after: Unsent,
+	before: OnlyHere,
+	after: OnlyHere,
 	owner: string
 ): Promise<void> =>
 	writeTogether(db, [
 		...changesTo("drafts", owner, before.drafts, after.drafts),
 		...changesTo("outbox", owner, before.outbox, after.outbox),
 		...changesTo("read_points", owner, before.reads, after.reads),
+		...changesTo("intro", owner, introRows(before), introRows(after)),
 	]);
 
 function changesTo(

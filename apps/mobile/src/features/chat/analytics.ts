@@ -16,6 +16,8 @@ type Kind = NonNullable<
 >["kind"];
 
 interface ChatEvents {
+	/** The first "Continue" on the one-time intro, not one after opening it again. */
+	chat_intro_continued: Record<never, never>;
 	chat_message_not_sent: { reason: NotSentReason };
 	chat_message_sent: {
 		kind: Kind;
@@ -36,6 +38,7 @@ type Check = (value: unknown) => boolean;
 
 /** Every key each event may carry, with the values it may take. */
 const CHAT_EVENT_KEYS = {
+	chat_intro_continued: {},
 	chat_message_not_sent: {
 		reason: (value) =>
 			typeof value === "string" && Object.hasOwn(COPY.notSent.reasons, value),
