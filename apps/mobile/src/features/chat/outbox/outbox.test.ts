@@ -2,9 +2,10 @@
 import { ConvexError } from "convex/values";
 import { act } from "react";
 import { describe, expect, it, vi } from "vitest";
-import { message, NOW } from "../dev/fixtures";
+import { ACCEPTED, message, NOW } from "../dev/fixtures";
 import {
 	arrives,
+	type Chat,
 	type FakeFile,
 	launch,
 	ME,
@@ -367,6 +368,57 @@ describe("a message the server refuses", () => {
 			"Take care.",
 		]);
 		expect(await textsIn(await launch(ME), "river")).toContain("one");
+	});
+});
+
+describe("a message refused in an archived chat, which the phone keeps no copy of", () => {
+	/** They write it there, and it is on its way as `before` happens. */
+	async function refusedAfter(before: () => void) {
+		server.archived = ["river"];
+		const app = await launch(ME);
+		const thread = await app.open("river");
+		await app.update();
+		const answer = Promise.withResolvers<never>();
+		phone.send.mockImplementationOnce(() => answer.promise);
+		await write(thread, "bye");
+		before();
+		thread.rerender(null);
+		await settle();
+		answer.reject(new ConvexError({ code: "ended" }));
+		await settle();
+		thread.rerender(null);
+		return { app, thread };
+	}
+	const lastIn = (thread: Thread) => {
+		const { state } = thread.result();
+		return state.phase === "ready" ? state.rows.at(-1) : undefined;
+	};
+	const previewIn = async (app: App) => {
+		const { state } = (await app.inArchived()).result();
+		return state.phase === "ready" ? state.rows[0]?.preview : undefined;
+	};
+
+	it.each([
+		["at once", () => undefined],
+		[
+			"as the chat ends",
+			() => {
+				const { items } = server.chats.river as Chat;
+				const createdAt = NOW.getTime() + 1000;
+				items.unshift({ ...ACCEPTED, createdAt, ordinal: 3 });
+			},
+		],
+	])("stays the last in it, and its row says so: %s", async (_, before) => {
+		const { app, thread } = await refusedAfter(before);
+		expect(lastIn(thread)).toMatchObject({
+			notSent: "This chat has ended.",
+			text: "bye",
+		});
+		expect(await previewIn(app)).toMatchObject({ kind: "notSent" });
+		// Also in the next run, which has only what was kept of it.
+		const next = await launch(ME);
+		expect(lastIn(await next.open("river"))).toMatchObject({ text: "bye" });
+		expect(await previewIn(next)).toMatchObject({ kind: "notSent" });
 	});
 });
 

@@ -10,6 +10,7 @@ import {
 	added,
 	again,
 	aged,
+	below,
 	failedOnce,
 	type Outbox,
 	refused,
@@ -75,6 +76,13 @@ export const sendAgain = (mine: number, clientId: string) => {
 	const now = Date.now();
 	change(mine, (outbox) => again(outbox, clientId, now));
 };
+
+/** For the open chat, as its last item or what waits in it changes. */
+export const stayBelow = (
+	mine: number,
+	conversationId: string,
+	newest: number
+) => change(mine, (outbox) => below(outbox, conversationId, newest));
 
 /** The place of the last item this phone knows of in a chat, whether or not it is open. */
 function newestIn(conversationId: string): number {

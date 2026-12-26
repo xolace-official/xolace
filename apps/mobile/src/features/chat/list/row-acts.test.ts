@@ -1,15 +1,18 @@
 /** What someone does with a chat from its row, with and without a connection. */
-import { beforeEach, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { type Act, readAct } from "../acts/acts";
 import {
 	arrives,
 	launch,
 	ME,
+	namesIn,
+	offlineAs,
 	openedRiver,
 	phone,
 	SOMEONE_ELSE,
 	server,
 	settle,
+	textsIn,
 } from "../dev/phone";
 
 type App = Awaited<ReturnType<typeof launch>>;
@@ -65,14 +68,15 @@ it("reads it offline too: the row shows it, and the server hears later, as read 
 
 it("does what only the server can as the person it was asked by", async () => {
 	const screen = await (await launch(ME)).inConnect();
-	await onRiver(screen, "archive");
 	await onRiver(screen, "eight_hours");
 	await onRiver(screen, "unmute");
+	screen.result().actions.act(riverIn(screen), "archive");
+	await settle();
 	const river = { clerkUserId: ME, conversationId: "river" };
 	expect(phone.acted).toEqual([
-		{ args: river, name: "archive" },
 		{ args: { ...river, duration: "eight_hours" }, name: "mute" },
 		{ args: { ...river, duration: null }, name: "mute" },
+		{ args: { ...river, seenItemId: "item-3" }, name: "archive" },
 	]);
 });
 
@@ -142,4 +146,71 @@ it("leaves one marked unread by hand as it is offline: a read from then wouldn't
 	await app.comesBack(screen);
 	await onRiver(screen, readAct(riverIn(screen)));
 	expect(told()).toEqual([{ ...READ, queued: false }]);
+});
+
+it("archives it from inside too, as far as the phone has it", async () => {
+	const thread = await (await launch(ME)).open("river");
+	thread.result().actions.act("archive");
+	await settle();
+	expect(phone.acted).toMatchObject([
+		{
+			args: { conversationId: "river", seenItemId: "item-3" },
+			name: "archive",
+		},
+	]);
+});
+
+describe("this phone's copy of a chat they archive", () => {
+	/** From the row, which goes at once. The server is still to answer. */
+	async function archiving() {
+		const app = await launch(ME);
+		const screen = await app.inConnect();
+		const answer = Promise.withResolvers<unknown>();
+		server.stateAnswer = answer.promise;
+		screen.result().actions.act(riverIn(screen), "archive");
+		await settle();
+		await app.update();
+		screen.rerender(null);
+		expect(screen.result().state).toMatchObject({ rows: [{ name: "Ash" }] });
+		return { answer, app };
+	}
+	const TEXTS = ["Hi.", "Now is good.", "Still there?"];
+
+	it("stays when the server refuses", async () => {
+		const { answer, app } = await archiving();
+		answer.reject(new Error("Server Error"));
+		await settle();
+		await app.update();
+		const offline = await offlineAs(ME);
+		expect(await namesIn(offline)).toContain("River");
+		expect(await textsIn(offline, "river")).toEqual(TEXTS);
+	});
+
+	it("stays when the app closes before the server has answered", async () => {
+		await archiving();
+		server.optimistic = [];
+		const offline = await offlineAs(ME);
+		expect(await namesIn(offline)).toContain("River");
+		expect(await textsIn(offline, "river")).toEqual(TEXTS);
+	});
+
+	it("goes once the server has archived it", async () => {
+		const { answer, app } = await archiving();
+		answer.resolve(null);
+		await settle();
+		await app.update();
+		const offline = await offlineAs(ME);
+		expect(await namesIn(offline)).toEqual(["Ash"]);
+		expect(await textsIn(offline, "river")).not.toEqual(TEXTS);
+	});
+});
+
+it("says nothing is archived only once there are no more to load", async () => {
+	server.moreArchived = true;
+	const screen = await (await launch(ME)).inArchived();
+	expect(phone.loadMore).toHaveBeenCalled();
+	expect(screen.result().state.phase).toBe("loading");
+	server.moreArchived = false;
+	screen.rerender(null);
+	expect(screen.result().state).toMatchObject({ phase: "ready", rows: [] });
 });

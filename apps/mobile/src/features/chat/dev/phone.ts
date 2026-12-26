@@ -3,6 +3,7 @@
  * app runs on it through the hooks its screens and hosts use. Import it before anything of chat's.
  */
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
+import type { OptimisticLocalStore } from "convex/browser";
 import { type FunctionReference, getFunctionName } from "convex/server";
 import { act } from "react";
 import { afterAll, beforeEach, onTestFinished, vi } from "vitest";
@@ -27,6 +28,7 @@ const phone = vi.hoisted(() => ({
 	keepsFiles: false,
 	/** What the key store gives out waits here while it is set. */
 	keyWaits: null as Array<() => void> | null,
+	loadMore: vi.fn(),
 	markRead: vi.fn(),
 	/**
 	 * What the phone knows of a lost connection: all of it, only that it isn't connected (the 3 s
@@ -62,6 +64,8 @@ export interface Chat {
 	thread: typeof THREAD;
 }
 const server = vi.hoisted(() => ({
+	/** The chats archived, by id. */
+	archived: [] as string[],
 	asked: [] as string[],
 	chats: {} as Record<string, Chat>,
 	/** Each message `send` was given, however it answered. */
@@ -73,9 +77,15 @@ const server = vi.hoisted(() => ({
 	losesAnswers: false,
 	/** The chats marked unread by hand. */
 	marked: [] as string[],
+	/** The archived page isn't the last. */
+	moreArchived: false,
 	online: true,
+	/** What the lists show before the server has answered (Convex's optimistic updates). */
+	optimistic: [] as ((local: OptimisticLocalStore) => void)[],
 	/** Refuses a message by throwing. */
 	refuse: undefined as ((sent: Sent) => void) | undefined,
+	/** Archiving waits here for its answer while it is set. */
+	stateAnswer: undefined as Promise<unknown> | undefined,
 	/** By chat: how many of theirs the server says are unread. */
 	unread: {} as Record<string, number>,
 	/** Mutations Convex holds until Xolace can be reached. */
@@ -83,6 +93,55 @@ const server = vi.hoisted(() => ({
 }));
 
 const upTo = (items: ServerItem[], limit: number) => items.slice(0, limit);
+
+const rowOf = ({ items, thread }: Chat) => ({
+	...INBOX[0],
+	conversationId: thread.conversationId,
+	counterpart: thread.counterpart,
+	lastItem: items[0] ?? null,
+	lastItemAt: items[0]?.createdAt ?? 0,
+	lastItemRead: true,
+	markedUnread: server.marked.includes(thread.conversationId),
+	readThrough:
+		server.unread[thread.conversationId] ||
+		server.marked.includes(thread.conversationId)
+			? { itemId: items[0]?.itemId, ordinal: items[0]?.ordinal }
+			: undefined,
+	revision: thread.revision,
+	unread: server.unread[thread.conversationId] ?? 0,
+});
+const rowsWhere = (archived: boolean) =>
+	Object.values(server.chats)
+		.filter(
+			({ thread }) =>
+				server.archived.includes(thread.conversationId) === archived
+		)
+		.map(rowOf);
+
+/** What a query says once every optimistic update still waiting has changed it. */
+function atOnce(query: unknown, args: unknown) {
+	let now = answer(query, args);
+	if (now === undefined) {
+		return;
+	}
+	const asked = getFunctionName(query as FunctionReference<"query">);
+	const is = (other: unknown) =>
+		getFunctionName(other as FunctionReference<"query">) === asked;
+	const local = {
+		getAllQueries: (other: unknown) =>
+			is(other) ? [{ args, value: now }] : [],
+		getQuery: (other: unknown) => (is(other) ? now : undefined),
+		setQuery: (other: unknown, _: unknown, value: typeof now) => {
+			if (is(other)) {
+				now = value;
+			}
+		},
+	};
+	for (const update of server.optimistic) {
+		update(local as unknown as OptimisticLocalStore);
+	}
+	return now;
+}
 
 /** What the server says now; it throws at anything but `status` while chat is off. */
 function answer(query: unknown, args: unknown) {
@@ -105,24 +164,11 @@ function answer(query: unknown, args: unknown) {
 	const chat = server.chats[conversationId];
 	switch (name) {
 		case "inbox":
-			return Object.values(server.chats).map(({ items, thread }) => ({
-				...INBOX[0],
-				conversationId: thread.conversationId,
-				counterpart: thread.counterpart,
-				lastItem: items[0] ?? null,
-				lastItemAt: items[0]?.createdAt ?? 0,
-				lastItemRead: true,
-				markedUnread: server.marked.includes(thread.conversationId),
-				readThrough:
-					server.unread[thread.conversationId] ||
-					server.marked.includes(thread.conversationId)
-						? { itemId: items[0]?.itemId, ordinal: items[0]?.ordinal }
-						: undefined,
-				revision: thread.revision,
-				unread: server.unread[thread.conversationId] ?? 0,
-			}));
+			return rowsWhere(false);
+		case "archived":
+			return { isDone: !server.moreArchived, page: rowsWhere(true) };
 		case "archivedCount":
-			return { count: 0 };
+			return { count: server.archived.length };
 		case "items":
 			return {
 				isDone: (chat?.items.length ?? 0) <= (paginationOpts?.numItems ?? 0),
@@ -187,7 +233,7 @@ vi.mock("convex/react", async () => {
 	const useAnswer = (query: unknown, args: unknown) => {
 		const asked = JSON.stringify(args);
 		const [last, setLast] = useState({ asked, now: "{}" });
-		const fresh = JSON.stringify({ is: answer(query, args) });
+		const fresh = JSON.stringify({ is: atOnce(query, args) });
 		const kept = !server.online && last.asked === asked;
 		const now = kept ? last.now : fresh;
 		if (last.asked !== asked || last.now !== now) {
@@ -217,9 +263,24 @@ vi.mock("convex/react", async () => {
 				phone.acted.push({ args, name });
 				return Promise.resolve(null);
 			};
+			const withOptimisticUpdate =
+				(update: (local: OptimisticLocalStore, args: unknown) => void) =>
+				async (args: { conversationId: string }) => {
+					const here = (local: OptimisticLocalStore) => update(local, args);
+					server.optimistic.push(here);
+					try {
+						await ask(args);
+						await server.stateAnswer;
+						if (name === "archive") {
+							server.archived.push(args.conversationId);
+						}
+					} finally {
+						server.optimistic = server.optimistic.filter((on) => on !== here);
+					}
+				};
 			return (
 				{ markRead: phone.markRead, send: phone.send }[name] ??
-				Object.assign(ask, { withOptimisticUpdate: () => ask })
+				Object.assign(ask, { withOptimisticUpdate })
 			);
 		},
 		usePaginatedQuery: (
@@ -237,7 +298,7 @@ vi.mock("convex/react", async () => {
 						}
 			);
 			return {
-				loadMore: vi.fn(),
+				loadMore: phone.loadMore,
 				results: page?.page ?? [],
 				status: statusOf(page),
 			};
@@ -449,6 +510,7 @@ export async function launch(userId: string | null | undefined) {
 	const { useOutbox } = await import("../outbox/use-outbox");
 	const { useReadPoints } = await import("../outbox/use-read-points");
 	const { useChatList } = await import("../list/use-chat-list");
+	const { useArchived } = await import("../list/use-archived");
 	const { useThread } = await import("../thread/use-thread");
 	const { useOnlyHere } = await import("../outbox/use-only-here");
 	const { useSavedChats, useSavedChatsOpen, useSavedHost } = await import(
@@ -509,6 +571,8 @@ export async function launch(userId: string | null | undefined) {
 			await settle();
 		},
 		connect: async () => (await mounted(() => useChatList())).result().state,
+		/** The archived chats, for as long as they stay there. */
+		inArchived: () => mounted(useArchived),
 		/** Connect, for as long as they stay there. */
 		inConnect: () => mounted(() => useChatList()),
 		/** Whether the routes of the saved chats are open. */
@@ -633,7 +697,11 @@ beforeEach(() => {
 	phone.writes = null;
 	phone.markRead.mockImplementation(mutate(() => null));
 	phone.send.mockImplementation(mutate(take));
+	server.archived = [];
+	server.moreArchived = false;
 	server.given = [];
+	server.optimistic = [];
+	server.stateAnswer = undefined;
 	server.losesAnswers = false;
 	server.refuse = undefined;
 	server.marked = [];

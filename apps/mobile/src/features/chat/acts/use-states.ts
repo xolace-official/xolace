@@ -2,7 +2,7 @@ import { api } from "@xolace/backend/api";
 import type { OptimisticLocalStore } from "convex/browser";
 import { useMutation } from "convex/react";
 import type { FunctionArgs } from "convex/server";
-import type { InboxRow } from "../chat-model";
+import type { InboxRow, LiveRow } from "../chat-model";
 
 type Chat = Pick<
 	FunctionArgs<typeof api.chat.states.archive>,
@@ -45,10 +45,13 @@ function changeState(
 	}
 }
 
+/** Still in the inbox's answer, for the phone's copy, until the server's has it no more. */
+const archiving = (row: InboxRow): LiveRow => ({ ...row, archiving: true });
+
 /** Out of the list it is in. The server puts it in the other. */
 const moved =
 	(archived: boolean) => (local: OptimisticLocalStore, chat: Chat) => {
-		changeRow(local, chat, () => null);
+		changeRow(local, chat, archived ? archiving : () => null);
 		changeState(local, chat, { archived });
 		const count = local.getQuery(reads.archivedCount, {})?.count;
 		if (count !== undefined) {

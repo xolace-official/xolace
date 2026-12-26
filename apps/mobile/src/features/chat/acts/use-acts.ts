@@ -5,10 +5,16 @@ import { useConnected } from "@/lib/connection/use-connection";
 import { NEEDS_CONNECTION } from "@/lib/connection/use-needs-connection";
 import { ownerOf, useChatGeneration } from "../cache/chat-store";
 import { COPY } from "../copy";
+import type { TimelineItem } from "../item-text";
 import type { ChatRow } from "../list/list-model";
 import { dropRead, keepRead, readPointsNow } from "../outbox/unsent";
 import { type Act, canDo } from "./acts";
 import { useStates } from "./use-states";
+
+/** `seen`: the last message of the other person's that the open chat shows. A row has `readThrough`. */
+type ActedOn = Pick<ChatRow, "id" | "readThrough"> & {
+	seen?: TimelineItem["itemId"];
+};
 
 /**
  * What someone does with a chat, from its row or from inside it. `connected`: the server can do
@@ -24,13 +30,16 @@ export function useActs(saved = false) {
 
 	const ask = (
 		what: Exclude<Act, "read" | "unmark">,
-		id: ChatRow["id"],
+		{ id, readThrough, seen }: ActedOn,
 		by: string
 	) => {
 		const chat = { clerkUserId: by, conversationId: id };
 		switch (what) {
 			case "archive":
-				return archive(chat);
+				return archive({
+					...chat,
+					seenItemId: seen ?? readThrough?.itemId ?? null,
+				});
 			case "unarchive":
 				return unarchive(chat);
 			case "unmute":
@@ -42,10 +51,8 @@ export function useActs(saved = false) {
 		}
 	};
 
-	const act = async (
-		{ id, readThrough }: Pick<ChatRow, "id" | "readThrough">,
-		what: Act
-	) => {
+	const act = async (on: ActedOn, what: Act) => {
+		const { id, readThrough } = on;
 		const by = ownerOf(mine);
 		if (!by) {
 			return;
@@ -73,7 +80,7 @@ export function useActs(saved = false) {
 			}
 		}
 		try {
-			await ask(what, id, by);
+			await ask(what, on, by);
 		} catch {
 			toast(COPY.settings.failed.title, {
 				description: COPY.settings.failed.body,

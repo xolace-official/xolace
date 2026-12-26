@@ -11,6 +11,11 @@ import { type TimelineRow, timelineRows } from "./thread/timeline/rows";
 type Reads = typeof api.chat.reads;
 export type Status = FunctionReturnType<Reads["status"]>;
 export type InboxRow = FunctionReturnType<Reads["inbox"]>[number];
+/**
+ * `archiving`: they have just archived it, and the server is still to say so. Out of the list
+ * already, but still kept on this phone.
+ */
+export type LiveRow = InboxRow & { archiving?: boolean };
 export type Thread = NonNullable<FunctionReturnType<Reads["thread"]>>;
 
 export interface Unread {

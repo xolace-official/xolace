@@ -4,6 +4,7 @@ import type { Act } from "../acts/acts";
 import { useActs } from "../acts/use-acts";
 import { useCachedInbox } from "../cache/chat-cache";
 import { type InboxRow, isMuted } from "../chat-model";
+import type { TimelineItem } from "../item-text";
 
 /**
  * What they did with this chat in their own list, and what they can do now. `live`: the server
@@ -11,7 +12,17 @@ import { type InboxRow, isMuted } from "../chat-model";
  */
 export function useOwn(
 	id: InboxRow["conversationId"] | undefined,
-	{ live, now, saved }: { live: boolean; now: number; saved: boolean }
+	{
+		live,
+		now,
+		saved,
+		seen,
+	}: {
+		live: boolean;
+		now: number;
+		saved: boolean;
+		seen: TimelineItem["itemId"] | undefined;
+	}
 ) {
 	const { act, connected } = useActs(saved);
 	const answer = useQuery(
@@ -24,7 +35,7 @@ export function useOwn(
 	return {
 		act: async (what: Act) => {
 			if (id) {
-				await act({ id }, what);
+				await act({ id, seen }, what);
 			}
 		},
 		connected,

@@ -120,6 +120,30 @@ export function sent(
 }
 
 /**
+ * Those waiting in this chat stay below `newest`, its last item, should they be refused. What is
+ * known of the chat then may not say: the phone keeps no copy of an archived one.
+ */
+export function below(
+	outbox: Outbox,
+	conversationId: string,
+	newest: number
+): Outbox {
+	const above = waitingIn(outbox).filter(
+		(message) =>
+			message.conversationId === conversationId && message.place < newest
+	);
+	return above.length === 0
+		? outbox
+		: new Map([
+				...outbox,
+				...above.map(
+					(message) =>
+						[message.clientId, { ...message, place: newest }] as const
+				),
+			]);
+}
+
+/**
  * It won't send by itself, and stays where it was last seen: below `newest`, the place of the last
  * item the phone knew of in its chat, and below those refused before it.
  */

@@ -1,4 +1,4 @@
-import type { InboxRow } from "../chat-model";
+import type { LiveRow } from "../chat-model";
 import {
 	type CachedChat,
 	type CachedChats,
@@ -29,7 +29,7 @@ export const keptChats = () => cache.kept().then(({ chats }) => chats);
 export const cachedNow = cache.now;
 
 /** The live inbox: a chat it no longer lists leaves the phone. */
-export function keepInbox(mine: number, inbox: InboxRow[]) {
+export function keepInbox(mine: number, inbox: LiveRow[]) {
 	cache.change(mine, (kept) => ({ ...kept, inbox: inbox.map(keptRow) }));
 }
 

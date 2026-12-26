@@ -7,6 +7,7 @@ import { useNeedsConnection } from "@/lib/connection/use-needs-connection";
 import { MINUTE_MS, useQueryNow } from "@/lib/convex/use-query-now";
 import { useActs } from "../acts/use-acts";
 import { useCachedInbox } from "../cache/chat-cache";
+import type { LiveRow } from "../chat-model";
 import { COPY } from "../copy";
 import {
 	useDraftsWhile,
@@ -25,7 +26,8 @@ export function useChatList({ saved = false } = {}): ChatListScreenData {
 	const paths = pathsIn(saved);
 	const needs = useNeedsConnection();
 	const whenLive = status?.live ? {} : "skip";
-	const inbox = useQuery(api.chat.reads.inbox, whenLive);
+	const live: LiveRow[] | undefined = useQuery(api.chat.reads.inbox, whenLive);
+	const inbox = live?.filter((row) => !row.archiving);
 	const xolacer = useQuery(api.xolacers.myProfile.standing, whenLive);
 	const archived = useQuery(api.chat.reads.archivedCount, whenLive)?.count;
 	const { act, connected } = useActs(saved);
