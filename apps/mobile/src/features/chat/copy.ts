@@ -114,7 +114,7 @@ export const COPY = {
 			title: "What's new",
 		},
 		policy: {
-			body: "Messages are checked for safety, and there's one way to report.",
+			body: "There's one way to report.",
 			link: "Read the chat policy",
 			title: "Our chat policy changed",
 		},
