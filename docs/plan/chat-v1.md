@@ -876,7 +876,7 @@ live queries stay the only source of truth.
   deleted, but the outbox and drafts stay, encrypted. Once chat is back, messages under 24
   hours old send by themselves, in order; older ones ask.
 - **Offline, disabled with "Needs a connection":** edit, delete, react, report, block,
-  accept or decline, rest or end, Pick this back up.
+  accept or decline, rest or end, Pick this back up, and Log out in Account.
 - **How offline shows:** chat claims the global offline banner through
   `use-offline-claim`; the thread subtitle "Waiting for network…" replaces Stream's
   connection strip, or "Connecting…" when the phone has internet but Xolace can't be reached;
@@ -899,7 +899,9 @@ live queries stay the only source of truth.
 
 `resetChatLocalData` (rewritten) deletes `chat.db`, its key and the push preview
 credential. It runs whenever the signed-in Clerk user changes, null included: sign-out,
-account deletion, `AuthSyncGuard`'s forced sign-out, and a ban found on reconnect. The
+account deletion, `AuthSyncGuard`'s forced sign-out, and a ban found on reconnect. A sign-out
+wipes as it starts and goes on until Clerk's server has it (`lib/signing-out.ts`): Clerk forgets
+the person in memory first, so one that failed halfway would leave the chats to open offline. The
 generation counter stays, to drop late writes. A voluntary sign-out with queued messages
 asks first ("2 messages haven't sent yet. Signing out deletes them."). With none queued, but a
 draft or a message refused for good on the phone, it says "Some of what you wrote in chat is

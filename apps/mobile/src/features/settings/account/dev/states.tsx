@@ -8,6 +8,7 @@ import {
 	ACCOUNT_LOGOUT_OTHER_WORDS,
 	ACCOUNT_LOGOUT_UNSENT,
 	ACCOUNT_NAME_DIALOG,
+	ACCOUNT_OFFLINE,
 	ACCOUNT_PLUS,
 	ACCOUNT_RESTORING,
 	ACCOUNT_SPACE_ERROR,
@@ -41,6 +42,12 @@ export const devStates: readonly DevState[] = [
 		options: OPTIONS,
 		Screen: () => <FixtureAccount state={ACCOUNT_LOGOUT_ALERT} />,
 		title: "Account, the Log out alert (render 32)",
+	},
+	{
+		id: "account-offline",
+		options: OPTIONS,
+		Screen: () => <FixtureAccount state={ACCOUNT_OFFLINE} />,
+		title: "Account, offline: Log out needs a connection",
 	},
 	{
 		id: "account-logout-unsent",

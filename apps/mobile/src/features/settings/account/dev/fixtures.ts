@@ -20,6 +20,7 @@ export const ACCOUNT_ACTIONS: Account["actions"] = {
 export const ACCOUNT_PLUS: Account["state"] = {
 	companion: "Ember",
 	dialog: null,
+	logOutNeeds: undefined,
 	logOutOpen: false,
 	name: "Wren",
 	onlyHere: { otherWords: false, unsent: 0 },
@@ -44,6 +45,11 @@ export const ACCOUNT_SPACE_ERROR: Account["state"] = {
 export const ACCOUNT_LOGOUT_ALERT: Account["state"] = {
 	...ACCOUNT_PLUS,
 	logOutOpen: true,
+};
+
+export const ACCOUNT_OFFLINE: Account["state"] = {
+	...ACCOUNT_PLUS,
+	logOutNeeds: "Needs a connection",
 };
 
 export const ACCOUNT_LOGOUT_UNSENT: Account["state"] = {

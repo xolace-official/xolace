@@ -6,6 +6,7 @@ import { expect, it } from "vitest";
 import {
 	arrives,
 	launch,
+	leftBehind,
 	ME,
 	offlineAs,
 	openedRiver,
@@ -55,6 +56,15 @@ it("offers nothing where nobody has had a chat", async () => {
 it("offers nothing once they have signed out", async () => {
 	const app = await openedRiver();
 	await app.signedInAs(null);
+	const next = await offlineAs();
+	expect((await next.cantReach()).offers()).toBe(false);
+});
+
+it("offers nothing once they have logged out, though Clerk's server never heard of it", async () => {
+	const app = await openedRiver();
+	await app.signsOut(() => Promise.reject(new Error("Network request failed")));
+	expect((await app.cantReach()).offers()).toBe(false);
+	expect(leftBehind()).toEqual([]);
 	const next = await offlineAs();
 	expect((await next.cantReach()).offers()).toBe(false);
 });

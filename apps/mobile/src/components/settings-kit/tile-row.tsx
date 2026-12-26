@@ -27,6 +27,8 @@ const TILE_GLYPH = 16;
 interface Props {
 	a11y?: string;
 	danger?: boolean;
+	/** Greyed, and can't be tapped. `sub` says why. */
+	disabled?: boolean;
 	icon?: IconName;
 	label: string;
 	last?: boolean;
@@ -50,6 +52,7 @@ export function TileRow({
 	tile = "accent",
 	trail,
 	danger = false,
+	disabled = false,
 	last = false,
 	shrinkValue = false,
 	onPress,
@@ -83,7 +86,14 @@ export function TileRow({
 				</View>
 			) : null}
 			<View className={shrinkValue ? "shrink-0" : "flex-1"}>
-				<AppText className={cn(LABEL, danger && "text-danger")} variant="body">
+				<AppText
+					className={cn(
+						LABEL,
+						danger && "text-danger",
+						disabled && "opacity-45"
+					)}
+					variant="body"
+				>
 					{label}
 				</AppText>
 				{sub ? (
@@ -122,10 +132,12 @@ export function TileRow({
 		</>
 	);
 	const spoken = a11y ?? rowLabel(label, sub, value);
-	if (!onPress) {
+	if (!onPress || disabled) {
 		return (
 			<View
 				accessibilityLabel={spoken}
+				accessibilityRole={onPress && "button"}
+				accessibilityState={{ disabled }}
 				accessible
 				className={ROW}
 				testID={testID}

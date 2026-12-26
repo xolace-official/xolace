@@ -1,4 +1,5 @@
 import { useAuth } from "@clerk/expo";
+import { captureException } from "@sentry/react-native";
 import { api } from "@xolace/backend/api";
 import { useMutation, useQuery } from "convex/react";
 import { router, useNavigation } from "expo-router";
@@ -69,7 +70,8 @@ export function useDeleteSheet(
 		if (userId) {
 			useAppStore.getState().clearAccountFlags(userId);
 		}
-		await signOut();
+		// The server has the request: a sign-out Clerk refuses doesn't make it a failed deletion.
+		await signOut().catch((error: unknown) => captureException(error));
 	};
 
 	const confirm = async () => {
