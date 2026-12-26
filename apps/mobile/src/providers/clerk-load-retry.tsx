@@ -5,20 +5,28 @@ import { useOnCantReachHelp } from "@/features/launch/use-cant-reach-help";
 import { useCantReachXolace } from "@/lib/connection/use-connection";
 import { clerkRetryDelay } from "./clerk-retry";
 
+const ANSWER_LIMIT_MS = 10_000;
+
 /**
  * Whether Clerk's server is there to load from. Not asked of `/v1/environment`, which a cache in
  * front of it can answer while it is down. As nobody: no cookie goes out, or stays on the phone.
+ * No answer in time is a no: Android puts no limit of its own on a request, and the next question
+ * waits for this one.
  */
 async function clerkAnswers(): Promise<boolean> {
+	const controller = new AbortController();
+	const limit = setTimeout(() => controller.abort(), ANSWER_LIMIT_MS);
 	try {
 		const { frontendApi } = getClerkInstance();
 		const { ok } = await fetch(
 			`https://${frontendApi}/v1/client?_is_native=1`,
-			{ credentials: "omit" }
+			{ credentials: "omit", signal: controller.signal }
 		);
 		return ok;
 	} catch {
 		return false;
+	} finally {
+		clearTimeout(limit);
 	}
 }
 
