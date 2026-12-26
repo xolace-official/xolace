@@ -4,7 +4,7 @@ import { AppText } from "@/components/shared/app-text";
 import { Icon, type IconName } from "@/components/shared/icon";
 import { useTokenColor } from "@/lib/use-token-color";
 import { Ticks } from "../ticks";
-import type { Preview } from "./list-model";
+import type { Preview } from "./preview";
 
 type Color = ComponentProps<typeof AppText>["color"];
 
