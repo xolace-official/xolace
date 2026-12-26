@@ -53,6 +53,34 @@ export const myProfile = query({
 	returns: myProfileValidator,
 });
 
+/** Where the caller stands as a Xolacer, for Connect. Null for anyone else. */
+export const standing = query({
+	args: {},
+	handler: async (ctx) => {
+		if (!chatEnabled()) {
+			return null;
+		}
+		const { user, profile } = await requireAuth(ctx);
+		if (!user.isXolacer) {
+			return null;
+		}
+		const xolacer = await getXolacerProfileByProfileId(ctx, profile._id);
+		return {
+			paused: xolacer?.active === false,
+			profileId: profile._id,
+			published: xolacer?.complete ?? false,
+		};
+	},
+	returns: v.union(
+		v.null(),
+		v.object({
+			paused: v.boolean(),
+			profileId: v.id("emotional_profiles"),
+			published: v.boolean(),
+		})
+	),
+});
+
 export const upsertMyProfileArgs = {
 	bio: v.optional(v.string()),
 	displayName: v.optional(v.string()),

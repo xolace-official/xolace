@@ -21,6 +21,22 @@ const BLOCKED: Record<BlockReason, string> = {
 	violence: "It reads as a plan to hurt someone.",
 };
 
+const REMOVED = {
+	deleted: "This message was deleted",
+	hidden: "Removed by Xolace",
+} as const;
+
+/** Xolace's removal stands, whether or not its author deletes it too. */
+function removedFrom({
+	deletedAt,
+	hidden,
+}: Doc<"chat_items">): keyof typeof REMOVED | undefined {
+	if (hidden) {
+		return "hidden";
+	}
+	return deletedAt === undefined ? undefined : "deleted";
+}
+
 /**
  * A timeline item as a member gets it: no profile ids, and never a staff member. Nor its `seq`:
  * a message held or blocked takes one, so the gap would tell the other person of it. The order
@@ -52,7 +68,10 @@ export const itemViewValidator = v.object({
 	 * highest. Only a release takes one, so there is no gap where a message was blocked.
 	 */
 	ordinal: v.optional(v.number()),
+	/** None on one that was `removed`. */
 	parts: v.array(itemPartValidator),
+	/** Taken back by its author, or removed by Xolace: what it said is told to nobody. */
+	removed: v.optional(v.union(v.literal("deleted"), v.literal("hidden"))),
 	state: itemStateValidator,
 	type: itemTypeValidator,
 });
@@ -64,6 +83,7 @@ export function itemView(
 	const by = item.authorProfileId ?? item.event?.actorProfileId;
 	const mine = by === viewerId;
 	const { blockReason } = item;
+	const removed = removedFrom(item);
 	return {
 		besideAt: item.besideAt,
 		blocked: blockReason && {
@@ -74,11 +94,12 @@ export function itemView(
 		clientId: mine ? item.clientId : undefined,
 		createdAt: item.createdAt,
 		event: item.event && { kind: item.event.kind },
-		fallbackText: item.fallbackText,
+		fallbackText: removed ? REMOVED[removed] : item.fallbackText,
 		itemId: item._id,
 		mine,
 		ordinal: item.ordinal,
-		parts: item.parts,
+		parts: removed ? [] : item.parts,
+		removed,
 		state: item.state,
 		type: item.type,
 	};

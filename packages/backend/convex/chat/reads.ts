@@ -17,8 +17,8 @@ import { lastItemFor, pageFor } from "./core/timeline";
 import {
 	markReadThrough,
 	markUnreadFor,
+	ownStateOf,
 	unreadInAll,
-	unreadOf,
 } from "./core/unread";
 import { chatLive, requireChat, requireMembership } from "./live";
 import { composerOf, composerValidator } from "./policy";
@@ -71,6 +71,11 @@ const inboxRowValidator = v.object({
 	lastItemRead: v.boolean(),
 	/** They marked it unread, or it ended before they read it: shown as unread, with no count. */
 	markedUnread: v.boolean(),
+	/**
+	 * They muted it, until then or, without `until`, until they turn it back on. It is still here
+	 * once that has passed: the phone compares it with its own clock, which a query can't read.
+	 */
+	mute: v.optional(v.object({ until: v.optional(v.number()) })),
 	/** Released messages from others that the caller hasn't read. 100 stands for that or more. */
 	unread: v.number(),
 });
@@ -104,7 +109,7 @@ export const inbox = query({
 				lastItem.authorProfileId === profile._id;
 			rows.push({
 				...(await headerOf(ctx, membership)),
-				...(await unreadOf(ctx, membership)),
+				...(await ownStateOf(ctx, membership)),
 				lastItem: lastItem && itemView(lastItem, profile._id),
 				lastItemAt: membership.conversation.lastItemAt,
 				lastItemRead:
