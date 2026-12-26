@@ -13,6 +13,7 @@ import type { Account } from "@/features/settings/account/account-data";
 import {
 	errorText,
 	nameError,
+	type OnlyHere,
 	signInOf,
 	spaceShown,
 	spaceUnchanged,
@@ -56,7 +57,7 @@ function useSignOut() {
 	};
 }
 
-export function useAccount(unsent: number): Account {
+export function useAccount(onlyHere: OnlyHere): Account {
 	const { user } = useUser();
 	const preferences = useQuery(api.preferences.get);
 	const summary = useStableQuery(api.profile.getSummary, {
@@ -176,13 +177,13 @@ export function useAccount(unsent: number): Account {
 			},
 			logOutOpen,
 			name,
+			onlyHere,
 			plus: plusStatus === "loading" ? undefined : plusStatus === "plus",
 			restoring: restoring.busy,
 			signIn: user
 				? signInOf(user.externalAccounts.map((a) => a.provider ?? ""))
 				: undefined,
 			space,
-			unsent,
 		},
 	};
 }

@@ -407,7 +407,7 @@ export async function launch(userId: string | null | undefined) {
 	const { useReadPoints } = await import("../outbox/use-read-points");
 	const { useChatList } = await import("../list/use-chat-list");
 	const { useThread } = await import("../thread/use-thread");
-	const { useUnsentCount } = await import("../outbox/use-unsent-count");
+	const { useOnlyHere } = await import("../outbox/use-only-here");
 	const { useSavedChats, useSavedHost } = await import(
 		"../saved/use-saved-chats"
 	);
@@ -466,6 +466,8 @@ export async function launch(userId: string | null | undefined) {
 			await settle();
 		},
 		connect: async () => (await mounted(() => useChatList())).result().state,
+		/** What the question before a sign-out goes by. */
+		onlyHere: async () => (await mounted(useOnlyHere)).result(),
 		open: (id: string) => mounted(() => useThread(id)),
 		/** The server has taken a new session's token: the root gate mounts everything anew. */
 		reopened: async (first = "/today") => {
@@ -483,8 +485,6 @@ export async function launch(userId: string | null | undefined) {
 			root.rerender(next);
 			await settle();
 		},
-		/** How many messages the question before a sign-out counts. */
-		unsent: async () => (await mounted(useUnsentCount)).result(),
 		/** The server's news reaches what is mounted. */
 		update: async () => {
 			host?.rerender(null);

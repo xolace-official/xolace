@@ -143,6 +143,9 @@ export const dropRead = (mine: number, point: ReadPoint) =>
 export const draftIn = (conversationId: string): Draft =>
 	unsent.now().drafts.get(conversationId) ?? NO_DRAFT;
 
+/** By chat. It changes with each key. */
+export const useDrafts = () => unsent.use(({ drafts }) => drafts);
+
 /** The blocked message they are editing in a chat, if any. */
 export const useEditingIn = (conversationId: string) =>
 	unsent.use(({ drafts }) => drafts.get(conversationId)?.editing);

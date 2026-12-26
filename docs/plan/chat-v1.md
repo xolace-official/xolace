@@ -897,7 +897,9 @@ live queries stay the only source of truth.
 credential. It runs whenever the signed-in Clerk user changes, null included: sign-out,
 account deletion, `AuthSyncGuard`'s forced sign-out, and a ban found on reconnect. The
 generation counter stays, to drop late writes. A voluntary sign-out with queued messages
-asks first ("2 messages haven't sent yet. Signing out deletes them."); forced paths wipe
+asks first ("2 messages haven't sent yet. Signing out deletes them."). With none queued, but a
+draft or a message refused for good on the phone, it says "Some of what you wrote in chat is
+only on this phone. Signing out deletes it.": never that everything stays. Forced paths wipe
 without asking.
 
 ### 8.5 Settings

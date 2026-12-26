@@ -40,7 +40,7 @@ export function LogOutSection() {
 			</Footnote>
 			<ConfirmationDialog
 				confirmLabel={C.alert.ok}
-				description={logOutBody(state.unsent)}
+				description={logOutBody(state.onlyHere)}
 				isDestructive
 				isOpen={state.logOutOpen}
 				onConfirm={actions.logOut}

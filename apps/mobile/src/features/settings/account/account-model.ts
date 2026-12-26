@@ -33,11 +33,23 @@ export function signInOf(providers: readonly string[]): SignIn {
 	return "email";
 }
 
-/** `unsent` is how many chat messages the sign-out would delete. */
-export const logOutBody = (unsent: number): string =>
-	[unsent > 0 ? C.alert.unsent(unsent) : C.alert.kept, C.alert.reminders].join(
-		" "
-	);
+/** What of theirs is only on this phone, which a sign-out deletes. */
+export interface OnlyHere {
+	/** Something they wrote in chat that isn't counted in `unsent`. */
+	otherWords: boolean;
+	/** Chat messages that haven't sent. */
+	unsent: number;
+}
+
+function lostOrKept({ otherWords, unsent }: OnlyHere): string {
+	if (unsent > 0) {
+		return C.alert.unsent(unsent);
+	}
+	return otherWords ? C.alert.otherWords : C.alert.kept;
+}
+
+export const logOutBody = (onlyHere: OnlyHere): string =>
+	`${lostOrKept(onlyHere)} ${C.alert.reminders}`;
 
 export function nameError(kind: NameKind, draft: string): string {
 	const result =

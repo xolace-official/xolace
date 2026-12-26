@@ -1,4 +1,5 @@
 import { createContext, type ReactNode, use } from "react";
+import type { OnlyHere } from "@/features/settings/account/account-model";
 import type { NameKind, SignIn } from "@/features/settings/account/copy";
 import { useAccount } from "@/features/settings/account/use-account";
 
@@ -25,14 +26,13 @@ export interface Account {
 	state: {
 		signIn: SignIn | undefined;
 		name: string | undefined;
+		onlyHere: OnlyHere;
 		space: string | null | undefined;
 		companion: string;
 		plus: boolean | undefined;
 		restoring: boolean;
 		dialog: NameDraft | null;
 		logOutOpen: boolean;
-		/** Chat messages that haven't sent, which a sign-out deletes. */
-		unsent: number;
 	};
 }
 
@@ -49,15 +49,15 @@ export function AccountProvider({
 }
 
 export function AccountData({
-	unsent,
+	onlyHere,
 	children,
 }: {
 	/** Chat's, composed by the route. */
-	unsent: number;
+	onlyHere: OnlyHere;
 	children: ReactNode;
 }) {
 	return (
-		<AccountProvider value={useAccount(unsent)}>{children}</AccountProvider>
+		<AccountProvider value={useAccount(onlyHere)}>{children}</AccountProvider>
 	);
 }
 

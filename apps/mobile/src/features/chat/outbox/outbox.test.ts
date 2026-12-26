@@ -439,18 +439,31 @@ it("is written before the phone has read what waits, and sends after that", asyn
 	expect(given()).toEqual(["one"]);
 });
 
-describe("the count before a sign-out", () => {
-	it("has each message that could still send", async () => {
+describe("what a sign-out would delete for good", () => {
+	it("counts each message that could still send", async () => {
 		const { app } = await wroteOffline("One", "Two");
-		expect(await app.unsent()).toBe(2);
+		expect(await app.onlyHere()).toEqual({ otherWords: false, unsent: 2 });
 		await pass(DAY);
-		expect(await app.unsent()).toBe(2);
+		expect(await app.onlyHere()).toEqual({ otherWords: false, unsent: 2 });
 	});
 
-	it("leaves out one the server refused for good", async () => {
+	it("doesn't count one the server refused for good, but knows it is there", async () => {
 		const { app } = await wroteOffline("One", "Two");
 		refuse("Two", "ended");
 		await app.comesBack();
-		expect(await app.unsent()).toBe(0);
+		expect(await app.onlyHere()).toEqual({ otherWords: true, unsent: 0 });
+	});
+
+	it("knows of what they are still writing", async () => {
+		const app = await openedRiver();
+		const thread = await app.open("river");
+		const field = (own: string) =>
+			act(() =>
+				thread.result().actions.changeDraft((draft) => ({ ...draft, own }))
+			);
+		field(" ");
+		expect(await app.onlyHere()).toEqual({ otherWords: false, unsent: 0 });
+		field("I wanted to");
+		expect(await app.onlyHere()).toEqual({ otherWords: true, unsent: 0 });
 	});
 });
