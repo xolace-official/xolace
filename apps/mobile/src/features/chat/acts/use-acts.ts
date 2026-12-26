@@ -8,7 +8,7 @@ import { COPY } from "../copy";
 import type { ChatRow } from "../list/list-model";
 import { dropRead, keepRead, readPointsNow } from "../outbox/unsent";
 import { type Act, canDo } from "./acts";
-import { archivedAtOnce, mutedAtOnce, unarchivedAtOnce } from "./at-once";
+import { useStates } from "./use-states";
 
 /**
  * What someone does with a chat, from its row or from inside it. `connected`: the server can do
@@ -18,15 +18,7 @@ import { archivedAtOnce, mutedAtOnce, unarchivedAtOnce } from "./at-once";
 export function useActs(saved = false) {
 	const mine = useChatGeneration();
 	const connected = useConnected() && !saved;
-	const archive = useMutation(api.chat.states.archive).withOptimisticUpdate(
-		archivedAtOnce
-	);
-	const unarchive = useMutation(api.chat.states.unarchive).withOptimisticUpdate(
-		unarchivedAtOnce
-	);
-	const mute = useMutation(api.chat.states.mute).withOptimisticUpdate(
-		mutedAtOnce
-	);
+	const { archive, mute, unarchive } = useStates();
 	// Not at once: reading it again needs `readThrough`, which only the server's answer has.
 	const markUnread = useMutation(api.chat.reads.markUnread);
 

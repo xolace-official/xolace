@@ -1,12 +1,8 @@
 import { api } from "@xolace/backend/api";
 import type { OptimisticLocalStore } from "convex/browser";
+import { useMutation } from "convex/react";
 import type { FunctionArgs } from "convex/server";
 import type { InboxRow } from "../chat-model";
-
-/**
- * What a chat's row shows from the tap until the server answers, which then says how it is. Convex
- * takes it back if the server refuses.
- */
 
 type Chat = Pick<
 	FunctionArgs<typeof api.chat.states.archive>,
@@ -60,11 +56,11 @@ const moved =
 			local.setQuery(reads.archivedCount, {}, { count: now });
 		}
 	};
-export const archivedAtOnce = moved(true);
-export const unarchivedAtOnce = moved(false);
+const archivedAtOnce = moved(true);
+const unarchivedAtOnce = moved(false);
 
 /** With no end yet: the server's clock says when. */
-export function mutedAtOnce(
+function mutedAtOnce(
 	local: OptimisticLocalStore,
 	{
 		conversationId,
@@ -77,4 +73,19 @@ export function mutedAtOnce(
 	const mute = duration === null ? undefined : {};
 	changeRow(local, { conversationId }, (row) => ({ ...row, mute }));
 	changeState(local, { conversationId }, { mute });
+}
+
+/**
+ * Archives and mutes a chat. Its row shows it from the tap, until the server answers and says how
+ * it is. Convex takes it back if the server refuses.
+ */
+export function useStates() {
+	const archive = useMutation(states.archive).withOptimisticUpdate(
+		archivedAtOnce
+	);
+	const unarchive = useMutation(states.unarchive).withOptimisticUpdate(
+		unarchivedAtOnce
+	);
+	const mute = useMutation(states.mute).withOptimisticUpdate(mutedAtOnce);
+	return { archive, mute, unarchive };
 }
