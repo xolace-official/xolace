@@ -3,7 +3,7 @@ import type { LegendListRef } from "@legendapp/list/react-native";
 import { type FunctionReference, getFunctionName } from "convex/server";
 import { ConvexError } from "convex/values";
 import { act } from "react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { renderHook } from "@/lib/test/mount-hook";
 import { ACCEPTED, at, card, message, NOW, THREAD } from "../dev/fixtures";
 import type { TimelineItem } from "../item-text";
@@ -128,7 +128,12 @@ let clearAccountDeviceData: () => Promise<void>;
 
 const refusal = (code: string, more = {}) => new ConvexError({ code, ...more });
 
-const open = () => renderHook((id: string) => useThread(id), "conversation");
+/** Unmounted with its test: a typing timer left running would fire in another file's tests. */
+function open() {
+	const thread = renderHook((id: string) => useThread(id), "conversation");
+	onTestFinished(thread.unmount);
+	return thread;
+}
 type Thread = ReturnType<typeof open>;
 
 function rowsOf(thread: Thread) {
