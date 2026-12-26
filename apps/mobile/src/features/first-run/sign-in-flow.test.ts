@@ -139,6 +139,30 @@ describe("runSignIn", () => {
 		await runSignIn("apple", d);
 		expect(d.signOut).toHaveBeenCalledOnce();
 	});
+
+	it("says it failed when that sign-out takes too long, and opens no sheet later", async () => {
+		const store = fakeStore();
+		let signedOut: () => void = () => undefined;
+		const d = deps(store, holdOn(store), {
+			isSignedIn: () => true,
+			signOut: () =>
+				new Promise<void>((resolve) => {
+					signedOut = resolve;
+				}),
+			start: vi.fn(() => Promise.resolve({ createdSessionId: null })),
+		});
+		const outcome = vi.fn();
+		runSignIn("google", d).then(outcome);
+		await vi.advanceTimersByTimeAsync(5000);
+		expect(outcome).not.toHaveBeenCalled();
+		await vi.advanceTimersByTimeAsync(10_000);
+		expect(outcome).toHaveBeenCalledExactlyOnceWith("failed");
+		expect(d.failed).toHaveBeenCalledOnce();
+
+		signedOut();
+		await vi.advanceTimersByTimeAsync(60_000);
+		expect(d.start).not.toHaveBeenCalled();
+	});
 });
 
 describe("createSeatHold", () => {
