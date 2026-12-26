@@ -24,7 +24,7 @@ interface Drag {
 
 const ANDROID = process.env.EXPO_OS === "android";
 /** The list goes back to where iOS's title is small: where it is large, it grows and the list jumps. */
-const LARGE_TITLE = ANDROID ? 0 : 52;
+const LARGE_TITLE = 52;
 const STILL: Drag = { armed: false, fromTop: false, moving: false, top: 0 };
 
 const offsetOf = (event: ScrollEvent) => event.nativeEvent.contentOffset.y;
@@ -58,7 +58,7 @@ export function useListScroll(
 		// Android holds on to a row that a search or its end moved, even from the top.
 		const moved = last.filter === filter ? ANDROID : away;
 		if (moved && (last.filter !== filter || last.query !== query)) {
-			const y = rest.current === undefined ? 0 : rest.current + LARGE_TITLE;
+			const y = ANDROID ? 0 : (rest.current ?? 0) + LARGE_TITLE;
 			list.current?.getNativeScrollRef()?.scrollTo({ animated: false, y });
 		}
 	}, [away, filter, query]);
