@@ -4,6 +4,7 @@ import { cn } from "@/lib/cn";
 import { COPY } from "../copy";
 import { PersonAvatar } from "../person-avatar";
 import type { ChatRow } from "./list-model";
+import { KindIcon } from "./preview-line";
 
 const WIDTH = 300;
 const FACE = 40;
@@ -35,7 +36,8 @@ export function ChatPeek({ row }: { row: ChatRow }) {
 				<View
 					className={cn(
 						"max-w-[85%] rounded-[18px] px-3.5 py-2",
-						yours ? "self-end bg-accent" : "self-start bg-surface-secondary"
+						yours ? "self-end bg-accent" : "self-start bg-surface-secondary",
+						said.fate === "notSent" && "opacity-70"
 					)}
 				>
 					<AppText
@@ -51,6 +53,16 @@ export function ChatPeek({ row }: { row: ChatRow }) {
 					{said.text}
 				</AppText>
 			)}
+			{said.fate ? (
+				<View className="-mt-1 flex-row items-center gap-1 self-end">
+					<KindIcon kind={said.fate} />
+					{said.fate === "notSent" ? (
+						<AppText color="dangerInk" variant="caption" weight="semibold">
+							{COPY.notSent.label}
+						</AppText>
+					) : null}
+				</View>
+			) : null}
 			{unread?.count && unread.count !== "1" ? (
 				<AppText center color="muted" variant="caption">
 					{COPY.newMessages(unread.count)}

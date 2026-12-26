@@ -29,6 +29,8 @@ export interface Preview {
 /** The last thing said, for the peek: a message on its side of the thread, or an event. */
 export interface Said {
 	by: "them" | "you" | null;
+	/** Of your own that they don't have, as the row says it. */
+	fate?: "notSent" | "waiting";
 	text: string;
 }
 
@@ -128,15 +130,21 @@ export function saidIn(
 ): Said {
 	const here = lastHere(row, outbox);
 	if (here) {
-		return { by: "you", text: here.item.fallbackText };
+		return {
+			by: "you",
+			fate: here.refusal ? "notSent" : "waiting",
+			text: here.item.fallbackText,
+		};
 	}
 	const { lastItem } = row;
 	if (!lastItem) {
 		return { by: null, text: "" };
 	}
 	const side = lastItem.mine ? "you" : "them";
+	const kind = kindOf(lastItem);
 	return {
 		by: lastItem.type === "message" && !lastItem.removed ? side : null,
+		fate: kind === "notSent" || kind === "waiting" ? kind : undefined,
 		text: itemText(lastItem, name),
 	};
 }

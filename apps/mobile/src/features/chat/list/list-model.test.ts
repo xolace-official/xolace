@@ -48,6 +48,19 @@ const chat = (id: string, row: Row = {}): Row => ({
 	conversationId: id as Id<"chat_conversations">,
 });
 
+const theirs = message(4, false, "Now is good.");
+const outbox = (...messages: ReturnType<typeof unsentMessage>[]) => ({
+	unsent: {
+		...UNSENT_HERE,
+		outbox: new Map(messages.map((one) => [one.clientId, one])),
+	},
+});
+const onItsWay = unsentMessage({ text: "On my way", writtenAt: at(0, 21, 20) });
+const notSent = unsentMessage({
+	place: theirs.createdAt + 1,
+	refusal: { reason: "ended" },
+});
+
 describe("while Chat v1 isn't live", () => {
 	it("holds, whatever else has arrived", () => {
 		for (const inbox of [undefined, INBOX]) {
@@ -60,7 +73,6 @@ describe("while Chat v1 isn't live", () => {
 
 describe("what a row says", () => {
 	const mine = message(4, true, "Hi River,\nis now okay?");
-	const theirs = message(4, false, "Now is good.");
 
 	it.each([
 		["theirs", theirs, { kind: "message", text: "Now is good." }],
@@ -105,27 +117,14 @@ describe("what a row says", () => {
 		expect(preview.receipt).toBe("read");
 	});
 
-	const outbox = (...messages: ReturnType<typeof unsentMessage>[]) => ({
-		unsent: {
-			...UNSENT_HERE,
-			outbox: new Map(messages.map((one) => [one.clientId, one])),
-		},
-	});
-	const waiting = unsentMessage({
-		text: "On my way",
-		writtenAt: at(0, 21, 20),
-	});
-	const refused = unsentMessage({
-		place: theirs.createdAt + 1,
-		refusal: { reason: "ended" },
-	});
-
 	it("puts what this phone has yet to send over what the server has", () => {
-		expect(rowOf({ lastItem: theirs }, outbox(waiting)).preview).toMatchObject({
-			kind: "waiting",
-			text: "You: On my way",
-		});
-		expect(rowOf({ lastItem: theirs }, outbox(refused)).preview).toMatchObject({
+		expect(rowOf({ lastItem: theirs }, outbox(onItsWay)).preview).toMatchObject(
+			{
+				kind: "waiting",
+				text: "You: On my way",
+			}
+		);
+		expect(rowOf({ lastItem: theirs }, outbox(notSent)).preview).toMatchObject({
 			kind: "notSent",
 			text: "Not sent",
 		});
@@ -133,14 +132,14 @@ describe("what a row says", () => {
 
 	it("says no more of a refused message once something came after it", () => {
 		const later = message(9, false, "Still there?", at(0, 21, 25));
-		expect(rowOf({ lastItem: later }, outbox(refused)).preview.text).toBe(
+		expect(rowOf({ lastItem: later }, outbox(notSent)).preview.text).toBe(
 			"Still there?"
 		);
 	});
 
 	it("doesn't show one the server has as still waiting", () => {
-		const lastItem = { ...mine, clientId: waiting.clientId };
-		expect(rowOf({ lastItem }, outbox(waiting)).preview.kind).toBe("message");
+		const lastItem = { ...mine, clientId: onItsWay.clientId };
+		expect(rowOf({ lastItem }, outbox(onItsWay)).preview.kind).toBe("message");
 	});
 
 	it("shows a draft over the last message, and typing over the draft", () => {
@@ -181,6 +180,18 @@ describe("the peek", () => {
 		expect(rowOf({ lastItem }).said).toEqual({ by, text });
 	});
 
+	it.each([
+		["refused by the server", theirs, outbox(notSent), "notSent"],
+		["blocked", BLOCKED, {}, "notSent"],
+		["on its way", theirs, outbox(onItsWay), "waiting"],
+		["being checked", CHECKING, {}, "waiting"],
+		["sent", message(4, true, "Hi River"), {}, undefined],
+	])("says what became of your own: %s", (_, lastItem, around, fate) => {
+		const { said } = rowOf({ lastItem }, around);
+		expect(said.by).toBe("you");
+		expect(said.fate).toBe(fate);
+	});
+
 	it("shows what was said, not that they are typing", () => {
 		const typing = new Set([CHAT]);
 		expect(rowOf({}, { typing }).said.by).toBe("them");
@@ -219,17 +230,17 @@ describe("unread and muted", () => {
 	});
 
 	it("isn't unread once this phone has read theirs, though your own came last", () => {
-		const theirs = { itemId: message(3, false, "Now?").itemId, ordinal: 3 };
+		const last = { itemId: message(3, false, "Now?").itemId, ordinal: 3 };
 		const row = {
 			lastItem: message(4, true, "Now is good."),
-			readThrough: theirs,
+			readThrough: last,
 			unread: 2,
 		};
 		const readTo = (ordinal: number) => ({
 			unsent: {
 				...UNSENT_HERE,
 				reads: new Map([
-					[CHAT, { ...theirs, conversationId: CHAT, ordinal, queued: true }],
+					[CHAT, { ...last, conversationId: CHAT, ordinal, queued: true }],
 				]),
 			},
 		});
