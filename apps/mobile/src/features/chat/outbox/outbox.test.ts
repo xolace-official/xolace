@@ -2,7 +2,7 @@
 import { ConvexError } from "convex/values";
 import { act } from "react";
 import { describe, expect, it, vi } from "vitest";
-import { NOW } from "../dev/fixtures";
+import { message, NOW } from "../dev/fixtures";
 import {
 	arrives,
 	type FakeFile,
@@ -18,6 +18,7 @@ import {
 	settle,
 	textsIn,
 } from "../dev/phone";
+import { type Draft, heard, startEdit } from "./drafts";
 
 type App = Awaited<ReturnType<typeof launch>>;
 type Thread = Awaited<ReturnType<App["open"]>>;
@@ -493,6 +494,21 @@ describe("what a sign-out would delete for good", () => {
 		field(" ");
 		expect(await app.onlyHere()).toEqual({ otherWords: false, unsent: 0 });
 		field("I wanted to");
+		expect(await app.onlyHere()).toEqual({ otherWords: true, unsent: 0 });
+	});
+
+	it("knows of a blocked message only once they have changed it: the server has the rest", async () => {
+		const blocked = message(3, true, "Call me");
+		server.chats.river?.items.unshift(blocked);
+		const app = await openedRiver();
+		const thread = await app.open("river");
+		const change = (next: (draft: Draft) => Draft) =>
+			act(() => thread.result().actions.changeDraft(next));
+		change((draft) =>
+			startEdit(draft, { itemId: blocked.itemId, text: "Call me" })
+		);
+		expect(await app.onlyHere()).toEqual({ otherWords: false, unsent: 0 });
+		change((draft) => heard(draft, "Write to me", blocked.itemId));
 		expect(await app.onlyHere()).toEqual({ otherWords: true, unsent: 0 });
 	});
 });
