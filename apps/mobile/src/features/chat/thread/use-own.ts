@@ -1,16 +1,16 @@
 import { api } from "@xolace/backend/api";
 import { useQuery } from "convex/react";
+import type { Act } from "../acts/acts";
+import { useActs } from "../acts/use-acts";
 import { useCachedInbox } from "../cache/chat-cache";
-import type { Act } from "../list/acts";
-import { type ChatRow, isMuted } from "../list/list-model";
-import { useActs } from "../list/use-acts";
+import { type InboxRow, isMuted } from "../chat-model";
 
 /**
  * What they did with this chat in their own list, and what they can do now. `live`: the server
  * can be asked about it. `now` moves on, since a mute runs out by the phone's clock.
  */
 export function useOwn(
-	id: ChatRow["id"] | undefined,
+	id: InboxRow["conversationId"] | undefined,
 	{ live, now, saved }: { live: boolean; now: number; saved: boolean }
 ) {
 	const { act, connected } = useActs(saved);
@@ -22,9 +22,9 @@ export function useOwn(
 	const row = useCachedInbox()?.find((kept) => kept.conversationId === id);
 	const known = answer ?? (row && { archived: false, mute: row.mute });
 	return {
-		act: (what: Act) => {
+		act: async (what: Act) => {
 			if (id) {
-				act({ id }, what);
+				await act({ id }, what);
 			}
 		},
 		connected,

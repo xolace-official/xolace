@@ -1,5 +1,5 @@
 import { createContext, type ReactNode, use } from "react";
-import type { Act } from "./acts";
+import type { Act } from "../acts/acts";
 import type { ChatListState, ChatRow } from "./list-model";
 import { useChatList } from "./use-chat-list";
 

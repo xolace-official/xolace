@@ -3,6 +3,7 @@ import { CantLoad } from "@/components/shared/loading";
 import type { DevState } from "@/dev/dev-state";
 import { threadState } from "../chat-model";
 import { COPY } from "../copy";
+import { ArchivedProvider } from "../list/archived-data";
 import { ArchivedScreen } from "../list/archived-screen";
 import {
 	ChatListProvider,
@@ -77,19 +78,23 @@ const list =
 	);
 
 const archived = (inbox?: ChatListInput["inbox"]) => () => (
-	<ArchivedScreen
-		actions={{
-			act: () => Promise.resolve(),
-			loadMore: noop,
-			open: noop,
-			openHelp: noop,
+	<ArchivedProvider
+		value={{
+			actions: {
+				act: () => Promise.resolve(),
+				loadMore: noop,
+				open: noop,
+				openHelp: noop,
+			},
+			state: {
+				...chatListState({ archived: true, inbox, now: NOW, status: LIVE }),
+				connected: true,
+				connecting: false,
+			},
 		}}
-		state={{
-			...chatListState({ archived: true, inbox, now: NOW, status: LIVE }),
-			connected: true,
-			connecting: false,
-		}}
-	/>
+	>
+		<ArchivedScreen />
+	</ArchivedProvider>
 );
 
 const thread =

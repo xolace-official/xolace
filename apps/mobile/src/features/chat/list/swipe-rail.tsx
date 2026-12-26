@@ -13,7 +13,7 @@ import { spring } from "@/design/springs";
 import { cn } from "@/lib/cn";
 import { useEffectiveReducedMotion } from "@/lib/motion/use-effective-reduced-motion";
 import { useTokenColor } from "@/lib/use-token-color";
-import { ACT_ICON, canDo, type IconAct } from "./acts";
+import { ACT_ICON, canDo, type IconAct } from "../acts/acts";
 
 export type Side = "leading" | "trailing";
 

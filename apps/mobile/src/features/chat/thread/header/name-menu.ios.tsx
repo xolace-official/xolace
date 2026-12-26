@@ -4,7 +4,7 @@ import {
 	accessibilityLabel,
 } from "@expo/ui/swift-ui/modifiers";
 import { ThemedHost } from "@/components/shared/themed-host";
-import { ActItems } from "../../list/act-items";
+import { ActItems } from "../../acts/act-items";
 import type { NameMenuProps } from "./name-menu";
 
 /** What they can do with the chat, from the name over it. */

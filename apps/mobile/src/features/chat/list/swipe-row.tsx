@@ -3,9 +3,11 @@ import { View } from "react-native";
 import ReanimatedSwipeable, {
 	type SwipeableMethods,
 } from "react-native-gesture-handler/ReanimatedSwipeable";
+import { ReduceMotion } from "react-native-reanimated";
 import { cn } from "@/lib/cn";
 import { playSoftPress, tap } from "@/lib/haptics";
-import { type Act, canDo, type IconAct } from "./acts";
+import { useEffectiveReducedMotion } from "@/lib/motion/use-effective-reduced-motion";
+import { type Act, canDo, type IconAct } from "../acts/acts";
 import { Lifted } from "./lined";
 import { Rail, type Side, SLOT } from "./swipe-rail";
 import type { OpenRow } from "./use-open-row";
@@ -37,6 +39,7 @@ export function SwipeRow({
 }) {
 	const row = useRef<SwipeableMethods | null>(null);
 	const armed = useRef<IconAct | null>(null);
+	const reduced = useEffectiveReducedMotion();
 	const [lifted, setLifted] = useState(false);
 	const outermost = { leading: leading[0], trailing: trailing.at(-1) };
 	const pulls = (side: Side) => {
@@ -75,6 +78,9 @@ export function SwipeRow({
 		);
 	return (
 		<ReanimatedSwipeable
+			animationOptions={{
+				reduceMotion: reduced ? ReduceMotion.Always : ReduceMotion.Never,
+			}}
 			dragOffsetFromLeft={leading.length > 0 || lifted ? DRAG_FROM : NEVER}
 			friction={1}
 			leftThreshold={SLOT / 2}

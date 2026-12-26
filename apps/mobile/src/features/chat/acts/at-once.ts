@@ -78,6 +78,3 @@ export function mutedAtOnce(
 	changeRow(local, { conversationId }, (row) => ({ ...row, mute }));
 	changeState(local, { conversationId }, { mute });
 }
-
-export const unreadAtOnce = (local: OptimisticLocalStore, chat: Chat) =>
-	changeRow(local, chat, (row) => ({ ...row, markedUnread: true }));

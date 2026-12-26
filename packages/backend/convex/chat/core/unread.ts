@@ -177,14 +177,26 @@ export async function lastToRead(
 	ctx: QueryCtx,
 	{ conversation, member }: Membership
 ): Promise<Item | undefined> {
-	const latest = await ctx.db
+	const latest = ctx.db
 		.query("chat_items")
 		.withIndex("by_conversation_and_ordinal", (q) =>
 			q.eq("conversationId", conversation._id).gte("ordinal", 0)
 		)
-		.order("desc")
-		.take(LAST_ITEMS);
-	return latest.find((item) => isUnreadTo(member.profileId, item)) ?? latest[0];
+		.order("desc");
+	let newest: Item | undefined;
+	let looked = 0;
+	// Almost always the first: a list of many chats must not read the last few of each.
+	for await (const item of latest) {
+		if (isUnreadTo(member.profileId, item)) {
+			return item;
+		}
+		newest ??= item;
+		looked += 1;
+		if (looked === LAST_ITEMS) {
+			break;
+		}
+	}
+	return newest;
 }
 
 /**

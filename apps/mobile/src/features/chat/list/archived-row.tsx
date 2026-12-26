@@ -3,9 +3,9 @@ import { AppText } from "@/components/shared/app-text";
 import { Icon } from "@/components/shared/icon";
 import { PressScale } from "@/components/shared/press-scale";
 import { useTokenColor } from "@/lib/use-token-color";
+import { ACT_ICON } from "../acts/acts";
 import { countOf } from "../chat-model";
 import { COPY } from "../copy";
-import { ACT_ICON } from "./acts";
 import { LEAD, Lined } from "./lined";
 
 /** The way to the archived chats, over the others while there are any. */

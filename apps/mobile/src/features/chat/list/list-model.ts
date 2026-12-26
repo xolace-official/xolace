@@ -1,6 +1,7 @@
 import {
 	countOf,
 	type InboxRow,
+	isMuted,
 	nameOf,
 	type Status,
 	type Unread,
@@ -68,11 +69,6 @@ function unreadOf(
 		(markedUnread ? { spoken: COPY.unread.marked } : undefined)
 	);
 }
-
-/** `mute` stays on the row once it has run out, so the phone's clock decides. */
-export const isMuted = ({ mute }: Pick<InboxRow, "mute">, now: Date) =>
-	mute !== undefined &&
-	(mute.until ?? Number.POSITIVE_INFINITY) > now.getTime();
 
 const WEEK = 7;
 

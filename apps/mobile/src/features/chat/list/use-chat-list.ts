@@ -5,6 +5,7 @@ import { useIsFocused } from "expo-router/react-navigation";
 import { toast } from "@/components/shared/toast";
 import { useNeedsConnection } from "@/lib/connection/use-needs-connection";
 import { MINUTE_MS, useQueryNow } from "@/lib/convex/use-query-now";
+import { useActs } from "../acts/use-acts";
 import { useCachedInbox } from "../cache/chat-cache";
 import { COPY } from "../copy";
 import {
@@ -16,7 +17,6 @@ import { pathsIn } from "../paths";
 import { useTyping } from "../use-typing";
 import type { ChatListScreenData } from "./chat-list-data";
 import { chatListState } from "./list-model";
-import { useActs } from "./use-acts";
 
 /** `saved`: only what this phone has, from an offline cold start (`saved/`). */
 export function useChatList({ saved = false } = {}): ChatListScreenData {

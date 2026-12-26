@@ -1,5 +1,6 @@
 /** What someone does with a chat from its row, with and without a connection. */
 import { beforeEach, expect, it } from "vitest";
+import type { Act } from "../acts/acts";
 import {
 	arrives,
 	launch,
@@ -10,7 +11,6 @@ import {
 	server,
 	settle,
 } from "../dev/phone";
-import type { Act } from "./acts";
 
 type App = Awaited<ReturnType<typeof launch>>;
 type Connect = Awaited<ReturnType<App["inConnect"]>>;
@@ -114,4 +114,18 @@ it("shows it unread again at once, though the server is still to hear it was rea
 	expect(riverIn(screen).unread).toBeUndefined();
 	await onRiver(screen, "unread");
 	expect(riverIn(screen).unread).toBeDefined();
+});
+
+it("stays unread by hand when the read before it fails after all", async () => {
+	const app = await launch(ME);
+	const screen = await app.inConnect();
+	const read = Promise.withResolvers<null>();
+	phone.markRead.mockImplementationOnce(() => read.promise);
+	await onRiver(screen, "read");
+	await onRiver(screen, "unread");
+	read.reject(new Error("The connection went"));
+	await settle();
+	screen.rerender(null);
+	expect(riverIn(screen).unread).toBeDefined();
+	expect(told()).toHaveLength(1);
 });

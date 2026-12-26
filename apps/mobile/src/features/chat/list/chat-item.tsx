@@ -1,4 +1,4 @@
-import { type Act, archiveAct, muteAct, readAct } from "./acts";
+import { type Act, archiveAct, muteAct, readAct } from "../acts/acts";
 import { ChatRowView } from "./chat-row";
 import { type ChatRow, spokenRow } from "./list-model";
 import { RowMenu } from "./row-menu";

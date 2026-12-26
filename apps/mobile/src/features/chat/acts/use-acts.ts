@@ -5,15 +5,10 @@ import { useConnected } from "@/lib/connection/use-connection";
 import { NEEDS_CONNECTION } from "@/lib/connection/use-needs-connection";
 import { ownerOf, useChatGeneration } from "../cache/chat-store";
 import { COPY } from "../copy";
+import type { ChatRow } from "../list/list-model";
 import { dropRead, keepRead, readPointsNow } from "../outbox/unsent";
 import { type Act, canDo } from "./acts";
-import {
-	archivedAtOnce,
-	mutedAtOnce,
-	unarchivedAtOnce,
-	unreadAtOnce,
-} from "./at-once";
-import type { ChatRow } from "./list-model";
+import { archivedAtOnce, mutedAtOnce, unarchivedAtOnce } from "./at-once";
 
 /**
  * What someone does with a chat, from its row or from inside it. `connected`: the server can do
@@ -32,9 +27,8 @@ export function useActs(saved = false) {
 	const mute = useMutation(api.chat.states.mute).withOptimisticUpdate(
 		mutedAtOnce
 	);
-	const markUnread = useMutation(
-		api.chat.reads.markUnread
-	).withOptimisticUpdate(unreadAtOnce);
+	// Not at once: reading it again needs `readThrough`, which only the server's answer has.
+	const markUnread = useMutation(api.chat.reads.markUnread);
 
 	const ask = (what: Exclude<Act, "read">, id: ChatRow["id"], by: string) => {
 		const chat = { clerkUserId: by, conversationId: id };

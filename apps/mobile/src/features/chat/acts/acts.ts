@@ -1,5 +1,7 @@
+import type { AppMenuItem } from "@/components/shared/app-menu";
+import { NEEDS_CONNECTION } from "@/lib/connection/use-needs-connection";
+import type { Unread } from "../chat-model";
 import { COPY } from "../copy";
-import type { ChatRow } from "./list-model";
 
 /** How long a mute lasts. `always`: until they turn it back on. */
 export const MUTES = ["hour", "eight_hours", "week", "always"] as const;
@@ -15,16 +17,18 @@ export type Act =
 	| "unread";
 
 /** What a menu of acts is for. `reading` is a row's: inside the chat they are reading it. */
-export type ActsOn = Pick<ChatRow, "archived" | "muted"> & {
-	reading?: Pick<ChatRow, "unread">;
-};
+export interface ActsOn {
+	archived: boolean;
+	muted: boolean;
+	reading?: { unread?: Unread };
+}
 
-export const archiveAct = ({ archived }: Pick<ChatRow, "archived">) =>
+export const archiveAct = ({ archived }: Pick<ActsOn, "archived">) =>
 	archived ? "unarchive" : "archive";
-export const readAct = ({ unread }: Pick<ChatRow, "unread">) =>
+export const readAct = ({ unread }: NonNullable<ActsOn["reading"]>) =>
 	unread ? "read" : "unread";
 /** The button's, which has no room to ask for how long. */
-export const muteAct = ({ muted }: Pick<ChatRow, "muted">) =>
+export const muteAct = ({ muted }: Pick<ActsOn, "muted">) =>
 	muted ? "unmute" : "always";
 
 /** Reading waits for a connection as it does in the thread. The rest is the server's to do. */
@@ -40,6 +44,17 @@ export function flatActs(chat: ActsOn): Act[] {
 
 const LABEL: Record<Act, string> = { ...COPY.acts, ...COPY.acts.whole };
 export const labelOf = (act: Act) => LABEL[act];
+
+/** For `AppMenu`, which is Android's. The first greyed one says why. */
+export const menuOf = (acts: Act[], connected: boolean): AppMenuItem<Act>[] => {
+	const first = acts.find((act) => !canDo(act, connected));
+	return acts.map((act) => ({
+		description: act === first ? NEEDS_CONNECTION : undefined,
+		disabled: !canDo(act, connected),
+		key: act,
+		label: labelOf(act),
+	}));
+};
 
 /** The act buttons and menus show. A mute's button is its last choice. */
 export const ACT_ICON = {

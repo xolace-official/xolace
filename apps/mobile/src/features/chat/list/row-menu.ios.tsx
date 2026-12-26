@@ -3,8 +3,8 @@ import { useState } from "react";
 import { useWindowDimensions, View } from "react-native";
 import { PressScale } from "@/components/shared/press-scale";
 import { ThemedHost } from "@/components/shared/themed-host";
-import { ActItems } from "./act-items";
-import { spokenActs } from "./acts";
+import { ActItems } from "../acts/act-items";
+import { spokenActs } from "../acts/acts";
 import { ChatPeek } from "./chat-peek";
 import type { RowMenuProps } from "./row-menu";
 

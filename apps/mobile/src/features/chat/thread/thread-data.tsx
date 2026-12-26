@@ -1,8 +1,7 @@
 import { createContext, type ReactNode, use } from "react";
+import type { Act, ActsOn } from "../acts/acts";
 import type { ThreadState, Unread } from "../chat-model";
 import type { TimelineItem } from "../item-text";
-import type { Act } from "../list/acts";
-import type { ChatRow } from "../list/list-model";
 import type { Draft } from "../outbox/drafts";
 import type { Reach } from "./timeline/card-row";
 import type { MountedList } from "./use-at-newest";
@@ -22,7 +21,7 @@ export type ThreadScreenState = ThreadState & {
 	/** The timeline's list, which says whether they are at the newest message. */
 	list: MountedList;
 	/** What they did with this chat in their own list. Not here until it is known. */
-	own?: Pick<ChatRow, "archived" | "muted">;
+	own?: Pick<ActsOn, "archived" | "muted">;
 	/** The other person is typing. */
 	typing: boolean;
 	/** How many of theirs came, and stay unread, while they read further up. */

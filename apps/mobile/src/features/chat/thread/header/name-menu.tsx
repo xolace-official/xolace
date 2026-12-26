@@ -1,9 +1,7 @@
 import type { ReactElement } from "react";
 import { AppMenu } from "@/components/shared/app-menu";
 import { PressScale } from "@/components/shared/press-scale";
-import type { Act, ActsOn } from "../../list/acts";
-import { flatActs } from "../../list/acts";
-import { menuOf } from "../../list/row-menu";
+import { type Act, type ActsOn, flatActs, menuOf } from "../../acts/acts";
 
 export interface NameMenuProps {
 	/** Whose thread it is: what they tap. */
