@@ -24,7 +24,6 @@ const phone = vi.hoisted(() => ({
 	/** The file stays, though nothing has it open. */
 	keepsFiles: false,
 	markRead: vi.fn(),
-	/** Convex can lose its connection some time before the phone sees it. */
 	/**
 	 * What the phone knows of a lost connection: all of it, only that it isn't connected (the 3 s
 	 * before the app says so, which start over as the app comes back), or nothing yet.
@@ -163,15 +162,17 @@ const statusOf = (page?: { isDone: boolean }) => {
 };
 
 vi.mock("convex/react", async () => {
-	const { useMemo, useRef } = await import("react");
+	const { useMemo, useState } = await import("react");
 	/** The same answer keeps its identity, as Convex's does, and stays when the connection drops. */
 	const useAnswer = (query: unknown, args: unknown) => {
 		const asked = JSON.stringify(args);
-		const last = useRef({ asked, now: "{}" });
+		const [last, setLast] = useState({ asked, now: "{}" });
 		const fresh = JSON.stringify({ is: answer(query, args) });
-		const kept = !server.online && last.current.asked === asked;
-		const now = kept ? last.current.now : fresh;
-		last.current = { asked, now };
+		const kept = !server.online && last.asked === asked;
+		const now = kept ? last.now : fresh;
+		if (last.asked !== asked || last.now !== now) {
+			setLast({ asked, now });
+		}
 		// biome-ignore lint/plugin/no-manual-memo: the compiler skips tests, and an answer keeps its identity.
 		return useMemo(() => JSON.parse(now).is, [now]);
 	};
