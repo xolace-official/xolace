@@ -1,5 +1,6 @@
 import { Stack } from "expo-router";
 import { COPY } from "@/features/care/help/copy";
+import { useSavedChatsOpen } from "@/features/chat/saved/use-saved-chats";
 import { useHeaderOptions } from "@/lib/header-options";
 
 const MESSAGE_OPTIONS = { headerShown: false };
@@ -16,7 +17,9 @@ export default function CantReachLayout() {
 		<Stack screenOptions={headerOptions}>
 			<Stack.Screen name="index" options={MESSAGE_OPTIONS} />
 			<Stack.Screen name="need-help" options={HELP_OPTIONS} />
-			<Stack.Screen name="saved-chats" options={MESSAGE_OPTIONS} />
+			<Stack.Protected guard={useSavedChatsOpen()}>
+				<Stack.Screen name="saved-chats" options={MESSAGE_OPTIONS} />
+			</Stack.Protected>
 		</Stack>
 	);
 }

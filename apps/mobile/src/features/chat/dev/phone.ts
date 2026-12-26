@@ -408,7 +408,7 @@ export async function launch(userId: string | null | undefined) {
 	const { useChatList } = await import("../list/use-chat-list");
 	const { useThread } = await import("../thread/use-thread");
 	const { useOnlyHere } = await import("../outbox/use-only-here");
-	const { useSavedChats, useSavedHost } = await import(
+	const { useSavedChats, useSavedChatsOpen, useSavedHost } = await import(
 		"../saved/use-saved-chats"
 	);
 	const { useReopen, useSavedPlace } = await import("../saved/place");
@@ -466,6 +466,8 @@ export async function launch(userId: string | null | undefined) {
 			await settle();
 		},
 		connect: async () => (await mounted(() => useChatList())).result().state,
+		/** Whether the routes of the saved chats are open. */
+		linksOpen: async () => (await mounted(useSavedChatsOpen)).result(),
 		/** What the question before a sign-out goes by. */
 		onlyHere: async () => (await mounted(useOnlyHere)).result(),
 		open: (id: string) => mounted(() => useThread(id)),

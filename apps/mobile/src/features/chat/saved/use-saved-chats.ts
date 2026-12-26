@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { useCachedInbox } from "../cache/chat-cache";
-import { openLastChats } from "../cache/chat-store";
+import { openLastChats, useChatOwner } from "../cache/chat-store";
 import { CHAT_V1_MOUNTED } from "../mounted";
 import { useOutbox } from "../outbox/use-outbox";
 import { useSavedPlace } from "./place";
@@ -19,6 +19,15 @@ export function useSavedChats(): boolean {
 		}
 	}, []);
 	return Boolean(useCachedInbox()?.length);
+}
+
+/**
+ * Whether their routes are open, for a link that leads straight to one. Until the message has found
+ * whose chats they are, no app lock could ask for its person, so the link ends at the message.
+ */
+export function useSavedChatsOpen(): boolean {
+	const owner = useChatOwner();
+	return CHAT_V1_MOUNTED && owner !== null;
 }
 
 /**

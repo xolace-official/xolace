@@ -70,6 +70,16 @@ it("offers nothing when the app closed in the middle of a sign-out", async () =>
 	expect((await next.cantReach()).offers()).toBe(false);
 });
 
+it("opens for a link only once the message has found whose chats they are", async () => {
+	await openedRiver();
+	const app = await offlineAs();
+	expect(await app.linksOpen()).toBe(false);
+	await app.cantReach();
+	expect(await app.linksOpen()).toBe(true);
+	await app.signedInAs(null);
+	expect(await app.linksOpen()).toBe(false);
+});
+
 it("offers nothing until the phone gives out the key", async () => {
 	await openedRiver();
 	phone.secureLocked = true;
