@@ -26,6 +26,12 @@ export interface Preview {
 	text: string;
 }
 
+/** The last thing said, for the peek: a message on its side of the thread, or an event. */
+export interface Said {
+	by: "them" | "you" | null;
+	text: string;
+}
+
 const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
 
 function kindOf(item: ServerItem): Preview["kind"] {
@@ -58,18 +64,26 @@ function previewOfItem(item: ServerItem, name: string, read: boolean): Preview {
 }
 
 /** The last thing of theirs that only this phone has, unless the chat has moved on since. */
-function previewHere(
+function lastHere(
 	{ conversationId, lastItem }: InboxRow,
 	outbox: Unsent["outbox"]
-): Preview | undefined {
+) {
 	const newest = lastItem?.createdAt ?? 0;
 	const here = outgoingIn(outbox, conversationId, newest).filter(
 		({ clientId, item }) =>
 			clientId !== lastItem?.clientId && item.place > newest
 	);
-	const last =
+	return (
 		here.findLast(({ refusal }) => !refusal) ??
-		here.sort((a, b) => a.item.place - b.item.place).at(-1);
+		here.sort((a, b) => a.item.place - b.item.place).at(-1)
+	);
+}
+
+function previewHere(
+	row: InboxRow,
+	outbox: Unsent["outbox"]
+): Preview | undefined {
+	const last = lastHere(row, outbox);
 	if (!last) {
 		return;
 	}
@@ -104,4 +118,25 @@ export function previewOf(
 	}
 	const draft = oneLine(drafts.get(row.conversationId)?.own ?? "");
 	return draft ? { at: last.at, kind: "draft", text: COPY.draft(draft) } : last;
+}
+
+/** Neither a draft nor who is typing: only what was said. */
+export function saidIn(
+	row: InboxRow,
+	name: string,
+	{ outbox }: Pick<Unsent, "outbox">
+): Said {
+	const here = lastHere(row, outbox);
+	if (here) {
+		return { by: "you", text: here.item.fallbackText };
+	}
+	const { lastItem } = row;
+	if (!lastItem) {
+		return { by: null, text: "" };
+	}
+	const side = lastItem.mine ? "you" : "them";
+	return {
+		by: lastItem.type === "message" && !lastItem.removed ? side : null,
+		text: itemText(lastItem, name),
+	};
 }

@@ -1,12 +1,16 @@
 import { createContext, type ReactNode, use } from "react";
 import type { ThreadState, Unread } from "../chat-model";
 import type { TimelineItem } from "../item-text";
+import type { Act } from "../list/acts";
+import type { ChatRow } from "../list/list-model";
 import type { Draft } from "../outbox/drafts";
 import type { Reach } from "./timeline/card-row";
 import type { MountedList } from "./use-at-newest";
 import { useThread } from "./use-thread";
 
 export type ThreadScreenState = ThreadState & {
+	/** The server can do its part of `act` (`canDo`). */
+	connected: boolean;
 	/** Under the name, while Xolace can't be reached. */
 	connection?: string;
 	/** There are earlier messages, which can't be asked for without a connection. */
@@ -17,6 +21,8 @@ export type ThreadScreenState = ThreadState & {
 	elsewhere?: Unread;
 	/** The timeline's list, which says whether they are at the newest message. */
 	list: MountedList;
+	/** What they did with this chat in their own list. Not here until it is known. */
+	own?: Pick<ChatRow, "archived" | "muted">;
 	/** The other person is typing. */
 	typing: boolean;
 	/** How many of theirs came, and stay unread, while they read further up. */
@@ -25,6 +31,8 @@ export type ThreadScreenState = ThreadState & {
 
 export interface ThreadScreenData {
 	actions: {
+		/** Mutes or archives this chat. */
+		act: (act: Act) => void;
 		/** Keeps what they are writing, on this phone. */
 		changeDraft: (next: (draft: Draft) => Draft) => void;
 		copy: (text: string) => void;

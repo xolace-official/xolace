@@ -9,6 +9,7 @@ import { ACCEPTED, at, card, message, NOW, THREAD } from "../dev/fixtures";
 import type { TimelineItem } from "../item-text";
 
 const phone = vi.hoisted(() => ({
+	acted: vi.fn(),
 	announce: vi.fn(),
 	cantReach: false,
 	capture: vi.fn(),
@@ -30,6 +31,7 @@ const server = vi.hoisted(() => ({
 	items: [] as unknown[],
 	live: true,
 	loadMore: vi.fn(),
+	own: { archived: false } as object,
 	status: "Exhausted",
 	typing: null as object | null,
 }));
@@ -54,10 +56,14 @@ function sameAnswer(name: string, value: unknown) {
 }
 
 vi.mock("convex/react", () => ({
-	useMutation: (mutation: FunctionReference<"mutation">) =>
-		({ markRead: phone.markRead, send: phone.send, set: phone.typing })[
-			getFunctionName(mutation).split(":")[1] ?? ""
-		],
+	useMutation: (mutation: FunctionReference<"mutation">) => {
+		const name = getFunctionName(mutation).split(":")[1] ?? "";
+		const ask = (args: unknown) => phone.acted(name, args);
+		return (
+			{ markRead: phone.markRead, send: phone.send, set: phone.typing }[name] ??
+			Object.assign(ask, { withOptimisticUpdate: () => ask })
+		);
+	},
 	usePaginatedQuery: (_: unknown, args: unknown) => {
 		refusedWhenOff("items", args);
 		return args === "skip"
@@ -82,6 +88,7 @@ vi.mock("convex/react", () => ({
 		const all: Record<string, unknown> = {
 			// Asked without `except`, it counts this chat too.
 			badge: { unread: server.elsewhere + (args?.except ? 0 : 7) },
+			get: server.own,
 			status: { live: server.live },
 			thread: { ...THREAD, composer: server.composer },
 		};
@@ -241,8 +248,10 @@ beforeEach(async () => {
 	phone.os = "ios";
 	phone.send.mockResolvedValue({ createdAt: message(4, true, "").createdAt });
 	phone.typing.mockImplementation(async () => Date.now());
+	phone.acted.mockResolvedValue(null);
 	server.typing = null;
 	server.elsewhere = 0;
+	server.own = { archived: false };
 	server.live = true;
 	server.composer = { state: "can_send" };
 	server.status = "Exhausted";
@@ -1149,5 +1158,36 @@ describe("reading", () => {
 		phone.focused = true;
 		thread.rerender("conversation");
 		expect(readThrough()).toEqual(["item-3", "item-4"]);
+	});
+});
+
+describe("mute and archive, from the name", () => {
+	it("shows a mute until it runs out, and asks for this chat", async () => {
+		// The test's minute is 0.
+		server.own = { archived: true, mute: { until: 1 } };
+		const thread = open();
+		expect(thread.result().state.own).toEqual({ archived: true, muted: true });
+
+		await start(() => thread.result().actions.act("unarchive"));
+		expect(phone.acted).toHaveBeenCalledWith("unarchive", {
+			clerkUserId: expect.any(String),
+			conversationId: THREAD.conversationId,
+		});
+
+		server.own = { archived: false, mute: { until: 0 } };
+		thread.rerender("conversation");
+		expect(thread.result().state.own).toEqual({
+			archived: false,
+			muted: false,
+		});
+	});
+
+	it("does nothing while Xolace can't be reached", async () => {
+		phone.cantReach = true;
+		const thread = open();
+		await start(() => thread.result().actions.act("archive"));
+		expect(thread.result().state.connected).toBe(false);
+		expect(phone.acted).not.toHaveBeenCalled();
+		expect(phone.toast).toHaveBeenCalledWith("Needs a connection");
 	});
 });

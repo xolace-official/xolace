@@ -1,6 +1,36 @@
 import { CHAT_MESSAGE_MAX_CHARS, ERROR_CODES } from "@xolace/backend/shared";
 
 export const COPY = {
+	/** What someone does with a chat in their own list. */
+	acts: {
+		archive: "Archive",
+		mute: "Mute",
+		/** Inside Mute. */
+		muteFor: {
+			always: "Until I turn it back on",
+			eight_hours: "For 8 hours",
+			hour: "For 1 hour",
+			week: "For 1 week",
+		},
+		read: "Mark as read",
+		unarchive: "Unarchive",
+		unmute: "Unmute",
+		unread: "Mark as unread",
+		/** On its own: in Android's menu, and to a screen reader. */
+		whole: {
+			always: "Mute until I turn it back on",
+			eight_hours: "Mute for 8 hours",
+			hour: "Mute for 1 hour",
+			week: "Mute for 1 week",
+		},
+	},
+	archived: {
+		body: "Chats you archive wait here. One comes back when they write to you again.",
+		empty: "Nothing archived",
+		spoken: (count: string) =>
+			count === "1" ? "Archived, 1 chat" : `Archived, ${count} chats`,
+		title: "Archived",
+	},
 	blocked: {
 		edit: "Edit",
 		label: "This message wasn't sent",
@@ -85,8 +115,8 @@ export const COPY = {
 	loading: "Loading",
 	muted: "Muted",
 	/** Over the composer, while they read further up. */
-	newMessages: (count: number) =>
-		count === 1 ? "1 new message" : `${count} new messages`,
+	newMessages: (count: number | string) =>
+		String(count) === "1" ? "1 new message" : `${count} new messages`,
 	notSent: {
 		/** The whole of what a tap on "Not sent – tap to send" does, to a screen reader. */
 		again: "Send again",

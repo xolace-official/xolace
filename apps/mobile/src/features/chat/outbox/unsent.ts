@@ -55,6 +55,7 @@ const unsent = chatPart<Unsent>({
 export const useOutboxMessages = () => unsent.use(({ outbox }) => outbox);
 
 export const useReadPointsKept = () => unsent.use(({ reads }) => reads);
+export const readPointsNow = () => unsent.now().reads;
 
 const change = (mine: number, next: (outbox: Outbox) => Outbox) =>
 	unsent.change(mine, (kept) => {

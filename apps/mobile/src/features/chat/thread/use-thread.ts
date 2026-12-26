@@ -36,6 +36,7 @@ import type { Reach } from "./timeline/card-row";
 import { useArrivals } from "./use-arrivals";
 import type { MountedList } from "./use-at-newest";
 import { useItems } from "./use-items";
+import { useOwn } from "./use-own";
 import { useReadMarks } from "./use-read-marks";
 import { useTellTyping } from "./use-tell-typing";
 
@@ -106,6 +107,15 @@ export function useThread(
 		conversationId ? { except: conversationId } : "skip"
 	);
 	const now = useLocalNow();
+	const {
+		act,
+		connected: canAct,
+		own,
+	} = useOwn(thread?.conversationId, {
+		live: conversationId !== undefined,
+		now: minute,
+		saved,
+	});
 
 	const writingIn = thread?.conversationId ?? "";
 	const editing = useEditingIn(writingIn);
@@ -125,6 +135,7 @@ export function useThread(
 
 	return {
 		actions: {
+			act,
 			changeDraft: (next) => changeDraft(mine, writingIn, next),
 			copy: async (text) => {
 				await setStringAsync(text);
@@ -149,11 +160,13 @@ export function useThread(
 		},
 		state: {
 			...threadState(status, thread, shown, outgoing, now, offline),
+			connected: canAct,
 			connection: connectionText(reach),
 			cutShort: cantReach && !whole,
 			editing,
 			elsewhere: countOf(elsewhere?.unread ?? 0),
 			list,
+			own,
 			typing: conversationId !== undefined && typing.has(conversationId),
 			unseen,
 		},

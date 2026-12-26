@@ -40,6 +40,8 @@ interface Props<K extends string> {
 	dark?: boolean;
 	isDisabled?: boolean;
 	items: readonly AppMenuItem<K>[];
+	/** A long press opens it. A tap is only the trigger's own. */
+	onHold?: boolean;
 	onPick: (key: K) => void;
 	placement?: "top" | "bottom";
 	/** A heading over the rows, not pickable. */
@@ -67,6 +69,7 @@ export function AppMenu<K extends string>({
 	width = WIDTH,
 	dark,
 	isDisabled,
+	onHold,
 }: Props<K>) {
 	const picker = items.some((i) => i.selected !== undefined);
 	const { height } = useWindowDimensions();
@@ -79,9 +82,17 @@ export function AppMenu<K extends string>({
 	const close = useCallback(() => setOpen(false), []);
 	useCloseOnLayerBack(open, close);
 	return (
-		<Menu isDisabled={isDisabled} isOpen={open} onOpenChange={setOpen}>
+		<Menu
+			isDisabled={isDisabled}
+			isOpen={open}
+			onOpenChange={(next) => setOpen(next && !onHold)}
+		>
 			{/* The trigger's own `aria-disabled` outranks the child's accessibilityState. */}
-			<Menu.Trigger asChild isDisabled={isDisabled}>
+			<Menu.Trigger
+				asChild
+				isDisabled={isDisabled}
+				onLongPress={onHold ? () => setOpen(true) : undefined}
+			>
 				{children}
 			</Menu.Trigger>
 			<Menu.Portal

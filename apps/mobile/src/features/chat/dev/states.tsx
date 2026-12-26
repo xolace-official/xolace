@@ -3,6 +3,7 @@ import { CantLoad } from "@/components/shared/loading";
 import type { DevState } from "@/dev/dev-state";
 import { threadState } from "../chat-model";
 import { COPY } from "../copy";
+import { ArchivedScreen } from "../list/archived-screen";
 import {
 	ChatListProvider,
 	type ChatListScreenData,
@@ -48,8 +49,10 @@ const list =
 		<ChatListProvider
 			value={{
 				actions: {
+					act: noop,
 					editProfile: noop,
 					open: noop,
+					openArchived: noop,
 					openHelp: noop,
 					seeProfile: noop,
 					setPaused: noop,
@@ -62,6 +65,7 @@ const list =
 						status: LIVE,
 						...input,
 					}),
+					connected: true,
 					connecting: false,
 					saved: false,
 					...around,
@@ -71,6 +75,22 @@ const list =
 			<ChatListScreen />
 		</ChatListProvider>
 	);
+
+const archived = (inbox?: ChatListInput["inbox"]) => () => (
+	<ArchivedScreen
+		actions={{
+			act: () => Promise.resolve(),
+			loadMore: noop,
+			open: noop,
+			openHelp: noop,
+		}}
+		state={{
+			...chatListState({ archived: true, inbox, now: NOW, status: LIVE }),
+			connected: true,
+			connecting: false,
+		}}
+	/>
+);
 
 const thread =
 	(
@@ -84,6 +104,7 @@ const thread =
 				| "cutShort"
 				| "editing"
 				| "elsewhere"
+				| "own"
 				| "typing"
 				| "unseen"
 			>
@@ -94,6 +115,7 @@ const thread =
 		<ThreadProvider
 			value={{
 				actions: {
+					act: noop,
 					changeDraft: noop,
 					copy: noop,
 					deleteNotSent: noop,
@@ -108,8 +130,10 @@ const thread =
 				},
 				state: {
 					...threadState(LIVE, conversation, items, outgoing, NOW),
+					connected: true,
 					cutShort: false,
 					list: null,
+					own: { archived: false, muted: false },
 					typing: false,
 					unseen: 0,
 					...around,
@@ -146,7 +170,7 @@ export const devStates: readonly DevState[] = [
 		id: "list-connecting",
 		Screen: list(
 			{ inbox: UNREAD_INBOX, status: undefined },
-			{ connecting: true, needs: "Needs a connection" }
+			{ connected: false, connecting: true, needs: "Needs a connection" }
 		),
 		title: "Xolace can't be reached: this phone's copy, under Connecting…",
 	},
@@ -171,6 +195,21 @@ export const devStates: readonly DevState[] = [
 		id: "list-long",
 		Screen: list({ inbox: LONG_INBOX }),
 		title: "40 chats: unread ones further down, some muted, names to search",
+	},
+	{
+		id: "list-archived",
+		Screen: list({ inbox: UNREAD_INBOX }, { archived: 12 }),
+		title: "The Archived row over the chats",
+	},
+	{
+		id: "archived",
+		Screen: archived(PREVIEWS_INBOX),
+		title: "The archived chats",
+	},
+	{
+		id: "archived-empty",
+		Screen: archived([]),
+		title: "Nothing archived",
 	},
 	{
 		id: "list-set-up",

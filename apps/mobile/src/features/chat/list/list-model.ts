@@ -9,15 +9,20 @@ import {
 import { COPY } from "../copy";
 import type { ReadPoint, Unsent } from "../outbox/unsent";
 import { clockTime, daysAgo } from "../times";
-import { type Preview, previewOf } from "./preview";
+import { type Preview, previewOf, type Said, saidIn } from "./preview";
 
 export interface ChatRow {
+	archived: boolean;
 	avatarUrl?: string;
 	ended: boolean;
-	id: string;
+	id: InboxRow["conversationId"];
 	muted: boolean;
 	name: string;
 	preview: Preview;
+	/** What marking it read from its row reads it through. Absent once read. */
+	readThrough?: InboxRow["readThrough"];
+	/** The last thing said, whole, for the peek. */
+	said: Said;
 	/** "Resting", "Ended". Absent while it is open. */
 	status?: string;
 	time: string;
@@ -31,6 +36,8 @@ export type ChatListState = Waiting | { phase: "ready"; rows: ChatRow[] };
 export type Filter = "all" | "unread";
 
 export interface ChatListInput {
+	/** `inbox` is the archived chats, in the server's order: the last archived first. */
+	archived?: boolean;
 	/** This phone's copy of it until the server answers, with `status` still unknown. */
 	inbox: InboxRow[] | undefined;
 	now: Date;
@@ -50,10 +57,10 @@ const NOTHING: Unsent = {
 
 /** `read` is how far they have read on this phone, where the server hasn't been told yet. */
 function unreadOf(
-	{ lastItem, markedUnread, unread }: InboxRow,
+	{ markedUnread, readThrough, unread }: InboxRow,
 	read: ReadPoint | undefined
 ): Unread | undefined {
-	if (read && lastItem?.ordinal && read.ordinal >= lastItem.ordinal) {
+	if (read && readThrough && read.ordinal >= readThrough.ordinal) {
 		return;
 	}
 	return (
@@ -63,7 +70,7 @@ function unreadOf(
 }
 
 /** `mute` stays on the row once it has run out, so the phone's clock decides. */
-const isMuted = ({ mute }: InboxRow, now: Date) =>
+export const isMuted = ({ mute }: Pick<InboxRow, "mute">, now: Date) =>
 	mute !== undefined &&
 	(mute.until ?? Number.POSITIVE_INFINITY) > now.getTime();
 
@@ -94,6 +101,7 @@ const STATUS: Partial<Record<InboxRow["status"], string>> = {
 };
 
 export function chatListState({
+	archived = false,
 	inbox,
 	now,
 	status,
@@ -115,22 +123,25 @@ export function chatListState({
 			// is still on its way brings its chat up too: they just sent it.
 			at: Math.max(row.lastItemAt, preview.at),
 			row: {
+				archived,
 				avatarUrl: row.counterpart?.avatarUrl,
 				ended: row.status === "closed",
 				id,
 				muted: isMuted(row, now),
 				name,
 				preview,
+				readThrough: row.readThrough,
+				said: saidIn(row, name, unsent),
 				status: STATUS[row.status],
 				time: whenOf(preview.at, now),
 				unread: unreadOf(row, unsent.reads.get(id)),
 			},
 		};
 	});
-	return {
-		phase: "ready",
-		rows: rows.sort((a, b) => b.at - a.at).map(({ row }) => row),
-	};
+	if (!archived) {
+		rows.sort((a, b) => b.at - a.at);
+	}
+	return { phase: "ready", rows: rows.map(({ row }) => row) };
 }
 
 /** For search: "Zoë" is found by "zoe", and by "ZOË". */

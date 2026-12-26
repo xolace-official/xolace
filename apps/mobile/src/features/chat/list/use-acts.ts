@@ -1,0 +1,95 @@
+import { api } from "@xolace/backend/api";
+import { useMutation } from "convex/react";
+import { toast } from "@/components/shared/toast";
+import { useConnected } from "@/lib/connection/use-connection";
+import { NEEDS_CONNECTION } from "@/lib/connection/use-needs-connection";
+import { ownerOf, useChatGeneration } from "../cache/chat-store";
+import { COPY } from "../copy";
+import { dropRead, keepRead, readPointsNow } from "../outbox/unsent";
+import { type Act, canDo } from "./acts";
+import {
+	archivedAtOnce,
+	mutedAtOnce,
+	unarchivedAtOnce,
+	unreadAtOnce,
+} from "./at-once";
+import type { ChatRow } from "./list-model";
+
+/**
+ * What someone does with a chat, from its row or from inside it. `connected`: the server can do
+ * its part now. While it can't, nothing is handed to Convex, which would do it whenever the phone
+ * is back, with nothing here to say so. `saved`: nobody is signed in yet (`saved/`).
+ */
+export function useActs(saved = false) {
+	const mine = useChatGeneration();
+	const connected = useConnected() && !saved;
+	const archive = useMutation(api.chat.states.archive).withOptimisticUpdate(
+		archivedAtOnce
+	);
+	const unarchive = useMutation(api.chat.states.unarchive).withOptimisticUpdate(
+		unarchivedAtOnce
+	);
+	const mute = useMutation(api.chat.states.mute).withOptimisticUpdate(
+		mutedAtOnce
+	);
+	const markUnread = useMutation(
+		api.chat.reads.markUnread
+	).withOptimisticUpdate(unreadAtOnce);
+
+	const ask = (what: Exclude<Act, "read">, id: ChatRow["id"], by: string) => {
+		const chat = { clerkUserId: by, conversationId: id };
+		switch (what) {
+			case "archive":
+				return archive(chat);
+			case "unarchive":
+				return unarchive(chat);
+			case "unmute":
+				return mute({ ...chat, duration: null });
+			case "unread":
+				return markUnread(chat);
+			default:
+				return mute({ ...chat, duration: what });
+		}
+	};
+
+	const act = async (
+		{ id, readThrough }: Pick<ChatRow, "id" | "readThrough">,
+		what: Act
+	) => {
+		const by = ownerOf(mine);
+		if (!by) {
+			return;
+		}
+		if (what === "read") {
+			// As opening it does, so the same goes for what the other person is told.
+			if (readThrough) {
+				keepRead(mine, {
+					...readThrough,
+					conversationId: id,
+					queued: !connected,
+				});
+			}
+			return;
+		}
+		if (!canDo(what, connected)) {
+			toast(NEEDS_CONNECTION);
+			return;
+		}
+		if (what === "unread") {
+			// What they read here no longer hides it.
+			const read = readPointsNow().get(id);
+			if (read) {
+				dropRead(mine, read);
+			}
+		}
+		try {
+			await ask(what, id, by);
+		} catch {
+			toast(COPY.settings.failed.title, {
+				description: COPY.settings.failed.body,
+				variant: "danger",
+			});
+		}
+	};
+	return { act, connected };
+}

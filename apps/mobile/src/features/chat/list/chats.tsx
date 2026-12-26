@@ -6,13 +6,15 @@ import { PressScale } from "@/components/shared/press-scale";
 import { useClaimOfflineMessage } from "@/lib/connection/use-offline-claim";
 import { useMiniPlayerInset } from "@/lib/now-playing/now-playing-store";
 import { COPY } from "../copy";
+import { ArchivedRow } from "./archived-row";
+import { ChatItem } from "./chat-item";
 import { useChatListScreen } from "./chat-list-data";
-import { ChatRowView } from "./chat-row";
 import { type ChatRow, type Filter, listShown } from "./list-model";
 import { type Notice, Notices } from "./notices";
 import { ListSkeleton } from "./skeleton";
 import { UnreadBelow } from "./unread-below";
 import { useListScroll } from "./use-list-scroll";
+import { useOpenRow } from "./use-open-row";
 
 const ROW_ESTIMATE = 72;
 /** On iOS a row's worth of the list is behind the tab bar, which the saved chats don't have. */
@@ -49,6 +51,7 @@ export function Chats({
 		query,
 	});
 	const newest = rows[0]?.id;
+	const openRow = useOpenRow(rows.map(keyOf).join());
 	return (
 		// No view around the list: iOS collapses the large title only for a scroll view that comes
 		// first on the screen.
@@ -76,7 +79,13 @@ export function Chats({
 				}
 				ListHeaderComponent={
 					ready && filter === "all" && !searching ? (
-						<Notices others={notices} />
+						<>
+							<Notices others={notices} />
+							<ArchivedRow
+								count={state.archived ?? 0}
+								onPress={actions.openArchived}
+							/>
+						</>
 					) : null
 				}
 				// What they are reading stays where it is as chats move up past it. At the top they
@@ -87,9 +96,12 @@ export function Chats({
 				}}
 				ref={list}
 				renderItem={({ item }) => (
-					<ChatRowView
+					<ChatItem
+						connected={state.connected}
 						connecting={state.connecting}
-						onPress={() => actions.open(item.id)}
+						onAct={actions.act}
+						onOpen={actions.open}
+						openRow={openRow}
 						row={item}
 					/>
 				)}
@@ -97,6 +109,10 @@ export function Chats({
 				scrollToOverflowEnabled
 				viewabilityConfig={HALF_SEEN}
 				{...scroll}
+				onScrollBeginDrag={(event) => {
+					openRow.close();
+					scroll.onScrollBeginDrag(event);
+				}}
 			/>
 			<UnreadBelow
 				aboveTabs={!state.saved}

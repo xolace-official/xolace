@@ -35,6 +35,7 @@ function rowsOf(inbox: Row[], around: Partial<ChatListInput> = {}) {
 	});
 	return state.phase === "ready" ? state.rows : [];
 }
+const theirsSaid = (text: string) => message(4, false, text);
 const rowOf = (row: Row, around?: Partial<ChatListInput>) => {
 	const [shown] = rowsOf([row], around);
 	if (!shown) {
@@ -171,6 +172,21 @@ describe("what a row says", () => {
 	});
 });
 
+describe("the peek", () => {
+	it.each([
+		["theirs, whole", theirsSaid("One.\nTwo."), "them", "One.\nTwo."],
+		["your own", message(4, true, "Hi River"), "you", "Hi River"],
+		["an event", ACCEPTED, null, "River accepted the request"],
+	])("shows the last message on its side: %s", (_, lastItem, by, text) => {
+		expect(rowOf({ lastItem }).said).toEqual({ by, text });
+	});
+
+	it("shows what was said, not that they are typing", () => {
+		const typing = new Set([CHAT]);
+		expect(rowOf({}, { typing }).said.by).toBe("them");
+	});
+});
+
 describe("unread and muted", () => {
 	it.each([
 		[{ markedUnread: false, unread: 0 }, undefined],
@@ -202,6 +218,25 @@ describe("unread and muted", () => {
 		expect(rowOf({ mute }).muted).toBe(muted);
 	});
 
+	it("isn't unread once this phone has read theirs, though your own came last", () => {
+		const theirs = { itemId: message(3, false, "Now?").itemId, ordinal: 3 };
+		const row = {
+			lastItem: message(4, true, "Now is good."),
+			readThrough: theirs,
+			unread: 2,
+		};
+		const readTo = (ordinal: number) => ({
+			unsent: {
+				...UNSENT_HERE,
+				reads: new Map([
+					[CHAT, { ...theirs, conversationId: CHAT, ordinal, queued: true }],
+				]),
+			},
+		});
+		expect(rowOf(row, readTo(2)).unread?.count).toBe("2");
+		expect(rowOf(row, readTo(3)).unread).toBeUndefined();
+	});
+
 	it("tells a screen reader all that the row shows", () => {
 		const row = rowOf({ mute: {}, status: "resting", unread: 2 });
 		expect(spokenRow(row)).toBe(
@@ -224,6 +259,12 @@ describe("the order", () => {
 			"held",
 			"between",
 		]);
+	});
+
+	it("leaves the archived as the server has them: the last archived first", () => {
+		const newer = chat("newer", { lastItemAt: at(0, 21) });
+		const archived = rowsOf([chat("older"), newer], { archived: true });
+		expect(archived.map(({ id }) => id)).toEqual(["older", "newer"]);
 	});
 
 	it("brings up a chat as they send in it, before the server has it", () => {

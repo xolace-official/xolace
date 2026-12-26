@@ -5,7 +5,7 @@
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 import { type FunctionReference, getFunctionName } from "convex/server";
 import { act } from "react";
-import { beforeEach, onTestFinished, vi } from "vitest";
+import { afterAll, beforeEach, onTestFinished, vi } from "vitest";
 import { renderHook } from "@/lib/test/mount-hook";
 import type { ServerItem } from "../item-text";
 import { INBOX, message, NOW, THREAD } from "./fixtures";
@@ -18,6 +18,8 @@ export interface FakeFile {
 const phone = vi.hoisted(() => ({
 	/** When the key store gives the key out. */
 	accessible: undefined as string | undefined,
+	/** What they asked of the server besides sending and reading. */
+	acted: [] as Array<{ args: unknown; name: string }>,
 	/** The app's open database connections. */
 	connections: new Set<unknown>(),
 	files: new Map<string, unknown>(),
@@ -108,9 +110,14 @@ function answer(query: unknown, args: unknown) {
 				lastItem: items[0] ?? null,
 				lastItemAt: items[0]?.createdAt ?? 0,
 				lastItemRead: true,
+				readThrough: server.unread[thread.conversationId]
+					? { itemId: items[0]?.itemId, ordinal: items[0]?.ordinal }
+					: undefined,
 				revision: thread.revision,
 				unread: server.unread[thread.conversationId] ?? 0,
 			}));
+		case "archivedCount":
+			return { count: 0 };
 		case "items":
 			return {
 				isDone: (chat?.items.length ?? 0) <= (paginationOpts?.numItems ?? 0),
@@ -199,10 +206,17 @@ vi.mock("convex/react", async () => {
 	};
 	return {
 		useConvex: () => client,
-		useMutation: (mutation: FunctionReference<"mutation">) =>
-			({ markRead: phone.markRead, send: phone.send })[
-				getFunctionName(mutation).split(":")[1] ?? ""
-			] ?? vi.fn(),
+		useMutation: (mutation: FunctionReference<"mutation">) => {
+			const [, name = ""] = getFunctionName(mutation).split(":");
+			const ask = (args: unknown) => {
+				phone.acted.push({ args, name });
+				return Promise.resolve(null);
+			};
+			return (
+				{ markRead: phone.markRead, send: phone.send }[name] ??
+				Object.assign(ask, { withOptimisticUpdate: () => ask })
+			);
+		},
 		usePaginatedQuery: (
 			query: unknown,
 			args: unknown,
@@ -490,6 +504,8 @@ export async function launch(userId: string | null | undefined) {
 			await settle();
 		},
 		connect: async () => (await mounted(() => useChatList())).result().state,
+		/** Connect, for as long as they stay there. */
+		inConnect: () => mounted(() => useChatList()),
 		/** Whether the routes of the saved chats are open. */
 		linksOpen: async () => (await mounted(useSavedChatsOpen)).result(),
 		/** What the question before a sign-out goes by. */
@@ -581,6 +597,11 @@ export async function openedRiver() {
 	return app;
 }
 
+// The next file shares this worker's modules, and would get those that hold this phone's mocks.
+afterAll(() => {
+	vi.resetModules();
+});
+
 beforeEach(() => {
 	vi.resetAllMocks();
 	vi.useFakeTimers({
@@ -593,6 +614,7 @@ beforeEach(() => {
 	phone.files.clear();
 	phone.secure.clear();
 	phone.accessible = undefined;
+	phone.acted = [];
 	phone.connections.clear();
 	phone.keepsFiles = false;
 	phone.keyWaits = null;

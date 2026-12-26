@@ -1,0 +1,76 @@
+import { COPY } from "../copy";
+import type { ChatRow } from "./list-model";
+
+/** How long a mute lasts. `always`: until they turn it back on. */
+export const MUTES = ["hour", "eight_hours", "week", "always"] as const;
+export type MuteFor = (typeof MUTES)[number];
+
+/** What someone does with a chat in their own list. Nobody else in it is told. */
+export type Act =
+	| MuteFor
+	| "archive"
+	| "read"
+	| "unarchive"
+	| "unmute"
+	| "unread";
+
+/** What a menu of acts is for. `reading` is a row's: inside the chat they are reading it. */
+export type ActsOn = Pick<ChatRow, "archived" | "muted"> & {
+	reading?: Pick<ChatRow, "unread">;
+};
+
+export const archiveAct = ({ archived }: Pick<ChatRow, "archived">) =>
+	archived ? "unarchive" : "archive";
+export const readAct = ({ unread }: Pick<ChatRow, "unread">) =>
+	unread ? "read" : "unread";
+/** The button's, which has no room to ask for how long. */
+export const muteAct = ({ muted }: Pick<ChatRow, "muted">) =>
+	muted ? "unmute" : "always";
+
+/** Reading waits for a connection as it does in the thread. The rest is the server's to do. */
+export const canDo = (act: Act, connected: boolean) =>
+	connected || act === "read";
+
+/** Each on its own, where nothing opens inside a menu: Android's, and a screen reader's. */
+export function flatActs(chat: ActsOn): Act[] {
+	const mutes: readonly Act[] = chat.muted ? ["unmute"] : MUTES;
+	const reads: Act[] = chat.reading ? [readAct(chat.reading)] : [];
+	return [...reads, ...mutes, archiveAct(chat)];
+}
+
+const LABEL: Record<Act, string> = { ...COPY.acts, ...COPY.acts.whole };
+export const labelOf = (act: Act) => LABEL[act];
+
+/** The act buttons and menus show. A mute's button is its last choice. */
+export const ACT_ICON = {
+	always: { android: "notifications_off", ios: "bell.slash" },
+	archive: { android: "archive", ios: "archivebox" },
+	read: { android: "mark_chat_read", ios: "message" },
+	unarchive: { android: "unarchive", ios: "tray.and.arrow.up" },
+	unmute: { android: "notifications", ios: "bell" },
+	unread: { android: "mark_chat_unread", ios: "message.badge" },
+} as const;
+/** Beside the name of a muted chat. */
+export const MUTED_ICON = {
+	android: "notifications_off",
+	ios: "bell.slash.fill",
+} as const;
+export type IconAct = keyof typeof ACT_ICON;
+
+/** The acts to a screen reader, which can't swipe a row, nor hold it. */
+export const spokenActs = (chat: ActsOn, onAct: (act: Act) => void) => ({
+	accessibilityActions: flatActs(chat).map((act) => ({
+		label: labelOf(act),
+		name: act,
+	})),
+	onAccessibilityAction: ({
+		nativeEvent,
+	}: {
+		nativeEvent: { actionName: string };
+	}) => {
+		const act = flatActs(chat).find((name) => name === nativeEvent.actionName);
+		if (act) {
+			onAct(act);
+		}
+	},
+});

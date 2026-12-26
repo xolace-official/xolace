@@ -16,6 +16,7 @@ import { pathsIn } from "../paths";
 import { useTyping } from "../use-typing";
 import type { ChatListScreenData } from "./chat-list-data";
 import { chatListState } from "./list-model";
+import { useActs } from "./use-acts";
 
 /** `saved`: only what this phone has, from an offline cold start (`saved/`). */
 export function useChatList({ saved = false } = {}): ChatListScreenData {
@@ -26,6 +27,8 @@ export function useChatList({ saved = false } = {}): ChatListScreenData {
 	const whenLive = status?.live ? {} : "skip";
 	const inbox = useQuery(api.chat.reads.inbox, whenLive);
 	const xolacer = useQuery(api.xolacers.myProfile.standing, whenLive);
+	const archived = useQuery(api.chat.reads.archivedCount, whenLive)?.count;
+	const { act, connected } = useActs(saved);
 	const setActive = useMutation(api.xolacers.myProfile.setActive);
 	const cached = useCachedInbox();
 	const open = (inbox ?? []).filter((row) => row.status === "open");
@@ -39,12 +42,14 @@ export function useChatList({ saved = false } = {}): ChatListScreenData {
 	};
 	return {
 		actions: {
+			act,
 			editProfile: () => router.push("/xolacer-edit"),
 			open: (conversationId) =>
 				router.push({
 					params: { conversationId },
 					pathname: paths.thread,
 				}),
+			openArchived: () => router.push("/connect/archived"),
 			openHelp: () => router.push(paths.help),
 			seeProfile: () => {
 				if (xolacer) {
@@ -74,6 +79,8 @@ export function useChatList({ saved = false } = {}): ChatListScreenData {
 				typing,
 				unsent,
 			}),
+			archived,
+			connected,
 			connecting: needs !== undefined,
 			needs,
 			saved,

@@ -1,11 +1,14 @@
 import { createContext, type ReactNode, use } from "react";
-import type { ChatListState } from "./list-model";
+import type { Act } from "./acts";
+import type { ChatListState, ChatRow } from "./list-model";
 import { useChatList } from "./use-chat-list";
 
 export interface ChatListScreenData {
 	actions: {
+		act: (row: ChatRow, act: Act) => void;
 		editProfile: () => void;
 		open: (conversationId: string) => void;
+		openArchived: () => void;
 		openHelp: () => void;
 		seeProfile: () => void;
 		/** Whether new requests reach them. Their chats carry on. */
@@ -13,6 +16,10 @@ export interface ChatListScreenData {
 		setUpProfile: () => void;
 	};
 	state: ChatListState & {
+		/** How many they have archived. Absent until it is known. */
+		archived?: number;
+		/** The server can do its part of what they do with a chat (`canDo`). */
+		connected: boolean;
 		/** Xolace can't be reached. */
 		connecting: boolean;
 		/** Why what the server must do is greyed, while Xolace can't be reached. */
