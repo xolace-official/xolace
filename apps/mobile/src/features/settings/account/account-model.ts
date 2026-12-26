@@ -33,6 +33,12 @@ export function signInOf(providers: readonly string[]): SignIn {
 	return "email";
 }
 
+/** `unsent` is how many chat messages the sign-out would delete. */
+export const logOutBody = (unsent: number): string =>
+	[unsent > 0 ? C.alert.unsent(unsent) : C.alert.kept, C.alert.reminders].join(
+		" "
+	);
+
 export function nameError(kind: NameKind, draft: string): string {
 	const result =
 		kind === "space" ? validateSpaceName(draft) : validateDisplayName(draft);

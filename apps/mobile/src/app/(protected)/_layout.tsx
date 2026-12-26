@@ -5,8 +5,7 @@ import { useThemeColor } from "heroui-native";
 import { ReducedMotionConfig, ReduceMotion } from "react-native-reanimated";
 import { AppLockCover } from "@/features/app-lock/app-lock-cover";
 import { AppLockData, useAppLock } from "@/features/app-lock/app-lock-data";
-import { HelpData } from "@/features/care/help/help-data";
-import { HelpPanel } from "@/features/care/help/panel/help-panel";
+import { lockHelp } from "@/features/care/help/panel/lock-help";
 import { IconBadge } from "@/features/chat/badge/icon-badge";
 import {
 	useLaunchHold,
@@ -31,13 +30,6 @@ const SCREEN_OPTIONS = {
 	contentStyle: { backgroundColor: "transparent" },
 	headerShown: false,
 };
-
-/** Crisis help from the lock screen: drawn inside the lock's cover, never a route. */
-const lockHelp = (close: () => void) => (
-	<HelpData from="app_lock" says="inline">
-		<HelpPanel onClose={close} />
-	</HelpData>
-);
 
 /** A cold start with the lock on keeps the launch cover up until the setting is read. */
 function AppLockLaunchHold() {

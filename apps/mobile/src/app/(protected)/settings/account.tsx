@@ -1,3 +1,4 @@
+import { useUnsentCount } from "@/features/chat/outbox/use-unsent-count";
 import { AccountData } from "@/features/settings/account/account-data";
 import { AccountScreen } from "@/features/settings/account/account-screen";
 
@@ -9,7 +10,7 @@ const dev: DevTools | null = __DEV__
 
 export default function AccountRoute() {
 	return (
-		<AccountData>
+		<AccountData unsent={useUnsentCount()}>
 			<AccountScreen devTools={dev ? <dev.DevToolsSection /> : null} />
 		</AccountData>
 	);

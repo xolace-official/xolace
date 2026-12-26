@@ -7,6 +7,8 @@ import type { MountedList } from "./use-at-newest";
 import { useThread } from "./use-thread";
 
 export type ThreadScreenState = ThreadState & {
+	/** Under the name, while Xolace can't be reached. */
+	connection?: string;
 	/** There are earlier messages, which can't be asked for without a connection. */
 	cutShort: boolean;
 	/** The blocked message that is in the field to edit. */
@@ -65,15 +67,18 @@ export function ThreadProvider({
 export function ThreadData({
 	conversationId,
 	covered,
+	saved,
 	children,
 }: {
 	conversationId: string;
 	/** The launch cover is up, so nobody can read this yet. */
 	covered: boolean;
+	/** Only what this phone has, from an offline cold start. */
+	saved?: boolean;
 	children: ReactNode;
 }) {
 	return (
-		<ThreadProvider value={useThread(conversationId, covered)}>
+		<ThreadProvider value={useThread(conversationId, { covered, saved })}>
 			{children}
 		</ThreadProvider>
 	);

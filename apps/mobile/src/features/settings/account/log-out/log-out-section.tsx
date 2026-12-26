@@ -4,6 +4,7 @@ import { TileRow } from "@/components/settings-kit/tile-row";
 import { AppText } from "@/components/shared/app-text";
 import { ConfirmationDialog } from "@/components/shared/confirmation-dialog";
 import { useAccountScreen } from "@/features/settings/account/account-data";
+import { logOutBody } from "@/features/settings/account/account-model";
 import { ACCOUNT_COPY as C } from "@/features/settings/account/copy";
 import { playSoftPress } from "@/lib/haptics";
 
@@ -39,7 +40,7 @@ export function LogOutSection() {
 			</Footnote>
 			<ConfirmationDialog
 				confirmLabel={C.alert.ok}
-				description={C.alert.body}
+				description={logOutBody(state.unsent)}
 				isDestructive
 				isOpen={state.logOutOpen}
 				onConfirm={actions.logOut}

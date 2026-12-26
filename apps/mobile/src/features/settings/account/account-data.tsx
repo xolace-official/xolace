@@ -31,6 +31,8 @@ export interface Account {
 		restoring: boolean;
 		dialog: NameDraft | null;
 		logOutOpen: boolean;
+		/** Chat messages that haven't sent, which a sign-out deletes. */
+		unsent: number;
 	};
 }
 
@@ -46,8 +48,17 @@ export function AccountProvider({
 	return <AccountContext value={value}>{children}</AccountContext>;
 }
 
-export function AccountData({ children }: { children: ReactNode }) {
-	return <AccountProvider value={useAccount()}>{children}</AccountProvider>;
+export function AccountData({
+	unsent,
+	children,
+}: {
+	/** Chat's, composed by the route. */
+	unsent: number;
+	children: ReactNode;
+}) {
+	return (
+		<AccountProvider value={useAccount(unsent)}>{children}</AccountProvider>
+	);
 }
 
 export function useAccountScreen(): Account {

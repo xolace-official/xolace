@@ -163,6 +163,7 @@ export function usePrivacy(
 			policyOpen,
 			readReceipts: readReceipts && {
 				disabled: readReceipts.disabled,
+				needs: readReceipts.needs,
 				on: readReceipts.on,
 			},
 			receiveLetters: letters ? letters.on : null,

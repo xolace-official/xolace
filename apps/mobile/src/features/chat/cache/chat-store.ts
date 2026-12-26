@@ -1,6 +1,11 @@
 import { useState } from "react";
 import { create, type StoreApi, type UseBoundStore } from "zustand";
-import { type ChatDb, deleteChatDb, openChatDb } from "./chat-db";
+import {
+	type ChatDb,
+	deleteChatDb,
+	lastChatOwner,
+	openChatDb,
+} from "./chat-db";
 
 /**
  * What this phone keeps of the signed-in person's chats, and whose it is. Screens read it from
@@ -20,8 +25,13 @@ interface Part {
 }
 const parts: Part[] = [];
 
-/** Whose chats these are. Undefined until Clerk has said who is signed in. */
-let owner: string | null | undefined;
+/**
+ * Whose chats these are. Undefined until Clerk has said who is signed in, or, where it can't, the
+ * last person's chats have been asked for (`openLastChats`).
+ */
+const useOwner = create<{ is: string | null | undefined }>(() => ({
+	is: undefined,
+}));
 /** Goes up as the signed-in person changes: what an earlier one was still writing is dropped. */
 let generation = 0;
 let database: ChatDb | null = null;
@@ -46,22 +56,40 @@ export function useChatGeneration(): number {
 
 /** Whose chats this generation writes to, or null once they are someone else's. */
 export const ownerOf = (mine: number): string | null =>
-	(mine === generation && owner) || null;
+	(mine === generation && useOwner.getState().is) || null;
+
+/** Whose chats these are, where the app must ask it is them (the app lock). */
+export const useChatOwner = () => useOwner(({ is }) => is ?? null);
 
 /**
  * The person signed in on this phone, or null for none. What is kept of anyone else's chats goes.
  * `opened` rejects when theirs can't be kept past this run, and `wiped` as the wipe does.
  */
 export function followChatOwner(userId: string | null) {
+	const owner = useOwner.getState().is;
 	if (userId === owner) {
 		return { opened: settled, wiped: settled };
 	}
 	const wiped = userId === null || owner ? resetChatLocalData() : settled;
-	owner = userId;
+	useOwner.setState({ is: userId });
 	return {
 		opened: userId === null ? settled : load(userId, generation),
 		wiped,
 	};
+}
+
+/**
+ * Opens the chats of the last person signed in on this phone, while Clerk can't load to say who is
+ * (an offline cold start). They are the last person's because every sign-out this phone sees
+ * deletes them. What it can't see is a session ended from elsewhere: those chats stay readable
+ * here until it next connects. The owner accepted that on #1304, with the app lock in front
+ * (`saved/`). Once Clerk does say, `followChatOwner` goes on with them or deletes them.
+ */
+export async function openLastChats(): Promise<void> {
+	const last = await lastChatOwner();
+	if (last && useOwner.getState().is === undefined) {
+		await followChatOwner(last).opened;
+	}
 }
 
 /**
@@ -71,7 +99,7 @@ export function followChatOwner(userId: string | null) {
  */
 function resetChatLocalData(): Promise<void> {
 	generation += 1;
-	owner = null;
+	useOwner.setState({ is: null });
 	useOpening.setState(false, true);
 	for (const part of parts) {
 		part.reset();
@@ -104,7 +132,7 @@ function save() {
 	const saved = after(async () => {
 		saving = false;
 		const db = database;
-		const whose = owner;
+		const whose = useOwner.getState().is;
 		if (db && whose) {
 			// One that fails, on a full disk, say, doesn't stop the other. The next change writes it.
 			await Promise.allSettled(parts.map((part) => part.save(db, whose)));

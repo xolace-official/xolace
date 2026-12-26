@@ -2,7 +2,7 @@ import { api } from "@xolace/backend/api";
 import { useMutation, useQuery } from "convex/react";
 import { useState } from "react";
 import { toast } from "@/components/shared/toast";
-import { useCantReachXolace } from "@/lib/connection/use-connection";
+import { useNeedsConnection } from "@/lib/connection/use-needs-connection";
 import { COPY } from "../copy";
 import { CHAT_V1_MOUNTED } from "../mounted";
 
@@ -18,13 +18,15 @@ export function useReadReceipts() {
 		CHAT_V1_MOUNTED && status?.live ? {} : "skip"
 	);
 	const save = useMutation(api.chat.settings.setReadReceipts);
-	const cantReach = useCantReachXolace();
+	const needs = useNeedsConnection();
+	const cantReach = needs !== undefined;
 	const [picked, setPicked] = useState<boolean | null>(null);
 	if (!settings) {
 		return null;
 	}
 	return {
 		disabled: cantReach || picked !== null,
+		needs,
 		on: cantReach ? settings.readReceipts : (picked ?? settings.readReceipts),
 		set: async (on: boolean) => {
 			setPicked(on);

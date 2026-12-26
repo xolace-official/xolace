@@ -56,7 +56,7 @@ function useSignOut() {
 	};
 }
 
-export function useAccount(): Account {
+export function useAccount(unsent: number): Account {
 	const { user } = useUser();
 	const preferences = useQuery(api.preferences.get);
 	const summary = useStableQuery(api.profile.getSummary, {
@@ -182,6 +182,7 @@ export function useAccount(): Account {
 				? signInOf(user.externalAccounts.map((a) => a.provider ?? ""))
 				: undefined,
 			space,
+			unsent,
 		},
 	};
 }

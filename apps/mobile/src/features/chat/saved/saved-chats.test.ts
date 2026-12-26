@@ -1,0 +1,158 @@
+/**
+ * An offline cold start: Clerk can't say who is signed in, and the chats this phone has can still
+ * be opened (`dev/phone.ts`).
+ */
+import { expect, it } from "vitest";
+import {
+	arrives,
+	launch,
+	ME,
+	offlineAs,
+	openedRiver,
+	pass,
+	phone,
+	SOMEONE_ELSE,
+	server,
+	settle,
+} from "../dev/phone";
+
+const DAY_MS = 24 * 60 * 60_000;
+
+/** They had River's chat open, and the app starts where nothing can be reached. */
+async function startsOffline() {
+	await openedRiver();
+	const app = await offlineAs();
+	return { app, message: await app.cantReach() };
+}
+
+type Screen = Awaited<
+	ReturnType<Awaited<ReturnType<typeof startsOffline>>["message"]["open"]>
+>;
+const textsOf = (screen: Screen) => {
+	const { state } = screen.result();
+	return state.phase === "ready"
+		? state.rows.flatMap((row) => (row.kind === "message" ? [row.text] : []))
+		: state.phase;
+};
+
+it("offers the last person's chats, as this phone has them", async () => {
+	const { message } = await startsOffline();
+	expect(message.offers()).toBe(true);
+	const list = (await message.openList()).result().state;
+	expect(list.title).toBe("Connecting…");
+	expect(list.phase === "ready" && list.rows.map(({ name }) => name)).toEqual([
+		"Ash",
+		"River",
+	]);
+	expect(textsOf(await message.open("river"))).toEqual(["Hi.", "Now is good."]);
+});
+
+it("offers nothing where nobody has had a chat", async () => {
+	const app = await offlineAs();
+	expect((await app.cantReach()).offers()).toBe(false);
+});
+
+it("offers nothing once they have signed out", async () => {
+	const app = await openedRiver();
+	await app.signedInAs(null);
+	const next = await offlineAs();
+	expect((await next.cantReach()).offers()).toBe(false);
+});
+
+it("offers nothing until the phone gives out the key", async () => {
+	await openedRiver();
+	phone.secureLocked = true;
+	const app = await offlineAs();
+	expect((await app.cantReach()).offers()).toBe(false);
+});
+
+it("sends what they wrote only once they are signed in again", async () => {
+	const { app, message } = await startsOffline();
+	const thread = await message.open("river");
+	thread.result().actions.send("Are you there?");
+	await settle();
+	expect(textsOf(thread)).toContain("Are you there?");
+
+	// Xolace can be reached, but nobody has said yet who this is.
+	await app.comesBack(thread);
+	expect(server.given).toEqual([]);
+
+	await app.signedInAs(ME);
+	await app.reopened();
+	expect(server.given).toMatchObject([
+		{ clerkUserId: ME, text: "Are you there?" },
+	]);
+});
+
+it("deletes it all, unsent, when someone else turns out to be signed in", async () => {
+	const { app, message } = await startsOffline();
+	const thread = await message.open("river");
+	thread.result().actions.send("For River only.");
+	await settle();
+
+	await app.comesBack(thread);
+	await app.signedInAs(SOMEONE_ELSE);
+	thread.rerender(null);
+	expect(textsOf(thread)).toBe("loading");
+	expect(message.offers()).toBe(false);
+	await app.reopened();
+	expect(server.given).toEqual([]);
+	expect(phone.routes).toEqual([]);
+});
+
+it("asks the server for nothing, even as it comes back", async () => {
+	const { app, message } = await startsOffline();
+	const thread = await message.open("river");
+	arrives("river", "Newer, for whoever is signed in.");
+	// Nothing they could ask has an answer without a session. This one would show.
+	server.live = false;
+	await app.comesBack(thread);
+	expect(textsOf(thread)).toEqual(["Hi.", "Now is good."]);
+});
+
+it("asks before it sends one that has waited a day", async () => {
+	const { app, message } = await startsOffline();
+	const thread = await message.open("river");
+	thread.result().actions.send("Tonight?");
+	await settle();
+	await pass(DAY_MS);
+	const { state } = thread.result();
+	const last = state.phase === "ready" ? state.rows.at(-1) : undefined;
+	expect(last).toMatchObject({
+		notSent: "tap to send",
+		text: "Tonight?",
+	});
+
+	await app.comesBack(thread);
+	await app.signedInAs(ME);
+	await app.reopened();
+	expect(server.given).toEqual([]);
+});
+
+it("goes back to the chat they were in once they are signed in", async () => {
+	const { app, message } = await startsOffline();
+	await message.open("river");
+	await app.signedInAs(ME);
+	await app.reopened();
+	expect(phone.routes).toEqual([
+		{ params: { conversationId: "river" }, pathname: "/chat/[conversationId]" },
+	]);
+	// Only the once.
+	await app.reopened();
+	expect(phone.routes).toHaveLength(1);
+});
+
+it("goes nowhere by itself if they had left their chats", async () => {
+	const { app, message } = await startsOffline();
+	(await message.open("river")).unmount();
+	await app.cantReach();
+	await app.signedInAs(ME);
+	await app.reopened();
+	expect(phone.routes).toEqual([]);
+});
+
+it("changes nothing for someone Clerk knows", async () => {
+	await openedRiver();
+	const app = await launch(ME);
+	expect((await app.cantReach()).offers()).toBe(true);
+});

@@ -1,4 +1,5 @@
 import { useRouter } from "expo-router";
+import type { ReactNode } from "react";
 import { View } from "react-native";
 import { AppText } from "@/components/shared/app-text";
 import { CantLoad } from "@/components/shared/loading";
@@ -13,12 +14,18 @@ import { useLaunchHold } from "./launch-store";
  * this right now." in place of the spinner, with a way to the bundled crisis resources. It still
  * holds the cover like the spinner did; the root gate moves on by itself when Xolace is back.
  */
-export function CantReachHold() {
+export function CantReachHold({
+	children,
+}: {
+	/** What can still be opened, over the way to crisis resources. */
+	children?: ReactNode;
+}) {
 	useLaunchHold(true, "gate");
 	const router = useRouter();
 	return (
 		<View className="flex-1 items-center justify-center bg-background">
 			<CantLoad className="items-center">
+				{children}
 				<PressScale
 					accessibilityHint={LAUNCH_COPY.needHelpHint}
 					accessibilityLabel={LAUNCH_COPY.needHelp}

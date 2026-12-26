@@ -33,6 +33,8 @@ const phone = vi.hoisted(() => ({
 	opening: null as Array<() => void> | null,
 	os: "ios",
 	report: vi.fn(),
+	/** Where the app went by itself. */
+	routes: [] as unknown[],
 	secure: new Map<string, string>(),
 	/** Before it is first unlocked after a restart. */
 	secureLocked: false,
@@ -336,8 +338,20 @@ vi.mock("react-native", () => ({
 }));
 vi.mock("expo-clipboard", () => ({ setStringAsync: vi.fn() }));
 vi.mock("expo-router/react-navigation", () => ({ useIsFocused: () => true }));
-vi.mock("@/lib/navigation-gate", () => ({ useNavigationHeld: () => false }));
-vi.mock("expo-router", () => ({ useRouter: () => ({ push: vi.fn() }) }));
+vi.mock("@/lib/navigation-gate", () => ({
+	sendRoute: ({ href }: { href: unknown }) => phone.routes.push(href),
+	useNavigationHeld: () => false,
+}));
+vi.mock("expo-router", async () => {
+	const { useEffect } = await import("react");
+	return {
+		useFocusEffect: (cameToFront: () => void) => {
+			// biome-ignore lint/plugin/no-unreasoned-effect: only as it mounts, since the last to is the one in front.
+			useEffect(cameToFront, []);
+		},
+		useRouter: () => ({ push: vi.fn() }),
+	};
+});
 vi.mock("posthog-react-native", () => ({
 	usePostHog: () => ({ capture: vi.fn() }),
 }));
@@ -345,11 +359,9 @@ vi.mock("@/components/shared/toast", () => ({ toast: vi.fn() }));
 vi.mock("@/lib/haptics", () => ({ tap: phone.tap }));
 vi.mock("@/lib/announce", () => ({ announce: vi.fn() }));
 vi.mock("@/lib/connection/use-connection", () => ({
-	useCantReachXolace: () => !server.online && phone.notices === "all",
-	useConnected: () =>
-		phone.notices === "nothing" ||
-		(server.online && phone.notices !== "not connected"),
-	useOffline: () => !server.online && phone.notices === "all",
+	useCantReachXolace: () => !server.online && phone.noticesOffline,
+	useReach: () =>
+		!server.online && phone.noticesOffline ? "offline" : "reachable",
 }));
 vi.mock("@/lib/convex/use-query-now", () => ({
 	MINUTE_MS: 60_000,
@@ -375,8 +387,11 @@ export const pass = (ms: number) =>
 export const settle = () =>
 	act(() => new Promise<void>((resolve) => setImmediate(resolve)));
 
-/** Starts the app for this person, or signed out. Files and keys are as the last run left them. */
-export async function launch(userId: string | null) {
+/**
+ * Starts the app for this person, signed out (null), or where Clerk can't say (undefined). Files
+ * and keys are as the last run left them.
+ */
+export async function launch(userId: string | null | undefined) {
 	vi.resetModules();
 	// What the last run had open closed with it.
 	phone.connections.clear();
@@ -386,6 +401,11 @@ export async function launch(userId: string | null) {
 	const { useReadPoints } = await import("../outbox/use-read-points");
 	const { useChatList } = await import("../list/use-chat-list");
 	const { useThread } = await import("../thread/use-thread");
+	const { useUnsentCount } = await import("../outbox/use-unsent-count");
+	const { useSavedChats, useSavedHost } = await import(
+		"../saved/use-saved-chats"
+	);
+	const { useReopen, useSavedPlace } = await import("../saved/place");
 
 	const root = renderHook(useChatLocalData, userId);
 	onTestFinished(root.unmount);
@@ -394,8 +414,9 @@ export async function launch(userId: string | null) {
 			useCatchUp();
 			useOutbox();
 			useReadPoints();
+			useReopen();
 		}, null);
-	let host = userId === null ? null : mountHost();
+	let host = userId ? mountHost() : null;
 	onTestFinished(() => host?.unmount());
 	await settle();
 	const mounted = async <R>(hook: () => R) => {
@@ -405,6 +426,30 @@ export async function launch(userId: string | null) {
 		return screen;
 	};
 	return {
+		/** The message that Xolace can't be reached, and what opens from it. */
+		cantReach: async () => {
+			const gate = await mounted(() => {
+				useSavedPlace(null);
+				return useSavedChats();
+			});
+			return {
+				offers: gate.result,
+				open: async (id: string) => {
+					await mounted(useSavedHost);
+					return mounted(() => {
+						useSavedPlace({ conversationId: id });
+						return useThread(id, { saved: true });
+					});
+				},
+				openList: async () => {
+					await mounted(useSavedHost);
+					return mounted(() => {
+						useSavedPlace({});
+						return useChatList({ saved: true });
+					});
+				},
+			};
+		},
 		/** Xolace can be reached again: Convex sends what it held, and the screens hear. */
 		comesBack: async (...screens: Array<{ rerender: (p: null) => void }>) => {
 			server.online = true;
@@ -417,7 +462,7 @@ export async function launch(userId: string | null) {
 			}
 			await settle();
 		},
-		connect: async () => (await mounted(useChatList)).result().state,
+		connect: async () => (await mounted(() => useChatList())).result().state,
 		open: (id: string) => mounted(() => useThread(id)),
 		/** The server has taken a new session's token: the root gate mounts everything anew. */
 		reopened: async () => {
@@ -425,10 +470,12 @@ export async function launch(userId: string | null) {
 			host = mountHost();
 			await settle();
 		},
-		signedInAs: async (next: string | null) => {
+		signedInAs: async (next: string | null | undefined) => {
 			root.rerender(next);
 			await settle();
 		},
+		/** How many messages the question before a sign-out counts. */
+		unsent: async () => (await mounted(useUnsentCount)).result(),
 		/** The server's news reaches what is mounted. */
 		update: async () => {
 			host?.rerender(null);
@@ -501,6 +548,7 @@ beforeEach(() => {
 	phone.secureLocked = false;
 	phone.sqlcipher = true;
 	phone.os = "ios";
+	phone.routes = [];
 	phone.markRead.mockImplementation(mutate(() => null));
 	phone.send.mockImplementation(mutate(take));
 	server.given = [];
@@ -522,7 +570,7 @@ beforeEach(() => {
 export const leftBehind = () => [...phone.files.keys(), ...phone.secure.keys()];
 
 /** The app closes, and opens where nothing can be reached. */
-export async function offlineAs(userId: string) {
+export async function offlineAs(userId?: string) {
 	server.online = false;
 	return await launch(userId);
 }

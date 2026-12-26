@@ -58,6 +58,10 @@ export async function openChatDb(
 	return unlock(key, read);
 }
 
+/** Whose chats this phone has, if anyone's. It rejects while the key store gives nothing out. */
+export const lastChatOwner = async (): Promise<string | undefined> =>
+	(await readLock())?.owner;
+
 /**
  * Deletes the key, then the database, which nothing can open once the key is gone: a wipe cut
  * short there leaves nothing to read. Close the database first.

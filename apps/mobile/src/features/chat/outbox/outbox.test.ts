@@ -438,3 +438,19 @@ it("is written before the phone has read what waits, and sends after that", asyn
 	await settle();
 	expect(given()).toEqual(["one"]);
 });
+
+describe("the count before a sign-out", () => {
+	it("has each message that could still send", async () => {
+		const { app } = await wroteOffline("One", "Two");
+		expect(await app.unsent()).toBe(2);
+		await pass(DAY);
+		expect(await app.unsent()).toBe(2);
+	});
+
+	it("leaves out one the server refused for good", async () => {
+		const { app } = await wroteOffline("One", "Two");
+		refuse("Two", "ended");
+		await app.comesBack();
+		expect(await app.unsent()).toBe(0);
+	});
+});

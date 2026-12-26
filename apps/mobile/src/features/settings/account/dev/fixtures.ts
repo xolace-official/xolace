@@ -26,6 +26,7 @@ export const ACCOUNT_PLUS: Account["state"] = {
 	restoring: false,
 	signIn: "apple",
 	space: null,
+	unsent: 0,
 };
 
 export const ACCOUNT_NAME_DIALOG: Account["state"] = {
@@ -43,6 +44,11 @@ export const ACCOUNT_SPACE_ERROR: Account["state"] = {
 export const ACCOUNT_LOGOUT_ALERT: Account["state"] = {
 	...ACCOUNT_PLUS,
 	logOutOpen: true,
+};
+
+export const ACCOUNT_LOGOUT_UNSENT: Account["state"] = {
+	...ACCOUNT_LOGOUT_ALERT,
+	unsent: 2,
 };
 
 export const ACCOUNT_FREE_GOOGLE: Account["state"] = {

@@ -79,6 +79,11 @@ export const PRIVACY_CHAT: State = {
 	readReceipts: { disabled: false, on: true },
 };
 
+export const PRIVACY_CHAT_OFFLINE: State = {
+	...PRIVACY_TOP,
+	readReceipts: { disabled: true, needs: "Needs a connection", on: true },
+};
+
 export const PRIVACY_6_MONTHS: State = {
 	...PRIVACY_TOP,
 	retention: "6_months",

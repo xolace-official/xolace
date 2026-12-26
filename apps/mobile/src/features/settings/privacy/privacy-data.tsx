@@ -21,6 +21,8 @@ export interface AppLockSwitch {
 export type ReadReceiptsSwitch = {
 	/** Being saved, or Xolace can't be reached. */
 	disabled: boolean;
+	/** Why it is greyed, when it needs the server. */
+	needs?: string;
 	on: boolean;
 	set: (on: boolean) => void;
 } | null;
@@ -58,7 +60,7 @@ export interface Privacy {
 		guessesToCheck: number | undefined;
 		share: boolean;
 		suggest: boolean;
-		readReceipts: { disabled: boolean; on: boolean } | null;
+		readReceipts: { disabled: boolean; needs?: string; on: boolean } | null;
 		receiveLetters: boolean | null;
 		retention: Retention;
 		pending: Retention | null;

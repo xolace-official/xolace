@@ -126,8 +126,12 @@ vi.mock("@/lib/haptics", () => ({ tap: phone.tap }));
 vi.mock("@/lib/announce", () => ({ announce: phone.announce }));
 vi.mock("@/lib/connection/use-connection", () => ({
 	useCantReachXolace: () => phone.offline || phone.cantReach,
-	useConnected: () => !(phone.offline || phone.cantReach),
-	useOffline: () => phone.offline,
+	useReach: () => {
+		if (phone.offline) {
+			return "offline";
+		}
+		return phone.cantReach ? "cant_reach" : "reachable";
+	},
 }));
 vi.mock("@/lib/convex/use-query-now", () => ({
 	MINUTE_MS: 60_000,
@@ -455,6 +459,19 @@ describe("a message being checked", () => {
 		expect(becomes(thread, "released")?.onItsWay).toBeUndefined();
 		becomes(thread, "released");
 		expect(phone.tap).toHaveBeenCalledOnce();
+	});
+
+	it("says what it waits for under the name while Xolace can't be reached", () => {
+		const thread = open();
+		const connection = () => {
+			thread.rerender("conversation");
+			return thread.result().state.connection;
+		};
+		expect(connection()).toBeUndefined();
+		phone.cantReach = true;
+		expect(connection()).toBe("Connecting…");
+		phone.offline = true;
+		expect(connection()).toBe("Waiting for network…");
 	});
 
 	it("waits to send while the phone is offline", async () => {
@@ -961,7 +978,7 @@ describe("reading", () => {
 	it("waits for the launch cover to leave", () => {
 		mountHosts();
 		const thread = renderHook(
-			(covered: boolean) => useThread("conversation", covered),
+			(covered: boolean) => useThread("conversation", { covered }),
 			true as boolean
 		);
 		expect(readThrough()).toEqual([]);

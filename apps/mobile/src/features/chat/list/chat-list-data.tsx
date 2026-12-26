@@ -7,7 +7,8 @@ export interface ChatListScreenData {
 		open: (conversationId: string) => void;
 		openHelp: () => void;
 	};
-	state: ChatListState;
+	/** `title` is the screen's. */
+	state: ChatListState & { title: string };
 }
 
 const Context = createContext<ChatListScreenData | null>(null);
@@ -22,8 +23,19 @@ export function ChatListProvider({
 	return <Context value={value}>{children}</Context>;
 }
 
-export function ChatListData({ children }: { children: ReactNode }) {
-	return <ChatListProvider value={useChatList()}>{children}</ChatListProvider>;
+export function ChatListData({
+	saved,
+	children,
+}: {
+	/** Only what this phone has, from an offline cold start. */
+	saved?: boolean;
+	children: ReactNode;
+}) {
+	return (
+		<ChatListProvider value={useChatList({ saved })}>
+			{children}
+		</ChatListProvider>
+	);
 }
 
 export function useChatListScreen(): ChatListScreenData {
