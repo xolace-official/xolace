@@ -1,28 +1,33 @@
 // @vitest-environment edge-runtime
+import { register as registerRateLimiter } from "@convex-dev/rate-limiter/test";
 import type { FunctionReturnType } from "convex/server";
+import type { ConvexError } from "convex/values";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
-import { openChat } from "../test/fixtures.helpers";
+import { openChat as openPlainChat } from "../test/fixtures.helpers";
 import type { SeededUser } from "../test/harness.helpers";
 import { aggregatesMock } from "../test/mocks.helpers";
 import { blockMessage, messageById, releaseMessage } from "./core/delivery";
 import { givePrivateCard } from "./core/timeline";
 
 vi.mock("../lib/aggregates", () => aggregatesMock());
-// The eager glob below loads the modules before this file's own imports are ready.
-vi.mock("../lib/rateLimits", async () =>
-	(await import("../test/mocks.helpers")).rateLimiterMock()
-);
 // A sent message stays held for its check.
 vi.mock("./moderation/check", async (original) => ({
 	...(await original<typeof import("./moderation/check")>()),
 	startCheck: () => Promise.resolve(),
 }));
 
-type Chat = Awaited<ReturnType<typeof openChat>>;
+type Chat = Awaited<ReturnType<typeof openPlainChat>>;
 type ItemsPage = FunctionReturnType<typeof api.chat.reads.items>;
+
+/** An open chat whose sends count against the real limits: they mustn't tell anything either. */
+async function openChat() {
+	const chat = await openPlainChat();
+	registerRateLimiter(chat.root);
+	return chat;
+}
 
 /** The whole timeline as it is served, page by page. */
 async function pagesOf(
@@ -100,6 +105,19 @@ function sendAs(who: SeededUser, { conversationId }: Chat) {
 const write = async (who: SeededUser, chat: Chat) =>
 	(await sendAs(who, chat)).itemId;
 
+/** What each send answers, up to and with the refusal for sending too fast. */
+async function sendUntilRefused(who: SeededUser, chat: Chat) {
+	const answers: unknown[] = [];
+	for (let sent = 0; sent < 100; sent++) {
+		try {
+			answers.push(await sendAs(who, chat));
+		} catch (error) {
+			return [...answers, (error as ConvexError<{ code: string }>).data];
+		}
+	}
+	throw new Error("Nothing refused a hundred sends");
+}
+
 const release = ({ root }: Chat, itemId: Id<"chat_items">) =>
 	root.run((ctx) => releaseMessage(ctx, itemId, Date.now()));
 
@@ -151,6 +169,12 @@ const KEPT_FROM_OTHERS: Record<string, (chat: Chat) => Promise<unknown>> = {
 		await giveCard(chat, page[0]?.itemId as Id<"chat_items">);
 	},
 	"a held message": (chat) => write(chat.seeker, chat),
+	"all the blocked messages one person may send": async (chat) => {
+		for (let sent = 0; sent < 18; sent++) {
+			const itemId = await write(chat.seeker, chat);
+			await chat.root.run((ctx) => blockMessage(ctx, itemId, "threat"));
+		}
+	},
 };
 
 const giveCard = ({ root, seeker }: Chat, itemId: Id<"chat_items">) =>
@@ -227,7 +251,12 @@ describe("what the other person's phone is told", () => {
 				const next = await toldTo(xolacer, chat);
 				const answer = await sendAs(xolacer, chat);
 				await release(chat, answer.itemId);
-				return withoutIdsAndTimes([next, answer, await toldTo(xolacer, chat)]);
+				return withoutIdsAndTimes([
+					next,
+					answer,
+					await toldTo(xolacer, chat),
+					await sendUntilRefused(xolacer, chat),
+				]);
 			};
 			expect(await goesOn(KEPT_FROM_OTHERS[kept])).toEqual(await goesOn());
 		}

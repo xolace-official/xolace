@@ -314,14 +314,10 @@ describe("sending too fast", () => {
 		await send(chat.xolacer, chat);
 	});
 
-	it("refuses everyone once a chat has had 30 in a minute", async () => {
+	it("takes nothing from the other person's share", async () => {
 		const chat = await openChat();
 		await sendUntilRefused(chat.seeker, chat);
-		expect((await sendUntilRefused(chat.xolacer, chat)).sent).toBe(10);
-		expect(logged).toHaveBeenLastCalledWith(
-			"[chat] send refused",
-			expect.objectContaining({ limit: "chatConversationSends" })
-		);
+		expect((await sendUntilRefused(chat.xolacer, chat)).sent).toBe(20);
 	});
 
 	it("still answers a retry of a message that went through", async () => {
