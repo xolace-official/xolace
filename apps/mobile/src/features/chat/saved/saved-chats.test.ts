@@ -173,7 +173,25 @@ it("goes back to the chat they were in once they are signed in", async () => {
 	]);
 	// Only the once.
 	await app.reopened();
-	expect(phone.routes).toHaveLength(1);
+	expect(phone.routes).toEqual([]);
+});
+
+it("leaves them where a link took them instead", async () => {
+	const { app, message } = await startsOffline();
+	await message.open("river");
+	await app.signedInAs(ME);
+	await app.reopened("/kits/calm");
+	expect(phone.routes).toEqual([]);
+	await app.reopened();
+	expect(phone.routes).toEqual([]);
+});
+
+it("goes back to the list if that was open", async () => {
+	const { app, message } = await startsOffline();
+	await message.openList();
+	await app.signedInAs(ME);
+	await app.reopened();
+	expect(phone.routes).toEqual(["/connect"]);
 });
 
 it("goes nowhere by itself if they had left their chats", async () => {

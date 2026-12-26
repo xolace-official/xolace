@@ -437,7 +437,8 @@ _Avoid_: ban (that is Xolace's action, not a user's)
 **blocked message**:
 A message the check before delivery stopped, so only its author ever sees it, with the
 reason and Edit. Nobody blocked anybody: a **block** is between two people.
-_Avoid_: not sent (that one the server refused, and never kept)
+_Avoid_: not sent (that one the server never kept: it refused it, or the message waited on
+the phone too long to go by itself)
 
 ### On the device
 

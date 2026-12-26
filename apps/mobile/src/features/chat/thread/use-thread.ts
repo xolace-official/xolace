@@ -6,7 +6,7 @@ import { useRouter } from "expo-router";
 import { useState } from "react";
 import { Linking, Platform } from "react-native";
 import { toast } from "@/components/shared/toast";
-import { useReach } from "@/lib/connection/use-connection";
+import { useConnected, useReach } from "@/lib/connection/use-connection";
 import { MINUTE_MS, useQueryNow } from "@/lib/convex/use-query-now";
 import { useStableQuery } from "@/lib/convex/use-stable-query";
 import { useLocalNow } from "@/lib/day-clock";
@@ -60,6 +60,7 @@ export function useThread(
 	const router = useRouter();
 	const mine = useChatGeneration();
 	const reach = useReach();
+	const connected = useConnected();
 	const offline = reach === "offline";
 	const cantReach = saved || reach !== "reachable";
 	const status = useQuery(api.chat.reads.status, saved ? "skip" : {});
@@ -95,7 +96,7 @@ export function useThread(
 			itemId: read,
 			ordinal: shown?.find(({ itemId }) => itemId === read)?.ordinal,
 		},
-		!connected,
+		saved || !connected,
 		covered
 	);
 	const typing = useTyping(conversationId ? [conversationId] : []);

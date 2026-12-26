@@ -1,5 +1,6 @@
-import { useFocusEffect } from "expo-router";
+import { useFocusEffect, usePathname } from "expo-router";
 import { useCallback, useEffect } from "react";
+import { LANDING } from "@/lib/landing";
 import { sendRoute } from "@/lib/navigation-gate";
 import { ownerOf, useChatGeneration } from "../cache/chat-store";
 import { pathsIn } from "../paths";
@@ -23,13 +24,30 @@ export function useSavedPlace(at: { conversationId?: string } | null) {
 	);
 }
 
-/** For the signed-in app: opens what was open, if it was this person's, after any app lock. */
+/**
+ * Not in the hook below: the React Compiler takes a module's variable for a constant, and would
+ * read `place` again after it is emptied.
+ */
+function takePlace() {
+	const last = place;
+	place = null;
+	return last;
+}
+
+/**
+ * For the signed-in app: opens what was open, if it was this person's, after any app lock. It waits
+ * for Today, because the first screen's `dismissTo` takes away anything opened before it. Someone a
+ * link took elsewhere stays there.
+ */
 export function useReopen() {
-	// biome-ignore lint/plugin/no-unreasoned-effect: opens a route as the signed-in app first mounts.
+	const pathname = usePathname();
+	// biome-ignore lint/plugin/no-unreasoned-effect: opens a route once the signed-in app shows its first one.
 	useEffect(() => {
-		const last = place;
-		place = null;
-		if (!(last && ownerOf(last.mine))) {
+		if (pathname === "/" || pathname.startsWith("/saved-chats")) {
+			return;
+		}
+		const last = takePlace();
+		if (!(last && ownerOf(last.mine)) || pathname !== LANDING) {
 			return;
 		}
 		sendRoute(
@@ -41,7 +59,7 @@ export function useReopen() {
 							pathname: pathsIn(false).thread,
 						},
 					}
-				: { action: "navigate", href: "/connect" }
+				: { action: "dismissTo", href: "/connect" }
 		);
-	}, []);
+	}, [pathname]);
 }

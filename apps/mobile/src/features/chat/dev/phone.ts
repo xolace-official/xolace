@@ -24,6 +24,7 @@ const phone = vi.hoisted(() => ({
 	/** The file stays, though nothing has it open. */
 	keepsFiles: false,
 	markRead: vi.fn(),
+	/** Convex can lose its connection some time before the phone sees it. */
 	/**
 	 * What the phone knows of a lost connection: all of it, only that it isn't connected (the 3 s
 	 * before the app says so, which start over as the app comes back), or nothing yet.
@@ -32,6 +33,7 @@ const phone = vi.hoisted(() => ({
 	/** Databases wait here to open while it is set. */
 	opening: null as Array<() => void> | null,
 	os: "ios",
+	pathname: "/",
 	report: vi.fn(),
 	/** Where the app went by itself. */
 	routes: [] as unknown[],
@@ -349,6 +351,7 @@ vi.mock("expo-router", async () => {
 			// biome-ignore lint/plugin/no-unreasoned-effect: only as it mounts, since the last to is the one in front.
 			useEffect(cameToFront, []);
 		},
+		usePathname: () => phone.pathname,
 		useRouter: () => ({ push: vi.fn() }),
 	};
 });
@@ -359,9 +362,12 @@ vi.mock("@/components/shared/toast", () => ({ toast: vi.fn() }));
 vi.mock("@/lib/haptics", () => ({ tap: phone.tap }));
 vi.mock("@/lib/announce", () => ({ announce: vi.fn() }));
 vi.mock("@/lib/connection/use-connection", () => ({
-	useCantReachXolace: () => !server.online && phone.noticesOffline,
+	useCantReachXolace: () => !server.online && phone.notices === "all",
+	useConnected: () =>
+		phone.notices === "nothing" ||
+		(server.online && phone.notices !== "not connected"),
 	useReach: () =>
-		!server.online && phone.noticesOffline ? "offline" : "reachable",
+		!server.online && phone.notices === "all" ? "offline" : "reachable",
 }));
 vi.mock("@/lib/convex/use-query-now", () => ({
 	MINUTE_MS: 60_000,
@@ -428,10 +434,7 @@ export async function launch(userId: string | null | undefined) {
 	return {
 		/** The message that Xolace can't be reached, and what opens from it. */
 		cantReach: async () => {
-			const gate = await mounted(() => {
-				useSavedPlace(null);
-				return useSavedChats();
-			});
+			const gate = await mounted(useSavedChats);
 			return {
 				offers: gate.result,
 				open: async (id: string) => {
@@ -465,9 +468,15 @@ export async function launch(userId: string | null | undefined) {
 		connect: async () => (await mounted(() => useChatList())).result().state,
 		open: (id: string) => mounted(() => useThread(id)),
 		/** The server has taken a new session's token: the root gate mounts everything anew. */
-		reopened: async () => {
+		reopened: async (first = "/today") => {
 			host?.unmount();
+			phone.pathname = "/";
 			host = mountHost();
+			await settle();
+			// The first screen goes there with `dismissTo`, which takes away what opened before.
+			phone.routes = [];
+			phone.pathname = first;
+			host.rerender(null);
 			await settle();
 		},
 		signedInAs: async (next: string | null | undefined) => {
@@ -548,6 +557,7 @@ beforeEach(() => {
 	phone.secureLocked = false;
 	phone.sqlcipher = true;
 	phone.os = "ios";
+	phone.pathname = "/";
 	phone.routes = [];
 	phone.markRead.mockImplementation(mutate(() => null));
 	phone.send.mockImplementation(mutate(take));

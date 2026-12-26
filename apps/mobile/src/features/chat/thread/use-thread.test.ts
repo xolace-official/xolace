@@ -126,6 +126,7 @@ vi.mock("@/lib/haptics", () => ({ tap: phone.tap }));
 vi.mock("@/lib/announce", () => ({ announce: phone.announce }));
 vi.mock("@/lib/connection/use-connection", () => ({
 	useCantReachXolace: () => phone.offline || phone.cantReach,
+	useConnected: () => !(phone.offline || phone.cantReach),
 	useReach: () => {
 		if (phone.offline) {
 			return "offline";

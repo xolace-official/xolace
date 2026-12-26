@@ -3,15 +3,11 @@ import { AppText } from "@/components/shared/app-text";
 import { PressScale } from "@/components/shared/press-scale";
 import { playSoftPress } from "@/lib/haptics";
 import { COPY } from "../copy";
-import { useSavedPlace } from "./place";
-import { useSavedChats } from "./use-saved-chats";
 
-/** On the message that Xolace can't be reached: the way to the chats this phone has, if any. */
+/** On the message that Xolace can't be reached: the way to the chats this phone has. */
 export function OpenSavedChats() {
 	const router = useRouter();
-	const saved = useSavedChats();
-	useSavedPlace(null);
-	return saved ? (
+	return (
 		<PressScale
 			accessibilityHint={COPY.saved.openHint}
 			accessibilityRole="link"
@@ -24,5 +20,5 @@ export function OpenSavedChats() {
 				{COPY.saved.open}
 			</AppText>
 		</PressScale>
-	) : null;
+	);
 }
