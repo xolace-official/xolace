@@ -1,10 +1,14 @@
 import { View } from "react-native";
 import { CantLoad } from "@/components/shared/loading";
 import type { DevState } from "@/dev/dev-state";
-import { type ChatListState, chatListState, threadState } from "../chat-model";
+import { threadState } from "../chat-model";
 import { COPY } from "../copy";
-import { ChatListProvider } from "../list/chat-list-data";
+import {
+	ChatListProvider,
+	type ChatListScreenData,
+} from "../list/chat-list-data";
 import { ChatListScreen } from "../list/chat-list-screen";
+import { type ChatListInput, chatListState } from "../list/list-model";
 import { type Draft, NO_DRAFT } from "../outbox/drafts";
 import { OpenSavedChats } from "../saved/open-saved-chats";
 import type { Outgoing } from "../thread/outgoing";
@@ -20,25 +24,48 @@ import {
 	IN_CRISIS,
 	IN_CRISIS_NO_LINES,
 	INBOX,
+	LONG_INBOX,
 	LONG_THREAD,
 	MESSAGES,
 	NOT_SENT,
 	NOW,
+	PREVIEWS_INBOX,
 	THREAD,
 	TYPING,
 	UNREAD_INBOX,
+	UNSENT,
 } from "./fixtures";
 
 const LIVE = { live: true };
 const noop = () => undefined;
 
 const list =
-	(state: ChatListState, title: string = COPY.title) =>
+	(
+		input: Partial<ChatListInput>,
+		around: Partial<Omit<ChatListScreenData["state"], "phase">> = {}
+	) =>
 	() => (
 		<ChatListProvider
 			value={{
-				actions: { open: noop, openHelp: noop },
-				state: { ...state, title },
+				actions: {
+					editProfile: noop,
+					open: noop,
+					openHelp: noop,
+					seeProfile: noop,
+					setPaused: noop,
+					setUpProfile: noop,
+				},
+				state: {
+					...chatListState({
+						inbox: undefined,
+						now: NOW,
+						status: LIVE,
+						...input,
+					}),
+					connecting: false,
+					saved: false,
+					...around,
+				},
 			}}
 		>
 			<ChatListScreen />
@@ -97,27 +124,30 @@ const thread =
 export const devStates: readonly DevState[] = [
 	{
 		id: "holding",
-		Screen: list(chatListState({ live: false }, undefined)),
+		Screen: list({ status: { live: false } }),
 		title: "Chat v1 not live yet: the holding screen",
 	},
 	{
 		id: "list",
-		Screen: list(chatListState(LIVE, INBOX)),
+		Screen: list({ inbox: INBOX }),
 		title: "One chat",
 	},
 	{
 		id: "list-unread",
-		Screen: list(chatListState(LIVE, UNREAD_INBOX)),
+		Screen: list({ inbox: UNREAD_INBOX }),
 		title: "A chat with 3 unread messages, and one marked unread",
 	},
 	{
 		id: "list-answered",
-		Screen: list(chatListState(LIVE, ANSWERED_INBOX, TYPING)),
+		Screen: list({ inbox: ANSWERED_INBOX, typing: TYPING }),
 		title: "Your last message read, one not read, and one who is typing",
 	},
 	{
 		id: "list-connecting",
-		Screen: list(chatListState(undefined, UNREAD_INBOX), COPY.connecting),
+		Screen: list(
+			{ inbox: UNREAD_INBOX, status: undefined },
+			{ connecting: true }
+		),
 		title: "Xolace can't be reached: this phone's copy, under Connecting…",
 	},
 	{
@@ -133,13 +163,39 @@ export const devStates: readonly DevState[] = [
 			"Started while Xolace can't be reached: the way to this phone's chats",
 	},
 	{
+		id: "list-previews",
+		Screen: list({ inbox: PREVIEWS_INBOX, typing: TYPING, unsent: UNSENT }),
+		title: "Every preview a row can have, a camper's tag, Resting and Ended",
+	},
+	{
+		id: "list-long",
+		Screen: list({ inbox: LONG_INBOX }),
+		title: "40 chats: unread ones further down, some muted, names to search",
+	},
+	{
+		id: "list-set-up",
+		Screen: list(
+			{ inbox: INBOX },
+			{ xolacer: { paused: false, published: false } }
+		),
+		title: "A Xolacer whose profile isn't published",
+	},
+	{
+		id: "list-paused",
+		Screen: list(
+			{ inbox: UNREAD_INBOX },
+			{ xolacer: { paused: true, published: true } }
+		),
+		title: "A Xolacer who is paused, with their profile's menu",
+	},
+	{
 		id: "list-empty",
-		Screen: list(chatListState(LIVE, [])),
+		Screen: list({ inbox: [] }),
 		title: "No chats yet",
 	},
 	{
 		id: "list-loading",
-		Screen: list(chatListState(LIVE, undefined)),
+		Screen: list({}),
 		title: "Chats loading",
 	},
 	{

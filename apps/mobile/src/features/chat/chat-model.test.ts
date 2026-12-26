@@ -3,14 +3,13 @@ import {
 	type Resource,
 } from "@xolace/backend/convex/lib/crisisResources";
 import { describe, expect, it } from "vitest";
-import { chatListState, threadState } from "./chat-model";
+import { threadState } from "./chat-model";
 import {
 	ACCEPTED,
 	at,
 	CHECKED,
 	card,
 	IN_CRISIS,
-	INBOX,
 	MESSAGES,
 	message,
 	NOW,
@@ -32,56 +31,7 @@ const messagesOf = (rows: TimelineRow[]) =>
 describe("while Chat v1 isn't live", () => {
 	it("holds, whatever else has arrived", () => {
 		const off = { live: false };
-		expect(chatListState(off, undefined).phase).toBe("holding");
-		expect(chatListState(off, INBOX).phase).toBe("holding");
 		expect(threadState(off, THREAD, MESSAGES, [], NOW).phase).toBe("holding");
-	});
-});
-
-describe("the list", () => {
-	it("previews who said the last thing, or what happened", () => {
-		const [theirs, ...others] = INBOX;
-		const mine = MESSAGES.find((item) => item.mine);
-		const state = chatListState(LIVE, [
-			{ ...theirs, lastItem: ACCEPTED },
-			{ ...theirs, lastItem: mine ?? null },
-			...others,
-		]);
-		expect(state).toMatchObject({
-			phase: "ready",
-			rows: [
-				{ name: "River", preview: "River accepted the request" },
-				{ name: "River", preview: "You: Hi River, is now okay?" },
-			],
-		});
-	});
-
-	it.each([
-		[{ markedUnread: false, unread: 0 }, undefined],
-		[
-			{ markedUnread: false, unread: 1 },
-			{ count: "1", spoken: "1 unread message" },
-		],
-		[
-			{ markedUnread: true, unread: 12 },
-			{ count: "12", spoken: "12 unread messages" },
-		],
-		[
-			{ markedUnread: false, unread: 99 },
-			{ count: "99", spoken: "99 unread messages" },
-		],
-		// The server counts no further than 100.
-		[
-			{ markedUnread: false, unread: 100 },
-			{ count: "99+", spoken: "More than 99 unread messages" },
-		],
-		// They marked it themself, or it ended with something unread: a dot, with no count.
-		[{ markedUnread: true, unread: 0 }, { spoken: "Unread" }],
-	])("shows %o as unread, and says so", (row, unread) => {
-		const [river] = INBOX;
-		const state = chatListState(LIVE, [{ ...river, ...row }] as typeof INBOX);
-		const [shown] = state.phase === "ready" ? state.rows : [];
-		expect(shown?.unread).toEqual(unread);
 	});
 });
 
@@ -125,29 +75,6 @@ describe("read receipts", () => {
 				9
 			)
 		).toEqual([undefined, undefined, undefined]);
-	});
-
-	it.each([
-		["your own, read", { lastItemRead: true, mine: true }, "read"],
-		["your own, not read", { mine: true }, "sent"],
-		[
-			"your own, still being checked",
-			{ mine: true, ordinal: undefined },
-			undefined,
-		],
-		["theirs", { mine: false }, undefined],
-	])("in the list, under a last message that is %s", (_, fields, receipt) => {
-		const { lastItemRead = false, ...item } = {
-			lastItemRead: false,
-			...fields,
-		};
-		const row = {
-			...INBOX[0],
-			lastItem: { ...message(4, true, "Hi"), ...item },
-			lastItemRead,
-		};
-		const state = chatListState(LIVE, [row] as typeof INBOX);
-		expect(state.phase === "ready" && state.rows[0]?.receipt).toBe(receipt);
 	});
 });
 

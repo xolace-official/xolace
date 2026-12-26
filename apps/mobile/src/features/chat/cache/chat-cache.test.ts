@@ -27,7 +27,7 @@ describe("offline", () => {
 		phone.markRead.mockClear();
 		server.asked = [];
 		const app = await offlineAs(ME);
-		expect(await namesIn(app)).toEqual(["Ash", "River"]);
+		expect(await namesIn(app)).toEqual(["River", "Ash"]);
 		expect(await textsIn(app, "river")).toEqual(["Hi.", "Now is good."]);
 		expect(await textsIn(app, "ash")).toBe("loading");
 		expect(server.asked).toEqual([]);
@@ -390,7 +390,7 @@ describe("a database that can't be used", () => {
 		server.online = true;
 		await openedRiver();
 		const app = await offlineAs(ME);
-		expect(await namesIn(app)).toEqual(["Ash", "River"]);
+		expect(await namesIn(app)).toEqual(["River", "Ash"]);
 		expect(await textsIn(app, "river")).toEqual(["Hi.", "Now is good."]);
 	});
 

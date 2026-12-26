@@ -12,6 +12,11 @@ export type TimelineItem = ServerItem & { place: number };
 
 /** What an item says, in the list's preview and in the thread. */
 export function itemText(item: ServerItem, otherName: string): string {
+	if (item.removed) {
+		return item.removed === "deleted" && item.mine
+			? COPY.removed.byYou
+			: COPY.removed[item.removed];
+	}
 	if (item.type === "message") {
 		return item.parts.map((part) => part.text).join("\n");
 	}

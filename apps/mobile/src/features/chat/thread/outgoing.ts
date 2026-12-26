@@ -15,14 +15,14 @@ export interface Outgoing {
 
 /**
  * This chat's messages in the outbox, as the thread shows them: a refused one at its own place,
- * and those on their way below `newest`, in turn.
+ * and those on their way below `newest`, the place of the last item, in turn.
  */
 export function outgoingIn(
 	outbox: Outbox,
 	conversationId: string | undefined,
-	newest: TimelineItem | undefined
+	newest = 0
 ): Outgoing[] {
-	let last = newest?.place ?? 0;
+	let last = newest;
 	return inTurn(outbox)
 		.filter((message) => message.conversationId === conversationId)
 		.map((message) => {

@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { cachedNow } from "../cache/chat-cache";
 import { chatPart, ownerOf } from "../cache/chat-store";
 import type { Thread } from "../chat-model";
@@ -145,6 +146,24 @@ export const draftIn = (conversationId: string): Draft =>
 
 /** By chat. It changes with each key. */
 export const useDrafts = () => unsent.use(({ drafts }) => drafts);
+
+/** Alone, as `unsent.use` always is: beside another hook the React Compiler takes it for a plain
+ * call, by its name, and skips it. */
+const useDraftsIf = (shown: boolean) =>
+	unsent.use(({ drafts }) => (shown ? drafts : undefined));
+
+/**
+ * The drafts for a screen that lists them: as they were while it is covered, since they change
+ * with each key in the chat over it.
+ */
+export function useDraftsWhile(shown: boolean): Unsent["drafts"] {
+	const now = useDraftsIf(shown);
+	const [last, setLast] = useState(() => unsent.now().drafts);
+	if (now && now !== last) {
+		setLast(now);
+	}
+	return now ?? last;
+}
 
 /** The blocked message they are editing in a chat, if any. */
 export const useEditingIn = (conversationId: string) =>

@@ -106,6 +106,7 @@ function answer(query: unknown, args: unknown) {
 				conversationId: thread.conversationId,
 				counterpart: thread.counterpart,
 				lastItem: items[0] ?? null,
+				lastItemAt: items[0]?.createdAt ?? 0,
 				lastItemRead: true,
 				revision: thread.revision,
 				unread: server.unread[thread.conversationId] ?? 0,

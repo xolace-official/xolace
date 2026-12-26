@@ -3,42 +3,25 @@ import { ERROR_CODES } from "@xolace/backend/shared";
 import type { FunctionReturnType } from "convex/server";
 import type { Reach } from "@/lib/connection/connection-model";
 import { COPY } from "./copy";
-import { itemText, type TimelineItem } from "./item-text";
-import type { ReadPoint, Unsent } from "./outbox/unsent";
-import { type Receipt, receiptOf } from "./receipts";
+import type { TimelineItem } from "./item-text";
 import type { Outgoing } from "./thread/outgoing";
 import { restrictedUntil } from "./thread/refusal";
 import { type TimelineRow, timelineRows } from "./thread/timeline/rows";
 
 type Reads = typeof api.chat.reads;
-type Status = FunctionReturnType<Reads["status"]>;
+export type Status = FunctionReturnType<Reads["status"]>;
 export type InboxRow = FunctionReturnType<Reads["inbox"]>[number];
 export type Thread = NonNullable<FunctionReturnType<Reads["thread"]>>;
-
-export interface ChatRow {
-	avatarUrl?: string;
-	id: string;
-	name: string;
-	preview: string;
-	/** The ticks on a last message of your own. */
-	receipt?: Receipt;
-	/** The other person is typing, which shows in place of the preview. */
-	typing: boolean;
-	/** Absent once read. One they marked unread, or that ended unread, has no `count`: a dot. */
-	unread?: Unread;
-}
 
 export interface Unread {
 	count?: string;
 	spoken: string;
 }
 
-type Waiting =
+export type Waiting =
 	| { phase: "loading" }
 	/** Chat v1 isn't live yet: the holding screen. */
 	| { phase: "holding" };
-
-export type ChatListState = Waiting | { phase: "ready"; rows: ChatRow[] };
 
 export type ThreadState =
 	| Waiting
@@ -54,19 +37,8 @@ export type ThreadState =
 			rows: TimelineRow[];
 	  };
 
-const nameOf = (counterpart: InboxRow["counterpart"]) =>
+export const nameOf = (counterpart: InboxRow["counterpart"]) =>
 	counterpart?.nameShown ?? COPY.someone;
-
-function previewOf({ counterpart, lastItem }: InboxRow): string {
-	if (!lastItem) {
-		return "";
-	}
-	if (lastItem.blocked) {
-		return COPY.notSent.label;
-	}
-	const text = itemText(lastItem, nameOf(counterpart));
-	return lastItem.mine && lastItem.type === "message" ? COPY.you(text) : text;
-}
 
 /**
  * What a chat says under the name while Xolace can't be reached. It says "network" only when
@@ -90,50 +62,6 @@ export function countOf(unread: number): Unread | undefined {
 	return unread > 0
 		? { count: String(unread), spoken: COPY.unread.count(unread) }
 		: undefined;
-}
-
-/** `read` is how far they have read on this phone, where the server hasn't been told yet. */
-function unreadOf(
-	{ lastItem, markedUnread, unread }: InboxRow,
-	read: ReadPoint | undefined
-): Unread | undefined {
-	if (read && lastItem?.ordinal && read.ordinal >= lastItem.ordinal) {
-		return;
-	}
-	return (
-		countOf(unread) ??
-		(markedUnread ? { spoken: COPY.unread.marked } : undefined)
-	);
-}
-
-/** `inbox` is this phone's copy of it until the server answers, with `status` still unknown. */
-export function chatListState(
-	status: Status | undefined,
-	inbox: InboxRow[] | undefined,
-	/** The chats where the other person is typing. */
-	typing: ReadonlySet<string> = new Set(),
-	reads: Unsent["reads"] = new Map()
-): ChatListState {
-	if (status && !status.live) {
-		return { phase: "holding" };
-	}
-	if (!inbox) {
-		return { phase: "loading" };
-	}
-	return {
-		phase: "ready",
-		rows: inbox.map((row) => ({
-			avatarUrl: row.counterpart?.avatarUrl,
-			id: row.conversationId,
-			name: nameOf(row.counterpart),
-			preview: previewOf(row),
-			receipt: row.lastItem
-				? receiptOf(row.lastItem, row.lastItemRead)
-				: undefined,
-			typing: typing.has(row.conversationId),
-			unread: unreadOf(row, reads.get(row.conversationId)),
-		})),
-	};
 }
 
 /**

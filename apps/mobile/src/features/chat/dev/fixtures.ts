@@ -1,6 +1,9 @@
 import type { Id } from "@xolace/backend/dataModel";
+import type { InboxRow } from "../chat-model";
 import type { TimelineItem } from "../item-text";
 import type { Draft } from "../outbox/drafts";
+import type { UnsentMessage } from "../outbox/queue";
+import type { Unsent } from "../outbox/unsent";
 import type { Outgoing } from "../thread/outgoing";
 
 const CONVERSATION = "conversation" as Id<"chat_conversations">;
@@ -257,3 +260,103 @@ export const UNREAD_INBOX = INBOX.flatMap((row) => [
 		markedUnread: true,
 	},
 ]);
+
+/** What only the phone has, with nothing in it. */
+export const UNSENT_HERE: Unsent = {
+	drafts: new Map(),
+	outbox: new Map(),
+	reads: new Map(),
+};
+
+/** One in the outbox. */
+export const unsentMessage = (
+	fields: Partial<UnsentMessage> = {}
+): UnsentMessage => ({
+	attempts: 0,
+	clientId: "unsent",
+	conversationId: CONVERSATION,
+	kind: "xolacer_chat",
+	place: 0,
+	queuedOffline: false,
+	text: "On my way",
+	turn: 1,
+	writtenAt: at(0, 21, 20),
+	...fields,
+});
+
+const chatWith = (
+	nameShown: string,
+	ago: number,
+	lastItem: TimelineItem,
+	fields: Partial<InboxRow> = {}
+): InboxRow => ({
+	...HEADER,
+	conversationId: nameShown as Id<"chat_conversations">,
+	counterpart: { nameShown },
+	lastItem: { ...lastItem, createdAt: at(ago, 20 - ago) },
+	lastItemAt: at(ago, 20 - ago),
+	lastItemRead: false,
+	markedUnread: false,
+	unread: 0,
+	...fields,
+});
+
+const removed = (mine: boolean, by: "deleted" | "hidden") => ({
+	...message(4, mine, ""),
+	parts: [],
+	removed: by,
+});
+const [PENDING, REFUSED] = CHECKED as [TimelineItem, TimelineItem];
+
+/** One of each preview, newest first. */
+export const PREVIEWS_INBOX: InboxRow[] = [
+	chatWith("typing", 0, message(4, false, "Hi"), {
+		counterpart: { nameShown: "Ash" },
+	}),
+	chatWith("Camper 7KQ2", 0, message(4, false, "Can we talk tonight?"), {
+		unread: 2,
+	}),
+	chatWith("Draft", 0, message(4, false, "How did it go?")),
+	chatWith("Outbox", 0, message(4, false, "I'm around until ten.")),
+	chatWith("Pending", 0, PENDING),
+	chatWith("Blocked", 0, REFUSED),
+	chatWith("Read", 1, message(4, true, "Talk tomorrow?"), {
+		lastItemRead: true,
+	}),
+	chatWith("Sent", 1, message(4, true, "Thank you.")),
+	chatWith("Muted", 2, message(4, false, "No rush at all."), {
+		mute: {},
+		unread: 5,
+	}),
+	chatWith("They deleted", 3, removed(false, "deleted")),
+	chatWith("You deleted", 4, removed(true, "deleted")),
+	chatWith("Xolace removed", 5, removed(false, "hidden")),
+	chatWith("Resting", 6, message(4, true, "Goodnight."), { status: "resting" }),
+	chatWith("Ended", 9, ACCEPTED, { status: "closed" }),
+];
+
+/** What this phone has yet to send in two of those chats. */
+export const UNSENT: Unsent = {
+	...UNSENT_HERE,
+	drafts: new Map([["Draft", { edits: {}, own: "Better than I" }]]),
+	outbox: new Map([
+		[
+			"unsent",
+			unsentMessage({
+				conversationId: "Outbox" as Id<"chat_conversations">,
+			}),
+		],
+	]),
+};
+
+const PEOPLE = ["River", "Wren", "Ash", "Zoë", "Juniper", "Sol", "Noor", "Ife"];
+
+/** Enough to scroll. */
+export const LONG_INBOX: InboxRow[] = Array.from({ length: 40 }, (_, n) =>
+	chatWith(
+		`${PEOPLE[n % PEOPLE.length]} ${n + 1}`,
+		Math.floor(n / 4),
+		message(4, n % 3 === 0, "Take your time. I'm here."),
+		{ mute: n % 9 === 8 ? {} : undefined, unread: n % 6 === 5 ? n : 0 }
+	)
+);
