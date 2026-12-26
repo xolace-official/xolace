@@ -198,6 +198,17 @@ describe("a blocked message being edited", () => {
 		expect(field.holds()).toBe("Hello");
 	});
 
+	it("keeps its new words on the phone when the app dies between Send and the outbox", async () => {
+		const field = await editing();
+		await field.type("Talk to me");
+		await field.sendWaits();
+		expect([field.holds(), field.editing()]).toEqual(["Hello", false]);
+		const again = await writing(await launch(ME));
+		expect([again.holds(), again.editing()]).toEqual(["Hello", false]);
+		await again.edit(A);
+		expect(again.holds()).toBe("Talk to me");
+	});
+
 	it("doesn't light Send for what the field says late of it", async () => {
 		const field = await editing("");
 		await field.send();
