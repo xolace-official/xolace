@@ -34,12 +34,32 @@ const NONE = {};
 const useAnswer = (status: Status | undefined): Answer | Error | undefined =>
 	useQueries(status?.live ? INTRO : NONE).intro;
 
+/** A dead connection can take Convex a minute to notice, and they may have chats to read. */
+const ANSWERS_WITHIN_MS = 4000;
+
+/** It has been so for longer than an answer takes. */
+function useOverdue(waiting: boolean): boolean {
+	const [overdue, setOverdue] = useState(false);
+	// biome-ignore lint/plugin/no-unreasoned-effect: a timer ends the wait, since nothing says that no answer will come.
+	useEffect(() => {
+		if (!waiting) {
+			return;
+		}
+		const timer = setTimeout(() => setOverdue(true), ANSWERS_WITHIN_MS);
+		return () => {
+			clearTimeout(timer);
+			setOverdue(false);
+		};
+	}, [waiting]);
+	return overdue;
+}
+
 /**
  * The intro before the list: once a person, not once a phone, so the server says. Continue holds
  * on this phone at once, whether or not the server can be told, and it hears when it can be.
- * Where it can't be asked, nothing stands between them and the chats on this phone. Once let in to
- * those they stay in: the intro never takes the place of a list in use, and comes the next time
- * the app starts.
+ * Where it can't be asked, or doesn't answer, nothing stands between them and the chats on this
+ * phone. Once let in to those they stay in: the intro never takes the place of a list in use, and
+ * comes the next time the app starts.
  */
 export function useFirstVisit(
 	status: Status | undefined,
@@ -61,9 +81,15 @@ export function useFirstVisit(
 	const cantAsk = useCantReachXolace();
 	const told = answer?.seen;
 	const [letIn, setLetIn] = useState(false);
+	const waiting = !(asked || seen || cantAsk) && status?.live !== false;
+	const overdue = useOverdue(waiting);
 	const intro = letIn
 		? undefined
-		: introOf(answer, { opening, seen, waits: !(cantAsk || failed) });
+		: introOf(answer, {
+				opening,
+				seen,
+				waits: !(cantAsk || failed || overdue),
+			});
 	if (hasList && !(intro || letIn)) {
 		setLetIn(true);
 	}
@@ -83,6 +109,8 @@ export function useFirstVisit(
 
 	return {
 		goOn: () => {
+			// Whatever can be kept of it, nobody stays on the intro.
+			setLetIn(true);
 			if (keepIntroSeen(mine)) {
 				trackChat(posthog, "chat_intro_continued", {});
 			}
@@ -117,10 +145,14 @@ function introOf(
 	return waits ? { phase: "loading" } : undefined;
 }
 
-/** The same page, opened again from the list's menu: it marks nothing. */
+/** The same page, opened again from the list's menu: it marks nothing. None while chat is off. */
 export function useWhatsNew() {
 	const router = useRouter();
-	const answer = useAnswer(useQuery(api.chat.reads.status, {}));
+	const status = useQuery(api.chat.reads.status, {});
+	const answer = useAnswer(status);
+	if (status?.live === false) {
+		return;
+	}
 	return {
 		hadOldChats: !(answer instanceof Error) && answer?.hadOldChats === true,
 		onContinue: () => {

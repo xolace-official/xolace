@@ -5,6 +5,7 @@ import {
 	ME,
 	namesIn,
 	offlineAs,
+	pass,
 	phone,
 	SOMEONE_ELSE,
 	server,
@@ -89,6 +90,35 @@ describe("where the server can't be asked", () => {
 		});
 	});
 
+	/** The connection is dead, and the phone hasn't noticed: nothing comes, and nothing says so. */
+	const unnoticed = async () => {
+		phone.notices = "nothing";
+		const app = await offlineAs(ME);
+		return { app, screen: await app.inConnect() };
+	};
+
+	it("lets them in to their chats after a few seconds without an answer, and a late one leaves the list", async () => {
+		await keptBefore();
+		const { app, screen } = await unnoticed();
+		await pass(3900);
+		expect(phaseOf(screen)).toBe("loading");
+		await pass(200);
+		expect(phaseOf(screen)).toBe("ready");
+		await app.comesBack(screen);
+		expect(phaseOf(screen)).toBe("ready");
+		expect(await (await launch(ME)).connect()).toMatchObject({
+			phase: "intro",
+		});
+	});
+
+	it("comes with a late answer where there was no list to let them in to", async () => {
+		const { app, screen } = await unnoticed();
+		await pass(10_000);
+		expect(phaseOf(screen)).toBe("loading");
+		await app.comesBack(screen);
+		expect(phaseOf(screen)).toBe("intro");
+	});
+
 	it("still comes first when there was no list to let them in to", async () => {
 		const app = await offlineAs(ME);
 		const screen = await app.inConnect();
@@ -166,6 +196,17 @@ describe("Continue that the server doesn't hear", () => {
 	});
 });
 
+it("lets go of whoever presses Continue once the chats are someone else's, and records nothing", async () => {
+	const app = await launch(ME);
+	const screen = await app.inConnect();
+	await app.signedInAs(SOMEONE_ELSE);
+	await goOn(screen);
+	expect(phaseOf(screen)).not.toBe("intro");
+	expect(phone.acted).toEqual([]);
+	expect(phone.capture).not.toHaveBeenCalled();
+	expect(await app.connect()).toMatchObject({ phase: "intro" });
+});
+
 it("asks the next person on the phone, and takes nothing for them from the last one", async () => {
 	const app = await launch(ME);
 	const screen = await app.inConnect();
@@ -181,8 +222,8 @@ it("asks the next person on the phone, and takes nothing for them from the last 
 it("opened again, is the same page, and marks nothing", async () => {
 	server.intro = { hadOldChats: true, seen: true };
 	const page = (await (await launch(ME)).inWhatsNew()).result();
-	expect(page.hadOldChats).toBe(true);
-	page.onContinue();
+	expect(page?.hadOldChats).toBe(true);
+	page?.onContinue();
 	await settle();
 	expect(phone.acted).toEqual([]);
 	expect(phone.capture).not.toHaveBeenCalled();
@@ -190,6 +231,15 @@ it("opened again, is the same page, and marks nothing", async () => {
 
 it("goes on to the list when a link opened the page with nothing beneath it", async () => {
 	phone.startedHere = true;
-	(await (await launch(ME)).inWhatsNew()).result().onContinue();
+	(await (await launch(ME)).inWhatsNew()).result()?.onContinue();
 	expect(phone.went).toEqual(["/connect"]);
+});
+
+it("isn't there to open while chat is off", async () => {
+	server.live = false;
+	const page = await (await launch(ME)).inWhatsNew();
+	expect(page.result()).toBeUndefined();
+	server.live = true;
+	page.rerender(null);
+	expect(page.result()).toMatchObject({ hadOldChats: true });
 });

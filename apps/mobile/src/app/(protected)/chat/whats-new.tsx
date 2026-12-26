@@ -7,6 +7,8 @@ export default function WhatsNewRoute() {
 	return CHAT_V1_MOUNTED ? <WhatsNew /> : <ReturnTo href="/connect" />;
 }
 
+/** Connect has the holding screen for while chat is off. */
 function WhatsNew() {
-	return <Intro {...useWhatsNew()} />;
+	const page = useWhatsNew();
+	return page ? <Intro {...page} /> : <ReturnTo href="/connect" />;
 }
