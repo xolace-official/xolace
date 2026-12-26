@@ -12,9 +12,9 @@ interface Part {
 	/** Puts what was read in memory, under what has changed since `wait`. */
 	fill: () => void;
 	/** Reads what earlier runs kept. */
-	read: (db: ChatDb, owner: string) => Promise<void>;
+	read: (db: ChatDb, owner: string, mine: number) => Promise<void>;
 	reset: () => void;
-	save: (db: ChatDb, owner: string) => Promise<void>;
+	save: (db: ChatDb, owner: string, mine: number) => Promise<void>;
 	/** Starts to remember what changes, until `fill`. */
 	wait: () => void;
 }
@@ -106,10 +106,11 @@ function save() {
 		const db = database;
 		const whose = owner;
 		if (db && whose) {
+			const mine = generation;
 			for (const part of parts) {
 				try {
 					// biome-ignore lint/performance/noAwaitInLoops: each is a transaction, and a connection has one at a time.
-					await part.save(db, whose);
+					await part.save(db, whose, mine);
 				} catch {
 					// On a full disk, say. It doesn't stop the other, and the next change writes it.
 				}
@@ -130,7 +131,7 @@ function load(userId: string, mine: number): Promise<void> {
 		}
 		try {
 			database = await openChatDb(userId, async (db) => {
-				await Promise.all(parts.map((part) => part.read(db, userId)));
+				await Promise.all(parts.map((part) => part.read(db, userId, mine)));
 			});
 		} finally {
 			if (mine === generation) {
@@ -170,7 +171,7 @@ export function chatPart<T extends object>({
 	const use = create<T>(() => empty);
 	/** What changed before the database was read, to do again to what it held. */
 	let early: Array<(kept: T) => T> | null = null;
-	/** What the database has. */
+	/** What the database has. Never set for someone who has left while it was read or written. */
 	let saved = empty;
 	parts.push({
 		fill: () => {
@@ -181,19 +182,24 @@ export function chatPart<T extends object>({
 				true
 			);
 		},
-		read: async (db, userId) => {
-			saved = await read(db, userId);
+		read: async (db, userId, mine) => {
+			const kept = await read(db, userId);
+			if (mine === generation) {
+				saved = kept;
+			}
 		},
 		reset: () => {
 			early = null;
 			saved = empty;
 			use.setState(empty, true);
 		},
-		save: async (db, userId) => {
+		save: async (db, userId, mine) => {
 			const now = use.getState();
-			if (now !== saved) {
+			if (mine === generation && now !== saved) {
 				await write(db, saved, now, userId);
-				saved = now;
+				if (mine === generation) {
+					saved = now;
+				}
 			}
 		},
 		wait: () => {
