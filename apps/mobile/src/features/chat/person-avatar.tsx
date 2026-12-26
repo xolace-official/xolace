@@ -55,7 +55,8 @@ export function PersonAvatar({
 	return (
 		<Avatar
 			art={[from, to]}
-			initial={name.trim().charAt(0).toLocaleUpperCase()}
+			// Whole, when it is an emoji: `charAt` would give half of one.
+			initial={(Array.from(name.trim())[0] ?? "").toLocaleUpperCase()}
 			size={size}
 		/>
 	);
