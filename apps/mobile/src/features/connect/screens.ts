@@ -25,7 +25,7 @@ export const connectScreens: readonly RootScreen[] = [
 		name: "chat/[conversationId]",
 		options: THREAD_OPTIONS,
 	},
-	{ capture: "allowed", name: "chat/whats-new", options: PLAYER_OPTIONS },
+	{ capture: "follows", name: "chat/whats-new", options: PLAYER_OPTIONS },
 	{ capture: "follows", name: "xolace-channel", options: THREAD_OPTIONS },
 	{ capture: "follows", name: "xolacer/[profileId]" },
 	{ capture: "follows", name: "xolacer-setup" },
