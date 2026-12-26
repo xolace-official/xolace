@@ -1,4 +1,5 @@
 import { opensKitPrompt } from "@/features/kits/link/kit-link-model";
+import { noteLaunchLink } from "@/features/navigation/launch-link";
 import { LINK_KINDS } from "@/features/navigation/link-kinds";
 import { noteWidgetOpen } from "@/features/widgets/widget-opens";
 import { lanternSystemPath } from "@/lib/lantern-share-links";
@@ -33,9 +34,14 @@ export function redirectSystemPath({
 		}
 		const held = navigationHeld();
 		const route = routeKeepingLinks(LINK_KINDS, path, held);
-		return route === null
-			? heldLinkPath(initial)
-			: linkThroughGate(lanternSystemPath(route), initial);
+		if (route === null) {
+			return heldLinkPath(initial);
+		}
+		const link = lanternSystemPath(route);
+		if (initial) {
+			noteLaunchLink(link);
+		}
+		return linkThroughGate(link, initial);
 	} catch {
 		// Fails closed: while the app lock covers the app, a link it couldn't read opens nothing.
 		return navigationHeld() ? heldLinkPath(initial) : path;

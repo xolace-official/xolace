@@ -42,6 +42,11 @@ export const ACCOUNT_COPY = {
 	},
 	logOutLink: "Privacy & Data",
 	logOutNote: "To delete your account, go to ",
+	/** Clerk's server hasn't heard of it yet. It goes on by itself (`signOutFully`). */
+	logOutWaits: {
+		description: "This finishes by itself once Xolace can be reached.",
+		title: "Still logging you out",
+	},
 	manage: "Manage subscription",
 	manageNote: {
 		android:

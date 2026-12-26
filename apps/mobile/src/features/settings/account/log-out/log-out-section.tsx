@@ -15,9 +15,11 @@ export function LogOutSection() {
 			<SettingsCard>
 				<TileRow
 					danger
+					disabled={state.logOutNeeds !== undefined}
 					label={C.logOut}
 					last
 					onPress={actions.askLogOut}
+					sub={state.logOutNeeds}
 					trail="none"
 				/>
 			</SettingsCard>

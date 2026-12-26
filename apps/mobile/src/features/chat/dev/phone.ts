@@ -510,6 +510,23 @@ export async function launch(userId: string | null | undefined) {
 			root.rerender(next);
 			await settle();
 		},
+		/** They log out: Clerk forgets them at once, and asks its server after that. */
+		signsOut: async (clerk: () => Promise<unknown>) => {
+			const { clearingWidget } = await import("@/lib/widgets/widget-store");
+			// The widget is cleared first, by modules that load as they are needed.
+			await act(
+				() =>
+					new Promise<void>((asked) => {
+						clearingWidget(() => {
+							asked();
+							return clerk();
+						})().catch(() => undefined);
+					})
+			);
+			await settle();
+			root.rerender(undefined);
+			await settle();
+		},
 		/** The server's news reaches what is mounted. */
 		update: async () => {
 			host?.rerender(null);

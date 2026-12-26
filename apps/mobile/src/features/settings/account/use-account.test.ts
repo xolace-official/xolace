@@ -1,0 +1,138 @@
+/** Logging out from Account, where Clerk or the connection may fail. */
+import { act } from "react";
+import {
+	afterEach,
+	beforeAll,
+	beforeEach,
+	expect,
+	it,
+	onTestFinished,
+	vi,
+} from "vitest";
+import { renderHook } from "@/lib/test/mount-hook";
+import { ACCOUNT_COPY as C } from "./copy";
+
+const phone = vi.hoisted(() => ({
+	needs: undefined as string | undefined,
+	signOut: vi.fn(),
+	toast: vi.fn(),
+}));
+vi.mock("@clerk/expo", () => ({
+	useClerk: () => ({ signOut: phone.signOut }),
+	useUser: () => ({ user: null }),
+}));
+vi.mock("convex/react", () => ({
+	useMutation: () => vi.fn(),
+	useQuery: () => undefined,
+}));
+vi.mock("expo-router", () => ({ router: { push: vi.fn() } }));
+vi.mock("posthog-react-native", () => ({
+	usePostHog: () => ({ capture: vi.fn(), reset: vi.fn() }),
+}));
+vi.mock("@sentry/react-native", () => ({ captureException: vi.fn() }));
+vi.mock("@/components/shared/toast", () => ({ toast: phone.toast }));
+vi.mock("@/features/purchases/revenuecat-context", () => ({
+	useRevenueCat: () => ({}),
+}));
+vi.mock("@/features/purchases/store-subscriptions", () => ({
+	openStoreSubscriptions: vi.fn(),
+}));
+vi.mock("@/features/purchases/use-plus-entitlement", () => ({
+	usePlusEntitlement: () => ({ status: "free" }),
+}));
+vi.mock("@/lib/connection/use-needs-connection", () => ({
+	useNeedsConnection: () => phone.needs,
+}));
+vi.mock("@/lib/convex/use-query-now", () => ({
+	HOUR_MS: 3_600_000,
+	useQueryNow: () => 0,
+}));
+vi.mock("@/lib/convex/use-stable-query", () => ({
+	useStableQuery: () => undefined,
+}));
+vi.mock("@/lib/push-token", () => ({
+	getGrantedPushToken: () => Promise.resolve(null),
+}));
+vi.mock("@/lib/use-preference-mutation", () => ({
+	usePreferenceMutation: () => vi.fn(),
+}));
+
+const pass = (ms: number) =>
+	act(async () => {
+		await vi.advanceTimersByTimeAsync(ms);
+	});
+
+async function account() {
+	const { useAccount } = await import("./use-account");
+	const hook = renderHook(
+		() => useAccount({ otherWords: false, unsent: 0 }),
+		null
+	);
+	onTestFinished(hook.unmount);
+	return {
+		...hook,
+		/** Taps Log out, and confirms it. */
+		logsOut: async () => {
+			act(() => hook.result().actions.askLogOut());
+			act(() => hook.result().actions.logOut());
+			// The widget is cleared first, by modules that load as they are needed.
+			await act(async () => {
+				await vi.dynamicImportSettled();
+			});
+			await pass(100);
+		},
+	};
+}
+
+const said = () => phone.toast.mock.calls.map(([title]) => title);
+
+beforeAll(() => {
+	vi.resetModules();
+});
+beforeEach(() => {
+	vi.useFakeTimers();
+	phone.needs = undefined;
+	phone.signOut.mockReset();
+	phone.toast.mockReset();
+});
+afterEach(() => {
+	vi.useRealTimers();
+});
+
+it("says once that logging out isn't done yet, and then that it is", async () => {
+	phone.signOut.mockRejectedValue(new Error("Network request failed"));
+	const { logsOut } = await account();
+	await logsOut();
+	await pass(60_000);
+	expect(said()).toEqual([C.logOutWaits.title]);
+	phone.signOut.mockResolvedValue(undefined);
+	await pass(10_000);
+	expect(said()).toEqual([C.logOutWaits.title, C.signedOut]);
+});
+
+it("says that logging out failed when Clerk refuses it", async () => {
+	phone.signOut.mockRejectedValue(
+		Object.assign(new Error("Clerk answered"), { status: 403 })
+	);
+	const { logsOut } = await account();
+	await logsOut();
+	expect(said()).toEqual([C.logOutFailed.title]);
+});
+
+it("can't be done while Xolace can't be reached, even from a question already open", async () => {
+	const { logsOut, rerender, result } = await account();
+	act(() => result().actions.askLogOut());
+	expect(result().state.logOutOpen).toBe(true);
+	phone.needs = "Needs a connection";
+	rerender(null);
+	expect(result().state).toMatchObject({
+		logOutNeeds: "Needs a connection",
+		logOutOpen: false,
+	});
+	await logsOut();
+	expect(phone.signOut).not.toHaveBeenCalled();
+	// Nor does the question come back by itself.
+	phone.needs = undefined;
+	rerender(null);
+	expect(result().state.logOutOpen).toBe(false);
+});

@@ -32,6 +32,8 @@ export interface Account {
 		plus: boolean | undefined;
 		restoring: boolean;
 		dialog: NameDraft | null;
+		/** Why they can't log out now, if they can't. */
+		logOutNeeds: string | undefined;
 		logOutOpen: boolean;
 	};
 }

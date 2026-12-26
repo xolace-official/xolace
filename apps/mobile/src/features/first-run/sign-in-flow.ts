@@ -8,6 +8,7 @@ export type SignInProvider = AuthProvider | "email";
 export type SignInOutcome = "signed-in" | "cancelled" | "failed";
 
 const HOLD_MS = 8000;
+const SIGN_OUT_LIMIT_MS = 10_000;
 
 type Cancel = () => void;
 
@@ -99,6 +100,27 @@ export interface SignInDeps<P extends SignInProvider = AuthProvider> {
 	start: (provider: P) => Promise<ClerkFlow>;
 }
 
+/**
+ * `signOut`, for as long as a tap on a seat button may wait. It goes on until Clerk's server has
+ * it (`signOutFully`), however late, and a sheet mustn't open by itself then.
+ */
+async function signOutInTime(signOut: () => Promise<unknown>): Promise<void> {
+	let limit: ReturnType<typeof setTimeout> | undefined;
+	try {
+		await Promise.race([
+			signOut(),
+			new Promise((_, reject) => {
+				limit = setTimeout(
+					() => reject(new Error("Clerk didn't sign the old session out")),
+					SIGN_OUT_LIMIT_MS
+				);
+			}),
+		]);
+	} finally {
+		clearTimeout(limit);
+	}
+}
+
 export async function runSignIn<P extends SignInProvider>(
 	provider: P,
 	deps: SignInDeps<P>
@@ -107,7 +129,7 @@ export async function runSignIn<P extends SignInProvider>(
 		// A stale Clerk session (never validated by Convex) makes the SSO flow throw
 		// "You're already signed in". Clear it first.
 		if (deps.isSignedIn()) {
-			await deps.signOut();
+			await signOutInTime(deps.signOut);
 		}
 		const { createdSessionId, setActive, signUp } = await deps.start(provider);
 		if (!(createdSessionId && setActive)) {

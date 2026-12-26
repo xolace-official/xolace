@@ -49,7 +49,7 @@ it("still can't be reached as the app comes back, until it is connected again", 
 	model.subscribe(heard);
 	model.send({ type: "background" });
 	model.send({ type: "foreground" });
-	expect(model.flags()).toEqual({
+	expect(model.flags()).toMatchObject({
 		cantReachXolace: true,
 		connected: false,
 		offline: true,
@@ -57,7 +57,7 @@ it("still can't be reached as the app comes back, until it is connected again", 
 	expect(heard).not.toHaveBeenCalled();
 	model.send({ internet: "online", type: "internet" });
 	model.send({ connected: true, type: "socket" });
-	expect(model.flags()).toEqual({
+	expect(model.flags()).toMatchObject({
 		cantReachXolace: false,
 		connected: true,
 		offline: false,
@@ -85,4 +85,35 @@ it("tells its listeners as the connection drops", () => {
 	model.subscribe(heard);
 	model.send({ connected: false, type: "socket" });
 	expect(heard).toHaveBeenCalledOnce();
+});
+
+it("times a wait for who is signed in only while the app is open and Xolace can be reached", () => {
+	const model = online();
+	const pass = (ms: number) => vi.advanceTimersByTime(ms);
+	const stalled = () => model.flags().signInStalled;
+	model.send({ type: "sign-in", waiting: true });
+	pass(9000);
+	model.send({ type: "background" });
+	pass(60_000);
+	model.send({ type: "foreground" });
+	pass(9000);
+	expect(stalled()).toBe(false);
+	model.send({ connected: false, type: "socket" });
+	pass(60_000);
+	expect(model.flags()).toMatchObject({
+		cantReachXolace: true,
+		signInStalled: false,
+	});
+	model.send({ connected: true, type: "socket" });
+	pass(9000);
+	expect(stalled()).toBe(false);
+	pass(1000);
+	expect(stalled()).toBe(true);
+
+	// Convex's socket comes and goes while it waits. That says nothing new.
+	model.send({ connected: false, type: "socket" });
+	model.send({ connected: true, type: "socket" });
+	expect(stalled()).toBe(true);
+	model.send({ type: "sign-in", waiting: false });
+	expect(stalled()).toBe(false);
 });

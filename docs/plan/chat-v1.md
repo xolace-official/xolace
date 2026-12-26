@@ -876,11 +876,15 @@ live queries stay the only source of truth.
   deleted, but the outbox and drafts stay, encrypted. Once chat is back, messages under 24
   hours old send by themselves, in order; older ones ask.
 - **Offline, disabled with "Needs a connection":** edit, delete, react, report, block,
-  accept or decline, rest or end, Pick this back up.
+  accept or decline, rest or end, Pick this back up, and Log out in Account.
 - **How offline shows:** chat claims the global offline banner through
   `use-offline-claim`; the thread subtitle "Waiting for network…" replaces Stream's
   connection strip, or "Connecting…" when the phone has internet but Xolace can't be reached;
   the inbox title "Connecting…"; the composer stays on.
+- **A connection lost while the app is open signs nobody out**, however long it lasts: what was
+  open stays open. Convex waits for its next token while Clerk can't be reached
+  (`use-resilient-clerk-auth`), and `AuthSyncGuard` ends a session only on an answer from Clerk
+  (`lib/clerk-refusal.ts` lists the refusals; anything else waits).
 - **An offline cold start:** the can't-reach screen gains **Open your chats** when a chat
   cache exists for the last signed-in person; it opens Connect from the cache with
   queueing on. Clerk can't say offline who is signed in, so whose chats they are comes from the
@@ -889,13 +893,16 @@ live queries stay the only source of truth.
   server or sent until the same person is signed in again, when the chat they had open opens
   once more; if it is someone else, or nobody, it is all deleted. Known gap, accepted: a
   session ended from elsewhere stays readable on this phone until it next connects. If this
-  doesn't hold up in use, the fallback is opening the whole app on a saved session.
+  doesn't hold up in use, the fallback is opening the whole app on a saved session. The same
+  screen opens when Clerk alone is down, after 10 seconds without word of who is signed in.
 
 ### 8.4 The wipe
 
 `resetChatLocalData` (rewritten) deletes `chat.db`, its key and the push preview
 credential. It runs whenever the signed-in Clerk user changes, null included: sign-out,
-account deletion, `AuthSyncGuard`'s forced sign-out, and a ban found on reconnect. The
+account deletion, `AuthSyncGuard`'s forced sign-out, and a ban found on reconnect. A sign-out
+wipes as it starts and goes on until Clerk's server has it (`lib/signing-out.ts`): Clerk forgets
+the person in memory first, so one that failed halfway would leave the chats to open offline. The
 generation counter stays, to drop late writes. A voluntary sign-out with queued messages
 asks first ("2 messages haven't sent yet. Signing out deletes them."). With none queued, but a
 draft or a message refused for good on the phone, it says "Some of what you wrote in chat is

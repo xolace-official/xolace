@@ -1,9 +1,8 @@
-import { useClerk, useUser } from "@clerk/expo";
+import { useUser } from "@clerk/expo";
 import { api } from "@xolace/backend/api";
 import { COMPANION_FALLBACK_NAME } from "@xolace/backend/shared";
 import { useMutation, useQuery } from "convex/react";
 import { router } from "expo-router";
-import { usePostHog } from "posthog-react-native";
 import { useState } from "react";
 import { toast } from "@/components/shared/toast";
 import { useRevenueCat } from "@/features/purchases/revenuecat-context";
@@ -22,40 +21,13 @@ import {
 	ACCOUNT_COPY as C,
 	type NameKind,
 } from "@/features/settings/account/copy";
+import { useSignOut } from "@/features/settings/account/log-out/use-sign-out";
 import { saveFailed } from "@/features/settings/use-save-failed";
+import { useNeedsConnection } from "@/lib/connection/use-needs-connection";
 import { HOUR_MS, useQueryNow } from "@/lib/convex/use-query-now";
 import { useStableQuery } from "@/lib/convex/use-stable-query";
-import { getGrantedPushToken } from "@/lib/push-token";
 import { usePreferenceMutation } from "@/lib/use-preference-mutation";
 import { useSingleFlight } from "@/lib/use-single-flight";
-import { clearingWidget } from "@/lib/widgets/widget-store";
-
-const PUSH_DETACH_TIMEOUT_MS = 2500;
-
-function useSignOut() {
-	const clerk = useClerk();
-	const signOut = clearingWidget(() => clerk.signOut());
-	const removeToken = useMutation(api.notifications.removeToken);
-	const posthog = usePostHog();
-	return async () => {
-		posthog.capture("user_signed_out");
-		posthog.reset();
-		// Detach this installation before auth goes. Awaited: fire-and-forget lost the race and
-		// the mutation died unauthenticated. Bounded: sign-out must never hang on it.
-		await Promise.race([
-			getGrantedPushToken()
-				.then((token) => token && removeToken({ pushToken: token }))
-				.catch(() => undefined),
-			new Promise((resolve) => setTimeout(resolve, PUSH_DETACH_TIMEOUT_MS)),
-		]);
-		try {
-			await signOut();
-			return true;
-		} catch {
-			return false;
-		}
-	};
-}
 
 export function useAccount(onlyHere: OnlyHere): Account {
 	const { user } = useUser();
@@ -68,6 +40,7 @@ export function useAccount(onlyHere: OnlyHere): Account {
 	const { status: plusStatus } = usePlusEntitlement();
 	const { customerInfo, restorePurchases } = useRevenueCat();
 	const signOut = useSignOut();
+	const logOutNeeds = useNeedsConnection();
 
 	const [editing, setEditing] = useState<{
 		kind: NameKind;
@@ -75,6 +48,10 @@ export function useAccount(onlyHere: OnlyHere): Account {
 	} | null>(null);
 	const [serverError, setServerError] = useState<string | null>(null);
 	const [logOutOpen, setLogOutOpen] = useState(false);
+	// Closed for good, so it doesn't open by itself once Xolace can be reached.
+	if (logOutOpen && logOutNeeds) {
+		setLogOutOpen(false);
+	}
 	const saving = useSingleFlight();
 	const loggingOut = useSingleFlight();
 	const restoring = useSingleFlight();
@@ -101,9 +78,8 @@ export function useAccount(onlyHere: OnlyHere): Account {
 	const logOut = () =>
 		loggingOut.run(async () => {
 			try {
-				if (await signOut()) {
-					toast(C.signedOut);
-				}
+				await signOut();
+				toast(C.signedOut);
 			} catch {
 				toast(C.logOutFailed.title, {
 					description: C.logOutFailed.description,
@@ -130,7 +106,9 @@ export function useAccount(onlyHere: OnlyHere): Account {
 				}
 			},
 			logOut: () => {
-				logOut().catch(() => undefined);
+				if (!logOutNeeds) {
+					logOut().catch(() => undefined);
+				}
 			},
 			manageSubscription: () => {
 				openStoreSubscriptions(customerInfo?.managementURL ?? null);
@@ -175,6 +153,7 @@ export function useAccount(onlyHere: OnlyHere): Account {
 				...editing,
 				error: serverError ?? nameError(editing.kind, editing.draft),
 			},
+			logOutNeeds,
 			logOutOpen,
 			name,
 			onlyHere,

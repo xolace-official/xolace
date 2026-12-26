@@ -10,6 +10,7 @@ const SIGNED_OUT: RootGateInput = {
 	authenticated: false,
 	authLoading: false,
 	cantReachXolace: false,
+	clerkSignedIn: false,
 	onboardingComplete: undefined,
 	readingHelp: false,
 	readingUpdateHelp: false,
@@ -19,24 +20,27 @@ const SIGNED_OUT: RootGateInput = {
 const SIGNED_IN = { ...SIGNED_OUT, authenticated: true };
 
 function* everyInput(): Generator<RootGateInput> {
-	for (const authLoading of [true, false]) {
-		for (const authenticated of [true, false]) {
-			for (const seatHeld of [true, false]) {
-				for (const onboardingComplete of [true, false, undefined]) {
-					for (const cantReachXolace of [true, false]) {
-						for (const readingHelp of [true, false]) {
-							for (const updateRequired of [true, false]) {
-								for (const readingUpdateHelp of [true, false]) {
-									yield {
-										authenticated,
-										authLoading,
-										cantReachXolace,
-										onboardingComplete,
-										readingHelp,
-										readingUpdateHelp,
-										seatHeld,
-										updateRequired,
-									};
+	for (const clerkSignedIn of [true, false]) {
+		for (const authLoading of [true, false]) {
+			for (const authenticated of [true, false]) {
+				for (const seatHeld of [true, false]) {
+					for (const onboardingComplete of [true, false, undefined]) {
+						for (const cantReachXolace of [true, false]) {
+							for (const readingHelp of [true, false]) {
+								for (const updateRequired of [true, false]) {
+									for (const readingUpdateHelp of [true, false]) {
+										yield {
+											authenticated,
+											authLoading,
+											cantReachXolace,
+											clerkSignedIn,
+											onboardingComplete,
+											readingHelp,
+											readingUpdateHelp,
+											seatHeld,
+											updateRequired,
+										};
+									}
 								}
 							}
 						}
@@ -66,9 +70,16 @@ describe("rootGate", () => {
 	});
 
 	it("treats a Clerk session Convex hasn't accepted as signed out", () => {
-		expect(rootGate({ ...SIGNED_OUT, onboardingComplete: true })).toBe(
-			"(first-run)"
-		);
+		expect(
+			rootGate({ ...SIGNED_OUT, clerkSignedIn: true, onboardingComplete: true })
+		).toBe("(first-run)");
+	});
+
+	it("never shows first run to someone signed in because Xolace can't be reached", () => {
+		const offline = { ...SIGNED_OUT, cantReachXolace: true };
+		expect(rootGate({ ...offline, clerkSignedIn: true })).toBe("(cant-reach)");
+		// Someone signed out has their way in, connection or not.
+		expect(rootGate(offline)).toBe("(first-run)");
 	});
 
 	it("waits for the gate query once signed in, rather than guess a group", () => {

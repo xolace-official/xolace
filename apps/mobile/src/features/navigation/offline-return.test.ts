@@ -83,7 +83,10 @@ vi.mock("@react-native-community/netinfo", () => ({
 		fetch: () => Promise.resolve(reading()),
 	},
 }));
-vi.mock("@clerk/expo", () => ({ useClerk: () => ({ status: "error" }) }));
+vi.mock("@clerk/expo", () => ({
+	useAuth: () => ({ isSignedIn: undefined }),
+	useClerk: () => ({ status: "error" }),
+}));
 vi.mock("expo-router", () => {
 	const Chat = () => {
 		useEffect(() => {
@@ -358,7 +361,8 @@ it("keeps crisis help open on the lock after a call, and as Xolace comes back", 
 
 	// Closing it lets the app go on.
 	await act(async () => phone.help?.close());
-	expect(phone.gate).toBe("loading");
+	await pass(1000);
+	expect(phone.reloadClerk).toHaveBeenCalledOnce();
 });
 
 it("keeps crisis help open though Clerk says by then that nobody is signed in", async () => {

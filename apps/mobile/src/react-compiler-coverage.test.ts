@@ -85,8 +85,6 @@ const KNOWN_BAILOUTS: Record<string, string> = {
 	"src/lib/talk/use-voice-preview.ts":
 		"conditional or optional chain inside try/catch",
 	"src/providers/convex-provider.tsx": "passes a hook as a value",
-	"src/providers/use-resilient-clerk-auth.ts":
-		"for loop with no test or a non-variable init",
 };
 
 // No babel.config.js: Metro runs babel-preset-expo with these caller flags in a
