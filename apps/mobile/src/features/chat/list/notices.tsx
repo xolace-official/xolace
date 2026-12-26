@@ -13,7 +13,8 @@ export interface Notice {
 	/** What a tap does, to a screen reader, where the title doesn't say. */
 	hint?: string;
 	icon: IconName;
-	onPress: () => void;
+	/** Absent while a tap can do nothing. */
+	onPress?: () => void;
 	title: string;
 }
 
@@ -27,7 +28,7 @@ const CHEVRON = { android: "chevron_right", ios: "chevron.right" } as const;
 /** The Xolacer's own come first, then `others`, from the features that own them. */
 export function Notices({ others }: { others: Notice[] }) {
 	const { actions, state } = useChatListScreen();
-	const { xolacer } = state;
+	const { connecting, xolacer } = state;
 	return (
 		<>
 			{xolacer && !xolacer.published ? (
@@ -44,7 +45,8 @@ export function Notices({ others }: { others: Notice[] }) {
 					notice={{
 						...COPY.xolacer.paused,
 						icon: PAUSED,
-						onPress: () => actions.setPaused(false),
+						// Others see it, so it never looks done before the server has it.
+						onPress: connecting ? undefined : () => actions.setPaused(false),
 					}}
 				/>
 			) : null}
@@ -60,10 +62,11 @@ function NoticeRow({ notice }: { notice: Notice }) {
 	const subtle = useTokenColor("subtle");
 	return (
 		<PressScale
-			accessibilityHint={notice.hint}
+			accessibilityHint={notice.onPress && notice.hint}
 			accessibilityLabel={`${notice.title}. ${notice.body}`}
 			card
 			className="flex-row items-center gap-3 pl-4"
+			disabled={!notice.onPress}
 			onPress={notice.onPress}
 			testID="notice-row"
 		>
@@ -80,7 +83,9 @@ function NoticeRow({ notice }: { notice: Notice }) {
 							{notice.body}
 						</AppText>
 					</View>
-					<Icon color={subtle} name={CHEVRON} size={13} weight="semibold" />
+					{notice.onPress ? (
+						<Icon color={subtle} name={CHEVRON} size={13} weight="semibold" />
+					) : null}
 				</View>
 			</Lined>
 		</PressScale>

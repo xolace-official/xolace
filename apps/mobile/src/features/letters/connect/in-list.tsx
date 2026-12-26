@@ -2,6 +2,7 @@ import Drafts from "@expo/material-symbols/drafts.xml";
 import EditSquare from "@expo/material-symbols/edit_square.xml";
 import Inbox from "@expo/material-symbols/inbox.xml";
 import Mail from "@expo/material-symbols/mail.xml";
+import MarkEmailUnread from "@expo/material-symbols/mark_email_unread.xml";
 import { isLiquidGlassAvailable } from "expo-glass-effect";
 import { Stack } from "expo-router";
 import { LETTERS } from "../copy";
@@ -9,8 +10,9 @@ import type { ConnectCard } from "./connect-card-data";
 
 const IOS = process.env.EXPO_OS === "ios";
 const COPY = LETTERS.connect;
-/** Before iOS 26 a header button shows no badge, so its symbol carries the dot. */
-const WAITING = isLiquidGlassAvailable() ? "envelope" : "envelope.badge";
+/** Before iOS 26 a header button shows no badge, and Android's sits off the icon: the icon has it. */
+const BADGE = isLiquidGlassAvailable();
+const WAITING = BADGE ? "envelope" : "envelope.badge";
 const OPENED = { android: "drafts", ios: "envelope.open" } as const;
 
 /**
@@ -21,14 +23,15 @@ export function lettersMenu({ actions, state }: ConnectCard) {
 	const { optIn, unopenedId } = state.status;
 	const receives = optIn === "yes";
 	const symbol = unopenedId ? WAITING : "envelope";
+	const drawable = unopenedId ? MarkEmailUnread : Mail;
 	return (
 		<Stack.Toolbar.Menu
 			accessibilityLabel={unopenedId ? COPY.waiting : LETTERS.title}
-			icon={IOS ? symbol : Mail}
+			icon={IOS ? symbol : drawable}
 			separateBackground
 			title={LETTERS.title}
 		>
-			{unopenedId ? <Stack.Toolbar.Badge /> : null}
+			{unopenedId && BADGE ? <Stack.Toolbar.Badge /> : null}
 			{unopenedId ? (
 				<Stack.Toolbar.MenuAction
 					icon={IOS ? OPENED.ios : Drafts}
