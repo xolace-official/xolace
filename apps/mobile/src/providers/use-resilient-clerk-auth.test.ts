@@ -99,6 +99,34 @@ it("soon says there is no token for a session that is over", async () => {
 	}
 });
 
+it("gives Clerk's first answers after an outage the time to settle, as at any other time", async () => {
+	for (const unsettled of [
+		() => Promise.resolve(null),
+		() => Promise.reject(answered(401)),
+	]) {
+		clerk.getToken.mockRejectedValue(NO_CONNECTION);
+		// biome-ignore lint/performance/noAwaitInLoops: one phone after the other, on one clock.
+		const { given } = await asksForToken();
+		await vi.advanceTimersByTimeAsync(60_000);
+		clerk.getToken.mockImplementation(unsettled);
+		await vi.advanceTimersByTimeAsync(5000);
+		expect(given).not.toHaveBeenCalled();
+		clerk.getToken.mockResolvedValue("jwt");
+		await vi.advanceTimersByTimeAsync(1000);
+		expect(given).toHaveBeenCalledExactlyOnceWith("jwt");
+	}
+});
+
+it("does so when Clerk itself kept trying all through the outage", async () => {
+	clerk.getToken.mockImplementationOnce(
+		() => new Promise((give) => setTimeout(() => give(null), 60_000))
+	);
+	clerk.getToken.mockResolvedValue("jwt");
+	const { given } = await asksForToken();
+	await vi.advanceTimersByTimeAsync(61_000);
+	expect(given).toHaveBeenCalledExactlyOnceWith("jwt");
+});
+
 it("ends at once, with no token, when the session it was for does", async () => {
 	for (const ends of [
 		() => {

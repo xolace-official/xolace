@@ -57,7 +57,8 @@ interface Wait {
 
 /**
  * Asks Clerk until it gives a token, or has said for `RETRY_WINDOW_MS` that there is none. For
- * want of an answer it goes on.
+ * want of an answer it goes on, and the window starts over: what Clerk says first once it can be
+ * reached again is given the same time to settle.
  */
 async function askClerk(
 	ask: () => Promise<string | null>,
@@ -66,6 +67,7 @@ async function askClerk(
 ): Promise<string | null> {
 	const start = Date.now();
 	let attempt = 0;
+	let emptySince: number | null = null;
 	for (;;) {
 		attempt += 1;
 		let failure: unknown = null;
@@ -82,9 +84,11 @@ async function askClerk(
 			return null;
 		}
 		if (failure !== null && !isClerkRefusal(failure)) {
+			emptySince = null;
 			await sleep(UNANSWERED_DELAY_MS);
 		} else {
-			if (Date.now() - start + RETRY_DELAY_MS >= RETRY_WINDOW_MS) {
+			emptySince ??= Date.now();
+			if (Date.now() - emptySince + RETRY_DELAY_MS >= RETRY_WINDOW_MS) {
 				captureMessage(
 					`Clerk getToken never minted after ${attempt} attempts in ${Date.now() - start}ms (skipCache:${skipCache} err:${tokenErrorText(failure)})`,
 					"error"
