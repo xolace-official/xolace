@@ -277,10 +277,22 @@ describe("the pill", () => {
 			chat("d", { unread: 7 }),
 			chat("e", { markedUnread: true }),
 		]);
-		expect(belowFold(rows, "a")).toEqual({ count: 2, first: 3 });
-		expect(belowFold(rows, "d")).toEqual({ count: 1, first: 4 });
+		expect(belowFold(rows, ["a"])).toEqual({ count: 2, first: 3 });
+		expect(belowFold(rows, ["a", "b", "c", "d"])).toEqual({
+			count: 1,
+			first: 4,
+		});
 		// The tab bar covers the last row on screen, unless the list ends there.
-		expect(belowFold(rows, "d", 1)).toEqual({ count: 2, first: 3 });
-		expect(belowFold(rows, "e", 1)).toEqual({ count: 0, first: -1 });
+		expect(belowFold(rows, ["c", "d"], 1)).toEqual({ count: 2, first: 3 });
+		expect(belowFold(rows, ["d", "e"], 1)).toEqual({ count: 0, first: -1 });
+	});
+
+	it("counts none on screen when the last chat there moves to the top", () => {
+		// The list says who is on screen only when that changes, so the order is from before.
+		const seen = ["a", "b"];
+		const both = [chat("b", { unread: 1 }), chat("a", { unread: 1 })];
+		expect(belowFold(rowsOf(both), seen, 1).count).toBe(0);
+		const more = [...both, chat("c", { unread: 1 })];
+		expect(belowFold(rowsOf(more), seen)).toEqual({ count: 1, first: 2 });
 	});
 });

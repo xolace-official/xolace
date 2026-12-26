@@ -45,7 +45,7 @@ export function useListScroll(
 ) {
 	const reduced = useEffectiveReducedMotion();
 	const list = useRef<LegendListRef | null>(null);
-	const [lastOnScreen, setLastOnScreen] = useState<string>();
+	const [onScreen, setOnScreen] = useState<string[]>([]);
 	const [away, setAway] = useState(false);
 	const drag = useRef({ ...STILL });
 	/** The first `top`, before the search field is out. */
@@ -66,7 +66,7 @@ export function useListScroll(
 		rest.current = rest.current ?? y;
 		drag.current.top = Math.min(drag.current.top, y);
 	};
-	const below = belowFold(rows, lastOnScreen, covered);
+	const below = belowFold(rows, onScreen, covered);
 
 	return {
 		away,
@@ -117,8 +117,11 @@ export function useListScroll(
 			}: {
 				viewableItems: { isViewable: boolean; item: ChatRow }[];
 			}) => {
-				setLastOnScreen(
-					viewableItems.findLast(({ isViewable }) => isViewable)?.item.id
+				// Not called when the same chats only change places.
+				setOnScreen(
+					viewableItems
+						.filter(({ isViewable }) => isViewable)
+						.map(({ item }) => item.id)
 				);
 			},
 		},

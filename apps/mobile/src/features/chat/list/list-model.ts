@@ -152,15 +152,12 @@ export function listShown(
 
 /**
  * The unread chats after the last one on screen, for the pill. A muted one doesn't ask.
- * `lastOnScreen` is its id: chats move up past it while it stays on screen.
+ * `onScreen`: the ids of those on screen, from when that last changed. Chats move up past them,
+ * and one of them can move to the top, so the last is whichever is furthest down now.
  * `covered`: how many rows a bar hides at the bottom. None once the list ends on screen.
  */
-export function belowFold(
-	rows: ChatRow[],
-	lastOnScreen: string | undefined,
-	covered = 0
-) {
-	const last = rows.findIndex(({ id }) => id === lastOnScreen);
+export function belowFold(rows: ChatRow[], onScreen: string[], covered = 0) {
+	const last = rows.findLastIndex(({ id }) => onScreen.includes(id));
 	const known = last >= 0;
 	const lastSeen = last === rows.length - 1 ? last : last - covered;
 	const asks = (row: ChatRow, index: number) =>
