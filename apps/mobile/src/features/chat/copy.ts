@@ -106,7 +106,7 @@ export const COPY = {
 			title: "Earlier messages",
 		},
 		encryption: {
-			body: "AI checks messages for safety, so Xolace can step in when someone may be in danger. Staff only read messages someone reports.",
+			body: "AI checks messages for safety, so Xolace can step in when someone may be in danger. Staff only read reported messages.",
 			title: "Not end-to-end encrypted",
 		},
 		new: {
@@ -114,7 +114,7 @@ export const COPY = {
 			title: "What's new",
 		},
 		policy: {
-			body: "Every message is checked before it's delivered, and there's one way to report.",
+			body: "Messages are checked for safety, and there's one way to report.",
 			link: "Read the chat policy",
 			title: "Our chat policy changed",
 		},
