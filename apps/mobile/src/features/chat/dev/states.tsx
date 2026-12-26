@@ -3,9 +3,10 @@ import { type ChatListState, chatListState, threadState } from "../chat-model";
 import { ChatListProvider } from "../list/chat-list-data";
 import { ChatListScreen } from "../list/chat-list-screen";
 import type { Outgoing } from "../thread/outgoing";
-import { ThreadProvider } from "../thread/thread-data";
+import { ThreadProvider, type ThreadScreenState } from "../thread/thread-data";
 import { ThreadScreen } from "../thread/thread-screen";
 import {
+	ANSWERED_INBOX,
 	at,
 	CHECKED,
 	FOR_XOLACER,
@@ -17,6 +18,8 @@ import {
 	NOT_SENT,
 	NOW,
 	THREAD,
+	TYPING,
+	UNREAD_INBOX,
 } from "./fixtures";
 
 const LIVE = { live: true };
@@ -32,7 +35,10 @@ const thread =
 	(
 		conversation: Parameters<typeof threadState>[1],
 		items = MESSAGES,
-		outgoing: Outgoing[] = []
+		outgoing: Outgoing[] = [],
+		around: Partial<
+			Pick<ThreadScreenState, "elsewhere" | "typing" | "unseen">
+		> = {}
 	) =>
 	() => (
 		<ThreadProvider
@@ -44,8 +50,16 @@ const thread =
 					openHelp: noop,
 					reach: noop,
 					send: () => Promise.resolve(),
+					setList: noop,
+					typed: noop,
 				},
-				state: threadState(LIVE, conversation, items, outgoing, NOW),
+				state: {
+					...threadState(LIVE, conversation, items, outgoing, NOW),
+					list: null,
+					typing: false,
+					unseen: 0,
+					...around,
+				},
 			}}
 		>
 			<ThreadScreen />
@@ -63,6 +77,16 @@ export const devStates: readonly DevState[] = [
 		id: "list",
 		Screen: list(chatListState(LIVE, INBOX)),
 		title: "One chat",
+	},
+	{
+		id: "list-unread",
+		Screen: list(chatListState(LIVE, UNREAD_INBOX)),
+		title: "A chat with 3 unread messages, and one marked unread",
+	},
+	{
+		id: "list-answered",
+		Screen: list(chatListState(LIVE, ANSWERED_INBOX, TYPING)),
+		title: "Your last message read, one not read, and one who is typing",
 	},
 	{
 		id: "list-empty",
@@ -83,6 +107,19 @@ export const devStates: readonly DevState[] = [
 		id: "thread-long",
 		Screen: thread(THREAD, LONG_THREAD),
 		title: "A thread over two days: groups, tails and big emoji",
+	},
+	{
+		id: "thread-read",
+		Screen: thread({ ...THREAD, theirReadOrdinal: 8 }, LONG_THREAD, [], {
+			elsewhere: { count: "3", spoken: "3 unread messages" },
+			typing: true,
+		}),
+		title: "Read up to yesterday's last, sent after it, and they are typing",
+	},
+	{
+		id: "thread-unseen",
+		Screen: thread(THREAD, LONG_THREAD, [], { unseen: 3 }),
+		title: "The pill, for 3 new messages further down",
 	},
 	{
 		id: "thread-not-sent",

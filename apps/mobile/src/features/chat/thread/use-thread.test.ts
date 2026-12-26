@@ -1,43 +1,95 @@
 /** Sending through the data hook, on a fake server: what the thread shows, and what PostHog hears. */
+import type { LegendListRef } from "@legendapp/list/react-native";
 import { type FunctionReference, getFunctionName } from "convex/server";
 import { ConvexError } from "convex/values";
 import { act } from "react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { renderHook } from "@/lib/test/mount-hook";
-import { at, card, message, NOW, THREAD } from "../dev/fixtures";
+import { ACCEPTED, at, card, message, NOW, THREAD } from "../dev/fixtures";
 import type { TimelineItem } from "../item-text";
 
 const phone = vi.hoisted(() => ({
 	announce: vi.fn(),
+	cantReach: false,
 	capture: vi.fn(),
 	copy: vi.fn(),
+	focused: true,
+	locked: false,
+	markRead: vi.fn(),
 	offline: false,
 	openURL: vi.fn(),
 	os: "ios",
 	send: vi.fn(),
 	tap: vi.fn(),
 	toast: vi.fn(),
+	typing: vi.fn(),
 }));
 const server = vi.hoisted(() => ({
 	composer: { state: "can_send" } as object,
+	elsewhere: 0,
 	items: [] as unknown[],
+	live: true,
 	loadMore: vi.fn(),
 	status: "Exhausted",
+	typing: null as object | null,
 }));
 
+/** While chat is off the server refuses everything but `status`, and the refusal is thrown. */
+const refusedWhenOff = (name: string | undefined, args: unknown) => {
+	if (!server.live && name !== "status" && args !== "skip") {
+		throw new Error(`${name} was asked while chat is off`);
+	}
+};
+
 vi.mock("convex/react", () => ({
-	useMutation: () => phone.send,
-	usePaginatedQuery: () => ({
-		loadMore: server.loadMore,
-		results: server.items,
-		status: server.status,
-	}),
-	useQuery: (query: FunctionReference<"query">) =>
-		getFunctionName(query).endsWith("status")
-			? { live: true }
-			: { ...THREAD, composer: server.composer },
+	useMutation: (mutation: FunctionReference<"mutation">) =>
+		({ markRead: phone.markRead, send: phone.send, set: phone.typing })[
+			getFunctionName(mutation).split(":")[1] ?? ""
+		],
+	usePaginatedQuery: (_: unknown, args: unknown) => {
+		refusedWhenOff("items", args);
+		return args === "skip"
+			? { loadMore: server.loadMore, results: [], status: "LoadingFirstPage" }
+			: {
+					loadMore: server.loadMore,
+					results: server.items,
+					status: server.status,
+				};
+	},
+	useQueries: (queries: Record<string, unknown>) =>
+		Object.fromEntries(Object.keys(queries).map((id) => [id, server.typing])),
+	useQuery: (
+		query: FunctionReference<"query">,
+		args?: { except?: string } | "skip"
+	) => {
+		const name = getFunctionName(query).split(":")[1] ?? "";
+		refusedWhenOff(name, args);
+		if (args === "skip") {
+			return;
+		}
+		return {
+			// Asked without `except`, it counts this chat too.
+			badge: { unread: server.elsewhere + (args?.except ? 0 : 7) },
+			status: { live: server.live },
+			thread: { ...THREAD, composer: server.composer },
+		}[name];
+	},
 }));
+const app = vi.hoisted(() => {
+	const heard = new Set<(state: string) => void>();
+	return {
+		AppState: {
+			addEventListener: (_: string, listener: (state: string) => void) => {
+				heard.add(listener);
+				return { remove: () => heard.delete(listener) };
+			},
+			currentState: "active",
+		},
+		heard,
+	};
+});
 vi.mock("react-native", () => ({
+	AppState: app.AppState,
 	Linking: { openURL: phone.openURL },
 	Platform: {
 		get OS() {
@@ -46,6 +98,12 @@ vi.mock("react-native", () => ({
 	},
 }));
 vi.mock("expo-clipboard", () => ({ setStringAsync: phone.copy }));
+vi.mock("expo-router/react-navigation", () => ({
+	useIsFocused: () => phone.focused,
+}));
+vi.mock("@/lib/navigation-gate", () => ({
+	useNavigationHeld: () => phone.locked,
+}));
 vi.mock("expo-router", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 vi.mock("posthog-react-native", () => ({
 	usePostHog: () => ({ capture: phone.capture }),
@@ -54,6 +112,7 @@ vi.mock("@/components/shared/toast", () => ({ toast: phone.toast }));
 vi.mock("@/lib/haptics", () => ({ tap: phone.tap }));
 vi.mock("@/lib/announce", () => ({ announce: phone.announce }));
 vi.mock("@/lib/connection/use-connection", () => ({
+	useCantReachXolace: () => phone.offline || phone.cantReach,
 	useOffline: () => phone.offline,
 }));
 vi.mock("@/lib/convex/use-query-now", () => ({
@@ -69,7 +128,12 @@ let clearAccountDeviceData: () => Promise<void>;
 
 const refusal = (code: string, more = {}) => new ConvexError({ code, ...more });
 
-const open = () => renderHook((id: string) => useThread(id), "conversation");
+/** Unmounted with its test: a typing timer left running would fire in another file's tests. */
+function open() {
+	const thread = renderHook((id: string) => useThread(id), "conversation");
+	onTestFinished(thread.unmount);
+	return thread;
+}
 type Thread = ReturnType<typeof open>;
 
 function rowsOf(thread: Thread) {
@@ -90,10 +154,34 @@ const start = (run: () => unknown) =>
 		return Promise.resolve();
 	});
 
+/** Puts the thread's list where it is told, and says so as Legend List does. */
+function listOf(thread: Thread, atEnd: boolean) {
+	const heard = new Set<(atEnd: boolean) => void>();
+	const state = {
+		isWithinMaintainScrollAtEndThreshold: atEnd,
+		listen: (_: string, listener: (atEnd: boolean) => void) => {
+			heard.add(listener);
+			return () => heard.delete(listener);
+		},
+	};
+	const ref = { getState: () => ({ ...state }) };
+	act(() => thread.result().actions.setList(ref as unknown as LegendListRef));
+	return {
+		moveTo: (end: boolean) =>
+			act(() => {
+				state.isWithinMaintainScrollAtEndThreshold = end;
+				for (const listener of heard) {
+					listener(end);
+				}
+			}),
+		ref,
+	};
+}
+
 /** Sends that wait for the server's answer, in the order they left. */
 function answeredByHand() {
 	const answers: Array<{
-		done: (receipt: { seq: number }) => void;
+		done: (receipt: { createdAt: number }) => void;
 		refuse: (error: Error) => void;
 	}> = [];
 	phone.send.mockImplementation(
@@ -108,18 +196,38 @@ function answeredByHand() {
 beforeEach(async () => {
 	vi.resetModules();
 	vi.resetAllMocks();
-	vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
+	vi.useFakeTimers({ now: NOW, toFake: ["Date", "performance"] });
+	phone.focused = true;
+	phone.locked = false;
+	phone.markRead.mockResolvedValue(null);
+	phone.cantReach = false;
 	phone.offline = false;
+	app.AppState.currentState = "active";
+	app.heard.clear();
 	phone.os = "ios";
-	phone.send.mockResolvedValue({ seq: 4 });
+	phone.send.mockResolvedValue({ createdAt: message(4, true, "").createdAt });
+	phone.typing.mockImplementation(async () => Date.now());
+	server.typing = null;
+	server.elsewhere = 0;
+	server.live = true;
 	server.composer = { state: "can_send" };
 	server.status = "Exhausted";
-	server.items = [message(3, false, "Now is good.", at(0, 21))];
+	server.items = [message(3, false, "Now is good.")];
 	({ useThread } = await import("./use-thread"));
 	({ clearAccountDeviceData } = await import(
 		"@/lib/storage/account-device-data"
 	));
 	return () => vi.useRealTimers();
+});
+
+it("shows the holding screen when chat is turned off, and the thread once it is on again", () => {
+	const thread = open();
+	server.live = false;
+	thread.rerender("conversation");
+	expect(thread.result().state.phase).toBe("holding");
+	server.live = true;
+	thread.rerender("conversation");
+	expect(textsOf(thread)).toEqual(["Now is good."]);
 });
 
 describe("a message being sent", () => {
@@ -137,7 +245,7 @@ describe("a message being sent", () => {
 		thread.rerender("conversation");
 		expect(rowsOf(thread).map((row) => row.id)).toEqual(["item-3", id]);
 
-		await start(() => answers[0]?.done({ seq: 4 }));
+		await start(() => answers[0]?.done(message(4, true, "Hi")));
 		await sent;
 		expect(rowsOf(thread).map((row) => row.id)).toEqual(["item-3", id]);
 	});
@@ -208,6 +316,19 @@ describe("a refused message", () => {
 		]);
 	});
 
+	it.each([
+		["behind", -1],
+		["ahead", 1],
+	])("keeps its place with a phone clock a day %s", async (_, days) => {
+		vi.setSystemTime(NOW.getTime() + days * 86_400_000);
+		phone.send.mockRejectedValue(refusal("rate_limited"));
+		const thread = open();
+		await send(thread, "Hi");
+		server.items = [message(4, false, "You there?"), ...server.items];
+		thread.rerender("conversation");
+		expect(textsOf(thread)).toEqual(["Now is good.", "Hi", "You there?"]);
+	});
+
 	it("stays below a message that left before it and was sent", async () => {
 		const [answers, thread] = [answeredByHand(), open()];
 		await start(() => {
@@ -219,15 +340,15 @@ describe("a refused message", () => {
 			{ ...message(4, true, "first"), clientId },
 			...server.items,
 		];
-		await start(() => answers[0]?.done({ seq: 4 }));
+		await start(() => answers[0]?.done(message(4, true, "Hi")));
 		await start(() => answers[1]?.refuse(refusal("rate_limited")));
 		expect(textsOf(thread)).toEqual(["Now is good.", "first", "second"]);
 	});
 
 	it("stays where it was last seen, below what arrived while it was on its way", async () => {
 		const [answers, thread] = [answeredByHand(), open()];
-		const arrives = (seq: number, text: string) => {
-			server.items = [message(seq, false, text), ...server.items];
+		const arrives = (nth: number, text: string) => {
+			server.items = [message(nth, false, text), ...server.items];
 			thread.rerender("conversation");
 		};
 		await start(() => {
@@ -382,6 +503,182 @@ describe("a message being checked", () => {
 	});
 });
 
+describe("a message of theirs that has just arrived", () => {
+	const shows = (
+		thread: Thread,
+		items: TimelineItem[],
+		status = "Exhausted"
+	) => {
+		server.items = items;
+		server.status = status;
+		thread.rerender("conversation");
+	};
+	/** The thread as it opened, then scrolled up. */
+	const openAbove = () => {
+		const thread = open();
+		listOf(thread, false);
+		return thread;
+	};
+	/** How many ticks were felt, and how many of theirs the pill counts. */
+	const noticed = (thread: Thread) => [
+		phone.tap.mock.calls.length,
+		thread.result().state.unseen,
+	];
+	const [first, second, mine] = [
+		message(4, false, "First"),
+		message(5, false, "Second"),
+		message(6, true, "Mine"),
+	];
+
+	it("ticks once, in a chat that was empty too", () => {
+		server.items = [];
+		const thread = openAbove();
+		shows(thread, [first]);
+		shows(thread, [first]);
+		expect(noticed(thread)).toEqual([1, 1]);
+		shows(thread, [second, first]);
+		expect(noticed(thread)).toEqual([2, 2]);
+	});
+
+	it.each([
+		["one of theirs written later", [second]],
+		["yours, the only ones there as it opened", [mine]],
+	])("ticks when it is let through after %s", (_, items) => {
+		server.items = items;
+		const thread = openAbove();
+		shows(thread, [...items, first]);
+		expect(noticed(thread)).toEqual([1, 1]);
+	});
+
+	it("isn't one that older pages bring, nor what was there as the thread opened", () => {
+		server.items = [];
+		server.status = "CanLoadMore";
+		const thread = openAbove();
+		shows(thread, [], "LoadingMore");
+		shows(thread, [mine, second], "CanLoadMore");
+		shows(thread, [mine, second], "LoadingMore");
+		shows(thread, [mine, second, first]);
+		expect(noticed(thread)).toEqual([0, 0]);
+	});
+
+	it("isn't one that older pages bring once the server starts its pages again", () => {
+		const down = (newest: number, oldest: number) =>
+			Array.from({ length: newest - oldest + 1 }, (_, index) =>
+				message(newest - index, false, "Hi")
+			);
+		server.items = down(12, 10);
+		const thread = openAbove();
+		shows(thread, [], "LoadingFirstPage");
+		// Many came meanwhile, more than the first page holds.
+		shows(thread, down(30, 28), "CanLoadMore");
+		expect(noticed(thread)).toEqual([1, 3]);
+		shows(thread, down(30, 28), "LoadingMore");
+		shows(thread, down(30, 20), "CanLoadMore");
+		shows(thread, down(30, 20), "LoadingMore");
+		shows(thread, down(30, 5));
+		expect(noticed(thread)).toEqual([1, 3]);
+		shows(thread, down(31, 5));
+		expect(noticed(thread)).toEqual([2, 4]);
+	});
+
+	it("is only a message: not an event, a card or one of yours", () => {
+		const thread = openAbove();
+		const guide = card(mine, { kind: "xolacer_crisis_guide" });
+		shows(thread, [
+			{ ...ACCEPTED, createdAt: at(0, 21, 1) },
+			guide,
+			mine,
+			...(server.items as TimelineItem[]),
+		]);
+		expect(noticed(thread)).toEqual([0, 0]);
+	});
+
+	it("is counted but not felt under another screen", () => {
+		phone.focused = false;
+		const thread = openAbove();
+		shows(thread, [first, ...(server.items as TimelineItem[])]);
+		expect(noticed(thread)).toEqual([0, 1]);
+	});
+});
+
+describe("typing", () => {
+	it("is told to the server every 3 seconds at most, and no sooner after a send", async () => {
+		const thread = open();
+		const type = () => thread.result().actions.typed();
+		type();
+		vi.advanceTimersByTime(2900);
+		type();
+		expect(phone.typing.mock.calls).toEqual([
+			[{ conversationId: "conversation", typedAt: NOW.getTime() }],
+		]);
+		vi.advanceTimersByTime(100);
+		type();
+		expect(phone.typing).toHaveBeenCalledTimes(2);
+
+		await send(thread, "Hi");
+		vi.advanceTimersByTime(2900);
+		type();
+		expect(phone.typing).toHaveBeenCalledTimes(2);
+		vi.advanceTimersByTime(100);
+		type();
+		expect(phone.typing).toHaveBeenCalledTimes(3);
+	});
+
+	it.each(["offline", "cantReach"] as const)(
+		"isn't kept to be told once Xolace can be reached again (%s)",
+		(down) => {
+			phone[down] = true;
+			open().result().actions.typed();
+			expect(phone.typing).not.toHaveBeenCalled();
+		}
+	);
+
+	it.each([
+		["quick", 100],
+		["slow", 2500],
+		["very slow", 10_000],
+	])(
+		"counts as just typed on a phone with a slow clock and a %s connection, once the server has answered",
+		async (_, way) => {
+			const BEHIND = 3_600_000;
+			const thread = open();
+			/** How late the server finds what they type now: over 3 seconds isn't shown. */
+			const late: number[] = [];
+			phone.typing.mockImplementation(({ typedAt }) => {
+				vi.advanceTimersByTime(way);
+				const serverTime = Date.now() + BEHIND;
+				late.push(serverTime - typedAt);
+				vi.advanceTimersByTime(way);
+				return Promise.resolve(serverTime);
+			});
+			const typeOn = async () => {
+				await start(() => thread.result().actions.typed());
+				vi.advanceTimersByTime(3000);
+			};
+			await typeOn();
+			await typeOn();
+			await typeOn();
+			expect(late).toEqual([BEHIND + way, 0, 0]);
+		}
+	);
+
+	it("shows theirs", () => {
+		const thread = open();
+		expect(thread.result().state.typing).toBe(false);
+		server.typing = { until: 1 };
+		thread.rerender("conversation");
+		expect(thread.result().state.typing).toBe(true);
+	});
+});
+
+describe("the number on the back button", () => {
+	it("is what waits in other chats, and nothing when nothing does", () => {
+		expect(open().result().state.elsewhere).toBeUndefined();
+		server.elsewhere = 100;
+		expect(open().result().state.elsewhere).toMatchObject({ count: "99+" });
+	});
+});
+
 describe("older messages", () => {
 	const page = (rows: number) => {
 		server.items = Array.from({ length: rows }, (_, index) =>
@@ -530,14 +827,274 @@ describe("a card from Xolace, to a screen reader", () => {
 		expect(phone.announce.mock.calls).toEqual([[SAID, { queue: true }]]);
 	});
 
-	it("isn't said when it was there as the chat opened, or came with older messages", () => {
+	it("is said when it comes in one update with the first message of a chat", () => {
+		server.items = [];
+		shows(open(), [resources(), mine]);
+		expect(phone.announce.mock.calls).toEqual([[SAID, { queue: true }]]);
+	});
+
+	it("isn't said when older messages bring it, beside one written as the oldest there was", () => {
 		server.items = [mine];
 		const thread = open();
+		server.status = "LoadingMore";
+		shows(thread, [mine]);
+		server.status = "Exhausted";
+		const older = { ...theirs, createdAt: mine.createdAt };
+		shows(thread, [mine, resources(older, 17), older]);
+		expect(phone.announce).not.toHaveBeenCalled();
+	});
+
+	it("isn't said when it was there as the chat opened, or came with older messages", () => {
+		server.items = [mine];
+		server.status = "CanLoadMore";
+		const thread = open();
+		server.status = "LoadingMore";
+		shows(thread, [mine]);
+		server.status = "Exhausted";
 		shows(thread, [mine, resources(theirs, 17), theirs]);
 		expect(phone.announce).not.toHaveBeenCalled();
 		thread.unmount();
 		server.items = [resources(), mine];
 		open();
 		expect(phone.announce).not.toHaveBeenCalled();
+	});
+});
+
+describe("reading", () => {
+	const readThrough = () =>
+		phone.markRead.mock.calls.map(([{ throughItemId }]) => throughItemId);
+	const appBecomes = (state: string) =>
+		act(() => {
+			app.AppState.currentState = state;
+			for (const listener of app.heard) {
+				listener(state);
+			}
+		});
+
+	it("marks the thread read as it opens, and again for what arrives while it is in front", () => {
+		const thread = open();
+		expect(phone.markRead.mock.calls).toEqual([
+			[{ conversationId: "conversation", throughItemId: "item-3" }],
+		]);
+
+		thread.rerender("conversation");
+		server.items = [message(4, true, "Hi"), ...server.items];
+		thread.rerender("conversation");
+		expect(readThrough()).toEqual(["item-3"]);
+
+		server.items = [message(5, false, "Hello"), ...server.items];
+		thread.rerender("conversation");
+		expect(readThrough()).toEqual(["item-3", "item-5"]);
+	});
+
+	it("reads through the last one released, which need not be the last one written", () => {
+		server.items = [
+			{ ...message(5, false, "Second"), ordinal: 4 },
+			{ ...message(4, false, "First, and checked for longer"), ordinal: 5 },
+		];
+		open();
+		expect(readThrough()).toEqual(["item-4"]);
+	});
+
+	it("reads a thread with nothing of theirs in it, which may have been marked unread", () => {
+		server.items = [message(3, true, "Hi")];
+		open();
+		expect(readThrough()).toEqual(["item-3"]);
+	});
+
+	it("marks nothing that no one could have seen, until the thread is in front again", () => {
+		phone.focused = false;
+		const thread = open();
+		phone.focused = true;
+		phone.locked = true;
+		thread.rerender("conversation");
+		appBecomes("background");
+		phone.locked = false;
+		thread.rerender("conversation");
+		expect(readThrough()).toEqual([]);
+
+		appBecomes("active");
+		expect(readThrough()).toEqual(["item-3"]);
+
+		appBecomes("background");
+		server.items = [message(4, false, "Still there?"), ...server.items];
+		thread.rerender("conversation");
+		expect(readThrough()).toEqual(["item-3"]);
+		appBecomes("active");
+		expect(readThrough()).toEqual(["item-3", "item-4"]);
+	});
+
+	it("waits for the launch cover to leave", () => {
+		const thread = renderHook(
+			(covered: boolean) => useThread("conversation", covered),
+			true as boolean
+		);
+		expect(readThrough()).toEqual([]);
+		thread.rerender(false);
+		expect(readThrough()).toEqual(["item-3"]);
+	});
+
+	it("waits for something released", () => {
+		server.items = [{ ...message(3, true, "Hi"), ordinal: undefined }];
+		open();
+		expect(readThrough()).toEqual([]);
+	});
+
+	describe("a message that comes while they read further up", () => {
+		const comes = (thread: Thread, nth: number, mine = false) => {
+			server.items = [message(nth, mine, "Hi"), ...server.items];
+			thread.rerender("conversation");
+		};
+		const unseen = (thread: Thread) => thread.result().state.unseen;
+
+		it("stays unread, and in the pill, until they are at the newest again", () => {
+			const thread = open();
+			const list = listOf(thread, false);
+			comes(thread, 4);
+			comes(thread, 5);
+			comes(thread, 6, true);
+			expect([unseen(thread), readThrough()]).toEqual([2, ["item-3"]]);
+
+			list.moveTo(true);
+			expect([unseen(thread), readThrough()]).toEqual([
+				0,
+				["item-3", "item-5"],
+			]);
+		});
+
+		it("isn't read by coming back to the app, or by older messages loading", () => {
+			const thread = open();
+			listOf(thread, false);
+			comes(thread, 4);
+			appBecomes("background");
+			appBecomes("active");
+			server.status = "LoadingMore";
+			thread.rerender("conversation");
+			server.items = [...server.items, message(2, false, "Older")];
+			server.status = "Exhausted";
+			thread.rerender("conversation");
+			expect(unseen(thread)).toBe(1);
+			expect(readThrough()).not.toContain("item-4");
+		});
+
+		const olderPage = (thread: Thread, ...older: unknown[]) => {
+			server.status = "LoadingMore";
+			thread.rerender("conversation");
+			server.items = [...server.items, ...older];
+			server.status = "Exhausted";
+			thread.rerender("conversation");
+		};
+
+		it.each([
+			["the same moment as", 0],
+			["a moment after", 5],
+		])(
+			"isn't one from an older page, written %s the oldest they had",
+			(_, later) => {
+				const thread = open();
+				listOf(thread, false);
+				phone.tap.mockClear();
+				const [oldest] = server.items as { createdAt: number }[];
+				olderPage(thread, {
+					...message(2, false, "Older"),
+					createdAt: (oldest?.createdAt ?? 0) + later,
+				});
+				expect(unseen(thread)).toBe(0);
+				expect(phone.tap).not.toHaveBeenCalled();
+			}
+		);
+
+		it("isn't read when it was let through late into an older page, until they are at the newest", () => {
+			const thread = open();
+			const list = listOf(thread, false);
+			olderPage(thread, { ...message(2, false, "Held"), ordinal: 9 });
+			expect(readThrough()).toEqual(["item-3"]);
+			list.moveTo(true);
+			expect(readThrough()).toEqual(["item-3", "item-2"]);
+		});
+
+		it("isn't read either when one of yours was let through after it", () => {
+			server.items = [
+				{ ...message(4, true, "Mine"), ordinal: 9 },
+				message(3, false, "Now is good."),
+			];
+			const thread = open();
+			listOf(thread, false);
+			olderPage(thread, { ...message(2, false, "Held"), ordinal: 7 });
+			expect(readThrough()).toEqual(["item-3"]);
+			// The list can go and come back meanwhile, as when chat is turned off and on.
+			act(() => thread.result().actions.setList(null));
+			expect(readThrough()).toEqual(["item-3"]);
+			listOf(thread, false).moveTo(true);
+			expect(readThrough()).toEqual(["item-3", "item-2"]);
+		});
+
+		it("is still unread if they leave before they reach it, and read as they open the thread again", () => {
+			const thread = open();
+			listOf(thread, false);
+			comes(thread, 4);
+			thread.unmount();
+			expect(readThrough()).toEqual(["item-3"]);
+			expect(unseen(open())).toBe(0);
+			expect(readThrough()).toEqual(["item-3", "item-4"]);
+		});
+
+		it("waits while the list is off screen, and is read in the one that takes its place", () => {
+			const thread = open();
+			listOf(thread, false);
+			comes(thread, 4);
+			act(() => thread.result().actions.setList(null));
+			expect([unseen(thread), readThrough()]).toEqual([1, ["item-3"]]);
+
+			listOf(thread, false).moveTo(true);
+			expect([unseen(thread), readThrough()]).toEqual([
+				0,
+				["item-3", "item-4"],
+			]);
+		});
+
+		it("isn't left unread when the newest is reached just as it comes", () => {
+			const thread = open();
+			const { ref } = listOf(thread, false);
+			const { getState } = ref;
+			let asked = 0;
+			// The end is reached after it was asked about, and before anything listens for it.
+			ref.getState = () => {
+				asked += 1;
+				return {
+					...getState(),
+					isWithinMaintainScrollAtEndThreshold: asked > 1,
+				};
+			};
+			comes(thread, 4);
+			expect([unseen(thread), readThrough()]).toEqual([
+				0,
+				["item-3", "item-4"],
+			]);
+		});
+	});
+
+	it("marks once however often they go up and back, with nothing new", () => {
+		const thread = open();
+		const list = listOf(thread, true);
+		server.items = [message(4, false, "Hi"), ...server.items];
+		thread.rerender("conversation");
+		for (const end of [false, true, false, true, false]) {
+			list.moveTo(end);
+		}
+		expect(thread.result().state.unseen).toBe(0);
+		expect(readThrough()).toEqual(["item-3", "item-4"]);
+	});
+
+	it("waits for the thread to be in front, though the list went on to the newest", () => {
+		const thread = open();
+		listOf(thread, true);
+		phone.focused = false;
+		server.items = [message(4, false, "Hi"), ...server.items];
+		thread.rerender("conversation");
+		expect(readThrough()).toEqual(["item-3"]);
+		phone.focused = true;
+		thread.rerender("conversation");
+		expect(readThrough()).toEqual(["item-3", "item-4"]);
 	});
 });

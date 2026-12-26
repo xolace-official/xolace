@@ -15,7 +15,8 @@ import {
 } from "./ease";
 import { EASE_OUT, PLAY_AS_CHOSEN, REDUCED_FADE_MS, SETTLE } from "./springs";
 
-const reducedEnter = () =>
+/** A short fade, for what only fades, and for what moves when motion is reduced. */
+export const shortFade = () =>
 	FadeIn.duration(REDUCED_FADE_MS).reduceMotion(ReduceMotion.Never);
 
 function after(delay: number, animation: number): number {
@@ -25,7 +26,7 @@ function after(delay: number, animation: number): number {
 
 export function riseIn(delay: number, reduced: boolean, dy = 14) {
 	if (reduced) {
-		return reducedEnter();
+		return shortFade();
 	}
 	return () => {
 		"worklet";
@@ -57,7 +58,7 @@ export function fadeUp(
 	easing = EASE_OUT
 ) {
 	if (reduced) {
-		return reducedEnter();
+		return shortFade();
 	}
 	return () => {
 		"worklet";

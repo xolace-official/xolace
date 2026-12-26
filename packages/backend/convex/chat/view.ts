@@ -21,7 +21,11 @@ const BLOCKED: Record<BlockReason, string> = {
 	violence: "It reads as a plan to hurt someone.",
 };
 
-/** A timeline item as a member gets it: no profile ids, and never a staff member. */
+/**
+ * A timeline item as a member gets it: no profile ids, and never a staff member. Nor its `seq`:
+ * a message held or blocked takes one, so the gap would tell the other person of it. The order
+ * is the page's own. Nor how long the check held it (`releasedAt`).
+ */
 export const itemViewValidator = v.object({
 	/** On the viewer's own message that the check before delivery blocked. */
 	blocked: v.optional(
@@ -38,9 +42,12 @@ export const itemViewValidator = v.object({
 	itemId: v.id("chat_items"),
 	/** The viewer wrote this message, or did what this event says. */
 	mine: v.boolean(),
+	/**
+	 * Its place in the order items were released, which the page's isn't: read up to the
+	 * highest. Only a release takes one, so there is no gap where a message was blocked.
+	 */
+	ordinal: v.optional(v.number()),
 	parts: v.array(itemPartValidator),
-	releasedAt: v.optional(v.number()),
-	seq: v.number(),
 	state: itemStateValidator,
 	type: itemTypeValidator,
 });
@@ -64,9 +71,8 @@ export function itemView(
 		fallbackText: item.fallbackText,
 		itemId: item._id,
 		mine,
+		ordinal: item.ordinal,
 		parts: item.parts,
-		releasedAt: item.releasedAt,
-		seq: item.seq,
 		state: item.state,
 		type: item.type,
 	};

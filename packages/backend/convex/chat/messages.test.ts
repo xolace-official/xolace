@@ -52,9 +52,8 @@ describe("a message", () => {
 		const { conversationId, seeker, xolacer } = await openChat();
 
 		const first = await send(seeker, conversationId, "Hi, is now okay?");
-		const second = await send(xolacer, conversationId, "Now is good.");
+		await send(xolacer, conversationId, "Now is good.");
 		expect(first).toMatchObject({ state: "pending" });
-		expect(second.seq).toBeGreaterThan(first.seq);
 
 		expect(await messagesFor(seeker, conversationId)).toEqual([
 			{ mine: true, text: "Hi, is now okay?" },
@@ -66,14 +65,13 @@ describe("a message", () => {
 		]);
 	});
 
-	it("moves the counters and its sender's read position, which unread and catch-up count from", async () => {
-		const { conversationId, root, seeker, xolacer } = await openChat();
+	it("moves the counters that release order and catch-up go by", async () => {
+		const { conversationId, root, seeker } = await openChat();
 		const { itemId } = await send(seeker, conversationId, "Hi");
 
 		const stored = await root.run(async (ctx) => ({
 			conversation: await ctx.db.get("chat_conversations", conversationId),
 			item: await ctx.db.get("chat_items", itemId),
-			states: await ctx.db.query("chat_states").collect(),
 		}));
 		// The accept's event took seq 1 and revision 1; only a message moves the ordinal.
 		expect(stored.item).toMatchObject({ ordinal: 1, seq: 2 });
@@ -82,12 +80,6 @@ describe("a message", () => {
 			lastSeq: 2,
 			revision: 2,
 		});
-		const position = (who: SeededUser) =>
-			stored.states
-				.filter((state) => state.profileId === who.profileId)
-				.map(({ readOrdinal, readSeq }) => ({ readOrdinal, readSeq }));
-		expect(position(seeker)).toEqual([{ readOrdinal: 1, readSeq: 2 }]);
-		expect(position(xolacer)).toEqual([{ readOrdinal: 0, readSeq: 0 }]);
 	});
 
 	it("gives its retry key back to its author only", async () => {

@@ -84,8 +84,8 @@ slice B1).
 | `lock` | optional `{ at, reportId? }` | The moderation lock, beside status, so a takedown never overwrites the lifecycle |
 | `postingPolicy` | `"members" \| "staff_only" \| "facilitator_only"` | Xolacer chats `members`, announcements `staff_only` |
 | `opensAt`, `closesAt`, `openedAt`, `closedAt`, `retainUntil`, `edgeJobId` | optional | The window from [Time-boxed and scheduled chats](https://github.com/xolace-official/xolace/issues/1262). v1 writes none of them |
-| `lastSeq` | number | Server order, assigned at write |
-| `lastOrdinal` | number | Running count of released messages (the unread ordinal) |
+| `lastSeq` | number | The highest `seq` of what was released. A pending or blocked message past it moves nothing here (§3.1) |
+| `lastOrdinal` | number | Messages released so far, in the order they were released |
 | `lastItemAt` | number | Time of the last released item, for inbox order and the quiet-rest sweep |
 | `revision` | number | Bumped by any change a cached window must see: a release, an edit, a delete, a hide, a reaction (announcements: once per reaction rollup), a lock. The offline catch-up key |
 | `createdAt` | number | |
@@ -112,19 +112,21 @@ mark-read never re-runs roster reads (ADR 0015).
 | Field | Type | Notes |
 |---|---|---|
 | `conversationId`, `profileId` | ids | Created at accept for members; on first open for announcements |
-| `readSeq`, `readOrdinal` | number | Clamped and monotonic |
+| `readSeq`, `readOrdinal` | number | Clamped and monotonic. Only the person's own `markRead` moves them, never a send |
+| `receiptOrdinal` | optional number | How far the others may know they read (§4): moves with `readOrdinal`, but only while both people have read receipts on and neither has blocked the other |
+| `unread` | optional number | Others' messages released past `readOrdinal`, up to 100 (§4). Absent: none |
 | `mute` | optional `{ until? }` | No `until` means until turned back on |
 | `archivedAt` | optional number | Shown archived until a released message from someone else arrives after it. Messages release only while the conversation is open, so `rested` and `ended` events never bring it back. Never rewritten on new activity |
-| `markedUnread` | optional boolean | Set by swipe-right "unread"; cleared by `markRead`. Shows the row as unread with no count |
+| `markedUnread` | optional boolean | Set by swipe-right "unread", and as a chat ends with something unread (§4); cleared by `markRead`. Shows the row as unread with no count |
 | `lastPushedAt` | optional number | The 2-minute push window, per person per conversation |
 
-Indexes: `by_conversation_and_profile`, `by_profile`.
+Indexes: `by_conversation_and_profile`, `by_profile_and_unread` (the badge).
 
 **`chat_items`**: the timeline. Each row is a message, a card or a timeline event.
 
 | Field | Type | Notes |
 |---|---|---|
-| `conversationId`, `seq` | | `seq` assigned at write, pending included; a private card takes its neighbour's |
+| `conversationId`, `seq` | | `seq` assigned at write, pending included; a private card takes its neighbour's. Never told to a client: it skips where a message was held or blocked |
 | `type` | `"message" \| "card" \| "event"` | |
 | `author` | `{ kind: "member", profileId } \| { kind: "facilitator", persona } \| { kind: "xolace", staffClerkUserId? }` | The staff member is kept for audit and never returned to a camper. `XOLACE_SYSTEM_USER_ID` goes |
 | `authorProfileId` | optional id | Flat copy of a member author, for the indexes below |
@@ -134,21 +136,22 @@ Indexes: `by_conversation_and_profile`, `by_profile`.
 | `parts` | array of `{ type: "text", text, facets? }` | `facets`: `{ start, end, style, url? }[]`, optional. Announcements use them in v1 (`url` only on a `link` style); chat messages don't set them yet. The union widens to `audio`, `image`, `link`, `poll`, `sticker` when each is built; clients show `fallbackText` for any part they don't know |
 | `card` | optional, union by `kind` | v1 kinds: `crisis_resources`, `xolacer_crisis_guide` (how to respond, for the Xolacer), `safety_tips`, `warning`, `report_outcome`. Each has its own payload validator. v1 cards take no answers |
 | `event` | optional `{ kind, actorProfileId?, subjectProfileId?, reason? }` | v1 kinds: `accepted`, `asked_again`, `rested`, `picked_back_up`, `ended`. Drawn as text on the device, folded when consecutive |
-| `ordinal` | number | The conversation's `lastOrdinal` once this item released; a released message from a member raises it by one. Marking read through any item sets `readOrdinal` from it, so cards and timeline events never leave unread stuck |
+| `ordinal` | number | The conversation's `lastOrdinal` once this item released; a released message from a member raises it by one. A private card has none, nor has a message until it releases, and marking read through one does nothing. A timeline event has one, so marking read through it works |
 | `clientId` | optional string | Idempotency key from the device |
 | `quoteOf` | optional item id | Rendered live from the original; "unavailable" once it is deleted or hidden |
 | `editedAt`, `deletedAt` | optional | `deletedAt`: the author's tombstone |
 | `hidden` | optional `{ at, reportId? }` | Xolace's "removed by Xolace" tombstone |
 | `viewOnce` | optional boolean | Designed-for; v1 never sets it. Its per-reader opened state gets its own table when it's built |
 | `fallbackText`, `schemaVersion` | string, number | So an old build shows real text and never drops an item |
-| `createdAt`, `releasedAt` | | |
+| `createdAt`, `releasedAt` | | `releasedAt` isn't told to a client: it says how long the check took |
 
-Indexes: `by_conversation_and_seq`, `by_conversation_audience_and_seq` (a page of what
-everyone shares, and one member's private cards), `by_conversation_author_and_clientId`
+Indexes: `by_conversation_and_seq`, `by_conversation_and_ordinal` (what was released after
+a read position), `by_conversation_audience_state_and_seq` (a page of what everyone
+shares), `by_conversation_audience_and_seq` (one member's private cards), `by_conversation_author_and_clientId`
 (`conversationId`, `authorProfileId`, `clientId`), `by_quote` (`quoteOf`),
 `by_author_and_createdAt`, `by_state_and_createdAt` (the stuck-pending backstop),
 `by_conversation_state_and_seq` and `by_conversation_author_state_and_seq` (the last item each
-person may see).
+person may see, and their own unreleased messages in a page).
 
 **`chat_removed_text`**: admin-only storage for removed text (ADR 0016). Clients never
 read it.
@@ -172,8 +175,10 @@ Indexes: `by_item`, `by_purgeAfter`, `by_author`.
 ([Scale architecture](https://github.com/xolace-official/xolace/issues/1258)).
 
 **`chat_typing`**: `conversationId`, `profileId`, `until` (now + 5s). Written at most
-every 3s while composing and deleted on send. Index `by_conversation`. (Both times are
-filled in.)
+every 3s while composing and deleted as their message is released (§3.1). Index
+`by_conversation_and_profile`. (Both times are filled in.) One row a person a conversation;
+one that ran out stays until they type again or a message of theirs is released, and goes
+with the conversation.
 
 **`chat_blocks`**: person to person. `blockerProfileId` (absent on pairs carried over
 from Stream, where nobody recorded who blocked), `blockedProfileId`, `createdAt`.
@@ -240,11 +245,11 @@ Errors use stable codes; the client maps codes to copy.
 | Function | Kind | What it does |
 |---|---|---|
 | `status` | query | `{ live }` from `CHAT_V1_LIVE`. The app shows the holding screen while `false` |
-| `inbox` | query | Connect's rows: every conversation the caller is an active member of, plus the announcements row. Per row: `conversationId`, `kind`, `revision`, counterpart `nameShown` and avatar, lifecycle word, a preview of the last item the caller may see, `lastItemAt`, `unread`, `markedUnread`, `muted`, `archived`, `typing`, ticks on the caller's own last message. Archived rows are left out |
+| `inbox` | query | Connect's rows: every conversation the caller is an active member of, plus the announcements row. Per row: `conversationId`, `kind`, `revision`, counterpart `nameShown` and avatar, lifecycle word, a preview of the last item the caller may see, `lastItemAt`, `unread`, `markedUnread`, `muted`, `archived`, `lastItemRead` for the ticks on the caller's own last message (typing is `typing.get`). Archived rows are left out |
 | `archived` | paginated query | The archived screen, same row shape |
-| `badge` | query | Unread messages across Xolacer chats that aren't ended, plus unread announcements. Muted chats count |
-| `thread` | query | The header and composer for one conversation: kind, counterpart, lifecycle, `composer` (§2.4), the other member's read position (only when both have read receipts on), who is typing, `historyBeforeFlip` |
-| `items` | paginated query | The timeline, newest first, by `seq`. Filters per viewer: `audience`, pending and blocked items for their author only, `joinedAtSeq`. Joins reactions (announcements: `chat_reaction_totals` plus the caller's own) and each quote's live original |
+| `badge` | query | Unread messages across Xolacer chats that aren't ended, plus unread announcements. Muted chats count. `except` leaves out the chat being read, for the number on its back button |
+| `thread` | query | The header and composer for one conversation: kind, counterpart, lifecycle, `composer` (§2.4), `theirReadOrdinal`, the other member's read position (only when both have read receipts on), `historyBeforeFlip` |
+| `items` | paginated query | The timeline, newest first, by `seq`, which it doesn't return: the page's order is the order. Filters per viewer: `audience`, pending and blocked items for their author only, `joinedAtSeq`. Joins reactions (announcements: `chat_reaction_totals` plus the caller's own) and each quote's live original |
 | `around` | query | A page centred on one item, for jump-to-quote when the original isn't loaded |
 | `send` | mutation | §3. Args `{ conversationId, clientId, text, quoteOf? }`; later fields are optional |
 | `edit` | mutation | Within 15 minutes of release, own released messages only. `expectedRevision` guards races. Checked again before others see it (§3.4) |
@@ -252,11 +257,12 @@ Errors use stable codes; the client maps codes to copy.
 | `react` | mutation | `{ itemId, emoji \| null }`. Any single emoji (the grid allows any). One per person per item; another replaces it; `null` removes. Released items only |
 | `markRead` | mutation | `{ conversationId, throughItemId }`. Clamped and monotonic. Patches only the caller's state row, never the conversation; clears `markedUnread`. Schedules a badge-only push to the caller's other devices |
 | `markUnread` | mutation | `{ conversationId }`. Sets `markedUnread`; moves no read position and changes no badge |
-| `setTyping` | mutation | Throttled on the device to every 3s. Off for announcements |
+| `typing.set` | mutation | Throttled on the device to every 3s. Takes `typedAt` and drops what was typed over 3s ago, which waited for a connection; answers the server's time, so a phone with a slow clock or connection corrects its next one. Does nothing where the caller can't send, announcements included |
+| `typing.get` | query | Whether the other person is typing in one conversation: `{ until }` or `null`. A query of its own, so a keystroke re-runs nothing else |
 | `mute` | mutation | `{ conversationId, until? \| null }`: 1 hour, 8 hours, 1 week or until turned back on; `null` unmutes |
 | `archive`, `unarchive` | mutations | Per person |
 | `reportItem`, `reportPerson` | mutations | §5.4. `{ …, reason, otherText?, alsoBlock }` |
-| `setReadReceipts` | mutation | The reciprocal switch |
+| `settings.get`, `settings.setReadReceipts` | query, mutation | The reciprocal switch, kept on the account |
 | `introSeen` | mutation | Stamps `preferences.chat.introSeenAt` |
 
 ### 2.2 `api.xolacers.*` (`convex/xolacers/`)
@@ -355,17 +361,23 @@ The heart of v1. ADR 0017 fixes the rules; this is the order.
    the kind's gate (status `open`, `read_write`, no lock, `postingPolicy`) refuses with
    the composer state's code.
 2. **Idempotency.** Look up `(conversationId, authorProfileId, clientId)`. The same text
-   returns the existing `{ itemId, seq, state }`; different text throws
+   returns the existing `{ createdAt, itemId, state }`; different text throws
    `IDEMPOTENCY_CONFLICT`. Outbox retries and notification replies rely on this.
 3. **Rate limits** (`@convex-dev/rate-limiter`, in `lib/rateLimits.ts`): per author, per
    author and conversation, and per conversation. A refusal carries `retryAfter`, and
    every refusal is logged for moderators.
 4. **Shape:** at most 4,000 graphemes (counted, never cut: "too long"); a `quoteOf` in
    the same conversation that the author can see.
-5. **Core write:** `seq = lastSeq + 1`, `state: "pending"`, patch the conversation's
-   `lastSeq`. Clear the author's typing row.
+5. **Core write:** `seq` is one past the newest item's, `state: "pending"`. Nothing else is
+   written until the release, not even the conversation's `lastSeq`: every live query the
+   other person holds reads that row, and their answers must be exactly the same after a
+   message that is held or blocked (`chat/heldSend.test.ts` asks them all). Leave the
+   author's typing row alone too: typing that stopped with no message
+   after it would say that one is held or blocked. The release clears it, unless they have
+   typed since they sent the message.
 6. Schedule the check (`runAfter(0)`) and the fallback release (`runAfter(1500)`).
-7. Return `{ itemId, seq, state: "pending" }`.
+7. Return `{ createdAt, itemId, state: "pending" }`. Not `seq`: the author's own next one
+   skips too when the other person's message was blocked.
 
 The author sees the pending item at once; nobody else does, and no push or unread goes
 out.
@@ -413,7 +425,8 @@ details in the same message still do (ADR 0017).
 
 - **Release:** `state: "released"`, `releasedAt`; for a member's message, `ordinal =
   lastOrdinal + 1` and the conversation's `lastOrdinal`, `lastItemAt` and `revision`
-  move; the author's `readSeq`/`readOrdinal` move to it. Then schedule the push job
+  move, and `unread` goes up by one for every other member. The author's own read
+  position stays: they may not have seen a message released just before theirs. Then schedule the push job
   (§7) for each other member.
 - **Block:** `state: "blocked"` with `blockReason`. Only the author sees it: "This
   message wasn't sent", the reason, and **Edit**, which puts the text back in the
@@ -433,22 +446,48 @@ details in the same message still do (ADR 0017).
 
 ## 4. Reads, unread and the thread
 
-- **Unread** for a person in one conversation is `lastOrdinal − readOrdinal`. Only
-  released messages from others count; cards and timeline events never do. Sending moves
-  your own read position. An edit never raises unread.
-- **The badge** (`api.chat.badge`, and the same number in every push): unread messages
+- **Unread** for a person in one conversation is a count kept on their state row. Only
+  released messages from others count; cards and timeline events never do. A release adds
+  one for everyone but its author; `markRead` counts again what was released after the item
+  it names. It is not `lastOrdinal − readOrdinal`, which would count your own messages too:
+  sending never moves your read position. An edit never raises unread. Deleting or hiding
+  a message takes it out of the count (`recountUnread`). The count stops at 100, which a
+  row shows as "99+".
+- **An ended chat has no count, but keeps a dot** if something in it was unread, so a last
+  message isn't missed. Ending clears the count and sets `markedUnread` (`stopCounting`);
+  reading clears that. Reopening the chat, or a member coming back, counts afresh from
+  where each had read to (`startCounting`).
+- **Opening a thread marks it read**, since it starts at the newest message, and so does a
+  message arriving while the person is at the newest one. Only while the thread is in front:
+  not with the app away or locked, nor under another screen or the launch cover. Scrolled up,
+  what arrives stays unread: the sender keeps "Sent", the "N new messages" pill (§8.2) counts
+  it, and so do the row and the badge if they leave without coming down. Scrolling down,
+  tapping the pill or sending a message brings them to the newest and marks it all read. The
+  pill and the read mark come from one value (`thread/use-arrivals.ts`), so they can't disagree.
+- **The badge** (`api.chat.reads.badge`, and the same number in every push): unread messages
   across the person's Xolacer chats that aren't ended, plus unread announcements. Muted
-  chats still count. Announcements count their whole history from the welcome announcement for
+  chats still count, each up to 100. Announcements count their whole history from the welcome announcement for
   everyone, people who join later included; opening the thread clears them.
-- **Read receipts:** iMessage-style, under your latest read message, drawn as check marks
-  (§8.2). On by default. Turning yours off hides your read position from others and theirs
-  from you.
-- **Typing:** "typing…" in the thread's header subtitle, a bubble at the end of the list,
-  and the Connect row's preview. The client hides it past `until` on its own clock.
+- **Read receipts** (`chat/receipts.ts`): iMessage-style, under your latest read message,
+  drawn as check marks (§8.2). On by default. Turning yours off hides your read position from
+  others and theirs from you. The server decides, and never says which of the two has them
+  off. A read is told only if both had them on as it was made, so neither can turn theirs on
+  for a moment to see what the other read meanwhile: it is told once the reader has that chat
+  open again with both on. After a block they stay where they
+  were. Unread counts and the badge don't depend on any of this.
+- **Typing** (`chat/typing.ts`): "typing…" in the thread's header subtitle, a bubble at the
+  end of the list, and the Connect row's preview. It shows only where both people can send,
+  and ends as the message is let through, in the same update. A held message changes nothing,
+  and a blocked one looks like someone who stopped typing (§3.1). The client hides it
+  5s after a new `until` arrives, on a timer of its own, so a phone's wrong clock doesn't
+  matter. The app keeps to every 3s after a send too.
 - **Presence** ("here now", "last active") leaves the thread header, as variant D drops
   it. The roster keeps its own presence from the app-wide `@convex-dev/presence` room.
-- **Pagination:** `items` pages by `seq` on `by_conversation_and_seq`, filtering in code
-  on the page (never a data-dependent `.filter`). Every timeline and member read is
+- **Pagination:** `items` pages by `seq` through what everyone sees, on
+  `by_conversation_audience_state_and_seq` (never a data-dependent `.filter`), and adds the
+  caller's own unreleased messages and private cards, read apart. Somebody else's held
+  message shortens no page. No answer holds a number that skips where a message was held or
+  blocked: the app orders by the page and `createdAt` (`thread/place.ts`). Every timeline and member read is
   paginated; none calls `.collect()` unbounded.
 
 ## 5. Moderation and safety (`chat/moderation/`)
@@ -763,7 +802,7 @@ prototype is `prototype/chat-thread-feel` (`xolace://proto-thread?variant=blend`
   haptic tick on delivery, following the app's haptics setting.
 - **Receipts and bubble states** (own messages): **Waiting to send** and **Sending** (a
   clock; Sending covers the check), **Sent** (one muted tick), **Read** (two accent ticks,
-  only under the latest read message), **Not sent** (red, with the reason, Copy and
+  only under the latest read message; the one muted tick is only under the latest unread), **Not sent** (red, with the reason, Copy and
   Delete; "Pick this back up" when resting), **Blocked** ("This message wasn't sent", the
   reason, Edit). The ticks are our own SVG.
 - **Long-press:** the thread blurs and the bubble stays; above it a glass capsule of six
@@ -840,7 +879,7 @@ without asking.
 ### 8.5 Settings
 
 Under Notifications, beside the chat toggle: **Message previews** (Name and message, Name
-only, No name or message). Under a Chat section: **Read receipts**. "Delete all my data"
+only, No name or message). Under Privacy & Data, a Chat section, only while Chat v1 is on: **Read receipts**. "Delete all my data"
 gains the line that chat is left alone, and why.
 
 ### 8.6 Switch-over screens
@@ -1031,7 +1070,7 @@ the keep bar (`.agents/rules/testing.md`).
 - **Boundary:** no file outside `chat/core/` reads or writes a `chat_*` table; the core
   imports nothing but `lib/` and `_generated`; nothing under `ai/`, `memory/` or
   `understanding/` imports `chat/` (modelled on `memory/boundary.test.ts`).
-- **Send:** idempotent on `clientId`, `IDEMPOTENCY_CONFLICT` on different text; `seq`
+- **Send:** idempotent on `clientId`, `IDEMPOTENCY_CONFLICT` on different text; the stored `seq`
   strictly increasing under concurrent sends; length counted in graphemes; each refusal
   code (not live, restricted, banned, blocked, resting, ended, locked, rate-limited).
 - **Before delivery:** a pending item is invisible to everyone but its author and raises
@@ -1189,7 +1228,7 @@ order matters only for dependencies.
 | # | Slice | Depends on | Can run beside |
 |---|---|---|---|
 | B1 | **Core tables and helpers:** `chat/tables.ts`, `chat/core/*` (timeline write, release, block, members, states, reads, reactions, typing, blocks, removed text, revision, context read), the boundary test | — | — |
-| B2 | **Send path and the check:** `api.chat.send`, `edit`, `remove`, `react`, `markRead`, `markUnread`, `mute`, `archive`, `setTyping`, `setReadReceipts`, `introSeen`; the `not_live` gate on `CHAT_V1_LIVE`; the check action (regex, moderation, Decisions API), fallback release, backstop, late path; rate limits; `moderation_verdicts`; crisis cards and the `chat` escalation source; the eval and the latency script | B1 | B3, B4 |
+| B2 | **Send path and the check:** `api.chat.send`, `edit`, `remove`, `react`, `markRead`, `markUnread`, `mute`, `archive`, `typing.set`, `settings.setReadReceipts`, `introSeen`; the `not_live` gate on `CHAT_V1_LIVE`; the check action (regex, moderation, Decisions API), fallback release, backstop, late path; rate limits; `moderation_verdicts`; crisis cards and the `chat` escalation source; the eval and the latency script | B1 | B3, B4 |
 | B3 | **Reads:** `status`, `inbox`, `archived`, `badge`, `thread` (composer state), `items`, `around`; the `chat_cutover` row and its cron | B1 | B2, B4 |
 | B4 | **The Xolacer chat on the core:** `api.xolacers.*` (roster and profiles moved, with wrappers, and `ask` in the reads), request with `requestExpiresAt`, accept, decline, rest, pick back up, end, block, rate; both sweeps; `chatLimitsFor`; the dark-deploy accept and the backfill migration; account deletion behind the switch | B1 | B2, B3 |
 | B5 | **The switch and the old-build gate:** `CHAT_V1_LIVE`, every §9.2 shape, the `blockConversation` fix, the webhook change, the sweep hand-off, the after-Stream behaviour behind its own check | B4 | B6, B7 |

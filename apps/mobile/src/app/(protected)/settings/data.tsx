@@ -1,4 +1,5 @@
 import { useAppLock } from "@/features/app-lock/app-lock-data";
+import { useReadReceipts } from "@/features/chat/settings/use-read-receipts";
 import { useReceiveLetters } from "@/features/letters/settings/use-letters-settings";
 import {
 	type AppLockSwitch,
@@ -8,6 +9,7 @@ import { PrivacyScreen } from "@/features/settings/privacy/privacy-screen";
 
 export default function DataRoute() {
 	const letters = useReceiveLetters();
+	const readReceipts = useReadReceipts();
 	const lock = useAppLock();
 	// Both features name the same five timeouts; passing them both ways keeps them equal.
 	const appLock: AppLockSwitch = {
@@ -18,7 +20,11 @@ export default function DataRoute() {
 		timeout: lock.state.timeout,
 	};
 	return (
-		<PrivacyData appLock={appLock} letters={letters}>
+		<PrivacyData
+			appLock={appLock}
+			letters={letters}
+			readReceipts={readReceipts}
+		>
 			<PrivacyScreen />
 		</PrivacyData>
 	);

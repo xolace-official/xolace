@@ -16,6 +16,7 @@ export const PRIVACY_ACTIONS: Privacy["actions"] = {
 	pickRetention: ignore,
 	setAppLock: ignore,
 	setMemory: ignore,
+	setReadReceipts: ignore,
 	setReceiveLetters: ignore,
 	setShare: ignore,
 	setSuggestFromKits: ignore,
@@ -37,6 +38,7 @@ export const PRIVACY_TOP: State = {
 	past: null,
 	pending: null,
 	policyOpen: false,
+	readReceipts: null,
 	receiveLetters: false,
 	retention: "indefinite",
 	share: false,
@@ -70,6 +72,11 @@ export const PRIVACY_ALERT_CAPPED: State = {
 export const PRIVACY_LETTERS_ON: State = {
 	...PRIVACY_TOP,
 	receiveLetters: true,
+};
+
+export const PRIVACY_CHAT: State = {
+	...PRIVACY_TOP,
+	readReceipts: { disabled: false, on: true },
 };
 
 export const PRIVACY_6_MONTHS: State = {

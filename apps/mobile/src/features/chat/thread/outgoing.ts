@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { resetWithAccount } from "@/lib/storage/account-device-data";
 import type { TimelineItem } from "../item-text";
+import { STEP } from "./place";
 import type { Refusal } from "./refusal";
 
 /** A message that has left the field and isn't in the server's timeline: on its way, or refused. */
@@ -10,9 +11,6 @@ export interface Outgoing {
 	item: TimelineItem;
 	refusal?: Refusal;
 }
-
-/** The server numbers items in whole steps, so a message it hasn't numbered fits in between. */
-const STEP = 1 / 1024;
 
 /**
  * Kept outside the thread, so a refused message is still there when it is opened again. In
@@ -40,8 +38,8 @@ export function startSending(
 		const before = messages.findLast(
 			(message) => message.conversationId === conversationId
 		);
-		const seq = Math.max(newest?.seq ?? 0, before?.item.seq ?? 0) + STEP;
-		const item = itemOf({ clientId, seq, text }, newest);
+		const place = Math.max(newest?.place ?? 0, before?.item.place ?? 0) + STEP;
+		const item = itemOf({ clientId, place, text }, newest);
 		return [...messages, { clientId, conversationId, item }];
 	});
 }
@@ -79,11 +77,11 @@ export function markRefused(
 	return here;
 }
 
-/** The server has it, as number `seq`. What left the phone after it stays below it. */
-export function markSent(clientId: string, seq: number): boolean {
+/** The server has it, written at `createdAt`. What left the phone after it stays below it. */
+export function markSent(clientId: string, createdAt: number): boolean {
 	const here = isStillHere(clientId);
 	change((messages) =>
-		placedBelow(messages, clientId, { createdAt: 0, seq }).filter(
+		placedBelow(messages, clientId, { createdAt: 0, place: createdAt }).filter(
 			(message) => message.clientId !== clientId
 		)
 	);
@@ -94,23 +92,23 @@ export function markSent(clientId: string, seq: number): boolean {
 function placedBelow(
 	messages: Outgoing[],
 	clientId: string,
-	above: Pick<TimelineItem, "createdAt" | "seq"> | undefined
+	above: Pick<TimelineItem, "createdAt" | "place"> | undefined
 ): Outgoing[] {
 	const start = messages.findIndex((message) => message.clientId === clientId);
 	const chat = messages[start]?.conversationId;
-	let { createdAt, seq } = above ?? { createdAt: 0, seq: 0 };
+	let { createdAt, place } = above ?? { createdAt: 0, place: 0 };
 	return messages.map((message, index) => {
 		if (index < start || message.conversationId !== chat) {
 			return message;
 		}
-		seq = Math.max(message.item.seq, seq + STEP);
+		place = Math.max(message.item.place, place + STEP);
 		createdAt = Math.max(message.item.createdAt, createdAt);
-		return { ...message, item: { ...message.item, createdAt, seq } };
+		return { ...message, item: { ...message.item, createdAt, place } };
 	});
 }
 
 const itemOf = (
-	{ clientId, seq, text }: { clientId: string; seq: number; text: string },
+	{ clientId, place, text }: { clientId: string; place: number; text: string },
 	newest: TimelineItem | undefined
 ): TimelineItem => ({
 	clientId,
@@ -120,7 +118,7 @@ const itemOf = (
 	itemId: clientId as TimelineItem["itemId"],
 	mine: true,
 	parts: [{ text, type: "text" }],
-	seq,
+	place,
 	state: "pending",
 	type: "message",
 });

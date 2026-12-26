@@ -1,6 +1,8 @@
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { loadConversation, textOf } from "./timeline";
+import { endTypingOf } from "./typing";
+import { countForOthers } from "./unread";
 
 type Item = Doc<"chat_items">;
 type Member = Doc<"chat_members">;
@@ -12,8 +14,8 @@ type Member = Doc<"chat_members">;
  */
 
 /**
- * Lets everyone see a pending message: it counts as unread for the others, and its author
- * has read up to it.
+ * Lets everyone see a pending message, and counts it as unread for the others. Its author's
+ * own read position stays where it is: they may not have seen what was released before it.
  */
 export async function releaseMessage(
 	ctx: MutationCtx,
@@ -34,36 +36,19 @@ export async function releaseMessage(
 	await ctx.db.patch("chat_conversations", conversation._id, {
 		lastItemAt: now,
 		lastOrdinal: ordinal,
+		lastSeq: Math.max(conversation.lastSeq, item.seq),
 		revision: conversation.revision + 1,
 	});
-	if (item.authorProfileId) {
-		await advanceRead(ctx, item.conversationId, item.authorProfileId, {
-			readOrdinal: ordinal,
-			readSeq: item.seq,
-		});
+	await countForOthers(ctx, item, conversation);
+	const { authorProfileId, conversationId, createdAt } = item;
+	if (authorProfileId) {
+		await endTypingOf(
+			ctx,
+			{ conversationId, profileId: authorProfileId },
+			createdAt
+		);
 	}
 	return true;
-}
-
-/** Moves a person's read position forward, never back. */
-async function advanceRead(
-	ctx: MutationCtx,
-	conversationId: Id<"chat_conversations">,
-	profileId: Id<"emotional_profiles">,
-	to: Pick<Doc<"chat_states">, "readOrdinal" | "readSeq">
-) {
-	const state = await ctx.db
-		.query("chat_states")
-		.withIndex("by_conversation_and_profile", (q) =>
-			q.eq("conversationId", conversationId).eq("profileId", profileId)
-		)
-		.unique();
-	if (state) {
-		await ctx.db.patch("chat_states", state._id, {
-			readOrdinal: Math.max(state.readOrdinal, to.readOrdinal),
-			readSeq: Math.max(state.readSeq, to.readSeq),
-		});
-	}
 }
 
 /** Keeps a pending message from everyone but its author. Nothing the others read moves. */

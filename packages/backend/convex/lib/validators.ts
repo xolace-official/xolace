@@ -482,10 +482,16 @@ export const exploreHiddenContinueValidator = v.object({
 	item: exploreContinueItemValidator,
 });
 
+export const chatPreferencesValidator = v.object({
+	/** Missing is on. */
+	readReceipts: v.optional(v.boolean()),
+});
+
 export const preferencesDocValidator = v.object({
 	_creationTime: v.number(),
 	_id: v.id("preferences"),
 	avatarId: v.optional(v.string()),
+	chat: v.optional(chatPreferencesValidator),
 	colorTheme: v.optional(v.string()),
 	contributeByDefault: v.boolean(),
 	country: v.optional(v.string()),

@@ -1,0 +1,315 @@
+import type { Doc, Id } from "../../_generated/dataModel";
+import type { MutationCtx, QueryCtx } from "../../_generated/server";
+import { type Membership, membershipOf } from "./conversations";
+
+/**
+ * How many messages a person hasn't read. Each person's count is stored, not worked out as
+ * `lastOrdinal - readOrdinal`: their own messages take ordinals too, and one can be released
+ * after a message they haven't seen.
+ */
+
+type Item = Doc<"chat_items">;
+
+/** The most a count is stored as. It stands for this many or more: a row says "99+". */
+const MOST_UNREAD = 100;
+/** Items one recount reads. */
+const RECOUNT_ITEMS = 500;
+/** Chats the badge adds up. Past it, those with the fewest unread are left out. */
+const BADGE_CHATS = 100;
+
+const stateFor = (
+	ctx: QueryCtx,
+	conversationId: Id<"chat_conversations">,
+	profileId: Id<"emotional_profiles">
+) =>
+	ctx.db
+		.query("chat_states")
+		.withIndex("by_conversation_and_profile", (q) =>
+			q.eq("conversationId", conversationId).eq("profileId", profileId)
+		)
+		.unique();
+
+const statesIn = (ctx: QueryCtx, conversationId: Id<"chat_conversations">) =>
+	ctx.db
+		.query("chat_states")
+		.withIndex("by_conversation_and_profile", (q) =>
+			q.eq("conversationId", conversationId)
+		);
+
+/** Everyone still in the conversation. Those who left aren't counted for. */
+async function activeStates(
+	ctx: QueryCtx,
+	conversationId: Id<"chat_conversations">
+): Promise<Doc<"chat_states">[]> {
+	const states: Doc<"chat_states">[] = [];
+	for await (const { profileId, state } of ctx.db
+		.query("chat_members")
+		.withIndex("by_conversation_and_profile", (q) =>
+			q.eq("conversationId", conversationId)
+		)) {
+		const theirs =
+			state === "active" && (await stateFor(ctx, conversationId, profileId));
+		if (theirs) {
+			states.push(theirs);
+		}
+	}
+	return states;
+}
+
+/**
+ * Counts a message as unread for every member but its author, in the mutation that releases
+ * it, so it is counted once. One deleted while it was held isn't. In a chat that has ended it
+ * is only marked, as `stopCounting` does.
+ */
+export async function countForOthers(
+	ctx: MutationCtx,
+	item: Item,
+	{ _id: conversationId, status }: Doc<"chat_conversations">
+): Promise<void> {
+	for (const { _id, profileId, unread = 0 } of await activeStates(
+		ctx,
+		conversationId
+	)) {
+		if (!isUnreadTo(profileId, item)) {
+			continue;
+		}
+		await ctx.db.patch(
+			"chat_states",
+			_id,
+			status === "closed"
+				? { markedUnread: true }
+				: { unread: Math.min(unread + 1, MOST_UNREAD) }
+		);
+	}
+}
+
+/**
+ * Takes a message that was deleted or hidden out of the count of everyone who hadn't read it.
+ * Call it after the item is patched, in the same mutation. Calling it again changes nothing.
+ * @public For delete (#1309) and hide (#1315).
+ */
+export async function recountUnread(
+	ctx: MutationCtx,
+	itemId: Id<"chat_items">
+): Promise<void> {
+	const item = await ctx.db.get("chat_items", itemId);
+	if (item?.ordinal === undefined) {
+		return;
+	}
+	for await (const state of statesIn(ctx, item.conversationId)) {
+		if (state.unread && state.readOrdinal < item.ordinal) {
+			await ctx.db.patch("chat_states", state._id, {
+				unread: await othersAfter(ctx, state, state.readOrdinal),
+			});
+		}
+	}
+}
+
+/**
+ * Clears everyone's count as a chat ends, and marks it unread for those who had one: the row
+ * keeps a dot until they read what was left. The badge leaves out ended chats, and this keeps
+ * them from taking up its places. Call it in the mutation that closes the conversation.
+ * @public For ending a chat (#1311) and blocking.
+ */
+export async function stopCounting(
+	ctx: MutationCtx,
+	conversationId: Id<"chat_conversations">
+): Promise<void> {
+	for await (const state of statesIn(ctx, conversationId)) {
+		if (state.unread) {
+			await ctx.db.patch("chat_states", state._id, {
+				markedUnread: true,
+				unread: 0,
+			});
+		}
+	}
+}
+
+/**
+ * Counts afresh for everyone in the conversation, from where each had read to. Call it in the
+ * mutation that reopens an ended chat or lets a member back in, once the rows say so. In a
+ * chat that is still ended it does nothing.
+ * @public For reopening a chat (#1311).
+ */
+export async function startCounting(
+	ctx: MutationCtx,
+	conversationId: Id<"chat_conversations">
+): Promise<void> {
+	const conversation = await ctx.db.get("chat_conversations", conversationId);
+	if (!conversation || conversation.status === "closed") {
+		return;
+	}
+	for (const state of await activeStates(ctx, conversationId)) {
+		await ctx.db.patch("chat_states", state._id, {
+			unread: await othersAfter(ctx, state, state.readOrdinal, MOST_UNREAD),
+		});
+	}
+}
+
+/** What this member has still to read of the conversation. */
+export async function unreadOf(
+	ctx: QueryCtx,
+	{ conversation, member }: Membership
+): Promise<{ markedUnread: boolean; unread: number }> {
+	const state = await stateFor(ctx, conversation._id, member.profileId);
+	return {
+		markedUnread: state?.markedUnread ?? false,
+		unread: state?.unread ?? 0,
+	};
+}
+
+/**
+ * The number for the app icon: what this person has still to read in every conversation that
+ * isn't ended, muted ones too, and in the announcements. Reads only the conversations with
+ * something unread, and not without limit, since it runs for everyone, all the time. `except`
+ * is left out: the one they are reading.
+ */
+export async function unreadInAll(
+	ctx: QueryCtx,
+	profileId: Id<"emotional_profiles">,
+	except?: Id<"chat_conversations">
+): Promise<number> {
+	let total = await unreadAnnouncements(ctx, profileId, except);
+	const states = await ctx.db
+		.query("chat_states")
+		.withIndex("by_profile_and_unread", (q) =>
+			q.eq("profileId", profileId).gt("unread", 0)
+		)
+		.order("desc")
+		.take(BADGE_CHATS);
+	for (const { conversationId, unread } of states) {
+		if (conversationId === except) {
+			continue;
+		}
+		const membership = await membershipOf(ctx, conversationId, profileId);
+		if (membership && membership.conversation.status !== "closed") {
+			total += unread ?? 0;
+		}
+	}
+	return total;
+}
+
+/**
+ * Announcements have no members to count for, and nobody reading them writes one: every one
+ * released past the person's read position is unread, and all of them until they first open it.
+ */
+async function unreadAnnouncements(
+	ctx: QueryCtx,
+	profileId: Id<"emotional_profiles">,
+	except?: Id<"chat_conversations">
+): Promise<number> {
+	const announcements = await ctx.db
+		.query("chat_conversations")
+		.withIndex("by_kind_status_and_lastItemAt", (q) =>
+			q.eq("kind", "announcements").eq("status", "open")
+		)
+		.first();
+	if (!announcements || announcements._id === except) {
+		return 0;
+	}
+	const state = await stateFor(ctx, announcements._id, profileId);
+	return announcements.lastOrdinal - (state?.readOrdinal ?? 0);
+}
+
+/**
+ * How far this member has let the others know they read, in ordinals. Whether the asker may
+ * know it at all is `chat/receipts.ts`'s to say.
+ */
+export const receiptOf = async (
+	ctx: QueryCtx,
+	{ conversationId, profileId }: Doc<"chat_members">
+): Promise<number | undefined> =>
+	(await stateFor(ctx, conversationId, profileId))?.receiptOrdinal;
+
+/**
+ * The person has seen the timeline up to this item, and with `receipts` the others may know.
+ * Neither position moves back, so a read that comes late, twice or from another device only
+ * clears "marked unread". An item with no ordinal (still pending, blocked, or a private card)
+ * or from another conversation changes nothing.
+ */
+export async function markReadThrough(
+	ctx: MutationCtx,
+	{ conversation, member }: Membership,
+	{
+		receipts,
+		throughItemId,
+	}: { receipts: boolean; throughItemId: Id<"chat_items"> }
+): Promise<void> {
+	const item = await ctx.db.get("chat_items", throughItemId);
+	const state = await stateFor(ctx, conversation._id, member.profileId);
+	if (
+		!state ||
+		item?.conversationId !== conversation._id ||
+		item.ordinal === undefined
+	) {
+		return;
+	}
+	if (item.ordinal > state.readOrdinal) {
+		await ctx.db.patch("chat_states", state._id, {
+			markedUnread: undefined,
+			readOrdinal: item.ordinal,
+			readSeq: Math.max(state.readSeq, item.seq),
+			unread:
+				item.ordinal === conversation.lastOrdinal
+					? 0
+					: await othersAfter(ctx, state, item.ordinal),
+		});
+	} else if (state.markedUnread) {
+		await ctx.db.patch("chat_states", state._id, { markedUnread: undefined });
+	}
+	if (receipts && item.ordinal > (state.receiptOrdinal ?? 0)) {
+		await ctx.db.patch("chat_states", state._id, {
+			receiptOrdinal: item.ordinal,
+		});
+	}
+}
+
+/** Shows the conversation as unread in the person's own list. Their count doesn't change. */
+export async function markUnreadFor(
+	ctx: MutationCtx,
+	{ conversation, member }: Membership
+): Promise<void> {
+	const state = await stateFor(ctx, conversation._id, member.profileId);
+	if (state && !state.markedUnread) {
+		await ctx.db.patch("chat_states", state._id, { markedUnread: true });
+	}
+}
+
+/**
+ * Others' messages released after this point, counted again, up to `most`: no more than were
+ * unread, unless the count was stopped. Past `RECOUNT_ITEMS` it says `most`: too many, never
+ * a message left out, and right again once they read to the end.
+ */
+async function othersAfter(
+	ctx: QueryCtx,
+	{ conversationId, profileId, unread = 0 }: Doc<"chat_states">,
+	ordinal: number,
+	most = unread
+): Promise<number> {
+	if (most === 0) {
+		return 0;
+	}
+	let count = 0;
+	let read = 0;
+	for await (const item of ctx.db
+		.query("chat_items")
+		.withIndex("by_conversation_and_ordinal", (q) =>
+			q.eq("conversationId", conversationId).gt("ordinal", ordinal)
+		)) {
+		read += 1;
+		if (isUnreadTo(profileId, item)) {
+			count += 1;
+		}
+		if (count === most || read === RECOUNT_ITEMS) {
+			return most;
+		}
+	}
+	return count;
+}
+
+/** A released item is unread to this person until they read past it. */
+const isUnreadTo = (
+	profileId: Id<"emotional_profiles">,
+	{ authorProfileId, deletedAt, hidden, type }: Item
+) =>
+	type === "message" && authorProfileId !== profileId && !(deletedAt || hidden);

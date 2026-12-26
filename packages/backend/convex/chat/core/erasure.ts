@@ -35,7 +35,18 @@ export async function purgeConversation(
 	for (const state of states) {
 		await ctx.db.delete("chat_states", state._id);
 	}
-	if ([items, members, states].some((rows) => rows.length === PURGE_BATCH)) {
+	const typing = await ctx.db
+		.query("chat_typing")
+		.withIndex("by_conversation_and_profile", (q) =>
+			q.eq("conversationId", conversationId)
+		)
+		.take(PURGE_BATCH);
+	for (const row of typing) {
+		await ctx.db.delete("chat_typing", row._id);
+	}
+	if (
+		[items, members, states, typing].some((rows) => rows.length === PURGE_BATCH)
+	) {
 		return false;
 	}
 	await ctx.db.delete("chat_conversations", conversationId);

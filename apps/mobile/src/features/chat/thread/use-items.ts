@@ -2,14 +2,14 @@ import { api } from "@xolace/backend/api";
 import type { Id } from "@xolace/backend/dataModel";
 import { usePaginatedQuery } from "convex/react";
 import { useEffect, useState } from "react";
+import { placed } from "./place";
 
 const PAGE = 30;
 /** Enough new rows to scroll through, so reaching the top again asks for more. */
 const ENOUGH = 15;
 
 /**
- * The timeline, a page at a time. The server leaves out what this person may not see, such as
- * the other's blocked messages, so a page can come back short or empty. Nothing would then move
+ * The timeline, a page at a time. A page can come back short, or empty. Nothing would then move
  * for them to scroll, and the list would stop there, so this asks on until some rows show.
  */
 export function useItems(conversationId: Id<"chat_conversations"> | undefined) {
@@ -27,7 +27,8 @@ export function useItems(conversationId: Id<"chat_conversations"> | undefined) {
 		}
 	}, [loadMore, short]);
 	return {
-		items: status === "LoadingFirstPage" ? undefined : results,
+		items: status === "LoadingFirstPage" ? undefined : placed(results),
+		loading: status === "LoadingMore",
 		loadOlder: () => {
 			if (status === "CanLoadMore") {
 				setWanted(results.length + ENOUGH);

@@ -112,14 +112,18 @@ describe("sending again with the same key", () => {
 describe("messages sent at the same moment", () => {
 	it("each take the next place in the timeline", async () => {
 		const chat = await openChat();
-		const sent = await Promise.all(
+		await Promise.all(
 			["a", "b", "c", "d", "e", "f"].map((text, index) =>
 				send(index % 2 ? chat.xolacer : chat.seeker, chat, { text })
 			)
 		);
-		const places = sent.map(({ seq }) => seq).sort((a, b) => a - b);
+		const items = await chat.root.run((ctx) =>
+			ctx.db.query("chat_items").collect()
+		);
 		// The accept's event took the first place.
-		expect(places).toEqual([2, 3, 4, 5, 6, 7]);
+		expect(items.map(({ seq }) => seq).sort((a, b) => a - b)).toEqual([
+			1, 2, 3, 4, 5, 6, 7,
+		]);
 	});
 });
 
@@ -402,10 +406,11 @@ describe("what a message may be", () => {
 		const before = await send(chat.xolacer, chat);
 		const after = await send(chat.xolacer, chat);
 		await chat.root.run(async (ctx) => {
+			const first = await ctx.db.get("chat_items", after.itemId);
 			for (const member of await ctx.db.query("chat_members").take(10)) {
-				if (member.profileId === chat.seeker.profileId) {
+				if (first && member.profileId === chat.seeker.profileId) {
 					await ctx.db.patch("chat_members", member._id, {
-						joinedAtSeq: after.seq,
+						joinedAtSeq: first.seq,
 					});
 				}
 			}

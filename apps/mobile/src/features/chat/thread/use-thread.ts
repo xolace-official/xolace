@@ -4,7 +4,7 @@ import { setStringAsync } from "expo-clipboard";
 import { randomUUID } from "expo-crypto";
 import { useRouter } from "expo-router";
 import { usePostHog } from "posthog-react-native";
-import { useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { Linking, Platform } from "react-native";
 import { toast } from "@/components/shared/toast";
 import { announce } from "@/lib/announce";
@@ -13,9 +13,10 @@ import { MINUTE_MS, useQueryNow } from "@/lib/convex/use-query-now";
 import { useStableQuery } from "@/lib/convex/use-stable-query";
 import { useLocalNow } from "@/lib/day-clock";
 import { trackChat } from "../analytics";
-import { threadState } from "../chat-model";
+import { countOf, threadState } from "../chat-model";
 import { COPY } from "../copy";
 import type { TimelineItem } from "../item-text";
+import { useTyping } from "../use-typing";
 import {
 	deleteRefused,
 	markRefused,
@@ -26,8 +27,11 @@ import {
 import { reasonText, refusalOf } from "./refusal";
 import type { ThreadScreenData } from "./thread-data";
 import type { Reach } from "./timeline/card-row";
+import { useArrivals } from "./use-arrivals";
+import type { MountedList } from "./use-at-newest";
 import { useItems } from "./use-items";
-import { useOutcomes } from "./use-outcomes";
+import { useReadMarks } from "./use-read-marks";
+import { useTellTyping } from "./use-tell-typing";
 
 function urlFor({ how, number, word }: Reach): string {
 	if (how === "call") {
@@ -39,7 +43,7 @@ function urlFor({ how, number, word }: Reach): string {
 }
 
 /** `linkId` is whatever the link carried: the server says whether it is a conversation. */
-export function useThread(linkId: string): ThreadScreenData {
+export function useThread(linkId: string, covered = false): ThreadScreenData {
 	const router = useRouter();
 	const posthog = usePostHog();
 	const offline = useOffline();
@@ -50,12 +54,21 @@ export function useThread(linkId: string): ThreadScreenData {
 		api.chat.reads.thread,
 		status?.live ? { conversationId: linkId, now: minute } : "skip"
 	);
-	const conversationId = thread?.conversationId;
-	const { items, loadOlder } = useItems(conversationId);
+	// `thread` is the last answer, kept while chat is off, when the server refuses all the rest.
+	const conversationId = status?.live ? thread?.conversationId : undefined;
+	const { items, loading, loadOlder } = useItems(conversationId);
 	const outgoing = useOutgoing().filter(
 		(message) => message.conversationId === conversationId
 	);
-	useOutcomes(items, outgoing);
+	const [list, setList] = useState<MountedList>(null);
+	const { through, unseen } = useArrivals(items, loading, outgoing, list);
+	useReadMarks(conversationId, through, covered);
+	const typing = useTyping(conversationId ? [conversationId] : []);
+	const typed = useTellTyping(conversationId);
+	const elsewhere = useQuery(
+		api.chat.reads.badge,
+		conversationId ? { except: conversationId } : "skip"
+	);
 	const newest = items?.[0];
 	const newestNow = useRef(newest);
 	// biome-ignore lint/plugin/no-unreasoned-effect: a send's answer needs what arrived while it was out, not what its own render held.
@@ -87,7 +100,7 @@ export function useThread(linkId: string): ThreadScreenData {
 			trackChat(posthog, "chat_message_not_sent", { reason: refusal.reason });
 			return;
 		}
-		if (markSent(message.clientId, receipt.seq)) {
+		if (markSent(message.clientId, receipt.createdAt)) {
 			trackChat(posthog, "chat_message_sent", {
 				kind: thread.kind,
 				queued_offline: offline,
@@ -113,7 +126,15 @@ export function useThread(linkId: string): ThreadScreenData {
 				}
 			},
 			send,
+			setList,
+			typed,
 		},
-		state: threadState(status, thread, items, outgoing, now, offline),
+		state: {
+			...threadState(status, thread, items, outgoing, now, offline),
+			elsewhere: countOf(elsewhere?.unread ?? 0),
+			list,
+			typing: conversationId !== undefined && typing.has(conversationId),
+			unseen,
+		},
 	};
 }

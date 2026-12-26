@@ -39,9 +39,9 @@ export const chatTables = {
 		kind: conversationKindValidator,
 		/** Time of the last released item: inbox order and the quiet-rest sweep. */
 		lastItemAt: v.number(),
-		/** Released messages so far: the unread ordinal. */
+		/** Messages released so far, in the order they were released. */
 		lastOrdinal: v.number(),
-		/** Server order, assigned when an item is written, pending included. */
+		/** The highest `seq` of what was released. A message held or blocked past it moves nothing. */
 		lastSeq: v.number(),
 		/** The moderation lock, beside `status` so a takedown never overwrites it. */
 		lock: v.optional(v.object({ at: v.number() })),
@@ -83,23 +83,33 @@ export const chatTables = {
 		fallbackText: v.string(),
 		/** Xolace's "removed by Xolace" tombstone. */
 		hidden: v.optional(v.object({ at: v.number() })),
-		/** The conversation's `lastOrdinal` once this item released. */
+		/** The conversation's `lastOrdinal` once this item released. None on a private card. */
 		ordinal: v.optional(v.number()),
 		parts: v.array(itemPartValidator),
 		quoteOf: v.optional(v.id("chat_items")),
 		releasedAt: v.optional(v.number()),
 		schemaVersion: v.number(),
-		/** Its own place in the timeline, but for a private card: the item's it stands beside. */
+		/**
+		 * Its own place in the timeline, but for a private card: the item's it stands beside.
+		 * Never told to anyone: it skips where a message was held or blocked (`view.ts`).
+		 */
 		seq: v.number(),
 		state: itemStateValidator,
 		type: itemTypeValidator,
 		viewOnce: v.optional(v.boolean()),
 	})
 		.index("by_author_and_createdAt", ["authorProfileId", "createdAt"])
+		.index("by_conversation_and_ordinal", ["conversationId", "ordinal"])
 		.index("by_conversation_and_seq", ["conversationId", "seq"])
 		.index("by_conversation_audience_and_seq", [
 			"conversationId",
 			"audience",
+			"seq",
+		])
+		.index("by_conversation_audience_state_and_seq", [
+			"conversationId",
+			"audience",
+			"state",
 			"seq",
 		])
 		.index("by_conversation_author_and_clientId", [
@@ -150,7 +160,21 @@ export const chatTables = {
 		profileId: v.id("emotional_profiles"),
 		readOrdinal: v.number(),
 		readSeq: v.number(),
+		/**
+		 * How far they had read while both people had read receipts on: all the other may ever
+		 * learn. Behind `readOrdinal` by what they read otherwise. Absent: nothing.
+		 */
+		receiptOrdinal: v.optional(v.number()),
+		/** Others' messages released past `readOrdinal`, up to 100 (`core/unread.ts`). Absent: none. */
+		unread: v.optional(v.number()),
 	})
 		.index("by_conversation_and_profile", ["conversationId", "profileId"])
-		.index("by_profile", ["profileId"]),
+		.index("by_profile_and_unread", ["profileId", "unread"]),
+
+	/** Apart from every other table (`core/typing.ts`). A row outlives its `until`: read past it. */
+	chat_typing: defineTable({
+		conversationId: v.id("chat_conversations"),
+		profileId: v.id("emotional_profiles"),
+		until: v.number(),
+	}).index("by_conversation_and_profile", ["conversationId", "profileId"]),
 };

@@ -1,6 +1,7 @@
 import { startOfDay } from "@/lib/date";
 import { COPY } from "../../copy";
 import { itemText, type TimelineItem } from "../../item-text";
+import { type Receipt, receiptsIn } from "../../receipts";
 import type { Outgoing } from "../outgoing";
 import { reasonText } from "../refusal";
 import { type CardRow, cardRow } from "./card-row";
@@ -21,7 +22,10 @@ export interface MessageRow {
 	notSent?: string;
 	/** Yours, and the other person doesn't have it yet. */
 	onItsWay?: keyof typeof COPY.onItsWay;
-	seq: number;
+	/** Higher is further down. */
+	place: number;
+	/** The ticks under it. */
+	receipt?: Receipt;
 	text: string;
 	time: string;
 }
@@ -82,7 +86,7 @@ interface Entry {
 
 /**
  * Oldest first: a refused message keeps its place, and one on its way is the newest, with
- * everything that left after it. A private card shares its message's `seq`, and stays after it.
+ * everything that left after it. A private card shares its message's place, and stays after it.
  */
 function inOrder(items: TimelineItem[], outgoing: Outgoing[]): Entry[] {
 	const arrived = new Set(items.map((item) => item.clientId));
@@ -97,7 +101,7 @@ function inOrder(items: TimelineItem[], outgoing: Outgoing[]): Entry[] {
 	const settled: Entry[] = [
 		...items.map((item) => ({ item })).reverse(),
 		...entries.slice(0, placed),
-	].sort((a, b) => a.item.seq - b.item.seq);
+	].sort((a, b) => a.item.place - b.item.place);
 	return [...settled, ...entries.slice(placed)];
 }
 
@@ -139,15 +143,24 @@ function opensDay(down: Entry[], index: number): boolean {
 }
 
 /** `items` newest first, as the server pages them; the rows read down, oldest first. */
-export function timelineRows(
-	items: TimelineItem[],
-	outgoing: Outgoing[],
-	otherName: string,
-	now: Date,
-	offline: boolean
-): TimelineRow[] {
+export function timelineRows({
+	items,
+	now,
+	offline,
+	otherName,
+	outgoing,
+	theirReadOrdinal,
+}: {
+	items: TimelineItem[];
+	now: Date;
+	offline: boolean;
+	otherName: string;
+	outgoing: Outgoing[];
+	/** How far the other person has read, when receipts tell. */
+	theirReadOrdinal?: number;
+}): TimelineRow[] {
 	const down = inOrder(items, outgoing);
-	const headed = new Set<number>();
+	const receiptFor = receiptsIn(items, theirReadOrdinal);
 	return down.flatMap((entry, index) => {
 		const { item, notSent } = entry;
 		const before = down[index - 1];
@@ -167,7 +180,8 @@ export function timelineRows(
 						mine: item.mine,
 						notSent,
 						onItsWay: onItsWay(entry, offline),
-						seq: item.seq,
+						place: item.place,
+						receipt: receiptFor(item),
 						text,
 						time: clockTime(item.createdAt),
 					}
@@ -175,15 +189,13 @@ export function timelineRows(
 		if (!opensDay(down, index)) {
 			return [row];
 		}
-		const day = dayOf(item);
-		// A day shows twice when one of yours from before midnight is still leaving after theirs.
-		const again = headed.has(day.getTime()) ? `-${row.id}` : "";
-		headed.add(day.getTime());
 		return [
 			{
-				id: `day-${day.getTime()}${again}`,
+				// Named for the row it opens, not its day: a heading that moved up as an older page
+				// came would take the list with it, and a day can show twice.
+				id: `day-${row.id}`,
 				kind: "day",
-				label: dayLabel(day, now),
+				label: dayLabel(dayOf(item), now),
 			},
 			row,
 		];

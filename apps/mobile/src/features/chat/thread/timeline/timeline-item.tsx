@@ -1,14 +1,15 @@
 import { View } from "react-native";
 import Animated, {
-	FadeIn,
 	FadeInDown,
 	type SharedValue,
 } from "react-native-reanimated";
 import { AppText } from "@/components/shared/app-text";
-import { PLAY_AS_CHOSEN, REDUCED_FADE_MS } from "@/design/springs";
+import { shortFade } from "@/design/entering";
+import { PLAY_AS_CHOSEN } from "@/design/springs";
 import { cn } from "@/lib/cn";
 import { useEffectiveReducedMotion } from "@/lib/motion/use-effective-reduced-motion";
 import { COPY } from "../../copy";
+import { Ticks } from "../../ticks";
 import type { BlockedMessage } from "../composer/blocked-edit";
 import { Bubble } from "./bubble";
 import { Blocked, NotSent } from "./not-sent";
@@ -18,9 +19,7 @@ import type { MessageRow, TimelineRow } from "./rows";
 import { TimeReveal } from "./time-reveal";
 
 const RISE = FadeInDown.duration(200).reduceMotion(PLAY_AS_CHOSEN.reduceMotion);
-const FADE = FadeIn.duration(REDUCED_FADE_MS).reduceMotion(
-	PLAY_AS_CHOSEN.reduceMotion
-);
+const FADE = shortFade();
 
 /** Puts a blocked message back in the composer. */
 export type EditBlocked = (blocked: BlockedMessage) => void;
@@ -55,14 +54,23 @@ export function TimelineItem({ row, ...rest }: Props & { row: TimelineRow }) {
 }
 
 /** What a screen reader hears after the message: when, or what became of it. */
-function fateOf({ blocked, notSent, onItsWay, time }: MessageRow): string {
+function fateOf({
+	blocked,
+	notSent,
+	onItsWay,
+	receipt,
+	time,
+}: MessageRow): string {
 	if (blocked) {
 		return COPY.blocked.spoken(blocked.reason);
 	}
 	if (notSent) {
 		return COPY.notSent.spoken(notSent);
 	}
-	return onItsWay ? COPY.onItsWay[onItsWay] : time;
+	if (onItsWay) {
+		return COPY.onItsWay[onItsWay];
+	}
+	return receipt ? `${time}, ${COPY.receipt[receipt]}` : time;
 }
 
 function Message({
@@ -98,6 +106,11 @@ function Message({
 						<Bubble row={row} />
 						{row.onItsWay ? <Clock /> : null}
 					</View>
+					{row.receipt ? (
+						<View className="mt-1 mr-1">
+							<Ticks receipt={row.receipt} />
+						</View>
+					) : null}
 					{row.onItsWay === "waiting" && row.last ? <Waiting /> : null}
 					{row.notSent ? (
 						<NotSent id={row.id} reason={row.notSent} text={text} />

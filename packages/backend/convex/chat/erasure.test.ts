@@ -18,6 +18,7 @@ const TABLES = [
 	"chat_items",
 	"chat_members",
 	"chat_states",
+	"chat_typing",
 	"moderation_verdicts",
 ] as const;
 /** More messages than one purge batch takes. */
@@ -70,6 +71,16 @@ describe("deleting an account", () => {
 			conversationId: other.conversationId,
 			text: "Hi",
 		});
+		for (const [who, id] of [
+			[seeker, conversationId],
+			[xolacer, conversationId],
+			[wren, other.conversationId],
+		] as const) {
+			await who.t.mutation(api.chat.typing.set, {
+				conversationId: id,
+				typedAt: Date.now(),
+			});
+		}
 		// Every message's check, so each has its verdicts.
 		await vi.advanceTimersByTimeAsync(1000);
 

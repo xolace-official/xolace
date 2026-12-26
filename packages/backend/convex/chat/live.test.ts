@@ -24,14 +24,34 @@ const CALLS: Record<
 			conversationId,
 			text: "Hi",
 		}),
+	"reads.badge": (t) => t.query(api.chat.reads.badge, {}),
 	"reads.inbox": (t) => t.query(api.chat.reads.inbox, {}),
 	"reads.items": (t, { conversationId }) =>
 		t.query(api.chat.reads.items, {
 			conversationId,
 			paginationOpts: { cursor: null, numItems: 10 },
 		}),
+	"reads.markRead": async (t, { conversationId, root }) => {
+		const item = await root.run((ctx) => ctx.db.query("chat_items").first());
+		if (!item) {
+			throw new Error("The chat has no item");
+		}
+		await t.mutation(api.chat.reads.markRead, {
+			conversationId,
+			throughItemId: item._id,
+		});
+	},
+	"reads.markUnread": (t, { conversationId }) =>
+		t.mutation(api.chat.reads.markUnread, { conversationId }),
 	"reads.thread": (t, { conversationId }) =>
 		t.query(api.chat.reads.thread, { conversationId }),
+	"settings.get": (t) => t.query(api.chat.settings.get, {}),
+	"settings.setReadReceipts": (t) =>
+		t.mutation(api.chat.settings.setReadReceipts, { on: true }),
+	"typing.get": (t, { conversationId }) =>
+		t.query(api.chat.typing.get, { conversationId }),
+	"typing.set": (t, { conversationId }) =>
+		t.mutation(api.chat.typing.set, { conversationId, typedAt: 0 }),
 };
 
 const modules = import.meta.glob<Record<string, unknown>>(

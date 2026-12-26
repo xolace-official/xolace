@@ -3,7 +3,7 @@ import {
 	paginationResultValidator,
 } from "convex/server";
 import { type Infer, v } from "convex/values";
-import { type QueryCtx, query } from "../_generated/server";
+import { mutation, type QueryCtx, query } from "../_generated/server";
 import { queryNowArg, serverNow } from "../lib/queryClock";
 import { memberAvatar } from "../xolacers/read";
 import {
@@ -14,8 +14,15 @@ import {
 	membershipsOf,
 } from "./core/conversations";
 import { lastItemFor, pageFor } from "./core/timeline";
+import {
+	markReadThrough,
+	markUnreadFor,
+	unreadInAll,
+	unreadOf,
+} from "./core/unread";
 import { chatLive, requireChat, requireMembership } from "./live";
 import { composerOf, composerValidator } from "./policy";
+import { givesReceipt, receiptsFor } from "./receipts";
 import {
 	conversationKindValidator,
 	conversationStatusValidator,
@@ -60,6 +67,12 @@ const inboxRowValidator = v.object({
 	...headerFields,
 	lastItem: v.union(v.null(), itemViewValidator),
 	lastItemAt: v.number(),
+	/** The last item is the caller's own message, and a read receipt says it was read. */
+	lastItemRead: v.boolean(),
+	/** They marked it unread, or it ended before they read it: shown as unread, with no count. */
+	markedUnread: v.boolean(),
+	/** Released messages from others that the caller hasn't read. 100 stands for that or more. */
+	unread: v.number(),
 });
 
 async function headerOf(ctx: QueryCtx, membership: Membership) {
@@ -78,6 +91,7 @@ export const inbox = query({
 	args: {},
 	handler: async (ctx) => {
 		const { profile } = await requireChat(ctx);
+		const theirReadOrdinal = await receiptsFor(ctx, profile._id);
 		const rows: Infer<typeof inboxRowValidator>[] = [];
 		for (const membership of await membershipsOf(
 			ctx,
@@ -85,15 +99,36 @@ export const inbox = query({
 			INBOX_LIMIT
 		)) {
 			const lastItem = await lastItemFor(ctx, membership);
+			const own =
+				lastItem?.type === "message" &&
+				lastItem.authorProfileId === profile._id;
 			rows.push({
 				...(await headerOf(ctx, membership)),
+				...(await unreadOf(ctx, membership)),
 				lastItem: lastItem && itemView(lastItem, profile._id),
 				lastItemAt: membership.conversation.lastItemAt,
+				lastItemRead:
+					own &&
+					lastItem.ordinal !== undefined &&
+					lastItem.ordinal <= ((await theirReadOrdinal(membership)) ?? 0),
 			});
 		}
 		return rows;
 	},
 	returns: v.array(inboxRowValidator),
+});
+
+/**
+ * The number for the app icon and Connect's tab. With `except`, the chat they are reading, it
+ * is the one on that chat's back button.
+ */
+export const badge = query({
+	args: { except: v.optional(v.id("chat_conversations")) },
+	handler: async (ctx, { except }) => {
+		const { profile } = await requireChat(ctx);
+		return { unread: await unreadInAll(ctx, profile._id, except) };
+	},
+	returns: v.object({ unread: v.number() }),
 });
 
 /**
@@ -112,6 +147,9 @@ export const thread = query({
 			membership && {
 				...(await headerOf(ctx, membership)),
 				composer: await composerOf(ctx, membership, serverNow()),
+				theirReadOrdinal: await (await receiptsFor(ctx, profile._id))(
+					membership
+				),
 			}
 		);
 	},
@@ -120,6 +158,11 @@ export const thread = query({
 		v.object({
 			...headerFields,
 			composer: composerValidator,
+			/**
+			 * The caller's own messages up to this `ordinal` were read. Absent when nothing was, and
+			 * when either person has read receipts off: the app can't tell which.
+			 */
+			theirReadOrdinal: v.optional(v.number()),
 		})
 	),
 });
@@ -142,4 +185,32 @@ export const items = query({
 		};
 	},
 	returns: paginationResultValidator(itemViewValidator),
+});
+
+/** The caller has seen the timeline up to this item. Read receipts tell the other person. */
+export const markRead = mutation({
+	args: {
+		conversationId: v.id("chat_conversations"),
+		throughItemId: v.id("chat_items"),
+	},
+	handler: async (ctx, { conversationId, throughItemId }) => {
+		const { membership } = await requireMembership(ctx, conversationId);
+		await markReadThrough(ctx, membership, {
+			receipts: await givesReceipt(ctx, membership),
+			throughItemId,
+		});
+		return null;
+	},
+	returns: v.null(),
+});
+
+/** Shows the chat as unread in the caller's own list, until they next read it. */
+export const markUnread = mutation({
+	args: { conversationId: v.id("chat_conversations") },
+	handler: async (ctx, { conversationId }) => {
+		const { membership } = await requireMembership(ctx, conversationId);
+		await markUnreadFor(ctx, membership);
+		return null;
+	},
+	returns: v.null(),
 });

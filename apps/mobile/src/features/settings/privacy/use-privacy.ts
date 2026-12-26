@@ -12,6 +12,7 @@ import {
 import type {
 	AppLockSwitch,
 	Privacy,
+	ReadReceiptsSwitch,
 } from "@/features/settings/privacy/privacy-data";
 import {
 	askAfterCount,
@@ -28,7 +29,8 @@ import { usePreferenceMutation } from "@/lib/use-preference-mutation";
 
 export function usePrivacy(
 	letters: ComposedSwitch,
-	appLock: AppLockSwitch
+	appLock: AppLockSwitch,
+	readReceipts: ReadReceiptsSwitch
 ): Privacy {
 	const preferences = useQuery(api.preferences.get);
 	// Answers with kits switched off too: their kits stay with memory off then as well.
@@ -132,6 +134,7 @@ export function usePrivacy(
 			setMemory: (on) => {
 				updatePreferences({ personalMemoryEnabled: on }).catch(saveFailed);
 			},
+			setReadReceipts: (on) => readReceipts?.set(on),
 			setReceiveLetters: (on) => letters?.set(on),
 			setShare: (on) => {
 				updatePreferences({ contributeByDefault: on }).catch(saveFailed);
@@ -158,6 +161,10 @@ export function usePrivacy(
 			past,
 			pending,
 			policyOpen,
+			readReceipts: readReceipts && {
+				disabled: readReceipts.disabled,
+				on: readReceipts.on,
+			},
 			receiveLetters: letters ? letters.on : null,
 			retention,
 			share: preferences?.contributeByDefault ?? false,

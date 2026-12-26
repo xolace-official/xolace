@@ -1,8 +1,20 @@
 import { createContext, type ReactNode, use } from "react";
-import type { ThreadState } from "../chat-model";
+import type { ThreadState, Unread } from "../chat-model";
 import type { TimelineItem } from "../item-text";
 import type { Reach } from "./timeline/card-row";
+import type { MountedList } from "./use-at-newest";
 import { useThread } from "./use-thread";
+
+export type ThreadScreenState = ThreadState & {
+	/** What waits in their other chats, for the back button. */
+	elsewhere?: Unread;
+	/** The timeline's list, which says whether they are at the newest message. */
+	list: MountedList;
+	/** The other person is typing. */
+	typing: boolean;
+	/** How many of theirs came, and stay unread, while they read further up. */
+	unseen: number;
+};
 
 export interface ThreadScreenData {
 	actions: {
@@ -18,8 +30,12 @@ export interface ThreadScreenData {
 		 * message it is an edit of, which goes once this one is sent.
 		 */
 		send: (text: string, replaces?: TimelineItem["itemId"]) => Promise<void>;
+		/** The timeline's list came on screen, or went. Must stay the same function: it is a ref. */
+		setList: (list: MountedList) => void;
+		/** The field changed, with something in it. */
+		typed: () => void;
 	};
-	state: ThreadState;
+	state: ThreadScreenState;
 }
 
 const Context = createContext<ThreadScreenData | null>(null);
@@ -36,13 +52,16 @@ export function ThreadProvider({
 
 export function ThreadData({
 	conversationId,
+	covered,
 	children,
 }: {
 	conversationId: string;
+	/** The launch cover is up, so nobody can read this yet. */
+	covered: boolean;
 	children: ReactNode;
 }) {
 	return (
-		<ThreadProvider value={useThread(conversationId)}>
+		<ThreadProvider value={useThread(conversationId, covered)}>
 			{children}
 		</ThreadProvider>
 	);

@@ -102,6 +102,18 @@ export function PrivacyScreen({
 						/>
 					</SettingsCard>
 				</Section>
+				{state.readReceipts ? (
+					<Section note={C.chatNote} title={C.chat}>
+						<SettingsCard>
+							<SettingsSwitchRow
+								disabled={state.readReceipts.disabled}
+								label={C.chatRow}
+								onChange={actions.setReadReceipts}
+								value={state.readReceipts.on}
+							/>
+						</SettingsCard>
+					</Section>
+				) : null}
 				<Section note={C.keepNote} title={C.keep}>
 					<KeepSessions />
 				</Section>

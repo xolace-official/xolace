@@ -19,6 +19,7 @@ import {
 	PRIVACY_APP_LOCK_IMMEDIATELY,
 	PRIVACY_APP_LOCK_ON,
 	PRIVACY_APP_LOCK_UNAVAILABLE,
+	PRIVACY_CHAT,
 	PRIVACY_LETTERS_ON,
 	PRIVACY_LOADING,
 	PRIVACY_MEMORY_OFF_SHARE_ON,
@@ -67,6 +68,12 @@ export const devStates: readonly DevState[] = [
 		options: OPTIONS,
 		Screen: () => <FixturePrivacy state={PRIVACY_LETTERS_ON} />,
 		title: "Privacy: receiving letters (Letters, S20)",
+	},
+	{
+		id: "privacy-chat",
+		options: OPTIONS,
+		Screen: () => <FixturePrivacy state={PRIVACY_CHAT} />,
+		title: "Privacy: read receipts, with Chat v1 on",
 	},
 	{
 		id: "privacy-6-months-alert",

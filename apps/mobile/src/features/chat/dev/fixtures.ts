@@ -13,25 +13,26 @@ export const at = (daysAgo: number, hour: number, minute = 0) =>
 	new Date(2026, 11, 24 - daysAgo, hour, minute).getTime();
 
 const item = (
-	seq: number,
+	place: number,
 	fields: Pick<TimelineItem, "createdAt" | "fallbackText" | "mine" | "type"> &
 		Partial<TimelineItem>
 ): TimelineItem => ({
-	itemId: `item-${seq}` as Id<"chat_items">,
+	itemId: `item-${place}` as Id<"chat_items">,
+	ordinal: fields.type === "card" ? undefined : place,
 	parts: [],
-	releasedAt: fields.createdAt,
-	seq,
+	place,
 	state: "released",
 	...fields,
 });
 
 export const message = (
-	seq: number,
+	place: number,
 	mine: boolean,
 	text: string,
-	createdAt = at(0, 21)
+	// Each a second after the one above it, as no two are written at once.
+	createdAt = at(0, 21) + place * 1000
 ) =>
-	item(seq, {
+	item(place, {
 		createdAt,
 		fallbackText: text,
 		mine,
@@ -60,11 +61,11 @@ export const card = (
 	shown: NonNullable<TimelineItem["card"]>,
 	createdAt = beside.createdAt
 ): TimelineItem =>
-	item(beside.seq, {
+	item(beside.place, {
 		card: shown,
 		createdAt,
 		fallbackText: "A card from Xolace",
-		itemId: `card-${beside.seq}` as Id<"chat_items">,
+		itemId: `card-${beside.place}` as Id<"chat_items">,
 		mine: false,
 		type: "card",
 	});
@@ -155,15 +156,15 @@ export const LONG_THREAD: TimelineItem[] = [
 ];
 
 const refused = (
-	seq: number,
+	place: number,
 	text: string,
 	reason: NonNullable<Outgoing["refusal"]>["reason"]
 ): Outgoing => ({
-	clientId: `refused-${seq}`,
+	clientId: `refused-${place}`,
 	conversationId: CONVERSATION,
 	item: {
-		...message(seq, true, text, at(0, 21, 20)),
-		clientId: `refused-${seq}`,
+		...message(place, true, text, at(0, 21, 20)),
+		clientId: `refused-${place}`,
 	},
 	refusal: { reason },
 });
@@ -178,6 +179,7 @@ export const NOT_SENT: Outgoing[] = [
 export const CHECKED: TimelineItem[] = [
 	{
 		...message(5, true, "Could we carry on here instead?", at(0, 21, 21)),
+		ordinal: undefined,
 		state: "pending",
 	},
 	{
@@ -186,6 +188,7 @@ export const CHECKED: TimelineItem[] = [
 			reason: "contact_details",
 			text: "Contact details can't be shared in chat, so everyone stays anonymous.",
 		},
+		ordinal: undefined,
 		state: "blocked",
 	},
 	...MESSAGES,
@@ -202,8 +205,45 @@ const HEADER = {
 export const THREAD = {
 	...HEADER,
 	composer: { state: "can_send" as const },
+	/** Nothing read, or receipts off. */
+	theirReadOrdinal: undefined as number | undefined,
 };
 
 export const INBOX = [
-	{ ...HEADER, lastItem: MESSAGES[0] ?? null, lastItemAt: 3 },
+	{
+		...HEADER,
+		lastItem: MESSAGES[0] ?? null,
+		lastItemAt: 3,
+		lastItemRead: false,
+		markedUnread: false,
+		unread: 0,
+	},
 ];
+
+/** Your own last message, read and not, and one who is typing (`TYPING`). */
+export const ANSWERED_INBOX = [
+	{ id: "read", lastItemRead: true, name: "River" },
+	{ id: "sent", lastItemRead: false, name: "Wren" },
+	{ id: "typing", lastItemRead: true, name: "Ash" },
+].flatMap(({ id, lastItemRead, name }) =>
+	INBOX.map((row) => ({
+		...row,
+		conversationId: id as Id<"chat_conversations">,
+		counterpart: { nameShown: name },
+		lastItem: message(4, true, "Talk tomorrow?"),
+		lastItemRead,
+	}))
+);
+
+export const TYPING: ReadonlySet<string> = new Set(["typing"]);
+
+/** One with messages waiting, and one they marked unread themself. */
+export const UNREAD_INBOX = INBOX.flatMap((row) => [
+	{ ...row, unread: 3 },
+	{
+		...row,
+		conversationId: "marked" as Id<"chat_conversations">,
+		counterpart: { nameShown: "Wren" },
+		markedUnread: true,
+	},
+]);

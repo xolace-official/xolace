@@ -30,26 +30,26 @@ export async function recentPrivateCard(
 	return null;
 }
 
-/** This member's private cards beside these items, a run of the timeline newest first. */
-export async function privateCardsBeside(
+/** Part of a timeline by `seq`: from `from`, up to but not including `before`. */
+export interface Stretch {
+	before: number;
+	from: number;
+}
+
+/** This member's private cards in this stretch, newest first. */
+export const privateCardsIn = (
 	ctx: QueryCtx,
 	{ conversation, member }: Membership,
-	items: Item[]
-): Promise<Item[]> {
-	const [newest] = items;
-	const oldest = items.at(-1);
-	if (!(newest && oldest)) {
-		return [];
-	}
-	return await ctx.db
+	{ before, from }: Stretch
+): Promise<Item[]> =>
+	ctx.db
 		.query("chat_items")
 		.withIndex("by_conversation_audience_and_seq", (q) =>
 			q
 				.eq("conversationId", conversation._id)
 				.eq("audience", member.profileId)
-				.gte("seq", oldest.seq)
-				.lte("seq", newest.seq)
+				.gte("seq", from)
+				.lt("seq", before)
 		)
 		.order("desc")
 		.collect();
-}

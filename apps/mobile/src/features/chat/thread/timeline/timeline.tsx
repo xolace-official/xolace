@@ -1,14 +1,14 @@
 import { KeyboardAwareLegendList } from "@legendapp/list/keyboard";
-import type { LegendListRef } from "@legendapp/list/react-native";
-import type { RefObject } from "react";
 import { View } from "react-native";
 import { GestureDetector } from "react-native-gesture-handler";
 import type { SharedValue } from "react-native-reanimated";
 import { useEffectiveReducedMotion } from "@/lib/motion/use-effective-reduced-motion";
+import type { MountedList } from "../use-at-newest";
 import type { TimelineRow } from "./rows";
 import { useTimeReveal } from "./time-reveal";
 import { type EditBlocked, TimelineItem } from "./timeline-item";
-import { useArrivals } from "./use-arrivals";
+import { TypingBubble } from "./typing-bubble";
+import { useLanding } from "./use-landing";
 
 const ROW_ESTIMATE = 56;
 /** A row added above or below what you're reading never moves it, scrolled up or not. */
@@ -18,6 +18,7 @@ export function Timeline({
 	bottom,
 	composerGrowth,
 	keyboardOffset,
+	list,
 	listRef,
 	onEdit,
 	onOlder,
@@ -34,7 +35,8 @@ export function Timeline({
 	composerGrowth: SharedValue<number>;
 	/** How much of the keyboard's height the composer gives back as it rises. */
 	keyboardOffset: number;
-	listRef: RefObject<LegendListRef | null>;
+	list: MountedList;
+	listRef: (list: MountedList) => void;
 	onEdit?: EditBlocked;
 	onOlder: () => void;
 	otherName: string;
@@ -43,8 +45,8 @@ export function Timeline({
 }) {
 	const { pan, reveal } = useTimeReveal();
 	const reduced = useEffectiveReducedMotion();
-	const settledSeq = useArrivals(rows, () => {
-		listRef.current?.scrollToEnd({ animated: !reduced });
+	const settledPlace = useLanding(rows, () => {
+		list?.scrollToEnd({ animated: !reduced });
 	});
 	return (
 		<GestureDetector gesture={pan}>
@@ -61,7 +63,11 @@ export function Timeline({
 					keyboardOffset={keyboardOffset}
 					keyboardShouldPersistTaps="handled"
 					keyExtractor={(row) => row.id}
-					ListFooterComponent={<View style={{ height: bottom }} />}
+					ListFooterComponent={
+						<View style={{ paddingBottom: bottom }}>
+							<TypingBubble name={otherName} />
+						</View>
+					}
 					ListHeaderComponent={<View style={{ height: top }} />}
 					maintainScrollAtEnd
 					maintainVisibleContentPosition={STAY_PUT}
@@ -70,7 +76,7 @@ export function Timeline({
 					ref={listRef}
 					renderItem={({ item }) => (
 						<TimelineItem
-							fresh={item.kind === "message" && item.seq > settledSeq}
+							fresh={item.kind === "message" && item.place > settledPlace}
 							onEdit={onEdit}
 							otherName={otherName}
 							reveal={reveal}
