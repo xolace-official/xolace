@@ -22,12 +22,23 @@ export async function requireChat(ctx: QueryCtx | MutationCtx) {
 	return await requireAuth(ctx);
 }
 
-/** `requireChat`, for one conversation the caller is in. */
+/**
+ * `requireChat`, for one conversation the caller is in. `clerkUserId` is who a phone made this
+ * call as: what waited there for a connection goes out under whoever's token the phone's client
+ * has by then, and must never count as that person's.
+ */
 export async function requireMembership(
 	ctx: QueryCtx | MutationCtx,
-	conversationId: Id<"chat_conversations">
+	conversationId: Id<"chat_conversations">,
+	clerkUserId?: string
 ) {
-	const { profile } = await requireChat(ctx);
+	const { identity, profile } = await requireChat(ctx);
+	if (clerkUserId !== undefined && clerkUserId !== identity.subject) {
+		throw new ConvexError({
+			code: ERROR_CODES.chatWrongAccount,
+			message: "Someone else is signed in",
+		});
+	}
 	const membership = await membershipOf(ctx, conversationId, profile._id);
 	if (!membership) {
 		throw new ConvexError({

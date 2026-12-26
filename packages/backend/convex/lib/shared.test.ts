@@ -110,6 +110,7 @@ describe("lib/shared, the values every client bundles", () => {
 			    "chatResting": "resting",
 			    "chatRestricted": "restricted",
 			    "chatTooLong": "too_long",
+			    "chatWrongAccount": "wrong_account",
 			    "giftAlreadyClaimed": "gift_already_claimed",
 			    "giftCancelled": "gift_cancelled",
 			    "giftCodeUnknown": "gift_code_unknown",

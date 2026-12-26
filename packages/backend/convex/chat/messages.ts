@@ -18,12 +18,15 @@ const receiptOf = ({ _id, createdAt, state }: Doc<"chat_items">) => ({
 });
 
 /**
- * Sends a message, checked in plan §3.1's order: who may send, a retry, how fast, then
- * what it says. A refusal is a `ConvexError` with a code from `ERROR_CODES`. The message
- * is its author's only until the check before delivery lets it through (ADR 0017).
+ * Sends a message, checked in plan §3.1's order: a retry, who may send, how fast, then what
+ * it says. A retry comes first so a phone that lost the answer never calls a message it sent
+ * "not sent". A refusal is a `ConvexError` with a code from `ERROR_CODES`. The message is its
+ * author's only until the check before delivery lets it through (ADR 0017).
  */
 export const send = mutation({
 	args: {
+		/** Who wrote it, by the phone (`requireMembership`). */
+		clerkUserId: v.optional(v.string()),
 		clientId: v.string(),
 		conversationId: v.id("chat_conversations"),
 		quoteOf: v.optional(v.id("chat_items")),
@@ -33,15 +36,14 @@ export const send = mutation({
 	},
 	handler: async (
 		ctx,
-		{ clientId, conversationId, quoteOf, replaces, text }
+		{ clerkUserId, clientId, conversationId, quoteOf, replaces, text }
 	) => {
 		requireShortKey(clientId);
 		const { membership, profile } = await requireMembership(
 			ctx,
-			conversationId
+			conversationId,
+			clerkUserId
 		);
-		const now = Date.now();
-		await requireCanSend(ctx, membership, now);
 		const key = { authorProfileId: profile._id, clientId, conversationId };
 		const sent = await messageSentAs(ctx, key);
 		if (sent) {
@@ -53,6 +55,8 @@ export const send = mutation({
 			}
 			return receiptOf(sent);
 		}
+		const now = Date.now();
+		await requireCanSend(ctx, membership, now);
 		await countSend(ctx, key);
 		await requireShape(ctx, membership, { quoteOf, text });
 		const item = await writeMessage(ctx, { ...key, now, quoteOf, text });

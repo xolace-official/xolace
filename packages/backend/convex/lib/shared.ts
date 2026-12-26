@@ -26,6 +26,8 @@ export const ERROR_CODES = {
 	chatRestricted: "restricted",
 	/** A message over 4,000 characters, as a person counts them. */
 	chatTooLong: "too_long",
+	/** The phone wrote this as someone other than who is signed in: it keeps it, unsent. */
+	chatWrongAccount: "wrong_account",
 	/** A gift someone already claimed. */
 	giftAlreadyClaimed: "gift_already_claimed",
 	/** A gift staff cancelled or its giver was refunded for. */

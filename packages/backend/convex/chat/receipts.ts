@@ -12,14 +12,20 @@ import { receiptOf } from "./core/unread";
  * neither can turn theirs on for a moment to see what was read meanwhile.
  */
 
-/** Whether this person gives read receipts, and so may see others'. On until they turn it off. */
-export async function tellsReads(
+/** Since when this person gives read receipts, or null while they don't. 0: they always have. */
+async function givesReceiptsSince(
 	ctx: QueryCtx | MutationCtx,
 	profileId: Id<"emotional_profiles">
-): Promise<boolean> {
-	const preferences = await preferencesRow(ctx, profileId);
-	return preferences?.chat?.readReceipts ?? true;
+): Promise<number | null> {
+	const chat = (await preferencesRow(ctx, profileId))?.chat;
+	return (chat?.readReceipts ?? true) ? (chat?.readReceiptsSince ?? 0) : null;
 }
+
+/** Whether this person gives read receipts, and so may see others'. On until they turn it off. */
+export const tellsReads = async (
+	ctx: QueryCtx | MutationCtx,
+	profileId: Id<"emotional_profiles">
+): Promise<boolean> => (await givesReceiptsSince(ctx, profileId)) !== null;
 
 /**
  * What read receipts tell this person: ask it, for one of their chats, how far the other
@@ -42,16 +48,27 @@ export async function receiptsFor(
 	};
 }
 
-/** Whether what this person reads now may ever be told: both have receipts on, and neither blocked. */
-export async function givesReceipt(
+/**
+ * What this person has read may be told if it was released since this time, or never when null:
+ * both have receipts on, and neither blocked. What they read this moment may be, however old it
+ * is. A read that was `queued` on the phone may only be when both have had receipts on ever since
+ * the message came, which is before it was read: so no phone's clock is asked, and it can't be
+ * told by one of them turning theirs on since.
+ */
+export async function receiptsSince(
 	ctx: MutationCtx,
-	membership: Membership
-): Promise<boolean> {
+	membership: Membership,
+	queued: boolean
+): Promise<number | null> {
 	const them = await counterpartOf(ctx, membership);
-	return (
-		them !== null &&
-		(await tellsReads(ctx, membership.member.profileId)) &&
-		(await tellsReads(ctx, them.profileId)) &&
-		!(await blockedWithin(ctx, membership))
-	);
+	const mine = await givesReceiptsSince(ctx, membership.member.profileId);
+	const theirs = them && (await givesReceiptsSince(ctx, them.profileId));
+	if (
+		mine === null ||
+		theirs === null ||
+		(await blockedWithin(ctx, membership))
+	) {
+		return null;
+	}
+	return queued ? Math.max(mine, theirs) : 0;
 }

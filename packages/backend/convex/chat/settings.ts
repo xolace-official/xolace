@@ -20,8 +20,13 @@ export const setReadReceipts = mutation({
 	handler: async (ctx, { on }) => {
 		const { profile } = await requireChat(ctx);
 		const { _id, chat } = await requirePreferencesRow(ctx, profile._id);
+		const turnedOn = on && chat?.readReceipts === false;
 		await ctx.db.patch("preferences", _id, {
-			chat: { ...chat, readReceipts: on },
+			chat: {
+				...chat,
+				readReceipts: on,
+				...(turnedOn && { readReceiptsSince: Date.now() }),
+			},
 		});
 		return null;
 	},

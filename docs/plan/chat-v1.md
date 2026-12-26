@@ -356,16 +356,22 @@ The heart of v1. ADR 0017 fixes the rules; this is the order.
 
 ### 3.1 `api.chat.send`
 
-1. `requireAuth`. Policy, in `chat/`: an active ban or restriction refuses (`banned`,
+1. `requireAuth`. With `clerkUserId`, who the phone wrote it as, anyone else is refused
+   (`wrong_account`): what waited in an outbox goes out under whoever's token the phone's
+   client has by then.
+   **Idempotency.** Look up `(conversationId, authorProfileId, clientId)`. The same text
+   returns the existing `{ createdAt, itemId, state }`; different text throws
+   `IDEMPOTENCY_CONFLICT`. Outbox retries and notification replies rely on this. It comes
+   before policy: a phone that lost the answer must not call a message "not sent" because
+   the chat has rested since.
+2. Policy, in `chat/`: an active ban or restriction refuses (`banned`,
    `restricted`); a block between the author and any other member refuses (`blocked`);
    the kind's gate (status `open`, `read_write`, no lock, `postingPolicy`) refuses with
    the composer state's code.
-2. **Idempotency.** Look up `(conversationId, authorProfileId, clientId)`. The same text
-   returns the existing `{ createdAt, itemId, state }`; different text throws
-   `IDEMPOTENCY_CONFLICT`. Outbox retries and notification replies rely on this.
-3. **Rate limits** (`@convex-dev/rate-limiter`, in `lib/rateLimits.ts`): per author, per
-   author and conversation, and per conversation. A refusal carries `retryAfter`, and
-   every refusal is logged for moderators.
+3. **Rate limits** (`@convex-dev/rate-limiter`, in `lib/rateLimits.ts`): per author, and per
+   author and conversation. Never per conversation: a refusal would tell one person how much
+   the other sent, blocked messages too. A refusal carries `retryAfter`, and every refusal is
+   logged for moderators.
 4. **Shape:** at most 4,000 graphemes (counted, never cut: "too long"); a `quoteOf` in
    the same conversation that the author can see.
 5. **Core write:** `seq` is one past the newest item's, `state: "pending"`. Nothing else is
@@ -1172,7 +1178,7 @@ Small gaps the tickets left. Change them in review if they're wrong.
 - **Moderation tables are named `moderation_*`** so the core's `chat_*` wall holds.
 - **The text limit is 4,000 graphemes**, the same as an announcement's.
 - **Rate limits** (tune from logs): send, 60 a minute per author with a burst of 20, and
-  30 a minute per conversation; react, 60 a minute; report, 10 an hour; preview fetch, 120
+  20 a minute per author in one conversation; react, 60 a minute; report, 10 an hour; preview fetch, 120
   a minute per device; reply, 20 a minute per device.
 - **Old builds get no session-end offer** after the flip, the same reasoning as `directory`
   returning `[]`.
