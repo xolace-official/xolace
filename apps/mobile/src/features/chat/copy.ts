@@ -102,7 +102,7 @@ export const COPY = {
 		continue: "Continue",
 		/** Only to someone who had chats on the old chat. */
 		earlier: {
-			body: "Messages from the old chat aren't here. Your Xolacers and your chats with them are.",
+			body: "Messages from the old chat aren't here. Your chats and the people in them are.",
 			title: "Earlier messages",
 		},
 		encryption: {
