@@ -183,20 +183,33 @@ describe("the same message, sent once", () => {
 		}
 	);
 
-	it("is let go once the chat has it, so it doesn't come back when the chat has moved on", async () => {
+	it("is let go once the chat has it, though a day went by with the app closed", async () => {
+		const app = await openedRiver();
+		const thread = await app.open("river");
+		server.losesAnswers = true;
+		await write(thread, "one");
+		thread.rerender(null);
+		await settle();
+		vi.setSystemTime(NOW.getTime() + DAY);
+		const offline = await offlineAs(ME);
+		expect(fates(await offline.open("river"))).toEqual([]);
+		expect(await offline.onlyHere()).toEqual({ otherWords: false, unsent: 0 });
+	});
+
+	it("is let go though it was asked about before the phone heard that the chat has it", async () => {
 		const app = await openedRiver();
 		server.losesAnswers = true;
 		await write(await app.open("river"), "one");
+		(phone.files.get("chat.db") as FakeFile).sql.exec(
+			"DELETE FROM cached_chats"
+		);
 		vi.setSystemTime(NOW.getTime() + DAY);
-		const next = await launch(ME);
-		await textsIn(next, "river");
-		// More than this phone keeps of a chat.
-		for (let more = 0; more < 60; more += 1) {
-			arrives("river", `More ${more}`);
-		}
-		await next.update();
-		await settle();
-		expect(fates(await next.open("river"))).toEqual([]);
+		const next = await offlineAs(ME);
+		const thread = await next.open("river");
+		expect(await next.onlyHere()).toMatchObject({ unsent: 1 });
+		await next.comesBack(thread);
+		expect(await next.onlyHere()).toEqual({ otherWords: false, unsent: 0 });
+		expect(given()).toEqual(["one"]);
 	});
 
 	it("isn't handed to Convex twice while it is on its way", async () => {
