@@ -52,10 +52,16 @@ export const startEdit = (
 	edits: { ...draft.edits, [itemId]: draft.edits[itemId] || text },
 });
 
-/** The edit was sent or given up: their own words have the field again. */
-export function endEdit({ editing, edits, own }: Draft): Draft {
-	const { [editing ?? ""]: _, ...others } = edits;
-	return { edits: others, own };
+/** Their own words have the field again. The edit's stay, for the next tap on its Edit. */
+export const leaveEdit = ({ edits, own }: Draft): Draft => ({ edits, own });
+
+/** The edit was sent, or given up. Not one they have started again since. */
+export function dropEdit(draft: Draft, itemId: ItemId): Draft {
+	if (draft.editing === itemId) {
+		return draft;
+	}
+	const { [itemId]: _, ...edits } = draft.edits;
+	return { ...draft, edits };
 }
 
 export const isEmpty = ({ editing, edits, own }: Draft) =>
