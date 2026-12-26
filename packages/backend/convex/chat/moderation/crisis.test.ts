@@ -253,6 +253,18 @@ describe("the cards", () => {
 		}
 	});
 
+	it("say when their message was written, which the app needs once an edit has replaced it", async () => {
+		const chat = await openChat();
+		inCrisis();
+		const { itemId } = await say(chat.seeker, chat, "I'm @quiet_river");
+		calm();
+		await say(chat.seeker, chat, "I need help", itemId);
+		const items = await pageFor(chat.seeker, chat);
+		const card = items.find(({ type }) => type === "card");
+		expect(card).toMatchObject({ besideAt: NOW });
+		expect(items.map((item) => item.itemId)).not.toContain(itemId);
+	});
+
 	it("give the seeker no guide when it is the Xolacer who is in crisis", async () => {
 		inCrisis();
 		const chat = await openChat();
