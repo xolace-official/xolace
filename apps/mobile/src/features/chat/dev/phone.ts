@@ -23,6 +23,8 @@ const phone = vi.hoisted(() => ({
 	files: new Map<string, unknown>(),
 	/** The file stays, though nothing has it open. */
 	keepsFiles: false,
+	/** What the key store gives out waits here while it is set. */
+	keyWaits: null as Array<() => void> | null,
 	markRead: vi.fn(),
 	/** Convex can lose its connection some time before the phone sees it. */
 	/**
@@ -307,7 +309,15 @@ vi.mock("expo-secure-store", () => ({
 	getItemAsync: (name: string) =>
 		phone.secureLocked
 			? Promise.reject(new Error("Interaction is not allowed"))
-			: Promise.resolve(phone.secure.get(name) ?? null),
+			: new Promise((resolve) => {
+					const saved = phone.secure.get(name) ?? null;
+					const give = () => resolve(saved);
+					if (phone.keyWaits) {
+						phone.keyWaits.push(give);
+					} else {
+						give();
+					}
+				}),
 	setItemAsync: (
 		name: string,
 		value: string,
@@ -554,6 +564,7 @@ beforeEach(() => {
 	phone.accessible = undefined;
 	phone.connections.clear();
 	phone.keepsFiles = false;
+	phone.keyWaits = null;
 	phone.notices = "all";
 	phone.opening = null;
 	phone.secureLocked = false;

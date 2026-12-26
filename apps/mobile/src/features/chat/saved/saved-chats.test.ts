@@ -80,6 +80,20 @@ it("opens for a link only once the message has found whose chats they are", asyn
 	expect(await app.linksOpen()).toBe(false);
 });
 
+it("goes by Clerk, when it says who it is while the phone still looks for whose they are", async () => {
+	await openedRiver();
+	const app = await offlineAs();
+	phone.keyWaits = [];
+	const message = await app.cantReach();
+	await app.signedInAs(null);
+	for (const give of phone.keyWaits) {
+		give();
+	}
+	await settle();
+	expect(message.offers()).toBe(false);
+	expect(await app.linksOpen()).toBe(false);
+});
+
 it("offers nothing until the phone gives out the key", async () => {
 	await openedRiver();
 	phone.secureLocked = true;
