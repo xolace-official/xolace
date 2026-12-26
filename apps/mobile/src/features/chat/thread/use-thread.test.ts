@@ -833,6 +833,17 @@ describe("a card from Xolace, to a screen reader", () => {
 		expect(phone.announce.mock.calls).toEqual([[SAID, { queue: true }]]);
 	});
 
+	it("isn't said when older messages bring it, beside one written as the oldest there was", () => {
+		server.items = [mine];
+		const thread = open();
+		server.status = "LoadingMore";
+		shows(thread, [mine]);
+		server.status = "Exhausted";
+		const older = { ...theirs, createdAt: mine.createdAt };
+		shows(thread, [mine, resources(older, 17), older]);
+		expect(phone.announce).not.toHaveBeenCalled();
+	});
+
 	it("isn't said when it was there as the chat opened, or came with older messages", () => {
 		server.items = [mine];
 		server.status = "CanLoadMore";
@@ -964,6 +975,42 @@ describe("reading", () => {
 			thread.rerender("conversation");
 			expect(unseen(thread)).toBe(1);
 			expect(readThrough()).not.toContain("item-4");
+		});
+
+		const olderPage = (thread: Thread, ...older: unknown[]) => {
+			server.status = "LoadingMore";
+			thread.rerender("conversation");
+			server.items = [...server.items, ...older];
+			server.status = "Exhausted";
+			thread.rerender("conversation");
+		};
+
+		it.each([
+			["the same moment as", 0],
+			["a moment after", 5],
+		])(
+			"isn't one from an older page, written %s the oldest they had",
+			(_, later) => {
+				const thread = open();
+				listOf(thread, false);
+				phone.tap.mockClear();
+				const [oldest] = server.items as { createdAt: number }[];
+				olderPage(thread, {
+					...message(2, false, "Older"),
+					createdAt: (oldest?.createdAt ?? 0) + later,
+				});
+				expect(unseen(thread)).toBe(0);
+				expect(phone.tap).not.toHaveBeenCalled();
+			}
+		);
+
+		it("isn't read when it was let through late into an older page, until they are at the newest", () => {
+			const thread = open();
+			const list = listOf(thread, false);
+			olderPage(thread, { ...message(2, false, "Held"), ordinal: 9 });
+			expect(readThrough()).toEqual(["item-3"]);
+			list.moveTo(true);
+			expect(readThrough()).toEqual(["item-3", "item-2"]);
 		});
 
 		it("is still unread if they leave before they reach it, and read as they open the thread again", () => {

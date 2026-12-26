@@ -30,7 +30,9 @@ export function arrivalsTracker() {
 	const checking = new Set<string>();
 	const known = new Set<string>();
 	/** The oldest loaded: newer again if the server starts its pages over. */
-	let from = Number.POSITIVE_INFINITY;
+	let oldest: TimelineItem | undefined;
+	/** The highest `ordinal` loaded. None is past it as the thread opens. */
+	let released = Number.POSITIVE_INFINITY;
 	let wasLoading = true;
 	return ({ items, loading, outgoing }: Update): Arrivals => {
 		const arrived: Arrivals = {
@@ -46,20 +48,30 @@ export function arrivalsTracker() {
 		for (const key of onTheirWay(items, outgoing)) {
 			checking.add(key);
 		}
-		const olderThan = wasLoading && !loading ? from : 0;
+		const pageCame = wasLoading && !loading;
+		// Its place now: what an older page brings can move it.
+		const from =
+			items.find((item) => oldest && keyOf(item) === keyOf(oldest)) ?? oldest;
+		// By release, so a message let through late is new, however far up it stands. A card has
+		// no `ordinal`, and goes by its place.
+		const wasThere = ({ ordinal, place }: TimelineItem) =>
+			ordinal === undefined ? !from || place < from.place : ordinal <= released;
 		const unknown = items.filter(
 			(item) => !(isChecked(item) || known.has(keyOf(item)))
 		);
 		for (const item of unknown) {
 			const watched = checking.has(keyOf(item));
-			if (item.place < olderThan && !watched) {
+			if (pageCame && wasThere(item) && !watched) {
 				known.add(keyOf(item));
 			} else if (!waitsToBeSaid(item, items)) {
 				known.add(keyOf(item));
 				note(arrived, item, watched);
 			}
 		}
-		from = items.at(-1)?.place ?? from;
+		oldest = items.at(-1) ?? oldest;
+		// Kept while a page has nothing released: the next one can still be what was there.
+		released =
+			Math.max(0, ...items.map(({ ordinal }) => ordinal ?? 0)) || released;
 		wasLoading = loading;
 		return arrived;
 	};
