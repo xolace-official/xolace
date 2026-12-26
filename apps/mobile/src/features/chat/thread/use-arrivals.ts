@@ -11,26 +11,35 @@ import { atNewest, type MountedList, useNewestReached } from "./use-at-newest";
 
 /** One value, so that the pill and what is marked read can't disagree. */
 interface Seen {
-	/** The item that everything there is read through. */
-	newest?: TimelineItem["itemId"];
+	/** The item that everything loaded would be read through. */
+	last?: TimelineItem["itemId"];
+	/** The item they have read through: `last`, as it was when they were at the newest message. */
+	through?: TimelineItem["itemId"];
 	/** How many of theirs came while they read further up: none once back at the newest. */
 	unseen: number;
 }
 
+/** Something has come that they haven't been at the newest message to see. */
+const isBehind = ({ last, through, unseen }: Seen) =>
+	unseen > 0 || last !== through;
+
+/** What they have seen once they are at the newest message. */
+const allOf = ({ last }: Seen): Seen => ({ last, through: last, unseen: 0 });
+
 /**
  * A tick once the other person has your message, or a message of theirs lands in front of you.
  * A screen reader is told that yours was blocked and why, then of a card from Xolace. Returns
- * how many of theirs are unseen, and the item they have read through while none is: a thread
- * opens at the newest message.
+ * how many of theirs are unseen, and the item they have read through. That moves only while
+ * they are at the newest message, whatever an older page brings.
  */
 export function useArrivals(
 	items: TimelineItem[] | undefined,
 	loading: boolean,
 	outgoing: Outgoing[],
 	list: MountedList
-): { through?: TimelineItem["itemId"]; unseen: number } {
+): Pick<Seen, "through" | "unseen"> {
 	const [track] = useState(arrivalsTracker);
-	const [{ newest, unseen }, setSeen] = useState<Seen>({ unseen: 0 });
+	const [seen, setSeen] = useState<Seen>({ unseen: 0 });
 	const focused = useIsFocused();
 	// biome-ignore lint/plugin/no-unreasoned-effect: a haptic, announcements and a count when the server's list changes; asked again of the same list, there is nothing new.
 	useEffect(() => {
@@ -44,17 +53,23 @@ export function useArrivals(
 		if (arrived.sent || (focused && arrived.theirs > 0)) {
 			tap();
 		}
-		const came = arrived.theirs > 0 && !atNewest(list) ? arrived.theirs : 0;
-		const last = readThrough(items ?? []);
-		// The same value when nothing changed: `outgoing` can be a new list on every render.
-		setSeen((before) =>
-			came === 0 && before.newest === last
+		const atEnd = list && atNewest(list);
+		setSeen((before) => {
+			const now = {
+				...before,
+				last: readThrough(items ?? []) ?? before.last,
+				unseen: before.unseen + arrived.theirs,
+			};
+			// With no list on screen they are where they were. A thread opens at the newest.
+			const after = (atEnd ?? !isBehind(before)) ? allOf(now) : now;
+			// The same value when nothing changed: `outgoing` can be a new list on every render.
+			return after.last === before.last &&
+				after.through === before.through &&
+				after.unseen === before.unseen
 				? before
-				: { newest: last, unseen: before.unseen + came }
-		);
+				: after;
+		});
 	}, [focused, items, list, loading, outgoing, track]);
-	useNewestReached(list, unseen > 0, () =>
-		setSeen((before) => ({ ...before, unseen: 0 }))
-	);
-	return { through: unseen === 0 ? newest : undefined, unseen };
+	useNewestReached(list, isBehind(seen), () => setSeen(allOf));
+	return seen;
 }

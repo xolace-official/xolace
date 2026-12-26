@@ -9,11 +9,10 @@ const AT_END = "isWithinMaintainScrollAtEndThreshold";
 
 /**
  * Whether they are at the newest message: the one test for the pill and for what is read. The
- * list knows the keyboard, the composer's height and a chat too short to scroll. Before it is
- * drawn they are, as a thread opens there.
+ * list knows the keyboard, the composer's height and a chat too short to scroll.
  */
-export const atNewest = (list: MountedList): boolean =>
-	!list || list.getState()[AT_END];
+export const atNewest = (list: LegendListRef): boolean =>
+	list.getState()[AT_END];
 
 /**
  * Calls `onReached` once they are at the newest message. Listens only while `waiting`, and again

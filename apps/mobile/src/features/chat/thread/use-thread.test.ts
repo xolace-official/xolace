@@ -1013,6 +1013,22 @@ describe("reading", () => {
 			expect(readThrough()).toEqual(["item-3", "item-2"]);
 		});
 
+		it("isn't read either when one of yours was let through after it", () => {
+			server.items = [
+				{ ...message(4, true, "Mine"), ordinal: 9 },
+				message(3, false, "Now is good."),
+			];
+			const thread = open();
+			listOf(thread, false);
+			olderPage(thread, { ...message(2, false, "Held"), ordinal: 7 });
+			expect(readThrough()).toEqual(["item-3"]);
+			// The list can go and come back meanwhile, as when chat is turned off and on.
+			act(() => thread.result().actions.setList(null));
+			expect(readThrough()).toEqual(["item-3"]);
+			listOf(thread, false).moveTo(true);
+			expect(readThrough()).toEqual(["item-3", "item-2"]);
+		});
+
 		it("is still unread if they leave before they reach it, and read as they open the thread again", () => {
 			const thread = open();
 			listOf(thread, false);
