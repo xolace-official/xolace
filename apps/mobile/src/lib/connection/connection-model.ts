@@ -51,7 +51,9 @@ export function reachOf(flags: Omit<ConnectionFlags, "connected">): Reach {
 
 /**
  * A condition that counts only once it has held for the grace without a break. Its timer runs
- * only while the app is in the foreground, and starts over when the app comes back.
+ * only while the app is in the foreground, and starts over when the app comes back. One that
+ * counts already goes on counting until it ends: leaving the app for a moment brings no
+ * connection, and what is open only for want of one (the root gate's `(cant-reach)`) would close.
  */
 function graceWatch(isForeground: () => boolean, onHeld: () => void) {
 	let down = false;
@@ -65,8 +67,7 @@ function graceWatch(isForeground: () => boolean, onHeld: () => void) {
 	};
 	const restart = () => {
 		pause();
-		held = false;
-		if (down && isForeground()) {
+		if (down && !held && isForeground()) {
 			timer = setTimeout(() => {
 				timer = undefined;
 				held = true;
@@ -82,6 +83,7 @@ function graceWatch(isForeground: () => boolean, onHeld: () => void) {
 		setDown(isDown: boolean) {
 			if (isDown !== down) {
 				down = isDown;
+				held = false;
 				restart();
 			}
 		},

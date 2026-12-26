@@ -8,7 +8,12 @@ import { useChatOwner } from "@/features/chat/cache/chat-store";
 import { COPY } from "@/features/chat/copy";
 import { useSavedHost } from "@/features/chat/saved/use-saved-chats";
 import { useLaunchRevealed } from "@/features/launch/launch-store";
+import { CantReachHelp } from "@/features/launch/use-cant-reach-help";
 import { useHeaderOptions } from "@/lib/header-options";
+
+const help = (close: () => void) => (
+	<CantReachHelp>{lockHelp(close)}</CantReachHelp>
+);
 
 /**
  * The chats this phone has, opened from the message that Xolace can't be reached. Nobody has
@@ -21,7 +26,7 @@ export default function SavedChatsLayout() {
 	useSavedHost();
 	return (
 		<AppLockData userId={useChatOwner()}>
-			<AppLockCover help={lockHelp} launchCoverUp={launchCoverUp}>
+			<AppLockCover help={help} launchCoverUp={launchCoverUp}>
 				<Stack screenOptions={small}>
 					<Stack.Screen name="index" options={{ title: COPY.title }}>
 						{/* The first in its own stack, so no native back button leads out of it. */}

@@ -27,7 +27,7 @@ const phone = vi.hoisted(() => ({
 	/** Convex can lose its connection some time before the phone sees it. */
 	/**
 	 * What the phone knows of a lost connection: all of it, only that it isn't connected (the 3 s
-	 * before the app says so, which start over as the app comes back), or nothing yet.
+	 * before the app says so), or nothing yet.
 	 */
 	notices: "all" as "all" | "nothing" | "not connected",
 	/** Databases wait here to open while it is set. */
