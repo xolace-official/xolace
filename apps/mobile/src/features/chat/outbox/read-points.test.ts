@@ -79,6 +79,63 @@ it("waits offline, through a restart, and is told as read earlier", async () => 
 	expect(told()).toHaveLength(1);
 });
 
+/** The server's answers to these reads, in order, for the test to give. */
+function answersByHand() {
+	const answers: Array<{ fail: () => void; take: () => void }> = [];
+	phone.markRead.mockImplementation(
+		() =>
+			new Promise<null>((resolve, reject) => {
+				answers.push({
+					fail: () => reject(new Error("Server Error")),
+					take: () => resolve(null),
+				});
+			})
+	);
+	return answers;
+}
+const FURTHER = { ...QUEUED, throughItemId: "item-4" };
+
+/** Reads up to "Still there?", and then the next one, before the server answers. */
+async function readsOn(app: App) {
+	const thread = await app.open("river");
+	arrives("river", "Hello?");
+	return async () => {
+		thread.rerender(null);
+		await settle();
+	};
+}
+
+it("keeps the furthest, when the one before it fails late", async () => {
+	const answers = answersByHand();
+	const next = await readsOn(await launch(ME));
+	await next();
+	expect(told()).toHaveLength(2);
+	answers[0]?.fail();
+	await settle();
+	// The app closes before the server has answered the second.
+	await launch(ME);
+	expect(told().slice(2)).toEqual([FURTHER]);
+});
+
+it("keeps one read since, when the server takes the one before it", async () => {
+	const answers = answersByHand();
+	const app = await launch(ME);
+	const next = await readsOn(app);
+	phone.notices = "not connected";
+	await next();
+	answers[0]?.take();
+	await settle();
+	await app.comesBack();
+	expect(told()).toEqual([{ ...QUEUED, queued: false }, FURTHER]);
+});
+
+it("counts as read earlier when the app closed before the server answered", async () => {
+	answersByHand();
+	await textsIn(await launch(ME), "river");
+	await launch(ME);
+	expect(told()).toEqual([{ ...QUEUED, queued: false }, QUEUED]);
+});
+
 it("leaves a message that came since unread", async () => {
 	await textsIn(await offlineAs(ME), "river");
 	arrives("river", "Hello?");

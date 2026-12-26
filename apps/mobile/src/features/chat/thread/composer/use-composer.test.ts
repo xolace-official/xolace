@@ -69,6 +69,9 @@ async function writing(app: App) {
 		edit: (blocked: typeof A) => step(() => composer.result().edit(blocked)),
 		editing: () => composer.result().editing,
 		holds: () => holds.text,
+		/** The field says so late of words that have left it. */
+		saysLate: (words: string, whose: typeof A.itemId) =>
+			step(() => composer.result().change(words, whose)),
 		send: () => step(() => composer.result().send()),
 		type: (next: string) => step(() => put(next)),
 	};
@@ -178,6 +181,22 @@ describe("a blocked message being edited", () => {
 		await field.send();
 		expect(given()).toEqual([["Talk to me", "a"]]);
 		expect(field.holds()).toBe("Hello");
+	});
+
+	it("doesn't light Send for what the field says late of it", async () => {
+		const field = await editing("");
+		await field.send();
+		expect(field.canSend()).toBe(false);
+		await field.saysLate("Call me now", A.itemId);
+		expect(field.canSend()).toBe(false);
+	});
+
+	it("is over once sent, whatever the field says late of it", async () => {
+		const field = await editing();
+		await field.send();
+		await field.saysLate("Call me now", A.itemId);
+		await field.edit(A);
+		expect(field.holds()).toBe("Call me");
 	});
 
 	it("shows once while it waits: in its new words, not as blocked too", async () => {
