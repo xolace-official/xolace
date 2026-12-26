@@ -1,4 +1,4 @@
-import type { ChatDb } from "../cache/chat-db";
+import { type ChatDb, type Statement, writeTogether } from "../cache/chat-db";
 import type { Draft } from "./drafts";
 import type { UnsentMessage } from "./queue";
 import type { ReadPoint, Unsent } from "./unsent";
@@ -85,36 +85,40 @@ const isReadPoint = (value: unknown): value is ReadPoint =>
 	"ordinal" in value &&
 	typeof value.ordinal === "number";
 
-export async function writeUnsent(
+/**
+ * A message leaves the draft as it joins the outbox, so the tables are written together: what is
+ * written here is nowhere else.
+ */
+export const writeUnsent = (
 	db: ChatDb,
 	before: Unsent,
 	after: Unsent,
 	owner: string
-): Promise<void> {
-	await writeTable(db, owner, "drafts", before.drafts, after.drafts);
-	await writeTable(db, owner, "outbox", before.outbox, after.outbox);
-	await writeTable(db, owner, "read_points", before.reads, after.reads);
-}
+): Promise<void> =>
+	writeTogether(db, [
+		...changesTo("drafts", owner, before.drafts, after.drafts),
+		...changesTo("outbox", owner, before.outbox, after.outbox),
+		...changesTo("read_points", owner, before.reads, after.reads),
+	]);
 
-async function writeTable(
-	db: ChatDb,
-	owner: string,
+function changesTo(
 	table: string,
+	owner: string,
 	before: ReadonlyMap<string, unknown>,
 	after: ReadonlyMap<string, unknown>
-) {
+): Statement[] {
 	const gone = [...before.keys()].filter((id) => !after.has(id));
 	const changed = [...after].filter(([id, value]) => value !== before.get(id));
-	await Promise.all([
-		...gone.map((id) => db.runAsync(`DELETE FROM ${table} WHERE id = ?`, id)),
-		...changed.map(([id, value]) =>
-			db.runAsync(
+	return [
+		...gone.map((id): Statement => [`DELETE FROM ${table} WHERE id = ?`, id]),
+		...changed.map(
+			([id, value]): Statement => [
 				`INSERT OR REPLACE INTO ${table} VALUES (?, ?, ?, ?)`,
 				id,
 				owner,
 				ROW_VERSION,
-				JSON.stringify(value)
-			)
+				JSON.stringify(value),
+			]
 		),
-	]);
+	];
 }

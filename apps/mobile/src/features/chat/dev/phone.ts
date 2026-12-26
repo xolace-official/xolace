@@ -44,6 +44,8 @@ const phone = vi.hoisted(() => ({
 	send: vi.fn(),
 	sqlcipher: true,
 	tap: vi.fn(),
+	/** Runs before each write: it can hold one up, or fail it, as on a full disk. */
+	writes: null as ((sql: string) => Promise<void> | void) | null,
 }));
 
 export interface Sent {
@@ -292,10 +294,22 @@ vi.mock("expo-sqlite", () => ({
 				}
 				return (await unlocked().prepare(sql).get()) ?? null;
 			},
-			runAsync: async (sql: string, ...values: SQLInputValue[]) =>
-				await unlocked()
+			runAsync: async (sql: string, ...values: SQLInputValue[]) => {
+				await phone.writes?.(sql);
+				return await unlocked()
 					.prepare(sql)
-					.run(...values),
+					.run(...values);
+			},
+			withTransactionAsync: async (task: () => Promise<void>) => {
+				unlocked().exec("BEGIN");
+				try {
+					await task();
+					unlocked().exec("COMMIT");
+				} catch (error) {
+					file.sql.exec("ROLLBACK");
+					throw error;
+				}
+			},
 		};
 	},
 }));
@@ -571,6 +585,7 @@ beforeEach(() => {
 	phone.os = "ios";
 	phone.pathname = "/";
 	phone.routes = [];
+	phone.writes = null;
 	phone.markRead.mockImplementation(mutate(() => null));
 	phone.send.mockImplementation(mutate(take));
 	server.given = [];

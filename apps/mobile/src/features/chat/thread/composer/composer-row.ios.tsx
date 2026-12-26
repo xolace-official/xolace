@@ -133,6 +133,8 @@ function GlassRow({
 				const shown = keep ? next + swap.get().text : next;
 				const sent = last.get();
 				swap.set(swapTo(swap.get(), { at: Date.now(), key, text: shown }));
+				// Setting the text is heard at once, and none of this one is a rest of the last send.
+				last.set(NOTHING_SENT);
 				text.set(shown);
 				// Hearing it doesn't mean that it shows: a key can still land on what was sent.
 				last.set({ ...sent, shown });
