@@ -798,7 +798,10 @@ prototype is `prototype/chat-thread-feel` (`xolace://proto-thread?variant=blend`
   every overlay above it is `z-20`.
 - **Composer:** on iOS 26, a SwiftUI glass composer (`TextField` and a glass button in a
   `GlassEffectContainer`): the field and the send circle. The SwiftUI field owns its text,
-  so drafts and edits fill it through its ref (`setText`). Without glass, the RN composer
+  so drafts and edits fill it through its ref (`setText`). It holds one text at a time: their
+  own words, or a blocked message they are editing, under a small "Edit message" bar with a
+  way out. Their own words wait meanwhile and come back once the edit is sent or given up, so
+  nothing guesses from the text which words are whose. Without glass, the RN composer
   on solid surfaces, with one mounted send button that only recolours. The design's "+" and
   emoji button aren't shown until they work (owner's decision): the emoji button comes with
   the grid it opens (#1308), since there is no system emoji keyboard; "+" has no ticket yet.
@@ -859,20 +862,34 @@ live queries stay the only source of truth.
 - **Outbox (sends only):** rows `{ id, clientId, clerkUserId, conversationId, text,
   quoteOf?, createdAt, attempts, version }`. Sends in order within a chat, one at a
   time, silently for 24 hours (once it sends, it takes its place by server order and
-  server time), then **Not sent – tap to send** with the same `clientId`.
-  The read point queues too (one value per chat, the higher wins). Rows whose
+  server time), then **Not sent – tap to send** with the same `clientId`. The 24 hours are
+  the phone's clock: set forward it asks early, and set back to before a message was written
+  it asks too. A refusal that waiting can lift (the rate limit, chat switched off, no session
+  yet) holds that chat's messages, in order; any other marks the one message not sent and lets
+  the next go. A failure without a reason is tried three more times first.
+  The read point queues too (one value per chat, the higher wins), and says that it waited, so
+  the server goes by both people's receipt settings as they were. Rows whose
   `clerkUserId` doesn't match the signed-in user are dropped at start. This is the one
   part that must survive an app update: rows are versioned and `send` only gains optional
   args.
+- **Chat switched off on the server** (owner's decision, #1304): the copies of chats are
+  deleted, but the outbox and drafts stay, encrypted. Once chat is back, messages under 24
+  hours old send by themselves, in order; older ones ask.
 - **Offline, disabled with "Needs a connection":** edit, delete, react, report, block,
   accept or decline, rest or end, Pick this back up.
 - **How offline shows:** chat claims the global offline banner through
   `use-offline-claim`; the thread subtitle "Waiting for network…" replaces Stream's
-  connection strip; the inbox title "Connecting…"; the composer stays on.
+  connection strip, or "Connecting…" when the phone has internet but Xolace can't be reached;
+  the inbox title "Connecting…"; the composer stays on.
 - **An offline cold start:** the can't-reach screen gains **Open your chats** when a chat
   cache exists for the last signed-in person; it opens Connect from the cache with
-  queueing on. If that doesn't hold up in use, the fallback is opening the whole app on a
-  saved session.
+  queueing on. Clerk can't say offline who is signed in, so whose chats they are comes from the
+  database's own lock: the last person's, since every sign-out this phone sees deletes them
+  (owner's decision, #1304). Their app lock asks first, if it is on. Nothing is asked of the
+  server or sent until the same person is signed in again, when the chat they had open opens
+  once more; if it is someone else, or nobody, it is all deleted. Known gap, accepted: a
+  session ended from elsewhere stays readable on this phone until it next connects. If this
+  doesn't hold up in use, the fallback is opening the whole app on a saved session.
 
 ### 8.4 The wipe
 

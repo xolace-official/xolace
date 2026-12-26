@@ -110,6 +110,40 @@ it("asks the server for nothing, even as it comes back", async () => {
 	expect(textsOf(thread)).toEqual(["Hi.", "Now is good."]);
 });
 
+it("asks the server for nothing from the list either", async () => {
+	const { app, message } = await startsOffline();
+	const list = await message.openList();
+	server.live = false;
+	await app.comesBack(list);
+	expect(list.result().state).toMatchObject({
+		phase: "ready",
+		rows: [{ name: "Ash" }, { name: "River" }],
+	});
+});
+
+it("tells what they read there as read earlier, even once Xolace is back", async () => {
+	await openedRiver();
+	const before = await launch(ME);
+	arrives("river", "Still there?");
+	server.unread = { river: 1 };
+	await before.update();
+	await settle();
+	phone.markRead.mockClear();
+
+	const app = await offlineAs();
+	const message = await app.cantReach();
+	await app.comesBack();
+	await message.open("river");
+	await settle();
+	expect(phone.markRead).not.toHaveBeenCalled();
+
+	await app.signedInAs(ME);
+	await app.reopened();
+	expect(phone.markRead.mock.calls.at(0)).toMatchObject([
+		{ conversationId: "river", queued: true },
+	]);
+});
+
 it("asks before it sends one that has waited a day", async () => {
 	const { app, message } = await startsOffline();
 	const thread = await message.open("river");
