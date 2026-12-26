@@ -48,7 +48,11 @@ export function ListHeader({
 	const large = useHeaderOptions("large");
 	const { actions, state } = useChatListScreen();
 	const { connecting, needs, phase, saved } = state;
-	const listed = phase !== "holding" && phase !== "intro";
+	if (phase === "intro") {
+		// It has a title of its own. Any `Stack.Toolbar`, even an empty one, shows the header.
+		return <Stack.Screen options={{ headerShown: false }} />;
+	}
+	const listed = phase !== "holding";
 	const filterMenu = listed
 		? // The saved chats have no way into the app, where the intro is.
 			menuOfFilters(filter, onFilter, saved ? undefined : actions.openWhatsNew)
@@ -58,8 +62,7 @@ export function ListHeader({
 			<Stack.Screen
 				options={{
 					...large,
-					// The intro has a title of its own.
-					headerShown: phase !== "intro",
+					headerShown: true,
 					title: titleOf(filter, connecting),
 				}}
 			/>
