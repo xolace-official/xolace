@@ -42,8 +42,7 @@ const server = vi.hoisted(() => ({
 }));
 let chats: Record<string, Chat>;
 
-const newestFirst = (items: ServerItem[], limit: number) =>
-	items.slice(0, limit);
+const upTo = (items: ServerItem[], limit: number) => items.slice(0, limit);
 
 /** What the server says now; it throws at anything but `status` while chat is off. */
 function answer(query: unknown, args: unknown) {
@@ -77,7 +76,7 @@ function answer(query: unknown, args: unknown) {
 		case "items":
 			return {
 				isDone: (chat?.items.length ?? 0) <= (paginationOpts?.numItems ?? 0),
-				page: newestFirst(chat?.items ?? [], paginationOpts?.numItems ?? 0),
+				page: upTo(chat?.items ?? [], paginationOpts?.numItems ?? 0),
 			};
 		case "thread":
 			return chat?.thread ?? null;
@@ -364,10 +363,12 @@ describe("offline", () => {
 	it("shows Connect and the chats opened before, and asks and marks nothing", async () => {
 		await openedRiver();
 		phone.markRead.mockClear();
+		server.asked = [];
 		const app = await offlineAs(ME);
 		expect(await namesIn(app)).toEqual(["Ash", "River"]);
 		expect(await textsIn(app, "river")).toEqual(["Hi.", "Now is good."]);
 		expect(await textsIn(app, "ash")).toBe("loading");
+		expect(server.asked).toEqual([]);
 		expect(phone.markRead).not.toHaveBeenCalled();
 	});
 
@@ -492,6 +493,29 @@ describe("catching up", () => {
 		expect(state.phase === "ready" && state.rows.at(-1)).toMatchObject({
 			blocked: { reason: "It reads as a threat." },
 		});
+	});
+
+	it("asks again about their own message that was still being checked, though a newer one came after it", async () => {
+		const river = chats.river as Chat;
+		const mine = { ...message(3, true, "Hi again"), ordinal: undefined };
+		river.items.unshift(message(4, false, "Hey."), {
+			...mine,
+			state: "pending",
+		});
+		await openedRiver();
+		river.items[1] = {
+			...mine,
+			blocked: { reason: "threat", text: "It reads as a threat." },
+			state: "blocked",
+		};
+		await launch(ME);
+		const offline = await offlineAs(ME);
+		const { state } = (await offline.open("river")).result();
+		expect(state.phase === "ready" && state.rows).toContainEqual(
+			expect.objectContaining({
+				blocked: expect.objectContaining({ reason: "It reads as a threat." }),
+			})
+		);
 	});
 
 	it("drops a chat that the live inbox no longer lists", async () => {
@@ -643,6 +667,28 @@ describe("a database that can't be used", () => {
 		expect(await textsIn(await offlineAs(ME), "river")).toEqual([
 			"Hi.",
 			"Now is good.",
+		]);
+	});
+
+	it("is filled again on Android when its key can't be read, which there is for good", async () => {
+		phone.os = "android";
+		await openedRiver();
+		phone.secureLocked = true;
+		arrives("river", "Still there?");
+		await openedRiver();
+		phone.secureLocked = false;
+		expect(await textsIn(await offlineAs(ME), "river")).toEqual([
+			"Hi.",
+			"Now is good.",
+			"Still there?",
+		]);
+	});
+
+	it("is said to be out of use, without a word of it, when it won't open", async () => {
+		phone.sqlcipher = false;
+		await openedRiver();
+		expect(phone.report.mock.calls).toEqual([
+			["Chat's database on this phone didn't open", "warning"],
 		]);
 	});
 

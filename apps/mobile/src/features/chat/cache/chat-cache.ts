@@ -48,18 +48,20 @@ export function useChatGeneration(): number {
 	return mine;
 }
 
-/** The person signed in on this phone, or null for none. The copy of anyone else's chats goes. */
-export function followChatOwner(userId: string | null): Promise<void> {
+/**
+ * The person signed in on this phone, or null for none. The copy of anyone else's chats goes.
+ * `opened` rejects when theirs can't be kept past this run, and `wiped` as the wipe does.
+ */
+export function followChatOwner(userId: string | null) {
 	if (userId === owner) {
-		return settled;
+		return { opened: settled, wiped: settled };
 	}
-	const wiped =
-		userId === null || owner ? resetChatLocalData() : Promise.resolve();
+	const wiped = userId === null || owner ? resetChatLocalData() : settled;
 	owner = userId;
-	if (userId !== null) {
-		load(userId, generation);
-	}
-	return wiped;
+	return {
+		opened: userId === null ? settled : load(userId, generation),
+		wiped,
+	};
 }
 
 /**
@@ -147,7 +149,7 @@ function save() {
 	const saved = after(async () => {
 		if (database) {
 			const { chats, inbox } = useCache.getState();
-			await writeCache(database.db, database, { chats, inbox });
+			await writeCache(database, { chats, inbox });
 			database = { chats, db: database.db, inbox };
 		}
 	});
@@ -155,7 +157,7 @@ function save() {
 	saved.catch(() => undefined);
 }
 
-function load(userId: string, mine: number) {
+function load(userId: string, mine: number): Promise<void> {
 	const said: Change[] = [];
 	early = said;
 	const loaded = after(async () => {
@@ -179,7 +181,6 @@ function load(userId: string, mine: number) {
 			);
 		}
 	});
-	// No database: what the server gives is kept in memory until the app closes.
-	loaded.catch(() => undefined);
 	save();
+	return loaded;
 }

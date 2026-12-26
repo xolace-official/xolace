@@ -87,11 +87,20 @@ async function readLock(): Promise<Lock | null> {
 
 function lockOf(saved: string): Lock | null {
 	try {
-		return JSON.parse(saved);
+		const lock: unknown = JSON.parse(saved);
+		return isLock(lock) ? lock : null;
 	} catch {
 		return null;
 	}
 }
+
+const isLock = (value: unknown): value is Lock =>
+	typeof value === "object" &&
+	value !== null &&
+	"key" in value &&
+	typeof value.key === "string" &&
+	"owner" in value &&
+	typeof value.owner === "string";
 
 async function unlock(key: string): Promise<OpenChatDb> {
 	// Its own connection: a shared one is also handed to Expo's dev tools.
@@ -146,10 +155,9 @@ async function readCache(db: SQLiteDatabase): Promise<CachedChats> {
 	};
 }
 
-/** Writes what changed between two states of the cache. */
+/** Writes what changed since the database last had it all. */
 export async function writeCache(
-	db: SQLiteDatabase,
-	before: CachedChats,
+	{ db, ...before }: OpenChatDb,
 	after: CachedChats
 ): Promise<void> {
 	if (after.inbox !== before.inbox) {

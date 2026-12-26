@@ -50,8 +50,9 @@ export function stillKept({ chats, inbox }: CachedChats): CachedChats {
 export const idOf = (chat: { conversationId: string }) => chat.conversationId;
 
 /**
- * The copy is older than this row of the live inbox. `revision` moves for what everyone in the
- * chat sees; the last item tells of the person's own message, still being checked or blocked.
+ * The copy is, or may be, older than this row of the live inbox. `revision` moves only for what
+ * everyone in the chat sees. What becomes of the person's own message tells only them: the last
+ * item shows it, and one still being checked when it was kept may have been blocked since.
  */
 export function isBehind(
 	{ items, thread }: CachedChat,
@@ -59,6 +60,7 @@ export function isBehind(
 ): boolean {
 	return (
 		revision > thread.revision ||
+		items.some(({ state }) => state === "pending") ||
 		(lastItem !== null &&
 			!items.some(
 				({ itemId, state }) =>
