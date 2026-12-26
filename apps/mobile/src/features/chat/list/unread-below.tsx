@@ -10,8 +10,8 @@ import { COPY } from "../copy";
 
 const DOWN = { android: "keyboard_arrow_down", ios: "chevron.down" } as const;
 const FADE = shortFade();
-/** Clear of the tab bar, which floats over the list on iOS and stands under it on Android. */
-const ABOVE_TABS = process.env.EXPO_OS === "ios" ? 66 : 16;
+/** Just above the tab bar, whose height is in the bottom inset. */
+const ABOVE_TABS = 10;
 
 /** How many unread chats are further down than the screen shows. A tap goes to the first. */
 export function UnreadBelow({
@@ -35,7 +35,7 @@ export function UnreadBelow({
 		>
 			<GlassButton
 				accessibilityLabel={COPY.list.unreadBelowSpoken(count)}
-				className="h-9 flex-row items-center gap-1.5 px-3.5"
+				className="min-h-9 flex-row items-center gap-1.5 px-3.5 py-1"
 				fill="accent"
 				hitSlop={6}
 				onPress={onPress}

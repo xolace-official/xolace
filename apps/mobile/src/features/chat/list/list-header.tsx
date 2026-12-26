@@ -56,10 +56,14 @@ export function ListHeader({
 			/>
 			{listed ? (
 				<Stack.SearchBar
+					// Tucked away, iOS leaves a gap in its place on the way back from a saved chat.
+					hideWhenScrolling={!saved}
 					onCancelButtonPress={() => onSearch("")}
 					onChangeText={(e) => onSearch(e.nativeEvent.text)}
 					onClose={() => onSearch("")}
 					placeholder={COPY.list.search}
+					// Left to iOS 26, it moves to the bottom of a screen without tabs: the saved chats.
+					placement="stacked"
 				/>
 			) : null}
 			{/* The saved chats have their way back on the left. */}
