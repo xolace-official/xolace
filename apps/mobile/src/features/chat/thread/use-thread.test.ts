@@ -3,7 +3,15 @@ import type { LegendListRef } from "@legendapp/list/react-native";
 import { type FunctionReference, getFunctionName } from "convex/server";
 import { ConvexError } from "convex/values";
 import { act } from "react";
-import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import {
+	afterAll,
+	beforeEach,
+	describe,
+	expect,
+	it,
+	onTestFinished,
+	vi,
+} from "vitest";
 import { renderHook } from "@/lib/test/mount-hook";
 import { ACCEPTED, at, card, message, NOW, THREAD } from "../dev/fixtures";
 import type { TimelineItem } from "../item-text";
@@ -233,6 +241,11 @@ function answeredByHand() {
 	);
 	return answers;
 }
+
+// The next file shares this worker's modules, and would get those that hold these mocks.
+afterAll(() => {
+	vi.resetModules();
+});
 
 beforeEach(async () => {
 	vi.resetModules();
