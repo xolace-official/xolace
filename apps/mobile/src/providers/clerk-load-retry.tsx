@@ -5,11 +5,17 @@ import { useOnCantReachHelp } from "@/features/launch/use-cant-reach-help";
 import { useCantReachXolace } from "@/lib/connection/use-connection";
 import { clerkRetryDelay } from "./clerk-retry";
 
-/** Whether Clerk's server is there to load from. */
+/**
+ * Whether Clerk's server is there to load from. Not asked of `/v1/environment`, which a cache in
+ * front of it can answer while it is down. As nobody: no cookie goes out, or stays on the phone.
+ */
 async function clerkAnswers(): Promise<boolean> {
 	try {
 		const { frontendApi } = getClerkInstance();
-		const { ok } = await fetch(`https://${frontendApi}/v1/environment`);
+		const { ok } = await fetch(
+			`https://${frontendApi}/v1/client?_is_native=1`,
+			{ credentials: "omit" }
+		);
 		return ok;
 	} catch {
 		return false;

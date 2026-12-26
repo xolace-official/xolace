@@ -25,7 +25,7 @@ vi.mock("@/features/launch/use-cant-reach-help", () => ({
 const DOWN = () => Promise.reject(new TypeError("Network request failed"));
 const answers = (status: number) => () =>
 	Promise.resolve(new Response("{}", { status }));
-const clerk = vi.fn<(url: string) => Promise<Response>>();
+const clerk = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>();
 const mountsAnew = vi.fn();
 
 async function pass(seconds: number) {
@@ -79,7 +79,9 @@ it("leaves what they have open alone after that, until Clerk answers", async () 
 	clerk.mockImplementation(answers(200));
 	await pass(31);
 	expect(mountsAnew).toHaveBeenCalledOnce();
+	// Never `/v1/environment`: a cache in front of Clerk can answer that while Clerk is down.
 	expect(clerk).toHaveBeenLastCalledWith(
-		"https://clerk.example/v1/environment"
+		"https://clerk.example/v1/client?_is_native=1",
+		{ credentials: "omit" }
 	);
 });
