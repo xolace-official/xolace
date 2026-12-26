@@ -30,6 +30,7 @@ import { useDropDraftsWhileSignedOut } from "@/features/feedback/use-drop-drafts
 import { LaunchCover } from "@/features/launch/launch-cover";
 import { LaunchHold } from "@/features/launch/launch-hold";
 import { useLaunchRevealed } from "@/features/launch/launch-store";
+import { useLaunchLink } from "@/features/navigation/launch-link";
 import { isPresentedRoute } from "@/features/navigation/presented-routes";
 import { isGroupOpen } from "@/features/navigation/root-gate";
 import { useRootGate } from "@/features/navigation/use-root-gate";
@@ -148,6 +149,7 @@ const AppContent = () => {
 		gate !== "loading" && gate !== "(protected)",
 		isClerkLoaded && !isSignedIn
 	);
+	useLaunchLink(gate);
 
 	// biome-ignore lint/plugin/no-unreasoned-effect: mirrors the auth guard's inputs into Sentry's user and breadcrumbs.
 	useEffect(() => {
