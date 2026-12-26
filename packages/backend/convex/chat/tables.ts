@@ -154,6 +154,7 @@ export const chatTables = {
 
 	/** Apart from `chat_members`, so marking read never re-runs a roster read. */
 	chat_states: defineTable({
+		/** When they archived it. Absent: it is in their list (`core/archive.ts`). */
 		archivedAt: v.optional(v.number()),
 		conversationId: v.id("chat_conversations"),
 		lastPushedAt: v.optional(v.number()),
@@ -171,6 +172,7 @@ export const chatTables = {
 		unread: v.optional(v.number()),
 	})
 		.index("by_conversation_and_profile", ["conversationId", "profileId"])
+		.index("by_profile_and_archivedAt", ["profileId", "archivedAt"])
 		.index("by_profile_and_unread", ["profileId", "unread"]),
 
 	/** Apart from every other table (`core/typing.ts`). A row outlives its `until`: read past it. */

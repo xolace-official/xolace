@@ -3,9 +3,11 @@ import {
 	paginationResultValidator,
 } from "convex/server";
 import { type Infer, v } from "convex/values";
+import type { Id } from "../_generated/dataModel";
 import { mutation, type QueryCtx, query } from "../_generated/server";
 import { queryNowArg, serverNow } from "../lib/queryClock";
 import { memberAvatar } from "../xolacers/read";
+import { archivedIdsOf, archivedPageFor, countArchived } from "./core/archive";
 import {
 	conversationIdIn,
 	counterpartOf,
@@ -15,6 +17,7 @@ import {
 } from "./core/conversations";
 import { lastItemFor, pageFor } from "./core/timeline";
 import {
+	lastToRead,
 	markReadThrough,
 	markUnreadFor,
 	ownStateOf,
@@ -30,6 +33,8 @@ import {
 import { itemView, itemViewValidator } from "./view";
 
 const INBOX_LIMIT = 200;
+/** The most the Archived row counts. It stands for this many or more. */
+const MOST_ARCHIVED = 100;
 
 const counterpartValidator = v.object({
 	avatarUrl: v.optional(v.string()),
@@ -76,6 +81,10 @@ const inboxRowValidator = v.object({
 	 * once that has passed: the phone compares it with its own clock, which a query can't read.
 	 */
 	mute: v.optional(v.object({ until: v.optional(v.number()) })),
+	/** What to mark the chat as read through from its row. Absent while nothing here is unread. */
+	readThrough: v.optional(
+		v.object({ itemId: v.id("chat_items"), ordinal: v.number() })
+	),
 	/** Released messages from others that the caller hasn't read. 100 stands for that or more. */
 	unread: v.number(),
 });
@@ -91,36 +100,76 @@ async function headerOf(ctx: QueryCtx, membership: Membership) {
 	};
 }
 
-/** Connect's rows, the latest first. */
+async function readThroughOf(ctx: QueryCtx, membership: Membership) {
+	const item = await lastToRead(ctx, membership);
+	return item && { itemId: item._id, ordinal: item.ordinal ?? 0 };
+}
+
+/** The rows of these chats, in this order. */
+async function rowsOf(
+	ctx: QueryCtx,
+	profileId: Id<"emotional_profiles">,
+	memberships: Membership[]
+) {
+	const theirReadOrdinal = await receiptsFor(ctx, profileId);
+	const rows: Infer<typeof inboxRowValidator>[] = [];
+	for (const membership of memberships) {
+		const { archived: _, ...state } = await ownStateOf(ctx, membership);
+		const lastItem = await lastItemFor(ctx, membership);
+		const own =
+			lastItem?.type === "message" && lastItem.authorProfileId === profileId;
+		rows.push({
+			...(await headerOf(ctx, membership)),
+			...state,
+			lastItem: lastItem && itemView(lastItem, profileId),
+			lastItemAt: membership.conversation.lastItemAt,
+			lastItemRead:
+				own &&
+				lastItem.ordinal !== undefined &&
+				lastItem.ordinal <= ((await theirReadOrdinal(membership)) ?? 0),
+			readThrough:
+				state.unread || state.markedUnread
+					? await readThroughOf(ctx, membership)
+					: undefined,
+		});
+	}
+	return rows;
+}
+
+/** Connect's rows, the latest first, without the archived. */
 export const inbox = query({
 	args: {},
 	handler: async (ctx) => {
 		const { profile } = await requireChat(ctx);
-		const theirReadOrdinal = await receiptsFor(ctx, profile._id);
-		const rows: Infer<typeof inboxRowValidator>[] = [];
-		for (const membership of await membershipsOf(
+		const archived = await archivedIdsOf(ctx, profile._id);
+		return await rowsOf(
 			ctx,
 			profile._id,
-			INBOX_LIMIT
-		)) {
-			const lastItem = await lastItemFor(ctx, membership);
-			const own =
-				lastItem?.type === "message" &&
-				lastItem.authorProfileId === profile._id;
-			rows.push({
-				...(await headerOf(ctx, membership)),
-				...(await ownStateOf(ctx, membership)),
-				lastItem: lastItem && itemView(lastItem, profile._id),
-				lastItemAt: membership.conversation.lastItemAt,
-				lastItemRead:
-					own &&
-					lastItem.ordinal !== undefined &&
-					lastItem.ordinal <= ((await theirReadOrdinal(membership)) ?? 0),
-			});
-		}
-		return rows;
+			await membershipsOf(ctx, profile._id, INBOX_LIMIT, archived)
+		);
 	},
 	returns: v.array(inboxRowValidator),
+});
+
+/** The archived chats, the last archived first. */
+export const archived = query({
+	args: { paginationOpts: paginationOptsValidator },
+	handler: async (ctx, { paginationOpts }) => {
+		const { profile } = await requireChat(ctx);
+		const result = await archivedPageFor(ctx, profile._id, paginationOpts);
+		return { ...result, page: await rowsOf(ctx, profile._id, result.page) };
+	},
+	returns: paginationResultValidator(inboxRowValidator),
+});
+
+/** For the Archived row above the chats. 100 stands for that or more. */
+export const archivedCount = query({
+	args: {},
+	handler: async (ctx) => {
+		const { profile } = await requireChat(ctx);
+		return { count: await countArchived(ctx, profile._id, MOST_ARCHIVED) };
+	},
+	returns: v.object({ count: v.number() }),
 });
 
 /**

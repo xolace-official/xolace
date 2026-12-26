@@ -14,10 +14,12 @@ type Item = Doc<"chat_items">;
 const MOST_UNREAD = 100;
 /** Items one recount reads. */
 const RECOUNT_ITEMS = 500;
+/** Items looked through for the one a chat is read through from its row. */
+const LAST_ITEMS = 50;
 /** Chats the badge adds up. Past it, those with the fewest unread are left out. */
 const BADGE_CHATS = 100;
 
-const stateFor = (
+export const stateFor = (
 	ctx: QueryCtx,
 	conversationId: Id<"chat_conversations">,
 	profileId: Id<"emotional_profiles">
@@ -59,7 +61,8 @@ async function activeStates(
 /**
  * Counts a message as unread for every member but its author, in the mutation that releases
  * it, so it is counted once. One deleted while it was held isn't. In a chat that has ended it
- * is only marked, as `stopCounting` does.
+ * is only marked, as `stopCounting` does. In any other it also brings the chat back for those
+ * who archived it, and nothing else does (`core/archive.ts`).
  */
 export async function countForOthers(
 	ctx: MutationCtx,
@@ -78,7 +81,7 @@ export async function countForOthers(
 			_id,
 			status === "closed"
 				? { markedUnread: true }
-				: { unread: Math.min(unread + 1, MOST_UNREAD) }
+				: { archivedAt: undefined, unread: Math.min(unread + 1, MOST_UNREAD) }
 		);
 	}
 }
@@ -151,16 +154,37 @@ export async function ownStateOf(
 	ctx: QueryCtx,
 	{ conversation, member }: Membership
 ): Promise<{
+	archived: boolean;
 	markedUnread: boolean;
 	mute?: { until?: number };
 	unread: number;
 }> {
 	const state = await stateFor(ctx, conversation._id, member.profileId);
 	return {
+		archived: state?.archivedAt !== undefined,
 		markedUnread: state?.markedUnread ?? false,
 		mute: state?.mute,
 		unread: state?.unread ?? 0,
 	};
+}
+
+/**
+ * What this member reads the conversation through without opening it: the others' message that
+ * was released last, so a read tells what one in the open chat would. With none of theirs
+ * among the last few, the last released.
+ */
+export async function lastToRead(
+	ctx: QueryCtx,
+	{ conversation, member }: Membership
+): Promise<Item | undefined> {
+	const latest = await ctx.db
+		.query("chat_items")
+		.withIndex("by_conversation_and_ordinal", (q) =>
+			q.eq("conversationId", conversation._id).gte("ordinal", 0)
+		)
+		.order("desc")
+		.take(LAST_ITEMS);
+	return latest.find((item) => isUnreadTo(member.profileId, item)) ?? latest[0];
 }
 
 /**
@@ -291,6 +315,18 @@ export async function markUnreadFor(
 	const state = await stateFor(ctx, conversation._id, member.profileId);
 	if (state && !state.markedUnread) {
 		await ctx.db.patch("chat_states", state._id, { markedUnread: true });
+	}
+}
+
+/** Mutes it, or with no `mute` turns it back on. It is counted as unread all the same. */
+export async function muteFor(
+	ctx: MutationCtx,
+	{ conversation, member }: Membership,
+	mute: Doc<"chat_states">["mute"]
+): Promise<void> {
+	const state = await stateFor(ctx, conversation._id, member.profileId);
+	if (state) {
+		await ctx.db.patch("chat_states", state._id, { mute });
 	}
 }
 

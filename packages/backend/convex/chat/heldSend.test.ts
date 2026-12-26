@@ -52,6 +52,11 @@ async function pagesOf(
 /** Every public chat query, asked as a phone does. A new one fails below until it is here. */
 const ASKED: Record<string, (who: SeededUser, chat: Chat) => Promise<unknown>> =
 	{
+		"reads.archived": ({ t }) =>
+			t.query(api.chat.reads.archived, {
+				paginationOpts: { cursor: null, numItems: 10 },
+			}),
+		"reads.archivedCount": ({ t }) => t.query(api.chat.reads.archivedCount, {}),
 		"reads.badge": async ({ t }, { conversationId }) => [
 			await t.query(api.chat.reads.badge, {}),
 			await t.query(api.chat.reads.badge, { except: conversationId }),
@@ -66,6 +71,8 @@ const ASKED: Record<string, (who: SeededUser, chat: Chat) => Promise<unknown>> =
 		"reads.thread": ({ t }, { conversationId }) =>
 			t.query(api.chat.reads.thread, { conversationId }),
 		"settings.get": ({ t }) => t.query(api.chat.settings.get, {}),
+		"states.get": ({ t }, { conversationId }) =>
+			t.query(api.chat.states.get, { conversationId }),
 		"typing.get": ({ t }, { conversationId }) =>
 			t.query(api.chat.typing.get, { conversationId }),
 	};
@@ -206,9 +213,14 @@ describe("what the other person's phone is told", () => {
 		expect(publicQueries.sort()).toEqual(Object.keys(ASKED).sort());
 	});
 
-	it.each(["held", "blocked"])(
-		"stays exactly the same as a message is sent and %s",
-		async (outcome) => {
+	it.each([
+		["held", "in their list"],
+		["blocked", "in their list"],
+		["held", "archived"],
+		["blocked", "archived"],
+	])(
+		"stays exactly the same as a message is sent and %s, with the chat %s",
+		async (outcome, place) => {
 			const chat = await openChat();
 			const { root, seeker, xolacer } = chat;
 			for (const who of [seeker, xolacer, seeker, seeker]) {
@@ -216,6 +228,11 @@ describe("what the other person's phone is told", () => {
 			}
 			// One of the other person's own is still held.
 			await write(xolacer, chat);
+			if (place === "archived") {
+				await xolacer.t.mutation(api.chat.states.archive, {
+					conversationId: chat.conversationId,
+				});
+			}
 			await seeker.t.mutation(api.chat.typing.set, {
 				conversationId: chat.conversationId,
 				typedAt: Date.now(),
@@ -261,4 +278,19 @@ describe("what the other person's phone is told", () => {
 			expect(await goesOn(KEPT_FROM_OTHERS[kept])).toEqual(await goesOn());
 		}
 	);
+
+	it("stays exactly the same as someone archives, mutes and marks the chat as unread", async () => {
+		const chat = await openChat();
+		const { conversationId, seeker, xolacer } = chat;
+		await release(chat, await write(seeker, chat));
+		await release(chat, await write(xolacer, chat));
+		const before = await toldTo(xolacer, chat);
+		await seeker.t.mutation(api.chat.states.archive, { conversationId });
+		await seeker.t.mutation(api.chat.states.mute, {
+			conversationId,
+			duration: "hour",
+		});
+		await seeker.t.mutation(api.chat.reads.markUnread, { conversationId });
+		expect(await toldTo(xolacer, chat)).toEqual(before);
+	});
 });

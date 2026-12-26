@@ -24,6 +24,11 @@ const CALLS: Record<
 			conversationId,
 			text: "Hi",
 		}),
+	"reads.archived": (t) =>
+		t.query(api.chat.reads.archived, {
+			paginationOpts: { cursor: null, numItems: 10 },
+		}),
+	"reads.archivedCount": (t) => t.query(api.chat.reads.archivedCount, {}),
 	"reads.badge": (t) => t.query(api.chat.reads.badge, {}),
 	"reads.inbox": (t) => t.query(api.chat.reads.inbox, {}),
 	"reads.items": (t, { conversationId }) =>
@@ -48,6 +53,14 @@ const CALLS: Record<
 	"settings.get": (t) => t.query(api.chat.settings.get, {}),
 	"settings.setReadReceipts": (t) =>
 		t.mutation(api.chat.settings.setReadReceipts, { on: true }),
+	"states.archive": (t, { conversationId }) =>
+		t.mutation(api.chat.states.archive, { conversationId }),
+	"states.get": (t, { conversationId }) =>
+		t.query(api.chat.states.get, { conversationId }),
+	"states.mute": (t, { conversationId }) =>
+		t.mutation(api.chat.states.mute, { conversationId, duration: "hour" }),
+	"states.unarchive": (t, { conversationId }) =>
+		t.mutation(api.chat.states.unarchive, { conversationId }),
 	"typing.get": (t, { conversationId }) =>
 		t.query(api.chat.typing.get, { conversationId }),
 	"typing.set": (t, { conversationId }) =>
