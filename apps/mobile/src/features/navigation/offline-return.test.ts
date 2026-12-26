@@ -249,6 +249,7 @@ async function startsOffline() {
 			// Clerk can't load, so Convex has no token to check.
 			authLoading: true,
 			cantReachXolace: useCantReachXolace(),
+			clerkSignedIn: false,
 			onboardingComplete: undefined,
 			seatHeld: false,
 			updateRequired: false,

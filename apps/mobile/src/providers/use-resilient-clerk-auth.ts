@@ -1,11 +1,14 @@
 import { useAuth } from "@clerk/expo";
 import { captureMessage } from "@sentry/react-native";
 import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
+import { isClerkRefusal } from "@/lib/clerk-refusal";
 
 type ClerkGetToken = ReturnType<typeof useAuth>["getToken"];
 
 const RETRY_WINDOW_MS = 6000;
 const RETRY_DELAY_MS = 300;
+/** Clerk's `getToken` has tried for minutes by itself by the time it fails for want of an answer. */
+const UNANSWERED_DELAY_MS = 3000;
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
@@ -41,6 +44,11 @@ export const sessionIdWithEpoch = (
 	epoch: number
 ) => (epoch > 0 && sessionId ? `${sessionId}#${epoch}` : sessionId);
 
+/**
+ * Clerk's auth for Convex. Its `getToken` answers null, on which Convex drops the sign-in, only
+ * once Clerk has nothing to give (`isClerkRefusal`, or no token). For want of an answer it goes on
+ * trying instead: someone offline stays signed in, with what they had open.
+ */
 export function useResilientClerkAuth() {
 	const auth = useAuth();
 	const epoch = useSyncExternalStore(
@@ -75,6 +83,10 @@ export function useResilientClerkAuth() {
 			}
 			if (isSignedInRef.current !== true) {
 				break;
+			}
+			if (lastError !== null && !isClerkRefusal(lastError)) {
+				await sleep(UNANSWERED_DELAY_MS);
+				continue;
 			}
 			if (Date.now() - start + RETRY_DELAY_MS >= RETRY_WINDOW_MS) {
 				break;

@@ -881,6 +881,10 @@ live queries stay the only source of truth.
   `use-offline-claim`; the thread subtitle "Waiting for network…" replaces Stream's
   connection strip, or "Connecting…" when the phone has internet but Xolace can't be reached;
   the inbox title "Connecting…"; the composer stays on.
+- **A connection lost while the app is open signs nobody out**, however long it lasts: what was
+  open stays open. Convex waits for its next token while Clerk can't be reached
+  (`use-resilient-clerk-auth`), and `AuthSyncGuard` ends a session only on an answer from Clerk
+  (`lib/clerk-refusal.ts` lists the refusals; anything else waits).
 - **An offline cold start:** the can't-reach screen gains **Open your chats** when a chat
   cache exists for the last signed-in person; it opens Connect from the cache with
   queueing on. Clerk can't say offline who is signed in, so whose chats they are comes from the

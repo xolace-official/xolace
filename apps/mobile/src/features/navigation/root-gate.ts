@@ -13,6 +13,8 @@ export interface RootGateInput {
 	authLoading: boolean;
 	/** The connection model's `cantReachXolace` flag. */
 	cantReachXolace: boolean;
+	/** Clerk has someone signed in on this phone, whether or not Convex could confirm it. */
+	clerkSignedIn: boolean;
 	onboardingComplete: boolean | undefined;
 	/** Crisis resources opened from the can't-reach message are on screen. */
 	readingHelp: boolean;
@@ -25,10 +27,15 @@ export interface RootGateInput {
 
 export type RootGate = "loading" | RootGroup;
 
-/** Which group is open, before the connection is taken into account. */
+/**
+ * Which group is open, before the connection is taken into account but for one thing: someone
+ * Clerk has signed in is no stranger because Convex couldn't be reached to confirm it.
+ */
 function settledGate({
 	authLoading,
 	authenticated,
+	cantReachXolace,
+	clerkSignedIn,
 	onboardingComplete,
 	seatHeld,
 }: RootGateInput): RootGate {
@@ -39,7 +46,7 @@ function settledGate({
 		return "loading";
 	}
 	if (!authenticated) {
-		return "(first-run)";
+		return clerkSignedIn && cantReachXolace ? "loading" : "(first-run)";
 	}
 	if (onboardingComplete === undefined) {
 		return "loading";
