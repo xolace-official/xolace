@@ -46,7 +46,7 @@ export function ListHeader({
 }) {
 	const large = useHeaderOptions("large");
 	const { actions, state } = useChatListScreen();
-	const { connecting, phase, saved } = state;
+	const { connecting, needs, phase, saved } = state;
 	const listed = phase !== "holding";
 	const filterMenu = listed ? menuOfFilters(filter, onFilter) : null;
 	return (
@@ -73,7 +73,7 @@ export function ListHeader({
 			<Stack.Toolbar placement="right">
 				{saved ? filterMenu : null}
 				{state.xolacer?.published
-					? menuOfProfile(state.xolacer.paused, connecting, actions)
+					? menuOfProfile(state.xolacer.paused, needs, actions)
 					: null}
 				{others}
 			</Stack.Toolbar>
@@ -109,7 +109,7 @@ const menuOfFilters = (now: Filter, onFilter: (filter: Filter) => void) => (
 
 function menuOfProfile(
 	paused: boolean,
-	connecting: boolean,
+	needs: string | undefined,
 	actions: ChatListScreenData["actions"]
 ) {
 	const { xolacer } = COPY;
@@ -135,10 +135,10 @@ function menuOfProfile(
 			<Stack.Toolbar.Menu inline title="">
 				<Stack.Toolbar.MenuAction
 					// Others see it, so it never looks done before the server has it.
-					disabled={connecting}
+					disabled={needs !== undefined}
 					icon={paused ? ICONS.resume : ICONS.pause}
 					onPress={() => actions.setPaused(!paused)}
-					subtitle={paused ? xolacer.resumeBody : xolacer.pauseBody}
+					subtitle={needs ?? (paused ? xolacer.resumeBody : xolacer.pauseBody)}
 				>
 					{paused ? xolacer.resume : xolacer.pause}
 				</Stack.Toolbar.MenuAction>

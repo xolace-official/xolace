@@ -3,7 +3,7 @@ import { useMutation, useQuery } from "convex/react";
 import { useRouter } from "expo-router";
 import { useIsFocused } from "expo-router/react-navigation";
 import { toast } from "@/components/shared/toast";
-import { useReach } from "@/lib/connection/use-connection";
+import { useNeedsConnection } from "@/lib/connection/use-needs-connection";
 import { MINUTE_MS, useQueryNow } from "@/lib/convex/use-query-now";
 import { useCachedInbox } from "../cache/chat-cache";
 import { COPY } from "../copy";
@@ -22,7 +22,7 @@ export function useChatList({ saved = false } = {}): ChatListScreenData {
 	const router = useRouter();
 	const status = useQuery(api.chat.reads.status, saved ? "skip" : {});
 	const paths = pathsIn(saved);
-	const reach = useReach();
+	const needs = useNeedsConnection();
 	const whenLive = status?.live ? {} : "skip";
 	const inbox = useQuery(api.chat.reads.inbox, whenLive);
 	const xolacer = useQuery(api.xolacers.myProfile.standing, whenLive);
@@ -74,7 +74,8 @@ export function useChatList({ saved = false } = {}): ChatListScreenData {
 				typing,
 				unsent,
 			}),
-			connecting: reach !== "reachable",
+			connecting: needs !== undefined,
+			needs,
 			saved,
 			xolacer: xolacer ?? undefined,
 		},

@@ -146,7 +146,7 @@ export const devStates: readonly DevState[] = [
 		id: "list-connecting",
 		Screen: list(
 			{ inbox: UNREAD_INBOX, status: undefined },
-			{ connecting: true }
+			{ connecting: true, needs: "Needs a connection" }
 		),
 		title: "Xolace can't be reached: this phone's copy, under Connecting…",
 	},

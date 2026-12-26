@@ -15,6 +15,8 @@ export interface ChatListScreenData {
 	state: ChatListState & {
 		/** Xolace can't be reached. */
 		connecting: boolean;
+		/** Why what the server must do is greyed, while Xolace can't be reached. */
+		needs?: string;
 		/** Only what this phone has, with nobody signed in yet: nothing here leads into the app. */
 		saved: boolean;
 		/** Absent for someone who isn't a Xolacer, and until it is known. */

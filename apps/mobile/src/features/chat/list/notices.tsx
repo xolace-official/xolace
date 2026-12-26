@@ -2,6 +2,7 @@ import { View } from "react-native";
 import { AppText } from "@/components/shared/app-text";
 import { Icon, type IconName } from "@/components/shared/icon";
 import { PressScale } from "@/components/shared/press-scale";
+import { cn } from "@/lib/cn";
 import { useTokenColor } from "@/lib/use-token-color";
 import { COPY } from "../copy";
 import { useChatListScreen } from "./chat-list-data";
@@ -28,7 +29,7 @@ const CHEVRON = { android: "chevron_right", ios: "chevron.right" } as const;
 /** The Xolacer's own come first, then `others`, from the features that own them. */
 export function Notices({ others }: { others: Notice[] }) {
 	const { actions, state } = useChatListScreen();
-	const { connecting, xolacer } = state;
+	const { needs, xolacer } = state;
 	return (
 		<>
 			{xolacer && !xolacer.published ? (
@@ -44,9 +45,10 @@ export function Notices({ others }: { others: Notice[] }) {
 				<NoticeRow
 					notice={{
 						...COPY.xolacer.paused,
+						body: needs ?? COPY.xolacer.paused.body,
 						icon: PAUSED,
 						// Others see it, so it never looks done before the server has it.
-						onPress: connecting ? undefined : () => actions.setPaused(false),
+						onPress: needs ? undefined : () => actions.setPaused(false),
 					}}
 				/>
 			) : null}
@@ -65,7 +67,10 @@ function NoticeRow({ notice }: { notice: Notice }) {
 			accessibilityHint={notice.onPress && notice.hint}
 			accessibilityLabel={`${notice.title}. ${notice.body}`}
 			card
-			className="flex-row items-center gap-3 pl-4"
+			className={cn(
+				"flex-row items-center gap-3 pl-4",
+				!notice.onPress && "opacity-60"
+			)}
 			disabled={!notice.onPress}
 			onPress={notice.onPress}
 			testID="notice-row"
