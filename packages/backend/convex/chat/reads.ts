@@ -275,9 +275,17 @@ export const markRead = mutation({
 
 /** Shows the chat as unread in the caller's own list, until they next read it. */
 export const markUnread = mutation({
-	args: { conversationId: v.id("chat_conversations") },
-	handler: async (ctx, { conversationId }) => {
-		const { membership } = await requireMembership(ctx, conversationId);
+	args: {
+		/** Who asks, by the phone (`requireMembership`). */
+		clerkUserId: v.optional(v.string()),
+		conversationId: v.id("chat_conversations"),
+	},
+	handler: async (ctx, { clerkUserId, conversationId }) => {
+		const { membership } = await requireMembership(
+			ctx,
+			conversationId,
+			clerkUserId
+		);
 		await markUnreadFor(ctx, membership);
 		return null;
 	},
