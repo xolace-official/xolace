@@ -54,7 +54,8 @@ export function useThread(linkId: string, covered = false): ThreadScreenData {
 		api.chat.reads.thread,
 		status?.live ? { conversationId: linkId, now: minute } : "skip"
 	);
-	const conversationId = thread?.conversationId;
+	// `thread` is the last answer, kept while chat is off, when the server refuses all the rest.
+	const conversationId = status?.live ? thread?.conversationId : undefined;
 	const { items, loading, loadOlder } = useItems(conversationId);
 	const outgoing = useOutgoing().filter(
 		(message) => message.conversationId === conversationId

@@ -28,30 +28,52 @@ const server = vi.hoisted(() => ({
 	composer: { state: "can_send" } as object,
 	elsewhere: 0,
 	items: [] as unknown[],
+	live: true,
 	loadMore: vi.fn(),
 	status: "Exhausted",
 	typing: null as object | null,
 }));
+
+/** While chat is off the server refuses everything but `status`, and the refusal is thrown. */
+const refusedWhenOff = (name: string | undefined, args: unknown) => {
+	if (!server.live && name !== "status" && args !== "skip") {
+		throw new Error(`${name} was asked while chat is off`);
+	}
+};
 
 vi.mock("convex/react", () => ({
 	useMutation: (mutation: FunctionReference<"mutation">) =>
 		({ markRead: phone.markRead, send: phone.send, set: phone.typing })[
 			getFunctionName(mutation).split(":")[1] ?? ""
 		],
-	usePaginatedQuery: () => ({
-		loadMore: server.loadMore,
-		results: server.items,
-		status: server.status,
-	}),
+	usePaginatedQuery: (_: unknown, args: unknown) => {
+		refusedWhenOff("items", args);
+		return args === "skip"
+			? { loadMore: server.loadMore, results: [], status: "LoadingFirstPage" }
+			: {
+					loadMore: server.loadMore,
+					results: server.items,
+					status: server.status,
+				};
+	},
 	useQueries: (queries: Record<string, unknown>) =>
 		Object.fromEntries(Object.keys(queries).map((id) => [id, server.typing])),
-	useQuery: (query: FunctionReference<"query">, args?: { except?: string }) =>
-		({
+	useQuery: (
+		query: FunctionReference<"query">,
+		args?: { except?: string } | "skip"
+	) => {
+		const name = getFunctionName(query).split(":")[1] ?? "";
+		refusedWhenOff(name, args);
+		if (args === "skip") {
+			return;
+		}
+		return {
 			// Asked without `except`, it counts this chat too.
 			badge: { unread: server.elsewhere + (args?.except ? 0 : 7) },
-			status: { live: true },
+			status: { live: server.live },
 			thread: { ...THREAD, composer: server.composer },
-		})[getFunctionName(query).split(":")[1] ?? ""],
+		}[name];
+	},
 }));
 const app = vi.hoisted(() => {
 	const heard = new Set<(state: string) => void>();
@@ -182,6 +204,7 @@ beforeEach(async () => {
 	phone.typing.mockImplementation(async () => Date.now());
 	server.typing = null;
 	server.elsewhere = 0;
+	server.live = true;
 	server.composer = { state: "can_send" };
 	server.status = "Exhausted";
 	server.items = [message(3, false, "Now is good.")];
@@ -190,6 +213,16 @@ beforeEach(async () => {
 		"@/lib/storage/account-device-data"
 	));
 	return () => vi.useRealTimers();
+});
+
+it("shows the holding screen when chat is turned off, and the thread once it is on again", () => {
+	const thread = open();
+	server.live = false;
+	thread.rerender("conversation");
+	expect(thread.result().state.phase).toBe("holding");
+	server.live = true;
+	thread.rerender("conversation");
+	expect(textsOf(thread)).toEqual(["Now is good."]);
 });
 
 describe("a message being sent", () => {
