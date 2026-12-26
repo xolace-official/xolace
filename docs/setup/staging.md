@@ -169,7 +169,7 @@ the agent's **Voice settings** in ElevenLabs. Every agent needs it, prod's inclu
 | `KINDLING_FREE_WEEKLY` | `true` gives users not on Plus one kindling a week (#1331); unset means off | Leave unset until it's being tried |
 | `RANK_MIN_POPULATION` | Minimum population before percentiles show (default 50) | A small number like `3`, so ranks show with few testers |
 | `XOLACER_CHAT_ENABLED` | Xolacer chat kill switch | Match dev |
-| `CHAT_V1_LIVE` | Chat v1's switch (ADR 0019): `true` opens `api.chat.*`; unset means off | Leave unset until the flag-day rehearsal |
+| `CHAT_V1_LIVE` | Chat v1's switch (ADR 0019): `true` opens `api.chat.*`; unset means off | `true`, set by a person. Until then preview builds show the "Chat is moving in" screen. New chats can't be started in the app until #1310 and #1313 land |
 | `KITS_ENABLED` | Support kits switch; unset means on, `false` hides kits | Leave unset |
 
 That's **40 names**. Not in the list on purpose: `CONVEX_SITE_URL` (Convex sets it),
