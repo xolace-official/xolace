@@ -83,7 +83,10 @@ vi.mock("@react-native-community/netinfo", () => ({
 		fetch: () => Promise.resolve(reading()),
 	},
 }));
-vi.mock("@clerk/expo", () => ({ useClerk: () => ({ status: "error" }) }));
+vi.mock("@clerk/expo", () => ({
+	useAuth: () => ({ isSignedIn: undefined }),
+	useClerk: () => ({ status: "error" }),
+}));
 vi.mock("expo-router", () => {
 	const Chat = () => {
 		useEffect(() => {
@@ -249,7 +252,6 @@ async function startsOffline() {
 			// Clerk can't load, so Convex has no token to check.
 			authLoading: true,
 			cantReachXolace: useCantReachXolace(),
-			clerkSignedIn: false,
 			onboardingComplete: undefined,
 			seatHeld: false,
 			updateRequired: false,

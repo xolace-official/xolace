@@ -123,7 +123,6 @@ const AppContent = () => {
 		authenticated: isAuthenticated,
 		authLoading: isAuthLoading,
 		cantReachXolace,
-		clerkSignedIn: isSignedIn === true,
 		onboardingComplete,
 		seatHeld,
 		updateRequired,

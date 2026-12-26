@@ -95,6 +95,9 @@ const u64 = (n: number) => {
 	return bytes.toString("base64");
 };
 
+/** Convex is down too. */
+let convexDown = false as boolean;
+
 /** Convex's server, as far as its client's sign-in goes. */
 class Socket {
 	static open: Socket | null = null;
@@ -106,6 +109,10 @@ class Socket {
 
 	constructor() {
 		setTimeout(() => {
+			if (convexDown) {
+				this.close();
+				return;
+			}
 			this.readyState = 1;
 			Socket.open = this;
 			this.onopen?.();
@@ -171,6 +178,9 @@ async function starts() {
 	const { ConnectionProvider } = await import(
 		"@/lib/connection/connection-provider"
 	);
+	const { useCantReachXolace } = await import(
+		"@/lib/connection/use-connection"
+	);
 	const { useRootGate } = await import("@/features/navigation/use-root-gate");
 	const { useResilientClerkAuth } = await import("./use-resilient-clerk-auth");
 	const convex = new ConvexReactClient("https://xolace.convex.cloud", {
@@ -184,8 +194,7 @@ async function starts() {
 		app.gate = useRootGate({
 			authenticated: isAuthenticated,
 			authLoading: isLoading,
-			cantReachXolace: false,
-			clerkSignedIn: clerk.auth.getState().isSignedIn === true,
+			cantReachXolace: useCantReachXolace(),
 			onboardingComplete: isAuthenticated ? true : undefined,
 			seatHeld: false,
 			updateRequired: false,
@@ -235,6 +244,7 @@ beforeAll(() => {
 beforeEach(() => {
 	vi.useFakeTimers();
 	Socket.open = null;
+	convexDown = false;
 	clerk.auth = createStore<ClerkAuth>(() => signedIn("sess_a"));
 	clerk.getToken.mockImplementation(async () => jwt());
 });
@@ -299,4 +309,20 @@ it("goes on offering it while Clerk, which can't load, is loaded again and again
 	clerkLoadsAgain();
 	await pass(1);
 	expect(app.gate).toBe("(cant-reach)");
+});
+
+it("is no stranger's phone when the connection drops with Clerk having someone signed in", async () => {
+	const { app } = await starts();
+	await pass(3);
+	// Convex has let go of them, for want of a token.
+	clerk.getToken.mockResolvedValue(null);
+	Socket.open?.refuses();
+	await pass(8);
+	expect(app).toEqual({ authenticated: false, gate: "(first-run)" });
+	convexDown = true;
+	Socket.open?.close();
+	await pass(5);
+	expect(app.gate).toBe("(cant-reach)");
+	await clerkSays(SIGNED_OUT);
+	expect(app.gate).toBe("(first-run)");
 });

@@ -1,3 +1,4 @@
+import { useAuth } from "@clerk/expo";
 import { useState } from "react";
 import { useOnUpdateHelp } from "@/features/app-update/use-update-help";
 import { useOnCantReachHelp } from "@/features/launch/use-cant-reach-help";
@@ -11,8 +12,12 @@ import { type RootGate, type RootGateInput, rootGate } from "./root-gate";
  * and a spinner that never stops would leave no way to crisis resources.
  */
 export function useRootGate(
-	input: Omit<RootGateInput, "readingHelp" | "readingUpdateHelp">
+	input: Omit<
+		RootGateInput,
+		"clerkSignedIn" | "readingHelp" | "readingUpdateHelp"
+	>
 ): RootGate {
+	const { isSignedIn } = useAuth();
 	const onHelp = useOnCantReachHelp();
 	const onUpdateHelp = useOnUpdateHelp();
 	const signInStalled = useSignInStalled(input.authLoading);
@@ -20,6 +25,7 @@ export function useRootGate(
 	const gate = rootGate({
 		...input,
 		cantReachXolace: input.cantReachXolace || signInStalled,
+		clerkSignedIn: isSignedIn === true,
 		readingHelp: onHelp && lastGate === "(cant-reach)",
 		readingUpdateHelp: onUpdateHelp && lastGate === "(update-required)",
 	});
