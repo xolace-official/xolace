@@ -70,6 +70,13 @@ const SIGNED_OUT: ClerkAuth = {
 	sessionId: null,
 };
 
+/** Clerk forgot them in memory, and its server has not answered the sign-out. */
+const HALF_SIGNED_OUT: ClerkAuth = {
+	isLoaded: false,
+	isSignedIn: undefined,
+	sessionId: undefined,
+};
+
 const base64Url = (value: object) =>
 	Buffer.from(JSON.stringify(value)).toString("base64url");
 let minted = 0;
@@ -79,6 +86,7 @@ function jwt() {
 	const iat = Math.floor(Date.now() / 1000);
 	return `${base64Url({ alg: "none" })}.${base64Url({ exp: iat + 60, iat, jti: minted })}.x`;
 }
+const DOWN = () => Promise.reject(new Error("Clerk answered 503"));
 const HANGS = () => new Promise<never>(() => undefined);
 
 const u64 = (n: number) => {
@@ -189,27 +197,29 @@ async function starts() {
 		client: ConvexReactClient;
 		useAuth: typeof useResilientClerkAuth;
 	}) => ReactNode;
-	const tree = renderTree(
+	const drawn = (loads: number) =>
 		createElement(
 			ConnectionProvider,
 			{ convex } as Parameters<typeof ConnectionProvider>[0],
 			createElement(
 				Convex,
-				{ client: convex, useAuth: useResilientClerkAuth },
+				{ client: convex, key: loads, useAuth: useResilientClerkAuth },
 				createElement(Root)
 			)
-		)
-	);
+		);
+	const tree = renderTree(drawn(0));
 	onTestFinished(async () => {
 		tree.unmount();
 		await convex.close();
 	});
-	return app;
+	/** Clerk is loaded once more, which mounts everything below it anew. */
+	const clerkLoadsAgain = () => tree.rerender(drawn(1));
+	return { app, clerkLoadsAgain };
 }
 
 /** Signed in, until Convex refused the token and Clerk doesn't come back with another. */
 async function losesItsToken() {
-	const app = await starts();
+	const { app } = await starts();
 	await pass(3);
 	expect(app).toEqual({ authenticated: true, gate: "(protected)" });
 	clerk.getToken.mockImplementation(HANGS);
@@ -250,4 +260,43 @@ it("connects again when another session takes over at once", async () => {
 	await pass(5);
 	expect(Socket.open).not.toBeNull();
 	expect(app).toEqual({ authenticated: true, gate: "(protected)" });
+});
+
+it("offers crisis help at a cold start whose token never comes, until it does", async () => {
+	clerk.getToken.mockImplementation(DOWN);
+	const { app } = await starts();
+	await pass(5);
+	// A slow start is no outage.
+	expect(app.gate).toBe("loading");
+	await pass(10);
+	expect(app.gate).toBe("(cant-reach)");
+	await pass(10 * 60);
+	expect(app.gate).toBe("(cant-reach)");
+
+	clerk.getToken.mockImplementation(async () => jwt());
+	await pass(5);
+	expect(app).toEqual({ authenticated: true, gate: "(protected)" });
+});
+
+it("offers crisis help while Clerk hasn't heard of a log out", async () => {
+	const { app } = await starts();
+	await pass(3);
+	await clerkSays(HALF_SIGNED_OUT);
+	await pass(5);
+	expect(app.gate).toBe("loading");
+	await pass(10);
+	expect(app.gate).toBe("(cant-reach)");
+	await clerkSays(SIGNED_OUT);
+	await pass(1);
+	expect(app.gate).toBe("(first-run)");
+});
+
+it("goes on offering it while Clerk, which can't load, is loaded again and again", async () => {
+	clerk.auth.setState(HALF_SIGNED_OUT, true);
+	const { app, clerkLoadsAgain } = await starts();
+	await pass(15);
+	expect(app.gate).toBe("(cant-reach)");
+	clerkLoadsAgain();
+	await pass(1);
+	expect(app.gate).toBe("(cant-reach)");
 });

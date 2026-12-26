@@ -119,6 +119,7 @@ function heldConnection(reach: Reach): ConnectionModel {
 		cantReachXolace: reach !== "reachable",
 		connected: reach === "reachable",
 		offline: reach === "offline",
+		signInStalled: false,
 	};
 	return { flags: () => flags, send: noop, stop: noop, subscribe: () => noop };
 }

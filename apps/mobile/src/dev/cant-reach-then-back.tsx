@@ -10,11 +10,13 @@ const CANT_REACH: ConnectionFlags = {
 	cantReachXolace: true,
 	connected: false,
 	offline: false,
+	signInStalled: false,
 };
 const REACHABLE: ConnectionFlags = {
 	cantReachXolace: false,
 	connected: true,
 	offline: false,
+	signInStalled: false,
 };
 const noop = () => undefined;
 

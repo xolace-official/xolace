@@ -893,7 +893,8 @@ live queries stay the only source of truth.
   server or sent until the same person is signed in again, when the chat they had open opens
   once more; if it is someone else, or nobody, it is all deleted. Known gap, accepted: a
   session ended from elsewhere stays readable on this phone until it next connects. If this
-  doesn't hold up in use, the fallback is opening the whole app on a saved session.
+  doesn't hold up in use, the fallback is opening the whole app on a saved session. The same
+  screen opens when Clerk alone is down, after 10 seconds without word of who is signed in.
 
 ### 8.4 The wipe
 

@@ -6,8 +6,9 @@
 pure function with its tests): `(first-run)` (promise, story, sign-in) while signed out
 (never for someone Clerk has signed in only because Xolace can't be reached),
 `(intake)` until onboarding is complete, then `(protected)`, with `(cant-reach)` in place
-of the gate's spinner once Xolace can't be reached (crisis resources and the chats saved on
-this phone open from it, nothing else), and `(update-required)` over all of
+of the gate's spinner once Xolace can't be reached, or nobody has said for 10 seconds who is
+signed in (Clerk down alone) (crisis resources and the chats saved on this phone open from it,
+nothing else), and `(update-required)` over all of
 them while the app is below its store's minimum supported version. Change who sees what
 there and in its tests, never with a `<Redirect>` in a screen
 (`protected-navigation.test.ts`). `seatHeld` (the store) keeps `(first-run)` up for the
