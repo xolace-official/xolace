@@ -9,7 +9,10 @@ import { COPY } from "@/features/chat/copy";
 import { offlineScreens } from "@/features/chat/saved/screens";
 import { useSavedHost } from "@/features/chat/saved/use-saved-chats";
 import { useLaunchRevealed } from "@/features/launch/launch-store";
-import { CantReachHelp } from "@/features/launch/use-cant-reach-help";
+import {
+	CantReachHelp,
+	useKeptForHelp,
+} from "@/features/launch/use-cant-reach-help";
 import { useHeaderOptions } from "@/lib/header-options";
 import { usePrivateScreens } from "@/lib/screen-privacy/use-private-screens";
 
@@ -33,7 +36,7 @@ export default function SavedChatsLayout() {
 	const launchCoverUp = !useLaunchRevealed();
 	useSavedHost();
 	return (
-		<AppLockData userId={useChatOwner()}>
+		<AppLockData userId={useKeptForHelp(useChatOwner())}>
 			<PrivateScreens />
 			<AppLockCover help={help} launchCoverUp={launchCoverUp}>
 				<Stack screenOptions={small}>

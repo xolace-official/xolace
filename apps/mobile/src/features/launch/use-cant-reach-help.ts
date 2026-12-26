@@ -1,5 +1,5 @@
 import { usePathname } from "expo-router";
-import { type ReactNode, useEffect } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { create } from "zustand";
 import { CANT_REACH_HELP_PATH } from "./launch-model";
 
@@ -17,6 +17,19 @@ export function CantReachHelp({ children }: { children: ReactNode }) {
 		return () => useOpenOffRoute.setState((open) => open - 1, true);
 	}, []);
 	return children;
+}
+
+/**
+ * What `value` was when crisis resources opened off the router, until they are closed: what they
+ * are drawn over may not go, and take them with it, because of what is found out meanwhile.
+ */
+export function useKeptForHelp<T>(value: T): T {
+	const open = useOpenOffRoute() > 0;
+	const [kept, setKept] = useState(value);
+	if (!(open || Object.is(kept, value))) {
+		setKept(value);
+	}
+	return open ? kept : value;
 }
 
 /** Crisis resources inside the root's `(cant-reach)` group are on screen. */

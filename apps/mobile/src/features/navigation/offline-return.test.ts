@@ -3,7 +3,13 @@
  * what they had open is still there. The real connection model, root gate, app lock and saved
  * chats' layout, on a fake phone; only what draws is left out.
  */
-import { act, createElement, type ReactNode, useEffect } from "react";
+import {
+	act,
+	type ComponentType,
+	createElement,
+	type ReactNode,
+	useEffect,
+} from "react";
 import {
 	afterEach,
 	beforeAll,
@@ -13,6 +19,7 @@ import {
 	onTestFinished,
 	vi,
 } from "vitest";
+import { createStore, type StoreApi, useStore } from "zustand";
 import type { AppLock } from "@/features/app-lock/app-lock-data";
 import type { UnlockResult } from "@/features/app-lock/app-lock-types";
 import { renderTree } from "@/lib/test/mount-hook";
@@ -32,8 +39,13 @@ const phone = vi.hoisted(() => ({
 	net: new Set<(next: object) => void>(),
 	online: false,
 	opened: vi.fn(),
+	/** Whose the saved chats are. */
+	owner: undefined as unknown as StoreApi<{ is: string | null }>,
 	pathname: "/saved-chats/river",
 	reloadClerk: vi.fn(),
+	savedLayout: undefined as ComponentType | undefined,
+	/** The saved chats' routes are open. */
+	savedShown: false,
 	socket: new Set<(next: object) => void>(),
 	state: undefined as object | undefined,
 }));
@@ -48,6 +60,9 @@ vi.mock("react-native", () => ({
 	},
 	Platform: { OS: "android" },
 }));
+interface Children {
+	children: ReactNode;
+}
 const reading = () => ({
 	isConnected: phone.online,
 	isInternetReachable: phone.online,
@@ -76,8 +91,15 @@ vi.mock("expo-router", () => {
 		}, []);
 		return null;
 	};
-	const Stack = Object.assign(() => createElement(Chat), {
-		Screen: () => null,
+	const drawn: Record<string, () => ReactNode> = {
+		"[conversationId]": () => createElement(Chat),
+		"saved-chats": () =>
+			phone.savedLayout ? createElement(phone.savedLayout) : null,
+	};
+	const Stack = Object.assign(({ children }: Children) => children, {
+		Protected: ({ children, guard }: Children & { guard: boolean }) =>
+			guard ? children : null,
+		Screen: ({ name }: { name: string }) => drawn[name]?.() ?? null,
 		Toolbar: Object.assign(() => null, { Button: () => null }),
 	});
 	return {
@@ -93,10 +115,17 @@ vi.mock("@/features/launch/launch-store", () => ({
 	useLaunchRevealed: () => true,
 }));
 vi.mock("@/features/chat/cache/chat-store", () => ({
-	useChatOwner: () => "user_me",
+	useChatOwner: () => useStore(phone.owner).is,
 }));
 vi.mock("@/features/chat/saved/use-saved-chats", () => ({
-	useSavedHost: () => undefined,
+	useSavedChatsOpen: () => useStore(phone.owner).is !== null,
+	useSavedHost: () =>
+		useEffect(() => {
+			phone.savedShown = true;
+			return () => {
+				phone.savedShown = false;
+			};
+		}, []),
 }));
 vi.mock("@/features/app-lock/device-lock", () => ({
 	authenticate: () =>
@@ -211,9 +240,9 @@ async function startsOffline() {
 	);
 	const { ClerkLoadRetry } = await import("@/providers/clerk-load-retry");
 	const { useRootGate } = await import("./use-root-gate");
-	const { default: SavedChats } = await import(
-		"@/app/(cant-reach)/saved-chats/_layout"
-	);
+	const saved = await import("@/app/(cant-reach)/saved-chats/_layout");
+	phone.savedLayout = saved.default;
+	const { default: CantReach } = await import("@/app/(cant-reach)/_layout");
 	const Root = () => {
 		phone.gate = useRootGate({
 			authenticated: false,
@@ -224,7 +253,7 @@ async function startsOffline() {
 			seatHeld: false,
 			updateRequired: false,
 		});
-		return phone.gate === "(cant-reach)" ? createElement(SavedChats) : null;
+		return phone.gate === "(cant-reach)" ? createElement(CantReach) : null;
 	};
 	const convex = {
 		connectionState: () => ({ isWebSocketConnected: phone.online }),
@@ -289,6 +318,7 @@ beforeAll(() => {
 beforeEach(() => {
 	vi.useFakeTimers();
 	phone.online = false;
+	phone.owner = createStore(() => ({ is: "user_me" }));
 	phone.pathname = "/saved-chats/river";
 	phone.state = opened("index", "[conversationId]");
 	phone.blocked.clear();
@@ -329,6 +359,20 @@ it("keeps crisis help open on the lock after a call, and as Xolace comes back", 
 	// Closing it lets the app go on.
 	await act(async () => phone.help?.close());
 	expect(phone.gate).toBe("loading");
+});
+
+it("keeps crisis help open though Clerk says by then that nobody is signed in", async () => {
+	await startsOffline();
+	await answers("cancelled");
+	await act(async () => phone.help?.open());
+	// Their chats are wiped.
+	act(() => phone.owner.setState({ is: null }));
+	await pass(1000);
+	expect(phone.helpShown).toBe(true);
+
+	await act(async () => phone.help?.close());
+	expect(phone.helpShown).toBe(false);
+	expect(phone.savedShown).toBe(false);
 });
 
 it("lets them in with a PIN, whose screen covers the app", async () => {
