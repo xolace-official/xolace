@@ -3,6 +3,7 @@ import { ERROR_CODES } from "@xolace/backend/shared";
 import type { FunctionReturnType } from "convex/server";
 import { COPY } from "./copy";
 import { itemText, type TimelineItem } from "./item-text";
+import type { ReadPoint, Unsent } from "./outbox/unsent";
 import { type Receipt, receiptOf } from "./receipts";
 import type { Outgoing } from "./thread/outgoing";
 import { restrictedUntil } from "./thread/refusal";
@@ -10,8 +11,8 @@ import { type TimelineRow, timelineRows } from "./thread/timeline/rows";
 
 type Reads = typeof api.chat.reads;
 type Status = FunctionReturnType<Reads["status"]>;
-type InboxRow = FunctionReturnType<Reads["inbox"]>[number];
-type Thread = FunctionReturnType<Reads["thread"]>;
+export type InboxRow = FunctionReturnType<Reads["inbox"]>[number];
+export type Thread = NonNullable<FunctionReturnType<Reads["thread"]>>;
 
 export interface ChatRow {
 	avatarUrl?: string;
@@ -79,20 +80,32 @@ export function countOf(unread: number): Unread | undefined {
 		: undefined;
 }
 
-const unreadOf = ({ markedUnread, unread }: InboxRow): Unread | undefined =>
-	countOf(unread) ??
-	(markedUnread ? { spoken: COPY.unread.marked } : undefined);
+/** `read` is how far they have read on this phone, where the server hasn't been told yet. */
+function unreadOf(
+	{ lastItem, markedUnread, unread }: InboxRow,
+	read: ReadPoint | undefined
+): Unread | undefined {
+	if (read && lastItem?.ordinal && read.ordinal >= lastItem.ordinal) {
+		return;
+	}
+	return (
+		countOf(unread) ??
+		(markedUnread ? { spoken: COPY.unread.marked } : undefined)
+	);
+}
 
+/** `inbox` is this phone's copy of it until the server answers, with `status` still unknown. */
 export function chatListState(
 	status: Status | undefined,
 	inbox: InboxRow[] | undefined,
 	/** The chats where the other person is typing. */
-	typing: ReadonlySet<string> = new Set()
+	typing: ReadonlySet<string> = new Set(),
+	reads: Unsent["reads"] = new Map()
 ): ChatListState {
 	if (status && !status.live) {
 		return { phase: "holding" };
 	}
-	if (!(status && inbox)) {
+	if (!inbox) {
 		return { phase: "loading" };
 	}
 	return {
@@ -106,7 +119,7 @@ export function chatListState(
 				? receiptOf(row.lastItem, row.lastItemRead)
 				: undefined,
 			typing: typing.has(row.conversationId),
-			unread: unreadOf(row),
+			unread: unreadOf(row, reads.get(row.conversationId)),
 		})),
 	};
 }
@@ -131,7 +144,7 @@ function closedText({
 	state,
 	text,
 	until,
-}: NonNullable<Thread>["composer"]): string | undefined {
+}: Thread["composer"]): string | undefined {
 	if (state === "can_send") {
 		return;
 	}
@@ -140,10 +153,13 @@ function closedText({
 		: (text ?? COPY.composer.closed);
 }
 
-/** `items` as the server pages them: newest first. `outgoing` is what it doesn't have. */
+/**
+ * `items` as the server pages them: newest first. `outgoing` is what it doesn't have. Until it
+ * answers, with `status` still unknown, `thread` and `items` are this phone's copy.
+ */
 export function threadState(
 	status: Status | undefined,
-	thread: Thread | undefined,
+	thread: Thread | null | undefined,
 	items: TimelineItem[] | undefined,
 	outgoing: Outgoing[],
 	now: Date,
@@ -155,7 +171,7 @@ export function threadState(
 	if (thread === null) {
 		return { phase: "gone" };
 	}
-	if (!(status && thread && items)) {
+	if (!(thread && items)) {
 		return { phase: "loading" };
 	}
 	const name = nameOf(thread.counterpart);

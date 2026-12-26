@@ -91,6 +91,7 @@ export async function givePrivateCard(
 	await ctx.db.insert("chat_items", {
 		audience: args.to,
 		author: { kind: "xolace" },
+		besideAt: args.beside.createdAt,
 		card: args.card,
 		conversationId: args.beside.conversationId,
 		createdAt: args.now,

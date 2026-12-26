@@ -68,6 +68,8 @@ export const chatTables = {
 		author: itemAuthorValidator,
 		/** Flat copy of a member author, for the indexes. */
 		authorProfileId: v.optional(v.id("emotional_profiles")),
+		/** On a private card: when the message it stands beside was written. */
+		besideAt: v.optional(v.number()),
 		/** Why the check before delivery blocked it. */
 		blockReason: v.optional(blockReasonValidator),
 		card: v.optional(cardValidator),

@@ -1,7 +1,10 @@
 import { api } from "@xolace/backend/api";
-import type { Id } from "@xolace/backend/dataModel";
 import { usePaginatedQuery } from "convex/react";
 import { useEffect, useState } from "react";
+import { WINDOW } from "../cache/cached";
+import { keepChat, useCachedChat } from "../cache/chat-cache";
+import { useChatGeneration } from "../cache/chat-store";
+import type { Thread } from "../chat-model";
 import { placed } from "./place";
 
 const PAGE = 30;
@@ -11,12 +14,17 @@ const ENOUGH = 15;
 /**
  * The timeline, a page at a time. A page can come back short, or empty. Nothing would then move
  * for them to scroll, and the list would stop there, so this asks on until some rows show.
+ *
+ * `live` is the server's conversation, undefined while it can't be asked. Until its first page
+ * comes, `shown` is this phone's copy, which that page replaces whole: it is as long. `items` is
+ * only ever the server's, so that nothing kept counts as having arrived or been read.
  */
-export function useItems(conversationId: Id<"chat_conversations"> | undefined) {
+export function useItems(linkId: string, live: Thread | undefined) {
+	const conversationId = live?.conversationId;
 	const { loadMore, results, status } = usePaginatedQuery(
 		api.chat.reads.items,
 		conversationId ? { conversationId } : "skip",
-		{ initialNumItems: PAGE }
+		{ initialNumItems: WINDOW }
 	);
 	const [wanted, setWanted] = useState(ENOUGH);
 	const short = status === "CanLoadMore" && results.length < wanted;
@@ -26,13 +34,30 @@ export function useItems(conversationId: Id<"chat_conversations"> | undefined) {
 			loadMore(PAGE);
 		}
 	}, [loadMore, short]);
+
+	const mine = useChatGeneration();
+	const cached = useCachedChat(linkId);
+	const waiting = status === "LoadingFirstPage";
+	const whole = status === "Exhausted";
+	// biome-ignore lint/plugin/no-unreasoned-effect: writes the server's answer to the chat database, for when it can't be asked.
+	useEffect(() => {
+		if (live && !waiting) {
+			keepChat(mine, { items: results, thread: live, whole });
+		}
+	}, [live, mine, results, waiting, whole]);
+
+	const items = waiting ? undefined : placed(results);
 	return {
-		items: status === "LoadingFirstPage" ? undefined : placed(results),
+		cached,
+		items,
 		loading: status === "LoadingMore",
 		loadOlder: () => {
 			if (status === "CanLoadMore") {
 				setWanted(results.length + ENOUGH);
 			}
 		},
+		shown: items ?? (cached && placed(cached.items)),
+		/** `shown` goes back to the start of the chat. */
+		whole: items ? whole : (cached?.whole ?? true),
 	};
 }

@@ -9,19 +9,28 @@ import { useThreadScreen } from "../thread-data";
 /** With the text's own height, a 44-point target. */
 const REACH = { bottom: 14, left: 8, right: 8, top: 14 };
 
-/** Under a message the server refused: why, and what can be done with it. */
+/**
+ * Under a message that wasn't sent: why, and what can be done with it. `again` when a tap on the
+ * line sends it.
+ */
 export function NotSent({
+	again,
 	id,
 	reason,
 	text,
 }: {
+	again?: boolean;
 	id: string;
 	reason: string;
 	text: string;
 }) {
 	const { actions } = useThreadScreen();
 	return (
-		<Why label={COPY.notSent.label} reason={reason}>
+		<Why
+			label={COPY.notSent.label}
+			onPress={again ? () => actions.sendAgain(id) : undefined}
+			reason={reason}
+		>
 			<Action
 				label={COPY.notSent.copy}
 				onPress={() => actions.copy(text)}
@@ -60,27 +69,43 @@ export function Blocked({
 function Why({
 	children,
 	label,
+	onPress,
 	reason,
 }: {
 	children: ReactNode;
 	label: string;
+	onPress?: () => void;
 	reason: string;
 }) {
+	const line = (
+		<AppText className="text-right text-[12px]" color="muted" variant="caption">
+			<AppText color="dangerInk" variant="caption" weight="semibold">
+				{label}
+			</AppText>
+			{`${onPress ? " – " : " · "}${reason}`}
+		</AppText>
+	);
 	return (
 		<View className="mt-1 mb-2 max-w-[78%] items-end">
-			{/* The message above says this too, to a screen reader. */}
-			<AppText
-				accessibilityElementsHidden
-				className="text-right text-[12px]"
-				color="muted"
-				importantForAccessibility="no"
-				variant="caption"
-			>
-				<AppText color="dangerInk" variant="caption" weight="semibold">
-					{label}
-				</AppText>
-				{` · ${reason}`}
-			</AppText>
+			{onPress ? (
+				<PressScale
+					accessibilityLabel={COPY.notSent.again}
+					haptic={tap}
+					hitSlop={REACH}
+					onPress={onPress}
+					testID="not-sent-again"
+				>
+					{line}
+				</PressScale>
+			) : (
+				// The message above says this too, to a screen reader.
+				<View
+					accessibilityElementsHidden
+					importantForAccessibility="no-hide-descendants"
+				>
+					{line}
+				</View>
+			)}
 			<View className="mt-2 mb-1 flex-row gap-6">{children}</View>
 		</View>
 	);

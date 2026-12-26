@@ -23,6 +23,12 @@ vi.mock("@/lib/screen-privacy/screen-privacy", () => ({
 	showPrivateScreens: () => undefined,
 }));
 
+// The chat database is native; without one the chats are kept in memory. Its own test unmocks it.
+vi.mock("@/features/chat/cache/chat-db", () => ({
+	deleteChatDb: () => Promise.resolve(),
+	openChatDb: () => Promise.reject(new Error("No database in tests")),
+}));
+
 // One for every file: they share a worker's modules, so whichever loads a module
 // that uses it first decides which mock that module keeps.
 vi.mock("expo-crypto", () => ({

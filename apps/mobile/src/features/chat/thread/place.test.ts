@@ -36,4 +36,11 @@ describe("an item's place in the thread", () => {
 		expect(places[1]).toBe(places[2]);
 		expect(places[0]).toBeGreaterThan(places[1] ?? 0);
 	});
+
+	it("stays where it was for a card whose message an edit has replaced", () => {
+		const beside = card(second, { kind: "xolacer_crisis_guide" }, at(0, 22));
+		const [, before] = placesOf([third, beside, second, older]);
+		const [, after] = placesOf([third, beside, older]);
+		expect(after).toBe(before);
+	});
 });

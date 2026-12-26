@@ -3,10 +3,12 @@ import { COPY } from "../../copy";
 import { itemText, type TimelineItem } from "../../item-text";
 import { type Receipt, receiptsIn } from "../../receipts";
 import type { Outgoing } from "../outgoing";
-import { reasonText } from "../refusal";
+import { canSendAgain, reasonText } from "../refusal";
 import { type CardRow, cardRow } from "./card-row";
 
 export interface MessageRow {
+	/** It wasn't sent, and can still go if they ask. */
+	again?: boolean;
 	/** One to three emoji and nothing else: drawn large, with no bubble. */
 	big: boolean;
 	/** The check before delivery blocked it, and why, in the server's words. */
@@ -18,7 +20,7 @@ export interface MessageRow {
 	/** Ends its group, so its bubble has the tail. */
 	last: boolean;
 	mine: boolean;
-	/** Why the server refused it: it is only on this phone. */
+	/** Why it wasn't sent, when it is only on this phone. */
 	notSent?: string;
 	/** Yours, and the other person doesn't have it yet. */
 	onItsWay?: keyof typeof COPY.onItsWay;
@@ -78,6 +80,7 @@ const sameDay = (a: TimelineItem, b: TimelineItem) =>
 	dayOf(a).getTime() === dayOf(b).getTime();
 
 interface Entry {
+	again?: boolean;
 	item: TimelineItem;
 	notSent?: string;
 	/** Only this phone has it. */
@@ -92,6 +95,7 @@ function inOrder(items: TimelineItem[], outgoing: Outgoing[]): Entry[] {
 	const arrived = new Set(items.map((item) => item.clientId));
 	const waiting = outgoing.filter(({ clientId }) => !arrived.has(clientId));
 	const entries = waiting.map(({ item, refusal }) => ({
+		again: refusal && canSendAgain(refusal),
 		item,
 		notSent: refusal && reasonText(refusal),
 		unsent: true,
@@ -159,7 +163,14 @@ export function timelineRows({
 	/** How far the other person has read, when receipts tell. */
 	theirReadOrdinal?: number;
 }): TimelineRow[] {
-	const down = inOrder(items, outgoing);
+	// An edit on its way stands in for the blocked message, which goes once the server has it.
+	const edited = new Set(
+		outgoing.map(({ refusal, replaces }) => (refusal ? undefined : replaces))
+	);
+	const down = inOrder(
+		items.filter(({ itemId }) => !edited.has(itemId)),
+		outgoing
+	);
 	const receiptFor = receiptsIn(items, theirReadOrdinal);
 	return down.flatMap((entry, index) => {
 		const { item, notSent } = entry;
@@ -168,6 +179,7 @@ export function timelineRows({
 		const row: TimelineRow =
 			item.type === "message"
 				? {
+						again: entry.again,
 						big: BIG.test(text.trim()),
 						blocked: item.blocked && {
 							itemId: item.itemId,

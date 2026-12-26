@@ -6,8 +6,16 @@ import type {
 import { ConnectionContext } from "@/lib/connection/use-connection";
 
 const AWAY_MS = 5000;
-const CANT_REACH: ConnectionFlags = { cantReachXolace: true, offline: false };
-const REACHABLE: ConnectionFlags = { cantReachXolace: false, offline: false };
+const CANT_REACH: ConnectionFlags = {
+	cantReachXolace: true,
+	connected: false,
+	offline: false,
+};
+const REACHABLE: ConnectionFlags = {
+	cantReachXolace: false,
+	connected: true,
+	offline: false,
+};
 const noop = () => undefined;
 
 function scriptedConnection(): ConnectionModel & { back: () => void } {

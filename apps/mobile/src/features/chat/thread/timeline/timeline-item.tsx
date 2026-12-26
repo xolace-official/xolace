@@ -9,8 +9,8 @@ import { PLAY_AS_CHOSEN } from "@/design/springs";
 import { cn } from "@/lib/cn";
 import { useEffectiveReducedMotion } from "@/lib/motion/use-effective-reduced-motion";
 import { COPY } from "../../copy";
+import type { BlockedMessage } from "../../outbox/drafts";
 import { Ticks } from "../../ticks";
-import type { BlockedMessage } from "../composer/blocked-edit";
 import { Bubble } from "./bubble";
 import { Blocked, NotSent } from "./not-sent";
 import { Clock, Waiting } from "./on-its-way";
@@ -113,7 +113,12 @@ function Message({
 					) : null}
 					{row.onItsWay === "waiting" && row.last ? <Waiting /> : null}
 					{row.notSent ? (
-						<NotSent id={row.id} reason={row.notSent} text={text} />
+						<NotSent
+							again={row.again}
+							id={row.id}
+							reason={row.notSent}
+							text={text}
+						/>
 					) : null}
 					{blocked ? (
 						<Blocked

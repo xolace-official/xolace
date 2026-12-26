@@ -1,30 +1,34 @@
 import { api } from "@xolace/backend/api";
-import { useMutation, useQuery } from "convex/react";
+import { useQuery } from "convex/react";
 import { setStringAsync } from "expo-clipboard";
 import { randomUUID } from "expo-crypto";
 import { useRouter } from "expo-router";
-import { usePostHog } from "posthog-react-native";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { Linking, Platform } from "react-native";
 import { toast } from "@/components/shared/toast";
-import { announce } from "@/lib/announce";
-import { useOffline } from "@/lib/connection/use-connection";
+import {
+	useCantReachXolace,
+	useConnected,
+	useOffline,
+} from "@/lib/connection/use-connection";
 import { MINUTE_MS, useQueryNow } from "@/lib/convex/use-query-now";
 import { useStableQuery } from "@/lib/convex/use-stable-query";
 import { useLocalNow } from "@/lib/day-clock";
-import { trackChat } from "../analytics";
-import { countOf, threadState } from "../chat-model";
+import { useChatGeneration, useChatsOpening } from "../cache/chat-store";
+import { countOf, readThrough, threadState } from "../chat-model";
 import { COPY } from "../copy";
 import type { TimelineItem } from "../item-text";
-import { useTyping } from "../use-typing";
 import {
-	deleteRefused,
-	markRefused,
-	markSent,
-	startSending,
-	useOutgoing,
-} from "./outgoing";
-import { reasonText, refusalOf } from "./refusal";
+	changeDraft,
+	deleteUnsent,
+	draftIn,
+	queueMessage,
+	sendAgain,
+	useEditingIn,
+	useOutboxMessages,
+} from "../outbox/unsent";
+import { useTyping } from "../use-typing";
+import { outgoingIn } from "./outgoing";
 import type { ThreadScreenData } from "./thread-data";
 import type { Reach } from "./timeline/card-row";
 import { useArrivals } from "./use-arrivals";
@@ -45,76 +49,79 @@ function urlFor({ how, number, word }: Reach): string {
 /** `linkId` is whatever the link carried: the server says whether it is a conversation. */
 export function useThread(linkId: string, covered = false): ThreadScreenData {
 	const router = useRouter();
-	const posthog = usePostHog();
+	const mine = useChatGeneration();
 	const offline = useOffline();
+	const cantReach = useCantReachXolace();
+	const connected = useConnected();
 	const status = useQuery(api.chat.reads.status);
 	// Asked again each minute, so the composer comes back once a restriction has run out.
 	const minute = useQueryNow(MINUTE_MS);
-	const thread = useStableQuery(
+	const answer = useStableQuery(
 		api.chat.reads.thread,
 		status?.live ? { conversationId: linkId, now: minute } : "skip"
 	);
-	// `thread` is the last answer, kept while chat is off, when the server refuses all the rest.
-	const conversationId = status?.live ? thread?.conversationId : undefined;
-	const { items, loading, loadOlder } = useItems(conversationId);
-	const outgoing = useOutgoing().filter(
-		(message) => message.conversationId === conversationId
+	// `answer` is the last one, kept while chat is off, when the server refuses all the rest.
+	const live = (status?.live && answer) || undefined;
+	const conversationId = live?.conversationId;
+	const { cached, items, loading, loadOlder, shown, whole } = useItems(
+		linkId,
+		live
+	);
+	// With what they wrote here before: it comes from the phone too, and sooner.
+	const opening = useChatsOpening();
+	const known = answer === undefined ? cached?.thread : answer;
+	const thread = opening ? undefined : known;
+	const outgoing = outgoingIn(
+		useOutboxMessages(),
+		thread?.conversationId,
+		shown?.[0]
 	);
 	const [list, setList] = useState<MountedList>(null);
 	const { through, unseen } = useArrivals(items, loading, outgoing, list);
-	useReadMarks(conversationId, through, covered);
+	// A thread opens at the newest, so offline they have seen all this phone has of it.
+	const read = items || !cantReach ? through : readThrough(shown ?? []);
+	useReadMarks(
+		{
+			conversationId: thread?.conversationId,
+			itemId: read,
+			ordinal: shown?.find(({ itemId }) => itemId === read)?.ordinal,
+		},
+		!connected,
+		covered
+	);
 	const typing = useTyping(conversationId ? [conversationId] : []);
 	const typed = useTellTyping(conversationId);
 	const elsewhere = useQuery(
 		api.chat.reads.badge,
 		conversationId ? { except: conversationId } : "skip"
 	);
-	const newest = items?.[0];
-	const newestNow = useRef(newest);
-	// biome-ignore lint/plugin/no-unreasoned-effect: a send's answer needs what arrived while it was out, not what its own render held.
-	useLayoutEffect(() => {
-		newestNow.current = newest;
-	}, [newest]);
-	const sendMessage = useMutation(api.chat.messages.send);
 	const now = useLocalNow();
 
-	const send = async (text: string, replaces?: TimelineItem["itemId"]) => {
-		if (!thread) {
-			return;
-		}
-		const message = {
-			clientId: randomUUID(),
-			conversationId: thread.conversationId,
-			text,
-		};
-		startSending(message, newest);
-		let receipt: Awaited<ReturnType<typeof sendMessage>>;
-		try {
-			receipt = await sendMessage({ ...message, replaces });
-		} catch (error) {
-			const refusal = refusalOf(error);
-			if (!markRefused(message.clientId, refusal, newestNow.current)) {
-				return;
-			}
-			announce(COPY.notSent.spoken(reasonText(refusal)));
-			trackChat(posthog, "chat_message_not_sent", { reason: refusal.reason });
-			return;
-		}
-		if (markSent(message.clientId, receipt.createdAt)) {
-			trackChat(posthog, "chat_message_sent", {
+	const writingIn = thread?.conversationId ?? "";
+	const editing = useEditingIn(writingIn);
+	const send = (text: string, replaces?: TimelineItem["itemId"]) => {
+		if (thread) {
+			queueMessage(mine, {
+				clientId: randomUUID(),
+				conversationId: thread.conversationId,
 				kind: thread.kind,
-				queued_offline: offline,
+				queuedOffline: offline,
+				replaces,
+				text,
+				writtenAt: Date.now(),
 			});
 		}
 	};
 
 	return {
 		actions: {
+			changeDraft: (next) => changeDraft(mine, writingIn, next),
 			copy: async (text) => {
 				await setStringAsync(text);
 				toast(COPY.notSent.copied);
 			},
-			deleteNotSent: deleteRefused,
+			deleteNotSent: (id) => deleteUnsent(mine, id),
+			draft: () => draftIn(writingIn),
 			loadOlder,
 			openHelp: () => router.push("/crisis-resources"),
 			reach: async (reach) => {
@@ -126,11 +133,14 @@ export function useThread(linkId: string, covered = false): ThreadScreenData {
 				}
 			},
 			send,
+			sendAgain: (id) => sendAgain(mine, id),
 			setList,
 			typed,
 		},
 		state: {
-			...threadState(status, thread, items, outgoing, now, offline),
+			...threadState(status, thread, shown, outgoing, now, offline),
+			cutShort: cantReach && !whole,
+			editing,
 			elsewhere: countOf(elsewhere?.unread ?? 0),
 			list,
 			typing: conversationId !== undefined && typing.has(conversationId),

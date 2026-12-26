@@ -25,6 +25,7 @@ import { useLaunchFonts } from "@/design/fonts";
 import { useRequiredUpdate } from "@/features/app-update/use-required-update";
 import { useUpdatePrompt } from "@/features/app-update/use-update-prompt";
 import { useSyncCountry } from "@/features/care/help/use-sync-country";
+import { useChatLocalData } from "@/features/chat/cache/use-chat-local-data";
 import { useDropDraftsWhileSignedOut } from "@/features/feedback/use-drop-drafts-while-signed-out";
 import { LaunchCover } from "@/features/launch/launch-cover";
 import { LaunchHold } from "@/features/launch/launch-hold";
@@ -142,6 +143,7 @@ const AppContent = () => {
 	const rootSheet = outsideSheet(useThemeColor("surface"));
 	useClearWidgetWhileSignedOut(isClerkLoaded && !isSignedIn);
 	useDropDraftsWhileSignedOut(isClerkLoaded && !isSignedIn);
+	useChatLocalData(isClerkLoaded ? (userId ?? null) : undefined);
 	useLetGoOutsideApp(
 		gate !== "loading" && gate !== "(protected)",
 		isClerkLoaded && !isSignedIn

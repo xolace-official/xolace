@@ -1,11 +1,16 @@
 import { createContext, type ReactNode, use } from "react";
 import type { ThreadState, Unread } from "../chat-model";
 import type { TimelineItem } from "../item-text";
+import type { Draft } from "../outbox/drafts";
 import type { Reach } from "./timeline/card-row";
 import type { MountedList } from "./use-at-newest";
 import { useThread } from "./use-thread";
 
 export type ThreadScreenState = ThreadState & {
+	/** There are earlier messages, which can't be asked for without a connection. */
+	cutShort: boolean;
+	/** The blocked message that is in the field to edit. */
+	editing?: TimelineItem["itemId"];
 	/** What waits in their other chats, for the back button. */
 	elsewhere?: Unread;
 	/** The timeline's list, which says whether they are at the newest message. */
@@ -18,18 +23,25 @@ export type ThreadScreenState = ThreadState & {
 
 export interface ThreadScreenData {
 	actions: {
+		/** Keeps what they are writing, on this phone. */
+		changeDraft: (next: (draft: Draft) => Draft) => void;
 		copy: (text: string) => void;
 		/** `id` is its row's. */
 		deleteNotSent: (id: string) => void;
+		/** What they are writing. Not state: only the field shows it, a key at a time. */
+		draft: () => Draft;
 		loadOlder: () => void;
 		openHelp: () => void;
 		/** Opens the phone's calls, or a text ready to send, for a line on a card. */
 		reach: (reach: Reach) => void;
 		/**
-		 * One the server refuses stays in the timeline, with the reason. `replaces` is the blocked
-		 * message it is an edit of, which goes once this one is sent.
+		 * It waits in the outbox until the server has it. One the server refuses stays in the
+		 * timeline, with the reason. `replaces` is the blocked message it is an edit of, which goes
+		 * once this one is sent.
 		 */
-		send: (text: string, replaces?: TimelineItem["itemId"]) => Promise<void>;
+		send: (text: string, replaces?: TimelineItem["itemId"]) => void;
+		/** For one that wasn't sent and still can be. `id` is its row's. */
+		sendAgain: (id: string) => void;
 		/** The timeline's list came on screen, or went. Must stay the same function: it is a ref. */
 		setList: (list: MountedList) => void;
 		/** The field changed, with something in it. */

@@ -2,6 +2,7 @@ import type { DevState } from "@/dev/dev-state";
 import { type ChatListState, chatListState, threadState } from "../chat-model";
 import { ChatListProvider } from "../list/chat-list-data";
 import { ChatListScreen } from "../list/chat-list-screen";
+import { type Draft, NO_DRAFT } from "../outbox/drafts";
 import type { Outgoing } from "../thread/outgoing";
 import { ThreadProvider, type ThreadScreenState } from "../thread/thread-data";
 import { ThreadScreen } from "../thread/thread-screen";
@@ -9,6 +10,8 @@ import {
 	ANSWERED_INBOX,
 	at,
 	CHECKED,
+	EDITED,
+	EDITING,
 	FOR_XOLACER,
 	IN_CRISIS,
 	IN_CRISIS_NO_LINES,
@@ -37,24 +40,32 @@ const thread =
 		items = MESSAGES,
 		outgoing: Outgoing[] = [],
 		around: Partial<
-			Pick<ThreadScreenState, "elsewhere" | "typing" | "unseen">
-		> = {}
+			Pick<
+				ThreadScreenState,
+				"cutShort" | "editing" | "elsewhere" | "typing" | "unseen"
+			>
+		> = {},
+		draft: Draft = NO_DRAFT
 	) =>
 	() => (
 		<ThreadProvider
 			value={{
 				actions: {
+					changeDraft: noop,
 					copy: noop,
 					deleteNotSent: noop,
+					draft: () => draft,
 					loadOlder: noop,
 					openHelp: noop,
 					reach: noop,
-					send: () => Promise.resolve(),
+					send: noop,
+					sendAgain: noop,
 					setList: noop,
 					typed: noop,
 				},
 				state: {
 					...threadState(LIVE, conversation, items, outgoing, NOW),
+					cutShort: false,
 					list: null,
 					typing: false,
 					unseen: 0,
@@ -124,12 +135,18 @@ export const devStates: readonly DevState[] = [
 	{
 		id: "thread-not-sent",
 		Screen: thread(THREAD, MESSAGES, NOT_SENT),
-		title: "Two messages the server refused, with the reasons",
+		title:
+			"Two messages the server refused, with the reasons, and one that waited a day",
 	},
 	{
 		id: "thread-checked",
 		Screen: thread(THREAD, CHECKED),
 		title: "One message blocked by the check, with Edit, and one being checked",
+	},
+	{
+		id: "thread-editing",
+		Screen: thread(THREAD, CHECKED, [], { editing: EDITED }, EDITING),
+		title: "That blocked message in the field to edit, with a way out",
 	},
 	{
 		id: "thread-crisis",
@@ -156,6 +173,11 @@ export const devStates: readonly DevState[] = [
 			LONG_THREAD
 		),
 		title: "A thread they can read but not send in, until tomorrow",
+	},
+	{
+		id: "thread-cut-short",
+		Screen: thread(THREAD, MESSAGES, [], { cutShort: true }),
+		title: "Offline, with earlier messages that aren't on this phone",
 	},
 	{
 		id: "thread-gone",

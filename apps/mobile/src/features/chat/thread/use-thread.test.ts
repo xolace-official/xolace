@@ -41,6 +41,18 @@ const refusedWhenOff = (name: string | undefined, args: unknown) => {
 	}
 };
 
+/** The same answer keeps its identity, as Convex's does. */
+const lastAnswers = new Map<string, { json: string; value: unknown }>();
+function sameAnswer(name: string, value: unknown) {
+	const json = JSON.stringify(value);
+	const last = lastAnswers.get(name);
+	if (last?.json === json) {
+		return last.value;
+	}
+	lastAnswers.set(name, { json, value });
+	return value;
+}
+
 vi.mock("convex/react", () => ({
 	useMutation: (mutation: FunctionReference<"mutation">) =>
 		({ markRead: phone.markRead, send: phone.send, set: phone.typing })[
@@ -67,12 +79,13 @@ vi.mock("convex/react", () => ({
 		if (args === "skip") {
 			return;
 		}
-		return {
+		const all: Record<string, unknown> = {
 			// Asked without `except`, it counts this chat too.
 			badge: { unread: server.elsewhere + (args?.except ? 0 : 7) },
 			status: { live: server.live },
 			thread: { ...THREAD, composer: server.composer },
-		}[name];
+		};
+		return sameAnswer(`${name} ${args?.except}`, all[name]);
 	},
 }));
 const app = vi.hoisted(() => {
@@ -113,6 +126,7 @@ vi.mock("@/lib/haptics", () => ({ tap: phone.tap }));
 vi.mock("@/lib/announce", () => ({ announce: phone.announce }));
 vi.mock("@/lib/connection/use-connection", () => ({
 	useCantReachXolace: () => phone.offline || phone.cantReach,
+	useConnected: () => !(phone.offline || phone.cantReach),
 	useOffline: () => phone.offline,
 }));
 vi.mock("@/lib/convex/use-query-now", () => ({
@@ -121,15 +135,30 @@ vi.mock("@/lib/convex/use-query-now", () => ({
 }));
 vi.mock("@/lib/day-clock", () => ({ useLocalNow: () => NOW }));
 
+vi.mock("../mounted", () => ({ CHAT_V1_MOUNTED: true }));
+
 const UNTIL = /^You can't send messages until .*15/;
 
 let useThread: typeof import("./use-thread").useThread;
-let clearAccountDeviceData: () => Promise<void>;
+let useOutbox: typeof import("../outbox/use-outbox").useOutbox;
+let useReadPoints: typeof import("../outbox/use-read-points").useReadPoints;
+let followChatOwner: typeof import("../cache/chat-store").followChatOwner;
 
 const refusal = (code: string, more = {}) => new ConvexError({ code, ...more });
 
-/** Unmounted with its test: a typing timer left running would fire in another file's tests. */
+/** What sends for the threads, and stays as they come and go. */
+function mountHosts() {
+	const hosts = renderHook(() => {
+		useOutbox();
+		useReadPoints();
+	}, null);
+	onTestFinished(hosts.unmount);
+	return hosts;
+}
+
+/** Unmounted with its test: a timer left running would fire in another file's tests. */
 function open() {
+	mountHosts();
 	const thread = renderHook((id: string) => useThread(id), "conversation");
 	onTestFinished(thread.unmount);
 	return thread;
@@ -145,7 +174,7 @@ function rowsOf(thread: Thread) {
 const textsOf = (thread: Thread) => rowsOf(thread).map((row) => row.text);
 
 const send = (thread: Thread, text: string) =>
-	act(() => thread.result().actions.send(text));
+	start(() => thread.result().actions.send(text));
 
 /** Runs what isn't waited for, and lets it render. */
 const start = (run: () => unknown) =>
@@ -214,9 +243,10 @@ beforeEach(async () => {
 	server.status = "Exhausted";
 	server.items = [message(3, false, "Now is good.")];
 	({ useThread } = await import("./use-thread"));
-	({ clearAccountDeviceData } = await import(
-		"@/lib/storage/account-device-data"
-	));
+	({ useOutbox } = await import("../outbox/use-outbox"));
+	({ useReadPoints } = await import("../outbox/use-read-points"));
+	({ followChatOwner } = await import("../cache/chat-store"));
+	await followChatOwner("user_me").opened.catch(() => undefined);
 	return () => vi.useRealTimers();
 });
 
@@ -233,10 +263,7 @@ it("shows the holding screen when chat is turned off, and the thread once it is 
 describe("a message being sent", () => {
 	it("shows at once, and stays one row as the server's copy takes its place", async () => {
 		const [answers, thread] = [answeredByHand(), open()];
-		let sent: Promise<void> | undefined;
-		await start(() => {
-			sent = thread.result().actions.send("Hi");
-		});
+		await send(thread, "Hi");
 		expect(textsOf(thread)).toEqual(["Now is good.", "Hi"]);
 		const { id } = rowsOf(thread)[1] ?? {};
 
@@ -246,7 +273,6 @@ describe("a message being sent", () => {
 		expect(rowsOf(thread).map((row) => row.id)).toEqual(["item-3", id]);
 
 		await start(() => answers[0]?.done(message(4, true, "Hi")));
-		await sent;
 		expect(rowsOf(thread).map((row) => row.id)).toEqual(["item-3", id]);
 	});
 
@@ -256,6 +282,10 @@ describe("a message being sent", () => {
 		phone.offline = true;
 		thread.rerender("conversation");
 		await send(thread, "Hi again");
+		phone.offline = false;
+		thread.rerender("conversation");
+		mountHosts();
+		await start(() => undefined);
 		expect(phone.capture.mock.calls).toEqual([
 			["chat_message_sent", { kind: "xolacer_chat", queued_offline: false }],
 			["chat_message_sent", { kind: "xolacer_chat", queued_offline: true }],
@@ -269,7 +299,7 @@ describe("a refused message", () => {
 	it.each<[string, object, string | RegExp]>([
 		["restricted", { until }, UNTIL],
 		["blocked", {}, "This chat has ended."],
-		["a code from a later server", {}, "Something went wrong."],
+		["a code from a later server", {}, "tap to send"],
 	])("%s: stays in the thread with the reason", async (code, more, reason) => {
 		phone.send.mockRejectedValue(refusal(code, more));
 		const thread = open();
@@ -283,15 +313,12 @@ describe("a refused message", () => {
 	it("tells PostHog why, from a fixed list, and nothing of what it said", async () => {
 		phone.send
 			.mockRejectedValueOnce(refusal("blocked"))
-			.mockRejectedValueOnce(refusal("a code from a later server"))
-			.mockRejectedValueOnce(new Error("Server Error"));
+			.mockRejectedValueOnce(refusal("a code from a later server"));
 		const thread = open();
 		await send(thread, "one");
 		await send(thread, "two");
-		await send(thread, "three");
 		expect(phone.capture.mock.calls).toEqual([
 			["chat_message_not_sent", { reason: "blocked" }],
-			["chat_message_not_sent", { reason: "other" }],
 			["chat_message_not_sent", { reason: "other" }],
 		]);
 	});
@@ -302,8 +329,8 @@ describe("a refused message", () => {
 			thread.result().actions.send("first");
 			thread.result().actions.send("second");
 		});
-		await start(() => answers[1]?.refuse(refusal("rate_limited")));
-		await start(() => answers[0]?.refuse(refusal("rate_limited")));
+		await start(() => answers[0]?.refuse(refusal("ended")));
+		await start(() => answers[1]?.refuse(refusal("ended")));
 		expect(textsOf(thread)).toEqual(["Now is good.", "first", "second"]);
 
 		server.items = [message(4, false, "You there?"), ...server.items];
@@ -321,7 +348,7 @@ describe("a refused message", () => {
 		["ahead", 1],
 	])("keeps its place with a phone clock a day %s", async (_, days) => {
 		vi.setSystemTime(NOW.getTime() + days * 86_400_000);
-		phone.send.mockRejectedValue(refusal("rate_limited"));
+		phone.send.mockRejectedValue(refusal("ended"));
 		const thread = open();
 		await send(thread, "Hi");
 		server.items = [message(4, false, "You there?"), ...server.items];
@@ -341,7 +368,7 @@ describe("a refused message", () => {
 			...server.items,
 		];
 		await start(() => answers[0]?.done(message(4, true, "Hi")));
-		await start(() => answers[1]?.refuse(refusal("rate_limited")));
+		await start(() => answers[1]?.refuse(refusal("ended")));
 		expect(textsOf(thread)).toEqual(["Now is good.", "first", "second"]);
 	});
 
@@ -359,9 +386,9 @@ describe("a refused message", () => {
 		const seen = ["Now is good.", "You there?", "first", "second"];
 		expect(textsOf(thread)).toEqual(seen);
 
-		await start(() => answers[1]?.refuse(refusal("rate_limited")));
+		await start(() => answers[0]?.refuse(refusal("ended")));
 		expect(textsOf(thread)).toEqual(seen);
-		await start(() => answers[0]?.refuse(refusal("rate_limited")));
+		await start(() => answers[1]?.refuse(refusal("ended")));
 		expect(textsOf(thread)).toEqual(seen);
 
 		arrives(5, "Hello?");
@@ -371,7 +398,7 @@ describe("a refused message", () => {
 	it("says and tracks nothing once its account has signed out", async () => {
 		const [answers, thread] = [answeredByHand(), open()];
 		await start(() => thread.result().actions.send("Hi"));
-		await act(() => clearAccountDeviceData());
+		await start(() => followChatOwner(null));
 		await start(() => answers[0]?.refuse(refusal("ended")));
 		expect(phone.announce).not.toHaveBeenCalled();
 		expect(phone.capture).not.toHaveBeenCalled();
@@ -384,7 +411,7 @@ describe("a refused message", () => {
 		thread.unmount();
 		expect(textsOf(open())).toEqual(["Now is good.", "Hi"]);
 
-		await act(() => clearAccountDeviceData());
+		await start(() => followChatOwner(null));
 		expect(textsOf(open())).toEqual(["Now is good."]);
 	});
 
@@ -493,7 +520,7 @@ describe("a message being checked", () => {
 
 	it("tells the server which blocked message an edited one is sent for", async () => {
 		const thread = open();
-		await act(() =>
+		await start(() =>
 			thread.result().actions.send("Hi again", message(4, true, "Hi").itemId)
 		);
 		expect(phone.send.mock.calls[0]?.[0]).toMatchObject({
@@ -874,7 +901,14 @@ describe("reading", () => {
 	it("marks the thread read as it opens, and again for what arrives while it is in front", () => {
 		const thread = open();
 		expect(phone.markRead.mock.calls).toEqual([
-			[{ conversationId: "conversation", throughItemId: "item-3" }],
+			[
+				{
+					clerkUserId: "user_me",
+					conversationId: "conversation",
+					queued: false,
+					throughItemId: "item-3",
+				},
+			],
 		]);
 
 		thread.rerender("conversation");
@@ -925,6 +959,7 @@ describe("reading", () => {
 	});
 
 	it("waits for the launch cover to leave", () => {
+		mountHosts();
 		const thread = renderHook(
 			(covered: boolean) => useThread("conversation", covered),
 			true as boolean

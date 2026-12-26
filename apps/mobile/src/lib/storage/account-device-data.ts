@@ -6,6 +6,9 @@ import { zustandJSONStorage } from "./unified-storage";
  * a session Clerk ends on its own, a wipe and account deletion. Each store is
  * named here, so it is cleared from the device even in a session where its
  * module never loaded; a loaded one also resets what it holds in memory.
+ *
+ * Chat v1's encrypted copy of the chats isn't here: it also goes when someone else signs in
+ * with no sign-out between (`features/chat/cache/chat-cache.ts`).
  */
 
 /** Kits' reach out slots: the phone contacts picked for them (#1235). */

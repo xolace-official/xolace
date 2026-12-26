@@ -117,6 +117,7 @@ const noop = () => undefined;
 function heldConnection(reach: Reach): ConnectionModel {
 	const flags = {
 		cantReachXolace: reach !== "reachable",
+		connected: reach === "reachable",
 		offline: reach === "offline",
 	};
 	return { flags: () => flags, send: noop, stop: noop, subscribe: () => noop };

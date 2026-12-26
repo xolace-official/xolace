@@ -25,7 +25,7 @@ const refuse = (code: string, message: string, more = {}) =>
 	new ConvexError({ code, message, ...more });
 
 /**
- * Counts a send against its author, its author here, and the conversation. A refusal
+ * Counts a send against its author, and its author here: never against anyone else. A refusal
  * undoes the counts with the rest of the mutation, so only its log line is kept: who
  * and where for the moderators, never what they wrote.
  */
@@ -42,7 +42,6 @@ export async function countSend(
 	for (const [limit, key] of [
 		["chatSend", authorProfileId],
 		["chatSendInConversation", `${conversationId}:${authorProfileId}`],
-		["chatConversationSends", conversationId],
 	] as const) {
 		const { ok, retryAfter } = await rateLimiter.limit(ctx, limit, { key });
 		if (!ok) {

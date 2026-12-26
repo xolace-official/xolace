@@ -16,7 +16,11 @@ import {
 	expectCode,
 	openChat as openPlainChat,
 } from "../test/fixtures.helpers";
-import { asNewUser, type SeededUser } from "../test/harness.helpers";
+import {
+	asNewUser,
+	makeIdentity,
+	type SeededUser,
+} from "../test/harness.helpers";
 import { aggregatesMock, chatCheckMock } from "../test/mocks.helpers";
 
 vi.mock("../lib/aggregates", () => aggregatesMock());
@@ -24,6 +28,7 @@ vi.mock("./moderation/check", (check) => chatCheckMock(check));
 
 type Chat = Awaited<ReturnType<typeof openPlainChat>>;
 interface Message {
+	clerkUserId?: string;
 	clientId?: string;
 	quoteOf?: Id<"chat_items">;
 	text?: string;
@@ -242,14 +247,38 @@ describe("what stops someone sending", () => {
 		await send(chat.seeker, other);
 	});
 
-	it("refuses a retry too, even of a message that went through (plan §3.1's order)", async () => {
+	it("still answers a retry of a message that went through, whose answer was lost", async () => {
 		const chat = await openChat();
-		await send(chat.seeker, chat, { clientId: "once" });
+		const { itemId } = await send(chat.seeker, chat, { clientId: "once" });
 		await restrict(chat.seeker);
+		expect(await send(chat.seeker, chat, { clientId: "once" })).toMatchObject({
+			itemId,
+		});
+		await expectCode(() => send(chat.seeker, chat), "restricted");
+	});
+});
+
+describe("a message kept on the phone", () => {
+	it("goes only as the person who wrote it, whoever is signed in by then", async () => {
+		const chat = await openChat();
+		const { seeker, xolacer } = chat;
+		const { itemId } = await send(seeker, chat);
+		const writtenBy = makeIdentity(1).subject;
 		await expectCode(
-			() => send(chat.seeker, chat, { clientId: "once" }),
-			"restricted"
+			() => send(xolacer, chat, { clerkUserId: writtenBy }),
+			"wrong_account"
 		);
+		await expectCode(
+			() =>
+				xolacer.t.mutation(api.chat.reads.markRead, {
+					clerkUserId: writtenBy,
+					conversationId: chat.conversationId,
+					throughItemId: itemId,
+				}),
+			"wrong_account"
+		);
+		await send(seeker, chat, { clerkUserId: writtenBy });
+		expect(await messagesFor(xolacer, chat)).toHaveLength(2);
 	});
 });
 
@@ -314,14 +343,10 @@ describe("sending too fast", () => {
 		await send(chat.xolacer, chat);
 	});
 
-	it("refuses everyone once a chat has had 30 in a minute", async () => {
+	it("takes nothing from the other person's share", async () => {
 		const chat = await openChat();
 		await sendUntilRefused(chat.seeker, chat);
-		expect((await sendUntilRefused(chat.xolacer, chat)).sent).toBe(10);
-		expect(logged).toHaveBeenLastCalledWith(
-			"[chat] send refused",
-			expect.objectContaining({ limit: "chatConversationSends" })
-		);
+		expect((await sendUntilRefused(chat.xolacer, chat)).sent).toBe(20);
 	});
 
 	it("still answers a retry of a message that went through", async () => {

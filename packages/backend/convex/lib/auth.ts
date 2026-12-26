@@ -1,12 +1,13 @@
 import { ConvexError } from "convex/values";
 import type { Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
+import { ERROR_CODES } from "./shared";
 
 export async function requireSignedIn(ctx: QueryCtx | MutationCtx) {
 	const identity = await ctx.auth.getUserIdentity();
 	if (!identity) {
 		throw new ConvexError({
-			code: "not_authenticated",
+			code: ERROR_CODES.notAuthenticated,
 			message: "Not authenticated",
 		});
 	}
@@ -25,14 +26,14 @@ export async function requireAuth(ctx: QueryCtx | MutationCtx) {
 
 	if (!user) {
 		throw new ConvexError({
-			code: "user_not_found",
+			code: ERROR_CODES.userNotFound,
 			message: "User not found. Call getOrCreate first.",
 		});
 	}
 
 	if (user.accountStatus !== "active") {
 		throw new ConvexError({
-			code: "account_inactive",
+			code: ERROR_CODES.accountInactive,
 			message: "Account is not active",
 		});
 	}
@@ -43,7 +44,7 @@ export async function requireAuth(ctx: QueryCtx | MutationCtx) {
 	);
 	if (!profile) {
 		throw new ConvexError({
-			code: "profile_not_found",
+			code: ERROR_CODES.profileNotFound,
 			message: "Emotional profile not found",
 		});
 	}

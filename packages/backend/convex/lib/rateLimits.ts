@@ -37,11 +37,12 @@ export const rateLimiter = new RateLimiter(components.rateLimiter, {
 		rate: BRIDGE_DRAFTS_FREE * BRIDGE_CALLS_PER_DRAFT,
 	},
 
-	/** Everything sent in one conversation, whoever sends it. */
-	chatConversationSends: { kind: "token bucket", period: MINUTE, rate: 30 },
 	/** One person's messages, in all their conversations together. */
 	chatSend: { capacity: 20, kind: "token bucket", period: MINUTE, rate: 60 },
-	/** One person's in one conversation: under its 30, so nobody can use it up alone. */
+	/**
+	 * One person's in one conversation. Never one limit for both: a refusal would tell one of
+	 * them how much the other sent, blocked messages too (ADR 0017).
+	 */
 	chatSendInConversation: { kind: "token bucket", period: MINUTE, rate: 20 },
 
 	concernReport: { kind: "fixed window", period: DAY, rate: 2 },

@@ -485,6 +485,8 @@ export const exploreHiddenContinueValidator = v.object({
 export const chatPreferencesValidator = v.object({
 	/** Missing is on. */
 	readReceipts: v.optional(v.boolean()),
+	/** When they last turned them on. Missing: they never had them off. */
+	readReceiptsSince: v.optional(v.number()),
 });
 
 export const preferencesDocValidator = v.object({

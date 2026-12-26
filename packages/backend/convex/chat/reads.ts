@@ -22,7 +22,7 @@ import {
 } from "./core/unread";
 import { chatLive, requireChat, requireMembership } from "./live";
 import { composerOf, composerValidator } from "./policy";
-import { givesReceipt, receiptsFor } from "./receipts";
+import { receiptsFor, receiptsSince } from "./receipts";
 import {
 	conversationKindValidator,
 	conversationStatusValidator,
@@ -187,16 +187,31 @@ export const items = query({
 	returns: paginationResultValidator(itemViewValidator),
 });
 
-/** The caller has seen the timeline up to this item. Read receipts tell the other person. */
+/**
+ * The caller has seen the timeline up to this item. Read receipts tell the other person.
+ * `queued`: it waited on the phone, so what the settings are now says nothing of then, and what
+ * they have done since stands.
+ */
 export const markRead = mutation({
 	args: {
+		/** Who read it, by the phone (`requireMembership`). */
+		clerkUserId: v.optional(v.string()),
 		conversationId: v.id("chat_conversations"),
+		queued: v.optional(v.boolean()),
 		throughItemId: v.id("chat_items"),
 	},
-	handler: async (ctx, { conversationId, throughItemId }) => {
-		const { membership } = await requireMembership(ctx, conversationId);
+	handler: async (
+		ctx,
+		{ clerkUserId, conversationId, queued = false, throughItemId }
+	) => {
+		const { membership } = await requireMembership(
+			ctx,
+			conversationId,
+			clerkUserId
+		);
 		await markReadThrough(ctx, membership, {
-			receipts: await givesReceipt(ctx, membership),
+			queued,
+			receiptsSince: await receiptsSince(ctx, membership, queued),
 			throughItemId,
 		});
 		return null;

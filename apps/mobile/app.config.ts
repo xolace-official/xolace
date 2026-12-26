@@ -305,7 +305,9 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
 				],
 			},
 		],
-		"expo-sqlite",
+		// SQLCipher, for the chat database alone (features/chat/cache/chat-db.ts): a database opened
+		// without a key, as kv-store's is, stays the plain file it was.
+		["expo-sqlite", { useSQLCipher: true }],
 		"@clerk/expo",
 		"@clerk/expo-google-signin",
 		"expo-secure-store",

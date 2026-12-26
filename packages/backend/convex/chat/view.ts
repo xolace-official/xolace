@@ -27,6 +27,11 @@ const BLOCKED: Record<BlockReason, string> = {
  * is the page's own. Nor how long the check held it (`releasedAt`).
  */
 export const itemViewValidator = v.object({
+	/**
+	 * On a private card: when the message it stands beside was written, which places it still
+	 * once an edit has replaced that message.
+	 */
+	besideAt: v.optional(v.number()),
 	/** On the viewer's own message that the check before delivery blocked. */
 	blocked: v.optional(
 		v.object({ reason: blockReasonValidator, text: v.string() })
@@ -60,6 +65,7 @@ export function itemView(
 	const mine = by === viewerId;
 	const { blockReason } = item;
 	return {
+		besideAt: item.besideAt,
 		blocked: blockReason && {
 			reason: blockReason,
 			text: BLOCKED[blockReason],

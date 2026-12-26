@@ -222,18 +222,25 @@ export const receiptOf = async (
 	(await stateFor(ctx, conversationId, profileId))?.receiptOrdinal;
 
 /**
- * The person has seen the timeline up to this item, and with `receipts` the others may know.
- * Neither position moves back, so a read that comes late, twice or from another device only
- * clears "marked unread". An item with no ordinal (still pending, blocked, or a private card)
+ * The person has seen the timeline up to this item, and the others may know if it was released
+ * since `receiptsSince` (never, when null).
+ * Neither position moves back. "Marked unread" goes too, unless someone else's message came after
+ * the item: an ended chat has only that mark to say so. A read that was `queued` on a phone, and
+ * takes them no further, leaves it: they may have marked the chat since. An item with no ordinal (still pending, blocked, or a private card)
  * or from another conversation changes nothing.
  */
 export async function markReadThrough(
 	ctx: MutationCtx,
 	{ conversation, member }: Membership,
 	{
-		receipts,
+		queued,
+		receiptsSince,
 		throughItemId,
-	}: { receipts: boolean; throughItemId: Id<"chat_items"> }
+	}: {
+		queued: boolean;
+		receiptsSince: number | null;
+		throughItemId: Id<"chat_items">;
+	}
 ): Promise<void> {
 	const item = await ctx.db.get("chat_items", throughItemId);
 	const state = await stateFor(ctx, conversation._id, member.profileId);
@@ -244,20 +251,27 @@ export async function markReadThrough(
 	) {
 		return;
 	}
-	if (item.ordinal > state.readOrdinal) {
+	const isLast = item.ordinal === conversation.lastOrdinal;
+	const isFurther = item.ordinal > state.readOrdinal;
+	if (isFurther) {
 		await ctx.db.patch("chat_states", state._id, {
-			markedUnread: undefined,
 			readOrdinal: item.ordinal,
 			readSeq: Math.max(state.readSeq, item.seq),
-			unread:
-				item.ordinal === conversation.lastOrdinal
-					? 0
-					: await othersAfter(ctx, state, item.ordinal),
+			unread: isLast ? 0 : await othersAfter(ctx, state, item.ordinal),
 		});
-	} else if (state.markedUnread) {
+	}
+	if (
+		state.markedUnread &&
+		(isFurther || !queued) &&
+		(isLast || (await othersAfter(ctx, state, item.ordinal, 1)) === 0)
+	) {
 		await ctx.db.patch("chat_states", state._id, { markedUnread: undefined });
 	}
-	if (receipts && item.ordinal > (state.receiptOrdinal ?? 0)) {
+	if (
+		receiptsSince !== null &&
+		(item.releasedAt ?? 0) >= receiptsSince &&
+		item.ordinal > (state.receiptOrdinal ?? 0)
+	) {
 		await ctx.db.patch("chat_states", state._id, {
 			receiptOrdinal: item.ordinal,
 		});

@@ -1,0 +1,164 @@
+import { cachedNow } from "../cache/chat-cache";
+import { chatPart, ownerOf } from "../cache/chat-store";
+import type { Thread } from "../chat-model";
+import type { TimelineItem } from "../item-text";
+import { placed } from "../thread/place";
+import type { Refusal } from "../thread/refusal";
+import { type Draft, isEmpty, NO_DRAFT } from "./drafts";
+import {
+	added,
+	again,
+	aged,
+	failedOnce,
+	type Outbox,
+	refused,
+	sent,
+	type UnsentMessage,
+	without,
+} from "./queue";
+import { readUnsent, writeUnsent } from "./unsent-db";
+
+/**
+ * What only this phone has of someone's chats: nothing here can be fetched again. So it goes only
+ * with the person (the wipe). Not with the copy of the chats: when the server turns chat off that
+ * copy is deleted, but what they wrote stays, encrypted, and sends once chat is back (the owner's
+ * decision on #1304). Until then a message ages like any other (`queue.ts`).
+ */
+export interface Unsent {
+	/** By chat, those with anything in them. */
+	drafts: ReadonlyMap<string, Draft>;
+	outbox: Outbox;
+	/** By chat. */
+	reads: ReadonlyMap<string, ReadPoint>;
+}
+
+/** How far they have read in a chat, until the server has it. */
+export interface ReadPoint {
+	conversationId: Thread["conversationId"];
+	itemId: TimelineItem["itemId"];
+	/** The higher is further: `ordinal`, as the server compares them. */
+	ordinal: number;
+	/**
+	 * The server couldn't be told as they read it. Receipts may have been off then and be on by
+	 * the time it hears, so it must not go by what the settings are now.
+	 */
+	queued: boolean;
+}
+
+const unsent = chatPart<Unsent>({
+	empty: { drafts: new Map(), outbox: new Map(), reads: new Map() },
+	read: readUnsent,
+	write: writeUnsent,
+});
+
+export const useOutboxMessages = () => unsent.use(({ outbox }) => outbox);
+
+export const useReadPointsKept = () => unsent.use(({ reads }) => reads);
+
+const change = (mine: number, next: (outbox: Outbox) => Outbox) =>
+	unsent.change(mine, (kept) => {
+		const outbox = next(kept.outbox);
+		return outbox === kept.outbox ? kept : { ...kept, outbox };
+	});
+
+export const queueMessage = (
+	mine: number,
+	message: Parameters<typeof added>[1]
+) => change(mine, (outbox) => added(outbox, message));
+
+export const deleteUnsent = (mine: number, ...clientIds: string[]) =>
+	change(mine, (outbox) => without(outbox, clientIds));
+
+export const sendAgain = (mine: number, clientId: string) => {
+	const now = Date.now();
+	change(mine, (outbox) => again(outbox, clientId, now));
+};
+
+/** The place of the last item this phone knows of in a chat, whether or not it is open. */
+function newestIn(conversationId: string): number {
+	const { chats, inbox } = cachedNow();
+	const row = inbox?.find((chat) => chat.conversationId === conversationId);
+	return Math.max(
+		placed(chats.get(conversationId)?.items ?? [])[0]?.place ?? 0,
+		row?.lastItem?.createdAt ?? 0
+	);
+}
+
+/** Whether it is still theirs to hear about: not once its person has left the phone. */
+const isHere = (mine: number, clientId: string) =>
+	ownerOf(mine) !== null && unsent.now().outbox.has(clientId);
+
+export function markSent(mine: number, clientId: string, createdAt: number) {
+	const here = isHere(mine, clientId);
+	change(mine, (outbox) => sent(outbox, clientId, createdAt));
+	return here;
+}
+
+export function markRefused(mine: number, clientId: string, refusal: Refusal) {
+	const here = isHere(mine, clientId);
+	const chat = unsent.now().outbox.get(clientId)?.conversationId ?? "";
+	const newest = newestIn(chat);
+	change(mine, (outbox) => refused(outbox, clientId, refusal, newest));
+	return here;
+}
+
+export const markFailed = (mine: number, clientId: string) =>
+	change(mine, (outbox) => failedOnce(outbox, clientId));
+
+/** Whether there were any. */
+export function refuseOld(
+	mine: number,
+	now: number,
+	leaving: (message: UnsentMessage) => boolean
+): boolean {
+	const before = unsent.now().outbox;
+	change(mine, (outbox) => aged(outbox, now, newestIn, leaving));
+	return unsent.now().outbox !== before;
+}
+
+/** They have read this far. Never moves a chat's point back. */
+export const keepRead = (mine: number, point: ReadPoint) =>
+	unsent.change(mine, (kept) => {
+		const before = kept.reads.get(point.conversationId);
+		return before && before.ordinal > point.ordinal
+			? kept
+			: {
+					...kept,
+					reads: new Map(kept.reads).set(point.conversationId, point),
+				};
+	});
+
+/** The server has it, or never will. One further on, read since, stays. */
+export const dropRead = (mine: number, point: ReadPoint) =>
+	unsent.change(mine, (kept) => {
+		if (kept.reads.get(point.conversationId) !== point) {
+			return kept;
+		}
+		const reads = new Map(kept.reads);
+		reads.delete(point.conversationId);
+		return { ...kept, reads };
+	});
+
+/** What they are writing in a chat. Not a hook: only the field shows it, a key at a time. */
+export const draftIn = (conversationId: string): Draft =>
+	unsent.now().drafts.get(conversationId) ?? NO_DRAFT;
+
+/** The blocked message they are editing in a chat, if any. */
+export const useEditingIn = (conversationId: string) =>
+	unsent.use(({ drafts }) => drafts.get(conversationId)?.editing);
+
+export const changeDraft = (
+	mine: number,
+	conversationId: string,
+	next: (draft: Draft) => Draft
+) =>
+	unsent.change(mine, (kept) => {
+		const drafts = new Map(kept.drafts);
+		const draft = next(drafts.get(conversationId) ?? NO_DRAFT);
+		if (isEmpty(draft)) {
+			drafts.delete(conversationId);
+		} else {
+			drafts.set(conversationId, draft);
+		}
+		return { ...kept, drafts };
+	});

@@ -34,13 +34,15 @@ export function internetOf(net: NetReading): Internet {
 
 export interface ConnectionFlags {
 	cantReachXolace: boolean;
+	/** As far as the phone knows this moment, without the grace the other two have. */
+	connected: boolean;
 	offline: boolean;
 }
 
 /** The flags as one answer, for copy that names the cause: "offline" only when the device is. */
 export type Reach = "reachable" | "offline" | "cant_reach";
 
-export function reachOf(flags: ConnectionFlags): Reach {
+export function reachOf(flags: Omit<ConnectionFlags, "connected">): Reach {
 	if (flags.offline) {
 		return "offline";
 	}
@@ -74,6 +76,7 @@ function graceWatch(isForeground: () => boolean, onHeld: () => void) {
 	};
 	return {
 		heldDown: () => held,
+		isDown: () => down,
 		pause,
 		restart,
 		setDown(isDown: boolean) {
@@ -89,25 +92,32 @@ export interface ConnectionModel {
 	flags: () => ConnectionFlags;
 	send: (event: ConnectionEvent) => void;
 	stop: () => void;
-	/** Called when either flag changes, never for an event that leaves both as they were. */
+	/** Called when a flag changes, never for an event that leaves them all as they were. */
 	subscribe: (listener: () => void) => () => void;
 }
 
 /**
- * Two flags from the connection events. offline: the internet has been gone for the grace.
+ * The flags from the connection events. offline: the internet has been gone for the grace.
  * Can't reach Xolace: Convex's socket has been down for the grace, or the device is offline.
+ * connected: neither is down, whatever the grace.
  */
 export function createConnectionModel(start: ConnectionStart): ConnectionModel {
 	let { foreground } = start;
 	const listeners = new Set<() => void>();
 	const read = (): ConnectionFlags => ({
 		cantReachXolace: socket.heldDown() || internet.heldDown(),
+		connected: !(socket.isDown() || internet.isDown()),
 		offline: internet.heldDown(),
 	});
-	let last: ConnectionFlags = { cantReachXolace: false, offline: false };
+	let last: ConnectionFlags = {
+		cantReachXolace: false,
+		connected: start.socketConnected && start.internet !== "offline",
+		offline: false,
+	};
 	const settle = () => {
 		const next = read();
 		if (
+			next.connected === last.connected &&
 			next.offline === last.offline &&
 			next.cantReachXolace === last.cantReachXolace
 		) {

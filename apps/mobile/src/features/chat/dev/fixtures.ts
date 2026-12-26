@@ -1,5 +1,6 @@
 import type { Id } from "@xolace/backend/dataModel";
 import type { TimelineItem } from "../item-text";
+import type { Draft } from "../outbox/drafts";
 import type { Outgoing } from "../thread/outgoing";
 
 const CONVERSATION = "conversation" as Id<"chat_conversations">;
@@ -62,6 +63,7 @@ export const card = (
 	createdAt = beside.createdAt
 ): TimelineItem =>
 	item(beside.place, {
+		besideAt: beside.createdAt,
 		card: shown,
 		createdAt,
 		fallbackText: "A card from Xolace",
@@ -169,10 +171,11 @@ const refused = (
 	refusal: { reason },
 });
 
-/** The first between two of `MESSAGES`, the second after them all. */
+/** The first between two of `MESSAGES`, the others after them all. The last waited a day. */
 export const NOT_SENT: Outgoing[] = [
-	refused(2.5, "Sorry, one more thing.", "rate_limited"),
+	refused(2.5, "Sorry, one more thing.", "ended"),
 	refused(3.5, "I wrote it all out, from the start of the week.", "too_long"),
+	refused(4.5, "Are you around tomorrow?", "expired"),
 ];
 
 /** One the check blocked, then one it hasn't decided on. */
@@ -193,6 +196,13 @@ export const CHECKED: TimelineItem[] = [
 	},
 	...MESSAGES,
 ];
+export const EDITED = "item-4" as Id<"chat_items">;
+/** The blocked one in the field, with their own words behind it. */
+export const EDITING: Draft = {
+	editing: EDITED,
+	edits: { [EDITED]: "You can find me here" },
+	own: "I was going to say",
+};
 
 const HEADER = {
 	conversationId: CONVERSATION,

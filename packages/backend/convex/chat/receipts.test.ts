@@ -29,7 +29,7 @@ async function write(who: SeededUser, { conversationId }: Chat) {
 }
 
 const release = ({ root }: Chat, itemId: Id<"chat_items">) =>
-	root.run((ctx) => releaseMessage(ctx, itemId, 0));
+	root.run((ctx) => releaseMessage(ctx, itemId, Date.now()));
 
 async function say(who: SeededUser, chat: Chat) {
 	const itemId = await write(who, chat);
@@ -40,8 +40,14 @@ async function say(who: SeededUser, chat: Chat) {
 const read = (
 	who: SeededUser,
 	{ conversationId }: Chat,
-	throughItemId: Id<"chat_items">
-) => who.t.mutation(api.chat.reads.markRead, { conversationId, throughItemId });
+	throughItemId: Id<"chat_items">,
+	late?: { queued: boolean }
+) =>
+	who.t.mutation(api.chat.reads.markRead, {
+		conversationId,
+		throughItemId,
+		...late,
+	});
 
 const setReceipts = (who: SeededUser, on: boolean) =>
 	who.t.mutation(api.chat.settings.setReadReceipts, { on });
@@ -72,9 +78,15 @@ async function readOf(who: SeededUser, chat: Chat) {
 }
 
 beforeEach(() => {
+	vi.useFakeTimers({ now: Date.UTC(2026, 11, 25, 12), toFake: ["Date"] });
 	vi.stubEnv("CHAT_V1_LIVE", "true");
-	return () => vi.unstubAllEnvs();
+	return () => {
+		vi.unstubAllEnvs();
+		vi.useRealTimers();
+	};
 });
+
+const aMinutePasses = () => vi.advanceTimersByTime(60_000);
 
 describe("read receipts", () => {
 	it("tell each person what the other has read, in the thread and the list", async () => {
@@ -203,5 +215,77 @@ describe("read receipts", () => {
 		expect(await setting()).toEqual({ readReceipts: false });
 		await setReceipts(seeker, true);
 		expect(await setting()).toEqual({ readReceipts: true });
+	});
+});
+
+/** Read with no connection, so the server hears of it later. */
+describe("a read that waited on the phone", () => {
+	const LATE = { queued: true };
+	const EITHER = [
+		["the reader", "xolacer"],
+		["the author", "seeker"],
+	] as const;
+
+	it("is told when both had receipts on all along", async () => {
+		const chat = await openChat();
+		const { seeker, xolacer } = chat;
+		await setReceipts(xolacer, false);
+		aMinutePasses();
+		await setReceipts(xolacer, true);
+		aMinutePasses();
+		const mine = await say(seeker, chat);
+		aMinutePasses();
+		// Saying again that they are on isn't turning them on.
+		await setReceipts(xolacer, true);
+		await read(xolacer, chat, mine, LATE);
+		expect(await readOf(seeker, chat)).toEqual([mine]);
+	});
+
+	it.each(EITHER)(
+		"isn't told when %s had them off as it was read, and on by the time it arrives",
+		async (_, off) => {
+			const chat = await openChat();
+			const { seeker, xolacer } = chat;
+			await setReceipts(chat[off], false);
+			aMinutePasses();
+			const mine = await say(seeker, chat);
+			aMinutePasses();
+			await setReceipts(chat[off], true);
+			aMinutePasses();
+			await read(xolacer, chat, mine, LATE);
+			expect(await readOf(seeker, chat)).toEqual([]);
+			expect((await seenBy(xolacer, chat)).row?.unread).toBe(0);
+
+			// They have the chat in front of them again.
+			await read(xolacer, chat, mine);
+			expect(await readOf(seeker, chat)).toEqual([mine]);
+		}
+	);
+
+	it.each(EITHER)(
+		"isn't told when %s turned them off before it arrives, then or once they are on again",
+		async (_, off) => {
+			const chat = await openChat();
+			const { seeker, xolacer } = chat;
+			const mine = await say(seeker, chat);
+			aMinutePasses();
+			await setReceipts(chat[off], false);
+			await read(xolacer, chat, mine, LATE);
+			expect(await readOf(seeker, chat)).toEqual([]);
+			aMinutePasses();
+			await setReceipts(chat[off], true);
+			expect(await readOf(seeker, chat)).toEqual([]);
+		}
+	);
+
+	it("never moves back what was read since", async () => {
+		const chat = await openChat();
+		const { seeker, xolacer } = chat;
+		const first = await say(seeker, chat);
+		const second = await say(seeker, chat);
+		await read(xolacer, chat, second);
+		await read(xolacer, chat, first, LATE);
+		expect(await readOf(seeker, chat)).toEqual([second, first]);
+		expect((await seenBy(xolacer, chat)).row?.unread).toBe(0);
 	});
 });

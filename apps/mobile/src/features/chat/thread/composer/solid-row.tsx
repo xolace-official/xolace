@@ -14,6 +14,7 @@ import { SolidPill } from "../solid-pill";
 import type { Change } from "./change";
 import type { ComposerRowProps } from "./composer-row-props";
 import { plainDraft } from "./draft";
+import type { Heard } from "./swap";
 
 /** About six lines. */
 const TALLEST = 150;
@@ -24,25 +25,29 @@ export function SolidRow({
 	field,
 	onChange,
 	onSend,
+	starts,
 }: ComposerRowProps) {
 	const muted = useTokenColor("muted");
 	const onAccent = useTokenColor("accent-foreground");
 	const faces = useThemeFaces();
 	// React Native drops a value that a key press overtook, then tries it again on that key's
 	// change. So this can lag fast typing, but what gets sent never comes from here.
-	const [value, setValue] = useState("");
+	const [value, setValue] = useState(starts.text);
 	// React Native measures the field before it takes in text set from here, and only a second
 	// layout corrects its height. The changed limit asks for one; typed text doesn't need it.
-	const [measured, setMeasured] = useState("");
+	const [measured, setMeasured] = useState(starts.text);
 	const maxHeight = measured === value ? TALLEST : TALLEST + 1;
 	// biome-ignore lint/plugin/no-unreasoned-effect: the second layout can only follow the first commit.
 	useLayoutEffect(() => setMeasured(value), [value]);
-	const [draft] = useState(() => plainDraft(Platform.OS === "ios"));
+	const [draft] = useState(() => plainDraft(Platform.OS === "ios", starts));
 	const liftedAt = useRef(0);
 	const input = useRef<TextInputInstance | null>(null);
-	const show = (text: string) => {
+	const show = ({ key, late, text }: Heard) => {
 		setValue(text);
-		onChange(text);
+		onChange(text, key);
+		if (late) {
+			onChange(late.text, late.key);
+		}
 	};
 	const change = (made: Change) => {
 		show(draft.changed(made));
@@ -50,10 +55,10 @@ export function SolidRow({
 	};
 	useImperativeHandle(field, () => ({
 		focus: () => input.current?.focus(),
-		putBack: (message) => show(draft.putBack(message)),
+		show: (text, whose, keep) => show(draft.show(text, whose, keep)),
 		takeOut: () => {
 			const message = draft.takeOut(liftedAt.current);
-			show("");
+			show(draft.holds());
 			return message;
 		},
 	}));
