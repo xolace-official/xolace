@@ -17,9 +17,10 @@ export interface CachedChat {
 	whole: boolean;
 }
 
-/** What is kept of one person's chats, by conversation. */
+/** What is kept of one person's chats. */
 export interface CachedChats {
-	chats: Record<string, CachedChat>;
+	/** By conversation. A map, as a link can ask for any id, "constructor" included. */
+	chats: ReadonlyMap<string, CachedChat>;
 	/** Undefined until the server has given it once. */
 	inbox?: InboxRow[];
 }
@@ -40,11 +41,11 @@ export const keptThread = (thread: Thread): Thread => ({
 /** The chats to keep of these: the last opened, and only those the inbox lists, once it is known. */
 export function stillKept({ chats, inbox }: CachedChats): CachedChats {
 	const listed = inbox && new Set<string>(inbox.map(idOf));
-	const kept = Object.entries(chats)
+	const kept = [...chats]
 		.filter(([id]) => listed?.has(id) ?? true)
 		.sort(([, a], [, b]) => b.openedAt - a.openedAt)
 		.slice(0, CHATS);
-	return { chats: Object.fromEntries(kept), inbox };
+	return { chats: new Map(kept), inbox };
 }
 
 export const idOf = (chat: { conversationId: string }) => chat.conversationId;

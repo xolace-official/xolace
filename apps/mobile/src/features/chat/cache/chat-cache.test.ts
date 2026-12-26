@@ -16,10 +16,16 @@ interface FakeFile {
 }
 
 const phone = vi.hoisted(() => ({
+	/** When the key store gives the key out. */
+	accessible: undefined as string | undefined,
+	/** The app's open database connections. */
+	connections: new Set<unknown>(),
 	files: new Map<string, unknown>(),
-	/** The file stays, as when something still has it open. */
+	/** The file stays, though nothing has it open. */
 	keepsFiles: false,
 	markRead: vi.fn(),
+	/** Databases wait here to open while it is set. */
+	opening: null as Array<() => void> | null,
 	os: "ios",
 	report: vi.fn(),
 	secure: new Map<string, string>(),
@@ -117,12 +123,19 @@ vi.mock("convex/react", async () => {
 			getFunctionName(mutation).endsWith(":markRead")
 				? phone.markRead
 				: vi.fn(),
-		usePaginatedQuery: (query: unknown, args: unknown) => {
+		usePaginatedQuery: (
+			query: unknown,
+			args: unknown,
+			{ initialNumItems }: { initialNumItems: number }
+		) => {
 			const page = useAnswer(
 				query,
 				args === "skip"
 					? args
-					: { ...(args as object), paginationOpts: { numItems: 50 } }
+					: {
+							...(args as object),
+							paginationOpts: { numItems: initialNumItems },
+						}
 			);
 			return {
 				loadMore: vi.fn(),
@@ -139,31 +152,57 @@ vi.mock("convex/react", async () => {
 	};
 });
 
+const KEYED = /^PRAGMA key = "x'[0-9a-f]{64}'"$/;
+
 vi.mock("expo-sqlite", () => ({
 	defaultDatabaseDirectory: "/SQLite",
 	deleteDatabaseAsync: (name: string) => {
-		if (phone.keepsFiles || !phone.files.delete(name)) {
+		// Neither platform deletes a database that is still open.
+		if (
+			phone.connections.size > 0 ||
+			phone.keepsFiles ||
+			!phone.files.delete(name)
+		) {
 			return Promise.reject(new Error("E_SQLITE_DELETE_DATABASE"));
 		}
 		return Promise.resolve();
 	},
-	openDatabaseAsync: (name: string) => {
+	openDatabaseAsync: async (name: string) => {
+		await new Promise<void>((resolve) => {
+			if (phone.opening) {
+				phone.opening.push(resolve);
+			} else {
+				resolve();
+			}
+		});
 		const file = (phone.files.get(name) ?? {
 			sql: new DatabaseSync(":memory:"),
 		}) as FakeFile;
 		phone.files.set(name, file);
 		let key: string | undefined;
+		const connection = {};
+		phone.connections.add(connection);
 		const unlocked = () => {
+			if (!phone.connections.has(connection)) {
+				throw new Error("the database is closed");
+			}
+			// SQLCipher would go on in the clear.
+			if (!key) {
+				throw new Error("the database was used before it had its key");
+			}
 			file.key ??= key;
 			if (file.key !== key) {
 				throw new Error("file is not a database");
 			}
 			return file.sql;
 		};
-		return Promise.resolve({
-			closeAsync: () => Promise.resolve(),
+		return {
+			closeAsync: () => {
+				phone.connections.delete(connection);
+				return Promise.resolve();
+			},
 			execAsync: async (sql: string) => {
-				if (sql.startsWith("PRAGMA key")) {
+				if (KEYED.test(sql)) {
 					key = sql;
 				} else {
 					await unlocked().exec(sql);
@@ -180,11 +219,11 @@ vi.mock("expo-sqlite", () => ({
 				await unlocked()
 					.prepare(sql)
 					.run(...values),
-		});
+		};
 	},
 }));
 vi.mock("expo-secure-store", () => ({
-	AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY: 1,
+	AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY: "once unlocked, on this phone only",
 	deleteItemAsync: (name: string) => {
 		phone.secure.delete(name);
 		return Promise.resolve();
@@ -193,8 +232,13 @@ vi.mock("expo-secure-store", () => ({
 		phone.secureLocked
 			? Promise.reject(new Error("Interaction is not allowed"))
 			: Promise.resolve(phone.secure.get(name) ?? null),
-	setItemAsync: (name: string, value: string) => {
+	setItemAsync: (
+		name: string,
+		value: string,
+		options?: { keychainAccessible?: string }
+	) => {
 		phone.secure.set(name, value);
+		phone.accessible = options?.keychainAccessible;
 		return Promise.resolve();
 	},
 }));
@@ -253,6 +297,8 @@ const settle = () =>
 /** Starts the app for this person, or signed out. Files and keys are as the last run left them. */
 async function launch(userId: string | null) {
 	vi.resetModules();
+	// What the last run had open closed with it.
+	phone.connections.clear();
 	const { useChatLocalData } = await import("./use-chat-local-data");
 	const { useCatchUp } = await import("./use-catch-up");
 	const { useChatList } = await import("../list/use-chat-list");
@@ -260,10 +306,9 @@ async function launch(userId: string | null) {
 
 	const root = renderHook(useChatLocalData, userId);
 	onTestFinished(root.unmount);
-	const host = userId === null ? null : renderHook(() => useCatchUp(), null);
-	if (host) {
-		onTestFinished(host.unmount);
-	}
+	const mountHost = () => renderHook(() => useCatchUp(), null);
+	let host = userId === null ? null : mountHost();
+	onTestFinished(() => host?.unmount());
 	await settle();
 	const mounted = async <R>(hook: () => R) => {
 		const screen = renderHook(hook, null);
@@ -274,6 +319,12 @@ async function launch(userId: string | null) {
 	return {
 		connect: async () => (await mounted(useChatList)).result().state,
 		open: (id: string) => mounted(() => useThread(id)),
+		/** The server has taken a new session's token: the root gate mounts everything anew. */
+		reopened: async () => {
+			host?.unmount();
+			host = mountHost();
+			await settle();
+		},
 		signedInAs: async (next: string | null) => {
 			root.rerender(next);
 			await settle();
@@ -335,7 +386,10 @@ beforeEach(() => {
 	vi.resetAllMocks();
 	phone.files.clear();
 	phone.secure.clear();
+	phone.accessible = undefined;
+	phone.connections.clear();
 	phone.keepsFiles = false;
+	phone.opening = null;
 	phone.secureLocked = false;
 	phone.sqlcipher = true;
 	phone.os = "ios";
@@ -419,6 +473,17 @@ describe("offline", () => {
 		expect(await textsIn(app, "c2")).toEqual(["text 2"]);
 		expect(await textsIn(app, "c21")).toEqual(["text 21"]);
 	});
+});
+
+describe("opening a chat", () => {
+	it.each(["constructor", "toString", "__proto__"])(
+		"by a link that says %s finds no chat, with or without a connection",
+		async (linkId) => {
+			await openedRiver();
+			expect(await textsIn(await launch(ME), linkId)).toBe("gone");
+			expect(await textsIn(await offlineAs(ME), linkId)).toBe("loading");
+		}
+	);
 });
 
 describe("catching up", () => {
@@ -562,11 +627,32 @@ describe("the wipe", () => {
 
 	it("comes before someone else's chats, with no sign-out between", async () => {
 		const app = await openedRiver();
-		server.online = false;
 		await app.signedInAs(SOMEONE_ELSE);
+		// Until the server takes the new token, Convex still gives the last person's answers.
+		arrives("river", "For your eyes only");
+		await app.update();
+		server.online = false;
 		expect(await namesIn(app)).toBe("loading");
 		expect(await textsIn(app, "river")).toBe("loading");
+		const next = await launch(SOMEONE_ELSE);
+		expect(await namesIn(next)).toBe("loading");
+		expect(await textsIn(next, "river")).toBe("loading");
 		expect(await namesIn(await launch(ME))).toBe("loading");
+	});
+
+	it("reaches chats that were still being read from the phone", async () => {
+		await openedRiver();
+		server.online = false;
+		phone.opening = [];
+		const app = await launch(ME);
+		await app.signedInAs(null);
+		for (const open of phone.opening) {
+			open();
+		}
+		await settle();
+		expect(await namesIn(app)).toBe("loading");
+		expect(await textsIn(app, "river")).toBe("loading");
+		expect(leftBehind()).toEqual([]);
 	});
 
 	it.each([
@@ -581,13 +667,20 @@ describe("the wipe", () => {
 		expect(await namesIn(await launch(ME))).toBe("loading");
 	});
 
-	it("keeps the next person's own chats", async () => {
+	it.each([
+		["after a sign-out", [null, SOMEONE_ELSE]],
+		["with no sign-out between", [SOMEONE_ELSE]],
+	])("keeps the next person's own chats, %s", async (_, sessions) => {
 		const app = await openedRiver();
-		await app.signedInAs(null);
-		await app.signedInAs(SOMEONE_ELSE);
+		for (const session of sessions) {
+			// biome-ignore lint/performance/noAwaitInLoops: one session after another.
+			await app.signedInAs(session);
+		}
 		chats = { wren: chat("wren", "Wren", "Welcome.") };
+		await app.reopened();
 		await textsIn(app, "wren");
 		const offline = await offlineAs(SOMEONE_ELSE);
+		expect(await namesIn(offline)).toEqual(["Wren"]);
 		expect(await textsIn(offline, "wren")).toEqual(["Welcome."]);
 		expect(await textsIn(offline, "river")).toBe("loading");
 	});
@@ -630,6 +723,20 @@ describe("the wipe", () => {
 	});
 });
 
+describe("the key", () => {
+	it("is new for each database, and never leaves this phone", async () => {
+		const keyOf = () => (phone.files.get("chat.db") as FakeFile).key;
+		const app = await openedRiver();
+		const first = keyOf();
+		expect(first).toMatch(KEYED);
+		expect(phone.accessible).toBe("once unlocked, on this phone only");
+		await app.signedInAs(null);
+		await openedRiver();
+		expect(keyOf()).toMatch(KEYED);
+		expect(keyOf()).not.toBe(first);
+	});
+});
+
 describe("a database that can't be used", () => {
 	it.each<[string, () => void]>([
 		["has lost its key", () => phone.secure.clear()],
@@ -652,6 +759,8 @@ describe("a database that can't be used", () => {
 		breaks();
 		server.online = false;
 		expect(await namesIn(await launch(ME))).toBe("loading");
+		// Made anew at once, not at the next start.
+		expect(phone.report).not.toHaveBeenCalled();
 		server.online = true;
 		await openedRiver();
 		const app = await offlineAs(ME);

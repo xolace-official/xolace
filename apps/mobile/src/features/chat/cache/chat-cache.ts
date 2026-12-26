@@ -22,7 +22,7 @@ import {
  * read it from memory; the encrypted database (`chat-db.ts`) only fills it as the app starts, and
  * follows it. Without the database it still works, for as long as the app runs.
  */
-const EMPTY: CachedChats = { chats: {}, inbox: undefined };
+const EMPTY: CachedChats = { chats: new Map(), inbox: undefined };
 const useCache = create<CachedChats>(() => EMPTY);
 
 /** Whose chats these are. Undefined until Clerk has said who is signed in. */
@@ -38,11 +38,15 @@ let settled: Promise<void> = Promise.resolve();
 
 export const useCachedInbox = () => useCache((cache) => cache.inbox);
 export const useCachedChat = (conversationId: string) =>
-	useCache((cache): CachedChat | undefined => cache.chats[conversationId]);
+	useCache((cache) => cache.chats.get(conversationId));
 /** The chats kept, once those of earlier runs have been read. */
 export const keptChats = () => settled.then(() => useCache.getState().chats);
 
-/** What a screen or a request writes under: the person it started with. */
+/**
+ * What a screen or a request writes under: the person it started with, for as long as it is
+ * mounted. It must not follow a change of person: until the server takes the new session's token,
+ * Convex still gives the last person's answers. The root gate mounts everything anew after that.
+ */
 export function useChatGeneration(): number {
 	const [mine] = useState(() => generation);
 	return mine;
@@ -99,7 +103,7 @@ export function keepChat(mine: number, chat: Omit<CachedChat, "openedAt">) {
 /** Another answer for a chat that is kept, unless a newer one came first. */
 export function replaceChat(mine: number, chat: Omit<CachedChat, "openedAt">) {
 	change(mine, (cache) => {
-		const now = cache.chats[idOf(chat.thread)];
+		const now = cache.chats.get(idOf(chat.thread));
 		return now && now.thread.revision <= chat.thread.revision
 			? put(cache, { ...chat, openedAt: now.openedAt })
 			: cache;
@@ -113,15 +117,12 @@ export function emptyChatCache(mine: number) {
 
 const put = (cache: CachedChats, chat: CachedChat): CachedChats => ({
 	...cache,
-	chats: {
-		...cache.chats,
-		[idOf(chat.thread)]: {
-			...chat,
-			items: chat.items.slice(0, WINDOW),
-			thread: keptThread(chat.thread),
-			whole: chat.whole && chat.items.length <= WINDOW,
-		},
-	},
+	chats: new Map(cache.chats).set(idOf(chat.thread), {
+		...chat,
+		items: chat.items.slice(0, WINDOW),
+		thread: keptThread(chat.thread),
+		whole: chat.whole && chat.items.length <= WINDOW,
+	}),
 });
 
 function change(mine: number, next: Change) {

@@ -145,7 +145,7 @@ async function readCache(db: SQLiteDatabase): Promise<CachedChats> {
 		"SELECT conversation_id, chat FROM cached_chats"
 	);
 	return {
-		chats: Object.fromEntries(
+		chats: new Map(
 			chats.map(({ chat, conversation_id }) => [
 				conversation_id,
 				JSON.parse(chat),
@@ -168,9 +168,9 @@ export async function writeCache(
 				)
 			: db.runAsync("DELETE FROM cached_inbox"));
 	}
-	const gone = Object.keys(before.chats).filter((id) => !after.chats[id]);
-	const changed = Object.entries(after.chats).filter(
-		([id, chat]) => chat !== before.chats[id]
+	const gone = [...before.chats.keys()].filter((id) => !after.chats.has(id));
+	const changed = [...after.chats].filter(
+		([id, chat]) => chat !== before.chats.get(id)
 	);
 	await Promise.all([
 		...gone.map((id) =>

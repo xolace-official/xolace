@@ -58,7 +58,7 @@ async function catchUp(
 	// By then the open thread, which hears of it as this does, has kept its own copy.
 	const kept = await keptChats();
 	const behind = inbox.filter((row) => {
-		const chat = kept[row.conversationId];
+		const chat = kept.get(row.conversationId);
 		return chat && isBehind(chat, row);
 	});
 	await Promise.allSettled(
