@@ -30,7 +30,11 @@ export function useActs(saved = false) {
 	// Not at once: reading it again needs `readThrough`, which only the server's answer has.
 	const markUnread = useMutation(api.chat.reads.markUnread);
 
-	const ask = (what: Exclude<Act, "read">, id: ChatRow["id"], by: string) => {
+	const ask = (
+		what: Exclude<Act, "read" | "unmark">,
+		id: ChatRow["id"],
+		by: string
+	) => {
 		const chat = { clerkUserId: by, conversationId: id };
 		switch (what) {
 			case "archive":
@@ -54,7 +58,11 @@ export function useActs(saved = false) {
 		if (!by) {
 			return;
 		}
-		if (what === "read") {
+		if (!canDo(what, connected)) {
+			toast(NEEDS_CONNECTION);
+			return;
+		}
+		if (what === "read" || what === "unmark") {
 			// As opening it does, so the same goes for what the other person is told.
 			if (readThrough) {
 				keepRead(mine, {
@@ -63,10 +71,6 @@ export function useActs(saved = false) {
 					queued: !connected,
 				});
 			}
-			return;
-		}
-		if (!canDo(what, connected)) {
-			toast(NEEDS_CONNECTION);
 			return;
 		}
 		if (what === "unread") {

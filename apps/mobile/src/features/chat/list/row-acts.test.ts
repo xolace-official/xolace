@@ -1,6 +1,6 @@
 /** What someone does with a chat from its row, with and without a connection. */
 import { beforeEach, expect, it } from "vitest";
-import type { Act } from "../acts/acts";
+import { type Act, readAct } from "../acts/acts";
 import {
 	arrives,
 	launch,
@@ -128,4 +128,18 @@ it("stays unread by hand when the read before it fails after all", async () => {
 	screen.rerender(null);
 	expect(riverIn(screen).unread).toBeDefined();
 	expect(told()).toHaveLength(1);
+});
+
+it("leaves one marked unread by hand as it is offline: a read from then wouldn't undo it", async () => {
+	server.unread = {};
+	server.marked = ["river"];
+	const app = await launch(ME);
+	const screen = await app.inConnect();
+	server.online = false;
+	screen.rerender(null);
+	await onRiver(screen, readAct(riverIn(screen)));
+	expect(riverIn(screen).unread).toBeDefined();
+	await app.comesBack(screen);
+	await onRiver(screen, readAct(riverIn(screen)));
+	expect(told()).toEqual([{ ...READ, queued: false }]);
 });

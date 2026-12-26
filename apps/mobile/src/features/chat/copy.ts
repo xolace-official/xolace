@@ -14,6 +14,7 @@ export const COPY = {
 		},
 		read: "Mark as read",
 		unarchive: "Unarchive",
+		unmark: "Mark as read",
 		unmute: "Unmute",
 		unread: "Mark as unread",
 		/** On its own: in Android's menu, and to a screen reader. */

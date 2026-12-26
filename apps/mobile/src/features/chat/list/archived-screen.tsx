@@ -1,6 +1,7 @@
 import { LegendList } from "@legendapp/list/react-native";
 import { EmptyState } from "@/components/shared/empty-state";
 import { useMiniPlayerInset } from "@/lib/now-playing/now-playing-store";
+import { offered } from "../acts/acts";
 import { COPY } from "../copy";
 import { Holding } from "../holding";
 import { useArchivedScreen } from "./archived-data";
@@ -18,7 +19,7 @@ export function ArchivedScreen() {
 	const player = useMiniPlayerInset();
 	const ready = state.phase === "ready";
 	const rows = ready ? state.rows : NONE;
-	const openRow = useOpenRow(rows.map(keyOf).join());
+	const openRow = useOpenRow(rows.map(offered).join());
 	if (state.phase === "holding") {
 		return <Holding onHelp={actions.openHelp} />;
 	}

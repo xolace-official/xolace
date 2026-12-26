@@ -8,18 +8,21 @@ export interface OpenRow {
 	opened: (row: SwipeableMethods) => void;
 }
 
-/** `order`: the chats as they stand. Its buttons must not move under a finger about to tap one. */
-export function useOpenRow(order: string): OpenRow {
+/**
+ * `rows`: the chats as they stand, and what their buttons do. Neither may change under a finger
+ * about to tap one.
+ */
+export function useOpenRow(rows: string): OpenRow {
 	const open = useRef<SwipeableMethods | null>(null);
-	const last = useRef(order);
-	// biome-ignore lint/plugin/no-unreasoned-effect: shuts the native row that is open once the chats change places.
+	const last = useRef(rows);
+	// biome-ignore lint/plugin/no-unreasoned-effect: shuts the native row that is open once the chats or their buttons change.
 	useEffect(() => {
-		if (last.current !== order) {
-			last.current = order;
+		if (last.current !== rows) {
+			last.current = rows;
 			open.current?.close();
 			open.current = null;
 		}
-	}, [order]);
+	}, [rows]);
 	return {
 		close: () => {
 			open.current?.close();

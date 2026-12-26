@@ -5,6 +5,7 @@ import { EmptyState } from "@/components/shared/empty-state";
 import { PressScale } from "@/components/shared/press-scale";
 import { useClaimOfflineMessage } from "@/lib/connection/use-offline-claim";
 import { useMiniPlayerInset } from "@/lib/now-playing/now-playing-store";
+import { offered } from "../acts/acts";
 import { COPY } from "../copy";
 import { ArchivedRow } from "./archived-row";
 import { ChatItem } from "./chat-item";
@@ -51,7 +52,7 @@ export function Chats({
 		query,
 	});
 	const newest = rows[0]?.id;
-	const openRow = useOpenRow(rows.map(keyOf).join());
+	const openRow = useOpenRow(rows.map(offered).join());
 	return (
 		// No view around the list: iOS collapses the large title only for a scroll view that comes
 		// first on the screen.

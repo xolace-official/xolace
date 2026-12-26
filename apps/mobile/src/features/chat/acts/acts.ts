@@ -13,6 +13,8 @@ export type Act =
 	| "archive"
 	| "read"
 	| "unarchive"
+	/** Reads one that is unread only because they marked it so. */
+	| "unmark"
 	| "unmute"
 	| "unread";
 
@@ -25,13 +27,20 @@ export interface ActsOn {
 
 export const archiveAct = ({ archived }: Pick<ActsOn, "archived">) =>
 	archived ? "unarchive" : "archive";
-export const readAct = ({ unread }: NonNullable<ActsOn["reading"]>) =>
-	unread ? "read" : "unread";
+export function readAct({ unread }: NonNullable<ActsOn["reading"]>) {
+	if (!unread) {
+		return "unread";
+	}
+	return unread.count ? "read" : "unmark";
+}
 /** The button's, which has no room to ask for how long. */
 export const muteAct = ({ muted }: Pick<ActsOn, "muted">) =>
 	muted ? "unmute" : "always";
 
-/** Reading waits for a connection as it does in the thread. The rest is the server's to do. */
+/**
+ * Reading waits for a connection as it does in the thread. The rest is the server's to do, a mark
+ * by hand too: a read it hears of later may be from before the mark, so it wouldn't take it away.
+ */
 export const canDo = (act: Act, connected: boolean) =>
 	connected || act === "read";
 
@@ -62,9 +71,13 @@ export const ACT_ICON = {
 	archive: { android: "archive", ios: "archivebox" },
 	read: { android: "mark_chat_read", ios: "message" },
 	unarchive: { android: "unarchive", ios: "tray.and.arrow.up" },
+	unmark: { android: "mark_chat_read", ios: "message" },
 	unmute: { android: "notifications", ios: "bell" },
 	unread: { android: "mark_chat_unread", ios: "message.badge" },
 } as const;
+/** What a row's buttons are and do, to tell when they change. */
+export const offered = (row: { id: string } & ActsOn & { unread?: Unread }) =>
+	[row.id, readAct(row), muteAct(row)].join(" ");
 /** Beside the name of a muted chat. */
 export const MUTED_ICON = {
 	android: "notifications_off",

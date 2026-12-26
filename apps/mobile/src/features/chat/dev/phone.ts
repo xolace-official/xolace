@@ -71,6 +71,8 @@ const server = vi.hoisted(() => ({
 	live: true,
 	/** Takes a message, but its answer never gets back. */
 	losesAnswers: false,
+	/** The chats marked unread by hand. */
+	marked: [] as string[],
 	online: true,
 	/** Refuses a message by throwing. */
 	refuse: undefined as ((sent: Sent) => void) | undefined,
@@ -110,9 +112,12 @@ function answer(query: unknown, args: unknown) {
 				lastItem: items[0] ?? null,
 				lastItemAt: items[0]?.createdAt ?? 0,
 				lastItemRead: true,
-				readThrough: server.unread[thread.conversationId]
-					? { itemId: items[0]?.itemId, ordinal: items[0]?.ordinal }
-					: undefined,
+				markedUnread: server.marked.includes(thread.conversationId),
+				readThrough:
+					server.unread[thread.conversationId] ||
+					server.marked.includes(thread.conversationId)
+						? { itemId: items[0]?.itemId, ordinal: items[0]?.ordinal }
+						: undefined,
 				revision: thread.revision,
 				unread: server.unread[thread.conversationId] ?? 0,
 			}));
@@ -631,6 +636,7 @@ beforeEach(() => {
 	server.given = [];
 	server.losesAnswers = false;
 	server.refuse = undefined;
+	server.marked = [];
 	server.unread = {};
 	server.waiting = [];
 	server.asked = [];

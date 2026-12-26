@@ -29,6 +29,7 @@ const FILL: Record<IconAct, string> = {
 	archive: "bg-ember",
 	read: "bg-accent",
 	unarchive: "bg-ember",
+	unmark: "bg-accent",
 	unmute: "bg-muted",
 	unread: "bg-accent",
 };
