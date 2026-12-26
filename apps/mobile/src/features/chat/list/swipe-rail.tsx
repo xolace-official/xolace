@@ -55,35 +55,14 @@ interface Props {
  * own actions.
  */
 export function Rail(props: Props) {
+	const { onArm, pulls, side, translation } = props;
 	const width = props.acts.length * SLOT + PADDING;
-	return (
-		<View
-			accessibilityElementsHidden
-			className="flex-row items-center px-1"
-			importantForAccessibility="no-hide-descendants"
-			style={{ width }}
-		>
-			{props.shown ? <Buttons {...props} width={width} /> : null}
-		</View>
-	);
-}
-
-function Buttons({
-	acts,
-	connected,
-	onArm,
-	onPress,
-	progress,
-	pulls,
-	side,
-	translation,
-	width,
-}: Props & { width: number }) {
 	const screen = useWindowDimensions().width;
 	const reduced = useEffectiveReducedMotion();
 	const armAt = Math.max(screen * PULL.share, width + PULL.past);
 	const armed = useSharedValue(0);
 	const out = side === "trailing" ? -1 : 1;
+	// Here and not with the buttons: on a slow phone those can come after a quick pull is over.
 	useAnimatedReaction(
 		() => pulls && translation.get() * out > armAt,
 		(now, before) => {
@@ -93,6 +72,31 @@ function Buttons({
 			}
 		}
 	);
+	return (
+		<View
+			accessibilityElementsHidden
+			className="flex-row items-center px-1"
+			importantForAccessibility="no-hide-descendants"
+			style={{ width }}
+		>
+			{props.shown ? (
+				<Buttons {...props} armed={armed} out={out} width={width} />
+			) : null}
+		</View>
+	);
+}
+
+function Buttons({
+	acts,
+	armed,
+	connected,
+	onPress,
+	out,
+	progress,
+	side,
+	translation,
+	width,
+}: Props & { armed: SharedValue<number>; out: 1 | -1; width: number }) {
 	const grow = useAnimatedStyle(() => {
 		const p = progress.get();
 		return {
