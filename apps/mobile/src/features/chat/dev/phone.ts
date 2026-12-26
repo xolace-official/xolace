@@ -25,7 +25,11 @@ const phone = vi.hoisted(() => ({
 	keepsFiles: false,
 	markRead: vi.fn(),
 	/** Convex can lose its connection some time before the phone sees it. */
-	noticesOffline: true,
+	/**
+	 * What the phone knows of a lost connection: all of it, only that it isn't connected (the 3 s
+	 * before the app says so, which start over as the app comes back), or nothing yet.
+	 */
+	notices: "all" as "all" | "nothing" | "not connected",
 	/** Databases wait here to open while it is set. */
 	opening: null as Array<() => void> | null,
 	os: "ios",
@@ -340,8 +344,11 @@ vi.mock("@/components/shared/toast", () => ({ toast: vi.fn() }));
 vi.mock("@/lib/haptics", () => ({ tap: phone.tap }));
 vi.mock("@/lib/announce", () => ({ announce: vi.fn() }));
 vi.mock("@/lib/connection/use-connection", () => ({
-	useCantReachXolace: () => !server.online && phone.noticesOffline,
-	useOffline: () => !server.online && phone.noticesOffline,
+	useCantReachXolace: () => !server.online && phone.notices === "all",
+	useConnected: () =>
+		phone.notices === "nothing" ||
+		(server.online && phone.notices !== "not connected"),
+	useOffline: () => !server.online && phone.notices === "all",
 }));
 vi.mock("@/lib/convex/use-query-now", () => ({
 	MINUTE_MS: 60_000,
@@ -400,6 +407,7 @@ export async function launch(userId: string | null) {
 		/** Xolace can be reached again: Convex sends what it held, and the screens hear. */
 		comesBack: async (...screens: Array<{ rerender: (p: null) => void }>) => {
 			server.online = true;
+			phone.notices = "all";
 			for (const go of server.waiting.splice(0)) {
 				go();
 			}
@@ -487,7 +495,7 @@ beforeEach(() => {
 	phone.accessible = undefined;
 	phone.connections.clear();
 	phone.keepsFiles = false;
-	phone.noticesOffline = true;
+	phone.notices = "all";
 	phone.opening = null;
 	phone.secureLocked = false;
 	phone.sqlcipher = true;

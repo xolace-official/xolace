@@ -4,7 +4,7 @@ import { usePostHog } from "posthog-react-native";
 import { useEffect } from "react";
 import { create } from "zustand";
 import { announce } from "@/lib/announce";
-import { useCantReachXolace } from "@/lib/connection/use-connection";
+import { useConnected } from "@/lib/connection/use-connection";
 import { trackChat } from "../analytics";
 import { useCachedChats } from "../cache/chat-cache";
 import {
@@ -43,9 +43,9 @@ const hold = (key: string, until: number) =>
 
 /**
  * Sends what waits in the outbox, in order within each chat, for as long as someone is signed in.
- * Outside `(protected)` messages only wait. There is no second queue: while Xolace can't be
- * reached nothing is handed to Convex's client, which would keep it out of reach of the 24 hours,
- * and what it already has is waited for.
+ * Outside `(protected)` messages only wait. There is no second queue: while the phone isn't
+ * connected nothing is handed to Convex's client, which would keep it out of reach of the 24
+ * hours, and what it already has is waited for.
  */
 export function useOutbox(sends = true) {
 	const mine = useChatGeneration();
@@ -55,7 +55,7 @@ export function useOutbox(sends = true) {
 		api.chat.reads.status,
 		CHAT_V1_MOUNTED ? {} : "skip"
 	)?.live;
-	const cantReach = useCantReachXolace();
+	const connected = useConnected();
 	const opening = useChatsOpening();
 	const outbox = useOutboxMessages();
 	const chats = useCachedChats();
@@ -93,7 +93,7 @@ export function useOutbox(sends = true) {
 				return;
 			}
 			const due = [nextOld(aging)];
-			if (sends && live && !cantReach) {
+			if (sends && live && connected) {
 				for (const message of firsts) {
 					if (until(message) <= now) {
 						deliver(message, { mine, posthog, send });
@@ -110,8 +110,8 @@ export function useOutbox(sends = true) {
 		look();
 		return () => clearTimeout(timer);
 	}, [
-		cantReach,
 		chats,
+		connected,
 		held,
 		live,
 		mine,

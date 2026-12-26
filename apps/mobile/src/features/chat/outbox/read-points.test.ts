@@ -45,6 +45,25 @@ it("is told at once while Xolace can be reached, as read now", async () => {
 	expect(told()).toEqual([{ ...QUEUED, queued: false }]);
 });
 
+it("counts as read earlier before the app says it is offline, too", async () => {
+	const app = await launch(ME);
+	phone.notices = "not connected";
+	const thread = await app.open("river");
+	expect(phone.markRead).not.toHaveBeenCalled();
+	// They leave the chat before the connection is back.
+	thread.unmount();
+	await app.comesBack();
+	expect(told()).toEqual([QUEUED]);
+});
+
+it("tries again when the server fails without a reason", async () => {
+	phone.markRead.mockRejectedValueOnce(new Error("Server Error"));
+	await textsIn(await launch(ME), "river");
+	expect(told()).toHaveLength(1);
+	await pass(30_000);
+	expect(told()).toEqual([{ ...QUEUED, queued: false }, QUEUED]);
+});
+
 it("waits offline, through a restart, and is told as read earlier", async () => {
 	const offline = await offlineAs(ME);
 	expect(await unreadIn(offline, "River")).toBe("1");

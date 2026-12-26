@@ -1,7 +1,8 @@
 import { api } from "@xolace/backend/api";
 import { type ReactMutation, useMutation, useQuery } from "convex/react";
+import { ConvexError } from "convex/values";
 import { useEffect, useState } from "react";
-import { useCantReachXolace } from "@/lib/connection/use-connection";
+import { useConnected } from "@/lib/connection/use-connection";
 import {
 	ownerOf,
 	useChatGeneration,
@@ -27,7 +28,7 @@ export function useReadPoints() {
 		api.chat.reads.status,
 		CHAT_V1_MOUNTED ? {} : "skip"
 	)?.live;
-	const cantReach = useCantReachXolace();
+	const connected = useConnected();
 	const opening = useChatsOpening();
 	const points = useReadPointsKept();
 	const [pause, setPause] = useState(false);
@@ -38,19 +39,24 @@ export function useReadPoints() {
 			const timer = setTimeout(() => setPause(false), LOOK_AGAIN_MS);
 			return () => clearTimeout(timer);
 		}
-		if (!live || cantReach || opening) {
+		if (!(live && connected) || opening) {
 			return;
 		}
+		const tellOne = async (point: ReadPoint) => {
+			if (await mustWait(point, mine, markRead)) {
+				setPause(true);
+			}
+		};
 		for (const point of points.values()) {
 			if (!leaving.has(point)) {
-				tell(point, mine, markRead).then((wait) => wait && setPause(true));
+				tellOne(point);
 			}
 		}
-	}, [cantReach, live, markRead, mine, opening, pause, points]);
+	}, [connected, live, markRead, mine, opening, pause, points]);
 }
 
-/** Whether to wait before the next: the server can't take any now. */
-async function tell(
+/** Tells the server of one. True if it must wait before the next: the server can't take any now. */
+async function mustWait(
 	point: ReadPoint,
 	mine: number,
 	markRead: ReactMutation<typeof api.chat.reads.markRead>
@@ -69,7 +75,8 @@ async function tell(
 			throughItemId: point.itemId,
 		});
 	} catch (error) {
-		if (isNotItsFault(error)) {
+		// Without a reason it may well take the same one later.
+		if (isNotItsFault(error) || !(error instanceof ConvexError)) {
 			keepRead(mine, { ...point, queued: true });
 			return true;
 		}

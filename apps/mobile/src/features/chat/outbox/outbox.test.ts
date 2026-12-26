@@ -187,7 +187,7 @@ describe("the same message, sent once", () => {
 		const app = await openedRiver();
 		const thread = await app.open("river");
 		server.online = false;
-		phone.noticesOffline = false;
+		phone.notices = "nothing";
 		await write(thread, "one", "two");
 		await app.reopened();
 		await pass(HOUR);
@@ -197,11 +197,24 @@ describe("the same message, sent once", () => {
 		expect(given()).toEqual(["one", "two"]);
 	});
 
+	it("isn't handed to Convex before the app says it is offline, nor sent days later", async () => {
+		const app = await openedRiver();
+		const thread = await app.open("river");
+		server.online = false;
+		phone.notices = "not connected";
+		await write(thread, "one");
+		expect(phone.send).not.toHaveBeenCalled();
+		await pass(DAY);
+		await app.comesBack(thread);
+		expect(phone.send).not.toHaveBeenCalled();
+		expect(fates(thread)).toEqual([["one", TAP_TO_SEND]]);
+	});
+
 	it("isn't given up on after a day while Convex has it", async () => {
 		const app = await openedRiver();
 		const thread = await app.open("river");
 		server.online = false;
-		phone.noticesOffline = false;
+		phone.notices = "nothing";
 		await write(thread, "one", "two");
 		await pass(DAY);
 		expect(fates(thread)).toEqual([

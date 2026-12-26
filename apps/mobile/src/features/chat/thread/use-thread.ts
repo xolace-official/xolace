@@ -8,6 +8,7 @@ import { Linking, Platform } from "react-native";
 import { toast } from "@/components/shared/toast";
 import {
 	useCantReachXolace,
+	useConnected,
 	useOffline,
 } from "@/lib/connection/use-connection";
 import { MINUTE_MS, useQueryNow } from "@/lib/convex/use-query-now";
@@ -51,6 +52,7 @@ export function useThread(linkId: string, covered = false): ThreadScreenData {
 	const mine = useChatGeneration();
 	const offline = useOffline();
 	const cantReach = useCantReachXolace();
+	const connected = useConnected();
 	const status = useQuery(api.chat.reads.status);
 	// Asked again each minute, so the composer comes back once a restriction has run out.
 	const minute = useQueryNow(MINUTE_MS);
@@ -84,7 +86,7 @@ export function useThread(linkId: string, covered = false): ThreadScreenData {
 			itemId: read,
 			ordinal: shown?.find(({ itemId }) => itemId === read)?.ordinal,
 		},
-		cantReach,
+		!connected,
 		covered
 	);
 	const typing = useTyping(conversationId ? [conversationId] : []);
