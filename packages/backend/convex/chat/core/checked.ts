@@ -2,6 +2,7 @@ import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { blockMessage, pendingSince, releaseMessage } from "./delivery";
 import { blockEdit, editsPendingSince, releaseEdit } from "./edits";
+import { replacedText } from "./removedText";
 import { textOf } from "./timeline";
 
 /** Which words the check before delivery is of: a message as it was sent, or an edit of it. */
@@ -17,7 +18,10 @@ export interface Checked {
 	item: Doc<"chat_items">;
 	key: CheckedKey;
 	state: Doc<"chat_edits">["state"];
-	/** Null once their author has taken them away, or put others in their place. */
+	/**
+	 * Null once their author has taken them away. Not once an edit has replaced them: the others read
+	 * them, so a crisis in them is still looked for.
+	 */
 	text: string | null;
 }
 
@@ -32,7 +36,8 @@ export async function checkedBy(
 		return null;
 	}
 	const waits = edit?.state === "pending" || edit?.state === "blocked";
-	const said = item.editId === editId ? item : null;
+	const said =
+		item.editId === editId ? item : await replacedText(ctx, itemId, editId);
 	const has = waits ? edit : said;
 	return {
 		createdAt: (edit ?? item).createdAt,

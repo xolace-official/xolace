@@ -200,6 +200,8 @@ export const chatTables = {
 	chat_removed_text: defineTable({
 		authorProfileId: v.id("emotional_profiles"),
 		conversationId: v.id("chat_conversations"),
+		/** The edit that brought these words. Absent: they are as they were sent. */
+		editId: v.optional(v.id("chat_edits")),
 		itemId: v.id("chat_items"),
 		parts: v.array(itemPartValidator),
 		/** When the daily sweep may purge it (#1319), unless a report still needs it. */
@@ -209,7 +211,7 @@ export const chatTables = {
 	})
 		.index("by_author", ["authorProfileId"])
 		.index("by_conversation", ["conversationId"])
-		.index("by_item", ["itemId"])
+		.index("by_item_and_edit", ["itemId", "editId"])
 		.index("by_purgeAfter", ["purgeAfter"]),
 
 	/** Apart from `chat_members`, so marking read never re-runs a roster read. */

@@ -45,7 +45,7 @@ export const again = internalMutation({
 	args: { ...checkedFields, tried: v.number() },
 	handler: async (ctx, { tried, ...key }) => {
 		const checked = await checkedBy(ctx, key);
-		// What its author took away, or wrote over, isn't read again.
+		// What its author took away isn't read again.
 		if (!checked || checked.text === null) {
 			return null;
 		}

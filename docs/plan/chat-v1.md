@@ -166,12 +166,13 @@ read it.
 | Field | Type | Notes |
 |---|---|---|
 | `itemId`, `conversationId`, `authorProfileId` | | |
+| `editId` | optional id | The edit that brought these words; absent as they were sent. The check before delivery finds replaced words by it (§3.2) |
 | `parts` | as `chat_items.parts` | |
 | `reason` | `"deleted" \| "edited" \| "hidden" \| "account_deleted"` | `edited` rows are the revisions, one per edit |
 | `removedAt` | number | |
 | `purgeAfter` | number | `removedAt` + 30 days; the purge sweep (§5.6) extends holds |
 
-Indexes: `by_item`, `by_purgeAfter`, `by_author`, `by_conversation` (erasure).
+Indexes: `by_item_and_edit`, `by_purgeAfter`, `by_author`, `by_conversation` (erasure).
 
 **`chat_reactions`**: one row per person per item. `itemId`, `conversationId`,
 `profileId`, `emoji` (a string holding one emoji grapheme; the long-press grid allows any),
@@ -429,7 +430,8 @@ blocked by both instead.
 **Checked again.** When the time is up and a check has failed, was lost or left a question
 open, the missing checks run again 15 seconds, 2 minutes and 15 minutes on, until each has
 answered in full. So a short outage or a lost check doesn't hide a crisis, in a message
-blocked meanwhile either. An outage that outlasts the last try, about 17 minutes on, still
+blocked meanwhile either, or in words an edit has replaced, which the other person had read.
+A message its author has deleted isn't read again. An outage that outlasts the last try, about 17 minutes on, still
 can: nothing looks at the message after that, and staff aren't told it went unchecked. An
 answer from a recheck only leaves its verdict and brings help (§5.3): it never changes what
 was released.

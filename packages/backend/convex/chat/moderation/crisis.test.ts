@@ -985,6 +985,53 @@ describe("a crisis no check heard in time", () => {
 		expect(await readBy(chat.xolacer, chat)).toEqual([]);
 	});
 
+	it("is heard in words the other person had, though an edit has replaced them", async () => {
+		down();
+		const chat = await openChat();
+		const { itemId } = await send(chat);
+		await pass(2000);
+		expect(await readBy(chat.xolacer, chat)).toEqual(["It's tonight"]);
+		up();
+		for (const text of ["Never mind", "Sorry, never mind"]) {
+			await chat.seeker.t.mutation(api.chat.messages.edit, {
+				conversationId: chat.conversationId,
+				itemId,
+				text,
+			});
+			await pass(1000);
+		}
+		// Every check has cleared the edits, so what is asked from here on is of the first words.
+		inCrisis();
+		await pass(DAY);
+		expect(await readBy(chat.seeker, chat)).toEqual([
+			"Sorry, never mind",
+			"crisis_resources",
+		]);
+		expect(await readBy(chat.xolacer, chat)).toEqual([
+			"Sorry, never mind",
+			"xolacer_crisis_guide",
+		]);
+		expect(await eventsIn(chat)).toHaveLength(1);
+	});
+
+	it("isn't looked for in replaced words once their author has deleted the message", async () => {
+		down();
+		const chat = await openChat();
+		const { itemId } = await send(chat);
+		const message = { conversationId: chat.conversationId, itemId };
+		await pass(2000);
+		up();
+		await chat.seeker.t.mutation(api.chat.messages.edit, {
+			...message,
+			text: "Never mind",
+		});
+		await pass(1000);
+		await chat.seeker.t.mutation(api.chat.messages.remove, message);
+		const asked = askedOf("/decisions");
+		await pass(DAY);
+		expect(askedOf("/decisions")).toBe(asked);
+	});
+
 	it("isn't looked for in a message its author has taken away", async () => {
 		down();
 		const chat = await openChat();
