@@ -5,26 +5,26 @@ import type { SharedValue } from "react-native-reanimated";
 import { AppText } from "@/components/shared/app-text";
 import { useEffectiveReducedMotion } from "@/lib/motion/use-effective-reduced-motion";
 import { COPY } from "../../copy";
-import type { MountedList } from "../use-at-newest";
+import type { TimelineItem as TimelineItemData } from "../../item-text";
+import { useThreadScreen } from "../thread-data";
 import type { TimelineRow } from "./rows";
 import { useTimeReveal } from "./time-reveal";
-import { type EditBlocked, TimelineItem } from "./timeline-item";
+import { type EditBlocked, type ReplyTo, TimelineItem } from "./timeline-item";
 import { TypingBubble } from "./typing-bubble";
 import { useLanding } from "./use-landing";
 
 const ROW_ESTIMATE = 56;
+/** Between the header and a message they went to, for some of what came before it. */
+const ROOM_ABOVE = 48;
 /** A row added above or below what you're reading never moves it, scrolled up or not. */
 const STAY_PUT = { anchor: "start", data: true } as const;
 
 export function Timeline({
 	bottom,
 	composerGrowth,
-	cutShort,
 	keyboardOffset,
-	list,
-	listRef,
 	onEdit,
-	onOlder,
+	onReply,
 	otherName,
 	rows,
 	top,
@@ -36,23 +36,37 @@ export function Timeline({
 	bottom: number;
 	/** What the composer covers on top of that as its text wraps. */
 	composerGrowth: SharedValue<number>;
-	/** Says that earlier messages need a connection. */
-	cutShort: boolean;
 	/** How much of the keyboard's height the composer gives back as it rises. */
 	keyboardOffset: number;
-	list: MountedList;
-	listRef: (list: MountedList) => void;
 	onEdit?: EditBlocked;
-	onOlder: () => void;
+	onReply?: ReplyTo;
 	otherName: string;
 	rows: TimelineRow[];
 	top: number;
 }) {
 	const { pan, reveal } = useTimeReveal();
+	const { actions, state } = useThreadScreen();
+	const { cutShort, finding, list, marked, part } = state;
 	const reduced = useEffectiveReducedMotion();
-	const settledPlace = useLanding(rows, () => {
+	const settledPlace = useLanding(rows, part.away, () => {
 		list?.scrollToEnd({ animated: !reduced });
 	});
+	const spotOf = (itemId?: TimelineItemData["itemId"]) => {
+		const index = rows.findIndex(
+			(row) => row.kind === "message" && itemId && row.itemId === itemId
+		);
+		return index < 0
+			? undefined
+			: { index, viewOffset: top + ROOM_ABOVE, viewPosition: 0 };
+	};
+	const goTo = (itemId: TimelineItemData["itemId"]) => {
+		const spot = spotOf(itemId);
+		if (spot) {
+			list?.scrollToIndex({ ...spot, animated: !reduced });
+		}
+		actions.goTo(itemId);
+	};
+	const start = spotOf(part.startAt);
 	return (
 		<GestureDetector gesture={pan}>
 			<View className="flex-1">
@@ -62,7 +76,10 @@ export function Timeline({
 					contentInsetEndAdjustment={composerGrowth}
 					data={rows}
 					estimatedItemSize={ROW_ESTIMATE}
-					initialScrollAtEnd
+					extraData={[finding, marked]}
+					initialScrollAtEnd={!start}
+					initialScrollIndex={start}
+					key={part.id}
 					keyboardDismissMode="interactive"
 					keyboardLiftBehavior="always"
 					keyboardOffset={keyboardOffset}
@@ -70,7 +87,7 @@ export function Timeline({
 					keyExtractor={(row) => row.id}
 					ListFooterComponent={
 						<View style={{ paddingBottom: bottom }}>
-							<TypingBubble name={otherName} />
+							{part.away ? null : <TypingBubble name={otherName} />}
 						</View>
 					}
 					ListHeaderComponent={
@@ -87,15 +104,20 @@ export function Timeline({
 							) : null}
 						</View>
 					}
-					maintainScrollAtEnd
+					maintainScrollAtEnd={!part.away}
 					maintainVisibleContentPosition={STAY_PUT}
-					onStartReached={onOlder}
+					onEndReached={actions.loadNewer}
+					onStartReached={actions.loadOlder}
 					recycleItems={false}
-					ref={listRef}
+					ref={actions.setList}
 					renderItem={({ item }) => (
 						<TimelineItem
+							finding={finding}
 							fresh={item.kind === "message" && item.place > settledPlace}
+							goTo={goTo}
+							marked={marked}
 							onEdit={onEdit}
+							onReply={onReply}
 							otherName={otherName}
 							reveal={reveal}
 							row={item}

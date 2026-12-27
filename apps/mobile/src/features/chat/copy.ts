@@ -168,6 +168,21 @@ export const COPY = {
 	},
 	/** Under your own message until the other person has it. */
 	onItsWay: { sending: "Sending", waiting: "Waiting to send" },
+	/** Replies, and what they quote. */
+	quote: {
+		cancel: "Cancel reply",
+		/** An original from further back than this phone knows, until the reply is sent. */
+		elsewhere: "An earlier message",
+		/** Whatever the reason: deleted, removed, or never theirs to see. */
+		gone: "Message unavailable",
+		/** What a tap on a quote does, to a screen reader. */
+		hint: "Goes to that message",
+		reply: "Reply",
+		replyingTo: (whom?: string) => (whom ? `Replying to ${whom}` : "Replying"),
+		/** Before the reply itself. */
+		spoken: (whom: string | undefined, text: string) =>
+			whom ? `In reply to ${whom}: ${text}` : `In reply to: ${text}`,
+	},
 	/** The ticks, to a screen reader. */
 	receipt: { read: "Read", sent: "Sent" },
 	/** In place of a message that was taken back. */
@@ -196,6 +211,8 @@ export const COPY = {
 	status: { ended: "Ended", resting: "Resting" },
 	/** The list's. */
 	title: "Connect",
+	/** The way back from older messages, with nothing new to tell of. */
+	toNewest: "Newest messages",
 	typing: "typing…",
 	typingBubble: (name: string) => `${name} is typing…`,
 	/** What a screen reader says of a row in the list. */

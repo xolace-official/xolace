@@ -247,7 +247,7 @@ describe("the page around a message", () => {
 		const chat = await openChat();
 		const { seeker, xolacer } = chat;
 		const said: ItemId[] = [];
-		for (let n = 0; n < 80; n++) {
+		for (let n = 0; n < 100; n++) {
 			said.push(await say(n % 2 ? seeker : xolacer, chat, `${n}`));
 			if (n % 10 === 5) {
 				await giveCard(chat, said[n] as ItemId);
@@ -259,8 +259,8 @@ describe("the page around a message", () => {
 			const all = await timeline(who, chat);
 			for (const [n, newer, older] of [
 				[0, true, false],
-				[40, true, true],
-				[79, false, true],
+				[50, true, true],
+				[99, false, true],
 			] as const) {
 				const found = await around(who, chat, said[n] as ItemId);
 				const page = found?.page ?? [];

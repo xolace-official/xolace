@@ -4,6 +4,7 @@ import { itemText, type TimelineItem } from "../../item-text";
 import { type Receipt, receiptsIn } from "../../receipts";
 import { clockTime, daysAgo } from "../../times";
 import type { Outgoing } from "../outgoing";
+import { type Quote, quoteOf } from "../quote";
 import { canSendAgain, reasonText } from "../refusal";
 import { type CardRow, cardRow } from "./card-row";
 
@@ -14,9 +15,13 @@ export interface MessageRow {
 	big: boolean;
 	/** The check before delivery blocked it, and why, in the server's words. */
 	blocked?: { itemId: TimelineItem["itemId"]; reason: string };
+	/** The other person has it, or wrote it, so a reply can quote it. */
+	canReply: boolean;
 	/** Opens its group: the messages one person sent within a few minutes. */
 	first: boolean;
 	id: string;
+	/** The server's id. Absent on one that only this phone has. */
+	itemId?: TimelineItem["itemId"];
 	kind: "message";
 	/** Ends its group, so its bubble has the tail. */
 	last: boolean;
@@ -27,6 +32,8 @@ export interface MessageRow {
 	onItsWay?: keyof typeof COPY.onItsWay;
 	/** Higher is further down. */
 	place: number;
+	/** What it is a reply to. */
+	quote?: Quote;
 	/** The ticks under it. */
 	receipt?: Receipt;
 	text: string;
@@ -144,6 +151,7 @@ export function timelineRows({
 	items,
 	now,
 	offline,
+	older,
 	otherName,
 	outgoing,
 	theirReadOrdinal,
@@ -151,6 +159,8 @@ export function timelineRows({
 	items: TimelineItem[];
 	now: Date;
 	offline: boolean;
+	/** There are newer ones than `items`, so the last of yours here isn't your last. */
+	older: boolean;
 	otherName: string;
 	outgoing: Outgoing[];
 	/** How far the other person has read, when receipts tell. */
@@ -164,7 +174,7 @@ export function timelineRows({
 		items.filter(({ itemId }) => !edited.has(itemId)),
 		outgoing
 	);
-	const receiptFor = receiptsIn(items, theirReadOrdinal);
+	const receiptFor = receiptsIn(older ? [] : items, theirReadOrdinal);
 	return down.flatMap((entry, index) => {
 		const { item, notSent } = entry;
 		const before = down[index - 1];
@@ -178,14 +188,17 @@ export function timelineRows({
 							itemId: item.itemId,
 							reason: item.blocked.text,
 						},
+						canReply: item.state === "released" && !item.removed,
 						first: !grouped(before, entry),
 						id: rowId(item),
+						itemId: entry.unsent ? undefined : item.itemId,
 						kind: "message",
 						last: !grouped(entry, down[index + 1]),
 						mine: item.mine,
 						notSent,
 						onItsWay: onItsWay(entry, offline),
 						place: item.place,
+						quote: quoteOf(item.quote, otherName),
 						receipt: receiptFor(item),
 						text,
 						time: clockTime(item.createdAt),

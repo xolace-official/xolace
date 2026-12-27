@@ -289,8 +289,11 @@ async function withPrivate(
 	return [...cards, ...own, ...page].sort((a, b) => b.seq - a.seq);
 }
 
-/** Items shared by everyone on each side of the one a page is around. */
-const AROUND = 25;
+/**
+ * Items shared by everyone on each side of the one a page is around. As they scroll, the next
+ * page is around the last item of this one, and has to hold all that is still on their screen.
+ */
+const AROUND = 40;
 
 /**
  * The page with this item in the middle, newest first, as `pageFor` would give that part. For one

@@ -2,6 +2,7 @@ import { ERROR_CODES } from "@xolace/backend/shared";
 import { ConvexError } from "convex/values";
 import { convexErrorCode } from "@/lib/convex-error-code";
 import { type Refusal, refusalOf } from "../thread/refusal";
+import type { UnsentMessage } from "./queue";
 
 /** What a message does once the server didn't take it. Those behind it wait with it. */
 export type After =
@@ -9,6 +10,8 @@ export type After =
 	| { refusal: Refusal }
 	/** So does the next one, and nobody could see this one: its chat isn't there to open. */
 	| { gone: true }
+	/** The same one goes again at once, without what it quotes: the message itself isn't lost. */
+	| { unquoted: true }
 	/** The same one goes again after `wait`. `failed` counts towards giving up on it. */
 	| { failed: boolean; wait: number };
 
@@ -25,8 +28,14 @@ export const LOOK_AGAIN_MS = 30_000;
 /** Before each new try of one the server fails on. Then it gives up, so the rest can go. */
 const RETRIES_MS = [2000, 10_000, 30_000];
 
-export function afterRefusal(error: unknown, attempts: number): After {
+export function afterRefusal(
+	error: unknown,
+	{ attempts, quoteOf }: Pick<UnsentMessage, "attempts" | "quoteOf">
+): After {
 	const code = convexErrorCode(error);
+	if (code === ERROR_CODES.chatQuoteUnavailable && quoteOf) {
+		return { unquoted: true };
+	}
 	if (code === ERROR_CODES.rateLimited) {
 		return { failed: false, wait: retryAfterOf(error) };
 	}

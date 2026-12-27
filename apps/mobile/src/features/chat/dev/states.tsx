@@ -32,6 +32,7 @@ import {
 	NOT_SENT,
 	NOW,
 	PREVIEWS_INBOX,
+	REPLIES,
 	THREAD,
 	TYPING,
 	UNREAD_INBOX,
@@ -113,6 +114,8 @@ const thread =
 				| "editing"
 				| "elsewhere"
 				| "own"
+				| "part"
+				| "replyingTo"
 				| "typing"
 				| "unseen"
 			>
@@ -128,12 +131,15 @@ const thread =
 					copy: noop,
 					deleteNotSent: noop,
 					draft: () => draft,
+					goTo: noop,
+					loadNewer: noop,
 					loadOlder: noop,
 					openHelp: noop,
 					reach: noop,
 					send: noop,
 					sendAgain: noop,
 					setList: noop,
+					toNewest: noop,
 					typed: noop,
 				},
 				state: {
@@ -142,6 +148,7 @@ const thread =
 					cutShort: false,
 					list: null,
 					own: { archived: false, muted: false },
+					part: { away: false, id: 0 },
 					typing: false,
 					unseen: 0,
 					...around,
@@ -277,6 +284,23 @@ export const devStates: readonly DevState[] = [
 		id: "thread-unseen",
 		Screen: thread(THREAD, LONG_THREAD, [], { unseen: 3 }),
 		title: "The pill, for 3 new messages further down",
+	},
+	{
+		id: "thread-replies",
+		Screen: thread(THREAD, REPLIES, [], {
+			replyingTo: {
+				text: "That sounds heavy to carry on your own.",
+				title: "Replying to River",
+			},
+		}),
+		title: "Replies and what they quote, and one being written",
+	},
+	{
+		id: "thread-away",
+		Screen: thread(THREAD, LONG_THREAD, [], {
+			part: { away: true, id: 1, startAt: LONG_THREAD[7]?.itemId },
+		}),
+		title: "Around an older message, with the way back to the newest",
 	},
 	{
 		id: "thread-not-sent",

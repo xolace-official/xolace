@@ -11,14 +11,18 @@ import { useThreadScreen } from "./thread-data";
 const DOWN = { android: "arrow_downward", ios: "arrow.down" } as const;
 const FADE = shortFade();
 
-/** Over the composer, when theirs came while you read further up. A tap goes down to them. */
+/**
+ * Over the composer, when theirs came while you read further up. A tap goes down to them. Only an
+ * arrow while the timeline shows an older part of the chat, which scrolling is a long way out of.
+ */
 export function NewMessages() {
 	const {
-		state: { list, unseen },
+		actions: { toNewest },
+		state: { list, part, unseen },
 	} = useThreadScreen();
 	const reduced = useEffectiveReducedMotion();
 	const color = useTokenColor("accent-foreground");
-	if (unseen === 0) {
+	if (unseen === 0 && !part.away) {
 		return null;
 	}
 	return (
@@ -28,17 +32,21 @@ export function NewMessages() {
 			pointerEvents="box-none"
 		>
 			<GlassButton
-				accessibilityLabel={COPY.newMessages(unseen)}
-				className="h-9 flex-row items-center gap-1.5 px-3.5"
+				accessibilityLabel={unseen ? COPY.newMessages(unseen) : COPY.toNewest}
+				className="h-9 min-w-9 flex-row items-center justify-center gap-1.5 px-3"
 				fill="accent"
 				hitSlop={6}
-				onPress={() => list?.scrollToEnd({ animated: !reduced })}
+				onPress={() =>
+					part.away ? toNewest() : list?.scrollToEnd({ animated: !reduced })
+				}
 				testID="new-messages"
 			>
 				<Icon color={color} name={DOWN} size={13} weight="bold" />
-				<AppText color="accentForeground" variant="caption" weight="semibold">
-					{COPY.newMessages(unseen)}
-				</AppText>
+				{unseen ? (
+					<AppText color="accentForeground" variant="caption" weight="semibold">
+						{COPY.newMessages(unseen)}
+					</AppText>
+				) : null}
 			</GlassButton>
 		</Animated.View>
 	);

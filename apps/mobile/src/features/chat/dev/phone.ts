@@ -62,6 +62,7 @@ export interface Sent {
 	clerkUserId?: string;
 	clientId: string;
 	conversationId: string;
+	quoteOf?: string;
 	replaces?: string;
 	text: string;
 }
@@ -199,6 +200,18 @@ function answer(query: unknown, args: unknown) {
 	}
 }
 
+/** What the server says a reply quotes. An edit of a blocked reply quotes the same. */
+function quoteFor(items: ServerItem[], { quoteOf, replaces }: Sent) {
+	const original = items.find(({ itemId }) => itemId === quoteOf);
+	return original
+		? {
+				itemId: original.itemId,
+				mine: original.mine,
+				text: original.fallbackText,
+			}
+		: items.find(({ itemId }) => itemId === replaces)?.quote;
+}
+
 /** One key makes one message, as on the server. */
 function take(sent: Sent) {
 	server.given.push(sent);
@@ -208,6 +221,7 @@ function take(sent: Sent) {
 	const item = before ?? {
 		...message(at.items.length + 1, true, sent.text, Date.now()),
 		clientId: sent.clientId,
+		quote: quoteFor(at.items, sent),
 	};
 	if (!before) {
 		at.items = [item, ...at.items];

@@ -174,6 +174,36 @@ const refused = (
 	refusal: { reason },
 });
 
+const quoting = (of: TimelineItem, cut?: string): TimelineItem["quote"] => ({
+	itemId: of.itemId,
+	mine: of.mine,
+	text: cut ?? of.fallbackText,
+});
+const replies = (
+	place: number,
+	mine: boolean,
+	text: string,
+	quote: TimelineItem["quote"]
+): TimelineItem => ({
+	...message(place, mine, text, at(0, 21, 20 + place)),
+	quote,
+});
+const [LAST, , , , , , , LONG_ONE] = LONG_THREAD;
+
+/** Replies to theirs and yours, to a long one, to emoji alone, to a link, and to one that is gone. */
+export const REPLIES: TimelineItem[] = [
+	replies(21, true, "🙏", LAST && quoting(LAST)),
+	replies(20, false, "I meant to say something here.", null),
+	replies(19, true, "Reading it now", {
+		itemId: "elsewhere" as TimelineItem["itemId"],
+		mine: false,
+		text: "https://www.example.com/a/very/long/link/to/a/page/about/letters",
+	}),
+	replies(18, true, "This one stayed with me.", LONG_ONE && quoting(LONG_ONE)),
+	replies(17, true, "You too?", LAST && quoting(LAST)),
+	...LONG_THREAD,
+];
+
 /** The first between two of `MESSAGES`, the others after them all. The last waited a day. */
 export const NOT_SENT: Outgoing[] = [
 	refused(2.5, "Sorry, one more thing.", "ended"),

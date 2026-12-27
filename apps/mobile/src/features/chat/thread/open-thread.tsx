@@ -12,8 +12,8 @@ import { ClosedNote } from "./composer/closed-note";
 import { Composer, type ComposerHandle } from "./composer/composer";
 import { headerHeight } from "./header/thread-header";
 import { NewMessages } from "./new-messages";
-import { useThreadScreen } from "./thread-data";
 import { Timeline } from "./timeline/timeline";
+import { useEdgeBack } from "./use-edge-back";
 
 const ROW = 56;
 const HEADER_GAP = 8;
@@ -27,7 +27,6 @@ export function OpenThread({
 }: {
 	thread: Extract<ThreadState, { phase: "ready" }>;
 }) {
-	const { actions, state } = useThreadScreen();
 	// The header says it, under the name.
 	useClaimOfflineMessage();
 	const insets = useSafeAreaInsets();
@@ -36,22 +35,21 @@ export function OpenThread({
 	const composer = useRef<ComposerHandle | null>(null);
 	const covered = ROW + rest;
 	const grown = useSharedValue(0);
+	const canSend = thread.closed === undefined;
+	useEdgeBack(canSend);
 	const onHeight = (height: number) => grown.set(Math.max(0, height - covered));
 	return (
 		<KeyboardGestureArea interpolator="ios" style={{ flex: 1 }}>
 			<Timeline
 				bottom={covered}
 				composerGrowth={grown}
-				cutShort={state.cutShort}
 				keyboardOffset={givenBack}
-				list={state.list}
-				listRef={actions.setList}
 				onEdit={
-					thread.closed === undefined
-						? (blocked) => composer.current?.edit(blocked)
-						: undefined
+					canSend ? (blocked) => composer.current?.edit(blocked) : undefined
 				}
-				onOlder={actions.loadOlder}
+				onReply={
+					canSend ? (itemId) => composer.current?.reply(itemId) : undefined
+				}
 				otherName={thread.name}
 				rows={thread.rows}
 				top={headerHeight(insets.top) + HEADER_GAP}

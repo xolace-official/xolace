@@ -30,13 +30,15 @@ const allOf = ({ last }: Seen): Seen => ({ last, through: last, unseen: 0 });
  * A tick once the other person has your message, or a message of theirs lands in front of you.
  * A screen reader is told that yours was blocked and why, then of a card from Xolace. Returns
  * how many of theirs are unseen, and the item they have read through. That moves only while
- * they are at the newest message, whatever an older page brings.
+ * they are at the newest message, whatever an older page brings. `away`: the list shows an older
+ * part of the chat, whose end isn't the newest message.
  */
 export function useArrivals(
 	items: TimelineItem[] | undefined,
 	loading: boolean,
 	outgoing: Outgoing[],
-	list: MountedList
+	list: MountedList,
+	away: boolean
 ): Pick<Seen, "through" | "unseen"> {
 	const [track] = useState(arrivalsTracker);
 	const [seen, setSeen] = useState<Seen>({ unseen: 0 });
@@ -53,7 +55,7 @@ export function useArrivals(
 		if (arrived.sent || (focused && arrived.theirs > 0)) {
 			tap();
 		}
-		const atEnd = list && atNewest(list);
+		const atEnd = away ? false : list && atNewest(list);
 		setSeen((before) => {
 			const now = {
 				...before,
@@ -69,7 +71,7 @@ export function useArrivals(
 				? before
 				: after;
 		});
-	}, [focused, items, list, loading, outgoing, track]);
-	useNewestReached(list, isBehind(seen), () => setSeen(allOf));
+	}, [away, focused, items, list, loading, outgoing, track]);
+	useNewestReached(away ? null : list, isBehind(seen), () => setSeen(allOf));
 	return seen;
 }

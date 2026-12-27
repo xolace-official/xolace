@@ -19,6 +19,7 @@ import { afterRefusal } from "./after-refusal";
 import { firstOfEach, nextOld, type UnsentMessage, waitingIn } from "./queue";
 import {
 	deleteUnsent,
+	dropQuote,
 	markFailed,
 	markRefused,
 	markSent,
@@ -133,8 +134,7 @@ async function deliver(
 	message: UnsentMessage,
 	{ mine, posthog, send }: Sender
 ) {
-	const { clientId, conversationId, kind, queuedOffline, replaces, text } =
-		message;
+	const { clientId, conversationId, kind, queuedOffline, text } = message;
 	const clerkUserId = ownerOf(mine);
 	if (!clerkUserId) {
 		// Someone else has signed in since, and this is theirs. The host mounted for them sends it.
@@ -147,7 +147,8 @@ async function deliver(
 			clerkUserId,
 			clientId,
 			conversationId,
-			replaces,
+			quoteOf: message.quoteOf,
+			replaces: message.replaces,
 			text,
 		});
 		if (markSent(mine, clientId, receipt.createdAt)) {
@@ -158,7 +159,7 @@ async function deliver(
 		}
 		hold(key, 0);
 	} catch (error) {
-		const after = afterRefusal(error, message.attempts);
+		const after = afterRefusal(error, message);
 		if ("wait" in after) {
 			if (after.failed) {
 				markFailed(mine, clientId);
@@ -166,7 +167,9 @@ async function deliver(
 			hold(key, Date.now() + after.wait);
 			return;
 		}
-		if ("gone" in after) {
+		if ("unquoted" in after) {
+			dropQuote(mine, clientId);
+		} else if ("gone" in after) {
 			deleteUnsent(mine, clientId);
 		} else if (markRefused(mine, clientId, after.refusal)) {
 			const { reason } = after.refusal;

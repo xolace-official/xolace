@@ -1,12 +1,15 @@
 import { hasVisibleText } from "@xolace/backend/shared";
 import { type RefObject, useRef, useState } from "react";
+import type { TimelineItem } from "../../item-text";
 import {
 	type BlockedMessage,
 	dropEdit,
+	dropReply,
 	heard,
 	inField,
 	leaveEdit,
 	startEdit,
+	startReply,
 	type Whose,
 } from "../../outbox/drafts";
 import type { ThreadScreenData } from "../thread-data";
@@ -28,7 +31,7 @@ export function useComposer(
 	// field can miss a key while its listener is put back.
 	{
 		actions: { changeDraft, draft, send: sendText, typed },
-		state: { editing },
+		state: { editing, replyingTo },
 	}: ThreadScreenData,
 	field: RefObject<FieldHandle | null>
 ) {
@@ -56,6 +59,7 @@ export function useComposer(
 				changeDraft((kept) => dropEdit(kept, given));
 			}
 		},
+		cancelReply: () => changeDraft(dropReply),
 		canSend,
 		change: (text: string, whose: Whose) => {
 			if (sinceSendRef.current) {
@@ -82,6 +86,16 @@ export function useComposer(
 			field.current?.focus();
 		},
 		editing: editing !== undefined,
+		/** The next message they send is a reply to this one. */
+		reply: (itemId: TimelineItem["itemId"]) => {
+			if (draft().editing) {
+				giveBack(false);
+			}
+			changeDraft((kept) => startReply(kept, itemId));
+			field.current?.focus();
+		},
+		/** The edit has the field for now, and the reply waits with their own words. */
+		replyingTo: editing === undefined ? replyingTo : undefined,
 		send: async () => {
 			if (Date.now() - returnedAt.current < SECOND_TAP_MS) {
 				// The second tap was for the edit too, and their own words have come back since.
@@ -100,7 +114,12 @@ export function useComposer(
 			}
 			const text = ((await taken) ?? "").trim();
 			if (hasVisibleText(text)) {
-				sendText(text, replaces);
+				if (replaces) {
+					sendText(text, { replaces });
+				} else {
+					sendText(text, { quoteOf: draft().replyTo });
+					changeDraft(dropReply);
+				}
 			}
 			if (since) {
 				sinceSendRef.current = null;
