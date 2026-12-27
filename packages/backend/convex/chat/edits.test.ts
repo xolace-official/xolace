@@ -310,6 +310,44 @@ describe("how long a message can be edited", () => {
 	});
 });
 
+describe("the words of an edit that never went out", () => {
+	it.each<[string, (chat: Chat, itemId: ItemId) => Promise<unknown>]>([
+		[
+			"gives it up",
+			({ conversationId, seeker }, itemId) =>
+				seeker.t.mutation(api.chat.messages.dropEdit, {
+					conversationId,
+					itemId,
+				}),
+		],
+		[
+			"sends another in its place",
+			(chat, itemId) => edit(chat.seeker, chat, itemId, "New"),
+		],
+		[
+			"deletes the message",
+			(chat, itemId) => remove(chat.seeker, chat, itemId),
+		],
+	])("are nowhere once its author %s", async (_, act) => {
+		const chat = await openChat();
+		const itemId = await say(chat.seeker, chat, "Old");
+		await edit(chat.seeker, chat, itemId, CONTACT);
+		await pass(NEVER);
+		const stored = async () =>
+			JSON.stringify(
+				await chat.root.run(async (ctx) => [
+					await ctx.db.query("chat_edits").collect(),
+					await ctx.db.query("chat_items").collect(),
+					await ctx.db.query("chat_removed_text").collect(),
+					await ctx.db.query("moderation_verdicts").collect(),
+				])
+			);
+		expect(await stored()).toContain(CONTACT);
+		await act(chat, itemId);
+		expect(await stored()).not.toContain(CONTACT);
+	});
+});
+
 describe("what can't be edited", () => {
 	it.each<[string, (chat: Chat, itemId: ItemId) => Promise<unknown>]>([
 		["deleted", (chat, itemId) => remove(chat.seeker, chat, itemId)],

@@ -23,8 +23,10 @@ Decided in [Who holds the message text](https://github.com/xolace-official/xolac
 **Removed text is held for 30 days**
 - Removed text means three things:
   - a deleted message's original;
-  - every edit revision;
+  - every edit revision, which is text the others had until an edit replaced it;
   - the messages of a member who deleted their account.
+- A blocked message counts too, once its author deletes it or sends another in its place.
+- The words of an edit that never went out are not removed text. When its author gives it up, replaces it or deletes the message, they are deleted at once, and only the safety check's verdict stays.
 - Other people see a tombstone straight away. The server keeps the original text for 30 days, admin-only, then purges it.
 - Within those 30 days, a tombstoned message can still be reported, and its evidence snapshot is taken from the held text.
 - If the author has an open report against them or a moderation restriction, the hold lasts until those are resolved, plus 30 days. Deleting an account can't erase evidence that's already in play.
