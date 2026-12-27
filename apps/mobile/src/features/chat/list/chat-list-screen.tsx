@@ -4,8 +4,8 @@ import { Intro } from "../intro/intro";
 import { useChatListScreen } from "./chat-list-data";
 import { Chats } from "./chats";
 import { ListHeader } from "./list-header";
-import type { Filter } from "./list-model";
 import type { Notice } from "./notices";
+import { useFilter } from "./use-filter";
 
 /** `menu` and `notices` are other features', which the route brings in. */
 export function ChatListScreen({
@@ -15,13 +15,9 @@ export function ChatListScreen({
 	menu?: ReactElement | null;
 	notices?: Notice[];
 }) {
-	const [filter, setFilter] = useState<Filter>("all");
-	const [query, setQuery] = useState("");
 	const { state } = useChatListScreen();
-	if (filter === "requests" && state.requests.length === 0) {
-		// The last one is answered or has lapsed: back to the chats, where one they accepted is.
-		setFilter("all");
-	}
+	const [filter, setFilter] = useFilter(state.requests.length);
+	const [query, setQuery] = useState("");
 	return (
 		<>
 			<ListHeader

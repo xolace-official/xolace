@@ -152,4 +152,18 @@ describe("the sweep of chats on Stream", () => {
 		expect(await statusOf(quiet)).toBe("resting");
 		expect(await statusOf(onCore)).toBe("open");
 	});
+
+	it("rests none while Chat v1 is live, where a quiet one may be talking", async () => {
+		vi.stubEnv("CHAT_V1_LIVE", "true");
+		const { root, seeker, xolacer } = await people();
+		const quiet = await seedRow(seeker, xolacer, {
+			lastMessageAt: NOW - 15 * DAY,
+			status: "open",
+			streamChannelId: "xolacer_1",
+		});
+		await root.mutation(internal.xolacerChat.sweep, {});
+		expect(
+			await root.run((ctx) => ctx.db.get("xolacer_conversations", quiet))
+		).toMatchObject({ status: "open" });
+	});
 });
