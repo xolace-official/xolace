@@ -180,10 +180,12 @@ const withoutIdsAndTimes = (told: unknown): unknown =>
 /** The seeker changes the last message that everyone has. Held, until it is blocked. */
 async function edit({ conversationId, root, seeker }: Chat) {
 	const items = await root.run((ctx) => ctx.db.query("chat_items").collect());
-	const itemId = items.findLast(
-		(item) =>
-			item.state === "released" && item.authorProfileId === seeker.profileId
-	)?._id as Id<"chat_items">;
+	const itemId = items
+		.filter(
+			(item) =>
+				item.state === "released" && item.authorProfileId === seeker.profileId
+		)
+		.at(-1)?._id as Id<"chat_items">;
 
 	await seeker.t.mutation(api.chat.messages.edit, {
 		conversationId,
