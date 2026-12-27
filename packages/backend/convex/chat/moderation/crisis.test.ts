@@ -1014,6 +1014,37 @@ describe("a crisis no check heard in time", () => {
 		expect(await eventsIn(chat)).toHaveLength(1);
 	});
 
+	it("is heard in an edit the other person had, though another has replaced it", async () => {
+		const chat = await openChat();
+		const { itemId } = await send(chat, "Hello");
+		const edit = (text: string) =>
+			chat.seeker.t.mutation(api.chat.messages.edit, {
+				conversationId: chat.conversationId,
+				itemId,
+				text,
+			});
+		await pass(1000);
+		down();
+		await edit("It's tonight");
+		await pass(2000);
+		expect(await readBy(chat.xolacer, chat)).toEqual(["It's tonight"]);
+		up();
+		await edit("Never mind");
+		await pass(1000);
+		// Every check has cleared the first words and the last, so only the ones between are left.
+		inCrisis();
+		await pass(DAY);
+		expect(await readBy(chat.seeker, chat)).toEqual([
+			"Never mind",
+			"crisis_resources",
+		]);
+		expect(await readBy(chat.xolacer, chat)).toEqual([
+			"Never mind",
+			"xolacer_crisis_guide",
+		]);
+		expect(await eventsIn(chat)).toHaveLength(1);
+	});
+
 	it("isn't looked for in replaced words once their author has deleted the message", async () => {
 		down();
 		const chat = await openChat();
