@@ -135,7 +135,7 @@ export async function stopCounting(
 
 /**
  * Counts afresh for everyone in the conversation, from where each had read to. Call it in the
- * mutation that reopens an ended chat or lets a member back in, once the rows say so. In a
+ * mutation that reopens a chat or lets a member back in, once the rows say so. In a
  * chat that is still ended it does nothing. The mark that ending it left goes: the count says it.
  */
 export async function startCounting(
@@ -154,8 +154,9 @@ export async function startCounting(
 				state,
 				state.readOrdinal,
 				MOST_UNREAD,
-				// Nothing was said since it ended. With nothing to go by, only what was found.
-				state.unreadAtEnd ?? 0
+				// What they had as it ended, or have, since one that only rested went on counting. With
+				// nothing to go by, only what was found.
+				state.unreadAtEnd ?? state.unread ?? 0
 			),
 		});
 	}

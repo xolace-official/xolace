@@ -7,7 +7,7 @@ import { asNewUser, type SeededUser } from "../test/harness.helpers";
 import { aggregatesMock, rateLimiterMock } from "../test/mocks.helpers";
 import { createConversation } from "./core/conversations";
 import { blockMessage, messageById, releaseMessage } from "./core/delivery";
-import { endConversation } from "./core/lifecycle";
+import { endConversation, restConversation } from "./core/lifecycle";
 import { addEvent, givePrivateCard, writeMessage } from "./core/timeline";
 import { recountUnread, startCounting } from "./core/unread";
 
@@ -545,6 +545,19 @@ describe("the stored count", () => {
 			expect(await unreadFor(seeker, chat)).toBe(theirs);
 		}
 	);
+
+	it("keeps its count when it only rested, past more than a recount reads", async () => {
+		const chat = await openChat();
+		const { root, seeker, xolacer } = chat;
+		await sayMany(chat, seeker, 501);
+		await sayMany(chat, xolacer, 3);
+		await root.run((ctx) => restConversation(ctx, chat.conversationId));
+		await reopen(chat);
+		expect(await rowFor(seeker, chat)).toMatchObject({
+			markedUnread: false,
+			unread: 3,
+		});
+	});
 
 	it("comes back whole when the chat is reopened", async () => {
 		const chat = await openChat();
