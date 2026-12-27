@@ -15,6 +15,7 @@ import {
 	membershipOf,
 	membershipsOf,
 } from "./core/conversations";
+import { openEditsBy } from "./core/edits";
 import { itemFor, quotedIn } from "./core/quotes";
 import { reactionsOn } from "./core/reactions";
 import { lastItemFor, pageAround, pageFor } from "./core/timeline";
@@ -223,20 +224,26 @@ export const thread = query({
 	),
 });
 
-/** These items as the member gets them, with what each quotes and the reactions on it. */
-const viewsOf = (
+/**
+ * These items as the member gets them, with what each quotes, the reactions on it, and their own
+ * edit of it that nobody else has.
+ */
+async function viewsOf(
 	ctx: QueryCtx,
 	membership: Membership,
 	page: Doc<"chat_items">[]
-) =>
-	Promise.all(
+) {
+	const edits = await openEditsBy(ctx, membership);
+	return await Promise.all(
 		page.map(async (item) =>
 			itemView(item, membership.member.profileId, {
+				edit: edits.get(item._id),
 				quoted: await quotedIn(ctx, membership, item),
 				reactions: await reactionsOn(ctx, item),
 			})
 		)
 	);
+}
 
 /** The timeline, newest first. */
 export const items = query({

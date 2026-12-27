@@ -139,7 +139,7 @@ Indexes: `by_conversation_and_profile`, `by_profile_and_unread` (the badge).
 | `ordinal` | number | The conversation's `lastOrdinal` once this item released; a released message from a member raises it by one. A private card has none, nor has a message until it releases, and marking read through one does nothing. A timeline event has one, so marking read through it works |
 | `clientId` | optional string | Idempotency key from the device |
 | `quoteOf` | optional item id | Rendered live from the original; "unavailable" once it is deleted or hidden |
-| `editedAt`, `deletedAt` | optional | `deletedAt`: the author's tombstone |
+| `editedAt`, `editId`, `deletedAt` | optional | `editId`: the edit its words are from. `deletedAt`: its author took it back, a tombstone if the others had it |
 | `hidden` | optional `{ at, reportId? }` | Xolace's "removed by Xolace" tombstone |
 | `viewOnce` | optional boolean | Designed-for; v1 never sets it. Its per-reader opened state gets its own table when it's built |
 | `fallbackText`, `schemaVersion` | string, number | So an old build shows real text and never drops an item. A message's row has no `fallbackText`: the answer takes it from `parts`, so a page reads each text once |
@@ -153,18 +153,26 @@ shares), `by_conversation_audience_and_seq` (one member's private cards), `by_co
 `by_conversation_state_and_seq` and `by_conversation_author_state_and_seq` (the last item each
 person may see, and their own unreleased messages in a page).
 
+**`chat_edits`**: an edit from when it is written until it is released, apart from the
+message, whose row the others' live queries read. `itemId`, `conversationId`, `profileId`,
+`parts` (emptied once it is released or given up), `state` (`pending | released | blocked |
+dropped`), `blockReason?`, `open` (its author still sees it; one per item), `createdAt`.
+Only its author is ever told of it. Indexes: `by_item_and_open`,
+`by_conversation_profile_and_open`, `by_state_and_createdAt`.
+
 **`chat_removed_text`**: admin-only storage for removed text (ADR 0016). Clients never
 read it.
 
 | Field | Type | Notes |
 |---|---|---|
 | `itemId`, `conversationId`, `authorProfileId` | | |
+| `editId` | optional id | The edit that brought these words; absent as they were sent. The check before delivery finds replaced words by it (§3.2) |
 | `parts` | as `chat_items.parts` | |
 | `reason` | `"deleted" \| "edited" \| "hidden" \| "account_deleted"` | `edited` rows are the revisions, one per edit |
 | `removedAt` | number | |
 | `purgeAfter` | number | `removedAt` + 30 days; the purge sweep (§5.6) extends holds |
 
-Indexes: `by_item`, `by_purgeAfter`, `by_author`.
+Indexes: `by_item_and_edit`, `by_purgeAfter`, `by_author`, `by_conversation` (erasure).
 
 **`chat_reactions`**: one row per person per item. `itemId`, `conversationId`,
 `profileId`, `emoji` (a string holding one emoji grapheme; the long-press grid allows any),
@@ -194,7 +202,7 @@ reads treat every chat as started before the flip. A Xolacer chat whose `accepte
 
 Named `moderation_*`, not `chat_*`, so they sit outside the core's wall.
 
-- **`moderation_verdicts`**: one row per check result, never text. `itemId`,
+- **`moderation_verdicts`**: one row per check result, never text. `itemId`, `editId?`,
   `conversationId`, `source` (`regex | moderation | decisions`, or `fallback | backstop`
   for a release no check decided), `categories`, `scores`, `decision`
   (`release | block | none`), `failed` (gave no answer), `late` (arrived after release),
@@ -254,8 +262,9 @@ Errors use stable codes; the client maps codes to copy.
 | `items` | paginated query | The timeline, newest first, by `seq`, which it doesn't return: the page's order is the order. Filters per viewer: `audience`, pending and blocked items for their author only, `joinedAtSeq`. Joins reactions (announcements: `chat_reaction_totals` plus the caller's own) and each quote's live original, judged for the reader: null, with no reason, when they can't be shown it |
 | `around` | query | Args `{ conversationId, itemId }`. The part of the timeline around one item (35 shared items each side), for jump-to-quote when the original isn't loaded, with `hasNewer` and `hasOlder`. Null alike for an item that isn't there and one the caller can't see |
 | `send` | mutation | §3. Args `{ conversationId, clientId, text, quoteOf? }`; later fields are optional. With `replaces` and no `quoteOf`, the edit keeps the blocked message's, unless that original has gone since |
-| `edit` | mutation | Within 15 minutes of release, own released messages only. `expectedRevision` guards races. Checked again before others see it (§3.4) |
-| `remove` | mutation | Delete for everyone, any time, own messages. Tombstone; text to `chat_removed_text`; reactions cleared |
+| `edit` | mutation | Within 15 minutes of release, own released messages only, by someone who can send there now; counts as a send. The last one accepted wins, so there is no `expectedRevision`. Checked again before others see it (§3.4) |
+| `dropEdit` | mutation | Gives up the caller's edit that is held or was blocked, by its id: nothing happens once another has taken its place |
+| `remove` | mutation | Delete for everyone, any time, own messages, by someone who can't send there too. Tombstone; text to `chat_removed_text`; reactions cleared. One the others never had goes without a trace |
 | `react` | mutation | `{ conversationId, itemId, emoji \| null }`. Any single emoji (the grid allows any). One per person per item; another replaces it; `null` removes. Released items only, and only from someone who can send there now (a block, a rest, an end, a lock or a sanction stops both reacting and taking one back: the owner's decision, #1308). `message_unavailable` alike for every item the caller can't react to |
 | `markRead` | mutation | `{ conversationId, throughItemId }`. Clamped and monotonic. Patches only the caller's state row, never the conversation; clears `markedUnread` unless something from someone else came after. Schedules a badge-only push to the caller's other devices |
 | `markUnread` | mutation | `{ conversationId }`. Sets `markedUnread`; moves no read position and changes no badge |
@@ -421,7 +430,8 @@ blocked by both instead.
 **Checked again.** When the time is up and a check has failed, was lost or left a question
 open, the missing checks run again 15 seconds, 2 minutes and 15 minutes on, until each has
 answered in full. So a short outage or a lost check doesn't hide a crisis, in a message
-blocked meanwhile either. An outage that outlasts the last try, about 17 minutes on, still
+blocked meanwhile either, or in words an edit has replaced, which the other person had read.
+A message its author has deleted isn't read again. An outage that outlasts the last try, about 17 minutes on, still
 can: nothing looks at the message after that, and staff aren't told it went unchecked. An
 answer from a recheck only leaves its verdict and brings help (§5.3): it never changes what
 was released.
@@ -567,7 +577,11 @@ gets the `crisis_resources` card, and the `crisis` level escalates, even when th
 comes after the block. The Xolacer gets no guide card, which would tell them that a message
 they can't see exists. It comes once a message with a signal reaches them.
 
-**Private cards leave no trace.** They take the `seq` of the message they stand beside and
+**An edit** brings its cards to the bottom, not to the edited message, which can be far up
+the thread: each goes under the newest item its own reader can see. So it never gives away
+one of the other person's that was held or blocked.
+
+**Private cards leave no trace.** They take the `seq` of the item they stand beside and
 move nothing: not `lastSeq`, `lastItemAt`, `revision` or unread. Neither inbox preview shows
 one, and none can be quoted. A page of the timeline reads them apart from what everyone
 shares, so nobody else's page changes.
@@ -803,7 +817,7 @@ prototype is `prototype/chat-thread-feel` (`xolace://proto-thread?variant=blend`
 - **Composer:** on iOS 26, a SwiftUI glass composer (`TextField` and a glass button in a
   `GlassEffectContainer`): the field and the send circle. The SwiftUI field owns its text,
   so drafts and edits fill it through its ref (`setText`). It holds one text at a time: their
-  own words, or a blocked message they are editing, under a small "Edit message" bar with a
+  own words, or a message of theirs they are editing, under a small "Edit message" bar with a
   way out. Their own words wait meanwhile and come back once the edit is sent or given up, so
   nothing guesses from the text which words are whose. Without glass, the RN composer
   on solid surfaces, with one mounted send button that only recolours. The design's "+" and
@@ -812,13 +826,18 @@ prototype is `prototype/chat-thread-feel` (`xolace://proto-thread?variant=blend`
 - **Bubbles:** iMessage's grouped bubbles with tails; drag the list left for times; swipe
   right to reply; big bubble-less emoji; fade in once; a quote taps through to its
   original with a highlight ("unavailable" when it's gone).
+- **A message that was taken back** looks like no other on either side (the owner's decision,
+  #1309): a thin outline with no fill or tail, smaller italic words, and an icon that tells
+  a deleted one from one Xolace removed. A quote that's gone and the list's preview have the
+  same icon and italics.
 - **Send and arrival:** a new message rises from the composer (`FadeInDown`, 200 ms); a
   haptic tick on delivery, following the app's haptics setting.
 - **Receipts and bubble states** (own messages): **Waiting to send** and **Sending** (a
   clock; Sending covers the check), **Sent** (one muted tick), **Read** (two accent ticks,
   only under the latest read message; the one muted tick is only under the latest unread), **Not sent** (red, with the reason, Copy and
   Delete; "Pick this back up" when resting), **Blocked** ("This message wasn't sent", the
-  reason, Edit). The ticks are our own SVG.
+  reason, Edit, Delete), and **Edit not sent** (the same under the old words, with Edit, Copy
+  and Discard). The ticks are our own SVG.
 - **Long-press:** the thread blurs and the bubble stays; above it a glass capsule of six
   reactions and a separate glass smiley button, below it an actions panel (one SF Symbol
   per row; Delete for everyone and Report set apart under a divider). The smiley swaps the

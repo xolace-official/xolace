@@ -53,7 +53,8 @@ export const idOf = (chat: { conversationId: string }) => chat.conversationId;
 /**
  * The copy is, or may be, older than this row of the live inbox. `revision` moves only for what
  * everyone in the chat sees. What becomes of the person's own message tells only them: the last
- * item shows it, and one still being checked when it was kept may have been blocked since.
+ * item shows it, and one still being checked when it was kept may have been blocked since. So may
+ * their edit of one.
  */
 export function isBehind(
 	{ items, thread }: CachedChat,
@@ -61,7 +62,9 @@ export function isBehind(
 ): boolean {
 	return (
 		revision > thread.revision ||
-		items.some(({ state }) => state === "pending") ||
+		items.some(
+			({ edit, state }) => state === "pending" || (edit && !edit.blocked)
+		) ||
 		(lastItem !== null &&
 			!items.some(
 				({ itemId, state }) =>

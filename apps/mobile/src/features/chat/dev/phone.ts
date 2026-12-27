@@ -21,10 +21,13 @@ const phone = vi.hoisted(() => ({
 	accessible: undefined as string | undefined,
 	/** What they asked of the server besides sending and reading. */
 	acted: [] as Array<{ args: unknown; name: string }>,
+	/** What they were asked, with its buttons. */
+	alert: vi.fn(),
 	/** What PostHog was told. */
 	capture: vi.fn(),
 	/** The app's open database connections. */
 	connections: new Set<unknown>(),
+	edit: vi.fn(),
 	files: new Map<string, unknown>(),
 	/** The file stays, though nothing has it open. */
 	keepsFiles: false,
@@ -74,6 +77,8 @@ const server = vi.hoisted(() => ({
 	/** The chats archived, by id. */
 	archived: [] as string[],
 	asked: [] as string[],
+	/** The edits it took of messages they have. */
+	changed: [] as { itemId: string; text: string }[],
 	chats: {} as Record<string, Chat>,
 	/** Each message `send` was given, however it answered. */
 	given: [] as Sent[],
@@ -95,6 +100,8 @@ const server = vi.hoisted(() => ({
 	optimistic: [] as ((local: OptimisticLocalStore) => void)[],
 	/** Refuses a message by throwing. */
 	refuse: undefined as ((sent: Sent) => void) | undefined,
+	/** Refuses an edit by throwing. */
+	refuseEdit: undefined as ((text: string) => void) | undefined,
 	/** Archiving waits here for its answer while it is set. */
 	stateAnswer: undefined as Promise<unknown> | undefined,
 	/** By chat: how many of theirs the server says are unread. */
@@ -229,6 +236,25 @@ function take(sent: Sent) {
 	return { createdAt: item.createdAt, itemId: item.itemId, state: item.state };
 }
 
+interface Changed {
+	conversationId: string;
+	itemId: string;
+	text: string;
+}
+
+/** Another text for a message they have. */
+function change({ conversationId, itemId, text }: Changed) {
+	server.refuseEdit?.(text);
+	server.changed.push({ itemId, text });
+	const at = server.chats[conversationId] as Chat;
+	at.items = at.items.map((item) =>
+		item.itemId === itemId
+			? { ...item, edited: true, parts: [{ text, type: "text" as const }] }
+			: item
+	);
+	return null;
+}
+
 /** A mutation as Convex's client makes it: held while the server can't be reached, never lost. */
 const mutate = <A, R>(run: (args: A) => R) =>
 	vi.fn(
@@ -320,7 +346,11 @@ vi.mock("convex/react", async () => {
 			const [asks] = useState(() =>
 				Object.assign(ask, { withOptimisticUpdate })
 			);
-			return { markRead: phone.markRead, send: phone.send }[name] ?? asks;
+			return (
+				{ edit: phone.edit, markRead: phone.markRead, send: phone.send }[
+					name
+				] ?? asks
+			);
 		},
 		usePaginatedQuery: (
 			query: unknown,
@@ -479,6 +509,7 @@ vi.mock("expo-file-system", () => ({
 	},
 }));
 vi.mock("react-native", () => ({
+	Alert: { alert: phone.alert },
 	AppState: {
 		addEventListener: () => ({ remove: () => undefined }),
 		currentState: "active",
@@ -754,9 +785,12 @@ beforeEach(() => {
 	phone.pathname = "/";
 	phone.routes = [];
 	phone.writes = null;
+	phone.edit.mockImplementation(mutate(change));
 	phone.markRead.mockImplementation(mutate(() => null));
 	phone.send.mockImplementation(mutate(take));
 	server.archived = [];
+	server.changed = [];
+	server.refuseEdit = undefined;
 	server.moreArchived = false;
 	server.given = [];
 	server.optimistic = [];

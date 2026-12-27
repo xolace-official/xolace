@@ -19,7 +19,7 @@ export const chatModerationTables = {
 		until: v.optional(v.number()),
 	}).index("by_profile_and_createdAt", ["profileId", "createdAt"]),
 
-	/** One row per check result, and one for a release no check decided. */
+	/** One row per check result, of a message or an edit of one, and one for a release no check decided. */
 	moderation_verdicts: defineTable({
 		...findingsFields,
 		at: v.number(),
@@ -30,11 +30,13 @@ export const chatModerationTables = {
 			v.literal("block"),
 			v.literal("none")
 		),
+		/** On an edit's: the message's own have none. */
+		editId: v.optional(v.id("chat_edits")),
 		itemId: v.id("chat_items"),
 		/** It came after the message was released. */
 		late: v.optional(v.boolean()),
 		source: verdictSourceValidator,
 	})
 		.index("by_conversation", ["conversationId"])
-		.index("by_item", ["itemId"]),
+		.index("by_item_and_edit", ["itemId", "editId"]),
 };

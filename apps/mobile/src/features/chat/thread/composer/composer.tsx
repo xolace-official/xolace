@@ -2,7 +2,7 @@ import { type Ref, useImperativeHandle, useRef, useState } from "react";
 import { View } from "react-native";
 import { useSharedValue } from "react-native-reanimated";
 import type { TimelineItem } from "../../item-text";
-import type { BlockedMessage } from "../../outbox/drafts";
+import type { Editable } from "../../outbox/drafts";
 import { useThreadScreen } from "../thread-data";
 import { ComposerRow } from "./composer-row";
 import type { FieldHandle } from "./composer-row-props";
@@ -13,8 +13,8 @@ import { ReplyingBar } from "./replying-bar";
 import { useComposer } from "./use-composer";
 
 export interface ComposerHandle {
-	/** Puts a blocked message in the field; the next one sent takes its place. */
-	edit: (blocked: BlockedMessage) => void;
+	/** Puts a message in the field. What is sent next changes it, or takes a blocked one's place. */
+	edit: (message: Editable) => void;
 	/** Makes the next message a reply to this one. */
 	reply: (itemId: TimelineItem["itemId"]) => void;
 }

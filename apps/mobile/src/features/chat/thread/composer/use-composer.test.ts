@@ -1,7 +1,7 @@
 /** What the field holds, and what is kept of it on the phone: through the composer's hook. */
 import { ConvexError } from "convex/values";
 import { act } from "react";
-import { describe, expect, it, onTestFinished } from "vitest";
+import { beforeEach, describe, expect, it, onTestFinished } from "vitest";
 import { renderHook } from "@/lib/test/mount-hook";
 import { message } from "../../dev/fixtures";
 import {
@@ -11,12 +11,14 @@ import {
 	ME,
 	openedRiver,
 	pass,
+	phone,
 	SOMEONE_ELSE,
 	server,
 	settle,
 	textsIn,
 } from "../../dev/phone";
 import type { TimelineItem } from "../../item-text";
+import type { Editable } from "../../outbox/drafts";
 import type { FieldHandle } from "./composer-row-props";
 
 const A = { itemId: "a" as TimelineItem["itemId"], text: "Call me" };
@@ -78,7 +80,7 @@ async function writing(app: App) {
 		cancelReply: () => step(() => composer.result().cancelReply()),
 		canSend: () => composer.result().canSend,
 		closes,
-		edit: (blocked: typeof A) => step(() => composer.result().edit(blocked)),
+		edit: (one: Editable) => step(() => composer.result().edit(one)),
 		editing: () => composer.result().editing,
 		focused: () => focused,
 		holds: () => holds.text,
@@ -271,6 +273,273 @@ describe("a blocked message being edited", () => {
 		await pass(500);
 		await field.send();
 		expect(given()).toEqual([["Call me", "a"], "Hello"]);
+	});
+});
+
+describe("a message they have being edited", () => {
+	const THEIRS = {
+		itemId: "item-9" as TimelineItem["itemId"],
+		text: "See you at ten",
+		theyHaveIt: true as const,
+	};
+	const editing = async (own = "Hello") => {
+		const river = server.chats.river as Chat;
+		river.items = [message(9, true, THEIRS.text), ...river.items];
+		const app = await openedRiver();
+		const field = await writing(app);
+		await field.type(own);
+		await field.edit(THEIRS);
+		return { app, field };
+	};
+
+	it("changes it, and isn't another message; their own words come back", async () => {
+		const { field } = await editing();
+		expect([field.holds(), field.editing()]).toEqual([THEIRS.text, true]);
+		await field.type("See you at nine");
+		await field.send();
+		expect(given()).toEqual([]);
+		expect(server.changed).toEqual([
+			{ itemId: "item-9", text: "See you at nine" },
+		]);
+		expect([field.holds(), field.editing()]).toEqual(["Hello", false]);
+	});
+
+	it("is still a change to it after the app closed", async () => {
+		const { field } = await editing();
+		await field.type("See you at nine");
+		const again = await writing(await launch(ME));
+		expect([again.holds(), again.editing()]).toEqual(["See you at nine", true]);
+		await again.send();
+		expect(given()).toEqual([]);
+		expect(server.changed).toHaveLength(1);
+	});
+
+	it("stays in the field without a connection: Send only says what it needs", async () => {
+		const { app, field } = await editing();
+		server.online = false;
+		await app.update();
+		await field.type("See you at nine");
+		await field.send();
+		expect([field.holds(), field.editing()]).toEqual(["See you at nine", true]);
+		expect(server.changed).toEqual([]);
+	});
+
+	it("keeps its words when the server says no, through a closed app, until they are given up", async () => {
+		server.refuseEdit = () => {
+			throw new ConvexError({ code: "edit_too_late" });
+		};
+		const { app, field } = await editing();
+		await field.type("See you at nine");
+		await field.send();
+		const unsent = async (now: App) => {
+			const thread = await now.open("river");
+			const { state } = thread.result();
+			const row = state.phase === "ready" ? state.rows.at(-1) : undefined;
+			return row?.kind === "message"
+				? { says: row.text, unsent: row.unsentEdit, waits: row.onItsWay }
+				: undefined;
+		};
+		const refused = {
+			says: THEIRS.text,
+			unsent: {
+				reason: "A message can only be edited for 15 minutes.",
+				text: "See you at nine",
+			},
+			waits: undefined,
+		};
+		expect(await unsent(app)).toEqual(refused);
+		const again = await launch(ME);
+		expect(await unsent(again)).toEqual(refused);
+		const thread = await again.open("river");
+		await act(async () => thread.result().actions.discardEdit(THEIRS.itemId));
+		expect((await unsent(again))?.unsent).toBeUndefined();
+	});
+
+	describe("that the server refused", () => {
+		type EditId = NonNullable<TimelineItem["edit"]>["editId"];
+		const river = () => server.chats.river as Chat;
+		/** The server's own, on its way or blocked: from this phone, or from their other one. */
+		const serverHas = (editId: string, text: string) => {
+			const blocked = { reason: "threat" as const, text: "No." };
+			const others = river().items.filter(
+				({ itemId }) => itemId !== THEIRS.itemId
+			);
+			river().items = [
+				{
+					...message(9, true, THEIRS.text),
+					edit: { blocked, editId: editId as EditId, text },
+				},
+				...others,
+			];
+		};
+		const sends = async (app: App, text: string) => {
+			const field = await writing(app);
+			await field.edit({ ...THEIRS, text: "First" });
+			await field.type(text);
+			await field.send();
+		};
+		/** The thread, with what it says wasn't sent and what Discard drops on the server. */
+		const reading = async (app: App) => {
+			const thread = await app.open("river");
+			return {
+				discards: async () => {
+					await act(async () =>
+						thread.result().actions.discardEdit(THEIRS.itemId)
+					);
+					await settle();
+					thread.rerender(null);
+				},
+				dropped: () =>
+					phone.acted.flatMap(({ args, name }) =>
+						name === "dropEdit" ? [args] : []
+					),
+				rerender: () => thread.rerender(null),
+				unsent: () => {
+					const { state } = thread.result();
+					const row = state.phase === "ready" ? state.rows.at(-1) : undefined;
+					return row?.kind === "message" ? row.unsentEdit?.text : undefined;
+				},
+			};
+		};
+		beforeEach(() => {
+			server.refuseEdit = () => {
+				throw new ConvexError({ code: "edit_too_late" });
+			};
+		});
+
+		it("is given up with the one before it that was blocked, which would show again", async () => {
+			serverHas("x", "First");
+			const app = await openedRiver();
+			await sends(app, "Second");
+			const { discards, dropped, rerender, unsent } = await reading(app);
+			expect(unsent()).toBe("Second");
+
+			// Only one of the two could go now, and the other would take its place.
+			server.online = false;
+			rerender();
+			await discards();
+			expect([unsent(), dropped()]).toEqual(["Second", []]);
+
+			server.online = true;
+			rerender();
+			await discards();
+			expect(dropped()).toEqual([
+				{
+					clerkUserId: ME,
+					conversationId: "river",
+					editId: "x",
+					itemId: THEIRS.itemId,
+				},
+			]);
+			expect(
+				(await app.open("river")).result().actions.draft().sentEdits
+			).toEqual(undefined);
+		});
+
+		it("is given up without the one from their other phone that it hid, which shows then", async () => {
+			serverHas("x", "First");
+			const app = await openedRiver();
+			await sends(app, "Second");
+			serverHas("z", "From my other phone");
+			const { discards, dropped, unsent } = await reading(app);
+			expect(unsent()).toBe("Second");
+			await discards();
+			expect([unsent(), dropped()]).toEqual(["From my other phone", []]);
+		});
+
+		it("still hid that one when they sent theirs again", async () => {
+			const app = await openedRiver();
+			await sends(app, "Second");
+			serverHas("z", "From my other phone");
+			await sends(app, "Third");
+			const { discards, dropped, unsent } = await reading(app);
+			expect(unsent()).toBe("Third");
+			await discards();
+			expect([unsent(), dropped()]).toEqual(["From my other phone", []]);
+
+			// They have seen it now, so this one is theirs to give up.
+			await discards();
+			expect(dropped()).toMatchObject([{ editId: "z" }]);
+		});
+	});
+
+	it("is kept when the server refuses it, though it took the same words before", async () => {
+		const { app, field } = await editing();
+		const answers: Array<{ no: (why: Error) => void; yes: () => void }> = [];
+		phone.edit.mockImplementation(
+			() =>
+				new Promise((resolve, reject) => {
+					answers.push({ no: reject, yes: () => resolve(null) });
+				})
+		);
+		const changes = async (text: string) => {
+			await field.edit(THEIRS);
+			await field.type(text);
+			await field.send();
+			// Or the next Send is taken for a second tap on this one.
+			await pass(500);
+		};
+		await changes("At nine");
+		await changes("At eight");
+		await changes("At nine");
+		expect(answers).toHaveLength(3);
+		const [first, second, third] = answers;
+		await act(async () => first?.yes());
+		await act(async () => second?.yes());
+		await act(async () =>
+			third?.no(new ConvexError({ code: "edit_too_late" }))
+		);
+		await settle();
+		expect(
+			(await app.open("river")).result().actions.draft().sentEdits
+		).toMatchObject({
+			[THEIRS.itemId]: {
+				refusal: { reason: "edit_too_late" },
+				text: "At nine",
+			},
+		});
+	});
+
+	it("is in its author's thread with a clock until the server has answered, and not sent if the app closes first", async () => {
+		const { app, field } = await editing();
+		phone.edit.mockReturnValue(new Promise(() => undefined));
+		await field.type("See you at nine");
+		await field.send();
+		expect(await textsIn(app, "river")).toContain("See you at nine");
+		const again = await launch(ME);
+		expect(await textsIn(again, "river")).toContain(THEIRS.text);
+		const field2 = await writing(again);
+		await field2.edit({ ...THEIRS, text: "See you at nine" });
+		expect(field2.holds()).toBe("See you at nine");
+	});
+
+	it("doesn't say they are typing as words go in and out of the field by themselves", async () => {
+		const { field } = await editing();
+		const told = () => phone.acted.filter(({ name }) => name === "set").length;
+		const before = told();
+		await pass(5000);
+		await field.cancel();
+		await pass(5000);
+		await field.edit(THEIRS);
+		await pass(5000);
+		await field.send();
+		expect([field.holds(), told()]).toEqual(["Hello", before]);
+		await pass(5000);
+		await field.type("Hello River");
+		expect(told()).toBe(before + 1);
+	});
+
+	it("gives the field back once the message is deleted, here or on another phone", async () => {
+		const { app, field } = await editing();
+		const river = server.chats.river as Chat;
+		river.items = river.items.map((item) =>
+			item.itemId === THEIRS.itemId
+				? { ...item, parts: [], removed: "deleted" as const }
+				: item
+		);
+		await app.update();
+		await field.type(field.holds());
+		expect([field.holds(), field.editing()]).toEqual(["Hello", false]);
 	});
 });
 

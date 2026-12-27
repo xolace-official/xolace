@@ -1,8 +1,9 @@
 import { ConvexError } from "convex/values";
-import type { Id } from "../_generated/dataModel";
+import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { rateLimiter } from "../lib/rateLimits";
 import {
+	CHAT_EDIT_WINDOW_MS,
 	CHAT_MESSAGE_MAX_CHARS,
 	ERROR_CODES,
 	hasVisibleText,
@@ -72,6 +73,19 @@ export async function countReaction(
 		throw refuse(ERROR_CODES.rateLimited, "You're reacting too fast.", {
 			retryAfter,
 		});
+	}
+}
+
+/** From when the others got it: how long the check held it isn't counted. */
+export function requireInTime(
+	{ releasedAt = 0 }: Doc<"chat_items">,
+	now: number
+): void {
+	if (now - releasedAt >= CHAT_EDIT_WINDOW_MS) {
+		throw refuse(
+			ERROR_CODES.chatEditTooLate,
+			"A message can only be edited for 15 minutes."
+		);
 	}
 }
 

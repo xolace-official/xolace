@@ -88,7 +88,6 @@ export async function countForOthers(
 /**
  * Takes a message that was deleted or hidden out of the count of everyone who hadn't read it.
  * Call it after the item is patched, in the same mutation. Calling it again changes nothing.
- * @public For delete (#1309) and hide (#1315).
  */
 export async function recountUnread(
 	ctx: MutationCtx,

@@ -33,6 +33,7 @@ export const COPY = {
 		title: "Archived",
 	},
 	blocked: {
+		delete: "Delete",
 		edit: "Edit",
 		label: "This message wasn't sent",
 		spoken: (reason: string) => `This message wasn't sent. ${reason}`,
@@ -73,9 +74,23 @@ export const COPY = {
 	/** In place of the title, or under the name, while Xolace can't be reached. */
 	connecting: "Connecting…",
 	day: { today: "Today", yesterday: "Yesterday" },
+	/** Asked before a message is deleted on the server. */
+	delete: {
+		body: {
+			everyone: "It's deleted for everyone in this chat. This can't be undone.",
+			/** One the other person never had. */
+			unsent: "This can't be undone.",
+		},
+		cancel: "Cancel",
+		confirm: "Delete",
+		failed: "Couldn't delete that",
+		title: "Delete this message?",
+	},
 	draft: (text: string) => `Draft: ${text}`,
 	/** Over the oldest message on this phone, while the server can't be asked for more. */
 	earlier: "Connect to see earlier messages",
+	/** Under a message that was changed after it was sent. */
+	edited: "Edited",
 	/** The groups in the emoji grid. */
 	emoji: {
 		activities: "Activities",
@@ -157,6 +172,8 @@ export const COPY = {
 	menu: {
 		close: "Close",
 		copy: "Copy",
+		delete: "Delete for everyone",
+		edit: "Edit",
 		/** The smiley after the six, which opens the emoji grid. */
 		more: "More reactions",
 		/** What opens the menu for a screen reader, which can't hold and slide. */
@@ -251,6 +268,20 @@ export const COPY = {
 			count === 1 ? "1 unread message" : `${count} unread messages`,
 		many: { count: "99+", spoken: "More than 99 unread messages" },
 		marked: "Unread",
+	},
+	/** Under a message of yours: a change to it that nobody else has. */
+	unsentEdit: {
+		discard: "Discard",
+		edit: "Edit",
+		label: "Edit not sent",
+		/** Where they aren't the same as for a message (`notSent`). */
+		reasons: {
+			[ERROR_CODES.chatEditTooLate]:
+				"A message can only be edited for 15 minutes.",
+			[ERROR_CODES.rateLimited]: "You're sending too fast. Try again soon.",
+			other: "Something went wrong. Try again.",
+		},
+		spoken: (reason: string) => `Edit not sent. ${reason}`,
 	},
 	/** Under the name while the phone is offline. */
 	waitingForNetwork: "Waiting for network…",

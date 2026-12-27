@@ -20,7 +20,9 @@ import {
 	ANSWERED_INBOX,
 	at,
 	CHECKED,
+	DELETED_ONES,
 	EDITED,
+	EDITED_ONES,
 	EDITING,
 	FOR_XOLACER,
 	IN_CRISIS,
@@ -130,10 +132,14 @@ const thread =
 			value={{
 				actions: {
 					act: noop,
+					canAsk: () => true,
 					changeDraft: noop,
 					copy: noop,
+					deleteMessage: noop,
 					deleteNotSent: noop,
+					discardEdit: noop,
 					draft: () => draft,
+					editMessage: noop,
 					goTo: noop,
 					loadNewer: noop,
 					loadOlder: noop,
@@ -151,6 +157,7 @@ const thread =
 					connected: true,
 					cutShort: false,
 					list: null,
+					minute: NOW.getTime(),
 					own: { archived: false, muted: false },
 					part: { away: false, id: 0 },
 					typing: false,
@@ -334,6 +341,18 @@ export const devStates: readonly DevState[] = [
 		id: "thread-editing",
 		Screen: thread(THREAD, CHECKED, [], { editing: EDITED }, EDITING),
 		title: "That blocked message in the field to edit, with a way out",
+	},
+	{
+		id: "thread-edited",
+		Screen: thread(THREAD, EDITED_ONES),
+		title:
+			"Edited ones on both sides, one being checked, one not sent, and two deleted",
+	},
+	{
+		id: "thread-deleted",
+		Screen: thread(THREAD, DELETED_ONES),
+		title:
+			"Deleted ones in groups on both sides, one Xolace removed, and a quote of one",
 	},
 	{
 		id: "thread-crisis",

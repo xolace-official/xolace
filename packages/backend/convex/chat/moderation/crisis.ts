@@ -1,19 +1,24 @@
 import { v } from "convex/values";
 import { internal } from "../../_generated/api";
-import type { Doc, Id } from "../../_generated/dataModel";
+import type { Id } from "../../_generated/dataModel";
 import { internalMutation, type MutationCtx } from "../../_generated/server";
 import { resourcesFor } from "../../ai/safeguard";
 import { CHANNEL_DEDUPE_MS, raiseEscalation } from "../../escalation/events";
 import { isCountryCode, type Resource } from "../../lib/crisisResources";
 import { accountDeleted } from "../../outreach/router";
 import { countryOf } from "../../preferences/country";
-import { counterpartOf, membershipOf } from "../core/conversations";
-import { messageById } from "../core/delivery";
+import { type Checked, checkedBy } from "../core/checked";
+import {
+	counterpartOf,
+	type Membership,
+	membershipOf,
+} from "../core/conversations";
 import { recentPrivateCard } from "../core/privateCards";
-import { givePrivateCard } from "../core/timeline";
+import { givePrivateCard, lastItemFor } from "../core/timeline";
 import type { Card } from "../validators";
 import { FAIL_OPEN_AFTER_MS } from "./ask";
 import { hearsSelfHarm, signalIn } from "./rules";
+import { checkedFields } from "./validators";
 import { verdictsOf } from "./verdicts";
 
 /**
@@ -43,42 +48,41 @@ const FALLBACK: Record<Card["kind"], string> = {
  */
 export async function startHelp(
 	ctx: MutationCtx,
-	item: Doc<"chat_items">
+	{ createdAt, key }: Pick<Checked, "createdAt" | "key">
 ): Promise<void> {
-	const verdicts = await verdictsOf(ctx, item._id);
+	const verdicts = await verdictsOf(ctx, key);
 	if (!hearsSelfHarm(verdicts)) {
 		return;
 	}
 	const { help: job } = internal.chat.moderation.crisis;
-	const itemId = item._id;
-	const timeIsUpAt = item.createdAt + FAIL_OPEN_AFTER_MS;
+	const timeIsUpAt = createdAt + FAIL_OPEN_AFTER_MS;
 	const timeIsUp = Date.now() >= timeIsUpAt;
-	await ctx.scheduler.runAfter(0, job, { itemId, timeIsUp });
+	await ctx.scheduler.runAfter(0, job, { ...key, timeIsUp });
 	if (!(timeIsUp || signalIn(verdicts, false)) && signalIn(verdicts, true)) {
-		await ctx.scheduler.runAt(timeIsUpAt, job, { itemId, timeIsUp: true });
+		await ctx.scheduler.runAt(timeIsUpAt, job, { ...key, timeIsUp: true });
 	}
 }
 
 export const help = internalMutation({
-	args: { itemId: v.id("chat_items"), timeIsUp: v.boolean() },
-	handler: async (ctx, { itemId, timeIsUp }) => {
-		const item = await messageById(ctx, itemId);
-		const verdicts = await verdictsOf(ctx, itemId);
-		const authorId = item?.authorProfileId;
+	args: { ...checkedFields, timeIsUp: v.boolean() },
+	handler: async (ctx, { timeIsUp, ...key }) => {
+		const checked = await checkedBy(ctx, key);
+		const verdicts = await verdictsOf(ctx, key);
+		const authorId = checked?.item.authorProfileId;
 		if (!(authorId && hearsSelfHarm(verdicts))) {
 			return null;
 		}
 		const signal = signalIn(verdicts, timeIsUp);
-		const resources = await giveCards(ctx, item, authorId, signal !== null);
+		const resources = await giveCards(ctx, checked, authorId, signal !== null);
 		if (
 			signal?.level === "crisis" &&
-			!(await erasedSince(ctx, authorId, item.createdAt))
+			!(await erasedSince(ctx, authorId, checked.createdAt))
 		) {
 			await raiseEscalation(ctx, {
 				// A card with no lines shows only the way to Get help now.
 				actionTaken:
 					resources.length > 0 ? "crisis_line_presented" : "resources_shown",
-				chatConversationId: item.conversationId,
+				chatConversationId: checked.item.conversationId,
 				emotionalProfileId: authorId,
 				resourcesPresented: resources,
 				source: "chat",
@@ -125,34 +129,47 @@ async function erasedSince(
 }
 
 /**
+ * What their card goes under: the message it is about. An edit's can be far up the thread by now,
+ * so that card goes under the newest they can see: never one they aren't told of, which the place
+ * would give away.
+ */
+const besideFor = async (
+	ctx: MutationCtx,
+	who: Membership,
+	{ item, key }: Pick<Checked, "item" | "key">
+) => (key.editId && (await lastItemFor(ctx, who))) || item;
+
+/**
  * The author's card, and the guide if they are the `inDanger` one: after an insult or a
  * question it would mislead their Xolacer. Returns the lines on the author's card: this
  * one, or the one they already have.
  */
 async function giveCards(
 	ctx: MutationCtx,
-	item: Doc<"chat_items">,
+	checked: Checked,
 	authorId: Id<"emotional_profiles">,
 	inDanger: boolean
 ): Promise<Resource[]> {
-	const membership = await membershipOf(ctx, item.conversationId, authorId);
+	const { conversationId } = checked.item;
+	const membership = await membershipOf(ctx, conversationId, authorId);
 	if (!membership) {
 		return [];
 	}
-	const card = await giveOnce(ctx, item, authorId, {
+	const card = await giveOnce(ctx, checked, membership, {
 		kind: "crisis_resources",
 		resources: await linesFor(ctx, authorId),
 	});
 	const lines = card.kind === "crisis_resources" ? card.resources : [];
-	// The guide would tell of a message its Xolacer can't see, so it waits for the release.
-	if (!inDanger || item.state !== "released") {
+	// The guide would tell of words its Xolacer can't see, so it waits for the release.
+	if (!inDanger || checked.state !== "released") {
 		return lines;
 	}
 	const other = await counterpartOf(ctx, membership);
-	if (other?.role === "xolacer") {
-		await giveOnce(ctx, item, other.profileId, {
-			kind: "xolacer_crisis_guide",
-		});
+	const theirs =
+		other?.role === "xolacer" &&
+		(await membershipOf(ctx, conversationId, other.profileId));
+	if (theirs) {
+		await giveOnce(ctx, checked, theirs, { kind: "xolacer_crisis_guide" });
 	}
 	return lines;
 }
@@ -160,13 +177,14 @@ async function giveCards(
 /** The card they have: this one, unless they were given one of its kind already. */
 async function giveOnce(
 	ctx: MutationCtx,
-	beside: Doc<"chat_items">,
-	to: Id<"emotional_profiles">,
+	about: Checked,
+	who: Membership,
 	card: Card
 ): Promise<Card> {
 	const now = Date.now();
+	const to = who.member.profileId;
 	const had = await recentPrivateCard(ctx, {
-		conversationId: beside.conversationId,
+		conversationId: who.conversation._id,
 		kind: card.kind,
 		profileId: to,
 		since: now - REPEAT_AFTER_MS,
@@ -175,7 +193,7 @@ async function giveOnce(
 		return had;
 	}
 	await givePrivateCard(ctx, {
-		beside,
+		beside: await besideFor(ctx, who, about),
 		card,
 		fallbackText: FALLBACK[card.kind],
 		now,

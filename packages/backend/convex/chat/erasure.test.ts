@@ -4,6 +4,7 @@ import { api, internal } from "../_generated/api";
 import { becomeXolacer, openChat } from "../test/fixtures.helpers";
 import { asNewUser, type SeededUser } from "../test/harness.helpers";
 import { aggregatesMock, rateLimiterMock } from "../test/mocks.helpers";
+import { FAIL_OPEN_AFTER_MS } from "./moderation/ask";
 
 vi.mock("../lib/aggregates", () => aggregatesMock());
 vi.mock("../lib/rateLimits", () => rateLimiterMock());
@@ -15,9 +16,11 @@ vi.mock("../lib/pushNotifications", async (orig) => ({
 
 const TABLES = [
 	"chat_conversations",
+	"chat_edits",
 	"chat_items",
 	"chat_members",
 	"chat_reactions",
+	"chat_removed_text",
 	"chat_states",
 	"chat_typing",
 	"moderation_verdicts",
@@ -99,15 +102,49 @@ describe("deleting an account", () => {
 				if (!sent) {
 					throw new Error("Nothing was sent");
 				}
-				await ctx.db.patch("chat_items", sent._id, { state: "released" });
+				await ctx.db.patch("chat_items", sent._id, {
+					releasedAt: Date.now(),
+					state: "released",
+				});
 				return sent._id;
 			});
+			const author = who === wren ? wren : seeker;
+			// One edit is let through, so what it replaced is held, and one is still being checked.
+			for (const text of ["Changed", "Changed again"]) {
+				await author.t.mutation(api.chat.messages.edit, {
+					conversationId: id,
+					itemId,
+					text,
+				});
+				// No model answers here, so it is let through as the time is up.
+				await vi.advanceTimersByTimeAsync(
+					text === "Changed" ? FAIL_OPEN_AFTER_MS : 0
+				);
+			}
 			await who.t.mutation(api.chat.messages.react, {
 				conversationId: id,
 				emoji: "❤️",
 				itemId,
 			});
 		}
+
+		// Or a table could be left behind, and nothing here would tell.
+		const empty = await root.run(async (ctx) => {
+			const none: string[] = [];
+			for (const table of TABLES) {
+				const rows = await ctx.db.query(table).collect();
+				const theirs = rows.some(
+					(row) =>
+						("conversationId" in row ? row.conversationId : row._id) ===
+						conversationId
+				);
+				if (!theirs) {
+					none.push(table);
+				}
+			}
+			return none;
+		});
+		expect(empty).toEqual([]);
 
 		await deleteAccount(seeker);
 

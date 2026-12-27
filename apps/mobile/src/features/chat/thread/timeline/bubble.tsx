@@ -3,6 +3,7 @@ import Svg, { Path } from "react-native-svg";
 import { AppText } from "@/components/shared/app-text";
 import { cn } from "@/lib/cn";
 import { useTokenColor } from "@/lib/use-token-color";
+import { RemovedIcon } from "../../removed-icon";
 import type { MessageRow } from "./rows";
 
 const TAIL = { height: 17, overhang: 5, width: 12 };
@@ -15,6 +16,9 @@ export function Bubble({ row }: { row: MessageRow }) {
 				{row.text}
 			</AppText>
 		);
+	}
+	if (row.removed) {
+		return <Removed removed={row.removed}>{row.text}</Removed>;
 	}
 	return (
 		<View
@@ -32,6 +36,30 @@ export function Bubble({ row }: { row: MessageRow }) {
 				{row.text}
 			</AppText>
 			{row.last ? <Tail mine={row.mine} /> : null}
+		</View>
+	);
+}
+
+/**
+ * Nobody's words any more, so nothing like a message: an outline with no fill or tail, the same on
+ * both sides. Not `muted`, which is under 4.5:1 on the page in half of the themes.
+ */
+function Removed({
+	children,
+	removed,
+}: {
+	children: string;
+	removed: NonNullable<MessageRow["removed"]>;
+}) {
+	return (
+		<View
+			className="flex-row items-center gap-1.5 rounded-[17px] border border-foreground/20 px-3 py-1.5"
+			style={{ borderCurve: "continuous" }}
+		>
+			<RemovedIcon kind={removed} size={13} />
+			<AppText className="shrink text-foreground/75" italic variant="callout">
+				{children}
+			</AppText>
 		</View>
 	);
 }

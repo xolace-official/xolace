@@ -30,6 +30,7 @@ import {
 	useEditingIn,
 	useOutboxMessages,
 	useReplyingIn,
+	useSentEditsIn,
 } from "../outbox/unsent";
 import { pathsIn } from "../paths";
 import { useTyping } from "../use-typing";
@@ -39,6 +40,7 @@ import type { ThreadScreenData } from "./thread-data";
 import type { Reach } from "./timeline/card-row";
 import { useArrivals } from "./use-arrivals";
 import type { MountedList } from "./use-at-newest";
+import { useEdits, withEdits } from "./use-edits";
 import { useItems } from "./use-items";
 import { useJump } from "./use-jump";
 import { useOwn } from "./use-own";
@@ -115,7 +117,12 @@ export function useThread(
 		setListOf(part.id);
 		setList(null);
 	}
-	const { through, unseen } = useArrivals(items, loading, outgoing, list, part);
+	const sentEdits = useSentEditsIn(writingIn);
+	const { through, unseen } = useArrivals(
+		{ items, loading, outgoing, sentEdits },
+		list,
+		part
+	);
 	// A thread opens at the newest, so offline they have seen all this phone has of it.
 	const last = readThrough(shown ?? []);
 	const read = items || !cantReach ? through : last;
@@ -147,6 +154,11 @@ export function useThread(
 	});
 
 	const { asked, react } = useReact(thread?.conversationId, canAct);
+	const { canAsk, deleteMessage, discardEdit, editMessage } = useEdits(
+		thread?.conversationId,
+		{ newest: shown, onScreen: showing.items },
+		canAct
+	);
 	const editing = useEditingIn(writingIn);
 	const replyTo = useReplyingIn(writingIn);
 	const send: ThreadScreenData["actions"]["send"] = (text, to) => {
@@ -167,13 +179,17 @@ export function useThread(
 	return {
 		actions: {
 			act,
+			canAsk,
 			changeDraft: (next) => changeDraft(mine, writingIn, next),
 			copy: async (text) => {
 				await setStringAsync(text);
 				toast(COPY.notSent.copied);
 			},
+			deleteMessage,
 			deleteNotSent: (id) => deleteUnsent(mine, id),
+			discardEdit,
 			draft: () => draftIn(writingIn),
+			editMessage,
 			goTo: jump.goTo,
 			loadNewer: jump.loadNewer,
 			loadOlder: jump.loadOlder,
@@ -197,7 +213,7 @@ export function useThread(
 			...threadState(
 				status,
 				thread,
-				withAsked(showing.items, asked),
+				withEdits(withAsked(showing.items, asked), sentEdits),
 				showing.outgoing,
 				now,
 				{ hasNewer: showing.hasNewer, offline }
@@ -210,6 +226,7 @@ export function useThread(
 			finding: jump.finding,
 			list,
 			marked: jump.marked,
+			minute,
 			needs,
 			own,
 			part,

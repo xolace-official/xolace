@@ -3,6 +3,7 @@ import { View } from "react-native";
 import { AppText } from "@/components/shared/app-text";
 import { Icon, type IconName } from "@/components/shared/icon";
 import { useTokenColor } from "@/lib/use-token-color";
+import { REMOVED_ICON } from "../removed-icon";
 import { Ticks } from "../ticks";
 import type { Preview } from "./preview";
 
@@ -18,10 +19,10 @@ const QUIET: Look = { italic: true };
 
 /** What sets each kind apart, beside its words. Never by colour alone. */
 const LOOK: Record<Preview["kind"], Look> = {
-	deleted: { ...QUIET, icon: { android: "block", ios: "nosign" } },
+	deleted: { ...QUIET, icon: REMOVED_ICON.deleted },
 	draft: { icon: { android: "edit", ios: "pencil" } },
 	event: QUIET,
-	hidden: { ...QUIET, icon: { android: "visibility_off", ios: "eye.slash" } },
+	hidden: { ...QUIET, icon: REMOVED_ICON.hidden },
 	message: {},
 	notSent: {
 		color: "dangerInk",

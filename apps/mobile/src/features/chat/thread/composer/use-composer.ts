@@ -1,10 +1,11 @@
 import { hasVisibleText } from "@xolace/backend/shared";
-import { type RefObject, useRef, useState } from "react";
+import { type RefObject, useEffect, useRef, useState } from "react";
 import type { TimelineItem } from "../../item-text";
 import {
-	type BlockedMessage,
+	type Draft,
 	dropEdit,
 	dropReply,
+	type Editable,
 	heard,
 	inField,
 	leaveEdit,
@@ -29,13 +30,13 @@ type Said = [text: string, whose: Whose];
  * The text stays in the field, so typing re-renders nothing here but the moment Send turns on or
  * off, and a send asks the field for it. The phone keeps it as they type (`outbox/drafts.ts`). The
  * field is emptied as the message leaves, not once it has arrived: one the server refuses stays in
- * the timeline, and only a blocked one comes back, when its Edit is tapped.
+ * the timeline, and only one to edit comes back.
  */
 export function useComposer(
 	// Not `actions` whole, which is new with each message: `change` would be too, and the glass
 	// field can miss a key while its listener is put back.
 	{
-		actions: { changeDraft, draft, send: sendText, typed },
+		actions: { canAsk, changeDraft, draft, editMessage, send: sendText, typed },
 		state: { editing, replyingTo },
 	}: ThreadScreenData,
 	field: RefObject<FieldHandle | null>
@@ -43,17 +44,52 @@ export function useComposer(
 	const [starts] = useState(() => inField(draft()));
 	const [canSend, setCanSend] = useState(hasVisibleText(starts.text));
 	const returnedAt = useRef(0);
+	/** What was last put in the field, which the field says back as if they had typed it. */
+	const putIn = useRef(starts.text);
+	/** Whose words the field has. */
+	const holding = useRef<Whose>(starts.key);
 	/**
 	 * What the field has said since Send, until the message is in the outbox: the draft on the phone
 	 * keeps the message until then, in case the app dies in between. Null when none is leaving.
 	 */
 	const sinceSendRef = useRef<Said[] | null>(null);
 
+	/** Puts the draft's words in the field. `keep` leaves what is there after them. */
+	const showDraft = (keep: boolean) => {
+		const { key, text } = inField(draft());
+		holding.current = key;
+		putIn.current = text;
+		field.current?.show(text, key, keep);
+	};
+
 	/** Their own words have the field again, ahead of any key pressed since the edit was sent. */
 	const giveBack = (keep: boolean) => {
 		changeDraft(leaveEdit);
-		const { key, text } = inField(draft());
-		field.current?.show(text, key, keep);
+		showDraft(keep);
+	};
+
+	// biome-ignore lint/plugin/no-unreasoned-effect: the message in the field can be deleted from under it, here or on another phone, and the field takes text only by its handle.
+	useEffect(() => {
+		if (inField(draft()).key !== holding.current) {
+			showDraft(false);
+		}
+	});
+
+	/** A new message, or what an edit makes of one. */
+	const letGo = (
+		text: string,
+		as: Pick<Draft, "editing" | "replyTo" | "theyHaveIt">
+	) => {
+		if (as.editing && as.theyHaveIt) {
+			editMessage(as.editing, text);
+		} else if (as.editing) {
+			sendText(text, { replaces: as.editing });
+		} else {
+			sendText(text, { quoteOf: as.replyTo });
+			if (draft().replyTo === as.replyTo) {
+				changeDraft(dropReply);
+			}
+		}
 	};
 
 	const focusAfterStrip = () => {
@@ -81,16 +117,15 @@ export function useComposer(
 			}
 			const visible = hasVisibleText(text);
 			setCanSend(visible);
-			if (visible) {
+			if (visible && text !== putIn.current) {
 				typed();
 			}
 		},
-		edit: (blocked: BlockedMessage) => {
+		edit: (message: Editable) => {
 			const before = inField(draft());
-			if (before.key !== blocked.itemId || before.text === "") {
-				changeDraft((kept) => startEdit(kept, blocked));
-				const { key, text } = inField(draft());
-				field.current?.show(text, key, false);
+			if (before.key !== message.itemId || before.text === "") {
+				changeDraft((kept) => startEdit(kept, message));
+				showDraft(false);
 			}
 			focusAfterStrip();
 		},
@@ -110,28 +145,25 @@ export function useComposer(
 				// The second tap was for the edit too, and their own words have come back since.
 				return;
 			}
-			// Both as they are now: they can choose others while the words are on their way.
-			const { editing: replaces, replyTo } = draft();
+			// All as they are now: they can choose others while the words are on their way.
+			const { editing: edited, replyTo, theyHaveIt } = draft();
+			// A change doesn't wait for a connection as a message does, so its words stay in the field.
+			if (theyHaveIt && !canAsk()) {
+				return;
+			}
 			const since: Said[] | null = sinceSendRef.current ? null : [];
 			if (since) {
 				sinceSendRef.current = since;
 			}
 			const taken = field.current?.takeOut();
-			if (replaces) {
+			if (edited) {
 				// Now, not after the wait: Edit can be tapped on another during it.
 				returnedAt.current = Date.now();
 				giveBack(true);
 			}
 			const text = ((await taken) ?? "").trim();
 			if (hasVisibleText(text)) {
-				if (replaces) {
-					sendText(text, { replaces });
-				} else {
-					sendText(text, { quoteOf: replyTo });
-					if (draft().replyTo === replyTo) {
-						changeDraft(dropReply);
-					}
-				}
+				letGo(text, { editing: edited, replyTo, theyHaveIt });
 			}
 			if (since) {
 				sinceSendRef.current = null;
@@ -139,7 +171,7 @@ export function useComposer(
 			changeDraft((kept) =>
 				(since ?? []).reduce(
 					(next, said) => heard(next, ...said),
-					replaces ? dropEdit(kept, replaces) : kept
+					edited ? dropEdit(kept, edited) : kept
 				)
 			);
 		},

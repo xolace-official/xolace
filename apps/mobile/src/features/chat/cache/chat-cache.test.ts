@@ -187,6 +187,25 @@ describe("catching up", () => {
 		);
 	});
 
+	it("asks again about their own edit that was still being checked", async () => {
+		const river = server.chats.river as Chat;
+		const mine = message(3, true, "Old");
+		const editId = "x" as NonNullable<ServerItem["edit"]>["editId"];
+		river.items.unshift({ ...mine, edit: { editId, text: "Call me" } });
+		await openedRiver();
+		const blocked = {
+			reason: "threat" as const,
+			text: "It reads as a threat.",
+		};
+		river.items[0] = { ...mine, edit: { blocked, editId, text: "Call me" } };
+		await launch(ME);
+		const offline = await offlineAs(ME);
+		const { state } = (await offline.open("river")).result();
+		expect(state.phase === "ready" && state.rows.at(-1)).toMatchObject({
+			unsentEdit: { reason: "It reads as a threat." },
+		});
+	});
+
 	it("drops a chat that the live inbox no longer lists", async () => {
 		const app = await openedRiver();
 		server.chats = { ash: server.chats.ash as Chat };

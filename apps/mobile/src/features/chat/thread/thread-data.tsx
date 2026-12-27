@@ -17,7 +17,7 @@ export type ThreadScreenState = ThreadState & {
 	connection?: string;
 	/** There are earlier messages, which can't be asked for without a connection. */
 	cutShort: boolean;
-	/** The blocked message that is in the field to edit. */
+	/** The message that is in the field to edit. */
 	editing?: TimelineItem["itemId"];
 	/** What waits in their other chats, for the back button. */
 	elsewhere?: Unread;
@@ -27,6 +27,8 @@ export type ThreadScreenState = ThreadState & {
 	list: MountedList;
 	/** The message they have just gone to. */
 	marked?: Marked;
+	/** This phone's time, to the minute. */
+	minute: number;
 	/** Why what needs the server can't be done now. */
 	needs?: string;
 	/** What they did with this chat in their own list. Not here until it is known. */
@@ -45,13 +47,24 @@ export interface ThreadScreenData {
 	actions: {
 		/** Mutes or archives this chat. */
 		act: (act: Act) => void;
+		/** Whether the server can be asked now. Says what is missing when it can't. */
+		canAsk: () => boolean;
 		/** Keeps what they are writing, on this phone. */
 		changeDraft: (next: (draft: Draft) => Draft) => void;
 		copy: (text: string) => void;
+		/** Asks them first: it can't be undone. `theyHaveIt`: it goes from the other person's too. */
+		deleteMessage: (
+			itemId: TimelineItem["itemId"],
+			theyHaveIt: boolean
+		) => void;
 		/** `id` is its row's. */
 		deleteNotSent: (id: string) => void;
+		/** Gives up a change to a message that wasn't sent. */
+		discardEdit: (itemId: TimelineItem["itemId"]) => void;
 		/** What they are writing. Not state: only the field shows it, a key at a time. */
 		draft: () => Draft;
+		/** Changes a message the other person has. They keep the old words until it is checked. */
+		editMessage: (itemId: TimelineItem["itemId"], text: string) => void;
 		/** Goes to a message: at once when it is loaded. `state.marked` is it, once it is there. */
 		goTo: (itemId: TimelineItem["itemId"]) => void;
 		/** For a part of the chat with newer messages below it. */

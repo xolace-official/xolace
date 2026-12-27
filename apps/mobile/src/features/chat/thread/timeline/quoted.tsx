@@ -2,6 +2,7 @@ import { ActivityIndicator, Pressable, View } from "react-native";
 import { AppText } from "@/components/shared/app-text";
 import { COPY } from "../../copy";
 import type { TimelineItem } from "../../item-text";
+import { RemovedIcon } from "../../removed-icon";
 import type { Quote } from "../quote";
 
 /** Over a reply: what it is a reply to. A tap goes there, unless it can't be shown. */
@@ -28,9 +29,11 @@ export function Quoted({
 			testID="quote"
 		>
 			<View className="w-0.5 self-stretch rounded-full bg-separator" />
+			{itemId ? null : <RemovedIcon kind="deleted" size={11} />}
 			<AppText
 				className="shrink text-[13px]"
 				color="muted"
+				italic={!itemId}
 				numberOfLines={2}
 				variant="caption"
 			>

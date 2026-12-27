@@ -33,8 +33,13 @@ export function HoldTarget({
 			scheduleOnRN(onHold);
 		},
 		onDeactivate: (e) => {
-			// The menu can have gone under the finger.
-			picked.set(e.canceled || !layout.get() ? null : hover.get());
+			// The menu can have gone under the finger, or still be moving under one that stopped.
+			const menu = layout.get();
+			picked.set(
+				e.canceled || !menu || !hover.get()
+					? null
+					: spotOnMoving(menu, top.get(), e.absoluteX, e.absoluteY)
+			);
 			hover.set(null);
 		},
 		onUpdate: (e) => {

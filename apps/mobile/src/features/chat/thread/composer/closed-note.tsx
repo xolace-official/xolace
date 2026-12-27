@@ -19,7 +19,7 @@ export function ClosedNote({
 			onLayout={(event) => onHeight(event.nativeEvent.layout.height)}
 			style={{ paddingBottom: rest }}
 		>
-			<Fade />
+			<Fade underText />
 			<View className="min-h-11 justify-center">
 				<AppText center color="muted" testID="chat-closed" variant="footnote">
 					{text}

@@ -31,7 +31,8 @@ import {
 	type Spot,
 	sixWith,
 } from "./menu-layout";
-import type { Action } from "./offers";
+import { Note } from "./note";
+import { type Action, apartFrom, needsServer } from "./offers";
 import { Panel } from "./panel";
 import { Strip } from "./strip";
 import { useClosing } from "./use-closing";
@@ -45,6 +46,9 @@ const CLEARS = FadeOut.duration(160).reduceMotion(reduceMotion);
 /** A row of the panel: its text, which grows with the phone's text size, and the space around it. */
 const LINE = 24;
 const AROUND_LINE = 22;
+/** The longest label, likewise, with its icon beside it. */
+const LABEL = 174;
+const BESIDE_LABEL = 76;
 
 /** What a hold on a message opens: the thread blurs, and the message stays, with this around it. */
 export function MessageMenu({
@@ -67,6 +71,7 @@ export function MessageMenu({
 	const insets = useSafeAreaInsets();
 	const screen = useSafeAreaFrame();
 	const { fontScale } = useWindowDimensions();
+	const textScale = Math.min(fontScale, BODY_MAX_SCALE);
 	const [asksForAll, setAsksForAll] = useState(false);
 	// Without a connection the grid makes way for what still works.
 	const picking = asksForAll && why === undefined;
@@ -77,13 +82,16 @@ export function MessageMenu({
 	useClosing(onClose);
 	const layout = menuLayout({
 		actions: offers.actions.length,
+		apart: apartFrom(offers.actions),
 		bottom: Math.max(insets.bottom, keyboard),
 		frame,
 		mine: row.mine,
-		note: offers.reacts && why !== undefined,
+		note:
+			why !== undefined && (offers.reacts || offers.actions.some(needsServer)),
+		panelTakes: LABEL * textScale + BESIDE_LABEL,
 		picking,
 		reacts: offers.reacts,
-		rowHeight: LINE * Math.min(fontScale, BODY_MAX_SCALE) + AROUND_LINE,
+		rowHeight: LINE * textScale + AROUND_LINE,
 		screen,
 		top: insets.top,
 	});
@@ -113,7 +121,7 @@ export function MessageMenu({
 	const letGo = ({ index, zone }: Spot) => {
 		if (zone === "panel") {
 			const action = offers.actions[index];
-			if (action) {
+			if (action && !(why && needsServer(action))) {
 				act(action);
 			}
 			return;
@@ -197,6 +205,7 @@ export function MessageMenu({
 						<Bubble row={row} />
 					</View>
 				</Animated.View>
+				<Note layout={parts} why={why} />
 				<Strip
 					hover={hover}
 					layout={parts}
@@ -214,6 +223,7 @@ export function MessageMenu({
 					onPick={pick}
 					picking={picking}
 					reacts={offers.reacts}
+					why={why}
 				/>
 			</Animated.View>
 		</View>

@@ -1,8 +1,8 @@
 import { v } from "convex/values";
 import { internal } from "../../_generated/api";
-import type { Id } from "../../_generated/dataModel";
 import { internalMutation, type MutationCtx } from "../../_generated/server";
-import { messageById } from "../core/delivery";
+import { type CheckedKey, checkedBy } from "../core/checked";
+import { checkedFields } from "./validators";
 import { unansweredChecks } from "./verdicts";
 
 /**
@@ -15,19 +15,19 @@ const MINUTE_MS = 60_000;
 /** The first is past the time any request is given; the last outlasts a short outage. */
 const RECHECK_AFTER_MS = [15_000, 2 * MINUTE_MS, 15 * MINUTE_MS];
 
-/** Has a decided message's checks looked at again, if any has yet to answer in full. */
+/** Has the checks of what was decided on looked at again, if any has yet to answer in full. */
 export async function startRecheck(
 	ctx: MutationCtx,
-	itemId: Id<"chat_items">
+	key: CheckedKey
 ): Promise<void> {
-	if ((await unansweredChecks(ctx, itemId)).length > 0) {
-		await scheduleRecheck(ctx, itemId, 0);
+	if ((await unansweredChecks(ctx, key)).length > 0) {
+		await scheduleRecheck(ctx, key, 0);
 	}
 }
 
 async function scheduleRecheck(
 	ctx: MutationCtx,
-	itemId: Id<"chat_items">,
+	key: CheckedKey,
 	tried: number
 ) {
 	const after = RECHECK_AFTER_MS[tried];
@@ -35,27 +35,27 @@ async function scheduleRecheck(
 		await ctx.scheduler.runAfter(
 			after,
 			internal.chat.moderation.recheck.again,
-			{ itemId, tried }
+			{ ...key, tried }
 		);
 	}
 }
 
 /** The next one is set here, not by the checks, which could be lost again. */
 export const again = internalMutation({
-	args: { itemId: v.id("chat_items"), tried: v.number() },
-	handler: async (ctx, { itemId, tried }) => {
-		const item = await messageById(ctx, itemId);
+	args: { ...checkedFields, tried: v.number() },
+	handler: async (ctx, { tried, ...key }) => {
+		const checked = await checkedBy(ctx, key);
 		// What its author took away isn't read again.
-		if (!item || item.deletedAt) {
+		if (!checked || checked.text === null) {
 			return null;
 		}
-		const checks = await unansweredChecks(ctx, itemId);
+		const checks = await unansweredChecks(ctx, key);
 		if (checks.length > 0) {
 			await ctx.scheduler.runAfter(0, internal.chat.moderation.check.run, {
+				...key,
 				checks,
-				itemId,
 			});
-			await scheduleRecheck(ctx, itemId, tried + 1);
+			await scheduleRecheck(ctx, key, tried + 1);
 		}
 		return null;
 	},

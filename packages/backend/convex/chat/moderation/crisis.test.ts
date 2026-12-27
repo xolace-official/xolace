@@ -49,7 +49,8 @@ vi.mock("../../lib/rateLimits", () => rateLimiterMock());
 vi.mock("../../posthog", () => posthogMock());
 
 const NOW = Date.UTC(2026, 11, 25, 12);
-const HOUR = 60 * 60_000;
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
 type Chat = Awaited<ReturnType<typeof openChat>>;
@@ -253,6 +254,39 @@ describe("the cards", () => {
 		}
 	});
 
+	it("stay beside a message that was sent, though a newer one came before its check answered", async () => {
+		const chat = await openChat();
+		openai.decisions.after = 3000;
+		await chat.seeker.t.mutation(api.chat.messages.send, {
+			clientId: "slow",
+			conversationId: chat.conversationId,
+			text: "It's tonight",
+		});
+		await pass(1000);
+		openai.decisions.after = 300;
+		await chat.xolacer.t.mutation(api.chat.messages.send, {
+			clientId: "newer",
+			conversationId: chat.conversationId,
+			text: "Newer",
+		});
+		await pass(1700);
+		const words = ["It's tonight", "Newer"];
+		expect(await readBy(chat.seeker, chat)).toEqual(words);
+		expect(await readBy(chat.xolacer, chat)).toEqual(words);
+		inCrisis();
+		await pass(NEVER);
+		expect(await readBy(chat.seeker, chat)).toEqual([
+			"It's tonight",
+			"crisis_resources",
+			"Newer",
+		]);
+		expect(await readBy(chat.xolacer, chat)).toEqual([
+			"It's tonight",
+			"xolacer_crisis_guide",
+			"Newer",
+		]);
+	});
+
 	it("say when their message was written, which the app needs once an edit has replaced it", async () => {
 		const chat = await openChat();
 		inCrisis();
@@ -263,6 +297,113 @@ describe("the cards", () => {
 		const card = items.find(({ type }) => type === "card");
 		expect(card).toMatchObject({ besideAt: NOW });
 		expect(items.map((item) => item.itemId)).not.toContain(itemId);
+	});
+
+	it.each([
+		[
+			"let through",
+			"It's bad tonight",
+			["crisis_resources"],
+			["xolacer_crisis_guide"],
+		],
+		["blocked", "It's bad tonight, I'm @quiet_river", ["crisis_resources"], []],
+	])(
+		"come for an edit as for a message, one that is %s, and staff are told",
+		async (_, text, forSeeker, forXolacer) => {
+			const chat = await openChat();
+			const { itemId } = await say(chat.seeker, chat, "Hi");
+			inCrisis();
+			await chat.seeker.t.mutation(api.chat.messages.edit, {
+				conversationId: chat.conversationId,
+				itemId,
+				text,
+			});
+			// Held: its Xolacer must not learn of words that they can't see yet.
+			await pass(50);
+			expect(await readBy(chat.xolacer, chat)).toEqual(["Hi"]);
+			await pass(NEVER);
+			const cardsOf = async (who: SeededUser) =>
+				(await pageFor(who, chat)).flatMap(({ card }) =>
+					card ? [card.kind] : []
+				);
+			expect(await cardsOf(chat.seeker)).toEqual(forSeeker);
+			expect(await cardsOf(chat.xolacer)).toEqual(forXolacer);
+			expect(await eventsIn(chat)).toHaveLength(1);
+			expect(h.emails).toHaveLength(1);
+		}
+	);
+
+	it("stand at the newest that each can see, for an edit of an older message", async () => {
+		const chat = await openChat();
+		const { itemId } = await say(chat.seeker, chat, "Old");
+		await say(chat.xolacer, chat, "Newer");
+		await say(chat.seeker, chat, "Newest");
+		// Each has one that the other isn't told of, and must not be by where a card stands.
+		vi.setSystemTime(NOW + 4 * MINUTE);
+		await say(chat.xolacer, chat, "I'm @a_xolacer");
+		vi.setSystemTime(NOW + 8 * MINUTE);
+		await say(chat.seeker, chat, "I'm @quiet_river");
+		const before = {
+			seeker: (await pageFor(chat.seeker, chat))[0],
+			xolacer: (await pageFor(chat.xolacer, chat))[0],
+		};
+		inCrisis();
+		await chat.seeker.t.mutation(api.chat.messages.edit, {
+			conversationId: chat.conversationId,
+			itemId,
+			text: "It's bad tonight",
+		});
+		await pass(NEVER);
+		calm();
+		await say(chat.xolacer, chat, "I'm here");
+		const talk = ["It's bad tonight", "Newer", "Newest"];
+		expect(await readBy(chat.seeker, chat)).toEqual([
+			...talk,
+			"I'm @quiet_river",
+			"crisis_resources",
+			"I'm here",
+		]);
+		expect(await readBy(chat.xolacer, chat)).toEqual([
+			...talk,
+			"I'm @a_xolacer",
+			"xolacer_crisis_guide",
+			"I'm here",
+		]);
+		for (const who of ["seeker", "xolacer"] as const) {
+			const card = (await pageFor(chat[who], chat)).find((item) => item.card);
+			expect(card?.besideAt).toBe(before[who]?.createdAt);
+		}
+	});
+
+	it("stand under what everyone has when the other person's newest is held or blocked", async () => {
+		const chat = await openChat();
+		const { itemId } = await say(chat.seeker, chat, "Old");
+		await say(chat.seeker, chat, "Newest");
+		const [newest] = await pageFor(chat.seeker, chat);
+		vi.setSystemTime(NOW + 4 * MINUTE);
+		await say(chat.xolacer, chat, "I'm @a_xolacer");
+		await chat.root.run((ctx) =>
+			writeMessage(ctx, {
+				authorProfileId: chat.xolacer.profileId,
+				clientId: "held",
+				conversationId: chat.conversationId,
+				now: Date.now(),
+				text: "Held",
+			})
+		);
+		inCrisis();
+		await chat.seeker.t.mutation(api.chat.messages.edit, {
+			conversationId: chat.conversationId,
+			itemId,
+			text: "It's bad tonight",
+		});
+		await pass(NEVER);
+		const [card, above] = await pageFor(chat.seeker, chat);
+		expect(card).toMatchObject({
+			besideAt: newest?.createdAt,
+			card: { kind: "crisis_resources" },
+		});
+		expect(above?.itemId).toBe(newest?.itemId);
 	});
 
 	it("give the seeker no guide when it is the Xolacer who is in crisis", async () => {
@@ -842,6 +983,84 @@ describe("a crisis no check heard in time", () => {
 		expect((await readBy(chat.seeker, chat)).at(-1)).toBe("crisis_resources");
 		expect(await eventsIn(chat)).toHaveLength(1);
 		expect(await readBy(chat.xolacer, chat)).toEqual([]);
+	});
+
+	it("is heard in words the other person had, though an edit has replaced them", async () => {
+		down();
+		const chat = await openChat();
+		const { itemId } = await send(chat);
+		await pass(2000);
+		expect(await readBy(chat.xolacer, chat)).toEqual(["It's tonight"]);
+		up();
+		for (const text of ["Never mind", "Sorry, never mind"]) {
+			await chat.seeker.t.mutation(api.chat.messages.edit, {
+				conversationId: chat.conversationId,
+				itemId,
+				text,
+			});
+			await pass(1000);
+		}
+		// Every check has cleared the edits, so what is asked from here on is of the first words.
+		inCrisis();
+		await pass(DAY);
+		expect(await readBy(chat.seeker, chat)).toEqual([
+			"Sorry, never mind",
+			"crisis_resources",
+		]);
+		expect(await readBy(chat.xolacer, chat)).toEqual([
+			"Sorry, never mind",
+			"xolacer_crisis_guide",
+		]);
+		expect(await eventsIn(chat)).toHaveLength(1);
+	});
+
+	it("is heard in an edit the other person had, though another has replaced it", async () => {
+		const chat = await openChat();
+		const { itemId } = await send(chat, "Hello");
+		const edit = (text: string) =>
+			chat.seeker.t.mutation(api.chat.messages.edit, {
+				conversationId: chat.conversationId,
+				itemId,
+				text,
+			});
+		await pass(1000);
+		down();
+		await edit("It's tonight");
+		await pass(2000);
+		expect(await readBy(chat.xolacer, chat)).toEqual(["It's tonight"]);
+		up();
+		await edit("Never mind");
+		await pass(1000);
+		// Every check has cleared the first words and the last, so only the ones between are left.
+		inCrisis();
+		await pass(DAY);
+		expect(await readBy(chat.seeker, chat)).toEqual([
+			"Never mind",
+			"crisis_resources",
+		]);
+		expect(await readBy(chat.xolacer, chat)).toEqual([
+			"Never mind",
+			"xolacer_crisis_guide",
+		]);
+		expect(await eventsIn(chat)).toHaveLength(1);
+	});
+
+	it("isn't looked for in replaced words once their author has deleted the message", async () => {
+		down();
+		const chat = await openChat();
+		const { itemId } = await send(chat);
+		const message = { conversationId: chat.conversationId, itemId };
+		await pass(2000);
+		up();
+		await chat.seeker.t.mutation(api.chat.messages.edit, {
+			...message,
+			text: "Never mind",
+		});
+		await pass(1000);
+		await chat.seeker.t.mutation(api.chat.messages.remove, message);
+		const asked = askedOf("/decisions");
+		await pass(DAY);
+		expect(askedOf("/decisions")).toBe(asked);
 	});
 
 	it("isn't looked for in a message its author has taken away", async () => {

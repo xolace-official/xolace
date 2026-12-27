@@ -20,6 +20,12 @@ export const verdictSourceValidator = v.union(
 	v.literal("backstop")
 );
 
+/** Which words a check is of (`core/checked.ts`): a message's own, or an edit's. */
+export const checkedFields = {
+	editId: v.optional(v.id("chat_edits")),
+	itemId: v.id("chat_items"),
+};
+
 /** What one check found, which its verdict keeps. Never the message's words. */
 export const findingsFields = {
 	/** What it found: a reason to block, or a self-harm signal, which never is one. */

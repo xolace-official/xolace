@@ -15,6 +15,7 @@ const HALFWAY: Asked = {
 	frame: { height: 40, width: 200, x: 186, y: 420 },
 	mine: true,
 	note: false,
+	panelTakes: 250,
 	picking: false,
 	reacts: true,
 	rowHeight: 46,
@@ -68,7 +69,12 @@ describe("where the menu goes", () => {
 		],
 		[
 			"large text",
-			{ actions: 5, frame: { ...HALFWAY.frame, y: 700 }, rowHeight: 65 },
+			{
+				actions: 5,
+				apart: 3,
+				frame: { ...HALFWAY.frame, y: 700 },
+				rowHeight: 65,
+			},
 		],
 	])("fits on screen for %s", (_, changed) => {
 		const asked = { ...HALFWAY, ...changed };
@@ -123,6 +129,43 @@ describe("what the finger is on", () => {
 		["the second row", panel.x + 20, panel.y + 70, { index: 1, zone: "panel" }],
 	] as const)("%s", (_, x, y, spot) => {
 		expect(spotAt(layout, x, y)).toEqual(spot);
+	});
+
+	it("is the row it shows on, past the line that sets the last ones apart, and nothing on the line", () => {
+		const menu = menuLayout({ ...HALFWAY, actions: 4, apart: 3 });
+		const { panel: four } = menu;
+		const bottomOf = four.y + four.height;
+		const rowAt = (y: number) => spotAt(menu, four.x + 20, y)?.index;
+		// 6 of padding, three rows of 46, the line, the last row, and 6 of padding.
+		expect(rowAt(four.y + 6 + 46 * 3 - 2)).toBe(2);
+		expect(rowAt(four.y + 6 + 46 * 3 + 6)).toBeUndefined();
+		expect(rowAt(bottomOf - 6 - 44)).toBe(3);
+		expect(rowAt(bottomOf - 8)).toBe(3);
+	});
+
+	it("is never a row that is mostly cut off, Delete for everyone least of all", () => {
+		// Large text on a phone 320 points wide, as the keyboard leaves less and less room.
+		const picks = new Set<number>();
+		for (let bottom = 0; bottom <= 336; bottom += 4) {
+			const cut = menuLayout({
+				...HALFWAY,
+				actions: 4,
+				apart: 3,
+				bottom,
+				frame: { height: 60, width: 250, x: 54, y: 150 },
+				rowHeight: 65,
+				screen: { height: 568, width: 320 },
+				top: 20,
+			});
+			const lowest = cut.panel.y + cut.panel.height;
+			const index = spotAt(cut, cut.panel.x + 20, lowest + 8)?.index;
+			if (index !== undefined) {
+				picks.add(index);
+				const middle = 6 + 65 * (index + 0.5) + (index === 3 ? 13 : 0);
+				expect(middle).toBeLessThanOrEqual(cut.panel.height);
+			}
+		}
+		expect(picks).toContain(3);
 	});
 
 	it("is what shows there while the menu is still on its way up", () => {

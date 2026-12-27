@@ -32,6 +32,20 @@ export const itemStateValidator = v.union(
 	v.literal("blocked")
 );
 
+export const editStateValidator = v.union(
+	v.literal("pending"),
+	v.literal("released"),
+	v.literal("blocked"),
+	/** Its author wrote another in its place, gave it up, or deleted the message. */
+	v.literal("dropped")
+);
+
+/** Why words were removed. `edited`: an edit took their place. */
+export const removedReasonValidator = v.union(
+	v.literal("deleted"),
+	v.literal("edited")
+);
+
 export const blockReasonValidator = v.union(
 	v.literal("contact_details"),
 	v.literal("sexual_content"),

@@ -381,7 +381,7 @@ _Avoid_: like, tapback
 
 **delete** (a message):
 Its author removing it for everyone; a "This message was deleted" mark stays in its
-place. Not a hide.
+place, unless nobody else ever had it. Not a hide.
 _Avoid_: unsend, retract
 
 **hide** (a message):
@@ -436,7 +436,7 @@ _Avoid_: ban (that is Xolace's action, not a user's)
 
 **blocked message**:
 A message the check before delivery stopped, so only its author ever sees it, with the
-reason and Edit. Nobody blocked anybody: a **block** is between two people.
+reason, Edit and Delete. Nobody blocked anybody: a **block** is between two people.
 _Avoid_: not sent (that one the server never kept: it refused it, or the message waited on
 the phone too long to go by itself)
 

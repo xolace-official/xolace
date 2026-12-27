@@ -1,5 +1,5 @@
 import { type ChatDb, type Statement, writeTogether } from "../cache/chat-db";
-import type { Draft } from "./drafts";
+import { type Draft, unanswered } from "./drafts";
 import type { UnsentMessage } from "./queue";
 import type { OnlyHere, ReadPoint } from "./unsent";
 
@@ -20,7 +20,11 @@ export async function readUnsent(db: ChatDb, owner: string): Promise<OnlyHere> {
 	const reads = await readTable(db, owner, "read_points", isReadPoint);
 	const intro = await readTable(db, owner, "intro", isSeen);
 	return {
-		drafts: await readTable(db, owner, "drafts", isDraft),
+		drafts: new Map(
+			[...(await readTable(db, owner, "drafts", isDraft))].map(
+				([id, draft]) => [id, unanswered(draft)]
+			)
+		),
 		introSeen: intro.has(SEEN),
 		outbox: await readTable(db, owner, "outbox", isMessage),
 		// The app closed before the server had them.

@@ -12,7 +12,7 @@ import { useThemeFaces } from "@/design/fonts";
 import { useTokenColor } from "@/lib/use-token-color";
 import { COPY } from "../../copy";
 import { SolidPill } from "../solid-pill";
-import type { Change } from "./change";
+import { type Change, CLEAR_TAKES_MS } from "./change";
 import { type ComposerRowProps, EMOJI_ICON } from "./composer-row-props";
 import { plainDraft } from "./draft";
 import { insertAt } from "./insert";
@@ -41,6 +41,8 @@ export function SolidRow({
 	const [measured, setMeasured] = useState(starts.text);
 	const maxHeight = measured === value ? TALLEST : TALLEST + 1;
 	const cursor = useRef({ end: starts.text.length, start: starts.text.length });
+	/** Until then, what the native field says of its cursor is about a text that has made way. */
+	const cursorHeld = useRef(0);
 	/** Where it goes once the text it is in shows. */
 	const cursorTo = useRef<number | null>(null);
 	// biome-ignore lint/plugin/no-unreasoned-effect: the second layout, and the native cursor, can only follow the first commit.
@@ -71,7 +73,14 @@ export function SolidRow({
 		}
 	};
 	const change = (made: Change) => {
-		show(draft.changed(made));
+		const heard = draft.changed(made);
+		cursorHeld.current = 0;
+		if (heard.text !== made.text) {
+			// iOS says next where the cursor is in the text it changed, which isn't what shows.
+			moveTo(heard.text.length, heard.text);
+			cursorHeld.current = made.madeAt + CLEAR_TAKES_MS;
+		}
+		show(heard);
 		setMeasured(made.text);
 	};
 	useImperativeHandle(field, () => ({
@@ -103,8 +112,10 @@ export function SolidRow({
 					onChange={({ nativeEvent, timeStamp }) =>
 						change({ madeAt: timeStamp, text: nativeEvent.text })
 					}
-					onSelectionChange={({ nativeEvent }) => {
-						cursor.current = nativeEvent.selection;
+					onSelectionChange={({ nativeEvent, timeStamp }) => {
+						if (timeStamp >= cursorHeld.current) {
+							cursor.current = nativeEvent.selection;
+						}
 					}}
 					placeholder={COPY.composer.field}
 					placeholderTextColor={muted}

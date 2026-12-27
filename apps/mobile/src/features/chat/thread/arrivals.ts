@@ -1,10 +1,13 @@
 import type { TimelineItem } from "../item-text";
+import type { Draft } from "../outbox/drafts";
 import type { Outgoing } from "./outgoing";
 
 /** What one update of the thread brought that wasn't there before. */
 interface Arrivals {
 	/** Why the check blocked each of yours that it did, in the server's words. */
 	blocked: string[];
+	/** The same for each edit of yours. */
+	blockedEdits: string[];
 	/** A card from Xolace. */
 	card: boolean;
 	/** One of yours that you watched being sent is with the other person now. */
@@ -13,11 +16,12 @@ interface Arrivals {
 	theirs: number;
 }
 
-interface Update {
+export interface Update {
 	items: TimelineItem[] | undefined;
 	/** An older page is on its way. */
 	loading: boolean;
 	outgoing: Outgoing[];
+	sentEdits: Draft["sentEdits"];
 }
 
 /**
@@ -29,14 +33,16 @@ export function arrivalsTracker() {
 	/** Yours that you've seen leave, or being checked. */
 	const checking = new Set<string>();
 	const known = new Set<string>();
+	const newlyBlocked = blockedEditsTracker();
 	/** The oldest loaded: newer again if the server starts its pages over. */
 	let oldest: TimelineItem | undefined;
 	/** The highest `ordinal` loaded. None is past it as the thread opens. */
 	let released = Number.POSITIVE_INFINITY;
 	let wasLoading = true;
-	return ({ items, loading, outgoing }: Update): Arrivals => {
+	return ({ items, loading, outgoing, sentEdits }: Update): Arrivals => {
 		const arrived: Arrivals = {
 			blocked: [],
+			blockedEdits: [],
 			card: false,
 			sent: false,
 			theirs: 0,
@@ -45,6 +51,7 @@ export function arrivalsTracker() {
 			wasLoading = true;
 			return arrived;
 		}
+		arrived.blockedEdits = newlyBlocked(items, sentEdits);
 		for (const key of onTheirWay(items, outgoing)) {
 			checking.add(key);
 		}
@@ -77,6 +84,32 @@ export function arrivalsTracker() {
 	};
 }
 
+/** Finds the edits that were blocked since you saw them leave or being checked, each once. */
+function blockedEditsTracker() {
+	const known = new Set<string>();
+	/** The messages whose edit you've seen on its way. */
+	const watched = new Set<string>();
+	return (items: TimelineItem[], sentEdits: Update["sentEdits"] = {}) => {
+		const reasons: string[] = [];
+		for (const { edit, itemId } of items) {
+			if (edit?.blocked && !known.has(edit.editId)) {
+				known.add(edit.editId);
+				if (watched.delete(itemId)) {
+					reasons.push(edit.blocked.text);
+				}
+			}
+		}
+		// After those above: one that was blocked before isn't the one that leaves now.
+		for (const item of items) {
+			const leaving = sentEdits[item.itemId];
+			if (editIsChecked(item) || (leaving && !leaving.refusal)) {
+				watched.add(item.itemId);
+			}
+		}
+		return reasons;
+	};
+}
+
 /**
  * Settled fast, a message is never seen pending: only leaving, then sent or blocked. It can
  * still be leaving once it is settled, until the send itself is answered.
@@ -91,10 +124,18 @@ const keyOf = (item: TimelineItem) => item.clientId ?? item.itemId;
 /** Only its author has a message that the check hasn't decided on. */
 const isChecked = ({ state }: TimelineItem) => state === "pending";
 
-/** A card whose message is still being checked: its block, if it comes, is said first. */
+const editIsChecked = ({ edit }: TimelineItem) =>
+	edit !== undefined && !edit.blocked;
+
+/**
+ * A card whose message is still being checked: its block, if it comes, is said first. One for an
+ * edit doesn't stand beside its message, so any edit still being checked can be the one.
+ */
 const waitsToBeSaid = ({ card, place }: TimelineItem, items: TimelineItem[]) =>
 	card !== undefined &&
-	items.some((item) => item.place === place && isChecked(item));
+	items.some(
+		(item) => (item.place === place && isChecked(item)) || editIsChecked(item)
+	);
 
 /** `watched` is one of yours that you saw being sent. */
 function note(

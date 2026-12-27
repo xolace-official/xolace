@@ -15,6 +15,16 @@ export interface Refusal {
 	until?: number;
 }
 
+type EditReason = keyof typeof COPY.unsentEdit.reasons;
+
+/** Why the server didn't take an edit: one of its own reasons, or one that `send` has too. */
+export interface EditRefusal extends Omit<Refusal, "reason"> {
+	reason: EditReason | NotSentReason;
+}
+
+const isEditReason = (code: string | undefined): code is EditReason =>
+	code !== undefined && Object.hasOwn(COPY.unsentEdit.reasons, code);
+
 const isReason = (code: string | undefined): code is NotSentReason =>
 	code !== undefined && Object.hasOwn(COPY.notSent.reasons, code);
 
@@ -54,3 +64,13 @@ export const reasonText = ({ reason, until }: Refusal): string =>
 	reason === ERROR_CODES.chatRestricted && until
 		? restrictedUntil(until)
 		: COPY.notSent.reasons[reason];
+
+export function editRefusalOf(error: unknown): EditRefusal {
+	const code = convexErrorCode(error);
+	return isEditReason(code) ? { reason: code } : refusalOf(error);
+}
+
+export const editReasonText = ({ reason, until }: EditRefusal): string =>
+	isEditReason(reason)
+		? COPY.unsentEdit.reasons[reason]
+		: reasonText({ reason, until });

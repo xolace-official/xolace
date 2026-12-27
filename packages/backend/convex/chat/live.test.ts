@@ -5,6 +5,7 @@ import { expectCode, openChat, requestedPair } from "../test/fixtures.helpers";
 import { makeIdentity, type SeededUser } from "../test/harness.helpers";
 import { aggregatesMock } from "../test/mocks.helpers";
 import { releaseMessage } from "./core/delivery";
+import { writeEdit } from "./core/edits";
 
 vi.mock("../lib/aggregates", () => aggregatesMock());
 // The eager glob below loads the modules before this file's own imports are ready.
@@ -12,32 +13,61 @@ vi.mock("../lib/rateLimits", async () =>
 	(await import("../test/mocks.helpers")).rateLimiterMock()
 );
 
-const NOW = Date.UTC(2026, 11, 25, 12);
-
 type Chat = Awaited<ReturnType<typeof openChat>>;
+
+async function releasedIn({ root }: Chat) {
+	const item = await root.run((ctx) =>
+		ctx.db
+			.query("chat_items")
+			.filter((q) => q.eq(q.field("state"), "released"))
+			.filter((q) => q.eq(q.field("type"), "message"))
+			.first()
+	);
+	if (!item) {
+		throw new Error("The chat has no released message");
+	}
+	return item._id;
+}
+
+const anEditIn = async (chat: Chat) => {
+	const itemId = await releasedIn(chat);
+	return await chat.root.run(async (ctx) => {
+		const item = await ctx.db.get("chat_items", itemId);
+		if (!item) {
+			throw new Error("The message is gone");
+		}
+		return await writeEdit(ctx, item, { now: Date.now(), text: "Edited" });
+	});
+};
 
 /** A valid call to each public function in `convex/chat/`, `status` apart. */
 const CALLS: Record<
 	string,
 	(t: SeededUser["t"], chat: Chat) => Promise<unknown>
 > = {
-	"messages.react": async (t, { conversationId, root }) => {
-		const item = await root.run((ctx) =>
-			ctx.db
-				.query("chat_items")
-				.filter((q) => q.eq(q.field("state"), "released"))
-				.filter((q) => q.eq(q.field("type"), "message"))
-				.first()
-		);
-		if (!item) {
-			throw new Error("The chat has no released message");
-		}
-		await t.mutation(api.chat.messages.react, {
-			conversationId,
+	"messages.dropEdit": async (t, chat) =>
+		t.mutation(api.chat.messages.dropEdit, {
+			conversationId: chat.conversationId,
+			editId: await anEditIn(chat),
+			itemId: await releasedIn(chat),
+		}),
+	"messages.edit": async (t, chat) =>
+		t.mutation(api.chat.messages.edit, {
+			conversationId: chat.conversationId,
+			itemId: await releasedIn(chat),
+			text: "Edited",
+		}),
+	"messages.react": async (t, chat) =>
+		t.mutation(api.chat.messages.react, {
+			conversationId: chat.conversationId,
 			emoji: "❤️",
-			itemId: item._id,
-		});
-	},
+			itemId: await releasedIn(chat),
+		}),
+	"messages.remove": async (t, chat) =>
+		t.mutation(api.chat.messages.remove, {
+			conversationId: chat.conversationId,
+			itemId: await releasedIn(chat),
+		}),
 	"messages.send": (t, { conversationId }) =>
 		t.mutation(api.chat.messages.send, {
 			clientId: "c1",
@@ -111,8 +141,12 @@ const publicFunctions = Object.entries(modules).flatMap(([file, module]) =>
 );
 
 beforeEach(() => {
+	vi.useFakeTimers({ now: Date.UTC(2026, 11, 25, 12), toFake: ["Date"] });
 	vi.stubEnv("CHAT_V1_LIVE", "true");
-	return () => vi.unstubAllEnvs();
+	return () => {
+		vi.unstubAllEnvs();
+		vi.useRealTimers();
+	};
 });
 
 describe("the CHAT_V1_LIVE switch", () => {
@@ -130,7 +164,7 @@ describe("the CHAT_V1_LIVE switch", () => {
 			conversationId: chat.conversationId,
 			text: "Hello",
 		});
-		await root.run((ctx) => releaseMessage(ctx, itemId, NOW));
+		await root.run((ctx) => releaseMessage(ctx, itemId, Date.now()));
 		for (const call of Object.values(CALLS)) {
 			await call(t, chat);
 		}

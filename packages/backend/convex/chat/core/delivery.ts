@@ -82,15 +82,6 @@ export async function blockedBy(
 		: null;
 }
 
-/** Takes a blocked message away from its author too. */
-export async function dismissBlocked(
-	ctx: MutationCtx,
-	blocked: Item,
-	now: number
-): Promise<void> {
-	await ctx.db.patch("chat_items", blocked._id, { deletedAt: now });
-}
-
 /** A message, if it is still there. */
 export const messageById = (
 	ctx: QueryCtx,
@@ -116,15 +107,18 @@ export interface Said {
 	text: string;
 }
 
-/** A message with the `count` before it that everyone here can read, oldest first. */
+/**
+ * What was said with this message, `text`, and the `count` messages before it that everyone here
+ * can read, oldest first.
+ */
 export async function messageInContext(
 	ctx: QueryCtx,
-	itemId: Id<"chat_items">,
+	item: Item,
+	text: string,
 	count: number
 ): Promise<{ earlier: Said[]; message: Said } | null> {
-	const item = await ctx.db.get("chat_items", itemId);
-	const message = item && (await saidIn(ctx, item));
-	if (!(item && message)) {
+	const message = await saidIn(ctx, item, text);
+	if (!message) {
 		return null;
 	}
 	const before = ctx.db
@@ -152,7 +146,11 @@ export async function messageInContext(
 }
 
 /** Null for a card, a timeline event, and anyone but a member. */
-async function saidIn(ctx: QueryCtx, item: Item): Promise<Said | null> {
+async function saidIn(
+	ctx: QueryCtx,
+	item: Item,
+	text = textOf(item)
+): Promise<Said | null> {
 	const { authorProfileId, conversationId } = item;
 	if (item.type !== "message" || !authorProfileId) {
 		return null;
@@ -163,5 +161,5 @@ async function saidIn(ctx: QueryCtx, item: Item): Promise<Said | null> {
 			q.eq("conversationId", conversationId).eq("profileId", authorProfileId)
 		)
 		.unique();
-	return by && { by, text: textOf(item) };
+	return by && { by, text };
 }
