@@ -355,6 +355,64 @@ describe("a message they have being edited", () => {
 		expect((await unsent(again))?.unsent).toBeUndefined();
 	});
 
+	it("is given up with the one before it that was blocked, which would show again", async () => {
+		const river = server.chats.river as Chat;
+		const editId = "x" as NonNullable<TimelineItem["edit"]>["editId"];
+		const blocked = { reason: "threat" as const, text: "No." };
+		river.items = [
+			{
+				...message(9, true, THEIRS.text),
+				edit: { blocked, editId, text: "First" },
+			},
+			...river.items,
+		];
+		server.refuseEdit = () => {
+			throw new ConvexError({ code: "edit_too_late" });
+		};
+		const app = await openedRiver();
+		const field = await writing(app);
+		await field.edit({ ...THEIRS, text: "First" });
+		await field.type("Second");
+		await field.send();
+		const thread = await app.open("river");
+		const unsent = () => {
+			const { state } = thread.result();
+			const row = state.phase === "ready" ? state.rows.at(-1) : undefined;
+			return row?.kind === "message" ? row.unsentEdit?.text : undefined;
+		};
+		const discards = async () => {
+			await act(async () => thread.result().actions.discardEdit(THEIRS.itemId));
+			await settle();
+			thread.rerender(null);
+		};
+		const dropped = () =>
+			phone.acted.flatMap(({ args, name }) =>
+				name === "dropEdit" ? [args] : []
+			);
+		expect(unsent()).toBe("Second");
+
+		// Only one of the two could go now, and the other would take its place.
+		server.online = false;
+		thread.rerender(null);
+		await discards();
+		expect([unsent(), dropped()]).toEqual(["Second", []]);
+
+		server.online = true;
+		thread.rerender(null);
+		await discards();
+		expect(dropped()).toEqual([
+			{
+				clerkUserId: ME,
+				conversationId: "river",
+				editId,
+				itemId: THEIRS.itemId,
+			},
+		]);
+		expect(
+			(await app.open("river")).result().actions.draft().sentEdits
+		).toEqual(undefined);
+	});
+
 	it("is in its author's thread with a clock until the server has answered, and not sent if the app closes first", async () => {
 		const { app, field } = await editing();
 		phone.edit.mockReturnValue(new Promise(() => undefined));

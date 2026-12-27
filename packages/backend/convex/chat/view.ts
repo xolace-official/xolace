@@ -54,8 +54,8 @@ const blockedValidator = v.object({
  */
 export const itemViewValidator = v.object({
 	/**
-	 * On a private card: when the message it stands beside was written, which places it still
-	 * once an edit has replaced that message.
+	 * On a private card: when the item it stands beside was written, which places it still once
+	 * another message has replaced that one.
 	 */
 	besideAt: v.optional(v.number()),
 	/** On the viewer's own message that the check before delivery blocked. */
@@ -70,7 +70,11 @@ export const itemViewValidator = v.object({
 	 * of. It is being checked, or was `blocked`.
 	 */
 	edit: v.optional(
-		v.object({ blocked: v.optional(blockedValidator), text: v.string() })
+		v.object({
+			blocked: v.optional(blockedValidator),
+			editId: v.id("chat_edits"),
+			text: v.string(),
+		})
 	),
 	/** What it says was changed after it was sent. */
 	edited: v.optional(v.boolean()),
@@ -176,6 +180,7 @@ export function itemView(
 			edit && mine && !removed
 				? {
 						blocked: edit.blockReason && blockedView(edit.blockReason),
+						editId: edit._id,
 						text: textOf(edit),
 					}
 				: undefined,

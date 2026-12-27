@@ -5,6 +5,7 @@ import { expectCode, openChat, requestedPair } from "../test/fixtures.helpers";
 import { makeIdentity, type SeededUser } from "../test/harness.helpers";
 import { aggregatesMock } from "../test/mocks.helpers";
 import { releaseMessage } from "./core/delivery";
+import { writeEdit } from "./core/edits";
 
 vi.mock("../lib/aggregates", () => aggregatesMock());
 // The eager glob below loads the modules before this file's own imports are ready.
@@ -28,6 +29,17 @@ async function releasedIn({ root }: Chat) {
 	return item._id;
 }
 
+const anEditIn = async (chat: Chat) => {
+	const itemId = await releasedIn(chat);
+	return await chat.root.run(async (ctx) => {
+		const item = await ctx.db.get("chat_items", itemId);
+		if (!item) {
+			throw new Error("The message is gone");
+		}
+		return await writeEdit(ctx, item, { now: Date.now(), text: "Edited" });
+	});
+};
+
 /** A valid call to each public function in `convex/chat/`, `status` apart. */
 const CALLS: Record<
 	string,
@@ -36,6 +48,7 @@ const CALLS: Record<
 	"messages.dropEdit": async (t, chat) =>
 		t.mutation(api.chat.messages.dropEdit, {
 			conversationId: chat.conversationId,
+			editId: await anEditIn(chat),
 			itemId: await releasedIn(chat),
 		}),
 	"messages.edit": async (t, chat) =>

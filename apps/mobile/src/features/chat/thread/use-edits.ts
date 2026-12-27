@@ -20,7 +20,7 @@ import {
 	hasEdit,
 	sendEdit,
 } from "../outbox/drafts";
-import { changeDraft, draftIn, useSentEditsIn } from "../outbox/unsent";
+import { changeDraft, draftIn } from "../outbox/unsent";
 import { editReasonText, editRefusalOf } from "./refusal";
 
 type ItemId = TimelineItem["itemId"];
@@ -39,31 +39,34 @@ function failed(title: string, error: unknown) {
 
 /**
  * Changing and deleting what they sent. Both need the server, so neither waits in the outbox. The
- * words of an edit stay on this phone until it has them. `items` are the newest this phone has.
+ * words of an edit stay on this phone until it has them. `newest` is the end of the thread as this
+ * phone has it, and `onScreen` the part they are in.
  */
 export function useEdits(
 	conversationId: Thread["conversationId"] | undefined,
-	items: TimelineItem[] | undefined,
+	{
+		newest,
+		onScreen,
+	}: Record<"newest" | "onScreen", TimelineItem[] | undefined>,
 	connected: boolean
 ) {
 	const mine = useChatGeneration();
 	const edit = useMutation(api.chat.messages.edit);
 	const dropEdit = useMutation(api.chat.messages.dropEdit);
 	const remove = useMutation(api.chat.messages.remove);
-	const sent = useSentEditsIn(conversationId ?? "");
 	const change = (next: (draft: Draft) => Draft) =>
 		changeDraft(mine, conversationId ?? "", next);
 
 	// biome-ignore lint/plugin/no-unreasoned-effect: drops from this phone the edits of what the server says is deleted, here or on another phone, and those it has.
 	useEffect(() => {
-		if (conversationId && items) {
+		if (conversationId && newest) {
 			const kept = draftIn(conversationId);
-			const next = caughtUp(kept, items);
+			const next = caughtUp(kept, newest);
 			if (next !== kept) {
 				changeDraft(mine, conversationId, () => next);
 			}
 		}
-	}, [conversationId, items, mine]);
+	}, [conversationId, mine, newest]);
 
 	/** With what each of them names, or nothing where it can't be asked. */
 	const about = (itemId: ItemId) => {
@@ -112,21 +115,30 @@ export function useEdits(
 			]);
 		},
 		discardEdit: async (itemId: ItemId) => {
-			if (sent?.[itemId]) {
-				change((draft) => dropSentEdit(draft, itemId));
-				return;
-			}
-			const message = about(itemId);
-			if (!(message && canAsk())) {
-				return;
-			}
-			try {
-				await dropEdit(message);
-			} catch (error) {
-				if (!isGone(error)) {
-					failed(COPY.settings.failed.title, error);
+			const here =
+				conversationId && draftIn(conversationId).sentEdits?.[itemId];
+			// What the server has can be an older one, which would show once this phone's is gone.
+			const there = onScreen?.find((item) => item.itemId === itemId)?.edit;
+			if (there) {
+				const message = about(itemId);
+				if (!(message && canAsk())) {
+					return;
+				}
+				try {
+					await dropEdit({ ...message, editId: there.editId });
+				} catch (error) {
+					if (!isGone(error)) {
+						failed(COPY.settings.failed.title, error);
+						return;
+					}
 				}
 			}
+			// Not another they have sent since.
+			change((draft) =>
+				here && draft.sentEdits?.[itemId] === here
+					? dropSentEdit(draft, itemId)
+					: draft
+			);
 		},
 		editMessage: async (itemId: ItemId, text: string) => {
 			const message = about(itemId);
@@ -150,7 +162,6 @@ export function useEdits(
 				announce(COPY.unsentEdit.spoken(editReasonText(refusal)));
 			}
 		},
-		sent,
 	};
 }
 
@@ -172,6 +183,6 @@ export function withEdits<Items extends TimelineItem[] | undefined>(
 			reason: "other" as const,
 			text: editReasonText(refusal),
 		};
-		return { ...item, edit: { blocked, text } };
+		return { ...item, edit: { ...item.edit, blocked, text } };
 	}) as Items;
 }

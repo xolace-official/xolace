@@ -192,7 +192,15 @@ async function edit({ conversationId, root, seeker }: Chat) {
 		itemId,
 		text: "Something else",
 	});
-	return { conversationId, itemId };
+	const [open] = await root.run((ctx) =>
+		ctx.db
+			.query("chat_edits")
+			.withIndex("by_item_and_open", (q) =>
+				q.eq("itemId", itemId).eq("open", true)
+			)
+			.collect()
+	);
+	return { conversationId, editId: open?._id as Id<"chat_edits">, itemId };
 }
 const blockEdits = ({ root }: Chat) =>
 	root.run(async (ctx) => {

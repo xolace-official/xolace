@@ -88,6 +88,16 @@ const heldIn = async ({ root }: Chat) =>
 		({ parts, reason }) => ({ reason, text: parts[0]?.text })
 	);
 
+/** As the author's phone is told of the edit that nobody else has. */
+const openEditId = async (chat: Chat, itemId: ItemId) => {
+	const page = await pageFor(chat.seeker, chat);
+	const { edit: open } = page.find((item) => item.itemId === itemId) ?? {};
+	if (!open) {
+		throw new Error("It has no edit that is held or blocked");
+	}
+	return open.editId;
+};
+
 const blockTheSeeker = ({ root, seeker, xolacer }: Chat) =>
 	root.run((ctx) =>
 		ctx.db.insert("chat_blocks", {
@@ -303,6 +313,7 @@ describe("how long a message can be edited", () => {
 		const before = await noticedBy(xolacer, chat);
 		await seeker.t.mutation(api.chat.messages.dropEdit, {
 			conversationId,
+			editId: await openEditId(chat, itemId),
 			itemId,
 		});
 		expect(await readBy(seeker, chat, itemId)).toEqual({ text: "Old" });
@@ -314,9 +325,10 @@ describe("the words of an edit that never went out", () => {
 	it.each<[string, (chat: Chat, itemId: ItemId) => Promise<unknown>]>([
 		[
 			"gives it up",
-			({ conversationId, seeker }, itemId) =>
-				seeker.t.mutation(api.chat.messages.dropEdit, {
-					conversationId,
+			async (chat, itemId) =>
+				chat.seeker.t.mutation(api.chat.messages.dropEdit, {
+					conversationId: chat.conversationId,
+					editId: await openEditId(chat, itemId),
 					itemId,
 				}),
 		],
@@ -419,6 +431,23 @@ describe("two at once", () => {
 			text: "Second",
 		});
 		expect(await heldIn(chat)).toEqual([{ reason: "edited", text: "Old" }]);
+	});
+
+	it("giving one up leaves another alone that took its place, from their other phone", async () => {
+		const chat = await openChat();
+		const { conversationId, seeker, xolacer } = chat;
+		const itemId = await say(seeker, chat, "Old");
+		await edit(seeker, chat, itemId, CONTACT);
+		await pass(NEVER);
+		const blocked = await openEditId(chat, itemId);
+		await edit(seeker, chat, itemId, "New");
+		await seeker.t.mutation(api.chat.messages.dropEdit, {
+			conversationId,
+			editId: blocked,
+			itemId,
+		});
+		await pass(5000);
+		expect(await readBy(xolacer, chat, itemId)).toMatchObject({ text: "New" });
 	});
 
 	it("nothing deleted comes back with an edit that was still held", async () => {

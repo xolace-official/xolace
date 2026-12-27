@@ -256,11 +256,14 @@ export const EDITING: Draft = {
 	own: "I was going to say",
 };
 
+const anEdit = (n: number) =>
+	`edit-${n}` as NonNullable<TimelineItem["edit"]>["editId"];
+
 /** What becomes of messages the other person has: edits of them, and taking them back. */
 export const EDITED_ONES: TimelineItem[] = [
 	{
 		...message(10, true, "I can't tonight", at(0, 21, 29)),
-		edit: { text: "I can't tonight. Tomorrow?" },
+		edit: { editId: anEdit(1), text: "I can't tonight. Tomorrow?" },
 	},
 	{
 		...message(9, true, "Find me after class", at(0, 21, 28)),
@@ -269,6 +272,7 @@ export const EDITED_ONES: TimelineItem[] = [
 				reason: "contact_details",
 				text: "Contact details can't be shared in chat, so everyone stays anonymous.",
 			},
+			editId: anEdit(2),
 			text: "Find me at @quiet.river",
 		},
 	},

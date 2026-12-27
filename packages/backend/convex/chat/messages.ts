@@ -143,17 +143,20 @@ export const edit = mutation({
 	returns: v.null(),
 });
 
-/** Gives up the caller's edit that was held or blocked. The message says what the others have. */
+/**
+ * Gives up the caller's edit that was held or blocked. The message says what the others have. Does
+ * nothing once another edit has taken its place, as from the caller's other phone.
+ */
 export const dropEdit = mutation({
-	args: onOwnMessage,
-	handler: async (ctx, { clerkUserId, conversationId, itemId }) => {
+	args: { ...onOwnMessage, editId: v.id("chat_edits") },
+	handler: async (ctx, { clerkUserId, conversationId, editId, itemId }) => {
 		const { membership } = await requireMembership(
 			ctx,
 			conversationId,
 			clerkUserId
 		);
 		if (await ownMessage(ctx, membership, itemId)) {
-			await dropEditOf(ctx, itemId);
+			await dropEditOf(ctx, itemId, editId);
 		}
 		return null;
 	},

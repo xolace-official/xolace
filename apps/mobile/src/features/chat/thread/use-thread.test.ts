@@ -1698,7 +1698,7 @@ describe("what they sent, changed or taken back", () => {
 	});
 
 	it("shows its author an edit that is checked, and the old words with the reason once it is blocked", () => {
-		const edit = { text: "Find me at @river" };
+		const edit = { editId: "x", text: "Find me at @river" };
 		server.items = [{ ...SENT, edit }];
 		const thread = open();
 		expect(last(thread)).toMatchObject({
@@ -1744,6 +1744,20 @@ describe("what they sent, changed or taken back", () => {
 		await start(() => thread.result().actions.deleteMessage(SENT.itemId, true));
 		expect(phone.alert).not.toHaveBeenCalled();
 		expect(phone.toast).toHaveBeenCalledWith("Needs a connection");
+	});
+
+	it("says so when an edit couldn't be given up, but not of a message that is already gone", async () => {
+		const blocked = { blocked: WHY, editId: "x", text: "@river" };
+		server.items = [{ ...SENT, edit: blocked }];
+		const thread = open();
+		const discards = () =>
+			start(() => thread.result().actions.discardEdit(SENT.itemId));
+		phone.acted.mockRejectedValueOnce(refusal("message_unavailable"));
+		await discards();
+		expect(phone.toast).not.toHaveBeenCalled();
+		phone.acted.mockRejectedValueOnce(new Error("Server Error"));
+		await discards();
+		expect(phone.toast).toHaveBeenCalledOnce();
 	});
 
 	it("says so when it couldn't be deleted, but not of one that is already gone", async () => {

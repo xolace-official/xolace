@@ -33,14 +33,16 @@ const openEditOf = (
 
 /**
  * Gives up the edit of this message that nobody else has seen. Its words go at once, and its row
- * stays for the check, which can still have heard someone in danger.
+ * stays for the check, which can still have heard someone in danger. With `editId`, only if that is
+ * still the one: another can have taken its place.
  */
 export async function dropEditOf(
 	ctx: MutationCtx,
-	itemId: Id<"chat_items">
+	itemId: Id<"chat_items">,
+	editId?: Id<"chat_edits">
 ): Promise<void> {
 	const edit = await openEditOf(ctx, itemId);
-	if (edit) {
+	if (edit && (editId ?? edit._id) === edit._id) {
 		await ctx.db.patch("chat_edits", edit._id, {
 			open: false,
 			parts: [],

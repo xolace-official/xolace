@@ -30,6 +30,7 @@ import {
 	useEditingIn,
 	useOutboxMessages,
 	useReplyingIn,
+	useSentEditsIn,
 } from "../outbox/unsent";
 import { pathsIn } from "../paths";
 import { useTyping } from "../use-typing";
@@ -116,6 +117,7 @@ export function useThread(
 		setListOf(part.id);
 		setList(null);
 	}
+	const sentEdits = useSentEditsIn(writingIn);
 	const { through, unseen } = useArrivals(items, loading, outgoing, list, part);
 	// A thread opens at the newest, so offline they have seen all this phone has of it.
 	const last = readThrough(shown ?? []);
@@ -148,9 +150,9 @@ export function useThread(
 	});
 
 	const { asked, react } = useReact(thread?.conversationId, canAct);
-	const { canAsk, deleteMessage, discardEdit, editMessage, sent } = useEdits(
+	const { canAsk, deleteMessage, discardEdit, editMessage } = useEdits(
 		thread?.conversationId,
-		shown,
+		{ newest: shown, onScreen: showing.items },
 		canAct
 	);
 	const editing = useEditingIn(writingIn);
@@ -207,7 +209,7 @@ export function useThread(
 			...threadState(
 				status,
 				thread,
-				withEdits(withAsked(showing.items, asked), sent),
+				withEdits(withAsked(showing.items, asked), sentEdits),
 				showing.outgoing,
 				now,
 				{ hasNewer: showing.hasNewer, offline }

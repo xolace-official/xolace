@@ -190,13 +190,14 @@ describe("catching up", () => {
 	it("asks again about their own edit that was still being checked", async () => {
 		const river = server.chats.river as Chat;
 		const mine = message(3, true, "Old");
-		river.items.unshift({ ...mine, edit: { text: "Call me" } });
+		const editId = "x" as NonNullable<ServerItem["edit"]>["editId"];
+		river.items.unshift({ ...mine, edit: { editId, text: "Call me" } });
 		await openedRiver();
 		const blocked = {
 			reason: "threat" as const,
 			text: "It reads as a threat.",
 		};
-		river.items[0] = { ...mine, edit: { blocked, text: "Call me" } };
+		river.items[0] = { ...mine, edit: { blocked, editId, text: "Call me" } };
 		await launch(ME);
 		const offline = await offlineAs(ME);
 		const { state } = (await offline.open("river")).result();
