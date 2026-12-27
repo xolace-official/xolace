@@ -1,0 +1,116 @@
+import { api } from "@xolace/backend/api";
+import { ERROR_CODES } from "@xolace/backend/shared";
+import { useMutation } from "convex/react";
+import { ConvexError } from "convex/values";
+import { useEffect, useRef, useState } from "react";
+import { Alert } from "react-native";
+import { toast } from "@/components/shared/toast";
+import { announce } from "@/lib/announce";
+import type { Act } from "../acts/acts";
+import { ownerOf, useChatGeneration } from "../cache/chat-store";
+import { closedOf, nameOf, type Thread } from "../chat-model";
+import { COPY } from "../copy";
+
+/** The server's own words for its no. */
+function saidIn(error: unknown): string | undefined {
+	if (!(error instanceof ConvexError)) {
+		return;
+	}
+	const { message } = error.data as { message?: unknown };
+	return typeof message === "string" ? message : undefined;
+}
+
+/**
+ * The chat resting, ending and coming back while they have it open. `act` asks before it ends one,
+ * and does the rest of the menu as it is. `canAsk` says what is missing without a connection.
+ */
+export function useLifecycle(
+	thread: Thread | null | undefined,
+	{ act, canAsk }: { act: (act: Act) => void; canAsk: () => boolean }
+) {
+	const mine = useChatGeneration();
+	const ask = useMutation(api.xolacers.lifecycle.pickBackUp);
+	const [pickingUp, setPickingUp] = useState(false);
+	/** From the first tap: a second can come before the button has drawn that one. */
+	const busy = useRef(false);
+	const [refused, setRefused] = useState<string | null>(null);
+	const state = thread?.composer.state;
+	if (refused !== null && state !== ERROR_CODES.chatResting) {
+		// What it was refused for is over: they can write, or the chat has ended.
+		setRefused(null);
+	}
+
+	const closed = thread && closedOf(thread.composer);
+	const says = closed ? (closed.title ?? closed.text) : COPY.composer.open;
+	const last = useRef<string | null>(null);
+	// biome-ignore lint/plugin/no-unreasoned-effect: tells the screen reader (VoiceOver, TalkBack) that the field has gone, or is back, as either person or the server changes the chat.
+	useEffect(() => {
+		if (state === undefined) {
+			return;
+		}
+		if (last.current !== null && last.current !== state) {
+			announce(says, { queue: true });
+		}
+		last.current = state;
+	}, [says, state]);
+
+	const pickUp = async () => {
+		const clerkUserId = ownerOf(mine);
+		if (!(clerkUserId && thread) || busy.current || !canAsk()) {
+			return;
+		}
+		busy.current = true;
+		setPickingUp(true);
+		try {
+			await ask({ clerkUserId, conversationId: thread.conversationId });
+			setRefused(null);
+		} catch (error) {
+			const why = saidIn(error);
+			if (ownerOf(mine) === null) {
+				// Nobody is here to tell any more.
+			} else if (why === undefined) {
+				toast(COPY.composer.notYet, {
+					description:
+						error instanceof ConvexError
+							? undefined
+							: COPY.settings.failed.body,
+					variant: "danger",
+				});
+			} else {
+				setRefused(why);
+				announce(`${COPY.composer.notYet}. ${why}`);
+			}
+		}
+		busy.current = false;
+		setPickingUp(false);
+	};
+
+	return {
+		act: (what: Act) => {
+			if (what !== "end") {
+				act(what);
+				return;
+			}
+			if (!(thread && canAsk())) {
+				return;
+			}
+			const { body, cancel, confirm, title } = COPY.end;
+			Alert.alert(title, body(nameOf(thread.counterpart)), [
+				{ style: "cancel", text: cancel },
+				{
+					// Again: the connection can go while they think.
+					onPress: () => {
+						if (canAsk()) {
+							act(what);
+						}
+					},
+					style: "destructive",
+					text: confirm,
+				},
+			]);
+		},
+		pickingUp,
+		pickUp,
+		refused: refused ?? undefined,
+	};
+}

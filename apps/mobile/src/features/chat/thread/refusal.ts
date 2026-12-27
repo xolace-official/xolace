@@ -36,6 +36,12 @@ const untilOf = (data: unknown): number | undefined =>
 		? data.until
 		: undefined;
 
+/** As it stands now: the chat was resting then, and has been picked back up since. */
+export const asOfNow = (refusal: Refusal, canSend: boolean): Refusal =>
+	canSend && refusal.reason === ERROR_CODES.chatResting
+		? { reason: "other" }
+		: refusal;
+
 /** Nothing says it can't be sent, so they can try. */
 export const canSendAgain = ({ reason }: Refusal) =>
 	reason === "expired" || reason === "other";

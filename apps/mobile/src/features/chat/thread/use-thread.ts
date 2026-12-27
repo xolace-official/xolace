@@ -43,6 +43,7 @@ import type { MountedList } from "./use-at-newest";
 import { useEdits, withEdits } from "./use-edits";
 import { useItems } from "./use-items";
 import { useJump } from "./use-jump";
+import { useLifecycle } from "./use-lifecycle";
 import { useOwn } from "./use-own";
 import { useReact, withAsked } from "./use-react";
 import { useReadMarks } from "./use-read-marks";
@@ -146,7 +147,7 @@ export function useThread(
 		act,
 		connected: canAct,
 		own,
-	} = useOwn(thread?.conversationId, {
+	} = useOwn(thread, {
 		live: conversationId !== undefined,
 		now: minute,
 		saved,
@@ -159,6 +160,7 @@ export function useThread(
 		{ newest: shown, onScreen: showing.items },
 		canAct
 	);
+	const lifecycle = useLifecycle(thread, { act, canAsk });
 	const editing = useEditingIn(writingIn);
 	const replyTo = useReplyingIn(writingIn);
 	const send: ThreadScreenData["actions"]["send"] = (text, to) => {
@@ -178,7 +180,7 @@ export function useThread(
 
 	return {
 		actions: {
-			act,
+			act: lifecycle.act,
 			canAsk,
 			changeDraft: (next) => changeDraft(mine, writingIn, next),
 			copy: async (text) => {
@@ -194,6 +196,7 @@ export function useThread(
 			loadNewer: jump.loadNewer,
 			loadOlder: jump.loadOlder,
 			openHelp: () => router.push(pathsIn(saved).help),
+			pickUp: lifecycle.pickUp,
 			reach: async (line) => {
 				try {
 					// No `canOpenURL` first: Android 11+ would refuse a line it can open.
@@ -216,7 +219,7 @@ export function useThread(
 				withEdits(withAsked(showing.items, asked), sentEdits),
 				showing.outgoing,
 				now,
-				{ hasNewer: showing.hasNewer, offline }
+				{ hasNewer: showing.hasNewer, offline, refused: lifecycle.refused }
 			),
 			connected: canAct,
 			connection: connectionText(reach),
@@ -230,6 +233,7 @@ export function useThread(
 			needs,
 			own,
 			part,
+			pickingUp: lifecycle.pickingUp,
 			replyingTo: replyingTo(
 				replyTo,
 				thread ? nameOf(thread.counterpart) : undefined,

@@ -798,6 +798,21 @@ describe.each([
 		).toMatchObject({ archived: true, mute: {} });
 	});
 
+	it("the row still says when the last message was, and which of them is its Xolacer", async () => {
+		const chat = await stopped();
+		for (const side of SIDES) {
+			expect(await rowFor(chat[side], chat)).toMatchObject({
+				lastItem: { type: "event" },
+				lastMessageAt: NOW,
+			});
+			expect(
+				await chat[side].t.query(api.chat.reads.thread, {
+					conversationId: chat.conversationId,
+				})
+			).toMatchObject({ role: side });
+		}
+	});
+
 	it("what is unread stays, and only a resting one is on the badge", async () => {
 		const chat = await stopped();
 		const isResting = code === "resting";

@@ -13,7 +13,7 @@ import { spring } from "@/design/springs";
 import { cn } from "@/lib/cn";
 import { useEffectiveReducedMotion } from "@/lib/motion/use-effective-reduced-motion";
 import { useTokenColor } from "@/lib/use-token-color";
-import { ACT_ICON, canDo, type IconAct } from "../acts/acts";
+import { ACT_ICON, canDo, type RowAct } from "../acts/acts";
 
 export type Side = "leading" | "trailing";
 
@@ -24,7 +24,7 @@ const PADDING = 8;
 const PULL = { past: 24, share: 0.55 };
 const SWELL = 0.18;
 
-const FILL: Record<IconAct, string> = {
+const FILL: Record<RowAct, string> = {
 	always: "bg-muted",
 	archive: "bg-ember",
 	read: "bg-accent",
@@ -35,11 +35,11 @@ const FILL: Record<IconAct, string> = {
 };
 
 interface Props {
-	acts: IconAct[];
+	acts: RowAct[];
 	connected: boolean;
 	/** Letting go now does the outermost, or no longer does. */
 	onArm: (armed: boolean) => void;
-	onPress: (act: IconAct) => void;
+	onPress: (act: RowAct) => void;
 	progress: SharedValue<number>;
 	/** A long pull does the outermost. */
 	pulls: boolean;
@@ -137,7 +137,7 @@ function RoundButton({
 	off,
 	onPress,
 }: {
-	act: IconAct;
+	act: RowAct;
 	off: boolean;
 	onPress: () => void;
 }) {

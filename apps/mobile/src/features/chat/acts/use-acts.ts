@@ -3,6 +3,7 @@ import { useMutation } from "convex/react";
 import { toast } from "@/components/shared/toast";
 import { useConnected } from "@/lib/connection/use-connection";
 import { NEEDS_CONNECTION } from "@/lib/connection/use-needs-connection";
+import { convexErrorCode } from "@/lib/convex-error-code";
 import { ownerOf, useChatGeneration } from "../cache/chat-store";
 import { COPY } from "../copy";
 import type { TimelineItem } from "../item-text";
@@ -26,6 +27,8 @@ export function useActs(saved = false) {
 	const connected = useConnected() && !saved;
 	const { archive, mute, unarchive } = useStates();
 	// Not at once: reading it again needs `readThrough`, which only the server's answer has.
+	const end = useMutation(api.xolacers.lifecycle.end);
+	const rest = useMutation(api.xolacers.lifecycle.rest);
 	const markUnread = useMutation(api.chat.reads.markUnread);
 
 	const ask = (
@@ -40,6 +43,10 @@ export function useActs(saved = false) {
 					...chat,
 					seenItemId: seen ?? readThrough?.itemId ?? null,
 				});
+			case "end":
+				return end(chat);
+			case "rest":
+				return rest(chat);
 			case "unarchive":
 				return unarchive(chat);
 			case "unmute":
@@ -81,9 +88,12 @@ export function useActs(saved = false) {
 		}
 		try {
 			await ask(what, on, by);
-		} catch {
+		} catch (error) {
 			toast(COPY.settings.failed.title, {
-				description: COPY.settings.failed.body,
+				// A code is the server's no, which a better connection wouldn't change.
+				description: convexErrorCode(error)
+					? undefined
+					: COPY.settings.failed.body,
 				variant: "danger",
 			});
 		}

@@ -7,10 +7,18 @@ export interface Tip {
 	text: string;
 }
 
+/** The other person did it, or you. */
+const said = (what: string) => ({
+	they: (name: string) => `${name} ${what}`,
+	you: `You ${what}`,
+});
+
 export const COPY = {
-	/** What someone does with a chat in their own list. */
+	/** What someone does with a chat. */
 	acts: {
 		archive: "Archive",
+		/** For both people. Only the Xolacer has these two. */
+		end: "End this chat",
 		mute: "Mute",
 		/** Inside Mute. */
 		muteFor: {
@@ -20,6 +28,7 @@ export const COPY = {
 			week: "For 1 week",
 		},
 		read: "Mark as read",
+		rest: "Rest this chat",
 		unarchive: "Unarchive",
 		unmark: "Mark as read",
 		unmute: "Unmute",
@@ -92,7 +101,21 @@ export const COPY = {
 		editing: "Edit message",
 		/** The button that opens the emoji grid. */
 		emoji: "Emoji",
+		/** In its place, once the chat is over. */
+		ended: { text: "You can still read it.", title: "This chat has ended" },
+		/** On the draft they had in it by then. */
+		endedDraft: "Copy your draft",
 		field: "Message",
+		/** Over the server's reason, when it refuses to pick the chat back up. */
+		notYet: "You can't pick this up yet",
+		/** To a screen reader, as it comes back. */
+		open: "You can write here again",
+		pickUp: "Pick this back up",
+		/** In its place while the chat rests, over that button. */
+		resting: {
+			text: "Either of you can pick it back up.",
+			title: "This chat is resting",
+		},
 		send: "Send",
 	},
 	/** In place of the title, or under the name, while Xolace can't be reached. */
@@ -131,11 +154,22 @@ export const COPY = {
 		body: "When a Xolacer accepts your request, your chat with them opens here.",
 		title: "No chats yet",
 	},
+	/** Asked before a Xolacer ends a chat. */
+	end: {
+		body: (name: string) =>
+			`It ends for both of you, for good. ${name} will see that you ended it. You can both still read it.`,
+		cancel: "Cancel",
+		confirm: "End chat",
+		title: "End this chat?",
+	},
 	event: {
-		accepted: (name: string) => `${name} accepted the request`,
-		askedAgain: (name: string) => `${name} asked to talk again`,
-		youAccepted: "You accepted the request",
-		youAskedAgain: "You asked to talk again",
+		accepted: said("accepted the request"),
+		asked_again: said("asked to talk again"),
+		ended: said("ended this chat"),
+		picked_back_up: said("picked this back up"),
+		/** Nobody rested it: nothing was said for two weeks. */
+		quiet: "This chat went quiet, so it's resting",
+		rested: said("rested this chat"),
 	},
 	gone: {
 		body: "It may have been closed, or it isn't yours to open.",

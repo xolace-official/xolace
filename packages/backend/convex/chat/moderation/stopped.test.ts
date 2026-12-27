@@ -57,6 +57,8 @@ async function pageFor({ t }: SeededUser, { conversationId }: Chat) {
 	});
 	return page.reverse();
 }
+const rowFor = async ({ t }: SeededUser) =>
+	(await t.query(api.chat.reads.inbox, {}))[0];
 const messagesFor = async (who: SeededUser, chat: Chat) =>
 	(await pageFor(who, chat)).filter(({ type }) => type === "message");
 
@@ -118,6 +120,13 @@ describe.each(HOW)("in a chat that %s meanwhile", (_, how, reason, text) => {
 					state: "blocked",
 				},
 			]);
+			// The end came after it, and doesn't hide it from the one who wrote it.
+			expect((await rowFor(chat.seeker))?.lastItem).toMatchObject({
+				blocked: { reason },
+			});
+			expect((await rowFor(chat.xolacer))?.lastItem).toMatchObject({
+				event: { kind: expect.any(String) },
+			});
 		}
 	);
 

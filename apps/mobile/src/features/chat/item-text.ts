@@ -20,13 +20,13 @@ export function itemText(item: ServerItem, otherName: string): string {
 	if (item.type === "message") {
 		return item.parts.map((part) => part.text).join("\n");
 	}
-	if (item.event?.kind === "accepted") {
-		return item.mine ? COPY.event.youAccepted : COPY.event.accepted(otherName);
+	if (item.event?.quiet) {
+		return COPY.event.quiet;
 	}
-	if (item.event?.kind === "asked_again") {
-		return item.mine
-			? COPY.event.youAskedAgain
-			: COPY.event.askedAgain(otherName);
+	const kind = item.event?.kind;
+	if (!(kind && Object.hasOwn(COPY.event, kind))) {
+		return item.fallbackText;
 	}
-	return item.fallbackText;
+	const { they, you } = COPY.event[kind];
+	return item.mine ? you : they(otherName);
 }

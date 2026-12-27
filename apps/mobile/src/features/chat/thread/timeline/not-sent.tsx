@@ -17,11 +17,14 @@ const REACH = { bottom: 14, left: 8, right: 8, top: 14 };
 export function NotSent({
 	again,
 	id,
+	pickUp,
 	reason,
 	text,
 }: {
 	again?: boolean;
 	id: string;
+	/** The chat rests, and can be picked back up. */
+	pickUp?: boolean;
 	reason: string;
 	text: string;
 }) {
@@ -32,6 +35,7 @@ export function NotSent({
 			onPress={again ? () => actions.sendAgain(id) : undefined}
 			reason={reason}
 		>
+			{pickUp ? <PickUp /> : null}
 			<Action
 				label={COPY.notSent.copy}
 				onPress={() => actions.copy(text)}
@@ -46,25 +50,40 @@ export function NotSent({
 	);
 }
 
-/** Under a message the check before delivery blocked. `onEdit` is absent while they can't send. */
+/**
+ * Under a message that was blocked before delivery. `onEdit` is absent while they can't send, when
+ * the words can only be copied.
+ */
 export function Blocked({
 	onDelete,
 	onEdit,
+	pickUp,
 	reason,
+	text,
 }: {
 	onDelete: () => void;
 	onEdit?: () => void;
+	pickUp?: boolean;
 	reason: string;
+	text: string;
 }) {
+	const { actions } = useThreadScreen();
 	return (
 		<Why label={COPY.blocked.label} reason={reason}>
+			{pickUp ? <PickUp /> : null}
 			{onEdit ? (
 				<Action
 					label={COPY.blocked.edit}
 					onPress={onEdit}
 					testID="blocked-edit"
 				/>
-			) : null}
+			) : (
+				<Action
+					label={COPY.notSent.copy}
+					onPress={() => actions.copy(text)}
+					testID="blocked-copy"
+				/>
+			)}
 			<Action
 				label={COPY.blocked.delete}
 				onPress={onDelete}
@@ -158,17 +177,44 @@ function Why({
 	);
 }
 
+/** The composer's button, here too. */
+function PickUp() {
+	const { actions, state } = useThreadScreen();
+	return (
+		<Action
+			disabled={state.needs !== undefined || state.pickingUp}
+			hint={state.needs}
+			label={COPY.composer.pickUp}
+			onPress={actions.pickUp}
+			testID="not-sent-pick-up"
+		/>
+	);
+}
+
 function Action({
+	disabled = false,
+	hint,
 	label,
 	onPress,
 	testID,
 }: {
+	disabled?: boolean;
+	hint?: string;
 	label: string;
 	onPress: () => void;
 	testID: string;
 }) {
 	return (
-		<PressScale haptic={tap} hitSlop={REACH} onPress={onPress} testID={testID}>
+		<PressScale
+			accessibilityHint={hint}
+			accessibilityState={{ disabled }}
+			className={disabled ? "opacity-50" : undefined}
+			disabled={disabled}
+			haptic={tap}
+			hitSlop={REACH}
+			onPress={onPress}
+			testID={testID}
+		>
 			<AppText className="text-[13px]" variant="caption" weight="semibold">
 				{label}
 			</AppText>

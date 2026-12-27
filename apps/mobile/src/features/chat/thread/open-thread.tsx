@@ -107,7 +107,11 @@ export function OpenThread({
 					{thread.closed === undefined ? (
 						<Composer onHeight={onHeight} ref={composer} rest={rest} />
 					) : (
-						<ClosedNote onHeight={onHeight} rest={rest} text={thread.closed} />
+						<ClosedNote
+							closed={thread.closed}
+							onHeight={onHeight}
+							rest={rest}
+						/>
 					)}
 				</KeyboardStickyView>
 			</KeyboardGestureArea>

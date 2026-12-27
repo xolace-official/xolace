@@ -29,10 +29,11 @@ export function ActItems({
 			label={labelOf(act)}
 			modifiers={canDo(act, connected) ? undefined : [disabled(true)]}
 			onPress={() => onAct(act)}
+			role={act === "end" ? "destructive" : undefined}
 			systemImage={ACT_ICON[act].ios}
 		/>
 	);
-	return (
+	const own = (
 		<Section title={connected ? undefined : NEEDS_CONNECTION}>
 			{chat.reading ? one(readAct(chat.reading)) : null}
 			{chat.muted ? one("unmute") : null}
@@ -58,5 +59,16 @@ export function ActItems({
 			)}
 			{one(archiveAct(chat))}
 		</Section>
+	);
+	return chat.stops?.length ? (
+		<>
+			{own}
+			<Section>
+				{chat.stops.includes("rest") ? one("rest") : null}
+				{one("end")}
+			</Section>
+		</>
+	) : (
+		own
 	);
 }

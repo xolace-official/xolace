@@ -92,6 +92,7 @@ export function Fate({
 				<NotSent
 					again={row.again}
 					id={row.id}
+					pickUp={row.pickUp}
 					reason={row.notSent}
 					text={text}
 				/>
@@ -100,7 +101,9 @@ export function Fate({
 				<Blocked
 					onDelete={() => actions.deleteMessage(blocked.itemId, false)}
 					onEdit={onEdit && (() => onEdit({ itemId: blocked.itemId, text }))}
+					pickUp={row.pickUp}
 					reason={blocked.reason}
+					text={text}
 				/>
 			) : null}
 		</>

@@ -842,7 +842,10 @@ export const declineRequest = mutation({
  * sweep reaches on its own, taken deliberately. Nothing new is locked down: the
  * seeker can still read and send exactly as on a swept row, and either side can
  * pick it back up through `resumeConversation`.
+ *
+ * @deprecated Use `api.xolacers.lifecycle.rest`.
  */
+// DEPRECATED(remove-after: app >= first version with Chat v1, #1311): only builds on Stream call it.
 export const restConversation = mutation({
 	args: { conversationId: v.id("xolacer_conversations") },
 	handler: async (ctx, args) => {
@@ -1020,6 +1023,8 @@ export const blockConversation = action({
 	returns: v.null(),
 });
 
+/** @deprecated Use `api.xolacers.lifecycle.pickBackUp`. */
+// DEPRECATED(remove-after: app >= first version with Chat v1, #1311): only builds on Stream call it.
 export const resumeConversation = mutation({
 	args: {
 		/**

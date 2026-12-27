@@ -18,7 +18,12 @@ import {
 import { openEditsBy } from "./core/edits";
 import { itemFor, quotedIn } from "./core/quotes";
 import { reactionsOn } from "./core/reactions";
-import { lastItemFor, pageAround, pageFor } from "./core/timeline";
+import {
+	lastItemFor,
+	lastMessageFor,
+	pageAround,
+	pageFor,
+} from "./core/timeline";
 import {
 	lastToRead,
 	markReadThrough,
@@ -32,6 +37,7 @@ import { receiptsFor, receiptsSince } from "./receipts";
 import {
 	conversationKindValidator,
 	conversationStatusValidator,
+	memberRoleValidator,
 } from "./validators";
 import { itemView, itemViewValidator } from "./view";
 
@@ -77,6 +83,11 @@ const inboxRowValidator = v.object({
 	lastItemAt: v.number(),
 	/** The last item is the caller's own message, and a read receipt says it was read. */
 	lastItemRead: v.boolean(),
+	/**
+	 * When the last message was written, while `lastItem` is an event: one that this phone couldn't
+	 * send still shows on the row, until a later message.
+	 */
+	lastMessageAt: v.optional(v.number()),
 	/** They marked it unread, or it ended before they read it: shown as unread, with no count. */
 	markedUnread: v.boolean(),
 	/**
@@ -118,7 +129,11 @@ async function rowsOf(
 	const rows: Infer<typeof inboxRowValidator>[] = [];
 	for (const membership of memberships) {
 		const { archived: _, ...state } = await ownStateOf(ctx, membership);
-		const lastItem = await lastItemFor(ctx, membership);
+		const newest = await lastItemFor(ctx, membership);
+		const lastMessage =
+			newest?.type === "event" ? await lastMessageFor(ctx, membership) : null;
+		// What wasn't sent isn't hidden by the chat resting or ending after it.
+		const lastItem = lastMessage?.state === "blocked" ? lastMessage : newest;
 		const own =
 			lastItem?.type === "message" && lastItem.authorProfileId === profileId;
 		rows.push({
@@ -130,6 +145,7 @@ async function rowsOf(
 				own &&
 				lastItem.ordinal !== undefined &&
 				lastItem.ordinal <= ((await theirReadOrdinal(membership)) ?? 0),
+			lastMessageAt: lastMessage?.createdAt,
 			readThrough:
 				state.unread || state.markedUnread
 					? await readThroughOf(ctx, membership)
@@ -204,6 +220,7 @@ export const thread = query({
 			membership && {
 				...(await headerOf(ctx, membership)),
 				composer: await composerOf(ctx, membership, serverNow()),
+				role: membership.member.role,
 				theirReadOrdinal: await (await receiptsFor(ctx, profile._id))(
 					membership
 				),
@@ -215,6 +232,8 @@ export const thread = query({
 		v.object({
 			...headerFields,
 			composer: composerValidator,
+			/** What the caller is in it: only its Xolacer can rest and end a chat. */
+			role: memberRoleValidator,
 			/**
 			 * The caller's own messages up to this `ordinal` were read. Absent when nothing was, and
 			 * when either person has read receipts off: the app can't tell which.

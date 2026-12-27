@@ -1,4 +1,4 @@
-import { CHAT_EDIT_WINDOW_MS } from "@xolace/backend/shared";
+import { CHAT_EDIT_WINDOW_MS, ERROR_CODES } from "@xolace/backend/shared";
 import { startOfDay } from "@/lib/date";
 import { COPY } from "../../copy";
 import { ONE_EMOJI } from "../../emoji/character";
@@ -7,7 +7,7 @@ import { type Receipt, receiptsIn } from "../../receipts";
 import { clockTime, daysAgo } from "../../times";
 import type { Outgoing } from "../outgoing";
 import { type Quote, quoteShown } from "../quote";
-import { canSendAgain, reasonText } from "../refusal";
+import { asOfNow, canSendAgain, reasonText } from "../refusal";
 import { type CardRow, cardRow } from "./card-row";
 
 export interface MessageRow {
@@ -36,6 +36,8 @@ export interface MessageRow {
 	notSent?: string;
 	/** Yours, and the other person doesn't have it yet. */
 	onItsWay?: keyof typeof COPY.onItsWay;
+	/** It wasn't sent because the chat rests, and still does. */
+	pickUp?: boolean;
 	/** Higher is further down. */
 	place: number;
 	/** What it is a reply to. */
@@ -91,6 +93,7 @@ interface Entry {
 	again?: boolean;
 	item: TimelineItem;
 	notSent?: string;
+	pickUp?: boolean;
 	/** Only this phone has it. */
 	unsent?: boolean;
 }
@@ -99,23 +102,43 @@ interface Entry {
  * Oldest first: a refused message keeps its place, and one on its way is the newest, with
  * everything that left after it. A private card shares its message's place, and stays after it.
  */
-function inOrder(items: TimelineItem[], outgoing: Outgoing[]): Entry[] {
+function inOrder(
+	items: TimelineItem[],
+	outgoing: Outgoing[],
+	{ canPickUp, canSend }: { canPickUp: boolean; canSend: boolean }
+): Entry[] {
 	const arrived = new Set(items.map((item) => item.clientId));
 	const waiting = outgoing.filter(({ clientId }) => !arrived.has(clientId));
-	const entries = waiting.map(({ item, refusal }) => ({
-		again: refusal && canSendAgain(refusal),
-		item,
-		notSent: refusal && reasonText(refusal),
-		unsent: true,
-	}));
+	const entries = waiting.map(({ item, refusal }) => {
+		const now = refusal && asOfNow(refusal, canSend);
+		return {
+			again: now && canSendAgain(now),
+			item,
+			notSent: now && reasonText(now),
+			pickUp: canPickUp && now?.reason === ERROR_CODES.chatResting,
+			unsent: true,
+		};
+	});
 	const leaving = waiting.findIndex(({ refusal }) => !refusal);
 	const placed = leaving < 0 ? entries.length : leaving;
 	const settled: Entry[] = [
-		...items.map((item) => ({ item })).reverse(),
+		...items
+			.map((item) => ({
+				item,
+				pickUp: canPickUp && item.blocked?.reason === ERROR_CODES.chatResting,
+			}))
+			.reverse(),
 		...entries.slice(0, placed),
 	].sort((a, b) => a.item.place - b.item.place);
 	return [...settled, ...entries.slice(placed)];
 }
+
+/** Of events with nothing between them, only the last still says how the chat stands. */
+const folded = (down: Entry[]) =>
+	down.filter(
+		({ item }, index) =>
+			!(item.type === "event" && down[index + 1]?.item.type === "event")
+	);
 
 /** What is said of a message that didn't send goes under it, so it ends its group. */
 const grouped = (above: Entry | undefined, below: Entry | undefined) =>
@@ -164,6 +187,8 @@ function opensDay(down: Entry[], index: number): boolean {
 
 /** `items` newest first, as the server pages them; the rows read down, oldest first. */
 export function timelineRows({
+	canPickUp,
+	canSend,
 	hasNewer,
 	items,
 	now,
@@ -172,6 +197,9 @@ export function timelineRows({
 	outgoing,
 	theirReadOrdinal,
 }: {
+	/** The chat rests, and they can ask for it back. */
+	canPickUp: boolean;
+	canSend: boolean;
 	/** There are newer ones than `items`, so the last of yours here isn't your last. */
 	hasNewer: boolean;
 	items: TimelineItem[];
@@ -186,9 +214,12 @@ export function timelineRows({
 	const edited = new Set(
 		outgoing.map(({ refusal, replaces }) => (refusal ? undefined : replaces))
 	);
-	const down = inOrder(
-		items.filter(({ itemId }) => !edited.has(itemId)),
-		outgoing
+	const down = folded(
+		inOrder(
+			items.filter(({ itemId }) => !edited.has(itemId)),
+			outgoing,
+			{ canPickUp, canSend }
+		)
 	);
 	const receiptFor = receiptsIn(hasNewer ? [] : items, theirReadOrdinal);
 	return down.flatMap((entry, index) => {
@@ -222,6 +253,7 @@ export function timelineRows({
 						mine: item.mine,
 						notSent,
 						onItsWay: onItsWay(entry, offline),
+						pickUp: entry.pickUp,
 						place: item.place,
 						quote: quoteShown(item.quote, otherName),
 						reactions: item.reactions,

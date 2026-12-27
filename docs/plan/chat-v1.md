@@ -255,11 +255,11 @@ Errors use stable codes; the client maps codes to copy.
 | Function | Kind | What it does |
 |---|---|---|
 | `status` | query | `{ live }` from `CHAT_V1_LIVE`. The app shows the holding screen while `false` |
-| `inbox` | query | Connect's rows: every conversation the caller is an active member of, plus the announcements row. Per row: `conversationId`, `kind`, `revision`, counterpart `nameShown` and avatar, lifecycle word, a preview of the last item the caller may see, `lastItemAt`, `unread`, `markedUnread`, `mute`, `readThrough` (what to mark an unread chat as read through from its row), `lastItemRead` for the ticks on the caller's own last message (typing is `typing.get`). Archived rows are left out |
+| `inbox` | query | Connect's rows: every conversation the caller is an active member of, plus the announcements row. Per row: `conversationId`, `kind`, `revision`, counterpart `nameShown` and avatar, lifecycle word, a preview of the last item the caller may see, `lastItemAt`, `unread`, `markedUnread`, `mute`, `readThrough` (what to mark an unread chat as read through from its row), `lastItemRead` for the ticks on the caller's own last message (typing is `typing.get`). While the last item is an event, `lastMessageAt` says when the last message was, so one that wasn't sent stays on its row until a later message; one the server blocked stays the last item itself. Archived rows are left out |
 | `archived` | paginated query | The archived screen, same row shape |
 | `archivedCount` | query | The number on the Archived row: as many as the pages hold, up to 100 |
 | `badge` | query | Unread messages across Xolacer chats that aren't ended, plus unread announcements. Muted chats count, and so do archived ones (the owner's decision). `except` leaves out the chat being read, for the number on its back button |
-| `thread` | query | The header and composer for one conversation: kind, counterpart, lifecycle, `composer` (§2.4), `theirReadOrdinal`, the other member's read position (only when both have read receipts on), `historyBeforeFlip` |
+| `thread` | query | The header and composer for one conversation: kind, counterpart, lifecycle, the caller's `role`, `composer` (§2.4), `theirReadOrdinal`, the other member's read position (only when both have read receipts on), `historyBeforeFlip` |
 | `items` | paginated query | The timeline, newest first, by `seq`, which it doesn't return: the page's order is the order. Filters per viewer: `audience`, pending and blocked items for their author only, `joinedAtSeq`. Joins reactions (announcements: `chat_reaction_totals` plus the caller's own) and each quote's live original, judged for the reader: null, with no reason, when they can't be shown it |
 | `around` | query | Args `{ conversationId, itemId }`. The part of the timeline around one item (35 shared items each side), for jump-to-quote when the original isn't loaded, with `hasNewer` and `hasOlder`. Null alike for an item that isn't there and one the caller can't see |
 | `send` | mutation | §3. Args `{ conversationId, clientId, text, quoteOf? }`; later fields are optional. With `replaces` and no `quoteOf`, the edit keeps the blocked message's, unless that original has gone since |
@@ -862,14 +862,15 @@ prototype is `prototype/chat-thread-feel` (`xolace://proto-thread?variant=blend`
 - **Moderation and lifecycle states:** pending, blocked, not sent, removed by Xolace,
   deleted, the private cards (crisis resources, the Xolacer's guide, safety tips, a
   warning, a report outcome), the report sheet (reasons, an unticked Also block),
-  collapsed timeline events, the "Earlier messages aren't available" line, the "N new
+  collapsed timeline events (of those with nothing between them, only the last), the "Earlier messages aren't available" line, the "N new
   messages" pill, and every composer state in §2.4.
 - **Announcements** use the same screen read-only: the "Xolace" header, "Get help now",
   the lock pill where the composer would be; each announcement a full-width card (title,
   text, links) instead of a bubble; long-press gives reactions and Copy; no replies,
   swipe-to-reply, typing or receipts.
 - **The thread menu** (tap the header's name): Mute (the v1 durations), Archive, Report
-  [name], Block; for the Xolacer, Rest and End. Filled in.
+  [name], Block; for the Xolacer, Rest and End, apart from the rest. End asks first; Rest doesn't, since either
+  person can undo it. Filled in.
 - **Drafts** per chat, on the device only. **Edit** within 15 minutes, labelled
   "Edited".
 - Still to judge on hardware during M3: Android and iOS < 26 haptics (Pulsar presets on

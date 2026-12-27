@@ -3,16 +3,18 @@ import {
 	type Resource,
 } from "@xolace/backend/convex/lib/crisisResources";
 import { describe, expect, it } from "vitest";
-import { threadState } from "./chat-model";
+import { closedOf, stopsIn, threadState } from "./chat-model";
 import {
 	ACCEPTED,
 	at,
 	CHECKED,
 	card,
 	IN_CRISIS,
+	LEFT_RESTING,
 	MESSAGES,
 	message,
 	NOW,
+	RESTED,
 	THREAD,
 	TIPS,
 } from "./dev/fixtures";
@@ -90,12 +92,12 @@ describe("the thread", () => {
 	it("shows an item this build doesn't know as its fallback text", () => {
 		const later = {
 			...ACCEPTED,
-			event: { kind: "rested" as const },
-			fallbackText: "This chat is resting",
+			event: { kind: "toString" as "rested" },
+			fallbackText: "Something new",
 		};
 		expect(rowsOf([later]).at(-1)).toMatchObject({
 			kind: "note",
-			text: "This chat is resting",
+			text: "Something new",
 		});
 	});
 
@@ -313,5 +315,124 @@ describe("the thread", () => {
 			state: "pending" as const,
 		};
 		expect(rowsOf([sending]).at(-1)?.id).toBe(rowsOf([sent]).at(-1)?.id);
+	});
+});
+
+describe("a chat that rests, comes back and ends", () => {
+	const happened = (kind: string, mine: boolean, more = {}): TimelineItem => ({
+		...ACCEPTED,
+		event: { kind: kind as "rested", ...more },
+		itemId: `${kind}-${mine}` as TimelineItem["itemId"],
+		mine,
+	});
+	const notes = (items: TimelineItem[]) =>
+		rowsOf(items).flatMap((row) => (row.kind === "note" ? [row.text] : []));
+
+	it.each([
+		["rested", false, "River rested this chat"],
+		["rested", true, "You rested this chat"],
+		["picked_back_up", false, "River picked this back up"],
+		["picked_back_up", true, "You picked this back up"],
+		["ended", false, "River ended this chat"],
+		["ended", true, "You ended this chat"],
+	])("says who did it: %s, mine %s", (kind, mine, text) => {
+		expect(notes([happened(kind, mine)])).toEqual([text]);
+	});
+
+	it("says nobody did it when it went quiet", () => {
+		expect(notes([happened("rested", false, { quiet: true })])).toEqual([
+			"This chat went quiet, so it's resting",
+		]);
+	});
+
+	it("shows the last of events with nothing between them, and its day once", () => {
+		const [last] = RESTED;
+		expect(notes(RESTED)).toEqual([
+			"River accepted the request",
+			"River rested this chat",
+		]);
+		const nextDay = { ...last, createdAt: at(-1, 9) } as TimelineItem;
+		const rows = rowsOf([nextDay, ...RESTED.slice(1)]);
+		expect(rows.slice(-2)).toMatchObject([
+			{ kind: "day" },
+			{ kind: "note", text: "River rested this chat" },
+		]);
+		expect(rows.at(-3)?.kind).toBe("message");
+	});
+
+	const stoppedIn = (composer: object, refused?: string) => {
+		const state = threadState(
+			LIVE,
+			{ ...THREAD, composer: composer as (typeof THREAD)["composer"] },
+			RESTED,
+			LEFT_RESTING,
+			NOW,
+			{ refused }
+		);
+		return state.phase === "ready"
+			? messagesOf(state.rows)
+					.slice(-2)
+					.map(({ again, blocked, notSent, pickUp }) => ({
+						again,
+						pickUp,
+						why: notSent ?? blocked?.reason,
+					}))
+			: [];
+	};
+
+	it("offers to pick it back up under what it stopped, only while it rests", () => {
+		const [checked, waiting] = [
+			"The chat was resting before this could be sent.",
+			"This chat is resting.",
+		];
+		expect(stoppedIn({ state: "resting" })).toEqual([
+			{ again: undefined, pickUp: true, why: checked },
+			{ again: false, pickUp: true, why: waiting },
+		]);
+		expect(stoppedIn({ state: "ended" })).toEqual([
+			{ again: undefined, pickUp: false, why: checked },
+			{ again: false, pickUp: false, why: waiting },
+		]);
+	});
+
+	it("lets the waiting one be sent once it is picked back up", () => {
+		expect(stoppedIn({ state: "can_send" }).at(-1)).toEqual({
+			again: true,
+			pickUp: false,
+			why: "tap to send",
+		});
+	});
+
+	it("offers a way back from resting only, refused or not", () => {
+		const resting = { state: "resting" } as const;
+		expect(closedOf(resting)).toMatchObject({
+			canPickUp: true,
+			title: "This chat is resting",
+		});
+		expect(closedOf(resting, "They're full.")).toEqual({
+			canPickUp: true,
+			text: "They're full.",
+			title: "You can't pick this up yet",
+		});
+		const over = closedOf({ state: "ended" });
+		expect(over).toMatchObject({ ended: true, title: "This chat has ended" });
+		// It never says that someone blocked.
+		expect(closedOf({ state: "blocked", text: "Blocked." })).toEqual(over);
+		expect(closedOf({ state: "locked", text: "Stopped." }, "Full.")).toEqual({
+			text: "Stopped.",
+		});
+	});
+
+	it("gives only the Xolacer Rest and End, while there is something to stop", () => {
+		const theirs = { ...THREAD, role: "xolacer" as const };
+		expect(stopsIn(theirs)).toEqual(["rest", "end"]);
+		expect(
+			stopsIn({ ...theirs, composer: { state: "resting" }, status: "resting" })
+		).toEqual(["end"]);
+		expect(
+			stopsIn({ ...theirs, composer: { state: "ended" }, status: "closed" })
+		).toEqual([]);
+		expect(stopsIn({ ...theirs, composer: { state: "blocked" } })).toEqual([]);
+		expect(stopsIn(THREAD)).toEqual([]);
 	});
 });

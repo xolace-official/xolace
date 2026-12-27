@@ -82,6 +82,38 @@ export const TIPS = card(ACCEPTED, { kind: "safety_tips" });
 /** As a seeker finds the chat once they are accepted. */
 export const FIRST_VIEW: TimelineItem[] = [ACCEPTED, TIPS];
 
+const event = (
+	place: number,
+	kind: NonNullable<TimelineItem["event"]>["kind"],
+	mine: boolean,
+	quiet?: boolean
+) =>
+	item(place, {
+		createdAt: at(0, 21, 30) + place,
+		event: { kind, quiet },
+		fallbackText: `The chat: ${kind}`,
+		mine,
+		type: "event",
+	});
+
+/** A chat that rests, came back and rests again, with what was being checked at the time. */
+export const RESTED: TimelineItem[] = [
+	event(8, "rested", false),
+	event(7, "picked_back_up", true),
+	event(6, "rested", false, true),
+	{
+		...message(5, true, "One more thing before you go", at(0, 21, 22)),
+		blocked: {
+			reason: "resting",
+			text: "The chat was resting before this could be sent.",
+		},
+		ordinal: undefined,
+		state: "blocked",
+	},
+	...MESSAGES,
+];
+export const ENDED: TimelineItem[] = [event(9, "ended", false), ...RESTED];
+
 /** Asked again in a chat that had rested. */
 export const ASKED_AGAIN: TimelineItem[] = [
 	item(4, {
@@ -267,6 +299,10 @@ export const CHECKED: TimelineItem[] = [
 	},
 	...MESSAGES,
 ];
+/** Written with no signal, while the chat came to rest. */
+export const LEFT_RESTING: Outgoing[] = [
+	refused(5.5, "Are you around tomorrow?", "resting"),
+];
 export const EDITED = "item-4" as Id<"chat_items">;
 /** The blocked one in the field, with their own words behind it. */
 export const EDITING: Draft = {
@@ -359,6 +395,7 @@ const HEADER = {
 export const THREAD = {
 	...HEADER,
 	composer: { state: "can_send" as const },
+	role: "seeker" as const,
 	/** Nothing read, or receipts off. */
 	theirReadOrdinal: undefined as number | undefined,
 };

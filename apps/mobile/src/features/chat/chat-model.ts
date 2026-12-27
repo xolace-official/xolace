@@ -2,6 +2,7 @@ import type { api } from "@xolace/backend/api";
 import { ERROR_CODES } from "@xolace/backend/shared";
 import type { FunctionReturnType } from "convex/server";
 import type { Reach } from "@/lib/connection/connection-model";
+import type { Stop } from "./acts/acts";
 import { COPY } from "./copy";
 import type { TimelineItem } from "./item-text";
 import type { Outgoing } from "./thread/outgoing";
@@ -28,6 +29,16 @@ export type Waiting =
 	/** Chat v1 isn't live yet: the holding screen. */
 	| { phase: "holding" };
 
+/** What stands where the composer would be. */
+export interface Closed {
+	/** It rests, so they can ask for it back. */
+	canPickUp?: boolean;
+	/** For good, so what they were writing can only be copied. */
+	ended?: boolean;
+	text: string;
+	title?: string;
+}
+
 export type ThreadState =
 	| Waiting
 	/** Not a conversation this person can open. */
@@ -35,7 +46,7 @@ export type ThreadState =
 	| {
 			avatarUrl?: string;
 			/** Why there is no composer. Absent while they can send. */
-			closed?: string;
+			closed?: Closed;
 			name: string;
 			phase: "ready";
 			/** Oldest first. */
@@ -84,18 +95,40 @@ export function readThrough(
 	return last?.itemId;
 }
 
-/** A state this build doesn't know is closed too, in the server's words. */
-function closedText({
-	state,
-	text,
-	until,
-}: Thread["composer"]): string | undefined {
-	if (state === "can_send") {
-		return;
+/**
+ * A state this build doesn't know is closed too, in the server's words. `refused`: why the chat
+ * can't be picked back up yet. A block looks like any other end.
+ */
+export function closedOf(
+	{ state, text, until }: Thread["composer"],
+	refused?: string
+): Closed | undefined {
+	switch (state) {
+		case "can_send":
+			return;
+		case ERROR_CODES.chatResting:
+			return {
+				canPickUp: true,
+				...(refused === undefined
+					? COPY.composer.resting
+					: { text: refused, title: COPY.composer.notYet }),
+			};
+		case ERROR_CODES.chatEnded:
+		case ERROR_CODES.chatBlocked:
+			return { ended: true, ...COPY.composer.ended };
+		default:
+			return {
+				text: until ? restrictedUntil(until) : (text ?? COPY.composer.closed),
+			};
 	}
-	return state === ERROR_CODES.chatRestricted && until
-		? restrictedUntil(until)
-		: (text ?? COPY.composer.closed);
+}
+
+/** What the Xolacer can do to it for both. Nothing of a chat that this phone kept before it knew. */
+export function stopsIn({ composer, role, status }: Thread): Stop[] {
+	if (role !== "xolacer" || closedOf(composer)?.ended) {
+		return [];
+	}
+	return status === "open" ? ["rest", "end"] : ["end"];
 }
 
 /**
@@ -109,7 +142,11 @@ export function threadState(
 	items: TimelineItem[] | undefined,
 	outgoing: Outgoing[],
 	now: Date,
-	{ hasNewer = false, offline = false } = {}
+	{
+		hasNewer = false,
+		offline = false,
+		refused,
+	}: { hasNewer?: boolean; offline?: boolean; refused?: string } = {}
 ): ThreadState {
 	if (status && !status.live) {
 		return { phase: "holding" };
@@ -121,12 +158,15 @@ export function threadState(
 		return { phase: "loading" };
 	}
 	const name = nameOf(thread.counterpart);
+	const closed = closedOf(thread.composer, refused);
 	return {
 		avatarUrl: thread.counterpart?.avatarUrl,
-		closed: closedText(thread.composer),
+		closed,
 		name,
 		phase: "ready",
 		rows: timelineRows({
+			canPickUp: closed?.canPickUp === true,
+			canSend: !closed,
 			hasNewer,
 			items,
 			now,

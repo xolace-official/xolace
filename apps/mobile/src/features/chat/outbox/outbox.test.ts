@@ -76,6 +76,11 @@ const refuse = (text: string, code: string, more = {}) => {
 		}
 	};
 };
+/** River's chat, stopped as the server refuses a message to it. */
+const composerIs = (state: string) => {
+	const { thread } = server.chats.river as Chat;
+	thread.composer = { state: state as "can_send" };
+};
 
 describe("messages written offline", () => {
 	it("send in order once Xolace can be reached, one at a time, after the app was closed too", async () => {
@@ -286,7 +291,21 @@ describe("a message the server refuses", () => {
 		const next = await launch(ME);
 		await next.comesBack();
 		expect(given()).toEqual(["one", "two"]);
+		composerIs(code);
 		expect(fates(await next.open("river"))).toEqual([["one", reason]]);
+	});
+
+	it("goes if they ask, once the resting chat it was refused in is back", async () => {
+		await wroteOffline("one");
+		refuse("one", "resting", {});
+		const next = await launch(ME);
+		await next.comesBack();
+		const thread = await next.open("river");
+		expect(fates(thread)).toEqual([["one", TAP_TO_SEND]]);
+		server.refuse = undefined;
+		await sendAgain(thread, "one");
+		expect(given()).toEqual(["one", "one"]);
+		expect(server.chats.river?.items[0]?.fallbackText).toBe("one");
 	});
 
 	it.each([
