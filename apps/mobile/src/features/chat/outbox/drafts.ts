@@ -51,11 +51,20 @@ export const inField = ({ editing, edits, own }: Draft) =>
 		? ({ key: OWN, text: own } as const)
 		: { key: editing, text: edits[editing] ?? "" };
 
-/** All they have written and not sent, once none of it can be: a draft can wait behind an edit. */
-export const unsentWords = (draft: Draft) =>
-	[...new Set([draft.own.trim(), inField(draft).text.trim()])]
+/**
+ * All they were writing, once none of it can be sent: a draft can wait behind an edit, and an edit
+ * behind the draft. Not those in `sentEdits`, which have their place under their messages.
+ */
+export const unsentWords = ({ edits, own }: Draft) =>
+	[...new Set([own, ...Object.values(edits)].map((text) => text.trim()))]
 		.filter(Boolean)
 		.join("\n\n");
+
+/** They have no more use for those. */
+export const dropWords = ({ sentEdits }: Draft): Draft => ({
+	...NO_DRAFT,
+	...(sentEdits && { sentEdits }),
+});
 
 /** The field held `text`. It can say so late, of words that have made way, or left it for good. */
 export function heard(draft: Draft, text: string, whose: Whose): Draft {

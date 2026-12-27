@@ -21,7 +21,9 @@ import {
 } from "../dev/phone";
 import {
 	type Draft,
+	dropWords,
 	heard,
+	leaveEdit,
 	NO_DRAFT,
 	sendEdit,
 	startEdit,
@@ -627,13 +629,46 @@ describe("what a sign-out would delete for good", () => {
 		);
 		expect(await app.onlyHere()).toEqual({ otherWords: true, unsent: 0 });
 	});
+
+	it("knows of nothing once they have deleted what they were writing", async () => {
+		const app = await openedRiver();
+		const thread = await app.open("river");
+		const change = (next: (draft: Draft) => Draft) =>
+			act(() => thread.result().actions.changeDraft(next));
+		change(() => ({
+			...startEdit(OWN_WORDS, { itemId: ACCEPTED.itemId, text: "Call me" }),
+			replyTo: ACCEPTED.itemId,
+		}));
+		expect(await app.onlyHere()).toEqual({ otherWords: true, unsent: 0 });
+		change(dropWords);
+		expect(await app.onlyHere()).toEqual({ otherWords: false, unsent: 0 });
+		expect(thread.result().actions.draft()).toEqual(NO_DRAFT);
+	});
 });
 
-it("gives back both an open edit and the draft that waits behind it, once neither can be sent", () => {
+const OWN_WORDS = heard(NO_DRAFT, "I was going to", "own");
+
+describe("what they were writing, once none of it can be sent", () => {
 	const { itemId } = ACCEPTED;
-	const own = heard(NO_DRAFT, "I was going to", "own");
-	const editing = startEdit(own, { itemId, text: "Call me" });
-	expect(unsentWords(editing)).toBe("I was going to\n\nCall me");
-	expect(unsentWords(own)).toBe("I was going to");
-	expect(unsentWords(NO_DRAFT)).toBe("");
+
+	it("is an open edit and the draft that waits behind it", () => {
+		const editing = startEdit(OWN_WORDS, { itemId, text: "Call me" });
+		expect(unsentWords(editing)).toBe("I was going to\n\nCall me");
+		expect(unsentWords(OWN_WORDS)).toBe("I was going to");
+		expect(unsentWords(NO_DRAFT)).toBe("");
+	});
+
+	it("is an edit they had left too, which nothing else shows", () => {
+		const left = leaveEdit(startEdit(NO_DRAFT, { itemId, text: "Call me" }));
+		expect(unsentWords(left)).toBe("Call me");
+		expect(unsentWords(dropWords(left))).toBe("");
+	});
+
+	it("leaves, deleted, an edit that has its own place under its message", () => {
+		const sent = sendEdit(OWN_WORDS, itemId, { text: "At nine" });
+		expect(dropWords(sent)).toEqual({
+			...NO_DRAFT,
+			sentEdits: { [itemId]: { text: "At nine" } },
+		});
+	});
 });

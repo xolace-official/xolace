@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { ActivityIndicator, View } from "react-native";
 import { AppText } from "@/components/shared/app-text";
 import { GlassButton } from "@/components/shared/glass-button";
@@ -7,7 +8,7 @@ import { tap } from "@/lib/haptics";
 import { useTokenColor } from "@/lib/use-token-color";
 import type { Closed } from "../../chat-model";
 import { COPY } from "../../copy";
-import { unsentWords } from "../../outbox/drafts";
+import { dropWords, unsentWords } from "../../outbox/drafts";
 import { useThreadScreen } from "../thread-data";
 import { Fade } from "./fade";
 
@@ -44,7 +45,7 @@ export function ClosedNote({
 					{text}
 				</AppText>
 				{canPickUp ? <PickUp /> : null}
-				{ended ? <CopyDraft /> : null}
+				{ended ? <LeftDraft /> : null}
 			</View>
 		</View>
 	);
@@ -97,21 +98,51 @@ function PickUp() {
 	);
 }
 
-/** What they were writing as it ended has nowhere to go, but it is theirs. */
-function CopyDraft() {
+/** What they were writing as it ended has nowhere to go, but it is theirs: to keep, or let go. */
+function LeftDraft() {
 	const { actions } = useThreadScreen();
-	const words = unsentWords(actions.draft());
+	// The draft isn't state (`actions.draft`), so this says that it went.
+	const [deleted, setDeleted] = useState(false);
+	const words = deleted ? "" : unsentWords(actions.draft());
 	return words ? (
+		<View className="flex-row flex-wrap justify-center">
+			<DraftAction
+				label={COPY.composer.endedDraft}
+				onPress={() => actions.copy(words)}
+				testID="chat-copy-draft"
+			/>
+			<DraftAction
+				label={COPY.notSent.delete}
+				onPress={() => {
+					actions.changeDraft(dropWords);
+					setDeleted(true);
+				}}
+				testID="chat-delete-draft"
+			/>
+		</View>
+	) : null;
+}
+
+function DraftAction({
+	label,
+	onPress,
+	testID,
+}: {
+	label: string;
+	onPress: () => void;
+	testID: string;
+}) {
+	return (
 		<PressScale
 			accessibilityRole="button"
 			className="min-h-11 justify-center px-3"
 			haptic={tap}
-			onPress={() => actions.copy(words)}
-			testID="chat-copy-draft"
+			onPress={onPress}
+			testID={testID}
 		>
 			<AppText color="accentInk" variant="footnote" weight="semibold">
-				{COPY.composer.endedDraft}
+				{label}
 			</AppText>
 		</PressScale>
-	) : null;
+	);
 }
