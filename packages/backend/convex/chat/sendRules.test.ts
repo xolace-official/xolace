@@ -460,6 +460,20 @@ describe("what a message may be", () => {
 		);
 	});
 
+	it.each<[string, Partial<Doc<"chat_items">>]>([
+		["was deleted", { deletedAt: 1 }],
+		["was removed by Xolace", { hidden: { at: 1 } }],
+		["isn't a message", { type: "event" }],
+	])("may not quote what %s", async (_, fields) => {
+		const chat = await openChat();
+		const { itemId } = await send(chat.xolacer, chat);
+		await chat.root.run((ctx) => ctx.db.patch("chat_items", itemId, fields));
+		await expectCode(
+			() => send(chat.seeker, chat, { quoteOf: itemId }),
+			"quote_unavailable"
+		);
+	});
+
 	it("may not quote another chat's, or one its author can't see yet", async () => {
 		const chat = await openChat();
 		const other = await openAnother(chat, 3);

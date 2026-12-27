@@ -3,6 +3,7 @@ import type { Doc } from "../_generated/dataModel";
 import { mutation } from "../_generated/server";
 import { ERROR_CODES } from "../lib/shared";
 import { blockedBy, dismissBlocked } from "./core/delivery";
+import { quotedIn } from "./core/quotes";
 import { messageSentAs, textOf, writeMessage } from "./core/timeline";
 import { countSend, requireShape, requireShortKey } from "./limits";
 import { requireMembership } from "./live";
@@ -62,10 +63,12 @@ export const send = mutation({
 		await requireShape(ctx, membership, { quoteOf, text });
 		const replaced =
 			replaces && (await blockedBy(ctx, { ...key, itemId: replaces }));
+		// One whose original has gone since they wrote it goes without it.
+		const kept = replaced && (await quotedIn(ctx, membership, replaced));
 		const item = await writeMessage(ctx, {
 			...key,
 			now,
-			quoteOf: quoteOf ?? replaced?.quoteOf,
+			quoteOf: quoteOf ?? kept?._id,
 			text,
 		});
 		if (replaced) {

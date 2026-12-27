@@ -252,7 +252,7 @@ Errors use stable codes; the client maps codes to copy.
 | `thread` | query | The header and composer for one conversation: kind, counterpart, lifecycle, `composer` (§2.4), `theirReadOrdinal`, the other member's read position (only when both have read receipts on), `historyBeforeFlip` |
 | `items` | paginated query | The timeline, newest first, by `seq`, which it doesn't return: the page's order is the order. Filters per viewer: `audience`, pending and blocked items for their author only, `joinedAtSeq`. Joins reactions (announcements: `chat_reaction_totals` plus the caller's own) and each quote's live original, judged for the reader: null, with no reason, when they can't be shown it |
 | `around` | query | Args `{ conversationId, itemId }`. The part of the timeline around one item (35 shared items each side), for jump-to-quote when the original isn't loaded, with `hasNewer` and `hasOlder`. Null alike for an item that isn't there and one the caller can't see |
-| `send` | mutation | §3. Args `{ conversationId, clientId, text, quoteOf? }`; later fields are optional. With `replaces` and no `quoteOf`, the edit keeps the blocked message's |
+| `send` | mutation | §3. Args `{ conversationId, clientId, text, quoteOf? }`; later fields are optional. With `replaces` and no `quoteOf`, the edit keeps the blocked message's, unless that original has gone since |
 | `edit` | mutation | Within 15 minutes of release, own released messages only. `expectedRevision` guards races. Checked again before others see it (§3.4) |
 | `remove` | mutation | Delete for everyone, any time, own messages. Tombstone; text to `chat_removed_text`; reactions cleared |
 | `react` | mutation | `{ itemId, emoji \| null }`. Any single emoji (the grid allows any). One per person per item; another replaces it; `null` removes. Released items only |
@@ -375,7 +375,8 @@ The heart of v1. ADR 0017 fixes the rules; this is the order.
    the other sent, blocked messages too. A refusal carries `retryAfter`, and every refusal is
    logged for moderators.
 4. **Shape:** at most 4,000 graphemes (counted, never cut: "too long"); a `quoteOf` in
-   the same conversation that the author can see.
+   the same conversation that the author can see, and that is a message neither deleted nor
+   hidden. The phone then sends the message again without it.
 5. **Core write:** `seq` is one past the newest item's, `state: "pending"`. Nothing else is
    written until the release, not even the conversation's `lastSeq`: every live query the
    other person holds reads that row, and their answers must be exactly the same after a

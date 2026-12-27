@@ -8,7 +8,7 @@ import {
 	hasVisibleText,
 } from "../lib/shared";
 import type { Membership } from "./core/conversations";
-import { itemFor } from "./core/quotes";
+import { originalFor } from "./core/quotes";
 
 /**
  * 25 bytes a character on average: 4,000 family emoji fit. A few emoji are longer (a kiss
@@ -94,7 +94,7 @@ export async function requireShape(
 	if (tooLong(text)) {
 		throw refuse(ERROR_CODES.chatTooLong, "This message is too long.");
 	}
-	if (quoteOf && !(await itemFor(ctx, membership, quoteOf))) {
+	if (quoteOf && !(await originalFor(ctx, membership, quoteOf))) {
 		throw refuse(
 			ERROR_CODES.chatQuoteUnavailable,
 			"The message you're replying to isn't available."

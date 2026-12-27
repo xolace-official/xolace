@@ -221,6 +221,24 @@ describe("a quote", () => {
 		expect((await quoteIn(xolacer, chat, edit))?.itemId).toBe(original);
 	});
 
+	it.each([
+		["deleted", { deletedAt: 1 }],
+		["removed by Xolace", { hidden: { at: 1 } }],
+	])(
+		"is left off the edit of a blocked reply once its original is %s",
+		async (_, fields) => {
+			const chat = await openChat();
+			const { seeker, xolacer } = chat;
+			const original = await say(xolacer, chat, "How did it go?");
+			const refused = await write(seeker, chat, "@me", { quoteOf: original });
+			await block(chat, refused);
+			await change(chat, original, fields);
+			const edit = await say(seeker, chat, "Well", { replaces: refused });
+			expect(await quoteIn(seeker, chat, edit)).toBeUndefined();
+			expect(await quoteIn(xolacer, chat, edit)).toBeUndefined();
+		}
+	);
+
 	it("shows the start of a long original, with no emoji cut in two", async () => {
 		const chat = await openChat();
 		const family = "👨‍👩‍👧‍👦";

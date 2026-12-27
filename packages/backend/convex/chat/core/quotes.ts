@@ -20,6 +20,23 @@ export async function itemFor(
 }
 
 /**
+ * The message, if it can be quoted to this member: not once it was deleted or removed, though its
+ * place in the timeline still shows.
+ */
+export async function originalFor(
+	ctx: QueryCtx,
+	membership: Membership,
+	itemId: Id<"chat_items">
+): Promise<Item | null> {
+	const item = await itemFor(ctx, membership, itemId);
+	return item?.type === "message" &&
+		item.deletedAt === undefined &&
+		!item.hidden
+		? item
+		: null;
+}
+
+/**
  * The message this one quotes, as it is now and for this reader, who need not be its author.
  * Null for one they can't be shown: held, blocked, taken back, removed, or from before they
  * joined. All the same null, since which of them it is isn't theirs to know.
@@ -29,13 +46,5 @@ export async function quotedIn(
 	membership: Membership,
 	{ quoteOf }: Item
 ): Promise<Item | null | undefined> {
-	if (!quoteOf) {
-		return;
-	}
-	const original = await itemFor(ctx, membership, quoteOf);
-	return original?.type === "message" &&
-		original.deletedAt === undefined &&
-		!original.hidden
-		? original
-		: null;
+	return quoteOf && (await originalFor(ctx, membership, quoteOf));
 }
