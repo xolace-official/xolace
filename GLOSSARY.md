@@ -366,8 +366,8 @@ answering one is not replying.
 
 **timeline event**:
 A one-line note in a timeline that something happened to the conversation: accepted,
-rested, picked back up, ended, someone joined. Says who did it, unless nobody may be told
-(a chat that ended by a block). Never counts as unread.
+rested, picked back up, ended, someone joined. Says who did it, but for one that ended:
+only whoever ended it is told that they did. Never counts as unread.
 _Avoid_: system message
 
 **ended** (a Xolacer chat):

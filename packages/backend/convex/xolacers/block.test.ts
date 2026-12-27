@@ -172,7 +172,7 @@ describe.each(WAYS)("a block from %s", (_, blocks) => {
 			expect(await standing(chat)).toEqual(BLOCKED);
 			// The seeker reads on, whoever blocked.
 			expect((await eventsFor(chat.seeker, chat)).slice(1)).toEqual([
-				{ kind: "ended", mine: false, unnamed: true },
+				{ kind: "ended", mine: false },
 			]);
 			expect(await pushesIn(chat)).toEqual(["chat_accepted"]);
 			expect(blockEvents()).toEqual([
@@ -280,7 +280,7 @@ it.each(SIDES)(
 );
 
 describe("what the seeker is told of a Xolacer's block and of a plain end", () => {
-	it("is the same, but for who ended it", async () => {
+	it("is the same", async () => {
 		const told = async (how: typeof block) => {
 			vi.setSystemTime(NOW);
 			const chat = await opened();
@@ -316,10 +316,11 @@ describe("what the seeker is told of a Xolacer's block and of a plain end", () =
 			const [row] = await seeker.t.query(api.chat.reads.inbox, {});
 			return {
 				answers,
+				events: await eventsFor(seeker, chat),
 				row: {
 					...row,
 					conversationId: null,
-					lastItem: null,
+					lastItem: { ...row?.lastItem, itemId: null },
 					readThrough: null,
 				},
 				thread: { ...(await threadFor(seeker, chat)), conversationId: null },

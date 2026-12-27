@@ -91,8 +91,8 @@ export async function wakeChat(ctx: MutationCtx, row: Row, moved: Moved) {
 
 /**
  * One person blocks the other, for good: every chat the two have ends, both ways round, and a
- * request waiting in one goes with it. The timeline says it ended and not by whom, and nothing
- * else is told to anybody. Where the one who blocks is the seeker, the Xolacer loses the chat
+ * request waiting in one goes with it. The timeline says it ended, as after an End, and
+ * nothing else is told to anybody. Where the one who blocks is the seeker, the Xolacer loses the chat
  * too, also one that had ended already.
  */
 export async function blockPair(

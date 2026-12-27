@@ -188,7 +188,7 @@ export const COPY = {
 	/** Asked before a Xolacer ends a chat. */
 	end: {
 		body: (name: string) =>
-			`It ends for both of you, for good. ${name} will see that you ended it. You can both still read it.`,
+			`It ends for both of you, for good. ${name} will see that it has ended. You can both still read it.`,
 		cancel: "Cancel",
 		confirm: "End chat",
 		title: "End this chat?",
@@ -196,13 +196,12 @@ export const COPY = {
 	event: {
 		accepted: said("accepted the request"),
 		asked_again: said("asked to talk again"),
-		ended: said("ended this chat"),
+		/** By an End or a block: the other person isn't told which, or by whom. */
+		ended: { they: () => "This chat has ended", you: "You ended this chat" },
 		picked_back_up: said("picked this back up"),
 		/** Nobody rested it: nothing was said for two weeks. */
 		quiet: "This chat went quiet, so it's resting",
 		rested: said("rested this chat"),
-		/** It ended, and nobody is told by whom. */
-		unnamed: "This chat has ended",
 	},
 	gone: {
 		body: "It may have been closed, or it isn't yours to open.",

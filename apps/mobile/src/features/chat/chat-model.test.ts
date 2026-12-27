@@ -481,14 +481,12 @@ describe("a chat that rests, comes back and ends", () => {
 		expect(closedIn(over)).toEqual(closedOf(over.composer));
 	});
 
-	it("names nobody where it ended by a block, on the timeline and in the list", () => {
+	it("says who ended it only to the one who did, on the timeline and in the list", () => {
 		const [ended] = ENDED as [TimelineItem];
-		expect(itemText(ended, "River")).toBe("River ended this chat");
-		const unnamed = {
-			...ended,
-			event: { kind: "ended" as const, unnamed: true },
-		};
-		expect(itemText(unnamed, "River")).toBe("This chat has ended");
+		expect(itemText(ended, "River")).toBe("This chat has ended");
+		expect(itemText({ ...ended, mine: true }, "River")).toBe(
+			"You ended this chat"
+		);
 	});
 
 	it("offers Block to both, wherever the chat stands, until they have", () => {

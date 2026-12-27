@@ -1370,7 +1370,9 @@ describe("a chat that rests or ends while they have it open", () => {
 		expect(phone.acted).toHaveBeenCalledTimes(1);
 		const [title, body] = phone.alert.mock.lastCall ?? [];
 		expect(title).toBe("End this chat?");
-		expect(body).toContain("River will see that you ended it");
+		expect(body).toBe(
+			"It ends for both of you, for good. River will see that it has ended. You can both still read it."
+		);
 		await answer("Cancel");
 		expect(phone.acted).toHaveBeenCalledTimes(1);
 		await answer("End chat");

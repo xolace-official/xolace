@@ -85,14 +85,15 @@ export const itemViewValidator = v.object({
 			kind: timelineEventKindValidator,
 			/** Nobody did it: a chat that rests for having gone quiet. */
 			quiet: v.optional(v.boolean()),
-			/** It ended, and nobody is told by whom: one of the two blocked the other. */
-			unnamed: v.optional(v.boolean()),
 		})
 	),
 	/** What to show for an item or part this build doesn't know. */
 	fallbackText: v.string(),
 	itemId: v.id("chat_items"),
-	/** The viewer wrote this message, or did what this event says. */
+	/**
+	 * The viewer wrote this message, or did what this event says. Where a chat `ended`, no more is
+	 * told: by an End or by a block, it is the same to whoever didn't do it.
+	 */
 	mine: v.boolean(),
 	/**
 	 * Its place in the order items were released, which the page's isn't: read up to the
@@ -161,7 +162,6 @@ const eventView = ({
 }: NonNullable<Doc<"chat_items">["event"]>) => ({
 	kind,
 	quiet: (kind === "rested" && !actorProfileId) || undefined,
-	unnamed: (kind === "ended" && !actorProfileId) || undefined,
 });
 
 /** Never a message's own field: an older server filled it, and an edit doesn't change it. */

@@ -523,8 +523,9 @@ and ADR 0017.
 `api.xolacers.lifecycle.block` writes a `chat_blocks` row, ends every conversation the pair
 holds (timeline event `ended` for both; nobody else is told), and, when the seeker blocks the
 Xolacer, sets the Xolacer's `access` to `none`, in a chat that had already ended too. When the
-Xolacer blocks, the seeker keeps reading. There is no unblock in v1. The event has no actor and
-says so (`unnamed`): an End names the Xolacer, but who blocked may not be told.
+Xolacer blocks, the seeker keeps reading. There is no unblock in v1. An End and a
+block read the same to whoever didn't do it, "This chat has ended": the server says only that
+it wasn't them. The Xolacer who ended a chat reads "You ended this chat".
 A block needs no approval, age or good standing. A block made on a Stream-era chat before the
 flip (no `blockedByProfileId`) carries over as a pair block in both directions, and both keep
 reading, as they do today: the row's `closedReason` alone says it, with no `chat_blocks` row.
