@@ -180,7 +180,10 @@ function GlassRow({
 		show: (next, key, keep) => {
 			scheduleOnUI(() => {
 				"worklet";
-				put(keep ? next + swap.get().text : next, key);
+				const shown = keep ? next + swap.get().text : next;
+				put(shown, key);
+				// The field may not say where its cursor went. Past the end counts as the end.
+				selection.set({ end: shown.length, start: shown.length });
 			});
 		},
 		takeOut: () =>

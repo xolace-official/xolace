@@ -61,6 +61,15 @@ export function SolidRow({
 			onChange(late.text, late.key);
 		}
 	};
+	/** iOS doesn't say where its cursor is after a text set from here, so it is put somewhere. */
+	const moveTo = (at: number, shown: string) => {
+		cursor.current = { end: at, start: at };
+		if (shown === value) {
+			input.current?.setSelection(at, at);
+		} else {
+			cursorTo.current = at;
+		}
+	};
 	const change = (made: Change) => {
 		show(draft.changed(made));
 		setMeasured(made.text);
@@ -70,11 +79,14 @@ export function SolidRow({
 		insert: (what) => {
 			const { key, text } = draft.holds();
 			const { at, text: next } = insertAt(text, cursor.current, what);
-			cursor.current = { end: at, start: at };
-			cursorTo.current = at;
+			moveTo(at, next);
 			show(draft.show(next, key, false));
 		},
-		show: (text, whose, keep) => show(draft.show(text, whose, keep)),
+		show: (text, whose, keep) => {
+			const shown = draft.show(text, whose, keep);
+			moveTo(shown.text.length, shown.text);
+			show(shown);
+		},
 		takeOut: () => {
 			const message = draft.takeOut(liftedAt.current);
 			show(draft.holds());
