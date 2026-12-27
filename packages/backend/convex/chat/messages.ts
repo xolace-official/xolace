@@ -2,13 +2,16 @@ import { ConvexError, v } from "convex/values";
 import type { Doc } from "../_generated/dataModel";
 import { mutation } from "../_generated/server";
 import { ERROR_CODES } from "../lib/shared";
-import { blockedBy, dismissBlocked } from "./core/delivery";
+import { blockedBy } from "./core/delivery";
+import { dropEditOf, writeEdit } from "./core/edits";
 import { quotedIn } from "./core/quotes";
 import { reactAs, reactableFor } from "./core/reactions";
+import { deleteMessage, ownMessage } from "./core/removal";
 import { messageSentAs, textOf, writeMessage } from "./core/timeline";
 import {
 	countReaction,
 	countSend,
+	requireInTime,
 	requireOneEmoji,
 	requireShape,
 	requireShortKey,
@@ -56,7 +59,9 @@ export const send = mutation({
 		const key = { authorProfileId: profile._id, clientId, conversationId };
 		const sent = await messageSentAs(ctx, key);
 		if (sent) {
-			if (textOf(sent) !== text) {
+			// Edited or deleted since, it no longer says what this phone sent.
+			const isAsSent = !(sent.editedAt || sent.deletedAt);
+			if (isAsSent && textOf(sent) !== text) {
 				throw new ConvexError({
 					code: ERROR_CODES.chatIdempotencyConflict,
 					message: "Another message was already sent with this key",
@@ -79,9 +84,9 @@ export const send = mutation({
 			text,
 		});
 		if (replaced) {
-			await dismissBlocked(ctx, replaced, now);
+			await deleteMessage(ctx, replaced, now);
 		}
-		await startCheck(ctx, item._id);
+		await startCheck(ctx, { itemId: item._id });
 		return receiptOf(item);
 	},
 	returns: v.object({
@@ -89,6 +94,92 @@ export const send = mutation({
 		itemId: v.id("chat_items"),
 		state: itemStateValidator,
 	}),
+});
+
+const unavailable = () =>
+	new ConvexError({
+		code: ERROR_CODES.chatMessageUnavailable,
+		message: "This message isn't available.",
+	});
+
+const onOwnMessage = {
+	/** Who asks, by the phone (`requireMembership`). */
+	clerkUserId: v.optional(v.string()),
+	conversationId: v.id("chat_conversations"),
+	itemId: v.id("chat_items"),
+};
+
+/**
+ * Changes what one of the caller's own messages says, for 15 minutes after the others got it. It
+ * is checked like a send, and counted like one: until it is let through the others see the old
+ * words, and are told nothing. The last one asked for wins, whichever phone it is from.
+ */
+export const edit = mutation({
+	args: { ...onOwnMessage, text: v.string() },
+	handler: async (ctx, { clerkUserId, conversationId, itemId, text }) => {
+		const { membership, profile } = await requireMembership(
+			ctx,
+			conversationId,
+			clerkUserId
+		);
+		const item = await ownMessage(ctx, membership, itemId);
+		if (item?.state !== "released" || item.deletedAt || item.hidden) {
+			throw unavailable();
+		}
+		if (text === textOf(item)) {
+			// Back to what the others have already: nothing to check, or to call "Edited".
+			await dropEditOf(ctx, itemId);
+			return null;
+		}
+		const now = Date.now();
+		await requireCanSend(ctx, membership, now);
+		requireInTime(item, now);
+		await countSend(ctx, { authorProfileId: profile._id, conversationId });
+		await requireShape(ctx, membership, { text });
+		const editId = await writeEdit(ctx, item, { now, text });
+		await startCheck(ctx, { editId, itemId });
+		return null;
+	},
+	returns: v.null(),
+});
+
+/** Gives up the caller's edit that was held or blocked. The message says what the others have. */
+export const dropEdit = mutation({
+	args: onOwnMessage,
+	handler: async (ctx, { clerkUserId, conversationId, itemId }) => {
+		const { membership } = await requireMembership(
+			ctx,
+			conversationId,
+			clerkUserId
+		);
+		if (await ownMessage(ctx, membership, itemId)) {
+			await dropEditOf(ctx, itemId);
+		}
+		return null;
+	},
+	returns: v.null(),
+});
+
+/**
+ * Deletes one of the caller's own messages for everyone, at any time. Whoever can't send here can
+ * still do this: it says nothing new to anyone, and only takes back what they said.
+ */
+export const remove = mutation({
+	args: onOwnMessage,
+	handler: async (ctx, { clerkUserId, conversationId, itemId }) => {
+		const { membership } = await requireMembership(
+			ctx,
+			conversationId,
+			clerkUserId
+		);
+		const item = await ownMessage(ctx, membership, itemId);
+		if (!item) {
+			throw unavailable();
+		}
+		await deleteMessage(ctx, item, Date.now());
+		return null;
+	},
+	returns: v.null(),
 });
 
 /**
@@ -117,10 +208,7 @@ export const react = mutation({
 		}
 		const item = await reactableFor(ctx, membership, itemId);
 		if (!item) {
-			throw new ConvexError({
-				code: ERROR_CODES.chatMessageUnavailable,
-				message: "This message isn't available.",
-			});
+			throw unavailable();
 		}
 		await reactAs(ctx, membership, item, { emoji, now });
 		return null;

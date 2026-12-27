@@ -37,6 +37,18 @@ export async function reactionsOn(
 	return reactions.sort((a, b) => a._creationTime - b._creationTime);
 }
 
+/** Takes every reaction off a message that is deleted. */
+export async function clearReactions(
+	ctx: MutationCtx,
+	itemId: Id<"chat_items">
+): Promise<void> {
+	for await (const { _id } of ctx.db
+		.query("chat_reactions")
+		.withIndex("by_item_and_profile", (q) => q.eq("itemId", itemId))) {
+		await ctx.db.delete("chat_reactions", _id);
+	}
+}
+
 /**
  * Puts this member's one reaction on a message, in place of the last, or takes it off with null.
  * Of the conversation only `revision` moves, for the saved copies: a reaction is no message, so

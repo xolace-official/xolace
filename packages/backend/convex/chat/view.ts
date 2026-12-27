@@ -38,6 +38,15 @@ function removedFrom({
 	return deletedAt === undefined ? undefined : "deleted";
 }
 
+const blockedView = (reason: BlockReason) => ({
+	reason,
+	text: BLOCKED[reason],
+});
+const blockedValidator = v.object({
+	reason: blockReasonValidator,
+	text: v.string(),
+});
+
 /**
  * A timeline item as a member gets it: no profile ids, and never a staff member. Nor its `seq`:
  * a message held or blocked takes one, so the gap would tell the other person of it. The order
@@ -50,14 +59,21 @@ export const itemViewValidator = v.object({
 	 */
 	besideAt: v.optional(v.number()),
 	/** On the viewer's own message that the check before delivery blocked. */
-	blocked: v.optional(
-		v.object({ reason: blockReasonValidator, text: v.string() })
-	),
+	blocked: v.optional(blockedValidator),
 	/** On a card. Those for one member reach nobody else. */
 	card: v.optional(cardValidator),
 	/** The author's own key for retrying a send; only they get it back. */
 	clientId: v.optional(v.string()),
 	createdAt: v.number(),
+	/**
+	 * On the viewer's own message, in a thread: their edit of it, which nobody else has or is told
+	 * of. It is being checked, or was `blocked`.
+	 */
+	edit: v.optional(
+		v.object({ blocked: v.optional(blockedValidator), text: v.string() })
+	),
+	/** What it says was changed after it was sent. */
+	edited: v.optional(v.boolean()),
 	event: v.optional(v.object({ kind: timelineEventKindValidator })),
 	/** What to show for an item or part this build doesn't know. */
 	fallbackText: v.string(),
@@ -137,9 +153,11 @@ export function itemView(
 	item: Doc<"chat_items">,
 	viewerId: Id<"emotional_profiles">,
 	{
+		edit,
 		quoted,
 		reactions = [],
 	}: {
+		edit?: Doc<"chat_edits">;
 		quoted?: Doc<"chat_items"> | null;
 		reactions?: Doc<"chat_reactions">[];
 	} = {}
@@ -150,13 +168,18 @@ export function itemView(
 	const removed = removedFrom(item);
 	return {
 		besideAt: item.besideAt,
-		blocked: blockReason && {
-			reason: blockReason,
-			text: BLOCKED[blockReason],
-		},
+		blocked: blockReason && blockedView(blockReason),
 		card: item.card,
 		clientId: mine ? item.clientId : undefined,
 		createdAt: item.createdAt,
+		edit:
+			edit && mine && !removed
+				? {
+						blocked: edit.blockReason && blockedView(edit.blockReason),
+						text: textOf(edit),
+					}
+				: undefined,
+		edited: (item.editedAt !== undefined && !removed) || undefined,
 		event: item.event && { kind: item.event.kind },
 		fallbackText: removed ? REMOVED[removed] : fallbackOf(item),
 		itemId: item._id,

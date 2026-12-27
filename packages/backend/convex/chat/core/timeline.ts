@@ -124,9 +124,9 @@ export const messageSentAs = (
 		)
 		.first();
 
-/** What a message says, as it was sent. */
-export const textOf = (item: Item) =>
-	item.parts.map((part) => part.text).join("\n");
+/** What a message says. */
+export const textOf = ({ parts }: Pick<Item, "parts">) =>
+	parts.map((part) => part.text).join("\n");
 
 /** A member's message, pending: only they see it until `releaseMessage` (`delivery.ts`). */
 export async function writeMessage(

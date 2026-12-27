@@ -99,6 +99,7 @@ describe("lib/shared, the values every client bundles", () => {
 			    "accountInactive": "account_inactive",
 			    "chatBanned": "banned",
 			    "chatBlocked": "blocked",
+			    "chatEditTooLate": "edit_too_late",
 			    "chatEmpty": "empty",
 			    "chatEnded": "ended",
 			    "chatIdempotencyConflict": "IDEMPOTENCY_CONFLICT",

@@ -5,6 +5,8 @@ export const ERROR_CODES = {
 	chatBanned: "banned",
 	/** One of the two blocked the other. Shown as ended: never say who. */
 	chatBlocked: "blocked",
+	/** An edit of a message the others got over 15 minutes ago. */
+	chatEditTooLate: "edit_too_late",
 	/** A message with nothing in it. */
 	chatEmpty: "empty",
 	/** The conversation is closed for good. */

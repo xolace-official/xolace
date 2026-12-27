@@ -1,7 +1,8 @@
 import { MockEmbeddingModelV3 } from "ai/test";
-import type { Id } from "../_generated/dataModel";
 import { internalAction, type MutationCtx } from "../_generated/server";
+import type { CheckedKey } from "../chat/core/checked";
 import { releaseMessage } from "../chat/core/delivery";
+import { releaseEdit } from "../chat/core/edits";
 
 export const aggregatesMock = () => ({
 	rankDelete: () => Promise.resolve(),
@@ -35,8 +36,10 @@ export const chatCheckMock = async <Check extends object>(
 	original: () => Promise<Check>
 ) => ({
 	...(await original()),
-	startCheck: (ctx: MutationCtx, itemId: Id<"chat_items">) =>
-		releaseMessage(ctx, itemId, Date.now()),
+	startCheck: (ctx: MutationCtx, { editId, itemId }: CheckedKey) =>
+		editId
+			? releaseEdit(ctx, editId, Date.now())
+			: releaseMessage(ctx, itemId, Date.now()),
 });
 
 export const posthogMock = () => ({

@@ -5,11 +5,13 @@ import {
 	cardValidator,
 	conversationKindValidator,
 	conversationStatusValidator,
+	editStateValidator,
 	itemAuthorValidator,
 	itemPartValidator,
 	itemStateValidator,
 	itemTypeValidator,
 	memberRoleValidator,
+	removedReasonValidator,
 	timelineEventValidator,
 } from "./validators";
 
@@ -62,6 +64,31 @@ export const chatTables = {
 		.index("by_status_and_closesAt", ["status", "closesAt"])
 		.index("by_status_and_opensAt", ["status", "opensAt"]),
 
+	/**
+	 * Edits of messages others have, one row each (`core/edits.ts`). Never read for anyone but
+	 * their author.
+	 */
+	chat_edits: defineTable({
+		/** Why the check blocked it. */
+		blockReason: v.optional(blockReasonValidator),
+		conversationId: v.id("chat_conversations"),
+		createdAt: v.number(),
+		itemId: v.id("chat_items"),
+		/** Held or blocked, and still its author's to see: one a message at most. */
+		open: v.boolean(),
+		/** None once it was released, when the message has them, or given up. */
+		parts: v.array(itemPartValidator),
+		profileId: v.id("emotional_profiles"),
+		state: editStateValidator,
+	})
+		.index("by_conversation_profile_and_open", [
+			"conversationId",
+			"profileId",
+			"open",
+		])
+		.index("by_item_and_open", ["itemId", "open"])
+		.index("by_state_and_createdAt", ["state", "createdAt"]),
+
 	chat_items: defineTable({
 		/** Absent: everyone. Set: this member only (`core/privateCards.ts`). */
 		audience: v.optional(v.id("emotional_profiles")),
@@ -77,9 +104,11 @@ export const chatTables = {
 		clientId: v.optional(v.string()),
 		conversationId: v.id("chat_conversations"),
 		createdAt: v.number(),
-		/** Its author's tombstone. On a blocked one: they sent another in its place. */
+		/** Its author took it back: a tombstone, or just gone if nobody else ever had it. */
 		deletedAt: v.optional(v.number()),
 		editedAt: v.optional(v.number()),
+		/** The edit that its words come from. Absent: they are as it was sent. */
+		editId: v.optional(v.id("chat_edits")),
 		event: v.optional(timelineEventValidator),
 		/**
 		 * What a build shows for an item or part it doesn't know. Absent on a message, whose `parts`
@@ -166,6 +195,22 @@ export const chatTables = {
 	})
 		.index("by_conversation", ["conversationId"])
 		.index("by_item_and_profile", ["itemId", "profileId"]),
+
+	/** What messages said before they were deleted or edited (ADR 0016). No client reads it. */
+	chat_removed_text: defineTable({
+		authorProfileId: v.id("emotional_profiles"),
+		conversationId: v.id("chat_conversations"),
+		itemId: v.id("chat_items"),
+		parts: v.array(itemPartValidator),
+		/** When the daily sweep may purge it (#1319), unless a report still needs it. */
+		purgeAfter: v.number(),
+		reason: removedReasonValidator,
+		removedAt: v.number(),
+	})
+		.index("by_author", ["authorProfileId"])
+		.index("by_conversation", ["conversationId"])
+		.index("by_item", ["itemId"])
+		.index("by_purgeAfter", ["purgeAfter"]),
 
 	/** Apart from `chat_members`, so marking read never re-runs a roster read. */
 	chat_states: defineTable({

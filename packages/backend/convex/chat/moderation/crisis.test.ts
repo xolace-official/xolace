@@ -265,6 +265,40 @@ describe("the cards", () => {
 		expect(items.map((item) => item.itemId)).not.toContain(itemId);
 	});
 
+	it.each([
+		[
+			"let through",
+			"It's bad tonight",
+			["crisis_resources"],
+			["xolacer_crisis_guide"],
+		],
+		["blocked", "It's bad tonight, I'm @quiet_river", ["crisis_resources"], []],
+	])(
+		"come for an edit as for a message, one that is %s, and staff are told",
+		async (_, text, forSeeker, forXolacer) => {
+			const chat = await openChat();
+			const { itemId } = await say(chat.seeker, chat, "Hi");
+			inCrisis();
+			await chat.seeker.t.mutation(api.chat.messages.edit, {
+				conversationId: chat.conversationId,
+				itemId,
+				text,
+			});
+			// Held: its Xolacer must not learn of words that they can't see yet.
+			await pass(50);
+			expect(await readBy(chat.xolacer, chat)).toEqual(["Hi"]);
+			await pass(NEVER);
+			const cardsOf = async (who: SeededUser) =>
+				(await pageFor(who, chat)).flatMap(({ card }) =>
+					card ? [card.kind] : []
+				);
+			expect(await cardsOf(chat.seeker)).toEqual(forSeeker);
+			expect(await cardsOf(chat.xolacer)).toEqual(forXolacer);
+			expect(await eventsIn(chat)).toHaveLength(1);
+			expect(h.emails).toHaveLength(1);
+		}
+	);
+
 	it("give the seeker no guide when it is the Xolacer who is in crisis", async () => {
 		inCrisis();
 		const chat = await openChat();

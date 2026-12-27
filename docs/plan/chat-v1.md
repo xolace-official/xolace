@@ -139,7 +139,7 @@ Indexes: `by_conversation_and_profile`, `by_profile_and_unread` (the badge).
 | `ordinal` | number | The conversation's `lastOrdinal` once this item released; a released message from a member raises it by one. A private card has none, nor has a message until it releases, and marking read through one does nothing. A timeline event has one, so marking read through it works |
 | `clientId` | optional string | Idempotency key from the device |
 | `quoteOf` | optional item id | Rendered live from the original; "unavailable" once it is deleted or hidden |
-| `editedAt`, `deletedAt` | optional | `deletedAt`: the author's tombstone |
+| `editedAt`, `editId`, `deletedAt` | optional | `editId`: the edit its words are from. `deletedAt`: its author took it back, a tombstone if the others had it |
 | `hidden` | optional `{ at, reportId? }` | Xolace's "removed by Xolace" tombstone |
 | `viewOnce` | optional boolean | Designed-for; v1 never sets it. Its per-reader opened state gets its own table when it's built |
 | `fallbackText`, `schemaVersion` | string, number | So an old build shows real text and never drops an item. A message's row has no `fallbackText`: the answer takes it from `parts`, so a page reads each text once |
@@ -153,6 +153,13 @@ shares), `by_conversation_audience_and_seq` (one member's private cards), `by_co
 `by_conversation_state_and_seq` and `by_conversation_author_state_and_seq` (the last item each
 person may see, and their own unreleased messages in a page).
 
+**`chat_edits`**: an edit from when it is written until it is released, apart from the
+message, whose row the others' live queries read. `itemId`, `conversationId`, `profileId`,
+`parts` (emptied once it is released or given up), `state` (`pending | released | blocked |
+dropped`), `blockReason?`, `open` (its author still sees it; one per item), `createdAt`.
+Only its author is ever told of it. Indexes: `by_item_and_open`,
+`by_conversation_profile_and_open`, `by_state_and_createdAt`.
+
 **`chat_removed_text`**: admin-only storage for removed text (ADR 0016). Clients never
 read it.
 
@@ -164,7 +171,7 @@ read it.
 | `removedAt` | number | |
 | `purgeAfter` | number | `removedAt` + 30 days; the purge sweep (§5.6) extends holds |
 
-Indexes: `by_item`, `by_purgeAfter`, `by_author`.
+Indexes: `by_item`, `by_purgeAfter`, `by_author`, `by_conversation` (erasure).
 
 **`chat_reactions`**: one row per person per item. `itemId`, `conversationId`,
 `profileId`, `emoji` (a string holding one emoji grapheme; the long-press grid allows any),
@@ -194,7 +201,7 @@ reads treat every chat as started before the flip. A Xolacer chat whose `accepte
 
 Named `moderation_*`, not `chat_*`, so they sit outside the core's wall.
 
-- **`moderation_verdicts`**: one row per check result, never text. `itemId`,
+- **`moderation_verdicts`**: one row per check result, never text. `itemId`, `editId?`,
   `conversationId`, `source` (`regex | moderation | decisions`, or `fallback | backstop`
   for a release no check decided), `categories`, `scores`, `decision`
   (`release | block | none`), `failed` (gave no answer), `late` (arrived after release),
@@ -254,8 +261,9 @@ Errors use stable codes; the client maps codes to copy.
 | `items` | paginated query | The timeline, newest first, by `seq`, which it doesn't return: the page's order is the order. Filters per viewer: `audience`, pending and blocked items for their author only, `joinedAtSeq`. Joins reactions (announcements: `chat_reaction_totals` plus the caller's own) and each quote's live original, judged for the reader: null, with no reason, when they can't be shown it |
 | `around` | query | Args `{ conversationId, itemId }`. The part of the timeline around one item (35 shared items each side), for jump-to-quote when the original isn't loaded, with `hasNewer` and `hasOlder`. Null alike for an item that isn't there and one the caller can't see |
 | `send` | mutation | §3. Args `{ conversationId, clientId, text, quoteOf? }`; later fields are optional. With `replaces` and no `quoteOf`, the edit keeps the blocked message's, unless that original has gone since |
-| `edit` | mutation | Within 15 minutes of release, own released messages only. `expectedRevision` guards races. Checked again before others see it (§3.4) |
-| `remove` | mutation | Delete for everyone, any time, own messages. Tombstone; text to `chat_removed_text`; reactions cleared |
+| `edit` | mutation | Within 15 minutes of release, own released messages only, by someone who can send there now; counts as a send. The last one accepted wins, so there is no `expectedRevision`. Checked again before others see it (§3.4) |
+| `dropEdit` | mutation | Gives up the caller's edit that is held or was blocked |
+| `remove` | mutation | Delete for everyone, any time, own messages, by someone who can't send there too. Tombstone; text to `chat_removed_text`; reactions cleared. One the others never had goes without a trace |
 | `react` | mutation | `{ conversationId, itemId, emoji \| null }`. Any single emoji (the grid allows any). One per person per item; another replaces it; `null` removes. Released items only, and only from someone who can send there now (a block, a rest, an end, a lock or a sanction stops both reacting and taking one back: the owner's decision, #1308). `message_unavailable` alike for every item the caller can't react to |
 | `markRead` | mutation | `{ conversationId, throughItemId }`. Clamped and monotonic. Patches only the caller's state row, never the conversation; clears `markedUnread` unless something from someone else came after. Schedules a badge-only push to the caller's other devices |
 | `markUnread` | mutation | `{ conversationId }`. Sets `markedUnread`; moves no read position and changes no badge |

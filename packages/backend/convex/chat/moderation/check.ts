@@ -1,6 +1,6 @@
 import { type Infer, v } from "convex/values";
 import { internal } from "../../_generated/api";
-import type { Doc, Id } from "../../_generated/dataModel";
+import type { Doc } from "../../_generated/dataModel";
 import {
 	internalAction,
 	internalMutation,
@@ -8,20 +8,21 @@ import {
 	type MutationCtx,
 } from "../../_generated/server";
 import {
-	blockMessage,
-	messageById,
-	messageInContext,
-	pendingSince,
-	releaseMessage,
-} from "../core/delivery";
-import { textOf } from "../core/timeline";
+	blockChecked,
+	type Checked,
+	type CheckedKey,
+	checkedBy,
+	releaseChecked,
+	waitingSince,
+} from "../core/checked";
+import { messageInContext } from "../core/delivery";
 import { blockReasonValidator } from "../validators";
 import { checksOf, FAIL_OPEN_AFTER_MS } from "./ask";
 import { contactIn } from "./contact";
 import { startHelp } from "./crisis";
 import { evidenceValidator, forOpenAI } from "./evidence";
 import { startRecheck } from "./recheck";
-import { checkValidator, findingsFields } from "./validators";
+import { checkedFields, checkValidator, findingsFields } from "./validators";
 import {
 	CHECKS,
 	everyCheckAnswered,
@@ -33,22 +34,22 @@ import {
 
 /** The messages before it that the Decisions API reads with it. */
 const EARLIER_MESSAGES = 10;
-/** A message waiting this long has lost its jobs. */
+/** Anything waiting this long has lost its jobs. */
 const STUCK_AFTER_MS = 60_000;
 const BATCH = 100;
 
-/** Starts the check of a pending message, and the clock it runs against. */
+/** Starts the check of a pending message or edit, and the clock it runs against. */
 export async function startCheck(
 	ctx: MutationCtx,
-	itemId: Id<"chat_items">
+	key: CheckedKey
 ): Promise<void> {
 	await ctx.scheduler.runAfter(0, internal.chat.moderation.check.run, {
-		itemId,
+		...key,
 	});
 	await ctx.scheduler.runAfter(
 		FAIL_OPEN_AFTER_MS,
 		internal.chat.moderation.check.failOpen,
-		{ itemId }
+		{ ...key }
 	);
 }
 
@@ -57,12 +58,12 @@ export const run = internalAction({
 	args: {
 		/** Only these: a recheck's (`recheck.ts`). */
 		checks: v.optional(v.array(checkValidator)),
-		itemId: v.id("chat_items"),
+		...checkedFields,
 	},
-	handler: async (ctx, { checks, itemId }) => {
+	handler: async (ctx, { checks, ...key }) => {
 		const input: Infer<typeof evidenceValidator> | null = await ctx.runQuery(
 			internal.chat.moderation.check.inputOf,
-			{ itemId }
+			key
 		);
 		if (!input) {
 			return null;
@@ -72,8 +73,8 @@ export const run = internalAction({
 			(checks ?? CHECKS).map(async (check) => {
 				await ctx.runMutation(internal.chat.moderation.check.settle, {
 					...(await ask[check]()),
+					...key,
 					check,
-					itemId,
 				});
 			})
 		);
@@ -82,55 +83,68 @@ export const run = internalAction({
 	returns: v.null(),
 });
 
-/** What the checks read. Null once the message is gone. */
+/** What the checks read. Null once the words are gone. */
 export const inputOf = internalQuery({
-	args: { itemId: v.id("chat_items") },
-	handler: async (ctx, { itemId }) => {
-		const found = await messageInContext(ctx, itemId, EARLIER_MESSAGES);
-		return (
-			found && {
-				earlier: found.earlier.map(forOpenAI),
-				message: forOpenAI(found.message),
-			}
-		);
+	args: checkedFields,
+	handler: async (ctx, key) => {
+		const checked = await checkedBy(ctx, key);
+		const found =
+			checked &&
+			checked.text !== null &&
+			(await messageInContext(
+				ctx,
+				checked.item,
+				checked.text,
+				EARLIER_MESSAGES
+			));
+		return found
+			? {
+					earlier: found.earlier.map(forOpenAI),
+					message: forOpenAI(found.message),
+				}
+			: null;
 	},
 	returns: v.union(v.null(), evidenceValidator),
 });
 
 /**
- * Whether a message nothing has decided on may share contact details, which is all that
+ * Whether words nothing has decided on may share contact details, which is all that
  * keeps one back. Once the Decisions API has landed without blocking a mention of
  * Instagram, it has cleared it (`decisionsFindings`).
  */
 async function mayShareContact(
 	ctx: MutationCtx,
-	item: Doc<"chat_items">
+	{ key, text }: Checked
 ): Promise<boolean> {
-	const contact = contactIn(textOf(item));
+	const contact = contactIn(text ?? "");
 	if (contact !== "unclear") {
 		return contact === "sure";
 	}
-	const verdicts = await verdictsOf(ctx, item._id);
+	const verdicts = await verdictsOf(ctx, key);
 	return !verdicts.some(({ source }) => source === "decisions");
 }
 
 /**
- * Decides on a message that no check did, says so, and has it checked again: it goes out,
+ * Decides on what no check did, says so, and has it checked again: it goes out,
  * unless it may share contact details. For one already decided on, only sees to its help.
  */
 async function decideWithoutChecks(
 	ctx: MutationCtx,
-	item: Doc<"chat_items"> | null,
+	key: CheckedKey,
 	source: "fallback" | "backstop"
 ) {
-	if (item?.state === "pending") {
-		const isHeld = await mayShareContact(ctx, item);
+	const checked = await checkedBy(ctx, key);
+	if (!checked) {
+		return;
+	}
+	if (checked.state === "pending") {
+		const isHeld = await mayShareContact(ctx, checked);
 		if (isHeld) {
-			await blockMessage(ctx, item._id, "contact_details");
+			await blockChecked(ctx, checked, "contact_details");
 		} else {
-			await releaseMessage(ctx, item._id, Date.now());
+			await releaseChecked(ctx, checked, Date.now());
 		}
-		await recordVerdict(ctx, item, {
+		await recordVerdict(ctx, checked, {
 			categories: isHeld ? ["contact_details"] : [],
 			decision: isHeld ? "block" : "release",
 			scores: {},
@@ -138,17 +152,15 @@ async function decideWithoutChecks(
 		});
 	}
 	// Blocked for its contact details, it may still hold a crisis nothing has heard.
-	if (item) {
-		await startHelp(ctx, item);
-		await startRecheck(ctx, item._id);
-	}
+	await startHelp(ctx, checked);
+	await startRecheck(ctx, key);
 }
 
-/** Runs when the time is up. A message already decided on stays as it is. */
+/** Runs when the time is up. What was already decided on stays as it is. */
 export const failOpen = internalMutation({
-	args: { itemId: v.id("chat_items") },
-	handler: async (ctx, { itemId }) => {
-		await decideWithoutChecks(ctx, await messageById(ctx, itemId), "fallback");
+	args: checkedFields,
+	handler: async (ctx, key) => {
+		await decideWithoutChecks(ctx, key, "fallback");
 		return null;
 	},
 	returns: v.null(),
@@ -158,11 +170,11 @@ export const failOpen = internalMutation({
 export const releaseStuck = internalMutation({
 	args: {},
 	handler: async (ctx) => {
-		const stuck = await pendingSince(ctx, Date.now() - STUCK_AFTER_MS, BATCH);
-		for (const item of stuck) {
-			await decideWithoutChecks(ctx, item, "backstop");
+		const stuck = await waitingSince(ctx, Date.now() - STUCK_AFTER_MS, BATCH);
+		for (const key of stuck) {
+			await decideWithoutChecks(ctx, key, "backstop");
 		}
-		if (stuck.length === BATCH) {
+		if (stuck.length >= BATCH) {
 			await ctx.scheduler.runAfter(
 				0,
 				internal.chat.moderation.check.releaseStuck,
@@ -175,40 +187,40 @@ export const releaseStuck = internalMutation({
 });
 
 /**
- * One check's result: it blocks, or it is the last of three full answers and lets the message
+ * One check's result: it blocks, or it is the last of three full answers and lets the words
  * through. One that failed, or left a question open, leaves that to the fallback.
  */
 export const settle = internalMutation({
 	args: {
 		...findingsFields,
+		...checkedFields,
 		check: checkValidator,
-		itemId: v.id("chat_items"),
 		reason: v.optional(blockReasonValidator),
 	},
-	handler: async (ctx, { check, itemId, reason, ...findings }) => {
-		const item = await messageById(ctx, itemId);
-		if (!item) {
+	handler: async (ctx, { check, editId, itemId, reason, ...findings }) => {
+		const checked = await checkedBy(ctx, { editId, itemId });
+		if (!checked) {
 			return null;
 		}
 		let decision: Doc<"moderation_verdicts">["decision"] = "none";
 		if (reason) {
-			if (await blockMessage(ctx, itemId, reason)) {
+			if (await blockChecked(ctx, checked, reason)) {
 				decision = "block";
 			}
 		} else if (
 			!findings.failed &&
-			(await everyCheckAnswered(ctx, itemId, check)) &&
-			(await releaseMessage(ctx, itemId, Date.now()))
+			(await everyCheckAnswered(ctx, checked.key, check)) &&
+			(await releaseChecked(ctx, checked, Date.now()))
 		) {
 			decision = "release";
 		}
-		await recordVerdict(ctx, item, {
+		await recordVerdict(ctx, checked, {
 			...findings,
 			decision,
-			late: item.state === "released" || undefined,
+			late: checked.state === "released" || undefined,
 			source: check,
 		});
-		await startHelp(ctx, item);
+		await startHelp(ctx, checked);
 		return null;
 	},
 	returns: v.null(),

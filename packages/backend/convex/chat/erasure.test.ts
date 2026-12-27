@@ -15,9 +15,11 @@ vi.mock("../lib/pushNotifications", async (orig) => ({
 
 const TABLES = [
 	"chat_conversations",
+	"chat_edits",
 	"chat_items",
 	"chat_members",
 	"chat_reactions",
+	"chat_removed_text",
 	"chat_states",
 	"chat_typing",
 	"moderation_verdicts",
@@ -99,9 +101,22 @@ describe("deleting an account", () => {
 				if (!sent) {
 					throw new Error("Nothing was sent");
 				}
-				await ctx.db.patch("chat_items", sent._id, { state: "released" });
+				await ctx.db.patch("chat_items", sent._id, {
+					releasedAt: Date.now(),
+					state: "released",
+				});
 				return sent._id;
 			});
+			const author = who === wren ? wren : seeker;
+			// One edit is let through, so what it replaced is held, and one is still being checked.
+			for (const text of ["Changed", "Changed again"]) {
+				await author.t.mutation(api.chat.messages.edit, {
+					conversationId: id,
+					itemId,
+					text,
+				});
+				await vi.advanceTimersByTimeAsync(text === "Changed" ? 1000 : 0);
+			}
 			await who.t.mutation(api.chat.messages.react, {
 				conversationId: id,
 				emoji: "❤️",

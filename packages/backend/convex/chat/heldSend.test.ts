@@ -10,6 +10,7 @@ import { openChat as openPlainChat } from "../test/fixtures.helpers";
 import type { SeededUser } from "../test/harness.helpers";
 import { aggregatesMock } from "../test/mocks.helpers";
 import { blockMessage, messageById, releaseMessage } from "./core/delivery";
+import { blockEdit } from "./core/edits";
 import { givePrivateCard } from "./core/timeline";
 
 vi.mock("../lib/aggregates", () => aggregatesMock());
@@ -176,8 +177,34 @@ const withoutIdsAndTimes = (told: unknown): unknown =>
 		)
 	);
 
+/** The seeker changes the last message that everyone has. Held, until it is blocked. */
+async function edit({ conversationId, root, seeker }: Chat) {
+	const items = await root.run((ctx) => ctx.db.query("chat_items").collect());
+	const itemId = items.findLast(
+		(item) =>
+			item.state === "released" && item.authorProfileId === seeker.profileId
+	)?._id as Id<"chat_items">;
+
+	await seeker.t.mutation(api.chat.messages.edit, {
+		conversationId,
+		itemId,
+		text: "Something else",
+	});
+	return { conversationId, itemId };
+}
+const blockEdits = ({ root }: Chat) =>
+	root.run(async (ctx) => {
+		for (const { _id } of await ctx.db.query("chat_edits").collect()) {
+			await blockEdit(ctx, _id, "threat");
+		}
+	});
+
 /** What only the seeker may ever know of. */
 const KEPT_FROM_OTHERS: Record<string, (chat: Chat) => Promise<unknown>> = {
+	"a blocked edit": async (chat) => {
+		await edit(chat);
+		await blockEdits(chat);
+	},
 	"a blocked message": async (chat) => {
 		const itemId = await write(chat.seeker, chat);
 		await chat.root.run((ctx) => blockMessage(ctx, itemId, "threat"));
@@ -194,6 +221,19 @@ const KEPT_FROM_OTHERS: Record<string, (chat: Chat) => Promise<unknown>> = {
 		});
 		await giveCard(chat, page[0]?.itemId as Id<"chat_items">);
 	},
+	"a deleted message they never had": async ({ conversationId, ...chat }) => {
+		for (const outcome of ["held", "blocked"]) {
+			const itemId = await write(chat.seeker, { ...chat, conversationId });
+			if (outcome === "blocked") {
+				await chat.root.run((ctx) => blockMessage(ctx, itemId, "threat"));
+			}
+			await chat.seeker.t.mutation(api.chat.messages.remove, {
+				conversationId,
+				itemId,
+			});
+		}
+	},
+	"a held edit": edit,
 	"a held message": (chat) => write(chat.seeker, chat),
 	"a held reply": async (chat) => {
 		const { page } = await chat.xolacer.t.query(api.chat.reads.items, {
@@ -207,6 +247,9 @@ const KEPT_FROM_OTHERS: Record<string, (chat: Chat) => Promise<unknown>> = {
 			const itemId = await write(chat.seeker, chat);
 			await chat.root.run((ctx) => blockMessage(ctx, itemId, "threat"));
 		}
+	},
+	"an edit given up": async (chat) => {
+		await chat.seeker.t.mutation(api.chat.messages.dropEdit, await edit(chat));
 	},
 };
 
@@ -245,7 +288,7 @@ describe("what the other person's phone is told", () => {
 		["held", "archived"],
 		["blocked", "archived"],
 	])(
-		"stays exactly the same as a message is sent and %s, with the chat %s",
+		"stays exactly the same as a message is sent, and one is edited, and both are %s, with the chat %s",
 		async (outcome, place) => {
 			const chat = await openChat();
 			const { root, seeker, xolacer } = chat;
@@ -266,6 +309,9 @@ describe("what the other person's phone is told", () => {
 
 			const told = async (): Promise<Record<string, unknown>> => ({
 				...(await toldTo(xolacer, chat)),
+				released: (
+					await root.run((ctx) => ctx.db.query("chat_items").collect())
+				).filter(({ state }) => state === "released"),
 				rows: await rowsBeside(chat),
 			});
 			const before = await told();
@@ -275,6 +321,10 @@ describe("what the other person's phone is told", () => {
 			const itemId = await write(seeker, chat);
 			if (outcome === "blocked") {
 				await root.run((ctx) => blockMessage(ctx, itemId, "threat"));
+			}
+			await edit(chat);
+			if (outcome === "blocked") {
+				await blockEdits(chat);
 			}
 			expect(await told()).toEqual(before);
 		}

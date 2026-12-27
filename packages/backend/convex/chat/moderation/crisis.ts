@@ -7,13 +7,14 @@ import { CHANNEL_DEDUPE_MS, raiseEscalation } from "../../escalation/events";
 import { isCountryCode, type Resource } from "../../lib/crisisResources";
 import { accountDeleted } from "../../outreach/router";
 import { countryOf } from "../../preferences/country";
+import { type Checked, checkedBy } from "../core/checked";
 import { counterpartOf, membershipOf } from "../core/conversations";
-import { messageById } from "../core/delivery";
 import { recentPrivateCard } from "../core/privateCards";
 import { givePrivateCard } from "../core/timeline";
 import type { Card } from "../validators";
 import { FAIL_OPEN_AFTER_MS } from "./ask";
 import { hearsSelfHarm, signalIn } from "./rules";
+import { checkedFields } from "./validators";
 import { verdictsOf } from "./verdicts";
 
 /**
@@ -43,42 +44,41 @@ const FALLBACK: Record<Card["kind"], string> = {
  */
 export async function startHelp(
 	ctx: MutationCtx,
-	item: Doc<"chat_items">
+	{ createdAt, key }: Pick<Checked, "createdAt" | "key">
 ): Promise<void> {
-	const verdicts = await verdictsOf(ctx, item._id);
+	const verdicts = await verdictsOf(ctx, key);
 	if (!hearsSelfHarm(verdicts)) {
 		return;
 	}
 	const { help: job } = internal.chat.moderation.crisis;
-	const itemId = item._id;
-	const timeIsUpAt = item.createdAt + FAIL_OPEN_AFTER_MS;
+	const timeIsUpAt = createdAt + FAIL_OPEN_AFTER_MS;
 	const timeIsUp = Date.now() >= timeIsUpAt;
-	await ctx.scheduler.runAfter(0, job, { itemId, timeIsUp });
+	await ctx.scheduler.runAfter(0, job, { ...key, timeIsUp });
 	if (!(timeIsUp || signalIn(verdicts, false)) && signalIn(verdicts, true)) {
-		await ctx.scheduler.runAt(timeIsUpAt, job, { itemId, timeIsUp: true });
+		await ctx.scheduler.runAt(timeIsUpAt, job, { ...key, timeIsUp: true });
 	}
 }
 
 export const help = internalMutation({
-	args: { itemId: v.id("chat_items"), timeIsUp: v.boolean() },
-	handler: async (ctx, { itemId, timeIsUp }) => {
-		const item = await messageById(ctx, itemId);
-		const verdicts = await verdictsOf(ctx, itemId);
-		const authorId = item?.authorProfileId;
+	args: { ...checkedFields, timeIsUp: v.boolean() },
+	handler: async (ctx, { timeIsUp, ...key }) => {
+		const checked = await checkedBy(ctx, key);
+		const verdicts = await verdictsOf(ctx, key);
+		const authorId = checked?.item.authorProfileId;
 		if (!(authorId && hearsSelfHarm(verdicts))) {
 			return null;
 		}
 		const signal = signalIn(verdicts, timeIsUp);
-		const resources = await giveCards(ctx, item, authorId, signal !== null);
+		const resources = await giveCards(ctx, checked, authorId, signal !== null);
 		if (
 			signal?.level === "crisis" &&
-			!(await erasedSince(ctx, authorId, item.createdAt))
+			!(await erasedSince(ctx, authorId, checked.createdAt))
 		) {
 			await raiseEscalation(ctx, {
 				// A card with no lines shows only the way to Get help now.
 				actionTaken:
 					resources.length > 0 ? "crisis_line_presented" : "resources_shown",
-				chatConversationId: item.conversationId,
+				chatConversationId: checked.item.conversationId,
 				emotionalProfileId: authorId,
 				resourcesPresented: resources,
 				source: "chat",
@@ -131,7 +131,7 @@ async function erasedSince(
  */
 async function giveCards(
 	ctx: MutationCtx,
-	item: Doc<"chat_items">,
+	{ item, state }: Checked,
 	authorId: Id<"emotional_profiles">,
 	inDanger: boolean
 ): Promise<Resource[]> {
@@ -144,8 +144,8 @@ async function giveCards(
 		resources: await linesFor(ctx, authorId),
 	});
 	const lines = card.kind === "crisis_resources" ? card.resources : [];
-	// The guide would tell of a message its Xolacer can't see, so it waits for the release.
-	if (!inDanger || item.state !== "released") {
+	// The guide would tell of words its Xolacer can't see, so it waits for the release.
+	if (!inDanger || state !== "released") {
 		return lines;
 	}
 	const other = await counterpartOf(ctx, membership);
