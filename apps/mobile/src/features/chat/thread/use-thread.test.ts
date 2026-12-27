@@ -1411,27 +1411,24 @@ describe("a chat that rests or ends while they have it open", () => {
 		[
 			"seeker",
 			"open",
-			[
-				"This ends the chat for good.",
-				"River won't be able to open it any more, but you can still read it.",
-			],
+			"The chat ends for good, and you can't start another. You can still read it, but River can't. River isn't told you blocked them.",
 		],
 		[
 			"xolacer",
 			"open",
-			[
-				"This ends the chat for good.",
-				"You can both still read it.",
-				'If you only want to finish, choose "End this chat" instead.',
-			],
+			"The chat ends for good, and you can't start another. You can both still read it. River isn't told you blocked them. If you only want to finish, choose \"End this chat\".",
 		],
-		["xolacer", "closed", ["You can both still read this chat."]],
 		[
 			"seeker",
 			"closed",
-			["River won't be able to open this chat any more, but you can still"],
+			"This is for good, and you can't start another chat. You can still read this one, but River can't. River isn't told you blocked them.",
 		],
-	])(
+		[
+			"xolacer",
+			"closed",
+			"This is for good, and you can't start another chat. You can both still read this one. River isn't told you blocked them.",
+		],
+	] as const)(
 		"says to a %s, in a chat that is %s, what a block does",
 		async (role, status, says) => {
 			server.role = role;
@@ -1441,20 +1438,10 @@ describe("a chat that rests or ends while they have it open", () => {
 			}
 			const thread = open();
 			await choose(thread, "block");
-			const [title, body] = phone.alert.mock.lastCall ?? [];
-			expect(title).toBe("Block River?");
-			for (const words of [
-				...says,
-				"Neither of you can start another.",
-				"River isn't told that you blocked them.",
-				"You can't undo this.",
-			]) {
-				expect(body).toContain(words);
-			}
-			expect(body.includes("ends the chat")).toBe(status === "open");
-			expect(body.includes("End this chat")).toBe(
-				role === "xolacer" && status === "open"
-			);
+			expect(phone.alert.mock.lastCall?.slice(0, 2)).toEqual([
+				"Block River?",
+				says,
+			]);
 		}
 	);
 

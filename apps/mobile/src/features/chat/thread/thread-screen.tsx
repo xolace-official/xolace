@@ -1,10 +1,10 @@
 import type { ReactNode } from "react";
 import { ActivityIndicator, View } from "react-native";
-import { EmptyState } from "@/components/shared/empty-state";
 import { Loading } from "@/components/shared/loading";
 import type { ThreadState } from "../chat-model";
 import { COPY } from "../copy";
 import { Holding } from "../holding";
+import { Gone } from "./gone";
 import { ThreadHeader } from "./header/thread-header";
 import { type MessageMenuState, useMessageMenu } from "./menu/use-message-menu";
 import { OpenThread } from "./open-thread";
@@ -46,33 +46,8 @@ function body(
 				</View>
 			);
 		case "gone":
-			return (
-				<View className="flex-1 justify-center">
-					<Gone left={state.left} onCopy={copy} />
-				</View>
-			);
+			return <Gone left={state.left} onCopy={copy} />;
 		default:
 			return <OpenThread messageMenu={messageMenu} thread={state} />;
 	}
-}
-
-function Gone({
-	left,
-	onCopy,
-}: {
-	left?: string;
-	onCopy: (text: string) => void;
-}) {
-	const { body: why, title } = left === undefined ? COPY.gone : COPY.gone.left;
-	return (
-		<EmptyState
-			action={
-				left
-					? { label: COPY.gone.left.copy, onPress: () => onCopy(left) }
-					: undefined
-			}
-			body={why}
-			title={title}
-		/>
-	);
 }

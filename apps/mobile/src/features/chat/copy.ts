@@ -13,6 +13,12 @@ const said = (what: string) => ({
 	you: `You ${what}`,
 });
 
+/** For someone in a chat, or one that has just been taken from them. */
+const NEED_HELP: Tip = {
+	spoken: "Need help now? Tap the Get help now button at the top, any time.",
+	text: "Need help now? Tap the red lifebuoy at the top, any time.",
+};
+
 export const COPY = {
 	/** What someone does with a chat. */
 	acts: {
@@ -55,19 +61,17 @@ export const COPY = {
 			name: string,
 			{ ended, role }: { ended: boolean; role: "seeker" | "xolacer" }
 		) => {
-			const it = ended ? "this chat" : "it";
-			const reads =
-				role === "seeker"
-					? `${name} won't be able to open ${it} any more, but you can still read it.`
-					: `You can both still read ${it}.`;
+			const it = ended ? "this one" : "it";
 			return [
-				...(ended ? [] : ["This ends the chat for good."]),
-				reads,
-				"Neither of you can start another.",
-				`${name} isn't told that you blocked them.`,
-				"You can't undo this.",
+				ended
+					? "This is for good, and you can't start another chat."
+					: "The chat ends for good, and you can't start another.",
+				role === "seeker"
+					? `You can still read ${it}, but ${name} can't.`
+					: `You can both still read ${it}.`,
+				`${name} isn't told you blocked them.`,
 				...(role === "xolacer" && !ended
-					? ['If you only want to finish, choose "End this chat" instead.']
+					? ['If you only want to finish, choose "End this chat".']
 					: []),
 			].join(" ");
 		},
@@ -113,11 +117,7 @@ export const COPY = {
 				{
 					text: "Keep your full name, number, socials and address to yourself.",
 				},
-				{
-					spoken:
-						"Need help now? Tap the Get help now button at the top, any time.",
-					text: "Need help now? Tap the red lifebuoy at the top, any time.",
-				},
+				NEED_HELP,
 			],
 			title: "Before you start",
 		},
@@ -209,6 +209,8 @@ export const COPY = {
 		left: {
 			body: "It has closed, and it's gone from your chats.",
 			copy: "Copy unsent words",
+			/** Always there, whatever they wrote, so that it gives nothing away. */
+			help: NEED_HELP,
 			title: "This chat is no longer available",
 		},
 		title: "This chat isn't here",

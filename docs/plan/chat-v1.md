@@ -576,7 +576,8 @@ the full list at either level. The escalation records the lines on that card, or
 one they already have when no new one comes. Where the country isn't known or has none,
 the card carries only the way to Get help now, which goes by the phone's region: another
 country's numbers wouldn't help. Someone who can't open the chat any more, as after a seeker's
-block, gets no card: the escalation and its email then say that it wasn't shown.
+block, gets no card: the escalation and its email then say that it wasn't shown. The screen in
+place of the chat points to Get help now, always, whatever they wrote.
 
 **A blocked message** (contact details block even in a crisis) still gets help: its author
 gets the `crisis_resources` card, and the `crisis` level escalates, even when that answer

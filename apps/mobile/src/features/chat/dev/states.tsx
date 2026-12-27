@@ -593,4 +593,9 @@ export const devStates: readonly DevState[] = [
 		}),
 		title: "A chat taken from them as they were writing in it",
 	},
+	{
+		id: "thread-taken-nothing-unsent",
+		Screen: thread(null, [], [], {}, NO_DRAFT, { left: "" }),
+		title: "The same, with nothing unsent",
+	},
 ];
