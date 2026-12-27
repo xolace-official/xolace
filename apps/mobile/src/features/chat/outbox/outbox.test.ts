@@ -595,7 +595,9 @@ describe("what a sign-out would delete for good", () => {
 		act(() =>
 			thread
 				.result()
-				.actions.changeDraft((draft) => sendEdit(draft, itemId, "At nine"))
+				.actions.changeDraft((draft) =>
+					sendEdit(draft, itemId, { text: "At nine" })
+				)
 		);
 		expect(await app.onlyHere()).toEqual({ otherWords: true, unsent: 0 });
 	});

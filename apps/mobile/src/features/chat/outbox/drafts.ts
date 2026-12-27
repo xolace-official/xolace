@@ -100,31 +100,23 @@ export function dropEdit(draft: Draft, itemId: ItemId): Draft {
 const without = <T>(id: string, all: Readonly<Record<string, T>> = {}) =>
 	Object.fromEntries(Object.entries(all).filter(([one]) => one !== id));
 
-/**
- * An edit left the field for the server. It takes the place of the last one, sent or refused.
- * `there` is the one the server has. Under a last one they haven't seen it: it can have come from
- * their other phone since.
- */
-export function sendEdit(
-	draft: Draft,
-	id: ItemId,
-	text: string,
-	there?: EditId
-): Draft {
-	const last = draft.sentEdits?.[id];
-	const over = last ? last.over : there;
-	return { ...draft, sentEdits: { ...draft.sentEdits, [id]: { over, text } } };
-}
+/** An edit left the field for the server. It takes the place of the last one, sent or refused. */
+export const sendEdit = (draft: Draft, id: ItemId, sent: SentEdit): Draft => ({
+	...draft,
+	sentEdits: { ...draft.sentEdits, [id]: sent },
+});
 
-/** The server took it. With a `refusal`, it didn't. A later one, sent since, is still asked. */
+/**
+ * The server took `sent`. With a `refusal`, it didn't. A later one is still asked, the same words
+ * again too, so it goes by which it is and not by what it says.
+ */
 export function editAnswered(
 	draft: Draft,
 	id: ItemId,
-	text: string,
+	sent: SentEdit,
 	refusal?: EditRefusal
 ): Draft {
-	const sent = draft.sentEdits?.[id];
-	if (sent?.text !== text || sent.refusal) {
+	if (draft.sentEdits?.[id] !== sent) {
 		return draft;
 	}
 	return refusal

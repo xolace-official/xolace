@@ -463,6 +463,43 @@ describe("a message they have being edited", () => {
 		});
 	});
 
+	it("is kept when the server refuses it, though it took the same words before", async () => {
+		const { app, field } = await editing();
+		const answers: Array<{ no: (why: Error) => void; yes: () => void }> = [];
+		phone.edit.mockImplementation(
+			() =>
+				new Promise((resolve, reject) => {
+					answers.push({ no: reject, yes: () => resolve(null) });
+				})
+		);
+		const changes = async (text: string) => {
+			await field.edit(THEIRS);
+			await field.type(text);
+			await field.send();
+			// Or the next Send is taken for a second tap on this one.
+			await pass(500);
+		};
+		await changes("At nine");
+		await changes("At eight");
+		await changes("At nine");
+		expect(answers).toHaveLength(3);
+		const [first, second, third] = answers;
+		await act(async () => first?.yes());
+		await act(async () => second?.yes());
+		await act(async () =>
+			third?.no(new ConvexError({ code: "edit_too_late" }))
+		);
+		await settle();
+		expect(
+			(await app.open("river")).result().actions.draft().sentEdits
+		).toMatchObject({
+			[THEIRS.itemId]: {
+				refusal: { reason: "edit_too_late" },
+				text: "At nine",
+			},
+		});
+	});
+
 	it("is in its author's thread with a clock until the server has answered, and not sent if the app closes first", async () => {
 		const { app, field } = await editing();
 		phone.edit.mockReturnValue(new Promise(() => undefined));

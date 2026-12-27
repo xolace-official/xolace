@@ -18,6 +18,7 @@ import {
 	editAnswered,
 	forgetMessage,
 	hasEdit,
+	type SentEdit,
 	sendEdit,
 } from "../outbox/drafts";
 import { changeDraft, draftIn } from "../outbox/unsent";
@@ -159,11 +160,17 @@ export function useEdits(
 			if (!message) {
 				return;
 			}
-			const there = itemOf(itemId)?.edit?.editId;
-			change((draft) => sendEdit(draft, itemId, text, there));
+			const last = draftIn(message.conversationId).sentEdits?.[itemId];
+			const sent: SentEdit = {
+				// Under a last one they haven't seen what the server has: it can have come from their
+				// other phone since.
+				over: last ? last.over : itemOf(itemId)?.edit?.editId,
+				text,
+			};
+			change((draft) => sendEdit(draft, itemId, sent));
 			try {
 				await edit({ ...message, text });
-				change((draft) => editAnswered(draft, itemId, text));
+				change((draft) => editAnswered(draft, itemId, sent));
 			} catch (error) {
 				if (ownerOf(mine) === null) {
 					return;
@@ -173,7 +180,7 @@ export function useEdits(
 					return;
 				}
 				const refusal = editRefusalOf(error);
-				change((draft) => editAnswered(draft, itemId, text, refusal));
+				change((draft) => editAnswered(draft, itemId, sent, refusal));
 				announce(COPY.unsentEdit.spoken(editReasonText(refusal)));
 			}
 		},
