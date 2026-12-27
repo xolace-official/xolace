@@ -2,7 +2,7 @@
 import { ConvexError } from "convex/values";
 import { act } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { REQUESTS } from "../dev/fixtures";
+import { NOW, REQUESTS } from "../dev/fixtures";
 import { launch, ME, phone, server, settle } from "../dev/phone";
 
 const [SOON, LATER] = REQUESTS;
@@ -158,11 +158,32 @@ describe("declining", () => {
 	});
 });
 
+it("says how long is left by the server's clock, once a chat has learned it", async () => {
+	const app = await launch(ME);
+	const { learnServerTime } = await import("../server-clock");
+	// This phone runs 20 minutes fast.
+	learnServerTime(NOW.getTime() - 20 * 60_000, NOW.getTime());
+	const left = { text: "Expires in 21 min" };
+	const card = await app.openRequest(SOON.requestId);
+	expect(card.result().state).toMatchObject({ request: { left } });
+	expect((await app.connect()).requests[0]).toMatchObject({ left });
+});
+
 describe("a request that goes away", () => {
-	it("is gone as it lapses under their eyes", async () => {
+	it("can still be answered on a phone whose clock runs fast", async () => {
+		phone.minute = SOON.requestExpiresAt + 5 * 60 * 60_000;
 		const card = await openCard();
 		expect(card.result().state.phase).toBe("ready");
+		await tap(card, "accept");
+		expect(phone.accept).toHaveBeenCalledOnce();
+		expect(phone.went).toHaveLength(1);
+	});
+
+	it("is gone as the server lets it lapse under their eyes", async () => {
 		phone.minute = SOON.requestExpiresAt;
+		const card = await openCard();
+		expect(card.result().state.phase).toBe("ready");
+		server.requests = [];
 		card.rerender(null);
 		expect(card.result().state.phase).toBe("gone");
 	});

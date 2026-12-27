@@ -28,23 +28,22 @@ function leftOf(ms: number): RequestRow["left"] {
 }
 
 /**
- * The requests they can still answer, the first to lapse first. One that has lapsed can still
- * come from the server, which can't say when that is.
+ * The requests waiting, the first to lapse first: every one the server has. This phone's clock
+ * only says how long is left. It can run hours fast, so it never takes one away; accepting one
+ * that has lapsed is refused by the server's clock.
  */
 export const requestsWaiting = (
 	incoming: Incoming[] | undefined,
 	now: number
 ): RequestRow[] =>
-	(incoming ?? [])
-		.filter(({ requestExpiresAt }) => requestExpiresAt > now)
-		.map((request) => ({
-			again: request.talkedBefore,
-			avatarUrl: request.avatarUrl,
-			from: COPY.requests.from[request.origin],
-			id: request.requestId,
-			left: leftOf(request.requestExpiresAt - now),
-			name: request.name,
-		}));
+	(incoming ?? []).map((request) => ({
+		again: request.talkedBefore,
+		avatarUrl: request.avatarUrl,
+		from: COPY.requests.from[request.origin],
+		id: request.requestId,
+		left: leftOf(request.requestExpiresAt - now),
+		name: request.name,
+	}));
 
 /** What a screen reader says of one in the list. */
 export const spokenRequest = ({ from, left, name }: RequestRow) =>

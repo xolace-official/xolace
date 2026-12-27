@@ -137,8 +137,8 @@ const waitingFields = {
 	avatarUrl: v.optional(v.string()),
 	name: v.string(),
 	/**
-	 * When it lapses. It can still be here once that has passed, until the sweep: the phone
-	 * compares it with its own clock, which a query can't read.
+	 * When it lapses. It can still be here once that has passed, until the sweep: a query can't
+	 * read the clock. The phone only shows how long is left, and `accept` has the last word.
 	 */
 	requestExpiresAt: v.number(),
 	requestedAt: v.number(),

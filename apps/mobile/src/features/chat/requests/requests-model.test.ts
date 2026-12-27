@@ -22,11 +22,12 @@ describe("the requests waiting", () => {
 		]);
 	});
 
-	it("leaves one out as it lapses, though the server still has it", () => {
-		const ids = (now: number) =>
-			requestsWaiting([...REQUESTS], now).map(({ id }) => id);
-		expect(ids(SOON.requestExpiresAt - 1)).toEqual(["first", "second"]);
-		expect(ids(SOON.requestExpiresAt)).toEqual(["second"]);
+	it("keeps one this phone's clock says has lapsed, for as long as the server has it", () => {
+		const fast = LATER.requestExpiresAt + 5 * 60 * MINUTE;
+		expect(requestsWaiting([...REQUESTS], fast)).toMatchObject([
+			{ id: "first", left: { text: "Expires in less than a minute" } },
+			{ id: "second", left: { text: "Expires in less than a minute" } },
+		]);
 	});
 
 	it("has none until the server answers", () => {
