@@ -124,7 +124,8 @@ export const chatTables = {
 		releasedAt: v.optional(v.number()),
 		schemaVersion: v.number(),
 		/**
-		 * Its own place in the timeline, but for a private card: the item's it stands beside.
+		 * Its own place in the timeline, but for a private card: the item's it stands beside, or one
+		 * ahead of an event (`addEvent`).
 		 * Never told to anyone: it skips where a message was held or blocked (`view.ts`).
 		 */
 		seq: v.number(),

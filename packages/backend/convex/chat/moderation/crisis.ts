@@ -30,8 +30,10 @@ import { verdictsOf } from "./verdicts";
 /** A card of a kind comes once in this time to one person in one chat, as an escalation does. */
 const REPEAT_AFTER_MS = CHANNEL_DEDUPE_MS;
 
+type HelpCard = Exclude<Card, { kind: "safety_tips" }>;
+
 /** What a build that doesn't know the card shows. Placeholders until #1318. */
-const FALLBACK: Record<Card["kind"], string> = {
+const FALLBACK: Record<HelpCard["kind"], string> = {
 	crisis_resources:
 		"You don't have to carry this alone. Get help now shows people you can reach.",
 	xolacer_crisis_guide:
@@ -179,7 +181,7 @@ async function giveOnce(
 	ctx: MutationCtx,
 	about: Checked,
 	who: Membership,
-	card: Card
+	card: HelpCard
 ): Promise<Card> {
 	const now = Date.now();
 	const to = who.member.profileId;

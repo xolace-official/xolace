@@ -19,7 +19,7 @@ export interface MessageRow {
 	blocked?: { itemId: TimelineItem["itemId"]; reason: string };
 	/** The other person has it, or wrote it, so a reply can quote it. */
 	canReply: boolean;
-	/** Yours, and by the server's clock (`thread/server-clock.ts`) it can be edited until then. */
+	/** Yours, and by the server's clock (`server-clock.ts`) it can be edited until then. */
 	editableUntil?: number;
 	/** It says something else than when it was sent. */
 	edited?: boolean;
@@ -144,14 +144,18 @@ const saidTogether = (
 	b.createdAt - a.createdAt < GROUP_GAP_MS &&
 	sameDay(a, b);
 
+/** A card about a message, which can come days after it. The safety tips come by themselves. */
+const isAside = (item?: TimelineItem) =>
+	item?.type === "card" && item.card?.kind !== "safety_tips";
+
 /** A card goes with the message above it, though it may be given after midnight. */
 function opensDay(down: Entry[], index: number): boolean {
 	const item = down[index]?.item;
-	if (!item || item.type === "card") {
+	if (!item || isAside(item)) {
 		return false;
 	}
 	let above = index - 1;
-	while (down[above]?.item.type === "card") {
+	while (isAside(down[above]?.item)) {
 		above -= 1;
 	}
 	const last = down[above]?.item;

@@ -130,7 +130,6 @@ export async function stopCounting(
  * Counts afresh for everyone in the conversation, from where each had read to. Call it in the
  * mutation that reopens an ended chat or lets a member back in, once the rows say so. In a
  * chat that is still ended it does nothing.
- * @public For reopening a chat (#1311).
  */
 export async function startCounting(
 	ctx: MutationCtx,

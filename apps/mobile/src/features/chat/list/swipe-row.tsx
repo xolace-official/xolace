@@ -8,7 +8,7 @@ import { cn } from "@/lib/cn";
 import { playSoftPress, tap } from "@/lib/haptics";
 import { useEffectiveReducedMotion } from "@/lib/motion/use-effective-reduced-motion";
 import { type Act, canDo, type IconAct } from "../acts/acts";
-import { Lifted } from "./lined";
+import { Lifted } from "../lined";
 import { Rail, type Side, SLOT } from "./swipe-rail";
 import type { OpenRow } from "./use-open-row";
 

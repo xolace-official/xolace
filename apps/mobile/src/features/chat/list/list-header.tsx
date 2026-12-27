@@ -6,10 +6,12 @@ import Forum from "@expo/material-symbols/forum.xml";
 import Info from "@expo/material-symbols/info.xml";
 import MarkChatUnread from "@expo/material-symbols/mark_chat_unread.xml";
 import Person from "@expo/material-symbols/person.xml";
+import PersonAdd from "@expo/material-symbols/person_add.xml";
 import PlayCircle from "@expo/material-symbols/play_circle.xml";
 import { Stack } from "expo-router";
 import type { ReactElement } from "react";
 import { useHeaderOptions } from "@/lib/header-options";
+import { countOf } from "../chat-model";
 import { COPY } from "../copy";
 import { type ChatListScreenData, useChatListScreen } from "./chat-list-data";
 import type { Filter } from "./list-model";
@@ -28,6 +30,10 @@ const FILTERS = [
 		value: "all",
 	},
 	{ icon: IOS ? "message.badge" : MarkChatUnread, value: "unread" },
+	{
+		icon: IOS ? "person.crop.circle.badge.plus" : PersonAdd,
+		value: "requests",
+	},
 ] as const;
 
 /**
@@ -55,7 +61,10 @@ export function ListHeader({
 	const listed = phase !== "holding";
 	const filterMenu = listed
 		? // The saved chats have no way into the app, where the intro is.
-			menuOfFilters(filter, onFilter, saved ? undefined : actions.openWhatsNew)
+			menuOfFilters(filter, onFilter, {
+				onWhatsNew: saved ? undefined : actions.openWhatsNew,
+				requests: requestsLabel(state),
+			})
 		: null;
 	return (
 		<>
@@ -100,26 +109,35 @@ function titleOf(filter: Filter, connecting: boolean) {
 	return filter === "all" ? COPY.title : COPY.list.filters[filter];
 }
 
+/** Only for a Xolacer with some waiting. */
+function requestsLabel({ needs, requests }: ChatListScreenData["state"]) {
+	const count = countOf(requests.length)?.count;
+	const label = COPY.list.filters.requests;
+	return count && !needs ? `${label} (${count})` : count && label;
+}
+
 const menuOfFilters = (
 	now: Filter,
 	onFilter: (filter: Filter) => void,
-	onWhatsNew?: () => void
+	{ onWhatsNew, requests }: { onWhatsNew?: () => void; requests?: string }
 ) => (
 	<Stack.Toolbar.Menu
 		accessibilityLabel={COPY.list.filter}
 		icon={ICONS.filter}
 		title={COPY.list.menuTitle}
 	>
-		{FILTERS.map(({ icon, value }) => (
-			<Stack.Toolbar.MenuAction
-				icon={icon}
-				isOn={now === value}
-				key={value}
-				onPress={() => onFilter(value)}
-			>
-				{COPY.list.filters[value]}
-			</Stack.Toolbar.MenuAction>
-		))}
+		{FILTERS.filter(({ value }) => requests || value !== "requests").map(
+			({ icon, value }) => (
+				<Stack.Toolbar.MenuAction
+					icon={icon}
+					isOn={now === value}
+					key={value}
+					onPress={() => onFilter(value)}
+				>
+					{value === "requests" ? requests : COPY.list.filters[value]}
+				</Stack.Toolbar.MenuAction>
+			)
+		)}
 		{onWhatsNew ? (
 			<Stack.Toolbar.Menu inline title="">
 				<Stack.Toolbar.MenuAction

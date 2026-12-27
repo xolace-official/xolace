@@ -7,11 +7,11 @@ import { useClaimOfflineMessage } from "@/lib/connection/use-offline-claim";
 import { useMiniPlayerInset } from "@/lib/now-playing/now-playing-store";
 import { offered } from "../acts/acts";
 import { COPY } from "../copy";
-import { ArchivedRow } from "./archived-row";
+import { AboveChats } from "./above-chats";
 import { ChatItem } from "./chat-item";
 import { useChatListScreen } from "./chat-list-data";
 import { type ChatRow, type Filter, listShown } from "./list-model";
-import { type Notice, Notices } from "./notices";
+import type { Notice } from "./notices";
 import { ListSkeleton } from "./skeleton";
 import { UnreadBelow } from "./unread-below";
 import { useListScroll } from "./use-list-scroll";
@@ -74,19 +74,15 @@ export function Chats({
 					)
 				}
 				ListFooterComponent={
-					filter === "unread" && !searching && rows.length > 0 ? (
+					!searching &&
+					(filter === "requests" ||
+						(filter === "unread" && rows.length > 0)) ? (
 						<ShowAll onPress={() => onFilter("all")} />
 					) : null
 				}
 				ListHeaderComponent={
-					ready && filter === "all" && !searching ? (
-						<>
-							<Notices others={notices} />
-							<ArchivedRow
-								count={state.archived ?? 0}
-								onPress={actions.openArchived}
-							/>
-						</>
+					ready && !searching ? (
+						<AboveChats filter={filter} notices={notices} onFilter={onFilter} />
 					) : null
 				}
 				// What they are reading stays where it is as chats move up past it. At the top they
@@ -139,6 +135,10 @@ function Nothing({
 				{COPY.list.noMatch(query)}
 			</AppText>
 		);
+	}
+	if (filter === "requests") {
+		// They are above the list's rows, and it goes back to the chats after the last.
+		return null;
 	}
 	if (filter === "all") {
 		return (

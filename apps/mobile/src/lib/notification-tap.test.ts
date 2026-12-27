@@ -74,6 +74,12 @@ describe("subscribeToNotificationTaps", () => {
 });
 
 describe("notificationTapPlan", () => {
+	it("leads to Connect from an accepted request that names no chat (Chat v1)", () => {
+		expect(
+			notificationTapPlan({ type: "chat_accepted" }, null, 1, "/today")
+		).toMatchObject({ navigation: { action: "navigate", href: "/connect" } });
+	});
+
 	it("leaves a held screen alone: a home tap there goes nowhere and keeps its banner", () => {
 		for (const pathname of [
 			"/voice-vent",

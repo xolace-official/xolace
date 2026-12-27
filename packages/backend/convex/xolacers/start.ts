@@ -1,13 +1,23 @@
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { createConversation } from "../chat/core/conversations";
+import { recentPrivateCard } from "../chat/core/privateCards";
+import { reopenConversation } from "../chat/core/reopen";
 import { addEvent } from "../chat/core/timeline";
 import { camperName, camperTagOf } from "../lib/camperTag";
 import { getXolacerProfileByProfileId } from "./read";
 
+const EVENTS = {
+	accepted: "The request was accepted",
+	asked_again: "This chat is open again",
+} as const;
+const SAFETY_TIPS =
+	"Xolacers are trained peers, not therapists. Keep your full name, number, socials and address to yourself. Need help now? Tap Get help now, the red lifebuoy at the top, any time.";
+
 /**
- * A Xolacer chat's one conversation, made at its first accept (ADR 0015): the core
- * conversation, a member and a state row for each side, and the `accepted` event.
+ * Opens a Xolacer chat's one conversation at an accept (ADR 0015): made at the first, with a
+ * member and a state row for each side, and the same one opened again at any later. The seeker
+ * gets the safety tips once, ahead of the event that says so.
  * Points the chat's row at it; the caller moves that row's own status.
  */
 export async function startConversation(
@@ -19,29 +29,55 @@ export async function startConversation(
 		ctx,
 		chat.xolacerProfileId
 	);
-	const conversationId = await createConversation(ctx, {
-		kind: "xolacer_chat",
-		members: [
-			{
-				nameShown: camperName(camperTagOf(chat)),
-				profileId: chat.userProfileId,
-				role: "seeker",
-			},
-			{
-				nameShown: xolacer?.displayName ?? "Xolacer",
-				profileId: chat.xolacerProfileId,
-				role: "xolacer",
-			},
-		],
-		now,
-		postingPolicy: "members",
-	});
-	await addEvent(ctx, {
+	const seeker = chat.userProfileId;
+	const members = [
+		{
+			nameShown: camperName(camperTagOf(chat)),
+			profileId: seeker,
+			role: "seeker" as const,
+		},
+		{
+			nameShown: xolacer?.displayName ?? "Xolacer",
+			profileId: chat.xolacerProfileId,
+			role: "xolacer" as const,
+		},
+	];
+	const again = chat.conversationId;
+	const conversationId =
+		again ??
+		(await createConversation(ctx, {
+			kind: "xolacer_chat",
+			members,
+			now,
+			postingPolicy: "members",
+		}));
+	if (again) {
+		await reopenConversation(ctx, again, members);
+	} else {
+		await ctx.db.patch("xolacer_conversations", chat._id, { conversationId });
+	}
+	const hadTips = await recentPrivateCard(ctx, {
 		conversationId,
-		event: { actorProfileId: chat.xolacerProfileId, kind: "accepted" },
-		fallbackText: "The request was accepted",
+		kind: "safety_tips",
+		profileId: seeker,
+		since: 0,
+	});
+	const kind = again ? "asked_again" : "accepted";
+	await addEvent(ctx, {
+		ahead: hadTips
+			? undefined
+			: {
+					card: { kind: "safety_tips" },
+					fallbackText: SAFETY_TIPS,
+					to: seeker,
+				},
+		conversationId,
+		event: {
+			actorProfileId: again ? seeker : chat.xolacerProfileId,
+			kind,
+		},
+		fallbackText: EVENTS[kind],
 		now,
 	});
-	await ctx.db.patch("xolacer_conversations", chat._id, { conversationId });
 	return conversationId;
 }

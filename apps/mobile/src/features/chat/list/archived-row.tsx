@@ -6,7 +6,7 @@ import { useTokenColor } from "@/lib/use-token-color";
 import { ACT_ICON } from "../acts/acts";
 import { countOf } from "../chat-model";
 import { COPY } from "../copy";
-import { LEAD, Lined } from "./lined";
+import { LEAD, Lined } from "../lined";
 
 /** The way to the archived chats, over the others while there are any. */
 export function ArchivedRow({

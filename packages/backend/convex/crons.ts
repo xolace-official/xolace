@@ -156,6 +156,13 @@ crons.interval(
 	{}
 );
 
+crons.interval(
+	"expire xolacer requests",
+	isProd ? { hours: 1 } : { hours: 72 },
+	internal.xolacers.expiry.sweep,
+	{}
+);
+
 crons.cron(
 	"audit reflection rank aggregate",
 	"0 4 * * 1",

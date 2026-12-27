@@ -45,7 +45,7 @@ export type ChatListState =
 	| { phase: "ready"; rows: ChatRow[] };
 
 /** Which chats the list shows. */
-export type Filter = "all" | "unread";
+export type Filter = "all" | "requests" | "unread";
 
 export interface ChatListInput {
 	/** `inbox` is the archived chats, in the server's order: the last archived first. */
@@ -162,7 +162,10 @@ export function chatListState({
 const plain = (text: string) =>
 	text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
 
-/** A search looks through every chat, by the name shown, whatever the filter. */
+/**
+ * A search looks through every chat, by the name shown, whatever the filter. The requests aren't
+ * chats: the list draws them by themselves.
+ */
 export function listShown(
 	rows: ChatRow[],
 	filter: Filter,
@@ -171,6 +174,9 @@ export function listShown(
 	const wanted = plain(query);
 	if (wanted) {
 		return rows.filter(({ name }) => plain(name).includes(wanted));
+	}
+	if (filter === "requests") {
+		return [];
 	}
 	return filter === "unread" ? rows.filter(({ unread }) => unread) : rows;
 }

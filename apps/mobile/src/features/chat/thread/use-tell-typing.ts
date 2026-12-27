@@ -3,7 +3,7 @@ import type { Id } from "@xolace/backend/dataModel";
 import { useMutation } from "convex/react";
 import { useLayoutEffect, useRef } from "react";
 import { useCantReachXolace } from "@/lib/connection/use-connection";
-import { learnServerTime, serverTime } from "./server-clock";
+import { learnServerTime, serverTime } from "../server-clock";
 
 const EVERY_MS = 3000;
 

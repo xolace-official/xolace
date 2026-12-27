@@ -93,6 +93,8 @@ export const cardValidator = v.union(
 		kind: v.literal("crisis_resources"),
 		resources: v.array(resourceValidator),
 	}),
+	/** What a seeker sees first in a chat with a Xolacer: theirs alone. */
+	v.object({ kind: v.literal("safety_tips") }),
 	/** How to respond to a seeker in crisis: its Xolacer's alone. */
 	v.object({ kind: v.literal("xolacer_crisis_guide") })
 );

@@ -78,6 +78,8 @@ export const xolacersTables = {
 		messageCount: v.optional(v.number()),
 
 		origin: v.optional(v.union(v.literal("suggestion"), v.literal("direct"))),
+		/** When a request waiting now lapses. Absent on one from before this field, and once answered. */
+		requestExpiresAt: v.optional(v.number()),
 
 		requestedAt: v.number(),
 
@@ -96,8 +98,14 @@ export const xolacersTables = {
 	})
 		.index("by_user_and_status", ["userProfileId", "status"])
 		.index("by_xolacer_and_status", ["xolacerProfileId", "status"])
+		.index("by_xolacer_and_status_and_requestExpiresAt", [
+			"xolacerProfileId",
+			"status",
+			"requestExpiresAt",
+		])
 		.index("by_user_and_xolacer", ["userProfileId", "xolacerProfileId"])
-		.index("by_status_and_lastMessageAt", ["status", "lastMessageAt"]),
+		.index("by_status_and_lastMessageAt", ["status", "lastMessageAt"])
+		.index("by_status_and_requestExpiresAt", ["status", "requestExpiresAt"]),
 
 	xolacer_profiles: defineTable({
 		active: v.boolean(),

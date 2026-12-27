@@ -52,6 +52,7 @@ function lineOf({ description, label, type, value }: Resource): CrisisLine[] {
 /** A card from Xolace that only its reader sees. */
 export type CardRow = { id: string } & (
 	| { kind: "crisis_resources"; lines: CrisisLine[] }
+	| { kind: "safety_tips" }
 	| { kind: "xolacer_crisis_guide" }
 );
 
@@ -65,6 +66,7 @@ export function cardRow({ card, itemId }: TimelineItem): CardRow | undefined {
 				// Get help now has every other way to reach someone, and the lines elsewhere.
 				lines: card.resources.flatMap(lineOf),
 			};
+		case "safety_tips":
 		case "xolacer_crisis_guide":
 			return { id: itemId, kind: card.kind };
 		default:

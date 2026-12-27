@@ -4,8 +4,8 @@ import { Icon } from "@/components/shared/icon";
 import { cn } from "@/lib/cn";
 import { useTokenColor } from "@/lib/use-token-color";
 import { MUTED_ICON } from "../acts/acts";
+import { LEAD, Lined } from "../lined";
 import { PersonAvatar } from "../person-avatar";
-import { LEAD, Lined } from "./lined";
 import type { ChatRow } from "./list-model";
 import { PreviewLine } from "./preview-line";
 

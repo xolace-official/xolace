@@ -4,6 +4,7 @@ import type { TimelineItem } from "../item-text";
 import type { Draft } from "../outbox/drafts";
 import type { UnsentMessage } from "../outbox/queue";
 import type { Unsent } from "../outbox/unsent";
+import type { Incoming } from "../requests/requests-model";
 import type { Outgoing } from "../thread/outgoing";
 
 const CONVERSATION = "conversation" as Id<"chat_conversations">;
@@ -74,6 +75,24 @@ export const card = (
 		mine: false,
 		type: "card",
 	});
+
+/** What a seeker sees first in a chat with a Xolacer. */
+export const TIPS = card(ACCEPTED, { kind: "safety_tips" });
+
+/** As a seeker finds the chat once they are accepted. */
+export const FIRST_VIEW: TimelineItem[] = [ACCEPTED, TIPS];
+
+/** Asked again in a chat that had rested. */
+export const ASKED_AGAIN: TimelineItem[] = [
+	item(4, {
+		createdAt: at(0, 21, 20),
+		event: { kind: "asked_again" },
+		fallbackText: "This chat is open again",
+		mine: true,
+		type: "event",
+	}),
+	...MESSAGES,
+];
 
 const HEAVY = message(4, true, "I don't think I can do tonight.", at(0, 21, 5));
 const REPLY = message(5, false, "I'm here with you.", at(0, 21, 6));
@@ -482,3 +501,25 @@ export const LONG_INBOX: InboxRow[] = Array.from({ length: 40 }, (_, n) =>
 		{ mute: n % 9 === 8 ? {} : undefined, unread: n % 6 === 5 ? n : 0 }
 	)
 );
+
+const HOUR = 3_600_000;
+
+/** To a Xolacer, the first to lapse first, as the server has them. */
+export const REQUESTS = [
+	{
+		name: "Camper 7KQ2",
+		origin: "suggestion",
+		requestExpiresAt: NOW.getTime() + HOUR / 2,
+		requestedAt: NOW.getTime() - 47.5 * HOUR,
+		requestId: "first" as Id<"xolacer_conversations">,
+		talkedBefore: false,
+	},
+	{
+		name: "Camper M3XD",
+		origin: "direct",
+		requestExpiresAt: NOW.getTime() + 23 * HOUR,
+		requestedAt: NOW.getTime() - 25 * HOUR,
+		requestId: "second" as Id<"xolacer_conversations">,
+		talkedBefore: true,
+	},
+] as const satisfies readonly Incoming[];

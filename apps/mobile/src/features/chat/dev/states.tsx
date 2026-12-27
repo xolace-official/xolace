@@ -1,6 +1,7 @@
 import { View } from "react-native";
 import { CantLoad } from "@/components/shared/loading";
 import type { DevState } from "@/dev/dev-state";
+import { NEEDS_CONNECTION } from "@/lib/connection/use-needs-connection";
 import { threadState } from "../chat-model";
 import { COPY } from "../copy";
 import { ArchivedProvider } from "../list/archived-data";
@@ -12,18 +13,26 @@ import {
 import { ChatListScreen } from "../list/chat-list-screen";
 import { type ChatListInput, chatListState } from "../list/list-model";
 import { type Draft, NO_DRAFT } from "../outbox/drafts";
+import {
+	RequestProvider,
+	type RequestScreenData,
+} from "../requests/request-data";
+import { RequestScreen } from "../requests/request-screen";
+import { type RequestRow, requestsWaiting } from "../requests/requests-model";
 import { OpenSavedChats } from "../saved/open-saved-chats";
 import type { Outgoing } from "../thread/outgoing";
 import { ThreadProvider, type ThreadScreenState } from "../thread/thread-data";
 import { ThreadScreen } from "../thread/thread-screen";
 import {
 	ANSWERED_INBOX,
+	ASKED_AGAIN,
 	at,
 	CHECKED,
 	DELETED_ONES,
 	EDITED,
 	EDITED_ONES,
 	EDITING,
+	FIRST_VIEW,
 	FOR_XOLACER,
 	IN_CRISIS,
 	IN_CRISIS_NO_LINES,
@@ -36,6 +45,7 @@ import {
 	PREVIEWS_INBOX,
 	REACTED,
 	REPLIES,
+	REQUESTS,
 	THREAD,
 	TYPING,
 	UNREAD_INBOX,
@@ -61,6 +71,7 @@ const list =
 					openArchived: noop,
 					openHelp: noop,
 					openPolicy: noop,
+					openRequest: noop,
 					openWhatsNew: noop,
 					seeProfile: noop,
 					setPaused: noop,
@@ -75,6 +86,7 @@ const list =
 					}),
 					connected: true,
 					connecting: false,
+					requests: [],
 					saved: false,
 					...around,
 				},
@@ -170,6 +182,17 @@ const thread =
 		</ThreadProvider>
 	);
 
+const request = (state: RequestScreenData["state"]) => () => (
+	<RequestProvider
+		value={{ actions: { accept: noop, close: noop, decline: noop }, state }}
+	>
+		<RequestScreen />
+	</RequestProvider>
+);
+const CARD = { headerShown: true, title: "" };
+const WAITING = requestsWaiting([...REQUESTS], NOW.getTime());
+const [FIRST, SECOND] = WAITING as [RequestRow, RequestRow];
+
 /** @public Found by `src/dev/discovered.ts` (`require.context`), which knip can't follow. */
 export const devStates: readonly DevState[] = [
 	{
@@ -238,6 +261,58 @@ export const devStates: readonly DevState[] = [
 		title: "The Archived row over the chats",
 	},
 	{
+		id: "list-requests",
+		Screen: list({ inbox: UNREAD_INBOX }, { archived: 4, requests: WAITING }),
+		title: "A Xolacer with 2 requests waiting: the Requests row and its filter",
+	},
+	{
+		id: "list-requests-offline",
+		Screen: list(
+			{ inbox: INBOX },
+			{
+				connected: false,
+				connecting: true,
+				needs: NEEDS_CONNECTION,
+				requests: WAITING,
+			}
+		),
+		title: "The same while Xolace can't be reached: the row gives no count",
+	},
+	{
+		id: "request",
+		options: CARD,
+		Screen: request({ phase: "ready", request: FIRST }),
+		title: "A request's card, with half an hour left",
+	},
+	{
+		id: "request-again",
+		options: CARD,
+		Screen: request({ phase: "ready", request: SECOND }),
+		title: "A request from someone they have talked with before",
+	},
+	{
+		id: "request-answering",
+		options: CARD,
+		Screen: request({ answering: "accept", phase: "ready", request: FIRST }),
+		title: "A request's card while Accept is on its way",
+	},
+	{
+		id: "request-offline",
+		options: CARD,
+		Screen: request({
+			needs: NEEDS_CONNECTION,
+			phase: "ready",
+			request: FIRST,
+		}),
+		title: "A request's card while Xolace can't be reached",
+	},
+	{
+		id: "request-gone",
+		options: CARD,
+		Screen: request({ phase: "gone" }),
+		title: "A request that lapsed or was answered",
+	},
+	{
 		id: "archived",
 		Screen: archived(PREVIEWS_INBOX),
 		title: "The archived chats",
@@ -277,6 +352,17 @@ export const devStates: readonly DevState[] = [
 		id: "thread",
 		Screen: thread(THREAD),
 		title: "A thread: an event, theirs and mine",
+	},
+	{
+		id: "thread-first-view",
+		Screen: thread(THREAD, FIRST_VIEW),
+		title:
+			"A chat just accepted, as its seeker finds it: the safety tips first",
+	},
+	{
+		id: "thread-asked-again",
+		Screen: thread(THREAD, ASKED_AGAIN),
+		title: "A chat opened again, since they asked again",
 	},
 	{
 		id: "thread-long",

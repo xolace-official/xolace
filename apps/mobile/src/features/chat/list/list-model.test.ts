@@ -314,6 +314,11 @@ describe("finding a chat", () => {
 		expect(found(query)).toEqual(ids);
 	});
 
+	it("shows no chat among the requests, but searches them all", () => {
+		expect(listShown(rows, "requests", "")).toEqual([]);
+		expect(listShown(rows, "requests", "zoe")).toHaveLength(1);
+	});
+
 	it("shows only the unread, but searches them all", () => {
 		expect(found("", "unread")).toEqual(["camper"]);
 		expect(found("zoe", "unread")).toEqual(["zoe"]);

@@ -66,6 +66,7 @@ export type TapNavigation =
 			action: "navigate";
 			href:
 				| ReturnType<typeof chatNotificationRoute>
+				| "/connect"
 				| "/(protected)/achievements"
 				| "/(protected)/letters"
 				| "/(protected)/kits"
@@ -144,6 +145,9 @@ export function notificationTapPlan(
 				action: "navigate",
 				href: chatNotificationRoute(type, conversationId, tappedAt),
 			};
+		} else if (type === "chat_accepted") {
+			// From Chat v1, which has no chat to name in it yet: the chat is first in the list (#1322).
+			plan.navigation = { action: "navigate", href: "/connect" };
 		}
 	} else if (data?.screen === "quotes") {
 		const quote = typeof data.quoteId === "string" ? data.quoteId : "";

@@ -1,5 +1,6 @@
 import { createContext, type ReactNode, use } from "react";
 import type { Act } from "../acts/acts";
+import type { RequestRow } from "../requests/requests-model";
 import type { ChatListState, ChatRow } from "./list-model";
 import { useChatList } from "./use-chat-list";
 
@@ -13,6 +14,7 @@ export interface ChatListScreenData {
 		openArchived: () => void;
 		openHelp: () => void;
 		openPolicy: () => void;
+		openRequest: (id: RequestRow["id"]) => void;
 		/** The intro again, whenever they want it. */
 		openWhatsNew: () => void;
 		seeProfile: () => void;
@@ -29,6 +31,8 @@ export interface ChatListScreenData {
 		connecting: boolean;
 		/** Why what the server must do is greyed, while Xolace can't be reached. */
 		needs?: string;
+		/** To them as a Xolacer, still to be answered. */
+		requests: RequestRow[];
 		/** Only what this phone has, with nobody signed in yet: nothing here leads into the app. */
 		saved: boolean;
 		/** Absent for someone who isn't a Xolacer, and until it is known. */

@@ -4,8 +4,8 @@ import { Intro } from "../intro/intro";
 import { useChatListScreen } from "./chat-list-data";
 import { Chats } from "./chats";
 import { ListHeader } from "./list-header";
-import type { Filter } from "./list-model";
 import type { Notice } from "./notices";
+import { useFilter } from "./use-filter";
 
 /** `menu` and `notices` are other features', which the route brings in. */
 export function ChatListScreen({
@@ -15,7 +15,8 @@ export function ChatListScreen({
 	menu?: ReactElement | null;
 	notices?: Notice[];
 }) {
-	const [filter, setFilter] = useState<Filter>("all");
+	const { state } = useChatListScreen();
+	const [filter, setFilter] = useFilter(state.requests.length);
 	const [query, setQuery] = useState("");
 	return (
 		<>

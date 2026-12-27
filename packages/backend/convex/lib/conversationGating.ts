@@ -72,11 +72,6 @@ export function presenceDisclosed(status: Conversation["status"]): boolean {
 /** How long a request waits for an answer before the sweep closes it. */
 export const REQUEST_EXPIRY_MS = 48 * 60 * 60 * 1000;
 
-/** Has this request waited past the span? */
-export function hasRequestExpired(requestedAt: number, now: number): boolean {
-	return now - requestedAt >= REQUEST_EXPIRY_MS;
-}
-
 /**
  * How long a declined pair waits before the seeker may ask that xolacer again.
  * Per pair, and for a decline only. An expiry carries no cooldown at all.
