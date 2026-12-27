@@ -1,5 +1,6 @@
 import { startOfDay } from "@/lib/date";
 import { COPY } from "../../copy";
+import { ONE_EMOJI } from "../../emoji/character";
 import { itemText, type TimelineItem } from "../../item-text";
 import { type Receipt, receiptsIn } from "../../receipts";
 import { clockTime, daysAgo } from "../../times";
@@ -34,8 +35,12 @@ export interface MessageRow {
 	place: number;
 	/** What it is a reply to. */
 	quote?: Quote;
+	/** One for each person who reacted. */
+	reactions?: TimelineItem["reactions"];
 	/** The ticks under it. */
 	receipt?: Receipt;
+	/** Deleted, or removed by Xolace: `text` says so in its place. */
+	removed?: boolean;
 	text: string;
 	time: string;
 }
@@ -49,11 +54,7 @@ export type TimelineRow =
 
 const GROUP_GAP_MS = 3 * 60_000;
 
-/** A flag, a keycap, or an emoji with its skin tone, tag and joined parts. */
-const PICTURE =
-	"(?:\\p{Emoji_Modifier_Base}\\p{Emoji_Modifier}|\\p{Emoji}\\uFE0F|\\p{Emoji_Presentation})";
-const EMOJI = `(?:\\p{RI}{2}|[0-9#*]\\uFE0F?\\u20E3|${PICTURE}[\\u{E0020}-\\u{E007F}]*(?:\\u200D(?:${PICTURE}|\\p{Emoji}))*)`;
-const BIG = new RegExp(`^${EMOJI}(?:\\s*${EMOJI}){0,2}$`, "u");
+const BIG = new RegExp(`^${ONE_EMOJI}(?:\\s*${ONE_EMOJI}){0,2}$`, "u");
 
 /** The author's own key first: it is there before the server has the message, and after. */
 const rowId = (item: TimelineItem) => item.clientId ?? item.itemId;
@@ -199,7 +200,9 @@ export function timelineRows({
 						onItsWay: onItsWay(entry, offline),
 						place: item.place,
 						quote: quoteShown(item.quote, otherName),
+						reactions: item.reactions,
 						receipt: receiptFor(item),
+						removed: item.removed !== undefined,
 						text,
 						time: clockTime(item.createdAt),
 					}

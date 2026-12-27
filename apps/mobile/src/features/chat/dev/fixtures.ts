@@ -204,6 +204,25 @@ export const REPLIES: TimelineItem[] = [
 	...LONG_THREAD,
 ];
 
+const reacted = (
+	to: TimelineItem,
+	...reactions: NonNullable<TimelineItem["reactions"]>
+): TimelineItem => ({ ...to, reactions });
+const HEART = { emoji: "❤️", mine: false };
+
+/** On each side, beside a quote, on a big emoji, in a group, and two people with the same one. */
+export const REACTED: TimelineItem[] = [
+	reacted(replies(23, true, "🙏", LAST && quoting(LAST)), HEART),
+	reacted(message(22, false, "k"), HEART, { emoji: "❤️", mine: true }),
+	reacted(message(21, false, "One more in the same group"), {
+		emoji: "👍🏽",
+		mine: true,
+	}),
+	...LONG_THREAD.map((it) =>
+		it.type === "message" && it.place > 8 ? reacted(it, HEART) : it
+	),
+];
+
 /** The first between two of `MESSAGES`, the others after them all. The last waited a day. */
 export const NOT_SENT: Outgoing[] = [
 	refused(2.5, "Sorry, one more thing.", "ended"),

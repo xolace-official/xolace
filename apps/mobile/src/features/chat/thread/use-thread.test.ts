@@ -1529,3 +1529,94 @@ describe("mute and archive, from the name", () => {
 		expect(phone.toast).toHaveBeenCalledWith("Needs a connection");
 	});
 });
+
+describe("a reaction", () => {
+	const HEART = { emoji: "❤️", mine: true };
+	const reactionsOf = (thread: Thread) =>
+		rowsOf(thread).map(({ reactions }) => reactions);
+	const react = (thread: Thread, emoji: string | null) =>
+		start(() =>
+			thread.result().actions.react(message(3, false, "").itemId, emoji)
+		);
+	/** The server takes each one when it is told to. */
+	const answers = () => {
+		const waiting: PromiseWithResolvers<null>[] = [];
+		phone.acted.mockImplementation(() => {
+			const answer = Promise.withResolvers<null>();
+			waiting.push(answer);
+			return answer.promise;
+		});
+		return waiting;
+	};
+	const serverHas = (...reactions: object[]) => {
+		server.items = [
+			{ ...message(3, false, "Now is good."), reactions: reactions as never },
+		];
+	};
+
+	it("shows from the tap beside theirs, takes the place of my last one, and goes when taken off", async () => {
+		const THEIRS = { emoji: "🙏", mine: false };
+		serverHas(THEIRS);
+		const waiting = answers();
+		const thread = open();
+		await react(thread, "❤️");
+		expect(reactionsOf(thread)).toEqual([[THEIRS, HEART]]);
+		expect(phone.acted).toHaveBeenCalledWith("react", {
+			clerkUserId: "user_me",
+			conversationId: THREAD.conversationId,
+			emoji: "❤️",
+			itemId: "item-3",
+		});
+
+		await react(thread, "👍");
+		expect(reactionsOf(thread)).toEqual([
+			[THEIRS, { emoji: "👍", mine: true }],
+		]);
+		// The first one's answer, late, says nothing of the second.
+		serverHas(THEIRS, HEART);
+		await start(() => waiting[0]?.resolve(null));
+		expect(reactionsOf(thread)).toEqual([
+			[THEIRS, { emoji: "👍", mine: true }],
+		]);
+
+		await react(thread, null);
+		expect(reactionsOf(thread)).toEqual([[THEIRS]]);
+	});
+
+	it("stays where my last one was, as the server keeps it", async () => {
+		const THEIRS = { emoji: "🙏", mine: false };
+		serverHas(HEART, THEIRS);
+		answers();
+		const thread = open();
+		await react(thread, "👍");
+		expect(reactionsOf(thread)).toEqual([
+			[{ emoji: "👍", mine: true }, THEIRS],
+		]);
+	});
+
+	it("is what the server says once it has answered, or refused", async () => {
+		const waiting = answers();
+		const thread = open();
+		await react(thread, "❤️");
+		await start(() => waiting[0]?.reject(refusal("message_unavailable")));
+		expect(reactionsOf(thread)).toEqual([undefined]);
+		expect(phone.toast).toHaveBeenCalledWith(
+			"Couldn't save that",
+			expect.anything()
+		);
+
+		await react(thread, "❤️");
+		serverHas({ emoji: "😮", mine: true });
+		await start(() => waiting[1]?.resolve(null));
+		expect(reactionsOf(thread)).toEqual([[{ emoji: "😮", mine: true }]]);
+	});
+
+	it("isn't handed over while Xolace can't be reached, when it would go later with no one knowing", async () => {
+		phone.cantReach = true;
+		const thread = open();
+		await react(thread, "❤️");
+		expect(phone.acted).not.toHaveBeenCalled();
+		expect(reactionsOf(thread)).toEqual([undefined]);
+		expect(phone.toast).toHaveBeenCalledWith("Needs a connection");
+	});
+});

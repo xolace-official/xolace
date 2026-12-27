@@ -32,6 +32,7 @@ import {
 	NOT_SENT,
 	NOW,
 	PREVIEWS_INBOX,
+	REACTED,
 	REPLIES,
 	THREAD,
 	TYPING,
@@ -136,6 +137,7 @@ const thread =
 					loadOlder: noop,
 					openHelp: noop,
 					reach: noop,
+					react: noop,
 					send: noop,
 					sendAgain: noop,
 					setList: noop,
@@ -294,6 +296,11 @@ export const devStates: readonly DevState[] = [
 			},
 		}),
 		title: "Replies and what they quote, and one being written",
+	},
+	{
+		id: "thread-reactions",
+		Screen: thread(THREAD, REACTED),
+		title: "Reactions on both sides, on a big emoji, and two of the same",
 	},
 	{
 		id: "thread-away",

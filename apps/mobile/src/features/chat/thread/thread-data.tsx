@@ -58,6 +58,8 @@ export interface ThreadScreenData {
 		openHelp: () => void;
 		/** Opens the phone's calls, or a text ready to send, for a line on a card. */
 		reach: (reach: Reach) => void;
+		/** Puts my one reaction on a message, or takes it off with null. It needs the server. */
+		react: (itemId: TimelineItem["itemId"], emoji: string | null) => void;
 		/**
 		 * It waits in the outbox until the server has it. One the server refuses stays in the
 		 * timeline, with the reason. `quoteOf` is the message it is a reply to. `replaces` is the

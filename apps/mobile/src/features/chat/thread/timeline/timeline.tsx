@@ -5,9 +5,11 @@ import { AppText } from "@/components/shared/app-text";
 import { useEffectiveReducedMotion } from "@/lib/motion/use-effective-reduced-motion";
 import { COPY } from "../../copy";
 import type { TimelineItem as TimelineItemData } from "../../item-text";
+import type { Action } from "../menu/offers";
+import type { Hold } from "../menu/use-message-menu";
 import { useThreadScreen } from "../thread-data";
 import { KeyboardList } from "./keyboard-list";
-import type { TimelineRow } from "./rows";
+import type { MessageRow, TimelineRow } from "./rows";
 import { useTimeReveal } from "./time-reveal";
 import { type EditBlocked, type ReplyTo, TimelineItem } from "./timeline-item";
 import { TypingBubble } from "./typing-bubble";
@@ -22,7 +24,9 @@ const STAY_PUT = { anchor: "start", data: true } as const;
 export function Timeline({
 	bottom,
 	composerGrowth,
+	hold,
 	keyboardOffset,
+	onAct,
 	onEdit,
 	onReply,
 	otherName,
@@ -36,8 +40,11 @@ export function Timeline({
 	bottom: number;
 	/** What the composer covers on top of that as its text wraps. */
 	composerGrowth: SharedValue<number>;
+	/** Opens a message's menu. */
+	hold: Hold;
 	/** How much of the keyboard's height the composer gives back as it rises. */
 	keyboardOffset: number;
+	onAct: (action: Action, row: MessageRow) => void;
 	onEdit?: EditBlocked;
 	onReply?: ReplyTo;
 	otherName: string;
@@ -118,7 +125,9 @@ export function Timeline({
 							finding={finding}
 							fresh={item.kind === "message" && item.place > settledPlace}
 							goTo={goTo}
+							hold={hold}
 							marked={marked}
+							onAct={onAct}
 							onEdit={onEdit}
 							onReply={onReply}
 							otherName={otherName}

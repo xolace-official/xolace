@@ -1,0 +1,58 @@
+import type { ReactNode } from "react";
+import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
+import { scheduleOnRN } from "react-native-worklets";
+import { playTextureSelect } from "@/lib/haptics";
+import { sameSpot, spotAt } from "./menu-layout";
+import type { Pointer } from "./use-message-menu";
+
+const HOLD_MS = 260;
+/** Until it has moved this far, the finger is only holding, whatever came up under it. */
+const SLIDES = 10;
+
+/**
+ * Hold a message to open its menu, then slide to something in it and let go to pick that. A finger
+ * that moves before the hold is a scroll or a swipe. `children` is one view.
+ */
+export function HoldTarget({
+	children,
+	enabled,
+	onHold,
+	pointer: { hover, layout, picked },
+}: {
+	children: ReactNode;
+	enabled: boolean;
+	onHold: () => void;
+	pointer: Pointer;
+}) {
+	const hold = usePanGesture({
+		activateAfterLongPress: HOLD_MS,
+		enabled,
+		onActivate: () => {
+			hover.set(null);
+			picked.set(null);
+			scheduleOnRN(onHold);
+		},
+		onDeactivate: (e) => {
+			// The menu can have gone under the finger.
+			picked.set(e.canceled || !layout.get() ? null : hover.get());
+			hover.set(null);
+		},
+		onUpdate: (e) => {
+			const menu = layout.get();
+			const was = hover.get();
+			const slides = Math.hypot(e.translationX, e.translationY) > SLIDES;
+			if (!(menu && (was || slides))) {
+				return;
+			}
+			const spot = spotAt(menu, e.absoluteX, e.absoluteY);
+			if (sameSpot(spot, was)) {
+				return;
+			}
+			hover.set(spot);
+			if (spot) {
+				scheduleOnRN(playTextureSelect);
+			}
+		},
+	});
+	return <GestureDetector gesture={hold}>{children}</GestureDetector>;
+}

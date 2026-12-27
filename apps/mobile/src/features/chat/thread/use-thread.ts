@@ -41,6 +41,7 @@ import type { MountedList } from "./use-at-newest";
 import { useItems } from "./use-items";
 import { useJump } from "./use-jump";
 import { useOwn } from "./use-own";
+import { useReact, withAsked } from "./use-react";
 import { useReadMarks } from "./use-read-marks";
 import { useTellTyping } from "./use-tell-typing";
 
@@ -149,6 +150,7 @@ export function useThread(
 		seen: read,
 	});
 
+	const { asked, react } = useReact(thread?.conversationId, canAct);
 	const editing = useEditingIn(writingIn);
 	const replyTo = useReplyingIn(writingIn);
 	const send: ThreadScreenData["actions"]["send"] = (text, to) => {
@@ -188,6 +190,7 @@ export function useThread(
 					toast(COPY.card.cant[line.how]);
 				}
 			},
+			react,
 			send,
 			sendAgain: (id) => sendAgain(mine, id),
 			setList,
@@ -195,10 +198,14 @@ export function useThread(
 			typed,
 		},
 		state: {
-			...threadState(status, thread, showing.items, showing.outgoing, now, {
-				hasNewer: showing.hasNewer,
-				offline,
-			}),
+			...threadState(
+				status,
+				thread,
+				withAsked(showing.items, asked),
+				showing.outgoing,
+				now,
+				{ hasNewer: showing.hasNewer, offline }
+			),
 			connected: canAct,
 			connection: connectionText(reach),
 			cutShort: cantReach && !showing.whole,

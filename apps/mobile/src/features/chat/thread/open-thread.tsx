@@ -11,7 +11,12 @@ import type { ThreadState } from "../chat-model";
 import { ClosedNote } from "./composer/closed-note";
 import { Composer, type ComposerHandle } from "./composer/composer";
 import { headerHeight } from "./header/thread-header";
+import { MessageMenu } from "./menu/message-menu";
+import type { Action } from "./menu/offers";
+import { useMessageMenu } from "./menu/use-message-menu";
 import { NewMessages } from "./new-messages";
+import { useThreadScreen } from "./thread-data";
+import type { MessageRow } from "./timeline/rows";
 import { Timeline } from "./timeline/timeline";
 import { useEdgeBack } from "./use-edge-back";
 
@@ -37,34 +42,72 @@ export function OpenThread({
 	const grown = useSharedValue(0);
 	const canSend = thread.closed === undefined;
 	useEdgeBack(canSend);
+	const {
+		actions: { copy },
+	} = useThreadScreen();
+	const { close, hold, menu } = useMessageMenu(thread.rows, canSend);
+	const onAct = (action: Action, { itemId, text }: MessageRow) => {
+		if (action === "copy") {
+			copy(text);
+		} else if (itemId) {
+			composer.current?.reply(itemId);
+		}
+	};
 	const onHeight = (height: number) => grown.set(Math.max(0, height - covered));
 	return (
-		<KeyboardGestureArea interpolator="ios" style={{ flex: 1 }}>
-			<Timeline
-				bottom={covered}
-				composerGrowth={grown}
-				keyboardOffset={givenBack}
-				onEdit={
-					canSend ? (blocked) => composer.current?.edit(blocked) : undefined
-				}
-				onReply={
-					canSend ? (itemId) => composer.current?.reply(itemId) : undefined
-				}
-				otherName={thread.name}
-				rows={thread.rows}
-				top={headerHeight(insets.top) + HEADER_GAP}
-			/>
-			<KeyboardStickyView
-				offset={{ closed: 0, opened: givenBack }}
-				style={{ bottom: 0, left: 0, position: "absolute", right: 0 }}
+		<>
+			<KeyboardGestureArea
+				// What `accessibilityViewIsModal` on the menu does on iOS.
+				importantForAccessibility={menu ? "no-hide-descendants" : "auto"}
+				interpolator="ios"
+				style={{ flex: 1 }}
 			>
-				<NewMessages />
-				{thread.closed === undefined ? (
-					<Composer onHeight={onHeight} ref={composer} rest={rest} />
-				) : (
-					<ClosedNote onHeight={onHeight} rest={rest} text={thread.closed} />
-				)}
-			</KeyboardStickyView>
-		</KeyboardGestureArea>
+				<Timeline
+					bottom={covered}
+					composerGrowth={grown}
+					hold={hold}
+					keyboardOffset={givenBack}
+					onAct={onAct}
+					onEdit={
+						canSend ? (blocked) => composer.current?.edit(blocked) : undefined
+					}
+					onReply={
+						canSend ? (itemId) => composer.current?.reply(itemId) : undefined
+					}
+					otherName={thread.name}
+					rows={thread.rows}
+					top={headerHeight(insets.top) + HEADER_GAP}
+				/>
+				<KeyboardStickyView
+					offset={{ closed: 0, opened: givenBack }}
+					// It fills the screen for the emoji grid: Android scrolls nothing outside its parent.
+					pointerEvents="box-none"
+					style={{
+						bottom: 0,
+						justifyContent: "flex-end",
+						left: 0,
+						position: "absolute",
+						right: 0,
+						top: 0,
+					}}
+				>
+					<NewMessages />
+					{thread.closed === undefined ? (
+						<Composer onHeight={onHeight} ref={composer} rest={rest} />
+					) : (
+						<ClosedNote onHeight={onHeight} rest={rest} text={thread.closed} />
+					)}
+				</KeyboardStickyView>
+			</KeyboardGestureArea>
+			{menu ? (
+				<MessageMenu
+					key={menu.id}
+					menu={menu}
+					onAct={onAct}
+					onClose={close}
+					pointer={hold.pointer}
+				/>
+			) : null}
+		</>
 	);
 }
