@@ -3,7 +3,7 @@ import { useQuery } from "convex/react";
 import { setStringAsync } from "expo-clipboard";
 import { randomUUID } from "expo-crypto";
 import { useRouter } from "expo-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Linking, Platform } from "react-native";
 import { toast } from "@/components/shared/toast";
 import { useConnected, useReach } from "@/lib/connection/use-connection";
@@ -25,6 +25,7 @@ import {
 	draftIn,
 	queueMessage,
 	sendAgain,
+	stayBelow,
 	useEditingIn,
 	useOutboxMessages,
 } from "../outbox/unsent";
@@ -36,6 +37,7 @@ import type { Reach } from "./timeline/card-row";
 import { useArrivals } from "./use-arrivals";
 import type { MountedList } from "./use-at-newest";
 import { useItems } from "./use-items";
+import { useOwn } from "./use-own";
 import { useReadMarks } from "./use-read-marks";
 import { useTellTyping } from "./use-tell-typing";
 
@@ -81,15 +83,21 @@ export function useThread(
 	const opening = useChatsOpening();
 	const known = answer === undefined ? cached?.thread : answer;
 	const thread = opening ? undefined : known;
-	const outgoing = outgoingIn(
-		useOutboxMessages(),
-		thread?.conversationId,
-		shown?.[0]?.place
-	);
+	const outbox = useOutboxMessages();
+	const writingIn = thread?.conversationId ?? "";
+	const newest = shown?.[0]?.place;
+	const outgoing = outgoingIn(outbox, thread?.conversationId, newest);
+	// biome-ignore lint/plugin/no-unreasoned-effect: writes to the outbox on this phone what the thread shows above each message in it.
+	useEffect(() => {
+		if (newest && outbox.size > 0) {
+			stayBelow(mine, writingIn, newest);
+		}
+	}, [mine, newest, outbox, writingIn]);
 	const [list, setList] = useState<MountedList>(null);
 	const { through, unseen } = useArrivals(items, loading, outgoing, list);
 	// A thread opens at the newest, so offline they have seen all this phone has of it.
-	const read = items || !cantReach ? through : readThrough(shown ?? []);
+	const last = readThrough(shown ?? []);
+	const read = items || !cantReach ? through : last;
 	useReadMarks(
 		{
 			conversationId: thread?.conversationId,
@@ -106,8 +114,17 @@ export function useThread(
 		conversationId ? { except: conversationId } : "skip"
 	);
 	const now = useLocalNow();
+	const {
+		act,
+		connected: canAct,
+		own,
+	} = useOwn(thread?.conversationId, {
+		live: conversationId !== undefined,
+		now: minute,
+		saved,
+		seen: read,
+	});
 
-	const writingIn = thread?.conversationId ?? "";
 	const editing = useEditingIn(writingIn);
 	const send = (text: string, replaces?: TimelineItem["itemId"]) => {
 		if (thread) {
@@ -125,6 +142,7 @@ export function useThread(
 
 	return {
 		actions: {
+			act,
 			changeDraft: (next) => changeDraft(mine, writingIn, next),
 			copy: async (text) => {
 				await setStringAsync(text);
@@ -149,11 +167,13 @@ export function useThread(
 		},
 		state: {
 			...threadState(status, thread, shown, outgoing, now, offline),
+			connected: canAct,
 			connection: connectionText(reach),
 			cutShort: cantReach && !whole,
 			editing,
 			elsewhere: countOf(elsewhere?.unread ?? 0),
 			list,
+			own,
 			typing: conversationId !== undefined && typing.has(conversationId),
 			unseen,
 		},

@@ -10,6 +10,7 @@ import {
 	added,
 	again,
 	aged,
+	below,
 	failedOnce,
 	type Outbox,
 	refused,
@@ -25,6 +26,12 @@ import { readUnsent, writeUnsent } from "./unsent-db";
  * copy is deleted, but what they wrote stays, encrypted, and sends once chat is back (the owner's
  * decision on #1304). Until then a message ages like any other (`queue.ts`).
  */
+export interface OnlyHere extends Unsent {
+	/** They have been through the intro (`intro/`). The server may still be to hear it. */
+	introSeen: boolean;
+}
+
+/** The part of it that is about their messages. */
 export interface Unsent {
 	/** By chat, those with anything in them. */
 	drafts: ReadonlyMap<string, Draft>;
@@ -46,8 +53,13 @@ export interface ReadPoint {
 	queued: boolean;
 }
 
-const unsent = chatPart<Unsent>({
-	empty: { drafts: new Map(), outbox: new Map(), reads: new Map() },
+const unsent = chatPart<OnlyHere>({
+	empty: {
+		drafts: new Map(),
+		introSeen: false,
+		outbox: new Map(),
+		reads: new Map(),
+	},
 	read: readUnsent,
 	write: writeUnsent,
 });
@@ -55,6 +67,7 @@ const unsent = chatPart<Unsent>({
 export const useOutboxMessages = () => unsent.use(({ outbox }) => outbox);
 
 export const useReadPointsKept = () => unsent.use(({ reads }) => reads);
+export const readPointsNow = () => unsent.now().reads;
 
 const change = (mine: number, next: (outbox: Outbox) => Outbox) =>
 	unsent.change(mine, (kept) => {
@@ -74,6 +87,13 @@ export const sendAgain = (mine: number, clientId: string) => {
 	const now = Date.now();
 	change(mine, (outbox) => again(outbox, clientId, now));
 };
+
+/** For the open chat, as its last item or what waits in it changes. */
+export const stayBelow = (
+	mine: number,
+	conversationId: string,
+	newest: number
+) => change(mine, (outbox) => below(outbox, conversationId, newest));
 
 /** The place of the last item this phone knows of in a chat, whether or not it is open. */
 function newestIn(conversationId: string): number {
@@ -139,6 +159,17 @@ export const dropRead = (mine: number, point: ReadPoint) =>
 		reads.delete(point.conversationId);
 		return { ...kept, reads };
 	});
+
+export const useIntroSeen = () => unsent.use(({ introSeen }) => introSeen);
+
+/** True the first time this phone hears of it. */
+export function keepIntroSeen(mine: number): boolean {
+	const first = ownerOf(mine) !== null && !unsent.now().introSeen;
+	unsent.change(mine, (kept) =>
+		kept.introSeen ? kept : { ...kept, introSeen: true }
+	);
+	return first;
+}
 
 /** What they are writing in a chat. Not a hook: only the field shows it, a key at a time. */
 export const draftIn = (conversationId: string): Draft =>

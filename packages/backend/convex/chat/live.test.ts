@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../_generated/api";
 import { expectCode, openChat, requestedPair } from "../test/fixtures.helpers";
-import type { SeededUser } from "../test/harness.helpers";
+import { makeIdentity, type SeededUser } from "../test/harness.helpers";
 import { aggregatesMock } from "../test/mocks.helpers";
 
 vi.mock("../lib/aggregates", () => aggregatesMock());
@@ -24,6 +24,11 @@ const CALLS: Record<
 			conversationId,
 			text: "Hi",
 		}),
+	"reads.archived": (t) =>
+		t.query(api.chat.reads.archived, {
+			paginationOpts: { cursor: null, numItems: 10 },
+		}),
+	"reads.archivedCount": (t) => t.query(api.chat.reads.archivedCount, {}),
 	"reads.badge": (t) => t.query(api.chat.reads.badge, {}),
 	"reads.inbox": (t) => t.query(api.chat.reads.inbox, {}),
 	"reads.items": (t, { conversationId }) =>
@@ -46,8 +51,21 @@ const CALLS: Record<
 	"reads.thread": (t, { conversationId }) =>
 		t.query(api.chat.reads.thread, { conversationId }),
 	"settings.get": (t) => t.query(api.chat.settings.get, {}),
+	"settings.intro": (t) => t.query(api.chat.settings.intro, {}),
+	"settings.introSeen": (t) =>
+		t.mutation(api.chat.settings.introSeen, {
+			clerkUserId: makeIdentity(1).subject,
+		}),
 	"settings.setReadReceipts": (t) =>
 		t.mutation(api.chat.settings.setReadReceipts, { on: true }),
+	"states.archive": (t, { conversationId }) =>
+		t.mutation(api.chat.states.archive, { conversationId }),
+	"states.get": (t, { conversationId }) =>
+		t.query(api.chat.states.get, { conversationId }),
+	"states.mute": (t, { conversationId }) =>
+		t.mutation(api.chat.states.mute, { conversationId, duration: "hour" }),
+	"states.unarchive": (t, { conversationId }) =>
+		t.mutation(api.chat.states.unarchive, { conversationId }),
 	"typing.get": (t, { conversationId }) =>
 		t.query(api.chat.typing.get, { conversationId }),
 	"typing.set": (t, { conversationId }) =>

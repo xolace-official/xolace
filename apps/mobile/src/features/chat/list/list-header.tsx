@@ -3,6 +3,7 @@ import Bedtime from "@expo/material-symbols/bedtime.xml";
 import Edit from "@expo/material-symbols/edit.xml";
 import FilterList from "@expo/material-symbols/filter_list.xml";
 import Forum from "@expo/material-symbols/forum.xml";
+import Info from "@expo/material-symbols/info.xml";
 import MarkChatUnread from "@expo/material-symbols/mark_chat_unread.xml";
 import Person from "@expo/material-symbols/person.xml";
 import PlayCircle from "@expo/material-symbols/play_circle.xml";
@@ -47,12 +48,23 @@ export function ListHeader({
 	const large = useHeaderOptions("large");
 	const { actions, state } = useChatListScreen();
 	const { connecting, needs, phase, saved } = state;
+	if (phase === "intro") {
+		// It has a title of its own. Any `Stack.Toolbar`, even an empty one, shows the header.
+		return <Stack.Screen options={{ headerShown: false }} />;
+	}
 	const listed = phase !== "holding";
-	const filterMenu = listed ? menuOfFilters(filter, onFilter) : null;
+	const filterMenu = listed
+		? // The saved chats have no way into the app, where the intro is.
+			menuOfFilters(filter, onFilter, saved ? undefined : actions.openWhatsNew)
+		: null;
 	return (
 		<>
 			<Stack.Screen
-				options={{ ...large, title: titleOf(filter, connecting) }}
+				options={{
+					...large,
+					headerShown: true,
+					title: titleOf(filter, connecting),
+				}}
 			/>
 			{listed ? (
 				<Stack.SearchBar
@@ -88,7 +100,11 @@ function titleOf(filter: Filter, connecting: boolean) {
 	return filter === "all" ? COPY.title : COPY.list.filters[filter];
 }
 
-const menuOfFilters = (now: Filter, onFilter: (filter: Filter) => void) => (
+const menuOfFilters = (
+	now: Filter,
+	onFilter: (filter: Filter) => void,
+	onWhatsNew?: () => void
+) => (
 	<Stack.Toolbar.Menu
 		accessibilityLabel={COPY.list.filter}
 		icon={ICONS.filter}
@@ -104,6 +120,16 @@ const menuOfFilters = (now: Filter, onFilter: (filter: Filter) => void) => (
 				{COPY.list.filters[value]}
 			</Stack.Toolbar.MenuAction>
 		))}
+		{onWhatsNew ? (
+			<Stack.Toolbar.Menu inline title="">
+				<Stack.Toolbar.MenuAction
+					icon={IOS ? "sparkles" : Info}
+					onPress={onWhatsNew}
+				>
+					{COPY.intro.reopen}
+				</Stack.Toolbar.MenuAction>
+			</Stack.Toolbar.Menu>
+		) : null}
 	</Stack.Toolbar.Menu>
 );
 

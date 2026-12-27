@@ -14,10 +14,12 @@ type Item = Doc<"chat_items">;
 const MOST_UNREAD = 100;
 /** Items one recount reads. */
 const RECOUNT_ITEMS = 500;
+/** Items looked through for the one a chat is read through from its row. */
+const LAST_ITEMS = 50;
 /** Chats the badge adds up. Past it, those with the fewest unread are left out. */
 const BADGE_CHATS = 100;
 
-const stateFor = (
+export const stateFor = (
 	ctx: QueryCtx,
 	conversationId: Id<"chat_conversations">,
 	profileId: Id<"emotional_profiles">
@@ -59,7 +61,8 @@ async function activeStates(
 /**
  * Counts a message as unread for every member but its author, in the mutation that releases
  * it, so it is counted once. One deleted while it was held isn't. In a chat that has ended it
- * is only marked, as `stopCounting` does.
+ * is only marked, as `stopCounting` does. It also brings the chat back for those who archived
+ * it, and nothing else does (`core/archive.ts`).
  */
 export async function countForOthers(
 	ctx: MutationCtx,
@@ -73,13 +76,12 @@ export async function countForOthers(
 		if (!isUnreadTo(profileId, item)) {
 			continue;
 		}
-		await ctx.db.patch(
-			"chat_states",
-			_id,
-			status === "closed"
+		await ctx.db.patch("chat_states", _id, {
+			archivedAt: undefined,
+			...(status === "closed"
 				? { markedUnread: true }
-				: { unread: Math.min(unread + 1, MOST_UNREAD) }
-		);
+				: { unread: Math.min(unread + 1, MOST_UNREAD) }),
+		});
 	}
 }
 
@@ -151,16 +153,69 @@ export async function ownStateOf(
 	ctx: QueryCtx,
 	{ conversation, member }: Membership
 ): Promise<{
+	archived: boolean;
 	markedUnread: boolean;
 	mute?: { until?: number };
 	unread: number;
 }> {
 	const state = await stateFor(ctx, conversation._id, member.profileId);
 	return {
+		archived: state?.archivedAt !== undefined,
 		markedUnread: state?.markedUnread ?? false,
 		mute: state?.mute,
 		unread: state?.unread ?? 0,
 	};
+}
+
+/**
+ * What this member reads the conversation through without opening it: the others' message that
+ * was released last, so a read tells what one in the open chat would. With none of theirs
+ * among the last few, the last released.
+ */
+export async function lastToRead(
+	ctx: QueryCtx,
+	{ conversation, member }: Membership
+): Promise<Item | undefined> {
+	const latest = ctx.db
+		.query("chat_items")
+		.withIndex("by_conversation_and_ordinal", (q) =>
+			q.eq("conversationId", conversation._id).gte("ordinal", 0)
+		)
+		.order("desc");
+	let newest: Item | undefined;
+	let looked = 0;
+	// Almost always the first: a list of many chats must not read the last few of each.
+	for await (const item of latest) {
+		if (isUnreadTo(member.profileId, item)) {
+			return item;
+		}
+		newest ??= item;
+		looked += 1;
+		if (looked === LAST_ITEMS) {
+			break;
+		}
+	}
+	return newest;
+}
+
+/**
+ * Whether someone else's message was released after this item, the last of theirs that the
+ * person's phone showed. With none, nothing was unread there, so anything unread now is news.
+ */
+export async function hasNewsAfter(
+	ctx: QueryCtx,
+	state: Doc<"chat_states">,
+	seenItemId: Id<"chat_items"> | null
+): Promise<boolean> {
+	const seen = seenItemId && (await ctx.db.get("chat_items", seenItemId));
+	if (seen?.conversationId === state.conversationId && seen.ordinal) {
+		return (await othersAfter(ctx, state, seen.ordinal, 1)) > 0;
+	}
+	// Not by the mark alone: they may have made it themselves.
+	return (
+		Boolean(state.unread || state.markedUnread) &&
+		(await othersAfter(ctx, state, state.readOrdinal, 1)) > 0
+	);
 }
 
 /**
@@ -291,6 +346,18 @@ export async function markUnreadFor(
 	const state = await stateFor(ctx, conversation._id, member.profileId);
 	if (state && !state.markedUnread) {
 		await ctx.db.patch("chat_states", state._id, { markedUnread: true });
+	}
+}
+
+/** Mutes it, or with no `mute` turns it back on. It is counted as unread all the same. */
+export async function muteFor(
+	ctx: MutationCtx,
+	{ conversation, member }: Membership,
+	mute: Doc<"chat_states">["mute"]
+): Promise<void> {
+	const state = await stateFor(ctx, conversation._id, member.profileId);
+	if (state) {
+		await ctx.db.patch("chat_states", state._id, { mute });
 	}
 }
 

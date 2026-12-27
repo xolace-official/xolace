@@ -564,6 +564,39 @@ describe("markUnread", () => {
 	});
 });
 
+describe("reading a chat from its row", () => {
+	const readRow = async (who: SeededUser, chat: Chat) => {
+		const through = (await rowFor(who, chat))?.readThrough;
+		await markRead(who, chat, through?.itemId as Id<"chat_items">);
+		return through?.itemId;
+	};
+
+	it("reads through what the other person said last, as opening it does", async () => {
+		const chat = await openChat();
+		const { seeker, xolacer } = chat;
+		const late = await write(xolacer, chat);
+		await say(xolacer, chat);
+		await release(chat, late);
+		await say(seeker, chat);
+		// The row shows this one, which only its author has.
+		await write(seeker, chat);
+
+		expect(await readRow(seeker, chat)).toBe(late);
+		const row = await rowFor(seeker, chat);
+		expect(row?.unread).toBe(0);
+		expect(row).not.toHaveProperty("readThrough");
+	});
+
+	it("clears a dot put on a chat where only they have written", async () => {
+		const chat = await openChat();
+		const { conversationId, seeker } = chat;
+		await say(seeker, chat);
+		await seeker.t.mutation(api.chat.reads.markUnread, { conversationId });
+		await readRow(seeker, chat);
+		expect(await rowFor(seeker, chat)).toMatchObject({ markedUnread: false });
+	});
+});
+
 describe("the badge", () => {
 	it("adds up every chat that isn't ended, muted ones too", async () => {
 		const chat = await openChat();

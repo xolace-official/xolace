@@ -1,5 +1,6 @@
-import { type ReactElement, useState } from "react";
+import { type ComponentProps, type ReactElement, useState } from "react";
 import { Holding } from "../holding";
+import { Intro } from "../intro/intro";
 import { useChatListScreen } from "./chat-list-data";
 import { Chats } from "./chats";
 import { ListHeader } from "./list-header";
@@ -14,7 +15,6 @@ export function ChatListScreen({
 	menu?: ReactElement | null;
 	notices?: Notice[];
 }) {
-	const { actions, state } = useChatListScreen();
 	const [filter, setFilter] = useState<Filter>("all");
 	const [query, setQuery] = useState("");
 	return (
@@ -25,16 +25,30 @@ export function ChatListScreen({
 				onSearch={setQuery}
 				others={menu}
 			/>
-			{state.phase === "holding" ? (
-				<Holding onHelp={actions.openHelp} />
-			) : (
-				<Chats
-					filter={filter}
-					notices={notices}
-					onFilter={setFilter}
-					query={query}
-				/>
-			)}
+			<Body
+				filter={filter}
+				notices={notices}
+				onFilter={setFilter}
+				query={query}
+			/>
 		</>
 	);
+}
+
+function Body(list: ComponentProps<typeof Chats>) {
+	const { actions, state } = useChatListScreen();
+	if (state.phase === "holding") {
+		return <Holding onHelp={actions.openHelp} />;
+	}
+	if (state.phase === "intro") {
+		return (
+			<Intro
+				hadOldChats={state.hadOldChats}
+				inTabs
+				onContinue={actions.continueIntro}
+				onPolicy={actions.openPolicy}
+			/>
+		);
+	}
+	return <Chats {...list} />;
 }

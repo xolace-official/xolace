@@ -25,6 +25,7 @@ import { ThemedHost } from "@/components/shared/themed-host";
 import { clearOf } from "@/design/clear-of";
 import { useThemeFaces } from "@/design/fonts";
 import { useTokenColor } from "@/lib/use-token-color";
+import { MUTED_ICON } from "../../acts/acts";
 import { COPY } from "../../copy";
 import { useThreadScreen } from "../thread-data";
 import { backLabel } from "./back-label";
@@ -130,7 +131,7 @@ function Circle({
 	);
 }
 
-function GlassName({ name, subtitle }: NamePillProps) {
+function GlassName({ muted: isMuted, name, subtitle }: NamePillProps) {
 	const foreground = useTokenColor("foreground");
 	const muted = useTokenColor("muted");
 	const faces = useThemeFaces();
@@ -143,15 +144,20 @@ function GlassName({ name, subtitle }: NamePillProps) {
 				]}
 				spacing={0}
 			>
-				<Text
-					modifiers={[
-						font({ family: faces.semibold, size: 13 }),
-						foregroundStyle(foreground),
-						lineLimit(1),
-					]}
-				>
-					{name}
-				</Text>
+				<HStack spacing={4}>
+					<Text
+						modifiers={[
+							font({ family: faces.semibold, size: 13 }),
+							foregroundStyle(foreground),
+							lineLimit(1),
+						]}
+					>
+						{name}
+					</Text>
+					{isMuted ? (
+						<Image color={muted} size={10} systemName={MUTED_ICON.ios} />
+					) : null}
+				</HStack>
 				{subtitle ? (
 					<Text
 						modifiers={[

@@ -419,7 +419,7 @@ _Avoid_: block (that is a user's action)
 
 **archive** (a conversation):
 A person taking a conversation off their own list. Nobody else is affected, and it comes
-back when something new arrives while the conversation is open.
+back when someone else's message arrives.
 _Avoid_: delete (for a conversation), hide
 
 **mute** (a conversation):

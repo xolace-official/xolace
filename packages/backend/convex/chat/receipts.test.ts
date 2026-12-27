@@ -129,7 +129,7 @@ describe("read receipts", () => {
 			await read(seeker, chat, theirs);
 
 			// Whole answers, so no field can carry it: only the reader's own count moved.
-			const own = { markedUnread: false, unread: 0 };
+			const own = { markedUnread: false, readThrough: undefined, unread: 0 };
 			expect([await seenBy(seeker, chat), await seenBy(xolacer, chat)]).toEqual(
 				before.map((seen) => ({ ...seen, row: { ...seen.row, ...own } }))
 			);

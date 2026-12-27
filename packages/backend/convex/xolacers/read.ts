@@ -132,6 +132,32 @@ export async function xolacerOpenTo(
 		: xolacer;
 }
 
+/**
+ * Whether this person has had a Xolacer chat on Stream, on either side of it. Only the accept
+ * from before Chat v1 gives a row its `streamChannelId`.
+ */
+export async function hadStreamChat(
+	ctx: QueryCtx,
+	profileId: Id<"emotional_profiles">
+): Promise<boolean> {
+	const asSeeker = ctx.db
+		.query("xolacer_conversations")
+		.withIndex("by_user_and_status", (q) => q.eq("userProfileId", profileId));
+	const asXolacer = ctx.db
+		.query("xolacer_conversations")
+		.withIndex("by_xolacer_and_status", (q) =>
+			q.eq("xolacerProfileId", profileId)
+		);
+	for (const chats of [asSeeker, asXolacer]) {
+		for await (const { streamChannelId } of chats) {
+			if (streamChannelId !== undefined) {
+				return true;
+			}
+		}
+	}
+	return false;
+}
+
 export async function findRating(
 	ctx: QueryCtx,
 	conversationId: Id<"xolacer_conversations">

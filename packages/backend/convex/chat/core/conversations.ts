@@ -72,13 +72,15 @@ export async function membershipOf(
 }
 
 /**
- * The `limit` conversations of this person's with the latest items, latest first. Reads
- * every one they are in: the order is the conversation's, not the membership's.
+ * The `limit` conversations of this person's with the latest items, latest first, but for those
+ * to leave out. Reads every one they are in: the order is the conversation's, not the
+ * membership's.
  */
 export async function membershipsOf(
 	ctx: QueryCtx,
 	profileId: Id<"emotional_profiles">,
-	limit: number
+	limit: number,
+	leaveOut: ReadonlySet<Id<"chat_conversations">>
 ): Promise<Membership[]> {
 	const members = ctx.db
 		.query("chat_members")
@@ -87,6 +89,9 @@ export async function membershipsOf(
 		);
 	const memberships: Membership[] = [];
 	for await (const member of members) {
+		if (leaveOut.has(member.conversationId)) {
+			continue;
+		}
 		const conversation = await ctx.db.get(
 			"chat_conversations",
 			member.conversationId

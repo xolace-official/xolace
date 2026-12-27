@@ -5,8 +5,10 @@ import { useIsFocused } from "expo-router/react-navigation";
 import { toast } from "@/components/shared/toast";
 import { useNeedsConnection } from "@/lib/connection/use-needs-connection";
 import { MINUTE_MS, useQueryNow } from "@/lib/convex/use-query-now";
+import { useActs } from "../acts/use-acts";
 import { useCachedInbox } from "../cache/chat-cache";
 import { COPY } from "../copy";
+import { openChatPolicy, useFirstVisit } from "../intro/use-intro";
 import {
 	useDraftsWhile,
 	useOutboxMessages,
@@ -26,8 +28,15 @@ export function useChatList({ saved = false } = {}): ChatListScreenData {
 	const whenLive = status?.live ? {} : "skip";
 	const inbox = useQuery(api.chat.reads.inbox, whenLive);
 	const xolacer = useQuery(api.xolacers.myProfile.standing, whenLive);
+	const archived = useQuery(api.chat.reads.archivedCount, whenLive)?.count;
+	const { act, connected } = useActs(saved);
 	const setActive = useMutation(api.xolacers.myProfile.setActive);
 	const cached = useCachedInbox();
+	const listed = inbox ?? cached;
+	const { goOn, intro } = useFirstVisit(
+		saved ? undefined : status,
+		listed !== undefined
+	);
 	const open = (inbox ?? []).filter((row) => row.status === "open");
 	const typing = useTyping(open.map((row) => row.conversationId));
 	// Each minute: the times move on, and a mute runs out.
@@ -39,13 +48,18 @@ export function useChatList({ saved = false } = {}): ChatListScreenData {
 	};
 	return {
 		actions: {
+			act,
+			continueIntro: goOn,
 			editProfile: () => router.push("/xolacer-edit"),
 			open: (conversationId) =>
 				router.push({
 					params: { conversationId },
 					pathname: paths.thread,
 				}),
+			openArchived: () => router.push("/connect/archived"),
 			openHelp: () => router.push(paths.help),
+			openPolicy: openChatPolicy,
+			openWhatsNew: () => router.push("/chat/whats-new"),
 			seeProfile: () => {
 				if (xolacer) {
 					router.push({
@@ -68,12 +82,15 @@ export function useChatList({ saved = false } = {}): ChatListScreenData {
 		},
 		state: {
 			...chatListState({
-				inbox: inbox ?? cached,
+				inbox: listed,
+				intro: saved ? undefined : intro,
 				now: new Date(now),
 				status,
 				typing,
 				unsent,
 			}),
+			archived,
+			connected,
 			connecting: needs !== undefined,
 			needs,
 			saved,

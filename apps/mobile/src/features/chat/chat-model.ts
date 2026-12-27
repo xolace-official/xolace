@@ -11,6 +11,11 @@ import { type TimelineRow, timelineRows } from "./thread/timeline/rows";
 type Reads = typeof api.chat.reads;
 export type Status = FunctionReturnType<Reads["status"]>;
 export type InboxRow = FunctionReturnType<Reads["inbox"]>[number];
+/**
+ * `archiving`: they have just archived it, and the server is still to say so. Out of the list
+ * already, but still kept on this phone.
+ */
+export type LiveRow = InboxRow & { archiving?: boolean };
 export type Thread = NonNullable<FunctionReturnType<Reads["thread"]>>;
 
 export interface Unread {
@@ -130,3 +135,8 @@ export function threadState(
 		}),
 	};
 }
+
+/** `mute` stays on the row once it has run out, so the phone's clock decides. */
+export const isMuted = ({ mute }: Pick<InboxRow, "mute">, now: Date) =>
+	mute !== undefined &&
+	(mute.until ?? Number.POSITIVE_INFINITY) > now.getTime();

@@ -1,40 +1,21 @@
 import { View } from "react-native";
 import { AppText } from "@/components/shared/app-text";
 import { Icon } from "@/components/shared/icon";
-import { PressScale } from "@/components/shared/press-scale";
 import { cn } from "@/lib/cn";
 import { useTokenColor } from "@/lib/use-token-color";
+import { MUTED_ICON } from "../acts/acts";
 import { PersonAvatar } from "../person-avatar";
 import { LEAD, Lined } from "./lined";
-import { type ChatRow, spokenRow } from "./list-model";
+import type { ChatRow } from "./list-model";
 import { PreviewLine } from "./preview-line";
 
-const BELL_OFF = {
-	android: "notifications_off",
-	ios: "bell.slash.fill",
-} as const;
-
-export function ChatRowView({
-	connecting,
-	onPress,
-	row,
-}: {
-	/** Xolace can't be reached. */
-	connecting: boolean;
-	onPress: () => void;
-	row: ChatRow;
-}) {
+/** How a chat looks in a list. `ChatItem` adds what it does. */
+export function ChatRowView({ row }: { row: ChatRow }) {
 	const muted = useTokenColor("muted");
 	/** Unread, and they want to hear of it. */
 	const hot = row.unread !== undefined && !row.muted;
 	return (
-		<PressScale
-			accessibilityLabel={spokenRow(row, connecting)}
-			card
-			className="flex-row items-center gap-3 bg-background pl-4"
-			onPress={onPress}
-			testID="chat-row"
-		>
+		<View className="flex-row items-center gap-3 bg-background pl-4">
 			{hot ? (
 				<View
 					className="absolute inset-0 bg-accent-wash/60"
@@ -59,7 +40,9 @@ export function ChatRowView({
 							· {row.status}
 						</AppText>
 					) : null}
-					{row.muted ? <Icon color={muted} name={BELL_OFF} size={12} /> : null}
+					{row.muted ? (
+						<Icon color={muted} name={MUTED_ICON} size={12} />
+					) : null}
 					<View className="flex-1" />
 					<AppText
 						color={hot ? "accentInk" : "muted"}
@@ -76,7 +59,7 @@ export function ChatRowView({
 					) : null}
 				</View>
 			</Lined>
-		</PressScale>
+		</View>
 	);
 }
 

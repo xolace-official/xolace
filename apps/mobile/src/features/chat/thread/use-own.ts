@@ -1,0 +1,47 @@
+import { api } from "@xolace/backend/api";
+import { useQuery } from "convex/react";
+import type { Act } from "../acts/acts";
+import { useActs } from "../acts/use-acts";
+import { useCachedInbox } from "../cache/chat-cache";
+import { type InboxRow, isMuted } from "../chat-model";
+import type { TimelineItem } from "../item-text";
+
+/**
+ * What they did with this chat in their own list, and what they can do now. `live`: the server
+ * can be asked about it. `now` moves on, since a mute runs out by the phone's clock.
+ */
+export function useOwn(
+	id: InboxRow["conversationId"] | undefined,
+	{
+		live,
+		now,
+		saved,
+		seen,
+	}: {
+		live: boolean;
+		now: number;
+		saved: boolean;
+		seen: TimelineItem["itemId"] | undefined;
+	}
+) {
+	const { act, connected } = useActs(saved);
+	const answer = useQuery(
+		api.chat.states.get,
+		live && id ? { conversationId: id } : "skip"
+	);
+	// The phone's own list, until then. It has no archived chat in it (`stillKept`).
+	const row = useCachedInbox()?.find((kept) => kept.conversationId === id);
+	const known = answer ?? (row && { archived: false, mute: row.mute });
+	return {
+		act: async (what: Act) => {
+			if (id) {
+				await act({ id, seen }, what);
+			}
+		},
+		connected,
+		own: known && {
+			archived: known.archived,
+			muted: isMuted(known, new Date(now)),
+		},
+	};
+}

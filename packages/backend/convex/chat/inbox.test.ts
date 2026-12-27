@@ -65,21 +65,3 @@ describe("a message that was taken back", () => {
 		}
 	);
 });
-
-describe("a muted chat", () => {
-	it.each([[{}], [{ until: 5 }]])(
-		"says so (%o) only in the list of who muted it",
-		async (mute) => {
-			const chat = await openChat();
-			await chat.root.run(async (ctx) => {
-				const states = await ctx.db.query("chat_states").collect();
-				const mine = states.find(
-					({ profileId }) => profileId === chat.seeker.profileId
-				);
-				await ctx.db.patch("chat_states", mine?._id as never, { mute });
-			});
-			expect((await rowOf(chat.seeker))?.mute).toEqual(mute);
-			expect(await rowOf(chat.xolacer)).not.toHaveProperty("mute");
-		}
-	);
-});

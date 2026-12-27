@@ -5,6 +5,7 @@ import { Icon, type IconName } from "@/components/shared/icon";
 import { PressScale } from "@/components/shared/press-scale";
 import { cn } from "@/lib/cn";
 import { useTokenColor } from "@/lib/use-token-color";
+import { MUTED_ICON } from "../../acts/acts";
 import { COPY } from "../../copy";
 import { SolidPill } from "../solid-pill";
 import { useThreadScreen } from "../thread-data";
@@ -73,16 +74,26 @@ function Circle({
 
 /** Whose thread it is. The subtitle is in the pill too: outside it, it is on top of messages. */
 export interface NamePillProps {
+	muted?: boolean;
 	name: string;
 	subtitle?: string;
 }
 
-export function SolidName({ name, subtitle }: NamePillProps) {
+export function SolidName({ muted, name, subtitle }: NamePillProps) {
+	const quiet = useTokenColor("muted");
 	return (
 		<SolidPill className="min-h-7 items-center justify-center px-3 py-1">
-			<AppText numberOfLines={1} variant="footnote" weight="semibold">
-				{name}
-			</AppText>
+			<View className="flex-row items-center gap-1">
+				<AppText
+					className="shrink"
+					numberOfLines={1}
+					variant="footnote"
+					weight="semibold"
+				>
+					{name}
+				</AppText>
+				{muted ? <Icon color={quiet} name={MUTED_ICON} size={12} /> : null}
+			</View>
 			{subtitle ? (
 				<AppText
 					className="text-[11px]"

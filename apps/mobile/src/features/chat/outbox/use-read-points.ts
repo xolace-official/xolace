@@ -14,6 +14,7 @@ import {
 	dropRead,
 	keepRead,
 	type ReadPoint,
+	readPointsNow,
 	useReadPointsKept,
 } from "./unsent";
 
@@ -77,7 +78,10 @@ async function mustWait(
 	} catch (error) {
 		// Without a reason it may well take the same one later.
 		if (isNotItsFault(error) || !(error instanceof ConvexError)) {
-			keepRead(mine, { ...point, queued: true });
+			// Unless they have marked the chat unread since, or read further.
+			if (readPointsNow().get(point.conversationId) === point) {
+				keepRead(mine, { ...point, queued: true });
+			}
 			return true;
 		}
 	}

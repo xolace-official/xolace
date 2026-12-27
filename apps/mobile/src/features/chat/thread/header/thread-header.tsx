@@ -2,6 +2,7 @@ import { isLiquidGlassAvailable } from "expo-glass-effect";
 import { Stack } from "expo-router";
 import { View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { goBack } from "@/components/shared/back-button";
 import { LinearGradient } from "@/components/shared/styled";
 import { clearOf } from "@/design/clear-of";
 import { useTokenColor } from "@/lib/use-token-color";
@@ -9,6 +10,7 @@ import { COPY } from "../../copy";
 import { useThreadScreen } from "../thread-data";
 import { Bar, NamePill } from "./bar";
 import { Face } from "./face";
+import { NameMenu } from "./name-menu";
 
 const HEIGHT = 100;
 const FADE_BELOW = 28;
@@ -34,8 +36,6 @@ export function ThreadHeader({
 }: {
 	who?: { avatarUrl?: string; name: string };
 }) {
-	const { state } = useThreadScreen();
-	const { connection, typing } = state;
 	const insets = useSafeAreaInsets();
 	const page = useTokenColor("background");
 	const [top, middle, bottom] = FADE.alphas;
@@ -62,23 +62,56 @@ export function ThreadHeader({
 					<Bar />
 					{who ? (
 						<View
-							accessibilityLabel={spokenName(who.name, connection, typing)}
-							accessibilityRole="header"
-							accessible
 							className="absolute top-0 right-20 left-20 items-center"
-							pointerEvents="none"
+							pointerEvents="box-none"
 						>
-							<Face name={who.name} photoUrl={who.avatarUrl} />
-							<View className="-mt-2.5">
-								<NamePill
-									name={who.name}
-									subtitle={connection ?? (typing ? COPY.typing : undefined)}
-								/>
-							</View>
+							<Who name={who.name} photoUrl={who.avatarUrl} />
 						</View>
 					) : null}
 				</View>
 			</View>
 		</>
+	);
+}
+
+/** Tapping it opens what they can do with the chat, once it is known what they did. */
+function Who({ name, photoUrl }: { name: string; photoUrl?: string }) {
+	const { actions, state } = useThreadScreen();
+	const { connected, connection, own, typing } = state;
+	const spoken = spokenName(name, connection, typing);
+	const who = (
+		<View className="items-center">
+			<Face name={name} photoUrl={photoUrl} />
+			<View className="-mt-2.5">
+				<NamePill
+					muted={own?.muted}
+					name={name}
+					subtitle={connection ?? (typing ? COPY.typing : undefined)}
+				/>
+			</View>
+		</View>
+	);
+	if (!own) {
+		return (
+			<View accessibilityLabel={spoken} accessibilityRole="header" accessible>
+				{who}
+			</View>
+		);
+	}
+	return (
+		<NameMenu
+			connected={connected}
+			label={own.muted ? `${spoken}. ${COPY.muted}` : spoken}
+			onAct={(act) => {
+				actions.act(act);
+				// It has left the list they came from.
+				if (act === "archive" && connected) {
+					goBack();
+				}
+			}}
+			own={own}
+		>
+			{who}
+		</NameMenu>
 	);
 }

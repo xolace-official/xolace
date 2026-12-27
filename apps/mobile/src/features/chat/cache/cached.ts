@@ -1,4 +1,4 @@
-import type { InboxRow, Thread } from "../chat-model";
+import type { InboxRow, LiveRow, Thread } from "../chat-model";
 import type { ServerItem } from "../item-text";
 
 /** The newest items kept of each chat, and so the first page a thread asks for. */
@@ -29,7 +29,7 @@ export interface CachedChats {
  * What may be kept of the server's answers. Not who has read what: either person may have turned
  * receipts off since, and an old answer would still say Read.
  */
-export const keptRow = (row: InboxRow): InboxRow => ({
+export const keptRow = ({ archiving: _, ...row }: LiveRow): InboxRow => ({
 	...row,
 	lastItemRead: false,
 });

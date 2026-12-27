@@ -3,9 +3,10 @@
  * app runs on it through the hooks its screens and hosts use. Import it before anything of chat's.
  */
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
+import type { OptimisticLocalStore } from "convex/browser";
 import { type FunctionReference, getFunctionName } from "convex/server";
 import { act } from "react";
-import { beforeEach, onTestFinished, vi } from "vitest";
+import { afterAll, beforeEach, onTestFinished, vi } from "vitest";
 import { renderHook } from "@/lib/test/mount-hook";
 import type { ServerItem } from "../item-text";
 import { INBOX, message, NOW, THREAD } from "./fixtures";
@@ -18,6 +19,10 @@ export interface FakeFile {
 const phone = vi.hoisted(() => ({
 	/** When the key store gives the key out. */
 	accessible: undefined as string | undefined,
+	/** What they asked of the server besides sending and reading. */
+	acted: [] as Array<{ args: unknown; name: string }>,
+	/** What PostHog was told. */
+	capture: vi.fn(),
 	/** The app's open database connections. */
 	connections: new Set<unknown>(),
 	files: new Map<string, unknown>(),
@@ -25,6 +30,7 @@ const phone = vi.hoisted(() => ({
 	keepsFiles: false,
 	/** What the key store gives out waits here while it is set. */
 	keyWaits: null as Array<() => void> | null,
+	loadMore: vi.fn(),
 	markRead: vi.fn(),
 	/**
 	 * What the phone knows of a lost connection: all of it, only that it isn't connected (the 3 s
@@ -43,7 +49,11 @@ const phone = vi.hoisted(() => ({
 	secureLocked: false,
 	send: vi.fn(),
 	sqlcipher: true,
+	/** A link opened the app on the screen they are on, with nothing beneath it. */
+	startedHere: false,
 	tap: vi.fn(),
+	/** Where `dismissTo` took them. */
+	went: [] as string[],
 	/** Runs before each write: it can hold one up, or fail it, as on a full disk. */
 	writes: null as ((sql: string) => Promise<void> | void) | null,
 }));
@@ -60,25 +70,91 @@ export interface Chat {
 	thread: typeof THREAD;
 }
 const server = vi.hoisted(() => ({
+	/** The chats archived, by id. */
+	archived: [] as string[],
 	asked: [] as string[],
 	chats: {} as Record<string, Chat>,
 	/** Each message `send` was given, however it answered. */
 	given: [] as Sent[],
 	/** Answers to one-off queries wait here while it is set. */
 	held: null as Array<() => void> | null,
+	intro: { hadOldChats: false, seen: true },
+	introFails: false,
+	/** The intro's answer hasn't come, though others have. */
+	introLate: false,
 	live: true,
 	/** Takes a message, but its answer never gets back. */
 	losesAnswers: false,
+	/** The chats marked unread by hand. */
+	marked: [] as string[],
+	/** The archived page isn't the last. */
+	moreArchived: false,
 	online: true,
+	/** What the lists show before the server has answered (Convex's optimistic updates). */
+	optimistic: [] as ((local: OptimisticLocalStore) => void)[],
 	/** Refuses a message by throwing. */
 	refuse: undefined as ((sent: Sent) => void) | undefined,
+	/** Archiving waits here for its answer while it is set. */
+	stateAnswer: undefined as Promise<unknown> | undefined,
 	/** By chat: how many of theirs the server says are unread. */
 	unread: {} as Record<string, number>,
 	/** Mutations Convex holds until Xolace can be reached. */
 	waiting: [] as Array<() => void>,
 }));
 
+/** `useQuery` throws one, and `useQueries` hands it back. */
+const REFUSAL = new Error("Server Error");
+
 const upTo = (items: ServerItem[], limit: number) => items.slice(0, limit);
+
+const rowOf = ({ items, thread }: Chat) => ({
+	...INBOX[0],
+	conversationId: thread.conversationId,
+	counterpart: thread.counterpart,
+	lastItem: items[0] ?? null,
+	lastItemAt: items[0]?.createdAt ?? 0,
+	lastItemRead: true,
+	markedUnread: server.marked.includes(thread.conversationId),
+	readThrough:
+		server.unread[thread.conversationId] ||
+		server.marked.includes(thread.conversationId)
+			? { itemId: items[0]?.itemId, ordinal: items[0]?.ordinal }
+			: undefined,
+	revision: thread.revision,
+	unread: server.unread[thread.conversationId] ?? 0,
+});
+const rowsWhere = (archived: boolean) =>
+	Object.values(server.chats)
+		.filter(
+			({ thread }) =>
+				server.archived.includes(thread.conversationId) === archived
+		)
+		.map(rowOf);
+
+/** What a query says once every optimistic update still waiting has changed it. */
+function atOnce(query: unknown, args: unknown) {
+	let now = answer(query, args);
+	if (now === undefined) {
+		return;
+	}
+	const asked = getFunctionName(query as FunctionReference<"query">);
+	const is = (other: unknown) =>
+		getFunctionName(other as FunctionReference<"query">) === asked;
+	const local = {
+		getAllQueries: (other: unknown) =>
+			is(other) ? [{ args, value: now }] : [],
+		getQuery: (other: unknown) => (is(other) ? now : undefined),
+		setQuery: (other: unknown, _: unknown, value: typeof now) => {
+			if (is(other)) {
+				now = value;
+			}
+		},
+	};
+	for (const update of server.optimistic) {
+		update(local as unknown as OptimisticLocalStore);
+	}
+	return now;
+}
 
 /** What the server says now; it throws at anything but `status` while chat is off. */
 function answer(query: unknown, args: unknown) {
@@ -101,21 +177,21 @@ function answer(query: unknown, args: unknown) {
 	const chat = server.chats[conversationId];
 	switch (name) {
 		case "inbox":
-			return Object.values(server.chats).map(({ items, thread }) => ({
-				...INBOX[0],
-				conversationId: thread.conversationId,
-				counterpart: thread.counterpart,
-				lastItem: items[0] ?? null,
-				lastItemAt: items[0]?.createdAt ?? 0,
-				lastItemRead: true,
-				revision: thread.revision,
-				unread: server.unread[thread.conversationId] ?? 0,
-			}));
+			return rowsWhere(false);
+		case "archived":
+			return { isDone: !server.moreArchived, page: rowsWhere(true) };
+		case "archivedCount":
+			return { count: server.archived.length };
 		case "items":
 			return {
 				isDone: (chat?.items.length ?? 0) <= (paginationOpts?.numItems ?? 0),
 				page: upTo(chat?.items ?? [], paginationOpts?.numItems ?? 0),
 			};
+		case "intro":
+			if (server.introFails) {
+				throw REFUSAL;
+			}
+			return server.introLate ? undefined : server.intro;
 		case "thread":
 			return chat?.thread ?? null;
 		default:
@@ -175,7 +251,7 @@ vi.mock("convex/react", async () => {
 	const useAnswer = (query: unknown, args: unknown) => {
 		const asked = JSON.stringify(args);
 		const [last, setLast] = useState({ asked, now: "{}" });
-		const fresh = JSON.stringify({ is: answer(query, args) });
+		const fresh = JSON.stringify({ is: atOnce(query, args) });
 		const kept = !server.online && last.asked === asked;
 		const now = kept ? last.now : fresh;
 		if (last.asked !== asked || last.now !== now) {
@@ -199,10 +275,39 @@ vi.mock("convex/react", async () => {
 	};
 	return {
 		useConvex: () => client,
-		useMutation: (mutation: FunctionReference<"mutation">) =>
-			({ markRead: phone.markRead, send: phone.send })[
-				getFunctionName(mutation).split(":")[1] ?? ""
-			] ?? vi.fn(),
+		useMutation: (mutation: FunctionReference<"mutation">) => {
+			const [, name = ""] = getFunctionName(mutation).split(":");
+			const ask = (args: unknown) => {
+				phone.acted.push({ args, name });
+				if (name === "introSeen") {
+					if (server.losesAnswers) {
+						return Promise.reject(new Error("Server Error"));
+					}
+					server.intro = { ...server.intro, seen: true };
+				}
+				return Promise.resolve(null);
+			};
+			const withOptimisticUpdate =
+				(update: (local: OptimisticLocalStore, args: unknown) => void) =>
+				async (args: { conversationId: string }) => {
+					const here = (local: OptimisticLocalStore) => update(local, args);
+					server.optimistic.push(here);
+					try {
+						await ask(args);
+						await server.stateAnswer;
+						if (name === "archive") {
+							server.archived.push(args.conversationId);
+						}
+					} finally {
+						server.optimistic = server.optimistic.filter((on) => on !== here);
+					}
+				};
+			// The same one each time, as Convex's is.
+			const [asks] = useState(() =>
+				Object.assign(ask, { withOptimisticUpdate })
+			);
+			return { markRead: phone.markRead, send: phone.send }[name] ?? asks;
+		},
 		usePaginatedQuery: (
 			query: unknown,
 			args: unknown,
@@ -218,16 +323,25 @@ vi.mock("convex/react", async () => {
 						}
 			);
 			return {
-				loadMore: vi.fn(),
+				loadMore: phone.loadMore,
 				results: page?.page ?? [],
 				status: statusOf(page),
 			};
 		},
 		useQueries: (
 			queries: Partial<Record<string, { args: unknown; query: unknown }>>
-		) => ({
-			inbox: useAnswer(queries.inbox?.query, queries.inbox?.args ?? "skip"),
-		}),
+		) => {
+			const inbox = useAnswer(
+				queries.inbox?.query,
+				queries.inbox?.args ?? "skip"
+			);
+			const fails = queries.intro !== undefined && server.introFails;
+			const intro = useAnswer(
+				queries.intro?.query,
+				fails ? "skip" : (queries.intro?.args ?? "skip")
+			);
+			return { inbox, intro: fails ? REFUSAL : intro };
+		},
 		useQuery: (query: unknown, args: unknown = {}) => useAnswer(query, args),
 	};
 });
@@ -362,6 +476,7 @@ vi.mock("react-native", () => ({
 		},
 	},
 }));
+vi.mock("expo-web-browser", () => ({ openBrowserAsync: vi.fn() }));
 vi.mock("expo-clipboard", () => ({ setStringAsync: vi.fn() }));
 vi.mock("expo-router/react-navigation", () => ({ useIsFocused: () => true }));
 vi.mock("@/lib/navigation-gate", () => ({
@@ -376,11 +491,16 @@ vi.mock("expo-router", async () => {
 			useEffect(cameToFront, []);
 		},
 		usePathname: () => phone.pathname,
-		useRouter: () => ({ push: vi.fn() }),
+		useRouter: () => ({
+			back: vi.fn(),
+			canGoBack: () => !phone.startedHere,
+			dismissTo: (href: string) => phone.went.push(href),
+			push: vi.fn(),
+		}),
 	};
 });
 vi.mock("posthog-react-native", () => ({
-	usePostHog: () => ({ capture: vi.fn() }),
+	usePostHog: () => ({ capture: phone.capture }),
 }));
 vi.mock("@/components/shared/toast", () => ({ toast: vi.fn() }));
 vi.mock("@/lib/haptics", () => ({ tap: phone.tap }));
@@ -430,6 +550,8 @@ export async function launch(userId: string | null | undefined) {
 	const { useOutbox } = await import("../outbox/use-outbox");
 	const { useReadPoints } = await import("../outbox/use-read-points");
 	const { useChatList } = await import("../list/use-chat-list");
+	const { useWhatsNew } = await import("../intro/use-intro");
+	const { useArchived } = await import("../list/use-archived");
 	const { useThread } = await import("../thread/use-thread");
 	const { useOnlyHere } = await import("../outbox/use-only-here");
 	const { useSavedChats, useSavedChatsOpen, useSavedHost } = await import(
@@ -490,6 +612,12 @@ export async function launch(userId: string | null | undefined) {
 			await settle();
 		},
 		connect: async () => (await mounted(() => useChatList())).result().state,
+		/** The archived chats, for as long as they stay there. */
+		inArchived: () => mounted(useArchived),
+		/** Connect, for as long as they stay there. */
+		inConnect: () => mounted(() => useChatList()),
+		/** The intro, opened again from the list's menu. */
+		inWhatsNew: () => mounted(useWhatsNew),
 		/** Whether the routes of the saved chats are open. */
 		linksOpen: async () => (await mounted(useSavedChatsOpen)).result(),
 		/** What the question before a sign-out goes by. */
@@ -581,6 +709,11 @@ export async function openedRiver() {
 	return app;
 }
 
+// The next file shares this worker's modules, and would get those that hold this phone's mocks.
+afterAll(() => {
+	vi.resetModules();
+});
+
 beforeEach(() => {
 	vi.resetAllMocks();
 	vi.useFakeTimers({
@@ -593,12 +726,15 @@ beforeEach(() => {
 	phone.files.clear();
 	phone.secure.clear();
 	phone.accessible = undefined;
+	phone.acted = [];
 	phone.connections.clear();
 	phone.keepsFiles = false;
 	phone.keyWaits = null;
 	phone.notices = "all";
 	phone.opening = null;
 	phone.secureLocked = false;
+	phone.startedHere = false;
+	phone.went = [];
 	phone.sqlcipher = true;
 	phone.os = "ios";
 	phone.pathname = "/";
@@ -606,13 +742,21 @@ beforeEach(() => {
 	phone.writes = null;
 	phone.markRead.mockImplementation(mutate(() => null));
 	phone.send.mockImplementation(mutate(take));
+	server.archived = [];
+	server.moreArchived = false;
 	server.given = [];
+	server.optimistic = [];
+	server.stateAnswer = undefined;
+	server.introFails = false;
+	server.introLate = false;
 	server.losesAnswers = false;
 	server.refuse = undefined;
+	server.marked = [];
 	server.unread = {};
 	server.waiting = [];
 	server.asked = [];
 	server.held = null;
+	server.intro = { hadOldChats: false, seen: true };
 	server.live = true;
 	server.online = true;
 	server.chats = {

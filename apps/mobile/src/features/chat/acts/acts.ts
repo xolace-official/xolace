@@ -1,0 +1,104 @@
+import type { AppMenuItem } from "@/components/shared/app-menu";
+import { NEEDS_CONNECTION } from "@/lib/connection/use-needs-connection";
+import type { Unread } from "../chat-model";
+import { COPY } from "../copy";
+
+/** How long a mute lasts. `always`: until they turn it back on. */
+export const MUTES = ["hour", "eight_hours", "week", "always"] as const;
+export type MuteFor = (typeof MUTES)[number];
+
+/** What someone does with a chat in their own list. Nobody else in it is told. */
+export type Act =
+	| MuteFor
+	| "archive"
+	| "read"
+	| "unarchive"
+	/** Reads one that is unread only because they marked it so. */
+	| "unmark"
+	| "unmute"
+	| "unread";
+
+/** What a menu of acts is for. `reading` is a row's: inside the chat they are reading it. */
+export interface ActsOn {
+	archived: boolean;
+	muted: boolean;
+	reading?: { unread?: Unread };
+}
+
+export const archiveAct = ({ archived }: Pick<ActsOn, "archived">) =>
+	archived ? "unarchive" : "archive";
+export function readAct({ unread }: NonNullable<ActsOn["reading"]>) {
+	if (!unread) {
+		return "unread";
+	}
+	return unread.count ? "read" : "unmark";
+}
+/** The button's, which has no room to ask for how long. */
+export const muteAct = ({ muted }: Pick<ActsOn, "muted">) =>
+	muted ? "unmute" : "always";
+
+/**
+ * Reading waits for a connection as it does in the thread. The rest is the server's to do, a mark
+ * by hand too: a read it hears of later may be from before the mark, so it wouldn't take it away.
+ */
+export const canDo = (act: Act, connected: boolean) =>
+	connected || act === "read";
+
+/** Each on its own, where nothing opens inside a menu: Android's, and a screen reader's. */
+export function flatActs(chat: ActsOn): Act[] {
+	const mutes: readonly Act[] = chat.muted ? ["unmute"] : MUTES;
+	const reads: Act[] = chat.reading ? [readAct(chat.reading)] : [];
+	return [...reads, ...mutes, archiveAct(chat)];
+}
+
+const LABEL: Record<Act, string> = { ...COPY.acts, ...COPY.acts.whole };
+export const labelOf = (act: Act) => LABEL[act];
+
+/** For `AppMenu`, which is Android's. The first greyed one says why. */
+export const menuOf = (acts: Act[], connected: boolean): AppMenuItem<Act>[] => {
+	const first = acts.find((act) => !canDo(act, connected));
+	return acts.map((act) => ({
+		description: act === first ? NEEDS_CONNECTION : undefined,
+		disabled: !canDo(act, connected),
+		key: act,
+		label: labelOf(act),
+	}));
+};
+
+/** The act buttons and menus show. A mute's button is its last choice. */
+export const ACT_ICON = {
+	always: { android: "notifications_off", ios: "bell.slash" },
+	archive: { android: "archive", ios: "archivebox" },
+	read: { android: "mark_chat_read", ios: "message" },
+	unarchive: { android: "unarchive", ios: "tray.and.arrow.up" },
+	unmark: { android: "mark_chat_read", ios: "message" },
+	unmute: { android: "notifications", ios: "bell" },
+	unread: { android: "mark_chat_unread", ios: "message.badge" },
+} as const;
+/** What a row's buttons are and do, to tell when they change. */
+export const offered = (row: { id: string } & ActsOn & { unread?: Unread }) =>
+	[row.id, readAct(row), muteAct(row)].join(" ");
+/** Beside the name of a muted chat. */
+export const MUTED_ICON = {
+	android: "notifications_off",
+	ios: "bell.slash.fill",
+} as const;
+export type IconAct = keyof typeof ACT_ICON;
+
+/** The acts to a screen reader, which can't swipe a row, nor hold it. */
+export const spokenActs = (chat: ActsOn, onAct: (act: Act) => void) => ({
+	accessibilityActions: flatActs(chat).map((act) => ({
+		label: labelOf(act),
+		name: act,
+	})),
+	onAccessibilityAction: ({
+		nativeEvent,
+	}: {
+		nativeEvent: { actionName: string };
+	}) => {
+		const act = flatActs(chat).find((name) => name === nativeEvent.actionName);
+		if (act) {
+			onAct(act);
+		}
+	},
+});

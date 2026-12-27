@@ -33,6 +33,12 @@ const LOOK: Record<Preview["kind"], Look> = {
 
 const ICON = 13;
 
+export function KindIcon({ kind }: Pick<Preview, "kind">) {
+	const { icon } = LOOK[kind];
+	const color = useTokenColor(kind === "notSent" ? "danger-ink" : "muted");
+	return icon ? <Icon color={color} name={icon} size={ICON} /> : null;
+}
+
 /** `bold` while it is news to them. */
 export function PreviewLine({
 	bold,
@@ -41,19 +47,11 @@ export function PreviewLine({
 	bold: boolean;
 	preview: Preview;
 }) {
-	const { color, icon, italic } = LOOK[kind];
-	const muted = useTokenColor("muted");
-	const danger = useTokenColor("danger-ink");
+	const { color, italic } = LOOK[kind];
 	const plain = bold ? "foreground" : "muted";
 	return (
 		<View className="min-w-0 flex-1 flex-row items-center gap-1.5">
-			{icon ? (
-				<Icon
-					color={kind === "notSent" ? danger : muted}
-					name={icon}
-					size={ICON}
-				/>
-			) : null}
+			<KindIcon kind={kind} />
 			<AppText
 				className="flex-1"
 				color={color ?? plain}
