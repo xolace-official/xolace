@@ -1828,6 +1828,17 @@ describe("what they sent, changed or taken back", () => {
 		expect(phone.toast).toHaveBeenCalledOnce();
 	});
 
+	it("isn't deleted when the connection dropped before they said yes: it would go later, or never", async () => {
+		server.items = [SENT];
+		const thread = open();
+		await start(() => thread.result().actions.deleteMessage(SENT.itemId, true));
+		phone.cantReach = true;
+		thread.rerender("conversation");
+		await start(() => phone.alert.mock.calls[0]?.[2][1].onPress());
+		expect(phone.acted).not.toHaveBeenCalled();
+		expect(phone.toast).toHaveBeenCalledWith("Needs a connection");
+	});
+
 	it("says so when it couldn't be deleted, but not of one that is already gone", async () => {
 		server.items = [SENT];
 		saysYes();

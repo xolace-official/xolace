@@ -1,7 +1,7 @@
 import { api } from "@xolace/backend/api";
 import { ERROR_CODES } from "@xolace/backend/shared";
 import { useMutation } from "convex/react";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { Alert } from "react-native";
 import { toast } from "@/components/shared/toast";
 import { announce } from "@/lib/announce";
@@ -68,6 +68,13 @@ export function useEdits(
 		}
 	}, [conversationId, mine, newest]);
 
+	/** As it is now, for a question they answer later. */
+	const connectedNow = useRef(connected);
+	// biome-ignore lint/plugin/no-unreasoned-effect: keeps the connection for the alert's button, which has the values from when it was asked.
+	useEffect(() => {
+		connectedNow.current = connected;
+	}, [connected]);
+
 	/** With what each of them names, or nothing where it can't be asked. */
 	const about = (itemId: ItemId) => {
 		const clerkUserId = ownerOf(mine);
@@ -76,15 +83,16 @@ export function useEdits(
 			: undefined;
 	};
 	const canAsk = () => {
-		if (!connected) {
+		if (!connectedNow.current) {
 			toast(NEEDS_CONNECTION);
 		}
-		return connected;
+		return connectedNow.current;
 	};
 
 	const takeBack = async (itemId: ItemId) => {
 		const message = about(itemId);
-		if (!message) {
+		// Again: Convex would hold it until there is a connection, and lose it if the app closes.
+		if (!(message && canAsk())) {
 			return;
 		}
 		try {
