@@ -188,8 +188,8 @@ export function useThread(
 		},
 		state: {
 			...threadState(status, thread, showing.items, showing.outgoing, now, {
+				hasNewer: showing.hasNewer,
 				offline,
-				older: showing.older,
 			}),
 			connected: canAct,
 			connection: connectionText(reach),

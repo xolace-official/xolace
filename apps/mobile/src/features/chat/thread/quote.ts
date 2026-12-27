@@ -32,15 +32,25 @@ export function quotedOf(
 		: { itemId, mine: original.mine, text: itemText(original, "") };
 }
 
-export function quoteOf(quoted: Quoted, otherName: string): Quote | undefined {
+/** Whose words it quotes, when it says any. */
+function whomIn(quoted: Quoted, otherName: string, me: string) {
+	if (quoted?.mine) {
+		return me;
+	}
+	return quoted?.text ? otherName : undefined;
+}
+
+export function quoteShown(
+	quoted: Quoted,
+	otherName: string
+): Quote | undefined {
 	if (quoted === undefined) {
 		return;
 	}
 	const text = quoted ? quoted.text || COPY.quote.elsewhere : COPY.quote.gone;
-	const name = quoted?.text && !quoted.mine ? otherName : undefined;
 	return {
 		itemId: quoted?.itemId,
-		spoken: COPY.quote.spoken(quoted?.mine ? "you" : name, text),
+		spoken: COPY.quote.spoken(whomIn(quoted, otherName, COPY.quote.you), text),
 		text,
 	};
 }
@@ -65,9 +75,10 @@ export function replyingTo(
 		itemId,
 		known.flatMap((items) => items ?? [])
 	);
-	const name = quoted?.text && !quoted.mine ? otherName : undefined;
 	return {
-		text: quoteOf(quoted, otherName)?.text ?? "",
-		title: COPY.quote.replyingTo(quoted?.mine ? "yourself" : name),
+		text: quoteShown(quoted, otherName)?.text ?? "",
+		title: COPY.quote.replyingTo(
+			whomIn(quoted, otherName, COPY.quote.yourself)
+		),
 	};
 }

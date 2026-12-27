@@ -1010,6 +1010,27 @@ describe("going to what a reply quotes", () => {
 		expect(readThrough()).toEqual(["item-30", "item-31"]);
 	});
 
+	it("goes on down past a help card of theirs, which nothing can be asked for around", () => {
+		server.items = [theirs];
+		const thread = open();
+		listOf(thread, true);
+		go(thread, OLD);
+		const help = card(
+			BESIDE[0],
+			{ kind: "crisis_resources", resources: [] },
+			at(-3, 9, 6)
+		);
+		answers(thread, "item-8", [help, ...BESIDE]);
+		// The server's answer for a card, also to whom it is for.
+		answers(thread, help.itemId, null);
+		act(() => thread.result().actions.loadNewer());
+		thread.rerender("conversation");
+		expect(part(thread).away).toBe(true);
+		answers(thread, "item-9", [theirs, help, ...BESIDE]);
+		expect(textsOf(thread)).toContain("Now is good.");
+		expect(part(thread).away).toBe(true);
+	});
+
 	it("goes from up there to a loaded one without a connection", () => {
 		const { thread } = upThere();
 		phone.offline = true;

@@ -168,7 +168,7 @@ export const COPY = {
 	},
 	/** Under your own message until the other person has it. */
 	onItsWay: { sending: "Sending", waiting: "Waiting to send" },
-	/** Replies, and what they quote. */
+	/** Replies, and what they quote. `whom`: the other person's name, or `you` or `yourself`. */
 	quote: {
 		cancel: "Cancel reply",
 		/** An original from further back than this phone knows, until the reply is sent. */
@@ -182,6 +182,8 @@ export const COPY = {
 		/** Before the reply itself. */
 		spoken: (whom: string | undefined, text: string) =>
 			whom ? `In reply to ${whom}: ${text}` : `In reply to: ${text}`,
+		you: "you",
+		yourself: "yourself",
 	},
 	/** The ticks, to a screen reader. */
 	receipt: { read: "Read", sent: "Sent" },

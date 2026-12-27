@@ -49,9 +49,9 @@ const newest = ({ id }: Place): Place => ({ id: id + 1 });
 
 /** What the timeline shows. `items` newest first. */
 interface Showing {
-	items?: TimelineItem[];
 	/** There are newer ones than `items`. */
-	older: boolean;
+	hasNewer: boolean;
+	items?: TimelineItem[];
 	outgoing: Outgoing[];
 	/** It goes back to the start of the chat. */
 	whole: boolean;
@@ -72,7 +72,7 @@ export function useJump({
 	connected: boolean;
 	/** The server's, undefined while it can't be asked. */
 	conversationId?: Thread["conversationId"];
-	latest: Omit<Showing, "older">;
+	latest: Omit<Showing, "hasNewer">;
 	list: MountedList;
 	/** For `latest`. */
 	loadOlder: () => void;
@@ -132,12 +132,12 @@ export function useJump({
 	const items = around && placed(around.page);
 	const showing: Showing = items
 		? {
+				hasNewer: around.hasNewer,
 				items,
-				older: around.hasNewer,
 				outgoing: [],
 				whole: !around.hasOlder,
 			}
-		: { ...latest, older: false };
+		: { ...latest, hasNewer: false };
 	const has = (id: ItemId, some: TimelineItem[] = []) =>
 		some.some((item) => item.itemId === id);
 	return {
@@ -156,8 +156,10 @@ export function useJump({
 			}
 		},
 		loadNewer: () => {
-			if (now?.hasNewer) {
-				setPlace((before) => ({ ...before, at: now.page[0]?.itemId }));
+			// A card can stand first, and nothing is around one: it has no place of its own.
+			const last = now?.page.find((item) => item.type !== "card");
+			if (now?.hasNewer && last) {
+				setPlace((before) => ({ ...before, at: last.itemId }));
 			}
 		},
 		loadOlder: () => {

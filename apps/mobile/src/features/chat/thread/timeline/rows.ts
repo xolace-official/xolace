@@ -4,7 +4,7 @@ import { itemText, type TimelineItem } from "../../item-text";
 import { type Receipt, receiptsIn } from "../../receipts";
 import { clockTime, daysAgo } from "../../times";
 import type { Outgoing } from "../outgoing";
-import { type Quote, quoteOf } from "../quote";
+import { type Quote, quoteShown } from "../quote";
 import { canSendAgain, reasonText } from "../refusal";
 import { type CardRow, cardRow } from "./card-row";
 
@@ -148,19 +148,19 @@ function opensDay(down: Entry[], index: number): boolean {
 
 /** `items` newest first, as the server pages them; the rows read down, oldest first. */
 export function timelineRows({
+	hasNewer,
 	items,
 	now,
 	offline,
-	older,
 	otherName,
 	outgoing,
 	theirReadOrdinal,
 }: {
+	/** There are newer ones than `items`, so the last of yours here isn't your last. */
+	hasNewer: boolean;
 	items: TimelineItem[];
 	now: Date;
 	offline: boolean;
-	/** There are newer ones than `items`, so the last of yours here isn't your last. */
-	older: boolean;
 	otherName: string;
 	outgoing: Outgoing[];
 	/** How far the other person has read, when receipts tell. */
@@ -174,7 +174,7 @@ export function timelineRows({
 		items.filter(({ itemId }) => !edited.has(itemId)),
 		outgoing
 	);
-	const receiptFor = receiptsIn(older ? [] : items, theirReadOrdinal);
+	const receiptFor = receiptsIn(hasNewer ? [] : items, theirReadOrdinal);
 	return down.flatMap((entry, index) => {
 		const { item, notSent } = entry;
 		const before = down[index - 1];
@@ -198,7 +198,7 @@ export function timelineRows({
 						notSent,
 						onItsWay: onItsWay(entry, offline),
 						place: item.place,
-						quote: quoteOf(item.quote, otherName),
+						quote: quoteShown(item.quote, otherName),
 						receipt: receiptFor(item),
 						text,
 						time: clockTime(item.createdAt),
