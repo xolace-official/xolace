@@ -15,14 +15,19 @@ import { ERROR_CODES } from "../lib/shared";
 import { declineWaiting } from "./answer";
 import { lapseWaiting, requestLapsed } from "./expiry";
 import { openLimitReached } from "./limits";
-import { restChat, say, wakeChat } from "./moves";
-import { getXolacerProfileByProfileId, xolacerAvailable } from "./read";
+import { blockPair, restChat, say, wakeChat } from "./moves";
+import {
+	getXolacerProfileByProfileId,
+	otherIn,
+	xolacerAvailable,
+} from "./read";
 import { canStillTalk, isXolacerNow, NOT_ASKED, refusal } from "./standing";
 
 /**
- * Resting, picking back up and ending a Xolacer chat (`docs/plan/chat-v1.md` §6). Each moves the
- * pair's own row and the conversation in the core together (`moves.ts`), and says so in the
- * timeline. Done twice, the second does nothing, unless the two had come to disagree.
+ * Resting, picking back up, ending and blocking in a Xolacer chat (`docs/plan/chat-v1.md` §5.1,
+ * §6). Each moves the pair's own row and the conversation in the core together (`moves.ts`), and
+ * says so in the timeline. Done twice, the second does nothing, unless the two had come to
+ * disagree.
  */
 
 type Row = Doc<"xolacer_conversations">;
@@ -121,6 +126,32 @@ export const end = mutation({
 			await endConversation(ctx, conversationId, now);
 			await say(ctx, conversationId, "ended", { by, now });
 		}
+		return null;
+	},
+	returns: v.null(),
+});
+
+/**
+ * Either of the two blocks the other, wherever the chat stands (`blockPair`). Nothing Xolace
+ * holds against a person, and no age or approval, keeps them from protecting themself.
+ */
+export const block = mutation({
+	args,
+	handler: async (ctx, { clerkUserId, conversationId }) => {
+		const { profile } = await requireMembership(
+			ctx,
+			conversationId,
+			clerkUserId
+		);
+		const row = await rowOf(ctx, conversationId);
+		if (!row) {
+			throw chatNotFound();
+		}
+		await blockPair(ctx, {
+			blocked: otherIn(row, profile._id),
+			blocker: profile._id,
+			now: Date.now(),
+		});
 		return null;
 	},
 	returns: v.null(),

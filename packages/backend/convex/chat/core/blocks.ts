@@ -1,6 +1,7 @@
 import type { Id } from "../../_generated/dataModel";
-import type { QueryCtx } from "../../_generated/server";
-import type { Membership } from "./conversations";
+import type { MutationCtx, QueryCtx } from "../../_generated/server";
+import { counterpartOf, type Membership } from "./conversations";
+import { stateFor } from "./unread";
 
 type ProfileId = Id<"emotional_profiles">;
 
@@ -42,4 +43,62 @@ export async function blockedWithin(
 		}
 	}
 	return false;
+}
+
+/** Whether this member blocked the other person. Only they may be told. */
+export async function blockedByThem(
+	ctx: QueryCtx,
+	membership: Membership
+): Promise<boolean> {
+	const other = await counterpartOf(ctx, membership);
+	return (
+		other !== null &&
+		(await hasBlocked(ctx, membership.member.profileId, other.profileId))
+	);
+}
+
+/** Records that one blocked the other, which nothing undoes. False when they had already. */
+export async function addBlock(
+	ctx: MutationCtx,
+	{
+		blocked,
+		blocker,
+		now,
+	}: { blocked: ProfileId; blocker: ProfileId; now: number }
+): Promise<boolean> {
+	if (await hasBlocked(ctx, blocker, blocked)) {
+		return false;
+	}
+	await ctx.db.insert("chat_blocks", {
+		blockedProfileId: blocked,
+		blockerProfileId: blocker,
+		createdAt: now,
+	});
+	return true;
+}
+
+/**
+ * Takes a conversation from one of its members: from here on it answers them as it answers
+ * someone who was never in it. The others go on reading.
+ */
+export async function takeAccess(
+	ctx: MutationCtx,
+	conversationId: Id<"chat_conversations">,
+	profileId: ProfileId
+): Promise<void> {
+	const member = await ctx.db
+		.query("chat_members")
+		.withIndex("by_conversation_and_profile", (q) =>
+			q.eq("conversationId", conversationId).eq("profileId", profileId)
+		)
+		.unique();
+	if (!member || member.access === "none") {
+		return;
+	}
+	await ctx.db.patch("chat_members", member._id, { access: "none" });
+	const state = await stateFor(ctx, conversationId, profileId);
+	if (state?.archivedAt !== undefined) {
+		// Left in, it would take a place in a page of their archive and show as a gap there.
+		await ctx.db.patch("chat_states", state._id, { archivedAt: undefined });
+	}
 }

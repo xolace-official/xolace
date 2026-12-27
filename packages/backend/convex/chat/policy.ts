@@ -88,7 +88,9 @@ export async function composerOf(
 	if (sanction) {
 		return sanction;
 	}
-	return (await blockedWithin(ctx, membership))
+	// A block ends the chat, and one that ended says only that: `blocked` would tell of the block.
+	return membership.conversation.status !== "closed" &&
+		(await blockedWithin(ctx, membership))
 		? stopped(ERROR_CODES.chatBlocked)
 		: gateOf(membership);
 }

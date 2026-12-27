@@ -1,11 +1,16 @@
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
+import { addBlock, takeAccess } from "../chat/core/blocks";
 import {
+	endConversation,
 	restConversation,
 	statusOf,
 	wakeConversation,
 } from "../chat/core/lifecycle";
 import { addEvent } from "../chat/core/timeline";
+import { isBlocked } from "../lib/conversationGating";
+import { captureXolacerChat } from "./analytics";
+import { loadPairRows } from "./read";
 
 /**
  * Moves a pair's own row and its conversation in the core together (ADR 0015), for old builds and
@@ -17,7 +22,7 @@ import { addEvent } from "../chat/core/timeline";
 type Row = Doc<"xolacer_conversations">;
 type ConversationId = Id<"chat_conversations">;
 interface Moved {
-	/** Whoever did it. With nobody, it had gone quiet. */
+	/** Whoever did it. With nobody, it had gone quiet, or ended in a way nobody is told of. */
 	by?: Id<"emotional_profiles">;
 	now: number;
 }
@@ -81,5 +86,50 @@ export async function wakeChat(ctx: MutationCtx, row: Row, moved: Moved) {
 	if (conversationId && (await statusOf(ctx, conversationId)) === "resting") {
 		await wakeConversation(ctx, conversationId);
 		await say(ctx, conversationId, "picked_back_up", moved);
+	}
+}
+
+/**
+ * One person blocks the other, for good: every chat the two have ends, both ways round, and a
+ * request waiting in one goes with it. The timeline says it ended and not by whom, and nothing
+ * else is told to anybody. Where the one who blocks is the seeker, the Xolacer loses the chat
+ * too, also one that had ended already.
+ */
+export async function blockPair(
+	ctx: MutationCtx,
+	{
+		blocked,
+		blocker,
+		now,
+	}: Record<"blocked" | "blocker", Id<"emotional_profiles">> & { now: number }
+) {
+	const isNew = await addBlock(ctx, { blocked, blocker, now });
+	const { forward, reverse } = await loadPairRows(ctx, blocker, blocked);
+	for (const row of [forward, reverse]) {
+		if (!row) {
+			continue;
+		}
+		const { conversationId } = row;
+		if (!isBlocked(row.closedReason)) {
+			await ctx.db.patch("xolacer_conversations", row._id, {
+				closedReason: "blocked",
+				status: "closed",
+				...(conversationId && {
+					blockedByProfileId: blocker,
+					requestExpiresAt: undefined,
+					restingReason: undefined,
+				}),
+			});
+		}
+		if (conversationId && (await statusOf(ctx, conversationId)) !== "closed") {
+			await endConversation(ctx, conversationId, now);
+			await say(ctx, conversationId, "ended", { now });
+		}
+	}
+	if (forward?.conversationId) {
+		await takeAccess(ctx, forward.conversationId, blocked);
+	}
+	if (isNew) {
+		await captureXolacerChat(ctx, "chat_blocked", blocker, {});
 	}
 }

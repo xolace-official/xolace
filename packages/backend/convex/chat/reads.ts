@@ -8,6 +8,7 @@ import { mutation, type QueryCtx, query } from "../_generated/server";
 import { queryNowArg, serverNow } from "../lib/queryClock";
 import { memberAvatar } from "../xolacers/read";
 import { archivedIdsOf, archivedPageFor, countArchived } from "./core/archive";
+import { blockedByThem } from "./core/blocks";
 import {
 	conversationIdIn,
 	counterpartOf,
@@ -224,6 +225,7 @@ export const thread = query({
 				theirReadOrdinal: await (await receiptsFor(ctx, profile._id))(
 					membership
 				),
+				...((await blockedByThem(ctx, membership)) && { youBlocked: true }),
 			}
 		);
 	},
@@ -239,6 +241,8 @@ export const thread = query({
 			 * when either person has read receipts off: the app can't tell which.
 			 */
 			theirReadOrdinal: v.optional(v.number()),
+			/** The caller blocked the other person. The other is never told, so never read as a reason. */
+			youBlocked: v.optional(v.boolean()),
 		})
 	),
 });

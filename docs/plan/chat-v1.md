@@ -324,15 +324,16 @@ behaviour in §9.2.
 `thread` returns `composer: { state, reason?, text, until?, hasPlus? }`, worked out on
 each read from status, lock, access, restrictions, bans, blocks and the kind's policy,
 never stored. `text` is server copy, so a v1 build shows a reason it doesn't know. A
-client treats an unknown `state` as `closed` and the conversation as readable.
+client treats an unknown `state` as `closed` and the conversation as readable. Beside it,
+`youBlocked` tells the one who blocked, and only them.
 
 | `state` | When | The app shows |
 |---|---|---|
 | `can_send` | open, unlocked, `read_write`, not restricted | the composer |
 | `resting` | resting | "Pick this back up" (both sides) |
 | `xolacer_full` / `seeker_limit` | a pick-back-up was refused on a limit. The refusal carries the code, the words and, to a seeker at their own limit, `hasPlus`; `thread` goes on saying `resting`, so nobody can watch how full the other is | the server's reason; `seeker_limit` is where a Plus upsell goes later (v1 shows none) |
-| `ended` | closed | "This chat has ended" |
-| `blocked` | a block between the two | as ended, with no reason given about who |
+| `ended` | closed, by a block too | "This chat has ended" |
+| `blocked` | a block between the two in a chat that isn't closed, which a block always closes | as ended, with no reason given about who |
 | `locked` | the moderation lock, on a resting chat too | the lock reason |
 | `restricted` | an active restriction (`until`) | "You can't send messages until …" |
 | `banned` | a ban | chat is gone; the row isn't listed (§5.2) |
@@ -519,12 +520,14 @@ and ADR 0017.
 
 ### 5.1 Blocks
 
-`api.xolacers.block` writes a `chat_blocks` row, ends every conversation the pair holds
-(timeline event `ended` for both; nobody else is told), and, when the seeker blocks the
-Xolacer, sets the Xolacer's `access` to `none`. When the Xolacer blocks, the seeker keeps
-reading. There is no unblock in v1. A block made on a Stream-era chat before the flip
-(no `blockedByProfileId`) carries over as a pair block in both directions, and both keep
-reading, as they do today.
+`api.xolacers.lifecycle.block` writes a `chat_blocks` row, ends every conversation the pair
+holds (timeline event `ended` for both; nobody else is told), and, when the seeker blocks the
+Xolacer, sets the Xolacer's `access` to `none`, in a chat that had already ended too. When the
+Xolacer blocks, the seeker keeps reading. There is no unblock in v1. The event has no actor and
+says so (`unnamed`): an End names the Xolacer, and naming anyone here would tell of the block.
+A block needs no approval, age or good standing. A block made on a Stream-era chat before the
+flip (no `blockedByProfileId`) carries over as a pair block in both directions, and both keep
+reading, as they do today: the row's `closedReason` alone says it, with no `chat_blocks` row.
 
 ### 5.2 Locks, warnings, restrictions, bans
 

@@ -13,7 +13,7 @@ import {
 	conversationOrigin,
 	SUGGESTION_ORIGIN_WINDOW_MS,
 } from "../lib/xolacerSuggestion";
-import { captureRequest } from "./analytics";
+import { captureXolacerChat } from "./analytics";
 import { ensureCamperName, newCamperTag } from "./camperNames";
 import { requestLapsed } from "./expiry";
 import { openLimitReached, pendingLimitReached } from "./limits";
@@ -173,7 +173,7 @@ export async function sendRequest(
 		name = camperName(camperTag);
 		await awardAchievement(ctx, profileId, "asked-for-chat");
 	}
-	await captureRequest(ctx, "xolacer_request_sent", profileId, { origin });
+	await captureXolacerChat(ctx, "xolacer_request_sent", profileId, { origin });
 	await notifyConversation(
 		ctx,
 		"chat_request",

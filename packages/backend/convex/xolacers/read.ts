@@ -51,6 +51,15 @@ export async function countOpen(
 	return open.length;
 }
 
+/** The other person of a pair. */
+export const otherIn = (
+	{
+		userProfileId,
+		xolacerProfileId,
+	}: Pick<Doc<"xolacer_conversations">, "userProfileId" | "xolacerProfileId">,
+	profileId: Id<"emotional_profiles">
+) => (profileId === userProfileId ? xolacerProfileId : userProfileId);
+
 export async function loadPairRows(
 	ctx: QueryCtx,
 	userProfileId: Id<"emotional_profiles">,

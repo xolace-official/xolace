@@ -21,7 +21,7 @@ vi.mock("../../posthog", () => posthogMock());
 
 type Chat = Awaited<ReturnType<typeof openChat>>;
 
-const { end, pickBackUp, rest } = api.xolacers.lifecycle;
+const { block, end, pickBackUp, rest } = api.xolacers.lifecycle;
 const pass = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 
 beforeEach(() => {
@@ -80,6 +80,7 @@ const HOW = [
 		"The chat went to rest before this could be sent.",
 	],
 	["ended", end, "ended", "The chat ended before this could be sent."],
+	["was blocked", block, "ended", "The chat ended before this could be sent."],
 ] as const;
 
 /** Each way a message is let through while the chat is open. */
@@ -210,4 +211,40 @@ it("goes out when the chat is picked back up before it is decided on", async () 
 	await stop(chat, pickBackUp);
 	await pass(NEVER);
 	expect(await messagesFor(chat.xolacer, chat)).toHaveLength(1);
+});
+
+it("doesn't bring back a chat that the seeker had archived, once its Xolacer blocked them", async () => {
+	const chat = await openChat();
+	await send(chat.xolacer, chat, "Hold on");
+	await chat.seeker.t.mutation(api.chat.states.archive, {
+		conversationId: chat.conversationId,
+	});
+	await stop(chat, block);
+	await pass(NEVER);
+	expect(await chat.seeker.t.query(api.chat.reads.inbox, {})).toEqual([]);
+	expect(
+		await chat.seeker.t.query(api.chat.reads.archivedCount, {})
+	).toMatchObject({ count: 1 });
+});
+
+describe("a crisis, once the seeker blocked the Xolacer", () => {
+	it.each(["seeker", "xolacer"] as const)(
+		"still reaches staff from the %s's words",
+		async (side) => {
+			openai.decisions.answers = { crisis: 0.93, self_harm: 0.9 };
+			const chat = await openChat();
+			await send(chat[side], chat, "It's tonight");
+			await chat.seeker.t.mutation(block, {
+				conversationId: chat.conversationId,
+			});
+			await pass(NEVER);
+			expect(
+				await chat.root.run((ctx) =>
+					ctx.db.query("escalation_events").collect()
+				)
+			).toMatchObject([
+				{ emotionalProfileId: chat[side].profileId, source: "chat" },
+			]);
+		}
+	);
 });

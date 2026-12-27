@@ -85,6 +85,8 @@ export const itemViewValidator = v.object({
 			kind: timelineEventKindValidator,
 			/** Nobody did it: a chat that rests for having gone quiet. */
 			quiet: v.optional(v.boolean()),
+			/** It ended, and nobody is told by whom: one of the two blocked the other. */
+			unnamed: v.optional(v.boolean()),
 		})
 	),
 	/** What to show for an item or part this build doesn't know. */
@@ -153,6 +155,15 @@ const quoteView = (
 	text: startOf(textOf(original)),
 });
 
+const eventView = ({
+	actorProfileId,
+	kind,
+}: NonNullable<Doc<"chat_items">["event"]>) => ({
+	kind,
+	quiet: (kind === "rested" && !actorProfileId) || undefined,
+	unnamed: (kind === "ended" && !actorProfileId) || undefined,
+});
+
 /** Never a message's own field: an older server filled it, and an edit doesn't change it. */
 const fallbackOf = (item: Doc<"chat_items">) =>
 	(item.type === "message" ? undefined : item.fallbackText) ?? textOf(item);
@@ -193,12 +204,7 @@ export function itemView(
 					}
 				: undefined,
 		edited: (item.editedAt !== undefined && !removed) || undefined,
-		event: item.event && {
-			kind: item.event.kind,
-			quiet:
-				(item.event.kind === "rested" && !item.event.actorProfileId) ||
-				undefined,
-		},
+		event: item.event && eventView(item.event),
 		fallbackText: removed ? REMOVED[removed] : fallbackOf(item),
 		itemId: item._id,
 		mine,
