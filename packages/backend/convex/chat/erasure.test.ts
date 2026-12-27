@@ -4,6 +4,7 @@ import { api, internal } from "../_generated/api";
 import { becomeXolacer, openChat } from "../test/fixtures.helpers";
 import { asNewUser, type SeededUser } from "../test/harness.helpers";
 import { aggregatesMock, rateLimiterMock } from "../test/mocks.helpers";
+import { FAIL_OPEN_AFTER_MS } from "./moderation/ask";
 
 vi.mock("../lib/aggregates", () => aggregatesMock());
 vi.mock("../lib/rateLimits", () => rateLimiterMock());
@@ -115,7 +116,10 @@ describe("deleting an account", () => {
 					itemId,
 					text,
 				});
-				await vi.advanceTimersByTimeAsync(text === "Changed" ? 1000 : 0);
+				// No model answers here, so it is let through as the time is up.
+				await vi.advanceTimersByTimeAsync(
+					text === "Changed" ? FAIL_OPEN_AFTER_MS : 0
+				);
 			}
 			await who.t.mutation(api.chat.messages.react, {
 				conversationId: id,
@@ -123,6 +127,24 @@ describe("deleting an account", () => {
 				itemId,
 			});
 		}
+
+		// Or a table could be left behind, and nothing here would tell.
+		const empty = await root.run(async (ctx) => {
+			const none: string[] = [];
+			for (const table of TABLES) {
+				const rows = await ctx.db.query(table).collect();
+				const theirs = rows.some(
+					(row) =>
+						("conversationId" in row ? row.conversationId : row._id) ===
+						conversationId
+				);
+				if (!theirs) {
+					none.push(table);
+				}
+			}
+			return none;
+		});
+		expect(empty).toEqual([]);
 
 		await deleteAccount(seeker);
 
