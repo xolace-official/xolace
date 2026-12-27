@@ -7,7 +7,7 @@ const SETTLE_MS = 400;
 /**
  * Which rows rise in: those above `settledPlace`, at the end of the thread. Yours calls `onMine`,
  * and keeps its id as the server's place replaces its own, so it lands once. `away`: what comes
- * at the end is only further down, so nothing lands.
+ * at the end is only further down, so nothing lands, and back at the newest only what came since.
  */
 export function useLanding(
 	rows: TimelineRow[],
@@ -26,12 +26,7 @@ export function useLanding(
 	});
 	// biome-ignore lint/plugin/no-unreasoned-effect: a native scroll and a timer when the server's list gains a message.
 	useEffect(() => {
-		if (place === settledPlace) {
-			return;
-		}
-		if (away) {
-			landedId.current = id;
-			setSettledPlace(place);
+		if (away || place === settledPlace) {
 			return;
 		}
 		if (place > settledPlace && id !== landedId.current) {
