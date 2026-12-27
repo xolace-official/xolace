@@ -8,10 +8,12 @@ import { type Offers, offersOf, stillOffers } from "./offers";
 export interface Pointer {
 	/** What it is on. */
 	hover: SharedValue<Spot | null>;
-	/** Where the open menu is. */
+	/** The open menu, from `aroundBubble`. */
 	layout: SharedValue<MenuLayout | null>;
 	/** What it was on as it let go. */
 	picked: SharedValue<Spot | null>;
+	/** Where its bubble is on the screen, also on its way. */
+	top: SharedValue<number>;
 }
 
 interface Held {
@@ -51,6 +53,7 @@ export function useMessageMenu(
 	const hover = useSharedValue<Spot | null>(null);
 	const layout = useSharedValue<MenuLayout | null>(null);
 	const picked = useSharedValue<Spot | null>(null);
+	const top = useSharedValue(0);
 	const row = held && rows.find(({ id }) => id === held.id);
 	const menu: OpenMenu | null =
 		held &&
@@ -61,6 +64,9 @@ export function useMessageMenu(
 	if (held && !menu) {
 		setHeld(null);
 	}
-	const hold: Hold = { open: setHeld, pointer: { hover, layout, picked } };
+	const hold: Hold = {
+		open: setHeld,
+		pointer: { hover, layout, picked, top },
+	};
 	return { close: () => setHeld(null), hold, menu };
 }

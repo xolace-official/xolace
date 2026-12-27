@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
 import { scheduleOnRN } from "react-native-worklets";
 import { playTextureSelect } from "@/lib/haptics";
-import { sameSpot, spotAt } from "./menu-layout";
+import { sameSpot, spotOnMoving } from "./menu-layout";
 import type { Pointer } from "./use-message-menu";
 
 const HOLD_MS = 260;
@@ -17,7 +17,7 @@ export function HoldTarget({
 	children,
 	enabled,
 	onHold,
-	pointer: { hover, layout, picked },
+	pointer: { hover, layout, picked, top },
 }: {
 	children: ReactNode;
 	enabled: boolean;
@@ -44,7 +44,7 @@ export function HoldTarget({
 			if (!(menu && (was || slides))) {
 				return;
 			}
-			const spot = spotAt(menu, e.absoluteX, e.absoluteY);
+			const spot = spotOnMoving(menu, top.get(), e.absoluteX, e.absoluteY);
 			if (sameSpot(spot, was)) {
 				return;
 			}

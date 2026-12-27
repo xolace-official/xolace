@@ -90,9 +90,11 @@ export function menuLayout({
 	const floor = screen.height - bottom - MARGIN;
 	const above = reacts ? STRIP_HEIGHT + GAP : 0;
 	const room = floor - ceiling - above - GAP;
-	const panelHeight = picking
-		? Math.min(GRID.height, room - Math.min(LEAST, frame.height))
-		: actions * rowHeight + PANEL_PAD * 2;
+	// The rows scroll in what there is for them, as the grid does.
+	const panelHeight = Math.min(
+		picking ? GRID.height : actions * rowHeight + PANEL_PAD * 2,
+		room - Math.min(LEAST, frame.height)
+	);
 	const height = Math.min(frame.height, room - panelHeight);
 	const lowest = floor - panelHeight - GAP - height;
 	const y = Math.max(ceiling + above, Math.min(frame.y, lowest));
@@ -184,6 +186,17 @@ export function spotAt(
 	return rows > 0 && isIn(panel, x, y)
 		? { index: nth(y - panel.y - PANEL_PAD, rowHeight, rows), zone: "panel" }
 		: null;
+}
+
+/** `spotAt` for a menu from `aroundBubble`, whose bubble is at `top` on the screen for now. */
+export function spotOnMoving(
+	menu: MenuLayout,
+	top: number,
+	x: number,
+	y: number
+): Spot | null {
+	"worklet";
+	return spotAt(menu, x, y - top + BUBBLE_TOP);
 }
 
 export function sameSpot(one: Spot | null, other: Spot | null): boolean {

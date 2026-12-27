@@ -1,4 +1,4 @@
-import { Pressable, type ViewInstance } from "react-native";
+import { Pressable, ScrollView, type ViewInstance } from "react-native";
 import Animated, {
 	type SharedValue,
 	useAnimatedStyle,
@@ -56,7 +56,6 @@ export function Panel({
 			style={{
 				height,
 				left: x,
-				paddingVertical: picking ? 0 : PANEL_PAD,
 				top: y,
 				width,
 			}}
@@ -66,17 +65,25 @@ export function Panel({
 			{picking ? (
 				<EmojiGrid onPick={onPick} radius={PANEL_RADIUS} width={width} />
 			) : (
-				actions.map((action, index) => (
-					<Row
-						action={action}
-						height={rowHeight}
-						hover={hover}
-						index={index}
-						key={action}
-						onPress={() => onAct(action)}
-						ref={index === 0 ? first : undefined}
-					/>
-				))
+				// Scrolls only where large text and the keyboard leave no room for every row.
+				<ScrollView
+					alwaysBounceVertical={false}
+					className="rounded-card"
+					contentContainerStyle={{ paddingVertical: PANEL_PAD }}
+					keyboardShouldPersistTaps="always"
+				>
+					{actions.map((action, index) => (
+						<Row
+							action={action}
+							height={rowHeight}
+							hover={hover}
+							index={index}
+							key={action}
+							onPress={() => onAct(action)}
+							ref={index === 0 ? first : undefined}
+						/>
+					))}
+				</ScrollView>
 			)}
 		</Animated.View>
 	);

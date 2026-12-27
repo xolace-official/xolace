@@ -51,7 +51,7 @@ export function MessageMenu({
 	menu: { frame, offers, row },
 	onAct,
 	onClose,
-	pointer: { hover, layout: shown, picked },
+	pointer: { hover, layout: shown, picked, top },
 }: {
 	menu: OpenMenu;
 	onAct: (action: Action, row: MessageRow) => void;
@@ -89,10 +89,10 @@ export function MessageMenu({
 	});
 	const { bubble } = layout;
 	const parts = aroundBubble(layout);
-	// biome-ignore lint/plugin/no-unreasoned-effect: tells the held finger, on the UI thread, where things are.
+	// biome-ignore lint/plugin/no-unreasoned-effect: tells the held finger, on the UI thread, what is where around the message.
 	useEffect(() => {
-		shown.set(layout);
-	}, [layout, shown]);
+		shown.set(parts);
+	}, [parts, shown]);
 	// biome-ignore lint/plugin/no-unreasoned-effect: the finger has no menu to slide over once this has gone.
 	useEffect(() => () => shown.set(null), [shown]);
 
@@ -142,6 +142,10 @@ export function MessageMenu({
 	useEffect(() => {
 		y.set(reduced ? bubble.y : spring("settle", bubble.y, reduced));
 	}, [bubble.y, reduced, y]);
+	useAnimatedReaction(
+		() => y.get(),
+		(now) => top.set(now)
+	);
 	const slides = useAnimatedStyle(() => ({
 		transform: [{ translateY: y.get() - BUBBLE_TOP }],
 	}));

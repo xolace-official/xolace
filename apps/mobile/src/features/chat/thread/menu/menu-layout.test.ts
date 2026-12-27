@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { type Asked, menuLayout, sixWith, spotAt } from "./menu-layout";
+import {
+	type Asked,
+	aroundBubble,
+	menuLayout,
+	sixWith,
+	spotAt,
+	spotOnMoving,
+} from "./menu-layout";
 
 /** An iPhone 17, with a message of yours halfway down. */
 const HALFWAY: Asked = {
@@ -45,6 +52,16 @@ describe("where the menu goes", () => {
 			"a phone 320 points wide",
 			{
 				frame: { height: 60, width: 250, x: 54, y: 300 },
+				screen: { height: 568, width: 320 },
+				top: 20,
+			},
+		],
+		[
+			"a phone 320 points wide, with large text, over the keyboard",
+			{
+				bottom: 336,
+				frame: { height: 60, width: 250, x: 54, y: 150 },
+				rowHeight: 65.2,
 				screen: { height: 568, width: 320 },
 				top: 20,
 			},
@@ -106,6 +123,17 @@ describe("what the finger is on", () => {
 		["the second row", panel.x + 20, panel.y + 70, { index: 1, zone: "panel" }],
 	] as const)("%s", (_, x, y, spot) => {
 		expect(spotAt(layout, x, y)).toEqual(spot);
+	});
+
+	it("is what shows there while the menu is still on its way up", () => {
+		const low = menuLayout({
+			...HALFWAY,
+			frame: { ...HALFWAY.frame, y: 760 },
+		});
+		expect(low.bubble.y).toBeLessThan(700);
+		// The strip shows from 678 to 730 now, where the panel is going to be.
+		expect(spotAt(low, 230, 728)?.zone).toBe("panel");
+		expect(spotOnMoving(aroundBubble(low), 740, 230, 728)?.zone).toBe("strip");
 	});
 
 	it("is on nothing over the message, or away from it all", () => {
