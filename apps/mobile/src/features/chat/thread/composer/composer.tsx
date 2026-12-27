@@ -62,7 +62,7 @@ export function Composer({
 				}}
 				style={{ paddingBottom: rest }}
 			>
-				<Fade />
+				<Fade underText={editing || replyingTo !== undefined} />
 				{editing ? <EditingBar onCancel={cancelEdit} /> : null}
 				{replyingTo ? (
 					<ReplyingBar onCancel={cancelReply} to={replyingTo} />
