@@ -504,6 +504,20 @@ describe("the stored count", () => {
 		});
 	});
 
+	it("keeps one they put back after reading what was left as it ended", async () => {
+		const chat = await openChat();
+		const { seeker, xolacer } = chat;
+		const last = await say(xolacer, chat);
+		await end(chat);
+		await markRead(seeker, chat, last);
+		expect(await rowFor(seeker, chat)).toMatchObject({ markedUnread: false });
+		await seeker.t.mutation(api.chat.reads.markUnread, {
+			conversationId: chat.conversationId,
+		});
+		await reopen(chat);
+		expect(await rowFor(seeker, chat)).toMatchObject({ markedUnread: true });
+	});
+
 	it("has no dot left over once reopened, with what was unread counted or gone", async () => {
 		const chat = await openChat();
 		const { seeker, xolacer } = chat;

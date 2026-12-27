@@ -45,10 +45,8 @@ export async function closeWaiting(
 }
 
 /** The Xolacer has said no to what was asked last. A row that rests again keeps only when. */
-export const wasDeclined = ({ declinedAt, requestedAt, status }: Chat) =>
-	status !== "requested" &&
-	declinedAt !== undefined &&
-	declinedAt >= requestedAt;
+export const wasDeclined = ({ declinedAt, requestedAt }: Chat) =>
+	declinedAt !== undefined && declinedAt >= requestedAt;
 
 /** The Xolacer's no to a request that is waiting. Who may say it is the caller's to check. */
 export async function declineWaiting(ctx: MutationCtx, chat: Chat) {

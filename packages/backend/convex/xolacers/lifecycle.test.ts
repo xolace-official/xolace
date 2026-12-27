@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Doc } from "../_generated/dataModel";
 import { blockMessage } from "../chat/core/delivery";
-import { givePrivateCard, writeMessage } from "../chat/core/timeline";
+import { addEvent, givePrivateCard, writeMessage } from "../chat/core/timeline";
 import {
 	allScheduledCalls,
 	becomeXolacer,
@@ -97,6 +97,7 @@ const standing = ({ conversationId, requestId, root }: Chat) =>
 		return {
 			closedReason: row?.closedReason,
 			core: core?.status,
+			expires: row?.requestExpiresAt,
 			reason: row?.restingReason,
 			row: row?.status,
 		};
@@ -216,6 +217,16 @@ describe("only the Xolacer", () => {
 		const stranger = await asNewUser(3, chat.root);
 		await expectCode(() => act(stranger, what, chat), "chat_not_found");
 		expect(await standing(chat)).toMatchObject({ core: "open", row: "open" });
+	});
+
+	it("does any of it to a Xolacer chat alone", async () => {
+		const chat = await opened();
+		await chat.root.run((ctx) =>
+			ctx.db.delete("xolacer_conversations", chat.requestId)
+		);
+		for (const what of [rest, pickBackUp, end]) {
+			await expectCode(() => act(chat.xolacer, what, chat), "chat_not_found");
+		}
 	});
 
 	it.each<[string, (chat: Chat) => Promise<unknown>]>([
@@ -345,6 +356,19 @@ describe("picking a chat back up", () => {
 		}
 	);
 
+	it.each([
+		["seeker", "seeker_limit"],
+		["xolacer", "xolacer_full"],
+	] as const)(
+		"with both at their limit, tells the %s of their own",
+		async (caller, code) => {
+			const chat = await rested();
+			await openMore(chat, chat.seeker, "userProfileId", 3);
+			await openMore(chat, chat.xolacer, "xolacerProfileId", 8);
+			await expectCode(() => act(chat[caller], pickBackUp, chat), code);
+		}
+	);
+
 	it("tells a seeker at their own limit whether they have Plus", async () => {
 		h.plus = true;
 		const chat = await rested();
@@ -394,6 +418,12 @@ describe("picking a chat back up", () => {
 		],
 		["the seeker is a minor", "seeker", (c) => bornIn2012(c), "age_restricted"],
 		[
+			"the seeker's age isn't known",
+			"seeker",
+			(c) => forgetAge(c),
+			"age_required",
+		],
+		[
 			"the seeker was banned",
 			"xolacer",
 			(c) => sanction(c.seeker, "ban"),
@@ -424,6 +454,13 @@ describe("picking a chat back up", () => {
 		});
 	});
 
+	it("leaves nothing of a request that got no yes before it could rest again", async () => {
+		const chat = await rested();
+		await change(chat, { closedReason: "expired", status: "closed" });
+		await act(chat.seeker, pickBackUp, chat);
+		expect(await standing(chat)).toEqual({ core: "open", row: "open" });
+	});
+
 	it("is a paused Xolacer's own to do", async () => {
 		const chat = await rested();
 		await pause(chat.root, chat.xolacer);
@@ -438,6 +475,12 @@ const bornIn2012 = ({ root }: Chat) =>
 			await ctx.db.patch("age_declarations", _id, {
 				dateOfBirth: "2012-05-01",
 			});
+		}
+	});
+const forgetAge = ({ root }: Chat) =>
+	root.run(async (ctx) => {
+		for (const { _id } of await ctx.db.query("age_declarations").collect()) {
+			await ctx.db.delete("age_declarations", _id);
 		}
 	});
 const lock = ({ conversationId, root }: Chat) =>
@@ -531,12 +574,28 @@ describe("asking again in a chat that rests", () => {
 		expect((await pushesIn(chat)).at(-1)).toBe(push);
 	});
 
+	it("opens it once the Xolacer accepts, with no reason to rest left over", async () => {
+		const chat = await askedAgain();
+		await chat.xolacer.t.mutation(accept, { requestId: chat.requestId });
+		expect(await standing(chat)).toEqual({ core: "open", row: "open" });
+	});
+
 	it("said no to twice, is told of once", async () => {
 		const chat = await askedAgain();
 		await sayNo(chat);
 		await sayNo(chat);
 		const pushes = await pushesIn(chat);
 		expect(pushes.filter((type) => type === "chat_declined")).toHaveLength(1);
+	});
+
+	it("can't be said no to once it has lapsed, whatever was said before", async () => {
+		const chat = await askedAgain();
+		await sayNo(chat);
+		vi.setSystemTime(NOW + DAY);
+		await ask(chat);
+		vi.setSystemTime(NOW + 5 * DAY);
+		await chat.root.mutation(internal.xolacers.expiry.sweep, {});
+		await expectCode(() => sayNo(chat), "chat_request_gone");
 	});
 
 	it("and declined, has the seeker wait 24 hours, however they try, but never the Xolacer", async () => {
@@ -598,6 +657,7 @@ describe("asking again in a chat that rests", () => {
 		await act(chat[side], what, chat);
 		expect(await waitingFor(chat)).toEqual([]);
 		expect(await standing(chat)).toMatchObject(stands);
+		expect((await standing(chat)).expires).toBeUndefined();
 		// Nor does it lapse later, out of nowhere.
 		const pushes = await pushesIn(chat);
 		await lapse(chat);
@@ -703,6 +763,14 @@ describe("the quiet sweep", () => {
 		expect(await standing(chat)).toMatchObject({ core: "resting" });
 	});
 
+	it("leaves one whose row is closed already", async () => {
+		const chat = await opened();
+		await change(chat, { closedReason: "blocked", status: "closed" });
+		vi.setSystemTime(NOW + 20 * DAY);
+		await sweep(chat);
+		expect(await standing(chat)).toMatchObject({ core: "open", row: "closed" });
+	});
+
 	it("reaches one behind any number that it leaves open", async () => {
 		const chat = await opened();
 		const { conversationId, root } = chat;
@@ -722,10 +790,16 @@ describe("the quiet sweep", () => {
 		});
 		vi.setSystemTime(NOW + 14 * DAY);
 		await sweep(chat);
+		vi.setSystemTime(NOW + 14 * DAY + HOUR);
 		// What is left it asks for itself.
 		await vi.waitFor(async () =>
 			expect(await standing(chat)).toMatchObject({ core: "resting" })
 		);
+		const later = (await allScheduledCalls(root)).filter(({ name }) =>
+			name.endsWith("quiet:sweep")
+		);
+		// It goes on in the same list, not one that has grown meanwhile.
+		expect(later.map(({ args }) => args.from.before)).toEqual([NOW, NOW]);
 	});
 });
 
@@ -813,6 +887,37 @@ describe.each([
 		}
 	});
 
+	it("goes back to the event when what wasn't sent is deleted, or was said before", async () => {
+		const chat = await opened();
+		const { conversationId, seeker } = chat;
+		const { itemId } = await say(seeker, chat, "Not this");
+		await chat.root.run((ctx) =>
+			ctx.db.patch("chat_items", itemId, {
+				blockReason: "threat",
+				state: "blocked",
+			})
+		);
+		await act(chat.xolacer, what, chat);
+		expect((await rowFor(seeker, chat))?.lastItem?.itemId).toBe(itemId);
+		await seeker.t.mutation(api.chat.messages.remove, {
+			conversationId,
+			itemId,
+		});
+		expect((await rowFor(seeker, chat))?.lastItem?.type).toBe("event");
+
+		const other = await opened();
+		const first = await say(other.seeker, other, "Not this");
+		await other.root.run((ctx) =>
+			ctx.db.patch("chat_items", first.itemId, {
+				blockReason: "threat",
+				state: "blocked",
+			})
+		);
+		await say(other.seeker, other, "This");
+		await act(other.xolacer, what, other);
+		expect((await rowFor(other.seeker, other))?.lastItem?.type).toBe("event");
+	});
+
 	it("what is unread stays, and only a resting one is on the badge", async () => {
 		const chat = await stopped();
 		const isResting = code === "resting";
@@ -825,4 +930,17 @@ describe.each([
 			unread: isResting ? 1 : 0,
 		});
 	});
+});
+
+it("calls only a chat that rests quiet when nobody did it", async () => {
+	const chat = await opened();
+	await chat.root.run((ctx) =>
+		addEvent(ctx, {
+			conversationId: chat.conversationId,
+			event: { kind: "ended" },
+			fallbackText: "This chat has ended",
+			now: Date.now(),
+		})
+	);
+	expect((await eventsFor(chat.seeker, chat)).at(-1)?.quiet).toBeUndefined();
 });

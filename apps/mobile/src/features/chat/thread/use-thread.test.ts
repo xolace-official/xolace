@@ -45,6 +45,7 @@ const server = vi.hoisted(() => ({
 	live: true,
 	loadMore: vi.fn(),
 	own: { archived: false } as object,
+	role: "seeker",
 	status: "Exhausted",
 	typing: null as object | null,
 }));
@@ -120,7 +121,7 @@ vi.mock("convex/react", () => ({
 			badge: { unread: server.elsewhere + (args?.except ? 0 : 7) },
 			get: server.own,
 			status: { live: server.live },
-			thread: { ...THREAD, composer: server.composer },
+			thread: { ...THREAD, composer: server.composer, role: server.role },
 		};
 		return sameAnswer(`${name} ${args?.except ?? args?.itemId}`, all[name]);
 	},
@@ -291,6 +292,7 @@ beforeEach(async () => {
 	server.own = { archived: false };
 	server.live = true;
 	server.composer = { state: "can_send" };
+	server.role = "seeker";
 	server.status = "Exhausted";
 	server.items = [message(3, false, "Now is good.")];
 	({ useThread } = await import("./use-thread"));
@@ -1288,6 +1290,40 @@ describe("a chat that rests or ends while they have it open", () => {
 		change(thread, RESTING);
 		change(thread, { state: "can_send" });
 		expect(thread.result().actions.draft().own).toBe("I was going to");
+	});
+
+	it("is nobody's to pick up once they have signed out, and says nothing after", async () => {
+		const thread = openResting();
+		let fail: (error: Error) => void = () => undefined;
+		phone.acted.mockReturnValueOnce(
+			new Promise((_, reject) => {
+				fail = reject;
+			})
+		);
+		await pickUp(thread);
+		await start(() => followChatOwner(null));
+		await start(() => fail(new ConvexError(FULL)));
+		expect(phone.announce).not.toHaveBeenCalled();
+		await pickUp(thread);
+		expect(phone.acted).toHaveBeenCalledTimes(1);
+	});
+
+	it("gives its Xolacer Rest and End in the menu, and no one else", () => {
+		expect(open().result().state.own?.stops).toEqual([]);
+		server.role = "xolacer";
+		expect(open().result().state.own?.stops).toEqual(["rest", "end"]);
+	});
+
+	it("doesn't blame the connection when the server says no to resting", async () => {
+		const thread = open();
+		refuse({ code: "ended" });
+		await choose(thread, "rest");
+		expect(phone.toast.mock.lastCall?.[1].description).toBeUndefined();
+		phone.acted.mockRejectedValueOnce(new Error("lost"));
+		await choose(thread, "rest");
+		expect(phone.toast.mock.lastCall?.[1].description).toBe(
+			"Check your connection and try again."
+		);
 	});
 
 	it("rests without asking, and ends only after they say so", async () => {

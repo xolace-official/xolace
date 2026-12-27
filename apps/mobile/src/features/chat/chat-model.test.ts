@@ -395,6 +395,30 @@ describe("a chat that rests, comes back and ends", () => {
 		]);
 	});
 
+	it("offers it under nothing that was stopped for another reason", () => {
+		const [last, ...before] = MESSAGES;
+		const state = threadState(
+			LIVE,
+			{ ...THREAD, composer: { state: "resting" } },
+			[
+				{
+					...(last as TimelineItem),
+					blocked: { reason: "threat", text: "This looks like a threat." },
+					mine: true,
+					state: "blocked",
+				},
+				...before,
+			],
+			LEFT_RESTING.map((out) => ({
+				...out,
+				refusal: { reason: "locked" as const },
+			})),
+			NOW
+		);
+		const rows = state.phase === "ready" ? messagesOf(state.rows) : [];
+		expect(rows.slice(-2).map(({ pickUp }) => pickUp)).toEqual([false, false]);
+	});
+
 	it("lets the waiting one be sent once it is picked back up", () => {
 		expect(stoppedIn({ state: "can_send" }).at(-1)).toEqual({
 			again: true,
