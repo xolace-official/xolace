@@ -30,10 +30,6 @@ describe("the requests waiting", () => {
 		]);
 	});
 
-	it("has none until the server answers", () => {
-		expect(requestsWaiting(undefined, 0)).toEqual([]);
-	});
-
 	it.each([
 		{ ms: 47.9 * 60 * MINUTE, text: "Expires in 47 h" },
 		{ ms: 60 * MINUTE, text: "Expires in 1 h" },

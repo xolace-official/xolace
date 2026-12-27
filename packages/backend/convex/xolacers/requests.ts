@@ -7,6 +7,7 @@ import { requireChat } from "../chat/live";
 import { isBanned } from "../chat/moderation/restrictions";
 import { requireNoSanction } from "../chat/policy";
 import { camperName, camperTagOf } from "../lib/camperTag";
+import { queryNowArg, serverNow } from "../lib/queryClock";
 import { ERROR_CODES, type ErrorCode } from "../lib/shared";
 import { captureRequestAccepted, declineWaiting } from "./answer";
 import {
@@ -136,10 +137,7 @@ async function canBeAnswered(
 const waitingFields = {
 	avatarUrl: v.optional(v.string()),
 	name: v.string(),
-	/**
-	 * When it lapses. It can still be here once that has passed, until the sweep: a query can't
-	 * read the clock. The phone only shows how long is left, and `accept` has the last word.
-	 */
+	/** When it lapses: the phone shows how long is left. */
 	requestExpiresAt: v.number(),
 	requestedAt: v.number(),
 	requestId: v.id("xolacer_conversations"),
@@ -159,14 +157,18 @@ const outgoingValidator = v.object({
 /** The most requests shown to a Xolacer at once. More come up as these are answered. */
 const MOST_INCOMING = 100;
 
-async function incomingFor(ctx: QueryCtx, xolacerProfileId: ProfileId) {
+async function incomingFor(
+	ctx: QueryCtx,
+	xolacerProfileId: ProfileId,
+	now: number
+) {
 	const incoming: Infer<typeof incomingValidator>[] = [];
 	for await (const row of ctx.db
 		.query("xolacer_conversations")
 		.withIndex("by_xolacer_and_status_and_requestExpiresAt", (q) =>
 			q.eq("xolacerProfileId", xolacerProfileId).eq("status", "requested")
 		)) {
-		if (await canBeAnswered(ctx, row)) {
+		if (!requestLapsed(row, now) && (await canBeAnswered(ctx, row))) {
 			incoming.push({
 				avatarUrl: await catalogAvatar(ctx, row.userProfileId),
 				name: camperName(camperTagOf(row)),
@@ -185,13 +187,20 @@ async function incomingFor(ctx: QueryCtx, xolacerProfileId: ProfileId) {
 	return incoming.sort((a, b) => a.requestExpiresAt - b.requestExpiresAt);
 }
 
-async function outgoingFrom(ctx: QueryCtx, userProfileId: ProfileId) {
+async function outgoingFrom(
+	ctx: QueryCtx,
+	userProfileId: ProfileId,
+	now: number
+) {
 	const outgoing: Infer<typeof outgoingValidator>[] = [];
 	for await (const row of ctx.db
 		.query("xolacer_conversations")
 		.withIndex("by_user_and_status", (q) =>
 			q.eq("userProfileId", userProfileId).eq("status", "requested")
 		)) {
+		if (requestLapsed(row, now)) {
+			continue;
+		}
 		const xolacer = await getXolacerProfileByProfileId(
 			ctx,
 			row.xolacerProfileId
@@ -208,14 +217,18 @@ async function outgoingFrom(ctx: QueryCtx, userProfileId: ProfileId) {
 	return outgoing;
 }
 
-/** The requests waiting: to the caller as a Xolacer, the first to lapse first, and from them. */
+/**
+ * The requests waiting: to the caller as a Xolacer, the first to lapse first, and from them. One
+ * that has lapsed is in neither, swept or not, by the server's clock. `now` only runs it again.
+ */
 export const requests = query({
-	args: {},
+	args: { now: queryNowArg },
 	handler: async (ctx) => {
 		const { profile, user } = await requireChat(ctx);
+		const now = serverNow();
 		return {
-			incoming: user.isXolacer ? await incomingFor(ctx, profile._id) : [],
-			outgoing: await outgoingFrom(ctx, profile._id),
+			incoming: user.isXolacer ? await incomingFor(ctx, profile._id, now) : [],
+			outgoing: await outgoingFrom(ctx, profile._id, now),
 		};
 	},
 	returns: v.object({

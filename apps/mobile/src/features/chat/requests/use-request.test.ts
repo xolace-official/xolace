@@ -179,11 +179,39 @@ describe("a request that goes away", () => {
 		expect(phone.went).toHaveLength(1);
 	});
 
-	it("is gone as the server lets it lapse under their eyes", async () => {
-		phone.minute = SOON.requestExpiresAt;
-		const card = await openCard();
+	it("is gone within the minute it lapses, from the card and the list, swept or not", async () => {
+		const app = await launch(ME);
+		const card = await app.openRequest(SOON.requestId);
+		const list = await app.inConnect();
+		const minuteTurns = (at: number) => {
+			vi.setSystemTime(at);
+			phone.minute = at;
+			card.rerender(null);
+			list.rerender(null);
+			return list.result().state.requests.map(({ id }) => id);
+		};
+		expect(minuteTurns(SOON.requestExpiresAt - 1)).toEqual(["first", "second"]);
 		expect(card.result().state.phase).toBe("ready");
-		server.requests = [];
+		expect(minuteTurns(SOON.requestExpiresAt)).toEqual(["second"]);
+		expect(card.result().state.phase).toBe("gone");
+		expect(minuteTurns(LATER.requestExpiresAt)).toEqual([]);
+	});
+
+	it("stays as it was while the next minute's answer is on its way", async () => {
+		const app = await launch(ME);
+		const card = await app.openRequest(SOON.requestId);
+		const list = await app.inConnect();
+		server.online = false;
+		phone.minute += 60_000;
+		card.rerender(null);
+		list.rerender(null);
+		expect(card.result().state.phase).toBe("ready");
+		expect(list.result().state.requests).toHaveLength(2);
+	});
+
+	it("is gone once chat is switched off", async () => {
+		const card = await openCard();
+		server.live = false;
 		card.rerender(null);
 		expect(card.result().state.phase).toBe("gone");
 	});

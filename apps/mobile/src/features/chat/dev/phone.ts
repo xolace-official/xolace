@@ -113,6 +113,10 @@ const server = vi.hoisted(() => ({
 	refuseEdit: undefined as ((text: string) => void) | undefined,
 	/** To them as a Xolacer. */
 	requests: [] as Incoming[],
+	/** What it last said of them: like Convex, it looks again only at other rows or arguments. */
+	requestsSaid: undefined as
+		| { asked: string; incoming: Incoming[]; rows: Incoming[] }
+		| undefined,
 	/** Archiving waits here for its answer while it is set. */
 	stateAnswer: undefined as Promise<unknown> | undefined,
 	/** By chat: how many of theirs the server says are unread. */
@@ -175,6 +179,20 @@ function atOnce(query: unknown, args: unknown) {
 	return now;
 }
 
+/** The requests that haven't lapsed by the server's clock, whatever time the phone sends. */
+function requestsNow(args: unknown) {
+	const asked = JSON.stringify(args);
+	const rows = server.requests;
+	if (
+		server.requestsSaid?.asked !== asked ||
+		server.requestsSaid.rows !== rows
+	) {
+		const incoming = rows.filter((one) => one.requestExpiresAt > Date.now());
+		server.requestsSaid = { asked, incoming, rows };
+	}
+	return { incoming: server.requestsSaid.incoming, outgoing: [] };
+}
+
 /** What the server says now; it throws at anything but `status` while chat is off. */
 function answer(query: unknown, args: unknown) {
 	if (args === "skip" || !server.online) {
@@ -212,7 +230,7 @@ function answer(query: unknown, args: unknown) {
 			}
 			return server.introLate ? undefined : server.intro;
 		case "requests":
-			return { incoming: server.requests, outgoing: [] };
+			return requestsNow(args);
 		case "thread":
 			return chat?.thread ?? null;
 		default:
@@ -836,6 +854,7 @@ beforeEach(() => {
 	server.changed = [];
 	server.refuseAnswer = undefined;
 	server.requests = [];
+	server.requestsSaid = undefined;
 	server.refuseEdit = undefined;
 	server.moreArchived = false;
 	server.given = [];

@@ -458,9 +458,24 @@ describe("accepting a request", () => {
 		expect(await pushesTo(seeker)).toEqual(["chat_accepted", "chat_declined"]);
 	});
 
-	it("is too late once it lapsed, swept or not", async () => {
+	it("is too late once it lapsed, swept or not, and neither has it waiting", async () => {
 		const { requestId, seeker, xolacer } = await requestedPair();
+		vi.setSystemTime(NOW + 48 * HOUR - 1);
+		// A phone's clock may be hours off, either way: the server goes by its own.
+		const waiting = { now: NOW + 5 * DAY };
+		expect(await xolacer.t.query(requests, waiting)).toMatchObject({
+			incoming: [{ requestId }],
+		});
+		expect(await seeker.t.query(requests, waiting)).toMatchObject({
+			outgoing: [{ requestId }],
+		});
 		vi.setSystemTime(NOW + 48 * HOUR);
+		for (const { t } of [seeker, xolacer]) {
+			expect(await t.query(requests, { now: NOW })).toEqual({
+				incoming: [],
+				outgoing: [],
+			});
+		}
 		for (const answer of [accept, decline]) {
 			await expectCode(
 				() => xolacer.t.mutation(answer, { requestId }),

@@ -15,8 +15,7 @@ import {
 	useReadPointsKept,
 } from "../outbox/unsent";
 import { pathsIn } from "../paths";
-import { requestsWaiting } from "../requests/requests-model";
-import { serverTime } from "../server-clock";
+import { useRequestsWaiting } from "../requests/use-requests-waiting";
 import { useTyping } from "../use-typing";
 import type { ChatListScreenData } from "./chat-list-data";
 import { chatListState } from "./list-model";
@@ -30,7 +29,6 @@ export function useChatList({ saved = false } = {}): ChatListScreenData {
 	const whenLive = status?.live ? {} : "skip";
 	const inbox = useQuery(api.chat.reads.inbox, whenLive);
 	const xolacer = useQuery(api.xolacers.myProfile.standing, whenLive);
-	const requests = useQuery(api.xolacers.requests.requests, whenLive);
 	const archived = useQuery(api.chat.reads.archivedCount, whenLive)?.count;
 	const { act, connected } = useActs(saved);
 	const setActive = useMutation(api.xolacers.myProfile.setActive);
@@ -42,8 +40,9 @@ export function useChatList({ saved = false } = {}): ChatListScreenData {
 	);
 	const open = (inbox ?? []).filter((row) => row.status === "open");
 	const typing = useTyping(open.map((row) => row.conversationId));
-	// Each minute: the times move on, and a mute runs out.
+	// Each minute: the times move on, a mute runs out, and a request lapses.
 	const now = useQueryNow(MINUTE_MS);
+	const requests = useRequestsWaiting(status?.live, now);
 	const unsent = {
 		drafts: useDraftsWhile(useIsFocused()),
 		outbox: useOutboxMessages(),
@@ -101,7 +100,7 @@ export function useChatList({ saved = false } = {}): ChatListScreenData {
 			connected,
 			connecting: needs !== undefined,
 			needs,
-			requests: requestsWaiting(requests?.incoming, serverTime(now)),
+			requests: requests ?? [],
 			saved,
 			xolacer: xolacer ?? undefined,
 		},
