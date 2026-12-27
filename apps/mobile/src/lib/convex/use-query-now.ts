@@ -43,7 +43,7 @@ function nextQueryNow(stepMs: number, at = Date.now()): number {
 /**
  * `queryNow(stepMs)`, kept current: it moves at each step and at local
  * midnight while the app runs, and again when the app comes back to the
- * foreground. In the background it stays put, so nothing is asked again there.
+ * foreground (timers don't fire in the background).
  */
 export function useQueryNow(stepMs: number): number {
 	const [now, setNow] = useState(() => queryNow(stepMs));
@@ -55,10 +55,7 @@ export function useQueryNow(stepMs: number): number {
 		const arm = () => {
 			timer = setTimeout(
 				() => {
-					// Still runs there on iOS while audio plays, when nobody is looking.
-					if (AppState.currentState !== "background") {
-						setNow(queryNow(stepMs));
-					}
+					setNow(queryNow(stepMs));
 					arm();
 				},
 				// A beat past the boundary, so the new value is already the next one.
