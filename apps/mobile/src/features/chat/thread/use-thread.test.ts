@@ -1715,6 +1715,74 @@ describe("what they sent, changed or taken back", () => {
 		});
 	});
 
+	it("says once why an edit was blocked, after they saw it being checked", () => {
+		const thread = open();
+		const shows = (edit?: object) => {
+			server.items = [{ ...SENT, edit }];
+			thread.rerender("conversation");
+		};
+		shows({ editId: "x", text: "Find me at @river" });
+		expect(phone.announce).not.toHaveBeenCalled();
+		const blocked = { blocked: WHY, editId: "x", text: "Find me at @river" };
+		shows(blocked);
+		shows({ ...blocked });
+		// The next one is being checked, and is let through.
+		shows({ editId: "y", text: "See you at nine" });
+		shows();
+		expect(phone.announce.mock.calls).toEqual([
+			["Edit not sent. It reads as a threat."],
+		]);
+	});
+
+	it("says why an edit was blocked that never showed as being checked", async () => {
+		server.items = [SENT];
+		const thread = open();
+		const answered = Promise.withResolvers<null>();
+		phone.acted.mockReturnValue(answered.promise);
+		await start(() => {
+			thread.result().actions.editMessage(SENT.itemId, "Find me at @river");
+		});
+		server.items = [
+			{
+				...SENT,
+				edit: { blocked: WHY, editId: "x", text: "Find me at @river" },
+			},
+		];
+		thread.rerender("conversation");
+		await start(() => answered.resolve(null));
+		thread.rerender("conversation");
+		expect(phone.announce.mock.calls).toEqual([
+			["Edit not sent. It reads as a threat."],
+		]);
+	});
+
+	it("says nothing of an edit that was blocked before the thread opened", () => {
+		server.items = [
+			{ ...SENT, edit: { blocked: WHY, editId: "x", text: "@river" } },
+		];
+		open().rerender("conversation");
+		expect(phone.announce).not.toHaveBeenCalled();
+	});
+
+	it("tells of the card for an edit after its block", () => {
+		server.items = [SENT];
+		const thread = open();
+		const beside = card(SENT, { kind: "crisis_resources", resources: [] });
+		const edit = { editId: "x", text: "@river" };
+		server.items = [beside, { ...SENT, edit }];
+		thread.rerender("conversation");
+		expect(phone.announce).not.toHaveBeenCalled();
+		server.items = [beside, { ...SENT, edit: { ...edit, blocked: WHY } }];
+		thread.rerender("conversation");
+		expect(phone.announce.mock.calls).toEqual([
+			["Edit not sent. It reads as a threat."],
+			[
+				"Xolace added a card to this chat. Only you can see it.",
+				{ queue: true },
+			],
+		]);
+	});
+
 	it("asks before it deletes, and does nothing until they say yes", async () => {
 		server.items = [SENT];
 		const thread = open();
