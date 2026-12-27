@@ -108,6 +108,7 @@ const rowsBeside = ({ root }: Chat) =>
 	root.run(async (ctx: MutationCtx) => ({
 		conversations: await ctx.db.query("chat_conversations").collect(),
 		members: await ctx.db.query("chat_members").collect(),
+		reactions: await ctx.db.query("chat_reactions").collect(),
 		states: await ctx.db.query("chat_states").collect(),
 		typing: await ctx.db.query("chat_typing").collect(),
 	}));

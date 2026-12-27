@@ -168,7 +168,8 @@ Indexes: `by_item`, `by_purgeAfter`, `by_author`.
 
 **`chat_reactions`**: one row per person per item. `itemId`, `conversationId`,
 `profileId`, `emoji` (a string holding one emoji grapheme; the long-press grid allows any),
-`at`. Indexes: `by_item`, `by_item_and_profile`.
+`at`. Indexes: `by_conversation`, for erasure, and `by_item_and_profile`, which also gives an
+item's.
 
 **`chat_reaction_totals`**: announcements only. `itemId`, `counts: { emoji, count }[]`,
 `updatedAt`. Written by a debounced rollup so the feed never reads a live counter
@@ -255,7 +256,7 @@ Errors use stable codes; the client maps codes to copy.
 | `send` | mutation | §3. Args `{ conversationId, clientId, text, quoteOf? }`; later fields are optional. With `replaces` and no `quoteOf`, the edit keeps the blocked message's, unless that original has gone since |
 | `edit` | mutation | Within 15 minutes of release, own released messages only. `expectedRevision` guards races. Checked again before others see it (§3.4) |
 | `remove` | mutation | Delete for everyone, any time, own messages. Tombstone; text to `chat_removed_text`; reactions cleared |
-| `react` | mutation | `{ itemId, emoji \| null }`. Any single emoji (the grid allows any). One per person per item; another replaces it; `null` removes. Released items only |
+| `react` | mutation | `{ conversationId, itemId, emoji \| null }`. Any single emoji (the grid allows any). One per person per item; another replaces it; `null` removes. Released items only, and only from someone who can send there now (a block, a rest, an end, a lock or a sanction stops both reacting and taking one back). `message_unavailable` alike for every item the caller can't react to |
 | `markRead` | mutation | `{ conversationId, throughItemId }`. Clamped and monotonic. Patches only the caller's state row, never the conversation; clears `markedUnread` unless something from someone else came after. Schedules a badge-only push to the caller's other devices |
 | `markUnread` | mutation | `{ conversationId }`. Sets `markedUnread`; moves no read position and changes no badge |
 | `typing.set` | mutation | Throttled on the device to every 3s. Takes `typedAt` and drops what was typed over 3s ago, which waited for a connection; answers the server's time, so a phone with a slow clock or connection corrects its next one. Does nothing where the caller can't send, announcements included |

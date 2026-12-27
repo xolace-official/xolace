@@ -14,6 +14,7 @@ const ERASED: Record<string, string> = {
 	chat_blocks: "chat/core/erasure.ts",
 	chat_items: "chat/core/erasure.ts",
 	chat_members: "chat/core/erasure.ts",
+	chat_reactions: "chat/core/erasure.ts",
 	chat_states: "chat/core/erasure.ts",
 	chat_typing: "chat/core/erasure.ts",
 	compounding_stretches: "jobs/accountDeletionSteps.ts",

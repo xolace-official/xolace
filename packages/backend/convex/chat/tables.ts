@@ -155,6 +155,18 @@ export const chatTables = {
 		.index("by_conversation_and_profile", ["conversationId", "profileId"])
 		.index("by_profile_and_state", ["profileId", "state"]),
 
+	/** One a person on each message (`core/reactions.ts`). */
+	chat_reactions: defineTable({
+		at: v.number(),
+		conversationId: v.id("chat_conversations"),
+		/** Exactly one (`limits.ts`), whichever: the app's own grid isn't the limit. */
+		emoji: v.string(),
+		itemId: v.id("chat_items"),
+		profileId: v.id("emotional_profiles"),
+	})
+		.index("by_conversation", ["conversationId"])
+		.index("by_item_and_profile", ["itemId", "profileId"]),
+
 	/** Apart from `chat_members`, so marking read never re-runs a roster read. */
 	chat_states: defineTable({
 		/** When they archived it. Absent: it is in their list (`core/archive.ts`). */

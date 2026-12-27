@@ -60,6 +60,30 @@ export async function countSend(
 	}
 }
 
+/** Counts a reaction against the person reacting, and nobody else. */
+export async function countReaction(
+	ctx: MutationCtx,
+	profileId: Id<"emotional_profiles">
+): Promise<void> {
+	const { ok, retryAfter } = await rateLimiter.limit(ctx, "chatReact", {
+		key: profileId,
+	});
+	if (!ok) {
+		throw refuse(ERROR_CODES.rateLimited, "You're reacting too fast.", {
+			retryAfter,
+		});
+	}
+}
+
+/** One whole emoji as phones draw it: with its skin tone, a flag, a family or a keycap too. */
+const ONE_EMOJI = /^\p{RGI_Emoji}$/v;
+
+export function requireOneEmoji(emoji: string): void {
+	if (!ONE_EMOJI.test(emoji)) {
+		throw refuse(ERROR_CODES.chatNotAnEmoji, "A reaction is one emoji.");
+	}
+}
+
 /** Not a refusal the app explains: its keys are short, so a long one is a bug or an abuse. */
 export function requireShortKey(clientId: string): void {
 	if (clientId.length > CLIENT_ID_MAX_CHARS) {

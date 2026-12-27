@@ -375,8 +375,8 @@ sides unless the seeker blocked the Xolacer.
 _Avoid_: closed (in copy), deleted
 
 **reaction**:
-One emoji from Xolace's set that a person puts on a message, at most one per person per
-message; choosing another replaces it.
+One emoji, any, that a person puts on a message, at most one per person per message;
+choosing another replaces it.
 _Avoid_: like, tapback
 
 **delete** (a message):

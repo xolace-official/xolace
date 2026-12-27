@@ -87,6 +87,10 @@ export const itemViewValidator = v.object({
 			})
 		)
 	),
+	/** One a person who reacted, the first to react first. Absent when nobody did, and in a list. */
+	reactions: v.optional(
+		v.array(v.object({ emoji: v.string(), mine: v.boolean() }))
+	),
 	/** Taken back by its author, or removed by Xolace: what it said is told to nobody. */
 	removed: v.optional(v.union(v.literal("deleted"), v.literal("hidden"))),
 	state: itemStateValidator,
@@ -125,11 +129,20 @@ const quoteView = (
 const fallbackOf = (item: Doc<"chat_items">) =>
 	(item.type === "message" ? undefined : item.fallbackText) ?? textOf(item);
 
-/** `quoted` is what the item quotes, for this viewer (`core/quotes.ts`). */
+/**
+ * With what a thread shows on the item: what it quotes, for this viewer (`core/quotes.ts`), and
+ * its reactions (`core/reactions.ts`).
+ */
 export function itemView(
 	item: Doc<"chat_items">,
 	viewerId: Id<"emotional_profiles">,
-	quoted?: Doc<"chat_items"> | null
+	{
+		quoted,
+		reactions = [],
+	}: {
+		quoted?: Doc<"chat_items"> | null;
+		reactions?: Doc<"chat_reactions">[];
+	} = {}
 ): Infer<typeof itemViewValidator> {
 	const by = item.authorProfileId ?? item.event?.actorProfileId;
 	const mine = by === viewerId;
@@ -151,6 +164,12 @@ export function itemView(
 		ordinal: item.ordinal,
 		parts: removed ? [] : item.parts,
 		quote: removed ? undefined : quoted && quoteView(quoted, viewerId),
+		reactions: reactions.length
+			? reactions.map(({ emoji, profileId }) => ({
+					emoji,
+					mine: profileId === viewerId,
+				}))
+			: undefined,
 		removed,
 		state: item.state,
 		type: item.type,

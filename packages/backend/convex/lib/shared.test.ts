@@ -103,6 +103,8 @@ describe("lib/shared, the values every client bundles", () => {
 			    "chatEnded": "ended",
 			    "chatIdempotencyConflict": "IDEMPOTENCY_CONFLICT",
 			    "chatLocked": "locked",
+			    "chatMessageUnavailable": "message_unavailable",
+			    "chatNotAnEmoji": "not_an_emoji",
 			    "chatNotFound": "chat_not_found",
 			    "chatNotLive": "not_live",
 			    "chatQuoteUnavailable": "quote_unavailable",

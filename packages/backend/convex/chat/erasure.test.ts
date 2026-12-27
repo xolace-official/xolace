@@ -17,6 +17,7 @@ const TABLES = [
 	"chat_conversations",
 	"chat_items",
 	"chat_members",
+	"chat_reactions",
 	"chat_states",
 	"chat_typing",
 	"moderation_verdicts",
@@ -83,6 +84,30 @@ describe("deleting an account", () => {
 		}
 		// Every message's check, so each has its verdicts.
 		await vi.advanceTimersByTimeAsync(1000);
+		for (const [who, id] of [
+			[xolacer, conversationId],
+			[wren, other.conversationId],
+		] as const) {
+			const itemId = await root.run(async (ctx) => {
+				const sent = await ctx.db
+					.query("chat_items")
+					.withIndex("by_conversation_and_seq", (q) =>
+						q.eq("conversationId", id)
+					)
+					.order("desc")
+					.first();
+				if (!sent) {
+					throw new Error("Nothing was sent");
+				}
+				await ctx.db.patch("chat_items", sent._id, { state: "released" });
+				return sent._id;
+			});
+			await who.t.mutation(api.chat.messages.react, {
+				conversationId: id,
+				emoji: "❤️",
+				itemId,
+			});
+		}
 
 		await deleteAccount(seeker);
 

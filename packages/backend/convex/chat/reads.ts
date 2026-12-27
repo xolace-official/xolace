@@ -16,6 +16,7 @@ import {
 	membershipsOf,
 } from "./core/conversations";
 import { itemFor, quotedIn } from "./core/quotes";
+import { reactionsOn } from "./core/reactions";
 import { lastItemFor, pageAround, pageFor } from "./core/timeline";
 import {
 	lastToRead,
@@ -222,7 +223,7 @@ export const thread = query({
 	),
 });
 
-/** These items as the member gets them, each reply with what it quotes. */
+/** These items as the member gets them, with what each quotes and the reactions on it. */
 const viewsOf = (
 	ctx: QueryCtx,
 	membership: Membership,
@@ -230,11 +231,10 @@ const viewsOf = (
 ) =>
 	Promise.all(
 		page.map(async (item) =>
-			itemView(
-				item,
-				membership.member.profileId,
-				await quotedIn(ctx, membership, item)
-			)
+			itemView(item, membership.member.profileId, {
+				quoted: await quotedIn(ctx, membership, item),
+				reactions: await reactionsOn(ctx, item),
+			})
 		)
 	);
 

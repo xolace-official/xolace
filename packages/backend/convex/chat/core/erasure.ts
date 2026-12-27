@@ -26,6 +26,13 @@ export async function purgeConversation(
 	for (const member of members) {
 		await ctx.db.delete("chat_members", member._id);
 	}
+	const reactions = await ctx.db
+		.query("chat_reactions")
+		.withIndex("by_conversation", (q) => q.eq("conversationId", conversationId))
+		.take(PURGE_BATCH);
+	for (const reaction of reactions) {
+		await ctx.db.delete("chat_reactions", reaction._id);
+	}
 	const states = await ctx.db
 		.query("chat_states")
 		.withIndex("by_conversation_and_profile", (q) =>
@@ -45,7 +52,9 @@ export async function purgeConversation(
 		await ctx.db.delete("chat_typing", row._id);
 	}
 	if (
-		[items, members, states, typing].some((rows) => rows.length === PURGE_BATCH)
+		[items, members, reactions, states, typing].some(
+			(rows) => rows.length === PURGE_BATCH
+		)
 	) {
 		return false;
 	}
