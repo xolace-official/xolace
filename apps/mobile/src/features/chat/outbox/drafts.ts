@@ -191,6 +191,20 @@ export const unanswered = (draft: Draft): Draft =>
 export const hasEdit = (item: ServerItem, { text }: SentEdit) =>
 	text === (item.edit?.text ?? itemText(item, ""));
 
+/**
+ * An edit they opened while it was still being sent, once they have it: the message says those
+ * words itself now, so left alone they are nothing new.
+ */
+function released(draft: Draft, item: ServerItem): Draft {
+	const { itemId, state } = item;
+	const says = itemText(item, "");
+	return state === "released" &&
+		draft.edits[itemId]?.trim() === says.trim() &&
+		draft.from?.[itemId] !== says
+		? { ...draft, from: { ...draft.from, [itemId]: says } }
+		: draft;
+}
+
 /** Without what these items, as the server has them now, leave nothing to do about. */
 export function caughtUp(draft: Draft, items: ServerItem[]): Draft {
 	let next = draft;
@@ -201,7 +215,9 @@ export function caughtUp(draft: Draft, items: ServerItem[]): Draft {
 		if (item.removed && (sent || edits)) {
 			next = forgetMessage(next, itemId);
 		} else if (sent?.refusal && hasEdit(item, sent)) {
-			next = dropSentEdit(next, itemId);
+			next = released(dropSentEdit(next, itemId), item);
+		} else {
+			next = released(next, item);
 		}
 	}
 	return next;
