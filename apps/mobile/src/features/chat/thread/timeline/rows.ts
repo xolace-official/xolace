@@ -1,9 +1,11 @@
 import { startOfDay } from "@/lib/date";
 import { COPY } from "../../copy";
+import { ONE_EMOJI } from "../../emoji/character";
 import { itemText, type TimelineItem } from "../../item-text";
 import { type Receipt, receiptsIn } from "../../receipts";
 import { clockTime, daysAgo } from "../../times";
 import type { Outgoing } from "../outgoing";
+import { type Quote, quoteShown } from "../quote";
 import { canSendAgain, reasonText } from "../refusal";
 import { type CardRow, cardRow } from "./card-row";
 
@@ -14,9 +16,13 @@ export interface MessageRow {
 	big: boolean;
 	/** The check before delivery blocked it, and why, in the server's words. */
 	blocked?: { itemId: TimelineItem["itemId"]; reason: string };
+	/** The other person has it, or wrote it, so a reply can quote it. */
+	canReply: boolean;
 	/** Opens its group: the messages one person sent within a few minutes. */
 	first: boolean;
 	id: string;
+	/** The server's id. Absent on one that only this phone has. */
+	itemId?: TimelineItem["itemId"];
 	kind: "message";
 	/** Ends its group, so its bubble has the tail. */
 	last: boolean;
@@ -27,8 +33,14 @@ export interface MessageRow {
 	onItsWay?: keyof typeof COPY.onItsWay;
 	/** Higher is further down. */
 	place: number;
+	/** What it is a reply to. */
+	quote?: Quote;
+	/** One for each person who reacted. */
+	reactions?: TimelineItem["reactions"];
 	/** The ticks under it. */
 	receipt?: Receipt;
+	/** Deleted, or removed by Xolace: `text` says so in its place. */
+	removed?: boolean;
 	text: string;
 	time: string;
 }
@@ -42,11 +54,7 @@ export type TimelineRow =
 
 const GROUP_GAP_MS = 3 * 60_000;
 
-/** A flag, a keycap, or an emoji with its skin tone, tag and joined parts. */
-const PICTURE =
-	"(?:\\p{Emoji_Modifier_Base}\\p{Emoji_Modifier}|\\p{Emoji}\\uFE0F|\\p{Emoji_Presentation})";
-const EMOJI = `(?:\\p{RI}{2}|[0-9#*]\\uFE0F?\\u20E3|${PICTURE}[\\u{E0020}-\\u{E007F}]*(?:\\u200D(?:${PICTURE}|\\p{Emoji}))*)`;
-const BIG = new RegExp(`^${EMOJI}(?:\\s*${EMOJI}){0,2}$`, "u");
+const BIG = new RegExp(`^${ONE_EMOJI}(?:\\s*${ONE_EMOJI}){0,2}$`, "u");
 
 /** The author's own key first: it is there before the server has the message, and after. */
 const rowId = (item: TimelineItem) => item.clientId ?? item.itemId;
@@ -141,6 +149,7 @@ function opensDay(down: Entry[], index: number): boolean {
 
 /** `items` newest first, as the server pages them; the rows read down, oldest first. */
 export function timelineRows({
+	hasNewer,
 	items,
 	now,
 	offline,
@@ -148,6 +157,8 @@ export function timelineRows({
 	outgoing,
 	theirReadOrdinal,
 }: {
+	/** There are newer ones than `items`, so the last of yours here isn't your last. */
+	hasNewer: boolean;
 	items: TimelineItem[];
 	now: Date;
 	offline: boolean;
@@ -164,7 +175,7 @@ export function timelineRows({
 		items.filter(({ itemId }) => !edited.has(itemId)),
 		outgoing
 	);
-	const receiptFor = receiptsIn(items, theirReadOrdinal);
+	const receiptFor = receiptsIn(hasNewer ? [] : items, theirReadOrdinal);
 	return down.flatMap((entry, index) => {
 		const { item, notSent } = entry;
 		const before = down[index - 1];
@@ -178,15 +189,20 @@ export function timelineRows({
 							itemId: item.itemId,
 							reason: item.blocked.text,
 						},
+						canReply: item.state === "released" && !item.removed,
 						first: !grouped(before, entry),
 						id: rowId(item),
+						itemId: entry.unsent ? undefined : item.itemId,
 						kind: "message",
 						last: !grouped(entry, down[index + 1]),
 						mine: item.mine,
 						notSent,
 						onItsWay: onItsWay(entry, offline),
 						place: item.place,
+						quote: quoteShown(item.quote, otherName),
+						reactions: item.reactions,
 						receipt: receiptFor(item),
+						removed: item.removed !== undefined,
 						text,
 						time: clockTime(item.createdAt),
 					}

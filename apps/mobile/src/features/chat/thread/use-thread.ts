@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import { Linking, Platform } from "react-native";
 import { toast } from "@/components/shared/toast";
 import { useConnected, useReach } from "@/lib/connection/use-connection";
+import { useNeedsConnection } from "@/lib/connection/use-needs-connection";
 import { MINUTE_MS, useQueryNow } from "@/lib/convex/use-query-now";
 import { useStableQuery } from "@/lib/convex/use-stable-query";
 import { useLocalNow } from "@/lib/day-clock";
@@ -14,11 +15,11 @@ import { useChatGeneration, useChatsOpening } from "../cache/chat-store";
 import {
 	connectionText,
 	countOf,
+	nameOf,
 	readThrough,
 	threadState,
 } from "../chat-model";
 import { COPY } from "../copy";
-import type { TimelineItem } from "../item-text";
 import {
 	changeDraft,
 	deleteUnsent,
@@ -28,16 +29,20 @@ import {
 	stayBelow,
 	useEditingIn,
 	useOutboxMessages,
+	useReplyingIn,
 } from "../outbox/unsent";
 import { pathsIn } from "../paths";
 import { useTyping } from "../use-typing";
 import { outgoingIn } from "./outgoing";
+import { replyingTo } from "./quote";
 import type { ThreadScreenData } from "./thread-data";
 import type { Reach } from "./timeline/card-row";
 import { useArrivals } from "./use-arrivals";
 import type { MountedList } from "./use-at-newest";
 import { useItems } from "./use-items";
+import { useJump } from "./use-jump";
 import { useOwn } from "./use-own";
+import { useReact, withAsked } from "./use-react";
 import { useReadMarks } from "./use-read-marks";
 import { useTellTyping } from "./use-tell-typing";
 
@@ -63,6 +68,7 @@ export function useThread(
 	const mine = useChatGeneration();
 	const reach = useReach();
 	const connected = useConnected();
+	const needs = useNeedsConnection();
 	const offline = reach === "offline";
 	const cantReach = saved || reach !== "reachable";
 	const status = useQuery(api.chat.reads.status, saved ? "skip" : {});
@@ -86,7 +92,7 @@ export function useThread(
 	const outbox = useOutboxMessages();
 	const writingIn = thread?.conversationId ?? "";
 	const newest = shown?.[0]?.place;
-	const outgoing = outgoingIn(outbox, thread?.conversationId, newest);
+	const outgoing = outgoingIn(outbox, thread?.conversationId, newest, shown);
 	// biome-ignore lint/plugin/no-unreasoned-effect: writes to the outbox on this phone what the thread shows above each message in it.
 	useEffect(() => {
 		if (newest && outbox.size > 0) {
@@ -94,7 +100,22 @@ export function useThread(
 		}
 	}, [mine, newest, outbox, writingIn]);
 	const [list, setList] = useState<MountedList>(null);
-	const { through, unseen } = useArrivals(items, loading, outgoing, list);
+	const jump = useJump({
+		connected: connected && !saved,
+		conversationId,
+		latest: { items: shown, outgoing, whole },
+		list,
+		loadOlder,
+	});
+	const { part, showing } = jump;
+	// Another part is another list. Until that is on screen there is none: the last one, still here
+	// for a moment, says nothing of where they are in this part.
+	const [listOf, setListOf] = useState(part.id);
+	if (listOf !== part.id) {
+		setListOf(part.id);
+		setList(null);
+	}
+	const { through, unseen } = useArrivals(items, loading, outgoing, list, part);
 	// A thread opens at the newest, so offline they have seen all this phone has of it.
 	const last = readThrough(shown ?? []);
 	const read = items || !cantReach ? through : last;
@@ -125,15 +146,18 @@ export function useThread(
 		seen: read,
 	});
 
+	const { asked, react } = useReact(thread?.conversationId, canAct);
 	const editing = useEditingIn(writingIn);
-	const send = (text: string, replaces?: TimelineItem["itemId"]) => {
+	const replyTo = useReplyingIn(writingIn);
+	const send: ThreadScreenData["actions"]["send"] = (text, to) => {
 		if (thread) {
+			jump.toNewest();
 			queueMessage(mine, {
+				...to,
 				clientId: randomUUID(),
 				conversationId: thread.conversationId,
 				kind: thread.kind,
 				queuedOffline: offline,
-				replaces,
 				text,
 				writtenAt: Date.now(),
 			});
@@ -150,7 +174,9 @@ export function useThread(
 			},
 			deleteNotSent: (id) => deleteUnsent(mine, id),
 			draft: () => draftIn(writingIn),
-			loadOlder,
+			goTo: jump.goTo,
+			loadNewer: jump.loadNewer,
+			loadOlder: jump.loadOlder,
 			openHelp: () => router.push(pathsIn(saved).help),
 			reach: async (line) => {
 				try {
@@ -160,20 +186,39 @@ export function useThread(
 					toast(COPY.card.cant[line.how]);
 				}
 			},
+			react,
 			send,
 			sendAgain: (id) => sendAgain(mine, id),
 			setList,
+			toNewest: jump.toNewest,
 			typed,
 		},
 		state: {
-			...threadState(status, thread, shown, outgoing, now, offline),
+			...threadState(
+				status,
+				thread,
+				withAsked(showing.items, asked),
+				showing.outgoing,
+				now,
+				{ hasNewer: showing.hasNewer, offline }
+			),
 			connected: canAct,
 			connection: connectionText(reach),
-			cutShort: cantReach && !whole,
+			cutShort: cantReach && !showing.whole,
 			editing,
 			elsewhere: countOf(elsewhere?.unread ?? 0),
+			finding: jump.finding,
 			list,
+			marked: jump.marked,
+			needs,
 			own,
+			part,
+			replyingTo: replyingTo(
+				replyTo,
+				thread ? nameOf(thread.counterpart) : undefined,
+				showing.items,
+				shown
+			),
 			typing: conversationId !== undefined && typing.has(conversationId),
 			unseen,
 		},

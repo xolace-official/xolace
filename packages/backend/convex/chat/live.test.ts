@@ -4,12 +4,15 @@ import { api } from "../_generated/api";
 import { expectCode, openChat, requestedPair } from "../test/fixtures.helpers";
 import { makeIdentity, type SeededUser } from "../test/harness.helpers";
 import { aggregatesMock } from "../test/mocks.helpers";
+import { releaseMessage } from "./core/delivery";
 
 vi.mock("../lib/aggregates", () => aggregatesMock());
 // The eager glob below loads the modules before this file's own imports are ready.
 vi.mock("../lib/rateLimits", async () =>
 	(await import("../test/mocks.helpers")).rateLimiterMock()
 );
+
+const NOW = Date.UTC(2026, 11, 25, 12);
 
 type Chat = Awaited<ReturnType<typeof openChat>>;
 
@@ -18,6 +21,23 @@ const CALLS: Record<
 	string,
 	(t: SeededUser["t"], chat: Chat) => Promise<unknown>
 > = {
+	"messages.react": async (t, { conversationId, root }) => {
+		const item = await root.run((ctx) =>
+			ctx.db
+				.query("chat_items")
+				.filter((q) => q.eq(q.field("state"), "released"))
+				.filter((q) => q.eq(q.field("type"), "message"))
+				.first()
+		);
+		if (!item) {
+			throw new Error("The chat has no released message");
+		}
+		await t.mutation(api.chat.messages.react, {
+			conversationId,
+			emoji: "❤️",
+			itemId: item._id,
+		});
+	},
 	"messages.send": (t, { conversationId }) =>
 		t.mutation(api.chat.messages.send, {
 			clientId: "c1",
@@ -29,6 +49,13 @@ const CALLS: Record<
 			paginationOpts: { cursor: null, numItems: 10 },
 		}),
 	"reads.archivedCount": (t) => t.query(api.chat.reads.archivedCount, {}),
+	"reads.around": async (t, { conversationId, root }) => {
+		const item = await root.run((ctx) => ctx.db.query("chat_items").first());
+		if (!item) {
+			throw new Error("The chat has no item");
+		}
+		return t.query(api.chat.reads.around, { conversationId, itemId: item._id });
+	},
 	"reads.badge": (t) => t.query(api.chat.reads.badge, {}),
 	"reads.inbox": (t) => t.query(api.chat.reads.inbox, {}),
 	"reads.items": (t, { conversationId }) =>
@@ -97,7 +124,13 @@ describe("the CHAT_V1_LIVE switch", () => {
 
 	it("off, refuses everything but status with not_live, and on lets it through", async () => {
 		const chat = await openChat();
-		const { t } = chat.seeker;
+		const { root, t } = chat.seeker;
+		const { itemId } = await t.mutation(api.chat.messages.send, {
+			clientId: "c0",
+			conversationId: chat.conversationId,
+			text: "Hello",
+		});
+		await root.run((ctx) => releaseMessage(ctx, itemId, NOW));
 		for (const call of Object.values(CALLS)) {
 			await call(t, chat);
 		}

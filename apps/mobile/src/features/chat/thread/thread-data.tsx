@@ -3,8 +3,11 @@ import type { Act, ActsOn } from "../acts/acts";
 import type { ThreadState, Unread } from "../chat-model";
 import type { TimelineItem } from "../item-text";
 import type { Draft } from "../outbox/drafts";
+import type { UnsentMessage } from "../outbox/queue";
+import type { ReplyingTo } from "./quote";
 import type { Reach } from "./timeline/card-row";
 import type { MountedList } from "./use-at-newest";
+import type { Marked, Part } from "./use-jump";
 import { useThread } from "./use-thread";
 
 export type ThreadScreenState = ThreadState & {
@@ -18,10 +21,20 @@ export type ThreadScreenState = ThreadState & {
 	editing?: TimelineItem["itemId"];
 	/** What waits in their other chats, for the back button. */
 	elsewhere?: Unread;
+	/** The message they are going to, while it is asked for. */
+	finding?: TimelineItem["itemId"];
 	/** The timeline's list, which says whether they are at the newest message. */
 	list: MountedList;
+	/** The message they have just gone to. */
+	marked?: Marked;
+	/** Why what needs the server can't be done now. */
+	needs?: string;
 	/** What they did with this chat in their own list. Not here until it is known. */
 	own?: Pick<ActsOn, "archived" | "muted">;
+	/** What the timeline shows. */
+	part: Part;
+	/** The message they are writing a reply to. */
+	replyingTo?: ReplyingTo;
 	/** The other person is typing. */
 	typing: boolean;
 	/** How many of theirs came, and stay unread, while they read further up. */
@@ -39,20 +52,31 @@ export interface ThreadScreenData {
 		deleteNotSent: (id: string) => void;
 		/** What they are writing. Not state: only the field shows it, a key at a time. */
 		draft: () => Draft;
+		/** Goes to a message: at once when it is loaded. `state.marked` is it, once it is there. */
+		goTo: (itemId: TimelineItem["itemId"]) => void;
+		/** For a part of the chat with newer messages below it. */
+		loadNewer: () => void;
 		loadOlder: () => void;
 		openHelp: () => void;
 		/** Opens the phone's calls, or a text ready to send, for a line on a card. */
 		reach: (reach: Reach) => void;
+		/** Puts my one reaction on a message, or takes it off with null. It needs the server. */
+		react: (itemId: TimelineItem["itemId"], emoji: string | null) => void;
 		/**
 		 * It waits in the outbox until the server has it. One the server refuses stays in the
-		 * timeline, with the reason. `replaces` is the blocked message it is an edit of, which goes
-		 * once this one is sent.
+		 * timeline, with the reason. `quoteOf` is the message it is a reply to. `replaces` is the
+		 * blocked message it is an edit of, which goes once this one is sent.
 		 */
-		send: (text: string, replaces?: TimelineItem["itemId"]) => void;
+		send: (
+			text: string,
+			to?: Pick<UnsentMessage, "quoteOf" | "replaces">
+		) => void;
 		/** For one that wasn't sent and still can be. `id` is its row's. */
 		sendAgain: (id: string) => void;
 		/** The timeline's list came on screen, or went. Must stay the same function: it is a ref. */
 		setList: (list: MountedList) => void;
+		/** Leaves an older part of the chat for the newest messages. */
+		toNewest: () => void;
 		/** The field changed, with something in it. */
 		typed: () => void;
 	};

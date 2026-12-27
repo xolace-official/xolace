@@ -19,6 +19,8 @@ export interface Draft {
 	/** By message, as they have changed it so far. */
 	edits: Readonly<Record<string, string>>;
 	own: string;
+	/** The message that their own words are a reply to. */
+	replyTo?: ItemId;
 }
 
 export const NO_DRAFT: Draft = { edits: {}, own: "" };
@@ -53,7 +55,16 @@ export const startEdit = (
 });
 
 /** Their own words have the field again. The edit's stay, for the next tap on its Edit. */
-export const leaveEdit = ({ edits, own }: Draft): Draft => ({ edits, own });
+export const leaveEdit = ({ editing: _, ...draft }: Draft): Draft => draft;
+
+/** They chose a message to reply to, with their own words. */
+export const startReply = (draft: Draft, itemId: ItemId): Draft => ({
+	...leaveEdit(draft),
+	replyTo: itemId,
+});
+
+/** The reply was sent, or given up. The words stay. */
+export const dropReply = ({ replyTo: _, ...draft }: Draft): Draft => draft;
 
 /** The edit was sent, or given up. Not one they have started again since. */
 export function dropEdit(draft: Draft, itemId: ItemId): Draft {
@@ -64,5 +75,8 @@ export function dropEdit(draft: Draft, itemId: ItemId): Draft {
 	return { ...draft, edits };
 }
 
-export const isEmpty = ({ editing, edits, own }: Draft) =>
-	own === "" && editing === undefined && Object.keys(edits).length === 0;
+export const isEmpty = ({ editing, edits, own, replyTo }: Draft) =>
+	own === "" &&
+	editing === undefined &&
+	replyTo === undefined &&
+	Object.keys(edits).length === 0;

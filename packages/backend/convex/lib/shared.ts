@@ -13,6 +13,10 @@ export const ERROR_CODES = {
 	chatIdempotencyConflict: "IDEMPOTENCY_CONFLICT",
 	/** Xolace's moderators stopped everyone from sending in this conversation. */
 	chatLocked: "locked",
+	/** A message that isn't there, or that the caller can't react to: they read the same. */
+	chatMessageUnavailable: "message_unavailable",
+	/** A reaction that isn't exactly one emoji. */
+	chatNotAnEmoji: "not_an_emoji",
 	/** A conversation that isn't there, or isn't the caller's: they read the same. */
 	chatNotFound: "chat_not_found",
 	/** Chat v1 while `CHAT_V1_LIVE` is off. */

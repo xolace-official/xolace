@@ -1,12 +1,15 @@
 import { hasVisibleText } from "@xolace/backend/shared";
 import { type RefObject, useRef, useState } from "react";
+import type { TimelineItem } from "../../item-text";
 import {
 	type BlockedMessage,
 	dropEdit,
+	dropReply,
 	heard,
 	inField,
 	leaveEdit,
 	startEdit,
+	startReply,
 	type Whose,
 } from "../../outbox/drafts";
 import type { ThreadScreenData } from "../thread-data";
@@ -14,6 +17,11 @@ import type { FieldHandle } from "./composer-row-props";
 
 /** Longer than between the taps of a double tap. */
 const SECOND_TAP_MS = 500;
+/**
+ * For the strip over the field to open, and the list to move up for it. With the keyboard rising
+ * at the same time, `KeyboardChatScrollView` makes room for only one of them.
+ */
+const STRIP_MS = 100;
 
 type Said = [text: string, whose: Whose];
 
@@ -28,7 +36,7 @@ export function useComposer(
 	// field can miss a key while its listener is put back.
 	{
 		actions: { changeDraft, draft, send: sendText, typed },
-		state: { editing },
+		state: { editing, replyingTo },
 	}: ThreadScreenData,
 	field: RefObject<FieldHandle | null>
 ) {
@@ -48,6 +56,10 @@ export function useComposer(
 		field.current?.show(text, key, keep);
 	};
 
+	const focusAfterStrip = () => {
+		setTimeout(() => field.current?.focus(), STRIP_MS);
+	};
+
 	return {
 		cancelEdit: () => {
 			const given = draft().editing;
@@ -56,6 +68,7 @@ export function useComposer(
 				changeDraft((kept) => dropEdit(kept, given));
 			}
 		},
+		cancelReply: () => changeDraft(dropReply),
 		canSend,
 		change: (text: string, whose: Whose) => {
 			if (sinceSendRef.current) {
@@ -79,15 +92,26 @@ export function useComposer(
 				const { key, text } = inField(draft());
 				field.current?.show(text, key, false);
 			}
-			field.current?.focus();
+			focusAfterStrip();
 		},
 		editing: editing !== undefined,
+		/** The next message they send is a reply to this one. */
+		reply: (itemId: TimelineItem["itemId"]) => {
+			if (draft().editing) {
+				giveBack(false);
+			}
+			changeDraft((kept) => startReply(kept, itemId));
+			focusAfterStrip();
+		},
+		/** The edit has the field for now, and the reply waits with their own words. */
+		replyingTo: editing === undefined ? replyingTo : undefined,
 		send: async () => {
 			if (Date.now() - returnedAt.current < SECOND_TAP_MS) {
 				// The second tap was for the edit too, and their own words have come back since.
 				return;
 			}
-			const replaces = draft().editing;
+			// Both as they are now: they can choose others while the words are on their way.
+			const { editing: replaces, replyTo } = draft();
 			const since: Said[] | null = sinceSendRef.current ? null : [];
 			if (since) {
 				sinceSendRef.current = since;
@@ -100,7 +124,14 @@ export function useComposer(
 			}
 			const text = ((await taken) ?? "").trim();
 			if (hasVisibleText(text)) {
-				sendText(text, replaces);
+				if (replaces) {
+					sendText(text, { replaces });
+				} else {
+					sendText(text, { quoteOf: replyTo });
+					if (draft().replyTo === replyTo) {
+						changeDraft(dropReply);
+					}
+				}
 			}
 			if (since) {
 				sinceSendRef.current = null;

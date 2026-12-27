@@ -32,6 +32,8 @@ import {
 	NOT_SENT,
 	NOW,
 	PREVIEWS_INBOX,
+	REACTED,
+	REPLIES,
 	THREAD,
 	TYPING,
 	UNREAD_INBOX,
@@ -108,11 +110,15 @@ const thread =
 		around: Partial<
 			Pick<
 				ThreadScreenState,
+				| "connected"
 				| "connection"
 				| "cutShort"
 				| "editing"
 				| "elsewhere"
+				| "needs"
 				| "own"
+				| "part"
+				| "replyingTo"
 				| "typing"
 				| "unseen"
 			>
@@ -128,12 +134,16 @@ const thread =
 					copy: noop,
 					deleteNotSent: noop,
 					draft: () => draft,
+					goTo: noop,
+					loadNewer: noop,
 					loadOlder: noop,
 					openHelp: noop,
 					reach: noop,
+					react: noop,
 					send: noop,
 					sendAgain: noop,
 					setList: noop,
+					toNewest: noop,
 					typed: noop,
 				},
 				state: {
@@ -142,6 +152,7 @@ const thread =
 					cutShort: false,
 					list: null,
 					own: { archived: false, muted: false },
+					part: { away: false, id: 0 },
 					typing: false,
 					unseen: 0,
 					...around,
@@ -277,6 +288,36 @@ export const devStates: readonly DevState[] = [
 		id: "thread-unseen",
 		Screen: thread(THREAD, LONG_THREAD, [], { unseen: 3 }),
 		title: "The pill, for 3 new messages further down",
+	},
+	{
+		id: "thread-replies",
+		Screen: thread(THREAD, REPLIES, [], {
+			replyingTo: {
+				text: "That sounds heavy to carry on your own.",
+				title: "Replying to River",
+			},
+		}),
+		title: "Replies and what they quote, and one being written",
+	},
+	{
+		id: "thread-reactions",
+		Screen: thread(THREAD, REACTED),
+		title: "Reactions on both sides, on a big emoji, and two of the same",
+	},
+	{
+		id: "thread-cant-react",
+		Screen: thread(THREAD, REACTED, [], {
+			connected: false,
+			needs: "Needs a connection",
+		}),
+		title: "Without a connection: hold a message, and its reactions are greyed",
+	},
+	{
+		id: "thread-away",
+		Screen: thread(THREAD, LONG_THREAD, [], {
+			part: { away: true, id: 1, startAt: LONG_THREAD[7]?.itemId },
+		}),
+		title: "Around an older message, with the way back to the newest",
 	},
 	{
 		id: "thread-not-sent",

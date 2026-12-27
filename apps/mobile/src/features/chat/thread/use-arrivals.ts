@@ -8,6 +8,7 @@ import type { TimelineItem } from "../item-text";
 import { arrivalsTracker } from "./arrivals";
 import type { Outgoing } from "./outgoing";
 import { atNewest, type MountedList, useNewestReached } from "./use-at-newest";
+import type { Part } from "./use-jump";
 
 /** One value, so that the pill and what is marked read can't disagree. */
 interface Seen {
@@ -30,14 +31,19 @@ const allOf = ({ last }: Seen): Seen => ({ last, through: last, unseen: 0 });
  * A tick once the other person has your message, or a message of theirs lands in front of you.
  * A screen reader is told that yours was blocked and why, then of a card from Xolace. Returns
  * how many of theirs are unseen, and the item they have read through. That moves only while
- * they are at the newest message, whatever an older page brings.
+ * they are at the newest message, whatever an older page brings. `part`: what the list
+ * shows, or is about to.
  */
 export function useArrivals(
 	items: TimelineItem[] | undefined,
 	loading: boolean,
 	outgoing: Outgoing[],
-	list: MountedList
+	list: MountedList,
+	part: Part
 ): Pick<Seen, "through" | "unseen"> {
+	// The end of an older part isn't the newest message, nor is where a list that isn't there yet
+	// is going to start.
+	const away = part.away || (list === null && part.startAt !== undefined);
 	const [track] = useState(arrivalsTracker);
 	const [seen, setSeen] = useState<Seen>({ unseen: 0 });
 	const focused = useIsFocused();
@@ -53,7 +59,7 @@ export function useArrivals(
 		if (arrived.sent || (focused && arrived.theirs > 0)) {
 			tap();
 		}
-		const atEnd = list && atNewest(list);
+		const atEnd = away ? false : list && atNewest(list);
 		setSeen((before) => {
 			const now = {
 				...before,
@@ -69,7 +75,7 @@ export function useArrivals(
 				? before
 				: after;
 		});
-	}, [focused, items, list, loading, outgoing, track]);
-	useNewestReached(list, isBehind(seen), () => setSeen(allOf));
+	}, [away, focused, items, list, loading, outgoing, track]);
+	useNewestReached(away ? null : list, isBehind(seen), () => setSeen(allOf));
 	return seen;
 }

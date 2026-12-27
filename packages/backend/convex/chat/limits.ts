@@ -8,7 +8,7 @@ import {
 	hasVisibleText,
 } from "../lib/shared";
 import type { Membership } from "./core/conversations";
-import { canQuote } from "./core/timeline";
+import { originalFor } from "./core/quotes";
 
 /**
  * 25 bytes a character on average: 4,000 family emoji fit. A few emoji are longer (a kiss
@@ -60,6 +60,31 @@ export async function countSend(
 	}
 }
 
+/** Counts a reaction against the person reacting, and nobody else. */
+export async function countReaction(
+	ctx: MutationCtx,
+	profileId: Id<"emotional_profiles">
+): Promise<void> {
+	const { ok, retryAfter } = await rateLimiter.limit(ctx, "chatReact", {
+		key: profileId,
+	});
+	if (!ok) {
+		throw refuse(ERROR_CODES.rateLimited, "You're reacting too fast.", {
+			retryAfter,
+		});
+	}
+}
+
+/** One whole emoji as phones draw it: with its skin tone, a flag, a family or a keycap too. */
+// biome-ignore lint/complexity/useRegexLiterals: the admin app also compiles this file, for a JavaScript that has no `v` flag.
+const ONE_EMOJI = new RegExp("^\\p{RGI_Emoji}$", "v");
+
+export function requireOneEmoji(emoji: string): void {
+	if (!ONE_EMOJI.test(emoji)) {
+		throw refuse(ERROR_CODES.chatNotAnEmoji, "A reaction is one emoji.");
+	}
+}
+
 /** Not a refusal the app explains: its keys are short, so a long one is a bug or an abuse. */
 export function requireShortKey(clientId: string): void {
 	if (clientId.length > CLIENT_ID_MAX_CHARS) {
@@ -94,7 +119,7 @@ export async function requireShape(
 	if (tooLong(text)) {
 		throw refuse(ERROR_CODES.chatTooLong, "This message is too long.");
 	}
-	if (quoteOf && !(await canQuote(ctx, membership, quoteOf))) {
+	if (quoteOf && !(await originalFor(ctx, membership, quoteOf))) {
 		throw refuse(
 			ERROR_CODES.chatQuoteUnavailable,
 			"The message you're replying to isn't available."

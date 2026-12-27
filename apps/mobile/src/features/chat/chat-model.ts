@@ -101,6 +101,7 @@ function closedText({
 /**
  * `items` as the server pages them: newest first. `outgoing` is what it doesn't have. Until it
  * answers, with `status` still unknown, `thread` and `items` are this phone's copy.
+ * `hasNewer`: there are newer messages than these.
  */
 export function threadState(
 	status: Status | undefined,
@@ -108,7 +109,7 @@ export function threadState(
 	items: TimelineItem[] | undefined,
 	outgoing: Outgoing[],
 	now: Date,
-	offline = false
+	{ hasNewer = false, offline = false } = {}
 ): ThreadState {
 	if (status && !status.live) {
 		return { phase: "holding" };
@@ -126,6 +127,7 @@ export function threadState(
 		name,
 		phase: "ready",
 		rows: timelineRows({
+			hasNewer,
 			items,
 			now,
 			offline,

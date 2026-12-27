@@ -1,5 +1,6 @@
 import { type Infer, v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
+import { textOf } from "./core/timeline";
 import {
 	type BlockReason,
 	blockReasonValidator,
@@ -70,15 +71,78 @@ export const itemViewValidator = v.object({
 	ordinal: v.optional(v.number()),
 	/** None on one that was `removed`. */
 	parts: v.array(itemPartValidator),
+	/**
+	 * What this message is a reply to, as that is now. Null when it can't be shown to the viewer,
+	 * whatever the reason. Absent on one that isn't a reply, and in a list of chats.
+	 */
+	quote: v.optional(
+		v.union(
+			v.null(),
+			v.object({
+				itemId: v.id("chat_items"),
+				/** The viewer wrote the original. */
+				mine: v.boolean(),
+				/** Its start, when it is long. */
+				text: v.string(),
+			})
+		)
+	),
+	/** One a person who reacted, the first to react first. Absent when nobody did, and in a list. */
+	reactions: v.optional(
+		v.array(v.object({ emoji: v.string(), mine: v.boolean() }))
+	),
 	/** Taken back by its author, or removed by Xolace: what it said is told to nobody. */
 	removed: v.optional(v.union(v.literal("deleted"), v.literal("hidden"))),
 	state: itemStateValidator,
 	type: itemTypeValidator,
 });
 
+/** More than the few lines a quote shows. */
+const QUOTE_CHARS = 300;
+const characters = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+
+/** Cut between two characters as a person counts them, so never inside an emoji. */
+function startOf(text: string): string {
+	if (text.length <= QUOTE_CHARS) {
+		return text;
+	}
+	let start = "";
+	for (const { segment } of characters.segment(text)) {
+		if (start.length + segment.length > QUOTE_CHARS) {
+			break;
+		}
+		start += segment;
+	}
+	return `${start}…`;
+}
+
+const quoteView = (
+	original: Doc<"chat_items">,
+	viewerId: Id<"emotional_profiles">
+) => ({
+	itemId: original._id,
+	mine: original.authorProfileId === viewerId,
+	text: startOf(textOf(original)),
+});
+
+/** Never a message's own field: an older server filled it, and an edit doesn't change it. */
+const fallbackOf = (item: Doc<"chat_items">) =>
+	(item.type === "message" ? undefined : item.fallbackText) ?? textOf(item);
+
+/**
+ * With what a thread shows on the item: what it quotes, for this viewer (`core/quotes.ts`), and
+ * its reactions (`core/reactions.ts`).
+ */
 export function itemView(
 	item: Doc<"chat_items">,
-	viewerId: Id<"emotional_profiles">
+	viewerId: Id<"emotional_profiles">,
+	{
+		quoted,
+		reactions = [],
+	}: {
+		quoted?: Doc<"chat_items"> | null;
+		reactions?: Doc<"chat_reactions">[];
+	} = {}
 ): Infer<typeof itemViewValidator> {
 	const by = item.authorProfileId ?? item.event?.actorProfileId;
 	const mine = by === viewerId;
@@ -94,11 +158,18 @@ export function itemView(
 		clientId: mine ? item.clientId : undefined,
 		createdAt: item.createdAt,
 		event: item.event && { kind: item.event.kind },
-		fallbackText: removed ? REMOVED[removed] : item.fallbackText,
+		fallbackText: removed ? REMOVED[removed] : fallbackOf(item),
 		itemId: item._id,
 		mine,
 		ordinal: item.ordinal,
 		parts: removed ? [] : item.parts,
+		quote: removed ? undefined : quoted && quoteView(quoted, viewerId),
+		reactions: reactions.length
+			? reactions.map(({ emoji, profileId }) => ({
+					emoji,
+					mine: profileId === viewerId,
+				}))
+			: undefined,
 		removed,
 		state: item.state,
 		type: item.type,

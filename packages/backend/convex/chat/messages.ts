@@ -2,9 +2,17 @@ import { ConvexError, v } from "convex/values";
 import type { Doc } from "../_generated/dataModel";
 import { mutation } from "../_generated/server";
 import { ERROR_CODES } from "../lib/shared";
-import { dismissBlocked } from "./core/delivery";
+import { blockedBy, dismissBlocked } from "./core/delivery";
+import { quotedIn } from "./core/quotes";
+import { reactAs, reactableFor } from "./core/reactions";
 import { messageSentAs, textOf, writeMessage } from "./core/timeline";
-import { countSend, requireShape, requireShortKey } from "./limits";
+import {
+	countReaction,
+	countSend,
+	requireOneEmoji,
+	requireShape,
+	requireShortKey,
+} from "./limits";
 import { requireMembership } from "./live";
 import { startCheck } from "./moderation/check";
 import { requireCanSend } from "./policy";
@@ -29,6 +37,7 @@ export const send = mutation({
 		clerkUserId: v.optional(v.string()),
 		clientId: v.string(),
 		conversationId: v.id("chat_conversations"),
+		/** What it is a reply to. An edit is a reply to what the blocked message was, without it. */
 		quoteOf: v.optional(v.id("chat_items")),
 		/** The sender's blocked message this one is an edit of: it goes away. */
 		replaces: v.optional(v.id("chat_items")),
@@ -59,9 +68,18 @@ export const send = mutation({
 		await requireCanSend(ctx, membership, now);
 		await countSend(ctx, key);
 		await requireShape(ctx, membership, { quoteOf, text });
-		const item = await writeMessage(ctx, { ...key, now, quoteOf, text });
-		if (replaces) {
-			await dismissBlocked(ctx, { ...key, itemId: replaces, now });
+		const replaced =
+			replaces && (await blockedBy(ctx, { ...key, itemId: replaces }));
+		// One whose original has gone since they wrote it goes without it.
+		const kept = replaced && (await quotedIn(ctx, membership, replaced));
+		const item = await writeMessage(ctx, {
+			...key,
+			now,
+			quoteOf: quoteOf ?? kept?._id,
+			text,
+		});
+		if (replaced) {
+			await dismissBlocked(ctx, replaced, now);
 		}
 		await startCheck(ctx, item._id);
 		return receiptOf(item);
@@ -71,4 +89,41 @@ export const send = mutation({
 		itemId: v.id("chat_items"),
 		state: itemStateValidator,
 	}),
+});
+
+/**
+ * Puts the caller's one reaction on a message, in place of the last, or takes it off with null.
+ * Whoever can't send here can't react either, nor take one back: both reach the other person.
+ */
+export const react = mutation({
+	args: {
+		/** Who reacted, by the phone (`requireMembership`). */
+		clerkUserId: v.optional(v.string()),
+		conversationId: v.id("chat_conversations"),
+		emoji: v.union(v.string(), v.null()),
+		itemId: v.id("chat_items"),
+	},
+	handler: async (ctx, { clerkUserId, conversationId, emoji, itemId }) => {
+		const { membership, profile } = await requireMembership(
+			ctx,
+			conversationId,
+			clerkUserId
+		);
+		const now = Date.now();
+		await requireCanSend(ctx, membership, now);
+		await countReaction(ctx, profile._id);
+		if (emoji !== null) {
+			requireOneEmoji(emoji);
+		}
+		const item = await reactableFor(ctx, membership, itemId);
+		if (!item) {
+			throw new ConvexError({
+				code: ERROR_CODES.chatMessageUnavailable,
+				message: "This message isn't available.",
+			});
+		}
+		await reactAs(ctx, membership, item, { emoji, now });
+		return null;
+	},
+	returns: v.null(),
 });

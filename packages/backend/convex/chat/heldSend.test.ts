@@ -57,6 +57,18 @@ const ASKED: Record<string, (who: SeededUser, chat: Chat) => Promise<unknown>> =
 				paginationOpts: { cursor: null, numItems: 10 },
 			}),
 		"reads.archivedCount": ({ t }) => t.query(api.chat.reads.archivedCount, {}),
+		"reads.around": async (who, chat) => {
+			const pages = await pagesOf(who, chat, 50);
+			const items = pages.flatMap(({ page }) => page);
+			return await Promise.all(
+				items.map(({ itemId }) =>
+					who.t.query(api.chat.reads.around, {
+						conversationId: chat.conversationId,
+						itemId,
+					})
+				)
+			);
+		},
 		"reads.badge": async ({ t }, { conversationId }) => [
 			await t.query(api.chat.reads.badge, {}),
 			await t.query(api.chat.reads.badge, { except: conversationId }),
@@ -96,22 +108,28 @@ const rowsBeside = ({ root }: Chat) =>
 	root.run(async (ctx: MutationCtx) => ({
 		conversations: await ctx.db.query("chat_conversations").collect(),
 		members: await ctx.db.query("chat_members").collect(),
+		reactions: await ctx.db.query("chat_reactions").collect(),
 		states: await ctx.db.query("chat_states").collect(),
 		typing: await ctx.db.query("chat_typing").collect(),
 	}));
 
 let keys = 0;
 /** What `send` answers. */
-function sendAs(who: SeededUser, { conversationId }: Chat) {
+function sendAs(
+	who: SeededUser,
+	{ conversationId }: Chat,
+	quoteOf?: Id<"chat_items">
+) {
 	keys += 1;
 	return who.t.mutation(api.chat.messages.send, {
 		clientId: `key-${keys}`,
 		conversationId,
+		quoteOf,
 		text: "Hi",
 	});
 }
-const write = async (who: SeededUser, chat: Chat) =>
-	(await sendAs(who, chat)).itemId;
+const write = async (...message: Parameters<typeof sendAs>) =>
+	(await sendAs(...message)).itemId;
 
 /** What each send answers, up to and with the refusal for sending too fast. */
 async function sendUntilRefused(who: SeededUser, chat: Chat) {
@@ -177,6 +195,13 @@ const KEPT_FROM_OTHERS: Record<string, (chat: Chat) => Promise<unknown>> = {
 		await giveCard(chat, page[0]?.itemId as Id<"chat_items">);
 	},
 	"a held message": (chat) => write(chat.seeker, chat),
+	"a held reply": async (chat) => {
+		const { page } = await chat.xolacer.t.query(api.chat.reads.items, {
+			conversationId: chat.conversationId,
+			paginationOpts: { cursor: null, numItems: 1 },
+		});
+		await write(chat.seeker, chat, page[0]?.itemId);
+	},
 	"all the blocked messages one person may send": async (chat) => {
 		for (let sent = 0; sent < 18; sent++) {
 			const itemId = await write(chat.seeker, chat);

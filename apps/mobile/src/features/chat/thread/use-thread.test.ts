@@ -34,6 +34,8 @@ const phone = vi.hoisted(() => ({
 	typing: vi.fn(),
 }));
 const server = vi.hoisted(() => ({
+	/** What it answers for the part of the chat around an item: nothing yet when it isn't here. */
+	around: {} as Record<string, unknown>,
 	composer: { state: "can_send" } as object,
 	elsewhere: 0,
 	items: [] as unknown[],
@@ -56,7 +58,7 @@ const lastAnswers = new Map<string, { json: string; value: unknown }>();
 function sameAnswer(name: string, value: unknown) {
 	const json = JSON.stringify(value);
 	const last = lastAnswers.get(name);
-	if (last?.json === json) {
+	if (last && last.json === json) {
 		return last.value;
 	}
 	lastAnswers.set(name, { json, value });
@@ -82,11 +84,27 @@ vi.mock("convex/react", () => ({
 					status: server.status,
 				};
 	},
-	useQueries: (queries: Record<string, unknown>) =>
-		Object.fromEntries(Object.keys(queries).map((id) => [id, server.typing])),
+	useQueries: (
+		queries: Record<
+			string,
+			{ args: { itemId?: string }; query: FunctionReference<"query"> }
+		>
+	) =>
+		Object.fromEntries(
+			Object.entries(queries).map(([id, { args, query }]) => {
+				const name = getFunctionName(query);
+				refusedWhenOff(name, args);
+				return [
+					id,
+					name === "chat/reads:around"
+						? sameAnswer(`around ${id}`, server.around[args.itemId ?? ""])
+						: server.typing,
+				];
+			})
+		),
 	useQuery: (
 		query: FunctionReference<"query">,
-		args?: { except?: string } | "skip"
+		args?: { except?: string; itemId?: string } | "skip"
 	) => {
 		const name = getFunctionName(query).split(":")[1] ?? "";
 		refusedWhenOff(name, args);
@@ -94,13 +112,14 @@ vi.mock("convex/react", () => ({
 			return;
 		}
 		const all: Record<string, unknown> = {
+			around: server.around[args?.itemId ?? ""],
 			// Asked without `except`, it counts this chat too.
 			badge: { unread: server.elsewhere + (args?.except ? 0 : 7) },
 			get: server.own,
 			status: { live: server.live },
 			thread: { ...THREAD, composer: server.composer },
 		};
-		return sameAnswer(`${name} ${args?.except}`, all[name]);
+		return sameAnswer(`${name} ${args?.except ?? args?.itemId}`, all[name]);
 	},
 }));
 const app = vi.hoisted(() => {
@@ -262,6 +281,7 @@ beforeEach(async () => {
 	phone.send.mockResolvedValue({ createdAt: message(4, true, "").createdAt });
 	phone.typing.mockImplementation(async () => Date.now());
 	phone.acted.mockResolvedValue(null);
+	server.around = {};
 	server.typing = null;
 	server.elsewhere = 0;
 	server.own = { archived: false };
@@ -561,7 +581,9 @@ describe("a message being checked", () => {
 	it("tells the server which blocked message an edited one is sent for", async () => {
 		const thread = open();
 		await start(() =>
-			thread.result().actions.send("Hi again", message(4, true, "Hi").itemId)
+			thread
+				.result()
+				.actions.send("Hi again", { replaces: message(4, true, "Hi").itemId })
 		);
 		expect(phone.send.mock.calls[0]?.[0]).toMatchObject({
 			replaces: "item-4",
@@ -784,6 +806,297 @@ describe("older messages", () => {
 		expect(server.loadMore).toHaveBeenCalledTimes(1);
 		answers(thread, 2, "Exhausted");
 		expect(server.loadMore).toHaveBeenCalledTimes(1);
+	});
+});
+
+describe("a reply in the thread", () => {
+	const theirs = message(3, false, "Now is good.");
+	const sendReply = (thread: Thread) =>
+		start(() =>
+			thread.result().actions.send("Great", { quoteOf: theirs.itemId })
+		);
+	const lastQuote = (thread: Thread) => rowsOf(thread).at(-1)?.quote;
+
+	it("shows its original while it waits to be sent, and only as that is now", async () => {
+		phone.offline = true;
+		const thread = open();
+		await sendReply(thread);
+		expect(lastQuote(thread)).toMatchObject({
+			itemId: theirs.itemId,
+			text: "Now is good.",
+		});
+		server.items = [{ ...theirs, parts: [], removed: "deleted" }];
+		thread.rerender("conversation");
+		expect(lastQuote(thread)).toMatchObject({
+			itemId: undefined,
+			text: "Message unavailable",
+		});
+	});
+
+	it("says no more of an original it can't be shown than that", () => {
+		server.items = [{ ...message(4, false, "Great"), quote: null }, theirs];
+		expect(lastQuote(open())).toEqual({
+			itemId: undefined,
+			spoken: "In reply to: Message unavailable",
+			text: "Message unavailable",
+		});
+	});
+
+	it("keeps the quote of a blocked reply as its edit waits in its place", async () => {
+		const quote = { itemId: theirs.itemId, mine: false, text: "Now is good." };
+		const refused = {
+			...message(4, true, "@me"),
+			blocked: { reason: "contact_details", text: "Why" },
+			ordinal: undefined,
+			quote,
+			state: "blocked",
+		};
+		server.items = [refused, theirs];
+		phone.offline = true;
+		const thread = open();
+		await start(() =>
+			thread.result().actions.send("Great", { replaces: refused.itemId })
+		);
+		expect(rowsOf(thread).map(({ text }) => text)).toEqual([
+			"Now is good.",
+			"Great",
+		]);
+		expect(lastQuote(thread)?.text).toBe("Now is good.");
+	});
+
+	it("can be made to what the other person has or wrote, and nothing else", async () => {
+		phone.send.mockRejectedValue(refusal("ended"));
+		server.items = [
+			{ ...message(7, true, "checked"), ordinal: undefined, state: "pending" },
+			{
+				...message(6, true, "blocked"),
+				blocked: { reason: "threat", text: "Why" },
+				ordinal: undefined,
+				state: "blocked",
+			},
+			{ ...message(5, false, ""), parts: [], removed: "hidden" },
+			message(4, true, "mine"),
+			theirs,
+		];
+		const thread = open();
+		await send(thread, "not sent");
+		expect(
+			rowsOf(thread).flatMap(({ canReply, text }) => (canReply ? [text] : []))
+		).toEqual(["Now is good.", "mine"]);
+	});
+});
+
+describe("going to what a reply quotes", () => {
+	const theirs = message(30, false, "Now is good.", at(0, 21, 0));
+	const OLD = message(8, false, "Do you sing?", at(-3, 9, 0));
+	const BESIDE = [
+		message(9, true, "I used to", at(-3, 9, 5)),
+		OLD,
+		message(7, false, "Hi", at(-3, 8, 0)),
+	];
+	const go = (thread: Thread, { itemId }: { itemId: unknown }) =>
+		act(() => thread.result().actions.goTo(itemId as TimelineItem["itemId"]));
+	const part = (thread: Thread) => thread.result().state.part;
+	const marked = (thread: Thread) => thread.result().state.marked?.itemId;
+	const unseen = (thread: Thread) => thread.result().state.unseen;
+	const readThrough = () =>
+		phone.markRead.mock.calls.map(([{ throughItemId }]) => throughItemId);
+	const answers = (
+		thread: Thread,
+		itemId: string,
+		page: unknown[] | null,
+		more = { hasNewer: true, hasOlder: true }
+	) => {
+		server.around = {
+			...server.around,
+			[itemId]: page && { ...more, page },
+		};
+		thread.rerender("conversation");
+	};
+	const comes = (thread: Thread, ...items: unknown[]) => {
+		server.items = [...items, ...server.items];
+		thread.rerender("conversation");
+	};
+	/** A thread at its newest, and then at a message from days ago. */
+	const upThere = () => {
+		server.items = [theirs];
+		const thread = open();
+		listOf(thread, true);
+		go(thread, OLD);
+		answers(thread, "item-8", BESIDE);
+		return { list: listOf(thread, false), thread };
+	};
+
+	it("marks one that is loaded, also offline", () => {
+		phone.offline = true;
+		const thread = open();
+		const before = part(thread);
+		go(thread, { itemId: "item-3" });
+		expect(marked(thread)).toBe("item-3");
+		expect(part(thread)).toEqual(before);
+		expect(phone.toast).not.toHaveBeenCalled();
+	});
+
+	it("asks for one that isn't, and stays at the newest until it is here", () => {
+		const thread = open();
+		const before = part(thread).id;
+		go(thread, OLD);
+		expect(textsOf(thread)).toEqual(["Now is good."]);
+		expect(thread.result().state.finding).toBe("item-8");
+		answers(thread, "item-8", BESIDE);
+		expect(textsOf(thread)).toEqual(["Hi", "Do you sing?", "I used to"]);
+		expect(part(thread)).toMatchObject({ away: true, startAt: "item-8" });
+		expect(part(thread).id).not.toBe(before);
+		expect(marked(thread)).toBe("item-8");
+		expect(thread.result().state.finding).toBeUndefined();
+		// The last of yours up there isn't your last.
+		expect(rowsOf(thread).map(({ receipt }) => receipt)).toEqual([
+			undefined,
+			undefined,
+			undefined,
+		]);
+	});
+
+	it("says so without a connection, and when it is lost on the way", () => {
+		phone.offline = true;
+		const thread = open();
+		go(thread, OLD);
+		expect(phone.toast.mock.calls).toEqual([["Needs a connection"]]);
+		phone.offline = false;
+		thread.rerender("conversation");
+		expect(thread.result().state.finding).toBeUndefined();
+		go(thread, OLD);
+		phone.cantReach = true;
+		thread.rerender("conversation");
+		expect(phone.toast).toHaveBeenCalledTimes(2);
+		phone.cantReach = false;
+		answers(thread, "item-8", BESIDE);
+		expect(textsOf(thread)).toEqual(["Now is good."]);
+	});
+
+	it("says so when it is gone by then", () => {
+		const thread = open();
+		go(thread, OLD);
+		answers(thread, "item-8", null);
+		expect(phone.toast.mock.calls).toEqual([["Message unavailable"]]);
+		expect(textsOf(thread)).toEqual(["Now is good."]);
+		expect(thread.result().state.finding).toBeUndefined();
+	});
+
+	it("reads nothing that comes meanwhile, until they are back at the newest", () => {
+		const { list, thread } = upThere();
+		comes(thread, message(31, false, "You there?", at(0, 21, 1)));
+		// The end of what is on screen isn't the end of the chat.
+		list.moveTo(true);
+		expect(unseen(thread)).toBe(1);
+		expect(readThrough()).toEqual(["item-30"]);
+		expect(textsOf(thread)).not.toContain("You there?");
+
+		act(() => thread.result().actions.toNewest());
+		expect(textsOf(thread)).toEqual(["Now is good.", "You there?"]);
+		expect(part(thread)).toMatchObject({ away: false, startAt: undefined });
+		listOf(thread, true);
+		expect(unseen(thread)).toBe(0);
+		expect(readThrough()).toEqual(["item-30", "item-31"]);
+	});
+
+	it("goes back to the newest for a message they send", async () => {
+		const { thread } = upThere();
+		answeredByHand();
+		await send(thread, "Still do");
+		expect(textsOf(thread)).toEqual(["Now is good.", "Still do"]);
+		expect(part(thread).away).toBe(false);
+	});
+
+	it("keeps what is on screen as it asks for more, down to the newest", () => {
+		const { list, thread } = upThere();
+		const { id } = part(thread);
+		const before = textsOf(thread);
+		act(() => thread.result().actions.loadNewer());
+		expect(textsOf(thread)).toEqual(before);
+		answers(thread, "item-9", [theirs, ...BESIDE], {
+			hasNewer: false,
+			hasOlder: true,
+		});
+		expect(textsOf(thread)).toEqual([...before, "Now is good."]);
+		expect(part(thread)).toMatchObject({ away: true, id });
+		list.moveTo(true);
+		expect(part(thread)).toMatchObject({ away: false, id });
+		comes(thread, message(31, false, "You there?", at(0, 21, 1)));
+		expect(readThrough()).toEqual(["item-30", "item-31"]);
+	});
+
+	it("keeps what it had as more comes, for them to have scrolled back to meanwhile", () => {
+		const { thread } = upThere();
+		const before = textsOf(thread);
+		act(() => thread.result().actions.loadOlder());
+		// The page around the oldest of those, too far up to reach the newest of them.
+		answers(thread, "item-7", [
+			...BESIDE.slice(2),
+			message(6, true, "Hello", at(-3, 7, 0)),
+		]);
+		expect(textsOf(thread)).toEqual(["Hello", ...before]);
+		act(() => thread.result().actions.loadNewer());
+		answers(thread, "item-9", [
+			message(10, false, "And now?", at(-3, 9, 10)),
+			...BESIDE.slice(0, 1),
+		]);
+		expect(textsOf(thread)).toEqual([...before, "And now?"]);
+	});
+
+	it("reads nothing as they leave the end of an old part for a loaded one", () => {
+		const { list, thread } = upThere();
+		comes(thread, message(31, false, "You there?", at(0, 21, 1)));
+		list.moveTo(true);
+		go(thread, theirs);
+		expect(part(thread).away).toBe(false);
+		expect(unseen(thread)).toBe(1);
+		expect(readThrough()).toEqual(["item-30"]);
+		listOf(thread, false).moveTo(true);
+		expect(unseen(thread)).toBe(0);
+		expect(readThrough()).toEqual(["item-30", "item-31"]);
+	});
+
+	it("doesn't read one that comes before the list at a loaded one is there", () => {
+		const { thread } = upThere();
+		go(thread, theirs);
+		comes(thread, message(31, false, "You there?", at(0, 21, 1)));
+		expect(unseen(thread)).toBe(1);
+		expect(readThrough()).toEqual(["item-30"]);
+		listOf(thread, true);
+		expect(unseen(thread)).toBe(0);
+		expect(readThrough()).toEqual(["item-30", "item-31"]);
+	});
+
+	it("goes on down past a help card of theirs, which nothing can be asked for around", () => {
+		server.items = [theirs];
+		const thread = open();
+		listOf(thread, true);
+		go(thread, OLD);
+		const help = card(
+			BESIDE[0],
+			{ kind: "crisis_resources", resources: [] },
+			at(-3, 9, 6)
+		);
+		answers(thread, "item-8", [help, ...BESIDE]);
+		// The server's answer for a card, also to whom it is for.
+		answers(thread, help.itemId, null);
+		act(() => thread.result().actions.loadNewer());
+		thread.rerender("conversation");
+		expect(part(thread).away).toBe(true);
+		answers(thread, "item-9", [theirs, help, ...BESIDE]);
+		expect(textsOf(thread)).toContain("Now is good.");
+		expect(part(thread).away).toBe(true);
+	});
+
+	it("goes from up there to a loaded one without a connection", () => {
+		const { thread } = upThere();
+		phone.offline = true;
+		thread.rerender("conversation");
+		go(thread, theirs);
+		expect(textsOf(thread)).toEqual(["Now is good."]);
+		expect(part(thread)).toMatchObject({ away: false, startAt: "item-30" });
+		expect(marked(thread)).toBe("item-30");
 	});
 });
 
@@ -1224,6 +1537,112 @@ describe("mute and archive, from the name", () => {
 		await start(() => thread.result().actions.act("archive"));
 		expect(thread.result().state.connected).toBe(false);
 		expect(phone.acted).not.toHaveBeenCalled();
+		expect(phone.toast).toHaveBeenCalledWith("Needs a connection");
+	});
+});
+
+describe("a reaction", () => {
+	const HEART = { emoji: "❤️", mine: true };
+	const reactionsOf = (thread: Thread) =>
+		rowsOf(thread).map(({ reactions }) => reactions);
+	const react = (thread: Thread, emoji: string | null) =>
+		start(() =>
+			thread.result().actions.react(message(3, false, "").itemId, emoji)
+		);
+	/** The server takes each one when it is told to. */
+	const answers = () => {
+		const waiting: PromiseWithResolvers<null>[] = [];
+		phone.acted.mockImplementation(() => {
+			const answer = Promise.withResolvers<null>();
+			waiting.push(answer);
+			return answer.promise;
+		});
+		return waiting;
+	};
+	const serverHas = (...reactions: object[]) => {
+		server.items = [
+			{ ...message(3, false, "Now is good."), reactions: reactions as never },
+		];
+	};
+
+	it("shows from the tap beside theirs, takes the place of my last one, and goes when taken off", async () => {
+		const THEIRS = { emoji: "🙏", mine: false };
+		serverHas(THEIRS);
+		const waiting = answers();
+		const thread = open();
+		await react(thread, "❤️");
+		expect(reactionsOf(thread)).toEqual([[THEIRS, HEART]]);
+		expect(phone.acted).toHaveBeenCalledWith("react", {
+			clerkUserId: "user_me",
+			conversationId: THREAD.conversationId,
+			emoji: "❤️",
+			itemId: "item-3",
+		});
+
+		await react(thread, "👍");
+		expect(reactionsOf(thread)).toEqual([
+			[THEIRS, { emoji: "👍", mine: true }],
+		]);
+		// The first one's answer, late, says nothing of the second.
+		serverHas(THEIRS, HEART);
+		await start(() => waiting[0]?.resolve(null));
+		expect(reactionsOf(thread)).toEqual([
+			[THEIRS, { emoji: "👍", mine: true }],
+		]);
+
+		await react(thread, null);
+		expect(reactionsOf(thread)).toEqual([[THEIRS]]);
+	});
+
+	it("stays where my last one was, as the server keeps it", async () => {
+		const THEIRS = { emoji: "🙏", mine: false };
+		serverHas(HEART, THEIRS);
+		answers();
+		const thread = open();
+		await react(thread, "👍");
+		expect(reactionsOf(thread)).toEqual([
+			[{ emoji: "👍", mine: true }, THEIRS],
+		]);
+	});
+
+	it("is what the server says once it has answered, or refused", async () => {
+		const waiting = answers();
+		const thread = open();
+		await react(thread, "❤️");
+		await start(() => waiting[0]?.reject(refusal("message_unavailable")));
+		expect(reactionsOf(thread)).toEqual([undefined]);
+
+		await react(thread, "❤️");
+		serverHas({ emoji: "😮", mine: true });
+		await start(() => waiting[1]?.resolve(null));
+		expect(reactionsOf(thread)).toEqual([[{ emoji: "😮", mine: true }]]);
+	});
+
+	it("blames the connection only when the server didn't say no", async () => {
+		const waiting = answers();
+		const thread = open();
+		await react(thread, "❤️");
+		await start(() => waiting[0]?.reject(refusal("message_unavailable")));
+		await react(thread, "❤️");
+		await start(() => waiting[1]?.reject(new Error("Connection lost")));
+		expect(phone.toast.mock.calls).toEqual([
+			["Couldn't save that", { variant: "danger" }],
+			[
+				"Couldn't save that",
+				{
+					description: "Check your connection and try again.",
+					variant: "danger",
+				},
+			],
+		]);
+	});
+
+	it("isn't handed over while Xolace can't be reached, when it would go later with no one knowing", async () => {
+		phone.cantReach = true;
+		const thread = open();
+		await react(thread, "❤️");
+		expect(phone.acted).not.toHaveBeenCalled();
+		expect(reactionsOf(thread)).toEqual([undefined]);
 		expect(phone.toast).toHaveBeenCalledWith("Needs a connection");
 	});
 });

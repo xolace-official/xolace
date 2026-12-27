@@ -81,8 +81,11 @@ export const chatTables = {
 		deletedAt: v.optional(v.number()),
 		editedAt: v.optional(v.number()),
 		event: v.optional(timelineEventValidator),
-		/** What a build shows for an item or part it doesn't know. */
-		fallbackText: v.string(),
+		/**
+		 * What a build shows for an item or part it doesn't know. Absent on a message, whose `parts`
+		 * say it (`itemView`): a page reads each message, and what it quotes, whole.
+		 */
+		fallbackText: v.optional(v.string()),
 		/** Xolace's "removed by Xolace" tombstone. */
 		hidden: v.optional(v.object({ at: v.number() })),
 		/** The conversation's `lastOrdinal` once this item released. None on a private card. */
@@ -151,6 +154,18 @@ export const chatTables = {
 	})
 		.index("by_conversation_and_profile", ["conversationId", "profileId"])
 		.index("by_profile_and_state", ["profileId", "state"]),
+
+	/** One a person on each message (`core/reactions.ts`). */
+	chat_reactions: defineTable({
+		at: v.number(),
+		conversationId: v.id("chat_conversations"),
+		/** Exactly one (`limits.ts`), whichever: the app's own grid isn't the limit. */
+		emoji: v.string(),
+		itemId: v.id("chat_items"),
+		profileId: v.id("emotional_profiles"),
+	})
+		.index("by_conversation", ["conversationId"])
+		.index("by_item_and_profile", ["itemId", "profileId"]),
 
 	/** Apart from `chat_members`, so marking read never re-runs a roster read. */
 	chat_states: defineTable({

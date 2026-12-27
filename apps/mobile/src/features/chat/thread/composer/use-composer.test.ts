@@ -1,4 +1,5 @@
 /** What the field holds, and what is kept of it on the phone: through the composer's hook. */
+import { ConvexError } from "convex/values";
 import { act } from "react";
 import { describe, expect, it, onTestFinished } from "vitest";
 import { renderHook } from "@/lib/test/mount-hook";
@@ -33,12 +34,17 @@ async function writing(app: App) {
 	const { key, text } = composer.result().starts;
 	const holds = { key, text };
 	let waits = false;
+	let comes: () => void = () => undefined;
+	let focused = false;
 	const put = (next: string) => {
 		holds.text = next;
 		composer.result().change(next, holds.key);
 	};
 	field.current = {
-		focus: () => undefined,
+		focus: () => {
+			focused = true;
+		},
+		insert: (what) => put(holds.text + what),
 		show: (next, whose, keep) => {
 			const typed = keep ? holds.text : "";
 			holds.key = whose;
@@ -47,7 +53,11 @@ async function writing(app: App) {
 		takeOut: () => {
 			const taken = holds.text;
 			put("");
-			return waits ? new Promise(() => undefined) : Promise.resolve(taken);
+			return waits
+				? new Promise((resolve) => {
+						comes = () => resolve(taken);
+					})
+				: Promise.resolve(taken);
 		},
 	};
 	const step = async (does: () => unknown) => {
@@ -65,15 +75,23 @@ async function writing(app: App) {
 	onTestFinished(closes);
 	return {
 		cancel: () => step(() => composer.result().cancelEdit()),
+		cancelReply: () => step(() => composer.result().cancelReply()),
 		canSend: () => composer.result().canSend,
 		closes,
 		edit: (blocked: typeof A) => step(() => composer.result().edit(blocked)),
 		editing: () => composer.result().editing,
+		focused: () => focused,
 		holds: () => holds.text,
+		reply: (itemId: string) =>
+			step(() => composer.result().reply(itemId as TimelineItem["itemId"])),
+		/** What the bar over the field says they are replying to. */
+		replyingTo: () => composer.result().replyingTo?.text,
 		/** The field says so late of words that have left it. */
 		saysLate: (words: string, whose: typeof A.itemId) =>
 			step(() => composer.result().change(words, whose)),
 		send: () => step(() => composer.result().send()),
+		/** The correction has come, and with it the words to send. */
+		sendGoesOn: () => step(() => comes()),
 		/** Send was pressed, and the field still waits for the keyboard's correction. */
 		sendWaits: () =>
 			step(() => {
@@ -253,5 +271,117 @@ describe("a blocked message being edited", () => {
 		await pass(500);
 		await field.send();
 		expect(given()).toEqual([["Call me", "a"], "Hello"]);
+	});
+});
+
+describe("the strip over the field", () => {
+	// The list can't follow both at once: it only made room for the strip.
+	it.each(["edit", "reply"] as const)(
+		"is there before the keyboard comes up, for %s",
+		async (does) => {
+			const field = await writing(await openedRiver());
+			await (does === "edit" ? field.edit(A) : field.reply("item-1"));
+			expect(field.focused()).toBe(false);
+			await pass(100);
+			expect(field.focused()).toBe(true);
+		}
+	);
+});
+
+describe("a reply", () => {
+	const quoted = () => server.given.map(({ quoteOf, text }) => [text, quoteOf]);
+	/** River said "Hi." first, then "Now is good.". */
+	const FIRST = "item-1";
+
+	it("goes with the message they send next, and only that one", async () => {
+		const field = await writing(await openedRiver());
+		await field.reply(FIRST);
+		expect(field.replyingTo()).toBe("Hi.");
+		await field.type("Hey");
+		await field.send();
+		expect(field.replyingTo()).toBeUndefined();
+		await field.type("Still there?");
+		await field.send();
+		expect(quoted()).toEqual([
+			["Hey", FIRST],
+			["Still there?", undefined],
+		]);
+	});
+
+	it("is the one they had chosen as they sent, whatever they choose while it leaves", async () => {
+		const field = await writing(await openedRiver());
+		await field.reply(FIRST);
+		await field.type("Hey");
+		await field.sendWaits();
+		await field.reply("item-2");
+		await field.sendGoesOn();
+		expect(quoted()).toEqual([["Hey", FIRST]]);
+		expect(field.replyingTo()).toBe("Now is good.");
+	});
+
+	it("can be given up, with what they wrote left in the field", async () => {
+		const field = await writing(await openedRiver());
+		await field.type("Hey");
+		await field.reply(FIRST);
+		await field.cancelReply();
+		expect([field.replyingTo(), field.holds()]).toEqual([undefined, "Hey"]);
+		await field.send();
+		expect(quoted()).toEqual([["Hey", undefined]]);
+	});
+
+	it("is still chosen once the app has closed, with nothing written yet", async () => {
+		await (await writing(await openedRiver())).reply(FIRST);
+		const field = await writing(await launch(ME));
+		expect(field.replyingTo()).toBe("Hi.");
+	});
+
+	it("waits in the outbox with its quote, through a closed app", async () => {
+		const app = await openedRiver();
+		server.online = false;
+		const field = await writing(app);
+		await field.reply(FIRST);
+		await field.type("Hey");
+		await field.send();
+		server.online = true;
+		// Convex's client went with the app, and what it held.
+		server.waiting = [];
+		await launch(ME);
+		expect(quoted()).toEqual([["Hey", FIRST]]);
+	});
+
+	it("goes without its quote when the server says that one isn't there", async () => {
+		server.refuse = ({ quoteOf }) => {
+			if (quoteOf) {
+				throw new ConvexError({ code: "quote_unavailable" });
+			}
+		};
+		const app = await openedRiver();
+		const field = await writing(app);
+		await field.reply(FIRST);
+		await field.type("Hey");
+		await field.send();
+		await pass(0);
+		expect(quoted()).toEqual([
+			["Hey", FIRST],
+			["Hey", undefined],
+		]);
+		expect(await textsIn(app, "river")).toContain("Hey");
+	});
+
+	it("waits behind an edit, whose message keeps its own quote", async () => {
+		const field = await writing(await openedRiver());
+		await field.reply(FIRST);
+		await field.type("Mine");
+		await field.edit(A);
+		expect(field.replyingTo()).toBeUndefined();
+		await field.send();
+		expect([field.replyingTo(), field.holds()]).toEqual(["Hi.", "Mine"]);
+		expect(quoted()).toEqual([[A.text, undefined]]);
+		await field.edit(B);
+		await field.reply("item-2");
+		expect([field.replyingTo(), field.holds()]).toEqual([
+			"Now is good.",
+			"Mine",
+		]);
 	});
 });

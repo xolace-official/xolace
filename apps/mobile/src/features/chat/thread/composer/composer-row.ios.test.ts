@@ -1,6 +1,6 @@
 /** The glass field, on a native text that tells its listener of a change as it is set, as Expo's does. */
 import { createElement, createRef } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { renderTree } from "@/lib/test/mount-hook";
 import type { TimelineItem } from "../../item-text";
 import type { FieldHandle } from "./composer-row-props";
@@ -23,6 +23,33 @@ const native = vi.hoisted(() => {
 	};
 	return text;
 });
+/**
+ * Where the field says its cursor is. It says nothing when code sets its text, and a listener
+ * can't be taken off from inside a worklet: Expo doesn't hear it.
+ */
+const selection = vi.hoisted(() => {
+	let held = { end: 0, start: 0 };
+	let listener: ((next: typeof held) => void) | null = null;
+	let telling = false;
+	return {
+		get: () => held,
+		set onChange(next: typeof listener) {
+			if (!telling) {
+				listener = next;
+			}
+		},
+		/** They move the cursor, or the field first says where it is. */
+		report: (at: number) => {
+			held = { end: at, start: at };
+			telling = true;
+			listener?.(held);
+			telling = false;
+		},
+		set: (next: typeof held) => {
+			held = next;
+		},
+	};
+});
 
 vi.mock("@expo/ui/swift-ui", () => ({
 	Button: () => null,
@@ -30,7 +57,8 @@ vi.mock("@expo/ui/swift-ui", () => ({
 	HStack: () => null,
 	Image: () => null,
 	TextField: () => null,
-	useNativeState: () => native,
+	useNativeState: (first: unknown) =>
+		typeof first === "string" ? native : selection,
 }));
 vi.mock("@expo/ui/swift-ui/modifiers", () => {
 	const modifier = () => ({});
@@ -39,12 +67,15 @@ vi.mock("@expo/ui/swift-ui/modifiers", () => {
 		accessibilityLabel: modifier,
 		buttonStyle: modifier,
 		clipShape: modifier,
+		contentShape: modifier,
 		disabled: modifier,
 		fixedSize: modifier,
 		font: modifier,
+		frame: modifier,
 		glassEffect: modifier,
 		lineLimit: modifier,
 		padding: modifier,
+		shapes: { rectangle: modifier },
 		tint: modifier,
 	};
 });
@@ -79,26 +110,65 @@ vi.mock("./solid-row", () => ({ SolidRow: () => null }));
 const A = "a" as TimelineItem["itemId"];
 
 describe("the glass field", () => {
-	it("gives their own words back whole after an edit, though they start with what was sent", async () => {
+	const glassField = async (text: string) => {
 		vi.resetModules();
 		const { ComposerRow } = await import("./composer-row.ios");
 		const field = createRef<FieldHandle>();
 		const onChange = vi.fn();
-		native.set("Call me");
+		native.set(text);
 		const row = renderTree(
 			createElement(ComposerRow, {
 				canSend: true,
 				field,
 				onChange,
+				onEmoji: () => undefined,
 				onSend: () => undefined,
-				starts: { key: A, text: "Call me" },
+				starts: { key: A, text },
 			})
 		);
+		onTestFinished(row.unmount);
+		return { field, onChange };
+	};
+
+	it("gives their own words back whole after an edit, though they start with what was sent", async () => {
+		const { field, onChange } = await glassField("Call me");
 		const sent = field.current?.takeOut();
 		field.current?.show("Call me later", "own", true);
 		expect(await sent).toBe("Call me");
 		expect(native.get()).toBe("Call me later");
 		expect(onChange).toHaveBeenLastCalledWith("Call me later", "own");
-		row.unmount();
+	});
+
+	it("puts an emoji at the end of a text it was given, wherever the cursor was before", async () => {
+		const { field } = await glassField("Hello");
+		selection.report(1);
+		selection.report(2);
+		field.current?.show("Call me 👍🏽", A, false);
+		field.current?.insert("🙏");
+		expect(native.get()).toBe("Call me 👍🏽🙏");
+		field.current?.show("Hello", "own", false);
+		selection.report(5);
+		selection.report(3);
+		field.current?.insert("🙏");
+		expect(native.get()).toBe("Hel🙏lo");
+	});
+
+	it("puts an emoji where the cursor is in a draft it opened with", async () => {
+		const { field } = await glassField("Hello");
+		// The first is the field's own, before anyone has touched it, and isn't where they are.
+		selection.report(1);
+		field.current?.insert("🙏");
+		expect(native.get()).toBe("Hello🙏");
+		selection.report(2);
+		field.current?.insert("🤩");
+		expect(native.get()).toBe("He🤩llo🙏");
+	});
+
+	it("doesn't take the draft's end for the cursor in a text it was given before it said", async () => {
+		const { field } = await glassField("Hello");
+		field.current?.show("Call me 👍🏽", A, false);
+		selection.report(9);
+		field.current?.insert("🙏");
+		expect(native.get()).toBe("Call me 👍🏽🙏");
 	});
 });

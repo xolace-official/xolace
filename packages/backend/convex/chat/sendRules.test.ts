@@ -389,6 +389,32 @@ describe("what a message may be", () => {
 		);
 	});
 
+	// A page of the longest messages, each quoting another, has to fit in what one query may read.
+	it("is on its row only once, and every build is still told all of it", async () => {
+		const chat = await openChat();
+		const text = FAMILY.repeat(4000);
+		const { itemId } = await send(chat.seeker, chat, { text });
+		const row = await chat.seeker.t.run((ctx) =>
+			ctx.db.get("chat_items", itemId)
+		);
+		expect(JSON.stringify(row).split(text)).toHaveLength(2);
+		const [message] = await messagesFor(chat.seeker, chat);
+		expect(message?.fallbackText).toBe(text);
+	});
+
+	it("is told as it is now, whatever an older server kept beside it", async () => {
+		const chat = await openChat();
+		const { itemId } = await send(chat.seeker, chat);
+		await chat.root.run((ctx) =>
+			ctx.db.patch("chat_items", itemId, {
+				fallbackText: "Before the edit",
+				parts: [{ text: "After it", type: "text" }],
+			})
+		);
+		const [message] = await messagesFor(chat.seeker, chat);
+		expect(message?.fallbackText).toBe("After it");
+	});
+
 	it("carries a key no longer than an app makes", async () => {
 		const chat = await openChat();
 		await expect(
@@ -443,6 +469,20 @@ describe("what a message may be", () => {
 		await send(chat.seeker, chat, { quoteOf: after.itemId });
 		await expectCode(
 			() => send(chat.seeker, chat, { quoteOf: before.itemId }),
+			"quote_unavailable"
+		);
+	});
+
+	it.each<[string, Partial<Doc<"chat_items">>]>([
+		["was deleted", { deletedAt: 1 }],
+		["was removed by Xolace", { hidden: { at: 1 } }],
+		["isn't a message", { type: "event" }],
+	])("may not quote what %s", async (_, fields) => {
+		const chat = await openChat();
+		const { itemId } = await send(chat.xolacer, chat);
+		await chat.root.run((ctx) => ctx.db.patch("chat_items", itemId, fields));
+		await expectCode(
+			() => send(chat.seeker, chat, { quoteOf: itemId }),
 			"quote_unavailable"
 		);
 	});

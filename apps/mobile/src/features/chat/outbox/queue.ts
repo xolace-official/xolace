@@ -15,6 +15,8 @@ export interface UnsentMessage {
 	place: number;
 	/** The phone was offline as it left the field. */
 	queuedOffline: boolean;
+	/** The message it is a reply to. */
+	quoteOf?: TimelineItem["itemId"];
 	/** Why it won't send by itself. */
 	refusal?: Refusal;
 	/** The blocked message it is an edit of. */
@@ -93,6 +95,10 @@ export const failedOnce = (outbox: Outbox, clientId: string): Outbox =>
 		...message,
 		attempts: message.attempts + 1,
 	}));
+
+/** What it quotes isn't there any more, so it goes as a message of its own. */
+export const unquoted = (outbox: Outbox, clientId: string): Outbox =>
+	changed(outbox, clientId, ({ quoteOf: _, ...message }) => message);
 
 export function without(outbox: Outbox, clientIds: string[]): Outbox {
 	const left = new Map(outbox);

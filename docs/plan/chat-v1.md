@@ -142,7 +142,7 @@ Indexes: `by_conversation_and_profile`, `by_profile_and_unread` (the badge).
 | `editedAt`, `deletedAt` | optional | `deletedAt`: the author's tombstone |
 | `hidden` | optional `{ at, reportId? }` | Xolace's "removed by Xolace" tombstone |
 | `viewOnce` | optional boolean | Designed-for; v1 never sets it. Its per-reader opened state gets its own table when it's built |
-| `fallbackText`, `schemaVersion` | string, number | So an old build shows real text and never drops an item |
+| `fallbackText`, `schemaVersion` | string, number | So an old build shows real text and never drops an item. A message's row has no `fallbackText`: the answer takes it from `parts`, so a page reads each text once |
 | `createdAt`, `releasedAt` | | `releasedAt` isn't told to a client: it says how long the check took |
 
 Indexes: `by_conversation_and_seq`, `by_conversation_and_ordinal` (what was released after
@@ -168,7 +168,8 @@ Indexes: `by_item`, `by_purgeAfter`, `by_author`.
 
 **`chat_reactions`**: one row per person per item. `itemId`, `conversationId`,
 `profileId`, `emoji` (a string holding one emoji grapheme; the long-press grid allows any),
-`at`. Indexes: `by_item`, `by_item_and_profile`.
+`at`. Indexes: `by_conversation`, for erasure, and `by_item_and_profile`, which also gives an
+item's.
 
 **`chat_reaction_totals`**: announcements only. `itemId`, `counts: { emoji, count }[]`,
 `updatedAt`. Written by a debounced rollup so the feed never reads a live counter
@@ -250,12 +251,12 @@ Errors use stable codes; the client maps codes to copy.
 | `archivedCount` | query | The number on the Archived row: as many as the pages hold, up to 100 |
 | `badge` | query | Unread messages across Xolacer chats that aren't ended, plus unread announcements. Muted chats count, and so do archived ones (the owner's decision). `except` leaves out the chat being read, for the number on its back button |
 | `thread` | query | The header and composer for one conversation: kind, counterpart, lifecycle, `composer` (§2.4), `theirReadOrdinal`, the other member's read position (only when both have read receipts on), `historyBeforeFlip` |
-| `items` | paginated query | The timeline, newest first, by `seq`, which it doesn't return: the page's order is the order. Filters per viewer: `audience`, pending and blocked items for their author only, `joinedAtSeq`. Joins reactions (announcements: `chat_reaction_totals` plus the caller's own) and each quote's live original |
-| `around` | query | A page centred on one item, for jump-to-quote when the original isn't loaded |
-| `send` | mutation | §3. Args `{ conversationId, clientId, text, quoteOf? }`; later fields are optional |
+| `items` | paginated query | The timeline, newest first, by `seq`, which it doesn't return: the page's order is the order. Filters per viewer: `audience`, pending and blocked items for their author only, `joinedAtSeq`. Joins reactions (announcements: `chat_reaction_totals` plus the caller's own) and each quote's live original, judged for the reader: null, with no reason, when they can't be shown it |
+| `around` | query | Args `{ conversationId, itemId }`. The part of the timeline around one item (35 shared items each side), for jump-to-quote when the original isn't loaded, with `hasNewer` and `hasOlder`. Null alike for an item that isn't there and one the caller can't see |
+| `send` | mutation | §3. Args `{ conversationId, clientId, text, quoteOf? }`; later fields are optional. With `replaces` and no `quoteOf`, the edit keeps the blocked message's, unless that original has gone since |
 | `edit` | mutation | Within 15 minutes of release, own released messages only. `expectedRevision` guards races. Checked again before others see it (§3.4) |
 | `remove` | mutation | Delete for everyone, any time, own messages. Tombstone; text to `chat_removed_text`; reactions cleared |
-| `react` | mutation | `{ itemId, emoji \| null }`. Any single emoji (the grid allows any). One per person per item; another replaces it; `null` removes. Released items only |
+| `react` | mutation | `{ conversationId, itemId, emoji \| null }`. Any single emoji (the grid allows any). One per person per item; another replaces it; `null` removes. Released items only, and only from someone who can send there now (a block, a rest, an end, a lock or a sanction stops both reacting and taking one back: the owner's decision, #1308). `message_unavailable` alike for every item the caller can't react to |
 | `markRead` | mutation | `{ conversationId, throughItemId }`. Clamped and monotonic. Patches only the caller's state row, never the conversation; clears `markedUnread` unless something from someone else came after. Schedules a badge-only push to the caller's other devices |
 | `markUnread` | mutation | `{ conversationId }`. Sets `markedUnread`; moves no read position and changes no badge |
 | `typing.set` | mutation | Throttled on the device to every 3s. Takes `typedAt` and drops what was typed over 3s ago, which waited for a connection; answers the server's time, so a phone with a slow clock or connection corrects its next one. Does nothing where the caller can't send, announcements included |
@@ -375,7 +376,8 @@ The heart of v1. ADR 0017 fixes the rules; this is the order.
    the other sent, blocked messages too. A refusal carries `retryAfter`, and every refusal is
    logged for moderators.
 4. **Shape:** at most 4,000 graphemes (counted, never cut: "too long"); a `quoteOf` in
-   the same conversation that the author can see.
+   the same conversation that the author can see, and that is a message neither deleted nor
+   hidden. The phone then sends the message again without it.
 5. **Core write:** `seq` is one past the newest item's, `state: "pending"`. Nothing else is
    written until the release, not even the conversation's `lastSeq`: every live query the
    other person holds reads that row, and their answers must be exactly the same after a
@@ -823,11 +825,12 @@ prototype is `prototype/chat-thread-feel` (`xolace://proto-thread?variant=blend`
   panel for the emoji grid. **Hold and slide:** the pressing finger can slide onto a
   reaction, the smiley or a row, with a haptic tick; release picks it; release on
   nothing leaves the menu open. Moving before the hold registers cancels it. The hit
-  boxes come from `parts/use-slide-pick.ts`'s layout math; change it with the layout.
+  boxes come from the layout itself (`thread/menu/menu-layout.ts`).
   Actions that need the server are greyed offline with "Needs a connection".
 - **Reactions:** in the bubble's corner; a new one pops on a spring after the menu closes
   (`ZoomIn.springify`, `ZoomOut`; ones already there don't animate). Respects Reduce
-  Motion.
+  Motion. Mine takes the last place in the strip when it isn't one of the six, so a tap takes it
+  off.
 - **Moderation and lifecycle states:** pending, blocked, not sent, removed by Xolace,
   deleted, the private cards (crisis resources, the Xolacer's guide, safety tips, a
   warning, a report outcome), the report sheet (reasons, an unticked Also block),

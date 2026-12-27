@@ -1,16 +1,22 @@
-import { type Ref, useImperativeHandle, useRef } from "react";
+import { type Ref, useImperativeHandle, useRef, useState } from "react";
 import { View } from "react-native";
+import { useSharedValue } from "react-native-reanimated";
+import type { TimelineItem } from "../../item-text";
 import type { BlockedMessage } from "../../outbox/drafts";
 import { useThreadScreen } from "../thread-data";
 import { ComposerRow } from "./composer-row";
 import type { FieldHandle } from "./composer-row-props";
 import { EditingBar } from "./editing-bar";
+import { EmojiPopover } from "./emoji-popover";
 import { Fade } from "./fade";
+import { ReplyingBar } from "./replying-bar";
 import { useComposer } from "./use-composer";
 
 export interface ComposerHandle {
 	/** Puts a blocked message in the field; the next one sent takes its place. */
 	edit: (blocked: BlockedMessage) => void;
+	/** Makes the next message a reply to this one. */
+	reply: (itemId: TimelineItem["itemId"]) => void;
 }
 
 export function Composer({
@@ -24,24 +30,52 @@ export function Composer({
 	rest: number;
 }) {
 	const field = useRef<FieldHandle | null>(null);
-	const { cancelEdit, canSend, change, edit, editing, send, starts } =
-		useComposer(useThreadScreen(), field);
-	useImperativeHandle(ref, () => ({ edit }));
+	const {
+		cancelEdit,
+		cancelReply,
+		canSend,
+		change,
+		edit,
+		editing,
+		reply,
+		replyingTo,
+		send,
+		starts,
+	} = useComposer(useThreadScreen(), field);
+	const [picking, setPicking] = useState(false);
+	const tall = useSharedValue(0);
+	useImperativeHandle(ref, () => ({ edit, reply }));
 	return (
-		<View
-			className="px-3 pt-3"
-			onLayout={(event) => onHeight(event.nativeEvent.layout.height)}
-			style={{ paddingBottom: rest }}
-		>
-			<Fade />
-			{editing ? <EditingBar onCancel={cancelEdit} /> : null}
-			<ComposerRow
-				canSend={canSend}
-				field={field}
-				onChange={change}
-				onSend={send}
-				starts={starts}
-			/>
-		</View>
+		<>
+			{picking ? (
+				<EmojiPopover
+					above={tall}
+					onClose={() => setPicking(false)}
+					onPick={(emoji) => field.current?.insert(emoji)}
+				/>
+			) : null}
+			<View
+				className="px-3 pt-3"
+				onLayout={({ nativeEvent: { layout } }) => {
+					tall.set(layout.height);
+					onHeight(layout.height);
+				}}
+				style={{ paddingBottom: rest }}
+			>
+				<Fade underText={editing || replyingTo !== undefined} />
+				{editing ? <EditingBar onCancel={cancelEdit} /> : null}
+				{replyingTo ? (
+					<ReplyingBar onCancel={cancelReply} to={replyingTo} />
+				) : null}
+				<ComposerRow
+					canSend={canSend}
+					field={field}
+					onChange={change}
+					onEmoji={() => setPicking((was) => !was)}
+					onSend={send}
+					starts={starts}
+				/>
+			</View>
+		</>
 	);
 }

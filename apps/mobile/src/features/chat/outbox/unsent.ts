@@ -16,6 +16,7 @@ import {
 	refused,
 	sent,
 	type UnsentMessage,
+	unquoted,
 	without,
 } from "./queue";
 import { readUnsent, writeUnsent } from "./unsent-db";
@@ -126,6 +127,9 @@ export function markRefused(mine: number, clientId: string, refusal: Refusal) {
 export const markFailed = (mine: number, clientId: string) =>
 	change(mine, (outbox) => failedOnce(outbox, clientId));
 
+export const dropQuote = (mine: number, clientId: string) =>
+	change(mine, (outbox) => unquoted(outbox, clientId));
+
 /** Whether there were any. */
 export function refuseOld(
 	mine: number,
@@ -199,6 +203,10 @@ export function useDraftsWhile(shown: boolean): Unsent["drafts"] {
 /** The blocked message they are editing in a chat, if any. */
 export const useEditingIn = (conversationId: string) =>
 	unsent.use(({ drafts }) => drafts.get(conversationId)?.editing);
+
+/** The message they are writing a reply to in a chat, if any. */
+export const useReplyingIn = (conversationId: string) =>
+	unsent.use(({ drafts }) => drafts.get(conversationId)?.replyTo);
 
 export const changeDraft = (
 	mine: number,

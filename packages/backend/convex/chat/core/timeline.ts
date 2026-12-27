@@ -147,7 +147,6 @@ export async function writeMessage(
 		clientId: args.clientId,
 		conversationId: args.conversationId,
 		createdAt: args.now,
-		fallbackText: args.text,
 		parts: [{ text: args.text, type: "text" }],
 		quoteOf: args.quoteOf,
 		schemaVersion: SCHEMA_VERSION,
@@ -165,46 +164,31 @@ export async function writeMessage(
 /**
  * What this member may see of the items everyone shares. An item not let through is its
  * author's only, until they send another in place of a blocked one. A private card isn't
- * one of them, not even for the member it is for: only `pageFor` adds it.
+ * one of them, not even for the member it is for: only a page adds it.
  */
-function visibleTo(item: Item, member: Membership["member"]): boolean {
+export function visibleTo(item: Item, member: Membership["member"]): boolean {
 	const theirs =
 		item.authorProfileId === member.profileId && item.deletedAt === undefined;
 	return item.audience === undefined && (item.state === "released" || theirs);
-}
-
-/**
- * Whether this item is in the member's conversation, and theirs to see. Never a private
- * card: a quote of one would tell the others that it is there.
- */
-export async function canQuote(
-	ctx: QueryCtx,
-	{ conversation, member }: Membership,
-	itemId: Id<"chat_items">
-): Promise<boolean> {
-	const item = await ctx.db.get("chat_items", itemId);
-	return (
-		item?.conversationId === conversation._id &&
-		item.seq >= member.joinedAtSeq &&
-		visibleTo(item, member)
-	);
 }
 
 /** What everyone here sees: never read through what only one of them does. */
 const sharedItems = (
 	ctx: QueryCtx,
 	{ conversation, member }: Membership,
-	after = member.joinedAtSeq - 1
+	after = member.joinedAtSeq - 1,
+	upTo?: number
 ) =>
 	ctx.db
 		.query("chat_items")
-		.withIndex("by_conversation_audience_state_and_seq", (q) =>
-			q
+		.withIndex("by_conversation_audience_state_and_seq", (q) => {
+			const from = q
 				.eq("conversationId", conversation._id)
 				.eq("audience", undefined)
 				.eq("state", "released")
-				.gt("seq", after)
-		);
+				.gt("seq", after);
+			return upTo === undefined ? from : from.lte("seq", upTo);
+		});
 
 /**
  * The newest item this member may see. Reads what is shared and their own apart, so another's
@@ -283,14 +267,65 @@ export async function pageFor(
 		isFirst: paginationOpts.cursor === null,
 		page: result.page,
 	});
+	return {
+		...result,
+		page: await withPrivate(ctx, membership, result.page, stretch),
+	};
+}
+
+/** These shared items, newest first, with what only this member sees between them. */
+async function withPrivate(
+	ctx: QueryCtx,
+	membership: Membership,
+	page: Item[],
+	stretch: Stretch
+): Promise<Item[]> {
 	const [cards, own] = await Promise.all([
 		privateCardsIn(ctx, membership, stretch),
 		ownUnreleasedIn(ctx, membership, stretch),
 	]);
+	// A card has the `seq` of the message it stands beside, and stays ahead of it.
+	return [...cards, ...own, ...page].sort((a, b) => b.seq - a.seq);
+}
+
+/**
+ * Items shared by everyone on each side of the one a page is around. As they scroll, the next
+ * page is around the last item of this one, and has to hold all that is still on their screen.
+ * More wouldn't fit in what a query may read, were each the longest message quoting another.
+ */
+const AROUND = 35;
+
+/**
+ * The page with this item in the middle, newest first, as `pageFor` would give that part. For one
+ * the member can be shown (`itemFor`, `quotes.ts`).
+ */
+export async function pageAround(
+	ctx: QueryCtx,
+	membership: Membership,
+	{ seq }: Item
+) {
+	const newer = await sharedItems(ctx, membership, seq)
+		.order("asc")
+		.take(AROUND + 1);
+	const older = await sharedItems(ctx, membership, undefined, seq)
+		.order("desc")
+		// The item itself is one of them, unless only this member has it.
+		.take(AROUND + 2);
+	const hasNewer = newer.length > AROUND;
+	const hasOlder = older.length > AROUND + 1;
+	const page = [
+		...newer.slice(0, AROUND).reverse(),
+		...older.slice(0, AROUND + 1),
+	];
 	return {
-		...result,
-		// A card has the `seq` of the message it stands beside, and stays ahead of it.
-		page: [...cards, ...own, ...result.page].sort((a, b) => b.seq - a.seq),
+		hasNewer,
+		hasOlder,
+		page: await withPrivate(ctx, membership, page, {
+			before: newer[AROUND]?.seq ?? Number.POSITIVE_INFINITY,
+			from:
+				(hasOlder ? page.at(-1)?.seq : undefined) ??
+				membership.member.joinedAtSeq,
+		}),
 	};
 }
 

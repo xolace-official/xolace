@@ -37,6 +37,9 @@ export const rateLimiter = new RateLimiter(components.rateLimiter, {
 		rate: BRIDGE_DRAFTS_FREE * BRIDGE_CALLS_PER_DRAFT,
 	},
 
+	/** One person's reactions, in all their conversations together. */
+	chatReact: { kind: "token bucket", period: MINUTE, rate: 60 },
+
 	/** One person's messages, in all their conversations together. */
 	chatSend: { capacity: 20, kind: "token bucket", period: MINUTE, rate: 60 },
 	/**

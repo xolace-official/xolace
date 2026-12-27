@@ -3,7 +3,7 @@ import {
 	paginationResultValidator,
 } from "convex/server";
 import { type Infer, v } from "convex/values";
-import type { Id } from "../_generated/dataModel";
+import type { Doc, Id } from "../_generated/dataModel";
 import { mutation, type QueryCtx, query } from "../_generated/server";
 import { queryNowArg, serverNow } from "../lib/queryClock";
 import { memberAvatar } from "../xolacers/read";
@@ -15,7 +15,9 @@ import {
 	membershipOf,
 	membershipsOf,
 } from "./core/conversations";
-import { lastItemFor, pageFor } from "./core/timeline";
+import { itemFor, quotedIn } from "./core/quotes";
+import { reactionsOn } from "./core/reactions";
+import { lastItemFor, pageAround, pageFor } from "./core/timeline";
 import {
 	lastToRead,
 	markReadThrough,
@@ -221,6 +223,21 @@ export const thread = query({
 	),
 });
 
+/** These items as the member gets them, with what each quotes and the reactions on it. */
+const viewsOf = (
+	ctx: QueryCtx,
+	membership: Membership,
+	page: Doc<"chat_items">[]
+) =>
+	Promise.all(
+		page.map(async (item) =>
+			itemView(item, membership.member.profileId, {
+				quoted: await quotedIn(ctx, membership, item),
+				reactions: await reactionsOn(ctx, item),
+			})
+		)
+	);
+
 /** The timeline, newest first. */
 export const items = query({
 	args: {
@@ -228,17 +245,39 @@ export const items = query({
 		paginationOpts: paginationOptsValidator,
 	},
 	handler: async (ctx, { conversationId, paginationOpts }) => {
-		const { membership, profile } = await requireMembership(
-			ctx,
-			conversationId
-		);
+		const { membership } = await requireMembership(ctx, conversationId);
 		const result = await pageFor(ctx, membership, paginationOpts);
-		return {
-			...result,
-			page: result.page.map((item) => itemView(item, profile._id)),
-		};
+		return { ...result, page: await viewsOf(ctx, membership, result.page) };
 	},
 	returns: paginationResultValidator(itemViewValidator),
+});
+
+/**
+ * The part of the timeline around one item, newest first, to go to an original that isn't loaded.
+ * Null for one that isn't there and for one they can't be shown alike.
+ */
+export const around = query({
+	args: {
+		conversationId: v.id("chat_conversations"),
+		itemId: v.id("chat_items"),
+	},
+	handler: async (ctx, { conversationId, itemId }) => {
+		const { membership } = await requireMembership(ctx, conversationId);
+		const item = await itemFor(ctx, membership, itemId);
+		if (!item) {
+			return null;
+		}
+		const found = await pageAround(ctx, membership, item);
+		return { ...found, page: await viewsOf(ctx, membership, found.page) };
+	},
+	returns: v.union(
+		v.null(),
+		v.object({
+			hasNewer: v.boolean(),
+			hasOlder: v.boolean(),
+			page: v.array(itemViewValidator),
+		})
+	),
 });
 
 /**
