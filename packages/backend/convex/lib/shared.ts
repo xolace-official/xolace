@@ -1,6 +1,10 @@
 export const ERROR_CODES = {
 	/** Signed in, but suspended, or being deleted. */
 	accountInactive: "account_inactive",
+	/** They asked this Xolacer, who said not now: `until` is when they can ask again. */
+	chatAskCooldown: "decline_cooldown",
+	/** Asking for a chat with themself. */
+	chatAskSelf: "own_profile",
 	/** Xolace took chat off this person's account for good. */
 	chatBanned: "banned",
 	/** One of the two blocked the other. Shown as ended: never say who. */
@@ -23,6 +27,10 @@ export const ERROR_CODES = {
 	chatNotFound: "chat_not_found",
 	/** Chat v1 while `CHAT_V1_LIVE` is off. */
 	chatNotLive: "not_live",
+	/** A Xolacer who can't be asked now. It never says why: full, paused, or blocked. */
+	chatNotTaking: "not_taking",
+	/** This person has as many requests waiting as they can. */
+	chatPendingLimit: "pending_limit",
 	/** The message a reply quotes isn't in this conversation, or isn't theirs to see. */
 	chatQuoteUnavailable: "quote_unavailable",
 	/** A conversation this person may read but not write in, such as announcements. */
@@ -32,10 +40,16 @@ export const ERROR_CODES = {
 	chatResting: "resting",
 	/** Xolace stopped this person from sending in any chat, `until` a time. */
 	chatRestricted: "restricted",
+	/** The seeker has as many chats open as they can. */
+	chatSeekerLimit: "seeker_limit",
 	/** A message over 4,000 characters, as a person counts them. */
 	chatTooLong: "too_long",
 	/** The phone wrote this as someone other than who is signed in: it keeps it, unsent. */
 	chatWrongAccount: "wrong_account",
+	/** The Xolacer has as many chats open as they can. */
+	chatXolacerFull: "xolacer_full",
+	/** The Xolacer left this chat, so it can't be asked for again. */
+	chatXolacerLeft: "xolacer_left",
 	/** A gift someone already claimed. */
 	giftAlreadyClaimed: "gift_already_claimed",
 	/** A gift staff cancelled or its giver was refunded for. */

@@ -16,6 +16,14 @@ const hasBlocked = async (
 		)
 		.first()) !== null;
 
+/** Whether either of the two blocked the other. */
+export const blockedBetween = async (
+	ctx: QueryCtx,
+	one: ProfileId,
+	other: ProfileId
+): Promise<boolean> =>
+	(await hasBlocked(ctx, one, other)) || (await hasBlocked(ctx, other, one));
+
 /** Whether this member and anyone else in the conversation blocked one another. */
 export async function blockedWithin(
 	ctx: QueryCtx,
@@ -28,8 +36,7 @@ export async function blockedWithin(
 		)) {
 		if (
 			other._id !== member._id &&
-			((await hasBlocked(ctx, member.profileId, other.profileId)) ||
-				(await hasBlocked(ctx, other.profileId, member.profileId)))
+			(await blockedBetween(ctx, member.profileId, other.profileId))
 		) {
 			return true;
 		}

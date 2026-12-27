@@ -125,9 +125,9 @@ describe("messages sent at the same moment", () => {
 		const items = await chat.root.run((ctx) =>
 			ctx.db.query("chat_items").collect()
 		);
-		// The accept's event took the first place.
+		// The seeker's tips and the accept's event took the first two places.
 		expect(items.map(({ seq }) => seq).sort((a, b) => a - b)).toEqual([
-			1, 2, 3, 4, 5, 6, 7,
+			1, 2, 3, 4, 5, 6, 7, 8,
 		]);
 	});
 });

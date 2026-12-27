@@ -89,19 +89,22 @@ const ASKED: Record<string, (who: SeededUser, chat: Chat) => Promise<unknown>> =
 			t.query(api.chat.states.get, { conversationId }),
 		"typing.get": ({ t }, { conversationId }) =>
 			t.query(api.chat.typing.get, { conversationId }),
+		"xolacers/requests.requests": ({ t }) =>
+			t.query(api.xolacers.requests.requests, {}),
 	};
 
 const modules = import.meta.glob<Record<string, unknown>>(
-	["./*.ts", "!./*.test.ts"],
+	["./*.ts", "../xolacers/requests.ts", "!./*.test.ts"],
 	{ eager: true }
 );
+const PATH = /^\.+\/(.+)\.ts$/;
 const publicQueries = Object.entries(modules).flatMap(([file, module]) =>
 	Object.entries(module)
 		.filter(([, fn]) => {
 			const { isPublic, isQuery } = fn as Record<string, unknown>;
 			return isPublic && isQuery;
 		})
-		.map(([name]) => `${file.slice("./".length, -".ts".length)}.${name}`)
+		.map(([name]) => `${file.replace(PATH, "$1")}.${name}`)
 );
 
 /** The rows a live query reads beside the messages. A change to one runs it again. */

@@ -1,4 +1,5 @@
 import { ConvexError, type Infer, v } from "convex/values";
+import type { Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
 import { ERROR_CODES } from "../lib/shared";
 import { blockedWithin } from "./core/blocks";
@@ -59,24 +60,46 @@ function gateOf({ conversation, member }: Membership): Composer {
 	return open ? { state: "can_send" } : stopped(ERROR_CODES.chatReadOnly);
 }
 
+/** What Xolace stops this person themself with, in any chat. */
+async function sanctioned(
+	ctx: QueryCtx,
+	profileId: Id<"emotional_profiles">,
+	now: number
+): Promise<Composer | null> {
+	const sanction = await sanctionOn(ctx, profileId, now);
+	if (sanction?.kind === "ban") {
+		return stopped(ERROR_CODES.chatBanned);
+	}
+	return (
+		sanction && {
+			...stopped(ERROR_CODES.chatRestricted),
+			until: sanction.until,
+		}
+	);
+}
+
 export async function composerOf(
 	ctx: QueryCtx,
 	membership: Membership,
 	now: number
 ): Promise<Composer> {
-	const sanction = await sanctionOn(ctx, membership.member.profileId, now);
-	if (sanction?.kind === "ban") {
-		return stopped(ERROR_CODES.chatBanned);
-	}
+	const sanction = await sanctioned(ctx, membership.member.profileId, now);
 	if (sanction) {
-		return {
-			...stopped(ERROR_CODES.chatRestricted),
-			until: sanction.until,
-		};
+		return sanction;
 	}
 	return (await blockedWithin(ctx, membership))
 		? stopped(ERROR_CODES.chatBlocked)
 		: gateOf(membership);
+}
+
+function refuseUnlessCanSend({ state, text, until }: Composer) {
+	if (state !== "can_send") {
+		throw new ConvexError({
+			code: state,
+			message: text ?? "",
+			...(until !== undefined && { until }),
+		});
+	}
 }
 
 /** Refuses a send with the composer state's own code. */
@@ -85,12 +108,17 @@ export async function requireCanSend(
 	membership: Membership,
 	now: number
 ): Promise<void> {
-	const { state, text, until } = await composerOf(ctx, membership, now);
-	if (state !== "can_send") {
-		throw new ConvexError({
-			code: state,
-			message: text ?? "",
-			...(until !== undefined && { until }),
-		});
+	refuseUnlessCanSend(await composerOf(ctx, membership, now));
+}
+
+/** Refuses someone Xolace stopped from sending in any chat. */
+export async function requireNoSanction(
+	ctx: QueryCtx,
+	profileId: Id<"emotional_profiles">,
+	now: number
+): Promise<void> {
+	const sanction = await sanctioned(ctx, profileId, now);
+	if (sanction) {
+		refuseUnlessCanSend(sanction);
 	}
 }

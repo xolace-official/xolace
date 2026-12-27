@@ -9,6 +9,7 @@ import {
 	chatCheckMock,
 	rateLimiterMock,
 } from "../test/mocks.helpers";
+import { createConversation } from "./core/conversations";
 
 vi.mock("../lib/aggregates", () => aggregatesMock());
 vi.mock("../lib/rateLimits", () => rateLimiterMock());
@@ -73,11 +74,12 @@ describe("a message", () => {
 			conversation: await ctx.db.get("chat_conversations", conversationId),
 			item: await ctx.db.get("chat_items", itemId),
 		}));
-		// The accept's event took seq 1 and revision 1; only a message moves the ordinal.
-		expect(stored.item).toMatchObject({ ordinal: 1, seq: 2 });
+		// The seeker's tips took seq 1, the accept's event 2 and revision 1; only a message moves
+		// the ordinal.
+		expect(stored.item).toMatchObject({ ordinal: 1, seq: 3 });
 		expect(stored.conversation).toMatchObject({
 			lastOrdinal: 1,
-			lastSeq: 2,
+			lastSeq: 3,
 			revision: 2,
 		});
 	});
@@ -95,7 +97,21 @@ describe("a message", () => {
 		vi.useFakeTimers({ toFake: ["Date"] });
 		const oldest = await openChat();
 		for (let n = 0; n < INBOX_LIMIT; n++) {
-			await openChat(oldest);
+			// Past what a person may have open, so not by an accept.
+			await oldest.root.run((ctx) =>
+				createConversation(ctx, {
+					kind: "xolacer_chat",
+					members: [
+						{
+							nameShown: "Camper AB12",
+							profileId: oldest.seeker.profileId,
+							role: "seeker",
+						},
+					],
+					now: Date.now(),
+					postingPolicy: "members",
+				})
+			);
 		}
 		vi.advanceTimersByTime(1000);
 		await send(oldest.xolacer, oldest.conversationId, "Still here?");

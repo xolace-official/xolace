@@ -87,7 +87,9 @@ const pageFor = async (who: SeededUser, { conversationId }: Chat, count = 50) =>
 /** What this person reads in the thread, oldest first: a message's words, a card's kind. */
 const readBy = async (who: SeededUser, chat: Chat) =>
 	(await pageFor(who, chat))
-		.filter((item) => item.type !== "event")
+		.filter(
+			(item) => item.type !== "event" && item.card?.kind !== "safety_tips"
+		)
 		.map((item) => item.card?.kind ?? item.parts[0]?.text)
 		.reverse();
 
@@ -228,9 +230,9 @@ describe("the cards", () => {
 		calm();
 		await say(chat.xolacer, chat, "Three");
 		await say(chat.seeker, chat, "Four");
-		for (const [who, card] of [
-			[chat.seeker, "crisis_resources"],
-			[chat.xolacer, "xolacer_crisis_guide"],
+		for (const [who, card, first] of [
+			[chat.seeker, "crisis_resources", ["safety_tips"]],
+			[chat.xolacer, "xolacer_crisis_guide", []],
 		] as const) {
 			for (const numItems of [1, 2, 3]) {
 				const read: (string | undefined)[] = [];
@@ -249,7 +251,14 @@ describe("the cards", () => {
 					);
 					({ continueCursor: cursor, isDone } = got);
 				}
-				expect(read.reverse()).toEqual(["One", "Two", card, "Three", "Four"]);
+				expect(read.reverse()).toEqual([
+					...first,
+					"One",
+					"Two",
+					card,
+					"Three",
+					"Four",
+				]);
 			}
 		}
 	});
@@ -324,7 +333,7 @@ describe("the cards", () => {
 			await pass(NEVER);
 			const cardsOf = async (who: SeededUser) =>
 				(await pageFor(who, chat)).flatMap(({ card }) =>
-					card ? [card.kind] : []
+					card && card.kind !== "safety_tips" ? [card.kind] : []
 				);
 			expect(await cardsOf(chat.seeker)).toEqual(forSeeker);
 			expect(await cardsOf(chat.xolacer)).toEqual(forXolacer);

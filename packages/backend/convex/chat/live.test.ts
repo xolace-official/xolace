@@ -1,7 +1,7 @@
 // @vitest-environment edge-runtime
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../_generated/api";
-import { expectCode, openChat, requestedPair } from "../test/fixtures.helpers";
+import { expectCode, openChat } from "../test/fixtures.helpers";
 import { makeIdentity, type SeededUser } from "../test/harness.helpers";
 import { aggregatesMock } from "../test/mocks.helpers";
 import { releaseMessage } from "./core/delivery";
@@ -176,20 +176,5 @@ describe("the CHAT_V1_LIVE switch", () => {
 			await expectCode(() => call(t, chat), "not_live");
 		}
 		expect(await t.query(api.chat.reads.status, {})).toEqual({ live: false });
-	});
-
-	it("off, leaves a request unaccepted: an old build couldn't open the chat", async () => {
-		const { requestId, seeker, xolacer } = await requestedPair();
-		vi.stubEnv("CHAT_V1_LIVE", "");
-
-		await expectCode(
-			() => xolacer.t.mutation(api.xolacers.requests.accept, { requestId }),
-			"not_live"
-		);
-		expect(
-			await seeker.root.run((ctx) =>
-				ctx.db.get("xolacer_conversations", requestId)
-			)
-		).toMatchObject({ status: "requested" });
 	});
 });

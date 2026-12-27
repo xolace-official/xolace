@@ -39,10 +39,19 @@ async function nextSeq(
 	return Math.max(lastSeq, newest?.seq ?? 0) + 1;
 }
 
-/** A timeline event: seen by everyone at once, and never unread. */
+/**
+ * A timeline event: seen by everyone at once, and never unread. `ahead`: a card right before it,
+ * for one member's eyes only. The card takes a `seq`, since it may be the first thing there is,
+ * and nobody is told one.
+ */
 export async function addEvent(
 	ctx: MutationCtx,
 	args: {
+		ahead?: {
+			card: NonNullable<Item["card"]>;
+			fallbackText: string;
+			to: Id<"emotional_profiles">;
+		};
 		conversationId: ConversationId;
 		event: NonNullable<Item["event"]>;
 		fallbackText: string;
@@ -50,7 +59,19 @@ export async function addEvent(
 	}
 ): Promise<void> {
 	const conversation = await loadConversation(ctx, args.conversationId);
-	const seq = await nextSeq(ctx, conversation);
+	let seq = await nextSeq(ctx, conversation);
+	if (args.ahead) {
+		await givePrivateCard(ctx, {
+			...args.ahead,
+			beside: {
+				conversationId: args.conversationId,
+				createdAt: args.now,
+				seq,
+			},
+			now: args.now,
+		});
+		seq += 1;
+	}
 	await ctx.db.insert("chat_items", {
 		author: { kind: "xolace" },
 		conversationId: args.conversationId,
@@ -81,7 +102,7 @@ export async function addEvent(
 export async function givePrivateCard(
 	ctx: MutationCtx,
 	args: {
-		beside: Item;
+		beside: Pick<Item, "conversationId" | "createdAt" | "seq">;
 		card: NonNullable<Item["card"]>;
 		fallbackText: string;
 		now: number;

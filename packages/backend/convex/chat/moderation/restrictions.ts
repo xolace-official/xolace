@@ -25,6 +25,14 @@ export async function sanctionOn(
 	return until > now ? { kind: "restrict", until } : null;
 }
 
+/** Whether Xolace took chat off this person's account for good. */
+export const isBanned = async (
+	ctx: QueryCtx,
+	profileId: Id<"emotional_profiles">
+): Promise<boolean> =>
+	// No restriction outlasts this, so only a ban is left, and no clock is read.
+	(await sanctionOn(ctx, profileId, Number.POSITIVE_INFINITY)) !== null;
+
 const BATCH = 100;
 
 /** Account deletion: every restriction and ban on this person. True while more remain. */

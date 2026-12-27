@@ -13,6 +13,7 @@ import {
 } from "./_generated/server";
 import { awardAchievement } from "./achievements/award";
 import { requireAdult, seekerWhenUnknown } from "./age/gate";
+import { chatLive } from "./chat/live";
 import {
 	createXolacerChannel,
 	deleteStreamUser,
@@ -22,15 +23,8 @@ import {
 	upsertStreamUsers,
 } from "./integrations/stream";
 import { requireAuth } from "./lib/auth";
+import { camperName, camperTagOf, GENERIC_CAMPER_NAME } from "./lib/camperTag";
 import {
-	camperName,
-	camperTagOf,
-	GENERIC_CAMPER_NAME,
-	generateCamperTag,
-	legacyCamperTag,
-} from "./lib/camperTag";
-import {
-	type ChatNotificationType,
 	chatNotificationsAllowed,
 	conversationIdFromChannelId,
 	messageNotificationRecipient,
@@ -44,10 +38,7 @@ import {
 	canDelete,
 	canManualRest,
 	canRate,
-	declineCooldownUntil,
-	hasRequestExpired,
 	isArchivedFor,
-	isAtOpenCap,
 	isBlocked,
 	isPairBlocked,
 	planBlock,
@@ -61,14 +52,14 @@ import {
 } from "./lib/streamSetup";
 import { conversationRoleValidator } from "./lib/validators";
 import {
-	type ConversationOrigin,
-	conversationOrigin,
 	meetsRatingFloor,
 	rankSuggestionCandidates,
-	SUGGESTION_ORIGIN_WINDOW_MS,
 } from "./lib/xolacerSuggestion";
-import { posthog } from "./posthog";
 import { presentProfileIds } from "./presence";
+import { captureRequestAccepted, declineWaiting } from "./xolacers/answer";
+import { askStanding, liveChat, sendRequest } from "./xolacers/ask";
+import { ensureCamperName } from "./xolacers/camperNames";
+import { openLimitReached } from "./xolacers/limits";
 import {
 	generatePhotoUploadUrlCore,
 	myProfileCore,
@@ -81,6 +72,7 @@ import {
 	upsertMyProfileArgs,
 	upsertMyProfileCore,
 } from "./xolacers/myProfile";
+import { notifyConversation } from "./xolacers/notify";
 import {
 	catalogAvatar,
 	chatEnabled,
@@ -90,7 +82,6 @@ import {
 	getXolacerProfileByProfileId,
 	loadPairBlocked,
 	loadPairRows,
-	MAX_OPEN_CONVERSATIONS,
 	publicRating,
 	statusValidator,
 	xolacerAvailable,
@@ -102,8 +93,6 @@ import {
 	profileCore,
 	profileValidator,
 } from "./xolacers/roster";
-
-const STATUSES = ["requested", "open", "resting", "closed"] as const;
 
 const originValidator = v.optional(
 	v.union(v.literal("suggestion"), v.literal("direct"))
@@ -153,68 +142,12 @@ const conversationRowValidator = v.union(
 	broadcastConversationRowValidator
 );
 
-export const MAX_SEEKER_OPEN_CONVERSATIONS = 3;
-export const MAX_PENDING_REQUESTS = 2;
 const RESTING_AFTER_MS = 14 * 24 * 60 * 60 * 1000;
 
 const MAX_SUGGESTION_CANDIDATES = 200;
 
-const MAX_TAG_SCAN = 200;
-
-async function takenCamperTags(
-	ctx: QueryCtx,
-	xolacerProfileId: Id<"emotional_profiles">,
-	except?: Id<"xolacer_conversations">
-) {
-	const tags: string[] = [];
-	for (const status of STATUSES) {
-		const rows = await ctx.db
-			.query("xolacer_conversations")
-			.withIndex("by_xolacer_and_status", (q) =>
-				q.eq("xolacerProfileId", xolacerProfileId).eq("status", status)
-			)
-			.take(MAX_TAG_SCAN);
-		for (const row of rows) {
-			if (row._id !== except) {
-				tags.push(camperTagOf(row));
-			}
-		}
-	}
-	return tags;
-}
-
 function camperNameOf(conversation: Doc<"xolacer_conversations">) {
 	return camperName(camperTagOf(conversation));
-}
-
-async function ensureCamperName(
-	ctx: MutationCtx,
-	conversation: Doc<"xolacer_conversations">
-) {
-	if (conversation.camperTag) {
-		return camperName(conversation.camperTag);
-	}
-	const tag = generateCamperTag(
-		await takenCamperTags(ctx, conversation.xolacerProfileId, conversation._id),
-		legacyCamperTag(conversation._id)
-	);
-	await ctx.db.patch("xolacer_conversations", conversation._id, {
-		camperTag: tag,
-	});
-	return camperName(tag);
-}
-
-async function countOpenAsSeeker(
-	ctx: QueryCtx,
-	userProfileId: Id<"emotional_profiles">
-) {
-	const open = await ctx.db
-		.query("xolacer_conversations")
-		.withIndex("by_user_and_status", (q) =>
-			q.eq("userProfileId", userProfileId).eq("status", "open")
-		)
-		.take(MAX_SEEKER_OPEN_CONVERSATIONS);
-	return open.length;
 }
 
 async function requireOpenSlot(
@@ -222,39 +155,9 @@ async function requireOpenSlot(
 	party: "seeker" | "xolacer",
 	profileId: Id<"emotional_profiles">
 ) {
-	const [openCount, cap] =
-		party === "seeker"
-			? [await countOpenAsSeeker(ctx, profileId), MAX_SEEKER_OPEN_CONVERSATIONS]
-			: [await countOpen(ctx, profileId), MAX_OPEN_CONVERSATIONS];
-	if (isAtOpenCap(openCount, cap)) {
-		throw new ConvexError({ code: "open_conversation_limit", max: cap, party });
-	}
-}
-
-async function countPendingRequests(
-	ctx: QueryCtx,
-	userProfileId: Id<"emotional_profiles">
-) {
-	const pending = await ctx.db
-		.query("xolacer_conversations")
-		.withIndex("by_user_and_status", (q) =>
-			q.eq("userProfileId", userProfileId).eq("status", "requested")
-		)
-		.take(MAX_PENDING_REQUESTS);
-	return pending.length;
-}
-
-async function requirePendingRequestSlot(
-	ctx: QueryCtx,
-	userProfileId: Id<"emotional_profiles">
-) {
-	if (
-		(await countPendingRequests(ctx, userProfileId)) >= MAX_PENDING_REQUESTS
-	) {
-		throw new ConvexError({
-			code: "pending_request_limit",
-			max: MAX_PENDING_REQUESTS,
-		});
+	const max = await openLimitReached(ctx, party, profileId);
+	if (max !== null) {
+		throw new ConvexError({ code: "open_conversation_limit", max, party });
 	}
 }
 
@@ -707,59 +610,6 @@ export const getConversation = query({
 	),
 });
 
-async function captureRequestSent(
-	ctx: MutationCtx,
-	distinctId: Id<"emotional_profiles">,
-	origin: ConversationOrigin
-) {
-	try {
-		await posthog.capture(ctx, {
-			distinctId,
-			event: "xolacer_request_sent",
-			properties: { origin },
-		});
-	} catch (error) {
-		console.error("xolacer_request_sent capture failed", error);
-	}
-}
-
-async function notifyConversation(
-	ctx: MutationCtx,
-	type: ChatNotificationType,
-	conversationId: Id<"xolacer_conversations">,
-	recipientProfileId: Id<"emotional_profiles">,
-	counterpartName?: string
-) {
-	await ctx.scheduler.runAfter(0, internal.chatNotifications.send, {
-		conversationId,
-		counterpartName,
-		emotionalProfileId: recipientProfileId,
-		type,
-	});
-}
-
-async function deriveOrigin(
-	ctx: QueryCtx,
-	userProfileId: Id<"emotional_profiles">,
-	xolacer: Doc<"xolacer_profiles">
-) {
-	const since = Date.now() - SUGGESTION_ORIGIN_WINDOW_MS;
-	for await (const row of ctx.db
-		.query("emotional_metadata")
-		.withIndex("by_profile_createdAt", (q) =>
-			q.eq("emotionalProfileId", userProfileId).gte("createdAt", since)
-		)) {
-		const suggested = row.suggestedSpecialty;
-		if (!suggested) {
-			continue;
-		}
-		if (conversationOrigin([suggested], xolacer.specialties) === "suggestion") {
-			return "suggestion";
-		}
-	}
-	return "direct";
-}
-
 export const requestConversation = mutation({
 	args: {
 		/**
@@ -778,105 +628,59 @@ export const requestConversation = mutation({
 			throw new Error("Cannot request a conversation with yourself");
 		}
 
-		const { forward: existing, reverse } = await loadPairRows(
-			ctx,
-			profile._id,
-			args.xolacerProfileId
-		);
-
-		const live =
-			existing?.status === "requested" || existing?.status === "open";
-		if (!live) {
+		const now = Date.now();
+		const pair = await loadPairRows(ctx, profile._id, args.xolacerProfileId);
+		if (!liveChat(pair.forward, now)) {
 			await requireAdult(
 				ctx,
 				{ profile, user },
 				seekerWhenUnknown(args.clientVersion),
-				Date.now()
+				now
 			);
 		}
-
-		const xolacer = await getXolacerProfileByProfileId(
-			ctx,
-			args.xolacerProfileId
-		);
-		const openCount = await countOpen(ctx, args.xolacerProfileId);
-		if (!xolacerAvailable(xolacer, openCount)) {
-			throw new Error("This xolacer is not taking conversations right now");
-		}
-
-		if (
-			existing &&
-			(existing.status === "requested" || existing.status === "open")
-		) {
-			return existing._id;
-		}
-
-		if (isPairBlocked(existing, reverse)) {
-			throw new Error("This conversation can no longer be reopened");
-		}
-
-		if (existing) {
-			if (existing.status === "resting") {
+		const standing = await askStanding(ctx, pair, {
+			now,
+			profileId: profile._id,
+			xolacerProfileId: args.xolacerProfileId,
+		});
+		switch (standing.state) {
+			case "can":
+				return await sendRequest(ctx, {
+					...standing,
+					now,
+					profileId: profile._id,
+				});
+			case "live":
+				return standing.chat._id;
+			case "resting":
 				await requireOpenSlot(ctx, "seeker", profile._id);
-				await ctx.db.patch("xolacer_conversations", existing._id, {
+				await ctx.db.patch("xolacer_conversations", standing.chat._id, {
 					restingReason: undefined,
 					status: "open",
 				});
-				return existing._id;
-			}
-			if (existing.closedReason === "xolacer_left") {
+				return standing.chat._id;
+			case "not_taking":
+				throw new Error("This xolacer is not taking conversations right now");
+			case "blocked":
+			case "left":
 				throw new Error("This conversation can no longer be reopened");
-			}
-			const retryAt = declineCooldownUntil(existing, Date.now());
-			if (retryAt !== undefined) {
-				throw new ConvexError({ code: "decline_cooldown", until: retryAt });
-			}
-			await requireOpenSlot(ctx, "seeker", profile._id);
-			await requirePendingRequestSlot(ctx, profile._id);
-			const origin = await deriveOrigin(ctx, profile._id, xolacer);
-			await ctx.db.patch("xolacer_conversations", existing._id, {
-				closedReason: undefined,
-				deletedByUser: undefined,
-				deletedByXolacer: undefined,
-				origin,
-				requestedAt: Date.now(),
-				status: "requested",
-			});
-			await captureRequestSent(ctx, profile._id, origin);
-			await notifyConversation(
-				ctx,
-				"chat_request",
-				existing._id,
-				args.xolacerProfileId,
-				await ensureCamperName(ctx, existing)
-			);
-			return existing._id;
+			case "cooldown":
+				throw new ConvexError({
+					code: "decline_cooldown",
+					until: standing.until,
+				});
+			case "pending_limit":
+				throw new ConvexError({
+					code: "pending_request_limit",
+					max: standing.max,
+				});
+			default:
+				throw new ConvexError({
+					code: "open_conversation_limit",
+					max: standing.max,
+					party: "seeker",
+				});
 		}
-
-		await requireOpenSlot(ctx, "seeker", profile._id);
-		await requirePendingRequestSlot(ctx, profile._id);
-		const origin = await deriveOrigin(ctx, profile._id, xolacer);
-		const camperTag = generateCamperTag(
-			await takenCamperTags(ctx, args.xolacerProfileId)
-		);
-		const conversationId = await ctx.db.insert("xolacer_conversations", {
-			camperTag,
-			origin,
-			requestedAt: Date.now(),
-			status: "requested",
-			userProfileId: profile._id,
-			xolacerProfileId: args.xolacerProfileId,
-		});
-		await awardAchievement(ctx, profile._id, "asked-for-chat");
-		await captureRequestSent(ctx, profile._id, origin);
-		await notifyConversation(
-			ctx,
-			"chat_request",
-			conversationId,
-			args.xolacerProfileId,
-			camperName(camperTag)
-		);
-		return conversationId;
 	},
 	returns: v.id("xolacer_conversations"),
 });
@@ -913,27 +717,6 @@ export const getForAccept = internalQuery({
 	}),
 });
 
-async function captureRequestAccepted(
-	ctx: MutationCtx,
-	conversation: Doc<"xolacer_conversations">
-) {
-	try {
-		const recipientPresent = (await presentProfileIds(ctx)).has(
-			conversation.xolacerProfileId
-		);
-		await posthog.capture(ctx, {
-			distinctId: conversation.xolacerProfileId,
-			event: "xolacer_request_accepted",
-			properties: {
-				latencyMs: Date.now() - conversation.requestedAt,
-				recipientPresent,
-			},
-		});
-	} catch (error) {
-		console.error("xolacer_request_accepted capture failed", error);
-	}
-}
-
 export const markAccepted = internalMutation({
 	args: {
 		conversationId: v.id("xolacer_conversations"),
@@ -952,6 +735,7 @@ export const markAccepted = internalMutation({
 		await ctx.db.patch("xolacer_conversations", args.conversationId, {
 			acceptedAt: Date.now(),
 			lastMessageAt: Date.now(),
+			requestExpiresAt: undefined,
 			status: "open",
 			streamChannelId: args.streamChannelId,
 		});
@@ -1036,17 +820,7 @@ export const declineRequest = mutation({
 		if (conversation.status !== "requested") {
 			return null;
 		}
-		await ctx.db.patch("xolacer_conversations", args.conversationId, {
-			closedReason: "declined",
-			declinedAt: Date.now(),
-			status: "closed",
-		});
-		await notifyConversation(
-			ctx,
-			"chat_declined",
-			args.conversationId,
-			conversation.userProfileId
-		);
+		await declineWaiting(ctx, conversation);
 		return null;
 	},
 	returns: v.null(),
@@ -1714,38 +1488,24 @@ export const sweep = internalMutation({
 	handler: async (ctx) => {
 		const now = Date.now();
 
-		const quiet = await ctx.db
-			.query("xolacer_conversations")
-			.withIndex("by_status_and_lastMessageAt", (q) =>
-				q.eq("status", "open").lt("lastMessageAt", now - RESTING_AFTER_MS)
-			)
-			.take(100);
+		// Chat v1 writes no `lastMessageAt`: a chat accepted there isn't quiet for having none, and
+		// one from Stream may be talking there. While v1 is live, resting is its own to do (#1311).
+		const quiet = chatLive()
+			? []
+			: await ctx.db
+					.query("xolacer_conversations")
+					.withIndex("by_status_and_lastMessageAt", (q) =>
+						q
+							.eq("status", "open")
+							.gt("lastMessageAt", 0)
+							.lt("lastMessageAt", now - RESTING_AFTER_MS)
+					)
+					.take(100);
 		for (const conversation of quiet) {
 			await ctx.db.patch("xolacer_conversations", conversation._id, {
 				restingReason: "quiet",
 				status: "resting",
 			});
-		}
-
-		const requested = await ctx.db
-			.query("xolacer_conversations")
-			.withIndex("by_status_and_lastMessageAt", (q) =>
-				q.eq("status", "requested")
-			)
-			.take(100);
-		for (const conversation of requested) {
-			if (hasRequestExpired(conversation.requestedAt, now)) {
-				await ctx.db.patch("xolacer_conversations", conversation._id, {
-					closedReason: "expired",
-					status: "closed",
-				});
-				await notifyConversation(
-					ctx,
-					"chat_expired",
-					conversation._id,
-					conversation.userProfileId
-				);
-			}
 		}
 
 		const stale = await ctx.db
