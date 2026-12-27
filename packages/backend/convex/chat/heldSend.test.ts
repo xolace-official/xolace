@@ -94,7 +94,7 @@ const ASKED: Record<string, (who: SeededUser, chat: Chat) => Promise<unknown>> =
 	};
 
 const modules = import.meta.glob<Record<string, unknown>>(
-	["./*.ts", "../xolacers/requests.ts", "!./*.test.ts"],
+	["./*.ts", "../xolacers/{lifecycle,requests}.ts", "!./*.test.ts"],
 	{ eager: true }
 );
 const PATH = /^\.+\/(.+)\.ts$/;

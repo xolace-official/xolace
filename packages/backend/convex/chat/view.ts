@@ -2,21 +2,23 @@ import { type Infer, v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import { textOf } from "./core/timeline";
 import {
-	type BlockReason,
-	blockReasonValidator,
 	cardValidator,
 	itemPartValidator,
 	itemStateValidator,
 	itemTypeValidator,
+	type NotSentReason,
+	notSentReasonValidator,
 	timelineEventKindValidator,
 } from "./validators";
 
 /** Why a message wasn't sent, in Xolace's words, after "This message wasn't sent". */
-const BLOCKED: Record<BlockReason, string> = {
+const BLOCKED: Record<NotSentReason, string> = {
 	contact_details:
 		"Contact details can't be shared in chat, so everyone stays anonymous.",
+	ended: "The chat ended before this could be sent.",
 	minors: "It reads as sexual content about someone under 18.",
 	other: "It could seriously hurt the person reading it.",
+	resting: "The chat went to rest before this could be sent.",
 	sexual_content: "It reads as sexual content.",
 	threat: "It reads as a threat.",
 	violence: "It reads as a plan to hurt someone.",
@@ -38,12 +40,12 @@ function removedFrom({
 	return deletedAt === undefined ? undefined : "deleted";
 }
 
-const blockedView = (reason: BlockReason) => ({
+const blockedView = (reason: NotSentReason) => ({
 	reason,
 	text: BLOCKED[reason],
 });
 const blockedValidator = v.object({
-	reason: blockReasonValidator,
+	reason: notSentReasonValidator,
 	text: v.string(),
 });
 
@@ -78,7 +80,13 @@ export const itemViewValidator = v.object({
 	),
 	/** What it says was changed after it was sent. */
 	edited: v.optional(v.boolean()),
-	event: v.optional(v.object({ kind: timelineEventKindValidator })),
+	event: v.optional(
+		v.object({
+			kind: timelineEventKindValidator,
+			/** Nobody did it: a chat that rests for having gone quiet. */
+			quiet: v.optional(v.boolean()),
+		})
+	),
 	/** What to show for an item or part this build doesn't know. */
 	fallbackText: v.string(),
 	itemId: v.id("chat_items"),
@@ -185,7 +193,12 @@ export function itemView(
 					}
 				: undefined,
 		edited: (item.editedAt !== undefined && !removed) || undefined,
-		event: item.event && { kind: item.event.kind },
+		event: item.event && {
+			kind: item.event.kind,
+			quiet:
+				(item.event.kind === "rested" && !item.event.actorProfileId) ||
+				undefined,
+		},
 		fallbackText: removed ? REMOVED[removed] : fallbackOf(item),
 		itemId: item._id,
 		mine,

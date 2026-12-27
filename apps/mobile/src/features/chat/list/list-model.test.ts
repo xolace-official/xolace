@@ -137,6 +137,36 @@ describe("what a row says", () => {
 		);
 	});
 
+	it("keeps a refused message when the chat rests or ends after it, until a later one", () => {
+		const ended = {
+			...ACCEPTED,
+			createdAt: at(0, 21, 28),
+			event: { kind: "ended" as const },
+		};
+		const row = { lastItem: ended, status: "closed" as const };
+		const before = { ...row, lastMessageAt: theirs.createdAt };
+		expect(rowOf(before, outbox(notSent))).toMatchObject({
+			preview: { kind: "notSent", text: "Not sent" },
+			said: { fate: "notSent" },
+			status: "Ended",
+		});
+		const after = { ...row, lastMessageAt: at(0, 21, 25) };
+		expect(rowOf(after, outbox(notSent)).preview.text).toBe(
+			"River ended this chat"
+		);
+	});
+
+	it("shows no draft once the chat has ended, but does while it rests", () => {
+		const unsent = {
+			...UNSENT_HERE,
+			drafts: new Map([[CHAT, { edits: {}, own: "I was" }]]),
+		};
+		const kindIn = (status: InboxRow["status"]) =>
+			rowOf({ lastItem: theirs, status }, { unsent }).preview.kind;
+		expect(kindIn("closed")).toBe("message");
+		expect(kindIn("resting")).toBe("draft");
+	});
+
 	it("doesn't show one the server has as still waiting", () => {
 		const lastItem = { ...mine, clientId: onItsWay.clientId };
 		expect(rowOf({ lastItem }, outbox(onItsWay)).preview.kind).toBe("message");

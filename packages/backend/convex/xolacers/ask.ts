@@ -74,15 +74,16 @@ export async function askStanding(
 	) {
 		return { state: "blocked" };
 	}
-	if (chat?.status === "resting") {
-		return { chat, state: "resting", xolacer };
-	}
 	if (chat?.closedReason === "xolacer_left") {
 		return { state: "left" };
 	}
+	// Before resting: a no to asking again in a chat that rests leaves it resting.
 	const until = declineCooldownUntil(chat, now);
 	if (until !== undefined) {
 		return { state: "cooldown", until };
+	}
+	if (chat?.status === "resting") {
+		return { chat, state: "resting", xolacer };
 	}
 	return (
 		(await askLimit(ctx, profileId, now)) ?? { chat, state: "can", xolacer }
@@ -159,7 +160,6 @@ export async function sendRequest(
 			closedReason: undefined,
 			deletedByUser: undefined,
 			deletedByXolacer: undefined,
-			restingReason: undefined,
 		});
 		name = await ensureCamperName(ctx, chat);
 	} else {

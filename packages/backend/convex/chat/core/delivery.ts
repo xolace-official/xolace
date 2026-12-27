@@ -13,9 +13,18 @@ type Member = Doc<"chat_members">;
  * says so with false.
  */
 
+/** Why nothing more goes out here, if nothing does. */
+export const stoppedBy = ({ status }: Doc<"chat_conversations">) => {
+	if (status === "open") {
+		return null;
+	}
+	return status === "closed" ? "ended" : "resting";
+};
+
 /**
  * Lets everyone see a pending message, and counts it as unread for the others. Its author's
  * own read position stays where it is: they may not have seen what was released before it.
+ * Only while the conversation is open: one that rested or ended meanwhile keeps it its author's.
  */
 export async function releaseMessage(
 	ctx: MutationCtx,
@@ -27,6 +36,11 @@ export async function releaseMessage(
 		return false;
 	}
 	const conversation = await loadConversation(ctx, item.conversationId);
+	const stopped = stoppedBy(conversation);
+	if (stopped) {
+		await blockMessage(ctx, itemId, stopped);
+		return false;
+	}
 	const ordinal = conversation.lastOrdinal + 1;
 	await ctx.db.patch("chat_items", itemId, {
 		ordinal,
@@ -39,7 +53,7 @@ export async function releaseMessage(
 		lastSeq: Math.max(conversation.lastSeq, item.seq),
 		revision: conversation.revision + 1,
 	});
-	await countForOthers(ctx, item, conversation);
+	await countForOthers(ctx, item);
 	const { authorProfileId, conversationId, createdAt } = item;
 	if (authorProfileId) {
 		await endTypingOf(

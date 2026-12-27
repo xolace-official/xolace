@@ -1,6 +1,7 @@
 import { ERROR_CODES } from "@xolace/backend/shared";
 import { ConvexError } from "convex/values";
 import { convexErrorCode } from "@/lib/convex-error-code";
+import type { Closed } from "../chat-model";
 import { COPY } from "../copy";
 
 /**
@@ -35,6 +36,17 @@ const untilOf = (data: unknown): number | undefined =>
 	typeof data.until === "number"
 		? data.until
 		: undefined;
+
+/** As it stands now: the chat rested then, and has been picked back up or has ended since. */
+export function asOfNow(refusal: Refusal, closed: Closed | undefined): Refusal {
+	if (refusal.reason !== ERROR_CODES.chatResting || closed?.canPickUp) {
+		return refusal;
+	}
+	if (closed?.ended) {
+		return { reason: ERROR_CODES.chatEnded };
+	}
+	return closed ? refusal : { reason: "other" };
+}
 
 /** Nothing says it can't be sent, so they can try. */
 export const canSendAgain = ({ reason }: Refusal) =>

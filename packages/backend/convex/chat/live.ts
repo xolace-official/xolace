@@ -34,19 +34,23 @@ export async function requireChat(
 	return caller;
 }
 
+/** One that isn't there, or isn't the caller's. */
+export const chatNotFound = () =>
+	new ConvexError({
+		code: ERROR_CODES.chatNotFound,
+		message: "Conversation not found",
+	});
+
 /** `requireChat`, for one conversation the caller is in. */
 export async function requireMembership(
 	ctx: QueryCtx | MutationCtx,
 	conversationId: Id<"chat_conversations">,
 	clerkUserId?: string
 ) {
-	const { profile } = await requireChat(ctx, clerkUserId);
+	const { profile, user } = await requireChat(ctx, clerkUserId);
 	const membership = await membershipOf(ctx, conversationId, profile._id);
 	if (!membership) {
-		throw new ConvexError({
-			code: ERROR_CODES.chatNotFound,
-			message: "Conversation not found",
-		});
+		throw chatNotFound();
 	}
-	return { membership, profile };
+	return { membership, profile, user };
 }

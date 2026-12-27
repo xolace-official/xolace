@@ -1,0 +1,236 @@
+import { v } from "convex/values";
+import type { Doc, Id } from "../_generated/dataModel";
+import {
+	type MutationCtx,
+	mutation,
+	type QueryCtx,
+} from "../_generated/server";
+import { requireAdult } from "../age/gate";
+import { endConversation } from "../chat/core/lifecycle";
+import { chatNotFound, requireMembership } from "../chat/live";
+import { requireResting } from "../chat/policy";
+import { declineCooldownUntil, isBlocked } from "../lib/conversationGating";
+import { hasPremium } from "../lib/premium";
+import { ERROR_CODES } from "../lib/shared";
+import { declineWaiting } from "./answer";
+import { lapseWaiting, requestLapsed } from "./expiry";
+import { openLimitReached } from "./limits";
+import { restChat, say, wakeChat } from "./moves";
+import { getXolacerProfileByProfileId, xolacerAvailable } from "./read";
+import { canStillTalk, isXolacerNow, NOT_ASKED, refusal } from "./standing";
+
+/**
+ * Resting, picking back up and ending a Xolacer chat (`docs/plan/chat-v1.md` §6). Each moves the
+ * pair's own row and the conversation in the core together (`moves.ts`), and says so in the
+ * timeline. Done twice, the second does nothing, unless the two had come to disagree.
+ */
+
+type Row = Doc<"xolacer_conversations">;
+type ConversationId = Id<"chat_conversations">;
+
+const args = {
+	/** Who the phone did it as (`requireChat`). */
+	clerkUserId: v.optional(v.string()),
+	conversationId: v.id("chat_conversations"),
+};
+
+export const rowOf = (
+	ctx: QueryCtx,
+	conversationId: ConversationId
+): Promise<Row | null> =>
+	ctx.db
+		.query("xolacer_conversations")
+		.withIndex("by_conversation", (q) => q.eq("conversationId", conversationId))
+		.unique();
+
+const over = () => refusal(ERROR_CODES.chatEnded, "This chat has ended.");
+
+/** The caller's chat, where they are its Xolacer. */
+async function requireXolacers(
+	ctx: MutationCtx,
+	conversationId: ConversationId,
+	clerkUserId?: string
+) {
+	const { membership, profile } = await requireMembership(
+		ctx,
+		conversationId,
+		clerkUserId
+	);
+	const row = await rowOf(ctx, conversationId);
+	if (!row) {
+		throw chatNotFound();
+	}
+	if (row.xolacerProfileId !== profile._id) {
+		throw refusal(
+			ERROR_CODES.chatOnlyXolacer,
+			"Only the Xolacer in this chat can do that"
+		);
+	}
+	return { by: profile._id, row, status: membership.conversation.status };
+}
+
+/**
+ * The Xolacer lets the chat rest: both can read it, and neither can write until one of them picks
+ * it back up. A request waiting in it is answered with a no, unless its time is already up.
+ */
+export const rest = mutation({
+	args,
+	handler: async (ctx, { clerkUserId, conversationId }) => {
+		const { by, row, status } = await requireXolacers(
+			ctx,
+			conversationId,
+			clerkUserId
+		);
+		if (status === "closed" || isBlocked(row.closedReason)) {
+			throw over();
+		}
+		const now = Date.now();
+		if (row.status === "requested") {
+			await (requestLapsed(row, now) ? lapseWaiting : declineWaiting)(ctx, row);
+		} else if (!(status === "resting" && row.status === "resting")) {
+			await restChat(ctx, row, { by, now });
+		}
+		return null;
+	},
+	returns: v.null(),
+});
+
+/** The Xolacer leaves the chat, for good: both can still read it, and it is never opened again. */
+export const end = mutation({
+	args,
+	handler: async (ctx, { clerkUserId, conversationId }) => {
+		const { by, row, status } = await requireXolacers(
+			ctx,
+			conversationId,
+			clerkUserId
+		);
+		const isOver = status === "closed";
+		// A request can wait in one that ended. It is answered as one.
+		if (isOver && (row.status === "closed" || row.status === "requested")) {
+			return null;
+		}
+		await ctx.db.patch("xolacer_conversations", row._id, {
+			// A block on Stream closed the row alone, and must stay one.
+			closedReason: isBlocked(row.closedReason) ? "blocked" : "xolacer_left",
+			requestExpiresAt: undefined,
+			restingReason: undefined,
+			status: "closed",
+		});
+		if (!isOver) {
+			const now = Date.now();
+			await endConversation(ctx, conversationId, now);
+			await say(ctx, conversationId, "ended", { by, now });
+		}
+		return null;
+	},
+	returns: v.null(),
+});
+
+/** What a pick-up refused on a limit says, to the one who has that many and to the other. */
+const LIMIT = {
+	seeker: {
+		code: ERROR_CODES.chatSeekerLimit,
+		yours: (max: number) =>
+			`You have ${max} chats open. When one of them rests or ends, you can pick this one back up.`,
+	},
+	xolacer: {
+		code: ERROR_CODES.chatXolacerFull,
+		yours: (max: number) =>
+			`You have ${max} chats open. Let one of them rest, then pick this one back up.`,
+	},
+} as const;
+const THEIR_LIMIT =
+	"They have as many chats open as they can right now. You can try again later.";
+
+/** Refuses what a seeker couldn't ask for either, in the same words and order as `request`. */
+async function requireTaking(ctx: QueryCtx, row: Row, now: number) {
+	const xolacer = await getXolacerProfileByProfileId(ctx, row.xolacerProfileId);
+	if (
+		!(
+			(await isXolacerNow(ctx, row.xolacerProfileId)) &&
+			// Full is `requireSlots`'s to say.
+			xolacerAvailable(xolacer, 0) &&
+			(await canStillTalk(ctx, row))
+		)
+	) {
+		throw refusal(...NOT_ASKED.not_taking);
+	}
+	const until = declineCooldownUntil(row, now);
+	if (until !== undefined) {
+		throw refusal(...NOT_ASKED.cooldown, { until });
+	}
+}
+
+/** Room for one more open chat on both sides, counted now: the caller's own side first. */
+async function requireSlots(
+	ctx: QueryCtx,
+	row: Row,
+	profile: Doc<"emotional_profiles">
+) {
+	const seeker = { party: "seeker", profileId: row.userProfileId } as const;
+	const xolacer = {
+		party: "xolacer",
+		profileId: row.xolacerProfileId,
+	} as const;
+	const isSeeker = seeker.profileId === profile._id;
+	for (const side of isSeeker ? [seeker, xolacer] : [xolacer, seeker]) {
+		const max = await openLimitReached(ctx, side.party, side.profileId);
+		if (max === null) {
+			continue;
+		}
+		const { code, yours } = LIMIT[side.party];
+		if (side.profileId !== profile._id) {
+			throw refusal(code, THEIR_LIMIT);
+		}
+		throw refusal(
+			code,
+			yours(max),
+			// What Plus could one day change is only their own number of chats.
+			isSeeker ? { hasPlus: await hasPremium(ctx, profile) } : {}
+		);
+	}
+}
+
+/**
+ * Either of the two opens a resting chat again. A request waiting there is answered by it. A
+ * refusal on a limit is `xolacer_full` or `seeker_limit`, whoever asked.
+ */
+export const pickBackUp = mutation({
+	args,
+	handler: async (ctx, { clerkUserId, conversationId }) => {
+		const { membership, profile, user } = await requireMembership(
+			ctx,
+			conversationId,
+			clerkUserId
+		);
+		const row = await rowOf(ctx, conversationId);
+		if (!row) {
+			throw chatNotFound();
+		}
+		const now = Date.now();
+		const isResting = await requireResting(ctx, membership, now);
+		if (!isResting && row.status === "open") {
+			return null;
+		}
+		const isSeeker = row.userProfileId === profile._id;
+		await requireAdult(ctx, { profile, user }, isSeeker ? "ask" : "allow", now);
+		if (isSeeker) {
+			await requireTaking(ctx, row, now);
+		} else if (!(user.isXolacer && (await canStillTalk(ctx, row)))) {
+			throw refusal(
+				ERROR_CODES.chatNotTaking,
+				"This chat can't be picked back up now"
+			);
+		}
+		if (row.status === "open") {
+			// It would count against itself.
+			await ctx.db.patch("xolacer_conversations", row._id, {
+				status: "resting",
+			});
+		}
+		await requireSlots(ctx, row, profile);
+		await wakeChat(ctx, row, { by: profile._id, now });
+		return null;
+	},
+	returns: v.null(),
+});

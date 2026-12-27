@@ -3,7 +3,7 @@ import { useQuery } from "convex/react";
 import type { Act } from "../acts/acts";
 import { useActs } from "../acts/use-acts";
 import { useCachedInbox } from "../cache/chat-cache";
-import { type InboxRow, isMuted } from "../chat-model";
+import { isMuted, stopsIn, type Thread } from "../chat-model";
 import type { TimelineItem } from "../item-text";
 
 /**
@@ -11,7 +11,7 @@ import type { TimelineItem } from "../item-text";
  * can be asked about it. `now` moves on, since a mute runs out by the phone's clock.
  */
 export function useOwn(
-	id: InboxRow["conversationId"] | undefined,
+	thread: Thread | null | undefined,
 	{
 		live,
 		now,
@@ -24,6 +24,7 @@ export function useOwn(
 		seen: TimelineItem["itemId"] | undefined;
 	}
 ) {
+	const id = thread?.conversationId;
 	const { act, connected } = useActs(saved);
 	const answer = useQuery(
 		api.chat.states.get,
@@ -42,6 +43,7 @@ export function useOwn(
 		own: known && {
 			archived: known.archived,
 			muted: isMuted(known, new Date(now)),
+			stops: thread ? stopsIn(thread) : [],
 		},
 	};
 }

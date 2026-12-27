@@ -6,7 +6,7 @@ import { Ticks } from "../../ticks";
 import { useThreadScreen } from "../thread-data";
 import { Blocked, NotSent, UnsentEdit } from "./not-sent";
 import { Waiting } from "./on-its-way";
-import type { MessageRow } from "./rows";
+import { editOf, type MessageRow } from "./rows";
 
 /** Puts a message in the composer to edit. */
 export type EditOne = (message: Editable) => void;
@@ -52,6 +52,8 @@ export function Fate({
 }) {
 	const { actions } = useThreadScreen();
 	const { blocked, edited, itemId, receipt, text, unsentEdit } = row;
+	const edit = editOf(row);
+	const startEdit = onEdit && edit && (() => onEdit(edit));
 	return (
 		<>
 			{edited || receipt ? (
@@ -77,12 +79,7 @@ export function Fate({
 			{unsentEdit && itemId ? (
 				<UnsentEdit
 					itemId={itemId}
-					onEdit={
-						onEdit && stillEditable
-							? () =>
-									onEdit({ itemId, text: unsentEdit.text, theyHaveIt: true })
-							: undefined
-					}
+					onEdit={stillEditable ? startEdit : undefined}
 					reason={unsentEdit.reason}
 					text={unsentEdit.text}
 				/>
@@ -92,6 +89,7 @@ export function Fate({
 				<NotSent
 					again={row.again}
 					id={row.id}
+					pickUp={row.pickUp}
 					reason={row.notSent}
 					text={text}
 				/>
@@ -99,8 +97,10 @@ export function Fate({
 			{blocked ? (
 				<Blocked
 					onDelete={() => actions.deleteMessage(blocked.itemId, false)}
-					onEdit={onEdit && (() => onEdit({ itemId: blocked.itemId, text }))}
+					onEdit={startEdit}
+					pickUp={row.pickUp}
 					reason={blocked.reason}
+					text={text}
 				/>
 			) : null}
 		</>

@@ -19,7 +19,19 @@ import {
 	settle,
 	textsIn,
 } from "../dev/phone";
-import { type Draft, heard, sendEdit, startEdit } from "./drafts";
+import {
+	type Draft,
+	dropEdit,
+	dropWords,
+	forgetMessage,
+	heard,
+	inField,
+	leaveEdit,
+	NO_DRAFT,
+	sendEdit,
+	startEdit,
+	unsentWords,
+} from "./drafts";
 
 type App = Awaited<ReturnType<typeof launch>>;
 type Thread = Awaited<ReturnType<App["open"]>>;
@@ -75,6 +87,11 @@ const refuse = (text: string, code: string, more = {}) => {
 			throw new ConvexError({ code, ...more });
 		}
 	};
+};
+/** River's chat, stopped as the server refuses a message to it. */
+const composerIs = (state: string) => {
+	const { thread } = server.chats.river as Chat;
+	thread.composer = { state: state as "can_send" };
 };
 
 describe("messages written offline", () => {
@@ -286,7 +303,21 @@ describe("a message the server refuses", () => {
 		const next = await launch(ME);
 		await next.comesBack();
 		expect(given()).toEqual(["one", "two"]);
+		composerIs(code);
 		expect(fates(await next.open("river"))).toEqual([["one", reason]]);
+	});
+
+	it("goes if they ask, once the resting chat it was refused in is back", async () => {
+		await wroteOffline("one");
+		refuse("one", "resting", {});
+		const next = await launch(ME);
+		await next.comesBack();
+		const thread = await next.open("river");
+		expect(fates(thread)).toEqual([["one", TAP_TO_SEND]]);
+		server.refuse = undefined;
+		await sendAgain(thread, "one");
+		expect(given()).toEqual(["one", "one"]);
+		expect(server.chats.river?.items[0]?.fallbackText).toBe("one");
 	});
 
 	it.each([
@@ -600,5 +631,77 @@ describe("what a sign-out would delete for good", () => {
 				)
 		);
 		expect(await app.onlyHere()).toEqual({ otherWords: true, unsent: 0 });
+	});
+
+	it("knows of nothing once they have deleted what they were writing", async () => {
+		const app = await openedRiver();
+		const thread = await app.open("river");
+		const change = (next: (draft: Draft) => Draft) =>
+			act(() => thread.result().actions.changeDraft(next));
+		change(() => ({
+			...startEdit(OWN_WORDS, { itemId: ACCEPTED.itemId, text: "Call me" }),
+			replyTo: ACCEPTED.itemId,
+		}));
+		expect(await app.onlyHere()).toEqual({ otherWords: true, unsent: 0 });
+		change(dropWords);
+		expect(await app.onlyHere()).toEqual({ otherWords: false, unsent: 0 });
+		expect(thread.result().actions.draft()).toEqual(NO_DRAFT);
+	});
+});
+
+const OWN_WORDS = heard(NO_DRAFT, "I was going to", "own");
+
+describe("what they were writing, once none of it can be sent", () => {
+	const { itemId } = ACCEPTED;
+	const edit = (draft: Draft, text = "Call me") =>
+		startEdit(draft, { itemId, text });
+	const changed = (draft: Draft) => heard(edit(draft), "Write to me", itemId);
+
+	it("is an open edit and the draft that waits behind it", () => {
+		expect(unsentWords(changed(OWN_WORDS))).toBe(
+			"I was going to\n\nWrite to me"
+		);
+		expect(unsentWords(OWN_WORDS)).toBe("I was going to");
+		expect(unsentWords(NO_DRAFT)).toBe("");
+	});
+
+	it("is an edit they had left too, which nothing else shows", () => {
+		const left = leaveEdit(changed(NO_DRAFT));
+		expect(unsentWords(left)).toBe("Write to me");
+		expect(unsentWords(dropWords(left))).toBe("");
+	});
+
+	it("isn't a message they tapped Edit on and never changed, open or left", () => {
+		expect(unsentWords(edit(NO_DRAFT))).toBe("");
+		expect(unsentWords(leaveEdit(edit(OWN_WORDS)))).toBe("I was going to");
+		const spaced = heard(edit(NO_DRAFT), "Call me ", itemId);
+		expect(unsentWords(spaced)).toBe("");
+	});
+
+	it("isn't one that another phone has changed since they left it unchanged", () => {
+		const again = edit(leaveEdit(edit(NO_DRAFT)), "Call me at nine");
+		expect(inField(again).text).toBe("Call me at nine");
+		expect(unsentWords(again)).toBe("");
+		// What they did change is theirs, whatever the message says by now.
+		const theirs = edit(leaveEdit(changed(NO_DRAFT)), "Call me at nine");
+		expect(inField(theirs).text).toBe("Write to me");
+	});
+
+	it("leaves nothing behind of an edit that was given up, or of a deleted message", () => {
+		const left = leaveEdit(edit(NO_DRAFT));
+		const nothing = { ...NO_DRAFT, from: {} };
+		expect(dropEdit(left, itemId)).toEqual(nothing);
+		expect(forgetMessage(edit(NO_DRAFT), itemId)).toEqual({
+			...nothing,
+			sentEdits: {},
+		});
+	});
+
+	it("leaves, deleted, an edit that has its own place under its message", () => {
+		const sent = sendEdit(OWN_WORDS, itemId, { text: "At nine" });
+		expect(dropWords(sent)).toEqual({
+			...NO_DRAFT,
+			sentEdits: { [itemId]: { text: "At nine" } },
+		});
 	});
 });

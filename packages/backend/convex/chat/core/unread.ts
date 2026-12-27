@@ -60,33 +60,30 @@ async function activeStates(
 
 /**
  * Counts a message as unread for every member but its author, in the mutation that releases
- * it, so it is counted once. One deleted while it was held isn't. In a chat that has ended it
- * is only marked, as `stopCounting` does. It also brings the chat back for those who archived
- * it, and nothing else does (`core/archive.ts`).
+ * it, so it is counted once. One deleted while it was held isn't. It also brings the chat back
+ * for those who archived it, and nothing else does (`core/archive.ts`).
  */
 export async function countForOthers(
 	ctx: MutationCtx,
-	item: Item,
-	{ _id: conversationId, status }: Doc<"chat_conversations">
+	item: Item
 ): Promise<void> {
 	for (const { _id, profileId, unread = 0 } of await activeStates(
 		ctx,
-		conversationId
+		item.conversationId
 	)) {
 		if (!isUnreadTo(profileId, item)) {
 			continue;
 		}
 		await ctx.db.patch("chat_states", _id, {
 			archivedAt: undefined,
-			...(status === "closed"
-				? { markedUnread: true }
-				: { unread: Math.min(unread + 1, MOST_UNREAD) }),
+			unread: Math.min(unread + 1, MOST_UNREAD),
 		});
 	}
 }
 
 /**
- * Takes a message that was deleted or hidden out of the count of everyone who hadn't read it.
+ * Takes a message that was deleted or hidden out of the count of everyone who hadn't read it. In
+ * an ended chat, takes off the mark that stood for the count, once nothing is left to read.
  * Call it after the item is patched, in the same mutation. Calling it again changes nothing.
  */
 export async function recountUnread(
@@ -98,19 +95,28 @@ export async function recountUnread(
 		return;
 	}
 	for await (const state of statesIn(ctx, item.conversationId)) {
-		if (state.unread && state.readOrdinal < item.ordinal) {
+		if (state.readOrdinal >= item.ordinal) {
+			continue;
+		}
+		if (state.unread) {
 			await ctx.db.patch("chat_states", state._id, {
 				unread: await othersAfter(ctx, state, state.readOrdinal),
 			});
+		} else if (
+			state.unreadAtEnd &&
+			(await othersAfter(ctx, state, state.readOrdinal, 1)) === 0
+		) {
+			await ctx.db.patch("chat_states", state._id, UNMARKED);
 		}
 	}
 }
+
+const UNMARKED = { markedUnread: undefined, unreadAtEnd: undefined };
 
 /**
  * Clears everyone's count as a chat ends, and marks it unread for those who had one: the row
  * keeps a dot until they read what was left. The badge leaves out ended chats, and this keeps
  * them from taking up its places. Call it in the mutation that closes the conversation.
- * @public For ending a chat (#1311) and blocking.
  */
 export async function stopCounting(
 	ctx: MutationCtx,
@@ -121,6 +127,7 @@ export async function stopCounting(
 			await ctx.db.patch("chat_states", state._id, {
 				markedUnread: true,
 				unread: 0,
+				unreadAtEnd: state.markedUnread ? undefined : state.unread,
 			});
 		}
 	}
@@ -128,8 +135,8 @@ export async function stopCounting(
 
 /**
  * Counts afresh for everyone in the conversation, from where each had read to. Call it in the
- * mutation that reopens an ended chat or lets a member back in, once the rows say so. In a
- * chat that is still ended it does nothing.
+ * mutation that reopens a chat or lets a member back in, once the rows say so. In a
+ * chat that is still ended it does nothing. The mark that ending it left goes: the count says it.
  */
 export async function startCounting(
 	ctx: MutationCtx,
@@ -141,7 +148,16 @@ export async function startCounting(
 	}
 	for (const state of await activeStates(ctx, conversationId)) {
 		await ctx.db.patch("chat_states", state._id, {
-			unread: await othersAfter(ctx, state, state.readOrdinal, MOST_UNREAD),
+			...(state.unreadAtEnd && UNMARKED),
+			unread: await othersAfter(
+				ctx,
+				state,
+				state.readOrdinal,
+				MOST_UNREAD,
+				// What they had as it ended, or have, since one that only rested went on counting. With
+				// nothing to go by, only what was found.
+				state.unreadAtEnd ?? state.unread ?? 0
+			),
 		});
 	}
 }
@@ -323,7 +339,7 @@ export async function markReadThrough(
 		(isFurther || !queued) &&
 		(isLast || (await othersAfter(ctx, state, item.ordinal, 1)) === 0)
 	) {
-		await ctx.db.patch("chat_states", state._id, { markedUnread: undefined });
+		await ctx.db.patch("chat_states", state._id, UNMARKED);
 	}
 	if (
 		receiptsSince !== null &&
@@ -361,14 +377,15 @@ export async function muteFor(
 
 /**
  * Others' messages released after this point, counted again, up to `most`: no more than were
- * unread, unless the count was stopped. Past `RECOUNT_ITEMS` it says `most`: too many, never
- * a message left out, and right again once they read to the end.
+ * unread, unless the count was stopped. Past `RECOUNT_ITEMS` it says `past`, or what it found if
+ * that is more: right again once they read to the end.
  */
 async function othersAfter(
 	ctx: QueryCtx,
 	{ conversationId, profileId, unread = 0 }: Doc<"chat_states">,
 	ordinal: number,
-	most = unread
+	most = unread,
+	past = most
 ): Promise<number> {
 	if (most === 0) {
 		return 0;
@@ -384,8 +401,11 @@ async function othersAfter(
 		if (isUnreadTo(profileId, item)) {
 			count += 1;
 		}
-		if (count === most || read === RECOUNT_ITEMS) {
+		if (count === most) {
 			return most;
+		}
+		if (read === RECOUNT_ITEMS) {
+			return Math.max(count, past);
 		}
 	}
 	return count;

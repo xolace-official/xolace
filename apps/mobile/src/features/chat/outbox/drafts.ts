@@ -7,6 +7,8 @@ type EditId = NonNullable<TimelineItem["edit"]>["editId"];
 /** A message of theirs to put in the field. */
 export interface Editable {
 	itemId: ItemId;
+	/** What the message itself says, where `text` is a change to it that they don't have. */
+	original?: string;
 	text: string;
 	/** What is sent changes it. One the check before delivery blocked is replaced instead. */
 	theyHaveIt?: true;
@@ -31,6 +33,8 @@ export interface Draft {
 	editing?: ItemId;
 	/** By message, as they have changed it so far. */
 	edits: Readonly<Record<string, string>>;
+	/** What each of those messages said as they started, so that one never changed isn't theirs. */
+	from?: Readonly<Record<string, string>>;
 	own: string;
 	/** The message that their own words are a reply to. */
 	replyTo?: ItemId;
@@ -51,6 +55,30 @@ export const inField = ({ editing, edits, own }: Draft) =>
 		? ({ key: OWN, text: own } as const)
 		: { key: editing, text: edits[editing] ?? "" };
 
+/** What they made of each message they started to edit, where that is something else. */
+const changedEdits = ({ edits, from }: Draft) =>
+	Object.fromEntries(
+		Object.entries(edits).filter(
+			([id, text]) => text.trim() !== from?.[id]?.trim()
+		)
+	);
+
+/**
+ * All they were writing, once none of it can be sent: a draft can wait behind an edit, and an edit
+ * behind the draft. Not those in `sentEdits`, which have their place under their messages.
+ */
+export const unsentWords = (draft: Draft) =>
+	[draft.own, ...Object.values(changedEdits(draft))]
+		.map((text) => text.trim())
+		.filter(Boolean)
+		.join("\n\n");
+
+/** They have no more use for those. */
+export const dropWords = ({ sentEdits }: Draft): Draft => ({
+	...NO_DRAFT,
+	...(sentEdits && { sentEdits }),
+});
+
 /** The field held `text`. It can say so late, of words that have made way, or left it for good. */
 export function heard(draft: Draft, text: string, whose: Whose): Draft {
 	if (whose === OWN) {
@@ -61,15 +89,16 @@ export function heard(draft: Draft, text: string, whose: Whose): Draft {
 		: draft;
 }
 
-/** Edit was tapped. One emptied before starts from the message again. */
+/** Edit was tapped. One emptied before, or never changed, starts from the message again. */
 export const startEdit = (
 	draft: Draft,
-	{ itemId, text, theyHaveIt }: Editable
+	{ itemId, original, text, theyHaveIt }: Editable
 ): Draft => ({
 	...leaveEdit(draft),
 	...(theyHaveIt ? { theyHaveIt } : {}),
 	editing: itemId,
-	edits: { ...draft.edits, [itemId]: draft.edits[itemId] || text },
+	edits: { ...draft.edits, [itemId]: changedEdits(draft)[itemId] || text },
+	from: { ...draft.from, [itemId]: original ?? text },
 });
 
 /** Their own words have the field again. The edit's stay, for the next tap on its Edit. */
@@ -93,12 +122,17 @@ export function dropEdit(draft: Draft, itemId: ItemId): Draft {
 	if (draft.editing === itemId) {
 		return draft;
 	}
-	const { [itemId]: _, ...edits } = draft.edits;
-	return { ...draft, edits };
+	return withoutEdit(draft, itemId);
 }
 
 const without = <T>(id: string, all: Readonly<Record<string, T>> = {}) =>
 	Object.fromEntries(Object.entries(all).filter(([one]) => one !== id));
+
+const withoutEdit = (draft: Draft, id: ItemId): Draft => ({
+	...draft,
+	edits: without(id, draft.edits),
+	from: without(id, draft.from),
+});
 
 /** An edit left the field for the server. It takes the place of the last one, sent or refused. */
 export const sendEdit = (draft: Draft, id: ItemId, sent: SentEdit): Draft => ({
@@ -133,10 +167,11 @@ export const dropSentEdit = (draft: Draft, id: ItemId): Draft => ({
 });
 
 /** The message is gone, so no edit of it is left to make. */
-export const forgetMessage = (draft: Draft, id: ItemId): Draft => ({
-	...dropSentEdit(draft.editing === id ? leaveEdit(draft) : draft, id),
-	edits: without(id, draft.edits),
-});
+export const forgetMessage = (draft: Draft, id: ItemId): Draft =>
+	withoutEdit(
+		dropSentEdit(draft.editing === id ? leaveEdit(draft) : draft, id),
+		id
+	);
 
 /** The app closed before the server had answered, so nothing says that it took these. */
 export const unanswered = (draft: Draft): Draft =>

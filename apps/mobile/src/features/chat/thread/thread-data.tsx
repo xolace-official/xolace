@@ -32,9 +32,11 @@ export type ThreadScreenState = ThreadState & {
 	/** Why what needs the server can't be done now. */
 	needs?: string;
 	/** What they did with this chat in their own list. Not here until it is known. */
-	own?: Pick<ActsOn, "archived" | "muted">;
+	own?: Pick<ActsOn, "archived" | "muted" | "stops">;
 	/** What the timeline shows. */
 	part: Part;
+	/** They have asked for the chat back, and the server is still to answer. */
+	pickingUp: boolean;
 	/** The message they are writing a reply to. */
 	replyingTo?: ReplyingTo;
 	/** The other person is typing. */
@@ -45,7 +47,7 @@ export type ThreadScreenState = ThreadState & {
 
 export interface ThreadScreenData {
 	actions: {
-		/** Mutes or archives this chat. */
+		/** Mutes or archives this chat, or rests or ends it for both. It asks before an end. */
 		act: (act: Act) => void;
 		/** Whether the server can be asked now. Says what is missing when it can't. */
 		canAsk: () => boolean;
@@ -71,6 +73,8 @@ export interface ThreadScreenData {
 		loadNewer: () => void;
 		loadOlder: () => void;
 		openHelp: () => void;
+		/** Opens a resting chat again. A refusal takes the composer's place, with the reason. */
+		pickUp: () => void;
 		/** Opens the phone's calls, or a text ready to send, for a line on a card. */
 		reach: (reach: Reach) => void;
 		/** Puts my one reaction on a message, or takes it off with null. It needs the server. */

@@ -45,6 +45,7 @@ const server = vi.hoisted(() => ({
 	live: true,
 	loadMore: vi.fn(),
 	own: { archived: false } as object,
+	role: "seeker",
 	status: "Exhausted",
 	typing: null as object | null,
 }));
@@ -120,7 +121,7 @@ vi.mock("convex/react", () => ({
 			badge: { unread: server.elsewhere + (args?.except ? 0 : 7) },
 			get: server.own,
 			status: { live: server.live },
-			thread: { ...THREAD, composer: server.composer },
+			thread: { ...THREAD, composer: server.composer, role: server.role },
 		};
 		return sameAnswer(`${name} ${args?.except ?? args?.itemId}`, all[name]);
 	},
@@ -155,7 +156,10 @@ vi.mock("expo-router/react-navigation", () => ({
 vi.mock("@/lib/navigation-gate", () => ({
 	useNavigationHeld: () => phone.locked,
 }));
-vi.mock("expo-router", () => ({ useRouter: () => ({ push: vi.fn() }) }));
+vi.mock("expo-router", () => ({
+	useNavigation: () => ({ isFocused: () => phone.focused }),
+	useRouter: () => ({ push: vi.fn() }),
+}));
 vi.mock("posthog-react-native", () => ({
 	usePostHog: () => ({ capture: phone.capture }),
 }));
@@ -291,6 +295,7 @@ beforeEach(async () => {
 	server.own = { archived: false };
 	server.live = true;
 	server.composer = { state: "can_send" };
+	server.role = "seeker";
 	server.status = "Exhausted";
 	server.items = [message(3, false, "Now is good.")];
 	({ useThread } = await import("./use-thread"));
@@ -1150,13 +1155,231 @@ describe("the composer", () => {
 		expect(closedFor({ state: "can_send" })).toBeUndefined();
 		expect(
 			closedFor({ state: "a later state", text: "This chat is full." })
-		).toBe("This chat is full.");
+		).toEqual({ text: "This chat is full." });
 	});
 
 	it("says until when a restriction runs, on this phone's clock", () => {
 		expect(
 			closedFor({ state: "restricted", text: "Not now.", until: at(0, 23, 15) })
-		).toMatch(UNTIL);
+		).toEqual({ text: expect.stringMatching(UNTIL) });
+	});
+});
+
+describe("a chat that rests or ends while they have it open", () => {
+	const RESTING = { state: "resting" };
+	const FULL = { code: "xolacer_full", message: "They're full." };
+	const closedIn = (thread: Thread) => {
+		const { state } = thread.result();
+		return state.phase === "ready" ? state.closed : undefined;
+	};
+	const change = (thread: Thread, composer: object) => {
+		server.composer = composer;
+		thread.rerender("conversation");
+	};
+	const openResting = () => {
+		server.composer = RESTING;
+		return open();
+	};
+	const pickUp = (thread: Thread) =>
+		start(() => thread.result().actions.pickUp());
+	const refuse = (data: object) =>
+		phone.acted.mockRejectedValueOnce(
+			new ConvexError(data as { code: string })
+		);
+	const choose = (thread: Thread, what: "archive" | "end" | "rest") =>
+		start(() => thread.result().actions.act(what));
+	/** Taps the button of the question they were asked last. */
+	const answer = (text: string) =>
+		start(() =>
+			phone.alert.mock.lastCall?.[2]
+				.find((button: { text: string }) => button.text === text)
+				?.onPress?.()
+		);
+
+	it("is picked back up once, by the person who tapped", async () => {
+		let done: (value: null) => void = () => undefined;
+		phone.acted.mockReturnValueOnce(
+			new Promise((resolve) => {
+				done = resolve;
+			})
+		);
+		const thread = openResting();
+		await start(() => {
+			thread.result().actions.pickUp();
+			thread.result().actions.pickUp();
+		});
+		expect(thread.result().state.pickingUp).toBe(true);
+		expect(phone.acted.mock.calls).toEqual([
+			[
+				"pickBackUp",
+				{ clerkUserId: "user_me", conversationId: "conversation" },
+			],
+		]);
+		await start(() => done(null));
+		expect(thread.result().state.pickingUp).toBe(false);
+		await pickUp(thread);
+		expect(phone.acted).toHaveBeenCalledTimes(2);
+	});
+
+	it("shows and says why not, in the server's words, until that is over", async () => {
+		const thread = openResting();
+		refuse(FULL);
+		await pickUp(thread);
+		expect(closedIn(thread)).toEqual({
+			canPickUp: true,
+			text: "They're full.",
+			title: "You can't pick this up yet",
+		});
+		expect(phone.announce).toHaveBeenLastCalledWith(
+			"You can't pick this up yet. They're full."
+		);
+		expect(phone.toast).not.toHaveBeenCalled();
+		// The other one picked it up, and it rested again.
+		change(thread, { state: "can_send" });
+		change(thread, RESTING);
+		expect(closedIn(thread)?.title).toBe("This chat is resting");
+	});
+
+	it("says it in the note alone once they are on another screen", async () => {
+		const thread = openResting();
+		phone.focused = false;
+		refuse(FULL);
+		await pickUp(thread);
+		expect(closedIn(thread)?.text).toBe("They're full.");
+		phone.acted.mockRejectedValueOnce(new Error("lost"));
+		await pickUp(thread);
+		expect(phone.announce).not.toHaveBeenCalled();
+		expect(phone.toast).not.toHaveBeenCalled();
+	});
+
+	it.each(["age_required", "age_restricted"])(
+		"says that chats are for adults when that is why (%s)",
+		async (code) => {
+			const thread = openResting();
+			refuse({ code });
+			await pickUp(thread);
+			expect(closedIn(thread)?.text).toContain("18 and over");
+		}
+	);
+
+	it("drops the last reason once a try goes through", async () => {
+		const thread = openResting();
+		refuse(FULL);
+		await pickUp(thread);
+		await pickUp(thread);
+		expect(closedIn(thread)?.title).toBe("This chat is resting");
+	});
+
+	it("asks nothing without a connection, and says what is missing", async () => {
+		const thread = openResting();
+		phone.cantReach = true;
+		thread.rerender("conversation");
+		await pickUp(thread);
+		expect(phone.acted).not.toHaveBeenCalled();
+		expect(phone.toast).toHaveBeenCalledWith("Needs a connection");
+	});
+
+	it("says so when it failed for no reason of the server's", async () => {
+		const thread = openResting();
+		phone.acted.mockRejectedValueOnce(new Error("lost"));
+		await pickUp(thread);
+		expect(phone.toast).toHaveBeenCalledWith(
+			"You can't pick this up yet",
+			expect.objectContaining({
+				description: "Check your connection and try again.",
+			})
+		);
+		expect(closedIn(thread)?.title).toBe("This chat is resting");
+	});
+
+	it("tells a screen reader as the field goes and comes back, not as they open it", () => {
+		const thread = open();
+		expect(phone.announce).not.toHaveBeenCalled();
+		change(thread, RESTING);
+		change(thread, { state: "can_send" });
+		change(thread, { state: "ended" });
+		expect(phone.announce.mock.calls.map(([text]) => text)).toEqual([
+			"This chat is resting",
+			"You can write here again",
+			"This chat has ended",
+		]);
+	});
+
+	it("keeps what they were writing", async () => {
+		const thread = open();
+		await start(() =>
+			thread
+				.result()
+				.actions.changeDraft((draft) => ({ ...draft, own: "I was going to" }))
+		);
+		change(thread, RESTING);
+		change(thread, { state: "can_send" });
+		expect(thread.result().actions.draft().own).toBe("I was going to");
+	});
+
+	it("is nobody's to pick up once they have signed out, and says nothing after", async () => {
+		const thread = openResting();
+		let fail: (error: Error) => void = () => undefined;
+		phone.acted.mockReturnValueOnce(
+			new Promise((_, reject) => {
+				fail = reject;
+			})
+		);
+		await pickUp(thread);
+		await start(() => followChatOwner(null));
+		await start(() => fail(new ConvexError(FULL)));
+		expect(phone.announce).not.toHaveBeenCalled();
+		await pickUp(thread);
+		expect(phone.acted).toHaveBeenCalledTimes(1);
+	});
+
+	it("gives its Xolacer Rest and End in the menu, and no one else", () => {
+		expect(open().result().state.own?.stops).toEqual([]);
+		server.role = "xolacer";
+		expect(open().result().state.own?.stops).toEqual(["rest", "end"]);
+	});
+
+	it("doesn't blame the connection when the server says no to resting", async () => {
+		const thread = open();
+		refuse({ code: "ended" });
+		await choose(thread, "rest");
+		expect(phone.toast.mock.lastCall?.[1].description).toBeUndefined();
+		phone.acted.mockRejectedValueOnce(new Error("lost"));
+		await choose(thread, "rest");
+		expect(phone.toast.mock.lastCall?.[1].description).toBe(
+			"Check your connection and try again."
+		);
+	});
+
+	it("rests without asking, and ends only after they say so", async () => {
+		const thread = open();
+		await choose(thread, "rest");
+		expect(phone.alert).not.toHaveBeenCalled();
+		expect(phone.acted.mock.calls.map(([name]) => name)).toEqual(["rest"]);
+		await choose(thread, "end");
+		expect(phone.acted).toHaveBeenCalledTimes(1);
+		const [title, body] = phone.alert.mock.lastCall ?? [];
+		expect(title).toBe("End this chat?");
+		expect(body).toContain("River will see that you ended it");
+		await answer("Cancel");
+		expect(phone.acted).toHaveBeenCalledTimes(1);
+		await answer("End chat");
+		expect(phone.acted).toHaveBeenLastCalledWith("end", {
+			clerkUserId: "user_me",
+			conversationId: "conversation",
+		});
+	});
+
+	it("ends nothing without a connection, before or after the question", async () => {
+		const thread = open();
+		await choose(thread, "end");
+		phone.cantReach = true;
+		thread.rerender("conversation");
+		await answer("End chat");
+		await choose(thread, "end");
+		expect(phone.acted).not.toHaveBeenCalled();
+		expect(phone.alert).toHaveBeenCalledTimes(1);
+		expect(phone.toast).toHaveBeenCalledTimes(2);
 	});
 });
 
@@ -1531,7 +1754,10 @@ describe("mute and archive, from the name", () => {
 		// The test's minute is 0.
 		server.own = { archived: true, mute: { until: 1 } };
 		const thread = open();
-		expect(thread.result().state.own).toEqual({ archived: true, muted: true });
+		expect(thread.result().state.own).toMatchObject({
+			archived: true,
+			muted: true,
+		});
 
 		await start(() => thread.result().actions.act("unarchive"));
 		expect(phone.acted).toHaveBeenCalledWith("unarchive", {
@@ -1541,7 +1767,7 @@ describe("mute and archive, from the name", () => {
 
 		server.own = { archived: false, mute: { until: 0 } };
 		thread.rerender("conversation");
-		expect(thread.result().state.own).toEqual({
+		expect(thread.result().state.own).toMatchObject({
 			archived: false,
 			muted: false,
 		});

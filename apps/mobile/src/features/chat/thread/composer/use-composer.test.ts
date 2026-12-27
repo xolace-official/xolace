@@ -18,7 +18,8 @@ import {
 	textsIn,
 } from "../../dev/phone";
 import type { TimelineItem } from "../../item-text";
-import type { Editable } from "../../outbox/drafts";
+import { type Editable, unsentWords } from "../../outbox/drafts";
+import { editOf } from "../timeline/rows";
 import type { FieldHandle } from "./composer-row-props";
 
 const A = { itemId: "a" as TimelineItem["itemId"], text: "Call me" };
@@ -104,6 +105,13 @@ async function writing(app: App) {
 	};
 }
 type Writing = Awaited<ReturnType<typeof writing>>;
+
+/** What a tap on Edit puts in the field now, on River's last message or under it. */
+const editNow = async (app: App) => {
+	const { state } = (await app.open("river")).result();
+	const row = state.phase === "ready" ? state.rows.at(-1) : undefined;
+	return (row?.kind === "message" && editOf(row)) as Editable;
+};
 
 const given = () =>
 	server.given.map(({ replaces, text }) =>
@@ -256,7 +264,7 @@ describe("a blocked message being edited", () => {
 		server.online = false;
 		await app.update();
 		const field = await writing(app);
-		await field.edit({ itemId: blocked.itemId, text: "Call me" });
+		await field.edit(await editNow(app));
 		await field.type("Talk to me");
 		await field.send();
 		expect((await textsIn(app, "river")).slice(-2)).toEqual([
@@ -353,6 +361,44 @@ describe("a message they have being edited", () => {
 		const thread = await again.open("river");
 		await act(async () => thread.result().actions.discardEdit(THEIRS.itemId));
 		expect((await unsent(again))?.unsent).toBeUndefined();
+	});
+
+	it.each([
+		["refused", () => Promise.reject(new ConvexError({ code: "blocked" }))],
+		["still being sent", () => new Promise(() => undefined)],
+	])(
+		"is a draft of theirs when it is edited again while it is %s, and then given up",
+		async (_, answers) => {
+			const { app, field } = await editing("");
+			phone.edit.mockImplementation(answers);
+			await field.type("See you at nine");
+			await field.send();
+			await pass(500);
+			await field.edit(await editNow(app));
+			expect(field.holds()).toBe("See you at nine");
+			const thread = await app.open("river");
+			await act(async () => thread.result().actions.discardEdit(THEIRS.itemId));
+			await settle();
+			const draft = () => thread.result().actions.draft();
+			expect(draft().sentEdits).toEqual({});
+
+			// It is nowhere else now: a sign-out warns of it, and an ended chat gives it back.
+			expect((await app.onlyHere()).otherWords).toBe(true);
+			expect(unsentWords(draft())).toBe("See you at nine");
+			await field.reply("item-1");
+			await field.edit(await editNow(app));
+			expect(field.holds()).toBe("See you at nine");
+			// Sent, it changes the message they have, and is no new one.
+			phone.edit.mockClear();
+			await field.send();
+			expect([phone.edit.mock.calls.length, given()]).toEqual([1, []]);
+		}
+	);
+
+	it("isn't a draft of theirs when they only tapped Edit", async () => {
+		const { app, field } = await editing("");
+		await field.edit(await editNow(app));
+		expect((await app.onlyHere()).otherWords).toBe(false);
 	});
 
 	describe("that the server refused", () => {

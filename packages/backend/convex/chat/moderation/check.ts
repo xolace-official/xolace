@@ -125,8 +125,8 @@ async function mayShareContact(
 }
 
 /**
- * Decides on what no check did, says so, and has it checked again: it goes out,
- * unless it may share contact details. For one already decided on, only sees to its help.
+ * Decides on what no check did, says so, and has it checked again: it goes out while the chat is
+ * open, unless it may share contact details. For one already decided on, only sees to its help.
  */
 async function decideWithoutChecks(
 	ctx: MutationCtx,
@@ -139,14 +139,16 @@ async function decideWithoutChecks(
 	}
 	if (checked.state === "pending") {
 		const isHeld = await mayShareContact(ctx, checked);
+		let decision: Doc<"moderation_verdicts">["decision"] = "none";
 		if (isHeld) {
 			await blockChecked(ctx, checked, "contact_details");
-		} else {
-			await releaseChecked(ctx, checked, Date.now());
+			decision = "block";
+		} else if (await releaseChecked(ctx, checked, Date.now())) {
+			decision = "release";
 		}
 		await recordVerdict(ctx, checked, {
 			categories: isHeld ? ["contact_details"] : [],
-			decision: isHeld ? "block" : "release",
+			decision,
 			scores: {},
 			source,
 		});

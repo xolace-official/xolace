@@ -1,7 +1,9 @@
 import type { Doc } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
+import { statusOf } from "../chat/core/lifecycle";
 import { presentProfileIds } from "../presence";
 import { captureRequest } from "./analytics";
+import { restCore } from "./moves";
 import { notifyConversation } from "./notify";
 
 type Chat = Doc<"xolacer_conversations">;
@@ -22,13 +24,43 @@ export async function captureRequestAccepted(ctx: MutationCtx, chat: Chat) {
 	}
 }
 
-/** The Xolacer's no to a request that is waiting. Who may say it is the caller's to check. */
-export async function declineWaiting(ctx: MutationCtx, chat: Chat) {
-	await ctx.db.patch("xolacer_conversations", chat._id, {
-		closedReason: "declined",
-		declinedAt: Date.now(),
+/**
+ * Where a request that got no yes leaves the pair's row: closed, or resting again when they
+ * already have a chat that hasn't ended. The row and the core never say different things
+ * (ADR 0015), so one that is open there comes to rest too.
+ */
+export async function closeWaiting(
+	ctx: MutationCtx,
+	{ _id, conversationId, xolacerProfileId }: Chat,
+	why:
+		| { closedReason: "declined"; declinedAt: number }
+		| { closedReason: "expired" }
+) {
+	const rests =
+		conversationId && (await statusOf(ctx, conversationId)) !== "closed";
+	await ctx.db.patch("xolacer_conversations", _id, {
+		...why,
 		requestExpiresAt: undefined,
 		status: "closed",
+		...(rests && { closedReason: undefined, status: "resting" }),
+	});
+	if (rests) {
+		await restCore(ctx, conversationId, {
+			by: why.closedReason === "declined" ? xolacerProfileId : undefined,
+			now: Date.now(),
+		});
+	}
+}
+
+/** The Xolacer has said no to what was asked last. A row that rests again keeps only when. */
+export const wasDeclined = ({ declinedAt, requestedAt }: Chat) =>
+	declinedAt !== undefined && declinedAt >= requestedAt;
+
+/** The Xolacer's no to a request that is waiting. Who may say it is the caller's to check. */
+export async function declineWaiting(ctx: MutationCtx, chat: Chat) {
+	await closeWaiting(ctx, chat, {
+		closedReason: "declined",
+		declinedAt: Date.now(),
 	});
 	await notifyConversation(ctx, "chat_declined", chat._id, chat.userProfileId);
 }

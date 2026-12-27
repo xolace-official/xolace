@@ -1,0 +1,213 @@
+// @vitest-environment edge-runtime
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { api, internal } from "../../_generated/api";
+import { openChat } from "../../test/fixtures.helpers";
+import type { SeededUser } from "../../test/harness.helpers";
+import {
+	aggregatesMock,
+	posthogMock,
+	rateLimiterMock,
+} from "../../test/mocks.helpers";
+import { writeMessage } from "../core/timeline";
+// The fake clock doesn't wait for a job's module to load, so it is loaded already.
+import "../../followUps/chatCrisis";
+import { fakeOpenai, NEVER, openai } from "./openai.helpers";
+
+vi.mock("../../lib/aggregates", () => aggregatesMock());
+vi.mock("../../lib/rateLimits", () => rateLimiterMock());
+vi.mock("../../posthog", () => posthogMock());
+
+/** What was still being checked when the chat stopped taking messages (ADR 0017, plan §1.1). */
+
+type Chat = Awaited<ReturnType<typeof openChat>>;
+
+const { end, pickBackUp, rest } = api.xolacers.lifecycle;
+const pass = (ms: number) => vi.advanceTimersByTimeAsync(ms);
+
+beforeEach(() => {
+	vi.useFakeTimers({ now: Date.UTC(2026, 11, 25, 12) });
+	vi.stubEnv("CHAT_V1_LIVE", "true");
+	fakeOpenai();
+	return () => {
+		vi.unstubAllEnvs();
+		vi.unstubAllGlobals();
+		vi.useRealTimers();
+	};
+});
+
+const send = ({ t }: SeededUser, { conversationId }: Chat, text = "Hi") =>
+	t.mutation(api.chat.messages.send, { clientId: text, conversationId, text });
+const edit = async ({ conversationId, seeker }: Chat, text: string) => {
+	const [message] = await messagesFor(seeker, {
+		conversationId,
+	} as Chat);
+	await seeker.t.mutation(api.chat.messages.edit, {
+		conversationId,
+		itemId: message.itemId,
+		text,
+	});
+};
+const stop = ({ conversationId, xolacer }: Chat, how: typeof rest) =>
+	xolacer.t.mutation(how, { conversationId });
+
+async function pageFor({ t }: SeededUser, { conversationId }: Chat) {
+	const { page } = await t.query(api.chat.reads.items, {
+		conversationId,
+		paginationOpts: { cursor: null, numItems: 50 },
+	});
+	return page.reverse();
+}
+const rowFor = async ({ t }: SeededUser) =>
+	(await t.query(api.chat.reads.inbox, {}))[0];
+const messagesFor = async (who: SeededUser, chat: Chat) =>
+	(await pageFor(who, chat)).filter(({ type }) => type === "message");
+
+/** All the other person is told, and what their live queries read. */
+const noticedBy = async (who: SeededUser, chat: Chat) => ({
+	conversation: await chat.root.run((ctx) =>
+		ctx.db.get("chat_conversations", chat.conversationId)
+	),
+	inbox: await who.t.query(api.chat.reads.inbox, {}),
+	items: await pageFor(who, chat),
+	states: await chat.root.run((ctx) => ctx.db.query("chat_states").collect()),
+});
+
+const HOW = [
+	[
+		"rested",
+		rest,
+		"resting",
+		"The chat went to rest before this could be sent.",
+	],
+	["ended", end, "ended", "The chat ended before this could be sent."],
+] as const;
+
+/** Each way a message is let through while the chat is open. */
+const DECIDERS: [string, () => void][] = [
+	["every check cleared it", () => undefined],
+	[
+		"the time was up",
+		() => {
+			openai.moderation.after = NEVER;
+			openai.decisions.after = NEVER;
+		},
+	],
+	[
+		"a check failed",
+		() => {
+			openai.decisions.status = 500;
+		},
+	],
+];
+
+describe.each(HOW)("in a chat that %s meanwhile", (_, how, reason, text) => {
+	it.each(DECIDERS)(
+		"a message never arrives, though %s, and its author keeps the words",
+		async (__, set) => {
+			set();
+			const chat = await openChat();
+			await send(chat.seeker, chat, "Hold on");
+			await stop(chat, how);
+			const noticed = await noticedBy(chat.xolacer, chat);
+
+			await pass(NEVER);
+			expect(await noticedBy(chat.xolacer, chat)).toEqual(noticed);
+			expect(await messagesFor(chat.xolacer, chat)).toEqual([]);
+			expect(await messagesFor(chat.seeker, chat)).toMatchObject([
+				{
+					blocked: { reason, text },
+					parts: [{ text: "Hold on" }],
+					state: "blocked",
+				},
+			]);
+			// The end came after it, and doesn't hide it from the one who wrote it.
+			expect((await rowFor(chat.seeker))?.lastItem).toMatchObject({
+				blocked: { reason },
+			});
+			expect((await rowFor(chat.xolacer))?.lastItem).toMatchObject({
+				event: { kind: expect.any(String) },
+			});
+		}
+	);
+
+	it("a message whose checks never ran doesn't arrive with the cron either", async () => {
+		const chat = await openChat();
+		await chat.root.run((ctx) =>
+			writeMessage(ctx, {
+				authorProfileId: chat.seeker.profileId,
+				clientId: "stuck",
+				conversationId: chat.conversationId,
+				now: Date.now(),
+				text: "Hold on",
+			})
+		);
+		await stop(chat, how);
+		const noticed = await noticedBy(chat.xolacer, chat);
+		await pass(61_000);
+		await chat.root.mutation(internal.chat.moderation.check.releaseStuck, {});
+		await pass(NEVER);
+		expect(await noticedBy(chat.xolacer, chat)).toEqual(noticed);
+		expect(await messagesFor(chat.seeker, chat)).toMatchObject([
+			{ blocked: { reason }, state: "blocked" },
+		]);
+		const verdicts = await chat.root.run((ctx) =>
+			ctx.db.query("moderation_verdicts").collect()
+		);
+		// Xolace let nothing out, and found nothing wrong with it.
+		expect(verdicts.map(({ decision }) => decision)).not.toContain("release");
+		expect(verdicts.map(({ decision }) => decision)).not.toContain("block");
+	});
+
+	it("an edit never arrives, and the message says what it said", async () => {
+		const chat = await openChat();
+		await send(chat.seeker, chat, "First");
+		await pass(NEVER);
+		await edit(chat, "Second");
+		await stop(chat, how);
+		const noticed = await noticedBy(chat.xolacer, chat);
+
+		await pass(NEVER);
+		expect(await noticedBy(chat.xolacer, chat)).toEqual(noticed);
+		expect(await messagesFor(chat.seeker, chat)).toMatchObject([
+			{
+				edit: { blocked: { reason, text }, text: "Second" },
+				parts: [{ text: "First" }],
+				state: "released",
+			},
+		]);
+	});
+
+	it("a crisis is still heard: the writer's card and the alert, and nothing for the other", async () => {
+		openai.decisions.answers = { crisis: 0.93, self_harm: 0.9 };
+		const chat = await openChat();
+		await send(chat.seeker, chat, "It's tonight");
+		await stop(chat, how);
+		const noticed = await noticedBy(chat.xolacer, chat);
+
+		await pass(NEVER);
+		expect(await noticedBy(chat.xolacer, chat)).toEqual(noticed);
+		const cards = (await pageFor(chat.seeker, chat)).map(
+			({ card }) => card?.kind
+		);
+		expect(cards).toContain("crisis_resources");
+		expect(
+			await chat.root.run((ctx) => ctx.db.query("escalation_events").collect())
+		).toMatchObject([{ source: "chat", triggerType: expect.any(String) }]);
+	});
+});
+
+it("goes out when the chat is picked back up before it is decided on", async () => {
+	openai.decisions.after = 500;
+	const chat = await openChat();
+	await chat.seeker.t.mutation(api.age.declarations.declare, {
+		dateOfBirth: "1990-05-01",
+		platform: "ios",
+		promptVersion: "xolacer_chat.v1",
+		surface: "xolacer_chat",
+	});
+	await send(chat.seeker, chat);
+	await stop(chat, rest);
+	await stop(chat, pickBackUp);
+	await pass(NEVER);
+	expect(await messagesFor(chat.xolacer, chat)).toHaveLength(1);
+});

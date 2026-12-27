@@ -47,11 +47,12 @@ function gateOf({ conversation, member }: Membership): Composer {
 	if (conversation.status === "closed") {
 		return stopped(ERROR_CODES.chatEnded);
 	}
-	if (conversation.status === "resting") {
-		return stopped(ERROR_CODES.chatResting);
-	}
+	// Before resting: picking a locked one back up would let nobody write.
 	if (conversation.lock) {
 		return stopped(ERROR_CODES.chatLocked);
+	}
+	if (conversation.status === "resting") {
+		return stopped(ERROR_CODES.chatResting);
 	}
 	const open =
 		conversation.status === "open" &&
@@ -109,6 +110,23 @@ export async function requireCanSend(
 	now: number
 ): Promise<void> {
 	refuseUnlessCanSend(await composerOf(ctx, membership, now));
+}
+
+/**
+ * For picking a chat back up: false when they can write there already. Refuses with the composer
+ * state's own code whatever a pick-up wouldn't change.
+ */
+export async function requireResting(
+	ctx: QueryCtx,
+	membership: Membership,
+	now: number
+): Promise<boolean> {
+	const composer = await composerOf(ctx, membership, now);
+	if (composer.state === ERROR_CODES.chatResting) {
+		return true;
+	}
+	refuseUnlessCanSend(composer);
+	return false;
 }
 
 /** Refuses someone Xolace stopped from sending in any chat. */

@@ -7,8 +7,9 @@ import { asNewUser, type SeededUser } from "../test/harness.helpers";
 import { aggregatesMock, rateLimiterMock } from "../test/mocks.helpers";
 import { createConversation } from "./core/conversations";
 import { blockMessage, messageById, releaseMessage } from "./core/delivery";
+import { endConversation, restConversation } from "./core/lifecycle";
 import { addEvent, givePrivateCard, writeMessage } from "./core/timeline";
-import { recountUnread, startCounting, stopCounting } from "./core/unread";
+import { recountUnread, startCounting } from "./core/unread";
 
 vi.mock("../lib/aggregates", () => aggregatesMock());
 vi.mock("../lib/rateLimits", () => rateLimiterMock());
@@ -84,14 +85,14 @@ const stateFor = ({ conversationId, root }: Chat, { profileId }: SeededUser) =>
 			.unique()
 	);
 
-/** Ends the chat, as #1311 will. */
 const end = ({ conversationId, root }: Chat) =>
-	root.run(async (ctx) => {
-		await ctx.db.patch("chat_conversations", conversationId, {
-			status: "closed",
-		});
-		await stopCounting(ctx, conversationId);
-	});
+	root.run((ctx) => endConversation(ctx, conversationId, 0));
+
+const remove = (
+	who: SeededUser,
+	{ conversationId }: Chat,
+	itemId: Id<"chat_items">
+) => who.t.mutation(api.chat.messages.remove, { conversationId, itemId });
 
 const reopen = ({ conversationId, root }: Chat) =>
 	root.run(async (ctx) => {
@@ -474,15 +475,87 @@ describe("the stored count", () => {
 		}
 	);
 
-	it("is a dot too for a message held until after the chat ended", async () => {
+	it("loses its dot when all that was unread is taken away, and only then", async () => {
 		const chat = await openChat();
 		const { seeker, xolacer } = chat;
-		const held = await write(xolacer, chat);
+		const first = await say(xolacer, chat);
+		const last = await say(xolacer, chat);
 		await end(chat);
-		await release(chat, held);
+		await remove(xolacer, chat, first);
+		expect(await rowFor(seeker, chat)).toMatchObject({ markedUnread: true });
+		await remove(xolacer, chat, last);
+		expect(await rowFor(seeker, chat)).toMatchObject({ markedUnread: false });
+	});
+
+	it("keeps a mark they made themselves, whatever is taken away or reopened", async () => {
+		const chat = await openChat();
+		const { seeker, xolacer } = chat;
+		const only = await say(xolacer, chat);
+		await seeker.t.mutation(api.chat.reads.markUnread, {
+			conversationId: chat.conversationId,
+		});
+		await end(chat);
+		await remove(xolacer, chat, only);
+		expect(await rowFor(seeker, chat)).toMatchObject({ markedUnread: true });
+		await reopen(chat);
 		expect(await rowFor(seeker, chat)).toMatchObject({
 			markedUnread: true,
 			unread: 0,
+		});
+	});
+
+	it("keeps one they put back after reading what was left as it ended", async () => {
+		const chat = await openChat();
+		const { seeker, xolacer } = chat;
+		const last = await say(xolacer, chat);
+		await end(chat);
+		await markRead(seeker, chat, last);
+		expect(await rowFor(seeker, chat)).toMatchObject({ markedUnread: false });
+		await seeker.t.mutation(api.chat.reads.markUnread, {
+			conversationId: chat.conversationId,
+		});
+		await reopen(chat);
+		expect(await rowFor(seeker, chat)).toMatchObject({ markedUnread: true });
+	});
+
+	it("has no dot left over once reopened, with what was unread counted or gone", async () => {
+		const chat = await openChat();
+		const { seeker, xolacer } = chat;
+		await say(xolacer, chat);
+		await end(chat);
+		await reopen(chat);
+		expect(await rowFor(seeker, chat)).toMatchObject({
+			markedUnread: false,
+			unread: 1,
+		});
+	});
+
+	it.each([
+		["nothing", 0],
+		["one", 1],
+	])(
+		"counts %s after a reopen, past more of their own messages than a recount reads",
+		async (_, theirs) => {
+			const chat = await openChat();
+			const { seeker, xolacer } = chat;
+			await sayMany(chat, seeker, 501);
+			await sayMany(chat, xolacer, theirs);
+			await end(chat);
+			await reopen(chat);
+			expect(await unreadFor(seeker, chat)).toBe(theirs);
+		}
+	);
+
+	it("keeps its count when it only rested, past more than a recount reads", async () => {
+		const chat = await openChat();
+		const { root, seeker, xolacer } = chat;
+		await sayMany(chat, seeker, 501);
+		await sayMany(chat, xolacer, 3);
+		await root.run((ctx) => restConversation(ctx, chat.conversationId));
+		await reopen(chat);
+		expect(await rowFor(seeker, chat)).toMatchObject({
+			markedUnread: false,
+			unread: 3,
 		});
 	});
 

@@ -16,7 +16,7 @@ import type { Action } from "./menu/offers";
 import type { MessageMenuState } from "./menu/use-message-menu";
 import { NewMessages } from "./new-messages";
 import { useThreadScreen } from "./thread-data";
-import type { MessageRow } from "./timeline/rows";
+import { editOf, type MessageRow } from "./timeline/rows";
 import { Timeline } from "./timeline/timeline";
 import { useEdgeBack } from "./use-edge-back";
 
@@ -48,7 +48,8 @@ export function OpenThread({
 		actions: { copy, deleteMessage },
 	} = useThreadScreen();
 	const onAct = (action: Action, row: MessageRow) => {
-		const { itemId, text, unsentEdit } = row;
+		const { itemId, text } = row;
+		const edit = editOf(row);
 		if (action === "copy") {
 			copy(text);
 		} else if (!itemId) {
@@ -56,11 +57,9 @@ export function OpenThread({
 		} else if (action === "delete") {
 			deleteMessage(itemId, true);
 		} else if (action === "edit") {
-			composer.current?.edit({
-				itemId,
-				text: unsentEdit?.text ?? text,
-				theyHaveIt: true,
-			});
+			if (edit) {
+				composer.current?.edit(edit);
+			}
 		} else {
 			composer.current?.reply(itemId);
 		}
@@ -107,7 +106,11 @@ export function OpenThread({
 					{thread.closed === undefined ? (
 						<Composer onHeight={onHeight} ref={composer} rest={rest} />
 					) : (
-						<ClosedNote onHeight={onHeight} rest={rest} text={thread.closed} />
+						<ClosedNote
+							closed={thread.closed}
+							onHeight={onHeight}
+							rest={rest}
+						/>
 					)}
 				</KeyboardStickyView>
 			</KeyboardGestureArea>

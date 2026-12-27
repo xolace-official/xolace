@@ -7,9 +7,13 @@ import { COPY } from "../copy";
 export const MUTES = ["hour", "eight_hours", "week", "always"] as const;
 export type MuteFor = (typeof MUTES)[number];
 
-/** What someone does with a chat in their own list. Nobody else in it is told. */
+/** What the Xolacer does to the chat for both, and both are told. */
+export type Stop = "end" | "rest";
+
+/** What someone does with a chat. But for `Stop`, in their own list: nobody else is told. */
 export type Act =
 	| MuteFor
+	| Stop
 	| "archive"
 	| "read"
 	| "unarchive"
@@ -23,6 +27,8 @@ export interface ActsOn {
 	archived: boolean;
 	muted: boolean;
 	reading?: { unread?: Unread };
+	/** The thread's, for its Xolacer. */
+	stops?: Stop[];
 }
 
 export const archiveAct = ({ archived }: Pick<ActsOn, "archived">) =>
@@ -48,8 +54,10 @@ export const canDo = (act: Act, connected: boolean) =>
 export function flatActs(chat: ActsOn): Act[] {
 	const mutes: readonly Act[] = chat.muted ? ["unmute"] : MUTES;
 	const reads: Act[] = chat.reading ? [readAct(chat.reading)] : [];
-	return [...reads, ...mutes, archiveAct(chat)];
+	return [...reads, ...mutes, archiveAct(chat), ...(chat.stops ?? [])];
 }
+
+const isStop = (act: Act): act is Stop => act === "end" || act === "rest";
 
 const LABEL: Record<Act, string> = { ...COPY.acts, ...COPY.acts.whole };
 export const labelOf = (act: Act) => LABEL[act];
@@ -57,9 +65,12 @@ export const labelOf = (act: Act) => LABEL[act];
 /** For `AppMenu`, which is Android's. The first greyed one says why. */
 export const menuOf = (acts: Act[], connected: boolean): AppMenuItem<Act>[] => {
 	const first = acts.find((act) => !canDo(act, connected));
+	const firstStop = acts.find(isStop);
 	return acts.map((act) => ({
+		danger: act === "end",
 		description: act === first ? NEEDS_CONNECTION : undefined,
 		disabled: !canDo(act, connected),
+		divider: act === firstStop,
 		key: act,
 		label: labelOf(act),
 	}));
@@ -69,7 +80,9 @@ export const menuOf = (acts: Act[], connected: boolean): AppMenuItem<Act>[] => {
 export const ACT_ICON = {
 	always: { android: "notifications_off", ios: "bell.slash" },
 	archive: { android: "archive", ios: "archivebox" },
+	end: { android: "cancel", ios: "xmark.circle" },
 	read: { android: "mark_chat_read", ios: "message" },
+	rest: { android: "bedtime", ios: "moon.zzz" },
 	unarchive: { android: "unarchive", ios: "tray.and.arrow.up" },
 	unmark: { android: "mark_chat_read", ios: "message" },
 	unmute: { android: "notifications", ios: "bell" },
@@ -84,6 +97,8 @@ export const MUTED_ICON = {
 	ios: "bell.slash.fill",
 } as const;
 export type IconAct = keyof typeof ACT_ICON;
+/** Those a row's buttons can be. */
+export type RowAct = Exclude<IconAct, Stop>;
 
 /** The acts to a screen reader, which can't swipe a row, nor hold it. */
 export const spokenActs = (chat: ActsOn, onAct: (act: Act) => void) => ({

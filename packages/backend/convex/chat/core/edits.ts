@@ -1,6 +1,7 @@
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import type { Membership } from "./conversations";
+import { stoppedBy } from "./delivery";
 import { holdText } from "./removedText";
 import { loadConversation } from "./timeline";
 
@@ -72,7 +73,8 @@ export async function writeEdit(
 /**
  * Lets everyone see a pending edit. Of the conversation only `revision` moves, for the saved
  * copies: an edit is no new message, so it doesn't reorder a list, count as unread, bring back an
- * archived chat, or say what anyone read. False when something decided on it first.
+ * archived chat, or say what anyone read. False when something decided on it first, and once the
+ * conversation has rested or ended, which keeps it its author's.
  */
 export async function releaseEdit(
 	ctx: MutationCtx,
@@ -88,6 +90,12 @@ export async function releaseEdit(
 		await dropEditOf(ctx, item._id);
 		return false;
 	}
+	const conversation = await loadConversation(ctx, item.conversationId);
+	const stopped = stoppedBy(conversation);
+	if (stopped) {
+		await blockEdit(ctx, editId, stopped);
+		return false;
+	}
 	await holdText(ctx, item, { now, reason: "edited" });
 	await ctx.db.patch("chat_items", item._id, {
 		editedAt: now,
@@ -101,8 +109,9 @@ export async function releaseEdit(
 		parts: [],
 		state: "released",
 	});
-	const { _id, revision } = await loadConversation(ctx, item.conversationId);
-	await ctx.db.patch("chat_conversations", _id, { revision: revision + 1 });
+	await ctx.db.patch("chat_conversations", conversation._id, {
+		revision: conversation.revision + 1,
+	});
 	return true;
 }
 

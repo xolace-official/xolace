@@ -1,74 +1,30 @@
-import { ConvexError, type Infer, v } from "convex/values";
+import { type Infer, v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import { mutation, type QueryCtx, query } from "../_generated/server";
 import { requireAdult } from "../age/gate";
-import { blockedBetween } from "../chat/core/blocks";
 import { requireChat } from "../chat/live";
-import { isBanned } from "../chat/moderation/restrictions";
 import { requireNoSanction } from "../chat/policy";
 import { camperName, camperTagOf } from "../lib/camperTag";
 import { queryNowArg, serverNow } from "../lib/queryClock";
-import { ERROR_CODES, type ErrorCode } from "../lib/shared";
-import { captureRequestAccepted, declineWaiting } from "./answer";
-import {
-	type AskStanding,
-	askLimit,
-	askStanding,
-	openOrWaiting,
-	sendRequest,
-} from "./ask";
+import { ERROR_CODES } from "../lib/shared";
+import { captureRequestAccepted, declineWaiting, wasDeclined } from "./answer";
+import { askLimit, askStanding, openOrWaiting, sendRequest } from "./ask";
 import { requestExpiresAt, requestLapsed } from "./expiry";
 import { openLimitReached } from "./limits";
 import { notifyConversation } from "./notify";
 import {
 	catalogAvatar,
 	getXolacerProfileByProfileId,
-	loadPairBlocked,
 	loadPairRows,
 } from "./read";
+import { canStillTalk, isXolacerNow, NOT_ASKED, refusal } from "./standing";
 import { startConversation } from "./start";
 
 type Chat = Doc<"xolacer_conversations">;
 type ProfileId = Id<"emotional_profiles">;
 
-const refusal = (
-	code: ErrorCode,
-	message: string,
-	more: { max?: number; until?: number } = {}
-) => new ConvexError({ code, message, ...more });
-
 const gone = () =>
 	refusal(ERROR_CODES.chatRequestGone, "This request can't be answered");
-
-const NOT_ASKED = {
-	blocked: [ERROR_CODES.chatNotTaking, "They aren't taking new chats now"],
-	cooldown: [ERROR_CODES.chatAskCooldown, "You can ask them again later"],
-	left: [ERROR_CODES.chatXolacerLeft, "This chat can't be opened again"],
-	// The same as a block, so that neither gives the other away.
-	not_taking: [ERROR_CODES.chatNotTaking, "They aren't taking new chats now"],
-	pending_limit: [ERROR_CODES.chatPendingLimit, "You have requests waiting"],
-	seeker_limit: [ERROR_CODES.chatSeekerLimit, "You have enough chats open"],
-} as const satisfies Partial<
-	Record<AskStanding["state"], readonly [ErrorCode, string]>
->;
-
-const userOf = (ctx: QueryCtx, profileId: ProfileId) =>
-	ctx.db
-		.query("users")
-		.withIndex("by_emotional_profile", (q) =>
-			q.eq("emotionalProfileId", profileId)
-		)
-		.unique();
-
-/** Approved as a Xolacer, and neither suspended nor banned: their profile says none of it. */
-async function isXolacerNow(ctx: QueryCtx, profileId: ProfileId) {
-	const user = await userOf(ctx, profileId);
-	return (
-		user?.isXolacer === true &&
-		user.accountStatus === "active" &&
-		!(await isBanned(ctx, profileId))
-	);
-}
 
 /**
  * Asks a Xolacer for a chat, which sends them nothing but that. On a pair that has a chat it asks
@@ -118,22 +74,6 @@ export const request = mutation({
 	returns: v.id("xolacer_conversations"),
 });
 
-/**
- * Whether there is still someone to answer: neither blocked the other, and the seeker still has
- * chat. A Xolacer is told of none of it, only that the request is gone.
- */
-async function canBeAnswered(
-	ctx: QueryCtx,
-	{ userProfileId, xolacerProfileId }: Chat
-): Promise<boolean> {
-	return !(
-		(await userOf(ctx, userProfileId))?.accountStatus !== "active" ||
-		(await isBanned(ctx, userProfileId)) ||
-		(await loadPairBlocked(ctx, userProfileId, xolacerProfileId)) ||
-		(await blockedBetween(ctx, userProfileId, xolacerProfileId))
-	);
-}
-
 const waitingFields = {
 	avatarUrl: v.optional(v.string()),
 	name: v.string(),
@@ -168,7 +108,7 @@ async function incomingFor(
 		.withIndex("by_xolacer_and_status_and_requestExpiresAt", (q) =>
 			q.eq("xolacerProfileId", xolacerProfileId).eq("status", "requested")
 		)) {
-		if (!requestLapsed(row, now) && (await canBeAnswered(ctx, row))) {
+		if (!requestLapsed(row, now) && (await canStillTalk(ctx, row))) {
 			incoming.push({
 				avatarUrl: await catalogAvatar(ctx, row.userProfileId),
 				name: camperName(camperTagOf(row)),
@@ -255,7 +195,7 @@ async function requireWaiting(
 		chat.status !== "requested" ||
 		requestLapsed(chat, now) ||
 		!user.isXolacer ||
-		!(await canBeAnswered(ctx, chat))
+		!(await canStillTalk(ctx, chat))
 	) {
 		throw gone();
 	}
@@ -302,6 +242,7 @@ export const accept = mutation({
 		await ctx.db.patch("xolacer_conversations", chat._id, {
 			acceptedAt: now,
 			requestExpiresAt: undefined,
+			restingReason: undefined,
 			status: "open",
 		});
 		const conversationId = await startConversation(ctx, chat, now);
@@ -326,10 +267,7 @@ export const decline = mutation({
 	handler: async (ctx, { clerkUserId, requestId }) => {
 		const { profile, user } = await requireChat(ctx, clerkUserId);
 		const found = await ctx.db.get("xolacer_conversations", requestId);
-		if (
-			found?.xolacerProfileId === profile._id &&
-			found.closedReason === "declined"
-		) {
+		if (found?.xolacerProfileId === profile._id && wasDeclined(found)) {
 			return null;
 		}
 		await declineWaiting(

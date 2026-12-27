@@ -1,7 +1,6 @@
 import { defineTable } from "convex/server";
 import { v } from "convex/values";
 import {
-	blockReasonValidator,
 	cardValidator,
 	conversationKindValidator,
 	conversationStatusValidator,
@@ -11,6 +10,7 @@ import {
 	itemStateValidator,
 	itemTypeValidator,
 	memberRoleValidator,
+	notSentReasonValidator,
 	removedReasonValidator,
 	timelineEventValidator,
 } from "./validators";
@@ -70,7 +70,7 @@ export const chatTables = {
 	 */
 	chat_edits: defineTable({
 		/** Why the check blocked it. */
-		blockReason: v.optional(blockReasonValidator),
+		blockReason: v.optional(notSentReasonValidator),
 		conversationId: v.id("chat_conversations"),
 		createdAt: v.number(),
 		itemId: v.id("chat_items"),
@@ -98,7 +98,7 @@ export const chatTables = {
 		/** On a private card: when the message it stands beside was written. */
 		besideAt: v.optional(v.number()),
 		/** Why the check before delivery blocked it. */
-		blockReason: v.optional(blockReasonValidator),
+		blockReason: v.optional(notSentReasonValidator),
 		card: v.optional(cardValidator),
 		/** The device's idempotency key. */
 		clientId: v.optional(v.string()),
@@ -233,6 +233,11 @@ export const chatTables = {
 		receiptOrdinal: v.optional(v.number()),
 		/** Others' messages released past `readOrdinal`, up to 100 (`core/unread.ts`). Absent: none. */
 		unread: v.optional(v.number()),
+		/**
+		 * What `unread` was as the chat ended, when that alone put the mark on it. Absent beside a
+		 * mark they made themselves, which only they take off.
+		 */
+		unreadAtEnd: v.optional(v.number()),
 	})
 		.index("by_conversation_and_profile", ["conversationId", "profileId"])
 		.index("by_profile_and_archivedAt", ["profileId", "archivedAt"])

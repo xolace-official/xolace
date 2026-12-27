@@ -2,7 +2,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
-import { stopCounting } from "../chat/core/unread";
 import {
 	allScheduledCalls,
 	becomeXolacer,
@@ -619,7 +618,7 @@ describe("asking again in a chat that rested", () => {
 		expect(await rowOf(seeker, requestId)).toMatchObject({ status: "resting" });
 	});
 
-	it("opens one that had ended: both can write, and what was left unread counts again", async () => {
+	it("opens one that had ended: both can write, and what was left unread counts again, once", async () => {
 		const { conversationId, requestId, seeker, xolacer } = await accepted();
 		const say = ({ t }: SeededUser, clientId: string) =>
 			t.mutation(api.chat.messages.send, {
@@ -628,24 +627,18 @@ describe("asking again in a chat that rested", () => {
 				text: "Hi",
 			});
 		await say(xolacer, "before");
-		// As ending one will (#1311).
-		await seeker.root.run(async (ctx) => {
-			await ctx.db.patch("chat_conversations", conversationId, {
-				closedAt: NOW,
-				status: "closed",
-			});
-			for (const { _id } of await ctx.db.query("chat_members").collect()) {
-				await ctx.db.patch("chat_members", _id, { access: "none" });
-			}
-			await stopCounting(ctx, conversationId);
-		});
-		await change(seeker, requestId, { status: "closed" });
+		await xolacer.t.mutation(api.xolacers.lifecycle.end, { conversationId });
+		// Only leaving is for good. Nothing else ends one yet that can be asked for again (#1312).
+		await change(seeker, requestId, { closedReason: "expired" });
+		expect(await inboxOf(seeker)).toMatchObject([
+			{ markedUnread: true, status: "closed", unread: 0 },
+		]);
 
 		await ask(seeker, xolacer);
 		await xolacer.t.mutation(accept, { requestId });
 
 		expect(await inboxOf(seeker)).toMatchObject([
-			{ status: "open", unread: 1 },
+			{ markedUnread: false, status: "open", unread: 1 },
 		]);
 		expect(
 			await seeker.root.run((ctx) =>
@@ -703,7 +696,11 @@ describe("asking again in a chat that rested", () => {
 
 	it("stays the pair's one chat though both delete the ask from an old build's list", async () => {
 		const { conversationId, requestId, seeker, xolacer } = await askedAgain();
-		await xolacer.t.mutation(decline, { requestId });
+		// As a decline left it until #1311.
+		await change(seeker, requestId, {
+			closedReason: "declined",
+			status: "closed",
+		});
 		for (const { t } of [seeker, xolacer]) {
 			await t.mutation(api.xolacerChat.deleteConversation, {
 				conversationId: requestId,

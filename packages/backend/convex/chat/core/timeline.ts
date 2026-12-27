@@ -245,6 +245,37 @@ export async function lastItemFor(
 	return newest;
 }
 
+/**
+ * The newest message this member may see, for a chat whose newest item is an event. Few events
+ * stand between: resting, picking back up and asking again.
+ */
+export async function lastMessageFor(
+	ctx: QueryCtx,
+	membership: Membership
+): Promise<Item | null> {
+	const { conversation, member } = membership;
+	const released = sharedItems(ctx, membership).order("desc");
+	const blocked = ctx.db
+		.query("chat_items")
+		.withIndex("by_conversation_author_state_and_seq", (q) =>
+			q
+				.eq("conversationId", conversation._id)
+				.eq("authorProfileId", member.profileId)
+				.eq("state", "blocked")
+		)
+		.order("desc");
+	let newest: Item | null = null;
+	for (const items of [released, blocked]) {
+		for await (const item of items) {
+			if (item.type === "message" && visibleTo(item, member)) {
+				newest = newest && newest.seq > item.seq ? newest : item;
+				break;
+			}
+		}
+	}
+	return newest;
+}
+
 /** This member's own messages in this stretch that were never let through. */
 async function ownUnreleasedIn(
 	ctx: QueryCtx,

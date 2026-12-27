@@ -85,19 +85,18 @@ type CooldownInputs = Pick<
 
 /**
  * When this pair may request again, or undefined if they may now. A row with no
- * stamp predates the field and waits for nothing.
+ * stamp predates the field and waits for nothing. One that rests was asked for
+ * again and declined; nothing else leaves it a recent stamp.
  */
 export function declineCooldownUntil(
 	conversation: CooldownInputs | null | undefined,
 	now: number
 ): number | undefined {
-	if (conversation?.status !== "closed") {
-		return undefined;
-	}
-	if (conversation.closedReason !== "declined") {
-		return undefined;
-	}
-	if (!conversation.declinedAt) {
+	const declined =
+		conversation?.status === "resting" ||
+		(conversation?.status === "closed" &&
+			conversation.closedReason === "declined");
+	if (!(declined && conversation.declinedAt)) {
 		return undefined;
 	}
 	const until = conversation.declinedAt + DECLINE_COOLDOWN_MS;

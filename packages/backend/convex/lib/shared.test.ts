@@ -112,6 +112,7 @@ describe("lib/shared, the values every client bundles", () => {
 			    "chatNotFound": "chat_not_found",
 			    "chatNotLive": "not_live",
 			    "chatNotTaking": "not_taking",
+			    "chatOnlyXolacer": "only_xolacer",
 			    "chatPendingLimit": "pending_limit",
 			    "chatQuoteUnavailable": "quote_unavailable",
 			    "chatReadOnly": "read_only",

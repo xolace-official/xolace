@@ -65,12 +65,16 @@ function previewOfItem(item: ServerItem, name: string, read: boolean): Preview {
 	};
 }
 
-/** The last thing of theirs that only this phone has, unless the chat has moved on since. */
+/**
+ * The last thing of theirs that only this phone has, unless something was said since. The chat
+ * resting or ending isn't that: one that wasn't sent still shows.
+ */
 function lastHere(
-	{ conversationId, lastItem }: InboxRow,
+	{ conversationId, lastItem, lastMessageAt = 0 }: InboxRow,
 	outbox: Unsent["outbox"]
 ) {
-	const newest = lastItem?.createdAt ?? 0;
+	const newest =
+		lastItem?.type === "event" ? lastMessageAt : (lastItem?.createdAt ?? 0);
 	const here = outgoingIn(outbox, conversationId, newest).filter(
 		({ clientId, item }) =>
 			clientId !== lastItem?.clientId && item.place > newest
@@ -101,7 +105,7 @@ function previewHere(
 
 /**
  * What the row says: they are typing, else your draft, else what this phone has of yours, else the
- * last message.
+ * last message. A draft can't be sent once the chat has ended.
  */
 export function previewOf(
 	row: InboxRow,
@@ -118,7 +122,10 @@ export function previewOf(
 	if (typing) {
 		return { at: last.at, kind: "typing", text: COPY.typing };
 	}
-	const draft = oneLine(drafts.get(row.conversationId)?.own ?? "");
+	const draft =
+		row.status === "closed"
+			? ""
+			: oneLine(drafts.get(row.conversationId)?.own ?? "");
 	return draft ? { at: last.at, kind: "draft", text: COPY.draft(draft) } : last;
 }
 

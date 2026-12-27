@@ -1,8 +1,9 @@
 import { v } from "convex/values";
 import { internal } from "../_generated/api";
 import type { Doc } from "../_generated/dataModel";
-import { internalMutation } from "../_generated/server";
+import { internalMutation, type MutationCtx } from "../_generated/server";
 import { REQUEST_EXPIRY_MS } from "../lib/conversationGating";
+import { closeWaiting } from "./answer";
 import { notifyConversation } from "./notify";
 
 type Asked = Pick<
@@ -19,6 +20,15 @@ export const requestExpiresAt = ({
 /** Nobody can answer it any more, whether or not the sweep has closed it. */
 export const requestLapsed = (request: Asked, now: number) =>
 	requestExpiresAt(request) <= now;
+
+/** Settles one that has lapsed: nobody said no to it, so it brings no wait before the next. */
+export async function lapseWaiting(
+	ctx: MutationCtx,
+	row: Doc<"xolacer_conversations">
+) {
+	await closeWaiting(ctx, row, { closedReason: "expired" });
+	await notifyConversation(ctx, "chat_expired", row._id, row.userProfileId);
+}
 
 const BATCH = 100;
 
@@ -51,13 +61,8 @@ export const sweep = internalMutation({
 					.lte("requestExpiresAt", now)
 			)
 			.take(BATCH);
-		for (const { _id, userProfileId } of lapsed) {
-			await ctx.db.patch("xolacer_conversations", _id, {
-				closedReason: "expired",
-				requestExpiresAt: undefined,
-				status: "closed",
-			});
-			await notifyConversation(ctx, "chat_expired", _id, userProfileId);
+		for (const row of lapsed) {
+			await lapseWaiting(ctx, row);
 		}
 		if (unstamped.length === BATCH || lapsed.length === BATCH) {
 			await ctx.scheduler.runAfter(0, internal.xolacers.expiry.sweep, {});

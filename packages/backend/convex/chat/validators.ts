@@ -56,6 +56,14 @@ export const blockReasonValidator = v.union(
 );
 export type BlockReason = Infer<typeof blockReasonValidator>;
 
+/** Why a message or an edit stayed its author's alone: a rule, or a chat no longer open. */
+export const notSentReasonValidator = v.union(
+	...blockReasonValidator.members,
+	v.literal("resting"),
+	v.literal("ended")
+);
+export type NotSentReason = Infer<typeof notSentReasonValidator>;
+
 export const itemAuthorValidator = v.union(
 	v.object({
 		kind: v.literal("member"),

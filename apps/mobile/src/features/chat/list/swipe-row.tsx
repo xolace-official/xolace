@@ -7,7 +7,7 @@ import { ReduceMotion } from "react-native-reanimated";
 import { cn } from "@/lib/cn";
 import { playSoftPress, tap } from "@/lib/haptics";
 import { useEffectiveReducedMotion } from "@/lib/motion/use-effective-reduced-motion";
-import { type Act, canDo, type IconAct } from "../acts/acts";
+import { type Act, canDo, type RowAct } from "../acts/acts";
 import { Lifted } from "../lined";
 import { Rail, type Side, SLOT } from "./swipe-rail";
 import type { OpenRow } from "./use-open-row";
@@ -32,13 +32,13 @@ export function SwipeRow({
 }: {
 	children: ReactNode;
 	connected: boolean;
-	leading?: IconAct[];
+	leading?: RowAct[];
 	onAct: (act: Act) => void;
 	openRow: OpenRow;
-	trailing: IconAct[];
+	trailing: RowAct[];
 }) {
 	const row = useRef<SwipeableMethods | null>(null);
-	const armed = useRef<IconAct | null>(null);
+	const armed = useRef<RowAct | null>(null);
 	const reduced = useEffectiveReducedMotion();
 	const [lifted, setLifted] = useState(false);
 	const outermost = { leading: leading[0], trailing: trailing.at(-1) };
@@ -46,12 +46,12 @@ export function SwipeRow({
 		const act = outermost[side];
 		return act !== undefined && canDo(act, connected);
 	};
-	const run = (act: IconAct) => {
+	const run = (act: RowAct) => {
 		row.current?.close();
 		onAct(act);
 	};
 	const rail =
-		(side: Side, acts: IconAct[]) =>
+		(side: Side, acts: RowAct[]) =>
 		(
 			progress: Parameters<typeof Rail>[0]["progress"],
 			translation: Parameters<typeof Rail>[0]["translation"]

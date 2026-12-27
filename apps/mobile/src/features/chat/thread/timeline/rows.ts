@@ -1,13 +1,15 @@
-import { CHAT_EDIT_WINDOW_MS } from "@xolace/backend/shared";
+import { CHAT_EDIT_WINDOW_MS, ERROR_CODES } from "@xolace/backend/shared";
 import { startOfDay } from "@/lib/date";
+import type { Closed } from "../../chat-model";
 import { COPY } from "../../copy";
 import { ONE_EMOJI } from "../../emoji/character";
 import { itemText, type TimelineItem } from "../../item-text";
+import type { Editable } from "../../outbox/drafts";
 import { type Receipt, receiptsIn } from "../../receipts";
 import { clockTime, daysAgo } from "../../times";
 import type { Outgoing } from "../outgoing";
 import { type Quote, quoteShown } from "../quote";
-import { canSendAgain, reasonText } from "../refusal";
+import { asOfNow, canSendAgain, reasonText } from "../refusal";
 import { type CardRow, cardRow } from "./card-row";
 
 export interface MessageRow {
@@ -36,6 +38,10 @@ export interface MessageRow {
 	notSent?: string;
 	/** Yours, and the other person doesn't have it yet. */
 	onItsWay?: keyof typeof COPY.onItsWay;
+	/** What the other person still has, where `text` is an edit on its way. */
+	original?: string;
+	/** It wasn't sent because the chat rests, and still does. */
+	pickUp?: boolean;
 	/** Higher is further down. */
 	place: number;
 	/** What it is a reply to. */
@@ -51,6 +57,21 @@ export interface MessageRow {
 	/** A change to it that wasn't sent, and why. `text` is still what the other person has. */
 	unsentEdit?: { reason: string; text: string };
 }
+
+/** What a tap on Edit puts in the field. Nothing for one that only this phone has. */
+export const editOf = ({
+	blocked,
+	itemId,
+	original,
+	text,
+	unsentEdit,
+}: MessageRow): Editable | undefined =>
+	itemId && {
+		itemId,
+		original: original ?? text,
+		text: unsentEdit?.text ?? text,
+		...(!blocked && { theyHaveIt: true }),
+	};
 
 export type TimelineRow =
 	| { id: string; kind: "day"; label: string }
@@ -91,6 +112,7 @@ interface Entry {
 	again?: boolean;
 	item: TimelineItem;
 	notSent?: string;
+	pickUp?: boolean;
 	/** Only this phone has it. */
 	unsent?: boolean;
 }
@@ -99,23 +121,46 @@ interface Entry {
  * Oldest first: a refused message keeps its place, and one on its way is the newest, with
  * everything that left after it. A private card shares its message's place, and stays after it.
  */
-function inOrder(items: TimelineItem[], outgoing: Outgoing[]): Entry[] {
+function inOrder(
+	items: TimelineItem[],
+	outgoing: Outgoing[],
+	closed: Closed | undefined
+): Entry[] {
 	const arrived = new Set(items.map((item) => item.clientId));
 	const waiting = outgoing.filter(({ clientId }) => !arrived.has(clientId));
-	const entries = waiting.map(({ item, refusal }) => ({
-		again: refusal && canSendAgain(refusal),
-		item,
-		notSent: refusal && reasonText(refusal),
-		unsent: true,
-	}));
+	const entries = waiting.map(({ item, refusal }) => {
+		const now = refusal && asOfNow(refusal, closed);
+		return {
+			again: now && canSendAgain(now),
+			item,
+			notSent: now && reasonText(now),
+			pickUp:
+				closed?.canPickUp === true && now?.reason === ERROR_CODES.chatResting,
+			unsent: true,
+		};
+	});
 	const leaving = waiting.findIndex(({ refusal }) => !refusal);
 	const placed = leaving < 0 ? entries.length : leaving;
 	const settled: Entry[] = [
-		...items.map((item) => ({ item })).reverse(),
+		...items
+			.map((item) => ({
+				item,
+				pickUp:
+					closed?.canPickUp === true &&
+					item.blocked?.reason === ERROR_CODES.chatResting,
+			}))
+			.reverse(),
 		...entries.slice(0, placed),
 	].sort((a, b) => a.item.place - b.item.place);
 	return [...settled, ...entries.slice(placed)];
 }
+
+/** Of events with nothing between them, only the last still says how the chat stands. */
+const folded = (down: Entry[]) =>
+	down.filter(
+		({ item }, index) =>
+			!(item.type === "event" && down[index + 1]?.item.type === "event")
+	);
 
 /** What is said of a message that didn't send goes under it, so it ends its group. */
 const grouped = (above: Entry | undefined, below: Entry | undefined) =>
@@ -162,8 +207,17 @@ function opensDay(down: Entry[], index: number): boolean {
 	return !(last && sameDay(last, item));
 }
 
+/** Its author reads the new words of an edit at once, with a clock, as they do a new message. */
+function wordsOf(item: TimelineItem, otherName: string) {
+	const said = itemText(item, otherName);
+	return item.edit && !item.edit.blocked
+		? { original: said, text: item.edit.text }
+		: { text: said };
+}
+
 /** `items` newest first, as the server pages them; the rows read down, oldest first. */
 export function timelineRows({
+	closed,
 	hasNewer,
 	items,
 	now,
@@ -172,6 +226,8 @@ export function timelineRows({
 	outgoing,
 	theirReadOrdinal,
 }: {
+	/** Why they can't write here, when they can't. */
+	closed: Closed | undefined;
 	/** There are newer ones than `items`, so the last of yours here isn't your last. */
 	hasNewer: boolean;
 	items: TimelineItem[];
@@ -186,17 +242,19 @@ export function timelineRows({
 	const edited = new Set(
 		outgoing.map(({ refusal, replaces }) => (refusal ? undefined : replaces))
 	);
-	const down = inOrder(
-		items.filter(({ itemId }) => !edited.has(itemId)),
-		outgoing
+	const down = folded(
+		inOrder(
+			items.filter(({ itemId }) => !edited.has(itemId)),
+			outgoing,
+			closed
+		)
 	);
 	const receiptFor = receiptsIn(hasNewer ? [] : items, theirReadOrdinal);
 	return down.flatMap((entry, index) => {
 		const { item, notSent } = entry;
 		const before = down[index - 1];
 		const { edit } = item;
-		// Its author reads the new words at once, with a clock, as they do a new message.
-		const text = edit && !edit.blocked ? edit.text : itemText(item, otherName);
+		const { original, text } = wordsOf(item, otherName);
 		const theyHaveIt = item.state === "released" && !item.removed;
 		const row: TimelineRow =
 			item.type === "message"
@@ -222,6 +280,8 @@ export function timelineRows({
 						mine: item.mine,
 						notSent,
 						onItsWay: onItsWay(entry, offline),
+						original,
+						pickUp: entry.pickUp,
 						place: item.place,
 						quote: quoteShown(item.quote, otherName),
 						reactions: item.reactions,

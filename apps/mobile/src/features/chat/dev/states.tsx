@@ -32,11 +32,13 @@ import {
 	EDITED,
 	EDITED_ONES,
 	EDITING,
+	ENDED,
 	FIRST_VIEW,
 	FOR_XOLACER,
 	IN_CRISIS,
 	IN_CRISIS_NO_LINES,
 	INBOX,
+	LEFT_RESTING,
 	LONG_INBOX,
 	LONG_THREAD,
 	MESSAGES,
@@ -46,6 +48,7 @@ import {
 	REACTED,
 	REPLIES,
 	REQUESTS,
+	RESTED,
 	THREAD,
 	TYPING,
 	UNREAD_INBOX,
@@ -53,6 +56,11 @@ import {
 } from "./fixtures";
 
 const LIVE = { live: true };
+const RESTING = {
+	...THREAD,
+	composer: { state: "resting" as const },
+	status: "resting" as const,
+};
 const noop = () => undefined;
 
 const list =
@@ -132,12 +140,14 @@ const thread =
 				| "needs"
 				| "own"
 				| "part"
+				| "pickingUp"
 				| "replyingTo"
 				| "typing"
 				| "unseen"
 			>
 		> = {},
-		draft: Draft = NO_DRAFT
+		draft: Draft = NO_DRAFT,
+		refused?: string
 	) =>
 	() => (
 		<ThreadProvider
@@ -156,6 +166,7 @@ const thread =
 					loadNewer: noop,
 					loadOlder: noop,
 					openHelp: noop,
+					pickUp: noop,
 					reach: noop,
 					react: noop,
 					send: noop,
@@ -165,13 +176,14 @@ const thread =
 					typed: noop,
 				},
 				state: {
-					...threadState(LIVE, conversation, items, outgoing, NOW),
+					...threadState(LIVE, conversation, items, outgoing, NOW, { refused }),
 					connected: true,
 					cutShort: false,
 					list: null,
 					minute: NOW.getTime(),
 					own: { archived: false, muted: false },
 					part: { away: false, id: 0 },
+					pickingUp: false,
 					typing: false,
 					unseen: 0,
 					...around,
@@ -465,6 +477,90 @@ export const devStates: readonly DevState[] = [
 			LONG_THREAD
 		),
 		title: "A thread they can read but not send in, until tomorrow",
+	},
+	{
+		id: "thread-resting",
+		Screen: thread(RESTING, RESTED, LEFT_RESTING),
+		title: "A chat that rests, with two messages it stopped",
+	},
+	{
+		id: "thread-resting-offline",
+		Screen: thread(RESTING, RESTED, LEFT_RESTING, {
+			connected: false,
+			connection: COPY.waitingForNetwork,
+			needs: NEEDS_CONNECTION,
+		}),
+		title: "The same without a connection",
+	},
+	{
+		id: "thread-picking-up",
+		Screen: thread(RESTING, RESTED, [], { pickingUp: true }),
+		title: "The same while it is being picked back up",
+	},
+	{
+		id: "thread-seeker-limit",
+		Screen: thread(
+			RESTING,
+			RESTED,
+			[],
+			{},
+			NO_DRAFT,
+			"You have 3 chats open. When one of them rests or ends, you can pick this one back up."
+		),
+		title: "Refused: they have 3 chats open",
+	},
+	{
+		id: "thread-xolacer-full",
+		Screen: thread(
+			RESTING,
+			RESTED,
+			[],
+			{},
+			NO_DRAFT,
+			"They have as many chats open as they can right now. You can try again later."
+		),
+		title: "Refused: the other person has as many open as they can",
+	},
+	{
+		id: "thread-ended",
+		Screen: thread(
+			{ ...THREAD, composer: { state: "ended" }, status: "closed" },
+			ENDED,
+			LEFT_RESTING
+		),
+		title: "A chat that ended",
+	},
+	{
+		id: "thread-ended-draft",
+		Screen: thread(
+			{ ...THREAD, composer: { state: "ended" }, status: "closed" },
+			ENDED,
+			[],
+			{},
+			{ ...NO_DRAFT, own: "I was going to say" }
+		),
+		title: "The same, with a draft they had in it",
+	},
+	{
+		id: "thread-unknown-state",
+		Screen: thread(
+			{
+				...THREAD,
+				composer: {
+					state: "later" as "locked",
+					text: "A reason that only the server knows.",
+				},
+			},
+			LONG_THREAD
+		),
+		title: "A state this build doesn't know: closed, in the server's words",
+	},
+	{
+		id: "thread-xolacer",
+		Screen: thread(THREAD, LONG_THREAD, [], {
+			own: { archived: false, muted: false, stops: ["rest", "end"] },
+		}),
+		title: "As its Xolacer: Rest and End in the menu under the name",
 	},
 	{
 		id: "thread-cut-short",

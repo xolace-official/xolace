@@ -96,6 +96,7 @@ export const xolacersTables = {
 		userProfileId: v.id("emotional_profiles"),
 		xolacerProfileId: v.id("emotional_profiles"),
 	})
+		.index("by_conversation", ["conversationId"])
 		.index("by_user_and_status", ["userProfileId", "status"])
 		.index("by_xolacer_and_status", ["xolacerProfileId", "status"])
 		.index("by_xolacer_and_status_and_requestExpiresAt", [
