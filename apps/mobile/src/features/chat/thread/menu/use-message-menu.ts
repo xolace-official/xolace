@@ -17,11 +17,15 @@ export interface Pointer {
 }
 
 interface Held {
+	/** When it opened, by the server's clock. */
+	at: number;
 	/** Where its bubble was. */
 	frame: Box;
 	/** Its row's. */
 	id: string;
 	offers: Offers;
+	/** What it said. */
+	text: string;
 }
 
 /** What a message needs to open the menu. It stays the same, so opening redraws no row. */
@@ -42,8 +46,10 @@ export interface MessageMenuState {
 
 /**
  * The message whose menu is open. The menu goes with what it offers: once the message is deleted
- * or the chat ends, nothing in it could be done. What is new to offer waits for the next hold, so
- * that no row moves under a finger.
+ * or the chat ends, nothing in it could be done. It goes with the words too: new ones don't fit the
+ * copy it holds, and what they were about to do was about the old ones. What is new to offer waits
+ * for the next hold, so that no row moves under a finger, and Edit stays as its time runs out: the
+ * server says so then.
  */
 export function useMessageMenu(
 	rows: TimelineRow[],
@@ -58,7 +64,8 @@ export function useMessageMenu(
 	const menu: OpenMenu | null =
 		held &&
 		row?.kind === "message" &&
-		stillOffers(offersOf(row, canSend), held.offers)
+		row.text === held.text &&
+		stillOffers(offersOf(row, canSend, held.at), held.offers)
 			? { ...held, row }
 			: null;
 	if (held && !menu) {

@@ -12,17 +12,16 @@ import { useEffectiveReducedMotion } from "@/lib/motion/use-effective-reduced-mo
 import { useScreenReaderFocus } from "@/lib/use-screen-reader-focus";
 import { COPY } from "../../copy";
 import type { TimelineItem as TimelineItemData } from "../../item-text";
-import type { BlockedMessage } from "../../outbox/drafts";
-import { Ticks } from "../../ticks";
 import { HoldTarget } from "../menu/hold-target";
 import { type Action, offersOf } from "../menu/offers";
 import { ACTIONS } from "../menu/panel";
 import type { Hold } from "../menu/use-message-menu";
+import { serverTime } from "../server-clock";
 import type { Marked } from "../use-jump";
 import { Bubble } from "./bubble";
+import { type EditOne, Fate, fateOf } from "./fate";
 import { Light } from "./light";
-import { Blocked, NotSent } from "./not-sent";
-import { Clock, Waiting } from "./on-its-way";
+import { Clock } from "./on-its-way";
 import { PrivateCard } from "./private-card";
 import { Quoted } from "./quoted";
 import { Reactions } from "./reactions";
@@ -35,9 +34,6 @@ const REACT = { label: COPY.menu.react, name: "react" };
 const RISE = FadeInDown.duration(200).reduceMotion(PLAY_AS_CHOSEN.reduceMotion);
 const FADE = shortFade();
 
-/** Puts a blocked message back in the composer. */
-export type EditBlocked = (blocked: BlockedMessage) => void;
-
 export type ReplyTo = (itemId: TimelineItemData["itemId"]) => void;
 
 interface Props {
@@ -49,9 +45,11 @@ interface Props {
 	hold: Hold;
 	/** The message they have just gone to. */
 	marked?: Marked;
+	/** This phone's time, to the minute. */
+	now: number;
 	onAct: (action: Action, row: MessageRow) => void;
 	/** Absent while they can't send. */
-	onEdit?: EditBlocked;
+	onEdit?: EditOne;
 	/** Absent while they can't send. */
 	onReply?: ReplyTo;
 	otherName: string;
@@ -78,32 +76,13 @@ export function TimelineItem({ row, ...rest }: Props & { row: TimelineRow }) {
 	);
 }
 
-/** What a screen reader hears after the message: when, or what became of it. */
-function fateOf({
-	blocked,
-	notSent,
-	onItsWay,
-	receipt,
-	time,
-}: MessageRow): string {
-	if (blocked) {
-		return COPY.blocked.spoken(blocked.reason);
-	}
-	if (notSent) {
-		return COPY.notSent.spoken(notSent);
-	}
-	if (onItsWay) {
-		return COPY.onItsWay[onItsWay];
-	}
-	return receipt ? `${time}, ${COPY.receipt[receipt]}` : time;
-}
-
 function Message({
 	finding,
 	fresh,
 	goTo,
 	hold,
 	marked,
+	now,
 	onAct,
 	onEdit,
 	onReply,
@@ -118,11 +97,19 @@ function Message({
 		onReply && canReply && itemId ? () => onReply(itemId) : undefined;
 	const lit = marked && marked.itemId === itemId ? marked.id : undefined;
 	const bubble = useScreenReaderFocus<ViewInstance>(lit ?? false);
-	const offers = offersOf(row, onReply !== undefined);
+	const canSend = onReply !== undefined;
+	const offers = offersOf(row, canSend, serverTime(now));
 	const openMenu = () =>
 		bubble.current?.measureInWindow((x, y, width, height) => {
 			playAffirmativePress();
-			hold.open({ frame: { height, width, x, y }, id: row.id, offers });
+			const at = serverTime(Date.now());
+			hold.open({
+				at,
+				frame: { height, width, x, y },
+				id: row.id,
+				offers: offersOf(row, canSend, at),
+				text,
+			});
 		});
 	return (
 		<Animated.View entering={fresh ? enter : undefined}>
@@ -182,39 +169,14 @@ function Message({
 								<Reactions row={row} />
 							</View>
 						</HoldTarget>
-						<Fate onEdit={onEdit} row={row} />
+						<Fate
+							onEdit={onEdit}
+							row={row}
+							stillEditable={offers.actions.includes("edit")}
+						/>
 					</View>
 				</TimeReveal>
 			</SwipeToReply>
 		</Animated.View>
-	);
-}
-
-/** Under the bubble: what became of it, and what they can do about that. */
-function Fate({ onEdit, row }: Pick<Props, "onEdit"> & { row: MessageRow }) {
-	const { blocked, text } = row;
-	return (
-		<>
-			{row.receipt ? (
-				<View className="mt-1 mr-1">
-					<Ticks receipt={row.receipt} />
-				</View>
-			) : null}
-			{row.onItsWay === "waiting" && row.last ? <Waiting /> : null}
-			{row.notSent ? (
-				<NotSent
-					again={row.again}
-					id={row.id}
-					reason={row.notSent}
-					text={text}
-				/>
-			) : null}
-			{blocked ? (
-				<Blocked
-					onEdit={onEdit && (() => onEdit({ itemId: blocked.itemId, text }))}
-					reason={blocked.reason}
-				/>
-			) : null}
-		</>
 	);
 }

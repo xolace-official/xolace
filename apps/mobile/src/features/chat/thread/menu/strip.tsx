@@ -14,7 +14,6 @@ import { useTokenColor } from "@/lib/use-token-color";
 import { COPY } from "../../copy";
 import {
 	type MenuLayout,
-	NOTE_HEIGHT,
 	SIX,
 	SMILEY_GAP,
 	type Spot,
@@ -62,16 +61,6 @@ export function Strip({
 			style={{ gap: SMILEY_GAP, height, left: x, top: y, width }}
 			{...COMES(reduced)}
 		>
-			{why ? (
-				<View
-					className="absolute right-0 left-0"
-					style={{ height: NOTE_HEIGHT, top: -NOTE_HEIGHT }}
-				>
-					<AppText center color="muted" variant="caption" weight="semibold">
-						{why}
-					</AppText>
-				</View>
-			) : null}
 			<View
 				className="flex-1 flex-row items-center"
 				style={{ paddingHorizontal: STRIP_PAD }}

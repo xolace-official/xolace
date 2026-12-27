@@ -101,6 +101,8 @@ export const LIBRARY_HELPED_FLOOR = 15;
 
 /** The longest chat message, in characters as a person counts them. */
 export const CHAT_MESSAGE_MAX_CHARS = 4000;
+/** How long a message can be edited, from when the others got it. */
+export const CHAT_EDIT_WINDOW_MS = 15 * 60_000;
 export const QUOTE_REPLY_MAX_CHARS = 500;
 /** The longest correction to a memory item kept: one sentence, as an item is. */
 export const MEMORY_CORRECTION_MAX_CHARS = 280;

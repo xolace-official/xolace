@@ -200,7 +200,11 @@ export function useDraftsWhile(shown: boolean): Unsent["drafts"] {
 	return now ?? last;
 }
 
-/** The blocked message they are editing in a chat, if any. */
+/** Their edits in a chat that the server hasn't taken. */
+export const useSentEditsIn = (conversationId: string) =>
+	unsent.use(({ drafts }) => drafts.get(conversationId)?.sentEdits);
+
+/** The message they are editing in a chat, if any. */
 export const useEditingIn = (conversationId: string) =>
 	unsent.use(({ drafts }) => drafts.get(conversationId)?.editing);
 

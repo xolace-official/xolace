@@ -8,10 +8,11 @@ import type { TimelineItem as TimelineItemData } from "../../item-text";
 import type { Action } from "../menu/offers";
 import type { Hold } from "../menu/use-message-menu";
 import { useThreadScreen } from "../thread-data";
+import type { EditOne } from "./fate";
 import { KeyboardList } from "./keyboard-list";
 import type { MessageRow, TimelineRow } from "./rows";
 import { useTimeReveal } from "./time-reveal";
-import { type EditBlocked, type ReplyTo, TimelineItem } from "./timeline-item";
+import { type ReplyTo, TimelineItem } from "./timeline-item";
 import { TypingBubble } from "./typing-bubble";
 import { useLanding } from "./use-landing";
 
@@ -45,7 +46,7 @@ export function Timeline({
 	/** How much of the keyboard's height the composer gives back as it rises. */
 	keyboardOffset: number;
 	onAct: (action: Action, row: MessageRow) => void;
-	onEdit?: EditBlocked;
+	onEdit?: EditOne;
 	onReply?: ReplyTo;
 	otherName: string;
 	rows: TimelineRow[];
@@ -55,7 +56,7 @@ export function Timeline({
 	const {
 		// By name: `ref={actions.setList}` would make all of `actions` a ref to React Compiler.
 		actions: { goTo: goToItem, loadNewer, loadOlder, setList },
-		state: { cutShort, finding, list, marked, part },
+		state: { cutShort, finding, list, marked, minute, part },
 	} = useThreadScreen();
 	const reduced = useEffectiveReducedMotion();
 	const settledPlace = useLanding(rows, part.away, () => {
@@ -86,7 +87,7 @@ export function Timeline({
 					contentInsetAdjustmentBehavior="never"
 					data={rows}
 					estimatedItemSize={ROW_ESTIMATE}
-					extraData={[finding, marked]}
+					extraData={[finding, marked, minute]}
 					initialScrollAtEnd={!start}
 					initialScrollIndex={start}
 					key={part.id}
@@ -127,6 +128,7 @@ export function Timeline({
 							goTo={goTo}
 							hold={hold}
 							marked={marked}
+							now={minute}
 							onAct={onAct}
 							onEdit={onEdit}
 							onReply={onReply}

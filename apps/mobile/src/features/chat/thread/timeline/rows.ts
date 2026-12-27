@@ -1,3 +1,4 @@
+import { CHAT_EDIT_WINDOW_MS } from "@xolace/backend/shared";
 import { startOfDay } from "@/lib/date";
 import { COPY } from "../../copy";
 import { ONE_EMOJI } from "../../emoji/character";
@@ -18,6 +19,10 @@ export interface MessageRow {
 	blocked?: { itemId: TimelineItem["itemId"]; reason: string };
 	/** The other person has it, or wrote it, so a reply can quote it. */
 	canReply: boolean;
+	/** Yours, and by the server's clock (`thread/server-clock.ts`) it can be edited until then. */
+	editableUntil?: number;
+	/** It says something else than when it was sent. */
+	edited?: boolean;
 	/** Opens its group: the messages one person sent within a few minutes. */
 	first: boolean;
 	id: string;
@@ -43,6 +48,8 @@ export interface MessageRow {
 	removed?: boolean;
 	text: string;
 	time: string;
+	/** A change to it that wasn't sent, and why. `text` is still what the other person has. */
+	unsentEdit?: { reason: string; text: string };
 }
 
 export type TimelineRow =
@@ -114,9 +121,13 @@ function inOrder(items: TimelineItem[], outgoing: Outgoing[]): Entry[] {
 const grouped = (above: Entry | undefined, below: Entry | undefined) =>
 	above?.notSent === undefined &&
 	above?.item.blocked === undefined &&
+	above?.item.edit?.blocked === undefined &&
 	saidTogether(above?.item, below?.item);
 
 function onItsWay({ item, notSent, unsent }: Entry, offline: boolean) {
+	if (item.edit && !item.edit.blocked) {
+		return "sending";
+	}
 	if (item.state !== "pending" || notSent !== undefined) {
 		return;
 	}
@@ -179,7 +190,10 @@ export function timelineRows({
 	return down.flatMap((entry, index) => {
 		const { item, notSent } = entry;
 		const before = down[index - 1];
-		const text = itemText(item, otherName);
+		const { edit } = item;
+		// Its author reads the new words at once, with a clock, as they do a new message.
+		const text = edit && !edit.blocked ? edit.text : itemText(item, otherName);
+		const theyHaveIt = item.state === "released" && !item.removed;
 		const row: TimelineRow =
 			item.type === "message"
 				? {
@@ -189,7 +203,13 @@ export function timelineRows({
 							itemId: item.itemId,
 							reason: item.blocked.text,
 						},
-						canReply: item.state === "released" && !item.removed,
+						canReply: theyHaveIt,
+						// A little early for one the check held, whose time starts as it is let go.
+						editableUntil:
+							item.mine && theyHaveIt
+								? item.createdAt + CHAT_EDIT_WINDOW_MS
+								: undefined,
+						edited: item.edited,
 						first: !grouped(before, entry),
 						id: rowId(item),
 						itemId: entry.unsent ? undefined : item.itemId,
@@ -205,6 +225,10 @@ export function timelineRows({
 						removed: item.removed !== undefined,
 						text,
 						time: clockTime(item.createdAt),
+						unsentEdit: edit?.blocked && {
+							reason: edit.blocked.text,
+							text: edit.text,
+						},
 					}
 				: (cardRow(item) ?? { id: item.itemId, kind: "note", text });
 		if (!opensDay(down, index)) {

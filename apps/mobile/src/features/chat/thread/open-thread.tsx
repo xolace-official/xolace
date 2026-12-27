@@ -45,12 +45,23 @@ export function OpenThread({
 	const canSend = thread.closed === undefined;
 	useEdgeBack(canSend);
 	const {
-		actions: { copy },
+		actions: { copy, deleteMessage },
 	} = useThreadScreen();
-	const onAct = (action: Action, { itemId, text }: MessageRow) => {
+	const onAct = (action: Action, row: MessageRow) => {
+		const { itemId, text, unsentEdit } = row;
 		if (action === "copy") {
 			copy(text);
-		} else if (itemId) {
+		} else if (!itemId) {
+			// Only this phone has it, so there is nothing to ask of the server.
+		} else if (action === "delete") {
+			deleteMessage(itemId, true);
+		} else if (action === "edit") {
+			composer.current?.edit({
+				itemId,
+				text: unsentEdit?.text ?? text,
+				theyHaveIt: true,
+			});
+		} else {
 			composer.current?.reply(itemId);
 		}
 	};
@@ -70,7 +81,7 @@ export function OpenThread({
 					keyboardOffset={givenBack}
 					onAct={onAct}
 					onEdit={
-						canSend ? (blocked) => composer.current?.edit(blocked) : undefined
+						canSend ? (message) => composer.current?.edit(message) : undefined
 					}
 					onReply={
 						canSend ? (itemId) => composer.current?.reply(itemId) : undefined

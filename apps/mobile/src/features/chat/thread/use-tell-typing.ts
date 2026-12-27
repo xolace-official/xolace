@@ -3,10 +3,9 @@ import type { Id } from "@xolace/backend/dataModel";
 import { useMutation } from "convex/react";
 import { useLayoutEffect, useRef } from "react";
 import { useCantReachXolace } from "@/lib/connection/use-connection";
+import { learnServerTime, serverTime } from "./server-clock";
 
 const EVERY_MS = 3000;
-/** How far the server's clock is ahead of this phone's, as its last answer had it. */
-let serverAhead = 0;
 
 /**
  * Tells the other person you are typing, now and then: each telling shows for 5 seconds.
@@ -39,9 +38,8 @@ export function useTellTyping(
 		const askedAt = Date.now();
 		try {
 			// One that waits for a connection is told late, and the server drops it by its time.
-			const typedAt = askedAt + serverAhead;
-			// Counts the way there as the server being ahead, so a slow connection isn't late.
-			serverAhead = (await tell({ conversationId, typedAt })) - askedAt;
+			const typedAt = serverTime(askedAt);
+			learnServerTime(await tell({ conversationId, typedAt }), askedAt);
 		} catch {
 			// Nothing to tell them about: the next letters say it again.
 		}

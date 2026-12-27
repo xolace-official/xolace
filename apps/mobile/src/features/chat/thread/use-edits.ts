@@ -1,0 +1,177 @@
+import { api } from "@xolace/backend/api";
+import { ERROR_CODES } from "@xolace/backend/shared";
+import { useMutation } from "convex/react";
+import { useEffect } from "react";
+import { Alert } from "react-native";
+import { toast } from "@/components/shared/toast";
+import { announce } from "@/lib/announce";
+import { NEEDS_CONNECTION } from "@/lib/connection/use-needs-connection";
+import { convexErrorCode } from "@/lib/convex-error-code";
+import { ownerOf, useChatGeneration } from "../cache/chat-store";
+import type { Thread } from "../chat-model";
+import { COPY } from "../copy";
+import type { TimelineItem } from "../item-text";
+import {
+	caughtUp,
+	type Draft,
+	dropSentEdit,
+	editAnswered,
+	forgetMessage,
+	hasEdit,
+	sendEdit,
+} from "../outbox/drafts";
+import { changeDraft, draftIn, useSentEditsIn } from "../outbox/unsent";
+import { editReasonText, editRefusalOf } from "./refusal";
+
+type ItemId = TimelineItem["itemId"];
+
+/** What the server says of a message that has gone: there is nothing left to do to it. */
+const isGone = (error: unknown) =>
+	convexErrorCode(error) === ERROR_CODES.chatMessageUnavailable;
+
+function failed(title: string, error: unknown) {
+	toast(title, {
+		// A code is the server's no, which a better connection wouldn't change.
+		description: convexErrorCode(error) ? undefined : COPY.settings.failed.body,
+		variant: "danger",
+	});
+}
+
+/**
+ * Changing and deleting what they sent. Both need the server, so neither waits in the outbox. The
+ * words of an edit stay on this phone until it has them. `items` are the newest this phone has.
+ */
+export function useEdits(
+	conversationId: Thread["conversationId"] | undefined,
+	items: TimelineItem[] | undefined,
+	connected: boolean
+) {
+	const mine = useChatGeneration();
+	const edit = useMutation(api.chat.messages.edit);
+	const dropEdit = useMutation(api.chat.messages.dropEdit);
+	const remove = useMutation(api.chat.messages.remove);
+	const sent = useSentEditsIn(conversationId ?? "");
+	const change = (next: (draft: Draft) => Draft) =>
+		changeDraft(mine, conversationId ?? "", next);
+
+	// biome-ignore lint/plugin/no-unreasoned-effect: drops from this phone the edits of what the server says is deleted, here or on another phone, and those it has.
+	useEffect(() => {
+		if (conversationId && items) {
+			const kept = draftIn(conversationId);
+			const next = caughtUp(kept, items);
+			if (next !== kept) {
+				changeDraft(mine, conversationId, () => next);
+			}
+		}
+	}, [conversationId, items, mine]);
+
+	/** With what each of them names, or nothing where it can't be asked. */
+	const about = (itemId: ItemId) => {
+		const clerkUserId = ownerOf(mine);
+		return clerkUserId && conversationId
+			? { clerkUserId, conversationId, itemId }
+			: undefined;
+	};
+	const canAsk = () => {
+		if (!connected) {
+			toast(NEEDS_CONNECTION);
+		}
+		return connected;
+	};
+
+	const takeBack = async (itemId: ItemId) => {
+		const message = about(itemId);
+		if (!message) {
+			return;
+		}
+		try {
+			await remove(message);
+		} catch (error) {
+			if (!isGone(error)) {
+				failed(COPY.delete.failed, error);
+				return;
+			}
+		}
+		change((draft) => forgetMessage(draft, itemId));
+	};
+
+	return {
+		canAsk,
+		deleteMessage: (itemId: ItemId, theyHaveIt: boolean) => {
+			if (!canAsk()) {
+				return;
+			}
+			const { body, cancel, confirm, title } = COPY.delete;
+			Alert.alert(title, theyHaveIt ? body.everyone : body.unsent, [
+				{ style: "cancel", text: cancel },
+				{
+					onPress: () => takeBack(itemId),
+					style: "destructive",
+					text: confirm,
+				},
+			]);
+		},
+		discardEdit: async (itemId: ItemId) => {
+			if (sent?.[itemId]) {
+				change((draft) => dropSentEdit(draft, itemId));
+				return;
+			}
+			const message = about(itemId);
+			if (!(message && canAsk())) {
+				return;
+			}
+			try {
+				await dropEdit(message);
+			} catch (error) {
+				if (!isGone(error)) {
+					failed(COPY.settings.failed.title, error);
+				}
+			}
+		},
+		editMessage: async (itemId: ItemId, text: string) => {
+			const message = about(itemId);
+			if (!message) {
+				return;
+			}
+			change((draft) => sendEdit(draft, itemId, text));
+			try {
+				await edit({ ...message, text });
+				change((draft) => editAnswered(draft, itemId, text));
+			} catch (error) {
+				if (ownerOf(mine) === null) {
+					return;
+				}
+				if (isGone(error)) {
+					change((draft) => forgetMessage(draft, itemId));
+					return;
+				}
+				const refusal = editRefusalOf(error);
+				change((draft) => editAnswered(draft, itemId, text, refusal));
+				announce(COPY.unsentEdit.spoken(editReasonText(refusal)));
+			}
+		},
+		sent,
+	};
+}
+
+/** The same items, with my edits as the server gives one it is checking, or has blocked. */
+export function withEdits<Items extends TimelineItem[] | undefined>(
+	items: Items,
+	sent: Draft["sentEdits"]
+): Items {
+	if (!(items && sent)) {
+		return items;
+	}
+	return items.map((item) => {
+		const one = sent[item.itemId];
+		if (!one || item.removed || hasEdit(item, one)) {
+			return item;
+		}
+		const { refusal, text } = one;
+		const blocked = refusal && {
+			reason: "other" as const,
+			text: editReasonText(refusal),
+		};
+		return { ...item, edit: { blocked, text } };
+	}) as Items;
+}

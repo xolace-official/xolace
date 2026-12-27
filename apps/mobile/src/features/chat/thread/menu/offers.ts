@@ -1,10 +1,7 @@
 import type { MessageRow } from "../timeline/rows";
 
-/**
- * A row of the actions panel. #1309 adds Edit and Delete for everyone, #1315 Report. Those two that
- * can't be undone sit apart, under a divider.
- */
-export type Action = "copy" | "reply";
+/** A row of the actions panel. #1315 adds Report, beside Delete for everyone. */
+export type Action = "copy" | "delete" | "edit" | "reply";
 
 /** What can be done with a message now. */
 export interface Offers {
@@ -14,17 +11,35 @@ export interface Offers {
 	reacts: boolean;
 }
 
+/** They change the message for everyone, so they need the server. A reply waits in the outbox. */
+export const needsServer = (action: Action) =>
+	action === "delete" || action === "edit";
+
+/** From which row on they can't be undone, and sit apart under a divider. */
+export function apartFrom(actions: Action[]): number | undefined {
+	const at = actions.indexOf("delete");
+	return at > 0 ? at : undefined;
+}
+
 /**
- * `canSend`: who can't send can't react either, so there is no strip then. A message of yours that
- * the other person doesn't have can only be copied here: what else can be done with it is under it.
+ * `canSend`: who can't send can't react or edit either, so there is no strip then. They can always
+ * take back what they said. A message of yours that the other person doesn't have can only be
+ * copied here: what else can be done with it is under it. `at` is a time by the server's clock.
  */
 export function offersOf(
-	{ canReply, itemId, removed }: MessageRow,
-	canSend: boolean
+	{ canReply, editableUntil = 0, itemId, mine, removed }: MessageRow,
+	canSend: boolean,
+	at: number
 ): Offers {
-	const shared = canSend && canReply && itemId !== undefined;
-	const actions: Action[] = removed ? [] : ["copy"];
-	return { actions: shared ? ["reply", ...actions] : actions, reacts: shared };
+	const shared = canReply && itemId !== undefined;
+	const reacts = shared && canSend;
+	const all: [Action, boolean][] = [
+		["reply", reacts],
+		["copy", !removed],
+		["edit", reacts && at < editableUntil],
+		["delete", shared && mine],
+	];
+	return { actions: all.flatMap(([one, on]) => (on ? [one] : [])), reacts };
 }
 
 /** Whether all that was offered still is. Once a message is deleted, or a chat ends, it isn't. */

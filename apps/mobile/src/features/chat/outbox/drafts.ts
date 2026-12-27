@@ -1,31 +1,45 @@
-import type { TimelineItem } from "../item-text";
+import { itemText, type ServerItem, type TimelineItem } from "../item-text";
+import type { EditRefusal } from "../thread/refusal";
 
 type ItemId = TimelineItem["itemId"];
 
-/** A message the check before delivery blocked, to edit. */
-export interface BlockedMessage {
+/** A message of theirs to put in the field. */
+export interface Editable {
 	itemId: ItemId;
+	text: string;
+	/** What is sent changes it. One the check before delivery blocked is replaced instead. */
+	theyHaveIt?: true;
+}
+
+/** An edit that has left the field. */
+export interface SentEdit {
+	/** Why the server didn't take it. Absent while it is asked. */
+	refusal?: EditRefusal;
 	text: string;
 }
 
 /**
  * What someone is writing in a chat. The field holds one text at a time: their own words, or a
- * blocked message they are editing, whose words are kept apart. So nothing has to tell from the
+ * message they are editing, whose words are kept apart. So nothing has to tell from the
  * text which words are whose, and a send takes only what is on the screen.
  */
 export interface Draft {
-	/** The blocked message in the field, which the next one sent takes the place of. */
+	/** The message in the field to edit. */
 	editing?: ItemId;
 	/** By message, as they have changed it so far. */
 	edits: Readonly<Record<string, string>>;
 	own: string;
 	/** The message that their own words are a reply to. */
 	replyTo?: ItemId;
+	/** By message, those the server hasn't taken. Kept here so that no words are lost. */
+	sentEdits?: Readonly<Record<string, SentEdit>>;
+	/** The other person has the one in the field (`Editable`). */
+	theyHaveIt?: true;
 }
 
 export const NO_DRAFT: Draft = { edits: {}, own: "" };
 
-/** Whose words a text is: their own, or those of the blocked message with this id. */
+/** Whose words a text is: their own, or those of the message with this id. */
 export type Whose = ItemId | typeof OWN;
 export const OWN = "own";
 
@@ -47,15 +61,20 @@ export function heard(draft: Draft, text: string, whose: Whose): Draft {
 /** Edit was tapped. One emptied before starts from the message again. */
 export const startEdit = (
 	draft: Draft,
-	{ itemId, text }: BlockedMessage
+	{ itemId, text, theyHaveIt }: Editable
 ): Draft => ({
-	...draft,
+	...leaveEdit(draft),
+	...(theyHaveIt ? { theyHaveIt } : {}),
 	editing: itemId,
 	edits: { ...draft.edits, [itemId]: draft.edits[itemId] || text },
 });
 
 /** Their own words have the field again. The edit's stay, for the next tap on its Edit. */
-export const leaveEdit = ({ editing: _, ...draft }: Draft): Draft => draft;
+export const leaveEdit = ({
+	editing: _,
+	theyHaveIt: __,
+	...draft
+}: Draft): Draft => draft;
 
 /** They chose a message to reply to, with their own words. */
 export const startReply = (draft: Draft, itemId: ItemId): Draft => ({
@@ -75,7 +94,87 @@ export function dropEdit(draft: Draft, itemId: ItemId): Draft {
 	return { ...draft, edits };
 }
 
-export const isEmpty = ({ editing, edits, own, replyTo }: Draft) =>
+const without = <T>(id: string, all: Readonly<Record<string, T>> = {}) =>
+	Object.fromEntries(Object.entries(all).filter(([one]) => one !== id));
+
+/** An edit left the field for the server. It takes the place of the last one, sent or refused. */
+export const sendEdit = (draft: Draft, id: ItemId, text: string): Draft => ({
+	...draft,
+	sentEdits: { ...draft.sentEdits, [id]: { text } },
+});
+
+/** The server took it. With a `refusal`, it didn't. A later one, sent since, is still asked. */
+export function editAnswered(
+	draft: Draft,
+	id: ItemId,
+	text: string,
+	refusal?: EditRefusal
+): Draft {
+	const sent = draft.sentEdits?.[id];
+	if (sent?.text !== text || sent.refusal) {
+		return draft;
+	}
+	return refusal
+		? {
+				...draft,
+				sentEdits: { ...draft.sentEdits, [id]: { refusal, text } },
+			}
+		: dropSentEdit(draft, id);
+}
+
+export const dropSentEdit = (draft: Draft, id: ItemId): Draft => ({
+	...draft,
+	sentEdits: without(id, draft.sentEdits),
+});
+
+/** The message is gone, so no edit of it is left to make. */
+export const forgetMessage = (draft: Draft, id: ItemId): Draft => ({
+	...dropSentEdit(draft.editing === id ? leaveEdit(draft) : draft, id),
+	edits: without(id, draft.edits),
+});
+
+/** The app closed before the server had answered, so nothing says that it took these. */
+export const unanswered = (draft: Draft): Draft =>
+	draft.sentEdits
+		? {
+				...draft,
+				sentEdits: Object.fromEntries(
+					Object.entries(draft.sentEdits).map(([id, sent]) => [
+						id,
+						{ ...sent, refusal: sent.refusal ?? { reason: "other" as const } },
+					])
+				),
+			}
+		: draft;
+
+/** Whether the server has these words for it, released or still being checked. */
+export const hasEdit = (item: ServerItem, { text }: SentEdit) =>
+	text === (item.edit?.text ?? itemText(item, ""));
+
+/** Without what these items, as the server has them now, leave nothing to do about. */
+export function caughtUp(draft: Draft, items: ServerItem[]): Draft {
+	let next = draft;
+	for (const item of items) {
+		const { itemId } = item;
+		const sent = next.sentEdits?.[itemId];
+		const edits = itemId === next.editing || Object.hasOwn(next.edits, itemId);
+		if (item.removed && (sent || edits)) {
+			next = forgetMessage(next, itemId);
+		} else if (sent?.refusal && hasEdit(item, sent)) {
+			next = dropSentEdit(next, itemId);
+		}
+	}
+	return next;
+}
+
+export const isEmpty = ({
+	editing,
+	edits,
+	own,
+	replyTo,
+	sentEdits = {},
+}: Draft) =>
+	Object.keys(sentEdits).length === 0 &&
 	own === "" &&
 	editing === undefined &&
 	replyTo === undefined &&

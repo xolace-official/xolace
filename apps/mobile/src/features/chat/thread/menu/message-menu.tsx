@@ -31,7 +31,8 @@ import {
 	type Spot,
 	sixWith,
 } from "./menu-layout";
-import type { Action } from "./offers";
+import { Note } from "./note";
+import { type Action, apartFrom, needsServer } from "./offers";
 import { Panel } from "./panel";
 import { Strip } from "./strip";
 import { useClosing } from "./use-closing";
@@ -77,10 +78,12 @@ export function MessageMenu({
 	useClosing(onClose);
 	const layout = menuLayout({
 		actions: offers.actions.length,
+		apart: apartFrom(offers.actions),
 		bottom: Math.max(insets.bottom, keyboard),
 		frame,
 		mine: row.mine,
-		note: offers.reacts && why !== undefined,
+		note:
+			why !== undefined && (offers.reacts || offers.actions.some(needsServer)),
 		picking,
 		reacts: offers.reacts,
 		rowHeight: LINE * Math.min(fontScale, BODY_MAX_SCALE) + AROUND_LINE,
@@ -113,7 +116,7 @@ export function MessageMenu({
 	const letGo = ({ index, zone }: Spot) => {
 		if (zone === "panel") {
 			const action = offers.actions[index];
-			if (action) {
+			if (action && !(why && needsServer(action))) {
 				act(action);
 			}
 			return;
@@ -197,6 +200,7 @@ export function MessageMenu({
 						<Bubble row={row} />
 					</View>
 				</Animated.View>
+				<Note layout={parts} why={why} />
 				<Strip
 					hover={hover}
 					layout={parts}
@@ -214,6 +218,7 @@ export function MessageMenu({
 					onPick={pick}
 					picking={picking}
 					reacts={offers.reacts}
+					why={why}
 				/>
 			</Animated.View>
 		</View>

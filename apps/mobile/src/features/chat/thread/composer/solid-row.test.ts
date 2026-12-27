@@ -16,6 +16,8 @@ const native = vi.hoisted(() => ({
 	/** Someone taps in the text. */
 	tap: (_at: number): void => undefined,
 	text: "",
+	/** The keyboard makes the text this, with the cursor at its end, as an autocorrection does. */
+	types: (_text: string): void => undefined,
 }));
 
 vi.mock("react-native", async () => {
@@ -23,12 +25,18 @@ vi.mock("react-native", async () => {
 	return {
 		Platform: { OS: "ios" },
 		TextInput: ({
+			onChange,
 			onSelectionChange,
 			ref,
 			value,
 		}: {
+			onChange: (event: {
+				nativeEvent: { text: string };
+				timeStamp: number;
+			}) => void;
 			onSelectionChange: (event: {
 				nativeEvent: { selection: Selection };
+				timeStamp: number;
 			}) => void;
 			ref: React.Ref<unknown>;
 			value: string;
@@ -37,7 +45,14 @@ vi.mock("react-native", async () => {
 				native.cursor = at;
 				onSelectionChange({
 					nativeEvent: { selection: { end: at, start: at } },
+					timeStamp: performance.now(),
 				});
+			};
+			// iOS tells of the text first, then of where that left the cursor.
+			native.types = (text) => {
+				native.text = text;
+				onChange({ nativeEvent: { text }, timeStamp: performance.now() });
+				native.tap(text.length);
 			};
 			useImperativeHandle(ref, () => ({
 				focus: () => undefined,
@@ -74,6 +89,10 @@ const BLOCKED = "a" as TimelineItem["itemId"];
 /** A field with their own words in it, and the cursor after `cursor` letters. */
 async function writing(text: string, cursor: number) {
 	vi.resetModules();
+	vi.useFakeTimers({ toFake: ["performance"] });
+	onTestFinished(() => {
+		vi.useRealTimers();
+	});
 	const { SolidRow } = await import("./solid-row");
 	const field = createRef<FieldHandle>();
 	const onChange = vi.fn<(text: string, whose: Heard["key"]) => void>();
@@ -118,4 +137,12 @@ it("has the cursor at the end of a text that was in it already, until they move 
 	native.tap(1);
 	field.insert("🙏");
 	expect(native).toMatchObject({ cursor: 3, text: "H🙏ello" });
+});
+
+it("puts an emoji at the end of the message being edited, though the keyboard corrected their own words as they tapped Edit", async () => {
+	const field = await writing("Helo", 4);
+	field.show("Call me later", BLOCKED);
+	act(() => native.types("Hello"));
+	field.insert("🙏");
+	expect(native.text).toBe("Call me later🙏");
 });

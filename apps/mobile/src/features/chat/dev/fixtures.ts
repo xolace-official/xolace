@@ -256,6 +256,38 @@ export const EDITING: Draft = {
 	own: "I was going to say",
 };
 
+/** What becomes of messages the other person has: edits of them, and taking them back. */
+export const EDITED_ONES: TimelineItem[] = [
+	{
+		...message(10, true, "I can't tonight", at(0, 21, 29)),
+		edit: { text: "I can't tonight. Tomorrow?" },
+	},
+	{
+		...message(9, true, "Find me after class", at(0, 21, 28)),
+		edit: {
+			blocked: {
+				reason: "contact_details",
+				text: "Contact details can't be shared in chat, so everyone stays anonymous.",
+			},
+			text: "Find me at @quiet.river",
+		},
+	},
+	{
+		...message(8, true, "See you at nine.", at(0, 21, 27)),
+		edited: true,
+		reactions: [HEART],
+	},
+	{
+		...replies(7, false, "Nine works for me.", LAST && quoting(LAST)),
+		createdAt: at(0, 21, 26),
+		edited: true,
+	},
+	{ ...message(6, false, "🙏", at(0, 21, 25)), edited: true },
+	{ ...message(5, true, ""), parts: [], removed: "deleted" },
+	{ ...message(4, false, ""), parts: [], removed: "deleted" },
+	...MESSAGES,
+];
+
 const HEADER = {
 	conversationId: CONVERSATION,
 	counterpart: RIVER,

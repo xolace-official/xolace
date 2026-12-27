@@ -15,9 +15,11 @@ import {
 import { renderHook } from "@/lib/test/mount-hook";
 import { ACCEPTED, at, card, message, NOW, THREAD } from "../dev/fixtures";
 import type { TimelineItem } from "../item-text";
+import { offersOf } from "./menu/offers";
 
 const phone = vi.hoisted(() => ({
 	acted: vi.fn(),
+	alert: vi.fn(),
 	announce: vi.fn(),
 	cantReach: false,
 	capture: vi.fn(),
@@ -136,6 +138,7 @@ const app = vi.hoisted(() => {
 	};
 });
 vi.mock("react-native", () => ({
+	Alert: { alert: phone.alert },
 	AppState: app.AppState,
 	Linking: { openURL: phone.openURL },
 	Platform: {
@@ -1644,5 +1647,100 @@ describe("a reaction", () => {
 		expect(phone.acted).not.toHaveBeenCalled();
 		expect(reactionsOf(thread)).toEqual([undefined]);
 		expect(phone.toast).toHaveBeenCalledWith("Needs a connection");
+	});
+});
+
+describe("what they sent, changed or taken back", () => {
+	const SENT = message(3, true, "See you at ten");
+	const MINUTE = 60_000;
+	const last = (thread: Thread) => {
+		const row = rowsOf(thread).at(-1);
+		if (!row) {
+			throw new Error("no message");
+		}
+		return row;
+	};
+	/** They are asked first, and say yes. */
+	const saysYes = () =>
+		phone.alert.mockImplementation((_, __, buttons) => buttons[1].onPress());
+
+	it("offers Edit for 15 minutes, and Delete for as long as it is there, also to one who can't send", () => {
+		const theirs = { ...SENT, itemId: "theirs", mine: false } as TimelineItem;
+		server.items = [SENT, theirs];
+		const thread = open();
+		const [other, own] = rowsOf(thread);
+		const offered = (row: typeof own, minutes: number, canSend = true) =>
+			row && offersOf(row, canSend, SENT.createdAt + minutes * MINUTE).actions;
+		expect(offered(own, 14)).toEqual(["reply", "copy", "edit", "delete"]);
+		expect(offered(own, 15)).toEqual(["reply", "copy", "delete"]);
+		expect(offered(own, 1, false)).toEqual(["copy", "delete"]);
+		expect(offered(other, 1)).toEqual(["reply", "copy"]);
+
+		server.items = [{ ...SENT, parts: [], removed: "deleted" }];
+		thread.rerender("conversation");
+		expect(offered(last(thread), 1)).toEqual([]);
+	});
+
+	it("shows its author an edit that is checked, and the old words with the reason once it is blocked", () => {
+		const edit = { text: "Find me at @river" };
+		server.items = [{ ...SENT, edit }];
+		const thread = open();
+		expect(last(thread)).toMatchObject({
+			onItsWay: "sending",
+			text: edit.text,
+		});
+		const blocked = { reason: "contact_details", text: "No contact details." };
+		server.items = [{ ...SENT, edit: { ...edit, blocked } }];
+		thread.rerender("conversation");
+		expect(last(thread)).toMatchObject({
+			onItsWay: undefined,
+			text: "See you at ten",
+			unsentEdit: { reason: blocked.text, text: edit.text },
+		});
+	});
+
+	it("asks before it deletes, and does nothing until they say yes", async () => {
+		server.items = [SENT];
+		const thread = open();
+		const deletes = () =>
+			start(() => thread.result().actions.deleteMessage(SENT.itemId, true));
+		await deletes();
+		expect(phone.alert).toHaveBeenCalledOnce();
+		expect(phone.acted).not.toHaveBeenCalled();
+		saysYes();
+		await deletes();
+		expect(phone.acted.mock.calls).toEqual([
+			[
+				"remove",
+				{
+					clerkUserId: "user_me",
+					conversationId: THREAD.conversationId,
+					itemId: SENT.itemId,
+				},
+			],
+		]);
+	});
+
+	it("doesn't ask without a connection, which it needs", async () => {
+		server.items = [SENT];
+		phone.cantReach = true;
+		const thread = open();
+		await start(() => thread.result().actions.deleteMessage(SENT.itemId, true));
+		expect(phone.alert).not.toHaveBeenCalled();
+		expect(phone.toast).toHaveBeenCalledWith("Needs a connection");
+	});
+
+	it("says so when it couldn't be deleted, but not of one that is already gone", async () => {
+		server.items = [SENT];
+		saysYes();
+		const thread = open();
+		const deletes = () =>
+			start(() => thread.result().actions.deleteMessage(SENT.itemId, true));
+		phone.acted.mockRejectedValueOnce(refusal("message_unavailable"));
+		await deletes();
+		expect(phone.toast).not.toHaveBeenCalled();
+		phone.acted.mockRejectedValueOnce(new Error("Server Error"));
+		await deletes();
+		expect(phone.toast).toHaveBeenCalledOnce();
 	});
 });

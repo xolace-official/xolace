@@ -39,6 +39,7 @@ import type { ThreadScreenData } from "./thread-data";
 import type { Reach } from "./timeline/card-row";
 import { useArrivals } from "./use-arrivals";
 import type { MountedList } from "./use-at-newest";
+import { useEdits, withEdits } from "./use-edits";
 import { useItems } from "./use-items";
 import { useJump } from "./use-jump";
 import { useOwn } from "./use-own";
@@ -147,6 +148,11 @@ export function useThread(
 	});
 
 	const { asked, react } = useReact(thread?.conversationId, canAct);
+	const { canAsk, deleteMessage, discardEdit, editMessage, sent } = useEdits(
+		thread?.conversationId,
+		shown,
+		canAct
+	);
 	const editing = useEditingIn(writingIn);
 	const replyTo = useReplyingIn(writingIn);
 	const send: ThreadScreenData["actions"]["send"] = (text, to) => {
@@ -167,13 +173,17 @@ export function useThread(
 	return {
 		actions: {
 			act,
+			canAsk,
 			changeDraft: (next) => changeDraft(mine, writingIn, next),
 			copy: async (text) => {
 				await setStringAsync(text);
 				toast(COPY.notSent.copied);
 			},
+			deleteMessage,
 			deleteNotSent: (id) => deleteUnsent(mine, id),
+			discardEdit,
 			draft: () => draftIn(writingIn),
+			editMessage,
 			goTo: jump.goTo,
 			loadNewer: jump.loadNewer,
 			loadOlder: jump.loadOlder,
@@ -197,7 +207,7 @@ export function useThread(
 			...threadState(
 				status,
 				thread,
-				withAsked(showing.items, asked),
+				withEdits(withAsked(showing.items, asked), sent),
 				showing.outgoing,
 				now,
 				{ hasNewer: showing.hasNewer, offline }
@@ -210,6 +220,7 @@ export function useThread(
 			finding: jump.finding,
 			list,
 			marked: jump.marked,
+			minute,
 			needs,
 			own,
 			part,

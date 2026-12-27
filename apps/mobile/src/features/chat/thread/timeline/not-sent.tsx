@@ -4,6 +4,7 @@ import { AppText } from "@/components/shared/app-text";
 import { PressScale } from "@/components/shared/press-scale";
 import { tap } from "@/lib/haptics";
 import { COPY } from "../../copy";
+import type { TimelineItem } from "../../item-text";
 import { useThreadScreen } from "../thread-data";
 
 /** With the text's own height, a 44-point target. */
@@ -47,9 +48,11 @@ export function NotSent({
 
 /** Under a message the check before delivery blocked. `onEdit` is absent while they can't send. */
 export function Blocked({
+	onDelete,
 	onEdit,
 	reason,
 }: {
+	onDelete: () => void;
 	onEdit?: () => void;
 	reason: string;
 }) {
@@ -62,6 +65,50 @@ export function Blocked({
 					testID="blocked-edit"
 				/>
 			) : null}
+			<Action
+				label={COPY.blocked.delete}
+				onPress={onDelete}
+				testID="blocked-delete"
+			/>
+		</Why>
+	);
+}
+
+/**
+ * Under a message whose change the check blocked or the server refused: the other person still has
+ * the old words, and the new ones are here to copy. `onEdit` is absent once it can't be edited.
+ */
+export function UnsentEdit({
+	itemId,
+	onEdit,
+	reason,
+	text,
+}: {
+	itemId: TimelineItem["itemId"];
+	onEdit?: () => void;
+	reason: string;
+	text: string;
+}) {
+	const { actions } = useThreadScreen();
+	return (
+		<Why label={COPY.unsentEdit.label} reason={reason}>
+			{onEdit ? (
+				<Action
+					label={COPY.unsentEdit.edit}
+					onPress={onEdit}
+					testID="unsent-edit-edit"
+				/>
+			) : null}
+			<Action
+				label={COPY.notSent.copy}
+				onPress={() => actions.copy(text)}
+				testID="unsent-edit-copy"
+			/>
+			<Action
+				label={COPY.unsentEdit.discard}
+				onPress={() => actions.discardEdit(itemId)}
+				testID="unsent-edit-discard"
+			/>
 		</Why>
 	);
 }
