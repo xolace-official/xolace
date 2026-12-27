@@ -44,8 +44,8 @@ export interface MessageRow {
 	reactions?: TimelineItem["reactions"];
 	/** The ticks under it. */
 	receipt?: Receipt;
-	/** Deleted, or removed by Xolace: `text` says so in its place. */
-	removed?: boolean;
+	/** Deleted, or hidden by Xolace: `text` says so in its place. */
+	removed?: TimelineItem["removed"];
 	text: string;
 	time: string;
 	/** A change to it that wasn't sent, and why. `text` is still what the other person has. */
@@ -222,7 +222,7 @@ export function timelineRows({
 						quote: quoteShown(item.quote, otherName),
 						reactions: item.reactions,
 						receipt: receiptFor(item),
-						removed: item.removed !== undefined,
+						removed: item.removed,
 						text,
 						time: clockTime(item.createdAt),
 						unsentEdit: edit?.blocked && {

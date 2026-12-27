@@ -824,6 +824,10 @@ prototype is `prototype/chat-thread-feel` (`xolace://proto-thread?variant=blend`
 - **Bubbles:** iMessage's grouped bubbles with tails; drag the list left for times; swipe
   right to reply; big bubble-less emoji; fade in once; a quote taps through to its
   original with a highlight ("unavailable" when it's gone).
+- **A message that was taken back** looks like no other on either side (the owner's decision,
+  #1309): a thin outline with no fill or tail, smaller italic words, and an icon that tells
+  a deleted one from one Xolace removed. A quote that's gone and the list's preview have the
+  same icon and italics.
 - **Send and arrival:** a new message rises from the composer (`FadeInDown`, 200 ms); a
   haptic tick on delivery, following the app's haptics setting.
 - **Receipts and bubble states** (own messages): **Waiting to send** and **Sending** (a

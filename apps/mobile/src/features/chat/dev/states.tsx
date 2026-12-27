@@ -20,6 +20,7 @@ import {
 	ANSWERED_INBOX,
 	at,
 	CHECKED,
+	DELETED_ONES,
 	EDITED,
 	EDITED_ONES,
 	EDITING,
@@ -346,6 +347,12 @@ export const devStates: readonly DevState[] = [
 		Screen: thread(THREAD, EDITED_ONES),
 		title:
 			"Edited ones on both sides, one being checked, one not sent, and two deleted",
+	},
+	{
+		id: "thread-deleted",
+		Screen: thread(THREAD, DELETED_ONES),
+		title:
+			"Deleted ones in groups on both sides, one Xolace removed, and a quote of one",
 	},
 	{
 		id: "thread-crisis",

@@ -292,6 +292,43 @@ export const EDITED_ONES: TimelineItem[] = [
 	...MESSAGES,
 ];
 
+const gone = (
+	place: number,
+	mine: boolean,
+	by: NonNullable<TimelineItem["removed"]>,
+	minute: number
+): TimelineItem => ({
+	...message(place, mine, "", at(0, 21, minute)),
+	parts: [],
+	removed: by,
+});
+
+/** Deleted first, in the middle and last in a group, on both sides, near all it could be taken for. */
+export const DELETED_ONES: TimelineItem[] = [
+	{ ...replies(14, true, "Never mind, then.", null), createdAt: at(0, 21, 30) },
+	gone(13, false, "hidden", 24),
+	{
+		...message(12, true, "Find me at @quiet.river", at(0, 21, 20)),
+		blocked: {
+			reason: "contact_details",
+			text: "Contact details can't be shared in chat, so everyone stays anonymous.",
+		},
+		ordinal: undefined,
+		state: "blocked",
+	},
+	gone(11, true, "deleted", 16),
+	message(10, true, "I walked home the long way.", at(0, 21, 15)),
+	gone(9, true, "deleted", 14),
+	message(8, true, "It went better than I thought.", at(0, 21, 14)),
+	message(7, false, "Take your time.", at(0, 21, 10)),
+	gone(6, false, "deleted", 9),
+	message(5, false, "How did the call go?", at(0, 21, 8)),
+	gone(4, false, "deleted", 7),
+	gone(3, true, "deleted", 1),
+	message(2, true, "Hi River, is now okay?", at(0, 21, 1)),
+	ACCEPTED,
+];
+
 const HEADER = {
 	conversationId: CONVERSATION,
 	counterpart: RIVER,

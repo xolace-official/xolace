@@ -1697,6 +1697,19 @@ describe("what they sent, changed or taken back", () => {
 		expect(offered(last(thread), 1)).toEqual([]);
 	});
 
+	it("tells one that was deleted from one Xolace removed, and from what is still said", () => {
+		server.items = [
+			{ ...message(5, false, ""), parts: [], removed: "hidden" },
+			{ ...message(4, true, ""), parts: [], removed: "deleted" },
+			message(3, false, "This message was deleted"),
+		];
+		expect(rowsOf(open()).map(({ removed, text }) => [removed, text])).toEqual([
+			[undefined, "This message was deleted"],
+			["deleted", "You deleted a message"],
+			["hidden", "Removed by Xolace"],
+		]);
+	});
+
 	it("shows its author an edit that is checked, and the old words with the reason once it is blocked", () => {
 		const edit = { editId: "x", text: "Find me at @river" };
 		server.items = [{ ...SENT, edit }];
